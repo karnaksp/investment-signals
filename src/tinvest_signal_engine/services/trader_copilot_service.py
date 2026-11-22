@@ -168,6 +168,13 @@ def run_telegram_listener(
     bot_token: str | None = None,
     poll_timeout_seconds: int = 25,
 ) -> None:
+    from tinvest_signal_engine.adapters.telegram_command_routing import (
+        accepts_command_topic, command_text_for_bot,
+    )
+
+    command_chat_id = load_secret("TELEGRAM_CHAT_ID", service_name="delivery_worker")
+    command_thread_raw = load_secret("TELEGRAM_COMMAND_MESSAGE_THREAD_ID", service_name="delivery_worker")
+    command_thread_id = int(command_thread_raw) if command_thread_raw and command_thread_raw.strip() else None
     token = (
         bot_token
         or os.getenv("TELEGRAM_BOT_TOKEN")
@@ -190,11 +197,14 @@ def run_telegram_listener(
 
     # Identify bot username
     bot_username = "ost_ap_bot"
+    bot_id: int | None = None
     with httpx.Client(timeout=10.0, trust_env=False) as http_client:
         try:
             me_resp = http_client.get(f"https://api.telegram.org/bot{token}/getMe")
             if me_resp.status_code == 200:
-                bot_username = str(me_resp.json().get("result", {}).get("username") or "ost_ap_bot").lower()
+                bot_info = me_resp.json().get("result", {})
+                bot_username = str(bot_info.get("username") or "ost_ap_bot").lower()
+                bot_id = bot_info.get("id")
                 logger.info("Connected as bot @%s", bot_username)
         except Exception as ex:
             logger.warning("Could not fetch getMe: %s", ex)
@@ -246,6 +256,15 @@ def run_telegram_listener(
                     chat_type = chat.get("type", "private")
                     msg_id = message.get("message_id")
                     thread_id = message.get("message_thread_id")
+                    if not accepts_command_topic(
+                        chat_id=chat_id, chat_type=chat_type, thread_id=thread_id,
+                        configured_chat_id=command_chat_id, command_thread_id=command_thread_id,
+                    ):
+                        continue
+                    routed_text = command_text_for_bot(text, bot_username)
+                    if routed_text is None:
+                        continue
+                    text = routed_text
                     reply_to = message.get("reply_to_message")
                     user = message.get("from", {})
                     user_name = user.get("username") or user.get("first_name") or "Трейдер"
@@ -261,7 +280,8 @@ def run_telegram_listener(
                         for cmd in ("/ask", "/trader", "/copilot", "/ai", "/desk", "/анализ", "/вопрос")
                     )
                     is_mention = f"@{bot_username}" in text.lower()
-                    is_reply_to_bot = reply_to and reply_to.get("from", {}).get("is_bot")
+                    is_reply_to_bot = bool(reply_to and bot_id is not None
+                                           and reply_to.get("from", {}).get("id") == bot_id)
 
                     if not (is_direct_chat or is_command or is_mention or is_reply_to_bot or is_help_command):
                         continue

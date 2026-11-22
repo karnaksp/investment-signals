@@ -53,6 +53,7 @@ _SERVICE_SECRET_NAMES: dict[str, frozenset[str]] = {
     "delivery_worker": frozenset(
         {
             "ALERT_WEBHOOK_URL",
+            "TELEGRAM_COMMAND_MESSAGE_THREAD_ID",
             "GEMINI_API_KEY",
             "POSTGRES_PASSWORD",
             "TELEGRAM_BOT_TOKEN",
