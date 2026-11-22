@@ -53,6 +53,9 @@ _SERVICE_SECRET_NAMES: dict[str, frozenset[str]] = {
     "delivery_worker": frozenset(
         {
             "ALERT_WEBHOOK_URL",
+            "SESSION_ALERT_TELEGRAM_BOT_TOKEN",
+            "SESSION_ALERT_TELEGRAM_CHAT_ID",
+            "SESSION_ALERT_TELEGRAM_MESSAGE_THREAD_ID",
             "TELEGRAM_COMMAND_MESSAGE_THREAD_ID",
             "GEMINI_API_KEY",
             "POSTGRES_PASSWORD",
@@ -70,6 +73,7 @@ _SERVICE_SECRET_NAMES: dict[str, frozenset[str]] = {
     "reference_tick_writer": frozenset({"CLICKHOUSE_PASSWORD"}),
     "session_open_worker": frozenset({
         "POSTGRES_PASSWORD", "TELEGRAM_CHAT_ID", "TELEGRAM_MESSAGE_THREAD_ID",
+        "SESSION_ALERT_TELEGRAM_CHAT_ID", "SESSION_ALERT_TELEGRAM_MESSAGE_THREAD_ID",
     }),
     "scientific_candle_writer": frozenset({"CLICKHOUSE_PASSWORD"}),
     "signal_outcome_worker": frozenset({"CLICKHOUSE_PASSWORD", "POSTGRES_PASSWORD"}),
@@ -398,6 +402,10 @@ class RuntimeSettings:
     gemini_min_quality_score: float = 0.65
     gemini_news_rss_urls: str | None = None
     telegram_command_listener_enabled: bool = True
+    session_alert_telegram_enabled: bool = False
+    session_alert_telegram_bot_token: str | None = None
+    session_alert_telegram_chat_id: str | None = None
+    session_alert_telegram_message_thread_id: int | None = None
 
     @classmethod
     def from_env(cls, *, service_name: str | None = None) -> "RuntimeSettings":
@@ -770,6 +778,18 @@ class RuntimeSettings:
             gemini_enabled=_env_bool("GEMINI_ENABLED", default=True),
             telegram_command_listener_enabled=_env_bool(
                 "TELEGRAM_COMMAND_LISTENER_ENABLED", default=True
+            ),
+            session_alert_telegram_enabled=_env_bool(
+                "SESSION_ALERT_TELEGRAM_ENABLED", default=False
+            ),
+            session_alert_telegram_bot_token=load_secret(
+                "SESSION_ALERT_TELEGRAM_BOT_TOKEN", service_name=service_name
+            ) or None,
+            session_alert_telegram_chat_id=load_secret(
+                "SESSION_ALERT_TELEGRAM_CHAT_ID", service_name=service_name
+            ) or None,
+            session_alert_telegram_message_thread_id=_secret_optional_int(
+                "SESSION_ALERT_TELEGRAM_MESSAGE_THREAD_ID", service_name=service_name
             ),
             gemini_analyzer_model=(
                 os.getenv("GEMINI_ANALYZER_MODEL", "gemini-flash-lite-latest").strip()

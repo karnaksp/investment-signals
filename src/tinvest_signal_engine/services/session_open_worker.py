@@ -28,6 +28,18 @@ def load_calendar() -> ExchangeSessionCalendar:
     return ExchangeSessionCalendar(json.loads(path.read_text()))
 
 
+def session_delivery_target(settings: RuntimeSettings) -> DeliveryTarget:
+    if settings.session_alert_telegram_enabled:
+        chat_id = settings.session_alert_telegram_chat_id
+        thread_id = settings.session_alert_telegram_message_thread_id
+    else:
+        chat_id = settings.telegram_chat_id
+        thread_id = settings.telegram_message_thread_id
+    if not chat_id:
+        raise ValueError("Telegram destination is required for session notifications")
+    return DeliveryTarget("telegram", f"{chat_id}:{thread_id or ''}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preview", action="store_true", help="Print the next 24 hours; no database or sending")
@@ -59,11 +71,9 @@ def main() -> None:
             raise RuntimeError("Some session calendars are unavailable")
         return
     settings = RuntimeSettings.from_env(service_name="session_open_worker")
-    if not settings.telegram_chat_id:
-        raise ValueError("Telegram destination is required for session notifications")
+    target = session_delivery_target(settings)
     store = connect_reliable_processing_store(settings)
-    publisher = PostgresSessionBoundaryPublisher(store=store, target=DeliveryTarget(
-        "telegram", f"{settings.telegram_chat_id}:{settings.telegram_message_thread_id or ''}"),
+    publisher = PostgresSessionBoundaryPublisher(store=store, target=target,
         display_timezone=calendar.display_timezone)
     use_case = AnnounceSessionBoundaries(calendar=calendar, publisher=publisher)
     health = WorkerHealthTracker(worker_id="session_open_worker", sink=WorkerHealthFileSink(

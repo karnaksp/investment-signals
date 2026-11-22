@@ -16,6 +16,7 @@ from tinvest_signal_engine.adapters.signal_turnover import normalize_signal_turn
 from tinvest_signal_engine.domain.reliable_processing import DeliveryTask
 from tinvest_signal_engine.domain.asset_positions import ASSET_REPORT_VERSION
 from tinvest_signal_engine.domain.daily_positions import REPORT_SIGNAL_TYPE
+from tinvest_signal_engine.domain.session_open import SESSION_SIGNAL_TYPES
 from tinvest_signal_engine.models import TriggerSignal
 from tinvest_signal_engine.sinks import TelegramAlertSink, WebhookAlertSink
 
@@ -29,6 +30,12 @@ class ConfiguredDeliverySender:
             bot_token=settings.telegram_bot_token,
             chat_id=settings.telegram_chat_id,
             message_thread_id=settings.telegram_message_thread_id,
+        )
+        self._session_alert_telegram_enabled = settings.session_alert_telegram_enabled
+        self._session_telegram = TelegramAlertSink(
+            bot_token=settings.session_alert_telegram_bot_token,
+            chat_id=settings.session_alert_telegram_chat_id,
+            message_thread_id=settings.session_alert_telegram_message_thread_id,
         )
 
     def send(self, task: DeliveryTask) -> None:
@@ -48,7 +55,11 @@ class ConfiguredDeliverySender:
                     webhook.close()
                 return
             if task.destination_type == "telegram":
-                telegram = self._current_telegram_sink()
+                if (self._session_alert_telegram_enabled
+                        and signal.signal_type in SESSION_SIGNAL_TYPES):
+                    telegram = self._current_telegram_sink(session_alert=True)
+                else:
+                    telegram = self._current_telegram_sink()
                 try:
                     if not telegram.enabled:
                         raise DeliveryFailure("telegram_not_configured")
@@ -81,25 +92,27 @@ class ConfiguredDeliverySender:
         webhook_url = self._webhook._webhook_url if current is None else current
         return WebhookAlertSink(webhook_url)
 
-    def _current_telegram_sink(self) -> TelegramAlertSink:
+    def _current_telegram_sink(self, *, session_alert: bool = False) -> TelegramAlertSink:
+        prefix = "SESSION_ALERT_" if session_alert else ""
+        configured = self._session_telegram if session_alert else self._telegram
         current_bot_token = load_secret(
-            "TELEGRAM_BOT_TOKEN", service_name="delivery_worker"
+            prefix + "TELEGRAM_BOT_TOKEN", service_name="delivery_worker"
         )
         bot_token = (
-            self._telegram._bot_token
+            configured._bot_token
             if current_bot_token is None
             else current_bot_token
         )
         current_chat_id = load_secret(
-            "TELEGRAM_CHAT_ID", service_name="delivery_worker"
+            prefix + "TELEGRAM_CHAT_ID", service_name="delivery_worker"
         )
         chat_id = (
-            self._telegram._chat_id if current_chat_id is None else current_chat_id
+            configured._chat_id if current_chat_id is None else current_chat_id
         )
         thread_raw = load_secret(
-            "TELEGRAM_MESSAGE_THREAD_ID", service_name="delivery_worker"
+            prefix + "TELEGRAM_MESSAGE_THREAD_ID", service_name="delivery_worker"
         )
-        message_thread_id = self._telegram._message_thread_id
+        message_thread_id = configured._message_thread_id
         if thread_raw is not None:
             stripped_thread = thread_raw.strip()
             message_thread_id = int(stripped_thread) if stripped_thread else None
@@ -113,6 +126,7 @@ class ConfiguredDeliverySender:
     def close(self) -> None:
         self._webhook.close()
         self._telegram.close()
+        self._session_telegram.close()
 
 
 def telegram_http_client() -> httpx.Client | TelegramMultiAddressHttpClient:

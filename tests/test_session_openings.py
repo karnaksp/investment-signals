@@ -10,15 +10,17 @@ import httpx
 import pytest
 
 from tinvest_signal_engine.adapters.delivery_recovery import QueuedDeliveryRecoveryAdapter
+from tinvest_signal_engine.adapters.delivery_senders import ConfiguredDeliverySender
 from tinvest_signal_engine.adapters.postgres_reliability import signal_record_to_dict
 from tinvest_signal_engine.adapters.session_calendar import ExchangeSessionCalendar
 from tinvest_signal_engine.adapters.session_open_message import boundary_payload, render_session_boundary_html
 from tinvest_signal_engine.adapters.session_open_publisher import PostgresSessionBoundaryPublisher
-from tinvest_signal_engine.application.delivery import DurableDeliveryWorker
+from tinvest_signal_engine.application.delivery import DurableDeliveryWorker, DeliveryFailure
 from tinvest_signal_engine.application.session_open import AnnounceSessionBoundaries
-from tinvest_signal_engine.config import load_secret
+from tinvest_signal_engine.config import RuntimeSettings, load_secret
 from tinvest_signal_engine.domain.reliable_processing import DeliveryTarget, DeliveryTask
 from tinvest_signal_engine.domain.session_open import SessionBoundary, session_boundary_freshness
+from tinvest_signal_engine.services.session_open_worker import session_delivery_target
 from tinvest_signal_engine.sinks import TelegramAlertSink
 
 
@@ -219,11 +221,112 @@ def test_message_escapes_market_names(opening):
 
 
 def test_session_worker_has_only_destination_and_database_secrets():
-    env = {key: "value" for key in ("TINVEST_TOKEN", "TELEGRAM_BOT_TOKEN", "POSTGRES_PASSWORD", "TELEGRAM_CHAT_ID")}
+    env = {key: "value" for key in ("TINVEST_TOKEN", "TELEGRAM_BOT_TOKEN", "POSTGRES_PASSWORD", "TELEGRAM_CHAT_ID",
+                                  "SESSION_ALERT_TELEGRAM_BOT_TOKEN", "SESSION_ALERT_TELEGRAM_CHAT_ID")}
     assert load_secret("POSTGRES_PASSWORD", service_name="session_open_worker", environ=env) == "value"
     assert load_secret("TELEGRAM_CHAT_ID", service_name="session_open_worker", environ=env) == "value"
-    for key in ("TINVEST_TOKEN", "TELEGRAM_BOT_TOKEN"):
+    assert load_secret("SESSION_ALERT_TELEGRAM_CHAT_ID", service_name="session_open_worker", environ=env) == "value"
+    for key in ("TINVEST_TOKEN", "TELEGRAM_BOT_TOKEN", "SESSION_ALERT_TELEGRAM_BOT_TOKEN"):
         assert load_secret(key, service_name="session_open_worker", environ=env) is None
+
+
+@pytest.fixture
+def routed_settings(monkeypatch):
+    for prefix in ("", "SESSION_ALERT_"):
+        for suffix in ("BOT_TOKEN", "CHAT_ID", "MESSAGE_THREAD_ID"):
+            name = prefix + "TELEGRAM_" + suffix
+            monkeypatch.delenv(name, raising=False)
+            monkeypatch.delenv(name + "_FILE", raising=False)
+    return replace(
+        RuntimeSettings.from_env(service_name="delivery_worker"),
+        telegram_bot_token="signals-token", telegram_chat_id="-100100",
+        telegram_message_thread_id=20,
+        session_alert_telegram_enabled=True,
+        session_alert_telegram_bot_token="macro-token",
+        session_alert_telegram_chat_id="-100200",
+        session_alert_telegram_message_thread_id=30,
+    )
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+@pytest.mark.parametrize("kind", ["open", "close", "break_start", "break_end", "price_jump"])
+def test_calendar_events_use_macro_sender_but_market_signals_keep_their_route(
+    opening, routed_settings, monkeypatch, enabled, kind,
+):
+    requests = []
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(200, json={"ok": True, "result": {"message_id": 1}})
+    monkeypatch.setattr("tinvest_signal_engine.adapters.delivery_senders.telegram_http_client",
+                        lambda: httpx.Client(transport=httpx.MockTransport(respond)))
+    _, alert = prepared(replace(opening, event_kind=kind if kind != "price_jump" else "open"))
+    payload = signal_record_to_dict(alert.signal)
+    if kind == "price_jump":
+        payload = payload | {"signal_type": kind, "class_code": "TQBR",
+                             "payload": {"window_notional": 100_000_000}}
+    sender = ConfiguredDeliverySender(replace(routed_settings, session_alert_telegram_enabled=enabled))
+    try:
+        sender.send(DeliveryTask("outbox", alert.signal.signal_id, "telegram", payload, 1))
+    finally:
+        sender.close()
+    assert len(requests) == 1
+    use_macro = enabled and kind != "price_jump"
+    body = json.loads(requests[0].content)
+    assert requests[0].url.path == "/bot" + ("macro-token" if use_macro else "signals-token") + "/sendMessage"
+    assert body["chat_id"] == ("-100200" if use_macro else "-100100")
+    assert body["message_thread_id"] == (30 if use_macro else 20)
+
+
+@pytest.mark.parametrize("field", ["session_alert_telegram_bot_token", "session_alert_telegram_chat_id"])
+def test_incomplete_macro_route_never_falls_back_to_momentum_bot(opening, routed_settings, monkeypatch, field):
+    monkeypatch.setattr("tinvest_signal_engine.adapters.delivery_senders.telegram_http_client",
+                        lambda: httpx.Client(transport=httpx.MockTransport(
+                            lambda _: pytest.fail("unconfigured session route made an HTTP request"))))
+    _, alert = prepared(opening)
+    sender = ConfiguredDeliverySender(replace(routed_settings, **{field: None}))
+    try:
+        with pytest.raises(DeliveryFailure, match="telegram_not_configured"):
+            sender.send(DeliveryTask("outbox", alert.signal.signal_id, "telegram",
+                                     signal_record_to_dict(alert.signal), 1))
+    finally:
+        sender.close()
+
+
+def test_session_route_reads_secret_files_and_persists_macro_destination(tmp_path, monkeypatch):
+    monkeypatch.setenv("SESSION_ALERT_TELEGRAM_ENABLED", "true")
+    for suffix, value in (("BOT_TOKEN", "macro-token"), ("CHAT_ID", "-100200"), ("MESSAGE_THREAD_ID", "30")):
+        name = "SESSION_ALERT_TELEGRAM_" + suffix
+        path = tmp_path / suffix
+        path.write_text(value + "\n")
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.setenv(name + "_FILE", str(path))
+    settings = RuntimeSettings.from_env(service_name="session_open_worker")
+    assert settings.session_alert_telegram_bot_token is None
+    assert session_delivery_target(settings) == DeliveryTarget("telegram", "-100200:30")
+    sender = ConfiguredDeliverySender(RuntimeSettings.from_env(service_name="delivery_worker"))
+    try:
+        current = sender._current_telegram_sink(session_alert=True)
+        try:
+            assert current._bot_token == "macro-token"
+            assert current._chat_id == "-100200"
+            assert current._message_thread_id == 30
+        finally:
+            current.close()
+        (tmp_path / "BOT_TOKEN").write_text("")
+        disabled = sender._current_telegram_sink(session_alert=True)
+        try:
+            assert not disabled.enabled
+        finally:
+            disabled.close()
+    finally:
+        sender.close()
+
+
+def test_session_producer_requires_macro_destination_when_route_enabled(routed_settings):
+    with pytest.raises(ValueError, match="Telegram destination is required"):
+        session_delivery_target(replace(routed_settings, session_alert_telegram_chat_id=None))
+    assert session_delivery_target(replace(routed_settings, session_alert_telegram_enabled=False)) == DeliveryTarget(
+        "telegram", "-100100:20")
 
 @pytest.mark.parametrize('session', ['tokyo','london','frankfurt','paris','amsterdam','zurich','milan','madrid','stockholm','helsinki','singapore','seoul','taipei','mumbai','jakarta','bangkok','kuala_lumpur','toronto','sao_paulo','mexico','johannesburg','dubai','abu_dhabi','riyadh','istanbul','ice_brent','lme','cme_grains','cme_fx'])
 def test_each_major_hub_has_both_open_and_close(calendar, session):

@@ -67,6 +67,39 @@ TELEGRAM_DIRECT_EGRESS=true
 docker compose up -d --no-deps --no-build --force-recreate delivery-worker
 ```
 
+## Отдельный бот для расписания бирж
+
+Уведомления `market_session_open`, `market_session_close`,
+`market_session_break_start` и `market_session_break_end` можно отправлять
+от макроэкономического бота в отдельную тему:
+
+```dotenv
+SESSION_ALERT_TELEGRAM_ENABLED=true
+SESSION_ALERT_TELEGRAM_BOT_TOKEN=<macro bot token>
+SESSION_ALERT_TELEGRAM_CHAT_ID=<group id>
+SESSION_ALERT_TELEGRAM_MESSAGE_THREAD_ID=<alerts topic id>
+```
+
+Три значения назначения и токена поддерживают альтернативу `*_FILE`.
+Календарный worker читает только назначение; токен использует delivery worker.
+При включённом отдельном маршруте отсутствие токена или чата блокирует
+отправку: возврата к боту рыночных сигналов нет. Остальные сигналы и команды
+продолжают использовать прежние настройки `TELEGRAM_*`.
+
+Примените настройки к обоим worker:
+
+```bash
+docker compose up -d --no-deps --no-build --force-recreate delivery-worker session-open-worker
+```
+
+Расписание, минутное окно актуальности и идентификаторы событий не меняются.
+Повторный запуск календарного worker не повторяет уже сохранённые события.
+Для просмотра ближайших суток без записи в БД и отправки:
+
+```bash
+python -m tinvest_signal_engine.services.session_open_worker --preview
+```
+
 ## Ручной повтор dead-letter
 
 Сначала выполните безопасный просмотр одной записи:
