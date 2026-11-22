@@ -168,6 +168,7 @@ def run_telegram_listener(
     bot_token: str | None = None,
     poll_timeout_seconds: int = 25,
 ) -> None:
+    from tinvest_signal_engine.adapters.telegram_command_replies import send_command_reply
     from tinvest_signal_engine.adapters.telegram_command_routing import (
         accepts_command_topic, command_text_for_bot,
     )
@@ -327,10 +328,13 @@ def run_telegram_listener(
                         }
                         if thread_id is not None:
                             send_payload["message_thread_id"] = thread_id
-                        client.post(
+                        send_resp = send_command_reply(
+                            client,
                             f"https://api.telegram.org/bot{token}/sendMessage",
-                            json=send_payload,
+                            send_payload,
                         )
+                        if send_resp.status_code != 200:
+                            logger.error("Failed to send copilot help: HTTP %s", send_resp.status_code)
                         continue
 
                     reply_to_id = reply_to.get("message_id") if reply_to else None
@@ -384,9 +388,10 @@ def run_telegram_listener(
                     if thread_id is not None:
                         send_payload["message_thread_id"] = thread_id
 
-                    send_resp = client.post(
+                    send_resp = send_command_reply(
+                        client,
                         f"https://api.telegram.org/bot{token}/sendMessage",
-                        json=send_payload,
+                        send_payload,
                     )
                     if send_resp.status_code != 200:
                         logger.error("Failed to send copilot reply: %s %s", send_resp.status_code, send_resp.text)
