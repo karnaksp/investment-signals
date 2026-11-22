@@ -153,6 +153,8 @@ class SignalLlmEnrichmentUseCase:
         )
         self._clock = clock or (lambda: datetime.now(tz=timezone.utc))
         self._last_analysis_at: dict[str, float] = {}
+        self._analysis_cache: dict[str, dict[str, Any]] = {}
+        self._news_relevance_cache: dict[tuple[str, str], bool] = {}
 
     @property
     def enabled(self) -> bool:
@@ -211,8 +213,18 @@ class SignalLlmEnrichmentUseCase:
         payload: dict[str, Any],
         quality_score: float | None = None,
         headline_ru: str = "",
+        signal_id: str | None = None,
     ) -> dict[str, Any]:
         """Perform gated LLM enrichment and return an updated payload dictionary."""
+        # Fast path: already enriched
+        if "llm_analysis" in payload or payload.get("llm_analysis_html"):
+            return payload
+
+        # Check memory cache by signal_id to prevent redundant LLM calls on delivery worker retries
+        sig_id = str(signal_id or payload.get("signal_id") or "").strip()
+        if sig_id and sig_id in self._analysis_cache:
+            return {**payload, **self._analysis_cache[sig_id]}
+
         if not self.should_analyze(
             ticker=ticker, signal_type=signal_type, quality_score=quality_score
         ):
@@ -224,24 +236,40 @@ class SignalLlmEnrichmentUseCase:
         )
 
         try:
-            # 1. Fetch raw candidate news articles
-            raw_news = self._news_provider.get_recent_news(
-                ticker, max_age_hours=4, limit=5, payload=payload
-            )
-
-            # 2. Stage 1: Fast binary filter (Gatekeeper) per candidate news
+            # 1. Fetch raw candidate news articles (skip for pure microstructure signals to protect RPM)
             relevant_news: list[NewsArticle] = []
-            if raw_news:
-                for item in raw_news:
-                    try:
-                        if self._llm_analyzer.is_news_relevant(
-                            ticker, signal_type, item.title
-                        ):
-                            relevant_news.append(item)
-                    except Exception as ex:
-                        logger.warning(
-                            "Error checking news relevance for %s: %s", ticker, ex
-                        )
+            is_microstructure_only = signal_type in {
+                "obi_dynamics",
+                "orderbook_imbalance",
+                "spread_widening",
+                "trade_rate_spike",
+            }
+            if not is_microstructure_only:
+                raw_news = self._news_provider.get_recent_news(
+                    ticker, max_age_hours=4, limit=2, payload=payload
+                )
+
+                # 2. Stage 1: Fast binary filter (Gatekeeper) per candidate news with cache
+                if raw_news:
+                    for item in raw_news:
+                        title_clean = item.title.strip()
+                        news_cache_key = (ticker, title_clean)
+                        try:
+                            if news_cache_key in self._news_relevance_cache:
+                                is_rel = self._news_relevance_cache[news_cache_key]
+                            else:
+                                is_rel = self._llm_analyzer.is_news_relevant(
+                                    ticker, signal_type, item.title
+                                )
+                                self._news_relevance_cache[news_cache_key] = is_rel
+                                if len(self._news_relevance_cache) > 500:
+                                    del self._news_relevance_cache[next(iter(self._news_relevance_cache))]
+                            if is_rel:
+                                relevant_news.append(item)
+                        except Exception as ex:
+                            logger.warning(
+                                "Error checking news relevance for %s: %s", ticker, ex
+                            )
 
             # 3. Stage 2: Deep structured analysis with market context
             inst_name, asset_class = resolve_instrument_info(
@@ -313,23 +341,36 @@ class SignalLlmEnrichmentUseCase:
                 market_regime=str(payload.get("market_regime") or ""),
             )
 
+            cache_key = f"{ticker}:{signal_type}"
             result = self._llm_analyzer.analyze_signal(context)
             if result is None:
-                return {**payload, "llm_analysis_status": "unavailable"}
+                # Set temporary backoff cooldown so retries don't hammer Gemini during quota exhaustion
+                self._last_analysis_at[cache_key] = self._clock().timestamp()
+                unavail_res = {"llm_analysis_status": "unavailable"}
+                if sig_id:
+                    self._analysis_cache[sig_id] = unavail_res
+                return {**payload, **unavail_res}
 
             # Update cooldown timestamp
-            cache_key = f"{ticker}:{signal_type}"
             self._last_analysis_at[cache_key] = self._clock().timestamp()
 
             html_block = format_llm_analysis_html(result)
             plain_block = format_llm_analysis_plain(result)
 
-            return {
-                **payload,
+            res = {
                 "llm_analysis": result.to_dict(),
                 "llm_analysis_status": "completed",
                 "llm_analysis_html": html_block,
                 "llm_analysis_plain": plain_block,
+            }
+            if sig_id:
+                self._analysis_cache[sig_id] = res
+                if len(self._analysis_cache) > 500:
+                    del self._analysis_cache[next(iter(self._analysis_cache))]
+
+            return {
+                **payload,
+                **res,
             }
         except Exception as ex:
             logger.warning("LLM enrichment failed for %s: %s", ticker, ex)

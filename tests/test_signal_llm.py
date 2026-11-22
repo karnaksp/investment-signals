@@ -578,3 +578,109 @@ def test_realtime_signal_types_receive_analysis(signal_type):
     )
     assert enriched["llm_analysis_status"] == "completed"
     assert len(analyzer.analyze_signal_calls) == 1
+
+
+def test_signal_id_cache_prevents_duplicate_analysis_on_retries():
+    result = LlmAnalysisResult(
+        False, "Активный поток", "MOMENTUM_FLOW", "LONG", "WAIT_PULLBACK", "Риск отката",
+    )
+    analyzer = MockLlmAnalyzer(analysis_to_return=result)
+    service = SignalLlmEnrichmentUseCase(
+        news_provider=MockNewsProvider(()), llm_analyzer=analyzer,
+    )
+
+    sig_id = "test-signal-retry-id-12345"
+    payload = {"window_notional": 50_000_000}
+
+    # First attempt (e.g. delivery attempt 1)
+    res1 = service.enrich_payload(
+        ticker="SBER", signal_type="confirmed_impulse_long",
+        payload=payload, quality_score=0.9, signal_id=sig_id,
+    )
+    assert res1["llm_analysis_status"] == "completed"
+    assert len(analyzer.analyze_signal_calls) == 1
+
+    # Second attempt (e.g. delivery attempt 2 after Telegram 429)
+    res2 = service.enrich_payload(
+        ticker="SBER", signal_type="confirmed_impulse_long",
+        payload=payload, quality_score=0.9, signal_id=sig_id,
+    )
+    assert res2["llm_analysis_status"] == "completed"
+    assert res2["llm_analysis_html"] == res1["llm_analysis_html"]
+    # Verify analyzer was NOT called a second time
+    assert len(analyzer.analyze_signal_calls) == 1
+
+
+def test_microstructure_signals_skip_news_to_save_rpm():
+    result = LlmAnalysisResult(
+        False, "Дисбаланс заявок", "MOMENTUM_FLOW", "LONG", "WAIT_PULLBACK", "Риск отката",
+    )
+    analyzer = MockLlmAnalyzer(analysis_to_return=result)
+    news_items = (NewsArticle(title="Корпоративная новость"),)
+    news_provider = MockNewsProvider(news_items)
+    service = SignalLlmEnrichmentUseCase(
+        news_provider=news_provider, llm_analyzer=analyzer,
+    )
+
+    enriched = service.enrich_payload(
+        ticker="SiZ6", signal_type="obi_dynamics",
+        payload={"window_notional": 50_000_000}, quality_score=0.9,
+    )
+    assert enriched["llm_analysis_status"] == "completed"
+    # Verify is_news_relevant was NOT called (microstructure signals skip news)
+    assert len(analyzer.is_news_relevant_calls) == 0
+    assert len(analyzer.analyze_signal_calls) == 1
+
+
+def test_news_relevance_cache_avoids_repeated_checks():
+    result = LlmAnalysisResult(
+        True, "Прибыль", "FUNDAMENTAL", "LONG", "BUY", "Риск",
+    )
+    analyzer = MockLlmAnalyzer(
+        relevant_titles={"Чистая прибыль удвоилась"},
+        analysis_to_return=result,
+    )
+    news_items = (NewsArticle(title="Чистая прибыль удвоилась"),)
+    news_provider = MockNewsProvider(news_items)
+    service = SignalLlmEnrichmentUseCase(
+        news_provider=news_provider, llm_analyzer=analyzer,
+    )
+
+    # First signal checks news
+    service.enrich_payload(
+        ticker="SBER", signal_type="confirmed_impulse_long",
+        payload={"sample": 1}, quality_score=0.9,
+    )
+    assert len(analyzer.is_news_relevant_calls) == 1
+
+    # Second signal for another event with the same news title uses cache
+    service.enrich_payload(
+        ticker="SBER", signal_type="price_jump",
+        payload={"sample": 2}, quality_score=0.9,
+    )
+    # is_news_relevant should still be 1 call because of cache
+    assert len(analyzer.is_news_relevant_calls) == 1
+
+
+def test_unavailable_analysis_sets_cooldown_backoff():
+    analyzer = MockLlmAnalyzer(analysis_to_return=None)
+    service = SignalLlmEnrichmentUseCase(
+        news_provider=MockNewsProvider(()), llm_analyzer=analyzer,
+    )
+
+    # First call fails (returns unavailable)
+    res1 = service.enrich_payload(
+        ticker="GAZP", signal_type="confirmed_impulse_long",
+        payload={"sample": 1}, quality_score=0.9,
+    )
+    assert res1["llm_analysis_status"] == "unavailable"
+    assert len(analyzer.analyze_signal_calls) == 1
+
+    # Immediate second call for same ticker/type is suppressed by cooldown
+    res2 = service.enrich_payload(
+        ticker="GAZP", signal_type="confirmed_impulse_long",
+        payload={"sample": 2}, quality_score=0.9,
+    )
+    # Should not call analyzer again
+    assert len(analyzer.analyze_signal_calls) == 1
+

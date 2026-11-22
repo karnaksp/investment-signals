@@ -260,6 +260,8 @@ class DeliveryPolicy:
         self._recent_deliveries: deque[datetime] = deque()
         self._recent_curve_deliveries: deque[datetime] = deque()
         self._last_instrument_delivery: dict[str, datetime] = {}
+        self._last_obi_delivery: dict[str, datetime] = {}
+        self._last_primary_delivery: dict[str, datetime] = {}
         self._last_status_delivery: dict[tuple[str, str], datetime] = {}
 
     def apply(self, signal: TriggerSignal) -> TriggerSignal:
@@ -350,6 +352,10 @@ class DeliveryPolicy:
             self._recent_curve_deliveries.append(ts)
         if signal.signal_type not in _ALWAYS_TYPES:
             self._last_instrument_delivery[signal.instrument_id] = ts
+        if signal.signal_type in {"confirmed_impulse_long", "confirmed_impulse_short"}:
+            self._last_primary_delivery[signal.instrument_id] = ts
+        if signal.signal_type == "obi_dynamics":
+            self._last_obi_delivery[signal.instrument_id] = ts
         if signal.signal_type in _ALWAYS_TYPES:
             self._last_status_delivery[(signal.instrument_id, signal.signal_type)] = ts
         return candidate
@@ -610,10 +616,40 @@ class DeliveryPolicy:
     def _instrument_cooldown_decision(
         self, signal: TriggerSignal, now: datetime
     ) -> DeliveryDecision | None:
+        if self.instrument_cooldown <= 0 or signal.signal_type in _ALWAYS_TYPES:
+            return None
+
+        # Moderate boundary 1: repeated obi_dynamics on the same instrument requires cooldown
+        if signal.signal_type == "obi_dynamics":
+            obi_cooldown = max(180, self.instrument_cooldown)
+            since_obi = now - timedelta(seconds=obi_cooldown)
+            last_obi = self._last_obi_delivery.get(signal.instrument_id)
+            if last_obi is not None and last_obi >= since_obi:
+                return DeliveryDecision(
+                    status=DELIVERY_SUPPRESSED,
+                    reason="instrument_cooldown",
+                    rule="obi_dynamics_instrument_cooldown",
+                )
+            last_primary = self._last_primary_delivery.get(signal.instrument_id)
+            if last_primary is not None and last_primary >= now - timedelta(seconds=120):
+                return DeliveryDecision(
+                    status=DELIVERY_SUPPRESSED,
+                    reason="instrument_cooldown",
+                    rule="obi_dynamics_after_impulse_cooldown",
+                )
+
+        # Moderate boundary 2: suppress secondary trade_rate_spike if primary impulse occurred in the last 60s
+        if signal.signal_type == "trade_rate_spike":
+            last_primary = self._last_primary_delivery.get(signal.instrument_id)
+            if last_primary is not None and last_primary >= now - timedelta(seconds=60):
+                return DeliveryDecision(
+                    status=DELIVERY_SUPPRESSED,
+                    reason="instrument_cooldown",
+                    rule="secondary_after_impulse_cooldown",
+                )
+
         if (
-            self.instrument_cooldown <= 0
-            or signal.signal_type in _ALWAYS_TYPES
-            or signal.signal_type in _COMBO_TYPES
+            signal.signal_type in _COMBO_TYPES
             or signal.signal_type in _REALTIME_ROLLOUT_TYPES
             or signal.signal_type in _FUTURES_CURVE_TYPES
         ):

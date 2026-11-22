@@ -1307,6 +1307,11 @@ class TelegramAlertSink:
                 response.status_code,
                 detail,
             )
+            # If rate-limited (HTTP 429), DO NOT attempt immediate plain text fallback.
+            # Immediate retry will also 429 and exacerbate Telegram backoff.
+            if response.status_code == 429:
+                response.raise_for_status()
+
             plain = self._format_plain_fallback(signal)
             plain_payload: dict[str, Any] = {
                 "chat_id": self._chat_id,
@@ -1331,7 +1336,7 @@ class TelegramAlertSink:
             self._client.close()
 
     def _format_plain_fallback(self, signal: TriggerSignal) -> str:
-        sig = enrich_signal_for_delivery(signal)
+        sig = enrich_signal_for_delivery(signal, llm_service=False)
         p = sig.payload or {}
         return format_plain_alert_ru(
             sig,

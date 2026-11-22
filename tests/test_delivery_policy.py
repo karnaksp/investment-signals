@@ -750,3 +750,117 @@ def test_queued_signal_below_floor_is_rejected_before_external_delivery(monkeypa
             sender.send(task)
     finally:
         sender.close()
+
+
+def test_obi_dynamics_cooldown_bounds_orderbook_spam(monkeypatch, tmp_path):
+    policy_path = tmp_path / "delivery-notional-policy.json"
+    policy_path.write_text(
+        json.dumps({"default_min_notional_rub": 45_000_000}),
+        encoding="utf-8",
+    )
+    policy = DeliveryPolicy(
+        _settings(
+            monkeypatch,
+            SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE=str(policy_path),
+            SIGNAL_DELIVERY_INSTRUMENT_COOLDOWN_SECONDS="300",
+            SIGNAL_DELIVERY_MAX_PER_HOUR="20",
+        )
+    )
+    start = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+
+    # First obi_dynamics passes
+    first = policy.apply(
+        _signal(
+            detected_at=start,
+            signal_type="obi_dynamics",
+            source_event_type="orderbook",
+            payload={"quality_score": 90, "window_notional": 50_000_000},
+            z_score=6.0,
+        )
+    )
+    assert first.payload["delivery_status"] == "delivered"
+
+    # Second obi_dynamics 30s later is suppressed
+    second = policy.apply(
+        _signal(
+            signal_id="00000000-0000-4000-8000-000000000002",
+            detected_at=start + timedelta(seconds=30),
+            signal_type="obi_dynamics",
+            source_event_type="orderbook",
+            payload={"quality_score": 90, "window_notional": 50_000_000},
+            z_score=6.0,
+        )
+    )
+    assert second.payload["delivery_status"] == "suppressed"
+    assert second.payload["delivery_reason"] == "instrument_cooldown"
+
+    # Third obi_dynamics after 350s passes
+    third = policy.apply(
+        _signal(
+            signal_id="00000000-0000-4000-8000-000000000003",
+            detected_at=start + timedelta(seconds=350),
+            signal_type="obi_dynamics",
+            source_event_type="orderbook",
+            payload={"quality_score": 90, "window_notional": 50_000_000},
+            z_score=6.0,
+        )
+    )
+    assert third.payload["delivery_status"] == "delivered"
+
+
+def test_secondary_signals_suppressed_after_primary_impulse(monkeypatch, tmp_path):
+    policy_path = tmp_path / "delivery-notional-policy.json"
+    policy_path.write_text(
+        json.dumps({"default_min_notional_rub": 45_000_000}),
+        encoding="utf-8",
+    )
+    policy = DeliveryPolicy(
+        _settings(
+            monkeypatch,
+            SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE=str(policy_path),
+            SIGNAL_DELIVERY_INSTRUMENT_COOLDOWN_SECONDS="300",
+            SIGNAL_DELIVERY_MAX_PER_HOUR="20",
+        )
+    )
+    start = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+
+    # Primary directional impulse delivered
+    impulse = policy.apply(
+        _signal(
+            detected_at=start,
+            signal_type="confirmed_impulse_long",
+            source_event_type="trade",
+            payload={"quality_score": 95, "window_notional": 60_000_000},
+            z_score=7.0,
+        )
+    )
+    assert impulse.payload["delivery_status"] == "delivered"
+
+    # Secondary trade_rate_spike 10s later is suppressed
+    rate_spike = policy.apply(
+        _signal(
+            signal_id="00000000-0000-4000-8000-000000000002",
+            detected_at=start + timedelta(seconds=10),
+            signal_type="trade_rate_spike",
+            source_event_type="trade",
+            payload={"quality_score": 95, "window_notional": 60_000_000},
+            z_score=7.0,
+        )
+    )
+    assert rate_spike.payload["delivery_status"] == "suppressed"
+    assert rate_spike.payload["delivery_reason"] == "instrument_cooldown"
+
+    # Secondary obi_dynamics 20s later is suppressed
+    obi = policy.apply(
+        _signal(
+            signal_id="00000000-0000-4000-8000-000000000003",
+            detected_at=start + timedelta(seconds=20),
+            signal_type="obi_dynamics",
+            source_event_type="orderbook",
+            payload={"quality_score": 90, "window_notional": 60_000_000},
+            z_score=6.0,
+        )
+    )
+    assert obi.payload["delivery_status"] == "suppressed"
+    assert obi.payload["delivery_reason"] == "instrument_cooldown"
+
