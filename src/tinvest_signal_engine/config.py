@@ -397,6 +397,7 @@ class RuntimeSettings:
     gemini_cooldown_seconds: int = 180
     gemini_min_quality_score: float = 0.65
     gemini_news_rss_urls: str | None = None
+    telegram_command_listener_enabled: bool = True
 
     @classmethod
     def from_env(cls, *, service_name: str | None = None) -> "RuntimeSettings":
@@ -767,6 +768,9 @@ class RuntimeSettings:
             )
             or None,
             gemini_enabled=_env_bool("GEMINI_ENABLED", default=True),
+            telegram_command_listener_enabled=_env_bool(
+                "TELEGRAM_COMMAND_LISTENER_ENABLED", default=True
+            ),
             gemini_analyzer_model=(
                 os.getenv("GEMINI_ANALYZER_MODEL", "gemini-flash-lite-latest").strip()
                 or "gemini-flash-lite-latest"

@@ -79,7 +79,12 @@ def main() -> None:
     set_global_llm_service(llm_service)
 
     # Start Trade Desk Copilot Telegram listener in background daemon thread
-    if settings.telegram_bot_token and settings.gemini_enabled and settings.gemini_api_key:
+    if (
+        settings.telegram_command_listener_enabled
+        and settings.telegram_bot_token
+        and settings.gemini_enabled
+        and settings.gemini_api_key
+    ):
         import threading
         from tinvest_signal_engine.services.trader_copilot_service import run_telegram_listener
 
@@ -96,6 +101,8 @@ def main() -> None:
         )
         copilot_thread.start()
         logger.info("Started Trade Desk Copilot Telegram listener thread")
+    elif not settings.telegram_command_listener_enabled:
+        logger.info("Trade Desk Copilot Telegram listener disabled for this worker")
 
     queue = connect_delivery_queue(settings)
     sender = ConfiguredDeliverySender(settings)
