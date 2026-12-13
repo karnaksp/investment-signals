@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .domain.indicators import FIVE_MINUTE_PATTERN_SIGNAL_TYPES
 from .models import TriggerSignal
 
 # Насколько «редкие» типы считаем более содержательными (0..1).
@@ -19,6 +20,7 @@ _SIGNAL_TYPE_WEIGHT: dict[str, float] = {
     "microstructure_combo_short": 1.0,
     "confirmed_impulse_long": 1.0,
     "confirmed_impulse_short": 1.0,
+    **{st: 1.0 for st in FIVE_MINUTE_PATTERN_SIGNAL_TYPES},
     "liquidity_vacuum": 0.95,
     "futures_positioning": 0.95,
     "lead_lag_divergence": 0.95,
@@ -96,10 +98,79 @@ def _bond_convergence_quality(signal: TriggerSignal) -> dict[str, Any] | None:
     }
 
 
+def _bull_trap_quality(signal: TriggerSignal) -> dict[str, Any] | None:
+    """Оценивает структурные 5m-паттерны прайс-экшена и микроструктуры."""
+    if signal.signal_type not in FIVE_MINUTE_PATTERN_SIGNAL_TYPES:
+        return None
+    p = signal.payload or {}
+    try:
+        flush_atr = float(p.get("flush_atr_multiple", 2.0))
+        vol_ratio = float(p.get("volume_ratio", 1.4))
+        reentry = float(p.get("reentry_box_fraction", p.get("wick_ratio", 0.35)))
+        er = float(p.get("efficiency_ratio", p.get("atr_compression_ratio", 0.3)))
+    except (TypeError, ValueError):
+        return None
+
+    atr_bonus = min(10.0, max(0.0, (flush_atr - 1.5) * 4.5))
+    vol_bonus = min(8.0, max(0.0, (vol_ratio - 1.30) * 4.5))
+    reentry_bonus = min(5.0, max(0.0, (reentry - 0.20) * 6.0))
+    compression_bonus = min(4.0, max(0.0, (0.45 - min(er, 0.45)) * 12.0))
+    confluence_bonus = 4.0 if p.get("confluence_signals") else 0.0
+    score = int(
+        max(
+            70,
+            min(
+                95,
+                round(
+                    69.0
+                    + atr_bonus
+                    + vol_bonus
+                    + reentry_bonus
+                    + compression_bonus
+                    + confluence_bonus
+                ),
+            ),
+        )
+    )
+    is_long = str(p.get("direction") or "").lower() == "long" or signal.signal_type.endswith("_long")
+    side_word = "лонг" if is_long else "шорт"
+    if score >= 74:
+        tier = "high"
+        tier_ru = "высокая"
+        hint = (
+            f"Подтверждённый 5m-паттерн прайс-экшена и потока ордеров — "
+            f"приоритет проверки {side_word}-сетапа."
+        )
+    else:
+        tier = "medium"
+        tier_ru = "средняя"
+        hint = (
+            f"Структурный 5m-сигнал ({side_word}); "
+            "сверить удержание ключевого уровня и реакцию стакана."
+        )
+    return {
+        "quality_score": score,
+        "quality_tier": tier,
+        "quality_tier_ru": tier_ru,
+        "quality_hint_ru": hint,
+        "quality_factors": {
+            "method": "five_minute_pattern_structure_v1",
+            "flush_atr_multiple": round(flush_atr, 3),
+            "volume_ratio": round(vol_ratio, 3),
+            "reentry_or_wick": round(reentry, 3),
+            "compression_metric": round(er, 3),
+        },
+    }
+
+
 def compute_signal_quality(signal: TriggerSignal) -> dict[str, Any]:
     bond_quality = _bond_convergence_quality(signal)
     if bond_quality is not None:
         return bond_quality
+
+    bull_trap_quality = _bull_trap_quality(signal)
+    if bull_trap_quality is not None:
+        return bull_trap_quality
 
     if (signal.payload.get("curve_version") == "futures_curve_v1"
             and signal.payload.get("curve_strong") is True):

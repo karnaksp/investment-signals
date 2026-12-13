@@ -145,19 +145,63 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
                 facts_lines.append(f"Оборот: {context.notional_rub:,.0f} ₽")
         if context.volume_ratio is not None:
             facts_lines.append(f"Кратность объема к норме: {context.volume_ratio:.1f}x")
+        if context.signed_delta_lots is not None:
+            sign = "+" if context.signed_delta_lots > 0 else ""
+            delta_comment = (
+                "преобладание рыночных покупок"
+                if context.signed_delta_lots > 0
+                else "преобладание рыночных продаж"
+                if context.signed_delta_lots < 0
+                else "нейтральный баланс сделок"
+            )
+            facts_lines.append(
+                f"Дельта сделок (кумулятивная): {sign}{context.signed_delta_lots:,.0f} лотов ({delta_comment})"
+            )
+        if context.delta_ratio_pct is not None:
+            facts_lines.append(f"Доля направленного объема (Delta/Volume): {context.delta_ratio_pct:+.1f}%")
         if context.orderbook_imbalance is not None:
             facts_lines.append(f"Дисбаланс стакана (OBI): {context.orderbook_imbalance:+.2f}")
         if context.spread_bps is not None:
             facts_lines.append(f"Спред в стакане: {context.spread_bps:.1f} б.п.")
         if context.market_regime:
             facts_lines.append(f"Рыночный режим: {context.market_regime}")
+        if context.underlying_benchmark:
+            facts_lines.append(f"Базовый актив и специфика: {context.underlying_benchmark}")
+        if context.recent_signals_history:
+            facts_lines.append("Хронология недавних сигналов инструмента (за последний час):")
+            for sig_item in context.recent_signals_history:
+                facts_lines.append(f"  • {sig_item}")
+        if context.session_price_context:
+            facts_lines.append(f"Контекст сессии / тренда: {context.session_price_context}")
 
         system_prompt = (
-            "Ты — профессиональный трейдер и количественный аналитик микроструктуры Мосбиржи (акции и срочный рынок). "
-            "Твоя задача — проанализировать технический импульс, торговую конъюнктуру (объемы, оборот в рублях, динамику стакана, поведение базового актива) "
-            "и новостной фон, чтобы дать трейдеру содержательное, профессиональное объяснение ситуации и конкретный торговый план. "
-            "Категорически запрещены бессодержательные шаблонные отписки вроде 'Прямой инфоповод не подтвержден', 'NEUTRAL AVOID' без объяснения. "
-            "Объясни конкретную конъюнктуру и природу импульса. Ответ выдавай в формате строгого JSON без Markdown-разметки."
+            "Ты — профессиональный трейдер и количественный аналитик микроструктуры Мосбиржи (акции и срочный рынок).\n"
+            "Твоя задача — объективно проанализировать торговый импульс, микроструктуру ордеров (объемы, дельту сделок, стакан), "
+            "поведение базового актива и новостной фон, чтобы дать трейдеру точное, профессиональное объяснение ситуации и конкретный торговый план.\n\n"
+            "КРИТИЧЕСКИ ВАЖНЫЕ ПРАВИЛА И ОГРАНИЧЕНИЯ:\n"
+            "1. ПРИОРИТЕТ МИКРОСТРУКТУРЫ И ЦЕНЫ НАД НОВОСТЯМИ:\n"
+            "   - Если цена инструмента падает и/или кумулятивная дельта сделок отрицательная (рыночные продажи), КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО "
+            "     выдавать бычий вердикт (LONG / BUY_MOMENTUM), даже если в новостной ленте есть внешне позитивные заголовки!\n"
+            "   - Если новости кажутся позитивными, но инструмент падает с отрицательной дельтой — это распродажа на фактах (sell the news), "
+            "     фиксация прибыли, либо раскорреляция с внешними рынками. Отражай реальное движение цены и факты стакана.\n"
+            "2. СИММЕТРИЯ ЧИСТО ОБЪЕМНЫХ СИГНАЛОВ (volume_spike, trade_rate_spike):\n"
+            "   - Объем сам по себе симметричен (на каждую покупку приходится продажа). Если изменение цены минимально, а знак дельты нейтрален "
+            "     или неизвестен — ЗАПРЕЩЕНО выдумывать 'преобладание покупателей' или 'преобладание продавцов'. В таком случае trade_bias "
+            "     ОБЯЗАН быть NEUTRAL или RANGE, а suggested_action — WAIT_CONFIRMATION или AVOID.\n"
+            "3. СПЕЦИФИКА БАЗОВЫХ АКТИВОВ И БЕНЧМАРКОВ:\n"
+            "   - Фьючерс NG на Мосбирже отслеживает американский Henry Hub (США, NYMEX), а НЕ европейский газ (TTF) и НЕ тарифы Газпрома. "
+            "     Рост цен в Европе из-за холодов часто не касается США из-за избытка добычи и емкости СПГ-заводов. Не путай европейские новости с американским бенчмарком!\n"
+            "4. УЧЕТ ХРОНОЛОГИИ И СТРУКТУРНЫХ 5M-ПАТТЕРНОВ (ДЕРЖИ КОНТЕКСТ):\n"
+            "   - Оценивай сигнал в контексте недавних алертов по этому инструменту. Если недавний алерт показал всплеск объема с отрицательной дельтой, "
+            "     а текущий алерт — импульс вниз, это единая развивающаяся волна распродаж (Breakout Follow).\n"
+            "   - Для разворотных ловушек и снятий ликвидности (bull_trap_short, bear_trap_long, ib_sweep_long/short, "
+            "     absorption_pinbar_long/short, pdl_sweep_long, pdh_sweep_short, us_judas_long/short, trapped_aggressor_long/short) "
+            "     оценивай снятие стопов / запертый объём / лимитное поглощение (LIQUIDITY_SWEEP или SELL_OFF_ABSORPTION) "
+            "     и жёстко привязывай invalidation_level за экстремум выноса, тени или ловушки.\n"
+            "   - Для трендовых паттернов продолжения, ретеста FVG и межрыночного догона (impulse_shelf_long/short, "
+            "     oi_squeeze_breakout_long/short с ΔOI > 0, fvg_retest_long/short, cross_metal_lead_lag_long/short) "
+            "     оценивай импульс как VOLATILITY_BREAKOUT / MOMENTUM_FLOW (BREAKOUT_FOLLOW или BUY_MOMENTUM) с чёткой отменой по расчётному стопу.\n"
+            "5. ФОРМАТ ОТВЕТА: строго валидный JSON без Markdown-разметки."
         )
 
         user_prompt = f"""ФАКТЫ И МИКРОСТРУКТУРА СИГНАЛА:
@@ -167,12 +211,13 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
 {news_text}
 
 Сформируй JSON со следующими полями:
-- "market_context_summary": string (краткий содержательный анализ конъюнктуры: что за актив, каков масштаб оборота в рублях/лотах, динамика спроса/предложения в стакане, в 1-2 предложениях на русском)
-- "catalyst_summary": string (содержательное объяснение импульса/драйвера: если есть новость - суть новости; если новости нет - характер импульса: спекулятивный перелив ликвидности, крупный рыночный ордер, тест плотности в стакане, валютные колебания, в 1 предложение на русском)
+- "orderflow_interpretation": string (краткий анализ потока ордеров: преобладание покупок, продаж или нейтральный баланс на основе дельты, стакана и динамики цены, в 1 предложение)
+- "market_context_summary": string (краткий содержательный анализ конъюнктуры: масштаб оборота в рублях/лотах, динамика спроса/предложения в стакане, связь с предыдущими сигналами, в 1-2 предложениях на русском)
+- "catalyst_summary": string (содержательное объяснение импульса/драйвера: если новость расходится с динамикой цен — объясни раскорреляцию или фиксацию; если новости нет — характер импульса: крупный рыночный ордер, тест плотности, спекулятивный импульс, в 1 предложение на русском)
 - "has_catalyst": boolean (true если есть прямой внешний новостной инфоповод, иначе false)
-- "reaction_type": string (одно из: FUNDAMENTAL_PRICING, SPECULATIVE_PUMP, LIQUIDITY_SWEEP, VOLATILITY_BREAKOUT, MOMENTUM_FLOW, NOISE)
+- "reaction_type": string (одно из: FUNDAMENTAL_PRICING, SPECULATIVE_PUMP, LIQUIDITY_SWEEP, VOLATILITY_BREAKOUT, MOMENTUM_FLOW, SELL_OFF_ABSORPTION, NOISE)
 - "trade_bias": string ("LONG", "SHORT", "RANGE" или "NEUTRAL")
-- "suggested_action": string (краткий профессиональный торговый план: BUY_MOMENTUM, WAIT_PULLBACK, FADE, AVOID, BREAKOUT_FOLLOW)
+- "suggested_action": string (одно из: BUY_MOMENTUM, BREAKOUT_FOLLOW, WAIT_CONFIRMATION, WAIT_PULLBACK, FADE, AVOID)
 - "risk_factor": string (конкретный рыночный риск для этого сценария в 1 предложение на русском)
 - "invalidation_level": string (условие отмены сценария, конкретный уровень цены или поведение стакана)
 - "confidence_score": float (от 0.0 до 1.0)
@@ -222,6 +267,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
                 confidence_score=float(parsed.get("confidence_score") or 0.5),
                 model_used=self._analyzer_model,
                 tokens_used=tokens_used,
+                orderflow_interpretation=str(parsed.get("orderflow_interpretation") or "").strip(),
             )
         except Exception as ex:
             logger.warning("Gemini analyzer error for %s: %s", context.ticker, ex)

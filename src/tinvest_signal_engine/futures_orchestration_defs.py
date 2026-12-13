@@ -38,7 +38,7 @@ def refresh_liquid_futures_universe_op(context) -> None:
     )
 
 
-@job(name="refresh_liquid_futures_universe_job")
+@job(name="refresh_liquid_futures_universe_job", tags={"dagster/max_runtime": "300"})
 def refresh_liquid_futures_universe_job() -> None:
     refresh_liquid_futures_universe_op()
 
@@ -61,12 +61,21 @@ nightly_futures_universe_schedule = ScheduleDefinition(
 @op(name="collect_shfe_daily_positions", tags={"component": "daily-positions"},
     retry_policy=RetryPolicy(max_retries=2, delay=60))
 def collect_shfe_daily_positions_op(context) -> None:
-    receipt = collect_daily_positions()
+    from tinvest_signal_engine.domain.reliable_processing import EventReplayConflict
+
+    try:
+        receipt = collect_daily_positions()
+    except EventReplayConflict as error:
+        context.log.warning(
+            "SHFE daily positions already queued for this day with updated source content; skipping duplicate publish: %s",
+            error,
+        )
+        return
     context.log.info("SHFE daily positions: %s, %s vs %s",
                      receipt.status, receipt.trading_day, receipt.previous_day)
 
 
-@job(name="shfe_daily_positions_job")
+@job(name="shfe_daily_positions_job", tags={"dagster/max_runtime": "300"})
 def shfe_daily_positions_job() -> None:
     collect_shfe_daily_positions_op()
 
@@ -87,7 +96,7 @@ def collect_ruble_daily_positions_op(context):
         raise RuntimeError("Some ruble reports are unavailable; retrying without resending saved reports")
 
 
-@job(name="ruble_daily_positions_job")
+@job(name="ruble_daily_positions_job", tags={"dagster/max_runtime": "300"})
 def ruble_daily_positions_job():
     collect_ruble_daily_positions_op()
 
@@ -111,7 +120,7 @@ def generate_premarket_briefing_op(context) -> None:
     context.log.info("Premarket briefing generated and sent: %s characters", len(html or ""))
 
 
-@job(name="premarket_briefing_job")
+@job(name="premarket_briefing_job", tags={"dagster/max_runtime": "300"})
 def premarket_briefing_job() -> None:
     generate_premarket_briefing_op()
 
@@ -125,17 +134,50 @@ premarket_briefing_schedule = ScheduleDefinition(
 )
 
 
+@op(
+    name="publish_channel_performance_dashboard",
+    tags={"component": "channel-performance"},
+    retry_policy=RetryPolicy(max_retries=2, delay=60),
+)
+def publish_channel_performance_dashboard_op(context) -> None:
+    from tinvest_signal_engine.services.channel_performance import run_once as run_channel_performance
+
+    report = run_channel_performance(dry_run=False)
+    context.log.info(
+        "Channel performance dashboard: evaluated=%s positive=%s total_return_pct=%.2f",
+        report.total_evaluated,
+        report.positive_count,
+        report.total_return_pct,
+    )
+
+
+@job(name="channel_performance_dashboard_job", tags={"dagster/max_runtime": "300"})
+def channel_performance_dashboard_job() -> None:
+    publish_channel_performance_dashboard_op()
+
+
+channel_performance_dashboard_schedule = ScheduleDefinition(
+    name="channel_performance_dashboard",
+    job=channel_performance_dashboard_job,
+    cron_schedule="0 12 * * 6",
+    execution_timezone="Europe/Moscow",
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+
+
 defs = Definitions(
     jobs=[
         refresh_liquid_futures_universe_job,
         shfe_daily_positions_job,
         ruble_daily_positions_job,
         premarket_briefing_job,
+        channel_performance_dashboard_job,
     ],
     schedules=[
         nightly_futures_universe_schedule,
         shfe_daily_positions_schedule,
         ruble_daily_positions_schedule,
         premarket_briefing_schedule,
+        channel_performance_dashboard_schedule,
     ],
 )

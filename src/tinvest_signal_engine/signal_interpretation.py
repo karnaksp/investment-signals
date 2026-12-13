@@ -34,6 +34,28 @@ def build_signal_interpretation(signal: TriggerSignal) -> dict[str, Any]:
         return _price_jump(signal, p)
     if st in {"confirmed_impulse_long", "confirmed_impulse_short"}:
         return _confirmed_impulse(signal, p)
+    if st == "bull_trap_short":
+        return _bull_trap_short(signal, p)
+    if st == "bear_trap_long":
+        return _bear_trap_long(signal, p)
+    if st in {"absorption_pinbar_long", "absorption_pinbar_short"}:
+        return _absorption_pinbar(signal, p)
+    if st in {"ib_sweep_long", "ib_sweep_short"}:
+        return _ib_sweep_fade(signal, p)
+    if st in {"impulse_shelf_long", "impulse_shelf_short"}:
+        return _impulse_shelf(signal, p)
+    if st in {"oi_squeeze_breakout_long", "oi_squeeze_breakout_short"}:
+        return _oi_squeeze_breakout(signal, p)
+    if st in {"pdl_sweep_long", "pdh_sweep_short"}:
+        return _pdh_pdl_sweep(signal, p)
+    if st in {"us_judas_long", "us_judas_short"}:
+        return _us_judas_swing(signal, p)
+    if st in {"trapped_aggressor_long", "trapped_aggressor_short"}:
+        return _trapped_aggressor(signal, p)
+    if st in {"fvg_retest_long", "fvg_retest_short"}:
+        return _fvg_retest(signal, p)
+    if st in {"cross_metal_lead_lag_long", "cross_metal_lead_lag_short"}:
+        return _cross_metal_lead_lag(signal, p)
     if st == "bond_maturity_convergence":
         return _bond_maturity_convergence(signal, p)
     if st == "volume_spike":
@@ -158,6 +180,510 @@ def _confirmed_impulse(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, An
     return _pack(signal, headline, facts, direction=direction)
 
 
+def _bull_trap_short(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]:
+    cons_bars = int(_num(p.get("consolidation_bars"), 0.0) or 0)
+    cons_min = _num(p.get("consolidation_minutes"))
+    brk_bars = int(_num(p.get("breakout_bars"), 1.0) or 1)
+    r_lo = _num(p.get("range_low"))
+    r_hi = _num(p.get("range_high"))
+    peak = _num(p.get("fakeout_peak"))
+    brk_bps = _num(p.get("breakout_bps"))
+    trig_close = _num(p.get("trigger_close"), p.get("last_price"))
+    flush_bps = _num(p.get("flush_drop_bps"), signal.metric_value)
+    flush_atr = _num(p.get("flush_atr_multiple"))
+    vol_ratio = _num(p.get("volume_ratio"))
+    delta = _num(p.get("signed_delta_qty"))
+    notional = _num(p.get("window_notional"))
+    broke_low = bool(p.get("broke_consolidation_low"))
+
+    cons_part = (
+        f"Накопление {_fmt(cons_min, 0)} мин ({cons_bars}×5m) [{_fmt(r_lo, 4)} .. {_fmt(r_hi, 4)}]"
+        if cons_min is not None and r_lo is not None and r_hi is not None
+        else "Накопление на 5m"
+    )
+    sweep_part = (
+        f"ложный вынос вверх до {_fmt(peak, 4)} (+{_bps(brk_bps)}, {brk_bars}×5m)"
+        if peak is not None
+        else "ложный вынос вверх"
+    )
+    flush_details: list[str] = []
+    if flush_bps is not None:
+        flush_details.append(f"−{_bps(flush_bps)} от пика")
+    if flush_atr is not None:
+        flush_details.append(f"{_fmt(flush_atr, 1)}×ATR")
+    if vol_ratio is not None:
+        flush_details.append(f"объём ×{_fmt(vol_ratio, 1)}")
+    if delta is not None and delta != 0:
+        flush_details.append(f"дельта {_signed_number(delta, 0)}")
+    if notional is not None:
+        flush_details.append(f"оборот {_money(notional, signal)}")
+    flush_meta = f" ({', '.join(flush_details)})" if flush_details else ""
+
+    tail = " Пробита и нижняя граница накопления." if broke_low else ""
+    invalidation = f" Отмена шорта выше {_fmt(peak, 4)}." if peak is not None else ""
+    headline = (
+        f"{cons_part} → {sweep_part} и резкий слив с закрытием 5m на "
+        f"{_fmt(trig_close, 4)}{flush_meta}.{tail}{invalidation}"
+    )
+
+    facts = [
+        _fact("Направление", "вниз (шорт)", "direction"),
+        _fact(
+            "Диапазон накопления",
+            f"{_fmt(r_lo, 4)} .. {_fmt(r_hi, 4)}" if r_lo is not None and r_hi is not None else None,
+            "consolidation_range",
+        ),
+        _fact(
+            "Длительность базы",
+            f"{_fmt(cons_min, 0)} мин ({cons_bars} свечей)" if cons_min is not None else None,
+            "consolidation_minutes",
+        ),
+        _fact("Пик выноса (стоп)", _fmt(peak, 4) if peak is not None else None, "fakeout_peak"),
+        _fact("Вынос над базой", f"+{_bps(brk_bps)}" if brk_bps is not None else None, "breakout_bps"),
+        _fact("Закрытие слива", _fmt(trig_close, 4) if trig_close is not None else None, "trigger_close"),
+        _fact("Импульс от пика", f"−{_bps(flush_bps)}" if flush_bps is not None else None, "flush_drop_bps"),
+        _fact("Сила к ATR", f"{_fmt(flush_atr, 1)}×ATR" if flush_atr is not None else None, "flush_atr_multiple"),
+        _fact("Объём к базе", f"×{_fmt(vol_ratio, 1)}" if vol_ratio is not None else None, "volume_ratio"),
+        _fact("Дельта 5m", _signed_number(delta, 0) if delta is not None else None, "signed_delta_qty"),
+        _fact("Оборот 5m", _money(notional, signal), "window_notional"),
+    ]
+    return _pack(signal, headline, facts, direction="down")
+
+
+def _bear_trap_long(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]:
+    cons_bars = int(_num(p.get("consolidation_bars"), 0.0) or 0)
+    cons_min = _num(p.get("consolidation_minutes"))
+    brk_bars = int(_num(p.get("breakout_bars"), 1.0) or 1)
+    r_lo = _num(p.get("range_low"))
+    r_hi = _num(p.get("range_high"))
+    spring_low = _num(p.get("spring_low"))
+    brk_bps = _num(p.get("breakdown_bps"))
+    trig_close = _num(p.get("trigger_close"), p.get("last_price"))
+    reclaim_bps = _num(p.get("reclaim_rise_bps"), signal.metric_value)
+    reclaim_atr = _num(p.get("reclaim_atr_multiple"))
+    vol_ratio = _num(p.get("volume_ratio"))
+    delta = _num(p.get("signed_delta_qty"))
+    notional = _num(p.get("window_notional"))
+    target = _num(p.get("target_price"))
+    broke_high = bool(p.get("broke_consolidation_high"))
+
+    cons_part = (
+        f"Накопление {_fmt(cons_min, 0)} мин ({cons_bars}×5m) [{_fmt(r_lo, 4)} .. {_fmt(r_hi, 4)}]"
+        if cons_min is not None and r_lo is not None and r_hi is not None
+        else "Накопление на 5m"
+    )
+    sweep_part = (
+        f"ложный прокол дна до {_fmt(spring_low, 4)} (−{_bps(brk_bps)}, {brk_bars}×5m)"
+        if spring_low is not None
+        else "ложный пробой дна"
+    )
+    meta: list[str] = []
+    if reclaim_bps is not None:
+        meta.append(f"+{_bps(reclaim_bps)} от дна")
+    if reclaim_atr is not None:
+        meta.append(f"{_fmt(reclaim_atr, 1)}×ATR")
+    if vol_ratio is not None:
+        meta.append(f"объём ×{_fmt(vol_ratio, 1)}")
+    if delta is not None and delta != 0:
+        meta.append(f"дельта {_signed_number(delta, 0)}")
+    if notional is not None:
+        meta.append(f"оборот {_money(notional, signal)}")
+    meta_str = f" ({', '.join(meta)})" if meta else ""
+    tail = " Пробита и верхняя граница накопления." if broke_high else ""
+    levels = []
+    if target is not None:
+        levels.append(f"ориентир цели {_fmt(target, 4)}")
+    if spring_low is not None:
+        levels.append(f"отмена ниже {_fmt(spring_low, 4)}")
+    lvl_str = f" {' · '.join(levels).capitalize()}." if levels else ""
+
+    headline = (
+        f"{cons_part} → {sweep_part} и резкий выкуп с закрытием 5m на "
+        f"{_fmt(trig_close, 4)}{meta_str}.{tail}{lvl_str}"
+    )
+    facts = [
+        _fact("Направление", "вверх (лонг)", "direction"),
+        _fact(
+            "Диапазон базы",
+            f"{_fmt(r_lo, 4)} .. {_fmt(r_hi, 4)}" if r_lo is not None and r_hi is not None else None,
+            "consolidation_range",
+        ),
+        _fact("Минимум срыва (стоп)", _fmt(spring_low, 4) if spring_low is not None else None, "spring_low"),
+        _fact("Закрытие выкупа", _fmt(trig_close, 4) if trig_close is not None else None, "trigger_close"),
+        _fact("Ориентир цели", _fmt(target, 4) if target is not None else None, "target_price"),
+        _fact("Объём к базе", f"×{_fmt(vol_ratio, 1)}" if vol_ratio is not None else None, "volume_ratio"),
+        _fact("Дельта 5m", _signed_number(delta, 0) if delta is not None else None, "signed_delta_qty"),
+        _fact("Оборот 5m", _money(notional, signal), "window_notional"),
+    ]
+    return _pack(signal, headline, facts, direction="up")
+
+
+def _absorption_pinbar(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]:
+    is_long = signal.signal_type.endswith("_long") or str(p.get("direction")) == "long"
+    ext = _num(p.get("extremum_price"))
+    stretch = _num(p.get("stretch_bps"))
+    wick = _num(p.get("wick_ratio"))
+    trig_close = _num(p.get("trigger_close"), p.get("last_price"))
+    rng_atr = _num(p.get("range_atr_multiple"))
+    vol_ratio = _num(p.get("volume_ratio"))
+    delta = _num(p.get("signed_delta_qty"))
+    notional = _num(p.get("window_notional"))
+    stop = _num(p.get("invalidation_price"), ext)
+    target = _num(p.get("target_price"))
+
+    pole = "дна" if is_long else "пика"
+    act = "выкуп в лонг" if is_long else "отбой в шорт"
+    stop_cmp = "ниже" if is_long else "выше"
+    wick_pct = _pct(wick * 100.0) if wick is not None else "—"
+    headline = (
+        f"После растяжки на {_bps(stretch)} лимитная плотность поглотила поток у {pole} "
+        f"{_fmt(ext, 4)}: тень отбоя {wick_pct} ({_fmt(rng_atr, 1)}×ATR), объём ×{_fmt(vol_ratio, 1)}, "
+        f"дельта перевернулась ({_signed_number(delta, 0)}), закрытие 5m {_fmt(trig_close, 4)} ({act}, "
+        f"оборот {_money(notional, signal)}). Цель {_fmt(target, 4)}, отмена {stop_cmp} {_fmt(stop, 4)}."
+    )
+    facts = [
+        _fact("Направление", "вверх (лонг)" if is_long else "вниз (шорт)", "direction"),
+        _fact("Экстремум поглощения", _fmt(ext, 4) if ext is not None else None, "extremum_price"),
+        _fact("Тень отбоя", wick_pct, "wick_ratio"),
+        _fact("Объём к норме", f"×{_fmt(vol_ratio, 1)}" if vol_ratio is not None else None, "volume_ratio"),
+        _fact("Дельта 5m", _signed_number(delta, 0) if delta is not None else None, "signed_delta_qty"),
+        _fact("Закрытие 5m", _fmt(trig_close, 4) if trig_close is not None else None, "trigger_close"),
+        _fact("Ориентир цели", _fmt(target, 4) if target is not None else None, "target_price"),
+        _fact("Стоп / отмена", _fmt(stop, 4) if stop is not None else None, "invalidation_price"),
+        _fact("Оборот 5m", _money(notional, signal), "window_notional"),
+    ]
+    return _pack(signal, headline, facts, direction="up" if is_long else "down")
+
+
+def _ib_sweep_fade(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]:
+    is_long = signal.signal_type.endswith("_long") or str(p.get("direction")) == "long"
+    ib_lo = _num(p.get("ib_low"))
+    ib_hi = _num(p.get("ib_high"))
+    ib_mid = _num(p.get("ib_mid"))
+    sweep_ext = _num(p.get("sweep_extreme"))
+    sweep_bps = _num(p.get("sweep_bps"))
+    rej_atr = _num(p.get("rejection_atr_multiple"))
+    trig_close = _num(p.get("trigger_close"), p.get("last_price"))
+    vol_ratio = _num(p.get("volume_ratio"))
+    delta = _num(p.get("signed_delta_qty"))
+    notional = _num(p.get("window_notional"))
+    target = _num(p.get("target_price"), ib_mid)
+
+    edge_ru = "нижней границы" if is_long else "верхней границы"
+    stop_cmp = "ниже" if is_long else "выше"
+    headline = (
+        f"Баланс первого часа 10:00–11:00 МСК [{_fmt(ib_lo, 4)} .. {_fmt(ib_hi, 4)}] → "
+        f"ложный вынос {edge_ru} до {_fmt(sweep_ext, 4)} ({_bps(sweep_bps)}) и резкий возврат внутрь "
+        f"на {_fmt(trig_close, 4)} ({_fmt(rej_atr, 1)}×ATR, объём ×{_fmt(vol_ratio, 1)}, "
+        f"дельта {_signed_number(delta, 0)}, оборот {_money(notional, signal)}). "
+        f"Цель возврата {_fmt(target, 4)}, отмена {stop_cmp} {_fmt(sweep_ext, 4)}."
+    )
+    facts = [
+        _fact("Направление", "вверх к IB-mid (лонг)" if is_long else "вниз к IB-mid (шорт)", "direction"),
+        _fact(
+            "Утренний баланс (IB)",
+            f"{_fmt(ib_lo, 4)} .. {_fmt(ib_hi, 4)}" if ib_lo is not None and ib_hi is not None else None,
+            "ib_range",
+        ),
+        _fact("Экстремум выноса (стоп)", _fmt(sweep_ext, 4) if sweep_ext is not None else None, "sweep_extreme"),
+        _fact("Закрытие возврата", _fmt(trig_close, 4) if trig_close is not None else None, "trigger_close"),
+        _fact("Цель (середина IB)", _fmt(target, 4) if target is not None else None, "target_price"),
+        _fact("Объём к норме", f"×{_fmt(vol_ratio, 1)}" if vol_ratio is not None else None, "volume_ratio"),
+        _fact("Дельта 5m", _signed_number(delta, 0) if delta is not None else None, "signed_delta_qty"),
+        _fact("Оборот 5m", _money(notional, signal), "window_notional"),
+    ]
+    return _pack(signal, headline, facts, direction="up" if is_long else "down")
+
+
+def _impulse_shelf(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]:
+    is_long = signal.signal_type.endswith("_long") or str(p.get("direction")) == "long"
+    imp_bps = _num(p.get("impulse_bps"))
+    sh_bars = int(_num(p.get("shelf_bars"), 0.0) or 0)
+    sh_min = _num(p.get("shelf_minutes"))
+    sh_lo = _num(p.get("shelf_low"))
+    sh_hi = _num(p.get("shelf_high"))
+    retrace = _num(p.get("retracement_fraction"))
+    trig_close = _num(p.get("trigger_close"), p.get("last_price"))
+    vol_ratio = _num(p.get("volume_ratio"))
+    delta = _num(p.get("signed_delta_qty"))
+    notional = _num(p.get("window_notional"))
+    stop = _num(p.get("invalidation_price"))
+    target = _num(p.get("target_price"))
+
+    dir_word = "вверх" if is_long else "вниз"
+    stop_cmp = "ниже" if is_long else "выше"
+    retrace_str = _pct(retrace * 100.0) if retrace is not None else "—"
+    headline = (
+        f"Импульс {dir_word} на {_bps(imp_bps)} → плоская «сухая» полка {_fmt(sh_min, 0)} мин "
+        f"({sh_bars}×5m) [{_fmt(sh_lo, 4)} .. {_fmt(sh_hi, 4)}] без глубокого отката "
+        f"(возврат всего {retrace_str}) и пробой продолжения на {_fmt(trig_close, 4)} "
+        f"(объём ×{_fmt(vol_ratio, 1)} к полке, дельта {_signed_number(delta, 0)}, "
+        f"оборот {_money(notional, signal)}). Цель {_fmt(target, 4)}, отмена {stop_cmp} {_fmt(stop, 4)}."
+    )
+    facts = [
+        _fact("Направление", f"добой {dir_word}", "direction"),
+        _fact("Первый импульс", _bps(imp_bps), "impulse_bps"),
+        _fact(
+            "Границы полки",
+            f"{_fmt(sh_lo, 4)} .. {_fmt(sh_hi, 4)}" if sh_lo is not None and sh_hi is not None else None,
+            "shelf_range",
+        ),
+        _fact("Глубина отката", retrace_str, "retracement_fraction"),
+        _fact("Закрытие пробоя", _fmt(trig_close, 4) if trig_close is not None else None, "trigger_close"),
+        _fact("Цель (2-я нога)", _fmt(target, 4) if target is not None else None, "target_price"),
+        _fact("Стоп за полкой", _fmt(stop, 4) if stop is not None else None, "invalidation_price"),
+        _fact("Дельта 5m", _signed_number(delta, 0) if delta is not None else None, "signed_delta_qty"),
+        _fact("Оборот 5m", _money(notional, signal), "window_notional"),
+    ]
+    return _pack(signal, headline, facts, direction="up" if is_long else "down")
+
+
+def _oi_squeeze_breakout(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]:
+    is_long = signal.signal_type.endswith("_long") or str(p.get("direction")) == "long"
+    box_lo = _num(p.get("box_low"))
+    box_hi = _num(p.get("box_high"))
+    comp = _num(p.get("atr_compression_ratio"))
+    oi_delta = _num(p.get("open_interest_delta"))
+    body_atr = _num(p.get("body_atr_multiple"))
+    trig_close = _num(p.get("trigger_close"), p.get("last_price"))
+    vol_ratio = _num(p.get("volume_ratio"))
+    delta = _num(p.get("signed_delta_qty"))
+    notional = _num(p.get("window_notional"))
+    stop = _num(p.get("invalidation_price"))
+    target = _num(p.get("target_price"))
+
+    dir_word = "вверх (лонг)" if is_long else "вниз (шорт)"
+    stop_cmp = "ниже" if is_long else "выше"
+    comp_pct = _pct(comp * 100.0) if comp is not None else "—"
+    headline = (
+        f"Сжатие 5m-волатильности [{_fmt(box_lo, 4)} .. {_fmt(box_hi, 4)}] (ATR сжался до {comp_pct}) → "
+        f"истинный пробой {dir_word} с закрытием на {_fmt(trig_close, 4)} ({_fmt(body_atr, 1)}×ATR) "
+        f"при наборе новых позиций ΔOI {_signed_number(oi_delta, 0)}, объёме ×{_fmt(vol_ratio, 1)} "
+        f"и дельте {_signed_number(delta, 0)} (оборот {_money(notional, signal)}). "
+        f"Цель {_fmt(target, 4)}, отмена {stop_cmp} {_fmt(stop, 4)}."
+    )
+    facts = [
+        _fact("Направление", dir_word, "direction"),
+        _fact(
+            "Коридор сжатия",
+            f"{_fmt(box_lo, 4)} .. {_fmt(box_hi, 4)}" if box_lo is not None and box_hi is not None else None,
+            "squeeze_box",
+        ),
+        _fact("Прирост ОИ (ΔOI)", _signed_number(oi_delta, 0) if oi_delta is not None else None, "open_interest_delta"),
+        _fact("Закрытие пробоя", _fmt(trig_close, 4) if trig_close is not None else None, "trigger_close"),
+        _fact("Сила свечи", f"{_fmt(body_atr, 1)}×ATR" if body_atr is not None else None, "body_atr_multiple"),
+        _fact("Объём к базе", f"×{_fmt(vol_ratio, 1)}" if vol_ratio is not None else None, "volume_ratio"),
+        _fact("Дельта 5m", _signed_number(delta, 0) if delta is not None else None, "signed_delta_qty"),
+        _fact("Ориентир цели", _fmt(target, 4) if target is not None else None, "target_price"),
+        _fact("Стоп / отмена", _fmt(stop, 4) if stop is not None else None, "invalidation_price"),
+        _fact("Оборот 5m", _money(notional, signal), "window_notional"),
+    ]
+    return _pack(signal, headline, facts, direction="up" if is_long else "down")
+
+
+def _pdh_pdl_sweep(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]:
+    is_long = signal.signal_type == "pdl_sweep_long" or str(p.get("direction")) == "long"
+    pdh = _num(p.get("prev_day_high"))
+    pdl = _num(p.get("prev_day_low"))
+    swept = _num(p.get("swept_level"), pdl if is_long else pdh)
+    sweep_ext = _num(p.get("sweep_extreme"))
+    sweep_bps = _num(p.get("sweep_bps"))
+    rej_atr = _num(p.get("rejection_atr_multiple"))
+    trig_close = _num(p.get("trigger_close"), p.get("last_price"))
+    vol_ratio = _num(p.get("volume_ratio"))
+    delta = _num(p.get("signed_delta_qty"))
+    notional = _num(p.get("window_notional"))
+    stop = _num(p.get("invalidation_price"), sweep_ext)
+    target = _num(p.get("target_price"))
+
+    lvl_name = "вчерашнего минимума PDL" if is_long else "вчерашнего максимума PDH"
+    act_ru = "возврат в лонг" if is_long else "возврат в шорт"
+    stop_cmp = "ниже" if is_long else "выше"
+    headline = (
+        f"Первое за день снятие стопов за уровнем {lvl_name} ({_fmt(swept, 4)}) до "
+        f"{_fmt(sweep_ext, 4)} ({_bps(sweep_bps)}) и резкий {act_ru} с закрытием 5m на "
+        f"{_fmt(trig_close, 4)} ({_fmt(rej_atr, 1)}×ATR, объём ×{_fmt(vol_ratio, 1)}, "
+        f"дельта {_signed_number(delta, 0)}, оборот {_money(notional, signal)}). "
+        f"Цель {_fmt(target, 4)}, отмена {stop_cmp} {_fmt(stop, 4)}."
+    )
+    facts = [
+        _fact("Направление", "вверх от PDL (лонг)" if is_long else "вниз от PDH (шорт)", "direction"),
+        _fact("Уровень PDL / PDH", _fmt(swept, 4) if swept is not None else None, "swept_level"),
+        _fact(
+            "Диапазон вчерашнего дня",
+            f"{_fmt(pdl, 4)} .. {_fmt(pdh, 4)}" if pdl is not None and pdh is not None else None,
+            "prev_day_range",
+        ),
+        _fact("Экстремум выноса (стоп)", _fmt(sweep_ext, 4) if sweep_ext is not None else None, "sweep_extreme"),
+        _fact("Закрытие возврата", _fmt(trig_close, 4) if trig_close is not None else None, "trigger_close"),
+        _fact("Ориентир цели", _fmt(target, 4) if target is not None else None, "target_price"),
+        _fact("Объём к норме", f"×{_fmt(vol_ratio, 1)}" if vol_ratio is not None else None, "volume_ratio"),
+        _fact("Дельта 5m", _signed_number(delta, 0) if delta is not None else None, "signed_delta_qty"),
+        _fact("Оборот 5m", _money(notional, signal), "window_notional"),
+    ]
+    return _pack(signal, headline, facts, direction="up" if is_long else "down")
+
+
+def _us_judas_swing(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]:
+    is_long = signal.signal_type.endswith("_long") or str(p.get("direction")) == "long"
+    eu_lo = _num(p.get("eu_low"))
+    eu_hi = _num(p.get("eu_high"))
+    sweep_ext = _num(p.get("sweep_extreme"))
+    sweep_bps = _num(p.get("sweep_bps"))
+    rej_atr = _num(p.get("rejection_atr_multiple"))
+    trig_close = _num(p.get("trigger_close"), p.get("last_price"))
+    vol_ratio = _num(p.get("volume_ratio"))
+    delta = _num(p.get("signed_delta_qty"))
+    notional = _num(p.get("window_notional"))
+    stop = _num(p.get("invalidation_price"), sweep_ext)
+    target = _num(p.get("target_price"), _num(p.get("eu_mid")))
+
+    edge_ru = "дна премаркета США" if is_long else "верха премаркета США"
+    stop_cmp = "ниже" if is_long else "выше"
+    headline = (
+        f"Коридор 13:30–16:25 МСК [{_fmt(eu_lo, 4)} .. {_fmt(eu_hi, 4)}] → на открытии Америки "
+        f"(Judas Swing) ложный вынос {edge_ru} до {_fmt(sweep_ext, 4)} ({_bps(sweep_bps)}) и возврат "
+        f"внутрь диапазона на {_fmt(trig_close, 4)} ({_fmt(rej_atr, 1)}×ATR, объём ×{_fmt(vol_ratio, 1)}, "
+        f"дельта {_signed_number(delta, 0)}, оборот {_money(notional, signal)}). "
+        f"Цель {_fmt(target, 4)}, отмена {stop_cmp} {_fmt(stop, 4)}."
+    )
+    facts = [
+        _fact("Направление", "вверх в диапазон (лонг)" if is_long else "вниз в диапазон (шорт)", "direction"),
+        _fact(
+            "Коридор 13:30–16:25 МСК",
+            f"{_fmt(eu_lo, 4)} .. {_fmt(eu_hi, 4)}" if eu_lo is not None and eu_hi is not None else None,
+            "eu_range",
+        ),
+        _fact("Экстремум выноса (стоп)", _fmt(sweep_ext, 4) if sweep_ext is not None else None, "sweep_extreme"),
+        _fact("Закрытие возврата", _fmt(trig_close, 4) if trig_close is not None else None, "trigger_close"),
+        _fact("Ориентир цели", _fmt(target, 4) if target is not None else None, "target_price"),
+        _fact("Объём к норме", f"×{_fmt(vol_ratio, 1)}" if vol_ratio is not None else None, "volume_ratio"),
+        _fact("Дельта 5m", _signed_number(delta, 0) if delta is not None else None, "signed_delta_qty"),
+        _fact("Оборот 5m", _money(notional, signal), "window_notional"),
+    ]
+    return _pack(signal, headline, facts, direction="up" if is_long else "down")
+
+
+def _trapped_aggressor(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]:
+    is_long = signal.signal_type.endswith("_long") or str(p.get("direction")) == "long"
+    ext = _num(p.get("extremum_price"))
+    trap_delta = _num(p.get("trapped_delta_qty"))
+    trap_share = _num(p.get("trapped_delta_share"))
+    rev_atr = _num(p.get("reversal_atr_multiple"))
+    trig_close = _num(p.get("trigger_close"), p.get("last_price"))
+    vol_ratio = _num(p.get("volume_ratio"))
+    delta = _num(p.get("signed_delta_qty"))
+    notional = _num(p.get("window_notional"))
+    stop = _num(p.get("invalidation_price"), ext)
+    target = _num(p.get("target_price"))
+
+    who_ru = "рыночный продавец на низах" if is_long else "рыночный покупатель на хаях"
+    dir_ru = "вверх (лонг)" if is_long else "вниз (шорт)"
+    stop_cmp = "ниже" if is_long else "выше"
+    share_str = _signed_pct(trap_share * 100.0) if trap_share is not None else "—"
+    headline = (
+        f"На прошлой 5m свече у {_fmt(ext, 4)} застрял крупный {who_ru} "
+        f"(дельта ловушки {_signed_number(trap_delta, 0)}, {share_str} объёма), и текущая свеча "
+        f"полностью поглотила его тело в сторону {dir_ru} с закрытием {_fmt(trig_close, 4)} "
+        f"({_fmt(rev_atr, 1)}×ATR, объём ×{_fmt(vol_ratio, 1)}, дельта разворота {_signed_number(delta, 0)}, "
+        f"оборот {_money(notional, signal)}). Цель {_fmt(target, 4)}, отмена {stop_cmp} {_fmt(stop, 4)}."
+    )
+    facts = [
+        _fact("Направление", dir_ru, "direction"),
+        _fact("Экстремум ловушки (стоп)", _fmt(ext, 4) if ext is not None else None, "extremum_price"),
+        _fact("Запертая дельта (пред. 5m)", _signed_number(trap_delta, 0) if trap_delta is not None else None, "trapped_delta_qty"),
+        _fact("Перекос дельты ловушки", share_str, "trapped_delta_share"),
+        _fact("Закрытие поглощения", _fmt(trig_close, 4) if trig_close is not None else None, "trigger_close"),
+        _fact("Дельта поглощения", _signed_number(delta, 0) if delta is not None else None, "signed_delta_qty"),
+        _fact("Объём к норме", f"×{_fmt(vol_ratio, 1)}" if vol_ratio is not None else None, "volume_ratio"),
+        _fact("Ориентир цели", _fmt(target, 4) if target is not None else None, "target_price"),
+        _fact("Оборот 5m", _money(notional, signal), "window_notional"),
+    ]
+    return _pack(signal, headline, facts, direction="up" if is_long else "down")
+
+
+def _fvg_retest(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]:
+    is_long = signal.signal_type.endswith("_long") or str(p.get("direction")) == "long"
+    fvg_lo = _num(p.get("fvg_low"))
+    fvg_hi = _num(p.get("fvg_high"))
+    gap_bps = _num(p.get("fvg_gap_bps"))
+    disp_atr = _num(p.get("displacement_body_atr"))
+    bars_ago = int(_num(p.get("bars_since_displacement"), 0.0) or 0)
+    trig_close = _num(p.get("trigger_close"), p.get("last_price"))
+    vol_ratio = _num(p.get("volume_ratio"))
+    delta = _num(p.get("signed_delta_qty"))
+    notional = _num(p.get("window_notional"))
+    stop = _num(p.get("invalidation_price"))
+    target = _num(p.get("target_price"))
+
+    dir_ru = "вверх (лонг)" if is_long else "вниз (шорт)"
+    stop_cmp = "ниже" if is_long else "выше"
+    headline = (
+        f"Импульсный имбаланс FVG [{_fmt(fvg_lo, 4)} .. {_fmt(fvg_hi, 4)}] ({_bps(gap_bps)}, "
+        f"свеча разрыва {_fmt(disp_atr, 1)}×ATR {bars_ago}×5m назад) протестирован впервые и дал отбой "
+        f"{dir_ru} с закрытием на {_fmt(trig_close, 4)} (объём ×{_fmt(vol_ratio, 1)}, "
+        f"дельта {_signed_number(delta, 0)}, оборот {_money(notional, signal)}). "
+        f"Цель {_fmt(target, 4)}, отмена {stop_cmp} {_fmt(stop, 4)}."
+    )
+    facts = [
+        _fact("Направление", dir_ru, "direction"),
+        _fact(
+            "Зона FVG (имбаланс)",
+            f"{_fmt(fvg_lo, 4)} .. {_fmt(fvg_hi, 4)}" if fvg_lo is not None and fvg_hi is not None else None,
+            "fvg_zone",
+        ),
+        _fact("Ширина FVG", _bps(gap_bps), "fvg_gap_bps"),
+        _fact("Импульс разрыва", f"{_fmt(disp_atr, 1)}×ATR" if disp_atr is not None else None, "displacement_body_atr"),
+        _fact("Закрытие ретеста", _fmt(trig_close, 4) if trig_close is not None else None, "trigger_close"),
+        _fact("Ориентир цели", _fmt(target, 4) if target is not None else None, "target_price"),
+        _fact("Стоп за FVG", _fmt(stop, 4) if stop is not None else None, "invalidation_price"),
+        _fact("Дельта 5m", _signed_number(delta, 0) if delta is not None else None, "signed_delta_qty"),
+        _fact("Оборот 5m", _money(notional, signal), "window_notional"),
+    ]
+    return _pack(signal, headline, facts, direction="up" if is_long else "down")
+
+
+def _cross_metal_lead_lag(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]:
+    is_long = signal.signal_type.endswith("_long") or str(p.get("direction")) == "long"
+    leader = str(p.get("leader_ticker") or "GD")
+    beta = _num(p.get("beta"))
+    lead_bps = _num(p.get("leader_move_bps"))
+    foll_bps = _num(p.get("follower_move_bps"))
+    lag_bps = _num(p.get("lag_bps"))
+    trig_close = _num(p.get("trigger_close"), p.get("last_price"))
+    vol_ratio = _num(p.get("volume_ratio"))
+    delta = _num(p.get("signed_delta_qty"))
+    notional = _num(p.get("window_notional"))
+    stop = _num(p.get("invalidation_price"))
+    target = _num(p.get("target_price"))
+
+    dir_ru = "вверх (лонг)" if is_long else "вниз (шорт)"
+    stop_cmp = "ниже" if is_long else "выше"
+    lead_pct = lead_bps / 100.0 if lead_bps is not None else None
+    foll_pct = foll_bps / 100.0 if foll_bps is not None else None
+    lag_abs = abs(lag_bps) if lag_bps is not None else None
+    headline = (
+        f"Поводырь {leader} за 15 мин прошёл {_signed_pct(lead_pct)}, тогда как {signal.ticker} "
+        f"сдвинулся лишь на {_signed_pct(foll_pct)} (отставание с учётом β={_fmt(beta, 2)} составляет "
+        f"{_bps(lag_abs)}) и начал старт догона {dir_ru} на {_fmt(trig_close, 4)} "
+        f"(дельта {_signed_number(delta, 0)}, объём ×{_fmt(vol_ratio, 1)}, оборот {_money(notional, signal)}). "
+        f"Цель догона {_fmt(target, 4)}, отмена {stop_cmp} {_fmt(stop, 4)}."
+    )
+    facts = [
+        _fact("Направление", f"догон {dir_ru}", "direction"),
+        _fact("Поводырь (Золото)", leader, "leader_ticker"),
+        _fact("Импульс золота (15m)", _signed_pct(lead_pct), "leader_move_bps"),
+        _fact("Движение инструмента (15m)", _signed_pct(foll_pct), "follower_move_bps"),
+        _fact("Отставание по бете", _bps(lag_abs), "lag_bps"),
+        _fact("Текущая цена", _fmt(trig_close, 4) if trig_close is not None else None, "trigger_close"),
+        _fact("Цель догона", _fmt(target, 4) if target is not None else None, "target_price"),
+        _fact("Стоп / отмена", _fmt(stop, 4) if stop is not None else None, "invalidation_price"),
+        _fact("Дельта 5m", _signed_number(delta, 0) if delta is not None else None, "signed_delta_qty"),
+        _fact("Оборот 5m", _money(notional, signal), "window_notional"),
+    ]
+    return _pack(signal, headline, facts, direction="up" if is_long else "down")
+
+
 def _bond_maturity_convergence(
     signal: TriggerSignal, p: dict[str, Any]
 ) -> dict[str, Any]:
@@ -211,7 +737,23 @@ def _volume_spike(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]:
         _fact("База объёма", _qty(signal.baseline_value), "baseline_lots"),
         _fact("К базе", ratio, "ratio_to_baseline"),
     ]
-    return _pack(signal, headline, facts, direction="activity")
+    signed_delta = _num(p.get("signed_delta_qty"))
+    price_change_bps = _num(p.get("price_change_bps"))
+    direction = "activity"
+    if signed_delta is not None and signed_delta != 0:
+        facts.append(_fact("Дельта", _qty(signed_delta), "signed_delta_qty"))
+    if price_change_bps is not None and price_change_bps != 0:
+        facts.append(_fact("Изм. цены", _bps(price_change_bps), "price_change_bps"))
+        if price_change_bps > 10:
+            direction = "up"
+        elif price_change_bps < -10:
+            direction = "down"
+    elif signed_delta is not None:
+        if signed_delta > 0:
+            direction = "up"
+        elif signed_delta < 0:
+            direction = "down"
+    return _pack(signal, headline, facts, direction=direction)
 
 
 def _trade_rate_spike(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]:
@@ -232,7 +774,23 @@ def _trade_rate_spike(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any
         _fact("Лоты", _qty(_num(p.get("window_lots"))), "window_lots"),
         _fact("К базе", ratio, "ratio_to_baseline"),
     ]
-    return _pack(signal, headline, facts, direction="activity")
+    signed_delta = _num(p.get("signed_delta_qty"))
+    price_change_bps = _num(p.get("price_change_bps"))
+    direction = "activity"
+    if signed_delta is not None and signed_delta != 0:
+        facts.append(_fact("Дельта", _qty(signed_delta), "signed_delta_qty"))
+    if price_change_bps is not None and price_change_bps != 0:
+        facts.append(_fact("Изм. цены", _bps(price_change_bps), "price_change_bps"))
+        if price_change_bps > 10:
+            direction = "up"
+        elif price_change_bps < -10:
+            direction = "down"
+    elif signed_delta is not None:
+        if signed_delta > 0:
+            direction = "up"
+        elif signed_delta < 0:
+            direction = "down"
+    return _pack(signal, headline, facts, direction=direction)
 
 
 def _spread_widening(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]:

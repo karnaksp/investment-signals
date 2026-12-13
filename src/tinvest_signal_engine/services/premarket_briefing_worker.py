@@ -77,6 +77,7 @@ def run_premarket_briefing(*, preview: bool = False, send: bool = False) -> str 
         print("========================")
 
     if send:
+        from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
         from tinvest_signal_engine.config import load_secret
         from tinvest_signal_engine.sinks import TelegramAlertSink
         import os
@@ -91,9 +92,13 @@ def run_premarket_briefing(*, preview: bool = False, send: bool = False) -> str 
                 bot_token=token,
                 chat_id=chat_id,
                 message_thread_id=message_thread_id,
+                client=telegram_http_client(),
             )
-            sink.send_message(html_content)
-            logger.info("Pre-market briefing delivered to Telegram chat %s", chat_id)
+            try:
+                sink.send_message(html_content)
+                logger.info("Pre-market briefing delivered to Telegram chat %s", chat_id)
+            finally:
+                sink.close()
         else:
             logger.warning("Telegram credentials not configured; briefing generated but not sent")
 

@@ -240,3 +240,98 @@ def test_existing_outbox_payload_is_checked_again_before_delivery() -> None:
     assert decision.allow_external_delivery is False
     assert decision.reason_code == DELIVERY_EVENT_AGE_EXCEEDED
     assert metrics.suppressions == [(DELIVERY_EVENT_AGE_EXCEEDED, "price_jump")]
+
+
+@pytest.mark.parametrize(
+    ("signal_type", "age_seconds", "expected_allow", "expected_reason", "expected_limit"),
+    [
+        ("trapped_aggressor_long", 136, True, DELIVERY_EVENT_FRESH, 600),
+        ("pdl_sweep_long", 458, True, DELIVERY_EVENT_FRESH, 600),
+        ("pdl_sweep_long", 601, False, DELIVERY_EVENT_AGE_EXCEEDED, 600),
+        ("price_jump", 136, False, DELIVERY_EVENT_AGE_EXCEEDED, 120),
+    ],
+)
+def test_five_minute_patterns_use_relaxed_freshness_window(
+    signal_type: str,
+    age_seconds: int,
+    expected_allow: bool,
+    expected_reason: str,
+    expected_limit: int,
+) -> None:
+    evaluated_at = datetime(2026, 12, 8, 9, 0, tzinfo=UTC)
+    metrics = _Metrics()
+    guard = DeliveryRecoveryGuard(
+        policy=DeliveryFreshnessPolicy(
+            maximum_event_age_seconds=120,
+            five_minute_pattern_max_event_age_seconds=600,
+        ),
+        metrics=metrics,
+        clock=lambda: evaluated_at,
+    )
+
+    decision = guard.evaluate(
+        source_event_at=evaluated_at - timedelta(seconds=age_seconds),
+        signal_type=signal_type,
+    )
+
+    assert decision.allow_external_delivery is expected_allow
+    assert decision.reason_code == expected_reason
+    assert decision.maximum_event_age_seconds == expected_limit
+
+
+def test_five_minute_pattern_still_blocks_cross_session_events() -> None:
+    evaluated_at = datetime(2026, 12, 8, 21, 5, tzinfo=UTC)  # 00:05 MSK next day
+    source_event_at = datetime(2026, 12, 8, 20, 58, tzinfo=UTC)  # 23:58 MSK prior day (420s ago)
+    policy = DeliveryFreshnessPolicy(
+        maximum_event_age_seconds=120,
+        five_minute_pattern_max_event_age_seconds=600,
+    )
+
+    decision = policy.decide(
+        source_event_at=source_event_at,
+        evaluated_at=evaluated_at,
+        signal_type="pdl_sweep_long",
+    )
+
+    assert decision.allow_external_delivery is False
+    assert decision.reason_code == DELIVERY_EVENT_CROSSED_SESSION
+
+
+def test_five_minute_max_event_age_is_configurable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SIGNAL_DELIVERY_FIVE_MINUTE_MAX_EVENT_AGE_SECONDS", "720")
+
+    settings = RuntimeSettings.from_env()
+
+    assert settings.signal_delivery_five_minute_max_event_age_seconds == 720
+
+
+def test_queued_delivery_allows_fresh_five_minute_pattern_within_600s() -> None:
+    evaluated_at = datetime(2026, 12, 8, 9, 0, tzinfo=UTC)
+    metrics = _Metrics()
+    guard = QueuedDeliveryRecoveryAdapter(
+        DeliveryRecoveryGuard(
+            policy=DeliveryFreshnessPolicy(
+                maximum_event_age_seconds=120,
+                five_minute_pattern_max_event_age_seconds=600,
+            ),
+            metrics=metrics,
+            clock=lambda: evaluated_at,
+        )
+    )
+    task = DeliveryTask(
+        outbox_id="00000000-0000-4000-8000-000000000011",
+        signal_id="00000000-0000-4000-8000-000000000002",
+        destination_type="telegram",
+        payload={
+            "signal_type": "pdl_sweep_long",
+            "source_event_at": (evaluated_at - timedelta(seconds=458)).isoformat(),
+        },
+        attempt_count=1,
+    )
+
+    decision = guard.evaluate(task)
+
+    assert decision.allow_external_delivery is True
+    assert decision.reason_code == DELIVERY_EVENT_FRESH
+    assert decision.maximum_event_age_seconds == 600
+    assert metrics.suppressions == []

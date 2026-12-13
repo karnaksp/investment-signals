@@ -22,6 +22,18 @@ class NewsArticle:
 
 
 @dataclass(frozen=True)
+class RecentSignalSummary:
+    """Brief summary of a recently emitted signal for temporal context tracking."""
+
+    detected_at: datetime
+    signal_type: str
+    summary: str
+    last_price: float | None = None
+    price_change_bps: float | None = None
+    signed_delta_qty: float | None = None
+
+
+@dataclass(frozen=True)
 class LlmSignalContext:
     """Normalized context supplied to the LLM for signal analysis."""
 
@@ -40,6 +52,11 @@ class LlmSignalContext:
     headline_ru: str = ""
     news_items: tuple[NewsArticle, ...] = ()
     market_regime: str = ""
+    signed_delta_lots: float | None = None
+    delta_ratio_pct: float | None = None
+    underlying_benchmark: str = ""
+    recent_signals_history: tuple[str, ...] = ()
+    session_price_context: str = ""
 
 
 @dataclass(frozen=True)
@@ -57,6 +74,7 @@ class LlmAnalysisResult:
     confidence_score: float = 0.0
     model_used: str = ""
     tokens_used: int = 0
+    orderflow_interpretation: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -71,6 +89,7 @@ class LlmAnalysisResult:
             "confidence_score": self.confidence_score,
             "model_used": self.model_used,
             "tokens_used": self.tokens_used,
+            "orderflow_interpretation": self.orderflow_interpretation,
         }
 
 
@@ -90,6 +109,9 @@ def format_llm_analysis_html(result: LlmAnalysisResult) -> str:
     context_text = result.market_context_summary.strip() if result.market_context_summary else ""
     if context_text:
         lines.append(f"• <b>Конъюнктура:</b> {html.escape(context_text)}")
+
+    if result.orderflow_interpretation:
+        lines.append(f"• <b>Поток ордеров:</b> {html.escape(result.orderflow_interpretation.strip())}")
 
     driver_text = result.catalyst_summary.strip() if result.catalyst_summary else ""
     if driver_text:
@@ -113,6 +135,8 @@ def format_llm_analysis_plain(result: LlmAnalysisResult) -> str:
     lines = [f"[Анализ катализатора: {result.trade_bias} - {result.suggested_action}]"]
     if result.market_context_summary:
         lines.append(f"Конъюнктура: {result.market_context_summary}")
+    if result.orderflow_interpretation:
+        lines.append(f"Поток ордеров: {result.orderflow_interpretation}")
     if result.has_catalyst and result.catalyst_summary:
         lines.append(f"Катализатор: {result.catalyst_summary}")
     elif result.catalyst_summary:
@@ -219,6 +243,30 @@ def resolve_instrument_info(ticker: str, class_code: str = "") -> tuple[str, str
     if class_code == "SPBFUT":
         return f"Фьючерс {raw_t}", "дериватив"
     return f"Акции {raw_t}", "акции РФ"
+
+
+FUTURES_BENCHMARK_NOTES: dict[str, str] = {
+    "NG": "Фьючерс отслеживает американский Henry Hub (NYMEX/США, хаб Louisiana). НЕ европейский хаб TTF, НЕ трубопроводный газ РФ. Зависит от запасов в ПХГ США (EIA), погоды в США и работы экспортных СПГ-терминалов.",
+    "BR": "Фьючерс отслеживает международный сорт Brent (ICE). Не путать с котировками и дисконтом смеси Urals.",
+    "GD": "Фьючерс отслеживает спотовое золото XAU/USD (COMEX/LBMA).",
+    "SV": "Фьючерс отслеживает спотовое серебро XAG/USD (COMEX).",
+    "SI": "Фьючерс на курс USD/RUB на Мосбирже.",
+    "CR": "Фьючерс на курс CNY/RUB на Мосбирже.",
+    "ED": "Фьючерс на курс EUR/USD на Мосбирже.",
+    "EU": "Фьючерс на курс EUR/RUB на Мосбирже.",
+    "RI": "Долларовый индекс РТС (чувствителен к рублю и индексу IMOEX).",
+    "MX": "Рублевый индекс Мосбиржи (IMOEX).",
+    "MM": "Мини-фьючерс на индекс Мосбиржи.",
+}
+
+
+def resolve_benchmark_note(ticker: str) -> str:
+    """Return specific commodity or derivative benchmark clarification if applicable."""
+    raw_t = (ticker or "").upper().strip()
+    if not raw_t:
+        return ""
+    prefix2 = raw_t[:2]
+    return FUTURES_BENCHMARK_NOTES.get(prefix2, "")
 
 
 @dataclass(frozen=True)

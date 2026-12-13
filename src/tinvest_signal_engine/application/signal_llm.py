@@ -6,6 +6,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Callable, Protocol
 
+from tinvest_signal_engine.domain.indicators import FIVE_MINUTE_PATTERN_SIGNAL_TYPES
 from tinvest_signal_engine.domain.signal_llm import (
     AssetPositionAnalysisResult,
     AssetPositionLlmContext,
@@ -20,6 +21,7 @@ from tinvest_signal_engine.domain.signal_llm import (
     NewsArticle,
     PreMarketBriefingContext,
     PreMarketBriefingResult,
+    RecentSignalSummary,
     RetracementGuardContext,
     RetracementGuardDecision,
     format_derivatives_anomaly_html,
@@ -31,6 +33,7 @@ from tinvest_signal_engine.domain.signal_llm import (
     format_position_analysis_plain,
     format_premarket_briefing_html,
     format_retracement_guard_html,
+    resolve_benchmark_note,
     resolve_instrument_info,
 )
 
@@ -41,6 +44,7 @@ DEFAULT_RELEVANT_SIGNAL_TYPES: frozenset[str] = frozenset(
         "price_jump",
         "confirmed_impulse_long",
         "confirmed_impulse_short",
+        *FIVE_MINUTE_PATTERN_SIGNAL_TYPES,
         "volume_spike",
         "trade_rate_spike",
         "open_interest_spike",
@@ -155,10 +159,190 @@ class SignalLlmEnrichmentUseCase:
         self._last_analysis_at: dict[str, float] = {}
         self._analysis_cache: dict[str, dict[str, Any]] = {}
         self._news_relevance_cache: dict[tuple[str, str], bool] = {}
+        self._signal_history: dict[str, list[RecentSignalSummary]] = {}
 
     @property
     def enabled(self) -> bool:
         return self._enabled
+
+    def _record_signal_history(
+        self,
+        ticker: str,
+        signal_type: str,
+        headline_ru: str,
+        last_price: float | None,
+        price_change_bps: float | None,
+        signed_delta_qty: float | None,
+    ) -> None:
+        clean_t = ticker.upper().strip()
+        now = self._clock()
+        entries = self._signal_history.setdefault(clean_t, [])
+        entries.append(
+            RecentSignalSummary(
+                detected_at=now,
+                signal_type=signal_type,
+                summary=headline_ru[:120],
+                last_price=last_price,
+                price_change_bps=price_change_bps,
+                signed_delta_qty=signed_delta_qty,
+            )
+        )
+        cutoff = now.timestamp() - 3600.0
+        self._signal_history[clean_t] = [
+            e for e in entries if e.detected_at.timestamp() >= cutoff
+        ][-10:]
+
+    def _get_recent_signals_history(self, ticker: str) -> tuple[str, ...]:
+        clean_t = ticker.upper().strip()
+        now = self._clock()
+        entries = self._signal_history.get(clean_t, [])
+        cutoff = now.timestamp() - 3600.0
+        formatted: list[str] = []
+        for e in entries:
+            if e.detected_at.timestamp() >= cutoff:
+                t_str = e.detected_at.strftime("%H:%M")
+                parts = [f"{t_str} · {e.signal_type}"]
+                if e.summary:
+                    parts.append(e.summary)
+                if e.last_price is not None:
+                    parts.append(f"цена {e.last_price:g}")
+                if e.price_change_bps is not None and e.price_change_bps != 0:
+                    parts.append(f"{e.price_change_bps:+.1f} б.п.")
+                if e.signed_delta_qty is not None and e.signed_delta_qty != 0:
+                    sign = "+" if e.signed_delta_qty > 0 else ""
+                    parts.append(f"дельта {sign}{e.signed_delta_qty:,.0f}")
+                formatted.append(
+                    " — ".join(parts[:2])
+                    + (f" ({', '.join(parts[2:])})" if len(parts) > 2 else "")
+                )
+        return tuple(formatted[-5:])
+
+    def _apply_directional_guardrails(
+        self, result: LlmAnalysisResult, context: LlmSignalContext
+    ) -> LlmAnalysisResult:
+        """Sanity guardrail enforcing consistency between raw orderflow/price and LLM recommendations."""
+        is_short_flow = (
+            (context.price_change_pct is not None and context.price_change_pct <= -0.15)
+            or (context.signed_delta_lots is not None and context.signed_delta_lots <= -500)
+            or (context.trade_direction in {"вниз", "short", "down"})
+            or (
+                context.signal_type in FIVE_MINUTE_PATTERN_SIGNAL_TYPES
+                and context.signal_type.endswith("_short")
+            )
+        )
+        is_long_flow = (
+            (context.price_change_pct is not None and context.price_change_pct >= 0.15)
+            or (context.signed_delta_lots is not None and context.signed_delta_lots >= 500)
+            or (context.trade_direction in {"вверх", "long", "up"})
+            or (
+                context.signal_type in FIVE_MINUTE_PATTERN_SIGNAL_TYPES
+                and context.signal_type.endswith("_long")
+            )
+        )
+
+        bias_upper = result.trade_bias.upper()
+        action_upper = result.suggested_action.upper()
+
+        # Guardrail 1: Contradictory LONG recommendation during clear downward price/orderflow
+        if is_short_flow and bias_upper == "LONG" and action_upper in {"BUY_MOMENTUM", "BREAKOUT_FOLLOW"}:
+            logger.warning(
+                "Guardrail: Correcting discordant LONG bias on downward orderflow for %s (delta: %s, change: %s%%)",
+                context.ticker,
+                context.signed_delta_lots,
+                context.price_change_pct,
+            )
+            delta_str = (
+                f"{context.signed_delta_lots:+,.0f}"
+                if context.signed_delta_lots is not None
+                else "отрицательной"
+            )
+            return LlmAnalysisResult(
+                has_catalyst=result.has_catalyst,
+                catalyst_summary=result.catalyst_summary,
+                reaction_type=result.reaction_type,
+                trade_bias="NEUTRAL",
+                suggested_action="WAIT_CONFIRMATION",
+                risk_factor=(
+                    f"Конфликт модели: при преобладании рыночных продаж (дельта {delta_str}) "
+                    f"покупка несет повышенный риск продолжения падения. {result.risk_factor}"
+                ).strip(),
+                invalidation_level=result.invalidation_level,
+                market_context_summary=result.market_context_summary,
+                confidence_score=min(result.confidence_score, 0.45),
+                model_used=result.model_used,
+                tokens_used=result.tokens_used,
+                orderflow_interpretation=(
+                    result.orderflow_interpretation
+                    or "Отрицательная дельта / давление продавцов в стакане"
+                ),
+            )
+
+        # Guardrail 2: Contradictory SHORT recommendation during clear upward price/orderflow
+        if is_long_flow and bias_upper == "SHORT" and action_upper in {"BREAKOUT_FOLLOW", "SELL_MOMENTUM"}:
+            logger.warning(
+                "Guardrail: Correcting discordant SHORT bias on upward orderflow for %s (delta: %s, change: %s%%)",
+                context.ticker,
+                context.signed_delta_lots,
+                context.price_change_pct,
+            )
+            delta_str = (
+                f"{context.signed_delta_lots:+,.0f}"
+                if context.signed_delta_lots is not None
+                else "положительной"
+            )
+            return LlmAnalysisResult(
+                has_catalyst=result.has_catalyst,
+                catalyst_summary=result.catalyst_summary,
+                reaction_type=result.reaction_type,
+                trade_bias="NEUTRAL",
+                suggested_action="WAIT_CONFIRMATION",
+                risk_factor=(
+                    f"Конфликт модели: при преобладании рыночных покупок (дельта {delta_str}) "
+                    f"шорт несет повышенный риск сквиза. {result.risk_factor}"
+                ).strip(),
+                invalidation_level=result.invalidation_level,
+                market_context_summary=result.market_context_summary,
+                confidence_score=min(result.confidence_score, 0.45),
+                model_used=result.model_used,
+                tokens_used=result.tokens_used,
+                orderflow_interpretation=(
+                    result.orderflow_interpretation
+                    or "Положительная дельта / давление покупателей в стакане"
+                ),
+            )
+
+        # Guardrail 3: Pure symmetric volume spike with no confirmed direction
+        is_pure_symmetric_volume = context.signal_type in {"volume_spike", "trade_rate_spike"} and (
+            (context.price_change_pct is None or abs(context.price_change_pct) < 0.05)
+            and (context.signed_delta_lots is None or abs(context.signed_delta_lots) < 200)
+        )
+        if is_pure_symmetric_volume and action_upper in {"BUY_MOMENTUM", "BREAKOUT_FOLLOW"}:
+            logger.info(
+                "Guardrail: Damping aggressive momentum action to WAIT_CONFIRMATION on symmetric volume spike for %s",
+                context.ticker,
+            )
+            return LlmAnalysisResult(
+                has_catalyst=result.has_catalyst,
+                catalyst_summary=result.catalyst_summary,
+                reaction_type=result.reaction_type,
+                trade_bias="RANGE" if bias_upper in {"LONG", "SHORT"} else result.trade_bias,
+                suggested_action="WAIT_CONFIRMATION",
+                risk_factor=(
+                    "Направление всплеска объема еще не подтверждено дельтой или выходом из диапазона. "
+                    + result.risk_factor
+                ).strip(),
+                invalidation_level=result.invalidation_level,
+                market_context_summary=result.market_context_summary,
+                confidence_score=min(result.confidence_score, 0.5),
+                model_used=result.model_used,
+                tokens_used=result.tokens_used,
+                orderflow_interpretation=(
+                    result.orderflow_interpretation
+                    or "Симметричный всплеск объема без явного перевеса покупателей/продавцов"
+                ),
+            )
+
+        return result
 
     def should_analyze(
         self,
@@ -323,6 +507,177 @@ class SignalLlmEnrichmentUseCase:
                 )
             )
 
+            signed_delta = _to_float(
+                payload.get("signed_delta_qty")
+                if payload.get("signed_delta_qty") is not None
+                else payload.get("signed_delta")
+            )
+            delta_ratio = _to_float(payload.get("delta_ratio"))
+            delta_ratio_pct = (delta_ratio * 100.0) if delta_ratio is not None else None
+            price_change_bps = _to_float(payload.get("price_change_bps"))
+            benchmark_note = resolve_benchmark_note(ticker)
+            recent_history = self._get_recent_signals_history(ticker)
+
+            effective_headline = headline_ru or str(payload.get("interpretation_ru") or "")
+
+            # Record this signal into rolling history for subsequent signals
+            self._record_signal_history(
+                ticker,
+                signal_type,
+                effective_headline,
+                last_price,
+                price_change_bps,
+                signed_delta,
+            )
+
+            session_price_context = str(payload.get("session_price_context") or "")
+            if signal_type in FIVE_MINUTE_PATTERN_SIGNAL_TYPES and not session_price_context:
+                inv_px = _to_float(payload.get("invalidation_price"))
+                tgt_px = _to_float(payload.get("target_price"))
+                trig_c = _to_float(payload.get("trigger_close"))
+                conf = payload.get("confluence_signals")
+                conf_note = (
+                    f" Совпадение с паттернами: {', '.join(str(x) for x in conf)}."
+                    if isinstance(conf, list) and conf
+                    else ""
+                )
+                if signal_type == "bull_trap_short":
+                    r_lo = _to_float(payload.get("range_low"))
+                    r_hi = _to_float(payload.get("range_high"))
+                    peak = _to_float(payload.get("fakeout_peak"))
+                    cons_m = _to_float(payload.get("consolidation_minutes"))
+                    fl_atr = _to_float(payload.get("flush_atr_multiple"))
+                    if r_lo is not None and r_hi is not None and peak is not None and trig_c is not None:
+                        session_price_context = (
+                            f"Паттерн 5m ложного пробоя вверх (bull trap short): база накопления "
+                            f"[{r_lo:g} .. {r_hi:g}] ({cons_m or 0:.0f} мин), снятие ликвидности до пика "
+                            f"{peak:g} и резкий возврат-слив с закрытием на {trig_c:g} "
+                            f"({fl_atr or 0:.1f}x ATR); отмена шорта — закрепление выше {peak:g}"
+                            + (f", ориентир цели {tgt_px:g}." if tgt_px is not None else ".")
+                            + conf_note
+                        )
+                elif signal_type == "bear_trap_long":
+                    r_lo = _to_float(payload.get("range_low"))
+                    r_hi = _to_float(payload.get("range_high"))
+                    sp_lo = _to_float(payload.get("spring_low"))
+                    cons_m = _to_float(payload.get("consolidation_minutes"))
+                    if r_lo is not None and r_hi is not None and sp_lo is not None and trig_c is not None:
+                        session_price_context = (
+                            f"Паттерн 5m Spring / ложного пробоя дна (bear trap long): база [{r_lo:g} .. {r_hi:g}] "
+                            f"({cons_m or 0:.0f} мин), сбор стопов под базой до {sp_lo:g} и выкуп с закрытием на "
+                            f"{trig_c:g}; отмена лонга — уход ниже {sp_lo:g}"
+                            + (f", ориентир цели {tgt_px:g}." if tgt_px is not None else ".")
+                            + conf_note
+                        )
+                elif signal_type.startswith("absorption_pinbar_"):
+                    ext = _to_float(payload.get("extremum_price"))
+                    wick = _to_float(payload.get("wick_ratio"))
+                    if ext is not None and trig_c is not None:
+                        session_price_context = (
+                            f"Паттерн 5m лимитного поглощения ({signal_type}): у экстремума {ext:g} "
+                            f"сформирована тень отбоя {(wick or 0) * 100:.0f}% на повышенном объёме с переворотом дельты, "
+                            f"закрытие {trig_c:g}; стоп за {ext:g}"
+                            + (f", ориентир цели {tgt_px:g}." if tgt_px is not None else ".")
+                            + conf_note
+                        )
+                elif signal_type.startswith("ib_sweep_"):
+                    ib_lo = _to_float(payload.get("ib_low"))
+                    ib_hi = _to_float(payload.get("ib_high"))
+                    sw = _to_float(payload.get("sweep_extreme"))
+                    if ib_lo is not None and ib_hi is not None and sw is not None and trig_c is not None:
+                        session_price_context = (
+                            f"Паттерн 5m ложного выноса утреннего баланса 10:00–11:00 МСК [{ib_lo:g} .. {ib_hi:g}]: "
+                            f"вынос до {sw:g} и возврат внутрь коридора на {trig_c:g}; стоп за {sw:g}"
+                            + (f", цель возврата к середине баланса {tgt_px:g}." if tgt_px is not None else ".")
+                            + conf_note
+                        )
+                elif signal_type.startswith("impulse_shelf_"):
+                    sh_lo = _to_float(payload.get("shelf_low"))
+                    sh_hi = _to_float(payload.get("shelf_high"))
+                    imp_bps = _to_float(payload.get("impulse_bps"))
+                    if sh_lo is not None and sh_hi is not None and trig_c is not None:
+                        session_price_context = (
+                            f"Паттерн 5m продолжения тренда (импульс {imp_bps or 0:.0f} б.п. -> плоская полка "
+                            f"[{sh_lo:g} .. {sh_hi:g}] с падением объёма -> пробой добоя на {trig_c:g}); "
+                            f"отмена сценария за полкой {inv_px or 0:g}"
+                            + (f", цель второй ноги {tgt_px:g}." if tgt_px is not None else ".")
+                            + conf_note
+                        )
+                elif signal_type.startswith("oi_squeeze_breakout_"):
+                    b_lo = _to_float(payload.get("box_low"))
+                    b_hi = _to_float(payload.get("box_high"))
+                    oi_d = _to_float(payload.get("open_interest_delta"))
+                    if b_lo is not None and b_hi is not None and trig_c is not None:
+                        session_price_context = (
+                            f"Паттерн 5m пробоя сжатия волатильности [{b_lo:g} .. {b_hi:g}] на входе новых денег "
+                            f"(прирост открытого интереса ΔOI +{oi_d or 0:.0f}) с закрытием на {trig_c:g}; "
+                            f"уровень отмены {inv_px or 0:g}"
+                            + (f", расчётная цель {tgt_px:g}." if tgt_px is not None else ".")
+                            + conf_note
+                        )
+                elif signal_type in {"pdl_sweep_long", "pdh_sweep_short"}:
+                    swept = _to_float(payload.get("swept_level"))
+                    sw_ext = _to_float(payload.get("sweep_extreme"))
+                    lvl_label = "минимума вчерашней сессии (PDL)" if signal_type == "pdl_sweep_long" else "максимума вчерашней сессии (PDH)"
+                    if swept is not None and sw_ext is not None and trig_c is not None:
+                        session_price_context = (
+                            f"Паттерн 5m первого за день снятия ликвидности за уровнем {lvl_label} {swept:g}: "
+                            f"ложный прокол до {sw_ext:g} и разворот дельты с возвратом цены на {trig_c:g}; "
+                            f"жёсткий стоп за экстремумом {inv_px or sw_ext:g}"
+                            + (f", ориентир цели {tgt_px:g}." if tgt_px is not None else ".")
+                            + conf_note
+                        )
+                elif signal_type.startswith("us_judas_"):
+                    eu_lo = _to_float(payload.get("eu_low"))
+                    eu_hi = _to_float(payload.get("eu_high"))
+                    sw_ext = _to_float(payload.get("sweep_extreme"))
+                    if eu_lo is not None and eu_hi is not None and sw_ext is not None and trig_c is not None:
+                        session_price_context = (
+                            f"Паттерн 5m US Open Judas Swing (16:30–17:50 МСК): ложный вынос премаркет-диапазона "
+                            f"13:30–16:25 МСК [{eu_lo:g} .. {eu_hi:g}] до {sw_ext:g} и резкий возврат внутрь "
+                            f"на {trig_c:g}; стоп за пиком ловушки {inv_px or sw_ext:g}"
+                            + (f", цель возврата к середине коридора {tgt_px:g}." if tgt_px is not None else ".")
+                            + conf_note
+                        )
+                elif signal_type.startswith("trapped_aggressor_"):
+                    ext = _to_float(payload.get("extremum_price"))
+                    tr_d = _to_float(payload.get("trapped_delta_qty"))
+                    if ext is not None and trig_c is not None:
+                        session_price_context = (
+                            f"Паттерн 5m Footprint-поглощения запертого агрессора ({signal_type}): "
+                            f"на предыдущей свече у экстремума {ext:g} застряла крупная рыночная дельта "
+                            f"{tr_d or 0:+.0f}, текущая свеча полностью поглотила тело с переворотом потока "
+                            f"и закрытием на {trig_c:g}; стоп за {inv_px or ext:g}"
+                            + (f", расчётная цель {tgt_px:g}." if tgt_px is not None else ".")
+                            + conf_note
+                        )
+                elif signal_type.startswith("fvg_retest_"):
+                    f_lo = _to_float(payload.get("fvg_low"))
+                    f_hi = _to_float(payload.get("fvg_high"))
+                    disp = _to_float(payload.get("displacement_body_atr"))
+                    if f_lo is not None and f_hi is not None and trig_c is not None:
+                        session_price_context = (
+                            f"Паттерн 5m первого ретеста институционального имбаланса FVG [{f_lo:g} .. {f_hi:g}] "
+                            f"(импульс разрыва {disp or 0:.1f}x ATR): цена протестировала незаполненную зону "
+                            f"и отбилась по тренду с закрытием {trig_c:g}; отмена за границей FVG {inv_px or 0:g}"
+                            + (f", цель продолжения {tgt_px:g}." if tgt_px is not None else ".")
+                            + conf_note
+                        )
+                elif signal_type.startswith("cross_metal_lead_lag_"):
+                    ldr = str(payload.get("leader_ticker") or "GD")
+                    l_bps = _to_float(payload.get("leader_move_bps"))
+                    f_bps = _to_float(payload.get("follower_move_bps"))
+                    lag = _to_float(payload.get("lag_bps"))
+                    if trig_c is not None:
+                        session_price_context = (
+                            f"Межрыночный паттерн 5m Lead-Lag ({ldr} -> {ticker}): фьючерс на золото {ldr} "
+                            f"сделал импульс {l_bps or 0:+.0f} б.п. за 15 мин, тогда как {ticker} отстал "
+                            f"({f_bps or 0:+.0f} б.п., отставание по бете {lag or 0:+.0f} б.п.) и начал "
+                            f"импульс догона с закрытием {trig_c:g}; стоп {inv_px or 0:g}"
+                            + (f", расчётная цель догона {tgt_px:g}." if tgt_px is not None else ".")
+                            + conf_note
+                        )
+
             context = LlmSignalContext(
                 ticker=ticker,
                 signal_type=signal_type,
@@ -336,9 +691,14 @@ class SignalLlmEnrichmentUseCase:
                 volume_ratio=vol_ratio,
                 orderbook_imbalance=obi,
                 trade_direction=direction,
-                headline_ru=headline_ru or str(payload.get("interpretation_ru") or ""),
+                headline_ru=effective_headline,
                 news_items=tuple(relevant_news[:3]),
                 market_regime=str(payload.get("market_regime") or ""),
+                signed_delta_lots=signed_delta,
+                delta_ratio_pct=delta_ratio_pct,
+                underlying_benchmark=benchmark_note,
+                recent_signals_history=recent_history,
+                session_price_context=session_price_context,
             )
 
             cache_key = f"{ticker}:{signal_type}"
@@ -350,6 +710,9 @@ class SignalLlmEnrichmentUseCase:
                 if sig_id:
                     self._analysis_cache[sig_id] = unavail_res
                 return {**payload, **unavail_res}
+
+            # Apply directional guardrails enforcing consistency with raw tape
+            result = self._apply_directional_guardrails(result, context)
 
             # Update cooldown timestamp
             self._last_analysis_at[cache_key] = self._clock().timestamp()

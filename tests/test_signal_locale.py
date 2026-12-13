@@ -280,6 +280,27 @@ def test_volume_spike_interpretation_has_notional() -> None:
     assert "₽" in interp["headline_ru"]
 
 
+def test_volume_spike_interpretation_with_delta_and_price_change() -> None:
+    s = _signal(
+        signal_type="volume_spike",
+        metric_value=24800.0,
+        baseline_value=1420.0,
+        payload={
+            "window_lots": 24800.0,
+            "window_units": 24800.0,
+            "window_notional": 648_470_000.0,
+            "last_price": 3.22,
+            "signed_delta_qty": -12600.0,
+            "price_change_bps": -35.0,
+        },
+    )
+    interp = build_signal_interpretation(s)
+    labels = {f["label"] for f in interp["facts"]}
+    assert "Дельта" in labels
+    assert "Изм. цены" in labels
+    assert interp["direction"] == "down"
+
+
 def test_enrichment_adds_structured_interpretation() -> None:
     s = _signal(
         signal_type="price_jump",

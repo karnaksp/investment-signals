@@ -63,12 +63,17 @@ class LegacyDetectionAdapter:
         detector_instance_id: str | None = None,
         delivery_recovery_guard: DeliveryRecoveryGuard | None = None,
         futures_curve: FuturesCurveRuntimeAdapter | None = None,
+        checkpoint_interval_seconds: float = 0.0,
     ) -> None:
         self._settings = settings
         self._config_ack_sink = config_ack_sink
         self._detector_instance_id = detector_instance_id or str(uuid4())
         self._delivery_recovery_guard = delivery_recovery_guard
         self._futures_curve = futures_curve
+        self._checkpoint_interval_seconds = max(0.0, float(checkpoint_interval_seconds))
+        self._cached_checkpoints: dict[str, tuple[float, DetectorStateCheckpoint]] = {}
+        self._last_redis_flush = 0.0
+        self._last_curve_flush = 0.0
         self._market_schedule = MarketSchedule.from_strings(
             timezone_name=settings.market_schedule_timezone,
             collection_start=settings.market_collection_start,
@@ -150,18 +155,31 @@ class LegacyDetectionAdapter:
                     delivery_targets=targets,
                 )
             )
-        state_payload = _compress_state_payload(
-            json_dumps_bytes(
-                export_instrument_state(self._detector, event.instrument_id)
+        now_mono = time.monotonic()
+        current_cfg_version = self._detector_config_version()
+        cached_entry = self._cached_checkpoints.get(event.instrument_id)
+        if (
+            self._checkpoint_interval_seconds > 0.0
+            and not prepared
+            and cached_entry is not None
+            and (now_mono - cached_entry[0]) < self._checkpoint_interval_seconds
+            and cached_entry[1].detector_config_version == current_cfg_version
+        ):
+            checkpoint = cached_entry[1]
+        else:
+            state_payload = _compress_state_payload(
+                json_dumps_bytes(
+                    export_instrument_state(self._detector, event.instrument_id)
+                )
             )
-        )
-        checkpoint = DetectorStateCheckpoint(
-            instrument_id=event.instrument_id,
-            state_schema_version=_STATE_SCHEMA_VERSION,
-            detector_config_version=self._detector_config_version(),
-            payload=state_payload,
-            payload_sha256=sha256(state_payload).digest(),
-        )
+            checkpoint = DetectorStateCheckpoint(
+                instrument_id=event.instrument_id,
+                state_schema_version=_STATE_SCHEMA_VERSION,
+                detector_config_version=current_cfg_version,
+                payload=state_payload,
+                payload_sha256=sha256(state_payload).digest(),
+            )
+            self._cached_checkpoints[event.instrument_id] = (now_mono, checkpoint)
         return DetectionBatch(tuple(prepared), observations, checkpoint)
 
     def _govern_delivery(self, signal: TriggerSignal) -> TriggerSignal:
@@ -214,12 +232,31 @@ class LegacyDetectionAdapter:
                 raise ValueError("detector checkpoint instrument mismatch")
             payloads.append(decoded)
         replace_instrument_states(self._detector, payloads)
+        self._cached_checkpoints.clear()
         self._state_loaded = True
 
     def checkpoint(self) -> None:
+        if self._checkpoint_interval_seconds <= 0.0:
+            self.flush_checkpoints()
+            return
+        now = time.monotonic()
+        redis_interval = max(60.0, self._checkpoint_interval_seconds * 4.0)
+        if now - self._last_redis_flush >= redis_interval:
+            flush_detector_to_redis(self._detector, self._settings.redis_url)
+            self._last_redis_flush = time.monotonic()
+        if self._futures_curve is not None and (
+            now - self._last_curve_flush >= self._checkpoint_interval_seconds
+        ):
+            self._futures_curve.checkpoint()
+            self._last_curve_flush = time.monotonic()
+
+    def flush_checkpoints(self) -> None:
         flush_detector_to_redis(self._detector, self._settings.redis_url)
+        now = time.monotonic()
+        self._last_redis_flush = now
         if self._futures_curve is not None:
             self._futures_curve.checkpoint()
+            self._last_curve_flush = now
 
     def _build_detector(self, *, detector_config_version: str) -> SignalDetector:
         loaded = load_detector_config(
@@ -269,7 +306,7 @@ class LegacyDetectionAdapter:
             and overrides_mtime == self._overrides_mtime
         ):
             return
-        self.checkpoint()
+        self.flush_checkpoints()
         payloads = [
             export_instrument_state(self._detector, instrument_id)
             for instrument_id in set(self._detector._states)

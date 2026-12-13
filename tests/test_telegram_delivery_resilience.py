@@ -255,3 +255,100 @@ def test_manual_retry_detects_concurrent_state_change() -> None:
 
     assert result.outcome == "conflict"
     assert result.reason_code == "delivery_changed_before_retry"
+
+
+def test_telegram_caps_per_address_timeout_when_fallback_exists() -> None:
+    timeouts: list[float] = []
+
+    class RecordingRequester:
+        def post(self, *, address, timeout_seconds, **_kwargs):
+            timeouts.append(timeout_seconds)
+            if address == _FIRST:
+                raise TelegramAddressConnectionError("timed out")
+            return _success()
+
+    client = TelegramMultiAddressHttpClient(
+        timeout_seconds=10.0,
+        resolver=FakeResolver(),
+        requester=RecordingRequester(),
+    )
+
+    response = client.post(
+        "https://api.telegram.org/botredacted/sendMessage",
+        json={"chat_id": "redacted", "text": "test"},
+    )
+
+    assert response.status_code == 200
+    assert len(timeouts) == 2
+    assert timeouts[0] <= 4.0
+    assert timeouts[1] > 5.0
+
+
+def test_delivery_sender_logs_timeout_without_bot_token(
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import logging
+    from dataclasses import replace
+    from tinvest_signal_engine.adapters.delivery_senders import ConfiguredDeliverySender
+    from tinvest_signal_engine.application.delivery import DeliveryFailure
+    from tinvest_signal_engine.config import RuntimeSettings
+    from tinvest_signal_engine.domain.reliable_processing import DeliveryTask
+
+    secret_token = "123456:SECRET_TEST_TOKEN"
+    settings = replace(
+        RuntimeSettings.from_env(),
+        telegram_bot_token=secret_token,
+        telegram_chat_id="-100123456",
+        session_alert_telegram_enabled=True,
+        session_alert_telegram_bot_token=secret_token,
+        session_alert_telegram_chat_id="-100123456",
+        signal_delivery_default_min_notional_rub=0.0,
+    )
+    sender = ConfiguredDeliverySender(settings)
+
+    class FailingSink:
+        enabled = True
+        _client = None
+        _bot_token = secret_token
+        _chat_id = "-100123456"
+        _message_thread_id = None
+
+        def send(self, _signal) -> None:
+            raise httpx.ReadTimeout(f"https://api.telegram.org/bot{secret_token}/sendMessage")
+
+        def close(self) -> None:
+            return None
+
+    monkeypatch.setattr(sender, "_current_telegram_sink", lambda **_kw: FailingSink())
+    task = DeliveryTask(
+        outbox_id="00000000-0000-4000-8000-000000000099",
+        signal_id="00000000-0000-4000-8000-000000000098",
+        destination_type="telegram",
+        payload={
+            "signal_id": "00000000-0000-4000-8000-000000000098",
+            "detected_at": "2026-12-13T12:00:00+00:00",
+            "instrument_id": "SESSIONS",
+            "ticker": "SESSIONS",
+            "class_code": "CALENDAR",
+            "alias": "SESSIONS",
+            "source_event_type": "market_session_close",
+            "signal_type": "market_session_close",
+            "severity": 1,
+            "metric_value": 1.0,
+            "baseline_value": 0.0,
+            "z_score": 0.0,
+            "window_seconds": 60,
+            "summary": "Закрытие торгов",
+            "payload": {},
+        },
+        attempt_count=2,
+    )
+
+    with caplog.at_level(logging.WARNING):
+        with pytest.raises(DeliveryFailure, match="delivery_timeout"):
+            sender.send(task)
+
+    assert "Delivery timeout" in caplog.text
+    assert "ReadTimeout" in caplog.text
+    assert secret_token not in caplog.text

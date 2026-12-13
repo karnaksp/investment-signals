@@ -578,6 +578,8 @@ def main() -> None:
     kafka_producer: KafkaProducer | None = None
     recovered_candle_day = None
     last_candle_recovery_at: float | None = None
+    cached_registry: Any = None
+    cached_registry_key: tuple[float, int] | None = None
     schedule = MarketSchedule.from_strings(
         timezone_name=settings.market_schedule_timezone,
         collection_start=settings.market_collection_start,
@@ -632,13 +634,20 @@ def main() -> None:
                     target=target,
                     app_name=settings.tinvest_app_name,
                 ) as client:
-                    registry = build_instrument_registry(client, instrument_configs)
-                    logger.info(
-                        "Resolved instruments: %s",
-                        ", ".join(
-                            f"{meta.ticker}:{meta.class_code}" for meta in registry
-                        ),
-                    )
+                    registry_key = (instruments_mtime, len(instrument_configs))
+                    if cached_registry is None or cached_registry_key != registry_key:
+                        cached_registry = build_instrument_registry(
+                            client, instrument_configs
+                        )
+                        cached_registry_key = registry_key
+                        logger.info(
+                            "Resolved instruments: %s",
+                            ", ".join(
+                                f"{meta.ticker}:{meta.class_code}"
+                                for meta in cached_registry
+                            ),
+                        )
+                    registry = cached_registry
                     local_day = utc_now().astimezone(schedule.timezone).date()
                     if recovered_candle_day != local_day:
                         _recover_session_candles(
@@ -651,16 +660,17 @@ def main() -> None:
                         )
                         recovered_candle_day = local_day
                         last_candle_recovery_at = time.monotonic()
-                    _recover_missing_trades(
-                        client=client,
-                        producer=kafka_producer,
-                        tracker=health,
-                        settings=settings,
-                        schedule=schedule,
-                        registry=registry,
-                        instrument_configs=instrument_configs,
-                        previous_market_event_at=previous_market_event_at,
-                    )
+                    if health.snapshot.consecutive_failures < 2:
+                        _recover_missing_trades(
+                            client=client,
+                            producer=kafka_producer,
+                            tracker=health,
+                            settings=settings,
+                            schedule=schedule,
+                            registry=registry,
+                            instrument_configs=instrument_configs,
+                            previous_market_event_at=previous_market_event_at,
+                        )
                     market_data_stream = client.create_market_data_stream()
                     subscribe_to_stream(market_data_stream, instrument_configs)
                     last_published_at: dict[tuple[str, str], float] = {}

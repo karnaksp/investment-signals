@@ -18,6 +18,7 @@ from .models import TriggerSignal
 from .serialization import utc_now
 from .domain.session_open import SESSION_SIGNAL_TYPES
 from .domain.daily_positions import REPORT_SIGNAL_TYPE
+from .domain.indicators import FIVE_MINUTE_PATTERN_SIGNAL_TYPES
 
 POLICY_VERSION = "delivery_v9"
 DELIVERY_DELIVERED = "delivered"
@@ -36,6 +37,12 @@ INFORMATIONAL_NOTIFICATION_TYPES = SESSION_SIGNAL_TYPES | _ALWAYS_TYPES | {
     REPORT_SIGNAL_TYPE, "premarket_briefing",
 }
 MINIMUM_TRADING_NOTIONAL_RUB = 45_000_000.0
+BULL_TRAP_SHORT_MIN_NOTIONAL_RUB = 6_000_000.0
+FIVE_MINUTE_PATTERN_MIN_NOTIONAL_RUB = BULL_TRAP_SHORT_MIN_NOTIONAL_RUB
+_CALIBRATED_SIGNAL_MIN_FLOOR_RUB: dict[str, float] = {
+    st: FIVE_MINUTE_PATTERN_MIN_NOTIONAL_RUB
+    for st in FIVE_MINUTE_PATTERN_SIGNAL_TYPES
+}
 _COMBO_TYPES = {"microstructure_combo_long", "microstructure_combo_short"}
 _LARGE_TRADE_TYPES = {"large_trade_print"}
 _VALIDATED_LONG_HORIZON_TYPES = {"bond_maturity_convergence"}
@@ -50,6 +57,7 @@ _LIQUIDITY_TYPES = {"spread_widening", "orderbook_imbalance"}
 _REALTIME_ROLLOUT_TYPES = {
     "confirmed_impulse_long",
     "confirmed_impulse_short",
+    *FIVE_MINUTE_PATTERN_SIGNAL_TYPES,
     "liquidity_vacuum",
     "futures_positioning",
     "open_interest_spike",
@@ -190,14 +198,17 @@ class DeliveryNotionalThresholds:
         self.refresh()
         if signal_type in INFORMATIONAL_NOTIFICATION_TYPES:
             return 0.0
+        floor = _CALIBRATED_SIGNAL_MIN_FLOOR_RUB.get(
+            signal_type, MINIMUM_TRADING_NOTIONAL_RUB
+        )
         normalized_class_code = (class_code or "").strip().upper()
         if normalized_class_code:
             class_override = self._class_overrides.get(
                 (normalized_class_code, signal_type)
             )
             if class_override is not None:
-                return max(MINIMUM_TRADING_NOTIONAL_RUB, class_override)
-        return max(MINIMUM_TRADING_NOTIONAL_RUB, self._overrides.get(signal_type, self._default))
+                return max(floor, class_override)
+        return max(floor, self._overrides.get(signal_type, self._default))
 
     def field_for(self, signal_type: str) -> str:
         self.refresh()
@@ -352,7 +363,10 @@ class DeliveryPolicy:
             self._recent_curve_deliveries.append(ts)
         if signal.signal_type not in _ALWAYS_TYPES:
             self._last_instrument_delivery[signal.instrument_id] = ts
-        if signal.signal_type in {"confirmed_impulse_long", "confirmed_impulse_short"}:
+        if (
+            signal.signal_type in {"confirmed_impulse_long", "confirmed_impulse_short"}
+            or signal.signal_type in FIVE_MINUTE_PATTERN_SIGNAL_TYPES
+        ):
             self._last_primary_delivery[signal.instrument_id] = ts
         if signal.signal_type == "obi_dynamics":
             self._last_obi_delivery[signal.instrument_id] = ts
@@ -415,6 +429,16 @@ class DeliveryPolicy:
         abs_z = abs(float(signal.z_score))
 
         if st in _REALTIME_ROLLOUT_TYPES:
+            if (
+                st in FIVE_MINUTE_PATTERN_SIGNAL_TYPES
+                and signal.class_code.strip().upper() != "SPBFUT"
+            ):
+                return DeliveryDecision(
+                    status=DELIVERY_SUPPRESSED,
+                    reason="bull_trap_futures_only",
+                    rule="bull_trap_spbfut_only",
+                    channel="admin_only",
+                )
             return DeliveryDecision(
                 status=DELIVERY_DELIVERED,
                 reason="owner_realtime_rollout",
@@ -856,6 +880,7 @@ _REASON_RU: dict[str, str] = {
     "futures_curve_below_strong_gate": "Аномалия между сроками не прошла строгие проверки силы, активности или свежести.",
     "futures_curve_hourly_limit": "Достигнут отдельный лимит шести уведомлений по фьючерсной кривой за час.",
     "owner_realtime_rollout": "Тип включён владельцем в realtime-наблюдение и сразу отправлен в Telegram.",
+    "bull_trap_futures_only": "Паттерн ложного пробоя со сливом включён только для срочного рынка SPBFUT.",
     "validated_bond_convergence": "Историческая проверка сигнала схождения облигации к номиналу прошла заданный порог; уведомление отправлено сразу.",
     "bond_convergence_evidence_below_gate": "Сигнал схождения облигации сохранён, но историческая проверка не прошла заданный порог.",
     "combo_score_ge_6": "Комбо-сигнал набрал проходной score и отправлен в realtime.",

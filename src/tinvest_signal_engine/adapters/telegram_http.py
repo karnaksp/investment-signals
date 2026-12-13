@@ -187,7 +187,7 @@ class TelegramMultiAddressHttpClient:
     def __init__(
         self,
         *,
-        timeout_seconds: float = 5.0,
+        timeout_seconds: float = 10.0,
         resolver: TelegramAddressResolver | None = None,
         requester: TelegramAddressRequester | None = None,
     ) -> None:
@@ -227,13 +227,17 @@ class TelegramMultiAddressHttpClient:
         if parsed.query:
             path = f"{path}?{parsed.query}"
         deadline = time.monotonic() + self._timeout_seconds
-        for address in addresses:
+        last_index = len(addresses) - 1
+        for idx, address in enumerate(addresses):
             remaining_seconds = deadline - time.monotonic()
             if remaining_seconds <= 0:
                 raise httpx.ConnectTimeout(
                     "Telegram API address attempts exceeded total deadline",
                     request=request,
                 )
+            attempt_timeout = (
+                min(remaining_seconds, 4.0) if idx < last_index else remaining_seconds
+            )
             try:
                 raw = self._requester.post(
                     hostname=_TELEGRAM_API_HOST,
@@ -241,7 +245,7 @@ class TelegramMultiAddressHttpClient:
                     address=address,
                     path=path,
                     payload=payload,
-                    timeout_seconds=remaining_seconds,
+                    timeout_seconds=attempt_timeout,
                     **extra,
                 )
             except TelegramAddressConnectionError as error:

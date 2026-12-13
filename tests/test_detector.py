@@ -154,6 +154,10 @@ class SignalDetectorTest(unittest.TestCase):
             "2.0.0",
         )
         self.assertGreater(volume.payload["window_notional"], 0.0)
+        self.assertIn("signed_delta_qty", volume.payload)
+        self.assertIn("delta_ratio", volume.payload)
+        self.assertIn("price_change_bps", volume.payload)
+        self.assertEqual(volume.payload["price_change_bps"], 100.0)
 
     def test_suppressed_window_updates_history_without_consuming_cooldown(self) -> None:
         detector = SignalDetector(

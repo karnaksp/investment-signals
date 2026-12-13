@@ -194,6 +194,21 @@ def test_telegram_delivery_uses_operator_https_proxy(
         client.close()
 
 
+def test_telegram_delivery_uses_vm_relay_https_proxy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("TELEGRAM_DIRECT_EGRESS", raising=False)
+    monkeypatch.setenv("HTTPS_PROXY", "http://172.18.0.1:17898")
+
+    client = telegram_http_client()
+
+    try:
+        assert isinstance(client, httpx.Client)
+        assert client._mounts
+    finally:
+        client.close()
+
+
 def test_direct_telegram_delivery_supports_vpn_dns_and_bypasses_proxy(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

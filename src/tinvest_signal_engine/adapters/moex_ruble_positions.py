@@ -144,8 +144,11 @@ class MoexRublePositionSource:
     def __init__(self, *, cache_dir: Path, client: httpx.Client | None = None):
         self._cache_dir = cache_dir
         self._owns_client = client is None
-        self._client = client or httpx.Client(timeout=20, follow_redirects=True,
-                                             headers={"User-Agent": "investment-signals-daily-report/1.0"})
+        self._client = client or httpx.Client(
+            timeout=httpx.Timeout(20.0, connect=10.0),
+            follow_redirects=True,
+            headers={"User-Agent": "investment-signals-daily-report/1.0"},
+        )
 
     def _get(self, url: str, **kwargs) -> bytes:
         response = self._client.get(url, **kwargs)

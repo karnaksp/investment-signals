@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 _MID_TRACK_MAXLEN = 4000
 _ORDERBOOK_DEPTH_MAXLEN = 96
 _MICROBURST_MAXLEN = 512
+_FIVE_MINUTE_BARS_MAXLEN = 320
 
 
 def export_instrument_state(
@@ -130,6 +131,11 @@ def _serialize_instrument_state(st: Any) -> dict[str, Any] | None:
             st.last_orderbook_imbalance_ratio is not None,
             st.last_limit_order_available is not None,
             st.last_market_order_available is not None,
+            bool(st.five_minute_bars),
+            st.active_five_minute_bar is not None,
+            st.latest_stream_open_interest is not None,
+            st.prev_session_high is not None,
+            st.cur_session_high is not None,
         ]
     ):
         return None
@@ -176,6 +182,46 @@ def _serialize_instrument_state(st: Any) -> dict[str, Any] | None:
         "candle_range_history": list(st.candle_range_history),
         "last_limit_order_available": st.last_limit_order_available,
         "last_market_order_available": st.last_market_order_available,
+        "latest_stream_open_interest": st.latest_stream_open_interest,
+        "prev_session_date_msk": st.prev_session_date_msk,
+        "prev_session_high": st.prev_session_high,
+        "prev_session_low": st.prev_session_low,
+        "cur_session_date_msk": st.cur_session_date_msk,
+        "cur_session_high": st.cur_session_high,
+        "cur_session_low": st.cur_session_low,
+        "five_minute_bars": [
+            {
+                "bucket_start": b.bucket_start.isoformat(),
+                "open": b.open,
+                "high": b.high,
+                "low": b.low,
+                "close": b.close,
+                "volume": b.volume,
+                "notional": b.notional,
+                "signed_delta_qty": b.signed_delta_qty,
+                "trade_count": b.trade_count,
+                "open_interest_open": b.open_interest_open,
+                "open_interest_close": b.open_interest_close,
+            }
+            for b in st.five_minute_bars
+        ],
+        "active_five_minute_bar": (
+            {
+                "bucket_start": st.active_five_minute_bar.bucket_start.isoformat(),
+                "open": st.active_five_minute_bar.open,
+                "high": st.active_five_minute_bar.high,
+                "low": st.active_five_minute_bar.low,
+                "close": st.active_five_minute_bar.close,
+                "volume": st.active_five_minute_bar.volume,
+                "notional": st.active_five_minute_bar.notional,
+                "signed_delta_qty": st.active_five_minute_bar.signed_delta_qty,
+                "trade_count": st.active_five_minute_bar.trade_count,
+                "open_interest_open": st.active_five_minute_bar.open_interest_open,
+                "open_interest_close": st.active_five_minute_bar.open_interest_close,
+            }
+            if st.active_five_minute_bar is not None
+            else None
+        ),
     }
     return out
 
@@ -328,4 +374,103 @@ def _deserialize_instrument_state(blob: dict[str, Any]) -> InstrumentState:
         st.last_limit_order_available = blob["last_limit_order_available"]
     if isinstance(blob.get("last_market_order_available"), bool):
         st.last_market_order_available = blob["last_market_order_available"]
+
+    lsoi = blob.get("latest_stream_open_interest")
+    if lsoi is not None:
+        try:
+            st.latest_stream_open_interest = float(lsoi)
+        except (TypeError, ValueError):
+            pass
+
+    from .domain.indicators import ActiveFiveMinuteBar, FiveMinuteBar, moscow_date_str
+
+    st.five_minute_bars = deque(maxlen=_FIVE_MINUTE_BARS_MAXLEN)
+    for row in blob.get("five_minute_bars") or []:
+        if not isinstance(row, dict) or "bucket_start" not in row:
+            continue
+        try:
+            oi_o = row.get("open_interest_open")
+            oi_c = row.get("open_interest_close")
+            st.five_minute_bars.append(
+                FiveMinuteBar(
+                    bucket_start=parse_timestamp(str(row["bucket_start"])),
+                    open=float(row["open"]),
+                    high=float(row["high"]),
+                    low=float(row["low"]),
+                    close=float(row["close"]),
+                    volume=float(row.get("volume", 0.0)),
+                    notional=float(row.get("notional", 0.0)),
+                    signed_delta_qty=float(row.get("signed_delta_qty", 0.0)),
+                    trade_count=int(row.get("trade_count", 0)),
+                    open_interest_open=float(oi_o) if oi_o is not None else None,
+                    open_interest_close=float(oi_c) if oi_c is not None else None,
+                )
+            )
+        except (TypeError, ValueError, KeyError):
+            continue
+
+    if isinstance(blob.get("prev_session_date_msk"), str):
+        st.prev_session_date_msk = blob["prev_session_date_msk"]
+    if blob.get("prev_session_high") is not None:
+        try:
+            st.prev_session_high = float(blob["prev_session_high"])
+        except (TypeError, ValueError):
+            pass
+    if blob.get("prev_session_low") is not None:
+        try:
+            st.prev_session_low = float(blob["prev_session_low"])
+        except (TypeError, ValueError):
+            pass
+    if isinstance(blob.get("cur_session_date_msk"), str):
+        st.cur_session_date_msk = blob["cur_session_date_msk"]
+    if blob.get("cur_session_high") is not None:
+        try:
+            st.cur_session_high = float(blob["cur_session_high"])
+        except (TypeError, ValueError):
+            pass
+    if blob.get("cur_session_low") is not None:
+        try:
+            st.cur_session_low = float(blob["cur_session_low"])
+        except (TypeError, ValueError):
+            pass
+
+    # Backfill session high/low from stored 5m bars if upgrading from older snapshot
+    if st.cur_session_date_msk is None and st.five_minute_bars:
+        for b in st.five_minute_bars:
+            d_str = moscow_date_str(b)
+            if st.cur_session_date_msk is None:
+                st.cur_session_date_msk = d_str
+                st.cur_session_high = b.high
+                st.cur_session_low = b.low
+            elif d_str == st.cur_session_date_msk:
+                st.cur_session_high = max(st.cur_session_high or b.high, b.high)
+                st.cur_session_low = min(st.cur_session_low or b.low, b.low)
+            elif d_str > st.cur_session_date_msk:
+                st.prev_session_date_msk = st.cur_session_date_msk
+                st.prev_session_high = st.cur_session_high
+                st.prev_session_low = st.cur_session_low
+                st.cur_session_date_msk = d_str
+                st.cur_session_high = b.high
+                st.cur_session_low = b.low
+
+    active_row = blob.get("active_five_minute_bar")
+    if isinstance(active_row, dict) and "bucket_start" in active_row:
+        try:
+            aoi_o = active_row.get("open_interest_open")
+            aoi_c = active_row.get("open_interest_close")
+            st.active_five_minute_bar = ActiveFiveMinuteBar(
+                bucket_start=parse_timestamp(str(active_row["bucket_start"])),
+                open=float(active_row["open"]),
+                high=float(active_row["high"]),
+                low=float(active_row["low"]),
+                close=float(active_row["close"]),
+                volume=float(active_row.get("volume", 0.0)),
+                notional=float(active_row.get("notional", 0.0)),
+                signed_delta_qty=float(active_row.get("signed_delta_qty", 0.0)),
+                trade_count=int(active_row.get("trade_count", 0)),
+                open_interest_open=float(aoi_o) if aoi_o is not None else None,
+                open_interest_close=float(aoi_c) if aoi_c is not None else None,
+            )
+        except (TypeError, ValueError, KeyError):
+            st.active_five_minute_bar = None
     return st

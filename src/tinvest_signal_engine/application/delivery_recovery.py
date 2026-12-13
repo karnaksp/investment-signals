@@ -36,6 +36,7 @@ class DeliveryRecoveryGuard:
         decision = self.policy.decide(
             source_event_at=source_event_at,
             evaluated_at=self.clock(),
+            signal_type=signal_type,
         )
         if not decision.allow_external_delivery:
             self.metrics.stale_delivery_suppressed(

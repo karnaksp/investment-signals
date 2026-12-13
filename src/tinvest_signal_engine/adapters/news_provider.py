@@ -110,7 +110,7 @@ def get_search_query_for_ticker(ticker: str) -> str:
     if clean.startswith("SV"):
         return "цена серебра котировки"
     if clean.startswith("NG"):
-        return "цена газа котировки"
+        return "газ Henry Hub котировки фьючерс"
     if clean.startswith("RI"):
         return "индекс РТС Мосбиржа"
     if clean.startswith("MX") or clean == "IMOEX":

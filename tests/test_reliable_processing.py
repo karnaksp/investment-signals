@@ -453,3 +453,55 @@ def test_redis_runtime_uses_aof_and_noeviction() -> None:
     assert "appendonly yes" in config
     assert "appendfsync everysec" in config
     assert "maxmemory-policy noeviction" in config
+
+
+def test_process_batch_persists_new_events_in_one_call_and_restores_on_error() -> None:
+    class BatchCapableStore(FakeStore):
+        batch_calls = 0
+        fail_batch = False
+        seen_ids: set[str] = set()
+
+        def has_any_processed(self, events) -> bool:
+            return any(ev.event_id in self.seen_ids for ev in events)
+
+        def persist_detection_batch(self, events, batches):
+            self.batch_calls += 1
+            if self.fail_batch:
+                self.fail_batch = False
+                raise RuntimeError("batch tx failed")
+            results = []
+            for ev, b in zip(events, batches, strict=True):
+                self.seen_ids.add(ev.event_id)
+                results.append(
+                    StoredEvent(
+                        signals=tuple(item.signal for item in b.signals),
+                        replayed=False,
+                    )
+                )
+            return tuple(results)
+
+    detector = FakeDetector()
+    store = BatchCapableStore()
+    store.fail_batch = True
+    publisher = FakePublisher()
+    metrics = FakeMetrics()
+    processor = ReliableEventProcessor(
+        detector=detector,
+        store=store,
+        publisher=publisher,
+        metrics=metrics,
+    )
+    events = [
+        replace(_event(), event_id="ev-1", offset_id=10),
+        replace(_event(), event_id="ev-2", offset_id=11),
+    ]
+
+    with pytest.raises(RuntimeError, match="batch tx failed"):
+        processor.process_batch(events)
+    assert detector.restored == 1
+
+    stored = processor.process_batch(events)
+    assert len(stored) == 2
+    assert store.batch_calls == 2
+    assert len(publisher.published) == 2
+    assert metrics.events == ["stored", "stored"]

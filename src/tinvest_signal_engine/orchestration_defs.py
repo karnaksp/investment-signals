@@ -30,7 +30,11 @@ from .services.bond_convergence_emitter import run_once as run_bond_convergence_
 from .services.daily_adaptive_calibration import run_once as run_adaptive_calibration_once
 from .services.threshold_cron import run_recalc_once
 from .futures_orchestration_defs import (
+    channel_performance_dashboard_job,
+    channel_performance_dashboard_schedule,
     nightly_futures_universe_schedule,
+    premarket_briefing_job,
+    premarket_briefing_schedule,
     refresh_liquid_futures_universe_job,
     shfe_daily_positions_job,
     shfe_daily_positions_schedule,
@@ -198,6 +202,8 @@ defs = Definitions(
         refresh_liquid_futures_universe_job,
         shfe_daily_positions_job,
         ruble_daily_positions_job,
+        premarket_briefing_job,
+        channel_performance_dashboard_job,
     ],
     schedules=[
         daily_threshold_schedule,
@@ -207,5 +213,7 @@ defs = Definitions(
         nightly_futures_universe_schedule,
         shfe_daily_positions_schedule,
         ruble_daily_positions_schedule,
+        premarket_briefing_schedule,
+        channel_performance_dashboard_schedule,
     ],
 )

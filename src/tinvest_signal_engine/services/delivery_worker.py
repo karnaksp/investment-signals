@@ -51,7 +51,10 @@ def main() -> None:
             policy=DeliveryFreshnessPolicy(
                 maximum_event_age_seconds=(
                     settings.signal_delivery_max_event_age_seconds
-                )
+                ),
+                five_minute_pattern_max_event_age_seconds=(
+                    settings.signal_delivery_five_minute_max_event_age_seconds
+                ),
             ),
             metrics=metrics,
             clock=clock,

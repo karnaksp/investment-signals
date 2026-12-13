@@ -19,9 +19,36 @@ from .domain.detector_observations import (
     deterministic_observation_id,
 )
 from .domain.indicators import (
+    AbsorptionPinbarConfig,
+    ActiveFiveMinuteBar,
+    BearTrapLongConfig,
+    BullTrapShortConfig,
+    CrossMetalLeadLagConfig,
+    FiveMinuteBar,
+    FvgRetestConfig,
+    ImpulseShelfConfig,
+    InitialBalanceSweepConfig,
+    OiSqueezeBreakoutConfig,
+    PdhPdlSweepConfig,
+    TrappedAggressorConfig,
+    UsOpenJudasConfig,
+    advance_five_minute_bar,
+    align_bar_bucket,
     classify_futures_positioning,
+    detect_absorption_pinbar,
+    detect_bear_trap_long,
+    detect_bull_trap_short,
     detect_confirmed_impulse,
+    detect_cross_metal_lead_lag,
+    detect_fvg_displacement_retest,
+    detect_ib_sweep_fade,
+    detect_impulse_shelf_continuation,
     detect_liquidity_vacuum,
+    detect_oi_squeeze_breakout,
+    detect_pdh_pdl_sweep,
+    detect_trapped_aggressor_engulfing,
+    detect_us_open_judas_swing,
+    moscow_date_str,
 )
 from .domain.bond_convergence import (
     HISTORICAL_EVIDENCE,
@@ -92,6 +119,17 @@ class InstrumentState:
     candle_range_history: deque[float] = field(default_factory=deque)
     last_limit_order_available: bool | None = None
     last_market_order_available: bool | None = None
+    five_minute_bars: deque[FiveMinuteBar] = field(
+        default_factory=lambda: deque(maxlen=320)
+    )
+    active_five_minute_bar: ActiveFiveMinuteBar | None = None
+    latest_stream_open_interest: float | None = None
+    prev_session_date_msk: str | None = None
+    prev_session_high: float | None = None
+    prev_session_low: float | None = None
+    cur_session_date_msk: str | None = None
+    cur_session_high: float | None = None
+    cur_session_low: float | None = None
 
 
 class SignalDetector:
@@ -390,11 +428,13 @@ class SignalDetector:
         if price is None or quantity <= 0:
             return signals
 
+        lot = max(1, int(event.lot or 0))
+        trade_notional = price * quantity * lot
         state.trade_points.append(
             TradePoint(
                 ts=event.source_time,
                 quantity=quantity,
-                notional=price * quantity * max(1, int(event.lot or 0)),
+                notional=trade_notional,
             )
         )
         signed_qty = _signed_quantity_from_trade_payload(
@@ -412,6 +452,28 @@ class SignalDetector:
         self._prune_trade_points(state, event.source_time, cfg)
         self._prune_price_points(state, event.source_time, cfg)
         self._push_mid(event.instrument_id, event.source_time, price, cfg)
+
+        if (
+            self._any_five_minute_pattern_enabled(cfg)
+            or event.class_code.strip().upper() in cfg.bull_trap_allowed_classes
+        ):
+            state.active_five_minute_bar, closed_bar = advance_five_minute_bar(
+                state.active_five_minute_bar,
+                ts=event.source_time,
+                price=price,
+                quantity=quantity,
+                notional=trade_notional,
+                signed_qty=signed_qty,
+                bar_seconds=cfg.bull_trap_bar_seconds,
+                current_open_interest=state.latest_stream_open_interest,
+            )
+            if closed_bar is not None:
+                self._record_closed_five_minute_bar(state, closed_bar)
+                signals.extend(
+                    self._evaluate_five_minute_patterns(
+                        event, state, cfg, source_event_type="trade"
+                    )
+                )
 
         if signed_qty != 0:
             signals.extend(
@@ -704,6 +766,37 @@ class SignalDetector:
         volatility_context = self._baseline_volatility_context(event, cfg)
         signals: list[TriggerSignal] = []
 
+        signed_delta_qty = sum(
+            point.signed_quantity for point in state.signed_trade_points
+        )
+        oldest_price = (
+            state.price_points[0].price
+            if state.price_points
+            else current_price
+        )
+        price_change_bps = (
+            ((current_price - oldest_price) / oldest_price) * 10000.0
+            if current_price is not None and oldest_price is not None and oldest_price > 0
+            else None
+        )
+        delta_ratio = (signed_delta_qty / total_qty) if total_qty > 0 else 0.0
+
+        trade_extra: dict[str, Any] = {
+            "window_lots": total_qty,
+            "window_units": total_qty * lot,
+            "window_notional": total_notional,
+            "window_notional_currency": "price_units",
+            "last_price": current_price,
+            "lot": lot,
+            "signed_delta_qty": signed_delta_qty,
+            "delta_ratio": round(delta_ratio, 4),
+            "orderbook_imbalance_ratio": state.last_orderbook_imbalance_ratio,
+            **volatility_context,
+        }
+        if price_change_bps is not None:
+            trade_extra["price_change_bps"] = round(price_change_bps, 2)
+            trade_extra["price_change_pct"] = round(price_change_bps / 100.0, 4)
+
         signals.extend(
             self._maybe_emit_from_history(
                 event=event,
@@ -720,15 +813,7 @@ class SignalDetector:
                     "{ticker} rolling volume hit {metric:.2f} lots "
                     "vs baseline {baseline:.2f} (z={z_score:.2f})."
                 ),
-                payload_extra={
-                    "window_lots": total_qty,
-                    "window_units": total_qty * lot,
-                    "window_notional": total_notional,
-                    "window_notional_currency": "price_units",
-                    "last_price": current_price,
-                    "lot": lot,
-                    **volatility_context,
-                },
+                payload_extra=trade_extra,
             )
         )
 
@@ -750,16 +835,10 @@ class SignalDetector:
                 ),
                 payload_extra={
                     "trade_count": trade_count,
-                    "window_lots": total_qty,
-                    "window_units": total_qty * lot,
-                    "window_notional": total_notional,
-                    "window_notional_currency": "price_units",
                     "avg_trade_notional": (
                         total_notional / trade_count if trade_count > 0 else None
                     ),
-                    **volatility_context,
-                    "last_price": current_price,
-                    "lot": lot,
+                    **trade_extra,
                 },
             )
         )
@@ -1733,11 +1812,18 @@ class SignalDetector:
         state: InstrumentState,
         cfg: DetectorSettings,
     ) -> list[TriggerSignal]:
-        if cfg.open_interest_zscore_threshold <= 0:
-            return []
         try:
             oi = float(int(event.payload.get("open_interest", 0)))
         except (TypeError, ValueError):
+            return []
+        if oi > 0 and math.isfinite(oi):
+            state.latest_stream_open_interest = oi
+            if state.active_five_minute_bar is not None:
+                if state.active_five_minute_bar.open_interest_open is None:
+                    state.active_five_minute_bar.open_interest_open = oi
+                state.active_five_minute_bar.open_interest_close = oi
+
+        if cfg.open_interest_zscore_threshold <= 0:
             return []
         if not self._should_sample(state, "open_interest", event.source_time, cfg):
             return []
@@ -1792,44 +1878,1402 @@ class SignalDetector:
         self._trim_histories(state, cfg)
         return signals
 
+    @staticmethod
+    def _any_five_minute_pattern_enabled(cfg: DetectorSettings) -> bool:
+        return any(
+            (
+                cfg.bull_trap_enabled,
+                cfg.bear_trap_enabled,
+                cfg.absorption_pinbar_enabled,
+                cfg.ib_sweep_enabled,
+                cfg.impulse_shelf_enabled,
+                cfg.oi_squeeze_breakout_enabled,
+                cfg.cross_metal_lead_lag_enabled,
+                cfg.us_judas_swing_enabled,
+                cfg.pdh_pdl_sweep_enabled,
+                cfg.trapped_aggressor_enabled,
+                cfg.fvg_retest_enabled,
+            )
+        )
+
+    @staticmethod
+    def _record_closed_five_minute_bar(
+        state: InstrumentState, bar: FiveMinuteBar
+    ) -> None:
+        state.five_minute_bars.append(bar)
+        d_str = moscow_date_str(bar)
+        if state.cur_session_date_msk is None:
+            state.cur_session_date_msk = d_str
+            state.cur_session_high = bar.high
+            state.cur_session_low = bar.low
+        elif d_str == state.cur_session_date_msk:
+            state.cur_session_high = max(state.cur_session_high or bar.high, bar.high)
+            state.cur_session_low = min(state.cur_session_low or bar.low, bar.low)
+        elif d_str > state.cur_session_date_msk:
+            state.prev_session_date_msk = state.cur_session_date_msk
+            state.prev_session_high = state.cur_session_high
+            state.prev_session_low = state.cur_session_low
+            state.cur_session_date_msk = d_str
+            state.cur_session_high = bar.high
+            state.cur_session_low = bar.low
+
+    def _bull_trap_config(self, cfg: DetectorSettings) -> BullTrapShortConfig:
+        return BullTrapShortConfig(
+            bar_seconds=max(60, int(cfg.bull_trap_bar_seconds)),
+            min_consolidation_bars=max(6, int(cfg.bull_trap_min_consolidation_bars)),
+            max_consolidation_bars=max(
+                int(cfg.bull_trap_min_consolidation_bars),
+                int(cfg.bull_trap_max_consolidation_bars),
+            ),
+            max_breakout_bars=max(1, int(cfg.bull_trap_max_breakout_bars)),
+            min_bar_trades=max(1, int(cfg.bull_trap_min_bar_trades)),
+            max_box_atr_multiple=float(cfg.bull_trap_max_box_atr_multiple),
+            max_efficiency_ratio=float(cfg.bull_trap_max_efficiency_ratio),
+            min_breakout_bps=float(cfg.bull_trap_min_breakout_bps),
+            min_flush_drop_bps=float(cfg.bull_trap_min_flush_drop_bps),
+            min_flush_atr_multiple=float(cfg.bull_trap_min_flush_atr_multiple),
+            max_flush_atr_multiple=float(cfg.bull_trap_max_flush_atr_multiple),
+            min_reentry_box_fraction=float(cfg.bull_trap_min_reentry_box_fraction),
+            min_flush_volume_ratio=float(cfg.bull_trap_min_flush_volume_ratio),
+        )
+
+    def _bear_trap_config(self, cfg: DetectorSettings) -> BearTrapLongConfig:
+        return BearTrapLongConfig(
+            bar_seconds=max(60, int(cfg.bull_trap_bar_seconds)),
+            min_consolidation_bars=max(6, int(cfg.bull_trap_min_consolidation_bars)),
+            max_consolidation_bars=max(
+                int(cfg.bull_trap_min_consolidation_bars),
+                int(cfg.bull_trap_max_consolidation_bars),
+            ),
+            max_breakout_bars=max(1, int(cfg.bull_trap_max_breakout_bars)),
+            min_bar_trades=max(1, int(cfg.bull_trap_min_bar_trades)),
+            max_box_atr_multiple=float(cfg.bull_trap_max_box_atr_multiple),
+            max_efficiency_ratio=float(cfg.bull_trap_max_efficiency_ratio),
+            min_breakdown_bps=float(cfg.bull_trap_min_breakout_bps),
+            min_reclaim_rise_bps=float(cfg.bull_trap_min_flush_drop_bps),
+            min_reclaim_atr_multiple=float(cfg.bull_trap_min_flush_atr_multiple),
+            max_reclaim_atr_multiple=float(cfg.bull_trap_max_flush_atr_multiple),
+            min_reentry_box_fraction=float(cfg.bull_trap_min_reentry_box_fraction),
+            min_reclaim_volume_ratio=float(cfg.bull_trap_min_flush_volume_ratio),
+        )
+
+    def _evaluate_five_minute_patterns(
+        self,
+        event: NormalizedEvent,
+        state: InstrumentState,
+        cfg: DetectorSettings,
+        *,
+        source_event_type: str,
+    ) -> list[TriggerSignal]:
+        if (
+            cfg.bull_trap_allowed_classes
+            and event.class_code.strip().upper() not in cfg.bull_trap_allowed_classes
+        ):
+            return []
+
+        # Order candidates from most specific structural confirmation to broad trap:
+        candidates: list[TriggerSignal] = []
+        for builder in (
+            self._candidate_cross_metal_lead_lag,
+            self._candidate_oi_squeeze_breakout,
+            self._candidate_pdh_pdl_sweep,
+            self._candidate_us_judas_swing,
+            self._candidate_ib_sweep_fade,
+            self._candidate_trapped_aggressor,
+            self._candidate_absorption_pinbar,
+            self._candidate_impulse_shelf,
+            self._candidate_fvg_retest,
+            self._candidate_bull_trap_short,
+            self._candidate_bear_trap_long,
+        ):
+            sig = builder(event, state, cfg, source_event_type=source_event_type)
+            if sig is not None:
+                candidates.append(sig)
+
+        if not candidates:
+            return []
+
+        # Deduplicate overlapping 5m patterns firing on the exact same candle per direction,
+        # attaching any secondary confirmations into ``confluence_signals``.
+        by_dir: dict[str, list[TriggerSignal]] = defaultdict(list)
+        for sig in candidates:
+            d = str(sig.payload.get("direction") or "unknown")
+            by_dir[d].append(sig)
+
+        emitted: list[TriggerSignal] = []
+        for group in by_dir.values():
+            winner = group[0]
+            state.last_alert_at[winner.signal_type] = event.source_time
+            if len(group) > 1:
+                confluence = [s.signal_type for s in group[1:]]
+                winner = replace(
+                    winner,
+                    payload={**winner.payload, "confluence_signals": confluence},
+                )
+            emitted.append(winner)
+        return emitted
+
+    def _common_five_minute_payload(
+        self,
+        *,
+        event: NormalizedEvent,
+        state: InstrumentState,
+        cfg: DetectorSettings,
+        direction: str,
+        bar_seconds: int,
+        trigger_open: float,
+        trigger_high: float,
+        trigger_low: float,
+        trigger_close: float,
+        trigger_volume: float,
+        trigger_notional: float,
+        signed_delta_qty: float,
+        trade_count: int,
+        volume_ratio: float,
+        signed_move_bps: float,
+        invalidation_price: float,
+        target_price: float | None = None,
+    ) -> dict[str, Any]:
+        lot = max(1, int(event.lot or 0))
+        rolling_notional = sum(point.notional for point in state.trade_points)
+        effective_notional = max(trigger_notional, rolling_notional)
+        delta_ratio = signed_delta_qty / trigger_volume if trigger_volume > 0 else 0.0
+        is_long = direction == "long"
+        base: dict[str, Any] = {
+            "direction": direction,
+            "price_direction": "up" if is_long else "down",
+            "trade_direction": "вверх" if is_long else "вниз",
+            "bar_seconds": bar_seconds,
+            "trigger_open": trigger_open,
+            "trigger_high": trigger_high,
+            "trigger_low": trigger_low,
+            "trigger_close": trigger_close,
+            "current_price": trigger_close,
+            "last_price": trigger_close,
+            "invalidation_price": invalidation_price,
+            "price_change_bps": round(signed_move_bps, 2),
+            "price_change_pct": round(signed_move_bps / 100.0, 4),
+            "window_lots": trigger_volume,
+            "window_units": trigger_volume * lot,
+            "volume_ratio": round(volume_ratio, 2),
+            "signed_delta_qty": round(signed_delta_qty, 2),
+            "delta_ratio": round(delta_ratio, 4),
+            "trigger_trade_count": trade_count,
+            "window_notional": effective_notional,
+            "window_notional_currency": "price_units",
+            "window_notional_window_seconds": bar_seconds,
+            "window_notional_source": "five_minute_trigger_bar",
+            "orderbook_imbalance_ratio": state.last_orderbook_imbalance_ratio,
+            "lot": lot,
+            **self._baseline_volatility_context(event, cfg),
+        }
+        if target_price is not None:
+            base["target_price"] = target_price
+        return base
+
+    def _candidate_bull_trap_short(
+        self,
+        event: NormalizedEvent,
+        state: InstrumentState,
+        cfg: DetectorSettings,
+        *,
+        source_event_type: str,
+    ) -> TriggerSignal | None:
+        if not cfg.bull_trap_enabled:
+            return None
+        pattern = detect_bull_trap_short(
+            state.five_minute_bars, self._bull_trap_config(cfg)
+        )
+        if pattern is None:
+            return None
+
+        signal_type = "bull_trap_short"
+        state.last_active_at[signal_type] = event.source_time
+        cooldown_s = max(
+            int(cfg.alert_cooldown_seconds), int(cfg.bull_trap_cooldown_seconds)
+        )
+        if not self._is_alert_ready_for(
+            state=state,
+            signal_type=signal_type,
+            now=event.source_time,
+            cooldown_seconds=cooldown_s,
+        ):
+            return None
+
+        severity = (
+            3
+            if (
+                pattern.flush_atr_multiple >= 2.6
+                or pattern.broke_consolidation_low
+                or pattern.volume_ratio >= 2.2
+            )
+            else 2
+        )
+        cons_minutes = round(
+            pattern.consolidation_bars * pattern.bar_seconds / 60.0, 1
+        )
+        avg_bar_range_bps = (
+            (pattern.avg_bar_range / pattern.fakeout_peak) * 10_000.0
+            if pattern.fakeout_peak > 0
+            else 1.0
+        )
+        common = self._common_five_minute_payload(
+            event=event,
+            state=state,
+            cfg=cfg,
+            direction="short",
+            bar_seconds=pattern.bar_seconds,
+            trigger_open=pattern.trigger_open,
+            trigger_high=pattern.trigger_high,
+            trigger_low=pattern.trigger_low,
+            trigger_close=pattern.trigger_close,
+            trigger_volume=pattern.trigger_volume,
+            trigger_notional=pattern.trigger_notional,
+            signed_delta_qty=pattern.trigger_signed_delta_qty,
+            trade_count=pattern.trigger_trade_count,
+            volume_ratio=pattern.volume_ratio,
+            signed_move_bps=-pattern.flush_drop_bps,
+            invalidation_price=pattern.fakeout_peak,
+            target_price=pattern.trigger_close - max(
+                pattern.flush_drop_price * 0.65, pattern.trigger_close * 0.0020
+            ),
+        )
+        return TriggerSignal(
+            signal_id=str(uuid4()),
+            detected_at=utc_now(),
+            instrument_id=event.instrument_id,
+            ticker=event.ticker,
+            class_code=event.class_code,
+            alias=event.alias,
+            source_event_type=source_event_type,
+            signal_type=signal_type,
+            severity=severity,
+            metric_value=float(pattern.flush_drop_bps),
+            baseline_value=float(max(avg_bar_range_bps, 1e-6)),
+            z_score=float(pattern.flush_z_score),
+            window_seconds=int(pattern.bar_seconds),
+            summary=(
+                f"{event.ticker} bull trap short: {pattern.consolidation_bars}x5m "
+                f"consolidation [{pattern.range_low:.6g}..{pattern.range_high:.6g}], "
+                f"fakeout peak {pattern.fakeout_peak:.6g} (+{pattern.breakout_bps:.1f} bps), "
+                f"bearish rejection close {pattern.trigger_close:.6g} "
+                f"(-{pattern.flush_drop_bps:.1f} bps, {pattern.flush_atr_multiple:.1f}x ATR, "
+                f"vol {pattern.volume_ratio:.1f}x)."
+            ),
+            payload={
+                **common,
+                "consolidation_bars": pattern.consolidation_bars,
+                "consolidation_minutes": cons_minutes,
+                "breakout_bars": pattern.breakout_bars,
+                "range_low": pattern.range_low,
+                "range_high": pattern.range_high,
+                "box_height": pattern.box_height,
+                "box_height_bps": round(pattern.box_height_bps, 2),
+                "avg_bar_range": pattern.avg_bar_range,
+                "box_atr_multiple": round(pattern.box_atr_multiple, 2),
+                "efficiency_ratio": round(pattern.efficiency_ratio, 3),
+                "fakeout_peak": pattern.fakeout_peak,
+                "breakout_bps": round(pattern.breakout_bps, 2),
+                "breakout_atr_multiple": round(pattern.breakout_atr_multiple, 2),
+                "start_price": pattern.fakeout_peak,
+                "flush_drop_price": pattern.flush_drop_price,
+                "flush_drop_bps": round(pattern.flush_drop_bps, 2),
+                "flush_atr_multiple": round(pattern.flush_atr_multiple, 2),
+                "trigger_body_atr_multiple": round(
+                    pattern.trigger_body_atr_multiple, 2
+                ),
+                "reentry_box_fraction": round(pattern.reentry_box_fraction, 3),
+                "close_position_in_bar": round(pattern.close_position_in_bar, 3),
+                "broke_consolidation_low": pattern.broke_consolidation_low,
+                "avg_consolidation_volume": round(
+                    pattern.avg_consolidation_volume, 2
+                ),
+            },
+        )
+
+    def _candidate_bear_trap_long(
+        self,
+        event: NormalizedEvent,
+        state: InstrumentState,
+        cfg: DetectorSettings,
+        *,
+        source_event_type: str,
+    ) -> TriggerSignal | None:
+        if not cfg.bear_trap_enabled:
+            return None
+        pattern = detect_bear_trap_long(
+            state.five_minute_bars, self._bear_trap_config(cfg)
+        )
+        if pattern is None:
+            return None
+
+        signal_type = "bear_trap_long"
+        state.last_active_at[signal_type] = event.source_time
+        cooldown_s = max(
+            int(cfg.alert_cooldown_seconds), int(cfg.bull_trap_cooldown_seconds)
+        )
+        if not self._is_alert_ready_for(
+            state=state,
+            signal_type=signal_type,
+            now=event.source_time,
+            cooldown_seconds=cooldown_s,
+        ):
+            return None
+
+        severity = (
+            3
+            if (
+                pattern.reclaim_atr_multiple >= 2.6
+                or pattern.broke_consolidation_high
+                or pattern.volume_ratio >= 2.2
+            )
+            else 2
+        )
+        cons_minutes = round(
+            pattern.consolidation_bars * pattern.bar_seconds / 60.0, 1
+        )
+        avg_bar_range_bps = (
+            (pattern.avg_bar_range / pattern.spring_low) * 10_000.0
+            if pattern.spring_low > 0
+            else 1.0
+        )
+        common = self._common_five_minute_payload(
+            event=event,
+            state=state,
+            cfg=cfg,
+            direction="long",
+            bar_seconds=pattern.bar_seconds,
+            trigger_open=pattern.trigger_open,
+            trigger_high=pattern.trigger_high,
+            trigger_low=pattern.trigger_low,
+            trigger_close=pattern.trigger_close,
+            trigger_volume=pattern.trigger_volume,
+            trigger_notional=pattern.trigger_notional,
+            signed_delta_qty=pattern.trigger_signed_delta_qty,
+            trade_count=pattern.trigger_trade_count,
+            volume_ratio=pattern.volume_ratio,
+            signed_move_bps=pattern.reclaim_rise_bps,
+            invalidation_price=pattern.spring_low,
+            target_price=pattern.trigger_close + max(
+                pattern.reclaim_rise_price * 0.65, pattern.trigger_close * 0.0020
+            ),
+        )
+        return TriggerSignal(
+            signal_id=str(uuid4()),
+            detected_at=utc_now(),
+            instrument_id=event.instrument_id,
+            ticker=event.ticker,
+            class_code=event.class_code,
+            alias=event.alias,
+            source_event_type=source_event_type,
+            signal_type=signal_type,
+            severity=severity,
+            metric_value=float(pattern.reclaim_rise_bps),
+            baseline_value=float(max(avg_bar_range_bps, 1e-6)),
+            z_score=float(pattern.reclaim_z_score),
+            window_seconds=int(pattern.bar_seconds),
+            summary=(
+                f"{event.ticker} bear trap long (spring): {pattern.consolidation_bars}x5m "
+                f"consolidation [{pattern.range_low:.6g}..{pattern.range_high:.6g}], "
+                f"spring low {pattern.spring_low:.6g} (-{pattern.breakdown_bps:.1f} bps), "
+                f"bullish reclaim close {pattern.trigger_close:.6g} "
+                f"(+{pattern.reclaim_rise_bps:.1f} bps, {pattern.reclaim_atr_multiple:.1f}x ATR, "
+                f"vol {pattern.volume_ratio:.1f}x)."
+            ),
+            payload={
+                **common,
+                "consolidation_bars": pattern.consolidation_bars,
+                "consolidation_minutes": cons_minutes,
+                "breakout_bars": pattern.breakout_bars,
+                "range_low": pattern.range_low,
+                "range_high": pattern.range_high,
+                "box_height": pattern.box_height,
+                "box_height_bps": round(pattern.box_height_bps, 2),
+                "avg_bar_range": pattern.avg_bar_range,
+                "box_atr_multiple": round(pattern.box_atr_multiple, 2),
+                "efficiency_ratio": round(pattern.efficiency_ratio, 3),
+                "spring_low": pattern.spring_low,
+                "breakdown_bps": round(pattern.breakdown_bps, 2),
+                "breakdown_atr_multiple": round(pattern.breakdown_atr_multiple, 2),
+                "start_price": pattern.spring_low,
+                "reclaim_rise_price": pattern.reclaim_rise_price,
+                "reclaim_rise_bps": round(pattern.reclaim_rise_bps, 2),
+                "reclaim_atr_multiple": round(pattern.reclaim_atr_multiple, 2),
+                "flush_atr_multiple": round(pattern.reclaim_atr_multiple, 2),
+                "trigger_body_atr_multiple": round(
+                    pattern.trigger_body_atr_multiple, 2
+                ),
+                "reentry_box_fraction": round(pattern.reentry_box_fraction, 3),
+                "close_position_in_bar": round(pattern.close_position_in_bar, 3),
+                "broke_consolidation_high": pattern.broke_consolidation_high,
+                "avg_consolidation_volume": round(
+                    pattern.avg_consolidation_volume, 2
+                ),
+            },
+        )
+
+    def _candidate_absorption_pinbar(
+        self,
+        event: NormalizedEvent,
+        state: InstrumentState,
+        cfg: DetectorSettings,
+        *,
+        source_event_type: str,
+    ) -> TriggerSignal | None:
+        if not cfg.absorption_pinbar_enabled:
+            return None
+        pattern = detect_absorption_pinbar(
+            state.five_minute_bars,
+            AbsorptionPinbarConfig(
+                bar_seconds=max(60, int(cfg.bull_trap_bar_seconds)),
+                min_bar_trades=max(1, int(cfg.bull_trap_min_bar_trades)),
+                min_stretch_bps=float(cfg.absorption_pinbar_min_stretch_bps),
+                min_volume_ratio=float(cfg.absorption_pinbar_min_volume_ratio),
+                min_wick_ratio=float(cfg.absorption_pinbar_min_wick_ratio),
+            ),
+        )
+        if pattern is None:
+            return None
+
+        signal_type = f"absorption_pinbar_{pattern.direction}"
+        state.last_active_at[signal_type] = event.source_time
+        cooldown_s = max(
+            int(cfg.alert_cooldown_seconds), int(cfg.bull_trap_cooldown_seconds)
+        )
+        if not self._is_alert_ready_for(
+            state=state,
+            signal_type=signal_type,
+            now=event.source_time,
+            cooldown_seconds=cooldown_s,
+        ):
+            return None
+
+        severity = 3 if (pattern.volume_ratio >= 2.6 or pattern.wick_ratio >= 0.62) else 2
+        signed_bps = (
+            pattern.bar_range_bps if pattern.direction == "long" else -pattern.bar_range_bps
+        )
+        avg_rng_bps = (pattern.avg_bar_range / pattern.trigger_close) * 10_000.0
+        common = self._common_five_minute_payload(
+            event=event,
+            state=state,
+            cfg=cfg,
+            direction=pattern.direction,
+            bar_seconds=pattern.bar_seconds,
+            trigger_open=pattern.trigger_open,
+            trigger_high=pattern.trigger_high,
+            trigger_low=pattern.trigger_low,
+            trigger_close=pattern.trigger_close,
+            trigger_volume=pattern.trigger_volume,
+            trigger_notional=pattern.trigger_notional,
+            signed_delta_qty=pattern.trigger_signed_delta_qty,
+            trade_count=pattern.trigger_trade_count,
+            volume_ratio=pattern.volume_ratio,
+            signed_move_bps=signed_bps,
+            invalidation_price=pattern.invalidation_price,
+            target_price=pattern.target_price,
+        )
+        return TriggerSignal(
+            signal_id=str(uuid4()),
+            detected_at=utc_now(),
+            instrument_id=event.instrument_id,
+            ticker=event.ticker,
+            class_code=event.class_code,
+            alias=event.alias,
+            source_event_type=source_event_type,
+            signal_type=signal_type,
+            severity=severity,
+            metric_value=float(pattern.bar_range_bps),
+            baseline_value=float(max(avg_rng_bps, 1e-6)),
+            z_score=float(pattern.z_score),
+            window_seconds=int(pattern.bar_seconds),
+            summary=(
+                f"{event.ticker} absorption pinbar {pattern.direction}: "
+                f"extremum {pattern.extremum_price:.6g} after {pattern.stretch_bps:.1f} bps stretch, "
+                f"wick {pattern.wick_ratio * 100:.0f}%, close {pattern.trigger_close:.6g}, "
+                f"vol {pattern.volume_ratio:.1f}x, delta {pattern.trigger_signed_delta_qty:+.0f}."
+            ),
+            payload={
+                **common,
+                "lookback_bars": pattern.lookback_bars,
+                "extremum_price": pattern.extremum_price,
+                "stretch_bps": round(pattern.stretch_bps, 2),
+                "bar_range_bps": round(pattern.bar_range_bps, 2),
+                "range_atr_multiple": round(pattern.range_atr_multiple, 2),
+                "flush_atr_multiple": round(pattern.range_atr_multiple, 2),
+                "wick_ratio": round(pattern.wick_ratio, 3),
+                "close_position_in_bar": round(pattern.close_position_in_bar, 3),
+            },
+        )
+
+    def _candidate_ib_sweep_fade(
+        self,
+        event: NormalizedEvent,
+        state: InstrumentState,
+        cfg: DetectorSettings,
+        *,
+        source_event_type: str,
+    ) -> TriggerSignal | None:
+        if not cfg.ib_sweep_enabled:
+            return None
+        pattern = detect_ib_sweep_fade(
+            state.five_minute_bars,
+            InitialBalanceSweepConfig(
+                bar_seconds=max(60, int(cfg.bull_trap_bar_seconds)),
+                min_ib_bars=max(2, int(cfg.ib_sweep_min_ib_bars)),
+                min_bar_trades=max(1, int(cfg.bull_trap_min_bar_trades)),
+            ),
+        )
+        if pattern is None:
+            return None
+
+        signal_type = f"ib_sweep_{pattern.direction}"
+        state.last_active_at[signal_type] = event.source_time
+        cooldown_s = max(
+            int(cfg.alert_cooldown_seconds), int(cfg.ib_sweep_cooldown_seconds)
+        )
+        if not self._is_alert_ready_for(
+            state=state,
+            signal_type=signal_type,
+            now=event.source_time,
+            cooldown_seconds=cooldown_s,
+        ):
+            return None
+
+        severity = 3 if (pattern.rejection_atr_multiple >= 2.3 or pattern.volume_ratio >= 2.0) else 2
+        signed_bps = (
+            pattern.rejection_move_bps
+            if pattern.direction == "long"
+            else -pattern.rejection_move_bps
+        )
+        common = self._common_five_minute_payload(
+            event=event,
+            state=state,
+            cfg=cfg,
+            direction=pattern.direction,
+            bar_seconds=pattern.bar_seconds,
+            trigger_open=pattern.trigger_open,
+            trigger_high=pattern.trigger_high,
+            trigger_low=pattern.trigger_low,
+            trigger_close=pattern.trigger_close,
+            trigger_volume=pattern.trigger_volume,
+            trigger_notional=pattern.trigger_notional,
+            signed_delta_qty=pattern.trigger_signed_delta_qty,
+            trade_count=pattern.trigger_trade_count,
+            volume_ratio=pattern.volume_ratio,
+            signed_move_bps=signed_bps,
+            invalidation_price=pattern.invalidation_price,
+            target_price=pattern.target_price,
+        )
+        return TriggerSignal(
+            signal_id=str(uuid4()),
+            detected_at=utc_now(),
+            instrument_id=event.instrument_id,
+            ticker=event.ticker,
+            class_code=event.class_code,
+            alias=event.alias,
+            source_event_type=source_event_type,
+            signal_type=signal_type,
+            severity=severity,
+            metric_value=float(pattern.rejection_move_bps),
+            baseline_value=float(max(pattern.ib_range_bps * 0.25, 1e-6)),
+            z_score=float(pattern.z_score),
+            window_seconds=int(pattern.bar_seconds),
+            summary=(
+                f"{event.ticker} IB sweep {pattern.direction}: "
+                f"IB [{pattern.ib_low:.6g}..{pattern.ib_high:.6g}], "
+                f"sweep {pattern.sweep_extreme:.6g} ({pattern.sweep_bps:.1f} bps), "
+                f"reclaim close {pattern.trigger_close:.6g} ({pattern.rejection_atr_multiple:.1f}x ATR, "
+                f"vol {pattern.volume_ratio:.1f}x)."
+            ),
+            payload={
+                **common,
+                "ib_low": pattern.ib_low,
+                "ib_high": pattern.ib_high,
+                "ib_mid": pattern.ib_mid,
+                "ib_range_bps": round(pattern.ib_range_bps, 2),
+                "ib_bars_count": pattern.ib_bars_count,
+                "sweep_extreme": pattern.sweep_extreme,
+                "sweep_bps": round(pattern.sweep_bps, 2),
+                "rejection_move_bps": round(pattern.rejection_move_bps, 2),
+                "rejection_atr_multiple": round(pattern.rejection_atr_multiple, 2),
+                "flush_atr_multiple": round(pattern.rejection_atr_multiple, 2),
+                "reentry_box_fraction": round(pattern.reentry_ib_fraction, 3),
+            },
+        )
+
+    def _candidate_impulse_shelf(
+        self,
+        event: NormalizedEvent,
+        state: InstrumentState,
+        cfg: DetectorSettings,
+        *,
+        source_event_type: str,
+    ) -> TriggerSignal | None:
+        if not cfg.impulse_shelf_enabled:
+            return None
+        pattern = detect_impulse_shelf_continuation(
+            state.five_minute_bars,
+            ImpulseShelfConfig(
+                bar_seconds=max(60, int(cfg.bull_trap_bar_seconds)),
+                min_bar_trades=max(1, int(cfg.bull_trap_min_bar_trades)),
+                min_impulse_bps=float(cfg.impulse_shelf_min_impulse_bps),
+            ),
+        )
+        if pattern is None:
+            return None
+
+        signal_type = f"impulse_shelf_{pattern.direction}"
+        state.last_active_at[signal_type] = event.source_time
+        cooldown_s = max(
+            int(cfg.alert_cooldown_seconds), int(cfg.bull_trap_cooldown_seconds)
+        )
+        if not self._is_alert_ready_for(
+            state=state,
+            signal_type=signal_type,
+            now=event.source_time,
+            cooldown_seconds=cooldown_s,
+        ):
+            return None
+
+        severity = 3 if (pattern.impulse_bps >= 45.0 or pattern.volume_ratio >= 2.0) else 2
+        signed_bps = (
+            pattern.impulse_bps if pattern.direction == "long" else -pattern.impulse_bps
+        )
+        common = self._common_five_minute_payload(
+            event=event,
+            state=state,
+            cfg=cfg,
+            direction=pattern.direction,
+            bar_seconds=pattern.bar_seconds,
+            trigger_open=pattern.trigger_open,
+            trigger_high=pattern.trigger_high,
+            trigger_low=pattern.trigger_low,
+            trigger_close=pattern.trigger_close,
+            trigger_volume=pattern.trigger_volume,
+            trigger_notional=pattern.trigger_notional,
+            signed_delta_qty=pattern.trigger_signed_delta_qty,
+            trade_count=pattern.trigger_trade_count,
+            volume_ratio=pattern.volume_ratio,
+            signed_move_bps=signed_bps,
+            invalidation_price=pattern.invalidation_price,
+            target_price=pattern.target_price,
+        )
+        return TriggerSignal(
+            signal_id=str(uuid4()),
+            detected_at=utc_now(),
+            instrument_id=event.instrument_id,
+            ticker=event.ticker,
+            class_code=event.class_code,
+            alias=event.alias,
+            source_event_type=source_event_type,
+            signal_type=signal_type,
+            severity=severity,
+            metric_value=float(pattern.impulse_bps),
+            baseline_value=float(max(pattern.breakout_bps, 5.0)),
+            z_score=float(pattern.z_score),
+            window_seconds=int(pattern.bar_seconds),
+            summary=(
+                f"{event.ticker} impulse+shelf {pattern.direction}: "
+                f"impulse {pattern.impulse_bps:.1f} bps -> {pattern.shelf_bars}x5m tight shelf "
+                f"[{pattern.shelf_low:.6g}..{pattern.shelf_high:.6g}] "
+                f"(retrace {pattern.retracement_fraction * 100:.0f}%) -> breakout {pattern.trigger_close:.6g}."
+            ),
+            payload={
+                **common,
+                "impulse_bars": pattern.impulse_bars,
+                "shelf_bars": pattern.shelf_bars,
+                "shelf_minutes": round(pattern.shelf_bars * pattern.bar_seconds / 60.0, 1),
+                "impulse_start_price": pattern.impulse_start_price,
+                "impulse_end_price": pattern.impulse_end_price,
+                "impulse_bps": round(pattern.impulse_bps, 2),
+                "shelf_low": pattern.shelf_low,
+                "shelf_high": pattern.shelf_high,
+                "retracement_fraction": round(pattern.retracement_fraction, 3),
+                "shelf_to_impulse_vol_ratio": round(
+                    pattern.shelf_to_impulse_vol_ratio, 2
+                ),
+                "breakout_bps": round(pattern.breakout_bps, 2),
+                "flush_atr_multiple": 2.4,
+            },
+        )
+
+    def _candidate_oi_squeeze_breakout(
+        self,
+        event: NormalizedEvent,
+        state: InstrumentState,
+        cfg: DetectorSettings,
+        *,
+        source_event_type: str,
+    ) -> TriggerSignal | None:
+        if not cfg.oi_squeeze_breakout_enabled:
+            return None
+        pattern = detect_oi_squeeze_breakout(
+            state.five_minute_bars,
+            OiSqueezeBreakoutConfig(
+                bar_seconds=max(60, int(cfg.bull_trap_bar_seconds)),
+                min_bar_trades=max(1, int(cfg.bull_trap_min_bar_trades)),
+                min_volume_ratio=float(cfg.oi_squeeze_min_volume_ratio),
+                min_abs_delta_share=float(cfg.oi_squeeze_min_abs_delta_share),
+            ),
+        )
+        if pattern is None:
+            return None
+
+        signal_type = f"oi_squeeze_breakout_{pattern.direction}"
+        state.last_active_at[signal_type] = event.source_time
+        cooldown_s = max(
+            int(cfg.alert_cooldown_seconds), int(cfg.bull_trap_cooldown_seconds)
+        )
+        if not self._is_alert_ready_for(
+            state=state,
+            signal_type=signal_type,
+            now=event.source_time,
+            cooldown_seconds=cooldown_s,
+        ):
+            return None
+
+        severity = 3 if (pattern.body_atr_multiple >= 2.2 or pattern.volume_ratio >= 2.5) else 2
+        signed_bps = (
+            pattern.breakout_bps
+            if pattern.direction == "long"
+            else -pattern.breakout_bps
+        )
+        common = self._common_five_minute_payload(
+            event=event,
+            state=state,
+            cfg=cfg,
+            direction=pattern.direction,
+            bar_seconds=pattern.bar_seconds,
+            trigger_open=pattern.trigger_open,
+            trigger_high=pattern.trigger_high,
+            trigger_low=pattern.trigger_low,
+            trigger_close=pattern.trigger_close,
+            trigger_volume=pattern.trigger_volume,
+            trigger_notional=pattern.trigger_notional,
+            signed_delta_qty=pattern.trigger_signed_delta_qty,
+            trade_count=pattern.trigger_trade_count,
+            volume_ratio=pattern.volume_ratio,
+            signed_move_bps=signed_bps,
+            invalidation_price=pattern.invalidation_price,
+            target_price=pattern.target_price,
+        )
+        return TriggerSignal(
+            signal_id=str(uuid4()),
+            detected_at=utc_now(),
+            instrument_id=event.instrument_id,
+            ticker=event.ticker,
+            class_code=event.class_code,
+            alias=event.alias,
+            source_event_type=source_event_type,
+            signal_type=signal_type,
+            severity=severity,
+            metric_value=float(pattern.breakout_bps),
+            baseline_value=float(max(pattern.box_height_bps * 0.2, 1e-6)),
+            z_score=float(pattern.z_score),
+            window_seconds=int(pattern.bar_seconds),
+            summary=(
+                f"{event.ticker} OI squeeze breakout {pattern.direction}: "
+                f"box [{pattern.box_low:.6g}..{pattern.box_high:.6g}] "
+                f"(ATR squeeze {pattern.atr_compression_ratio:.2f}), "
+                f"close {pattern.trigger_close:.6g} ({pattern.body_atr_multiple:.1f}x ATR), "
+                f"ΔOI +{pattern.open_interest_delta:.0f}, vol {pattern.volume_ratio:.1f}x."
+            ),
+            payload={
+                **common,
+                "box_bars": pattern.box_bars,
+                "box_low": pattern.box_low,
+                "box_high": pattern.box_high,
+                "box_height_bps": round(pattern.box_height_bps, 2),
+                "atr_compression_ratio": round(pattern.atr_compression_ratio, 3),
+                "open_interest_before": pattern.open_interest_before,
+                "open_interest_after": pattern.open_interest_after,
+                "open_interest_delta": pattern.open_interest_delta,
+                "breakout_bps": round(pattern.breakout_bps, 2),
+                "body_atr_multiple": round(pattern.body_atr_multiple, 2),
+                "flush_atr_multiple": round(pattern.body_atr_multiple, 2),
+                "delta_share": round(pattern.delta_share, 4),
+            },
+        )
+
+    def _candidate_pdh_pdl_sweep(
+        self,
+        event: NormalizedEvent,
+        state: InstrumentState,
+        cfg: DetectorSettings,
+        *,
+        source_event_type: str,
+    ) -> TriggerSignal | None:
+        if not cfg.pdh_pdl_sweep_enabled:
+            return None
+        pattern = detect_pdh_pdl_sweep(
+            state.five_minute_bars,
+            prev_day_high=state.prev_session_high,
+            prev_day_low=state.prev_session_low,
+            config=PdhPdlSweepConfig(
+                bar_seconds=max(60, int(cfg.bull_trap_bar_seconds)),
+                min_bar_trades=max(1, int(cfg.bull_trap_min_bar_trades)),
+            ),
+        )
+        if pattern is None:
+            return None
+
+        signal_type = "pdl_sweep_long" if pattern.direction == "long" else "pdh_sweep_short"
+        state.last_active_at[signal_type] = event.source_time
+        cooldown_s = max(
+            int(cfg.alert_cooldown_seconds), int(cfg.ib_sweep_cooldown_seconds)
+        )
+        if not self._is_alert_ready_for(
+            state=state,
+            signal_type=signal_type,
+            now=event.source_time,
+            cooldown_seconds=cooldown_s,
+        ):
+            return None
+
+        severity = 3 if (pattern.rejection_atr_multiple >= 2.2 or pattern.volume_ratio >= 2.0) else 2
+        signed_bps = (
+            pattern.rejection_move_bps
+            if pattern.direction == "long"
+            else -pattern.rejection_move_bps
+        )
+        common = self._common_five_minute_payload(
+            event=event,
+            state=state,
+            cfg=cfg,
+            direction=pattern.direction,
+            bar_seconds=pattern.bar_seconds,
+            trigger_open=pattern.trigger_open,
+            trigger_high=pattern.trigger_high,
+            trigger_low=pattern.trigger_low,
+            trigger_close=pattern.trigger_close,
+            trigger_volume=pattern.trigger_volume,
+            trigger_notional=pattern.trigger_notional,
+            signed_delta_qty=pattern.trigger_signed_delta_qty,
+            trade_count=pattern.trigger_trade_count,
+            volume_ratio=pattern.volume_ratio,
+            signed_move_bps=signed_bps,
+            invalidation_price=pattern.invalidation_price,
+            target_price=pattern.target_price,
+        )
+        lvl_name = "PDL" if pattern.direction == "long" else "PDH"
+        return TriggerSignal(
+            signal_id=str(uuid4()),
+            detected_at=utc_now(),
+            instrument_id=event.instrument_id,
+            ticker=event.ticker,
+            class_code=event.class_code,
+            alias=event.alias,
+            source_event_type=source_event_type,
+            signal_type=signal_type,
+            severity=severity,
+            metric_value=float(pattern.rejection_move_bps),
+            baseline_value=float(max(pattern.sweep_bps, 5.0)),
+            z_score=float(pattern.z_score),
+            window_seconds=int(pattern.bar_seconds),
+            summary=(
+                f"{event.ticker} {lvl_name} liquidity sweep {pattern.direction}: "
+                f"{lvl_name} {pattern.swept_level:.6g} swept to {pattern.sweep_extreme:.6g} "
+                f"({pattern.sweep_bps:.1f} bps), reclaim close {pattern.trigger_close:.6g} "
+                f"({pattern.rejection_atr_multiple:.1f}x ATR, vol {pattern.volume_ratio:.1f}x)."
+            ),
+            payload={
+                **common,
+                "prev_day_high": pattern.prev_day_high,
+                "prev_day_low": pattern.prev_day_low,
+                "swept_level": pattern.swept_level,
+                "sweep_extreme": pattern.sweep_extreme,
+                "sweep_bps": round(pattern.sweep_bps, 2),
+                "rejection_move_bps": round(pattern.rejection_move_bps, 2),
+                "rejection_atr_multiple": round(pattern.rejection_atr_multiple, 2),
+                "flush_atr_multiple": round(pattern.rejection_atr_multiple, 2),
+            },
+        )
+
+    def _candidate_us_judas_swing(
+        self,
+        event: NormalizedEvent,
+        state: InstrumentState,
+        cfg: DetectorSettings,
+        *,
+        source_event_type: str,
+    ) -> TriggerSignal | None:
+        if not cfg.us_judas_swing_enabled:
+            return None
+        pattern = detect_us_open_judas_swing(
+            state.five_minute_bars,
+            UsOpenJudasConfig(
+                bar_seconds=max(60, int(cfg.bull_trap_bar_seconds)),
+                min_pre_us_bars=max(2, int(cfg.us_judas_min_pre_us_bars)),
+                min_bar_trades=max(1, int(cfg.bull_trap_min_bar_trades)),
+            ),
+        )
+        if pattern is None:
+            return None
+
+        signal_type = f"us_judas_{pattern.direction}"
+        state.last_active_at[signal_type] = event.source_time
+        cooldown_s = max(
+            int(cfg.alert_cooldown_seconds), int(cfg.ib_sweep_cooldown_seconds)
+        )
+        if not self._is_alert_ready_for(
+            state=state,
+            signal_type=signal_type,
+            now=event.source_time,
+            cooldown_seconds=cooldown_s,
+        ):
+            return None
+
+        severity = 3 if (pattern.rejection_atr_multiple >= 2.2 or pattern.volume_ratio >= 2.0) else 2
+        signed_bps = (
+            pattern.rejection_move_bps
+            if pattern.direction == "long"
+            else -pattern.rejection_move_bps
+        )
+        common = self._common_five_minute_payload(
+            event=event,
+            state=state,
+            cfg=cfg,
+            direction=pattern.direction,
+            bar_seconds=pattern.bar_seconds,
+            trigger_open=pattern.trigger_open,
+            trigger_high=pattern.trigger_high,
+            trigger_low=pattern.trigger_low,
+            trigger_close=pattern.trigger_close,
+            trigger_volume=pattern.trigger_volume,
+            trigger_notional=pattern.trigger_notional,
+            signed_delta_qty=pattern.trigger_signed_delta_qty,
+            trade_count=pattern.trigger_trade_count,
+            volume_ratio=pattern.volume_ratio,
+            signed_move_bps=signed_bps,
+            invalidation_price=pattern.invalidation_price,
+            target_price=pattern.target_price,
+        )
+        return TriggerSignal(
+            signal_id=str(uuid4()),
+            detected_at=utc_now(),
+            instrument_id=event.instrument_id,
+            ticker=event.ticker,
+            class_code=event.class_code,
+            alias=event.alias,
+            source_event_type=source_event_type,
+            signal_type=signal_type,
+            severity=severity,
+            metric_value=float(pattern.rejection_move_bps),
+            baseline_value=float(max(pattern.eu_range_bps * 0.25, 1e-6)),
+            z_score=float(pattern.z_score),
+            window_seconds=int(pattern.bar_seconds),
+            summary=(
+                f"{event.ticker} US open Judas swing {pattern.direction}: "
+                f"pre-US [{pattern.eu_low:.6g}..{pattern.eu_high:.6g}], "
+                f"sweep {pattern.sweep_extreme:.6g} ({pattern.sweep_bps:.1f} bps), "
+                f"reclaim close {pattern.trigger_close:.6g} ({pattern.rejection_atr_multiple:.1f}x ATR, "
+                f"vol {pattern.volume_ratio:.1f}x)."
+            ),
+            payload={
+                **common,
+                "eu_low": pattern.eu_low,
+                "eu_high": pattern.eu_high,
+                "eu_mid": pattern.eu_mid,
+                "eu_range_bps": round(pattern.eu_range_bps, 2),
+                "sweep_extreme": pattern.sweep_extreme,
+                "sweep_bps": round(pattern.sweep_bps, 2),
+                "rejection_move_bps": round(pattern.rejection_move_bps, 2),
+                "rejection_atr_multiple": round(pattern.rejection_atr_multiple, 2),
+                "flush_atr_multiple": round(pattern.rejection_atr_multiple, 2),
+                "reentry_box_fraction": round(pattern.reentry_fraction, 3),
+            },
+        )
+
+    def _candidate_trapped_aggressor(
+        self,
+        event: NormalizedEvent,
+        state: InstrumentState,
+        cfg: DetectorSettings,
+        *,
+        source_event_type: str,
+    ) -> TriggerSignal | None:
+        if not cfg.trapped_aggressor_enabled:
+            return None
+        pattern = detect_trapped_aggressor_engulfing(
+            state.five_minute_bars,
+            TrappedAggressorConfig(
+                bar_seconds=max(60, int(cfg.bull_trap_bar_seconds)),
+                min_bar_trades=max(1, int(cfg.bull_trap_min_bar_trades)),
+            ),
+        )
+        if pattern is None:
+            return None
+
+        signal_type = f"trapped_aggressor_{pattern.direction}"
+        state.last_active_at[signal_type] = event.source_time
+        cooldown_s = max(
+            int(cfg.alert_cooldown_seconds), int(cfg.bull_trap_cooldown_seconds)
+        )
+        if not self._is_alert_ready_for(
+            state=state,
+            signal_type=signal_type,
+            now=event.source_time,
+            cooldown_seconds=cooldown_s,
+        ):
+            return None
+
+        severity = 3 if (pattern.reversal_atr_multiple >= 2.4 or pattern.volume_ratio >= 2.2) else 2
+        signed_bps = (
+            pattern.reversal_move_bps
+            if pattern.direction == "long"
+            else -pattern.reversal_move_bps
+        )
+        common = self._common_five_minute_payload(
+            event=event,
+            state=state,
+            cfg=cfg,
+            direction=pattern.direction,
+            bar_seconds=pattern.bar_seconds,
+            trigger_open=pattern.trigger_open,
+            trigger_high=pattern.trigger_high,
+            trigger_low=pattern.trigger_low,
+            trigger_close=pattern.trigger_close,
+            trigger_volume=pattern.trigger_volume,
+            trigger_notional=pattern.trigger_notional,
+            signed_delta_qty=pattern.trigger_signed_delta_qty,
+            trade_count=pattern.trigger_trade_count,
+            volume_ratio=pattern.volume_ratio,
+            signed_move_bps=signed_bps,
+            invalidation_price=pattern.invalidation_price,
+            target_price=pattern.target_price,
+        )
+        return TriggerSignal(
+            signal_id=str(uuid4()),
+            detected_at=utc_now(),
+            instrument_id=event.instrument_id,
+            ticker=event.ticker,
+            class_code=event.class_code,
+            alias=event.alias,
+            source_event_type=source_event_type,
+            signal_type=signal_type,
+            severity=severity,
+            metric_value=float(pattern.reversal_move_bps),
+            baseline_value=float(max(pattern.reversal_move_bps / max(pattern.reversal_atr_multiple, 1.0), 1e-6)),
+            z_score=float(pattern.z_score),
+            window_seconds=int(pattern.bar_seconds),
+            summary=(
+                f"{event.ticker} trapped aggressor engulfing {pattern.direction}: "
+                f"prior bar trapped delta {pattern.trapped_delta_qty:+.0f} ({pattern.trapped_delta_share * 100:+.0f}%) "
+                f"at {pattern.extremum_price:.6g}, engulfed to {pattern.trigger_close:.6g} "
+                f"({pattern.reversal_atr_multiple:.1f}x ATR, vol {pattern.volume_ratio:.1f}x)."
+            ),
+            payload={
+                **common,
+                "extremum_price": pattern.extremum_price,
+                "trapped_bar_volume": pattern.trapped_bar_volume,
+                "trapped_delta_qty": round(pattern.trapped_delta_qty, 2),
+                "trapped_delta_share": round(pattern.trapped_delta_share, 3),
+                "reversal_move_bps": round(pattern.reversal_move_bps, 2),
+                "reversal_atr_multiple": round(pattern.reversal_atr_multiple, 2),
+                "flush_atr_multiple": round(pattern.reversal_atr_multiple, 2),
+            },
+        )
+
+    def _candidate_fvg_retest(
+        self,
+        event: NormalizedEvent,
+        state: InstrumentState,
+        cfg: DetectorSettings,
+        *,
+        source_event_type: str,
+    ) -> TriggerSignal | None:
+        if not cfg.fvg_retest_enabled:
+            return None
+        pattern = detect_fvg_displacement_retest(
+            state.five_minute_bars,
+            FvgRetestConfig(
+                bar_seconds=max(60, int(cfg.bull_trap_bar_seconds)),
+                min_bar_trades=max(1, int(cfg.bull_trap_min_bar_trades)),
+                min_displacement_body_atr=float(cfg.fvg_min_displacement_body_atr),
+            ),
+        )
+        if pattern is None:
+            return None
+
+        signal_type = f"fvg_retest_{pattern.direction}"
+        state.last_active_at[signal_type] = event.source_time
+        cooldown_s = max(
+            int(cfg.alert_cooldown_seconds), int(cfg.bull_trap_cooldown_seconds)
+        )
+        if not self._is_alert_ready_for(
+            state=state,
+            signal_type=signal_type,
+            now=event.source_time,
+            cooldown_seconds=cooldown_s,
+        ):
+            return None
+
+        severity = 3 if (pattern.displacement_body_atr >= 2.5 or pattern.volume_ratio >= 1.8) else 2
+        signed_bps = (
+            pattern.fvg_gap_bps if pattern.direction == "long" else -pattern.fvg_gap_bps
+        )
+        common = self._common_five_minute_payload(
+            event=event,
+            state=state,
+            cfg=cfg,
+            direction=pattern.direction,
+            bar_seconds=pattern.bar_seconds,
+            trigger_open=pattern.trigger_open,
+            trigger_high=pattern.trigger_high,
+            trigger_low=pattern.trigger_low,
+            trigger_close=pattern.trigger_close,
+            trigger_volume=pattern.trigger_volume,
+            trigger_notional=pattern.trigger_notional,
+            signed_delta_qty=pattern.trigger_signed_delta_qty,
+            trade_count=pattern.trigger_trade_count,
+            volume_ratio=pattern.volume_ratio,
+            signed_move_bps=signed_bps,
+            invalidation_price=pattern.invalidation_price,
+            target_price=pattern.target_price,
+        )
+        return TriggerSignal(
+            signal_id=str(uuid4()),
+            detected_at=utc_now(),
+            instrument_id=event.instrument_id,
+            ticker=event.ticker,
+            class_code=event.class_code,
+            alias=event.alias,
+            source_event_type=source_event_type,
+            signal_type=signal_type,
+            severity=severity,
+            metric_value=float(pattern.fvg_gap_bps),
+            baseline_value=5.0,
+            z_score=float(pattern.z_score),
+            window_seconds=int(pattern.bar_seconds),
+            summary=(
+                f"{event.ticker} FVG retest {pattern.direction}: "
+                f"zone [{pattern.fvg_low:.6g}..{pattern.fvg_high:.6g}] "
+                f"({pattern.displacement_body_atr:.1f}x ATR displacement {pattern.bars_since_displacement} bars ago), "
+                f"bounce close {pattern.trigger_close:.6g} (vol {pattern.volume_ratio:.1f}x)."
+            ),
+            payload={
+                **common,
+                "bars_since_displacement": pattern.bars_since_displacement,
+                "fvg_low": pattern.fvg_low,
+                "fvg_high": pattern.fvg_high,
+                "fvg_gap_bps": round(pattern.fvg_gap_bps, 2),
+                "displacement_body_atr": round(pattern.displacement_body_atr, 2),
+                "flush_atr_multiple": round(pattern.displacement_body_atr, 2),
+            },
+        )
+
+    def _candidate_cross_metal_lead_lag(
+        self,
+        event: NormalizedEvent,
+        state: InstrumentState,
+        cfg: DetectorSettings,
+        *,
+        source_event_type: str,
+    ) -> TriggerSignal | None:
+        if not cfg.cross_metal_lead_lag_enabled or not state.five_minute_bars:
+            return None
+        trig_bucket = state.five_minute_bars[-1].bucket_start
+        bars_view: dict[str, Sequence[FiveMinuteBar]] = {}
+        for iid, st in self._states.items():
+            if not iid.startswith("GD") or not iid.endswith("_SPBFUT"):
+                continue
+            seq_bars = list(st.five_minute_bars)
+            if (
+                st.active_five_minute_bar is not None
+                and st.active_five_minute_bar.bucket_start == trig_bucket
+                and (not seq_bars or seq_bars[-1].bucket_start < trig_bucket)
+            ):
+                seq_bars.append(st.active_five_minute_bar.to_closed())
+            if seq_bars:
+                bars_view[iid] = seq_bars
+
+        if not bars_view:
+            return None
+
+        pattern = detect_cross_metal_lead_lag(
+            follower_instrument_id=event.instrument_id,
+            follower_bars=state.five_minute_bars,
+            bars_by_instrument=bars_view,
+            config=CrossMetalLeadLagConfig(
+                bar_seconds=max(60, int(cfg.bull_trap_bar_seconds)),
+                min_bar_trades=max(1, int(cfg.bull_trap_min_bar_trades)),
+                min_leader_move_bps=float(cfg.cross_metal_min_leader_move_bps),
+                min_divergence_bps=float(cfg.cross_metal_min_divergence_bps),
+            ),
+        )
+        if pattern is None:
+            return None
+
+        signal_type = f"cross_metal_lead_lag_{pattern.direction}"
+        state.last_active_at[signal_type] = event.source_time
+        cooldown_s = max(
+            int(cfg.alert_cooldown_seconds), int(cfg.bull_trap_cooldown_seconds)
+        )
+        if not self._is_alert_ready_for(
+            state=state,
+            signal_type=signal_type,
+            now=event.source_time,
+            cooldown_seconds=cooldown_s,
+        ):
+            return None
+
+        severity = 3 if abs(pattern.lag_bps) >= 32.0 else 2
+        common = self._common_five_minute_payload(
+            event=event,
+            state=state,
+            cfg=cfg,
+            direction=pattern.direction,
+            bar_seconds=pattern.bar_seconds,
+            trigger_open=pattern.trigger_open,
+            trigger_high=pattern.trigger_high,
+            trigger_low=pattern.trigger_low,
+            trigger_close=pattern.trigger_close,
+            trigger_volume=pattern.trigger_volume,
+            trigger_notional=pattern.trigger_notional,
+            signed_delta_qty=pattern.trigger_signed_delta_qty,
+            trade_count=pattern.trigger_trade_count,
+            volume_ratio=pattern.volume_ratio,
+            signed_move_bps=pattern.lag_bps,
+            invalidation_price=pattern.invalidation_price,
+            target_price=pattern.target_price,
+        )
+        return TriggerSignal(
+            signal_id=str(uuid4()),
+            detected_at=utc_now(),
+            instrument_id=event.instrument_id,
+            ticker=event.ticker,
+            class_code=event.class_code,
+            alias=event.alias,
+            source_event_type=source_event_type,
+            signal_type=signal_type,
+            severity=severity,
+            metric_value=float(abs(pattern.lag_bps)),
+            baseline_value=float(cfg.cross_metal_min_divergence_bps),
+            z_score=float(pattern.z_score),
+            window_seconds=int(pattern.bar_seconds * 3),
+            summary=(
+                f"{event.ticker} cross-metal lead-lag {pattern.direction} vs {pattern.leader_ticker}: "
+                f"{pattern.leader_ticker} moved {pattern.leader_move_bps:+.1f} bps (15m) while "
+                f"{event.ticker} moved {pattern.follower_move_bps:+.1f} bps (beta-lag {pattern.lag_bps:+.1f} bps)."
+            ),
+            payload={
+                **common,
+                "leader_instrument_id": pattern.leader_instrument_id,
+                "leader_ticker": pattern.leader_ticker,
+                "leader_close": pattern.leader_close,
+                "beta": pattern.beta,
+                "leader_move_bps": round(pattern.leader_move_bps, 2),
+                "follower_move_bps": round(pattern.follower_move_bps, 2),
+                "expected_follower_bps": round(pattern.expected_follower_bps, 2),
+                "lag_bps": round(pattern.lag_bps, 2),
+                "flush_atr_multiple": round(max(2.0, abs(pattern.lag_bps) / 10.0), 2),
+            },
+        )
+
     def _process_candle_event(
         self,
         event: NormalizedEvent,
         state: InstrumentState,
         cfg: DetectorSettings,
     ) -> list[TriggerSignal]:
-        if cfg.candle_range_zscore_threshold <= 0:
-            return []
         o = quotation_to_float(event.payload.get("open"))
         h = quotation_to_float(event.payload.get("high"))
         low = quotation_to_float(event.payload.get("low"))
         close = quotation_to_float(event.payload.get("close"))
+        signals: list[TriggerSignal] = []
+
+        if (
+            self._any_five_minute_pattern_enabled(cfg)
+            and state.active_five_minute_bar is None
+            and o is not None
+            and h is not None
+            and low is not None
+            and close is not None
+            and o > 0
+            and low > 0
+            and close > 0
+            and h >= low
+        ):
+            vol = max(0.0, float(event.payload.get("volume", 0.0) or 0.0))
+            lot = max(1, int(event.lot or 0))
+            bucket = align_bar_bucket(event.source_time, cfg.bull_trap_bar_seconds)
+            signed_est = (
+                -vol * 0.5 if close < o else (vol * 0.5 if close > o else 0.0)
+            )
+            raw_delta = event.payload.get("signed_delta_qty")
+            if raw_delta is not None:
+                try:
+                    signed_est = float(raw_delta)
+                except (TypeError, ValueError):
+                    pass
+            trades_cnt = max(
+                1,
+                int(
+                    event.payload.get("trades", cfg.bull_trap_min_bar_trades)
+                    or cfg.bull_trap_min_bar_trades
+                ),
+            )
+            oi_o = event.payload.get("open_interest_open", state.latest_stream_open_interest)
+            oi_c = event.payload.get("open_interest_close", state.latest_stream_open_interest)
+            bar = FiveMinuteBar(
+                bucket_start=bucket,
+                open=o,
+                high=h,
+                low=low,
+                close=close,
+                volume=vol,
+                notional=close * vol * lot,
+                signed_delta_qty=signed_est,
+                trade_count=trades_cnt,
+                open_interest_open=float(oi_o) if oi_o is not None else None,
+                open_interest_close=float(oi_c) if oi_c is not None else None,
+            )
+            if (
+                state.five_minute_bars
+                and state.five_minute_bars[-1].bucket_start == bucket
+            ):
+                state.five_minute_bars[-1] = bar
+            elif (
+                not state.five_minute_bars
+                or bucket > state.five_minute_bars[-1].bucket_start
+            ):
+                self._record_closed_five_minute_bar(state, bar)
+            signals.extend(
+                self._evaluate_five_minute_patterns(
+                    event, state, cfg, source_event_type="candle"
+                )
+            )
+
+        if cfg.candle_range_zscore_threshold <= 0:
+            return signals
         if o is None or h is None or low is None or o <= 0:
-            return []
+            return signals
         range_bps = (h - low) / o * 10_000.0
-        signals = self._maybe_emit_from_history(
-            event=event,
-            state=state,
-            cfg=cfg,
-            signal_type="candle_range_spike",
-            source_event_type="candle",
-            history=state.candle_range_history,
-            threshold=cfg.candle_range_zscore_threshold,
-            value=range_bps,
-            baseline_label="candle range bps",
-            window_seconds=int(cfg.trade_window_seconds),
-            summary_template=(
-                "{ticker} candle range {metric:.1f} bps vs baseline {baseline:.1f} "
-                "(z={z_score:.2f})."
-            ),
-            payload_extra={
-                "open": o,
-                "high": h,
-                "low": low,
-                "close": close,
-                "range_bps": range_bps,
-                "range_pct": range_bps / 100.0,
-            },
+        signals.extend(
+            self._maybe_emit_from_history(
+                event=event,
+                state=state,
+                cfg=cfg,
+                signal_type="candle_range_spike",
+                source_event_type="candle",
+                history=state.candle_range_history,
+                threshold=cfg.candle_range_zscore_threshold,
+                value=range_bps,
+                baseline_label="candle range bps",
+                window_seconds=int(cfg.trade_window_seconds),
+                summary_template=(
+                    "{ticker} candle range {metric:.1f} bps vs baseline {baseline:.1f} "
+                    "(z={z_score:.2f})."
+                ),
+                payload_extra={
+                    "open": o,
+                    "high": h,
+                    "low": low,
+                    "close": close,
+                    "range_bps": range_bps,
+                    "range_pct": range_bps / 100.0,
+                },
+            )
         )
         state.candle_range_history.append(range_bps)
         self._trim_histories(state, cfg)

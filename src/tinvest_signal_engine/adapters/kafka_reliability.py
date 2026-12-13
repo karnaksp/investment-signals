@@ -61,6 +61,8 @@ def build_raw_consumer(settings: RuntimeSettings) -> KafkaConsumer:
         group_id=settings.kafka_consumer_group,
         max_poll_records=_DETECTOR_MAX_POLL_RECORDS,
         max_poll_interval_ms=_DETECTOR_MAX_POLL_INTERVAL_MS,
+        session_timeout_ms=30_000,
+        heartbeat_interval_ms=3_000,
         value_deserializer=build_raw_value_deserializer(
             format_name=settings.kafka_raw_value_format,
         ),
@@ -224,9 +226,43 @@ class ReliableDetectorRuntime:
         started = monotonic()
         completed: list[Any] = []
         try:
-            for message in messages:
-                self._process_message(message)
-                completed.append(message)
+            process_batch_fn = getattr(self._processor, "process_batch", None)
+            if process_batch_fn is None:
+                for message in messages:
+                    self._process_message(message)
+                    completed.append(message)
+            else:
+                pending_valid: list[tuple[Any, BrokerEvent]] = []
+                for message in messages:
+                    raw = message.value
+                    if not isinstance(raw, dict):
+                        self._flush_valid_run(
+                            pending_valid, completed, process_batch_fn
+                        )
+                        self._dead_letter(
+                            message,
+                            reason_code="invalid_shape",
+                            details=(
+                                f"expected mapping, got {type(raw).__name__}",
+                            ),
+                        )
+                        completed.append(message)
+                        continue
+                    issues = validate_normalized_event_dict(raw)
+                    if issues:
+                        self._flush_valid_run(
+                            pending_valid, completed, process_batch_fn
+                        )
+                        log_validation_failure(errors=issues, sample=raw)
+                        self._dead_letter(
+                            message,
+                            reason_code="invalid_payload",
+                            details=tuple(issues),
+                        )
+                        completed.append(message)
+                        continue
+                    pending_valid.append((message, _broker_event(message, raw)))
+                self._flush_valid_run(pending_valid, completed, process_batch_fn)
         except Exception:
             try:
                 self._finish_batch(
@@ -290,6 +326,9 @@ class ReliableDetectorRuntime:
             )
             return
         event = _broker_event(message, raw)
+        self._process_valid_event(message, event)
+
+    def _process_valid_event(self, message: Any, event: BrokerEvent) -> None:
         try:
             self._processor.process(event)
         except EventReplayConflict as conflict:
@@ -298,6 +337,31 @@ class ReliableDetectorRuntime:
                 reason_code="replay_conflict",
                 details=(str(conflict),),
             )
+
+    def _flush_valid_run(
+        self,
+        pending_valid: list[tuple[Any, BrokerEvent]],
+        completed: list[Any],
+        process_batch_fn: Callable[[Sequence[BrokerEvent]], Any],
+    ) -> None:
+        if not pending_valid:
+            return
+        run = list(pending_valid)
+        pending_valid.clear()
+        if len(run) == 1:
+            msg, ev = run[0]
+            self._process_valid_event(msg, ev)
+            completed.append(msg)
+            return
+        try:
+            process_batch_fn([ev for _, ev in run])
+        except Exception:
+            for msg, ev in run:
+                self._process_valid_event(msg, ev)
+                completed.append(msg)
+            return
+        for msg, _ in run:
+            completed.append(msg)
 
     def _finish_batch(
         self,

@@ -140,7 +140,16 @@ class WeeklyPositionSource:
         self.name = name
         self._cache_dir = cache_dir
         self._owns_client = client is None
-        self._client = client or httpx.Client(timeout=20, follow_redirects=True)
+        self._client = client or httpx.Client(
+            timeout=20,
+            follow_redirects=True,
+            headers={
+                "User-Agent": (
+                    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                )
+            },
+        )
 
     def load(self, *, as_of: datetime) -> PositionContext:
         path = self._cache_dir / f"{self.name.lower()}-{as_of.astimezone(timezone.utc):%Y%m%d}.raw"

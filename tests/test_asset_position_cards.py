@@ -197,3 +197,64 @@ def test_asset_outbox_guard_rejects_unknown_period_inconsistent_dates_and_missin
                     {"trading_day": "2026-10-29"}, {"report_generated_at": (NOW-timedelta(hours=7)).isoformat()}):
         invalid = replace(task, payload={**task.payload, "payload": {**deepcopy(payload), **changes}})
         assert not adapter.evaluate(invalid).allow_external_delivery
+
+
+def test_position_card_llm_reply_retries_on_telegram_slow_mode_429(monkeypatch):
+    from tinvest_signal_engine.domain.signal_llm import AssetPositionAnalysisResult
+
+    class StubLlm:
+        def analyze_asset_positions(self, payload):
+            return AssetPositionAnalysisResult(
+                commodity="gold",
+                sentiment="NEUTRAL",
+                bias_title="Консолидация",
+                smart_money_summary="Фонды сократили перевес лонгов.",
+                crowd_bias="Через брокеров сохраняется умеренный лонг.",
+                interpretation="Сокращение чистых лонгов в золоте.",
+                macro_drivers="Фиксация прибыли после роста доходностей.",
+                actionable_advice="Ждать подтверждения на уровнях.",
+            )
+
+    sleeps: list[float] = []
+    calls: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if request.url.path.endswith("/sendPhoto"):
+            return httpx.Response(200, json={"ok": True, "result": {"message_id": 555}})
+        if len(calls) == 2:
+            return httpx.Response(
+                429,
+                json={
+                    "ok": False,
+                    "error_code": 429,
+                    "description": "Too Many Requests: retry after 18",
+                    "parameters": {"retry_after": 18},
+                },
+            )
+        return httpx.Response(200, json={"ok": True, "result": {"message_id": 556}})
+
+    monkeypatch.setattr(
+        "tinvest_signal_engine.adapters.signal_llm_factory.get_global_llm_service",
+        lambda: StubLlm(),
+    )
+    monkeypatch.setattr(
+        "tinvest_signal_engine.adapters.telegram_position_cards.time.sleep",
+        lambda s: sleeps.append(s),
+    )
+
+    client = httpx.Client(transport=httpx.MockTransport(respond))
+    send_position_card(
+        client=client,
+        bot_token="redacted",
+        chat_id="test",
+        message_thread_id=3476,
+        payload=_payload(),
+    )
+
+    assert calls == [
+        "/botredacted/sendPhoto",
+        "/botredacted/sendMessage",
+        "/botredacted/sendMessage",
+    ]
+    assert sleeps == [19.0]

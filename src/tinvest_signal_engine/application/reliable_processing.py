@@ -164,6 +164,48 @@ class ReliableEventProcessor:
         self._observe(event, stored, started)
         return stored
 
+    def process_batch(self, events: Sequence[BrokerEvent]) -> tuple[StoredEvent, ...]:
+        if not events:
+            return ()
+        has_any = getattr(self._store, "has_any_processed", None)
+        persist_batch = getattr(self._store, "persist_detection_batch", None)
+        if (
+            has_any is None
+            or persist_batch is None
+            or len(events) == 1
+            or len({event.event_id for event in events}) != len(events)
+            or len(
+                {
+                    (event.topic, event.partition_id, event.offset_id)
+                    for event in events
+                }
+            )
+            != len(events)
+            or has_any(events)
+        ):
+            return tuple(self.process(event) for event in events)
+
+        started = monotonic()
+        try:
+            batches = tuple(
+                self._detector.detect_batch(event.payload) for event in events
+            )
+            stored_items = persist_batch(events, batches)
+        except Exception:
+            self._detector.replace_state(self._store.load_state_checkpoints())
+            raise
+
+        per_item_duration = max(0.0, monotonic() - started) / len(events)
+        for event, stored in zip(events, stored_items, strict=True):
+            self._publisher.publish(stored.signals)
+            self._metrics.event_processed(
+                event_type=event.event_type,
+                outcome="replayed" if stored.replayed else "stored",
+                signal_types=tuple(signal.signal_type for signal in stored.signals),
+                duration_seconds=per_item_duration,
+            )
+        return stored_items
+
     def _observe(
         self,
         event: BrokerEvent,

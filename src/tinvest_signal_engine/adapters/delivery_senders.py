@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 
 import httpx
@@ -19,6 +20,9 @@ from tinvest_signal_engine.domain.daily_positions import REPORT_SIGNAL_TYPE
 from tinvest_signal_engine.domain.session_open import SESSION_SIGNAL_TYPES
 from tinvest_signal_engine.models import TriggerSignal
 from tinvest_signal_engine.sinks import TelegramAlertSink, WebhookAlertSink
+
+
+logger = logging.getLogger(__name__)
 
 
 class ConfiguredDeliverySender:
@@ -78,13 +82,45 @@ class ConfiguredDeliverySender:
         except DeliveryFailure:
             raise
         except httpx.TimeoutException as error:
+            logger.warning(
+                "Delivery timeout signal_id=%s signal_type=%s dest=%s attempt=%s error=%s",
+                signal.signal_id,
+                signal.signal_type,
+                task.destination_type,
+                task.attempt_count,
+                type(error).__name__,
+            )
             raise DeliveryFailure("delivery_timeout") from error
         except httpx.HTTPStatusError as error:
             code = error.response.status_code
+            logger.warning(
+                "Delivery HTTP error signal_id=%s signal_type=%s dest=%s attempt=%s status=%s",
+                signal.signal_id,
+                signal.signal_type,
+                task.destination_type,
+                task.attempt_count,
+                code,
+            )
             raise DeliveryFailure(f"delivery_http_{code}") from error
         except httpx.RequestError as error:
+            logger.warning(
+                "Delivery network error signal_id=%s signal_type=%s dest=%s attempt=%s error=%s",
+                signal.signal_id,
+                signal.signal_type,
+                task.destination_type,
+                task.attempt_count,
+                type(error).__name__,
+            )
             raise DeliveryFailure("delivery_network_error") from error
         except Exception as error:
+            logger.warning(
+                "Delivery unexpected error signal_id=%s signal_type=%s dest=%s attempt=%s error=%s",
+                signal.signal_id,
+                signal.signal_type,
+                task.destination_type,
+                task.attempt_count,
+                type(error).__name__,
+            )
             raise DeliveryFailure("delivery_error") from error
 
     def _current_webhook_sink(self) -> WebhookAlertSink:
@@ -134,10 +170,7 @@ def telegram_http_client() -> httpx.Client | TelegramMultiAddressHttpClient:
 
     if os.environ.get("TELEGRAM_DIRECT_EGRESS", "false").lower() in {"1", "true", "yes"}:
         # The system HTTPS transport also supports VPN synthetic DNS addresses.
-        return httpx.Client(timeout=5.0, trust_env=False)
+        return httpx.Client(timeout=10.0, trust_env=False)
     if os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy"):
-        proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy") or ""
-        if "172.18.0.1:17898" in proxy:
-            return TelegramMultiAddressHttpClient()
-        return httpx.Client(timeout=5.0, trust_env=True)
+        return httpx.Client(timeout=10.0, trust_env=True)
     return TelegramMultiAddressHttpClient()

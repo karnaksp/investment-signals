@@ -1,6 +1,7 @@
 """Send one generated asset image, accessible caption, and optional LLM macro analysis reply."""
 
 import logging
+import time
 from tinvest_signal_engine.adapters.asset_position_cards import (
     ASSET_NAMES,
     render_asset_positions_html,
@@ -83,15 +84,33 @@ def _send_llm_analysis_reply(
         if message_thread_id is not None:
             reply_data["message_thread_id"] = str(message_thread_id)
 
-        resp = client.post(
-            f"https://api.telegram.org/bot{bot_token}/sendMessage",
-            data=reply_data,
-        )
-        if resp.status_code >= 400:
-            logger.warning(
-                "Telegram position analysis reply failed (HTTP %s): %s",
-                resp.status_code,
-                resp.text[:150],
+        for attempt in range(3):
+            resp = client.post(
+                f"https://api.telegram.org/bot{bot_token}/sendMessage",
+                data=reply_data,
             )
+            if resp.status_code == 429 and attempt < 2:
+                retry_after = 20.0
+                try:
+                    params = resp.json().get("parameters") or {}
+                    if params.get("retry_after") is not None:
+                        retry_after = float(params["retry_after"])
+                except Exception:
+                    pass
+                wait_seconds = min(max(1.0, retry_after + 1.0), 35.0)
+                logger.info(
+                    "Telegram rate-limited position LLM reply (HTTP 429); sleeping %.1fs before retry %d/2",
+                    wait_seconds,
+                    attempt + 1,
+                )
+                time.sleep(wait_seconds)
+                continue
+            if resp.status_code >= 400:
+                logger.warning(
+                    "Telegram position analysis reply failed (HTTP %s): %s",
+                    resp.status_code,
+                    resp.text[:150],
+                )
+            break
     except Exception as ex:
         logger.warning("Error generating LLM position analysis reply: %s", ex)

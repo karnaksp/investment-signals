@@ -1,0 +1,102 @@
+"""Composition root for the weekly Telegram channel performance dashboard."""
+
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+import logging
+from pathlib import Path
+
+from tinvest_signal_engine.adapters.channel_performance_card import (
+    TelegramChannelPerformancePublisher,
+    render_channel_performance_caption,
+    render_channel_performance_png,
+)
+from tinvest_signal_engine.adapters.channel_performance_sources import (
+    ClickHouseForwardPriceSource,
+    PostgresDeliveredSignalSource,
+)
+from tinvest_signal_engine.adapters.postgres_reliability import connect_reliable_processing_store
+from tinvest_signal_engine.application.channel_performance import (
+    GenerateChannelPerformanceReport,
+)
+from tinvest_signal_engine.config import RuntimeSettings
+from tinvest_signal_engine.domain.channel_performance import ChannelPerformanceReport
+from tinvest_signal_engine.logging_utils import configure_logging
+
+
+logger = logging.getLogger(__name__)
+
+
+def run_once(
+    settings: RuntimeSettings | None = None,
+    *,
+    dry_run: bool = False,
+    as_of: datetime | None = None,
+    lookback_days: int = 7,
+    fallback_days: int = 30,
+    output_path: Path | None = None,
+) -> ChannelPerformanceReport:
+    resolved = settings or RuntimeSettings.from_env(service_name="channel_performance")
+    if not resolved.clickhouse_http_url:
+        raise ValueError("CLICKHOUSE_HTTP_URL must be configured for channel performance report")
+    if not dry_run and (not resolved.telegram_bot_token or not resolved.telegram_chat_id):
+        raise ValueError("Telegram destination must be configured for channel performance report")
+
+    store = connect_reliable_processing_store(resolved)
+    price_source = ClickHouseForwardPriceSource(
+        http_url=resolved.clickhouse_http_url,
+        database="signal_engine",
+        username=resolved.clickhouse_http_username,
+        password=resolved.clickhouse_http_password,
+    )
+    publisher = (
+        None
+        if dry_run
+        else TelegramChannelPerformancePublisher(
+            bot_token=resolved.telegram_bot_token or "",
+            chat_id=resolved.telegram_chat_id or "",
+            message_thread_id=resolved.telegram_message_thread_id,
+        )
+    )
+    try:
+        use_case = GenerateChannelPerformanceReport(
+            signal_source=PostgresDeliveredSignalSource(store._connection),
+            price_source=price_source,
+            publisher=publisher,
+        )
+        report = use_case.execute(
+            as_of=as_of or datetime.now(timezone.utc),
+            lookback_days=lookback_days,
+            fallback_days=fallback_days,
+            send=not dry_run,
+        )
+        if dry_run:
+            target = output_path or Path("var/channel-performance/dashboard.png")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(render_channel_performance_png(report))
+            logger.info("Dry-run caption:\n%s", render_channel_performance_caption(report))
+            logger.info("Dry-run PNG saved to %s", target)
+        logger.info(
+            "Channel performance report: evaluated=%s positive=%s total_return_pct=%.2f",
+            report.total_evaluated,
+            report.positive_count,
+            report.total_return_pct,
+        )
+        return report
+    finally:
+        price_source.close()
+        store.close()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dry-run", action="store_true", help="Render PNG locally without sending to Telegram")
+    parser.add_argument("--output", type=Path, default=None, help="Output PNG path when --dry-run is set")
+    args = parser.parse_args()
+    configure_logging("INFO")
+    run_once(dry_run=args.dry_run, output_path=args.output)
+
+
+if __name__ == "__main__":
+    main()

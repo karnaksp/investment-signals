@@ -166,7 +166,7 @@ def run_cli_query(query_text: str, *, ticker: str | None = None) -> None:
 def run_telegram_listener(
     *,
     bot_token: str | None = None,
-    poll_timeout_seconds: int = 25,
+    poll_timeout_seconds: int = 20,
 ) -> None:
     from tinvest_signal_engine.adapters.telegram_command_replies import send_command_reply
     from tinvest_signal_engine.adapters.telegram_command_routing import (
@@ -199,7 +199,12 @@ def run_telegram_listener(
     # Identify bot username
     bot_username = "ost_ap_bot"
     bot_id: int | None = None
-    with httpx.Client(timeout=10.0, trust_env=False) as http_client:
+    trust_telegram_env = os.environ.get("TELEGRAM_DIRECT_EGRESS", "false").lower() not in {
+        "1",
+        "true",
+        "yes",
+    }
+    with httpx.Client(timeout=10.0, trust_env=trust_telegram_env) as http_client:
         try:
             me_resp = http_client.get(f"https://api.telegram.org/bot{token}/getMe")
             if me_resp.status_code == 200:
@@ -223,7 +228,7 @@ def run_telegram_listener(
         signal.signal(signal.SIGTERM, _sig_handler)
 
     offset = 0
-    client = httpx.Client(timeout=poll_timeout_seconds + 5.0, trust_env=False)
+    client = httpx.Client(timeout=poll_timeout_seconds + 5.0, trust_env=trust_telegram_env)
 
     try:
         while not stop_requested:
@@ -409,9 +414,15 @@ def run_telegram_listener(
                                 reply_to_id=msg_id,
                             )
 
+            except httpx.TimeoutException:
+                continue
             except Exception as ex:
                 if not stop_requested:
-                    logger.error("Error in Telegram listener loop: %s", ex)
+                    logger.error(
+                        "Error in Telegram listener loop (%s): %s",
+                        type(ex).__name__,
+                        ex,
+                    )
                     time.sleep(2.0)
     finally:
         client.close()

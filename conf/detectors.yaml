@@ -142,6 +142,61 @@ detector:
   liquidity_vacuum_min_spread_zscore: 4.0
   liquidity_vacuum_min_reference_qty: 100.0
 
+  # 5-минутное накопление -> ложный пробой вверх -> резкий слив под диапазон (шорт, SPBFUT).
+  bull_trap_enabled: true
+  bull_trap_allowed_classes:
+    - SPBFUT
+  bull_trap_bar_seconds: 300
+  bull_trap_cooldown_seconds: 1800
+  bull_trap_min_consolidation_bars: 12
+  bull_trap_max_consolidation_bars: 28
+  bull_trap_max_breakout_bars: 5
+  bull_trap_min_bar_trades: 20
+  bull_trap_max_box_atr_multiple: 5.5
+  bull_trap_max_efficiency_ratio: 0.36
+  bull_trap_min_breakout_bps: 6.0
+  bull_trap_min_flush_drop_bps: 18.0
+  bull_trap_min_flush_atr_multiple: 1.8
+  bull_trap_max_flush_atr_multiple: 5.2
+  bull_trap_min_reentry_box_fraction: 0.25
+  bull_trap_min_flush_volume_ratio: 1.35
+
+  # Пакет из 5 проверенных 5m-паттернов микроструктуры и прайс-экшена (SPBFUT):
+  # 1) Зеркальный Spring: 5m накопление -> ложный пробой дна -> резкий выкуп в лонг.
+  bear_trap_enabled: true
+  # 2) Лимитное поглощение на экстремуме (пинбар на >=2x объёме + разворот дельты).
+  absorption_pinbar_enabled: true
+  absorption_pinbar_min_stretch_bps: 30.0
+  absorption_pinbar_min_volume_ratio: 2.0
+  absorption_pinbar_min_wick_ratio: 0.50
+  # 3) Ложный вынос утреннего баланса первого часа (10:00–11:00 МСК) с возвратом внутрь.
+  ib_sweep_enabled: true
+  ib_sweep_min_ib_bars: 8
+  ib_sweep_cooldown_seconds: 3600
+  # 4) Импульс на объёме -> «сухая» плоская полка без отката -> добой по тренду.
+  impulse_shelf_enabled: true
+  impulse_shelf_min_impulse_bps: 28.0
+  # 5) Пробой сжатия волатильности на росте Открытого Интереса (ΔOI > 0) и дельте.
+  oi_squeeze_breakout_enabled: true
+  oi_squeeze_min_volume_ratio: 1.75
+  oi_squeeze_min_abs_delta_share: 0.18
+
+  # --- Волна 2: ещё 5 проверенных институциональных 5m-паттернов (SPBFUT) ---
+  # 6) Межрыночный поводырь драгметаллов: Золото (GD) ведёт Серебро (SV) и Платину (PT).
+  cross_metal_lead_lag_enabled: true
+  cross_metal_min_leader_move_bps: 20.0
+  cross_metal_min_divergence_bps: 22.0
+  # 7) Ложный вынос на открытии США 16:30–17:50 МСК (Judas Swing дневного диапазона).
+  us_judas_swing_enabled: true
+  us_judas_min_pre_us_bars: 8
+  # 8) Снятие ликвидности за максимумом/минимумом вчерашнего дня (PDH / PDL Sweep).
+  pdh_pdl_sweep_enabled: true
+  # 9) Запертый крупный агрессор (2-свечное поглощение футпринта на экстремуме).
+  trapped_aggressor_enabled: true
+  # 10) Снайперский ретест 3-свечного имбаланса (Fair Value Gap) по тренду.
+  fvg_retest_enabled: true
+  fvg_min_displacement_body_atr: 1.8
+
   # lead_lag_enabled: false
   # lead_lag_window_seconds: 30
   # lead_lag_leader_move_bps: 8.0

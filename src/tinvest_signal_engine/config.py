@@ -29,7 +29,11 @@ _SERVICE_SECRET_NAMES: dict[str, frozenset[str]] = {
     "bond_convergence_emitter": frozenset({"TINVEST_TOKEN"}),
     "candle_cache": frozenset({"TINVEST_TOKEN"}),
     "dagster": frozenset({
-        "POSTGRES_PASSWORD", "TINVEST_TOKEN", "TELEGRAM_CHAT_ID", "TELEGRAM_MESSAGE_THREAD_ID",
+        "CLICKHOUSE_PASSWORD",
+        "POSTGRES_PASSWORD",
+        "TELEGRAM_CHAT_ID",
+        "TELEGRAM_MESSAGE_THREAD_ID",
+        "TINVEST_TOKEN",
     }),
     "detector": frozenset(
         {
@@ -37,6 +41,15 @@ _SERVICE_SECRET_NAMES: dict[str, frozenset[str]] = {
             "GEMINI_API_KEY",
             "POSTGRES_PASSWORD",
             "REDIS_URL",
+            "TELEGRAM_BOT_TOKEN",
+            "TELEGRAM_CHAT_ID",
+            "TELEGRAM_MESSAGE_THREAD_ID",
+        }
+    ),
+    "channel_performance": frozenset(
+        {
+            "CLICKHOUSE_PASSWORD",
+            "POSTGRES_PASSWORD",
             "TELEGRAM_BOT_TOKEN",
             "TELEGRAM_CHAT_ID",
             "TELEGRAM_MESSAGE_THREAD_ID",
@@ -265,6 +278,47 @@ class DetectorSettings:
     track_market_access_flags: bool = True
     # Добавлять в payload сигнала последний unary-снимок (market_values / tech_analysis), если есть.
     attach_unary_context_to_signals: bool = True
+    # Паттерн 5m накопление -> ложный пробой вверх -> резкий слив вниз (шорт).
+    bull_trap_enabled: bool = False
+    bull_trap_allowed_classes: tuple[str, ...] = ("SPBFUT",)
+    bull_trap_bar_seconds: int = 300
+    bull_trap_cooldown_seconds: int = 1800
+    bull_trap_min_consolidation_bars: int = 12
+    bull_trap_max_consolidation_bars: int = 28
+    bull_trap_max_breakout_bars: int = 5
+    bull_trap_min_bar_trades: int = 1
+    bull_trap_max_box_atr_multiple: float = 5.5
+    bull_trap_max_efficiency_ratio: float = 0.36
+    bull_trap_min_breakout_bps: float = 6.0
+    bull_trap_min_flush_drop_bps: float = 18.0
+    bull_trap_min_flush_atr_multiple: float = 1.8
+    bull_trap_max_flush_atr_multiple: float = 5.2
+    bull_trap_min_reentry_box_fraction: float = 0.25
+    bull_trap_min_flush_volume_ratio: float = 1.35
+    # Пакет из 5 дополнительных 5m-паттернов микроструктуры и прайс-экшена (SPBFUT).
+    bear_trap_enabled: bool = False
+    absorption_pinbar_enabled: bool = False
+    absorption_pinbar_min_stretch_bps: float = 30.0
+    absorption_pinbar_min_volume_ratio: float = 2.0
+    absorption_pinbar_min_wick_ratio: float = 0.50
+    ib_sweep_enabled: bool = False
+    ib_sweep_min_ib_bars: int = 8
+    ib_sweep_cooldown_seconds: int = 3600
+    impulse_shelf_enabled: bool = False
+    impulse_shelf_min_impulse_bps: float = 28.0
+    oi_squeeze_breakout_enabled: bool = False
+    oi_squeeze_min_volume_ratio: float = 1.75
+    oi_squeeze_min_abs_delta_share: float = 0.18
+    # Волна 2: межрыночный поводырь, Judas Swing США, PDH/PDL, запертый агрессор, FVG-ретест.
+    cross_metal_lead_lag_enabled: bool = False
+    cross_metal_min_leader_move_bps: float = 20.0
+    cross_metal_min_divergence_bps: float = 22.0
+    us_judas_swing_enabled: bool = False
+    us_judas_min_pre_us_bars: int = 8
+    pdh_pdl_sweep_enabled: bool = False
+    trapped_aggressor_enabled: bool = False
+    fvg_retest_enabled: bool = False
+    fvg_min_displacement_body_atr: float = 1.8
 
 
 @dataclass(frozen=True)
@@ -352,6 +406,7 @@ class RuntimeSettings:
     # Replayed events remain local evidence but never become realtime alerts
     # after this wall-clock age.
     signal_delivery_max_event_age_seconds: int
+    signal_delivery_five_minute_max_event_age_seconds: int
     # Периодический unary-эмиттер → Kafka raw (см. tinvest-market-unary-emitter). 0 = выключено.
     market_unary_poll_seconds: int
     # Один цикл опроса и выход (Dagster / ручной прогон); иначе бесконечный цикл как сервис.
@@ -637,6 +692,9 @@ class RuntimeSettings:
             signal_delivery_max_event_age_seconds=int(
                 os.getenv("SIGNAL_DELIVERY_MAX_EVENT_AGE_SECONDS", "120")
             ),
+            signal_delivery_five_minute_max_event_age_seconds=int(
+                os.getenv("SIGNAL_DELIVERY_FIVE_MINUTE_MAX_EVENT_AGE_SECONDS", "600")
+            ),
             market_unary_poll_seconds=int(os.getenv("MARKET_UNARY_POLL_SECONDS", "0")),
             market_unary_single_shot=_env_bool(
                 "MARKET_UNARY_SINGLE_SHOT", default=False
@@ -814,6 +872,18 @@ class RuntimeSettings:
         )
 
 
+def _parse_class_tuple(raw: Any, default: tuple[str, ...] = ("SPBFUT",)) -> tuple[str, ...]:
+    if raw is None:
+        return default
+    if isinstance(raw, str):
+        items = tuple(p.strip().upper() for p in raw.split(",") if p.strip())
+        return items or default
+    if isinstance(raw, (list, tuple, set, frozenset)):
+        items = tuple(str(p).strip().upper() for p in raw if str(p).strip())
+        return items or default
+    return default
+
+
 def _detector_settings_from_mapping(
     detector: dict[str, Any],
 ) -> DetectorSettings:
@@ -929,6 +999,98 @@ def _detector_settings_from_mapping(
         track_market_access_flags=bool(detector.get("track_market_access_flags", True)),
         attach_unary_context_to_signals=bool(
             detector.get("attach_unary_context_to_signals", True)
+        ),
+        bull_trap_enabled=bool(detector.get("bull_trap_enabled", False)),
+        bull_trap_allowed_classes=_parse_class_tuple(
+            detector.get("bull_trap_allowed_classes"), ("SPBFUT",)
+        ),
+        bull_trap_bar_seconds=int(detector.get("bull_trap_bar_seconds", 300)),
+        bull_trap_cooldown_seconds=int(
+            detector.get("bull_trap_cooldown_seconds", 1800)
+        ),
+        bull_trap_min_consolidation_bars=int(
+            detector.get("bull_trap_min_consolidation_bars", 12)
+        ),
+        bull_trap_max_consolidation_bars=int(
+            detector.get("bull_trap_max_consolidation_bars", 28)
+        ),
+        bull_trap_max_breakout_bars=int(
+            detector.get("bull_trap_max_breakout_bars", 5)
+        ),
+        bull_trap_min_bar_trades=int(detector.get("bull_trap_min_bar_trades", 1)),
+        bull_trap_max_box_atr_multiple=float(
+            detector.get("bull_trap_max_box_atr_multiple", 5.5)
+        ),
+        bull_trap_max_efficiency_ratio=float(
+            detector.get("bull_trap_max_efficiency_ratio", 0.36)
+        ),
+        bull_trap_min_breakout_bps=float(
+            detector.get("bull_trap_min_breakout_bps", 6.0)
+        ),
+        bull_trap_min_flush_drop_bps=float(
+            detector.get("bull_trap_min_flush_drop_bps", 18.0)
+        ),
+        bull_trap_min_flush_atr_multiple=float(
+            detector.get("bull_trap_min_flush_atr_multiple", 1.8)
+        ),
+        bull_trap_max_flush_atr_multiple=float(
+            detector.get("bull_trap_max_flush_atr_multiple", 5.2)
+        ),
+        bull_trap_min_reentry_box_fraction=float(
+            detector.get("bull_trap_min_reentry_box_fraction", 0.25)
+        ),
+        bull_trap_min_flush_volume_ratio=float(
+            detector.get("bull_trap_min_flush_volume_ratio", 1.35)
+        ),
+        bear_trap_enabled=bool(detector.get("bear_trap_enabled", False)),
+        absorption_pinbar_enabled=bool(
+            detector.get("absorption_pinbar_enabled", False)
+        ),
+        absorption_pinbar_min_stretch_bps=float(
+            detector.get("absorption_pinbar_min_stretch_bps", 30.0)
+        ),
+        absorption_pinbar_min_volume_ratio=float(
+            detector.get("absorption_pinbar_min_volume_ratio", 2.0)
+        ),
+        absorption_pinbar_min_wick_ratio=float(
+            detector.get("absorption_pinbar_min_wick_ratio", 0.50)
+        ),
+        ib_sweep_enabled=bool(detector.get("ib_sweep_enabled", False)),
+        ib_sweep_min_ib_bars=int(detector.get("ib_sweep_min_ib_bars", 8)),
+        ib_sweep_cooldown_seconds=int(
+            detector.get("ib_sweep_cooldown_seconds", 3600)
+        ),
+        impulse_shelf_enabled=bool(detector.get("impulse_shelf_enabled", False)),
+        impulse_shelf_min_impulse_bps=float(
+            detector.get("impulse_shelf_min_impulse_bps", 28.0)
+        ),
+        oi_squeeze_breakout_enabled=bool(
+            detector.get("oi_squeeze_breakout_enabled", False)
+        ),
+        oi_squeeze_min_volume_ratio=float(
+            detector.get("oi_squeeze_min_volume_ratio", 1.75)
+        ),
+        oi_squeeze_min_abs_delta_share=float(
+            detector.get("oi_squeeze_min_abs_delta_share", 0.18)
+        ),
+        cross_metal_lead_lag_enabled=bool(
+            detector.get("cross_metal_lead_lag_enabled", False)
+        ),
+        cross_metal_min_leader_move_bps=float(
+            detector.get("cross_metal_min_leader_move_bps", 20.0)
+        ),
+        cross_metal_min_divergence_bps=float(
+            detector.get("cross_metal_min_divergence_bps", 22.0)
+        ),
+        us_judas_swing_enabled=bool(detector.get("us_judas_swing_enabled", False)),
+        us_judas_min_pre_us_bars=int(detector.get("us_judas_min_pre_us_bars", 8)),
+        pdh_pdl_sweep_enabled=bool(detector.get("pdh_pdl_sweep_enabled", False)),
+        trapped_aggressor_enabled=bool(
+            detector.get("trapped_aggressor_enabled", False)
+        ),
+        fvg_retest_enabled=bool(detector.get("fvg_retest_enabled", False)),
+        fvg_min_displacement_body_atr=float(
+            detector.get("fvg_min_displacement_body_atr", 1.8)
         ),
     )
 

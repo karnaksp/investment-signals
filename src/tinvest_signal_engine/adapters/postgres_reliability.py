@@ -45,6 +45,7 @@ class PostgresReliableProcessingStore:
     def __init__(self, connection: Any, *, signal_table: str) -> None:
         self._connection = connection
         self._signal_table = _safe_identifier(signal_table)
+        self._persisted_checkpoint_digests: dict[str, tuple[str, str, bytes]] = {}
 
     def find_processed(self, event: BrokerEvent) -> StoredEvent | None:
         with self._connection.cursor(row_factory=dict_row) as cursor:
@@ -54,6 +55,41 @@ class PostgresReliableProcessingStore:
             self._validate_inbox_row(row, event)
             signals = self._load_signals(cursor, event.event_id)
         return StoredEvent(signals=signals, replayed=True)
+
+    def has_any_processed(self, events: list[BrokerEvent] | tuple[BrokerEvent, ...]) -> bool:
+        if not events:
+            return False
+        event_ids = [event.event_id for event in events]
+        topics = [event.topic for event in events]
+        partitions = [event.partition_id for event in events]
+        offsets = [event.offset_id for event in events]
+        with self._connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT 1
+                FROM (
+                    SELECT 1
+                    FROM processed_events
+                    WHERE event_id = ANY(%s::text[])
+                    LIMIT 1
+                ) AS by_id
+                UNION ALL
+                SELECT 1
+                FROM (
+                    SELECT 1
+                    FROM unnest(%s::text[], %s::int4[], %s::int8[])
+                        AS q(topic, partition_id, offset_id)
+                    JOIN processed_events AS pe
+                      ON pe.topic = q.topic
+                     AND pe.partition_id = q.partition_id
+                     AND pe.offset_id = q.offset_id
+                    LIMIT 1
+                ) AS by_pos
+                LIMIT 1
+                """,
+                (event_ids, topics, partitions, offsets),
+            )
+            return cursor.fetchone() is not None
 
     def emitted_instruments_for_trading_day(
         self,
@@ -82,6 +118,103 @@ class PostgresReliableProcessingStore:
     ) -> StoredEvent:
         return self._persist_once(event, batch, require_checkpoint=True)
 
+    def persist_detection_batch(
+        self,
+        events: list[BrokerEvent] | tuple[BrokerEvent, ...],
+        batches: list[DetectionBatch] | tuple[DetectionBatch, ...],
+    ) -> tuple[StoredEvent, ...]:
+        if len(events) != len(batches):
+            raise ValueError("events and batches length mismatch")
+        if not events:
+            return ()
+        has_signals = any(bool(batch.signals) for batch in batches)
+        event_ids = [event.event_id for event in events]
+        topics = [event.topic for event in events]
+        partitions = [event.partition_id for event in events]
+        offsets = [event.offset_id for event in events]
+        digests = [event.payload_sha256 for event in events]
+
+        latest_ckpt_by_inst: dict[
+            str, tuple[BrokerEvent, DetectorStateCheckpoint, tuple[str, str, bytes], bool]
+        ] = {}
+        for event, batch in zip(events, batches, strict=True):
+            if batch.checkpoint is None:
+                raise ValueError("detection batch must include a state checkpoint")
+            ckpt = batch.checkpoint
+            if event.payload.get("instrument_id") != ckpt.instrument_id:
+                raise ValueError("checkpoint instrument must match broker event")
+            ckpt_sig = (
+                ckpt.state_schema_version,
+                ckpt.detector_config_version,
+                ckpt.payload_sha256,
+            )
+            prev_entry = latest_ckpt_by_inst.get(ckpt.instrument_id)
+            prev_force = prev_entry[3] if prev_entry is not None else False
+            latest_ckpt_by_inst[ckpt.instrument_id] = (
+                event,
+                ckpt,
+                ckpt_sig,
+                prev_force or bool(batch.signals),
+            )
+
+        persisted_ckpts: list[tuple[str, tuple[str, str, bytes]]] = []
+        stored_by_index: list[StoredEvent] = []
+
+        with self._connection.transaction():
+            with self._connection.cursor(row_factory=dict_row) as cursor:
+                if not has_signals:
+                    cursor.execute("SET LOCAL synchronous_commit = off")
+                cursor.execute(
+                    """
+                    INSERT INTO processed_events (
+                        event_id, topic, partition_id, offset_id, payload_sha256
+                    )
+                    SELECT *
+                    FROM unnest(%s::text[], %s::text[], %s::int4[], %s::int8[], %s::bytea[])
+                    ON CONFLICT DO NOTHING
+                    RETURNING event_id
+                    """,
+                    (event_ids, topics, partitions, offsets, digests),
+                )
+                if len(cursor.fetchall()) != len(events):
+                    raise EventReplayConflict(
+                        "batch inbox insert encountered conflict"
+                    )
+
+                for event, batch in zip(events, batches, strict=True):
+                    for prepared in batch.signals:
+                        self._validate_signal_association(event, prepared.signal)
+                        self._insert_signal(cursor, prepared.signal)
+                        for target in prepared.delivery_targets:
+                            self._insert_outbox(cursor, prepared.signal, target)
+                    for observation in batch.observations:
+                        self._insert_observation(cursor, event, observation)
+
+                for inst_id, (
+                    ckpt_event,
+                    ckpt,
+                    ckpt_sig,
+                    force_ckpt,
+                ) in latest_ckpt_by_inst.items():
+                    if (
+                        force_ckpt
+                        or self._persisted_checkpoint_digests.get(inst_id) != ckpt_sig
+                    ):
+                        self._upsert_checkpoint(cursor, ckpt_event, ckpt)
+                        persisted_ckpts.append((inst_id, ckpt_sig))
+
+                for event, batch in zip(events, batches, strict=True):
+                    stored = (
+                        self._load_signals(cursor, event.event_id)
+                        if batch.signals
+                        else ()
+                    )
+                    stored_by_index.append(StoredEvent(signals=stored, replayed=False))
+
+        for inst_id, ckpt_sig in persisted_ckpts:
+            self._persisted_checkpoint_digests[inst_id] = ckpt_sig
+        return tuple(stored_by_index)
+
     def persist_report_once(self, event: BrokerEvent, report: PreparedSignal) -> StoredEvent:
         """Dated bulletins share the durable outbox but own no detector state."""
         if (event.event_type != "daily_position_report"
@@ -104,6 +237,8 @@ class PostgresReliableProcessingStore:
     ) -> StoredEvent:
         with self._connection.transaction():
             with self._connection.cursor(row_factory=dict_row) as cursor:
+                if not batch.signals:
+                    cursor.execute("SET LOCAL synchronous_commit = off")
                 cursor.execute(
                     """
                     INSERT INTO processed_events (
@@ -142,10 +277,32 @@ class PostgresReliableProcessingStore:
                     self._insert_observation(cursor, event, observation)
                 if batch.checkpoint is None and require_checkpoint:
                     raise ValueError("detection batch must include a state checkpoint")
+                persisted_ckpt_key: tuple[str, tuple[str, str, bytes]] | None = None
                 if batch.checkpoint is not None:
-                    self._upsert_checkpoint(cursor, event, batch.checkpoint)
+                    ckpt = batch.checkpoint
+                    payload_instrument = event.payload.get("instrument_id")
+                    if payload_instrument != ckpt.instrument_id:
+                        raise ValueError("checkpoint instrument must match broker event")
+                    ckpt_sig = (
+                        ckpt.state_schema_version,
+                        ckpt.detector_config_version,
+                        ckpt.payload_sha256,
+                    )
+                    if (
+                        batch.signals
+                        or self._persisted_checkpoint_digests.get(ckpt.instrument_id)
+                        != ckpt_sig
+                    ):
+                        self._upsert_checkpoint(cursor, event, ckpt)
+                        persisted_ckpt_key = (ckpt.instrument_id, ckpt_sig)
 
-                stored = self._load_signals(cursor, event.event_id)
+                stored = (
+                    self._load_signals(cursor, event.event_id)
+                    if batch.signals
+                    else ()
+                )
+        if persisted_ckpt_key is not None:
+            self._persisted_checkpoint_digests[persisted_ckpt_key[0]] = persisted_ckpt_key[1]
         return StoredEvent(signals=stored, replayed=False)
 
     def load_state_checkpoints(self) -> tuple[DetectorStateCheckpoint, ...]:
@@ -344,10 +501,16 @@ class PostgresReliableProcessingStore:
         cursor.execute(
             """
             SELECT event_id, topic, partition_id, offset_id, payload_sha256
-            FROM processed_events
-            WHERE event_id = %s
-               OR (topic = %s AND partition_id = %s AND offset_id = %s)
-            ORDER BY CASE WHEN event_id = %s THEN 0 ELSE 1 END
+            FROM (
+                SELECT 0 AS match_priority, event_id, topic, partition_id, offset_id, payload_sha256
+                FROM processed_events
+                WHERE event_id = %s
+                UNION ALL
+                SELECT 1 AS match_priority, event_id, topic, partition_id, offset_id, payload_sha256
+                FROM processed_events
+                WHERE topic = %s AND partition_id = %s AND offset_id = %s
+            ) AS matched
+            ORDER BY match_priority
             LIMIT 1
             """,
             (
@@ -355,7 +518,6 @@ class PostgresReliableProcessingStore:
                 event.topic,
                 event.partition_id,
                 event.offset_id,
-                event.event_id,
             ),
         )
         row = cursor.fetchone()

@@ -34,7 +34,14 @@ def create_llm_enrichment_service(
     rss_urls: list[str] | None = None,
 ) -> SignalLlmEnrichmentUseCase | None:
     """Create a configured SignalLlmEnrichmentUseCase, or None if disabled."""
-    key = (api_key or os.getenv("GEMINI_API_KEY") or "").strip()
+    from tinvest_signal_engine.config import load_secret
+
+    key = (
+        api_key
+        or os.getenv("GEMINI_API_KEY")
+        or load_secret("GEMINI_API_KEY", service_name="delivery_worker")
+        or ""
+    ).strip()
     is_enabled = (
         enabled
         if enabled is not None

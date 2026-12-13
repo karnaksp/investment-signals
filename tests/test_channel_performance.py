@@ -1,0 +1,161 @@
+"""Tests for the subscriber-facing weekly channel performance dashboard."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from io import BytesIO
+
+from PIL import Image
+import pytest
+
+from tinvest_signal_engine.adapters.channel_performance_card import (
+    render_channel_performance_caption,
+    render_channel_performance_png,
+)
+from tinvest_signal_engine.adapters.channel_performance_sources import (
+    extract_price_window_from_bars,
+)
+from tinvest_signal_engine.application.channel_performance import (
+    DeliveredSignalCandidate,
+    ForwardPriceWindow,
+    GenerateChannelPerformanceReport,
+)
+from tinvest_signal_engine.domain.channel_performance import (
+    compute_best_horizon_return_pct,
+    resolve_signal_direction,
+)
+
+
+NOW = datetime(2026, 12, 12, 9, 0, tzinfo=timezone.utc)
+
+
+def test_resolve_signal_direction_handles_patterns_and_non_directional() -> None:
+    assert resolve_signal_direction("bull_trap_short", {}, None) == "short"
+    assert resolve_signal_direction("pdl_sweep_long", {}, None) == "long"
+    assert resolve_signal_direction("aggressive_trade_burst", {"direction": "buy"}, None) == "long"
+    assert resolve_signal_direction("aggressive_trade_burst", {"direction": "sell"}, None) == "short"
+    assert resolve_signal_direction("price_jump", {}, -12.5) == "short"
+    assert resolve_signal_direction("price_jump", {"signed_return_bps": 45.0}, None) == "long"
+    assert resolve_signal_direction("volume_spike", {}, 5.0) is None
+    assert resolve_signal_direction("spread_widening", {}, 3.0) is None
+
+
+def test_compute_best_horizon_return_pct_picks_maximum_across_horizons() -> None:
+    assert compute_best_horizon_return_pct(
+        direction="long",
+        entry_price=100.0,
+        horizon_prices=(99.5, 100.8, 103.5, 101.2),
+    ) == pytest.approx(3.5)
+    assert compute_best_horizon_return_pct(
+        direction="short",
+        entry_price=100.0,
+        horizon_prices=(100.4, 98.0, 99.1),
+    ) == pytest.approx(2.0)
+
+
+def test_extract_price_window_stays_within_moscow_session() -> None:
+    sig_at = datetime(2026, 12, 8, 10, 0, tzinfo=timezone.utc)  # 13:00 MSK
+    bars = [
+        (sig_at - timedelta(minutes=1), 100.0),
+        (sig_at + timedelta(minutes=1), 100.5),
+        (sig_at + timedelta(minutes=5), 101.2),
+        (sig_at + timedelta(minutes=60), 102.0),
+        (sig_at + timedelta(hours=12), 110.0),  # Next MSK day -> excluded
+    ]
+    window = extract_price_window_from_bars(
+        bars=bars,
+        signal_at=sig_at,
+        horizons_seconds=(60, 300, 3600, 14400),
+    )
+    assert window.entry_price == 100.0
+    assert window.horizon_prices == (100.5, 101.2, 102.0)
+
+
+def test_generate_report_falls_back_to_30d_and_renders_png_without_horizons() -> None:
+    class FakeSignals:
+        def __init__(self) -> None:
+            self.windows: list[int] = []
+
+        def load_delivered_signals(self, *, since: datetime, until: datetime):
+            days = (until - since).days
+            self.windows.append(days)
+            if days <= 7:
+                return (
+                    DeliveredSignalCandidate(
+                        signal_id="s1",
+                        ticker="SMLT",
+                        instrument_id="SMLT_TQBR",
+                        signal_type="price_jump",
+                        detected_at=NOW - timedelta(days=2),
+                        metric_value=15.0,
+                        payload={"price": 1000.0},
+                    ),
+                )
+            return (
+                DeliveredSignalCandidate(
+                    signal_id="s1",
+                    ticker="SMLT",
+                    instrument_id="SMLT_TQBR",
+                    signal_type="price_jump",
+                    detected_at=NOW - timedelta(days=2),
+                    metric_value=15.0,
+                    payload={"price": 1000.0},
+                ),
+                DeliveredSignalCandidate(
+                    signal_id="s2",
+                    ticker="GDZ6",
+                    instrument_id="GDZ6_SPBFUT",
+                    signal_type="bull_trap_short",
+                    detected_at=NOW - timedelta(days=10),
+                    metric_value=None,
+                    payload={"direction": "short", "price": 2000.0},
+                ),
+                DeliveredSignalCandidate(
+                    signal_id="s3",
+                    ticker="CRZ6",
+                    instrument_id="CRZ6_SPBFUT",
+                    signal_type="volume_spike",
+                    detected_at=NOW - timedelta(days=11),
+                    metric_value=5.0,
+                    payload={"price": 12.0},
+                ),
+            )
+
+    class FakePrices:
+        def load_price_window(self, *, instrument_id: str, signal_at, horizons_seconds, payload_price=None):
+            del signal_at, horizons_seconds
+            if instrument_id == "SMLT_TQBR":
+                return ForwardPriceWindow(entry_price=payload_price, horizon_prices=(1010.0, 1043.6))
+            return ForwardPriceWindow(entry_price=payload_price, horizon_prices=(1990.0, 1960.0))
+
+    published = []
+
+    class FakePublisher:
+        def publish(self, report) -> None:
+            published.append(report)
+
+    signals = FakeSignals()
+    report = GenerateChannelPerformanceReport(
+        signal_source=signals,
+        price_source=FakePrices(),
+        publisher=FakePublisher(),
+        min_week_signals=5,
+    ).execute(as_of=NOW, lookback_days=7, fallback_days=30, send=True)
+
+    assert signals.windows == [7, 30]
+    assert report.total_evaluated == 2
+    assert report.positive_count == 2
+    assert report.total_return_pct == pytest.approx(6.36)
+    assert report.best_signal is not None
+    assert report.best_signal.ticker == "SMLT"
+    assert len(published) == 1
+
+    png = render_channel_performance_png(report)
+    image = Image.open(BytesIO(png))
+    assert image.width == 1080
+    assert image.height > 600
+
+    caption = render_channel_performance_caption(report)
+    assert len(caption) <= 1024
+    assert "мин" not in caption
+    assert "SMLT" in caption

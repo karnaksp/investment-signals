@@ -702,6 +702,37 @@ def test_rollout_signals_cannot_bypass_mandatory_turnover(monkeypatch, kind, amo
     assert policy.apply(signal).payload["delivery_reason"] == "notional_below_delivery_threshold"
 
 
+@pytest.mark.parametrize("amount", [None, 0, 5_999_999.99, float("nan"), float("inf")])
+def test_bull_trap_short_enforces_calibrated_6m_turnover_floor(monkeypatch, amount):
+    policy = DeliveryPolicy(_settings(
+        monkeypatch,
+        SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE="conf/delivery-notional-policy.json",
+    ))
+    signal = _signal(
+        ticker="GLZ6",
+        class_code="SPBFUT",
+        signal_type="bull_trap_short",
+        payload={"quality_score": 82, "window_notional": amount},
+    )
+    assert policy.apply(signal).payload["delivery_reason"] == "notional_below_delivery_threshold"
+
+
+def test_bull_trap_short_delivers_mid_notional_spbfut_above_6m(monkeypatch):
+    policy = DeliveryPolicy(_settings(
+        monkeypatch,
+        SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE="conf/delivery-notional-policy.json",
+    ))
+    signal = _signal(
+        ticker="GLZ6",
+        class_code="SPBFUT",
+        signal_type="bull_trap_short",
+        payload={"quality_score": 82, "window_notional": 8_620_000},
+    )
+    applied = policy.apply(signal)
+    assert applied.payload["delivery_status"] == "delivered"
+    assert applied.payload["delivery_min_notional_rub"] == 6_000_000.0
+
+
 def test_zero_override_cannot_disable_trading_minimum(monkeypatch, tmp_path):
     path = tmp_path / "policy.json"
     path.write_text(json.dumps({

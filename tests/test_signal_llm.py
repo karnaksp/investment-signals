@@ -684,3 +684,184 @@ def test_unavailable_analysis_sets_cooldown_backoff():
     # Should not call analyzer again
     assert len(analyzer.analyze_signal_calls) == 1
 
+
+def test_temporal_signal_history_is_maintained_and_passed_to_llm():
+    from tinvest_signal_engine.domain.signal_llm import resolve_benchmark_note
+
+    analyzer = MockLlmAnalyzer(
+        analysis_to_return=LlmAnalysisResult(
+            has_catalyst=False,
+            catalyst_summary="Аномальный объем",
+            reaction_type="MOMENTUM_FLOW",
+            trade_bias="SHORT",
+            suggested_action="BREAKOUT_FOLLOW",
+            risk_factor="Отскок",
+        )
+    )
+    service = SignalLlmEnrichmentUseCase(
+        news_provider=MockNewsProvider(()),
+        llm_analyzer=analyzer,
+        cooldown_seconds=0,
+    )
+
+    # First signal on NGX6: volume spike
+    p1 = {
+        "window_lots": 24800.0,
+        "signed_delta_qty": -12600.0,
+        "price_change_bps": -35.0,
+        "last_price": 3.22,
+        "interpretation_ru": "Всплеск объёма за 180 с",
+    }
+    service.enrich_payload(
+        ticker="NGX6",
+        signal_type="volume_spike",
+        payload=p1,
+        headline_ru="Всплеск объёма за 180 с",
+        quality_score=0.9,
+    )
+    assert len(analyzer.analyze_signal_calls) == 1
+    ctx1 = analyzer.analyze_signal_calls[0]
+    assert ctx1.signed_delta_lots == -12600.0
+    assert "Henry Hub" in ctx1.underlying_benchmark
+    assert len(ctx1.recent_signals_history) == 0
+
+    # Second signal on NGX6: confirmed impulse short
+    p2 = {
+        "price_change_bps": -68.8,
+        "signed_delta_qty": -12600.0,
+        "last_price": 3.198,
+        "interpretation_ru": "Подтверждённый импульс вниз",
+    }
+    service.enrich_payload(
+        ticker="NGX6",
+        signal_type="confirmed_impulse_short",
+        payload=p2,
+        headline_ru="Подтверждённый импульс вниз: цена -68,8 б.п.",
+        quality_score=0.9,
+    )
+    assert len(analyzer.analyze_signal_calls) == 2
+    ctx2 = analyzer.analyze_signal_calls[1]
+    assert len(ctx2.recent_signals_history) == 1
+    assert "volume_spike" in ctx2.recent_signals_history[0]
+    assert "дельта -12,600" in ctx2.recent_signals_history[0]
+
+
+def test_guardrail_corrects_hallucinated_long_on_short_orderflow():
+    """If the LLM returns LONG BUY_MOMENTUM on severe sell pressure, guardrail clamps it."""
+    analyzer = MockLlmAnalyzer(
+        analysis_to_return=LlmAnalysisResult(
+            has_catalyst=True,
+            catalyst_summary="Европейский газ вырос",
+            reaction_type="BUY_MOMENTUM",
+            trade_bias="LONG",
+            suggested_action="BUY_MOMENTUM",
+            risk_factor="Фиксация прибыли",
+        )
+    )
+    service = SignalLlmEnrichmentUseCase(
+        news_provider=MockNewsProvider(()),
+        llm_analyzer=analyzer,
+        cooldown_seconds=0,
+    )
+
+    payload = {
+        "price_change_pct": -0.68,
+        "signed_delta_qty": -12600.0,
+        "trade_direction": "вниз",
+    }
+    enriched = service.enrich_payload(
+        ticker="NGX6",
+        signal_type="confirmed_impulse_short",
+        payload=payload,
+        quality_score=0.9,
+    )
+
+    llm_res = enriched["llm_analysis"]
+    # Trade bias MUST NOT remain LONG! Guardrail forces NEUTRAL and WAIT_CONFIRMATION
+    assert llm_res["trade_bias"] == "NEUTRAL"
+    assert llm_res["suggested_action"] == "WAIT_CONFIRMATION"
+    assert "Конфликт модели" in llm_res["risk_factor"]
+
+
+def test_guardrail_corrects_hallucinated_short_on_long_orderflow():
+    """If the LLM returns SHORT on aggressive buying pressure, guardrail clamps it."""
+    analyzer = MockLlmAnalyzer(
+        analysis_to_return=LlmAnalysisResult(
+            has_catalyst=False,
+            catalyst_summary="Импульс",
+            reaction_type="MOMENTUM_FLOW",
+            trade_bias="SHORT",
+            suggested_action="BREAKOUT_FOLLOW",
+            risk_factor="Риск отката",
+        )
+    )
+    service = SignalLlmEnrichmentUseCase(
+        news_provider=MockNewsProvider(()),
+        llm_analyzer=analyzer,
+        cooldown_seconds=0,
+    )
+
+    payload = {
+        "price_change_pct": 0.85,
+        "signed_delta_qty": 8500.0,
+        "trade_direction": "вверх",
+    }
+    enriched = service.enrich_payload(
+        ticker="SBER",
+        signal_type="confirmed_impulse_long",
+        payload=payload,
+        quality_score=0.9,
+    )
+
+    llm_res = enriched["llm_analysis"]
+    assert llm_res["trade_bias"] == "NEUTRAL"
+    assert llm_res["suggested_action"] == "WAIT_CONFIRMATION"
+    assert "Конфликт модели" in llm_res["risk_factor"]
+
+
+def test_guardrail_damps_symmetric_volume_spike():
+    """Symmetric volume spike without confirmed price direction cannot have aggressive BUY_MOMENTUM."""
+    analyzer = MockLlmAnalyzer(
+        analysis_to_return=LlmAnalysisResult(
+            has_catalyst=False,
+            catalyst_summary="Всплеск объема",
+            reaction_type="MOMENTUM_FLOW",
+            trade_bias="LONG",
+            suggested_action="BUY_MOMENTUM",
+            risk_factor="Шум",
+        )
+    )
+    service = SignalLlmEnrichmentUseCase(
+        news_provider=MockNewsProvider(()),
+        llm_analyzer=analyzer,
+        cooldown_seconds=0,
+    )
+
+    payload = {
+        "window_lots": 10000.0,
+        "signed_delta_qty": 50.0,  # Negligible delta
+        "price_change_pct": 0.01,  # Negligible price move
+    }
+    enriched = service.enrich_payload(
+        ticker="GAZP",
+        signal_type="volume_spike",
+        payload=payload,
+        quality_score=0.9,
+    )
+
+    llm_res = enriched["llm_analysis"]
+    assert llm_res["trade_bias"] == "RANGE"
+    assert llm_res["suggested_action"] == "WAIT_CONFIRMATION"
+    assert "Направление всплеска объема еще не подтверждено" in llm_res["risk_factor"]
+
+
+def test_benchmark_note_resolution():
+    from tinvest_signal_engine.domain.signal_llm import resolve_benchmark_note
+
+    assert "Henry Hub" in resolve_benchmark_note("NGX6")
+    assert "Brent" in resolve_benchmark_note("BRF7")
+    assert "XAU/USD" in resolve_benchmark_note("GDZ6")
+    assert "USD/RUB" in resolve_benchmark_note("SiZ6")
+    assert resolve_benchmark_note("SBER") == ""
+
+

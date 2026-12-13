@@ -56,7 +56,10 @@ def main() -> None:
     metrics = PrometheusReliabilityMetrics()
     delivery_recovery_guard = DeliveryRecoveryGuard(
         policy=DeliveryFreshnessPolicy(
-            maximum_event_age_seconds=(settings.signal_delivery_max_event_age_seconds)
+            maximum_event_age_seconds=(settings.signal_delivery_max_event_age_seconds),
+            five_minute_pattern_max_event_age_seconds=(
+                settings.signal_delivery_five_minute_max_event_age_seconds
+            ),
         ),
         metrics=metrics,
         clock=utc_now,
@@ -82,6 +85,9 @@ def main() -> None:
         config_ack_sink=store,
         delivery_recovery_guard=delivery_recovery_guard,
         futures_curve=futures_curve,
+        checkpoint_interval_seconds=float(
+            os.getenv("DETECTOR_STATE_CHECKPOINT_INTERVAL_SECONDS", "15")
+        ),
     )
     publisher = KafkaSignalPublisher(settings)
     consumer = build_raw_consumer(settings)
@@ -118,7 +124,10 @@ def main() -> None:
     try:
         runtime.run()
     finally:
-        store.close()
+        try:
+            detector.flush_checkpoints()
+        finally:
+            store.close()
 
 
 if __name__ == "__main__":

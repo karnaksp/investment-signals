@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 def _pack_json(obj: Any) -> str:
     raw = json.dumps(obj, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
     if len(raw) > 100_000:
-        compressed = gzip.compress(raw, compresslevel=6)
+        compressed = gzip.compress(raw, compresslevel=1)
         return "gz:" + base64.b64encode(compressed).decode("ascii")
     return "js:" + raw.decode("utf-8")
 
@@ -84,7 +84,12 @@ def save_detector_redis_state(
     except ImportError:
         return
     try:
-        client = redis.Redis.from_url(redis_url, decode_responses=True)
+        client = redis.Redis.from_url(
+            redis_url,
+            decode_responses=True,
+            socket_connect_timeout=2.0,
+            socket_timeout=3.0,
+        )
         body = {"v": 1, "alerts": alerts, "windows": windows}
         client.set(FULL_STATE_KEY, _pack_json(body))
         client.set(LEGACY_ALERT_KEY, json.dumps(alerts, separators=(",", ":"), ensure_ascii=True))
