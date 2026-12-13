@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 1.3.0 - 2026-12-13
+
+- Добавлены 5-минутные институциональные паттерны (`bull_trap_short`,
+  `cross_metal_lead_lag`, `us_open_judas_swing`, `pdh_pdl_sweep`,
+  `trapped_aggressor_engulfing`, `fvg_displacement_retest`) и расширено окно
+  свежести доставки для 5-минутных паттернов (`SIGNAL_DELIVERY_FIVE_MINUTE_MAX_EVENT_AGE_SECONDS=600`).
+- Добавлен субботний Telegram-дашборд статистики сигналов за неделю
+  (`channel_performance_dashboard_job`, суббота 12:00 МСК) с PNG-карточкой
+  и оценкой по лучшему результату среди доступных горизонтов.
+- Улучшена устойчивость доставки в Telegram (10 с таймаут и быстрый failover
+  адресов, безопасное логирование ошибок), оркестрации Dagster и
+  переподключения `ingestor`.
+
 ## 1.2.0 - 2026-11-05
 
 - Ужесточены пороги Telegram-сигналов, в том числе для всплесков объёма
