@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import socket
 import threading
 import time
@@ -109,12 +110,18 @@ class _StreamSessionGuard:
         schedule: MarketSchedule,
         stale_after_seconds: int,
         clock: Callable[[], Any] = utc_now,
+        poll_interval_seconds: float = 1.0,
+        stop_grace_seconds: float = 15.0,
+        on_unresponsive_stop: Callable[[], None] | None = None,
     ) -> None:
         self._stream = stream
         self._tracker = tracker
         self._schedule = schedule
         self._stale_after_seconds = stale_after_seconds
         self._clock = clock
+        self._poll_interval_seconds = max(0.01, poll_interval_seconds)
+        self._stop_grace_seconds = max(0.01, stop_grace_seconds)
+        self._on_unresponsive_stop = on_unresponsive_stop or (lambda: os._exit(1))
         self._last_event_at = time.monotonic()
         self._stop = threading.Event()
         self._thread = threading.Thread(
@@ -134,13 +141,22 @@ class _StreamSessionGuard:
         self._stop.set()
         self._thread.join(timeout=5)
 
+    def _stop_stream_or_exit(self) -> None:
+        self._stream.stop()
+        if not self._stop.wait(self._stop_grace_seconds):
+            logger.critical(
+                "Market stream did not exit %.1fs after stop(); terminating process for clean restart",
+                self._stop_grace_seconds,
+            )
+            self._on_unresponsive_stop()
+
     def _watch(self) -> None:
-        while not self._stop.wait(1.0):
+        while not self._stop.wait(self._poll_interval_seconds):
             now = self._clock()
             if not self._schedule.is_collection_active(now):
                 self.reason_code = INGESTOR_SCHEDULED_SLEEP
                 logger.info("Collection window ended; stopping market stream")
-                self._stream.stop()
+                self._stop_stream_or_exit()
                 return
             if time.monotonic() - self._last_event_at <= self._stale_after_seconds:
                 continue
@@ -150,7 +166,7 @@ class _StreamSessionGuard:
                 "No market payload for %ss; forcing broker stream reconnect",
                 self._stale_after_seconds,
             )
-            self._stream.stop()
+            self._stop_stream_or_exit()
             return
 
 
