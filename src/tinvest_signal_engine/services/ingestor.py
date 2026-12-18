@@ -776,7 +776,7 @@ def main() -> None:
                                 market_event_at=normalized.source_time,
                             )
                             reconnecting = False
-                            logger.info(
+                            logger.debug(
                                 "raw_kafka_send event_id=%s instrument_id=%s event_type=%s",
                                 normalized.event_id,
                                 normalized.instrument_id,
@@ -796,6 +796,10 @@ def main() -> None:
                                 )
                                 reconnecting = True
                     finally:
+                        try:
+                            market_data_stream.stop()
+                        except Exception:
+                            logger.debug("Failed to stop market_data_stream cleanly", exc_info=True)
                         session_guard.close()
             except KeyboardInterrupt:
                 raise
