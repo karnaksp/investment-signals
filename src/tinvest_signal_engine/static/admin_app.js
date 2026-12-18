@@ -23,6 +23,8 @@
 
   const nav = [
     ["triage", "Triage", "TR"],
+    ["radar", "Компас", "RD"],
+    ["shadow", "Shadow Lab", "SH"],
     ["status", "Status", "ST"],
     ["signals", "Signals", "SG"],
     ["delivery", "Delivery", "DL"],
@@ -1533,6 +1535,77 @@
     view().innerHTML = `<div class="error">${esc(err.message || err)}</div>`;
   }
 
+  async function pageRadar() {
+    const data = await api("/admin/api/radar");
+    const r = data.regime;
+    const quotes = data.global_quotes || [];
+    const news = data.news || [];
+    const budget = data.llm_budget;
+    const feeds = data.feed_health || {};
+    const quoteRows = quotes.map((q) => `
+      <tr>
+        <td><b>${esc(q.label_ru || q.symbol)}</b></td>
+        <td><code>${esc(q.symbol)}</code></td>
+        <td>${n(q.price, 4)}</td>
+        <td>${q.change_pct == null ? "-" : (q.change_pct >= 0 ? "+" : "") + Number(q.change_pct).toFixed(2) + "%"}</td>
+      </tr>`).join("");
+    const newsRows = news.map((c) => `
+      <tr>
+        <td>${esc(c.category)}</td>
+        <td><b>${esc(c.impact_score)}</b></td>
+        <td>${esc(c.title)}</td>
+        <td><code>${esc((c.tickers || []).join(", "))}</code></td>
+        <td>${esc((c.sources || []).join(", "))}</td>
+      </tr>`).join("");
+    view().innerHTML = `
+      <div class="grid metrics">
+        ${miniMetric("Режим акций", r ? r.equity_regime : "-")}
+        ${miniMetric("Фаза MOEX", r ? r.session_phase : "-")}
+        ${miniMetric("Валюта", r ? r.fx_contour_regime : "-")}
+        ${miniMetric("LLM бюджет", budget ? `${budget.total_used}/${budget.daily_limit} (${budget.utilization_pct}%)` : "-")}
+      </div>
+      ${r && r.trading_guidance_ru ? `<section class="panel"><div class="panel-body">${esc(r.trading_guidance_ru)}</div></section>` : ""}
+      <div class="detail-grid">
+        <section class="panel">
+          <div class="panel-head"><h2>Глобальные котировки</h2></div>
+          <div class="panel-body"><table><thead><tr><th>Актив</th><th>Тикер</th><th>Цена</th><th>Δ%</th></tr></thead><tbody>${quoteRows || "<tr><td colspan='4' class='muted'>Нет данных</td></tr>"}</tbody></table></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Статус лент</h2></div>
+          <div class="panel-body"><pre class="json">${esc(JSON.stringify(feeds, null, 2))}</pre></div>
+        </section>
+      </div>
+      <section class="panel">
+        <div class="panel-head"><h2>Кластеры новостей (NewsHub Ring-Buffer)</h2></div>
+        <div class="panel-body"><table><thead><tr><th>Категория</th><th>Impact</th><th>Заголовок</th><th>Тикеры</th><th>Источники</th></tr></thead><tbody>${newsRows || "<tr><td colspan='5' class='muted'>Нет кластеров</td></tr>"}</tbody></table></div>
+      </section>
+    `;
+  }
+
+  async function pageShadow() {
+    const data = await api("/admin/api/shadow-lab");
+    const rows = (data.detectors || []).map((d) => `
+      <tr>
+        <td><code>${esc(d.signal_type)}</code></td>
+        <td>${esc(d.n)}</td>
+        <td>${n(d.positive_rate_pct, 1)}%</td>
+        <td>${Number(d.avg_return_bps || 0) >= 0 ? "+" : ""}${n(d.avg_return_bps, 2)} б.п.</td>
+        <td><b>${esc(d.gate_status || "SHADOW")}</b></td>
+      </tr>`).join("");
+    view().innerHTML = `
+      <div class="grid metrics">
+        ${miniMetric("Статус", data.status || "-")}
+        ${miniMetric("Окно (дней)", data.window_days || "-")}
+        ${miniMetric("Обновлено", data.audited_at ? shortTime(data.audited_at) : "-")}
+        ${miniMetric("Кандидаты", (data.detectors || []).length)}
+      </div>
+      <section class="panel">
+        <div class="panel-head"><h2>Shadow Lab — российские детекторы</h2></div>
+        <div class="panel-body"><table><thead><tr><th>Детектор</th><th>n</th><th>Win rate</th><th>Avg return (+30m)</th><th>Гейт</th></tr></thead><tbody>${rows || "<tr><td colspan='5' class='muted'>Ожидается первый авто-аудит (23:55 МСК)</td></tr>"}</tbody></table></div>
+      </section>
+    `;
+  }
+
   async function loadCurrent() {
     const r = route();
     const active = r.name === "signal" ? "signals" : r.name === "instrument" ? "instruments" : (
@@ -1545,6 +1618,8 @@
     }
     try {
       if (r.name === "signals") await pageSignals();
+      else if (r.name === "radar") await pageRadar();
+      else if (r.name === "shadow") await pageShadow();
       else if (r.name === "status") await pageStatus();
       else if (r.name === "delivery") await pageDelivery();
       else if (r.name === "calibration") await pageCalibration();

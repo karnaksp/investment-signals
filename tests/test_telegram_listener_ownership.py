@@ -16,6 +16,7 @@ class BootstrapFinished(Exception):
 @pytest.mark.parametrize("enabled", [True, False])
 def test_secondary_worker_can_disable_polling_without_disabling_delivery(monkeypatch, enabled):
     monkeypatch.setenv("TELEGRAM_COMMAND_LISTENER_ENABLED", str(enabled).lower())
+    monkeypatch.setenv("MARKET_NEWS_PULSE_ENABLED", "false")
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
     monkeypatch.setenv("GEMINI_ENABLED", "true")
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")

@@ -108,7 +108,11 @@ def main() -> None:
         logger.info("Trade Desk Copilot Telegram listener disabled for this worker")
 
     # Lightweight background daemon refreshing GlobalQuotes, NewsHub, and MarketRegime in Redis
-    if os.getenv("MARKET_NEWS_PULSE_ENABLED", "true").lower() in {"1", "true", "yes"}:
+    # Only the primary worker (listener owner) runs this loop to prevent duplicate polling.
+    if (
+        settings.telegram_command_listener_enabled
+        and os.getenv("MARKET_NEWS_PULSE_ENABLED", "true").lower() in {"1", "true", "yes"}
+    ):
         import threading
         import time as _time
 
