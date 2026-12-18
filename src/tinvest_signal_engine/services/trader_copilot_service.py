@@ -153,6 +153,60 @@ def build_copilot_use_case(*, api_key: str | None = None) -> TraderCopilotUseCas
     )
 
 
+def _render_zero_token_command(command: str) -> str:
+    """Serve instant Russian HTML market/health snapshots from Redis with 0 LLM tokens."""
+    from tinvest_signal_engine.adapters.news_hub import KEY_CLUSTERS_ZSET, RedisNewsHubStore
+    from tinvest_signal_engine.adapters.redis_llm_budget import RedisLlmBudgetStore
+    from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
+    from tinvest_signal_engine.domain.telegram_commands import (
+        format_calendar_command_html,
+        format_health_command_html,
+        format_metals_command_html,
+        format_rub_command_html,
+        format_shadow_command_html,
+        render_market_command_html,
+    )
+    from tinvest_signal_engine.services.market_pulse import build_redis_client
+    import json
+
+    rc = build_redis_client()
+    if rc is None:
+        return "<b>Сервис временно без Redis-кэша</b>\nПовторите команду через минуту."
+    regime_store = RedisMarketRegimeStore(rc)
+    regime = regime_store.load_regime()
+    quotes = regime_store.load_global_quotes()
+    if command == "/market":
+        return render_market_command_html(regime, quotes)
+    if command == "/metals":
+        return format_metals_command_html(quotes)
+    if command == "/rub":
+        return format_rub_command_html(regime, quotes)
+    if command == "/calendar":
+        return format_calendar_command_html(regime.calendar_events if regime else ())
+    if command == "/shadow":
+        raw = rc.get("shadow:audit:latest")
+        rows: list[dict[str, object]] = []
+        if raw:
+            try:
+                text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+                rows = list((json.loads(text) or {}).get("detectors") or [])
+            except Exception:
+                rows = []
+        return format_shadow_command_html(rows)
+    if command == "/health":
+        budget = RedisLlmBudgetStore(rc).snapshot()
+        news_hub = RedisNewsHubStore(rc)
+        feed_health = news_hub.load_feed_health()
+        news_count = int(rc.zcard(KEY_CLUSTERS_ZSET) or 0)
+        return format_health_command_html(
+            budget=budget,
+            feed_health=feed_health,
+            news_count=news_count,
+            regime=regime,
+        )
+    return "Неизвестная команда."
+
+
 def run_cli_query(query_text: str, *, ticker: str | None = None) -> None:
     use_case = build_copilot_use_case()
     query = TraderDeskQuery(query_text=query_text, ticker=ticker)
@@ -276,6 +330,17 @@ def run_telegram_listener(
                     user_name = user.get("username") or user.get("first_name") or "Трейдер"
 
                     # Determine if message is addressed to the bot
+                    from tinvest_signal_engine.domain.telegram_commands import (
+                        format_calendar_command_html,
+                        format_health_command_html,
+                        format_metals_command_html,
+                        format_rub_command_html,
+                        format_shadow_command_html,
+                        parse_zero_token_command,
+                        render_market_command_html,
+                    )
+
+                    zero_token_cmd = parse_zero_token_command(text)
                     is_direct_chat = chat_type == "private"
                     is_help_command = any(
                         text.startswith(cmd)
@@ -289,7 +354,26 @@ def run_telegram_listener(
                     is_reply_to_bot = bool(reply_to and bot_id is not None
                                            and reply_to.get("from", {}).get("id") == bot_id)
 
-                    if not (is_direct_chat or is_command or is_mention or is_reply_to_bot or is_help_command):
+                    if not (is_direct_chat or is_command or is_mention or is_reply_to_bot or is_help_command or zero_token_cmd):
+                        continue
+
+                    # Instant zero-token Telegram commands (bypass Gemini completely!)
+                    if zero_token_cmd is not None:
+                        reply_html = _render_zero_token_command(zero_token_cmd)
+                        z_payload: dict[str, Any] = {
+                            "chat_id": chat_id,
+                            "text": reply_html,
+                            "parse_mode": "HTML",
+                            "disable_web_page_preview": True,
+                            "reply_to_message_id": msg_id,
+                        }
+                        if thread_id is not None:
+                            z_payload["message_thread_id"] = thread_id
+                        send_command_reply(
+                            client,
+                            f"https://api.telegram.org/bot{token}/sendMessage",
+                            z_payload,
+                        )
                         continue
 
                     # Clean prefix/mention

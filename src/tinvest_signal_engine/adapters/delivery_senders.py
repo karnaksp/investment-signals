@@ -18,6 +18,7 @@ from tinvest_signal_engine.domain.reliable_processing import DeliveryTask
 from tinvest_signal_engine.domain.asset_positions import ASSET_REPORT_VERSION
 from tinvest_signal_engine.domain.daily_positions import REPORT_SIGNAL_TYPE
 from tinvest_signal_engine.domain.session_open import SESSION_SIGNAL_TYPES
+from tinvest_signal_engine.domain.signal_clustering import SignalClusterTracker
 from tinvest_signal_engine.models import TriggerSignal
 from tinvest_signal_engine.sinks import TelegramAlertSink, WebhookAlertSink
 
@@ -29,6 +30,7 @@ class ConfiguredDeliverySender:
     def __init__(self, settings: RuntimeSettings) -> None:
         self._notional_thresholds = DeliveryNotionalThresholds(settings)
         self._instruments_path = settings.instruments_path
+        self._cluster_tracker = SignalClusterTracker(window_seconds=60.0)
         self._webhook = WebhookAlertSink(settings.alert_webhook_url)
         self._telegram = TelegramAlertSink(
             bot_token=settings.telegram_bot_token,
@@ -74,6 +76,13 @@ class ConfiguredDeliverySender:
                                            chat_id=telegram._chat_id, message_thread_id=telegram._message_thread_id,
                                            payload=signal.payload)
                     else:
+                        ann = self._cluster_tracker.observe(
+                            ticker=signal.ticker,
+                            direction=str(signal.payload.get("direction") or signal.signal_type),
+                            at=signal.detected_at,
+                        )
+                        if ann is not None:
+                            signal.payload["cluster_annotation_ru"] = ann.badge_ru
                         telegram.send(signal)
                 finally:
                     telegram.close()

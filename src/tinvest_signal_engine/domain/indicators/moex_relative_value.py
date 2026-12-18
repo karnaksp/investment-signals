@@ -1,0 +1,129 @@
+"""MOEX dual-class (ordinary/preferred) and sector leader-follower shadow detectors."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+from statistics import fmean
+from typing import Literal, Sequence
+
+MOEX_RV_SIGNAL_TYPES: frozenset[str] = frozenset(
+    {
+        "dual_class_spread_dislocation_long_common",
+        "dual_class_spread_dislocation_long_pref",
+        "sector_leader_follower_lag_long",
+        "sector_leader_follower_lag_short",
+    }
+)
+
+DUAL_CLASS_PAIRS: tuple[tuple[str, str], ...] = (
+    ("SBER", "SBERP"),
+    ("TATN", "TATNP"),
+    ("SNGS", "SNGSP"),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class DualClassSpreadSignal:
+    signal_type: Literal[
+        "dual_class_spread_dislocation_long_common",
+        "dual_class_spread_dislocation_long_pref",
+    ]
+    common_ticker: str
+    pref_ticker: str
+    ratio: float
+    baseline_ratio: float
+    z_score: float
+
+
+def detect_dual_class_spread_dislocation(
+    *,
+    common_ticker: str,
+    pref_ticker: str,
+    common_price: float,
+    pref_price: float,
+    ratio_history: Sequence[float],
+    has_dividend_news: bool = False,
+    min_baseline_points: int = 30,
+    z_threshold: float = 2.6,
+) -> DualClassSpreadSignal | None:
+    """Detect abnormal ordinary/preferred spread without a dividend news catalyst."""
+    if has_dividend_news or common_price <= 0 or pref_price <= 0:
+        return None
+    if len(ratio_history) < min_baseline_points:
+        return None
+    ratio = common_price / pref_price
+    base = fmean(ratio_history)
+    std = math.sqrt(fmean((x - base) ** 2 for x in ratio_history))
+    if std <= 1e-6:
+        return None
+    z = (ratio - base) / std
+    if abs(z) < z_threshold:
+        return None
+    # ratio high -> common expensive relative to pref -> long pref; ratio low -> long common
+    sig_type: Literal[
+        "dual_class_spread_dislocation_long_common",
+        "dual_class_spread_dislocation_long_pref",
+    ] = (
+        "dual_class_spread_dislocation_long_pref"
+        if z > 0
+        else "dual_class_spread_dislocation_long_common"
+    )
+    return DualClassSpreadSignal(
+        signal_type=sig_type,
+        common_ticker=common_ticker,
+        pref_ticker=pref_ticker,
+        ratio=round(ratio, 5),
+        baseline_ratio=round(base, 5),
+        z_score=round(z, 2),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class SectorLeadLagSignal:
+    signal_type: Literal[
+        "sector_leader_follower_lag_long",
+        "sector_leader_follower_lag_short",
+    ]
+    leader_ticker: str
+    follower_ticker: str
+    leader_move_bps: float
+    follower_move_bps: float
+    lag_bps: float
+
+
+def detect_sector_leader_follower_lag(
+    *,
+    leader_ticker: str,
+    follower_ticker: str,
+    leader_move_bps: float,
+    follower_move_bps: float,
+    leader_volume_ratio: float,
+    min_leader_move_bps: float = 40.0,
+    min_volume_ratio: float = 1.6,
+    min_lag_bps: float = 28.0,
+) -> SectorLeadLagSignal | None:
+    if leader_volume_ratio < min_volume_ratio:
+        return None
+    if abs(leader_move_bps) < min_leader_move_bps:
+        return None
+    lag = leader_move_bps - follower_move_bps
+    if leader_move_bps > 0 and lag >= min_lag_bps and follower_move_bps <= leader_move_bps * 0.35:
+        return SectorLeadLagSignal(
+            signal_type="sector_leader_follower_lag_long",
+            leader_ticker=leader_ticker,
+            follower_ticker=follower_ticker,
+            leader_move_bps=round(leader_move_bps, 2),
+            follower_move_bps=round(follower_move_bps, 2),
+            lag_bps=round(lag, 2),
+        )
+    if leader_move_bps < 0 and lag <= -min_lag_bps and follower_move_bps >= leader_move_bps * 0.35:
+        return SectorLeadLagSignal(
+            signal_type="sector_leader_follower_lag_short",
+            leader_ticker=leader_ticker,
+            follower_ticker=follower_ticker,
+            leader_move_bps=round(leader_move_bps, 2),
+            follower_move_bps=round(follower_move_bps, 2),
+            lag_bps=round(lag, 2),
+        )
+    return None

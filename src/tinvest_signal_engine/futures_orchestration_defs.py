@@ -249,6 +249,57 @@ pre_us_check_schedule = ScheduleDefinition(
 )
 
 
+@op(
+    name="run_shadow_promotion_audit",
+    tags={"component": "shadow-lab"},
+    retry_policy=RetryPolicy(max_retries=1, delay=60),
+)
+def run_shadow_promotion_audit_op(context) -> None:
+    from tinvest_signal_engine.services.phase6_audit import run_shadow_promotion_audit
+
+    report = run_shadow_promotion_audit(days=14)
+    context.log.info("Shadow Lab audit evaluated=%s", len(report.get("detectors") or []))  # type: ignore[arg-type]
+
+
+@job(name="shadow_promotion_audit_job", tags={"dagster/max_runtime": "300"})
+def shadow_promotion_audit_job() -> None:
+    run_shadow_promotion_audit_op()
+
+
+shadow_promotion_audit_schedule = ScheduleDefinition(
+    name="shadow_promotion_audit",
+    job=shadow_promotion_audit_job,
+    cron_schedule="55 23 * * 1-5",
+    execution_timezone="Europe/Moscow",
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+
+
+@op(
+    name="run_stack_health_watchdog",
+    tags={"component": "watchdog"},
+)
+def run_stack_health_watchdog_op(context) -> None:
+    from tinvest_signal_engine.services.phase6_audit import run_stack_health_watchdog
+
+    snap = run_stack_health_watchdog()
+    context.log.info("Watchdog: %s", snap)
+
+
+@job(name="stack_health_watchdog_job", tags={"dagster/max_runtime": "120"})
+def stack_health_watchdog_job() -> None:
+    run_stack_health_watchdog_op()
+
+
+stack_health_watchdog_schedule = ScheduleDefinition(
+    name="stack_health_watchdog",
+    job=stack_health_watchdog_job,
+    cron_schedule="*/30 * * * *",
+    execution_timezone="Europe/Moscow",
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+
+
 defs = Definitions(
     jobs=[
         refresh_liquid_futures_universe_job,
@@ -259,6 +310,8 @@ defs = Definitions(
         db_hygiene_job,
         post_open_check_job,
         pre_us_check_job,
+        shadow_promotion_audit_job,
+        stack_health_watchdog_job,
     ],
     schedules=[
         nightly_futures_universe_schedule,
@@ -269,5 +322,7 @@ defs = Definitions(
         db_hygiene_schedule,
         post_open_check_schedule,
         pre_us_check_schedule,
+        shadow_promotion_audit_schedule,
+        stack_health_watchdog_schedule,
     ],
 )

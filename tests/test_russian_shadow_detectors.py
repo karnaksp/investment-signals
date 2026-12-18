@@ -1,0 +1,148 @@
+"""Unit tests for Phase 4 shadow-first Russian-market detectors."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from tinvest_signal_engine.domain.indicators.global_parity import (
+    detect_contour_premium_dislocation,
+    detect_global_commodity_lead_moex_lag,
+)
+from tinvest_signal_engine.domain.indicators.moex_relative_value import (
+    detect_dual_class_spread_dislocation,
+    detect_sector_leader_follower_lag,
+)
+from tinvest_signal_engine.domain.indicators.moex_session_patterns import (
+    detect_clearing_trap_rebound,
+    detect_evening_thin_dislocation,
+    detect_morning_open_gap_play,
+)
+from tinvest_signal_engine.domain.indicators.perpetual_basis import (
+    detect_perpetual_funding_extreme,
+    detect_spot_perp_basis_dislocation,
+)
+
+
+def test_global_parity_lead_lag_and_contour_premium() -> None:
+    sig = detect_global_commodity_lead_moex_lag(
+        global_symbol="GC=F",
+        moex_ticker="GD",
+        global_move_bps=45.0,
+        moex_move_bps=5.0,
+    )
+    assert sig is not None
+    assert sig.signal_type == "global_commodity_lead_moex_lag_long"
+    assert sig.lag_bps == 40.0
+
+    hist = [10.0 + (i % 5) for i in range(25)]
+    prem = detect_contour_premium_dislocation(
+        moex_ticker="GLDRUBF",
+        global_usd_price=3600.0,
+        usd_rub_rate=85.0,
+        unit_scale=31.1035,
+        moex_rub_price=(3600.0 * 85.0 / 31.1035) * 1.012,
+        premium_history_bps=hist,
+    )
+    assert prem is not None
+    assert prem.signal_type == "contour_premium_dislocation_short"
+
+
+def test_perpetual_funding_and_basis_dislocation() -> None:
+    hist = [6.0 + (i % 3) for i in range(20)]
+    sig = detect_perpetual_funding_extreme(
+        perp_ticker="USDRUBF",
+        annualized_funding_pct=28.0,
+        funding_history_pct=hist,
+    )
+    assert sig is not None
+    assert sig.signal_type == "perpetual_funding_extreme_short"
+
+    bhist = [5.0 + (i % 4) for i in range(25)]
+    bsig = detect_spot_perp_basis_dislocation(
+        perp_ticker="CNYRUBF",
+        perp_price=12.40,
+        spot_price=12.30,
+        basis_history_bps=bhist,
+    )
+    assert bsig is not None
+    assert bsig.signal_type == "spot_perp_basis_dislocation_short"
+
+
+def test_moex_relative_value_detectors() -> None:
+    ratio_hist = [1.005 + (i % 3) * 0.001 for i in range(35)]
+    # Suppressed when dividend news exists
+    assert (
+        detect_dual_class_spread_dislocation(
+            common_ticker="SBER",
+            pref_ticker="SBERP",
+            common_price=310.0,
+            pref_price=300.0,
+            ratio_history=ratio_hist,
+            has_dividend_news=True,
+        )
+        is None
+    )
+    sig = detect_dual_class_spread_dislocation(
+        common_ticker="SBER",
+        pref_ticker="SBERP",
+        common_price=310.0,
+        pref_price=300.0,
+        ratio_history=ratio_hist,
+    )
+    assert sig is not None
+    assert sig.signal_type == "dual_class_spread_dislocation_long_pref"
+
+    ll = detect_sector_leader_follower_lag(
+        leader_ticker="LKOH",
+        follower_ticker="ROSN",
+        leader_move_bps=65.0,
+        follower_move_bps=10.0,
+        leader_volume_ratio=2.1,
+    )
+    assert ll is not None
+    assert ll.signal_type == "sector_leader_follower_lag_long"
+
+
+def test_moex_session_patterns() -> None:
+    # 10:15 MSK = 07:15 UTC
+    gap = detect_morning_open_gap_play(
+        ticker="SBER",
+        at=datetime(2026, 12, 16, 7, 15, tzinfo=timezone.utc),
+        prev_main_close=300.0,
+        morning_price=303.0,
+        open_price=301.8,
+    )
+    assert gap is not None
+    assert gap.signal_type == "morning_open_gap_play_short"
+
+    # 21:00 MSK = 18:00 UTC
+    eve = detect_evening_thin_dislocation(
+        ticker="GAZP",
+        at=datetime(2026, 12, 16, 18, 0, tzinfo=timezone.utc),
+        main_session_vwap=150.0,
+        current_price=151.5,
+        has_tier1_news=False,
+    )
+    assert eve is not None
+    assert eve.signal_type == "evening_thin_dislocation_short"
+    assert (
+        detect_evening_thin_dislocation(
+            ticker="GAZP",
+            at=datetime(2026, 12, 16, 18, 0, tzinfo=timezone.utc),
+            main_session_vwap=150.0,
+            current_price=151.5,
+            has_tier1_news=True,
+        )
+        is None
+    )
+
+    # 14:05 MSK = 11:05 UTC
+    clr = detect_clearing_trap_rebound(
+        ticker="Si",
+        at=datetime(2026, 12, 16, 11, 5, tzinfo=timezone.utc),
+        pre_clearing_price=85000.0,
+        sweep_extreme=84650.0,
+        rebound_price=85020.0,
+    )
+    assert clr is not None
+    assert clr.signal_type == "clearing_trap_rebound_long"

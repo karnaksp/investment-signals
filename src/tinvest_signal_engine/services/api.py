@@ -2403,6 +2403,51 @@ def create_app() -> FastAPI:
             },
         )
 
+    @fastapi_app.get("/admin/api/radar", dependencies=[Depends(require_admin)])
+    def admin_radar() -> dict[str, Any]:
+        """Market Regime, Global Quotes, Calendar, and bounded NewsHub clusters."""
+        from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
+        from tinvest_signal_engine.adapters.redis_llm_budget import RedisLlmBudgetStore
+        from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
+        from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+        rc = build_redis_client()
+        if rc is None:
+            return {"status": "redis_unavailable", "regime": None, "global_quotes": [], "news": [], "llm_budget": None}
+        regime_store = RedisMarketRegimeStore(rc)
+        regime = regime_store.load_regime()
+        quotes = regime_store.load_global_quotes()
+        news_hub = RedisNewsHubStore(rc)
+        clusters = news_hub.recent_clusters(limit=25)
+        budget = RedisLlmBudgetStore(rc).snapshot()
+        return {
+            "status": "ok",
+            "regime": regime.to_dict() if regime else None,
+            "global_quotes": [q.to_dict() for q in quotes],
+            "news": [c.to_dict() for c in clusters],
+            "feed_health": news_hub.load_feed_health(),
+            "llm_budget": budget.to_dict(),
+        }
+
+    @fastapi_app.get("/admin/api/shadow-lab", dependencies=[Depends(require_admin)])
+    def admin_shadow_lab() -> dict[str, Any]:
+        """Latest Shadow Lab evaluation summary for Russian-market candidate detectors."""
+        import json as _json
+        from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+        rc = build_redis_client()
+        if rc is None:
+            return {"status": "redis_unavailable", "detectors": []}
+        raw = rc.get("shadow:audit:latest")
+        if not raw:
+            return {"status": "empty", "detectors": []}
+        try:
+            text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+            data = _json.loads(text)
+            return {"status": "ok", **data}
+        except Exception:
+            return {"status": "error", "detectors": []}
+
     return fastapi_app
 
 

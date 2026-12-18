@@ -72,6 +72,7 @@ _SERVICE_SECRET_NAMES: dict[str, frozenset[str]] = {
             "TELEGRAM_COMMAND_MESSAGE_THREAD_ID",
             "GEMINI_API_KEY",
             "POSTGRES_PASSWORD",
+            "REDIS_URL",
             "TELEGRAM_BOT_TOKEN",
             "TELEGRAM_CHAT_ID",
             "TELEGRAM_MESSAGE_THREAD_ID",

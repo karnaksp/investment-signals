@@ -161,6 +161,14 @@ def build_redis_client() -> Any | None:
     host = (os.getenv("REDIS_HOST") or "redis").strip()
     port = int(os.getenv("REDIS_PORT") or "6379")
     url = (os.getenv("REDIS_URL") or "").strip()
+    if not url:
+        url_file = (os.getenv("REDIS_URL_FILE") or "").strip()
+        if url_file:
+            try:
+                from pathlib import Path
+                url = Path(url_file).read_text(encoding="utf-8").strip()
+            except Exception:
+                url = ""
     try:
         if url:
             client = redis.from_url(url, socket_connect_timeout=2.0, socket_timeout=2.0)
