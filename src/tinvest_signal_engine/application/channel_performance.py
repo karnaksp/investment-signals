@@ -12,7 +12,7 @@ from tinvest_signal_engine.domain.channel_performance import (
     ChannelPerformanceReport,
     SignalOutcomeObservation,
     build_channel_performance_report,
-    compute_best_horizon_return_pct,
+    compute_best_horizon_outcome,
     resolve_signal_direction,
 )
 
@@ -35,6 +35,7 @@ class DeliveredSignalCandidate:
 class ForwardPriceWindow:
     entry_price: float | None
     horizon_prices: tuple[float, ...]
+    horizon_points: tuple[tuple[int, float], ...] = ()
 
 
 class DeliveredSignalSource(Protocol):
@@ -131,13 +132,19 @@ class GenerateChannelPerformanceReport:
             )
             if window.entry_price is None:
                 continue
-            best_pct = compute_best_horizon_return_pct(
+            points = (
+                window.horizon_points
+                if window.horizon_points
+                else tuple(zip(self._horizons_seconds, window.horizon_prices))
+            )
+            outcome = compute_best_horizon_outcome(
                 direction=direction,
                 entry_price=window.entry_price,
-                horizon_prices=window.horizon_prices,
+                horizon_prices=points,
             )
-            if best_pct is None:
+            if outcome is None:
                 continue
+            best_pct, best_horizon_seconds = outcome
             observations.append(
                 SignalOutcomeObservation(
                     signal_id=candidate.signal_id,
@@ -148,6 +155,7 @@ class GenerateChannelPerformanceReport:
                     detected_at=candidate.detected_at,
                     entry_price=window.entry_price,
                     best_return_pct=best_pct,
+                    best_horizon_seconds=best_horizon_seconds,
                 )
             )
         return observations

@@ -226,6 +226,7 @@ def extract_price_window_from_bars(
         return ForwardPriceWindow(entry_price=None, horizon_prices=())
 
     horizon_prices: list[float] = []
+    horizon_points: list[tuple[int, float]] = []
     for horizon in horizons_seconds:
         target = sig_utc + timedelta(seconds=horizon)
         if target.astimezone(_MSK).date() != sig_day:
@@ -236,8 +237,11 @@ def extract_price_window_from_bars(
             if sig_utc < ts <= target and (target - ts).total_seconds() <= 300
         ]
         if candidates:
-            horizon_prices.append(candidates[-1])
+            p = candidates[-1]
+            horizon_prices.append(p)
+            horizon_points.append((horizon, p))
     return ForwardPriceWindow(
         entry_price=entry_price,
         horizon_prices=tuple(horizon_prices),
+        horizon_points=tuple(horizon_points),
     )

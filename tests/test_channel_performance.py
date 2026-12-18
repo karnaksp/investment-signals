@@ -148,6 +148,8 @@ def test_generate_report_falls_back_to_30d_and_renders_png_without_horizons() ->
     assert report.total_return_pct == pytest.approx(6.36)
     assert report.best_signal is not None
     assert report.best_signal.ticker == "SMLT"
+    assert report.median_realization_minutes == pytest.approx(5.0)
+    assert len(report.by_horizon) >= 2
     assert len(published) == 1
 
     png = render_channel_performance_png(report)

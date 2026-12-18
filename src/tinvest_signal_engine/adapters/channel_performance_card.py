@@ -54,6 +54,14 @@ def _format_period_ru(start: date, end: date) -> str:
     return f"{_format_date_ru(start)} – {_format_date_ru(end)} {end.year}"
 
 
+def _format_duration_ru(minutes: float) -> str:
+    total_mins = max(1, round(minutes))
+    if total_mins < 60:
+        return f"{total_mins} мин"
+    hours, mins = divmod(total_mins, 60)
+    return f"{hours} ч {mins} мин" if mins else f"{hours} ч"
+
+
 def _font(size: int, bold: bool = False, mono: bool = False):
     from PIL import ImageFont
 
@@ -161,6 +169,99 @@ def _draw_equity_sparkline(base, box: tuple[int, int, int, int], values: tuple[f
     base.alpha_composite(overlay)
 
 
+def _catmull_rom_spline(points: list[tuple[float, float]], steps: int = 18) -> list[tuple[float, float]]:
+    """Interpolate a smooth curve passing through all control points."""
+    if len(points) < 3:
+        return points
+    ext = [points[0]] + points + [points[-1]]
+    smooth: list[tuple[float, float]] = []
+    for i in range(1, len(ext) - 2):
+        p0, p1, p2, p3 = ext[i - 1], ext[i], ext[i + 1], ext[i + 2]
+        for s in range(steps):
+            t = s / steps
+            t2, t3 = t * t, t * t * t
+            x = 0.5 * (
+                (2 * p1[0])
+                + (-p0[0] + p2[0]) * t
+                + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2
+                + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3
+            )
+            y = 0.5 * (
+                (2 * p1[1])
+                + (-p0[1] + p2[1]) * t
+                + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2
+                + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3
+            )
+            smooth.append((x, y))
+    smooth.append(points[-1])
+    return smooth
+
+
+def _draw_horizon_distribution_card(canvas, box: tuple[int, int, int, int], buckets, *, scale: int) -> None:
+    """Draw a smooth area curve of total return across realization time buckets."""
+    from PIL import Image, ImageDraw
+
+    _draw_shadow_card(canvas, box, radius=20 * scale)
+    x0, y0, x1, y1 = box
+    pad_x = 54 * scale
+    plot_x0 = x0 + pad_x
+    plot_x1 = x1 - pad_x
+    plot_y0 = y0 + 52 * scale
+    plot_y1 = y1 - 76 * scale
+    plot_h = plot_y1 - plot_y0
+
+    vals = [b.total_return_pct for b in buckets]
+    vmin = min(0.0, min(vals))
+    vmax = max(vals)
+    span = max(vmax - vmin, 1.0)
+    zero_y = plot_y1 - ((0.0 - vmin) / span) * plot_h
+
+    d = ImageDraw.Draw(canvas)
+    # Subtle horizontal grid lines
+    for frac in (0.25, 0.5, 0.75, 1.0):
+        gy = plot_y1 - frac * plot_h
+        d.line((plot_x0, gy, plot_x1, gy), fill=(241, 245, 249, 255), width=2)
+    d.line((plot_x0, zero_y, plot_x1, zero_y), fill=(203, 213, 225, 255), width=2)
+
+    n = len(buckets)
+    pts: list[tuple[float, float]] = []
+    for idx, b in enumerate(buckets):
+        px = plot_x0 + (idx / max(1, n - 1)) * (plot_x1 - plot_x0)
+        py = plot_y1 - ((b.total_return_pct - vmin) / span) * plot_h
+        pts.append((px, py))
+
+    smooth = _catmull_rom_spline(pts, steps=20)
+    overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    poly = [(smooth[0][0], zero_y)] + smooth + [(smooth[-1][0], zero_y)]
+    od.polygon(poly, fill=(16, 185, 129, 36))
+    od.line(smooth, fill=_GREEN + (255,), width=6, joint="curve")
+    canvas.alpha_composite(overlay)
+
+    d = ImageDraw.Draw(canvas)
+    f_val = _font(21 * scale, True)
+    f_axis = _font(22 * scale, True)
+    f_cnt = _font(18 * scale, False)
+
+    max_val = max(vals)
+    for idx, (b, (px, py)) in enumerate(zip(buckets, pts)):
+        dot_col = _GREEN_DARK if b.total_return_pct >= 0 else _RED
+        r = 10 * scale if b.total_return_pct == max_val else 7 * scale
+        d.ellipse((px - r - 3, py - r - 3, px + r + 3, py + r + 3), fill=(255, 255, 255, 255))
+        d.ellipse((px - r, py - r, px + r, py + r), fill=dot_col + (255,))
+
+        # Label value above point (avoid clutter: highlight non-trivial values or all spaced nicely)
+        anchor_mode = "ma" if idx == 0 else ("ra" if idx == n - 1 else "mm")
+        lbl_x = px if idx not in (0, n - 1) else (px + 4 * scale if idx == 0 else px + 14 * scale)
+        lbl_y = max(y0 + 16 * scale, py - 24 * scale)
+        val_txt = f"{b.total_return_pct:+.1f}%"
+        d.text((lbl_x, lbl_y), val_txt, anchor="mb" if idx not in (0, n - 1) else ("lb" if idx == 0 else "rb"), font=f_val, fill=dot_col)
+
+        # X-axis label + signal count underneath
+        d.text((px, plot_y1 + 14 * scale), b.label, anchor="ma", font=f_axis, fill=_INK)
+        d.text((px, plot_y1 + 42 * scale), f"{b.total_count} шт.", anchor="ma", font=f_cnt, fill=_MUTED)
+
+
 def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
     """Render a 2x-supersampled fintech PNG dashboard adapted for mobile screens."""
     from PIL import Image, ImageDraw
@@ -249,10 +350,11 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
             fill=_SUBTLE,
         )
 
-    # Two secondary cards
+    # Three secondary cards
     y += hero_h + 24 * S
-    card_w = (W - 2 * M - 24 * S) // 2
-    card_h = 156 * S
+    gap = 18 * S
+    card_w = (W - 2 * M - 2 * gap) // 3
+    card_h = 152 * S
 
     best_val = f"{report.best_signal.best_return_pct:+.2f}%" if report.best_signal else "—"
     best_sub = (
@@ -261,23 +363,34 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
         else "нет данных"
     )
     avg_neg_str = (
-        f"ср. просадка {report.avg_negative_return_pct:+.2f}%"
+        f"просадка {report.avg_negative_return_pct:+.2f}%"
         if report.negative_count > 0
-        else "все сигналы в плюсе"
+        else "все в плюсе"
     )
+    dur_val = _format_duration_ru(report.median_realization_minutes) if report.median_realization_minutes > 0 else "—"
     sec_cards = (
         ("Лучший сигнал", best_val, best_sub, _GREEN_DARK),
         ("Средний плюс", f"{report.avg_positive_return_pct:+.2f}%", avg_neg_str, _ACCENT),
+        ("Время реализации", dur_val, f"медиана · {report.total_evaluated} шт.", _INK),
     )
     for idx, (lbl, val, sub, col) in enumerate(sec_cards):
-        cx = M + idx * (card_w + 24 * S)
+        cx = M + idx * (card_w + gap)
         _draw_shadow_card(canvas, (cx, y, cx + card_w, y + card_h), radius=20 * S)
         d = ImageDraw.Draw(canvas)
-        d.text((cx + 28 * S, y + 22 * S), lbl, font=f_label, fill=_MUTED)
-        d.text((cx + 28 * S, y + 58 * S), val, font=_font(44 * S, True), fill=col)
-        d.text((cx + 28 * S, y + 114 * S), sub, font=f_small, fill=_MUTED)
+        d.text((cx + 22 * S, y + 22 * S), lbl, font=_font(22 * S, False), fill=_MUTED)
+        d.text((cx + 22 * S, y + 58 * S), val, font=_font(36 * S, True), fill=col)
+        d.text((cx + 22 * S, y + 112 * S), sub, font=_font(20 * S, False), fill=_MUTED)
 
     y += card_h + 34 * S
+
+    # Realization time vs return curve
+    if len(report.by_horizon) >= 2:
+        d.text((M, y), "Доходность по времени реализации", font=f_sec, fill=_INK)
+        y += 46 * S
+        chart_h = 260 * S
+        _draw_horizon_distribution_card(canvas, (M, y, W - M, y + chart_h), report.by_horizon, scale=S)
+        d = ImageDraw.Draw(canvas)
+        y += chart_h + 34 * S
 
     # Top signals with ticker pills and proportional progress bars
     if report.top_signals:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
+from statistics import median
 from typing import Any, Sequence
 
 
@@ -84,19 +85,19 @@ def resolve_signal_direction(
     return None
 
 
-def compute_best_horizon_return_pct(
+def compute_best_horizon_outcome(
     *,
     direction: str,
     entry_price: float,
-    horizon_prices: Sequence[float],
-) -> float | None:
-    """Return the maximum directional percentage return across available horizons."""
+    horizon_prices: Sequence[tuple[int, float]],
+) -> tuple[float, int] | None:
+    """Return (max directional return pct, horizon_seconds) across available horizons."""
     if entry_price <= 0 or not horizon_prices:
         return None
     if direction not in {"long", "short"}:
         raise ValueError(f"Unsupported direction: {direction}")
-    best: float | None = None
-    for price in horizon_prices:
+    best: tuple[float, int] | None = None
+    for horizon_seconds, price in horizon_prices:
         if price <= 0:
             continue
         pct = (
@@ -104,9 +105,24 @@ def compute_best_horizon_return_pct(
             if direction == "long"
             else (entry_price - price) / entry_price * 100.0
         )
-        if best is None or pct > best:
-            best = pct
+        if best is None or pct > best[0]:
+            best = (pct, horizon_seconds)
     return best
+
+
+def compute_best_horizon_return_pct(
+    *,
+    direction: str,
+    entry_price: float,
+    horizon_prices: Sequence[float],
+) -> float | None:
+    """Return the maximum directional percentage return across available horizons."""
+    outcome = compute_best_horizon_outcome(
+        direction=direction,
+        entry_price=entry_price,
+        horizon_prices=tuple((0, price) for price in horizon_prices),
+    )
+    return outcome[0] if outcome is not None else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +135,7 @@ class SignalOutcomeObservation:
     detected_at: datetime
     entry_price: float
     best_return_pct: float
+    best_horizon_seconds: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,6 +152,16 @@ class SignalTypeSummary:
 
 
 @dataclass(frozen=True, slots=True)
+class HorizonBucketSummary:
+    horizon_seconds: int
+    label: str
+    total_count: int
+    positive_count: int
+    total_return_pct: float
+    avg_return_pct: float
+
+
+@dataclass(frozen=True, slots=True)
 class ChannelPerformanceReport:
     period_start: date
     period_end: date
@@ -144,7 +171,9 @@ class ChannelPerformanceReport:
     total_return_pct: float
     avg_positive_return_pct: float
     avg_negative_return_pct: float
+    median_realization_minutes: float
     equity_curve: tuple[float, ...]
+    by_horizon: tuple[HorizonBucketSummary, ...]
     best_signal: SignalOutcomeObservation | None
     top_signals: tuple[SignalOutcomeObservation, ...]
     by_type: tuple[SignalTypeSummary, ...]
@@ -179,6 +208,14 @@ def build_channel_performance_report(
         if negative_count
         else 0.0
     )
+    realization_minutes = [
+        obs.best_horizon_seconds / 60.0
+        for obs in observations
+        if obs.best_horizon_seconds > 0
+    ]
+    median_realization_minutes = (
+        float(median(realization_minutes)) if realization_minutes else 0.0
+    )
     chronological = sorted(observations, key=lambda item: item.detected_at)
     curve: list[float] = [0.0]
     running = 0.0
@@ -207,6 +244,31 @@ def build_channel_performance_report(
         )
     type_rows.sort(key=lambda row: (row.total_return_pct, row.positive_count, row.total_count), reverse=True)
 
+    horizon_groups: dict[int, list[SignalOutcomeObservation]] = {}
+    for obs in observations:
+        if obs.best_horizon_seconds > 0:
+            horizon_groups.setdefault(obs.best_horizon_seconds, []).append(obs)
+    by_horizon: list[HorizonBucketSummary] = []
+    for sec in EVALUATION_HORIZONS_SECONDS:
+        items = horizon_groups.get(sec, [])
+        if not items and not horizon_groups:
+            continue
+        mins = sec // 60
+        lbl = f"{mins}м" if mins < 60 else f"{mins // 60}ч"
+        cnt = len(items)
+        pos_cnt = sum(1 for x in items if x.best_return_pct > 0)
+        tot_ret = sum(x.best_return_pct for x in items)
+        by_horizon.append(
+            HorizonBucketSummary(
+                horizon_seconds=sec,
+                label=lbl,
+                total_count=cnt,
+                positive_count=pos_cnt,
+                total_return_pct=tot_ret,
+                avg_return_pct=(tot_ret / cnt) if cnt else 0.0,
+            )
+        )
+
     return ChannelPerformanceReport(
         period_start=period_start,
         period_end=period_end,
@@ -216,7 +278,9 @@ def build_channel_performance_report(
         total_return_pct=total_return_pct,
         avg_positive_return_pct=avg_positive_return_pct,
         avg_negative_return_pct=avg_negative_return_pct,
+        median_realization_minutes=median_realization_minutes,
         equity_curve=tuple(curve),
+        by_horizon=tuple(by_horizon),
         best_signal=best_signal,
         top_signals=top_signals,
         by_type=tuple(type_rows[:type_limit]),
