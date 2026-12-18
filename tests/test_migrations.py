@@ -162,6 +162,7 @@ def test_core_migration_directories_are_utf8_and_sequential() -> None:
                 112,
                 113,
                 114,
+                115,
             ),
         ),
         "clickhouse": (

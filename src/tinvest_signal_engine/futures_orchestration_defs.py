@@ -165,6 +165,38 @@ channel_performance_dashboard_schedule = ScheduleDefinition(
 )
 
 
+@op(
+    name="run_db_hygiene",
+    tags={"component": "db-hygiene"},
+    retry_policy=RetryPolicy(max_retries=1, delay=120),
+)
+def run_db_hygiene_op(context) -> None:
+    from tinvest_signal_engine.services.db_hygiene import run_once as run_db_hygiene
+
+    report = run_db_hygiene()
+    context.log.info(
+        "DB hygiene: obs=%s events=%s deliveries=%s vacuumed=%s",
+        report.purged_observations,
+        report.purged_processed_events,
+        report.purged_deliveries,
+        ",".join(report.vacuumed_tables),
+    )
+
+
+@job(name="db_hygiene_job", tags={"dagster/max_runtime": "600"})
+def db_hygiene_job() -> None:
+    run_db_hygiene_op()
+
+
+db_hygiene_schedule = ScheduleDefinition(
+    name="db_hygiene",
+    job=db_hygiene_job,
+    cron_schedule="15 2 * * *",
+    execution_timezone="Europe/Moscow",
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+
+
 defs = Definitions(
     jobs=[
         refresh_liquid_futures_universe_job,
@@ -172,6 +204,7 @@ defs = Definitions(
         ruble_daily_positions_job,
         premarket_briefing_job,
         channel_performance_dashboard_job,
+        db_hygiene_job,
     ],
     schedules=[
         nightly_futures_universe_schedule,
@@ -179,5 +212,6 @@ defs = Definitions(
         ruble_daily_positions_schedule,
         premarket_briefing_schedule,
         channel_performance_dashboard_schedule,
+        db_hygiene_schedule,
     ],
 )

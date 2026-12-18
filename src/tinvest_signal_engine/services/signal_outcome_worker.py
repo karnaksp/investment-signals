@@ -88,6 +88,10 @@ def main() -> None:
     )
     batch_size = _env_int("SIGNAL_OUTCOME_WORKER_BATCH_SIZE", 100)
     poll_seconds = _env_float("SIGNAL_OUTCOME_WORKER_POLL_SECONDS", 5.0)
+    max_idle_poll_seconds = _env_float(
+        "SIGNAL_OUTCOME_WORKER_MAX_IDLE_POLL_SECONDS",
+        60.0,
+    )
     start_reliability_metrics_server(settings.metrics_listen_port)
     metrics = PrometheusReliabilityMetrics()
     health = WorkerHealthTracker(
@@ -113,6 +117,7 @@ def main() -> None:
             worker,
             batch_size=batch_size,
             poll_seconds=poll_seconds,
+            max_idle_poll_seconds=max_idle_poll_seconds,
             stop_event=stop_event,
             metrics=metrics,
             health=health,
@@ -124,6 +129,7 @@ def run_worker_loop(
     *,
     batch_size: int,
     poll_seconds: float,
+    max_idle_poll_seconds: float = 60.0,
     stop_event: Event,
     metrics: DependencyRecoveryMetrics | None = None,
     backoff: BoundedExponentialBackoff = BoundedExponentialBackoff(),
@@ -136,6 +142,9 @@ def run_worker_loop(
     recovery_metrics = metrics or NoopDependencyRecoveryMetrics()
     health_reporter = health or NoopWorkerHealthReporter()
     consecutive_failures = 0
+    consecutive_idle = 0
+    base_poll = max(0.0, float(poll_seconds))
+    idle_cap = max(base_poll, float(max_idle_poll_seconds))
     while not stop_event.is_set():
         health_reporter.heartbeat()
         try:
@@ -145,6 +154,7 @@ def run_worker_loop(
             )
         except TransientClickHouseError as error:
             consecutive_failures += 1
+            consecutive_idle = 0
             health_reporter.failed(error.reason_code)
             if wait_for_dependency(
                 worker="signal_outcome_worker",
@@ -171,6 +181,7 @@ def run_worker_loop(
         consecutive_failures = 0
         health_reporter.succeeded(force=bool(result.scanned))
         if result.scanned:
+            consecutive_idle = 0
             logger.info(
                 "Processed signal outcome batch",
                 extra={
@@ -180,8 +191,10 @@ def run_worker_loop(
                     "reason_counts": dict(result.reason_counts),
                 },
             )
-        if result.scanned == 0:
-            stop_event.wait(poll_seconds)
+        else:
+            consecutive_idle += 1
+            wait_seconds = min(idle_cap, base_poll * (2 ** min(consecutive_idle - 1, 4)))
+            stop_event.wait(wait_seconds)
 
 
 def outcome_policy_from_env() -> DirectionalOutcomePolicy:
