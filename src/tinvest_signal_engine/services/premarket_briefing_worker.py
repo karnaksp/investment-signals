@@ -1,54 +1,130 @@
-"""Pre-Market Briefing service ('Утренний компас сессии')."""
+"""Pre-Market Briefing service ('Утренний компас сессии') built from real live data."""
 
 from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
 import logging
-import sys
+import os
 
+from tinvest_signal_engine.adapters.global_quotes import YahooGlobalQuotesAdapter
+from tinvest_signal_engine.adapters.moex_calendar import MoexCalendarAdapter
 from tinvest_signal_engine.adapters.news_provider import RssNewsProvider
 from tinvest_signal_engine.adapters.signal_llm_factory import get_global_llm_service
+from tinvest_signal_engine.domain.market_regime import GlobalQuote
 from tinvest_signal_engine.domain.signal_llm import (
+    NewsArticle,
     PreMarketBriefingContext,
     format_premarket_briefing_html,
 )
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_TRACKED_EQUITIES: tuple[str, ...] = (
+    "SBER", "GAZP", "LKOH", "ROSN", "NVTK", "PLZL", "GMKN", "T", "YDEX", "VTBR", "TATN", "MOEX",
+)
+
+
+def _format_quote_line(quote: GlobalQuote | None, fallback: str) -> str:
+    if quote is None:
+        return fallback
+    if quote.change_pct is not None:
+        return f"{quote.label_ru}: {quote.price:.2f} ({quote.change_pct:+.2f}%)"
+    return f"{quote.label_ru}: {quote.price:.2f}"
+
+
+def _load_overnight_news() -> tuple[NewsArticle, ...]:
+    """Read from bounded Redis NewsHub first; fallback to multi-source RSS."""
+    try:
+        from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
+        from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+        client = build_redis_client()
+        if client is not None:
+            hub = RedisNewsHubStore(client)
+            clusters = hub.recent_clusters(limit=10)
+            if clusters:
+                return tuple(
+                    NewsArticle(
+                        title=c.title,
+                        summary=c.summary,
+                        source=", ".join(c.sources),
+                        published_at=c.published_at.isoformat(),
+                    )
+                    for c in clusters
+                )
+    except Exception as exc:
+        logger.debug("NewsHub unavailable for premarket briefing: %s", exc)
+
+    provider = RssNewsProvider(
+        rss_urls=(
+            "https://1prime.ru/export/rss2/index.xml",
+            "https://www.cbr.ru/rss/eventrss",
+            "https://www.interfax.ru/rss.asp",
+        )
+    )
+    try:
+        return provider.get_recent_news("IMOEX", max_age_hours=16, limit=6)
+    finally:
+        provider.close()
+
 
 def build_premarket_context(
     *,
     trading_date: str | None = None,
-    brent_price: float = 73.5,
-    brent_change_pct: float = -0.4,
-    gold_price: float = 2680.0,
-    gold_change_pct: float = +0.3,
-    asia_sentiment: str = "Азия торгуется разнонаправленно (Nikkei +0.2%, Hang Seng -0.5%)",
-    us_futures_sentiment: str = "Фьючерсы на S&P 500 около нуля (+0.1%)",
+    quotes: tuple[GlobalQuote, ...] | None = None,
 ) -> PreMarketBriefingContext:
+    """Assemble pre-market briefing strictly from real quotes, calendar, and news."""
     now = datetime.now(tz=timezone.utc)
     date_str = trading_date or now.strftime("%Y-%m-%d")
 
-    news_provider = RssNewsProvider()
-    overnight_news = news_provider.get_recent_news("IMOEX", max_age_hours=16, limit=5)
+    if quotes is None:
+        quote_adapter = YahooGlobalQuotesAdapter()
+        try:
+            quotes = quote_adapter.fetch_quotes()
+        finally:
+            quote_adapter.close()
 
-    corporate_events = (
-        "Сбербанк — публикация сокращенных финансовых результатов по РСБУ за прошлый месяц",
-        "Т-Технологии (ТКС) — заседание совета директоров по дивидендной политике",
-        "Роснефть — закрытие реестра под промежуточные дивиденды через 3 торговых дня",
-    )
-    macro_events = (
-        "19:00 МСК — Оценка недельной инфляции (Росстат)",
-        "16:30 МСК — Данные по первичным заявкам на пособия по безработице в США",
-    )
+    by_symbol = {q.symbol: q for q in quotes}
+    brent = by_symbol.get("BZ=F")
+    gold = by_symbol.get("GC=F")
+    hsi = by_symbol.get("^HSI")
+    n225 = by_symbol.get("^N225")
+    es = by_symbol.get("ES=F")
+
+    asia_parts = [
+        _format_quote_line(n225, "") if n225 else "",
+        _format_quote_line(hsi, "") if hsi else "",
+    ]
+    asia_sentiment = "; ".join(p for p in asia_parts if p) or "Данные по Азии временно недоступны"
+    us_futures_sentiment = _format_quote_line(es, "Данные по фьючерсам США временно недоступны")
+
+    overnight_news = _load_overnight_news()
+
+    calendar_adapter = MoexCalendarAdapter(tracked_tickers=DEFAULT_TRACKED_EQUITIES)
+    try:
+        cal_events = calendar_adapter.fetch_events(at=now)
+    finally:
+        calendar_adapter.close()
+
+    today_str = now.date().isoformat()
+    corporate_events = tuple(
+        f"{ev.event_date}: {ev.title_ru}"
+        for ev in cal_events
+        if ev.category == "DIVIDEND"
+    )[:6]
+    macro_events = tuple(
+        (f"{ev.time_msk} МСК — " if ev.time_msk else f"{ev.event_date} — ") + ev.title_ru
+        for ev in cal_events
+        if ev.category in {"CBR", "ROSSTAT", "TAX", "MACRO"} and ev.event_date >= today_str
+    )[:6]
 
     return PreMarketBriefingContext(
         trading_date=date_str,
-        brent_price=brent_price,
-        brent_change_pct=brent_change_pct,
-        gold_price=gold_price,
-        gold_change_pct=gold_change_pct,
+        brent_price=round(brent.price, 2) if brent else None,
+        brent_change_pct=round(brent.change_pct, 2) if (brent and brent.change_pct is not None) else None,
+        gold_price=round(gold.price, 2) if gold else None,
+        gold_change_pct=round(gold.change_pct, 2) if (gold and gold.change_pct is not None) else None,
         asia_sentiment=asia_sentiment,
         us_futures_sentiment=us_futures_sentiment,
         overnight_news=overnight_news,
@@ -58,18 +134,41 @@ def build_premarket_context(
 
 
 def run_premarket_briefing(*, preview: bool = False, send: bool = False) -> str | None:
-    llm_service = get_global_llm_service()
-    if not llm_service:
-        logger.error("LLM service is not configured (check GEMINI_API_KEY)")
-        return None
-
     context = build_premarket_context()
-    result = llm_service.generate_premarket_briefing(context)
-    if not result:
-        logger.error("Failed to generate pre-market briefing from LLM")
-        return None
+    llm_service = get_global_llm_service()
+    html_content: str | None = None
 
-    html_content = format_premarket_briefing_html(result)
+    if llm_service:
+        result = llm_service.generate_premarket_briefing(context)
+        if result:
+            html_content = format_premarket_briefing_html(result)
+        else:
+            logger.warning("LLM briefing failed; falling back to deterministic summary")
+
+    if not html_content:
+        # Deterministic zero-token fallback so briefing never fails silently
+        lines = [f"<b>Утренний обзор сессии · {context.trading_date}</b>"]
+        if context.brent_price is not None:
+            chg = f" ({context.brent_change_pct:+.2f}%)" if context.brent_change_pct is not None else ""
+            lines.append(f"• <b>Brent:</b> {context.brent_price:.2f}{chg}")
+        if context.gold_price is not None:
+            chg = f" ({context.gold_change_pct:+.2f}%)" if context.gold_change_pct is not None else ""
+            lines.append(f"• <b>Золото:</b> {context.gold_price:.2f}{chg}")
+        lines.append(f"• <b>Азия:</b> {context.asia_sentiment}")
+        lines.append(f"• <b>Фьючерсы США:</b> {context.us_futures_sentiment}")
+        if context.corporate_events:
+            lines.append("\n<b>Корпоративные события:</b>")
+            for ev in context.corporate_events:
+                lines.append(f"• {ev}")
+        if context.macro_events:
+            lines.append("\n<b>Макрокалендарь:</b>")
+            for ev in context.macro_events:
+                lines.append(f"• {ev}")
+        if context.overnight_news:
+            lines.append("\n<b>Ночной фон:</b>")
+            for n in context.overnight_news[:4]:
+                lines.append(f"• {n.title}")
+        html_content = "\n".join(lines)
 
     if preview or not send:
         print("=== ПРЕМАРКЕТ-БРИФИНГ ===")
@@ -80,7 +179,6 @@ def run_premarket_briefing(*, preview: bool = False, send: bool = False) -> str 
         from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
         from tinvest_signal_engine.config import load_secret
         from tinvest_signal_engine.sinks import TelegramAlertSink
-        import os
 
         token = os.getenv("TELEGRAM_BOT_TOKEN") or load_secret("TELEGRAM_BOT_TOKEN", service_name="delivery_worker")
         chat_id = os.getenv("TELEGRAM_CHAT_ID") or load_secret("TELEGRAM_CHAT_ID", service_name="delivery_worker")

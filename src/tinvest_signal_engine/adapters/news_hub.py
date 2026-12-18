@@ -1,0 +1,285 @@
+"""Zero-bloat multi-source Russian financial NewsHub backed by bounded Redis ring-buffer."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+import json
+import logging
+import time
+from typing import Any, Sequence
+import xml.etree.ElementTree as ET
+
+import httpx
+
+from tinvest_signal_engine.application.signal_llm import NewsProviderPort
+from tinvest_signal_engine.domain.news_intelligence import (
+    NewsCluster,
+    NewsEventCategory,
+    classify_news_item,
+    merge_news_clusters,
+)
+from tinvest_signal_engine.domain.signal_llm import NewsArticle
+
+logger = logging.getLogger(__name__)
+
+# Verified HTTP 200 Russian financial/macro RSS feeds from live VM check (2026-12-18).
+DEFAULT_NEWS_FEEDS: tuple[tuple[str, str], ...] = (
+    ("Prime", "https://1prime.ru/export/rss2/index.xml"),
+    ("Interfax", "https://www.interfax.ru/rss.asp"),
+    ("TASS", "https://tass.ru/rss/v2.xml"),
+    ("Kommersant", "https://www.kommersant.ru/RSS/section-economics.xml"),
+    ("Finam", "https://www.finam.ru/analysis/conews/rsspoint/"),
+    ("CBR", "https://www.cbr.ru/rss/eventrss"),
+)
+
+KEY_CLUSTERS_ZSET = "news:clusters:zset"
+KEY_CLUSTER_HASH = "news:clusters:data"
+KEY_FEED_HEALTH = "news:feeds:health"
+KEY_BREAKING_SENT = "news:breaking:sent"
+MAX_CLUSTERS = 500
+CLUSTER_TTL_SECONDS = 86_400  # 24h
+TICKER_LIST_MAX = 10
+TICKER_TTL_SECONDS = 43_200  # 12h
+
+
+class RedisNewsHubStore(NewsProviderPort):
+    """Stores deduplicated news clusters in a bounded Redis ring-buffer (< 5 MB)."""
+
+    def __init__(self, client: Any) -> None:
+        self._client = client
+
+    def upsert_cluster(self, cluster: NewsCluster) -> NewsCluster:
+        if cluster.category == NewsEventCategory.NOISE:
+            return cluster
+        raw_existing = self._client.hget(KEY_CLUSTER_HASH, cluster.cluster_id)
+        if raw_existing:
+            try:
+                text = (
+                    raw_existing.decode("utf-8")
+                    if isinstance(raw_existing, (bytes, bytearray))
+                    else str(raw_existing)
+                )
+                existing = NewsCluster.from_dict(json.loads(text))
+                cluster = merge_news_clusters(existing, cluster)
+            except Exception:
+                pass
+
+        score = cluster.published_at.timestamp()
+        encoded = json.dumps(cluster.to_dict(), ensure_ascii=False)
+        pipe = self._client.pipeline()
+        pipe.hset(KEY_CLUSTER_HASH, cluster.cluster_id, encoded)
+        pipe.zadd(KEY_CLUSTERS_ZSET, {cluster.cluster_id: score})
+        pipe.expire(KEY_CLUSTERS_ZSET, CLUSTER_TTL_SECONDS)
+        pipe.expire(KEY_CLUSTER_HASH, CLUSTER_TTL_SECONDS)
+        for ticker in cluster.tickers:
+            tkey = f"news:ticker:{ticker}"
+            pipe.zadd(tkey, {cluster.cluster_id: score})
+            pipe.zremrangebyrank(tkey, 0, -(TICKER_LIST_MAX + 1))
+            pipe.expire(tkey, TICKER_TTL_SECONDS)
+        pipe.execute()
+        self._trim_ring_buffer()
+        return cluster
+
+    def _trim_ring_buffer(self) -> None:
+        total = int(self._client.zcard(KEY_CLUSTERS_ZSET) or 0)
+        if total <= MAX_CLUSTERS:
+            return
+        overflow = self._client.zrange(KEY_CLUSTERS_ZSET, 0, total - MAX_CLUSTERS - 1)
+        if overflow:
+            pipe = self._client.pipeline()
+            pipe.zrem(KEY_CLUSTERS_ZSET, *overflow)
+            pipe.hdel(KEY_CLUSTER_HASH, *overflow)
+            pipe.execute()
+
+    def recent_clusters(
+        self, *, limit: int = 20, min_impact: int = 0
+    ) -> tuple[NewsCluster, ...]:
+        ids = self._client.zrevrange(KEY_CLUSTERS_ZSET, 0, max(limit * 2, 40) - 1) or []
+        if not ids:
+            return ()
+        raw_values = self._client.hmget(KEY_CLUSTER_HASH, ids) or []
+        out: list[NewsCluster] = []
+        for raw in raw_values:
+            if not raw:
+                continue
+            try:
+                text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+                cluster = NewsCluster.from_dict(json.loads(text))
+                if cluster.impact_score >= min_impact:
+                    out.append(cluster)
+                    if len(out) >= limit:
+                        break
+            except Exception:
+                continue
+        return tuple(out)
+
+    def get_recent_news(
+        self,
+        ticker: str,
+        *,
+        max_age_hours: int = 4,
+        limit: int = 5,
+        payload: dict[str, Any] | None = None,
+    ) -> tuple[NewsArticle, ...]:
+        clean = (ticker or "").upper().strip()
+        if not clean:
+            return ()
+        keys = [clean]
+        if len(clean) >= 4:
+            keys.append(clean[:2])
+        min_ts = time.time() - (max_age_hours * 3600)
+        candidate_ids: list[Any] = []
+        for k in keys:
+            ids = self._client.zrevrangebyscore(
+                f"news:ticker:{k}", "+inf", min_ts, start=0, num=limit
+            ) or []
+            candidate_ids.extend(ids)
+        if not candidate_ids:
+            return ()
+        seen: set[Any] = set()
+        unique_ids = [i for i in candidate_ids if not (i in seen or seen.add(i))][:limit]
+        raw_values = self._client.hmget(KEY_CLUSTER_HASH, unique_ids) or []
+        articles: list[NewsArticle] = []
+        for raw in raw_values:
+            if not raw:
+                continue
+            try:
+                text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+                c = NewsCluster.from_dict(json.loads(text))
+                articles.append(
+                    NewsArticle(
+                        title=c.title,
+                        summary=c.summary,
+                        source=", ".join(c.sources),
+                        url=c.url,
+                        published_at=c.published_at.isoformat(),
+                        ticker=clean,
+                    )
+                )
+            except Exception:
+                continue
+        return tuple(articles)
+
+    def save_feed_health(self, status: dict[str, str]) -> None:
+        self._client.set(KEY_FEED_HEALTH, json.dumps(status, ensure_ascii=False), ex=3600)
+
+    def load_feed_health(self) -> dict[str, str]:
+        raw = self._client.get(KEY_FEED_HEALTH)
+        if not raw:
+            return {}
+        try:
+            text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+            data = json.loads(text)
+            return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+
+class MultiSourceNewsPoller:
+    """Polls verified RSS feeds with ETag/If-Modified-Since and per-feed circuit breakers."""
+
+    def __init__(
+        self,
+        *,
+        store: RedisNewsHubStore,
+        feeds: Sequence[tuple[str, str]] = DEFAULT_NEWS_FEEDS,
+        timeout_seconds: float = 4.0,
+        failure_backoff_seconds: float = 180.0,
+        client: httpx.Client | None = None,
+    ) -> None:
+        self._store = store
+        self._feeds = tuple(feeds)
+        self._backoff = failure_backoff_seconds
+        self._client = client or httpx.Client(
+            timeout=timeout_seconds,
+            headers={"User-Agent": "Mozilla/5.0"},
+            follow_redirects=True,
+            trust_env=False,
+        )
+        self._etags: dict[str, str] = {}
+        self._last_modified: dict[str, str] = {}
+        self._skip_until: dict[str, float] = {}
+        self._failures: dict[str, int] = {}
+
+    def close(self) -> None:
+        try:
+            self._client.close()
+        except Exception:
+            pass
+
+    def poll_once(self) -> tuple[NewsCluster, ...]:
+        now_mono = time.monotonic()
+        health: dict[str, str] = {}
+        high_impact: list[NewsCluster] = []
+
+        for name, url in self._feeds:
+            if now_mono < self._skip_until.get(name, 0.0):
+                health[name] = "backoff"
+                continue
+            headers: dict[str, str] = {}
+            if name in self._etags:
+                headers["If-None-Match"] = self._etags[name]
+            if name in self._last_modified:
+                headers["If-Modified-Since"] = self._last_modified[name]
+            try:
+                resp = self._client.get(url, headers=headers)
+                if resp.status_code == 304:
+                    health[name] = "ok_304"
+                    self._failures.pop(name, None)
+                    continue
+                if resp.status_code != 200:
+                    raise RuntimeError(f"HTTP {resp.status_code}")
+                if resp.headers.get("ETag"):
+                    self._etags[name] = resp.headers["ETag"]
+                if resp.headers.get("Last-Modified"):
+                    self._last_modified[name] = resp.headers["Last-Modified"]
+                clusters = self._parse_feed(name, resp.content)
+                for cluster in clusters:
+                    merged = self._store.upsert_cluster(cluster)
+                    if merged.impact_score >= 80:
+                        high_impact.append(merged)
+                self._failures.pop(name, None)
+                self._skip_until.pop(name, None)
+                health[name] = f"ok:{len(clusters)}"
+            except Exception as exc:
+                fails = self._failures.get(name, 0) + 1
+                self._failures[name] = fails
+                delay = min(1800.0, self._backoff * (2 ** min(fails - 1, 3)))
+                self._skip_until[name] = now_mono + delay
+                health[name] = f"err:{type(exc).__name__}"
+                logger.debug("News feed %s error: %s", name, exc)
+
+        self._store.save_feed_health(health)
+        return tuple(high_impact)
+
+    def _parse_feed(self, source: str, content: bytes) -> list[NewsCluster]:
+        try:
+            root = ET.fromstring(content)
+        except Exception:
+            return []
+        clusters: list[NewsCluster] = []
+        for item in root.findall(".//item")[:20]:
+            title = (item.findtext("title") or "").strip()
+            if not title:
+                continue
+            desc = (item.findtext("description") or "").strip()
+            link = (item.findtext("link") or "").strip()
+            pub_raw = (item.findtext("pubDate") or "").strip()
+            pub_dt = datetime.now(tz=timezone.utc)
+            if pub_raw:
+                try:
+                    parsed = parsedate_to_datetime(pub_raw)
+                    pub_dt = parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+                except Exception:
+                    pass
+            cluster = classify_news_item(
+                title=title,
+                summary=desc,
+                source=source,
+                url=link,
+                published_at=pub_dt,
+            )
+            if cluster.category != NewsEventCategory.NOISE:
+                clusters.append(cluster)
+        return clusters

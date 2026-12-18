@@ -197,6 +197,58 @@ db_hygiene_schedule = ScheduleDefinition(
 )
 
 
+@op(
+    name="post_open_intraday_check",
+    tags={"component": "intraday-pulse"},
+    retry_policy=RetryPolicy(max_retries=1, delay=30),
+)
+def post_open_intraday_check_op(context) -> None:
+    from tinvest_signal_engine.services.intraday_pulse_check import run_intraday_check
+
+    sent = run_intraday_check(label="Структура открытия · 10:15 МСК", send=True)
+    context.log.info("Post-open check sent=%s", sent is not None)
+
+
+@job(name="post_open_check_job", tags={"dagster/max_runtime": "180"})
+def post_open_check_job() -> None:
+    post_open_intraday_check_op()
+
+
+post_open_check_schedule = ScheduleDefinition(
+    name="post_open_check",
+    job=post_open_check_job,
+    cron_schedule="15 10 * * 1-5",
+    execution_timezone="Europe/Moscow",
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+
+
+@op(
+    name="pre_us_intraday_check",
+    tags={"component": "intraday-pulse"},
+    retry_policy=RetryPolicy(max_retries=1, delay=30),
+)
+def pre_us_intraday_check_op(context) -> None:
+    from tinvest_signal_engine.services.intraday_pulse_check import run_intraday_check
+
+    sent = run_intraday_check(label="Перед открытием США · 16:15 МСК", send=True)
+    context.log.info("Pre-US check sent=%s", sent is not None)
+
+
+@job(name="pre_us_check_job", tags={"dagster/max_runtime": "180"})
+def pre_us_check_job() -> None:
+    pre_us_intraday_check_op()
+
+
+pre_us_check_schedule = ScheduleDefinition(
+    name="pre_us_check",
+    job=pre_us_check_job,
+    cron_schedule="15 16 * * 1-5",
+    execution_timezone="Europe/Moscow",
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+
+
 defs = Definitions(
     jobs=[
         refresh_liquid_futures_universe_job,
@@ -205,6 +257,8 @@ defs = Definitions(
         premarket_briefing_job,
         channel_performance_dashboard_job,
         db_hygiene_job,
+        post_open_check_job,
+        pre_us_check_job,
     ],
     schedules=[
         nightly_futures_universe_schedule,
@@ -213,5 +267,7 @@ defs = Definitions(
         premarket_briefing_schedule,
         channel_performance_dashboard_schedule,
         db_hygiene_schedule,
+        post_open_check_schedule,
+        pre_us_check_schedule,
     ],
 )

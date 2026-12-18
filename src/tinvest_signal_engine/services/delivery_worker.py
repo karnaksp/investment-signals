@@ -107,6 +107,48 @@ def main() -> None:
     elif not settings.telegram_command_listener_enabled:
         logger.info("Trade Desk Copilot Telegram listener disabled for this worker")
 
+    # Lightweight background daemon refreshing GlobalQuotes, NewsHub, and MarketRegime in Redis
+    if os.getenv("MARKET_NEWS_PULSE_ENABLED", "true").lower() in {"1", "true", "yes"}:
+        import threading
+        import time as _time
+
+        def _run_market_news_pulse() -> None:
+            from tinvest_signal_engine.adapters.news_hub import (
+                MultiSourceNewsPoller,
+                RedisNewsHubStore,
+            )
+            from tinvest_signal_engine.services.market_pulse import (
+                build_redis_client,
+                refresh_market_regime_once,
+            )
+
+            next_news_at = 0.0
+            poller: MultiSourceNewsPoller | None = None
+            while True:
+                try:
+                    refresh_market_regime_once()
+                except Exception as exc:
+                    logger.debug("Market regime pulse error: %s", exc)
+                if _time.monotonic() >= next_news_at:
+                    try:
+                        if poller is None:
+                            rc = build_redis_client()
+                            if rc is not None:
+                                poller = MultiSourceNewsPoller(store=RedisNewsHubStore(rc))
+                        if poller is not None:
+                            poller.poll_once()
+                    except Exception as exc:
+                        logger.debug("NewsHub pulse error: %s", exc)
+                    next_news_at = _time.monotonic() + 90.0
+                _time.sleep(60.0)
+
+        threading.Thread(
+            target=_run_market_news_pulse,
+            name="market-news-pulse",
+            daemon=True,
+        ).start()
+        logger.info("Started lightweight market-news-pulse background thread")
+
     queue = connect_delivery_queue(settings)
     sender = ConfiguredDeliverySender(settings)
     worker = DurableDeliveryWorker(

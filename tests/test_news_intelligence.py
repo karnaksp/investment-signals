@@ -1,0 +1,91 @@
+"""Unit tests for Phase 3 News Intelligence, deduplication, and LLM budget governor."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from tinvest_signal_engine.adapters.redis_llm_budget import InMemoryLlmBudgetStore
+from tinvest_signal_engine.domain.llm_budget import LlmBudgetPolicy, build_llm_cache_key
+from tinvest_signal_engine.domain.news_intelligence import (
+    NewsEventCategory,
+    build_deterministic_signal_analysis,
+    classify_news_item,
+    is_news_relevant_deterministic,
+    merge_news_clusters,
+)
+from tinvest_signal_engine.domain.signal_llm import LlmSignalContext
+
+
+def test_classify_news_detects_cbr_dividends_and_filters_noise() -> None:
+    cbr = classify_news_item(
+        title="Банк России сохранил ключевую ставку на уровне 18%",
+        source="Interfax",
+    )
+    assert cbr.category == NewsEventCategory.CBR_RATE_FX
+    assert cbr.impact_score >= 80
+
+    div = classify_news_item(
+        title="Совет директоров Сбербанка рекомендовал рекордные дивиденды",
+        source="TASS",
+    )
+    assert div.category == NewsEventCategory.DIVIDENDS
+    assert "SBER" in div.tickers
+    assert div.sentiment == "POSITIVE"
+
+    noise = classify_news_item(title="Гороскоп на завтра для всех знаков", source="Blog")
+    assert noise.category == NewsEventCategory.NOISE
+    assert noise.impact_score == 0
+
+
+def test_merge_clusters_boosts_cross_source_confirmation() -> None:
+    a = classify_news_item(title="Лукойл одобрил дивиденды за полугодие", source="Prime")
+    b = classify_news_item(title="Лукойл одобрил дивиденды за полугодие", source="Interfax")
+    assert a.cluster_id == b.cluster_id
+    merged = merge_news_clusters(a, b)
+    assert len(merged.sources) == 2
+    assert merged.impact_score >= a.impact_score + 10 or merged.impact_score == 100
+
+
+def test_deterministic_gatekeeper_and_fallback_card() -> None:
+    assert is_news_relevant_deterministic("SBER", "Сбербанк утвердил дивиденды")
+    assert not is_news_relevant_deterministic("SBER", "Гороскоп на неделю")
+    assert is_news_relevant_deterministic("GD", "ЦБ РФ изменил ключевую ставку")
+
+    ctx = LlmSignalContext(
+        ticker="SRZ6",
+        signal_type="bull_trap_short",
+        price_change_pct=-0.6,
+        volume_ratio=2.3,
+        market_regime="Боковик · Основная сессия",
+    )
+    result = build_deterministic_signal_analysis(ctx, reason="daily_budget_exhausted")
+    assert result.trade_bias == "SHORT"
+    assert result.tokens_used == 0
+    assert "deterministic" in result.model_used
+
+
+def test_llm_budget_enforces_feature_and_total_quotas() -> None:
+    policy = LlmBudgetPolicy(
+        daily_total_tokens=10_000,
+        quotas_pct={"signal_enrichment": 50, "copilot": 20},
+    )
+    store = InMemoryLlmBudgetStore(
+        policy=policy,
+        clock=lambda: datetime(2026, 12, 19, 10, 0, tzinfo=timezone.utc),
+    )
+    assert store.allow(feature="signal_enrichment", estimated_tokens=2000)
+    store.record_usage(feature="signal_enrichment", tokens_used=4500)
+    assert not store.allow(feature="signal_enrichment", estimated_tokens=1000)
+    # Copilot still has its own quota!
+    assert store.allow(feature="copilot", estimated_tokens=1500)
+    snap = store.snapshot()
+    assert snap.total_used == 4500
+    assert snap.remaining == 5500
+
+    k1 = build_llm_cache_key(
+        ticker="SBER", signal_type="price_jump", direction="up", regime="RANGE", news_titles=("A", "B")
+    )
+    k2 = build_llm_cache_key(
+        ticker="sber", signal_type="PRICE_JUMP", direction="UP", regime="RANGE", news_titles=("B", "A")
+    )
+    assert k1 == k2

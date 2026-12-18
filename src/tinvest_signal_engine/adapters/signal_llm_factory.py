@@ -64,8 +64,42 @@ def create_llm_enrichment_service(
 
     rss_provider = RssNewsProvider(rss_urls=rss_urls)
     payload_provider = PayloadNewsProvider()
+    providers: list[Any] = [payload_provider]
+    budget_store: Any | None = None
+    regime_provider = None
+
+    try:
+        from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
+        from tinvest_signal_engine.adapters.redis_llm_budget import RedisLlmBudgetStore
+        from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
+        from tinvest_signal_engine.domain.llm_budget import LlmBudgetPolicy
+        from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+        redis_client = build_redis_client()
+        if redis_client is not None:
+            providers.append(RedisNewsHubStore(redis_client))
+            daily_limit = int(os.getenv("LLM_DAILY_TOKEN_BUDGET") or "150000")
+            budget_store = RedisLlmBudgetStore(
+                redis_client,
+                policy=LlmBudgetPolicy(daily_total_tokens=daily_limit),
+            )
+            regime_store = RedisMarketRegimeStore(redis_client)
+
+            def _read_regime() -> str:
+                snap = regime_store.load_regime()
+                if snap is None:
+                    return ""
+                if snap.trading_guidance_ru:
+                    return f"{snap.compact_badge_ru} — {snap.trading_guidance_ru}"
+                return snap.compact_badge_ru
+
+            regime_provider = _read_regime
+    except Exception as exc:
+        logger.debug("Redis LLM helpers unavailable; falling back to RSS: %s", exc)
+
     google_news_provider = GoogleNewsProvider()
-    composite_news = CompositeNewsProvider([payload_provider, google_news_provider, rss_provider])
+    providers.extend([google_news_provider, rss_provider])
+    composite_news = CompositeNewsProvider(providers)
 
     use_case = SignalLlmEnrichmentUseCase(
         news_provider=composite_news,
@@ -73,9 +107,17 @@ def create_llm_enrichment_service(
         enabled=True,
         min_quality_score=min_quality_score,
         cooldown_seconds=cooldown_seconds,
+        use_llm_news_gatekeeper=False,
+        budget_store=budget_store,
+        market_regime_provider=regime_provider,
     )
 
-    logger.info("Initialized Gemini LLM signal enrichment service (%s / %s)", gatekeeper_model, analyzer_model)
+    logger.info(
+        "Initialized Gemini LLM signal enrichment service (%s / %s, zero-token-gate=True, budget=%s)",
+        eff_gatekeeper,
+        eff_analyzer,
+        budget_store is not None,
+    )
     return use_case
 
 

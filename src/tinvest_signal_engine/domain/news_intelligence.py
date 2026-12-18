@@ -1,0 +1,323 @@
+"""Deterministic zero-token Russian financial news intelligence & fallback card builder."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from enum import Enum
+import hashlib
+import re
+
+from tinvest_signal_engine.domain.signal_llm import LlmAnalysisResult, LlmSignalContext
+
+
+class NewsEventCategory(str, Enum):
+    DIVIDENDS = "DIVIDENDS"
+    EARNINGS_RSBU_IFRS = "EARNINGS_RSBU_IFRS"
+    SANCTIONS_GEO = "SANCTIONS_GEO"
+    CBR_RATE_FX = "CBR_RATE_FX"
+    OPEC_ENERGY = "OPEC_ENERGY"
+    GLOBAL_METALS = "GLOBAL_METALS"
+    TAX_REGULATION = "TAX_REGULATION"
+    M_AND_A_SPO = "M_AND_A_SPO"
+    ACCIDENT_OUTAGE = "ACCIDENT_OUTAGE"
+    GENERAL_MARKET = "GENERAL_MARKET"
+    NOISE = "NOISE"
+
+
+@dataclass(frozen=True, slots=True)
+class NewsCluster:
+    """Deduplicated news cluster stored in bounded Redis ring-buffer."""
+
+    cluster_id: str
+    title: str
+    summary: str
+    published_at: datetime
+    category: NewsEventCategory
+    sentiment: str  # POSITIVE | NEGATIVE | MIXED | NEUTRAL
+    impact_score: int  # 0..100
+    tickers: tuple[str, ...]
+    sources: tuple[str, ...]
+    url: str = ""
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "cluster_id": self.cluster_id,
+            "title": self.title,
+            "summary": self.summary,
+            "published_at": self.published_at.isoformat(),
+            "category": self.category.value,
+            "sentiment": self.sentiment,
+            "impact_score": self.impact_score,
+            "tickers": list(self.tickers),
+            "sources": list(self.sources),
+            "url": self.url,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, object]) -> NewsCluster:
+        return cls(
+            cluster_id=str(data["cluster_id"]),
+            title=str(data["title"]),
+            summary=str(data.get("summary") or ""),
+            published_at=datetime.fromisoformat(str(data["published_at"])),
+            category=NewsEventCategory(str(data.get("category") or "GENERAL_MARKET")),
+            sentiment=str(data.get("sentiment") or "NEUTRAL"),
+            impact_score=int(data.get("impact_score") or 0),  # type: ignore[arg-type]
+            tickers=tuple(str(x) for x in (data.get("tickers") or ())),  # type: ignore[union-attr]
+            sources=tuple(str(x) for x in (data.get("sources") or ())),  # type: ignore[union-attr]
+            url=str(data.get("url") or ""),
+        )
+
+
+# Entity graph for MOEX equities, prefs, futures prefixes, commodities, and macro actors.
+ENTITY_TICKER_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "SBER": ("сбербанк", "сбер", "sber", "греф"),
+    "GAZP": ("газпром", "gazp", "миллер"),
+    "LKOH": ("лукойл", "lkoh"),
+    "ROSN": ("роснефт", "rosn", "сечин"),
+    "NVTK": ("новатэк", "новэтек", "nvtk", "спг"),
+    "GMKN": ("норникел", "норильск", "gmkn", "никел", "палладий"),
+    "VTBR": ("втб", "vtbr", "костин"),
+    "T": ("т-технолог", "т-банк", "ткс", "tcsg"),
+    "YDEX": ("яндекс", "ydex", "yndx"),
+    "MGNT": ("магнит", "mgnt"),
+    "TATN": ("татнефт", "tatn"),
+    "SNGS": ("сургутнефтегаз", "sngs"),
+    "PLZL": ("полюс", "plzl", "золотодобыч"),
+    "ALRS": ("алрос", "alrs", "алмаз"),
+    "MOEX": ("мосбирж", "московск бирж", "moex"),
+    "AFLT": ("аэрофлот", "aflt"),
+    "MTSS": ("мтс", "mtss"),
+    "CHMF": ("северсталь", "chmf"),
+    "NLMK": ("нлмк", "nlmk"),
+    "MAGN": ("ммк", "magn"),
+    "RUAL": ("русал", "rual", "алюминий"),
+    "OZON": ("ozon", "озон"),
+    "GD": ("золот", "xau", "gold", "comex"),
+    "SV": ("серебр", "xag", "silver"),
+    "PT": ("платин", "platinum"),
+    "PD": ("паллади", "palladium"),
+    "BR": ("brent", "нефт", "опек", "opec"),
+    "NG": ("henry hub", "природн газ", "nymex", "eia"),
+    "SI": ("доллар", "usd/rub", "валютн", "экспортер"),
+    "CR": ("юан", "cny/rub", "китай"),
+    "IMOEX": ("имоекс", "imoex", "индекс мосбирж", "российск акци", "рынок акций рф"),
+}
+
+_CATEGORY_RULES: tuple[tuple[NewsEventCategory, int, tuple[str, ...]], ...] = (
+    (NewsEventCategory.CBR_RATE_FX, 78, ("ключев ставк", "банк россии", "цб рф", "набиуллин", "курс рубл", "валютн интервенц", "минфин")),
+    (NewsEventCategory.SANCTIONS_GEO, 76, ("санкц", "ofac", "ограничен", "эмбарго", "пошлин", "переговор", "перемири", "геополит")),
+    (NewsEventCategory.DIVIDENDS, 72, ("дивиденд", "отсечк", "выплат", "совет директор", "реестр акционер")),
+    (NewsEventCategory.EARNINGS_RSBU_IFRS, 68, ("рсбу", "мсфо", "чист прибыл", "выручк", "ebitda", "квартальн отчет", "финансов результат")),
+    (NewsEventCategory.TAX_REGULATION, 66, ("налог", "ндпи", "акциз", "тариф", "регулирован", "фас", "господдержк")),
+    (NewsEventCategory.M_AND_A_SPO, 65, ("выкуп", "байбэк", "buyback", "spo", "ipo", "сделк", "поглощен", "делистинг", "реорганизац")),
+    (NewsEventCategory.ACCIDENT_OUTAGE, 70, ("авари", "пожар", "остановк", "простой", "форс-мажор", "взрыв", "нпз")),
+    (NewsEventCategory.OPEC_ENERGY, 64, ("опек", "opec", "добыч нефт", "brent", "запасы нефти", "henry hub", "eia", "спг")),
+    (NewsEventCategory.GLOBAL_METALS, 62, ("золот", "серебр", "платин", "паллади", "comex", "lme", "shfe", "фьючерс на металл")),
+)
+
+_NOISE_KEYWORDS: tuple[str, ...] = (
+    "гороскоп", "погод", "футбол", "хоккей", "сериал", "актер", "мошенник",
+    "кибермошен", "дтп", "убийств", "порно", "аферист", "скидк", "промокод",
+    "дипфейк", "криминал", "лотере", "турист",
+)
+
+_POSITIVE_WORDS: tuple[str, ...] = (
+    "вырос", "рост", "рекорд", "прибыл", "одобр", "повыс", "увеличен",
+    "утверд", "выкуп", "смягчен", "укрепил", "выше ожиданий", "снят санкц",
+)
+
+_NEGATIVE_WORDS: tuple[str, ...] = (
+    "упал", "паден", "снижен", "убыток", "санкц", "отказ", "штраф",
+    "авари", "пожар", "запрет", "ослаб", "ниже ожиданий", "отмен дивиденд",
+    "дефолт", "обвал", "резк сократ",
+)
+
+_OFFICIAL_SOURCES: tuple[str, ...] = ("цб", "cbr", "moex", "мосбирж", "e-disclosure", "интерфакс", "interfax", "тасс", "tass", "прайм", "1prime")
+
+_STOPWORDS = frozenset(
+    {"в", "и", "на", "с", "по", "о", "за", "из", "к", "для", "от", "до", "при", "что", "как", "не", "а", "но", "или"}
+)
+
+
+def normalize_headline_fingerprint(title: str) -> str:
+    """Create a stable cluster fingerprint for cross-source deduplication."""
+    clean = re.sub(r"[^a-zа-яё0-9\s]", " ", title.lower())
+    tokens = [tok[:6] for tok in clean.split() if len(tok) >= 3 and tok not in _STOPWORDS]
+    key = " ".join(sorted(set(tokens))[:8])
+    if not key:
+        key = clean.strip()[:64]
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+
+
+def match_tickers(text: str) -> tuple[str, ...]:
+    lowered = text.lower()
+    found: list[str] = []
+    for ticker, keywords in ENTITY_TICKER_KEYWORDS.items():
+        if any(kw in lowered for kw in keywords):
+            found.append(ticker)
+    return tuple(found)
+
+
+def classify_news_item(
+    *,
+    title: str,
+    summary: str = "",
+    source: str = "",
+    url: str = "",
+    published_at: datetime | None = None,
+) -> NewsCluster:
+    """Deterministically score, tag, and cluster a news item using 0 LLM tokens."""
+    clean_title = " ".join(title.split()).strip()
+    clean_summary = " ".join(re.sub(r"<[^>]+>", " ", summary).split())[:260]
+    combined = f"{clean_title} {clean_summary}".lower()
+    ts = published_at or datetime.now(tz=timezone.utc)
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=timezone.utc)
+
+    fp = normalize_headline_fingerprint(clean_title)
+    if any(nk in combined for nk in _NOISE_KEYWORDS):
+        return NewsCluster(
+            cluster_id=fp,
+            title=clean_title,
+            summary=clean_summary,
+            published_at=ts,
+            category=NewsEventCategory.NOISE,
+            sentiment="NEUTRAL",
+            impact_score=0,
+            tickers=(),
+            sources=(source,) if source else (),
+            url=url,
+        )
+
+    category = NewsEventCategory.GENERAL_MARKET
+    base_score = 32
+    for cat, score, kws in _CATEGORY_RULES:
+        if any(kw in combined for kw in kws):
+            category = cat
+            base_score = score
+            break
+
+    tickers = match_tickers(combined)
+    if tickers:
+        base_score += 8
+    src_lower = source.lower()
+    if any(official in src_lower for official in _OFFICIAL_SOURCES):
+        base_score += 6
+
+    pos = sum(1 for w in _POSITIVE_WORDS if w in combined)
+    neg = sum(1 for w in _NEGATIVE_WORDS if w in combined)
+    if pos > neg:
+        sentiment = "POSITIVE"
+    elif neg > pos:
+        sentiment = "NEGATIVE"
+    elif pos > 0 and neg > 0:
+        sentiment = "MIXED"
+    else:
+        sentiment = "NEUTRAL"
+
+    return NewsCluster(
+        cluster_id=fp,
+        title=clean_title,
+        summary=clean_summary,
+        published_at=ts,
+        category=category,
+        sentiment=sentiment,
+        impact_score=min(100, max(0, base_score)),
+        tickers=tickers,
+        sources=(source,) if source else (),
+        url=url,
+    )
+
+
+def merge_news_clusters(existing: NewsCluster, incoming: NewsCluster) -> NewsCluster:
+    """Merge duplicate reports across sources and boost confidence/impact."""
+    sources_list = list(existing.sources)
+    for s in incoming.sources:
+        if s and s not in sources_list:
+            sources_list.append(s)
+    tickers_list = list(existing.tickers)
+    for t in incoming.tickers:
+        if t not in tickers_list:
+            tickers_list.append(t)
+    boost = 10 if len(sources_list) >= 2 and len(existing.sources) < 2 else 0
+    return NewsCluster(
+        cluster_id=existing.cluster_id,
+        title=existing.title if len(existing.title) >= len(incoming.title) else incoming.title,
+        summary=existing.summary or incoming.summary,
+        published_at=max(existing.published_at, incoming.published_at),
+        category=existing.category if existing.category != NewsEventCategory.GENERAL_MARKET else incoming.category,
+        sentiment=existing.sentiment if existing.sentiment != "NEUTRAL" else incoming.sentiment,
+        impact_score=min(100, max(existing.impact_score, incoming.impact_score) + boost),
+        tickers=tuple(tickers_list),
+        sources=tuple(sources_list),
+        url=existing.url or incoming.url,
+    )
+
+
+def is_news_relevant_deterministic(ticker: str, title: str, summary: str = "") -> bool:
+    """Zero-token replacement for per-headline LLM gatekeeper calls."""
+    cluster = classify_news_item(title=title, summary=summary)
+    if cluster.category == NewsEventCategory.NOISE or cluster.impact_score < 45:
+        return False
+    clean_t = ticker.upper().strip()
+    if clean_t in cluster.tickers:
+        return True
+    if len(clean_t) >= 4 and clean_t[:2] in cluster.tickers:
+        return True
+    if cluster.category in {
+        NewsEventCategory.CBR_RATE_FX,
+        NewsEventCategory.SANCTIONS_GEO,
+        NewsEventCategory.TAX_REGULATION,
+    } and cluster.impact_score >= 70:
+        return True
+    return False
+
+
+def build_deterministic_signal_analysis(
+    context: LlmSignalContext,
+    *,
+    reason: str = "budget_fallback",
+) -> LlmAnalysisResult:
+    """Deterministic Russian analysis card used when LLM budget is hit or API fails."""
+    sig = context.signal_type.lower()
+    if sig.endswith("_long") or context.trade_direction in {"вверх", "long", "up"}:
+        bias = "LONG"
+        action = "WATCH_CONFIRMATION"
+    elif sig.endswith("_short") or context.trade_direction in {"вниз", "short", "down"}:
+        bias = "SHORT"
+        action = "WATCH_CONFIRMATION"
+    else:
+        bias = "NEUTRAL"
+        action = "WAIT_CONFIRMATION"
+
+    flow_parts: list[str] = []
+    if context.price_change_pct is not None:
+        flow_parts.append(f"импульс {context.price_change_pct:+.2f}%")
+    if context.volume_ratio is not None:
+        flow_parts.append(f"объём {context.volume_ratio:.1f}x")
+    if context.signed_delta_lots is not None:
+        flow_parts.append(f"дельта {context.signed_delta_lots:+.0f}")
+    if context.orderbook_imbalance is not None:
+        flow_parts.append(f"OBI {context.orderbook_imbalance:+.2f}")
+
+    catalyst = (
+        context.news_items[0].title
+        if context.news_items
+        else "Подтверждённых корпоративных новостей в ленте нет (движение по потоку заявок)"
+    )
+    return LlmAnalysisResult(
+        has_catalyst=bool(context.news_items),
+        catalyst_summary=catalyst,
+        reaction_type="TECHNICAL_FLOW" if not context.news_items else "NEWS_CATALYST",
+        trade_bias=bias,
+        suggested_action=action,
+        risk_factor="Повышенная внутридневная волатильность; контролируйте стоп и проскальзывание.",
+        invalidation_level="По уровню отмены в карточке сигнала.",
+        market_context_summary=context.market_regime or "Контур MOEX без критических флагов",
+        confidence_score=0.55,
+        model_used=f"deterministic:{reason}",
+        tokens_used=0,
+        orderflow_interpretation=", ".join(flow_parts) if flow_parts else context.headline_ru,
+    )

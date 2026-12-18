@@ -144,6 +144,9 @@ class SignalLlmEnrichmentUseCase:
         cooldown_seconds: int = 1800,
         relevant_signal_types: frozenset[str] | None = None,
         clock: Callable[[], datetime] | None = None,
+        use_llm_news_gatekeeper: bool = True,
+        budget_store: Any | None = None,
+        market_regime_provider: Callable[[], str] | None = None,
     ) -> None:
         self._news_provider = news_provider
         self._llm_analyzer = llm_analyzer
@@ -156,6 +159,9 @@ class SignalLlmEnrichmentUseCase:
             else DEFAULT_RELEVANT_SIGNAL_TYPES
         )
         self._clock = clock or (lambda: datetime.now(tz=timezone.utc))
+        self._use_llm_news_gatekeeper = use_llm_news_gatekeeper
+        self._budget_store = budget_store
+        self._market_regime_provider = market_regime_provider
         self._last_analysis_at: dict[str, float] = {}
         self._analysis_cache: dict[str, dict[str, Any]] = {}
         self._news_relevance_cache: dict[tuple[str, str], bool] = {}
@@ -433,13 +439,21 @@ class SignalLlmEnrichmentUseCase:
                     ticker, max_age_hours=4, limit=2, payload=payload
                 )
 
-                # 2. Stage 1: Fast binary filter (Gatekeeper) per candidate news with cache
+                # 2. Stage 1: Deterministic zero-token filter or optional LLM gatekeeper
                 if raw_news:
+                    from tinvest_signal_engine.domain.news_intelligence import (
+                        is_news_relevant_deterministic,
+                    )
+
                     for item in raw_news:
                         title_clean = item.title.strip()
                         news_cache_key = (ticker, title_clean)
                         try:
-                            if news_cache_key in self._news_relevance_cache:
+                            if not self._use_llm_news_gatekeeper:
+                                is_rel = is_news_relevant_deterministic(
+                                    ticker, title_clean, item.summary
+                                )
+                            elif news_cache_key in self._news_relevance_cache:
                                 is_rel = self._news_relevance_cache[news_cache_key]
                             else:
                                 is_rel = self._llm_analyzer.is_news_relevant(
@@ -678,6 +692,13 @@ class SignalLlmEnrichmentUseCase:
                             + conf_note
                         )
 
+            effective_market_regime = str(payload.get("market_regime") or "")
+            if not effective_market_regime and self._market_regime_provider is not None:
+                try:
+                    effective_market_regime = self._market_regime_provider() or ""
+                except Exception:
+                    effective_market_regime = ""
+
             context = LlmSignalContext(
                 ticker=ticker,
                 signal_type=signal_type,
@@ -693,7 +714,7 @@ class SignalLlmEnrichmentUseCase:
                 trade_direction=direction,
                 headline_ru=effective_headline,
                 news_items=tuple(relevant_news[:3]),
-                market_regime=str(payload.get("market_regime") or ""),
+                market_regime=effective_market_regime,
                 signed_delta_lots=signed_delta,
                 delta_ratio_pct=delta_ratio_pct,
                 underlying_benchmark=benchmark_note,
@@ -702,14 +723,64 @@ class SignalLlmEnrichmentUseCase:
             )
 
             cache_key = f"{ticker}:{signal_type}"
-            result = self._llm_analyzer.analyze_signal(context)
+            result: LlmAnalysisResult | None = None
+            response_cache_key = ""
+            if self._budget_store is not None:
+                from tinvest_signal_engine.domain.llm_budget import build_llm_cache_key
+                from tinvest_signal_engine.domain.news_intelligence import (
+                    build_deterministic_signal_analysis,
+                )
+
+                response_cache_key = build_llm_cache_key(
+                    ticker=ticker,
+                    signal_type=signal_type,
+                    direction=direction,
+                    regime=effective_market_regime,
+                    news_titles=tuple(n.title for n in relevant_news[:3]),
+                )
+                cached_dict = self._budget_store.get_cached(response_cache_key)
+                if cached_dict is not None:
+                    result = LlmAnalysisResult(
+                        has_catalyst=bool(cached_dict.get("has_catalyst")),
+                        catalyst_summary=str(cached_dict.get("catalyst_summary") or ""),
+                        reaction_type=str(cached_dict.get("reaction_type") or "TECHNICAL_FLOW"),
+                        trade_bias=str(cached_dict.get("trade_bias") or "NEUTRAL"),
+                        suggested_action=str(cached_dict.get("suggested_action") or "WAIT_CONFIRMATION"),
+                        risk_factor=str(cached_dict.get("risk_factor") or ""),
+                        invalidation_level=str(cached_dict.get("invalidation_level") or ""),
+                        market_context_summary=str(cached_dict.get("market_context_summary") or ""),
+                        confidence_score=float(cached_dict.get("confidence_score") or 0.0),
+                        model_used="cache",
+                        tokens_used=0,
+                        orderflow_interpretation=str(cached_dict.get("orderflow_interpretation") or ""),
+                    )
+                elif not self._budget_store.allow(feature="signal_enrichment", estimated_tokens=1500):
+                    logger.info("LLM daily budget reached for signal_enrichment; using deterministic fallback")
+                    result = build_deterministic_signal_analysis(context, reason="daily_budget_exhausted")
+
             if result is None:
-                # Set temporary backoff cooldown so retries don't hammer Gemini during quota exhaustion
-                self._last_analysis_at[cache_key] = self._clock().timestamp()
-                unavail_res = {"llm_analysis_status": "unavailable"}
-                if sig_id:
-                    self._analysis_cache[sig_id] = unavail_res
-                return {**payload, **unavail_res}
+                result = self._llm_analyzer.analyze_signal(context)
+                if result is not None and self._budget_store is not None:
+                    self._budget_store.record_usage(
+                        feature="signal_enrichment",
+                        tokens_used=max(0, int(result.tokens_used or 0)) or 900,
+                    )
+                    if response_cache_key:
+                        self._budget_store.set_cached(response_cache_key, result.to_dict())
+            if result is None:
+                if self._budget_store is not None:
+                    from tinvest_signal_engine.domain.news_intelligence import (
+                        build_deterministic_signal_analysis,
+                    )
+
+                    result = build_deterministic_signal_analysis(context, reason="llm_unavailable")
+                else:
+                    # Set temporary backoff cooldown so retries don't hammer Gemini during quota exhaustion
+                    self._last_analysis_at[cache_key] = self._clock().timestamp()
+                    unavail_res = {"llm_analysis_status": "unavailable"}
+                    if sig_id:
+                        self._analysis_cache[sig_id] = unavail_res
+                    return {**payload, **unavail_res}
 
             # Apply directional guardrails enforcing consistency with raw tape
             result = self._apply_directional_guardrails(result, context)
