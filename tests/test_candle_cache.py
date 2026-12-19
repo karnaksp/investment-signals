@@ -128,7 +128,7 @@ def test_partition_repository_reuses_one_database_connection(
             connections.append(connection)
             return connection
 
-    monkeypatch.setattr(candle_cache_adapter, "_duckdb", lambda: DuckDB())
+    monkeypatch.setattr(candle_cache_adapter, "_duckdb", DuckDB)
     repository = ParquetCandlePartitionRepository(tmp_path)
 
     first = repository._database_connection()

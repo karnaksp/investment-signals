@@ -29,14 +29,14 @@ _STALE_FORTS_RE = re.compile(
 def test_visual_cards_has_zero_unclamped_kpi_labels_or_subtitles() -> None:
     lines = Path("src/tinvest_signal_engine/adapters/visual_cards.py").read_text(encoding="utf-8").splitlines()
     unclamped_sub = [
-        f"{i}: {l.strip()[:120]}"
-        for i, l in enumerate(lines, 1)
-        if "font=f_kpi_sub" in l and "ksub" in l and "_clamp_text" not in l and "_clip_text_px" not in l
+        f"{i}: {ln.strip()[:120]}"
+        for i, ln in enumerate(lines, 1)
+        if "font=f_kpi_sub" in ln and "ksub" in ln and "_clamp_text" not in ln and "_clip_text_px" not in ln
     ]
     unclamped_lbl = [
-        f"{i}: {l.strip()[:120]}"
-        for i, l in enumerate(lines, 1)
-        if "font=f_kpi_lbl" in l and "klbl" in l and "_clamp_text" not in l and "_clip_text_px" not in l
+        f"{i}: {ln.strip()[:120]}"
+        for i, ln in enumerate(lines, 1)
+        if "font=f_kpi_lbl" in ln and "klbl" in ln and "_clamp_text" not in ln and "_clip_text_px" not in ln
     ]
     assert not unclamped_sub, "Unclamped ksub draws remain:\n" + "\n".join(unclamped_sub)
     assert not unclamped_lbl, "Unclamped klbl draws remain:\n" + "\n".join(unclamped_lbl)

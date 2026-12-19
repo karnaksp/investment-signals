@@ -241,7 +241,8 @@ def test_wave2_trapped_aggressor_engulfing_short_and_long() -> None:
     assert pat_short.trapped_delta_qty == 110.0
 
     # Reject if prior bar had neutral delta (no trapped market aggressor)
-    neutral_trap = bars[:-2] + [
+    neutral_trap = [
+        *bars[:-2],
         _bar(13, 3652.0, 3662.0, 3651.5, 3660.5, volume=240.0, signed_delta_qty=10.0),
         bars[-1],
     ]

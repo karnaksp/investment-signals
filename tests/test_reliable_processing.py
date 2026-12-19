@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 
@@ -459,7 +460,7 @@ def test_process_batch_persists_new_events_in_one_call_and_restores_on_error() -
     class BatchCapableStore(FakeStore):
         batch_calls = 0
         fail_batch = False
-        seen_ids: set[str] = set()
+        seen_ids: ClassVar[set[str]] = set()
 
         def has_any_processed(self, events) -> bool:
             return any(ev.event_id in self.seen_ids for ev in events)

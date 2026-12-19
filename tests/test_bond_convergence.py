@@ -76,7 +76,8 @@ def test_application_publishes_only_eligible_snapshots() -> None:
             return (accepted, rejected)
 
     class Publisher:
-        published: list[BondConvergenceSnapshot] = []
+        def __init__(self) -> None:
+            self.published: list[BondConvergenceSnapshot] = []
 
         def publish(self, snapshot: BondConvergenceSnapshot) -> None:
             self.published.append(snapshot)

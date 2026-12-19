@@ -94,8 +94,9 @@ def test_bear_trap_long_detects_spring_and_rejects_negative_delta() -> None:
     assert pattern.reclaim_rise_bps > 40.0
 
     # Negative delta on reclaim bar must be rejected
-    bad_bars = bars[:-1] + [
-        _bar(19, 3644.0, 3658.5, 3643.5, 3657.0, volume=340.0, signed_delta_qty=-90.0)
+    bad_bars = [
+        *bars[:-1],
+        _bar(19, 3644.0, 3658.5, 3643.5, 3657.0, volume=340.0, signed_delta_qty=-90.0),
     ]
     assert detect_bear_trap_long(bad_bars) is None
 
@@ -115,8 +116,9 @@ def test_absorption_pinbar_short_and_long() -> None:
     assert pat_short.invalidation_price == 3672.0
 
     # Positive delta on upper pinbar must NOT trigger short absorption
-    bars_wrong_delta = bars[:-1] + [
-        _bar(14, 3658.5, 3672.0, 3655.0, 3657.0, volume=280.0, signed_delta_qty=80.0)
+    bars_wrong_delta = [
+        *bars[:-1],
+        _bar(14, 3658.5, 3672.0, 3655.0, 3657.0, volume=280.0, signed_delta_qty=80.0),
     ]
     assert detect_absorption_pinbar(bars_wrong_delta) is None
 
@@ -217,7 +219,7 @@ def test_oi_squeeze_breakout_requires_rising_open_interest() -> None:
         oi_open=150_100.0,
         oi_close=151_400.0,
     )
-    pat = detect_oi_squeeze_breakout(bars + [up_bar])
+    pat = detect_oi_squeeze_breakout([*bars, up_bar])
     assert pat is not None
     assert pat.direction == "long"
     assert pat.open_interest_delta == 1300.0
@@ -234,7 +236,7 @@ def test_oi_squeeze_breakout_requires_rising_open_interest() -> None:
         oi_open=150_100.0,
         oi_close=149_500.0,
     )
-    assert detect_oi_squeeze_breakout(bars + [drop_oi_bar]) is None
+    assert detect_oi_squeeze_breakout([*bars, drop_oi_bar]) is None
 
 
 def test_detector_end_to_end_stream_oi_squeeze_state_persist_and_enrichment(

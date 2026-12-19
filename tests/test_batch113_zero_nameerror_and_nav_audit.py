@@ -66,7 +66,7 @@ def test_all_emitted_nav_callbacks_parse_and_are_handled() -> None:
         assert parsed.kind == "nav"
 
     tcs_lines = Path("src/tinvest_signal_engine/services/trader_copilot_service.py").read_text(encoding="utf-8").splitlines()
-    start = next(i for i, l in enumerate(tcs_lines) if 'if action.kind == "nav":' in l)
+    start = next(i for i, ln in enumerate(tcs_lines) if 'if action.kind == "nav":' in ln)
     end = next(i for i in range(start + 1, len(tcs_lines)) if tcs_lines[i].startswith("    if action.kind =="))
     nav_block = "\n".join(tcs_lines[start:end])
 

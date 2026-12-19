@@ -177,18 +177,19 @@ def test_pre_signal_aggressor_features_never_include_event_candle() -> None:
 
 def test_pre_signal_technical_features_never_include_event_candle() -> None:
     event_at = datetime(2026, 7, 15, 8, 0, tzinfo=timezone.utc)
-    candles = tuple(
-        lib.ResearchCandle(
-            "SBER",
-            event_at - timedelta(minutes=30 - index),
-            100 + index * 0.1,
-            100.2 + index * 0.1,
-            99.8 + index * 0.1,
-            100 + index * 0.1,
-            100 + index,
-        )
-        for index in range(30)
-    ) + (
+    candles = (
+        *(
+            lib.ResearchCandle(
+                "SBER",
+                event_at - timedelta(minutes=30 - index),
+                100 + index * 0.1,
+                100.2 + index * 0.1,
+                99.8 + index * 0.1,
+                100 + index * 0.1,
+                100 + index,
+            )
+            for index in range(30)
+        ),
         lib.ResearchCandle("SBER", event_at, 1, 1, 1, 1, 1_000_000),
     )
 
@@ -5283,7 +5284,7 @@ def test_passive_orderbook_loop_runs_repeated_short_batches(tmp_path: Path) -> N
             "collector_result": {"rows_collected": 4, "rows_flushed": 4},
         }
 
-    result = loop.run_loop(args, runner=runner, sleeper=lambda seconds: sleeps.append(seconds))
+    result = loop.run_loop(args, runner=runner, sleeper=sleeps.append)
 
     assert result["status"] == "completed"
     assert result["iterations_completed"] == 2

@@ -113,7 +113,7 @@ def test_pos_close_si_uses_canonical_active_front_month_price(monkeypatch) -> No
                 return json.dumps(moex_prices)
             return None
 
-    monkeypatch.setattr("tinvest_signal_engine.services.market_pulse.build_redis_client", lambda: _PricesRedis())
+    monkeypatch.setattr("tinvest_signal_engine.services.market_pulse.build_redis_client", _PricesRedis)
     monkeypatch.setattr("tinvest_signal_engine.adapters.redis_trader_profile.RedisTraderProfileStore", _FakeProfileStore)
     monkeypatch.setattr("tinvest_signal_engine.adapters.redis_trade_journal.RedisTradeJournalStore", _FakeJournalStore)
 

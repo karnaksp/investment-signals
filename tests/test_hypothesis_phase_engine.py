@@ -141,7 +141,7 @@ def test_any_feature_from_the_future_forces_abstention() -> None:
         hypothesis_id=HypothesisId.H1,
         ticker="SBER",
         event_at=at,
-        features=HypothesisFeatureSet(valid.values + (future,)),
+        features=HypothesisFeatureSet((*valid.values, future)),
     )
 
     assert result.verdict is ObservationVerdict.ABSTAIN

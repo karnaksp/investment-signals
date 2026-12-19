@@ -64,7 +64,7 @@ def test_admin_pulse_includes_volatility_breakouts(monkeypatch) -> None:
     )
     monkeypatch.setattr(
         "tinvest_signal_engine.services.market_pulse.build_redis_client",
-        lambda: _FakeRedis(),
+        _FakeRedis,
     )
     client = TestClient(app)
     resp = client.get("/admin/api/pulse", headers={"X-Admin-Token": "test-secret-token"})

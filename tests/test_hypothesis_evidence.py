@@ -143,7 +143,7 @@ def _fast_policy(**changes: object) -> EvidenceGatePolicy:
 
 def test_split_is_strictly_chronological_60_20_20_by_day() -> None:
     days = [START + timedelta(days=index) for index in range(30)]
-    split = BuildChronologicalSplit().execute(tuple(reversed(days)) + (days[0],))
+    split = BuildChronologicalSplit().execute((*tuple(reversed(days)), days[0]))
 
     assert split.train_days == tuple(days[:18])
     assert split.validation_days == tuple(days[18:24])
@@ -194,7 +194,7 @@ def test_controls_exclude_target_events_and_same_scenario_window() -> None:
     )
     clean = tuple(_point(f"clean-{index}", seconds=700 + index) for index in range(5))
 
-    result = BuildMatchedControls().execute((event,), (event,) + contaminated + clean)
+    result = BuildMatchedControls().execute((event,), (event, *contaminated, *clean))
 
     assert tuple(item.point_id for item in result.groups[0].controls) == tuple(
         item.point_id for item in clean

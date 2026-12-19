@@ -238,11 +238,11 @@ def test_position_card_llm_reply_retries_on_telegram_slow_mode_429(monkeypatch):
 
     monkeypatch.setattr(
         "tinvest_signal_engine.adapters.signal_llm_factory.get_global_llm_service",
-        lambda: StubLlm(),
+        StubLlm,
     )
     monkeypatch.setattr(
         "tinvest_signal_engine.adapters.telegram_position_cards.time.sleep",
-        lambda s: sleeps.append(s),
+        sleeps.append,
     )
 
     client = httpx.Client(transport=httpx.MockTransport(respond))

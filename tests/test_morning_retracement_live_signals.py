@@ -333,7 +333,7 @@ def test_live_monitoring_continues_after_signal_window_without_emitting() -> Non
     observed_at = datetime(2026, 7, 28, 10, 30, tzinfo=MOSCOW)
     series = replace(
         series,
-        current_session=series.current_session + (_candle(observed_at, 101.5),),
+        current_session=(*series.current_session, _candle(observed_at, 101.5)),
     )
     use_case = GenerateMorningRetracementRecommendations(_policy())
 

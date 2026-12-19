@@ -3164,7 +3164,7 @@ def render_shadow_lab_png(
         b_bps = float(best_row.get("avg_return_bps") or 0.0)
         b_win = float(best_row.get("positive_rate_pct") or 0.0)
         b_n = int(best_row.get("n") or 0)
-        b_val, b_sub, b_col = f"{_fmt_bps_1(b_bps)} б.п.", f"{b_name} · win {b_win:.0f}% (n={b_n})", ((*_GREEN_DARK, 255) if b_bps > 0 else (*_RED_DARK, 255))
+        b_val, b_sub, b_col = f"{_fmt_bps_1(b_bps)} б.п.", f"{b_name} · в плюс {b_win:.0f}% (n={b_n})", ((*_GREEN_DARK, 255) if b_bps > 0 else (*_RED_DARK, 255))
     else:
         b_val, b_sub, b_col = "—", "", _INK
 
@@ -3783,7 +3783,7 @@ def render_top_tickers_png(
             (
                 "Лучший средний доход",
                 _fmt_pct_2(float(best_avg.avg_return_pct)),
-                f"{best_avg.ticker} · win {float(best_avg.win_rate_pct):.0f}% (n={int(best_avg.count)})",
+                f"{best_avg.ticker} · в плюс {float(best_avg.win_rate_pct):.0f}% (n={int(best_avg.count)})",
                 (*_GREEN_DARK, 255) if float(best_avg.avg_return_pct) > 0 else (*_RED_DARK, 255),
             ),
         )
@@ -4246,7 +4246,7 @@ def render_signal_stats_png(
             (
                 "Лучший тип сигнала",
                 _fmt_pct_2(top_total),
-                f"{signal_type_label_ru(str(top.signal_type))} · win {float(top.win_rate_pct):.0f}% (n={int(top.count)})",
+                f"{signal_type_label_ru(str(top.signal_type))} · в плюс {float(top.win_rate_pct):.0f}% (n={int(top.count)})",
                 (*_GREEN_DARK, 255) if top_total > 0 else (*_RED_DARK, 255),
             ),
             (
@@ -7022,8 +7022,8 @@ def render_trade_journal_png(
     pf_str = ">99" if pf >= 99 else f"{pf:.2f}"
     kpis = (
         ("Сделок", f"{cnt}", f"Плюс {n_wins} / Минус {n_losses}", _INK),
-        ("Win Rate", f"{win_rate:.0f}%", "Доля прибыльных", (*_GREEN_DARK, 255) if win_rate >= 50 else (180, 83, 9, 255)),
-        ("Profit Factor", pf_str, "Отношение плюс/минус", (29, 78, 216, 255)),
+        ("Точность", f"{win_rate:.0f}%", "Доля прибыльных", (*_GREEN_DARK, 255) if win_rate >= 50 else (180, 83, 9, 255)),
+        ("Профит-фактор", pf_str, "Отношение плюс/минус", (29, 78, 216, 255)),
         ("Средняя сделка", _fmt_pct_2(avg_win), f"Минус: {_fmt_pct_2(avg_loss)}", (*_GREEN_DARK, 255)),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):

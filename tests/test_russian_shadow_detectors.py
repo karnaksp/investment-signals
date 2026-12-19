@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import ClassVar
 
 from tinvest_signal_engine.domain.indicators.global_parity import (
     detect_contour_premium_dislocation,
@@ -359,7 +360,7 @@ def test_refresh_moex_caches_proactively_renews_levels_before_ttl_expiry(monkeyp
             self.sets.append((k, ex))
 
     class _FakeAdapter:
-        calls = {"levels": 0, "prices": 0}
+        calls: ClassVar[dict[str, int]] = {"levels": 0, "prices": 0}
 
         def __init__(self, **kwargs) -> None:
             pass

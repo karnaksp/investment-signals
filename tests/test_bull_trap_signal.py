@@ -70,8 +70,8 @@ def _gold_consolidation_bars(count: int = 18) -> list[FiveMinuteBar]:
         (3655.0, 3656.5, 3650.0, 3652.5),
     ]
     for i in range(count):
-        o, h, l, c = anchors[i % len(anchors)]
-        bars.append(_bar(i, o, h, l, c, volume=120.0, signed_delta_qty=2.0))
+        o, h, low, c = anchors[i % len(anchors)]
+        bars.append(_bar(i, o, h, low, c, volume=120.0, signed_delta_qty=2.0))
     return bars
 
 

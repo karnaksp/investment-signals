@@ -1402,7 +1402,7 @@ def test_stage192_premarket_overnight_news_ranking(monkeypatch) -> None:
 
     import tinvest_signal_engine.adapters.news_hub as nh
     import tinvest_signal_engine.services.market_pulse as mp
-    monkeypatch.setattr(mp, "build_redis_client", lambda: object())
+    monkeypatch.setattr(mp, "build_redis_client", object)
     monkeypatch.setattr(nh, "RedisNewsHubStore", _FakeHub)
 
     arts = pbw._load_overnight_news()
@@ -1630,7 +1630,7 @@ def test_stage231_obs_swr_cache_behavior(monkeypatch) -> None:
             return json.dumps(self._payload)
 
     scheduled: list[int] = []
-    monkeypatch.setattr(vcs, "_schedule_obs_swr_refresh", lambda d: scheduled.append(d))
+    monkeypatch.setattr(vcs, "_schedule_obs_swr_refresh", scheduled.append)
 
     # Fresh envelope -> returns immediately, NO background refresh
     monkeypatch.setattr(vcs, "build_redis_client", lambda: _FakeRedis({"ts": time.time() - 10, "obs": sample_obs}))

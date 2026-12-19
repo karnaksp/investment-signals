@@ -109,7 +109,7 @@ def test_spread_and_compare_use_batched_fetch(monkeypatch: pytest.MonkeyPatch) -
             closed += 1
 
     monkeypatch.setattr(vcs, "build_redis_client", lambda: None)
-    monkeypatch.setattr(vcs, "_build_ch_adapter", lambda: _MultiStub())
+    monkeypatch.setattr(vcs, "_build_ch_adapter", _MultiStub)
 
     spread = vcs.build_spread_chart_card("SBER", "SBERP")
     compare = vcs.build_compare_chart_card("SBER", "GAZP", timeframe="4h")

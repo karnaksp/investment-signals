@@ -96,8 +96,8 @@ def test_load_obs_slices_30d_cache_when_7d_misses(monkeypatch) -> None:
             return env_30 if key == "stats:channel_perf:obs:30d" else None
 
     refreshed: list[int] = []
-    monkeypatch.setattr(vcs, "build_redis_client", lambda: _FakeRedis())
-    monkeypatch.setattr(vcs, "_schedule_obs_swr_refresh", lambda d: refreshed.append(d))
+    monkeypatch.setattr(vcs, "build_redis_client", _FakeRedis)
+    monkeypatch.setattr(vcs, "_schedule_obs_swr_refresh", refreshed.append)
     monkeypatch.setattr(
         vcs,
         "_fetch_and_cache_channel_perf_observations",
