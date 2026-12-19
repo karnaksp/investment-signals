@@ -13,9 +13,11 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_compare_chart_png,
     render_correlation_matrix_png,
     render_equity_curve_png,
+    render_futures_expiration_png,
     render_hourly_stats_png,
     render_market_pulse_png,
     render_moex_heatmap_png,
+    render_moex_session_png,
     render_movers_chart_png,
     render_pairs_card_png,
     render_parity_chart_png,
@@ -24,6 +26,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_spread_chart_png,
     render_system_health_png,
     render_ticker_chart_png,
+    render_top_tickers_png,
     render_signal_types_png,
     render_top_spreads_png,
     render_volatility_card_png,
@@ -589,3 +592,47 @@ def test_render_breakout_radar_png() -> None:
     empty_scan = BreakoutRadarScan(above_pdh=(), below_pdl=(), near_levels=(), scanned_count=109)
     png_empty = render_breakout_radar_png(empty_scan, session_label="WEEKEND_SESSION", updated_label="16:40 МСК")
     assert png_empty.startswith(PNG_MAGIC) and len(png_empty) > 3000
+
+
+def test_render_top_tickers_png() -> None:
+    from tinvest_signal_engine.domain.top_tickers_view import TickerSignalStatRow
+
+    rows = [
+        TickerSignalStatRow("NAH7", 6, 100.0, 0.018, 0.05),
+        TickerSignalStatRow("SiH7", 6, 83.3, 0.009, 0.021),
+        TickerSignalStatRow("GZH7", 3, 66.7, 0.09, 0.247),
+        TickerSignalStatRow("RIH7", 8, 37.5, -0.006, 0.024),
+        TickerSignalStatRow("NGZ6", 5, 20.0, -0.034, 0.112),
+    ]
+    png = render_top_tickers_png(rows, days=14, updated_label="16:45 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+
+    png_empty = render_top_tickers_png([], days=7, updated_label="16:45 МСК")
+    assert png_empty.startswith(PNG_MAGIC) and len(png_empty) > 3000
+
+
+def test_render_futures_expiration_png() -> None:
+    from datetime import date
+    from tinvest_signal_engine.domain.futures_expiration import upcoming_quarterly_expirations
+
+    normal = upcoming_quarterly_expirations(date(2026, 12, 19), count=4)
+    png = render_futures_expiration_png(normal, updated_label="16:45 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+
+    rollover = upcoming_quarterly_expirations(date(2027, 3, 14), count=4)
+    assert rollover[0].is_rollover_window is True
+    png_roll = render_futures_expiration_png(rollover, updated_label="10:00 МСК")
+    assert png_roll.startswith(PNG_MAGIC) and len(png_roll) > 5000
+
+
+def test_render_moex_session_png() -> None:
+    from datetime import datetime, timezone
+    from tinvest_signal_engine.domain.moex_schedule import compute_moex_session_clock
+
+    wknd = compute_moex_session_clock(datetime(2026, 12, 19, 13, 45, tzinfo=timezone.utc))
+    png_wknd = render_moex_session_png(wknd, current_minute_msk=16 * 60 + 45)
+    assert png_wknd.startswith(PNG_MAGIC) and len(png_wknd) > 5000
+
+    wkdy = compute_moex_session_clock(datetime(2026, 12, 21, 9, 30, tzinfo=timezone.utc))
+    png_wkdy = render_moex_session_png(wkdy, current_minute_msk=12 * 60 + 30)
+    assert png_wkdy.startswith(PNG_MAGIC) and len(png_wkdy) > 5000

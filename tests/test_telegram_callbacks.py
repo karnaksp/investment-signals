@@ -14,6 +14,7 @@ from tinvest_signal_engine.domain.telegram_callbacks import (
     build_main_menu_keyboard,
     build_news_tickers_keyboard,
     build_signal_action_keyboard,
+    build_stats_window_keyboard,
     parse_callback_data,
 )
 
@@ -104,3 +105,15 @@ def test_news_ticker_callbacks_and_keyboard() -> None:
     assert any(b["text"] == "• RUAL" for b in _iter_buttons(kb_active))
 
     assert build_news_tickers_keyboard([]) is None
+
+
+def test_top_tickers_window_switcher_callback() -> None:
+    parsed = parse_callback_data("win:tt:30")
+    assert parsed is not None and parsed.kind == "win" and parsed.action == "tt" and parsed.arg1 == "30"
+    kb = build_stats_window_keyboard("tt", active_days=30)
+    assert kb is not None
+    btns = _iter_buttons(kb)
+    assert [b["callback_data"] for b in btns] == ["win:tt:7", "win:tt:14", "win:tt:30"]
+    assert btns[2]["text"] == "• 30 дн."
+    for b in btns:
+        assert parse_callback_data(b["callback_data"]) is not None

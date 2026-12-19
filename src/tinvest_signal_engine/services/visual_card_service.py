@@ -2218,3 +2218,83 @@ def build_breakout_radar_card() -> tuple[bytes, str, dict[str, object] | None] |
         rows.extend(nav_kb["inline_keyboard"])  # type: ignore[arg-type]
     kb: dict[str, object] | None = {"inline_keyboard": rows} if rows else None
     return png, caption, kb
+
+
+def build_top_tickers_card(*, days: int = 14) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech PNG leaderboard for /toptickers with 7/14/30d switcher + chart buttons."""
+    from tinvest_signal_engine.adapters.visual_cards import render_top_tickers_png
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_signals_quick_keyboard,
+        build_stats_window_keyboard,
+    )
+
+    win_days = max(1, min(90, int(days)))
+    rows = fetch_top_signal_tickers(days=win_days)
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_top_tickers_png(rows, days=win_days, updated_label=now_msk)
+    ordered = sorted(rows, key=lambda r: (r.win_rate_pct, r.avg_return_pct, r.count), reverse=True)
+    if ordered:
+        top = ordered[0]
+        caption = (
+            f"🏆 <b>Лучшие тикеры по сигналам ({win_days} дн.)</b> · "
+            f"лидер: <code>{top.ticker}</code> ({top.win_rate_pct:.0f}% в плюс, n={top.count})"
+        )
+    else:
+        caption = f"🏆 <b>Лучшие тикеры по сигналам ({win_days} дн.)</b> · недостаточно данных"
+    kb_rows: list[list[dict[str, str]]] = []
+    win_kb = build_stats_window_keyboard("tt", active_days=win_days)
+    if win_kb is not None:
+        kb_rows.extend(win_kb["inline_keyboard"])  # type: ignore[arg-type]
+    q_kb = build_signals_quick_keyboard([r.ticker for r in ordered[:3]])
+    if q_kb is not None:
+        kb_rows.extend(q_kb["inline_keyboard"])  # type: ignore[arg-type]
+    kb: dict[str, object] | None = {"inline_keyboard": kb_rows} if kb_rows else None
+    return png, caption, kb
+
+
+def build_futures_expiration_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech quarterly expiration calendar PNG for /exp (0 DB load)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_futures_expiration_png
+    from tinvest_signal_engine.domain.futures_expiration import upcoming_quarterly_expirations
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+
+    now_msk_dt = datetime.now(tz=timezone.utc) + timedelta(hours=3)
+    items = upcoming_quarterly_expirations(now_msk_dt.date(), count=4)
+    if not items:
+        return None
+    png = render_futures_expiration_png(items, updated_label=now_msk_dt.strftime("%H:%M МСК"))
+    first = items[0]
+    caption = (
+        f"⏳ <b>Экспирация MOEX FORTS</b> · ближайшая: "
+        f"<b>{first.month_name_ru} ({first.quarter_code})</b> — "
+        f"<code>{first.expiration_date:%d.%m.%Y}</code> ({first.days_left} дн.)"
+    )
+    kb = build_visual_cross_nav_keyboard([
+        ("📈 Кривые", "nav:curve"),
+        ("⚖️ Базис", "nav:basis"),
+        ("☰ Меню", "nav:menu"),
+    ])
+    return png, caption, kb
+
+
+def build_moex_session_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech 1080x680 24h MOEX/FORTS session timeline PNG for /session."""
+    from tinvest_signal_engine.adapters.visual_cards import render_moex_session_png
+    from tinvest_signal_engine.domain.moex_schedule import compute_moex_session_clock
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+
+    now_utc = datetime.now(tz=timezone.utc)
+    msk = now_utc.astimezone(timezone(timedelta(hours=3)))
+    clock = compute_moex_session_clock(now_utc)
+    png = render_moex_session_png(clock, current_minute_msk=msk.hour * 60 + msk.minute)
+    caption = (
+        f"🕒 <b>Сессия MOEX</b> · {clock.now_msk_str} · "
+        f"далее: {clock.next_event_title} (<b>{clock.countdown_str}</b>)"
+    )
+    kb = build_visual_cross_nav_keyboard([
+        ("🫀 Пульс", "nav:pulse"),
+        ("🚀 Пробои", "nav:breakouts"),
+        ("📅 События", "nav:events"),
+        ("☰ Меню", "nav:menu"),
+    ])
+    return png, caption, kb

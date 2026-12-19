@@ -773,7 +773,7 @@ def _handle_callback_query(
         if target in {
             "menu", "market", "metals", "rub", "levels", "calendar",
             "movers", "glossary", "portfolio",
-            "stats", "session", "watch", "journal", "digest",
+            "stats", "watch", "journal", "digest",
         }:
             answer_callback_query(client, token, cb_id)
             html_text = _render_zero_token_command(f"/{target}", f"/{target}")
@@ -794,32 +794,6 @@ def _handle_callback_query(
                     message_id=int(msg_id),
                     text=html_text,
                     reply_markup=kb,
-                )
-            return
-        if target == "toptickers":
-            from tinvest_signal_engine.domain.telegram_callbacks import build_signals_quick_keyboard
-            from tinvest_signal_engine.domain.top_tickers_view import format_top_tickers_html
-            from tinvest_signal_engine.services.visual_card_service import fetch_top_signal_tickers
-
-            answer_callback_query(client, token, cb_id)
-            tt_rows = fetch_top_signal_tickers(days=14)
-            tt_kb = build_signals_quick_keyboard([r.ticker for r in tt_rows[:3]]) or build_secondary_menu_keyboard()
-            if msg_id is not None:
-                edit_message_text(
-                    client, token, chat_id=chat_id, message_id=int(msg_id),
-                    text=format_top_tickers_html(tt_rows, days=14),
-                    reply_markup=tt_kb,
-                )
-            return
-        if target == "exp":
-            from tinvest_signal_engine.domain.futures_expiration import format_futures_expiration_html
-
-            answer_callback_query(client, token, cb_id)
-            if msg_id is not None:
-                edit_message_text(
-                    client, token, chat_id=chat_id, message_id=int(msg_id),
-                    text=format_futures_expiration_html(),
-                    reply_markup=build_secondary_menu_keyboard(),
                 )
             return
         if target == "note":
@@ -860,7 +834,7 @@ def _handle_callback_query(
                     reply_markup=cv_kb or build_secondary_menu_keyboard(),
                 )
             return
-        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "breadth", "corr", "recap", "week", "parity", "fx", "basis", "pairs", "vol", "shadow", "health", "events", "topspreads", "hours", "weekdays", "types", "divergence", "breakouts"}:
+        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "breadth", "corr", "recap", "week", "parity", "fx", "basis", "pairs", "vol", "shadow", "health", "events", "topspreads", "hours", "weekdays", "types", "divergence", "breakouts", "toptickers", "exp", "session"}:
             from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
             from tinvest_signal_engine.services.visual_card_service import (
                 build_basis_card,
@@ -869,10 +843,12 @@ def _handle_callback_query(
                 build_calendar_card,
                 build_correlation_matrix_card,
                 build_divergence_card,
+                build_futures_expiration_card,
                 build_fx_contour_card,
                 build_heatmap_card,
                 build_hourly_stats_card,
                 build_market_pulse_card,
+                build_moex_session_card,
                 build_movers_chart_card,
                 build_pairs_card,
                 build_parity_chart_card,
@@ -882,6 +858,7 @@ def _handle_callback_query(
                 build_signal_types_card,
                 build_system_health_card,
                 build_top_spreads_card,
+                build_top_tickers_card,
                 build_volatility_card,
                 build_weekday_stats_card,
                 build_weekly_scorecard_card,
@@ -898,6 +875,12 @@ def _handle_callback_query(
                 card = build_divergence_card()
             elif target == "breakouts":
                 card = build_breakout_radar_card()
+            elif target == "toptickers":
+                card = build_top_tickers_card(days=14)
+            elif target == "exp":
+                card = build_futures_expiration_card()
+            elif target == "session":
+                card = build_moex_session_card()
             elif target == "vol":
                 card = build_volatility_card()
             elif target == "pairs":
@@ -1167,11 +1150,12 @@ def _handle_callback_query(
         return
 
     # Stats window (7 / 14 / 30d) switcher buttons
-    if action.kind == "win" and action.action in {"hr", "wd", "tp"} and action.arg1 in {"7", "14", "30"}:
+    if action.kind == "win" and action.action in {"hr", "wd", "tp", "tt"} and action.arg1 in {"7", "14", "30"}:
         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
         from tinvest_signal_engine.services.visual_card_service import (
             build_hourly_stats_card,
             build_signal_types_card,
+            build_top_tickers_card,
             build_weekday_stats_card,
         )
 
@@ -1181,6 +1165,8 @@ def _handle_callback_query(
             w_card = build_hourly_stats_card(days=w_days)
         elif action.action == "wd":
             w_card = build_weekday_stats_card(days=w_days)
+        elif action.action == "tt":
+            w_card = build_top_tickers_card(days=w_days)
         else:
             w_card = build_signal_types_card(days=w_days)
         if w_card is not None:
@@ -1558,7 +1544,7 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/pairs", "/vol", "/shadow", "/health", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap", "/divergence", "/breakouts"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/pairs", "/vol", "/shadow", "/health", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap", "/divergence", "/breakouts", "/toptickers", "/exp", "/session"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_basis_card,
@@ -1568,10 +1554,12 @@ def run_telegram_listener(
                             build_compare_chart_card,
                             build_correlation_matrix_card,
                             build_divergence_card,
+                            build_futures_expiration_card,
                             build_fx_contour_card,
                             build_heatmap_card,
                             build_hourly_stats_card,
                             build_market_pulse_card,
+                            build_moex_session_card,
                             build_movers_chart_card,
                             build_pairs_card,
                             build_parity_chart_card,
@@ -1583,6 +1571,7 @@ def run_telegram_listener(
                             build_system_health_card,
                             build_ticker_chart_card,
                             build_top_spreads_card,
+                            build_top_tickers_card,
                             build_volatility_card,
                             build_weekday_stats_card,
                             build_weekly_scorecard_card,
@@ -1598,6 +1587,19 @@ def run_telegram_listener(
                             card = build_divergence_card()
                         elif zero_token_cmd == "/breakouts":
                             card = build_breakout_radar_card()
+                        elif zero_token_cmd == "/exp":
+                            card = build_futures_expiration_card()
+                        elif zero_token_cmd == "/session":
+                            card = build_moex_session_card()
+                        elif zero_token_cmd == "/toptickers":
+                            tt_toks = text.split()[1:]
+                            tt_days = 14
+                            if tt_toks:
+                                try:
+                                    tt_days = max(1, min(90, int(tt_toks[0])))
+                                except ValueError:
+                                    tt_days = 14
+                            card = build_top_tickers_card(days=tt_days)
                         elif zero_token_cmd == "/vol":
                             card = build_volatility_card()
                         elif zero_token_cmd == "/pairs":
@@ -1964,38 +1966,6 @@ def run_telegram_listener(
                         if _n_kb is not None:
                             _n_payload["reply_markup"] = _n_kb
                         send_command_reply(client, f"https://api.telegram.org/bot{token}/sendMessage", _n_payload)
-                        continue
-
-                    if zero_token_cmd == "/toptickers":
-                        from tinvest_signal_engine.domain.telegram_callbacks import build_signals_quick_keyboard
-                        from tinvest_signal_engine.domain.top_tickers_view import format_top_tickers_html
-                        from tinvest_signal_engine.services.visual_card_service import fetch_top_signal_tickers
-
-                        tt_tokens = text.split()[1:]
-                        tt_days = 14
-                        if tt_tokens:
-                            try:
-                                tt_days = max(1, min(90, int(tt_tokens[0])))
-                            except ValueError:
-                                tt_days = 14
-                        tt_rows = fetch_top_signal_tickers(days=tt_days)
-                        tt_html = format_top_tickers_html(tt_rows, days=tt_days)
-                        tt_kb = build_signals_quick_keyboard([r.ticker for r in tt_rows[:3]])
-                        tt_payload: dict[str, Any] = {
-                            "chat_id": chat_id,
-                            "text": tt_html,
-                            "parse_mode": "HTML",
-                            "disable_web_page_preview": True,
-                            "reply_to_message_id": msg_id,
-                            **({"message_thread_id": thread_id} if thread_id is not None else {}),
-                        }
-                        if tt_kb is not None:
-                            tt_payload["reply_markup"] = tt_kb
-                        send_command_reply(
-                            client,
-                            f"https://api.telegram.org/bot{token}/sendMessage",
-                            tt_payload,
-                        )
                         continue
 
                     if zero_token_cmd == "/signals":
