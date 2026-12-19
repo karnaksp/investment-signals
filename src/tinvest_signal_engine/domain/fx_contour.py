@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
 import html
 from typing import Sequence
 
 from tinvest_signal_engine.domain.futures_curve_view import parse_forts_contract
+from tinvest_signal_engine.domain.futures_expiration import is_expired_quarterly_forts_contract
 
 TROY_OUNCE_GRAMS: float = 31.1034768
+
+
+def _fmt_pct_2(val: float) -> str:
+    """Format signed percentage without negative zero."""
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,16 +37,24 @@ class FxContourSnapshot:
     verdict_ru: str
 
 
-def _pick_front_contract(moex_prices: dict[str, object], target_root: str) -> tuple[str | None, float | None]:
-    matches: list[tuple[object, str, float]] = []
+def _pick_front_contract(
+    moex_prices: dict[str, object],
+    target_root: str,
+    *,
+    today: date | None = None,
+) -> tuple[str | None, float | None]:
+    ref_day = today or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
+    matches: list[tuple[date, str, float]] = []
     for key, payload in (moex_prices or {}).items():
         if not isinstance(payload, dict):
             continue
-        parsed = parse_forts_contract(str(key))
+        parsed = parse_forts_contract(str(key), ref_date=ref_day)
         if parsed is None:
             continue
         root, contract, exp = parsed
         if root != target_root:
+            continue
+        if exp < ref_day or is_expired_quarterly_forts_contract(str(key), today=ref_day):
             continue
         try:
             px = float(payload.get("last"))  # type: ignore[arg-type]
@@ -49,7 +64,7 @@ def _pick_front_contract(moex_prices: dict[str, object], target_root: str) -> tu
             matches.append((exp, contract, px))
     if not matches:
         return None, None
-    matches.sort(key=lambda x: x[0])  # type: ignore[arg-type,return-value]
+    matches.sort(key=lambda x: x[0])
     return matches[0][1], matches[0][2]
 
 
@@ -75,12 +90,14 @@ def _find_global_price(global_quotes: Sequence[object], symbol: str) -> float | 
 def compute_fx_contour_snapshot(
     moex_prices: dict[str, object],
     global_quotes: Sequence[object],
+    *,
+    today: date | None = None,
 ) -> FxContourSnapshot:
     """Compute cross-rates and premiums inside the closed Russian FX contour."""
-    si_c, si_raw = _pick_front_contract(moex_prices, "SI")
-    cr_c, cr_px = _pick_front_contract(moex_prices, "CR")
-    eu_c, eu_raw = _pick_front_contract(moex_prices, "EU")
-    gl_c, gl_px = _pick_front_contract(moex_prices, "GL")
+    si_c, si_raw = _pick_front_contract(moex_prices, "SI", today=today)
+    cr_c, cr_px = _pick_front_contract(moex_prices, "CR", today=today)
+    eu_c, eu_raw = _pick_front_contract(moex_prices, "EU", today=today)
+    gl_c, gl_px = _pick_front_contract(moex_prices, "GL", today=today)
 
     si_usdrub = (si_raw / 1000.0) if (si_raw is not None and si_raw > 1000.0) else si_raw
     eu_eurrub = (eu_raw / 1000.0) if (eu_raw is not None and eu_raw > 1000.0) else eu_raw
@@ -106,9 +123,9 @@ def compute_fx_contour_snapshot(
     )
 
     if spread_gold_si is not None and spread_gold_si > 1.0:
-        verdict = f"Премия GL {spread_gold_si:+.2f}% — спрос на защиту"
+        verdict = f"Премия GL {_fmt_pct_2(spread_gold_si)} — спрос на защиту"
     elif spread_gold_si is not None and spread_gold_si < -1.0:
-        verdict = f"Дисконт GL {spread_gold_si:+.2f}% к курсу Si"
+        verdict = f"Дисконт GL {_fmt_pct_2(spread_gold_si)} к курсу Si"
     elif spread_si_cny is not None and abs(spread_si_cny) <= 0.8:
         verdict = "Si и кросс юаня в плотном паритете"
     else:
@@ -145,13 +162,13 @@ def format_fx_contour_html(snap: FxContourSnapshot) -> str:
     lines.append("")
     lines.append("<b>Кросс-проверки контура:</b>")
     if snap.cross_usdrub_via_cny is not None and snap.global_usdcny is not None:
-        sp_txt = f" (разница к Si: <b>{snap.spread_si_vs_cny_pct:+.2f}%</b>)" if snap.spread_si_vs_cny_pct is not None else ""
+        sp_txt = f" (разница к Si: <b>{_fmt_pct_2(snap.spread_si_vs_cny_pct)}</b>)" if snap.spread_si_vs_cny_pct is not None else ""
         lines.append(
             f"• <b>CR × USD/CNY ({snap.global_usdcny:.4f}):</b> "
             f"<code>{snap.cross_usdrub_via_cny:.2f} ₽</code>{sp_txt}"
         )
     if snap.gold_implied_usdrub is not None and snap.global_gold_usd_oz is not None:
-        sp_g = f" (к Si: <b>{snap.spread_gold_vs_si_pct:+.2f}%</b>)" if snap.spread_gold_vs_si_pct is not None else ""
+        sp_g = f" (к Si: <b>{_fmt_pct_2(snap.spread_gold_vs_si_pct)}</b>)" if snap.spread_gold_vs_si_pct is not None else ""
         lines.append(
             f"• <b>Золотой USD/RUB ({html.escape(snap.gl_contract or 'GL')} / COMEX ${snap.global_gold_usd_oz:,.1f}):</b> "
             f"<code>{snap.gold_implied_usdrub:.2f} ₽</code>{sp_g}"

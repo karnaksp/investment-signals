@@ -31,6 +31,7 @@ ROOT_NAMES_RU: dict[str, str] = {
     "GZ": "Газпром (GZ)",
     "LK": "Лукойл (LK)",
     "NA": "Nasdaq (NA)",
+    "W4": "Пшеница (W4)",
 }
 
 ROOT_ALIASES: dict[str, str] = {
@@ -47,6 +48,7 @@ ROOT_ALIASES: dict[str, str] = {
     "SBER": "SR",
     "GAZP": "GZ",
     "LKOH": "LK",
+    "WHEAT": "W4",
 }
 
 MONTH_CODE_TO_NUM: dict[str, int] = {
@@ -57,9 +59,9 @@ _MONTH_SHORT_RU: dict[int, str] = {
     1: "янв", 2: "фев", 3: "мар", 4: "апр", 5: "май", 6: "июн",
     7: "июл", 8: "авг", 9: "сен", 10: "окт", 11: "ноя", 12: "дек",
 }
-_CONTRACT_RE = re.compile(r"^([A-Z]{2})([FGHJKMNQUVXZ])([0-9])$")
+_CONTRACT_RE = re.compile(r"^([A-Z][A-Z0-9])([FGHJKMNQUVXZ])([0-9])$")
 _QUARTERLY_LETTERS = frozenset({"H", "M", "U", "Z"})
-_MONTHLY_ROOTS = frozenset({"BM", "BR", "NG"})
+_MONTHLY_ROOTS = frozenset({"BM", "BR", "NG", "W4"})
 _FX_ROOTS = frozenset({"SI", "CR", "EU"})
 _EQUITY_ROOTS = frozenset({"MX", "RI", "SR", "GZ", "LK", "NA"})
 

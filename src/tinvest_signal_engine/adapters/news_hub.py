@@ -70,12 +70,12 @@ class RedisNewsHubStore(NewsProviderPort):
                 pass
         else:
             try:
-                recent = self.recent_clusters(limit=30, min_impact=0)
+                recent = self.recent_clusters(limit=80, min_impact=0)
             except Exception:
                 recent = ()
             for cand in recent:
                 age_diff = abs((cluster.published_at - cand.published_at).total_seconds())
-                if age_diff > 18 * 3600:
+                if age_diff > 36 * 3600:
                     continue
                 if are_similar_headlines(
                     cand.title,
@@ -143,12 +143,27 @@ class RedisNewsHubStore(NewsProviderPort):
         limit: int = 5,
         payload: dict[str, Any] | None = None,
     ) -> tuple[NewsArticle, ...]:
-        clean = (ticker or "").upper().strip()
+        from tinvest_signal_engine.domain.futures_expiration import _TICKER_RESOLVE_ALIASES
+
+        clean = (ticker or "").upper().split("_")[0].strip()
         if not clean:
             return ()
-        keys = [clean]
+        raw_keys: list[str] = [clean]
+        alias = _TICKER_RESOLVE_ALIASES.get(clean)
+        if alias:
+            raw_keys.append(alias)
         if len(clean) >= 4:
-            keys.append(clean[:2])
+            root = clean[:2]
+            raw_keys.append(root)
+            if root == "BM":
+                raw_keys.append("BR")
+            elif root == "BR":
+                raw_keys.append("BM")
+        elif clean == "BM":
+            raw_keys.append("BR")
+        elif clean == "BR":
+            raw_keys.append("BM")
+        keys = list(dict.fromkeys(raw_keys))
         min_ts = time.time() - (max_age_hours * 3600)
         candidate_ids: list[Any] = []
         for k in keys:

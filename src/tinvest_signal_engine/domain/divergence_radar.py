@@ -133,6 +133,11 @@ def scan_market_divergences(
     )
 
 
+def _fmt_pct_2(val: float) -> str:
+    """Format signed percentage without negative zero."""
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def format_divergence_radar_html(snap: DivergenceRadarSnapshot) -> str:
     if not (snap.global_moex or snap.fx_exporters or snap.ord_pref):
         return (
@@ -144,21 +149,21 @@ def format_divergence_radar_html(snap: DivergenceRadarSnapshot) -> str:
         lines.append("\n<b>Global vs MOEX:</b>")
         for it in snap.global_moex:
             lines.append(
-                f"• <b>{html.escape(it.pair_label)}</b>: {it.left_pct:+.2f}% / {it.right_pct:+.2f}% "
-                f"(Δ <b>{it.gap_pct:+.2f}%</b>) — <i>{html.escape(it.hint)}</i>"
+                f"• <b>{html.escape(it.pair_label)}</b>: {_fmt_pct_2(it.left_pct)} / {_fmt_pct_2(it.right_pct)} "
+                f"(Δ <b>{_fmt_pct_2(it.gap_pct)}</b>) — <i>{html.escape(it.hint)}</i>"
             )
     if snap.fx_exporters:
         lines.append("\n<b>Валюта (Si/CR) vs экспортёры:</b>")
         for it in snap.fx_exporters:
             lines.append(
-                f"• <b>{html.escape(it.pair_label)}</b>: {it.left_pct:+.2f}% / {it.right_pct:+.2f}% "
-                f"(Δ <b>{it.gap_pct:+.2f}%</b>) — <i>{html.escape(it.hint)}</i>"
+                f"• <b>{html.escape(it.pair_label)}</b>: {_fmt_pct_2(it.left_pct)} / {_fmt_pct_2(it.right_pct)} "
+                f"(Δ <b>{_fmt_pct_2(it.gap_pct)}</b>) — <i>{html.escape(it.hint)}</i>"
             )
     if snap.ord_pref:
         lines.append("\n<b>Обычка vs преф:</b>")
         for it in snap.ord_pref:
             lines.append(
-                f"• <b>{html.escape(it.pair_label)}</b>: {it.left_pct:+.2f}% / {it.right_pct:+.2f}% "
-                f"(Δ <b>{it.gap_pct:+.2f}%</b>) — <i>{html.escape(it.hint)}</i>"
+                f"• <b>{html.escape(it.pair_label)}</b>: {_fmt_pct_2(it.left_pct)} / {_fmt_pct_2(it.right_pct)} "
+                f"(Δ <b>{_fmt_pct_2(it.gap_pct)}</b>) — <i>{html.escape(it.hint)}</i>"
             )
     return "\n".join(lines)

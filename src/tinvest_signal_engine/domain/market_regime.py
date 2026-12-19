@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from enum import Enum
+import html
 from zoneinfo import ZoneInfo
 
 _MSK = ZoneInfo("Europe/Moscow")
@@ -485,6 +486,11 @@ def build_market_regime_snapshot(
     )
 
 
+def _fmt_pct_2(val: float) -> str:
+    """Format signed percentage without negative zero."""
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def format_market_compass_html(
     snapshot: MarketRegimeSnapshot,
     *,
@@ -497,24 +503,24 @@ def format_market_compass_html(
         f"• <b>Валютный контур:</b> {_FX_LABELS_RU[snapshot.fx_contour_regime]}",
     ]
     if snapshot.imoex_change_pct is not None:
-        lines.append(f"• <b>IMOEX:</b> {snapshot.imoex_change_pct:+.2f}%")
+        lines.append(f"• <b>IMOEX:</b> {_fmt_pct_2(snapshot.imoex_change_pct)}")
     if snapshot.rub_change_pct is not None:
-        lines.append(f"• <b>USD/CNY к рублю:</b> {snapshot.rub_change_pct:+.2f}%")
+        lines.append(f"• <b>USD/CNY к рублю:</b> {_fmt_pct_2(snapshot.rub_change_pct)}")
     if snapshot.breadth_advancing_ratio is not None:
         lines.append(f"• <b>Ширина рынка (рост):</b> {snapshot.breadth_advancing_ratio * 100:.0f}%")
     if global_quotes:
         lines.append("")
         lines.append("<b>Глобальный фон:</b>")
         for q in global_quotes[:8]:
-            chg = f" ({q.change_pct:+.2f}%)" if q.change_pct is not None else ""
-            lines.append(f"• {q.label_ru}: <code>{q.price:.2f}</code>{chg}")
+            chg = f" ({_fmt_pct_2(q.change_pct)})" if q.change_pct is not None else ""
+            lines.append(f"• {html.escape(q.label_ru)}: <code>{q.price:.2f}</code>{chg}")
     if snapshot.calendar_events:
         lines.append("")
         lines.append("<b>Календарь:</b>")
         for ev in snapshot.calendar_events[:5]:
             t_prefix = f"{ev.time_msk} МСК — " if ev.time_msk else ""
-            lines.append(f"• {t_prefix}{ev.title_ru}")
+            lines.append(f"• {html.escape(t_prefix + ev.title_ru)}")
     if snapshot.trading_guidance_ru:
         lines.append("")
-        lines.append(f"<i>{snapshot.trading_guidance_ru}</i>")
+        lines.append(f"<i>{html.escape(snapshot.trading_guidance_ru)}</i>")
     return "\n".join(lines)
