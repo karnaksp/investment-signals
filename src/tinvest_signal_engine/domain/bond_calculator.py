@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from tinvest_signal_engine.domain.cbr_benchmark import compute_cbr_benchmark
+
 
 @dataclass(frozen=True, slots=True)
 class BondYieldResult:
@@ -124,7 +126,14 @@ def format_bond_usage_html() -> str:
     )
 
 
-def format_bond_yield_html(res: BondYieldResult) -> str:
+def format_bond_yield_html(
+    res: BondYieldResult,
+    *,
+    lqdt_net_pct: float | None = None,
+) -> str:
+    bench = compute_cbr_benchmark().mmf_net_annual_pct if lqdt_net_pct is None else float(lqdt_net_pct)
+    alpha = res.ytm_net_pct - bench
+    alpha_str = "0.00 п.п." if abs(alpha) < 0.005 else f"{alpha:+.2f} п.п."
     return (
         "<b>Доходность облигации / ОФЗ</b>\n"
         f"• <b>Цена:</b> <code>{res.price_pct:.2f}%</code> ({res.clean_price_rub:,.2f}".replace(",", " ")
@@ -133,7 +142,8 @@ def format_bond_yield_html(res: BondYieldResult) -> str:
         f"• <b>Срок до погашения:</b> <code>{res.years_to_maturity:.2f} г.</code>\n"
         f"• <b>Текущая купонная дох.:</b> <code>{res.current_yield_pct:.2f}%</code>\n"
         f"• <b>Эффективная YTM (до НДФЛ):</b> <b>{res.ytm_gross_pct:.2f}%</b>\n"
-        f"• <b>Чистая YTM (после 13%):</b> <b>{res.ytm_net_pct:.2f}%</b>\n\n"
+        f"• <b>Чистая YTM (после 13%):</b> <b>{res.ytm_net_pct:.2f}%</b>\n"
+        f"• <b>К LQDT ({bench:.2f}% чистыми):</b> <b>{alpha_str}</b>\n\n"
         "<b>Денежный итог на 1 бумагу:</b>\n"
         f"• Все купоны (до НДФЛ): <code>{res.total_coupons_rub:,.2f}".replace(",", " ") + " ₽</code>\n"
         f"• Разница к номиналу: <code>{_fmt_rub(res.capital_gain_rub)}</code>\n"

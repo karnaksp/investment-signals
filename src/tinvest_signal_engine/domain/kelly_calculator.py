@@ -75,7 +75,7 @@ def _fmt_k_1(val: float) -> str:
 def format_kelly_html(res: KellyResult) -> str:
     return (
         f"<b>🎯 Формула Келли · {html.escape(res.source_label)}</b>\n"
-        f"• <b>Вводные:</b> win {res.win_rate_pct:.1f}% · ср. +{res.avg_win_pct:.2f}% / -{res.avg_loss_pct:.2f}% "
+        f"• <b>Вводные:</b> в плюс {res.win_rate_pct:.1f}% · ср. +{res.avg_win_pct:.2f}% / -{res.avg_loss_pct:.2f}% "
         f"(R:R = {res.payoff_ratio:.2f})\n"
         f"• <b>Мат. ожидание:</b> <b>{_fmt_pct_2(res.expectancy_pct)}</b> на сделку\n"
         f"• <b>Полный Келли:</b> <code>{_fmt_k_1(res.full_kelly_pct)}</code> (агрессивно)\n"

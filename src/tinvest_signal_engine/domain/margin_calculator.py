@@ -66,6 +66,7 @@ def compute_margin_carry(
 
 def format_margin_carry_html(res: MarginCarryResult) -> str:
     mc_txt = "0.0%" if res.approx_margin_call_drop_pct < 0.05 else f"-{res.approx_margin_call_drop_pct:.1f}%"
+    monthly_drag = (res.monthly_cost_rub / res.own_capital_rub) * 100.0 if res.own_capital_rub > 0 else 0.0
     return (
         f"<b>🏦 Стоимость плеча ({res.leverage:g}× · {res.annual_rate_pct:g}% годовых)</b>\n"
         f"• <b>Позиция:</b> <code>{_fmt_rub(res.notional_rub)} ₽</code> "
@@ -73,6 +74,6 @@ def format_margin_carry_html(res: MarginCarryResult) -> str:
         f"• <b>Плата за перенос:</b> <code>{_fmt_rub(res.daily_cost_rub)} ₽/день</code> · "
         f"<code>{_fmt_rub(res.weekly_cost_rub)} ₽/нед.</code> · "
         f"<b>{_fmt_rub(res.monthly_cost_rub)} ₽/мес.</b>\n"
-        f"• <b>Нагрузка на свой капитал:</b> {res.daily_drag_on_own_pct:.3f}%/день\n"
+        f"• <b>Нагрузка на свой капитал:</b> {res.daily_drag_on_own_pct:.3f}%/день (~{monthly_drag:.2f}%/мес.)\n"
         f"• <b>Ориентир маржин-колла (25%):</b> падение на <b>{mc_txt}</b>"
     )
