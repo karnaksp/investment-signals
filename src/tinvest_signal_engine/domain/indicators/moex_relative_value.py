@@ -26,6 +26,7 @@ DUAL_CLASS_PAIRS: tuple[tuple[str, str], ...] = (
     ("SBER", "SBERP"),
     ("TATN", "TATNP"),
     ("SNGS", "SNGSP"),
+    ("MTLR", "MTLRP"),
 )
 
 SECTOR_LEADER_PAIRS: tuple[tuple[str, str], ...] = (
@@ -98,7 +99,7 @@ def detect_dual_class_spread_dislocation(
     ratio_history: Sequence[float],
     has_dividend_news: bool = False,
     min_baseline_points: int = 30,
-    z_threshold: float = 2.6,
+    z_threshold: float = 2.1,
 ) -> DualClassSpreadSignal | None:
     """Detect abnormal ordinary/preferred spread without a dividend news catalyst."""
     if has_dividend_news or common_price <= 0 or pref_price <= 0:

@@ -94,6 +94,19 @@ def test_moex_relative_value_detectors() -> None:
     assert sig is not None
     assert sig.signal_type == "dual_class_spread_dislocation_long_pref"
 
+    from tinvest_signal_engine.domain.indicators.moex_relative_value import DUAL_CLASS_PAIRS
+    assert ("MTLR", "MTLRP") in DUAL_CLASS_PAIRS
+    # Stage 220 calibrated threshold (z ~= 2.2 triggers cleanly)
+    hist_std = [1.0 + (0.01 if i % 2 == 0 else -0.01) for i in range(40)]
+    sig22 = detect_dual_class_spread_dislocation(
+        common_ticker="MTLR",
+        pref_ticker="MTLRP",
+        common_price=102.2,
+        pref_price=100.0,
+        ratio_history=hist_std,
+    )
+    assert sig22 is not None and sig22.signal_type == "dual_class_spread_dislocation_long_pref"
+
     ll = detect_sector_leader_follower_lag(
         leader_ticker="LKOH",
         follower_ticker="ROSN",

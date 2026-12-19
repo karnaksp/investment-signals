@@ -169,13 +169,17 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
         ratios = [c_map[t] / p_map[t] for t in times if p_map[t] > 0]
         if len(ratios) < 40:
             continue
+        last_fired_idx = -10
         for idx in range(30, len(times) - 6):
+            if idx - last_fired_idx < 6:
+                continue
             sig = detect_dual_class_spread_dislocation(
                 common_ticker=common,
                 pref_ticker=pref,
                 common_price=c_map[times[idx]],
                 pref_price=p_map[times[idx]],
                 ratio_history=ratios[max(0, idx - 60) : idx],
+                z_threshold=2.1,
             )
             if sig is None:
                 continue
@@ -183,6 +187,7 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
             r_fwd = ratios[idx + 6]
             if r_now <= 0:
                 continue
+            last_fired_idx = idx
             # If long pref (ratio expected to drop) profit = -(r_fwd - r_now)/r_now
             spread_ret_bps = ((r_fwd - r_now) / r_now) * 10_000.0
             signed = -spread_ret_bps if sig.signal_type.endswith("_pref") else spread_ret_bps

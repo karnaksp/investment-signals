@@ -245,3 +245,48 @@ def test_llm_budget_enforces_feature_and_total_quotas() -> None:
     assert "BR" in match_tickers("Цены на нефть Brent поднялись выше $75")
     assert "SBER" in match_tickers("Прибыль Сбера выросла по РСБУ")
     assert k1 == k2
+
+
+def test_stage219_live_newshub_precision_v2() -> None:
+    protest = classify_news_item(
+        title="В Париже при несогласованных акциях протеста задержали 44 человека",
+        source="TASS",
+    )
+    assert protest.category == NewsEventCategory.NOISE
+
+    canada = classify_news_item(
+        title="Канада ввела пошлину в 25% на ряд товаров, содержащих российскую сталь и алюминий",
+        source="Interfax",
+    )
+    for tkr in ("RUAL", "CHMF", "NLMK", "MAGN"):
+        assert tkr in canada.tickers
+    assert canada.sentiment == "NEGATIVE"
+
+    cbr = classify_news_item(
+        title="Ставку разминают к росту // ЦБ ужесточил сигнал о своих будущих действиях",
+        source="Kommersant",
+    )
+    assert cbr.category == NewsEventCategory.CBR_RATE_FX
+    assert cbr.impact_score >= 75
+    assert cbr.sentiment == "NEGATIVE"
+
+    hormuz = classify_news_item(
+        title="КСИР сообщил о подрыве двух танкеров в районе Ормузского пролива",
+        source="TASS",
+    )
+    assert hormuz.category == NewsEventCategory.OPEC_ENERGY
+    assert "BR" in hormuz.tickers
+    assert hormuz.impact_score >= 70
+
+    pikk = classify_news_item(
+        title="Хуснуллин вслед за Песковым также подтвердил, что положение девелопера ПИК стабильное",
+        source="Interfax",
+    )
+    assert "PIKK" in pikk.tickers
+    assert pikk.sentiment == "POSITIVE"
+
+    gasoline = classify_news_item(
+        title="Правительство продлило действие сниженного до 10% норматива продаж бензина на бирже",
+        source="Interfax",
+    )
+    assert gasoline.sentiment != "NEGATIVE"
