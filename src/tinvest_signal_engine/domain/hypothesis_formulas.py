@@ -224,12 +224,7 @@ def evaluate_hypothesis_rule(
         verdict, reason = ObservationVerdict.ABSTAIN, ObservationReason.MISSING_FEATURE
     else:
         verdict, reason, expected_direction = _evaluate_conditions(rule, features)
-    observation_key = "|".join((
-        rule.hypothesis_id.value,
-        rule.version,
-        event.ticker,
-        event.event_at.isoformat(),
-    ))
+    observation_key = f"{rule.hypothesis_id.value}|{rule.version}|{event.ticker}|{event.event_at.isoformat()}"
     return HypothesisObservation(
         observation_id=f"sha256:{sha256(observation_key.encode('utf-8')).hexdigest()}",
         hypothesis_id=rule.hypothesis_id,

@@ -1397,11 +1397,17 @@ def _calendar_cat_style(cat: str) -> tuple[str, tuple[int, int, int, int], tuple
         return "Выходной", (254, 226, 226, 255), (185, 28, 28, 255)
     if "CBR" in c or "ЦБ" in c or "RATE" in c:
         return "ЦБ РФ", (237, 233, 254, 255), (109, 40, 217, 255)
-    if "MACRO" in c or "INFL" in c or "CPI" in c or "ROSSTAT" in c:
+    if "ROSSTAT" in c or "INFL" in c or "CPI" in c:
+        return "Росстат", (224, 242, 254, 255), (3, 105, 161, 255)
+    if "MACRO" in c:
         return "Макро", (219, 234, 254, 255), (29, 78, 216, 255)
-    if "TAX" in c or "DIV" in c or "EXP" in c:
-        return "MOEX", (236, 253, 245, 255), (5, 150, 105, 255)
-    return "Событие", (254, 243, 199, 255), (180, 83, 9, 255)
+    if "TAX" in c or "НАЛОГ" in c:
+        return "Налог", (236, 253, 245, 255), (5, 150, 105, 255)
+    if "EXP" in c or "ЭКСПИР" in c:
+        return "FORTS", (254, 243, 199, 255), (180, 83, 9, 255)
+    if "DIV" in c or "ДИВ" in c:
+        return "Дивиденд", (204, 251, 241, 255), (15, 118, 110, 255)
+    return "Событие", (241, 245, 249, 255), (71, 85, 105, 255)
 
 
 def render_calendar_card_png(data) -> bytes:
@@ -1471,7 +1477,7 @@ def render_calendar_card_png(data) -> bytes:
             draw.text((cx0 + 184 + (108 - tl_w) / 2, int(cy - 9)), tag_lbl, font=f_tag, fill=tag_fg)
 
             # Event title
-            title_txt = r.title_ru if len(r.title_ru) <= 52 else r.title_ru[:51] + "…"
+            title_txt = _clamp_text(draw, r.title_ru, f_evt, cx1 - 28 - (cx0 + 314))
             draw.text((cx0 + 314, int(cy - 12)), title_txt, font=f_evt, fill=_INK)
 
     fy0 = cy1 + 22

@@ -684,7 +684,7 @@ def _feature(
     feature_values: tuple[tuple[str, float], ...],
     model_trained_until: datetime | None = None,
 ) -> CausalFeatureVector:
-    identity = "|".join((hypothesis.value, version, ticker, observed_at.isoformat()))
+    identity = f"{hypothesis.value}|{version}|{ticker}|{observed_at.isoformat()}"
     return CausalFeatureVector(
         observation_id="sha256:" + sha256(identity.encode()).hexdigest(),
         hypothesis=hypothesis,

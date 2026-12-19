@@ -1147,9 +1147,7 @@ def _scientific_feature_id(
     ticker: str,
     observed_at: datetime,
 ) -> str:
-    identity = "|".join(
-        (hypothesis.value, hypothesis_version, ticker, observed_at.isoformat())
-    )
+    identity = f"{hypothesis.value}|{hypothesis_version}|{ticker}|{observed_at.isoformat()}"
     return "sha256:" + sha256(identity.encode("utf-8")).hexdigest()
 
 

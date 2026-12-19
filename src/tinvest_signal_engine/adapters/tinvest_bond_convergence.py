@@ -139,15 +139,7 @@ class KafkaBondConvergencePublisher:
         event_id = str(
             uuid5(
                 _EVENT_NAMESPACE,
-                "\x1f".join(
-                    (
-                        snapshot.uid,
-                        snapshot.source_time.isoformat(),
-                        snapshot.maturity_date.isoformat(),
-                        POLICY_VERSION,
-                        _SOURCE_EVENT_VERSION,
-                    )
-                ),
+                f"{snapshot.uid}\x1f{snapshot.source_time.isoformat()}\x1f{snapshot.maturity_date.isoformat()}\x1f{POLICY_VERSION}\x1f{_SOURCE_EVENT_VERSION}",
             )
         )
         event = NormalizedEvent(
