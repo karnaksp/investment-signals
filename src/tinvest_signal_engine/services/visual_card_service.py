@@ -1026,3 +1026,116 @@ def build_movers_chart_card() -> tuple[bytes, str, dict[str, object] | None] | N
     l0 = f"{data.losers[0].ticker} {data.losers[0].change_pct:+.2f}%" if data.losers else "-"
     caption = f"<b>Лидеры рынка MOEX</b> · ▲ {data.advancing} / ▼ {data.declining} · {g0} | {l0}"
     return png, caption, build_heatmap_sector_keyboard()
+
+
+def build_personal_digest_html() -> str:
+    """Assemble zero-token personal executive briefing (/digest)."""
+    from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
+    from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+    from tinvest_signal_engine.domain.moex_schedule import compute_moex_session_clock
+    from tinvest_signal_engine.domain.personal_digest import (
+        PersonalDigestData,
+        compute_nearest_alerts,
+        format_personal_digest_html,
+    )
+    from tinvest_signal_engine.domain.trade_journal import detect_anti_tilt_warning
+
+    rc = build_redis_client()
+    clock = compute_moex_session_clock(datetime.now(tz=timezone.utc))
+    if rc is None:
+        return format_personal_digest_html(
+            PersonalDigestData(
+                clock_str=clock.now_msk_str,
+                session_phase_ru=clock.tqbr_status,
+                next_event_line=f"{clock.next_event_title} ({clock.countdown_str})",
+                pulse_score=None,
+                pulse_mood="",
+            )
+        )
+    rstore = RedisMarketRegimeStore(rc)
+    regime = rstore.load_regime()
+    quotes = rstore.load_global_quotes()
+    by_sym = {q.symbol: q for q in quotes}
+    prices = _load_dict(rc, "market:moex:prices")
+    levels = _load_dict(rc, "market:moex:levels")
+    profile = RedisTraderProfileStore(rc).load()
+    alerts = RedisPriceAlertStore(rc).load()
+    journal = RedisTradeJournalStore(rc).load()
+    clusters = RedisNewsHubStore(rc).recent_clusters(limit=20, min_impact=50)
+    pulse = compute_market_pulse_data(
+        session_label=regime.session_phase.value if regime else "MOEX",
+        imoex_change_pct=regime.imoex_change_pct if regime else None,
+        rub_change_pct=regime.rub_change_pct if regime else None,
+        breadth_ratio=regime.breadth_advancing_ratio if regime else None,
+        brent_change_pct=by_sym["BZ=F"].change_pct if "BZ=F" in by_sym else None,
+        gold_change_pct=by_sym["GC=F"].change_pct if "GC=F" in by_sym else None,
+        news_sentiments=[c.sentiment for c in clusters],
+    )
+    pos_lines: list[str] = []
+    for pos in profile.positions[:4]:
+        matched = next((k for k in (pos.ticker, f"{pos.ticker}_TQBR", f"{pos.ticker}_SPBFUT") if k in prices), "")
+        last = float(prices[matched].get("last") or 0.0) if matched else 0.0
+        pnl_txt = ""
+        if last > 0 and pos.entry_price > 0:
+            pnl = ((last - pos.entry_price) / pos.entry_price) * 100.0 * (1.0 if pos.side == "long" else -1.0)
+            pnl_txt = f" ({pnl:+.2f}%)"
+        side_ru = "ЛОНГ" if pos.side == "long" else "ШОРТ"
+        pos_lines.append(f"<b>{pos.ticker}</b> {side_ru}{pnl_txt}")
+
+    watch_items: list[tuple[float, str]] = []
+    for wt in profile.watchlist:
+        matched = next((k for k in (wt, f"{wt}_TQBR", f"{wt}_SPBFUT") if k in prices), "")
+        if matched and float(prices[matched].get("last") or 0.0) > 0:
+            chg = float(prices[matched].get("change_pct") or 0.0)
+            watch_items.append((abs(chg), f"<b>{wt}</b> {float(prices[matched]['last']):g} ({chg:+.2f}%)"))
+    watch_items.sort(key=lambda x: x[0], reverse=True)
+
+    top_news = tuple(
+        (c.sentiment, c.title)
+        for c in sorted(clusters, key=lambda x: x.impact_score, reverse=True)[:2]
+    )
+    data = PersonalDigestData(
+        clock_str=clock.now_msk_str,
+        session_phase_ru=clock.tqbr_status,
+        next_event_line=f"{clock.next_event_title} ({clock.countdown_str})",
+        pulse_score=pulse.score,
+        pulse_mood=pulse.mood_label,
+        positions_summary=tuple(pos_lines),
+        watch_movers=tuple(s for _, s in watch_items[:4]),
+        nearest_alerts=compute_nearest_alerts(alerts, prices, levels, limit=3),
+        top_news=top_news,
+        anti_tilt_warning=detect_anti_tilt_warning(journal),
+    )
+    return format_personal_digest_html(data)
+
+
+def build_parity_chart_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build 1080x680 paired Global vs MOEX parity chart PNG (/parity)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_parity_chart_png
+    from tinvest_signal_engine.domain.chart_models import build_parity_chart_data
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    rstore = RedisMarketRegimeStore(rc)
+    regime = rstore.load_regime()
+    quotes = rstore.load_global_quotes()
+    prices = _load_dict(rc, "market:moex:prices")
+    if not quotes or not prices:
+        return None
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    data = build_parity_chart_data(
+        quotes,
+        prices,
+        session_label=regime.session_phase.value if regime else "MOEX",
+        updated_label=now_msk,
+    )
+    if data is None:
+        return None
+    png = render_parity_chart_png(data)
+    top = data.items[0]
+    caption = (
+        f"<b>Паритет Global vs MOEX</b> · Макс. лаг: {top.label_ru} "
+        f"({top.global_symbol} {top.global_pct:+.2f}% / {top.moex_ticker} {top.moex_pct:+.2f}%, Δ {top.lag_pct:+.2f}%)"
+    )
+    return png, caption, None

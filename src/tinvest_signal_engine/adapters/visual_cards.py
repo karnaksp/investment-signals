@@ -1087,3 +1087,131 @@ def render_movers_chart_png(data) -> bytes:
     draw.text((68, 608), "   ·   ".join(parts), font=f_note, fill=_INK)
 
     return _to_png_bytes(img)
+
+
+def render_parity_chart_png(data) -> bytes:
+    """Clean light fintech 1080x680 paired horizontal Global vs MOEX parity chart PNG (/parity)."""
+    from PIL import Image, ImageDraw
+
+    w, h = 1080, 680
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_leg = _load_font(18, bold=True)
+    f_name = _load_font(20, bold=True)
+    f_meta = _load_font(16)
+    f_val = _load_font(19, bold=True)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(26, bold=True)
+    f_kpi_sub = _load_font(17)
+
+    col_global = (37, 99, 235)  # royal blue
+
+    draw.text((40, 32), "Паритет Global vs MOEX", font=f_title, fill=_INK)
+    phase_ru = format_session_phase_ru(data.session_label)
+    pw = draw.textlength(phase_ru, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=(51, 65, 85, 255))
+
+    sub_parts = ["Сырьё и металлы: сравнение дневного хода"]
+    if data.updated_label:
+        sub_parts.append(data.updated_label)
+    draw.text((40, 84), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
+
+    cx0, cy0, cx1, cy1 = 40, 126, w - 40, 514
+    _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
+    draw = ImageDraw.Draw(img)
+
+    # Top inline legend inside card
+    lx = cx0 + 28
+    ly = cy0 + 20
+    draw.ellipse([lx, ly + 4, lx + 14, ly + 18], fill=(*col_global, 255))
+    draw.text((lx + 22, ly), "Мир (Global)", font=f_leg, fill=_INK)
+    lx += 168
+    draw.ellipse([lx, ly + 4, lx + 14, ly + 18], fill=(*_GREEN, 255))
+    draw.text((lx + 22, ly), "MOEX (рост)", font=f_leg, fill=_INK)
+    lx += 164
+    draw.ellipse([lx, ly + 4, lx + 14, ly + 18], fill=(239, 68, 68, 255))
+    draw.text((lx + 22, ly), "MOEX (снижение)", font=f_leg, fill=_INK)
+
+    items = list(data.items)[:6]
+    if items:
+        plot_x0 = cx0 + 236
+        plot_x1 = cx1 - 220
+        plot_w = plot_x1 - plot_x0
+        all_pcts = [v for it in items for v in (it.global_pct, it.moex_pct)]
+        max_abs = max(max(abs(v) for v in all_pcts), 0.35)
+        has_pos = any(v > 0.01 for v in all_pcts)
+        has_neg = any(v < -0.01 for v in all_pcts)
+        if has_pos and has_neg:
+            zero_x = plot_x0 + plot_w * 0.5
+            half_span = plot_w * 0.46
+        elif has_pos:
+            zero_x = plot_x0 + 8
+            half_span = plot_w * 0.92
+        else:
+            zero_x = plot_x1 - 8
+            half_span = plot_w * 0.92
+
+        top_y = cy0 + 58
+        row_h = (cy1 - top_y - 20) / max(len(items), 1)
+        draw.line([(zero_x, top_y), (zero_x, cy1 - 20)], fill=(148, 163, 184, 210), width=2)
+
+        for i, it in enumerate(items):
+            ry = top_y + i * row_h
+            cy = ry + row_h / 2
+            draw.text((cx0 + 28, cy - 20), it.label_ru, font=f_name, fill=_INK)
+            draw.text((cx0 + 28, cy + 5), f"{it.global_symbol} vs {it.moex_ticker}", font=f_meta, fill=_SUBTLE)
+
+            # Top thin bar = Global
+            for val, dy, rgb in (
+                (it.global_pct, -12, col_global),
+                (it.moex_pct, 4, _GREEN if it.moex_pct >= 0 else (239, 68, 68)),
+            ):
+                frac = min(1.0, abs(val) / max_abs)
+                blen = max(6.0, frac * half_span)
+                bx0 = zero_x if val >= 0 else zero_x - blen
+                bx1 = zero_x + blen if val >= 0 else zero_x
+                by0 = int(cy + dy)
+                draw.rounded_rectangle([int(bx0), by0, int(bx1), by0 + 11], radius=5, fill=(*rgb, 255))
+
+            # Right lag summary
+            lag_lbl = "паритет" if abs(it.lag_pct) < 0.10 else f"Δ {it.lag_pct:+.2f}%"
+            lag_col = (*_GREEN_DARK, 255) if it.lag_pct >= 0.10 else ((*(_RED_DARK), 255) if it.lag_pct <= -0.10 else _MUTED)
+            draw.text((plot_x1 + 20, cy - 20), lag_lbl, font=f_val, fill=lag_col)
+            draw.text((plot_x1 + 20, cy + 4), f"{it.global_pct:+.2f}% / {it.moex_pct:+.2f}%", font=f_meta, fill=_MUTED)
+
+    # Bottom 2 KPI cards
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    ky0, ky1 = 536, 650
+    top_catchup = max(items, key=lambda x: x.lag_pct) if items else None
+    top_overheat = min(items, key=lambda x: x.lag_pct) if items else None
+    kpis = (
+        (
+            "Макс. потенциал догона",
+            f"{top_catchup.label_ru} ({top_catchup.moex_ticker})" if top_catchup and top_catchup.lag_pct > 0 else "Нет явного лага",
+            f"Мир опережает MOEX на {top_catchup.lag_pct:+.2f}%" if top_catchup and top_catchup.lag_pct > 0 else "цены близки к мировым",
+            (*_GREEN_DARK, 255) if top_catchup and top_catchup.lag_pct > 0 else _INK,
+        ),
+        (
+            "Макс. опережение MOEX",
+            f"{top_overheat.label_ru} ({top_overheat.moex_ticker})" if top_overheat and top_overheat.lag_pct < 0 else "Без перегрева",
+            f"MOEX сильнее мира на {abs(top_overheat.lag_pct):.2f}%" if top_overheat and top_overheat.lag_pct < 0 else "локальной премии нет",
+            (*_RED_DARK, 255) if top_overheat and top_overheat.lag_pct < 0 else _INK,
+        ),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 82), ksub, font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)

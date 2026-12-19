@@ -698,3 +698,82 @@ def build_movers_chart_data(
         session_label=session_label,
         updated_label=updated_label,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class ParityBarItem:
+    label_ru: str
+    global_symbol: str
+    moex_ticker: str
+    global_pct: float
+    moex_pct: float
+    lag_pct: float  # global_pct - moex_pct
+
+
+@dataclass(frozen=True, slots=True)
+class ParityChartData:
+    items: tuple[ParityBarItem, ...]
+    session_label: str = "MOEX"
+    updated_label: str = ""
+
+
+_PARITY_PAIRS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("GC=F", "Золото", ("GD", "PLZL")),
+    ("SI=F", "Серебро", ("SV",)),
+    ("BZ=F", "Нефть Brent", ("BR", "LKOH", "ROSN")),
+    ("NG=F", "Природный газ", ("NG",)),
+    ("PL=F", "Платина", ("PT",)),
+    ("PA=F", "Палладий", ("PD", "GMKN")),
+)
+
+
+def build_parity_chart_data(
+    global_quotes: Sequence[object],
+    moex_prices: Mapping[str, Mapping[str, float]],
+    *,
+    session_label: str = "MOEX",
+    updated_label: str = "",
+) -> ParityChartData | None:
+    by_sym: dict[str, float] = {}
+    for q in global_quotes:
+        sym = str(getattr(q, "symbol", "") or "").upper()
+        chg = getattr(q, "change_pct", None)
+        if sym and chg is not None:
+            by_sym[sym] = float(chg)
+
+    items: list[ParityBarItem] = []
+    for sym, label_ru, candidates in _PARITY_PAIRS:
+        if sym not in by_sym:
+            continue
+        g_pct = by_sym[sym]
+        matched: tuple[str, float] | None = None
+        for cand in candidates:
+            for suffix in ("_SPBFUT", "_TQBR", ""):
+                rec = moex_prices.get(cand + suffix)
+                if rec and float(rec.get("last") or 0.0) > 0:
+                    matched = (cand, float(rec.get("change_pct") or 0.0))
+                    break
+            if matched is None and len(cand) == 2:
+                for key in sorted(moex_prices):
+                    if key.startswith(cand) and "_SPBFUT" in key and float(moex_prices[key].get("last") or 0.0) > 0:
+                        matched = (key.split("_")[0], float(moex_prices[key].get("change_pct") or 0.0))
+                        break
+            if matched is not None:
+                break
+        if matched is None:
+            continue
+        m_tkr, m_pct = matched
+        items.append(
+            ParityBarItem(
+                label_ru=label_ru,
+                global_symbol=sym,
+                moex_ticker=m_tkr,
+                global_pct=g_pct,
+                moex_pct=m_pct,
+                lag_pct=g_pct - m_pct,
+            )
+        )
+    if not items:
+        return None
+    items.sort(key=lambda x: abs(x.lag_pct), reverse=True)
+    return ParityChartData(items=tuple(items), session_label=session_label, updated_label=updated_label)

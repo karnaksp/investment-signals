@@ -17,8 +17,8 @@ from tinvest_signal_engine.domain.market_regime import (
 ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
     {
         "/menu", "/market", "/metals", "/rub", "/levels", "/calendar",
-        "/chart", "/compare", "/corr", "/heatmap", "/sectors", "/leaders", "/pulse", "/mood", "/basis", "/pairs", "/movers", "/vol",
-        "/news", "/glossary", "/session",
+        "/chart", "/compare", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/pulse", "/mood", "/basis", "/pairs", "/movers", "/vol", "/divergence",
+        "/news", "/glossary", "/session", "/digest",
         "/watch", "/pos", "/risk", "/riskcalc", "/check", "/alert", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/snap",
         "/paper", "/bet", "/rating", "/whatif", "/quiz",
         "/shadow", "/health",
@@ -58,6 +58,9 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("rating", "Рейтинг участников дуэлей и квиза"),
     ("glossary", "Словарь сигналов и терминов простым языком"),
     ("metals", "Паритет сырья и металлов: Global vs MOEX"),
+    ("parity", "Визуальный паритет сырья и металлов: Global vs MOEX"),
+    ("divergence", "Радар расхождений Global/MOEX, рубль/экспортёры и обычка/преф"),
+    ("digest", "Личный сводный брифинг: рынок, позиции, ближайшие алерты и новости"),
     ("rub", "Валютный контур, рубль и календарь ЦБ"),
     ("levels", "Ключевые уровни PDH/PDL и текущие цены"),
     ("calendar", "Календарь MOEX и макро РФ на 7 дней"),
@@ -215,6 +218,9 @@ def format_help_command_html(bot_username: str) -> str:
         "<b>Обзор рынка и контур РФ</b>\n"
         "• <code>/market</code> — фаза сессии, индекс IMOEX, валютный фон, глобальные рынки и ближайшие события\n"
         "• <code>/metals</code> — сравнение цен на металлы и сырьё в мире и на MOEX (лаг в б.п.)\n"
+        "• <code>/parity</code> — визуальный паритет сырья и металлов: Global vs MOEX\n"
+        "• <code>/divergence</code> — радар расхождений Global/MOEX, рубль/экспортёры и обычка/преф\n"
+        "• <code>/digest</code> — личный брифинг: фаза, позиции, ближайшие алерты и новости\n"
         "• <code>/rub</code> — валютный контур, динамика Si/CR, USD/CNY и факторы рубля (налоговый период, день ЦБ)\n"
         "• <code>/basis</code> — базис вечных и срочных фьючерсов MOEX к базовому активу\n"
         "• <code>/pairs</code> — спреды и расхождения пар обычка/преф (SBER, TATN, SNGS, MTLR, RTKM)\n"

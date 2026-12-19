@@ -294,6 +294,17 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
                         if warn:
                             msg += f"\n{warn}"
         return msg
+    if command == "/divergence":
+        from tinvest_signal_engine.domain.divergence_radar import (
+            format_divergence_radar_html,
+            scan_market_divergences,
+        )
+
+        return format_divergence_radar_html(scan_market_divergences(quotes, moex_prices))
+    if command == "/digest":
+        from tinvest_signal_engine.services.visual_card_service import build_personal_digest_html
+
+        return build_personal_digest_html()
     if command == "/session":
         from tinvest_signal_engine.domain.moex_schedule import (
             compute_moex_session_clock,
@@ -406,6 +417,7 @@ def _handle_callback_query(
     from tinvest_signal_engine.domain.telegram_callbacks import (
         build_compass_nav_keyboard,
         build_main_menu_keyboard,
+        build_secondary_menu_keyboard,
         parse_callback_data,
     )
     from tinvest_signal_engine.services.market_pulse import build_redis_client
@@ -430,7 +442,50 @@ def _handle_callback_query(
     # 1. Navigation inside /menu and compass screens (edit message in-place)
     if action.kind == "nav":
         target = action.action
-        if target in {"menu", "market", "metals", "rub", "levels", "calendar", "basis", "pairs", "movers", "news", "glossary", "portfolio", "shadow", "health"}:
+        if target == "menu2":
+            answer_callback_query(client, token, cb_id)
+            if msg_id is not None:
+                edit_message_text(
+                    client, token, chat_id=chat_id, message_id=int(msg_id),
+                    text="<b>Главное меню · Портфель, контур РФ и игры</b>\nВыберите раздел:",
+                    reply_markup=build_secondary_menu_keyboard(),
+                )
+            return
+        if target == "signals":
+            from tinvest_signal_engine.domain.recent_signals_view import format_recent_signals_html
+            from tinvest_signal_engine.domain.telegram_callbacks import build_signals_quick_keyboard
+            from tinvest_signal_engine.services.visual_card_service import fetch_recent_delivered_signals
+
+            answer_callback_query(client, token, cb_id)
+            s_items = fetch_recent_delivered_signals(limit=5)
+            s_kb = build_signals_quick_keyboard([it.ticker for it in s_items]) or build_main_menu_keyboard()
+            if msg_id is not None:
+                edit_message_text(
+                    client, token, chat_id=chat_id, message_id=int(msg_id),
+                    text=format_recent_signals_html(s_items, limit=5),
+                    reply_markup=s_kb,
+                )
+            return
+        if target == "alert":
+            from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
+            from tinvest_signal_engine.domain.price_alerts import format_alert_list_html
+            from tinvest_signal_engine.domain.telegram_callbacks import build_alert_list_keyboard
+
+            answer_callback_query(client, token, cb_id)
+            rc = build_redis_client()
+            al_items = RedisPriceAlertStore(rc).load() if rc is not None else ()
+            if msg_id is not None:
+                edit_message_text(
+                    client, token, chat_id=chat_id, message_id=int(msg_id),
+                    text=format_alert_list_html(al_items),
+                    reply_markup=build_alert_list_keyboard(al_items) or build_secondary_menu_keyboard(),
+                )
+            return
+        if target in {
+            "menu", "market", "metals", "rub", "levels", "calendar", "basis", "pairs",
+            "movers", "news", "glossary", "portfolio", "shadow", "health",
+            "vol", "stats", "session", "watch", "journal", "divergence", "digest",
+        }:
             answer_callback_query(client, token, cb_id)
             html_text = _render_zero_token_command(f"/{target}", f"/{target}")
             kb = (
@@ -438,6 +493,8 @@ def _handle_callback_query(
                 if target == "menu"
                 else build_compass_nav_keyboard(target)
                 if target in {"market", "metals", "rub", "levels", "calendar"}
+                else build_secondary_menu_keyboard()
+                if target in {"portfolio", "watch", "journal", "divergence", "basis", "pairs", "health"}
                 else build_main_menu_keyboard()
             )
             if msg_id is not None:
@@ -450,15 +507,36 @@ def _handle_callback_query(
                     reply_markup=kb,
                 )
             return
-        if target in {"heatmap", "pulse", "mood"}:
+        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "corr", "recap", "week", "parity"}:
             from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
             from tinvest_signal_engine.services.visual_card_service import (
+                build_correlation_matrix_card,
                 build_heatmap_card,
                 build_market_pulse_card,
+                build_movers_chart_card,
+                build_parity_chart_card,
+                build_recap_card,
+                build_sector_bars_card,
+                build_weekly_scorecard_card,
             )
 
             answer_callback_query(client, token, cb_id, text="Строю карточку…")
-            card = build_heatmap_card() if target == "heatmap" else build_market_pulse_card()
+            if target == "heatmap":
+                card = build_heatmap_card()
+            elif target == "sectors":
+                card = build_sector_bars_card()
+            elif target == "leaders":
+                card = build_movers_chart_card()
+            elif target == "corr":
+                card = build_correlation_matrix_card()
+            elif target == "recap":
+                card = build_recap_card()
+            elif target == "parity":
+                card = build_parity_chart_card()
+            elif target == "week":
+                card = build_weekly_scorecard_card(user_id=str(user.get("id") or user_name), user_name=user_name)
+            else:
+                card = build_market_pulse_card()
             if card is not None:
                 png, caption, kb = card
                 send_photo_bytes(
@@ -770,6 +848,7 @@ def run_telegram_listener(
     from tinvest_signal_engine.domain.telegram_callbacks import (
         build_compass_nav_keyboard,
         build_main_menu_keyboard,
+        build_secondary_menu_keyboard,
         parse_callback_data,
     )
     from tinvest_signal_engine.adapters.telegram_command_routing import (
@@ -936,7 +1015,7 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/corr", "/heatmap", "/sectors", "/leaders", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_compare_chart_card,
@@ -944,6 +1023,7 @@ def run_telegram_listener(
                             build_heatmap_card,
                             build_market_pulse_card,
                             build_movers_chart_card,
+                            build_parity_chart_card,
                             build_recap_card,
                             build_sector_bars_card,
                             build_ticker_chart_card,
@@ -952,7 +1032,9 @@ def run_telegram_listener(
                         )
 
                         card = None
-                        if zero_token_cmd == "/leaders":
+                        if zero_token_cmd == "/parity":
+                            card = build_parity_chart_card()
+                        elif zero_token_cmd == "/leaders":
                             card = build_movers_chart_card()
                         elif zero_token_cmd == "/sectors":
                             card = build_sector_bars_card()

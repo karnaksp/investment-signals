@@ -5,11 +5,19 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import re
 
+from tinvest_signal_engine.domain.divergence_radar import (
+    format_divergence_radar_html,
+    scan_market_divergences,
+)
 from tinvest_signal_engine.domain.llm_budget import LlmBudgetSnapshot
 from tinvest_signal_engine.domain.market_regime import CalendarEvent, GlobalQuote
 from tinvest_signal_engine.domain.moex_schedule import (
     compute_moex_session_clock,
     format_moex_session_html,
+)
+from tinvest_signal_engine.domain.personal_digest import (
+    PersonalDigestData,
+    format_personal_digest_html,
 )
 from tinvest_signal_engine.domain.pretrade_checklist import (
     evaluate_pretrade_checklist,
@@ -46,6 +54,7 @@ from tinvest_signal_engine.domain.telegram_callbacks import (
     build_compass_nav_keyboard,
     build_heatmap_sector_keyboard,
     build_main_menu_keyboard,
+    build_secondary_menu_keyboard,
     build_signal_action_keyboard,
     build_signals_quick_keyboard,
     parse_callback_data,
@@ -170,6 +179,10 @@ def test_zero_token_html_formatters_are_balanced() -> None:
             {"SBER_TQBR": {"last": 300.0, "change_pct": 1.2, "change_5m_pct": 0.1}},
             {"SBER_TQBR": {"pdh": 299.0, "pdl": 290.0}},
         ),
+        "divergence": format_divergence_radar_html(scan_market_divergences((), {})),
+        "digest": format_personal_digest_html(
+            PersonalDigestData("Сб 19.12 · 15:45 МСК", "Выходная", "Закрытие 19:00", 48, "Баланс")
+        ),
     }
     for name, body in samples.items():
         _assert_balanced_telegram_html(body, name)
@@ -182,6 +195,7 @@ def test_all_inline_keyboards_round_trip_valid_callbacks() -> None:
     )
     keyboards = [
         build_main_menu_keyboard(),
+        build_secondary_menu_keyboard(),
         build_compass_nav_keyboard("market"),
         build_signal_action_keyboard("SBER", "long"),
         build_chart_action_keyboard("SBER", active_tf="1d"),

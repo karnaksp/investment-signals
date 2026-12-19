@@ -9,6 +9,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_market_pulse_png,
     render_moex_heatmap_png,
     render_movers_chart_png,
+    render_parity_chart_png,
     render_sector_bars_png,
     render_ticker_chart_png,
 )
@@ -21,6 +22,7 @@ from tinvest_signal_engine.domain.chart_models import (
     build_compare_chart_data,
     build_correlation_matrix,
     build_movers_chart_data,
+    build_parity_chart_data,
     build_sector_heatmap,
     build_sector_performance,
     compute_market_pulse_data,
@@ -230,3 +232,23 @@ def test_build_and_render_movers_chart_png() -> None:
     png = render_movers_chart_png(data)
     assert png.startswith(PNG_MAGIC) and len(png) > 5000
     assert build_movers_chart_data({}) is None
+
+
+def test_build_and_render_parity_chart_png() -> None:
+    from tinvest_signal_engine.domain.market_regime import GlobalQuote
+
+    quotes = (
+        GlobalQuote(symbol="GC=F", label_ru="Золото", price=2800.0, change_pct=1.4),
+        GlobalQuote(symbol="SI=F", label_ru="Серебро", price=33.0, change_pct=-0.8),
+        GlobalQuote(symbol="BZ=F", label_ru="Brent", price=74.0, change_pct=0.5),
+    )
+    prices = {
+        "GDH7_SPBFUT": {"last": 2780.0, "change_pct": 0.6},
+        "SVH7_SPBFUT": {"last": 32.5, "change_pct": -0.2},
+        "BRH7_SPBFUT": {"last": 74.2, "change_pct": 0.9},
+    }
+    data = build_parity_chart_data(quotes, prices, session_label="MAIN_SESSION", updated_label="15:45 МСК")
+    assert data is not None and len(data.items) == 3
+    png = render_parity_chart_png(data)
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert build_parity_chart_data((), {}) is None
