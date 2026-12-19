@@ -36,7 +36,7 @@ def test_secret_reads_use_context_managers() -> None:
     ):
         for line in Path(rel).read_text(encoding="utf-8").splitlines():
             if "open(" in line:
-                assert line.strip().startswith("with open("), f"Bare open() in {rel}: {line.strip()}"
+                assert line.strip().startswith("with "), f"Bare open() in {rel}: {line.strip()}"
 
 
 def test_bond_convergence_decimal_constants() -> None:

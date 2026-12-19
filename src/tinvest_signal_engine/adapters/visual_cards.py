@@ -7121,17 +7121,24 @@ def render_trade_journal_png(
     by0, by1 = 564, 676
     _draw_shadow_card(img, (40, by0, 1040, by1), radius=24)
     d = ImageDraw.Draw(img)
-    d.line([(540, by0 + 20), (540, by1 - 20)], fill=(226, 232, 240, 255), width=1)
-    if best is not None:
-        b_side = "ЛОНГ" if str(getattr(best, "side", "long")) == "long" else "ШОРТ"
-        d.text((74, by0 + 18), "Лучшая сделка", font=f_kpi_lbl, fill=_MUTED)
-        _draw_kpi_val(d, 74, by0 + 44, f"{str(getattr(best, 'ticker', '')).upper()}  {_fmt_pct_2(float(getattr(best, 'pnl_pct', 0.0)))}", 446, (*_GREEN_DARK, 255), base_font=f_kpi_val)
-        d.text((74, by0 + 82), b_side, font=f_kpi_sub, fill=_SUBTLE)
-    if worst is not None:
-        w_side = "ЛОНГ" if str(getattr(worst, "side", "long")) == "long" else "ШОРТ"
-        d.text((574, by0 + 18), "Худшая сделка", font=f_kpi_lbl, fill=_MUTED)
-        _draw_kpi_val(d, 574, by0 + 44, f"{str(getattr(worst, 'ticker', '')).upper()}  {_fmt_pct_2(float(getattr(worst, 'pnl_pct', 0.0)))}", 446, (*_RED_DARK, 255), base_font=f_kpi_val)
-        d.text((574, by0 + 82), w_side, font=f_kpi_sub, fill=_SUBTLE)
+    if best is None and worst is None:
+        empty_msg = f"Закрытых сделок за {days} дн. пока нет — закрывайте позиции через /pos close"
+        emw = d.textlength(empty_msg, font=f_sub)
+        d.text(((w - emw) / 2, by0 + 46), empty_msg, font=f_sub, fill=_MUTED)
+    else:
+        d.line([(540, by0 + 20), (540, by1 - 20)], fill=(226, 232, 240, 255), width=1)
+        if best is not None:
+            b_side = "ЛОНГ" if str(getattr(best, "side", "long")) == "long" else "ШОРТ"
+            b_pnl = float(getattr(best, "pnl_pct", 0.0))
+            d.text((74, by0 + 18), "Лучшая сделка", font=f_kpi_lbl, fill=_MUTED)
+            _draw_kpi_val(d, 74, by0 + 44, f"{str(getattr(best, 'ticker', '')).upper()}  {_fmt_pct_2(b_pnl)}", 446, _sign_fg(b_pnl), base_font=f_kpi_val)
+            d.text((74, by0 + 82), b_side, font=f_kpi_sub, fill=_SUBTLE)
+        if worst is not None:
+            w_side = "ЛОНГ" if str(getattr(worst, "side", "long")) == "long" else "ШОРТ"
+            w_pnl = float(getattr(worst, "pnl_pct", 0.0))
+            d.text((574, by0 + 18), "Худшая сделка", font=f_kpi_lbl, fill=_MUTED)
+            _draw_kpi_val(d, 574, by0 + 44, f"{str(getattr(worst, 'ticker', '')).upper()}  {_fmt_pct_2(w_pnl)}", 446, _sign_fg(w_pnl), base_font=f_kpi_val)
+            d.text((574, by0 + 82), w_side, font=f_kpi_sub, fill=_SUBTLE)
 
     # Optional Anti-Tilt Banner (y=694..774)
     if warn_clean:
@@ -7197,10 +7204,8 @@ def render_paper_portfolio_png(
     f_time = _load_font(13)
 
     draw.text((40, 28), _clamp_text(draw, f"Paper Trading · {user_name}", f_title, 740), font=f_title, fill=_INK)
-    is_pos = ret_pct >= 0
     r_txt = _fmt_pct_2(ret_pct)
-    r_bg = (236, 253, 245, 255) if is_pos else (254, 242, 242, 255)
-    r_fg = (*_GREEN_DARK, 255) if is_pos else (*_RED_DARK, 255)
+    r_bg, r_fg = _sign_pill(ret_pct)
     pw = draw.textlength(r_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 30
