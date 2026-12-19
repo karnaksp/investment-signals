@@ -1641,7 +1641,6 @@ def run_telegram_listener(
         build_compass_nav_keyboard,
         build_main_menu_keyboard,
         build_secondary_menu_keyboard,
-        parse_callback_data,
     )
     from tinvest_signal_engine.adapters.telegram_command_routing import (
         accepts_command_topic, command_text_for_bot,
@@ -1779,14 +1778,8 @@ def run_telegram_listener(
 
                     # Determine if message is addressed to the bot
                     from tinvest_signal_engine.domain.telegram_commands import (
-                        format_calendar_command_html,
-                        format_health_command_html,
                         format_help_command_html,
-                        format_metals_command_html,
-                        format_rub_command_html,
-                        format_shadow_command_html,
                         parse_zero_token_command,
-                        render_market_command_html,
                     )
 
                     zero_token_cmd = parse_zero_token_command(text)

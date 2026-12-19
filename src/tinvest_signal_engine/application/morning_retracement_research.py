@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from hashlib import sha256
 from math import exp, log1p, sqrt
-from statistics import fmean, median
+from statistics import median
 from typing import Iterable, Sequence
 from zoneinfo import ZoneInfo
 

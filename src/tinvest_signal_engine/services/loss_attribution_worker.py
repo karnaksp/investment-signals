@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
 import logging
-from typing import Any
 
 from tinvest_signal_engine.adapters.news_provider import RssNewsProvider
 from tinvest_signal_engine.adapters.signal_llm_factory import get_global_llm_service

@@ -518,6 +518,23 @@ def render_moex_heatmap_png(heatmap: SectorHeatmapData) -> bytes:
     return _to_png_bytes(img)
 
 
+def _pulse_basis_short_sfx(pulse: MarketPulseCardData) -> str:
+    """Return short Russian weekday suffix matching data_basis_note on weekends/holidays."""
+    if not pulse.is_weekend_basis:
+        return ""
+    note = (pulse.data_basis_note or "").lower()
+    for gen, short in (
+        ("понедельника", "пн"),
+        ("вторника", "вт"),
+        ("среды", "ср"),
+        ("четверга", "чт"),
+        ("пятницы", "пт"),
+    ):
+        if gen in note:
+            return f" ({short})"
+    return " (пт)"
+
+
 def render_market_pulse_png(pulse: MarketPulseCardData) -> bytes:
     """Clean light fintech 1080x640 Market Pulse card with dark slate hero matching channel_performance_card."""
     from PIL import Image, ImageDraw
@@ -573,8 +590,8 @@ def render_market_pulse_png(pulse: MarketPulseCardData) -> bytes:
     kx = bx0 + (max(0, min(100, pulse.score)) / 100.0) * (bx1 - bx0)
     draw.ellipse([kx - 12, by0 - 4, kx + 12, by1 + 4], fill=(15, 23, 42, 255), outline=(255, 255, 255, 255), width=4)
 
-    # 4 crisp white shadowed metric cards (marked "(пт)" on weekends so basis is unmistakable)
-    sfx = " (пт)" if pulse.is_weekend_basis else ""
+    # 4 crisp white shadowed metric cards (marked with actual prior weekday on weekends/holidays)
+    sfx = _pulse_basis_short_sfx(pulse)
     tiles = [
         (f"IMOEX{sfx}" if sfx else "Индекс IMOEX", _fmt_pct_2(pulse.imoex_change_pct) if pulse.imoex_change_pct is not None else "—", pulse.imoex_change_pct),
         (f"Акции в плюсе{sfx}", f"{pulse.breadth_pct:.0f}%" if pulse.breadth_pct is not None else "—", (pulse.breadth_pct - 50) if pulse.breadth_pct is not None else None),
@@ -7390,9 +7407,6 @@ def _select_key_level_keys(
 ) -> list[str]:
     """Select active front-month FORTS & equity keys chronologically with BR -> BM fallback."""
     from datetime import datetime, timedelta, timezone
-    from tinvest_signal_engine.domain.futures_expiration import (
-        is_expired_quarterly_forts_contract,
-    )
     from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
 
     ref_day = today or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()

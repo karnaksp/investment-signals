@@ -6,7 +6,6 @@ from datetime import datetime, timezone
 import logging
 import os
 import re
-from typing import Any
 
 import httpx
 

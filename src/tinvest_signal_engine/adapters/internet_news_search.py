@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Sequence
 import urllib.parse
 import xml.etree.ElementTree as ET
 

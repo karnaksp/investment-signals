@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import html
-from typing import Sequence
 
 from tinvest_signal_engine.domain.pivot_levels import compute_pivot_levels
 from tinvest_signal_engine.domain.recent_signals_view import (

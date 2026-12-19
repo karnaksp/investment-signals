@@ -5,7 +5,7 @@ from __future__ import annotations
 import enum
 from dataclasses import fields, is_dataclass
 from datetime import datetime, timezone
-from typing import Any, Callable
+from typing import Any
 
 import orjson
 

@@ -453,7 +453,7 @@ def _opening_gap_rows(
     result: list[tuple[R2Feature, R2Outcome]] = []
     universe = frozenset(request.market_universe)
     target_universe = frozenset(request.target_universe)
-    for trading_day, candidates in sorted(candidates_by_day.items()):
+    for _trading_day, candidates in sorted(candidates_by_day.items()):
         market_z_values = tuple(
             item.gap_z
             for item in candidates

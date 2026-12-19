@@ -21,7 +21,6 @@ from tinvest_signal_engine.domain.hypothesis_evidence import (
     DatasetPartition,
 )
 from tinvest_signal_engine.domain.prospective_scientific_models import (
-    ProspectiveDecision,
     ProspectiveFeature,
     ProspectiveHypothesis,
 )
