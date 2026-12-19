@@ -223,7 +223,7 @@ def run_tests(scope: str, config: dict[str, Any]) -> int:
         return 0
     else:
         raise ValueError(f"unknown release scope: {scope}")
-    return subprocess.run([sys.executable, "-m", "pytest", "-q", *args], cwd=ROOT).returncode
+    return subprocess.run([sys.executable, "-m", "pytest", "-q", *args], cwd=ROOT, check=False).returncode
 
 
 def parse_args() -> argparse.Namespace:

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from hashlib import sha256
 import json
@@ -116,7 +116,7 @@ class ProspectiveScientificRequest:
     selected_hypotheses: tuple[ProspectiveHypothesis, ...] = (
         SEALED_PROSPECTIVE_HYPOTHESES_V1
     )
-    policy: ProspectiveScientificPolicy = ProspectiveScientificPolicy()
+    policy: ProspectiveScientificPolicy = field(default_factory=ProspectiveScientificPolicy)
     market_universe: tuple[str, ...] = DEFAULT_FIXED_MARKET_UNIVERSE
     pair_candidates: tuple[tuple[str, str], ...] = DEFAULT_PAIR_CANDIDATES
 

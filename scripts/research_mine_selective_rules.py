@@ -483,7 +483,7 @@ def _candidate_rules(
         for atom, indices in atom_index.items()
         if len(indices) >= min_rows
     ]
-    by_size: dict[int, list[frozenset[str]]] = {1: sorted(frequent, key=lambda item: tuple(item))}
+    by_size: dict[int, list[frozenset[str]]] = {1: sorted(frequent, key=tuple)}
     all_rules: list[frozenset[str]] = list(by_size[1])
     support_cache: dict[frozenset[str], frozenset[int]] = {
         rule: atom_index[next(iter(rule))] for rule in by_size[1]

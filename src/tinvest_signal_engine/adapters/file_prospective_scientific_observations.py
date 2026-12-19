@@ -184,12 +184,12 @@ def _persist_immutable(
     try:
         try:
             os.link(temporary, path)
-        except FileExistsError:
+        except FileExistsError as exc:
             existing = _read_object(path)
             if existing.get("payload_fingerprint") != payload_fingerprint:
                 raise ProspectiveEvidenceConflict(
                     f"immutable evidence identity was reused: {path.stem}"
-                )
+                ) from exc
             return PersistenceDisposition.REPLAYED
     finally:
         temporary.unlink(missing_ok=True)

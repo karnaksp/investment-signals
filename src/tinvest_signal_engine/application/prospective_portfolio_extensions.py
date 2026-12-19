@@ -9,7 +9,7 @@ trading day.
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from hashlib import sha256
 import json
@@ -48,7 +48,7 @@ _MAIN_CLOSE = time(18, 40)
 class R2ExtensionRequest:
     """Explicit inputs whose truth cannot be inferred safely from candles."""
 
-    policy: R2ExtensionPolicy = R2ExtensionPolicy()
+    policy: R2ExtensionPolicy = field(default_factory=R2ExtensionPolicy)
     selected_hypotheses: tuple[R2ExtensionHypothesis, ...] = tuple(
         R2ExtensionHypothesis
     )

@@ -1614,13 +1614,7 @@ def create_app() -> FastAPI:
             {
                 "id": "redis",
                 "label": "Detector state",
-                "status": (
-                    "ok"
-                    if redis_ok is True
-                    else "warning"
-                    if redis_ok is None
-                    else "warning"
-                ),
+                "status": "ok" if redis_ok is True else "warning",
                 "detail": redis_detail,
             }
         )

@@ -1255,7 +1255,7 @@ class LocalHypothesisPortfolioRunner:
                     request=scientific_request,
                 )
 
-            combinations_enabled = COMBINATION_SOURCE_IDS <= set(request.hypothesis_ids)
+            combinations_enabled = set(request.hypothesis_ids) >= COMBINATION_SOURCE_IDS
             combination_source = (
                 FileProspectiveScientificPartitionStage(
                     self._artifact_root

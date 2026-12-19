@@ -182,6 +182,9 @@ _NOISE_KEYWORDS: tuple[str, ...] = (
     "разрешают детям учиться копить", "смягчить критику трампа",
     # Street protest noise guards (Stage 219)
     "акциях протеста", "акции протеста", "акция протеста", "акций протеста", "протеста задержали",
+    # Live 71-cluster precision guards (Batch 133)
+    "акция против", "акции против", "акций против", "при разгоне сторонников",
+    "декларацию о доходах", "декларация о доходах", "переводы между родственниками",
 )
 
 _CBR_MARKET_ANCHORS: tuple[str, ...] = (
@@ -387,17 +390,13 @@ _EXACT_BOUNDARY_KEYWORDS: frozenset[str] = frozenset(
     }
 )
 
-_ENTITY_PATTERNS: tuple[tuple[str, tuple[re.Pattern[str] | str, ...]], ...] = tuple(
+_ENTITY_PATTERNS: tuple[tuple[str, tuple[re.Pattern[str], ...]], ...] = tuple(
     (
         ticker,
         tuple(
             re.compile(rf"(?<!\w){re.escape(kw)}(?!\w)", re.IGNORECASE)
             if kw in _EXACT_BOUNDARY_KEYWORDS
-            else (
-                re.compile(rf"(?<!\w){re.escape(kw)}", re.IGNORECASE)
-                if len(kw) <= 4
-                else kw
-            )
+            else re.compile(rf"(?<!\w){re.escape(kw)}", re.IGNORECASE)
             for kw in keywords
         ),
     )

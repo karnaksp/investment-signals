@@ -145,7 +145,7 @@ def _selector_example(
             values[name] = float(raw_name not in raw)
         elif name == "selector.horizon_seconds":
             values[name] = float(item.scope.horizon_seconds)
-        elif name == study_feature or name == kind_feature:
+        elif name in (study_feature, kind_feature):
             values[name] = 1.0
         else:
             values[name] = 0.0
@@ -393,6 +393,6 @@ def _write_once(path: Path, payload: bytes) -> None:
     try:
         with path.open("xb") as handle:
             handle.write(payload)
-    except FileExistsError:
+    except FileExistsError as exc:
         if path.read_bytes() != payload:
-            raise RuntimeError(f"refusing to overwrite immutable artifact {path}")
+            raise RuntimeError(f"refusing to overwrite immutable artifact {path}") from exc

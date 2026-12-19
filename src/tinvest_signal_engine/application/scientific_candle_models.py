@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from hashlib import sha256
 import json
@@ -60,7 +60,7 @@ class ScientificCandleResearchRequest:
         ScientificCandleHypothesis
     )
     market_universe: tuple[str, ...] = DEFAULT_LIQUID_UNIVERSE
-    policy: ScientificCandlePolicy = ScientificCandlePolicy()
+    policy: ScientificCandlePolicy = field(default_factory=ScientificCandlePolicy)
 
     def __post_init__(self) -> None:
         if not self.selected_hypotheses:

@@ -1043,7 +1043,7 @@ def _assemble_ticker_snapshot_data(ticker: str):
         pdl=float(l_rec["pdl"]) if l_rec.get("pdl") else None,
         prev_close=float(l_rec["prev_close"]) if l_rec.get("prev_close") else None,
         in_watchlist=any(
-            w == resolved or w == clean or tickers_refer_to_same_instrument(w, resolved)
+            w in (resolved, clean) or tickers_refer_to_same_instrument(w, resolved)
             for w in profile.watchlist
         ),
         position_side=pos.side if pos else None,
@@ -3129,7 +3129,7 @@ def build_rr_card(
         moex_prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
         hit = _resolve_canonical_ticker_price(tkr, moex_prices)
         if hit is None:
-            raise ValueError(f"Не найдена актуальная цена для {tkr}.")
+            raise ValueError(f"Не найдена актуальная цена для {tkr}.") from None
         lbl, entry_val = hit
 
     res = compute_risk_reward(entry_val, stop_val, target_val, label=lbl)
@@ -3275,7 +3275,7 @@ def build_dividend_card(
         moex_prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
         hit = _resolve_canonical_ticker_price(tkr, moex_prices)
         if hit is None:
-            raise ValueError(f"Не найдена актуальная цена для {tkr}.")
+            raise ValueError(f"Не найдена актуальная цена для {tkr}.") from None
         lbl, px_val = hit
         is_ticker = True
 
@@ -3461,7 +3461,7 @@ def build_fee_breakdown_card(
         moex_prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
         hit = _resolve_canonical_ticker_price(tkr, moex_prices)
         if hit is None:
-            raise ValueError(f"Не найдена актуальная цена для {tkr}.")
+            raise ValueError(f"Не найдена актуальная цена для {tkr}.") from None
         lbl, entry_val = hit
         is_ticker = True
 
