@@ -368,8 +368,9 @@ def render_moex_heatmap_png(heatmap: SectorHeatmapData) -> bytes:
         ty = y + 48
         for tile in tiles[:8]:
             bg = _tile_color(tile.change_pct)
-            txt_col = _INK if bg[0] > 200 else (255, 255, 255, 255)
-            pct_col = _MUTED if bg[0] > 200 else (255, 255, 255, 235)
+            is_neutral = bg == _PILL_BG
+            txt_col = _INK if is_neutral else (255, 255, 255, 255)
+            pct_col = _MUTED if is_neutral else (255, 255, 255, 235)
             draw.rounded_rectangle([tx, ty, tx + tw, ty + 56], radius=12, fill=bg)
             lbl = tile.ticker[:7]
             lw = draw.textlength(lbl, font=f_tile)
