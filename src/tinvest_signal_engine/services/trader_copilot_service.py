@@ -1574,7 +1574,7 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/pairs", "/vol", "/shadow", "/health", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap", "/divergence", "/breakouts", "/toptickers", "/exp", "/session", "/stats", "/cbr", "/rr", "/bond", "/tax", "/compound"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/pairs", "/vol", "/shadow", "/health", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap", "/divergence", "/breakouts", "/toptickers", "/exp", "/session", "/stats", "/cbr", "/rr", "/bond", "/tax", "/compound", "/div", "/margin", "/kelly"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_basis_card,
@@ -1587,10 +1587,13 @@ def run_telegram_listener(
                             build_compound_growth_card,
                             build_correlation_matrix_card,
                             build_divergence_card,
+                            build_dividend_card,
                             build_futures_expiration_card,
                             build_fx_contour_card,
                             build_heatmap_card,
                             build_hourly_stats_card,
+                            build_kelly_card,
+                            build_margin_carry_card,
                             build_market_pulse_card,
                             build_moex_session_card,
                             build_movers_chart_card,
@@ -1815,6 +1818,107 @@ def run_telegram_listener(
                                     {
                                         "chat_id": chat_id,
                                         "text": format_compound_usage_html(),
+                                        "parse_mode": "HTML",
+                                        "reply_to_message_id": msg_id,
+                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                    },
+                                )
+                                continue
+                        elif zero_token_cmd == "/div":
+                            from tinvest_signal_engine.domain.dividend_calculator import format_div_usage_html
+
+                            dv_toks = text.split()[1:]
+                            if len(dv_toks) < 2:
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": format_div_usage_html(),
+                                        "parse_mode": "HTML",
+                                        "reply_to_message_id": msg_id,
+                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                    },
+                                )
+                                continue
+                            try:
+                                dv_val = float(dv_toks[1].replace(",", "."))
+                                dv_qty = float(dv_toks[2].replace(",", ".")) if len(dv_toks) >= 3 else None
+                                card = build_dividend_card(dv_toks[0], dv_val, qty=dv_qty)
+                            except ValueError as exc:
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": f"⚠️ {exc}\n\n{format_div_usage_html()}",
+                                        "parse_mode": "HTML",
+                                        "reply_to_message_id": msg_id,
+                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                    },
+                                )
+                                continue
+                        elif zero_token_cmd == "/margin":
+                            from tinvest_signal_engine.domain.margin_calculator import (
+                                DEFAULT_MARGIN_RATE_PCT,
+                                format_margin_usage_html,
+                            )
+
+                            mg_toks = text.split()[1:]
+                            if len(mg_toks) < 2:
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": format_margin_usage_html(),
+                                        "parse_mode": "HTML",
+                                        "reply_to_message_id": msg_id,
+                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                    },
+                                )
+                                continue
+                            try:
+                                mg_not = float(mg_toks[0].replace(",", "."))
+                                mg_lev = float(mg_toks[1].replace(",", "."))
+                                mg_rate = float(mg_toks[2].replace(",", ".")) if len(mg_toks) >= 3 else DEFAULT_MARGIN_RATE_PCT
+                                card = build_margin_carry_card(notional_rub=mg_not, leverage=mg_lev, annual_rate_pct=mg_rate)
+                            except ValueError:
+                                card = None
+                            if card is None:
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": format_margin_usage_html(),
+                                        "parse_mode": "HTML",
+                                        "reply_to_message_id": msg_id,
+                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                    },
+                                )
+                                continue
+                        elif zero_token_cmd == "/kelly":
+                            from tinvest_signal_engine.domain.kelly_calculator import format_kelly_usage_html
+
+                            kl_toks = text.split()[1:]
+                            if len(kl_toks) >= 3:
+                                try:
+                                    kl_wr = float(kl_toks[0].replace(",", ".").replace("%", ""))
+                                    kl_aw = float(kl_toks[1].replace(",", ".").replace("%", ""))
+                                    kl_al = float(kl_toks[2].replace(",", ".").replace("%", ""))
+                                    card = build_kelly_card(win_rate_pct=kl_wr, avg_win_pct=kl_aw, avg_loss_pct=kl_al)
+                                except ValueError:
+                                    card = None
+                            else:
+                                card = build_kelly_card()
+                            if card is None:
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": format_kelly_usage_html(),
                                         "parse_mode": "HTML",
                                         "reply_to_message_id": msg_id,
                                         **({"message_thread_id": thread_id} if thread_id is not None else {}),

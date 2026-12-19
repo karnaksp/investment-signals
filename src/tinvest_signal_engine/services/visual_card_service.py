@@ -2652,3 +2652,145 @@ def build_compound_growth_card(
         ("☰ Меню", "nav:menu"),
     ])
     return png, caption, kb
+
+
+def build_dividend_card(
+    raw_price: str,
+    div_rub: float,
+    *,
+    qty: float | None = None,
+) -> tuple[bytes, str, dict[str, object] | None]:
+    """Build light fintech dividend yield & gap visualizer PNG card for /div."""
+    from tinvest_signal_engine.adapters.visual_cards import render_dividend_card_png
+    from tinvest_signal_engine.domain.cbr_benchmark import compute_cbr_benchmark
+    from tinvest_signal_engine.domain.dividend_calculator import compute_dividend_math
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_signal_action_keyboard,
+        build_visual_cross_nav_keyboard,
+    )
+    from tinvest_signal_engine.domain.trader_profile import _lookup_price
+
+    token = (raw_price or "").strip()
+    is_ticker = False
+    try:
+        px_val = float(token.replace(",", "."))
+        lbl = f"Цена {px_val:g}"
+    except ValueError:
+        tkr = token.upper().split("_")[0].strip()
+        rc = build_redis_client()
+        moex_prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
+        found_px = _lookup_price(tkr, moex_prices)
+        if not found_px or found_px <= 0:
+            raise ValueError(f"Не найдена актуальная цена для {tkr}.")
+        px_val = found_px
+        lbl = tkr
+        is_ticker = True
+
+    res = compute_dividend_math(label=lbl, price=px_val, div_rub=div_rub, qty=qty)
+    if res is None:
+        raise ValueError("Проверьте ввод: цена и дивиденд должны быть > 0, дивиденд < цены.")
+    lqdt_net = compute_cbr_benchmark().mmf_net_annual_pct
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_dividend_card_png(res, lqdt_net_benchmark_pct=lqdt_net, updated_label=now_msk)
+    caption = (
+        f"💵 <b>Дивиденды · {res.label}</b> · "
+        f"<b>{res.net_yield_pct:.2f}%</b> чистыми (до НДФЛ {res.gross_yield_pct:.2f}%) · "
+        f"гэп: <code>{res.expected_gap_price:.2f}</code> (+{res.gap_recovery_pct:.2f}%)"
+    )
+    kb = (
+        build_signal_action_keyboard(res.label)
+        if is_ticker
+        else build_visual_cross_nav_keyboard([
+            ("💵 FX РФ", "nav:fx"),
+            ("💼 Портфель", "nav:portfolio"),
+            ("☰ Меню", "nav:menu"),
+        ])
+    )
+    return png, caption, kb
+
+
+def build_margin_carry_card(
+    *,
+    notional_rub: float,
+    leverage: float,
+    annual_rate_pct: float = 22.0,
+) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech margin-loan carry cost & margin-call PNG card for /margin."""
+    from tinvest_signal_engine.adapters.visual_cards import render_margin_carry_png
+    from tinvest_signal_engine.domain.margin_calculator import (
+        _fmt_rub,
+        compute_margin_carry,
+    )
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+
+    res = compute_margin_carry(
+        notional_rub=notional_rub,
+        leverage=leverage,
+        annual_rate_pct=annual_rate_pct,
+    )
+    if res is None:
+        return None
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_margin_carry_png(res, updated_label=now_msk)
+    caption = (
+        f"🏦 <b>Стоимость плеча ({res.leverage:g}× · {res.annual_rate_pct:g}%)</b> · "
+        f"перенос: <b>{_fmt_rub(res.monthly_cost_rub)} ₽/мес.</b> · "
+        f"маржин-колл ~<b>-{res.approx_margin_call_drop_pct:.1f}%</b>"
+    )
+    kb = build_visual_cross_nav_keyboard([
+        ("🧪 Стресс", "nav:stress"),
+        ("💼 Портфель", "nav:portfolio"),
+        ("☰ Меню", "nav:menu"),
+    ])
+    return png, caption, kb
+
+
+def build_kelly_card(
+    *,
+    win_rate_pct: float | None = None,
+    avg_win_pct: float | None = None,
+    avg_loss_pct: float | None = None,
+) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech Kelly Criterion allocation PNG card for /kelly."""
+    from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+    from tinvest_signal_engine.adapters.visual_cards import render_kelly_card_png
+    from tinvest_signal_engine.domain.kelly_calculator import compute_kelly
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+
+    if win_rate_pct is not None and avg_win_pct is not None and avg_loss_pct is not None:
+        res = compute_kelly(
+            win_rate_pct=win_rate_pct,
+            avg_win_pct=avg_win_pct,
+            avg_loss_pct=abs(avg_loss_pct),
+            source_label="Ручной ввод",
+        )
+    else:
+        rc = build_redis_client()
+        if rc is None:
+            return None
+        trades = RedisTradeJournalStore(rc).load()
+        wins = [t.pnl_pct for t in trades if t.pnl_pct > 0]
+        losses = [abs(t.pnl_pct) for t in trades if t.pnl_pct < 0]
+        if len(trades) < 5 or not wins or not losses:
+            return None
+        res = compute_kelly(
+            win_rate_pct=(len(wins) / len(trades)) * 100.0,
+            avg_win_pct=sum(wins) / len(wins),
+            avg_loss_pct=sum(losses) / len(losses),
+            source_label=f"Дневник ({len(trades)} сд.)",
+        )
+    if res is None:
+        return None
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_kelly_card_png(res, updated_label=now_msk)
+    caption = (
+        f"🎯 <b>Формула Келли ({res.source_label})</b> · "
+        f"EV: <b>{res.expectancy_pct:+.2f}%</b> · "
+        f"1/2 Келли: <b>{res.half_kelly_pct:.1f}%</b> · 1/4: <code>{res.quarter_kelly_pct:.1f}%</code>"
+    )
+    kb = build_visual_cross_nav_keyboard([
+        ("📒 Дневник", "nav:journal"),
+        ("🧪 Стресс", "nav:stress"),
+        ("☰ Меню", "nav:menu"),
+    ])
+    return png, caption, kb

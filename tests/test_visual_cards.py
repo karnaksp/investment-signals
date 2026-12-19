@@ -16,9 +16,12 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_compare_chart_png,
     render_compound_growth_png,
     render_correlation_matrix_png,
+    render_dividend_card_png,
     render_equity_curve_png,
     render_futures_expiration_png,
     render_hourly_stats_png,
+    render_kelly_card_png,
+    render_margin_carry_png,
     render_market_pulse_png,
     render_moex_heatmap_png,
     render_moex_session_png,
@@ -785,3 +788,39 @@ def test_render_ticker_snapshot_png() -> None:
     )
     png_min = render_ticker_snapshot_png(minimal, updated_label="17:10 МСК")
     assert png_min.startswith(PNG_MAGIC) and len(png_min) > 3000
+
+
+def test_render_dividend_card_png() -> None:
+    from tinvest_signal_engine.domain.dividend_calculator import compute_dividend_math
+
+    r_qty = compute_dividend_math(label="SBER", price=270.3, div_rub=34.8, qty=100)
+    assert r_qty is not None
+    assert render_dividend_card_png(r_qty, lqdt_net_benchmark_pct=13.485, updated_label="17:15 МСК").startswith(PNG_MAGIC)
+
+    r_noqty = compute_dividend_math(label="LKOH", price=6950.0, div_rub=514.0)
+    assert r_noqty is not None
+    assert render_dividend_card_png(r_noqty, lqdt_net_benchmark_pct=13.485, updated_label="17:15 МСК").startswith(PNG_MAGIC)
+
+
+def test_render_margin_carry_png() -> None:
+    from tinvest_signal_engine.domain.margin_calculator import compute_margin_carry
+
+    m2 = compute_margin_carry(notional_rub=500_000.0, leverage=2.0, annual_rate_pct=22.0)
+    assert m2 is not None
+    assert render_margin_carry_png(m2, updated_label="17:15 МСК").startswith(PNG_MAGIC)
+
+    m4 = compute_margin_carry(notional_rub=500_000.0, leverage=4.0, annual_rate_pct=24.0)
+    assert m4 is not None
+    assert render_margin_carry_png(m4, updated_label="17:15 МСК").startswith(PNG_MAGIC)
+
+
+def test_render_kelly_card_png() -> None:
+    from tinvest_signal_engine.domain.kelly_calculator import compute_kelly
+
+    pos = compute_kelly(win_rate_pct=55.0, avg_win_pct=2.0, avg_loss_pct=1.0, source_label="Ручной ввод")
+    assert pos is not None
+    assert render_kelly_card_png(pos, updated_label="17:15 МСК").startswith(PNG_MAGIC)
+
+    neg = compute_kelly(win_rate_pct=30.0, avg_win_pct=1.2, avg_loss_pct=1.5, source_label="Тест")
+    assert neg is not None
+    assert render_kelly_card_png(neg, updated_label="17:15 МСК").startswith(PNG_MAGIC)
