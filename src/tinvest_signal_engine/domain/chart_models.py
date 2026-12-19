@@ -777,3 +777,38 @@ def build_parity_chart_data(
         return None
     items.sort(key=lambda x: abs(x.lag_pct), reverse=True)
     return ParityChartData(items=tuple(items), session_label=session_label, updated_label=updated_label)
+
+
+@dataclass(frozen=True, slots=True)
+class CalendarCardRow:
+    date_str: str
+    time_msk: str
+    category: str
+    title_ru: str
+
+
+@dataclass(frozen=True, slots=True)
+class CalendarCardData:
+    rows: tuple[CalendarCardRow, ...]
+    session_label: str = "MOEX"
+    updated_label: str = ""
+
+
+def build_calendar_card_data(
+    events: Sequence[object],
+    *,
+    session_label: str = "MOEX",
+    updated_label: str = "",
+    max_rows: int = 7,
+) -> CalendarCardData:
+    rows: list[CalendarCardRow] = []
+    for ev in list(events)[:max_rows]:
+        rows.append(
+            CalendarCardRow(
+                date_str=str(getattr(ev, "event_date", "") or "")[:10],
+                time_msk=str(getattr(ev, "time_msk", "") or "")[:5],
+                category=str(getattr(ev, "category", "MOEX") or "MOEX").upper(),
+                title_ru=str(getattr(ev, "title_ru", "") or "").strip()[:64],
+            )
+        )
+    return CalendarCardData(rows=tuple(rows), session_label=session_label, updated_label=updated_label)

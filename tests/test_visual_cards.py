@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tinvest_signal_engine.adapters.visual_cards import (
+    render_calendar_card_png,
     render_compare_chart_png,
     render_correlation_matrix_png,
     render_equity_curve_png,
@@ -19,6 +20,7 @@ from tinvest_signal_engine.domain.chart_models import (
     EquityCurveData,
     IntradayChartSeries,
     IntradayPoint,
+    build_calendar_card_data,
     build_compare_chart_data,
     build_correlation_matrix,
     build_movers_chart_data,
@@ -252,3 +254,20 @@ def test_build_and_render_parity_chart_png() -> None:
     png = render_parity_chart_png(data)
     assert png.startswith(PNG_MAGIC) and len(png) > 5000
     assert build_parity_chart_data((), {}) is None
+
+
+def test_build_and_render_calendar_card_png() -> None:
+    from tinvest_signal_engine.domain.market_regime import CalendarEvent
+
+    events = (
+        CalendarEvent("2026-12-20", "CBR", "Заседание ЦБ РФ по ключевой ставке", "13:30"),
+        CalendarEvent("2026-12-22", "MACRO", "Данные Росстата по недельной инфляции", "19:00"),
+        CalendarEvent("2026-12-25", "TAX", "Налоговый период: пик продаж валюты", ""),
+    )
+    data = build_calendar_card_data(events, session_label="MAIN_SESSION", updated_label="15:50 МСК")
+    assert len(data.rows) == 3
+    png = render_calendar_card_png(data)
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+
+    empty_data = build_calendar_card_data(())
+    assert render_calendar_card_png(empty_data).startswith(PNG_MAGIC)

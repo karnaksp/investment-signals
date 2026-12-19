@@ -1139,3 +1139,61 @@ def build_parity_chart_card() -> tuple[bytes, str, dict[str, object] | None] | N
         f"({top.global_symbol} {top.global_pct:+.2f}% / {top.moex_ticker} {top.moex_pct:+.2f}%, Δ {top.lag_pct:+.2f}%)"
     )
     return png, caption, None
+
+
+def build_portfolio_stress_html(*, user_id: str, user_name: str) -> str:
+    """Build /stress MOEX shock simulation from /pos or /paper open positions."""
+    from tinvest_signal_engine.adapters.redis_paper_trading import RedisPaperTradingStore
+    from tinvest_signal_engine.domain.chart_models import SECTOR_MAP
+    from tinvest_signal_engine.domain.portfolio_stress import (
+        StressPositionInput,
+        compute_portfolio_stress,
+        format_portfolio_stress_html,
+    )
+
+    rc = build_redis_client()
+    if rc is None:
+        return "Redis временно недоступен."
+    prices = _load_dict(rc, "market:moex:prices")
+    profile = RedisTraderProfileStore(rc).load()
+    inputs: list[StressPositionInput] = []
+    source_label = "Ручные позиции (/pos)"
+
+    if profile.positions:
+        slot_val = (profile.risk_rub * 20.0) if (profile.risk_rub and profile.risk_rub > 0) else 100_000.0
+        for p in profile.positions:
+            sec = SECTOR_MAP.get(p.ticker, "Фьючерсы" if len(p.ticker) == 4 else "IT и ритейл")
+            inputs.append(StressPositionInput(ticker=p.ticker, side=p.side, notional_rub=slot_val, sector=sec))
+    else:
+        acc = RedisPaperTradingStore(rc).get_or_create(user_id, user_name)
+        if acc.positions:
+            source_label = "Paper-портфель (/paper)"
+            for p in acc.positions:
+                matched = next((k for k in (p.ticker, f"{p.ticker}_TQBR", f"{p.ticker}_SPBFUT") if k in prices), "")
+                cur_px = float(prices[matched].get("last") or 0.0) if matched else 0.0
+                val = p.notional_rub if cur_px <= 0 or p.entry_price <= 0 else p.notional_rub * (cur_px / p.entry_price)
+                sec = SECTOR_MAP.get(p.ticker, "Фьючерсы" if len(p.ticker) == 4 else "IT и ритейл")
+                inputs.append(StressPositionInput(ticker=p.ticker, side=p.side, notional_rub=val, sector=sec))
+
+    return format_portfolio_stress_html(compute_portfolio_stress(inputs, source_label=source_label))
+
+
+def build_calendar_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build 1080x680 7-day MOEX & macro calendar PNG (/events)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_calendar_card_png
+    from tinvest_signal_engine.domain.chart_models import build_calendar_card_data
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    regime = RedisMarketRegimeStore(rc).load_regime()
+    events = regime.calendar_events if regime else ()
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    data = build_calendar_card_data(
+        events,
+        session_label=regime.session_phase.value if regime else "MOEX",
+        updated_label=now_msk,
+    )
+    png = render_calendar_card_png(data)
+    caption = f"<b>Календарь MOEX и макро РФ</b> · Событий на 7 дней: {len(data.rows)}"
+    return png, caption, None

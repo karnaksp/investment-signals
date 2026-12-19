@@ -1215,3 +1215,93 @@ def render_parity_chart_png(data) -> bytes:
         d.text((kx + 24, ky0 + 82), ksub, font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
+
+
+def _calendar_cat_style(cat: str) -> tuple[str, tuple[int, int, int, int], tuple[int, int, int, int]]:
+    c = (cat or "").upper()
+    if "CBR" in c or "ЦБ" in c or "RATE" in c:
+        return "ЦБ РФ", (237, 233, 254, 255), (109, 40, 217, 255)
+    if "MACRO" in c or "INFL" in c or "CPI" in c or "ROSSTAT" in c:
+        return "Макро", (219, 234, 254, 255), (29, 78, 216, 255)
+    if "TAX" in c or "DIV" in c or "EXP" in c:
+        return "MOEX", (236, 253, 245, 255), (5, 150, 105, 255)
+    return "Событие", (254, 243, 199, 255), (180, 83, 9, 255)
+
+
+def render_calendar_card_png(data) -> bytes:
+    """Clean light fintech 1080x680 7-day MOEX & macro calendar PNG (/events)."""
+    from PIL import Image, ImageDraw
+
+    w, h = 1080, 680
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_dt = _load_font(18, bold=True)
+    f_tm = _load_font(15)
+    f_tag = _load_font(15, bold=True)
+    f_evt = _load_font(20, bold=False)
+    f_note = _load_font(19)
+
+    draw.text((40, 32), "Календарь MOEX и макро РФ", font=f_title, fill=_INK)
+    phase_ru = format_session_phase_ru(data.session_label)
+    pw = draw.textlength(phase_ru, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=(51, 65, 85, 255))
+
+    sub_parts = ["Ближайшие 7 дней"]
+    if data.updated_label:
+        sub_parts.append(data.updated_label)
+    draw.text((40, 84), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
+
+    cx0, cy0, cx1, cy1 = 40, 128, w - 40, 566
+    _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
+    draw = ImageDraw.Draw(img)
+
+    rows = list(data.rows)[:7]
+    if not rows:
+        msg = "Ближайшие события календаря загружаются"
+        tw = draw.textlength(msg, font=f_sub)
+        draw.text(((w - tw) / 2, (cy0 + cy1) / 2 - 12), msg, font=f_sub, fill=_MUTED)
+    else:
+        row_h = (cy1 - cy0 - 32) / max(len(rows), 1)
+        for i, r in enumerate(rows):
+            ry = cy0 + 16 + i * row_h
+            cy = ry + row_h / 2
+            if i > 0:
+                draw.line([(cx0 + 28, int(ry)), (cx1 - 28, int(ry))], fill=_GRID, width=2)
+
+            # Date + time pill
+            draw.rounded_rectangle([cx0 + 26, int(cy - 20), cx0 + 166, int(cy + 20)], radius=11, fill=(241, 245, 249, 255))
+            d_disp = r.date_str[5:] if len(r.date_str) == 10 else r.date_str
+            dt_text = f"{d_disp[3:5]}.{d_disp[0:2]}" if len(d_disp) == 5 and d_disp[2] == "-" else r.date_str
+            if r.time_msk:
+                draw.text((cx0 + 42, int(cy - 17)), dt_text, font=f_dt, fill=_INK)
+                draw.text((cx0 + 42, int(cy + 2)), f"{r.time_msk} МСК", font=f_tm, fill=_SUBTLE)
+            else:
+                tw_d = draw.textlength(dt_text, font=f_dt)
+                draw.text((cx0 + 26 + (140 - tw_d) / 2, int(cy - 11)), dt_text, font=f_dt, fill=_INK)
+
+            # Category tag pill
+            tag_lbl, tag_bg, tag_fg = _calendar_cat_style(r.category)
+            draw.rounded_rectangle([cx0 + 184, int(cy - 16), cx0 + 292, int(cy + 16)], radius=10, fill=tag_bg)
+            tl_w = draw.textlength(tag_lbl, font=f_tag)
+            draw.text((cx0 + 184 + (108 - tl_w) / 2, int(cy - 9)), tag_lbl, font=f_tag, fill=tag_fg)
+
+            # Event title
+            title_txt = r.title_ru if len(r.title_ru) <= 52 else r.title_ru[:51] + "…"
+            draw.text((cx0 + 314, int(cy - 12)), title_txt, font=f_evt, fill=_INK)
+
+    _draw_shadow_card(img, (40, 588, w - 40, h - 26), radius=22)
+    draw = ImageDraw.Draw(img)
+    if rows:
+        foot = f"Всего событий: {len(rows)}   ·   Ближайшее: {rows[0].date_str} — {rows[0].title_ru[:46]}"
+    else:
+        foot = "Календарь обновляется автоматически вместе с режимом рынка"
+    draw.text((66, 610), foot, font=f_note, fill=_INK)
+
+    return _to_png_bytes(img)

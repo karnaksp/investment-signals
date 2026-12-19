@@ -319,6 +319,35 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
         )
 
         return format_volatility_scan_html(scan_moex_volatility(moex_prices, moex_levels))
+    if command == "/fee":
+        from tinvest_signal_engine.domain.moex_fee_calculator import (
+            compute_moex_fee_breakdown,
+            format_fee_breakdown_html,
+            format_fee_usage_html,
+        )
+        from tinvest_signal_engine.domain.trader_profile import _lookup_price
+
+        toks = args.split()
+        if len(toks) < 2:
+            return format_fee_usage_html()
+        raw_entry = toks[0].strip()
+        try:
+            qty_val = float(toks[1].replace(",", ".").replace(" ", ""))
+        except ValueError:
+            return format_fee_usage_html()
+        side_arg = toks[2].strip().lower() if len(toks) >= 3 else "long"
+        try:
+            entry_val = float(raw_entry.replace(",", "."))
+            lbl = f"Вход {entry_val:g}"
+        except ValueError:
+            tkr = raw_entry.upper()
+            found_px = _lookup_price(tkr, moex_prices)
+            if not found_px or found_px <= 0:
+                return f"Не найдена актуальная цена для <code>{tkr}</code>."
+            entry_val = found_px
+            lbl = tkr
+        fb = compute_moex_fee_breakdown(label=lbl, entry_price=entry_val, qty=qty_val, side=side_arg)
+        return format_fee_breakdown_html(fb) if fb is not None else format_fee_usage_html()
     if command == "/riskcalc":
         from tinvest_signal_engine.domain.risk_calculator import (
             compute_position_size,
@@ -1015,9 +1044,10 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
+                            build_calendar_card,
                             build_compare_chart_card,
                             build_correlation_matrix_card,
                             build_heatmap_card,
@@ -1032,7 +1062,9 @@ def run_telegram_listener(
                         )
 
                         card = None
-                        if zero_token_cmd == "/parity":
+                        if zero_token_cmd == "/events":
+                            card = build_calendar_card()
+                        elif zero_token_cmd == "/parity":
                             card = build_parity_chart_card()
                         elif zero_token_cmd == "/leaders":
                             card = build_movers_chart_card()
@@ -1128,6 +1160,27 @@ def run_telegram_listener(
                                     **({"message_thread_id": thread_id} if thread_id is not None else {}),
                                 },
                             )
+                        continue
+
+                    if zero_token_cmd == "/stress":
+                        from tinvest_signal_engine.services.visual_card_service import build_portfolio_stress_html
+
+                        st_html = build_portfolio_stress_html(
+                            user_id=str(user.get("id") or user_name),
+                            user_name=user_name,
+                        )
+                        send_command_reply(
+                            client,
+                            f"https://api.telegram.org/bot{token}/sendMessage",
+                            {
+                                "chat_id": chat_id,
+                                "text": st_html,
+                                "parse_mode": "HTML",
+                                "disable_web_page_preview": True,
+                                "reply_to_message_id": msg_id,
+                                **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                            },
+                        )
                         continue
 
                     if zero_token_cmd == "/check":
