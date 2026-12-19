@@ -11,6 +11,11 @@ from tinvest_signal_engine.domain.divergence_radar import (
 )
 from tinvest_signal_engine.domain.llm_budget import LlmBudgetSnapshot
 from tinvest_signal_engine.domain.market_regime import CalendarEvent, GlobalQuote
+from tinvest_signal_engine.domain.moex_fee_calculator import (
+    compute_moex_fee_breakdown,
+    format_fee_breakdown_html,
+    format_fee_usage_html,
+)
 from tinvest_signal_engine.domain.moex_schedule import (
     compute_moex_session_clock,
     format_moex_session_html,
@@ -18,6 +23,11 @@ from tinvest_signal_engine.domain.moex_schedule import (
 from tinvest_signal_engine.domain.personal_digest import (
     PersonalDigestData,
     format_personal_digest_html,
+)
+from tinvest_signal_engine.domain.portfolio_stress import (
+    StressPositionInput,
+    compute_portfolio_stress,
+    format_portfolio_stress_html,
 )
 from tinvest_signal_engine.domain.pretrade_checklist import (
     evaluate_pretrade_checklist,
@@ -105,6 +115,7 @@ def test_bot_menu_commands_constraints_and_sync() -> None:
     assert not missing_in_menu, f"ZERO_TOKEN_COMMANDS missing from BOT_MENU_COMMANDS: {sorted(missing_in_menu)}"
 
     help_html = format_help_command_html("ost_ap_bot")
+    assert len(help_html) < 3950, f"/help too long for Telegram: {len(help_html)}"
     missing_in_help = [c for c in sorted(ZERO_TOKEN_COMMANDS) if c not in help_html]
     assert not missing_in_help, f"ZERO_TOKEN_COMMANDS missing from /help: {missing_in_help}"
 
@@ -182,6 +193,12 @@ def test_zero_token_html_formatters_are_balanced() -> None:
         "divergence": format_divergence_radar_html(scan_market_divergences((), {})),
         "digest": format_personal_digest_html(
             PersonalDigestData("Сб 19.12 · 15:45 МСК", "Выходная", "Закрытие 19:00", 48, "Баланс")
+        ),
+        "fee_usage": format_fee_usage_html(),
+        "fee_full": format_fee_breakdown_html(compute_moex_fee_breakdown(label="SBER", entry_price=300.0, qty=100)),  # type: ignore[arg-type]
+        "stress_empty": format_portfolio_stress_html(None),
+        "stress_full": format_portfolio_stress_html(
+            compute_portfolio_stress((StressPositionInput("SBER", "long", 100000.0, "Финансы"),))
         ),
     }
     for name, body in samples.items():

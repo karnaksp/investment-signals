@@ -17,9 +17,9 @@ from tinvest_signal_engine.domain.market_regime import (
 ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
     {
         "/menu", "/market", "/metals", "/rub", "/levels", "/calendar",
-        "/chart", "/compare", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/pulse", "/mood", "/basis", "/pairs", "/movers", "/vol", "/divergence",
+        "/chart", "/compare", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/events", "/pulse", "/mood", "/basis", "/pairs", "/movers", "/vol", "/divergence",
         "/news", "/glossary", "/session", "/digest",
-        "/watch", "/pos", "/risk", "/riskcalc", "/check", "/alert", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/snap",
+        "/watch", "/pos", "/risk", "/riskcalc", "/fee", "/check", "/stress", "/alert", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/snap",
         "/paper", "/bet", "/rating", "/whatif", "/quiz",
         "/shadow", "/health",
     }
@@ -64,11 +64,14 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("rub", "Валютный контур, рубль и календарь ЦБ"),
     ("levels", "Ключевые уровни PDH/PDL и текущие цены"),
     ("calendar", "Календарь MOEX и макро РФ на 7 дней"),
+    ("events", "Визуальный календарь MOEX, ЦБ и макро РФ на 7 дней"),
     ("watch", "Избранные тикеры (/watch SBER GD NG)"),
     ("pos", "Открытые позиции и P&L (/pos long SBER 270)"),
     ("risk", "Риск на сделку в рублях (/risk 5000)"),
     ("riskcalc", "Калькулятор размера позиции и целей 1:2 / 1:3"),
+    ("fee", "Калькулятор комиссий MOEX, безубытка и НДФЛ 13% (/fee SBER 100)"),
     ("check", "Предторговый чек-лист дисциплины (/check SBER long)"),
+    ("stress", "Стресс-тест портфеля при шоках MOEX (-1% / -3% / -5% / +3%)"),
     ("shadow", "Shadow Lab: статистика новых детекторов РФ"),
     ("health", "Состояние системы, лент и бюджета LLM"),
     ("ask", "Задать вопрос по рынку: /ask ваш вопрос"),
@@ -210,66 +213,36 @@ def render_market_command_html(
 
 
 def format_help_command_html(bot_username: str) -> str:
-    """Format a practical, jargon-free Telegram HTML guide to all bot commands."""
+    """Format a compact, jargon-free Telegram HTML guide strictly below 4096 chars."""
     safe_bot = html.escape((bot_username or "ost_ap_bot").lstrip("@"))
     return (
-        "<b>Справка по командам</b>\n\n"
-        "• <code>/menu</code> — главное меню с кнопками для навигации в один клик\n\n"
-        "<b>Обзор рынка и контур РФ</b>\n"
-        "• <code>/market</code> — фаза сессии, индекс IMOEX, валютный фон, глобальные рынки и ближайшие события\n"
-        "• <code>/metals</code> — сравнение цен на металлы и сырьё в мире и на MOEX (лаг в б.п.)\n"
-        "• <code>/parity</code> — визуальный паритет сырья и металлов: Global vs MOEX\n"
-        "• <code>/divergence</code> — радар расхождений Global/MOEX, рубль/экспортёры и обычка/преф\n"
-        "• <code>/digest</code> — личный брифинг: фаза, позиции, ближайшие алерты и новости\n"
-        "• <code>/rub</code> — валютный контур, динамика Si/CR, USD/CNY и факторы рубля (налоговый период, день ЦБ)\n"
-        "• <code>/basis</code> — базис вечных и срочных фьючерсов MOEX к базовому активу\n"
-        "• <code>/pairs</code> — спреды и расхождения пар обычка/преф (SBER, TATN, SNGS, MTLR, RTKM)\n"
-        "• <code>/levels</code> — текущие цены и уровни прошлого дня (PDH/PDL); ваши тикеры из <code>/watch</code> идут первыми\n"
-        "• <code>/chart SBER</code> — мобильный график с VWAP, PDH/PDL и вашей позицией\n"
-        "• <code>/compare SBER GAZP</code> — сравнение двух бумаг на одном графике (4h / 1d / 3d)\n"
-        "• <code>/corr</code> — матрица корреляций бумаг MOEX (<code>/corr SBER GAZP LKOH</code>)\n"
-        "• <code>/heatmap</code> — тепловая карта секторов MOEX (с кнопками разбора каждого сектора)\n"
-        "• <code>/sectors</code> — сравнение динамики секторов MOEX на графике\n"
-        "• <code>/leaders</code> — визуальная карточка топ-5 роста и падения\n"
-        "• <code>/movers</code> — топ-5 роста, падения и резкие 5-мин импульсы\n"
-        "• <code>/vol</code> — радар волатильности, пробоев PDH/PDL и узких пружин\n"
-        "• <code>/session</code> — расписание торгов MOEX/FORTS и таймер до клиринга\n"
-        "• <code>/news</code> / <code>/news SBER</code> — свежие проверенные финансовые новости РФ\n"
-        "• <code>/pulse</code> — индекс настроения рынка (0–100) и ключевые барометры\n"
-        "• <code>/glossary</code> — словарь сигналов и терминов простым языком\n"
-        "• <code>/calendar</code> — календарь MOEX, ЦБ и макростатистики РФ на 7 дней\n\n"
-        "<b>Портфель, избранное и риск</b>\n"
-        "Данные хранятся локально в профиле и используются для пометок на сигналах и в разборах.\n"
-        "• <code>/watch</code> — показать избранные тикеры\n"
-        "  <code>/watch SBER GD NG</code> — задать список · <code>/watch clear</code> — очистить\n"
-        "• <code>/pos</code> — открытые позиции и текущий P&amp;L\n"
-        "  <code>/pos long SBER 300.5</code> или <code>/pos short NGZ6 3.72</code> — добавить\n"
-        "  <code>/pos close SBER</code> — закрыть одну · <code>/pos clear</code> — очистить все\n"
-        "• <code>/risk 10000</code> — задать риск на сделку в рублях для расчёта лота (<code>/risk off</code> — выключить)\n"
-        "• <code>/riskcalc SBER 1.5%</code> — расчёт размера позиции, стопа и целей 1:2 / 1:3\n"
-        "• <code>/check SBER long</code> — 6-факторный предторговый чек-лист дисциплины\n"
-        "• <code>/alert SBER &gt; 305</code> / <code>/alert MXH7 pdh</code> — личный ценовой или уровневый алерт (<code>/alert</code> — список)\n"
-        "• <code>/journal</code> — дневник закрытых сделок (win rate, profit factor, анти-тильт, кривая)\n"
-        "• <code>/portfolio</code> — сводка позиций, концентрации риска по секторам, алертов и журнала\n"
-        "• <code>/week</code> — личная визуальная карточка итогов за 7 дней\n"
-        "• <code>/recap</code> — сводка сессии (heatmap, лидеры, уровни PDH/PDL и новости)\n"
-        "• <code>/signals</code> — последние доставленные сигналы с оценкой результата\n"
-        "• <code>/stats 7</code> — рейтинг результативности типов сигналов за 7/14/30 дней\n"
-        "• <code>/snap SBER</code> — мгновенное досье по тикеру: цена, PDH/PDL, новости, сигналы\n\n"
-        "<b>Разбор инструментов и вопросы</b>\n"
-        "• <code>/ask &lt;вопрос&gt;</code>, <code>/desk &lt;вопрос&gt;</code> или <code>/trader &lt;вопрос&gt;</code>\n"
-        "  Пример: <code>/desk что сейчас по Сберу и где риск отмены?</code>\n"
-        f"• В группе также работают ответ (Reply) на любой сигнал и упоминание <code>@{safe_bot} &lt;вопрос&gt;</code>\n"
-        "• В личном чате с ботом можно просто писать вопрос обычным текстом\n\n"
+        "<b>Справка по командам</b>\n"
+        "• <code>/menu</code> — 2-страничное меню с кнопками в один клик\n\n"
+        "<b>Рынок и графики</b>\n"
+        "• <code>/market</code> · <code>/digest</code> · <code>/session</code> — фаза, сводка и таймер клиринга\n"
+        "• <code>/pulse</code> · <code>/mood</code> — индекс настроения MOEX (0–100)\n"
+        "• <code>/chart SBER 1d</code> · <code>/compare SBER GAZP</code> · <code>/corr</code> — графики, сравнение, корреляция\n"
+        "• <code>/heatmap</code> · <code>/sectors</code> · <code>/leaders</code> · <code>/movers</code> — карта, секторы, лидеры, 5м импульсы\n"
+        "• <code>/metals</code> · <code>/parity</code> · <code>/rub</code> · <code>/basis</code> · <code>/pairs</code> · <code>/divergence</code> — сырьё, рубль, базис и расхождения\n"
+        "• <code>/levels</code> · <code>/vol</code> · <code>/snap SBER</code> — уровни PDH/PDL, волатильность, досье тикера\n"
+        "• <code>/news SBER</code> · <code>/calendar</code> · <code>/events</code> · <code>/glossary</code> — новости, календарь, словарь\n\n"
+        "<b>Сигналы и статистика</b>\n"
+        "• <code>/signals SBER 5</code> — последние торговые сигналы с результатом\n"
+        "• <code>/stats 7</code> · <code>/recap</code> · <code>/week</code> — рейтинг типов, итог дня и личная неделя\n\n"
+        "<b>Портфель, риск и калькуляторы</b>\n"
+        "• <code>/watch SBER GD NG</code> — избранное с живыми ценами (<code>clear</code> — очистить)\n"
+        "• <code>/pos long SBER 270</code> · <code>/pos close SBER</code> — позиции и P&amp;L\n"
+        "• <code>/risk 10000</code> · <code>/riskcalc SBER 1.5%</code> · <code>/fee SBER 100</code> — риск, лот, комиссии и НДФЛ\n"
+        "• <code>/check SBER long</code> · <code>/stress</code> · <code>/portfolio</code> — чек-лист, стресс-тест, сводка риска\n"
+        "• <code>/alert SBER &gt; 305</code> · <code>/alert MXH7 pdh</code> — ценовые и уровневые алерты\n"
+        "• <code>/journal</code> — дневник закрытых сделок и анти-тильт\n\n"
         "<b>Игры и тренажёры</b>\n"
-        "• <code>/paper</code> — виртуальный счёт 1 000 000 ₽ (<code>/paper long SBER 100000</code>, <code>/paper close SBER</code>)\n"
-        "• <code>/bet SBER</code> — прогноз-дуэль на 30 минут с голосованием кнопками\n"
-        "• <code>/whatif 300000 14</code> — симулятор доходности сигналов с кривой капитала\n"
-        "• <code>/quiz</code> — квиз по специфике MOEX/FORTS (36 вопросов) · <code>/rating</code> — таблица лидеров\n"
-        "• <code>/mood</code> — карточка настроения рынка MOEX (0–100)\n\n"
-        "<b>Аналитика и диагностика</b>\n"
-        "• <code>/shadow</code> — статистика новых детекторов рынка РФ, которые пока проходят проверку\n"
-        "• <code>/health</code> — статус фазы рынка, новостных лент и лимита AI-запросов"
+        "• <code>/paper</code> — виртуальный счёт 1 млн ₽ · <code>/bet SBER</code> — дуэль на 30 мин\n"
+        "• <code>/whatif 300000 14</code> · <code>/quiz</code> · <code>/rating</code> — симулятор, квиз и рейтинг\n\n"
+        "<b>Вопросы и диагностика</b>\n"
+        "• <code>/ask &lt;вопрос&gt;</code>, <code>/desk &lt;вопрос&gt;</code>, <code>/trader &lt;вопрос&gt;</code>\n"
+        f"• Reply на любой сигнал или упоминание <code>@{safe_bot} &lt;вопрос&gt;</code>\n"
+        "• <code>/shadow</code> · <code>/health</code> — новые детекторы и статус системы"
     )
 
 
