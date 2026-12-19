@@ -138,11 +138,13 @@ from tinvest_signal_engine.domain.telegram_callbacks import (
     build_heatmap_sector_keyboard,
     build_main_menu_keyboard,
     build_notes_list_keyboard,
+    build_pairs_spread_keyboard,
     build_secondary_menu_keyboard,
     build_signal_action_keyboard,
     build_signals_quick_keyboard,
     build_spread_action_keyboard,
     build_stats_window_keyboard,
+    build_visual_cross_nav_keyboard,
     parse_callback_data,
 )
 from tinvest_signal_engine.domain.trade_math import (
@@ -344,6 +346,8 @@ def test_all_inline_keyboards_round_trip_valid_callbacks() -> None:
         build_stats_window_keyboard("hr", active_days=14),
         build_stats_window_keyboard("wd", active_days=30),
         build_stats_window_keyboard("tp", active_days=7),
+        build_visual_cross_nav_keyboard([("📈 Кривые", "nav:curve"), ("💵 FX РФ", "nav:fx")]),
+        build_pairs_spread_keyboard([("SNGS", "SNGSP"), ("SBER", "SBERP")]),
     ]
     for kb in keyboards:
         assert kb is not None

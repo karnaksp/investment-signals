@@ -2064,6 +2064,18 @@ def render_breadth_card_png(data) -> bytes:
     return _to_png_bytes(img)
 
 
+def _ru_plural(n: int, one: str, few: str, many: str) -> str:
+    m100 = abs(n) % 100
+    m10 = abs(n) % 10
+    if 11 <= m100 <= 19:
+        return many
+    if m10 == 1:
+        return one
+    if 2 <= m10 <= 4:
+        return few
+    return many
+
+
 def _fmt_curve_price(value: float) -> str:
     if value >= 1000:
         return f"{value:,.0f}".replace(",", " ")
@@ -2103,7 +2115,7 @@ def render_futures_curve_png(data) -> bytes:
     phase_ru = format_session_phase_ru(data.session_label)
     draw.text(
         (40, 86),
-        f"{data.structure_label_ru} · {len(data.points)} контракта · {phase_ru}",
+        f"{data.structure_label_ru} · {len(data.points)} {_ru_plural(len(data.points), 'контракт', 'контракта', 'контрактов')} · {phase_ru}",
         font=f_sub,
         fill=_MUTED,
     )
@@ -2418,7 +2430,7 @@ def render_basis_card_png(
     phase_ru = format_session_phase_ru(session_label)
     draw.text(
         (40, 86),
-        f"Фьючерс vs спот · {len(items)} пар · {phase_ru}",
+        f"Фьючерс vs спот · {len(items)} {_ru_plural(len(items), 'пара', 'пары', 'пар')} · {phase_ru}",
         font=f_sub,
         fill=_MUTED,
     )
@@ -2476,9 +2488,21 @@ def render_basis_card_png(
     gap = 18
     kw = (w - 80 - gap) // 2
     pos_rows = sorted([r for r in items if float(r.basis_bps) > 0], key=lambda x: float(x.basis_bps), reverse=True)
-    neg_rows = sorted([r for r in items if float(r.basis_bps) < 0], key=lambda x: float(x.basis_bps))
+    real_neg_rows = sorted([r for r in items if float(r.basis_bps) < 0 and "(Δ%)" not in str(r.label)], key=lambda x: float(x.basis_bps))
+    delta_neg_rows = sorted([r for r in items if float(r.basis_bps) < 0 and "(Δ%)" in str(r.label)], key=lambda x: float(x.basis_bps))
     best_pos = pos_rows[0] if pos_rows else None
-    best_neg = neg_rows[0] if neg_rows else (pos_rows[1] if len(pos_rows) > 1 else None)
+    if real_neg_rows:
+        best_neg = real_neg_rows[0]
+        neg_title = "Макс. бэквордация"
+        neg_col = (*_RED_DARK, 255)
+    elif delta_neg_rows:
+        best_neg = delta_neg_rows[0]
+        neg_title = "Валютный спред (Δ%)"
+        neg_col = (*_RED_DARK, 255)
+    else:
+        best_neg = pos_rows[1] if len(pos_rows) > 1 else None
+        neg_title = "Второй по величине базис"
+        neg_col = (29, 78, 216, 255)
 
     kpis = (
         (
@@ -2488,10 +2512,133 @@ def render_basis_card_png(
             (*_GREEN_DARK, 255),
         ),
         (
-            "Макс. бэквордация" if neg_rows else "Второй по величине базис",
+            neg_title,
             f"{best_neg.basis_bps / 100.0:+.2f}%" if best_neg else "—",
             f"{best_neg.front_ticker} vs {best_neg.ref_ticker} ({best_neg.basis_bps:+.0f} б.п.)" if best_neg else "Нет отрицательного базиса",
-            (*_RED_DARK, 255) if neg_rows else (29, 78, 216, 255),
+            neg_col,
+        ),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)
+
+
+def render_pairs_card_png(
+    rows,
+    *,
+    session_label: str = "MOEX",
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech diverging bar PNG card for /pairs."""
+    from PIL import Image, ImageDraw
+
+    items = sorted(list(rows), key=lambda r: abs(float(r.divergence_bps)), reverse=True)[:8]
+    row_h = 68
+    cx0, cy0, cx1 = 40, 130, 1040
+    cy1 = max(360, cy0 + 44 + len(items) * row_h + 26)
+    ky0 = cy1 + 22
+    ky1 = ky0 + 114
+    w, h = 1080, ky1 + 30
+
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_lbl = _load_font(17, bold=True)
+    f_cnt = _load_font(13)
+    f_bps = _load_font(18, bold=True)
+    f_pct = _load_font(13, bold=True)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(26, bold=True)
+    f_kpi_sub = _load_font(15)
+
+    draw.text((40, 32), "Спреды обычка / преф MOEX", font=f_title, fill=_INK)
+    badge_txt = updated_label or format_session_phase_ru(session_label)
+    pw = draw.textlength(badge_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+
+    phase_ru = format_session_phase_ru(session_label)
+    draw.text(
+        (40, 86),
+        f"Внутридневное расхождение · {len(items)} {_ru_plural(len(items), 'пара', 'пары', 'пар')} · {phase_ru}",
+        font=f_sub,
+        fill=_MUTED,
+    )
+
+    _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
+    draw = ImageDraw.Draw(img)
+
+    track_x0, track_x1 = 434, 824
+    x_mid = (track_x0 + track_x1) // 2
+    half_w = (track_x1 - track_x0) // 2
+    bar_h = 26
+    max_abs = max((abs(float(r.divergence_bps)) for r in items), default=50.0)
+    max_abs = max(max_abs, 50.0)
+
+    lw0 = draw.textlength("0 б.п.", font=f_cnt)
+    draw.text((x_mid - lw0 / 2, cy0 + 12), "0 б.п.", font=f_cnt, fill=_SUBTLE)
+
+    for i, r in enumerate(items):
+        ry_mid = cy0 + 44 + i * row_h + row_h // 2
+        by0 = ry_mid - bar_h // 2
+        by1 = by0 + bar_h
+        if i > 0:
+            draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(241, 245, 249, 255), width=1)
+
+        title_lbl = f"{r.common_ticker} / {r.pref_ticker} · {r.pair_label}"
+        draw.text((cx0 + 32, ry_mid - 20), _clamp_text(draw, title_lbl, f_lbl, 344.0), font=f_lbl, fill=_INK)
+        sub_txt = f"коэф. {r.ratio:.4f} · {r.common_chg_pct:+.2f}% / {r.pref_chg_pct:+.2f}%"
+        draw.text((cx0 + 32, ry_mid + 5), _clamp_text(draw, sub_txt, f_cnt, 344.0), font=f_cnt, fill=_SUBTLE)
+
+        draw.rounded_rectangle([track_x0, by0, track_x1, by1], radius=8, fill=(241, 245, 249, 255))
+
+        bps = float(r.divergence_bps)
+        bar_len = int((abs(bps) / max_abs) * half_w)
+        if bps > 0 and bar_len >= 1:
+            bw = max(6, bar_len)
+            draw.rounded_rectangle([x_mid, by0, min(track_x1, x_mid + bw), by1], radius=6, fill=(5, 150, 105, 255))
+            tcol = (*_GREEN_DARK, 255)
+        elif bps < 0 and bar_len >= 1:
+            bw = max(6, bar_len)
+            draw.rounded_rectangle([max(track_x0, x_mid - bw), by0, x_mid, by1], radius=6, fill=(220, 38, 38, 255))
+            tcol = (*_RED_DARK, 255)
+        else:
+            tcol = _MUTED
+
+        draw.text((846, ry_mid - 20), f"{bps:+.0f} б.п.", font=f_bps, fill=tcol)
+        draw.text((846, ry_mid + 5), f"{bps / 100.0:+.2f}%", font=f_pct, fill=_SUBTLE)
+
+    draw.line([(x_mid, cy0 + 30), (x_mid, cy1 - 24)], fill=(148, 163, 184, 210), width=2)
+
+    # Bottom 2 KPI cards
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    widest = items[0] if items else None
+    tightest = items[-1] if len(items) > 1 else widest
+    w_col = (180, 83, 9, 255) if (widest and abs(float(widest.divergence_bps)) >= 40.0) else (29, 78, 216, 255)
+    kpis = (
+        (
+            "Макс. расхождение",
+            f"{widest.common_ticker}/{widest.pref_ticker}" if widest else "—",
+            f"{widest.divergence_bps:+.0f} б.п. · коэф. {widest.ratio:.4f}" if widest else "",
+            w_col,
+        ),
+        (
+            "Ближе к паритету",
+            f"{tightest.common_ticker}/{tightest.pref_ticker}" if tightest else "—",
+            f"{tightest.divergence_bps:+.0f} б.п. · коэф. {tightest.ratio:.4f}" if tightest else "",
+            (*_GREEN_DARK, 255),
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):

@@ -385,3 +385,33 @@ def build_notes_list_keyboard(notes) -> dict[str, object] | None:
     if not buttons:
         return None
     return {"inline_keyboard": [buttons[i : i + 2] for i in range(0, len(buttons), 2)]}
+
+
+def build_visual_cross_nav_keyboard(
+    buttons,
+) -> dict[str, object] | None:
+    """Single crisp row of up to 4 cross-navigation buttons below visual PNG cards."""
+    items = [(str(lbl), str(cb)) for lbl, cb in (buttons or ()) if lbl and cb][:4]
+    if not items:
+        return None
+    return {"inline_keyboard": [[_btn(lbl, cb) for lbl, cb in items]]}
+
+
+def build_pairs_spread_keyboard(
+    pairs,
+) -> dict[str, object] | None:
+    """1-tap /spread 3d Z-Score chart jump buttons for top 3 dual-class pairs."""
+    cleaned: list[tuple[str, str]] = []
+    for a, b in pairs or ():
+        ca, cb = _clean_ticker(str(a)), _clean_ticker(str(b))
+        if ca and cb:
+            cleaned.append((ca, cb))
+        if len(cleaned) >= 3:
+            break
+    if not cleaned:
+        return None
+    return {
+        "inline_keyboard": [
+            [_btn(f"📐 {a}/{b}", f"spd:tf:3d:{a}:{b}") for a, b in cleaned]
+        ]
+    }

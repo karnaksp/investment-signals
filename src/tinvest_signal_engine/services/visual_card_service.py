@@ -1719,7 +1719,13 @@ def build_breadth_card() -> tuple[bytes, str, dict[str, object] | None] | None:
         f"A/D: {data.advancing}:{data.declining} · "
         f"PDH: {data.above_pdh} / PDL: {data.below_pdl}"
     )
-    return png, caption, None
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    kb = build_visual_cross_nav_keyboard([
+        ("🔥 Лидеры", "nav:leaders"),
+        ("🚀 Пробои", "nav:breakouts"),
+        ("📊 Секторы", "nav:sectors"),
+    ])
+    return png, caption, kb
 
 
 def build_atr_stop_plan_html(ticker: str, *, multiplier: float = 1.5) -> tuple[str, str]:
@@ -1907,7 +1913,13 @@ def build_fx_contour_card() -> tuple[bytes, str, dict[str, object] | None] | Non
         parts.append(f"CR×CNY: {snap.cross_usdrub_via_cny:.2f} ₽")
     if snap.gold_implied_usdrub is not None:
         parts.append(f"GL/Gold: {snap.gold_implied_usdrub:.2f} ₽")
-    return png, " · ".join(parts), None
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    kb = build_visual_cross_nav_keyboard([
+        ("📈 Кривые", "nav:curve"),
+        ("🥇 Паритет", "nav:parity"),
+        ("⚖️ Базис", "nav:basis"),
+    ])
+    return png, " · ".join(parts), kb
 
 
 def build_basis_card() -> tuple[bytes, str, dict[str, object] | None] | None:
@@ -1931,4 +1943,37 @@ def build_basis_card() -> tuple[bytes, str, dict[str, object] | None] | None:
         f"<b>Базис фьючерсов MOEX</b> · {len(rows)} пар · "
         f"Макс. сдвиг: {top.front_ticker} ({top.basis_bps / 100.0:+.2f}%)"
     )
-    return png, caption, None
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    kb = build_visual_cross_nav_keyboard([
+        ("📈 Кривые", "nav:curve"),
+        ("💵 FX РФ", "nav:fx"),
+        ("⚖️ Обычка/Преф", "nav:pairs"),
+    ])
+    return png, caption, kb
+
+
+def build_pairs_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech diverging bar PNG card for /pairs from Redis (0 DB load)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_pairs_card_png
+    from tinvest_signal_engine.domain.moex_analytics_views import compute_dual_class_pairs
+    from tinvest_signal_engine.domain.telegram_callbacks import build_pairs_spread_keyboard
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    prices = _load_dict(rc, "market:moex:prices")
+    rows = compute_dual_class_pairs(prices)
+    if not rows:
+        return None
+    ordered = sorted(rows, key=lambda r: abs(float(r.divergence_bps)), reverse=True)
+    regime = RedisMarketRegimeStore(rc).load_regime()
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    session_lbl = format_session_phase_ru(regime.session_phase.value) if regime else "MOEX"
+    png = render_pairs_card_png(ordered, session_label=session_lbl, updated_label=now_msk)
+    top = ordered[0]
+    caption = (
+        f"<b>Спреды обычка / преф MOEX</b> · Макс.: "
+        f"{top.common_ticker}/{top.pref_ticker} ({top.divergence_bps:+.0f} б.п.)"
+    )
+    kb = build_pairs_spread_keyboard([(r.common_ticker, r.pref_ticker) for r in ordered[:3]])
+    return png, caption, kb

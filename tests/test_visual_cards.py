@@ -15,6 +15,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_market_pulse_png,
     render_moex_heatmap_png,
     render_movers_chart_png,
+    render_pairs_card_png,
     render_parity_chart_png,
     render_sector_bars_png,
     render_spread_chart_png,
@@ -447,4 +448,16 @@ def test_render_basis_card_png() -> None:
         BasisRow("Валютный спред Si vs CR (Δ%)", "SIH7", 84995.0, "CRH7", 12.66, -2.6, "Si +0.03% / CR +0.06%"),
     ]
     png = render_basis_card_png(rows, session_label="MAIN_SESSION", updated_label="16:25 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+
+
+def test_render_pairs_card_png() -> None:
+    from tinvest_signal_engine.domain.moex_analytics_views import PairSpreadRow
+
+    rows = [
+        PairSpreadRow("Сургутнефтегаз", "SNGS", 14.82, "SNGSP", 42.45, 0.3490, -0.80, -0.08, -72.0),
+        PairSpreadRow("Сбербанк", "SBER", 270.40, "SBERP", 271.22, 0.9970, 0.14, -0.17, 31.0),
+        PairSpreadRow("Татнефть", "TATN", 547.90, "TATNP", 544.60, 1.0061, -0.07, -0.06, -1.0),
+    ]
+    png = render_pairs_card_png(rows, session_label="MAIN_SESSION", updated_label="16:30 МСК")
     assert png.startswith(PNG_MAGIC) and len(png) > 5000
