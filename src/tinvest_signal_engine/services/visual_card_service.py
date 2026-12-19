@@ -131,6 +131,9 @@ def build_ticker_chart_card(ticker: str) -> tuple[bytes, str, dict[str, object] 
     else:
         chg_pct = float(p_rec.get("change_pct") or 0.0)
 
+    if abs(chg_pct) < 0.005:
+        chg_pct = 0.0
+
     period_label = ""
     if points:
         d_first = bucket_dates[0] if bucket_dates else ""

@@ -151,7 +151,8 @@ def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
     f_leg_b = _load_font(18, bold=True)
     f_leg = _load_font(17)
 
-    accent = _GREEN if series.change_pct >= 0 else _SCARLET
+    chg_val = 0.0 if abs(series.change_pct) < 0.005 else series.change_pct
+    accent = _GREEN if chg_val >= 0 else _SCARLET
     accent_rgba = (*accent, 255)
     accent_soft = (*accent, 46)
 
@@ -180,7 +181,7 @@ def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
     draw.text((w - 54 - bw, 33), brand_txt, font=f_brand, fill=(180, 62, 70, 255))
 
     price_str = _fmt_price(series.last_price)
-    chg_str = f"{series.change_pct:+.2f}%"
+    chg_str = f"{chg_val:+.2f}%"
     cw = draw.textlength(chg_str, font=f_badge)
     pill_w = int(cw) + 28
     pill_x1 = w - 54
@@ -313,18 +314,20 @@ def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
 
     # Clear Russian legend card explaining EVERY curve & abbreviation
     draw.rounded_rectangle([28, 594, w - 28, h - 22], radius=20, fill=_CARD_ALT, outline=_BORDER, width=2)
-    col1_x, col2_x = 54, 550
+    col1_x, col2_x = 54, 548
+    def _legend_item(x: float, y: float, label: str, desc: str, color_rgba) -> None:
+        draw.text((x, y), label, font=f_leg_b, fill=color_rgba)
+        lw_leg = draw.textlength(label, font=f_leg_b)
+        draw.text((x + lw_leg + 10, y + 1), desc, font=f_leg, fill=_MUTED)
+
     draw.ellipse([col1_x, 616, col1_x + 12, 628], fill=accent_rgba)
-    draw.text((col1_x + 22, 611), "Цена", font=f_leg_b, fill=accent_rgba)
-    draw.text((col1_x + 82, 612), "— живые сделки (осн. + вечер + вых.)", font=f_leg, fill=_MUTED)
+    _legend_item(col1_x + 22, 611, "Цена", "— живые сделки (осн. + вечер + вых.)", accent_rgba)
 
     draw.line([(col2_x, 622), (col2_x + 22, 622)], fill=(*_CYAN, 255), width=3)
-    draw.text((col2_x + 30, 611), "Средняя (VWAP)", font=f_leg_b, fill=(*_CYAN, 255))
-    draw.text((col2_x + 206, 612), "— средняя цена дня", font=f_leg, fill=_MUTED)
+    _legend_item(col2_x + 30, 611, "Средняя (VWAP)", "— средняя цена дня", (*_CYAN, 255))
 
     draw.line([(col1_x, 660), (col1_x + 22, 660)], fill=(*_GOLD, 255), width=3)
-    draw.text((col1_x + 30, 649), "Макс. / Мин. вчера", font=f_leg_b, fill=(*_GOLD, 255))
-    draw.text((col1_x + 222, 650), "— границы прошлого дня", font=f_leg, fill=_MUTED)
+    _legend_item(col1_x + 30, 649, "Макс. / Мин. вчера", "— границы прошлого дня", (*_GOLD, 255))
 
     if series.position_pnl_pct is not None and series.position_side:
         side_ru = "ЛОНГ" if series.position_side.lower() == "long" else "ШОРТ"
@@ -332,8 +335,7 @@ def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
         draw.text((col2_x, 649), f"Позиция {side_ru}: {series.position_pnl_pct:+.2f}%", font=f_leg_b, fill=pc)
     else:
         draw.ellipse([col2_x + 4, 654, col2_x + 16, 666], fill=_CARD, outline=accent_rgba, width=2)
-        draw.text((col2_x + 26, 649), "Кольцо", font=f_leg_b, fill=_TEXT)
-        draw.text((col2_x + 106, 650), "— пик окна и текущая точка", font=f_leg, fill=_MUTED)
+        _legend_item(col2_x + 26, 649, "Кольцо", "— пик окна и текущая точка", _TEXT)
 
     return _to_png_bytes(img)
 
@@ -345,7 +347,7 @@ def render_moex_heatmap_png(heatmap: SectorHeatmapData) -> bytes:
     w = 1080
     sector_count = max(1, len(heatmap.sectors))
     row_h = 128
-    h = 240 + sector_count * row_h + 98
+    h = 148 + sector_count * row_h + 124
     img = _new_canvas(w, h)
     draw = ImageDraw.Draw(img)
 
@@ -454,7 +456,7 @@ def render_market_pulse_png(pulse: MarketPulseCardData) -> bytes:
         draw.text((tx + 22, ty + 58), val_txt, font=f_val, fill=vc)
 
     draw.rounded_rectangle([28, 464, w - 28, h - 26], radius=22, fill=_CARD_ALT, outline=_BORDER, width=2)
-    draw.text((54, 488), f"Дисциплина:  {pulse.discipline_tip}", font=f_sub, fill=_TEXT)
+    draw.text((54, 488), f"Дисциплина:  {pulse.discipline_tip}", font=_load_font(19), fill=_TEXT)
     news_line = f"Тон новостей:  +{pulse.news_positive} позитив  /  -{pulse.news_negative} негатив"
     draw.text((54, 530), news_line, font=f_small, fill=_MUTED)
     if pulse.top_headline:
