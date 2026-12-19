@@ -2466,16 +2466,31 @@ def create_app() -> FastAPI:
         if rc is None:
             return {"status": "redis_unavailable"}
 
-        def _count_dict(key: str) -> int:
+        def _load_dict(key: str) -> dict[str, Any]:
             raw = rc.get(key)
             if not raw:
-                return 0
+                return {}
             try:
                 text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
                 d = _json.loads(text)
-                return len(d) if isinstance(d, dict) else 0
+                return d if isinstance(d, dict) else {}
             except Exception:
-                return 0
+                return {}
+
+        moex_prices = _load_dict("market:moex:prices")
+        moex_levels = _load_dict("market:moex:levels")
+        from tinvest_signal_engine.domain.volatility_scanner import scan_moex_volatility
+
+        vscan = scan_moex_volatility(moex_prices, moex_levels, top_n=5)
+        top_breakouts = [
+            {
+                "ticker": b.ticker,
+                "dir": b.direction,
+                "level": b.level_name,
+                "pct": round(b.breakout_pct, 2),
+            }
+            for b in (vscan.breakouts_up[:3] + vscan.breakouts_down[:3])
+        ]
 
         regime = RedisMarketRegimeStore(rc).load_regime()
         news_hub = RedisNewsHubStore(rc)
@@ -2502,8 +2517,8 @@ def create_app() -> FastAPI:
         return {
             "status": "ok",
             "session_phase": regime.session_phase.value if regime else "UNKNOWN",
-            "moex_prices_count": _count_dict("market:moex:prices"),
-            "moex_levels_count": _count_dict("market:moex:levels"),
+            "moex_prices_count": len(moex_prices),
+            "moex_levels_count": len(moex_levels),
             "news_clusters_count": int(rc.zcard(KEY_CLUSTERS_ZSET) or 0),
             "feeds_ok": feeds_ok,
             "feeds_total": len(feeds),
@@ -2516,6 +2531,9 @@ def create_app() -> FastAPI:
             "paper_accounts": len(paper_accs),
             "active_bet_rounds": len(gstore.load_rounds()),
             "shadow_candidates": shadow_candidates,
+            "volatility_breakouts_up": len(vscan.breakouts_up),
+            "volatility_breakouts_down": len(vscan.breakouts_down),
+            "top_breakouts": top_breakouts,
         }
 
     return fastapi_app

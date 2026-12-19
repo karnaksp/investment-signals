@@ -8,6 +8,10 @@ import re
 from tinvest_signal_engine.domain.llm_budget import LlmBudgetSnapshot
 from tinvest_signal_engine.domain.market_regime import CalendarEvent, GlobalQuote
 from tinvest_signal_engine.domain.price_alerts import PriceAlert, format_alert_list_html
+from tinvest_signal_engine.domain.recent_signals_view import (
+    RecentDeliveredSignal,
+    format_recent_signals_html,
+)
 from tinvest_signal_engine.domain.risk_calculator import (
     compute_position_size,
     format_position_size_html,
@@ -21,7 +25,12 @@ from tinvest_signal_engine.domain.telegram_callbacks import (
     build_heatmap_sector_keyboard,
     build_main_menu_keyboard,
     build_signal_action_keyboard,
+    build_signals_quick_keyboard,
     parse_callback_data,
+)
+from tinvest_signal_engine.domain.volatility_scanner import (
+    format_volatility_scan_html,
+    scan_moex_volatility,
 )
 from tinvest_signal_engine.domain.telegram_commands import (
     BOT_MENU_COMMANDS,
@@ -106,6 +115,17 @@ def test_zero_token_html_formatters_are_balanced() -> None:
         "alert_full": format_alert_list_html(sample_alerts),
         "riskcalc_usage": format_riskcalc_usage_html(),
         "riskcalc_plan": format_position_size_html(plan),
+        "signals_empty": format_recent_signals_html(()),
+        "signals_full": format_recent_signals_html(
+            (RecentDeliveredSignal("SBER", "stop_sweep_above", "short", "18.12 14:00 МСК", 1.25),)
+        ),
+        "vol_empty": format_volatility_scan_html(scan_moex_volatility({}, {})),
+        "vol_full": format_volatility_scan_html(
+            scan_moex_volatility(
+                {"SBER_TQBR": {"last": 310.0, "change_pct": 1.5}},
+                {"SBER_TQBR": {"pdh": 305.0, "pdl": 295.0, "prev_close": 300.0}},
+            )
+        ),
     }
     for name, body in samples.items():
         _assert_balanced_telegram_html(body, name)
@@ -124,6 +144,7 @@ def test_all_inline_keyboards_round_trip_valid_callbacks() -> None:
         build_compare_action_keyboard("SBER", "GAZP", active_tf="3d"),
         build_heatmap_sector_keyboard(),
         build_alert_list_keyboard(alerts),
+        build_signals_quick_keyboard(["SBER", "GAZP", "LKOH"]),
     ]
     for kb in keyboards:
         assert kb is not None

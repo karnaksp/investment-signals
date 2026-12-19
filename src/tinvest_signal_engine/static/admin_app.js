@@ -1621,6 +1621,7 @@
         ${miniMetric("Журнал / Paper", `${d.journal_trades || 0} / ${d.paper_accounts || 0}`)}
         ${miniMetric("Дуэли / Избр.", `${d.active_bet_rounds || 0} / ${d.watchlist_count || 0}`)}
         ${miniMetric("Shadow кандидаты", d.shadow_candidates || 0)}
+        ${miniMetric("Пробои PDH / PDL", `▲ ${d.volatility_breakouts_up || 0} / ▼ ${d.volatility_breakouts_down || 0}`)}
       </div>
       <section class="panel">
         <div class="panel-head"><h2>Статус новостных лент</h2></div>
