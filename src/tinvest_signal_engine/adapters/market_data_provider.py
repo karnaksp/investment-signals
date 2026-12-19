@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import logging
 import os
+from pathlib import Path
 import re
 
 import httpx
@@ -101,9 +102,9 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
                 "/var/lib/investment-signals-pro/signalctl/runtime-secrets/delivery-worker/clickhouse-password",
             )
             for path in candidates:
-                if path and os.path.isfile(path):
+                if path and Path(path).is_file():
                     try:
-                        with open(path, encoding="utf-8") as fh:
+                        with Path(path).open(encoding="utf-8") as fh:
                             self._ch_pass = fh.read().strip()
                         break
                     except Exception:
@@ -111,9 +112,9 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
 
         if not self._pg_pass:
             pg_pw_file = os.getenv("POSTGRES_PASSWORD_FILE")
-            if pg_pw_file and os.path.isfile(pg_pw_file):
+            if pg_pw_file and Path(pg_pw_file).is_file():
                 try:
-                    with open(pg_pw_file, encoding="utf-8") as fh:
+                    with Path(pg_pw_file).open(encoding="utf-8") as fh:
                         self._pg_pass = fh.read().strip()
                 except Exception:
                     pass

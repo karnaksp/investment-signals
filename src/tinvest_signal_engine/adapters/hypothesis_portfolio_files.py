@@ -462,7 +462,7 @@ def _atomic_json(path: Path, payload: Mapping[str, Any]) -> None:
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary, path)
-        os.chmod(path, 0o600)
+        path.chmod(0o600)
         _fsync_directory(path.parent)
     finally:
         os.close(descriptor)

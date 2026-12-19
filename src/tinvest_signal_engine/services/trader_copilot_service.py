@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import html
 import logging
 import os
+from pathlib import Path
 import signal
 import sys
 import time
@@ -1656,9 +1657,9 @@ def run_telegram_listener(
     )
     if not token:
         token_file = os.getenv("TELEGRAM_BOT_TOKEN_FILE")
-        if token_file and os.path.isfile(token_file):
+        if token_file and Path(token_file).is_file():
             try:
-                with open(token_file, encoding="utf-8") as fh:
+                with Path(token_file).open(encoding="utf-8") as fh:
                     token = fh.read().strip()
             except Exception:
                 pass

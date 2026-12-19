@@ -36,7 +36,7 @@ class WorkerHealthFileSink:
                 delete=False,
             ) as temporary:
                 temporary_path = Path(temporary.name)
-                os.chmod(temporary.name, 0o600)
+                temporary_path.chmod(0o600)
                 temporary.write(payload)
                 temporary.flush()
                 os.fsync(temporary.fileno())

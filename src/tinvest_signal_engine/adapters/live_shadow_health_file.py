@@ -48,7 +48,7 @@ class AtomicJsonLiveShadowHealthStore:
                 handle.write("\n")
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.chmod(temporary, 0o644)
+            temporary.chmod(0o644)
             os.replace(temporary, self._path)
         finally:
             if temporary is not None:

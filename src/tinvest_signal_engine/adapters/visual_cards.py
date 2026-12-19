@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from datetime import date
 from functools import lru_cache
 import io
-import os
+from pathlib import Path
 
 from tinvest_signal_engine.domain.chart_models import (
     EquityCurveData,
@@ -54,7 +54,7 @@ def _load_font(size: int, *, bold: bool = False):
 
     candidates = _FONT_BOLD_PATHS if bold else _FONT_REG_PATHS
     for path in candidates:
-        if os.path.isfile(path):
+        if Path(path).is_file():
             try:
                 return ImageFont.truetype(path, size=size)
             except Exception:
@@ -7041,10 +7041,10 @@ def render_trade_journal_png(
     kw = (w - 80 - gap * 3) // 4
     pf_str = ">99" if pf >= 99 else f"{pf:.2f}"
     kpis = (
-        ("Сделок", f"{cnt}", f"Плюс {n_wins} / Минус {n_losses}", _INK),
-        ("Точность", f"{win_rate:.0f}%", "Доля прибыльных", (*_GREEN_DARK, 255) if win_rate >= 50 else (180, 83, 9, 255)),
-        ("Профит-фактор", pf_str, "Отношение плюс/минус", (29, 78, 216, 255)),
-        ("Средняя сделка", _fmt_pct_2(avg_win), f"Минус: {_fmt_pct_2(avg_loss)}", (*_GREEN_DARK, 255)),
+        ("Сделок", f"{cnt}", f"Плюс {n_wins} / Минус {n_losses}", _MUTED if cnt == 0 else _INK),
+        ("Точность", f"{win_rate:.0f}%", "Доля прибыльных", _MUTED if cnt == 0 else ((*_GREEN_DARK, 255) if win_rate >= 50 else (180, 83, 9, 255))),
+        ("Профит-фактор", pf_str, "Отношение плюс/минус", _MUTED if cnt == 0 else (29, 78, 216, 255)),
+        ("Средний плюс", _fmt_pct_2(avg_win), f"Минус: {_fmt_pct_2(avg_loss)}", _sign_fg(avg_win)),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
@@ -7221,7 +7221,9 @@ def render_paper_portfolio_png(
         return f"{val:,.0f} ₽".replace(",", " ")
 
     def _fmt_rs(val: float) -> str:
-        sign = "+" if val >= 0 else "-"
+        if abs(val) < 0.5:
+            return "0 ₽"
+        sign = "+" if val > 0 else "-"
         return f"{sign}{abs(val):,.0f} ₽".replace(",", " ")
 
     # Top 3 KPI Mini-Cards (y=114..224)
@@ -7231,7 +7233,7 @@ def render_paper_portfolio_png(
     kpis = (
         ("Капитал", _fmt_r(eq), f"{_fmt_rs(diff_rub)} к старту", r_fg if abs(diff_rub) >= 1 else _INK),
         ("Свободный кэш", _fmt_r(cash), f"В позициях: {_fmt_r(reserved)}", (29, 78, 216, 255)),
-        ("Реализовано", _fmt_rs(realized), f"Сделок: {trades_closed} (в плюсе {wins})", (*_GREEN_DARK, 255) if realized > 0 else ((*_RED_DARK, 255) if realized < 0 else _INK)),
+        ("Реализовано", _fmt_rs(realized), f"Сделок: {trades_closed} (в плюсе {wins})", _sign_fg(realized, eps=0.5)),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)

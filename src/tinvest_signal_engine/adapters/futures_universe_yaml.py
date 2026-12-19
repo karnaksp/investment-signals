@@ -140,7 +140,7 @@ class AtomicYamlFuturesUniversePublisher:
                 handle.write(updated)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.chmod(temporary, mode)
+            temporary.chmod(mode)
             os.replace(temporary, self._path)
             directory_fd = os.open(self._path.parent, os.O_RDONLY)
             try:
