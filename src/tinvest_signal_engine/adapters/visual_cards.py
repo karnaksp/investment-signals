@@ -2539,9 +2539,12 @@ def render_fx_contour_png(
             (37, 99, 235, 255),
         ))
     if snap.cross_usdrub_via_cny is not None:
+        from tinvest_signal_engine.domain.fx_contour import cross_vs_si_spread_pct
+
+        cross_vs_si = cross_vs_si_spread_pct(snap.spread_si_vs_cny_pct)
         cny_lbl = f"Кросс юаня (CR × {snap.global_usdcny:.4f})" if snap.global_usdcny else "Кросс юаня (CR × CNY)"
-        sp_txt = f"{_fmt_pct_2(snap.spread_si_vs_cny_pct)} к Si" if snap.spread_si_vs_cny_pct is not None else ""
-        c_col = (5, 150, 105, 255) if (snap.spread_si_vs_cny_pct is not None and abs(snap.spread_si_vs_cny_pct) <= 0.8) else (217, 119, 6, 255)
+        sp_txt = f"{_fmt_pct_2(cross_vs_si)} к Si" if cross_vs_si is not None else ""
+        c_col = (5, 150, 105, 255) if (cross_vs_si is not None and abs(cross_vs_si) <= 0.8) else (217, 119, 6, 255)
         anchors.append((cny_lbl, sp_txt, float(snap.cross_usdrub_via_cny), c_col))
     if snap.gold_implied_usdrub is not None:
         sp_g = f"{_fmt_pct_2(snap.spread_gold_vs_si_pct)} к Si" if snap.spread_gold_vs_si_pct is not None else ""

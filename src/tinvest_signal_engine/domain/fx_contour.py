@@ -18,6 +18,16 @@ def _fmt_pct_2(val: float) -> str:
     return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
 
 
+def cross_vs_si_spread_pct(spread_si_vs_cny_pct: float | None) -> float | None:
+    """Convert (Si - cross)/cross (%) into exact (cross - Si)/Si (%)."""
+    if spread_si_vs_cny_pct is None:
+        return None
+    denom = 1.0 + spread_si_vs_cny_pct / 100.0
+    if denom <= 0:
+        return -spread_si_vs_cny_pct
+    return -spread_si_vs_cny_pct / denom
+
+
 @dataclass(frozen=True, slots=True)
 class FxContourSnapshot:
     si_contract: str | None
@@ -162,7 +172,8 @@ def format_fx_contour_html(snap: FxContourSnapshot) -> str:
     lines.append("")
     lines.append("<b>Кросс-проверки контура:</b>")
     if snap.cross_usdrub_via_cny is not None and snap.global_usdcny is not None:
-        sp_txt = f" (разница к Si: <b>{_fmt_pct_2(snap.spread_si_vs_cny_pct)}</b>)" if snap.spread_si_vs_cny_pct is not None else ""
+        cross_vs_si = cross_vs_si_spread_pct(snap.spread_si_vs_cny_pct)
+        sp_txt = f" (к Si: <b>{_fmt_pct_2(cross_vs_si)}</b>)" if cross_vs_si is not None else ""
         lines.append(
             f"• <b>CR × USD/CNY ({snap.global_usdcny:.4f}):</b> "
             f"<code>{snap.cross_usdrub_via_cny:.2f} ₽</code>{sp_txt}"
