@@ -46,20 +46,9 @@ def _lookup_note_quote(
     if not head or len(head) > 12:
         return None
     hit = lookup_moex_record(head, moex_prices)
-    if hit is not None:
-        _, rec = hit
-    else:
-        matched_key = (
-            next(
-                (k for k in sorted(moex_prices) if k.upper().startswith(head) and k.upper().endswith("_SPBFUT")),
-                "",
-            )
-            if len(head) == 2
-            else ""
-        )
-        if not matched_key:
-            return None
-        rec = moex_prices.get(matched_key) or {}
+    if hit is None:
+        return None
+    _, rec = hit
     last = float(rec.get("last") or 0.0)
     if last <= 0:
         return None

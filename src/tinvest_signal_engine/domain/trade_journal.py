@@ -94,7 +94,17 @@ def detect_anti_tilt_warning(
         return None
     tail = recent[-streak_threshold:]
     if all(t.pnl_pct < 0 for t in tail):
-        return f"🧘 Анти-тильт: {streak_threshold} убыточных закрытия подряд — сделайте паузу или снизьте риск."
+        n_abs = abs(streak_threshold)
+        word = (
+            "убыточное закрытие"
+            if n_abs % 10 == 1 and n_abs % 100 != 11
+            else (
+                "убыточных закрытия"
+                if 2 <= n_abs % 10 <= 4 and not (12 <= n_abs % 100 <= 14)
+                else "убыточных закрытий"
+            )
+        )
+        return f"🧘 Анти-тильт: {streak_threshold} {word} подряд — сделайте паузу или снизьте риск."
     return None
 
 
