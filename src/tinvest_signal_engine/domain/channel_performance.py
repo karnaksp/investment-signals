@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from statistics import median
 from typing import Any, Sequence
+
+_MSK_TZ = timezone(timedelta(hours=3))
 
 
 EVALUATION_HORIZONS_SECONDS: tuple[int, ...] = (
@@ -178,6 +180,7 @@ class ChannelPerformanceReport:
     best_signal: SignalOutcomeObservation | None
     top_signals: tuple[SignalOutcomeObservation, ...]
     by_type: tuple[SignalTypeSummary, ...]
+    observations: tuple[SignalOutcomeObservation, ...] = ()
 
     @property
     def win_rate_pct(self) -> float:
@@ -287,4 +290,93 @@ def build_channel_performance_report(
         best_signal=best_signal,
         top_signals=top_signals,
         by_type=tuple(type_rows[:type_limit]),
+        observations=tuple(chronological),
     )
+
+
+def aggregate_observations_by_hour(
+    observations: Sequence[SignalOutcomeObservation],
+) -> list[tuple[int, int, float, float]]:
+    """Group observations by MSK hour -> sorted list of (hour_msk, count, win_rate_pct, avg_return_pct)."""
+    buckets: dict[int, list[float]] = {}
+    for obs in observations:
+        dt = obs.detected_at
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        hr = dt.astimezone(_MSK_TZ).hour
+        buckets.setdefault(hr, []).append(obs.best_return_pct)
+    out: list[tuple[int, int, float, float]] = []
+    for hr in sorted(buckets):
+        vals = buckets[hr]
+        cnt = len(vals)
+        pos = sum(1 for v in vals if v > 0)
+        out.append((hr, cnt, (pos / cnt) * 100.0 if cnt else 0.0, sum(vals) / cnt if cnt else 0.0))
+    return out
+
+
+def aggregate_observations_by_weekday(
+    observations: Sequence[SignalOutcomeObservation],
+) -> list[tuple[int, int, float, float]]:
+    """Group observations by MSK ISO weekday (1..7) -> sorted list of (isodow, count, win_rate_pct, avg_return_pct)."""
+    buckets: dict[int, list[float]] = {}
+    for obs in observations:
+        dt = obs.detected_at
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        dow = dt.astimezone(_MSK_TZ).isoweekday()
+        buckets.setdefault(dow, []).append(obs.best_return_pct)
+    out: list[tuple[int, int, float, float]] = []
+    for dow in sorted(buckets):
+        vals = buckets[dow]
+        cnt = len(vals)
+        pos = sum(1 for v in vals if v > 0)
+        out.append((dow, cnt, (pos / cnt) * 100.0 if cnt else 0.0, sum(vals) / cnt if cnt else 0.0))
+    return out
+
+
+def aggregate_observations_by_ticker(
+    observations: Sequence[SignalOutcomeObservation],
+    *,
+    min_signals: int = 3,
+    limit: int = 20,
+) -> list[tuple[str, int, float, float, float]]:
+    """Group observations by ticker -> top (ticker, count, win_rate_pct, avg_return_pct, best_return_pct)."""
+    buckets: dict[str, list[float]] = {}
+    for obs in observations:
+        tkr = (obs.ticker or "").upper().strip()
+        if not tkr:
+            continue
+        buckets.setdefault(tkr, []).append(obs.best_return_pct)
+    floor = max(1, int(min_signals))
+    rows: list[tuple[str, int, float, float, float]] = []
+    for tkr, vals in buckets.items():
+        cnt = len(vals)
+        if cnt < floor:
+            continue
+        pos = sum(1 for v in vals if v > 0)
+        wr = (pos / cnt) * 100.0
+        avg_r = sum(vals) / cnt
+        rows.append((tkr, cnt, wr, avg_r, max(vals)))
+    rows.sort(key=lambda r: (r[2], r[3], r[1]), reverse=True)
+    return rows[: max(1, int(limit))]
+
+
+def aggregate_observations_by_type(
+    observations: Sequence[SignalOutcomeObservation],
+) -> list[tuple[str, int, int, float, float, float, str]]:
+    """Group by Russian label -> sorted (label_ru, count, pos_count, win_rate_pct, avg_ret, best_ret, best_ticker)."""
+    grouped: dict[str, list[SignalOutcomeObservation]] = {}
+    for obs in observations:
+        grouped.setdefault(display_signal_label(obs.signal_type), []).append(obs)
+    rows: list[tuple[float, int, int, str, float, float, str]] = []
+    for label, items in grouped.items():
+        cnt = len(items)
+        pos = sum(1 for x in items if x.best_return_pct > 0)
+        tot = sum(x.best_return_pct for x in items)
+        best_item = max(items, key=lambda x: x.best_return_pct)
+        rows.append((tot, pos, cnt, label, (pos / cnt) * 100.0 if cnt else 0.0, best_item.best_return_pct, best_item.ticker))
+    rows.sort(key=lambda r: (r[0], r[1], r[2]), reverse=True)
+    return [
+        (label, cnt, pos, wr, (tot / cnt) if cnt else 0.0, best_r, best_t)
+        for tot, pos, cnt, label, wr, best_r, best_t in rows
+    ]

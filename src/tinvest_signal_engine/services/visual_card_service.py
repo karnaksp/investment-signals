@@ -924,14 +924,13 @@ def build_ticker_snapshot_card(ticker: str) -> tuple[bytes, str, dict[str, objec
     return png, caption, build_signal_action_keyboard(snap.ticker)
 
 
-def fetch_signal_type_stats(*, days: int = 7):
-    """Aggregate evaluated delivered trading signals via ChannelPerformance engine (+10m Redis cache)."""
+def _load_channel_perf_observations(*, days: int = 14) -> list[Any]:
+    """Load evaluated delivered-signal observations via ChannelPerformance engine (+10m Redis cache)."""
     import json
-    from tinvest_signal_engine.domain.recent_signals_view import INFORMATIONAL_SIGNAL_TYPES
-    from tinvest_signal_engine.domain.signal_stats_view import SignalTypeStatRow
+    from tinvest_signal_engine.domain.channel_performance import SignalOutcomeObservation
 
     win_days = max(1, min(90, int(days)))
-    cache_key = f"stats:channel_perf:{win_days}d"
+    cache_key = f"stats:channel_perf:obs:{win_days}d"
 
     try:
         rc = build_redis_client()
@@ -939,18 +938,25 @@ def fetch_signal_type_stats(*, days: int = 7):
         if cached_raw:
             payload = json.loads(cached_raw.decode("utf-8") if isinstance(cached_raw, (bytes, bytearray)) else cached_raw)
             if isinstance(payload, list) and payload:
-                return [
-                    SignalTypeStatRow(
-                        signal_type=str(item["signal_type"]),
-                        count=int(item["count"]),
-                        positive_count=int(item["positive_count"]),
-                        win_rate_pct=float(item["win_rate_pct"]),
-                        avg_return_pct=float(item["avg_return_pct"]),
-                        best_return_pct=float(item["best_return_pct"]),
-                        best_ticker=str(item.get("best_ticker") or ""),
+                out: list[SignalOutcomeObservation] = []
+                for item in payload:
+                    dt = datetime.fromisoformat(str(item["detected_at"]))
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=timezone.utc)
+                    out.append(
+                        SignalOutcomeObservation(
+                            signal_id=str(item["signal_id"]),
+                            ticker=str(item["ticker"]),
+                            instrument_id=str(item["instrument_id"]),
+                            signal_type=str(item["signal_type"]),
+                            direction=str(item["direction"]),
+                            detected_at=dt,
+                            entry_price=float(item["entry_price"]),
+                            best_return_pct=float(item["best_return_pct"]),
+                            best_horizon_seconds=int(item.get("best_horizon_seconds") or 0),
+                        )
                     )
-                    for item in payload
-                ]
+                return out
     except Exception:
         rc = None
 
@@ -985,20 +991,8 @@ def fetch_signal_type_stats(*, days: int = 7):
                     send=False,
                     type_limit=50,
                 )
-                rows = [
-                    SignalTypeStatRow(
-                        signal_type=item.label,
-                        count=item.total_count,
-                        positive_count=item.positive_count,
-                        win_rate_pct=item.positive_share_pct,
-                        avg_return_pct=(item.total_return_pct / item.total_count) if item.total_count else 0.0,
-                        best_return_pct=item.best_return_pct,
-                        best_ticker=item.best_ticker,
-                    )
-                    for item in report.by_type
-                    if item.total_count > 0
-                ]
-                if rows:
+                obs = list(report.observations)
+                if obs:
                     try:
                         cache_rc = rc if rc is not None else build_redis_client()
                         if cache_rc is not None:
@@ -1008,27 +1002,53 @@ def fetch_signal_type_stats(*, days: int = 7):
                                 json.dumps(
                                     [
                                         {
-                                            "signal_type": r.signal_type,
-                                            "count": r.count,
-                                            "positive_count": r.positive_count,
-                                            "win_rate_pct": r.win_rate_pct,
-                                            "avg_return_pct": r.avg_return_pct,
-                                            "best_return_pct": r.best_return_pct,
-                                            "best_ticker": r.best_ticker,
+                                            "signal_id": o.signal_id,
+                                            "ticker": o.ticker,
+                                            "instrument_id": o.instrument_id,
+                                            "signal_type": o.signal_type,
+                                            "direction": o.direction,
+                                            "detected_at": o.detected_at.isoformat(),
+                                            "entry_price": o.entry_price,
+                                            "best_return_pct": o.best_return_pct,
+                                            "best_horizon_seconds": o.best_horizon_seconds,
                                         }
-                                        for r in rows
+                                        for o in obs
                                     ],
                                     ensure_ascii=False,
                                 ),
                             )
                     except Exception:
                         pass
-                    return rows
+                    return obs
             finally:
                 price_source.close()
                 store.close()
     except Exception:
         pass
+    return []
+
+
+def fetch_signal_type_stats(*, days: int = 7):
+    """Aggregate evaluated delivered trading signals via shared ChannelPerformance observations."""
+    from tinvest_signal_engine.domain.channel_performance import aggregate_observations_by_type
+    from tinvest_signal_engine.domain.recent_signals_view import INFORMATIONAL_SIGNAL_TYPES
+    from tinvest_signal_engine.domain.signal_stats_view import SignalTypeStatRow
+
+    win_days = max(1, min(90, int(days)))
+    obs = _load_channel_perf_observations(days=win_days)
+    if obs:
+        return [
+            SignalTypeStatRow(
+                signal_type=lbl,
+                count=cnt,
+                positive_count=pos_n,
+                win_rate_pct=wr,
+                avg_return_pct=avg_r,
+                best_return_pct=best_r,
+                best_ticker=best_t,
+            )
+            for lbl, cnt, pos_n, wr, avg_r, best_r, best_t in aggregate_observations_by_type(obs)
+        ]
 
     try:
         from psycopg import connect
@@ -1616,58 +1636,72 @@ def build_hourly_stats_card(*, days: int = 14) -> tuple[bytes, str, dict[str, ob
 
     win_days = max(1, min(90, int(days)))
     buckets: list[HourlyStatBucket] = []
-    try:
-        from psycopg import connect
-        from tinvest_signal_engine.config import RuntimeSettings
+    from tinvest_signal_engine.domain.channel_performance import aggregate_observations_by_hour
 
-        settings = RuntimeSettings.from_env(service_name="delivery_worker")
-        conn = connect(
-            host=settings.postgres_host,
-            port=settings.postgres_port,
-            dbname=settings.postgres_database,
-            user=settings.postgres_username,
-            password=settings.postgres_password,
-            connect_timeout=4,
-        )
+    obs = _load_channel_perf_observations(days=win_days)
+    if obs:
+        buckets = [
+            HourlyStatBucket(
+                hour_msk=hr_msk,
+                count=cnt,
+                win_rate_pct=wr,
+                avg_return_pct=avg_r,
+            )
+            for hr_msk, cnt, wr, avg_r in aggregate_observations_by_hour(obs)
+        ]
+    if not buckets:
         try:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    SELECT
-                      EXTRACT(HOUR FROM ms.detected_at AT TIME ZONE 'Europe/Moscow')::int AS hr_msk,
-                      count(DISTINCT ms.signal_id) AS n_signals,
-                      avg(CASE WHEN so_best.best_bps > 0 THEN 100.0 ELSE 0.0 END) AS win_pct,
-                      avg(so_best.best_bps) / 100.0 AS avg_ret_pct
-                    FROM market_signals ms
-                    JOIN (
-                      SELECT signal_id, max(metric_value) AS best_bps
-                      FROM signal_outcomes
-                      WHERE status = 'ready'
-                        AND expectation_family = 'directional'
-                        AND metric_name = 'cost_adjusted_signed_return'
-                        AND metric_value IS NOT NULL
-                      GROUP BY signal_id
-                    ) so_best ON so_best.signal_id = ms.signal_id
-                    WHERE ms.detected_at >= now() - (%s * INTERVAL '1 day')
-                      AND NOT (ms.signal_type = ANY(%s))
-                    GROUP BY 1
-                    ORDER BY 1
-                    """,
-                    (win_days, sorted(INFORMATIONAL_SIGNAL_TYPES)),
-                )
-                for hr_msk, n_sig, win_pct, avg_ret in cur.fetchall():
-                    buckets.append(
-                        HourlyStatBucket(
-                            hour_msk=int(hr_msk),
-                            count=int(n_sig),
-                            win_rate_pct=float(win_pct or 0.0),
-                            avg_return_pct=float(avg_ret or 0.0),
-                        )
+            from psycopg import connect
+            from tinvest_signal_engine.config import RuntimeSettings
+
+            settings = RuntimeSettings.from_env(service_name="delivery_worker")
+            conn = connect(
+                host=settings.postgres_host,
+                port=settings.postgres_port,
+                dbname=settings.postgres_database,
+                user=settings.postgres_username,
+                password=settings.postgres_password,
+                connect_timeout=4,
+            )
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        SELECT
+                          EXTRACT(HOUR FROM ms.detected_at AT TIME ZONE 'Europe/Moscow')::int AS hr_msk,
+                          count(DISTINCT ms.signal_id) AS n_signals,
+                          avg(CASE WHEN so_best.best_bps > 0 THEN 100.0 ELSE 0.0 END) AS win_pct,
+                          avg(so_best.best_bps) / 100.0 AS avg_ret_pct
+                        FROM market_signals ms
+                        JOIN (
+                          SELECT signal_id, max(metric_value) AS best_bps
+                          FROM signal_outcomes
+                          WHERE status = 'ready'
+                            AND expectation_family = 'directional'
+                            AND metric_name = 'cost_adjusted_signed_return'
+                            AND metric_value IS NOT NULL
+                          GROUP BY signal_id
+                        ) so_best ON so_best.signal_id = ms.signal_id
+                        WHERE ms.detected_at >= now() - (%s * INTERVAL '1 day')
+                          AND NOT (ms.signal_type = ANY(%s))
+                        GROUP BY 1
+                        ORDER BY 1
+                        """,
+                        (win_days, sorted(INFORMATIONAL_SIGNAL_TYPES)),
                     )
-        finally:
-            conn.close()
-    except Exception:
-        return None
+                    for hr_msk, n_sig, win_pct, avg_ret in cur.fetchall():
+                        buckets.append(
+                            HourlyStatBucket(
+                                hour_msk=int(hr_msk),
+                                count=int(n_sig),
+                                win_rate_pct=float(win_pct or 0.0),
+                                avg_return_pct=float(avg_ret or 0.0),
+                            )
+                        )
+            finally:
+                conn.close()
+        except Exception:
+            return None
 
     rc = build_redis_client()
     regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
@@ -1700,6 +1734,24 @@ def fetch_top_signal_tickers(
     from tinvest_signal_engine.domain.top_tickers_view import TickerSignalStatRow
 
     win_days = max(1, min(90, int(days)))
+    from tinvest_signal_engine.domain.channel_performance import aggregate_observations_by_ticker
+
+    obs = _load_channel_perf_observations(days=win_days)
+    if obs:
+        unified = [
+            TickerSignalStatRow(
+                ticker=tkr,
+                count=cnt,
+                win_rate_pct=wr,
+                avg_return_pct=avg_r,
+                best_return_pct=best_r,
+            )
+            for tkr, cnt, wr, avg_r, best_r in aggregate_observations_by_ticker(
+                obs, min_signals=min_signals, limit=20
+            )
+        ]
+        if unified:
+            return unified
     rows: list[TickerSignalStatRow] = []
     try:
         from psycopg import connect
@@ -1773,62 +1825,79 @@ def build_weekday_stats_card(*, days: int = 14) -> tuple[bytes, str, dict[str, o
 
     win_days = max(1, min(90, int(days)))
     buckets: list[WeekdayStatBucket] = []
-    try:
-        from psycopg import connect
-        from tinvest_signal_engine.config import RuntimeSettings
+    from tinvest_signal_engine.domain.channel_performance import aggregate_observations_by_weekday
 
-        settings = RuntimeSettings.from_env(service_name="delivery_worker")
-        conn = connect(
-            host=settings.postgres_host,
-            port=settings.postgres_port,
-            dbname=settings.postgres_database,
-            user=settings.postgres_username,
-            password=settings.postgres_password,
-            connect_timeout=4,
-        )
-        try:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    SELECT
-                      EXTRACT(ISODOW FROM ms.detected_at AT TIME ZONE 'Europe/Moscow')::int AS dow_msk,
-                      count(DISTINCT ms.signal_id) AS n_signals,
-                      avg(CASE WHEN so_best.best_bps > 0 THEN 100.0 ELSE 0.0 END) AS win_pct,
-                      avg(so_best.best_bps) / 100.0 AS avg_ret_pct
-                    FROM market_signals ms
-                    JOIN (
-                      SELECT signal_id, max(metric_value) AS best_bps
-                      FROM signal_outcomes
-                      WHERE status = 'ready'
-                        AND expectation_family = 'directional'
-                        AND metric_name = 'cost_adjusted_signed_return'
-                        AND metric_value IS NOT NULL
-                      GROUP BY signal_id
-                    ) so_best ON so_best.signal_id = ms.signal_id
-                    WHERE ms.detected_at >= now() - (%s * INTERVAL '1 day')
-                      AND NOT (ms.signal_type = ANY(%s))
-                    GROUP BY 1
-                    ORDER BY 1
-                    """,
-                    (win_days, sorted(INFORMATIONAL_SIGNAL_TYPES)),
+    obs = _load_channel_perf_observations(days=win_days)
+    if obs:
+        for dow, cnt, wr, avg_r in aggregate_observations_by_weekday(obs):
+            short_ru, full_ru = WEEKDAY_LABELS_RU.get(dow, (str(dow), str(dow)))
+            buckets.append(
+                WeekdayStatBucket(
+                    isodow=dow,
+                    label_ru=short_ru,
+                    full_name_ru=full_ru,
+                    count=cnt,
+                    win_rate_pct=wr,
+                    avg_return_pct=avg_r,
                 )
-                for dow_msk, n_sig, win_pct, avg_ret in cur.fetchall():
-                    dow = int(dow_msk)
-                    short_ru, full_ru = WEEKDAY_LABELS_RU.get(dow, (str(dow), str(dow)))
-                    buckets.append(
-                        WeekdayStatBucket(
-                            isodow=dow,
-                            label_ru=short_ru,
-                            full_name_ru=full_ru,
-                            count=int(n_sig),
-                            win_rate_pct=float(win_pct or 0.0),
-                            avg_return_pct=float(avg_ret or 0.0),
-                        )
+            )
+    if not buckets:
+        try:
+            from psycopg import connect
+            from tinvest_signal_engine.config import RuntimeSettings
+
+            settings = RuntimeSettings.from_env(service_name="delivery_worker")
+            conn = connect(
+                host=settings.postgres_host,
+                port=settings.postgres_port,
+                dbname=settings.postgres_database,
+                user=settings.postgres_username,
+                password=settings.postgres_password,
+                connect_timeout=4,
+            )
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        SELECT
+                          EXTRACT(ISODOW FROM ms.detected_at AT TIME ZONE 'Europe/Moscow')::int AS dow_msk,
+                          count(DISTINCT ms.signal_id) AS n_signals,
+                          avg(CASE WHEN so_best.best_bps > 0 THEN 100.0 ELSE 0.0 END) AS win_pct,
+                          avg(so_best.best_bps) / 100.0 AS avg_ret_pct
+                        FROM market_signals ms
+                        JOIN (
+                          SELECT signal_id, max(metric_value) AS best_bps
+                          FROM signal_outcomes
+                          WHERE status = 'ready'
+                            AND expectation_family = 'directional'
+                            AND metric_name = 'cost_adjusted_signed_return'
+                            AND metric_value IS NOT NULL
+                          GROUP BY signal_id
+                        ) so_best ON so_best.signal_id = ms.signal_id
+                        WHERE ms.detected_at >= now() - (%s * INTERVAL '1 day')
+                          AND NOT (ms.signal_type = ANY(%s))
+                        GROUP BY 1
+                        ORDER BY 1
+                        """,
+                        (win_days, sorted(INFORMATIONAL_SIGNAL_TYPES)),
                     )
-        finally:
-            conn.close()
-    except Exception:
-        return None
+                    for dow_msk, n_sig, win_pct, avg_ret in cur.fetchall():
+                        dow = int(dow_msk)
+                        short_ru, full_ru = WEEKDAY_LABELS_RU.get(dow, (str(dow), str(dow)))
+                        buckets.append(
+                            WeekdayStatBucket(
+                                isodow=dow,
+                                label_ru=short_ru,
+                                full_name_ru=full_ru,
+                                count=int(n_sig),
+                                win_rate_pct=float(win_pct or 0.0),
+                                avg_return_pct=float(avg_ret or 0.0),
+                            )
+                        )
+            finally:
+                conn.close()
+        except Exception:
+            return None
 
     rc = build_redis_client()
     regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
@@ -1865,61 +1934,76 @@ def build_signal_types_card(*, days: int = 14) -> tuple[bytes, str, dict[str, ob
 
     win_days = max(1, min(90, int(days)))
     items: list[SignalTypeBarItem] = []
-    try:
-        from psycopg import connect
-        from tinvest_signal_engine.config import RuntimeSettings
+    from tinvest_signal_engine.domain.channel_performance import aggregate_observations_by_type
 
-        settings = RuntimeSettings.from_env(service_name="delivery_worker")
-        conn = connect(
-            host=settings.postgres_host,
-            port=settings.postgres_port,
-            dbname=settings.postgres_database,
-            user=settings.postgres_username,
-            password=settings.postgres_password,
-            connect_timeout=4,
-        )
+    obs = _load_channel_perf_observations(days=win_days)
+    if obs:
+        items = [
+            SignalTypeBarItem(
+                signal_type=lbl,
+                label_ru=lbl,
+                count=cnt,
+                win_rate_pct=wr,
+                avg_return_pct=avg_r,
+            )
+            for lbl, cnt, _pos_n, wr, avg_r, _best_r, _best_t in aggregate_observations_by_type(obs)[:12]
+        ]
+    if not items:
         try:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    SELECT
-                      ms.signal_type,
-                      count(DISTINCT ms.signal_id) AS n_signals,
-                      avg(CASE WHEN so_best.best_bps > 0 THEN 100.0 ELSE 0.0 END) AS win_pct,
-                      avg(so_best.best_bps) / 100.0 AS avg_ret_pct
-                    FROM market_signals ms
-                    JOIN (
-                      SELECT signal_id, max(metric_value) AS best_bps
-                      FROM signal_outcomes
-                      WHERE status = 'ready'
-                        AND expectation_family = 'directional'
-                        AND metric_name = 'cost_adjusted_signed_return'
-                        AND metric_value IS NOT NULL
-                      GROUP BY signal_id
-                    ) so_best ON so_best.signal_id = ms.signal_id
-                    WHERE ms.detected_at >= now() - (%s * INTERVAL '1 day')
-                      AND NOT (ms.signal_type = ANY(%s))
-                    GROUP BY 1
-                    ORDER BY n_signals DESC
-                    LIMIT 12
-                    """,
-                    (win_days, sorted(INFORMATIONAL_SIGNAL_TYPES)),
-                )
-                for sig_type, n_sig, win_pct, avg_ret in cur.fetchall():
-                    st = str(sig_type)
-                    items.append(
-                        SignalTypeBarItem(
-                            signal_type=st,
-                            label_ru=signal_type_label_ru(st),
-                            count=int(n_sig),
-                            win_rate_pct=float(win_pct or 0.0),
-                            avg_return_pct=float(avg_ret or 0.0),
-                        )
+            from psycopg import connect
+            from tinvest_signal_engine.config import RuntimeSettings
+
+            settings = RuntimeSettings.from_env(service_name="delivery_worker")
+            conn = connect(
+                host=settings.postgres_host,
+                port=settings.postgres_port,
+                dbname=settings.postgres_database,
+                user=settings.postgres_username,
+                password=settings.postgres_password,
+                connect_timeout=4,
+            )
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        SELECT
+                          ms.signal_type,
+                          count(DISTINCT ms.signal_id) AS n_signals,
+                          avg(CASE WHEN so_best.best_bps > 0 THEN 100.0 ELSE 0.0 END) AS win_pct,
+                          avg(so_best.best_bps) / 100.0 AS avg_ret_pct
+                        FROM market_signals ms
+                        JOIN (
+                          SELECT signal_id, max(metric_value) AS best_bps
+                          FROM signal_outcomes
+                          WHERE status = 'ready'
+                            AND expectation_family = 'directional'
+                            AND metric_name = 'cost_adjusted_signed_return'
+                            AND metric_value IS NOT NULL
+                          GROUP BY signal_id
+                        ) so_best ON so_best.signal_id = ms.signal_id
+                        WHERE ms.detected_at >= now() - (%s * INTERVAL '1 day')
+                          AND NOT (ms.signal_type = ANY(%s))
+                        GROUP BY 1
+                        ORDER BY n_signals DESC
+                        LIMIT 12
+                        """,
+                        (win_days, sorted(INFORMATIONAL_SIGNAL_TYPES)),
                     )
-        finally:
-            conn.close()
-    except Exception:
-        return None
+                    for sig_type, n_sig, win_pct, avg_ret in cur.fetchall():
+                        st = str(sig_type)
+                        items.append(
+                            SignalTypeBarItem(
+                                signal_type=st,
+                                label_ru=signal_type_label_ru(st),
+                                count=int(n_sig),
+                                win_rate_pct=float(win_pct or 0.0),
+                                avg_return_pct=float(avg_ret or 0.0),
+                            )
+                        )
+            finally:
+                conn.close()
+        except Exception:
+            return None
     if not items:
         return None
 
