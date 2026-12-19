@@ -172,6 +172,15 @@ def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
         if series.position_entry is not None and series.position_side:
             p_lbl = f"POS {series.position_side.upper()}"
             _draw_level(series.position_entry, p_lbl, _VIOLET)
+        for apx in series.alert_prices[:3]:
+            _draw_level(apx, "ALERT", (251, 191, 36))
+
+        # Subtle high/low range wicks per bucket
+        for i, p in enumerate(pts):
+            if p.high > p.low > 0:
+                wx, hy = _xy(i, p.high)
+                _, ly_w = _xy(i, p.low)
+                draw.line([(wx, hy), (wx, ly_w)], fill=(100, 116, 139, 110), width=2)
 
         # Price line + area fill
         line_coords = [_xy(i, p.price) for i, p in enumerate(pts)]

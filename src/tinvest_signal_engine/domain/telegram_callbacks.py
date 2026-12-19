@@ -83,6 +83,7 @@ def build_main_menu_keyboard() -> dict[str, object]:
                 _btn("😎 Настроение", "nav:mood"),
             ],
             [
+                _btn("💼 Портфель", "nav:portfolio"),
                 _btn("🧪 Shadow", "nav:shadow"),
                 _btn("❤️ Статус", "nav:health"),
             ],

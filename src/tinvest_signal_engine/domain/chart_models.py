@@ -47,6 +47,7 @@ class IntradayChartSeries:
     position_side: str | None = None
     position_entry: float | None = None
     position_pnl_pct: float | None = None
+    alert_prices: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

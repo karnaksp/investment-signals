@@ -126,6 +126,14 @@ def build_ticker_chart_card(ticker: str) -> tuple[bytes, str, dict[str, object] 
     if pos is not None and pos.entry_price > 0:
         pos_pnl = ((last_px - pos.entry_price) / pos.entry_price) * 100.0 * (1.0 if pos.side == "long" else -1.0)
 
+    from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
+
+    alert_prices = tuple(
+        float(a.target_price)
+        for a in RedisPriceAlertStore(rc).load()
+        if a.target_price is not None and (a.ticker == clean or matched_key.startswith(a.ticker))
+    )
+
     series = IntradayChartSeries(
         ticker=matched_key.split("_")[0] if matched_key else clean,
         instrument_id=matched_key or clean,
@@ -140,6 +148,7 @@ def build_ticker_chart_card(ticker: str) -> tuple[bytes, str, dict[str, object] 
         position_side=pos.side if pos else None,
         position_entry=pos.entry_price if pos else None,
         position_pnl_pct=pos_pnl,
+        alert_prices=alert_prices,
     )
     png = render_ticker_chart_png(series)
     caption = f"<b>{series.ticker}</b> · <code>{last_px:g}</code> ({chg_pct:+.2f}%)"

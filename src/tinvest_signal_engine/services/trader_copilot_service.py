@@ -270,6 +270,17 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
                         if warn:
                             msg += f"\n{warn}"
         return msg
+    if command == "/portfolio":
+        from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
+        from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+        from tinvest_signal_engine.domain.portfolio_radar import format_portfolio_radar_html
+
+        return format_portfolio_radar_html(
+            profile=profile,
+            alerts=RedisPriceAlertStore(rc).load(),
+            journal=RedisTradeJournalStore(rc).load(),
+            moex_prices=moex_prices,
+        )
     if command == "/journal":
         from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
         from tinvest_signal_engine.domain.trade_journal import format_journal_html
@@ -349,7 +360,7 @@ def _handle_callback_query(
     # 1. Navigation inside /menu and compass screens (edit message in-place)
     if action.kind == "nav":
         target = action.action
-        if target in {"menu", "market", "metals", "rub", "levels", "calendar", "basis", "pairs", "shadow", "health"}:
+        if target in {"menu", "market", "metals", "rub", "levels", "calendar", "basis", "pairs", "portfolio", "shadow", "health"}:
             answer_callback_query(client, token, cb_id)
             html_text = _render_zero_token_command(f"/{target}", f"/{target}")
             kb = (

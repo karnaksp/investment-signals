@@ -1,0 +1,72 @@
+"""Pure domain unified /portfolio risk radar combining positions, sectors, alerts, journal, and anti-tilt."""
+
+from __future__ import annotations
+
+from collections import Counter
+from datetime import datetime
+import html
+from typing import Mapping, Sequence
+
+from tinvest_signal_engine.domain.chart_models import SECTOR_MAP
+from tinvest_signal_engine.domain.price_alerts import PriceAlert
+from tinvest_signal_engine.domain.trade_journal import (
+    ClosedTrade,
+    compute_journal_stats,
+    detect_anti_tilt_warning,
+)
+from tinvest_signal_engine.domain.trader_profile import TraderProfile, _lookup_price
+
+
+def format_portfolio_radar_html(
+    *,
+    profile: TraderProfile,
+    alerts: Sequence[PriceAlert],
+    journal: Sequence[ClosedTrade],
+    moex_prices: Mapping[str, Mapping[str, float]],
+    now: datetime | None = None,
+) -> str:
+    """Format a compact executive summary of trader exposure, concentration risk, and discipline."""
+    lines = ["<b>🧭 Портфель и риск-радар (/portfolio)</b>"]
+
+    if profile.risk_rub is not None:
+        lines.append(f"• Лимит риска на сделку: <code>{int(round(profile.risk_rub)):,} ₽</code>".replace(",", " "))
+    else:
+        lines.append("• Лимит риска: не задан (<code>/risk 10000</code>)")
+
+    if profile.watchlist:
+        lines.append("• Избранное: " + ", ".join(f"<code>{html.escape(t)}</code>" for t in profile.watchlist[:10]))
+
+    if profile.positions:
+        lines.append(f"\n<b>Открытые позиции ({len(profile.positions)}):</b>")
+        sector_counts: Counter[str] = Counter()
+        for p in profile.positions:
+            sec = SECTOR_MAP.get(p.ticker.upper(), "Фьючерсы/Прочее")
+            sector_counts[sec] += 1
+            last = _lookup_price(p.ticker, moex_prices)
+            if last is not None and p.entry_price > 0:
+                pnl = ((last - p.entry_price) / p.entry_price) * 100.0 * (1.0 if p.side == "long" else -1.0)
+                lines.append(f"• <b>{html.escape(p.ticker)}</b> {p.side.upper()} от <code>{p.entry_price:g}</code> → <code>{last:g}</code> (<b>{pnl:+.2f}%</b>)")
+            else:
+                lines.append(f"• <b>{html.escape(p.ticker)}</b> {p.side.upper()} от <code>{p.entry_price:g}</code>")
+
+        top_sec, top_n = sector_counts.most_common(1)[0]
+        share = top_n / len(profile.positions)
+        if len(profile.positions) >= 2 and share >= 0.6:
+            lines.append(
+                f"\n⚠️ <b>Концентрация риска:</b> {int(share * 100)}% позиций в секторе «{html.escape(top_sec)}» ({top_n}/{len(profile.positions)})."
+            )
+    else:
+        lines.append("\n• Открытых позиций нет (<code>/pos long SBER 300.5</code>).")
+
+    lines.append(f"\n• Активных алертов: <code>{len(alerts)}</code>")
+    stats = compute_journal_stats(journal, days=30, now=now)
+    cnt = int(stats["count"])  # type: ignore[arg-type]
+    if cnt > 0:
+        lines.append(
+            f"• Журнал (30 дн.): <code>{cnt}</code> сд. · win <code>{float(stats['win_rate']):.0f}%</code> · "  # type: ignore[arg-type]
+            f"итог <b>{float(stats['total_pct']):+.2f}%</b>"  # type: ignore[arg-type]
+        )
+    warn = detect_anti_tilt_warning(journal, now=now)
+    if warn:
+        lines.append(f"\n{warn}")
+    return "\n".join(lines)
