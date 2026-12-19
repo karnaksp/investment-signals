@@ -112,7 +112,7 @@ def open_paper_position(
     now: datetime | None = None,
 ) -> tuple[PaperAccount, str]:
     t = ticker.upper().strip()
-    s = "short" if side.lower() in {"short", "шорт"} else "long"
+    s = "short" if side.lower() in {"short", "шорт", "sell", "продать"} else "long"
     hit = lookup_moex_record(t, moex_prices)
     if not hit or float(hit[1].get("last") or 0.0) <= 0:
         return account, f"Цена для <code>{html.escape(t)}</code> не найдена в кэше."
@@ -206,10 +206,10 @@ def apply_paper_command(
     if not toks:
         return account, format_paper_portfolio_html(account, moex_prices=moex_prices, all_accounts=all_accounts)
     act = toks[0].lower()
-    if act == "reset":
+    if act in {"reset", "сброс", "очистить"}:
         fresh = PaperAccount(user_id=account.user_id, user_name=account.user_name)
         return fresh, "Виртуальный счёт сброшен до <b>1 000 000 ₽</b>."
-    if act in {"long", "short", "лонг", "шорт"} and len(toks) >= 2:
+    if act in {"long", "short", "лонг", "шорт", "buy", "sell", "купить", "продать"} and len(toks) >= 2:
         amt = DEFAULT_ALLOCATION_RUB
         if len(toks) >= 3:
             try:

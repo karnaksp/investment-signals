@@ -5416,7 +5416,12 @@ def render_ticker_snapshot_png(
     if pos_side and pos_entry is not None:
         s_ru = "ЛОНГ" if pos_side == "long" else "ШОРТ"
         p_str = f" ({_fmt_pct_2(pos_pnl)})" if pos_pnl is not None else ""
-        p_col = (*_GREEN_DARK, 255) if (pos_pnl or 0) >= 0 else (*_RED_DARK, 255)
+        if pos_pnl is None or abs(pos_pnl) < 0.005:
+            p_col = _MUTED
+        elif pos_pnl > 0:
+            p_col = (*_GREEN_DARK, 255)
+        else:
+            p_col = (*_RED_DARK, 255)
         p_lines.append((p_col, f"Позиция: {s_ru} от {_fmt_p(float(pos_entry))}{p_str}"))
     alerts = tuple(getattr(data, "alert_summaries", ()) or ())
     if alerts:
@@ -5438,8 +5443,10 @@ def render_ticker_snapshot_png(
         ctx_lines.append((dc, str(headline)))
     for sig in (getattr(data, "recent_signals", ()) or ())[:2]:
         lbl = signal_type_label_ru(str(sig.signal_type))
+        ts = str(getattr(sig, "delivered_at_msk", "") or "").strip()
         ret = f" ({_fmt_pct_2(float(sig.best_return_pct))})" if getattr(sig, "best_return_pct", None) is not None else ""
-        ctx_lines.append(((37, 99, 235, 255), f"Сигнал: {lbl}{ret}"))
+        prefix = f"{ts} · " if ts else "Сигнал: "
+        ctx_lines.append(((37, 99, 235, 255), f"{prefix}{lbl}{ret}"))
     if not ctx_lines:
         d.text((558, by_c0 + 68), "Свежих новостей и сигналов пока нет", font=f_empty, fill=_SUBTLE)
         d.text((558, by_c0 + 98), "Проверьте ленту: /news " + ticker, font=f_empty, fill=_SUBTLE)
@@ -7807,6 +7814,22 @@ def render_portfolio_radar_png(
     return _to_png_bytes(img)
 
 
+def _compass_closed_basis_suffix_ru(day: object) -> str:
+    """Return Russian closed-day basis suffix (e.g. 'итоги пятницы' / 'итоги четверга') or '' on trading days."""
+    from datetime import timedelta as _td
+    from tinvest_signal_engine.domain.market_regime import MOEX_HOLIDAY_DATES
+
+    if day.weekday() < 5 and day not in MOEX_HOLIDAY_DATES:  # type: ignore[attr-defined]
+        return ""
+    wd_gen = ("понедельника", "вторника", "среды", "четверга", "пятницы", "субботы", "воскресенья")
+    prev = day - _td(days=1)  # type: ignore[operator]
+    for _ in range(14):
+        if prev.weekday() < 5 and prev not in MOEX_HOLIDAY_DATES:
+            break
+        prev = prev - _td(days=1)
+    return f"итоги {wd_gen[prev.weekday()]}"
+
+
 def render_market_compass_png(
     snapshot: object,
     *,
@@ -7875,8 +7898,9 @@ def render_market_compass_png(
     captured_at = getattr(snapshot, "captured_at", None)
     if isinstance(captured_at, _dt):
         msk_dt = captured_at.astimezone(_tz(_td(hours=3)))
-        if msk_dt.weekday() >= 5:
-            sub_txt = f"{sub_txt} · итоги пятницы"
+        closed_suffix = _compass_closed_basis_suffix_ru(msk_dt.date())
+        if closed_suffix:
+            sub_txt = f"{sub_txt} · {closed_suffix}"
     draw.text((40, 76), _clamp_text(draw, sub_txt, f_sub, 820), font=f_sub, fill=_MUTED)
 
     # Top 3 KPI Mini-Cards (y=114..224)
@@ -7886,14 +7910,14 @@ def render_market_compass_png(
     if imoex is not None:
         im_f = float(imoex)
         im_val = _fmt_pct_2(im_f)
-        im_col = (*_GREEN_DARK, 255) if im_f >= 0 else (*_RED_DARK, 255)
+        im_col = _MUTED if abs(im_f) < 0.005 else ((*_GREEN_DARK, 255) if im_f > 0 else (*_RED_DARK, 255))
     else:
         im_val, im_col = "—", _MUTED
 
     if rub is not None:
         rb_f = float(rub)
         rb_val = _fmt_pct_2(rb_f)
-        rb_col = (*_GREEN_DARK, 255) if rb_f >= 0 else (*_RED_DARK, 255)
+        rb_col = _MUTED if abs(rb_f) < 0.005 else ((*_GREEN_DARK, 255) if rb_f > 0 else (*_RED_DARK, 255))
     else:
         rb_val, rb_col = "—", _MUTED
 

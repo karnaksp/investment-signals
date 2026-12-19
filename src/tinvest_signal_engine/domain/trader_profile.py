@@ -222,7 +222,7 @@ def apply_pos_command(
             return (
                 profile,
                 "<b>Открытых позиций нет.</b>\n"
-                "Добавить: <code>/pos long PLZL 14500</code> или <code>/pos short NGZ6 3.72</code>\n"
+                "Добавить: <code>/pos long SBER 270</code> или <code>/pos short NGZ6 3.72</code>\n"
                 "Закрыть: <code>/pos close PLZL</code>",
             )
         lines = ["<b>Открытые позиции</b>"]
@@ -260,8 +260,8 @@ def apply_pos_command(
     if action in {"clear", "очистить"}:
         return replace(profile, positions=()), "Все позиции очищены."
 
-    if action in {"long", "short", "лонг", "шорт"} and len(tokens) >= 3:
-        side = "long" if action in {"long", "лонг"} else "short"
+    if action in {"long", "short", "лонг", "шорт", "buy", "sell", "купить", "продать"} and len(tokens) >= 3:
+        side = "long" if action in {"long", "лонг", "buy", "купить"} else "short"
         raw_ticker = tokens[1].upper()
         hit = lookup_moex_record(raw_ticker, prices)
         ticker = hit[0].split("_")[0].upper() if hit else raw_ticker
