@@ -124,6 +124,11 @@ def scan_moex_volatility(
     )
 
 
+def _fmt_pct_2(val: float) -> str:
+    """Format signed percentage without negative zero."""
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def format_volatility_scan_html(snap: VolatilityScanSnapshot) -> str:
     if snap.total_scanned == 0:
         return (
@@ -137,22 +142,22 @@ def format_volatility_scan_html(snap: VolatilityScanSnapshot) -> str:
         for b in snap.breakouts_up:
             lines.append(
                 f"🟢 <b>{html.escape(b.ticker)}</b> выше PDH <code>{b.level_price:g}</code> → "
-                f"<code>{b.last:g}</code> ({b.breakout_pct:+.2f}%)"
+                f"<code>{b.last:g}</code> ({_fmt_pct_2(b.breakout_pct)})"
             )
         for b in snap.breakouts_down:
             lines.append(
                 f"🔴 <b>{html.escape(b.ticker)}</b> ниже PDL <code>{b.level_price:g}</code> → "
-                f"<code>{b.last:g}</code> ({b.breakout_pct:+.2f}%)"
+                f"<code>{b.last:g}</code> ({_fmt_pct_2(b.breakout_pct)})"
             )
     else:
-        lines.append("• Все инструменты сейчас внутри диапазона прошлого дня.")
+        lines.append("• Все инструменты сейчас внутри диапазона пред. сессии.")
 
     lines.append("\n<b>Самые волатильные по диапазону:</b>")
     if snap.widest_range:
         for r in snap.widest_range:
             lines.append(
                 f"• <b>{html.escape(r.ticker)}</b>: размах <code>{r.range_pct:.2f}%</code> "
-                f"({r.change_pct:+.2f}%, цена <code>{r.last:g}</code>)"
+                f"({_fmt_pct_2(r.change_pct)}, цена <code>{r.last:g}</code>)"
             )
     else:
         lines.append("• Нет бумаг с диапазоном ≥ 0.5%.")

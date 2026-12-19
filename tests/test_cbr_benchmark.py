@@ -15,9 +15,9 @@ from tinvest_signal_engine.domain.cbr_benchmark import (
 def test_cbr_default_benchmark() -> None:
     res = compute_cbr_benchmark()
     assert res.key_rate_pct == pytest.approx(DEFAULT_CBR_KEY_RATE_PCT)
-    assert res.mmf_gross_pct == pytest.approx(15.5)
-    assert res.mmf_net_annual_pct == pytest.approx(15.5 * 0.87)
-    assert res.equity_hurdle_annual_pct == pytest.approx(20.5)
+    assert res.mmf_gross_pct == pytest.approx(13.5)
+    assert res.mmf_net_annual_pct == pytest.approx(13.5 * 0.87)
+    assert res.equity_hurdle_annual_pct == pytest.approx(18.5)
     assert res.alpha_vs_mmf_pct is None
 
 

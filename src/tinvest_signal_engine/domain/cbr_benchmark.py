@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-DEFAULT_CBR_KEY_RATE_PCT: float = 16.0
+DEFAULT_CBR_KEY_RATE_PCT: float = 14.0
 MMF_SPREAD_BELOW_KEY_PCT: float = 0.5
 
 
@@ -68,12 +68,17 @@ def _fmt_rub(val: float) -> str:
     return f"{val:,.0f}".replace(",", " ") + " ₽"
 
 
+def _fmt_pp(val: float) -> str:
+    """Format percentage-point delta without negative zero."""
+    return "0.00 п.п." if abs(val) < 0.005 else f"{val:+.2f} п.п."
+
+
 def format_cbr_usage_html() -> str:
     return (
         "<b>Ориентир КС ЦБ и фонды ликвидности (LQDT / TMON)</b>\n"
-        "• По умолчанию (16%): <code>/cbr</code>\n"
-        "• Своя ставка: <code>/cbr 18</code>\n"
-        "• Сравнение с идеей: <code>/cbr 16 24</code> (ставка, ожидаемая доходность % годовых)"
+        "• По умолчанию (14%): <code>/cbr</code>\n"
+        "• Своя ставка: <code>/cbr 15</code>\n"
+        "• Сравнение с идеей: <code>/cbr 14 20</code> (ставка, ожидаемая доходность % годовых)"
     )
 
 
@@ -95,7 +100,7 @@ def format_cbr_benchmark_html(res: CbrBenchmarkResult) -> str:
             [
                 "",
                 f"<b>Сравнение с идеей ({res.target_yield_pct:.2f}% до НДФЛ):</b>",
-                f"• Чистая доходность: <code>{res.target_net_pct:.2f}%</code> · Альфа к LQDT: <b>{res.alpha_vs_mmf_pct:+.2f} п.п.</b>",
+                f"• Чистая доходность: <code>{res.target_net_pct:.2f}%</code> · Альфа к LQDT: <b>{_fmt_pp(res.alpha_vs_mmf_pct)}</b>",
                 f"• {verdict}",
             ]
         )

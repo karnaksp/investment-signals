@@ -112,15 +112,21 @@ def scan_pdh_pdl_breakouts(
 
 
 def _fmt_px(value: float) -> str:
-    if value >= 100:
+    if abs(value) >= 10:
         return f"{value:,.2f}".replace(",", " ")
-    return f"{value:.4f}".rstrip("0").rstrip(".")
+    trimmed = f"{value:.4f}".rstrip("0").rstrip(".")
+    return trimmed if "." in trimmed else f"{value:.2f}"
+
+
+def _fmt_pct_2(val: float) -> str:
+    """Format signed percentage without negative zero."""
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
 
 
 def format_breakout_radar_html(scan: BreakoutRadarScan) -> str:
     lines = [f"<b>Радар пробоев PDH / PDL MOEX</b> (проверено: {scan.scanned_count})"]
     if not (scan.above_pdh or scan.below_pdl or scan.near_levels):
-        lines.append("• Все инструменты сейчас спокойно торгуются внутри вчерашнего диапазона.")
+        lines.append("• Все инструменты сейчас спокойно торгуются внутри диапазона пред. сессии.")
         return "\n".join(lines)
 
     if scan.above_pdh:
@@ -128,7 +134,7 @@ def format_breakout_radar_html(scan: BreakoutRadarScan) -> str:
         for it in scan.above_pdh:
             lines.append(
                 f"• <code>{html.escape(it.ticker)}</code>: {_fmt_px(it.last_price)} "
-                f"(PDH {_fmt_px(it.level_price)}, <b>{it.diff_pct:+.2f}%</b>)"
+                f"(PDH {_fmt_px(it.level_price)}, <b>{_fmt_pct_2(it.diff_pct)}</b>)"
             )
 
     if scan.below_pdl:
@@ -136,7 +142,7 @@ def format_breakout_radar_html(scan: BreakoutRadarScan) -> str:
         for it in scan.below_pdl:
             lines.append(
                 f"• <code>{html.escape(it.ticker)}</code>: {_fmt_px(it.last_price)} "
-                f"(PDL {_fmt_px(it.level_price)}, <b>{it.diff_pct:+.2f}%</b>)"
+                f"(PDL {_fmt_px(it.level_price)}, <b>{_fmt_pct_2(it.diff_pct)}</b>)"
             )
 
     if scan.near_levels:
@@ -144,7 +150,7 @@ def format_breakout_radar_html(scan: BreakoutRadarScan) -> str:
         for it in scan.near_levels:
             lines.append(
                 f"• <code>{html.escape(it.ticker)}</code>: {_fmt_px(it.last_price)} → "
-                f"{it.level_name} {_fmt_px(it.level_price)} ({it.diff_pct:+.2f}%)"
+                f"{it.level_name} {_fmt_px(it.level_price)} ({_fmt_pct_2(it.diff_pct)})"
             )
 
     return "\n".join(lines)
