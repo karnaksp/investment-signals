@@ -23,12 +23,25 @@ from tinvest_signal_engine.application.market_regime import (
 from tinvest_signal_engine.domain.futures_expiration import (
     is_expired_quarterly_forts_contract,
 )
-from tinvest_signal_engine.domain.market_regime import MarketRegimeSnapshot
+from tinvest_signal_engine.domain.market_regime import (
+    MarketRegimeSnapshot,
+    is_moex_holiday,
+)
 from tinvest_signal_engine.domain.moex_analytics_views import (
     _resolve_expiry_sort_key,
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _last_moex_trading_day(day: date) -> date:
+    """Walk back from ``day`` to the most recent non-weekend, non-holiday MOEX day."""
+    cur = day
+    for _ in range(14):
+        if cur.weekday() < 5 and not is_moex_holiday(cur):
+            return cur
+        cur -= timedelta(days=1)
+    return cur
 
 
 def _intraday_ticker_variants(clean: str) -> tuple[str, ...]:
@@ -113,12 +126,7 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
             at = at.replace(tzinfo=timezone.utc)
         msk_tz = timezone(timedelta(hours=3))
         msk_now = at.astimezone(msk_tz)
-        if msk_now.weekday() == 5:
-            target_day = (msk_now - timedelta(days=1)).date()
-        elif msk_now.weekday() == 6:
-            target_day = (msk_now - timedelta(days=2)).date()
-        else:
-            target_day = msk_now.date()
+        target_day = _last_moex_trading_day(msk_now.date())
 
         def _query_day(day_obj) -> list[dict[str, Any]]:
             day_str = day_obj.strftime("%Y-%m-%d")
@@ -152,9 +160,10 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
 
         try:
             rows = _query_day(target_day)
-            if not rows and msk_now.weekday() < 5:
-                back = 3 if target_day.weekday() == 0 else 1
-                rows = _query_day(target_day - timedelta(days=back))
+            if not rows:
+                prev_day = _last_moex_trading_day(target_day - timedelta(days=1))
+                if prev_day != target_day:
+                    rows = _query_day(prev_day)
         except Exception as exc:
             logger.debug("ClickHouse MOEX stats unavailable: %s", exc)
             return {}
@@ -205,7 +214,7 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         self,
         *,
         at: datetime | None = None,
-        lookback_hours: int = 72,
+        lookback_hours: int = 144,
         min_instruments: int = 60,
     ) -> dict[str, dict[str, float]]:
         now = at or datetime.now(tz=timezone.utc)
@@ -345,7 +354,17 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         now = at or datetime.now(tz=timezone.utc)
         if now.tzinfo is None:
             now = now.replace(tzinfo=timezone.utc)
-        lookback_h = max(hours, 72 if now.weekday() >= 5 else hours)
+        msk_now = now + timedelta(hours=3)
+        msk_date = msk_now.date()
+        is_non_trading = msk_date.weekday() >= 5 or is_moex_holiday(msk_date)
+        prev_non_trading = (
+            (msk_date - timedelta(days=1)).weekday() >= 5
+            or is_moex_holiday(msk_date - timedelta(days=1))
+        )
+        lookback_h = max(
+            hours,
+            144 if (is_non_trading or (prev_non_trading and msk_now.hour < 10)) else hours,
+        )
         since = (now - timedelta(hours=lookback_h)).strftime("%Y-%m-%d %H:%M:%S")
         bm = max(1, min(60, int(bucket_minutes)))
         variants = _intraday_ticker_variants(clean)

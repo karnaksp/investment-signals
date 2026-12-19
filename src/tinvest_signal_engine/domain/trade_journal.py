@@ -138,6 +138,11 @@ def compute_journal_stats(
     }
 
 
+def _fmt_pct_2(val: float) -> str:
+    """Format percentage with 2 decimals, avoiding signed negative zero."""
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def format_journal_html(
     trades: Sequence[ClosedTrade],
     *,
@@ -157,9 +162,9 @@ def format_journal_html(
     lines = [
         f"<b>Дневник сделок ({days} дн.)</b>",
         f"• Сделок: <code>{cnt}</code> · Win rate: <code>{float(stats['win_rate']):.0f}%</code>",  # type: ignore[arg-type]
-        f"• Суммарно: <b>{float(stats['total_pct']):+.2f}%</b> · Profit Factor: <code>{float(stats['profit_factor']):.2f}</code>",  # type: ignore[arg-type]
-        f"• Ср. плюс: <code>{float(stats['avg_win']):+.2f}%</code> · Ср. минус: <code>{float(stats['avg_loss']):+.2f}%</code>",  # type: ignore[arg-type]
-        f"• Лучшая: <b>{html.escape(best.ticker)}</b> ({best.pnl_pct:+.2f}%) · Худшая: <b>{html.escape(worst.ticker)}</b> ({worst.pnl_pct:+.2f}%)",
+        f"• Суммарно: <b>{_fmt_pct_2(float(stats['total_pct']))}</b> · Profit Factor: <code>{float(stats['profit_factor']):.2f}</code>",  # type: ignore[arg-type]
+        f"• Ср. плюс: <code>{_fmt_pct_2(float(stats['avg_win']))}</code> · Ср. минус: <code>{_fmt_pct_2(float(stats['avg_loss']))}</code>",  # type: ignore[arg-type]
+        f"• Лучшая: <b>{html.escape(best.ticker)}</b> ({_fmt_pct_2(best.pnl_pct)}) · Худшая: <b>{html.escape(worst.ticker)}</b> ({_fmt_pct_2(worst.pnl_pct)})",
     ]
     warn = detect_anti_tilt_warning(trades, now=now)
     if warn:

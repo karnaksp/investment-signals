@@ -681,6 +681,35 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
     return "Неизвестная команда."
 
 
+def _append_desk_live_context(base_text: str | None) -> str | None:
+    """Append live MOEX regime and trader portfolio context from Redis (0 DB queries)."""
+    try:
+        import json as _json
+        from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
+        from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
+        from tinvest_signal_engine.domain.trader_profile import format_portfolio_context_for_copilot
+        from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+        _rc = build_redis_client()
+        if _rc is not None:
+            _raw_p = _rc.get("market:moex:prices")
+            _prices = (
+                _json.loads(_raw_p.decode("utf-8") if isinstance(_raw_p, (bytes, bytearray)) else str(_raw_p))
+                if _raw_p
+                else {}
+            )
+            _prof = RedisTraderProfileStore(_rc).load()
+            _port_ctx = format_portfolio_context_for_copilot(_prof, moex_prices=_prices)
+            _reg = RedisMarketRegimeStore(_rc).load_regime()
+            _reg_ctx = f"Режим MOEX: {_reg.compact_badge_ru}" if _reg else ""
+            _extra = "\n".join(x for x in (_reg_ctx, _port_ctx) if x)
+            if _extra:
+                return f"{base_text}\n\n{_extra}".strip() if base_text else _extra
+    except Exception:
+        pass
+    return base_text
+
+
 def _handle_callback_query(
     *,
     client: Any,
@@ -1501,27 +1530,36 @@ def _handle_callback_query(
                 )
             return
         if action.action == "watch" and ticker:
+            from dataclasses import replace as _replace
+            from tinvest_signal_engine.domain.futures_expiration import (
+                tickers_refer_to_same_instrument,
+            )
+            from tinvest_signal_engine.domain.trader_profile import _EQUITY_RENAME_ALIASES
+
             rc = build_redis_client()
             if rc is None:
                 answer_callback_query(client, token, cb_id, text="Кэш временно недоступен")
                 return
             store = RedisTraderProfileStore(rc)
             prof = store.load()
-            if ticker in prof.watchlist:
-                from dataclasses import replace as _replace
-                updated = _replace(prof, watchlist=tuple(t for t in prof.watchlist if t != ticker))
+            norm_t = _EQUITY_RENAME_ALIASES.get(ticker.upper().strip(), ticker.upper().strip())
+            matched = next(
+                (w for w in prof.watchlist if w == norm_t or tickers_refer_to_same_instrument(w, norm_t)),
+                None,
+            )
+            if matched is not None:
+                updated = _replace(prof, watchlist=tuple(t for t in prof.watchlist if t != matched))
                 store.save(updated)
-                answer_callback_query(client, token, cb_id, text=f"Убрано из избранного: {ticker}")
+                answer_callback_query(client, token, cb_id, text=f"Убрано из избранного: {matched}")
             else:
-                from dataclasses import replace as _replace
-                updated = _replace(prof, watchlist=tuple(dict.fromkeys((*prof.watchlist, ticker)))[:30])
+                updated = _replace(prof, watchlist=tuple(dict.fromkeys((*prof.watchlist, norm_t)))[:30])
                 store.save(updated)
-                answer_callback_query(client, token, cb_id, text=f"★ {ticker} добавлен в избранное")
+                answer_callback_query(client, token, cb_id, text=f"★ {norm_t} добавлен в избранное")
             return
 
         if action.action == "ask" and ticker:
             answer_callback_query(client, token, cb_id, text=f"Готовлю разбор по {ticker}…")
-            reply_ctx = str(msg.get("text") or "")[:1200] or None
+            reply_ctx = _append_desk_live_context(str(msg.get("text") or "")[:1200] or None)
             desk_query = TraderDeskQuery(
                 query_text=f"Кратко разбери {ticker}: текущий контекст, уровни и где риск отмены",
                 ticker=ticker,
@@ -3211,26 +3249,7 @@ def run_telegram_listener(
 
                     reply_text = str(reply_to.get("text") or "") if reply_to else None
                     # Inject portfolio & live market regime context for personalized /desk answers
-                    try:
-                        import json as _json
-                        from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
-                        from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
-                        from tinvest_signal_engine.domain.trader_profile import format_portfolio_context_for_copilot
-                        from tinvest_signal_engine.services.market_pulse import build_redis_client
-
-                        _rc = build_redis_client()
-                        if _rc is not None:
-                            _raw_p = _rc.get("market:moex:prices")
-                            _prices = _json.loads(_raw_p.decode("utf-8") if isinstance(_raw_p, (bytes, bytearray)) else str(_raw_p)) if _raw_p else {}
-                            _prof = RedisTraderProfileStore(_rc).load()
-                            _port_ctx = format_portfolio_context_for_copilot(_prof, moex_prices=_prices)
-                            _reg = RedisMarketRegimeStore(_rc).load_regime()
-                            _reg_ctx = f"Режим MOEX: {_reg.compact_badge_ru}" if _reg else ""
-                            _extra = "\n".join(x for x in (_reg_ctx, _port_ctx) if x)
-                            if _extra:
-                                reply_text = f"{reply_text}\n\n{_extra}".strip() if reply_text else _extra
-                    except Exception:
-                        pass
+                    reply_text = _append_desk_live_context(reply_text)
 
                     logger.info(
                         "Processing copilot query from %s: '%s' (history: %d msgs)",

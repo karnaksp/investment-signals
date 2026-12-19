@@ -66,6 +66,11 @@ def _lookup_note_quote(
     return last, float(rec.get("change_pct") or 0.0)
 
 
+def _fmt_pct_2(val: float) -> str:
+    """Format percentage with 2 decimals, avoiding signed negative zero."""
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def format_notes_list_html(
     notes: tuple[TraderNote, ...],
     *,
@@ -79,7 +84,7 @@ def format_notes_list_html(
     lines = [f"<b>📝 Заметки ({len(notes)}/{MAX_NOTES})</b>"]
     for n in notes:
         q = _lookup_note_quote(n.text, moex_prices)
-        q_badge = f" <i>[{q[0]:g}, {q[1]:+.2f}%]</i>" if q is not None else ""
+        q_badge = f" <i>[{q[0]:g}, {_fmt_pct_2(q[1])}]</i>" if q is not None else ""
         lines.append(
             f"• <code>{html.escape(n.note_id)}</code> ({html.escape(n.created_at_msk)}) — {html.escape(n.text)}{q_badge}"
         )
@@ -107,6 +112,10 @@ def apply_note_command(
         if len(rem) == len(notes):
             return notes, f"Заметка <code>{html.escape(nid)}</code> не найдена."
         return rem, f"Заметка <code>{html.escape(nid)}</code> удалена."
+    norm_new = raw[:MAX_NOTE_LEN].strip().lower()
+    existing = next((n for n in notes if n.text.strip().lower() == norm_new), None)
+    if existing is not None:
+        return notes, f"Такая заметка уже есть: <code>{html.escape(existing.note_id)}</code>."
     if len(notes) >= MAX_NOTES:
         return notes, f"Достигнут лимит ({MAX_NOTES} заметок). Удалите старые через <code>/note del ID</code>."
     dt = now or datetime.now(tz=timezone.utc)
