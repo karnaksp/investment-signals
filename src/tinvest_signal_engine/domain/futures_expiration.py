@@ -272,9 +272,8 @@ def tickers_refer_to_same_instrument(a: str, b: str) -> bool:
     if ra is not None and rb is not None:
         ca = "BM" if ra == "BR" else ra
         cb = "BM" if rb == "BR" else rb
-        if ca == cb:
-            if len(na) == 2 or len(nb) == 2:
-                return True
+        if ca == cb and (len(na) == 2 or len(nb) == 2):
+            return True
     return False
 
 

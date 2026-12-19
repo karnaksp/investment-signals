@@ -706,22 +706,20 @@ class RunHistoricalHypothesisReplay:
                 if (
                     observation.verdict is ObservationVerdict.MATCHED
                     and split is not None
+                    and split.partition_for(current.trading_day)
+                    is DatasetPartition.HOLDOUT
                 ):
-                    if (
-                        split.partition_for(current.trading_day)
-                        is DatasetPartition.HOLDOUT
-                    ):
-                        events.append(
-                            _event_point(
-                                observation,
-                                current.trading_day,
-                                local_minute,
-                                primary_raw,
-                                range_rank,
-                                _ratio_rank(cumulative_relative_volume),
-                                costs,
-                            )
+                    events.append(
+                        _event_point(
+                            observation,
+                            current.trading_day,
+                            local_minute,
+                            primary_raw,
+                            range_rank,
+                            _ratio_rank(cumulative_relative_volume),
+                            costs,
                         )
+                    )
 
     def _replay_phase_recurrence(
         self,
@@ -799,22 +797,20 @@ class RunHistoricalHypothesisReplay:
                 if (
                     observation.verdict is ObservationVerdict.MATCHED
                     and split is not None
+                    and split.partition_for(current.trading_day)
+                    is DatasetPartition.HOLDOUT
                 ):
-                    if (
-                        split.partition_for(current.trading_day)
-                        is DatasetPartition.HOLDOUT
-                    ):
-                        events.append(
-                            _event_point(
-                                observation,
-                                current.trading_day,
-                                local_minute,
-                                raw,
-                                magnitude_rank,
-                                0.5,
-                                costs,
-                            )
+                    events.append(
+                        _event_point(
+                            observation,
+                            current.trading_day,
+                            local_minute,
+                            raw,
+                            magnitude_rank,
+                            0.5,
+                            costs,
                         )
+                    )
 
     def _replay_open_close(
         self,
@@ -925,19 +921,22 @@ class RunHistoricalHypothesisReplay:
                         candidate_row.at,
                     )
                 )
-            if observation.verdict is ObservationVerdict.MATCHED and split is not None:
-                if split.partition_for(trading_day) is DatasetPartition.HOLDOUT:
-                    events.append(
-                        _event_point(
-                            observation,
-                            trading_day,
-                            10 * 60 + 30,
-                            closing_basket,
-                            opening_rank,
-                            1.0,
-                            costs,
-                        )
+            if (
+                observation.verdict is ObservationVerdict.MATCHED
+                and split is not None
+                and split.partition_for(trading_day) is DatasetPartition.HOLDOUT
+            ):
+                events.append(
+                    _event_point(
+                        observation,
+                        trading_day,
+                        10 * 60 + 30,
+                        closing_basket,
+                        opening_rank,
+                        1.0,
+                        costs,
                     )
+                )
 
     def _replay_activity(
         self,
@@ -1023,23 +1022,21 @@ class RunHistoricalHypothesisReplay:
                 if (
                     observation.verdict is ObservationVerdict.MATCHED
                     and split is not None
+                    and split.partition_for(current.trading_day)
+                    is DatasetPartition.HOLDOUT
                 ):
-                    if (
-                        split.partition_for(current.trading_day)
-                        is DatasetPartition.HOLDOUT
-                    ):
-                        events.append(
-                            _event_point(
-                                observation,
-                                current.trading_day,
-                                local_minute,
-                                primary,
-                                0.5,
-                                volume_rank,
-                                costs,
-                                activity=True,
-                            )
+                    events.append(
+                        _event_point(
+                            observation,
+                            current.trading_day,
+                            local_minute,
+                            primary,
+                            0.5,
+                            volume_rank,
+                            costs,
+                            activity=True,
                         )
+                    )
 
 
 def _build_series(

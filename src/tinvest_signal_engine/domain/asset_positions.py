@@ -59,10 +59,11 @@ class AssetPositionSection:
             raise ValueError("asset report requires ordered dates and an aware source timestamp")
         if not self.groups or len({g.category for g in self.groups}) != len(self.groups):
             raise ValueError("asset report requires distinct participant groups")
-        if self.source == "MOEX":
-            if ({g.category for g in self.groups} != {"individuals", "legal_entities"}
-                    or self.comparison_method != "exchange_reported_daily_change"):
-                raise ValueError("MOEX requires both legal-status categories and reported changes")
+        if self.source == "MOEX" and (
+            {g.category for g in self.groups} != {"individuals", "legal_entities"}
+            or self.comparison_method != "exchange_reported_daily_change"
+        ):
+            raise ValueError("MOEX requires both legal-status categories and reported changes")
         if self.period == "weekly" or self.source == "MOEX":
             for previous in (False, True):
                 oi = self.previous_open_interest if previous else self.open_interest

@@ -31,10 +31,7 @@ def t_invest_terminal_open_chart_url(
     if not t and not uid:
         return WEB_TERMINAL
     # Запятая в значении widget_settings — разделитель пар; не кодируем её в %2C.
-    if uid:
-        pair = f"instrumentUid,{uid}"
-    else:
-        pair = f"symbolId,{t}"
+    pair = f"instrumentUid,{uid}" if uid else f"symbolId,{t}"
     q = (
         "workspace=new_tab"
         "&widget_name=CHART_TV"

@@ -5130,10 +5130,7 @@ def render_ru_tax_png(
         if amt <= 0:
             continue
         seg_w = int((amt / denom) * tw)
-        if idx == len(segs) - 1:
-            end_x = bx1
-        else:
-            end_x = min(bx1, cur_x + max(6, seg_w))
+        end_x = bx1 if idx == len(segs) - 1 else min(bx1, cur_x + max(6, seg_w))
         if end_x > cur_x:
             d.rounded_rectangle([cur_x, by0, end_x, by1], radius=6, fill=col)
             cur_x = end_x + 2
@@ -8961,10 +8958,7 @@ def render_news_board_png(
     row_h = 114
     row_gap = 14
     body_y = 132
-    if shown:
-        body_h = len(shown) * row_h + (len(shown) - 1) * row_gap
-    else:
-        body_h = 156
+    body_h = len(shown) * row_h + (len(shown) - 1) * row_gap if shown else 156
     ky0 = body_y + body_h + 22
     ky1 = ky0 + 96
     h = ky1 + 36

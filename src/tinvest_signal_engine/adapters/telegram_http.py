@@ -251,7 +251,7 @@ class TelegramMultiAddressHttpClient:
             except TelegramAddressConnectionError as error:
                 last_connect_error = error
                 continue
-            except socket.timeout as error:
+            except TimeoutError as error:
                 raise httpx.ReadTimeout(
                     "Telegram API response timed out", request=request
                 ) from error
