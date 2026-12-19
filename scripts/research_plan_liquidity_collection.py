@@ -307,7 +307,6 @@ def build_collection_plan(
     recommended_orderbook_command.extend(["--output-dir", str(output_dir)])
     resolved_schedule_dir = schedule_dir or output_dir / "collection_plan"
     resolved_working_directory = working_directory or Path.cwd()
-    collection_plan_path = resolved_schedule_dir / "collection-plan.json"
     refresh_reports_command = [
         "python",
         "scripts/research_refresh_90_reports.py",

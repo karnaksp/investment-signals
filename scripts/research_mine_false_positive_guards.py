@@ -243,27 +243,37 @@ def mine_false_positive_guards(
         baseline_failures = int(baseline["failure_count"])
         all_indices = frozenset(range(len(selected)))
 
-        def evaluate_guard(guard: frozenset[str]) -> dict[str, Any] | None:
-            removed_indices = _union_support(atom_index, guard)
-            if len(removed_indices) < min_removed_rows or len(removed_indices) >= len(selected):
+        def evaluate_guard(
+            guard: frozenset[str],
+            *,
+            _atom_index=atom_index,
+            _selected=selected,
+            _all_indices=all_indices,
+            _prepared=prepared,
+            _baseline=baseline,
+            _threshold=threshold,
+            _baseline_failures=baseline_failures,
+        ) -> dict[str, Any] | None:
+            removed_indices = _union_support(_atom_index, guard)
+            if len(removed_indices) < min_removed_rows or len(removed_indices) >= len(_selected):
                 return None
-            kept_indices = all_indices - removed_indices
-            kept_metric = metric_indices(prepared, kept_indices)
+            kept_indices = _all_indices - removed_indices
+            kept_metric = metric_indices(_prepared, kept_indices)
             if _passes_non_concentration_gates(kept_metric):
-                kept_metric = metric_indices(prepared, kept_indices, include_concentration=True)
-            removed_metric = metric_indices(prepared, removed_indices)
-            precision_gain = float(kept_metric["success_rate"]) - float(baseline["success_rate"])
+                kept_metric = metric_indices(_prepared, kept_indices, include_concentration=True)
+            removed_metric = metric_indices(_prepared, removed_indices)
+            precision_gain = float(kept_metric["success_rate"]) - float(_baseline["success_rate"])
             accepted = _accepted(kept_metric)
             removed_failures = int(removed_metric["failure_count"])
             ordered_guard = tuple(sorted(guard))
             return {
-                "threshold": threshold,
+                "threshold": _threshold,
                 "guard_terms": len(ordered_guard),
                 "guard": " & ".join(f"exclude({atom})" for atom in ordered_guard),
-                "baseline_rows": baseline["rows"],
-                "baseline_success_rate": baseline["success_rate"],
-                "baseline_wilson_lower_95": baseline["wilson_lower_95"],
-                "baseline_failure_count": baseline["failure_count"],
+                "baseline_rows": _baseline["rows"],
+                "baseline_success_rate": _baseline["success_rate"],
+                "baseline_wilson_lower_95": _baseline["wilson_lower_95"],
+                "baseline_failure_count": _baseline["failure_count"],
                 "kept_rows": kept_metric["rows"],
                 "kept_sessions": kept_metric["sessions"],
                 "kept_success_count": kept_metric["success_count"],
@@ -274,8 +284,8 @@ def mine_false_positive_guards(
                 "removed_success_rate": removed_metric["success_rate"],
                 "removed_failure_count": removed_failures,
                 "removed_failure_share": (
-                    removed_failures / baseline_failures
-                    if baseline_failures
+                    removed_failures / _baseline_failures
+                    if _baseline_failures
                     else 0.0
                 ),
                 "precision_gain": precision_gain,
@@ -285,7 +295,7 @@ def mine_false_positive_guards(
                 ),
                 "accepted_shadow": accepted,
                 "product_claim_allowed": False,
-                "status": _status(accepted=accepted, kept=kept_metric, baseline=baseline),
+                "status": _status(accepted=accepted, kept=kept_metric, baseline=_baseline),
             }
 
         single_guards: list[dict[str, Any]] = []

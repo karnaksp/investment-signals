@@ -109,6 +109,8 @@ def compute_bond_yield(
 
 
 def _fmt_rub(value: float) -> str:
+    if abs(value) < 0.005:
+        return "0.00 ₽"
     sign = "+" if value > 0 else ""
     return f"{sign}{value:,.2f}".replace(",", " ") + " ₽"
 

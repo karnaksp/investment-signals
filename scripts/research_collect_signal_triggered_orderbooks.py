@@ -42,7 +42,6 @@ from research_price_prediction_lib import (  # noqa: E402
     fingerprint_records,
     load_env_value,
     manifest_path,
-    orderbook_partition_path,
     read_table,
     redact_diagnostic,
     replay_signals,

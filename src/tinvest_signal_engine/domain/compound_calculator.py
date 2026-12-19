@@ -25,7 +25,7 @@ class CompoundResult:
 
 
 def _fmt_rub(val: float) -> str:
-    return f"{val:,.0f}".replace(",", " ")
+    return "0" if abs(val) < 0.5 else f"{val:,.0f}".replace(",", " ")
 
 
 def format_compound_usage_html() -> str:
@@ -74,7 +74,7 @@ def compute_compound_growth(
             capital_rub=start_rub * ((1.0 + rate) ** m),
             profit_rub=start_rub * ((1.0 + rate) ** m) - start_rub,
         )
-        for m in checkpoints[:5]
+        for m in checkpoints[-5:]
     )
     return CompoundResult(
         start_rub=start_rub,

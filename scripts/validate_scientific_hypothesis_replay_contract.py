@@ -178,7 +178,7 @@ def _validate_required_fields(
     ):
         errors.append(f"{location} required fields must be an array of strings")
         return
-    model_fields = getattr(model, "model_fields")
+    model_fields = model.model_fields
     missing = set(declared) - set(model_fields)
     optional = {
         name for name in declared

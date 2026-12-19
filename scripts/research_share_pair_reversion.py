@@ -73,7 +73,7 @@ def build_pair_rows(
     exit_z: float = EXIT_Z,
 ) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
-    for (common, preferred, trading_day), aligned in sorted(_aligned_days(candles, pairs).items()):
+    for (common, preferred, session_day), aligned in sorted(_aligned_days(candles, pairs).items()):
         if len(aligned) < lookback_minutes + max(HORIZONS_MINUTES) + 1:
             continue
         ratios: deque[float] = deque(maxlen=lookback_minutes)
@@ -116,7 +116,7 @@ def build_pair_rows(
                         "source_event_at": common_row.at.isoformat(),
                         "feature_max_observed_at": aligned[index - 1][0].at.isoformat(),
                         "feature_leakage_flag": aligned[index - 1][0].at >= common_row.at,
-                        "trading_day": trading_day.isoformat(),
+                        "trading_day": session_day.isoformat(),
                         "session_hour": common_row.at.hour,
                         "horizon_minutes": horizon,
                         "direction": direction,

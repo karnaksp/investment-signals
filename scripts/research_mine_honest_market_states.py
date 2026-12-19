@@ -10,7 +10,6 @@ is either direct (follow the original signal direction) or inverse (fade it).
 from __future__ import annotations
 
 import argparse
-import csv
 import json
 import statistics
 import sys
