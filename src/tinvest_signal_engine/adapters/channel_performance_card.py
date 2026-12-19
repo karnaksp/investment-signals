@@ -51,6 +51,8 @@ def _format_date_ru(day: date) -> str:
 
 
 def _format_period_ru(start: date, end: date) -> str:
+    if start.year != end.year:
+        return f"{_format_date_ru(start)} {start.year} – {_format_date_ru(end)} {end.year}"
     return f"{_format_date_ru(start)} – {_format_date_ru(end)} {end.year}"
 
 

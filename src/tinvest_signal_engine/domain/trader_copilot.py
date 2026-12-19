@@ -7,6 +7,59 @@ from datetime import datetime, timezone
 import html
 from typing import Any
 
+from tinvest_signal_engine.domain.futures_expiration import (
+    _KNOWN_QUARTERLY_ROOTS,
+    _MONTHLY_FORTS_ROOTS,
+)
+
+_USD_COMMODITY_ROOTS: frozenset[str] = frozenset({"BR", "BM", "NG", "GD", "SV", "PT", "PD"})
+_FORTS_MONTH_CODES: frozenset[str] = frozenset("FGHJKMNQUVXZ")
+_KNOWN_FORTS_ROOTS: frozenset[str] = _KNOWN_QUARTERLY_ROOTS | _MONTHLY_FORTS_ROOTS | {"MM"}
+_RUB_PERPETUALS: frozenset[str] = frozenset(
+    {"USDRUBF", "CNYRUBF", "EURRUBF", "GLDRUBF", "SBERF", "GAZPF"}
+)
+
+
+def _fmt_price_num(price: float) -> str:
+    ap = abs(price)
+    if ap >= 10:
+        return f"{price:.2f}"
+    if ap >= 0.1:
+        raw = f"{price:.4f}".rstrip("0")
+        int_part, _, frac = raw.partition(".")
+        if len(frac) < 2:
+            frac = frac.ljust(2, "0")
+        return f"{int_part}.{frac}"
+    raw = f"{price:.6f}".rstrip("0")
+    int_part, _, frac = raw.partition(".")
+    if len(frac) < 4:
+        frac = frac.ljust(4, "0")
+    return f"{int_part}.{frac}"
+
+
+def _format_market_context_price(ticker: str, instrument_id: str | None, price: float) -> str:
+    sym = (ticker or "").strip().upper().split("_")[0]
+    is_spbfut = "_SPBFUT" in (instrument_id or "").upper() or "_SPBFUT" in (ticker or "").upper()
+    is_forts_code = (
+        len(sym) == 4
+        and sym[2] in _FORTS_MONTH_CODES
+        and sym[3].isdigit()
+        and (is_spbfut or sym[:2] in _KNOWN_FORTS_ROOTS)
+    )
+    root = (
+        sym[:2]
+        if (is_forts_code or (is_spbfut and len(sym) >= 2))
+        else (sym if sym in _USD_COMMODITY_ROOTS else "")
+    )
+    num = _fmt_price_num(price)
+    if root in _USD_COMMODITY_ROOTS:
+        return f"${num}"
+    if sym in _RUB_PERPETUALS:
+        return f"{num} ₽"
+    if is_spbfut or is_forts_code or sym == "IMOEXF":
+        return num
+    return f"{num} ₽"
+
 
 @dataclass(frozen=True)
 class DialogueMessage:
@@ -151,7 +204,12 @@ def format_trader_response_html(
 
     # Live price details if market context exists
     if market_context and market_context.last_price is not None and market_context.last_price > 0:
-        price_str = f"<b>{html.escape(market_context.ticker)}:</b> <code>{market_context.last_price:.2f} ₽</code>"
+        formatted_price = _format_market_context_price(
+            market_context.ticker,
+            market_context.instrument_id,
+            market_context.last_price,
+        )
+        price_str = f"<b>{html.escape(market_context.ticker)}:</b> <code>{formatted_price}</code>"
         if market_context.spread_bps is not None and market_context.spread_bps > 0:
             price_str += f" (спред: {market_context.spread_bps:.1f} б.п.)"
         lines.append(price_str)

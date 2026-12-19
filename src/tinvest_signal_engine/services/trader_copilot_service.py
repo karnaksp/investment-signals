@@ -1311,13 +1311,22 @@ def _handle_callback_query(
                 pts_txt = f" (очки: {sc.get('points', 0)})"
             answer_callback_query(client, token, cb_id, text=("✅ Верно!" if ok else "❌ Неверно") + pts_txt)
             if msg_id is not None:
-                verdict = "✅ <b>Верно!</b>" if ok else f"❌ <b>Мимо.</b> Правильный ответ: <b>{q.options[q.correct_idx]}</b>"
+                verdict = (
+                    "✅ <b>Верно!</b>"
+                    if ok
+                    else f"❌ <b>Мимо.</b> Правильный ответ: <b>{html.escape(q.options[q.correct_idx])}</b>"
+                )
                 edit_message_text(
                     client,
                     token,
                     chat_id=chat_id,
                     message_id=int(msg_id),
-                    text=f"<b>🎲 Квиз MOEX</b>\n\n{q.question}\n\n{verdict}\n<i>{q.explanation}</i>",
+                    text=(
+                        f"<b>🎲 Квиз MOEX</b>\n\n"
+                        f"{html.escape(q.question)}\n\n"
+                        f"{verdict}\n"
+                        f"<i>{html.escape(q.explanation)}</i>"
+                    ),
                     reply_markup={"inline_keyboard": [[{"text": "➡️ Ещё вопрос", "callback_data": "quiz:new"}]]},
                 )
             return
@@ -2701,7 +2710,7 @@ def run_telegram_listener(
                                 f"https://api.telegram.org/bot{token}/sendMessage",
                                 {
                                     "chat_id": chat_id,
-                                    "text": f"Не найдено минимум 2 активных контракта для <code>{cv_tokens[0].upper()}</code>.\n\n"
+                                    "text": f"Не найдено минимум 2 активных контракта для <code>{html.escape(cv_tokens[0].upper())}</code>.\n\n"
                                     + build_futures_curves_overview_html(),
                                     "parse_mode": "HTML",
                                     "disable_web_page_preview": True,
@@ -3025,7 +3034,17 @@ def run_telegram_listener(
                             else None
                         )
                         if not _start_px:
-                            send_command_reply(client, f"https://api.telegram.org/bot{token}/sendMessage", {"chat_id": chat_id, "text": f"Не найдена цена для <code>{_bargs}</code>.", "parse_mode": "HTML", "reply_to_message_id": msg_id})
+                            send_command_reply(
+                                client,
+                                f"https://api.telegram.org/bot{token}/sendMessage",
+                                {
+                                    "chat_id": chat_id,
+                                    "text": f"Не найдена цена для <code>{html.escape(_bargs)}</code>.",
+                                    "parse_mode": "HTML",
+                                    "reply_to_message_id": msg_id,
+                                    **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                },
+                            )
                             continue
                         _bargs = _hit[0].split("_")[0].upper() if _hit else _bargs
                         _rd = create_prediction_round(ticker=_bargs, start_price=_start_px, chat_id=str(chat_id), thread_id=thread_id)
