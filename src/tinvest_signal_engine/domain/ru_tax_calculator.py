@@ -60,7 +60,7 @@ def compute_ru_investment_tax(
 
 
 def _fmt_rub(value: float) -> str:
-    return f"{value:,.0f}".replace(",", " ") + " ₽"
+    return "0 ₽" if abs(value) < 0.5 else f"{value:,.0f}".replace(",", " ") + " ₽"
 
 
 def format_ru_tax_usage_html() -> str:

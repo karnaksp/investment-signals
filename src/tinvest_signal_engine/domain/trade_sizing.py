@@ -62,12 +62,17 @@ def extract_trade_sizing(
         return None
 
     st_lower = signal_type.lower()
-    if st_lower.endswith("_long"):
+    if st_lower.endswith("_long") or "sweep_low" in st_lower or "bear_trap" in st_lower:
         direction = "long"
-    elif st_lower.endswith("_short"):
+    elif st_lower.endswith("_short") or "sweep_high" in st_lower or "bull_trap" in st_lower:
         direction = "short"
     else:
         direction = "long" if target > entry else "short"
+
+    if direction == "long" and not (stop < entry < target):
+        return None
+    if direction == "short" and not (target < entry < stop):
+        return None
 
     stop_pct = (stop_diff / entry) * 100.0
     target_pct = (target_diff / entry) * 100.0

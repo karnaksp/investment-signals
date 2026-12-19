@@ -1356,10 +1356,12 @@ def render_calendar_card_png(data) -> bytes:
     _draw_shadow_card(img, (40, fy0, w - 40, h - 26), radius=22)
     draw = ImageDraw.Draw(img)
     if rows:
-        foot = f"Всего событий: {len(rows)}   ·   Ближайшее: {rows[0].date_str} — {rows[0].title_ru[:46]}"
+        d0_parts = rows[0].date_str.split("-")
+        d0_ru = f"{d0_parts[2]}.{d0_parts[1]}" if len(d0_parts) == 3 else rows[0].date_str
+        foot = f"Всего событий: {len(rows)}   ·   Ближайшее: {d0_ru} — {rows[0].title_ru}"
     else:
         foot = "Календарь обновляется автоматически вместе с режимом рынка"
-    draw.text((66, fy0 + 22), foot, font=f_note, fill=_INK)
+    draw.text((66, fy0 + 22), _clamp_text(draw, foot, f_note, w - 132), font=f_note, fill=_INK)
 
     return _to_png_bytes(img)
 

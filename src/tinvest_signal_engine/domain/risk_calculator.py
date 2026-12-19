@@ -107,8 +107,8 @@ def compute_position_size(
         tp_2r = entry_price + 2.0 * stop_dist_abs
         tp_3r = entry_price + 3.0 * stop_dist_abs
     else:
-        tp_2r = entry_price - 2.0 * stop_dist_abs
-        tp_3r = entry_price - 3.0 * stop_dist_abs
+        tp_2r = max(0.0, entry_price - 2.0 * stop_dist_abs)
+        tp_3r = max(0.0, entry_price - 3.0 * stop_dist_abs)
 
     return (
         PositionSizePlan(
@@ -134,11 +134,13 @@ def format_position_size_html(plan: PositionSizePlan) -> str:
     qty_str = f"{plan.approx_qty:,.2f}".replace(",", " ") if plan.approx_qty < 10 else f"{plan.approx_qty:,.0f}".replace(",", " ")
     pos_val_str = f"{plan.position_value_rub:,.0f}".replace(",", " ")
     risk_str = f"{plan.risk_rub:,.0f}".replace(",", " ")
+    tp_2r_str = _fmt_num(plan.tp_2r) if plan.tp_2r > 0 else "—"
+    tp_3r_str = _fmt_num(plan.tp_3r) if plan.tp_3r > 0 else "—"
     return (
         f"<b>Расчёт позиции · {html.escape(plan.ticker)} ({side_ru})</b>\n"
         f"• <b>Вход:</b> <code>{_fmt_num(plan.entry_price)}</code>\n"
         f"• <b>Стоп:</b> <code>{_fmt_num(plan.stop_price)}</code> ({plan.stop_distance_pct:.2f}%)\n"
         f"• <b>Риск:</b> <code>{risk_str} ₽</code>{risk_note}\n"
         f"• <b>Объём позиции:</b> <code>{pos_val_str} ₽</code> (~{qty_str} шт./контр.)\n"
-        f"• <b>Цели:</b> 1:2 → <code>{_fmt_num(plan.tp_2r)}</code> · 1:3 → <code>{_fmt_num(plan.tp_3r)}</code>"
+        f"• <b>Цели:</b> 1:2 → <code>{tp_2r_str}</code> · 1:3 → <code>{tp_3r_str}</code>"
     )

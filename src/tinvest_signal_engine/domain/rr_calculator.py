@@ -83,9 +83,13 @@ def compute_risk_reward(
 
 
 def _fmt_price(value: float) -> str:
-    if value >= 100:
+    if value >= 10:
         return f"{value:,.2f}".replace(",", " ")
     return f"{value:.4f}".rstrip("0").rstrip(".")
+
+
+def _fmt_r(val: float) -> str:
+    return "0.00R" if abs(val) < 0.005 else f"{val:+.2f}R"
 
 
 def format_rr_usage_html() -> str:
@@ -111,7 +115,7 @@ def format_rr_html(res: RiskRewardResult) -> str:
         f"• <b>Безубыточный винрейт:</b> <b>{res.breakeven_win_rate_pct:.1f}%</b>\n"
         f"• <b>Оценка:</b> {html.escape(res.quality_label)}\n\n"
         "<b>Матожидание на сделку (в R):</b>\n"
-        f"• при 40% побед: <code>{res.ev_at_40_r:+.2f}R</code>\n"
-        f"• при 50% побед: <code>{res.ev_at_50_r:+.2f}R</code>\n"
-        f"• при 60% побед: <code>{res.ev_at_60_r:+.2f}R</code>"
+        f"• при 40% побед: <code>{_fmt_r(res.ev_at_40_r)}</code>\n"
+        f"• при 50% побед: <code>{_fmt_r(res.ev_at_50_r)}</code>\n"
+        f"• при 60% побед: <code>{_fmt_r(res.ev_at_60_r)}</code>"
     )
