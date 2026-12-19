@@ -8512,10 +8512,11 @@ def render_personal_digest_png(
     else:
         br_main, br_sub = (breadth_line or "—"), "Ширина рынка MOEX"
 
+    focus_col = (29, 78, 216, 255) if (positions or alerts) else _MUTED
     kpis = (
         ("Пульс MOEX", p_val, pulse_mood or "Оценка фона", p_col),
         ("Ширина рынка", br_main, br_sub, _INK),
-        ("Личный фокус", f"{len(positions)} поз. · {len(alerts)} {_ru_plural(len(alerts), 'алерт', 'алерта', 'алертов')}", f"Избранное: {len(watch_movers)} движ.", (29, 78, 216, 255)),
+        ("Личный фокус", f"{len(positions)} поз. · {len(alerts)} {_ru_plural(len(alerts), 'алерт', 'алерта', 'алертов')}", f"Избранное: {len(watch_movers)} движ.", focus_col),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
@@ -8532,6 +8533,31 @@ def render_personal_digest_png(
     _draw_shadow_card(img, (549, cy0, 549 + cw_tile, cy1), radius=24)
     d = ImageDraw.Draw(img)
 
+    def _draw_digest_metric_row(x_left: int, x_right: int, y: int, raw_text: str) -> None:
+        clean = _strip_html(raw_text)
+        m = re.match(r"^(.*?)\s*\(([+\-−]?\d+(?:\.\d+)?%)\)\s*$", clean)
+        if not m:
+            d.text((x_left, y + 6), _clamp_text(d, clean, f_row_b, x_right - x_left), font=f_row_b, fill=_INK)
+            return
+        left_part, pct_str = m.group(1).strip(), m.group(2)
+        try:
+            pct_val = float(pct_str.rstrip("%").replace("−", "-"))
+        except ValueError:
+            d.text((x_left, y + 6), _clamp_text(d, clean, f_row_b, x_right - x_left), font=f_row_b, fill=_INK)
+            return
+        if pct_val > 0.005:
+            p_bg, p_fg = (236, 253, 245, 255), (*_GREEN_DARK, 255)
+        elif pct_val < -0.005:
+            p_bg, p_fg = (254, 242, 242, 255), (*_RED_DARK, 255)
+        else:
+            p_bg, p_fg = (241, 245, 249, 255), _MUTED
+        pill_w = max(84, int(d.textlength(pct_str, font=f_chip)) + 20)
+        pill_x0 = x_right - pill_w
+        d.rounded_rectangle([pill_x0, y, x_right, y + 30], radius=9, fill=p_bg)
+        tw_p = d.textlength(pct_str, font=f_chip)
+        d.text((pill_x0 + (pill_w - tw_p) / 2, y + 7), pct_str, font=f_chip, fill=p_fg)
+        d.text((x_left, y + 6), _clamp_text(d, left_part, f_row_b, max(120.0, pill_x0 - x_left - 12)), font=f_row_b, fill=_INK)
+
     # Left tile: Positions + Nearest Alerts
     lx = 68
     d.text((lx, cy0 + 22), "Позиции и ближайшие алерты", font=f_sec, fill=_INK)
@@ -8540,7 +8566,7 @@ def render_personal_digest_png(
         d.text((lx, cy0 + 92), "Открытых позиций нет (/pos long SBER 270)", font=f_row, fill=_MUTED)
     else:
         for i, ps in enumerate(positions):
-            d.text((lx, cy0 + 88 + i * 38), _clamp_text(d, _strip_html(ps), f_row_b, 435), font=f_row_b, fill=_INK)
+            _draw_digest_metric_row(lx, 503, cy0 + 86 + i * 40, ps)
 
     d.line([(lx, 462), (503, 462)], fill=(226, 232, 240, 255), width=1)
     d.text((lx, 482), "БЛИЖАЙШИЕ АЛЕРТЫ", font=f_ssec, fill=_SUBTLE)
@@ -8566,7 +8592,7 @@ def render_personal_digest_png(
         d.text((rx, cy0 + 92), "Настройте /watch SBER PLZL GD NG", font=f_row, fill=_MUTED)
     else:
         for i, wm in enumerate(watch_movers):
-            d.text((rx, cy0 + 88 + i * 38), _clamp_text(d, _strip_html(wm), f_row_b, 435), font=f_row_b, fill=_INK)
+            _draw_digest_metric_row(rx, 1012, cy0 + 86 + i * 40, wm)
 
     d.line([(rx, 462), (1012, 462)], fill=(226, 232, 240, 255), width=1)
     d.text((rx, 482), "ГЛАВНЫЕ НОВОСТИ", font=f_ssec, fill=_SUBTLE)
