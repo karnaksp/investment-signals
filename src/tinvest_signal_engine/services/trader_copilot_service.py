@@ -321,7 +321,7 @@ def run_telegram_listener(
         from tinvest_signal_engine.domain.telegram_commands import build_bot_menu_commands_payload
 
         menu_commands = build_bot_menu_commands_payload()
-        if sync_bot_commands(http_client, token, menu_commands):
+        if sync_bot_commands(http_client, token, menu_commands, chat_id=command_chat_id):
             logger.info("Synced %d Telegram bot menu commands", len(menu_commands))
         else:
             logger.warning("Failed to sync Telegram bot menu commands")

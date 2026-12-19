@@ -83,10 +83,65 @@ def test_sync_bot_commands_posts_payload_and_returns_true():
     client.post.return_value = httpx.Response(200, json={"ok": True, "result": True})
     commands = [{"command": "market", "description": "Компас рынка"}]
     assert replies.sync_bot_commands(client, "TEST_TOKEN", commands) is True
-    client.post.assert_called_once_with(
-        "https://api.telegram.org/botTEST_TOKEN/setMyCommands",
-        json={"commands": commands},
-    )
+    assert [(call.args[0], call.kwargs["json"]) for call in client.post.call_args_list] == [
+        (
+            "https://api.telegram.org/botTEST_TOKEN/deleteMyCommands",
+            {"scope": {"type": "default"}, "language_code": "ru"},
+        ),
+        (
+            "https://api.telegram.org/botTEST_TOKEN/deleteMyCommands",
+            {"scope": {"type": "default"}, "language_code": "en"},
+        ),
+        (
+            "https://api.telegram.org/botTEST_TOKEN/setMyCommands",
+            {"commands": commands},
+        ),
+    ]
+
+
+def test_sync_bot_commands_clears_chat_overrides_and_sets_chat_scope():
+    client = Mock()
+    client.post.return_value = httpx.Response(200, json={"ok": True, "result": True})
+    commands = [{"command": "market", "description": "Компас рынка"}]
+    assert replies.sync_bot_commands(client, "TEST_TOKEN", commands, chat_id="-1001234567890") is True
+    assert [(call.args[0], call.kwargs["json"]) for call in client.post.call_args_list] == [
+        (
+            "https://api.telegram.org/botTEST_TOKEN/deleteMyCommands",
+            {"scope": {"type": "default"}, "language_code": "ru"},
+        ),
+        (
+            "https://api.telegram.org/botTEST_TOKEN/deleteMyCommands",
+            {"scope": {"type": "default"}, "language_code": "en"},
+        ),
+        (
+            "https://api.telegram.org/botTEST_TOKEN/deleteMyCommands",
+            {"scope": {"type": "chat", "chat_id": -1001234567890}, "language_code": "ru"},
+        ),
+        (
+            "https://api.telegram.org/botTEST_TOKEN/deleteMyCommands",
+            {"scope": {"type": "chat", "chat_id": -1001234567890}, "language_code": "en"},
+        ),
+        (
+            "https://api.telegram.org/botTEST_TOKEN/deleteMyCommands",
+            {"scope": {"type": "chat_administrators", "chat_id": -1001234567890}},
+        ),
+        (
+            "https://api.telegram.org/botTEST_TOKEN/deleteMyCommands",
+            {"scope": {"type": "chat_administrators", "chat_id": -1001234567890}, "language_code": "ru"},
+        ),
+        (
+            "https://api.telegram.org/botTEST_TOKEN/deleteMyCommands",
+            {"scope": {"type": "chat_administrators", "chat_id": -1001234567890}, "language_code": "en"},
+        ),
+        (
+            "https://api.telegram.org/botTEST_TOKEN/setMyCommands",
+            {"commands": commands},
+        ),
+        (
+            "https://api.telegram.org/botTEST_TOKEN/setMyCommands",
+            {"commands": commands, "scope": {"type": "chat", "chat_id": -1001234567890}},
+        ),
+    ]
 
 
 @pytest.mark.parametrize(
