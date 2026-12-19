@@ -23,6 +23,48 @@ SECTOR_MAP: dict[str, str] = {
 }
 
 
+_SESSION_PHASE_RU: dict[str, str] = {
+    "WEEKEND_THIN_SESSION": "Выходная сессия MOEX (±3%)",
+    "MAIN_SESSION": "Основная сессия MOEX",
+    "MORNING_SESSION": "Утренняя сессия MOEX",
+    "EVENING_SESSION": "Вечерняя сессия MOEX",
+    "CLEARING": "Клиринг FORTS",
+    "PREMARKET": "Премаркет MOEX",
+    "CLOSED": "Биржа закрыта",
+}
+
+TICKER_NAMES_RU: dict[str, str] = {
+    "SBER": "Сбербанк", "SBERP": "Сбербанк (преф)", "VTBR": "ВТБ", "T": "Т-Технологии",
+    "TCSG": "Т-Технологии", "MOEX": "Мосбиржа", "GAZP": "Газпром", "LKOH": "Лукойл",
+    "ROSN": "Роснефть", "NVTK": "Новатэк", "TATN": "Татнефть", "TATNP": "Татнефть (преф)",
+    "SNGS": "Сургутнефтегаз", "SNGSP": "Сургутнефтегаз (преф)", "GMKN": "Норникель",
+    "PLZL": "Полюс", "ALRS": "Алроса", "CHMF": "Северсталь", "NLMK": "НЛМК",
+    "MAGN": "ММК", "RUAL": "Русал", "YDEX": "Яндекс", "OZON": "Ozon", "MGNT": "Магнит",
+    "AFLT": "Аэрофлот", "MTSS": "МТС", "MTLR": "Мечел", "MTLRP": "Мечел (преф)",
+    "RTKM": "Ростелеком", "RTKMP": "Ростелеком (преф)", "SMLT": "Самолет", "PIKK": "ПИК",
+    "GD": "Фьючерс на золото", "SV": "Фьючерс на серебро", "PT": "Фьючерс на платину",
+    "PD": "Фьючерс на палладий", "BR": "Нефть Brent", "NG": "Природный газ",
+    "MX": "Индекс Мосбиржи", "MM": "Мини-индекс Мосбиржи", "SI": "Доллар / Рубль",
+    "CR": "Юань / Рубль", "SR": "Фьючерс на Сбер", "GZ": "Фьючерс на Газпром",
+}
+
+
+def format_session_phase_ru(phase: str) -> str:
+    raw = (phase or "").strip()
+    if not raw:
+        return "MOEX"
+    return _SESSION_PHASE_RU.get(raw.upper(), raw)
+
+
+def resolve_ticker_name_ru(ticker: str) -> str:
+    clean = (ticker or "").upper().split("_")[0].strip()
+    if clean in TICKER_NAMES_RU:
+        return TICKER_NAMES_RU[clean]
+    if len(clean) == 4 and clean[:2] in TICKER_NAMES_RU:
+        return TICKER_NAMES_RU[clean[:2]]
+    return ""
+
+
 @dataclass(frozen=True, slots=True)
 class IntradayPoint:
     label: str
@@ -44,6 +86,8 @@ class IntradayChartSeries:
     prev_close: float | None = None
     spread_bps: float | None = None
     session_label: str = "MOEX"
+    period_label: str = ""
+    display_name: str = ""
     position_side: str | None = None
     position_entry: float | None = None
     position_pnl_pct: float | None = None

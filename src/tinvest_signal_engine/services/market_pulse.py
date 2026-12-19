@@ -270,6 +270,7 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         lookback_h = max(hours, 72 if now.weekday() >= 5 else hours)
         since = (now - timedelta(hours=lookback_h)).strftime("%Y-%m-%d %H:%M:%S")
         bm = max(1, min(60, int(bucket_minutes)))
+        # Fetch the LATEST active trading buckets (covering main + evening + weekend sessions)
         sql = f"""
         SELECT
             instrument_id,
@@ -291,12 +292,18 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
                    NULL) AS spread_bps
             FROM {self._database}.market_reference_ticks
             WHERE event_at >= toDateTime('{since}')
-              AND (startsWith(instrument_id, '{clean}_') OR instrument_id = '{clean}')
+              AND (
+                instrument_id = '{clean}_TQBR'
+                OR instrument_id = '{clean}_SPBFUT'
+                OR instrument_id = '{clean}'
+                OR startsWith(instrument_id, '{clean}_')
+              )
         )
         WHERE px > 0
         GROUP BY instrument_id, bucket_utc
-        ORDER BY instrument_id, bucket_utc
-        LIMIT 400
+        ORDER BY (instrument_id = '{clean}_TQBR' OR instrument_id = '{clean}_SPBFUT' OR instrument_id = '{clean}') DESC,
+                 bucket_utc DESC
+        LIMIT 96
         """
         try:
             rows = self._query_json(sql)
@@ -305,15 +312,16 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
             return clean, []
         if not rows:
             return clean, []
-        # Prefer exact ticker match (e.g. SBER_TQBR over SBERP_TQBR)
         best_inst = str(rows[0]["instrument_id"])
+        # Exact ticker match first; otherwise prefix match only for 2-char futures codes
         exact = [r for r in rows if str(r["instrument_id"]).upper().split("_")[0] == clean]
         if exact:
             best_inst = str(exact[0]["instrument_id"])
-            rows = [r for r in exact if str(r["instrument_id"]) == best_inst]
+            filtered = [r for r in exact if str(r["instrument_id"]) == best_inst]
         else:
-            rows = [r for r in rows if str(r["instrument_id"]) == best_inst]
-        return best_inst, rows[-80:]
+            filtered = [r for r in rows if str(r["instrument_id"]) == best_inst]
+        filtered.reverse()
+        return best_inst, filtered
 
 
 class NullMoexStatsAdapter(MoexIntradayStatsPort):

@@ -21,6 +21,8 @@ from tinvest_signal_engine.domain.chart_models import (
     IntradayPoint,
     build_sector_heatmap,
     compute_market_pulse_data,
+    format_session_phase_ru,
+    resolve_ticker_name_ru,
 )
 from tinvest_signal_engine.domain.telegram_callbacks import build_chart_action_keyboard
 from tinvest_signal_engine.services.market_pulse import ClickHouseMoexStatsAdapter, build_redis_client
@@ -84,6 +86,7 @@ def build_ticker_chart_card(ticker: str) -> tuple[bytes, str, dict[str, object] 
     l_rec = levels.get(matched_key, {})
 
     points: list[IntradayPoint] = []
+    bucket_dates: list[str] = []
     cum_px = 0.0
     spreads: list[float] = []
     for idx, r in enumerate(rows, start=1):
@@ -92,15 +95,18 @@ def build_ticker_chart_card(ticker: str) -> tuple[bytes, str, dict[str, object] 
             continue
         cum_px += float(r.get("avg_px") or px)
         ts_raw = str(r.get("bucket_utc") or "")
-        # Convert UTC bucket to MSK HH:MM
         label = ts_raw[11:16]
+        d_str = ""
         try:
             dt = datetime.fromisoformat(ts_raw.replace("Z", "+00:00"))
             if dt.tzinfo is None:
                 dt = dt.replace(tzinfo=timezone.utc)
-            label = (dt + timedelta(hours=3)).strftime("%H:%M")
+            dt_msk = dt + timedelta(hours=3)
+            label = dt_msk.strftime("%H:%M")
+            d_str = dt_msk.strftime("%d.%m")
         except Exception:
             pass
+        bucket_dates.append(d_str)
         points.append(
             IntradayPoint(
                 label=label,
@@ -114,13 +120,29 @@ def build_ticker_chart_card(ticker: str) -> tuple[bytes, str, dict[str, object] 
         if sp is not None and float(sp) > 0:
             spreads.append(float(sp))
 
-    last_px = float(p_rec.get("last") or (points[-1].price if points else 0.0))
+    last_px = float(points[-1].price) if points else float(p_rec.get("last") or 0.0)
     if last_px <= 0:
         return None
-    chg_pct = float(p_rec.get("change_pct") or 0.0)
-    if chg_pct == 0.0 and len(points) >= 2 and points[0].price > 0:
+    prev_close_val = float(l_rec["prev_close"]) if l_rec.get("prev_close") else None
+    if prev_close_val and prev_close_val > 0:
+        chg_pct = ((last_px - prev_close_val) / prev_close_val) * 100.0
+    elif len(points) >= 2 and points[0].price > 0:
         chg_pct = ((points[-1].price - points[0].price) / points[0].price) * 100.0
+    else:
+        chg_pct = float(p_rec.get("change_pct") or 0.0)
 
+    period_label = ""
+    if points:
+        d_first = bucket_dates[0] if bucket_dates else ""
+        d_last = bucket_dates[-1] if bucket_dates else ""
+        if d_first and d_last and d_first != d_last:
+            period_label = f"{d_first} {points[0].label}–{d_last} {points[-1].label} МСК"
+        elif d_last:
+            period_label = f"{d_last}, {points[0].label}–{points[-1].label} МСК"
+        else:
+            period_label = f"{points[0].label}–{points[-1].label} МСК"
+
+    resolved_ticker = matched_key.split("_")[0] if matched_key else clean
     pos = next((p for p in profile.positions if p.ticker == clean or matched_key.startswith(p.ticker)), None)
     pos_pnl = None
     if pos is not None and pos.entry_price > 0:
@@ -135,25 +157,33 @@ def build_ticker_chart_card(ticker: str) -> tuple[bytes, str, dict[str, object] 
     )
 
     series = IntradayChartSeries(
-        ticker=matched_key.split("_")[0] if matched_key else clean,
+        ticker=resolved_ticker,
         instrument_id=matched_key or clean,
         points=tuple(points),
         last_price=last_px,
         change_pct=chg_pct,
         pdh=float(l_rec["pdh"]) if l_rec.get("pdh") else None,
         pdl=float(l_rec["pdl"]) if l_rec.get("pdl") else None,
-        prev_close=float(l_rec["prev_close"]) if l_rec.get("prev_close") else None,
+        prev_close=prev_close_val,
         spread_bps=(sum(spreads) / len(spreads)) if spreads else None,
-        session_label=regime.session_phase.value if regime else "MOEX",
+        session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
+        period_label=period_label,
+        display_name=resolve_ticker_name_ru(resolved_ticker),
         position_side=pos.side if pos else None,
         position_entry=pos.entry_price if pos else None,
         position_pnl_pct=pos_pnl,
         alert_prices=alert_prices,
     )
     png = render_ticker_chart_png(series)
-    caption = f"<b>{series.ticker}</b> · <code>{last_px:g}</code> ({chg_pct:+.2f}%)"
+    caption = f"<b>{series.ticker}</b>"
+    if series.display_name:
+        caption += f" ({series.display_name})"
+    caption += f" · <code>{last_px:g}</code> ({chg_pct:+.2f}%)"
+    if period_label:
+        caption += f"\n{period_label}"
     if pos_pnl is not None and pos is not None:
-        caption += f" · Позиция {pos.side.upper()} {pos_pnl:+.2f}%"
+        side_ru = "ЛОНГ" if pos.side == "long" else "ШОРТ"
+        caption += f" · Позиция {side_ru} {pos_pnl:+.2f}%"
     return png, caption, build_chart_action_keyboard(series.ticker)
 
 

@@ -14,6 +14,8 @@ from tinvest_signal_engine.domain.chart_models import (
     IntradayPoint,
     build_sector_heatmap,
     compute_market_pulse_data,
+    format_session_phase_ru,
+    resolve_ticker_name_ru,
 )
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -86,3 +88,10 @@ def test_build_and_render_moex_heatmap_and_pulse_and_equity() -> None:
         best_line="Лучший: NG +6.0%",
     )
     assert render_equity_curve_png(eq).startswith(PNG_MAGIC)
+
+
+def test_russian_session_phase_and_ticker_names() -> None:
+    assert format_session_phase_ru("WEEKEND_THIN_SESSION") == "Выходная сессия MOEX (±3%)"
+    assert format_session_phase_ru("EVENING_SESSION") == "Вечерняя сессия MOEX"
+    assert resolve_ticker_name_ru("SBER") == "Сбербанк"
+    assert resolve_ticker_name_ru("GDH7_SPBFUT") == "Фьючерс на золото"
