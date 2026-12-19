@@ -32,18 +32,19 @@ def test_curve_unknown_branch_imports_overview_html_without_nameerror() -> None:
     imported_in_curve = set()
     used_in_curve = False
     for node in ast.walk(tree):
-        if isinstance(node, ast.If) and isinstance(node.test, ast.Compare):
-            if (
-                isinstance(node.test.left, ast.Name)
-                and node.test.left.id == "zero_token_cmd"
-                and any(isinstance(c, ast.Constant) and c.value == "/curve" for c in node.test.comparators)
-            ):
-                for sub in ast.walk(node):
-                    if isinstance(sub, ast.ImportFrom):
-                        for alias in sub.names:
-                            imported_in_curve.add(alias.asname or alias.name)
-                    if isinstance(sub, ast.Name) and sub.id == "build_futures_curves_overview_html":
-                        used_in_curve = True
+        if (
+            isinstance(node, ast.If)
+            and isinstance(node.test, ast.Compare)
+            and isinstance(node.test.left, ast.Name)
+            and node.test.left.id == "zero_token_cmd"
+            and any(isinstance(c, ast.Constant) and c.value == "/curve" for c in node.test.comparators)
+        ):
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.ImportFrom):
+                    for alias in sub.names:
+                        imported_in_curve.add(alias.asname or alias.name)
+                if isinstance(sub, ast.Name) and sub.id == "build_futures_curves_overview_html":
+                    used_in_curve = True
     assert used_in_curve, "Expected /curve branch to call build_futures_curves_overview_html"
     assert "build_futures_curves_overview_html" in imported_in_curve
 

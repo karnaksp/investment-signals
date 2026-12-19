@@ -71,9 +71,8 @@ def _examples(
     result = []
     for day_index in range(days):
         trading_day = start + timedelta(days=day_index)
-        for row_index, target in enumerate(actions):
-            if reverse_holdout and day_index >= int(days * 0.80):
-                target = reverse[target]
+        for row_index, raw_target in enumerate(actions):
+            target = reverse[raw_target] if reverse_holdout and day_index >= int(days * 0.80) else raw_target
             trend, risk = feature_by_action[actions[row_index]]
             observed_at = datetime.combine(
                 trading_day,

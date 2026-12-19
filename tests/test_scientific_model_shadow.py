@@ -293,7 +293,6 @@ class _UnavailableFactory:
         seed: int,
     ) -> None:
         del model_kind, feature_names, rows, labels, seed
-        return None
 
 
 def test_abstains_when_no_model_is_stable_on_validation_and_holdout(

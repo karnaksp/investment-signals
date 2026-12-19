@@ -69,7 +69,9 @@ def test_narrative_describes_net_preference_not_price_or_gross_trade_direction(v
 
 
 class _Store:
-    def __init__(self): self.events = {}; self.signals = {}
+    def __init__(self):
+        self.events = {}
+        self.signals = {}
     def persist_report_once(self, event, prepared):
         old = self.events.get(event.event_id)
         if old:

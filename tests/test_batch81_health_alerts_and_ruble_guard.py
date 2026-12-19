@@ -116,6 +116,6 @@ def test_collect_ruble_daily_positions_op_skips_retry_on_non_trading_day() -> No
     with (
         patch.object(fod, "collect_ruble_positions", return_value=fake_receipt),
         patch.object(fod, "_is_moex_non_trading_day", return_value=False),
+        pytest.raises(RuntimeError, match="unavailable"),
     ):
-        with pytest.raises(RuntimeError, match="unavailable"):
-            fod.collect_ruble_daily_positions_op(ctx)
+        fod.collect_ruble_daily_positions_op(ctx)

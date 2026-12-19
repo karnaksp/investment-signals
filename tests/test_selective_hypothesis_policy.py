@@ -84,9 +84,8 @@ def _examples(*, reverse_holdout: bool = False) -> tuple[SelectiveExample, ...]:
     examples: list[SelectiveExample] = []
     for day_index in range(50):
         trading_day = start + timedelta(days=day_index)
-        for index, (score, result) in enumerate(((0.9, 10.0), (0.1, -10.0))):
-            if reverse_holdout and day_index >= 40:
-                result = -result
+        for index, (score, raw_result) in enumerate(((0.9, 10.0), (0.1, -10.0))):
+            result = -raw_result if reverse_holdout and day_index >= 40 else raw_result
             observed_at = datetime.combine(
                 trading_day, time(10, index), tzinfo=timezone.utc
             )

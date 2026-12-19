@@ -258,7 +258,7 @@ def test_scientific_candle_writer_recovers_without_duplicate_or_offset_recommit(
 def test_scientific_candle_commit_rebalance_rejoins_without_reprocessing() -> None:
     class _CommitLostConsumer(_Consumer):
         def commit(self, **_kwargs):
-            raise CommitFailedError()
+            raise CommitFailedError
 
     store = _RecoveringCandleStore()
     store.calls = 1

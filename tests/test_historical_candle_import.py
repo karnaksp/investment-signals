@@ -346,10 +346,12 @@ def test_atomic_progress_round_trip_and_checksum_guard(tmp_path: Path) -> None:
 def test_state_lock_rejects_concurrent_import(tmp_path: Path) -> None:
     first = AtomicFileHistoricalCandleImportProgress(tmp_path)
     second = AtomicFileHistoricalCandleImportProgress(tmp_path)
-    with first.exclusive_run():
-        with pytest.raises(HistoricalCandleImportAlreadyRunning):
-            with second.exclusive_run():
-                pass
+    with (
+        first.exclusive_run(),
+        pytest.raises(HistoricalCandleImportAlreadyRunning),
+        second.exclusive_run(),
+    ):
+        pass
 
 
 def test_cli_defaults_to_large_clickhouse_batches_and_status_is_aggregate(

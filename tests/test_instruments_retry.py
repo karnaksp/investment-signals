@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import namedtuple
+from typing import NamedTuple
 
 from grpc import StatusCode
 from tinkoff.invest.exceptions import RequestError
@@ -10,16 +10,12 @@ from tinkoff.invest.exceptions import RequestError
 from tinvest_signal_engine.instruments import request_error_retry_delay_seconds
 
 
-Metadata = namedtuple(
-    "Metadata",
-    (
-        "tracking_id",
-        "ratelimit_limit",
-        "ratelimit_remaining",
-        "ratelimit_reset",
-        "message",
-    ),
-)
+class Metadata(NamedTuple):
+    tracking_id: str
+    ratelimit_limit: str
+    ratelimit_remaining: int
+    ratelimit_reset: int
+    message: str
 
 
 def test_request_error_retry_delay_uses_ratelimit_reset() -> None:

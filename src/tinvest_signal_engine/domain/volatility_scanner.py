@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
 import html
 from typing import Mapping
 
-from tinvest_signal_engine.domain.futures_expiration import filter_front_month_forts_prices
+from tinvest_signal_engine.domain.futures_expiration import (
+    filter_front_month_forts_prices,
+    is_expired_quarterly_forts_contract,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,14 +61,16 @@ def scan_moex_volatility(
     moex_levels: Mapping[str, Mapping[str, float]],
     *,
     top_n: int = 5,
+    today: date | None = None,
 ) -> VolatilityScanSnapshot:
     """Scan live Redis prices & PDH/PDL levels for breakouts, wide ranges, and tight coils."""
-    moex_prices = filter_front_month_forts_prices(moex_prices or {})
-    moex_levels = filter_front_month_forts_prices(moex_levels or {})
+    ref_day = today or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
+    moex_prices = filter_front_month_forts_prices(moex_prices or {}, today=ref_day)
+    moex_levels = filter_front_month_forts_prices(moex_levels or {}, today=ref_day)
     seen: set[str] = set()
     up: list[BreakoutItem] = []
     down: list[BreakoutItem] = []
-    ranges: list[RangeItem] = []
+    active_ranges: list[RangeItem] = []
 
     for inst, p_rec in sorted(moex_prices.items()):
         last = float(p_rec.get("last") or 0.0)
@@ -85,7 +91,8 @@ def scan_moex_volatility(
         base_px = prev_close if prev_close > 0 else (pdh + pdl) / 2.0
         range_pct = ((pdh - pdl) / base_px) * 100.0
         chg = float(p_rec.get("change_pct") or 0.0)
-        ranges.append(RangeItem(ticker=ticker, last=last, range_pct=range_pct, change_pct=chg))
+        if not is_expired_quarterly_forts_contract(inst, today=ref_day):
+            active_ranges.append(RangeItem(ticker=ticker, last=last, range_pct=range_pct, change_pct=chg))
         if last > pdh:
             up.append(
                 BreakoutItem(
@@ -111,8 +118,15 @@ def scan_moex_volatility(
 
     up.sort(key=lambda b: b.breakout_pct, reverse=True)
     down.sort(key=lambda b: b.breakout_pct)
-    widest = sorted([r for r in ranges if r.range_pct >= 0.5], key=lambda r: r.range_pct, reverse=True)[:top_n]
-    tight = sorted([r for r in ranges if 0.05 <= r.range_pct <= 1.2], key=lambda r: r.range_pct)[:top_n]
+    widest = sorted([r for r in active_ranges if r.range_pct >= 0.5], key=lambda r: r.range_pct, reverse=True)[:top_n]
+    widest_tickers = {r.ticker for r in widest}
+    tight = sorted([r for r in active_ranges if 0.05 <= r.range_pct <= 1.2], key=lambda r: r.range_pct)[:top_n]
+    if len(tight) < top_n:
+        backfill = sorted(
+            [r for r in active_ranges if 1.2 < r.range_pct <= 2.5 and r.ticker not in widest_tickers],
+            key=lambda r: r.range_pct,
+        )
+        tight.extend(backfill[: top_n - len(tight)])
     return VolatilityScanSnapshot(
         breakouts_up=tuple(up[:top_n]),
         breakouts_down=tuple(down[:top_n]),

@@ -170,9 +170,12 @@ def test_missing_file_is_distinct_from_access_or_schema_failure(tmp_path, status
 
 def test_report_identity_is_stable_across_retries_on_different_days():
     class Store:
-        def __init__(self): self.events = []; self.signals = []
+        def __init__(self):
+            self.events = []
+            self.signals = []
         def persist_report_once(self, event, prepared):
-            self.events.append(event); self.signals.append(prepared.signal)
+            self.events.append(event)
+            self.signals.append(prepared.signal)
             return StoredEvent((prepared.signal,), replayed=len(self.events) > 1)
     store = Store()
     publisher = PostgresDailyPositionPublisher(store=store, target=DeliveryTarget("telegram", "test"))

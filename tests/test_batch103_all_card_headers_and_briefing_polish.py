@@ -48,9 +48,13 @@ def test_static_guard_all_render_png_headers_clamp_dynamic_titles() -> None:
         if not has_right_pill:
             continue
         for off, ln in enumerate(header):
-            if ("draw.text((40, 2" in ln or "draw.text((40, 3" in ln) and "{" in ln:
-                if "_clamp_text" not in ln and "headline_fit" not in ln:
-                    violations.append(f"{name}:L{s + off}: {ln.strip()}")
+            if (
+                ("draw.text((40, 2" in ln or "draw.text((40, 3" in ln)
+                and "{" in ln
+                and "_clamp_text" not in ln
+                and "headline_fit" not in ln
+            ):
+                violations.append(f"{name}:L{s + off}: {ln.strip()}")
 
     assert not violations, "Unclamped dynamic header(s) found:\n" + "\n".join(violations)
 

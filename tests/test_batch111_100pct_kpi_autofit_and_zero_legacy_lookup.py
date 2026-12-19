@@ -61,9 +61,8 @@ def test_draw_kpi_val_shrinks_and_clamps_long_text() -> None:
     max_x = 0
     for y in range(120):
         for x in range(600):
-            if px[x, y][:3] != (255, 255, 255):
-                if x > max_x:
-                    max_x = x
+            if px[x, y][:3] != (255, 255, 255) and x > max_x:
+                max_x = x
     assert 40 < max_x <= 265, f"Text overflowed max_width: max_x={max_x}"
 
 

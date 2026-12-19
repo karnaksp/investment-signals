@@ -379,7 +379,7 @@ def test_kafka_commit_rebalance_is_reported_and_rejoined_without_crash() -> None
     class _CommitLostConsumer(_Consumer):
         def commit(self, *, offsets) -> None:
             del offsets
-            raise CommitFailedError()
+            raise CommitFailedError
 
     @dataclass
     class _Health:

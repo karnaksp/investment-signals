@@ -345,9 +345,11 @@ def test_delivery_sender_logs_timeout_without_bot_token(
         attempt_count=2,
     )
 
-    with caplog.at_level(logging.WARNING):
-        with pytest.raises(DeliveryFailure, match="delivery_timeout"):
-            sender.send(task)
+    with (
+        caplog.at_level(logging.WARNING),
+        pytest.raises(DeliveryFailure, match="delivery_timeout"),
+    ):
+        sender.send(task)
 
     assert "Delivery timeout" in caplog.text
     assert "ReadTimeout" in caplog.text

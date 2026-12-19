@@ -26,7 +26,6 @@ from tinvest_signal_engine.services.prospective_live_shadow_worker import (
     R2OpeningGapSchedule,
 )
 
-UTC = UTC
 
 
 def test_h10_source_bounds_history_with_policy_trading_days() -> None:
