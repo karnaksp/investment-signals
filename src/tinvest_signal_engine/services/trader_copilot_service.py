@@ -307,7 +307,7 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
             entry_price=entry_px,
             stop_token=stop_tok,
             risk_rub=risk_arg,
-            profile_risk_rub=profile.risk_rub_per_trade,
+            profile_risk_rub=profile.risk_rub,
         )
         if plan is None:
             return err
