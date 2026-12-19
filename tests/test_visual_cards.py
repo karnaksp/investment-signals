@@ -1287,3 +1287,51 @@ def test_render_news_board_png() -> None:
     assert png.startswith(PNG_MAGIC) and len(png) > 12_000
     empty_png = render_news_board_png((), ticker_filter="OZON", updated_label="18:10 МСК")
     assert empty_png.startswith(PNG_MAGIC) and len(empty_png) > 6_000
+
+
+def test_stage175_health_9_feeds_and_shadow_12_detectors() -> None:
+    health_data = {
+        "session_phase": "WEEKEND_SESSION",
+        "llm_used": 22555,
+        "llm_limit": 150000,
+        "feed_health": {
+            "Prime": "ok:2",
+            "Interfax": "ok_304",
+            "TASS": "ok:0",
+            "Kommersant": "ok_304",
+            "Finam": "ok:17",
+            "CBR": "ok:3",
+            "VedomostiEco": "ok:12",
+            "VedomostiFin": "ok:11",
+            "SmartLab": "ok:12",
+        },
+        "news_count": 75,
+        "prices_count": 96,
+        "levels_count": 109,
+        "alerts_count": 0,
+        "notes_count": 0,
+        "positions_count": 0,
+        "shadow_candidates": 3,
+        "shadow_detectors": 12,
+    }
+    h_png = render_system_health_png(health_data, updated_label="18:45 МСК")
+    assert h_png.startswith(PNG_MAGIC) and len(h_png) > 8_000
+
+    names = (
+        "evening_thin_dislocation_long", "evening_thin_dislocation_short",
+        "dual_class_spread_dislocation_long_common", "dual_class_spread_dislocation_long_pref",
+        "clearing_trap_rebound_long", "clearing_trap_rebound_short",
+        "clearing_momentum_long", "clearing_momentum_short",
+        "morning_open_gap_play_long", "morning_open_gap_play_short",
+        "morning_gap_continuation_long", "morning_gap_continuation_short",
+    )
+    payload = {
+        "window_days": 14,
+        "instruments_scanned": 109,
+        "detectors": [
+            {"signal_type": nm, "n": 50 + i * 10, "positive_rate_pct": 40.0 + i, "avg_return_bps": -5.0 + i * 2.5, "gate_status": "CANDIDATE" if i >= 9 else "SHADOW"}
+            for i, nm in enumerate(names)
+        ],
+    }
+    s_png = render_shadow_lab_png(payload, updated_label="18:45 МСК")
+    assert s_png.startswith(PNG_MAGIC) and len(s_png) > 12_000

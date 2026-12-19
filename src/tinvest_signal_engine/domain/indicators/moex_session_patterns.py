@@ -13,10 +13,14 @@ MOEX_SESSION_PATTERN_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "morning_open_gap_play_long",
         "morning_open_gap_play_short",
+        "morning_gap_continuation_long",
+        "morning_gap_continuation_short",
         "evening_thin_dislocation_long",
         "evening_thin_dislocation_short",
         "clearing_trap_rebound_long",
         "clearing_trap_rebound_short",
+        "clearing_momentum_long",
+        "clearing_momentum_short",
     }
 )
 
@@ -146,5 +150,86 @@ def detect_clearing_trap_rebound(
             current_price=rebound_price,
             deviation_bps=round(sweep_bps, 2),
             reason_ru="Вынос стопов вверх у клиринга с быстрым возвратом",
+        )
+    return None
+
+
+def detect_clearing_momentum_continuation(
+    *,
+    ticker: str,
+    at: datetime,
+    pre_clearing_price: float,
+    current_price: float,
+    bar_high: float,
+    bar_low: float,
+    min_move_bps: float = 35.0,
+) -> SessionPatternSignal | None:
+    """Detect sustained directional impulse around 14:00 or 18:50 MSK clearing."""
+    local = at.astimezone(_MSK)
+    if local.weekday() >= 5:
+        return None
+    t = local.time()
+    in_day_window = time(13, 55) <= t <= time(14, 20)
+    in_eve_window = time(18, 45) <= t <= time(19, 20)
+    if not (in_day_window or in_eve_window):
+        return None
+    if pre_clearing_price <= 0 or current_price <= 0:
+        return None
+    move_bps = ((current_price - pre_clearing_price) / pre_clearing_price) * 10_000.0
+    rng = bar_high - bar_low
+    if move_bps >= min_move_bps and (rng <= 0 or (current_price - bar_low) / rng >= 0.55):
+        return SessionPatternSignal(
+            signal_type="clearing_momentum_long",
+            ticker=ticker,
+            reference_price=pre_clearing_price,
+            current_price=current_price,
+            deviation_bps=round(move_bps, 2),
+            reason_ru="Импульсное продолжение вверх после клиринга MOEX",
+        )
+    if move_bps <= -min_move_bps and (rng <= 0 or (bar_high - current_price) / rng >= 0.55):
+        return SessionPatternSignal(
+            signal_type="clearing_momentum_short",
+            ticker=ticker,
+            reference_price=pre_clearing_price,
+            current_price=current_price,
+            deviation_bps=round(move_bps, 2),
+            reason_ru="Импульсное продолжение вниз после клиринга MOEX",
+        )
+    return None
+
+
+def detect_morning_gap_continuation(
+    *,
+    ticker: str,
+    at: datetime,
+    prev_main_close: float,
+    morning_price: float,
+    open_price: float,
+    min_gap_bps: float = 45.0,
+) -> SessionPatternSignal | None:
+    """Detect morning gap that holds or extends at the 10:00 MSK main open."""
+    local = at.astimezone(_MSK)
+    if local.weekday() >= 5 or not (time(10, 0) <= local.time() <= time(10, 35)):
+        return None
+    if prev_main_close <= 0 or morning_price <= 0 or open_price <= 0:
+        return None
+    gap_bps = ((morning_price - prev_main_close) / prev_main_close) * 10_000.0
+    if gap_bps >= min_gap_bps and open_price >= morning_price:
+        return SessionPatternSignal(
+            signal_type="morning_gap_continuation_long",
+            ticker=ticker,
+            reference_price=prev_main_close,
+            current_price=open_price,
+            deviation_bps=round(gap_bps, 2),
+            reason_ru="Продолжение утреннего гэпа вверх на открытии MOEX",
+        )
+    if gap_bps <= -min_gap_bps and open_price <= morning_price:
+        return SessionPatternSignal(
+            signal_type="morning_gap_continuation_short",
+            ticker=ticker,
+            reference_price=prev_main_close,
+            current_price=open_price,
+            deviation_bps=round(gap_bps, 2),
+            reason_ru="Продолжение утреннего гэпа вниз на открытии MOEX",
         )
     return None

@@ -21,8 +21,10 @@ from tinvest_signal_engine.domain.indicators.moex_relative_value import (
     detect_dual_class_spread_dislocation,
 )
 from tinvest_signal_engine.domain.indicators.moex_session_patterns import (
+    detect_clearing_momentum_continuation,
     detect_clearing_trap_rebound,
     detect_evening_thin_dislocation,
+    detect_morning_gap_continuation,
     detect_morning_open_gap_play,
 )
 from tinvest_signal_engine.services.market_pulse import build_redis_client
@@ -126,6 +128,21 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
                     pre_clearing_price=float(bars[i - 3]["c"]),
                     sweep_extreme=float(cur["l"]) if price >= float(bars[i - 3]["c"]) else float(cur["h"]),
                     rebound_price=price,
+                ),
+                detect_clearing_momentum_continuation(
+                    ticker=inst,
+                    at=dt,
+                    pre_clearing_price=float(bars[i - 3]["c"]),
+                    current_price=price,
+                    bar_high=float(cur["h"]),
+                    bar_low=float(cur["l"]),
+                ),
+                detect_morning_gap_continuation(
+                    ticker=inst,
+                    at=dt,
+                    prev_main_close=float(bars[i - 6]["c"]),
+                    morning_price=float(bars[i - 1]["h"]),
+                    open_price=price,
                 ),
             ):
                 if sig is None:

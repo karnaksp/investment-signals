@@ -2767,8 +2767,12 @@ _SHADOW_DETECTOR_LABELS_RU: dict[str, str] = {
     "dual_class_spread_dislocation_long_pref": "Спред обычка/преф (преф)",
     "clearing_trap_rebound_long": "Отбой после клиринга (лонг)",
     "clearing_trap_rebound_short": "Отбой после клиринга (шорт)",
+    "clearing_momentum_long": "Импульс клиринга (лонг)",
+    "clearing_momentum_short": "Импульс клиринга (шорт)",
     "morning_open_gap_play_long": "Гэп открытия MOEX (лонг)",
     "morning_open_gap_play_short": "Гэп открытия MOEX (шорт)",
+    "morning_gap_continuation_long": "Продолжение гэпа (лонг)",
+    "morning_gap_continuation_short": "Продолжение гэпа (шорт)",
 }
 
 
@@ -2788,7 +2792,7 @@ def render_shadow_lab_png(
         pri = 0 if st in {"CANDIDATE", "READY_FOR_REVIEW", "PROMOTE"} else (1 if st == "SHADOW" else 2)
         return (pri, -float(row.get("avg_return_bps") or 0.0))
 
-    items = sorted(raw_dets, key=_gate_rank)[:8]
+    items = sorted(raw_dets, key=_gate_rank)[:12]
     window_days = int(payload.get("window_days") or 14)
     scanned = int(payload.get("instruments_scanned") or 0)
 
@@ -2931,10 +2935,20 @@ def render_system_health_png(
     *,
     updated_label: str = "",
 ) -> bytes:
-    """Render clean light fintech 1080x680 system health & LLM budget PNG (/health)."""
+    """Render clean light fintech system health & LLM budget PNG (/health)."""
     from PIL import Image, ImageDraw
 
-    w, h = 1080, 680
+    feeds = dict(data.get("feed_health") or {})
+    feed_items = sorted(feeds.items())[:12]
+    n_rows = max(1, (len(feed_items) + 2) // 3)
+    pill_gap_x, pill_gap_y = 18, 14
+    pill_h = 50
+    cx0, cy0, cx1 = 40, 130, 1040
+    cy1 = 374 + n_rows * pill_h + (n_rows - 1) * pill_gap_y + 28
+    ky0 = cy1 + 22
+    ky1 = ky0 + 114
+    w, h = 1080, ky1 + 30
+
     img = Image.new("RGBA", (w, h), _BG)
     draw = ImageDraw.Draw(img)
 
@@ -2960,7 +2974,6 @@ def render_system_health_png(
     phase_ru = format_session_phase_ru(str(data.get("session_phase") or "MOEX"))
     draw.text((40, 86), f"Фаза MOEX: {phase_ru} · Все подсистемы", font=f_sub, fill=_MUTED)
 
-    cx0, cy0, cx1, cy1 = 40, 130, w - 40, 514
     _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
     draw = ImageDraw.Draw(img)
 
@@ -2987,8 +3000,7 @@ def render_system_health_png(
     # Divider
     draw.line([(bx0, 304), (bx1, 304)], fill=(226, 232, 240, 255), width=2)
 
-    # Section 2: News Feeds 3x2 grid
-    feeds = dict(data.get("feed_health") or {})
+    # Section 2: News Feeds dynamic 3xN grid (up to 12 feeds)
     feeds_ok = sum(1 for v in feeds.values() if str(v).startswith("ok"))
     news_cnt = int(data.get("news_count") or 0)
     draw.text((bx0, 326), "Новостные ленты РФ", font=f_sec, fill=_INK)
@@ -2996,29 +3008,32 @@ def render_system_health_png(
     f_sw = draw.textlength(f_stat, font=f_sec_r)
     draw.text((bx1 - f_sw, 328), f_stat, font=f_sec_r, fill=(*_GREEN_DARK, 255) if (feeds and feeds_ok == len(feeds)) else _MUTED)
 
-    feed_items = sorted(feeds.items())[:6]
-    pill_gap_x, pill_gap_y = 18, 16
     pill_w = (bx1 - bx0 - 2 * pill_gap_x) // 3
-    pill_h = 52
     for idx, (fname, fval) in enumerate(feed_items):
         col_i = idx % 3
         row_i = idx // 3
         px = bx0 + col_i * (pill_w + pill_gap_x)
         py = 374 + row_i * (pill_h + pill_gap_y)
-        is_ok = str(fval).startswith("ok")
-        p_bg = (236, 253, 245, 255) if is_ok else (254, 242, 242, 255)
-        dot_c = (5, 150, 105, 255) if is_ok else (220, 38, 38, 255)
-        txt_c = (*_GREEN_DARK, 255) if is_ok else (*_RED_DARK, 255)
+        fv_s = str(fval)
+        is_ok = fv_s.startswith("ok")
+        is_backoff = fv_s == "backoff"
+        if is_ok:
+            p_bg, dot_c, txt_c = (236, 253, 245, 255), (5, 150, 105, 255), (*_GREEN_DARK, 255)
+            status_lbl = "кэш" if fv_s == "ok_304" else (fv_s.split(":", 1)[1] if ":" in fv_s else "OK")
+        elif is_backoff:
+            p_bg, dot_c, txt_c = (255, 251, 235, 255), (217, 119, 6, 255), (180, 83, 9, 255)
+            status_lbl = "пауза"
+        else:
+            p_bg, dot_c, txt_c = (254, 242, 242, 255), (220, 38, 38, 255), (*_RED_DARK, 255)
+            status_lbl = "ERR"
         draw.rounded_rectangle([px, py, px + pill_w, py + pill_h], radius=14, fill=p_bg)
-        draw.ellipse([px + 18, py + 19, px + 32, py + 33], fill=dot_c)
-        cnt_part = str(fval).split(":", 1)[1] if ":" in str(fval) else str(fval)
-        label_str = f"{fname} · {cnt_part}" if is_ok else f"{fname} · ERR"
-        draw.text((px + 44, py + 15), _clamp_text(draw, label_str, f_feed, pill_w - 58), font=f_feed, fill=txt_c)
+        draw.ellipse([px + 18, py + 18, px + 32, py + 32], fill=dot_c)
+        label_str = f"{fname} · {status_lbl}"
+        draw.text((px + 44, py + 14), _clamp_text(draw, label_str, f_feed, pill_w - 58), font=f_feed, fill=txt_c)
 
     # Bottom 2 KPI cards
     gap = 18
     kw = (w - 80 - gap) // 2
-    ky0, ky1 = 536, 650
     prices_cnt = int(data.get("prices_count") or 0)
     levels_cnt = int(data.get("levels_count") or 0)
     alerts_cnt = int(data.get("alerts_count") or 0)

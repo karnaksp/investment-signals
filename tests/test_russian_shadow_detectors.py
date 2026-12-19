@@ -13,8 +13,10 @@ from tinvest_signal_engine.domain.indicators.moex_relative_value import (
     detect_sector_leader_follower_lag,
 )
 from tinvest_signal_engine.domain.indicators.moex_session_patterns import (
+    detect_clearing_momentum_continuation,
     detect_clearing_trap_rebound,
     detect_evening_thin_dislocation,
+    detect_morning_gap_continuation,
     detect_morning_open_gap_play,
 )
 from tinvest_signal_engine.domain.indicators.perpetual_basis import (
@@ -146,6 +148,73 @@ def test_moex_session_patterns() -> None:
     )
     assert clr is not None
     assert clr.signal_type == "clearing_trap_rebound_long"
+
+
+def test_stage176_clearing_momentum_and_morning_gap_continuation() -> None:
+    # Wednesday 2026-12-16 14:05 MSK = 11:05 UTC
+    cm_long = detect_clearing_momentum_continuation(
+        ticker="SBER",
+        at=datetime(2026, 12, 16, 11, 5, tzinfo=timezone.utc),
+        pre_clearing_price=270.0,
+        current_price=271.2,
+        bar_high=271.4,
+        bar_low=270.1,
+    )
+    assert cm_long is not None and cm_long.signal_type == "clearing_momentum_long"
+
+    cm_short = detect_clearing_momentum_continuation(
+        ticker="GAZP",
+        at=datetime(2026, 12, 16, 15, 55, tzinfo=timezone.utc),  # 18:55 MSK
+        pre_clearing_price=150.0,
+        current_price=149.2,
+        bar_high=149.9,
+        bar_low=149.0,
+    )
+    assert cm_short is not None and cm_short.signal_type == "clearing_momentum_short"
+
+    # Weekend must be skipped
+    assert (
+        detect_clearing_momentum_continuation(
+            ticker="SBER",
+            at=datetime(2026, 12, 19, 11, 5, tzinfo=timezone.utc),  # Saturday
+            pre_clearing_price=270.0,
+            current_price=272.0,
+            bar_high=272.0,
+            bar_low=270.0,
+        )
+        is None
+    )
+
+    # Wednesday 10:15 MSK = 07:15 UTC
+    mg_long = detect_morning_gap_continuation(
+        ticker="LKOH",
+        at=datetime(2026, 12, 16, 7, 15, tzinfo=timezone.utc),
+        prev_main_close=7000.0,
+        morning_price=7045.0,
+        open_price=7060.0,
+    )
+    assert mg_long is not None and mg_long.signal_type == "morning_gap_continuation_long"
+
+    mg_short = detect_morning_gap_continuation(
+        ticker="VTBR",
+        at=datetime(2026, 12, 16, 7, 15, tzinfo=timezone.utc),
+        prev_main_close=100.0,
+        morning_price=99.2,
+        open_price=99.0,
+    )
+    assert mg_short is not None and mg_short.signal_type == "morning_gap_continuation_short"
+
+    # Retraced gap must not emit continuation
+    assert (
+        detect_morning_gap_continuation(
+            ticker="LKOH",
+            at=datetime(2026, 12, 16, 7, 15, tzinfo=timezone.utc),
+            prev_main_close=7000.0,
+            morning_price=7045.0,
+            open_price=7020.0,
+        )
+        is None
+    )
 
 
 def test_refresh_moex_caches_proactively_renews_levels_before_ttl_expiry(monkeypatch) -> None:
