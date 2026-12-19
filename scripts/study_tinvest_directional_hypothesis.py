@@ -579,7 +579,7 @@ def fingerprint_candles(candles: Sequence[Candle]) -> str:
             (
                 f"{row.ticker}|{row.at.isoformat()}|{row.open:.17g}|"
                 f"{row.close:.17g}|{int(row.complete)}\n"
-            ).encode("utf-8")
+            ).encode()
         )
     return digest.hexdigest()
 
@@ -789,7 +789,7 @@ def build_controls(
                 (
                     f"{policy.seed}|{event.ticker}|{event.at.isoformat()}|"
                     f"{outcome.horizon_minutes}|{candidate.at.isoformat()}"
-                ).encode("utf-8")
+                ).encode()
             ).hexdigest()
             candidates.append((fingerprint, net))
         candidates.sort(key=lambda item: item[0])

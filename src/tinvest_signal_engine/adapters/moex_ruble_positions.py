@@ -162,7 +162,9 @@ class MoexRublePositionSource:
         with NamedTemporaryFile(dir=self._cache_dir, delete=False) as stream:
             temporary = Path(stream.name)
             try:
-                stream.write(gzip.compress(body, mtime=0)); stream.flush(); os.fsync(stream.fileno())
+                stream.write(gzip.compress(body, mtime=0))
+                stream.flush()
+                os.fsync(stream.fileno())
                 os.replace(temporary, path)
             finally: temporary.unlink(missing_ok=True)
 

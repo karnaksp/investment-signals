@@ -108,7 +108,7 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         resp = self._client.post(
             self._base_url,
             params={"database": self._database},
-            content=f"{sql} FORMAT JSONEachRow".encode("utf-8"),
+            content=f"{sql} FORMAT JSONEachRow".encode(),
             auth=(self._username, self._password),
         )
         if resp.status_code != 200:

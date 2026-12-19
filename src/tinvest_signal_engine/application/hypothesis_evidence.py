@@ -658,7 +658,7 @@ def _with_decision(
 
 
 def _stable_tie_break(event_id: str, candidate_id: str) -> str:
-    return sha256(f"{event_id}\0{candidate_id}".encode("utf-8")).hexdigest()
+    return sha256(f"{event_id}\0{candidate_id}".encode()).hexdigest()
 
 
 def _instrument_concentrations(

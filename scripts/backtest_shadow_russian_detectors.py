@@ -16,7 +16,7 @@ def _query_clickhouse(base_url: str, db: str, user: str, password: str, sql: str
     resp = httpx.post(
         base_url.rstrip("/"),
         params={"database": db},
-        content=f"{sql} FORMAT JSONEachRow".encode("utf-8"),
+        content=f"{sql} FORMAT JSONEachRow".encode(),
         auth=(user, password),
         timeout=20.0,
         trust_env=False,

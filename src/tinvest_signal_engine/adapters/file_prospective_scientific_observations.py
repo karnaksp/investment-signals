@@ -123,7 +123,7 @@ class ImmutableFileProspectiveOutcomeEvidenceSource:
                     (
                         f"{observation.observation_id}\x1f"
                         f"{observation.target_at.isoformat()}\x1fmissing"
-                    ).encode("utf-8")
+                    ).encode()
                 ).hexdigest()
             )
             return ProspectiveOutcomeEvidence(

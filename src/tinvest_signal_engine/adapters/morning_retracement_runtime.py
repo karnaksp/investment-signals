@@ -835,7 +835,7 @@ def _assessment_row(
         "has_gap": 0,
         "source_event_ids": [
             "scientific-candle:" + sha256(
-                f"{assessment.instrument_id}:{observed.isoformat()}".encode("utf-8")
+                f"{assessment.instrument_id}:{observed.isoformat()}".encode()
             ).hexdigest()
         ],
         "input_fingerprint": input_fingerprint,
@@ -983,7 +983,7 @@ def _outcome_row(
     }
     evidence_fingerprint = _fingerprint(measurements)
     outcome_id = "morning-retracement-outcome:" + sha256(
-        f"{outcome.observation_id}:{outcome.outcome_policy_version}".encode("utf-8")
+        f"{outcome.observation_id}:{outcome.outcome_policy_version}".encode()
     ).hexdigest()
     row: dict[str, object] = {
         "outcome_id": outcome_id,

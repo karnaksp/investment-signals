@@ -55,7 +55,7 @@ def _ch_query(sql: str) -> list[dict[str, Any]]:
     resp = httpx.post(
         ch_url.rstrip("/"),
         params={"database": ch_db},
-        content=f"{sql} FORMAT JSONEachRow".encode("utf-8"),
+        content=f"{sql} FORMAT JSONEachRow".encode(),
         auth=(ch_user, ch_pass),
         timeout=30.0,
         trust_env=False,

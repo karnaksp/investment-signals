@@ -1152,7 +1152,7 @@ def _scientific_feature_id(
 
 
 def _version_fingerprint(kind: str, version: str) -> str:
-    return "sha256:" + sha256(f"{kind}\x1f{version}".encode("utf-8")).hexdigest()
+    return "sha256:" + sha256(f"{kind}\x1f{version}".encode()).hexdigest()
 
 
 def _record_version(value: datetime) -> int:

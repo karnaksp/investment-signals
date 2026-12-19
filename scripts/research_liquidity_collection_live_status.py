@@ -41,8 +41,7 @@ def _ps_output() -> str:
         ["ps", "-axo", "pid=,command="],
         check=False,
         text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
     )
     return completed.stdout if completed.returncode == 0 else ""
 
