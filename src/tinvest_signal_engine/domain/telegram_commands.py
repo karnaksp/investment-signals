@@ -145,3 +145,33 @@ def render_market_command_html(
     if regime is None:
         return "<b>Компас рынка</b>\n• Снимок режима обновляется; повторите команду через минуту."
     return format_market_compass_html(regime, global_quotes=tuple(quotes))
+
+
+def format_help_command_html(bot_username: str) -> str:
+    """Format a practical, jargon-free Telegram HTML guide to all bot commands."""
+    safe_bot = html.escape((bot_username or "ost_ap_bot").lstrip("@"))
+    return (
+        "<b>Справка по командам</b>\n\n"
+        "<b>Обзор рынка и контур РФ</b>\n"
+        "• <code>/market</code> — фаза сессии, индекс IMOEX, валютный фон, глобальные рынки и ближайшие события\n"
+        "• <code>/metals</code> — сравнение цен на металлы и сырьё в мире и на MOEX (лаг в б.п.)\n"
+        "• <code>/rub</code> — валютный контур, динамика Si/CR, USD/CNY и факторы рубля (налоговый период, день ЦБ)\n"
+        "• <code>/levels</code> — текущие цены и уровни прошлого дня (PDH/PDL); ваши тикеры из <code>/watch</code> идут первыми\n"
+        "• <code>/calendar</code> — календарь MOEX, ЦБ и макростатистики РФ на 7 дней\n\n"
+        "<b>Портфель, избранное и риск</b>\n"
+        "Данные хранятся локально в профиле и используются для пометок на сигналах и в разборах.\n"
+        "• <code>/watch</code> — показать избранные тикеры\n"
+        "  <code>/watch SBER GD NG</code> — задать список · <code>/watch clear</code> — очистить\n"
+        "• <code>/pos</code> — открытые позиции и текущий P&amp;L\n"
+        "  <code>/pos long SBER 300.5</code> или <code>/pos short NGZ6 3.72</code> — добавить\n"
+        "  <code>/pos close SBER</code> — закрыть одну · <code>/pos clear</code> — очистить все\n"
+        "• <code>/risk 10000</code> — задать риск на сделку в рублях для расчёта лота (<code>/risk off</code> — выключить)\n\n"
+        "<b>Разбор инструментов и вопросы</b>\n"
+        "• <code>/ask &lt;вопрос&gt;</code>, <code>/desk &lt;вопрос&gt;</code> или <code>/trader &lt;вопрос&gt;</code>\n"
+        "  Пример: <code>/desk что сейчас по Сберу и где риск отмены?</code>\n"
+        f"• В группе также работают ответ (Reply) на любой сигнал и упоминание <code>@{safe_bot} &lt;вопрос&gt;</code>\n"
+        "• В личном чате с ботом можно просто писать вопрос обычным текстом\n\n"
+        "<b>Аналитика и диагностика</b>\n"
+        "• <code>/shadow</code> — статистика новых детекторов рынка РФ, которые пока проходят проверку\n"
+        "• <code>/health</code> — статус фазы рынка, новостных лент и лимита AI-запросов"
+    )

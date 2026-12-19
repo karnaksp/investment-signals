@@ -390,6 +390,7 @@ def run_telegram_listener(
                     from tinvest_signal_engine.domain.telegram_commands import (
                         format_calendar_command_html,
                         format_health_command_html,
+                        format_help_command_html,
                         format_metals_command_html,
                         format_rub_command_html,
                         format_shadow_command_html,
@@ -447,27 +448,7 @@ def run_telegram_listener(
                         "помощь",
                         "справка",
                     ):
-                        help_html = (
-                            "<b>Трейдинг-деск</b> · Справка по командам\n\n"
-                            "Аналитический сервис рынка Московской биржи: стакан, котировки, VWAP, новости и баланс позиций участников.\n\n"
-                            "<b>Способы обращения в чате:</b>\n"
-                            "• <b>В личном диалоге с ботом:</b> напишите любой вопрос обычным текстом (например: <i>Что думаешь по Сберу?</i> или <i>Поясни по шортам в нефти</i>).\n"
-                            "• <b>В группе или канале:</b>\n"
-                            "  — Команда: <code>/ask &lt;вопрос&gt;</code> или <code>/trader &lt;вопрос&gt;</code>\n"
-                            "  — Команда: <code>/desk &lt;вопрос&gt;</code> или <code>/анализ &lt;вопрос&gt;</code>\n"
-                            "  — Упоминание бота: <code>@"
-                            + bot_username
-                            + " &lt;вопрос&gt;</code>\n"
-                            "  — Ответ (Reply): ответьте на любой сигнал или сообщение бота со своим вопросом.\n\n"
-                            "<b>Что анализируется:</b>\n"
-                            "• <b>Рынок:</b> последняя цена, лучший bid/ask, спред и внутридневной VWAP.\n"
-                            "• <b>Инфополе:</b> поиск актуальных новостей в интернете в режиме реального времени.\n"
-                            "• <b>Позиции:</b> открытый интерес юридических и физических лиц (длинные/короткие позиции).\n"
-                            "• <b>Сетап:</b> ключевые уровни поддержки/сопротивления, точка отмены (Stop Loss) и цели.\n\n"
-                            "<b>Быстрые команды (мгновенно, 0 токенов):</b>\n"
-                            "<code>/market</code> · <code>/metals</code> · <code>/rub</code> · <code>/levels</code> · <code>/calendar</code>\n"
-                            "<code>/watch</code> · <code>/pos</code> · <code>/risk</code> · <code>/shadow</code> · <code>/health</code>"
-                        )
+                        help_html = format_help_command_html(bot_username)
                         send_payload: dict[str, Any] = {
                             "chat_id": chat_id,
                             "text": help_html,

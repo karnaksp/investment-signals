@@ -8,6 +8,7 @@ from tinvest_signal_engine.adapters import telegram_command_replies as replies
 from tinvest_signal_engine.domain.telegram_commands import (
     ZERO_TOKEN_COMMANDS,
     build_bot_menu_commands_payload,
+    format_help_command_html,
 )
 
 
@@ -163,3 +164,17 @@ def test_sync_bot_commands_swallows_network_exception():
     client = Mock()
     client.post.side_effect = httpx.ConnectTimeout("timeout")
     assert replies.sync_bot_commands(client, "TEST_TOKEN", [{"command": "market", "description": "ok ok"}]) is False
+
+
+def test_format_help_command_html_is_practical_and_complete():
+    text = format_help_command_html("ost_ap_bot")
+    assert len(text) < 4096
+    for cmd in ZERO_TOKEN_COMMANDS | {"/ask", "/desk", "/trader"}:
+        assert cmd in text
+    assert "@ost_ap_bot" in text
+    assert "0 токенов" not in text
+    assert "Быстрые команды" not in text
+    assert "Трейдинг-деск" not in text
+    assert "&lt;вопрос&gt;" in text
+    escaped = format_help_command_html("bad<bot>&name")
+    assert "bad&lt;bot&gt;&amp;name" in escaped
