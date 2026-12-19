@@ -3983,14 +3983,15 @@ def render_signal_stats_png(
     gap = 18
     kw = (w - 80 - gap) // 2
     if rows:
-        top = max(rows, key=lambda r: float(r.avg_return_pct))
+        top = max(rows, key=lambda r: float(r.avg_return_pct) * int(r.count))
+        top_total = float(top.avg_return_pct) * int(top.count)
         best_tr = max(rows, key=lambda r: float(r.best_return_pct))
         kpis = (
             (
                 "Лучший тип сигнала",
-                f"{float(top.avg_return_pct):+.2f}%",
+                f"{top_total:+.2f}%",
                 f"{signal_type_label_ru(str(top.signal_type))} · win {float(top.win_rate_pct):.0f}% (n={int(top.count)})",
-                (*_GREEN_DARK, 255) if float(top.avg_return_pct) > 0 else (*_RED_DARK, 255),
+                (*_GREEN_DARK, 255) if top_total > 0 else (*_RED_DARK, 255),
             ),
             (
                 "Топ-сделка периода",

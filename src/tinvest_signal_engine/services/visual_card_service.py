@@ -925,11 +925,111 @@ def build_ticker_snapshot_card(ticker: str) -> tuple[bytes, str, dict[str, objec
 
 
 def fetch_signal_type_stats(*, days: int = 7):
-    """Aggregate evaluated delivered trading signals by signal_type over last N days."""
+    """Aggregate evaluated delivered trading signals via ChannelPerformance engine (+10m Redis cache)."""
+    import json
     from tinvest_signal_engine.domain.recent_signals_view import INFORMATIONAL_SIGNAL_TYPES
     from tinvest_signal_engine.domain.signal_stats_view import SignalTypeStatRow
 
     win_days = max(1, min(90, int(days)))
+    cache_key = f"stats:channel_perf:{win_days}d"
+
+    try:
+        rc = build_redis_client()
+        cached_raw = rc.get(cache_key) if rc is not None else None
+        if cached_raw:
+            payload = json.loads(cached_raw.decode("utf-8") if isinstance(cached_raw, (bytes, bytearray)) else cached_raw)
+            if isinstance(payload, list) and payload:
+                return [
+                    SignalTypeStatRow(
+                        signal_type=str(item["signal_type"]),
+                        count=int(item["count"]),
+                        positive_count=int(item["positive_count"]),
+                        win_rate_pct=float(item["win_rate_pct"]),
+                        avg_return_pct=float(item["avg_return_pct"]),
+                        best_return_pct=float(item["best_return_pct"]),
+                        best_ticker=str(item.get("best_ticker") or ""),
+                    )
+                    for item in payload
+                ]
+    except Exception:
+        rc = None
+
+    try:
+        from tinvest_signal_engine.adapters.channel_performance_sources import (
+            ClickHouseForwardPriceSource,
+            PostgresDeliveredSignalSource,
+        )
+        from tinvest_signal_engine.adapters.postgres_reliability import connect_reliable_processing_store
+        from tinvest_signal_engine.application.channel_performance import GenerateChannelPerformanceReport
+        from tinvest_signal_engine.config import RuntimeSettings
+
+        settings = RuntimeSettings.from_env(service_name="delivery_worker")
+        if settings.clickhouse_http_url:
+            store = connect_reliable_processing_store(settings)
+            price_source = ClickHouseForwardPriceSource(
+                http_url=settings.clickhouse_http_url,
+                database="signal_engine",
+                username=settings.clickhouse_http_username,
+                password=settings.clickhouse_http_password,
+            )
+            try:
+                use_case = GenerateChannelPerformanceReport(
+                    signal_source=PostgresDeliveredSignalSource(store._connection),
+                    price_source=price_source,
+                    publisher=None,
+                )
+                report = use_case.execute(
+                    as_of=datetime.now(timezone.utc),
+                    lookback_days=win_days,
+                    fallback_days=win_days,
+                    send=False,
+                    type_limit=50,
+                )
+                rows = [
+                    SignalTypeStatRow(
+                        signal_type=item.label,
+                        count=item.total_count,
+                        positive_count=item.positive_count,
+                        win_rate_pct=item.positive_share_pct,
+                        avg_return_pct=(item.total_return_pct / item.total_count) if item.total_count else 0.0,
+                        best_return_pct=item.best_return_pct,
+                        best_ticker=item.best_ticker,
+                    )
+                    for item in report.by_type
+                    if item.total_count > 0
+                ]
+                if rows:
+                    try:
+                        cache_rc = rc if rc is not None else build_redis_client()
+                        if cache_rc is not None:
+                            cache_rc.setex(
+                                cache_key,
+                                600,
+                                json.dumps(
+                                    [
+                                        {
+                                            "signal_type": r.signal_type,
+                                            "count": r.count,
+                                            "positive_count": r.positive_count,
+                                            "win_rate_pct": r.win_rate_pct,
+                                            "avg_return_pct": r.avg_return_pct,
+                                            "best_return_pct": r.best_return_pct,
+                                            "best_ticker": r.best_ticker,
+                                        }
+                                        for r in rows
+                                    ],
+                                    ensure_ascii=False,
+                                ),
+                            )
+                    except Exception:
+                        pass
+                    return rows
+            finally:
+                price_source.close()
+                store.close()
+    except Exception:
+        pass
+
     try:
         from psycopg import connect
         from tinvest_signal_engine.config import RuntimeSettings
@@ -1171,12 +1271,16 @@ def _assemble_personal_digest_data() -> Any:
         matched = next((k for k in (wt, f"{wt}_TQBR", f"{wt}_SPBFUT") if k in prices), "")
         if matched and float(prices[matched].get("last") or 0.0) > 0:
             chg = float(prices[matched].get("change_pct") or 0.0)
-            watch_items.append((abs(chg), f"<b>{wt}</b> {float(prices[matched]['last']):g} ({chg:+.2f}%)"))
+            px = float(prices[matched]["last"])
+            px_str = f"{px:.2f}" if px >= 1.0 else f"{px:.4f}"
+            watch_items.append((abs(chg), f"<b>{wt}</b> {px_str} ({chg:+.2f}%)"))
     watch_items.sort(key=lambda x: x[0], reverse=True)
+
+    from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
 
     top_news = tuple(
         (c.sentiment, c.title)
-        for c in sorted(clusters, key=lambda x: x.impact_score, reverse=True)[:2]
+        for c in sorted(clusters, key=_news_relevance_score, reverse=True)[:2]
     )
     br = build_breadth_summary_data(prices, levels)
     br_line = (

@@ -87,6 +87,7 @@ class GenerateChannelPerformanceReport:
         lookback_days: int = 7,
         fallback_days: int = 30,
         send: bool = True,
+        type_limit: int = 4,
     ) -> ChannelPerformanceReport:
         if as_of.utcoffset() is None:
             raise ValueError("as_of timestamp must be timezone-aware")
@@ -102,6 +103,7 @@ class GenerateChannelPerformanceReport:
             observations,
             period_start=since.astimezone(_MSK).date(),
             period_end=as_of.astimezone(_MSK).date(),
+            type_limit=type_limit,
         )
         if send and self._publisher is not None and report.total_evaluated > 0:
             self._publisher.publish(report)

@@ -1480,3 +1480,40 @@ def test_stage204_spread_and_top_spreads_overflow_and_extreme_z() -> None:
     )
     ts_png = render_top_spreads_png(ts)
     assert ts_png[:8] == b"\x89PNG\r\n\x1a\n" and len(ts_png) > 5000
+
+
+def test_stage207_208_channel_perf_best_ticker_ru_labels_and_stats_kpi() -> None:
+    from datetime import date, datetime, timezone
+    from tinvest_signal_engine.adapters.visual_cards import render_signal_stats_png
+    from tinvest_signal_engine.domain.channel_performance import (
+        SignalOutcomeObservation,
+        build_channel_performance_report,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_stats_view import SignalTypeStatRow
+
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    obs = [
+        SignalOutcomeObservation("s1", "SBER", "SBER_TQBR", "price_jump", "long", now, 270.0, 2.5, 300),
+        SignalOutcomeObservation("s2", "GAZP", "GAZP_TQBR", "price_jump", "long", now, 130.0, 5.6, 900),
+        SignalOutcomeObservation("s3", "NGZ6", "NGZ6_SPBFUT", "ib_sweep_short", "short", now, 3.5, 6.0, 1800),
+        SignalOutcomeObservation("s4", "SMLT", "SMLT_TQBR", "bull_trap_short", "short", now, 1100.0, 1.1, 600),
+        SignalOutcomeObservation("s5", "LKOH", "LKOH_TQBR", "bear_trap_long", "long", now, 7000.0, 0.8, 300),
+        SignalOutcomeObservation("s6", "OZON", "OZON_TQBR", "aggressive_trade_burst", "long", now, 4000.0, 0.4, 300),
+    ]
+    rep_default = build_channel_performance_report(obs, period_start=date(2026, 12, 12), period_end=date(2026, 12, 19))
+    assert len(rep_default.by_type) == 4
+    assert rep_default.by_type[0].best_ticker == "GAZP"
+
+    rep_all = build_channel_performance_report(obs, period_start=date(2026, 12, 12), period_end=date(2026, 12, 19), type_limit=50)
+    assert len(rep_all.by_type) == 5
+
+    assert signal_type_label_ru("Ложный вынос на открытии США") == "Ложный вынос на открытии США"
+    assert signal_type_label_ru("Скачок OBI") == "Скачок OBI"
+
+    stats_rows = [
+        SignalTypeStatRow("Импульс цены", 74, 61, 82.4, 0.53, 5.61, "GAZP"),
+        SignalTypeStatRow("Снятие стопов сверху", 1, 1, 100.0, 6.04, 6.04, "NGZ6"),
+    ]
+    png = render_signal_stats_png(stats_rows, days=7, updated_label="19:35 МСК")
+    assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 5000

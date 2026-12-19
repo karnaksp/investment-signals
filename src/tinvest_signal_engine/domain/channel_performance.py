@@ -145,6 +145,7 @@ class SignalTypeSummary:
     positive_count: int
     total_return_pct: float
     best_return_pct: float
+    best_ticker: str = ""
 
     @property
     def positive_share_pct(self) -> float:
@@ -233,13 +234,15 @@ def build_channel_performance_report(
     type_rows: list[SignalTypeSummary] = []
     for label, items in grouped.items():
         pos_items = [x for x in items if x.best_return_pct > 0]
+        best_item = max(items, key=lambda x: x.best_return_pct)
         type_rows.append(
             SignalTypeSummary(
                 label=label,
                 total_count=len(items),
                 positive_count=len(pos_items),
                 total_return_pct=sum(x.best_return_pct for x in items),
-                best_return_pct=max(x.best_return_pct for x in items),
+                best_return_pct=best_item.best_return_pct,
+                best_ticker=best_item.ticker,
             )
         )
     type_rows.sort(key=lambda row: (row.total_return_pct, row.positive_count, row.total_count), reverse=True)

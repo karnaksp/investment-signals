@@ -73,6 +73,8 @@ def signal_type_label_ru(signal_type: str) -> str:
     mapped = _SIGNAL_TYPE_RU.get(raw.lower())
     if mapped:
         return mapped
+    if any("\u0400" <= ch <= "\u04ff" for ch in raw):
+        return raw
     return raw.replace("_", " ").capitalize()
 
 
