@@ -575,3 +575,75 @@ def build_correlation_matrix(
         period_label=period_label,
         session_label=session_label,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class SectorBarItem:
+    name: str
+    avg_change_pct: float
+    advancing: int
+    declining: int
+    total: int
+    leader_ticker: str
+    leader_pct: float
+
+
+@dataclass(frozen=True, slots=True)
+class SectorPerformanceData:
+    bars: tuple[SectorBarItem, ...]
+    total_instruments: int
+    session_label: str = "MOEX"
+    updated_label: str = ""
+
+
+def build_sector_performance(
+    moex_prices: Mapping[str, Mapping[str, float]],
+    *,
+    session_label: str = "MOEX",
+    updated_label: str = "",
+) -> SectorPerformanceData | None:
+    """Aggregate live market:moex:prices into sorted sector performance bars."""
+    grouped: dict[str, list[tuple[str, float]]] = {}
+    seen: set[str] = set()
+    for inst, rec in sorted(moex_prices.items()):
+        last = float(rec.get("last") or 0.0)
+        if last <= 0:
+            continue
+        parts = inst.upper().split("_")
+        ticker = parts[0]
+        cls = parts[1] if len(parts) > 1 else ""
+        if not ticker or ticker in seen:
+            continue
+        seen.add(ticker)
+        chg = float(rec.get("change_pct") or 0.0)
+        sec = "Фьючерсы" if cls == "SPBFUT" else SECTOR_MAP.get(ticker, "IT и ритейл")
+        grouped.setdefault(sec, []).append((ticker, chg))
+
+    if not grouped:
+        return None
+    bars: list[SectorBarItem] = []
+    for name, items in grouped.items():
+        if not items:
+            continue
+        avg_chg = sum(c for _, c in items) / len(items)
+        adv = sum(1 for _, c in items if c > 0.05)
+        dec = sum(1 for _, c in items if c < -0.05)
+        leader_t, leader_c = max(items, key=lambda x: x[1] if avg_chg >= 0 else -x[1])
+        bars.append(
+            SectorBarItem(
+                name=name,
+                avg_change_pct=avg_chg,
+                advancing=adv,
+                declining=dec,
+                total=len(items),
+                leader_ticker=leader_t,
+                leader_pct=leader_c,
+            )
+        )
+    bars.sort(key=lambda b: b.avg_change_pct, reverse=True)
+    return SectorPerformanceData(
+        bars=tuple(bars),
+        total_instruments=len(seen),
+        session_label=session_label,
+        updated_label=updated_label,
+    )

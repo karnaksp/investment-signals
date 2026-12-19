@@ -280,6 +280,13 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
                         if warn:
                             msg += f"\n{warn}"
         return msg
+    if command == "/session":
+        from tinvest_signal_engine.domain.moex_schedule import (
+            compute_moex_session_clock,
+            format_moex_session_html,
+        )
+
+        return format_moex_session_html(compute_moex_session_clock(datetime.now(tz=timezone.utc)))
     if command == "/vol":
         from tinvest_signal_engine.domain.volatility_scanner import (
             format_volatility_scan_html,
@@ -915,7 +922,7 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/corr", "/heatmap", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/corr", "/heatmap", "/sectors", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_compare_chart_card,
@@ -923,13 +930,16 @@ def run_telegram_listener(
                             build_heatmap_card,
                             build_market_pulse_card,
                             build_recap_card,
+                            build_sector_bars_card,
                             build_ticker_chart_card,
                             build_weekly_scorecard_card,
                             build_whatif_card,
                         )
 
                         card = None
-                        if zero_token_cmd == "/corr":
+                        if zero_token_cmd == "/sectors":
+                            card = build_sector_bars_card()
+                        elif zero_token_cmd == "/corr":
                             corr_tickers = [tok.strip().upper() for tok in text.split()[1:7] if tok.strip()]
                             card = build_correlation_matrix_card(corr_tickers)
                         elif zero_token_cmd == "/recap":
@@ -1021,6 +1031,32 @@ def run_telegram_listener(
                             )
                         continue
 
+                    if zero_token_cmd == "/snap":
+                        from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
+                        from tinvest_signal_engine.services.visual_card_service import build_ticker_snapshot_html
+
+                        sn_tokens = text.split()[1:]
+                        sn_ticker = sn_tokens[0].strip().upper() if sn_tokens else ""
+                        sn_html, sn_resolved = build_ticker_snapshot_html(sn_ticker)
+                        sn_payload: dict[str, Any] = {
+                            "chat_id": chat_id,
+                            "text": sn_html,
+                            "parse_mode": "HTML",
+                            "disable_web_page_preview": True,
+                            "reply_to_message_id": msg_id,
+                            **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                        }
+                        if sn_resolved:
+                            sn_kb = build_signal_action_keyboard(sn_resolved)
+                            if sn_kb is not None:
+                                sn_payload["reply_markup"] = sn_kb
+                        send_command_reply(
+                            client,
+                            f"https://api.telegram.org/bot{token}/sendMessage",
+                            sn_payload,
+                        )
+                        continue
+
                     if zero_token_cmd == "/signals":
                         from tinvest_signal_engine.domain.recent_signals_view import format_recent_signals_html
                         from tinvest_signal_engine.domain.telegram_callbacks import build_signals_quick_keyboard
@@ -1028,13 +1064,14 @@ def run_telegram_listener(
 
                         s_tokens = text.split()[1:]
                         s_lim = 5
-                        if s_tokens:
-                            try:
-                                s_lim = max(1, min(10, int(s_tokens[0])))
-                            except ValueError:
-                                s_lim = 5
-                        s_items = fetch_recent_delivered_signals(limit=s_lim)
-                        s_html = format_recent_signals_html(s_items, limit=s_lim)
+                        s_ticker = ""
+                        for tok in s_tokens[:2]:
+                            if tok.isdigit():
+                                s_lim = max(1, min(10, int(tok)))
+                            elif not s_ticker:
+                                s_ticker = tok.upper().split("_")[0].strip()
+                        s_items = fetch_recent_delivered_signals(limit=s_lim, ticker=s_ticker or None)
+                        s_html = format_recent_signals_html(s_items, limit=s_lim, ticker_filter=s_ticker)
                         s_kb = build_signals_quick_keyboard([it.ticker for it in s_items])
                         s_payload: dict[str, Any] = {
                             "chat_id": chat_id,

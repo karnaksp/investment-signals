@@ -8,6 +8,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_equity_curve_png,
     render_market_pulse_png,
     render_moex_heatmap_png,
+    render_sector_bars_png,
     render_ticker_chart_png,
 )
 from datetime import datetime
@@ -19,6 +20,7 @@ from tinvest_signal_engine.domain.chart_models import (
     build_compare_chart_data,
     build_correlation_matrix,
     build_sector_heatmap,
+    build_sector_performance,
     compute_market_pulse_data,
     format_pulse_basis,
     format_session_phase_ru,
@@ -183,3 +185,29 @@ def test_build_and_render_correlation_matrix_png() -> None:
     assert len(png) > 5000
 
     assert build_correlation_matrix({"SBER": sber[:2]}) is None
+
+
+def test_build_and_render_sector_bars_png() -> None:
+    prices_mixed = {
+        "SBER_TQBR": {"last": 302.0, "change_pct": 1.6},
+        "VTBR_TQBR": {"last": 82.0, "change_pct": 0.8},
+        "GAZP_TQBR": {"last": 135.0, "change_pct": -0.9},
+        "LKOH_TQBR": {"last": 6950.0, "change_pct": -1.4},
+        "PLZL_TQBR": {"last": 14600.0, "change_pct": 2.4},
+        "GDH7_SPBFUT": {"last": 2780.0, "change_pct": -0.3},
+    }
+    data_mixed = build_sector_performance(prices_mixed, session_label="MAIN_SESSION", updated_label="15:30 МСК")
+    assert data_mixed is not None and len(data_mixed.bars) >= 3
+    assert data_mixed.bars[0].avg_change_pct >= data_mixed.bars[-1].avg_change_pct
+    assert render_sector_bars_png(data_mixed).startswith(PNG_MAGIC)
+
+    # All-negative and all-positive cases must render cleanly without axis errors
+    all_neg = build_sector_performance(
+        {"SBER_TQBR": {"last": 300.0, "change_pct": -1.2}, "GAZP_TQBR": {"last": 130.0, "change_pct": -2.1}}
+    )
+    assert all_neg is not None and render_sector_bars_png(all_neg).startswith(PNG_MAGIC)
+    all_pos = build_sector_performance(
+        {"SBER_TQBR": {"last": 300.0, "change_pct": 1.2}, "GAZP_TQBR": {"last": 130.0, "change_pct": 2.1}}
+    )
+    assert all_pos is not None and render_sector_bars_png(all_pos).startswith(PNG_MAGIC)
+    assert build_sector_performance({}) is None

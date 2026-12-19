@@ -578,11 +578,15 @@ def build_recap_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     return png, caption, build_heatmap_sector_keyboard()
 
 
-def fetch_recent_delivered_signals(*, limit: int = 5):
+def fetch_recent_delivered_signals(*, limit: int = 5, ticker: str | None = None):
     """Fetch last N delivered signals from Postgres with best directional outcome (% from bps)."""
-    from tinvest_signal_engine.domain.recent_signals_view import RecentDeliveredSignal
+    from tinvest_signal_engine.domain.recent_signals_view import (
+        RecentDeliveredSignal,
+        infer_signal_direction,
+    )
 
     cap = max(1, min(10, int(limit)))
+    t_filter = (ticker or "").upper().split("_")[0].strip()
     try:
         from psycopg import connect
         from tinvest_signal_engine.config import RuntimeSettings
@@ -598,22 +602,29 @@ def fetch_recent_delivered_signals(*, limit: int = 5):
         )
         try:
             with conn.cursor() as cur:
+                where_sql = "WHERE o.status = 'delivered'"
+                params: list[Any] = []
+                if t_filter:
+                    where_sql += " AND upper(ms.ticker) = %s"
+                    params.append(t_filter)
+                params.append(cap)
                 cur.execute(
-                    """
+                    f"""
                     SELECT
                         o.signal_id,
                         ms.ticker,
                         ms.signal_type,
                         COALESCE(ms.payload_json->>'direction', '') AS direction,
-                        o.delivered_at,
-                        COALESCE(ms.summary, '') AS summary
+                        ms.payload_json->>'delta_obi' AS delta_obi,
+                        COALESCE(ms.payload_json->>'summary_ru', ms.summary, '') AS summary_ru,
+                        o.delivered_at
                     FROM delivery_outbox o
                     JOIN market_signals ms ON ms.signal_id = o.signal_id
-                    WHERE o.status = 'delivered'
+                    {where_sql}
                     ORDER BY o.delivered_at DESC
                     LIMIT %s
                     """,
-                    (cap,),
+                    tuple(params),
                 )
                 rows = cur.fetchall()
                 if not rows:
@@ -637,7 +648,7 @@ def fetch_recent_delivered_signals(*, limit: int = 5):
                     if best_bps is not None:
                         outcomes_map[sid] = float(best_bps) / 100.0
                 out: list[RecentDeliveredSignal] = []
-                for sid, ticker, sig_type, direction, delivered_at, summary in rows:
+                for sid, tkr, sig_type, direction, delta_obi_raw, summary_ru, delivered_at in rows:
                     ts_lbl = ""
                     if delivered_at is not None:
                         dt = delivered_at
@@ -645,14 +656,26 @@ def fetch_recent_delivered_signals(*, limit: int = 5):
                             dt = dt.replace(tzinfo=timezone.utc)
                         dt_msk = dt.astimezone(timezone(timedelta(hours=3)))
                         ts_lbl = dt_msk.strftime("%d.%m %H:%M МСК")
+                    d_obi: float | None = None
+                    if delta_obi_raw is not None:
+                        try:
+                            d_obi = float(delta_obi_raw)
+                        except (TypeError, ValueError):
+                            d_obi = None
+                    inferred_dir = infer_signal_direction(
+                        str(sig_type or ""),
+                        explicit_direction=str(direction or ""),
+                        delta_obi=d_obi,
+                        summary_ru=str(summary_ru or ""),
+                    )
                     out.append(
                         RecentDeliveredSignal(
-                            ticker=str(ticker or "").upper(),
+                            ticker=str(tkr or "").upper(),
                             signal_type=str(sig_type or ""),
-                            direction=str(direction or ""),
+                            direction=inferred_dir,
                             delivered_at_msk=ts_lbl,
                             best_return_pct=outcomes_map.get(sid),
-                            summary=str(summary or "")[:120],
+                            summary=str(summary_ru or "")[:120],
                         )
                     )
                 return out
@@ -733,3 +756,116 @@ def build_correlation_matrix_card(
         wa, wb, wc = data.weakest_pair
         parts.append(f"Хедж: {wa}↔{wb} ({wc:+.2f})")
     return png, " · ".join(parts), None
+
+
+def build_sector_bars_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build 1080x640 diverging sector performance bar chart PNG (/sectors)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_sector_bars_png
+    from tinvest_signal_engine.domain.chart_models import build_sector_performance
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    prices = _load_dict(rc, "market:moex:prices")
+    if not prices:
+        return None
+    regime = RedisMarketRegimeStore(rc).load_regime()
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    data = build_sector_performance(
+        prices,
+        session_label=regime.session_phase.value if regime else "MOEX",
+        updated_label=now_msk,
+    )
+    if data is None:
+        return None
+    png = render_sector_bars_png(data)
+    best = data.bars[0]
+    worst = data.bars[-1]
+    caption = (
+        f"<b>Секторы MOEX</b> · Лидер: {best.name} ({best.avg_change_pct:+.2f}%) · "
+        f"Слабее: {worst.name} ({worst.avg_change_pct:+.2f}%)"
+    )
+    return png, caption, build_heatmap_sector_keyboard()
+
+
+def build_ticker_snapshot_html(ticker: str) -> tuple[str, str | None]:
+    """Assemble zero-token 1-screen dossier HTML + resolved ticker for /snap <TICKER>."""
+    from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
+    from tinvest_signal_engine.domain.chart_models import SECTOR_MAP
+    from tinvest_signal_engine.domain.ticker_snapshot import (
+        TickerSnapshotData,
+        format_snap_usage_html,
+        format_ticker_snapshot_html,
+    )
+
+    clean = (ticker or "").upper().split("_")[0].strip()
+    if not clean:
+        return format_snap_usage_html(), None
+    rc = build_redis_client()
+    if rc is None:
+        return "Redis временно недоступен.", None
+    prices = _load_dict(rc, "market:moex:prices")
+    levels = _load_dict(rc, "market:moex:levels")
+    matched = next(
+        (k for k in sorted(prices) if k.split("_")[0] == clean or (len(clean) == 2 and k.startswith(clean))),
+        "",
+    )
+    if not matched:
+        return f"Не найдена актуальная цена для <code>{clean}</code>.", None
+    resolved = matched.split("_")[0]
+    p_rec = prices.get(matched) or {}
+    l_rec = levels.get(matched) or {}
+    last_px = float(p_rec.get("last") or 0.0)
+    if last_px <= 0:
+        return f"Не найдена актуальная цена для <code>{resolved}</code>.", None
+
+    regime = RedisMarketRegimeStore(rc).load_regime()
+    profile = RedisTraderProfileStore(rc).load()
+    alerts = RedisPriceAlertStore(rc).load()
+    cls = matched.split("_")[1] if "_" in matched else ""
+    sector = "Фьючерсы" if cls == "SPBFUT" else SECTOR_MAP.get(resolved, "IT и ритейл")
+
+    pos = next((p for p in profile.positions if p.ticker == resolved or p.ticker == clean), None)
+    pos_pnl = None
+    if pos is not None and pos.entry_price > 0:
+        pos_pnl = ((last_px - pos.entry_price) / pos.entry_price) * 100.0 * (1.0 if pos.side == "long" else -1.0)
+
+    a_sums = tuple(
+        (f"≥{a.target_price:g}" if a.condition == "gt" and a.target_price is not None
+         else f"≤{a.target_price:g}" if a.condition == "lt" and a.target_price is not None
+         else a.condition.upper())
+        for a in alerts
+        if a.ticker == resolved or a.ticker == clean
+    )
+
+    news_items: list[tuple[str, str]] = []
+    try:
+        for c in RedisNewsHubStore(rc).recent_clusters(limit=25, min_impact=30):
+            if any(t.upper() == resolved or t.upper() == clean for t in (c.tickers or ())):
+                news_items.append((c.sentiment, c.title))
+            if len(news_items) >= 2:
+                break
+    except Exception:
+        pass
+
+    recent_sigs = tuple(fetch_recent_delivered_signals(limit=2, ticker=resolved))
+    snap = TickerSnapshotData(
+        ticker=resolved,
+        display_name=resolve_ticker_name_ru(resolved),
+        sector=sector,
+        last_price=last_px,
+        change_pct=float(p_rec.get("change_pct") or 0.0),
+        change_5m_pct=float(p_rec.get("change_5m_pct") or 0.0),
+        pdh=float(l_rec["pdh"]) if l_rec.get("pdh") else None,
+        pdl=float(l_rec["pdl"]) if l_rec.get("pdl") else None,
+        prev_close=float(l_rec["prev_close"]) if l_rec.get("prev_close") else None,
+        in_watchlist=(resolved in profile.watchlist or clean in profile.watchlist),
+        position_side=pos.side if pos else None,
+        position_entry=pos.entry_price if pos else None,
+        position_pnl_pct=pos_pnl,
+        alert_summaries=a_sums,
+        recent_news=tuple(news_items),
+        recent_signals=recent_sigs,
+        session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
+    )
+    return format_ticker_snapshot_html(snap), resolved

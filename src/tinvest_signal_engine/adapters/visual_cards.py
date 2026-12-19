@@ -885,3 +885,117 @@ def render_correlation_matrix_png(data) -> bytes:
         d.text((kx + 24, ky0 + 86), ksub, font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
+
+
+def render_sector_bars_png(data) -> bytes:
+    """Clean light fintech 1080x640 diverging sector performance bar chart PNG (/sectors)."""
+    from PIL import Image, ImageDraw
+
+    w, h = 1080, 640
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(38, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_name = _load_font(21, bold=True)
+    f_meta = _load_font(16)
+    f_val = _load_font(21, bold=True)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(28, bold=True)
+    f_kpi_sub = _load_font(17)
+
+    draw.text((40, 32), "Секторы MOEX", font=f_title, fill=_INK)
+    phase_ru = format_session_phase_ru(data.session_label)
+    pw = draw.textlength(phase_ru, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=(51, 65, 85, 255))
+
+    sub_parts = [f"Среднее изменение ({data.total_instruments} инстр.)"]
+    if data.updated_label:
+        sub_parts.append(data.updated_label)
+    draw.text((40, 86), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
+
+    cx0, cy0, cx1, cy1 = 40, 128, w - 40, 476
+    _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
+    draw = ImageDraw.Draw(img)
+
+    bars = list(data.bars)
+    if bars:
+        label_right = cx0 + 230
+        plot_x0 = label_right + 18
+        plot_x1 = cx1 - 245
+        plot_w = plot_x1 - plot_x0
+        max_abs = max(max(abs(b.avg_change_pct) for b in bars), 0.25)
+
+        # Position 0% axis nicely inside plot area (handles all-negative / all-positive gracefully)
+        has_pos = any(b.avg_change_pct > 0.01 for b in bars)
+        has_neg = any(b.avg_change_pct < -0.01 for b in bars)
+        if has_pos and has_neg:
+            zero_x = plot_x0 + plot_w * 0.5
+            half_span = plot_w * 0.46
+        elif has_pos:
+            zero_x = plot_x0 + 6
+            half_span = plot_w * 0.94
+        else:
+            zero_x = plot_x1 - 6
+            half_span = plot_w * 0.94
+
+        row_h = (cy1 - cy0 - 52) / max(len(bars), 1)
+        bar_h = min(36, int(row_h * 0.62))
+
+        # Vertical 0% axis
+        draw.line([(zero_x, cy0 + 24), (zero_x, cy1 - 24)], fill=(148, 163, 184, 210), width=2)
+
+        for i, b in enumerate(bars):
+            cy = cy0 + 26 + i * row_h + row_h / 2
+            # Left sector name + breadth
+            draw.text((cx0 + 28, cy - 22), b.name, font=f_name, fill=_INK)
+            draw.text((cx0 + 28, cy + 4), f"▲{b.advancing} / ▼{b.declining} ({b.total})", font=f_meta, fill=_SUBTLE)
+
+            # Horizontal diverging bar
+            frac = min(1.0, abs(b.avg_change_pct) / max_abs)
+            blen = max(6.0, frac * half_span)
+            is_pos = b.avg_change_pct >= 0
+            bar_col = (*_GREEN, 255) if is_pos else (239, 68, 68, 255)
+            bx0 = zero_x if is_pos else zero_x - blen
+            bx1 = zero_x + blen if is_pos else zero_x
+            draw.rounded_rectangle([int(bx0), int(cy - bar_h / 2), int(bx1), int(cy + bar_h / 2)], radius=10, fill=bar_col)
+
+            # Right % + top mover
+            val_txt = f"{b.avg_change_pct:+.2f}%"
+            val_col = (*(_GREEN_DARK if is_pos else _RED_DARK), 255)
+            draw.text((plot_x1 + 20, cy - 21), val_txt, font=f_val, fill=val_col)
+            draw.text((plot_x1 + 20, cy + 5), f"{b.leader_ticker} {b.leader_pct:+.2f}%", font=f_meta, fill=_MUTED)
+
+    # Bottom 2 KPI cards
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    ky0, ky1 = 498, 612
+    best = bars[0] if bars else None
+    worst = bars[-1] if bars else None
+    kpis = (
+        (
+            "Сектор-лидер",
+            best.name if best else "—",
+            f"{best.avg_change_pct:+.2f}% · {best.leader_ticker} ({best.leader_pct:+.2f}%)" if best else "",
+            (*(_GREEN_DARK if best and best.avg_change_pct >= 0 else _RED_DARK), 255),
+        ),
+        (
+            "Под давлением",
+            worst.name if worst else "—",
+            f"{worst.avg_change_pct:+.2f}% · {worst.leader_ticker} ({worst.leader_pct:+.2f}%)" if worst else "",
+            (*(_RED_DARK if worst and worst.avg_change_pct < 0 else _INK[:3]), 255),
+        ),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 82), ksub, font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)
