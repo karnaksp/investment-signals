@@ -13,6 +13,8 @@ MOEX_RV_SIGNAL_TYPES: frozenset[str] = frozenset(
         "dual_class_spread_dislocation_long_pref",
         "sector_leader_follower_lag_long",
         "sector_leader_follower_lag_short",
+        "cross_asset_catchup_long",
+        "cross_asset_catchup_short",
     }
 )
 
@@ -20,6 +22,24 @@ DUAL_CLASS_PAIRS: tuple[tuple[str, str], ...] = (
     ("SBER", "SBERP"),
     ("TATN", "TATNP"),
     ("SNGS", "SNGSP"),
+)
+
+SECTOR_LEADER_PAIRS: tuple[tuple[str, str], ...] = (
+    ("SBER_TQBR", "VTBR_TQBR"),
+    ("SBER_TQBR", "T_TQBR"),
+    ("LKOH_TQBR", "ROSN_TQBR"),
+    ("LKOH_TQBR", "TATN_TQBR"),
+    ("LKOH_TQBR", "NVTK_TQBR"),
+    ("CHMF_TQBR", "MAGN_TQBR"),
+)
+
+CROSS_ASSET_CATCHUP_PAIRS: tuple[tuple[str, str], ...] = (
+    ("GDH7_SPBFUT", "PLZL_TQBR"),
+    ("GDZ6_SPBFUT", "PLZL_TQBR"),
+    ("SIH7_SPBFUT", "SNGSP_TQBR"),
+    ("SIZ6_SPBFUT", "SNGSP_TQBR"),
+    ("CRH7_SPBFUT", "LKOH_TQBR"),
+    ("CRZ6_SPBFUT", "LKOH_TQBR"),
 )
 
 
@@ -120,6 +140,57 @@ def detect_sector_leader_follower_lag(
     if leader_move_bps < 0 and lag <= -min_lag_bps and follower_move_bps >= leader_move_bps * 0.35:
         return SectorLeadLagSignal(
             signal_type="sector_leader_follower_lag_short",
+            leader_ticker=leader_ticker,
+            follower_ticker=follower_ticker,
+            leader_move_bps=round(leader_move_bps, 2),
+            follower_move_bps=round(follower_move_bps, 2),
+            lag_bps=round(lag, 2),
+        )
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class CrossAssetCatchupSignal:
+    signal_type: Literal[
+        "cross_asset_catchup_long",
+        "cross_asset_catchup_short",
+    ]
+    leader_ticker: str
+    follower_ticker: str
+    leader_move_bps: float
+    follower_move_bps: float
+    lag_bps: float
+
+
+def detect_cross_asset_catchup(
+    *,
+    leader_ticker: str,
+    follower_ticker: str,
+    leader_move_bps: float,
+    follower_move_bps: float,
+    leader_volume_ratio: float,
+    min_leader_move_bps: float = 35.0,
+    min_volume_ratio: float = 1.4,
+    min_lag_bps: float = 25.0,
+) -> CrossAssetCatchupSignal | None:
+    """Detect MOEX equity lagging a sharp move in metals or FX futures."""
+    if leader_volume_ratio < min_volume_ratio:
+        return None
+    if abs(leader_move_bps) < min_leader_move_bps:
+        return None
+    lag = leader_move_bps - follower_move_bps
+    if leader_move_bps > 0 and lag >= min_lag_bps and follower_move_bps <= leader_move_bps * 0.35:
+        return CrossAssetCatchupSignal(
+            signal_type="cross_asset_catchup_long",
+            leader_ticker=leader_ticker,
+            follower_ticker=follower_ticker,
+            leader_move_bps=round(leader_move_bps, 2),
+            follower_move_bps=round(follower_move_bps, 2),
+            lag_bps=round(lag, 2),
+        )
+    if leader_move_bps < 0 and lag <= -min_lag_bps and follower_move_bps >= leader_move_bps * 0.35:
+        return CrossAssetCatchupSignal(
+            signal_type="cross_asset_catchup_short",
             leader_ticker=leader_ticker,
             follower_ticker=follower_ticker,
             leader_move_bps=round(leader_move_bps, 2),

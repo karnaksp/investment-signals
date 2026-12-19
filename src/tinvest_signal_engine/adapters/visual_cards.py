@@ -2773,6 +2773,10 @@ _SHADOW_DETECTOR_LABELS_RU: dict[str, str] = {
     "morning_open_gap_play_short": "Гэп открытия MOEX (шорт)",
     "morning_gap_continuation_long": "Продолжение гэпа (лонг)",
     "morning_gap_continuation_short": "Продолжение гэпа (шорт)",
+    "sector_leader_follower_lag_long": "Лидер/ведомый сектора (лонг)",
+    "sector_leader_follower_lag_short": "Лидер/ведомый сектора (шорт)",
+    "cross_asset_catchup_long": "Догон металлы/FX → акции (лонг)",
+    "cross_asset_catchup_short": "Догон металлы/FX → акции (шорт)",
 }
 
 
@@ -2792,7 +2796,7 @@ def render_shadow_lab_png(
         pri = 0 if st in {"CANDIDATE", "READY_FOR_REVIEW", "PROMOTE"} else (1 if st == "SHADOW" else 2)
         return (pri, -float(row.get("avg_return_bps") or 0.0))
 
-    items = sorted(raw_dets, key=_gate_rank)[:12]
+    items = sorted(raw_dets, key=_gate_rank)[:16]
     window_days = int(payload.get("window_days") or 14)
     scanned = int(payload.get("instruments_scanned") or 0)
 

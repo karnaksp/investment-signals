@@ -1335,3 +1335,20 @@ def test_stage175_health_9_feeds_and_shadow_12_detectors() -> None:
     }
     s_png = render_shadow_lab_png(payload, updated_label="18:45 МСК")
     assert s_png.startswith(PNG_MAGIC) and len(s_png) > 12_000
+
+
+def test_stage179_mini_brent_bm_priority_in_parity_and_divergence() -> None:
+    from types import SimpleNamespace
+    from tinvest_signal_engine.domain.chart_models import build_parity_chart_data
+    from tinvest_signal_engine.domain.divergence_radar import scan_market_divergences
+
+    quotes = (SimpleNamespace(symbol="BZ=F", change_pct=-2.0),)
+    prices = {
+        "BMF7_SPBFUT": {"last": 71.5, "change_pct": -0.5},
+        "LKOH_TQBR": {"last": 7000.0, "change_pct": -0.3},
+    }
+    parity = build_parity_chart_data(quotes, prices)
+    assert parity is not None and parity.items[0].moex_ticker == "BMF7"
+
+    div = scan_market_divergences(quotes, prices)
+    assert div.global_moex and "BMF7" in div.global_moex[0].pair_label

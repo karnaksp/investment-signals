@@ -27,7 +27,7 @@ class DivergenceRadarSnapshot:
 _GLOBAL_MOEX_PAIRS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("GC=F", "Золото", ("GD", "PLZL")),
     ("SI=F", "Серебро", ("SV",)),
-    ("BZ=F", "Brent", ("BR", "LKOH", "ROSN")),
+    ("BZ=F", "Brent", ("BR", "BM", "LKOH", "ROSN")),
     ("NG=F", "Газ NG", ("NG",)),
     ("PL=F", "Платина", ("PT",)),
     ("PA=F", "Палладий", ("PD", "GMKN")),

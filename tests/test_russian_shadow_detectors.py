@@ -217,6 +217,60 @@ def test_stage176_clearing_momentum_and_morning_gap_continuation() -> None:
     )
 
 
+def test_stage180_sector_leader_and_cross_asset_catchup() -> None:
+    from tinvest_signal_engine.domain.indicators.moex_relative_value import (
+        detect_cross_asset_catchup,
+        detect_sector_leader_follower_lag,
+    )
+
+    sl_long = detect_sector_leader_follower_lag(
+        leader_ticker="SBER_TQBR",
+        follower_ticker="VTBR_TQBR",
+        leader_move_bps=60.0,
+        follower_move_bps=10.0,
+        leader_volume_ratio=2.0,
+    )
+    assert sl_long is not None and sl_long.signal_type == "sector_leader_follower_lag_long"
+
+    sl_short = detect_sector_leader_follower_lag(
+        leader_ticker="LKOH_TQBR",
+        follower_ticker="ROSN_TQBR",
+        leader_move_bps=-55.0,
+        follower_move_bps=-5.0,
+        leader_volume_ratio=1.8,
+    )
+    assert sl_short is not None and sl_short.signal_type == "sector_leader_follower_lag_short"
+
+    assert (
+        detect_sector_leader_follower_lag(
+            leader_ticker="SBER_TQBR",
+            follower_ticker="VTBR_TQBR",
+            leader_move_bps=60.0,
+            follower_move_bps=10.0,
+            leader_volume_ratio=1.1,
+        )
+        is None
+    )
+
+    ca_long = detect_cross_asset_catchup(
+        leader_ticker="GDH7_SPBFUT",
+        follower_ticker="PLZL_TQBR",
+        leader_move_bps=50.0,
+        follower_move_bps=8.0,
+        leader_volume_ratio=1.6,
+    )
+    assert ca_long is not None and ca_long.signal_type == "cross_asset_catchup_long"
+
+    ca_short = detect_cross_asset_catchup(
+        leader_ticker="SIH7_SPBFUT",
+        follower_ticker="SNGSP_TQBR",
+        leader_move_bps=-45.0,
+        follower_move_bps=-4.0,
+        leader_volume_ratio=1.5,
+    )
+    assert ca_short is not None and ca_short.signal_type == "cross_asset_catchup_short"
+
+
 def test_refresh_moex_caches_proactively_renews_levels_before_ttl_expiry(monkeypatch) -> None:
     import json
     from tinvest_signal_engine.services import shadow_evaluator as se

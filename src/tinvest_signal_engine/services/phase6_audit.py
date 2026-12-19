@@ -17,8 +17,12 @@ from tinvest_signal_engine.adapters.redis_llm_budget import RedisLlmBudgetStore
 from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
 from tinvest_signal_engine.config import load_secret
 from tinvest_signal_engine.domain.indicators.moex_relative_value import (
+    CROSS_ASSET_CATCHUP_PAIRS,
     DUAL_CLASS_PAIRS,
+    SECTOR_LEADER_PAIRS,
+    detect_cross_asset_catchup,
     detect_dual_class_spread_dislocation,
+    detect_sector_leader_follower_lag,
 )
 from tinvest_signal_engine.domain.indicators.moex_session_patterns import (
     detect_clearing_momentum_continuation,
@@ -88,10 +92,13 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
     rows = _ch_query(sql)
     by_inst: dict[str, list[dict[str, Any]]] = defaultdict(list)
     by_inst_time: dict[str, dict[str, float]] = defaultdict(dict)
+    by_inst_vol: dict[str, dict[str, float]] = defaultdict(dict)
     for row in rows:
         inst = str(row["instrument_id"]).upper()
         by_inst[inst].append(row)
-        by_inst_time[inst][str(row["bar_at"])] = float(row["c"])
+        t_str = str(row["bar_at"])
+        by_inst_time[inst][t_str] = float(row["c"])
+        by_inst_vol[inst][t_str] = float(row["v"])
 
     stats: dict[str, list[float]] = defaultdict(list)
 
@@ -178,6 +185,42 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
             spread_ret_bps = ((r_fwd - r_now) / r_now) * 10_000.0
             signed = -spread_ret_bps if sig.signal_type.endswith("_pref") else spread_ret_bps
             stats[sig.signal_type].append(signed)
+
+    # 3. Sector leader-follower & 4. Metals/FX cross-asset catch-up
+    for pairs, detector_fn in (
+        (SECTOR_LEADER_PAIRS, detect_sector_leader_follower_lag),
+        (CROSS_ASSET_CATCHUP_PAIRS, detect_cross_asset_catchup),
+    ):
+        for leader_key, follower_key in pairs:
+            l_map = by_inst_time.get(leader_key) or {}
+            f_map = by_inst_time.get(follower_key) or {}
+            lv_map = by_inst_vol.get(leader_key) or {}
+            times = sorted(set(l_map) & set(f_map))
+            if len(times) < 24:
+                continue
+            for idx in range(12, len(times) - 6):
+                t_prev, t_now, t_fwd = times[idx - 6], times[idx], times[idx + 6]
+                lp0, lp1 = l_map[t_prev], l_map[t_now]
+                fp0, fp1, fp_fwd = f_map[t_prev], f_map[t_now], f_map[t_fwd]
+                if lp0 <= 0 or fp0 <= 0 or fp1 <= 0 or fp_fwd <= 0:
+                    continue
+                l_move_bps = ((lp1 - lp0) / lp0) * 10_000.0
+                f_move_bps = ((fp1 - fp0) / fp0) * 10_000.0
+                prev_vols = [lv_map.get(times[j], 0.0) for j in range(idx - 12, idx)]
+                avg_vol = sum(prev_vols) / len(prev_vols) if prev_vols else 0.0
+                vol_ratio = (lv_map.get(t_now, 0.0) / avg_vol) if avg_vol > 0 else 1.0
+                sig = detector_fn(
+                    leader_ticker=leader_key,
+                    follower_ticker=follower_key,
+                    leader_move_bps=l_move_bps,
+                    follower_move_bps=f_move_bps,
+                    leader_volume_ratio=vol_ratio,
+                )
+                if sig is None:
+                    continue
+                f_ret_bps = ((fp_fwd - fp1) / fp1) * 10_000.0
+                signed = f_ret_bps if sig.signal_type.endswith("_long") else -f_ret_bps
+                stats[sig.signal_type].append(signed)
 
     detectors = []
     for sig_type, rets in sorted(stats.items()):

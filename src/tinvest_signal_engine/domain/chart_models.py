@@ -720,7 +720,7 @@ class ParityChartData:
 _PARITY_PAIRS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("GC=F", "Золото", ("GD", "PLZL")),
     ("SI=F", "Серебро", ("SV",)),
-    ("BZ=F", "Нефть Brent", ("BR", "LKOH", "ROSN")),
+    ("BZ=F", "Нефть Brent", ("BR", "BM", "LKOH", "ROSN")),
     ("NG=F", "Природный газ", ("NG",)),
     ("PL=F", "Платина", ("PT",)),
     ("PA=F", "Палладий", ("PD", "GMKN")),
