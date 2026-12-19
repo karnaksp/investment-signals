@@ -3319,3 +3319,33 @@ def build_rating_leaderboard_card() -> tuple[bytes, str, dict[str, object] | Non
         ("☰ Меню", "nav:menu"),
     ])
     return png, caption, kb
+
+
+def build_alerts_board_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech active price alerts proximity board PNG card (/alert)."""
+    from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
+    from tinvest_signal_engine.adapters.visual_cards import render_alerts_board_png
+    from tinvest_signal_engine.domain.price_alerts import MAX_ALERTS
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_alert_list_keyboard,
+        build_secondary_menu_keyboard,
+    )
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    alerts = RedisPriceAlertStore(rc).load()
+    if not alerts:
+        return None
+    moex_prices = _load_dict(rc, "market:moex:prices")
+    moex_levels = _load_dict(rc, "market:moex:levels")
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_alerts_board_png(
+        alerts,
+        moex_prices=moex_prices,
+        moex_levels=moex_levels,
+        updated_label=now_msk,
+    )
+    caption = f"🔔 <b>Активные алерты ({len(alerts)}/{MAX_ALERTS})</b> · удалить: <code>/alert del ID</code> или кнопкой ниже"
+    kb = build_alert_list_keyboard(alerts) or build_secondary_menu_keyboard()
+    return png, caption, kb

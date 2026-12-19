@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tinvest_signal_engine.adapters.visual_cards import (
+    render_alerts_board_png,
     render_atr_plan_png,
     render_avg_entry_png,
     render_basis_card_png,
@@ -1218,3 +1219,28 @@ def test_render_personal_digest_png() -> None:
         pulse_mood="",
     )
     assert render_personal_digest_png(empty_data, updated_label="17:50 МСК").startswith(PNG_MAGIC)
+
+
+def test_render_alerts_board_png() -> None:
+    from tinvest_signal_engine.domain.price_alerts import PriceAlert
+
+    alerts = (
+        PriceAlert("a1", "SBER", "gt", 272.0, "c", None, ""),
+        PriceAlert("a2", "GAZP", "lt", 90.0, "c", None, ""),  # triggered
+        PriceAlert("a3", "GDH7", "pdh", None, "c", None, ""),
+        PriceAlert("a4", "PLZL", "pdl", None, "c", None, ""),
+        PriceAlert("a5", "MISS", "gt", 100.0, "c", None, ""),
+    )
+    prices = {
+        "SBER_TQBR": {"last": 270.3},
+        "GAZP_TQBR": {"last": 89.8},
+        "GDH7_SPBFUT": {"last": 3746.0},
+        "PLZL_TQBR": {"last": 821.5},
+    }
+    levels = {
+        "GDH7_SPBFUT": {"pdh": 3775.0, "pdl": 3719.0},
+        "PLZL_TQBR": {"pdh": 840.0, "pdl": 815.0},
+    }
+    png = render_alerts_board_png(alerts, moex_prices=prices, moex_levels=levels, updated_label="17:55 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+    assert render_alerts_board_png((), moex_prices=prices, moex_levels=levels, updated_label="17:55 МСК").startswith(PNG_MAGIC)

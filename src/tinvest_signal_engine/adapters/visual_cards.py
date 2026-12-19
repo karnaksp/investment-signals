@@ -7999,7 +7999,8 @@ def render_personal_digest_png(
     f_time = _load_font(13)
 
     draw.text((40, 28), "Личный брифинг MOEX", font=f_title, fill=_INK)
-    p_txt = _clamp_text(draw, phase_ru, f_pill, 300)
+    short_phase = phase_ru.split("(", 1)[0].strip() if (len(phase_ru) > 24 and "(" in phase_ru) else phase_ru
+    p_txt = _clamp_text(draw, short_phase, f_pill, 320)
     pw = draw.textlength(p_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 26
@@ -8023,7 +8024,9 @@ def render_personal_digest_png(
         p_val, p_col = "—", _MUTED
 
     if breadth_line and " · " in breadth_line:
-        br_main, br_sub = breadth_line.split(" · ", 1)
+        br_parts = breadth_line.split(" · ")
+        br_main = br_parts[0]
+        br_sub = br_parts[1] if len(br_parts) >= 2 else "Ширина рынка MOEX"
     else:
         br_main, br_sub = (breadth_line or "—"), "Ширина рынка MOEX"
 
@@ -8131,5 +8134,174 @@ def render_personal_digest_png(
         img.alpha_composite(ov)
         d = ImageDraw.Draw(img)
         d.text((74, wy0 + 26), _clamp_text(d, warn_clean, f_warn, 940), font=f_warn, fill=(*_RED_DARK, 255))
+
+    return _to_png_bytes(img)
+
+
+def render_alerts_board_png(
+    alerts: Sequence[object],
+    *,
+    moex_prices: Mapping[str, Mapping[str, float]],
+    moex_levels: Mapping[str, Mapping[str, float]],
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech active price alerts proximity board PNG (/alert)."""
+    from PIL import Image, ImageDraw
+    from tinvest_signal_engine.domain.price_alerts import MAX_ALERTS, evaluate_alert_trigger
+
+    eval_rows: list[tuple[float, bool, object, float | None, float | None]] = []
+    for a in alerts:
+        trig, cur_px, ref_lvl = evaluate_alert_trigger(
+            a,  # type: ignore[arg-type]
+            moex_prices=moex_prices,
+            moex_levels=moex_levels,
+        )
+        if trig:
+            sort_dist = -1.0
+        elif cur_px and ref_lvl and cur_px > 0 and ref_lvl > 0:
+            sort_dist = abs(ref_lvl - cur_px) / cur_px * 100.0
+        else:
+            sort_dist = 9999.0
+        eval_rows.append((sort_dist, trig, a, cur_px, ref_lvl))
+
+    eval_rows.sort(key=lambda x: x[0])
+    shown = eval_rows[:8]
+    n_rows = len(shown)
+    row_h = 66
+    cy0 = 116
+    cy1 = max(270, cy0 + 28 + max(1, n_rows) * row_h)
+    ky0 = cy1 + 18
+    ky1 = ky0 + 114
+    w, h = 1080, ky1 + 30
+
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(16, bold=True)
+    f_sub = _load_font(18)
+    f_cond = _load_font(13, bold=True)
+    f_tkr = _load_font(19, bold=True)
+    f_meta = _load_font(14)
+    f_stat = _load_font(15, bold=True)
+    f_kpi_lbl = _load_font(16)
+    f_kpi_val = _load_font(24, bold=True)
+    f_kpi_sub = _load_font(14)
+    f_time = _load_font(13)
+
+    draw.text((40, 28), "Активные ценовые алерты", font=f_title, fill=_INK)
+    cnt_txt = f"{len(alerts)} / {MAX_ALERTS}"
+    pw = draw.textlength(cnt_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(239, 246, 255, 255))
+    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=(29, 78, 216, 255))
+    if updated_label:
+        uw = draw.textlength(updated_label, font=f_time)
+        draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
+
+    draw.text((40, 76), "Дистанция до срабатывания по ценам MOEX и уровням PDH/PDL", font=f_sub, fill=_MUTED)
+
+    _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
+    d = ImageDraw.Draw(img)
+
+    n_hot = 0
+    if not shown:
+        msg = "Активных алертов нет — добавьте /alert SBER > 280"
+        mw = d.textlength(msg, font=f_sub)
+        d.text(((w - mw) / 2, (cy0 + cy1) / 2 - 10), msg, font=f_sub, fill=_MUTED)
+    else:
+        bar_x0, bar_x1 = 536, 840
+        bar_w = bar_x1 - bar_x0
+        for i, (dist_pct, trig, a, cur_px, ref_lvl) in enumerate(shown):
+            ry = cy0 + 14 + i * row_h
+            ry_mid = ry + row_h // 2
+            if i > 0:
+                d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
+
+            cond = str(getattr(a, "condition", "")).lower()
+            tp = getattr(a, "target_price", None)
+            if cond == "gt" and tp is not None:
+                c_txt, c_bg, c_fg = f"≥ {float(tp):g}", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+            elif cond == "lt" and tp is not None:
+                c_txt, c_bg, c_fg = f"≤ {float(tp):g}", (254, 242, 242, 255), (*_RED_DARK, 255)
+            elif cond == "pdh":
+                c_txt, c_bg, c_fg = "Пробой PDH", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+            else:
+                c_txt, c_bg, c_fg = "Пробой PDL", (254, 242, 242, 255), (*_RED_DARK, 255)
+            d.rounded_rectangle([68, ry_mid - 16, 182, ry_mid + 16], radius=10, fill=c_bg)
+            cw_c = d.textlength(c_txt, font=f_cond)
+            d.text((68 + (114 - cw_c) / 2, ry_mid - 8), c_txt, font=f_cond, fill=c_fg)
+
+            tkr = str(getattr(a, "ticker", "")).upper()
+            aid = str(getattr(a, "alert_id", ""))
+            d.text((198, ry_mid - 20), tkr, font=f_tkr, fill=_INK)
+            tw = d.textlength(tkr, font=f_tkr)
+            if aid:
+                d.text((198 + tw + 10, ry_mid - 16), f"#{aid}", font=f_meta, fill=_SUBTLE)
+
+            if cur_px is not None and ref_lvl is not None:
+                route = f"Сейчас {cur_px:g} → цель {ref_lvl:g}"
+            elif cur_px is not None:
+                route = f"Сейчас {cur_px:g} · ожидание уровня"
+            else:
+                route = "Ожидание котировки"
+            d.text((198, ry_mid + 5), _clamp_text(d, route, f_meta, 322), font=f_meta, fill=(71, 85, 105, 255))
+
+            has_dist = dist_pct < 9000.0
+            if trig or (has_dist and dist_pct <= 1.0):
+                n_hot += 1
+            d.rounded_rectangle([bar_x0, ry_mid - 8, bar_x1, ry_mid + 8], radius=6, fill=(226, 232, 240, 255))
+            if trig:
+                d.rounded_rectangle([bar_x0, ry_mid - 8, bar_x1, ry_mid + 8], radius=6, fill=(16, 185, 129, 255))
+                s_txt, s_bg, s_fg = "СРАБОТАЛ", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+            elif has_dist:
+                prox = max(0.06, min(1.0, 1.0 - dist_pct / 5.0))
+                fill_w = max(12, int(prox * bar_w))
+                b_col = (245, 158, 11, 255) if dist_pct <= 1.0 else (37, 99, 235, 255)
+                d.rounded_rectangle([bar_x0, ry_mid - 8, bar_x0 + fill_w, ry_mid + 8], radius=6, fill=b_col)
+                s_txt = f"ост. {dist_pct:.2f}%"
+                s_bg = (255, 251, 235, 255) if dist_pct <= 1.0 else (239, 246, 255, 255)
+                s_fg = (180, 83, 9, 255) if dist_pct <= 1.0 else (29, 78, 216, 255)
+            else:
+                s_txt, s_bg, s_fg = "—", (241, 245, 249, 255), _MUTED
+
+            sw = d.textlength(s_txt, font=f_stat)
+            rx1 = 1012
+            rx0 = rx1 - max(118, int(sw) + 26)
+            d.rounded_rectangle([rx0, ry_mid - 16, rx1, ry_mid + 16], radius=10, fill=s_bg)
+            d.text((rx0 + (rx1 - rx0 - sw) / 2, ry_mid - 9), s_txt, font=f_stat, fill=s_fg)
+
+    if eval_rows:
+        top_dist, top_trig, top_a, top_cur, top_ref = eval_rows[0]
+        top_tkr = str(getattr(top_a, "ticker", "")).upper()
+        if top_trig:
+            l_val, l_col = f"{top_tkr} · Сработал", (*_GREEN_DARK, 255)
+        elif top_dist < 9000.0:
+            l_val = f"{top_tkr} · ост. {top_dist:.2f}%"
+            l_col = (180, 83, 9, 255) if top_dist <= 1.0 else (29, 78, 216, 255)
+        else:
+            l_val, l_col = top_tkr, _MUTED
+        l_sub = (
+            f"Сейчас {top_cur:g} → цель {top_ref:g}"
+            if (top_cur is not None and top_ref is not None)
+            else "Ожидание котировки"
+        )
+    else:
+        l_val, l_sub, l_col = "—", "Добавьте /alert SBER > 280", _MUTED
+
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    kpis = (
+        ("Ближайший алерт", l_val, l_sub, l_col),
+        ("Покрытие алертов", f"{len(alerts)} из {MAX_ALERTS}", f"В пределах 1%: {n_hot} · Удалить: кнопки ниже", (29, 78, 216, 255)),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), _clamp_text(d, kval, f_kpi_val, kw - 48), font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)

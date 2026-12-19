@@ -752,13 +752,22 @@ def _handle_callback_query(
             return
         if target == "alert":
             from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
+            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
             from tinvest_signal_engine.domain.price_alerts import format_alert_list_html
             from tinvest_signal_engine.domain.telegram_callbacks import build_alert_list_keyboard
+            from tinvest_signal_engine.services.visual_card_service import build_alerts_board_card
 
             answer_callback_query(client, token, cb_id)
-            rc = build_redis_client()
-            al_items = RedisPriceAlertStore(rc).load() if rc is not None else ()
-            if msg_id is not None:
+            al_card = build_alerts_board_card()
+            if al_card is not None:
+                al_png, al_cap, al_kb = al_card
+                send_photo_bytes(
+                    client, token, chat_id=chat_id, png_bytes=al_png, caption=al_cap,
+                    message_thread_id=thread_id, reply_markup=al_kb,
+                )
+            elif msg_id is not None:
+                rc = build_redis_client()
+                al_items = RedisPriceAlertStore(rc).load() if rc is not None else ()
                 edit_message_text(
                     client, token, chat_id=chat_id, message_id=int(msg_id),
                     text=format_alert_list_html(al_items),
@@ -2966,17 +2975,28 @@ def run_telegram_listener(
 
                     if zero_token_cmd == "/alert":
                         from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
+                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.domain.price_alerts import apply_alert_command
                         from tinvest_signal_engine.domain.telegram_callbacks import build_alert_list_keyboard
                         from tinvest_signal_engine.services.market_pulse import build_redis_client as _brc
+                        from tinvest_signal_engine.services.visual_card_service import build_alerts_board_card
 
+                        _args = text.split(maxsplit=1)[1].strip() if len(text.split(maxsplit=1)) > 1 else ""
+                        if not _args:
+                            al_card = build_alerts_board_card()
+                            if al_card is not None:
+                                al_png, al_cap, al_kb = al_card
+                                send_photo_bytes(
+                                    client, token, chat_id=chat_id, png_bytes=al_png, caption=al_cap,
+                                    reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=al_kb,
+                                )
+                                continue
                         _rc = _brc()
                         _alert_kb = None
                         if _rc is None:
                             alert_msg = "Redis временно недоступен."
                         else:
                             _astore = RedisPriceAlertStore(_rc)
-                            _args = text.split(maxsplit=1)[1].strip() if len(text.split(maxsplit=1)) > 1 else ""
                             _cur = _astore.load()
                             _upd, alert_msg = apply_alert_command(
                                 _cur, _args, chat_id=str(chat_id), thread_id=thread_id
@@ -3014,16 +3034,6 @@ def run_telegram_listener(
                             z_payload["message_thread_id"] = thread_id
                         if zero_token_cmd == "/menu":
                             z_payload["reply_markup"] = build_main_menu_keyboard()
-                        elif zero_token_cmd in {"/market", "/metals", "/rub", "/levels", "/calendar"}:
-                            z_payload["reply_markup"] = build_compass_nav_keyboard(zero_token_cmd.lstrip("/"))
-                        elif zero_token_cmd == "/digest":
-                            from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
-
-                            z_payload["reply_markup"] = build_visual_cross_nav_keyboard([
-                                ("🫀 Пульс", "nav:pulse"),
-                                ("🚀 Пробои", "nav:breakouts"),
-                                ("📰 Новости", "nav:news"),
-                            ])
                         send_command_reply(
                             client,
                             f"https://api.telegram.org/bot{token}/sendMessage",
