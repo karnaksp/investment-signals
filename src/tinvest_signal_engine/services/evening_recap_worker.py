@@ -77,9 +77,6 @@ def build_evening_recap_payload(
     date_label: str = "",
 ) -> tuple[bytes | None, str]:
     """Pure assembly helper returning (heatmap_png_or_None, caption_html)."""
-    hm = build_sector_heatmap(prices, session_label="Итоги дня MOEX") if prices else None
-    png = render_moex_heatmap_png(hm) if hm is not None and hm.total_instruments > 0 else None
-
     if date_label:
         try:
             ref_day = datetime.strptime(date_label.strip(), "%d.%m.%Y").date()
@@ -88,7 +85,13 @@ def build_evening_recap_payload(
     else:
         ref_day = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
     day = date_label or ref_day.strftime("%d.%m.%Y")
-    lines = [f"<b>🌙 Итоги основной сессии · {day}</b>"]
+    is_weekend = ref_day.weekday() in (5, 6)
+    hm_label = "Итоги выходной сессии MOEX" if is_weekend else "Итоги дня MOEX"
+    hm = build_sector_heatmap(prices, session_label=hm_label) if prices else None
+    png = render_moex_heatmap_png(hm) if hm is not None and hm.total_instruments > 0 else None
+
+    header_title = "Итоги выходной сессии" if is_weekend else "Итоги основной сессии"
+    lines = [f"<b>🌙 {header_title} · {day}</b>"]
     if hm is not None:
         gainers = ", ".join(f"{t.ticker} ({t.change_pct:+.1f}%)" for t in hm.top_gainers)
         losers = ", ".join(f"{t.ticker} ({t.change_pct:+.1f}%)" for t in hm.top_losers)

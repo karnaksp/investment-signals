@@ -235,6 +235,39 @@ def lookup_moex_record(
     return None
 
 
+def filter_front_month_forts_prices(
+    moex_prices: Mapping[str, _T],
+    *,
+    today: date | None = None,
+) -> dict[str, _T]:
+    """Keep all non-FORTS entries plus only the single nearest active front-month contract per root."""
+    ref_day = today or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
+    result: dict[str, _T] = {}
+    forts_by_root: dict[str, list[tuple[tuple[bool, tuple[int, int], str], str]]] = {}
+
+    for key, val in moex_prices.items():
+        ku = key.upper()
+        if ku.endswith("_SPBFUT"):
+            sym = ku.split("_", 1)[0]
+            if len(sym) == 4 and sym[2] in _MONTH_ORDER and sym[3].isdigit():
+                root = sym[:2]
+                sort_key = (
+                    is_expired_quarterly_forts_contract(ku, today=ref_day),
+                    _contract_expiry_key(sym, ref_day=ref_day),
+                    key,
+                )
+                forts_by_root.setdefault(root, []).append((sort_key, key))
+                continue
+        result[key] = val
+
+    for items in forts_by_root.values():
+        items.sort(key=lambda item: item[0])
+        best_key = items[0][1]
+        result[best_key] = moex_prices[best_key]
+
+    return result
+
+
 @dataclass(frozen=True, slots=True)
 class FuturesExpirationItem:
     quarter_code: str

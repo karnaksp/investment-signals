@@ -3487,7 +3487,14 @@ def build_watchlist_board_card() -> tuple[bytes, str, dict[str, object] | None] 
         moex_levels=moex_levels,
         updated_label=now_msk,
     )
-    caption = f"★ <b>Избранное</b> · {len(profile.watchlist)} бумаг · изменить: <code>/watch SBER GD NG</code>"
+    n_watch = len(profile.watchlist)
+    if n_watch % 10 == 1 and n_watch % 100 != 11:
+        w_word = "бумага"
+    elif 2 <= n_watch % 10 <= 4 and not (12 <= n_watch % 100 <= 14):
+        w_word = "бумаги"
+    else:
+        w_word = "бумаг"
+    caption = f"★ <b>Избранное</b> · {n_watch} {w_word} · изменить: <code>/watch SBER GD NG</code>"
     kb = build_signals_quick_keyboard(list(profile.watchlist)[:5]) or build_visual_cross_nav_keyboard([
         ("🫀 Пульс", "nav:pulse"),
         ("🚀 Пробои", "nav:breakouts"),

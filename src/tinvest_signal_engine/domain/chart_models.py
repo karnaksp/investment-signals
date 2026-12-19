@@ -6,7 +6,10 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Mapping, Sequence
 
-from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
+from tinvest_signal_engine.domain.futures_expiration import (
+    filter_front_month_forts_prices,
+    lookup_moex_record,
+)
 
 _MONTHS_SHORT_RU: tuple[str, ...] = (
     "", "янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек",
@@ -192,6 +195,7 @@ def build_sector_heatmap(
     max_per_sector: int = 8,
 ) -> SectorHeatmapData:
     """Group live market:moex:prices into balanced sectors for mobile PNG rendering."""
+    filtered_prices = filter_front_month_forts_prices(moex_prices)
     grouped: dict[str, list[HeatmapTile]] = {
         "Финансы": [],
         "Нефтегаз": [],
@@ -203,7 +207,7 @@ def build_sector_heatmap(
     all_tiles: list[HeatmapTile] = []
     seen_base: set[str] = set()
 
-    for inst, rec in sorted(moex_prices.items()):
+    for inst, rec in sorted(filtered_prices.items()):
         last = float(rec.get("last") or 0.0)
         if last <= 0:
             continue
@@ -631,9 +635,10 @@ def build_sector_performance(
     updated_label: str = "",
 ) -> SectorPerformanceData | None:
     """Aggregate live market:moex:prices into sorted sector performance bars."""
+    filtered_prices = filter_front_month_forts_prices(moex_prices)
     grouped: dict[str, list[tuple[str, float]]] = {}
     seen: set[str] = set()
-    for inst, rec in sorted(moex_prices.items()):
+    for inst, rec in sorted(filtered_prices.items()):
         last = float(rec.get("last") or 0.0)
         if last <= 0:
             continue
@@ -695,9 +700,10 @@ def build_movers_chart_data(
     session_label: str = "MOEX",
     updated_label: str = "",
 ) -> MoversChartData | None:
+    filtered_prices = filter_front_month_forts_prices(moex_prices)
     tiles: list[HeatmapTile] = []
     seen: set[str] = set()
-    for inst, rec in sorted(moex_prices.items()):
+    for inst, rec in sorted(filtered_prices.items()):
         last = float(rec.get("last") or 0.0)
         if last <= 0:
             continue
@@ -1222,9 +1228,9 @@ def build_breadth_summary_data(
             continue
         pdh = _safe_float(payload.get("pdh"))
         pdl = _safe_float(payload.get("pdl"))
-        last_val = _safe_float(payload.get("last"))
+        last_val = last_by_base.get(base)
         if last_val is None or last_val <= 0:
-            last_val = last_by_base.get(base)
+            last_val = _safe_float(payload.get("last"))
         if pdh is None or pdl is None or last_val is None or pdh <= 0 or pdl <= 0 or last_val <= 0:
             continue
         seen_levels.add(base)

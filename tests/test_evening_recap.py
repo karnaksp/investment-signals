@@ -25,7 +25,7 @@ def test_build_evening_recap_payload_and_dagster_schedule() -> None:
         date_label="19.12.2026",
     )
     assert png is not None and png.startswith(b"\x89PNG\r\n\x1a\n")
-    assert "Итоги основной сессии" in caption
+    assert "Итоги выходной сессии" in caption
     assert "12" in caption
     assert "Alice (+2.40%)" in caption
     assert len(caption) <= 1024
