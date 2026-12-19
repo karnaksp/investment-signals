@@ -2757,3 +2757,291 @@ def render_volatility_card_png(
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
+
+
+_SHADOW_DETECTOR_LABELS_RU: dict[str, str] = {
+    "evening_thin_dislocation_long": "Вечерний перекос (лонг)",
+    "evening_thin_dislocation_short": "Вечерний перекос (шорт)",
+    "dual_class_spread_dislocation_long_common": "Спред обычка/преф (обычка)",
+    "dual_class_spread_dislocation_long_pref": "Спред обычка/преф (преф)",
+    "clearing_trap_rebound_long": "Отбой после клиринга (лонг)",
+    "clearing_trap_rebound_short": "Отбой после клиринга (шорт)",
+    "morning_open_gap_play_long": "Гэп открытия MOEX (лонг)",
+    "morning_open_gap_play_short": "Гэп открытия MOEX (шорт)",
+}
+
+
+def render_shadow_lab_png(
+    payload: dict,
+    *,
+    session_label: str = "MOEX",
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech PNG dashboard for /shadow candidate detectors."""
+    from PIL import Image, ImageDraw
+
+    raw_dets = list(payload.get("detectors") or [])
+
+    def _gate_rank(row: dict) -> tuple[int, float]:
+        st = str(row.get("gate_status") or "SHADOW").upper()
+        pri = 0 if st in {"CANDIDATE", "READY_FOR_REVIEW", "PROMOTE"} else (1 if st == "SHADOW" else 2)
+        return (pri, -float(row.get("avg_return_bps") or 0.0))
+
+    items = sorted(raw_dets, key=_gate_rank)[:8]
+    window_days = int(payload.get("window_days") or 14)
+    scanned = int(payload.get("instruments_scanned") or 0)
+
+    row_h = 62
+    cx0, cy0, cx1 = 40, 130, 1040
+    cy1 = max(360, cy0 + 44 + len(items) * row_h + 26)
+    ky0 = cy1 + 22
+    ky1 = ky0 + 114
+    w, h = 1080, ky1 + 30
+
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_lbl = _load_font(17, bold=True)
+    f_cnt = _load_font(13)
+    f_pct = _load_font(17, bold=True)
+    f_badge = _load_font(12, bold=True)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(26, bold=True)
+    f_kpi_sub = _load_font(15)
+
+    draw.text((40, 32), "Shadow Lab · Детекторы РФ", font=f_title, fill=_INK)
+    badge_txt = updated_label or format_session_phase_ru(session_label)
+    pw = draw.textlength(badge_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+
+    draw.text(
+        (40, 86),
+        f"Окно {window_days} дн. · {scanned} инструментов · {len(raw_dets)} {_ru_plural(len(raw_dets), 'детектор', 'детектора', 'детекторов')}",
+        font=f_sub,
+        fill=_MUTED,
+    )
+
+    _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
+    draw = ImageDraw.Draw(img)
+
+    track_x0, track_x1 = 428, 748
+    track_w = track_x1 - track_x0
+    x_50 = track_x0 + track_w // 2
+    bar_h = 22
+
+    # Pass 1: dividers, labels, and light tracks
+    for i, row in enumerate(items):
+        ry_mid = cy0 + 44 + i * row_h + row_h // 2
+        if i > 0:
+            draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(241, 245, 249, 255), width=1)
+        st_name = str(row.get("signal_type") or "")
+        lbl_ru = _SHADOW_DETECTOR_LABELS_RU.get(st_name, st_name.replace("_", " ").capitalize())
+        n_val = int(row.get("n") or 0)
+        avg_bps = float(row.get("avg_return_bps") or 0.0)
+        draw.text((cx0 + 32, ry_mid - 20), _clamp_text(draw, lbl_ru, f_lbl, 336.0), font=f_lbl, fill=_INK)
+        draw.text((cx0 + 32, ry_mid + 4), f"n={n_val} · ср. {avg_bps:+.1f} б.п.", font=f_cnt, fill=_SUBTLE)
+        draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(241, 245, 249, 255))
+
+    # Dashed 50% benchmark behind solid fill bars
+    for dy in range(cy0 + 30, cy1 - 22, 14):
+        draw.line([(x_50, dy), (x_50, min(dy + 7, cy1 - 22))], fill=(148, 163, 184, 190), width=2)
+    lw50 = draw.textlength("50%", font=f_cnt)
+    draw.text((x_50 - lw50 / 2, cy0 + 10), "50%", font=f_cnt, fill=_SUBTLE)
+
+    # Pass 2: solid fill bars, win%, and status pill
+    for i, row in enumerate(items):
+        ry_mid = cy0 + 44 + i * row_h + row_h // 2
+        win = max(0.0, min(100.0, float(row.get("positive_rate_pct") or 0.0)))
+        if win >= 50.0:
+            col = (5, 150, 105, 255)
+            tcol = (*_GREEN_DARK, 255)
+        elif win >= 35.0:
+            col = (217, 119, 6, 255)
+            tcol = (180, 83, 9, 255)
+        else:
+            col = (220, 38, 38, 255)
+            tcol = (*_RED_DARK, 255)
+
+        fw = max(8, int((win / 100.0) * track_w)) if win > 0 else 0
+        if fw > 0:
+            draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x0 + fw, ry_mid + bar_h // 2], radius=8, fill=col)
+
+        draw.text((770, ry_mid - 11), f"{win:.0f}%", font=f_pct, fill=tcol)
+
+        gate = str(row.get("gate_status") or "SHADOW").upper()
+        if gate in {"CANDIDATE", "READY_FOR_REVIEW", "PROMOTE"}:
+            p_txt, p_bg, p_fg = "КАНДИДАТ", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+        elif gate in {"REJECTED", "FAIL"}:
+            p_txt, p_bg, p_fg = "ОТКЛОНЁН", (254, 242, 242, 255), (*_RED_DARK, 255)
+        else:
+            p_txt, p_bg, p_fg = "ТЕСТ", (255, 251, 235, 255), (180, 83, 9, 255)
+        stw = draw.textlength(p_txt, font=f_badge)
+        bx0 = 842
+        bx1 = bx0 + int(stw) + 22
+        draw.rounded_rectangle([bx0, ry_mid - 13, bx1, ry_mid + 13], radius=9, fill=p_bg)
+        draw.text((bx0 + 11, ry_mid - 7), p_txt, font=f_badge, fill=p_fg)
+
+    # Bottom 2 KPI cards
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    candidates = [r for r in raw_dets if str(r.get("gate_status") or "").upper() in {"CANDIDATE", "READY_FOR_REVIEW", "PROMOTE"}]
+    best_row = max(raw_dets, key=lambda r: float(r.get("avg_return_bps") or -9999.0)) if raw_dets else None
+    top_cand_sub = (
+        f"Топ: {_SHADOW_DETECTOR_LABELS_RU.get(str(candidates[0].get('signal_type') or ''), str(candidates[0].get('signal_type') or ''))} ({float(candidates[0].get('avg_return_bps') or 0.0):+.1f} б.п.)"
+        if candidates
+        else "Перевод только после подтверждения"
+    )
+    if best_row is not None:
+        b_name = _SHADOW_DETECTOR_LABELS_RU.get(str(best_row.get("signal_type") or ""), str(best_row.get("signal_type") or ""))
+        b_bps = float(best_row.get("avg_return_bps") or 0.0)
+        b_win = float(best_row.get("positive_rate_pct") or 0.0)
+        b_n = int(best_row.get("n") or 0)
+        b_val, b_sub, b_col = f"{b_bps:+.1f} б.п.", f"{b_name} · win {b_win:.0f}% (n={b_n})", ((*_GREEN_DARK, 255) if b_bps > 0 else (*_RED_DARK, 255))
+    else:
+        b_val, b_sub, b_col = "—", "", _INK
+
+    kpis = (
+        ("Кандидаты в канал", f"{len(candidates)} из {len(raw_dets)}", top_cand_sub, (*_GREEN_DARK, 255) if candidates else _INK),
+        ("Лучший средний доход", b_val, b_sub, b_col),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)
+
+
+def render_system_health_png(
+    data: dict,
+    *,
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech 1080x680 system health & LLM budget PNG (/health)."""
+    from PIL import Image, ImageDraw
+
+    w, h = 1080, 680
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(38, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_sec = _load_font(21, bold=True)
+    f_sec_r = _load_font(19, bold=True)
+    f_note = _load_font(15)
+    f_feed = _load_font(17, bold=True)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(26, bold=True)
+    f_kpi_sub = _load_font(15)
+
+    draw.text((40, 32), "Состояние системы", font=f_title, fill=_INK)
+    badge_txt = updated_label or "LIVE"
+    pw = draw.textlength(badge_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+
+    phase_ru = format_session_phase_ru(str(data.get("session_phase") or "MOEX"))
+    draw.text((40, 86), f"Фаза MOEX: {phase_ru} · Все подсистемы", font=f_sub, fill=_MUTED)
+
+    cx0, cy0, cx1, cy1 = 40, 130, w - 40, 514
+    _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
+    draw = ImageDraw.Draw(img)
+
+    bx0, bx1 = 76, 1004
+    # Section 1: LLM Budget
+    used = int(data.get("llm_used") or 0)
+    limit = max(1, int(data.get("llm_limit") or 150000))
+    remaining = max(0, limit - used)
+    util_pct = min(100.0, (used / limit) * 100.0)
+    bar_col = (5, 150, 105, 255) if util_pct < 70.0 else ((217, 119, 6, 255) if util_pct < 90.0 else (220, 38, 38, 255))
+
+    draw.text((bx0, 166), "Дневной бюджет LLM", font=f_sec, fill=_INK)
+    b_txt = f"{used:,} / {limit:,} ({util_pct:.1f}%)".replace(",", " ")
+    bw_t = draw.textlength(b_txt, font=f_sec_r)
+    draw.text((bx1 - bw_t, 168), b_txt, font=f_sec_r, fill=_MUTED)
+
+    draw.rounded_rectangle([bx0, 210, bx1, 244], radius=12, fill=(241, 245, 249, 255))
+    fw = max(12, int((bx1 - bx0) * (util_pct / 100.0))) if used > 0 else 0
+    if fw > 0:
+        draw.rounded_rectangle([bx0, 210, bx0 + fw, 244], radius=12, fill=bar_col)
+    rem_txt = f"Остаток на сегодня: {remaining:,} токенов · Команды меню и графики: 0 токенов".replace(",", " ")
+    draw.text((bx0, 260), rem_txt, font=f_note, fill=_SUBTLE)
+
+    # Divider
+    draw.line([(bx0, 304), (bx1, 304)], fill=(226, 232, 240, 255), width=2)
+
+    # Section 2: News Feeds 3x2 grid
+    feeds = dict(data.get("feed_health") or {})
+    feeds_ok = sum(1 for v in feeds.values() if str(v).startswith("ok"))
+    news_cnt = int(data.get("news_count") or 0)
+    draw.text((bx0, 326), "Новостные ленты РФ", font=f_sec, fill=_INK)
+    f_stat = f"{feeds_ok}/{len(feeds)} OK · {news_cnt} кластеров"
+    f_sw = draw.textlength(f_stat, font=f_sec_r)
+    draw.text((bx1 - f_sw, 328), f_stat, font=f_sec_r, fill=(*_GREEN_DARK, 255) if (feeds and feeds_ok == len(feeds)) else _MUTED)
+
+    feed_items = sorted(feeds.items())[:6]
+    pill_gap_x, pill_gap_y = 18, 16
+    pill_w = (bx1 - bx0 - 2 * pill_gap_x) // 3
+    pill_h = 52
+    for idx, (fname, fval) in enumerate(feed_items):
+        col_i = idx % 3
+        row_i = idx // 3
+        px = bx0 + col_i * (pill_w + pill_gap_x)
+        py = 374 + row_i * (pill_h + pill_gap_y)
+        is_ok = str(fval).startswith("ok")
+        p_bg = (236, 253, 245, 255) if is_ok else (254, 242, 242, 255)
+        dot_c = (5, 150, 105, 255) if is_ok else (220, 38, 38, 255)
+        txt_c = (*_GREEN_DARK, 255) if is_ok else (*_RED_DARK, 255)
+        draw.rounded_rectangle([px, py, px + pill_w, py + pill_h], radius=14, fill=p_bg)
+        draw.ellipse([px + 18, py + 19, px + 32, py + 33], fill=dot_c)
+        cnt_part = str(fval).split(":", 1)[1] if ":" in str(fval) else str(fval)
+        label_str = f"{fname} · {cnt_part}" if is_ok else f"{fname} · ERR"
+        draw.text((px + 44, py + 15), _clamp_text(draw, label_str, f_feed, pill_w - 58), font=f_feed, fill=txt_c)
+
+    # Bottom 2 KPI cards
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    ky0, ky1 = 536, 650
+    prices_cnt = int(data.get("prices_count") or 0)
+    levels_cnt = int(data.get("levels_count") or 0)
+    alerts_cnt = int(data.get("alerts_count") or 0)
+    notes_cnt = int(data.get("notes_count") or 0)
+    pos_cnt = int(data.get("positions_count") or 0)
+    cand_cnt = int(data.get("shadow_candidates") or 0)
+    det_cnt = int(data.get("shadow_detectors") or 0)
+
+    kpis = (
+        (
+            "Кэш рынка MOEX",
+            f"{prices_cnt} цен · {levels_cnt} ур.",
+            f"Алерты: {alerts_cnt} · Заметки: {notes_cnt} · Позиции: {pos_cnt}",
+            (29, 78, 216, 255),
+        ),
+        (
+            "Shadow Lab (14 дн.)",
+            f"{cand_cnt} {_ru_plural(cand_cnt, 'кандидат', 'кандидата', 'кандидатов')}",
+            f"Активных детекторов в аудите: {det_cnt}",
+            (*_GREEN_DARK, 255) if cand_cnt > 0 else _INK,
+        ),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)

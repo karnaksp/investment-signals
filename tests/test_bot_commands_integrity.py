@@ -356,3 +356,17 @@ def test_all_inline_keyboards_round_trip_valid_callbacks() -> None:
                 raw_cb = str(btn["callback_data"])
                 assert len(raw_cb.encode("utf-8")) <= 64, f"callback_data >64B: {raw_cb!r}"
                 assert parse_callback_data(raw_cb) is not None, f"Unparseable callback_data: {raw_cb!r}"
+
+
+def test_news_command_ranks_financial_news_above_generic_tass() -> None:
+    from types import SimpleNamespace
+
+    clusters = [
+        SimpleNamespace(title="Общая новость ТАСС", sources=("TASS",), tickers=(), sentiment="NEUTRAL", impact_score=40),
+        SimpleNamespace(title="Пошлина на сталь RUAL", sources=("Finam",), tickers=("RUAL",), sentiment="NEGATIVE", impact_score=45),
+        SimpleNamespace(title="Танкеры в Ормузском проливе", sources=("Interfax",), tickers=("BR",), sentiment="NEUTRAL", impact_score=42),
+    ]
+    out = format_news_command_html(clusters)
+    assert "Фон ленты:" in out
+    assert out.index("Пошлина на сталь RUAL") < out.index("Общая новость ТАСС")
+    assert out.index("Танкеры в Ормузском проливе") < out.index("Общая новость ТАСС")

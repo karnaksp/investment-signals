@@ -18,7 +18,9 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_pairs_card_png,
     render_parity_chart_png,
     render_sector_bars_png,
+    render_shadow_lab_png,
     render_spread_chart_png,
+    render_system_health_png,
     render_ticker_chart_png,
     render_signal_types_png,
     render_top_spreads_png,
@@ -485,4 +487,38 @@ def test_render_volatility_card_png() -> None:
         total_scanned=109,
     )
     png = render_volatility_card_png(snap, session_label="MAIN_SESSION", updated_label="16:35 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+
+
+def test_render_shadow_lab_png() -> None:
+    payload = {
+        "window_days": 14,
+        "instruments_scanned": 109,
+        "detectors": [
+            {"signal_type": "evening_thin_dislocation_short", "n": 462, "positive_rate_pct": 49.4, "avg_return_bps": 25.9, "gate_status": "CANDIDATE"},
+            {"signal_type": "evening_thin_dislocation_long", "n": 642, "positive_rate_pct": 50.0, "avg_return_bps": 11.9, "gate_status": "CANDIDATE"},
+            {"signal_type": "dual_class_spread_dislocation_long_common", "n": 133, "positive_rate_pct": 53.4, "avg_return_bps": 2.4, "gate_status": "SHADOW"},
+            {"signal_type": "clearing_trap_rebound_long", "n": 49, "positive_rate_pct": 24.5, "avg_return_bps": -21.7, "gate_status": "SHADOW"},
+        ],
+    }
+    png = render_shadow_lab_png(payload, session_label="MAIN_SESSION", updated_label="16:35 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+
+
+def test_render_system_health_png() -> None:
+    data = {
+        "session_phase": "WEEKEND_SESSION",
+        "llm_used": 22555,
+        "llm_limit": 150000,
+        "feed_health": {"Prime": "ok:6", "Interfax": "ok:1", "TASS": "ok:3", "Kommersant": "ok:18", "Finam": "ok:18", "CBR": "ok:9"},
+        "news_count": 60,
+        "prices_count": 96,
+        "levels_count": 109,
+        "alerts_count": 2,
+        "notes_count": 1,
+        "positions_count": 1,
+        "shadow_candidates": 2,
+        "shadow_detectors": 8,
+    }
+    png = render_system_health_png(data, updated_label="16:35 МСК")
     assert png.startswith(PNG_MAGIC) and len(png) > 5000

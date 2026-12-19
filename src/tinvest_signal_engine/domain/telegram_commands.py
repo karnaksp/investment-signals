@@ -284,6 +284,25 @@ def format_help_command_html(bot_username: str) -> str:
     )
 
 
+def _news_relevance_score(cluster: object) -> int:
+    impact = int(getattr(cluster, "impact_score", 0) or 0)
+    sources = {str(s) for s in (getattr(cluster, "sources", ()) or ())}
+    sent = str(getattr(cluster, "sentiment", "NEUTRAL")).upper()
+    tickers = tuple(getattr(cluster, "tickers", ()) or ())
+    score = impact
+    if sources & {"Finam", "CBR", "Prime", "Kommersant"}:
+        score += 18
+    elif "Interfax" in sources:
+        score += 10
+    if sent in {"POSITIVE", "NEGATIVE"}:
+        score += 12
+    if tickers:
+        score += 10
+    if sources == {"TASS"} and not tickers and sent == "NEUTRAL":
+        score -= 15
+    return score
+
+
 def format_news_command_html(clusters: Sequence[object], *, ticker_filter: str = "") -> str:
     """Format verified financial news digest from NewsHub clusters (0 LLM tokens)."""
     tf = (ticker_filter or "").upper().strip()
@@ -296,7 +315,18 @@ def format_news_command_html(clusters: Sequence[object], *, ticker_filter: str =
     header = f"<b>📰 Новости РФ · {html.escape(tf)}</b>" if tf else "<b>📰 Главные финансовые новости РФ</b>"
     if not filtered:
         return f"{header}\n• Подходящих свежих кластеров пока нет."
-    lines = [header]
+
+    if not tf:
+        filtered = sorted(filtered, key=_news_relevance_score, reverse=True)
+
+    pos_cnt = sum(1 for c in filtered if str(getattr(c, "sentiment", "")).upper() == "POSITIVE")
+    neg_cnt = sum(1 for c in filtered if str(getattr(c, "sentiment", "")).upper() == "NEGATIVE")
+    neu_cnt = len(filtered) - pos_cnt - neg_cnt
+
+    lines = [
+        header,
+        f"<i>Фон ленты: 🟢 {pos_cnt} · ⚪ {neu_cnt} · 🔴 {neg_cnt} (из {len(filtered)} кластеров)</i>",
+    ]
     for c in filtered[:8]:
         sent = str(getattr(c, "sentiment", "NEUTRAL")).upper()
         dot = "🟢" if sent == "POSITIVE" else ("🔴" if sent == "NEGATIVE" else "⚪")

@@ -2045,3 +2045,92 @@ def build_volatility_card() -> tuple[bytes, str, dict[str, object] | None] | Non
         f"Пробои PDH: {len(snap.breakouts_up)} / PDL: {len(snap.breakouts_down)}"
     )
     return png, caption, build_signals_quick_keyboard(top_tickers)
+
+
+def build_shadow_lab_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech PNG dashboard for /shadow from Redis (0 DB load)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_shadow_lab_png
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    payload = _load_dict(rc, "shadow:audit:latest")
+    dets = list(payload.get("detectors") or [])
+    if not dets:
+        return None
+    regime = RedisMarketRegimeStore(rc).load_regime()
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    session_lbl = format_session_phase_ru(regime.session_phase.value) if regime else "MOEX"
+    png = render_shadow_lab_png(payload, session_label=session_lbl, updated_label=now_msk)
+    cand_cnt = sum(
+        1 for r in dets
+        if str(r.get("gate_status") or "").upper() in {"CANDIDATE", "READY_FOR_REVIEW", "PROMOTE"}
+    )
+    caption = f"<b>Shadow Lab · Детекторы РФ</b> · Кандидаты: {cand_cnt} из {len(dets)}"
+    kb = build_visual_cross_nav_keyboard([
+        ("🎯 Типы", "nav:types"),
+        ("⏰ Часы", "nav:hours"),
+        ("❤️ Статус", "nav:health"),
+    ])
+    return png, caption, kb
+
+
+def build_system_health_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build 1080x680 light fintech system health & LLM budget PNG (/health, 0 DB load)."""
+    from tinvest_signal_engine.adapters.news_hub import KEY_CLUSTERS_ZSET
+    from tinvest_signal_engine.adapters.redis_llm_budget import RedisLlmBudgetStore
+    from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
+    from tinvest_signal_engine.adapters.redis_trader_notes import RedisTraderNotesStore
+    from tinvest_signal_engine.adapters.visual_cards import render_system_health_png
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    regime = RedisMarketRegimeStore(rc).load_regime()
+    budget = RedisLlmBudgetStore(rc).snapshot()
+    news_hub = RedisNewsHubStore(rc)
+    feeds = news_hub.load_feed_health()
+    try:
+        news_cnt = int(rc.zcard(KEY_CLUSTERS_ZSET) or 0)
+    except Exception:
+        news_cnt = 0
+    prices = _load_dict(rc, "market:moex:prices")
+    levels = _load_dict(rc, "market:moex:levels")
+    alerts = RedisPriceAlertStore(rc).load()
+    notes = RedisTraderNotesStore(rc).load()
+    profile = RedisTraderProfileStore(rc).load()
+    shadow = _load_dict(rc, "shadow:audit:latest")
+    dets = list(shadow.get("detectors") or [])
+    cand_cnt = sum(
+        1 for r in dets
+        if str(r.get("gate_status") or "").upper() in {"CANDIDATE", "READY_FOR_REVIEW", "PROMOTE"}
+    )
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    data = {
+        "session_phase": regime.session_phase.value if regime else "MOEX",
+        "llm_used": budget.total_used,
+        "llm_limit": budget.daily_limit,
+        "feed_health": feeds,
+        "news_count": news_cnt,
+        "prices_count": len(prices),
+        "levels_count": len(levels),
+        "alerts_count": len(alerts),
+        "notes_count": len(notes),
+        "positions_count": len(profile.positions),
+        "shadow_candidates": cand_cnt,
+        "shadow_detectors": len(dets),
+    }
+    png = render_system_health_png(data, updated_label=now_msk)
+    feeds_ok = sum(1 for v in feeds.values() if str(v).startswith("ok"))
+    caption = (
+        f"<b>Состояние системы</b> · LLM: {budget.utilization_pct:.1f}% · "
+        f"Ленты: {feeds_ok}/{len(feeds)} OK · Shadow: {cand_cnt} канд."
+    )
+    kb = build_visual_cross_nav_keyboard([
+        ("🧪 Shadow", "nav:shadow"),
+        ("📋 Брифинг", "nav:digest"),
+        ("🧭 Ширина", "nav:breadth"),
+    ])
+    return png, caption, kb

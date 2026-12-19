@@ -223,7 +223,7 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
         return format_glossary_command_html()
     if command == "/news":
         from tinvest_signal_engine.domain.telegram_commands import format_news_command_html
-        clusters = RedisNewsHubStore(rc).recent_clusters(limit=40, min_impact=50)
+        clusters = RedisNewsHubStore(rc).recent_clusters(limit=60, min_impact=0)
         return format_news_command_html(clusters, ticker_filter=args.split()[0] if args else "")
     if command == "/levels":
         return format_key_levels_html(moex_levels, priority_tickers=profile.watchlist)
@@ -756,7 +756,7 @@ def _handle_callback_query(
             return
         if target in {
             "menu", "market", "metals", "rub", "levels", "calendar",
-            "movers", "news", "glossary", "portfolio", "shadow", "health",
+            "movers", "news", "glossary", "portfolio",
             "stats", "session", "watch", "journal", "divergence", "digest",
         }:
             answer_callback_query(client, token, cb_id)
@@ -767,7 +767,7 @@ def _handle_callback_query(
                 else build_compass_nav_keyboard(target)
                 if target in {"market", "metals", "rub", "levels", "calendar"}
                 else build_secondary_menu_keyboard()
-                if target in {"portfolio", "watch", "journal", "divergence", "health"}
+                if target in {"portfolio", "watch", "journal", "divergence"}
                 else build_main_menu_keyboard()
             )
             if msg_id is not None:
@@ -866,7 +866,7 @@ def _handle_callback_query(
                     reply_markup=cv_kb or build_secondary_menu_keyboard(),
                 )
             return
-        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "breadth", "corr", "recap", "week", "parity", "fx", "basis", "pairs", "vol", "events", "topspreads", "hours", "weekdays", "types"}:
+        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "breadth", "corr", "recap", "week", "parity", "fx", "basis", "pairs", "vol", "shadow", "health", "events", "topspreads", "hours", "weekdays", "types"}:
             from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
             from tinvest_signal_engine.services.visual_card_service import (
                 build_basis_card,
@@ -882,7 +882,9 @@ def _handle_callback_query(
                 build_parity_chart_card,
                 build_recap_card,
                 build_sector_bars_card,
+                build_shadow_lab_card,
                 build_signal_types_card,
+                build_system_health_card,
                 build_top_spreads_card,
                 build_volatility_card,
                 build_weekday_stats_card,
@@ -892,6 +894,10 @@ def _handle_callback_query(
             answer_callback_query(client, token, cb_id, text="Строю карточку…")
             if target == "heatmap":
                 card = build_heatmap_card()
+            elif target == "shadow":
+                card = build_shadow_lab_card()
+            elif target == "health":
+                card = build_system_health_card()
             elif target == "vol":
                 card = build_volatility_card()
             elif target == "pairs":
@@ -1520,7 +1526,7 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/pairs", "/vol", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/pairs", "/vol", "/shadow", "/health", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_basis_card,
@@ -1537,8 +1543,10 @@ def run_telegram_listener(
                             build_parity_chart_card,
                             build_recap_card,
                             build_sector_bars_card,
+                            build_shadow_lab_card,
                             build_signal_types_card,
                             build_spread_chart_card,
+                            build_system_health_card,
                             build_ticker_chart_card,
                             build_top_spreads_card,
                             build_volatility_card,
@@ -1548,7 +1556,11 @@ def run_telegram_listener(
                         )
 
                         card = None
-                        if zero_token_cmd == "/vol":
+                        if zero_token_cmd == "/shadow":
+                            card = build_shadow_lab_card()
+                        elif zero_token_cmd == "/health":
+                            card = build_system_health_card()
+                        elif zero_token_cmd == "/vol":
                             card = build_volatility_card()
                         elif zero_token_cmd == "/pairs":
                             card = build_pairs_card()
