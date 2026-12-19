@@ -33,12 +33,16 @@ from .services.threshold_cron import run_recalc_once
 from .futures_orchestration_defs import (
     channel_performance_dashboard_job,
     channel_performance_dashboard_schedule,
+    db_hygiene_job,
+    db_hygiene_schedule,
     nightly_futures_universe_schedule,
     premarket_briefing_job,
     premarket_briefing_schedule,
     refresh_liquid_futures_universe_job,
     shfe_daily_positions_job,
     shfe_daily_positions_schedule,
+    shadow_promotion_audit_job,
+    shadow_promotion_audit_schedule,
     ruble_daily_positions_job,
     ruble_daily_positions_schedule,
 )
@@ -205,6 +209,8 @@ defs = Definitions(
         ruble_daily_positions_job,
         premarket_briefing_job,
         channel_performance_dashboard_job,
+        db_hygiene_job,
+        shadow_promotion_audit_job,
     ],
     schedules=[
         daily_threshold_schedule,
@@ -216,5 +222,7 @@ defs = Definitions(
         ruble_daily_positions_schedule,
         premarket_briefing_schedule,
         channel_performance_dashboard_schedule,
+        db_hygiene_schedule,
+        shadow_promotion_audit_schedule,
     ],
 )

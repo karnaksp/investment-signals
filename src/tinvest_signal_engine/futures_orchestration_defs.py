@@ -256,10 +256,23 @@ pre_us_check_schedule = ScheduleDefinition(
     retry_policy=RetryPolicy(max_retries=1, delay=60),
 )
 def run_shadow_promotion_audit_op(context) -> None:
-    from tinvest_signal_engine.services.phase6_audit import run_shadow_promotion_audit
+    from tinvest_signal_engine.services.phase6_audit import (
+        refresh_pattern_confidence_stats,
+        run_shadow_promotion_audit,
+    )
 
     report = run_shadow_promotion_audit(days=14)
-    context.log.info("Shadow Lab audit evaluated=%s", len(report.get("detectors") or []))  # type: ignore[arg-type]
+    pattern_count = 0
+    try:
+        stats = refresh_pattern_confidence_stats(days=14)
+        pattern_count = len(stats or {})
+    except Exception as exc:
+        context.log.warning("Pattern confidence refresh failed (non-fatal): %s", exc)
+    context.log.info(
+        "Shadow Lab audit evaluated=%s pattern_stats=%s",
+        len(report.get("detectors") or []),  # type: ignore[arg-type]
+        pattern_count,
+    )
 
 
 @job(name="shadow_promotion_audit_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "300"})

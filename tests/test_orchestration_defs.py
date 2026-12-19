@@ -74,3 +74,22 @@ def test_all_single_op_jobs_use_in_process_executor() -> None:
     assert sched.cron_schedule == "0 12 * * 6"
     assert sched.execution_timezone == "Europe/Moscow"
     assert sched.default_status is DefaultScheduleStatus.RUNNING
+
+
+def test_db_hygiene_and_shadow_audit_scheduled_in_orchestration_defs() -> None:
+    jobs = {j.name: j for j in orchestration_defs.defs.jobs}
+    scheds = {s.name: s for s in orchestration_defs.defs.schedules}
+
+    assert "db_hygiene_job" in jobs
+    assert jobs["db_hygiene_job"].executor_def is in_process_executor
+    assert "db_hygiene" in scheds
+    assert scheds["db_hygiene"].cron_schedule == "15 2 * * *"
+    assert scheds["db_hygiene"].execution_timezone == "Europe/Moscow"
+    assert scheds["db_hygiene"].default_status is DefaultScheduleStatus.RUNNING
+
+    assert "shadow_promotion_audit_job" in jobs
+    assert jobs["shadow_promotion_audit_job"].executor_def is in_process_executor
+    assert "shadow_promotion_audit" in scheds
+    assert scheds["shadow_promotion_audit"].cron_schedule == "55 23 * * 1-5"
+    assert scheds["shadow_promotion_audit"].execution_timezone == "Europe/Moscow"
+    assert scheds["shadow_promotion_audit"].default_status is DefaultScheduleStatus.RUNNING
