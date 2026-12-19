@@ -539,16 +539,17 @@ class EvaluateScientificCombinationPortfolio:
                     requirement_horizon = requirement.horizon_for(
                         anchor.horizon_seconds
                     )
-                    for feature in component_index.get(
-                        (
-                            anchor.trading_day,
-                            requirement.hypothesis,
-                            scope,
-                            requirement_horizon,
-                        ),
-                        (),
-                    ):
-                        components.append(feature)
+                    components.extend(
+                        component_index.get(
+                            (
+                                anchor.trading_day,
+                                requirement.hypothesis,
+                                scope,
+                                requirement_horizon,
+                            ),
+                            (),
+                        )
+                    )
                 composition_requests.append(
                     ComposeScientificCombinationRequest(
                         combination_id=combination_id,

@@ -334,8 +334,7 @@ def _int(value: object) -> int:
 def _nullable_float(value: object) -> float | None:
     if value in {None, ""}:
         return None
-    parsed = _float(value)
-    return parsed
+    return _float(value)
 
 
 def _ratio(numerator: float, denominator: float) -> float | None:

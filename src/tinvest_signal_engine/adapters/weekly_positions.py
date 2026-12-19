@@ -124,7 +124,7 @@ def parse_ice_positions(body: bytes, *, as_of: datetime) -> PositionContext:
         data = {aliases.get(key.lower(), key.lower()): value for key, value in row.items()}
         data["report_date_as_yyyy_mm_dd"] = datetime.strptime(
             row["As_of_Date_Form_MM/DD/YYYY"], "%m/%d/%Y",
-        ).date().isoformat()
+        ).replace(tzinfo=timezone.utc).date().isoformat()
         normalized.append(data)
     year = max((row["report_date_as_yyyy_mm_dd"][:4] for row in normalized), default=str(as_of.year))
     market = _pair(normalized, source="ICE", market_id="B", commodity="brent", as_of=as_of,

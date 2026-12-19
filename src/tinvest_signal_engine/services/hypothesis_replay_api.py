@@ -224,10 +224,9 @@ class StartReplayRequest(BaseModel):
     @field_validator("tickers", "liquid_universe")
     @classmethod
     def normalize_tickers(cls, values: tuple[str, ...]) -> tuple[str, ...]:
-        normalized = tuple(
+        return tuple(
             sorted({value.strip().upper() for value in values if value.strip()})
         )
-        return normalized
 
 
 class ReplayAcceptedResponse(BaseModel):

@@ -295,7 +295,7 @@ class _OpenCandleArchive:
             total_uncompressed += member.file_size
             if total_uncompressed > _MAX_ARCHIVE_UNCOMPRESSED_BYTES:
                 raise ValueError("T-Invest history archive expands beyond its limit")
-            day = datetime.strptime(match.group(1), "%Y%m%d").date()
+            day = datetime.strptime(match.group(1), "%Y%m%d").replace(tzinfo=UTC).date()
             if day in selected:
                 raise ValueError("T-Invest history archive contains duplicate days")
             selected[day] = member

@@ -257,7 +257,7 @@ def fetch_or_read_key_rate(
     )
     rows = [
         {
-            "day": datetime.strptime(day_text, "%d.%m.%Y").date().isoformat(),
+            "day": datetime.strptime(day_text, "%d.%m.%Y").replace(tzinfo=timezone.utc).date().isoformat(),
             "key_rate_percent": float(rate_text.replace(",", ".")),
         }
         for day_text, rate_text in pairs
@@ -556,7 +556,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--cache-dir", type=Path, default=Path("var/research/future_basis_convergence/v1"))
     parser.add_argument("--output-dir", type=Path, default=Path("var/research/future_basis_convergence/current"))
     parser.add_argument("--first-expiration", type=date.fromisoformat, default=date(2022, 1, 1))
-    parser.add_argument("--last-expiration", type=date.fromisoformat, default=date.today() - timedelta(days=1))
+    parser.add_argument("--last-expiration", type=date.fromisoformat, default=datetime.now(tz=timezone.utc).date() - timedelta(days=1))
     parser.add_argument("--lookback-calendar-days", type=int, default=60)
     parser.add_argument("--days-to-exit", default=",".join(map(str, DEFAULT_DAYS_TO_EXIT)))
     parser.add_argument(

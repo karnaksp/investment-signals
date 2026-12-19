@@ -101,15 +101,21 @@ def build_evening_recap_payload(
     delivered_today: int,
     paper_leader: str = "",
     date_label: str = "",
+    now: datetime | None = None,
 ) -> tuple[bytes | None, str]:
     """Pure assembly helper returning (heatmap_png_or_None, caption_html)."""
+    base_utc = now if now is not None else datetime.now(tz=timezone.utc)
+    if base_utc.tzinfo is None:
+        base_utc = base_utc.replace(tzinfo=timezone.utc)
+    msk_now = base_utc.astimezone(timezone.utc) + timedelta(hours=3)
+    default_recap_day = (msk_now - timedelta(days=1)).date() if msk_now.hour < 10 else msk_now.date()
     if date_label:
         try:
-            ref_day = datetime.strptime(date_label.strip(), "%d.%m.%Y").date()
+            ref_day = datetime.strptime(date_label.strip(), "%d.%m.%Y").replace(tzinfo=timezone.utc).date()
         except ValueError:
-            ref_day = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
+            ref_day = default_recap_day
     else:
-        ref_day = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
+        ref_day = default_recap_day
     day = date_label or ref_day.strftime("%d.%m.%Y")
     is_weekend = ref_day.weekday() in (5, 6)
     hm_label = "Итоги выходной сессии MOEX" if is_weekend else "Итоги дня MOEX"

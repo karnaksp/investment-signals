@@ -1207,8 +1207,7 @@ def _safe_float(val: object) -> float | None:
     if val is None:
         return None
     try:
-        out = float(val)  # type: ignore[arg-type]
-        return out
+        return float(val)  # type: ignore[arg-type]
     except (TypeError, ValueError):
         return None
 

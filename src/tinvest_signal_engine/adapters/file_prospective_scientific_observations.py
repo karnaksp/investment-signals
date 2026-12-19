@@ -377,10 +377,7 @@ def _outcome_from_payload(
 
 
 def _read_object(path: Path) -> Mapping[str, object]:
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        raise
+    payload = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(payload, dict):
         raise ValueError(f"evidence file must contain an object: {path}")
     return payload
