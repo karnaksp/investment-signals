@@ -278,13 +278,40 @@ def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
         badge_fg = _MUTED
         badge_bg = _PILL_BG
 
-    # Clean header directly on light canvas
+    # Right side first so left headline + ticker pill never collide with price
+    chg_str = _fmt_pct_2(chg_val)
+    cw = draw.textlength(chg_str, font=f_badge)
+    pill_x1 = w - 40
+    pill_x0 = pill_x1 - int(cw) - 26
+    price_str = _fmt_price(series.last_price)
+    pw = draw.textlength(price_str, font=f_price)
+    price_x0 = pill_x0 - 16 - pw
+    draw.text((price_x0, 36), price_str, font=f_price, fill=_INK)
+    draw.rounded_rectangle([pill_x0, 42, pill_x1, 84], radius=12, fill=badge_bg)
+    draw.text((pill_x0 + 13, 49), chg_str, font=f_badge, fill=badge_fg)
+
+    # Clean header directly on light canvas (auto-fit into remaining width with >= 24px gap)
     headline = series.display_name or series.ticker
-    draw.text((40, 34), headline, font=f_title, fill=_INK)
-    hw = draw.textlength(headline, font=f_title)
+    pill_reserve = (int(draw.textlength(series.ticker, font=f_pill)) + 24 + 14) if series.display_name else 0
+    avail_headline = max(120.0, price_x0 - 40 - 24 - pill_reserve)
+    f_title_fit = f_title
+    title_sz = 40
+    for sz in (40, 36, 32, 28):
+        cand = _load_font(sz, bold=True)
+        if draw.textlength(headline, font=cand) <= avail_headline:
+            f_title_fit = cand
+            title_sz = sz
+            break
+    else:
+        f_title_fit = _load_font(28, bold=True)
+        title_sz = 28
+    headline_fit = _clamp_text(draw, headline, f_title_fit, avail_headline)
+    title_y = 34 + (40 - title_sz) // 2
+    draw.text((40, title_y), headline_fit, font=f_title_fit, fill=_INK)
+    hw = draw.textlength(headline_fit, font=f_title_fit)
     if series.display_name:
         tw = draw.textlength(series.ticker, font=f_pill)
-        px0 = int(40 + hw + 16)
+        px0 = int(40 + hw + 14)
         draw.rounded_rectangle([px0, 44, px0 + tw + 24, 78], radius=12, fill=_PILL_BG)
         draw.text((px0 + 12, 50), series.ticker, font=f_pill, fill=(51, 65, 85, 255))
 
@@ -293,17 +320,6 @@ def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
     if series.period_label:
         sub_parts.append(series.period_label)
     draw.text((40, 90), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
-
-    # Right side: price + clean % badge
-    chg_str = _fmt_pct_2(chg_val)
-    cw = draw.textlength(chg_str, font=f_badge)
-    pill_x1 = w - 40
-    pill_x0 = pill_x1 - int(cw) - 26
-    price_str = _fmt_price(series.last_price)
-    pw = draw.textlength(price_str, font=f_price)
-    draw.text((pill_x0 - 16 - pw, 36), price_str, font=f_price, fill=_INK)
-    draw.rounded_rectangle([pill_x0, 42, pill_x1, 84], radius=12, fill=badge_bg)
-    draw.text((pill_x0 + 13, 49), chg_str, font=f_badge, fill=badge_fg)
 
     # Single crisp white chart card (1080 - 80 wide, 374 tall)
     cx0, cy0, cx1, cy1 = 40, 134, w - 40, 504
@@ -724,16 +740,16 @@ def render_compare_chart_png(data) -> bytes:
     col_a = _GREEN_DARK  # emerald
     col_b = (37, 99, 235)  # royal blue
 
-    title = f"{data.ticker_a} vs {data.ticker_b}"
-    draw.text((40, 34), title, font=f_title, fill=_INK)
-
-    # Session pill on right
+    # Session pill on right first so left title never collides
     phase_ru = format_session_phase_ru(data.session_label)
     pw = draw.textlength(phase_ru, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 40, px1, 76], radius=14, fill=_PILL_BG)
     draw.text((px0 + 14, 46), phase_ru, font=f_pill, fill=(51, 65, 85, 255))
+
+    title = f"{data.ticker_a} vs {data.ticker_b}"
+    draw.text((40, 34), _clamp_text(draw, title, f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
 
     sub_parts: list[str] = []
     if data.name_a and data.name_b:
@@ -1439,15 +1455,20 @@ def render_spread_chart_png(data) -> bytes:
     z_col = (*(_RED_DARK if is_ext else (_AMBER if abs(data.z_score) >= 1.0 else _GREEN_DARK)), 255)
     z_bg = _RED_BG if is_ext else ((254, 243, 199, 255) if abs(data.z_score) >= 1.0 else _GREEN_BG)
 
-    draw.text((40, 32), f"Спред {data.ticker_a} / {data.ticker_b}", font=f_title, fill=_INK)
-
-    # Right z-score badge
+    # Right z-score badge first so left title never collides
     z_txt = f"z = {_fmt_num_2(data.z_score)}σ"
     zw = draw.textlength(z_txt, font=f_pill)
     zx1 = w - 40
     zx0 = zx1 - int(zw) - 28
     draw.rounded_rectangle([zx0, 38, zx1, 76], radius=14, fill=z_bg)
     draw.text((zx0 + 14, 46), z_txt, font=f_pill, fill=z_col)
+
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, f"Спред {data.ticker_a} / {data.ticker_b}", f_title, max(200.0, zx0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
     phase_ru = format_session_phase_ru(data.session_label)
     sub_parts = [phase_ru]
@@ -2228,13 +2249,18 @@ def render_futures_curve_png(data) -> bytes:
     f_kpi_val = _load_font(27, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 32), f"Кривая фьючерсов · {data.title_ru}", font=f_title, fill=_INK)
     badge_txt = data.updated_label or format_session_phase_ru(data.session_label)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
     draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, f"Кривая фьючерсов · {data.title_ru}", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
     phase_ru = format_session_phase_ru(data.session_label)
     draw.text(
@@ -4309,13 +4335,18 @@ def render_pivot_levels_png(
     f_kpi_val = _load_font(22, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 32), f"Уровни Пивот · {ticker}", font=f_title, fill=_INK)
     badge_txt = updated_label or "MOEX"
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
     draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, f"Уровни Пивот · {ticker}", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
     draw.text(
         (40, 86),
@@ -5254,9 +5285,6 @@ def render_ticker_snapshot_png(
     f_body = _load_font(16)
     f_empty = _load_font(15)
 
-    title_str = f"{ticker} · {disp}" if disp else ticker
-    draw.text((40, 32), _clamp_text(draw, title_str, f_title, 700.0), font=f_title, fill=_INK)
-
     px_r = w - 40
     if updated_label:
         pw = int(draw.textlength(updated_label, font=f_pill)) + 24
@@ -5268,6 +5296,10 @@ def render_ticker_snapshot_png(
         wlw = int(draw.textlength(wl_t, font=f_pill)) + 22
         draw.rounded_rectangle([px_r - wlw, 38, px_r, 72], radius=12, fill=(254, 243, 199, 255))
         draw.text((px_r - wlw + 11, 46), wl_t, font=f_pill, fill=(180, 83, 9, 255))
+        px_r -= wlw + 10
+
+    title_str = f"{ticker} · {disp}" if disp else ticker
+    draw.text((40, 32), _clamp_text(draw, title_str, f_title, max(200.0, px_r - 40 - 18)), font=f_title, fill=_INK)
 
     draw.text((40, 84), f"{sector} · {session_lbl}", font=f_sub, fill=_MUTED)
 
@@ -6416,13 +6448,18 @@ def render_pretrade_checklist_png(
     f_verdict = _load_font(21, bold=True)
     f_time = _load_font(13)
 
-    draw.text((40, 28), f"Чек-лист · {ticker} ({side_ru})", font=f_title, fill=_INK)
     score_txt = f"{score} / {max_score}"
     pw = draw.textlength(score_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 32
     draw.rounded_rectangle([px0, 30, px1, 68], radius=14, fill=ov_bg)
     draw.text((px0 + 16, 38), score_txt, font=f_pill, fill=ov_fg)
+    draw.text(
+        (40, 28),
+        _clamp_text(draw, f"Чек-лист · {ticker} ({side_ru})", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
     if updated_label:
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 76), updated_label, font=f_time, fill=_SUBTLE)
