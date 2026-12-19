@@ -5823,7 +5823,7 @@ def render_margin_carry_png(
     kw = (w - 80 - gap) // 2
     mc_col = (*_RED_DARK, 255) if mc_drop < 20.0 else (180, 83, 9, 255)
     kpis = (
-        ("Ориентир маржин-колла (25%)", f"-{mc_drop:.1f}%", "Падение позиции до критической маржи", mc_col),
+        ("Ориентир маржин-колла (25%)", "0.0%" if mc_drop < 0.05 else f"-{mc_drop:.1f}%", "Падение позиции до критической маржи", mc_col),
         ("Плата за 30 дней", _fmt_r(monthly), f"{_fmt_r(daily)}/день · {drag * 30.0:.2f}%/мес. на свои", (180, 83, 9, 255)),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -6317,10 +6317,15 @@ def render_trade_pnl_png(
     net_col = _sign_fg(net, eps=0.5)
     g_str = "0 ₽" if abs(gross) < 0.5 else (f"+{_fmt_r(gross)}" if gross > 0 else f"-{_fmt_r(abs(gross))}")
     n_str = "0 ₽" if abs(net) < 0.5 else (f"+{_fmt_r(net)}" if net > 0 else f"-{_fmt_r(abs(net))}")
+    comm_s = f"-{_fmt_r(comm)}" if comm >= 0.5 else "0 ₽"
+    comm_c = (180, 83, 9, 255) if comm >= 0.5 else _MUTED
+    tax_s = f"-{_fmt_r(tax)}" if tax >= 0.5 else "0 ₽"
+    tax_c = (*_RED_DARK, 255) if tax >= 0.5 else _MUTED
+    cost_c = (180, 83, 9, 255) if (comm + tax) >= 0.5 else _MUTED
     rows = (
         ("Результат до расходов (Gross)", g_str, _sign_fg(gross, eps=0.5), False),
-        ("Комиссия брокера (0.08% круг)", f"-{_fmt_r(comm)}", (180, 83, 9, 255), False),
-        ("НДФЛ 13% (с прибыли)", f"-{_fmt_r(tax)}" if tax > 0 else "0 ₽", (*_RED_DARK, 255) if tax > 0 else _MUTED, False),
+        ("Комиссия брокера (0.08% круг)", comm_s, comm_c, False),
+        ("НДФЛ 13% (с прибыли)", tax_s, tax_c, False),
         ("Чистыми на счёт (Net P&L)", n_str, net_col, True),
     )
     row_h = (cy1 - cy0 - 34) // 4
@@ -6338,7 +6343,7 @@ def render_trade_pnl_png(
     kw = (w - 80 - gap) // 2
     kpis = (
         ("Чистыми на счёт", n_str, f"Движение: {_fmt_pct_2(mv_pct)} · Оборот входа {_fmt_r(n_in)}", net_col),
-        ("Суммарные издержки", _fmt_r(comm + tax), f"Комиссия {_fmt_r(comm)} · НДФЛ {_fmt_r(tax)}", (180, 83, 9, 255)),
+        ("Суммарные издержки", _fmt_r(comm + tax), f"Комиссия {_fmt_r(comm)} · НДФЛ {_fmt_r(tax)}", cost_c),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
@@ -6349,6 +6354,21 @@ def render_trade_pnl_png(
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
+
+
+def _rounded_shares_100(values: Sequence[float]) -> list[int]:
+    """Hamilton largest-remainder integer percentages guaranteed to sum to 100 when total > 0."""
+    clean = [max(0.0, float(v)) for v in values]
+    total = sum(clean)
+    if total <= 0:
+        return [0 for _ in clean]
+    exact = [(v / total) * 100.0 for v in clean]
+    floors = [int(x) for x in exact]
+    rem = 100 - sum(floors)
+    order = sorted(range(len(exact)), key=lambda idx: (exact[idx] - floors[idx], exact[idx]), reverse=True)
+    for idx in order[:rem]:
+        floors[idx] += 1
+    return floors
 
 
 def render_avg_entry_png(
@@ -6462,11 +6482,12 @@ def render_avg_entry_png(
         row_h = min(58, max(38, body_h // max(1, n_rows)))
         bar_x0, bar_x1 = 440, 780
         bar_w = bar_x1 - bar_x0
-        max_leg_cost = max([1.0, *(float(p) * float(q) for p, q in legs)])
+        leg_costs = [float(p) * float(q) for p, q in legs]
+        leg_shares = _rounded_shares_100(leg_costs)
+        max_leg_cost = max([1.0, *leg_costs])
         for i, (lp, lq) in enumerate(legs):
             lp_f, lq_f = float(lp), float(lq)
-            l_cost = lp_f * lq_f
-            share_pct = (l_cost / total_cost * 100.0) if total_cost > 0 else 0.0
+            l_cost = leg_costs[i]
             ry = body_y0 + i * row_h
             ry_mid = ry + row_h // 2
             if i > 0:
@@ -6480,7 +6501,7 @@ def render_avg_entry_png(
             bar_col = (37, 99, 235, 255) if i == 0 else ((16, 185, 129, 255) if lp_f <= avg_px else (245, 158, 11, 255))
             d.rounded_rectangle([bar_x0, ry_mid - 9, bar_x0 + fill_w, ry_mid + 9], radius=6, fill=bar_col)
 
-            val_txt = f"{share_pct:.0f}% · {_fmt_r(l_cost)}"
+            val_txt = f"{leg_shares[i]}% · {_fmt_r(l_cost)}"
             vw = d.textlength(val_txt, font=f_val)
             d.text((1004 - vw, ry_mid - 10), val_txt, font=f_val, fill=_INK)
 
