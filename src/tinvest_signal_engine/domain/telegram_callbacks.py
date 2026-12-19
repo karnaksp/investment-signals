@@ -228,3 +228,17 @@ def build_alert_list_keyboard(alerts) -> dict[str, object] | None:
         return None
     rows = [buttons[i : i + 2] for i in range(0, len(buttons), 2)]
     return {"inline_keyboard": rows}
+
+
+def build_signals_quick_keyboard(tickers) -> dict[str, object] | None:
+    """One-row quick chart buttons for up to 3 unique tickers from /signals."""
+    seen: list[str] = []
+    for raw in tickers:
+        t = _clean_ticker(str(raw or ""))
+        if t and t not in seen:
+            seen.append(t)
+        if len(seen) >= 3:
+            break
+    if not seen:
+        return None
+    return {"inline_keyboard": [[_btn(f"📊 {t}", f"sig:chart:{t}") for t in seen]]}

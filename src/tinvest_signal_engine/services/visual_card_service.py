@@ -539,3 +539,197 @@ def build_compare_chart_card(
         f"(разница {data.spread_pct:+.2f}%{corr_txt})"
     )
     return png, caption, build_compare_action_keyboard(data.ticker_a, data.ticker_b, active_tf=tf)
+
+
+def build_recap_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """On-demand /recap heatmap PNG + daily summary reusing evening_recap_worker (0 LLM tokens)."""
+    from tinvest_signal_engine.adapters.redis_paper_trading import RedisPaperTradingStore
+    from tinvest_signal_engine.domain.paper_trading import STARTING_CASH_RUB
+    from tinvest_signal_engine.services.evening_recap_worker import (
+        _fetch_today_signal_count,
+        build_evening_recap_payload,
+    )
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    prices = _load_dict(rc, "market:moex:prices")
+    levels = _load_dict(rc, "market:moex:levels")
+    clusters = RedisNewsHubStore(rc).recent_clusters(limit=10, min_impact=50)
+    news_titles = [c.title for c in sorted(clusters, key=lambda x: x.impact_score, reverse=True)[:2]]
+    paper_leader = ""
+    try:
+        accs = RedisPaperTradingStore(rc).load_all()
+        if accs and prices:
+            best = max(accs.values(), key=lambda a: a.equity_rub(prices))
+            ret = ((best.equity_rub(prices) - STARTING_CASH_RUB) / STARTING_CASH_RUB) * 100.0
+            paper_leader = f"{best.user_name} ({ret:+.2f}%)"
+    except Exception:
+        paper_leader = ""
+    png, caption = build_evening_recap_payload(
+        prices=prices,
+        levels=levels,
+        news_titles=news_titles,
+        delivered_today=_fetch_today_signal_count(),
+        paper_leader=paper_leader,
+    )
+    if png is None:
+        return None
+    return png, caption, build_heatmap_sector_keyboard()
+
+
+def fetch_recent_delivered_signals(*, limit: int = 5):
+    """Fetch last N delivered signals from Postgres with best directional outcome (% from bps)."""
+    from tinvest_signal_engine.domain.recent_signals_view import RecentDeliveredSignal
+
+    cap = max(1, min(10, int(limit)))
+    try:
+        from psycopg import connect
+        from tinvest_signal_engine.config import RuntimeSettings
+
+        settings = RuntimeSettings.from_env(service_name="delivery_worker")
+        conn = connect(
+            host=settings.postgres_host,
+            port=settings.postgres_port,
+            dbname=settings.postgres_database,
+            user=settings.postgres_username,
+            password=settings.postgres_password,
+            connect_timeout=4,
+        )
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT
+                        o.signal_id,
+                        ms.ticker,
+                        ms.signal_type,
+                        COALESCE(ms.payload_json->>'direction', '') AS direction,
+                        o.delivered_at,
+                        COALESCE(ms.summary, '') AS summary
+                    FROM delivery_outbox o
+                    JOIN market_signals ms ON ms.signal_id = o.signal_id
+                    WHERE o.status = 'delivered'
+                    ORDER BY o.delivered_at DESC
+                    LIMIT %s
+                    """,
+                    (cap,),
+                )
+                rows = cur.fetchall()
+                if not rows:
+                    return []
+                sig_ids = [r[0] for r in rows]
+                outcomes_map: dict[Any, float] = {}
+                cur.execute(
+                    """
+                    SELECT signal_id, max(metric_value) AS best_bps
+                    FROM signal_outcomes
+                    WHERE signal_id = ANY(%s)
+                      AND status = 'ready'
+                      AND expectation_family = 'directional'
+                      AND metric_name = 'cost_adjusted_signed_return'
+                      AND metric_value IS NOT NULL
+                    GROUP BY signal_id
+                    """,
+                    (sig_ids,),
+                )
+                for sid, best_bps in cur.fetchall():
+                    if best_bps is not None:
+                        outcomes_map[sid] = float(best_bps) / 100.0
+                out: list[RecentDeliveredSignal] = []
+                for sid, ticker, sig_type, direction, delivered_at, summary in rows:
+                    ts_lbl = ""
+                    if delivered_at is not None:
+                        dt = delivered_at
+                        if dt.tzinfo is None:
+                            dt = dt.replace(tzinfo=timezone.utc)
+                        dt_msk = dt.astimezone(timezone(timedelta(hours=3)))
+                        ts_lbl = dt_msk.strftime("%d.%m %H:%M МСК")
+                    out.append(
+                        RecentDeliveredSignal(
+                            ticker=str(ticker or "").upper(),
+                            signal_type=str(sig_type or ""),
+                            direction=str(direction or ""),
+                            delivered_at_msk=ts_lbl,
+                            best_return_pct=outcomes_map.get(sid),
+                            summary=str(summary or "")[:120],
+                        )
+                    )
+                return out
+        finally:
+            conn.close()
+    except Exception:
+        return []
+
+
+def build_correlation_matrix_card(
+    tickers: tuple[str, ...] | list[str] = (),
+) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build 1080x760 light fintech MOEX correlation matrix PNG (/corr [T1 T2 ...])."""
+    from tinvest_signal_engine.adapters.visual_cards import render_correlation_matrix_png
+    from tinvest_signal_engine.domain.chart_models import build_correlation_matrix
+
+    default_anchors = ("SBER", "GAZP", "LKOH", "GMKN", "PLZL", "YDEX")
+    cleaned: list[str] = []
+    for raw in tickers:
+        t = (raw or "").upper().split("_")[0].strip()
+        if t and t not in cleaned:
+            cleaned.append(t)
+        if len(cleaned) >= 6:
+            break
+    if len(cleaned) < 2:
+        cleaned = list(default_anchors)
+
+    rc = build_redis_client()
+    regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
+    adapter = _build_ch_adapter()
+    if adapter is None:
+        return None
+    series_map: dict[str, list[tuple[str, float]]] = {}
+    all_dates: list[str] = []
+    try:
+        for t in cleaned:
+            inst, rows = adapter.fetch_intraday_series(t, hours=72, bucket_minutes=30, limit=120)
+            pts: list[tuple[str, float]] = []
+            for r in rows:
+                px = float(r.get("close_px") or 0.0)
+                if px <= 0:
+                    continue
+                ts_raw = str(r.get("bucket_utc") or "")
+                key = ts_raw
+                try:
+                    dt = datetime.fromisoformat(ts_raw.replace("Z", "+00:00"))
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=timezone.utc)
+                    dt_msk = dt + timedelta(hours=3)
+                    key = dt_msk.strftime("%d.%m %H:%M")
+                    all_dates.append(dt_msk.strftime("%d.%m"))
+                except Exception:
+                    pass
+                pts.append((key, px))
+            if len(pts) >= 4:
+                resolved = inst.split("_")[0] if inst else t
+                series_map[resolved] = pts
+    finally:
+        adapter.close()
+
+    if len(series_map) < 2:
+        return None
+    unique_dates = sorted(set(all_dates))
+    period_label = f"{unique_dates[0]}–{unique_dates[-1]}" if len(unique_dates) >= 2 else (unique_dates[0] if unique_dates else "")
+    data = build_correlation_matrix(
+        series_map,
+        period_label=period_label,
+        session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
+    )
+    if data is None:
+        return None
+    png = render_correlation_matrix_png(data)
+    parts = [f"<b>Корреляция MOEX</b> ({', '.join(data.tickers)})"]
+    if data.strongest_pair is not None:
+        sa, sb, sc = data.strongest_pair
+        parts.append(f"Сильная связь: {sa}↔{sb} ({sc:+.2f})")
+    if data.weakest_pair is not None:
+        wa, wb, wc = data.weakest_pair
+        parts.append(f"Хедж: {wa}↔{wb} ({wc:+.2f})")
+    return png, " · ".join(parts), None
