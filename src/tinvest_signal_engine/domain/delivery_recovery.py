@@ -27,9 +27,6 @@ class DeliveryFreshnessDecision:
     evaluated_session: str
 
 
-from tinvest_signal_engine.domain.indicators import FIVE_MINUTE_PATTERN_SIGNAL_TYPES
-
-
 @dataclass(frozen=True, slots=True)
 class DeliveryFreshnessPolicy:
     """Decide whether an event is still timely enough for an external alert.

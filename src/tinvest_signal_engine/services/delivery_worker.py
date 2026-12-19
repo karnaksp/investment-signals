@@ -6,6 +6,7 @@ import logging
 import os
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from tinvest_signal_engine.adapters.delivery_senders import (
     ConfiguredDeliverySender,

@@ -2659,6 +2659,7 @@ def run_telegram_listener(
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_futures_curve_card,
                             build_futures_curves_overview_card,
+                            build_futures_curves_overview_html,
                             build_futures_curves_overview_with_kb,
                         )
 

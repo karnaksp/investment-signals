@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from typing import Any
 
 from .models import TriggerSignal
 from .signal_interpretation import build_signal_interpretation
