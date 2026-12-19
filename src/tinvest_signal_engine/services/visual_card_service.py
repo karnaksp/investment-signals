@@ -25,7 +25,10 @@ from tinvest_signal_engine.domain.chart_models import (
     format_session_phase_ru,
     resolve_ticker_name_ru,
 )
-from tinvest_signal_engine.domain.telegram_callbacks import build_chart_action_keyboard
+from tinvest_signal_engine.domain.telegram_callbacks import (
+    build_chart_action_keyboard,
+    build_heatmap_sector_keyboard,
+)
 from tinvest_signal_engine.services.market_pulse import ClickHouseMoexStatsAdapter, build_redis_client
 
 
@@ -57,10 +60,28 @@ def _build_ch_adapter() -> ClickHouseMoexStatsAdapter | None:
     )
 
 
-def build_ticker_chart_card(ticker: str) -> tuple[bytes, str, dict[str, object] | None] | None:
+_TIMEFRAME_SPECS: dict[str, tuple[int, int, int]] = {
+    "4h": (6, 5, 72),
+    "1d": (28, 15, 96),
+    "3d": (84, 30, 120),
+}
+_TF_ALIASES: dict[str, str] = {"4ч": "4h", "1д": "1d", "3д": "3d", "4h": "4h", "1d": "1d", "3d": "3d"}
+
+
+def normalize_chart_timeframe(raw: str | None) -> str:
+    return _TF_ALIASES.get((raw or "").strip().lower(), "4h")
+
+
+def build_ticker_chart_card(
+    ticker: str,
+    *,
+    timeframe: str = "4h",
+) -> tuple[bytes, str, dict[str, object] | None] | None:
     clean = (ticker or "").upper().split("_")[0].strip()
     if not clean:
         return None
+    tf = normalize_chart_timeframe(timeframe)
+    hours, bucket_minutes, limit = _TIMEFRAME_SPECS[tf]
     rc = build_redis_client()
     if rc is None:
         return None
@@ -74,7 +95,9 @@ def build_ticker_chart_card(ticker: str) -> tuple[bytes, str, dict[str, object] 
     adapter = _build_ch_adapter()
     if adapter is not None:
         try:
-            inst_id, rows = adapter.fetch_intraday_series(clean, hours=8, bucket_minutes=5)
+            inst_id, rows = adapter.fetch_intraday_series(
+                clean, hours=hours, bucket_minutes=bucket_minutes, limit=limit
+            )
         finally:
             adapter.close()
 
@@ -188,7 +211,7 @@ def build_ticker_chart_card(ticker: str) -> tuple[bytes, str, dict[str, object] 
     if pos_pnl is not None and pos is not None:
         side_ru = "ЛОНГ" if pos.side == "long" else "ШОРТ"
         caption += f" · Позиция {side_ru} {pos_pnl:+.2f}%"
-    return png, caption, build_chart_action_keyboard(series.ticker)
+    return png, caption, build_chart_action_keyboard(series.ticker, active_tf=tf)
 
 
 def build_heatmap_card() -> tuple[bytes, str, dict[str, object] | None] | None:
@@ -202,7 +225,7 @@ def build_heatmap_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     hm = build_sector_heatmap(prices, session_label=regime.session_phase.value if regime else "MOEX")
     png = render_moex_heatmap_png(hm)
     caption = f"<b>Карта MOEX</b> · ▲ {hm.advancing} / ▼ {hm.declining} ({hm.total_instruments} инстр.)"
-    return png, caption, None
+    return png, caption, build_heatmap_sector_keyboard()
 
 
 def build_market_pulse_card() -> tuple[bytes, str, dict[str, object] | None] | None:

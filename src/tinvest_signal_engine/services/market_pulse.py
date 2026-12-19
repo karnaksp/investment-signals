@@ -273,6 +273,7 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         *,
         hours: int = 8,
         bucket_minutes: int = 5,
+        limit: int = 96,
         at: datetime | None = None,
     ) -> tuple[str, list[dict[str, Any]]]:
         """Fetch bucketed intraday price + proxy VWAP points for a ticker from market_reference_ticks."""
@@ -320,7 +321,7 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         GROUP BY instrument_id, bucket_utc
         ORDER BY (instrument_id = '{clean}_TQBR' OR instrument_id = '{clean}_SPBFUT' OR instrument_id = '{clean}') DESC,
                  bucket_utc DESC
-        LIMIT 96
+        LIMIT {max(10, min(200, int(limit)))}
         """
         try:
             rows = self._query_json(sql)

@@ -10,6 +10,7 @@ from tinvest_signal_engine.adapters import telegram_command_replies as replies
 from tinvest_signal_engine.domain.telegram_callbacks import (
     build_chart_action_keyboard,
     build_compass_nav_keyboard,
+    build_heatmap_sector_keyboard,
     build_main_menu_keyboard,
     build_signal_action_keyboard,
     parse_callback_data,
@@ -27,7 +28,8 @@ def test_all_keyboard_callbacks_fit_telegram_64_byte_limit_and_roundtrip() -> No
         build_compass_nav_keyboard("market"),
         build_signal_action_keyboard("SBER", "bull_trap_short"),
         build_signal_action_keyboard("GDH7", "long"),
-        build_chart_action_keyboard("MXH7"),
+        build_chart_action_keyboard("MXH7", active_tf="1d"),
+        build_heatmap_sector_keyboard(),
     ):
         assert kb is not None
         for btn in _iter_buttons(kb):

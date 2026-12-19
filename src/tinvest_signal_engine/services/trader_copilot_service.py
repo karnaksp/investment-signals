@@ -522,6 +522,21 @@ def _handle_callback_query(
             import re as _re
             answer_callback_query(client, token, cb_id, text=_re.sub(r"<[^>]+>", "", toast)[:190], show_alert=False)
             return
+        if action.action == "tf" and action.arg2:
+            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+            from tinvest_signal_engine.services.visual_card_service import build_ticker_chart_card
+
+            tf_code = action.arg1
+            tf_ticker = action.arg2
+            answer_callback_query(client, token, cb_id, text=f"График {tf_ticker} ({tf_code})…")
+            card = build_ticker_chart_card(tf_ticker, timeframe=tf_code)
+            if card is not None:
+                png, caption, kb = card
+                send_photo_bytes(
+                    client, token, chat_id=chat_id, png_bytes=png, caption=caption,
+                    reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=kb,
+                )
+            return
         if action.action == "chart" and ticker:
             from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
             from tinvest_signal_engine.services.visual_card_service import build_ticker_chart_card
@@ -792,22 +807,23 @@ def run_telegram_listener(
 
                         card = None
                         if zero_token_cmd == "/chart":
-                            arg_parts = text.split(maxsplit=1)
-                            chart_ticker = arg_parts[1].strip().upper() if len(arg_parts) > 1 else ""
+                            c_tokens = text.split()[1:]
+                            chart_ticker = c_tokens[0].strip().upper() if c_tokens else ""
+                            chart_tf = c_tokens[1].strip() if len(c_tokens) >= 2 else "4h"
                             if not chart_ticker:
                                 send_command_reply(
                                     client,
                                     f"https://api.telegram.org/bot{token}/sendMessage",
                                     {
                                         "chat_id": chat_id,
-                                        "text": "Укажите тикер. Пример: <code>/chart SBER</code> или <code>/chart GDH7</code>",
+                                        "text": "Укажите тикер. Пример: <code>/chart SBER</code> или <code>/chart SBER 1d</code> (4h / 1d / 3d)",
                                         "parse_mode": "HTML",
                                         "reply_to_message_id": msg_id,
                                         **({"message_thread_id": thread_id} if thread_id is not None else {}),
                                     },
                                 )
                                 continue
-                            card = build_ticker_chart_card(chart_ticker)
+                            card = build_ticker_chart_card(chart_ticker, timeframe=chart_tf)
                         elif zero_token_cmd == "/heatmap":
                             card = build_heatmap_card()
                         elif zero_token_cmd in {"/pulse", "/mood"}:

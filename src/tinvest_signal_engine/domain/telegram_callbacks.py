@@ -40,8 +40,12 @@ def parse_callback_data(raw: str | None) -> CallbackAction | None:
     if head == "sig":
         if len(parts) == 3 and parts[1] in {"chart", "watch", "ask"}:
             return CallbackAction(kind="sig", action=parts[1], arg1=_clean_ticker(parts[2]))
+        if len(parts) == 4 and parts[1] == "tf" and parts[2] in {"4h", "1d", "3d"}:
+            return CallbackAction(kind="sig", action="tf", arg1=parts[2], arg2=_clean_ticker(parts[3]))
         if len(parts) == 4 and parts[1] == "paper" and parts[2] in {"long", "short"}:
             return CallbackAction(kind="sig", action="paper", arg1=parts[2], arg2=_clean_ticker(parts[3]))
+    if head == "sec" and len(parts) == 2 and parts[1] in {"fin", "oil", "met", "it", "fut"}:
+        return CallbackAction(kind="sec", action=parts[1])
     if head == "alert" and len(parts) == 3 and parts[1] in {"del", "repeat"}:
         return CallbackAction(kind="alert", action=parts[1], arg1=parts[2][:24])
     if head == "quiz":
@@ -136,16 +140,37 @@ def build_signal_action_keyboard(
     }
 
 
-def build_chart_action_keyboard(ticker: str) -> dict[str, object] | None:
+def build_chart_action_keyboard(ticker: str, *, active_tf: str = "4h") -> dict[str, object] | None:
     t = _clean_ticker(ticker)
     if not t:
         return None
+    tf_norm = active_tf if active_tf in {"4h", "1d", "3d"} else "4h"
+    labels = (("4h", "4ч"), ("1d", "1д"), ("3d", "3д"))
     return {
         "inline_keyboard": [
             [
-                _btn("🔄 Обновить", f"sig:chart:{t}"),
+                _btn(f"• {lbl}" if code == tf_norm else lbl, f"sig:tf:{code}:{t}")
+                for code, lbl in labels
+            ],
+            [
+                _btn("🔄 Обновить", f"sig:tf:{tf_norm}:{t}"),
                 _btn("★ Избр.", f"sig:watch:{t}"),
                 _btn("🔍 Разбор", f"sig:ask:{t}"),
+            ],
+        ]
+    }
+
+
+def build_heatmap_sector_keyboard() -> dict[str, object]:
+    """One-row drill-down buttons under /heatmap."""
+    return {
+        "inline_keyboard": [
+            [
+                _btn("Финансы", "sec:fin"),
+                _btn("Нефтегаз", "sec:oil"),
+                _btn("Металлы", "sec:met"),
+                _btn("IT", "sec:it"),
+                _btn("Фьючи", "sec:fut"),
             ]
         ]
     }
