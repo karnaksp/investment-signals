@@ -8,12 +8,15 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_moex_heatmap_png,
     render_ticker_chart_png,
 )
+from datetime import datetime
+
 from tinvest_signal_engine.domain.chart_models import (
     EquityCurveData,
     IntradayChartSeries,
     IntradayPoint,
     build_sector_heatmap,
     compute_market_pulse_data,
+    format_pulse_basis,
     format_session_phase_ru,
     resolve_ticker_name_ru,
 )
@@ -95,3 +98,24 @@ def test_russian_session_phase_and_ticker_names() -> None:
     assert format_session_phase_ru("EVENING_SESSION") == "Вечерняя сессия MOEX"
     assert resolve_ticker_name_ru("SBER") == "Сбербанк"
     assert resolve_ticker_name_ru("GDH7_SPBFUT") == "Фьючерс на золото"
+
+
+def test_pulse_basis_weekday_vs_weekend() -> None:
+    is_wk_wed, note_wed = format_pulse_basis(datetime(2026, 12, 16, 12, 30))
+    assert is_wk_wed is False and "Текущий день" in note_wed and "16 дек" in note_wed
+
+    is_wk_sat, note_sat = format_pulse_basis(datetime(2026, 12, 19, 15, 0))
+    assert is_wk_sat is True and "пятницы, 18 дек" in note_sat
+
+    is_wk_sun, note_sun = format_pulse_basis(datetime(2026, 12, 20, 11, 0))
+    assert is_wk_sun is True and "пятницы, 18 дек" in note_sun
+
+    pulse_wk = compute_market_pulse_data(
+        session_label="WEEKEND_THIN_SESSION",
+        imoex_change_pct=-1.2,
+        breadth_ratio=0.35,
+        is_weekend=is_wk_sat,
+        data_basis_note=note_sat,
+    )
+    assert pulse_wk.is_weekend_basis is True
+    assert render_market_pulse_png(pulse_wk).startswith(PNG_MAGIC)

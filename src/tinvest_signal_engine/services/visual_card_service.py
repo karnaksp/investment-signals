@@ -21,6 +21,7 @@ from tinvest_signal_engine.domain.chart_models import (
     IntradayPoint,
     build_sector_heatmap,
     compute_market_pulse_data,
+    format_pulse_basis,
     format_session_phase_ru,
     resolve_ticker_name_ru,
 )
@@ -215,8 +216,9 @@ def build_market_pulse_card() -> tuple[bytes, str, dict[str, object] | None] | N
     clusters = RedisNewsHubStore(rc).recent_clusters(limit=25, min_impact=50)
     sentiments = [c.sentiment for c in clusters]
     top_title = max(clusters, key=lambda c: c.impact_score).title if clusters else ""
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
-    is_weekend = bool(regime and "WEEKEND" in regime.session_phase.value)
+    now_msk_dt = datetime.now(tz=timezone.utc) + timedelta(hours=3)
+    now_msk = now_msk_dt.strftime("%H:%M МСК")
+    is_weekend, basis_note = format_pulse_basis(now_msk_dt)
     pulse = compute_market_pulse_data(
         session_label=regime.session_phase.value if regime else "MOEX",
         imoex_change_pct=regime.imoex_change_pct if regime else None,
@@ -228,9 +230,14 @@ def build_market_pulse_card() -> tuple[bytes, str, dict[str, object] | None] | N
         top_headline=top_title,
         updated_label=now_msk,
         is_weekend=is_weekend,
+        data_basis_note=basis_note,
     )
     png = render_market_pulse_png(pulse)
-    caption = f"<b>Пульс MOEX: {pulse.score}/100 ({pulse.mood_label})</b> · {pulse.persona_title}"
+    caption = f"<b>Пульс MOEX: {pulse.score}/100 ({pulse.mood_label})</b>"
+    if is_weekend:
+        caption += f"\n<i>{basis_note}</i>"
+    else:
+        caption += f" · {pulse.persona_title}"
     return png, caption, None
 
 

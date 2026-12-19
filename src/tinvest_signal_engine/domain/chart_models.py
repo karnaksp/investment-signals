@@ -3,7 +3,21 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Mapping, Sequence
+
+_MONTHS_SHORT_RU: tuple[str, ...] = (
+    "", "янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек",
+)
+
+
+def format_pulse_basis(now_msk: datetime) -> tuple[bool, str]:
+    """Return (is_weekend_basis, Russian basis note) for /pulse weekday vs weekend clarity."""
+    wd = now_msk.weekday()
+    if wd in {5, 6}:
+        fri = now_msk - timedelta(days=1 if wd == 5 else 2)
+        return True, f"По итогам пятницы, {fri.day} {_MONTHS_SHORT_RU[fri.month]} · мировые рынки и FORTS закрыты"
+    return False, f"Текущий день · {now_msk.day} {_MONTHS_SHORT_RU[now_msk.month]}, {now_msk:%H:%M} МСК"
 
 
 SECTOR_MAP: dict[str, str] = {
@@ -129,6 +143,8 @@ class MarketPulseCardData:
     news_negative: int = 0
     top_headline: str = ""
     updated_label: str = ""
+    data_basis_note: str = ""
+    is_weekend_basis: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -212,6 +228,7 @@ def compute_market_pulse_data(
     top_headline: str = "",
     updated_label: str = "",
     is_weekend: bool = False,
+    data_basis_note: str = "",
 ) -> MarketPulseCardData:
     """Deterministic 0..100 MOEX Market Mood Index with playful persona and discipline tip."""
     score = 50.0
@@ -264,4 +281,6 @@ def compute_market_pulse_data(
         news_negative=neg_n,
         top_headline=top_headline[:96],
         updated_label=updated_label,
+        data_basis_note=data_basis_note,
+        is_weekend_basis=is_weekend,
     )

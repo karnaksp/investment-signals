@@ -70,33 +70,50 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
     def fetch_stats(self, *, at: datetime) -> dict[str, float | None]:
         if at.tzinfo is None:
             at = at.replace(tzinfo=timezone.utc)
-        lookback_hours = 72 if at.weekday() >= 5 else 24
-        since = (at - timedelta(hours=lookback_hours)).strftime("%Y-%m-%d %H:%M:%S")
-        sql = f"""
-        SELECT
-            instrument_id,
-            argMin(px, event_at) AS first_mid,
-            argMax(px, event_at) AS last_mid,
-            avg(spread_bps) AS avg_spread
-        FROM (
+        msk_tz = timezone(timedelta(hours=3))
+        msk_now = at.astimezone(msk_tz)
+        if msk_now.weekday() == 5:
+            target_day = (msk_now - timedelta(days=1)).date()
+        elif msk_now.weekday() == 6:
+            target_day = (msk_now - timedelta(days=2)).date()
+        else:
+            target_day = msk_now.date()
+
+        def _query_day(day_obj) -> list[dict[str, Any]]:
+            day_str = day_obj.strftime("%Y-%m-%d")
+            day_start_utc = (datetime(day_obj.year, day_obj.month, day_obj.day, tzinfo=msk_tz) - timedelta(hours=1)).astimezone(timezone.utc)
+            since = day_start_utc.strftime("%Y-%m-%d %H:%M:%S")
+            sql = f"""
             SELECT
                 instrument_id,
-                event_at,
-                if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
-                   (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
-                   if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px,
-                if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
-                   ((toFloat64(ask_price) - toFloat64(bid_price)) / ((toFloat64(bid_price) + toFloat64(ask_price)) / 2.0)) * 10000.0,
-                   NULL) AS spread_bps
-            FROM {self._database}.market_reference_ticks
-            WHERE event_at >= toDateTime('{since}')
-        )
-        WHERE px > 0
-        GROUP BY instrument_id
-        HAVING first_mid > 0 AND last_mid > 0
-        """
+                argMin(px, event_at) AS first_mid,
+                argMax(px, event_at) AS last_mid,
+                avg(spread_bps) AS avg_spread
+            FROM (
+                SELECT
+                    instrument_id,
+                    event_at,
+                    if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+                       (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
+                       if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px,
+                    if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+                       ((toFloat64(ask_price) - toFloat64(bid_price)) / ((toFloat64(bid_price) + toFloat64(ask_price)) / 2.0)) * 10000.0,
+                       NULL) AS spread_bps
+                FROM {self._database}.market_reference_ticks
+                WHERE event_at >= toDateTime('{since}')
+                  AND toDate(event_at, 'Europe/Moscow') = toDate('{day_str}')
+            )
+            WHERE px > 0
+            GROUP BY instrument_id
+            HAVING first_mid > 0 AND last_mid > 0
+            """
+            return self._query_json(sql)
+
         try:
-            rows = self._query_json(sql)
+            rows = _query_day(target_day)
+            if not rows and msk_now.weekday() < 5:
+                back = 3 if target_day.weekday() == 0 else 1
+                rows = _query_day(target_day - timedelta(days=back))
         except Exception as exc:
             logger.debug("ClickHouse MOEX stats unavailable: %s", exc)
             return {}

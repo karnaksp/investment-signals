@@ -395,7 +395,9 @@ def render_market_pulse_png(pulse: MarketPulseCardData) -> bytes:
     """Clean light fintech 1080x640 Market Pulse card with dark slate hero matching channel_performance_card."""
     from PIL import Image, ImageDraw
 
-    w, h = 1080, 640
+    w = 1080
+    extra_y = 38 if (pulse.is_weekend_basis and pulse.data_basis_note) else 0
+    h = 640 + extra_y
     img = Image.new("RGBA", (w, h), _BG)
     draw = ImageDraw.Draw(img)
 
@@ -414,17 +416,24 @@ def render_market_pulse_png(pulse: MarketPulseCardData) -> bytes:
     sub = f"{format_session_phase_ru(pulse.session_label)}  ·  {pulse.updated_label}".strip(" ·")
     draw.text((40, 82), sub, font=f_sub, fill=_MUTED)
 
+    if pulse.is_weekend_basis and pulse.data_basis_note:
+        f_note = _load_font(17, bold=True)
+        nw = draw.textlength(pulse.data_basis_note, font=f_note)
+        draw.rounded_rectangle([40, 114, 40 + int(nw) + 28, 148], radius=10, fill=(254, 243, 199, 255), outline=(245, 158, 11, 255), width=1)
+        draw.text((54, 121), pulse.data_basis_note, font=f_note, fill=(180, 83, 9, 255))
+
     # Dark slate gradient hero card (exact visual signature of channel_performance_curve.png)
-    _draw_hero_card(img, (40, 126, w - 40, 316), radius=26, glow_rgb=mood_rgb)
+    hy0 = 126 + extra_y
+    _draw_hero_card(img, (40, hy0, w - 40, hy0 + 190), radius=26, glow_rgb=mood_rgb)
     draw = ImageDraw.Draw(img)
     sc_str = str(pulse.score)
-    draw.text((74, 152), sc_str, font=f_score, fill=(*mood_rgb, 255))
+    draw.text((74, hy0 + 26), sc_str, font=f_score, fill=(*mood_rgb, 255))
     sw = draw.textlength(sc_str, font=f_score)
-    draw.text((74 + sw + 24, 162), pulse.mood_label, font=f_mood, fill=(255, 255, 255, 255))
-    draw.text((74 + sw + 24, 206), pulse.persona_title, font=f_hero_sub, fill=(148, 163, 184, 255))
+    draw.text((74 + sw + 24, hy0 + 36), pulse.mood_label, font=f_mood, fill=(255, 255, 255, 255))
+    draw.text((74 + sw + 24, hy0 + 80), pulse.persona_title, font=f_hero_sub, fill=(148, 163, 184, 255))
 
     # Clean meter bar inside hero
-    bx0, by0, bx1, by1 = 74, 266, w - 74, 282
+    bx0, by0, bx1, by1 = 74, hy0 + 140, w - 74, hy0 + 156
     seg_w = (bx1 - bx0) / 3
     draw.rounded_rectangle([bx0, by0, bx0 + seg_w, by1], radius=8, fill=(239, 68, 68, 255))
     draw.rectangle([bx0 + seg_w, by0, bx0 + 2 * seg_w, by1], fill=(245, 158, 11, 255))
@@ -432,16 +441,17 @@ def render_market_pulse_png(pulse: MarketPulseCardData) -> bytes:
     kx = bx0 + (max(0, min(100, pulse.score)) / 100.0) * (bx1 - bx0)
     draw.ellipse([kx - 12, by0 - 4, kx + 12, by1 + 4], fill=(15, 23, 42, 255), outline=(255, 255, 255, 255), width=4)
 
-    # 4 crisp white shadowed metric cards
+    # 4 crisp white shadowed metric cards (marked "(пт)" on weekends so basis is unmistakable)
+    sfx = " (пт)" if pulse.is_weekend_basis else ""
     tiles = [
-        ("Индекс IMOEX", f"{pulse.imoex_change_pct:+.2f}%" if pulse.imoex_change_pct is not None else "—", pulse.imoex_change_pct),
-        ("Акции в плюсе", f"{pulse.breadth_pct:.0f}%" if pulse.breadth_pct is not None else "—", (pulse.breadth_pct - 50) if pulse.breadth_pct is not None else None),
-        ("Нефть Brent", f"{pulse.brent_change_pct:+.2f}%" if pulse.brent_change_pct is not None else "—", pulse.brent_change_pct),
-        ("Золото", f"{pulse.gold_change_pct:+.2f}%" if pulse.gold_change_pct is not None else "—", pulse.gold_change_pct),
+        (f"IMOEX{sfx}" if sfx else "Индекс IMOEX", f"{pulse.imoex_change_pct:+.2f}%" if pulse.imoex_change_pct is not None else "—", pulse.imoex_change_pct),
+        (f"Акции в плюсе{sfx}", f"{pulse.breadth_pct:.0f}%" if pulse.breadth_pct is not None else "—", (pulse.breadth_pct - 50) if pulse.breadth_pct is not None else None),
+        (f"Brent{sfx}" if sfx else "Нефть Brent", f"{pulse.brent_change_pct:+.2f}%" if pulse.brent_change_pct is not None else "—", pulse.brent_change_pct),
+        (f"Золото{sfx}", f"{pulse.gold_change_pct:+.2f}%" if pulse.gold_change_pct is not None else "—", pulse.gold_change_pct),
     ]
     gap = 18
     tw = (w - 80 - gap * 3) // 4
-    ty = 340
+    ty = 340 + extra_y
     for i, (label, val_txt, sign_val) in enumerate(tiles):
         tx = 40 + i * (tw + gap)
         _draw_shadow_card(img, (tx, ty, tx + tw, ty + 118), radius=20)
@@ -451,13 +461,14 @@ def render_market_pulse_png(pulse: MarketPulseCardData) -> bytes:
         d.text((tx + 22, ty + 54), val_txt, font=f_val, fill=vc)
 
     # Clean white discipline / headline card
-    _draw_shadow_card(img, (40, 482, w - 40, h - 30), radius=22)
+    fy0 = 482 + extra_y
+    _draw_shadow_card(img, (40, fy0, w - 40, h - 30), radius=22)
     draw = ImageDraw.Draw(img)
-    draw.text((66, 504), f"Дисциплина:  {pulse.discipline_tip}", font=_load_font(19), fill=_INK)
+    draw.text((66, fy0 + 22), f"Дисциплина:  {pulse.discipline_tip}", font=_load_font(19), fill=_INK)
     news_line = f"Тон новостей:  +{pulse.news_positive} позитив  /  −{pulse.news_negative} негатив"
-    draw.text((66, 540), news_line, font=f_small, fill=_MUTED)
+    draw.text((66, fy0 + 58), news_line, font=f_small, fill=_MUTED)
     if pulse.top_headline:
-        draw.text((66, 570), f"«{pulse.top_headline}»", font=f_small, fill=(37, 99, 235, 255))
+        draw.text((66, fy0 + 88), f"«{pulse.top_headline}»", font=f_small, fill=(37, 99, 235, 255))
 
     return _to_png_bytes(img)
 
