@@ -505,12 +505,16 @@ def build_compare_chart_card(
     hours, bucket_minutes, limit = _TIMEFRAME_SPECS[tf]
     rc = build_redis_client()
     regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
+    prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
+    from tinvest_signal_engine.domain.futures_expiration import resolve_front_month_instrument
+    qa = resolve_front_month_instrument(ta, available_keys=prices).split("_")[0] or ta
+    qb = resolve_front_month_instrument(tb, available_keys=prices).split("_")[0] or tb
     adapter = _build_ch_adapter()
     if adapter is None:
         return None
     try:
-        inst_a, rows_a = adapter.fetch_intraday_series(ta, hours=hours, bucket_minutes=bucket_minutes, limit=limit)
-        inst_b, rows_b = adapter.fetch_intraday_series(tb, hours=hours, bucket_minutes=bucket_minutes, limit=limit)
+        inst_a, rows_a = adapter.fetch_intraday_series(qa, hours=hours, bucket_minutes=bucket_minutes, limit=limit)
+        inst_b, rows_b = adapter.fetch_intraday_series(qb, hours=hours, bucket_minutes=bucket_minutes, limit=limit)
     finally:
         adapter.close()
 
@@ -1581,12 +1585,16 @@ def build_spread_chart_card(
     hours, bucket_minutes, limit = (28, 15, 112) if tf == "1d" else (84, 30, 140)
     rc = build_redis_client()
     regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
+    prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
+    from tinvest_signal_engine.domain.futures_expiration import resolve_front_month_instrument
+    qa = resolve_front_month_instrument(ta, available_keys=prices).split("_")[0] or ta
+    qb = resolve_front_month_instrument(tb, available_keys=prices).split("_")[0] or tb
     adapter = _build_ch_adapter()
     if adapter is None:
         return None
     try:
-        inst_a, rows_a = adapter.fetch_intraday_series(ta, hours=hours, bucket_minutes=bucket_minutes, limit=limit)
-        inst_b, rows_b = adapter.fetch_intraday_series(tb, hours=hours, bucket_minutes=bucket_minutes, limit=limit)
+        inst_a, rows_a = adapter.fetch_intraday_series(qa, hours=hours, bucket_minutes=bucket_minutes, limit=limit)
+        inst_b, rows_b = adapter.fetch_intraday_series(qb, hours=hours, bucket_minutes=bucket_minutes, limit=limit)
     finally:
         adapter.close()
 
@@ -2103,12 +2111,18 @@ def _find_moex_entry(mapping: dict[str, Any], ticker: str) -> tuple[str, dict[st
     clean = (ticker or "").upper().split("_")[0].strip()
     if not clean or not isinstance(mapping, dict):
         return "", None
+    raw_up = (ticker or "").upper()
     for key, val in mapping.items():
         if not isinstance(val, dict):
             continue
         k_up = str(key).upper()
-        if k_up == (ticker or "").upper() or k_up.split("_")[0] == clean:
+        if k_up == raw_up or k_up.split("_")[0] == clean:
             return k_up.split("_")[0], val
+    from tinvest_signal_engine.domain.futures_expiration import resolve_front_month_instrument
+
+    cand = resolve_front_month_instrument(clean, available_keys=mapping)
+    if cand and cand in mapping and isinstance(mapping[cand], dict):
+        return cand.upper().split("_")[0], mapping[cand]
     return "", None
 
 

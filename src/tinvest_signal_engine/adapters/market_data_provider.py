@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import logging
 import os
+import re
 from typing import Any
 
 import httpx
@@ -40,6 +41,31 @@ INSTRUMENT_MAP: dict[str, str] = {
     "BR": "BMF7_SPBFUT",
     "GOLD": "GDH7_SPBFUT",
 }
+
+
+def _instrument_id_sql_candidates(instrument_id: str) -> tuple[str, ...]:
+    """Return index-safe ClickHouse instrument_id candidates including mixed-case Si/Eu."""
+    clean = re.sub(r"[^A-Za-z0-9._-]", "", str(instrument_id or "").strip())
+    if not clean:
+        return ()
+    out: list[str] = [clean]
+    if clean.upper().endswith("_SPBFUT"):
+        sym = clean.split("_", 1)[0]
+        if len(sym) == 4 and sym[:2].upper() in ("SI", "EU"):
+            mixed = f"{sym[0].upper()}{sym[1].lower()}{sym[2:].upper()}_SPBFUT"
+            if mixed not in out:
+                out.append(mixed)
+    return tuple(out)
+
+
+def _in_clause(col: str, values: tuple[str, ...]) -> str:
+    safe_vals = tuple(re.sub(r"[^A-Za-z0-9._-]", "", v) for v in values if v)
+    if not safe_vals:
+        return f"{col} = ''"
+    if len(safe_vals) == 1:
+        return f"{col} = '{safe_vals[0]}'"
+    quoted = ", ".join(f"'{v}'" for v in safe_vals)
+    return f"{col} IN ({quoted})"
 
 
 class CompositeMarketDataProvider(MarketDataProviderPort):
@@ -104,12 +130,14 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
 
         # 1. Fetch latest reference tick from ClickHouse
         auth = (self._ch_user, self._ch_pass) if self._ch_user and self._ch_pass else None
+        id_candidates = _instrument_id_sql_candidates(instrument_id)
+        where_inst = _in_clause("instrument_id", id_candidates)
         try:
             with httpx.Client(timeout=self._timeout, auth=auth, trust_env=False) as client:
                 query = (
                     f"SELECT event_at, trade_price, last_price, bid_price, ask_price "
                     f"FROM signal_engine.market_reference_ticks "
-                    f"WHERE instrument_id = '{instrument_id}' "
+                    f"WHERE {where_inst} "
                     f"AND (trade_price > 0 OR last_price > 0 OR bid_price > 0) "
                     f"ORDER BY event_at DESC LIMIT 1 FORMAT TabSeparated"
                 )
@@ -131,7 +159,7 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
                 vwap_query = (
                     f"SELECT sum(sum_pv)/nullIf(sum(sum_qty), 0), sum(sum_qty) "
                     f"FROM signal_engine.features_trade_bar_1m "
-                    f"WHERE instrument_id = '{instrument_id}' "
+                    f"WHERE {where_inst} "
                     f"AND bucket >= now() - INTERVAL 12 HOUR FORMAT TabSeparated"
                 )
                 vwap_resp = client.post(self._ch_url, content=vwap_query.encode("utf-8"))

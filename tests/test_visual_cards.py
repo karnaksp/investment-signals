@@ -1755,3 +1755,25 @@ def test_stage263_market_compass_weekend_and_guidance_png() -> None:
     quotes = (GlobalQuote("BZ=F", "Brent (ICE)", 87.80, -2.07),)
     png = render_market_compass_png(snap, global_quotes=quotes, updated_label="20:50 МСК")
     assert png.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_stage271_272_mdp_candidates_and_find_moex_entry_aliases() -> None:
+    from tinvest_signal_engine.adapters.market_data_provider import _instrument_id_sql_candidates
+    from tinvest_signal_engine.services.visual_card_service import _find_moex_entry
+
+    assert _instrument_id_sql_candidates("SIH7_SPBFUT") == ("SIH7_SPBFUT", "SiH7_SPBFUT")
+    assert _instrument_id_sql_candidates("EUH7_SPBFUT") == ("EUH7_SPBFUT", "EuH7_SPBFUT")
+    assert _instrument_id_sql_candidates("SBER_TQBR") == ("SBER_TQBR",)
+
+    sample = {
+        "BMF7_SPBFUT": {"last": 90.52},
+        "GDH7_SPBFUT": {"last": 3747.15},
+        "SIH7_SPBFUT": {"last": 85032.5},
+        "EUH7_SPBFUT": {"last": 91188.5},
+        "YDEX_TQBR": {"last": 3170.0},
+    }
+    assert _find_moex_entry(sample, "BR")[0] == "BMF7"
+    assert _find_moex_entry(sample, "GOLD")[0] == "GDH7"
+    assert _find_moex_entry(sample, "Si")[0] == "SIH7"
+    assert _find_moex_entry(sample, "Eu")[0] == "EUH7"
+    assert _find_moex_entry(sample, "YNDX")[0] == "YDEX"
