@@ -736,7 +736,13 @@ def main() -> None:
                     )
                     session_guard.start()
                     try:
-                        for message in market_data_stream:
+                        from ..adapters.tinvest_fast_stream import iter_market_data_fast
+
+                        for message in iter_market_data_fast(
+                            market_data_stream,
+                            orderbook_min_interval_ms=settings.ingestor_orderbook_min_interval_ms,
+                            on_throttled_orderbook=session_guard.observe_market_event,
+                        ):
                             monotonic_now = time.monotonic()
                             recovery_interval = (
                                 settings.ingestor_candle_recovery_interval_seconds
