@@ -40,8 +40,8 @@ def test_paper_trading_open_close_with_moex_fee() -> None:
 
 
 def test_quiz_bank_and_prediction_round() -> None:
-    assert len(MOEX_QUIZ_BANK) == 64
-    assert len({q.qid for q in MOEX_QUIZ_BANK}) == 64
+    assert len(MOEX_QUIZ_BANK) == 76
+    assert len({q.qid for q in MOEX_QUIZ_BANK}) == 76
     for q in MOEX_QUIZ_BANK:
         assert len(q.options) == 4
         assert 0 <= q.correct_idx <= 3

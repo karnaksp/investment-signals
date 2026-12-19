@@ -126,6 +126,20 @@ ENTITY_TICKER_KEYWORDS: dict[str, tuple[str, ...]] = {
     "SELG": ("селигдар", "selg"),
     "BANE": ("башнефт", "bane"),
     "MDMG": ("мать и дитя", "mdmg"),
+    # Final live MOEX equity parity (Stage 199)
+    "BELU": ("новабев", "белуга групп", "belu"),
+    "DATA": ("аренадата", "arenadata"),
+    "DIAS": ("диасофт", "diasoft", "dias"),
+    "MVID": ("м.видео", "мвидео", "mvid"),
+    "FIXR": ("фикс прайс", "fix price", "fixr"),
+    "WUSH": ("вуш холдинг", "whoosh", "wush"),
+    "ETLN": ("группа эталон", "эталон групп", "etln"),
+    "SGZH": ("сегежа", "segezha", "sgzh"),
+    "RNFT": ("русснефт", "rnft"),
+    "AKRN": ("акрон", "akrn"),
+    "ENPG": ("эн+ груп", "en+ group", "enpg"),
+    "RENI": ("ренессанс страхован", "reni"),
+    "EUTR": ("евротранс", "eutr"),
 }
 
 _CATEGORY_RULES: tuple[tuple[NewsEventCategory, int, tuple[str, ...]], ...] = (
@@ -290,6 +304,8 @@ _EXACT_BOUNDARY_KEYWORDS: frozenset[str] = frozenset(
         "phor", "pikk", "smlt", "flot", "afks", "rtkm", "irao", "hydr",
         "fees", "head", "posi", "astr", "vkco", "svcb", "bspb", "cbom",
         "ugld", "selg", "bane", "mdmg", "trnfp",
+        "belu", "dias", "mvid", "fixr", "wush", "etln",
+        "sgzh", "rnft", "akrn", "enpg", "reni", "eutr",
     }
 )
 

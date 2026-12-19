@@ -177,6 +177,17 @@ def test_stage167_russian_macro_sentiment_context() -> None:
         assert c.sentiment == "NEGATIVE", f"Expected NEGATIVE for: {title} (got {c.sentiment})"
 
 
+def test_stage199_expanded_moex_entity_parity() -> None:
+    assert "DIAS" in match_tickers("Диасофт увеличил выручку по МСФО на 20%")
+    assert "BELU" in match_tickers("НоваБев Групп одобрила промежуточные дивиденды")
+    assert "DATA" in match_tickers("Аренадата представила квартальный отчет по выручке")
+    ph_ak = match_tickers("ФосАгро и Акрон нарастили экспорт удобрений")
+    assert "PHOR" in ph_ak and "AKRN" in ph_ak
+    assert "SGZH" in match_tickers("Сегежа отчиталась о реструктуризации долга")
+    neg = match_tickers("Эталонный анализ data science без компаний")
+    assert "ETLN" not in neg and "DATA" not in neg
+
+
 def test_merge_clusters_boosts_cross_source_confirmation() -> None:
     a = classify_news_item(title="Лукойл одобрил дивиденды за полугодие", source="Prime")
     b = classify_news_item(title="Лукойл одобрил дивиденды за полугодие", source="Interfax")
