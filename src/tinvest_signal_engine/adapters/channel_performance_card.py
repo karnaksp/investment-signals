@@ -283,11 +283,8 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
     canvas = Image.new("RGBA", (W, H_MAX), _BG + (255,))
     d = ImageDraw.Draw(canvas)
 
-    f_title = _font(52 * S, True)
     f_pill = _font(24 * S, True)
     f_sec = _font(32 * S, True)
-    f_label = _font(24 * S, False)
-    f_label_b = _font(24 * S, True)
     f_row_b = _font(28 * S, True)
     f_row = _font(26 * S, False)
     f_small = _font(22 * S, False)

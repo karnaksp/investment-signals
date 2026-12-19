@@ -37,7 +37,7 @@ def compute_cbr_benchmark(
     mmf_gross = max(0.0, key_rate_pct - MMF_SPREAD_BELOW_KEY_PCT)
     mmf_net_annual = mmf_gross * 0.87
     mmf_net_monthly = ((1.0 + mmf_net_annual / 100.0) ** (1.0 / 12.0) - 1.0) * 100.0
-    daily_rub = 1_000_000.0 * (mmf_net_annual / 100.0) / 365.0
+    daily_rub = 1_000_000.0 * ((1.0 + mmf_net_annual / 100.0) ** (1.0 / 365.0) - 1.0)
     monthly_rub = 1_000_000.0 * (mmf_net_monthly / 100.0)
 
     equity_hurdle_annual = mmf_gross + 5.0

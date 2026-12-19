@@ -420,11 +420,6 @@ class SignalLlmEnrichmentUseCase:
         ):
             return payload
 
-        norm_quality = (
-            quality_score / 100.0 if (quality_score is not None and quality_score > 1.0)
-            else (quality_score or 0.0)
-        )
-
         try:
             # 1. Fetch raw candidate news articles (skip for pure microstructure signals to protect RPM)
             relevant_news: list[NewsArticle] = []

@@ -605,7 +605,7 @@ def build_compare_chart_card(
         pts_b = [(f"{d} {lbl}" if d else lbl, px) for (lbl, px), d in zip(pts_b, dates_b)]
     period_label = ""
     if pts_a:
-        d_first, d_last = dates_a[0], dates_a[-1]
+        d_last = dates_a[-1]
         if multi_day:
             period_label = f"{pts_a[0][0]}–{pts_a[-1][0]} МСК"
         elif d_last:

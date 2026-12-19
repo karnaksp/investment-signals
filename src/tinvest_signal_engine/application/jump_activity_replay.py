@@ -189,7 +189,6 @@ def replay_jump_activity_hypotheses(
         for feature in raw_features
         if (item := classify_jump_feature(feature, profiles, policy)) is not None
     )
-    bar_lookup = {candle.observed_at: candle for candle in complete}
     ticker_bar_lookup = {
         (candle.ticker, candle.observed_at): candle for candle in complete
     }

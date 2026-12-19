@@ -752,7 +752,6 @@ def _handle_callback_query(
     msg = cb_query.get("message") or {}
     chat = msg.get("chat") or {}
     chat_id = chat.get("id")
-    chat_type = str(chat.get("type") or "private")
     msg_id = msg.get("message_id")
     thread_id = msg.get("message_thread_id")
     user = cb_query.get("from") or {}

@@ -278,7 +278,6 @@ def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
     f_badge = _load_font(22, bold=True)
     f_axis = _load_font(18)
     f_kpi_lbl = _load_font(18)
-    f_kpi_val = _load_font(29, bold=True)
     f_kpi_sub = _load_font(17)
 
     chg_val = 0.0 if abs(series.change_pct) < 0.005 else series.change_pct
@@ -695,7 +694,6 @@ def render_weekly_scorecard_png(data) -> bytes:
     f_hero = _load_font(56, bold=True)
     f_hsub = _load_font(20)
     f_lbl = _load_font(18)
-    f_val = _load_font(30, bold=True)
     f_small = _load_font(17)
 
     draw.text((40, 32), _clamp_text(draw, f"Ваша неделя · {data.user_name}", f_title, w - 80), font=f_title, fill=_INK)
@@ -2016,7 +2014,6 @@ def render_signal_types_png(data) -> bytes:
     f_pct = _load_font(18, bold=True)
     f_ret = _load_font(14, bold=True)
     f_kpi_lbl = _load_font(18)
-    f_kpi_val = _load_font(25, bold=True)
     f_kpi_sub = _load_font(16)
 
     draw.text((40, 32), "Эффективность типов сигналов", font=f_title, fill=_INK)
@@ -2340,13 +2337,10 @@ def render_futures_curve_png(data) -> bytes:
     if pts:
         if data.structure_label_ru == "Контанго":
             line_rgb = (5, 150, 105)
-            txt_col = (*_GREEN_DARK, 255)
         elif data.structure_label_ru == "Бэквордация":
             line_rgb = (220, 38, 38)
-            txt_col = (*_RED_DARK, 255)
         else:
             line_rgb = (37, 99, 235)
-            txt_col = (29, 78, 216, 255)
 
         plot_x0, plot_x1 = 196, 964
         plot_y0, plot_y1 = 196, 424
@@ -3182,7 +3176,6 @@ def render_system_health_png(
     f_note = _load_font(15)
     f_feed = _load_font(17, bold=True)
     f_kpi_lbl = _load_font(16)
-    f_kpi_val = _load_font(22, bold=True)
     f_kpi_sub = _load_font(14)
 
     draw.text((40, 32), "Состояние системы", font=f_title, fill=_INK)
@@ -4396,7 +4389,6 @@ def render_pivot_levels_png(
     f_pct = _load_font(18, bold=True)
     f_axis = _load_font(12)
     f_kpi_lbl = _load_font(18)
-    f_kpi_val = _load_font(22, bold=True)
     f_kpi_sub = _load_font(15)
 
     badge_txt = updated_label or "MOEX"
@@ -4591,7 +4583,6 @@ def render_atr_plan_png(
     f_px = _load_font(20, bold=True)
     f_pct = _load_font(15, bold=True)
     f_kpi_lbl = _load_font(18)
-    f_kpi_val = _load_font(25, bold=True)
     f_kpi_sub = _load_font(15)
 
     badge_txt = updated_label or f"ATR {atr_pct:.2f}%"
@@ -6809,7 +6800,6 @@ def render_recent_signals_png(
     f_type = _load_font(15)
     f_out = _load_font(16, bold=True)
     f_kpi_lbl = _load_font(16)
-    f_kpi_val = _load_font(25, bold=True)
     f_kpi_sub = _load_font(14)
     f_time = _load_font(13)
 
@@ -7307,7 +7297,6 @@ def render_watchlist_board_png(
     f_chip = _load_font(13, bold=True)
     f_chg = _load_font(17, bold=True)
     f_kpi_lbl = _load_font(16)
-    f_kpi_val = _load_font(25, bold=True)
     f_kpi_sub = _load_font(14)
     f_time = _load_font(13)
 
@@ -8130,7 +8119,6 @@ def render_rating_leaderboard_png(
     f_meta = _load_font(14)
     f_pts = _load_font(20, bold=True)
     f_kpi_lbl = _load_font(16)
-    f_kpi_val = _load_font(25, bold=True)
     f_kpi_sub = _load_font(14)
     f_time = _load_font(13)
 
@@ -8271,7 +8259,6 @@ def render_futures_curves_overview_png(
     f_st = _load_font(13, bold=True)
     f_val = _load_font(18, bold=True)
     f_kpi_lbl = _load_font(16)
-    f_kpi_val = _load_font(25, bold=True)
     f_kpi_sub = _load_font(14)
     f_time = _load_font(13)
 
@@ -8622,7 +8609,6 @@ def render_alerts_board_png(
     f_meta = _load_font(14)
     f_stat = _load_font(15, bold=True)
     f_kpi_lbl = _load_font(16)
-    f_kpi_val = _load_font(24, bold=True)
     f_kpi_sub = _load_font(14)
     f_time = _load_font(13)
 
