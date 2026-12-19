@@ -6,6 +6,7 @@ from datetime import date
 
 from tinvest_signal_engine.domain.futures_expiration import (
     format_futures_expiration_html,
+    is_expired_quarterly_forts_contract,
     third_thursday,
     upcoming_quarterly_expirations,
 )
@@ -48,3 +49,17 @@ def test_expiration_html_includes_warning_in_rollover() -> None:
     out_far = format_futures_expiration_html(date(2026, 12, 19))
     assert "окно перекладки" not in out_far
     assert "BR (Brent)" in out_far
+
+
+def test_stage239_is_expired_quarterly_forts_contract() -> None:
+    d_after = date(2026, 12, 19)
+    for sym in ("MXZ6", "MXZ6_SPBFUT", "SiZ6", "SiZ6_SPBFUT", "GDZ6", "EUZ6"):
+        assert is_expired_quarterly_forts_contract(sym, today=d_after) is True
+    for sym in ("MXH7", "SiH7", "NGZ6", "NGZ6_SPBFUT", "W4Z6", "BMF7", "SBER", "SBERP", ""):
+        assert is_expired_quarterly_forts_contract(sym, today=d_after) is False
+    # Unknown 2-letter root without _SPBFUT is ignored; with _SPBFUT it is checked.
+    assert is_expired_quarterly_forts_contract("XXZ6", today=d_after) is False
+    assert is_expired_quarterly_forts_contract("XXZ6_SPBFUT", today=d_after) is True
+    # On expiry day itself (2026-12-17), quarterly Z6 contract is still active.
+    assert is_expired_quarterly_forts_contract("MXZ6", today=date(2026, 12, 17)) is False
+    assert is_expired_quarterly_forts_contract("SiZ6_SPBFUT", today=date(2026, 12, 17)) is False

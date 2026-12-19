@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import logging
 import os
@@ -14,6 +14,7 @@ from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegime
 from tinvest_signal_engine.adapters.redis_signal_lifecycle import RedisSignalLifecycleStore
 from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
 from tinvest_signal_engine.application.breaking_news_alerts import select_breaking_news_alerts
+from tinvest_signal_engine.domain.futures_expiration import is_expired_quarterly_forts_contract
 from tinvest_signal_engine.domain.indicators.global_parity import (
     detect_global_commodity_lead_moex_lag,
 )
@@ -66,11 +67,18 @@ def refresh_moex_caches_in_redis(rc: Any) -> tuple[dict[str, dict[str, float]], 
     if not (ch_url and ch_pass):
         return prices, levels
 
+    today_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
     adapter = ClickHouseMoexStatsAdapter(
         base_url=ch_url, database=ch_db, username=ch_user, password=ch_pass
     )
     try:
         fresh_prices = adapter.fetch_latest_prices()
+        if fresh_prices:
+            fresh_prices = {
+                k: v
+                for k, v in fresh_prices.items()
+                if not is_expired_quarterly_forts_contract(k, today=today_msk)
+            }
         if fresh_prices:
             rc.set(KEY_MOEX_PRICES, json.dumps(fresh_prices, ensure_ascii=False), ex=300)
             prices = fresh_prices
@@ -80,6 +88,12 @@ def refresh_moex_caches_in_redis(rc: Any) -> tuple[dict[str, dict[str, float]], 
             levels_ttl = -2
         if not levels or levels_ttl < 300:
             fresh_levels = adapter.fetch_prev_day_levels()
+            if fresh_levels:
+                fresh_levels = {
+                    k: v
+                    for k, v in fresh_levels.items()
+                    if not is_expired_quarterly_forts_contract(k, today=today_msk)
+                }
             if fresh_levels:
                 rc.set(KEY_MOEX_LEVELS, json.dumps(fresh_levels, ensure_ascii=False), ex=1800)
                 levels = fresh_levels

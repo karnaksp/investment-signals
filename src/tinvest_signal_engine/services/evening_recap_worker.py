@@ -16,6 +16,7 @@ from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_b
 from tinvest_signal_engine.adapters.visual_cards import render_moex_heatmap_png
 from tinvest_signal_engine.config import load_secret
 from tinvest_signal_engine.domain.chart_models import build_sector_heatmap
+from tinvest_signal_engine.domain.futures_expiration import is_expired_quarterly_forts_contract
 from tinvest_signal_engine.domain.paper_trading import STARTING_CASH_RUB
 from tinvest_signal_engine.services.market_pulse import build_redis_client
 
@@ -79,7 +80,14 @@ def build_evening_recap_payload(
     hm = build_sector_heatmap(prices, session_label="Итоги дня MOEX") if prices else None
     png = render_moex_heatmap_png(hm) if hm is not None and hm.total_instruments > 0 else None
 
-    day = date_label or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%d.%m.%Y")
+    if date_label:
+        try:
+            ref_day = datetime.strptime(date_label.strip(), "%d.%m.%Y").date()
+        except ValueError:
+            ref_day = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
+    else:
+        ref_day = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
+    day = date_label or ref_day.strftime("%d.%m.%Y")
     lines = [f"<b>🌙 Итоги основной сессии · {day}</b>"]
     if hm is not None:
         gainers = ", ".join(f"{t.ticker} ({t.change_pct:+.1f}%)" for t in hm.top_gainers)
@@ -105,15 +113,30 @@ def build_evening_recap_payload(
         return (9, 99, sym)
 
     for prefix in ("MX", "SI", "GD", "SBER"):
-        matches = [
-            k for k in levels
-            if k.upper().startswith(prefix)
-            and levels[k].get("pdh")
-            and levels[k].get("pdl")
-            and (prefix == "SBER" or "_SPBFUT" in k.upper())
-        ]
-        if not matches and prefix != "SBER":
-            matches = [k for k in levels if k.upper().startswith(prefix) and levels[k].get("pdh") and levels[k].get("pdl")]
+        if prefix == "SBER":
+            matches = [
+                k for k in levels
+                if k.split("_")[0].upper() == prefix
+                and levels[k].get("pdh")
+                and levels[k].get("pdl")
+            ]
+        else:
+            matches = [
+                k for k in levels
+                if k.upper().startswith(prefix)
+                and levels[k].get("pdh")
+                and levels[k].get("pdl")
+                and "_SPBFUT" in k.upper()
+                and not is_expired_quarterly_forts_contract(k, today=ref_day)
+            ]
+            if not matches:
+                matches = [
+                    k for k in levels
+                    if k.upper().startswith(prefix)
+                    and levels[k].get("pdh")
+                    and levels[k].get("pdl")
+                    and not is_expired_quarterly_forts_contract(k, today=ref_day)
+                ]
         if matches:
             match = min(matches, key=_expiry_key) if prefix != "SBER" else sorted(matches)[0]
             t = match.split("_")[0]

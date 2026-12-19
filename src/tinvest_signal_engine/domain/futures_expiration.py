@@ -13,6 +13,64 @@ _QUARTERLY_MONTHS: tuple[tuple[int, str, str], ...] = (
     (12, "Z", "Декабрь"),
 )
 _EXAMPLE_ROOTS: tuple[str, ...] = ("Si", "RI", "MX", "SR", "GZ")
+_MONTHLY_FORTS_ROOTS: frozenset[str] = frozenset({"BR", "BM", "NG", "W4"})
+_QUARTER_CODE_TO_MONTH: dict[str, int] = {"H": 3, "M": 6, "U": 9, "Z": 12}
+_KNOWN_QUARTERLY_ROOTS: frozenset[str] = frozenset(
+    {
+        "SI",
+        "EU",
+        "CR",
+        "RI",
+        "MX",
+        "SR",
+        "GZ",
+        "GD",
+        "SV",
+        "PT",
+        "PD",
+        "NA",
+        "GL",
+        "LK",
+        "RN",
+        "VB",
+        "GK",
+        "MN",
+        "YN",
+        "OZ",
+        "TN",
+        "AF",
+        "AL",
+        "CH",
+        "NV",
+        "PL",
+    }
+)
+
+
+def is_expired_quarterly_forts_contract(symbol: str, *, today: date) -> bool:
+    """Return True if symbol is a MOEX quarterly FORTS contract expired strictly before ``today``.
+
+    Monthly commodity roots (BR, BM, NG, W4) are always excluded (return False),
+    and contracts expiring on ``today`` itself remain active (return False).
+    When ``_SPBFUT`` is omitted, only known 2-letter quarterly roots are matched.
+    """
+    raw = str(symbol or "").strip().upper()
+    if not raw:
+        return False
+    is_spbfut = "_SPBFUT" in raw
+    sym = raw.split("_")[0]
+    if len(sym) != 4 or sym[2] not in _QUARTER_CODE_TO_MONTH or not sym[3].isdigit():
+        return False
+    root = sym[:2]
+    if root in _MONTHLY_FORTS_ROOTS:
+        return False
+    if not is_spbfut and root not in _KNOWN_QUARTERLY_ROOTS:
+        return False
+    decade = (today.year // 10) * 10
+    digit = int(sym[3])
+    year = min((decade - 10 + digit, decade + digit, decade + 10 + digit), key=lambda y: abs(y - today.year))
+    month = _QUARTER_CODE_TO_MONTH[sym[2]]
+    return third_thursday(year, month) < today
 
 
 @dataclass(frozen=True, slots=True)
