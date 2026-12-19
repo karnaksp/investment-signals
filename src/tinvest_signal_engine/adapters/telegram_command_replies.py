@@ -241,8 +241,16 @@ def send_photo_bytes(
 def send_command_reply(
     client: httpx.Client, url: str, payload: dict[str, Any],
 ) -> httpx.Response:
+    send_payload = payload
+    raw_text = payload.get("text")
+    if isinstance(raw_text, str) and len(raw_text) > 4096:
+        send_payload = dict(payload)
+        if str(send_payload.get("parse_mode") or "").upper() == "HTML":
+            send_payload["text"] = _safe_truncate_html(raw_text, 4096)
+        else:
+            send_payload["text"] = raw_text[:4096]
     for attempt in range(3):
-        response = client.post(url, json=payload)
+        response = client.post(url, json=send_payload)
         if response.status_code != 429 or attempt == 2:
             return response
         try:

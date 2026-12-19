@@ -96,8 +96,8 @@ def format_alert_list_html(alerts: tuple[PriceAlert, ...]) -> str:
     if not alerts:
         return (
             "<b>Активных алертов нет</b>\n"
-            "• <code>/alert SBER &gt; 305</code>\n"
-            "• <code>/alert GDH7 &lt; 2750</code>\n"
+            "• <code>/alert SBER &gt; 305</code> (или <code>выше</code> / <code>ниже</code>)\n"
+            "• <code>/alert GDH7 &lt; 3700</code>\n"
             "• <code>/alert MXH7 pdh</code> или <code>/alert SBER pdl</code>"
         )
     lines = [f"<b>Активные алерты ({len(alerts)}/{MAX_ALERTS})</b>"]
@@ -136,15 +136,19 @@ def apply_alert_command(
             return alerts, f"Алерт <code>{html.escape(tid)}</code> не найден."
         return rem, f"Алерт <code>{html.escape(tid)}</code> удалён."
 
-    # Parse compact forms: "SBER>305", "SBER > 305", "MXH7 pdh"
-    m_compact = re.fullmatch(r"([A-Za-z0-9._-]+)\s*([><]|>=|<=)\s*([0-9]+(?:[.,][0-9]+)?)", raw)
+    # Parse compact forms: "SBER>305", "SBER > 305", "SBER выше 305", "SBER ≥ 305", "MXH7 pdh"
+    m_compact = re.fullmatch(
+        r"([A-Za-z0-9._-]+)\s*(>=|<=|[><≥≤]|выше|ниже|above|below)\s*([0-9]+(?:[.,][0-9]+)?)",
+        raw,
+        re.IGNORECASE,
+    )
     ticker = ""
     condition = ""
     target_price: float | None = None
     if m_compact:
         ticker = m_compact.group(1).upper()
-        op = m_compact.group(2)
-        condition = "gt" if ">" in op else "lt"
+        op = m_compact.group(2).lower()
+        condition = "gt" if (">" in op or op in {"≥", "выше", "above"}) else "lt"
         target_price = float(m_compact.group(3).replace(",", "."))
     elif len(tokens) >= 2 and tokens[1].lower() in {"pdh", "pdl"}:
         ticker = tokens[0].upper()
@@ -153,8 +157,8 @@ def apply_alert_command(
         return (
             alerts,
             "Формат:\n"
-            "• <code>/alert SBER &gt; 305</code>\n"
-            "• <code>/alert GDH7 &lt; 2750</code>\n"
+            "• <code>/alert SBER &gt; 305</code> (или <code>выше</code> / <code>ниже</code>)\n"
+            "• <code>/alert GDH7 &lt; 3700</code>\n"
             "• <code>/alert MXH7 pdh</code> / <code>pdl</code>\n"
             "• <code>/alert del ID</code>",
         )

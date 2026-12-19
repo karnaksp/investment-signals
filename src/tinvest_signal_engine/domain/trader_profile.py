@@ -69,16 +69,13 @@ class TraderProfile:
 def _match_ticker(profile_ticker: str, signal_ticker: str) -> bool:
     pt = profile_ticker.upper().strip()
     st = signal_ticker.upper().strip()
+    if not pt or not st:
+        return False
     if pt == st:
         return True
     if st.startswith(pt + "_"):
         return True
-    # Match futures prefix (e.g. GD matches GDH7, Si matches SiH7)
-    if len(pt) == 2 and st.startswith(pt) and len(st) >= 4:
-        return True
-    if tickers_refer_to_same_instrument(pt, st):
-        return True
-    return False
+    return tickers_refer_to_same_instrument(pt, st)
 
 
 def match_trader_context_badge(
@@ -92,18 +89,24 @@ def match_trader_context_badge(
     d_norm = (signal_direction or "").lower().strip()
     sig_side = (
         "long"
-        if d_norm in {"long", "up", "buy", "вверх"} or d_norm.endswith("_long")
-        else ("short" if d_norm in {"short", "down", "sell", "вниз"} or d_norm.endswith("_short") else "")
+        if d_norm in {"long", "up", "buy", "bull", "bullish", "вверх", "sweep_low", "bear_trap"}
+        or d_norm.endswith(("_long", "sweep_low", "bear_trap"))
+        else (
+            "short"
+            if d_norm in {"short", "down", "sell", "bear", "bearish", "вниз", "sweep_high", "bull_trap"}
+            or d_norm.endswith(("_short", "sweep_high", "bull_trap"))
+            else ""
+        )
     )
     for pos in profile.positions:
         if _match_ticker(pos.ticker, ticker):
             if sig_side and sig_side != pos.side:
                 badges.append(
-                    f"⚠️ ПРОТИВ ПОЗИЦИИ {pos.side.upper()} {pos.ticker} от {pos.entry_price:g}"
+                    f"⚠️ ПРОТИВ ПОЗИЦИИ {pos.side.upper()} {html.escape(pos.ticker)} от {pos.entry_price:g}"
                 )
             else:
                 badges.append(
-                    f"📌 Позиция {pos.side.upper()} {pos.ticker} от {pos.entry_price:g}"
+                    f"📌 Позиция {pos.side.upper()} {html.escape(pos.ticker)} от {pos.entry_price:g}"
                 )
             break
     if not badges and any(_match_ticker(w, ticker) for w in profile.watchlist):
