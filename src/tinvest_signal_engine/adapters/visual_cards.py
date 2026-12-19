@@ -1223,10 +1223,10 @@ def render_parity_chart_png(data) -> bytes:
                 draw.rounded_rectangle([int(bx0), by0, int(bx1), by0 + 11], radius=5, fill=(*rgb, 255))
 
             # Right lag summary
-            lag_lbl = "паритет" if abs(it.lag_pct) < 0.10 else f"Δ {it.lag_pct:+.2f}%"
+            lag_lbl = "паритет" if abs(it.lag_pct) < 0.10 else f"Δ {_fmt_pct_2(it.lag_pct)}"
             lag_col = (*_GREEN_DARK, 255) if it.lag_pct >= 0.10 else ((*(_RED_DARK), 255) if it.lag_pct <= -0.10 else _MUTED)
             draw.text((plot_x1 + 20, cy - 20), lag_lbl, font=f_val, fill=lag_col)
-            draw.text((plot_x1 + 20, cy + 4), f"{it.global_pct:+.2f}% / {it.moex_pct:+.2f}%", font=f_meta, fill=_MUTED)
+            draw.text((plot_x1 + 20, cy + 4), f"{_fmt_pct_2(it.global_pct)} / {_fmt_pct_2(it.moex_pct)}", font=f_meta, fill=_MUTED)
 
     # Bottom 2 KPI cards
     gap = 18
@@ -7434,7 +7434,7 @@ def render_metals_board_png(
                 else:
                     d.rounded_rectangle([x_zero - 2 - bw, ry_mid - 7, x_zero - 2, ry_mid + 7], radius=4, fill=(239, 68, 68, 255))
 
-            r_txt = f"{chg_f:+.2f}%" if chg is not None else "—"
+            r_txt = _fmt_pct_2(chg_f) if chg is not None else "—"
             r_bg = (236, 253, 245, 255) if (chg is not None and chg_f >= 0.05) else ((254, 242, 242, 255) if (chg is not None and chg_f <= -0.05) else (241, 245, 249, 255))
             r_fg = (*_GREEN_DARK, 255) if (chg is not None and chg_f >= 0.05) else ((*_RED_DARK, 255) if (chg is not None and chg_f <= -0.05) else _MUTED)
             rw = d.textlength(r_txt, font=f_chg)
@@ -8803,11 +8803,15 @@ def render_news_board_png(
             mw = d.textlength(meta_clamped, font=f_meta)
             d.text((1016 - mw, my + 3), meta_clamped, font=f_meta, fill=_MUTED)
 
-    # Bottom KPI strip
+    # Bottom KPI strip (impact-weighted + displayed top-6 bonus so headline drivers lead focus)
     tc: Counter[str] = Counter()
     for c in clusters:
+        w_imp = max(1, int(getattr(c, "impact_score", 0) or 0))
         for tk in tuple(getattr(c, "tickers", ()) or ()):
-            tc[str(tk).upper()] += 1
+            tc[str(tk).upper()] += w_imp
+    for c in shown:
+        for tk in tuple(getattr(c, "tickers", ()) or ()):
+            tc[str(tk).upper()] += 40
     top_tickers = ", ".join(tk for tk, _ in tc.most_common(4)) if tc else "Широкий рынок"
     n_total = total_scanned if total_scanned > 0 else len(clusters)
 

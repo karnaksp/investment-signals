@@ -80,6 +80,23 @@ def _fmt_cap_pct(val: float) -> str:
     return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
 
 
+def _resolve_canonical_ticker_price(
+    ticker: str,
+    moex_prices: dict[str, Any],
+) -> tuple[str, float] | None:
+    """Resolve user alias/root to (canonical_ticker, last_price) via lookup_moex_record."""
+    from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
+
+    hit = lookup_moex_record(ticker, moex_prices)
+    if hit is None:
+        return None
+    key, rec = hit
+    px = float(rec.get("last") or 0.0) if isinstance(rec, dict) else 0.0
+    if px <= 0:
+        return None
+    return key.split("_")[0].upper(), px
+
+
 def build_ticker_chart_card(
     ticker: str,
     *,
@@ -2962,11 +2979,10 @@ def build_rr_card(
         tkr = token.upper().split("_")[0].strip()
         rc = build_redis_client()
         moex_prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
-        found_px = _lookup_price(tkr, moex_prices)
-        if not found_px or found_px <= 0:
+        hit = _resolve_canonical_ticker_price(tkr, moex_prices)
+        if hit is None:
             raise ValueError(f"Не найдена актуальная цена для {tkr}.")
-        entry_val = found_px
-        lbl = tkr
+        lbl, entry_val = hit
 
     res = compute_risk_reward(entry_val, stop_val, target_val, label=lbl)
     now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
@@ -3110,11 +3126,10 @@ def build_dividend_card(
         tkr = token.upper().split("_")[0].strip()
         rc = build_redis_client()
         moex_prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
-        found_px = _lookup_price(tkr, moex_prices)
-        if not found_px or found_px <= 0:
+        hit = _resolve_canonical_ticker_price(tkr, moex_prices)
+        if hit is None:
             raise ValueError(f"Не найдена актуальная цена для {tkr}.")
-        px_val = found_px
-        lbl = tkr
+        lbl, px_val = hit
         is_ticker = True
 
     res = compute_dividend_math(label=lbl, price=px_val, div_rub=div_rub, qty=qty)
@@ -3246,9 +3261,10 @@ def build_position_size_card(
     rc = build_redis_client()
     moex_prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
     profile = RedisTraderProfileStore(rc).load() if rc is not None else None
-    entry_px = _lookup_price(clean, moex_prices)
-    if not entry_px or entry_px <= 0:
+    hit = _resolve_canonical_ticker_price(clean, moex_prices)
+    if hit is None:
         raise ValueError(f"Не найдена актуальная цена для {clean}.")
+    clean, entry_px = hit
     plan, err = compute_position_size(
         ticker=clean,
         entry_price=entry_px,
@@ -3298,11 +3314,10 @@ def build_fee_breakdown_card(
         tkr = token.upper().split("_")[0].strip()
         rc = build_redis_client()
         moex_prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
-        found_px = _lookup_price(tkr, moex_prices)
-        if not found_px or found_px <= 0:
+        hit = _resolve_canonical_ticker_price(tkr, moex_prices)
+        if hit is None:
             raise ValueError(f"Не найдена актуальная цена для {tkr}.")
-        entry_val = found_px
-        lbl = tkr
+        lbl, entry_val = hit
         is_ticker = True
 
     fb = compute_moex_fee_breakdown(label=lbl, entry_price=entry_val, qty=qty, side=side)
