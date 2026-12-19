@@ -7932,6 +7932,12 @@ def render_rating_leaderboard_png(
     return _to_png_bytes(img)
 
 
+_CURVE_OVERVIEW_PRIORITY: tuple[str, ...] = (
+    "SI", "CR", "MX", "RI", "GD", "GL", "BM", "NG", "SR", "GZ", "SV", "EU", "PT", "PD", "NA",
+)
+_CURVE_OVERVIEW_RANK: dict[str, int] = {r: i for i, r in enumerate(_CURVE_OVERVIEW_PRIORITY)}
+
+
 def render_futures_curves_overview_png(
     curves: Sequence[object],
     *,
@@ -7940,7 +7946,15 @@ def render_futures_curves_overview_png(
     """Render clean light fintech multi-asset FORTS curves overview PNG (/curve)."""
     from PIL import Image, ImageDraw
 
-    rows = tuple(curves)[:8]
+    all_curves = sorted(
+        tuple(curves),
+        key=lambda c: (
+            _CURVE_OVERVIEW_RANK.get(str(getattr(c, "root", "")).upper(), 99),
+            str(getattr(c, "root", "")).upper(),
+        ),
+    )
+    total_cnt = len(all_curves)
+    rows = all_curves[:8]
     n_rows = len(rows)
     row_h = 64
     cy0 = 116
@@ -7966,7 +7980,7 @@ def render_futures_curves_overview_png(
     f_time = _load_font(13)
 
     draw.text((40, 28), "Кривые фьючерсов FORTS", font=f_title, fill=_INK)
-    cnt_txt = f"{n_rows} {_ru_plural(n_rows, 'кривая', 'кривые', 'кривых')}"
+    cnt_txt = f"{total_cnt} {_ru_plural(total_cnt, 'кривая', 'кривые', 'кривых')}"
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
@@ -7983,12 +7997,19 @@ def render_futures_curves_overview_png(
 
     n_cont = 0
     n_back = 0
+    for c_all in all_curves:
+        s_low = str(getattr(c_all, "structure_label_ru", "") or "").lower()
+        if "контанго" in s_low:
+            n_cont += 1
+        elif "бэкворд" in s_low:
+            n_back += 1
     if not rows:
         msg = "Данных по срочным кривым FORTS пока нет"
         mw = d.textlength(msg, font=f_sub)
         d.text(((w - mw) / 2, (cy0 + cy1) / 2 - 10), msg, font=f_sub, fill=_MUTED)
     else:
         max_abs = max([5.0, *(abs(float(getattr(c, "implied_annual_carry_pct", 0.0))) for c in rows)])
+        scale_cap = min(max_abs, 45.0)
         x_zero = 720
         half_w = 122
         for i, c in enumerate(rows):
@@ -8014,10 +8035,8 @@ def render_futures_curves_overview_png(
             d.text((140, ry_mid + 5), span_txt, font=f_meta, fill=_SUBTLE)
 
             if "контанго" in struct_low:
-                n_cont += 1
                 s_lbl, s_bg, s_fg = "Контанго", (236, 253, 245, 255), (*_GREEN_DARK, 255)
             elif "бэкворд" in struct_low:
-                n_back += 1
                 s_lbl, s_bg, s_fg = "Бэквордация", (255, 251, 235, 255), (180, 83, 9, 255)
             else:
                 s_lbl, s_bg, s_fg = "Флэт", (241, 245, 249, 255), _MUTED
@@ -8026,7 +8045,7 @@ def render_futures_curves_overview_png(
             d.text((420 + (146 - sw) / 2, ry_mid - 8), s_lbl, font=f_st, fill=s_fg)
 
             d.line([(x_zero, ry_mid - 13), (x_zero, ry_mid + 13)], fill=(203, 213, 225, 255), width=1)
-            bw = max(6, int((abs(carry) / max_abs) * half_w))
+            bw = max(6, int(min(1.0, abs(carry) / scale_cap) * half_w))
             if carry >= 0:
                 d.rounded_rectangle([x_zero + 2, ry_mid - 7, x_zero + 2 + bw, ry_mid + 7], radius=4, fill=(16, 185, 129, 255))
                 v_col = (*_GREEN_DARK, 255)
@@ -8041,8 +8060,8 @@ def render_futures_curves_overview_png(
             d.text((1012 - cw_v, ry_mid - 19), c_txt, font=f_val, fill=v_col)
             d.text((1012 - spw, ry_mid + 5), sp_txt, font=f_meta, fill=_SUBTLE)
 
-    if rows:
-        top = max(rows, key=lambda c: float(getattr(c, "implied_annual_carry_pct", 0.0)))
+    if all_curves:
+        top = max(all_curves, key=lambda c: float(getattr(c, "implied_annual_carry_pct", 0.0)))
         tc = float(getattr(top, "implied_annual_carry_pct", 0.0))
         l_val = f"{str(getattr(top, 'root', '')).upper()} {tc:+.1f}%/г"
         l_sub = str(getattr(top, "title_ru", ""))
@@ -8562,6 +8581,16 @@ def _wrap_news_title(draw, text: str, font, max_width: float, max_lines: int = 2
     return lines[:max_lines]
 
 
+def _clean_news_headline(title: str) -> str:
+    """Clean redundant '//' second sub-headline (e.g. Kommersant double titles)."""
+    clean = " ".join(str(title or "").split()).strip()
+    if " // " in clean:
+        left, right = clean.split(" // ", 1)
+        left, right = left.strip(), right.strip()
+        return left if len(left) >= 25 else right
+    return clean
+
+
 def render_news_board_png(
     clusters: Sequence[object],
     *,
@@ -8689,7 +8718,7 @@ def render_news_board_png(
             d.text((ix0 + (ix1 - ix0 - iw) / 2, cy0 + 21), imp_txt, font=f_imp, fill=ifg)
 
             # Wrapped headline (max 2 lines)
-            headline = str(getattr(c, "title", "") or "")
+            headline = _clean_news_headline(str(getattr(c, "title", "") or ""))
             h_lines = _wrap_news_title(d, headline, f_head, max_width=840, max_lines=2)
             hy = cy0 + (22 if len(h_lines) == 1 else 15)
             for li, ln in enumerate(h_lines):

@@ -1695,3 +1695,37 @@ def test_stage255_key_levels_brent_bm_chronological_and_live_price() -> None:
     prices_map = {"SBER_TQBR": {"last": 272.1}, "BMF7_SPBFUT": {"last": 90.52}}
     png = render_key_levels_png(levels_map, prices_map=prices_map, updated_label="20:45 МСК")
     assert png.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_stage259_260_curves_overview_priority_and_clean_headline() -> None:
+    from types import SimpleNamespace
+    from tinvest_signal_engine.adapters.visual_cards import (
+        _clean_news_headline,
+        render_futures_curves_overview_png,
+    )
+
+    assert (
+        _clean_news_headline(
+            "Набиуллина объяснила сохранение ключевой ставки на уровне 14% // Набиуллина: ЦБ решил сохранить"
+        )
+        == "Набиуллина объяснила сохранение ключевой ставки на уровне 14%"
+    )
+    assert (
+        _clean_news_headline("Короткий тег // ЦБ сохранил ключевую ставку на уровне 14% и ужесточил сигнал")
+        == "ЦБ сохранил ключевую ставку на уровне 14% и ужесточил сигнал"
+    )
+
+    roots = ("BM", "CR", "EU", "GD", "GL", "GZ", "MX", "NA", "NG", "PD", "PT", "RI", "SI", "SR", "SV")
+    curves = [
+        SimpleNamespace(
+            root=r,
+            title_ru=f"Фьючерс {r}",
+            points=(SimpleNamespace(contract=f"{r}H7"), SimpleNamespace(contract=f"{r}M7")),
+            structure_label_ru="Бэквордация" if r in ("BM", "NG") else "Контанго",
+            implied_annual_carry_pct=-142.3 if r == "NG" else (-27.9 if r == "BM" else 8.2),
+            total_curve_pct=-33.5 if r == "NG" else (-4.5 if r == "BM" else 3.5),
+        )
+        for r in roots
+    ]
+    png = render_futures_curves_overview_png(curves, updated_label="20:50 МСК")
+    assert png.startswith(b"\x89PNG\r\n\x1a\n")

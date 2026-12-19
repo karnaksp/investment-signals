@@ -95,3 +95,20 @@ def test_market_regime_use_case_publishes_and_formats_compass() -> None:
     assert "Компас рынка" in html
     assert "Brent (ICE)" in html
     assert "Заседание ЦБ РФ" in html
+
+
+def test_stage260_closed_market_guidance_is_actionable() -> None:
+    snap = build_market_regime_snapshot(
+        at=datetime(2026, 12, 19, 19, 0, tzinfo=timezone.utc),  # Saturday 22:00 MSK (CLOSED)
+        imoex_change_pct=-1.01,
+    )
+    assert snap.session_phase == MoexSessionPhase.CLOSED
+    assert "Биржа закрыта" in snap.trading_guidance_ru
+    assert snap.trading_guidance_ru != "Режим без выраженных перекосов."
+    assert "PDL" in snap.trading_guidance_ru
+
+    snap_up = build_market_regime_snapshot(
+        at=datetime(2026, 12, 19, 19, 0, tzinfo=timezone.utc),
+        imoex_change_pct=1.2,
+    )
+    assert "PDH" in snap_up.trading_guidance_ru

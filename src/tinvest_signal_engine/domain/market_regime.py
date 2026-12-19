@@ -384,6 +384,18 @@ def build_market_regime_snapshot(
         guidance_parts.append(
             "Торги выходного дня MOEX: тонкий розничный стакан и узкие планки ±3% — избегайте погони за импульсами у границ коридора."
         )
+    elif phase == MoexSessionPhase.CLOSED:
+        guidance_parts.append(
+            "Биржа закрыта: используйте паузу для разбора уровней PDH/PDL, кривых FORTS и настройки алертов перед следующей сессией."
+        )
+        if imoex_change_pct is not None and imoex_change_pct <= -0.8:
+            guidance_parts.append(
+                "Последняя сессия закрылась под давлением — на открытии проверяйте реакцию на PDL и новостной фон."
+            )
+        elif imoex_change_pct is not None and imoex_change_pct >= 0.8:
+            guidance_parts.append(
+                "Последняя сессия закрылась в плюсе — отслеживайте удержание выше PDH и ротацию лидеров."
+            )
     elif phase == MoexSessionPhase.US_OPEN:
         guidance_parts.append(
             "Окно открытия США: повышенный риск ложных выносов (Judas Swing) в металлах, нефти и газе."

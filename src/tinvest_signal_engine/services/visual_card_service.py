@@ -3653,7 +3653,10 @@ def build_news_board_card(
     import html as _html
 
     from tinvest_signal_engine.adapters.news_hub import DEFAULT_NEWS_FEEDS, RedisNewsHubStore
-    from tinvest_signal_engine.adapters.visual_cards import render_news_board_png
+    from tinvest_signal_engine.adapters.visual_cards import (
+        _clean_news_headline,
+        render_news_board_png,
+    )
     from tinvest_signal_engine.domain.telegram_callbacks import (
         build_main_menu_keyboard,
         build_news_tickers_keyboard,
@@ -3680,6 +3683,23 @@ def build_news_board_card(
         key=lambda c: (_news_relevance_score(c), c.published_at.timestamp()),
         reverse=True,
     )
+    if not tf and len(relevant) > 6:
+        top6: list[object] = []
+        deferred: list[object] = []
+        lead_counts: dict[str, int] = {}
+        for c in relevant:
+            if len(top6) >= 6:
+                deferred.append(c)
+                continue
+            words = _clean_news_headline(str(getattr(c, "title", "") or "")).lower().split()
+            lead = "".join(ch for ch in (words[0] if words else "") if ch.isalnum())[:6]
+            if lead and lead_counts.get(lead, 0) >= 2:
+                deferred.append(c)
+                continue
+            if lead:
+                lead_counts[lead] = lead_counts.get(lead, 0) + 1
+            top6.append(c)
+        relevant = top6 + deferred  # type: ignore[assignment]
     pos_c = sum(1 for c in relevant if str(getattr(c, "sentiment", "")).upper() == "POSITIVE")
     neg_c = sum(1 for c in relevant if str(getattr(c, "sentiment", "")).upper() == "NEGATIVE")
     neu_c = max(0, len(relevant) - pos_c - neg_c)
@@ -3699,7 +3719,7 @@ def build_news_board_card(
     header = f"<b>📰 Новости · {_html.escape(tf)}</b>" if tf else "<b>📰 Новости рынка РФ</b>"
     lines = [header]
     for i, c in enumerate(relevant[:5], start=1):
-        raw_t = " ".join(str(getattr(c, "title", "") or "").split())
+        raw_t = _clean_news_headline(str(getattr(c, "title", "") or ""))
         short_t = (raw_t[:82].rstrip() + "…") if len(raw_t) > 85 else raw_t
         safe_t = _html.escape(short_t)
         srcs = tuple(getattr(c, "sources", ()) or ())
