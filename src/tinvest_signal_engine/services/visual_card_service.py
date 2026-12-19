@@ -257,12 +257,15 @@ def build_whatif_card(
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    SELECT ms.ticker, ms.signal_type, max(so.signed_return_bps) AS best_bps
+                    SELECT ms.ticker, ms.signal_type, max(so.metric_value) AS best_bps
                     FROM market_signals ms
                     JOIN signal_outcomes so ON so.signal_id = ms.signal_id
                     JOIN delivery_outbox d ON d.signal_id = ms.signal_id AND d.status = 'delivered'
                     WHERE ms.detected_at >= now() - (%s * INTERVAL '1 day')
-                      AND so.signed_return_bps IS NOT NULL
+                      AND so.status = 'ready'
+                      AND so.expectation_family = 'directional'
+                      AND so.metric_name = 'cost_adjusted_signed_return'
+                      AND so.metric_value IS NOT NULL
                     GROUP BY ms.signal_id, ms.ticker, ms.signal_type, ms.detected_at
                     ORDER BY ms.detected_at ASC
                     LIMIT 200
