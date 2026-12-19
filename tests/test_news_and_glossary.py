@@ -52,3 +52,14 @@ def test_glossary_covers_key_terms() -> None:
 
     g_miss = format_glossary_command_html("несуществующий_термин_xyz")
     assert "не найдено" in g_miss.lower() and "/glossary" in g_miss
+
+
+def test_stage232_expanded_glossary_26_terms() -> None:
+    from tinvest_signal_engine.domain.telegram_commands import _GLOSSARY_ENTRIES
+
+    assert len(_GLOSSARY_ENTRIES) == 26
+    full = format_glossary_command_html()
+    assert len(full) < 3850, f"Glossary too long: {len(full)}"
+    for q in ("клиринг", "ои", "лдв", "shadow"):
+        out = format_glossary_command_html(q)
+        assert "не найдено" not in out.lower(), f"Missing search hit for {q}"

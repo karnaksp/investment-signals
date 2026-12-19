@@ -6,6 +6,8 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 import json
 import os
+import threading
+import time
 from typing import Any
 
 from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
@@ -942,42 +944,18 @@ def build_ticker_snapshot_card(ticker: str) -> tuple[bytes, str, dict[str, objec
     return png, caption, build_signal_action_keyboard(snap.ticker)
 
 
-def _load_channel_perf_observations(*, days: int = 14) -> list[Any]:
-    """Load evaluated delivered-signal observations via ChannelPerformance engine (+10m Redis cache)."""
-    import json
-    from tinvest_signal_engine.domain.channel_performance import SignalOutcomeObservation
+_OBS_FRESH_TTL_SECONDS = 600.0
+_OBS_REDIS_TTL_SECONDS = 3600
+_OBS_SWR_LOCK = threading.Lock()
+_OBS_SWR_IN_FLIGHT: set[int] = set()
 
-    win_days = max(1, min(90, int(days)))
+
+def _fetch_and_cache_channel_perf_observations(
+    *,
+    win_days: int,
+    rc: Any | None = None,
+) -> list[Any]:
     cache_key = f"stats:channel_perf:obs:{win_days}d"
-
-    try:
-        rc = build_redis_client()
-        cached_raw = rc.get(cache_key) if rc is not None else None
-        if cached_raw:
-            payload = json.loads(cached_raw.decode("utf-8") if isinstance(cached_raw, (bytes, bytearray)) else cached_raw)
-            if isinstance(payload, list) and payload:
-                out: list[SignalOutcomeObservation] = []
-                for item in payload:
-                    dt = datetime.fromisoformat(str(item["detected_at"]))
-                    if dt.tzinfo is None:
-                        dt = dt.replace(tzinfo=timezone.utc)
-                    out.append(
-                        SignalOutcomeObservation(
-                            signal_id=str(item["signal_id"]),
-                            ticker=str(item["ticker"]),
-                            instrument_id=str(item["instrument_id"]),
-                            signal_type=str(item["signal_type"]),
-                            direction=str(item["direction"]),
-                            detected_at=dt,
-                            entry_price=float(item["entry_price"]),
-                            best_return_pct=float(item["best_return_pct"]),
-                            best_horizon_seconds=int(item.get("best_horizon_seconds") or 0),
-                        )
-                    )
-                return out
-    except Exception:
-        rc = None
-
     try:
         from tinvest_signal_engine.adapters.channel_performance_sources import (
             ClickHouseForwardPriceSource,
@@ -1014,26 +992,27 @@ def _load_channel_perf_observations(*, days: int = 14) -> list[Any]:
                     try:
                         cache_rc = rc if rc is not None else build_redis_client()
                         if cache_rc is not None:
+                            envelope = {
+                                "ts": time.time(),
+                                "obs": [
+                                    {
+                                        "signal_id": o.signal_id,
+                                        "ticker": o.ticker,
+                                        "instrument_id": o.instrument_id,
+                                        "signal_type": o.signal_type,
+                                        "direction": o.direction,
+                                        "detected_at": o.detected_at.isoformat(),
+                                        "entry_price": o.entry_price,
+                                        "best_return_pct": o.best_return_pct,
+                                        "best_horizon_seconds": o.best_horizon_seconds,
+                                    }
+                                    for o in obs
+                                ],
+                            }
                             cache_rc.setex(
                                 cache_key,
-                                600,
-                                json.dumps(
-                                    [
-                                        {
-                                            "signal_id": o.signal_id,
-                                            "ticker": o.ticker,
-                                            "instrument_id": o.instrument_id,
-                                            "signal_type": o.signal_type,
-                                            "direction": o.direction,
-                                            "detected_at": o.detected_at.isoformat(),
-                                            "entry_price": o.entry_price,
-                                            "best_return_pct": o.best_return_pct,
-                                            "best_horizon_seconds": o.best_horizon_seconds,
-                                        }
-                                        for o in obs
-                                    ],
-                                    ensure_ascii=False,
-                                ),
+                                _OBS_REDIS_TTL_SECONDS,
+                                json.dumps(envelope, ensure_ascii=False),
                             )
                     except Exception:
                         pass
@@ -1044,6 +1023,79 @@ def _load_channel_perf_observations(*, days: int = 14) -> list[Any]:
     except Exception:
         pass
     return []
+
+
+def _schedule_obs_swr_refresh(win_days: int) -> None:
+    with _OBS_SWR_LOCK:
+        if win_days in _OBS_SWR_IN_FLIGHT:
+            return
+        _OBS_SWR_IN_FLIGHT.add(win_days)
+
+    def _runner() -> None:
+        try:
+            _fetch_and_cache_channel_perf_observations(win_days=win_days)
+        finally:
+            with _OBS_SWR_LOCK:
+                _OBS_SWR_IN_FLIGHT.discard(win_days)
+
+    threading.Thread(
+        target=_runner,
+        name=f"obs-swr-{win_days}d",
+        daemon=True,
+    ).start()
+
+
+def _load_channel_perf_observations(*, days: int = 14) -> list[Any]:
+    """Load evaluated delivered-signal observations via ChannelPerformance engine (SWR 10m fresh / 1h Redis)."""
+    from tinvest_signal_engine.domain.channel_performance import SignalOutcomeObservation
+
+    win_days = max(1, min(90, int(days)))
+    cache_key = f"stats:channel_perf:obs:{win_days}d"
+    rc = None
+
+    try:
+        rc = build_redis_client()
+        cached_raw = rc.get(cache_key) if rc is not None else None
+        if cached_raw:
+            payload = json.loads(cached_raw.decode("utf-8") if isinstance(cached_raw, (bytes, bytearray)) else cached_raw)
+            cached_ts: float | None = None
+            raw_items: Any = None
+            if isinstance(payload, dict) and isinstance(payload.get("obs"), list):
+                raw_items = payload["obs"]
+                try:
+                    cached_ts = float(payload.get("ts") or 0.0)
+                except (TypeError, ValueError):
+                    cached_ts = 0.0
+            elif isinstance(payload, list):
+                raw_items = payload
+                cached_ts = None
+
+            if isinstance(raw_items, list) and raw_items:
+                out: list[SignalOutcomeObservation] = []
+                for item in raw_items:
+                    dt = datetime.fromisoformat(str(item["detected_at"]))
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=timezone.utc)
+                    out.append(
+                        SignalOutcomeObservation(
+                            signal_id=str(item["signal_id"]),
+                            ticker=str(item["ticker"]),
+                            instrument_id=str(item["instrument_id"]),
+                            signal_type=str(item["signal_type"]),
+                            direction=str(item["direction"]),
+                            detected_at=dt,
+                            entry_price=float(item["entry_price"]),
+                            best_return_pct=float(item["best_return_pct"]),
+                            best_horizon_seconds=int(item.get("best_horizon_seconds") or 0),
+                        )
+                    )
+                if cached_ts is None or (time.time() - cached_ts) >= _OBS_FRESH_TTL_SECONDS:
+                    _schedule_obs_swr_refresh(win_days)
+                return out
+    except Exception:
+        rc = None
+
+    return _fetch_and_cache_channel_perf_observations(win_days=win_days, rc=rc)
 
 
 def fetch_signal_type_stats(*, days: int = 7):

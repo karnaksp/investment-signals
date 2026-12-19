@@ -1603,3 +1603,42 @@ def test_stage227_228_whatif_uses_shared_channel_perf_observations(monkeypatch) 
     assert png.startswith(PNG_MAGIC) and len(png) > 5000
     assert "16 сигналов" in cap
     assert kb is not None
+
+
+def test_stage231_obs_swr_cache_behavior(monkeypatch) -> None:
+    import json
+    import time
+    from tinvest_signal_engine.services import visual_card_service as vcs
+
+    sample_obs = [{
+        "signal_id": "s1",
+        "ticker": "SBER",
+        "instrument_id": "SBER_TQBR",
+        "signal_type": "price_jump",
+        "direction": "long",
+        "detected_at": "2026-12-19T12:00:00+00:00",
+        "entry_price": 270.0,
+        "best_return_pct": 1.2,
+        "best_horizon_seconds": 300,
+    }]
+
+    class _FakeRedis:
+        def __init__(self, payload):
+            self._payload = payload
+        def get(self, _k):
+            return json.dumps(self._payload)
+
+    scheduled: list[int] = []
+    monkeypatch.setattr(vcs, "_schedule_obs_swr_refresh", lambda d: scheduled.append(d))
+
+    # Fresh envelope -> returns immediately, NO background refresh
+    monkeypatch.setattr(vcs, "build_redis_client", lambda: _FakeRedis({"ts": time.time() - 10, "obs": sample_obs}))
+    out_fresh = vcs._load_channel_perf_observations(days=14)
+    assert len(out_fresh) == 1 and out_fresh[0].ticker == "SBER"
+    assert scheduled == []
+
+    # Stale envelope -> STILL returns immediately, triggers background refresh
+    monkeypatch.setattr(vcs, "build_redis_client", lambda: _FakeRedis({"ts": time.time() - 700, "obs": sample_obs}))
+    out_stale = vcs._load_channel_perf_observations(days=14)
+    assert len(out_stale) == 1 and out_stale[0].ticker == "SBER"
+    assert scheduled == [14]
