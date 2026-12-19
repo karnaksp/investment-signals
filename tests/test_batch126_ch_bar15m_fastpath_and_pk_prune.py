@@ -48,20 +48,20 @@ def test_multi_30m_uses_bar15m_fast_path_in_single_query() -> None:
     assert res["GAZP"][0] == "GAZP_TQBR"
 
 
-def test_multi_5m_skips_bar15m_and_prunes_todate_pk() -> None:
+def test_multi_1m_skips_preagg_bars_and_prunes_todate_pk() -> None:
     adapter = _make_adapter()
     queries: list[str] = []
 
     def fake_query(sql: str) -> list[dict[str, object]]:
         queries.append(sql)
-        return [{"instrument_id": "SBER_TQBR", "bucket_utc": "2026-12-18 15:55:00", "close_px": 271.2}]
+        return [{"instrument_id": "SBER_TQBR", "bucket_utc": "2026-12-18 15:59:00", "close_px": 271.2}]
 
     adapter._query_json = fake_query  # type: ignore[method-assign]
     try:
         adapter.fetch_intraday_series_multi(
             ("SBER", "LKOH"),
             hours=6,
-            bucket_minutes=5,
+            bucket_minutes=1,
             limit=72,
             at=datetime(2026, 12, 18, 16, 0, tzinfo=timezone.utc),
         )
@@ -69,7 +69,7 @@ def test_multi_5m_skips_bar15m_and_prunes_todate_pk() -> None:
         adapter.close()
 
     assert len(queries) == 1
-    assert "features_trade_bar_15m" not in queries[0]
+    assert "features_trade_bar_" not in queries[0]
     assert "market_reference_ticks" in queries[0]
     assert "toDate(event_at) >= toDate('2026-12-18')" in queries[0]
 

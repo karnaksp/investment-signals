@@ -591,8 +591,11 @@ def build_compare_chart_card(
     if adapter is None:
         return None
     try:
-        inst_a, rows_a = adapter.fetch_intraday_series(qa, hours=hours, bucket_minutes=bucket_minutes, limit=limit)
-        inst_b, rows_b = adapter.fetch_intraday_series(qb, hours=hours, bucket_minutes=bucket_minutes, limit=limit)
+        fetched = _fetch_intraday_series_batch(
+            adapter, (qa, qb), hours=hours, bucket_minutes=bucket_minutes, limit=limit
+        )
+        inst_a, rows_a = fetched.get(qa, (qa, []))
+        inst_b, rows_b = fetched.get(qb, (qb, []))
     finally:
         adapter.close()
 
@@ -1772,8 +1775,11 @@ def build_spread_chart_card(
     if adapter is None:
         return None
     try:
-        inst_a, rows_a = adapter.fetch_intraday_series(qa, hours=hours, bucket_minutes=bucket_minutes, limit=limit)
-        inst_b, rows_b = adapter.fetch_intraday_series(qb, hours=hours, bucket_minutes=bucket_minutes, limit=limit)
+        fetched = _fetch_intraday_series_batch(
+            adapter, (qa, qb), hours=hours, bucket_minutes=bucket_minutes, limit=limit
+        )
+        inst_a, rows_a = fetched.get(qa, (qa, []))
+        inst_b, rows_b = fetched.get(qb, (qb, []))
     finally:
         adapter.close()
 

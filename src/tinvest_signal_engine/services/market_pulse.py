@@ -488,7 +488,8 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
 
         in_list = ", ".join(f"'{eid}'" for eid in all_exact_ids)
         rows: list[dict[str, Any]] = []
-        if bm >= 15:
+        bar_table = "features_trade_bar_15m" if bm >= 15 else ("features_trade_bar_5m" if bm >= 5 else None)
+        if bar_table is not None:
             bar_sql = f"""
             SELECT
                 instrument_id,
@@ -498,7 +499,7 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
                 sum(sum_pv) / sum(sum_qty) AS low_px,
                 sum(sum_pv) / sum(sum_qty) AS avg_px,
                 CAST(NULL AS Nullable(Float64)) AS spread_bps
-            FROM {self._database}.features_trade_bar_15m
+            FROM {self._database}.{bar_table}
             WHERE bucket >= toDateTime('{since}')
               AND instrument_id IN ({in_list})
             GROUP BY instrument_id, bucket_utc
@@ -509,7 +510,7 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
             try:
                 rows = self._query_json(bar_sql)
             except Exception as exc:
-                logger.debug("ClickHouse bar_15m multi query failed for %s: %s", ordered, exc)
+                logger.debug("ClickHouse %s multi query failed for %s: %s", bar_table, ordered, exc)
                 rows = []
 
         if not rows:
