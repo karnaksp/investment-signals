@@ -8305,3 +8305,107 @@ def render_alerts_board_png(
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
+
+
+def render_notes_board_png(
+    notes: Sequence[object],
+    *,
+    moex_prices: Mapping[str, Mapping[str, float]] | None = None,
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech personal trade ideas scratchpad PNG (/note)."""
+    from PIL import Image, ImageDraw
+    from tinvest_signal_engine.domain.trader_notes import MAX_NOTES, _lookup_note_quote
+
+    rows = tuple(notes)[-8:][::-1]
+    n_rows = len(rows)
+    row_h = 72
+    cy0 = 116
+    cy1 = max(260, cy0 + 28 + max(1, n_rows) * row_h)
+    ky0 = cy1 + 18
+    ky1 = ky0 + 104
+    w, h = 1080, ky1 + 30
+
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(16, bold=True)
+    f_sub = _load_font(18)
+    f_id = _load_font(13, bold=True)
+    f_ts = _load_font(13)
+    f_txt = _load_font(18, bold=True)
+    f_q = _load_font(15, bold=True)
+    f_kpi_lbl = _load_font(15)
+    f_kpi_val = _load_font(24, bold=True)
+    f_kpi_sub = _load_font(13)
+
+    draw.text((40, 28), "Торговые заметки", font=f_title, fill=_INK)
+    cnt_txt = f"{len(notes)} / {MAX_NOTES}"
+    pw = draw.textlength(cnt_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(239, 246, 255, 255))
+    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=(29, 78, 216, 255))
+    if updated_label:
+        uw = draw.textlength(updated_label, font=f_ts)
+        draw.text((px1 - uw, 74), updated_label, font=f_ts, fill=_SUBTLE)
+
+    draw.text((40, 76), "Идеи, уровни наблюдения и живые котировки MOEX", font=f_sub, fill=_MUTED)
+
+    _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
+    d = ImageDraw.Draw(img)
+
+    n_tagged = 0
+    if not rows:
+        msg = "Заметок пока нет — /note SBER тест уровня 275"
+        mw = d.textlength(msg, font=f_sub)
+        d.text(((w - mw) / 2, (cy0 + cy1) / 2 - 10), msg, font=f_sub, fill=_MUTED)
+    else:
+        for i, n in enumerate(rows):
+            ry = cy0 + 14 + i * row_h
+            ry_mid = ry + row_h // 2
+            if i > 0:
+                d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
+
+            nid = f"#{str(getattr(n, 'note_id', ''))}"
+            ts_str = str(getattr(n, "created_at_msk", "") or "")
+            ntext = str(getattr(n, "text", "") or "")
+
+            d.rounded_rectangle([68, ry_mid - 24, 146, ry_mid - 2], radius=7, fill=(241, 245, 249, 255))
+            idw = d.textlength(nid, font=f_id)
+            d.text((68 + (78 - idw) / 2, ry_mid - 20), nid, font=f_id, fill=(71, 85, 105, 255))
+            if ts_str:
+                d.text((158, ry_mid - 20), ts_str, font=f_ts, fill=_SUBTLE)
+
+            q = _lookup_note_quote(ntext, moex_prices)
+            max_tw = 700 if q is not None else 920
+            d.text((68, ry_mid + 5), _clamp_text(d, ntext, f_txt, max_tw), font=f_txt, fill=_INK)
+
+            if q is not None:
+                n_tagged += 1
+                last, chg = q
+                q_txt = f"{last:g} ({chg:+.2f}%)"
+                q_bg = (236, 253, 245, 255) if chg >= 0.05 else ((254, 242, 242, 255) if chg <= -0.05 else (241, 245, 249, 255))
+                q_fg = (*_GREEN_DARK, 255) if chg >= 0.05 else ((*_RED_DARK, 255) if chg <= -0.05 else _MUTED)
+                qw = d.textlength(q_txt, font=f_q)
+                qx1 = 1012
+                qx0 = qx1 - max(142, int(qw) + 28)
+                d.rounded_rectangle([qx0, ry_mid - 16, qx1, ry_mid + 16], radius=10, fill=q_bg)
+                d.text((qx0 + (qx1 - qx0 - qw) / 2, ry_mid - 9), q_txt, font=f_q, fill=q_fg)
+
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    kpis = (
+        ("Всего заметок", f"{len(notes)} из {MAX_NOTES}", "Удаление — кнопками под карточкой", _INK),
+        ("С живой котировкой", f"{n_tagged} шт.", "Начинайте с тикера: /note SBER тест 275", (29, 78, 216, 255)),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 14), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 38), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 73), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)

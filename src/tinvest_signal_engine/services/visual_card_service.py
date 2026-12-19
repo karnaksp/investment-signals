@@ -3349,3 +3349,27 @@ def build_alerts_board_card() -> tuple[bytes, str, dict[str, object] | None] | N
     caption = f"🔔 <b>Активные алерты ({len(alerts)}/{MAX_ALERTS})</b> · удалить: <code>/alert del ID</code> или кнопкой ниже"
     kb = build_alert_list_keyboard(alerts) or build_secondary_menu_keyboard()
     return png, caption, kb
+
+
+def build_notes_board_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech personal trade ideas scratchpad PNG card (/note)."""
+    from tinvest_signal_engine.adapters.redis_trader_notes import RedisTraderNotesStore
+    from tinvest_signal_engine.adapters.visual_cards import render_notes_board_png
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_notes_list_keyboard,
+        build_secondary_menu_keyboard,
+    )
+    from tinvest_signal_engine.domain.trader_notes import MAX_NOTES
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    notes = RedisTraderNotesStore(rc).load()
+    if not notes:
+        return None
+    moex_prices = _load_dict(rc, "market:moex:prices")
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_notes_board_png(notes, moex_prices=moex_prices, updated_label=now_msk)
+    caption = f"📝 <b>Торговые заметки ({len(notes)}/{MAX_NOTES})</b> · удалить: кнопкой ниже или <code>/note del ID</code>"
+    kb = build_notes_list_keyboard(notes) or build_secondary_menu_keyboard()
+    return png, caption, kb

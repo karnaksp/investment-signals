@@ -33,6 +33,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_moex_heatmap_png,
     render_moex_session_png,
     render_movers_chart_png,
+    render_notes_board_png,
     render_pairs_card_png,
     render_paper_portfolio_png,
     render_parity_chart_png,
@@ -1244,3 +1245,20 @@ def test_render_alerts_board_png() -> None:
     png = render_alerts_board_png(alerts, moex_prices=prices, moex_levels=levels, updated_label="17:55 МСК")
     assert png.startswith(PNG_MAGIC) and len(png) > 8_000
     assert render_alerts_board_png((), moex_prices=prices, moex_levels=levels, updated_label="17:55 МСК").startswith(PNG_MAGIC)
+
+
+def test_render_notes_board_png() -> None:
+    from tinvest_signal_engine.domain.trader_notes import TraderNote
+
+    notes = (
+        TraderNote("a1b2c", "SBER следить за пробоем PDH 274.7", "19.12 16:40"),
+        TraderNote("d3e4f", "GDH7 реакция на запасы и COMEX", "19.12 17:10"),
+        TraderNote("g5h6i", "Не торговать первые 5 минут открытия", "19.12 17:35"),
+    )
+    prices = {
+        "SBER_TQBR": {"last": 270.3, "change_pct": 0.12},
+        "GDH7_SPBFUT": {"last": 3747.5, "change_pct": -0.25},
+    }
+    png = render_notes_board_png(notes, moex_prices=prices, updated_label="18:00 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+    assert render_notes_board_png((), moex_prices=prices, updated_label="18:00 МСК").startswith(PNG_MAGIC)

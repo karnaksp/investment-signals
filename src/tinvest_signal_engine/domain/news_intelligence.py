@@ -155,6 +155,16 @@ _NOISE_KEYWORDS: tuple[str, ...] = (
     "фонд омс", "фонда омс", "социальные гарантии", "образование и социальн",
     "в адг ", "аир татарстана", "бюджет лнр", "сферу лнр", "доходов в лнр",
     "в бугульме", "протестам из-за", "во франции готовятся", "кремниевого занавеса",
+    # CBR HR/PR/insurance noise guards (Stage 155)
+    "стажировк", "в осаго", "формы кид", "форму кид", "цифровыми инновациями",
+    "страхового рынка",
+)
+
+_CBR_MARKET_ANCHORS: tuple[str, ...] = (
+    "ставк", "инфляц", "курс", "валют", "рубл", "юан", "интервенц",
+    "резерв", "ликвидност", "кредит", "депозит", "дкп", "ключев",
+    "набиуллин", "минфин", "бюджет", "офз", "облигац", "заседани",
+    "санкц", "экспорт", "импорт", "платежн баланс",
 )
 
 _FINANCIAL_DOMAIN_ANCHORS: tuple[str, ...] = (
@@ -309,6 +319,8 @@ def classify_news_item(
     base_score = 32
     for cat, score, kws in _CATEGORY_RULES:
         if any(kw in combined for kw in kws):
+            if cat == NewsEventCategory.CBR_RATE_FX and not any(a in combined for a in _CBR_MARKET_ANCHORS):
+                continue
             if cat == NewsEventCategory.GLOBAL_METALS and not any(a in combined for a in _GOLD_MARKET_ANCHORS):
                 continue
             if cat == NewsEventCategory.ACCIDENT_OUTAGE and not any(a in combined for a in _INDUSTRIAL_OUTAGE_ANCHORS):

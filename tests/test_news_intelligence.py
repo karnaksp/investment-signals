@@ -75,6 +75,21 @@ def test_stage151_cr_precision_and_expanded_moex_issuers() -> None:
     assert "PIKK" not in match_tickers("Пиковый спрос на электроэнергию зафиксирован в регионе")
 
 
+def test_stage155_cbr_pr_filtered_while_policy_kept() -> None:
+    pr_cases = (
+        "Начинается заявочная кампания на стажировку в Банк России",
+        "Банк России оценил возможные масштабы мошенничества в ОСАГО",
+        "Банк России планирует ввести единую форму КИД для страхового рынка",
+        "Банк России запустил Единую среду работы с цифровыми инновациями на финансовом рынке",
+    )
+    for title in pr_cases:
+        c = classify_news_item(title=title, source="CBR")
+        assert c.category == NewsEventCategory.NOISE, f"Expected NOISE for CBR PR: {title} (got {c.category})"
+
+    rate = classify_news_item(title="Банк России повысил ключевую ставку до 19%", source="CBR")
+    assert rate.category == NewsEventCategory.CBR_RATE_FX and rate.impact_score >= 80
+
+
 def test_merge_clusters_boosts_cross_source_confirmation() -> None:
     a = classify_news_item(title="Лукойл одобрил дивиденды за полугодие", source="Prime")
     b = classify_news_item(title="Лукойл одобрил дивиденды за полугодие", source="Interfax")

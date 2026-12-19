@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 import html
 from typing import Sequence
 
@@ -63,7 +64,7 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("paper", "Виртуальный портфель 1 000 000 ₽ и рейтинг"),
     ("bet", "Прогноз-дуэль на 30 минут (/bet SBER)"),
     ("whatif", "Симулятор: что если торговать все сигналы"),
-    ("quiz", "Квиз по рынку РФ (52 вопроса)"),
+    ("quiz", "Квиз по рынку РФ (64 вопроса)"),
     ("mood", "Индекс эмоций рынка MOEX (0-100)"),
     ("rating", "Рейтинг участников дуэлей и квиза"),
     ("glossary", "Словарь сигналов и терминов простым языком"),
@@ -331,10 +332,18 @@ def format_news_command_html(clusters: Sequence[object], *, ticker_filter: str =
         sent = str(getattr(c, "sentiment", "NEUTRAL")).upper()
         dot = "🟢" if sent == "POSITIVE" else ("🔴" if sent == "NEGATIVE" else "⚪")
         impact = int(getattr(c, "impact_score", 0) or 0)
-        title = html.escape(str(getattr(c, "title", ""))[:130])
+        title_raw = str(getattr(c, "title", ""))[:130]
+        title = html.escape(title_raw)
+        url = str(getattr(c, "url", "") or "").strip()
+        if url.startswith(("http://", "https://")):
+            title = f'<a href="{html.escape(url, quote=True)}">{title}</a>'
         sources = ", ".join(str(s) for s in (getattr(c, "sources", ()) or ()))
         tickers = ", ".join(str(t) for t in (getattr(c, "tickers", ()) or ()))
         meta_bits = [f"вес {impact}"]
+        pub_dt = getattr(c, "published_at", None)
+        if isinstance(pub_dt, datetime):
+            dt_u = pub_dt if pub_dt.tzinfo is not None else pub_dt.replace(tzinfo=timezone.utc)
+            meta_bits.append(f"{(dt_u.astimezone(timezone.utc) + timedelta(hours=3)).strftime('%H:%M')} МСК")
         if tickers:
             meta_bits.append(tickers)
         if sources:

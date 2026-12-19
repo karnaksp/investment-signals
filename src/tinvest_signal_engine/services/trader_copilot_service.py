@@ -894,15 +894,24 @@ def _handle_callback_query(
         if target == "note":
             import json as _json
             from tinvest_signal_engine.adapters.redis_trader_notes import RedisTraderNotesStore
+            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
             from tinvest_signal_engine.domain.telegram_callbacks import build_notes_list_keyboard
             from tinvest_signal_engine.domain.trader_notes import format_notes_list_html
+            from tinvest_signal_engine.services.visual_card_service import build_notes_board_card
 
             answer_callback_query(client, token, cb_id)
-            rc = build_redis_client()
-            n_items = RedisTraderNotesStore(rc).load() if rc is not None else ()
-            _raw_np = rc.get("market:moex:prices") if rc is not None else None
-            _np = _json.loads(_raw_np.decode("utf-8") if isinstance(_raw_np, (bytes, bytearray)) else str(_raw_np)) if _raw_np else {}
-            if msg_id is not None:
+            n_card = build_notes_board_card()
+            if n_card is not None:
+                n_png, n_cap, n_kb = n_card
+                send_photo_bytes(
+                    client, token, chat_id=chat_id, png_bytes=n_png, caption=n_cap,
+                    message_thread_id=thread_id, reply_markup=n_kb,
+                )
+            elif msg_id is not None:
+                rc = build_redis_client()
+                n_items = RedisTraderNotesStore(rc).load() if rc is not None else ()
+                _raw_np = rc.get("market:moex:prices") if rc is not None else None
+                _np = _json.loads(_raw_np.decode("utf-8") if isinstance(_raw_np, (bytes, bytearray)) else str(_raw_np)) if _raw_np else {}
                 edit_message_text(
                     client, token, chat_id=chat_id, message_id=int(msg_id),
                     text=format_notes_list_html(n_items, moex_prices=_np),
@@ -2947,10 +2956,22 @@ def run_telegram_listener(
 
                     if zero_token_cmd == "/note":
                         from tinvest_signal_engine.adapters.redis_trader_notes import RedisTraderNotesStore
+                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.domain.telegram_callbacks import build_notes_list_keyboard
                         from tinvest_signal_engine.domain.trader_notes import apply_note_command
                         from tinvest_signal_engine.services.market_pulse import build_redis_client as _brc
+                        from tinvest_signal_engine.services.visual_card_service import build_notes_board_card
 
+                        _nargs = text.split(maxsplit=1)[1].strip() if len(text.split(maxsplit=1)) > 1 else ""
+                        if not _nargs:
+                            n_card = build_notes_board_card()
+                            if n_card is not None:
+                                n_png, n_cap, n_kb = n_card
+                                send_photo_bytes(
+                                    client, token, chat_id=chat_id, png_bytes=n_png, caption=n_cap,
+                                    reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=n_kb,
+                                )
+                                continue
                         _rc = _brc()
                         _note_kb = None
                         if _rc is None:
@@ -2961,7 +2982,6 @@ def run_telegram_listener(
                             _raw_np = _rc.get("market:moex:prices")
                             _np = _json.loads(_raw_np.decode("utf-8") if isinstance(_raw_np, (bytes, bytearray)) else str(_raw_np)) if _raw_np else {}
                             _nstore = RedisTraderNotesStore(_rc)
-                            _nargs = text.split(maxsplit=1)[1].strip() if len(text.split(maxsplit=1)) > 1 else ""
                             _ncur = _nstore.load()
                             _nupd, note_msg = apply_note_command(_ncur, _nargs, moex_prices=_np)
                             if _nupd != _ncur:

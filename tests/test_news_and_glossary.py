@@ -14,11 +14,13 @@ from tinvest_signal_engine.domain.telegram_commands import (
 def test_news_command_filters_and_formats() -> None:
     now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
     clusters = (
-        NewsCluster("c1", "Сбербанк отчитался по РСБУ", "", now, NewsEventCategory.EARNINGS_RSBU_IFRS, "POSITIVE", 80, ("SBER",), ("Interfax", "TASS")),
+        NewsCluster("c1", "Сбербанк отчитался по РСБУ", "", now, NewsEventCategory.EARNINGS_RSBU_IFRS, "POSITIVE", 80, ("SBER",), ("Interfax", "TASS"), url="https://www.interfax.ru/business/123"),
         NewsCluster("c2", "Нефть Brent скорректировалась", "", now, NewsEventCategory.OPEC_ENERGY, "NEGATIVE", 70, ("BR",), ("Prime",)),
     )
     all_out = format_news_command_html(clusters)
     assert "Сбербанк" in all_out and "Brent" in all_out and "вес 80" in all_out
+    assert '<a href="https://www.interfax.ru/business/123">Сбербанк отчитался по РСБУ</a>' in all_out
+    assert "15:00 МСК" in all_out
 
     sber_out = format_news_command_html(clusters, ticker_filter="SBER")
     assert "Сбербанк" in sber_out and "Brent" not in sber_out
