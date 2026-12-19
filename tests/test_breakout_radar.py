@@ -38,3 +38,13 @@ def test_scan_pdh_pdl_empty() -> None:
     scan = scan_pdh_pdl_breakouts({}, {})
     assert scan.scanned_count == 0
     assert "спокойно" in format_breakout_radar_html(scan)
+
+
+def test_stage244_uncapped_totals_when_capped_by_top_n() -> None:
+    prices = {f"T{i}_TQBR": {"last": 90.0 - i, "change_pct": -1.5} for i in range(7)}
+    levels = {f"T{i}_TQBR": {"pdh": 110.0, "pdl": 100.0, "last": 90.0 - i} for i in range(7)}
+    scan = scan_pdh_pdl_breakouts(prices, levels, top_n=5)
+    assert len(scan.below_pdl) == 5
+    assert scan.total_below_pdl == 7
+    assert scan.total_above_pdh == 0
+    assert scan.total_near_levels == 0

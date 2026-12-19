@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
 import html
 from typing import Mapping, Sequence
+
+from tinvest_signal_engine.domain.futures_expiration import (
+    is_expired_quarterly_forts_contract,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,24 +45,60 @@ def _find_exact(prices: Mapping[str, Mapping[str, float]], ticker: str) -> tuple
     return None
 
 
-def _find_prefix(prices: Mapping[str, Mapping[str, float]], prefix: str) -> tuple[str, Mapping[str, float]] | None:
+def _resolve_expiry_sort_key(ticker: str, *, ref_day: date) -> tuple[int, int] | None:
+    sym = ticker.upper().split("_", 1)[0]
+    if len(sym) != 4:
+        return None
+    m_code, y_char = sym[2], sym[3]
+    if m_code not in _MONTH_CODE_ORDER or not y_char.isdigit():
+        return None
+    decade = (ref_day.year // 10) * 10
+    digit = int(y_char)
+    year = min(
+        (decade - 10 + digit, decade + digit, decade + 10 + digit),
+        key=lambda y: abs(y - ref_day.year),
+    )
+    if m_code in ("H", "M", "U", "Z") and year < ref_day.year - 1:
+        year += 10
+    return (year, _MONTH_CODE_ORDER[m_code])
+
+
+def _find_prefix(
+    prices: Mapping[str, Mapping[str, float]],
+    prefix: str,
+    *,
+    today: date | None = None,
+) -> tuple[str, Mapping[str, float]] | None:
+    ref_day = today or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
     p = prefix.upper()
-    matches = [
-        (k, rec)
-        for k, rec in sorted(prices.items())
-        if k.upper().endswith("_SPBFUT")
-        and k.upper().split("_")[0].startswith(p)
-        and len(k.upper().split("_")[0]) == 4
-        and float(rec.get("last") or 0.0) > 0
-    ]
+    matches: list[tuple[tuple[int, int], str, Mapping[str, float]]] = []
+    for k, rec in prices.items():
+        ku = k.upper()
+        if not ku.endswith("_SPBFUT"):
+            continue
+        ticker = ku.split("_")[0]
+        if not ticker.startswith(p) or len(ticker) != 4:
+            continue
+        if float((rec or {}).get("last") or 0.0) <= 0:
+            continue
+        if is_expired_quarterly_forts_contract(k, today=ref_day):
+            continue
+        sort_key = _resolve_expiry_sort_key(ticker, ref_day=ref_day) or (9999, 99)
+        matches.append((sort_key, k, rec))
     if not matches:
         return None
-    k, rec = matches[0]
+    matches.sort(key=lambda item: (item[0], item[1]))
+    _, k, rec = matches[0]
     return k.split("_")[0], rec
 
 
-def compute_basis_rows(prices: Mapping[str, Mapping[str, float]]) -> list[BasisRow]:
+def compute_basis_rows(
+    prices: Mapping[str, Mapping[str, float]],
+    *,
+    today: date | None = None,
+) -> list[BasisRow]:
     """Compute live basis between MOEX perpetual/futures and underlying spot/front contracts."""
+    ref_day = today or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
     rows: list[BasisRow] = []
 
     # Exact perp vs spot or perp vs front quarterly
@@ -72,8 +113,8 @@ def compute_basis_rows(prices: Mapping[str, Mapping[str, float]]) -> list[BasisR
         ("Газпром вечный (GAZPF)", "GAZPF", "GAZP", 1.0),
     )
     for label, f_spec, r_spec, multiplier in specs:
-        front = _find_exact(prices, f_spec) or (_find_prefix(prices, f_spec) if len(f_spec) == 2 else None)
-        ref = _find_exact(prices, r_spec) or (_find_prefix(prices, r_spec) if len(r_spec) == 2 else None)
+        front = _find_exact(prices, f_spec) or (_find_prefix(prices, f_spec, today=ref_day) if len(f_spec) == 2 else None)
+        ref = _find_exact(prices, r_spec) or (_find_prefix(prices, r_spec, today=ref_day) if len(r_spec) == 2 else None)
         if front is None or ref is None:
             continue
         ft, f_rec = front
@@ -140,7 +181,7 @@ def compute_basis_rows(prices: Mapping[str, Mapping[str, float]]) -> list[BasisR
         ("Золото ₽ (календ. кэри)", "GL"),
     )
     for label, root in calendar_specs:
-        contracts = _sorted_futures_contracts(prices, root)
+        contracts = _sorted_futures_contracts(prices, root, today=ref_day)
         if len(contracts) < 2:
             continue
         front_t, front_px = contracts[0]
@@ -174,8 +215,11 @@ _MONTH_CODE_ORDER: dict[str, int] = {
 def _sorted_futures_contracts(
     prices: Mapping[str, Mapping[str, float]],
     root: str,
+    *,
+    today: date | None = None,
 ) -> list[tuple[str, float]]:
     """Return active SPBFUT contracts for a 2-letter root sorted by expiry."""
+    ref_day = today or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
     rp = root.upper()
     found: list[tuple[tuple[int, int], str, float]] = []
     for key, rec in prices.items():
@@ -185,14 +229,16 @@ def _sorted_futures_contracts(
         ticker = ku.split("_", 1)[0]
         if len(ticker) != 4 or not ticker.startswith(rp):
             continue
-        m_code, y_char = ticker[2], ticker[3]
-        if m_code not in _MONTH_CODE_ORDER or not y_char.isdigit():
+        if is_expired_quarterly_forts_contract(key, today=ref_day):
+            continue
+        sort_key = _resolve_expiry_sort_key(ticker, ref_day=ref_day)
+        if sort_key is None:
             continue
         last_px = float((rec or {}).get("last") or 0.0)
         if last_px <= 0:
             continue
-        found.append(((int(y_char), _MONTH_CODE_ORDER[m_code]), ticker, last_px))
-    found.sort(key=lambda item: item[0])
+        found.append((sort_key, ticker, last_px))
+    found.sort(key=lambda item: (item[0], item[1]))
     return [(ticker, px) for _, ticker, px in found]
 
 

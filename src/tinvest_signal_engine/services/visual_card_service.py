@@ -2300,6 +2300,7 @@ def build_futures_curve_card(root: str) -> tuple[bytes, str, dict[str, object] |
     from tinvest_signal_engine.domain.futures_curve_view import (
         build_futures_curves,
         normalize_curve_root,
+        resolve_futures_curve,
     )
     from tinvest_signal_engine.domain.telegram_callbacks import build_curve_roots_keyboard
 
@@ -2317,7 +2318,7 @@ def build_futures_curve_card(root: str) -> tuple[bytes, str, dict[str, object] |
         session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
         updated_label=now_msk,
     )
-    match = next((c for c in curves if c.root == target_root), None)
+    match = resolve_futures_curve(curves, root)
     if match is None:
         return None
     png = render_futures_curve_png(match)
@@ -2444,9 +2445,11 @@ def build_volatility_card() -> tuple[bytes, str, dict[str, object] | None] | Non
         *(b.ticker for b in snap.breakouts_down),
         *(w.ticker for w in snap.widest_range),
     ]))[:3]
+    total_up = snap.total_breakouts_up or len(snap.breakouts_up)
+    total_dn = snap.total_breakouts_down or len(snap.breakouts_down)
     caption = (
         f"<b>Волатильность и сжатие MOEX</b> · "
-        f"Пробои PDH: {len(snap.breakouts_up)} / PDL: {len(snap.breakouts_down)}"
+        f"Пробои PDH: {total_up} / PDL: {total_dn}"
     )
     return png, caption, build_signals_quick_keyboard(top_tickers)
 
@@ -2602,9 +2605,12 @@ def build_breakout_radar_card() -> tuple[bytes, str, dict[str, object] | None] |
     now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
     session_lbl = format_session_phase_ru(regime.session_phase.value) if regime else "MOEX"
     png = render_breakout_radar_png(scan, session_label=session_lbl, updated_label=now_msk)
+    total_above = scan.total_above_pdh or len(scan.above_pdh)
+    total_below = scan.total_below_pdl or len(scan.below_pdl)
+    total_near = scan.total_near_levels or len(scan.near_levels)
     caption = (
-        f"🚀 <b>Пробои PDH / PDL MOEX</b> · вверх: {len(scan.above_pdh)} · "
-        f"вниз: {len(scan.below_pdl)} · вплотную: {len(scan.near_levels)}"
+        f"🚀 <b>Пробои PDH / PDL MOEX</b> · вверх: {total_above} · "
+        f"вниз: {total_below} · вплотную: {total_near}"
     )
     top_tickers = list(dict.fromkeys([
         it.ticker for it in (scan.above_pdh + scan.below_pdl + scan.near_levels)

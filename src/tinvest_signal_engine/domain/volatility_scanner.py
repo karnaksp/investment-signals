@@ -32,6 +32,8 @@ class VolatilityScanSnapshot:
     widest_range: tuple[RangeItem, ...]
     tightest_coil: tuple[RangeItem, ...]
     total_scanned: int
+    total_breakouts_up: int = 0
+    total_breakouts_down: int = 0
 
 
 def _lookup_level(
@@ -113,6 +115,8 @@ def scan_moex_volatility(
         widest_range=tuple(widest),
         tightest_coil=tuple(tight),
         total_scanned=len(seen),
+        total_breakouts_up=len(up),
+        total_breakouts_down=len(down),
     )
 
 

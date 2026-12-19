@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 from tinvest_signal_engine.domain.moex_analytics_views import (
+    _find_prefix,
     compute_basis_rows,
     compute_dual_class_pairs,
     format_basis_command_html,
@@ -57,10 +60,40 @@ def test_stage184_basis_calendar_carry_chronological_order() -> None:
         "GLM7_SPBFUT": {"last": 10200.0},
         "GLH7_SPBFUT": {"last": 10400.0},
     }
-    rows = {r.label: r for r in compute_basis_rows(prices)}
+    rows = {r.label: r for r in compute_basis_rows(prices, today=date(2026, 12, 10))}
     si = rows["USD/RUB (календ. кэри)"]
     assert si.ref_ticker == "SIZ6" and si.front_ticker == "SIH7" and si.basis_bps > 100
     assert rows["Юань CNY (календ. кэри)"].ref_ticker == "CRH7"
     assert rows["Индекс IMOEX (календ.)"].basis_bps > 0
     gl = rows["Золото ₽ (календ. кэри)"]
     assert gl.basis_bps < 0 and gl.note == "бэквордация"
+
+
+def test_stage243_find_prefix_chronological_and_decade_rollover() -> None:
+    prices = {
+        "SRH7_SPBFUT": {"last": 28000.0},
+        "SRZ6_SPBFUT": {"last": 27500.0},
+        "SBER_TQBR": {"last": 270.0},
+    }
+    # Before Dec 2026 expiry: Z6 must beat H7 chronologically (even though 'H' < 'Z')
+    pre = _find_prefix(prices, "SR", today=date(2026, 12, 10))
+    assert pre is not None and pre[0] == "SRZ6"
+    rows_pre = {r.label: r for r in compute_basis_rows(prices, today=date(2026, 12, 10))}
+    assert rows_pre["Сбер (фьюч vs акция)"].front_ticker == "SRZ6"
+
+    # After Dec 2026 expiry: expired Z6 must be skipped, H7 selected
+    post = _find_prefix(prices, "SR", today=date(2026, 12, 19))
+    assert post is not None and post[0] == "SRH7"
+    rows_post = {r.label: r for r in compute_basis_rows(prices, today=date(2026, 12, 19))}
+    assert rows_post["Сбер (фьюч vs акция)"].front_ticker == "SRH7"
+
+    # Decade rollover: Z9 (Dec 2029) must beat H0 (Mar 2030)
+    rollover_prices = {
+        "SIH0_SPBFUT": {"last": 95000.0},
+        "SIZ9_SPBFUT": {"last": 93000.0},
+    }
+    r_front = _find_prefix(rollover_prices, "SI", today=date(2029, 11, 15))
+    assert r_front is not None and r_front[0] == "SIZ9"
+    r_rows = {r.label: r for r in compute_basis_rows(rollover_prices, today=date(2029, 11, 15))}
+    assert r_rows["USD/RUB (календ. кэри)"].ref_ticker == "SIZ9"
+    assert r_rows["USD/RUB (календ. кэри)"].front_ticker == "SIH0"

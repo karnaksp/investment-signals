@@ -39,3 +39,12 @@ def test_scan_moex_volatility_empty() -> None:
     snap = scan_moex_volatility({}, {})
     assert snap.total_scanned == 0
     assert "обновляются" in format_volatility_scan_html(snap)
+
+
+def test_stage244_volatility_uncapped_totals_when_capped_by_top_n() -> None:
+    prices = {f"T{i}_TQBR": {"last": 90.0 - i, "change_pct": -1.5} for i in range(7)}
+    levels = {f"T{i}_TQBR": {"pdh": 110.0, "pdl": 100.0, "prev_close": 105.0} for i in range(7)}
+    snap = scan_moex_volatility(prices, levels, top_n=5)
+    assert len(snap.breakouts_down) == 5
+    assert snap.total_breakouts_down == 7
+    assert snap.total_breakouts_up == 0

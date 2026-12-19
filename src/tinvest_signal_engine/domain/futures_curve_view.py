@@ -8,7 +8,10 @@ import html
 import re
 from typing import Sequence
 
-from tinvest_signal_engine.domain.futures_expiration import third_thursday
+from tinvest_signal_engine.domain.futures_expiration import (
+    is_expired_quarterly_forts_contract,
+    third_thursday,
+)
 
 ROOT_NAMES_RU: dict[str, str] = {
     "SI": "USD/RUB (Si)",
@@ -108,9 +111,31 @@ def parse_forts_contract(key: str, *, ref_date: date | None = None) -> tuple[str
     return root, base, exp
 
 
+_CURVE_ROOT_FALLBACKS: dict[str, str] = {"BR": "BM", "BM": "BR"}
+
+
 def normalize_curve_root(raw_root: str) -> str:
     clean = (raw_root or "").upper().strip()
     return ROOT_ALIASES.get(clean, clean)
+
+
+def resolve_futures_curve(
+    curves: Sequence[FuturesCurveData],
+    raw_root: str,
+) -> FuturesCurveData | None:
+    """Find the best matching curve for ``raw_root``, with BR <-> BM Brent fallback."""
+    target = normalize_curve_root(raw_root)
+    if not target:
+        return None
+    for curve in curves:
+        if curve.root == target:
+            return curve
+    fb = _CURVE_ROOT_FALLBACKS.get(target)
+    if fb:
+        for curve in curves:
+            if curve.root == fb:
+                return curve
+    return None
 
 
 def _interpret_curve(root: str, total_pct: float) -> tuple[str, str]:
@@ -148,6 +173,8 @@ def build_futures_curves(
     grouped: dict[str, dict[str, tuple[date, float]]] = {}
     for key, payload in (moex_prices or {}).items():
         if not isinstance(payload, dict):
+            continue
+        if is_expired_quarterly_forts_contract(str(key), today=ref_day):
             continue
         parsed = parse_forts_contract(str(key), ref_date=ref_day)
         if parsed is None:

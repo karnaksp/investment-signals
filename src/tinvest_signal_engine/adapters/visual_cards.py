@@ -2774,10 +2774,12 @@ def render_volatility_card_png(
     ky0, ky1 = 536, 650
     br_names = [b.ticker for b in (list(snap.breakouts_up)[:3] + list(snap.breakouts_down)[:3])]
     br_sub = ", ".join(br_names) if br_names else "Все инструменты в диапазоне вчера"
+    total_up = int(getattr(snap, "total_breakouts_up", 0) or len(snap.breakouts_up))
+    total_dn = int(getattr(snap, "total_breakouts_down", 0) or len(snap.breakouts_down))
     kpis = (
         (
             "Пробои PDH / PDL",
-            f"▲ {len(snap.breakouts_up)}   /   ▼ {len(snap.breakouts_down)}",
+            f"▲ {total_up}   /   ▼ {total_dn}",
             br_sub,
             _INK,
         ),
@@ -3279,6 +3281,9 @@ def render_breakout_radar_png(
     above = tuple(getattr(scan, "above_pdh", ()) or ())[:5]
     below = tuple(getattr(scan, "below_pdl", ()) or ())[:5]
     near = tuple(getattr(scan, "near_levels", ()) or ())[:5]
+    total_above = int(getattr(scan, "total_above_pdh", 0) or len(above))
+    total_below = int(getattr(scan, "total_below_pdl", 0) or len(below))
+    total_near = int(getattr(scan, "total_near_levels", 0) or len(near))
     scanned = int(getattr(scan, "scanned_count", 0) or 0)
 
     def _fmt_p(val: float) -> str:
@@ -3328,20 +3333,20 @@ def render_breakout_radar_png(
     col_w = 490
     gap = 20
     cols = (
-        (40, "Пробой PDH вверх", above, (5, 150, 105, 255), (236, 253, 245, 255), (*_GREEN_DARK, 255), "PDH"),
-        (40 + col_w + gap, "Пробой PDL вниз", below, (220, 38, 38, 255), (254, 242, 242, 255), (*_RED_DARK, 255), "PDL"),
+        (40, "Пробой PDH вверх", above, total_above, (5, 150, 105, 255), (236, 253, 245, 255), (*_GREEN_DARK, 255), "PDH"),
+        (40 + col_w + gap, "Пробой PDL вниз", below, total_below, (220, 38, 38, 255), (254, 242, 242, 255), (*_RED_DARK, 255), "PDL"),
     )
     max_diff = max([
         0.5,
         *(abs(float(it.diff_pct)) for it in (above + below)),
     ])
 
-    for cx0, c_title, items, bar_col, pill_bg, txt_col, lvl_tag in cols:
+    for cx0, c_title, items, total_cnt, bar_col, pill_bg, txt_col, lvl_tag in cols:
         cx1 = cx0 + col_w
         _draw_shadow_card(img, (cx0, top_y0, cx1, top_y1), radius=24)
         d = ImageDraw.Draw(img)
         d.text((cx0 + 24, top_y0 + 18), c_title, font=f_sec, fill=_INK)
-        c_txt = str(len(items))
+        c_txt = str(total_cnt)
         cw = max(32, int(d.textlength(c_txt, font=f_cnt)) + 20)
         d.rounded_rectangle([cx1 - 24 - cw, top_y0 + 17, cx1 - 24, top_y0 + 44], radius=10, fill=pill_bg)
         tw_c = d.textlength(c_txt, font=f_cnt)
@@ -3377,7 +3382,7 @@ def render_breakout_radar_png(
     _draw_shadow_card(img, (40, near_y0, 1040, near_y1), radius=24)
     d = ImageDraw.Draw(img)
     d.text((64, near_y0 + 18), "Вплотную к уровню (< 0.4%)", font=f_sec, fill=_INK)
-    n_badge = f"{len(near)}"
+    n_badge = f"{total_near}"
     nw = max(32, int(d.textlength(n_badge, font=f_cnt)) + 20)
     d.rounded_rectangle([1016 - nw, near_y0 + 17, 1016, near_y0 + 44], radius=10, fill=(255, 251, 235, 255))
     tnw = d.textlength(n_badge, font=f_cnt)

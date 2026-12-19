@@ -22,6 +22,9 @@ class BreakoutRadarScan:
     below_pdl: tuple[BreakoutItem, ...]
     near_levels: tuple[BreakoutItem, ...]
     scanned_count: int
+    total_above_pdh: int = 0
+    total_below_pdl: int = 0
+    total_near_levels: int = 0
 
 
 def _to_float(val: object) -> float | None:
@@ -98,6 +101,9 @@ def scan_pdh_pdl_breakouts(
         below_pdl=tuple(below[:cap]),
         near_levels=tuple(near[:cap]),
         scanned_count=len(seen),
+        total_above_pdh=len(above),
+        total_below_pdl=len(below),
+        total_near_levels=len(near),
     )
 
 

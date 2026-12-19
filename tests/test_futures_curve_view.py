@@ -9,6 +9,7 @@ from tinvest_signal_engine.domain.futures_curve_view import (
     format_futures_curves_overview_html,
     normalize_curve_root,
     parse_forts_contract,
+    resolve_futures_curve,
 )
 
 
@@ -54,3 +55,27 @@ def test_normalize_curve_root_aliases() -> None:
     assert normalize_curve_root("usd") == "SI"
     assert normalize_curve_root("brent") == "BM"
     assert normalize_curve_root("cny") == "CR"
+
+
+def test_stage243_resolve_curve_brent_fallback_and_skip_expired_z6() -> None:
+    prices = {
+        "BMF7_SPBFUT": {"last": 90.52},
+        "BMG7_SPBFUT": {"last": 88.38},
+        "BMH7_SPBFUT": {"last": 86.40},
+        "MXZ6_SPBFUT": {"last": 220000.0},
+        "MXH7_SPBFUT": {"last": 223138.0},
+        "MXM7_SPBFUT": {"last": 227700.0},
+    }
+    curves = build_futures_curves(prices, today=date(2026, 12, 19))
+    bm = resolve_futures_curve(curves, "BR")
+    assert bm is not None and bm.root == "BM"
+    mx = resolve_futures_curve(curves, "MX")
+    assert mx is not None and [p.contract for p in mx.points] == ["MXH7", "MXM7"]
+
+    # Prefer native BR if present
+    prices_with_br = dict(prices)
+    prices_with_br["BRF7_SPBFUT"] = {"last": 91.0}
+    prices_with_br["BRG7_SPBFUT"] = {"last": 89.0}
+    curves_br = build_futures_curves(prices_with_br, today=date(2026, 12, 19))
+    native_br = resolve_futures_curve(curves_br, "BR")
+    assert native_br is not None and native_br.root == "BR"
