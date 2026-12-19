@@ -52,6 +52,29 @@ def test_dec19_live_false_positives_are_rejected_as_noise() -> None:
         assert c.impact_score == 0, f"Expected 0 impact for: {title} (got {c.impact_score})"
 
 
+def test_stage151_cr_precision_and_expanded_moex_issuers() -> None:
+    noise_cases = (
+        ("TASS", "Ван И предостерег мировое сообщество от безконтрольного развития ИИ"),
+        ("TASS", "Китай выступил против создания \"кремниевого занавеса\" в сфере ИИ"),
+        ("TASS", "Расходы территориального фонда ОМС в ЛНР составят 26,1 млрд рублей"),
+        ("TASS", "АИР Татарстана: китайская компания планирует запустить завод в Бугульме"),
+    )
+    for source, title in noise_cases:
+        c = classify_news_item(title=title, source=source)
+        assert c.category == NewsEventCategory.NOISE, f"Expected NOISE for: {title}"
+        assert "CR" not in c.tickers
+
+    fx = classify_news_item(title="Курс юаня на Мосбирже вырос на 0,8%", source="Prime")
+    assert "CR" in fx.tickers and fx.category != NewsEventCategory.NOISE
+
+    assert "PHOR" in match_tickers("ФосАгро увеличил экспорт удобрений")
+    assert "SMLT" in match_tickers("Группа Самолет опубликовала отчет по МСФО")
+    assert "SVCB" in match_tickers("Совкомбанк повысил прогноз чистой прибыли")
+    assert "ASTR" in match_tickers("Группа Астра нарастила выручку")
+    assert "SELG" in match_tickers("Селигдар увеличил добычу золота")
+    assert "PIKK" not in match_tickers("Пиковый спрос на электроэнергию зафиксирован в регионе")
+
+
 def test_merge_clusters_boosts_cross_source_confirmation() -> None:
     a = classify_news_item(title="Лукойл одобрил дивиденды за полугодие", source="Prime")
     b = classify_news_item(title="Лукойл одобрил дивиденды за полугодие", source="Interfax")

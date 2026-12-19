@@ -34,7 +34,36 @@ class TraderNote:
         )
 
 
-def format_notes_list_html(notes: tuple[TraderNote, ...]) -> str:
+def _lookup_note_quote(
+    text: str,
+    moex_prices: Mapping[str, Mapping[str, float]] | None,
+) -> tuple[float, float] | None:
+    if not moex_prices or not text:
+        return None
+    head = text.split()[0].lstrip("$#").upper().strip(".,:;!?()")
+    if not head or len(head) > 12:
+        return None
+    matched_key = next(
+        (k for k in (head, f"{head}_TQBR", f"{head}_SPBFUT") if k in moex_prices),
+        next(
+            (k for k in sorted(moex_prices) if k.split("_")[0] == head or (len(head) == 2 and k.startswith(head))),
+            "",
+        ),
+    )
+    if not matched_key:
+        return None
+    rec = moex_prices.get(matched_key) or {}
+    last = float(rec.get("last") or 0.0)
+    if last <= 0:
+        return None
+    return last, float(rec.get("change_pct") or 0.0)
+
+
+def format_notes_list_html(
+    notes: tuple[TraderNote, ...],
+    *,
+    moex_prices: Mapping[str, Mapping[str, float]] | None = None,
+) -> str:
     if not notes:
         return (
             "<b>📝 Заметок пока нет</b>\n"
@@ -42,8 +71,10 @@ def format_notes_list_html(notes: tuple[TraderNote, ...]) -> str:
         )
     lines = [f"<b>📝 Заметки ({len(notes)}/{MAX_NOTES})</b>"]
     for n in notes:
+        q = _lookup_note_quote(n.text, moex_prices)
+        q_badge = f" <i>[{q[0]:g}, {q[1]:+.2f}%]</i>" if q is not None else ""
         lines.append(
-            f"• <code>{html.escape(n.note_id)}</code> ({html.escape(n.created_at_msk)}) — {html.escape(n.text)}"
+            f"• <code>{html.escape(n.note_id)}</code> ({html.escape(n.created_at_msk)}) — {html.escape(n.text)}{q_badge}"
         )
     lines.append("\nУдалить: <code>/note del ID</code> · Очистить: <code>/note clear</code>")
     return "\n".join(lines)
@@ -54,10 +85,11 @@ def apply_note_command(
     args: str,
     *,
     now: datetime | None = None,
+    moex_prices: Mapping[str, Mapping[str, float]] | None = None,
 ) -> tuple[tuple[TraderNote, ...], str]:
     raw = (args or "").strip()
     if not raw:
-        return notes, format_notes_list_html(notes)
+        return notes, format_notes_list_html(notes, moex_prices=moex_prices)
     tokens = raw.split()
     head = tokens[0].lower()
     if head in {"clear", "очистить"}:

@@ -29,5 +29,15 @@ def test_news_command_filters_and_formats() -> None:
 
 def test_glossary_covers_key_terms() -> None:
     g = format_glossary_command_html()
-    for term in ("Импульс цены", "Снятие стопов", "PDH / PDL", "VWAP", "R:R", "Индекс настроения"):
+    assert len(g) < 3950
+    for term in ("Импульс цены", "Снятие стопов", "PDH / PDL", "VWAP", "R:R", "Индекс настроения", "Келли", "LQDT"):
         assert term in g
+
+    g_cont = format_glossary_command_html("контанго")
+    assert "Контанго" in g_cont and "YTM" not in g_cont
+
+    g_kelly = format_glossary_command_html("келли")
+    assert "Келли" in g_kelly and "Импульс цены" not in g_kelly
+
+    g_miss = format_glossary_command_html("несуществующий_термин_xyz")
+    assert "не найдено" in g_miss.lower() and "/glossary" in g_miss

@@ -41,6 +41,16 @@ def test_apply_note_command_lifecycle() -> None:
     assert notes == () and "очищены" in msg_clr
 
 
+def test_notes_enrich_live_ticker_quote() -> None:
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    prices = {"SBER_TQBR": {"last": 270.3, "change_pct": 0.1}}
+    notes, _ = apply_note_command((), "SBER тест 275", now=now)
+    notes, _ = apply_note_command(notes, "Посмотреть отчёт в понедельник", now=now)
+    out = format_notes_list_html(notes, moex_prices=prices)
+    assert "[270.3, +0.10%]" in out
+    assert out.count("[") == 1
+
+
 def test_note_cap_limit() -> None:
     notes = ()
     for i in range(MAX_NOTES):

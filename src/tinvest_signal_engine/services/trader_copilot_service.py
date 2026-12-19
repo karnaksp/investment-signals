@@ -220,7 +220,7 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
         return format_movers_command_html(moex_prices)
     if command == "/glossary":
         from tinvest_signal_engine.domain.telegram_commands import format_glossary_command_html
-        return format_glossary_command_html()
+        return format_glossary_command_html(args)
     if command == "/news":
         from tinvest_signal_engine.domain.telegram_commands import format_news_command_html
         clusters = RedisNewsHubStore(rc).recent_clusters(limit=60, min_impact=0)
@@ -892,6 +892,7 @@ def _handle_callback_query(
                 )
             return
         if target == "note":
+            import json as _json
             from tinvest_signal_engine.adapters.redis_trader_notes import RedisTraderNotesStore
             from tinvest_signal_engine.domain.telegram_callbacks import build_notes_list_keyboard
             from tinvest_signal_engine.domain.trader_notes import format_notes_list_html
@@ -899,10 +900,12 @@ def _handle_callback_query(
             answer_callback_query(client, token, cb_id)
             rc = build_redis_client()
             n_items = RedisTraderNotesStore(rc).load() if rc is not None else ()
+            _raw_np = rc.get("market:moex:prices") if rc is not None else None
+            _np = _json.loads(_raw_np.decode("utf-8") if isinstance(_raw_np, (bytes, bytearray)) else str(_raw_np)) if _raw_np else {}
             if msg_id is not None:
                 edit_message_text(
                     client, token, chat_id=chat_id, message_id=int(msg_id),
-                    text=format_notes_list_html(n_items),
+                    text=format_notes_list_html(n_items, moex_prices=_np),
                     reply_markup=build_notes_list_keyboard(n_items) or build_secondary_menu_keyboard(),
                 )
             return
@@ -1141,9 +1144,13 @@ def _handle_callback_query(
         else:
             answer_callback_query(client, token, cb_id, text="Заметка уже удалена")
         if msg_id is not None:
+            import json as _json
+
+            _raw_np = rc.get("market:moex:prices")
+            _np = _json.loads(_raw_np.decode("utf-8") if isinstance(_raw_np, (bytes, bytearray)) else str(_raw_np)) if _raw_np else {}
             edit_message_text(
                 client, token, chat_id=chat_id, message_id=int(msg_id),
-                text=format_notes_list_html(rem), reply_markup=build_notes_list_keyboard(rem),
+                text=format_notes_list_html(rem, moex_prices=_np), reply_markup=build_notes_list_keyboard(rem),
             )
         return
 
@@ -2949,10 +2956,14 @@ def run_telegram_listener(
                         if _rc is None:
                             note_msg = "Redis временно недоступен."
                         else:
+                            import json as _json
+
+                            _raw_np = _rc.get("market:moex:prices")
+                            _np = _json.loads(_raw_np.decode("utf-8") if isinstance(_raw_np, (bytes, bytearray)) else str(_raw_np)) if _raw_np else {}
                             _nstore = RedisTraderNotesStore(_rc)
                             _nargs = text.split(maxsplit=1)[1].strip() if len(text.split(maxsplit=1)) > 1 else ""
                             _ncur = _nstore.load()
-                            _nupd, note_msg = apply_note_command(_ncur, _nargs)
+                            _nupd, note_msg = apply_note_command(_ncur, _nargs, moex_prices=_np)
                             if _nupd != _ncur:
                                 _nstore.save(_nupd)
                             if not _nargs or _nargs.lower().split()[0] in {"del", "rm", "delete", "удалить"}:
