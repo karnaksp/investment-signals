@@ -16,6 +16,7 @@ from tinvest_signal_engine.application.signal_llm import NewsProviderPort
 from tinvest_signal_engine.domain.news_intelligence import (
     NewsCluster,
     NewsEventCategory,
+    are_similar_headlines,
     classify_news_item,
     merge_news_clusters,
 )
@@ -67,6 +68,23 @@ class RedisNewsHubStore(NewsProviderPort):
                 cluster = merge_news_clusters(existing, cluster)
             except Exception:
                 pass
+        else:
+            try:
+                recent = self.recent_clusters(limit=30, min_impact=0)
+            except Exception:
+                recent = ()
+            for cand in recent:
+                age_diff = abs((cluster.published_at - cand.published_at).total_seconds())
+                if age_diff > 18 * 3600:
+                    continue
+                if are_similar_headlines(
+                    cand.title,
+                    cluster.title,
+                    tickers_a=cand.tickers,
+                    tickers_b=cluster.tickers,
+                ):
+                    cluster = merge_news_clusters(cand, cluster)
+                    break
 
         score = cluster.published_at.timestamp()
         encoded = json.dumps(cluster.to_dict(), ensure_ascii=False)

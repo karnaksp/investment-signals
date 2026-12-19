@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from enum import Enum
 import hashlib
 import re
+from typing import Sequence
 
 from tinvest_signal_engine.domain.signal_llm import LlmAnalysisResult, LlmSignalContext
 
@@ -237,7 +238,15 @@ _INDUSTRIAL_OUTAGE_ANCHORS: tuple[str, ...] = (
 )
 
 _DIVIDEND_ANCHORS: tuple[str, ...] = (
-    "дивиденд", "акционер", "купон", "облигац", "реестр", "отсечк",
+    "дивиденд", "акционер", "реестр", "отсечк",
+)
+
+_GEO_COMMENTARY_PHRASES: tuple[str, ...] = (
+    "guardian:",
+    "раскритиковали новые санкц",
+    "раскритиковал санкц",
+    "никак не сказываются",
+    "не оказывают влияния на росси",
 )
 
 _SANCTIONS_ANCHORS: tuple[str, ...] = (
@@ -274,6 +283,7 @@ _MACRO_NEGATIVE_PHRASES: tuple[str, ...] = (
     "повышение ключевой ставки", "повышения ключевой ставки",
     "повысил ключевую ставку", "повысила ключевую ставку", "повысил ставку",
     "ужесточил сигнал", "жестк сигнал",
+    "медвежий", "жесткий сигнал", "жёсткий сигнал", "жестких сигналов", "жёстких сигналов",
     "ввела пошлин", "ввел пошлин", "ввели пошлин",
     "новые санкц", "под санкц", "ускорен инфляц", "рост инфляц",
     "инфляционные ожидания выросли", "ожидания населения в декабре выросли",
@@ -287,6 +297,55 @@ _OFFICIAL_SOURCES: tuple[str, ...] = ("цб", "cbr", "moex", "мосбирж", "
 _STOPWORDS = frozenset(
     {"в", "и", "на", "с", "по", "о", "за", "из", "к", "для", "от", "до", "при", "что", "как", "не", "а", "но", "или"}
 )
+
+_DEDUP_STOPWORDS: frozenset[str] = _STOPWORDS | frozenset(
+    {
+        "год", "года", "году", "руб", "рубл", "млн", "млрд", "тыс", "проц",
+        "сми", "тасс", "прайм", "ofac", "россии", "россия", "российск",
+        "действие", "действия", "сообщил", "заявил", "также", "после",
+        "будет", "может",
+    }
+)
+
+
+def headline_token_set(title: str) -> frozenset[str]:
+    """Return normalized stemmed token set for cross-source fuzzy headline matching."""
+    clean = re.sub(r"[^a-zа-я0-9\s]", " ", title.lower().replace("ё", "е"))
+    tokens: set[str] = set()
+    for tok in clean.split():
+        if tok.isdigit():
+            continue
+        if len(tok) >= 4:
+            if tok in _DEDUP_STOPWORDS:
+                continue
+            stem = tok[:5]
+            if stem in _DEDUP_STOPWORDS:
+                continue
+            tokens.add(stem)
+        elif tok.isalpha() and len(tok) == 3 and tok not in _STOPWORDS:
+            tokens.add(tok)
+    return frozenset(tokens)
+
+
+def are_similar_headlines(
+    title_a: str,
+    title_b: str,
+    *,
+    tickers_a: Sequence[str] = (),
+    tickers_b: Sequence[str] = (),
+) -> bool:
+    """Detect rephrased cross-source duplicates deterministically (0 LLM tokens)."""
+    ta = headline_token_set(title_a)
+    tb = headline_token_set(title_b)
+    min_len = min(len(ta), len(tb))
+    if min_len < 3:
+        return False
+    overlap = len(ta & tb)
+    if overlap / min_len >= 0.60:
+        return True
+    if bool(set(tickers_a) & set(tickers_b)) and overlap >= 3 and (overlap / min_len) >= 0.45:
+        return True
+    return False
 
 
 def normalize_headline_fingerprint(title: str) -> str:
@@ -384,6 +443,7 @@ def classify_news_item(
 
     category = NewsEventCategory.GENERAL_MARKET
     base_score = 32
+    is_geo_commentary = False
     for cat, score, kws in _CATEGORY_RULES:
         if any(kw in combined for kw in kws):
             if cat == NewsEventCategory.CBR_RATE_FX and not any(a in combined for a in _CBR_MARKET_ANCHORS):
@@ -399,6 +459,12 @@ def classify_news_item(
             category = cat
             base_score = score
             break
+    if category == NewsEventCategory.SANCTIONS_GEO and any(
+        p in combined for p in _GEO_COMMENTARY_PHRASES
+    ):
+        category = NewsEventCategory.GENERAL_MARKET
+        base_score = 32
+        is_geo_commentary = True
 
     tickers = match_tickers(combined)
     # Prevent non-market "gold" (e.g. shipwreck treasure) from tagging GD
@@ -447,7 +513,9 @@ def classify_news_item(
         for w in _NEGATIVE_WORDS
         if w in combined and not (macro_pos > 0 and w in _OVERRIDDEN_BY_MACRO_POS)
     ) + macro_neg * 2
-    if pos > neg:
+    if is_geo_commentary:
+        sentiment = "NEUTRAL"
+    elif pos > neg:
         sentiment = "POSITIVE"
     elif neg > pos:
         sentiment = "NEGATIVE"

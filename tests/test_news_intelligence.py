@@ -290,3 +290,148 @@ def test_stage219_live_newshub_precision_v2() -> None:
         source="Interfax",
     )
     assert gasoline.sentiment != "NEGATIVE"
+
+
+def test_stage251_252_fuzzy_dedup_and_newshub_precision_v3() -> None:
+    from datetime import datetime, timezone
+    import json
+    from tinvest_signal_engine.adapters.news_hub import (
+        KEY_CLUSTER_HASH,
+        KEY_CLUSTERS_ZSET,
+        RedisNewsHubStore,
+    )
+    from tinvest_signal_engine.domain.news_intelligence import are_similar_headlines
+
+    # Fuzzy match: rephrased gasoline norm headlines
+    assert are_similar_headlines(
+        "Правительство продлило действие сниженного до 10% норматива продаж бензина на бирже",
+        "Кабмин продлил до 31 марта действие сниженного норматива продаж бензина на бирже",
+    )
+    # Fuzzy match: rephrased Lukoil OFAC license headlines (with shared ticker LKOH)
+    assert are_similar_headlines(
+        "США продлили лицензию на продажу зарубежных активов «ЛУКОЙЛа» до 23 января",
+        "Лицензия для продажи зарубежных активов Лукойла продлена до 23 января 2027 года — OFAC",
+        tickers_a=("LKOH",),
+        tickers_b=("LKOH",),
+    )
+    # Unrelated CBR headlines must NOT merge
+    assert not are_similar_headlines(
+        "Банк России и ФНС создадут механизм выявления теневых доходов бизнеса",
+        "ЦБ повысил официальный курс доллара на 19 декабря до 83,4458 рубля",
+    )
+
+    # RedisNewsHubStore.upsert_cluster merges 2 rephrased Lukoil items into 1 cluster
+    class _FakePipe:
+        def __init__(self, r: "_FakeNewsRedis") -> None:
+            self._r = r
+            self._ops: list[tuple] = []
+
+        def hset(self, k: str, field: str, val: str) -> None:
+            self._ops.append(("hset", k, field, val))
+
+        def zadd(self, k: str, mapping: dict[str, float]) -> None:
+            self._ops.append(("zadd", k, mapping))
+
+        def expire(self, k: str, ttl: int) -> None:
+            pass
+
+        def zremrangebyrank(self, k: str, a: int, b: int) -> None:
+            pass
+
+        def zrem(self, k: str, *fields: str) -> None:
+            self._ops.append(("zrem", k, fields))
+
+        def hdel(self, k: str, *fields: str) -> None:
+            self._ops.append(("hdel", k, fields))
+
+        def execute(self) -> None:
+            for op in self._ops:
+                if op[0] == "hset":
+                    self._r.hashes.setdefault(op[1], {})[op[2]] = op[3]
+                elif op[0] == "zadd":
+                    self._r.zsets.setdefault(op[1], {}).update(op[2])
+                elif op[0] == "zrem":
+                    zs = self._r.zsets.setdefault(op[1], {})
+                    for f in op[2]:
+                        zs.pop(f, None)
+                elif op[0] == "hdel":
+                    hs = self._r.hashes.setdefault(op[1], {})
+                    for f in op[2]:
+                        hs.pop(f, None)
+
+    class _FakeNewsRedis:
+        def __init__(self) -> None:
+            self.hashes: dict[str, dict[str, str]] = {}
+            self.zsets: dict[str, dict[str, float]] = {}
+
+        def hget(self, k: str, f: str):
+            return self.hashes.get(k, {}).get(f)
+
+        def hmget(self, k: str, fields: list[str]):
+            hs = self.hashes.get(k, {})
+            return [hs.get(f) for f in fields]
+
+        def zcard(self, k: str) -> int:
+            return len(self.zsets.get(k, {}))
+
+        def zrevrange(self, k: str, start: int, end: int):
+            items = sorted(self.zsets.get(k, {}).items(), key=lambda kv: kv[1], reverse=True)
+            return [it[0] for it in items[start : end + 1]]
+
+        def zrange(self, k: str, start: int, end: int):
+            items = sorted(self.zsets.get(k, {}).items(), key=lambda kv: kv[1])
+            return [it[0] for it in items[start : end + 1]]
+
+        def pipeline(self) -> _FakePipe:
+            return _FakePipe(self)
+
+    rc = _FakeNewsRedis()
+    store = RedisNewsHubStore(rc)
+    t0 = datetime(2026, 12, 19, 10, 0, tzinfo=timezone.utc)
+    c1 = classify_news_item(
+        title="США продлили лицензию на продажу зарубежных активов «ЛУКОЙЛа» до 23 января",
+        source="Interfax",
+        published_at=t0,
+    )
+    c2 = classify_news_item(
+        title="Лицензия для продажи зарубежных активов Лукойла продлена до 23 января 2027 года — OFAC",
+        source="Prime",
+        published_at=datetime(2026, 12, 19, 11, 0, tzinfo=timezone.utc),
+    )
+    store.upsert_cluster(c1)
+    merged = store.upsert_cluster(c2)
+    assert len(rc.hashes[KEY_CLUSTER_HASH]) == 1
+    assert len(rc.zsets[KEY_CLUSTERS_ZSET]) == 1
+    assert set(merged.sources) == {"Interfax", "Prime"}
+    assert merged.impact_score > max(c1.impact_score, c2.impact_score)
+
+    # Op-ed / commentary downgrades
+    guardian = classify_news_item(
+        title="Guardian: западные санкции никак не сказываются на России",
+        source="Prime",
+    )
+    assert guardian.category == NewsEventCategory.GENERAL_MARKET
+    assert guardian.sentiment == "NEUTRAL"
+    assert guardian.impact_score < 60
+
+    germany = classify_news_item(
+        title="В Германии раскритиковали новые санкции ЕС против России",
+        source="TASS",
+    )
+    assert germany.category == NewsEventCategory.GENERAL_MARKET
+    assert germany.sentiment == "NEUTRAL"
+    assert germany.impact_score < 60
+
+    # Hawkish CBR bearish scenario -> NEGATIVE
+    bearish = classify_news_item(
+        title='"Медвежий" сценарий: жесткий сигнал ЦБ развел рубль и рынок, считают аналитики',
+        source="Interfax",
+    )
+    assert bearish.sentiment == "NEGATIVE"
+
+    # Bond coupon default must NOT be classified as DIVIDENDS
+    bond_def = classify_news_item(
+        title="ЛКХ выплатил просроченный купон на 1,2 млн руб. по облигациям БО-02 после дефолта",
+        source="Interfax",
+    )
+    assert bond_def.category != NewsEventCategory.DIVIDENDS
