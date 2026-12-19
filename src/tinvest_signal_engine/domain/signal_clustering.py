@@ -6,12 +6,14 @@ from dataclasses import dataclass
 from datetime import datetime
 
 CORRELATED_GROUPS: dict[str, tuple[str, ...]] = {
-    "precious_metals": ("GD", "SV", "PT", "PD", "PLZL", "SELG", "UGLD", "GLDRUBF"),
+    "precious_metals": ("GD", "GL", "SV", "PT", "PD", "PLZL", "SELG", "UGLD", "GLDRUBF"),
     "sber": ("SBER", "SBERP", "SR"),
-    "oil_gas": ("BR", "ROSN", "LKOH", "TATN", "TATNP", "SNGS", "SNGSP"),
+    "oil_gas": ("BR", "BM", "ROSN", "LKOH", "GAZP", "GZ", "NVTK", "SIBN", "TATN", "TATNP", "SNGS", "SNGSP", "TRNFP", "BANE", "RNFT"),
     "fx_rub": ("SI", "CR", "EU", "USDRUBF", "CNYRUBF", "EURRUBF"),
     "index": ("MX", "MM", "RI", "IMOEX", "IMOEXF"),
 }
+
+_FORTS_MONTH_CODES = frozenset("FGHJKMNQUVXZ")
 
 _GROUP_LABELS_RU: dict[str, str] = {
     "precious_metals": "драгметаллы",
@@ -23,14 +25,17 @@ _GROUP_LABELS_RU: dict[str, str] = {
 
 
 def resolve_correlation_group(ticker: str) -> str | None:
-    clean = (ticker or "").upper().strip()
+    clean = (ticker or "").upper().strip().split("_", 1)[0]
     if not clean:
         return None
     for group, members in CORRELATED_GROUPS.items():
         if clean in members:
             return group
-        if len(clean) >= 4 and clean[:2] in members:
-            return group
+    if len(clean) == 4 and clean[2] in _FORTS_MONTH_CODES and clean[3].isdigit():
+        root = clean[:2]
+        for group, members in CORRELATED_GROUPS.items():
+            if root in members:
+                return group
     return None
 
 
@@ -58,7 +63,8 @@ class SignalClusterTracker:
         direction: str,
         at: datetime,
     ) -> ClusterAnnotation | None:
-        group = resolve_correlation_group(ticker)
+        t_norm = (ticker or "").upper().strip().split("_", 1)[0]
+        group = resolve_correlation_group(t_norm)
         if group is None:
             return None
         dir_key = (direction or "neutral").lower().strip()
@@ -66,10 +72,10 @@ class SignalClusterTracker:
         key = (group, dir_key)
         prev = self._active.get(key)
         if prev is None or (ts - prev[1]) > self._window:
-            self._active[key] = (ticker.upper(), ts, 0)
+            self._active[key] = (t_norm, ts, 0)
             return None
         leader, first_ts, count = prev
-        if leader == ticker.upper():
+        if leader == t_norm:
             return None
         new_count = count + 1
         self._active[key] = (leader, first_ts, new_count)

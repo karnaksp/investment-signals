@@ -43,8 +43,12 @@ def _fmt_px(val: float) -> str:
     return f"{val:.4f}"
 
 
+def _fmt_pct_2(val: float) -> str:
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def _fmt_rub(val: float) -> str:
-    return f"{val:,.0f}".replace(",", " ")
+    return "0" if abs(val) < 0.5 else f"{val:,.0f}".replace(",", " ")
 
 
 def format_avg_usage_html() -> str:
@@ -82,7 +86,7 @@ def format_avg_entry_html(res: AverageEntryResult) -> str:
     qty_str = f"{res.total_qty:,.2f}".replace(",", " ") if res.total_qty % 1 else f"{int(res.total_qty):,}".replace(",", " ")
     return (
         f"<b>⚖️ Средняя цена позиции ({res.legs_count} набора)</b>\n"
-        f"• <b>Средняя входа:</b> <code>{_fmt_px(res.avg_price)}</code> ({res.delta_vs_first_pct:+.2f}% к первому)\n"
+        f"• <b>Средняя входа:</b> <code>{_fmt_px(res.avg_price)}</code> ({_fmt_pct_2(res.delta_vs_first_pct)} к первому)\n"
         f"• <b>Безубыток (лонг, +0.08%):</b> <code>{_fmt_px(res.breakeven_long)}</code>\n"
         f"• <b>Общий объём:</b> {qty_str} шт. на <code>{_fmt_rub(res.total_cost_rub)} ₽</code>"
     )
@@ -138,7 +142,7 @@ def format_trade_pnl_html(res: TradePnlResult) -> str:
     qty_str = f"{res.qty:,.2f}".replace(",", " ") if res.qty % 1 else f"{int(res.qty):,}".replace(",", " ")
     return (
         f"<b>{dot} Итог сделки ({side_ru})</b>\n"
-        f"• <b>Маршрут:</b> <code>{_fmt_px(res.entry_price)}</code> → <code>{_fmt_px(res.exit_price)}</code> ({res.move_pct:+.2f}%) · {qty_str} шт.\n"
+        f"• <b>Маршрут:</b> <code>{_fmt_px(res.entry_price)}</code> → <code>{_fmt_px(res.exit_price)}</code> ({_fmt_pct_2(res.move_pct)}) · {qty_str} шт.\n"
         f"• <b>До расходов:</b> <code>{_fmt_rub(res.gross_rub)} ₽</code>\n"
         f"• <b>Комиссия:</b> <code>{_fmt_rub(res.commission_rub)} ₽</code> · <b>НДФЛ:</b> <code>{_fmt_rub(res.tax_rub)} ₽</code>\n"
         f"• <b>Чистыми на счёт:</b> <b>{_fmt_rub(res.net_rub)} ₽</b>"

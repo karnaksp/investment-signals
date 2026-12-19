@@ -97,6 +97,11 @@ def _fmt_pp_2(val: float) -> str:
     return "0.00 п.п." if abs(val) < 0.005 else f"{val:+.2f} п.п."
 
 
+def _fmt_bps_1(val: float) -> str:
+    """Format 1-decimal basis points without negative zero."""
+    return "0.0" if abs(val) < 0.05 else f"{val:+.1f}"
+
+
 def _draw_shadow_card(
     base,
     box: tuple[int, int, int, int],
@@ -2901,7 +2906,7 @@ def render_shadow_lab_png(
 
     draw.text(
         (40, 86),
-        f"Окно {window_days} дн. · {scanned} инструментов · {len(raw_dets)} {_ru_plural(len(raw_dets), 'детектор', 'детектора', 'детекторов')}",
+        f"Окно {window_days} дн. · {scanned} {_ru_plural(scanned, 'инструмент', 'инструмента', 'инструментов')} · {len(raw_dets)} {_ru_plural(len(raw_dets), 'детектор', 'детектора', 'детекторов')}",
         font=f_sub,
         fill=_MUTED,
     )
@@ -2924,7 +2929,7 @@ def render_shadow_lab_png(
         n_val = int(row.get("n") or 0)
         avg_bps = float(row.get("avg_return_bps") or 0.0)
         draw.text((cx0 + 32, ry_mid - 20), _clamp_text(draw, lbl_ru, f_lbl, 336.0), font=f_lbl, fill=_INK)
-        draw.text((cx0 + 32, ry_mid + 4), f"n={n_val} · ср. {avg_bps:+.1f} б.п.", font=f_cnt, fill=_SUBTLE)
+        draw.text((cx0 + 32, ry_mid + 4), f"n={n_val} · ср. {_fmt_bps_1(avg_bps)} б.п.", font=f_cnt, fill=_SUBTLE)
         draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(241, 245, 249, 255))
 
     # Dashed 50% benchmark behind solid fill bars
@@ -2976,7 +2981,7 @@ def render_shadow_lab_png(
     )
     best_row = max(raw_dets, key=lambda r: float(r.get("avg_return_bps") or -9999.0)) if raw_dets else None
     top_cand_sub = (
-        f"Топ: {_SHADOW_DETECTOR_LABELS_RU.get(str(candidates[0].get('signal_type') or ''), str(candidates[0].get('signal_type') or ''))} ({float(candidates[0].get('avg_return_bps') or 0.0):+.1f} б.п.)"
+        f"Топ: {_SHADOW_DETECTOR_LABELS_RU.get(str(candidates[0].get('signal_type') or ''), str(candidates[0].get('signal_type') or ''))} ({_fmt_bps_1(float(candidates[0].get('avg_return_bps') or 0.0))} б.п.)"
         if candidates
         else "Перевод только после подтверждения"
     )
@@ -2985,7 +2990,7 @@ def render_shadow_lab_png(
         b_bps = float(best_row.get("avg_return_bps") or 0.0)
         b_win = float(best_row.get("positive_rate_pct") or 0.0)
         b_n = int(best_row.get("n") or 0)
-        b_val, b_sub, b_col = f"{b_bps:+.1f} б.п.", f"{b_name} · win {b_win:.0f}% (n={b_n})", ((*_GREEN_DARK, 255) if b_bps > 0 else (*_RED_DARK, 255))
+        b_val, b_sub, b_col = f"{_fmt_bps_1(b_bps)} б.п.", f"{b_name} · win {b_win:.0f}% (n={b_n})", ((*_GREEN_DARK, 255) if b_bps > 0 else (*_RED_DARK, 255))
     else:
         b_val, b_sub, b_col = "—", "", _INK
 

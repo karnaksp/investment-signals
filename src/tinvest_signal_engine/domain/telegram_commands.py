@@ -121,6 +121,14 @@ def parse_zero_token_command(text: str) -> str | None:
     return head if head in ZERO_TOKEN_COMMANDS else None
 
 
+def _fmt_pct_2(val: float) -> str:
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
+def _fmt_bps_1(val: float) -> str:
+    return "0.0" if abs(val) < 0.05 else f"{val:+.1f}"
+
+
 def format_metals_command_html(quotes: Sequence[GlobalQuote]) -> str:
     metal_symbols = ("GC=F", "SI=F", "PL=F", "PA=F", "HG=F", "BZ=F", "NG=F")
     by_sym = {q.symbol: q for q in quotes}
@@ -131,7 +139,7 @@ def format_metals_command_html(quotes: Sequence[GlobalQuote]) -> str:
         if q is None:
             continue
         found = True
-        chg = f" ({q.change_pct:+.2f}%)" if q.change_pct is not None else ""
+        chg = f" ({_fmt_pct_2(q.change_pct)})" if q.change_pct is not None else ""
         lines.append(f"• {html.escape(q.label_ru)}: <code>{q.price:.2f}</code>{chg}")
     if not found:
         lines.append("• Котировки обновляются; повторите запрос через минуту.")
@@ -148,14 +156,14 @@ def format_rub_command_html(
     if regime is not None:
         lines.append(f"• <b>Режим:</b> {html.escape(regime.fx_contour_regime.value)}")
         if regime.rub_change_pct is not None:
-            lines.append(f"• <b>Движение Si/CR:</b> {regime.rub_change_pct:+.2f}%")
+            lines.append(f"• <b>Движение Si/CR:</b> {_fmt_pct_2(regime.rub_change_pct)}")
         if "TAX_PERIOD_25_28" in regime.calendar_flags:
             lines.append("• <b>Фактор:</b> налоговый период (продажи валюты экспортёрами)")
         if "CBR_RATE_DAY" in regime.calendar_flags:
             lines.append("• <b>Фактор:</b> день заседания ЦБ РФ по ставке")
     cny = next((q for q in quotes if q.symbol == "CNY=X"), None)
     if cny is not None:
-        chg = f" ({cny.change_pct:+.2f}%)" if cny.change_pct is not None else ""
+        chg = f" ({_fmt_pct_2(cny.change_pct)})" if cny.change_pct is not None else ""
         lines.append(f"• <b>USD/CNY (global):</b> <code>{cny.price:.4f}</code>{chg}")
     if moex_prices:
         brent_q = next((q for q in quotes if q.symbol == "BZ=F" and q.price > 0), None)
@@ -193,13 +201,13 @@ def format_shadow_command_html(shadow_rows: Sequence[dict[str, object]]) -> str:
     ready: list[str] = []
     testing: list[str] = []
     rejected: list[str] = []
-    for row in shadow_rows[:16]:
+    for row in shadow_rows[:24]:
         name = html.escape(str(row.get("signal_type") or ""))
         n = int(row.get("n") or 0)  # type: ignore[arg-type]
         win = float(row.get("positive_rate_pct") or 0.0)  # type: ignore[arg-type]
         avg_bps = float(row.get("avg_return_bps") or 0.0)  # type: ignore[arg-type]
         status = str(row.get("gate_status") or "SHADOW").upper()
-        line = f"• <code>{name}</code>: n={n}, win={win:.0f}%, avg={avg_bps:+.1f} б.п."
+        line = f"• <code>{name}</code>: n={n}, win={win:.0f}%, avg={_fmt_bps_1(avg_bps)} б.п."
         if status in {"CANDIDATE", "READY_FOR_REVIEW", "PROMOTE"}:
             ready.append(line)
         elif status in {"REJECTED", "FAIL"}:
@@ -364,7 +372,7 @@ _GLOSSARY_ENTRIES: tuple[tuple[str, str], ...] = (
     ("Ловушка быков / медведей", "ложный пробой уровня на 5-мин графике с разворотом против толпы."),
     ("Позиционирование", "перекос открытых позиций физлиц vs юрлиц на FORTS."),
     ("Подтверждённый импульс", "движение цены, подкреплённое всплеском сделок и потоком в стакане."),
-    ("PDH / PDL (Макс. / Мин. вчера)", "экстремумы прошлого торгового дня, главные зоны стопов."),
+    ("PDH / PDL (Макс. / Мин. пред. сессии)", "экстремумы предыдущей торговой сессии, главные зоны стопов."),
     ("VWAP (Средняя цена)", "средневзвешенная цена дня, справедливый ориентир баланса."),
     ("R:R (Риск / Прибыль)", "отношение цели к стопу. При R:R 1:2.5 достаточно ~35–40% плюсов."),
     ("Базис / Спред", "разница цены фьючерса к споту (контанго / бэквордация) или обычки к префу."),

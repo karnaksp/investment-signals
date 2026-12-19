@@ -73,6 +73,10 @@ class LifecycleUpdate:
     reply_html: str
 
 
+def _fmt_pct_2(val: float) -> str:
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def evaluate_tracked_signal(
     tracked: TrackedSignal,
     *,
@@ -111,7 +115,7 @@ def evaluate_tracked_signal(
         closed = replace(tracked, status="CLOSED")
         msg = (
             f"✅ <b>{html.escape(tracked.ticker)}</b>: цель достигнута "
-            f"(<code>{current_price:g}</code>, <b>{signed_ret_pct:+.2f}%</b> за {elapsed_min} мин)."
+            f"(<code>{current_price:g}</code>, <b>{_fmt_pct_2(signed_ret_pct)}</b> за {elapsed_min} мин)."
         )
         return closed, LifecycleUpdate("TARGET_HIT", closed, current_price, round(signed_ret_pct, 2), elapsed_min, msg)
 
@@ -119,7 +123,7 @@ def evaluate_tracked_signal(
         closed = replace(tracked, status="CLOSED")
         msg = (
             f"❌ <b>{html.escape(tracked.ticker)}</b>: уровень отмены пробит "
-            f"(<code>{current_price:g}</code>, {signed_ret_pct:+.2f}% за {elapsed_min} мин)."
+            f"(<code>{current_price:g}</code>, {_fmt_pct_2(signed_ret_pct)} за {elapsed_min} мин)."
         )
         return closed, LifecycleUpdate("STOPPED_OUT", closed, current_price, round(signed_ret_pct, 2), elapsed_min, msg)
 
@@ -130,7 +134,7 @@ def evaluate_tracked_signal(
             updated = replace(tracked, breakeven_notified=True)
             msg = (
                 f"🛡 <b>{html.escape(tracked.ticker)}</b>: сценарий в плюсе "
-                f"(<code>{current_price:g}</code>, <b>{signed_ret_pct:+.2f}%</b>, &gt;1R за {elapsed_min} мин) — "
+                f"(<code>{current_price:g}</code>, <b>{_fmt_pct_2(signed_ret_pct)}</b>, &gt;1R за {elapsed_min} мин) — "
                 "можно перенести стоп в безубыток."
             )
             return updated, LifecycleUpdate("BREAKEVEN", updated, current_price, round(signed_ret_pct, 2), elapsed_min, msg)
