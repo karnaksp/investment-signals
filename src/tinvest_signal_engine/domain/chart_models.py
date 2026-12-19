@@ -918,3 +918,47 @@ def build_top_spreads_data(
         return None
     items.sort(key=lambda x: abs(x.z_score), reverse=True)
     return TopSpreadsData(items=tuple(items[:6]), session_label=session_label, updated_label=updated_label)
+
+
+@dataclass(frozen=True, slots=True)
+class HourlyStatBucket:
+    hour_msk: int
+    count: int
+    win_rate_pct: float
+    avg_return_pct: float
+
+
+@dataclass(frozen=True, slots=True)
+class HourlyStatsChartData:
+    buckets: tuple[HourlyStatBucket, ...]
+    days: int
+    total_signals: int
+    best_hour: HourlyStatBucket | None
+    noisiest_hour: HourlyStatBucket | None
+    session_label: str = "MOEX"
+    updated_label: str = ""
+
+
+def build_hourly_stats_data(
+    buckets: Sequence[HourlyStatBucket],
+    *,
+    days: int = 14,
+    session_label: str = "MOEX",
+    updated_label: str = "",
+) -> HourlyStatsChartData | None:
+    valid = sorted([b for b in buckets if b.count > 0], key=lambda x: x.hour_msk)
+    if not valid:
+        return None
+    total_n = sum(b.count for b in valid)
+    pool = [b for b in valid if b.count >= 5] or valid
+    best = max(pool, key=lambda b: (b.win_rate_pct, b.avg_return_pct))
+    worst = min(pool, key=lambda b: (b.win_rate_pct, b.avg_return_pct))
+    return HourlyStatsChartData(
+        buckets=tuple(valid),
+        days=days,
+        total_signals=total_n,
+        best_hour=best,
+        noisiest_hour=worst,
+        session_label=session_label,
+        updated_label=updated_label,
+    )

@@ -7,6 +7,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_compare_chart_png,
     render_correlation_matrix_png,
     render_equity_curve_png,
+    render_hourly_stats_png,
     render_market_pulse_png,
     render_moex_heatmap_png,
     render_movers_chart_png,
@@ -20,11 +21,13 @@ from datetime import datetime
 
 from tinvest_signal_engine.domain.chart_models import (
     EquityCurveData,
+    HourlyStatBucket,
     IntradayChartSeries,
     IntradayPoint,
     build_calendar_card_data,
     build_compare_chart_data,
     build_correlation_matrix,
+    build_hourly_stats_data,
     build_movers_chart_data,
     build_parity_chart_data,
     build_sector_heatmap,
@@ -309,3 +312,17 @@ def test_build_and_render_top_spreads_png() -> None:
     png = render_top_spreads_png(ts)
     assert png.startswith(PNG_MAGIC) and len(png) > 5000
     assert build_top_spreads_data([]) is None
+
+
+def test_build_and_render_hourly_stats_png() -> None:
+    buckets = [
+        HourlyStatBucket(hr, 10 + (hr % 7) * 5, 10.0 + (hr % 6) * 11.0, -0.15 + (hr % 5) * 0.07)
+        for hr in range(7, 23)
+    ]
+    data = build_hourly_stats_data(buckets, days=14, session_label="MAIN_SESSION", updated_label="16:00 МСК")
+    assert data is not None and len(data.buckets) == 16
+    assert data.best_hour is not None and data.noisiest_hour is not None
+    assert data.best_hour.win_rate_pct >= data.noisiest_hour.win_rate_pct
+    png = render_hourly_stats_png(data)
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert build_hourly_stats_data([]) is None

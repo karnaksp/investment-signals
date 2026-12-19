@@ -5,6 +5,12 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import re
 
+from tinvest_signal_engine.domain.compound_calculator import (
+    compute_compound_growth,
+    format_compound_html,
+    format_compound_usage_html,
+    format_drawdown_recovery_html,
+)
 from tinvest_signal_engine.domain.dividend_calculator import (
     compute_dividend_math,
     format_div_usage_html,
@@ -13,6 +19,11 @@ from tinvest_signal_engine.domain.dividend_calculator import (
 from tinvest_signal_engine.domain.divergence_radar import (
     format_divergence_radar_html,
     scan_market_divergences,
+)
+from tinvest_signal_engine.domain.kelly_calculator import (
+    compute_kelly,
+    format_kelly_html,
+    format_kelly_usage_html,
 )
 from tinvest_signal_engine.domain.llm_budget import LlmBudgetSnapshot
 from tinvest_signal_engine.domain.margin_calculator import (
@@ -234,6 +245,11 @@ def test_zero_token_html_formatters_are_balanced() -> None:
         "margin_full": format_margin_carry_html(compute_margin_carry(notional_rub=500000.0, leverage=2.0)),  # type: ignore[arg-type]
         "notes_empty": format_notes_list_html(()),
         "notes_full": format_notes_list_html((TraderNote("ab123", "SBER тест 275", "19.12 15:55"),)),
+        "kelly_usage": format_kelly_usage_html(),
+        "kelly_full": format_kelly_html(compute_kelly(win_rate_pct=55.0, avg_win_pct=2.0, avg_loss_pct=1.0)),  # type: ignore[arg-type]
+        "compound_usage": format_compound_usage_html(),
+        "compound_full": format_compound_html(compute_compound_growth(start_rub=500000.0, monthly_pct=5.0, months=12)),  # type: ignore[arg-type]
+        "dd_recovery": format_drawdown_recovery_html(-20.0, 25.0),
     }
     for name, body in samples.items():
         _assert_balanced_telegram_html(body, name)

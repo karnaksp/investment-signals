@@ -1330,3 +1330,87 @@ def build_top_spreads_card() -> tuple[bytes, str, dict[str, object] | None] | No
         f"график: <code>/spread {top.ticker_a} {top.ticker_b}</code>"
     )
     return png, caption, None
+
+
+def build_hourly_stats_card(*, days: int = 14) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build 1080x680 live MOEX hourly signal performance PNG (/hours [14|30])."""
+    from tinvest_signal_engine.adapters.visual_cards import render_hourly_stats_png
+    from tinvest_signal_engine.domain.chart_models import (
+        HourlyStatBucket,
+        build_hourly_stats_data,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import INFORMATIONAL_SIGNAL_TYPES
+
+    win_days = max(1, min(90, int(days)))
+    buckets: list[HourlyStatBucket] = []
+    try:
+        from psycopg import connect
+        from tinvest_signal_engine.config import RuntimeSettings
+
+        settings = RuntimeSettings.from_env(service_name="delivery_worker")
+        conn = connect(
+            host=settings.postgres_host,
+            port=settings.postgres_port,
+            dbname=settings.postgres_database,
+            user=settings.postgres_username,
+            password=settings.postgres_password,
+            connect_timeout=4,
+        )
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT
+                      EXTRACT(HOUR FROM ms.detected_at AT TIME ZONE 'Europe/Moscow')::int AS hr_msk,
+                      count(DISTINCT ms.signal_id) AS n_signals,
+                      avg(CASE WHEN so_best.best_bps > 0 THEN 100.0 ELSE 0.0 END) AS win_pct,
+                      avg(so_best.best_bps) / 100.0 AS avg_ret_pct
+                    FROM market_signals ms
+                    JOIN (
+                      SELECT signal_id, max(metric_value) AS best_bps
+                      FROM signal_outcomes
+                      WHERE status = 'ready'
+                        AND expectation_family = 'directional'
+                        AND metric_name = 'cost_adjusted_signed_return'
+                        AND metric_value IS NOT NULL
+                      GROUP BY signal_id
+                    ) so_best ON so_best.signal_id = ms.signal_id
+                    WHERE ms.detected_at >= now() - (%s * INTERVAL '1 day')
+                      AND NOT (ms.signal_type = ANY(%s))
+                    GROUP BY 1
+                    ORDER BY 1
+                    """,
+                    (win_days, sorted(INFORMATIONAL_SIGNAL_TYPES)),
+                )
+                for hr_msk, n_sig, win_pct, avg_ret in cur.fetchall():
+                    buckets.append(
+                        HourlyStatBucket(
+                            hour_msk=int(hr_msk),
+                            count=int(n_sig),
+                            win_rate_pct=float(win_pct or 0.0),
+                            avg_return_pct=float(avg_ret or 0.0),
+                        )
+                    )
+        finally:
+            conn.close()
+    except Exception:
+        return None
+
+    rc = build_redis_client()
+    regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    data = build_hourly_stats_data(
+        buckets,
+        days=win_days,
+        session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
+        updated_label=now_msk,
+    )
+    if data is None:
+        return None
+    png = render_hourly_stats_png(data)
+    parts = [f"<b>Лучшие часы MOEX ({win_days} дн.)</b>"]
+    if data.best_hour is not None:
+        parts.append(f"Лучший: {data.best_hour.hour_msk:02d}:00 ({data.best_hour.win_rate_pct:.0f}% в плюс)")
+    if data.noisiest_hour is not None:
+        parts.append(f"Шумный: {data.noisiest_hour.hour_msk:02d}:00 ({data.noisiest_hour.win_rate_pct:.0f}%)")
+    return png, " · ".join(parts), None

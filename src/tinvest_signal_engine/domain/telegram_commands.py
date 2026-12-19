@@ -19,7 +19,7 @@ ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
         "/menu", "/market", "/metals", "/rub", "/levels", "/calendar",
         "/chart", "/compare", "/spread", "/topspreads", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/events", "/pulse", "/mood", "/basis", "/pairs", "/movers", "/vol", "/divergence",
         "/news", "/glossary", "/session", "/digest",
-        "/watch", "/pos", "/risk", "/riskcalc", "/fee", "/avg", "/pnl", "/div", "/margin", "/check", "/stress", "/alert", "/note", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/snap",
+        "/watch", "/pos", "/risk", "/riskcalc", "/kelly", "/compound", "/fee", "/avg", "/pnl", "/div", "/margin", "/check", "/stress", "/alert", "/note", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/hours", "/snap",
         "/paper", "/bet", "/rating", "/whatif", "/quiz",
         "/shadow", "/health",
     }
@@ -51,6 +51,7 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("recap", "Сводка текущей сессии с картой рынка и уровнями"),
     ("signals", "Последние доставленные сигналы (/signals 5)"),
     ("stats", "Рейтинг результативности типов сигналов (/stats 7|14|30)"),
+    ("hours", "Лучшие и шумные часы торговли MOEX по сигналам (/hours 14)"),
     ("snap", "Мгновенная сводка по тикеру: цена, PDH/PDL, новости, сигналы"),
     ("paper", "Виртуальный портфель 1 000 000 ₽ и рейтинг"),
     ("bet", "Прогноз-дуэль на 30 минут (/bet SBER)"),
@@ -76,6 +77,8 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("pnl", "Калькулятор чистой прибыли сделки (комиссия + НДФЛ 13%)"),
     ("div", "Дивидендная доходность, НДФЛ 13% и расчёт дивгэпа (/div SBER 34.8)"),
     ("margin", "Стоимость маржинального плеча в день/месяц и риск маржин-колла"),
+    ("kelly", "Формула Келли и оптимальный риск на сделку (/kelly 55 2 1)"),
+    ("compound", "Сложный процент капитала и выход из просадки (/compound 500000 5 12)"),
     ("note", "Личные торговые заметки (/note SBER тест 275)"),
     ("check", "Предторговый чек-лист дисциплины (/check SBER long)"),
     ("stress", "Стресс-тест портфеля при шоках MOEX (-1% / -3% / -5% / +3%)"),
@@ -235,11 +238,11 @@ def format_help_command_html(bot_username: str) -> str:
         "• <code>/news SBER</code> · <code>/calendar</code> · <code>/events</code> · <code>/glossary</code> — новости, календарь, словарь\n\n"
         "<b>Сигналы и статистика</b>\n"
         "• <code>/signals SBER 5</code> — последние торговые сигналы с результатом\n"
-        "• <code>/stats 7</code> · <code>/recap</code> · <code>/week</code> — рейтинг типов, итог дня и личная неделя\n\n"
+        "• <code>/stats 7</code> · <code>/hours 14</code> · <code>/recap</code> · <code>/week</code> — рейтинг, лучшие часы, итоги дня и недели\n\n"
         "<b>Портфель, риск и калькуляторы</b>\n"
         "• <code>/watch SBER GD NG</code> — избранное с живыми ценами (<code>clear</code> — очистить)\n"
         "• <code>/pos long SBER 270</code> · <code>/pos close SBER</code> — позиции и P&amp;L\n"
-        "• <code>/risk 10000</code> · <code>/riskcalc SBER 1.5%</code> · <code>/fee SBER 100</code> · <code>/avg</code> · <code>/pnl</code> · <code>/div SBER 34.8</code> · <code>/margin 500000 2</code> — калькуляторы\n"
+        "• <code>/risk 10000</code> · <code>/riskcalc SBER 1.5%</code> · <code>/kelly</code> · <code>/compound</code> · <code>/fee</code> · <code>/avg</code> · <code>/pnl</code> · <code>/div</code> · <code>/margin</code>\n"
         "• <code>/check SBER long</code> · <code>/stress</code> · <code>/portfolio</code> — чек-лист, стресс-тест, сводка риска\n"
         "• <code>/alert SBER &gt; 305</code> · <code>/alert MXH7 pdh</code> — ценовые и уровневые алерты\n"
         "• <code>/journal</code> · <code>/note</code> — дневник сделок, анти-тильт и личные заметки\n\n"

@@ -1446,7 +1446,7 @@ def render_top_spreads_png(data) -> bytes:
     f_val = _load_font(20, bold=True)
     f_note = _load_font(19)
 
-    draw.text((40, 32), "Рейтинг парных спредов MOEX", font=f_title, fill=_INK)
+    draw.text((40, 32), "Спреды пар MOEX", font=f_title, fill=_INK)
     phase_ru = format_session_phase_ru(data.session_label)
     pw = draw.textlength(phase_ru, font=f_pill)
     px1 = w - 40
@@ -1513,5 +1513,122 @@ def render_top_spreads_png(data) -> bytes:
     else:
         foot = "Недостаточно общих свечей для расчёта спредов"
     draw.text((66, 602), foot, font=f_note, fill=_INK)
+
+    return _to_png_bytes(img)
+
+
+def render_hourly_stats_png(data) -> bytes:
+    """Clean light fintech 1080x680 MOEX hourly signal win-rate PNG (/hours)."""
+    from PIL import Image, ImageDraw
+
+    w, h = 1080, 680
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(38, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_pct = _load_font(14, bold=True)
+    f_hr = _load_font(16, bold=True)
+    f_cnt = _load_font(13)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(28, bold=True)
+    f_kpi_sub = _load_font(17)
+
+    draw.text((40, 32), "Лучшие часы MOEX", font=f_title, fill=_INK)
+    phase_ru = format_session_phase_ru(data.session_label)
+    pw = draw.textlength(phase_ru, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=(51, 65, 85, 255))
+
+    sub_parts = [f"Доля сигналов в плюс по часам МСК ({data.days} дн. · {data.total_signals} сигн.)"]
+    if data.updated_label:
+        sub_parts.append(data.updated_label)
+    draw.text((40, 86), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
+
+    cx0, cy0, cx1, cy1 = 40, 130, w - 40, 514
+    _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
+    draw = ImageDraw.Draw(img)
+
+    buckets = list(data.buckets)
+    if buckets:
+        plot_x0, plot_y0 = cx0 + 42, cy0 + 48
+        plot_x1, plot_y1 = cx1 - 42, cy1 - 66
+        plot_w = plot_x1 - plot_x0
+        plot_h = plot_y1 - plot_y0
+        max_wr = max(max(b.win_rate_pct for b in buckets), 65.0)
+        y_cap = min(100.0, max(70.0, max_wr + 10.0))
+
+        # Horizontal dashed 50% benchmark line
+        y_50 = plot_y1 - (50.0 / y_cap) * plot_h
+        for dx in range(int(plot_x0), int(plot_x1), 16):
+            draw.line([(dx, y_50), (min(dx + 8, plot_x1), y_50)], fill=(148, 163, 184, 210), width=2)
+        draw.text((plot_x0, y_50 - 20), "50%", font=f_cnt, fill=_SUBTLE)
+
+        n = len(buckets)
+        slot_w = plot_w / max(n, 1)
+        bar_w = min(44, max(16, int(slot_w * 0.64)))
+
+        for i, b in enumerate(buckets):
+            bx_mid = plot_x0 + i * slot_w + slot_w / 2
+            bx0 = int(bx_mid - bar_w / 2)
+            bx1 = int(bx_mid + bar_w / 2)
+            bh = max(6.0, (min(y_cap, max(0.0, b.win_rate_pct)) / y_cap) * plot_h)
+            by0 = int(plot_y1 - bh)
+
+            if b.win_rate_pct >= 45.0:
+                col = (*_GREEN, 255)
+                tcol = (*_GREEN_DARK, 255)
+            elif b.win_rate_pct >= 25.0:
+                col = (217, 119, 6, 255)
+                tcol = (180, 83, 9, 255)
+            else:
+                col = (239, 68, 68, 255)
+                tcol = (*_RED_DARK, 255)
+
+            draw.rounded_rectangle([bx0, by0, bx1, plot_y1], radius=7, fill=col)
+
+            # % label above bar
+            pct_txt = f"{b.win_rate_pct:.0f}%"
+            pw_t = draw.textlength(pct_txt, font=f_pct)
+            draw.text((bx_mid - pw_t / 2, max(cy0 + 16, by0 - 20)), pct_txt, font=f_pct, fill=tcol)
+
+            # Hour + n below axis
+            hr_txt = f"{b.hour_msk:02d}"
+            hw = draw.textlength(hr_txt, font=f_hr)
+            draw.text((bx_mid - hw / 2, plot_y1 + 10), hr_txt, font=f_hr, fill=_INK)
+            n_txt = f"n={b.count}"
+            nw = draw.textlength(n_txt, font=f_cnt)
+            draw.text((bx_mid - nw / 2, plot_y1 + 32), n_txt, font=f_cnt, fill=_SUBTLE)
+
+    # Bottom 2 KPI cards
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    ky0, ky1 = 536, 650
+    best = data.best_hour
+    worst = data.noisiest_hour
+    kpis = (
+        (
+            "Золотой час MOEX",
+            f"{best.hour_msk:02d}:00 МСК" if best else "—",
+            f"{best.win_rate_pct:.0f}% в плюс · ср. {best.avg_return_pct:+.2f}% (n={best.count})" if best else "",
+            (*_GREEN_DARK, 255),
+        ),
+        (
+            "Шумный час (осторожно)",
+            f"{worst.hour_msk:02d}:00 МСК" if worst else "—",
+            f"{worst.win_rate_pct:.0f}% в плюс · ср. {worst.avg_return_pct:+.2f}% (n={worst.count})" if worst else "",
+            (*_RED_DARK, 255),
+        ),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 82), ksub, font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)

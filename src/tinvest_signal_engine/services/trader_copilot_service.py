@@ -319,6 +319,64 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
         )
 
         return format_volatility_scan_html(scan_moex_volatility(moex_prices, moex_levels))
+    if command == "/kelly":
+        from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+        from tinvest_signal_engine.domain.kelly_calculator import (
+            compute_kelly,
+            format_kelly_html,
+            format_kelly_usage_html,
+        )
+
+        toks = args.split()
+        if len(toks) >= 3:
+            try:
+                wr = float(toks[0].replace(",", ".").replace("%", ""))
+                aw = float(toks[1].replace(",", ".").replace("%", ""))
+                al = abs(float(toks[2].replace(",", ".").replace("%", "")))
+            except ValueError:
+                return format_kelly_usage_html()
+            res_k = compute_kelly(win_rate_pct=wr, avg_win_pct=aw, avg_loss_pct=al, source_label="Ручной ввод")
+            return format_kelly_html(res_k) if res_k is not None else format_kelly_usage_html()
+        trades = RedisTradeJournalStore(rc).load()
+        wins = [t.pnl_pct for t in trades if t.pnl_pct > 0]
+        losses = [abs(t.pnl_pct) for t in trades if t.pnl_pct < 0]
+        if len(trades) >= 5 and wins and losses:
+            res_k = compute_kelly(
+                win_rate_pct=(len(wins) / len(trades)) * 100.0,
+                avg_win_pct=sum(wins) / len(wins),
+                avg_loss_pct=sum(losses) / len(losses),
+                source_label=f"Дневник ({len(trades)} сд.)",
+            )
+            if res_k is not None:
+                return format_kelly_html(res_k)
+        return format_kelly_usage_html()
+    if command == "/compound":
+        from tinvest_signal_engine.domain.compound_calculator import (
+            compute_compound_growth,
+            compute_drawdown_recovery_pct,
+            format_compound_html,
+            format_compound_usage_html,
+            format_drawdown_recovery_html,
+        )
+
+        toks = args.split()
+        if len(toks) == 1 and toks[0].endswith("%"):
+            try:
+                dd_val = float(toks[0].replace("%", "").replace(",", "."))
+            except ValueError:
+                return format_compound_usage_html()
+            rec = compute_drawdown_recovery_pct(dd_val)
+            return format_drawdown_recovery_html(dd_val, rec) if rec is not None else format_compound_usage_html()
+        if len(toks) < 3:
+            return format_compound_usage_html()
+        try:
+            st_val = float(toks[0].replace(",", "."))
+            mp_val = float(toks[1].replace(",", ".").replace("%", ""))
+            mo_val = int(toks[2])
+        except ValueError:
+            return format_compound_usage_html()
+        res_c = compute_compound_growth(start_rub=st_val, monthly_pct=mp_val, months=mo_val)
+        return format_compound_html(res_c) if res_c is not None else format_compound_usage_html()
     if command == "/div":
         from tinvest_signal_engine.domain.dividend_calculator import (
             compute_dividend_math,
@@ -626,6 +684,21 @@ def _handle_callback_query(
                     reply_markup=kb,
                 )
             return
+        if target == "note":
+            from tinvest_signal_engine.adapters.redis_trader_notes import RedisTraderNotesStore
+            from tinvest_signal_engine.domain.telegram_callbacks import build_notes_list_keyboard
+            from tinvest_signal_engine.domain.trader_notes import format_notes_list_html
+
+            answer_callback_query(client, token, cb_id)
+            rc = build_redis_client()
+            n_items = RedisTraderNotesStore(rc).load() if rc is not None else ()
+            if msg_id is not None:
+                edit_message_text(
+                    client, token, chat_id=chat_id, message_id=int(msg_id),
+                    text=format_notes_list_html(n_items),
+                    reply_markup=build_notes_list_keyboard(n_items) or build_secondary_menu_keyboard(),
+                )
+            return
         if target == "stress":
             from tinvest_signal_engine.services.visual_card_service import build_portfolio_stress_html
 
@@ -637,17 +710,19 @@ def _handle_callback_query(
                     text=st_txt, reply_markup=build_secondary_menu_keyboard(),
                 )
             return
-        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "corr", "recap", "week", "parity", "events"}:
+        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "corr", "recap", "week", "parity", "events", "topspreads", "hours"}:
             from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
             from tinvest_signal_engine.services.visual_card_service import (
                 build_calendar_card,
                 build_correlation_matrix_card,
                 build_heatmap_card,
+                build_hourly_stats_card,
                 build_market_pulse_card,
                 build_movers_chart_card,
                 build_parity_chart_card,
                 build_recap_card,
                 build_sector_bars_card,
+                build_top_spreads_card,
                 build_weekly_scorecard_card,
             )
 
@@ -656,6 +731,10 @@ def _handle_callback_query(
                 card = build_heatmap_card()
             elif target == "events":
                 card = build_calendar_card()
+            elif target == "topspreads":
+                card = build_top_spreads_card()
+            elif target == "hours":
+                card = build_hourly_stats_card(days=14)
             elif target == "sectors":
                 card = build_sector_bars_card()
             elif target == "leaders":
@@ -1188,13 +1267,14 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/hours", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_calendar_card,
                             build_compare_chart_card,
                             build_correlation_matrix_card,
                             build_heatmap_card,
+                            build_hourly_stats_card,
                             build_market_pulse_card,
                             build_movers_chart_card,
                             build_parity_chart_card,
@@ -1208,7 +1288,16 @@ def run_telegram_listener(
                         )
 
                         card = None
-                        if zero_token_cmd == "/topspreads":
+                        if zero_token_cmd == "/hours":
+                            h_toks = text.split()[1:]
+                            h_days = 14
+                            if h_toks:
+                                try:
+                                    h_days = max(1, min(90, int(h_toks[0])))
+                                except ValueError:
+                                    h_days = 14
+                            card = build_hourly_stats_card(days=h_days)
+                        elif zero_token_cmd == "/topspreads":
                             card = build_top_spreads_card()
                         elif zero_token_cmd == "/spread":
                             sp_tokens = text.split()[1:]
