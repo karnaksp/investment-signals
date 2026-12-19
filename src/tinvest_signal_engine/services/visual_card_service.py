@@ -2794,3 +2794,134 @@ def build_kelly_card(
         ("☰ Меню", "nav:menu"),
     ])
     return png, caption, kb
+
+
+def build_position_size_card(
+    ticker: str,
+    stop_token: str,
+    *,
+    risk_rub: float | None = None,
+) -> tuple[bytes, str, dict[str, object] | None]:
+    """Build light fintech position sizer & R-multiple map PNG card for /riskcalc."""
+    from tinvest_signal_engine.adapters.visual_cards import render_position_size_png
+    from tinvest_signal_engine.domain.risk_calculator import (
+        _fmt_num,
+        compute_position_size,
+    )
+    from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
+    from tinvest_signal_engine.domain.trader_profile import _lookup_price
+
+    clean = (ticker or "").upper().split("_")[0].strip()
+    rc = build_redis_client()
+    moex_prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
+    profile = RedisTraderProfileStore(rc).load() if rc is not None else None
+    entry_px = _lookup_price(clean, moex_prices)
+    if not entry_px or entry_px <= 0:
+        raise ValueError(f"Не найдена актуальная цена для {clean}.")
+    plan, err = compute_position_size(
+        ticker=clean,
+        entry_price=entry_px,
+        stop_token=stop_token,
+        risk_rub=risk_rub,
+        profile_risk_rub=profile.risk_rub if profile is not None else None,
+    )
+    if plan is None:
+        raise ValueError(err)
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_position_size_png(plan, updated_label=now_msk)
+    side_ru = "ЛОНГ" if plan.side == "long" else "ШОРТ"
+    pos_s = f"{plan.position_value_rub:,.0f}".replace(",", " ")
+    risk_s = f"{plan.risk_rub:,.0f}".replace(",", " ")
+    caption = (
+        f"🛡 <b>Позиция · {plan.ticker} ({side_ru})</b> · объём <b>{pos_s} ₽</b> · "
+        f"риск <code>{risk_s} ₽</code> · 2R: <code>{_fmt_num(plan.tp_2r)}</code> / 3R: <code>{_fmt_num(plan.tp_3r)}</code>"
+    )
+    return png, caption, build_signal_action_keyboard(plan.ticker, plan.side)
+
+
+def build_fee_breakdown_card(
+    raw_entry: str,
+    qty: float,
+    *,
+    side: str = "long",
+) -> tuple[bytes, str, dict[str, object] | None]:
+    """Build light fintech MOEX commission & NDFL scenario ladder PNG card for /fee."""
+    from tinvest_signal_engine.adapters.visual_cards import render_fee_breakdown_png
+    from tinvest_signal_engine.domain.moex_fee_calculator import (
+        _fmt_px,
+        _fmt_rub,
+        compute_moex_fee_breakdown,
+    )
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_signal_action_keyboard,
+        build_visual_cross_nav_keyboard,
+    )
+    from tinvest_signal_engine.domain.trader_profile import _lookup_price
+
+    token = (raw_entry or "").strip()
+    is_ticker = False
+    try:
+        entry_val = float(token.replace(",", "."))
+        lbl = f"Вход {entry_val:g}"
+    except ValueError:
+        tkr = token.upper().split("_")[0].strip()
+        rc = build_redis_client()
+        moex_prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
+        found_px = _lookup_price(tkr, moex_prices)
+        if not found_px or found_px <= 0:
+            raise ValueError(f"Не найдена актуальная цена для {tkr}.")
+        entry_val = found_px
+        lbl = tkr
+        is_ticker = True
+
+    fb = compute_moex_fee_breakdown(label=lbl, entry_price=entry_val, qty=qty, side=side)
+    if fb is None:
+        raise ValueError("Проверьте ввод: цена и количество должны быть больше нуля.")
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_fee_breakdown_png(fb, updated_label=now_msk)
+    side_ru = "ЛОНГ" if fb.side == "long" else "ШОРТ"
+    caption = (
+        f"💰 <b>Комиссии и НДФЛ · {fb.label} ({side_ru})</b> · "
+        f"круг: <b>{_fmt_rub(fb.roundtrip_fee_rub)} ₽</b> · безубыток: <code>{_fmt_px(fb.breakeven_price)}</code>"
+    )
+    kb = (
+        build_signal_action_keyboard(fb.label, fb.side)
+        if is_ticker
+        else build_visual_cross_nav_keyboard([
+            ("💼 Портфель", "nav:portfolio"),
+            ("🧭 Рынок", "nav:market"),
+            ("☰ Меню", "nav:menu"),
+        ])
+    )
+    return png, caption, kb
+
+
+def build_trade_pnl_card(
+    entry_price: float,
+    exit_price: float,
+    qty: float,
+    *,
+    side: str = "long",
+) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech net trade P&L waterfall PNG card for /pnl."""
+    from tinvest_signal_engine.adapters.visual_cards import render_trade_pnl_png
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.trade_math import _fmt_rub, compute_trade_pnl
+
+    res = compute_trade_pnl(entry_price=entry_price, exit_price=exit_price, qty=qty, side=side)
+    if res is None:
+        return None
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_trade_pnl_png(res, updated_label=now_msk)
+    side_ru = "ЛОНГ" if res.side == "long" else "ШОРТ"
+    dot = "🟢" if res.net_rub >= 0 else "🔴"
+    caption = (
+        f"{dot} <b>Итог сделки ({side_ru})</b> · {res.move_pct:+.2f}% · "
+        f"чистыми: <b>{_fmt_rub(res.net_rub)} ₽</b> (расходы: {_fmt_rub(res.commission_rub + res.tax_rub)} ₽)"
+    )
+    kb = build_visual_cross_nav_keyboard([
+        ("📒 Дневник", "nav:journal"),
+        ("💼 Портфель", "nav:portfolio"),
+        ("☰ Меню", "nav:menu"),
+    ])
+    return png, caption, kb

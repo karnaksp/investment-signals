@@ -5311,7 +5311,7 @@ def render_dividend_card_png(
     box_y0, box_y1 = gy0 + 68, gy1 - 24
     steps = (
         ("Цена до отсечки", f"{_fmt_p(px)} ₽", (248, 250, 252, 255), _INK),
-        ("− Чистый дивиденд", f"−{_fmt_p(net_div)} ₽", (254, 242, 242, 255), (*_RED_DARK, 255)),
+        ("− Чистый дивиденд", f"{_fmt_p(net_div)} ₽", (254, 242, 242, 255), (*_RED_DARK, 255)),
         ("Ожид. после гэпа", f"{_fmt_p(gap_px)} ₽", (236, 253, 245, 255), (*_GREEN_DARK, 255)),
     )
     for i, (bl, bv, bbg, bfg) in enumerate(steps):
@@ -5595,6 +5595,386 @@ def render_kelly_card_png(
     kpis = (
         ("Оптимальный риск (1/2 Келли)", f"{half_k:.1f}%", f"Консервативный (1/4): {qtr_k:.1f}%", (*_GREEN_DARK, 255) if half_k > 0 else _MUTED),
         ("Мат. ожидание на сделку", f"{ev:+.2f}%", f"Винрейт {wr:.1f}% · Payoff ratio {rr:.2f}×", (*_GREEN_DARK, 255) if ev > 0 else (*_RED_DARK, 255)),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)
+
+
+def render_position_size_png(
+    plan: object,
+    *,
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech position sizer & R-multiple map PNG (/riskcalc)."""
+    from PIL import Image, ImageDraw
+
+    def _fmt_p(val: float) -> str:
+        if abs(val) >= 1000:
+            return f"{val:,.1f}".replace(",", " ")
+        if abs(val) >= 10:
+            return f"{val:.2f}"
+        return f"{val:.4f}"
+
+    def _fmt_r(val: float) -> str:
+        return f"{val:,.0f} ₽".replace(",", " ")
+
+    ticker = str(plan.ticker)
+    is_long = (str(plan.side) == "long")
+    entry = float(plan.entry_price)
+    stop = float(plan.stop_price)
+    stop_pct = float(plan.stop_distance_pct)
+    risk_rub = float(plan.risk_rub)
+    used_def = bool(plan.used_default_risk)
+    pos_val = float(plan.position_value_rub)
+    qty = float(plan.approx_qty)
+    tp2 = float(plan.tp_2r)
+    tp3 = float(plan.tp_3r)
+    qty_s = f"{qty:,.2f}".replace(",", " ") if qty < 10 else f"{qty:,.0f}".replace(",", " ")
+
+    w, h = 1080, 760
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(16, bold=True)
+    f_sub = _load_font(18)
+    f_sec = _load_font(20, bold=True)
+    f_rul = _load_font(13, bold=True)
+    f_tick = _load_font(13)
+    f_lbl = _load_font(18)
+    f_val = _load_font(19, bold=True)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(26, bold=True)
+    f_kpi_sub = _load_font(15)
+
+    draw.text((40, 32), f"Расчёт позиции · {ticker}", font=f_title, fill=_INK)
+    badge_txt = "ЛОНГ" if is_long else "ШОРТ"
+    b_bg = (236, 253, 245, 255) if is_long else (254, 242, 242, 255)
+    b_fg = (*_GREEN_DARK, 255) if is_long else (*_RED_DARK, 255)
+    pw = draw.textlength(badge_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=b_bg)
+    draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=b_fg)
+
+    draw.text(
+        (40, 86),
+        f"Вход {_fmt_p(entry)} · Стоп {_fmt_p(stop)} ({stop_pct:.2f}%) · Риск {_fmt_r(risk_rub)}",
+        font=f_sub,
+        fill=_MUTED,
+    )
+
+    # Top R-multiple target map card
+    _draw_shadow_card(img, (40, 130, 1040, 286), radius=24)
+    d = ImageDraw.Draw(img)
+    d.text((76, 152), "Карта уровней сделки", font=f_sec, fill=_INK)
+    qt = f"Объём ~{qty_s} шт."
+    qtw = int(d.textlength(qt, font=f_pill)) + 22
+    d.rounded_rectangle([1004 - qtw, 148, 1004, 178], radius=10, fill=(239, 246, 255, 255))
+    d.text((1004 - qtw + 11, 153), qt, font=f_pill, fill=(29, 78, 216, 255))
+
+    rx0, rx1, ry0, ry1 = 76, 1004, 200, 234
+    rw = rx1 - rx0
+    seg1 = rx0 + rw // 4          # -1R -> Entry
+    seg2 = seg1 + (rw * 2) // 4   # Entry -> +2R
+    d.rounded_rectangle([rx0, ry0, seg1 - 3, ry1], radius=8, fill=(254, 202, 202, 255))
+    d.rounded_rectangle([seg1 + 3, ry0, seg2 - 3, ry1], radius=8, fill=(167, 243, 208, 255))
+    d.rounded_rectangle([seg2 + 3, ry0, rx1, ry1], radius=8, fill=(52, 211, 153, 255))
+    d.line([(seg1, ry0 - 6), (seg1, ry1 + 6)], fill=(37, 99, 235, 255), width=4)
+
+    for lbl_r, x_c, col_r in (
+        ("-1R Стоп", (rx0 + seg1) / 2, (*_RED_DARK, 255)),
+        ("+2R Цель 1", (seg1 + seg2) / 2, (*_GREEN_DARK, 255)),
+        ("+3R Цель 2", (seg2 + rx1) / 2, (6, 95, 70, 255)),
+    ):
+        tw_r = d.textlength(lbl_r, font=f_rul)
+        d.text((x_c - tw_r / 2, ry0 + 10), lbl_r, font=f_rul, fill=col_r)
+
+    d.text((rx0, ry1 + 12), f"Стоп {_fmt_p(stop)}", font=f_tick, fill=(*_RED_DARK, 255))
+    ew = d.textlength(f"Вход {_fmt_p(entry)}", font=f_tick)
+    d.text((seg1 - ew / 2, ry1 + 12), f"Вход {_fmt_p(entry)}", font=f_tick, fill=(29, 78, 216, 255))
+    t2w = d.textlength(f"2R {_fmt_p(tp2)}", font=f_tick)
+    d.text((seg2 - t2w / 2, ry1 + 12), f"2R {_fmt_p(tp2)}", font=f_tick, fill=(*_GREEN_DARK, 255))
+    t3w = d.textlength(f"3R {_fmt_p(tp3)}", font=f_tick)
+    d.text((rx1 - t3w, ry1 + 12), f"3R {_fmt_p(tp3)}", font=f_tick, fill=(6, 95, 70, 255))
+
+    # Middle 4-row position breakdown card
+    cy0, cy1 = 308, 594
+    _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
+    d = ImageDraw.Draw(img)
+    rows = (
+        ("Объём позиции (номинал)", _fmt_r(pos_val), (29, 78, 216, 255)),
+        ("Количество бумаг / контрактов", f"~{qty_s} шт.", _INK),
+        ("Цель 1 (+2R · прибыль +2× риск)", f"{_fmt_p(tp2)} (+{_fmt_r(risk_rub * 2.0)})", (*_GREEN_DARK, 255)),
+        ("Цель 2 (+3R · прибыль +3× риск)", f"{_fmt_p(tp3)} (+{_fmt_r(risk_rub * 3.0)})", (4, 120, 87, 255)),
+    )
+    row_h = (cy1 - cy0 - 32) // 4
+    for i, (rl, rv, rc) in enumerate(rows):
+        ry = cy0 + 16 + i * row_h
+        ry_mid = ry + row_h // 2
+        if i > 0:
+            d.line([(76, ry), (1004, ry)], fill=(241, 245, 249, 255), width=1)
+        d.text((76, ry_mid - 10), rl, font=f_lbl, fill=_MUTED)
+        vw = d.textlength(rv, font=f_val)
+        d.text((1004 - vw, ry_mid - 11), rv, font=f_val, fill=rc)
+
+    ky0, ky1 = 616, 730
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    r_sub = "По умолчанию · задайте свой в /risk" if used_def else f"Дистанция до стопа: {stop_pct:.2f}%"
+    kpis = (
+        ("Риск на сделку", _fmt_r(risk_rub), r_sub, (*_RED_DARK, 255)),
+        ("Рекомендуемый объём", _fmt_r(pos_val), f"~{qty_s} шт. по цене {_fmt_p(entry)}", (29, 78, 216, 255)),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)
+
+
+def render_fee_breakdown_png(
+    fb: object,
+    *,
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech MOEX commission & NDFL scenario ladder PNG (/fee)."""
+    from PIL import Image, ImageDraw
+
+    def _fmt_p(val: float) -> str:
+        if abs(val) >= 1000:
+            return f"{val:,.1f}".replace(",", " ")
+        if abs(val) >= 10:
+            return f"{val:.2f}"
+        return f"{val:.4f}"
+
+    def _fmt_r(val: float) -> str:
+        return f"{val:,.0f} ₽".replace(",", " ")
+
+    label = str(fb.label)
+    is_long = (str(fb.side) == "long")
+    entry = float(fb.entry_price)
+    qty = float(fb.qty)
+    notional = float(fb.notional_rub)
+    rt_fee = float(fb.roundtrip_fee_rub)
+    be_px = float(fb.breakeven_price)
+    comm_side = float(fb.commission_pct_per_side)
+    ndfl = float(fb.ndfl_pct)
+    scenarios = tuple(fb.scenarios or ())
+    qty_s = f"{qty:,.2f}".replace(",", " ") if qty % 1 else f"{int(qty):,}".replace(",", " ")
+
+    w, h = 1080, 760
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(16, bold=True)
+    f_mv = _load_font(14, bold=True)
+    f_sub = _load_font(18)
+    f_sec = _load_font(20, bold=True)
+    f_lbl = _load_font(18, bold=True)
+    f_note = _load_font(13)
+    f_val = _load_font(19, bold=True)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(26, bold=True)
+    f_kpi_sub = _load_font(15)
+
+    draw.text((40, 32), f"Комиссии и НДФЛ · {label}", font=f_title, fill=_INK)
+    badge_txt = "ЛОНГ" if is_long else "ШОРТ"
+    b_bg = (236, 253, 245, 255) if is_long else (254, 242, 242, 255)
+    b_fg = (*_GREEN_DARK, 255) if is_long else (*_RED_DARK, 255)
+    pw = draw.textlength(badge_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=b_bg)
+    draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=b_fg)
+
+    draw.text(
+        (40, 86),
+        f"Объём {qty_s} × {_fmt_p(entry)} = {_fmt_r(notional)} · Круг {comm_side * 2:.2f}% + НДФЛ {ndfl:.0f}%",
+        font=f_sub,
+        fill=_MUTED,
+    )
+
+    cy0, cy1 = 130, 594
+    _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
+    d = ImageDraw.Draw(img)
+    d.text((76, cy0 + 22), "Чистая прибыль по сценариям движения", font=f_sec, fill=_INK)
+    be_t = f"Безубыток: {_fmt_p(be_px)}"
+    bw_p = int(d.textlength(be_t, font=f_pill)) + 22
+    d.rounded_rectangle([1004 - bw_p, cy0 + 19, 1004, cy0 + 49], radius=10, fill=(239, 246, 255, 255))
+    d.text((1004 - bw_p + 11, cy0 + 24), be_t, font=f_pill, fill=(29, 78, 216, 255))
+    d.line([(76, cy0 + 66), (1004, cy0 + 66)], fill=(226, 232, 240, 255), width=2)
+
+    max_net = max([1.0, *(float(r.net_rub) for r in scenarios)])
+    track_x0, track_x1 = 480, 836
+    row_h = 92
+    for i, r in enumerate(scenarios[:4]):
+        ry_top = cy0 + 78 + i * row_h
+        ry_mid = ry_top + row_h // 2
+        if i > 0:
+            d.line([(76, ry_top), (1004, ry_top)], fill=(241, 245, 249, 255), width=1)
+        mv_s = f"+{float(r.move_pct):.1f}%"
+        mvw = int(d.textlength(mv_s, font=f_mv)) + 18
+        d.rounded_rectangle([76, ry_mid - 26, 76 + mvw, ry_mid - 2], radius=8, fill=(236, 253, 245, 255))
+        d.text((76 + 9, ry_mid - 22), mv_s, font=f_mv, fill=(*_GREEN_DARK, 255))
+        d.text((76 + mvw + 12, ry_mid - 24), f"Выход {_fmt_p(float(r.exit_price))}", font=f_lbl, fill=_INK)
+
+        sub_s = f"Грязн. {_fmt_r(float(r.gross_rub))} · Ком. {_fmt_r(float(r.commission_rub))} · НДФЛ {_fmt_r(float(r.tax_rub))}"
+        d.text((76, ry_mid + 8), _clamp_text(d, sub_s, f_note, 388.0), font=f_note, fill=_SUBTLE)
+
+        d.rounded_rectangle([track_x0, ry_mid - 11, track_x1, ry_mid + 11], radius=8, fill=(241, 245, 249, 255))
+        net_v = float(r.net_rub)
+        if net_v > 0:
+            fw = max(10, int((net_v / max_net) * (track_x1 - track_x0)))
+            d.rounded_rectangle([track_x0, ry_mid - 11, track_x0 + fw, ry_mid + 11], radius=8, fill=(5, 150, 105, 255))
+
+        vt = f"+{_fmt_r(net_v)}" if net_v >= 0 else _fmt_r(net_v)
+        vw = d.textlength(vt, font=f_val)
+        d.text((1004 - vw, ry_mid - 11), vt, font=f_val, fill=(*_GREEN_DARK, 255) if net_v >= 0 else (*_RED_DARK, 255))
+
+    ky0, ky1 = 616, 730
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    kpis = (
+        ("Комиссия за круг", _fmt_r(rt_fee), f"{comm_side:.2f}% вход + {comm_side:.2f}% выход", (180, 83, 9, 255)),
+        ("Точка безубытка", _fmt_p(be_px), f"От входа {_fmt_p(entry)} ({comm_side * 2:+.2f}%)" if is_long else f"От входа {_fmt_p(entry)} (-{comm_side * 2:.2f}%)", (29, 78, 216, 255)),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)
+
+
+def render_trade_pnl_png(
+    res: object,
+    *,
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech net trade P&L waterfall PNG (/pnl)."""
+    from PIL import Image, ImageDraw
+
+    def _fmt_p(val: float) -> str:
+        if abs(val) >= 1000:
+            return f"{val:,.1f}".replace(",", " ")
+        if abs(val) >= 10:
+            return f"{val:.2f}"
+        return f"{val:.4f}"
+
+    def _fmt_r(val: float) -> str:
+        return f"{val:,.0f} ₽".replace(",", " ")
+
+    is_long = (str(res.side) == "long")
+    e_px = float(res.entry_price)
+    x_px = float(res.exit_price)
+    qty = float(res.qty)
+    n_in = float(res.notional_in)
+    mv_pct = float(res.move_pct)
+    gross = float(res.gross_rub)
+    comm = float(res.commission_rub)
+    tax = float(res.tax_rub)
+    net = float(res.net_rub)
+    qty_s = f"{qty:,.2f}".replace(",", " ") if qty % 1 else f"{int(qty):,}".replace(",", " ")
+
+    w, h = 1080, 760
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(16, bold=True)
+    f_sub = _load_font(18)
+    f_box_l = _load_font(14)
+    f_box_v = _load_font(26, bold=True)
+    f_arrow = _load_font(26, bold=True)
+    f_lbl = _load_font(18)
+    f_lbl_b = _load_font(19, bold=True)
+    f_val = _load_font(20, bold=True)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(26, bold=True)
+    f_kpi_sub = _load_font(15)
+
+    draw.text((40, 32), "Итог сделки (чистый P&L)", font=f_title, fill=_INK)
+    badge_txt = "ЛОНГ" if is_long else "ШОРТ"
+    b_bg = (236, 253, 245, 255) if is_long else (254, 242, 242, 255)
+    b_fg = (*_GREEN_DARK, 255) if is_long else (*_RED_DARK, 255)
+    pw = draw.textlength(badge_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=b_bg)
+    draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=b_fg)
+
+    draw.text(
+        (40, 86),
+        f"Маршрут {_fmt_p(e_px)} → {_fmt_p(x_px)} ({mv_pct:+.2f}%) · {qty_s} шт.",
+        font=f_sub,
+        fill=_MUTED,
+    )
+
+    # Top route flow card
+    _draw_shadow_card(img, (40, 130, 1040, 290), radius=24)
+    d = ImageDraw.Draw(img)
+    box_w, box_gap = 276, 57
+    by0, by1 = 162, 258
+    mv_bg = (236, 253, 245, 255) if mv_pct >= 0 else (254, 242, 242, 255)
+    mv_fg = (*_GREEN_DARK, 255) if mv_pct >= 0 else (*_RED_DARK, 255)
+    boxes = (
+        ("Цена входа", f"{_fmt_p(e_px)} ₽", (248, 250, 252, 255), _INK),
+        ("Цена выхода", f"{_fmt_p(x_px)} ₽", (239, 246, 255, 255), (29, 78, 216, 255)),
+        ("Движение", f"{mv_pct:+.2f}%", mv_bg, mv_fg),
+    )
+    for i, (bl, bv, bbg, bfg) in enumerate(boxes):
+        bx = 70 + i * (box_w + box_gap)
+        d.rounded_rectangle([bx, by0, bx + box_w, by1], radius=16, fill=bbg, outline=(226, 232, 240, 255), width=1)
+        d.text((bx + 22, by0 + 18), bl, font=f_box_l, fill=_MUTED)
+        d.text((bx + 22, by0 + 46), bv, font=f_box_v, fill=bfg)
+        if i < 2:
+            d.text((bx + box_w + 17, by0 + 30), "→" if i == 0 else "=", font=f_arrow, fill=_SUBTLE)
+
+    # Middle waterfall breakdown card
+    cy0, cy1 = 312, 594
+    _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
+    d = ImageDraw.Draw(img)
+    net_col = (*_GREEN_DARK, 255) if net >= 0 else (*_RED_DARK, 255)
+    g_str = f"+{_fmt_r(gross)}" if gross >= 0 else f"-{_fmt_r(abs(gross))}"
+    n_str = f"+{_fmt_r(net)}" if net >= 0 else f"-{_fmt_r(abs(net))}"
+    rows = (
+        ("Результат до расходов (Gross)", g_str, (*_GREEN_DARK, 255) if gross >= 0 else (*_RED_DARK, 255), False),
+        ("Комиссия брокера (0.08% круг)", f"-{_fmt_r(comm)}", (180, 83, 9, 255), False),
+        ("НДФЛ 13% (с прибыли)", f"-{_fmt_r(tax)}" if tax > 0 else "0 ₽", (*_RED_DARK, 255) if tax > 0 else _MUTED, False),
+        ("Чистыми на счёт (Net P&L)", n_str, net_col, True),
+    )
+    row_h = (cy1 - cy0 - 34) // 4
+    for i, (rl, rv, rc, is_bold) in enumerate(rows):
+        ry = cy0 + 17 + i * row_h
+        ry_mid = ry + row_h // 2
+        if i > 0:
+            d.line([(76, ry), (1004, ry)], fill=(226, 232, 240, 255) if is_bold else (241, 245, 249, 255), width=2 if is_bold else 1)
+        d.text((76, ry_mid - 11), rl, font=f_lbl_b if is_bold else f_lbl, fill=_INK if is_bold else _MUTED)
+        vw = d.textlength(rv, font=f_val)
+        d.text((1004 - vw, ry_mid - 11), rv, font=f_val, fill=rc)
+
+    ky0, ky1 = 616, 730
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    kpis = (
+        ("Чистыми на счёт", n_str, f"Движение: {mv_pct:+.2f}% · Оборот входа {_fmt_r(n_in)}", net_col),
+        ("Суммарные издержки", _fmt_r(comm + tax), f"Комиссия {_fmt_r(comm)} · НДФЛ {_fmt_r(tax)}", (180, 83, 9, 255)),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)

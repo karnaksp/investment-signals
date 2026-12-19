@@ -1574,7 +1574,7 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/pairs", "/vol", "/shadow", "/health", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap", "/divergence", "/breakouts", "/toptickers", "/exp", "/session", "/stats", "/cbr", "/rr", "/bond", "/tax", "/compound", "/div", "/margin", "/kelly"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/pairs", "/vol", "/shadow", "/health", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap", "/divergence", "/breakouts", "/toptickers", "/exp", "/session", "/stats", "/cbr", "/rr", "/bond", "/tax", "/compound", "/div", "/margin", "/kelly", "/riskcalc", "/fee", "/pnl"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_basis_card,
@@ -1588,6 +1588,7 @@ def run_telegram_listener(
                             build_correlation_matrix_card,
                             build_divergence_card,
                             build_dividend_card,
+                            build_fee_breakdown_card,
                             build_futures_expiration_card,
                             build_fx_contour_card,
                             build_heatmap_card,
@@ -1599,6 +1600,7 @@ def run_telegram_listener(
                             build_movers_chart_card,
                             build_pairs_card,
                             build_parity_chart_card,
+                            build_position_size_card,
                             build_recap_card,
                             build_rr_card,
                             build_ru_tax_card,
@@ -1611,6 +1613,7 @@ def run_telegram_listener(
                             build_ticker_chart_card,
                             build_top_spreads_card,
                             build_top_tickers_card,
+                            build_trade_pnl_card,
                             build_volatility_card,
                             build_weekday_stats_card,
                             build_weekly_scorecard_card,
@@ -1919,6 +1922,111 @@ def run_telegram_listener(
                                     {
                                         "chat_id": chat_id,
                                         "text": format_kelly_usage_html(),
+                                        "parse_mode": "HTML",
+                                        "reply_to_message_id": msg_id,
+                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                    },
+                                )
+                                continue
+                        elif zero_token_cmd == "/riskcalc":
+                            from tinvest_signal_engine.domain.risk_calculator import format_riskcalc_usage_html
+
+                            rc_toks = text.split()[1:]
+                            if len(rc_toks) < 2:
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": format_riskcalc_usage_html(),
+                                        "parse_mode": "HTML",
+                                        "reply_to_message_id": msg_id,
+                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                    },
+                                )
+                                continue
+                            try:
+                                rc_risk = float(rc_toks[2].replace(",", ".").replace(" ", "")) if len(rc_toks) >= 3 else None
+                                card = build_position_size_card(rc_toks[0], rc_toks[1], risk_rub=rc_risk)
+                            except ValueError as exc:
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": f"⚠️ {exc}",
+                                        "parse_mode": "HTML",
+                                        "reply_to_message_id": msg_id,
+                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                    },
+                                )
+                                continue
+                        elif zero_token_cmd == "/fee":
+                            from tinvest_signal_engine.domain.moex_fee_calculator import format_fee_usage_html
+
+                            f_toks = text.split()[1:]
+                            if len(f_toks) < 2:
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": format_fee_usage_html(),
+                                        "parse_mode": "HTML",
+                                        "reply_to_message_id": msg_id,
+                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                    },
+                                )
+                                continue
+                            try:
+                                f_qty = float(f_toks[1].replace(",", ".").replace(" ", ""))
+                                f_side = f_toks[2].strip().lower() if len(f_toks) >= 3 else "long"
+                                card = build_fee_breakdown_card(f_toks[0], f_qty, side=f_side)
+                            except ValueError as exc:
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": f"⚠️ {exc}\n\n{format_fee_usage_html()}",
+                                        "parse_mode": "HTML",
+                                        "reply_to_message_id": msg_id,
+                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                    },
+                                )
+                                continue
+                        elif zero_token_cmd == "/pnl":
+                            from tinvest_signal_engine.domain.trade_math import format_pnl_usage_html
+
+                            pn_toks = text.split()[1:]
+                            if len(pn_toks) < 3:
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": format_pnl_usage_html(),
+                                        "parse_mode": "HTML",
+                                        "reply_to_message_id": msg_id,
+                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                    },
+                                )
+                                continue
+                            try:
+                                pn_e = float(pn_toks[0].replace(",", "."))
+                                pn_x = float(pn_toks[1].replace(",", "."))
+                                pn_q = float(pn_toks[2].replace(",", "."))
+                                pn_s = pn_toks[3].strip().lower() if len(pn_toks) >= 4 else "long"
+                                card = build_trade_pnl_card(pn_e, pn_x, pn_q, side=pn_s)
+                            except ValueError:
+                                card = None
+                            if card is None:
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": format_pnl_usage_html(),
                                         "parse_mode": "HTML",
                                         "reply_to_message_id": msg_id,
                                         **({"message_thread_id": thread_id} if thread_id is not None else {}),

@@ -18,6 +18,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_correlation_matrix_png,
     render_dividend_card_png,
     render_equity_curve_png,
+    render_fee_breakdown_png,
     render_futures_expiration_png,
     render_hourly_stats_png,
     render_kelly_card_png,
@@ -29,6 +30,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_pairs_card_png,
     render_parity_chart_png,
     render_pivot_levels_png,
+    render_position_size_png,
     render_rr_card_png,
     render_ru_tax_png,
     render_sector_bars_png,
@@ -39,6 +41,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_ticker_chart_png,
     render_ticker_snapshot_png,
     render_top_tickers_png,
+    render_trade_pnl_png,
     render_signal_types_png,
     render_top_spreads_png,
     render_volatility_card_png,
@@ -824,3 +827,39 @@ def test_render_kelly_card_png() -> None:
     neg = compute_kelly(win_rate_pct=30.0, avg_win_pct=1.2, avg_loss_pct=1.5, source_label="Тест")
     assert neg is not None
     assert render_kelly_card_png(neg, updated_label="17:15 МСК").startswith(PNG_MAGIC)
+
+
+def test_render_position_size_png() -> None:
+    from tinvest_signal_engine.domain.risk_calculator import compute_position_size
+
+    lng, _ = compute_position_size(ticker="SBER", entry_price=270.3, stop_token="264", risk_rub=10_000.0)
+    assert lng is not None
+    assert render_position_size_png(lng, updated_label="17:20 МСК").startswith(PNG_MAGIC)
+
+    sht, _ = compute_position_size(ticker="GAZP", entry_price=125.0, stop_token="+2%", risk_rub=8_000.0)
+    assert sht is not None
+    assert render_position_size_png(sht, updated_label="17:20 МСК").startswith(PNG_MAGIC)
+
+
+def test_render_fee_breakdown_png() -> None:
+    from tinvest_signal_engine.domain.moex_fee_calculator import compute_moex_fee_breakdown
+
+    lng = compute_moex_fee_breakdown(label="SBER", entry_price=270.3, qty=1000, side="long")
+    assert lng is not None
+    assert render_fee_breakdown_png(lng, updated_label="17:20 МСК").startswith(PNG_MAGIC)
+
+    sht = compute_moex_fee_breakdown(label="GAZP", entry_price=125.0, qty=500, side="short")
+    assert sht is not None
+    assert render_fee_breakdown_png(sht, updated_label="17:20 МСК").startswith(PNG_MAGIC)
+
+
+def test_render_trade_pnl_png() -> None:
+    from tinvest_signal_engine.domain.trade_math import compute_trade_pnl
+
+    win = compute_trade_pnl(entry_price=270.0, exit_price=284.0, qty=500, side="long")
+    assert win is not None
+    assert render_trade_pnl_png(win, updated_label="17:20 МСК").startswith(PNG_MAGIC)
+
+    loss = compute_trade_pnl(entry_price=270.0, exit_price=262.0, qty=500, side="long")
+    assert loss is not None
+    assert render_trade_pnl_png(loss, updated_label="17:20 МСК").startswith(PNG_MAGIC)
