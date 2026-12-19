@@ -1,9 +1,14 @@
+import re
 from unittest.mock import Mock
 
 import httpx
 import pytest
 
 from tinvest_signal_engine.adapters import telegram_command_replies as replies
+from tinvest_signal_engine.domain.telegram_commands import (
+    ZERO_TOKEN_COMMANDS,
+    build_bot_menu_commands_payload,
+)
 
 
 def test_explicit_slow_mode_delay_retries_the_same_topic_reply(monkeypatch):
@@ -60,3 +65,46 @@ def test_server_error_is_not_retried():
     client.post.return_value = response
     assert replies.send_command_reply(client, "https://example.test", {}) is response
     client.post.assert_called_once()
+
+
+def test_build_bot_menu_commands_payload_is_complete_and_valid():
+    payload = build_bot_menu_commands_payload()
+    names = [item["command"] for item in payload]
+    assert len(names) == len(set(names))
+    expected = {cmd.lstrip("/") for cmd in ZERO_TOKEN_COMMANDS} | {"ask", "desk", "trader", "help"}
+    assert set(names) == expected
+    for item in payload:
+        assert re.fullmatch(r"[a-z0-9_]{1,32}", item["command"])
+        assert 3 <= len(item["description"]) <= 256
+
+
+def test_sync_bot_commands_posts_payload_and_returns_true():
+    client = Mock()
+    client.post.return_value = httpx.Response(200, json={"ok": True, "result": True})
+    commands = [{"command": "market", "description": "Компас рынка"}]
+    assert replies.sync_bot_commands(client, "TEST_TOKEN", commands) is True
+    client.post.assert_called_once_with(
+        "https://api.telegram.org/botTEST_TOKEN/setMyCommands",
+        json={"commands": commands},
+    )
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(400, json={"ok": False, "description": "Bad Request"}),
+        httpx.Response(500, text="error"),
+        httpx.Response(200, json={"ok": False}),
+        httpx.Response(200, content=b"not json"),
+    ],
+)
+def test_sync_bot_commands_returns_false_on_api_errors(response):
+    client = Mock()
+    client.post.return_value = response
+    assert replies.sync_bot_commands(client, "TEST_TOKEN", [{"command": "market", "description": "ok ok"}]) is False
+
+
+def test_sync_bot_commands_swallows_network_exception():
+    client = Mock()
+    client.post.side_effect = httpx.ConnectTimeout("timeout")
+    assert replies.sync_bot_commands(client, "TEST_TOKEN", [{"command": "market", "description": "ok ok"}]) is False

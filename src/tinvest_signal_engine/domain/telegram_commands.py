@@ -18,6 +18,28 @@ ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
     {"/market", "/metals", "/rub", "/levels", "/calendar", "/watch", "/pos", "/risk", "/shadow", "/health"}
 )
 
+BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
+    ("market", "Компас рынка MOEX, глобальный фон и режим"),
+    ("metals", "Паритет сырья и металлов: Global vs MOEX"),
+    ("rub", "Валютный контур, рубль и календарь ЦБ"),
+    ("levels", "Ключевые уровни PDH/PDL и текущие цены"),
+    ("calendar", "Календарь MOEX и макро РФ на 7 дней"),
+    ("watch", "Избранные тикеры (/watch SBER GD NG)"),
+    ("pos", "Открытые позиции и P&L (/pos long SBER 270)"),
+    ("risk", "Риск на сделку в рублях (/risk 5000)"),
+    ("shadow", "Shadow Lab: статистика новых детекторов РФ"),
+    ("health", "Состояние системы, лент и бюджета LLM"),
+    ("ask", "Задать вопрос по рынку: /ask ваш вопрос"),
+    ("desk", "Разобрать инструмент или торговую ситуацию"),
+    ("trader", "Запрос к аналитическому трейдинг-деску"),
+    ("help", "Справка и примеры команд"),
+)
+
+
+def build_bot_menu_commands_payload() -> list[dict[str, str]]:
+    """Build Telegram Bot API setMyCommands payload."""
+    return [{"command": cmd, "description": desc} for cmd, desc in BOT_MENU_COMMANDS]
+
 
 def parse_zero_token_command(text: str) -> str | None:
     """Return canonical slash command if message starts with a supported zero-token command."""

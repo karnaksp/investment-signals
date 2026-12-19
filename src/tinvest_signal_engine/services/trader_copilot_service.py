@@ -317,6 +317,14 @@ def run_telegram_listener(
                 logger.info("Connected as bot @%s", bot_username)
         except Exception as ex:
             logger.warning("Could not fetch getMe: %s", ex)
+        from tinvest_signal_engine.adapters.telegram_command_replies import sync_bot_commands
+        from tinvest_signal_engine.domain.telegram_commands import build_bot_menu_commands_payload
+
+        menu_commands = build_bot_menu_commands_payload()
+        if sync_bot_commands(http_client, token, menu_commands):
+            logger.info("Synced %d Telegram bot menu commands", len(menu_commands))
+        else:
+            logger.warning("Failed to sync Telegram bot menu commands")
 
     stop_requested = False
 
