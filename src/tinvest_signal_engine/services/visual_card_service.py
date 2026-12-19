@@ -318,7 +318,7 @@ def build_market_pulse_card() -> tuple[bytes, str, dict[str, object] | None] | N
     png = render_market_pulse_png(pulse)
     caption = f"<b>Пульс MOEX: {pulse.score}/100 ({pulse.mood_label})</b>"
     if is_weekend:
-        caption += f"\n<i>{basis_note}</i>"
+        caption += f"\n<i>{html.escape(basis_note)}</i>"
     else:
         caption += f" · {pulse.persona_title}"
     from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
@@ -1678,7 +1678,7 @@ def build_portfolio_stress_card(
     caption = (
         f"🧪 <b>Стресс-тест · {report.source_label}</b> · "
         f"экспозиция: <b>{_fmt_rub(report.total_exposure_rub)} ₽</b> · "
-        f"главный риск: <b>{report.top_risk_ticker}</b> ({report.top_risk_share_pct:.0f}%)"
+        f"главный риск: <b>{html.escape(report.top_risk_ticker)}</b> ({report.top_risk_share_pct:.0f}%)"
     )
     kb = build_visual_cross_nav_keyboard([
         ("💼 Портфель", "nav:portfolio"),
@@ -1785,7 +1785,7 @@ def build_spread_chart_card(
     r_disp = f"{data.last_ratio:.4f}" if abs(data.last_ratio) < 10 else f"{data.last_ratio:.2f}"
     caption = (
         f"<b>Спред {data.ticker_a} / {data.ticker_b}</b> · "
-        f"коэфф. <code>{r_disp}</code> · Z-Score <b>{_fmt_cap_num(data.z_score)}σ</b> ({data.verdict_ru})"
+        f"коэфф. <code>{r_disp}</code> · Z-Score <b>{_fmt_cap_num(data.z_score)}σ</b> ({html.escape(data.verdict_ru)})"
     )
     return png, caption, build_spread_action_keyboard(data.ticker_a, data.ticker_b, active_tf=tf)
 
@@ -1844,10 +1844,12 @@ def build_top_spreads_card() -> tuple[bytes, str, dict[str, object] | None] | No
         return None
     png = render_top_spreads_png(data)
     top = data.items[0]
+    esc_ta = html.escape(top.ticker_a)
+    esc_tb = html.escape(top.ticker_b)
     caption = (
         f"<b>Рейтинг спредов MOEX</b> · Макс. растяжение: "
-        f"<b>{top.ticker_a}/{top.ticker_b}</b> (z={_fmt_cap_num(top.z_score)}σ) · "
-        f"график: <code>/spread {top.ticker_a} {top.ticker_b}</code>"
+        f"<b>{esc_ta}/{esc_tb}</b> (z={_fmt_cap_num(top.z_score)}σ) · "
+        f"график: <code>/spread {esc_ta} {esc_tb}</code>"
     )
     from tinvest_signal_engine.domain.telegram_callbacks import build_pairs_spread_keyboard
     kb = build_pairs_spread_keyboard([(it.ticker_a, it.ticker_b) for it in data.items[:3]])
@@ -2739,7 +2741,7 @@ def build_divergence_card() -> tuple[bytes, str, dict[str, object] | None] | Non
         top = all_items[0]
         caption = (
             f"🔀 <b>Радар расхождений MOEX</b> · найдено {len(all_items)} · "
-            f"топ: <b>{top.pair_label}</b> (Δ {_fmt_cap_pct(top.gap_pct)})"
+            f"топ: <b>{html.escape(top.pair_label)}</b> (Δ {_fmt_cap_pct(top.gap_pct)})"
         )
     else:
         caption = "🔀 <b>Радар расхождений MOEX</b> · значимых расхождений сейчас нет"
@@ -2815,7 +2817,7 @@ def build_top_tickers_card(*, days: int = 14) -> tuple[bytes, str, dict[str, obj
         top = ordered[0]
         caption = (
             f"🏆 <b>Лучшие тикеры по сигналам ({win_days} дн.)</b> · "
-            f"лидер: <code>{top.ticker}</code> ({top.win_rate_pct:.0f}% в плюс, n={top.count})"
+            f"лидер: <code>{html.escape(top.ticker)}</code> ({top.win_rate_pct:.0f}% в плюс, n={top.count})"
         )
     else:
         caption = f"🏆 <b>Лучшие тикеры по сигналам ({win_days} дн.)</b> · недостаточно данных"
@@ -2844,7 +2846,7 @@ def build_futures_expiration_card() -> tuple[bytes, str, dict[str, object] | Non
     first = items[0]
     caption = (
         f"⏳ <b>Экспирация MOEX FORTS</b> · ближайшая: "
-        f"<b>{first.month_name_ru} ({first.quarter_code})</b> — "
+        f"<b>{html.escape(first.month_name_ru)} ({html.escape(first.quarter_code)})</b> — "
         f"<code>{first.expiration_date:%d.%m.%Y}</code> ({first.days_left} дн.)"
     )
     kb = build_visual_cross_nav_keyboard([
@@ -2867,7 +2869,7 @@ def build_moex_session_card() -> tuple[bytes, str, dict[str, object] | None] | N
     png = render_moex_session_png(clock, current_minute_msk=msk.hour * 60 + msk.minute)
     caption = (
         f"🕒 <b>Сессия MOEX</b> · {clock.now_msk_str} · "
-        f"далее: {clock.next_event_title} · через <b>{clock.countdown_str}</b>"
+        f"далее: {html.escape(clock.next_event_title)} · через <b>{html.escape(clock.countdown_str)}</b>"
     )
     kb = build_visual_cross_nav_keyboard([
         ("🫀 Пульс", "nav:pulse"),
@@ -2988,8 +2990,8 @@ def build_pivot_levels_card(ticker: str) -> tuple[bytes, str, dict[str, object] 
     now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_pivot_levels_png(res, updated_label=now_msk)
     caption = (
-        f"📐 <b>Уровни Пивот · {res.ticker}</b> · цена <code>{_fmt_price(res.last_price)}</code> · "
-        f"Pivot <code>{_fmt_price(res.pivot)}</code> ({_fmt_cap_pct(res.dist_to_pivot_pct)}) · {res.zone_label_ru}"
+        f"📐 <b>Уровни Пивот · {html.escape(res.ticker)}</b> · цена <code>{_fmt_price(res.last_price)}</code> · "
+        f"Pivot <code>{_fmt_price(res.pivot)}</code> ({_fmt_cap_pct(res.dist_to_pivot_pct)}) · {html.escape(res.zone_label_ru)}"
     )
     return png, caption, build_signal_action_keyboard(res.ticker)
 
@@ -3072,7 +3074,6 @@ def build_rr_card(
         build_signal_action_keyboard,
         build_visual_cross_nav_keyboard,
     )
-    from tinvest_signal_engine.domain.trader_profile import _lookup_price
 
     token = (raw_entry or "").strip()
     try:
@@ -3218,7 +3219,6 @@ def build_dividend_card(
         build_signal_action_keyboard,
         build_visual_cross_nav_keyboard,
     )
-    from tinvest_signal_engine.domain.trader_profile import _lookup_price
 
     token = (raw_price or "").strip()
     is_ticker = False
@@ -3358,7 +3358,6 @@ def build_position_size_card(
         compute_position_size,
     )
     from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
-    from tinvest_signal_engine.domain.trader_profile import _lookup_price
 
     clean = (ticker or "").upper().split("_")[0].strip()
     rc = build_redis_client()
@@ -3406,7 +3405,6 @@ def build_fee_breakdown_card(
         build_signal_action_keyboard,
         build_visual_cross_nav_keyboard,
     )
-    from tinvest_signal_engine.domain.trader_profile import _lookup_price
 
     token = (raw_entry or "").strip()
     is_ticker = False

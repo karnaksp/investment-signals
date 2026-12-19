@@ -289,7 +289,6 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
                 if old_pos is not None:
                     from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
                     from tinvest_signal_engine.domain.trade_journal import build_closed_trade, detect_anti_tilt_warning
-                    from tinvest_signal_engine.domain.trader_profile import _lookup_price
 
                     exit_px = None
                     if len(toks) >= 3:
@@ -298,7 +297,10 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
                         except ValueError:
                             exit_px = None
                     if exit_px is None or exit_px <= 0:
-                        exit_px = _lookup_price(closed_t, moex_prices)
+                        hit_exit = _resolve_ticker_price_for_cmd(old_pos.ticker, moex_prices)
+                        if hit_exit is None and closed_t != old_pos.ticker:
+                            hit_exit = _resolve_ticker_price_for_cmd(closed_t, moex_prices)
+                        exit_px = hit_exit[1] if hit_exit is not None else None
                     if exit_px and exit_px > 0:
                         trade = build_closed_trade(
                             ticker=old_pos.ticker,
@@ -416,7 +418,6 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
             format_rr_html,
             format_rr_usage_html,
         )
-        from tinvest_signal_engine.domain.trader_profile import _lookup_price
 
         toks = args.split()
         if len(toks) < 3:
@@ -505,7 +506,6 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
             format_div_usage_html,
             format_dividend_math_html,
         )
-        from tinvest_signal_engine.domain.trader_profile import _lookup_price
 
         toks = args.split()
         if len(toks) < 2:
@@ -594,7 +594,6 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
             format_fee_breakdown_html,
             format_fee_usage_html,
         )
-        from tinvest_signal_engine.domain.trader_profile import _lookup_price
 
         toks = args.split()
         if len(toks) < 2:
@@ -622,7 +621,6 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
             format_position_size_html,
             format_riskcalc_usage_html,
         )
-        from tinvest_signal_engine.domain.trader_profile import _lookup_price
 
         toks = args.split()
         if len(toks) < 2:

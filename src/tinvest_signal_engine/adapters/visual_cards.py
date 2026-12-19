@@ -885,7 +885,7 @@ def render_compare_chart_png(data) -> bytes:
         d = ImageDraw.Draw(img)
         d.ellipse([kx + 22, ky0 + 24, kx + 32, ky0 + 34], fill=(*dot_rgb, 255))
         d.text((kx + 40, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 22, ky0 + 48), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 22, ky0 + 48, kval, kw - 44, vcol, base_font=f_kpi_val)
         d.text((kx + 22, ky0 + 88), ksub, font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -1018,7 +1018,7 @@ def render_correlation_matrix_png(data) -> bytes:
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 48), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 48, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 86), ksub, font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -1138,7 +1138,7 @@ def render_sector_bars_png(data) -> bytes:
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 82), ksub, font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -1354,7 +1354,7 @@ def render_parity_chart_png(data) -> bytes:
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 82), ksub, font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -1583,7 +1583,7 @@ def render_spread_chart_png(data) -> bytes:
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 22, ky0 + 18), _clip_text_px(d, klbl, f_kpi_lbl, max_text_w), font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 22, ky0 + 48), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 22, ky0 + 48, kval, kw - 44, vcol, base_font=f_kpi_val)
         d.text((kx + 22, ky0 + 88), _clip_text_px(d, ksub, f_kpi_sub, max_text_w), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -1796,7 +1796,7 @@ def render_hourly_stats_png(data) -> bytes:
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 82), ksub, font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -1941,7 +1941,7 @@ def render_weekday_stats_png(data) -> bytes:
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 82), ksub, font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -1971,6 +1971,25 @@ def _fit_font(
         if draw.textlength(text, font=f) <= max_width:
             return f
     return _load_font(min_size, bold=bold)
+
+
+def _draw_kpi_val(
+    draw,
+    x: float,
+    y: float,
+    text: str,
+    max_width: float,
+    fill,
+    *,
+    base_font=None,
+    start_size: int | None = None,
+    min_size: int = 15,
+) -> None:
+    """Auto-fit and clamp a KPI value inside max_width with balanced vertical centering."""
+    sz = int(start_size if start_size is not None else getattr(base_font, "size", 26))
+    f_kv = _fit_font(draw, text, max_width, bold=True, start_size=sz, min_size=min_size)
+    y_off = max(0, (sz - getattr(f_kv, "size", sz)) // 2)
+    draw.text((x, y + y_off), _clamp_text(draw, text, f_kv, max_width), font=f_kv, fill=fill)
 
 
 def render_signal_types_png(data) -> bytes:
@@ -2245,7 +2264,7 @@ def render_breadth_card_png(data) -> bytes:
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 82), ksub, font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -2426,7 +2445,7 @@ def render_futures_curve_png(data) -> bytes:
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -2574,7 +2593,7 @@ def render_fx_contour_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -2715,7 +2734,7 @@ def render_basis_card_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -2838,7 +2857,7 @@ def render_pairs_card_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -2947,7 +2966,7 @@ def render_volatility_card_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -3125,7 +3144,7 @@ def render_shadow_lab_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -3445,7 +3464,7 @@ def render_divergence_card_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -3747,7 +3766,7 @@ def render_top_tickers_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -3876,7 +3895,7 @@ def render_futures_expiration_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 47), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 47, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -4216,7 +4235,7 @@ def render_signal_stats_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 47), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 47, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -4334,7 +4353,7 @@ def render_cbr_benchmark_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -4858,7 +4877,7 @@ def render_rr_card_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -4995,7 +5014,7 @@ def render_bond_yield_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -5138,7 +5157,7 @@ def render_ru_tax_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -5286,7 +5305,7 @@ def render_compound_growth_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -5667,7 +5686,7 @@ def render_dividend_card_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -5803,7 +5822,7 @@ def render_margin_carry_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -5928,7 +5947,7 @@ def render_kelly_card_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -6070,7 +6089,7 @@ def render_position_size_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -6193,7 +6212,7 @@ def render_fee_breakdown_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -6317,7 +6336,7 @@ def render_trade_pnl_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -6479,7 +6498,7 @@ def render_avg_entry_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -6683,7 +6702,7 @@ def render_portfolio_stress_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 22, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 22, ky0 + 46), _clamp_text(d, kval, f_kpi_val, kw - 44), font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 22, ky0 + 46, kval, kw - 44, vcol, base_font=f_kpi_val)
         d.text((kx + 22, ky0 + 84), _clamp_text(d, ksub, f_kpi_sub, kw - 44), font=f_kpi_sub, fill=_SUBTLE)
 
     # Middle Diverging Shock Chart Card (y=248..598)
@@ -6751,9 +6770,9 @@ def render_portfolio_stress_png(
         worst = min(scenarios, key=lambda s: float(getattr(s, "pnl_rub", 0.0)))
         best = max(scenarios, key=lambda s: float(getattr(s, "pnl_rub", 0.0)))
         d.text((74, ty0 + 20), f"Худший сценарий (MOEX {_fmt_pct_0(float(worst.shock_pct))})", font=f_kpi_lbl, fill=_MUTED)
-        d.text((74, ty0 + 50), f"{_fmt_rs(float(worst.pnl_rub))}  ({_fmt_pct_2(float(worst.pnl_pct))})", font=f_kpi_val, fill=(*_RED_DARK, 255))
+        _draw_kpi_val(d, 74, ty0 + 50, f"{_fmt_rs(float(worst.pnl_rub))}  ({_fmt_pct_2(float(worst.pnl_pct))})", 446, (*_RED_DARK, 255), base_font=f_kpi_val)
         d.text((574, ty0 + 20), f"Лучший сценарий (MOEX {_fmt_pct_0(float(best.shock_pct))})", font=f_kpi_lbl, fill=_MUTED)
-        d.text((574, ty0 + 50), f"{_fmt_rs(float(best.pnl_rub))}  ({_fmt_pct_2(float(best.pnl_pct))})", font=f_kpi_val, fill=(*_GREEN_DARK, 255))
+        _draw_kpi_val(d, 574, ty0 + 50, f"{_fmt_rs(float(best.pnl_rub))}  ({_fmt_pct_2(float(best.pnl_pct))})", 446, (*_GREEN_DARK, 255), base_font=f_kpi_val)
 
     return _to_png_bytes(img)
 
@@ -6965,7 +6984,7 @@ def render_trade_journal_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=20)
         d = ImageDraw.Draw(img)
         d.text((kx + 20, ky0 + 16), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 20, ky0 + 43), _clamp_text(d, kval, f_kpi_val, kw - 40), font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 20, ky0 + 43, kval, kw - 40, vcol, base_font=f_kpi_val)
         d.text((kx + 20, ky0 + 82), _clamp_text(d, ksub, f_kpi_sub, kw - 40), font=f_kpi_sub, fill=_SUBTLE)
 
     # Middle Cumulative Equity Curve Card (y=242..546)
@@ -7039,12 +7058,12 @@ def render_trade_journal_png(
     if best is not None:
         b_side = "ЛОНГ" if str(getattr(best, "side", "long")) == "long" else "ШОРТ"
         d.text((74, by0 + 18), "Лучшая сделка", font=f_kpi_lbl, fill=_MUTED)
-        d.text((74, by0 + 44), f"{str(getattr(best, 'ticker', '')).upper()}  {_fmt_pct_2(float(getattr(best, 'pnl_pct', 0.0)))}", font=f_kpi_val, fill=(*_GREEN_DARK, 255))
+        _draw_kpi_val(d, 74, by0 + 44, f"{str(getattr(best, 'ticker', '')).upper()}  {_fmt_pct_2(float(getattr(best, 'pnl_pct', 0.0)))}", 446, (*_GREEN_DARK, 255), base_font=f_kpi_val)
         d.text((74, by0 + 82), b_side, font=f_kpi_sub, fill=_SUBTLE)
     if worst is not None:
         w_side = "ЛОНГ" if str(getattr(worst, "side", "long")) == "long" else "ШОРТ"
         d.text((574, by0 + 18), "Худшая сделка", font=f_kpi_lbl, fill=_MUTED)
-        d.text((574, by0 + 44), f"{str(getattr(worst, 'ticker', '')).upper()}  {_fmt_pct_2(float(getattr(worst, 'pnl_pct', 0.0)))}", font=f_kpi_val, fill=(*_RED_DARK, 255))
+        _draw_kpi_val(d, 574, by0 + 44, f"{str(getattr(worst, 'ticker', '')).upper()}  {_fmt_pct_2(float(getattr(worst, 'pnl_pct', 0.0)))}", 446, (*_RED_DARK, 255), base_font=f_kpi_val)
         d.text((574, by0 + 82), w_side, font=f_kpi_sub, fill=_SUBTLE)
 
     # Optional Anti-Tilt Banner (y=694..774)
@@ -7152,7 +7171,7 @@ def render_paper_portfolio_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=20)
         d = ImageDraw.Draw(img)
         d.text((kx + 22, ky0 + 16), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 22, ky0 + 44), _clamp_text(d, kval, f_kpi_val, kw - 44), font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 22, ky0 + 44, kval, kw - 44, vcol, base_font=f_kpi_val)
         d.text((kx + 22, ky0 + 82), _clamp_text(d, ksub, f_kpi_sub, kw - 44), font=f_kpi_sub, fill=_SUBTLE)
 
     # Middle Open Positions Card (cy0..cy1)
@@ -7547,7 +7566,7 @@ def render_key_levels_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -7684,7 +7703,7 @@ def render_metals_board_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -7790,7 +7809,7 @@ def render_portfolio_radar_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=20)
         d = ImageDraw.Draw(img)
         d.text((kx + 22, ky0 + 16), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 22, ky0 + 43), _clamp_text(d, kval, f_kpi_val, kw - 44), font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 22, ky0 + 43, kval, kw - 44, vcol, base_font=f_kpi_val)
         d.text((kx + 22, ky0 + 82), _clamp_text(d, ksub, f_kpi_sub, kw - 44), font=f_kpi_sub, fill=_SUBTLE)
 
     # Middle Positions Card (cy0..cy1)
@@ -7983,7 +8002,7 @@ def render_market_compass_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=20)
         d = ImageDraw.Draw(img)
         d.text((kx + 22, ky0 + 16), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 22, ky0 + 43), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 22, ky0 + 43, kval, kw - 44, vcol, base_font=f_kpi_val)
         d.text((kx + 22, ky0 + 82), _clamp_text(d, ksub, f_kpi_sub, kw - 44), font=f_kpi_sub, fill=_SUBTLE)
 
     # Middle Global Backdrop Card (y=242..552, 2 cols x 4 rows)
@@ -8457,7 +8476,7 @@ def render_personal_digest_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=20)
         d = ImageDraw.Draw(img)
         d.text((kx + 22, ky0 + 16), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 22, ky0 + 44), _clamp_text(d, kval, f_kpi_val, kw - 44), font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 22, ky0 + 44, kval, kw - 44, vcol, base_font=f_kpi_val)
         d.text((kx + 22, ky0 + 82), _clamp_text(d, ksub, f_kpi_sub, kw - 44), font=f_kpi_sub, fill=_SUBTLE)
 
     # Middle Dual Briefing Cards (y=242..722)
@@ -8824,7 +8843,7 @@ def render_notes_board_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 14), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 38), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 38, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 73), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -9070,7 +9089,7 @@ def render_news_board_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 14), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 38), kval, font=f_kpi_val, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 38, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 70), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
