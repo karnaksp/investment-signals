@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 import html
@@ -71,6 +72,127 @@ def is_expired_quarterly_forts_contract(symbol: str, *, today: date) -> bool:
     year = min((decade - 10 + digit, decade + digit, decade + 10 + digit), key=lambda y: abs(y - today.year))
     month = _QUARTER_CODE_TO_MONTH[sym[2]]
     return third_thursday(year, month) < today
+
+
+_TICKER_RESOLVE_ALIASES: dict[str, str] = {
+    "USD": "SI",
+    "USDRUB": "SI",
+    "CNY": "CR",
+    "EUR": "EU",
+    "IMOEX": "MX",
+    "RTS": "RI",
+    "BRENT": "BM",
+    "OIL": "BM",
+    "GOLD": "GD",
+    "XAU": "GD",
+    "GLD": "GL",
+    "SILVER": "SV",
+    "GAS": "NG",
+    "YNDX": "YDEX",
+    "TCSG": "T",
+}
+_MONTH_ORDER: dict[str, int] = {
+    "F": 1, "G": 2, "H": 3, "J": 4, "K": 5, "M": 6,
+    "N": 7, "Q": 8, "U": 9, "V": 10, "X": 11, "Z": 12,
+}
+_NUM_TO_MONTH_CODE: dict[int, str] = {v: k for k, v in _MONTH_ORDER.items()}
+_FALLBACK_FUTURES_ROOTS: frozenset[str] = _KNOWN_QUARTERLY_ROOTS | _MONTHLY_FORTS_ROOTS
+
+
+def _contract_expiry_key(sym: str, *, ref_day: date) -> tuple[int, int]:
+    """Chronological (year, month) key for a 4-char FORTS contract code."""
+    s = sym.upper()
+    if len(s) != 4 or s[2] not in _MONTH_ORDER or not s[3].isdigit():
+        return (9999, 99)
+    decade = (ref_day.year // 10) * 10
+    digit = int(s[3])
+    year = min(
+        (decade - 10 + digit, decade + digit, decade + 10 + digit),
+        key=lambda y: abs(y - ref_day.year),
+    )
+    if s[2] in _QUARTER_CODE_TO_MONTH and year < ref_day.year - 1:
+        year += 10
+    return (year, _MONTH_ORDER[s[2]])
+
+
+def resolve_front_month_instrument(
+    ticker: str,
+    *,
+    available_keys: Iterable[str] = (),
+    today: date | None = None,
+) -> str:
+    """Resolve user ticker or alias to an active MOEX instrument_id (rollover-proof)."""
+    ref_day = today or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
+    raw = str(ticker or "").strip().upper()
+    if not raw:
+        return ""
+    if "_" in raw:
+        return raw
+    target = _TICKER_RESOLVE_ALIASES.get(raw, raw)
+    keys = tuple(str(k) for k in available_keys)
+    if keys:
+        candidates = (
+            (target, "BM")
+            if target == "BR"
+            else ((target, "BR") if target == "BM" else (target,))
+        )
+        # Step 1: exact ticker match (preferring _TQBR, then _SPBFUT, then bare)
+        for cand in candidates:
+            exact = [k for k in keys if k.upper().split("_")[0] == cand]
+            if exact:
+                exact.sort(
+                    key=lambda k: (
+                        0
+                        if k.upper().endswith("_TQBR")
+                        else (1 if k.upper().endswith("_SPBFUT") else 2),
+                        k,
+                    )
+                )
+                return exact[0]
+        # Step 2: 2-char futures root front-month match
+        for cand in candidates:
+            if len(cand) != 2:
+                continue
+            fut = [
+                k
+                for k in keys
+                if k.upper().endswith("_SPBFUT")
+                and len(k.split("_")[0]) == 4
+                and k.split("_")[0].upper().startswith(cand)
+                and not is_expired_quarterly_forts_contract(k, today=ref_day)
+            ]
+            if fut:
+                fut.sort(key=lambda k: (_contract_expiry_key(k.split("_")[0].upper(), ref_day=ref_day), k))
+                return fut[0]
+
+    # Calendar-based fallback when available_keys is empty or unmatched
+    if target == "BR":
+        target = "BM"
+    if len(target) == 2 and target in _MONTHLY_FORTS_ROOTS:
+        if target == "BM":
+            m = ref_day.month + 1
+            y = ref_day.year + (1 if m > 12 else 0)
+            m = 1 if m > 12 else m
+        else:
+            if ref_day.day <= 25:
+                m, y = ref_day.month, ref_day.year
+            else:
+                m = ref_day.month + 1
+                y = ref_day.year + (1 if m > 12 else 0)
+                m = 1 if m > 12 else m
+        return f"{target}{_NUM_TO_MONTH_CODE[m]}{str(y)[-1]}_SPBFUT"
+    if len(target) == 2 and target in _KNOWN_QUARTERLY_ROOTS:
+        upcoming = upcoming_quarterly_expirations(ref_day, count=1)
+        if upcoming:
+            return f"{target}{upcoming[0].quarter_code}_SPBFUT"
+    if (
+        len(target) == 4
+        and target[:2] in _FALLBACK_FUTURES_ROOTS
+        and target[2] in _MONTH_ORDER
+        and target[3].isdigit()
+    ):
+        return f"{target}_SPBFUT"
+    return f"{target}_TQBR"
 
 
 @dataclass(frozen=True, slots=True)

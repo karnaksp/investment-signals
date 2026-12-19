@@ -10,6 +10,7 @@ from typing import Any
 import httpx
 
 from tinvest_signal_engine.application.trader_copilot import MarketDataProviderPort
+from tinvest_signal_engine.domain.futures_expiration import resolve_front_month_instrument
 from tinvest_signal_engine.domain.trader_copilot import MarketContextSnapshot
 
 logger = logging.getLogger(__name__)
@@ -24,18 +25,20 @@ INSTRUMENT_MAP: dict[str, str] = {
     "PLZL": "PLZL_TQBR",
     "MOEX": "MOEX_TQBR",
     "NVTK": "NVTK_TQBR",
-    "YNDX": "YNDX_TQBR",
+    "YDEX": "YDEX_TQBR",
+    "YNDX": "YDEX_TQBR",
     "MGNT": "MGNT_TQBR",
     "CHMF": "CHMF_TQBR",
     "NLMK": "NLMK_TQBR",
     "ALRS": "ALRS_TQBR",
     "AFLT": "AFLT_TQBR",
-    "Si": "SiZ6_SPBFUT",
-    "CR": "CRZ6_SPBFUT",
-    "IMOEX": "MXZ6_SPBFUT",
-    "MX": "MXZ6_SPBFUT",
-    "BR": "BRF7_SPBFUT",
-    "GOLD": "GLZ6_SPBFUT",
+    "SI": "SIH7_SPBFUT",
+    "Si": "SIH7_SPBFUT",
+    "CR": "CRH7_SPBFUT",
+    "IMOEX": "MXH7_SPBFUT",
+    "MX": "MXH7_SPBFUT",
+    "BR": "BMF7_SPBFUT",
+    "GOLD": "GDH7_SPBFUT",
 }
 
 
@@ -90,7 +93,7 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
 
     def get_market_snapshot(self, ticker: str) -> MarketContextSnapshot | None:
         clean_ticker = ticker.upper().strip()
-        instrument_id = INSTRUMENT_MAP.get(clean_ticker, f"{clean_ticker}_TQBR")
+        instrument_id = resolve_front_month_instrument(clean_ticker)
 
         last_price: float | None = None
         bid_price: float | None = None

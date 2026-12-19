@@ -88,10 +88,15 @@ def build_ticker_chart_card(
     rc = build_redis_client()
     if rc is None:
         return None
+    from tinvest_signal_engine.domain.futures_expiration import resolve_front_month_instrument
+
     prices = _load_dict(rc, "market:moex:prices")
     levels = _load_dict(rc, "market:moex:levels")
     regime = RedisMarketRegimeStore(rc).load_regime()
     profile = RedisTraderProfileStore(rc).load()
+
+    resolved_inst = resolve_front_month_instrument(clean, available_keys=prices)
+    query_ticker = resolved_inst.split("_")[0] if resolved_inst else clean
 
     inst_id = ""
     rows: list[dict[str, Any]] = []
@@ -99,16 +104,13 @@ def build_ticker_chart_card(
     if adapter is not None:
         try:
             inst_id, rows = adapter.fetch_intraday_series(
-                clean, hours=hours, bucket_minutes=bucket_minutes, limit=limit
+                query_ticker, hours=hours, bucket_minutes=bucket_minutes, limit=limit
             )
         finally:
             adapter.close()
 
     # Resolve Redis metadata
-    matched_key = inst_id if inst_id in prices else next(
-        (k for k in sorted(prices) if k.split("_")[0] == clean or (len(clean) == 2 and k.startswith(clean))),
-        "",
-    )
+    matched_key = inst_id if inst_id in prices else (resolved_inst if resolved_inst in prices else "")
     p_rec = prices.get(matched_key, {})
     l_rec = levels.get(matched_key, {})
 
@@ -849,12 +851,12 @@ def _assemble_ticker_snapshot_data(ticker: str):
     rc = build_redis_client()
     if rc is None:
         return None, "Redis временно недоступен."
+    from tinvest_signal_engine.domain.futures_expiration import resolve_front_month_instrument
+
     prices = _load_dict(rc, "market:moex:prices")
     levels = _load_dict(rc, "market:moex:levels")
-    matched = next(
-        (k for k in sorted(prices) if k.split("_")[0] == clean or (len(clean) == 2 and k.startswith(clean))),
-        "",
-    )
+    cand = resolve_front_month_instrument(clean, available_keys=prices)
+    matched = cand if cand in prices else ""
     if not matched:
         return None, f"Не найдена актуальная цена для <code>{clean}</code>."
     resolved = matched.split("_")[0]
@@ -1201,12 +1203,12 @@ def _evaluate_pretrade_checklist(
     rc = build_redis_client()
     if rc is None:
         return None, None, "Redis временно недоступен.", 0.0
+    from tinvest_signal_engine.domain.futures_expiration import resolve_front_month_instrument
+
     prices = _load_dict(rc, "market:moex:prices")
     levels = _load_dict(rc, "market:moex:levels")
-    matched = next(
-        (k for k in sorted(prices) if k.split("_")[0] == clean or (len(clean) == 2 and k.startswith(clean))),
-        "",
-    )
+    cand = resolve_front_month_instrument(clean, available_keys=prices)
+    matched = cand if cand in prices else ""
     if not matched:
         return None, None, f"Не найдена актуальная цена для <code>{clean}</code>.", 0.0
     resolved = matched.split("_")[0]

@@ -7,6 +7,7 @@ from datetime import date
 from tinvest_signal_engine.domain.futures_expiration import (
     format_futures_expiration_html,
     is_expired_quarterly_forts_contract,
+    resolve_front_month_instrument,
     third_thursday,
     upcoming_quarterly_expirations,
 )
@@ -63,3 +64,39 @@ def test_stage239_is_expired_quarterly_forts_contract() -> None:
     # On expiry day itself (2026-12-17), quarterly Z6 contract is still active.
     assert is_expired_quarterly_forts_contract("MXZ6", today=date(2026, 12, 17)) is False
     assert is_expired_quarterly_forts_contract("SiZ6_SPBFUT", today=date(2026, 12, 17)) is False
+
+
+def test_stage267_resolve_front_month_instrument() -> None:
+    d_dec = date(2026, 12, 19)
+    # Without available_keys (calendar fallback)
+    assert resolve_front_month_instrument("Si", today=d_dec) == "SIH7_SPBFUT"
+    assert resolve_front_month_instrument("CR", today=d_dec) == "CRH7_SPBFUT"
+    assert resolve_front_month_instrument("IMOEX", today=d_dec) == "MXH7_SPBFUT"
+    assert resolve_front_month_instrument("MX", today=d_dec) == "MXH7_SPBFUT"
+    assert resolve_front_month_instrument("BR", today=d_dec) == "BMF7_SPBFUT"
+    assert resolve_front_month_instrument("BRENT", today=d_dec) == "BMF7_SPBFUT"
+    assert resolve_front_month_instrument("GOLD", today=d_dec) == "GDH7_SPBFUT"
+    assert resolve_front_month_instrument("YNDX", today=d_dec) == "YDEX_TQBR"
+    assert resolve_front_month_instrument("SBER", today=d_dec) == "SBER_TQBR"
+
+    # Automatic quarterly rollover after March 2027 expiry (2027-03-18)
+    d_mar = date(2027, 3, 19)
+    assert resolve_front_month_instrument("Si", today=d_mar) == "SIM7_SPBFUT"
+    assert resolve_front_month_instrument("MX", today=d_mar) == "MXM7_SPBFUT"
+
+    # With available_keys
+    avail = (
+        "NGF7_SPBFUT",
+        "NGZ6_SPBFUT",
+        "BMF7_SPBFUT",
+        "BMG7_SPBFUT",
+        "MXZ6_SPBFUT",
+        "MXH7_SPBFUT",
+        "GDH7_SPBFUT",
+        "YDEX_TQBR",
+    )
+    assert resolve_front_month_instrument("NG", available_keys=avail, today=d_dec) == "NGZ6_SPBFUT"
+    assert resolve_front_month_instrument("BR", available_keys=avail, today=d_dec) == "BMF7_SPBFUT"
+    assert resolve_front_month_instrument("GOLD", available_keys=avail, today=d_dec) == "GDH7_SPBFUT"
+    assert resolve_front_month_instrument("MX", available_keys=avail, today=d_dec) == "MXH7_SPBFUT"
+    assert resolve_front_month_instrument("YNDX", available_keys=avail, today=d_dec) == "YDEX_TQBR"
