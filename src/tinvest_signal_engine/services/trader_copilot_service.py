@@ -776,10 +776,20 @@ def _handle_callback_query(
             return
         if target == "news":
             from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
+            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
             from tinvest_signal_engine.domain.telegram_callbacks import build_news_tickers_keyboard
             from tinvest_signal_engine.domain.telegram_commands import format_news_command_html
+            from tinvest_signal_engine.services.visual_card_service import build_news_board_card
 
             answer_callback_query(client, token, cb_id)
+            n_card = build_news_board_card()
+            if n_card is not None:
+                n_png, n_cap, n_kb = n_card
+                send_photo_bytes(
+                    client, token, chat_id=chat_id, png_bytes=n_png, caption=n_cap,
+                    message_thread_id=thread_id, reply_markup=n_kb,
+                )
+                return
             rc = build_redis_client()
             n_clusters = RedisNewsHubStore(rc).recent_clusters(limit=60, min_impact=0) if rc is not None else ()
             n_html = format_news_command_html(n_clusters)
@@ -1330,11 +1340,21 @@ def _handle_callback_query(
     # News 1-tap ticker filter buttons
     if action.kind == "news" and action.action in {"all", "ticker"}:
         from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
+        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
         from tinvest_signal_engine.domain.telegram_callbacks import build_news_tickers_keyboard
         from tinvest_signal_engine.domain.telegram_commands import format_news_command_html
+        from tinvest_signal_engine.services.visual_card_service import build_news_board_card
 
         t_filter = action.arg1 if action.action == "ticker" else ""
         answer_callback_query(client, token, cb_id, text=f"Новости {t_filter}…" if t_filter else "Все новости…")
+        n_card = build_news_board_card(ticker_filter=t_filter)
+        if n_card is not None:
+            n_png, n_cap, n_kb = n_card
+            send_photo_bytes(
+                client, token, chat_id=chat_id, png_bytes=n_png, caption=n_cap,
+                message_thread_id=thread_id, reply_markup=n_kb,
+            )
+            return
         rc = build_redis_client()
         n_clusters = RedisNewsHubStore(rc).recent_clusters(limit=60, min_impact=0) if rc is not None else ()
         n_html = format_news_command_html(n_clusters, ticker_filter=t_filter)
@@ -2630,14 +2650,24 @@ def run_telegram_listener(
 
                     if zero_token_cmd == "/news":
                         from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
+                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.domain.telegram_callbacks import build_news_tickers_keyboard
                         from tinvest_signal_engine.domain.telegram_commands import format_news_command_html
                         from tinvest_signal_engine.services.market_pulse import build_redis_client as _brc
+                        from tinvest_signal_engine.services.visual_card_service import build_news_board_card
 
-                        _n_rc = _brc()
-                        _n_clusters = RedisNewsHubStore(_n_rc).recent_clusters(limit=60, min_impact=0) if _n_rc is not None else ()
                         _n_toks = text.split()[1:]
                         _n_filter = _n_toks[0].strip().upper() if _n_toks else ""
+                        _n_card = build_news_board_card(ticker_filter=_n_filter)
+                        if _n_card is not None:
+                            _n_png, _n_cap, _n_kb = _n_card
+                            send_photo_bytes(
+                                client, token, chat_id=chat_id, png_bytes=_n_png, caption=_n_cap,
+                                reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=_n_kb,
+                            )
+                            continue
+                        _n_rc = _brc()
+                        _n_clusters = RedisNewsHubStore(_n_rc).recent_clusters(limit=60, min_impact=0) if _n_rc is not None else ()
                         _n_html = format_news_command_html(_n_clusters, ticker_filter=_n_filter)
                         _n_kb = build_news_tickers_keyboard(_n_clusters, active_ticker=_n_filter)
                         _n_payload: dict[str, Any] = {

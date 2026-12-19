@@ -33,6 +33,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_moex_heatmap_png,
     render_moex_session_png,
     render_movers_chart_png,
+    render_news_board_png,
     render_notes_board_png,
     render_pairs_card_png,
     render_paper_portfolio_png,
@@ -1262,3 +1263,27 @@ def test_render_notes_board_png() -> None:
     png = render_notes_board_png(notes, moex_prices=prices, updated_label="18:00 МСК")
     assert png.startswith(PNG_MAGIC) and len(png) > 8_000
     assert render_notes_board_png((), moex_prices=prices, updated_label="18:00 МСК").startswith(PNG_MAGIC)
+
+
+def test_render_news_board_png() -> None:
+    from datetime import datetime, timezone
+    from tinvest_signal_engine.domain.news_intelligence import NewsCluster, NewsEventCategory
+
+    now = datetime(2026, 12, 19, 15, 0, tzinfo=timezone.utc)
+    clusters = (
+        NewsCluster("n1", "Банк России сохранил ключевую ставку на уровне 14%", "", now, NewsEventCategory.CBR_RATE_FX, "NEUTRAL", 94, (), ("Kommersant", "VedomostiFin")),
+        NewsCluster("n2", "Лицензия для продажи зарубежных активов Лукойла продлена до 23 января 2027 года", "", now, NewsEventCategory.SANCTIONS_GEO, "POSITIVE", 84, ("LKOH",), ("SmartLab",)),
+        NewsCluster("n3", "Канада ввела пошлину 25% на товары со сталью и алюминием из РФ", "", now, NewsEventCategory.SANCTIONS_GEO, "NEGATIVE", 84, ("RUAL", "CHMF"), ("Finam",)),
+    )
+    png = render_news_board_png(
+        clusters,
+        total_scanned=70,
+        pos_count=9,
+        neu_count=47,
+        neg_count=14,
+        sources_count=9,
+        updated_label="18:10 МСК",
+    )
+    assert png.startswith(PNG_MAGIC) and len(png) > 12_000
+    empty_png = render_news_board_png((), ticker_filter="OZON", updated_label="18:10 МСК")
+    assert empty_png.startswith(PNG_MAGIC) and len(empty_png) > 6_000

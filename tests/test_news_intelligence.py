@@ -112,6 +112,49 @@ def test_stage159_nabiullina_lifestyle_filtered_and_9_feeds_configured() -> None
     assert {"VedomostiEco", "VedomostiFin", "SmartLab"} <= names
 
 
+def test_stage163_smlt_si_ng_precision_and_live_noise_guards() -> None:
+    plane1 = classify_news_item(
+        title="Метеозонд контрабандистов врезался в самолет на ВПП в литовском аэропорту",
+        source="Interfax",
+    )
+    assert plane1.category == NewsEventCategory.NOISE and "SMLT" not in plane1.tickers
+
+    plane2 = classify_news_item(
+        title="Киргизия возьмет в лизинг десять самолетов для запуска авиарейсов в Европу и США",
+        source="Interfax",
+    )
+    assert plane2.category == NewsEventCategory.NOISE and "SMLT" not in plane2.tickers
+
+    smlt_dev = classify_news_item(
+        title="Путин, говоря о проблемах стройкомпаний, имел в виду Самолёт, у ПИК положение абсолютно стабильное",
+        source="SmartLab",
+    )
+    assert smlt_dev.category != NewsEventCategory.NOISE
+    assert "SMLT" in smlt_dev.tickers and "PIKK" in smlt_dev.tickers
+
+    eu_gas = classify_news_item(
+        title="Цены на газ в Европе стабилизировались на уровне 773,7 доллара за тысячу кубов",
+        source="Prime",
+    )
+    assert "NG" in eu_gas.tickers and "SI" not in eu_gas.tickers
+
+    usd_rub = classify_news_item(
+        title="Официальный курс доллара завершил неделю на уровне 83 рублей",
+        source="VedomostiFin",
+    )
+    assert "SI" in usd_rub.tickers
+
+    noise_titles = (
+        ("Prime", "Россия нарастила импорт киви из Южной Кореи в 3,7 раза"),
+        ("SmartLab", "Россия вошла в топ-5 стран по числу долларовых миллиардеров"),
+        ("VedomostiFin", "ВТБ: почти 50% родителей разрешают детям учиться копить при помощи ИИ"),
+        ("SmartLab", "Европейские дипломаты призвали Зеленского смягчить критику Трампа"),
+    )
+    for src, title in noise_titles:
+        c = classify_news_item(title=title, source=src)
+        assert c.category == NewsEventCategory.NOISE, f"Expected NOISE for: {title} (got {c.category})"
+
+
 def test_merge_clusters_boosts_cross_source_confirmation() -> None:
     a = classify_news_item(title="Лукойл одобрил дивиденды за полугодие", source="Prime")
     b = classify_news_item(title="Лукойл одобрил дивиденды за полугодие", source="Interfax")

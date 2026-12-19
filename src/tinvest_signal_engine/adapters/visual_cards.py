@@ -8409,3 +8409,235 @@ def render_notes_board_png(
         d.text((kx + 24, ky0 + 73), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
+
+
+_NEWS_CAT_RU: dict[str, tuple[str, tuple[int, int, int, int], tuple[int, int, int, int]]] = {
+    "CBR_RATE_FX": ("ЦБ и ставка", (239, 246, 255, 255), (29, 78, 216, 255)),
+    "SANCTIONS_GEO": ("Санкции / Гео", (254, 242, 242, 255), (185, 28, 28, 255)),
+    "DIVIDENDS": ("Дивиденды", (236, 253, 245, 255), (5, 150, 105, 255)),
+    "EARNINGS_RSBU_IFRS": ("Отчётность", (236, 253, 245, 255), (4, 120, 87, 255)),
+    "OPEC_ENERGY": ("Нефть и газ", (255, 247, 237, 255), (194, 65, 12, 255)),
+    "GLOBAL_METALS": ("Металлы", (254, 249, 195, 255), (161, 98, 7, 255)),
+    "TAX_REGULATION": ("Налоги / Рег.", (245, 243, 255, 255), (109, 40, 217, 255)),
+    "M_AND_A_SPO": ("Сделки / SPO", (239, 246, 255, 255), (30, 64, 175, 255)),
+    "ACCIDENT_OUTAGE": ("Инциденты", (254, 242, 242, 255), (185, 28, 28, 255)),
+    "GENERAL_MARKET": ("Рынок", (241, 245, 249, 255), (71, 85, 105, 255)),
+}
+
+
+def _wrap_news_title(draw, text: str, font, max_width: float, max_lines: int = 2) -> list[str]:
+    words = " ".join(str(text or "").split()).split()
+    if not words:
+        return [""]
+    lines: list[str] = []
+    cur = words[0]
+    idx = 1
+    while idx < len(words):
+        cand = f"{cur} {words[idx]}"
+        if draw.textlength(cand, font=font) <= max_width:
+            cur = cand
+            idx += 1
+        else:
+            lines.append(cur)
+            if len(lines) == max_lines - 1:
+                rest = " ".join(words[idx:])
+                lines.append(_clamp_text(draw, rest, font, max_width))
+                return lines
+            cur = words[idx]
+            idx += 1
+    lines.append(_clamp_text(draw, cur, font, max_width))
+    return lines[:max_lines]
+
+
+def render_news_board_png(
+    clusters: Sequence[object],
+    *,
+    ticker_filter: str = "",
+    total_scanned: int = 0,
+    pos_count: int = 0,
+    neu_count: int = 0,
+    neg_count: int = 0,
+    sources_count: int = 9,
+    updated_label: str = "",
+) -> bytes:
+    """Render light fintech Russian financial news radar PNG card (/news)."""
+    from collections import Counter
+    from datetime import timedelta, timezone
+    from PIL import Image, ImageDraw
+
+    w = 1080
+    tf = (ticker_filter or "").strip().upper()
+    shown = list(clusters)[:6]
+    row_h = 114
+    row_gap = 14
+    body_y = 132
+    if shown:
+        body_h = len(shown) * row_h + (len(shown) - 1) * row_gap
+    else:
+        body_h = 156
+    ky0 = body_y + body_h + 22
+    ky1 = ky0 + 96
+    h = ky1 + 36
+
+    img = Image.new("RGBA", (w, h), _BG)
+    d = ImageDraw.Draw(img)
+
+    f_title = _load_font(34, bold=True)
+    f_sub = _load_font(18)
+    f_sent_lbl = _load_font(13, bold=True)
+    f_sent_val = _load_font(17, bold=True)
+    f_head = _load_font(20, bold=True)
+    f_imp = _load_font(15, bold=True)
+    f_chip = _load_font(14, bold=True)
+    f_meta = _load_font(15)
+    f_kpi_lbl = _load_font(14, bold=True)
+    f_kpi_val = _load_font(24, bold=True)
+    f_kpi_sub = _load_font(14)
+
+    title = f"Новости рынка · {tf}" if tf else "Новости рынка РФ"
+    src_word = _ru_plural(sources_count, "источник", "источника", "источников")
+    sub_parts = []
+    if tf:
+        sub_parts.append(f"Фильтр {tf}")
+    sub_parts.append(f"{sources_count} {src_word}")
+    if updated_label:
+        sub_parts.append(f"актуально на {updated_label}")
+    d.text((40, 32), title, font=f_title, fill=_INK)
+    d.text((40, 77), _clamp_text(d, " · ".join(sub_parts), f_sub, 620), font=f_sub, fill=_MUTED)
+
+    # Top-right sentiment summary shadow pill
+    px0, py0, px1, py1 = 716, 36, 1040, 102
+    _draw_shadow_card(img, (px0, py0, px1, py1), radius=18)
+    d = ImageDraw.Draw(img)
+    lbl_sent = "Фон ленты"
+    lw = d.textlength(lbl_sent, font=f_sent_lbl)
+    d.text((px0 + (px1 - px0 - lw) / 2, py0 + 10), lbl_sent, font=f_sent_lbl, fill=_SUBTLE)
+    sent_items = (
+        (f"+{pos_count}", _GREEN_BG, (*_GREEN_DARK, 255)),
+        (f"={neu_count}", (241, 245, 249, 255), (71, 85, 105, 255)),
+        (f"-{neg_count}", _RED_BG, (*_RED_DARK, 255)),
+    )
+    bx_start = px0 + 16
+    bw = 90
+    bgap = 11
+    for i, (stxt, sbg, sfg) in enumerate(sent_items):
+        bx0 = bx_start + i * (bw + bgap)
+        d.rounded_rectangle([bx0, py0 + 30, bx0 + bw, py0 + 57], radius=9, fill=sbg)
+        sw = d.textlength(stxt, font=f_sent_val)
+        d.text((bx0 + (bw - sw) / 2, py0 + 33), stxt, font=f_sent_val, fill=sfg)
+
+    if not shown:
+        _draw_shadow_card(img, (40, body_y, 1040, body_y + body_h), radius=22)
+        d = ImageDraw.Draw(img)
+        empty_t = (
+            f"По тикеру {tf} свежих финансовых новостей пока нет"
+            if tf
+            else "Свежих финансовых новостей в буфере пока нет"
+        )
+        d.text((68, body_y + 46), empty_t, font=_load_font(22, bold=True), fill=_INK)
+        d.text(
+            (68, body_y + 88),
+            "Нажмите «Все новости» или введите /news для общей ленты",
+            font=f_sub,
+            fill=_MUTED,
+        )
+    else:
+        msk_tz = timezone(timedelta(hours=3))
+        for idx, c in enumerate(shown):
+            cy0 = body_y + idx * (row_h + row_gap)
+            cy1 = cy0 + row_h
+            _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=20)
+            d = ImageDraw.Draw(img)
+
+            sent = str(getattr(c, "sentiment", "NEUTRAL") or "NEUTRAL").upper()
+            if sent == "POSITIVE":
+                accent_col = (*_GREEN, 255)
+            elif sent == "NEGATIVE":
+                accent_col = (*_RED, 255)
+            elif sent == "MIXED":
+                accent_col = (*_AMBER, 255)
+            else:
+                accent_col = (59, 130, 246, 255)
+            d.rounded_rectangle([40, cy0 + 14, 48, cy1 - 14], radius=4, fill=accent_col)
+
+            # Right-top impact badge
+            imp = int(getattr(c, "impact_score", 0) or 0)
+            imp_txt = f"вес {imp}"
+            if imp >= 80:
+                ib, ifg = _RED_BG, (*_RED_DARK, 255)
+            elif imp >= 65:
+                ib, ifg = (255, 247, 237, 255), (194, 65, 12, 255)
+            else:
+                ib, ifg = (241, 245, 249, 255), (71, 85, 105, 255)
+            iw = d.textlength(imp_txt, font=f_imp)
+            ix1 = 1016
+            ix0 = ix1 - max(82, int(iw) + 24)
+            d.rounded_rectangle([ix0, cy0 + 16, ix1, cy0 + 44], radius=10, fill=ib)
+            d.text((ix0 + (ix1 - ix0 - iw) / 2, cy0 + 21), imp_txt, font=f_imp, fill=ifg)
+
+            # Wrapped headline (max 2 lines)
+            headline = str(getattr(c, "title", "") or "")
+            h_lines = _wrap_news_title(d, headline, f_head, max_width=840, max_lines=2)
+            hy = cy0 + (22 if len(h_lines) == 1 else 15)
+            for li, ln in enumerate(h_lines):
+                d.text((68, hy + li * 25), ln, font=f_head, fill=_INK)
+
+            # Bottom metadata strip
+            my = cy0 + 74
+            cat_obj = getattr(c, "category", "GENERAL_MARKET")
+            cat_val = str(getattr(cat_obj, "value", cat_obj) or "GENERAL_MARKET")
+            cat_lbl, cat_bg, cat_fg = _NEWS_CAT_RU.get(
+                cat_val,
+                ("Рынок", (241, 245, 249, 255), (71, 85, 105, 255)),
+            )
+            cw = d.textlength(cat_lbl, font=f_chip)
+            cx0 = 68
+            cx1 = cx0 + int(cw) + 20
+            d.rounded_rectangle([cx0, my, cx1, my + 24], radius=8, fill=cat_bg)
+            d.text((cx0 + 10, my + 4), cat_lbl, font=f_chip, fill=cat_fg)
+
+            # Up to 3 ticker chips
+            tx = cx1 + 8
+            for tk in tuple(getattr(c, "tickers", ()) or ())[:3]:
+                tk_s = str(tk).upper()
+                tw = d.textlength(tk_s, font=f_chip)
+                tx1 = tx + int(tw) + 18
+                if tx1 > 680:
+                    break
+                d.rounded_rectangle([tx, my, tx1, my + 24], radius=8, fill=(239, 246, 255, 255))
+                d.text((tx + 9, my + 4), tk_s, font=f_chip, fill=(29, 78, 216, 255))
+                tx = tx1 + 6
+
+            # Right-aligned source + Moscow time
+            srcs = tuple(getattr(c, "sources", ()) or ())
+            src_s = "/".join(str(s) for s in srcs[:2]) if srcs else "RSS"
+            pub = getattr(c, "published_at", None)
+            t_s = pub.astimezone(msk_tz).strftime("%H:%M МСК") if pub is not None else ""
+            meta = f"{t_s} · {src_s}" if t_s else src_s
+            meta_clamped = _clamp_text(d, meta, f_meta, 320)
+            mw = d.textlength(meta_clamped, font=f_meta)
+            d.text((1016 - mw, my + 3), meta_clamped, font=f_meta, fill=_MUTED)
+
+    # Bottom KPI strip
+    tc: Counter[str] = Counter()
+    for c in clusters:
+        for tk in tuple(getattr(c, "tickers", ()) or ()):
+            tc[str(tk).upper()] += 1
+    top_tickers = ", ".join(tk for tk, _ in tc.most_common(4)) if tc else "Широкий рынок"
+    n_total = total_scanned if total_scanned > 0 else len(clusters)
+
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    kpis = (
+        ("Кластеров в ленте", f"{n_total} шт.", "Кликабельные ссылки — в подписи ниже", _INK),
+        ("Топ-тикеры в фокусе", _clamp_text(d, top_tickers, f_kpi_val, kw - 48), "Нажмите тикер на кнопках ниже", (29, 78, 216, 255)),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 14), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 38), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 70), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)

@@ -99,7 +99,7 @@ ENTITY_TICKER_KEYWORDS: dict[str, tuple[str, ...]] = {
     "PT": ("платин", "platinum"),
     "PD": ("паллади", "palladium"),
     "BR": ("brent", "нефт", "опек", "opec"),
-    "NG": ("henry hub", "природн газ", "nymex", "eia"),
+    "NG": ("henry hub", "природн газ", "nymex", "eia", "цены на газ", "цен на газ", "газ в европ", "ttf"),
     "SI": ("доллар", "usd/rub", "валютн", "экспортер"),
     "CR": ("юан", "cny/rub", "cny", "курс юан", "народный банк китая"),
     "IMOEX": ("имоекс", "imoex", "индекс мосбирж", "российск акци", "рынок акций рф"),
@@ -160,6 +160,9 @@ _NOISE_KEYWORDS: tuple[str, ...] = (
     "страхового рынка",
     # Holiday/lifestyle interview guards (Stage 159)
     "подарок хотел", "на новый год", "новогодн подар",
+    # Live 84-cluster SmartLab/Prime/Vedomosti audit guards (Stage 163)
+    "импорт киви", "миллиардеров", "евродепутата",
+    "разрешают детям учиться копить", "смягчить критику трампа",
 )
 
 _CBR_MARKET_ANCHORS: tuple[str, ...] = (
@@ -173,7 +176,7 @@ _CBR_MARKET_ANCHORS: tuple[str, ...] = (
 _FINANCIAL_DOMAIN_ANCHORS: tuple[str, ...] = (
     "акци", "фьючерс", "бирж", "мосбирж", "moex", "котировк",
     "курс рубл", "рублев", "укреплен рубл", "ослаблен рубл", "рубля к", "к рублю",
-    "доллар", "юан", "евро", "ключев ставк", "банк россии", "цб рф",
+    "доллар", "юан", "курс евро", "евро к", "к евро", "евро/", "ключев ставк", "банк россии", "цб рф",
     "набиуллин", "минфин", "росстат", "инфляц", "дивиденд", "рсбу",
     "мсфо", "выручк", "чист прибыл", "ebitda", "квартальн отчет",
     "финансов результат", "баррел", "brent", "опек", "opec", "henry hub",
@@ -192,6 +195,23 @@ _FINANCIAL_DOMAIN_ANCHORS: tuple[str, ...] = (
 _GOLD_MARKET_ANCHORS: tuple[str, ...] = (
     "унци", "comex", "котировк", "цен", "фьючерс", "слитк", "добыч",
     "полюс", "бирж", "резерв", "цб", "xau", "селигдар", "югк", "металл",
+)
+
+_SMLT_DEVELOPER_ANCHORS: tuple[str, ...] = (
+    "гк ", "групп", "девелопер", "застройщик", "стройкомпан", "жиль",
+    "недвижим", "ипотек", "акци", "облигац", "мсфо", "рсбу", "выручк",
+    "прибыл", "пик", "smlt", "самолет плюс", "самолёт плюс",
+)
+
+_SI_FX_ANCHORS: tuple[str, ...] = (
+    "курс доллар", "usd/rub", "usdrub", "доллар к рубл", "к рублю", "рубл",
+    "валютн", "цб", "банк россии", "мосбирж", "официальн курс", "экспортер",
+)
+
+_SI_NON_FX_PHRASES: tuple[str, ...] = (
+    "долларов за баррел", "доллара за баррел",
+    "доллара за тысячу кубов", "долларов за тысячу кубов",
+    "долларовых миллиардер",
 )
 
 _INDUSTRIAL_OUTAGE_ANCHORS: tuple[str, ...] = (
@@ -340,6 +360,15 @@ def classify_news_item(
     # Prevent non-market "gold" (e.g. shipwreck treasure) from tagging GD
     if "GD" in tickers and not any(a in combined for a in _GOLD_MARKET_ANCHORS):
         tickers = tuple(t for t in tickers if t != "GD")
+    # Prevent aviation "самолет" from tagging developer SMLT
+    if "SMLT" in tickers and not any(a in combined for a in _SMLT_DEVELOPER_ANCHORS):
+        tickers = tuple(t for t in tickers if t != "SMLT")
+    # Prevent commodity/wealth USD mentions from tagging USD/RUB futures SI
+    if "SI" in tickers and (
+        any(p in combined for p in _SI_NON_FX_PHRASES)
+        or not any(a in combined for a in _SI_FX_ANCHORS)
+    ):
+        tickers = tuple(t for t in tickers if t != "SI")
 
     has_financial_anchor = bool(tickers) or any(a in combined for a in _FINANCIAL_DOMAIN_ANCHORS)
     if not has_financial_anchor:

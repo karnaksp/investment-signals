@@ -3373,3 +3373,81 @@ def build_notes_board_card() -> tuple[bytes, str, dict[str, object] | None] | No
     caption = f"📝 <b>Торговые заметки ({len(notes)}/{MAX_NOTES})</b> · удалить: кнопкой ниже или <code>/note del ID</code>"
     kb = build_notes_list_keyboard(notes) or build_secondary_menu_keyboard()
     return png, caption, kb
+
+
+def build_news_board_card(
+    *,
+    ticker_filter: str = "",
+) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech Russian financial news radar PNG card (/news)."""
+    import html as _html
+
+    from tinvest_signal_engine.adapters.news_hub import DEFAULT_NEWS_FEEDS, RedisNewsHubStore
+    from tinvest_signal_engine.adapters.visual_cards import render_news_board_png
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_main_menu_keyboard,
+        build_news_tickers_keyboard,
+    )
+    from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    all_clusters = RedisNewsHubStore(rc).recent_clusters(limit=100, min_impact=0)
+    tf = (ticker_filter or "").strip().upper()
+    if tf:
+        relevant = [
+            c
+            for c in all_clusters
+            if any(
+                str(t).upper() == tf or str(t).upper().startswith(tf)
+                for t in (getattr(c, "tickers", ()) or ())
+            )
+        ]
+    else:
+        relevant = list(all_clusters)
+    relevant.sort(
+        key=lambda c: (_news_relevance_score(c), c.published_at.timestamp()),
+        reverse=True,
+    )
+    pos_c = sum(1 for c in relevant if str(getattr(c, "sentiment", "")).upper() == "POSITIVE")
+    neg_c = sum(1 for c in relevant if str(getattr(c, "sentiment", "")).upper() == "NEGATIVE")
+    neu_c = max(0, len(relevant) - pos_c - neg_c)
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+
+    png = render_news_board_png(
+        relevant,
+        ticker_filter=tf,
+        total_scanned=len(relevant),
+        pos_count=pos_c,
+        neu_count=neu_c,
+        neg_count=neg_c,
+        sources_count=len(DEFAULT_NEWS_FEEDS),
+        updated_label=now_msk,
+    )
+
+    header = f"<b>📰 Новости · {_html.escape(tf)}</b>" if tf else "<b>📰 Новости рынка РФ</b>"
+    lines = [header]
+    for i, c in enumerate(relevant[:5], start=1):
+        raw_t = " ".join(str(getattr(c, "title", "") or "").split())
+        short_t = (raw_t[:82].rstrip() + "…") if len(raw_t) > 85 else raw_t
+        safe_t = _html.escape(short_t)
+        srcs = tuple(getattr(c, "sources", ()) or ())
+        src_lbl = _html.escape(str(srcs[0])) if srcs else "RSS"
+        url = str(getattr(c, "url", "") or "").strip()
+        if url.startswith(("https://", "http://")):
+            safe_u = _html.escape(url, quote=True)
+            line = f'{i}. <a href="{safe_u}">{safe_t}</a> <i>({src_lbl})</i>'
+        else:
+            line = f"{i}. <b>{safe_t}</b> <i>({src_lbl})</i>"
+        if sum(len(x) + 1 for x in lines) + len(line) <= 980:
+            lines.append(line)
+    if not relevant:
+        lines.append(
+            f"По тикеру <code>{_html.escape(tf)}</code> свежих новостей пока нет."
+            if tf
+            else "Свежих финансовых новостей в буфере пока нет."
+        )
+    caption = "\n".join(lines)
+    kb = build_news_tickers_keyboard(all_clusters, active_ticker=tf) or build_main_menu_keyboard()
+    return png, caption, kb
