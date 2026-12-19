@@ -1,0 +1,134 @@
+"""Integrity checks for Telegram bot commands, menu metadata, HTML tag balance, and callbacks."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import re
+
+from tinvest_signal_engine.domain.llm_budget import LlmBudgetSnapshot
+from tinvest_signal_engine.domain.market_regime import CalendarEvent, GlobalQuote
+from tinvest_signal_engine.domain.price_alerts import PriceAlert, format_alert_list_html
+from tinvest_signal_engine.domain.risk_calculator import (
+    compute_position_size,
+    format_position_size_html,
+    format_riskcalc_usage_html,
+)
+from tinvest_signal_engine.domain.telegram_callbacks import (
+    build_alert_list_keyboard,
+    build_chart_action_keyboard,
+    build_compare_action_keyboard,
+    build_compass_nav_keyboard,
+    build_heatmap_sector_keyboard,
+    build_main_menu_keyboard,
+    build_signal_action_keyboard,
+    parse_callback_data,
+)
+from tinvest_signal_engine.domain.telegram_commands import (
+    BOT_MENU_COMMANDS,
+    ZERO_TOKEN_COMMANDS,
+    format_calendar_command_html,
+    format_health_command_html,
+    format_help_command_html,
+    format_metals_command_html,
+    format_news_command_html,
+    format_rub_command_html,
+    format_shadow_command_html,
+)
+
+_TAG_RE = re.compile(r"<(/?)(b|i|code|u|s|pre)(?:\s[^>]*)?>", re.IGNORECASE)
+_CMD_RE = re.compile(r"^[a-z0-9_]{1,32}$")
+
+
+def _assert_balanced_telegram_html(text: str, label: str) -> None:
+    stack: list[str] = []
+    for m in _TAG_RE.finditer(text):
+        closing = m.group(1) == "/"
+        tag = m.group(2).lower()
+        if not closing:
+            stack.append(tag)
+        else:
+            assert stack and stack[-1] == tag, f"Unbalanced HTML tag </{tag}> in {label}: {stack}"
+            stack.pop()
+    assert not stack, f"Unclosed HTML tags in {label}: {stack}"
+
+
+def test_bot_menu_commands_constraints_and_sync() -> None:
+    assert len(BOT_MENU_COMMANDS) <= 100
+    seen: set[str] = set()
+    for cmd, desc in BOT_MENU_COMMANDS:
+        assert _CMD_RE.match(cmd), f"Invalid Telegram command name: {cmd!r}"
+        assert 3 <= len(desc) <= 256, f"Invalid description length for {cmd!r}: {len(desc)}"
+        assert cmd not in seen, f"Duplicate menu command: {cmd!r}"
+        seen.add(cmd)
+
+    missing_in_menu = {c.lstrip("/") for c in ZERO_TOKEN_COMMANDS} - seen
+    assert not missing_in_menu, f"ZERO_TOKEN_COMMANDS missing from BOT_MENU_COMMANDS: {sorted(missing_in_menu)}"
+
+    help_html = format_help_command_html("ost_ap_bot")
+    missing_in_help = [c for c in sorted(ZERO_TOKEN_COMMANDS) if c not in help_html]
+    assert not missing_in_help, f"ZERO_TOKEN_COMMANDS missing from /help: {missing_in_help}"
+
+
+def test_zero_token_html_formatters_are_balanced() -> None:
+    quotes = (
+        GlobalQuote(symbol="GC=F", label_ru="Золото", price=2780.5, change_pct=0.8),
+        GlobalQuote(symbol="CNY=X", label_ru="USD/CNY", price=7.2512, change_pct=-0.12),
+    )
+    events = (CalendarEvent(event_date="2026-12-20", category="CBR", title_ru="Заседание ЦБ", time_msk="13:30"),)
+    budget = LlmBudgetSnapshot(
+        day_utc="2026-12-19",
+        daily_limit=150_000,
+        total_used=12_500,
+        by_feature={"copilot": 12_500},
+    )
+    sample_alerts = (
+        PriceAlert("a1b2c3", "SBER", "gt", 305.0, "1", None, "2026-12-19T12:00:00Z"),
+        PriceAlert("d4e5f6", "MXH7", "pdh", None, "1", None, "2026-12-19T12:00:00Z"),
+    )
+    plan, _ = compute_position_size(ticker="SBER", entry_price=300.0, stop_token="1.5%", risk_rub=10000.0)
+    assert plan is not None
+
+    samples = {
+        "help": format_help_command_html("ost_ap_bot"),
+        "metals_empty": format_metals_command_html(()),
+        "metals_full": format_metals_command_html(quotes),
+        "rub_empty": format_rub_command_html(None, ()),
+        "rub_full": format_rub_command_html(None, quotes),
+        "calendar_empty": format_calendar_command_html(()),
+        "calendar_full": format_calendar_command_html(events),
+        "shadow_empty": format_shadow_command_html(()),
+        "shadow_full": format_shadow_command_html(
+            [{"signal_type": "x_sig", "n": 10, "positive_rate_pct": 60, "avg_return_bps": 12.5, "gate_status": "SHADOW"}]
+        ),
+        "health": format_health_command_html(budget=budget, feed_health={"rbc": "ok"}, news_count=12, regime=None),
+        "news_empty": format_news_command_html(()),
+        "alert_empty": format_alert_list_html(()),
+        "alert_full": format_alert_list_html(sample_alerts),
+        "riskcalc_usage": format_riskcalc_usage_html(),
+        "riskcalc_plan": format_position_size_html(plan),
+    }
+    for name, body in samples.items():
+        _assert_balanced_telegram_html(body, name)
+
+
+def test_all_inline_keyboards_round_trip_valid_callbacks() -> None:
+    alerts = (
+        PriceAlert("a1b2c3", "SBER", "gt", 305.0, "1", None, "2026-12-19T12:00:00Z"),
+        PriceAlert("d4e5f6", "GDH7", "pdl", None, "1", None, "2026-12-19T12:00:00Z"),
+    )
+    keyboards = [
+        build_main_menu_keyboard(),
+        build_compass_nav_keyboard("market"),
+        build_signal_action_keyboard("SBER", "long"),
+        build_chart_action_keyboard("SBER", active_tf="1d"),
+        build_compare_action_keyboard("SBER", "GAZP", active_tf="3d"),
+        build_heatmap_sector_keyboard(),
+        build_alert_list_keyboard(alerts),
+    ]
+    for kb in keyboards:
+        assert kb is not None
+        for row in kb["inline_keyboard"]:
+            for btn in row:
+                raw_cb = str(btn["callback_data"])
+                assert len(raw_cb.encode("utf-8")) <= 64, f"callback_data >64B: {raw_cb!r}"
+                assert parse_callback_data(raw_cb) is not None, f"Unparseable callback_data: {raw_cb!r}"
