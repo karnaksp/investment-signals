@@ -59,7 +59,9 @@ def _find_moex_change(ticker_prefix: str, moex_prices: Mapping[str, Mapping[str,
     tp = ticker_prefix.upper()
     if len(tp) == 2:
         for key in sorted(active_prices):
-            if key.upper().startswith(tp) and "_SPBFUT" in key.upper():
+            ku = key.upper()
+            sym = ku.split("_")[0]
+            if "_SPBFUT" in ku and len(sym) == 4 and sym[:2] == tp and sym[2] in "FGHJKMNQUVXZ" and sym[3].isdigit():
                 rec = active_prices[key]
                 return key.split("_")[0], float(rec.get("change_pct") or 0.0)
     return None

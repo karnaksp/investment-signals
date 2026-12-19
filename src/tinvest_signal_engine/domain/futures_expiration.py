@@ -162,6 +162,8 @@ def resolve_front_month_instrument(
                 if k.upper().endswith("_SPBFUT")
                 and len(k.split("_")[0]) == 4
                 and k.split("_")[0].upper().startswith(cand)
+                and k.split("_")[0].upper()[2] in _MONTH_ORDER
+                and k.split("_")[0].upper()[3].isdigit()
                 and not is_expired_quarterly_forts_contract(k, today=ref_day)
             ]
             if fut:

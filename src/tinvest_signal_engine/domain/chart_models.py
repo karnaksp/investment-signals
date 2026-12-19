@@ -810,8 +810,11 @@ def build_parity_chart_data(
                 matched = (hit[0].split("_")[0], float(hit[1].get("change_pct") or 0.0))
                 break
             if len(cand) == 2:
+                cu = cand.upper()
                 for key in sorted(active_prices):
-                    if key.startswith(cand) and "_SPBFUT" in key:
+                    ku = key.upper()
+                    sym = ku.split("_")[0]
+                    if "_SPBFUT" in ku and len(sym) == 4 and sym[:2] == cu and sym[2] in "FGHJKMNQUVXZ" and sym[3].isdigit():
                         matched = (key.split("_")[0], float(active_prices[key].get("change_pct") or 0.0))
                         break
             if matched is not None:

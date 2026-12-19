@@ -1061,9 +1061,9 @@ def render_sector_bars_png(data) -> bytes:
 
     bars = list(data.bars)
     if bars:
-        label_right = cx0 + 230
-        plot_x0 = label_right + 18
-        plot_x1 = cx1 - 245
+        label_right = cx0 + 268
+        plot_x0 = label_right + 16
+        plot_x1 = cx1 - 220
         plot_w = plot_x1 - plot_x0
         max_abs = max(max(abs(b.avg_change_pct) for b in bars), 0.25)
 
@@ -1088,22 +1088,28 @@ def render_sector_bars_png(data) -> bytes:
 
         for i, b in enumerate(bars):
             cy = cy0 + 26 + i * row_h + row_h / 2
-            # Left sector name + breadth
-            draw.text((cx0 + 28, cy - 22), b.name, font=f_name, fill=_INK)
+            # Left sector name + breadth (clamped with breathing room before plot_x0)
+            draw.text(
+                (cx0 + 28, cy - 22),
+                _clamp_text(draw, b.name, f_name, label_right - (cx0 + 28)),
+                font=f_name,
+                fill=_INK,
+            )
             draw.text((cx0 + 28, cy + 4), f"▲{b.advancing} / ▼{b.declining} ({b.total})", font=f_meta, fill=_SUBTLE)
 
-            # Horizontal diverging bar
-            frac = min(1.0, abs(b.avg_change_pct) / max_abs)
-            blen = max(6.0, frac * half_span)
-            is_pos = b.avg_change_pct >= 0
-            bar_col = (*_GREEN, 255) if is_pos else (239, 68, 68, 255)
-            bx0 = zero_x if is_pos else zero_x - blen
-            bx1 = zero_x + blen if is_pos else zero_x
-            draw.rounded_rectangle([int(bx0), int(cy - bar_h / 2), int(bx1), int(cy + bar_h / 2)], radius=10, fill=bar_col)
+            # Horizontal diverging bar (neutral empty track on exact 0.00%)
+            if abs(b.avg_change_pct) >= 0.005:
+                frac = min(1.0, abs(b.avg_change_pct) / max_abs)
+                blen = max(6.0, frac * half_span)
+                is_pos = b.avg_change_pct > 0
+                bar_col = (*_GREEN, 255) if is_pos else (239, 68, 68, 255)
+                bx0 = zero_x if is_pos else zero_x - blen
+                bx1 = zero_x + blen if is_pos else zero_x
+                draw.rounded_rectangle([int(bx0), int(cy - bar_h / 2), int(bx1), int(cy + bar_h / 2)], radius=10, fill=bar_col)
 
             # Right % + top mover
             val_txt = _fmt_pct_2(b.avg_change_pct)
-            val_col = (*(_GREEN_DARK if is_pos else _RED_DARK), 255)
+            val_col = _sign_fg(b.avg_change_pct)
             draw.text((plot_x1 + 20, cy - 21), val_txt, font=f_val, fill=val_col)
             draw.text((plot_x1 + 20, cy + 5), f"{b.leader_ticker} {_fmt_pct_2(b.leader_pct)}", font=f_meta, fill=_MUTED)
 
@@ -8242,6 +8248,7 @@ def render_futures_curves_overview_png(
             n_cont += 1
         elif "бэкворд" in s_low:
             n_back += 1
+    n_flat = max(0, len(all_curves) - n_cont - n_back)
     if not rows:
         msg = "Данных по срочным кривым FORTS пока нет"
         mw = d.textlength(msg, font=f_sub)
@@ -8284,11 +8291,14 @@ def render_futures_curves_overview_png(
             d.text((420 + (146 - sw) / 2, ry_mid - 8), s_lbl, font=f_st, fill=s_fg)
 
             d.line([(x_zero, ry_mid - 13), (x_zero, ry_mid + 13)], fill=(203, 213, 225, 255), width=1)
-            bw = max(6, int(min(1.0, abs(carry) / scale_cap) * half_w))
-            if carry >= 0:
+            if abs(carry) < 0.05:
+                v_col = _MUTED
+            elif carry > 0:
+                bw = max(6, int(min(1.0, abs(carry) / scale_cap) * half_w))
                 d.rounded_rectangle([x_zero + 2, ry_mid - 7, x_zero + 2 + bw, ry_mid + 7], radius=4, fill=(16, 185, 129, 255))
                 v_col = (*_GREEN_DARK, 255)
             else:
+                bw = max(6, int(min(1.0, abs(carry) / scale_cap) * half_w))
                 d.rounded_rectangle([x_zero - 2 - bw, ry_mid - 7, x_zero - 2, ry_mid + 7], radius=4, fill=(245, 158, 11, 255))
                 v_col = (180, 83, 9, 255)
 
@@ -8310,9 +8320,12 @@ def render_futures_curves_overview_png(
 
     gap = 18
     kw = (w - 80 - gap) // 2
+    regime_summary = f"{n_cont} контанго / {n_back} бэкворд."
+    if n_flat > 0:
+        regime_summary += f" / {n_flat} флэт"
     kpis = (
         ("Макс. carry (годовых)", l_val, l_sub, l_col),
-        ("Режим кривых FORTS", f"{n_cont} контанго / {n_back} бэкворд.", "Нажмите на тикер ниже для графика кривой", (29, 78, 216, 255)),
+        ("Режим кривых FORTS", regime_summary, "Нажмите на тикер ниже для графика кривой", (29, 78, 216, 255)),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)

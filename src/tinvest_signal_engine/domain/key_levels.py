@@ -53,7 +53,11 @@ def _match_moex_price(
         matches = [
             (k, v)
             for k, v in active_prices.items()
-            if k.upper().startswith(target) and k.upper().endswith("_SPBFUT")
+            if k.upper().endswith("_SPBFUT")
+            and len(k.split("_")[0]) == 4
+            and k.upper().split("_")[0][:2] == target
+            and k.upper().split("_")[0][2] in "FGHJKMNQUVXZ"
+            and k.upper().split("_")[0][3].isdigit()
         ]
         if matches:
             k, rec = sorted(matches, key=lambda item: item[0])[0]
