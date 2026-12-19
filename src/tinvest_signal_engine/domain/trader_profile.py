@@ -222,8 +222,8 @@ def apply_pos_command(
             return (
                 profile,
                 "<b>Открытых позиций нет.</b>\n"
-                "Добавить: <code>/pos long SBER 270</code> или <code>/pos short NGZ6 3.72</code>\n"
-                "Закрыть: <code>/pos close PLZL</code>",
+                "Добавить: <code>/pos long SBER 270</code> или <code>/pos short NGF7 3.72</code>\n"
+                "Закрыть: <code>/pos close SBER</code>",
             )
         lines = ["<b>Открытые позиции</b>"]
         for p in profile.positions:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+import html
 from typing import Mapping, Sequence
 
 from tinvest_signal_engine.domain.futures_expiration import (
@@ -380,13 +381,13 @@ def format_sector_detail_html(
         rows.append((ticker, last, chg, chg5, pos_tag))
 
     if not rows:
-        return f"<b>{sector_name}</b>\n• Нет активных котировок."
+        return f"<b>{html.escape(sector_name)}</b>\n• Нет активных котировок."
     rows.sort(key=lambda r: abs(r[2]), reverse=True)
-    lines = [f"<b>Сектор: {sector_name} ({len(rows)} инстр.)</b>"]
+    lines = [f"<b>Сектор: {html.escape(sector_name)} ({len(rows)} инстр.)</b>"]
     for t, last, chg, chg5, tag in rows[:18]:
         dot = "🟢" if chg >= 0.05 else ("🔴" if chg <= -0.05 else "⚪")
         m5 = f" · 5м {_fmt_pct_2(chg5)}" if abs(chg5) >= 0.05 else ""
-        lines.append(f"{dot} <b>{t}</b>: <code>{last:g}</code> (<b>{_fmt_pct_2(chg)}</b>{m5}){tag}")
+        lines.append(f"{dot} <b>{html.escape(t)}</b>: <code>{last:g}</code> (<b>{_fmt_pct_2(chg)}</b>{m5}){tag}")
     return "\n".join(lines)
 
 
