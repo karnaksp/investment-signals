@@ -23,6 +23,16 @@ _PERPETUAL_FORTS = frozenset({
 })
 
 
+def _truncate_words(text: str, max_len: int = 65) -> str:
+    cleaned = " ".join((text or "").split())
+    if len(cleaned) <= max_len:
+        return cleaned
+    cut = cleaned[: max_len - 1].rsplit(" ", 1)[0].rstrip(",;:-—")
+    if not cut:
+        cut = cleaned[: max_len - 1]
+    return f"{cut}…"
+
+
 def _classify_position_sector(ticker: str) -> str:
     pt = (ticker or "").upper().split("_")[0].strip()
     if pt in SECTOR_MAP:
@@ -154,7 +164,7 @@ def evaluate_pretrade_checklist(
         None,
     )
     if conflict:
-        gates.append(ChecklistGate("warn", "Новостной фон", f"Конфликтная новость: {conflict[:65]}"))
+        gates.append(ChecklistGate("warn", "Новостной фон", f"Конфликтная новость: {_truncate_words(conflict, 65)}"))
     else:
         gates.append(ChecklistGate("pass", "Новостной фон", "Противоречащих новостей не найдено"))
 

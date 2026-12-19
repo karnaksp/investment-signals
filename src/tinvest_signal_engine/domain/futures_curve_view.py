@@ -239,6 +239,14 @@ def build_futures_curves(
     return curves
 
 
+def _fmt_pct_1(val: float) -> str:
+    return "0.0%" if abs(val) < 0.05 else f"{val:+.1f}%"
+
+
+def _fmt_pct_2(val: float) -> str:
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def format_futures_curves_overview_html(curves: Sequence[FuturesCurveData]) -> str:
     """Format a compact overview of live MOEX FORTS term structures."""
     header = "<b>📈 Кривые фьючерсов MOEX FORTS</b>"
@@ -250,8 +258,8 @@ def format_futures_curves_overview_html(curves: Sequence[FuturesCurveData]) -> s
         lines.append(
             f"{icon} <b>{html.escape(c.root)}</b> ({html.escape(c.title_ru.split('(')[0].strip())}): "
             f"{c.points[0].contract}→{c.points[-1].contract} · "
-            f"<code>{c.total_curve_pct:+.2f}%</code> · "
-            f"carry <code>{c.implied_annual_carry_pct:+.1f}%</code>/г."
+            f"<code>{_fmt_pct_2(c.total_curve_pct)}</code> · "
+            f"carry <code>{_fmt_pct_1(c.implied_annual_carry_pct)}</code>/г."
         )
     lines.append("")
     lines.append("<i>График кривой:</i> <code>/curve CR</code> · <code>/curve SI</code> · <code>/curve MX</code> · <code>/curve BM</code>")

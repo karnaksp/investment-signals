@@ -219,6 +219,16 @@ def apply_paper_command(
     )
 
 
+def _fmt_pct_2(val: float) -> str:
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
+def _fmt_signed_rub(val: float) -> str:
+    if abs(val) < 0.5:
+        return "0 ₽"
+    return f"{val:+,.0f} ₽".replace(",", " ")
+
+
 def format_paper_portfolio_html(
     account: PaperAccount,
     *,
@@ -229,8 +239,8 @@ def format_paper_portfolio_html(
     ret_pct = ((eq - STARTING_CASH_RUB) / STARTING_CASH_RUB) * 100.0
     lines = [
         f"<b>🎮 Paper Trading · {html.escape(account.user_name)}</b>",
-        f"• Капитал: <b>{eq:,.0f} ₽</b> ({ret_pct:+.2f}%) · Свободно: <code>{account.cash_rub:,.0f} ₽</code>".replace(",", " "),
-        f"• Реализовано: <code>{account.realized_pnl_rub:+,.0f} ₽</code> · Сделок: {account.trades_closed} (win {account.wins})".replace(",", " "),
+        f"• Капитал: <b>{eq:,.0f} ₽</b> ({_fmt_pct_2(ret_pct)}) · Свободно: <code>{account.cash_rub:,.0f} ₽</code>".replace(",", " "),
+        f"• Реализовано: <code>{_fmt_signed_rub(account.realized_pnl_rub)}</code> · Сделок: {account.trades_closed} (win {account.wins})",
     ]
     if account.positions:
         lines.append("\n<b>Открытые позиции:</b>")
@@ -239,7 +249,7 @@ def format_paper_portfolio_html(
             pnl = p.unrealized_pnl_rub(last) if last else 0.0
             lines.append(
                 f"• <b>{html.escape(p.ticker)}</b> {p.side.upper()} от <code>{p.entry_price:g}</code> → "
-                f"<code>{last:g}</code> (<b>{pnl:+,.0f} ₽</b>)".replace(",", " ")
+                f"<code>{last:g}</code> (<b>{_fmt_signed_rub(pnl)}</b>)"
                 if last else f"• <b>{html.escape(p.ticker)}</b> {p.side.upper()} от <code>{p.entry_price:g}</code>"
             )
     else:
@@ -251,5 +261,5 @@ def format_paper_portfolio_html(
         for idx, a in enumerate(ranked, start=1):
             aeq = a.equity_rub(moex_prices)
             apct = ((aeq - STARTING_CASH_RUB) / STARTING_CASH_RUB) * 100.0
-            lines.append(f"{idx}. {html.escape(a.user_name)} — {aeq:,.0f} ₽ ({apct:+.2f}%)".replace(",", " "))
+            lines.append(f"{idx}. {html.escape(a.user_name)} — {aeq:,.0f} ₽ ({_fmt_pct_2(apct)})".replace(",", " "))
     return "\n".join(lines)

@@ -349,7 +349,7 @@ def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
         side_ru = "лонг" if series.position_side.lower() == "long" else "шорт"
         pcol = (*(_GREEN_DARK if series.position_pnl_pct >= 0 else _RED_DARK), 255)
         ent = _fmt_price(series.position_entry) if series.position_entry else "—"
-        c3 = ("Ваша позиция", f"{series.position_pnl_pct:+.2f}%", f"{side_ru} от {ent}", pcol)
+        c3 = ("Ваша позиция", _fmt_pct_2(series.position_pnl_pct), f"{side_ru} от {ent}", pcol)
     elif series.spread_bps is not None and series.spread_bps > 0:
         c3 = ("Спред в стакане", f"{series.spread_bps:.1f} б.п.", "покупка / продажа", _INK)
     else:
@@ -487,10 +487,10 @@ def render_market_pulse_png(pulse: MarketPulseCardData) -> bytes:
     # 4 crisp white shadowed metric cards (marked "(пт)" on weekends so basis is unmistakable)
     sfx = " (пт)" if pulse.is_weekend_basis else ""
     tiles = [
-        (f"IMOEX{sfx}" if sfx else "Индекс IMOEX", f"{pulse.imoex_change_pct:+.2f}%" if pulse.imoex_change_pct is not None else "—", pulse.imoex_change_pct),
+        (f"IMOEX{sfx}" if sfx else "Индекс IMOEX", _fmt_pct_2(pulse.imoex_change_pct) if pulse.imoex_change_pct is not None else "—", pulse.imoex_change_pct),
         (f"Акции в плюсе{sfx}", f"{pulse.breadth_pct:.0f}%" if pulse.breadth_pct is not None else "—", (pulse.breadth_pct - 50) if pulse.breadth_pct is not None else None),
-        (f"Brent{sfx}" if sfx else "Нефть Brent", f"{pulse.brent_change_pct:+.2f}%" if pulse.brent_change_pct is not None else "—", pulse.brent_change_pct),
-        (f"Золото{sfx}", f"{pulse.gold_change_pct:+.2f}%" if pulse.gold_change_pct is not None else "—", pulse.gold_change_pct),
+        (f"Brent{sfx}" if sfx else "Нефть Brent", _fmt_pct_2(pulse.brent_change_pct) if pulse.brent_change_pct is not None else "—", pulse.brent_change_pct),
+        (f"Золото{sfx}", _fmt_pct_2(pulse.gold_change_pct) if pulse.gold_change_pct is not None else "—", pulse.gold_change_pct),
     ]
     gap = 18
     tw = (w - 80 - gap * 3) // 4
@@ -615,7 +615,7 @@ def render_weekly_scorecard_png(data) -> bytes:
     _draw_hero_card(img, (40, 126, w - 40, 294), radius=26, glow_rgb=_GREEN if hero_pos else _RED)
     draw = ImageDraw.Draw(img)
     draw.text((74, 148), "ЛИЧНЫЙ ПРОГРЕСС  ·  ИТОГИ 7 ДНЕЙ", font=f_kicker, fill=(148, 163, 184, 255))
-    main_val = f"{data.journal_total_pct:+.2f}%" if data.journal_trades > 0 else f"{data.paper_return_pct:+.2f}%"
+    main_val = _fmt_pct_2(data.journal_total_pct) if data.journal_trades > 0 else _fmt_pct_2(data.paper_return_pct)
     main_lbl = "доходность в дневнике /journal" if data.journal_trades > 0 else "результат тренажёра /paper"
     m_rgb = _GREEN if (data.journal_total_pct if data.journal_trades > 0 else data.paper_return_pct) >= 0 else _RED
     draw.text((74, 178), main_val, font=f_hero, fill=(*m_rgb, 255))
@@ -625,7 +625,7 @@ def render_weekly_scorecard_png(data) -> bytes:
 
     cards = (
         ("Дневник (7 дн.)", f"{data.journal_trades} сд.", f"в плюс {data.journal_win_rate_pct:.0f}%" if data.journal_trades else "пока пусто", _INK),
-        ("Paper Trading", f"{data.paper_equity_rub:,.0f} ₽".replace(",", " "), f"{data.paper_return_pct:+.2f}% от 1 млн", (*(_GREEN_DARK if data.paper_return_pct >= 0 else _RED_DARK), 255)),
+        ("Paper Trading", f"{data.paper_equity_rub:,.0f} ₽".replace(",", " "), f"{_fmt_pct_2(data.paper_return_pct)} от 1 млн", (*(_GREEN_DARK if data.paper_return_pct >= 0 else _RED_DARK), 255)),
         ("Квиз MOEX", f"{data.quiz_accuracy_pct:.0f}%", "точность ответов", _INK),
         ("Наблюдение", f"{data.watchlist_count} / {data.active_alerts}", "избранное / алерты", _INK),
     )

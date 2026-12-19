@@ -64,12 +64,16 @@ def compute_kelly(
     )
 
 
+def _fmt_pct_2(val: float) -> str:
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def format_kelly_html(res: KellyResult) -> str:
     return (
         f"<b>🎯 Формула Келли · {html.escape(res.source_label)}</b>\n"
         f"• <b>Вводные:</b> win {res.win_rate_pct:.1f}% · ср. +{res.avg_win_pct:.2f}% / -{res.avg_loss_pct:.2f}% "
         f"(R:R = {res.payoff_ratio:.2f})\n"
-        f"• <b>Мат. ожидание:</b> <b>{res.expectancy_pct:+.2f}%</b> на сделку\n"
+        f"• <b>Мат. ожидание:</b> <b>{_fmt_pct_2(res.expectancy_pct)}</b> на сделку\n"
         f"• <b>Полный Келли:</b> <code>{res.full_kelly_pct:.1f}%</code> (агрессивно)\n"
         f"• <b>1/2 Келли:</b> <b>{res.half_kelly_pct:.1f}%</b> · <b>1/4 Келли:</b> <code>{res.quarter_kelly_pct:.1f}%</code>\n\n"
         f"<i>{html.escape(res.verdict_ru)}</i>"

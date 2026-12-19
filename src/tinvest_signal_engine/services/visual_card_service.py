@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta, timezone
+import html
 import json
 import os
 import threading
@@ -110,7 +111,10 @@ def build_ticker_chart_card(
     rc = build_redis_client()
     if rc is None:
         return None
-    from tinvest_signal_engine.domain.futures_expiration import resolve_front_month_instrument
+    from tinvest_signal_engine.domain.futures_expiration import (
+        resolve_front_month_instrument,
+        tickers_refer_to_same_instrument,
+    )
 
     prices = _load_dict(rc, "market:moex:prices")
     levels = _load_dict(rc, "market:moex:levels")
@@ -197,7 +201,15 @@ def build_ticker_chart_card(
             period_label = f"{points[0].label}–{points[-1].label} МСК"
 
     resolved_ticker = matched_key.split("_")[0] if matched_key else clean
-    pos = next((p for p in profile.positions if p.ticker == clean or matched_key.startswith(p.ticker)), None)
+    pos = next(
+        (
+            p for p in profile.positions
+            if p.ticker == resolved_ticker
+            or p.ticker == clean
+            or tickers_refer_to_same_instrument(p.ticker, resolved_ticker)
+        ),
+        None,
+    )
     pos_pnl = None
     if pos is not None and pos.entry_price > 0:
         pos_pnl = ((last_px - pos.entry_price) / pos.entry_price) * 100.0 * (1.0 if pos.side == "long" else -1.0)
@@ -207,7 +219,12 @@ def build_ticker_chart_card(
     alert_prices = tuple(
         float(a.target_price)
         for a in RedisPriceAlertStore(rc).load()
-        if a.target_price is not None and (a.ticker == clean or matched_key.startswith(a.ticker))
+        if a.target_price is not None
+        and (
+            a.ticker == resolved_ticker
+            or a.ticker == clean
+            or tickers_refer_to_same_instrument(a.ticker, resolved_ticker)
+        )
     )
 
     series = IntradayChartSeries(
@@ -1414,8 +1431,8 @@ def build_movers_chart_card() -> tuple[bytes, str, dict[str, object] | None] | N
     if data is None:
         return None
     png = render_movers_chart_png(data)
-    g0 = f"{data.gainers[0].ticker} {data.gainers[0].change_pct:+.2f}%" if data.gainers else "-"
-    l0 = f"{data.losers[0].ticker} {data.losers[0].change_pct:+.2f}%" if data.losers else "-"
+    g0 = f"{data.gainers[0].ticker} {_fmt_cap_pct(data.gainers[0].change_pct)}" if data.gainers else "-"
+    l0 = f"{data.losers[0].ticker} {_fmt_cap_pct(data.losers[0].change_pct)}" if data.losers else "-"
     caption = f"<b>Лидеры рынка MOEX</b> · ▲ {data.advancing} / ▼ {data.declining} · {g0} | {l0}"
     return png, caption, build_heatmap_sector_keyboard()
 
@@ -1470,9 +1487,9 @@ def _assemble_personal_digest_data() -> Any:
         pnl_txt = ""
         if last > 0 and pos.entry_price > 0:
             pnl = ((last - pos.entry_price) / pos.entry_price) * 100.0 * (1.0 if pos.side == "long" else -1.0)
-            pnl_txt = f" ({pnl:+.2f}%)"
+            pnl_txt = f" ({_fmt_cap_pct(pnl)})"
         side_ru = "ЛОНГ" if pos.side == "long" else "ШОРТ"
-        pos_lines.append(f"<b>{pos.ticker}</b> {side_ru}{pnl_txt}")
+        pos_lines.append(f"<b>{html.escape(pos.ticker)}</b> {side_ru}{pnl_txt}")
 
     watch_items: list[tuple[float, str]] = []
     for wt in profile.watchlist:
@@ -1481,7 +1498,7 @@ def _assemble_personal_digest_data() -> Any:
             chg = float(hit[1].get("change_pct") or 0.0)
             px = float(hit[1]["last"])
             px_str = f"{px:.2f}" if px >= 1.0 else f"{px:.4f}"
-            watch_items.append((abs(chg), f"<b>{wt}</b> {px_str} ({chg:+.2f}%)"))
+            watch_items.append((abs(chg), f"<b>{html.escape(wt)}</b> {px_str} ({_fmt_cap_pct(chg)})"))
     watch_items.sort(key=lambda x: x[0], reverse=True)
 
     from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
@@ -1492,7 +1509,7 @@ def _assemble_personal_digest_data() -> Any:
     )
     br = build_breadth_summary_data(prices, levels)
     br_line = (
-        f"A/D {br.advancing}:{br.declining} · медиана {br.median_change_pct:+.2f}% · "
+        f"A/D {br.advancing}:{br.declining} · медиана {_fmt_cap_pct(br.median_change_pct)} · "
         f"{br.regime_label_ru} (PDH: {br.above_pdh} / PDL: {br.below_pdl})"
         if br is not None
         else ""
@@ -1580,12 +1597,12 @@ def _compute_portfolio_stress_for_user(
 ) -> tuple[Any | None, str | None]:
     """Compute MOEX shock simulation report from /pos or /paper open positions."""
     from tinvest_signal_engine.adapters.redis_paper_trading import RedisPaperTradingStore
-    from tinvest_signal_engine.domain.chart_models import SECTOR_MAP
     from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
     from tinvest_signal_engine.domain.portfolio_stress import (
         StressPositionInput,
         compute_portfolio_stress,
     )
+    from tinvest_signal_engine.domain.pretrade_checklist import _classify_position_sector
 
     rc = build_redis_client()
     if rc is None:
@@ -1599,8 +1616,7 @@ def _compute_portfolio_stress_for_user(
         slot_val = (profile.risk_rub * 20.0) if (profile.risk_rub and profile.risk_rub > 0) else 100_000.0
         for p in profile.positions:
             hit = lookup_moex_record(p.ticker, prices)
-            is_fut = (hit is not None and hit[0].upper().endswith("_SPBFUT")) or len(p.ticker) == 4
-            sec = SECTOR_MAP.get(p.ticker.upper(), "Фьючерсы" if is_fut else "IT и ритейл")
+            sec = "Фьючерсы" if (hit is not None and hit[0].upper().endswith("_SPBFUT")) else _classify_position_sector(p.ticker)
             inputs.append(StressPositionInput(ticker=p.ticker, side=p.side, notional_rub=slot_val, sector=sec))
     else:
         acc = RedisPaperTradingStore(rc).get_or_create(user_id, user_name)
@@ -1610,8 +1626,7 @@ def _compute_portfolio_stress_for_user(
                 hit = lookup_moex_record(p.ticker, prices)
                 cur_px = float(hit[1].get("last") or 0.0) if hit is not None else 0.0
                 val = p.notional_rub if cur_px <= 0 or p.entry_price <= 0 else p.notional_rub * (cur_px / p.entry_price)
-                is_fut = (hit is not None and hit[0].upper().endswith("_SPBFUT")) or len(p.ticker) == 4
-                sec = SECTOR_MAP.get(p.ticker.upper(), "Фьючерсы" if is_fut else "IT и ритейл")
+                sec = "Фьючерсы" if (hit is not None and hit[0].upper().endswith("_SPBFUT")) else _classify_position_sector(p.ticker)
                 inputs.append(StressPositionInput(ticker=p.ticker, side=p.side, notional_rub=val, sector=sec))
 
     return compute_portfolio_stress(inputs, source_label=source_label), None

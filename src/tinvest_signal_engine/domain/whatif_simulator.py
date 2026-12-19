@@ -18,6 +18,14 @@ class SignalTradeOutcome:
     label: str = ""
 
 
+def _fmt_pct_1(val: float) -> str:
+    return "0.0%" if abs(val) < 0.05 else f"{val:+.1f}%"
+
+
+def _fmt_pct_2(val: float) -> str:
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def simulate_whatif_equity(
     outcomes: Sequence[SignalTradeOutcome],
     *,
@@ -58,7 +66,7 @@ def simulate_whatif_equity(
     win_rate = (wins / len(outcomes)) * 100.0 if outcomes else 0.0
     stats = (
         ("Итог", f"{equity:,.0f} ₽".replace(",", " ")),
-        ("Доход", f"{total_ret:+.1f}%"),
+        ("Доход", _fmt_pct_1(total_ret)),
         ("Win Rate", f"{win_rate:.0f}% ({len(outcomes)})"),
         ("Макс. просадка", f"{max_dd_pct:.1f}%"),
     )
@@ -69,6 +77,6 @@ def simulate_whatif_equity(
         values=tuple(values),
         unit="₽",
         summary_stats=stats,
-        best_line=f"Лучший: {best.ticker} {best.return_pct:+.2f}%" if best else "",
-        worst_line=f"Худший: {worst.ticker} {worst.return_pct:+.2f}%" if worst else "",
+        best_line=f"Лучший: {best.ticker} {_fmt_pct_2(best.return_pct)}" if best else "",
+        worst_line=f"Худший: {worst.ticker} {_fmt_pct_2(worst.return_pct)}" if worst else "",
     )

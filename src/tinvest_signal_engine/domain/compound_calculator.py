@@ -88,10 +88,14 @@ def compute_compound_growth(
     )
 
 
+def _fmt_pct_1(val: float) -> str:
+    return "0.0%" if abs(val) < 0.05 else f"{val:+.1f}%"
+
+
 def format_compound_html(res: CompoundResult) -> str:
     lines = [
         f"<b>📈 Сложный процент ({res.monthly_pct:g}%/мес. · {res.months} мес.)</b>",
-        f"• <b>Старт:</b> <code>{_fmt_rub(res.start_rub)} ₽</code> → <b>Итог:</b> <b>{_fmt_rub(res.final_rub)} ₽</b> ({res.total_return_pct:+.1f}%)",
+        f"• <b>Старт:</b> <code>{_fmt_rub(res.start_rub)} ₽</code> → <b>Итог:</b> <b>{_fmt_rub(res.final_rub)} ₽</b> ({_fmt_pct_1(res.total_return_pct)})",
         f"• <b>Прибыль до налога:</b> <code>{_fmt_rub(res.total_profit_rub)} ₽</code>",
         f"• <b>После НДФЛ 13%:</b> <b>{_fmt_rub(res.net_after_ndfl_rub)} ₽</b>",
         "",
