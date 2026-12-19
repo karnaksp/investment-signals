@@ -114,9 +114,7 @@ class R2ExtensionReplayArtifactAdapter:
                 artifact_fingerprint=artifact_fingerprint,
                 cost_model_version=cost_model_version,
                 blocking_reason_codes=(
-                    reasons
-                    if reasons
-                    else ("minimum_history_for_holdout_split_not_met",)
+                    reasons or ("minimum_history_for_holdout_split_not_met",)
                 ),
             )
             for hypothesis in selected

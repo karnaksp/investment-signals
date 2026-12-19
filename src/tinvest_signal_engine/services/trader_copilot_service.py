@@ -1658,7 +1658,8 @@ def run_telegram_listener(
         token_file = os.getenv("TELEGRAM_BOT_TOKEN_FILE")
         if token_file and os.path.isfile(token_file):
             try:
-                token = open(token_file).read().strip()
+                with open(token_file, encoding="utf-8") as fh:
+                    token = fh.read().strip()
             except Exception:
                 pass
 

@@ -27,7 +27,7 @@ _RISK_LEVELS = {1: "low", 2: "moderate", 3: "high"}
 def quotation_decimal(value: object) -> Decimal:
     units = int(getattr(value, "units", 0) or 0)
     nano = int(getattr(value, "nano", 0) or 0)
-    return Decimal(units) + Decimal(nano) / Decimal("1000000000")
+    return Decimal(units) + Decimal(nano) / Decimal(1000000000)
 
 
 def count_sessions_to_maturity(

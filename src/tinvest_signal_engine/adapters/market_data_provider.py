@@ -103,7 +103,8 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
             for path in candidates:
                 if path and os.path.isfile(path):
                     try:
-                        self._ch_pass = open(path).read().strip()
+                        with open(path, encoding="utf-8") as fh:
+                            self._ch_pass = fh.read().strip()
                         break
                     except Exception:
                         pass
@@ -112,7 +113,8 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
             pg_pw_file = os.getenv("POSTGRES_PASSWORD_FILE")
             if pg_pw_file and os.path.isfile(pg_pw_file):
                 try:
-                    self._pg_pass = open(pg_pw_file).read().strip()
+                    with open(pg_pw_file, encoding="utf-8") as fh:
+                        self._pg_pass = fh.read().strip()
                 except Exception:
                     pass
 

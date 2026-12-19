@@ -9,10 +9,10 @@ from decimal import Decimal
 
 POLICY_VERSION = "bond-par-convergence-v1.0.0"
 EVIDENCE_VERSION = "tinvest-bonds-2026-07-v1"
-PAR_PRICE = Decimal("100")
+PAR_PRICE = Decimal(100)
 TARGET_TRADING_SESSIONS = 60
 MINIMUM_DEVIATION_POINTS = Decimal("0.3")
-ROUND_TRIP_COST_BPS = Decimal("20")
+ROUND_TRIP_COST_BPS = Decimal(20)
 ALLOWED_RISK_LEVELS = frozenset({"low", "moderate"})
 
 
@@ -61,8 +61,8 @@ class BondConvergenceDecision:
     reason: str
     direction: str | None = None
     direction_sign: int = 0
-    gross_distance_bps: Decimal = Decimal("0")
-    expected_net_distance_bps: Decimal = Decimal("0")
+    gross_distance_bps: Decimal = Decimal(0)
+    expected_net_distance_bps: Decimal = Decimal(0)
 
 
 def evaluate_bond_convergence(
@@ -99,7 +99,7 @@ def evaluate_bond_convergence(
 
     direction_sign = 1 if deviation > 0 else -1
     direction = "up" if direction_sign > 0 else "down"
-    gross_distance_bps = abs(deviation) / snapshot.clean_price * Decimal("10000")
+    gross_distance_bps = abs(deviation) / snapshot.clean_price * Decimal(10000)
     expected_net_distance_bps = gross_distance_bps - ROUND_TRIP_COST_BPS
     if expected_net_distance_bps <= 0:
         return BondConvergenceDecision(False, "distance_below_cost")

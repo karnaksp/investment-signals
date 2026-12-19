@@ -159,7 +159,7 @@ def format_watchlist_live_html(
     for t in profile.watchlist:
         tu = t.upper().strip()
         hit = lookup_moex_record(tu, moex_prices)
-        matched_key, p_rec = hit if hit else ("", None)
+        matched_key, p_rec = hit or ("", None)
         if not p_rec or float(p_rec.get("last") or 0.0) <= 0:
             lines.append(f"• <b>{html.escape(tu)}</b> — <i>ожидание котировки</i>")
             continue

@@ -1227,7 +1227,7 @@ def _pre_signal_features(
         pre_volatility = statistics.pstdev(returns) if len(returns) > 1 else 0.0
         pre_range = statistics.fmean(_return_bps(row.low, row.high) for row in history)
         abs_return = abs(pre_return)
-        direction = signal.direction if signal.direction else 0
+        direction = signal.direction or 0
         result[f"pre_return_bps_{prefix}"] = _fmt(pre_return)
         result[f"pre_abs_return_bps_{prefix}"] = _fmt(abs_return)
         result[f"pre_directional_return_bps_{prefix}"] = _fmt(direction * pre_return)
@@ -1315,7 +1315,7 @@ def _triple_barrier_label(
 ) -> str:
     if not path:
         return "unavailable"
-    direction = signal.direction if signal.direction else 1
+    direction = signal.direction or 1
     for row in path:
         signed = direction * _return_bps(signal.anchor_price, row.close)
         if signed >= policy.triple_barrier_bps:
@@ -1352,7 +1352,7 @@ def _outcome_fields(
         if forward_return <= -policy.materiality_bps
         else "flat"
     )
-    direction = signal.direction if signal.direction else 1
+    direction = signal.direction or 1
     directional = direction * forward_return - policy.round_trip_cost_bps
     reverse = -direction * forward_return - policy.round_trip_cost_bps
     return {
@@ -1555,7 +1555,7 @@ def _apply_signal_direction_to_market_context(
     lookback_windows: Sequence[int],
 ) -> dict[str, Any]:
     result = dict(features)
-    direction = signal.direction if signal.direction else 0
+    direction = signal.direction or 0
     for window in lookback_windows:
         prefix = f"{window}m"
         market_return = float_or_none(result.get(f"market_return_bps_{prefix}"))
