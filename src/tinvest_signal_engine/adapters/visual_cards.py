@@ -4215,9 +4215,10 @@ def render_pivot_levels_png(
     from PIL import Image, ImageDraw
 
     def _fmt_p(val: float) -> str:
-        if abs(val) >= 100:
+        if abs(val) >= 10:
             return f"{val:,.2f}".replace(",", " ")
-        return f"{val:.4f}".rstrip("0").rstrip(".")
+        trimmed = f"{val:.4f}".rstrip("0").rstrip(".")
+        return trimmed if "." in trimmed else f"{val:.2f}"
 
     ticker = str(res.ticker)
     last_p = float(res.last_price)
@@ -4356,9 +4357,9 @@ def render_pivot_levels_png(
             d.rounded_rectangle([zero_x - bar_len, ry_mid - 9, zero_x, ry_mid + 9], radius=5, fill=bar_c)
         d.line([(zero_x, ry_mid - 12), (zero_x, ry_mid + 12)], fill=(100, 116, 139, 220), width=2)
 
-        v_txt = f"{dv:+.2f}%"
+        v_txt = _fmt_pct_2(dv)
         vw = d.textlength(v_txt, font=f_pct)
-        v_col = (*_GREEN_DARK, 255) if dv > 0 else ((*_RED_DARK, 255) if dv < 0 else _MUTED)
+        v_col = (*_GREEN_DARK, 255) if dv >= 0.005 else ((*_RED_DARK, 255) if dv <= -0.005 else _MUTED)
         d.text((1012 - vw, ry_mid - 10), v_txt, font=f_pct, fill=v_col)
 
     # Bottom 2 KPI cards
@@ -4375,9 +4376,9 @@ def render_pivot_levels_png(
         ("Текущая зона", z_main, z_note, _INK),
         (
             "Отклонение от Pivot",
-            f"{dist_p:+.2f}%",
+            _fmt_pct_2(dist_p),
             f"Pivot: {_fmt_p(pivot)} · Закрытие пред. сессии: {_fmt_p(pclose)}",
-            (*_GREEN_DARK, 255) if dist_p >= 0 else (*_RED_DARK, 255),
+            (*_GREEN_DARK, 255) if dist_p >= 0.005 else ((*_RED_DARK, 255) if dist_p <= -0.005 else _MUTED),
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -4547,9 +4548,10 @@ def render_rr_card_png(
     from PIL import Image, ImageDraw
 
     def _fmt_p(val: float) -> str:
-        if abs(val) >= 100:
+        if abs(val) >= 10:
             return f"{val:,.2f}".replace(",", " ")
-        return f"{val:.4f}".rstrip("0").rstrip(".")
+        trimmed = f"{val:.4f}".rstrip("0").rstrip(".")
+        return trimmed if "." in trimmed else f"{val:.2f}"
 
     label = str(getattr(res, "label", "") or "")
     direction = str(getattr(res, "direction", "long") or "long")
@@ -5139,9 +5141,10 @@ def render_ticker_snapshot_png(
     from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
 
     def _fmt_p(val: float) -> str:
-        if abs(val) >= 100:
+        if abs(val) >= 10:
             return f"{val:,.2f}".replace(",", " ")
-        return f"{val:.4f}".rstrip("0").rstrip(".")
+        trimmed = f"{val:.4f}".rstrip("0").rstrip(".")
+        return trimmed if "." in trimmed else f"{val:.2f}"
 
     ticker = str(data.ticker)
     disp = str(getattr(data, "display_name", "") or "")

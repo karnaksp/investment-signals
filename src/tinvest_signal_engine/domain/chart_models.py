@@ -373,11 +373,17 @@ def format_sector_detail_html(
     return "\n".join(lines)
 
 
+def _fmt_pct_2(val: float) -> str:
+    """Format signed percentage with 2 decimals, avoiding negative zero."""
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def format_movers_command_html(moex_prices: Mapping[str, Mapping[str, float]]) -> str:
     """Format instant /movers screen: top-5 gainers, top-5 losers, top-5 5-minute impulses."""
+    active_prices = filter_front_month_forts_prices(moex_prices)
     items: list[tuple[str, float, float, float]] = []
     seen: set[str] = set()
-    for inst, rec in sorted(moex_prices.items()):
+    for inst, rec in sorted(active_prices.items()):
         last = float(rec.get("last") or 0.0)
         if last <= 0:
             continue
@@ -397,14 +403,14 @@ def format_movers_command_html(moex_prices: Mapping[str, Mapping[str, float]]) -
     lines = ["<b>🔥 Лидеры и импульсы MOEX (/movers)</b>"]
     lines.append("\n<b>▲ Топ-5 роста:</b>")
     for t, last, chg, _ in gainers:
-        lines.append(f"• <b>{t}</b>: <code>{last:g}</code> (<b>{chg:+.2f}%</b>)")
+        lines.append(f"• <b>{t}</b>: <code>{last:g}</code> (<b>{_fmt_pct_2(chg)}</b>)")
     lines.append("\n<b>▼ Топ-5 падения:</b>")
     for t, last, chg, _ in losers:
-        lines.append(f"• <b>{t}</b>: <code>{last:g}</code> (<b>{chg:+.2f}%</b>)")
+        lines.append(f"• <b>{t}</b>: <code>{last:g}</code> (<b>{_fmt_pct_2(chg)}</b>)")
     lines.append("\n<b>⚡ Импульсы за 5 минут:</b>")
     if impulses:
         for t, last, _, c5 in impulses:
-            lines.append(f"• <b>{t}</b>: <code>{last:g}</code> ({c5:+.2f}% за 5м)")
+            lines.append(f"• <b>{t}</b>: <code>{last:g}</code> ({_fmt_pct_2(c5)} за 5м)")
     else:
         lines.append("• Сейчас на рынке тихо (нет движений ≥ 0.05% за 5м).")
     return "\n".join(lines)

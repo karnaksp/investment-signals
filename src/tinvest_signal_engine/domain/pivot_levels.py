@@ -77,21 +77,26 @@ def compute_pivot_levels(
 
 
 def _fmt_price(value: float) -> str:
-    if value >= 100:
+    if abs(value) >= 10:
         return f"{value:,.2f}".replace(",", " ")
-    return f"{value:.4f}".rstrip("0").rstrip(".")
+    trimmed = f"{value:.4f}".rstrip("0").rstrip(".")
+    return trimmed if "." in trimmed else f"{value:.2f}"
+
+
+def _fmt_pct_2(pct: float) -> str:
+    return "0.00%" if abs(pct) < 0.005 else f"{pct:+.2f}%"
 
 
 def _dist_str(level: float, last_price: float) -> str:
     pct = ((level - last_price) / last_price) * 100.0
-    return f"{pct:+.2f}%"
+    return _fmt_pct_2(pct)
 
 
 def format_pivot_usage_html() -> str:
     return (
         "<b>Уровни Пивот (P, R1, R2, S1, S2)</b>\n"
         "• Пример: <code>/pivot SBER</code> или <code>/pivot SiH7</code>\n"
-        "<i>Считаются по вчерашним PDH / PDL / закрытию MOEX.</i>"
+        "<i>Считаются по PDH / PDL / закрытию пред. сессии MOEX.</i>"
     )
 
 
@@ -100,12 +105,12 @@ def format_pivot_levels_html(res: PivotLevelsResult) -> str:
     return (
         f"<b>Уровни Пивот · {tkr}</b>\n"
         f"• <b>Текущая цена:</b> <code>{_fmt_price(res.last_price)}</code> "
-        f"(к Pivot: <code>{res.dist_to_pivot_pct:+.2f}%</code>)\n"
+        f"(к Pivot: <code>{_fmt_pct_2(res.dist_to_pivot_pct)}</code>)\n"
         f"• <b>Зона:</b> {html.escape(res.zone_label_ru)}\n\n"
         f"🔴 <b>R2:</b> <code>{_fmt_price(res.r2)}</code> ({_dist_str(res.r2, res.last_price)})\n"
         f"🟠 <b>R1:</b> <code>{_fmt_price(res.r1)}</code> ({_dist_str(res.r1, res.last_price)})\n"
         f"⚪ <b>Pivot:</b> <code>{_fmt_price(res.pivot)}</code> ({_dist_str(res.pivot, res.last_price)})\n"
         f"🟢 <b>S1:</b> <code>{_fmt_price(res.s1)}</code> ({_dist_str(res.s1, res.last_price)})\n"
         f"🔵 <b>S2:</b> <code>{_fmt_price(res.s2)}</code> ({_dist_str(res.s2, res.last_price)})\n\n"
-        f"<i>База вчера: PDH {_fmt_price(res.pdh)} · PDL {_fmt_price(res.pdl)} · Закр. {_fmt_price(res.prev_close)}</i>"
+        f"<i>База пред. сессии: PDH {_fmt_price(res.pdh)} · PDL {_fmt_price(res.pdl)} · Закр. {_fmt_price(res.prev_close)}</i>"
     )
