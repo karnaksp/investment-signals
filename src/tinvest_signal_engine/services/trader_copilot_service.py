@@ -832,12 +832,13 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/heatmap", "/pulse", "/mood", "/whatif"}:
+                    if zero_token_cmd in {"/chart", "/heatmap", "/pulse", "/mood", "/whatif", "/week"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_heatmap_card,
                             build_market_pulse_card,
                             build_ticker_chart_card,
+                            build_weekly_scorecard_card,
                             build_whatif_card,
                         )
 
@@ -862,6 +863,11 @@ def run_telegram_listener(
                             card = build_ticker_chart_card(chart_ticker, timeframe=chart_tf)
                         elif zero_token_cmd == "/heatmap":
                             card = build_heatmap_card()
+                        elif zero_token_cmd == "/week":
+                            card = build_weekly_scorecard_card(
+                                user_id=str(user.get("id") or user_name),
+                                user_name=user_name,
+                            )
                         elif zero_token_cmd in {"/pulse", "/mood"}:
                             card = build_market_pulse_card()
                         elif zero_token_cmd == "/whatif":

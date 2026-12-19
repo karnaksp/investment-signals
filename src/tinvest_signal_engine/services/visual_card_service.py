@@ -372,3 +372,80 @@ def build_whatif_card(
         f"<b>{end_fmt} ₽</b> ({ret:+.1f}%, {len(rows)} сигналов, комиссия 0.08% круг)"
     )
     return png, caption, None
+
+
+def build_weekly_scorecard_card(
+    *,
+    user_id: str,
+    user_name: str,
+) -> tuple[bytes, str, dict[str, object] | None] | None:
+    from tinvest_signal_engine.adapters.redis_market_games import RedisMarketGamesStore
+    from tinvest_signal_engine.adapters.redis_paper_trading import RedisPaperTradingStore
+    from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
+    from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+    from tinvest_signal_engine.adapters.visual_cards import render_weekly_scorecard_png
+    from tinvest_signal_engine.domain.paper_trading import STARTING_CASH_RUB
+    from tinvest_signal_engine.domain.trade_journal import compute_journal_stats
+    from tinvest_signal_engine.domain.weekly_scorecard import (
+        WeeklyScorecardData,
+        build_weekly_verdict,
+    )
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    prices = _load_dict(rc, "market:moex:prices")
+    profile = RedisTraderProfileStore(rc).load()
+    alerts = RedisPriceAlertStore(rc).load()
+    j_stats = compute_journal_stats(RedisTradeJournalStore(rc).load(), days=7)
+    j_cnt = int(j_stats["count"])  # type: ignore[arg-type]
+    j_wr = float(j_stats.get("win_rate") or 0.0)
+    j_tot = float(j_stats.get("total_pct") or 0.0)
+
+    pstore = RedisPaperTradingStore(rc)
+    all_accs = pstore.load_all()
+    acc = pstore.get_or_create(user_id, user_name)
+    eq = acc.equity_rub(prices)
+    p_ret = ((eq - STARTING_CASH_RUB) / STARTING_CASH_RUB) * 100.0
+    if all_accs:
+        ranked = sorted(all_accs.values(), key=lambda a: a.equity_rub(prices), reverse=True)
+        rank = next((i + 1 for i, a in enumerate(ranked) if a.user_id == user_id), len(ranked))
+        rank_lbl = f"место {rank}/{len(ranked)} в Paper"
+    else:
+        rank_lbl = "старт в Paper"
+
+    sc = RedisMarketGamesStore(rc).load_scores().get(user_id) or {}
+    q_ok = int(sc.get("quiz_ok") or 0)
+    q_tot = int(sc.get("quiz_total") or 0)
+    q_acc = (q_ok / q_tot) * 100.0 if q_tot > 0 else 0.0
+    pts = int(sc.get("points") or 0)
+    streak = int(sc.get("streak") or 0)
+
+    now_msk = datetime.now(tz=timezone.utc) + timedelta(hours=3)
+    start_msk = now_msk - timedelta(days=7)
+    period = f"{start_msk:%d.%m} – {now_msk:%d.%m.%Y}"
+    verdict = build_weekly_verdict(
+        journal_trades=j_cnt,
+        journal_win_rate_pct=j_wr,
+        journal_total_pct=j_tot,
+        paper_return_pct=p_ret,
+        game_points=pts,
+    )
+    card_data = WeeklyScorecardData(
+        user_name=user_name,
+        period_label=period,
+        journal_trades=j_cnt,
+        journal_win_rate_pct=j_wr,
+        journal_total_pct=j_tot,
+        paper_equity_rub=eq,
+        paper_return_pct=p_ret,
+        paper_rank_label=rank_lbl,
+        game_points=pts,
+        quiz_accuracy_pct=q_acc,
+        bet_streak=streak,
+        active_alerts=len(alerts),
+        watchlist_count=len(profile.watchlist),
+        verdict_line=verdict,
+    )
+    png = render_weekly_scorecard_png(card_data)
+    return png, f"<b>Ваша неделя ({period})</b> · {verdict}", None

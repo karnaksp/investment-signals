@@ -19,7 +19,7 @@ ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
         "/menu", "/market", "/metals", "/rub", "/levels", "/calendar",
         "/chart", "/heatmap", "/pulse", "/mood", "/basis", "/pairs", "/movers",
         "/news", "/glossary",
-        "/watch", "/pos", "/risk", "/alert", "/journal", "/portfolio",
+        "/watch", "/pos", "/risk", "/alert", "/journal", "/portfolio", "/week",
         "/paper", "/bet", "/rating", "/whatif", "/quiz",
         "/shadow", "/health",
     }
@@ -39,6 +39,7 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("alert", "Ценовые и уровневые алерты (/alert SBER > 305)"),
     ("journal", "Дневник закрытых сделок и статистика"),
     ("portfolio", "Сводка портфеля, риска по секторам и алертов"),
+    ("week", "Личная карточка итогов за 7 дней"),
     ("paper", "Виртуальный портфель 1 000 000 ₽ и рейтинг"),
     ("bet", "Прогноз-дуэль на 30 минут (/bet SBER)"),
     ("whatif", "Симулятор: что если торговать все сигналы"),
@@ -223,7 +224,8 @@ def format_help_command_html(bot_username: str) -> str:
         "• <code>/risk 10000</code> — задать риск на сделку в рублях для расчёта лота (<code>/risk off</code> — выключить)\n"
         "• <code>/alert SBER &gt; 305</code> / <code>/alert MXH7 pdh</code> — личный ценовой или уровневый алерт (<code>/alert</code> — список)\n"
         "• <code>/journal</code> — дневник закрытых сделок (win rate, profit factor, анти-тильт, кривая)\n"
-        "• <code>/portfolio</code> — сводка позиций, концентрации риска по секторам, алертов и журнала\n\n"
+        "• <code>/portfolio</code> — сводка позиций, концентрации риска по секторам, алертов и журнала\n"
+        "• <code>/week</code> — личная визуальная карточка итогов за 7 дней\n\n"
         "<b>Разбор инструментов и вопросы</b>\n"
         "• <code>/ask &lt;вопрос&gt;</code>, <code>/desk &lt;вопрос&gt;</code> или <code>/trader &lt;вопрос&gt;</code>\n"
         "  Пример: <code>/desk что сейчас по Сберу и где риск отмены?</code>\n"

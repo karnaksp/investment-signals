@@ -550,3 +550,59 @@ def render_equity_curve_png(data: EquityCurveData) -> bytes:
         draw.text((66, 562), note[:110], font=f_axis, fill=_MUTED)
 
     return _to_png_bytes(img)
+
+
+def render_weekly_scorecard_png(data) -> bytes:
+    """Clean light fintech 1080x620 personal weekly scorecard PNG (/week)."""
+    from PIL import Image, ImageDraw
+
+    w, h = 1080, 620
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(38, bold=True)
+    f_sub = _load_font(20)
+    f_kicker = _load_font(16, bold=True)
+    f_hero = _load_font(56, bold=True)
+    f_hsub = _load_font(20)
+    f_lbl = _load_font(18)
+    f_val = _load_font(30, bold=True)
+    f_small = _load_font(17)
+
+    draw.text((40, 32), f"Ваша неделя · {data.user_name}", font=f_title, fill=_INK)
+    draw.text((40, 82), data.period_label, font=f_sub, fill=_MUTED)
+
+    hero_pos = data.paper_return_pct >= 0 and data.journal_total_pct >= 0
+    _draw_hero_card(img, (40, 126, w - 40, 294), radius=26, glow_rgb=_GREEN if hero_pos else _RED)
+    draw = ImageDraw.Draw(img)
+    draw.text((74, 148), "ЛИЧНЫЙ ПРОГРЕСС  ·  ИТОГИ 7 ДНЕЙ", font=f_kicker, fill=(148, 163, 184, 255))
+    main_val = f"{data.journal_total_pct:+.2f}%" if data.journal_trades > 0 else f"{data.paper_return_pct:+.2f}%"
+    main_lbl = "доходность в дневнике /journal" if data.journal_trades > 0 else "результат тренажёра /paper"
+    m_rgb = _GREEN if (data.journal_total_pct if data.journal_trades > 0 else data.paper_return_pct) >= 0 else _RED
+    draw.text((74, 178), main_val, font=f_hero, fill=(*m_rgb, 255))
+    mv_w = draw.textlength(main_val, font=f_hero)
+    draw.text((74 + mv_w + 26, 202), main_lbl, font=f_hsub, fill=(203, 213, 225, 255))
+    draw.text((74, 252), f"Очки игр и квиза: {data.game_points}  ·  Серия дуэлей: {data.bet_streak}  ·  {data.paper_rank_label}", font=f_small, fill=(148, 163, 184, 255))
+
+    cards = (
+        ("Дневник (7 дн.)", f"{data.journal_trades} сд.", f"в плюс {data.journal_win_rate_pct:.0f}%" if data.journal_trades else "пока пусто", _INK),
+        ("Paper Trading", f"{data.paper_equity_rub:,.0f} ₽".replace(",", " "), f"{data.paper_return_pct:+.2f}% от 1 млн", (*(_GREEN_DARK if data.paper_return_pct >= 0 else _RED_DARK), 255)),
+        ("Квиз MOEX", f"{data.quiz_accuracy_pct:.0f}%", "точность ответов", _INK),
+        ("Наблюдение", f"{data.watchlist_count} / {data.active_alerts}", "избранное / алерты", _INK),
+    )
+    gap = 18
+    cw = (w - 80 - gap * 3) // 4
+    cy0, cy1 = 318, 464
+    for i, (lbl, val, sub, vcol) in enumerate(cards):
+        cx = 40 + i * (cw + gap)
+        _draw_shadow_card(img, (cx, cy0, cx + cw, cy1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((cx + 22, cy0 + 22), lbl, font=f_lbl, fill=_MUTED)
+        d.text((cx + 22, cy0 + 58), val, font=_load_font(25 if len(val) > 10 else 30, bold=True), fill=vcol)
+        d.text((cx + 22, cy0 + 104), sub, font=f_small, fill=_SUBTLE)
+
+    _draw_shadow_card(img, (40, 488, w - 40, h - 32), radius=22)
+    draw = ImageDraw.Draw(img)
+    draw.text((66, 518), f"Вывод:  {data.verdict_line}", font=_load_font(20, bold=False), fill=_INK)
+
+    return _to_png_bytes(img)
