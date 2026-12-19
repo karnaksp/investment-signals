@@ -51,7 +51,7 @@ def seek_consumer_to_recent(
     if uncommitted:
         cutoff_ms = clock_ms() - maximum_age_seconds * 1_000
         recent_offsets = consumer.offsets_for_times(
-            {partition: cutoff_ms for partition in uncommitted}
+            dict.fromkeys(uncommitted, cutoff_ms)
         )
 
     first_polled_offsets = _first_polled_offsets(polled)

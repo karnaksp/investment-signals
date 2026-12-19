@@ -20,7 +20,7 @@ _SIGNAL_TYPE_WEIGHT: dict[str, float] = {
     "microstructure_combo_short": 1.0,
     "confirmed_impulse_long": 1.0,
     "confirmed_impulse_short": 1.0,
-    **{st: 1.0 for st in FIVE_MINUTE_PATTERN_SIGNAL_TYPES},
+    **dict.fromkeys(FIVE_MINUTE_PATTERN_SIGNAL_TYPES, 1.0),
     "liquidity_vacuum": 0.95,
     "futures_positioning": 0.95,
     "lead_lag_divergence": 0.95,

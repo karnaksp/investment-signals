@@ -33,7 +33,7 @@ def format_portfolio_radar_html(
     lines = ["<b>🧭 Портфель и риск-радар (/portfolio)</b>"]
 
     if profile.risk_rub is not None:
-        lines.append(f"• Лимит риска на сделку: <code>{int(round(profile.risk_rub)):,} ₽</code>".replace(",", " "))
+        lines.append(f"• Лимит риска на сделку: <code>{round(profile.risk_rub):,} ₽</code>".replace(",", " "))
     else:
         lines.append("• Лимит риска: не задан (<code>/risk 10000</code>)")
 
@@ -57,7 +57,7 @@ def format_portfolio_radar_html(
         share = top_n / len(profile.positions)
         if len(profile.positions) >= 2 and share > 0.5:
             lines.append(
-                f"\n⚠️ <b>Концентрация риска:</b> {int(round(share * 100))}% позиций в секторе «{html.escape(top_sec)}» ({top_n}/{len(profile.positions)}) — проверьте <code>/stress</code>."
+                f"\n⚠️ <b>Концентрация риска:</b> {round(share * 100)}% позиций в секторе «{html.escape(top_sec)}» ({top_n}/{len(profile.positions)}) — проверьте <code>/stress</code>."
             )
     else:
         lines.append("\n• Открытых позиций нет (<code>/pos long SBER 300.5</code>).")

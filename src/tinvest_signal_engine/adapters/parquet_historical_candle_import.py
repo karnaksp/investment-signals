@@ -264,7 +264,7 @@ class ParquetHistoricalCandleImportSource:
         # keeps the explicit offset available for strict validation below.
         rows = connection.execute(
             'SELECT ticker, CAST("at" AS VARCHAR) AS at, open, high, low, '
-            "close, volume, complete FROM read_parquet(?) ORDER BY \"at\"",
+            'close, volume, complete FROM read_parquet(?) ORDER BY "at"',
             [str(path)],
         ).fetchall()
         columns = tuple(item[0] for item in connection.description)

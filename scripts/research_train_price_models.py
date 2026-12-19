@@ -869,7 +869,7 @@ def _imbalance_bucket(row: Mapping[str, Any]) -> str:
 def decision_audit_rows(scored_rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     result: list[dict[str, Any]] = []
     for row in scored_rows:
-        decision, success, probability, result_bps, relation = _decision_for_threshold(
+        decision, success, _probability, result_bps, relation = _decision_for_threshold(
             row,
             POLICY_DECISION_THRESHOLD,
         )

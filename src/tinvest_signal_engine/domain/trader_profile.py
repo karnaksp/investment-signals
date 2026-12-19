@@ -186,7 +186,7 @@ def apply_risk_command(profile: TraderProfile, args: str) -> tuple[TraderProfile
     if not raw:
         if profile.risk_rub is None:
             return profile, "<b>Риск на сделку не задан.</b>\nПример: <code>/risk 10000</code>"
-        return profile, f"<b>Текущий риск на сделку:</b> <code>{int(round(profile.risk_rub)):,}</code> ₽".replace(",", " ")
+        return profile, f"<b>Текущий риск на сделку:</b> <code>{round(profile.risk_rub):,}</code> ₽".replace(",", " ")
     if raw.lower() in {"clear", "off", "0"}:
         return replace(profile, risk_rub=None), "Расчёт лота под риск отключён (показывается только R:R)."
     try:
@@ -197,7 +197,7 @@ def apply_risk_command(profile: TraderProfile, args: str) -> tuple[TraderProfile
         return profile, "Сумма риска должна быть от 1 до 100 000 000 ₽."
     return (
         replace(profile, risk_rub=val),
-        f"<b>Риск на сделку установлен:</b> <code>{int(round(val)):,}</code> ₽".replace(",", " "),
+        f"<b>Риск на сделку установлен:</b> <code>{round(val):,}</code> ₽".replace(",", " "),
     )
 
 
@@ -304,7 +304,7 @@ def format_portfolio_context_for_copilot(
     if profile.watchlist:
         parts.append("Избранные тикеры трейдера: " + ", ".join(profile.watchlist))
     if profile.risk_rub is not None:
-        parts.append(f"Лимит риска на сделку: {int(round(profile.risk_rub))} ₽")
+        parts.append(f"Лимит риска на сделку: {round(profile.risk_rub)} ₽")
     if profile.positions:
         pos_bits = []
         for p in profile.positions:

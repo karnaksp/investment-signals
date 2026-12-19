@@ -1667,7 +1667,7 @@ def render_top_spreads_png(data) -> bytes:
         zero_x = (plot_x0 + plot_x1) / 2
         half_span = (plot_x1 - plot_x0) / 2
         raw_max_z = max(abs(it.z_score) for it in items)
-        axis_max = max(2, min(6, int(math.ceil(raw_max_z))))
+        axis_max = max(2, min(6, math.ceil(raw_max_z)))
         if axis_max <= 3:
             max_z = float(axis_max)
             tick_values = list(range(-axis_max, axis_max + 1))
@@ -2179,8 +2179,8 @@ def _draw_segmented_bar(
     for idx, (val, col) in enumerate(non_zero):
         is_last = idx == len(non_zero) - 1
         seg_w = (x1 - cur_x) if is_last else max(6.0, usable_w * (val / total_v))
-        sx0 = int(round(cur_x))
-        sx1 = x1 if is_last else min(x1, int(round(cur_x + seg_w)))
+        sx0 = round(cur_x)
+        sx1 = x1 if is_last else min(x1, round(cur_x + seg_w))
         if sx1 > sx0:
             draw.rounded_rectangle([sx0, y0, sx1, y1], radius=10, fill=col)
         cur_x += seg_w + gap
@@ -5422,10 +5422,11 @@ def render_ticker_snapshot_png(
     d.rounded_rectangle([cx_p, 166, cx_p + cw, 208], radius=13, fill=c_bg)
     d.text((cx_p + 14, 175), c_txt, font=f_chg, fill=c_col)
 
+    c5_bg, c5_col = _sign_pill(chg_5m)
     c5_txt = f"5м {_fmt_pct_2(chg_5m)}"
     c5w = int(d.textlength(c5_txt, font=f_chg_sm)) + 22
-    d.rounded_rectangle([cx_p + cw + 12, 170, cx_p + cw + 12 + c5w, 204], radius=11, fill=_PILL_BG)
-    d.text((cx_p + cw + 23, 178), c5_txt, font=f_chg_sm, fill=(51, 65, 85, 255))
+    d.rounded_rectangle([cx_p + cw + 12, 170, cx_p + cw + 12 + c5w, 204], radius=11, fill=c5_bg)
+    d.text((cx_p + cw + 23, 178), c5_txt, font=f_chg_sm, fill=c5_col)
 
     has_levels = (pdh is not None and pdl is not None and float(pdh) > float(pdl) > 0)
     pv = None
@@ -5550,10 +5551,19 @@ def render_ticker_snapshot_png(
         d.text((558, by_c0 + 68), "Свежих новостей и сигналов пока нет", font=f_empty, fill=_SUBTLE)
         d.text((558, by_c0 + 98), "Проверьте ленту: /news " + ticker, font=f_empty, fill=_SUBTLE)
     else:
-        for idx, (dc, txt) in enumerate(ctx_lines[:3]):
-            yy = by_c0 + 62 + idx * 40
-            d.ellipse([558, yy + 5, 568, yy + 15], fill=dc)
-            d.text((580, yy), _clamp_text(d, txt, f_body, 432.0), font=f_body, fill=_INK)
+        if len(ctx_lines) <= 2:
+            yy = by_c0 + 62
+            for dc, txt in ctx_lines[:2]:
+                wrapped = _wrap_news_title(d, txt, f_body, 432.0, max_lines=2)
+                d.ellipse([558, yy + 5, 568, yy + 15], fill=dc)
+                for li, wline in enumerate(wrapped):
+                    d.text((580, yy + li * 22), wline, font=f_body, fill=_INK)
+                yy += 22 * len(wrapped) + 14
+        else:
+            for idx, (dc, txt) in enumerate(ctx_lines[:3]):
+                yy = by_c0 + 62 + idx * 40
+                d.ellipse([558, yy + 5, 568, yy + 15], fill=dc)
+                d.text((580, yy), _clamp_text(d, txt, f_body, 432.0), font=f_body, fill=_INK)
 
     return _to_png_bytes(img)
 
@@ -7800,7 +7810,7 @@ def render_portfolio_radar_png(
         top_sec, top_n = sec_cnt.most_common(1)[0]
         share = top_n / len(all_pos)
         if share > 0.5:
-            warn_txt = f"Концентрация риска: {int(round(share * 100))}% позиций в секторе «{top_sec}» ({top_n}/{len(all_pos)}) — проверьте /stress"
+            warn_txt = f"Концентрация риска: {round(share * 100)}% позиций в секторе «{top_sec}» ({top_n}/{len(all_pos)}) — проверьте /stress"
 
     row_h = 62
     cy0 = 242
@@ -7828,7 +7838,7 @@ def render_portfolio_radar_png(
     f_time = _load_font(13)
 
     draw.text((40, 28), "Портфель и риск-радар", font=f_title, fill=_INK)
-    r_pill = f"Риск {int(round(float(risk_rub))):,} ₽".replace(",", " ") if risk_rub is not None else "Риск не задан"
+    r_pill = f"Риск {round(float(risk_rub)):,} ₽".replace(",", " ") if risk_rub is not None else "Риск не задан"
     rp_bg = (239, 246, 255, 255) if risk_rub is not None else (241, 245, 249, 255)
     rp_fg = (29, 78, 216, 255) if risk_rub is not None else _MUTED
     pw = draw.textlength(r_pill, font=f_pill)

@@ -149,7 +149,7 @@ def test_telegram_commands_zero_safe_full_shadow_and_glossary() -> None:
     sh_html = format_shadow_command_html(rows_18)
     assert "det_17" in sh_html  # previously dropped by [:16]
     assert "-0.0 б.п." not in sh_html
-    assert "avg=0.0 б.п." in sh_html
+    assert "ср. 0.0 б.п." in sh_html
 
     gl = format_glossary_command_html()
     assert "пред. сессии" in gl

@@ -562,8 +562,7 @@ class FileScientificCombinationStreamingArtifacts:
                 continue
             if relative in removed_hashes and not path.exists():
                 continue
-            else:
-                raise ValueError("combination artifact failed verification")
+            raise ValueError("combination artifact failed verification")
         if _fingerprint(hashes) != payload.get("artifact_fingerprint"):
             raise ValueError("combination artifact fingerprint drifted")
 

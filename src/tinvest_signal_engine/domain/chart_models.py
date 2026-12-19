@@ -312,7 +312,7 @@ def compute_market_pulse_data(
     if pos_n + neg_n > 0:
         score += ((pos_n - neg_n) / (pos_n + neg_n)) * 10.0
 
-    final = max(0, min(100, int(round(score))))
+    final = max(0, min(100, round(score)))
     if final <= 22:
         mood, persona = "Крайний страх", "Охота за стопами и паника"
         tip = "Не ловите падающие ножи — снижайте лот и ждите подтверждения."
@@ -536,7 +536,7 @@ def build_compare_chart_data(
         vals_b = _resample_series([px for _, px in clean_b], grid_n)
         labels_a = [lbl for lbl, _ in clean_a]
         labels = tuple(
-            labels_a[min(len(labels_a) - 1, int(round((i / max(grid_n - 1, 1)) * (len(labels_a) - 1))))]
+            labels_a[min(len(labels_a) - 1, round((i / max(grid_n - 1, 1)) * (len(labels_a) - 1)))]
             for i in range(grid_n)
         )
         corr_ready = False

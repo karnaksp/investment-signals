@@ -121,7 +121,7 @@ def _selector_example(
     minimum_absolute_effect: float,
 ) -> PortfolioSelectorExample:
     raw = dict(item.feature_values)
-    direction = int(round(raw.get("sealed_expected_direction", 0.0)))
+    direction = round(raw.get("sealed_expected_direction", 0.0))
     if direction not in {-1, 0, 1}:
         raise ValueError("sealed expected direction must be -1, 0 or 1")
     if direction and not item.scope.costs_applied:

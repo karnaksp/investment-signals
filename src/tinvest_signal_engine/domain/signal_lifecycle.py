@@ -89,7 +89,7 @@ def evaluate_tracked_signal(
         return tracked, None
 
     elapsed_sec = max(0.0, (now - tracked.opened_at).total_seconds())
-    elapsed_min = max(1, int(round(elapsed_sec / 60.0)))
+    elapsed_min = max(1, round(elapsed_sec / 60.0))
     is_long = tracked.direction == "long"
     risk_dist = abs(tracked.entry_price - tracked.stop_price)
     signed_ret_pct = (

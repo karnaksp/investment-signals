@@ -48,7 +48,7 @@ def main() -> int:
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
-        print("Установите: pip install -e \".[dev]\"", file=sys.stderr)
+        print('Установите: pip install -e ".[dev]"', file=sys.stderr)
         print("И браузер: playwright install chromium", file=sys.stderr)
         return 1
 

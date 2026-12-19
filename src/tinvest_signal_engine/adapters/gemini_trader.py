@@ -157,15 +157,15 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
             h_lines = ["ИСТОРИЯ ДИАЛОГА (ПРЕДЫДУЩИЕ СООБЩЕНИЯ В ТРЕДЕ):"]
             for idx, msg in enumerate(query.dialogue_history, start=1):
                 role_label = "Деск" if msg.role in {"trader", "bot"} else f"Пользователь ({msg.user_name or 'Трейдер'})"
-                h_lines.append(f"{idx}. {role_label}: \"{msg.text}\"")
+                h_lines.append(f'{idx}. {role_label}: "{msg.text}"')
             history_section = "\n".join(h_lines) + "\n\n"
 
         user_prompt = (
             f"{history_section}"
-            f"ВОПРОС ТРЕЙДЕРА: \"{query.query_text}\"\n"
+            f'ВОПРОС ТРЕЙДЕРА: "{query.query_text}"\n'
         )
         if query.reply_to_text:
-            user_prompt += f"КОНТЕКСТ СООБЩЕНИЯ, НА КОТОРОЕ ОТВЕЧАЕТ ПОЛЬЗОВАТЕЛЬ:\n\"{query.reply_to_text}\"\n\n"
+            user_prompt += f'КОНТЕКСТ СООБЩЕНИЯ, НА КОТОРОЕ ОТВЕЧАЕТ ПОЛЬЗОВАТЕЛЬ:\n"{query.reply_to_text}"\n\n'
 
         user_prompt += (
             f"ТЕКУЩАЯ МИКРОСТРУКТУРА РЫНКА:\n{market_section}\n\n"

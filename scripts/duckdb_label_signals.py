@@ -82,7 +82,7 @@ def _optional_text_expr(cols: list[str], col: str, default: str) -> str:
 
 def _optional_double_expr(cols: list[str], col: str) -> str:
     if col in cols:
-        return f"TRY_CAST(\"{col}\" AS DOUBLE)"
+        return f'TRY_CAST("{col}" AS DOUBLE)'
     return "NULL"
 
 

@@ -342,7 +342,7 @@ def _blocked_evidence(
         if feature.hypothesis is hypothesis
     )
     reason_counts = Counter(item.reason.value for item in features)
-    reason_counts.update({item: 1 for item in blocking_reason_codes})
+    reason_counts.update(dict.fromkeys(blocking_reason_codes, 1))
     matched = sum(item.decision is R2Decision.MATCHED for item in features)
     available_outcomes = sum(item.available for item in outcomes)
     horizons = tuple(sorted({item.horizon_seconds for item in features}))

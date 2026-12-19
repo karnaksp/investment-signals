@@ -170,7 +170,7 @@ class ConfiguredDeliverySender:
                     text = raw_stats.decode("utf-8") if isinstance(raw_stats, (bytes, bytearray)) else str(raw_stats)
                     st_info = (_json.loads(text) or {}).get(signal.signal_type)
                     if isinstance(st_info, dict) and int(st_info.get("n") or 0) >= 3:
-                        med = int(round(float(st_info.get("median_minutes") or 0)))
+                        med = round(float(st_info.get("median_minutes") or 0))
                         med_part = f", медиана {med} мин" if med > 0 else ""
                         signal.payload["pattern_confidence_ru"] = (
                             f"История 14д: {float(st_info['win_rate_pct']):.0f}% в плюс "

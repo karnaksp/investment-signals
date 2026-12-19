@@ -84,7 +84,7 @@ def extract_trade_sizing(
     if eff_risk is not None:
         raw_units = eff_risk / (stop_diff * mult)
         if math.isfinite(raw_units) and raw_units >= 1.0:
-            units = int(math.floor(raw_units))
+            units = math.floor(raw_units)
 
     return TradeSizingPlan(
         entry_price=entry,
@@ -108,6 +108,6 @@ def format_trade_sizing_html(plan: TradeSizingPlan) -> str:
         f"<b>R:R 1:{plan.risk_reward_ratio:.1f}</b>"
     )
     if plan.suggested_units is not None and plan.risk_rub is not None:
-        risk_fmt = f"{int(round(plan.risk_rub)):,}".replace(",", " ")
+        risk_fmt = f"{round(plan.risk_rub):,}".replace(",", " ")
         line += f" · объём ~<code>{plan.suggested_units}</code> под риск {html.escape(risk_fmt)} ₽"
     return line

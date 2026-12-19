@@ -733,7 +733,7 @@ def write_table(
             )
         else:
             projection = ", ".join(
-                f"CAST(NULL AS VARCHAR) AS \"{field}\"" for field in resolved_fields
+                f'CAST(NULL AS VARCHAR) AS "{field}"' for field in resolved_fields
             )
             con.execute(
                 f"COPY (SELECT {projection} WHERE false) TO '{output}' (FORMAT PARQUET)"
@@ -1112,7 +1112,7 @@ def _technical_history_features(history: Sequence[ResearchCandle]) -> dict[str, 
     """Calculate candle indicators from observations strictly before an event."""
 
     if len(history) < 2:
-        return {name: "" for name in TECHNICAL_FEATURE_NAMES}
+        return dict.fromkeys(TECHNICAL_FEATURE_NAMES, "")
     closes = [float(row.close) for row in history]
     returns = [current - previous for previous, current in zip(closes, closes[1:])]
     recent_returns = returns[-14:]
