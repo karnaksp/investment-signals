@@ -318,57 +318,69 @@ def build_whatif_card(
         simulate_whatif_equity,
     )
 
+    win_days = max(1, min(90, int(days)))
     rows: list[SignalTradeOutcome] = []
-    try:
-        from psycopg import connect
-        from tinvest_signal_engine.config import RuntimeSettings
-
-        settings = RuntimeSettings.from_env(service_name="delivery_worker")
-        conn = connect(
-            host=settings.postgres_host,
-            port=settings.postgres_port,
-            dbname=settings.postgres_database,
-            user=settings.postgres_username,
-            password=settings.postgres_password,
-            connect_timeout=4,
-        )
+    obs = _load_channel_perf_observations(days=win_days)
+    if obs:
+        rows = [
+            SignalTradeOutcome(
+                ticker=o.ticker,
+                signal_type=o.signal_type,
+                return_pct=o.best_return_pct,
+            )
+            for o in obs
+        ]
+    if not rows:
         try:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    SELECT ms.ticker, ms.signal_type, max(so.metric_value) AS best_bps
-                    FROM market_signals ms
-                    JOIN signal_outcomes so ON so.signal_id = ms.signal_id
-                    JOIN delivery_outbox d ON d.signal_id = ms.signal_id AND d.status = 'delivered'
-                    WHERE ms.detected_at >= now() - (%s * INTERVAL '1 day')
-                      AND so.status = 'ready'
-                      AND so.expectation_family = 'directional'
-                      AND so.metric_name = 'cost_adjusted_signed_return'
-                      AND so.metric_value IS NOT NULL
-                    GROUP BY ms.signal_id, ms.ticker, ms.signal_type, ms.detected_at
-                    ORDER BY ms.detected_at ASC
-                    LIMIT 200
-                    """,
-                    (max(1, min(90, int(days))),),
-                )
-                for ticker, sig_type, best_bps in cur.fetchall():
-                    if best_bps is None:
-                        continue
-                    rows.append(
-                        SignalTradeOutcome(
-                            ticker=str(ticker),
-                            signal_type=str(sig_type),
-                            return_pct=float(best_bps) / 100.0,
-                        )
+            from psycopg import connect
+            from tinvest_signal_engine.config import RuntimeSettings
+
+            settings = RuntimeSettings.from_env(service_name="delivery_worker")
+            conn = connect(
+                host=settings.postgres_host,
+                port=settings.postgres_port,
+                dbname=settings.postgres_database,
+                user=settings.postgres_username,
+                password=settings.postgres_password,
+                connect_timeout=4,
+            )
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        SELECT ms.ticker, ms.signal_type, max(so.metric_value) AS best_bps
+                        FROM market_signals ms
+                        JOIN signal_outcomes so ON so.signal_id = ms.signal_id
+                        JOIN delivery_outbox d ON d.signal_id = ms.signal_id AND d.status = 'delivered'
+                        WHERE ms.detected_at >= now() - (%s * INTERVAL '1 day')
+                          AND so.status = 'ready'
+                          AND so.expectation_family = 'directional'
+                          AND so.metric_name = 'cost_adjusted_signed_return'
+                          AND so.metric_value IS NOT NULL
+                        GROUP BY ms.signal_id, ms.ticker, ms.signal_type, ms.detected_at
+                        ORDER BY ms.detected_at ASC
+                        LIMIT 200
+                        """,
+                        (win_days,),
                     )
-        finally:
-            conn.close()
-    except Exception:
-        pass
+                    for ticker, sig_type, best_bps in cur.fetchall():
+                        if best_bps is None:
+                            continue
+                        rows.append(
+                            SignalTradeOutcome(
+                                ticker=str(ticker),
+                                signal_type=str(sig_type),
+                                return_pct=float(best_bps) / 100.0,
+                            )
+                        )
+            finally:
+                conn.close()
+        except Exception:
+            pass
 
     if len(rows) < 2:
         return None
-    eq = simulate_whatif_equity(rows, initial_capital_rub=amount_rub, days=days)
+    eq = simulate_whatif_equity(rows, initial_capital_rub=amount_rub, days=win_days)
     png = render_equity_curve_png(eq)
     end_val = eq.values[-1]
     ret = ((end_val - amount_rub) / amount_rub) * 100.0 if amount_rub > 0 else 0.0
@@ -650,7 +662,7 @@ def fetch_recent_delivered_signals(*, limit: int = 5, ticker: str | None = None)
                 if not rows:
                     return []
                 sig_ids = [r[0] for r in rows]
-                outcomes_map: dict[Any, float] = {}
+                outcomes_map: dict[str, float] = {}
                 cur.execute(
                     """
                     SELECT signal_id, max(metric_value) AS best_bps
@@ -666,7 +678,13 @@ def fetch_recent_delivered_signals(*, limit: int = 5, ticker: str | None = None)
                 )
                 for sid, best_bps in cur.fetchall():
                     if best_bps is not None:
-                        outcomes_map[sid] = float(best_bps) / 100.0
+                        outcomes_map[str(sid)] = float(best_bps) / 100.0
+                try:
+                    for obs in _load_channel_perf_observations(days=7):
+                        if obs.signal_id:
+                            outcomes_map[str(obs.signal_id)] = float(obs.best_return_pct)
+                except Exception:
+                    pass
                 out: list[RecentDeliveredSignal] = []
                 for sid, tkr, sig_type, direction, delta_obi_raw, summary_ru, delivered_at in rows:
                     ts_lbl = ""
@@ -694,7 +712,7 @@ def fetch_recent_delivered_signals(*, limit: int = 5, ticker: str | None = None)
                             signal_type=str(sig_type or ""),
                             direction=inferred_dir,
                             delivered_at_msk=ts_lbl,
-                            best_return_pct=outcomes_map.get(sid),
+                            best_return_pct=outcomes_map.get(str(sid)),
                             summary=str(summary_ru or "")[:120],
                         )
                     )

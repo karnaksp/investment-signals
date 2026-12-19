@@ -543,7 +543,8 @@ def render_equity_curve_png(data: EquityCurveData) -> bytes:
             gy = py0 + (i / 3) * (py1 - py0)
             gv = vmax - (i / 3) * span
             draw.line([(px0, gy), (px1, gy)], fill=_GRID, width=2)
-            lbl = f"{gv:,.0f}{data.unit}".replace(",", " ")
+            unit_txt = " ₽" if data.unit == "₽" else data.unit
+            lbl = f"{gv:,.0f}{unit_txt}".replace(",", " ")
             draw.text((px1 + 12, gy - 9), lbl, font=f_axis, fill=_SUBTLE)
 
         if vmin <= vals[0] <= vmax:

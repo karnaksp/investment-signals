@@ -1584,3 +1584,22 @@ def test_stage223_atr_and_dividend_ruble_decimals() -> None:
     assert div is not None
     div_png = render_dividend_card_png(div, updated_label="19:57 МСК")
     assert div_png.startswith(PNG_MAGIC) and len(div_png) > 5000
+
+
+def test_stage227_228_whatif_uses_shared_channel_perf_observations(monkeypatch) -> None:
+    from datetime import datetime, timezone
+    from tinvest_signal_engine.domain.channel_performance import SignalOutcomeObservation
+    from tinvest_signal_engine.services import visual_card_service as vcs
+
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    fake_obs = [
+        SignalOutcomeObservation(f"s{i}", "SBER", "SBER_TQBR", "price_jump", "long", now, 270.0, 0.8 if i % 4 else -0.2, 300)
+        for i in range(16)
+    ]
+    monkeypatch.setattr(vcs, "_load_channel_perf_observations", lambda *, days=14: fake_obs)
+    res = vcs.build_whatif_card(amount_rub=300_000.0, days=14)
+    assert res is not None
+    png, cap, kb = res
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert "16 сигналов" in cap
+    assert kb is not None
