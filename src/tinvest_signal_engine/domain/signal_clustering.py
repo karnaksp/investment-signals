@@ -49,6 +49,27 @@ class ClusterAnnotation:
     badge_ru: str
 
 
+def _normalize_direction(direction: str) -> str:
+    d = (direction or "neutral").lower().strip()
+    if (
+        d in {"long", "up", "buy", "вверх"}
+        or d.endswith("_long")
+        or d.endswith("_up")
+        or "sweep_low" in d
+        or "bear_trap" in d
+    ):
+        return "long"
+    if (
+        d in {"short", "down", "sell", "вниз"}
+        or d.endswith("_short")
+        or d.endswith("_down")
+        or "sweep_high" in d
+        or "bull_trap" in d
+    ):
+        return "short"
+    return d or "neutral"
+
+
 class SignalClusterTracker:
     """Tracks recent signals per correlated group within a rolling window (default 60s)."""
 
@@ -67,7 +88,7 @@ class SignalClusterTracker:
         group = resolve_correlation_group(t_norm)
         if group is None:
             return None
-        dir_key = (direction or "neutral").lower().strip()
+        dir_key = _normalize_direction(direction)
         ts = at.timestamp()
         key = (group, dir_key)
         prev = self._active.get(key)

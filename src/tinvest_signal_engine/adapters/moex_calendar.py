@@ -37,6 +37,19 @@ def _first_business_day(year: int, month: int) -> date:
     return dt
 
 
+def _quarterly_forts_expiration_date(year: int, month: int) -> date | None:
+    """Return 3rd Thursday of Mar/Jun/Sep/Dec, shifted past weekends/MOEX holidays."""
+    if month not in {3, 6, 9, 12}:
+        return None
+    for day in range(15, 22):
+        dt = date(year, month, day)
+        if dt.weekday() == 3:
+            while dt.weekday() >= 5 or dt in MOEX_HOLIDAY_DATES:
+                dt += timedelta(days=1)
+            return dt
+    return None
+
+
 class MoexCalendarAdapter(MoexCalendarProviderPort):
     """Combines official Russian schedule rules with live MOEX ISS expirations/dividends."""
 
@@ -52,6 +65,7 @@ class MoexCalendarAdapter(MoexCalendarProviderPort):
         self._cache_ttl = cache_ttl_seconds
         self._client = client or httpx.Client(timeout=timeout_seconds, follow_redirects=True)
         self._cached_at: float = 0.0
+        self._cached_day: date | None = None
         self._cached_events: tuple[CalendarEvent, ...] = ()
 
     def close(self) -> None:
@@ -62,10 +76,14 @@ class MoexCalendarAdapter(MoexCalendarProviderPort):
 
     def fetch_events(self, *, at: datetime) -> tuple[CalendarEvent, ...]:
         now_mono = time.monotonic()
-        if self._cached_events and (now_mono - self._cached_at) < self._cache_ttl:
+        today = at.astimezone(_MSK).date()
+        if (
+            self._cached_events
+            and self._cached_day == today
+            and (now_mono - self._cached_at) < self._cache_ttl
+        ):
             return self._cached_events
 
-        today = at.astimezone(_MSK).date()
         horizon_end = today + timedelta(days=14)
         events: list[CalendarEvent] = []
 
@@ -117,18 +135,8 @@ class MoexCalendarAdapter(MoexCalendarProviderPort):
                         importance="HIGH",
                     )
                 )
-            if d.month in {3, 6, 9, 12} and d.weekday() == 3 and 15 <= d.day <= 21:
-                events.append(
-                    CalendarEvent(
-                        event_date=d.isoformat(),
-                        time_msk="14:00",
-                        category="EXPIRATION",
-                        title_ru="Квартальная экспирация фьючерсов FORTS (Si, Eu, RI, MX, акции)",
-                        importance="HIGH",
-                    )
-                )
 
-        # Weekend-safe monthly tax peak & FORTS Brent expiration for months in horizon
+        # Weekend-safe monthly tax peak, Brent & quarterly FORTS expirations for months in horizon
         seen_months: set[tuple[int, int]] = set()
         for offset in range(0, 15):
             d = today + timedelta(days=offset)
@@ -158,6 +166,17 @@ class MoexCalendarAdapter(MoexCalendarProviderPort):
                         importance="MEDIUM",
                     )
                 )
+            exp_q = _quarterly_forts_expiration_date(d.year, d.month)
+            if exp_q is not None and today <= exp_q <= horizon_end:
+                events.append(
+                    CalendarEvent(
+                        event_date=exp_q.isoformat(),
+                        time_msk="14:00",
+                        category="EXPIRATION",
+                        title_ru="Квартальная экспирация фьючерсов FORTS (Si, Eu, RI, MX, акции)",
+                        importance="HIGH",
+                    )
+                )
 
         # 3. Live MOEX ISS dividends (best-effort, graceful fallback)
         events.extend(self._fetch_moex_dividends(today, horizon_end))
@@ -171,6 +190,7 @@ class MoexCalendarAdapter(MoexCalendarProviderPort):
             key=lambda e: (e.event_date, e.time_msk or "99:99", e.title_ru),
         )
         self._cached_events = tuple(sorted_events)
+        self._cached_day = today
         self._cached_at = now_mono
         return self._cached_events
 

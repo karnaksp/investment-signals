@@ -137,6 +137,8 @@ ENTITY_TICKER_KEYWORDS: dict[str, tuple[str, ...]] = {
     "ETLN": ("группа эталон", "эталон групп", "etln"),
     "SGZH": ("сегежа", "segezha", "sgzh"),
     "RNFT": ("русснефт", "rnft"),
+    "SIBN": ("газпром нефт", "газпромнефт", "sibn"),
+    "MTLR": ("мечел", "mtlr"),
     "AKRN": ("акрон", "akrn"),
     "ENPG": ("эн+ груп", "en+ group", "enpg"),
     "RENI": ("ренессанс страхован", "reni"),
@@ -447,6 +449,19 @@ _NEWS_TAG_SYNONYMS: dict[str, tuple[str, ...]] = {
     "NV": ("NVTK",),
     "PL": ("PLZL",),
     "TCSG": ("T",),
+    "FIVE": ("X5",),
+    "HHRU": ("HEAD",),
+    "MM": ("IMOEX", "MOEX"),
+    "IMOEXF": ("IMOEX", "MOEX"),
+    "USDRUBF": ("SI",),
+    "CNYRUBF": ("CR",),
+    "EURRUBF": ("EU",),
+    "GLDRUBF": ("GD", "GL"),
+    "SBERP": ("SBER",),
+    "TATNP": ("TATN",),
+    "SNGSP": ("SNGS",),
+    "RTKMP": ("RTKM",),
+    "MTLRP": ("MTLR",),
 }
 
 
@@ -659,10 +674,7 @@ def is_news_relevant_deterministic(ticker: str, title: str, summary: str = "") -
     cluster = classify_news_item(title=title, summary=summary)
     if cluster.category == NewsEventCategory.NOISE or cluster.impact_score < 45:
         return False
-    clean_t = ticker.upper().strip()
-    if clean_t in cluster.tickers:
-        return True
-    if len(clean_t) >= 4 and clean_t[:2] in cluster.tickers:
+    if cluster.tickers and cluster_matches_ticker(cluster.tickers, ticker):
         return True
     if cluster.category in {
         NewsEventCategory.CBR_RATE_FX,
@@ -671,6 +683,10 @@ def is_news_relevant_deterministic(ticker: str, title: str, summary: str = "") -
     } and cluster.impact_score >= 70:
         return True
     return False
+
+
+def _fmt_pct_2(val: float) -> str:
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
 
 
 def build_deterministic_signal_analysis(
@@ -692,13 +708,15 @@ def build_deterministic_signal_analysis(
 
     flow_parts: list[str] = []
     if context.price_change_pct is not None:
-        flow_parts.append(f"импульс {context.price_change_pct:+.2f}%")
+        flow_parts.append(f"импульс {_fmt_pct_2(context.price_change_pct)}")
     if context.volume_ratio is not None:
         flow_parts.append(f"объём {context.volume_ratio:.1f}x")
     if context.signed_delta_lots is not None:
-        flow_parts.append(f"дельта {context.signed_delta_lots:+.0f}")
+        dl = context.signed_delta_lots
+        flow_parts.append(f"дельта {'0' if abs(dl) < 0.5 else f'{dl:+.0f}'}")
     if context.orderbook_imbalance is not None:
-        flow_parts.append(f"OBI {context.orderbook_imbalance:+.2f}")
+        obi = context.orderbook_imbalance
+        flow_parts.append(f"OBI {'0.00' if abs(obi) < 0.005 else f'{obi:+.2f}'}")
 
     catalyst = (
         context.news_items[0].title
