@@ -1219,40 +1219,64 @@ def _handle_callback_query(
     if action.kind == "sig":
         ticker = action.arg1 if action.action != "paper" else action.arg2
         if action.action == "pivot" and ticker:
-            from tinvest_signal_engine.services.visual_card_service import build_pivot_levels_html
+            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+            from tinvest_signal_engine.services.visual_card_service import (
+                build_pivot_levels_card,
+                build_pivot_levels_html,
+            )
 
             answer_callback_query(client, token, cb_id, text=f"Пивот {ticker}…")
-            pv_txt, _ = build_pivot_levels_html(ticker)
-            send_command_reply(
-                client,
-                f"https://api.telegram.org/bot{token}/sendMessage",
-                {
-                    "chat_id": chat_id,
-                    "text": pv_txt,
-                    "parse_mode": "HTML",
-                    "disable_web_page_preview": True,
-                    "reply_to_message_id": msg_id,
-                    **({"message_thread_id": thread_id} if thread_id is not None else {}),
-                },
-            )
+            pv_card = build_pivot_levels_card(ticker)
+            if pv_card is not None:
+                pv_png, pv_cap, pv_kb = pv_card
+                send_photo_bytes(
+                    client, token, chat_id=chat_id, png_bytes=pv_png, caption=pv_cap,
+                    reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=pv_kb,
+                )
+            else:
+                pv_txt, _ = build_pivot_levels_html(ticker)
+                send_command_reply(
+                    client,
+                    f"https://api.telegram.org/bot{token}/sendMessage",
+                    {
+                        "chat_id": chat_id,
+                        "text": pv_txt,
+                        "parse_mode": "HTML",
+                        "disable_web_page_preview": True,
+                        "reply_to_message_id": msg_id,
+                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                    },
+                )
             return
         if action.action == "atr" and ticker:
-            from tinvest_signal_engine.services.visual_card_service import build_atr_stop_plan_html
+            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+            from tinvest_signal_engine.services.visual_card_service import (
+                build_atr_stop_plan_card,
+                build_atr_stop_plan_html,
+            )
 
             answer_callback_query(client, token, cb_id, text=f"ATR-стоп {ticker}…")
-            atr_txt, _ = build_atr_stop_plan_html(ticker, multiplier=1.5)
-            send_command_reply(
-                client,
-                f"https://api.telegram.org/bot{token}/sendMessage",
-                {
-                    "chat_id": chat_id,
-                    "text": atr_txt,
-                    "parse_mode": "HTML",
-                    "disable_web_page_preview": True,
-                    "reply_to_message_id": msg_id,
-                    **({"message_thread_id": thread_id} if thread_id is not None else {}),
-                },
-            )
+            atr_card = build_atr_stop_plan_card(ticker, multiplier=1.5)
+            if atr_card is not None:
+                atr_png, atr_cap, atr_kb = atr_card
+                send_photo_bytes(
+                    client, token, chat_id=chat_id, png_bytes=atr_png, caption=atr_cap,
+                    reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=atr_kb,
+                )
+            else:
+                atr_txt, _ = build_atr_stop_plan_html(ticker, multiplier=1.5)
+                send_command_reply(
+                    client,
+                    f"https://api.telegram.org/bot{token}/sendMessage",
+                    {
+                        "chat_id": chat_id,
+                        "text": atr_txt,
+                        "parse_mode": "HTML",
+                        "disable_web_page_preview": True,
+                        "reply_to_message_id": msg_id,
+                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                    },
+                )
             return
         if action.action == "paper" and ticker:
             import json as _json
@@ -1845,9 +1869,13 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/atr":
+                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.domain.atr_stops import format_atr_usage_html
                         from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
-                        from tinvest_signal_engine.services.visual_card_service import build_atr_stop_plan_html
+                        from tinvest_signal_engine.services.visual_card_service import (
+                            build_atr_stop_plan_card,
+                            build_atr_stop_plan_html,
+                        )
 
                         atr_tokens = text.split()[1:]
                         if not atr_tokens:
@@ -1859,6 +1887,14 @@ def run_telegram_listener(
                                     atr_mult = float(atr_tokens[1].replace(",", ".").replace("x", "").replace("×", ""))
                                 except ValueError:
                                     atr_mult = 1.5
+                            atr_card = build_atr_stop_plan_card(atr_tokens[0], multiplier=atr_mult)
+                            if atr_card is not None:
+                                atr_png, atr_cap, atr_kb = atr_card
+                                send_photo_bytes(
+                                    client, token, chat_id=chat_id, png_bytes=atr_png, caption=atr_cap,
+                                    reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=atr_kb,
+                                )
+                                continue
                             atr_html, atr_resolved = build_atr_stop_plan_html(atr_tokens[0], multiplier=atr_mult)
                         atr_payload: dict[str, Any] = {
                             "chat_id": chat_id,
@@ -1876,14 +1912,26 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/pivot":
+                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.domain.pivot_levels import format_pivot_usage_html
                         from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
-                        from tinvest_signal_engine.services.visual_card_service import build_pivot_levels_html
+                        from tinvest_signal_engine.services.visual_card_service import (
+                            build_pivot_levels_card,
+                            build_pivot_levels_html,
+                        )
 
                         pv_tokens = text.split()[1:]
                         if not pv_tokens:
                             pv_html, pv_resolved = format_pivot_usage_html(), ""
                         else:
+                            pv_card = build_pivot_levels_card(pv_tokens[0])
+                            if pv_card is not None:
+                                pv_png, pv_cap, pv_kb = pv_card
+                                send_photo_bytes(
+                                    client, token, chat_id=chat_id, png_bytes=pv_png, caption=pv_cap,
+                                    reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=pv_kb,
+                                )
+                                continue
                             pv_html, pv_resolved = build_pivot_levels_html(pv_tokens[0])
                         pv_payload: dict[str, Any] = {
                             "chat_id": chat_id,

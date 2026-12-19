@@ -2372,3 +2372,111 @@ def build_cbr_benchmark_card(
         ("☰ Меню", "nav:menu"),
     ])
     return png, caption, kb
+
+
+def build_pivot_levels_card(ticker: str) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech Pivot Points ladder PNG card for /pivot and sig:pivot:*."""
+    from tinvest_signal_engine.adapters.visual_cards import render_pivot_levels_png
+    from tinvest_signal_engine.domain.pivot_levels import _fmt_price, compute_pivot_levels
+    from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
+
+    clean = (ticker or "").upper().split("_")[0].strip()
+    if not clean:
+        return None
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    prices = _load_dict(rc, "market:moex:prices")
+    levels = _load_dict(rc, "market:moex:levels")
+    resolved_p, p_row = _find_moex_entry(prices, clean)
+    resolved_l, l_row = _find_moex_entry(levels, clean)
+    if not l_row:
+        return None
+    resolved = resolved_l or resolved_p or clean
+    try:
+        pdh = float(l_row["pdh"])
+        pdl = float(l_row["pdl"])
+        prev_close = float(l_row.get("prev_close") or l_row.get("last") or 0.0)
+        last_price = float((p_row or {}).get("last") or l_row.get("last") or prev_close)
+        res = compute_pivot_levels(
+            resolved,
+            pdh=pdh,
+            pdl=pdl,
+            prev_close=prev_close,
+            last_price=last_price,
+        )
+    except Exception:
+        return None
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_pivot_levels_png(res, updated_label=now_msk)
+    caption = (
+        f"📐 <b>Уровни Пивот · {res.ticker}</b> · цена <code>{_fmt_price(res.last_price)}</code> · "
+        f"Pivot <code>{_fmt_price(res.pivot)}</code> ({res.dist_to_pivot_pct:+.2f}%) · {res.zone_label_ru}"
+    )
+    return png, caption, build_signal_action_keyboard(res.ticker)
+
+
+def build_atr_stop_plan_card(
+    ticker: str,
+    *,
+    multiplier: float = 1.5,
+) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech dual-column ATR stop & 2R/3R target planner PNG (/atr, sig:atr:*)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_atr_plan_png
+    from tinvest_signal_engine.domain.atr_stops import _fmt_price, compute_atr_stop_plan
+    from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
+
+    clean = (ticker or "").upper().split("_")[0].strip()
+    if not clean:
+        return None
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    prices = _load_dict(rc, "market:moex:prices")
+    levels = _load_dict(rc, "market:moex:levels")
+    resolved_p, p_row = _find_moex_entry(prices, clean)
+    resolved_l, l_row = _find_moex_entry(levels, clean)
+    resolved = resolved_l or resolved_p or clean
+
+    last_price = 0.0
+    for src in (p_row, l_row):
+        if src and src.get("last") is not None:
+            try:
+                val = float(src["last"])
+                if val > 0:
+                    last_price = val
+                    break
+            except (TypeError, ValueError):
+                pass
+    if last_price <= 0:
+        return None
+
+    ranges: list[float] = []
+    if l_row and l_row.get("pdh") is not None and l_row.get("pdl") is not None:
+        try:
+            r = float(l_row["pdh"]) - float(l_row["pdl"])
+            if r > 0:
+                ranges.append(r)
+        except (TypeError, ValueError):
+            pass
+    if not ranges:
+        return None
+
+    try:
+        plan = compute_atr_stop_plan(
+            resolved,
+            last_price,
+            ranges,
+            multiplier=multiplier,
+            source_note="по диапазону PDH–PDL вчера",
+        )
+    except ValueError:
+        return None
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_atr_plan_png(plan, updated_label=now_msk)
+    caption = (
+        f"🛡 <b>ATR-план стопа · {plan.ticker}</b> · ATR {plan.atr_pct:.2f}% · "
+        f"стоп {plan.multiplier:g}× = <b>{plan.stop_distance_pct:.2f}%</b> · "
+        f"Лонг стоп <code>{_fmt_price(plan.long_stop)}</code> / Шорт стоп <code>{_fmt_price(plan.short_stop)}</code>"
+    )
+    return png, caption, build_signal_action_keyboard(plan.ticker)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tinvest_signal_engine.adapters.visual_cards import (
+    render_atr_plan_png,
     render_basis_card_png,
     render_breadth_card_png,
     render_breakout_radar_png,
@@ -22,6 +23,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_movers_chart_png,
     render_pairs_card_png,
     render_parity_chart_png,
+    render_pivot_levels_png,
     render_sector_bars_png,
     render_shadow_lab_png,
     render_signal_stats_png,
@@ -669,3 +671,27 @@ def test_render_cbr_benchmark_png() -> None:
     neg = compute_cbr_benchmark(16.0, target_yield_pct=10.0)
     png_neg = render_cbr_benchmark_png(neg, updated_label="16:50 МСК")
     assert png_neg.startswith(PNG_MAGIC) and len(png_neg) > 5000
+
+
+def test_render_pivot_levels_png() -> None:
+    from tinvest_signal_engine.domain.pivot_levels import compute_pivot_levels
+
+    below = compute_pivot_levels("SBER", pdh=274.0, pdl=269.3, prev_close=271.6, last_price=270.26)
+    png_below = render_pivot_levels_png(below, updated_label="16:55 МСК")
+    assert png_below.startswith(PNG_MAGIC) and len(png_below) > 5000
+
+    above = compute_pivot_levels("GDH7", pdh=2750.0, pdl=2710.0, prev_close=2735.0, last_price=2762.0)
+    png_above = render_pivot_levels_png(above, updated_label="16:55 МСК")
+    assert png_above.startswith(PNG_MAGIC) and len(png_above) > 5000
+
+
+def test_render_atr_plan_png() -> None:
+    from tinvest_signal_engine.domain.atr_stops import compute_atr_stop_plan
+
+    stock = compute_atr_stop_plan("SBER", 270.26, [4.69], multiplier=1.5, source_note="по диапазону PDH–PDL вчера")
+    png_stock = render_atr_plan_png(stock, updated_label="16:55 МСК")
+    assert png_stock.startswith(PNG_MAGIC) and len(png_stock) > 5000
+
+    fut = compute_atr_stop_plan("GDH7", 2762.0, [40.0], multiplier=2.0, source_note="по диапазону PDH–PDL вчера")
+    png_fut = render_atr_plan_png(fut, updated_label="16:55 МСК")
+    assert png_fut.startswith(PNG_MAGIC) and len(png_fut) > 5000
