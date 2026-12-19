@@ -1565,3 +1565,22 @@ def test_stage215_216_types_ordering_hours_margin_and_14d_calendar() -> None:
     assert ("2026-12-28", "Пик налогового периода (продажи валюты экспортёрами)") in titles
     assert ("2026-12-30", "Аукционы ОФЗ Минфина РФ") in titles
     assert ("2027-01-01", "Экспирация месячного фьючерса Brent (BR / BM)") in titles
+
+
+def test_stage223_atr_and_dividend_ruble_decimals() -> None:
+    from tinvest_signal_engine.adapters.visual_cards import (
+        render_atr_plan_png,
+        render_dividend_card_png,
+    )
+    from tinvest_signal_engine.domain.atr_stops import compute_atr_stop_plan
+    from tinvest_signal_engine.domain.dividend_calculator import compute_dividend_math
+
+    plan = compute_atr_stop_plan("SBER", 270.33, [4.69], multiplier=1.5, source_note="test")
+    assert plan is not None
+    atr_png = render_atr_plan_png(plan, updated_label="19:57 МСК")
+    assert atr_png.startswith(PNG_MAGIC) and len(atr_png) > 5000
+
+    div = compute_dividend_math(price=270.33, div_rub=33.3, qty=100, label="SBER")
+    assert div is not None
+    div_png = render_dividend_card_png(div, updated_label="19:57 МСК")
+    assert div_png.startswith(PNG_MAGIC) and len(div_png) > 5000

@@ -4332,6 +4332,8 @@ def render_atr_plan_png(
     def _fmt_p(val: float) -> str:
         if abs(val) >= 100:
             return f"{val:,.2f}".replace(",", " ")
+        if abs(val) >= 1.0:
+            return f"{val:.2f}"
         return f"{val:.4f}".rstrip("0").rstrip(".")
 
     ticker = str(plan.ticker)
@@ -5275,7 +5277,7 @@ def render_dividend_card_png(
     def _fmt_p(val: float) -> str:
         if abs(val) >= 1000:
             return f"{val:,.1f}".replace(",", " ")
-        if abs(val) >= 10:
+        if abs(val) >= 1.0:
             return f"{val:.2f}"
         return f"{val:.4f}"
 
