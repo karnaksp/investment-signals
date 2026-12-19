@@ -378,6 +378,9 @@ def render_moex_heatmap_png(heatmap: SectorHeatmapData) -> bytes:
     )
     draw.text((40, 86), summary, font=f_sub, fill=_MUTED)
 
+    def _fmt_pct_1(val: float) -> str:
+        return "0.0%" if abs(val) < 0.05 else f"{val:+.1f}%"
+
     y = 130
     for sector_name, tiles in heatmap.sectors:
         _draw_shadow_card(img, (40, y, w - 40, y + row_h - 18), radius=22)
@@ -398,7 +401,7 @@ def render_moex_heatmap_png(heatmap: SectorHeatmapData) -> bytes:
             lbl = tile.ticker[:7]
             lw = draw.textlength(lbl, font=f_tile)
             draw.text((tx + (tw - lw) / 2, ty + 6), lbl, font=f_tile, fill=txt_col)
-            p_str = f"{tile.change_pct:+.1f}%"
+            p_str = _fmt_pct_1(tile.change_pct)
             pw = draw.textlength(p_str, font=f_pct)
             draw.text((tx + (tw - pw) / 2, ty + 31), p_str, font=f_pct, fill=pct_col)
             tx += tw + gap
@@ -406,8 +409,8 @@ def render_moex_heatmap_png(heatmap: SectorHeatmapData) -> bytes:
 
     _draw_shadow_card(img, (40, y + 4, w - 40, h - 28), radius=22)
     draw = ImageDraw.Draw(img)
-    gain_txt = "   ".join(f"{t.ticker} {t.change_pct:+.1f}%" for t in heatmap.top_gainers) or "—"
-    lose_txt = "   ".join(f"{t.ticker} {t.change_pct:+.1f}%" for t in heatmap.top_losers) or "—"
+    gain_txt = "   ".join(f"{t.ticker} {_fmt_pct_1(t.change_pct)}" for t in heatmap.top_gainers) or "—"
+    lose_txt = "   ".join(f"{t.ticker} {_fmt_pct_1(t.change_pct)}" for t in heatmap.top_losers) or "—"
     draw.text((66, y + 20), f"▲ Лидеры роста:   {gain_txt}", font=f_sub, fill=(*_GREEN_DARK, 255))
     draw.text((66, y + 52), f"▼ Лидеры падения:   {lose_txt}", font=f_sub, fill=(*_RED_DARK, 255))
 

@@ -6,6 +6,8 @@ from dataclasses import dataclass
 import html
 from typing import Mapping
 
+from tinvest_signal_engine.domain.futures_expiration import filter_front_month_forts_prices
+
 
 @dataclass(frozen=True, slots=True)
 class BreakoutItem:
@@ -57,6 +59,8 @@ def scan_moex_volatility(
     top_n: int = 5,
 ) -> VolatilityScanSnapshot:
     """Scan live Redis prices & PDH/PDL levels for breakouts, wide ranges, and tight coils."""
+    moex_prices = filter_front_month_forts_prices(moex_prices or {})
+    moex_levels = filter_front_month_forts_prices(moex_levels or {})
     seen: set[str] = set()
     up: list[BreakoutItem] = []
     down: list[BreakoutItem] = []

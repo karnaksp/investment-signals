@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import html
 
+from tinvest_signal_engine.domain.futures_expiration import filter_front_month_forts_prices
+
 
 @dataclass(frozen=True, slots=True)
 class BreakoutItem:
@@ -44,6 +46,8 @@ def scan_pdh_pdl_breakouts(
     top_n: int = 5,
 ) -> BreakoutRadarScan:
     """Scan MOEX instruments for PDH/PDL breakouts and tight approaches."""
+    moex_prices = filter_front_month_forts_prices(moex_prices or {})
+    moex_levels = filter_front_month_forts_prices(moex_levels or {})
     price_by_base: dict[str, dict[str, object]] = {}
     for key, payload in (moex_prices or {}).items():
         if not isinstance(payload, dict):

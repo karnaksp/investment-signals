@@ -1177,6 +1177,8 @@ def build_breadth_summary_data(
 ) -> BreadthSummaryData | None:
     from statistics import median
 
+    moex_prices = filter_front_month_forts_prices(moex_prices or {})
+    moex_levels = filter_front_month_forts_prices(moex_levels or {})
     by_base_price: dict[str, dict[str, object]] = {}
     for key, payload in (moex_prices or {}).items():
         if not isinstance(payload, dict):
