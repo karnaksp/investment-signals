@@ -134,6 +134,7 @@ from tinvest_signal_engine.domain.telegram_callbacks import (
     build_chart_action_keyboard,
     build_compare_action_keyboard,
     build_compass_nav_keyboard,
+    build_curve_roots_keyboard,
     build_heatmap_sector_keyboard,
     build_main_menu_keyboard,
     build_notes_list_keyboard,
@@ -336,6 +337,7 @@ def test_all_inline_keyboards_round_trip_valid_callbacks() -> None:
         build_signals_quick_keyboard(["SBER", "GAZP", "LKOH"]),
         build_spread_action_keyboard("SBER", "SBERP", active_tf="3d"),
         build_notes_list_keyboard((TraderNote("ab123", "SBER", "19.12 15:55"),)),
+        build_curve_roots_keyboard(["CR", "SI", "MX", "BM"], active_root="CR"),
     ]
     for kb in keyboards:
         assert kb is not None

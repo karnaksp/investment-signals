@@ -319,13 +319,6 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
         )
 
         return format_volatility_scan_html(scan_moex_volatility(moex_prices, moex_levels))
-    if command == "/fx":
-        from tinvest_signal_engine.domain.fx_contour import (
-            compute_fx_contour_snapshot,
-            format_fx_contour_html,
-        )
-
-        return format_fx_contour_html(compute_fx_contour_snapshot(moex_prices, quotes))
     if command == "/cbr":
         from tinvest_signal_engine.domain.cbr_benchmark import (
             DEFAULT_CBR_KEY_RATE_PCT,
@@ -874,12 +867,25 @@ def _handle_callback_query(
                     text=st_txt, reply_markup=build_secondary_menu_keyboard(),
                 )
             return
-        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "breadth", "corr", "recap", "week", "parity", "events", "topspreads", "hours", "weekdays", "types"}:
+        if target == "curve":
+            from tinvest_signal_engine.services.visual_card_service import build_futures_curves_overview_with_kb
+
+            answer_callback_query(client, token, cb_id)
+            cv_txt, cv_kb = build_futures_curves_overview_with_kb()
+            if msg_id is not None:
+                edit_message_text(
+                    client, token, chat_id=chat_id, message_id=int(msg_id),
+                    text=cv_txt,
+                    reply_markup=cv_kb or build_secondary_menu_keyboard(),
+                )
+            return
+        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "breadth", "corr", "recap", "week", "parity", "fx", "events", "topspreads", "hours", "weekdays", "types"}:
             from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
             from tinvest_signal_engine.services.visual_card_service import (
                 build_breadth_card,
                 build_calendar_card,
                 build_correlation_matrix_card,
+                build_fx_contour_card,
                 build_heatmap_card,
                 build_hourly_stats_card,
                 build_market_pulse_card,
@@ -896,6 +902,8 @@ def _handle_callback_query(
             answer_callback_query(client, token, cb_id, text="Строю карточку…")
             if target == "heatmap":
                 card = build_heatmap_card()
+            elif target == "fx":
+                card = build_fx_contour_card()
             elif target == "breadth":
                 card = build_breadth_card()
             elif target == "types":
@@ -1141,9 +1149,60 @@ def _handle_callback_query(
             edit_message_text(client, token, chat_id=chat_id, message_id=int(msg_id), text=b_txt, reply_markup=b_kb)
         return
 
+    # Curve root-switcher buttons
+    if action.kind == "crv" and action.arg1:
+        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+        from tinvest_signal_engine.services.visual_card_service import build_futures_curve_card
+
+        answer_callback_query(client, token, cb_id, text=f"Строю кривую {action.arg1}…")
+        cv_card = build_futures_curve_card(action.arg1)
+        if cv_card is not None:
+            cv_png, cv_cap, cv_kb = cv_card
+            send_photo_bytes(
+                client, token, chat_id=chat_id, png_bytes=cv_png, caption=cv_cap,
+                reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=cv_kb,
+            )
+        return
+
     # 3. Signal quick-action buttons
     if action.kind == "sig":
         ticker = action.arg1 if action.action != "paper" else action.arg2
+        if action.action == "pivot" and ticker:
+            from tinvest_signal_engine.services.visual_card_service import build_pivot_levels_html
+
+            answer_callback_query(client, token, cb_id, text=f"Пивот {ticker}…")
+            pv_txt, _ = build_pivot_levels_html(ticker)
+            send_command_reply(
+                client,
+                f"https://api.telegram.org/bot{token}/sendMessage",
+                {
+                    "chat_id": chat_id,
+                    "text": pv_txt,
+                    "parse_mode": "HTML",
+                    "disable_web_page_preview": True,
+                    "reply_to_message_id": msg_id,
+                    **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                },
+            )
+            return
+        if action.action == "atr" and ticker:
+            from tinvest_signal_engine.services.visual_card_service import build_atr_stop_plan_html
+
+            answer_callback_query(client, token, cb_id, text=f"ATR-стоп {ticker}…")
+            atr_txt, _ = build_atr_stop_plan_html(ticker, multiplier=1.5)
+            send_command_reply(
+                client,
+                f"https://api.telegram.org/bot{token}/sendMessage",
+                {
+                    "chat_id": chat_id,
+                    "text": atr_txt,
+                    "parse_mode": "HTML",
+                    "disable_web_page_preview": True,
+                    "reply_to_message_id": msg_id,
+                    **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                },
+            )
+            return
         if action.action == "paper" and ticker:
             import json as _json
             from tinvest_signal_engine.adapters.redis_paper_trading import RedisPaperTradingStore
@@ -1440,13 +1499,14 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_breadth_card,
                             build_calendar_card,
                             build_compare_chart_card,
                             build_correlation_matrix_card,
+                            build_fx_contour_card,
                             build_heatmap_card,
                             build_hourly_stats_card,
                             build_market_pulse_card,
@@ -1464,7 +1524,9 @@ def run_telegram_listener(
                         )
 
                         card = None
-                        if zero_token_cmd == "/breadth":
+                        if zero_token_cmd == "/fx":
+                            card = build_fx_contour_card()
+                        elif zero_token_cmd == "/breadth":
                             card = build_breadth_card()
                         elif zero_token_cmd == "/types":
                             t_toks = text.split()[1:]
@@ -1748,22 +1810,26 @@ def run_telegram_listener(
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_futures_curve_card,
-                            build_futures_curves_overview_html,
+                            build_futures_curves_overview_with_kb,
                         )
 
                         cv_tokens = text.split()[1:]
                         if not cv_tokens:
+                            cv_txt, cv_kb = build_futures_curves_overview_with_kb()
+                            cv_payload: dict[str, Any] = {
+                                "chat_id": chat_id,
+                                "text": cv_txt,
+                                "parse_mode": "HTML",
+                                "disable_web_page_preview": True,
+                                "reply_to_message_id": msg_id,
+                                **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                            }
+                            if cv_kb is not None:
+                                cv_payload["reply_markup"] = cv_kb
                             send_command_reply(
                                 client,
                                 f"https://api.telegram.org/bot{token}/sendMessage",
-                                {
-                                    "chat_id": chat_id,
-                                    "text": build_futures_curves_overview_html(),
-                                    "parse_mode": "HTML",
-                                    "disable_web_page_preview": True,
-                                    "reply_to_message_id": msg_id,
-                                    **({"message_thread_id": thread_id} if thread_id is not None else {}),
-                                },
+                                cv_payload,
                             )
                             continue
                         cv_card = build_futures_curve_card(cv_tokens[0])

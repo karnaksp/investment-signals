@@ -6,6 +6,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_breadth_card_png,
     render_calendar_card_png,
     render_futures_curve_png,
+    render_fx_contour_png,
     render_compare_chart_png,
     render_correlation_matrix_png,
     render_equity_curve_png,
@@ -415,3 +416,22 @@ def test_render_futures_curve_png() -> None:
     for c in curves:
         png = render_futures_curve_png(c)
         assert png.startswith(PNG_MAGIC) and len(png) > 5000
+
+
+def test_render_fx_contour_png() -> None:
+    from tinvest_signal_engine.domain.fx_contour import compute_fx_contour_snapshot
+
+    snap = compute_fx_contour_snapshot(
+        {
+            "SIH7_SPBFUT": {"last": 84994.5},
+            "CRH7_SPBFUT": {"last": 12.6585},
+            "EUH7_SPBFUT": {"last": 91093.0},
+            "GLH7_SPBFUT": {"last": 10204.4},
+        },
+        [
+            {"symbol": "CNY=X", "price": 6.7034},
+            {"symbol": "GC=F", "price": 3677.9},
+        ],
+    )
+    png = render_fx_contour_png(snap, session_label="MAIN_SESSION", updated_label="16:25 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000

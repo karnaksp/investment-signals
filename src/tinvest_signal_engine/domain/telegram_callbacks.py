@@ -38,12 +38,16 @@ def parse_callback_data(raw: str | None) -> CallbackAction | None:
     if head == "nav" and len(parts) == 2:
         return CallbackAction(kind="nav", action=parts[1])
     if head == "sig":
-        if len(parts) == 3 and parts[1] in {"chart", "watch", "ask"}:
+        if len(parts) == 3 and parts[1] in {"chart", "watch", "ask", "pivot", "atr"}:
             return CallbackAction(kind="sig", action=parts[1], arg1=_clean_ticker(parts[2]))
         if len(parts) == 4 and parts[1] == "tf" and parts[2] in {"4h", "1d", "3d"}:
             return CallbackAction(kind="sig", action="tf", arg1=parts[2], arg2=_clean_ticker(parts[3]))
         if len(parts) == 4 and parts[1] == "paper" and parts[2] in {"long", "short"}:
             return CallbackAction(kind="sig", action="paper", arg1=parts[2], arg2=_clean_ticker(parts[3]))
+    if head == "crv" and len(parts) == 2:
+        r = _clean_ticker(parts[1])
+        if r:
+            return CallbackAction(kind="crv", action="show", arg1=r)
     if head == "sec" and len(parts) == 2 and parts[1] in {"fin", "oil", "met", "it", "fut"}:
         return CallbackAction(kind="sec", action=parts[1])
     if head == "cmp" and len(parts) == 5 and parts[1] == "tf" and parts[2] in {"4h", "1d", "3d"}:
@@ -138,12 +142,16 @@ def build_secondary_menu_keyboard() -> dict[str, object]:
                 _btn("⏳ Экспир.", "nav:exp"),
             ],
             [
+                _btn("📈 Кривые", "nav:curve"),
+                _btn("💵 FX РФ", "nav:fx"),
+                _btn("❤️ Статус", "nav:health"),
+            ],
+            [
                 _btn("🎮 Paper", "nav:paper"),
                 _btn("🧪 Стресс", "nav:stress"),
                 _btn("🎲 Квиз", "quiz:new"),
             ],
             [
-                _btn("❤️ Статус", "nav:health"),
                 _btn("⬅️ Рынок и графики", "nav:menu"),
             ],
         ]
@@ -190,9 +198,36 @@ def build_signal_action_keyboard(
                 _btn("★ Избр.", f"sig:watch:{t}"),
                 _btn("🔍 Разбор", f"sig:ask:{t}"),
                 _btn(paper_label, f"sig:paper:{paper_side}:{t}"),
-            ]
+            ],
+            [
+                _btn("📐 Пивот", f"sig:pivot:{t}"),
+                _btn("🛡 ATR-стоп", f"sig:atr:{t}"),
+            ],
         ]
     }
+
+
+def build_curve_roots_keyboard(
+    roots,
+    *,
+    active_root: str = "",
+) -> dict[str, object] | None:
+    """Compact 2-row inline switcher for MOEX FORTS term-structure roots (/curve)."""
+    priority = ("CR", "SI", "MX", "GL", "GD", "BM", "NG", "EU")
+    clean_set = {_clean_ticker(str(r)) for r in (roots or ()) if _clean_ticker(str(r))}
+    if not clean_set:
+        return None
+    ordered = [r for r in priority if r in clean_set]
+    ordered.extend(sorted(clean_set - set(ordered)))
+    selected = ordered[:8]
+    active = _clean_ticker(active_root)
+    rows: list[list[dict[str, str]]] = []
+    for i in range(0, len(selected), 4):
+        rows.append([
+            _btn(f"• {r}" if r == active else r, f"crv:{r}")
+            for r in selected[i : i + 4]
+        ])
+    return {"inline_keyboard": rows}
 
 
 def build_chart_action_keyboard(ticker: str, *, active_tf: str = "4h") -> dict[str, object] | None:

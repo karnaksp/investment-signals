@@ -1814,16 +1814,17 @@ def build_pivot_levels_html(ticker: str) -> tuple[str, str]:
     return format_pivot_levels_html(res), resolved
 
 
-def build_futures_curves_overview_html() -> str:
-    """Build instant HTML overview of all live MOEX FORTS term-structure curves."""
+def build_futures_curves_overview_with_kb() -> tuple[str, dict[str, object] | None]:
+    """Build instant HTML overview plus root-switcher keyboard for /curve."""
     from tinvest_signal_engine.domain.futures_curve_view import (
         build_futures_curves,
         format_futures_curves_overview_html,
     )
+    from tinvest_signal_engine.domain.telegram_callbacks import build_curve_roots_keyboard
 
     rc = build_redis_client()
     if rc is None:
-        return "Redis временно недоступен — повторите через минуту."
+        return "Redis временно недоступен — повторите через минуту.", None
     prices = _load_dict(rc, "market:moex:prices")
     regime = RedisMarketRegimeStore(rc).load_regime()
     now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
@@ -1832,7 +1833,14 @@ def build_futures_curves_overview_html() -> str:
         session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
         updated_label=now_msk,
     )
-    return format_futures_curves_overview_html(curves)
+    kb = build_curve_roots_keyboard([c.root for c in curves])
+    return format_futures_curves_overview_html(curves), kb
+
+
+def build_futures_curves_overview_html() -> str:
+    """Build instant HTML overview of all live MOEX FORTS term-structure curves."""
+    text, _ = build_futures_curves_overview_with_kb()
+    return text
 
 
 def build_futures_curve_card(root: str) -> tuple[bytes, str, dict[str, object] | None] | None:
@@ -1842,6 +1850,7 @@ def build_futures_curve_card(root: str) -> tuple[bytes, str, dict[str, object] |
         build_futures_curves,
         normalize_curve_root,
     )
+    from tinvest_signal_engine.domain.telegram_callbacks import build_curve_roots_keyboard
 
     target_root = normalize_curve_root(root)
     if not target_root:
@@ -1861,9 +1870,38 @@ def build_futures_curve_card(root: str) -> tuple[bytes, str, dict[str, object] |
     if match is None:
         return None
     png = render_futures_curve_png(match)
+    kb = build_curve_roots_keyboard([c.root for c in curves], active_root=match.root)
     caption = (
         f"<b>Кривая {match.title_ru}</b> · {match.structure_label_ru} · "
         f"{match.points[0].contract}→{match.points[-1].contract}: {match.total_curve_pct:+.2f}% · "
         f"carry {match.implied_annual_carry_pct:+.1f}%/год"
     )
-    return png, caption, None
+    return png, caption, kb
+
+
+def build_fx_contour_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build 1080x680 light fintech PNG card for /fx closed Russian FX contour."""
+    from tinvest_signal_engine.adapters.visual_cards import render_fx_contour_png
+    from tinvest_signal_engine.domain.fx_contour import compute_fx_contour_snapshot
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    prices = _load_dict(rc, "market:moex:prices")
+    rstore = RedisMarketRegimeStore(rc)
+    quotes = rstore.load_global_quotes()
+    regime = rstore.load_regime()
+    snap = compute_fx_contour_snapshot(prices, quotes)
+    if snap.si_usdrub is None and snap.cross_usdrub_via_cny is None and snap.gold_implied_usdrub is None:
+        return None
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    session_lbl = format_session_phase_ru(regime.session_phase.value) if regime else "MOEX"
+    png = render_fx_contour_png(snap, session_label=session_lbl, updated_label=now_msk)
+    parts = ["<b>Валютный паритет РФ (/fx)</b>"]
+    if snap.si_usdrub is not None:
+        parts.append(f"Si: {snap.si_usdrub:.2f} ₽")
+    if snap.cross_usdrub_via_cny is not None:
+        parts.append(f"CR×CNY: {snap.cross_usdrub_via_cny:.2f} ₽")
+    if snap.gold_implied_usdrub is not None:
+        parts.append(f"GL/Gold: {snap.gold_implied_usdrub:.2f} ₽")
+    return png, " · ".join(parts), None

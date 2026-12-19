@@ -2226,3 +2226,151 @@ def render_futures_curve_png(data) -> bytes:
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
+
+
+def render_fx_contour_png(
+    snap,
+    *,
+    session_label: str = "MOEX",
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech 1080x680 closed Russian-contour FX parity PNG."""
+    from PIL import Image, ImageDraw
+
+    w, h = 1080, 680
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_lbl = _load_font(19, bold=True)
+    f_note = _load_font(14)
+    f_val = _load_font(22, bold=True)
+    f_chip = _load_font(15, bold=True)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(28, bold=True)
+    f_kpi_sub = _load_font(15)
+
+    draw.text((40, 32), "Валютный паритет РФ · USD/RUB", font=f_title, fill=_INK)
+    badge_txt = updated_label or format_session_phase_ru(session_label)
+    pw = draw.textlength(badge_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+
+    phase_ru = format_session_phase_ru(session_label)
+    draw.text(
+        (40, 86),
+        f"Сравнение 3 якорей закрытого контура · {phase_ru}",
+        font=f_sub,
+        fill=_MUTED,
+    )
+
+    cx0, cy0, cx1, cy1 = 40, 130, w - 40, 514
+    _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
+    draw = ImageDraw.Draw(img)
+
+    anchors: list[tuple[str, str, float, tuple[int, int, int, int]]] = []
+    if snap.si_usdrub is not None:
+        anchors.append((
+            f"Прямой FORTS ({snap.si_contract or 'Si'})",
+            "Базовый ориентир",
+            float(snap.si_usdrub),
+            (37, 99, 235, 255),
+        ))
+    if snap.cross_usdrub_via_cny is not None:
+        cny_lbl = f"Кросс юаня (CR × {snap.global_usdcny:.4f})" if snap.global_usdcny else "Кросс юаня (CR × CNY)"
+        sp_txt = f"{snap.spread_si_vs_cny_pct:+.2f}% к Si" if snap.spread_si_vs_cny_pct is not None else ""
+        c_col = (5, 150, 105, 255) if (snap.spread_si_vs_cny_pct is not None and abs(snap.spread_si_vs_cny_pct) <= 0.8) else (217, 119, 6, 255)
+        anchors.append((cny_lbl, sp_txt, float(snap.cross_usdrub_via_cny), c_col))
+    if snap.gold_implied_usdrub is not None:
+        sp_g = f"{snap.spread_gold_vs_si_pct:+.2f}% к Si" if snap.spread_gold_vs_si_pct is not None else ""
+        if snap.spread_gold_vs_si_pct is not None and snap.spread_gold_vs_si_pct > 1.0:
+            g_col = (217, 119, 6, 255)
+        elif snap.spread_gold_vs_si_pct is not None and snap.spread_gold_vs_si_pct < -1.0:
+            g_col = (220, 38, 38, 255)
+        else:
+            g_col = (5, 150, 105, 255)
+        anchors.append((
+            f"Золотой курс ({snap.gl_contract or 'GL'} / COMEX)",
+            sp_g,
+            float(snap.gold_implied_usdrub),
+            g_col,
+        ))
+
+    if anchors:
+        vals = [v for _, _, v, _ in anchors]
+        lo = min(vals) * 0.985
+        hi = max(vals) * 1.015
+        if hi <= lo:
+            lo, hi = vals[0] - 1.0, vals[0] + 1.0
+        track_x0, track_x1 = 414, 838
+        track_w = track_x1 - track_x0
+        bar_h = 30
+        row_step = 86
+
+        for i, (lbl, note, val, col) in enumerate(anchors):
+            ry_mid = cy0 + 82 + i * row_step
+            if i > 0:
+                draw.line([(cx0 + 32, ry_mid - 43), (cx1 - 32, ry_mid - 43)], fill=(241, 245, 249, 255), width=2)
+            draw.text((cx0 + 34, ry_mid - 22), _clamp_text(draw, lbl, f_lbl, 330), font=f_lbl, fill=_INK)
+            if note:
+                draw.text((cx0 + 34, ry_mid + 6), note, font=f_note, fill=_MUTED)
+
+            draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=10, fill=(241, 245, 249, 255))
+            ratio = max(0.08, min(1.0, (val - lo) / (hi - lo)))
+            fw = max(14, int(track_w * ratio))
+            draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x0 + fw, ry_mid + bar_h // 2], radius=10, fill=col)
+
+            v_txt = f"{val:.2f} ₽"
+            draw.text((862, ry_mid - 14), v_txt, font=f_val, fill=_INK)
+
+    # Secondary quotes pills row inside main card footer
+    pills: list[str] = []
+    if snap.cr_cnyrub is not None:
+        pills.append(f"CNY/RUB ({snap.cr_contract or 'CR'}): {snap.cr_cnyrub:.4f} ₽")
+    if snap.eu_eurrub is not None:
+        pills.append(f"EUR/RUB ({snap.eu_contract or 'Eu'}): {snap.eu_eurrub:.2f} ₽")
+    if snap.global_gold_usd_oz is not None:
+        pills.append(f"COMEX Gold: ${snap.global_gold_usd_oz:,.1f}")
+    if pills:
+        px = cx0 + 34
+        py = cy1 - 66
+        draw.line([(cx0 + 32, py - 18), (cx1 - 32, py - 18)], fill=(226, 232, 240, 255), width=2)
+        for ptxt in pills:
+            ptw = draw.textlength(ptxt, font=f_chip)
+            pw_box = int(ptw) + 28
+            draw.rounded_rectangle([px, py, px + pw_box, py + 36], radius=12, fill=(241, 245, 249, 255))
+            draw.text((px + 14, py + 9), ptxt, font=f_chip, fill=(51, 65, 85, 255))
+            px += pw_box + 14
+
+    # Bottom 2 KPI cards
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    ky0, ky1 = 536, 650
+    cny_sp_txt = f"{snap.spread_si_vs_cny_pct:+.2f}%" if snap.spread_si_vs_cny_pct is not None else "—"
+    cny_sub = (
+        f"Si {snap.si_usdrub:.2f} ₽ vs кросс {snap.cross_usdrub_via_cny:.2f} ₽"
+        if (snap.si_usdrub is not None and snap.cross_usdrub_via_cny is not None)
+        else ""
+    )
+    cny_col = (*_GREEN_DARK, 255) if (snap.spread_si_vs_cny_pct is not None and abs(snap.spread_si_vs_cny_pct) <= 0.8) else (180, 83, 9, 255)
+
+    g_sp_txt = f"{snap.spread_gold_vs_si_pct:+.2f}%" if snap.spread_gold_vs_si_pct is not None else "—"
+    g_col = (180, 83, 9, 255) if (snap.spread_gold_vs_si_pct is not None and snap.spread_gold_vs_si_pct > 1.0) else ((*_RED_DARK, 255) if (snap.spread_gold_vs_si_pct is not None and snap.spread_gold_vs_si_pct < -1.0) else (*_GREEN_DARK, 255))
+
+    kpis = (
+        ("Спред Si к юаню (CR×CNY)", cny_sp_txt, cny_sub, cny_col),
+        ("Золотая премия (GL к Si)", g_sp_txt, snap.verdict_ru, g_col),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)
