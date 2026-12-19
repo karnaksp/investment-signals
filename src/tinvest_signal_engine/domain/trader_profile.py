@@ -7,7 +7,10 @@ from datetime import datetime, timezone
 import html
 from typing import Mapping
 
-from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
+from tinvest_signal_engine.domain.futures_expiration import (
+    lookup_moex_record,
+    tickers_refer_to_same_instrument,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +75,8 @@ def _match_ticker(profile_ticker: str, signal_ticker: str) -> bool:
         return True
     # Match futures prefix (e.g. GD matches GDH7, Si matches SiH7)
     if len(pt) == 2 and st.startswith(pt) and len(st) >= 4:
+        return True
+    if tickers_refer_to_same_instrument(pt, st):
         return True
     return False
 
@@ -215,17 +220,30 @@ def apply_pos_command(
     action = tokens[0].lower()
     if action in {"close", "del", "rm", "закрыть"} and len(tokens) >= 2:
         target = tokens[1].upper()
-        remaining = tuple(p for p in profile.positions if p.ticker != target)
-        if len(remaining) == len(profile.positions):
+        matched_pos = next((p for p in profile.positions if p.ticker == target), None)
+        if matched_pos is None:
+            hit = lookup_moex_record(target, prices)
+            if hit:
+                canon = hit[0].split("_")[0].upper()
+                matched_pos = next((p for p in profile.positions if p.ticker == canon), None)
+        if matched_pos is None:
+            matched_pos = next(
+                (p for p in profile.positions if tickers_refer_to_same_instrument(p.ticker, target)),
+                None,
+            )
+        if matched_pos is None:
             return profile, f"Позиция <code>{html.escape(target)}</code> не найдена."
-        return replace(profile, positions=remaining), f"Позиция <code>{html.escape(target)}</code> закрыта."
+        remaining = tuple(p for p in profile.positions if p.ticker != matched_pos.ticker)
+        return replace(profile, positions=remaining), f"Позиция <code>{html.escape(matched_pos.ticker)}</code> закрыта."
 
     if action in {"clear", "очистить"}:
         return replace(profile, positions=()), "Все позиции очищены."
 
     if action in {"long", "short", "лонг", "шорт"} and len(tokens) >= 3:
         side = "long" if action in {"long", "лонг"} else "short"
-        ticker = tokens[1].upper()
+        raw_ticker = tokens[1].upper()
+        hit = lookup_moex_record(raw_ticker, prices)
+        ticker = hit[0].split("_")[0].upper() if hit else raw_ticker
         try:
             entry = float(tokens[2].replace(",", "."))
         except ValueError:
@@ -234,7 +252,10 @@ def apply_pos_command(
             return profile, "Цена входа должна быть положительной."
         note = " ".join(tokens[3:])[:80]
         ts = (now or datetime.now(tz=timezone.utc)).isoformat()
-        others = [p for p in profile.positions if p.ticker != ticker]
+        others = [
+            p for p in profile.positions
+            if not (p.ticker == ticker or tickers_refer_to_same_instrument(p.ticker, ticker))
+        ]
         updated = tuple(others + [ManualPosition(ticker=ticker, side=side, entry_price=entry, opened_at=ts, note=note)])[:25]
         return (
             replace(profile, positions=updated),

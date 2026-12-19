@@ -7,7 +7,10 @@ from datetime import datetime, timezone
 import html
 from typing import Mapping
 
-from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
+from tinvest_signal_engine.domain.futures_expiration import (
+    lookup_moex_record,
+    tickers_refer_to_same_instrument,
+)
 
 STARTING_CASH_RUB = 1_000_000.0
 DEFAULT_ALLOCATION_RUB = 100_000.0
@@ -110,17 +113,20 @@ def open_paper_position(
 ) -> tuple[PaperAccount, str]:
     t = ticker.upper().strip()
     s = "short" if side.lower() in {"short", "шорт"} else "long"
-    px = _lookup_price(t, moex_prices)
-    if px is None or px <= 0:
+    hit = lookup_moex_record(t, moex_prices)
+    if not hit or float(hit[1].get("last") or 0.0) <= 0:
         return account, f"Цена для <code>{html.escape(t)}</code> не найдена в кэше."
-    if any(p.ticker == t for p in account.positions):
-        return account, f"Виртуальная позиция по <b>{html.escape(t)}</b> уже открыта. Сначала <code>/paper close {html.escape(t)}</code>."
+    matched_key, rec = hit
+    canon = matched_key.split("_")[0].upper()
+    px = float(rec["last"])
+    if any(p.ticker == canon or tickers_refer_to_same_instrument(p.ticker, canon) for p in account.positions):
+        return account, f"Виртуальная позиция по <b>{html.escape(canon)}</b> уже открыта. Сначала <code>/paper close {html.escape(canon)}</code>."
     alloc = max(10_000.0, min(notional_rub, account.cash_rub * 0.99))
     fee = alloc * MOEX_FEE_RATE
     if alloc + fee > account.cash_rub or alloc < 10_000.0:
         return account, "Недостаточно свободного виртуального кэша."
     pos = PaperPosition(
-        ticker=t,
+        ticker=canon,
         side=s,
         entry_price=px,
         notional_rub=alloc,
@@ -134,7 +140,7 @@ def open_paper_position(
     emoji = "🟢" if s == "long" else "🔴"
     return (
         updated,
-        f"{emoji} Paper {s.upper()} <b>{html.escape(t)}</b> от <code>{px:g}</code> на <code>{int(alloc):,} ₽</code> (комиссия {int(fee)} ₽)".replace(",", " "),
+        f"{emoji} Paper {s.upper()} <b>{html.escape(canon)}</b> от <code>{px:g}</code> на <code>{int(alloc):,} ₽</code> (комиссия {int(fee)} ₽)".replace(",", " "),
     )
 
 
@@ -147,14 +153,24 @@ def close_paper_position(
     t = ticker.upper().strip()
     target = next((p for p in account.positions if p.ticker == t), None)
     if target is None:
+        hit = lookup_moex_record(t, moex_prices)
+        if hit:
+            canon = hit[0].split("_")[0].upper()
+            target = next((p for p in account.positions if p.ticker == canon), None)
+    if target is None:
+        target = next(
+            (p for p in account.positions if tickers_refer_to_same_instrument(p.ticker, t)),
+            None,
+        )
+    if target is None:
         return account, f"Открытая paper-позиция <code>{html.escape(t)}</code> не найдена."
-    px = _lookup_price(t, moex_prices)
+    px = _lookup_price(target.ticker, moex_prices)
     if px is None or px <= 0:
-        return account, f"Нет актуальной цены для закрытия <code>{html.escape(t)}</code>."
+        return account, f"Нет актуальной цены для закрытия <code>{html.escape(target.ticker)}</code>."
     gross = target.unrealized_pnl_rub(px)
     fee = target.notional_rub * MOEX_FEE_RATE
     net = gross - fee
-    remaining = tuple(p for p in account.positions if p.ticker != t)
+    remaining = tuple(p for p in account.positions if p.ticker != target.ticker)
     updated = replace(
         account,
         cash_rub=account.cash_rub + target.notional_rub + net,
@@ -165,7 +181,7 @@ def close_paper_position(
     )
     return (
         updated,
-        f"Закрыто Paper {target.side.upper()} <b>{html.escape(t)}</b>: <code>{target.entry_price:g}</code> → <code>{px:g}</code> · P&amp;L <b>{net:+,.0f} ₽</b>".replace(",", " "),
+        f"Закрыто Paper {target.side.upper()} <b>{html.escape(target.ticker)}</b>: <code>{target.entry_price:g}</code> → <code>{px:g}</code> · P&amp;L <b>{net:+,.0f} ₽</b>".replace(",", " "),
     )
 
 

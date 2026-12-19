@@ -91,6 +91,8 @@ _TICKER_RESOLVE_ALIASES: dict[str, str] = {
     "GAS": "NG",
     "YNDX": "YDEX",
     "TCSG": "T",
+    "FIVE": "X5",
+    "HHRU": "HEAD",
 }
 _MONTH_ORDER: dict[str, int] = {
     "F": 1, "G": 2, "H": 3, "J": 4, "K": 5, "M": 6,
@@ -233,6 +235,45 @@ def lookup_moex_record(
     if cand and cand in mapping:
         return cand, mapping[cand]
     return None
+
+
+def _forts_root(sym: str) -> str | None:
+    """Return 2-letter FORTS root for a root code or 4-char contract code."""
+    if len(sym) == 2 and sym in _FALLBACK_FUTURES_ROOTS:
+        return sym
+    if (
+        len(sym) == 4
+        and sym[:2] in _FALLBACK_FUTURES_ROOTS
+        and sym[2] in _MONTH_ORDER
+        and sym[3].isdigit()
+    ):
+        return sym[:2]
+    return None
+
+
+def tickers_refer_to_same_instrument(a: str, b: str) -> bool:
+    """Return True if two tickers/aliases refer to the same MOEX instrument or root/contract pair.
+
+    Distinct 4-char expirations of the same root (e.g. BMF7 vs BMG7) return False.
+    Equities with different share classes (e.g. SBER vs SBERP) return False.
+    """
+    na = str(a or "").strip().upper().split("_", 1)[0]
+    nb = str(b or "").strip().upper().split("_", 1)[0]
+    if not na or not nb:
+        return False
+    na = _TICKER_RESOLVE_ALIASES.get(na, na)
+    nb = _TICKER_RESOLVE_ALIASES.get(nb, nb)
+    if na == nb:
+        return True
+    ra = _forts_root(na)
+    rb = _forts_root(nb)
+    if ra is not None and rb is not None:
+        ca = "BM" if ra == "BR" else ra
+        cb = "BM" if rb == "BR" else rb
+        if ca == cb:
+            if len(na) == 2 or len(nb) == 2:
+                return True
+    return False
 
 
 def filter_front_month_forts_prices(

@@ -54,6 +54,14 @@ def _format_period_ru(start: date, end: date) -> str:
     return f"{_format_date_ru(start)} – {_format_date_ru(end)} {end.year}"
 
 
+def _fmt_pct(val: float, decimals: int = 2) -> str:
+    """Format percentage without signed negative zero (e.g. -0.00% or -0.0%)."""
+    eps = 0.5 * (10 ** -decimals)
+    if abs(val) < eps:
+        return f"{0.0:.{decimals}f}%"
+    return f"{val:+.{decimals}f}%"
+
+
 def _format_duration_ru(minutes: float) -> str:
     total_mins = max(1, round(minutes))
     if total_mins < 60:
@@ -251,10 +259,9 @@ def _draw_horizon_distribution_card(canvas, box: tuple[int, int, int, int], buck
         d.ellipse((px - r, py - r, px + r, py + r), fill=dot_col + (255,))
 
         # Label value above point (avoid clutter: highlight non-trivial values or all spaced nicely)
-        anchor_mode = "ma" if idx == 0 else ("ra" if idx == n - 1 else "mm")
         lbl_x = px if idx not in (0, n - 1) else (px + 4 * scale if idx == 0 else px + 14 * scale)
         lbl_y = max(y0 + 16 * scale, py - 24 * scale)
-        val_txt = f"{b.total_return_pct:+.1f}%"
+        val_txt = _fmt_pct(b.total_return_pct, decimals=1)
         d.text((lbl_x, lbl_y), val_txt, anchor="mb" if idx not in (0, n - 1) else ("lb" if idx == 0 else "rb"), font=f_val, fill=dot_col)
 
         # X-axis label + signal count underneath
@@ -304,7 +311,7 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
     d.text((M + 34 * S, y + 28 * S), "ОБЩАЯ ДОХОДНОСТЬ ЗА ПЕРИОД", font=_font(20 * S, True), fill=_SUBTLE)
     d.text(
         (M + 34 * S, y + 62 * S),
-        f"{report.total_return_pct:+.2f}%",
+        _fmt_pct(report.total_return_pct, decimals=2),
         font=_font(64 * S, True),
         fill=_GREEN_LIGHT if positive_total else _RED_SOFT,
     )
@@ -356,21 +363,21 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
     card_w = (W - 2 * M - 2 * gap) // 3
     card_h = 152 * S
 
-    best_val = f"{report.best_signal.best_return_pct:+.2f}%" if report.best_signal else "—"
+    best_val = _fmt_pct(report.best_signal.best_return_pct, decimals=2) if report.best_signal else "—"
     best_sub = (
         f"{report.best_signal.ticker} · {_format_date_ru(report.best_signal.detected_at.date())}"
         if report.best_signal
         else "нет данных"
     )
     avg_neg_str = (
-        f"просадка {report.avg_negative_return_pct:+.2f}%"
+        f"просадка {_fmt_pct(report.avg_negative_return_pct, decimals=2)}"
         if report.negative_count > 0
         else "все в плюсе"
     )
     dur_val = _format_duration_ru(report.median_realization_minutes) if report.median_realization_minutes > 0 else "—"
     sec_cards = (
         ("Лучший сигнал", best_val, best_sub, _GREEN_DARK),
-        ("Средний плюс", f"{report.avg_positive_return_pct:+.2f}%", avg_neg_str, _ACCENT),
+        ("Средний плюс", _fmt_pct(report.avg_positive_return_pct, decimals=2), avg_neg_str, _ACCENT),
         ("Время реализации", dur_val, f"медиана · {report.total_evaluated} шт.", _INK),
     )
     for idx, (lbl, val, sub, col) in enumerate(sec_cards):
@@ -431,7 +438,7 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
             # Right value + mini bar
             d.text(
                 (W - M - 28 * S, ry + 6 * S),
-                f"{item.best_return_pct:+.2f}%",
+                _fmt_pct(item.best_return_pct, decimals=2),
                 anchor="ra",
                 font=f_row_b,
                 fill=_GREEN_DARK,
@@ -468,14 +475,14 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
             row_col = _GREEN_DARK if row.total_return_pct >= 0 else _RED
             d.text(
                 (W - M - 28 * S, ry + 6 * S),
-                f"{row.total_return_pct:+.2f}%",
+                _fmt_pct(row.total_return_pct, decimals=2),
                 anchor="ra",
                 font=f_row_b,
                 fill=row_col,
             )
             d.text(
                 (W - M - 28 * S, ry + 44 * S),
-                f"макс {row.best_return_pct:+.2f}%",
+                f"макс {_fmt_pct(row.best_return_pct, decimals=2)}",
                 anchor="ra",
                 font=f_small,
                 fill=_MUTED,
@@ -495,13 +502,13 @@ def render_channel_performance_caption(report: ChannelPerformanceReport) -> str:
     lines = [
         f"<b>Статистика сигналов за неделю</b> ({html.escape(_format_period_ru(report.period_start, report.period_end))})",
         "",
-        f"Общая доходность: <b>{report.total_return_pct:+.2f}%</b>",
+        f"Общая доходность: <b>{_fmt_pct(report.total_return_pct, decimals=2)}</b>",
         f"В плюсе: <b>{report.positive_count} из {report.total_evaluated}</b> ({round(report.win_rate_pct)}%)",
     ]
     if report.best_signal is not None:
         lines.append(
             f"Лучший сигнал: <b>{html.escape(report.best_signal.ticker)}</b> "
-            f"({report.best_signal.best_return_pct:+.2f}%)"
+            f"({_fmt_pct(report.best_signal.best_return_pct, decimals=2)})"
         )
     caption = "\n".join(lines)
     return caption[:1024]

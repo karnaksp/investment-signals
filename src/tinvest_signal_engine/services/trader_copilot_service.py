@@ -258,8 +258,17 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
             # Auto-record closed position in trade journal
             toks = args.split()
             if toks and toks[0].lower() in {"close", "del", "rm", "закрыть"} and len(toks) >= 2:
+                from tinvest_signal_engine.domain.futures_expiration import (
+                    tickers_refer_to_same_instrument,
+                )
+
                 closed_t = toks[1].upper()
                 old_pos = next((p for p in profile.positions if p.ticker == closed_t), None)
+                if old_pos is None:
+                    old_pos = next(
+                        (p for p in profile.positions if tickers_refer_to_same_instrument(p.ticker, closed_t)),
+                        None,
+                    )
                 if old_pos is not None:
                     from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
                     from tinvest_signal_engine.domain.trade_journal import build_closed_trade, detect_anti_tilt_warning
@@ -2953,10 +2962,18 @@ def run_telegram_listener(
                                 reverse=True,
                             )
                             _bargs = _movers[0][0].split("_")[0] if _movers else "SBER"
-                        _start_px = _lookup_price(_bargs, _prices)
+                        from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
+
+                        _hit = lookup_moex_record(_bargs, _prices)
+                        _start_px = (
+                            float(_hit[1]["last"])
+                            if _hit and float(_hit[1].get("last") or 0.0) > 0
+                            else None
+                        )
                         if not _start_px:
                             send_command_reply(client, f"https://api.telegram.org/bot{token}/sendMessage", {"chat_id": chat_id, "text": f"Не найдена цена для <code>{_bargs}</code>.", "parse_mode": "HTML", "reply_to_message_id": msg_id})
                             continue
+                        _bargs = _hit[0].split("_")[0].upper() if _hit else _bargs
                         _rd = create_prediction_round(ticker=_bargs, start_price=_start_px, chat_id=str(chat_id), thread_id=thread_id)
                         _gstore = RedisMarketGamesStore(_rc)
                         _rds = _gstore.load_rounds()

@@ -6,6 +6,7 @@ import argparse
 from datetime import datetime, timezone
 import logging
 from pathlib import Path
+import tempfile
 
 from tinvest_signal_engine.adapters.channel_performance_card import (
     TelegramChannelPerformancePublisher,
@@ -72,9 +73,19 @@ def run_once(
             send=not dry_run,
         )
         if dry_run:
-            target = output_path or Path("var/channel-performance/dashboard.png")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(render_channel_performance_png(report))
+            png_bytes = render_channel_performance_png(report)
+            if output_path is not None:
+                target = output_path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(png_bytes)
+            else:
+                target = Path("var/channel-performance/dashboard.png")
+                try:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(png_bytes)
+                except OSError:
+                    target = Path(tempfile.gettempdir()) / "channel-performance-dashboard.png"
+                    target.write_bytes(png_bytes)
             logger.info("Dry-run caption:\n%s", render_channel_performance_caption(report))
             logger.info("Dry-run PNG saved to %s", target)
         logger.info(
