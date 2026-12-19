@@ -82,6 +82,16 @@ def _clip_text_px(draw, text: str, font, max_px: float) -> str:
     return best
 
 
+def _fmt_pct_1(val: float) -> str:
+    """Format 1-decimal percentage without IEEE -0.0% / +0.0%."""
+    return "0.0%" if abs(val) < 0.05 else f"{val:+.1f}%"
+
+
+def _fmt_pct_2(val: float) -> str:
+    """Format 2-decimal percentage without IEEE -0.00% / +0.00%."""
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def _draw_shadow_card(
     base,
     box: tuple[int, int, int, int],
@@ -377,9 +387,6 @@ def render_moex_heatmap_png(heatmap: SectorHeatmapData) -> bytes:
         f"в плюсе: {heatmap.advancing}   в минусе: {heatmap.declining}"
     )
     draw.text((40, 86), summary, font=f_sub, fill=_MUTED)
-
-    def _fmt_pct_1(val: float) -> str:
-        return "0.0%" if abs(val) < 0.05 else f"{val:+.1f}%"
 
     y = 130
     for sector_name, tiles in heatmap.sectors:
@@ -2777,7 +2784,7 @@ def render_volatility_card_png(
             d.text((lx + 366, ry - 4), f"{float(item.range_pct):.2f}%", font=f_pct, fill=txt_col)
             chg_val = float(item.change_pct)
             chg_col = (*_GREEN_DARK, 255) if chg_val > 0 else ((*_RED_DARK, 255) if chg_val < 0 else _SUBTLE)
-            d.text((lx + 366, ry + 16), f"{chg_val:+.2f}%", font=f_chg, fill=chg_col)
+            d.text((lx + 366, ry + 16), _fmt_pct_2(chg_val), font=f_chg, fill=chg_col)
 
     # Bottom 2 KPI cards
     gap = 18
@@ -3227,7 +3234,7 @@ def render_divergence_card_png(
             max_pair_w = 496 - pair_x
             draw.text((pair_x, ry_mid - 23), _clamp_text(draw, str(it.pair_label), f_lbl, max_pair_w), font=f_lbl, fill=_INK)
 
-            sub_line = f"{float(it.left_pct):+.2f}% / {float(it.right_pct):+.2f}% · {it.hint}"
+            sub_line = f"{_fmt_pct_2(float(it.left_pct))} / {_fmt_pct_2(float(it.right_pct))} · {it.hint}"
             draw.text((bx0, ry_mid + 6), _clamp_text(draw, sub_line, f_hint, 464.0), font=f_hint, fill=_SUBTLE)
 
             # Subtle horizontal track + diverging bar
@@ -3244,7 +3251,7 @@ def render_divergence_card_png(
             # Re-draw crisp zero tick over bar edge
             draw.line([(zero_x, ry_mid - 13), (zero_x, ry_mid + 13)], fill=(100, 116, 139, 220), width=2)
 
-            v_txt = f"{gap_v:+.2f}%"
+            v_txt = _fmt_pct_2(gap_v)
             vw = draw.textlength(v_txt, font=f_val)
             draw.text((cx1 - 28 - vw, ry_mid - 11), v_txt, font=f_val, fill=val_col)
 
@@ -3254,7 +3261,7 @@ def render_divergence_card_png(
     if all_items:
         top = all_items[0]
         top_v = float(top.gap_pct)
-        left_val = f"{top_v:+.2f}%"
+        left_val = _fmt_pct_2(top_v)
         left_sub = f"{top.pair_label} · {top.hint}"
         left_col = (*_GREEN_DARK, 255) if top_v >= 0 else (*_RED_DARK, 255)
     else:

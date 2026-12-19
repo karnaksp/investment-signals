@@ -6,6 +6,8 @@ from dataclasses import dataclass
 import html
 from typing import Mapping, Sequence
 
+from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
+
 
 @dataclass(frozen=True, slots=True)
 class DivergenceItem:
@@ -44,18 +46,22 @@ _ORD_PREF_PAIRS: tuple[tuple[str, str], ...] = (
 
 
 def _find_moex_change(ticker_prefix: str, moex_prices: Mapping[str, Mapping[str, float]]) -> tuple[str, float] | None:
+    active_prices = {
+        k: v
+        for k, v in (moex_prices or {}).items()
+        if v and float(v.get("last") or 0.0) > 0
+    }
+    if not active_prices:
+        return None
+    hit = lookup_moex_record(ticker_prefix, active_prices)
+    if hit is not None:
+        return hit[0].split("_")[0], float(hit[1].get("change_pct") or 0.0)
     tp = ticker_prefix.upper()
-    for suffix in ("_TQBR", "_SPBFUT", ""):
-        key = tp + suffix
-        rec = moex_prices.get(key)
-        if rec and float(rec.get("last") or 0.0) > 0:
-            return tp, float(rec.get("change_pct") or 0.0)
     if len(tp) == 2:
-        for key in sorted(moex_prices):
-            if key.startswith(tp) and "_SPBFUT" in key:
-                rec = moex_prices[key]
-                if float(rec.get("last") or 0.0) > 0:
-                    return key.split("_")[0], float(rec.get("change_pct") or 0.0)
+        for key in sorted(active_prices):
+            if key.upper().startswith(tp) and "_SPBFUT" in key.upper():
+                rec = active_prices[key]
+                return key.split("_")[0], float(rec.get("change_pct") or 0.0)
     return None
 
 

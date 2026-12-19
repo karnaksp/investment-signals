@@ -299,7 +299,7 @@ def test_stage187_gold_miner_and_energy_fx_exporter_catchup() -> None:
     )
 
     assert len(GOLD_MINER_CATCHUP_PAIRS) == 4
-    assert len(ENERGY_FX_EXPORTER_PAIRS) == 7
+    assert len(ENERGY_FX_EXPORTER_PAIRS) == 11
 
     gm_long = detect_gold_miner_catchup(
         leader_ticker="GDH7_SPBFUT",
