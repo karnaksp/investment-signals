@@ -50,6 +50,10 @@ def parse_callback_data(raw: str | None) -> CallbackAction | None:
         ta, tb = _clean_ticker(parts[3]), _clean_ticker(parts[4])
         if ta and tb:
             return CallbackAction(kind="cmp", action="tf", arg1=parts[2], arg2=f"{ta}:{tb}")
+    if head == "spd" and len(parts) == 5 and parts[1] == "tf" and parts[2] in {"1d", "3d"}:
+        ta, tb = _clean_ticker(parts[3]), _clean_ticker(parts[4])
+        if ta and tb:
+            return CallbackAction(kind="spd", action="tf", arg1=parts[2], arg2=f"{ta}:{tb}")
     if head == "alert" and len(parts) == 3 and parts[1] in {"del", "repeat"}:
         return CallbackAction(kind="alert", action=parts[1], arg1=parts[2][:24])
     if head == "quiz":
@@ -119,15 +123,16 @@ def build_secondary_menu_keyboard() -> dict[str, object]:
             [
                 _btn("💵 Рубль", "nav:rub"),
                 _btn("📐 Уровни", "nav:levels"),
-                _btn("📅 Календарь", "nav:calendar"),
+                _btn("📅 События", "nav:events"),
             ],
             [
                 _btn("🎮 Paper", "nav:paper"),
+                _btn("🧪 Стресс", "nav:stress"),
                 _btn("🎲 Квиз", "quiz:new"),
-                _btn("❤️ Статус", "nav:health"),
             ],
             [
-                _btn("⬅️ Назад: Рынок и графики", "nav:menu"),
+                _btn("❤️ Статус", "nav:health"),
+                _btn("⬅️ Рынок и графики", "nav:menu"),
             ],
         ]
     }
@@ -276,3 +281,25 @@ def build_signals_quick_keyboard(tickers) -> dict[str, object] | None:
     if not seen:
         return None
     return {"inline_keyboard": [[_btn(f"📊 {t}", f"sig:chart:{t}") for t in seen]]}
+
+
+def build_spread_action_keyboard(
+    ticker_a: str,
+    ticker_b: str,
+    *,
+    active_tf: str = "3d",
+) -> dict[str, object] | None:
+    ta, tb = _clean_ticker(ticker_a), _clean_ticker(ticker_b)
+    if not ta or not tb:
+        return None
+    tf_norm = active_tf if active_tf in {"1d", "3d"} else "3d"
+    labels = (("1d", "1д"), ("3d", "3д"))
+    return {
+        "inline_keyboard": [
+            [
+                _btn(f"• {lbl}" if code == tf_norm else lbl, f"spd:tf:{code}:{ta}:{tb}")
+                for code, lbl in labels
+            ]
+            + [_btn("🔄 Обновить", f"spd:tf:{tf_norm}:{ta}:{tb}")],
+        ]
+    }
