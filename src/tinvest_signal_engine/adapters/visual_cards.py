@@ -3792,3 +3792,282 @@ def render_moex_session_png(
     d.text((cd_x0 + (cd_x1 - cd_x0 - cvw) / 2, cd_y0 + 42), cd_val, font=f_cd_val, fill=(29, 78, 216, 255))
 
     return _to_png_bytes(img)
+
+
+def render_signal_stats_png(
+    rows: list | tuple,
+    *,
+    days: int = 7,
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech delivered-signal performance PNG for /stats."""
+    from PIL import Image, ImageDraw
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+
+    items = list(rows or ())[:8]
+    total_n = sum(int(r.count) for r in rows or ())
+    total_pos = sum(int(r.positive_count) for r in rows or ())
+    overall_wr = (total_pos / total_n) * 100.0 if total_n > 0 else 0.0
+    cum_pct = sum(float(r.avg_return_pct) * int(r.count) for r in rows or ())
+
+    row_h = 68
+    cx0, cy0, cx1 = 40, 130, 1040
+    strip_h = 74
+    cy1 = max(340, cy0 + strip_h + 18 + max(1, len(items)) * row_h + 24)
+    ky0 = cy1 + 22
+    ky1 = ky0 + 114
+    w, h = 1080, ky1 + 30
+
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_sum_lbl = _load_font(14)
+    f_sum_val = _load_font(22, bold=True)
+    f_lbl = _load_font(18, bold=True)
+    f_cnt = _load_font(13)
+    f_pct = _load_font(17, bold=True)
+    f_avg = _load_font(16, bold=True)
+    f_empty = _load_font(20)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(25, bold=True)
+    f_kpi_sub = _load_font(15)
+
+    draw.text((40, 32), "Статистика сигналов канала", font=f_title, fill=_INK)
+    badge_txt = updated_label or f"{days} дн."
+    pw = draw.textlength(badge_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+
+    draw.text(
+        (40, 86),
+        f"Доставленные в Telegram · Окно {days} дн. · Оценено: {total_n}",
+        font=f_sub,
+        fill=_MUTED,
+    )
+
+    _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
+    draw = ImageDraw.Draw(img)
+
+    # Top inline summary strip inside card
+    sum_metrics = (
+        ("Оценено сигналов", str(total_n), _INK),
+        ("В плюс", f"{overall_wr:.0f}% ({total_pos}/{total_n})", (*_GREEN_DARK, 255) if overall_wr >= 50.0 else _INK),
+        ("Сумма доходности", f"{cum_pct:+.2f}%", (*_GREEN_DARK, 255) if cum_pct > 0 else ((*_RED_DARK, 255) if cum_pct < 0 else _INK)),
+    )
+    sw_col = (cx1 - cx0 - 56) // 3
+    for idx, (ml, mv, mc) in enumerate(sum_metrics):
+        mx = cx0 + 28 + idx * sw_col
+        draw.text((mx, cy0 + 18), ml, font=f_sum_lbl, fill=_SUBTLE)
+        draw.text((mx, cy0 + 38), mv, font=f_sum_val, fill=mc)
+        if idx > 0:
+            draw.line([(mx - 18, cy0 + 20), (mx - 18, cy0 + 66)], fill=(226, 232, 240, 255), width=1)
+    div_y = cy0 + strip_h + 6
+    draw.line([(cx0 + 28, div_y), (cx1 - 28, div_y)], fill=(226, 232, 240, 255), width=2)
+
+    if not items:
+        msg = "Оценённых доставленных сигналов за период пока нет"
+        mw = draw.textlength(msg, font=f_empty)
+        draw.text(((cx0 + cx1 - mw) / 2, (div_y + cy1) / 2 - 12), msg, font=f_empty, fill=_MUTED)
+    else:
+        track_x0, track_x1 = 420, 756
+        track_w = track_x1 - track_x0
+        x_50 = (track_x0 + track_x1) // 2
+        bar_h = 22
+        body_y0 = div_y + 22
+
+        # Dashed 50% vertical line behind solid bars
+        for dy in range(body_y0 - 4, cy1 - 18, 14):
+            draw.line([(x_50, dy), (x_50, min(dy + 7, cy1 - 18))], fill=(148, 163, 184, 180), width=2)
+        lw50 = draw.textlength("50%", font=f_cnt)
+        draw.text((x_50 - lw50 / 2, div_y + 4), "50%", font=f_cnt, fill=_SUBTLE)
+
+        for i, row in enumerate(items):
+            ry_top = body_y0 + i * row_h
+            ry_mid = ry_top + row_h // 2
+            if i > 0:
+                draw.line([(cx0 + 28, ry_top), (cx1 - 28, ry_top)], fill=(241, 245, 249, 255), width=1)
+
+            lbl_ru = signal_type_label_ru(str(row.signal_type))
+            draw.text((cx0 + 28, ry_mid - 21), _clamp_text(draw, lbl_ru, f_lbl, 344.0), font=f_lbl, fill=_INK)
+            sub_txt = (
+                f"n={int(row.count)} · в плюс {int(row.positive_count)}/{int(row.count)} · "
+                f"лучший: {row.best_ticker} {float(row.best_return_pct):+.2f}%"
+            )
+            draw.text((cx0 + 28, ry_mid + 5), _clamp_text(draw, sub_txt, f_cnt, 344.0), font=f_cnt, fill=_SUBTLE)
+
+            draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(241, 245, 249, 255))
+            win = max(0.0, min(100.0, float(row.win_rate_pct)))
+            if win >= 50.0:
+                col, tcol = (5, 150, 105, 255), (*_GREEN_DARK, 255)
+            elif win >= 35.0:
+                col, tcol = (217, 119, 6, 255), (180, 83, 9, 255)
+            else:
+                col, tcol = (220, 38, 38, 255), (*_RED_DARK, 255)
+            fw = max(8, int((win / 100.0) * track_w)) if win > 0 else 0
+            if fw > 0:
+                draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x0 + fw, ry_mid + bar_h // 2], radius=8, fill=col)
+
+            draw.text((776, ry_mid - 10), f"{win:.0f}%", font=f_pct, fill=tcol)
+            avg_v = float(row.avg_return_pct)
+            a_txt = f"ср. {avg_v:+.2f}%"
+            a_col = (*_GREEN_DARK, 255) if avg_v > 0 else ((*_RED_DARK, 255) if avg_v < 0 else _MUTED)
+            aw = draw.textlength(a_txt, font=f_avg)
+            draw.text((cx1 - 28 - aw, ry_mid - 10), a_txt, font=f_avg, fill=a_col)
+
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    if rows:
+        top = max(rows, key=lambda r: float(r.avg_return_pct))
+        best_tr = max(rows, key=lambda r: float(r.best_return_pct))
+        kpis = (
+            (
+                "Лучший тип сигнала",
+                f"{float(top.avg_return_pct):+.2f}%",
+                f"{signal_type_label_ru(str(top.signal_type))} · win {float(top.win_rate_pct):.0f}% (n={int(top.count)})",
+                (*_GREEN_DARK, 255) if float(top.avg_return_pct) > 0 else (*_RED_DARK, 255),
+            ),
+            (
+                "Топ-сделка периода",
+                f"{best_tr.best_ticker} · {float(best_tr.best_return_pct):+.2f}%",
+                f"{signal_type_label_ru(str(best_tr.signal_type))}",
+                (*_GREEN_DARK, 255) if float(best_tr.best_return_pct) > 0 else _INK,
+            ),
+        )
+    else:
+        kpis = (
+            ("Лучший тип сигнала", "—", "Попробуйте окно 30 дн.", _MUTED),
+            ("Топ-сделка периода", "—", "Нет оценённых доставок", _MUTED),
+        )
+
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 47), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)
+
+
+def render_cbr_benchmark_png(
+    res: object,
+    *,
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech CBR key-rate & LQDT/TMON benchmark PNG (/cbr)."""
+    from PIL import Image, ImageDraw
+
+    bars: list[tuple[str, str, float, tuple[int, int, int, int]]] = [
+        ("Ключевая ставка ЦБ РФ", "Официальный ориентир рынка РФ", float(res.key_rate_pct), (37, 99, 235, 255)),
+        ("LQDT / TMON (до НДФЛ)", "Фонд денежного рынка", float(res.mmf_gross_pct), (14, 165, 233, 255)),
+        ("LQDT / TMON (после 13%)", f"{float(res.mmf_net_monthly_pct):.2f}% в месяц чистыми", float(res.mmf_net_annual_pct), (5, 150, 105, 255)),
+        ("Порог акций (+5% премия)", f"{float(res.equity_hurdle_monthly_pct):.2f}% в месяц", float(res.equity_hurdle_annual_pct), (217, 119, 6, 255)),
+    ]
+    target_net = getattr(res, "target_net_pct", None)
+    target_gross = getattr(res, "target_yield_pct", None)
+    alpha = getattr(res, "alpha_vs_mmf_pct", None)
+    if target_net is not None and target_gross is not None and alpha is not None:
+        a_col = (5, 150, 105, 255) if float(alpha) > 0 else (220, 38, 38, 255)
+        bars.append((
+            "Ваша идея (после 13%)",
+            f"До НДФЛ {float(target_gross):.2f}% · Альфа {float(alpha):+.2f} п.п.",
+            float(target_net),
+            a_col,
+        ))
+
+    row_h = 68
+    cx0, cy0, cx1 = 40, 130, 1040
+    cy1 = cy0 + 28 + len(bars) * row_h + 24
+    ky0 = cy1 + 22
+    ky1 = ky0 + 114
+    w, h = 1080, ky1 + 30
+
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_lbl = _load_font(18, bold=True)
+    f_note = _load_font(13)
+    f_val = _load_font(19, bold=True)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(26, bold=True)
+    f_kpi_sub = _load_font(15)
+
+    draw.text((40, 32), "Ориентир КС ЦБ РФ и LQDT", font=f_title, fill=_INK)
+    badge_txt = updated_label or f"КС {float(res.key_rate_pct):.1f}%"
+    pw = draw.textlength(badge_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+
+    draw.text(
+        (40, 86),
+        f"Ключевая ставка {float(res.key_rate_pct):.2f}% · Сравнение доходности кэша и порога акций",
+        font=f_sub,
+        fill=_MUTED,
+    )
+
+    _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
+    draw = ImageDraw.Draw(img)
+
+    max_v = max([25.0, *(abs(v) * 1.12 for _, _, v, _ in bars)])
+    track_x0, track_x1 = 420, 850
+    track_w = track_x1 - track_x0
+    bar_h = 24
+
+    for i, (lbl, note, val, col) in enumerate(bars):
+        ry_top = cy0 + 28 + i * row_h
+        ry_mid = ry_top + row_h // 2
+        if i > 0:
+            draw.line([(cx0 + 28, ry_top), (cx1 - 28, ry_top)], fill=(241, 245, 249, 255), width=1)
+        draw.text((cx0 + 30, ry_mid - 21), _clamp_text(draw, lbl, f_lbl, 340.0), font=f_lbl, fill=_INK)
+        draw.text((cx0 + 30, ry_mid + 5), _clamp_text(draw, note, f_note, 340.0), font=f_note, fill=_SUBTLE)
+
+        draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(241, 245, 249, 255))
+        fw = max(10, int((max(0.0, val) / max_v) * track_w)) if val > 0 else 0
+        if fw > 0:
+            draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x0 + fw, ry_mid + bar_h // 2], radius=8, fill=col)
+
+        v_txt = f"{val:.2f}%"
+        vw = draw.textlength(v_txt, font=f_val)
+        draw.text((cx1 - 28 - vw, ry_mid - 11), v_txt, font=f_val, fill=col)
+
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    monthly_s = f"~{float(res.monthly_rub_per_1m):,.0f} ₽/мес.".replace(",", " ")
+    daily_s = f"~{float(res.daily_rub_per_1m):,.0f} ₽/день после НДФЛ 13%".replace(",", " ")
+    if alpha is not None:
+        a_v = float(alpha)
+        right_kpi = (
+            "Альфа идеи к LQDT",
+            f"{a_v:+.2f} п.п.",
+            "Идея обгоняет безрисковый кэш" if a_v > 0 else "Уступает фонду ликвидности",
+            (*_GREEN_DARK, 255) if a_v > 0 else (*_RED_DARK, 255),
+        )
+    else:
+        right_kpi = (
+            "Порог входа в акции",
+            f"{float(res.equity_hurdle_annual_pct):.2f}% / год",
+            f"~{float(res.equity_hurdle_monthly_pct):.2f}%/мес. · /cbr {float(res.key_rate_pct):g} 24 для сравнения",
+            (180, 83, 9, 255),
+        )
+
+    kpis = (("На 1 000 000 ₽ в LQDT", monthly_s, daily_s, (*_GREEN_DARK, 255)), right_kpi)
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)

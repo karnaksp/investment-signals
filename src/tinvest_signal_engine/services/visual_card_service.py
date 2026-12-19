@@ -2298,3 +2298,77 @@ def build_moex_session_card() -> tuple[bytes, str, dict[str, object] | None] | N
         ("☰ Меню", "nav:menu"),
     ])
     return png, caption, kb
+
+
+def build_signal_stats_card(*, days: int = 7) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech delivered-signal performance PNG for /stats with 7/14/30d switcher."""
+    from tinvest_signal_engine.adapters.visual_cards import render_signal_stats_png
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_stats_window_keyboard,
+        build_visual_cross_nav_keyboard,
+    )
+
+    win_days = max(1, min(90, int(days)))
+    rows = fetch_signal_type_stats(days=win_days)
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_signal_stats_png(rows, days=win_days, updated_label=now_msk)
+    total_n = sum(r.count for r in rows)
+    total_pos = sum(r.positive_count for r in rows)
+    overall_wr = (total_pos / total_n) * 100.0 if total_n > 0 else 0.0
+    cum_pct = sum(r.avg_return_pct * r.count for r in rows)
+    if total_n > 0:
+        caption = (
+            f"📊 <b>Статистика сигналов ({win_days} дн.)</b> · оценено: {total_n} · "
+            f"в плюс: <b>{overall_wr:.0f}%</b> ({total_pos}/{total_n}) · сумма: <b>{cum_pct:+.2f}%</b>"
+        )
+    else:
+        caption = f"📊 <b>Статистика сигналов ({win_days} дн.)</b> · оценённых доставок пока нет"
+    kb_rows: list[list[dict[str, str]]] = []
+    win_kb = build_stats_window_keyboard("st", active_days=win_days)
+    if win_kb is not None:
+        kb_rows.extend(win_kb["inline_keyboard"])  # type: ignore[arg-type]
+    nav_kb = build_visual_cross_nav_keyboard([
+        ("🎯 Все типы", "nav:types"),
+        ("🏆 Тикеры", "nav:toptickers"),
+        ("📡 Сигналы", "nav:signals"),
+    ])
+    if nav_kb is not None:
+        kb_rows.extend(nav_kb["inline_keyboard"])  # type: ignore[arg-type]
+    kb: dict[str, object] | None = {"inline_keyboard": kb_rows} if kb_rows else None
+    return png, caption, kb
+
+
+def build_cbr_benchmark_card(
+    *,
+    key_rate_pct: float | None = None,
+    target_yield_pct: float | None = None,
+) -> tuple[bytes, str, dict[str, object] | None]:
+    """Build light fintech CBR key-rate & LQDT/TMON benchmark PNG (/cbr, 0 DB load)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_cbr_benchmark_png
+    from tinvest_signal_engine.domain.cbr_benchmark import (
+        DEFAULT_CBR_KEY_RATE_PCT,
+        compute_cbr_benchmark,
+    )
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+
+    rate = DEFAULT_CBR_KEY_RATE_PCT if key_rate_pct is None else float(key_rate_pct)
+    res = compute_cbr_benchmark(rate, target_yield_pct=target_yield_pct)
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_cbr_benchmark_png(res, updated_label=now_msk)
+    alpha_part = (
+        f" · альфа идеи: <b>{res.alpha_vs_mmf_pct:+.2f} п.п.</b>"
+        if res.alpha_vs_mmf_pct is not None
+        else ""
+    )
+    caption = (
+        f"🏦 <b>Ориентир КС ЦБ РФ {res.key_rate_pct:.2f}%</b> · "
+        f"LQDT после 13%: <b>{res.mmf_net_annual_pct:.2f}%</b> · "
+        f"порог акций: <b>{res.equity_hurdle_annual_pct:.2f}%</b>{alpha_part}"
+    )
+    kb = build_visual_cross_nav_keyboard([
+        ("💵 FX РФ", "nav:fx"),
+        ("🧭 Ширина", "nav:breadth"),
+        ("⏳ Экспир.", "nav:exp"),
+        ("☰ Меню", "nav:menu"),
+    ])
+    return png, caption, kb

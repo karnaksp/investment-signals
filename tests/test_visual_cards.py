@@ -7,6 +7,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_breadth_card_png,
     render_breakout_radar_png,
     render_calendar_card_png,
+    render_cbr_benchmark_png,
     render_divergence_card_png,
     render_futures_curve_png,
     render_fx_contour_png,
@@ -23,6 +24,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_parity_chart_png,
     render_sector_bars_png,
     render_shadow_lab_png,
+    render_signal_stats_png,
     render_spread_chart_png,
     render_system_health_png,
     render_ticker_chart_png,
@@ -636,3 +638,34 @@ def test_render_moex_session_png() -> None:
     wkdy = compute_moex_session_clock(datetime(2026, 12, 21, 9, 30, tzinfo=timezone.utc))
     png_wkdy = render_moex_session_png(wkdy, current_minute_msk=12 * 60 + 30)
     assert png_wkdy.startswith(PNG_MAGIC) and len(png_wkdy) > 5000
+
+
+def test_render_signal_stats_png() -> None:
+    from tinvest_signal_engine.domain.signal_stats_view import SignalTypeStatRow
+
+    rows = [
+        SignalTypeStatRow("aggressive_trade_burst", 2, 2, 100.0, 0.199, 0.342, "OZON"),
+        SignalTypeStatRow("obi_dynamics", 2, 2, 100.0, 0.018, 0.025, "NAH7"),
+        SignalTypeStatRow("microstructure_combo_long", 1, 1, 100.0, 0.009, 0.009, "NAH7"),
+    ]
+    png = render_signal_stats_png(rows, days=14, updated_label="16:50 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+
+    png_empty = render_signal_stats_png([], days=7, updated_label="16:50 МСК")
+    assert png_empty.startswith(PNG_MAGIC) and len(png_empty) > 3000
+
+
+def test_render_cbr_benchmark_png() -> None:
+    from tinvest_signal_engine.domain.cbr_benchmark import compute_cbr_benchmark
+
+    base = compute_cbr_benchmark(16.0)
+    png_base = render_cbr_benchmark_png(base, updated_label="16:50 МСК")
+    assert png_base.startswith(PNG_MAGIC) and len(png_base) > 5000
+
+    pos = compute_cbr_benchmark(16.0, target_yield_pct=24.0)
+    png_pos = render_cbr_benchmark_png(pos, updated_label="16:50 МСК")
+    assert png_pos.startswith(PNG_MAGIC) and len(png_pos) > 5000
+
+    neg = compute_cbr_benchmark(16.0, target_yield_pct=10.0)
+    png_neg = render_cbr_benchmark_png(neg, updated_label="16:50 МСК")
+    assert png_neg.startswith(PNG_MAGIC) and len(png_neg) > 5000

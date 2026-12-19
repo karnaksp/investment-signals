@@ -117,3 +117,15 @@ def test_top_tickers_window_switcher_callback() -> None:
     assert btns[2]["text"] == "• 30 дн."
     for b in btns:
         assert parse_callback_data(b["callback_data"]) is not None
+
+
+def test_stats_window_switcher_callback() -> None:
+    parsed = parse_callback_data("win:st:7")
+    assert parsed is not None and parsed.kind == "win" and parsed.action == "st" and parsed.arg1 == "7"
+    kb = build_stats_window_keyboard("st", active_days=7)
+    assert kb is not None
+    btns = _iter_buttons(kb)
+    assert [b["callback_data"] for b in btns] == ["win:st:7", "win:st:14", "win:st:30"]
+    assert btns[0]["text"] == "• 7 дн."
+    for b in btns:
+        assert parse_callback_data(b["callback_data"]) is not None

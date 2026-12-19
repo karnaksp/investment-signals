@@ -773,7 +773,7 @@ def _handle_callback_query(
         if target in {
             "menu", "market", "metals", "rub", "levels", "calendar",
             "movers", "glossary", "portfolio",
-            "stats", "watch", "journal", "digest",
+            "watch", "journal", "digest",
         }:
             answer_callback_query(client, token, cb_id)
             html_text = _render_zero_token_command(f"/{target}", f"/{target}")
@@ -834,7 +834,7 @@ def _handle_callback_query(
                     reply_markup=cv_kb or build_secondary_menu_keyboard(),
                 )
             return
-        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "breadth", "corr", "recap", "week", "parity", "fx", "basis", "pairs", "vol", "shadow", "health", "events", "topspreads", "hours", "weekdays", "types", "divergence", "breakouts", "toptickers", "exp", "session"}:
+        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "breadth", "corr", "recap", "week", "parity", "fx", "basis", "pairs", "vol", "shadow", "health", "events", "topspreads", "hours", "weekdays", "types", "divergence", "breakouts", "toptickers", "exp", "session", "stats"}:
             from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
             from tinvest_signal_engine.services.visual_card_service import (
                 build_basis_card,
@@ -855,6 +855,7 @@ def _handle_callback_query(
                 build_recap_card,
                 build_sector_bars_card,
                 build_shadow_lab_card,
+                build_signal_stats_card,
                 build_signal_types_card,
                 build_system_health_card,
                 build_top_spreads_card,
@@ -881,6 +882,8 @@ def _handle_callback_query(
                 card = build_futures_expiration_card()
             elif target == "session":
                 card = build_moex_session_card()
+            elif target == "stats":
+                card = build_signal_stats_card(days=7)
             elif target == "vol":
                 card = build_volatility_card()
             elif target == "pairs":
@@ -1150,10 +1153,11 @@ def _handle_callback_query(
         return
 
     # Stats window (7 / 14 / 30d) switcher buttons
-    if action.kind == "win" and action.action in {"hr", "wd", "tp", "tt"} and action.arg1 in {"7", "14", "30"}:
+    if action.kind == "win" and action.action in {"hr", "wd", "tp", "tt", "st"} and action.arg1 in {"7", "14", "30"}:
         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
         from tinvest_signal_engine.services.visual_card_service import (
             build_hourly_stats_card,
+            build_signal_stats_card,
             build_signal_types_card,
             build_top_tickers_card,
             build_weekday_stats_card,
@@ -1167,6 +1171,8 @@ def _handle_callback_query(
             w_card = build_weekday_stats_card(days=w_days)
         elif action.action == "tt":
             w_card = build_top_tickers_card(days=w_days)
+        elif action.action == "st":
+            w_card = build_signal_stats_card(days=w_days)
         else:
             w_card = build_signal_types_card(days=w_days)
         if w_card is not None:
@@ -1544,13 +1550,14 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/pairs", "/vol", "/shadow", "/health", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap", "/divergence", "/breakouts", "/toptickers", "/exp", "/session"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/pairs", "/vol", "/shadow", "/health", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap", "/divergence", "/breakouts", "/toptickers", "/exp", "/session", "/stats", "/cbr"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_basis_card,
                             build_breadth_card,
                             build_breakout_radar_card,
                             build_calendar_card,
+                            build_cbr_benchmark_card,
                             build_compare_chart_card,
                             build_correlation_matrix_card,
                             build_divergence_card,
@@ -1566,6 +1573,7 @@ def run_telegram_listener(
                             build_recap_card,
                             build_sector_bars_card,
                             build_shadow_lab_card,
+                            build_signal_stats_card,
                             build_signal_types_card,
                             build_spread_chart_card,
                             build_system_health_card,
@@ -1591,6 +1599,36 @@ def run_telegram_listener(
                             card = build_futures_expiration_card()
                         elif zero_token_cmd == "/session":
                             card = build_moex_session_card()
+                        elif zero_token_cmd == "/stats":
+                            st_toks = text.split()[1:]
+                            st_days = 7
+                            if st_toks:
+                                try:
+                                    st_days = max(1, min(90, int(st_toks[0])))
+                                except ValueError:
+                                    st_days = 7
+                            card = build_signal_stats_card(days=st_days)
+                        elif zero_token_cmd == "/cbr":
+                            from tinvest_signal_engine.domain.cbr_benchmark import format_cbr_usage_html
+
+                            c_toks = text.split()[1:]
+                            try:
+                                c_rate = float(c_toks[0].replace(",", ".").replace("%", "")) if c_toks else None
+                                c_target = float(c_toks[1].replace(",", ".").replace("%", "")) if len(c_toks) >= 2 else None
+                                card = build_cbr_benchmark_card(key_rate_pct=c_rate, target_yield_pct=c_target)
+                            except ValueError as exc:
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": f"⚠️ {exc}\n\n{format_cbr_usage_html()}",
+                                        "parse_mode": "HTML",
+                                        "reply_to_message_id": msg_id,
+                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                    },
+                                )
+                                continue
                         elif zero_token_cmd == "/toptickers":
                             tt_toks = text.split()[1:]
                             tt_days = 14
