@@ -3746,13 +3746,23 @@ def render_moex_session_png(
     f_cd_lbl = _load_font(14)
     f_cd_val = _load_font(32, bold=True)
 
+    is_holiday = bool(getattr(clock, "is_holiday", False))
     is_weekend = bool(getattr(clock, "is_weekend", False))
     cur_min = max(0, min(1440, int(current_minute_msk))) if current_minute_msk is not None else 720
 
     draw.text((40, 32), "Расписание MOEX / FORTS", font=f_title, fill=_INK)
-    badge_txt = "ВЫХОДНОЙ" if is_weekend else "БУДНИЙ ДЕНЬ"
-    b_bg = (255, 251, 235, 255) if is_weekend else (236, 253, 245, 255)
-    b_fg = (180, 83, 9, 255) if is_weekend else (*_GREEN_DARK, 255)
+    if is_holiday:
+        badge_txt = "ПРАЗДНИК"
+        b_bg = (254, 226, 226, 255)
+        b_fg = (185, 28, 28, 255)
+    elif is_weekend:
+        badge_txt = "ВЫХОДНОЙ"
+        b_bg = (255, 251, 235, 255)
+        b_fg = (180, 83, 9, 255)
+    else:
+        badge_txt = "БУДНИЙ ДЕНЬ"
+        b_bg = (236, 253, 245, 255)
+        b_fg = (*_GREEN_DARK, 255)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
@@ -3779,7 +3789,13 @@ def render_moex_session_png(
     def _mx(m: int) -> int:
         return bx0 + int((m / 1440.0) * bw)
 
-    if is_weekend:
+    if is_holiday:
+        segments = []
+        ticks = ((0, "00:00"), (360, "06:00"), (720, "12:00"), (1080, "18:00"), (1440, "24:00"))
+        legend = (
+            ((241, 245, 249, 255), "Биржа закрыта — официальный праздник"),
+        )
+    elif is_weekend:
         segments = [(590, 1140, (245, 158, 11, 255))]
         ticks = ((0, "00:00"), (590, "09:50"), (870, "14:30"), (1140, "19:00"), (1440, "24:00"))
         legend = (
@@ -6594,7 +6610,7 @@ def render_recent_signals_png(
             ret = getattr(it, "best_return_pct", None)
             if ret is not None:
                 ret_f = float(ret)
-                r_txt = f"{ret_f:+.2f}%"
+                r_txt = _fmt_pct_2(ret_f)
                 r_bg = (236, 253, 245, 255) if ret_f >= 0 else (254, 242, 242, 255)
                 r_fg = (*_GREEN_DARK, 255) if ret_f >= 0 else (*_RED_DARK, 255)
             else:
@@ -6607,11 +6623,12 @@ def render_recent_signals_png(
 
     n_long = sum(1 for it in rows if str(getattr(it, "direction", "")).lower() == "long")
     n_short = sum(1 for it in rows if str(getattr(it, "direction", "")).lower() == "short")
+    n_info = max(0, n_rows - n_long - n_short)
     scored = [it for it in rows if getattr(it, "best_return_pct", None) is not None]
     if scored:
         top = max(scored, key=lambda x: float(getattr(x, "best_return_pct")))
         top_r = float(getattr(top, "best_return_pct"))
-        top_val = f"{str(getattr(top, 'ticker', '')).upper()} {top_r:+.2f}%"
+        top_val = f"{str(getattr(top, 'ticker', '')).upper()} {_fmt_pct_2(top_r)}"
         top_sub = signal_type_label_ru(str(getattr(top, "signal_type", "") or ""))
         top_col = (*_GREEN_DARK, 255) if top_r >= 0 else (*_RED_DARK, 255)
     else:
@@ -6621,8 +6638,9 @@ def render_recent_signals_png(
 
     gap = 18
     kw = (w - 80 - gap) // 2
+    bal_sub = f"Всего в ленте: {n_rows} · инфо: {n_info}" if n_info > 0 else f"Всего в ленте: {n_rows}"
     kpis = (
-        ("Баланс направлений", f"{n_long} лонг / {n_short} шорт", f"Всего в ленте: {n_rows}", (29, 78, 216, 255)),
+        ("Баланс направлений", f"{n_long} лонг / {n_short} шорт", bal_sub, (29, 78, 216, 255)),
         ("Лучший исход в ленте", top_val, top_sub, top_col),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):

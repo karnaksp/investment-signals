@@ -43,7 +43,8 @@ def test_detect_calendar_flags_marks_holiday_and_skips_wed_rosstat() -> None:
 
 def test_moex_session_clock_skips_consecutive_new_year_holidays() -> None:
     clock = compute_moex_session_clock(datetime(2027, 1, 1, 12, 0, tzinfo=_MSK))
-    assert clock.is_weekend is True
+    assert clock.is_holiday is True
+    assert clock.is_weekend is False
     assert "Новый год" in clock.tqbr_status
     assert "03.01" in clock.next_event_title  # Sunday weekend session after Jan 1-2 holidays
     assert "ч" in clock.countdown_str

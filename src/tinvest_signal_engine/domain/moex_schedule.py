@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from tinvest_signal_engine.domain.market_regime import MOEX_HOLIDAY_DATES
 
@@ -19,6 +19,7 @@ class MoexSessionClock:
     next_event_title: str
     countdown_str: str
     liquidity_tip: str
+    is_holiday: bool = False
 
 
 def _fmt_countdown(minutes: int) -> str:
@@ -35,6 +36,29 @@ def _mins_to(cur_min: int, target_h: int, target_m: int, *, add_days: int = 0) -
     return add_days * 1440 + (target_h * 60 + target_m) - cur_min
 
 
+def _next_trading_open(cur_date: date, cur_min: int) -> tuple[str, str]:
+    """Return (next_event_title, countdown_str) skipping consecutive MOEX holidays."""
+    next_day = cur_date + timedelta(days=1)
+    add_days = 1
+    while next_day in MOEX_HOLIDAY_DATES and add_days < 14:
+        next_day += timedelta(days=1)
+        add_days += 1
+    nwd = next_day.weekday()
+    if nwd in {5, 6}:
+        next_h, next_m = 9, 50
+        if add_days == 1:
+            next_title = f"Выходная сессия {_WEEKDAYS_RU[nwd]} (09:50 МСК)"
+        else:
+            next_title = f"Выходная сессия {_WEEKDAYS_RU[nwd]} ({next_day:%d.%m}, 09:50 МСК)"
+    else:
+        next_h, next_m = 6, 50
+        if add_days == 1:
+            next_title = "Утренняя сессия Пн (06:50 МСК)" if cur_date.weekday() == 6 else "Утренняя сессия (06:50 МСК)"
+        else:
+            next_title = f"Утренняя сессия {_WEEKDAYS_RU[nwd]} ({next_day:%d.%m}, 06:50 МСК)"
+    return next_title, _fmt_countdown(_mins_to(cur_min, next_h, next_m, add_days=add_days))
+
+
 def compute_moex_session_clock(now_utc: datetime) -> MoexSessionClock:
     """Compute live MOEX/FORTS session phase, next transition event, and countdown."""
     dt = now_utc if now_utc.tzinfo is not None else now_utc.replace(tzinfo=timezone.utc)
@@ -47,26 +71,16 @@ def compute_moex_session_clock(now_utc: datetime) -> MoexSessionClock:
     cur_date = msk.date()
     if cur_date in MOEX_HOLIDAY_DATES:
         holiday_title = MOEX_HOLIDAY_DATES[cur_date].split("—")[0].strip()
-        next_day = cur_date + timedelta(days=1)
-        add_days = 1
-        while next_day in MOEX_HOLIDAY_DATES and add_days < 14:
-            next_day += timedelta(days=1)
-            add_days += 1
-        next_wd = next_day.weekday()
-        if next_wd in {5, 6}:
-            next_h, next_m = 9, 50
-            next_title = f"Выходная сессия {_WEEKDAYS_RU[next_wd]} ({next_day:%d.%m}, 09:50 МСК)"
-        else:
-            next_h, next_m = 6, 50
-            next_title = f"Утренняя сессия {_WEEKDAYS_RU[next_wd]} ({next_day:%d.%m}, 06:50 МСК)"
+        next_title, countdown_str = _next_trading_open(cur_date, cur_min)
         return MoexSessionClock(
             now_msk_str=now_str,
-            is_weekend=True,
+            is_weekend=False,
             tqbr_status=f"Закрыта ({holiday_title})",
             forts_status=f"Закрыта ({holiday_title})",
             next_event_title=next_title,
-            countdown_str=_fmt_countdown(_mins_to(cur_min, next_h, next_m, add_days=add_days)),
+            countdown_str=countdown_str,
             liquidity_tip="Праздничный день — MOEX закрыта. Разберите уровни PDH/PDL и настройте /alert.",
+            is_holiday=True,
         )
 
     # Weekend: Saturday (5) / Sunday (6)
@@ -91,15 +105,14 @@ def compute_moex_session_clock(now_utc: datetime) -> MoexSessionClock:
                 countdown_str=_fmt_countdown(_mins_to(cur_min, 19, 0)),
                 liquidity_tip="Узкий стакан и планки ±3%: только лимитные заявки и меньший лот.",
             )
-        next_title = "Выходная сессия Вс (09:50 МСК)" if wd == 5 else "Утренняя сессия Пн (06:50 МСК)"
-        next_h, next_m = (9, 50) if wd == 5 else (6, 50)
+        next_title, countdown_str = _next_trading_open(cur_date, cur_min)
         return MoexSessionClock(
             now_msk_str=now_str,
             is_weekend=True,
             tqbr_status="Закрыта",
             forts_status="Закрыта до понедельника",
             next_event_title=next_title,
-            countdown_str=_fmt_countdown(_mins_to(cur_min, next_h, next_m, add_days=1)),
+            countdown_str=countdown_str,
             liquidity_tip="Торги завершены — изучите /corr и /vol перед новой сессией.",
         )
 
@@ -195,15 +208,14 @@ def compute_moex_session_clock(now_utc: datetime) -> MoexSessionClock:
             liquidity_tip="Ликвидность ниже дневной: проверяйте спред и избегайте рыночных ордеров.",
         )
 
-    next_title = "Выходная сессия Сб (09:50 МСК)" if wd == 4 else "Утренняя сессия (06:50 МСК)"
-    next_h, next_m = (9, 50) if wd == 4 else (6, 50)
+    next_title, countdown_str = _next_trading_open(cur_date, cur_min)
     return MoexSessionClock(
         now_msk_str=now_str,
         is_weekend=False,
         tqbr_status="Ночной перерыв",
         forts_status="Ночной перерыв",
         next_event_title=next_title,
-        countdown_str=_fmt_countdown(_mins_to(cur_min, next_h, next_m, add_days=1)),
+        countdown_str=countdown_str,
         liquidity_tip="Сессия завершена — отличный момент разобрать журнал (/journal).",
     )
 

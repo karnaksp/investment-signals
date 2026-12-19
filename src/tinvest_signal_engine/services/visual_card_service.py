@@ -75,6 +75,11 @@ def normalize_chart_timeframe(raw: str | None) -> str:
     return _TF_ALIASES.get((raw or "").strip().lower(), "4h")
 
 
+def _fmt_cap_pct(val: float) -> str:
+    """Format 2-decimal percentage for Telegram captions without -0.00% / +0.00%."""
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def build_ticker_chart_card(
     ticker: str,
     *,
@@ -210,12 +215,12 @@ def build_ticker_chart_card(
     caption = f"<b>{series.ticker}</b>"
     if series.display_name:
         caption += f" ({series.display_name})"
-    caption += f" · <code>{last_px:g}</code> ({chg_pct:+.2f}%)"
+    caption += f" · <code>{last_px:g}</code> ({_fmt_cap_pct(chg_pct)})"
     if period_label:
         caption += f"\n{period_label}"
     if pos_pnl is not None and pos is not None:
         side_ru = "ЛОНГ" if pos.side == "long" else "ШОРТ"
-        caption += f" · Позиция {side_ru} {pos_pnl:+.2f}%"
+        caption += f" · Позиция {side_ru} {_fmt_cap_pct(pos_pnl)}"
     return png, caption, build_chart_action_keyboard(series.ticker, active_tf=tf)
 
 
@@ -966,7 +971,7 @@ def build_ticker_snapshot_card(ticker: str) -> tuple[bytes, str, dict[str, objec
     disp = f" ({snap.display_name})" if snap.display_name else ""
     caption = (
         f"📌 <b>{snap.ticker}</b>{disp} · <code>{snap.last_price:g}</code> "
-        f"(<b>{snap.change_pct:+.2f}%</b>, 5м {snap.change_5m_pct:+.2f}%) · {snap.sector}"
+        f"(<b>{_fmt_cap_pct(snap.change_pct)}</b>, 5м {_fmt_cap_pct(snap.change_5m_pct)}) · {snap.sector}"
     )
     return png, caption, build_signal_action_keyboard(snap.ticker)
 
