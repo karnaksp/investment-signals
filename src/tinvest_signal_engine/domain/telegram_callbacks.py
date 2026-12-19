@@ -67,33 +67,67 @@ def _btn(text: str, callback_data: str) -> dict[str, str]:
 
 
 def build_main_menu_keyboard() -> dict[str, object]:
-    """Two-group mobile-friendly inline menu for /menu."""
+    """Page 1 of interactive /menu hub: Market, visuals, and signals."""
     return {
         "inline_keyboard": [
             [
                 _btn("🧭 Рынок", "nav:market"),
-                _btn("🥇 Металлы", "nav:metals"),
-                _btn("💵 Рубль", "nav:rub"),
+                _btn("🫀 Пульс", "nav:pulse"),
+                _btn("🗺 Карта", "nav:heatmap"),
             ],
             [
-                _btn("📐 Уровни", "nav:levels"),
-                _btn("🗺 Карта", "nav:heatmap"),
-                _btn("🫀 Пульс", "nav:pulse"),
+                _btn("📊 Секторы", "nav:sectors"),
+                _btn("🔥 Лидеры", "nav:leaders"),
+                _btn("🔗 Корр.", "nav:corr"),
+            ],
+            [
+                _btn("⚡ Волат.", "nav:vol"),
+                _btn("📡 Сигналы", "nav:signals"),
+                _btn("📈 Стата", "nav:stats"),
+            ],
+            [
+                _btn("🌙 Итоги", "nav:recap"),
+                _btn("🕒 Сессия", "nav:session"),
+                _btn("📋 Брифинг", "nav:digest"),
+            ],
+            [
+                _btn("➡️ Портфель, риск и игры", "nav:menu2"),
+            ],
+        ]
+    }
+
+
+def build_secondary_menu_keyboard() -> dict[str, object]:
+    """Page 2 of interactive /menu hub: Portfolio, RU contour, and games."""
+    return {
+        "inline_keyboard": [
+            [
+                _btn("💼 Портфель", "nav:portfolio"),
+                _btn("★ Избр.", "nav:watch"),
+                _btn("🔔 Алерты", "nav:alert"),
+            ],
+            [
+                _btn("📒 Дневник", "nav:journal"),
+                _btn("🗓 Неделя", "nav:week"),
+                _btn("🔀 Расхожд.", "nav:divergence"),
             ],
             [
                 _btn("⚖️ Базис", "nav:basis"),
                 _btn("🔁 Пары", "nav:pairs"),
+                _btn("🥇 Паритет", "nav:parity"),
+            ],
+            [
+                _btn("💵 Рубль", "nav:rub"),
+                _btn("📐 Уровни", "nav:levels"),
                 _btn("📅 Календарь", "nav:calendar"),
             ],
             [
                 _btn("🎮 Paper", "nav:paper"),
                 _btn("🎲 Квиз", "quiz:new"),
-                _btn("😎 Настроение", "nav:mood"),
+                _btn("❤️ Статус", "nav:health"),
             ],
             [
-                _btn("💼 Портфель", "nav:portfolio"),
-                _btn("🧪 Shadow", "nav:shadow"),
-                _btn("❤️ Статус", "nav:health"),
+                _btn("⬅️ Назад: Рынок и графики", "nav:menu"),
             ],
         ]
     }
