@@ -9,7 +9,10 @@ import re
 from typing import Mapping
 import uuid
 
-from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
+from tinvest_signal_engine.domain.futures_expiration import (
+    lookup_moex_record,
+    tickers_refer_to_same_instrument,
+)
 
 MAX_ALERTS = 30
 
@@ -116,6 +119,7 @@ def apply_alert_command(
     chat_id: str,
     thread_id: int | None = None,
     now: datetime | None = None,
+    moex_prices: Mapping[str, Mapping[str, float]] | None = None,
 ) -> tuple[tuple[PriceAlert, ...], str]:
     raw = (args or "").strip()
     if not raw:
@@ -153,6 +157,34 @@ def apply_alert_command(
             "• <code>/alert GDH7 &lt; 2750</code>\n"
             "• <code>/alert MXH7 pdh</code> / <code>pdl</code>\n"
             "• <code>/alert del ID</code>",
+        )
+
+    if moex_prices:
+        hit = lookup_moex_record(ticker, moex_prices)
+        if hit:
+            ticker = hit[0].split("_")[0].upper()
+
+    existing = next(
+        (
+            a
+            for a in alerts
+            if tickers_refer_to_same_instrument(a.ticker, ticker)
+            and a.condition == condition
+            and (
+                (a.target_price is None and target_price is None)
+                or (
+                    a.target_price is not None
+                    and target_price is not None
+                    and abs(a.target_price - target_price) < 1e-9
+                )
+            )
+        ),
+        None,
+    )
+    if existing is not None:
+        return alerts, (
+            f"Такой алерт уже активен: <code>{html.escape(existing.alert_id)}</code> · "
+            f"<b>{html.escape(existing.ticker)}</b>."
         )
 
     if len(alerts) >= MAX_ALERTS:

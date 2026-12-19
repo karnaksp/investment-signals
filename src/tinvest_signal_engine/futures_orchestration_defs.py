@@ -88,12 +88,29 @@ shfe_daily_positions_schedule = ScheduleDefinition(
 )
 
 
+def _is_moex_non_trading_day(now_utc=None) -> bool:
+    """Return True on MOEX weekends or official Russian exchange holidays (MSK)."""
+    from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+
+    from tinvest_signal_engine.domain.market_regime import is_moex_holiday
+
+    dt = now_utc or _dt.now(tz=_tz.utc)
+    msk_date = (dt + _td(hours=3)).date()
+    return msk_date.weekday() >= 5 or is_moex_holiday(msk_date)
+
+
 @op(name="collect_ruble_daily_positions", tags={"component": "ruble-positions"},
     retry_policy=RetryPolicy(max_retries=2, delay=60))
 def collect_ruble_daily_positions_op(context):
     receipt = collect_ruble_positions()
     context.log.info("Ruble positions: %s, pairs=%s, unavailable=%s", receipt.status, receipt.pairs, receipt.unavailable_pairs)
     if receipt.unavailable_pairs:
+        if _is_moex_non_trading_day():
+            context.log.info(
+                "Ruble positions unavailable on MOEX weekend/holiday (%s); skipping retry",
+                receipt.unavailable_pairs,
+            )
+            return
         raise RuntimeError("Some ruble reports are unavailable; retrying without resending saved reports")
 
 

@@ -3110,10 +3110,14 @@ def run_telegram_listener(
                         if _rc is None:
                             alert_msg = "Redis временно недоступен."
                         else:
+                            import json as _json
+
+                            _raw_ap = _rc.get("market:moex:prices")
+                            _ap = _json.loads(_raw_ap.decode("utf-8") if isinstance(_raw_ap, (bytes, bytearray)) else str(_raw_ap)) if _raw_ap else {}
                             _astore = RedisPriceAlertStore(_rc)
                             _cur = _astore.load()
                             _upd, alert_msg = apply_alert_command(
-                                _cur, _args, chat_id=str(chat_id), thread_id=thread_id
+                                _cur, _args, chat_id=str(chat_id), thread_id=thread_id, moex_prices=_ap
                             )
                             if _upd != _cur:
                                 _astore.save(_upd)

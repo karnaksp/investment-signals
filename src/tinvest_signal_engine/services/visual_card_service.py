@@ -2595,6 +2595,7 @@ def build_system_health_card() -> tuple[bytes, str, dict[str, object] | None] | 
     from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
     from tinvest_signal_engine.adapters.redis_trader_notes import RedisTraderNotesStore
     from tinvest_signal_engine.adapters.visual_cards import render_system_health_png
+    from tinvest_signal_engine.domain.futures_expiration import filter_front_month_forts_prices
     from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
 
     rc = build_redis_client()
@@ -2614,6 +2615,12 @@ def build_system_health_card() -> tuple[bytes, str, dict[str, object] | None] | 
     notes = RedisTraderNotesStore(rc).load()
     profile = RedisTraderProfileStore(rc).load()
     shadow = _load_dict(rc, "shadow:audit:latest")
+    watchdog = _load_dict(rc, "stack:watchdog:latest")
+    try:
+        stats_ttl = int(rc.ttl("stats:channel_perf:obs:30d"))
+    except Exception:
+        stats_ttl = -2
+    active_prices_cnt = len(filter_front_month_forts_prices(prices))
     dets = list(shadow.get("detectors") or [])
     cand_cnt = sum(
         1 for r in dets
@@ -2627,18 +2634,22 @@ def build_system_health_card() -> tuple[bytes, str, dict[str, object] | None] | 
         "feed_health": feeds,
         "news_count": news_cnt,
         "prices_count": len(prices),
+        "active_prices_count": active_prices_cnt,
         "levels_count": len(levels),
         "alerts_count": len(alerts),
         "notes_count": len(notes),
         "positions_count": len(profile.positions),
         "shadow_candidates": cand_cnt,
         "shadow_detectors": len(dets),
+        "stats_cache_30d_ttl": stats_ttl,
+        "watchdog_checked_at": str(watchdog.get("checked_at") or ""),
     }
     png = render_system_health_png(data, updated_label=now_msk)
     feeds_ok = sum(1 for v in feeds.values() if str(v).startswith("ok"))
+    cache_lbl = f"Кэш 30д: {stats_ttl / 3600:.1f}ч" if stats_ttl > 0 else "Кэш 30д: холод."
     caption = (
         f"<b>Состояние системы</b> · LLM: {budget.utilization_pct:.1f}% · "
-        f"Ленты: {feeds_ok}/{len(feeds)} OK · Shadow: {cand_cnt} канд."
+        f"Ленты: {feeds_ok}/{len(feeds)} OK · Shadow: {cand_cnt} канд. · {cache_lbl}"
     )
     kb = build_visual_cross_nav_keyboard([
         ("🧪 Shadow", "nav:shadow"),

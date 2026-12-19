@@ -3005,6 +3005,7 @@ def render_system_health_png(
     updated_label: str = "",
 ) -> bytes:
     """Render clean light fintech system health & LLM budget PNG (/health)."""
+    from datetime import datetime, timedelta, timezone
     from PIL import Image, ImageDraw
 
     feeds = dict(data.get("feed_health") or {})
@@ -3028,9 +3029,9 @@ def render_system_health_png(
     f_sec_r = _load_font(19, bold=True)
     f_note = _load_font(15)
     f_feed = _load_font(17, bold=True)
-    f_kpi_lbl = _load_font(18)
-    f_kpi_val = _load_font(26, bold=True)
-    f_kpi_sub = _load_font(15)
+    f_kpi_lbl = _load_font(16)
+    f_kpi_val = _load_font(22, bold=True)
+    f_kpi_sub = _load_font(14)
 
     draw.text((40, 32), "Состояние системы", font=f_title, fill=_INK)
     badge_txt = updated_label or "LIVE"
@@ -3100,38 +3101,65 @@ def render_system_health_png(
         label_str = f"{fname} · {status_lbl}"
         draw.text((px + 44, py + 14), _clamp_text(draw, label_str, f_feed, pill_w - 58), font=f_feed, fill=txt_c)
 
-    # Bottom 2 KPI cards
-    gap = 18
-    kw = (w - 80 - gap) // 2
+    # Bottom 3 KPI cards
+    gap = 16
+    kw = (w - 80 - 2 * gap) // 3
     prices_cnt = int(data.get("prices_count") or 0)
+    active_cnt = int(data.get("active_prices_count") or 0)
     levels_cnt = int(data.get("levels_count") or 0)
     alerts_cnt = int(data.get("alerts_count") or 0)
     notes_cnt = int(data.get("notes_count") or 0)
     pos_cnt = int(data.get("positions_count") or 0)
     cand_cnt = int(data.get("shadow_candidates") or 0)
     det_cnt = int(data.get("shadow_detectors") or 0)
+    stats_ttl = int(data.get("stats_cache_30d_ttl", -2))
+    wd_raw = str(data.get("watchdog_checked_at") or "").strip()
+    wd_sub = "Watchdog: ожидание цикла"
+    if wd_raw:
+        try:
+            wd_dt = datetime.fromisoformat(wd_raw.replace("Z", "+00:00"))
+            if wd_dt.tzinfo is None:
+                wd_dt = wd_dt.replace(tzinfo=timezone.utc)
+            wd_hhmm = (wd_dt.astimezone(timezone.utc) + timedelta(hours=3)).strftime("%H:%M")
+            wd_sub = f"Пульс Watchdog: {wd_hhmm} МСК"
+        except ValueError:
+            wd_sub = "Watchdog: ожидание цикла"
+
+    cache_val = f"Тёплый ({stats_ttl / 3600:.1f} ч)" if stats_ttl > 0 else "Холодный"
+    cache_col = (*_GREEN_DARK, 255) if stats_ttl > 0 else (180, 83, 9, 255)
+    moex_val = (
+        f"{active_cnt} актив. · {levels_cnt} ур."
+        if "active_prices_count" in data and active_cnt > 0
+        else f"{prices_cnt} цен · {levels_cnt} ур."
+    )
 
     kpis = (
         (
             "Кэш рынка MOEX",
-            f"{prices_cnt} цен · {levels_cnt} ур.",
-            f"Алерты: {alerts_cnt} · Заметки: {notes_cnt} · Позиции: {pos_cnt}",
+            moex_val,
+            f"Алерты: {alerts_cnt} · Зам.: {notes_cnt} · Поз.: {pos_cnt}",
             (29, 78, 216, 255),
         ),
         (
             "Shadow Lab (14 дн.)",
             f"{cand_cnt} {_ru_plural(cand_cnt, 'кандидат', 'кандидата', 'кандидатов')}",
-            f"Активных детекторов в аудите: {det_cnt}",
+            f"Детекторов в аудите: {det_cnt}",
             (*_GREEN_DARK, 255) if cand_cnt > 0 else _INK,
+        ),
+        (
+            "Watchdog и кэш 30д",
+            cache_val,
+            wd_sub,
+            cache_col,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
-        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
-        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+        d.text((kx + 18, ky0 + 18), _clamp_text(d, klbl, f_kpi_lbl, kw - 36), font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 18, ky0 + 48), _clamp_text(d, kval, f_kpi_val, kw - 36), font=f_kpi_val, fill=vcol)
+        d.text((kx + 18, ky0 + 84), _clamp_text(d, ksub, f_kpi_sub, kw - 36), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
 

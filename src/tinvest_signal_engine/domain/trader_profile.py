@@ -111,6 +111,14 @@ def match_trader_context_badge(
     return " · ".join(badges)
 
 
+_EQUITY_RENAME_ALIASES: dict[str, str] = {
+    "YNDX": "YDEX",
+    "TCSG": "T",
+    "FIVE": "X5",
+    "HHRU": "HEAD",
+}
+
+
 def apply_watch_command(profile: TraderProfile, args: str) -> tuple[TraderProfile, str]:
     tokens = [t.upper().strip() for t in (args or "").split() if t.strip()]
     if not tokens:
@@ -119,7 +127,13 @@ def apply_watch_command(profile: TraderProfile, args: str) -> tuple[TraderProfil
         return profile, "<b>Избранное (/watch):</b> " + ", ".join(f"<code>{html.escape(t)}</code>" for t in profile.watchlist)
     if tokens[0] in {"CLEAR", "ОЧИСТИТЬ", "RESET"}:
         return replace(profile, watchlist=()), "Избранное очищено."
-    cleaned = tuple(dict.fromkeys(tokens))[:30]
+    deduped: list[str] = []
+    for raw_tok in tokens:
+        tok = _EQUITY_RENAME_ALIASES.get(raw_tok, raw_tok)
+        if any(existing == tok or tickers_refer_to_same_instrument(existing, tok) for existing in deduped):
+            continue
+        deduped.append(tok)
+    cleaned = tuple(deduped)[:30]
     return (
         replace(profile, watchlist=cleaned),
         "<b>Избранное обновлено:</b> " + ", ".join(f"<code>{html.escape(t)}</code>" for t in cleaned),
