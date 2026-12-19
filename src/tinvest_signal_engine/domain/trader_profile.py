@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 import html
 from typing import Mapping
 
+from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
+
 
 @dataclass(frozen=True, slots=True)
 class ManualPosition:
@@ -130,14 +132,8 @@ def format_watchlist_live_html(
     lines = [f"<b>★ Избранное ({len(profile.watchlist)})</b>"]
     for t in profile.watchlist:
         tu = t.upper().strip()
-        matched_key = next(
-            (k for k in (tu, f"{tu}_TQBR", f"{tu}_SPBFUT") if k in moex_prices),
-            next(
-                (k for k in sorted(moex_prices) if k.split("_")[0] == tu or (len(tu) == 2 and k.startswith(tu))),
-                "",
-            ),
-        )
-        p_rec = moex_prices.get(matched_key) if matched_key else None
+        hit = lookup_moex_record(tu, moex_prices)
+        matched_key, p_rec = hit if hit else ("", None)
         if not p_rec or float(p_rec.get("last") or 0.0) <= 0:
             lines.append(f"• <b>{html.escape(tu)}</b> — <i>ожидание котировки</i>")
             continue
@@ -180,16 +176,9 @@ def apply_risk_command(profile: TraderProfile, args: str) -> tuple[TraderProfile
 
 
 def _lookup_price(ticker: str, moex_prices: Mapping[str, Mapping[str, float]]) -> float | None:
-    t = ticker.upper().strip()
-    for suffix in ("", "_TQBR", "_SPBFUT"):
-        rec = moex_prices.get(t + suffix)
-        if rec and rec.get("last", 0) > 0:
-            return float(rec["last"])
-    for key, rec in moex_prices.items():
-        base = key.split("_")[0]
-        if base == t or (len(t) == 2 and base.startswith(t)):
-            if rec.get("last", 0) > 0:
-                return float(rec["last"])
+    hit = lookup_moex_record(ticker, moex_prices)
+    if hit and float(hit[1].get("last") or 0.0) > 0:
+        return float(hit[1]["last"])
     return None
 
 

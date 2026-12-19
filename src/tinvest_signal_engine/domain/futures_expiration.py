@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 import html
+from typing import TypeVar
 
 _QUARTERLY_MONTHS: tuple[tuple[int, str, str], ...] = (
     (3, "H", "Март"),
@@ -193,6 +194,45 @@ def resolve_front_month_instrument(
     ):
         return f"{target}_SPBFUT"
     return f"{target}_TQBR"
+
+
+_T = TypeVar("_T")
+
+
+def lookup_moex_record(
+    ticker: str,
+    mapping: Mapping[str, _T],
+    *,
+    today: date | None = None,
+) -> tuple[str, _T] | None:
+    """Resolve ticker/contract/alias against a Redis MOEX mapping (exact -> CI -> front-month)."""
+    raw = str(ticker or "").strip()
+    if not raw or not mapping:
+        return None
+    t = raw.upper()
+    for key in (raw, t, f"{t}_TQBR", f"{t}_SPBFUT"):
+        if key in mapping:
+            return key, mapping[key]
+    exact_ci = [
+        k
+        for k in mapping
+        if k.upper() == t or k.upper().split("_")[0] == t
+    ]
+    if exact_ci:
+        exact_ci.sort(
+            key=lambda k: (
+                0
+                if k.upper().endswith("_TQBR")
+                else (1 if k.upper().endswith("_SPBFUT") else 2),
+                k,
+            )
+        )
+        best = exact_ci[0]
+        return best, mapping[best]
+    cand = resolve_front_month_instrument(t, available_keys=mapping, today=today)
+    if cand and cand in mapping:
+        return cand, mapping[cand]
+    return None
 
 
 @dataclass(frozen=True, slots=True)

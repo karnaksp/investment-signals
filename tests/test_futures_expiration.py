@@ -7,6 +7,7 @@ from datetime import date
 from tinvest_signal_engine.domain.futures_expiration import (
     format_futures_expiration_html,
     is_expired_quarterly_forts_contract,
+    lookup_moex_record,
     resolve_front_month_instrument,
     third_thursday,
     upcoming_quarterly_expirations,
@@ -100,3 +101,44 @@ def test_stage267_resolve_front_month_instrument() -> None:
     assert resolve_front_month_instrument("GOLD", available_keys=avail, today=d_dec) == "GDH7_SPBFUT"
     assert resolve_front_month_instrument("MX", available_keys=avail, today=d_dec) == "MXH7_SPBFUT"
     assert resolve_front_month_instrument("YNDX", available_keys=avail, today=d_dec) == "YDEX_TQBR"
+
+
+def test_stage283_284_lookup_moex_record_unified_across_domains() -> None:
+    from tinvest_signal_engine.domain.paper_trading import PaperAccount, open_paper_position
+    from tinvest_signal_engine.domain.price_alerts import PriceAlert, evaluate_alert_trigger
+    from tinvest_signal_engine.domain.trader_profile import TraderProfile, format_watchlist_live_html
+
+    d_dec = date(2026, 12, 19)
+    prices = {
+        "BMF7_SPBFUT": {"last": 90.52, "change_pct": 0.15, "change_5m_pct": 0.0},
+        "GDH7_SPBFUT": {"last": 3747.15, "change_pct": 0.12, "change_5m_pct": 0.0},
+        "NGF7_SPBFUT": {"last": 3.14, "change_pct": -0.5, "change_5m_pct": 0.0},
+        "NGZ6_SPBFUT": {"last": 3.571, "change_pct": 0.3, "change_5m_pct": 0.0},
+        "SIH7_SPBFUT": {"last": 85032.5, "change_pct": 0.07, "change_5m_pct": 0.0},
+        "YDEX_TQBR": {"last": 3170.0, "change_pct": -0.45, "change_5m_pct": 0.0},
+        "SBER_TQBR": {"last": 270.44, "change_pct": 0.15, "change_5m_pct": 0.0},
+    }
+    levels = {
+        "BMF7_SPBFUT": {"pdh": 90.72, "pdl": 88.53, "last": 90.52},
+        "GDH7_SPBFUT": {"pdh": 3775.1, "pdl": 3719.1, "last": 3747.15},
+    }
+    assert lookup_moex_record("BR", prices, today=d_dec)[0] == "BMF7_SPBFUT"
+    assert lookup_moex_record("GOLD", prices, today=d_dec)[0] == "GDH7_SPBFUT"
+    assert lookup_moex_record("NG", prices, today=d_dec)[0] == "NGZ6_SPBFUT"
+    assert lookup_moex_record("SiH7_SPBFUT", prices, today=d_dec)[0] == "SIH7_SPBFUT"
+    assert lookup_moex_record("YNDX", prices, today=d_dec)[0] == "YDEX_TQBR"
+
+    # Paper trading opens BR cleanly via BMF7_SPBFUT
+    acc, msg = open_paper_position(PaperAccount("u1", "Test"), ticker="BR", side="long", moex_prices=prices)
+    assert len(acc.positions) == 1 and acc.positions[0].entry_price == 90.52
+
+    # Price alert evaluates BR against BMF7_SPBFUT PDH/PDL cleanly
+    alert = PriceAlert("a1", "BR", "pdh", None, "1", None, "2026-12-19T00:00:00+00:00")
+    fired, cur_px, ref_px = evaluate_alert_trigger(alert, moex_prices=prices, moex_levels=levels)
+    assert fired is False and cur_px == 90.52 and ref_px == 90.72
+
+    # Watchlist board shows live prices for all 4 with zero "ожидание котировки"
+    prof = TraderProfile(watchlist=("SBER", "GD", "BR", "NG"))
+    wl_html = format_watchlist_live_html(prof, moex_prices=prices, moex_levels=levels)
+    assert "ожидание котировки" not in wl_html
+    assert "90.52" in wl_html and "3747.15" in wl_html and "3.571" in wl_html

@@ -6,6 +6,8 @@ from dataclasses import dataclass
 import html
 from typing import Mapping, Sequence
 
+from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
+
 
 @dataclass(frozen=True, slots=True)
 class AlertDistanceItem:
@@ -31,16 +33,8 @@ class PersonalDigestData:
 
 
 def _lookup_record(ticker: str, mapping: Mapping[str, Mapping[str, float]]) -> Mapping[str, float] | None:
-    t = (ticker or "").upper().strip()
-    for suffix in ("", "_TQBR", "_SPBFUT"):
-        rec = mapping.get(t + suffix)
-        if rec:
-            return rec
-    for key in sorted(mapping):
-        base = key.split("_")[0]
-        if base == t or (len(t) == 2 and base.startswith(t)):
-            return mapping[key]
-    return None
+    hit = lookup_moex_record(ticker, mapping)
+    return hit[1] if hit else None
 
 
 def compute_nearest_alerts(

@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 import html
 from typing import Mapping
 
+from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
+
 STARTING_CASH_RUB = 1_000_000.0
 DEFAULT_ALLOCATION_RUB = 100_000.0
 MOEX_FEE_RATE = 0.0004  # 0.04% per side
@@ -91,16 +93,9 @@ class PaperAccount:
 
 
 def _lookup_price(ticker: str, moex_prices: Mapping[str, Mapping[str, float]]) -> float | None:
-    t = ticker.upper().strip()
-    for key in (t, f"{t}_TQBR", f"{t}_SPBFUT"):
-        rec = moex_prices.get(key)
-        if rec and float(rec.get("last") or 0.0) > 0:
-            return float(rec["last"])
-    for key, rec in sorted(moex_prices.items()):
-        base = key.split("_")[0]
-        if base == t or (len(t) == 2 and base.startswith(t)):
-            if float(rec.get("last") or 0.0) > 0:
-                return float(rec["last"])
+    hit = lookup_moex_record(ticker, moex_prices)
+    if hit and float(hit[1].get("last") or 0.0) > 0:
+        return float(hit[1]["last"])
     return None
 
 

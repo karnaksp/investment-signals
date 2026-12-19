@@ -14,7 +14,10 @@ from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegime
 from tinvest_signal_engine.adapters.redis_signal_lifecycle import RedisSignalLifecycleStore
 from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
 from tinvest_signal_engine.application.breaking_news_alerts import select_breaking_news_alerts
-from tinvest_signal_engine.domain.futures_expiration import is_expired_quarterly_forts_contract
+from tinvest_signal_engine.domain.futures_expiration import (
+    is_expired_quarterly_forts_contract,
+    lookup_moex_record,
+)
 from tinvest_signal_engine.domain.indicators.global_parity import (
     detect_global_commodity_lead_moex_lag,
 )
@@ -238,7 +241,10 @@ def check_signal_lifecycles_once(rc: Any) -> int:
     client = telegram_http_client()
     try:
         for tracked in active:
-            rec = prices.get(tracked.instrument_id) or prices.get(f"{tracked.ticker}_SPBFUT") or prices.get(f"{tracked.ticker}_TQBR")
+            hit = lookup_moex_record(tracked.instrument_id, prices) or lookup_moex_record(
+                tracked.ticker, prices
+            )
+            rec = hit[1] if hit else None
             if not rec or float(rec.get("last") or 0.0) <= 0:
                 continue
             updated, event = evaluate_tracked_signal(

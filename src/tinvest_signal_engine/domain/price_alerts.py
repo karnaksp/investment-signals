@@ -9,6 +9,8 @@ import re
 from typing import Mapping
 import uuid
 
+from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
+
 MAX_ALERTS = 30
 
 
@@ -52,16 +54,8 @@ def _lookup_price_record(
     ticker: str,
     mapping: Mapping[str, Mapping[str, float]],
 ) -> Mapping[str, float] | None:
-    t = ticker.upper().strip()
-    for suffix in ("", "_TQBR", "_SPBFUT"):
-        rec = mapping.get(t + suffix)
-        if rec:
-            return rec
-    for key, rec in sorted(mapping.items()):
-        base = key.split("_")[0]
-        if base == t or (len(t) == 2 and base.startswith(t)):
-            return rec
-    return None
+    hit = lookup_moex_record(ticker, mapping)
+    return hit[1] if hit else None
 
 
 def evaluate_alert_trigger(

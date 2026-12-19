@@ -1362,10 +1362,12 @@ def _assemble_personal_digest_data() -> Any:
         gold_change_pct=by_sym["GC=F"].change_pct if "GC=F" in by_sym else None,
         news_sentiments=[c.sentiment for c in clusters],
     )
+    from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
+
     pos_lines: list[str] = []
     for pos in profile.positions[:4]:
-        matched = next((k for k in (pos.ticker, f"{pos.ticker}_TQBR", f"{pos.ticker}_SPBFUT") if k in prices), "")
-        last = float(prices[matched].get("last") or 0.0) if matched else 0.0
+        hit = lookup_moex_record(pos.ticker, prices)
+        last = float(hit[1].get("last") or 0.0) if hit else 0.0
         pnl_txt = ""
         if last > 0 and pos.entry_price > 0:
             pnl = ((last - pos.entry_price) / pos.entry_price) * 100.0 * (1.0 if pos.side == "long" else -1.0)
@@ -1375,10 +1377,10 @@ def _assemble_personal_digest_data() -> Any:
 
     watch_items: list[tuple[float, str]] = []
     for wt in profile.watchlist:
-        matched = next((k for k in (wt, f"{wt}_TQBR", f"{wt}_SPBFUT") if k in prices), "")
-        if matched and float(prices[matched].get("last") or 0.0) > 0:
-            chg = float(prices[matched].get("change_pct") or 0.0)
-            px = float(prices[matched]["last"])
+        hit = lookup_moex_record(wt, prices)
+        if hit and float(hit[1].get("last") or 0.0) > 0:
+            chg = float(hit[1].get("change_pct") or 0.0)
+            px = float(hit[1]["last"])
             px_str = f"{px:.2f}" if px >= 1.0 else f"{px:.4f}"
             watch_items.append((abs(chg), f"<b>{wt}</b> {px_str} ({chg:+.2f}%)"))
     watch_items.sort(key=lambda x: x[0], reverse=True)
