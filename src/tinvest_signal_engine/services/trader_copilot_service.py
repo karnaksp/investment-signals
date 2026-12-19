@@ -234,10 +234,24 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
     if command == "/levels":
         return format_key_levels_html(moex_levels, priority_tickers=profile.watchlist)
     if command == "/watch":
+        if not args and profile.watchlist:
+            from tinvest_signal_engine.domain.trader_profile import format_watchlist_live_html
+            return format_watchlist_live_html(profile, moex_prices, moex_levels)
         updated, msg = apply_watch_command(profile, args)
         if updated != profile:
             profile_store.save(updated)
         return msg
+    if command == "/stats":
+        from tinvest_signal_engine.domain.signal_stats_view import format_signal_stats_html
+        from tinvest_signal_engine.services.visual_card_service import fetch_signal_type_stats
+
+        st_days = 7
+        if args:
+            try:
+                st_days = max(1, min(90, int(args.split()[0])))
+            except ValueError:
+                st_days = 7
+        return format_signal_stats_html(fetch_signal_type_stats(days=st_days), days=st_days)
     if command == "/risk":
         updated, msg = apply_risk_command(profile, args)
         if updated != profile:
@@ -922,13 +936,14 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/corr", "/heatmap", "/sectors", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/corr", "/heatmap", "/sectors", "/leaders", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_compare_chart_card,
                             build_correlation_matrix_card,
                             build_heatmap_card,
                             build_market_pulse_card,
+                            build_movers_chart_card,
                             build_recap_card,
                             build_sector_bars_card,
                             build_ticker_chart_card,
@@ -937,7 +952,9 @@ def run_telegram_listener(
                         )
 
                         card = None
-                        if zero_token_cmd == "/sectors":
+                        if zero_token_cmd == "/leaders":
+                            card = build_movers_chart_card()
+                        elif zero_token_cmd == "/sectors":
                             card = build_sector_bars_card()
                         elif zero_token_cmd == "/corr":
                             corr_tickers = [tok.strip().upper() for tok in text.split()[1:7] if tok.strip()]
@@ -1029,6 +1046,33 @@ def run_telegram_listener(
                                     **({"message_thread_id": thread_id} if thread_id is not None else {}),
                                 },
                             )
+                        continue
+
+                    if zero_token_cmd == "/check":
+                        from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
+                        from tinvest_signal_engine.services.visual_card_service import build_pretrade_checklist_html
+
+                        ck_tokens = text.split()[1:]
+                        ck_ticker = ck_tokens[0].strip().upper() if ck_tokens else ""
+                        ck_side = ck_tokens[1].strip().lower() if len(ck_tokens) >= 2 else "long"
+                        ck_html, ck_resolved = build_pretrade_checklist_html(ck_ticker, ck_side)
+                        ck_payload: dict[str, Any] = {
+                            "chat_id": chat_id,
+                            "text": ck_html,
+                            "parse_mode": "HTML",
+                            "disable_web_page_preview": True,
+                            "reply_to_message_id": msg_id,
+                            **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                        }
+                        if ck_resolved:
+                            ck_kb = build_signal_action_keyboard(ck_resolved, ck_side)
+                            if ck_kb is not None:
+                                ck_payload["reply_markup"] = ck_kb
+                        send_command_reply(
+                            client,
+                            f"https://api.telegram.org/bot{token}/sendMessage",
+                            ck_payload,
+                        )
                         continue
 
                     if zero_token_cmd == "/snap":

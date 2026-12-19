@@ -647,3 +647,54 @@ def build_sector_performance(
         session_label=session_label,
         updated_label=updated_label,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class MoversChartData:
+    gainers: tuple[HeatmapTile, ...]
+    losers: tuple[HeatmapTile, ...]
+    advancing: int
+    declining: int
+    total_instruments: int
+    session_label: str = "MOEX"
+    updated_label: str = ""
+
+
+def build_movers_chart_data(
+    moex_prices: Mapping[str, Mapping[str, float]],
+    *,
+    top_n: int = 5,
+    session_label: str = "MOEX",
+    updated_label: str = "",
+) -> MoversChartData | None:
+    tiles: list[HeatmapTile] = []
+    seen: set[str] = set()
+    for inst, rec in sorted(moex_prices.items()):
+        last = float(rec.get("last") or 0.0)
+        if last <= 0:
+            continue
+        parts = inst.upper().split("_")
+        ticker = parts[0]
+        cls = parts[1] if len(parts) > 1 else ""
+        if not ticker or ticker in seen:
+            continue
+        seen.add(ticker)
+        chg = float(rec.get("change_pct") or 0.0)
+        sec = "Фьючерсы" if cls == "SPBFUT" else SECTOR_MAP.get(ticker, "IT и ритейл")
+        tiles.append(HeatmapTile(ticker=ticker, sector=sec, price=last, change_pct=chg))
+
+    if not tiles:
+        return None
+    adv = sum(1 for t in tiles if t.change_pct > 0.05)
+    dec = sum(1 for t in tiles if t.change_pct < -0.05)
+    gainers = tuple(sorted(tiles, key=lambda t: t.change_pct, reverse=True)[:top_n])
+    losers = tuple(sorted(tiles, key=lambda t: t.change_pct)[:top_n])
+    return MoversChartData(
+        gainers=gainers,
+        losers=losers,
+        advancing=adv,
+        declining=dec,
+        total_instruments=len(tiles),
+        session_label=session_label,
+        updated_label=updated_label,
+    )

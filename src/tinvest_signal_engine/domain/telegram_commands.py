@@ -17,9 +17,9 @@ from tinvest_signal_engine.domain.market_regime import (
 ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
     {
         "/menu", "/market", "/metals", "/rub", "/levels", "/calendar",
-        "/chart", "/compare", "/corr", "/heatmap", "/sectors", "/pulse", "/mood", "/basis", "/pairs", "/movers", "/vol",
+        "/chart", "/compare", "/corr", "/heatmap", "/sectors", "/leaders", "/pulse", "/mood", "/basis", "/pairs", "/movers", "/vol",
         "/news", "/glossary", "/session",
-        "/watch", "/pos", "/risk", "/riskcalc", "/alert", "/journal", "/portfolio", "/week", "/recap", "/signals", "/snap",
+        "/watch", "/pos", "/risk", "/riskcalc", "/check", "/alert", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/snap",
         "/paper", "/bet", "/rating", "/whatif", "/quiz",
         "/shadow", "/health",
     }
@@ -34,6 +34,7 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("corr", "Матрица корреляций бумаг MOEX (/corr SBER GAZP LKOH)"),
     ("heatmap", "Тепловая карта секторов MOEX"),
     ("sectors", "Сравнение динамики секторов MOEX на графике"),
+    ("leaders", "Визуальная карточка лидеров роста и падения MOEX"),
     ("movers", "Лидеры роста, падения и 5-мин импульсы"),
     ("vol", "Радар волатильности, пробоев PDH/PDL и сжатия диапазона"),
     ("session", "Расписание торгов MOEX/FORTS и таймер до клиринга"),
@@ -47,6 +48,7 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("week", "Личная карточка итогов за 7 дней"),
     ("recap", "Сводка текущей сессии с картой рынка и уровнями"),
     ("signals", "Последние доставленные сигналы (/signals 5)"),
+    ("stats", "Рейтинг результативности типов сигналов (/stats 7|14|30)"),
     ("snap", "Мгновенная сводка по тикеру: цена, PDH/PDL, новости, сигналы"),
     ("paper", "Виртуальный портфель 1 000 000 ₽ и рейтинг"),
     ("bet", "Прогноз-дуэль на 30 минут (/bet SBER)"),
@@ -63,6 +65,7 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("pos", "Открытые позиции и P&L (/pos long SBER 270)"),
     ("risk", "Риск на сделку в рублях (/risk 5000)"),
     ("riskcalc", "Калькулятор размера позиции и целей 1:2 / 1:3"),
+    ("check", "Предторговый чек-лист дисциплины (/check SBER long)"),
     ("shadow", "Shadow Lab: статистика новых детекторов РФ"),
     ("health", "Состояние системы, лент и бюджета LLM"),
     ("ask", "Задать вопрос по рынку: /ask ваш вопрос"),
@@ -221,6 +224,7 @@ def format_help_command_html(bot_username: str) -> str:
         "• <code>/corr</code> — матрица корреляций бумаг MOEX (<code>/corr SBER GAZP LKOH</code>)\n"
         "• <code>/heatmap</code> — тепловая карта секторов MOEX (с кнопками разбора каждого сектора)\n"
         "• <code>/sectors</code> — сравнение динамики секторов MOEX на графике\n"
+        "• <code>/leaders</code> — визуальная карточка топ-5 роста и падения\n"
         "• <code>/movers</code> — топ-5 роста, падения и резкие 5-мин импульсы\n"
         "• <code>/vol</code> — радар волатильности, пробоев PDH/PDL и узких пружин\n"
         "• <code>/session</code> — расписание торгов MOEX/FORTS и таймер до клиринга\n"
@@ -237,12 +241,14 @@ def format_help_command_html(bot_username: str) -> str:
         "  <code>/pos close SBER</code> — закрыть одну · <code>/pos clear</code> — очистить все\n"
         "• <code>/risk 10000</code> — задать риск на сделку в рублях для расчёта лота (<code>/risk off</code> — выключить)\n"
         "• <code>/riskcalc SBER 1.5%</code> — расчёт размера позиции, стопа и целей 1:2 / 1:3\n"
+        "• <code>/check SBER long</code> — 6-факторный предторговый чек-лист дисциплины\n"
         "• <code>/alert SBER &gt; 305</code> / <code>/alert MXH7 pdh</code> — личный ценовой или уровневый алерт (<code>/alert</code> — список)\n"
         "• <code>/journal</code> — дневник закрытых сделок (win rate, profit factor, анти-тильт, кривая)\n"
         "• <code>/portfolio</code> — сводка позиций, концентрации риска по секторам, алертов и журнала\n"
         "• <code>/week</code> — личная визуальная карточка итогов за 7 дней\n"
         "• <code>/recap</code> — сводка сессии (heatmap, лидеры, уровни PDH/PDL и новости)\n"
         "• <code>/signals</code> — последние доставленные сигналы с оценкой результата\n"
+        "• <code>/stats 7</code> — рейтинг результативности типов сигналов за 7/14/30 дней\n"
         "• <code>/snap SBER</code> — мгновенное досье по тикеру: цена, PDH/PDL, новости, сигналы\n\n"
         "<b>Разбор инструментов и вопросы</b>\n"
         "• <code>/ask &lt;вопрос&gt;</code>, <code>/desk &lt;вопрос&gt;</code> или <code>/trader &lt;вопрос&gt;</code>\n"

@@ -999,3 +999,91 @@ def render_sector_bars_png(data) -> bytes:
         d.text((kx + 24, ky0 + 82), ksub, font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
+
+
+def render_movers_chart_png(data) -> bytes:
+    """Clean light fintech 1080x680 side-by-side top gainers & losers PNG (/leaders)."""
+    from PIL import Image, ImageDraw
+
+    w, h = 1080, 680
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(38, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_hdr = _load_font(22, bold=True)
+    f_tkr = _load_font(21, bold=True)
+    f_px = _load_font(16)
+    f_pct = _load_font(21, bold=True)
+    f_note = _load_font(20)
+
+    draw.text((40, 32), "Лидеры рынка MOEX", font=f_title, fill=_INK)
+    phase_ru = format_session_phase_ru(data.session_label)
+    pw = draw.textlength(phase_ru, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=(51, 65, 85, 255))
+
+    sub_parts = [f"▲ {data.advancing} / ▼ {data.declining} из {data.total_instruments} инстр."]
+    if data.updated_label:
+        sub_parts.append(data.updated_label)
+    draw.text((40, 86), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
+
+    gap = 20
+    cw = (w - 80 - gap) // 2
+    cy0, cy1 = 130, 562
+
+    def _draw_side_card(x0: int, title: str, items, is_gain: bool) -> None:
+        _draw_shadow_card(img, (x0, cy0, x0 + cw, cy1), radius=26)
+        d = ImageDraw.Draw(img)
+        hdr_col = (*(_GREEN_DARK if is_gain else _RED_DARK), 255)
+        bar_bg = _GREEN_BG if is_gain else _RED_BG
+        bar_fg = (*_GREEN, 255) if is_gain else (239, 68, 68, 255)
+        d.text((x0 + 28, cy0 + 24), title, font=f_hdr, fill=hdr_col)
+
+        list_items = list(items)[:5]
+        if not list_items:
+            d.text((x0 + 28, cy0 + 100), "Нет данных", font=f_sub, fill=_MUTED)
+            return
+        max_abs = max(max(abs(it.change_pct) for it in list_items), 0.25)
+        row_h = (cy1 - cy0 - 86) / 5
+        bar_max_w = cw - 56
+        for i, it in enumerate(list_items):
+            ry = cy0 + 74 + i * row_h
+            # Ticker + price on left, % on right
+            d.text((x0 + 28, ry + 2), it.ticker, font=f_tkr, fill=_INK)
+            tw = d.textlength(it.ticker, font=f_tkr)
+            d.text((x0 + 38 + tw, ry + 6), _fmt_price(it.price), font=f_px, fill=_SUBTLE)
+            pct_str = f"{it.change_pct:+.2f}%"
+            pw_t = d.textlength(pct_str, font=f_pct)
+            d.text((x0 + cw - 28 - pw_t, ry + 2), pct_str, font=f_pct, fill=hdr_col)
+
+            # Clean subtle progress bar underneath
+            by0 = int(ry + 36)
+            by1 = by0 + 14
+            d.rounded_rectangle([x0 + 28, by0, x0 + cw - 28, by1], radius=7, fill=bar_bg)
+            frac = min(1.0, abs(it.change_pct) / max_abs)
+            fw = max(14, int(frac * bar_max_w))
+            d.rounded_rectangle([x0 + 28, by0, x0 + 28 + fw, by1], radius=7, fill=bar_fg)
+
+    _draw_side_card(40, "▲ Топ-5 роста", data.gainers, True)
+    _draw_side_card(40 + cw + gap, "▼ Топ-5 падения", data.losers, False)
+
+    # Bottom summary pill card
+    _draw_shadow_card(img, (40, 586, w - 40, h - 26), radius=22)
+    draw = ImageDraw.Draw(img)
+    parts: list[str] = []
+    if data.gainers:
+        g0 = data.gainers[0]
+        parts.append(f"Лидер: {g0.ticker} ({g0.change_pct:+.2f}%)")
+    if data.losers:
+        l0 = data.losers[0]
+        parts.append(f"Аутсайдер: {l0.ticker} ({l0.change_pct:+.2f}%)")
+    if data.gainers and data.losers:
+        spread = data.gainers[0].change_pct - data.losers[0].change_pct
+        parts.append(f"Размах: {spread:.2f}%")
+    draw.text((68, 608), "   ·   ".join(parts), font=f_note, fill=_INK)
+
+    return _to_png_bytes(img)

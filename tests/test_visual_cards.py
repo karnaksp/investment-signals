@@ -8,6 +8,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_equity_curve_png,
     render_market_pulse_png,
     render_moex_heatmap_png,
+    render_movers_chart_png,
     render_sector_bars_png,
     render_ticker_chart_png,
 )
@@ -19,6 +20,7 @@ from tinvest_signal_engine.domain.chart_models import (
     IntradayPoint,
     build_compare_chart_data,
     build_correlation_matrix,
+    build_movers_chart_data,
     build_sector_heatmap,
     build_sector_performance,
     compute_market_pulse_data,
@@ -211,3 +213,20 @@ def test_build_and_render_sector_bars_png() -> None:
     )
     assert all_pos is not None and render_sector_bars_png(all_pos).startswith(PNG_MAGIC)
     assert build_sector_performance({}) is None
+
+
+def test_build_and_render_movers_chart_png() -> None:
+    prices = {
+        "SBER_TQBR": {"last": 305.0, "change_pct": 2.4},
+        "PLZL_TQBR": {"last": 14800.0, "change_pct": 1.9},
+        "T_TQBR": {"last": 3100.0, "change_pct": 1.1},
+        "GAZP_TQBR": {"last": 129.0, "change_pct": -1.8},
+        "ALRS_TQBR": {"last": 52.0, "change_pct": -2.5},
+        "GDH7_SPBFUT": {"last": 2790.0, "change_pct": -0.7},
+    }
+    data = build_movers_chart_data(prices, top_n=5, session_label="MAIN_SESSION", updated_label="15:40 МСК")
+    assert data is not None and data.total_instruments == 6
+    assert data.gainers[0].ticker == "SBER" and data.losers[0].ticker == "ALRS"
+    png = render_movers_chart_png(data)
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert build_movers_chart_data({}) is None

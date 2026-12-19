@@ -579,8 +579,9 @@ def build_recap_card() -> tuple[bytes, str, dict[str, object] | None] | None:
 
 
 def fetch_recent_delivered_signals(*, limit: int = 5, ticker: str | None = None):
-    """Fetch last N delivered signals from Postgres with best directional outcome (% from bps)."""
+    """Fetch last N delivered trading signals from Postgres with best directional outcome (% from bps)."""
     from tinvest_signal_engine.domain.recent_signals_view import (
+        INFORMATIONAL_SIGNAL_TYPES,
         RecentDeliveredSignal,
         infer_signal_direction,
     )
@@ -602,8 +603,8 @@ def fetch_recent_delivered_signals(*, limit: int = 5, ticker: str | None = None)
         )
         try:
             with conn.cursor() as cur:
-                where_sql = "WHERE o.status = 'delivered'"
-                params: list[Any] = []
+                where_sql = "WHERE o.status = 'delivered' AND NOT (ms.signal_type = ANY(%s))"
+                params: list[Any] = [sorted(INFORMATIONAL_SIGNAL_TYPES)]
                 if t_filter:
                     where_sql += " AND upper(ms.ticker) = %s"
                     params.append(t_filter)
@@ -869,3 +870,159 @@ def build_ticker_snapshot_html(ticker: str) -> tuple[str, str | None]:
         session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
     )
     return format_ticker_snapshot_html(snap), resolved
+
+
+def fetch_signal_type_stats(*, days: int = 7):
+    """Aggregate evaluated delivered trading signals by signal_type over last N days."""
+    from tinvest_signal_engine.domain.recent_signals_view import INFORMATIONAL_SIGNAL_TYPES
+    from tinvest_signal_engine.domain.signal_stats_view import SignalTypeStatRow
+
+    win_days = max(1, min(90, int(days)))
+    try:
+        from psycopg import connect
+        from tinvest_signal_engine.config import RuntimeSettings
+
+        settings = RuntimeSettings.from_env(service_name="delivery_worker")
+        conn = connect(
+            host=settings.postgres_host,
+            port=settings.postgres_port,
+            dbname=settings.postgres_database,
+            user=settings.postgres_username,
+            password=settings.postgres_password,
+            connect_timeout=4,
+        )
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT ms.signal_type, ms.ticker, max(so.metric_value) AS best_bps
+                    FROM market_signals ms
+                    JOIN signal_outcomes so ON so.signal_id = ms.signal_id
+                    JOIN delivery_outbox d ON d.signal_id = ms.signal_id AND d.status = 'delivered'
+                    WHERE ms.detected_at >= now() - (%s * INTERVAL '1 day')
+                      AND NOT (ms.signal_type = ANY(%s))
+                      AND so.status = 'ready'
+                      AND so.expectation_family = 'directional'
+                      AND so.metric_name = 'cost_adjusted_signed_return'
+                      AND so.metric_value IS NOT NULL
+                    GROUP BY ms.signal_id, ms.signal_type, ms.ticker
+                    """,
+                    (win_days, sorted(INFORMATIONAL_SIGNAL_TYPES)),
+                )
+                buckets: dict[str, list[tuple[str, float]]] = {}
+                for sig_type, tkr, best_bps in cur.fetchall():
+                    if best_bps is None:
+                        continue
+                    buckets.setdefault(str(sig_type), []).append((str(tkr or "").upper(), float(best_bps) / 100.0))
+                rows: list[SignalTypeStatRow] = []
+                for sig_type, items in buckets.items():
+                    n = len(items)
+                    pos_n = sum(1 for _, ret in items if ret > 0)
+                    avg_ret = sum(ret for _, ret in items) / n if n > 0 else 0.0
+                    best_t, best_r = max(items, key=lambda x: x[1])
+                    rows.append(
+                        SignalTypeStatRow(
+                            signal_type=sig_type,
+                            count=n,
+                            positive_count=pos_n,
+                            win_rate_pct=(pos_n / n) * 100.0 if n > 0 else 0.0,
+                            avg_return_pct=avg_ret,
+                            best_return_pct=best_r,
+                            best_ticker=best_t,
+                        )
+                    )
+                rows.sort(key=lambda r: (r.win_rate_pct, r.avg_return_pct, r.count), reverse=True)
+                return rows
+        finally:
+            conn.close()
+    except Exception:
+        return []
+
+
+def build_pretrade_checklist_html(ticker: str, side: str = "long") -> tuple[str, str | None]:
+    """Assemble live 6-gate automated pre-trade discipline checklist (/check <TICKER> [long|short])."""
+    from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+    from tinvest_signal_engine.domain.chart_models import SECTOR_MAP
+    from tinvest_signal_engine.domain.moex_schedule import compute_moex_session_clock
+    from tinvest_signal_engine.domain.pretrade_checklist import (
+        evaluate_pretrade_checklist,
+        format_check_usage_html,
+        format_pretrade_checklist_html,
+    )
+    from tinvest_signal_engine.domain.trade_journal import detect_anti_tilt_warning
+
+    clean = (ticker or "").upper().split("_")[0].strip()
+    if not clean:
+        return format_check_usage_html(), None
+    rc = build_redis_client()
+    if rc is None:
+        return "Redis временно недоступен.", None
+    prices = _load_dict(rc, "market:moex:prices")
+    levels = _load_dict(rc, "market:moex:levels")
+    matched = next(
+        (k for k in sorted(prices) if k.split("_")[0] == clean or (len(clean) == 2 and k.startswith(clean))),
+        "",
+    )
+    if not matched:
+        return f"Не найдена актуальная цена для <code>{clean}</code>.", None
+    resolved = matched.split("_")[0]
+    p_rec = prices.get(matched) or {}
+    l_rec = levels.get(matched) or {}
+    last_px = float(p_rec.get("last") or 0.0)
+    if last_px <= 0:
+        return f"Не найдена актуальная цена для <code>{resolved}</code>.", None
+
+    cls = matched.split("_")[1] if "_" in matched else ""
+    sector = "Фьючерсы" if cls == "SPBFUT" else SECTOR_MAP.get(resolved, "IT и ритейл")
+    profile = RedisTraderProfileStore(rc).load()
+    warn = detect_anti_tilt_warning(RedisTradeJournalStore(rc).load())
+    news_items: list[tuple[str, str]] = []
+    try:
+        for c in RedisNewsHubStore(rc).recent_clusters(limit=25, min_impact=40):
+            if any(t.upper() == resolved or t.upper() == clean for t in (c.tickers or ())):
+                news_items.append((c.sentiment, c.title))
+    except Exception:
+        pass
+    clock = compute_moex_session_clock(datetime.now(tz=timezone.utc))
+    res = evaluate_pretrade_checklist(
+        ticker=resolved,
+        side=side,
+        last_price=last_px,
+        pdh=float(l_rec["pdh"]) if l_rec.get("pdh") else None,
+        pdl=float(l_rec["pdl"]) if l_rec.get("pdl") else None,
+        clock=clock,
+        risk_rub=profile.risk_rub,
+        open_positions=profile.positions,
+        sector=sector,
+        anti_tilt_warning=warn,
+        recent_news=tuple(news_items),
+    )
+    return format_pretrade_checklist_html(res), resolved
+
+
+def build_movers_chart_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build 1080x680 side-by-side top-5 gainers/losers PNG (/leaders)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_movers_chart_png
+    from tinvest_signal_engine.domain.chart_models import build_movers_chart_data
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    prices = _load_dict(rc, "market:moex:prices")
+    if not prices:
+        return None
+    regime = RedisMarketRegimeStore(rc).load_regime()
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    data = build_movers_chart_data(
+        prices,
+        top_n=5,
+        session_label=regime.session_phase.value if regime else "MOEX",
+        updated_label=now_msk,
+    )
+    if data is None:
+        return None
+    png = render_movers_chart_png(data)
+    g0 = f"{data.gainers[0].ticker} {data.gainers[0].change_pct:+.2f}%" if data.gainers else "-"
+    l0 = f"{data.losers[0].ticker} {data.losers[0].change_pct:+.2f}%" if data.losers else "-"
+    caption = f"<b>Лидеры рынка MOEX</b> · ▲ {data.advancing} / ▼ {data.declining} · {g0} | {l0}"
+    return png, caption, build_heatmap_sector_keyboard()

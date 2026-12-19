@@ -11,6 +11,11 @@ from tinvest_signal_engine.domain.moex_schedule import (
     compute_moex_session_clock,
     format_moex_session_html,
 )
+from tinvest_signal_engine.domain.pretrade_checklist import (
+    evaluate_pretrade_checklist,
+    format_check_usage_html,
+    format_pretrade_checklist_html,
+)
 from tinvest_signal_engine.domain.price_alerts import PriceAlert, format_alert_list_html
 from tinvest_signal_engine.domain.recent_signals_view import (
     RecentDeliveredSignal,
@@ -21,10 +26,18 @@ from tinvest_signal_engine.domain.risk_calculator import (
     format_position_size_html,
     format_riskcalc_usage_html,
 )
+from tinvest_signal_engine.domain.signal_stats_view import (
+    SignalTypeStatRow,
+    format_signal_stats_html,
+)
 from tinvest_signal_engine.domain.ticker_snapshot import (
     TickerSnapshotData,
     format_snap_usage_html,
     format_ticker_snapshot_html,
+)
+from tinvest_signal_engine.domain.trader_profile import (
+    TraderProfile,
+    format_watchlist_live_html,
 )
 from tinvest_signal_engine.domain.telegram_callbacks import (
     build_alert_list_keyboard,
@@ -141,6 +154,21 @@ def test_zero_token_html_formatters_are_balanced() -> None:
         ),
         "session": format_moex_session_html(
             compute_moex_session_clock(datetime(2026, 12, 19, 12, 30, tzinfo=timezone.utc))
+        ),
+        "stats_empty": format_signal_stats_html(()),
+        "stats_full": format_signal_stats_html((SignalTypeStatRow("volume_spike", 5, 4, 80.0, 0.5, 1.8, "SBER"),)),
+        "check_usage": format_check_usage_html(),
+        "check_full": format_pretrade_checklist_html(
+            evaluate_pretrade_checklist(
+                ticker="SBER", side="long", last_price=300.0, pdh=305.0, pdl=295.0,
+                clock=compute_moex_session_clock(datetime(2026, 12, 16, 9, 0, tzinfo=timezone.utc)),
+                risk_rub=10000.0, open_positions=(), sector="Финансы", anti_tilt_warning=None, recent_news=(),
+            )
+        ),
+        "watch_live": format_watchlist_live_html(
+            TraderProfile(watchlist=("SBER", "GAZP")),
+            {"SBER_TQBR": {"last": 300.0, "change_pct": 1.2, "change_5m_pct": 0.1}},
+            {"SBER_TQBR": {"pdh": 299.0, "pdl": 290.0}},
         ),
     }
     for name, body in samples.items():
