@@ -3183,8 +3183,7 @@ def build_metals_board_card() -> tuple[bytes, str, dict[str, object] | None] | N
     rc = build_redis_client()
     if rc is None:
         return None
-    regime = RedisMarketRegimeStore(rc).load_regime()
-    quotes = regime.global_quotes if regime else ()
+    quotes = RedisMarketRegimeStore(rc).load_global_quotes()
     metal_symbols = {"GC=F", "SI=F", "PL=F", "PA=F", "HG=F", "BZ=F", "NG=F"}
     if not any(q.symbol in metal_symbols for q in quotes):
         return None
