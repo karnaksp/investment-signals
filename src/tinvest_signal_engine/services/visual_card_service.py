@@ -751,14 +751,21 @@ def build_correlation_matrix_card(
 
     rc = build_redis_client()
     regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
+    prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
+    from tinvest_signal_engine.domain.futures_expiration import resolve_front_month_instrument
+    resolved_list: list[str] = []
+    for t in cleaned:
+        qt = resolve_front_month_instrument(t, available_keys=prices).split("_")[0] or t
+        if qt not in resolved_list:
+            resolved_list.append(qt)
     adapter = _build_ch_adapter()
     if adapter is None:
         return None
     series_map: dict[str, list[tuple[str, float]]] = {}
     all_dates: list[str] = []
     try:
-        for t in cleaned:
-            inst, rows = adapter.fetch_intraday_series(t, hours=72, bucket_minutes=30, limit=120)
+        for qt in resolved_list:
+            inst, rows = adapter.fetch_intraday_series(qt, hours=72, bucket_minutes=30, limit=120)
             pts: list[tuple[str, float]] = []
             for r in rows:
                 px = float(r.get("close_px") or 0.0)
@@ -777,7 +784,7 @@ def build_correlation_matrix_card(
                     pass
                 pts.append((key, px))
             if len(pts) >= 4:
-                resolved = inst.split("_")[0] if inst else t
+                resolved = (inst.split("_")[0] if inst else qt).upper()
                 series_map[resolved] = pts
     finally:
         adapter.close()

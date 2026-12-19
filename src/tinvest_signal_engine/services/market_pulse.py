@@ -31,6 +31,16 @@ from tinvest_signal_engine.domain.moex_analytics_views import (
 logger = logging.getLogger(__name__)
 
 
+def _intraday_ticker_variants(clean: str) -> tuple[str, ...]:
+    """Return index-safe ticker variants including mixed-case Si/Eu contracts."""
+    out: list[str] = [clean]
+    if len(clean) >= 2 and clean[:2] in ("SI", "EU"):
+        mixed = f"{clean[0]}{clean[1].lower()}{clean[2:]}"
+        if mixed not in out:
+            out.append(mixed)
+    return tuple(out)
+
+
 def _pick_front_future_change(
     changes: dict[str, float],
     prefixes: tuple[str, ...],
@@ -338,6 +348,14 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         lookback_h = max(hours, 72 if now.weekday() >= 5 else hours)
         since = (now - timedelta(hours=lookback_h)).strftime("%Y-%m-%d %H:%M:%S")
         bm = max(1, min(60, int(bucket_minutes)))
+        variants = _intraday_ticker_variants(clean)
+        exact_ids: list[str] = []
+        for v in variants:
+            for eid in (f"{v}_TQBR", f"{v}_SPBFUT", v):
+                if eid not in exact_ids:
+                    exact_ids.append(eid)
+        in_list = ", ".join(f"'{eid}'" for eid in exact_ids)
+        starts_clause = " OR ".join(f"startsWith(instrument_id, '{v}_')" for v in variants)
         # Fetch the LATEST active trading buckets (covering main + evening + weekend sessions)
         sql = f"""
         SELECT
@@ -360,16 +378,11 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
                    NULL) AS spread_bps
             FROM {self._database}.market_reference_ticks
             WHERE event_at >= toDateTime('{since}')
-              AND (
-                instrument_id = '{clean}_TQBR'
-                OR instrument_id = '{clean}_SPBFUT'
-                OR instrument_id = '{clean}'
-                OR startsWith(instrument_id, '{clean}_')
-              )
+              AND (instrument_id IN ({in_list}) OR {starts_clause})
         )
         WHERE px > 0
         GROUP BY instrument_id, bucket_utc
-        ORDER BY (instrument_id = '{clean}_TQBR' OR instrument_id = '{clean}_SPBFUT' OR instrument_id = '{clean}') DESC,
+        ORDER BY (instrument_id IN ({in_list})) DESC,
                  bucket_utc DESC
         LIMIT {max(10, min(200, int(limit)))}
         """

@@ -1777,3 +1777,12 @@ def test_stage271_272_mdp_candidates_and_find_moex_entry_aliases() -> None:
     assert _find_moex_entry(sample, "Si")[0] == "SIH7"
     assert _find_moex_entry(sample, "Eu")[0] == "EUH7"
     assert _find_moex_entry(sample, "YNDX")[0] == "YDEX"
+
+
+def test_stage275_intraday_ticker_variants() -> None:
+    from tinvest_signal_engine.services.market_pulse import _intraday_ticker_variants
+
+    assert _intraday_ticker_variants("SIH7") == ("SIH7", "SiH7")
+    assert _intraday_ticker_variants("EUH7") == ("EUH7", "EuH7")
+    assert _intraday_ticker_variants("SI") == ("SI", "Si")
+    assert _intraday_ticker_variants("SBER") == ("SBER",)
