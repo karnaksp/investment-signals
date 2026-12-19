@@ -277,6 +277,54 @@ def test_stage180_sector_leader_and_cross_asset_catchup() -> None:
     assert ("NGZ6_SPBFUT", "NVTK_TQBR") in CROSS_ASSET_CATCHUP_PAIRS
 
 
+def test_stage187_gold_miner_and_energy_fx_exporter_catchup() -> None:
+    from tinvest_signal_engine.domain.indicators.moex_relative_value import (
+        ENERGY_FX_EXPORTER_PAIRS,
+        GOLD_MINER_CATCHUP_PAIRS,
+        detect_energy_fx_exporter_catchup,
+        detect_gold_miner_catchup,
+    )
+
+    assert len(GOLD_MINER_CATCHUP_PAIRS) == 4
+    assert len(ENERGY_FX_EXPORTER_PAIRS) == 7
+
+    gm_long = detect_gold_miner_catchup(
+        leader_ticker="GDH7_SPBFUT",
+        follower_ticker="PLZL_TQBR",
+        leader_move_bps=55.0,
+        follower_move_bps=10.0,
+        leader_volume_ratio=1.6,
+    )
+    assert gm_long is not None and gm_long.signal_type == "gold_miner_catchup_long"
+
+    gm_short = detect_gold_miner_catchup(
+        leader_ticker="GDZ6_SPBFUT",
+        follower_ticker="SELG_TQBR",
+        leader_move_bps=-50.0,
+        follower_move_bps=-5.0,
+        leader_volume_ratio=1.6,
+    )
+    assert gm_short is not None and gm_short.signal_type == "gold_miner_catchup_short"
+
+    ef_long = detect_energy_fx_exporter_catchup(
+        leader_ticker="BMF7_SPBFUT",
+        follower_ticker="LKOH_TQBR",
+        leader_move_bps=45.0,
+        follower_move_bps=5.0,
+        leader_volume_ratio=1.5,
+    )
+    assert ef_long is not None and ef_long.signal_type == "energy_fx_exporter_catchup_long"
+
+    ef_short = detect_energy_fx_exporter_catchup(
+        leader_ticker="CRZ6_SPBFUT",
+        follower_ticker="LKOH_TQBR",
+        leader_move_bps=-45.0,
+        follower_move_bps=-5.0,
+        leader_volume_ratio=1.5,
+    )
+    assert ef_short is not None and ef_short.signal_type == "energy_fx_exporter_catchup_short"
+
+
 def test_refresh_moex_caches_proactively_renews_levels_before_ttl_expiry(monkeypatch) -> None:
     import json
     from tinvest_signal_engine.services import shadow_evaluator as se

@@ -17,11 +17,13 @@ from tinvest_signal_engine.adapters.redis_llm_budget import RedisLlmBudgetStore
 from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
 from tinvest_signal_engine.config import load_secret
 from tinvest_signal_engine.domain.indicators.moex_relative_value import (
-    CROSS_ASSET_CATCHUP_PAIRS,
     DUAL_CLASS_PAIRS,
+    ENERGY_FX_EXPORTER_PAIRS,
+    GOLD_MINER_CATCHUP_PAIRS,
     SECTOR_LEADER_PAIRS,
-    detect_cross_asset_catchup,
     detect_dual_class_spread_dislocation,
+    detect_energy_fx_exporter_catchup,
+    detect_gold_miner_catchup,
     detect_sector_leader_follower_lag,
 )
 from tinvest_signal_engine.domain.indicators.moex_session_patterns import (
@@ -186,10 +188,11 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
             signed = -spread_ret_bps if sig.signal_type.endswith("_pref") else spread_ret_bps
             stats[sig.signal_type].append(signed)
 
-    # 3. Sector leader-follower & 4. Metals/FX cross-asset catch-up
+    # 3. Sector leader-follower & 4. Split gold-miner vs energy/FX-exporter catch-up
     for pairs, detector_fn in (
         (SECTOR_LEADER_PAIRS, detect_sector_leader_follower_lag),
-        (CROSS_ASSET_CATCHUP_PAIRS, detect_cross_asset_catchup),
+        (GOLD_MINER_CATCHUP_PAIRS, detect_gold_miner_catchup),
+        (ENERGY_FX_EXPORTER_PAIRS, detect_energy_fx_exporter_catchup),
     ):
         for leader_key, follower_key in pairs:
             l_map = by_inst_time.get(leader_key) or {}

@@ -15,6 +15,10 @@ MOEX_RV_SIGNAL_TYPES: frozenset[str] = frozenset(
         "sector_leader_follower_lag_short",
         "cross_asset_catchup_long",
         "cross_asset_catchup_short",
+        "gold_miner_catchup_long",
+        "gold_miner_catchup_short",
+        "energy_fx_exporter_catchup_long",
+        "energy_fx_exporter_catchup_short",
     }
 )
 
@@ -52,6 +56,23 @@ CROSS_ASSET_CATCHUP_PAIRS: tuple[tuple[str, str], ...] = (
     ("CRH7_SPBFUT", "LKOH_TQBR"),
     ("CRZ6_SPBFUT", "LKOH_TQBR"),
     ("CRH7_SPBFUT", "ROSN_TQBR"),
+)
+
+GOLD_MINER_CATCHUP_PAIRS: tuple[tuple[str, str], ...] = (
+    ("GDH7_SPBFUT", "PLZL_TQBR"),
+    ("GDZ6_SPBFUT", "PLZL_TQBR"),
+    ("GDH7_SPBFUT", "SELG_TQBR"),
+    ("GDZ6_SPBFUT", "SELG_TQBR"),
+)
+
+ENERGY_FX_EXPORTER_PAIRS: tuple[tuple[str, str], ...] = (
+    ("BMF7_SPBFUT", "LKOH_TQBR"),
+    ("BMF7_SPBFUT", "ROSN_TQBR"),
+    ("BMF7_SPBFUT", "TATN_TQBR"),
+    ("CRH7_SPBFUT", "LKOH_TQBR"),
+    ("CRZ6_SPBFUT", "LKOH_TQBR"),
+    ("CRH7_SPBFUT", "ROSN_TQBR"),
+    ("NGZ6_SPBFUT", "NVTK_TQBR"),
 )
 
 
@@ -163,10 +184,7 @@ def detect_sector_leader_follower_lag(
 
 @dataclass(frozen=True, slots=True)
 class CrossAssetCatchupSignal:
-    signal_type: Literal[
-        "cross_asset_catchup_long",
-        "cross_asset_catchup_short",
-    ]
+    signal_type: str
     leader_ticker: str
     follower_ticker: str
     leader_move_bps: float
@@ -210,3 +228,73 @@ def detect_cross_asset_catchup(
             lag_bps=round(lag, 2),
         )
     return None
+
+
+def detect_gold_miner_catchup(
+    *,
+    leader_ticker: str,
+    follower_ticker: str,
+    leader_move_bps: float,
+    follower_move_bps: float,
+    leader_volume_ratio: float,
+    min_leader_move_bps: float = 35.0,
+    min_volume_ratio: float = 1.4,
+    min_lag_bps: float = 25.0,
+) -> CrossAssetCatchupSignal | None:
+    """Detect MOEX gold miner lagging a gold futures impulse."""
+    sig = detect_cross_asset_catchup(
+        leader_ticker=leader_ticker,
+        follower_ticker=follower_ticker,
+        leader_move_bps=leader_move_bps,
+        follower_move_bps=follower_move_bps,
+        leader_volume_ratio=leader_volume_ratio,
+        min_leader_move_bps=min_leader_move_bps,
+        min_volume_ratio=min_volume_ratio,
+        min_lag_bps=min_lag_bps,
+    )
+    if sig is None:
+        return None
+    suffix = "long" if sig.signal_type.endswith("_long") else "short"
+    return CrossAssetCatchupSignal(
+        signal_type=f"gold_miner_catchup_{suffix}",
+        leader_ticker=sig.leader_ticker,
+        follower_ticker=sig.follower_ticker,
+        leader_move_bps=sig.leader_move_bps,
+        follower_move_bps=sig.follower_move_bps,
+        lag_bps=sig.lag_bps,
+    )
+
+
+def detect_energy_fx_exporter_catchup(
+    *,
+    leader_ticker: str,
+    follower_ticker: str,
+    leader_move_bps: float,
+    follower_move_bps: float,
+    leader_volume_ratio: float,
+    min_leader_move_bps: float = 35.0,
+    min_volume_ratio: float = 1.4,
+    min_lag_bps: float = 25.0,
+) -> CrossAssetCatchupSignal | None:
+    """Detect Russian energy exporter lagging Brent, gas, or CNY/RUB futures."""
+    sig = detect_cross_asset_catchup(
+        leader_ticker=leader_ticker,
+        follower_ticker=follower_ticker,
+        leader_move_bps=leader_move_bps,
+        follower_move_bps=follower_move_bps,
+        leader_volume_ratio=leader_volume_ratio,
+        min_leader_move_bps=min_leader_move_bps,
+        min_volume_ratio=min_volume_ratio,
+        min_lag_bps=min_lag_bps,
+    )
+    if sig is None:
+        return None
+    suffix = "long" if sig.signal_type.endswith("_long") else "short"
+    return CrossAssetCatchupSignal(
+        signal_type=f"energy_fx_exporter_catchup_{suffix}",
+        leader_ticker=sig.leader_ticker,
+        follower_ticker=sig.follower_ticker,
+        leader_move_bps=sig.leader_move_bps,
+        follower_move_bps=sig.follower_move_bps,
+        lag_bps=sig.lag_bps,
+    )
