@@ -48,6 +48,8 @@ def parse_callback_data(raw: str | None) -> CallbackAction | None:
         r = _clean_ticker(parts[1])
         if r:
             return CallbackAction(kind="crv", action="show", arg1=r)
+    if head == "win" and len(parts) == 3 and parts[1] in {"hr", "wd", "tp"} and parts[2] in {"7", "14", "30"}:
+        return CallbackAction(kind="win", action=parts[1], arg1=parts[2])
     if head == "sec" and len(parts) == 2 and parts[1] in {"fin", "oil", "met", "it", "fut"}:
         return CallbackAction(kind="sec", action=parts[1])
     if head == "cmp" and len(parts) == 5 and parts[1] == "tf" and parts[2] in {"4h", "1d", "3d"}:
@@ -314,6 +316,24 @@ def build_alert_list_keyboard(alerts) -> dict[str, object] | None:
         return None
     rows = [buttons[i : i + 2] for i in range(0, len(buttons), 2)]
     return {"inline_keyboard": rows}
+
+
+def build_stats_window_keyboard(
+    kind: str,
+    *,
+    active_days: int = 14,
+) -> dict[str, object] | None:
+    """Single-row 7 / 14 / 30 day switcher attached below stats PNG cards."""
+    if kind not in {"hr", "wd", "tp"}:
+        return None
+    return {
+        "inline_keyboard": [
+            [
+                _btn(f"• {d} дн." if d == active_days else f"{d} дн.", f"win:{kind}:{d}")
+                for d in (7, 14, 30)
+            ]
+        ]
+    }
 
 
 def build_signals_quick_keyboard(tickers) -> dict[str, object] | None:

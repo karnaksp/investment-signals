@@ -2374,3 +2374,132 @@ def render_fx_contour_png(
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
+
+
+def render_basis_card_png(
+    rows,
+    *,
+    session_label: str = "MOEX",
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech diverging bar PNG card for /basis."""
+    from PIL import Image, ImageDraw
+
+    items = list(rows)[:8]
+    row_h = 62
+    cx0, cy0, cx1 = 40, 130, 1040
+    cy1 = max(360, cy0 + 44 + len(items) * row_h + 26)
+    ky0 = cy1 + 22
+    ky1 = ky0 + 114
+    w, h = 1080, ky1 + 30
+
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_lbl = _load_font(17, bold=True)
+    f_cnt = _load_font(13)
+    f_pct = _load_font(18, bold=True)
+    f_bps = _load_font(13, bold=True)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(26, bold=True)
+    f_kpi_sub = _load_font(15)
+
+    draw.text((40, 32), "Базис фьючерсов MOEX", font=f_title, fill=_INK)
+    badge_txt = updated_label or format_session_phase_ru(session_label)
+    pw = draw.textlength(badge_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+
+    phase_ru = format_session_phase_ru(session_label)
+    draw.text(
+        (40, 86),
+        f"Фьючерс vs спот · {len(items)} пар · {phase_ru}",
+        font=f_sub,
+        fill=_MUTED,
+    )
+
+    _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
+    draw = ImageDraw.Draw(img)
+
+    track_x0, track_x1 = 434, 824
+    x_mid = (track_x0 + track_x1) // 2
+    half_w = (track_x1 - track_x0) // 2
+    bar_h = 24
+    max_abs = max((abs(float(r.basis_bps)) for r in items), default=100.0)
+    max_abs = max(max_abs, 100.0)
+
+    # 0% header label
+    lw0 = draw.textlength("0%", font=f_cnt)
+    draw.text((x_mid - lw0 / 2, cy0 + 12), "0%", font=f_cnt, fill=_SUBTLE)
+
+    for i, r in enumerate(items):
+        ry_mid = cy0 + 44 + i * row_h + row_h // 2
+        by0 = ry_mid - bar_h // 2
+        by1 = by0 + bar_h
+        if i > 0:
+            draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(241, 245, 249, 255), width=1)
+
+        short_lbl = _clamp_text(draw, str(r.label), f_lbl, 340.0)
+        draw.text((cx0 + 32, ry_mid - 20), short_lbl, font=f_lbl, fill=_INK)
+        sub_line = f"{r.front_ticker} vs {r.ref_ticker} · {r.note}" if r.note else f"{r.front_ticker} vs {r.ref_ticker}"
+        draw.text((cx0 + 32, ry_mid + 4), _clamp_text(draw, sub_line, f_cnt, 340.0), font=f_cnt, fill=_SUBTLE)
+
+        # Track
+        draw.rounded_rectangle([track_x0, by0, track_x1, by1], radius=8, fill=(241, 245, 249, 255))
+
+        bps = float(r.basis_bps)
+        bar_len = int((abs(bps) / max_abs) * half_w)
+        if bps > 0 and bar_len >= 1:
+            bw = max(6, bar_len)
+            draw.rounded_rectangle([x_mid, by0, min(track_x1, x_mid + bw), by1], radius=6, fill=(5, 150, 105, 255))
+            tcol = (*_GREEN_DARK, 255)
+        elif bps < 0 and bar_len >= 1:
+            bw = max(6, bar_len)
+            draw.rounded_rectangle([max(track_x0, x_mid - bw), by0, x_mid, by1], radius=6, fill=(220, 38, 38, 255))
+            tcol = (*_RED_DARK, 255)
+        else:
+            tcol = _MUTED
+
+        pct_str = f"{bps / 100.0:+.2f}%"
+        draw.text((846, ry_mid - 20), pct_str, font=f_pct, fill=tcol)
+        draw.text((846, ry_mid + 4), f"{bps:+.0f} б.п.", font=f_bps, fill=_SUBTLE)
+
+    # Vertical zero axis drawn cleanly across rows
+    draw.line([(x_mid, cy0 + 30), (x_mid, cy1 - 24)], fill=(148, 163, 184, 210), width=2)
+
+    # Bottom 2 KPI cards
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    pos_rows = sorted([r for r in items if float(r.basis_bps) > 0], key=lambda x: float(x.basis_bps), reverse=True)
+    neg_rows = sorted([r for r in items if float(r.basis_bps) < 0], key=lambda x: float(x.basis_bps))
+    best_pos = pos_rows[0] if pos_rows else None
+    best_neg = neg_rows[0] if neg_rows else (pos_rows[1] if len(pos_rows) > 1 else None)
+
+    kpis = (
+        (
+            "Макс. контанго",
+            f"{best_pos.basis_bps / 100.0:+.2f}%" if best_pos else "—",
+            f"{best_pos.front_ticker} vs {best_pos.ref_ticker} ({best_pos.basis_bps:+.0f} б.п.)" if best_pos else "Нет положительного базиса",
+            (*_GREEN_DARK, 255),
+        ),
+        (
+            "Макс. бэквордация" if neg_rows else "Второй по величине базис",
+            f"{best_neg.basis_bps / 100.0:+.2f}%" if best_neg else "—",
+            f"{best_neg.front_ticker} vs {best_neg.ref_ticker} ({best_neg.basis_bps:+.0f} б.п.)" if best_neg else "Нет отрицательного базиса",
+            (*_RED_DARK, 255) if neg_rows else (29, 78, 216, 255),
+        ),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)

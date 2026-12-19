@@ -27,7 +27,7 @@ def test_fx_contour_with_live_realistic_quotes() -> None:
     assert snap.cross_usdrub_via_cny == pytest.approx(12.6585 * 6.7034, rel=1e-4)
     assert snap.gold_implied_usdrub is not None and snap.gold_implied_usdrub == pytest.approx(86.298, rel=1e-3)
     assert snap.spread_gold_vs_si_pct is not None and snap.spread_gold_vs_si_pct > 1.0
-    assert "премия" in snap.verdict_ru
+    assert "премия" in snap.verdict_ru.lower()
 
     out = format_fx_contour_html(snap)
     assert "SIH7" in out and "CRH7" in out and "GLH7" in out

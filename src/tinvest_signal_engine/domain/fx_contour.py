@@ -106,13 +106,13 @@ def compute_fx_contour_snapshot(
     )
 
     if spread_gold_si is not None and spread_gold_si > 1.0:
-        verdict = f"В рублёвом золоте (GL) заложена премия {spread_gold_si:+.2f}% к Si — спрос на защиту от девальвации."
+        verdict = f"Премия GL {spread_gold_si:+.2f}% — спрос на защиту"
     elif spread_gold_si is not None and spread_gold_si < -1.0:
-        verdict = f"Рублёвое золото (GL) торгуется с дисконтом {spread_gold_si:+.2f}% к Si."
+        verdict = f"Дисконт GL {spread_gold_si:+.2f}% к курсу Si"
     elif spread_si_cny is not None and abs(spread_si_cny) <= 0.8:
-        verdict = "Валютный контур РФ в плотном паритете: Si и кросс CR×CNY сбалансированы."
+        verdict = "Si и кросс юаня в плотном паритете"
     else:
-        verdict = "Наблюдается локальное расхождение валютных кроссов РФ."
+        verdict = "Локальное расхождение кроссов РФ"
 
     return FxContourSnapshot(
         si_contract=si_c,

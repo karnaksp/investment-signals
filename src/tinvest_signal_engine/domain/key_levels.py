@@ -111,6 +111,47 @@ def format_metals_parity_html(
             lines.append(
                 f"• <b>{html.escape(r.label_ru)}:</b> Global <code>{r.global_price:.2f}</code> ({g_chg})"
             )
+
+    # Russian macro cross-ratios: ruble Brent barrel & Gold/Silver ratio
+    by_sym = {q.symbol: q for q in global_quotes}
+    macro_lines: list[str] = []
+    brent_q = by_sym.get("BZ=F")
+    brent_usd = float(brent_q.price) if (brent_q is not None and brent_q.price > 0) else None
+    if brent_usd is None:
+        for k in sorted(moex_prices):
+            if str(k).upper().startswith("BM"):
+                try:
+                    val = float(moex_prices[k].get("last") or 0.0)
+                    if val > 0:
+                        brent_usd = val
+                        break
+                except (TypeError, ValueError):
+                    pass
+    from tinvest_signal_engine.domain.fx_contour import compute_fx_contour_snapshot
+
+    fx_snap = compute_fx_contour_snapshot(dict(moex_prices), global_quotes)
+    if brent_usd is not None and fx_snap.si_usdrub is not None and fx_snap.si_usdrub > 0:
+        rub_barrel = brent_usd * fx_snap.si_usdrub
+        diff_pct = ((rub_barrel - 6700.0) / 6700.0) * 100.0
+        macro_lines.append(
+            f"• <b>Бочка Brent в рублях:</b> <code>{rub_barrel:,.0f} ₽</code>".replace(",", " ")
+            + f" ({diff_pct:+.1f}% к ориентиру 6 700 ₽ — фон для LKOH/ROSN/TATN)"
+        )
+    gc_q = by_sym.get("GC=F")
+    si_q = by_sym.get("SI=F")
+    if gc_q is not None and si_q is not None and gc_q.price > 0 and si_q.price > 0:
+        ratio = gc_q.price / si_q.price
+        if ratio >= 80.0:
+            note = "серебро дёшево к золоту"
+        elif ratio <= 65.0:
+            note = "серебро дорого к золоту"
+        else:
+            note = "историческая норма"
+        macro_lines.append(f"• <b>Коэффициент Au/Ag:</b> <code>{ratio:.1f}×</code> ({note})")
+    if macro_lines:
+        lines.append("")
+        lines.append("<b>Российский макро-срез:</b>")
+        lines.extend(macro_lines)
     return "\n".join(lines)
 
 

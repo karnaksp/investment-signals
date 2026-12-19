@@ -214,10 +214,7 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
             return format_metals_parity_html(quotes, moex_prices)
         return format_metals_command_html(quotes)
     if command == "/rub":
-        return format_rub_command_html(regime, quotes)
-    if command == "/basis":
-        from tinvest_signal_engine.domain.moex_analytics_views import format_basis_command_html
-        return format_basis_command_html(moex_prices)
+        return format_rub_command_html(regime, quotes, moex_prices=moex_prices)
     if command == "/pairs":
         from tinvest_signal_engine.domain.moex_analytics_views import format_pairs_command_html
         return format_pairs_command_html(moex_prices)
@@ -768,7 +765,7 @@ def _handle_callback_query(
                 )
             return
         if target in {
-            "menu", "market", "metals", "rub", "levels", "calendar", "basis", "pairs",
+            "menu", "market", "metals", "rub", "levels", "calendar", "pairs",
             "movers", "news", "glossary", "portfolio", "shadow", "health",
             "vol", "stats", "session", "watch", "journal", "divergence", "digest",
         }:
@@ -780,7 +777,7 @@ def _handle_callback_query(
                 else build_compass_nav_keyboard(target)
                 if target in {"market", "metals", "rub", "levels", "calendar"}
                 else build_secondary_menu_keyboard()
-                if target in {"portfolio", "watch", "journal", "divergence", "basis", "pairs", "health"}
+                if target in {"portfolio", "watch", "journal", "divergence", "pairs", "health"}
                 else build_main_menu_keyboard()
             )
             if msg_id is not None:
@@ -879,9 +876,10 @@ def _handle_callback_query(
                     reply_markup=cv_kb or build_secondary_menu_keyboard(),
                 )
             return
-        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "breadth", "corr", "recap", "week", "parity", "fx", "events", "topspreads", "hours", "weekdays", "types"}:
+        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "breadth", "corr", "recap", "week", "parity", "fx", "basis", "events", "topspreads", "hours", "weekdays", "types"}:
             from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
             from tinvest_signal_engine.services.visual_card_service import (
+                build_basis_card,
                 build_breadth_card,
                 build_calendar_card,
                 build_correlation_matrix_card,
@@ -902,6 +900,8 @@ def _handle_callback_query(
             answer_callback_query(client, token, cb_id, text="Строю карточку…")
             if target == "heatmap":
                 card = build_heatmap_card()
+            elif target == "basis":
+                card = build_basis_card()
             elif target == "fx":
                 card = build_fx_contour_card()
             elif target == "breadth":
@@ -1161,6 +1161,31 @@ def _handle_callback_query(
             send_photo_bytes(
                 client, token, chat_id=chat_id, png_bytes=cv_png, caption=cv_cap,
                 reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=cv_kb,
+            )
+        return
+
+    # Stats window (7 / 14 / 30d) switcher buttons
+    if action.kind == "win" and action.action in {"hr", "wd", "tp"} and action.arg1 in {"7", "14", "30"}:
+        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+        from tinvest_signal_engine.services.visual_card_service import (
+            build_hourly_stats_card,
+            build_signal_types_card,
+            build_weekday_stats_card,
+        )
+
+        w_days = int(action.arg1)
+        answer_callback_query(client, token, cb_id, text=f"Период: {w_days} дн.…")
+        if action.action == "hr":
+            w_card = build_hourly_stats_card(days=w_days)
+        elif action.action == "wd":
+            w_card = build_weekday_stats_card(days=w_days)
+        else:
+            w_card = build_signal_types_card(days=w_days)
+        if w_card is not None:
+            w_png, w_cap, w_kb = w_card
+            send_photo_bytes(
+                client, token, chat_id=chat_id, png_bytes=w_png, caption=w_cap,
+                reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=w_kb,
             )
         return
 
@@ -1499,9 +1524,10 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
+                            build_basis_card,
                             build_breadth_card,
                             build_calendar_card,
                             build_compare_chart_card,
@@ -1524,7 +1550,9 @@ def run_telegram_listener(
                         )
 
                         card = None
-                        if zero_token_cmd == "/fx":
+                        if zero_token_cmd == "/basis":
+                            card = build_basis_card()
+                        elif zero_token_cmd == "/fx":
                             card = build_fx_contour_card()
                         elif zero_token_cmd == "/breadth":
                             card = build_breadth_card()

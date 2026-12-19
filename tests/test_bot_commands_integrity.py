@@ -142,6 +142,7 @@ from tinvest_signal_engine.domain.telegram_callbacks import (
     build_signal_action_keyboard,
     build_signals_quick_keyboard,
     build_spread_action_keyboard,
+    build_stats_window_keyboard,
     parse_callback_data,
 )
 from tinvest_signal_engine.domain.trade_math import (
@@ -160,6 +161,7 @@ from tinvest_signal_engine.domain.telegram_commands import (
     BOT_MENU_COMMANDS,
     ZERO_TOKEN_COMMANDS,
     format_calendar_command_html,
+    format_glossary_command_html,
     format_health_command_html,
     format_help_command_html,
     format_metals_command_html,
@@ -315,6 +317,7 @@ def test_zero_token_html_formatters_are_balanced() -> None:
         "breakouts_empty": format_breakout_radar_html(scan_pdh_pdl_breakouts({}, {})),
         "curves_empty": format_futures_curves_overview_html(build_futures_curves({})),
         "fx_empty": format_fx_contour_html(compute_fx_contour_snapshot({}, [])),
+        "glossary": format_glossary_command_html(),
     }
     for name, body in samples.items():
         _assert_balanced_telegram_html(body, name)
@@ -338,6 +341,9 @@ def test_all_inline_keyboards_round_trip_valid_callbacks() -> None:
         build_spread_action_keyboard("SBER", "SBERP", active_tf="3d"),
         build_notes_list_keyboard((TraderNote("ab123", "SBER", "19.12 15:55"),)),
         build_curve_roots_keyboard(["CR", "SI", "MX", "BM"], active_root="CR"),
+        build_stats_window_keyboard("hr", active_days=14),
+        build_stats_window_keyboard("wd", active_days=30),
+        build_stats_window_keyboard("tp", active_days=7),
     ]
     for kb in keyboards:
         assert kb is not None

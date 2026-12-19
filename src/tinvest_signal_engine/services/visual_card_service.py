@@ -1423,7 +1423,8 @@ def build_hourly_stats_card(*, days: int = 14) -> tuple[bytes, str, dict[str, ob
         parts.append(f"Лучший: {data.best_hour.hour_msk:02d}:00 ({data.best_hour.win_rate_pct:.0f}% в плюс)")
     if data.noisiest_hour is not None:
         parts.append(f"Шумный: {data.noisiest_hour.hour_msk:02d}:00 ({data.noisiest_hour.win_rate_pct:.0f}%)")
-    return png, " · ".join(parts), None
+    from tinvest_signal_engine.domain.telegram_callbacks import build_stats_window_keyboard
+    return png, " · ".join(parts), build_stats_window_keyboard("hr", active_days=win_days)
 
 
 def fetch_top_signal_tickers(
@@ -1583,7 +1584,8 @@ def build_weekday_stats_card(*, days: int = 14) -> tuple[bytes, str, dict[str, o
         parts.append(f"Лучший: {data.best_day.full_name_ru} ({data.best_day.win_rate_pct:.0f}% в плюс)")
     if data.weakest_day is not None:
         parts.append(f"Слабый: {data.weakest_day.full_name_ru} ({data.weakest_day.win_rate_pct:.0f}%)")
-    return png, " · ".join(parts), None
+    from tinvest_signal_engine.domain.telegram_callbacks import build_stats_window_keyboard
+    return png, " · ".join(parts), build_stats_window_keyboard("wd", active_days=win_days)
 
 
 def build_signal_types_card(*, days: int = 14) -> tuple[bytes, str, dict[str, object] | None] | None:
@@ -1674,7 +1676,8 @@ def build_signal_types_card(*, days: int = 14) -> tuple[bytes, str, dict[str, ob
     if data.best_item is not None:
         parts.append(f"Лучший: {data.best_item.label_ru} ({data.best_item.win_rate_pct:.0f}% в плюс)")
     parts.append(f"Всего: {data.total_signals} оценок")
-    return png, " · ".join(parts), None
+    from tinvest_signal_engine.domain.telegram_callbacks import build_stats_window_keyboard
+    return png, " · ".join(parts), build_stats_window_keyboard("tp", active_days=win_days)
 
 
 def _find_moex_entry(mapping: dict[str, Any], ticker: str) -> tuple[str, dict[str, Any] | None]:
@@ -1905,3 +1908,27 @@ def build_fx_contour_card() -> tuple[bytes, str, dict[str, object] | None] | Non
     if snap.gold_implied_usdrub is not None:
         parts.append(f"GL/Gold: {snap.gold_implied_usdrub:.2f} ₽")
     return png, " · ".join(parts), None
+
+
+def build_basis_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech diverging bar PNG card for /basis from Redis (0 DB load)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_basis_card_png
+    from tinvest_signal_engine.domain.moex_analytics_views import compute_basis_rows
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    prices = _load_dict(rc, "market:moex:prices")
+    rows = compute_basis_rows(prices)
+    if not rows:
+        return None
+    regime = RedisMarketRegimeStore(rc).load_regime()
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    session_lbl = format_session_phase_ru(regime.session_phase.value) if regime else "MOEX"
+    png = render_basis_card_png(rows, session_label=session_lbl, updated_label=now_msk)
+    top = max(rows, key=lambda r: abs(float(r.basis_bps)))
+    caption = (
+        f"<b>Базис фьючерсов MOEX</b> · {len(rows)} пар · "
+        f"Макс. сдвиг: {top.front_ticker} ({top.basis_bps / 100.0:+.2f}%)"
+    )
+    return png, caption, None

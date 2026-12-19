@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tinvest_signal_engine.adapters.visual_cards import (
+    render_basis_card_png,
     render_breadth_card_png,
     render_calendar_card_png,
     render_futures_curve_png,
@@ -434,4 +435,16 @@ def test_render_fx_contour_png() -> None:
         ],
     )
     png = render_fx_contour_png(snap, session_label="MAIN_SESSION", updated_label="16:25 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+
+
+def test_render_basis_card_png() -> None:
+    from tinvest_signal_engine.domain.moex_analytics_views import BasisRow
+
+    rows = [
+        BasisRow("Сбер (фьюч vs акция)", "SRH7", 27500.0, "SBER", 270.0, 185.0, "контанго"),
+        BasisRow("Газпром (фьюч vs акция)", "GZH7", 12800.0, "GAZP", 130.0, -154.0, "бэквордация"),
+        BasisRow("Валютный спред Si vs CR (Δ%)", "SIH7", 84995.0, "CRH7", 12.66, -2.6, "Si +0.03% / CR +0.06%"),
+    ]
+    png = render_basis_card_png(rows, session_label="MAIN_SESSION", updated_label="16:25 МСК")
     assert png.startswith(PNG_MAGIC) and len(png) > 5000

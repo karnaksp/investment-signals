@@ -140,6 +140,8 @@ def format_metals_command_html(quotes: Sequence[GlobalQuote]) -> str:
 def format_rub_command_html(
     regime: MarketRegimeSnapshot | None,
     quotes: Sequence[GlobalQuote],
+    *,
+    moex_prices: dict[str, object] | None = None,
 ) -> str:
     lines = ["<b>Валютный контур и рубль</b>"]
     if regime is not None:
@@ -154,6 +156,18 @@ def format_rub_command_html(
     if cny is not None:
         chg = f" ({cny.change_pct:+.2f}%)" if cny.change_pct is not None else ""
         lines.append(f"• <b>USD/CNY (global):</b> <code>{cny.price:.4f}</code>{chg}")
+    if moex_prices:
+        brent_q = next((q for q in quotes if q.symbol == "BZ=F" and q.price > 0), None)
+        if brent_q is not None:
+            from tinvest_signal_engine.domain.fx_contour import compute_fx_contour_snapshot
+
+            si_px = compute_fx_contour_snapshot(moex_prices, quotes).si_usdrub
+            if si_px is not None and si_px > 0:
+                rub_barrel = brent_q.price * si_px
+                lines.append(
+                    f"• <b>Бочка Brent в рублях:</b> <code>{rub_barrel:,.0f} ₽/барр.</code>".replace(",", " ")
+                    + " (ориентир бюджета ~6 700 ₽)"
+                )
     if len(lines) == 1:
         lines.append("• Данные обновляются; повторите запрос через минуту.")
     return "\n".join(lines)
@@ -314,5 +328,10 @@ def format_glossary_command_html() -> str:
         "• <b>VWAP (Средняя цена)</b> — средневзвешенная цена дня, справедливый ориентир баланса.\n"
         "• <b>R:R (Риск / Прибыль)</b> — отношение цели к стопу. При R:R 1:2.5 достаточно ~35–40% плюсов.\n"
         "• <b>Базис / Спред</b> — разница цены фьючерса к споту (контанго / бэквордация) или обычки к префу.\n"
+        "• <b>Контанго / Бэквордация / Carry</b> — дальний фьючерс дороже (контанго, заложена ставка) или дешевле ближнего (бэквордация: дивиденды/дефицит).\n"
+        "• <b>Ширина рынка (A/D)</b> — доля растущих бумаг MOEX к падающим; сильный тренд подтверждается широким ростом.\n"
+        "• <b>ATR и уровни Pivot (P / R1 / S1)</b> — адаптивный стоп по реальной волатильности и расчётные опоры/сопротивления дня.\n"
+        "• <b>Окно перекладки FORTS</b> — 3–7 дней до экспирации (H март, M июнь, U сен, Z дек), когда ликвидность уходит в следующий контракт.\n"
+        "• <b>YTM облигаций</b> — полная эффективная доходность к погашению с учётом купонов и дисконта/премии к номиналу.\n"
         "• <b>Индекс настроения (0–100)</b> — сводная температура MOEX: от страха (0–22) до эйфории (79–100)."
     )
