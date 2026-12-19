@@ -102,6 +102,21 @@ def _fmt_bps_1(val: float) -> str:
     return "0.0" if abs(val) < 0.05 else f"{val:+.1f}"
 
 
+def _fmt_bps_0(val: float) -> str:
+    """Format 0-decimal basis points without negative zero."""
+    return "0 б.п." if abs(val) < 0.5 else f"{val:+.0f} б.п."
+
+
+def _fmt_num_2(val: float) -> str:
+    """Format 2-decimal signed scalar (correlation / z-score) without negative zero."""
+    return "0.00" if abs(val) < 0.005 else f"{val:+.2f}"
+
+
+def _fmt_r_2(val: float) -> str:
+    """Format 2-decimal R-multiple without +0.00R / -0.00R."""
+    return "0.00R" if abs(val) < 0.005 else f"{val:+.2f}R"
+
+
 def _draw_shadow_card(
     base,
     box: tuple[int, int, int, int],
@@ -702,11 +717,11 @@ def render_compare_chart_png(data) -> bytes:
     lx = cx0 + 30
     ly = cy0 + 22
     draw.ellipse([lx, ly + 5, lx + 14, ly + 19], fill=(*col_a, 255))
-    lbl_a = f"{data.ticker_a} ({data.change_a:+.2f}%)"
+    lbl_a = f"{data.ticker_a} ({_fmt_pct_2(data.change_a)})"
     draw.text((lx + 22, ly), lbl_a, font=f_leg, fill=_INK)
     lx += int(draw.textlength(lbl_a, font=f_leg)) + 48
     draw.ellipse([lx, ly + 5, lx + 14, ly + 19], fill=(*col_b, 255))
-    lbl_b = f"{data.ticker_b} ({data.change_b:+.2f}%)"
+    lbl_b = f"{data.ticker_b} ({_fmt_pct_2(data.change_b)})"
     draw.text((lx + 22, ly), lbl_b, font=f_leg, fill=_INK)
 
     n = min(len(data.pct_a), len(data.pct_b))
@@ -733,7 +748,7 @@ def render_compare_chart_png(data) -> bytes:
             gy = gy0 + (i / 4) * (gy1 - gy0)
             gval = vmax - (i / 4) * span
             draw.line([(gx0, gy), (gx1, gy)], fill=_GRID, width=2)
-            draw.text((gx1 + 14, gy - 10), f"{gval:+.2f}%", font=f_axis, fill=_SUBTLE)
+            draw.text((gx1 + 14, gy - 10), _fmt_pct_2(gval), font=f_axis, fill=_SUBTLE)
 
         # Dashed 0.0% baseline
         _, zero_y = _xy(0, 0.0)
@@ -770,25 +785,25 @@ def render_compare_chart_png(data) -> bytes:
     gap = 18
     kw = (w - 80 - gap * 2) // 3
     ky0, ky1 = 526, 642
-    corr_sub = f"Корр. {data.correlation:+.2f}" if data.correlation is not None else "разные сессии"
+    corr_sub = f"Корр. {_fmt_num_2(data.correlation)}" if data.correlation is not None else "разные сессии"
     kpis = (
         (
             data.ticker_a,
-            f"{data.change_a:+.2f}%",
+            _fmt_pct_2(data.change_a),
             f"цена {_fmt_price(data.last_a)}",
             (*(_GREEN_DARK if data.change_a >= 0 else _RED_DARK), 255),
             col_a,
         ),
         (
             data.ticker_b,
-            f"{data.change_b:+.2f}%",
+            _fmt_pct_2(data.change_b),
             f"цена {_fmt_price(data.last_b)}",
             (*(_GREEN_DARK if data.change_b >= 0 else _RED_DARK), 255),
             col_b,
         ),
         (
             f"Разница ({data.ticker_a} − {data.ticker_b})",
-            f"{data.spread_pct:+.2f}%",
+            _fmt_pct_2(data.spread_pct),
             corr_sub,
             _INK,
             (100, 116, 139),
@@ -911,7 +926,7 @@ def render_correlation_matrix_png(data) -> bytes:
     if data.strongest_pair is not None:
         sa, sb, sc = data.strongest_pair
         s_val = f"{sa} ↔ {sb}"
-        s_sub = f"Корреляция {sc:+.2f} (двигаются вместе)"
+        s_sub = f"Корреляция {_fmt_num_2(sc)} (двигаются вместе)"
         s_col = (*_GREEN_DARK, 255)
     else:
         s_val, s_sub, s_col = "Нет данных", "нужно больше общих свечей", _MUTED
@@ -919,7 +934,7 @@ def render_correlation_matrix_png(data) -> bytes:
     if data.weakest_pair is not None:
         wa, wb, wc = data.weakest_pair
         w_val = f"{wa} ↔ {wb}"
-        w_sub = f"Корреляция {wc:+.2f} (лучше для диверсификации)"
+        w_sub = f"Корреляция {_fmt_num_2(wc)} (лучше для диверсификации)"
         w_col = (*_RED_DARK, 255) if wc < 0 else _INK
     else:
         w_val, w_sub, w_col = "Нет данных", "нужно больше общих свечей", _MUTED
@@ -1017,10 +1032,10 @@ def render_sector_bars_png(data) -> bytes:
             draw.rounded_rectangle([int(bx0), int(cy - bar_h / 2), int(bx1), int(cy + bar_h / 2)], radius=10, fill=bar_col)
 
             # Right % + top mover
-            val_txt = f"{b.avg_change_pct:+.2f}%"
+            val_txt = _fmt_pct_2(b.avg_change_pct)
             val_col = (*(_GREEN_DARK if is_pos else _RED_DARK), 255)
             draw.text((plot_x1 + 20, cy - 21), val_txt, font=f_val, fill=val_col)
-            draw.text((plot_x1 + 20, cy + 5), f"{b.leader_ticker} {b.leader_pct:+.2f}%", font=f_meta, fill=_MUTED)
+            draw.text((plot_x1 + 20, cy + 5), f"{b.leader_ticker} {_fmt_pct_2(b.leader_pct)}", font=f_meta, fill=_MUTED)
 
     # Bottom 2 KPI cards
     gap = 18
@@ -1032,13 +1047,13 @@ def render_sector_bars_png(data) -> bytes:
         (
             "Сектор-лидер",
             best.name if best else "—",
-            f"{best.avg_change_pct:+.2f}% · {best.leader_ticker} ({best.leader_pct:+.2f}%)" if best else "",
+            f"{_fmt_pct_2(best.avg_change_pct)} · {best.leader_ticker} ({_fmt_pct_2(best.leader_pct)})" if best else "",
             (*(_GREEN_DARK if best and best.avg_change_pct >= 0 else _RED_DARK), 255),
         ),
         (
             "Под давлением",
             worst.name if worst else "—",
-            f"{worst.avg_change_pct:+.2f}% · {worst.leader_ticker} ({worst.leader_pct:+.2f}%)" if worst else "",
+            f"{_fmt_pct_2(worst.avg_change_pct)} · {worst.leader_ticker} ({_fmt_pct_2(worst.leader_pct)})" if worst else "",
             (*(_RED_DARK if worst and worst.avg_change_pct < 0 else _INK[:3]), 255),
         ),
     )
@@ -1108,7 +1123,7 @@ def render_movers_chart_png(data) -> bytes:
             d.text((x0 + 28, ry + 2), it.ticker, font=f_tkr, fill=_INK)
             tw = d.textlength(it.ticker, font=f_tkr)
             d.text((x0 + 38 + tw, ry + 6), _fmt_price(it.price), font=f_px, fill=_SUBTLE)
-            pct_str = f"{it.change_pct:+.2f}%"
+            pct_str = _fmt_pct_2(it.change_pct)
             pw_t = d.textlength(pct_str, font=f_pct)
             d.text((x0 + cw - 28 - pw_t, ry + 2), pct_str, font=f_pct, fill=hdr_col)
 
@@ -1129,10 +1144,10 @@ def render_movers_chart_png(data) -> bytes:
     parts: list[str] = []
     if data.gainers:
         g0 = data.gainers[0]
-        parts.append(f"Лидер: {g0.ticker} ({g0.change_pct:+.2f}%)")
+        parts.append(f"Лидер: {g0.ticker} ({_fmt_pct_2(g0.change_pct)})")
     if data.losers:
         l0 = data.losers[0]
-        parts.append(f"Аутсайдер: {l0.ticker} ({l0.change_pct:+.2f}%)")
+        parts.append(f"Аутсайдер: {l0.ticker} ({_fmt_pct_2(l0.change_pct)})")
     if data.gainers and data.losers:
         spread = data.gainers[0].change_pct - data.losers[0].change_pct
         parts.append(f"Размах: {spread:.2f}%")
@@ -1390,7 +1405,7 @@ def render_spread_chart_png(data) -> bytes:
     draw.text((40, 32), f"Спред {data.ticker_a} / {data.ticker_b}", font=f_title, fill=_INK)
 
     # Right z-score badge
-    z_txt = f"z = {data.z_score:+.2f}σ"
+    z_txt = f"z = {_fmt_num_2(data.z_score)}σ"
     zw = draw.textlength(z_txt, font=f_pill)
     zx1 = w - 40
     zx0 = zx1 - int(zw) - 28
@@ -1478,8 +1493,8 @@ def render_spread_chart_png(data) -> bytes:
     )
     kpis = (
         (f"Коэфф. {data.ticker_a} / {data.ticker_b}", r_disp, f"среднее {m_disp} (±1σ зона)", _INK),
-        ("Z-Score", f"{data.z_score:+.2f}σ", "отклонение в сигмах", z_col),
-        ("Отклонение от ср.", f"{data.dev_from_mean_pct:+.2f}%", kpi_verdict, (*(_GREEN_DARK if data.dev_from_mean_pct >= 0 else _RED_DARK), 255)),
+        ("Z-Score", f"{_fmt_num_2(data.z_score)}σ", "отклонение в сигмах", z_col),
+        ("Отклонение от ср.", _fmt_pct_2(data.dev_from_mean_pct), kpi_verdict, (*(_GREEN_DARK if data.dev_from_mean_pct >= 0 else _RED_DARK), 255)),
     )
     max_text_w = kw - 44
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -1573,14 +1588,14 @@ def render_top_spreads_png(data) -> bytes:
             bx1 = zero_x + blen if it.z_score >= 0 else zero_x
             draw.rounded_rectangle([int(bx0), int(cy - bar_h / 2), int(bx1), int(cy + bar_h / 2)], radius=9, fill=bar_col)
 
-            draw.text((plot_x1 + 18, cy - 20), f"z = {it.z_score:+.2f}σ", font=f_val, fill=txt_col)
-            draw.text((plot_x1 + 18, cy + 5), f"{it.dev_from_mean_pct:+.2f}% от ср.", font=f_meta, fill=_MUTED)
+            draw.text((plot_x1 + 18, cy - 20), f"z = {_fmt_num_2(it.z_score)}σ", font=f_val, fill=txt_col)
+            draw.text((plot_x1 + 18, cy + 5), f"{_fmt_pct_2(it.dev_from_mean_pct)} от ср.", font=f_meta, fill=_MUTED)
 
     _draw_shadow_card(img, (40, 582, w - 40, h - 26), radius=22)
     draw = ImageDraw.Draw(img)
     if items:
         top = items[0]
-        foot = f"Макс. растяжение: {top.ticker_a} / {top.ticker_b} ({top.z_score:+.2f}σ)   ·   График пары: /spread {top.ticker_a} {top.ticker_b}"
+        foot = f"Макс. растяжение: {top.ticker_a} / {top.ticker_b} ({_fmt_num_2(top.z_score)}σ)   ·   График пары: /spread {top.ticker_a} {top.ticker_b}"
     else:
         foot = "Недостаточно общих свечей для расчёта спредов"
     draw.text((66, 602), foot, font=f_note, fill=_INK)
@@ -2114,8 +2129,8 @@ def render_breadth_card_png(data) -> bytes:
     kpis = (
         (
             "Медиана и среднее MOEX",
-            f"Медиана {data.median_change_pct:+.2f}%",
-            f"Среднее {data.mean_change_pct:+.2f}% по {data.total} бумагам",
+            f"Медиана {_fmt_pct_2(data.median_change_pct)}",
+            f"Среднее {_fmt_pct_2(data.mean_change_pct)} по {data.total} бумагам",
             med_col,
         ),
         (
@@ -2255,7 +2270,7 @@ def render_futures_curve_png(data) -> bytes:
                     continue
                 mx = 0.5 * (coords[i - 1][0] + coords[i][0])
                 my = 0.5 * (coords[i - 1][1] + coords[i][1]) - 22
-                sp_txt = f"{sp:+.2f}%"
+                sp_txt = _fmt_pct_2(sp)
                 sw = draw.textlength(sp_txt, font=f_step)
                 draw.rounded_rectangle(
                     [mx - sw / 2 - 8, my - 10, mx + sw / 2 + 8, my + 12],
@@ -2291,12 +2306,12 @@ def render_futures_curve_png(data) -> bytes:
         (
             "Режим кривой",
             data.structure_label_ru,
-            f"{data.points[0].contract} → {data.points[-1].contract}: {data.total_curve_pct:+.2f}%" if pts else "",
+            f"{data.points[0].contract} → {data.points[-1].contract}: {_fmt_pct_2(data.total_curve_pct)}" if pts else "",
             mode_col,
         ),
         (
             "Вменённая ставка carry",
-            f"{data.implied_annual_carry_pct:+.1f}% годовых",
+            f"{_fmt_pct_1(data.implied_annual_carry_pct)} годовых",
             data.interpretation_ru,
             _INK,
         ),
@@ -2551,7 +2566,7 @@ def render_basis_card_png(
 
         pct_str = _fmt_pct_2(bps / 100.0)
         draw.text((846, ry_mid - 20), pct_str, font=f_pct, fill=tcol)
-        draw.text((846, ry_mid + 4), f"{bps:+.0f} б.п.", font=f_bps, fill=_SUBTLE)
+        draw.text((846, ry_mid + 4), _fmt_bps_0(bps), font=f_bps, fill=_SUBTLE)
 
     # Vertical zero axis drawn cleanly across rows
     draw.line([(x_mid, cy0 + 30), (x_mid, cy1 - 24)], fill=(148, 163, 184, 210), width=2)
@@ -2580,13 +2595,13 @@ def render_basis_card_png(
         (
             "Макс. контанго",
             _fmt_pct_2(best_pos.basis_bps / 100.0) if best_pos else "—",
-            f"{best_pos.front_ticker} vs {best_pos.ref_ticker} ({best_pos.basis_bps:+.0f} б.п.)" if best_pos else "Нет положительного базиса",
+            f"{best_pos.front_ticker} vs {best_pos.ref_ticker} ({_fmt_bps_0(best_pos.basis_bps)})" if best_pos else "Нет положительного базиса",
             (*_GREEN_DARK, 255),
         ),
         (
             neg_title,
             _fmt_pct_2(best_neg.basis_bps / 100.0) if best_neg else "—",
-            f"{best_neg.front_ticker} vs {best_neg.ref_ticker} ({best_neg.basis_bps:+.0f} б.п.)" if best_neg else "Нет отрицательного базиса",
+            f"{best_neg.front_ticker} vs {best_neg.ref_ticker} ({_fmt_bps_0(best_neg.basis_bps)})" if best_neg else "Нет отрицательного базиса",
             neg_col,
         ),
     )
@@ -2688,7 +2703,7 @@ def render_pairs_card_png(
         else:
             tcol = _MUTED
 
-        draw.text((846, ry_mid - 20), f"{bps:+.0f} б.п.", font=f_bps, fill=tcol)
+        draw.text((846, ry_mid - 20), _fmt_bps_0(bps), font=f_bps, fill=tcol)
         draw.text((846, ry_mid + 5), _fmt_pct_2(bps / 100.0), font=f_pct, fill=_SUBTLE)
 
     draw.line([(x_mid, cy0 + 30), (x_mid, cy1 - 24)], fill=(148, 163, 184, 210), width=2)
@@ -2703,13 +2718,13 @@ def render_pairs_card_png(
         (
             "Макс. расхождение",
             f"{widest.common_ticker}/{widest.pref_ticker}" if widest else "—",
-            f"{widest.divergence_bps:+.0f} б.п. · коэф. {widest.ratio:.4f}" if widest else "",
+            f"{_fmt_bps_0(widest.divergence_bps)} · коэф. {widest.ratio:.4f}" if widest else "",
             w_col,
         ),
         (
             "Ближе к паритету",
             f"{tightest.common_ticker}/{tightest.pref_ticker}" if tightest else "—",
-            f"{tightest.divergence_bps:+.0f} б.п. · коэф. {tightest.ratio:.4f}" if tightest else "",
+            f"{_fmt_bps_0(tightest.divergence_bps)} · коэф. {tightest.ratio:.4f}" if tightest else "",
             (*_GREEN_DARK, 255),
         ),
     )
@@ -4690,15 +4705,18 @@ def render_rr_card_png(
             d.line([(76, ry_top), (1004, ry_top)], fill=(241, 245, 249, 255), width=1)
         d.text((76, ry_mid - 11), r_name, font=f_lbl, fill=_INK)
         d.rounded_rectangle([track_x0, ry_mid - 11, track_x1, ry_mid + 11], radius=7, fill=(241, 245, 249, 255))
-        bar_len = max(6, int((abs(ev_v) / max_ev) * half_w)) if abs(ev_v) > 0.005 else 4
-        if ev_v >= 0:
+        if abs(ev_v) < 0.005:
+            v_col = _MUTED
+        elif ev_v > 0:
+            bar_len = max(6, int((abs(ev_v) / max_ev) * half_w))
             d.rounded_rectangle([zero_x, ry_mid - 11, zero_x + bar_len, ry_mid + 11], radius=6, fill=(5, 150, 105, 255))
             v_col = (*_GREEN_DARK, 255)
         else:
+            bar_len = max(6, int((abs(ev_v) / max_ev) * half_w))
             d.rounded_rectangle([zero_x - bar_len, ry_mid - 11, zero_x, ry_mid + 11], radius=6, fill=(220, 38, 38, 255))
             v_col = (*_RED_DARK, 255)
         d.line([(zero_x, ry_mid - 14), (zero_x, ry_mid + 14)], fill=(100, 116, 139, 220), width=2)
-        vt = f"{ev_v:+.2f}R"
+        vt = _fmt_r_2(ev_v)
         vw = d.textlength(vt, font=f_val)
         d.text((1004 - vw, ry_mid - 11), vt, font=f_val, fill=v_col)
 

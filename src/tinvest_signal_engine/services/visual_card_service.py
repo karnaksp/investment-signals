@@ -81,6 +81,22 @@ def _fmt_cap_pct(val: float) -> str:
     return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
 
 
+def _fmt_cap_pct_1(val: float) -> str:
+    return "0.0%" if abs(val) < 0.05 else f"{val:+.1f}%"
+
+
+def _fmt_cap_pp(val: float) -> str:
+    return "0.00 п.п." if abs(val) < 0.005 else f"{val:+.2f} п.п."
+
+
+def _fmt_cap_num(val: float) -> str:
+    return "0.00" if abs(val) < 0.005 else f"{val:+.2f}"
+
+
+def _fmt_cap_bps_0(val: float) -> str:
+    return "0 б.п." if abs(val) < 0.5 else f"{val:+.0f} б.п."
+
+
 def _resolve_canonical_ticker_price(
     ticker: str,
     moex_prices: dict[str, Any],
@@ -342,7 +358,7 @@ def build_journal_equity_card(days: int = 30) -> tuple[bytes, str, dict[str, obj
         summary_stats=(
             ("Сделок", str(stats["count"])),
             ("Win Rate", f"{float(stats['win_rate']):.0f}%"),  # type: ignore[arg-type]
-            ("Итог", f"{float(stats['total_pct']):+.2f}%"),  # type: ignore[arg-type]
+            ("Итог", _fmt_cap_pct(float(stats["total_pct"]))),  # type: ignore[arg-type]
             ("PF", f"{float(stats['profit_factor']):.2f}"),  # type: ignore[arg-type]
         ),
     )
@@ -431,7 +447,7 @@ def build_whatif_card(
     end_fmt = f"{end_val:,.0f}".replace(",", " ")
     caption = (
         f"<b>What-If ({days} дн.)</b>: <code>{start_fmt} ₽</code> → "
-        f"<b>{end_fmt} ₽</b> ({ret:+.1f}%, {len(rows)} сигналов, комиссия 0.08% круг)"
+        f"<b>{end_fmt} ₽</b> ({_fmt_cap_pct_1(ret)}, {len(rows)} сигналов, комиссия 0.08% круг)"
     )
     from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
     kb = build_visual_cross_nav_keyboard([
@@ -610,11 +626,11 @@ def build_compare_chart_card(
     if data is None:
         return None
     png = render_compare_chart_png(data)
-    corr_txt = f", корр. {data.correlation:+.2f}" if data.correlation is not None else ""
+    corr_txt = f", корр. {_fmt_cap_num(data.correlation)}" if data.correlation is not None else ""
     caption = (
         f"<b>{data.ticker_a} vs {data.ticker_b}</b> · "
-        f"{data.ticker_a} {data.change_a:+.2f}% / {data.ticker_b} {data.change_b:+.2f}% "
-        f"(разница {data.spread_pct:+.2f}%{corr_txt})"
+        f"{data.ticker_a} {_fmt_cap_pct(data.change_a)} / {data.ticker_b} {_fmt_cap_pct(data.change_b)} "
+        f"(разница {_fmt_cap_pct(data.spread_pct)}{corr_txt})"
     )
     return png, caption, build_compare_action_keyboard(data.ticker_a, data.ticker_b, active_tf=tf)
 
@@ -641,7 +657,7 @@ def build_recap_card() -> tuple[bytes, str, dict[str, object] | None] | None:
         if accs and prices:
             best = max(accs.values(), key=lambda a: a.equity_rub(prices))
             ret = ((best.equity_rub(prices) - STARTING_CASH_RUB) / STARTING_CASH_RUB) * 100.0
-            paper_leader = f"{best.user_name} ({ret:+.2f}%)"
+            paper_leader = f"{best.user_name} ({_fmt_cap_pct(ret)})"
     except Exception:
         paper_leader = ""
     png, caption = build_evening_recap_payload(
@@ -862,10 +878,10 @@ def build_correlation_matrix_card(
     parts = [f"<b>Корреляция MOEX</b> ({', '.join(data.tickers)})"]
     if data.strongest_pair is not None:
         sa, sb, sc = data.strongest_pair
-        parts.append(f"Сильная связь: {sa}↔{sb} ({sc:+.2f})")
+        parts.append(f"Сильная связь: {sa}↔{sb} ({_fmt_cap_num(sc)})")
     if data.weakest_pair is not None:
         wa, wb, wc = data.weakest_pair
-        parts.append(f"Хедж: {wa}↔{wb} ({wc:+.2f})")
+        parts.append(f"Хедж: {wa}↔{wb} ({_fmt_cap_num(wc)})")
     from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
     kb = build_visual_cross_nav_keyboard([
         ("📐 Спреды", "nav:topspreads"),
@@ -899,8 +915,8 @@ def build_sector_bars_card() -> tuple[bytes, str, dict[str, object] | None] | No
     best = data.bars[0]
     worst = data.bars[-1]
     caption = (
-        f"<b>Секторы MOEX</b> · Лидер: {best.name} ({best.avg_change_pct:+.2f}%) · "
-        f"Слабее: {worst.name} ({worst.avg_change_pct:+.2f}%)"
+        f"<b>Секторы MOEX</b> · Лидер: {best.name} ({_fmt_cap_pct(best.avg_change_pct)}) · "
+        f"Слабее: {worst.name} ({_fmt_cap_pct(worst.avg_change_pct)})"
     )
     return png, caption, build_heatmap_sector_keyboard()
 
@@ -1579,7 +1595,7 @@ def build_parity_chart_card() -> tuple[bytes, str, dict[str, object] | None] | N
     top = data.items[0]
     caption = (
         f"<b>Паритет Global vs MOEX</b> · Макс. лаг: {top.label_ru} "
-        f"({top.global_symbol} {top.global_pct:+.2f}% / {top.moex_ticker} {top.moex_pct:+.2f}%, Δ {top.lag_pct:+.2f}%)"
+        f"({top.global_symbol} {_fmt_cap_pct(top.global_pct)} / {top.moex_ticker} {_fmt_cap_pct(top.moex_pct)}, Δ {_fmt_cap_pct(top.lag_pct)})"
     )
     from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
     kb = build_visual_cross_nav_keyboard([
@@ -1767,7 +1783,7 @@ def build_spread_chart_card(
     r_disp = f"{data.last_ratio:.4f}" if abs(data.last_ratio) < 10 else f"{data.last_ratio:.2f}"
     caption = (
         f"<b>Спред {data.ticker_a} / {data.ticker_b}</b> · "
-        f"коэфф. <code>{r_disp}</code> · Z-Score <b>{data.z_score:+.2f}σ</b> ({data.verdict_ru})"
+        f"коэфф. <code>{r_disp}</code> · Z-Score <b>{_fmt_cap_num(data.z_score)}σ</b> ({data.verdict_ru})"
     )
     return png, caption, build_spread_action_keyboard(data.ticker_a, data.ticker_b, active_tf=tf)
 
@@ -1828,7 +1844,7 @@ def build_top_spreads_card() -> tuple[bytes, str, dict[str, object] | None] | No
     top = data.items[0]
     caption = (
         f"<b>Рейтинг спредов MOEX</b> · Макс. растяжение: "
-        f"<b>{top.ticker_a}/{top.ticker_b}</b> (z={top.z_score:+.2f}σ) · "
+        f"<b>{top.ticker_a}/{top.ticker_b}</b> (z={_fmt_cap_num(top.z_score)}σ) · "
         f"график: <code>/spread {top.ticker_a} {top.ticker_b}</code>"
     )
     from tinvest_signal_engine.domain.telegram_callbacks import build_pairs_spread_keyboard
@@ -2464,8 +2480,8 @@ def build_futures_curve_card(root: str) -> tuple[bytes, str, dict[str, object] |
     kb = build_curve_roots_keyboard([c.root for c in curves], active_root=match.root)
     caption = (
         f"<b>Кривая {match.title_ru}</b> · {match.structure_label_ru} · "
-        f"{match.points[0].contract}→{match.points[-1].contract}: {match.total_curve_pct:+.2f}% · "
-        f"carry {match.implied_annual_carry_pct:+.1f}%/год"
+        f"{match.points[0].contract}→{match.points[-1].contract}: {_fmt_cap_pct(match.total_curve_pct)} · "
+        f"carry {_fmt_cap_pct_1(match.implied_annual_carry_pct)}/год"
     )
     return png, caption, kb
 
@@ -2523,7 +2539,7 @@ def build_basis_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     top = max(rows, key=lambda r: abs(float(r.basis_bps)))
     caption = (
         f"<b>Базис фьючерсов MOEX</b> · {len(rows)} пар · "
-        f"Макс. сдвиг: {top.front_ticker} ({top.basis_bps / 100.0:+.2f}%)"
+        f"Макс. сдвиг: {top.front_ticker} ({_fmt_cap_pct(top.basis_bps / 100.0)})"
     )
     from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
     kb = build_visual_cross_nav_keyboard([
@@ -2555,7 +2571,7 @@ def build_pairs_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     top = ordered[0]
     caption = (
         f"<b>Спреды обычка / преф MOEX</b> · Макс.: "
-        f"{top.common_ticker}/{top.pref_ticker} ({top.divergence_bps:+.0f} б.п.)"
+        f"{top.common_ticker}/{top.pref_ticker} ({_fmt_cap_bps_0(top.divergence_bps)})"
     )
     kb = build_pairs_spread_keyboard([(r.common_ticker, r.pref_ticker) for r in ordered[:3]])
     return png, caption, kb
@@ -2879,7 +2895,7 @@ def build_signal_stats_card(*, days: int = 7) -> tuple[bytes, str, dict[str, obj
     if total_n > 0:
         caption = (
             f"📊 <b>Статистика сигналов ({win_days} дн.)</b> · оценено: {total_n} · "
-            f"в плюс: <b>{overall_wr:.0f}%</b> ({total_pos}/{total_n}) · сумма: <b>{cum_pct:+.2f}%</b>"
+            f"в плюс: <b>{overall_wr:.0f}%</b> ({total_pos}/{total_n}) · сумма: <b>{_fmt_cap_pct(cum_pct)}</b>"
         )
     else:
         caption = f"📊 <b>Статистика сигналов ({win_days} дн.)</b> · оценённых доставок пока нет"
@@ -2916,7 +2932,7 @@ def build_cbr_benchmark_card(
     now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_cbr_benchmark_png(res, updated_label=now_msk)
     alpha_part = (
-        f" · альфа идеи: <b>{res.alpha_vs_mmf_pct:+.2f} п.п.</b>"
+        f" · альфа идеи: <b>{_fmt_cap_pp(res.alpha_vs_mmf_pct)}</b>"
         if res.alpha_vs_mmf_pct is not None
         else ""
     )
@@ -3076,7 +3092,7 @@ def build_rr_card(
     sfx = f" · {res.label}" if res.label else ""
     caption = (
         f"📐 <b>R:R{sfx}</b> ({dir_ru}) · <b>1 : {res.rr_ratio:.2f}</b> · "
-        f"безубыток <b>{res.breakeven_win_rate_pct:.1f}%</b> · EV(50%) = <code>{res.ev_at_50_r:+.2f}R</code>"
+        f"безубыток <b>{res.breakeven_win_rate_pct:.1f}%</b> · EV(50%) = <code>{_fmt_cap_num(res.ev_at_50_r)}R</code>"
     )
     kb = (
         build_signal_action_keyboard(res.label, res.direction)
@@ -3115,7 +3131,7 @@ def build_bond_yield_card(
     caption = (
         f"🏛 <b>ОФЗ / Облигация</b> · цена <code>{res.price_pct:.2f}%</code> · "
         f"<b>YTM {res.ytm_gross_pct:.2f}%</b> · после 13%: <b>{res.ytm_net_pct:.2f}%</b> "
-        f"(к LQDT: {res.ytm_net_pct - lqdt_net:+.2f} п.п.)"
+        f"(к LQDT: {_fmt_cap_pp(res.ytm_net_pct - lqdt_net)})"
     )
     kb = build_visual_cross_nav_keyboard([
         ("💵 FX РФ", "nav:fx"),
@@ -3316,7 +3332,7 @@ def build_kelly_card(
     png = render_kelly_card_png(res, updated_label=now_msk)
     caption = (
         f"🎯 <b>Формула Келли ({res.source_label})</b> · "
-        f"EV: <b>{res.expectancy_pct:+.2f}%</b> · "
+        f"EV: <b>{_fmt_cap_pct(res.expectancy_pct)}</b> · "
         f"1/2 Келли: <b>{res.half_kelly_pct:.1f}%</b> · 1/4: <code>{res.quarter_kelly_pct:.1f}%</code>"
     )
     kb = build_visual_cross_nav_keyboard([
@@ -3447,7 +3463,7 @@ def build_trade_pnl_card(
     side_ru = "ЛОНГ" if res.side == "long" else "ШОРТ"
     dot = "🟢" if res.net_rub >= 0 else "🔴"
     caption = (
-        f"{dot} <b>Итог сделки ({side_ru})</b> · {res.move_pct:+.2f}% · "
+        f"{dot} <b>Итог сделки ({side_ru})</b> · {_fmt_cap_pct(res.move_pct)} · "
         f"чистыми: <b>{_fmt_rub(res.net_rub)} ₽</b> (расходы: {_fmt_rub(res.commission_rub + res.tax_rub)} ₽)"
     )
     kb = build_visual_cross_nav_keyboard([
@@ -3472,7 +3488,7 @@ def build_avg_entry_card(
     now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_avg_entry_png(res, updated_label=now_msk)
     caption = (
-        f"⚖️ <b>Средняя входа:</b> <code>{_fmt_px(res.avg_price)}</code> ({res.delta_vs_first_pct:+.2f}% к 1-й) · "
+        f"⚖️ <b>Средняя входа:</b> <code>{_fmt_px(res.avg_price)}</code> ({_fmt_cap_pct(res.delta_vs_first_pct)} к 1-й) · "
         f"безубыток: <code>{_fmt_px(res.breakeven_long)}</code> · "
         f"объём: <b>{_fmt_rub(res.total_cost_rub)} ₽</b>"
     )
@@ -3536,7 +3552,7 @@ def build_trade_journal_card(
     png = render_trade_journal_png(trades, days=d_lim, anti_tilt_warning=warn, updated_label=now_msk)
     wr = float(stats.get("win_rate") or 0.0)
     tot = float(stats.get("total_pct") or 0.0)
-    caption = f"📒 <b>Дневник сделок ({d_lim} дн.)</b> · сделок: <code>{cnt}</code> · WR: <code>{wr:.0f}%</code> · итог: <b>{tot:+.2f}%</b>"
+    caption = f"📒 <b>Дневник сделок ({d_lim} дн.)</b> · сделок: <code>{cnt}</code> · WR: <code>{wr:.0f}%</code> · итог: <b>{_fmt_cap_pct(tot)}</b>"
     kb = build_visual_cross_nav_keyboard([
         ("💼 Портфель", "nav:portfolio"),
         ("🧪 Стресс", "nav:stress"),
@@ -3569,7 +3585,7 @@ def build_paper_portfolio_card(
     ret_pct = ((eq - STARTING_CASH_RUB) / STARTING_CASH_RUB) * 100.0
     caption = (
         f"🎮 <b>Paper Trading · {acc.user_name}</b> · "
-        f"капитал: <b>{eq:,.0f} ₽</b> ({ret_pct:+.2f}%) · позиций: {len(acc.positions)}"
+        f"капитал: <b>{eq:,.0f} ₽</b> ({_fmt_cap_pct(ret_pct)}) · позиций: {len(acc.positions)}"
     ).replace(",", " ")
     kb = build_visual_cross_nav_keyboard([
         ("🧪 Стресс", "nav:stress"),
