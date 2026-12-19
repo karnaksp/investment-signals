@@ -1552,7 +1552,7 @@ def test_stage215_216_types_ordering_hours_margin_and_14d_calendar() -> None:
 
     assert _month_tax_peak_date(2026, 3) == date(2026, 3, 30)  # 28th is Saturday -> Monday
     assert _month_tax_peak_date(2026, 12) == date(2026, 12, 28)
-    assert _first_business_day(2027, 1) == date(2027, 1, 1)
+    assert _first_business_day(2027, 1) == date(2027, 1, 4)
 
     cal = MoexCalendarAdapter(tracked_tickers=())
     try:
@@ -1564,7 +1564,8 @@ def test_stage215_216_types_ordering_hours_margin_and_14d_calendar() -> None:
     assert ("2026-12-23", "Недельная инфляция (Росстат)") in titles
     assert ("2026-12-28", "Пик налогового периода (продажи валюты экспортёрами)") in titles
     assert ("2026-12-30", "Аукционы ОФЗ Минфина РФ") in titles
-    assert ("2027-01-01", "Экспирация месячного фьючерса Brent (BR / BM)") in titles
+    assert ("2027-01-01", "Новый год — биржа MOEX закрыта") in titles
+    assert ("2027-01-01", "Экспирация месячного фьючерса Brent (BR / BM)") not in titles
 
 
 def test_stage223_atr_and_dividend_ruble_decimals() -> None:

@@ -1261,6 +1261,8 @@ def render_parity_chart_png(data) -> bytes:
 
 def _calendar_cat_style(cat: str) -> tuple[str, tuple[int, int, int, int], tuple[int, int, int, int]]:
     c = (cat or "").upper()
+    if "HOLIDAY" in c or "ПРАЗДН" in c or "ВЫХОДН" in c:
+        return "Выходной", (254, 226, 226, 255), (185, 28, 28, 255)
     if "CBR" in c or "ЦБ" in c or "RATE" in c:
         return "ЦБ РФ", (237, 233, 254, 255), (109, 40, 217, 255)
     if "MACRO" in c or "INFL" in c or "CPI" in c or "ROSSTAT" in c:

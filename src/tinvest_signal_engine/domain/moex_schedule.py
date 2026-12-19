@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
+from tinvest_signal_engine.domain.market_regime import MOEX_HOLIDAY_DATES
+
 _WEEKDAYS_RU = ("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
 
 
@@ -40,6 +42,32 @@ def compute_moex_session_clock(now_utc: datetime) -> MoexSessionClock:
     wd = msk.weekday()
     cur_min = msk.hour * 60 + msk.minute
     now_str = f"{_WEEKDAYS_RU[wd]}, {msk:%d.%m} · {msk:%H:%M} МСК"
+
+    # Official MOEX non-trading public holiday
+    cur_date = msk.date()
+    if cur_date in MOEX_HOLIDAY_DATES:
+        holiday_title = MOEX_HOLIDAY_DATES[cur_date].split("—")[0].strip()
+        next_day = cur_date + timedelta(days=1)
+        add_days = 1
+        while next_day in MOEX_HOLIDAY_DATES and add_days < 14:
+            next_day += timedelta(days=1)
+            add_days += 1
+        next_wd = next_day.weekday()
+        if next_wd in {5, 6}:
+            next_h, next_m = 9, 50
+            next_title = f"Выходная сессия {_WEEKDAYS_RU[next_wd]} ({next_day:%d.%m}, 09:50 МСК)"
+        else:
+            next_h, next_m = 6, 50
+            next_title = f"Утренняя сессия {_WEEKDAYS_RU[next_wd]} ({next_day:%d.%m}, 06:50 МСК)"
+        return MoexSessionClock(
+            now_msk_str=now_str,
+            is_weekend=True,
+            tqbr_status=f"Закрыта ({holiday_title})",
+            forts_status=f"Закрыта ({holiday_title})",
+            next_event_title=next_title,
+            countdown_str=_fmt_countdown(_mins_to(cur_min, next_h, next_m, add_days=add_days)),
+            liquidity_tip="Праздничный день — MOEX закрыта. Разберите уровни PDH/PDL и настройте /alert.",
+        )
 
     # Weekend: Saturday (5) / Sunday (6)
     if wd in {5, 6}:

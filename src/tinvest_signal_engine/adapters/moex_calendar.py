@@ -13,6 +13,7 @@ import httpx
 from tinvest_signal_engine.application.market_regime import MoexCalendarProviderPort
 from tinvest_signal_engine.domain.market_regime import (
     CBR_KEY_RATE_DATES,
+    MOEX_HOLIDAY_DATES,
     CalendarEvent,
 )
 
@@ -21,17 +22,17 @@ _MSK = ZoneInfo("Europe/Moscow")
 
 
 def _month_tax_peak_date(year: int, month: int) -> date:
-    """Return Russian Tax Code Art. 6.1 monthly tax peak (28th, shifted to Monday if weekend)."""
+    """Return Russian Tax Code Art. 6.1 monthly tax peak (28th, shifted past weekends/holidays)."""
     dt = date(year, month, 28)
-    while dt.weekday() >= 5:
+    while dt.weekday() >= 5 or dt in MOEX_HOLIDAY_DATES:
         dt += timedelta(days=1)
     return dt
 
 
 def _first_business_day(year: int, month: int) -> date:
-    """Return the first weekday of the given month."""
+    """Return the first non-weekend, non-holiday weekday of the given month."""
     dt = date(year, month, 1)
-    while dt.weekday() >= 5:
+    while dt.weekday() >= 5 or dt in MOEX_HOLIDAY_DATES:
         dt += timedelta(days=1)
     return dt
 
@@ -81,10 +82,23 @@ class MoexCalendarAdapter(MoexCalendarProviderPort):
                     )
                 )
 
+        # 1b. Official MOEX public holidays
+        for d, title_ru in sorted(MOEX_HOLIDAY_DATES.items()):
+            if today <= d <= horizon_end:
+                events.append(
+                    CalendarEvent(
+                        event_date=d.isoformat(),
+                        time_msk="",
+                        category="HOLIDAY",
+                        title_ru=title_ru,
+                        importance="HIGH",
+                    )
+                )
+
         # 2. Recurring 14-day Russian macro & FORTS schedule
         for offset in range(0, 15):
             d = today + timedelta(days=offset)
-            if d.weekday() == 2:
+            if d.weekday() == 2 and d not in MOEX_HOLIDAY_DATES:
                 events.append(
                     CalendarEvent(
                         event_date=d.isoformat(),

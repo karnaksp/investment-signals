@@ -645,8 +645,18 @@ def fetch_recent_delivered_signals(*, limit: int = 5, ticker: str | None = None)
                 where_sql = "WHERE o.status = 'delivered' AND NOT (ms.signal_type = ANY(%s))"
                 params: list[Any] = [sorted(INFORMATIONAL_SIGNAL_TYPES)]
                 if t_filter:
-                    where_sql += " AND upper(ms.ticker) = %s"
-                    params.append(t_filter)
+                    from tinvest_signal_engine.domain.futures_expiration import (
+                        resolve_front_month_instrument,
+                    )
+
+                    rc_flt = build_redis_client()
+                    prices_flt = _load_dict(rc_flt, "market:moex:prices") if rc_flt is not None else {}
+                    resolved_flt = resolve_front_month_instrument(
+                        t_filter, available_keys=prices_flt
+                    ).split("_")[0].upper()
+                    t_candidates = sorted({t_filter, resolved_flt} - {""})
+                    where_sql += " AND upper(ms.ticker) = ANY(%s)"
+                    params.append(t_candidates)
                 params.append(cap)
                 cur.execute(
                     f"""
@@ -3389,7 +3399,7 @@ def build_recent_signals_card(
     t_flt = (ticker or "").upper().split("_")[0].strip()
     png = render_recent_signals_png(items, ticker_filter=t_flt, updated_label=now_msk)
     flt_note = f" по <b>{t_flt}</b>" if t_flt else ""
-    caption = f"📡 <b>Лента сигналов{flt_note}</b> · последние {len(items)}"
+    caption = f"📡 <b>Лента сигналов</b>{flt_note} · последние {len(items)}"
     kb = build_signals_quick_keyboard([it.ticker for it in items]) or build_main_menu_keyboard()
     return png, caption, kb
 

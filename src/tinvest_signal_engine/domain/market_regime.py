@@ -191,6 +191,22 @@ class MarketRegimeSnapshot:
         )
 
 
+MOEX_HOLIDAY_DATES: dict[date, str] = {}
+for _y in (2026, 2027):
+    MOEX_HOLIDAY_DATES.update(
+        {
+            date(_y, 1, 1): "Новый год — биржа MOEX закрыта",
+            date(_y, 1, 2): "Новогодние каникулы — биржа MOEX закрыта",
+            date(_y, 1, 7): "Рождество — биржа MOEX закрыта",
+            date(_y, 2, 23): "День защитника Отечества — биржа MOEX закрыта",
+            date(_y, 3, 8): "Международный женский день — биржа MOEX закрыта",
+            date(_y, 5, 1): "Праздник Весны и Труда — биржа MOEX закрыта",
+            date(_y, 5, 9): "День Победы — биржа MOEX закрыта",
+            date(_y, 6, 12): "День России — биржа MOEX закрыта",
+            date(_y, 11, 4): "День народного единства — биржа MOEX закрыта",
+        }
+    )
+
 # Scheduled Bank of Russia Board of Directors key rate meetings (core dates).
 # Supplemented dynamically when official announcements appear.
 CBR_KEY_RATE_DATES: frozenset[date] = frozenset(
@@ -249,6 +265,7 @@ _CALENDAR_FLAG_LABELS_RU: dict[str, str] = {
     "EXPIRATION_WEEK": "Неделя квартальной экспирации",
     "TAX_PERIOD_25_28": "Налоговый период (поддержка рубля)",
     "DIVIDEND_CUTOFF_TODAY": "Сегодня дивидендные отсечки",
+    "MOEX_HOLIDAY_DAY": "Официальный праздник — MOEX закрыта",
 }
 
 
@@ -257,6 +274,8 @@ def classify_moex_session_phase(at: datetime) -> MoexSessionPhase:
     if at.tzinfo is None or at.utcoffset() is None:
         raise ValueError("timestamp must be timezone-aware")
     local = at.astimezone(_MSK)
+    if local.date() in MOEX_HOLIDAY_DATES:
+        return MoexSessionPhase.CLOSED
     t = local.time()
     if local.weekday() >= 5:
         if time(9, 50) <= t < time(19, 0):
@@ -301,16 +320,19 @@ def detect_calendar_flags(
     """Derive deterministic Russian market calendar risk flags."""
     local_day = at.astimezone(_MSK).date()
     flags: list[str] = []
+    is_holiday = local_day in MOEX_HOLIDAY_DATES
+    if is_holiday:
+        flags.append("MOEX_HOLIDAY_DAY")
     if local_day in CBR_KEY_RATE_DATES:
         flags.append("CBR_RATE_DAY")
-    if local_day.weekday() == 2:  # Wednesday
+    if not is_holiday and local_day.weekday() == 2:  # Wednesday
         flags.append("ROSSTAT_INFLATION_WED")
     if local_day.month in {3, 6, 9, 12}:
         exp_day = _third_thursday(local_day.year, local_day.month)
         delta_days = (exp_day - local_day).days
         if 0 <= delta_days <= 4:
             flags.append("EXPIRATION_WEEK")
-    if 24 <= local_day.day <= 28 and local_day.weekday() < 5:
+    if not is_holiday and 24 <= local_day.day <= 28 and local_day.weekday() < 5:
         flags.append("TAX_PERIOD_25_28")
     if has_dividend_cutoff_today:
         flags.append("DIVIDEND_CUTOFF_TODAY")
