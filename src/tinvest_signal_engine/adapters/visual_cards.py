@@ -1720,9 +1720,15 @@ def render_weekday_stats_png(data) -> bytes:
 
             draw.rounded_rectangle([bx0, by0, bx1, plot_y1], radius=10, fill=col)
 
-            # % label above bar
+            # % label above bar (white halo prevents dashed 50% line collision)
             pw_t = draw.textlength(pct_txt, font=f_pct)
-            draw.text((bx_mid - pw_t / 2, max(cy0 + 16, by0 - 26)), pct_txt, font=f_pct, fill=tcol)
+            ty = max(cy0 + 16, by0 - 26)
+            draw.rounded_rectangle(
+                [bx_mid - pw_t / 2 - 4, ty - 1, bx_mid + pw_t / 2 + 4, ty + 20],
+                radius=5,
+                fill=(255, 255, 255, 255),
+            )
+            draw.text((bx_mid - pw_t / 2, ty), pct_txt, font=f_pct, fill=tcol)
 
             # Day label, count, and avg return below axis
             day_col = (180, 83, 9, 255) if b.isodow in (6, 7) else _INK
