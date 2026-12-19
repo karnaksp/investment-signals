@@ -190,3 +190,108 @@ def build_market_pulse_card() -> tuple[bytes, str, dict[str, object] | None] | N
     png = render_market_pulse_png(pulse)
     caption = f"<b>Пульс MOEX: {pulse.score}/100 ({pulse.mood_label})</b> · {pulse.persona_title}"
     return png, caption, None
+
+
+def build_journal_equity_card(days: int = 30) -> tuple[bytes, str, dict[str, object] | None] | None:
+    from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+    from tinvest_signal_engine.adapters.visual_cards import render_equity_curve_png
+    from tinvest_signal_engine.domain.chart_models import EquityCurveData
+    from tinvest_signal_engine.domain.trade_journal import compute_journal_stats
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    trades = RedisTradeJournalStore(rc).load()
+    stats = compute_journal_stats(trades, days=days)
+    filtered = stats.get("trades") or []
+    if len(filtered) < 2:  # type: ignore[arg-type]
+        return None
+    vals = [100.0]
+    labels = ["Старт"]
+    for i, t in enumerate(filtered, start=1):  # type: ignore[var-annotated]
+        vals.append(round(vals[-1] * (1.0 + t.pnl_pct / 100.0), 2))
+        labels.append(f"#{i}")
+    eq = EquityCurveData(
+        title=f"Дневник сделок ({days} дн.)",
+        subtitle=f"{len(filtered)} закрытых сделок · нормализовано к 100",
+        labels=tuple(labels),
+        values=tuple(vals),
+        unit="%",
+        summary_stats=(
+            ("Сделок", str(stats["count"])),
+            ("Win Rate", f"{float(stats['win_rate']):.0f}%"),  # type: ignore[arg-type]
+            ("Итог", f"{float(stats['total_pct']):+.2f}%"),  # type: ignore[arg-type]
+            ("PF", f"{float(stats['profit_factor']):.2f}"),  # type: ignore[arg-type]
+        ),
+    )
+    return render_equity_curve_png(eq), f"<b>Дневник сделок ({days} дн.)</b>", None
+
+
+def build_whatif_card(
+    *,
+    amount_rub: float = 300_000.0,
+    days: int = 14,
+) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build real-data 'What If I Traded All Signals?' PNG equity curve from Postgres."""
+    from tinvest_signal_engine.adapters.visual_cards import render_equity_curve_png
+    from tinvest_signal_engine.domain.whatif_simulator import (
+        SignalTradeOutcome,
+        simulate_whatif_equity,
+    )
+
+    rows: list[SignalTradeOutcome] = []
+    try:
+        from psycopg import connect
+        from tinvest_signal_engine.config import RuntimeSettings
+
+        settings = RuntimeSettings.from_env(service_name="delivery_worker")
+        conn = connect(
+            host=settings.postgres_host,
+            port=settings.postgres_port,
+            dbname=settings.postgres_database,
+            user=settings.postgres_username,
+            password=settings.postgres_password,
+            connect_timeout=4,
+        )
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT ms.ticker, ms.signal_type, max(so.signed_return_bps) AS best_bps
+                    FROM market_signals ms
+                    JOIN signal_outcomes so ON so.signal_id = ms.signal_id
+                    JOIN delivery_outbox d ON d.signal_id = ms.signal_id AND d.status = 'delivered'
+                    WHERE ms.detected_at >= now() - (%s * INTERVAL '1 day')
+                      AND so.signed_return_bps IS NOT NULL
+                    GROUP BY ms.signal_id, ms.ticker, ms.signal_type, ms.detected_at
+                    ORDER BY ms.detected_at ASC
+                    LIMIT 200
+                    """,
+                    (max(1, min(90, int(days))),),
+                )
+                for ticker, sig_type, best_bps in cur.fetchall():
+                    if best_bps is None:
+                        continue
+                    rows.append(
+                        SignalTradeOutcome(
+                            ticker=str(ticker),
+                            signal_type=str(sig_type),
+                            return_pct=float(best_bps) / 100.0,
+                        )
+                    )
+        finally:
+            conn.close()
+    except Exception:
+        pass
+
+    if len(rows) < 2:
+        return None
+    eq = simulate_whatif_equity(rows, initial_capital_rub=amount_rub, days=days)
+    png = render_equity_curve_png(eq)
+    end_val = eq.values[-1]
+    ret = ((end_val - amount_rub) / amount_rub) * 100.0 if amount_rub > 0 else 0.0
+    caption = (
+        f"<b>What-If ({days} дн.)</b>: <code>{amount_rub:,.0f} ₽</code> → "
+        f"<b>{end_val:,.0f} ₽</b> ({ret:+.1f}%, {len(rows)} сигналов, комиссия 0.08% круг)".replace(",", " ")
+    )
+    return png, caption, None

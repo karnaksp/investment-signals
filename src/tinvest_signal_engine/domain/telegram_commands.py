@@ -17,11 +17,13 @@ from tinvest_signal_engine.domain.market_regime import (
 ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
     {
         "/menu", "/market", "/metals", "/rub", "/levels", "/calendar",
-        "/chart", "/heatmap", "/pulse", "/basis", "/pairs",
+        "/chart", "/heatmap", "/pulse", "/mood", "/basis", "/pairs",
         "/watch", "/pos", "/risk", "/alert", "/journal",
+        "/paper", "/bet", "/rating", "/whatif", "/quiz",
         "/shadow", "/health",
     }
 )
+_COMMAND_ALIASES: dict[str, str] = {"/predict": "/bet"}
 
 BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("menu", "Главное меню с кнопками"),
@@ -33,6 +35,12 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("pairs", "Спреды обычка/преф (SBER, TATN, SNGS)"),
     ("alert", "Ценовые и уровневые алерты (/alert SBER > 305)"),
     ("journal", "Дневник закрытых сделок и статистика"),
+    ("paper", "Виртуальный портфель 1 000 000 ₽ и рейтинг"),
+    ("bet", "Прогноз-дуэль на 30 минут (/bet SBER)"),
+    ("whatif", "Симулятор: что если торговать все сигналы"),
+    ("quiz", "Квиз по рынку РФ (36 вопросов)"),
+    ("mood", "Индекс эмоций рынка MOEX (0-100)"),
+    ("rating", "Рейтинг участников дуэлей и квиза"),
     ("metals", "Паритет сырья и металлов: Global vs MOEX"),
     ("rub", "Валютный контур, рубль и календарь ЦБ"),
     ("levels", "Ключевые уровни PDH/PDL и текущие цены"),
@@ -60,6 +68,7 @@ def parse_zero_token_command(text: str) -> str | None:
     if not raw.startswith("/"):
         return None
     head = raw.split()[0].split("@")[0].lower()
+    head = _COMMAND_ALIASES.get(head, head)
     return head if head in ZERO_TOKEN_COMMANDS else None
 
 
@@ -211,6 +220,12 @@ def format_help_command_html(bot_username: str) -> str:
         "  Пример: <code>/desk что сейчас по Сберу и где риск отмены?</code>\n"
         f"• В группе также работают ответ (Reply) на любой сигнал и упоминание <code>@{safe_bot} &lt;вопрос&gt;</code>\n"
         "• В личном чате с ботом можно просто писать вопрос обычным текстом\n\n"
+        "<b>Игры и тренажёры</b>\n"
+        "• <code>/paper</code> — виртуальный счёт 1 000 000 ₽ (<code>/paper long SBER 100000</code>, <code>/paper close SBER</code>)\n"
+        "• <code>/bet SBER</code> — прогноз-дуэль на 30 минут с голосованием кнопками\n"
+        "• <code>/whatif 300000 14</code> — симулятор доходности сигналов с кривой капитала\n"
+        "• <code>/quiz</code> — квиз по специфике MOEX/FORTS (36 вопросов) · <code>/rating</code> — таблица лидеров\n"
+        "• <code>/mood</code> — карточка настроения рынка MOEX (0–100)\n\n"
         "<b>Аналитика и диагностика</b>\n"
         "• <code>/shadow</code> — статистика новых детекторов рынка РФ, которые пока проходят проверку\n"
         "• <code>/health</code> — статус фазы рынка, новостных лент и лимита AI-запросов"

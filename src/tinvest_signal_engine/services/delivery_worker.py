@@ -142,11 +142,13 @@ def main() -> None:
                             dispatch_breaking_news_once,
                             evaluate_live_shadow_once,
                             refresh_moex_caches_in_redis,
+                            settle_prediction_rounds_once,
                         )
 
                         refresh_moex_caches_in_redis(rc)
                         check_signal_lifecycles_once(rc)
                         check_price_alerts_once(rc)
+                        settle_prediction_rounds_once(rc)
                         evaluate_live_shadow_once(rc)
                     except Exception as exc:
                         logger.debug("MOEX/lifecycle/shadow pulse error: %s", exc)

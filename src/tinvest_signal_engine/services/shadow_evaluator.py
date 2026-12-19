@@ -357,3 +357,81 @@ def check_price_alerts_once(rc: Any) -> int:
     if len(remaining) != len(alerts):
         store.save(tuple(remaining))
     return sent
+
+
+def settle_prediction_rounds_once(rc: Any) -> int:
+    """Settle expired /bet 30-min prediction duel rounds and update /rating scores."""
+    from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
+    from tinvest_signal_engine.adapters.redis_market_games import RedisMarketGamesStore
+    from tinvest_signal_engine.config import load_secret
+    from tinvest_signal_engine.domain.trader_profile import _lookup_price
+
+    store = RedisMarketGamesStore(rc)
+    rounds = store.load_rounds()
+    if not rounds:
+        return 0
+    prices = _load_json_dict(rc, KEY_MOEX_PRICES)
+    if not prices:
+        return 0
+    token = os.getenv("TELEGRAM_BOT_TOKEN") or load_secret("TELEGRAM_BOT_TOKEN", service_name="delivery_worker")
+    if not token:
+        return 0
+
+    now = datetime.now(tz=timezone.utc)
+    active = []
+    settled = 0
+    client = telegram_http_client()
+    try:
+        for rd in rounds:
+            try:
+                exp = datetime.fromisoformat(rd.expires_at)
+                if exp.tzinfo is None:
+                    exp = exp.replace(tzinfo=timezone.utc)
+            except Exception:
+                continue
+            if now < exp:
+                active.append(rd)
+                continue
+            end_px = _lookup_price(rd.ticker, prices)
+            if end_px is None or end_px <= 0:
+                active.append(rd)
+                continue
+            went_up = end_px > rd.start_price
+            flat = abs(end_px - rd.start_price) < 1e-9
+            chg_pct = ((end_px - rd.start_price) / rd.start_price) * 100.0 if rd.start_price > 0 else 0.0
+            lines = [
+                f"<b>🏁 Итог дуэли · {rd.ticker}</b>",
+                f"<code>{rd.start_price:g}</code> → <code>{end_px:g}</code> ({chg_pct:+.2f}%)",
+            ]
+            if flat:
+                lines.append("Ничья — цена не изменилась.")
+            elif not rd.votes:
+                lines.append("Голосов не было.")
+            else:
+                winners: list[str] = []
+                losers: list[str] = []
+                for uid, (uname, vote) in rd.votes.items():
+                    ok = (vote == "up" and went_up) or (vote == "down" and not went_up)
+                    store.record_score(user_id=uid, user_name=uname, kind="bet", correct=ok)
+                    (winners if ok else losers).append(uname)
+                if winners:
+                    lines.append("✅ Угадали (+3): " + ", ".join(winners))
+                if losers:
+                    lines.append("❌ Мимо: " + ", ".join(losers))
+            payload: dict[str, Any] = {
+                "chat_id": rd.chat_id,
+                "text": "\n".join(lines),
+                "parse_mode": "HTML",
+            }
+            if rd.thread_id is not None:
+                payload["message_thread_id"] = rd.thread_id
+            try:
+                client.post(f"https://api.telegram.org/bot{token}/sendMessage", json=payload)
+            except Exception:
+                pass
+            settled += 1
+    finally:
+        client.close()
+    if len(active) != len(rounds):
+        store.save_rounds(active)
+    return settled
