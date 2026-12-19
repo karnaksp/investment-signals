@@ -17,9 +17,9 @@ from tinvest_signal_engine.domain.market_regime import (
 ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
     {
         "/menu", "/market", "/metals", "/rub", "/levels", "/calendar",
-        "/chart", "/heatmap", "/pulse", "/mood", "/basis", "/pairs", "/movers",
+        "/chart", "/compare", "/heatmap", "/pulse", "/mood", "/basis", "/pairs", "/movers",
         "/news", "/glossary",
-        "/watch", "/pos", "/risk", "/alert", "/journal", "/portfolio", "/week",
+        "/watch", "/pos", "/risk", "/riskcalc", "/alert", "/journal", "/portfolio", "/week",
         "/paper", "/bet", "/rating", "/whatif", "/quiz",
         "/shadow", "/health",
     }
@@ -30,6 +30,7 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("menu", "Главное меню с кнопками"),
     ("market", "Компас рынка MOEX, глобальный фон и режим"),
     ("chart", "График тикера (/chart SBER 4h|1d|3d)"),
+    ("compare", "Сравнение 2 тикеров на графике (/compare SBER GAZP)"),
     ("heatmap", "Тепловая карта секторов MOEX"),
     ("movers", "Лидеры роста, падения и 5-мин импульсы"),
     ("pulse", "Пульс рынка и индекс настроения (0-100)"),
@@ -54,6 +55,7 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("watch", "Избранные тикеры (/watch SBER GD NG)"),
     ("pos", "Открытые позиции и P&L (/pos long SBER 270)"),
     ("risk", "Риск на сделку в рублях (/risk 5000)"),
+    ("riskcalc", "Калькулятор размера позиции и целей 1:2 / 1:3"),
     ("shadow", "Shadow Lab: статистика новых детекторов РФ"),
     ("health", "Состояние системы, лент и бюджета LLM"),
     ("ask", "Задать вопрос по рынку: /ask ваш вопрос"),
@@ -208,6 +210,7 @@ def format_help_command_html(bot_username: str) -> str:
         "• <code>/pairs</code> — спреды и расхождения пар обычка/преф (SBER, TATN, SNGS, MTLR, RTKM)\n"
         "• <code>/levels</code> — текущие цены и уровни прошлого дня (PDH/PDL); ваши тикеры из <code>/watch</code> идут первыми\n"
         "• <code>/chart SBER</code> — мобильный график с VWAP, PDH/PDL и вашей позицией\n"
+        "• <code>/compare SBER GAZP</code> — сравнение двух бумаг на одном графике (4h / 1d / 3d)\n"
         "• <code>/heatmap</code> — тепловая карта секторов MOEX (с кнопками разбора каждого сектора)\n"
         "• <code>/movers</code> — топ-5 роста, падения и резкие 5-мин импульсы\n"
         "• <code>/news</code> / <code>/news SBER</code> — свежие проверенные финансовые новости РФ\n"
@@ -222,6 +225,7 @@ def format_help_command_html(bot_username: str) -> str:
         "  <code>/pos long SBER 300.5</code> или <code>/pos short NGZ6 3.72</code> — добавить\n"
         "  <code>/pos close SBER</code> — закрыть одну · <code>/pos clear</code> — очистить все\n"
         "• <code>/risk 10000</code> — задать риск на сделку в рублях для расчёта лота (<code>/risk off</code> — выключить)\n"
+        "• <code>/riskcalc SBER 1.5%</code> — расчёт размера позиции, стопа и целей 1:2 / 1:3\n"
         "• <code>/alert SBER &gt; 305</code> / <code>/alert MXH7 pdh</code> — личный ценовой или уровневый алерт (<code>/alert</code> — список)\n"
         "• <code>/journal</code> — дневник закрытых сделок (win rate, profit factor, анти-тильт, кривая)\n"
         "• <code>/portfolio</code> — сводка позиций, концентрации риска по секторам, алертов и журнала\n"

@@ -46,6 +46,10 @@ def parse_callback_data(raw: str | None) -> CallbackAction | None:
             return CallbackAction(kind="sig", action="paper", arg1=parts[2], arg2=_clean_ticker(parts[3]))
     if head == "sec" and len(parts) == 2 and parts[1] in {"fin", "oil", "met", "it", "fut"}:
         return CallbackAction(kind="sec", action=parts[1])
+    if head == "cmp" and len(parts) == 5 and parts[1] == "tf" and parts[2] in {"4h", "1d", "3d"}:
+        ta, tb = _clean_ticker(parts[3]), _clean_ticker(parts[4])
+        if ta and tb:
+            return CallbackAction(kind="cmp", action="tf", arg1=parts[2], arg2=f"{ta}:{tb}")
     if head == "alert" and len(parts) == 3 and parts[1] in {"del", "repeat"}:
         return CallbackAction(kind="alert", action=parts[1], arg1=parts[2][:24])
     if head == "quiz":
@@ -174,3 +178,53 @@ def build_heatmap_sector_keyboard() -> dict[str, object]:
             ]
         ]
     }
+
+
+def build_compare_action_keyboard(
+    ticker_a: str,
+    ticker_b: str,
+    *,
+    active_tf: str = "1d",
+) -> dict[str, object] | None:
+    ta, tb = _clean_ticker(ticker_a), _clean_ticker(ticker_b)
+    if not ta or not tb:
+        return None
+    tf_norm = active_tf if active_tf in {"4h", "1d", "3d"} else "1d"
+    labels = (("4h", "4ч"), ("1d", "1д"), ("3d", "3д"))
+    return {
+        "inline_keyboard": [
+            [
+                _btn(f"• {lbl}" if code == tf_norm else lbl, f"cmp:tf:{code}:{ta}:{tb}")
+                for code, lbl in labels
+            ],
+            [
+                _btn("🔄 Обновить", f"cmp:tf:{tf_norm}:{ta}:{tb}"),
+            ],
+        ]
+    }
+
+
+def build_alert_list_keyboard(alerts) -> dict[str, object] | None:
+    """Compact 2-column inline delete buttons for up to 6 active price alerts."""
+    items = list(alerts)[:6]
+    if not items:
+        return None
+    buttons = []
+    for a in items:
+        aid = str(getattr(a, "alert_id", "") or "").strip()
+        ticker = _clean_ticker(str(getattr(a, "ticker", "") or ""))
+        cond = str(getattr(a, "condition", "") or "").lower()
+        tp = getattr(a, "target_price", None)
+        if not aid or not ticker:
+            continue
+        if cond == "gt" and tp is not None:
+            cond_lbl = f"≥{tp:g}"
+        elif cond == "lt" and tp is not None:
+            cond_lbl = f"≤{tp:g}"
+        else:
+            cond_lbl = cond.upper()
+        buttons.append(_btn(f"❌ {ticker} {cond_lbl}", f"alert:del:{aid}"))
+    if not buttons:
+        return None
+    rows = [buttons[i : i + 2] for i in range(0, len(buttons), 2)]
+    return {"inline_keyboard": rows}

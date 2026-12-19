@@ -280,6 +280,38 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
                         if warn:
                             msg += f"\n{warn}"
         return msg
+    if command == "/riskcalc":
+        from tinvest_signal_engine.domain.risk_calculator import (
+            compute_position_size,
+            format_position_size_html,
+            format_riskcalc_usage_html,
+        )
+        from tinvest_signal_engine.domain.trader_profile import _lookup_price
+
+        toks = args.split()
+        if len(toks) < 2:
+            return format_riskcalc_usage_html()
+        rc_ticker = toks[0].upper()
+        stop_tok = toks[1]
+        risk_arg: float | None = None
+        if len(toks) >= 3:
+            try:
+                risk_arg = float(toks[2].replace(",", ".").replace(" ", ""))
+            except ValueError:
+                return format_riskcalc_usage_html()
+        entry_px = _lookup_price(rc_ticker, moex_prices)
+        if not entry_px or entry_px <= 0:
+            return f"Не найдена актуальная цена для <code>{rc_ticker}</code>. Проверьте тикер или повторите через минуту."
+        plan, err = compute_position_size(
+            ticker=rc_ticker,
+            entry_price=entry_px,
+            stop_token=stop_tok,
+            risk_rub=risk_arg,
+            profile_risk_rub=profile.risk_rub_per_trade,
+        )
+        if plan is None:
+            return err
+        return format_position_size_html(plan)
     if command == "/portfolio":
         from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
         from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
@@ -452,6 +484,50 @@ def _handle_callback_query(
                 **({"message_thread_id": thread_id} if thread_id is not None else {}),
             },
         )
+        return
+
+    if action.kind == "cmp" and action.action == "tf" and ":" in action.arg2:
+        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+        from tinvest_signal_engine.services.visual_card_service import build_compare_chart_card
+
+        tf_code = action.arg1
+        ta, tb = action.arg2.split(":", 1)
+        answer_callback_query(client, token, cb_id, text=f"{ta} vs {tb} ({tf_code})…")
+        card = build_compare_chart_card(ta, tb, timeframe=tf_code)
+        if card is not None:
+            png, caption, kb = card
+            send_photo_bytes(
+                client, token, chat_id=chat_id, png_bytes=png, caption=caption,
+                reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=kb,
+            )
+        return
+
+    if action.kind == "alert" and action.action == "del":
+        from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
+        from tinvest_signal_engine.domain.price_alerts import format_alert_list_html
+        from tinvest_signal_engine.domain.telegram_callbacks import build_alert_list_keyboard
+
+        rc = build_redis_client()
+        if rc is None:
+            answer_callback_query(client, token, cb_id, text="Кэш недоступен")
+            return
+        astore = RedisPriceAlertStore(rc)
+        cur = astore.load()
+        rem = tuple(a for a in cur if a.alert_id != action.arg1)
+        if len(rem) != len(cur):
+            astore.save(rem)
+            answer_callback_query(client, token, cb_id, text="Алерт удалён")
+        else:
+            answer_callback_query(client, token, cb_id, text="Алерт уже удалён")
+        if msg_id is not None:
+            edit_message_text(
+                client,
+                token,
+                chat_id=chat_id,
+                message_id=int(msg_id),
+                text=format_alert_list_html(rem),
+                reply_markup=build_alert_list_keyboard(rem),
+            )
         return
 
     if action.kind == "quiz":
@@ -832,9 +908,10 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/heatmap", "/pulse", "/mood", "/whatif", "/week"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/heatmap", "/pulse", "/mood", "/whatif", "/week"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
+                            build_compare_chart_card,
                             build_heatmap_card,
                             build_market_pulse_card,
                             build_ticker_chart_card,
@@ -843,7 +920,26 @@ def run_telegram_listener(
                         )
 
                         card = None
-                        if zero_token_cmd == "/chart":
+                        if zero_token_cmd == "/compare":
+                            cmp_tokens = text.split()[1:]
+                            if len(cmp_tokens) < 2:
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": "Укажите 2 тикера. Пример: <code>/compare SBER GAZP</code> или <code>/compare SBER SBERP 3d</code> (4h / 1d / 3d)",
+                                        "parse_mode": "HTML",
+                                        "reply_to_message_id": msg_id,
+                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                    },
+                                )
+                                continue
+                            cmp_a = cmp_tokens[0].strip().upper()
+                            cmp_b = cmp_tokens[1].strip().upper()
+                            cmp_tf = cmp_tokens[2].strip() if len(cmp_tokens) >= 3 else "1d"
+                            card = build_compare_chart_card(cmp_a, cmp_b, timeframe=cmp_tf)
+                        elif zero_token_cmd == "/chart":
                             c_tokens = text.split()[1:]
                             chart_ticker = c_tokens[0].strip().upper() if c_tokens else ""
                             chart_tf = c_tokens[1].strip() if len(c_tokens) >= 2 else "4h"
@@ -1039,9 +1135,11 @@ def run_telegram_listener(
                     if zero_token_cmd == "/alert":
                         from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
                         from tinvest_signal_engine.domain.price_alerts import apply_alert_command
+                        from tinvest_signal_engine.domain.telegram_callbacks import build_alert_list_keyboard
                         from tinvest_signal_engine.services.market_pulse import build_redis_client as _brc
 
                         _rc = _brc()
+                        _alert_kb = None
                         if _rc is None:
                             alert_msg = "Redis временно недоступен."
                         else:
@@ -1053,16 +1151,21 @@ def run_telegram_listener(
                             )
                             if _upd != _cur:
                                 _astore.save(_upd)
+                            if not _args or _args.lower().split()[0] in {"del", "rm", "delete", "удалить"}:
+                                _alert_kb = build_alert_list_keyboard(_upd)
+                        _apayload: dict[str, Any] = {
+                            "chat_id": chat_id,
+                            "text": alert_msg,
+                            "parse_mode": "HTML",
+                            "reply_to_message_id": msg_id,
+                            **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                        }
+                        if _alert_kb is not None:
+                            _apayload["reply_markup"] = _alert_kb
                         send_command_reply(
                             client,
                             f"https://api.telegram.org/bot{token}/sendMessage",
-                            {
-                                "chat_id": chat_id,
-                                "text": alert_msg,
-                                "parse_mode": "HTML",
-                                "reply_to_message_id": msg_id,
-                                **({"message_thread_id": thread_id} if thread_id is not None else {}),
-                            },
+                            _apayload,
                         )
                         continue
 
