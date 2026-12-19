@@ -5,6 +5,7 @@ from __future__ import annotations
 from tinvest_signal_engine.domain.recent_signals_view import (
     RecentDeliveredSignal,
     format_recent_signals_html,
+    infer_signal_direction,
     signal_type_label_ru,
 )
 from tinvest_signal_engine.domain.telegram_callbacks import (
@@ -15,21 +16,37 @@ from tinvest_signal_engine.domain.telegram_callbacks import (
 
 def test_signal_type_label_and_formatting() -> None:
     assert signal_type_label_ru("stop_sweep_above") == "Снятие стопов сверху"
+    assert signal_type_label_ru("trade_rate_spike") == "Всплеск частоты сделок"
+    assert signal_type_label_ru("obi_dynamics") == "Скачок дисбаланса стакана (OBI)"
+    assert signal_type_label_ru("microstructure_combo") == "Комбо-сигнал микроструктуры"
     assert signal_type_label_ru("custom_pattern") == "Custom pattern"
 
     empty = format_recent_signals_html(())
     assert "пока нет" in empty
+    assert "SBER" in format_recent_signals_html((), ticker_filter="sber")
 
     items = (
         RecentDeliveredSignal("SBER", "stop_sweep_above", "short", "18.12 14:20 МСК", 1.42),
         RecentDeliveredSignal("GAZP", "volume_spike", "long", "18.12 13:05 МСК", -0.18),
         RecentDeliveredSignal("NGZ6", "liquidity_vacuum", "", "18.12 12:10 МСК", None),
     )
-    out = format_recent_signals_html(items, limit=5)
+    out = format_recent_signals_html(items, limit=5, ticker_filter="SBER")
     assert "SBER" in out and "+1.42%" in out
     assert "GAZP" in out and "-0.18%" in out
     assert "в оценке" in out
     assert "Снятие стопов сверху" in out
+
+
+def test_infer_signal_direction() -> None:
+    assert infer_signal_direction("volume_spike", explicit_direction="buy") == "long"
+    assert infer_signal_direction("volume_spike", explicit_direction="short") == "short"
+    assert infer_signal_direction("confirmed_impulse_long") == "long"
+    assert infer_signal_direction("bull_trap_short") == "short"
+    assert infer_signal_direction("obi_dynamics", delta_obi=-0.8) == "short"
+    assert infer_signal_direction("obi_dynamics", delta_obi=0.6) == "long"
+    assert infer_signal_direction("price_jump", summary_ru="Цена выросла на +0.4%") == "long"
+    assert infer_signal_direction("price_jump", summary_ru="Цена снизилась на -0.5%") == "short"
+    assert infer_signal_direction("spread_widening") == ""
 
 
 def test_signals_quick_keyboard_round_trip() -> None:

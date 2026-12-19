@@ -7,11 +7,25 @@ import html
 from typing import Sequence
 
 _SIGNAL_TYPE_RU: dict[str, str] = {
+    "volume_spike": "Всплеск объёма",
+    "price_jump": "Сильное движение цены",
+    "spread_widening": "Расширение спреда",
+    "trade_rate_spike": "Всплеск частоты сделок",
+    "obi_dynamics": "Скачок дисбаланса стакана (OBI)",
+    "aggressive_trade_burst": "Агрессивные сделки в ленте",
+    "orderbook_imbalance": "Дисбаланс стакана",
+    "orderbook_imbalance_surge": "Резкий дисбаланс стакана",
+    "microstructure_combo": "Комбо-сигнал микроструктуры",
+    "confirmed_impulse_long": "Подтверждённый импульс вверх",
+    "confirmed_impulse_short": "Подтверждённый импульс вниз",
+    "bear_trap_long": "Медвежья ловушка (лонг)",
+    "bull_trap_short": "Бычья ловушка (шорт)",
+    "trapped_aggressor_long": "Запертый продавец (лонг)",
+    "trapped_aggressor_short": "Запертый покупатель (шорт)",
+    "us_judas_long": "Ложный вынос на США (лонг)",
+    "us_judas_short": "Ложный вынос на США (шорт)",
     "stop_sweep_above": "Снятие стопов сверху",
     "stop_sweep_below": "Снятие стопов снизу",
-    "orderbook_imbalance_surge": "Дисбаланс стакана",
-    "volume_spike": "Всплеск объёма",
-    "breakout_with_volume": "Пробой на объёме",
     "liquidity_vacuum": "Вакуум ликвидности",
     "mean_reversion_stretch": "Перерастяжение к среднему",
     "opening_drive": "Утренний импульс",
@@ -19,6 +33,12 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "absorption": "Поглощение объёма",
     "tape_aggression": "Агрессия в ленте",
     "spoofing_fade": "Ложная плотность",
+    "futures_positioning": "Позиционирование фьючерсов",
+    "daily_futures_position_report": "Отчёт позиций FORTS",
+    "market_session_open": "Открытие сессии",
+    "market_session_close": "Закрытие сессии",
+    "market_session_break_start": "Начало клиринга",
+    "market_session_break_end": "Окончание клиринга",
 }
 
 
@@ -32,6 +52,40 @@ def signal_type_label_ru(signal_type: str) -> str:
     return raw.replace("_", " ").capitalize()
 
 
+def infer_signal_direction(
+    signal_type: str,
+    *,
+    explicit_direction: str = "",
+    delta_obi: float | None = None,
+    summary_ru: str = "",
+) -> str:
+    """Infer 'long', 'short', or '' from explicit direction, signal type, OBI delta, or summary."""
+    exp = (explicit_direction or "").strip().lower()
+    if exp in {"long", "up", "buy", "вверх", "покупка"}:
+        return "long"
+    if exp in {"short", "down", "sell", "вниз", "продажа"}:
+        return "short"
+
+    st = (signal_type or "").strip().lower()
+    if st.endswith("_long") or "bear_trap" in st or "stop_sweep_below" in st:
+        return "long"
+    if st.endswith("_short") or "bull_trap" in st or "stop_sweep_above" in st:
+        return "short"
+
+    if delta_obi is not None:
+        if delta_obi > 0.05:
+            return "long"
+        if delta_obi < -0.05:
+            return "short"
+
+    low = (summary_ru or "").lower()
+    if any(cue in low for cue in ("выросла", "покупател", "вверх", "рост ", "лонги")):
+        return "long"
+    if any(cue in low for cue in ("снизилась", "упала", "продавц", "вниз", "шорты")):
+        return "short"
+    return ""
+
+
 @dataclass(frozen=True, slots=True)
 class RecentDeliveredSignal:
     ticker: str
@@ -42,15 +96,31 @@ class RecentDeliveredSignal:
     summary: str = ""
 
 
-def format_recent_signals_html(items: Sequence[RecentDeliveredSignal], *, limit: int = 5) -> str:
+def format_recent_signals_html(
+    items: Sequence[RecentDeliveredSignal],
+    *,
+    limit: int = 5,
+    ticker_filter: str = "",
+) -> str:
     cap = max(1, min(10, int(limit)))
     shown = list(items)[:cap]
+    tf = (ticker_filter or "").upper().strip()
     if not shown:
+        if tf:
+            return (
+                f"<b>📡 Последние сигналы · {html.escape(tf)}</b>\n"
+                f"• По тикеру <code>{html.escape(tf)}</code> доставленных сигналов пока нет."
+            )
         return (
             "<b>📡 Последние доставленные сигналы</b>\n"
             "• В базе пока нет доставленных сигналов."
         )
-    lines = [f"<b>📡 Последние сигналы ({len(shown)})</b>"]
+    header = (
+        f"<b>📡 Последние сигналы · {html.escape(tf)} ({len(shown)})</b>"
+        if tf
+        else f"<b>📡 Последние сигналы ({len(shown)})</b>"
+    )
+    lines = [header]
     for item in shown:
         d = (item.direction or "").lower()
         dot = "🟢" if d in {"long", "up", "buy", "вверх"} else ("🔴" if d in {"short", "down", "sell", "вниз"} else "⚪")
