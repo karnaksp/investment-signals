@@ -1956,6 +1956,23 @@ def _clamp_text(draw, text: str, font, max_width: float) -> str:
     return out.rstrip() + "…"
 
 
+def _fit_font(
+    draw,
+    text: str,
+    max_width: float,
+    *,
+    bold: bool = True,
+    start_size: int = 26,
+    min_size: int = 16,
+):
+    """Return the largest font in [min_size, start_size] where text fits within max_width."""
+    for sz in range(start_size, min_size - 1, -1):
+        f = _load_font(sz, bold=bold)
+        if draw.textlength(text, font=f) <= max_width:
+            return f
+    return _load_font(min_size, bold=bold)
+
+
 def render_signal_types_png(data) -> bytes:
     """Render clean light fintech horizontal bar card for /types signal performance."""
     from PIL import Image, ImageDraw
@@ -2078,7 +2095,9 @@ def render_signal_types_png(data) -> bytes:
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 48), _clamp_text(d, kval, f_kpi_val, kw - 48), font=f_kpi_val, fill=vcol)
+        f_kv = _fit_font(d, kval, kw - 48, bold=True, start_size=25, min_size=16)
+        y_off = max(0, (25 - getattr(f_kv, "size", 25)) // 2)
+        d.text((kx + 24, ky0 + 48 + y_off), _clamp_text(d, kval, f_kv, kw - 48), font=f_kv, fill=vcol)
         d.text((kx + 24, ky0 + 82), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -3271,7 +3290,9 @@ def render_system_health_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 18, ky0 + 18), _clamp_text(d, klbl, f_kpi_lbl, kw - 36), font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 18, ky0 + 48), _clamp_text(d, kval, f_kpi_val, kw - 36), font=f_kpi_val, fill=vcol)
+        f_kv = _fit_font(d, kval, kw - 36, bold=True, start_size=22, min_size=15)
+        y_off = max(0, (22 - getattr(f_kv, "size", 22)) // 2)
+        d.text((kx + 18, ky0 + 48 + y_off), _clamp_text(d, kval, f_kv, kw - 36), font=f_kv, fill=vcol)
         d.text((kx + 18, ky0 + 84), _clamp_text(d, ksub, f_kpi_sub, kw - 36), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -4504,7 +4525,9 @@ def render_pivot_levels_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 48), _clamp_text(d, kval, f_kpi_val, kw - 48), font=f_kpi_val, fill=vcol)
+        f_kv = _fit_font(d, kval, kw - 48, bold=True, start_size=22, min_size=16)
+        y_off = max(0, (22 - getattr(f_kv, "size", 22)) // 2)
+        d.text((kx + 24, ky0 + 48 + y_off), _clamp_text(d, kval, f_kv, kw - 48), font=f_kv, fill=vcol)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -4656,7 +4679,9 @@ def render_atr_plan_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 47), _clamp_text(d, kval, f_kpi_val, kw - 48), font=f_kpi_val, fill=vcol)
+        f_kv = _fit_font(d, kval, kw - 48, bold=True, start_size=25, min_size=16)
+        y_off = max(0, (25 - getattr(f_kv, "size", 25)) // 2)
+        d.text((kx + 24, ky0 + 47 + y_off), _clamp_text(d, kval, f_kv, kw - 48), font=f_kv, fill=vcol)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -6857,7 +6882,9 @@ def render_recent_signals_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), _clamp_text(d, kval, f_kpi_val, kw - 48), font=f_kpi_val, fill=vcol)
+        f_kv = _fit_font(d, kval, kw - 48, bold=True, start_size=25, min_size=16)
+        y_off = max(0, (25 - getattr(f_kv, "size", 25)) // 2)
+        d.text((kx + 24, ky0 + 46 + y_off), _clamp_text(d, kval, f_kv, kw - 48), font=f_kv, fill=vcol)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -7338,7 +7365,9 @@ def render_watchlist_board_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), _clamp_text(d, kval, f_kpi_val, kw - 48), font=f_kpi_val, fill=vcol)
+        f_kv = _fit_font(d, kval, kw - 48, bold=True, start_size=25, min_size=16)
+        y_off = max(0, (25 - getattr(f_kv, "size", 25)) // 2)
+        d.text((kx + 24, ky0 + 46 + y_off), _clamp_text(d, kval, f_kv, kw - 48), font=f_kv, fill=vcol)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -8171,7 +8200,9 @@ def render_rating_leaderboard_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), _clamp_text(d, kval, f_kpi_val, kw - 48), font=f_kpi_val, fill=vcol)
+        f_kv = _fit_font(d, kval, kw - 48, bold=True, start_size=25, min_size=16)
+        y_off = max(0, (25 - getattr(f_kv, "size", 25)) // 2)
+        d.text((kx + 24, ky0 + 46 + y_off), _clamp_text(d, kval, f_kv, kw - 48), font=f_kv, fill=vcol)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -8332,7 +8363,9 @@ def render_futures_curves_overview_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), _clamp_text(d, kval, f_kpi_val, kw - 48), font=f_kpi_val, fill=vcol)
+        f_kv = _fit_font(d, kval, kw - 48, bold=True, start_size=25, min_size=16)
+        y_off = max(0, (25 - getattr(f_kv, "size", 25)) // 2)
+        d.text((kx + 24, ky0 + 46 + y_off), _clamp_text(d, kval, f_kv, kw - 48), font=f_kv, fill=vcol)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -8685,7 +8718,9 @@ def render_alerts_board_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx + 24, ky0 + 46), _clamp_text(d, kval, f_kpi_val, kw - 48), font=f_kpi_val, fill=vcol)
+        f_kv = _fit_font(d, kval, kw - 48, bold=True, start_size=24, min_size=16)
+        y_off = max(0, (24 - getattr(f_kv, "size", 24)) // 2)
+        d.text((kx + 24, ky0 + 46 + y_off), _clamp_text(d, kval, f_kv, kw - 48), font=f_kv, fill=vcol)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)

@@ -262,12 +262,12 @@ def build_ticker_chart_card(
         alert_prices=alert_prices,
     )
     png = render_ticker_chart_png(series)
-    caption = f"<b>{series.ticker}</b>"
+    caption = f"<b>{html.escape(series.ticker)}</b>"
     if series.display_name:
-        caption += f" ({series.display_name})"
+        caption += f" ({html.escape(series.display_name)})"
     caption += f" · <code>{last_px:g}</code> ({_fmt_cap_pct(chg_pct)})"
     if period_label:
-        caption += f"\n{period_label}"
+        caption += f"\n{html.escape(period_label)}"
     if pos_pnl is not None and pos is not None:
         side_ru = "ЛОНГ" if pos.side == "long" else "ШОРТ"
         caption += f" · Позиция {side_ru} {_fmt_cap_pct(pos_pnl)}"
@@ -627,9 +627,11 @@ def build_compare_chart_card(
         return None
     png = render_compare_chart_png(data)
     corr_txt = f", корр. {_fmt_cap_num(data.correlation)}" if data.correlation is not None else ""
+    esc_a = html.escape(data.ticker_a)
+    esc_b = html.escape(data.ticker_b)
     caption = (
-        f"<b>{data.ticker_a} vs {data.ticker_b}</b> · "
-        f"{data.ticker_a} {_fmt_cap_pct(data.change_a)} / {data.ticker_b} {_fmt_cap_pct(data.change_b)} "
+        f"<b>{esc_a} vs {esc_b}</b> · "
+        f"{esc_a} {_fmt_cap_pct(data.change_a)} / {esc_b} {_fmt_cap_pct(data.change_b)} "
         f"(разница {_fmt_cap_pct(data.spread_pct)}{corr_txt})"
     )
     return png, caption, build_compare_action_keyboard(data.ticker_a, data.ticker_b, active_tf=tf)
@@ -1041,10 +1043,10 @@ def build_ticker_snapshot_card(ticker: str) -> tuple[bytes, str, dict[str, objec
         return None
     now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_ticker_snapshot_png(snap, updated_label=now_msk)
-    disp = f" ({snap.display_name})" if snap.display_name else ""
+    disp = f" ({html.escape(snap.display_name)})" if snap.display_name else ""
     caption = (
-        f"📌 <b>{snap.ticker}</b>{disp} · <code>{snap.last_price:g}</code> "
-        f"(<b>{_fmt_cap_pct(snap.change_pct)}</b>, 5м {_fmt_cap_pct(snap.change_5m_pct)}) · {snap.sector}"
+        f"📌 <b>{html.escape(snap.ticker)}</b>{disp} · <code>{snap.last_price:g}</code> "
+        f"(<b>{_fmt_cap_pct(snap.change_pct)}</b>, 5м {_fmt_cap_pct(snap.change_5m_pct)}) · {html.escape(snap.sector)}"
     )
     return png, caption, build_signal_action_keyboard(snap.ticker)
 
@@ -3381,7 +3383,7 @@ def build_position_size_card(
     pos_s = f"{plan.position_value_rub:,.0f}".replace(",", " ")
     risk_s = f"{plan.risk_rub:,.0f}".replace(",", " ")
     caption = (
-        f"🛡 <b>Позиция · {plan.ticker} ({side_ru})</b> · объём <b>{pos_s} ₽</b> · "
+        f"🛡 <b>Позиция · {html.escape(plan.ticker)} ({side_ru})</b> · объём <b>{pos_s} ₽</b> · "
         f"риск <code>{risk_s} ₽</code> · 2R: <code>{_fmt_num(plan.tp_2r)}</code> / 3R: <code>{_fmt_num(plan.tp_3r)}</code>"
     )
     return png, caption, build_signal_action_keyboard(plan.ticker, plan.side)
@@ -3519,7 +3521,7 @@ def build_recent_signals_card(
     now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
     t_flt = (ticker or "").upper().split("_")[0].strip()
     png = render_recent_signals_png(items, ticker_filter=t_flt, updated_label=now_msk)
-    flt_note = f" по <b>{t_flt}</b>" if t_flt else ""
+    flt_note = f" по <b>{html.escape(t_flt)}</b>" if t_flt else ""
     caption = f"📡 <b>Лента сигналов</b>{flt_note} · последние {len(items)}"
     kb = build_signals_quick_keyboard([it.ticker for it in items]) or build_main_menu_keyboard()
     return png, caption, kb
