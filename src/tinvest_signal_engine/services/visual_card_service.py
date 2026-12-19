@@ -293,8 +293,10 @@ def build_whatif_card(
     png = render_equity_curve_png(eq)
     end_val = eq.values[-1]
     ret = ((end_val - amount_rub) / amount_rub) * 100.0 if amount_rub > 0 else 0.0
+    start_fmt = f"{amount_rub:,.0f}".replace(",", " ")
+    end_fmt = f"{end_val:,.0f}".replace(",", " ")
     caption = (
-        f"<b>What-If ({days} дн.)</b>: <code>{amount_rub:,.0f} ₽</code> → "
-        f"<b>{end_val:,.0f} ₽</b> ({ret:+.1f}%, {len(rows)} сигналов, комиссия 0.08% круг)".replace(",", " ")
+        f"<b>What-If ({days} дн.)</b>: <code>{start_fmt} ₽</code> → "
+        f"<b>{end_fmt} ₽</b> ({ret:+.1f}%, {len(rows)} сигналов, комиссия 0.08% круг)"
     )
     return png, caption, None

@@ -300,12 +300,39 @@ stack_health_watchdog_schedule = ScheduleDefinition(
 )
 
 
+@op(
+    name="publish_evening_recap",
+    tags={"component": "evening-recap"},
+    retry_policy=RetryPolicy(max_retries=2, delay=60),
+)
+def publish_evening_recap_op(context) -> None:
+    from tinvest_signal_engine.services.evening_recap_worker import run_evening_recap
+
+    caption = run_evening_recap(send=True)
+    context.log.info("Evening recap sent: %s chars", len(caption or ""))
+
+
+@job(name="evening_recap_job", tags={"dagster/max_runtime": "180"})
+def evening_recap_job() -> None:
+    publish_evening_recap_op()
+
+
+evening_recap_schedule = ScheduleDefinition(
+    name="evening_recap",
+    job=evening_recap_job,
+    cron_schedule="55 18 * * 1-5",
+    execution_timezone="Europe/Moscow",
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+
+
 defs = Definitions(
     jobs=[
         refresh_liquid_futures_universe_job,
         shfe_daily_positions_job,
         ruble_daily_positions_job,
         premarket_briefing_job,
+        evening_recap_job,
         channel_performance_dashboard_job,
         db_hygiene_job,
         post_open_check_job,
@@ -318,6 +345,7 @@ defs = Definitions(
         shfe_daily_positions_schedule,
         ruble_daily_positions_schedule,
         premarket_briefing_schedule,
+        evening_recap_schedule,
         channel_performance_dashboard_schedule,
         db_hygiene_schedule,
         post_open_check_schedule,

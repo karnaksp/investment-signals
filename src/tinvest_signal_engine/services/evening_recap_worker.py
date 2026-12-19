@@ -1,0 +1,189 @@
+"""Evening session recap worker (18:55 MSK, Mon-Fri): compact heatmap PNG + key stats & PDH/PDL."""
+
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timedelta, timezone
+import html
+import json
+import logging
+import os
+from typing import Any
+
+from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
+from tinvest_signal_engine.adapters.redis_paper_trading import RedisPaperTradingStore
+from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+from tinvest_signal_engine.adapters.visual_cards import render_moex_heatmap_png
+from tinvest_signal_engine.config import load_secret
+from tinvest_signal_engine.domain.chart_models import build_sector_heatmap
+from tinvest_signal_engine.domain.paper_trading import STARTING_CASH_RUB
+from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+logger = logging.getLogger(__name__)
+
+
+def _load_dict(rc: Any, key: str) -> dict[str, Any]:
+    raw = rc.get(key)
+    if not raw:
+        return {}
+    try:
+        text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+        data = json.loads(text)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _fetch_today_signal_count() -> int:
+    try:
+        from psycopg import connect
+        from tinvest_signal_engine.config import RuntimeSettings
+
+        settings = RuntimeSettings.from_env(service_name="delivery_worker")
+        conn = connect(
+            host=settings.postgres_host,
+            port=settings.postgres_port,
+            dbname=settings.postgres_database,
+            user=settings.postgres_username,
+            password=settings.postgres_password,
+            connect_timeout=4,
+        )
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT count(*)
+                    FROM delivery_outbox
+                    WHERE status = 'delivered'
+                      AND delivered_at >= date_trunc('day', now() AT TIME ZONE 'Europe/Moscow') AT TIME ZONE 'Europe/Moscow'
+                    """
+                )
+                row = cur.fetchone()
+                return int(row[0]) if row and row[0] is not None else 0
+        finally:
+            conn.close()
+    except Exception:
+        return 0
+
+
+def build_evening_recap_payload(
+    *,
+    prices: dict[str, Any],
+    levels: dict[str, Any],
+    news_titles: list[str],
+    delivered_today: int,
+    paper_leader: str = "",
+    date_label: str = "",
+) -> tuple[bytes | None, str]:
+    """Pure assembly helper returning (heatmap_png_or_None, caption_html)."""
+    hm = build_sector_heatmap(prices, session_label="Итоги дня MOEX") if prices else None
+    png = render_moex_heatmap_png(hm) if hm is not None and hm.total_instruments > 0 else None
+
+    day = date_label or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%d.%m.%Y")
+    lines = [f"<b>🌙 Итоги основной сессии · {day}</b>"]
+    if hm is not None:
+        gainers = ", ".join(f"{t.ticker} ({t.change_pct:+.1f}%)" for t in hm.top_gainers)
+        losers = ", ".join(f"{t.ticker} ({t.change_pct:+.1f}%)" for t in hm.top_losers)
+        lines.append(f"• Ширина: ▲ <code>{hm.advancing}</code> / ▼ <code>{hm.declining}</code> ({hm.total_instruments} инстр.)")
+        if gainers:
+            lines.append(f"• Лидеры: {html.escape(gainers)}")
+        if losers:
+            lines.append(f"• Аутсайдеры: {html.escape(losers)}")
+    if delivered_today > 0:
+        lines.append(f"• Сигналов за день: <code>{delivered_today}</code>")
+
+    key_lvls = []
+    for prefix in ("MX", "SI", "GD", "SBER"):
+        match = next((k for k in sorted(levels) if k.startswith(prefix)), None)
+        if match and levels[match].get("pdh") and levels[match].get("pdl"):
+            t = match.split("_")[0]
+            key_lvls.append(f"{t} [{levels[match]['pdl']:g}–{levels[match]['pdh']:g}]")
+    if key_lvls:
+        lines.append("• Уровни на вечерку: " + " · ".join(key_lvls[:4]))
+
+    if news_titles:
+        lines.append("\n<b>Главное за день:</b>")
+        for title in news_titles[:2]:
+            lines.append(f"• {html.escape(title[:110])}")
+
+    if paper_leader:
+        lines.append(f"\n🎮 Лидер Paper: {html.escape(paper_leader)}")
+
+    caption = "\n".join(lines)[:1024]
+    return png, caption
+
+
+def run_evening_recap(*, send: bool = True) -> str:
+    rc = build_redis_client()
+    prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
+    levels = _load_dict(rc, "market:moex:levels") if rc is not None else {}
+    news_titles: list[str] = []
+    paper_leader = ""
+    if rc is not None:
+        clusters = RedisNewsHubStore(rc).recent_clusters(limit=10, min_impact=65)
+        news_titles = [c.title for c in clusters[:2]]
+        accs = RedisPaperTradingStore(rc).load_all()
+        if accs and prices:
+            best = max(accs.values(), key=lambda a: a.equity_rub(prices))
+            if best.trades_closed > 0 or best.positions:
+                eq = best.equity_rub(prices)
+                pct = ((eq - STARTING_CASH_RUB) / STARTING_CASH_RUB) * 100.0
+                paper_leader = f"{best.user_name} ({pct:+.2f}%)"
+
+    delivered = _fetch_today_signal_count()
+    png, caption = build_evening_recap_payload(
+        prices=prices,
+        levels=levels,
+        news_titles=news_titles,
+        delivered_today=delivered,
+        paper_leader=paper_leader,
+    )
+    if not send:
+        return caption
+
+    token = os.getenv("TELEGRAM_BOT_TOKEN") or load_secret("TELEGRAM_BOT_TOKEN", service_name="delivery_worker")
+    chat_id = os.getenv("TELEGRAM_CHAT_ID") or load_secret("TELEGRAM_CHAT_ID", service_name="delivery_worker")
+    thread_raw = os.getenv("TELEGRAM_MESSAGE_THREAD_ID") or load_secret("TELEGRAM_MESSAGE_THREAD_ID", service_name="delivery_worker")
+    thread_id = int(str(thread_raw).strip()) if thread_raw and str(thread_raw).strip() else None
+    if not (token and chat_id):
+        logger.warning("Evening recap skipped: missing Telegram credentials")
+        return caption
+
+    from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
+
+    client = telegram_http_client()
+    try:
+        if png is not None:
+            send_photo_bytes(
+                client,
+                token,
+                chat_id=chat_id,
+                png_bytes=png,
+                caption=caption,
+                message_thread_id=thread_id,
+            )
+        else:
+            payload: dict[str, Any] = {
+                "chat_id": chat_id,
+                "text": caption,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+            }
+            if thread_id is not None:
+                payload["message_thread_id"] = thread_id
+            client.post(f"https://api.telegram.org/bot{token}/sendMessage", json=payload)
+    finally:
+        client.close()
+    return caption
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="MOEX Evening Session Recap")
+    parser.add_argument("--preview", action="store_true", help="Dry-run without sending to Telegram")
+    args = parser.parse_args()
+    text = run_evening_recap(send=not args.preview)
+    print(text)
+
+
+if __name__ == "__main__":
+    main()
