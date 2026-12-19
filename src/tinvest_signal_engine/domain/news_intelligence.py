@@ -392,6 +392,73 @@ _ENTITY_PATTERNS: tuple[tuple[str, tuple[re.Pattern[str] | str, ...]], ...] = tu
 )
 
 
+_FORTS_MONTH_CODES: frozenset[str] = frozenset("FGHJKMNQUVXZ")
+_NEWS_TAG_SYNONYMS: dict[str, tuple[str, ...]] = {
+    "BM": ("BR", "BM"),
+    "BR": ("BR", "BM"),
+    "BRENT": ("BR", "BM"),
+    "OIL": ("BR", "BM"),
+    "SI": ("SI",),
+    "USD": ("SI",),
+    "USDRUB": ("SI",),
+    "CR": ("CR",),
+    "CNY": ("CR",),
+    "GD": ("GD", "GL"),
+    "GL": ("GD", "GL"),
+    "GOLD": ("GD", "GL"),
+    "XAU": ("GD", "GL"),
+    "GLD": ("GD", "GL"),
+    "SV": ("SV",),
+    "SILVER": ("SV",),
+    "PT": ("PT",),
+    "PD": ("PD",),
+    "NG": ("NG",),
+    "GAS": ("NG",),
+    "MX": ("IMOEX", "MOEX"),
+    "RI": ("IMOEX", "MOEX"),
+    "IMOEX": ("IMOEX", "MOEX"),
+    "RTS": ("IMOEX", "MOEX"),
+    "SR": ("SBER",),
+    "GZ": ("GAZP",),
+    "LK": ("LKOH",),
+    "RN": ("ROSN",),
+    "VB": ("VTBR",),
+    "GK": ("GMKN",),
+    "YN": ("YDEX",),
+    "YNDX": ("YDEX",),
+    "TN": ("TATN",),
+    "OZ": ("OZON",),
+    "AF": ("AFLT",),
+    "AL": ("ALRS",),
+    "CH": ("CHMF",),
+    "NV": ("NVTK",),
+    "PL": ("PLZL",),
+    "TCSG": ("T",),
+}
+
+
+def expand_news_ticker_tags(ticker: str) -> frozenset[str]:
+    """Expand a futures contract or alias into canonical NewsHub ticker tags."""
+    clean = str(ticker or "").upper().split("_")[0].strip()
+    if not clean:
+        return frozenset()
+    tags: set[str] = {clean}
+    if len(clean) == 4 and clean[2] in _FORTS_MONTH_CODES and clean[3].isdigit():
+        root = clean[:2]
+        tags.add(root)
+        tags.update(_NEWS_TAG_SYNONYMS.get(root, ()))
+    tags.update(_NEWS_TAG_SYNONYMS.get(clean, ()))
+    return frozenset(tags)
+
+
+def cluster_matches_ticker(cluster_tickers: Sequence[str], ticker_filter: str) -> bool:
+    """Return True if a cluster's tagged tickers match the requested contract/alias."""
+    wanted = expand_news_ticker_tags(ticker_filter)
+    if not wanted:
+        return True
+    return any(str(t).upper() in wanted for t in (cluster_tickers or ()))
+
+
 def match_tickers(text: str) -> tuple[str, ...]:
     lowered = text.lower()
     found: list[str] = []

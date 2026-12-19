@@ -435,3 +435,22 @@ def test_stage251_252_fuzzy_dedup_and_newshub_precision_v3() -> None:
         source="Interfax",
     )
     assert bond_def.category != NewsEventCategory.DIVIDENDS
+
+
+def test_stage279_expand_news_ticker_tags_and_matching() -> None:
+    from tinvest_signal_engine.domain.news_intelligence import (
+        cluster_matches_ticker,
+        expand_news_ticker_tags,
+    )
+
+    assert "BR" in expand_news_ticker_tags("BMF7")
+    assert cluster_matches_ticker(("BR",), "BMF7") is True
+    assert "SI" in expand_news_ticker_tags("SIH7")
+    assert cluster_matches_ticker(("SI",), "SIH7") is True
+    assert "GD" in expand_news_ticker_tags("GOLD")
+    assert cluster_matches_ticker(("GD",), "GDH7") is True
+    assert "IMOEX" in expand_news_ticker_tags("MXH7")
+    assert cluster_matches_ticker(("IMOEX",), "MXH7") is True
+    assert "SBER" in expand_news_ticker_tags("SRH7")
+    assert "YDEX" in expand_news_ticker_tags("YNDX")
+    assert cluster_matches_ticker(("LKOH",), "BMF7") is False

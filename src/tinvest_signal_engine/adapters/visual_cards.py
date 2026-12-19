@@ -872,7 +872,15 @@ def render_correlation_matrix_png(data) -> bytes:
                 tx1 = int(tx0 + cell_w)
                 ty1 = int(ty0 + cell_h)
                 draw.rounded_rectangle([tx0, ty0, tx1, ty1], radius=12, fill=bg_c)
-                txt = "1.00" if is_diag else ("—" if val is None else f"{val:+.2f}")
+                txt = (
+                    "1.00"
+                    if is_diag
+                    else (
+                        "—"
+                        if val is None
+                        else ("0.00" if abs(val) < 0.005 else f"{val:+.2f}")
+                    )
+                )
                 vw = draw.textlength(txt, font=f_val)
                 draw.text((tx0 + (cell_w - vw) / 2, ty0 + (cell_h - 24) / 2), txt, font=f_val, fill=fg_c)
 
@@ -7660,7 +7668,7 @@ def render_market_compass_png(
     f_qchg = _load_font(14, bold=True)
     f_body = _load_font(15)
     f_ev_t = _load_font(13, bold=True)
-    f_ev_l = _load_font(14)
+    f_ev_l = _load_font(13)
     f_time = _load_font(13)
 
     draw.text((40, 28), "Компас рынка · MOEX", font=f_title, fill=_INK)
@@ -7806,7 +7814,7 @@ def render_market_compass_png(
             if getattr(ev, "time_msk", ""):
                 dt_lbl += " МСК"
             d.text((577, ey), dt_lbl, font=f_ev_t, fill=(29, 78, 216, 255))
-            d.text((577, ey + 18), _clamp_text(d, str(getattr(ev, "title_ru", "")), f_ev_l, 435), font=f_ev_l, fill=_INK)
+            d.text((577, ey + 18), _clamp_text(d, str(getattr(ev, "title_ru", "")), f_ev_l, 442), font=f_ev_l, fill=_INK)
 
     return _to_png_bytes(img)
 

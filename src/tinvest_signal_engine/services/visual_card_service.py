@@ -896,10 +896,14 @@ def _assemble_ticker_snapshot_data(ticker: str):
         if a.ticker == resolved or a.ticker == clean
     )
 
+    from tinvest_signal_engine.domain.news_intelligence import cluster_matches_ticker
+
     news_items: list[tuple[str, str]] = []
     try:
         for c in RedisNewsHubStore(rc).recent_clusters(limit=25, min_impact=30):
-            if any(t.upper() == resolved or t.upper() == clean for t in (c.tickers or ())):
+            if cluster_matches_ticker(c.tickers or (), resolved) or cluster_matches_ticker(
+                c.tickers or (), clean
+            ):
                 news_items.append((c.sentiment, c.title))
             if len(news_items) >= 2:
                 break
@@ -3690,15 +3694,14 @@ def build_news_board_card(
     if rc is None:
         return None
     all_clusters = RedisNewsHubStore(rc).recent_clusters(limit=100, min_impact=0)
+    from tinvest_signal_engine.domain.news_intelligence import cluster_matches_ticker
+
     tf = (ticker_filter or "").strip().upper()
     if tf:
         relevant = [
             c
             for c in all_clusters
-            if any(
-                str(t).upper() == tf or str(t).upper().startswith(tf)
-                for t in (getattr(c, "tickers", ()) or ())
-            )
+            if cluster_matches_ticker(getattr(c, "tickers", ()) or (), tf)
         ]
     else:
         relevant = list(all_clusters)

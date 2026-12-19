@@ -308,11 +308,13 @@ def _news_relevance_score(cluster: object) -> int:
 
 def format_news_command_html(clusters: Sequence[object], *, ticker_filter: str = "") -> str:
     """Format verified financial news digest from NewsHub clusters (0 LLM tokens)."""
+    from tinvest_signal_engine.domain.news_intelligence import cluster_matches_ticker
+
     tf = (ticker_filter or "").upper().strip()
     filtered = []
     for c in clusters:
         tickers = tuple(getattr(c, "tickers", ()) or ())
-        if tf and not any(t.upper() == tf or t.upper().startswith(tf) for t in tickers):
+        if tf and not cluster_matches_ticker(tickers, tf):
             continue
         filtered.append(c)
     header = f"<b>📰 Новости РФ · {html.escape(tf)}</b>" if tf else "<b>📰 Главные финансовые новости РФ</b>"
