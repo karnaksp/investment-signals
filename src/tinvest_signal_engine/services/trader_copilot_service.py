@@ -215,6 +215,12 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
         return format_metals_command_html(quotes)
     if command == "/rub":
         return format_rub_command_html(regime, quotes)
+    if command == "/basis":
+        from tinvest_signal_engine.domain.moex_analytics_views import format_basis_command_html
+        return format_basis_command_html(moex_prices)
+    if command == "/pairs":
+        from tinvest_signal_engine.domain.moex_analytics_views import format_pairs_command_html
+        return format_pairs_command_html(moex_prices)
     if command == "/levels":
         return format_key_levels_html(moex_levels, priority_tickers=profile.watchlist)
     if command == "/watch":
@@ -343,7 +349,7 @@ def _handle_callback_query(
     # 1. Navigation inside /menu and compass screens (edit message in-place)
     if action.kind == "nav":
         target = action.action
-        if target in {"menu", "market", "metals", "rub", "levels", "calendar", "shadow", "health"}:
+        if target in {"menu", "market", "metals", "rub", "levels", "calendar", "basis", "pairs", "shadow", "health"}:
             answer_callback_query(client, token, cb_id)
             html_text = _render_zero_token_command(f"/{target}", f"/{target}")
             kb = (

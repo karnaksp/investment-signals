@@ -17,7 +17,7 @@ from tinvest_signal_engine.domain.market_regime import (
 ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
     {
         "/menu", "/market", "/metals", "/rub", "/levels", "/calendar",
-        "/chart", "/heatmap", "/pulse",
+        "/chart", "/heatmap", "/pulse", "/basis", "/pairs",
         "/watch", "/pos", "/risk", "/alert", "/journal",
         "/shadow", "/health",
     }
@@ -29,6 +29,8 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("chart", "График тикера с VWAP и PDH/PDL (/chart SBER)"),
     ("heatmap", "Тепловая карта секторов MOEX"),
     ("pulse", "Пульс рынка и индекс настроения (0-100)"),
+    ("basis", "Базис вечных и срочных фьючерсов MOEX"),
+    ("pairs", "Спреды обычка/преф (SBER, TATN, SNGS)"),
     ("alert", "Ценовые и уровневые алерты (/alert SBER > 305)"),
     ("journal", "Дневник закрытых сделок и статистика"),
     ("metals", "Паритет сырья и металлов: Global vs MOEX"),
@@ -116,13 +118,32 @@ def format_shadow_command_html(shadow_rows: Sequence[dict[str, object]]) -> str:
     if not shadow_rows:
         lines.append("• Активных отчётов Shadow Lab пока нет. Первый авто-аудит запускается после закрытия сессии (23:55 МСК).")
         return "\n".join(lines)
-    for row in shadow_rows[:10]:
+    ready: list[str] = []
+    testing: list[str] = []
+    rejected: list[str] = []
+    for row in shadow_rows[:16]:
         name = html.escape(str(row.get("signal_type") or ""))
         n = int(row.get("n") or 0)  # type: ignore[arg-type]
         win = float(row.get("positive_rate_pct") or 0.0)  # type: ignore[arg-type]
         avg_bps = float(row.get("avg_return_bps") or 0.0)  # type: ignore[arg-type]
-        status = html.escape(str(row.get("gate_status") or "SHADOW"))
-        lines.append(f"• <code>{name}</code>: n={n}, win={win:.0f}%, avg={avg_bps:+.1f} б.п. [{status}]")
+        status = str(row.get("gate_status") or "SHADOW").upper()
+        line = f"• <code>{name}</code>: n={n}, win={win:.0f}%, avg={avg_bps:+.1f} б.п."
+        if status in {"CANDIDATE", "READY_FOR_REVIEW", "PROMOTE"}:
+            ready.append(line)
+        elif status in {"REJECTED", "FAIL"}:
+            rejected.append(line)
+        else:
+            testing.append(line)
+    if ready:
+        lines.append("\n<b>✅ Готовы к проверке (READY_FOR_REVIEW):</b>")
+        lines.extend(ready)
+    if testing:
+        lines.append("\n<b>🧪 Накопление статистики (SHADOW):</b>")
+        lines.extend(testing)
+    if rejected:
+        lines.append("\n<b>⛔ Отклонены:</b>")
+        lines.extend(rejected)
+    lines.append("\n<i>Перевод кандидатов в основной канал сигналов — только после вашего подтверждения.</i>")
     return "\n".join(lines)
 
 
@@ -168,6 +189,8 @@ def format_help_command_html(bot_username: str) -> str:
         "• <code>/market</code> — фаза сессии, индекс IMOEX, валютный фон, глобальные рынки и ближайшие события\n"
         "• <code>/metals</code> — сравнение цен на металлы и сырьё в мире и на MOEX (лаг в б.п.)\n"
         "• <code>/rub</code> — валютный контур, динамика Si/CR, USD/CNY и факторы рубля (налоговый период, день ЦБ)\n"
+        "• <code>/basis</code> — базис вечных и срочных фьючерсов MOEX к базовому активу\n"
+        "• <code>/pairs</code> — спреды и расхождения пар обычка/преф (SBER, TATN, SNGS, MTLR, RTKM)\n"
         "• <code>/levels</code> — текущие цены и уровни прошлого дня (PDH/PDL); ваши тикеры из <code>/watch</code> идут первыми\n"
         "• <code>/chart SBER</code> — мобильный график с VWAP, PDH/PDL и вашей позицией\n"
         "• <code>/heatmap</code> — тепловая карта секторов MOEX\n"
