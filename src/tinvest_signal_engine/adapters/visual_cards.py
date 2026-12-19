@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 import io
 import os
 
@@ -6711,5 +6711,317 @@ def render_trade_journal_png(
         img.alpha_composite(ov)
         d = ImageDraw.Draw(img)
         d.text((74, wy0 + 29), _clamp_text(d, warn_clean, f_warn, 940), font=f_warn, fill=(*_RED_DARK, 255))
+
+    return _to_png_bytes(img)
+
+
+def render_paper_portfolio_png(
+    account: object,
+    *,
+    moex_prices: Mapping[str, Mapping[str, float]],
+    all_accounts: Mapping[str, object] | None = None,
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech Paper Trading portfolio PNG (/paper)."""
+    from PIL import Image, ImageDraw
+    from tinvest_signal_engine.domain.paper_trading import STARTING_CASH_RUB, _lookup_price
+
+    eq = float(account.equity_rub(moex_prices))  # type: ignore[attr-defined]
+    cash = float(getattr(account, "cash_rub", STARTING_CASH_RUB))
+    realized = float(getattr(account, "realized_pnl_rub", 0.0))
+    trades_closed = int(getattr(account, "trades_closed", 0))
+    wins = int(getattr(account, "wins", 0))
+    user_name = str(getattr(account, "user_name", "Трейдер") or "Трейдер")
+    positions = tuple(getattr(account, "positions", ()) or ())
+    shown_pos = positions[:8]
+    reserved = sum(float(getattr(p, "notional_rub", 0.0)) for p in positions)
+    ret_pct = ((eq - STARTING_CASH_RUB) / STARTING_CASH_RUB) * 100.0
+    diff_rub = eq - STARTING_CASH_RUB
+
+    row_h = 68
+    cy0 = 242
+    cy1 = max(388, cy0 + 58 + max(1, len(shown_pos)) * row_h + 18)
+    has_board = bool(all_accounts and len(all_accounts) > 1)
+    ly0 = cy1 + 18
+    ly1 = ly0 + 110
+    w = 1080
+    h = (ly1 + 30) if has_board else (cy1 + 30)
+
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(35, bold=True)
+    f_pill = _load_font(17, bold=True)
+    f_sub = _load_font(18)
+    f_sec = _load_font(18, bold=True)
+    f_kpi_lbl = _load_font(15)
+    f_kpi_val = _load_font(24, bold=True)
+    f_kpi_sub = _load_font(13)
+    f_dir = _load_font(13, bold=True)
+    f_tkr = _load_font(20, bold=True)
+    f_meta = _load_font(14)
+    f_val = _load_font(17, bold=True)
+    f_time = _load_font(13)
+
+    draw.text((40, 28), _clamp_text(draw, f"Paper Trading · {user_name}", f_title, 740), font=f_title, fill=_INK)
+    is_pos = ret_pct >= 0
+    r_txt = f"{ret_pct:+.2f}%"
+    r_bg = (236, 253, 245, 255) if is_pos else (254, 242, 242, 255)
+    r_fg = (*_GREEN_DARK, 255) if is_pos else (*_RED_DARK, 255)
+    pw = draw.textlength(r_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 30
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=r_bg)
+    draw.text((px0 + 15, 39), r_txt, font=f_pill, fill=r_fg)
+    if updated_label:
+        uw = draw.textlength(updated_label, font=f_time)
+        draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
+
+    draw.text(
+        (40, 76),
+        "Виртуальный счёт MOEX (старт 1 000 000 ₽ · комиссия 0.04%)",
+        font=f_sub,
+        fill=_MUTED,
+    )
+
+    def _fmt_r(val: float) -> str:
+        return f"{val:,.0f} ₽".replace(",", " ")
+
+    def _fmt_rs(val: float) -> str:
+        sign = "+" if val >= 0 else "-"
+        return f"{sign}{abs(val):,.0f} ₽".replace(",", " ")
+
+    # Top 3 KPI Mini-Cards (y=114..224)
+    ky0, ky1 = 114, 224
+    gap = 18
+    kw = (w - 80 - gap * 2) // 3
+    kpis = (
+        ("Капитал", _fmt_r(eq), f"{_fmt_rs(diff_rub)} к старту", r_fg if abs(diff_rub) >= 1 else _INK),
+        ("Свободный кэш", _fmt_r(cash), f"В позициях: {_fmt_r(reserved)}", (29, 78, 216, 255)),
+        ("Реализовано", _fmt_rs(realized), f"Сделок: {trades_closed} (в плюсе {wins})", (*_GREEN_DARK, 255) if realized > 0 else ((*_RED_DARK, 255) if realized < 0 else _INK)),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=20)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 22, ky0 + 16), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 22, ky0 + 44), _clamp_text(d, kval, f_kpi_val, kw - 44), font=f_kpi_val, fill=vcol)
+        d.text((kx + 22, ky0 + 82), _clamp_text(d, ksub, f_kpi_sub, kw - 44), font=f_kpi_sub, fill=_SUBTLE)
+
+    # Middle Open Positions Card (cy0..cy1)
+    _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
+    d = ImageDraw.Draw(img)
+    d.text((72, cy0 + 20), "Открытые виртуальные позиции", font=f_sec, fill=_INK)
+    cnt_lbl = f"{len(positions)} шт."
+    cw = d.textlength(cnt_lbl, font=f_kpi_sub)
+    d.text((1008 - cw, cy0 + 24), cnt_lbl, font=f_kpi_sub, fill=_SUBTLE)
+
+    if not shown_pos:
+        empty_msg = "Открытых позиций нет — /paper long SBER 100000 или кнопка под сигналом"
+        mw = d.textlength(empty_msg, font=f_sub)
+        d.text(((w - mw) / 2, cy0 + (cy1 - cy0) // 2 + 6), _clamp_text(d, empty_msg, f_sub, 920), font=f_sub, fill=_MUTED)
+    else:
+        for i, p in enumerate(shown_pos):
+            ry = cy0 + 58 + i * row_h
+            ry_mid = ry + row_h // 2
+            if i > 0:
+                d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
+            side = str(getattr(p, "side", "long")).lower()
+            is_l = side == "long"
+            d_lbl = "ЛОНГ" if is_l else "ШОРТ"
+            d_bg = (236, 253, 245, 255) if is_l else (254, 242, 242, 255)
+            d_fg = (*_GREEN_DARK, 255) if is_l else (*_RED_DARK, 255)
+            d.rounded_rectangle([68, ry_mid - 16, 154, ry_mid + 16], radius=10, fill=d_bg)
+            dw = d.textlength(d_lbl, font=f_dir)
+            d.text((68 + (86 - dw) / 2, ry_mid - 8), d_lbl, font=f_dir, fill=d_fg)
+
+            tkr = str(getattr(p, "ticker", "")).upper()
+            epx = float(getattr(p, "entry_price", 0.0))
+            notional = float(getattr(p, "notional_rub", 0.0))
+            d.text((172, ry_mid - 22), tkr, font=f_tkr, fill=_INK)
+            tw = d.textlength(tkr, font=f_tkr)
+            d.text((172 + tw + 12, ry_mid - 17), f"Объём {_fmt_r(notional)}", font=f_meta, fill=_SUBTLE)
+
+            last = _lookup_price(tkr, moex_prices)
+            route = f"Вход {epx:g} → {last:g}" if last else f"Вход {epx:g}"
+            d.text((172, ry_mid + 6), route, font=f_meta, fill=(71, 85, 105, 255))
+
+            pnl = float(p.unrealized_pnl_rub(last)) if last else 0.0  # type: ignore[attr-defined]
+            pnl_pct = (pnl / notional * 100.0) if (last and notional > 0) else 0.0
+            p_bg = (236, 253, 245, 255) if pnl >= 0 else (254, 242, 242, 255)
+            p_fg = (*_GREEN_DARK, 255) if pnl >= 0 else (*_RED_DARK, 255)
+            ptxt = _fmt_rs(pnl) if last else "—"
+            ptw = d.textlength(ptxt, font=f_val)
+            bx1 = 1012
+            bx0 = bx1 - max(120, int(ptw) + 28)
+            d.rounded_rectangle([bx0, ry_mid - 20, bx1, ry_mid + 6], radius=9, fill=p_bg if last else (241, 245, 249, 255))
+            d.text((bx0 + (bx1 - bx0 - ptw) / 2, ry_mid - 16), ptxt, font=f_val, fill=p_fg if last else _MUTED)
+            if last:
+                pct_txt = f"{pnl_pct:+.2f}%"
+                pcw = d.textlength(pct_txt, font=f_time)
+                d.text((bx1 - pcw, ry_mid + 10), pct_txt, font=f_time, fill=_SUBTLE)
+
+    # Optional Leaderboard Card (ly0..ly1)
+    if has_board and all_accounts:
+        _draw_shadow_card(img, (40, ly0, 1040, ly1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((72, ly0 + 16), "Топ участников", font=f_kpi_lbl, fill=_MUTED)
+        ranked = sorted(all_accounts.values(), key=lambda a: float(a.equity_rub(moex_prices)), reverse=True)[:3]  # type: ignore[attr-defined]
+        col_w = 304
+        for idx, acc in enumerate(ranked):
+            aeq = float(acc.equity_rub(moex_prices))  # type: ignore[attr-defined]
+            apct = ((aeq - STARTING_CASH_RUB) / STARTING_CASH_RUB) * 100.0
+            aname = str(getattr(acc, "user_name", "?"))
+            cx = 72 + idx * (col_w + 14)
+            if idx > 0:
+                d.line([(cx - 7, ly0 + 44), (cx - 7, ly1 - 18)], fill=(241, 245, 249, 255), width=1)
+            d.text((cx, ly0 + 44), _clamp_text(d, f"{idx + 1}. {aname}", f_val, col_w - 10), font=f_val, fill=_INK)
+            d.text((cx, ly0 + 70), f"{_fmt_r(aeq)} ({apct:+.2f}%)", font=f_meta, fill=(*_GREEN_DARK, 255) if apct >= 0 else (*_RED_DARK, 255))
+
+    return _to_png_bytes(img)
+
+
+def render_watchlist_board_png(
+    tickers: Sequence[str],
+    *,
+    moex_prices: Mapping[str, Mapping[str, float]],
+    moex_levels: Mapping[str, Mapping[str, float]],
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech live watchlist board PNG (/watch)."""
+    from PIL import Image, ImageDraw
+
+    def _fmt_p(val: float) -> str:
+        if abs(val) >= 1000:
+            return f"{val:,.1f}".replace(",", " ")
+        if abs(val) >= 10:
+            return f"{val:.2f}"
+        return f"{val:.4f}"
+
+    rows: list[tuple[str, float | None, float, float, str]] = []
+    for raw_t in tuple(tickers)[:10]:
+        tu = str(raw_t).upper().strip()
+        if not tu:
+            continue
+        matched_key = next(
+            (k for k in (tu, f"{tu}_TQBR", f"{tu}_SPBFUT") if k in moex_prices),
+            next(
+                (k for k in sorted(moex_prices) if k.split("_")[0] == tu or (len(tu) == 2 and k.startswith(tu))),
+                "",
+            ),
+        )
+        p_rec = moex_prices.get(matched_key) if matched_key else None
+        if not p_rec or float(p_rec.get("last") or 0.0) <= 0:
+            rows.append((tu, None, 0.0, 0.0, ""))
+            continue
+        last = float(p_rec["last"])
+        chg = float(p_rec.get("change_pct") or 0.0)
+        chg5 = float(p_rec.get("change_5m_pct") or 0.0)
+        lvl = moex_levels.get(matched_key) or {}
+        pdh = float(lvl.get("pdh") or 0.0)
+        pdl = float(lvl.get("pdl") or 0.0)
+        tag = "Выше PDH" if (pdh > 0 and last > pdh) else ("Ниже PDL" if (pdl > 0 and last < pdl) else "")
+        rows.append((tu, last, chg, chg5, tag))
+
+    n_rows = len(rows)
+    row_h = 64
+    cy0 = 116
+    cy1 = max(260, cy0 + 28 + max(1, n_rows) * row_h)
+    ky0 = cy1 + 18
+    ky1 = ky0 + 114
+    w, h = 1080, ky1 + 30
+
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(16, bold=True)
+    f_sub = _load_font(18)
+    f_tkr = _load_font(20, bold=True)
+    f_px = _load_font(19, bold=True)
+    f_meta = _load_font(15)
+    f_chip = _load_font(13, bold=True)
+    f_chg = _load_font(17, bold=True)
+    f_kpi_lbl = _load_font(16)
+    f_kpi_val = _load_font(25, bold=True)
+    f_kpi_sub = _load_font(14)
+    f_time = _load_font(13)
+
+    draw.text((40, 28), "Избранное MOEX", font=f_title, fill=_INK)
+    cnt_txt = f"{n_rows} тик."
+    pw = draw.textlength(cnt_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(239, 246, 255, 255))
+    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=(29, 78, 216, 255))
+    if updated_label:
+        uw = draw.textlength(updated_label, font=f_time)
+        draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
+
+    draw.text((40, 76), "Живые котировки, 5-мин импульс и уровни PDH / PDL", font=f_sub, fill=_MUTED)
+
+    _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
+    d = ImageDraw.Draw(img)
+
+    if not rows:
+        msg = "Список избранного пуст — добавьте /watch SBER GD NG"
+        mw = d.textlength(msg, font=f_sub)
+        d.text(((w - mw) / 2, (cy0 + cy1) / 2 - 10), msg, font=f_sub, fill=_MUTED)
+    else:
+        for i, (tu, last, chg, chg5, tag) in enumerate(rows):
+            ry = cy0 + 14 + i * row_h
+            ry_mid = ry + row_h // 2
+            if i > 0:
+                d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
+            d.text((72, ry_mid - 11), tu, font=f_tkr, fill=_INK)
+            if last is None:
+                d.text((220, ry_mid - 9), "ожидание котировки", font=f_meta, fill=_SUBTLE)
+                continue
+            d.text((220, ry_mid - 11), _fmt_p(last), font=f_px, fill=(51, 65, 85, 255))
+            if abs(chg5) >= 0.05:
+                m5_col = (*_GREEN_DARK, 255) if chg5 > 0 else (*_RED_DARK, 255)
+                d.text((390, ry_mid - 8), f"5м {chg5:+.2f}%", font=f_meta, fill=m5_col)
+            if tag:
+                is_hi = tag == "Выше PDH"
+                t_bg = (236, 253, 245, 255) if is_hi else (254, 242, 242, 255)
+                t_fg = (*_GREEN_DARK, 255) if is_hi else (*_RED_DARK, 255)
+                cw = d.textlength(tag, font=f_chip)
+                d.rounded_rectangle([570, ry_mid - 14, 570 + int(cw) + 22, ry_mid + 14], radius=9, fill=t_bg)
+                d.text((581, ry_mid - 8), tag, font=f_chip, fill=t_fg)
+            c_txt = f"{chg:+.2f}%"
+            c_bg = (236, 253, 245, 255) if chg >= 0.05 else ((254, 242, 242, 255) if chg <= -0.05 else (241, 245, 249, 255))
+            c_fg = (*_GREEN_DARK, 255) if chg >= 0.05 else ((*_RED_DARK, 255) if chg <= -0.05 else _MUTED)
+            cw_r = d.textlength(c_txt, font=f_chg)
+            rx1 = 1012
+            rx0 = rx1 - max(108, int(cw_r) + 28)
+            d.rounded_rectangle([rx0, ry_mid - 18, rx1, ry_mid + 18], radius=11, fill=c_bg)
+            d.text((rx0 + (rx1 - rx0 - cw_r) / 2, ry_mid - 9), c_txt, font=f_chg, fill=c_fg)
+
+    live = [r for r in rows if r[1] is not None]
+    n_up = sum(1 for r in live if r[2] >= 0.05)
+    n_down = sum(1 for r in live if r[2] <= -0.05)
+    n_brk = sum(1 for r in live if r[4])
+    if live:
+        best = max(live, key=lambda r: r[2])
+        worst = min(live, key=lambda r: r[2])
+        b_val, b_col = f"{best[0]} {best[2]:+.2f}%", (*_GREEN_DARK, 255) if best[2] >= 0 else _INK
+        w_val, w_col = f"{worst[0]} {worst[2]:+.2f}%", (*_RED_DARK, 255) if worst[2] < 0 else _MUTED
+    else:
+        b_val, b_col = "—", _MUTED
+        w_val, w_col = "—", _MUTED
+
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    kpis = (
+        ("Лидер роста", b_val, f"В плюсе: {n_up} · В минусе: {n_down}", b_col),
+        ("Аутсайдер дня", w_val, f"Пробоев PDH/PDL: {n_brk}", w_col),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), _clamp_text(d, kval, f_kpi_val, kw - 48), font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)

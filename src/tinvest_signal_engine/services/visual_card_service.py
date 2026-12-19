@@ -3088,3 +3088,69 @@ def build_trade_journal_card(
         ("☰ Меню", "nav:menu"),
     ])
     return png, caption, kb
+
+
+def build_paper_portfolio_card(
+    *,
+    user_id: str,
+    user_name: str,
+) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech Paper Trading portfolio PNG card (/paper)."""
+    from tinvest_signal_engine.adapters.redis_paper_trading import RedisPaperTradingStore
+    from tinvest_signal_engine.adapters.visual_cards import render_paper_portfolio_png
+    from tinvest_signal_engine.domain.paper_trading import STARTING_CASH_RUB
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    moex_prices = _load_dict(rc, "market:moex:prices")
+    store = RedisPaperTradingStore(rc)
+    all_accs = store.load_all()
+    acc = store.get_or_create(user_id, user_name)
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_paper_portfolio_png(acc, moex_prices=moex_prices, all_accounts=all_accs, updated_label=now_msk)
+    eq = acc.equity_rub(moex_prices)
+    ret_pct = ((eq - STARTING_CASH_RUB) / STARTING_CASH_RUB) * 100.0
+    caption = (
+        f"🎮 <b>Paper Trading · {acc.user_name}</b> · "
+        f"капитал: <b>{eq:,.0f} ₽</b> ({ret_pct:+.2f}%) · позиций: {len(acc.positions)}"
+    ).replace(",", " ")
+    kb = build_visual_cross_nav_keyboard([
+        ("🧪 Стресс", "nav:stress"),
+        ("🫀 Пульс", "nav:pulse"),
+        ("☰ Меню", "nav:menu"),
+    ])
+    return png, caption, kb
+
+
+def build_watchlist_board_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech live watchlist board PNG card (/watch)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_watchlist_board_png
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_signals_quick_keyboard,
+        build_visual_cross_nav_keyboard,
+    )
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    profile = RedisTraderProfileStore(rc).load()
+    if not profile.watchlist:
+        return None
+    moex_prices = _load_dict(rc, "market:moex:prices")
+    moex_levels = _load_dict(rc, "market:moex:levels")
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_watchlist_board_png(
+        profile.watchlist,
+        moex_prices=moex_prices,
+        moex_levels=moex_levels,
+        updated_label=now_msk,
+    )
+    caption = f"★ <b>Избранное</b> · {len(profile.watchlist)} бумаг · изменить: <code>/watch SBER GD NG</code>"
+    kb = build_signals_quick_keyboard(list(profile.watchlist)[:5]) or build_visual_cross_nav_keyboard([
+        ("🫀 Пульс", "nav:pulse"),
+        ("🚀 Пробои", "nav:breakouts"),
+        ("☰ Меню", "nav:menu"),
+    ])
+    return png, caption, kb

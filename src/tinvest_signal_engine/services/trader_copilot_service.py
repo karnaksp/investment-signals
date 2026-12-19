@@ -784,7 +784,7 @@ def _handle_callback_query(
         if target in {
             "menu", "market", "metals", "rub", "levels", "calendar",
             "movers", "glossary", "portfolio",
-            "watch", "digest",
+            "digest",
         }:
             from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
 
@@ -796,7 +796,7 @@ def _handle_callback_query(
                 else build_compass_nav_keyboard(target)
                 if target in {"market", "metals", "rub", "levels", "calendar"}
                 else build_secondary_menu_keyboard()
-                if target in {"portfolio", "watch"}
+                if target == "portfolio"
                 else build_visual_cross_nav_keyboard([
                     ("🫀 Пульс", "nav:pulse"),
                     ("🚀 Пробои", "nav:breakouts"),
@@ -813,6 +813,25 @@ def _handle_callback_query(
                     message_id=int(msg_id),
                     text=html_text,
                     reply_markup=kb,
+                )
+            return
+        if target == "watch":
+            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+            from tinvest_signal_engine.services.visual_card_service import build_watchlist_board_card
+
+            answer_callback_query(client, token, cb_id)
+            w_card = build_watchlist_board_card()
+            if w_card is not None:
+                w_png, w_cap, w_kb = w_card
+                send_photo_bytes(
+                    client, token, chat_id=chat_id, png_bytes=w_png, caption=w_cap,
+                    message_thread_id=thread_id, reply_markup=w_kb,
+                )
+            elif msg_id is not None:
+                edit_message_text(
+                    client, token, chat_id=chat_id, message_id=int(msg_id),
+                    text=_render_zero_token_command("/watch", "/watch"),
+                    reply_markup=build_secondary_menu_keyboard(),
                 )
             return
         if target == "journal":
@@ -2629,12 +2648,52 @@ def run_telegram_listener(
                         )
                         continue
 
+                    if zero_token_cmd == "/watch" and len(text.split()) == 1:
+                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+                        from tinvest_signal_engine.services.visual_card_service import build_watchlist_board_card
+
+                        w_card = build_watchlist_board_card()
+                        if w_card is not None:
+                            w_png, w_cap, w_kb = w_card
+                            send_photo_bytes(
+                                client, token, chat_id=chat_id, png_bytes=w_png, caption=w_cap,
+                                reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=w_kb,
+                            )
+                            continue
+                        send_command_reply(
+                            client,
+                            f"https://api.telegram.org/bot{token}/sendMessage",
+                            {
+                                "chat_id": chat_id,
+                                "text": _render_zero_token_command("/watch", text),
+                                "parse_mode": "HTML",
+                                "disable_web_page_preview": True,
+                                "reply_markup": build_secondary_menu_keyboard(),
+                                "reply_to_message_id": msg_id,
+                                **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                            },
+                        )
+                        continue
+
                     if zero_token_cmd == "/paper":
                         import json as _json
                         from tinvest_signal_engine.adapters.redis_paper_trading import RedisPaperTradingStore
+                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.domain.paper_trading import apply_paper_command
                         from tinvest_signal_engine.services.market_pulse import build_redis_client as _brc
+                        from tinvest_signal_engine.services.visual_card_service import build_paper_portfolio_card
 
+                        _pargs = text.split(maxsplit=1)[1].strip() if len(text.split(maxsplit=1)) > 1 else ""
+                        _uid = str(user.get("id") or user_name)
+                        if not _pargs:
+                            p_card = build_paper_portfolio_card(user_id=_uid, user_name=user_name)
+                            if p_card is not None:
+                                p_png, p_cap, p_kb = p_card
+                                send_photo_bytes(
+                                    client, token, chat_id=chat_id, png_bytes=p_png, caption=p_cap,
+                                    reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=p_kb,
+                                )
+                                continue
                         _rc = _brc()
                         if _rc is None:
                             p_msg = "Redis временно недоступен."
@@ -2642,10 +2701,8 @@ def run_telegram_listener(
                             _raw_p = _rc.get("market:moex:prices")
                             _prices = _json.loads(_raw_p.decode("utf-8") if isinstance(_raw_p, (bytes, bytearray)) else str(_raw_p)) if _raw_p else {}
                             _pstore = RedisPaperTradingStore(_rc)
-                            _uid = str(user.get("id") or user_name)
                             _accs = _pstore.load_all()
                             _acc = _pstore.get_or_create(_uid, user_name)
-                            _pargs = text.split(maxsplit=1)[1].strip() if len(text.split(maxsplit=1)) > 1 else ""
                             _upd, p_msg = apply_paper_command(_acc, _pargs, moex_prices=_prices, all_accounts=_accs)
                             if _upd != _acc:
                                 _pstore.save(_upd)

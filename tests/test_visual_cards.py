@@ -29,6 +29,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_moex_session_png,
     render_movers_chart_png,
     render_pairs_card_png,
+    render_paper_portfolio_png,
     render_parity_chart_png,
     render_pivot_levels_png,
     render_portfolio_stress_png,
@@ -47,6 +48,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_top_tickers_png,
     render_trade_journal_png,
     render_trade_pnl_png,
+    render_watchlist_board_png,
     render_signal_types_png,
     render_top_spreads_png,
     render_volatility_card_png,
@@ -1000,3 +1002,50 @@ def test_render_trade_journal_png() -> None:
         updated_label="17:30 МСК",
     )
     assert png_loss.startswith(PNG_MAGIC) and len(png_loss) > 8_000
+
+
+def test_render_paper_portfolio_png() -> None:
+    from tinvest_signal_engine.domain.paper_trading import PaperAccount, PaperPosition
+
+    prices = {
+        "SBER_TQBR": {"last": 276.5},
+        "GAZP_TQBR": {"last": 128.0},
+        "YDEX_TQBR": {"last": 3950.0},
+    }
+    acc = PaperAccount(
+        user_id="u1",
+        user_name="Дмитрий",
+        cash_rub=550_000.0,
+        realized_pnl_rub=14_200.0,
+        trades_closed=5,
+        wins=4,
+        positions=(
+            PaperPosition("SBER", "long", 270.0, 200_000.0, ""),
+            PaperPosition("GAZP", "short", 131.0, 150_000.0, ""),
+            PaperPosition("YDEX", "long", 4000.0, 100_000.0, ""),
+        ),
+    )
+    peer = PaperAccount(user_id="u2", user_name="Алексей", cash_rub=1_024_000.0, realized_pnl_rub=24_000.0, trades_closed=3, wins=2)
+    png = render_paper_portfolio_png(acc, moex_prices=prices, all_accounts={"u1": acc, "u2": peer}, updated_label="17:35 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+
+    empty_acc = PaperAccount(user_id="u3", user_name="Новый")
+    png_empty = render_paper_portfolio_png(empty_acc, moex_prices=prices, updated_label="17:35 МСК")
+    assert png_empty.startswith(PNG_MAGIC) and len(png_empty) > 8_000
+
+
+def test_render_watchlist_board_png() -> None:
+    prices = {
+        "SBER_TQBR": {"last": 276.5, "change_pct": 1.85, "change_5m_pct": 0.25},
+        "GAZP_TQBR": {"last": 128.0, "change_pct": -1.20, "change_5m_pct": -0.18},
+        "YDEX_TQBR": {"last": 4012.0, "change_pct": 0.02, "change_5m_pct": 0.0},
+    }
+    levels = {
+        "SBER_TQBR": {"pdh": 274.0, "pdl": 269.0},
+        "GAZP_TQBR": {"pdh": 132.0, "pdl": 129.0},
+    }
+    png = render_watchlist_board_png(["SBER", "GAZP", "YDEX", "MISSING"], moex_prices=prices, moex_levels=levels, updated_label="17:35 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+
+    png_empty = render_watchlist_board_png([], moex_prices=prices, moex_levels=levels, updated_label="17:35 МСК")
+    assert png_empty.startswith(PNG_MAGIC) and len(png_empty) > 8_000
