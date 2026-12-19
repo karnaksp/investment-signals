@@ -31,7 +31,7 @@ def format_riskcalc_usage_html() -> str:
         "<b>Калькулятор позиции (/riskcalc)</b>\n"
         "• <code>/riskcalc SBER 295</code> — стоп по цене (риск из <code>/risk</code> или 10 000 ₽)\n"
         "• <code>/riskcalc SBER 1.5% 10000</code> — стоп в % от цены и риск в ₽\n"
-        "• <code>/riskcalc GDH7 2800 5000</code> — авто-шорт, если стоп выше текущей цены\n"
+        "• <code>/riskcalc GDH7 3700 5000</code> — авто-шорт, если стоп выше текущей цены\n"
         "• <code>/riskcalc SBER +2% 8000</code> — шорт со стопом на +2% выше цены"
     )
 

@@ -150,27 +150,21 @@ def fetch_instrument_insights(
         "sumIf(qty * px, positionCaseInsensitive(direction, 'SELL') > 0) AS aggressive_sell_turnover_raw, "
         "avg(px) AS avg_trade_price "
         "FROM ("
-        "SELECT if(source_time >= toDateTime64('{today_start}', 3, 'UTC'), 'today', 'previous_same_time') AS period, "
+        f"SELECT if(source_time >= toDateTime64('{today_start_utc}', 3, 'UTC'), 'today', 'previous_same_time') AS period, "
         "source_time, "
         "JSONExtractFloat(payload_json, 'quantity') AS qty, "
         "toFloat64(coalesce(JSONExtractInt(payload_json, 'price', 'units'), 0)) "
         "+ toFloat64(coalesce(JSONExtractInt(payload_json, 'price', 'nano'), 0)) / 1000000000. AS px, "
         "JSONExtractString(payload_json, 'direction') AS direction "
         "FROM signal_engine.market_raw_events "
-        "WHERE instrument_id = '{inst}' AND event_type = 'trade' "
-        "AND ((source_time >= toDateTime64('{today_start}', 3, 'UTC') "
-        "AND source_time < toDateTime64('{now}', 3, 'UTC')) "
-        "OR (source_time >= toDateTime64('{previous_start}', 3, 'UTC') "
-        "AND source_time < toDateTime64('{previous_end}', 3, 'UTC')))"
+        f"WHERE instrument_id = '{inst}' AND event_type = 'trade' "
+        f"AND ((source_time >= toDateTime64('{today_start_utc}', 3, 'UTC') "
+        f"AND source_time < toDateTime64('{now_utc}', 3, 'UTC')) "
+        f"OR (source_time >= toDateTime64('{previous_start_utc}', 3, 'UTC') "
+        f"AND source_time < toDateTime64('{previous_end_utc}', 3, 'UTC')))"
         ") "
         "WHERE qty > 0 AND px > 0 AND isFinite(qty) AND isFinite(px) "
         "GROUP BY period FORMAT JSONEachRow"
-    ).format(
-        inst=inst,
-        today_start=today_start_utc,
-        now=now_utc,
-        previous_start=previous_start_utc,
-        previous_end=previous_end_utc,
     )
     trade_rows = _query_json_rows(bu, trade_query, username=username, password=password)
     trades_by_period = {str(row.get("period")): row for row in trade_rows}
@@ -198,10 +192,10 @@ def fetch_instrument_insights(
         "if(bid_qty_5 + ask_qty_5 > 0, (bid_qty_5 - ask_qty_5) / (bid_qty_5 + ask_qty_5), 0) AS imbalance_ratio, "
         "wall_ratio "
         "FROM signal_engine.market_raw_events "
-        "WHERE instrument_id = '{inst}' AND event_type = 'orderbook' "
-        "AND source_time >= toDateTime64('{today_start}', 3, 'UTC') "
+        f"WHERE instrument_id = '{inst}' AND event_type = 'orderbook' "
+        f"AND source_time >= toDateTime64('{today_start_utc}', 3, 'UTC') "
         "ORDER BY source_time DESC LIMIT 1 FORMAT JSONEachRow"
-    ).format(inst=inst, today_start=today_start_utc)
+    )
     orderbook_rows = _query_json_rows(bu, orderbook_query, username=username, password=password)
     orderbook = orderbook_rows[0] if orderbook_rows else {}
 
@@ -218,13 +212,13 @@ def fetch_instrument_insights(
         "toFloat64(coalesce(JSONExtractInt(payload_json, 'price', 'units'), 0)) "
         "+ toFloat64(coalesce(JSONExtractInt(payload_json, 'price', 'nano'), 0)) / 1000000000. AS px "
         "FROM signal_engine.market_raw_events "
-        "WHERE instrument_id = '{inst}' AND event_type = 'trade' "
-        "AND source_time >= toDateTime64('{recent_start}', 3, 'UTC') "
-        "AND source_time < toDateTime64('{now}', 3, 'UTC')"
+        f"WHERE instrument_id = '{inst}' AND event_type = 'trade' "
+        f"AND source_time >= toDateTime64('{recent_start_utc}', 3, 'UTC') "
+        f"AND source_time < toDateTime64('{now_utc}', 3, 'UTC')"
         ") WHERE qty > 0 AND px > 0 "
         "GROUP BY price_level"
         ") FORMAT JSONEachRow"
-    ).format(inst=inst, recent_start=recent_start_utc, now=now_utc)
+    )
     iceberg_rows = _query_json_rows(bu, iceberg_query, username=username, password=password)
     iceberg = iceberg_rows[0] if iceberg_rows else {}
 

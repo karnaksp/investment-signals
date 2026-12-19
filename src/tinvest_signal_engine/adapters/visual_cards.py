@@ -1846,7 +1846,7 @@ def render_weekday_stats_png(data) -> bytes:
     draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
 
     phase_ru = format_session_phase_ru(data.session_label)
-    sub_txt = f"Последние {data.days} дн. · {data.total_signals} оценок · {phase_ru}"
+    sub_txt = f"Последние {data.days} дн. · {data.total_signals} {_ru_plural(data.total_signals, 'оценка', 'оценки', 'оценок')} · {phase_ru}"
     draw.text((40, 86), sub_txt, font=f_sub, fill=_MUTED)
 
     cx0, cy0, cx1, cy1 = 40, 130, w - 40, 514
@@ -2044,7 +2044,7 @@ def render_signal_types_png(data) -> bytes:
     phase_ru = format_session_phase_ru(data.session_label)
     draw.text(
         (40, 86),
-        f"Последние {data.days} дн. · {data.total_signals} оценок · {phase_ru}",
+        f"Последние {data.days} дн. · {data.total_signals} {_ru_plural(data.total_signals, 'оценка', 'оценки', 'оценок')} · {phase_ru}",
         font=f_sub,
         fill=_MUTED,
     )
@@ -2120,7 +2120,7 @@ def render_signal_types_png(data) -> bytes:
         (
             "Общая выборка",
             f"{data.overall_win_rate_pct:.1f}% в плюс",
-            f"{data.total_signals} оценок · {len(items)} активных типов за {data.days} дн.",
+            f"{data.total_signals} {_ru_plural(data.total_signals, 'оценка', 'оценки', 'оценок')} · {len(items)} {_ru_plural(len(items), 'активный тип', 'активных типа', 'активных типов')} за {data.days} дн.",
             (29, 78, 216, 255),
         ),
     )
@@ -2194,7 +2194,7 @@ def render_breadth_card_png(data) -> bytes:
     phase_ru = format_session_phase_ru(data.session_label)
     draw.text(
         (40, 86),
-        f"{data.total} инструментов · {data.regime_label_ru} · {phase_ru}",
+        f"{data.total} {_ru_plural(data.total, 'инструмент', 'инструмента', 'инструментов')} · {data.regime_label_ru} · {phase_ru}",
         font=f_sub,
         fill=_MUTED,
     )
@@ -2235,7 +2235,7 @@ def render_breadth_card_png(data) -> bytes:
 
     # Section 2: PDH / Inside / PDL
     draw.text((bx0, 348), "Позиция к уровням пред. сессии (PDH / PDL)", font=f_sec, fill=_INK)
-    lv_txt = f"{data.levels_total} бумаг"
+    lv_txt = f"{data.levels_total} {_ru_plural(data.levels_total, 'бумага', 'бумаги', 'бумаг')}"
     lv_w = draw.textlength(lv_txt, font=f_sec_r)
     draw.text((bx1 - lv_w, 350), lv_txt, font=f_sec_r, fill=_MUTED)
 
@@ -2264,7 +2264,7 @@ def render_breadth_card_png(data) -> bytes:
         (
             "Медиана и среднее MOEX",
             f"Медиана {_fmt_pct_2(data.median_change_pct)}",
-            f"Среднее {_fmt_pct_2(data.mean_change_pct)} по {data.total} бумагам",
+            f"Среднее {_fmt_pct_2(data.mean_change_pct)} по {data.total} {_ru_plural(data.total, 'бумаге', 'бумагам', 'бумагам')}",
             med_col,
         ),
         (
@@ -3236,7 +3236,7 @@ def render_system_health_png(
     feeds_ok = sum(1 for v in feeds.values() if str(v).startswith("ok"))
     news_cnt = int(data.get("news_count") or 0)
     draw.text((bx0, 326), "Новостные ленты РФ", font=f_sec, fill=_INK)
-    f_stat = f"{feeds_ok}/{len(feeds)} OK · {news_cnt} кластеров"
+    f_stat = f"{feeds_ok}/{len(feeds)} OK · {news_cnt} {_ru_plural(news_cnt, 'кластер', 'кластера', 'кластеров')}"
     f_sw = draw.textlength(f_stat, font=f_sec_r)
     draw.text((bx1 - f_sw, 328), f_stat, font=f_sec_r, fill=(*_GREEN_DARK, 255) if (feeds and feeds_ok == len(feeds)) else _MUTED)
 
@@ -3537,7 +3537,7 @@ def render_breakout_radar_png(
 
     draw.text(
         (40, 86),
-        f"Проверено {scanned} инструментов MOEX · Пробои и подходы < 0.4%",
+        f"Проверено {scanned} {_ru_plural(scanned, 'инструмент', 'инструмента', 'инструментов')} MOEX · Пробои и подходы < 0.4%",
         font=f_sub,
         fill=_MUTED,
     )
@@ -8492,7 +8492,7 @@ def render_personal_digest_png(
     kpis = (
         ("Пульс MOEX", p_val, pulse_mood or "Оценка фона", p_col),
         ("Ширина рынка", br_main, br_sub, _INK),
-        ("Личный фокус", f"{len(positions)} поз. · {len(alerts)} алертов", f"Избранное: {len(watch_movers)} движ.", (29, 78, 216, 255)),
+        ("Личный фокус", f"{len(positions)} поз. · {len(alerts)} {_ru_plural(len(alerts), 'алерт', 'алерта', 'алертов')}", f"Избранное: {len(watch_movers)} движ.", (29, 78, 216, 255)),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)

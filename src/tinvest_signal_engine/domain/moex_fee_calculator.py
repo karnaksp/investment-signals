@@ -64,7 +64,7 @@ def compute_moex_fee_breakdown(
 ) -> FeeBreakdown | None:
     if entry_price <= 0 or qty <= 0:
         return None
-    s_norm = "short" if (side or "").lower().strip() in {"short", "sell", "s", "шорт", "вниз"} else "long"
+    s_norm = "short" if (side or "").lower().strip() in {"short", "sell", "s", "шорт", "вниз", "продать"} else "long"
     notional = entry_price * qty
     rt_rate = (max(0.0, commission_pct_per_side) * 2.0) / 100.0
     rt_fee = notional * rt_rate
