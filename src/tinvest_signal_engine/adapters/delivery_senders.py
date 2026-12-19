@@ -158,6 +158,13 @@ class ConfiguredDeliverySender:
                 )
                 if badge:
                     signal.payload["trader_context_badge_ru"] = badge
+                from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+                from tinvest_signal_engine.domain.trade_journal import detect_anti_tilt_warning
+
+                tilt_warn = detect_anti_tilt_warning(RedisTradeJournalStore(rc).load())
+                if tilt_warn:
+                    prev = str(signal.payload.get("trader_context_badge_ru") or "")
+                    signal.payload["trader_context_badge_ru"] = f"{prev} · {tilt_warn}".strip(" ·")
                 raw_stats = rc.get("patterns:stats:14d")
                 if raw_stats:
                     text = raw_stats.decode("utf-8") if isinstance(raw_stats, (bytes, bytearray)) else str(raw_stats)

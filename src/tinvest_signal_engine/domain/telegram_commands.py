@@ -18,7 +18,8 @@ ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
     {
         "/menu", "/market", "/metals", "/rub", "/levels", "/calendar",
         "/chart", "/heatmap", "/pulse",
-        "/watch", "/pos", "/risk", "/shadow", "/health",
+        "/watch", "/pos", "/risk", "/alert", "/journal",
+        "/shadow", "/health",
     }
 )
 
@@ -28,6 +29,8 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("chart", "График тикера с VWAP и PDH/PDL (/chart SBER)"),
     ("heatmap", "Тепловая карта секторов MOEX"),
     ("pulse", "Пульс рынка и индекс настроения (0-100)"),
+    ("alert", "Ценовые и уровневые алерты (/alert SBER > 305)"),
+    ("journal", "Дневник закрытых сделок и статистика"),
     ("metals", "Паритет сырья и металлов: Global vs MOEX"),
     ("rub", "Валютный контур, рубль и календарь ЦБ"),
     ("levels", "Ключевые уровни PDH/PDL и текущие цены"),
@@ -177,7 +180,9 @@ def format_help_command_html(bot_username: str) -> str:
         "• <code>/pos</code> — открытые позиции и текущий P&amp;L\n"
         "  <code>/pos long SBER 300.5</code> или <code>/pos short NGZ6 3.72</code> — добавить\n"
         "  <code>/pos close SBER</code> — закрыть одну · <code>/pos clear</code> — очистить все\n"
-        "• <code>/risk 10000</code> — задать риск на сделку в рублях для расчёта лота (<code>/risk off</code> — выключить)\n\n"
+        "• <code>/risk 10000</code> — задать риск на сделку в рублях для расчёта лота (<code>/risk off</code> — выключить)\n"
+        "• <code>/alert SBER &gt; 305</code> / <code>/alert MXH7 pdh</code> — личный ценовой или уровневый алерт (<code>/alert</code> — список)\n"
+        "• <code>/journal</code> — дневник закрытых сделок (win rate, profit factor, анти-тильт, кривая)\n\n"
         "<b>Разбор инструментов и вопросы</b>\n"
         "• <code>/ask &lt;вопрос&gt;</code>, <code>/desk &lt;вопрос&gt;</code> или <code>/trader &lt;вопрос&gt;</code>\n"
         "  Пример: <code>/desk что сейчас по Сберу и где риск отмены?</code>\n"

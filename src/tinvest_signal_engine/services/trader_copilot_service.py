@@ -231,7 +231,50 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
         updated, msg = apply_pos_command(profile, args, moex_prices=moex_prices)
         if updated != profile:
             profile_store.save(updated)
+            # Auto-record closed position in trade journal
+            toks = args.split()
+            if toks and toks[0].lower() in {"close", "del", "rm", "закрыть"} and len(toks) >= 2:
+                closed_t = toks[1].upper()
+                old_pos = next((p for p in profile.positions if p.ticker == closed_t), None)
+                if old_pos is not None:
+                    from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+                    from tinvest_signal_engine.domain.trade_journal import build_closed_trade, detect_anti_tilt_warning
+                    from tinvest_signal_engine.domain.trader_profile import _lookup_price
+
+                    exit_px = None
+                    if len(toks) >= 3:
+                        try:
+                            exit_px = float(toks[2].replace(",", "."))
+                        except ValueError:
+                            exit_px = None
+                    if exit_px is None or exit_px <= 0:
+                        exit_px = _lookup_price(closed_t, moex_prices)
+                    if exit_px and exit_px > 0:
+                        trade = build_closed_trade(
+                            ticker=old_pos.ticker,
+                            side=old_pos.side,
+                            entry_price=old_pos.entry_price,
+                            exit_price=exit_px,
+                            opened_at=old_pos.opened_at,
+                            note=old_pos.note,
+                        )
+                        all_trades = RedisTradeJournalStore(rc).append(trade)
+                        msg += f"\nЗаписано в <code>/journal</code>: <b>{trade.pnl_pct:+.2f}%</b>"
+                        warn = detect_anti_tilt_warning(all_trades)
+                        if warn:
+                            msg += f"\n{warn}"
         return msg
+    if command == "/journal":
+        from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+        from tinvest_signal_engine.domain.trade_journal import format_journal_html
+
+        days = 30
+        if args:
+            try:
+                days = max(1, min(365, int(args.split()[0])))
+            except ValueError:
+                pass
+        return format_journal_html(RedisTradeJournalStore(rc).load(), days=days)
     if command == "/calendar":
         return format_calendar_command_html(regime.calendar_events if regime else ())
     if command == "/shadow":
@@ -655,6 +698,36 @@ def run_telegram_listener(
                                     **({"message_thread_id": thread_id} if thread_id is not None else {}),
                                 },
                             )
+                        continue
+
+                    if zero_token_cmd == "/alert":
+                        from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
+                        from tinvest_signal_engine.domain.price_alerts import apply_alert_command
+                        from tinvest_signal_engine.services.market_pulse import build_redis_client as _brc
+
+                        _rc = _brc()
+                        if _rc is None:
+                            alert_msg = "Redis временно недоступен."
+                        else:
+                            _astore = RedisPriceAlertStore(_rc)
+                            _args = text.split(maxsplit=1)[1].strip() if len(text.split(maxsplit=1)) > 1 else ""
+                            _cur = _astore.load()
+                            _upd, alert_msg = apply_alert_command(
+                                _cur, _args, chat_id=str(chat_id), thread_id=thread_id
+                            )
+                            if _upd != _cur:
+                                _astore.save(_upd)
+                        send_command_reply(
+                            client,
+                            f"https://api.telegram.org/bot{token}/sendMessage",
+                            {
+                                "chat_id": chat_id,
+                                "text": alert_msg,
+                                "parse_mode": "HTML",
+                                "reply_to_message_id": msg_id,
+                                **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                            },
+                        )
                         continue
 
                     if zero_token_cmd is not None:

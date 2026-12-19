@@ -137,6 +137,7 @@ def main() -> None:
                 if rc is not None:
                     try:
                         from tinvest_signal_engine.services.shadow_evaluator import (
+                            check_price_alerts_once,
                             check_signal_lifecycles_once,
                             dispatch_breaking_news_once,
                             evaluate_live_shadow_once,
@@ -145,6 +146,7 @@ def main() -> None:
 
                         refresh_moex_caches_in_redis(rc)
                         check_signal_lifecycles_once(rc)
+                        check_price_alerts_once(rc)
                         evaluate_live_shadow_once(rc)
                     except Exception as exc:
                         logger.debug("MOEX/lifecycle/shadow pulse error: %s", exc)

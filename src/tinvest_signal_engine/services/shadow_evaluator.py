@@ -293,3 +293,67 @@ def dispatch_breaking_news_once(rc: Any) -> int:
     finally:
         client.close()
     return sent
+
+
+def check_price_alerts_once(rc: Any) -> int:
+    """Evaluate active /alert price and PDH/PDL triggers against Redis prices (0 DB load)."""
+    from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
+    from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
+    from tinvest_signal_engine.config import load_secret
+    from tinvest_signal_engine.domain.price_alerts import (
+        evaluate_alert_trigger,
+        format_triggered_alert_html,
+    )
+    from tinvest_signal_engine.domain.telegram_callbacks import build_chart_action_keyboard
+
+    store = RedisPriceAlertStore(rc)
+    alerts = store.load()
+    if not alerts:
+        return 0
+    prices = _load_json_dict(rc, KEY_MOEX_PRICES)
+    levels = _load_json_dict(rc, KEY_MOEX_LEVELS)
+    if not prices:
+        return 0
+    token = os.getenv("TELEGRAM_BOT_TOKEN") or load_secret("TELEGRAM_BOT_TOKEN", service_name="delivery_worker")
+    if not token:
+        return 0
+
+    remaining = []
+    sent = 0
+    client = telegram_http_client()
+    try:
+        for alert in alerts:
+            hit, last_px, ref_lvl = evaluate_alert_trigger(
+                alert, moex_prices=prices, moex_levels=levels
+            )
+            if not hit or last_px is None:
+                remaining.append(alert)
+                continue
+            payload: dict[str, Any] = {
+                "chat_id": alert.chat_id,
+                "text": format_triggered_alert_html(alert, current_price=last_px, ref_level=ref_lvl),
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+            }
+            if alert.thread_id is not None:
+                payload["message_thread_id"] = alert.thread_id
+            kb = build_chart_action_keyboard(alert.ticker)
+            if kb is not None:
+                payload["reply_markup"] = kb
+            try:
+                resp = client.post(
+                    f"https://api.telegram.org/bot{token}/sendMessage",
+                    json=payload,
+                )
+                if resp.status_code == 200:
+                    sent += 1
+                else:
+                    remaining.append(alert)
+            except Exception as exc:
+                logger.debug("Price alert send failed: %s", exc)
+                remaining.append(alert)
+    finally:
+        client.close()
+    if len(remaining) != len(alerts):
+        store.save(tuple(remaining))
+    return sent

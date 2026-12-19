@@ -291,7 +291,7 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
                    NULL) AS spread_bps
             FROM {self._database}.market_reference_ticks
             WHERE event_at >= toDateTime('{since}')
-              AND (startsWith(instrument_id, '{clean}_') OR startsWith(instrument_id, '{clean}'))
+              AND (startsWith(instrument_id, '{clean}_') OR instrument_id = '{clean}')
         )
         WHERE px > 0
         GROUP BY instrument_id, bucket_utc
