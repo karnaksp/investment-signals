@@ -376,3 +376,120 @@ def format_movers_command_html(moex_prices: Mapping[str, Mapping[str, float]]) -
     else:
         lines.append("• Сейчас на рынке тихо (нет движений ≥ 0.05% за 5м).")
     return "\n".join(lines)
+
+
+@dataclass(frozen=True, slots=True)
+class CompareChartData:
+    ticker_a: str
+    ticker_b: str
+    name_a: str
+    name_b: str
+    labels: tuple[str, ...]
+    pct_a: tuple[float, ...]
+    pct_b: tuple[float, ...]
+    last_a: float
+    last_b: float
+    change_a: float
+    change_b: float
+    spread_pct: float
+    correlation: float | None
+    period_label: str = ""
+    session_label: str = "MOEX"
+
+
+def _pearson_corr(xs: Sequence[float], ys: Sequence[float]) -> float | None:
+    import math
+
+    n = min(len(xs), len(ys))
+    if n < 4:
+        return None
+    mx = sum(xs[:n]) / n
+    my = sum(ys[:n]) / n
+    num = sum((xs[i] - mx) * (ys[i] - my) for i in range(n))
+    den_x = sum((xs[i] - mx) ** 2 for i in range(n))
+    den_y = sum((ys[i] - my) ** 2 for i in range(n))
+    if den_x <= 1e-12 or den_y <= 1e-12:
+        return None
+    val = num / math.sqrt(den_x * den_y)
+    return max(-1.0, min(1.0, val))
+
+
+def _resample_series(vals: Sequence[float], target_n: int) -> list[float]:
+    if not vals:
+        return []
+    if len(vals) == 1 or target_n <= 1:
+        return [vals[-1]] * max(1, target_n)
+    out: list[float] = []
+    last_idx = len(vals) - 1
+    for i in range(target_n):
+        pos = (i / (target_n - 1)) * last_idx
+        lo = int(pos)
+        hi = min(last_idx, lo + 1)
+        frac = pos - lo
+        out.append(vals[lo] * (1.0 - frac) + vals[hi] * frac)
+    return out
+
+
+def build_compare_chart_data(
+    ticker_a: str,
+    points_a: Sequence[tuple[str, float]],
+    ticker_b: str,
+    points_b: Sequence[tuple[str, float]],
+    *,
+    session_label: str = "MOEX",
+    period_label: str = "",
+) -> CompareChartData | None:
+    """Normalize two ticker price series to 0.0% start for side-by-side comparison."""
+    ta = (ticker_a or "").upper().split("_")[0].strip()
+    tb = (ticker_b or "").upper().split("_")[0].strip()
+    clean_a = [(lbl, float(px)) for lbl, px in points_a if px and px > 0]
+    clean_b = [(lbl, float(px)) for lbl, px in points_b if px and px > 0]
+    if not ta or not tb or len(clean_a) < 2 or len(clean_b) < 2:
+        return None
+
+    map_a = {lbl: px for lbl, px in clean_a}
+    map_b = {lbl: px for lbl, px in clean_b}
+    common_keys = [lbl for lbl, _ in clean_a if lbl in map_b]
+
+    if len(common_keys) >= 3:
+        labels = tuple(common_keys)
+        vals_a = [map_a[k] for k in common_keys]
+        vals_b = [map_b[k] for k in common_keys]
+        corr_ready = True
+    else:
+        grid_n = min(48, max(len(clean_a), len(clean_b)))
+        vals_a = _resample_series([px for _, px in clean_a], grid_n)
+        vals_b = _resample_series([px for _, px in clean_b], grid_n)
+        labels_a = [lbl for lbl, _ in clean_a]
+        labels = tuple(
+            labels_a[min(len(labels_a) - 1, int(round((i / max(grid_n - 1, 1)) * (len(labels_a) - 1))))]
+            for i in range(grid_n)
+        )
+        corr_ready = False
+
+    base_a, base_b = vals_a[0], vals_b[0]
+    if base_a <= 0 or base_b <= 0:
+        return None
+    pct_a = tuple(((v - base_a) / base_a) * 100.0 for v in vals_a)
+    pct_b = tuple(((v - base_b) / base_b) * 100.0 for v in vals_b)
+    chg_a = pct_a[-1]
+    chg_b = pct_b[-1]
+    corr = _pearson_corr(pct_a, pct_b) if corr_ready else None
+
+    return CompareChartData(
+        ticker_a=ta,
+        ticker_b=tb,
+        name_a=resolve_ticker_name_ru(ta),
+        name_b=resolve_ticker_name_ru(tb),
+        labels=labels,
+        pct_a=pct_a,
+        pct_b=pct_b,
+        last_a=vals_a[-1],
+        last_b=vals_b[-1],
+        change_a=chg_a,
+        change_b=chg_b,
+        spread_pct=chg_a - chg_b,
+        correlation=corr,
+        period_label=period_label,
+        session_label=session_label,
+    )

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tinvest_signal_engine.adapters.visual_cards import (
+    render_compare_chart_png,
     render_equity_curve_png,
     render_market_pulse_png,
     render_moex_heatmap_png,
@@ -14,6 +15,7 @@ from tinvest_signal_engine.domain.chart_models import (
     EquityCurveData,
     IntradayChartSeries,
     IntradayPoint,
+    build_compare_chart_data,
     build_sector_heatmap,
     compute_market_pulse_data,
     format_pulse_basis,
@@ -119,3 +121,29 @@ def test_pulse_basis_weekday_vs_weekend() -> None:
     )
     assert pulse_wk.is_weekend_basis is True
     assert render_market_pulse_png(pulse_wk).startswith(PNG_MAGIC)
+
+
+def test_build_and_render_compare_chart_png() -> None:
+    pts_a = [(f"10:{i*5:02d}", 300.0 + i * 0.6) for i in range(10)]
+    pts_b = [(f"10:{i*5:02d}", 135.0 + i * 0.15) for i in range(10)]
+    data = build_compare_chart_data(
+        "SBER", pts_a, "GAZP", pts_b, session_label="MAIN_SESSION", period_label="18.12, 10:00–10:45 МСК"
+    )
+    assert data is not None
+    assert data.ticker_a == "SBER" and data.ticker_b == "GAZP"
+    assert abs(data.pct_a[0]) < 1e-9 and abs(data.pct_b[0]) < 1e-9
+    assert data.spread_pct > 0
+    assert data.correlation is not None and data.correlation > 0.9
+    png = render_compare_chart_png(data)
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
+
+    # Non-overlapping series still render gracefully via proportional resample
+    pts_c = [(f"11:{i*5:02d}", 2800.0 - i * 3.0) for i in range(6)]
+    data_res = build_compare_chart_data("SBER", pts_a, "GDH7", pts_c)
+    assert data_res is not None
+    assert data_res.correlation is None
+    assert render_compare_chart_png(data_res).startswith(PNG_MAGIC)
+
+    # Guard on too-short series
+    assert build_compare_chart_data("SBER", [("10:00", 300.0)], "GAZP", pts_b) is None

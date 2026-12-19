@@ -606,3 +606,157 @@ def render_weekly_scorecard_png(data) -> bytes:
     draw.text((66, 518), f"Вывод:  {data.verdict_line}", font=_load_font(20, bold=False), fill=_INK)
 
     return _to_png_bytes(img)
+
+
+def render_compare_chart_png(data) -> bytes:
+    """Clean light fintech 1080x670 dual-ticker normalized comparison PNG (/compare A B)."""
+    from PIL import Image, ImageDraw
+
+    w, h = 1080, 670
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(38, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_leg = _load_font(19, bold=True)
+    f_axis = _load_font(18)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(30, bold=True)
+    f_kpi_sub = _load_font(17)
+
+    col_a = _GREEN_DARK  # emerald
+    col_b = (37, 99, 235)  # royal blue
+
+    title = f"{data.ticker_a} vs {data.ticker_b}"
+    draw.text((40, 34), title, font=f_title, fill=_INK)
+
+    # Session pill on right
+    phase_ru = format_session_phase_ru(data.session_label)
+    pw = draw.textlength(phase_ru, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 40, px1, 76], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 46), phase_ru, font=f_pill, fill=(51, 65, 85, 255))
+
+    sub_parts: list[str] = []
+    if data.name_a and data.name_b:
+        sub_parts.append(f"{data.name_a} и {data.name_b}")
+    elif data.name_a or data.name_b:
+        sub_parts.append(data.name_a or data.name_b)
+    if data.period_label:
+        sub_parts.append(data.period_label)
+    sub_parts.append("нормировано к 0.00%")
+    draw.text((40, 88), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
+
+    # Chart card
+    cx0, cy0, cx1, cy1 = 40, 132, w - 40, 504
+    _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
+    draw = ImageDraw.Draw(img)
+
+    # Top-left inline legend inside card
+    lx = cx0 + 30
+    ly = cy0 + 22
+    draw.ellipse([lx, ly + 5, lx + 14, ly + 19], fill=(*col_a, 255))
+    lbl_a = f"{data.ticker_a} ({data.change_a:+.2f}%)"
+    draw.text((lx + 22, ly), lbl_a, font=f_leg, fill=_INK)
+    lx += int(draw.textlength(lbl_a, font=f_leg)) + 48
+    draw.ellipse([lx, ly + 5, lx + 14, ly + 19], fill=(*col_b, 255))
+    lbl_b = f"{data.ticker_b} ({data.change_b:+.2f}%)"
+    draw.text((lx + 22, ly), lbl_b, font=f_leg, fill=_INK)
+
+    n = min(len(data.pct_a), len(data.pct_b))
+    if n < 2:
+        msg = "Недостаточно общих точек для сравнения"
+        tw = draw.textlength(msg, font=f_sub)
+        draw.text(((w - tw) / 2, (cy0 + cy1) / 2 - 12), msg, font=f_sub, fill=_MUTED)
+    else:
+        gx0, gy0, gx1, gy1 = cx0 + 30, cy0 + 68, cx1 - 102, cy1 - 52
+        all_vals = list(data.pct_a[:n]) + list(data.pct_b[:n]) + [0.0]
+        vmin, vmax = min(all_vals), max(all_vals)
+        pad = max((vmax - vmin) * 0.16, 0.15)
+        vmin -= pad
+        vmax += pad
+        span = max(vmax - vmin, 1e-6)
+
+        def _xy(idx: int, val: float) -> tuple[float, float]:
+            x = gx0 + (idx / max(n - 1, 1)) * (gx1 - gx0)
+            y = gy1 - ((val - vmin) / span) * (gy1 - gy0)
+            return x, y
+
+        # Horizontal gridlines + right axis % labels
+        for i in range(5):
+            gy = gy0 + (i / 4) * (gy1 - gy0)
+            gval = vmax - (i / 4) * span
+            draw.line([(gx0, gy), (gx1, gy)], fill=_GRID, width=2)
+            draw.text((gx1 + 14, gy - 10), f"{gval:+.2f}%", font=f_axis, fill=_SUBTLE)
+
+        # Dashed 0.0% baseline
+        _, zero_y = _xy(0, 0.0)
+        for dx in range(int(gx0), int(gx1), 16):
+            draw.line([(dx, zero_y), (min(dx + 8, gx1), zero_y)], fill=(148, 163, 184, 200), width=2)
+
+        coords_a = [_xy(i, data.pct_a[i]) for i in range(n)]
+        coords_b = [_xy(i, data.pct_b[i]) for i in range(n)]
+
+        draw.line(coords_b, fill=(*col_b, 255), width=4, joint="curve")
+        draw.line(coords_a, fill=(*col_a, 255), width=4, joint="curve")
+
+        # End-point dots
+        for coords, rgb in ((coords_b, col_b), (coords_a, col_a)):
+            ex, ey = coords[-1]
+            draw.ellipse([ex - 7, ey - 7, ex + 7, ey + 7], fill=(255, 255, 255, 255), outline=(*rgb, 255), width=3)
+
+        # Bottom time labels (start, mid, end)
+        if data.labels:
+            t_idxs = sorted({0, n // 2, n - 1})
+            for ti in t_idxs:
+                tx, _ = _xy(ti, 0.0)
+                tlbl = str(data.labels[min(ti, len(data.labels) - 1)])
+                tw = draw.textlength(tlbl, font=f_axis)
+                if ti == 0:
+                    lx_pos = gx0
+                elif ti == n - 1:
+                    lx_pos = gx1 - tw
+                else:
+                    lx_pos = tx - tw / 2
+                draw.text((lx_pos, gy1 + 14), tlbl, font=f_axis, fill=_SUBTLE)
+
+    # Bottom 3 KPI cards
+    gap = 18
+    kw = (w - 80 - gap * 2) // 3
+    ky0, ky1 = 526, 642
+    corr_sub = f"Корр. {data.correlation:+.2f}" if data.correlation is not None else "разные сессии"
+    kpis = (
+        (
+            data.ticker_a,
+            f"{data.change_a:+.2f}%",
+            f"цена {_fmt_price(data.last_a)}",
+            (*(_GREEN_DARK if data.change_a >= 0 else _RED_DARK), 255),
+            col_a,
+        ),
+        (
+            data.ticker_b,
+            f"{data.change_b:+.2f}%",
+            f"цена {_fmt_price(data.last_b)}",
+            (*(_GREEN_DARK if data.change_b >= 0 else _RED_DARK), 255),
+            col_b,
+        ),
+        (
+            f"Разница ({data.ticker_a} − {data.ticker_b})",
+            f"{data.spread_pct:+.2f}%",
+            corr_sub,
+            _INK,
+            (100, 116, 139),
+        ),
+    )
+    for i, (klbl, kval, ksub, vcol, dot_rgb) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.ellipse([kx + 22, ky0 + 24, kx + 32, ky0 + 34], fill=(*dot_rgb, 255))
+        d.text((kx + 40, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 22, ky0 + 48), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 22, ky0 + 88), ksub, font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)

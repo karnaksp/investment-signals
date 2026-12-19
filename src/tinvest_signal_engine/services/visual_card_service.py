@@ -449,3 +449,88 @@ def build_weekly_scorecard_card(
     )
     png = render_weekly_scorecard_png(card_data)
     return png, f"<b>Ваша неделя ({period})</b> · {verdict}", None
+
+
+def build_compare_chart_card(
+    ticker_a: str,
+    ticker_b: str,
+    *,
+    timeframe: str = "1d",
+) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build normalized dual-ticker light fintech comparison PNG (/compare A B)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_compare_chart_png
+    from tinvest_signal_engine.domain.chart_models import build_compare_chart_data
+    from tinvest_signal_engine.domain.telegram_callbacks import build_compare_action_keyboard
+
+    ta = (ticker_a or "").upper().split("_")[0].strip()
+    tb = (ticker_b or "").upper().split("_")[0].strip()
+    if not ta or not tb:
+        return None
+    tf = normalize_chart_timeframe(timeframe)
+    hours, bucket_minutes, limit = _TIMEFRAME_SPECS[tf]
+    rc = build_redis_client()
+    regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
+    adapter = _build_ch_adapter()
+    if adapter is None:
+        return None
+    try:
+        inst_a, rows_a = adapter.fetch_intraday_series(ta, hours=hours, bucket_minutes=bucket_minutes, limit=limit)
+        inst_b, rows_b = adapter.fetch_intraday_series(tb, hours=hours, bucket_minutes=bucket_minutes, limit=limit)
+    finally:
+        adapter.close()
+
+    def _to_pts(rows: list[dict[str, Any]]) -> tuple[list[tuple[str, float]], list[str]]:
+        pts: list[tuple[str, float]] = []
+        dates: list[str] = []
+        for r in rows:
+            px = float(r.get("close_px") or 0.0)
+            if px <= 0:
+                continue
+            ts_raw = str(r.get("bucket_utc") or "")
+            label = ts_raw[11:16]
+            d_str = ""
+            try:
+                dt = datetime.fromisoformat(ts_raw.replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                dt_msk = dt + timedelta(hours=3)
+                label = dt_msk.strftime("%H:%M")
+                d_str = dt_msk.strftime("%d.%m")
+            except Exception:
+                pass
+            pts.append((label, px))
+            dates.append(d_str)
+        return pts, dates
+
+    pts_a, dates_a = _to_pts(rows_a)
+    pts_b, _ = _to_pts(rows_b)
+    period_label = ""
+    if pts_a:
+        d_first, d_last = dates_a[0], dates_a[-1]
+        if d_first and d_last and d_first != d_last:
+            period_label = f"{d_first} {pts_a[0][0]}–{d_last} {pts_a[-1][0]} МСК"
+        elif d_last:
+            period_label = f"{d_last}, {pts_a[0][0]}–{pts_a[-1][0]} МСК"
+        else:
+            period_label = f"{pts_a[0][0]}–{pts_a[-1][0]} МСК"
+
+    resolved_a = inst_a.split("_")[0] if inst_a else ta
+    resolved_b = inst_b.split("_")[0] if inst_b else tb
+    data = build_compare_chart_data(
+        resolved_a,
+        pts_a,
+        resolved_b,
+        pts_b,
+        session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
+        period_label=period_label,
+    )
+    if data is None:
+        return None
+    png = render_compare_chart_png(data)
+    corr_txt = f", корр. {data.correlation:+.2f}" if data.correlation is not None else ""
+    caption = (
+        f"<b>{data.ticker_a} vs {data.ticker_b}</b> · "
+        f"{data.ticker_a} {data.change_a:+.2f}% / {data.ticker_b} {data.change_b:+.2f}% "
+        f"(разница {data.spread_pct:+.2f}%{corr_txt})"
+    )
+    return png, caption, build_compare_action_keyboard(data.ticker_a, data.ticker_b, active_tf=tf)
