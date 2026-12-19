@@ -7,7 +7,31 @@ import html
 from typing import Sequence
 
 from tinvest_signal_engine.domain.chart_models import SECTOR_MAP
+from tinvest_signal_engine.domain.futures_expiration import (
+    tickers_refer_to_same_instrument,
+)
 from tinvest_signal_engine.domain.moex_schedule import MoexSessionClock
+
+_FORTS_ROOTS = frozenset({
+    "BR", "BM", "GD", "GL", "SV", "PT", "PD", "NG",
+    "SI", "CR", "EU", "MX", "MM", "RI", "SR", "GZ",
+    "NA", "W4", "CNY", "USD", "EUR", "GOLD", "RTS",
+})
+_FORTS_MONTH_CODES = frozenset("FGHJKMNQUVXZ")
+_PERPETUAL_FORTS = frozenset({
+    "IMOEXF", "USDRUBF", "CNYRUBF", "EURRUBF", "GLDRUBF",
+})
+
+
+def _classify_position_sector(ticker: str) -> str:
+    pt = (ticker or "").upper().split("_")[0].strip()
+    if pt in SECTOR_MAP:
+        return SECTOR_MAP[pt]
+    if pt in _FORTS_ROOTS or pt in _PERPETUAL_FORTS:
+        return "Фьючерсы"
+    if len(pt) == 4 and pt[:2] in _FORTS_ROOTS and pt[2] in _FORTS_MONTH_CODES and pt[3].isdigit():
+        return "Фьючерсы"
+    return "IT и ритейл"
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,12 +106,12 @@ def evaluate_pretrade_checklist(
     for pos in open_positions:
         pt = str(getattr(pos, "ticker", "") or "").upper()
         ps = str(getattr(pos, "side", "") or "").lower()
-        if pt == t_clean:
+        if pt == t_clean or tickers_refer_to_same_instrument(pt, t_clean):
             if ps and ps != s_norm:
                 opposite = True
             else:
                 same_ticker = True
-        p_sec = SECTOR_MAP.get(pt, "Фьючерсы" if len(pt) == 4 else "IT и ритейл")
+        p_sec = _classify_position_sector(pt)
         if sector and p_sec == sector:
             same_sector_n += 1
     if opposite:
@@ -118,7 +142,7 @@ def evaluate_pretrade_checklist(
             else:
                 gates.append(ChecklistGate("pass", "Уровни PDH/PDL", f"Запас до PDL {pdl:g}: -{dist_to_pdl:.2f}%"))
     else:
-        gates.append(ChecklistGate("pass", "Уровни PDH/PDL", "Уровни прошлого дня ещё формируются"))
+        gates.append(ChecklistGate("pass", "Уровни PDH/PDL", "Уровни пред. сессии ещё формируются"))
 
     # 6. Conflicting news sentiment gate
     conflict = next(

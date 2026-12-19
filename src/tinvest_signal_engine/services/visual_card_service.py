@@ -903,7 +903,10 @@ def _assemble_ticker_snapshot_data(ticker: str):
     rc = build_redis_client()
     if rc is None:
         return None, "Redis временно недоступен."
-    from tinvest_signal_engine.domain.futures_expiration import resolve_front_month_instrument
+    from tinvest_signal_engine.domain.futures_expiration import (
+        resolve_front_month_instrument,
+        tickers_refer_to_same_instrument,
+    )
 
     prices = _load_dict(rc, "market:moex:prices")
     levels = _load_dict(rc, "market:moex:levels")
@@ -924,7 +927,15 @@ def _assemble_ticker_snapshot_data(ticker: str):
     cls = matched.split("_")[1] if "_" in matched else ""
     sector = "Фьючерсы" if cls == "SPBFUT" else SECTOR_MAP.get(resolved, "IT и ритейл")
 
-    pos = next((p for p in profile.positions if p.ticker == resolved or p.ticker == clean), None)
+    pos = next(
+        (
+            p for p in profile.positions
+            if p.ticker == resolved
+            or p.ticker == clean
+            or tickers_refer_to_same_instrument(p.ticker, resolved)
+        ),
+        None,
+    )
     pos_pnl = None
     if pos is not None and pos.entry_price > 0:
         pos_pnl = ((last_px - pos.entry_price) / pos.entry_price) * 100.0 * (1.0 if pos.side == "long" else -1.0)
@@ -934,7 +945,7 @@ def _assemble_ticker_snapshot_data(ticker: str):
          else f"≤{a.target_price:g}" if a.condition == "lt" and a.target_price is not None
          else a.condition.upper())
         for a in alerts
-        if a.ticker == resolved or a.ticker == clean
+        if a.ticker == resolved or a.ticker == clean or tickers_refer_to_same_instrument(a.ticker, resolved)
     )
 
     from tinvest_signal_engine.domain.news_intelligence import cluster_matches_ticker
@@ -962,7 +973,10 @@ def _assemble_ticker_snapshot_data(ticker: str):
         pdh=float(l_rec["pdh"]) if l_rec.get("pdh") else None,
         pdl=float(l_rec["pdl"]) if l_rec.get("pdl") else None,
         prev_close=float(l_rec["prev_close"]) if l_rec.get("prev_close") else None,
-        in_watchlist=(resolved in profile.watchlist or clean in profile.watchlist),
+        in_watchlist=any(
+            w == resolved or w == clean or tickers_refer_to_same_instrument(w, resolved)
+            for w in profile.watchlist
+        ),
         position_side=pos.side if pos else None,
         position_entry=pos.entry_price if pos else None,
         position_pnl_pct=pos_pnl,
@@ -1318,10 +1332,14 @@ def _evaluate_pretrade_checklist(
     sector = "Фьючерсы" if cls == "SPBFUT" else SECTOR_MAP.get(resolved, "IT и ритейл")
     profile = RedisTraderProfileStore(rc).load()
     warn = detect_anti_tilt_warning(RedisTradeJournalStore(rc).load())
+    from tinvest_signal_engine.domain.news_intelligence import cluster_matches_ticker
+
     news_items: list[tuple[str, str]] = []
     try:
         for c in RedisNewsHubStore(rc).recent_clusters(limit=25, min_impact=40):
-            if any(t.upper() == resolved or t.upper() == clean for t in (c.tickers or ())):
+            if cluster_matches_ticker(c.tickers or (), resolved) or cluster_matches_ticker(
+                c.tickers or (), clean
+            ):
                 news_items.append((c.sentiment, c.title))
     except Exception:
         pass

@@ -122,6 +122,10 @@ class RecentDeliveredSignal:
     summary: str = ""
 
 
+def _fmt_pct_2(val: float) -> str:
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def format_recent_signals_html(
     items: Sequence[RecentDeliveredSignal],
     *,
@@ -154,9 +158,8 @@ def format_recent_signals_html(
         ts = html.escape(item.delivered_at_msk or "")
         if item.best_return_pct is None:
             ret_txt = "<i>в оценке</i>"
-        elif item.best_return_pct >= 0:
-            ret_txt = f"<b>{item.best_return_pct:+.2f}%</b>"
         else:
-            ret_txt = f"{item.best_return_pct:+.2f}%"
+            pct_s = _fmt_pct_2(item.best_return_pct)
+            ret_txt = f"<b>{pct_s}</b>" if item.best_return_pct >= -0.005 else pct_s
         lines.append(f"{dot} <b>{html.escape(item.ticker)}</b> · {lbl}\n   <code>{ts}</code> · результат: {ret_txt}")
     return "\n".join(lines)

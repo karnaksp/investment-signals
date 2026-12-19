@@ -34,6 +34,10 @@ class TickerSnapshotData:
     session_label: str = "MOEX"
 
 
+def _fmt_pct_2(val: float) -> str:
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def format_snap_usage_html() -> str:
     return (
         "<b>Сводка по тикеру (/snap)</b>\n"
@@ -49,7 +53,7 @@ def format_ticker_snapshot_html(data: TickerSnapshotData) -> str:
         f"<b>📌 {html.escape(data.ticker)}</b>{title_name}{sec}",
         f"<i>{html.escape(data.session_label)}</i>",
         "",
-        f"• <b>Цена:</b> <code>{data.last_price:g}</code> (<b>{data.change_pct:+.2f}%</b>, 5м {data.change_5m_pct:+.2f}%)",
+        f"• <b>Цена:</b> <code>{data.last_price:g}</code> (<b>{_fmt_pct_2(data.change_pct)}</b>, 5м {_fmt_pct_2(data.change_5m_pct)})",
     ]
 
     if data.pdh is not None and data.pdl is not None and data.pdh > data.pdl > 0:
@@ -57,10 +61,10 @@ def format_ticker_snapshot_html(data: TickerSnapshotData) -> str:
         rng_pct = ((data.pdh - data.pdl) / base_px) * 100.0
         if data.last_price > data.pdh:
             br = ((data.last_price - data.pdh) / data.pdh) * 100.0
-            pos_txt = f"выше PDH ({br:+.2f}%)"
+            pos_txt = f"выше PDH ({_fmt_pct_2(br)})"
         elif data.last_price < data.pdl:
             br = ((data.last_price - data.pdl) / data.pdl) * 100.0
-            pos_txt = f"ниже PDL ({br:+.2f}%)"
+            pos_txt = f"ниже PDL ({_fmt_pct_2(br)})"
         else:
             pct_in = ((data.last_price - data.pdl) / (data.pdh - data.pdl)) * 100.0
             pos_txt = f"в диапазоне ({pct_in:.0f}% от PDL)"
@@ -76,7 +80,7 @@ def format_ticker_snapshot_html(data: TickerSnapshotData) -> str:
                 last_price=data.last_price,
             )
             def _fp(v: float) -> str:
-                return f"{v:,.2f}".replace(",", " ") if v >= 100 else f"{v:.4f}".rstrip("0").rstrip(".")
+                return f"{v:,.2f}".replace(",", " ") if v >= 10 else f"{v:.4f}".rstrip("0").rstrip(".")
 
             atr_stop = (data.pdh - data.pdl) * 1.5
             atr_pct = (atr_stop / data.last_price) * 100.0 if data.last_price > 0 else 0.0
@@ -97,7 +101,7 @@ def format_ticker_snapshot_html(data: TickerSnapshotData) -> str:
         personal.append("★ В избранном")
     if data.position_side and data.position_entry is not None:
         side_ru = "ЛОНГ" if data.position_side == "long" else "ШОРТ"
-        pnl_txt = f" ({data.position_pnl_pct:+.2f}%)" if data.position_pnl_pct is not None else ""
+        pnl_txt = f" ({_fmt_pct_2(data.position_pnl_pct)})" if data.position_pnl_pct is not None else ""
         personal.append(f"Позиция: {side_ru} от <code>{data.position_entry:g}</code>{pnl_txt}")
     if data.alert_summaries:
         personal.append("Алерты: " + ", ".join(html.escape(a) for a in data.alert_summaries[:3]))

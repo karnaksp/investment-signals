@@ -292,7 +292,8 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
                             note=old_pos.note,
                         )
                         all_trades = RedisTradeJournalStore(rc).append(trade)
-                        msg += f"\nЗаписано в <code>/journal</code>: <b>{trade.pnl_pct:+.2f}%</b>"
+                        pnl_s = "0.00%" if abs(trade.pnl_pct) < 0.005 else f"{trade.pnl_pct:+.2f}%"
+                        msg += f"\nЗаписано в <code>/journal</code>: <b>{pnl_s}</b>"
                         warn = detect_anti_tilt_warning(all_trades)
                         if warn:
                             msg += f"\n{warn}"

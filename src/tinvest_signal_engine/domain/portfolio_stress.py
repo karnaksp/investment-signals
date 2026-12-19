@@ -45,6 +45,16 @@ def _fmt_rub(val: float) -> str:
     return f"{val:,.0f}".replace(",", " ")
 
 
+def _fmt_signed_rub(val: float) -> str:
+    if abs(val) < 0.5:
+        return "0 ₽"
+    return f"{val:+,.0f} ₽".replace(",", " ")
+
+
+def _fmt_pct_2(val: float) -> str:
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def compute_portfolio_stress(
     positions: Sequence[StressPositionInput],
     *,
@@ -103,9 +113,9 @@ def format_portfolio_stress_html(report: PortfolioStressReport | None) -> str:
         "<b>Сценарии шока индекса MOEX (с учётом бета-секторов):</b>",
     ]
     for s in report.scenarios:
-        dot = "🟢" if s.pnl_rub >= 0 else "🔴"
+        dot = "🟢" if s.pnl_rub >= -0.5 else "🔴"
         lines.append(
             f"{dot} MOEX <b>{s.shock_pct:+.0f}%</b> → "
-            f"<b>{s.pnl_rub:+,.0f} ₽</b> ({s.pnl_pct:+.2f}%)".replace(",", " ")
+            f"<b>{_fmt_signed_rub(s.pnl_rub)}</b> ({_fmt_pct_2(s.pnl_pct)})"
         )
     return "\n".join(lines)

@@ -5282,7 +5282,7 @@ def render_ticker_snapshot_png(
         d.line([(x_now, by0 - 8), (x_now, by1 + 6)], fill=(37, 99, 235, 255), width=4)
         d.ellipse([x_now - 8, by0 - 15, x_now + 8, by0 + 1], fill=(37, 99, 235, 255), outline=(255, 255, 255, 255), width=2)
     else:
-        d.text((76, 270), "Вчерашние уровни PDH / PDL для инструмента не найдены", font=f_empty, fill=_SUBTLE)
+        d.text((76, 270), "Уровни PDH / PDL пред. сессии для инструмента не найдены", font=f_empty, fill=_SUBTLE)
 
     # Middle 3-column tactical metrics row
     my0, my1 = 376, 506

@@ -140,6 +140,10 @@ def apply_watch_command(profile: TraderProfile, args: str) -> tuple[TraderProfil
     )
 
 
+def _fmt_pct_2(val: float) -> str:
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def format_watchlist_live_html(
     profile: TraderProfile,
     moex_prices: Mapping[str, Mapping[str, float]],
@@ -160,8 +164,8 @@ def format_watchlist_live_html(
         chg = float(p_rec.get("change_pct") or 0.0)
         chg5 = float(p_rec.get("change_5m_pct") or 0.0)
         dot = "🟢" if chg >= 0.05 else ("🔴" if chg <= -0.05 else "⚪")
-        m5 = f" · 5м {chg5:+.2f}%" if abs(chg5) >= 0.05 else ""
-        lvl = moex_levels.get(matched_key) or {}
+        m5 = f" · 5м {_fmt_pct_2(chg5)}" if abs(chg5) >= 0.05 else ""
+        lvl = moex_levels.get(matched_key) or ((lookup_moex_record(tu, moex_levels) or ("", {}))[1])
         tag = ""
         pdh = float(lvl.get("pdh") or 0.0)
         pdl = float(lvl.get("pdl") or 0.0)
@@ -169,7 +173,7 @@ def format_watchlist_live_html(
             tag = " [выше PDH]"
         elif pdl > 0 and last < pdl:
             tag = " [ниже PDL]"
-        lines.append(f"{dot} <b>{html.escape(tu)}</b>: <code>{last:g}</code> (<b>{chg:+.2f}%</b>{m5}){tag}")
+        lines.append(f"{dot} <b>{html.escape(tu)}</b>: <code>{last:g}</code> (<b>{_fmt_pct_2(chg)}</b>{m5}){tag}")
     lines.append("\n<i>Изменить: <code>/watch SBER GD NG</code> · Очистить: <code>/watch clear</code></i>")
     return "\n".join(lines)
 
@@ -225,7 +229,7 @@ def apply_pos_command(
                 pnl_pct = ((last - p.entry_price) / p.entry_price) * 100.0 * (1.0 if p.side == "long" else -1.0)
                 lines.append(
                     f"• <b>{html.escape(p.ticker)}</b> {p.side.upper()} от <code>{p.entry_price:g}</code> → "
-                    f"<code>{last:g}</code> (<b>{pnl_pct:+.2f}%</b>)"
+                    f"<code>{last:g}</code> (<b>{_fmt_pct_2(pnl_pct)}</b>)"
                 )
             else:
                 lines.append(f"• <b>{html.escape(p.ticker)}</b> {p.side.upper()} от <code>{p.entry_price:g}</code>")
@@ -304,7 +308,7 @@ def format_portfolio_context_for_copilot(
             last = _lookup_price(p.ticker, prices)
             if last is not None and p.entry_price > 0:
                 pnl = ((last - p.entry_price) / p.entry_price) * 100.0 * (1.0 if p.side == "long" else -1.0)
-                pos_bits.append(f"{p.ticker} {p.side.upper()} от {p.entry_price:g} (текущая {last:g}, PnL {pnl:+.2f}%)")
+                pos_bits.append(f"{p.ticker} {p.side.upper()} от {p.entry_price:g} (текущая {last:g}, PnL {_fmt_pct_2(pnl)})")
             else:
                 pos_bits.append(f"{p.ticker} {p.side.upper()} от {p.entry_price:g}")
         parts.append("Открытые позиции трейдера: " + "; ".join(pos_bits))

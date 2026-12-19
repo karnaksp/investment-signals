@@ -20,6 +20,10 @@ class SignalTypeStatRow:
     best_ticker: str
 
 
+def _fmt_pct_2(val: float) -> str:
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def format_signal_stats_html(rows: Sequence[SignalTypeStatRow], *, days: int = 7) -> str:
     if not rows:
         return (
@@ -33,7 +37,7 @@ def format_signal_stats_html(rows: Sequence[SignalTypeStatRow], *, days: int = 7
 
     lines = [
         f"<b>📊 Результативность сигналов за {days} дн.</b>",
-        f"Оценено: <code>{total_n}</code> · В плюс: <b>{overall_wr:.0f}%</b> ({total_pos}/{total_n}) · Сумма: <b>{cum_pct:+.2f}%</b>",
+        f"Оценено: <code>{total_n}</code> · В плюс: <b>{overall_wr:.0f}%</b> ({total_pos}/{total_n}) · Сумма: <b>{_fmt_pct_2(cum_pct)}</b>",
         "",
     ]
     for i, r in enumerate(rows[:10], start=1):
@@ -41,7 +45,7 @@ def format_signal_stats_html(rows: Sequence[SignalTypeStatRow], *, days: int = 7
         best_t = html.escape(r.best_ticker)
         lines.append(
             f"{i}. <b>{lbl}</b>\n"
-            f"   n={r.count} · в плюс {r.win_rate_pct:.0f}% · ср. <b>{r.avg_return_pct:+.2f}%</b> "
-            f"(лучший: {best_t} {r.best_return_pct:+.2f}%)"
+            f"   n={r.count} · в плюс {r.win_rate_pct:.0f}% · ср. <b>{_fmt_pct_2(r.avg_return_pct)}</b> "
+            f"(лучший: {best_t} {_fmt_pct_2(r.best_return_pct)})"
         )
     return "\n".join(lines)

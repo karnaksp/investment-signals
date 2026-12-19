@@ -17,6 +17,10 @@ from tinvest_signal_engine.domain.trade_journal import (
 from tinvest_signal_engine.domain.trader_profile import TraderProfile, _lookup_price
 
 
+def _fmt_pct_2(val: float) -> str:
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def format_portfolio_radar_html(
     *,
     profile: TraderProfile,
@@ -45,7 +49,7 @@ def format_portfolio_radar_html(
             last = _lookup_price(p.ticker, moex_prices)
             if last is not None and p.entry_price > 0:
                 pnl = ((last - p.entry_price) / p.entry_price) * 100.0 * (1.0 if p.side == "long" else -1.0)
-                lines.append(f"• <b>{html.escape(p.ticker)}</b> {p.side.upper()} от <code>{p.entry_price:g}</code> → <code>{last:g}</code> (<b>{pnl:+.2f}%</b>)")
+                lines.append(f"• <b>{html.escape(p.ticker)}</b> {p.side.upper()} от <code>{p.entry_price:g}</code> → <code>{last:g}</code> (<b>{_fmt_pct_2(pnl)}</b>)")
             else:
                 lines.append(f"• <b>{html.escape(p.ticker)}</b> {p.side.upper()} от <code>{p.entry_price:g}</code>")
 
@@ -64,7 +68,7 @@ def format_portfolio_radar_html(
     if cnt > 0:
         lines.append(
             f"• Журнал (30 дн.): <code>{cnt}</code> сд. · win <code>{float(stats['win_rate']):.0f}%</code> · "  # type: ignore[arg-type]
-            f"итог <b>{float(stats['total_pct']):+.2f}%</b>"  # type: ignore[arg-type]
+            f"итог <b>{_fmt_pct_2(float(stats['total_pct']))}</b>"  # type: ignore[arg-type]
         )
     warn = detect_anti_tilt_warning(journal, now=now)
     if warn:
