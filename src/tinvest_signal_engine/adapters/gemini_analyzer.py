@@ -113,7 +113,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
                 return False
 
             text = candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "").strip().upper()
-            return text.startswith("ДА") or text.startswith("YES") or text == "ДА"
+            return text.startswith(("ДА", "YES"))
         except Exception as ex:
             logger.warning("Gemini gatekeeper error for %s: %s", ticker, ex)
             return False

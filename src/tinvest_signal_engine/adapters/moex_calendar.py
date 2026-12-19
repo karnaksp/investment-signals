@@ -114,7 +114,7 @@ class MoexCalendarAdapter(MoexCalendarProviderPort):
                 )
 
         # 2. Recurring 14-day Russian macro & FORTS schedule
-        for offset in range(0, 15):
+        for offset in range(15):
             d = today + timedelta(days=offset)
             if d.weekday() == 2 and d not in MOEX_HOLIDAY_DATES:
                 events.append(
@@ -138,7 +138,7 @@ class MoexCalendarAdapter(MoexCalendarProviderPort):
 
         # Weekend-safe monthly tax peak, Brent & quarterly FORTS expirations for months in horizon
         seen_months: set[tuple[int, int]] = set()
-        for offset in range(0, 15):
+        for offset in range(15):
             d = today + timedelta(days=offset)
             ym = (d.year, d.month)
             if ym in seen_months:

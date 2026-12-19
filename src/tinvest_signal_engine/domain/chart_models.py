@@ -498,8 +498,8 @@ def build_compare_chart_data(
     if not ta or not tb or len(clean_a) < 2 or len(clean_b) < 2:
         return None
 
-    map_a = {lbl: px for lbl, px in clean_a}
-    map_b = {lbl: px for lbl, px in clean_b}
+    map_a = dict(clean_a)
+    map_b = dict(clean_b)
     common_keys = list(dict.fromkeys(lbl for lbl, _ in clean_a if lbl in map_b))
 
     if len(common_keys) >= 3:
@@ -571,7 +571,7 @@ def build_correlation_matrix(
         clean = [(k, float(v)) for k, v in pts if v and v > 0]
         if not t or t in maps or len(clean) < 4:
             continue
-        maps[t] = {k: v for k, v in clean}
+        maps[t] = dict(clean)
         ordered_tickers.append(t)
         if len(ordered_tickers) >= max(2, min(6, max_tickers)):
             break

@@ -84,8 +84,9 @@ def compute_average_entry(legs: Sequence[tuple[float, float]]) -> AverageEntryRe
 
 def format_avg_entry_html(res: AverageEntryResult) -> str:
     qty_str = f"{res.total_qty:,.2f}".replace(",", " ") if res.total_qty % 1 else f"{int(res.total_qty):,}".replace(",", " ")
+    legs_word = "набора" if 2 <= res.legs_count <= 4 else "наборов"
     return (
-        f"<b>⚖️ Средняя цена позиции ({res.legs_count} набора)</b>\n"
+        f"<b>⚖️ Средняя цена позиции ({res.legs_count} {legs_word})</b>\n"
         f"• <b>Средняя входа:</b> <code>{_fmt_px(res.avg_price)}</code> ({_fmt_pct_2(res.delta_vs_first_pct)} к первому)\n"
         f"• <b>Безубыток (лонг, +0.08%):</b> <code>{_fmt_px(res.breakeven_long)}</code>\n"
         f"• <b>Общий объём:</b> {qty_str} шт. на <code>{_fmt_rub(res.total_cost_rub)} ₽</code>"
@@ -111,7 +112,7 @@ def compute_trade_pnl(
 ) -> TradePnlResult | None:
     if entry_price <= 0 or exit_price <= 0 or qty <= 0:
         return None
-    s_norm = "short" if (side or "").lower().strip() in {"short", "sell", "s", "шорт", "вниз"} else "long"
+    s_norm = "short" if (side or "").lower().strip() in {"short", "sell", "s", "шорт", "вниз", "продать"} else "long"
     sign = 1.0 if s_norm == "long" else -1.0
     n_in = entry_price * qty
     n_out = exit_price * qty
@@ -138,7 +139,7 @@ def compute_trade_pnl(
 
 def format_trade_pnl_html(res: TradePnlResult) -> str:
     side_ru = "ЛОНГ" if res.side == "long" else "ШОРТ"
-    dot = "🟢" if res.net_rub >= 0 else "🔴"
+    dot = "🟢" if res.net_rub >= 0.5 else ("🔴" if res.net_rub <= -0.5 else "⚪")
     qty_str = f"{res.qty:,.2f}".replace(",", " ") if res.qty % 1 else f"{int(res.qty):,}".replace(",", " ")
     return (
         f"<b>{dot} Итог сделки ({side_ru})</b>\n"

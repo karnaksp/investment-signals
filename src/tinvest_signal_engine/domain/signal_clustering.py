@@ -53,16 +53,14 @@ def _normalize_direction(direction: str) -> str:
     d = (direction or "neutral").lower().strip()
     if (
         d in {"long", "up", "buy", "вверх"}
-        or d.endswith("_long")
-        or d.endswith("_up")
+        or d.endswith(("_long", "_up"))
         or "sweep_low" in d
         or "bear_trap" in d
     ):
         return "long"
     if (
         d in {"short", "down", "sell", "вниз"}
-        or d.endswith("_short")
-        or d.endswith("_down")
+        or d.endswith(("_short", "_down"))
         or "sweep_high" in d
         or "bull_trap" in d
     ):

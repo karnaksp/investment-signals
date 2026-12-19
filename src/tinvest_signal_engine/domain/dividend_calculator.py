@@ -32,7 +32,7 @@ def _fmt_px(val: float) -> str:
 
 
 def _fmt_rub(val: float) -> str:
-    return f"{val:,.0f}".replace(",", " ")
+    return "0" if abs(val) < 0.5 else f"{val:,.0f}".replace(",", " ")
 
 
 def format_div_usage_html() -> str:
