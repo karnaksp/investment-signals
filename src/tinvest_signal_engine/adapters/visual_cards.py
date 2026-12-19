@@ -334,7 +334,7 @@ def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
         else (sum(p.price for p in pts) / len(pts) if pts else series.last_price)
     )
     if series.pdl is not None and series.pdh is not None:
-        c1 = ("Прошлый день", f"{_fmt_price(series.pdl)} – {_fmt_price(series.pdh)}", "мин. – макс. вчера", _INK)
+        c1 = ("Пред. сессия", f"{_fmt_price(series.pdl)} – {_fmt_price(series.pdh)}", "мин. – макс. пред. сессии", _INK)
     else:
         c1 = ("Минимум окна", _fmt_price(min(p.price for p in pts)) if pts else _fmt_price(series.last_price), "за текущий период", _INK)
 
@@ -2073,7 +2073,7 @@ def render_breadth_card_png(data) -> bytes:
     draw.line([(bx0, 322), (bx1, 322)], fill=(226, 232, 240, 255), width=2)
 
     # Section 2: PDH / Inside / PDL
-    draw.text((bx0, 348), "Позиция к уровням вчера (PDH / PDL)", font=f_sec, fill=_INK)
+    draw.text((bx0, 348), "Позиция к уровням пред. сессии (PDH / PDL)", font=f_sec, fill=_INK)
     lv_txt = f"{data.levels_total} бумаг"
     lv_w = draw.textlength(lv_txt, font=f_sec_r)
     draw.text((bx1 - lv_w, 350), lv_txt, font=f_sec_r, fill=_MUTED)
@@ -2793,7 +2793,7 @@ def render_volatility_card_png(
     kw = (w - 80 - gap) // 2
     ky0, ky1 = 536, 650
     br_names = [b.ticker for b in (list(snap.breakouts_up)[:3] + list(snap.breakouts_down)[:3])]
-    br_sub = ", ".join(br_names) if br_names else "Все инструменты в диапазоне вчера"
+    br_sub = ", ".join(br_names) if br_names else "Все инструменты в диапазоне пред. сессии"
     total_up = int(getattr(snap, "total_breakouts_up", 0) or len(snap.breakouts_up))
     total_dn = int(getattr(snap, "total_breakouts_down", 0) or len(snap.breakouts_down))
     kpis = (
@@ -4376,7 +4376,7 @@ def render_pivot_levels_png(
         (
             "Отклонение от Pivot",
             f"{dist_p:+.2f}%",
-            f"Pivot: {_fmt_p(pivot)} · Закрытие вчера: {_fmt_p(pclose)}",
+            f"Pivot: {_fmt_p(pivot)} · Закрытие пред. сессии: {_fmt_p(pclose)}",
             (*_GREEN_DARK, 255) if dist_p >= 0 else (*_RED_DARK, 255),
         ),
     )
@@ -7172,9 +7172,7 @@ def _select_key_level_keys(
     from tinvest_signal_engine.domain.futures_expiration import (
         is_expired_quarterly_forts_contract,
     )
-    from tinvest_signal_engine.domain.moex_analytics_views import (
-        _resolve_expiry_sort_key,
-    )
+    from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
 
     ref_day = today or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
     defaults = ("MX", "Si", "CR", "GD", "SV", "BR", "NG", "SBER")
@@ -7183,33 +7181,8 @@ def _select_key_level_keys(
         tu = str(t).upper().strip()
         if not tu:
             continue
-        candidates = (tu, "BM") if tu == "BR" else (tu,)
-        matched: str | None = None
-        for prefix in candidates:
-            exact = sorted(
-                k for k in levels_map if k.split("_")[0].upper() == prefix
-            )
-            if exact:
-                matched = exact[0]
-                break
-            if len(prefix) == 2:
-                fut_matches = [
-                    k
-                    for k in levels_map
-                    if k.upper().endswith("_SPBFUT")
-                    and len(k.split("_")[0]) == 4
-                    and k.split("_")[0].upper().startswith(prefix)
-                    and not is_expired_quarterly_forts_contract(k, today=ref_day)
-                ]
-                if fut_matches:
-                    fut_matches.sort(
-                        key=lambda k: (
-                            _resolve_expiry_sort_key(k, ref_day=ref_day) or (9999, 99),
-                            k,
-                        )
-                    )
-                    matched = fut_matches[0]
-                    break
+        hit = lookup_moex_record(tu, levels_map, today=ref_day)
+        matched = hit[0] if hit is not None else None
         if matched and matched not in ordered_keys:
             ordered_keys.append(matched)
     return ordered_keys
@@ -7280,7 +7253,7 @@ def render_key_levels_png(
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
 
-    draw.text((40, 76), "Положение цены внутри или за границами вчерашнего диапазона", font=f_sub, fill=_MUTED)
+    draw.text((40, 76), "Положение цены относительно диапазона пред. сессии (PDH / PDL)", font=f_sub, fill=_MUTED)
 
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
     d = ImageDraw.Draw(img)

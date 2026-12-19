@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import json
 import os
 import threading
@@ -763,6 +763,16 @@ def fetch_recent_delivered_signals(*, limit: int = 5, ticker: str | None = None)
         return []
 
 
+def _format_date_span_ru(dates: Sequence[date]) -> str:
+    """Format unique chronological date objects as 'DD.MM' or 'DD.MM–DD.MM' across year boundaries."""
+    unique_dates = sorted(set(dates))
+    if not unique_dates:
+        return ""
+    if len(unique_dates) == 1:
+        return unique_dates[0].strftime("%d.%m")
+    return f"{unique_dates[0].strftime('%d.%m')}–{unique_dates[-1].strftime('%d.%m')}"
+
+
 def build_correlation_matrix_card(
     tickers: tuple[str, ...] | list[str] = (),
 ) -> tuple[bytes, str, dict[str, object] | None] | None:
@@ -794,7 +804,7 @@ def build_correlation_matrix_card(
     if adapter is None:
         return None
     series_map: dict[str, list[tuple[str, float]]] = {}
-    all_dates: list[str] = []
+    all_dates: list[date] = []
     try:
         for qt in resolved_list:
             inst, rows = adapter.fetch_intraday_series(qt, hours=72, bucket_minutes=30, limit=120)
@@ -811,7 +821,7 @@ def build_correlation_matrix_card(
                         dt = dt.replace(tzinfo=timezone.utc)
                     dt_msk = dt + timedelta(hours=3)
                     key = dt_msk.strftime("%d.%m %H:%M")
-                    all_dates.append(dt_msk.strftime("%d.%m"))
+                    all_dates.append(dt_msk.date())
                 except Exception:
                     pass
                 pts.append((key, px))
@@ -823,8 +833,7 @@ def build_correlation_matrix_card(
 
     if len(series_map) < 2:
         return None
-    unique_dates = sorted(set(all_dates))
-    period_label = f"{unique_dates[0]}–{unique_dates[-1]}" if len(unique_dates) >= 2 else (unique_dates[0] if unique_dates else "")
+    period_label = _format_date_span_ru(all_dates)
     data = build_correlation_matrix(
         series_map,
         period_label=period_label,
@@ -2283,7 +2292,7 @@ def build_atr_stop_plan_html(ticker: str, *, multiplier: float = 1.5) -> tuple[s
         return f"Не найдена актуальная цена для <code>{clean}</code>.", ""
 
     ranges: list[float] = []
-    source_note = "по диапазону PDH–PDL вчера"
+    source_note = "по диапазону PDH–PDL пред. сессии"
     if l_row and l_row.get("pdh") is not None and l_row.get("pdl") is not None:
         try:
             r = float(l_row["pdh"]) - float(l_row["pdl"])
@@ -2687,7 +2696,7 @@ def build_divergence_card() -> tuple[bytes, str, dict[str, object] | None] | Non
         top = all_items[0]
         caption = (
             f"🔀 <b>Радар расхождений MOEX</b> · найдено {len(all_items)} · "
-            f"топ: <b>{top.pair_label}</b> (Δ {top.gap_pct:+.2f}%)"
+            f"топ: <b>{top.pair_label}</b> (Δ {_fmt_cap_pct(top.gap_pct)})"
         )
     else:
         caption = "🔀 <b>Радар расхождений MOEX</b> · значимых расхождений сейчас нет"
@@ -2937,7 +2946,7 @@ def build_pivot_levels_card(ticker: str) -> tuple[bytes, str, dict[str, object] 
     png = render_pivot_levels_png(res, updated_label=now_msk)
     caption = (
         f"📐 <b>Уровни Пивот · {res.ticker}</b> · цена <code>{_fmt_price(res.last_price)}</code> · "
-        f"Pivot <code>{_fmt_price(res.pivot)}</code> ({res.dist_to_pivot_pct:+.2f}%) · {res.zone_label_ru}"
+        f"Pivot <code>{_fmt_price(res.pivot)}</code> ({_fmt_cap_pct(res.dist_to_pivot_pct)}) · {res.zone_label_ru}"
     )
     return png, caption, build_signal_action_keyboard(res.ticker)
 
@@ -2994,7 +3003,7 @@ def build_atr_stop_plan_card(
             last_price,
             ranges,
             multiplier=multiplier,
-            source_note="по диапазону PDH–PDL вчера",
+            source_note="по диапазону PDH–PDL пред. сессии",
         )
     except ValueError:
         return None

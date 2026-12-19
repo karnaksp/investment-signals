@@ -95,6 +95,14 @@ def compute_global_moex_parity(
     return tuple(rows)
 
 
+def _fmt_pct(val: float, decimals: int = 2) -> str:
+    """Format signed percentage without negative zero (e.g. -0.00% or -0.0%)."""
+    eps = 0.5 * (10 ** -decimals)
+    if abs(val) < eps:
+        return f"{0.0:.{decimals}f}%"
+    return f"{val:+.{decimals}f}%"
+
+
 def format_metals_parity_html(
     global_quotes: Sequence[GlobalQuote],
     moex_prices: Mapping[str, Mapping[str, float]],
@@ -105,9 +113,9 @@ def format_metals_parity_html(
         lines.append("• Котировки обновляются; повторите запрос через минуту.")
         return "\n".join(lines)
     for r in rows:
-        g_chg = f"{r.global_change_pct:+.2f}%" if r.global_change_pct is not None else "—"
+        g_chg = _fmt_pct(r.global_change_pct, decimals=2) if r.global_change_pct is not None else "—"
         if r.moex_price is not None:
-            m_chg = f"{r.moex_change_pct:+.2f}%" if r.moex_change_pct is not None else "—"
+            m_chg = _fmt_pct(r.moex_change_pct, decimals=2) if r.moex_change_pct is not None else "—"
             lag = f" | лаг <b>{r.lag_bps:+.0f} б.п.</b>" if r.lag_bps is not None else ""
             lines.append(
                 f"• <b>{html.escape(r.label_ru)}:</b> Global <code>{r.global_price:.2f}</code> ({g_chg}) "
@@ -141,7 +149,7 @@ def format_metals_parity_html(
         diff_pct = ((rub_barrel - 6700.0) / 6700.0) * 100.0
         macro_lines.append(
             f"• <b>Бочка Brent в рублях:</b> <code>{rub_barrel:,.0f} ₽</code>".replace(",", " ")
-            + f" ({diff_pct:+.1f}% к ориентиру 6 700 ₽ — фон для LKOH/ROSN/TATN)"
+            + f" ({_fmt_pct(diff_pct, decimals=1)} к ориентиру 6 700 ₽ — фон для LKOH/ROSN/TATN)"
         )
     gc_q = by_sym.get("GC=F")
     si_q = by_sym.get("SI=F")
@@ -172,14 +180,8 @@ def format_key_levels_html(
         tu = t.upper().strip()
         if not tu:
             continue
-        matched = next(
-            (
-                k
-                for k in sorted(levels_map)
-                if k.split("_")[0] == tu or (len(tu) == 2 and k.startswith(tu) and k.endswith("_SPBFUT"))
-            ),
-            None,
-        )
+        hit = lookup_moex_record(tu, levels_map)
+        matched = hit[0] if hit is not None else None
         if matched and matched not in ordered_keys:
             ordered_keys.append(matched)
 
