@@ -6880,8 +6880,8 @@ def render_recent_signals_png(
     n_info = max(0, n_rows - n_long - n_short)
     scored = [it for it in rows if getattr(it, "best_return_pct", None) is not None]
     if scored:
-        top = max(scored, key=lambda x: float(getattr(x, "best_return_pct")))
-        top_r = float(getattr(top, "best_return_pct"))
+        top = max(scored, key=lambda x: float(x.best_return_pct))
+        top_r = float(top.best_return_pct)
         top_val = f"{str(getattr(top, 'ticker', '')).upper()} {_fmt_pct_2(top_r)}"
         top_sub = signal_type_label_ru(str(getattr(top, "signal_type", "") or ""))
         top_col = _sign_fg(top_r)

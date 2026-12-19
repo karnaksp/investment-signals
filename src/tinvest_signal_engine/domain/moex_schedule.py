@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+import html
 
 from tinvest_signal_engine.domain.market_regime import MOEX_HOLIDAY_DATES
 
@@ -59,6 +60,18 @@ def _next_trading_open(cur_date: date, cur_min: int) -> tuple[str, str]:
     return next_title, _fmt_countdown(_mins_to(cur_min, next_h, next_m, add_days=add_days))
 
 
+def _next_forts_open_label(cur_date: date) -> str:
+    """Return Russian FORTS reopening label on weekends, skipping Monday MOEX holidays."""
+    next_day = cur_date + timedelta(days=1)
+    for _ in range(14):
+        if next_day.weekday() < 5 and next_day not in MOEX_HOLIDAY_DATES:
+            break
+        next_day += timedelta(days=1)
+    if next_day.weekday() == 0 and (next_day - cur_date).days <= 2:
+        return "Закрыта до понедельника"
+    return f"Закрыта до {_WEEKDAYS_RU[next_day.weekday()]} ({next_day:%d.%m})"
+
+
 def compute_moex_session_clock(now_utc: datetime) -> MoexSessionClock:
     """Compute live MOEX/FORTS session phase, next transition event, and countdown."""
     dt = now_utc if now_utc.tzinfo is not None else now_utc.replace(tzinfo=timezone.utc)
@@ -90,7 +103,7 @@ def compute_moex_session_clock(now_utc: datetime) -> MoexSessionClock:
                 now_msk_str=now_str,
                 is_weekend=True,
                 tqbr_status="Закрыта (до 09:50 МСК)",
-                forts_status="Закрыта до понедельника",
+                forts_status=_next_forts_open_label(cur_date),
                 next_event_title="Выходная сессия TQBR (±3%)",
                 countdown_str=_fmt_countdown(_mins_to(cur_min, 9, 50)),
                 liquidity_tip="Рынок закрыт — удобное время проверить /week, /portfolio и настроить /alert.",
@@ -100,7 +113,7 @@ def compute_moex_session_clock(now_utc: datetime) -> MoexSessionClock:
                 now_msk_str=now_str,
                 is_weekend=True,
                 tqbr_status="Выходная сессия (±3%, тонкий стакан)",
-                forts_status="Закрыта до понедельника",
+                forts_status=_next_forts_open_label(cur_date),
                 next_event_title="Закрытие выходной сессии (19:00 МСК)",
                 countdown_str=_fmt_countdown(_mins_to(cur_min, 19, 0)),
                 liquidity_tip="Узкий стакан и планки ±3%: только лимитные заявки и меньший лот.",
@@ -110,7 +123,7 @@ def compute_moex_session_clock(now_utc: datetime) -> MoexSessionClock:
             now_msk_str=now_str,
             is_weekend=True,
             tqbr_status="Закрыта",
-            forts_status="Закрыта до понедельника",
+            forts_status=_next_forts_open_label(cur_date),
             next_event_title=next_title,
             countdown_str=countdown_str,
             liquidity_tip="Торги завершены — изучите /corr и /vol перед новой сессией.",
@@ -223,10 +236,10 @@ def compute_moex_session_clock(now_utc: datetime) -> MoexSessionClock:
 def format_moex_session_html(clock: MoexSessionClock) -> str:
     return (
         f"<b>🕒 Расписание MOEX / FORTS</b>\n"
-        f"<code>{clock.now_msk_str}</code>\n\n"
-        f"• <b>Акции (TQBR):</b> {clock.tqbr_status}\n"
-        f"• <b>Фьючерсы (FORTS):</b> {clock.forts_status}\n"
-        f"• <b>Далее:</b> {clock.next_event_title}\n"
-        f"• <b>До события:</b> <code>{clock.countdown_str}</code>\n\n"
-        f"<i>{clock.liquidity_tip}</i>"
+        f"<code>{html.escape(clock.now_msk_str)}</code>\n\n"
+        f"• <b>Акции (TQBR):</b> {html.escape(clock.tqbr_status)}\n"
+        f"• <b>Фьючерсы (FORTS):</b> {html.escape(clock.forts_status)}\n"
+        f"• <b>Далее:</b> {html.escape(clock.next_event_title)}\n"
+        f"• <b>До события:</b> <code>{html.escape(clock.countdown_str)}</code>\n\n"
+        f"<i>{html.escape(clock.liquidity_tip)}</i>"
     )

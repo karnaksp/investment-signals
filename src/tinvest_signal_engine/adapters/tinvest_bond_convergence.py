@@ -40,7 +40,7 @@ def count_sessions_to_maturity(
         1
         for day in trading_days
         if bool(getattr(day, "is_trading_day", False))
-        and after_date < getattr(day, "date").date() <= maturity_date
+        and after_date < day.date.date() <= maturity_date
     )
 
 

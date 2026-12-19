@@ -312,15 +312,15 @@ def _interval_bound(value: object, name: str) -> float | None:
 
 
 def _interval_text(
-    value: object | None, *, percent: bool = False, suffix: str = ""
+    value: Any | None, *, percent: bool = False, suffix: str = ""
 ) -> str:
     if value is None:
         return "—"
     multiplier = 100.0 if percent else 1.0
     unit = "%" if percent else suffix
-    estimate = float(getattr(value, "estimate")) * multiplier
-    lower = float(getattr(value, "lower")) * multiplier
-    upper = float(getattr(value, "upper")) * multiplier
+    estimate = float(value.estimate) * multiplier
+    lower = float(value.lower) * multiplier
+    upper = float(value.upper) * multiplier
     return f"{estimate:.1f}{unit} [{lower:.1f}; {upper:.1f}]"
 
 

@@ -1895,7 +1895,7 @@ def _reclaim_replay_memory() -> None:
     gc.collect()
     try:
         process = ctypes.CDLL(None)
-        malloc_trim = getattr(process, "malloc_trim")
+        malloc_trim = process.malloc_trim
     except (AttributeError, OSError):
         return
     malloc_trim.argtypes = (ctypes.c_size_t,)
