@@ -1096,3 +1096,142 @@ def build_signal_types_chart_data(
         session_label=session_label,
         updated_label=updated_label,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class BreadthSummaryData:
+    advancing: int
+    declining: int
+    unchanged: int
+    total: int
+    adv_pct: float
+    dec_pct: float
+    flat_pct: float
+    above_pdh: int
+    inside_range: int
+    below_pdl: int
+    levels_total: int
+    median_change_pct: float
+    mean_change_pct: float
+    strong_up_count: int
+    strong_down_count: int
+    regime_label_ru: str
+    session_label: str = "MOEX"
+    updated_label: str = ""
+
+
+def _safe_float(val: object) -> float | None:
+    if val is None:
+        return None
+    try:
+        out = float(val)  # type: ignore[arg-type]
+        return out
+    except (TypeError, ValueError):
+        return None
+
+
+def build_breadth_summary_data(
+    moex_prices: dict[str, object],
+    moex_levels: dict[str, object],
+    *,
+    session_label: str = "MOEX",
+    updated_label: str = "",
+) -> BreadthSummaryData | None:
+    from statistics import median
+
+    by_base_price: dict[str, dict[str, object]] = {}
+    for key, payload in (moex_prices or {}).items():
+        if not isinstance(payload, dict):
+            continue
+        base = str(key).upper().split("_")[0].strip()
+        if not base or base in by_base_price:
+            continue
+        by_base_price[base] = payload
+
+    changes: list[float] = []
+    last_by_base: dict[str, float] = {}
+    adv = dec = flat = strong_up = strong_down = 0
+    for base, payload in by_base_price.items():
+        last_val = _safe_float(payload.get("last"))
+        if last_val is not None and last_val > 0:
+            last_by_base[base] = last_val
+        chg = _safe_float(payload.get("change_pct"))
+        if chg is None:
+            continue
+        changes.append(chg)
+        if chg > 0.05:
+            adv += 1
+        elif chg < -0.05:
+            dec += 1
+        else:
+            flat += 1
+        if chg >= 1.0:
+            strong_up += 1
+        elif chg <= -1.0:
+            strong_down += 1
+
+    total = len(changes)
+    if total == 0:
+        return None
+
+    adv_pct = (adv / total) * 100.0
+    dec_pct = (dec / total) * 100.0
+    flat_pct = (flat / total) * 100.0
+    med_chg = float(median(changes))
+    mean_chg = sum(changes) / total
+
+    seen_levels: set[str] = set()
+    above_pdh = inside = below_pdl = 0
+    for key, payload in (moex_levels or {}).items():
+        if not isinstance(payload, dict):
+            continue
+        base = str(key).upper().split("_")[0].strip()
+        if not base or base in seen_levels:
+            continue
+        pdh = _safe_float(payload.get("pdh"))
+        pdl = _safe_float(payload.get("pdl"))
+        last_val = _safe_float(payload.get("last"))
+        if last_val is None or last_val <= 0:
+            last_val = last_by_base.get(base)
+        if pdh is None or pdl is None or last_val is None or pdh <= 0 or pdl <= 0 or last_val <= 0:
+            continue
+        seen_levels.add(base)
+        if last_val > pdh:
+            above_pdh += 1
+        elif last_val < pdl:
+            below_pdl += 1
+        else:
+            inside += 1
+
+    levels_total = above_pdh + inside + below_pdl
+    if adv_pct >= 65.0:
+        regime_ru = "Широкий рост рынка"
+    elif adv_pct >= 52.0:
+        regime_ru = "Умеренный позитив"
+    elif dec_pct >= 65.0:
+        regime_ru = "Широкое давление продавцов"
+    elif dec_pct >= 52.0:
+        regime_ru = "Умеренный негатив"
+    else:
+        regime_ru = "Разнонаправленный баланс"
+
+    return BreadthSummaryData(
+        advancing=adv,
+        declining=dec,
+        unchanged=flat,
+        total=total,
+        adv_pct=adv_pct,
+        dec_pct=dec_pct,
+        flat_pct=flat_pct,
+        above_pdh=above_pdh,
+        inside_range=inside,
+        below_pdl=below_pdl,
+        levels_total=levels_total,
+        median_change_pct=med_chg,
+        mean_change_pct=mean_chg,
+        strong_up_count=strong_up,
+        strong_down_count=strong_down,
+        regime_label_ru=regime_ru,
+        session_label=session_label,
+        updated_label=updated_label,
+    )

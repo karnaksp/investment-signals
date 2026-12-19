@@ -1577,28 +1577,77 @@ def build_weekday_stats_card(*, days: int = 14) -> tuple[bytes, str, dict[str, o
 
 
 def build_signal_types_card(*, days: int = 14) -> tuple[bytes, str, dict[str, object] | None] | None:
-    """Build light fintech PNG horizontal bar card for /types [14|30]."""
+    """Build light fintech PNG horizontal bar card for /types [14|30] from all evaluated signals."""
     from tinvest_signal_engine.adapters.visual_cards import render_signal_types_png
     from tinvest_signal_engine.domain.chart_models import (
         SignalTypeBarItem,
         build_signal_types_chart_data,
     )
-    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.recent_signals_view import (
+        INFORMATIONAL_SIGNAL_TYPES,
+        signal_type_label_ru,
+    )
 
     win_days = max(1, min(90, int(days)))
-    rows = fetch_signal_type_stats(days=win_days)
-    if not rows:
-        return None
-    items = [
-        SignalTypeBarItem(
-            signal_type=r.signal_type,
-            label_ru=signal_type_label_ru(r.signal_type),
-            count=r.count,
-            win_rate_pct=r.win_rate_pct,
-            avg_return_pct=r.avg_return_pct,
+    items: list[SignalTypeBarItem] = []
+    try:
+        from psycopg import connect
+        from tinvest_signal_engine.config import RuntimeSettings
+
+        settings = RuntimeSettings.from_env(service_name="delivery_worker")
+        conn = connect(
+            host=settings.postgres_host,
+            port=settings.postgres_port,
+            dbname=settings.postgres_database,
+            user=settings.postgres_username,
+            password=settings.postgres_password,
+            connect_timeout=4,
         )
-        for r in rows
-    ]
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT
+                      ms.signal_type,
+                      count(DISTINCT ms.signal_id) AS n_signals,
+                      avg(CASE WHEN so_best.best_bps > 0 THEN 100.0 ELSE 0.0 END) AS win_pct,
+                      avg(so_best.best_bps) / 100.0 AS avg_ret_pct
+                    FROM market_signals ms
+                    JOIN (
+                      SELECT signal_id, max(metric_value) AS best_bps
+                      FROM signal_outcomes
+                      WHERE status = 'ready'
+                        AND expectation_family = 'directional'
+                        AND metric_name = 'cost_adjusted_signed_return'
+                        AND metric_value IS NOT NULL
+                      GROUP BY signal_id
+                    ) so_best ON so_best.signal_id = ms.signal_id
+                    WHERE ms.detected_at >= now() - (%s * INTERVAL '1 day')
+                      AND NOT (ms.signal_type = ANY(%s))
+                    GROUP BY 1
+                    ORDER BY n_signals DESC
+                    LIMIT 12
+                    """,
+                    (win_days, sorted(INFORMATIONAL_SIGNAL_TYPES)),
+                )
+                for sig_type, n_sig, win_pct, avg_ret in cur.fetchall():
+                    st = str(sig_type)
+                    items.append(
+                        SignalTypeBarItem(
+                            signal_type=st,
+                            label_ru=signal_type_label_ru(st),
+                            count=int(n_sig),
+                            win_rate_pct=float(win_pct or 0.0),
+                            avg_return_pct=float(avg_ret or 0.0),
+                        )
+                    )
+        finally:
+            conn.close()
+    except Exception:
+        return None
+    if not items:
+        return None
+
     rc = build_redis_client()
     regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
     now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
@@ -1616,3 +1665,140 @@ def build_signal_types_card(*, days: int = 14) -> tuple[bytes, str, dict[str, ob
         parts.append(f"Лучший: {data.best_item.label_ru} ({data.best_item.win_rate_pct:.0f}% в плюс)")
     parts.append(f"Всего: {data.total_signals} оценок")
     return png, " · ".join(parts), None
+
+
+def _find_moex_entry(mapping: dict[str, Any], ticker: str) -> tuple[str, dict[str, Any] | None]:
+    clean = (ticker or "").upper().split("_")[0].strip()
+    if not clean or not isinstance(mapping, dict):
+        return "", None
+    for key, val in mapping.items():
+        if not isinstance(val, dict):
+            continue
+        k_up = str(key).upper()
+        if k_up == (ticker or "").upper() or k_up.split("_")[0] == clean:
+            return k_up.split("_")[0], val
+    return "", None
+
+
+def build_breadth_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build 1080x680 live MOEX market breadth & PDH/PDL PNG card from Redis (0 DB load)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_breadth_card_png
+    from tinvest_signal_engine.domain.chart_models import build_breadth_summary_data
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    prices = _load_dict(rc, "market:moex:prices")
+    levels = _load_dict(rc, "market:moex:levels")
+    regime = RedisMarketRegimeStore(rc).load_regime()
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    data = build_breadth_summary_data(
+        prices,
+        levels,
+        session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
+        updated_label=now_msk,
+    )
+    if data is None:
+        return None
+    png = render_breadth_card_png(data)
+    caption = (
+        f"<b>Ширина рынка MOEX</b> · {data.regime_label_ru} · "
+        f"A/D: {data.advancing}:{data.declining} · "
+        f"PDH: {data.above_pdh} / PDL: {data.below_pdl}"
+    )
+    return png, caption, None
+
+
+def build_atr_stop_plan_html(ticker: str, *, multiplier: float = 1.5) -> tuple[str, str]:
+    """Compute volatility-based ATR stop plan HTML for a MOEX ticker."""
+    from tinvest_signal_engine.domain.atr_stops import (
+        compute_atr_stop_plan,
+        format_atr_plan_html,
+    )
+
+    clean = (ticker or "").upper().split("_")[0].strip()
+    if not clean:
+        return "Укажите тикер MOEX. Пример: <code>/atr SBER 1.5</code>", ""
+    rc = build_redis_client()
+    if rc is None:
+        return "Redis временно недоступен — повторите через минуту.", ""
+    prices = _load_dict(rc, "market:moex:prices")
+    levels = _load_dict(rc, "market:moex:levels")
+    resolved_p, p_row = _find_moex_entry(prices, clean)
+    resolved_l, l_row = _find_moex_entry(levels, clean)
+    resolved = resolved_l or resolved_p or clean
+
+    last_price = 0.0
+    for src in (p_row, l_row):
+        if src and src.get("last") is not None:
+            try:
+                val = float(src["last"])
+                if val > 0:
+                    last_price = val
+                    break
+            except (TypeError, ValueError):
+                pass
+    if last_price <= 0:
+        return f"Не найдена актуальная цена для <code>{clean}</code>.", ""
+
+    ranges: list[float] = []
+    source_note = "по диапазону PDH–PDL вчера"
+    if l_row and l_row.get("pdh") is not None and l_row.get("pdl") is not None:
+        try:
+            r = float(l_row["pdh"]) - float(l_row["pdl"])
+            if r > 0:
+                ranges.append(r)
+        except (TypeError, ValueError):
+            pass
+
+    if not ranges:
+        return f"Нет данных о диапазоне (PDH/PDL) для <code>{resolved}</code>.", ""
+
+    try:
+        plan = compute_atr_stop_plan(
+            resolved,
+            last_price,
+            ranges,
+            multiplier=multiplier,
+            source_note=source_note,
+        )
+    except ValueError as exc:
+        return f"⚠️ {exc}", ""
+    return format_atr_plan_html(plan), resolved
+
+
+def build_pivot_levels_html(ticker: str) -> tuple[str, str]:
+    """Compute classic floor Pivot levels HTML for a MOEX ticker from Redis."""
+    from tinvest_signal_engine.domain.pivot_levels import (
+        compute_pivot_levels,
+        format_pivot_levels_html,
+    )
+
+    clean = (ticker or "").upper().split("_")[0].strip()
+    if not clean:
+        return "Укажите тикер MOEX. Пример: <code>/pivot SBER</code>", ""
+    rc = build_redis_client()
+    if rc is None:
+        return "Redis временно недоступен — повторите через минуту.", ""
+    prices = _load_dict(rc, "market:moex:prices")
+    levels = _load_dict(rc, "market:moex:levels")
+    resolved_p, p_row = _find_moex_entry(prices, clean)
+    resolved_l, l_row = _find_moex_entry(levels, clean)
+    if not l_row:
+        return f"Нет уровней PDH/PDL для <code>{clean}</code>.", ""
+    resolved = resolved_l or resolved_p or clean
+    try:
+        pdh = float(l_row["pdh"])
+        pdl = float(l_row["pdl"])
+        prev_close = float(l_row.get("prev_close") or l_row.get("last") or 0.0)
+        last_price = float((p_row or {}).get("last") or l_row.get("last") or prev_close)
+        res = compute_pivot_levels(
+            resolved,
+            pdh=pdh,
+            pdl=pdl,
+            prev_close=prev_close,
+            last_price=last_price,
+        )
+    except Exception as exc:
+        return f"⚠️ Не удалось рассчитать уровни для <code>{resolved}</code>: {exc}", ""
+    return format_pivot_levels_html(res), resolved

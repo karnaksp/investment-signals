@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tinvest_signal_engine.adapters.visual_cards import (
+    render_breadth_card_png,
     render_calendar_card_png,
     render_compare_chart_png,
     render_correlation_matrix_png,
@@ -28,6 +29,7 @@ from tinvest_signal_engine.domain.chart_models import (
     IntradayPoint,
     SignalTypeBarItem,
     WeekdayStatBucket,
+    build_breadth_summary_data,
     build_calendar_card_data,
     build_compare_chart_data,
     build_correlation_matrix,
@@ -367,3 +369,25 @@ def test_build_and_render_signal_types_png() -> None:
     png = render_signal_types_png(data)
     assert png.startswith(PNG_MAGIC) and len(png) > 5000
     assert build_signal_types_chart_data([]) is None
+
+
+def test_build_and_render_breadth_card_png() -> None:
+    prices = {
+        "SBER_TQBR": {"last": 270.0, "change_pct": 1.25},
+        "GAZP_TQBR": {"last": 130.0, "change_pct": -0.4},
+        "LKOH_TQBR": {"last": 7000.0, "change_pct": 0.02},
+        "VTBR_TQBR": {"last": 80.0, "change_pct": -1.5},
+        "YDEX_TQBR": {"last": 4000.0, "change_pct": 2.1},
+    }
+    levels = {
+        "SBER_TQBR": {"pdh": 268.0, "pdl": 262.0, "last": 270.0},
+        "GAZP_TQBR": {"pdh": 132.0, "pdl": 128.0, "last": 130.0},
+        "VTBR_TQBR": {"pdh": 84.0, "pdl": 81.0, "last": 80.0},
+    }
+    data = build_breadth_summary_data(prices, levels, session_label="MAIN_SESSION", updated_label="16:15 МСК")
+    assert data is not None and data.total == 5
+    assert data.advancing == 2 and data.declining == 2 and data.unchanged == 1
+    assert data.above_pdh == 1 and data.inside_range == 1 and data.below_pdl == 1
+    png = render_breadth_card_png(data)
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert build_breadth_summary_data({}, {}) is None

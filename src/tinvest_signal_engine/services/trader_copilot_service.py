@@ -821,9 +821,10 @@ def _handle_callback_query(
                     text=st_txt, reply_markup=build_secondary_menu_keyboard(),
                 )
             return
-        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "corr", "recap", "week", "parity", "events", "topspreads", "hours", "weekdays"}:
+        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "breadth", "corr", "recap", "week", "parity", "events", "topspreads", "hours", "weekdays", "types"}:
             from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
             from tinvest_signal_engine.services.visual_card_service import (
+                build_breadth_card,
                 build_calendar_card,
                 build_correlation_matrix_card,
                 build_heatmap_card,
@@ -833,6 +834,7 @@ def _handle_callback_query(
                 build_parity_chart_card,
                 build_recap_card,
                 build_sector_bars_card,
+                build_signal_types_card,
                 build_top_spreads_card,
                 build_weekday_stats_card,
                 build_weekly_scorecard_card,
@@ -841,6 +843,10 @@ def _handle_callback_query(
             answer_callback_query(client, token, cb_id, text="Строю карточку…")
             if target == "heatmap":
                 card = build_heatmap_card()
+            elif target == "breadth":
+                card = build_breadth_card()
+            elif target == "types":
+                card = build_signal_types_card(days=14)
             elif target == "events":
                 card = build_calendar_card()
             elif target == "topspreads":
@@ -1381,9 +1387,10 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
+                            build_breadth_card,
                             build_calendar_card,
                             build_compare_chart_card,
                             build_correlation_matrix_card,
@@ -1404,7 +1411,9 @@ def run_telegram_listener(
                         )
 
                         card = None
-                        if zero_token_cmd == "/types":
+                        if zero_token_cmd == "/breadth":
+                            card = build_breadth_card()
+                        elif zero_token_cmd == "/types":
                             t_toks = text.split()[1:]
                             t_days = 14
                             if t_toks:
@@ -1598,6 +1607,62 @@ def run_telegram_listener(
                             f"https://api.telegram.org/bot{token}/sendMessage",
                             ck_payload,
                         )
+                        continue
+
+                    if zero_token_cmd == "/atr":
+                        from tinvest_signal_engine.domain.atr_stops import format_atr_usage_html
+                        from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
+                        from tinvest_signal_engine.services.visual_card_service import build_atr_stop_plan_html
+
+                        atr_tokens = text.split()[1:]
+                        if not atr_tokens:
+                            atr_html, atr_resolved = format_atr_usage_html(), ""
+                        else:
+                            atr_mult = 1.5
+                            if len(atr_tokens) >= 2:
+                                try:
+                                    atr_mult = float(atr_tokens[1].replace(",", ".").replace("x", "").replace("×", ""))
+                                except ValueError:
+                                    atr_mult = 1.5
+                            atr_html, atr_resolved = build_atr_stop_plan_html(atr_tokens[0], multiplier=atr_mult)
+                        atr_payload: dict[str, Any] = {
+                            "chat_id": chat_id,
+                            "text": atr_html,
+                            "parse_mode": "HTML",
+                            "disable_web_page_preview": True,
+                            "reply_to_message_id": msg_id,
+                            **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                        }
+                        if atr_resolved:
+                            atr_kb = build_signal_action_keyboard(atr_resolved)
+                            if atr_kb is not None:
+                                atr_payload["reply_markup"] = atr_kb
+                        send_command_reply(client, f"https://api.telegram.org/bot{token}/sendMessage", atr_payload)
+                        continue
+
+                    if zero_token_cmd == "/pivot":
+                        from tinvest_signal_engine.domain.pivot_levels import format_pivot_usage_html
+                        from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
+                        from tinvest_signal_engine.services.visual_card_service import build_pivot_levels_html
+
+                        pv_tokens = text.split()[1:]
+                        if not pv_tokens:
+                            pv_html, pv_resolved = format_pivot_usage_html(), ""
+                        else:
+                            pv_html, pv_resolved = build_pivot_levels_html(pv_tokens[0])
+                        pv_payload: dict[str, Any] = {
+                            "chat_id": chat_id,
+                            "text": pv_html,
+                            "parse_mode": "HTML",
+                            "disable_web_page_preview": True,
+                            "reply_to_message_id": msg_id,
+                            **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                        }
+                        if pv_resolved:
+                            pv_kb = build_signal_action_keyboard(pv_resolved)
+                            if pv_kb is not None:
+                                pv_payload["reply_markup"] = pv_kb
+                        send_command_reply(client, f"https://api.telegram.org/bot{token}/sendMessage", pv_payload)
                         continue
 
                     if zero_token_cmd == "/snap":

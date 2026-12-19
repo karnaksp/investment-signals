@@ -1833,12 +1833,24 @@ def render_signal_types_png(data) -> bytes:
     _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
     draw = ImageDraw.Draw(img)
 
-    track_x0, track_x1 = 414, 814
+    track_x0, track_x1 = 444, 814
     track_w = track_x1 - track_x0
     bar_h = 24
     x_50 = track_x0 + int(track_w * 0.5)
 
-    # Vertical dashed 50% benchmark across all rows
+    # First pass: row dividers, labels, and light tracks
+    for i, it in enumerate(items):
+        ry_mid = cy0 + 44 + i * row_h + row_h // 2
+        by0 = ry_mid - bar_h // 2
+        by1 = by0 + bar_h
+        if i > 0:
+            draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(241, 245, 249, 255), width=1)
+        short_lbl = _clamp_text(draw, it.label_ru, f_lbl, 356.0)
+        draw.text((cx0 + 32, ry_mid - 20), short_lbl, font=f_lbl, fill=_INK)
+        draw.text((cx0 + 32, ry_mid + 4), f"n={it.count}", font=f_cnt, fill=_SUBTLE)
+        draw.rounded_rectangle([track_x0, by0, track_x1, by1], radius=8, fill=(241, 245, 249, 255))
+
+    # Vertical dashed 50% benchmark drawn behind colored fill bars
     guide_y0 = cy0 + 28
     guide_y1 = cy1 - 24
     for dy in range(guide_y0, guide_y1, 14):
@@ -1847,24 +1859,12 @@ def render_signal_types_png(data) -> bytes:
     lw50 = draw.textlength(lbl50, font=f_cnt)
     draw.text((x_50 - lw50 / 2, cy0 + 10), lbl50, font=f_cnt, fill=_SUBTLE)
 
+    # Second pass: solid fill bars and right-side metrics on top
     for i, it in enumerate(items):
         ry_mid = cy0 + 44 + i * row_h + row_h // 2
         by0 = ry_mid - bar_h // 2
         by1 = by0 + bar_h
 
-        # Subtle row divider except first row
-        if i > 0:
-            draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(241, 245, 249, 255), width=1)
-
-        # Left label + sample count
-        short_lbl = _clamp_text(draw, it.label_ru, f_lbl, 318.0)
-        draw.text((cx0 + 32, ry_mid - 20), short_lbl, font=f_lbl, fill=_INK)
-        draw.text((cx0 + 32, ry_mid + 4), f"n={it.count}", font=f_cnt, fill=_SUBTLE)
-
-        # Track
-        draw.rounded_rectangle([track_x0, by0, track_x1, by1], radius=8, fill=(241, 245, 249, 255))
-
-        # Colored fill bar
         wr = max(0.0, min(100.0, float(it.win_rate_pct)))
         if wr >= 55.0:
             col = (5, 150, 105, 255)
@@ -1883,7 +1883,6 @@ def render_signal_types_png(data) -> bytes:
         if fill_w > 0:
             draw.rounded_rectangle([track_x0, by0, track_x0 + fill_w, by1], radius=8, fill=col)
 
-        # Right metrics
         draw.text((834, ry_mid - 20), f"{it.win_rate_pct:.0f}% в плюс", font=f_pct, fill=tcol)
         rcol = (*_GREEN_DARK, 255) if it.avg_return_pct > 0 else ((*_RED_DARK, 255) if it.avg_return_pct < 0 else _MUTED)
         draw.text((834, ry_mid + 4), f"ср. {it.avg_return_pct:+.2f}%", font=f_ret, fill=rcol)
@@ -1913,5 +1912,153 @@ def render_signal_types_png(data) -> bytes:
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
         d.text((kx + 24, ky0 + 48), _clamp_text(d, kval, f_kpi_val, kw - 48), font=f_kpi_val, fill=vcol)
         d.text((kx + 24, ky0 + 82), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)
+
+
+def _draw_segmented_bar(
+    draw,
+    x0: int,
+    y0: int,
+    x1: int,
+    y1: int,
+    segments: list[tuple[float, tuple[int, int, int, int]]],
+) -> None:
+    """Draw a clean rounded horizontal 3-segment bar skipping zero-value segments."""
+    non_zero = [(val, col) for val, col in segments if val > 0]
+    if not non_zero:
+        draw.rounded_rectangle([x0, y0, x1, y1], radius=12, fill=(226, 232, 240, 255))
+        return
+    total_w = x1 - x0
+    total_v = sum(val for val, _ in non_zero)
+    gap = 3 if len(non_zero) > 1 else 0
+    usable_w = max(1, total_w - gap * (len(non_zero) - 1))
+    cur_x = float(x0)
+    for idx, (val, col) in enumerate(non_zero):
+        is_last = idx == len(non_zero) - 1
+        seg_w = (x1 - cur_x) if is_last else max(6.0, usable_w * (val / total_v))
+        sx0 = int(round(cur_x))
+        sx1 = x1 if is_last else min(x1, int(round(cur_x + seg_w)))
+        if sx1 > sx0:
+            draw.rounded_rectangle([sx0, y0, sx1, y1], radius=10, fill=col)
+        cur_x += seg_w + gap
+
+
+def render_breadth_card_png(data) -> bytes:
+    """Render clean light fintech 1080x680 MOEX market breadth & PDH/PDL card."""
+    from PIL import Image, ImageDraw
+
+    w, h = 1080, 680
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(38, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_sec = _load_font(21, bold=True)
+    f_sec_r = _load_font(19, bold=True)
+    f_leg = _load_font(18, bold=True)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(28, bold=True)
+    f_kpi_sub = _load_font(17)
+
+    draw.text((40, 32), "Ширина рынка MOEX", font=f_title, fill=_INK)
+    badge_txt = data.updated_label or format_session_phase_ru(data.session_label)
+    pw = draw.textlength(badge_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+
+    phase_ru = format_session_phase_ru(data.session_label)
+    draw.text(
+        (40, 86),
+        f"{data.total} инструментов · {data.regime_label_ru} · {phase_ru}",
+        font=f_sub,
+        fill=_MUTED,
+    )
+
+    cx0, cy0, cx1, cy1 = 40, 130, w - 40, 514
+    _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
+    draw = ImageDraw.Draw(img)
+
+    bx0, bx1 = 76, 1004
+    em = (5, 150, 105, 255)
+    bl = (37, 99, 235, 255)
+    sl = (203, 213, 225, 255)
+    rd = (220, 38, 38, 255)
+
+    # Section 1: Advance / Flat / Decline
+    draw.text((bx0, 166), "Рост / Боковик / Падение", font=f_sec, fill=_INK)
+    ad_txt = f"A/D: {data.advancing} : {data.declining}"
+    ad_w = draw.textlength(ad_txt, font=f_sec_r)
+    draw.text((bx1 - ad_w, 168), ad_txt, font=f_sec_r, fill=_MUTED)
+
+    _draw_segmented_bar(
+        draw, bx0, 208, bx1, 248,
+        [(float(data.advancing), em), (float(data.unchanged), sl), (float(data.declining), rd)],
+    )
+
+    leg1 = (
+        (em, f"Рост: {data.advancing} ({data.adv_pct:.0f}%)", (*_GREEN_DARK, 255)),
+        (sl, f"Боковик: {data.unchanged} ({data.flat_pct:.0f}%)", _MUTED),
+        (rd, f"Падение: {data.declining} ({data.dec_pct:.0f}%)", (*_RED_DARK, 255)),
+    )
+    for idx, (dot_c, txt, txt_c) in enumerate(leg1):
+        lx = bx0 + idx * 316
+        draw.ellipse([lx, 272, lx + 14, 286], fill=dot_c)
+        draw.text((lx + 22, 267), txt, font=f_leg, fill=txt_c)
+
+    # Divider
+    draw.line([(bx0, 322), (bx1, 322)], fill=(226, 232, 240, 255), width=2)
+
+    # Section 2: PDH / Inside / PDL
+    draw.text((bx0, 348), "Позиция к уровням вчера (PDH / PDL)", font=f_sec, fill=_INK)
+    lv_txt = f"{data.levels_total} бумаг"
+    lv_w = draw.textlength(lv_txt, font=f_sec_r)
+    draw.text((bx1 - lv_w, 350), lv_txt, font=f_sec_r, fill=_MUTED)
+
+    _draw_segmented_bar(
+        draw, bx0, 390, bx1, 430,
+        [(float(data.above_pdh), em), (float(data.inside_range), bl), (float(data.below_pdl), rd)],
+    )
+
+    lv_tot = max(1, data.levels_total)
+    leg2 = (
+        (em, f"Выше PDH: {data.above_pdh} ({data.above_pdh / lv_tot * 100.0:.0f}%)", (*_GREEN_DARK, 255)),
+        (bl, f"В диапазоне: {data.inside_range} ({data.inside_range / lv_tot * 100.0:.0f}%)", (29, 78, 216, 255)),
+        (rd, f"Ниже PDL: {data.below_pdl} ({data.below_pdl / lv_tot * 100.0:.0f}%)", (*_RED_DARK, 255)),
+    )
+    for idx, (dot_c, txt, txt_c) in enumerate(leg2):
+        lx = bx0 + idx * 316
+        draw.ellipse([lx, 454, lx + 14, 468], fill=dot_c)
+        draw.text((lx + 22, 449), txt, font=f_leg, fill=txt_c)
+
+    # Bottom 2 KPI cards
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    ky0, ky1 = 536, 650
+    med_col = (*_GREEN_DARK, 255) if data.median_change_pct > 0 else ((*_RED_DARK, 255) if data.median_change_pct < 0 else _INK)
+    kpis = (
+        (
+            "Медиана и среднее MOEX",
+            f"Медиана {data.median_change_pct:+.2f}%",
+            f"Среднее {data.mean_change_pct:+.2f}% по {data.total} бумагам",
+            med_col,
+        ),
+        (
+            "Сильные движения (±1%)",
+            f"↑ {data.strong_up_count}   /   ↓ {data.strong_down_count}",
+            f"Пробой PDH: {data.above_pdh} · Пробой PDL: {data.below_pdl}",
+            _INK,
+        ),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 82), ksub, font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)

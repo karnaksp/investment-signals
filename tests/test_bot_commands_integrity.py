@@ -5,6 +5,11 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import re
 
+from tinvest_signal_engine.domain.atr_stops import (
+    compute_atr_stop_plan,
+    format_atr_plan_html,
+    format_atr_usage_html,
+)
 from tinvest_signal_engine.domain.bond_calculator import (
     compute_bond_yield,
     format_bond_usage_html,
@@ -50,6 +55,11 @@ from tinvest_signal_engine.domain.moex_schedule import (
 from tinvest_signal_engine.domain.personal_digest import (
     PersonalDigestData,
     format_personal_digest_html,
+)
+from tinvest_signal_engine.domain.pivot_levels import (
+    compute_pivot_levels,
+    format_pivot_levels_html,
+    format_pivot_usage_html,
 )
 from tinvest_signal_engine.domain.portfolio_stress import (
     StressPositionInput,
@@ -278,6 +288,10 @@ def test_zero_token_html_formatters_are_balanced() -> None:
         "tax_full": format_ru_tax_html(compute_ru_investment_tax(3_400_000.0, loss_offset_rub=500_000.0)),
         "bond_usage": format_bond_usage_html(),
         "bond_full": format_bond_yield_html(compute_bond_yield(72.5, 75.0, 5.0)),
+        "atr_usage": format_atr_usage_html(),
+        "atr_full": format_atr_plan_html(compute_atr_stop_plan("SBER", 270.0, [5.0], multiplier=1.5)),
+        "pivot_usage": format_pivot_usage_html(),
+        "pivot_full": format_pivot_levels_html(compute_pivot_levels("SBER", pdh=280.0, pdl=260.0, prev_close=270.0, last_price=272.0)),
     }
     for name, body in samples.items():
         _assert_balanced_telegram_html(body, name)
