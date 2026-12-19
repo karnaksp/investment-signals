@@ -187,3 +187,16 @@ def test_optional_new_metadata_does_not_change_existing_commodity_event_bodies()
     from tinvest_signal_engine.application.asset_positions import build_asset_position_reports
     payload = asset_report_payload(build_asset_position_reports(_comparison(), _context())[0])
     assert all("comparison_method" not in s and "reported_gross_open_positions" not in s for s in payload["sections"])
+
+
+def test_stage235_catalog_connect_timeout_returns_unavailable_batch(tmp_path):
+    def fail_timeout(_request):
+        raise httpx.ConnectTimeout("handshake timed out")
+
+    source = MoexRublePositionSource(cache_dir=tmp_path, client=httpx.Client(transport=httpx.MockTransport(fail_timeout)))
+    try:
+        batch = source.load(as_of=NOW)
+    finally:
+        source.close()
+    assert batch.reports == ()
+    assert batch.unavailable_pairs == ("usd_rub", "cny_rub", "eur_rub")

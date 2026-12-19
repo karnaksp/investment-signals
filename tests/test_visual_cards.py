@@ -1642,3 +1642,26 @@ def test_stage231_obs_swr_cache_behavior(monkeypatch) -> None:
     out_stale = vcs._load_channel_perf_observations(days=14)
     assert len(out_stale) == 1 and out_stale[0].ticker == "SBER"
     assert scheduled == [14]
+
+
+def test_stage235_moex_calendar_circuit_breaker_stops_after_first_timeout() -> None:
+    from datetime import datetime, timezone
+    import httpx
+    from tinvest_signal_engine.adapters.moex_calendar import MoexCalendarAdapter
+
+    calls = 0
+
+    def _timeout(_req):
+        nonlocal calls
+        calls += 1
+        raise httpx.ConnectTimeout("timed out")
+
+    client = httpx.Client(transport=httpx.MockTransport(_timeout))
+    cal = MoexCalendarAdapter(tracked_tickers=("SBER", "GAZP", "LKOH", "ROSN"), client=client)
+    try:
+        evs = cal.fetch_events(at=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc))
+    finally:
+        cal.close()
+        client.close()
+    assert calls == 1
+    assert len(evs) >= 4

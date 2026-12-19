@@ -168,9 +168,13 @@ class MoexRublePositionSource:
 
     def load(self, *, as_of: datetime) -> RublePositionBatch:
         if as_of.utcoffset() is None: raise ValueError("ruble timestamp must be aware")
-        catalog = self._get(CATALOG_URL, params={"iss.meta": "off", "iss.only": "securities",
-                                               "securities.columns": "SECID,ASSETCODE,LASTTRADEDATE"})
-        fronts = select_front_contracts(catalog, today=as_of.astimezone(ZoneInfo("Europe/Moscow")).date())
+        try:
+            catalog = self._get(CATALOG_URL, params={"iss.meta": "off", "iss.only": "securities",
+                                                   "securities.columns": "SECID,ASSETCODE,LASTTRADEDATE"})
+            fronts = select_front_contracts(catalog, today=as_of.astimezone(ZoneInfo("Europe/Moscow")).date())
+        except (httpx.HTTPError, OSError, ValueError, KeyError) as error:
+            logger.warning("MOEX ruble catalog unavailable (%s)", type(error).__name__)
+            return RublePositionBatch((), tuple(p[0] for p in PAIRS))
         reports, unavailable = [], []
         for commodity, asset, _, perpetual, perpetual_asset in PAIRS:
             try:

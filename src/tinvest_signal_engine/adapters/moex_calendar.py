@@ -200,7 +200,10 @@ class MoexCalendarAdapter(MoexCalendarProviderPort):
                                 importance="HIGH",
                             )
                         )
+            except (httpx.ConnectTimeout, httpx.ConnectError) as exc:
+                logger.debug("MOEX ISS unreachable (%s); skipping remaining dividend lookups", type(exc).__name__)
+                break
             except Exception as exc:
                 logger.debug("MOEX dividend fetch skipped for %s: %s", ticker, exc)
-                break  # Avoid stalling on unreachable endpoint
+                continue
         return found

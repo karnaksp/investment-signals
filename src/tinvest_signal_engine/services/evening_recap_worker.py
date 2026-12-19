@@ -93,11 +93,33 @@ def build_evening_recap_payload(
         lines.append(f"• Сигналов за день: <code>{delivered_today}</code>")
 
     key_lvls = []
+    month_order = {"F": 1, "G": 2, "H": 3, "J": 4, "K": 5, "M": 6, "N": 7, "Q": 8, "U": 9, "V": 10, "X": 11, "Z": 12}
+
+    def _fmt_lvl(v: float) -> str:
+        return f"{v:.1f}" if abs(v) >= 1000 else f"{v:.2f}"
+
+    def _expiry_key(k: str) -> tuple[int, int, str]:
+        sym = k.split("_")[0].upper()
+        if len(sym) >= 4 and sym[-1].isdigit() and sym[-2] in month_order:
+            return (int(sym[-1]), month_order[sym[-2]], sym)
+        return (9, 99, sym)
+
     for prefix in ("MX", "SI", "GD", "SBER"):
-        match = next((k for k in sorted(levels) if k.startswith(prefix)), None)
-        if match and levels[match].get("pdh") and levels[match].get("pdl"):
+        matches = [
+            k for k in levels
+            if k.upper().startswith(prefix)
+            and levels[k].get("pdh")
+            and levels[k].get("pdl")
+            and (prefix == "SBER" or "_SPBFUT" in k.upper())
+        ]
+        if not matches and prefix != "SBER":
+            matches = [k for k in levels if k.upper().startswith(prefix) and levels[k].get("pdh") and levels[k].get("pdl")]
+        if matches:
+            match = min(matches, key=_expiry_key) if prefix != "SBER" else sorted(matches)[0]
             t = match.split("_")[0]
-            key_lvls.append(f"{t} [{levels[match]['pdl']:g}–{levels[match]['pdh']:g}]")
+            pdl = float(levels[match]["pdl"])
+            pdh = float(levels[match]["pdh"])
+            key_lvls.append(f"{t} [{_fmt_lvl(pdl)}–{_fmt_lvl(pdh)}]")
     if key_lvls:
         lines.append("• Уровни на вечерку: " + " · ".join(key_lvls[:4]))
 
@@ -120,8 +142,11 @@ def run_evening_recap(*, send: bool = True) -> str:
     news_titles: list[str] = []
     paper_leader = ""
     if rc is not None:
-        clusters = RedisNewsHubStore(rc).recent_clusters(limit=10, min_impact=65)
-        news_titles = [c.title for c in clusters[:2]]
+        from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
+
+        clusters = RedisNewsHubStore(rc).recent_clusters(limit=30, min_impact=55)
+        ranked_clusters = sorted(clusters, key=_news_relevance_score, reverse=True)
+        news_titles = [c.title for c in ranked_clusters[:2]]
         accs = RedisPaperTradingStore(rc).load_all()
         if accs and prices:
             best = max(accs.values(), key=lambda a: a.equity_rub(prices))

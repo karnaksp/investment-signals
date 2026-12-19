@@ -33,3 +33,22 @@ def test_build_evening_recap_payload_and_dagster_schedule() -> None:
     sched_names = {s.name for s in (defs.schedules or ())}
     assert "evening_recap" in sched_names
     assert len(sched_names) == 11
+
+
+def test_stage236_evening_recap_matches_mixed_case_front_month_si() -> None:
+    prices = {"SBER_TQBR": {"last": 270.0, "change_pct": 0.5}}
+    levels = {
+        "SiM7_SPBFUT": {"pdh": 89000.0, "pdl": 88000.0},
+        "SiH7_SPBFUT": {"pdh": 85233.0, "pdl": 84381.0},
+        "SBER_TQBR": {"pdh": 274.69, "pdl": 270.0},
+    }
+    _png, caption = build_evening_recap_payload(
+        prices=prices,
+        levels=levels,
+        news_titles=[],
+        delivered_today=3,
+        date_label="19.12.2026",
+    )
+    assert "SiH7 [84381.0–85233.0]" in caption
+    assert "SiM7" not in caption
+    assert "SBER [270.00–274.69]" in caption
