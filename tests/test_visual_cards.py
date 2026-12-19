@@ -5,6 +5,7 @@ from __future__ import annotations
 from tinvest_signal_engine.adapters.visual_cards import (
     render_breadth_card_png,
     render_calendar_card_png,
+    render_futures_curve_png,
     render_compare_chart_png,
     render_correlation_matrix_png,
     render_equity_curve_png,
@@ -391,3 +392,26 @@ def test_build_and_render_breadth_card_png() -> None:
     png = render_breadth_card_png(data)
     assert png.startswith(PNG_MAGIC) and len(png) > 5000
     assert build_breadth_summary_data({}, {}) is None
+
+
+def test_render_futures_curve_png() -> None:
+    from datetime import date
+    from tinvest_signal_engine.domain.futures_curve_view import build_futures_curves
+
+    curves = build_futures_curves(
+        {
+            "CRH7_SPBFUT": {"last": 12.66},
+            "CRM7_SPBFUT": {"last": 12.87},
+            "CRU7_SPBFUT": {"last": 13.08},
+            "BMF7_SPBFUT": {"last": 90.53},
+            "BMG7_SPBFUT": {"last": 88.38},
+            "BMH7_SPBFUT": {"last": 86.36},
+        },
+        today=date(2026, 12, 19),
+        session_label="MAIN_SESSION",
+        updated_label="16:20 МСК",
+    )
+    assert len(curves) == 2
+    for c in curves:
+        png = render_futures_curve_png(c)
+        assert png.startswith(PNG_MAGIC) and len(png) > 5000

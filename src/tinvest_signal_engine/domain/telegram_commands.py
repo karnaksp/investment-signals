@@ -16,8 +16,8 @@ from tinvest_signal_engine.domain.market_regime import (
 
 ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
     {
-        "/menu", "/market", "/metals", "/rub", "/levels", "/calendar",
-        "/chart", "/compare", "/spread", "/topspreads", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/events", "/pulse", "/mood", "/basis", "/pairs", "/movers", "/vol", "/divergence",
+        "/menu", "/market", "/metals", "/rub", "/fx", "/levels", "/calendar",
+        "/chart", "/compare", "/spread", "/topspreads", "/curve", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/events", "/pulse", "/mood", "/basis", "/pairs", "/movers", "/vol", "/divergence",
         "/news", "/glossary", "/session", "/digest", "/breakouts",
         "/watch", "/pos", "/risk", "/riskcalc", "/rr", "/atr", "/pivot", "/kelly", "/compound", "/fee", "/avg", "/pnl", "/div", "/margin", "/tax", "/bond", "/cbr", "/check", "/stress", "/alert", "/note", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/types", "/hours", "/weekdays", "/toptickers", "/exp", "/snap",
         "/paper", "/bet", "/rating", "/whatif", "/quiz",
@@ -45,6 +45,7 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("pulse", "Пульс рынка и индекс настроения (0-100)"),
     ("news", "Свежие финансовые новости РФ (/news SBER)"),
     ("basis", "Базис вечных и срочных фьючерсов MOEX"),
+    ("curve", "Кривая фьючерсов FORTS: контанго, бэквордация и carry"),
     ("pairs", "Спреды обычка/преф (SBER, TATN, SNGS)"),
     ("alert", "Ценовые и уровневые алерты (/alert SBER > 305)"),
     ("journal", "Дневник закрытых сделок и статистика"),
@@ -71,6 +72,7 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("divergence", "Радар расхождений Global/MOEX, рубль/экспортёры и обычка/преф"),
     ("digest", "Личный сводный брифинг: рынок, позиции, ближайшие алерты и новости"),
     ("rub", "Валютный контур, рубль и календарь ЦБ"),
+    ("fx", "Валютный паритет РФ: Si vs CR×CNY vs GL/Gold"),
     ("levels", "Ключевые уровни PDH/PDL и текущие цены"),
     ("calendar", "Календарь MOEX и макро РФ на 7 дней"),
     ("events", "Визуальный календарь MOEX, ЦБ и макро РФ на 7 дней"),
@@ -245,7 +247,7 @@ def format_help_command_html(bot_username: str) -> str:
         "• <code>/pulse</code> · <code>/mood</code> — индекс настроения MOEX (0–100)\n"
         "• <code>/chart SBER 1d</code> · <code>/compare SBER GAZP</code> · <code>/spread SBER SBERP</code> · <code>/topspreads</code> · <code>/corr</code> — графики и спреды\n"
         "• <code>/heatmap</code> · <code>/sectors</code> · <code>/leaders</code> · <code>/breadth</code> · <code>/movers</code> — карта, секторы, лидеры, ширина, импульсы\n"
-        "• <code>/metals</code> · <code>/parity</code> · <code>/rub</code> · <code>/basis</code> · <code>/pairs</code> · <code>/divergence</code> — сырьё, рубль, базис и расхождения\n"
+        "• <code>/metals</code> · <code>/parity</code> · <code>/rub</code> · <code>/fx</code> · <code>/basis</code> · <code>/curve</code> · <code>/pairs</code> · <code>/divergence</code> — сырьё, FX, кривые, базис\n"
         "• <code>/levels</code> · <code>/vol</code> · <code>/breakouts</code> · <code>/snap SBER</code> — уровни, пробои, досье тикера\n"
         "• <code>/news SBER</code> · <code>/calendar</code> · <code>/events</code> · <code>/glossary</code> — новости, календарь, словарь\n\n"
         "<b>Сигналы и статистика</b>\n"

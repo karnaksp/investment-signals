@@ -1094,6 +1094,15 @@ def build_personal_digest_html() -> str:
         (c.sentiment, c.title)
         for c in sorted(clusters, key=lambda x: x.impact_score, reverse=True)[:2]
     )
+    from tinvest_signal_engine.domain.chart_models import build_breadth_summary_data
+
+    br = build_breadth_summary_data(prices, levels)
+    br_line = (
+        f"A/D {br.advancing}:{br.declining} · медиана {br.median_change_pct:+.2f}% · "
+        f"{br.regime_label_ru} (PDH: {br.above_pdh} / PDL: {br.below_pdl})"
+        if br is not None
+        else ""
+    )
     data = PersonalDigestData(
         clock_str=clock.now_msk_str,
         session_phase_ru=clock.tqbr_status,
@@ -1105,6 +1114,7 @@ def build_personal_digest_html() -> str:
         nearest_alerts=compute_nearest_alerts(alerts, prices, levels, limit=3),
         top_news=top_news,
         anti_tilt_warning=detect_anti_tilt_warning(journal),
+        breadth_line=br_line,
     )
     return format_personal_digest_html(data)
 
@@ -1802,3 +1812,58 @@ def build_pivot_levels_html(ticker: str) -> tuple[str, str]:
     except Exception as exc:
         return f"⚠️ Не удалось рассчитать уровни для <code>{resolved}</code>: {exc}", ""
     return format_pivot_levels_html(res), resolved
+
+
+def build_futures_curves_overview_html() -> str:
+    """Build instant HTML overview of all live MOEX FORTS term-structure curves."""
+    from tinvest_signal_engine.domain.futures_curve_view import (
+        build_futures_curves,
+        format_futures_curves_overview_html,
+    )
+
+    rc = build_redis_client()
+    if rc is None:
+        return "Redis временно недоступен — повторите через минуту."
+    prices = _load_dict(rc, "market:moex:prices")
+    regime = RedisMarketRegimeStore(rc).load_regime()
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    curves = build_futures_curves(
+        prices,
+        session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
+        updated_label=now_msk,
+    )
+    return format_futures_curves_overview_html(curves)
+
+
+def build_futures_curve_card(root: str) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build 1080x680 light fintech PNG curve card for /curve <ROOT>."""
+    from tinvest_signal_engine.adapters.visual_cards import render_futures_curve_png
+    from tinvest_signal_engine.domain.futures_curve_view import (
+        build_futures_curves,
+        normalize_curve_root,
+    )
+
+    target_root = normalize_curve_root(root)
+    if not target_root:
+        return None
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    prices = _load_dict(rc, "market:moex:prices")
+    regime = RedisMarketRegimeStore(rc).load_regime()
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    curves = build_futures_curves(
+        prices,
+        session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
+        updated_label=now_msk,
+    )
+    match = next((c for c in curves if c.root == target_root), None)
+    if match is None:
+        return None
+    png = render_futures_curve_png(match)
+    caption = (
+        f"<b>Кривая {match.title_ru}</b> · {match.structure_label_ru} · "
+        f"{match.points[0].contract}→{match.points[-1].contract}: {match.total_curve_pct:+.2f}% · "
+        f"carry {match.implied_annual_carry_pct:+.1f}%/год"
+    )
+    return png, caption, None

@@ -39,7 +39,15 @@ from tinvest_signal_engine.domain.divergence_radar import (
     format_divergence_radar_html,
     scan_market_divergences,
 )
+from tinvest_signal_engine.domain.futures_curve_view import (
+    build_futures_curves,
+    format_futures_curves_overview_html,
+)
 from tinvest_signal_engine.domain.futures_expiration import format_futures_expiration_html
+from tinvest_signal_engine.domain.fx_contour import (
+    compute_fx_contour_snapshot,
+    format_fx_contour_html,
+)
 from tinvest_signal_engine.domain.kelly_calculator import (
     compute_kelly,
     format_kelly_html,
@@ -304,6 +312,8 @@ def test_zero_token_html_formatters_are_balanced() -> None:
         "cbr_usage": format_cbr_usage_html(),
         "cbr_full": format_cbr_benchmark_html(compute_cbr_benchmark(16.0, target_yield_pct=24.0)),
         "breakouts_empty": format_breakout_radar_html(scan_pdh_pdl_breakouts({}, {})),
+        "curves_empty": format_futures_curves_overview_html(build_futures_curves({})),
+        "fx_empty": format_fx_contour_html(compute_fx_contour_snapshot({}, [])),
     }
     for name, body in samples.items():
         _assert_balanced_telegram_html(body, name)

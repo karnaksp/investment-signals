@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import html
 from typing import Sequence
 
+from tinvest_signal_engine.domain.pivot_levels import compute_pivot_levels
 from tinvest_signal_engine.domain.recent_signals_view import (
     RecentDeliveredSignal,
     signal_type_label_ru,
@@ -66,6 +67,30 @@ def format_ticker_snapshot_html(data: TickerSnapshotData) -> str:
         lines.append(
             f"• <b>PDL–PDH:</b> <code>{data.pdl:g}–{data.pdh:g}</code> (размах {rng_pct:.2f}%) · {pos_txt}"
         )
+        try:
+            pv = compute_pivot_levels(
+                data.ticker,
+                pdh=data.pdh,
+                pdl=data.pdl,
+                prev_close=base_px,
+                last_price=data.last_price,
+            )
+            def _fp(v: float) -> str:
+                return f"{v:,.2f}".replace(",", " ") if v >= 100 else f"{v:.4f}".rstrip("0").rstrip(".")
+
+            atr_stop = (data.pdh - data.pdl) * 1.5
+            atr_pct = (atr_stop / data.last_price) * 100.0 if data.last_price > 0 else 0.0
+            tkr_esc = html.escape(data.ticker)
+            lines.append(
+                f"• <b>Пивот:</b> <code>P {_fp(pv.pivot)}</code> · "
+                f"<code>S1 {_fp(pv.s1)}</code> / <code>R1 {_fp(pv.r1)}</code> ({html.escape(pv.zone_label_ru)})"
+            )
+            lines.append(
+                f"• <b>ATR-стоп (1.5×):</b> <code>±{_fp(atr_stop)}</code> ({atr_pct:.2f}%) · "
+                f"<code>/atr {tkr_esc}</code> · <code>/pivot {tkr_esc}</code>"
+            )
+        except ValueError:
+            pass
 
     personal: list[str] = []
     if data.in_watchlist:

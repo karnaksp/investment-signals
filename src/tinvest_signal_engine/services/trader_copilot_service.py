@@ -319,6 +319,13 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
         )
 
         return format_volatility_scan_html(scan_moex_volatility(moex_prices, moex_levels))
+    if command == "/fx":
+        from tinvest_signal_engine.domain.fx_contour import (
+            compute_fx_contour_snapshot,
+            format_fx_contour_html,
+        )
+
+        return format_fx_contour_html(compute_fx_contour_snapshot(moex_prices, quotes))
     if command == "/cbr":
         from tinvest_signal_engine.domain.cbr_benchmark import (
             DEFAULT_CBR_KEY_RATE_PCT,
@@ -1735,6 +1742,57 @@ def run_telegram_listener(
                             f"https://api.telegram.org/bot{token}/sendMessage",
                             sn_payload,
                         )
+                        continue
+
+                    if zero_token_cmd == "/curve":
+                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+                        from tinvest_signal_engine.services.visual_card_service import (
+                            build_futures_curve_card,
+                            build_futures_curves_overview_html,
+                        )
+
+                        cv_tokens = text.split()[1:]
+                        if not cv_tokens:
+                            send_command_reply(
+                                client,
+                                f"https://api.telegram.org/bot{token}/sendMessage",
+                                {
+                                    "chat_id": chat_id,
+                                    "text": build_futures_curves_overview_html(),
+                                    "parse_mode": "HTML",
+                                    "disable_web_page_preview": True,
+                                    "reply_to_message_id": msg_id,
+                                    **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                },
+                            )
+                            continue
+                        cv_card = build_futures_curve_card(cv_tokens[0])
+                        if cv_card is not None:
+                            cv_png, cv_cap, cv_kb = cv_card
+                            send_photo_bytes(
+                                client,
+                                token,
+                                chat_id=chat_id,
+                                png_bytes=cv_png,
+                                caption=cv_cap,
+                                reply_to_message_id=msg_id,
+                                message_thread_id=thread_id,
+                                reply_markup=cv_kb,
+                            )
+                        else:
+                            send_command_reply(
+                                client,
+                                f"https://api.telegram.org/bot{token}/sendMessage",
+                                {
+                                    "chat_id": chat_id,
+                                    "text": f"Не найдено минимум 2 активных контракта для <code>{cv_tokens[0].upper()}</code>.\n\n"
+                                    + build_futures_curves_overview_html(),
+                                    "parse_mode": "HTML",
+                                    "disable_web_page_preview": True,
+                                    "reply_to_message_id": msg_id,
+                                    **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                },
+                            )
                         continue
 
                     if zero_token_cmd == "/breakouts":

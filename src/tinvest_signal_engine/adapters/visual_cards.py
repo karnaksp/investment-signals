@@ -2062,3 +2062,167 @@ def render_breadth_card_png(data) -> bytes:
         d.text((kx + 24, ky0 + 82), ksub, font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
+
+
+def _fmt_curve_price(value: float) -> str:
+    if value >= 1000:
+        return f"{value:,.0f}".replace(",", " ")
+    if value >= 100:
+        return f"{value:,.2f}".replace(",", " ")
+    return f"{value:.3f}".rstrip("0").rstrip(".")
+
+
+def render_futures_curve_png(data) -> bytes:
+    """Render clean light fintech 1080x680 MOEX FORTS futures term-structure PNG."""
+    from PIL import Image, ImageDraw
+
+    w, h = 1080, 680
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(35, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_axis = _load_font(14)
+    f_val = _load_font(17, bold=True)
+    f_step = _load_font(14, bold=True)
+    f_ctr = _load_font(18, bold=True)
+    f_exp = _load_font(14)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(27, bold=True)
+    f_kpi_sub = _load_font(15)
+
+    draw.text((40, 32), f"Кривая фьючерсов · {data.title_ru}", font=f_title, fill=_INK)
+    badge_txt = data.updated_label or format_session_phase_ru(data.session_label)
+    pw = draw.textlength(badge_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+
+    phase_ru = format_session_phase_ru(data.session_label)
+    draw.text(
+        (40, 86),
+        f"{data.structure_label_ru} · {len(data.points)} контракта · {phase_ru}",
+        font=f_sub,
+        fill=_MUTED,
+    )
+
+    cx0, cy0, cx1, cy1 = 40, 130, w - 40, 514
+    _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
+    draw = ImageDraw.Draw(img)
+
+    pts = list(data.points)
+    if pts:
+        if data.structure_label_ru == "Контанго":
+            line_rgb = (5, 150, 105)
+            txt_col = (*_GREEN_DARK, 255)
+        elif data.structure_label_ru == "Бэквордация":
+            line_rgb = (220, 38, 38)
+            txt_col = (*_RED_DARK, 255)
+        else:
+            line_rgb = (37, 99, 235)
+            txt_col = (29, 78, 216, 255)
+
+        plot_x0, plot_x1 = 196, 964
+        plot_y0, plot_y1 = 196, 424
+        prices = [p.price for p in pts]
+        p_min, p_max = min(prices), max(prices)
+        span = p_max - p_min
+        if span <= max(1e-9, p_max * 1e-5):
+            pad = max(0.01, p_max * 0.01)
+            lo_y, hi_y = p_min - pad, p_max + pad
+        else:
+            pad = span * 0.22
+            lo_y, hi_y = p_min - pad, p_max + pad
+
+        # Horizontal grid lines (3 levels)
+        for g_idx in range(3):
+            gy = int(plot_y0 + (plot_y1 - plot_y0) * (g_idx / 2.0))
+            g_val = hi_y - (hi_y - lo_y) * (g_idx / 2.0)
+            draw.line([(160, gy), (998, gy)], fill=(226, 232, 240, 255), width=2)
+            glbl = _fmt_curve_price(g_val)
+            gw = draw.textlength(glbl, font=f_axis)
+            draw.text((148 - gw, gy - 8), glbl, font=f_axis, fill=_SUBTLE)
+
+        coords: list[tuple[float, float]] = []
+        n = len(pts)
+        for i, p in enumerate(pts):
+            x = (plot_x0 + plot_x1) / 2.0 if n == 1 else plot_x0 + (plot_x1 - plot_x0) * (i / (n - 1))
+            y = plot_y1 - ((p.price - lo_y) / (hi_y - lo_y)) * (plot_y1 - plot_y0)
+            coords.append((x, y))
+
+        # Soft translucent area fill under curve
+        if len(coords) >= 2:
+            area_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            ad = ImageDraw.Draw(area_layer)
+            poly = [(coords[0][0], plot_y1)] + coords + [(coords[-1][0], plot_y1)]
+            ad.polygon(poly, fill=(*line_rgb, 28))
+            img = Image.alpha_composite(img, area_layer)
+            draw = ImageDraw.Draw(img)
+
+            # Main line
+            draw.line(coords, fill=(*line_rgb, 255), width=5, joint="curve")
+
+            # Midpoint spread pills
+            for i in range(1, len(pts)):
+                sp = pts[i].step_spread_pct
+                if sp is None:
+                    continue
+                mx = 0.5 * (coords[i - 1][0] + coords[i][0])
+                my = 0.5 * (coords[i - 1][1] + coords[i][1]) - 22
+                sp_txt = f"{sp:+.2f}%"
+                sw = draw.textlength(sp_txt, font=f_step)
+                draw.rounded_rectangle(
+                    [mx - sw / 2 - 8, my - 10, mx + sw / 2 + 8, my + 12],
+                    radius=10,
+                    fill=(248, 250, 252, 255),
+                    outline=(226, 232, 240, 255),
+                    width=1,
+                )
+                sp_c = (*_GREEN_DARK, 255) if sp > 0 else ((*_RED_DARK, 255) if sp < 0 else _MUTED)
+                draw.text((mx - sw / 2, my - 8), sp_txt, font=f_step, fill=sp_c)
+
+        # Nodes, prices above, contract & expiry below
+        for i, p in enumerate(pts):
+            x, y = coords[i]
+            draw.ellipse([x - 10, y - 10, x + 10, y + 10], fill=(*line_rgb, 255))
+            draw.ellipse([x - 5, y - 5, x + 5, y + 5], fill=(255, 255, 255, 255))
+
+            p_txt = _fmt_curve_price(p.price)
+            ptw = draw.textlength(p_txt, font=f_val)
+            draw.text((x - ptw / 2, max(cy0 + 18, y - 34)), p_txt, font=f_val, fill=_INK)
+
+            cw = draw.textlength(p.contract, font=f_ctr)
+            draw.text((x - cw / 2, 444), p.contract, font=f_ctr, fill=_INK)
+            ew = draw.textlength(p.expiry_label, font=f_exp)
+            draw.text((x - ew / 2, 469), p.expiry_label, font=f_exp, fill=_SUBTLE)
+
+    # Bottom 2 KPI cards
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    ky0, ky1 = 536, 650
+    mode_col = (*_GREEN_DARK, 255) if data.structure_label_ru == "Контанго" else ((*_RED_DARK, 255) if data.structure_label_ru == "Бэквордация" else (29, 78, 216, 255))
+    kpis = (
+        (
+            "Режим кривой",
+            data.structure_label_ru,
+            f"{data.points[0].contract} → {data.points[-1].contract}: {data.total_curve_pct:+.2f}%" if pts else "",
+            mode_col,
+        ),
+        (
+            "Вменённая ставка carry",
+            f"{data.implied_annual_carry_pct:+.1f}% годовых",
+            data.interpretation_ru,
+            _INK,
+        ),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)

@@ -27,6 +27,7 @@ class PersonalDigestData:
     nearest_alerts: tuple[AlertDistanceItem, ...] = ()
     top_news: tuple[tuple[str, str], ...] = ()
     anti_tilt_warning: str | None = None
+    breadth_line: str = ""
 
 
 def _lookup_record(ticker: str, mapping: Mapping[str, Mapping[str, float]]) -> Mapping[str, float] | None:
@@ -87,6 +88,8 @@ def format_personal_digest_html(data: PersonalDigestData) -> str:
     ]
     if data.pulse_score is not None:
         lines.append(f"• <b>Пульс MOEX:</b> <b>{data.pulse_score}/100</b> ({html.escape(data.pulse_mood)})")
+    if data.breadth_line:
+        lines.append(f"• <b>Ширина MOEX:</b> {html.escape(data.breadth_line)}")
     if data.anti_tilt_warning:
         lines.append(f"\n⚠️ <b>Анти-тильт:</b> {html.escape(data.anti_tilt_warning)}")
 
