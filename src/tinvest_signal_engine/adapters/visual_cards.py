@@ -1279,7 +1279,7 @@ def render_calendar_card_png(data) -> bytes:
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
     draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=(51, 65, 85, 255))
 
-    sub_parts = ["Ближайшие 7 дней"]
+    sub_parts = ["Ближайшие 14 дней"]
     if data.updated_label:
         sub_parts.append(data.updated_label)
     draw.text((40, 84), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
@@ -1592,7 +1592,7 @@ def render_hourly_stats_png(data) -> bytes:
 
     buckets = list(data.buckets)
     if buckets:
-        plot_x0, plot_y0 = cx0 + 42, cy0 + 48
+        plot_x0, plot_y0 = cx0 + 66, cy0 + 48
         plot_x1, plot_y1 = cx1 - 42, cy1 - 66
         plot_w = plot_x1 - plot_x0
         plot_h = plot_y1 - plot_y0
@@ -1603,7 +1603,8 @@ def render_hourly_stats_png(data) -> bytes:
         y_50 = plot_y1 - (50.0 / y_cap) * plot_h
         for dx in range(int(plot_x0), int(plot_x1), 16):
             draw.line([(dx, y_50), (min(dx + 8, plot_x1), y_50)], fill=(148, 163, 184, 210), width=2)
-        draw.text((plot_x0, y_50 - 20), "50%", font=f_cnt, fill=_SUBTLE)
+        lw50 = draw.textlength("50%", font=f_cnt)
+        draw.text((plot_x0 - lw50 - 8, y_50 - 8), "50%", font=f_cnt, fill=_SUBTLE)
 
         n = len(buckets)
         slot_w = plot_w / max(n, 1)

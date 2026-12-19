@@ -1517,3 +1517,51 @@ def test_stage207_208_channel_perf_best_ticker_ru_labels_and_stats_kpi() -> None
     ]
     png = render_signal_stats_png(stats_rows, days=7, updated_label="19:35 МСК")
     assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 5000
+
+
+def test_stage215_216_types_ordering_hours_margin_and_14d_calendar() -> None:
+    from datetime import date, datetime, timezone
+    from tinvest_signal_engine.adapters.moex_calendar import (
+        MoexCalendarAdapter,
+        _first_business_day,
+        _month_tax_peak_date,
+    )
+    from tinvest_signal_engine.adapters.visual_cards import render_hourly_stats_png
+    from tinvest_signal_engine.domain.chart_models import (
+        HourlyStatBucket,
+        build_hourly_stats_data,
+    )
+
+    items = [
+        SignalTypeBarItem("s1", "Singleton 1", 1, 100.0, 6.0),
+        SignalTypeBarItem("s2", "Singleton 2", 2, 100.0, 3.0),
+        SignalTypeBarItem("m1", "Импульс цены", 97, 81.4, 0.62),
+        SignalTypeBarItem("m2", "Ловушка продавцов", 3, 100.0, 0.23),
+        SignalTypeBarItem("m3", "Ложный пробой вверх", 5, 80.0, 0.12),
+    ]
+    data = build_signal_types_chart_data(items, days=14)
+    assert data is not None
+    assert data.total_signals == 108  # sums ALL items including singletons!
+    assert [x.signal_type for x in data.items[:3]] == ["m2", "m1", "m3"]
+
+    hb = [HourlyStatBucket(7, 3, 100.0, 0.5), HourlyStatBucket(15, 11, 90.9, 1.77)]
+    hdata = build_hourly_stats_data(hb, days=14, session_label="closed", updated_label="19:45 МСК")
+    assert hdata is not None
+    hpng = render_hourly_stats_png(hdata)
+    assert hpng.startswith(PNG_MAGIC) and len(hpng) > 5000
+
+    assert _month_tax_peak_date(2026, 3) == date(2026, 3, 30)  # 28th is Saturday -> Monday
+    assert _month_tax_peak_date(2026, 12) == date(2026, 12, 28)
+    assert _first_business_day(2027, 1) == date(2027, 1, 1)
+
+    cal = MoexCalendarAdapter(tracked_tickers=())
+    try:
+        evs = cal.fetch_events(at=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc))
+    finally:
+        cal.close()
+    titles = {(e.event_date, e.title_ru) for e in evs}
+    assert ("2026-12-23", "Аукционы ОФЗ Минфина РФ") in titles
+    assert ("2026-12-23", "Недельная инфляция (Росстат)") in titles
+    assert ("2026-12-28", "Пик налогового периода (продажи валюты экспортёрами)") in titles
+    assert ("2026-12-30", "Аукционы ОФЗ Минфина РФ") in titles
+    assert ("2027-01-01", "Экспирация месячного фьючерса Brent (BR / BM)") in titles

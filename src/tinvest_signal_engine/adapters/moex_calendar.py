@@ -20,6 +20,22 @@ logger = logging.getLogger(__name__)
 _MSK = ZoneInfo("Europe/Moscow")
 
 
+def _month_tax_peak_date(year: int, month: int) -> date:
+    """Return Russian Tax Code Art. 6.1 monthly tax peak (28th, shifted to Monday if weekend)."""
+    dt = date(year, month, 28)
+    while dt.weekday() >= 5:
+        dt += timedelta(days=1)
+    return dt
+
+
+def _first_business_day(year: int, month: int) -> date:
+    """Return the first weekday of the given month."""
+    dt = date(year, month, 1)
+    while dt.weekday() >= 5:
+        dt += timedelta(days=1)
+    return dt
+
+
 class MoexCalendarAdapter(MoexCalendarProviderPort):
     """Combines official Russian schedule rules with live MOEX ISS expirations/dividends."""
 
@@ -49,7 +65,7 @@ class MoexCalendarAdapter(MoexCalendarProviderPort):
             return self._cached_events
 
         today = at.astimezone(_MSK).date()
-        horizon_end = today + timedelta(days=7)
+        horizon_end = today + timedelta(days=14)
         events: list[CalendarEvent] = []
 
         # 1. Deterministic CBR key rate meetings
@@ -65,10 +81,19 @@ class MoexCalendarAdapter(MoexCalendarProviderPort):
                     )
                 )
 
-        # 2. Weekly Rosstat inflation (Wednesdays 19:00 MSK)
-        for offset in range(0, 8):
+        # 2. Recurring 14-day Russian macro & FORTS schedule
+        for offset in range(0, 15):
             d = today + timedelta(days=offset)
             if d.weekday() == 2:
+                events.append(
+                    CalendarEvent(
+                        event_date=d.isoformat(),
+                        time_msk="12:00",
+                        category="MACRO",
+                        title_ru="Аукционы ОФЗ Минфина РФ",
+                        importance="MEDIUM",
+                    )
+                )
                 events.append(
                     CalendarEvent(
                         event_date=d.isoformat(),
@@ -76,16 +101,6 @@ class MoexCalendarAdapter(MoexCalendarProviderPort):
                         category="ROSSTAT",
                         title_ru="Недельная инфляция (Росстат)",
                         importance="HIGH",
-                    )
-                )
-            if d.day == 28 and d.weekday() < 5:
-                events.append(
-                    CalendarEvent(
-                        event_date=d.isoformat(),
-                        time_msk="",
-                        category="TAX",
-                        title_ru="Пик налогового периода (продажи валюты экспортёрами)",
-                        importance="MEDIUM",
                     )
                 )
             if d.month in {3, 6, 9, 12} and d.weekday() == 3 and 15 <= d.day <= 21:
@@ -99,12 +114,49 @@ class MoexCalendarAdapter(MoexCalendarProviderPort):
                     )
                 )
 
+        # Weekend-safe monthly tax peak & FORTS Brent expiration for months in horizon
+        seen_months: set[tuple[int, int]] = set()
+        for offset in range(0, 15):
+            d = today + timedelta(days=offset)
+            ym = (d.year, d.month)
+            if ym in seen_months:
+                continue
+            seen_months.add(ym)
+            tax_day = _month_tax_peak_date(d.year, d.month)
+            if today <= tax_day <= horizon_end:
+                events.append(
+                    CalendarEvent(
+                        event_date=tax_day.isoformat(),
+                        time_msk="",
+                        category="TAX",
+                        title_ru="Пик налогового периода (продажи валюты экспортёрами)",
+                        importance="MEDIUM",
+                    )
+                )
+            exp_brent = _first_business_day(d.year, d.month)
+            if today <= exp_brent <= horizon_end:
+                events.append(
+                    CalendarEvent(
+                        event_date=exp_brent.isoformat(),
+                        time_msk="18:45",
+                        category="EXPIRATION",
+                        title_ru="Экспирация месячного фьючерса Brent (BR / BM)",
+                        importance="MEDIUM",
+                    )
+                )
+
         # 3. Live MOEX ISS dividends (best-effort, graceful fallback)
         events.extend(self._fetch_moex_dividends(today, horizon_end))
 
-        # 4. Sort chronologically
-        events.sort(key=lambda e: (e.event_date, e.time_msk or "99:99", e.title_ru))
-        self._cached_events = tuple(events)
+        # 4. Deduplicate & sort chronologically
+        deduped: dict[tuple[str, str, str], CalendarEvent] = {}
+        for ev in events:
+            deduped[(ev.event_date, ev.time_msk, ev.title_ru)] = ev
+        sorted_events = sorted(
+            deduped.values(),
+            key=lambda e: (e.event_date, e.time_msk or "99:99", e.title_ru),
+        )
+        self._cached_events = tuple(sorted_events)
         self._cached_at = now_mono
         return self._cached_events
 

@@ -1464,7 +1464,7 @@ def build_portfolio_stress_card(
 
 
 def build_calendar_card() -> tuple[bytes, str, dict[str, object] | None] | None:
-    """Build 1080x680 7-day MOEX & macro calendar PNG (/events)."""
+    """Build 1080x680 14-day MOEX & macro calendar PNG (/events)."""
     from tinvest_signal_engine.adapters.visual_cards import render_calendar_card_png
     from tinvest_signal_engine.domain.chart_models import build_calendar_card_data
 
@@ -1480,7 +1480,7 @@ def build_calendar_card() -> tuple[bytes, str, dict[str, object] | None] | None:
         updated_label=now_msk,
     )
     png = render_calendar_card_png(data)
-    caption = f"<b>Календарь MOEX и макро РФ</b> · Событий на 7 дней: {len(data.rows)}"
+    caption = f"<b>Календарь MOEX и макро РФ</b> · Событий на 14 дней: {len(data.rows)}"
     from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
     kb = build_visual_cross_nav_keyboard([
         ("🕒 Сессия", "nav:session"),
@@ -1946,7 +1946,7 @@ def build_signal_types_card(*, days: int = 14) -> tuple[bytes, str, dict[str, ob
                 win_rate_pct=wr,
                 avg_return_pct=avg_r,
             )
-            for lbl, cnt, _pos_n, wr, avg_r, _best_r, _best_t in aggregate_observations_by_type(obs)[:12]
+            for lbl, cnt, _pos_n, wr, avg_r, _best_r, _best_t in aggregate_observations_by_type(obs)
         ]
     if not items:
         try:

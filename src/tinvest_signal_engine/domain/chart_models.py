@@ -1099,7 +1099,7 @@ def build_signal_types_chart_data(
         return None
     ordered = sorted(
         valid,
-        key=lambda x: (x.win_rate_pct, x.avg_return_pct, x.count),
+        key=lambda x: (x.count >= 3, x.win_rate_pct, x.avg_return_pct, x.count),
         reverse=True,
     )[:8]
     total_n = sum(x.count for x in valid)
