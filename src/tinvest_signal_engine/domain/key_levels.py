@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import html
 from typing import Mapping, Sequence
 
+from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
 from tinvest_signal_engine.domain.market_regime import GlobalQuote
 
 
@@ -34,22 +35,27 @@ _PARITY_MAP: tuple[tuple[str, str, str], ...] = (
 def _match_moex_price(
     prefix_or_ticker: str, moex_prices: Mapping[str, Mapping[str, float]]
 ) -> tuple[str, float, float | None] | None:
+    active_prices = {
+        k: v
+        for k, v in moex_prices.items()
+        if v and float(v.get("last") or 0.0) > 0
+    }
+    if not active_prices:
+        return None
+    hit = lookup_moex_record(prefix_or_ticker, active_prices)
+    if hit is not None:
+        k, rec = hit
+        return k.split("_")[0], float(rec["last"]), (
+            float(rec["change_pct"]) if rec.get("change_pct") is not None else None
+        )
     target = prefix_or_ticker.upper().strip()
-    exact_candidates = (target, f"{target}_TQBR", f"{target}_SPBFUT")
-    for k in exact_candidates:
-        rec = moex_prices.get(k)
-        if rec and rec.get("last", 0) > 0:
-            return k.split("_")[0], float(rec["last"]), (
-                float(rec["change_pct"]) if rec.get("change_pct") is not None else None
-            )
     if len(target) == 2:
         matches = [
             (k, v)
-            for k, v in moex_prices.items()
-            if k.startswith(target) and k.endswith("_SPBFUT") and v.get("last", 0) > 0
+            for k, v in active_prices.items()
+            if k.upper().startswith(target) and k.upper().endswith("_SPBFUT")
         ]
         if matches:
-            # Prefer nearest front contract lexically / highest price liquidity heuristic (first sorted)
             k, rec = sorted(matches, key=lambda item: item[0])[0]
             return k.split("_")[0], float(rec["last"]), (
                 float(rec["change_pct"]) if rec.get("change_pct") is not None else None

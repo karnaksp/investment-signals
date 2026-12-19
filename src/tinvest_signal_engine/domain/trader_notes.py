@@ -8,6 +8,8 @@ import html
 from typing import Mapping
 import uuid
 
+from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
+
 MAX_NOTES = 30
 MAX_NOTE_LEN = 220
 
@@ -43,16 +45,21 @@ def _lookup_note_quote(
     head = text.split()[0].lstrip("$#").upper().strip(".,:;!?()")
     if not head or len(head) > 12:
         return None
-    matched_key = next(
-        (k for k in (head, f"{head}_TQBR", f"{head}_SPBFUT") if k in moex_prices),
-        next(
-            (k for k in sorted(moex_prices) if k.split("_")[0] == head or (len(head) == 2 and k.startswith(head))),
-            "",
-        ),
-    )
-    if not matched_key:
-        return None
-    rec = moex_prices.get(matched_key) or {}
+    hit = lookup_moex_record(head, moex_prices)
+    if hit is not None:
+        _, rec = hit
+    else:
+        matched_key = (
+            next(
+                (k for k in sorted(moex_prices) if k.upper().startswith(head) and k.upper().endswith("_SPBFUT")),
+                "",
+            )
+            if len(head) == 2
+            else ""
+        )
+        if not matched_key:
+            return None
+        rec = moex_prices.get(matched_key) or {}
     last = float(rec.get("last") or 0.0)
     if last <= 0:
         return None

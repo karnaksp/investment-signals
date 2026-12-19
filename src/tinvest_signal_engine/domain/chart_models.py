@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Mapping, Sequence
 
+from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
+
 _MONTHS_SHORT_RU: tuple[str, ...] = (
     "", "янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек",
 )
@@ -67,6 +69,13 @@ TICKER_NAMES_RU: dict[str, str] = {
     "MX": "Индекс Мосбиржи", "MM": "Мини-индекс Мосбиржи", "SI": "Доллар / Рубль",
     "CR": "Юань / Рубль", "SR": "Фьючерс на Сбер", "GZ": "Фьючерс на Газпром",
     "BM": "Мини-Brent", "GL": "Золото (₽)",
+    "EU": "Евро / Рубль", "RI": "Индекс РТС",
+    "NA": "Индекс Nasdaq 100", "W4": "Пшеница (индекс СРТ)",
+    "IMOEX": "Индекс Мосбиржи", "IMOEXF": "Индекс Мосбиржи (вечный)",
+    "USDRUBF": "Доллар / Рубль (вечный)", "CNYRUBF": "Юань / Рубль (вечный)",
+    "EURRUBF": "Евро / Рубль (вечный)", "GLDRUBF": "Золото / Рубль (вечный)",
+    "YNDX": "Яндекс", "GOLD": "Фьючерс на золото",
+    "USD": "Доллар / Рубль", "EUR": "Евро / Рубль", "CNY": "Юань / Рубль", "RTS": "Индекс РТС",
     "X5": "ИКС 5", "POSI": "Группа Позитив", "ASTR": "Группа Астра", "HEAD": "Хэдхантер",
     "VKCO": "ВК", "SVCB": "Совкомбанк", "BSPB": "Банк Санкт-Петербург", "CBOM": "МКБ",
     "SELG": "Селигдар", "UGLD": "ЮГК", "PHOR": "ФосАгро", "AKRN": "Акрон",
@@ -760,6 +769,11 @@ def build_parity_chart_data(
         if sym and chg is not None:
             by_sym[sym] = float(chg)
 
+    active_prices = {
+        k: v
+        for k, v in moex_prices.items()
+        if v and float(v.get("last") or 0.0) > 0
+    }
     items: list[ParityBarItem] = []
     for sym, label_ru, candidates in _PARITY_PAIRS:
         if sym not in by_sym:
@@ -767,15 +781,14 @@ def build_parity_chart_data(
         g_pct = by_sym[sym]
         matched: tuple[str, float] | None = None
         for cand in candidates:
-            for suffix in ("_SPBFUT", "_TQBR", ""):
-                rec = moex_prices.get(cand + suffix)
-                if rec and float(rec.get("last") or 0.0) > 0:
-                    matched = (cand, float(rec.get("change_pct") or 0.0))
-                    break
-            if matched is None and len(cand) == 2:
-                for key in sorted(moex_prices):
-                    if key.startswith(cand) and "_SPBFUT" in key and float(moex_prices[key].get("last") or 0.0) > 0:
-                        matched = (key.split("_")[0], float(moex_prices[key].get("change_pct") or 0.0))
+            hit = lookup_moex_record(cand, active_prices)
+            if hit is not None:
+                matched = (hit[0].split("_")[0], float(hit[1].get("change_pct") or 0.0))
+                break
+            if len(cand) == 2:
+                for key in sorted(active_prices):
+                    if key.startswith(cand) and "_SPBFUT" in key:
+                        matched = (key.split("_")[0], float(active_prices[key].get("change_pct") or 0.0))
                         break
             if matched is not None:
                 break

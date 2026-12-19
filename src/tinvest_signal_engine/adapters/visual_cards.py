@@ -6968,6 +6968,7 @@ def render_watchlist_board_png(
 ) -> bytes:
     """Render clean light fintech live watchlist board PNG (/watch)."""
     from PIL import Image, ImageDraw
+    from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
 
     def _fmt_p(val: float) -> str:
         if abs(val) >= 1000:
@@ -6981,21 +6982,18 @@ def render_watchlist_board_png(
         tu = str(raw_t).upper().strip()
         if not tu:
             continue
-        matched_key = next(
-            (k for k in (tu, f"{tu}_TQBR", f"{tu}_SPBFUT") if k in moex_prices),
-            next(
-                (k for k in sorted(moex_prices) if k.split("_")[0] == tu or (len(tu) == 2 and k.startswith(tu))),
-                "",
-            ),
-        )
-        p_rec = moex_prices.get(matched_key) if matched_key else None
+        hit = lookup_moex_record(tu, moex_prices)
+        matched_key, p_rec = hit if hit is not None else ("", None)
         if not p_rec or float(p_rec.get("last") or 0.0) <= 0:
             rows.append((tu, None, 0.0, 0.0, ""))
             continue
         last = float(p_rec["last"])
         chg = float(p_rec.get("change_pct") or 0.0)
         chg5 = float(p_rec.get("change_5m_pct") or 0.0)
-        lvl = moex_levels.get(matched_key) or {}
+        lvl = moex_levels.get(matched_key)
+        if not lvl:
+            lvl_hit = lookup_moex_record(tu, moex_levels)
+            lvl = lvl_hit[1] if lvl_hit is not None else {}
         pdh = float(lvl.get("pdh") or 0.0)
         pdl = float(lvl.get("pdl") or 0.0)
         tag = "Выше PDH" if (pdh > 0 and last > pdh) else ("Ниже PDL" if (pdl > 0 and last < pdl) else "")

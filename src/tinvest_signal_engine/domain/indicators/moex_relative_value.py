@@ -46,11 +46,15 @@ CROSS_ASSET_CATCHUP_PAIRS: tuple[tuple[str, str], ...] = (
     ("SVH7_SPBFUT", "GMKN_TQBR"),
     ("SVZ6_SPBFUT", "GMKN_TQBR"),
     ("BMF7_SPBFUT", "LKOH_TQBR"),
+    ("BMG7_SPBFUT", "LKOH_TQBR"),
     ("BMF7_SPBFUT", "ROSN_TQBR"),
+    ("BMG7_SPBFUT", "ROSN_TQBR"),
     ("BMF7_SPBFUT", "TATN_TQBR"),
+    ("BMG7_SPBFUT", "TATN_TQBR"),
     ("NGZ6_SPBFUT", "NVTK_TQBR"),
     ("NGF7_SPBFUT", "NVTK_TQBR"),
     ("NGZ6_SPBFUT", "GAZP_TQBR"),
+    ("NGF7_SPBFUT", "GAZP_TQBR"),
     ("SIH7_SPBFUT", "SNGSP_TQBR"),
     ("SIZ6_SPBFUT", "SNGSP_TQBR"),
     ("SIH7_SPBFUT", "CHMF_TQBR"),
@@ -68,12 +72,16 @@ GOLD_MINER_CATCHUP_PAIRS: tuple[tuple[str, str], ...] = (
 
 ENERGY_FX_EXPORTER_PAIRS: tuple[tuple[str, str], ...] = (
     ("BMF7_SPBFUT", "LKOH_TQBR"),
+    ("BMG7_SPBFUT", "LKOH_TQBR"),
     ("BMF7_SPBFUT", "ROSN_TQBR"),
+    ("BMG7_SPBFUT", "ROSN_TQBR"),
     ("BMF7_SPBFUT", "TATN_TQBR"),
+    ("BMG7_SPBFUT", "TATN_TQBR"),
     ("CRH7_SPBFUT", "LKOH_TQBR"),
     ("CRZ6_SPBFUT", "LKOH_TQBR"),
     ("CRH7_SPBFUT", "ROSN_TQBR"),
     ("NGZ6_SPBFUT", "NVTK_TQBR"),
+    ("NGF7_SPBFUT", "NVTK_TQBR"),
 )
 
 
