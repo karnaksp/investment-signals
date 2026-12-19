@@ -80,9 +80,10 @@ def compute_atr_stop_plan(
 
 
 def _fmt_price(value: float) -> str:
-    if value >= 100:
+    if abs(value) >= 10:
         return f"{value:,.2f}".replace(",", " ")
-    return f"{value:.4f}".rstrip("0").rstrip(".")
+    trimmed = f"{value:.4f}".rstrip("0").rstrip(".")
+    return trimmed if "." in trimmed else f"{value:.2f}"
 
 
 def format_atr_usage_html() -> str:

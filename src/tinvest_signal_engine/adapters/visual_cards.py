@@ -92,6 +92,11 @@ def _fmt_pct_2(val: float) -> str:
     return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
 
 
+def _fmt_pp_2(val: float) -> str:
+    """Format 2-decimal percentage-point delta without negative zero."""
+    return "0.00 п.п." if abs(val) < 0.005 else f"{val:+.2f} п.п."
+
+
 def _draw_shadow_card(
     base,
     box: tuple[int, int, int, int],
@@ -4182,9 +4187,9 @@ def render_cbr_benchmark_png(
         a_v = float(alpha)
         right_kpi = (
             "Альфа идеи к LQDT",
-            f"{a_v:+.2f} п.п.",
-            "Идея обгоняет безрисковый кэш" if a_v > 0 else "Уступает фонду ликвидности",
-            (*_GREEN_DARK, 255) if a_v > 0 else (*_RED_DARK, 255),
+            _fmt_pp_2(a_v),
+            "Идея обгоняет безрисковый кэш" if a_v >= 0.005 else "Уступает фонду ликвидности",
+            (*_GREEN_DARK, 255) if a_v >= 0.005 else ((*_RED_DARK, 255) if a_v <= -0.005 else _MUTED),
         )
     else:
         right_kpi = (
@@ -4716,11 +4721,21 @@ def render_rr_card_png(
 def render_bond_yield_png(
     res: object,
     *,
-    lqdt_net_benchmark_pct: float = 13.485,
+    lqdt_net_benchmark_pct: float | None = None,
     updated_label: str = "",
 ) -> bytes:
     """Render clean light fintech OFZ/bond YTM vs LQDT comparison PNG (/bond)."""
     from PIL import Image, ImageDraw
+    from tinvest_signal_engine.domain.cbr_benchmark import (
+        DEFAULT_CBR_KEY_RATE_PCT,
+        compute_cbr_benchmark,
+    )
+
+    bench = (
+        float(lqdt_net_benchmark_pct)
+        if lqdt_net_benchmark_pct is not None
+        else compute_cbr_benchmark().mmf_net_annual_pct
+    )
 
     w, h = 1080, 760
     img = Image.new("RGBA", (w, h), _BG)
@@ -4757,19 +4772,19 @@ def render_bond_yield_png(
     ytm_g = float(res.ytm_gross_pct)
     ytm_n = float(res.ytm_net_pct)
     cur_y = float(res.current_yield_pct)
-    alpha = ytm_n - float(lqdt_net_benchmark_pct)
+    alpha = ytm_n - bench
 
     # Top card: yield comparison bars
     cy0, cy1 = 130, 444
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
     d = ImageDraw.Draw(img)
 
-    net_col = (5, 150, 105, 255) if ytm_n >= lqdt_net_benchmark_pct else (217, 119, 6, 255)
+    net_col = (5, 150, 105, 255) if ytm_n >= bench else (217, 119, 6, 255)
     rows = [
         ("Эффективная YTM (до НДФЛ)", "С учётом реинвестирования купонов", ytm_g, (37, 99, 235, 255)),
-        ("Чистая YTM (после 13%)", f"К ориентиру LQDT: {alpha:+.2f} п.п.", ytm_n, net_col),
+        ("Чистая YTM (после 13%)", f"К ориентиру LQDT: {_fmt_pp_2(alpha)}", ytm_n, net_col),
         ("Текущая купонная доходность", "Годовой купон / чистая цена", cur_y, (14, 165, 233, 255)),
-        ("Ориентир LQDT (после 13%)", "Фонд ликвидности при КС ЦБ 16%", float(lqdt_net_benchmark_pct), (100, 116, 139, 255)),
+        ("Ориентир LQDT (после 13%)", f"Фонд ликвидности при КС ЦБ {DEFAULT_CBR_KEY_RATE_PCT:g}%", bench, (100, 116, 139, 255)),
     ]
     max_v = max([20.0, *(max(0.0, v) * 1.15 for _, _, v, _ in rows)])
     track_x0, track_x1 = 440, 860
@@ -4825,7 +4840,7 @@ def render_bond_yield_png(
     gap = 18
     kw = (w - 80 - gap) // 2
     kpis = (
-        ("Чистая YTM (после 13%)", f"{ytm_n:.2f}%", f"К ориентиру LQDT: {alpha:+.2f} п.п.", net_col),
+        ("Чистая YTM (после 13%)", f"{ytm_n:.2f}%", f"К ориентиру LQDT: {_fmt_pp_2(alpha)}", net_col),
         ("Доходность до налога", f"{ytm_g:.2f}%", "Без учёта НКД и комиссий брокера", (29, 78, 216, 255)),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -5341,11 +5356,21 @@ def render_ticker_snapshot_png(
 def render_dividend_card_png(
     res: object,
     *,
-    lqdt_net_benchmark_pct: float = 13.485,
+    lqdt_net_benchmark_pct: float | None = None,
     updated_label: str = "",
 ) -> bytes:
     """Render clean light fintech dividend yield & gap visualizer PNG (/div)."""
     from PIL import Image, ImageDraw
+    from tinvest_signal_engine.domain.cbr_benchmark import (
+        DEFAULT_CBR_KEY_RATE_PCT,
+        compute_cbr_benchmark,
+    )
+
+    bench = (
+        float(lqdt_net_benchmark_pct)
+        if lqdt_net_benchmark_pct is not None
+        else compute_cbr_benchmark().mmf_net_annual_pct
+    )
 
     def _fmt_p(val: float) -> str:
         if abs(val) >= 1000:
@@ -5368,7 +5393,7 @@ def render_dividend_card_png(
     ndfl = float(res.ndfl_pct)
     qty = getattr(res, "qty", None)
     net_payout = getattr(res, "net_payout_rub", None)
-    alpha = net_y - float(lqdt_net_benchmark_pct)
+    alpha = net_y - bench
 
     w, h = 1080, 760
     img = Image.new("RGBA", (w, h), _BG)
@@ -5408,11 +5433,11 @@ def render_dividend_card_png(
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
     d = ImageDraw.Draw(img)
 
-    net_col = (5, 150, 105, 255) if net_y >= lqdt_net_benchmark_pct else (217, 119, 6, 255)
+    net_col = (5, 150, 105, 255) if net_y >= bench else (217, 119, 6, 255)
     rows = [
         ("Дивдоходность (до НДФЛ)", "Выплата / текущая цена акции", gross_y, (37, 99, 235, 255)),
-        ("Чистая доходность (после 13%)", f"К ориентиру LQDT: {alpha:+.2f} п.п.", net_y, net_col),
-        ("Ориентир LQDT (после 13%)", "Фонд денежного рынка при КС ЦБ 16%", float(lqdt_net_benchmark_pct), (100, 116, 139, 255)),
+        ("Чистая доходность (после 13%)", f"К ориентиру LQDT: {_fmt_pp_2(alpha)}", net_y, net_col),
+        ("Ориентир LQDT (после 13%)", f"Фонд денежного рынка при КС ЦБ {DEFAULT_CBR_KEY_RATE_PCT:g}%", bench, (100, 116, 139, 255)),
     ]
     max_v = max([18.0, *(v * 1.18 for _, _, v, _ in rows)])
     track_x0, track_x1 = 448, 860
@@ -5475,9 +5500,9 @@ def render_dividend_card_png(
     else:
         right_kpi = (
             "Сравнение с LQDT",
-            f"{alpha:+.2f} п.п.",
+            _fmt_pp_2(alpha),
             f"Пакет: /div {label} {div_r:g} 100",
-            (*_GREEN_DARK, 255) if alpha >= 0 else (180, 83, 9, 255),
+            (*_GREEN_DARK, 255) if alpha >= 0.005 else ((180, 83, 9, 255) if alpha <= -0.005 else _MUTED),
         )
     kpis = (
         ("Чистый дивиденд на акцию", f"{_fmt_p(net_div)} ₽", f"Удержано НДФЛ: {_fmt_p(div_r - net_div)} ₽ ({ndfl:.0f}%)", (*_GREEN_DARK, 255)),
