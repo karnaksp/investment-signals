@@ -537,16 +537,13 @@ def build_partitioned_prospective_scientific_research(
         elif hypothesis is ProspectiveHypothesis.HAR_VOLATILITY_V2:
             har_candidates.extend(_build_har_candidates(ticker, rows, request.policy))
         elif (
-            hypothesis is ProspectiveHypothesis.OPEN_CLOSE_MARKET_CONTINUATION
+            hypothesis
+            in {
+                ProspectiveHypothesis.OPEN_CLOSE_MARKET_CONTINUATION,
+                ProspectiveHypothesis.MARKET_RESIDUAL_REVERSION_V2,
+            }
             and ticker in universe
-        ):
-            retained[ticker] = rows
-        elif (
-            hypothesis is ProspectiveHypothesis.MARKET_RESIDUAL_REVERSION_V2
-            and ticker in universe
-        ):
-            retained[ticker] = rows
-        elif (
+        ) or (
             hypothesis
             in {
                 ProspectiveHypothesis.PAIR_RESIDUAL_REVERSION,

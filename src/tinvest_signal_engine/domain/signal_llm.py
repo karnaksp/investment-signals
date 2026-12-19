@@ -137,9 +137,7 @@ def format_llm_analysis_plain(result: LlmAnalysisResult) -> str:
         lines.append(f"Конъюнктура: {result.market_context_summary}")
     if result.orderflow_interpretation:
         lines.append(f"Поток ордеров: {result.orderflow_interpretation}")
-    if result.has_catalyst and result.catalyst_summary:
-        lines.append(f"Катализатор: {result.catalyst_summary}")
-    elif result.catalyst_summary:
+    if result.catalyst_summary:
         lines.append(f"Катализатор: {result.catalyst_summary}")
     if result.risk_factor:
         lines.append(f"Риск: {result.risk_factor}")

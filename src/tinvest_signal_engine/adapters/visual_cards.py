@@ -2761,7 +2761,7 @@ def render_pairs_card_png(
     """Render clean light fintech diverging bar PNG card for /pairs."""
     from PIL import Image, ImageDraw
 
-    items = sorted(list(rows), key=lambda r: abs(float(r.divergence_bps)), reverse=True)[:8]
+    items = sorted(rows, key=lambda r: abs(float(r.divergence_bps)), reverse=True)[:8]
     row_h = 68
     cx0, cy0, cx1 = 40, 130, 1040
     cy1 = max(360, cy0 + 44 + len(items) * row_h + 26)
@@ -3636,7 +3636,7 @@ def render_top_tickers_png(
     from PIL import Image, ImageDraw
 
     ordered = sorted(
-        list(rows or ()),
+        rows or (),
         key=lambda r: (float(r.win_rate_pct), float(r.avg_return_pct), int(r.count)),
         reverse=True,
     )
@@ -5339,7 +5339,7 @@ def render_ticker_snapshot_png(
     ticker = str(data.ticker)
     disp = str(getattr(data, "display_name", "") or "")
     sector = str(getattr(data, "sector", "") or "MOEX")
-    session_lbl = str(getattr(data, "session_label", "") or "MOEX")
+    session_lbl = format_session_phase_ru(str(getattr(data, "session_label", "") or "MOEX"))
     last_px = float(data.last_price)
     chg = float(data.change_pct)
     chg_5m = float(getattr(data, "change_5m_pct", 0.0) or 0.0)
@@ -6681,7 +6681,7 @@ def render_portfolio_stress_png(
     top_ticker = str(getattr(report, "top_risk_ticker", "—"))
     top_share = float(getattr(report, "top_risk_share_pct", 0.0))
     scenarios = sorted(
-        tuple(getattr(report, "scenarios", ()) or ()),
+        getattr(report, "scenarios", ()) or (),
         key=lambda s: float(getattr(s, "shock_pct", 0.0)),
     )
 
@@ -8266,7 +8266,7 @@ def render_futures_curves_overview_png(
     from PIL import Image, ImageDraw
 
     all_curves = sorted(
-        tuple(curves),
+        curves,
         key=lambda c: (
             _CURVE_OVERVIEW_RANK.get(str(getattr(c, "root", "")).upper(), 99),
             str(getattr(c, "root", "")).upper(),
@@ -8526,7 +8526,7 @@ def render_personal_digest_png(
     else:
         for i, al in enumerate(alerts):
             ay = 516 + i * 56
-            a_lbl = f"{str(getattr(al, 'ticker', '')).upper()}  {str(getattr(al, 'condition_label', ''))}"
+            a_lbl = f"{str(getattr(al, 'ticker', '')).upper()}  {getattr(al, 'condition_label', '')!s}"
             d.text((lx, ay + 6), _clamp_text(d, a_lbl, f_row_b, 290), font=f_row_b, fill=_INK)
             dist = float(getattr(al, "distance_pct", 0.0))
             d_txt = f"ост. {dist:.2f}%"
@@ -8828,7 +8828,7 @@ def render_notes_board_png(
             if i > 0:
                 d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
 
-            nid = f"#{str(getattr(n, 'note_id', ''))}"
+            nid = f"#{getattr(n, 'note_id', '')!s}"
             ts_str = str(getattr(n, "created_at_msk", "") or "")
             ntext = str(getattr(n, "text", "") or "")
 

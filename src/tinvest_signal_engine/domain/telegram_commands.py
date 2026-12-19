@@ -336,9 +336,11 @@ def format_news_command_html(clusters: Sequence[object], *, ticker_filter: str =
     neg_cnt = sum(1 for c in filtered if str(getattr(c, "sentiment", "")).upper() == "NEGATIVE")
     neu_cnt = len(filtered) - pos_cnt - neg_cnt
 
+    n_flt = len(filtered)
+    cl_gen = "кластера" if (n_flt % 10 == 1 and n_flt % 100 != 11) else "кластеров"
     lines = [
         header,
-        f"<i>Фон ленты: 🟢 {pos_cnt} · ⚪ {neu_cnt} · 🔴 {neg_cnt} (из {len(filtered)} кластеров)</i>",
+        f"<i>Фон ленты: 🟢 {pos_cnt} · ⚪ {neu_cnt} · 🔴 {neg_cnt} (из {n_flt} {cl_gen})</i>",
     ]
     for c in filtered[:8]:
         sent = str(getattr(c, "sentiment", "NEUTRAL")).upper()
