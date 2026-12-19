@@ -77,7 +77,7 @@ def refresh_moex_caches_in_redis(rc: Any) -> tuple[dict[str, dict[str, float]], 
         if not levels:
             fresh_levels = adapter.fetch_prev_day_levels()
             if fresh_levels:
-                rc.set(KEY_MOEX_LEVELS, json.dumps(fresh_levels, ensure_ascii=False), ex=900)
+                rc.set(KEY_MOEX_LEVELS, json.dumps(fresh_levels, ensure_ascii=False), ex=1800)
                 levels = fresh_levels
     finally:
         adapter.close()

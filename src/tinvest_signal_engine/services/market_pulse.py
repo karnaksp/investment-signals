@@ -168,53 +168,79 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         }
 
     def fetch_latest_prices(
-        self, *, at: datetime | None = None, lookback_hours: int = 72
+        self,
+        *,
+        at: datetime | None = None,
+        lookback_hours: int = 72,
+        min_instruments: int = 60,
     ) -> dict[str, dict[str, float]]:
         now = at or datetime.now(tz=timezone.utc)
         if now.tzinfo is None:
             now = now.replace(tzinfo=timezone.utc)
-        since_24h = (now - timedelta(hours=lookback_hours)).strftime("%Y-%m-%d %H:%M:%S")
+        msk_tz = timezone(timedelta(hours=3))
+        msk_now = now.astimezone(msk_tz)
+        day_str = msk_now.strftime("%Y-%m-%d")
+        day_start_utc = (
+            datetime(msk_now.year, msk_now.month, msk_now.day, tzinfo=msk_tz)
+            - timedelta(hours=1)
+        ).astimezone(timezone.utc)
+        since_day = day_start_utc.strftime("%Y-%m-%d %H:%M:%S")
         since_5m = (now - timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M:%S")
-        sql = f"""
-        SELECT
-            instrument_id,
-            argMin(px, event_at) AS first_px,
-            argMax(px, event_at) AS last_px,
-            argMinIf(px, event_at, event_at >= toDateTime('{since_5m}')) AS px_5m_ago
-        FROM (
+
+        def _parse_rows(rows: list[dict[str, Any]], target: dict[str, dict[str, float]], *, overwrite: bool) -> None:
+            for row in rows:
+                inst = str(row.get("instrument_id") or "").upper()
+                if not inst or (not overwrite and inst in target):
+                    continue
+                last_px = float(row.get("last_px") or 0.0)
+                first_px = float(row.get("first_px") or 0.0)
+                px_5m = float(row.get("px_5m_ago") or 0.0)
+                if last_px <= 0:
+                    continue
+                chg_24h = ((last_px - first_px) / first_px) * 100.0 if first_px > 0 else 0.0
+                chg_5m = ((last_px - px_5m) / px_5m) * 100.0 if px_5m > 0 else 0.0
+                target[inst] = {
+                    "last": round(last_px, 6),
+                    "change_pct": round(chg_24h, 3),
+                    "change_5m_pct": round(chg_5m, 3),
+                }
+
+        def _build_sql(where_clause: str) -> str:
+            return f"""
             SELECT
                 instrument_id,
-                event_at,
-                if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
-                   (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
-                   if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px
-            FROM {self._database}.market_reference_ticks
-            WHERE event_at >= toDateTime('{since_24h}')
-        )
-        WHERE px > 0
-        GROUP BY instrument_id
-        HAVING last_px > 0
-        """
+                argMin(px, event_at) AS first_px,
+                argMax(px, event_at) AS last_px,
+                argMinIf(px, event_at, event_at >= toDateTime('{since_5m}')) AS px_5m_ago
+            FROM (
+                SELECT
+                    instrument_id,
+                    event_at,
+                    if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+                       (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
+                       if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px
+                FROM {self._database}.market_reference_ticks
+                WHERE {where_clause}
+            )
+            WHERE px > 0
+            GROUP BY instrument_id
+            HAVING last_px > 0
+            """
+
+        out: dict[str, dict[str, float]] = {}
         try:
-            rows = self._query_json(sql)
+            fast_sql = _build_sql(
+                f"event_at >= toDateTime('{since_day}') "
+                f"AND toDate(event_at, 'Europe/Moscow') = toDate('{day_str}')"
+            )
+            _parse_rows(self._query_json(fast_sql), out, overwrite=True)
+            if len(out) < min_instruments:
+                since_fallback = (now - timedelta(hours=lookback_hours)).strftime("%Y-%m-%d %H:%M:%S")
+                fallback_sql = _build_sql(f"event_at >= toDateTime('{since_fallback}')")
+                _parse_rows(self._query_json(fallback_sql), out, overwrite=False)
         except Exception as exc:
             logger.debug("ClickHouse latest prices unavailable: %s", exc)
-            return {}
-        out: dict[str, dict[str, float]] = {}
-        for row in rows:
-            inst = str(row.get("instrument_id") or "").upper()
-            last_px = float(row.get("last_px") or 0.0)
-            first_px = float(row.get("first_px") or 0.0)
-            px_5m = float(row.get("px_5m_ago") or 0.0)
-            if not inst or last_px <= 0:
-                continue
-            chg_24h = ((last_px - first_px) / first_px) * 100.0 if first_px > 0 else 0.0
-            chg_5m = ((last_px - px_5m) / px_5m) * 100.0 if px_5m > 0 else 0.0
-            out[inst] = {
-                "last": round(last_px, 6),
-                "change_pct": round(chg_24h, 3),
-                "change_5m_pct": round(chg_5m, 3),
-            }
+            return out
         return out
 
     def fetch_prev_day_levels(
