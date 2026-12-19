@@ -327,9 +327,14 @@ def dispatch_breaking_news_once(rc: Any) -> int:
     client = telegram_http_client()
     try:
         for cand in candidates:
+            msg_text = cand.message_html
+            if len(msg_text) > 4096:
+                from tinvest_signal_engine.adapters.telegram_command_replies import _safe_truncate_html
+
+                msg_text = _safe_truncate_html(msg_text, 4096)
             payload: dict[str, Any] = {
                 "chat_id": chat_id,
-                "text": cand.message_html,
+                "text": msg_text,
                 "parse_mode": "HTML",
                 "disable_web_page_preview": True,
             }
@@ -424,7 +429,6 @@ def settle_prediction_rounds_once(rc: Any) -> int:
     from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
     from tinvest_signal_engine.adapters.redis_market_games import RedisMarketGamesStore
     from tinvest_signal_engine.config import load_secret
-    from tinvest_signal_engine.domain.trader_profile import _lookup_price
 
     store = RedisMarketGamesStore(rc)
     rounds = store.load_rounds()
@@ -452,7 +456,8 @@ def settle_prediction_rounds_once(rc: Any) -> int:
             if now < exp:
                 active.append(rd)
                 continue
-            end_px = _lookup_price(rd.ticker, prices)
+            hit = lookup_moex_record(rd.ticker, prices)
+            end_px = float(hit[1].get("last") or 0.0) if hit is not None else None
             if end_px is None or end_px <= 0:
                 if (now - exp) <= timedelta(hours=24):
                     active.append(rd)
@@ -482,9 +487,14 @@ def settle_prediction_rounds_once(rc: Any) -> int:
                     lines.append("✅ Угадали (+3): " + ", ".join(winners))
                 if losers:
                     lines.append("❌ Мимо: " + ", ".join(losers))
+            msg_text = "\n".join(lines)
+            if len(msg_text) > 4096:
+                from tinvest_signal_engine.adapters.telegram_command_replies import _safe_truncate_html
+
+                msg_text = _safe_truncate_html(msg_text, 4096)
             payload: dict[str, Any] = {
                 "chat_id": rd.chat_id,
-                "text": "\n".join(lines),
+                "text": msg_text,
                 "parse_mode": "HTML",
             }
             if rd.thread_id is not None:

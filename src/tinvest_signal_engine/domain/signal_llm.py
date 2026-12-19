@@ -319,9 +319,9 @@ def format_position_analysis_html(
 ) -> str:
     """Format position analysis into a clean Telegram HTML card without emojis or LLM tags."""
     sentiment_badges = {
-        "BULLISH": "<b>BULLISH</b>",
-        "BEARISH": "<b>BEARISH</b>",
-        "NEUTRAL": "<b>NEUTRAL</b>",
+        "BULLISH": "<b>БЫЧИЙ</b>",
+        "BEARISH": "<b>МЕДВЕЖИЙ</b>",
+        "NEUTRAL": "<b>НЕЙТРАЛЬНЫЙ</b>",
         "OVERHEATED_BULLISH": "<b>ПЕРЕГРЕТЫЙ ЛОНГ</b>",
         "OVERHEATED_BEARISH": "<b>ПЕРЕГРЕТЫЙ ШОРТ</b>",
         "SQUEEZE_RISK": "<b>РИСК СКВИЗА</b>",

@@ -1245,6 +1245,13 @@ class TelegramAlertSink:
         """Прямая отправка произвольного форматированного сообщения в Telegram."""
         if self._client is None or not self._bot_token or not self._chat_id:
             return
+        if len(text) > 4096:
+            if parse_mode.upper() == "HTML":
+                from tinvest_signal_engine.adapters.telegram_command_replies import _safe_truncate_html
+
+                text = _safe_truncate_html(text, 4096)
+            else:
+                text = text[:4096]
         payload: dict[str, Any] = {
             "chat_id": self._chat_id,
             "text": text,
@@ -1285,6 +1292,10 @@ class TelegramAlertSink:
             if isinstance(tg, str) and tg.strip()
             else self._format_plain_fallback(signal)
         )
+        if len(text) > 4096:
+            from tinvest_signal_engine.adapters.telegram_command_replies import _safe_truncate_html
+
+            text = _safe_truncate_html(text, 4096)
         payload: dict[str, Any] = {
             "chat_id": self._chat_id,
             "text": text,
