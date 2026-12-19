@@ -206,20 +206,19 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
                 password=self._pg_pass,
                 connect_timeout=3,
             )
-            with conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                        "SELECT signal_type, detected_at, summary "
-                        "FROM market_signals "
-                        "WHERE ticker = %s "
-                        "ORDER BY detected_at DESC LIMIT %s",
-                        (clean_ticker, limit),
-                    )
-                    rows = cur.fetchall()
-                    for sig_type, det_at, summary in rows:
-                        t_str = det_at.strftime("%H:%M") if hasattr(det_at, "strftime") else str(det_at)
-                        short_sum = (summary or "").split("\n")[0][:80]
-                        results.append(f"{t_str} · {sig_type}: {short_sum}")
+            with conn, conn.cursor() as cur:
+                cur.execute(
+                    "SELECT signal_type, detected_at, summary "
+                    "FROM market_signals "
+                    "WHERE ticker = %s "
+                    "ORDER BY detected_at DESC LIMIT %s",
+                    (clean_ticker, limit),
+                )
+                rows = cur.fetchall()
+                for sig_type, det_at, summary in rows:
+                    t_str = det_at.strftime("%H:%M") if hasattr(det_at, "strftime") else str(det_at)
+                    short_sum = (summary or "").split("\n")[0][:80]
+                    results.append(f"{t_str} · {sig_type}: {short_sum}")
         except Exception as ex:
             logger.debug("PostgreSQL recent signals lookup failed for %s: %s", clean_ticker, ex)
 

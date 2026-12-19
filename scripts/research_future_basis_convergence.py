@@ -340,7 +340,7 @@ def build_basis_observations(
     def basis(row: Mapping[str, Any]) -> float:
         return (float(row["future_close"]) / float(row["share_close"]) - 1.0) * 10_000
 
-    for trading_days in sorted(set(int(value) for value in days_to_exit if int(value) > 0), reverse=True):
+    for trading_days in sorted({int(value) for value in days_to_exit if int(value) > 0}, reverse=True):
         if len(rows) <= trading_days:
             continue
         entry_index = len(rows) - 1 - trading_days

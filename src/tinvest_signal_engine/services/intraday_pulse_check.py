@@ -32,9 +32,7 @@ def has_material_trigger(snapshot: MarketRegimeSnapshot) -> bool:
         val = snapshot.commodity_impulses.get(sym)
         if val is not None and abs(val) >= 1.5:
             return True
-    if "CBR_RATE_DAY" in snapshot.calendar_flags or "ROSSTAT_INFLATION_WED" in snapshot.calendar_flags:
-        return True
-    return False
+    return "CBR_RATE_DAY" in snapshot.calendar_flags or "ROSSTAT_INFLATION_WED" in snapshot.calendar_flags
 
 
 def run_intraday_check(

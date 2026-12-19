@@ -51,9 +51,7 @@ class RedisLlmBudgetStore(LlmBudgetStorePort):
             if snap.total_used + estimated_tokens > self._policy.daily_total_tokens:
                 return False
             feature_used = snap.by_feature.get(feature, 0)
-            if feature_used + estimated_tokens > self._policy.feature_limit(feature):
-                return False
-            return True
+            return feature_used + estimated_tokens <= self._policy.feature_limit(feature)
         except Exception as exc:
             logger.debug("LLM budget read failed; denying fail-safe: %s", exc)
             return False
@@ -135,9 +133,7 @@ class InMemoryLlmBudgetStore(LlmBudgetStorePort):
         snap = self.snapshot()
         if snap.total_used + estimated_tokens > self._policy.daily_total_tokens:
             return False
-        if snap.by_feature.get(feature, 0) + estimated_tokens > self._policy.feature_limit(feature):
-            return False
-        return True
+        return snap.by_feature.get(feature, 0) + estimated_tokens <= self._policy.feature_limit(feature)
 
     def record_usage(self, *, feature: str, tokens_used: int) -> None:
         day = budget_day_key(self._clock())

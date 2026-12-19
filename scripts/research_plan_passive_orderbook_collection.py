@@ -82,11 +82,7 @@ def build_plan(args: argparse.Namespace) -> dict[str, Any]:
     systemd_service = output_dir / "investment-signals-research-passive-orderbook.service"
     systemd_timer = output_dir / "investment-signals-research-passive-orderbook.timer"
     command = build_passive_collector_command(args)
-    run_line = "cd {cwd} && {command} >> {log} 2>&1".format(
-        cwd=shlex.quote(str(working_directory)),
-        command=_shell_command(command),
-        log=shlex.quote(str(log_path)),
-    )
+    run_line = f"cd {shlex.quote(str(working_directory))} && {_shell_command(command)} >> {shlex.quote(str(log_path))} 2>&1"
     interval_seconds = max(60, int(args.schedule_interval_seconds))
     return {
         "schema_version": 1,

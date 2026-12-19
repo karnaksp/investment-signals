@@ -160,56 +160,55 @@ class PostgresReliableProcessingStore:
         persisted_ckpts: list[tuple[str, tuple[str, str, bytes]]] = []
         stored_by_index: list[StoredEvent] = []
 
-        with self._connection.transaction():
-            with self._connection.cursor(row_factory=dict_row) as cursor:
-                if not has_signals:
-                    cursor.execute("SET LOCAL synchronous_commit = off")
-                cursor.execute(
-                    """
-                    INSERT INTO processed_events (
-                        event_id, topic, partition_id, offset_id, payload_sha256
-                    )
-                    SELECT *
-                    FROM unnest(%s::text[], %s::text[], %s::int4[], %s::int8[], %s::bytea[])
-                    ON CONFLICT DO NOTHING
-                    RETURNING event_id
-                    """,
-                    (event_ids, topics, partitions, offsets, digests),
+        with self._connection.transaction(), self._connection.cursor(row_factory=dict_row) as cursor:
+            if not has_signals:
+                cursor.execute("SET LOCAL synchronous_commit = off")
+            cursor.execute(
+                """
+                INSERT INTO processed_events (
+                    event_id, topic, partition_id, offset_id, payload_sha256
                 )
-                if len(cursor.fetchall()) != len(events):
-                    raise EventReplayConflict(
-                        "batch inbox insert encountered conflict"
-                    )
+                SELECT *
+                FROM unnest(%s::text[], %s::text[], %s::int4[], %s::int8[], %s::bytea[])
+                ON CONFLICT DO NOTHING
+                RETURNING event_id
+                """,
+                (event_ids, topics, partitions, offsets, digests),
+            )
+            if len(cursor.fetchall()) != len(events):
+                raise EventReplayConflict(
+                    "batch inbox insert encountered conflict"
+                )
 
-                for event, batch in zip(events, batches, strict=True):
-                    for prepared in batch.signals:
-                        self._validate_signal_association(event, prepared.signal)
-                        self._insert_signal(cursor, prepared.signal)
-                        for target in prepared.delivery_targets:
-                            self._insert_outbox(cursor, prepared.signal, target)
-                    for observation in batch.observations:
-                        self._insert_observation(cursor, event, observation)
+            for event, batch in zip(events, batches, strict=True):
+                for prepared in batch.signals:
+                    self._validate_signal_association(event, prepared.signal)
+                    self._insert_signal(cursor, prepared.signal)
+                    for target in prepared.delivery_targets:
+                        self._insert_outbox(cursor, prepared.signal, target)
+                for observation in batch.observations:
+                    self._insert_observation(cursor, event, observation)
 
-                for inst_id, (
-                    ckpt_event,
-                    ckpt,
-                    ckpt_sig,
-                    force_ckpt,
-                ) in latest_ckpt_by_inst.items():
-                    if (
-                        force_ckpt
-                        or self._persisted_checkpoint_digests.get(inst_id) != ckpt_sig
-                    ):
-                        self._upsert_checkpoint(cursor, ckpt_event, ckpt)
-                        persisted_ckpts.append((inst_id, ckpt_sig))
+            for inst_id, (
+                ckpt_event,
+                ckpt,
+                ckpt_sig,
+                force_ckpt,
+            ) in latest_ckpt_by_inst.items():
+                if (
+                    force_ckpt
+                    or self._persisted_checkpoint_digests.get(inst_id) != ckpt_sig
+                ):
+                    self._upsert_checkpoint(cursor, ckpt_event, ckpt)
+                    persisted_ckpts.append((inst_id, ckpt_sig))
 
-                for event, batch in zip(events, batches, strict=True):
-                    stored = (
-                        self._load_signals(cursor, event.event_id)
-                        if batch.signals
-                        else ()
-                    )
-                    stored_by_index.append(StoredEvent(signals=stored, replayed=False))
+            for event, batch in zip(events, batches, strict=True):
+                stored = (
+                    self._load_signals(cursor, event.event_id)
+                    if batch.signals
+                    else ()
+                )
+                stored_by_index.append(StoredEvent(signals=stored, replayed=False))
 
         for inst_id, ckpt_sig in persisted_ckpts:
             self._persisted_checkpoint_digests[inst_id] = ckpt_sig
@@ -235,72 +234,71 @@ class PostgresReliableProcessingStore:
     def _persist_once(
         self, event: BrokerEvent, batch: DetectionBatch, *, require_checkpoint: bool,
     ) -> StoredEvent:
-        with self._connection.transaction():
-            with self._connection.cursor(row_factory=dict_row) as cursor:
-                if not batch.signals:
-                    cursor.execute("SET LOCAL synchronous_commit = off")
-                cursor.execute(
-                    """
-                    INSERT INTO processed_events (
-                        event_id, topic, partition_id, offset_id, payload_sha256
-                    ) VALUES (%s, %s, %s, %s, %s)
-                    ON CONFLICT DO NOTHING
-                    RETURNING event_id
-                    """,
-                    (
-                        event.event_id,
-                        event.topic,
-                        event.partition_id,
-                        event.offset_id,
-                        event.payload_sha256,
-                    ),
-                )
-                inserted = cursor.fetchone() is not None
-                if not inserted:
-                    row = self._find_inbox_row(cursor, event)
-                    if row is None:
-                        raise EventReplayConflict(
-                            "processed event conflict without matching inbox row"
-                        )
-                    self._validate_inbox_row(row, event)
-                    return StoredEvent(
-                        signals=self._load_signals(cursor, event.event_id),
-                        replayed=True,
+        with self._connection.transaction(), self._connection.cursor(row_factory=dict_row) as cursor:
+            if not batch.signals:
+                cursor.execute("SET LOCAL synchronous_commit = off")
+            cursor.execute(
+                """
+                INSERT INTO processed_events (
+                    event_id, topic, partition_id, offset_id, payload_sha256
+                ) VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT DO NOTHING
+                RETURNING event_id
+                """,
+                (
+                    event.event_id,
+                    event.topic,
+                    event.partition_id,
+                    event.offset_id,
+                    event.payload_sha256,
+                ),
+            )
+            inserted = cursor.fetchone() is not None
+            if not inserted:
+                row = self._find_inbox_row(cursor, event)
+                if row is None:
+                    raise EventReplayConflict(
+                        "processed event conflict without matching inbox row"
                     )
-
-                for prepared in batch.signals:
-                    self._validate_signal_association(event, prepared.signal)
-                    self._insert_signal(cursor, prepared.signal)
-                    for target in prepared.delivery_targets:
-                        self._insert_outbox(cursor, prepared.signal, target)
-                for observation in batch.observations:
-                    self._insert_observation(cursor, event, observation)
-                if batch.checkpoint is None and require_checkpoint:
-                    raise ValueError("detection batch must include a state checkpoint")
-                persisted_ckpt_key: tuple[str, tuple[str, str, bytes]] | None = None
-                if batch.checkpoint is not None:
-                    ckpt = batch.checkpoint
-                    payload_instrument = event.payload.get("instrument_id")
-                    if payload_instrument != ckpt.instrument_id:
-                        raise ValueError("checkpoint instrument must match broker event")
-                    ckpt_sig = (
-                        ckpt.state_schema_version,
-                        ckpt.detector_config_version,
-                        ckpt.payload_sha256,
-                    )
-                    if (
-                        batch.signals
-                        or self._persisted_checkpoint_digests.get(ckpt.instrument_id)
-                        != ckpt_sig
-                    ):
-                        self._upsert_checkpoint(cursor, event, ckpt)
-                        persisted_ckpt_key = (ckpt.instrument_id, ckpt_sig)
-
-                stored = (
-                    self._load_signals(cursor, event.event_id)
-                    if batch.signals
-                    else ()
+                self._validate_inbox_row(row, event)
+                return StoredEvent(
+                    signals=self._load_signals(cursor, event.event_id),
+                    replayed=True,
                 )
+
+            for prepared in batch.signals:
+                self._validate_signal_association(event, prepared.signal)
+                self._insert_signal(cursor, prepared.signal)
+                for target in prepared.delivery_targets:
+                    self._insert_outbox(cursor, prepared.signal, target)
+            for observation in batch.observations:
+                self._insert_observation(cursor, event, observation)
+            if batch.checkpoint is None and require_checkpoint:
+                raise ValueError("detection batch must include a state checkpoint")
+            persisted_ckpt_key: tuple[str, tuple[str, str, bytes]] | None = None
+            if batch.checkpoint is not None:
+                ckpt = batch.checkpoint
+                payload_instrument = event.payload.get("instrument_id")
+                if payload_instrument != ckpt.instrument_id:
+                    raise ValueError("checkpoint instrument must match broker event")
+                ckpt_sig = (
+                    ckpt.state_schema_version,
+                    ckpt.detector_config_version,
+                    ckpt.payload_sha256,
+                )
+                if (
+                    batch.signals
+                    or self._persisted_checkpoint_digests.get(ckpt.instrument_id)
+                    != ckpt_sig
+                ):
+                    self._upsert_checkpoint(cursor, event, ckpt)
+                    persisted_ckpt_key = (ckpt.instrument_id, ckpt_sig)
+
+            stored = (
+                self._load_signals(cursor, event.event_id)
+                if batch.signals
+                else ()
+            )
         if persisted_ckpt_key is not None:
             self._persisted_checkpoint_digests[persisted_ckpt_key[0]] = persisted_ckpt_key[1]
         return StoredEvent(signals=stored, replayed=False)
@@ -857,43 +855,42 @@ class PostgresObservationPublicationQueue:
     ) -> tuple[ObservationPublicationTask, ...]:
         if limit < 1 or limit > 1000:
             raise ValueError("observation claim limit must be between 1 and 1000")
-        with self._connection.transaction():
-            with self._connection.cursor(row_factory=dict_row) as cursor:
-                cursor.execute(
-                    """
-                    UPDATE detector_observation_outbox
-                    SET status = 'failed', claimed_at = NULL,
-                        next_attempt_at = %s,
-                        last_error_code = 'claim_lease_expired'
-                    WHERE status = 'publishing'
-                      AND next_attempt_at <= %s
-                    """,
-                    (available_at, available_at),
+        with self._connection.transaction(), self._connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                """
+                UPDATE detector_observation_outbox
+                SET status = 'failed', claimed_at = NULL,
+                    next_attempt_at = %s,
+                    last_error_code = 'claim_lease_expired'
+                WHERE status = 'publishing'
+                  AND next_attempt_at <= %s
+                """,
+                (available_at, available_at),
+            )
+            cursor.execute(
+                """
+                WITH candidate AS (
+                    SELECT observation_id
+                    FROM detector_observation_outbox
+                    WHERE next_attempt_at <= %s
+                      AND status IN ('pending', 'failed')
+                    ORDER BY next_attempt_at, observation_id
+                    FOR UPDATE SKIP LOCKED
+                    LIMIT %s
                 )
-                cursor.execute(
-                    """
-                    WITH candidate AS (
-                        SELECT observation_id
-                        FROM detector_observation_outbox
-                        WHERE next_attempt_at <= %s
-                          AND status IN ('pending', 'failed')
-                        ORDER BY next_attempt_at, observation_id
-                        FOR UPDATE SKIP LOCKED
-                        LIMIT %s
-                    )
-                    UPDATE detector_observation_outbox AS target
-                    SET status = 'publishing',
-                        attempt_count = target.attempt_count + 1,
-                        claimed_at = %s,
-                        next_attempt_at = %s,
-                        last_error_code = NULL
-                    FROM candidate
-                    WHERE target.observation_id = candidate.observation_id
-                    RETURNING target.payload_json, target.attempt_count
-                    """,
-                    (available_at, limit, available_at, lease_until),
-                )
-                rows = cursor.fetchall()
+                UPDATE detector_observation_outbox AS target
+                SET status = 'publishing',
+                    attempt_count = target.attempt_count + 1,
+                    claimed_at = %s,
+                    next_attempt_at = %s,
+                    last_error_code = NULL
+                FROM candidate
+                WHERE target.observation_id = candidate.observation_id
+                RETURNING target.payload_json, target.attempt_count
+                """,
+                (available_at, limit, available_at, lease_until),
+            )
+            rows = cursor.fetchall()
         return tuple(
             ObservationPublicationTask(
                 observation=detector_observation_from_dict(dict(row["payload_json"])),

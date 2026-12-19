@@ -454,9 +454,7 @@ def _runtime_artifact(
         "minimum_relative_volume": MINIMUM_RELATIVE_VOLUME,
         "maximum_relative_volume": MAXIMUM_RELATIVE_VOLUME,
         "minimum_active_minute_ratio": MINIMUM_ACTIVE_MINUTE_RATIO,
-        "enabled_tickers": [
-            item for item in sorted(_enabled_tickers(selected))
-        ],
+        "enabled_tickers": sorted(_enabled_tickers(selected)),
     }
     artifact: dict[str, Any] = {
         "artifact_schema": "morning-retracement-competing-runtime-v1",

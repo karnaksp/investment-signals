@@ -166,7 +166,7 @@ def collect_signal_triggered_orderbooks(
         pool=min(request_timeout, 10.0),
     )
     state = _load_state(state_file)
-    seen_signal_keys = set(str(item) for item in state.get("seen_signal_keys", []))
+    seen_signal_keys = {str(item) for item in state.get("seen_signal_keys", [])}
     failures: list[dict[str, Any]] = []
     rows_collected = 0
     triggers_seen = 0

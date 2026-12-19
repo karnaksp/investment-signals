@@ -247,9 +247,7 @@ class ParquetHistoricalCandleImportSource:
             return False
         if self._start_day is not None and day < self._start_day:
             return False
-        if self._end_day is not None and day > self._end_day:
-            return False
-        return True
+        return not (self._end_day is not None and day > self._end_day)
 
     def _read(self, path: Path) -> tuple[dict[str, object], ...]:
         if self._duckdb_connection is None:

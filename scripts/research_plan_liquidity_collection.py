@@ -112,12 +112,7 @@ def _build_schedule(
         cwd=shlex.quote(str(resolved_working_directory)),
         commands=" && ".join(shell_commands),
     )
-    cron_line = "{minute} {hour} * * 1-5 {run_line} >> {log} 2>&1".format(
-        minute=start.minute,
-        hour=start.hour,
-        run_line=run_line,
-        log=shlex.quote(str(log_path)),
-    )
+    cron_line = f"{start.minute} {start.hour} * * 1-5 {run_line} >> {shlex.quote(str(log_path))} 2>&1"
     return {
         "timezone": "Europe/Moscow",
         "weekday_start_local": f"{start.hour:02d}:{start.minute:02d}",
@@ -395,11 +390,7 @@ def write_schedule_files(schedule: Mapping[str, Any]) -> dict[str, str]:
     argument = str(schedule["run_line"]) + f" >> {shlex.quote(str(log_path))} 2>&1"
     start_hour, start_minute = str(schedule["weekday_start_local"]).split(":", 1)
     launchd_intervals = "\n".join(
-        "    <dict><key>Weekday</key><integer>{weekday}</integer><key>Hour</key><integer>{hour}</integer><key>Minute</key><integer>{minute}</integer></dict>".format(
-            weekday=weekday,
-            hour=int(start_hour),
-            minute=int(start_minute),
-        )
+        f"    <dict><key>Weekday</key><integer>{weekday}</integer><key>Hour</key><integer>{int(start_hour)}</integer><key>Minute</key><integer>{int(start_minute)}</integer></dict>"
         for weekday in LAUNCHD_MARKET_WEEKDAYS
     )
     launchd_plist.write_text(

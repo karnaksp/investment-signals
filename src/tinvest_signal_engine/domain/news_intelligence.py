@@ -358,9 +358,7 @@ def are_similar_headlines(
     overlap = len(ta & tb)
     if overlap / min_len >= 0.60:
         return True
-    if bool(set(tickers_a) & set(tickers_b)) and overlap >= 3 and (overlap / min_len) >= 0.45:
-        return True
-    return False
+    return bool(set(tickers_a) & set(tickers_b)) and overlap >= 3 and (overlap / min_len) >= 0.45
 
 
 def normalize_headline_fingerprint(title: str) -> str:
@@ -676,13 +674,14 @@ def is_news_relevant_deterministic(ticker: str, title: str, summary: str = "") -
         return False
     if cluster.tickers and cluster_matches_ticker(cluster.tickers, ticker):
         return True
-    if cluster.category in {
-        NewsEventCategory.CBR_RATE_FX,
-        NewsEventCategory.SANCTIONS_GEO,
-        NewsEventCategory.TAX_REGULATION,
-    } and cluster.impact_score >= 70:
-        return True
-    return False
+    return (
+        cluster.category in {
+            NewsEventCategory.CBR_RATE_FX,
+            NewsEventCategory.SANCTIONS_GEO,
+            NewsEventCategory.TAX_REGULATION,
+        }
+        and cluster.impact_score >= 70
+    )
 
 
 def _fmt_pct_2(val: float) -> str:

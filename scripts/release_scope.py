@@ -106,8 +106,8 @@ def classify_paths(
     substantive = tuple(
         path
         for path in changed
-        if path in VERSIONED_METADATA and path not in version_only
-        or path not in VERSIONED_METADATA and not _matches(path, metadata_patterns)
+        if (path in VERSIONED_METADATA and path not in version_only)
+        or (path not in VERSIONED_METADATA and not _matches(path, metadata_patterns))
     )
     if not substantive:
         return "metadata", "only release version or release-note metadata changed"
