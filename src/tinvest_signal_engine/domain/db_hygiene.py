@@ -10,11 +10,11 @@ from datetime import datetime
 class DbHygienePolicy:
     """Bounded retention policy for Postgres operational tables."""
 
-    observation_retention_hours: int = 48
-    processed_event_retention_hours: int = 72
+    observation_retention_hours: int = 25
+    processed_event_retention_hours: int = 48
     delivery_retention_days: int = 14
-    batch_size: int = 5000
-    max_batches_per_table: int = 40
+    batch_size: int = 10_000
+    max_batches_per_table: int = 200
     batch_pause_seconds: float = 0.05
 
     def __post_init__(self) -> None:

@@ -19,11 +19,11 @@ logger = logging.getLogger(__name__)
 def run_once(*, policy: DbHygienePolicy | None = None) -> DbHygieneReport:
     settings = RuntimeSettings.from_env(service_name="observation_worker")
     effective_policy = policy or DbHygienePolicy(
-        observation_retention_hours=int(os.getenv("DB_HYGIENE_OBSERVATION_RETENTION_HOURS") or "48"),
-        processed_event_retention_hours=int(os.getenv("DB_HYGIENE_PROCESSED_EVENT_RETENTION_HOURS") or "72"),
+        observation_retention_hours=int(os.getenv("DB_HYGIENE_OBSERVATION_RETENTION_HOURS") or "25"),
+        processed_event_retention_hours=int(os.getenv("DB_HYGIENE_PROCESSED_EVENT_RETENTION_HOURS") or "48"),
         delivery_retention_days=int(os.getenv("DB_HYGIENE_DELIVERY_RETENTION_DAYS") or "14"),
-        batch_size=int(os.getenv("DB_HYGIENE_BATCH_SIZE") or "5000"),
-        max_batches_per_table=int(os.getenv("DB_HYGIENE_MAX_BATCHES") or "40"),
+        batch_size=int(os.getenv("DB_HYGIENE_BATCH_SIZE") or "10000"),
+        max_batches_per_table=int(os.getenv("DB_HYGIENE_MAX_BATCHES") or "200"),
         batch_pause_seconds=float(os.getenv("DB_HYGIENE_BATCH_PAUSE_SECONDS") or "0.05"),
     )
     connection = connect(

@@ -11,6 +11,7 @@ from tinvest_signal_engine.domain.news_intelligence import (
     build_deterministic_signal_analysis,
     classify_news_item,
     is_news_relevant_deterministic,
+    match_tickers,
     merge_news_clusters,
 )
 from tinvest_signal_engine.domain.signal_llm import LlmSignalContext
@@ -102,4 +103,9 @@ def test_llm_budget_enforces_feature_and_total_quotas() -> None:
     k2 = build_llm_cache_key(
         ticker="sber", signal_type="PRICE_JUMP", direction="UP", regime="RANGE", news_titles=("B", "A")
     )
+    assert "OZON" not in match_tickers("Росгидромет запустил метеозонд в Арктике")
+    assert "OZON" in match_tickers("Ozon увеличил оборот на 45%")
+    assert "OZON" in match_tickers("Акции Озон выросли на Мосбирже")
+    assert "BR" in match_tickers("Цены на нефть Brent поднялись выше $75")
+    assert "SBER" in match_tickers("Прибыль Сбера выросла по РСБУ")
     assert k1 == k2

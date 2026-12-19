@@ -272,14 +272,42 @@ def subscribe_to_stream(stream, instruments) -> None:
         stream.candles.waiting_close().subscribe(candle_instruments)
 
 
-def normalize_stream_message(message, registry) -> NormalizedEvent | None:
-    for field_name in CONTROL_FIELDS:
-        plain_value = _extract_plain_field(message, field_name)
-        if plain_value is not None:
-            logger.debug("Skipping control message %s: %s", field_name, plain_value)
-            return None
+def _raw_orderbook_should_skip(
+    message: Any,
+    settings: RuntimeSettings,
+    last_published_at: dict[tuple[str, str], float],
+) -> bool:
+    """Fast-path throttle orderbooks before expensive to_plain_data() conversion."""
+    interval_ms = settings.ingestor_orderbook_min_interval_ms
+    if interval_ms <= 0:
+        return False
+    ob = getattr(message, "orderbook", None)
+    if ob is None:
+        return False
+    ob_id = (
+        getattr(ob, "instrument_id", "")
+        or getattr(ob, "instrument_uid", "")
+        or getattr(ob, "figi", "")
+    )
+    ob_time = getattr(ob, "time", None)
+    if not ob_id or ob_time is None:
+        return False
+    try:
+        event_ts = ob_time.timestamp() if hasattr(ob_time, "timestamp") else parse_timestamp(ob_time).timestamp()
+    except Exception:
+        return False
+    key = (str(ob_id), "orderbook_raw")
+    previous = last_published_at.get(key)
+    if previous is not None and (event_ts - previous) * 1000.0 < interval_ms:
+        return True
+    last_published_at[key] = event_ts
+    return False
 
+
+def normalize_stream_message(message, registry) -> NormalizedEvent | None:
     for field_name in PAYLOAD_FIELDS:
+        if getattr(message, field_name, None) is None:
+            continue
         plain_value = _extract_plain_field(message, field_name)
         if plain_value is None:
             continue
@@ -300,6 +328,14 @@ def normalize_stream_message(message, registry) -> NormalizedEvent | None:
             received_at=utc_now(),
             payload=plain_value,
         )
+
+    for field_name in CONTROL_FIELDS:
+        if getattr(message, field_name, None) is None:
+            continue
+        plain_value = _extract_plain_field(message, field_name)
+        if plain_value is not None:
+            logger.debug("Skipping control message %s: %s", field_name, plain_value)
+            return None
     return None
 
 
@@ -749,6 +785,13 @@ def main() -> None:
                                         logger.exception(
                                             "instruments config not accessible"
                                         )
+                            if _raw_orderbook_should_skip(
+                                message,
+                                settings,
+                                last_published_at,
+                            ):
+                                session_guard.observe_market_event()
+                                continue
                             normalized = normalize_stream_message(message, registry)
                             if normalized is None:
                                 continue

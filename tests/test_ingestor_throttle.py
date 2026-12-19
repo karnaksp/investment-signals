@@ -3,9 +3,11 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
+from types import SimpleNamespace
+
 from tinvest_signal_engine.config import RuntimeSettings
 from tinvest_signal_engine.models import NormalizedEvent
-from tinvest_signal_engine.services.ingestor import _should_publish
+from tinvest_signal_engine.services.ingestor import _raw_orderbook_should_skip, _should_publish
 
 
 def _settings(interval_ms: int) -> RuntimeSettings:
@@ -70,3 +72,22 @@ def test_orderbook_throttle_does_not_limit_trades() -> None:
         )
         is True
     )
+
+
+def test_raw_orderbook_fast_path_skips_before_normalization() -> None:
+    settings = _settings(1000)
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    last: dict[tuple[str, str], float] = {}
+    msg1 = SimpleNamespace(orderbook=SimpleNamespace(instrument_id="BBG004730N88", time=start))
+    msg2 = SimpleNamespace(
+        orderbook=SimpleNamespace(instrument_id="BBG004730N88", time=start + timedelta(milliseconds=400))
+    )
+    msg3 = SimpleNamespace(
+        orderbook=SimpleNamespace(instrument_id="BBG004730N88", time=start + timedelta(milliseconds=1100))
+    )
+    trade_msg = SimpleNamespace(orderbook=None, trade=object())
+
+    assert _raw_orderbook_should_skip(msg1, settings, last) is False
+    assert _raw_orderbook_should_skip(msg2, settings, last) is True
+    assert _raw_orderbook_should_skip(msg3, settings, last) is False
+    assert _raw_orderbook_should_skip(trade_msg, settings, last) is False

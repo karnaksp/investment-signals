@@ -196,11 +196,48 @@ def normalize_headline_fingerprint(title: str) -> str:
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
 
 
+_EXACT_BOUNDARY_KEYWORDS: frozenset[str] = frozenset(
+    {
+        "озон", "ozon", "ммк", "нлмк", "мтс", "втб", "ткс", "спг",
+        "sber", "gazp", "lkoh", "rosn", "nvtk", "gmkn", "vtbr", "tcsg",
+        "ydex", "yndx", "mgnt", "tatn", "sngs", "plzl", "alrs", "moex",
+        "aflt", "mtss", "chmf", "nlmk", "magn", "rual", "eia", "opec",
+        "xau", "xag", "gold", "brent", "опек",
+    }
+)
+
+_ENTITY_PATTERNS: tuple[tuple[str, tuple[re.Pattern[str] | str, ...]], ...] = tuple(
+    (
+        ticker,
+        tuple(
+            re.compile(rf"(?<!\w){re.escape(kw)}(?!\w)", re.IGNORECASE)
+            if kw in _EXACT_BOUNDARY_KEYWORDS
+            else (
+                re.compile(rf"(?<!\w){re.escape(kw)}", re.IGNORECASE)
+                if len(kw) <= 4
+                else kw
+            )
+            for kw in keywords
+        ),
+    )
+    for ticker, keywords in ENTITY_TICKER_KEYWORDS.items()
+)
+
+
 def match_tickers(text: str) -> tuple[str, ...]:
     lowered = text.lower()
     found: list[str] = []
-    for ticker, keywords in ENTITY_TICKER_KEYWORDS.items():
-        if any(kw in lowered for kw in keywords):
+    for ticker, patterns in _ENTITY_PATTERNS:
+        matched = False
+        for pat in patterns:
+            if isinstance(pat, re.Pattern):
+                if pat.search(lowered):
+                    matched = True
+                    break
+            elif pat in lowered:
+                matched = True
+                break
+        if matched:
             found.append(ticker)
     return tuple(found)
 
