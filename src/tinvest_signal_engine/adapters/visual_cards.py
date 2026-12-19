@@ -2457,7 +2457,7 @@ def render_basis_card_png(
     """Render clean light fintech diverging bar PNG card for /basis."""
     from PIL import Image, ImageDraw
 
-    items = list(rows)[:8]
+    items = list(rows)[:10]
     row_h = 62
     cx0, cy0, cx1 = 40, 130, 1040
     cy1 = max(360, cy0 + 44 + len(items) * row_h + 26)

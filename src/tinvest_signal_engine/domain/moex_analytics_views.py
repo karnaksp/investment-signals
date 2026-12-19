@@ -36,6 +36,16 @@ class PairSpreadRow:
     divergence_bps: float
 
 
+def _fmt_pct_2(val: float) -> str:
+    """Format signed percentage without negative zero."""
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
+def _fmt_bps(val: float) -> str:
+    """Format signed basis points without negative zero."""
+    return "0 б.п." if abs(val) < 0.5 else f"{val:+.0f} б.п."
+
+
 def _find_exact(prices: Mapping[str, Mapping[str, float]], ticker: str) -> tuple[str, Mapping[str, float]] | None:
     t = ticker.upper()
     for key in (t, f"{t}_TQBR", f"{t}_SPBFUT"):
@@ -107,7 +117,7 @@ def compute_basis_rows(
         ("Газпром (фьюч vs акция)", "GZ", "GAZP", 100.0),
         ("Лукойл (фьюч vs акция)", "LK", "LKOH", 10.0),
         ("Роснефть (фьюч vs акция)", "RN", "ROSN", 100.0),
-        ("Норникель (фьюч vs акция)", "GM", "GMKN", 10.0),
+        ("Норникель (фьюч vs акция)", "GK", "GMKN", 10.0),
         ("USD/RUB (Si vs CNY*)", "SI", "CR", 1000.0),
         ("Сбер вечный (SBERF)", "SBERF", "SBER", 1.0),
         ("Газпром вечный (GAZPF)", "GAZPF", "GAZP", 1.0),
@@ -137,7 +147,7 @@ def compute_basis_rows(
                     ref_ticker=rt,
                     ref_price=r_px,
                     basis_bps=(f_chg - r_chg) * 100.0,
-                    note=f"Si {f_chg:+.2f}% / CR {r_chg:+.2f}%",
+                    note=f"Si {_fmt_pct_2(f_chg)} / CR {_fmt_pct_2(r_chg)}",
                 )
             )
             continue
@@ -179,6 +189,8 @@ def compute_basis_rows(
         ("Юань CNY (календ. кэри)", "CR"),
         ("Индекс IMOEX (календ.)", "MX"),
         ("Золото ₽ (календ. кэри)", "GL"),
+        ("Нефть Brent (календ.)", "BM"),
+        ("Газ NG (календ.)", "NG"),
     )
     for label, root in calendar_specs:
         contracts = _sorted_futures_contracts(prices, root, today=ref_day)
@@ -253,7 +265,7 @@ def format_basis_command_html(prices: Mapping[str, Mapping[str, float]]) -> str:
         note = f" ({html.escape(r.note)})" if r.note else ""
         lines.append(
             f"• <b>{html.escape(r.front_ticker)}</b> vs <code>{html.escape(r.ref_ticker)}</code>: "
-            f"<b>{r.basis_bps:+.0f} б.п.</b>{flag}{note}"
+            f"<b>{_fmt_bps(r.basis_bps)}</b>{flag}{note}"
         )
     lines.append("\n⚡ отмечены расхождения ≥ 80 б.п. — возможный арбитраж или перекос позиции.")
     return "\n".join(lines)
@@ -307,9 +319,9 @@ def format_pairs_command_html(prices: Mapping[str, Mapping[str, float]]) -> str:
         flag = " ⚡" if abs(r.divergence_bps) >= 40 else ""
         lines.append(
             f"• <b>{r.common_ticker}/{r.pref_ticker}</b>: коэф. <code>{r.ratio:.4f}</code> · "
-            f"Δ {r.divergence_bps:+.0f} б.п.{flag}\n"
-            f"  {r.common_ticker} <code>{r.common_price:g}</code> ({r.common_chg_pct:+.2f}%) · "
-            f"{r.pref_ticker} <code>{r.pref_price:g}</code> ({r.pref_chg_pct:+.2f}%)"
+            f"Δ {_fmt_bps(r.divergence_bps)}{flag}\n"
+            f"  {r.common_ticker} <code>{r.common_price:g}</code> ({_fmt_pct_2(r.common_chg_pct)}) · "
+            f"{r.pref_ticker} <code>{r.pref_price:g}</code> ({_fmt_pct_2(r.pref_chg_pct)})"
         )
     lines.append("\n⚡ расхождение ≥ 40 б.п. за сессию — потенциальный парный возврат к среднему.")
     return "\n".join(lines)

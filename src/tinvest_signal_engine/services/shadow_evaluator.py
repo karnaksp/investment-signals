@@ -415,6 +415,8 @@ def check_price_alerts_once(rc: Any) -> int:
 
 def settle_prediction_rounds_once(rc: Any) -> int:
     """Settle expired /bet 30-min prediction duel rounds and update /rating scores."""
+    import html as _html
+
     from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
     from tinvest_signal_engine.adapters.redis_market_games import RedisMarketGamesStore
     from tinvest_signal_engine.config import load_secret
@@ -448,14 +450,18 @@ def settle_prediction_rounds_once(rc: Any) -> int:
                 continue
             end_px = _lookup_price(rd.ticker, prices)
             if end_px is None or end_px <= 0:
-                active.append(rd)
+                if (now - exp) <= timedelta(hours=24):
+                    active.append(rd)
+                else:
+                    logger.debug("Dropping stale unpriceable /bet round for %s (expired %s)", rd.ticker, rd.expires_at)
                 continue
             went_up = end_px > rd.start_price
             flat = abs(end_px - rd.start_price) < 1e-9
             chg_pct = ((end_px - rd.start_price) / rd.start_price) * 100.0 if rd.start_price > 0 else 0.0
+            chg_str = "0.00%" if abs(chg_pct) < 0.005 else f"{chg_pct:+.2f}%"
             lines = [
-                f"<b>🏁 Итог дуэли · {rd.ticker}</b>",
-                f"<code>{rd.start_price:g}</code> → <code>{end_px:g}</code> ({chg_pct:+.2f}%)",
+                f"<b>🏁 Итог дуэли · {_html.escape(str(rd.ticker))}</b>",
+                f"<code>{rd.start_price:g}</code> → <code>{end_px:g}</code> ({chg_str})",
             ]
             if flat:
                 lines.append("Ничья — цена не изменилась.")
@@ -467,7 +473,7 @@ def settle_prediction_rounds_once(rc: Any) -> int:
                 for uid, (uname, vote) in rd.votes.items():
                     ok = (vote == "up" and went_up) or (vote == "down" and not went_up)
                     store.record_score(user_id=uid, user_name=uname, kind="bet", correct=ok)
-                    (winners if ok else losers).append(uname)
+                    (winners if ok else losers).append(_html.escape(str(uname)))
                 if winners:
                     lines.append("✅ Угадали (+3): " + ", ".join(winners))
                 if losers:

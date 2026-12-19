@@ -2206,21 +2206,13 @@ def build_signal_types_card(*, days: int = 14) -> tuple[bytes, str, dict[str, ob
 
 
 def _find_moex_entry(mapping: dict[str, Any], ticker: str) -> tuple[str, dict[str, Any] | None]:
-    clean = (ticker or "").upper().split("_")[0].strip()
-    if not clean or not isinstance(mapping, dict):
+    if not ticker or not isinstance(mapping, dict):
         return "", None
-    raw_up = (ticker or "").upper()
-    for key, val in mapping.items():
-        if not isinstance(val, dict):
-            continue
-        k_up = str(key).upper()
-        if k_up == raw_up or k_up.split("_")[0] == clean:
-            return k_up.split("_")[0], val
-    from tinvest_signal_engine.domain.futures_expiration import resolve_front_month_instrument
+    from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
 
-    cand = resolve_front_month_instrument(clean, available_keys=mapping)
-    if cand and cand in mapping and isinstance(mapping[cand], dict):
-        return cand.upper().split("_")[0], mapping[cand]
+    hit = lookup_moex_record(ticker, mapping)
+    if hit is not None and isinstance(hit[1], dict):
+        return hit[0].upper().split("_")[0], hit[1]
     return "", None
 
 
