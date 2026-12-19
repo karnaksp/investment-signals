@@ -1574,7 +1574,7 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/pairs", "/vol", "/shadow", "/health", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap", "/divergence", "/breakouts", "/toptickers", "/exp", "/session", "/stats", "/cbr", "/rr", "/bond"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/pairs", "/vol", "/shadow", "/health", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap", "/divergence", "/breakouts", "/toptickers", "/exp", "/session", "/stats", "/cbr", "/rr", "/bond", "/tax", "/compound"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_basis_card,
@@ -1584,6 +1584,7 @@ def run_telegram_listener(
                             build_calendar_card,
                             build_cbr_benchmark_card,
                             build_compare_chart_card,
+                            build_compound_growth_card,
                             build_correlation_matrix_card,
                             build_divergence_card,
                             build_futures_expiration_card,
@@ -1597,6 +1598,7 @@ def run_telegram_listener(
                             build_parity_chart_card,
                             build_recap_card,
                             build_rr_card,
+                            build_ru_tax_card,
                             build_sector_bars_card,
                             build_shadow_lab_card,
                             build_signal_stats_card,
@@ -1720,6 +1722,99 @@ def run_telegram_listener(
                                     {
                                         "chat_id": chat_id,
                                         "text": f"⚠️ {exc}\n\n{format_bond_usage_html()}",
+                                        "parse_mode": "HTML",
+                                        "reply_to_message_id": msg_id,
+                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                    },
+                                )
+                                continue
+                        elif zero_token_cmd == "/tax":
+                            from tinvest_signal_engine.domain.ru_tax_calculator import format_ru_tax_usage_html
+
+                            tx_toks = text.split()[1:]
+                            if not tx_toks:
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": format_ru_tax_usage_html(),
+                                        "parse_mode": "HTML",
+                                        "reply_to_message_id": msg_id,
+                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                    },
+                                )
+                                continue
+                            try:
+                                tx_gross = float(tx_toks[0].replace(",", ".").replace("₽", ""))
+                                tx_loss = float(tx_toks[1].replace(",", ".").replace("₽", "")) if len(tx_toks) >= 2 else 0.0
+                                card = build_ru_tax_card(tx_gross, loss_offset_rub=tx_loss)
+                            except ValueError as exc:
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": f"⚠️ {exc}\n\n{format_ru_tax_usage_html()}",
+                                        "parse_mode": "HTML",
+                                        "reply_to_message_id": msg_id,
+                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                    },
+                                )
+                                continue
+                        elif zero_token_cmd == "/compound":
+                            from tinvest_signal_engine.domain.compound_calculator import (
+                                compute_drawdown_recovery_pct,
+                                format_compound_usage_html,
+                                format_drawdown_recovery_html,
+                            )
+
+                            cp_toks = text.split()[1:]
+                            if len(cp_toks) == 1 and cp_toks[0].endswith("%"):
+                                try:
+                                    dd_val = float(cp_toks[0].replace("%", "").replace(",", "."))
+                                except ValueError:
+                                    dd_val = 0.0
+                                rec = compute_drawdown_recovery_pct(dd_val)
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": format_drawdown_recovery_html(dd_val, rec) if rec is not None else format_compound_usage_html(),
+                                        "parse_mode": "HTML",
+                                        "reply_to_message_id": msg_id,
+                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                    },
+                                )
+                                continue
+                            if len(cp_toks) < 3:
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": format_compound_usage_html(),
+                                        "parse_mode": "HTML",
+                                        "reply_to_message_id": msg_id,
+                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                    },
+                                )
+                                continue
+                            try:
+                                cp_start = float(cp_toks[0].replace(",", "."))
+                                cp_pct = float(cp_toks[1].replace(",", ".").replace("%", ""))
+                                cp_months = int(cp_toks[2])
+                                card = build_compound_growth_card(start_rub=cp_start, monthly_pct=cp_pct, months=cp_months)
+                            except ValueError:
+                                card = None
+                            if card is None:
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": format_compound_usage_html(),
                                         "parse_mode": "HTML",
                                         "reply_to_message_id": msg_id,
                                         **({"message_thread_id": thread_id} if thread_id is not None else {}),
@@ -2022,11 +2117,24 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/snap":
+                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
-                        from tinvest_signal_engine.services.visual_card_service import build_ticker_snapshot_html
+                        from tinvest_signal_engine.services.visual_card_service import (
+                            build_ticker_snapshot_card,
+                            build_ticker_snapshot_html,
+                        )
 
                         sn_tokens = text.split()[1:]
                         sn_ticker = sn_tokens[0].strip().upper() if sn_tokens else ""
+                        if sn_ticker:
+                            sn_card = build_ticker_snapshot_card(sn_ticker)
+                            if sn_card is not None:
+                                sn_png, sn_cap, sn_kb = sn_card
+                                send_photo_bytes(
+                                    client, token, chat_id=chat_id, png_bytes=sn_png, caption=sn_cap,
+                                    reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=sn_kb,
+                                )
+                                continue
                         sn_html, sn_resolved = build_ticker_snapshot_html(sn_ticker)
                         sn_payload: dict[str, Any] = {
                             "chat_id": chat_id,

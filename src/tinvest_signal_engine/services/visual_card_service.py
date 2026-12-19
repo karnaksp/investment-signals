@@ -813,22 +813,21 @@ def build_sector_bars_card() -> tuple[bytes, str, dict[str, object] | None] | No
     return png, caption, build_heatmap_sector_keyboard()
 
 
-def build_ticker_snapshot_html(ticker: str) -> tuple[str, str | None]:
-    """Assemble zero-token 1-screen dossier HTML + resolved ticker for /snap <TICKER>."""
+def _assemble_ticker_snapshot_data(ticker: str):
+    """Assemble TickerSnapshotData from Redis/Postgres for /snap HTML & PNG renderers."""
     from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
     from tinvest_signal_engine.domain.chart_models import SECTOR_MAP
     from tinvest_signal_engine.domain.ticker_snapshot import (
         TickerSnapshotData,
         format_snap_usage_html,
-        format_ticker_snapshot_html,
     )
 
     clean = (ticker or "").upper().split("_")[0].strip()
     if not clean:
-        return format_snap_usage_html(), None
+        return None, format_snap_usage_html()
     rc = build_redis_client()
     if rc is None:
-        return "Redis временно недоступен.", None
+        return None, "Redis временно недоступен."
     prices = _load_dict(rc, "market:moex:prices")
     levels = _load_dict(rc, "market:moex:levels")
     matched = next(
@@ -836,13 +835,13 @@ def build_ticker_snapshot_html(ticker: str) -> tuple[str, str | None]:
         "",
     )
     if not matched:
-        return f"Не найдена актуальная цена для <code>{clean}</code>.", None
+        return None, f"Не найдена актуальная цена для <code>{clean}</code>."
     resolved = matched.split("_")[0]
     p_rec = prices.get(matched) or {}
     l_rec = levels.get(matched) or {}
     last_px = float(p_rec.get("last") or 0.0)
     if last_px <= 0:
-        return f"Не найдена актуальная цена для <code>{resolved}</code>.", None
+        return None, f"Не найдена актуальная цена для <code>{resolved}</code>."
 
     regime = RedisMarketRegimeStore(rc).load_regime()
     profile = RedisTraderProfileStore(rc).load()
@@ -893,7 +892,35 @@ def build_ticker_snapshot_html(ticker: str) -> tuple[str, str | None]:
         recent_signals=recent_sigs,
         session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
     )
-    return format_ticker_snapshot_html(snap), resolved
+    return snap, resolved
+
+
+def build_ticker_snapshot_html(ticker: str) -> tuple[str, str | None]:
+    """Assemble zero-token 1-screen dossier HTML + resolved ticker for /snap <TICKER>."""
+    from tinvest_signal_engine.domain.ticker_snapshot import format_ticker_snapshot_html
+
+    snap, err_or_resolved = _assemble_ticker_snapshot_data(ticker)
+    if snap is None:
+        return err_or_resolved, None
+    return format_ticker_snapshot_html(snap), err_or_resolved
+
+
+def build_ticker_snapshot_card(ticker: str) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech 1-screen executive ticker dossier PNG card for /snap <TICKER>."""
+    from tinvest_signal_engine.adapters.visual_cards import render_ticker_snapshot_png
+    from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
+
+    snap, _ = _assemble_ticker_snapshot_data(ticker)
+    if snap is None:
+        return None
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_ticker_snapshot_png(snap, updated_label=now_msk)
+    disp = f" ({snap.display_name})" if snap.display_name else ""
+    caption = (
+        f"📌 <b>{snap.ticker}</b>{disp} · <code>{snap.last_price:g}</code> "
+        f"(<b>{snap.change_pct:+.2f}%</b>, 5м {snap.change_5m_pct:+.2f}%) · {snap.sector}"
+    )
+    return png, caption, build_signal_action_keyboard(snap.ticker)
 
 
 def fetch_signal_type_stats(*, days: int = 7):
@@ -2562,6 +2589,66 @@ def build_bond_yield_card(
         ("💵 FX РФ", "nav:fx"),
         ("🧭 Ширина", "nav:breadth"),
         ("⏳ Экспир.", "nav:exp"),
+        ("☰ Меню", "nav:menu"),
+    ])
+    return png, caption, kb
+
+
+def build_ru_tax_card(
+    gross_profit_rub: float,
+    *,
+    loss_offset_rub: float = 0.0,
+) -> tuple[bytes, str, dict[str, object] | None]:
+    """Build light fintech Russian progressive NDFL (13%/15%) PNG card for /tax."""
+    from tinvest_signal_engine.adapters.visual_cards import render_ru_tax_png
+    from tinvest_signal_engine.domain.ru_tax_calculator import (
+        _fmt_rub,
+        compute_ru_investment_tax,
+    )
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+
+    res = compute_ru_investment_tax(gross_profit_rub, loss_offset_rub=loss_offset_rub)
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_ru_tax_png(res, updated_label=now_msk)
+    caption = (
+        f"🧾 <b>НДФЛ инвестора РФ</b> · налог <b>{_fmt_rub(res.total_tax_rub)}</b> "
+        f"(эфф. {res.effective_rate_pct:.2f}%) · чистая прибыль <b>{_fmt_rub(res.net_profit_rub)}</b>"
+    )
+    kb = build_visual_cross_nav_keyboard([
+        ("💵 FX РФ", "nav:fx"),
+        ("💼 Портфель", "nav:portfolio"),
+        ("☰ Меню", "nav:menu"),
+    ])
+    return png, caption, kb
+
+
+def build_compound_growth_card(
+    *,
+    start_rub: float,
+    monthly_pct: float,
+    months: int,
+) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech compound growth curve PNG card for /compound."""
+    from tinvest_signal_engine.adapters.visual_cards import render_compound_growth_png
+    from tinvest_signal_engine.domain.compound_calculator import (
+        _fmt_rub,
+        compute_compound_growth,
+    )
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+
+    res = compute_compound_growth(start_rub=start_rub, monthly_pct=monthly_pct, months=months)
+    if res is None:
+        return None
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_compound_growth_png(res, updated_label=now_msk)
+    caption = (
+        f"📈 <b>Сложный процент ({res.monthly_pct:g}%/мес. · {res.months} мес.)</b> · "
+        f"<code>{_fmt_rub(res.start_rub)} ₽</code> → <b>{_fmt_rub(res.final_rub)} ₽</b> "
+        f"(после 13%: <b>{_fmt_rub(res.net_after_ndfl_rub)} ₽</b>)"
+    )
+    kb = build_visual_cross_nav_keyboard([
+        ("🗓 Неделя", "nav:week"),
+        ("💼 Портфель", "nav:portfolio"),
         ("☰ Меню", "nav:menu"),
     ])
     return png, caption, kb

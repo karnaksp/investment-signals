@@ -14,6 +14,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_futures_curve_png,
     render_fx_contour_png,
     render_compare_chart_png,
+    render_compound_growth_png,
     render_correlation_matrix_png,
     render_equity_curve_png,
     render_futures_expiration_png,
@@ -26,12 +27,14 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_parity_chart_png,
     render_pivot_levels_png,
     render_rr_card_png,
+    render_ru_tax_png,
     render_sector_bars_png,
     render_shadow_lab_png,
     render_signal_stats_png,
     render_spread_chart_png,
     render_system_health_png,
     render_ticker_chart_png,
+    render_ticker_snapshot_png,
     render_top_tickers_png,
     render_signal_types_png,
     render_top_spreads_png,
@@ -721,3 +724,64 @@ def test_render_bond_yield_png() -> None:
     prem = compute_bond_yield(103.5, 160.0, 3.0, coupons_per_year=4)
     png_p = render_bond_yield_png(prem, lqdt_net_benchmark_pct=13.485, updated_label="17:05 МСК")
     assert png_p.startswith(PNG_MAGIC) and len(png_p) > 5000
+
+
+def test_render_ru_tax_png() -> None:
+    from tinvest_signal_engine.domain.ru_tax_calculator import compute_ru_investment_tax
+
+    with_off = compute_ru_investment_tax(3_400_000.0, loss_offset_rub=500_000.0)
+    png_1 = render_ru_tax_png(with_off, updated_label="17:10 МСК")
+    assert png_1.startswith(PNG_MAGIC) and len(png_1) > 5000
+
+    simple = compute_ru_investment_tax(1_000_000.0)
+    png_2 = render_ru_tax_png(simple, updated_label="17:10 МСК")
+    assert png_2.startswith(PNG_MAGIC) and len(png_2) > 5000
+
+
+def test_render_compound_growth_png() -> None:
+    from tinvest_signal_engine.domain.compound_calculator import compute_compound_growth
+
+    r12 = compute_compound_growth(start_rub=500_000.0, monthly_pct=5.0, months=12)
+    assert r12 is not None
+    assert render_compound_growth_png(r12, updated_label="17:10 МСК").startswith(PNG_MAGIC)
+
+    r36 = compute_compound_growth(start_rub=500_000.0, monthly_pct=4.0, months=36)
+    assert r36 is not None
+    assert render_compound_growth_png(r36, updated_label="17:10 МСК").startswith(PNG_MAGIC)
+
+
+def test_render_ticker_snapshot_png() -> None:
+    from tinvest_signal_engine.domain.recent_signals_view import RecentDeliveredSignal
+    from tinvest_signal_engine.domain.ticker_snapshot import TickerSnapshotData
+
+    full = TickerSnapshotData(
+        ticker="SBER",
+        display_name="Сбербанк",
+        sector="Финансы",
+        last_price=270.30,
+        change_pct=0.10,
+        change_5m_pct=0.02,
+        pdh=274.69,
+        pdl=270.00,
+        prev_close=270.16,
+        in_watchlist=True,
+        position_side="long",
+        position_entry=266.50,
+        position_pnl_pct=1.43,
+        alert_summaries=("≥275", "≤268"),
+        recent_news=(("POSITIVE", "Сбер отчитался по РСБУ за ноябрь лучше ожиданий рынка"),),
+        recent_signals=(RecentDeliveredSignal("SBER", "aggressive_trade_burst", "long", "16:20", 0.34),),
+        session_label="Основная сессия MOEX",
+    )
+    png_full = render_ticker_snapshot_png(full, updated_label="17:10 МСК")
+    assert png_full.startswith(PNG_MAGIC) and len(png_full) > 5000
+
+    minimal = TickerSnapshotData(
+        ticker="GAZP",
+        display_name="Газпром",
+        sector="Нефтегаз",
+        last_price=125.40,
+        change_pct=-0.85,
+    )
+    png_min = render_ticker_snapshot_png(minimal, updated_label="17:10 МСК")
+    assert png_min.startswith(PNG_MAGIC) and len(png_min) > 3000
