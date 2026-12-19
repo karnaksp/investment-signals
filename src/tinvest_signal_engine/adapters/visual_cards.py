@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import date
+from functools import lru_cache
 import io
 import os
 
@@ -149,6 +150,23 @@ def _fmt_rub_s2(val: float) -> str:
     return "0.00 ₽" if abs(val) < 0.005 else f"{val:+,.2f} ₽".replace(",", " ")
 
 
+@lru_cache(maxsize=64)
+def _cached_shadow_mask(w: int, h: int, radius: int, shadow_alpha: int, pad: int = 32):
+    """Build a soft Gaussian drop-shadow alpha mask at half resolution and upscale bilinearly."""
+    from PIL import Image, ImageDraw, ImageFilter
+
+    sw, sh = w + pad * 2, h + pad * 2
+    hw, hh = max(1, sw // 2), max(1, sh // 2)
+    mask = Image.new("L", (hw, hh), 0)
+    md = ImageDraw.Draw(mask)
+    md.rounded_rectangle(
+        (pad // 2, (pad + 8) // 2, (w + pad) // 2, (h + pad + 8) // 2),
+        radius=max(1, radius // 2),
+        fill=max(0, min(255, int(shadow_alpha))),
+    )
+    return mask.filter(ImageFilter.GaussianBlur(7)).resize((sw, sh), Image.Resampling.BILINEAR)
+
+
 def _draw_shadow_card(
     base,
     box: tuple[int, int, int, int],
@@ -159,19 +177,12 @@ def _draw_shadow_card(
     shadow_alpha: int = 22,
 ) -> None:
     """Draw a rounded card with a soft Gaussian drop shadow."""
-    from PIL import Image, ImageDraw, ImageFilter
+    from PIL import ImageDraw
 
     x0, y0, x1, y1 = box
     pad = 32
-    shadow = Image.new("RGBA", (x1 - x0 + pad * 2, y1 - y0 + pad * 2), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(shadow)
-    sd.rounded_rectangle(
-        (pad, pad + 8, x1 - x0 + pad, y1 - y0 + pad + 8),
-        radius=radius,
-        fill=(15, 23, 42, shadow_alpha),
-    )
-    shadow = shadow.filter(ImageFilter.GaussianBlur(14))
-    base.alpha_composite(shadow, (x0 - pad, y0 - pad))
+    mask = _cached_shadow_mask(max(1, x1 - x0), max(1, y1 - y0), int(radius), int(shadow_alpha), pad)
+    base.paste((15, 23, 42, 255), (x0 - pad, y0 - pad), mask)
     draw = ImageDraw.Draw(base)
     draw.rounded_rectangle(box, radius=radius, fill=fill, outline=outline, width=2)
 
@@ -193,11 +204,15 @@ def _draw_hero_card(base, box: tuple[int, int, int, int], *, radius: int = 26, g
         b = round(42 + (66 - 42) * t)
         cd.line((0, step, w, step), fill=(r, g, b, 255))
 
-    glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glow)
-    gd.ellipse((int(w * 0.45), -int(h * 0.45), int(w * 1.15), int(h * 0.65)), fill=(*glow_rgb, 42))
-    glow = glow.filter(ImageFilter.GaussianBlur(70))
-    card = Image.alpha_composite(card, glow)
+    gw, gh = max(1, w // 4), max(1, h // 4)
+    glow_mask = Image.new("L", (gw, gh), 0)
+    gd = ImageDraw.Draw(glow_mask)
+    gd.ellipse(
+        (int(gw * 0.45), -int(gh * 0.45), int(gw * 1.15), int(gh * 0.65)),
+        fill=42,
+    )
+    glow_mask = glow_mask.filter(ImageFilter.GaussianBlur(18)).resize((w, h), Image.Resampling.BILINEAR)
+    card.paste((*glow_rgb, 255), (0, 0), glow_mask)
 
     mask = Image.new("L", (w, h), 0)
     md = ImageDraw.Draw(mask)
@@ -235,7 +250,7 @@ def _draw_area_gradient(base_img, coords: list[tuple[float, float]], bottom_y: f
 
 def _to_png_bytes(img) -> bytes:
     buf = io.BytesIO()
-    img.convert("RGB").save(buf, format="PNG", optimize=True)
+    img.convert("RGB").save(buf, format="PNG", compress_level=3)
     return buf.getvalue()
 
 

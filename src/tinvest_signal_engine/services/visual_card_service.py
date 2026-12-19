@@ -64,6 +64,39 @@ def _build_ch_adapter() -> ClickHouseMoexStatsAdapter | None:
     )
 
 
+def _fetch_intraday_series_batch(
+    adapter: object,
+    tickers: Sequence[str],
+    *,
+    hours: int,
+    bucket_minutes: int,
+    limit: int,
+) -> dict[str, tuple[str, list[dict[str, object]]]]:
+    ordered = list(dict.fromkeys(tickers))
+    if not ordered:
+        return {}
+    if len(ordered) == 1:
+        t = ordered[0]
+        return {t: adapter.fetch_intraday_series(t, hours=hours, bucket_minutes=bucket_minutes, limit=limit)}
+    from concurrent.futures import ThreadPoolExecutor
+
+    results: dict[str, tuple[str, list[dict[str, object]]]] = {}
+    with ThreadPoolExecutor(max_workers=min(4, len(ordered))) as pool:
+        futs = {
+            t: pool.submit(
+                adapter.fetch_intraday_series,
+                t,
+                hours=hours,
+                bucket_minutes=bucket_minutes,
+                limit=limit,
+            )
+            for t in ordered
+        }
+        for t in ordered:
+            results[t] = futs[t].result()
+    return results
+
+
 _TIMEFRAME_SPECS: dict[str, tuple[int, int, int]] = {
     "4h": (6, 5, 72),
     "1d": (28, 15, 96),
@@ -841,8 +874,15 @@ def build_correlation_matrix_card(
     series_map: dict[str, list[tuple[str, float]]] = {}
     all_dates: list[date] = []
     try:
+        fetched = _fetch_intraday_series_batch(
+            adapter,
+            resolved_list,
+            hours=72,
+            bucket_minutes=30,
+            limit=120,
+        )
         for qt in resolved_list:
-            inst, rows = adapter.fetch_intraday_series(qt, hours=72, bucket_minutes=30, limit=120)
+            inst, rows = fetched[qt]
             pts: list[tuple[str, float]] = []
             for r in rows:
                 px = float(r.get("close_px") or 0.0)
@@ -1812,8 +1852,15 @@ def build_top_spreads_card() -> tuple[bytes, str, dict[str, object] | None] | No
     cache: dict[str, list[tuple[str, float]]] = {}
     unique_tickers = list(dict.fromkeys(t for pair in pairs for t in pair))
     try:
+        fetched = _fetch_intraday_series_batch(
+            adapter,
+            unique_tickers,
+            hours=84,
+            bucket_minutes=30,
+            limit=140,
+        )
         for t in unique_tickers:
-            _, rows = adapter.fetch_intraday_series(t, hours=84, bucket_minutes=30, limit=140)
+            _, rows = fetched[t]
             pts: list[tuple[str, float]] = []
             for r in rows:
                 px = float(r.get("close_px") or 0.0)
