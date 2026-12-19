@@ -946,13 +946,13 @@ def _assemble_ticker_snapshot_data(ticker: str):
     cand = resolve_front_month_instrument(clean, available_keys=prices)
     matched = cand if cand in prices else ""
     if not matched:
-        return None, f"Не найдена актуальная цена для <code>{clean}</code>."
+        return None, f"Не найдена актуальная цена для <code>{html.escape(clean)}</code>."
     resolved = matched.split("_")[0]
     p_rec = prices.get(matched) or {}
     l_rec = levels.get(matched) or {}
     last_px = float(p_rec.get("last") or 0.0)
     if last_px <= 0:
-        return None, f"Не найдена актуальная цена для <code>{resolved}</code>."
+        return None, f"Не найдена актуальная цена для <code>{html.escape(resolved)}</code>."
 
     regime = RedisMarketRegimeStore(rc).load_regime()
     profile = RedisTraderProfileStore(rc).load()
@@ -1353,13 +1353,13 @@ def _evaluate_pretrade_checklist(
     cand = resolve_front_month_instrument(clean, available_keys=prices)
     matched = cand if cand in prices else ""
     if not matched:
-        return None, None, f"Не найдена актуальная цена для <code>{clean}</code>.", 0.0
+        return None, None, f"Не найдена актуальная цена для <code>{html.escape(clean)}</code>.", 0.0
     resolved = matched.split("_")[0]
     p_rec = prices.get(matched) or {}
     l_rec = levels.get(matched) or {}
     last_px = float(p_rec.get("last") or 0.0)
     if last_px <= 0:
-        return None, None, f"Не найдена актуальная цена для <code>{resolved}</code>.", 0.0
+        return None, None, f"Не найдена актуальная цена для <code>{html.escape(resolved)}</code>.", 0.0
 
     cls = matched.split("_")[1] if "_" in matched else ""
     sector = "Фьючерсы" if cls == "SPBFUT" else SECTOR_MAP.get(resolved, "IT и ритейл")

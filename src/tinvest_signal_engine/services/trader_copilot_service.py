@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+import html
 import logging
 import os
 import signal
@@ -25,6 +26,22 @@ from tinvest_signal_engine.domain.trader_copilot import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _resolve_ticker_price_for_cmd(
+    raw_ticker: str,
+    moex_prices: dict[str, Any],
+) -> tuple[str, float] | None:
+    from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
+
+    hit = lookup_moex_record(raw_ticker, moex_prices)
+    if hit is None:
+        return None
+    key, rec = hit
+    px = float(rec.get("last") or 0.0) if isinstance(rec, dict) else 0.0
+    if px <= 0:
+        return None
+    return key.split("_", 1)[0].upper(), px
 
 _RECENT_MESSAGES: dict[int, dict[str, Any]] = {}
 _CHAT_HISTORY: dict[int | str, list[int]] = {}
@@ -415,11 +432,10 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
             lbl = ""
         except ValueError:
             tkr = raw_entry.upper()
-            found_px = _lookup_price(tkr, moex_prices)
-            if not found_px or found_px <= 0:
-                return f"Не найдена актуальная цена для <code>{tkr}</code>."
-            entry_val = found_px
-            lbl = tkr
+            hit = _resolve_ticker_price_for_cmd(tkr, moex_prices)
+            if hit is None:
+                return f"Не найдена актуальная цена для <code>{html.escape(tkr)}</code>."
+            lbl, entry_val = hit
         try:
             res_rr = compute_risk_reward(entry_val, stop_val, target_val, label=lbl)
         except ValueError as exc:
@@ -510,11 +526,10 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
             lbl = f"Цена {px_val:g}"
         except ValueError:
             tkr = raw_p.upper()
-            found_px = _lookup_price(tkr, moex_prices)
-            if not found_px or found_px <= 0:
-                return f"Не найдена актуальная цена для <code>{tkr}</code>."
-            px_val = found_px
-            lbl = tkr
+            hit = _resolve_ticker_price_for_cmd(tkr, moex_prices)
+            if hit is None:
+                return f"Не найдена актуальная цена для <code>{html.escape(tkr)}</code>."
+            lbl, px_val = hit
         res_div = compute_dividend_math(label=lbl, price=px_val, div_rub=div_val, qty=qty_arg)
         return format_dividend_math_html(res_div) if res_div is not None else format_div_usage_html()
     if command == "/margin":
@@ -595,11 +610,10 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
             lbl = f"Вход {entry_val:g}"
         except ValueError:
             tkr = raw_entry.upper()
-            found_px = _lookup_price(tkr, moex_prices)
-            if not found_px or found_px <= 0:
-                return f"Не найдена актуальная цена для <code>{tkr}</code>."
-            entry_val = found_px
-            lbl = tkr
+            hit = _resolve_ticker_price_for_cmd(tkr, moex_prices)
+            if hit is None:
+                return f"Не найдена актуальная цена для <code>{html.escape(tkr)}</code>."
+            lbl, entry_val = hit
         fb = compute_moex_fee_breakdown(label=lbl, entry_price=entry_val, qty=qty_val, side=side_arg)
         return format_fee_breakdown_html(fb) if fb is not None else format_fee_usage_html()
     if command == "/riskcalc":
@@ -621,11 +635,12 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
                 risk_arg = float(toks[2].replace(",", ".").replace(" ", ""))
             except ValueError:
                 return format_riskcalc_usage_html()
-        entry_px = _lookup_price(rc_ticker, moex_prices)
-        if not entry_px or entry_px <= 0:
-            return f"Не найдена актуальная цена для <code>{rc_ticker}</code>. Проверьте тикер или повторите через минуту."
+        hit = _resolve_ticker_price_for_cmd(rc_ticker, moex_prices)
+        if hit is None:
+            return f"Не найдена актуальная цена для <code>{html.escape(rc_ticker)}</code>. Проверьте тикер или повторите через минуту."
+        canon_tkr, entry_px = hit
         plan, err = compute_position_size(
-            ticker=rc_ticker,
+            ticker=canon_tkr,
             entry_price=entry_px,
             stop_token=stop_tok,
             risk_rub=risk_arg,
