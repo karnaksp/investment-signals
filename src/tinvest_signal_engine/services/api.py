@@ -2448,6 +2448,76 @@ def create_app() -> FastAPI:
         except Exception:
             return {"status": "error", "detectors": []}
 
+    @fastapi_app.get("/admin/api/pulse", dependencies=[Depends(require_admin)])
+    def admin_pulse() -> dict[str, Any]:
+        """Unified live system pulse snapshot from Redis (0 LLM tokens, 0 DB load)."""
+        import json as _json
+        from tinvest_signal_engine.adapters.news_hub import KEY_CLUSTERS_ZSET, RedisNewsHubStore
+        from tinvest_signal_engine.adapters.redis_llm_budget import RedisLlmBudgetStore
+        from tinvest_signal_engine.adapters.redis_market_games import RedisMarketGamesStore
+        from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
+        from tinvest_signal_engine.adapters.redis_paper_trading import RedisPaperTradingStore
+        from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
+        from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+        from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
+        from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+        rc = build_redis_client()
+        if rc is None:
+            return {"status": "redis_unavailable"}
+
+        def _count_dict(key: str) -> int:
+            raw = rc.get(key)
+            if not raw:
+                return 0
+            try:
+                text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+                d = _json.loads(text)
+                return len(d) if isinstance(d, dict) else 0
+            except Exception:
+                return 0
+
+        regime = RedisMarketRegimeStore(rc).load_regime()
+        news_hub = RedisNewsHubStore(rc)
+        feeds = news_hub.load_feed_health()
+        feeds_ok = sum(1 for v in feeds.values() if str(v).startswith("ok"))
+        budget = RedisLlmBudgetStore(rc).snapshot()
+        profile = RedisTraderProfileStore(rc).load()
+        alerts = RedisPriceAlertStore(rc).load()
+        journal = RedisTradeJournalStore(rc).load()
+        paper_accs = RedisPaperTradingStore(rc).load_all()
+        gstore = RedisMarketGamesStore(rc)
+        shadow_raw = rc.get("shadow:audit:latest")
+        shadow_candidates = 0
+        if shadow_raw:
+            try:
+                sd = _json.loads(shadow_raw.decode("utf-8") if isinstance(shadow_raw, (bytes, bytearray)) else str(shadow_raw))
+                shadow_candidates = sum(
+                    1
+                    for row in (sd.get("detectors") or [])
+                    if str(row.get("gate_status") or "").upper() in {"CANDIDATE", "READY_FOR_REVIEW", "PROMOTE"}
+                )
+            except Exception:
+                shadow_candidates = 0
+        return {
+            "status": "ok",
+            "session_phase": regime.session_phase.value if regime else "UNKNOWN",
+            "moex_prices_count": _count_dict("market:moex:prices"),
+            "moex_levels_count": _count_dict("market:moex:levels"),
+            "news_clusters_count": int(rc.zcard(KEY_CLUSTERS_ZSET) or 0),
+            "feeds_ok": feeds_ok,
+            "feeds_total": len(feeds),
+            "feed_health": feeds,
+            "llm_budget": budget.to_dict(),
+            "active_alerts": len(alerts),
+            "open_positions": len(profile.positions),
+            "watchlist_count": len(profile.watchlist),
+            "journal_trades": len(journal),
+            "paper_accounts": len(paper_accs),
+            "active_bet_rounds": len(gstore.load_rounds()),
+            "shadow_candidates": shadow_candidates,
+        }
+
     return fastapi_app
 
 

@@ -25,6 +25,7 @@
     ["triage", "Triage", "TR"],
     ["radar", "Компас", "RD"],
     ["shadow", "Shadow Lab", "SH"],
+    ["pulse", "Пульс", "PL"],
     ["status", "Status", "ST"],
     ["signals", "Signals", "SG"],
     ["delivery", "Delivery", "DL"],
@@ -1606,6 +1607,28 @@
     `;
   }
 
+  async function pagePulse() {
+    const d = await api("/admin/api/pulse");
+    const b = d.llm_budget;
+    const feeds = d.feed_health || {};
+    view().innerHTML = `
+      <div class="grid metrics">
+        ${miniMetric("Фаза MOEX", d.session_phase || "-")}
+        ${miniMetric("Цены / PDH-PDL", `${d.moex_prices_count || 0} / ${d.moex_levels_count || 0}`)}
+        ${miniMetric("Ленты / Кластеры", `${d.feeds_ok || 0}/${d.feeds_total || 0} · ${d.news_clusters_count || 0}`)}
+        ${miniMetric("LLM бюджет", b ? `${b.total_used}/${b.daily_limit} (${b.utilization_pct}%)` : "-")}
+        ${miniMetric("Алерты / Позиции", `${d.active_alerts || 0} / ${d.open_positions || 0}`)}
+        ${miniMetric("Журнал / Paper", `${d.journal_trades || 0} / ${d.paper_accounts || 0}`)}
+        ${miniMetric("Дуэли / Избр.", `${d.active_bet_rounds || 0} / ${d.watchlist_count || 0}`)}
+        ${miniMetric("Shadow кандидаты", d.shadow_candidates || 0)}
+      </div>
+      <section class="panel">
+        <div class="panel-head"><h2>Статус новостных лент</h2></div>
+        <div class="panel-body"><pre class="json">${esc(JSON.stringify(feeds, null, 2))}</pre></div>
+      </section>
+    `;
+  }
+
   async function loadCurrent() {
     const r = route();
     const active = r.name === "signal" ? "signals" : r.name === "instrument" ? "instruments" : (
@@ -1620,6 +1643,7 @@
       if (r.name === "signals") await pageSignals();
       else if (r.name === "radar") await pageRadar();
       else if (r.name === "shadow") await pageShadow();
+      else if (r.name === "pulse") await pagePulse();
       else if (r.name === "status") await pageStatus();
       else if (r.name === "delivery") await pageDelivery();
       else if (r.name === "calibration") await pageCalibration();
