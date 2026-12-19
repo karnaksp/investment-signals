@@ -812,3 +812,67 @@ def build_calendar_card_data(
             )
         )
     return CalendarCardData(rows=tuple(rows), session_label=session_label, updated_label=updated_label)
+
+
+@dataclass(frozen=True, slots=True)
+class SpreadChartData:
+    ticker_a: str
+    ticker_b: str
+    labels: tuple[str, ...]
+    ratios: tuple[float, ...]
+    last_ratio: float
+    mean_ratio: float
+    std_ratio: float
+    z_score: float
+    dev_from_mean_pct: float
+    verdict_ru: str
+    period_label: str = ""
+    session_label: str = "MOEX"
+
+
+def build_spread_chart_data(
+    ticker_a: str,
+    points_a: Sequence[tuple[str, float]],
+    ticker_b: str,
+    points_b: Sequence[tuple[str, float]],
+    *,
+    period_label: str = "",
+    session_label: str = "MOEX",
+) -> SpreadChartData | None:
+    """Build pairs-trading ratio A/B and population z-score over aligned unique timestamps."""
+    import math
+
+    ta = (ticker_a or "").upper().split("_")[0].strip()
+    tb = (ticker_b or "").upper().split("_")[0].strip()
+    map_a = {lbl: float(px) for lbl, px in points_a if px and px > 0}
+    map_b = {lbl: float(px) for lbl, px in points_b if px and px > 0}
+    common = list(dict.fromkeys(lbl for lbl, _ in points_a if lbl in map_a and lbl in map_b))
+    if not ta or not tb or len(common) < 4:
+        return None
+    ratios = tuple(map_a[k] / map_b[k] for k in common)
+    mean_r = sum(ratios) / len(ratios)
+    var_r = sum((r - mean_r) ** 2 for r in ratios) / len(ratios)
+    std_r = math.sqrt(var_r)
+    last_r = ratios[-1]
+    z = (last_r - mean_r) / std_r if std_r > 1e-12 else 0.0
+    dev_pct = ((last_r - mean_r) / mean_r) * 100.0 if mean_r > 0 else 0.0
+    if abs(z) >= 2.0:
+        verdict = "Сильное растяжение (потенциал возврата)"
+    elif abs(z) >= 1.0:
+        verdict = "Умеренное отклонение от среднего"
+    else:
+        verdict = "Пара в равновесии"
+    return SpreadChartData(
+        ticker_a=ta,
+        ticker_b=tb,
+        labels=tuple(common),
+        ratios=ratios,
+        last_ratio=last_r,
+        mean_ratio=mean_r,
+        std_ratio=std_r,
+        z_score=z,
+        dev_from_mean_pct=dev_pct,
+        verdict_ru=verdict,
+        period_label=period_label,
+        session_label=session_label,
+    )

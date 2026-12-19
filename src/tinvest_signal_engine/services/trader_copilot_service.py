@@ -319,6 +319,43 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
         )
 
         return format_volatility_scan_html(scan_moex_volatility(moex_prices, moex_levels))
+    if command == "/avg":
+        from tinvest_signal_engine.domain.trade_math import (
+            compute_average_entry,
+            format_avg_entry_html,
+            format_avg_usage_html,
+        )
+
+        toks = args.split()
+        if len(toks) < 4 or len(toks) % 2 != 0:
+            return format_avg_usage_html()
+        legs: list[tuple[float, float]] = []
+        try:
+            for i in range(0, len(toks), 2):
+                legs.append((float(toks[i].replace(",", ".")), float(toks[i + 1].replace(",", "."))))
+        except ValueError:
+            return format_avg_usage_html()
+        res = compute_average_entry(legs)
+        return format_avg_entry_html(res) if res is not None else format_avg_usage_html()
+    if command == "/pnl":
+        from tinvest_signal_engine.domain.trade_math import (
+            compute_trade_pnl,
+            format_pnl_usage_html,
+            format_trade_pnl_html,
+        )
+
+        toks = args.split()
+        if len(toks) < 3:
+            return format_pnl_usage_html()
+        try:
+            e_px = float(toks[0].replace(",", "."))
+            x_px = float(toks[1].replace(",", "."))
+            q_val = float(toks[2].replace(",", "."))
+        except ValueError:
+            return format_pnl_usage_html()
+        side_arg = toks[3].strip().lower() if len(toks) >= 4 else "long"
+        res_pnl = compute_trade_pnl(entry_price=e_px, exit_price=x_px, qty=q_val, side=side_arg)
+        return format_trade_pnl_html(res_pnl) if res_pnl is not None else format_pnl_usage_html()
     if command == "/fee":
         from tinvest_signal_engine.domain.moex_fee_calculator import (
             compute_moex_fee_breakdown,
@@ -536,9 +573,21 @@ def _handle_callback_query(
                     reply_markup=kb,
                 )
             return
-        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "corr", "recap", "week", "parity"}:
+        if target == "stress":
+            from tinvest_signal_engine.services.visual_card_service import build_portfolio_stress_html
+
+            answer_callback_query(client, token, cb_id)
+            st_txt = build_portfolio_stress_html(user_id=str(user.get("id") or user_name), user_name=user_name)
+            if msg_id is not None:
+                edit_message_text(
+                    client, token, chat_id=chat_id, message_id=int(msg_id),
+                    text=st_txt, reply_markup=build_secondary_menu_keyboard(),
+                )
+            return
+        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "corr", "recap", "week", "parity", "events"}:
             from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
             from tinvest_signal_engine.services.visual_card_service import (
+                build_calendar_card,
                 build_correlation_matrix_card,
                 build_heatmap_card,
                 build_market_pulse_card,
@@ -552,6 +601,8 @@ def _handle_callback_query(
             answer_callback_query(client, token, cb_id, text="Строю карточку…")
             if target == "heatmap":
                 card = build_heatmap_card()
+            elif target == "events":
+                card = build_calendar_card()
             elif target == "sectors":
                 card = build_sector_bars_card()
             elif target == "leaders":
@@ -619,6 +670,22 @@ def _handle_callback_query(
                 **({"message_thread_id": thread_id} if thread_id is not None else {}),
             },
         )
+        return
+
+    if action.kind == "spd" and action.action == "tf" and ":" in action.arg2:
+        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+        from tinvest_signal_engine.services.visual_card_service import build_spread_chart_card
+
+        tf_code = action.arg1
+        ta, tb = action.arg2.split(":", 1)
+        answer_callback_query(client, token, cb_id, text=f"Спред {ta}/{tb} ({tf_code})…")
+        card = build_spread_chart_card(ta, tb, timeframe=tf_code)
+        if card is not None:
+            png, caption, kb = card
+            send_photo_bytes(
+                client, token, chat_id=chat_id, png_bytes=png, caption=caption,
+                reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=kb,
+            )
         return
 
     if action.kind == "cmp" and action.action == "tf" and ":" in action.arg2:
@@ -1044,7 +1111,7 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_calendar_card,
@@ -1056,13 +1123,33 @@ def run_telegram_listener(
                             build_parity_chart_card,
                             build_recap_card,
                             build_sector_bars_card,
+                            build_spread_chart_card,
                             build_ticker_chart_card,
                             build_weekly_scorecard_card,
                             build_whatif_card,
                         )
 
                         card = None
-                        if zero_token_cmd == "/events":
+                        if zero_token_cmd == "/spread":
+                            sp_tokens = text.split()[1:]
+                            if len(sp_tokens) < 2:
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": "Укажите 2 тикера. Пример: <code>/spread SBER SBERP</code> или <code>/spread SBER SBERP 1d</code> (1d / 3d)",
+                                        "parse_mode": "HTML",
+                                        "reply_to_message_id": msg_id,
+                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                    },
+                                )
+                                continue
+                            sp_a = sp_tokens[0].strip().upper()
+                            sp_b = sp_tokens[1].strip().upper()
+                            sp_tf = sp_tokens[2].strip() if len(sp_tokens) >= 3 else "3d"
+                            card = build_spread_chart_card(sp_a, sp_b, timeframe=sp_tf)
+                        elif zero_token_cmd == "/events":
                             card = build_calendar_card()
                         elif zero_token_cmd == "/parity":
                             card = build_parity_chart_card()

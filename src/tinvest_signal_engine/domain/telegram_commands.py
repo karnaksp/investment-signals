@@ -17,9 +17,9 @@ from tinvest_signal_engine.domain.market_regime import (
 ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
     {
         "/menu", "/market", "/metals", "/rub", "/levels", "/calendar",
-        "/chart", "/compare", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/events", "/pulse", "/mood", "/basis", "/pairs", "/movers", "/vol", "/divergence",
+        "/chart", "/compare", "/spread", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/events", "/pulse", "/mood", "/basis", "/pairs", "/movers", "/vol", "/divergence",
         "/news", "/glossary", "/session", "/digest",
-        "/watch", "/pos", "/risk", "/riskcalc", "/fee", "/check", "/stress", "/alert", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/snap",
+        "/watch", "/pos", "/risk", "/riskcalc", "/fee", "/avg", "/pnl", "/check", "/stress", "/alert", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/snap",
         "/paper", "/bet", "/rating", "/whatif", "/quiz",
         "/shadow", "/health",
     }
@@ -31,6 +31,7 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("market", "Компас рынка MOEX, глобальный фон и режим"),
     ("chart", "График тикера (/chart SBER 4h|1d|3d)"),
     ("compare", "Сравнение 2 тикеров на графике (/compare SBER GAZP)"),
+    ("spread", "Парный трейдинг: график отношения A/B и Z-Score (/spread SBER SBERP)"),
     ("corr", "Матрица корреляций бумаг MOEX (/corr SBER GAZP LKOH)"),
     ("heatmap", "Тепловая карта секторов MOEX"),
     ("sectors", "Сравнение динамики секторов MOEX на графике"),
@@ -70,6 +71,8 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("risk", "Риск на сделку в рублях (/risk 5000)"),
     ("riskcalc", "Калькулятор размера позиции и целей 1:2 / 1:3"),
     ("fee", "Калькулятор комиссий MOEX, безубытка и НДФЛ 13% (/fee SBER 100)"),
+    ("avg", "Калькулятор средней цены позиции при усреднении"),
+    ("pnl", "Калькулятор чистой прибыли сделки (комиссия + НДФЛ 13%)"),
     ("check", "Предторговый чек-лист дисциплины (/check SBER long)"),
     ("stress", "Стресс-тест портфеля при шоках MOEX (-1% / -3% / -5% / +3%)"),
     ("shadow", "Shadow Lab: статистика новых детекторов РФ"),
@@ -221,7 +224,7 @@ def format_help_command_html(bot_username: str) -> str:
         "<b>Рынок и графики</b>\n"
         "• <code>/market</code> · <code>/digest</code> · <code>/session</code> — фаза, сводка и таймер клиринга\n"
         "• <code>/pulse</code> · <code>/mood</code> — индекс настроения MOEX (0–100)\n"
-        "• <code>/chart SBER 1d</code> · <code>/compare SBER GAZP</code> · <code>/corr</code> — графики, сравнение, корреляция\n"
+        "• <code>/chart SBER 1d</code> · <code>/compare SBER GAZP</code> · <code>/spread SBER SBERP</code> · <code>/corr</code> — графики и спред\n"
         "• <code>/heatmap</code> · <code>/sectors</code> · <code>/leaders</code> · <code>/movers</code> — карта, секторы, лидеры, 5м импульсы\n"
         "• <code>/metals</code> · <code>/parity</code> · <code>/rub</code> · <code>/basis</code> · <code>/pairs</code> · <code>/divergence</code> — сырьё, рубль, базис и расхождения\n"
         "• <code>/levels</code> · <code>/vol</code> · <code>/snap SBER</code> — уровни PDH/PDL, волатильность, досье тикера\n"
@@ -232,7 +235,7 @@ def format_help_command_html(bot_username: str) -> str:
         "<b>Портфель, риск и калькуляторы</b>\n"
         "• <code>/watch SBER GD NG</code> — избранное с живыми ценами (<code>clear</code> — очистить)\n"
         "• <code>/pos long SBER 270</code> · <code>/pos close SBER</code> — позиции и P&amp;L\n"
-        "• <code>/risk 10000</code> · <code>/riskcalc SBER 1.5%</code> · <code>/fee SBER 100</code> — риск, лот, комиссии и НДФЛ\n"
+        "• <code>/risk 10000</code> · <code>/riskcalc SBER 1.5%</code> · <code>/fee SBER 100</code> · <code>/avg</code> · <code>/pnl</code> — расчёты риска и P&amp;L\n"
         "• <code>/check SBER long</code> · <code>/stress</code> · <code>/portfolio</code> — чек-лист, стресс-тест, сводка риска\n"
         "• <code>/alert SBER &gt; 305</code> · <code>/alert MXH7 pdh</code> — ценовые и уровневые алерты\n"
         "• <code>/journal</code> — дневник закрытых сделок и анти-тильт\n\n"

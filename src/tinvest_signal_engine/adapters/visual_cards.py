@@ -1229,10 +1229,13 @@ def _calendar_cat_style(cat: str) -> tuple[str, tuple[int, int, int, int], tuple
 
 
 def render_calendar_card_png(data) -> bytes:
-    """Clean light fintech 1080x680 7-day MOEX & macro calendar PNG (/events)."""
+    """Clean light fintech dynamic-height 7-day MOEX & macro calendar PNG (/events)."""
     from PIL import Image, ImageDraw
 
-    w, h = 1080, 680
+    rows = list(data.rows)[:7]
+    card_h = min(438, max(190, max(len(rows), 1) * 78 + 36))
+    w = 1080
+    h = 128 + card_h + 114
     img = Image.new("RGBA", (w, h), _BG)
     draw = ImageDraw.Draw(img)
 
@@ -1258,11 +1261,10 @@ def render_calendar_card_png(data) -> bytes:
         sub_parts.append(data.updated_label)
     draw.text((40, 84), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
 
-    cx0, cy0, cx1, cy1 = 40, 128, w - 40, 566
+    cx0, cy0, cx1, cy1 = 40, 128, w - 40, 128 + card_h
     _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
     draw = ImageDraw.Draw(img)
 
-    rows = list(data.rows)[:7]
     if not rows:
         msg = "Ближайшие события календаря загружаются"
         tw = draw.textlength(msg, font=f_sub)
@@ -1275,20 +1277,20 @@ def render_calendar_card_png(data) -> bytes:
             if i > 0:
                 draw.line([(cx0 + 28, int(ry)), (cx1 - 28, int(ry))], fill=_GRID, width=2)
 
-            # Date + time pill
-            draw.rounded_rectangle([cx0 + 26, int(cy - 20), cx0 + 166, int(cy + 20)], radius=11, fill=(241, 245, 249, 255))
+            # Generous 48px rounded date + time pill
+            draw.rounded_rectangle([cx0 + 26, int(cy - 24), cx0 + 166, int(cy + 24)], radius=12, fill=(241, 245, 249, 255))
             d_disp = r.date_str[5:] if len(r.date_str) == 10 else r.date_str
             dt_text = f"{d_disp[3:5]}.{d_disp[0:2]}" if len(d_disp) == 5 and d_disp[2] == "-" else r.date_str
             if r.time_msk:
-                draw.text((cx0 + 42, int(cy - 17)), dt_text, font=f_dt, fill=_INK)
-                draw.text((cx0 + 42, int(cy + 2)), f"{r.time_msk} МСК", font=f_tm, fill=_SUBTLE)
+                draw.text((cx0 + 42, int(cy - 19)), dt_text, font=f_dt, fill=_INK)
+                draw.text((cx0 + 42, int(cy + 3)), f"{r.time_msk} МСК", font=f_tm, fill=_SUBTLE)
             else:
                 tw_d = draw.textlength(dt_text, font=f_dt)
                 draw.text((cx0 + 26 + (140 - tw_d) / 2, int(cy - 11)), dt_text, font=f_dt, fill=_INK)
 
             # Category tag pill
             tag_lbl, tag_bg, tag_fg = _calendar_cat_style(r.category)
-            draw.rounded_rectangle([cx0 + 184, int(cy - 16), cx0 + 292, int(cy + 16)], radius=10, fill=tag_bg)
+            draw.rounded_rectangle([cx0 + 184, int(cy - 17), cx0 + 292, int(cy + 17)], radius=10, fill=tag_bg)
             tl_w = draw.textlength(tag_lbl, font=f_tag)
             draw.text((cx0 + 184 + (108 - tl_w) / 2, int(cy - 9)), tag_lbl, font=f_tag, fill=tag_fg)
 
@@ -1296,12 +1298,133 @@ def render_calendar_card_png(data) -> bytes:
             title_txt = r.title_ru if len(r.title_ru) <= 52 else r.title_ru[:51] + "…"
             draw.text((cx0 + 314, int(cy - 12)), title_txt, font=f_evt, fill=_INK)
 
-    _draw_shadow_card(img, (40, 588, w - 40, h - 26), radius=22)
+    fy0 = cy1 + 22
+    _draw_shadow_card(img, (40, fy0, w - 40, h - 26), radius=22)
     draw = ImageDraw.Draw(img)
     if rows:
         foot = f"Всего событий: {len(rows)}   ·   Ближайшее: {rows[0].date_str} — {rows[0].title_ru[:46]}"
     else:
         foot = "Календарь обновляется автоматически вместе с режимом рынка"
-    draw.text((66, 610), foot, font=f_note, fill=_INK)
+    draw.text((66, fy0 + 22), foot, font=f_note, fill=_INK)
+
+    return _to_png_bytes(img)
+
+
+def render_spread_chart_png(data) -> bytes:
+    """Clean light fintech 1080x670 pairs-trading ratio A/B and z-score chart PNG (/spread)."""
+    from PIL import Image, ImageDraw
+
+    w, h = 1080, 670
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(38, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_axis = _load_font(17)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(29, bold=True)
+    f_kpi_sub = _load_font(16)
+
+    col_blue = (37, 99, 235)
+    is_ext = abs(data.z_score) >= 2.0
+    z_col = (*(_RED_DARK if is_ext else (_AMBER if abs(data.z_score) >= 1.0 else _GREEN_DARK)), 255)
+    z_bg = _RED_BG if is_ext else ((254, 243, 199, 255) if abs(data.z_score) >= 1.0 else _GREEN_BG)
+
+    draw.text((40, 32), f"Спред {data.ticker_a} / {data.ticker_b}", font=f_title, fill=_INK)
+
+    # Right z-score badge
+    z_txt = f"z = {data.z_score:+.2f}σ"
+    zw = draw.textlength(z_txt, font=f_pill)
+    zx1 = w - 40
+    zx0 = zx1 - int(zw) - 28
+    draw.rounded_rectangle([zx0, 38, zx1, 76], radius=14, fill=z_bg)
+    draw.text((zx0 + 14, 46), z_txt, font=f_pill, fill=z_col)
+
+    phase_ru = format_session_phase_ru(data.session_label)
+    sub_parts = [phase_ru]
+    if data.period_label:
+        sub_parts.append(data.period_label)
+    sub_parts.append(data.verdict_ru)
+    draw.text((40, 86), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
+
+    cx0, cy0, cx1, cy1 = 40, 130, w - 40, 504
+    _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
+    draw = ImageDraw.Draw(img)
+
+    ratios = list(data.ratios)
+    n = len(ratios)
+    if n >= 2:
+        gx0, gy0, gx1, gy1 = cx0 + 30, cy0 + 36, cx1 - 122, cy1 - 52
+        lo_band = data.mean_ratio - data.std_ratio
+        hi_band = data.mean_ratio + data.std_ratio
+        vals = ratios + [lo_band, hi_band]
+        vmin, vmax = min(vals), max(vals)
+        pad = max((vmax - vmin) * 0.16, data.mean_ratio * 0.001, 1e-6)
+        vmin -= pad
+        vmax += pad
+        span = max(vmax - vmin, 1e-9)
+
+        def _xy(idx: int, val: float) -> tuple[float, float]:
+            x = gx0 + (idx / max(n - 1, 1)) * (gx1 - gx0)
+            y = gy1 - ((val - vmin) / span) * (gy1 - gy0)
+            return x, y
+
+        # Translucent +-1 sigma band via alpha_composite
+        if data.std_ratio > 1e-12:
+            _, y_hi = _xy(0, hi_band)
+            _, y_lo = _xy(0, lo_band)
+            band_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            bd = ImageDraw.Draw(band_layer)
+            bd.rectangle([int(gx0), int(y_hi), int(gx1), int(y_lo)], fill=(37, 99, 235, 22))
+            img = Image.alpha_composite(img, band_layer)
+            draw = ImageDraw.Draw(img)
+
+        # Horizontal gridlines + right axis ratio labels
+        def _fmt_ratio(v: float) -> str:
+            return f"{v:.4f}" if abs(v) < 10 else f"{v:.2f}"
+
+        for i in range(4):
+            gy = gy0 + (i / 3) * (gy1 - gy0)
+            gval = vmax - (i / 3) * span
+            draw.line([(gx0, gy), (gx1, gy)], fill=_GRID, width=2)
+            draw.text((gx1 + 14, gy - 10), _fmt_ratio(gval), font=f_axis, fill=_SUBTLE)
+
+        # Dashed mean line
+        _, y_mean = _xy(0, data.mean_ratio)
+        for dx in range(int(gx0), int(gx1), 16):
+            draw.line([(dx, y_mean), (min(dx + 8, gx1), y_mean)], fill=(100, 116, 139, 200), width=2)
+
+        coords = [_xy(i, ratios[i]) for i in range(n)]
+        draw.line(coords, fill=(*col_blue, 255), width=4, joint="curve")
+        ex, ey = coords[-1]
+        draw.ellipse([ex - 7, ey - 7, ex + 7, ey + 7], fill=(255, 255, 255, 255), outline=(*col_blue, 255), width=3)
+
+        if data.labels:
+            for ti in sorted({0, n // 2, n - 1}):
+                tx, _ = _xy(ti, data.mean_ratio)
+                tlbl = str(data.labels[min(ti, len(data.labels) - 1)])
+                tw = draw.textlength(tlbl, font=f_axis)
+                lx = gx0 if ti == 0 else (gx1 - tw if ti == n - 1 else tx - tw / 2)
+                draw.text((lx, gy1 + 14), tlbl, font=f_axis, fill=_SUBTLE)
+
+    # Bottom 3 KPI cards
+    gap = 18
+    kw = (w - 80 - gap * 2) // 3
+    ky0, ky1 = 526, 642
+    r_disp = f"{data.last_ratio:.4f}" if abs(data.last_ratio) < 10 else f"{data.last_ratio:.2f}"
+    m_disp = f"{data.mean_ratio:.4f}" if abs(data.mean_ratio) < 10 else f"{data.mean_ratio:.2f}"
+    kpis = (
+        (f"Коэфф. {data.ticker_a} / {data.ticker_b}", r_disp, f"среднее {m_disp} (±1σ зона)", _INK),
+        ("Z-Score", f"{data.z_score:+.2f}σ", "отклонение в сигмах", z_col),
+        ("Отклонение от ср.", f"{data.dev_from_mean_pct:+.2f}%", data.verdict_ru[:32], (*(_GREEN_DARK if data.dev_from_mean_pct >= 0 else _RED_DARK), 255)),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 22, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 22, ky0 + 48), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 22, ky0 + 88), ksub, font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)

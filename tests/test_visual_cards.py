@@ -12,6 +12,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_movers_chart_png,
     render_parity_chart_png,
     render_sector_bars_png,
+    render_spread_chart_png,
     render_ticker_chart_png,
 )
 from datetime import datetime
@@ -27,6 +28,7 @@ from tinvest_signal_engine.domain.chart_models import (
     build_parity_chart_data,
     build_sector_heatmap,
     build_sector_performance,
+    build_spread_chart_data,
     compute_market_pulse_data,
     format_pulse_basis,
     format_session_phase_ru,
@@ -271,3 +273,19 @@ def test_build_and_render_calendar_card_png() -> None:
 
     empty_data = build_calendar_card_data(())
     assert render_calendar_card_png(empty_data).startswith(PNG_MAGIC)
+
+
+def test_build_and_render_spread_chart_png() -> None:
+    keys = [f"18.12 {10+i:02d}:00" for i in range(8)]
+    sber = [(k, 300.0 + i * 1.2) for i, k in enumerate(keys)]
+    sberp = [(k, 295.0 + i * 0.4) for i, k in enumerate(keys)]
+    sp = build_spread_chart_data("SBER", sber, "SBERP", sberp, period_label="18.12", session_label="MAIN_SESSION")
+    assert sp is not None and sp.z_score > 1.0
+    png = render_spread_chart_png(sp)
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+
+    # Zero-variance constant ratio must not divide by zero
+    flat = build_spread_chart_data("SBER", [(k, 200.0) for k in keys], "SBERP", [(k, 100.0) for k in keys])
+    assert flat is not None and flat.z_score == 0.0
+    assert render_spread_chart_png(flat).startswith(PNG_MAGIC)
+    assert build_spread_chart_data("SBER", sber[:2], "SBERP", sberp[:2]) is None

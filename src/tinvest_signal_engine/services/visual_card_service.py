@@ -1197,3 +1197,74 @@ def build_calendar_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     png = render_calendar_card_png(data)
     caption = f"<b>Календарь MOEX и макро РФ</b> · Событий на 7 дней: {len(data.rows)}"
     return png, caption, None
+
+
+def build_spread_chart_card(
+    ticker_a: str,
+    ticker_b: str,
+    *,
+    timeframe: str = "3d",
+) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build 1080x670 pairs-trading ratio A/B and z-score chart PNG (/spread A B)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_spread_chart_png
+    from tinvest_signal_engine.domain.chart_models import build_spread_chart_data
+    from tinvest_signal_engine.domain.telegram_callbacks import build_spread_action_keyboard
+
+    ta = (ticker_a or "").upper().split("_")[0].strip()
+    tb = (ticker_b or "").upper().split("_")[0].strip()
+    if not ta or not tb:
+        return None
+    tf = "1d" if (timeframe or "").strip().lower() in {"1d", "1д"} else "3d"
+    hours, bucket_minutes, limit = (28, 15, 112) if tf == "1d" else (84, 30, 140)
+    rc = build_redis_client()
+    regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
+    adapter = _build_ch_adapter()
+    if adapter is None:
+        return None
+    try:
+        inst_a, rows_a = adapter.fetch_intraday_series(ta, hours=hours, bucket_minutes=bucket_minutes, limit=limit)
+        inst_b, rows_b = adapter.fetch_intraday_series(tb, hours=hours, bucket_minutes=bucket_minutes, limit=limit)
+    finally:
+        adapter.close()
+
+    def _to_pts(rows: list[dict[str, Any]]) -> list[tuple[str, float]]:
+        pts: list[tuple[str, float]] = []
+        for r in rows:
+            px = float(r.get("close_px") or 0.0)
+            if px <= 0:
+                continue
+            ts_raw = str(r.get("bucket_utc") or "")
+            key = ts_raw
+            try:
+                dt = datetime.fromisoformat(ts_raw.replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                dt_msk = dt + timedelta(hours=3)
+                key = dt_msk.strftime("%d.%m %H:%M")
+            except Exception:
+                pass
+            pts.append((key, px))
+        return pts
+
+    pts_a = _to_pts(rows_a)
+    pts_b = _to_pts(rows_b)
+    period_label = f"{pts_a[0][0]}–{pts_a[-1][0]} МСК" if pts_a else ""
+    resolved_a = inst_a.split("_")[0] if inst_a else ta
+    resolved_b = inst_b.split("_")[0] if inst_b else tb
+    data = build_spread_chart_data(
+        resolved_a,
+        pts_a,
+        resolved_b,
+        pts_b,
+        period_label=period_label,
+        session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
+    )
+    if data is None:
+        return None
+    png = render_spread_chart_png(data)
+    r_disp = f"{data.last_ratio:.4f}" if abs(data.last_ratio) < 10 else f"{data.last_ratio:.2f}"
+    caption = (
+        f"<b>Спред {data.ticker_a} / {data.ticker_b}</b> · "
+        f"коэфф. <code>{r_disp}</code> · Z-Score <b>{data.z_score:+.2f}σ</b> ({data.verdict_ru})"
+    )
+    return png, caption, build_spread_action_keyboard(data.ticker_a, data.ticker_b, active_tf=tf)
