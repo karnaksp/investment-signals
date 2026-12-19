@@ -280,6 +280,13 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
                         if warn:
                             msg += f"\n{warn}"
         return msg
+    if command == "/vol":
+        from tinvest_signal_engine.domain.volatility_scanner import (
+            format_volatility_scan_html,
+            scan_moex_volatility,
+        )
+
+        return format_volatility_scan_html(scan_moex_volatility(moex_prices, moex_levels))
     if command == "/riskcalc":
         from tinvest_signal_engine.domain.risk_calculator import (
             compute_position_size,
@@ -908,19 +915,26 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/heatmap", "/pulse", "/mood", "/whatif", "/week"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/corr", "/heatmap", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_compare_chart_card,
+                            build_correlation_matrix_card,
                             build_heatmap_card,
                             build_market_pulse_card,
+                            build_recap_card,
                             build_ticker_chart_card,
                             build_weekly_scorecard_card,
                             build_whatif_card,
                         )
 
                         card = None
-                        if zero_token_cmd == "/compare":
+                        if zero_token_cmd == "/corr":
+                            corr_tickers = [tok.strip().upper() for tok in text.split()[1:7] if tok.strip()]
+                            card = build_correlation_matrix_card(corr_tickers)
+                        elif zero_token_cmd == "/recap":
+                            card = build_recap_card()
+                        elif zero_token_cmd == "/compare":
                             cmp_tokens = text.split()[1:]
                             if len(cmp_tokens) < 2:
                                 send_command_reply(
@@ -1005,6 +1019,38 @@ def run_telegram_listener(
                                     **({"message_thread_id": thread_id} if thread_id is not None else {}),
                                 },
                             )
+                        continue
+
+                    if zero_token_cmd == "/signals":
+                        from tinvest_signal_engine.domain.recent_signals_view import format_recent_signals_html
+                        from tinvest_signal_engine.domain.telegram_callbacks import build_signals_quick_keyboard
+                        from tinvest_signal_engine.services.visual_card_service import fetch_recent_delivered_signals
+
+                        s_tokens = text.split()[1:]
+                        s_lim = 5
+                        if s_tokens:
+                            try:
+                                s_lim = max(1, min(10, int(s_tokens[0])))
+                            except ValueError:
+                                s_lim = 5
+                        s_items = fetch_recent_delivered_signals(limit=s_lim)
+                        s_html = format_recent_signals_html(s_items, limit=s_lim)
+                        s_kb = build_signals_quick_keyboard([it.ticker for it in s_items])
+                        s_payload: dict[str, Any] = {
+                            "chat_id": chat_id,
+                            "text": s_html,
+                            "parse_mode": "HTML",
+                            "disable_web_page_preview": True,
+                            "reply_to_message_id": msg_id,
+                            **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                        }
+                        if s_kb is not None:
+                            s_payload["reply_markup"] = s_kb
+                        send_command_reply(
+                            client,
+                            f"https://api.telegram.org/bot{token}/sendMessage",
+                            s_payload,
+                        )
                         continue
 
                     if zero_token_cmd == "/paper":

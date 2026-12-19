@@ -760,3 +760,128 @@ def render_compare_chart_png(data) -> bytes:
         d.text((kx + 22, ky0 + 88), ksub, font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
+
+
+def _corr_tile_style(val: float | None, is_diag: bool) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int]]:
+    if is_diag:
+        return (226, 232, 240, 255), (71, 85, 105, 255)
+    if val is None:
+        return (241, 245, 249, 255), (148, 163, 184, 255)
+    if val >= 0.70:
+        return (5, 150, 105, 255), (255, 255, 255, 255)
+    if val >= 0.35:
+        return (52, 211, 153, 255), (15, 23, 42, 255)
+    if val >= 0.15:
+        return (209, 250, 229, 255), (6, 95, 70, 255)
+    if val <= -0.50:
+        return (220, 38, 38, 255), (255, 255, 255, 255)
+    if val <= -0.15:
+        return (254, 226, 226, 255), (153, 27, 27, 255)
+    return (241, 245, 249, 255), (71, 85, 105, 255)
+
+
+def render_correlation_matrix_png(data) -> bytes:
+    """Clean light fintech 1080x760 MOEX correlation matrix PNG (/corr)."""
+    from PIL import Image, ImageDraw
+
+    w, h = 1080, 760
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(38, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_hdr = _load_font(20, bold=True)
+    f_val = _load_font(22, bold=True)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(28, bold=True)
+    f_kpi_sub = _load_font(17)
+
+    draw.text((40, 32), "Корреляция MOEX", font=f_title, fill=_INK)
+    phase_ru = format_session_phase_ru(data.session_label)
+    pw = draw.textlength(phase_ru, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=(51, 65, 85, 255))
+
+    sub_parts = ["По доходностям 30-мин интервалов"]
+    if data.period_label:
+        sub_parts.append(data.period_label)
+    draw.text((40, 86), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
+
+    cx0, cy0, cx1, cy1 = 40, 128, w - 40, 594
+    _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
+    draw = ImageDraw.Draw(img)
+
+    tickers = list(data.tickers)
+    n = len(tickers)
+    if n >= 2:
+        label_w = 112
+        header_h = 46
+        pad_x, pad_y = 28, 22
+        grid_x0 = cx0 + pad_x + label_w
+        grid_y0 = cy0 + pad_y + header_h
+        grid_w = (cx1 - pad_x) - grid_x0
+        grid_h = (cy1 - pad_y) - grid_y0
+        gap = 8
+        cell_w = (grid_w - gap * (n - 1)) / n
+        cell_h = (grid_h - gap * (n - 1)) / n
+
+        for idx, t in enumerate(tickers):
+            # Column header
+            tw = draw.textlength(t, font=f_hdr)
+            hx = grid_x0 + idx * (cell_w + gap) + (cell_w - tw) / 2
+            draw.text((hx, cy0 + pad_y + 10), t, font=f_hdr, fill=_MUTED)
+            # Row header
+            rw = draw.textlength(t, font=f_hdr)
+            ry = grid_y0 + idx * (cell_h + gap) + (cell_h - 22) / 2
+            draw.text((grid_x0 - 16 - rw, ry), t, font=f_hdr, fill=_MUTED)
+
+        for r in range(n):
+            for c in range(n):
+                val = data.matrix[r][c]
+                is_diag = r == c
+                bg_c, fg_c = _corr_tile_style(val, is_diag)
+                tx0 = int(grid_x0 + c * (cell_w + gap))
+                ty0 = int(grid_y0 + r * (cell_h + gap))
+                tx1 = int(tx0 + cell_w)
+                ty1 = int(ty0 + cell_h)
+                draw.rounded_rectangle([tx0, ty0, tx1, ty1], radius=12, fill=bg_c)
+                txt = "1.00" if is_diag else ("—" if val is None else f"{val:+.2f}")
+                vw = draw.textlength(txt, font=f_val)
+                draw.text((tx0 + (cell_w - vw) / 2, ty0 + (cell_h - 24) / 2), txt, font=f_val, fill=fg_c)
+
+    # Bottom 2 KPI cards
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    ky0, ky1 = 616, 732
+    if data.strongest_pair is not None:
+        sa, sb, sc = data.strongest_pair
+        s_val = f"{sa} ↔ {sb}"
+        s_sub = f"Корреляция {sc:+.2f} (двигаются вместе)"
+        s_col = (*_GREEN_DARK, 255)
+    else:
+        s_val, s_sub, s_col = "Нет данных", "нужно больше общих свечей", _MUTED
+
+    if data.weakest_pair is not None:
+        wa, wb, wc = data.weakest_pair
+        w_val = f"{wa} ↔ {wb}"
+        w_sub = f"Корреляция {wc:+.2f} (лучше для диверсификации)"
+        w_col = (*_RED_DARK, 255) if wc < 0 else _INK
+    else:
+        w_val, w_sub, w_col = "Нет данных", "нужно больше общих свечей", _MUTED
+
+    summary_cards = (
+        ("Самая сильная связка", s_val, s_sub, s_col),
+        ("Наименьшая связь / хедж", w_val, w_sub, w_col),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(summary_cards):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 48), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 86), ksub, font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)

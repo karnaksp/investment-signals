@@ -17,9 +17,9 @@ from tinvest_signal_engine.domain.market_regime import (
 ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
     {
         "/menu", "/market", "/metals", "/rub", "/levels", "/calendar",
-        "/chart", "/compare", "/heatmap", "/pulse", "/mood", "/basis", "/pairs", "/movers",
+        "/chart", "/compare", "/corr", "/heatmap", "/pulse", "/mood", "/basis", "/pairs", "/movers", "/vol",
         "/news", "/glossary",
-        "/watch", "/pos", "/risk", "/riskcalc", "/alert", "/journal", "/portfolio", "/week",
+        "/watch", "/pos", "/risk", "/riskcalc", "/alert", "/journal", "/portfolio", "/week", "/recap", "/signals",
         "/paper", "/bet", "/rating", "/whatif", "/quiz",
         "/shadow", "/health",
     }
@@ -31,8 +31,10 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("market", "Компас рынка MOEX, глобальный фон и режим"),
     ("chart", "График тикера (/chart SBER 4h|1d|3d)"),
     ("compare", "Сравнение 2 тикеров на графике (/compare SBER GAZP)"),
+    ("corr", "Матрица корреляций бумаг MOEX (/corr SBER GAZP LKOH)"),
     ("heatmap", "Тепловая карта секторов MOEX"),
     ("movers", "Лидеры роста, падения и 5-мин импульсы"),
+    ("vol", "Радар волатильности, пробоев PDH/PDL и сжатия диапазона"),
     ("pulse", "Пульс рынка и индекс настроения (0-100)"),
     ("news", "Свежие финансовые новости РФ (/news SBER)"),
     ("basis", "Базис вечных и срочных фьючерсов MOEX"),
@@ -41,6 +43,8 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("journal", "Дневник закрытых сделок и статистика"),
     ("portfolio", "Сводка портфеля, риска по секторам и алертов"),
     ("week", "Личная карточка итогов за 7 дней"),
+    ("recap", "Сводка текущей сессии с картой рынка и уровнями"),
+    ("signals", "Последние доставленные сигналы (/signals 5)"),
     ("paper", "Виртуальный портфель 1 000 000 ₽ и рейтинг"),
     ("bet", "Прогноз-дуэль на 30 минут (/bet SBER)"),
     ("whatif", "Симулятор: что если торговать все сигналы"),
@@ -211,8 +215,10 @@ def format_help_command_html(bot_username: str) -> str:
         "• <code>/levels</code> — текущие цены и уровни прошлого дня (PDH/PDL); ваши тикеры из <code>/watch</code> идут первыми\n"
         "• <code>/chart SBER</code> — мобильный график с VWAP, PDH/PDL и вашей позицией\n"
         "• <code>/compare SBER GAZP</code> — сравнение двух бумаг на одном графике (4h / 1d / 3d)\n"
+        "• <code>/corr</code> — матрица корреляций бумаг MOEX (<code>/corr SBER GAZP LKOH</code>)\n"
         "• <code>/heatmap</code> — тепловая карта секторов MOEX (с кнопками разбора каждого сектора)\n"
         "• <code>/movers</code> — топ-5 роста, падения и резкие 5-мин импульсы\n"
+        "• <code>/vol</code> — радар волатильности, пробоев PDH/PDL и узких пружин\n"
         "• <code>/news</code> / <code>/news SBER</code> — свежие проверенные финансовые новости РФ\n"
         "• <code>/pulse</code> — индекс настроения рынка (0–100) и ключевые барометры\n"
         "• <code>/glossary</code> — словарь сигналов и терминов простым языком\n"
@@ -229,7 +235,9 @@ def format_help_command_html(bot_username: str) -> str:
         "• <code>/alert SBER &gt; 305</code> / <code>/alert MXH7 pdh</code> — личный ценовой или уровневый алерт (<code>/alert</code> — список)\n"
         "• <code>/journal</code> — дневник закрытых сделок (win rate, profit factor, анти-тильт, кривая)\n"
         "• <code>/portfolio</code> — сводка позиций, концентрации риска по секторам, алертов и журнала\n"
-        "• <code>/week</code> — личная визуальная карточка итогов за 7 дней\n\n"
+        "• <code>/week</code> — личная визуальная карточка итогов за 7 дней\n"
+        "• <code>/recap</code> — сводка сессии (heatmap, лидеры, уровни PDH/PDL и новости)\n"
+        "• <code>/signals</code> — последние доставленные сигналы с оценкой результата\n\n"
         "<b>Разбор инструментов и вопросы</b>\n"
         "• <code>/ask &lt;вопрос&gt;</code>, <code>/desk &lt;вопрос&gt;</code> или <code>/trader &lt;вопрос&gt;</code>\n"
         "  Пример: <code>/desk что сейчас по Сберу и где риск отмены?</code>\n"

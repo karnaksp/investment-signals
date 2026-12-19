@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from tinvest_signal_engine.adapters.visual_cards import (
     render_compare_chart_png,
+    render_correlation_matrix_png,
     render_equity_curve_png,
     render_market_pulse_png,
     render_moex_heatmap_png,
@@ -16,6 +17,7 @@ from tinvest_signal_engine.domain.chart_models import (
     IntradayChartSeries,
     IntradayPoint,
     build_compare_chart_data,
+    build_correlation_matrix,
     build_sector_heatmap,
     compute_market_pulse_data,
     format_pulse_basis,
@@ -160,3 +162,24 @@ def test_build_and_render_compare_chart_png() -> None:
     data_md = build_compare_chart_data("SBER", pts_md_a, "GAZP", pts_md_b)
     assert data_md is not None
     assert len(data_md.labels) == len(set(data_md.labels)) == 4
+
+
+def test_build_and_render_correlation_matrix_png() -> None:
+    keys = [f"18.12 {10+i:02d}:00" for i in range(8)]
+    sber = [(k, 300.0 + i * 1.5 + (0.6 if i % 2 else -0.4)) for i, k in enumerate(keys)]
+    gazp = [(k, 130.0 + i * 0.6 + (0.3 if i % 2 else -0.2)) for i, k in enumerate(keys)]
+    plzl = [(k, 14500.0 - i * 40.0 + (-30.0 if i % 2 else 20.0)) for i, k in enumerate(keys)]
+    mat = build_correlation_matrix(
+        {"SBER": sber, "GAZP": gazp, "PLZL": plzl},
+        period_label="18.12–19.12",
+        session_label="MAIN_SESSION",
+    )
+    assert mat is not None
+    assert mat.tickers == ("SBER", "GAZP", "PLZL")
+    assert mat.strongest_pair is not None and mat.strongest_pair[2] > 0.7
+    assert mat.weakest_pair is not None and mat.weakest_pair[2] < 0.0
+    png = render_correlation_matrix_png(mat)
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
+
+    assert build_correlation_matrix({"SBER": sber[:2]}) is None

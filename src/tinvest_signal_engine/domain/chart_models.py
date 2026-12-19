@@ -493,3 +493,85 @@ def build_compare_chart_data(
         period_label=period_label,
         session_label=session_label,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class CorrelationMatrixData:
+    tickers: tuple[str, ...]
+    matrix: tuple[tuple[float | None, ...], ...]
+    strongest_pair: tuple[str, str, float] | None
+    weakest_pair: tuple[str, str, float] | None
+    period_label: str = ""
+    session_label: str = "MOEX"
+
+
+def build_correlation_matrix(
+    series_by_ticker: Mapping[str, Sequence[tuple[str, float]]],
+    *,
+    period_label: str = "",
+    session_label: str = "MOEX",
+    max_tickers: int = 6,
+) -> CorrelationMatrixData | None:
+    """Compute pairwise Pearson correlation matrix of percentage returns over aligned timestamps."""
+    maps: dict[str, dict[str, float]] = {}
+    ordered_tickers: list[str] = []
+    for raw_t, pts in series_by_ticker.items():
+        t = (raw_t or "").upper().split("_")[0].strip()
+        clean = [(k, float(v)) for k, v in pts if v and v > 0]
+        if not t or t in maps or len(clean) < 4:
+            continue
+        maps[t] = {k: v for k, v in clean}
+        ordered_tickers.append(t)
+        if len(ordered_tickers) >= max(2, min(6, max_tickers)):
+            break
+
+    if len(ordered_tickers) < 2:
+        return None
+
+    # Compute returns keyed by destination timestamp per ticker
+    rets_map: dict[str, dict[str, float]] = {}
+    for t in ordered_tickers:
+        items = list(maps[t].items())
+        r: dict[str, float] = {}
+        for i in range(1, len(items)):
+            prev_px = items[i - 1][1]
+            cur_k, cur_px = items[i]
+            if prev_px > 0:
+                r[cur_k] = (cur_px - prev_px) / prev_px
+        rets_map[t] = r
+
+    n = len(ordered_tickers)
+    rows: list[tuple[float | None, ...]] = []
+    strongest: tuple[str, str, float] | None = None
+    weakest: tuple[str, str, float] | None = None
+    for i in range(n):
+        ti = ordered_tickers[i]
+        row: list[float | None] = []
+        for j in range(n):
+            if i == j:
+                row.append(1.0)
+                continue
+            tj = ordered_tickers[j]
+            common = [k for k in rets_map[ti] if k in rets_map[tj]]
+            if len(common) >= 4:
+                xs = [rets_map[ti][k] for k in common]
+                ys = [rets_map[tj][k] for k in common]
+                corr = _pearson_corr(xs, ys)
+            else:
+                corr = None
+            row.append(corr)
+            if j > i and corr is not None:
+                if strongest is None or corr > strongest[2]:
+                    strongest = (ti, tj, corr)
+                if weakest is None or corr < weakest[2]:
+                    weakest = (ti, tj, corr)
+        rows.append(tuple(row))
+
+    return CorrelationMatrixData(
+        tickers=tuple(ordered_tickers),
+        matrix=tuple(rows),
+        strongest_pair=strongest,
+        weakest_pair=weakest,
+        period_label=period_label,
+        session_label=session_label,
+    )
