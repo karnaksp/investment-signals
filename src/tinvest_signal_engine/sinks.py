@@ -1293,6 +1293,14 @@ class TelegramAlertSink:
         }
         if self._message_thread_id is not None:
             payload["message_thread_id"] = self._message_thread_id
+        from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
+
+        reply_markup = build_signal_action_keyboard(
+            signal.ticker,
+            str(p.get("direction") or signal.signal_type),
+        )
+        if reply_markup is not None:
+            payload["reply_markup"] = reply_markup
         response = self._client.post(
             f"https://api.telegram.org/bot{self._bot_token}/sendMessage",
             json=payload,

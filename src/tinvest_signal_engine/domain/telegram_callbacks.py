@@ -1,0 +1,150 @@
+"""Pure domain protocol for compact Telegram inline keyboards and callback_data (<=64 bytes)."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+_TICKER_RE = re.compile(r"^[A-Z0-9._-]{1,16}$")
+
+
+def _clean_ticker(ticker: str) -> str:
+    raw = (ticker or "").upper().split("_")[0].strip()
+    cleaned = re.sub(r"[^A-Z0-9._-]", "", raw)[:16]
+    return cleaned if _TICKER_RE.match(cleaned) else ""
+
+
+def _clip_cb(data: str) -> str:
+    raw = data.encode("utf-8")
+    if len(raw) <= 64:
+        return data
+    return raw[:64].decode("utf-8", errors="ignore")
+
+
+@dataclass(frozen=True, slots=True)
+class CallbackAction:
+    kind: str  # nav | sig | alert | quiz | bet | noop
+    action: str
+    arg1: str = ""
+    arg2: str = ""
+
+
+def parse_callback_data(raw: str | None) -> CallbackAction | None:
+    text = (raw or "").strip()
+    if not text or len(text.encode("utf-8")) > 64:
+        return None
+    parts = text.split(":")
+    head = parts[0]
+    if head == "nav" and len(parts) == 2:
+        return CallbackAction(kind="nav", action=parts[1])
+    if head == "sig":
+        if len(parts) == 3 and parts[1] in {"chart", "watch", "ask"}:
+            return CallbackAction(kind="sig", action=parts[1], arg1=_clean_ticker(parts[2]))
+        if len(parts) == 4 and parts[1] == "paper" and parts[2] in {"long", "short"}:
+            return CallbackAction(kind="sig", action="paper", arg1=parts[2], arg2=_clean_ticker(parts[3]))
+    if head == "alert" and len(parts) == 3 and parts[1] in {"del", "repeat"}:
+        return CallbackAction(kind="alert", action=parts[1], arg1=parts[2][:24])
+    if head == "quiz":
+        if len(parts) == 2 and parts[1] == "new":
+            return CallbackAction(kind="quiz", action="new")
+        if len(parts) == 4 and parts[1] == "ans":
+            return CallbackAction(kind="quiz", action="ans", arg1=parts[2][:16], arg2=parts[3][:4])
+    if head == "bet" and len(parts) == 4 and parts[1] == "vote" and parts[3] in {"up", "down"}:
+        return CallbackAction(kind="bet", action="vote", arg1=parts[2][:24], arg2=parts[3])
+    return None
+
+
+def _btn(text: str, callback_data: str) -> dict[str, str]:
+    return {"text": text, "callback_data": _clip_cb(callback_data)}
+
+
+def build_main_menu_keyboard() -> dict[str, object]:
+    """Two-group mobile-friendly inline menu for /menu."""
+    return {
+        "inline_keyboard": [
+            [
+                _btn("🧭 Рынок", "nav:market"),
+                _btn("🥇 Металлы", "nav:metals"),
+                _btn("💵 Рубль", "nav:rub"),
+            ],
+            [
+                _btn("📐 Уровни", "nav:levels"),
+                _btn("🗺 Карта", "nav:heatmap"),
+                _btn("🫀 Пульс", "nav:pulse"),
+            ],
+            [
+                _btn("⚖️ Базис", "nav:basis"),
+                _btn("🔁 Пары", "nav:pairs"),
+                _btn("📅 Календарь", "nav:calendar"),
+            ],
+            [
+                _btn("🎮 Paper", "nav:paper"),
+                _btn("🎲 Квиз", "quiz:new"),
+                _btn("😎 Настроение", "nav:mood"),
+            ],
+            [
+                _btn("🧪 Shadow", "nav:shadow"),
+                _btn("❤️ Статус", "nav:health"),
+            ],
+        ]
+    }
+
+
+def build_compass_nav_keyboard(active: str = "market") -> dict[str, object]:
+    """Compact navigation bar attached below text compass screens for 1-tap switching."""
+    def _lbl(key: str, label: str) -> str:
+        return f"• {label}" if key == active else label
+
+    return {
+        "inline_keyboard": [
+            [
+                _btn(_lbl("market", "🧭 Рынок"), "nav:market"),
+                _btn(_lbl("metals", "🥇 Металлы"), "nav:metals"),
+                _btn(_lbl("rub", "💵 Рубль"), "nav:rub"),
+            ],
+            [
+                _btn(_lbl("levels", "📐 Уровни"), "nav:levels"),
+                _btn(_lbl("calendar", "📅 Календарь"), "nav:calendar"),
+                _btn("☰ Меню", "nav:menu"),
+            ],
+        ]
+    }
+
+
+def build_signal_action_keyboard(
+    ticker: str,
+    direction: str = "",
+) -> dict[str, object] | None:
+    """Single compact row of interactive action buttons attached below a live signal."""
+    t = _clean_ticker(ticker)
+    if not t:
+        return None
+    d = (direction or "").lower().strip()
+    is_short = d in {"short", "down", "sell", "вниз"} or d.endswith("_short")
+    paper_side = "short" if is_short else "long"
+    paper_label = "🔴 Paper" if is_short else "🟢 Paper"
+    return {
+        "inline_keyboard": [
+            [
+                _btn("📊 График", f"sig:chart:{t}"),
+                _btn("★ Избр.", f"sig:watch:{t}"),
+                _btn("🔍 Разбор", f"sig:ask:{t}"),
+                _btn(paper_label, f"sig:paper:{paper_side}:{t}"),
+            ]
+        ]
+    }
+
+
+def build_chart_action_keyboard(ticker: str) -> dict[str, object] | None:
+    t = _clean_ticker(ticker)
+    if not t:
+        return None
+    return {
+        "inline_keyboard": [
+            [
+                _btn("🔄 Обновить", f"sig:chart:{t}"),
+                _btn("★ Избр.", f"sig:watch:{t}"),
+                _btn("🔍 Разбор", f"sig:ask:{t}"),
+            ]
+        ]
+    }

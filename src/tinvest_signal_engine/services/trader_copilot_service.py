@@ -205,6 +205,8 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
     profile_store = RedisTraderProfileStore(rc)
     profile = profile_store.load()
 
+    if command == "/menu":
+        return "<b>Главное меню</b>\nВыберите раздел кнопкой ниже:"
     if command == "/market":
         return render_market_command_html(regime, quotes)
     if command == "/metals":
@@ -256,6 +258,131 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
     return "Неизвестная команда."
 
 
+def _handle_callback_query(
+    *,
+    client: Any,
+    token: str,
+    cb_query: dict[str, Any],
+    use_case: Any,
+    command_chat_id: str | None,
+    command_thread_id: int | None,
+    accepts_command_topic: Any,
+    answer_callback_query: Any,
+    edit_message_text: Any,
+    send_command_reply: Any,
+) -> None:
+    """Handle Telegram inline button callbacks cleanly without blocking or throwing."""
+    from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_compass_nav_keyboard,
+        build_main_menu_keyboard,
+        parse_callback_data,
+    )
+    from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+    cb_id = str(cb_query.get("id") or "")
+    raw_data = str(cb_query.get("data") or "")
+    msg = cb_query.get("message") or {}
+    chat = msg.get("chat") or {}
+    chat_id = chat.get("id")
+    chat_type = str(chat.get("type") or "private")
+    msg_id = msg.get("message_id")
+    thread_id = msg.get("message_thread_id")
+    user = cb_query.get("from") or {}
+    user_name = str(user.get("username") or user.get("first_name") or "Трейдер")
+
+    action = parse_callback_data(raw_data)
+    if action is None or not cb_id or chat_id is None:
+        if cb_id:
+            answer_callback_query(client, token, cb_id, text="Кнопка устарела")
+        return
+
+    # 1. Navigation inside /menu and compass screens (edit message in-place)
+    if action.kind == "nav":
+        target = action.action
+        if target in {"menu", "market", "metals", "rub", "levels", "calendar", "shadow", "health"}:
+            answer_callback_query(client, token, cb_id)
+            html_text = _render_zero_token_command(f"/{target}", f"/{target}")
+            kb = (
+                build_main_menu_keyboard()
+                if target == "menu"
+                else build_compass_nav_keyboard(target)
+                if target in {"market", "metals", "rub", "levels", "calendar"}
+                else build_main_menu_keyboard()
+            )
+            if msg_id is not None:
+                edit_message_text(
+                    client,
+                    token,
+                    chat_id=chat_id,
+                    message_id=int(msg_id),
+                    text=html_text,
+                    reply_markup=kb,
+                )
+            return
+        answer_callback_query(client, token, cb_id, text=f"Раздел /{target} скоро откроется")
+        return
+
+    # 2. Signal quick-action buttons
+    if action.kind == "sig":
+        ticker = action.arg1 if action.action != "paper" else action.arg2
+        if action.action == "watch" and ticker:
+            rc = build_redis_client()
+            if rc is None:
+                answer_callback_query(client, token, cb_id, text="Кэш временно недоступен")
+                return
+            store = RedisTraderProfileStore(rc)
+            prof = store.load()
+            if ticker in prof.watchlist:
+                from dataclasses import replace as _replace
+                updated = _replace(prof, watchlist=tuple(t for t in prof.watchlist if t != ticker))
+                store.save(updated)
+                answer_callback_query(client, token, cb_id, text=f"Убрано из избранного: {ticker}")
+            else:
+                from dataclasses import replace as _replace
+                updated = _replace(prof, watchlist=tuple(dict.fromkeys((*prof.watchlist, ticker)))[:30])
+                store.save(updated)
+                answer_callback_query(client, token, cb_id, text=f"★ {ticker} добавлен в избранное")
+            return
+
+        if action.action == "ask" and ticker:
+            answer_callback_query(client, token, cb_id, text=f"Готовлю разбор по {ticker}…")
+            reply_ctx = str(msg.get("text") or "")[:1200] or None
+            desk_query = TraderDeskQuery(
+                query_text=f"Кратко разбери {ticker}: текущий контекст, уровни и где риск отмены",
+                ticker=ticker,
+                user_name=user_name,
+                chat_id=chat_id,
+                message_id=msg_id,
+                reply_to_text=reply_ctx,
+            )
+            copilot_resp, market_ctx = use_case.answer_query(desk_query)
+            out_html = format_trader_response_html(
+                copilot_resp, market_context=market_ctx, query_text=desk_query.query_text
+            )
+            reply_payload: dict[str, Any] = {
+                "chat_id": chat_id,
+                "text": out_html,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+            }
+            if msg_id is not None:
+                reply_payload["reply_to_message_id"] = msg_id
+            if thread_id is not None:
+                reply_payload["message_thread_id"] = thread_id
+            send_command_reply(
+                client,
+                f"https://api.telegram.org/bot{token}/sendMessage",
+                reply_payload,
+            )
+            return
+
+        answer_callback_query(client, token, cb_id, text="Функция подключается на следующем этапе")
+        return
+
+    answer_callback_query(client, token, cb_id, text="Функция подключается на следующем этапе")
+
+
 def run_cli_query(query_text: str, *, ticker: str | None = None) -> None:
     use_case = build_copilot_use_case()
     query = TraderDeskQuery(query_text=query_text, ticker=ticker)
@@ -271,7 +398,16 @@ def run_telegram_listener(
     bot_token: str | None = None,
     poll_timeout_seconds: int = 20,
 ) -> None:
-    from tinvest_signal_engine.adapters.telegram_command_replies import send_command_reply
+    from tinvest_signal_engine.adapters.telegram_command_replies import (
+        answer_callback_query,
+        edit_message_text,
+        send_command_reply,
+    )
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_compass_nav_keyboard,
+        build_main_menu_keyboard,
+        parse_callback_data,
+    )
     from tinvest_signal_engine.adapters.telegram_command_routing import (
         accepts_command_topic, command_text_for_bot,
     )
@@ -344,7 +480,11 @@ def run_telegram_listener(
     try:
         while not stop_requested:
             try:
-                url = f"https://api.telegram.org/bot{token}/getUpdates?offset={offset}&timeout={poll_timeout_seconds}"
+                url = (
+                    f"https://api.telegram.org/bot{token}/getUpdates"
+                    f"?offset={offset}&timeout={poll_timeout_seconds}"
+                    f"&allowed_updates=%5B%22message%22%2C%22callback_query%22%5D"
+                )
                 resp = client.get(url)
                 if resp.status_code == 409:
                     logger.warning(
@@ -362,6 +502,22 @@ def run_telegram_listener(
                 for upd in updates:
                     upd_id = upd.get("update_id", 0)
                     offset = max(offset, upd_id + 1)
+
+                    cb_query = upd.get("callback_query")
+                    if cb_query:
+                        _handle_callback_query(
+                            client=client,
+                            token=token,
+                            cb_query=cb_query,
+                            use_case=use_case,
+                            command_chat_id=command_chat_id,
+                            command_thread_id=command_thread_id,
+                            accepts_command_topic=accepts_command_topic,
+                            answer_callback_query=answer_callback_query,
+                            edit_message_text=edit_message_text,
+                            send_command_reply=send_command_reply,
+                        )
+                        continue
 
                     message = upd.get("message")
                     if not message or "text" not in message:
@@ -427,6 +583,10 @@ def run_telegram_listener(
                         }
                         if thread_id is not None:
                             z_payload["message_thread_id"] = thread_id
+                        if zero_token_cmd == "/menu":
+                            z_payload["reply_markup"] = build_main_menu_keyboard()
+                        elif zero_token_cmd in {"/market", "/metals", "/rub", "/levels", "/calendar"}:
+                            z_payload["reply_markup"] = build_compass_nav_keyboard(zero_token_cmd.lstrip("/"))
                         send_command_reply(
                             client,
                             f"https://api.telegram.org/bot{token}/sendMessage",

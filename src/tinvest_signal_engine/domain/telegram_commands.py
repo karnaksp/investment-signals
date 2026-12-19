@@ -15,10 +15,11 @@ from tinvest_signal_engine.domain.market_regime import (
 
 
 ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
-    {"/market", "/metals", "/rub", "/levels", "/calendar", "/watch", "/pos", "/risk", "/shadow", "/health"}
+    {"/menu", "/market", "/metals", "/rub", "/levels", "/calendar", "/watch", "/pos", "/risk", "/shadow", "/health"}
 )
 
 BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
+    ("menu", "Главное меню с кнопками"),
     ("market", "Компас рынка MOEX, глобальный фон и режим"),
     ("metals", "Паритет сырья и металлов: Global vs MOEX"),
     ("rub", "Валютный контур, рубль и календарь ЦБ"),
@@ -152,6 +153,7 @@ def format_help_command_html(bot_username: str) -> str:
     safe_bot = html.escape((bot_username or "ost_ap_bot").lstrip("@"))
     return (
         "<b>Справка по командам</b>\n\n"
+        "• <code>/menu</code> — главное меню с кнопками для навигации в один клик\n\n"
         "<b>Обзор рынка и контур РФ</b>\n"
         "• <code>/market</code> — фаза сессии, индекс IMOEX, валютный фон, глобальные рынки и ближайшие события\n"
         "• <code>/metals</code> — сравнение цен на металлы и сырьё в мире и на MOEX (лаг в б.п.)\n"

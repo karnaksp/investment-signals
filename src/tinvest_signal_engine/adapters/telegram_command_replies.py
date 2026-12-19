@@ -93,6 +93,103 @@ def sync_bot_commands(
         return False
 
 
+def answer_callback_query(
+    client: httpx.Client,
+    token: str,
+    callback_query_id: str,
+    *,
+    text: str | None = None,
+    show_alert: bool = False,
+) -> bool:
+    """Acknowledge a Telegram inline button press (clears the spinner)."""
+    payload: dict[str, Any] = {"callback_query_id": callback_query_id}
+    if text:
+        payload["text"] = text[:200]
+    if show_alert:
+        payload["show_alert"] = True
+    try:
+        resp = client.post(
+            f"https://api.telegram.org/bot{token}/answerCallbackQuery",
+            json=payload,
+        )
+        return resp.status_code == 200
+    except Exception as exc:
+        logger.debug("answerCallbackQuery failed: %s", type(exc).__name__)
+        return False
+
+
+def edit_message_text(
+    client: httpx.Client,
+    token: str,
+    *,
+    chat_id: int | str,
+    message_id: int,
+    text: str,
+    parse_mode: str = "HTML",
+    reply_markup: dict[str, Any] | None = None,
+) -> bool:
+    """Edit an existing Telegram message in-place; treats 'message is not modified' as success."""
+    payload: dict[str, Any] = {
+        "chat_id": chat_id,
+        "message_id": message_id,
+        "text": text[:4096],
+        "parse_mode": parse_mode,
+        "disable_web_page_preview": True,
+    }
+    if reply_markup is not None:
+        payload["reply_markup"] = reply_markup
+    try:
+        resp = client.post(
+            f"https://api.telegram.org/bot{token}/editMessageText",
+            json=payload,
+        )
+        if resp.status_code == 200:
+            return True
+        if resp.status_code == 400 and "message is not modified" in (resp.text or "").lower():
+            return True
+        logger.warning("editMessageText returned HTTP %s", resp.status_code)
+        return False
+    except Exception as exc:
+        logger.warning("editMessageText failed: %s", type(exc).__name__)
+        return False
+
+
+def send_photo_bytes(
+    client: httpx.Client,
+    token: str,
+    *,
+    chat_id: int | str,
+    png_bytes: bytes,
+    caption: str | None = None,
+    parse_mode: str = "HTML",
+    reply_to_message_id: int | None = None,
+    message_thread_id: int | None = None,
+    reply_markup: dict[str, Any] | None = None,
+) -> httpx.Response | None:
+    """Upload an in-memory PNG image directly to Telegram sendPhoto without temp files."""
+    import json as _json
+
+    data: dict[str, Any] = {"chat_id": str(chat_id)}
+    if caption:
+        data["caption"] = caption[:1024]
+        data["parse_mode"] = parse_mode
+    if reply_to_message_id is not None:
+        data["reply_to_message_id"] = str(reply_to_message_id)
+    if message_thread_id is not None:
+        data["message_thread_id"] = str(message_thread_id)
+    if reply_markup is not None:
+        data["reply_markup"] = _json.dumps(reply_markup, ensure_ascii=False)
+    try:
+        return client.post(
+            f"https://api.telegram.org/bot{token}/sendPhoto",
+            data=data,
+            files={"photo": ("card.png", png_bytes, "image/png")},
+        )
+    except Exception as exc:
+        logger.warning("sendPhoto failed: %s", type(exc).__name__)
+        return None
+
+
 def send_command_reply(
     client: httpx.Client, url: str, payload: dict[str, Any],
 ) -> httpx.Response:
