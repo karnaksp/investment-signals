@@ -2480,3 +2480,88 @@ def build_atr_stop_plan_card(
         f"Лонг стоп <code>{_fmt_price(plan.long_stop)}</code> / Шорт стоп <code>{_fmt_price(plan.short_stop)}</code>"
     )
     return png, caption, build_signal_action_keyboard(plan.ticker)
+
+
+def build_rr_card(
+    raw_entry: str,
+    stop_val: float,
+    target_val: float,
+) -> tuple[bytes, str, dict[str, object] | None]:
+    """Build light fintech Risk:Reward & EV ladder PNG card for /rr."""
+    from tinvest_signal_engine.adapters.visual_cards import render_rr_card_png
+    from tinvest_signal_engine.domain.rr_calculator import compute_risk_reward
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_signal_action_keyboard,
+        build_visual_cross_nav_keyboard,
+    )
+    from tinvest_signal_engine.domain.trader_profile import _lookup_price
+
+    token = (raw_entry or "").strip()
+    try:
+        entry_val = float(token.replace(",", "."))
+        lbl = ""
+    except ValueError:
+        tkr = token.upper().split("_")[0].strip()
+        rc = build_redis_client()
+        moex_prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
+        found_px = _lookup_price(tkr, moex_prices)
+        if not found_px or found_px <= 0:
+            raise ValueError(f"Не найдена актуальная цена для {tkr}.")
+        entry_val = found_px
+        lbl = tkr
+
+    res = compute_risk_reward(entry_val, stop_val, target_val, label=lbl)
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_rr_card_png(res, updated_label=now_msk)
+    dir_ru = "ЛОНГ" if res.direction == "long" else "ШОРТ"
+    sfx = f" · {res.label}" if res.label else ""
+    caption = (
+        f"📐 <b>R:R{sfx}</b> ({dir_ru}) · <b>1 : {res.rr_ratio:.2f}</b> · "
+        f"безубыток <b>{res.breakeven_win_rate_pct:.1f}%</b> · EV(50%) = <code>{res.ev_at_50_r:+.2f}R</code>"
+    )
+    kb = (
+        build_signal_action_keyboard(res.label, res.direction)
+        if res.label
+        else build_visual_cross_nav_keyboard([
+            ("🧭 Рынок", "nav:market"),
+            ("🚀 Пробои", "nav:breakouts"),
+            ("☰ Меню", "nav:menu"),
+        ])
+    )
+    return png, caption, kb
+
+
+def build_bond_yield_card(
+    price_pct: float,
+    annual_coupon_rub: float,
+    years_to_maturity: float,
+    *,
+    coupons_per_year: int = 2,
+) -> tuple[bytes, str, dict[str, object] | None]:
+    """Build light fintech OFZ/bond YTM vs LQDT benchmark PNG card for /bond."""
+    from tinvest_signal_engine.adapters.visual_cards import render_bond_yield_png
+    from tinvest_signal_engine.domain.bond_calculator import compute_bond_yield
+    from tinvest_signal_engine.domain.cbr_benchmark import compute_cbr_benchmark
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+
+    res = compute_bond_yield(
+        price_pct,
+        annual_coupon_rub,
+        years_to_maturity,
+        coupons_per_year=coupons_per_year,
+    )
+    lqdt_net = compute_cbr_benchmark().mmf_net_annual_pct
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_bond_yield_png(res, lqdt_net_benchmark_pct=lqdt_net, updated_label=now_msk)
+    caption = (
+        f"🏛 <b>ОФЗ / Облигация</b> · цена <code>{res.price_pct:.2f}%</code> · "
+        f"<b>YTM {res.ytm_gross_pct:.2f}%</b> · после 13%: <b>{res.ytm_net_pct:.2f}%</b> "
+        f"(к LQDT: {res.ytm_net_pct - lqdt_net:+.2f} п.п.)"
+    )
+    kb = build_visual_cross_nav_keyboard([
+        ("💵 FX РФ", "nav:fx"),
+        ("🧭 Ширина", "nav:breadth"),
+        ("⏳ Экспир.", "nav:exp"),
+        ("☰ Меню", "nav:menu"),
+    ])
+    return png, caption, kb

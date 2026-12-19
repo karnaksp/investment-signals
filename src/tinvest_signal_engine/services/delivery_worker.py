@@ -129,23 +129,29 @@ def main() -> None:
             next_news_at = 0.0
             poller: MultiSourceNewsPoller | None = None
             while True:
+                rc = build_redis_client()
+                if rc is not None:
+                    try:
+                        from tinvest_signal_engine.services.shadow_evaluator import (
+                            refresh_moex_caches_in_redis,
+                        )
+
+                        refresh_moex_caches_in_redis(rc)
+                    except Exception as exc:
+                        logger.debug("MOEX cache refresh error: %s", exc)
                 try:
                     refresh_market_regime_once()
                 except Exception as exc:
                     logger.debug("Market regime pulse error: %s", exc)
-                rc = build_redis_client()
                 if rc is not None:
                     try:
                         from tinvest_signal_engine.services.shadow_evaluator import (
                             check_price_alerts_once,
                             check_signal_lifecycles_once,
-                            dispatch_breaking_news_once,
                             evaluate_live_shadow_once,
-                            refresh_moex_caches_in_redis,
                             settle_prediction_rounds_once,
                         )
 
-                        refresh_moex_caches_in_redis(rc)
                         check_signal_lifecycles_once(rc)
                         check_price_alerts_once(rc)
                         settle_prediction_rounds_once(rc)

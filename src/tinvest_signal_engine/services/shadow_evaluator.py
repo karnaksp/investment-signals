@@ -72,9 +72,13 @@ def refresh_moex_caches_in_redis(rc: Any) -> tuple[dict[str, dict[str, float]], 
     try:
         fresh_prices = adapter.fetch_latest_prices()
         if fresh_prices:
-            rc.set(KEY_MOEX_PRICES, json.dumps(fresh_prices, ensure_ascii=False), ex=180)
+            rc.set(KEY_MOEX_PRICES, json.dumps(fresh_prices, ensure_ascii=False), ex=300)
             prices = fresh_prices
-        if not levels:
+        try:
+            levels_ttl = int(rc.ttl(KEY_MOEX_LEVELS))
+        except Exception:
+            levels_ttl = -2
+        if not levels or levels_ttl < 300:
             fresh_levels = adapter.fetch_prev_day_levels()
             if fresh_levels:
                 rc.set(KEY_MOEX_LEVELS, json.dumps(fresh_levels, ensure_ascii=False), ex=1800)

@@ -4401,3 +4401,302 @@ def render_atr_plan_png(
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
+
+
+def render_rr_card_png(
+    res: object,
+    *,
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech Risk:Reward & EV ladder PNG card (/rr)."""
+    from PIL import Image, ImageDraw
+
+    def _fmt_p(val: float) -> str:
+        if abs(val) >= 100:
+            return f"{val:,.2f}".replace(",", " ")
+        return f"{val:.4f}".rstrip("0").rstrip(".")
+
+    label = str(getattr(res, "label", "") or "")
+    direction = str(getattr(res, "direction", "long") or "long")
+    is_long = (direction == "long")
+    entry = float(res.entry)
+    stop = float(res.stop)
+    target = float(res.target)
+    risk_abs = float(res.risk_abs)
+    reward_abs = float(res.reward_abs)
+    risk_pct = float(res.risk_pct)
+    reward_pct = float(res.reward_pct)
+    rr_ratio = float(res.rr_ratio)
+    be_wr = float(res.breakeven_win_rate_pct)
+    ev40, ev50, ev60 = float(res.ev_at_40_r), float(res.ev_at_50_r), float(res.ev_at_60_r)
+    quality = str(res.quality_label)
+
+    w, h = 1080, 760
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(16, bold=True)
+    f_sub = _load_font(18)
+    f_sec = _load_font(20, bold=True)
+    f_sec_sub = _load_font(14)
+    f_bar = _load_font(14, bold=True)
+    f_tick = _load_font(14)
+    f_lbl = _load_font(18, bold=True)
+    f_val = _load_font(19, bold=True)
+    f_axis = _load_font(12)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(27, bold=True)
+    f_kpi_sub = _load_font(15)
+
+    title_txt = f"Риск / Прибыль · {label}" if label else "Расчёт Риск / Прибыль (R:R)"
+    draw.text((40, 32), title_txt, font=f_title, fill=_INK)
+    badge_txt = "ЛОНГ" if is_long else "ШОРТ"
+    b_bg = (236, 253, 245, 255) if is_long else (254, 242, 242, 255)
+    b_fg = (*_GREEN_DARK, 255) if is_long else (*_RED_DARK, 255)
+    pw = draw.textlength(badge_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=b_bg)
+    draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=b_fg)
+
+    sub_txt = (
+        f"Вход {_fmt_p(entry)} · Стоп {_fmt_p(stop)} (-{risk_pct:.2f}%) · "
+        f"Цель {_fmt_p(target)} (+{reward_pct:.2f}%)"
+    )
+    draw.text((40, 86), _clamp_text(draw, sub_txt, f_sub, 1000.0), font=f_sub, fill=_MUTED)
+
+    # Top card: proportional Risk vs Reward bar
+    _draw_shadow_card(img, (40, 130, 1040, 276), radius=24)
+    d = ImageDraw.Draw(img)
+    d.text((76, 152), "Пропорция сделки", font=f_sec, fill=_INK)
+    q_short = quality.split("(")[0].strip()
+    q_col = (*_GREEN_DARK, 255) if rr_ratio >= 2.0 else ((29, 78, 216, 255) if rr_ratio >= 1.5 else (*_RED_DARK, 255))
+    q_bg = (236, 253, 245, 255) if rr_ratio >= 2.0 else ((239, 246, 255, 255) if rr_ratio >= 1.5 else (254, 242, 242, 255))
+    qw = int(d.textlength(q_short, font=f_pill)) + 22
+    d.rounded_rectangle([1004 - qw, 148, 1004, 178], radius=10, fill=q_bg)
+    d.text((1004 - qw + 11, 153), q_short, font=f_pill, fill=q_col)
+
+    bx0, bx1, by0, by1 = 76, 1004, 196, 232
+    total_w = bx1 - bx0
+    risk_frac = max(0.18, min(0.72, 1.0 / (1.0 + rr_ratio)))
+    x_entry = bx0 + int(total_w * risk_frac)
+
+    d.rounded_rectangle([bx0, by0, x_entry - 3, by1], radius=9, fill=(254, 202, 202, 255))
+    d.rounded_rectangle([x_entry + 3, by0, bx1, by1], radius=9, fill=(167, 243, 208, 255))
+    d.line([(x_entry, by0 - 6), (x_entry, by1 + 6)], fill=(37, 99, 235, 255), width=4)
+
+    r_lbl = f"-1R Риск (-{risk_pct:.2f}%)"
+    rw_l = d.textlength(r_lbl, font=f_bar)
+    if rw_l < (x_entry - bx0 - 12):
+        d.text(((bx0 + x_entry - rw_l) / 2, by0 + 10), r_lbl, font=f_bar, fill=(*_RED_DARK, 255))
+    else:
+        r_short = "-1R"
+        rws = d.textlength(r_short, font=f_bar)
+        d.text(((bx0 + x_entry - rws) / 2, by0 + 10), r_short, font=f_bar, fill=(*_RED_DARK, 255))
+
+    p_lbl = f"+{rr_ratio:.2f}R Цель (+{reward_pct:.2f}%)"
+    pw_l = d.textlength(p_lbl, font=f_bar)
+    if pw_l < (bx1 - x_entry - 12):
+        d.text(((x_entry + bx1 - pw_l) / 2, by0 + 10), p_lbl, font=f_bar, fill=(6, 95, 70, 255))
+    else:
+        p_short = f"+{rr_ratio:.2f}R"
+        pws = d.textlength(p_short, font=f_bar)
+        d.text(((x_entry + bx1 - pws) / 2, by0 + 10), p_short, font=f_bar, fill=(6, 95, 70, 255))
+
+    stop_tick = f"Стоп {_fmt_p(stop)}"
+    ent_tick = f"Вход {_fmt_p(entry)}"
+    tgt_tick = f"Цель {_fmt_p(target)}"
+    d.text((bx0, by1 + 12), stop_tick, font=f_tick, fill=(*_RED_DARK, 255))
+    etw = d.textlength(ent_tick, font=f_tick)
+    d.text((max(bx0 + 150, min(bx1 - 150 - etw, x_entry - etw / 2)), by1 + 12), ent_tick, font=f_tick, fill=(29, 78, 216, 255))
+    ttw = d.textlength(tgt_tick, font=f_tick)
+    d.text((bx1 - ttw, by1 + 12), tgt_tick, font=f_tick, fill=(*_GREEN_DARK, 255))
+
+    # Middle card: Expected Value (EV) diverging bars
+    cy0, cy1 = 298, 594
+    _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
+    d = ImageDraw.Draw(img)
+    d.text((76, cy0 + 22), "Матожидание на сделку (в R) при разном винрейте", font=f_sec, fill=_INK)
+    d.text((76, cy0 + 50), "Положительное EV > 0R даёт системное преимущество на дистанции", font=f_sec_sub, fill=_SUBTLE)
+    d.line([(76, cy0 + 80), (1004, cy0 + 80)], fill=(226, 232, 240, 255), width=2)
+
+    ev_rows = [("40% побед", ev40), ("50% побед", ev50), ("60% побед", ev60)]
+    max_ev = max([1.0, *(abs(v) for _, v in ev_rows)])
+    track_x0, track_x1 = 330, 860
+    zero_x = (track_x0 + track_x1) // 2
+    half_w = (track_x1 - track_x0) // 2 - 8
+    row_h = 66
+
+    # Dashed 0R axis behind bars
+    for dy in range(cy0 + 104, cy1 - 18, 14):
+        d.line([(zero_x, dy), (zero_x, min(dy + 7, cy1 - 18))], fill=(148, 163, 184, 185), width=2)
+    zlw = d.textlength("0R", font=f_axis)
+    d.text((zero_x - zlw / 2, cy0 + 86), "0R", font=f_axis, fill=_SUBTLE)
+
+    for i, (r_name, ev_v) in enumerate(ev_rows):
+        ry_top = cy0 + 100 + i * row_h
+        ry_mid = ry_top + row_h // 2
+        if i > 0:
+            d.line([(76, ry_top), (1004, ry_top)], fill=(241, 245, 249, 255), width=1)
+        d.text((76, ry_mid - 11), r_name, font=f_lbl, fill=_INK)
+        d.rounded_rectangle([track_x0, ry_mid - 11, track_x1, ry_mid + 11], radius=7, fill=(241, 245, 249, 255))
+        bar_len = max(6, int((abs(ev_v) / max_ev) * half_w)) if abs(ev_v) > 0.005 else 4
+        if ev_v >= 0:
+            d.rounded_rectangle([zero_x, ry_mid - 11, zero_x + bar_len, ry_mid + 11], radius=6, fill=(5, 150, 105, 255))
+            v_col = (*_GREEN_DARK, 255)
+        else:
+            d.rounded_rectangle([zero_x - bar_len, ry_mid - 11, zero_x, ry_mid + 11], radius=6, fill=(220, 38, 38, 255))
+            v_col = (*_RED_DARK, 255)
+        d.line([(zero_x, ry_mid - 14), (zero_x, ry_mid + 14)], fill=(100, 116, 139, 220), width=2)
+        vt = f"{ev_v:+.2f}R"
+        vw = d.textlength(vt, font=f_val)
+        d.text((1004 - vw, ry_mid - 11), vt, font=f_val, fill=v_col)
+
+    ky0, ky1 = 616, 730
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    kpis = (
+        ("Соотношение R:R", f"1 : {rr_ratio:.2f}", quality, q_col),
+        (
+            "Безубыточный винрейт",
+            f"{be_wr:.1f}%",
+            f"Риск {_fmt_p(risk_abs)} ({risk_pct:.2f}%) · Потенциал {_fmt_p(reward_abs)} ({reward_pct:.2f}%)",
+            (29, 78, 216, 255),
+        ),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)
+
+
+def render_bond_yield_png(
+    res: object,
+    *,
+    lqdt_net_benchmark_pct: float = 13.485,
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech OFZ/bond YTM vs LQDT comparison PNG (/bond)."""
+    from PIL import Image, ImageDraw
+
+    w, h = 1080, 760
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(16, bold=True)
+    f_sub = _load_font(18)
+    f_sec = _load_font(19, bold=True)
+    f_lbl = _load_font(18, bold=True)
+    f_note = _load_font(13)
+    f_val = _load_font(19, bold=True)
+    f_cf_lbl = _load_font(14)
+    f_cf_val = _load_font(22, bold=True)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(27, bold=True)
+    f_kpi_sub = _load_font(15)
+
+    draw.text((40, 32), "Доходность облигации / ОФЗ", font=f_title, fill=_INK)
+    badge_txt = updated_label or "MOEX ОФЗ"
+    pw = draw.textlength(badge_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+
+    clean_s = f"{float(res.clean_price_rub):,.0f}".replace(",", " ")
+    sub_txt = (
+        f"Цена {float(res.price_pct):.2f}% ({clean_s} ₽) · Купон {float(res.annual_coupon_rub):.1f} ₽ "
+        f"({int(res.coupons_per_year)}×/год) · Срок {float(res.years_to_maturity):g} г."
+    )
+    draw.text((40, 86), _clamp_text(draw, sub_txt, f_sub, 1000.0), font=f_sub, fill=_MUTED)
+
+    ytm_g = float(res.ytm_gross_pct)
+    ytm_n = float(res.ytm_net_pct)
+    cur_y = float(res.current_yield_pct)
+    alpha = ytm_n - float(lqdt_net_benchmark_pct)
+
+    # Top card: yield comparison bars
+    cy0, cy1 = 130, 444
+    _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
+    d = ImageDraw.Draw(img)
+
+    net_col = (5, 150, 105, 255) if ytm_n >= lqdt_net_benchmark_pct else (217, 119, 6, 255)
+    rows = [
+        ("Эффективная YTM (до НДФЛ)", "С учётом реинвестирования купонов", ytm_g, (37, 99, 235, 255)),
+        ("Чистая YTM (после 13%)", f"К ориентиру LQDT: {alpha:+.2f} п.п.", ytm_n, net_col),
+        ("Текущая купонная доходность", "Годовой купон / чистая цена", cur_y, (14, 165, 233, 255)),
+        ("Ориентир LQDT (после 13%)", "Фонд ликвидности при КС ЦБ 16%", float(lqdt_net_benchmark_pct), (100, 116, 139, 255)),
+    ]
+    max_v = max([20.0, *(max(0.0, v) * 1.15 for _, _, v, _ in rows)])
+    track_x0, track_x1 = 440, 860
+    track_w = track_x1 - track_x0
+    row_h = 66
+    bar_h = 22
+
+    for i, (lbl, note, val, col) in enumerate(rows):
+        ry_top = cy0 + 24 + i * row_h
+        ry_mid = ry_top + row_h // 2
+        if i > 0:
+            d.line([(68, ry_top), (1012, ry_top)], fill=(241, 245, 249, 255), width=1)
+        d.text((70, ry_mid - 20), _clamp_text(d, lbl, f_lbl, 352.0), font=f_lbl, fill=_INK)
+        d.text((70, ry_mid + 5), _clamp_text(d, note, f_note, 352.0), font=f_note, fill=_SUBTLE)
+
+        d.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(241, 245, 249, 255))
+        if val > 0:
+            fw = max(10, int((val / max_v) * track_w))
+            d.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x0 + fw, ry_mid + bar_h // 2], radius=8, fill=col)
+
+        vt = f"{val:.2f}%"
+        vw = d.textlength(vt, font=f_val)
+        d.text((1012 - vw, ry_mid - 11), vt, font=f_val, fill=col)
+
+    # Middle card: cash-flow breakdown on 1 bond (1 000 RUB)
+    my0, my1 = 466, 594
+    _draw_shadow_card(img, (40, my0, 1040, my1), radius=24)
+    d = ImageDraw.Draw(img)
+    d.text((70, my0 + 18), "Денежный итог на 1 бумагу (номинал 1 000 ₽)", font=f_sec, fill=_INK)
+    net_rub = float(res.total_net_profit_rub)
+    np_txt = f"{net_rub:+,.0f} ₽".replace(",", " ")
+    np_bg = (236, 253, 245, 255) if net_rub >= 0 else (254, 242, 242, 255)
+    np_fg = (*_GREEN_DARK, 255) if net_rub >= 0 else (*_RED_DARK, 255)
+    npw = int(d.textlength(np_txt, font=f_pill)) + 22
+    d.rounded_rectangle([1012 - npw, my0 + 15, 1012, my0 + 43], radius=10, fill=np_bg)
+    d.text((1012 - npw + 11, my0 + 20), np_txt, font=f_pill, fill=np_fg)
+
+    d.line([(70, my0 + 54), (1012, my0 + 54)], fill=(226, 232, 240, 255), width=1)
+    cf_cols = (
+        ("Все купоны (до НДФЛ)", f"{float(res.total_coupons_rub):,.2f} ₽".replace(",", " "), _INK),
+        ("Дисконт / премия к номиналу", f"{float(res.capital_gain_rub):+,.2f} ₽".replace(",", " "), (29, 78, 216, 255) if float(res.capital_gain_rub) >= 0 else (*_RED_DARK, 255)),
+        ("Чистая прибыль (после 13%)", f"{net_rub:+,.2f} ₽".replace(",", " "), np_fg),
+    )
+    cw3 = (1012 - 70) // 3
+    for idx, (cl, cv, cc) in enumerate(cf_cols):
+        cx = 70 + idx * cw3
+        if idx > 0:
+            d.line([(cx - 16, my0 + 66), (cx - 16, my0 + 114)], fill=(226, 232, 240, 255), width=1)
+        d.text((cx, my0 + 66), cl, font=f_cf_lbl, fill=_SUBTLE)
+        d.text((cx, my0 + 88), cv, font=f_cf_val, fill=cc)
+
+    ky0, ky1 = 616, 730
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    kpis = (
+        ("Чистая YTM (после 13%)", f"{ytm_n:.2f}%", f"К ориентиру LQDT: {alpha:+.2f} п.п.", net_col),
+        ("Доходность до налога", f"{ytm_g:.2f}%", "Без учёта НКД и комиссий брокера", (29, 78, 216, 255)),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)

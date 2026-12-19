@@ -5,6 +5,7 @@ from __future__ import annotations
 from tinvest_signal_engine.adapters.visual_cards import (
     render_atr_plan_png,
     render_basis_card_png,
+    render_bond_yield_png,
     render_breadth_card_png,
     render_breakout_radar_png,
     render_calendar_card_png,
@@ -24,6 +25,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_pairs_card_png,
     render_parity_chart_png,
     render_pivot_levels_png,
+    render_rr_card_png,
     render_sector_bars_png,
     render_shadow_lab_png,
     render_signal_stats_png,
@@ -695,3 +697,27 @@ def test_render_atr_plan_png() -> None:
     fut = compute_atr_stop_plan("GDH7", 2762.0, [40.0], multiplier=2.0, source_note="по диапазону PDH–PDL вчера")
     png_fut = render_atr_plan_png(fut, updated_label="16:55 МСК")
     assert png_fut.startswith(PNG_MAGIC) and len(png_fut) > 5000
+
+
+def test_render_rr_card_png() -> None:
+    from tinvest_signal_engine.domain.rr_calculator import compute_risk_reward
+
+    lng = compute_risk_reward(270.0, 264.0, 288.0, label="SBER")
+    png_l = render_rr_card_png(lng, updated_label="17:05 МСК")
+    assert png_l.startswith(PNG_MAGIC) and len(png_l) > 5000
+
+    sht = compute_risk_reward(125.0, 129.0, 115.0, label="GAZP")
+    png_s = render_rr_card_png(sht, updated_label="17:05 МСК")
+    assert png_s.startswith(PNG_MAGIC) and len(png_s) > 5000
+
+
+def test_render_bond_yield_png() -> None:
+    from tinvest_signal_engine.domain.bond_calculator import compute_bond_yield
+
+    disc = compute_bond_yield(72.5, 75.0, 5.0)
+    png_d = render_bond_yield_png(disc, lqdt_net_benchmark_pct=13.485, updated_label="17:05 МСК")
+    assert png_d.startswith(PNG_MAGIC) and len(png_d) > 5000
+
+    prem = compute_bond_yield(103.5, 160.0, 3.0, coupons_per_year=4)
+    png_p = render_bond_yield_png(prem, lqdt_net_benchmark_pct=13.485, updated_label="17:05 МСК")
+    assert png_p.startswith(PNG_MAGIC) and len(png_p) > 5000

@@ -146,3 +146,63 @@ def test_moex_session_patterns() -> None:
     )
     assert clr is not None
     assert clr.signal_type == "clearing_trap_rebound_long"
+
+
+def test_refresh_moex_caches_proactively_renews_levels_before_ttl_expiry(monkeypatch) -> None:
+    import json
+    from tinvest_signal_engine.services import shadow_evaluator as se
+
+    class _FakeRedis:
+        def __init__(self, ttl_val: int) -> None:
+            self.data = {se.KEY_MOEX_LEVELS: json.dumps({"SBER_TQBR": {"pdh": 274.0, "pdl": 270.0}})}
+            self.ttls = {se.KEY_MOEX_LEVELS: ttl_val}
+            self.sets: list[tuple[str, int | None]] = []
+
+        def get(self, k: str):
+            return self.data.get(k)
+
+        def ttl(self, k: str) -> int:
+            return self.ttls.get(k, -2)
+
+        def set(self, k: str, v: str, ex: int | None = None) -> None:
+            self.data[k] = v
+            self.sets.append((k, ex))
+
+    class _FakeAdapter:
+        calls = {"levels": 0, "prices": 0}
+
+        def __init__(self, **kwargs) -> None:
+            pass
+
+        def fetch_latest_prices(self):
+            self.calls["prices"] += 1
+            return {"SBER_TQBR": {"last": 270.3}}
+
+        def fetch_prev_day_levels(self):
+            self.calls["levels"] += 1
+            return {"SBER_TQBR": {"pdh": 275.0, "pdl": 269.0}}
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setenv("CLICKHOUSE_HTTP_URL", "http://ch:8123")
+    monkeypatch.setenv("CLICKHOUSE_PASSWORD", "secret")
+    import tinvest_signal_engine.services.market_pulse as mp
+
+    fake_cls = _FakeAdapter
+    monkeypatch.setattr(mp, "ClickHouseMoexStatsAdapter", fake_cls)
+
+    # Case 1: levels present but TTL < 300s -> must proactively refresh!
+    fake_cls.calls = {"levels": 0, "prices": 0}
+    rc_low = _FakeRedis(ttl_val=120)
+    se.refresh_moex_caches_in_redis(rc_low)
+    assert fake_cls.calls["levels"] == 1
+    assert (se.KEY_MOEX_PRICES, 300) in rc_low.sets
+    assert (se.KEY_MOEX_LEVELS, 1800) in rc_low.sets
+
+    # Case 2: levels present and TTL >= 300s -> skip ClickHouse levels query!
+    fake_cls.calls = {"levels": 0, "prices": 0}
+    rc_ok = _FakeRedis(ttl_val=900)
+    se.refresh_moex_caches_in_redis(rc_ok)
+    assert fake_cls.calls["levels"] == 0
+    assert (se.KEY_MOEX_PRICES, 300) in rc_ok.sets
