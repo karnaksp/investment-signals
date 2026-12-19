@@ -5,7 +5,9 @@ from __future__ import annotations
 from tinvest_signal_engine.adapters.visual_cards import (
     render_basis_card_png,
     render_breadth_card_png,
+    render_breakout_radar_png,
     render_calendar_card_png,
+    render_divergence_card_png,
     render_futures_curve_png,
     render_fx_contour_png,
     render_compare_chart_png,
@@ -522,3 +524,68 @@ def test_render_system_health_png() -> None:
     }
     png = render_system_health_png(data, updated_label="16:35 МСК")
     assert png.startswith(PNG_MAGIC) and len(png) > 5000
+
+
+def test_render_shadow_lab_png_unsorted_candidates() -> None:
+    payload = {
+        "window_days": 14,
+        "instruments_scanned": 109,
+        "detectors": [
+            {"signal_type": "evening_thin_dislocation_long", "n": 642, "positive_rate_pct": 50.0, "avg_return_bps": 11.9, "gate_status": "CANDIDATE"},
+            {"signal_type": "evening_thin_dislocation_short", "n": 462, "positive_rate_pct": 49.4, "avg_return_bps": 25.9, "gate_status": "CANDIDATE"},
+        ],
+    }
+    png = render_shadow_lab_png(payload, session_label="MAIN_SESSION", updated_label="16:40 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+
+
+def test_render_divergence_card_png() -> None:
+    from tinvest_signal_engine.domain.divergence_radar import DivergenceItem, DivergenceRadarSnapshot
+
+    snap = DivergenceRadarSnapshot(
+        global_moex=(
+            DivergenceItem("global_moex", "Brent vs LKOH", -2.07, -0.40, -1.67, "MOEX впереди мира"),
+            DivergenceItem("global_moex", "Золото vs GDH7", 1.52, 0.12, 1.40, "потенциал догона вверх"),
+        ),
+        fx_exporters=(
+            DivergenceItem("fx_exporter", "SI vs ROSN", 0.90, 0.15, 0.75, "отстаёт от ослабления рубля"),
+        ),
+        ord_pref=(
+            DivergenceItem("ord_pref", "SNGS vs SNGSP", -0.84, -0.17, -0.67, "SNGS отстаёт"),
+        ),
+    )
+    png = render_divergence_card_png(snap, session_label="WEEKEND_SESSION", updated_label="16:40 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+
+    empty_snap = DivergenceRadarSnapshot(global_moex=(), fx_exporters=(), ord_pref=())
+    png_empty = render_divergence_card_png(empty_snap, session_label="WEEKEND_SESSION", updated_label="16:40 МСК")
+    assert png_empty.startswith(PNG_MAGIC) and len(png_empty) > 3000
+
+
+def test_render_breakout_radar_png() -> None:
+    from tinvest_signal_engine.domain.breakout_radar import BreakoutItem, BreakoutRadarScan
+
+    scan = BreakoutRadarScan(
+        above_pdh=(
+            BreakoutItem("NAM7", 28108.5, "PDH", 27922.5, 0.67, 0.92),
+            BreakoutItem("SBER", 275.4, "PDH", 274.1, 0.47, 0.80),
+        ),
+        below_pdl=(
+            BreakoutItem("GZZ6", 9150.0, "PDL", 9264.0, -1.23, None),
+            BreakoutItem("SRZ6", 27348.0, "PDL", 27651.0, -1.10, None),
+        ),
+        near_levels=(
+            BreakoutItem("LKOH", 6980.0, "PDH", 7000.0, -0.29, 0.4),
+            BreakoutItem("ROSN", 521.0, "PDL", 520.0, 0.19, -0.3),
+            BreakoutItem("GMKN", 121.0, "PDH", 121.2, -0.17, 0.2),
+            BreakoutItem("VTBR", 89.2, "PDL", 89.0, 0.22, -0.5),
+            BreakoutItem("PLZL", 14210.0, "PDH", 14240.0, -0.21, 0.6),
+        ),
+        scanned_count=109,
+    )
+    png = render_breakout_radar_png(scan, session_label="WEEKEND_SESSION", updated_label="16:40 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+
+    empty_scan = BreakoutRadarScan(above_pdh=(), below_pdl=(), near_levels=(), scanned_count=109)
+    png_empty = render_breakout_radar_png(empty_scan, session_label="WEEKEND_SESSION", updated_label="16:40 МСК")
+    assert png_empty.startswith(PNG_MAGIC) and len(png_empty) > 3000

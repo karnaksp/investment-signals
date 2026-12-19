@@ -50,6 +50,13 @@ def parse_callback_data(raw: str | None) -> CallbackAction | None:
             return CallbackAction(kind="crv", action="show", arg1=r)
     if head == "win" and len(parts) == 3 and parts[1] in {"hr", "wd", "tp"} and parts[2] in {"7", "14", "30"}:
         return CallbackAction(kind="win", action=parts[1], arg1=parts[2])
+    if head == "news":
+        if len(parts) == 2 and parts[1] == "all":
+            return CallbackAction(kind="news", action="all")
+        if len(parts) == 3 and parts[1] == "t":
+            t = _clean_ticker(parts[2])
+            if t:
+                return CallbackAction(kind="news", action="ticker", arg1=t)
     if head == "sec" and len(parts) == 2 and parts[1] in {"fin", "oil", "met", "it", "fut"}:
         return CallbackAction(kind="sec", action=parts[1])
     if head == "cmp" and len(parts) == 5 and parts[1] == "tf" and parts[2] in {"4h", "1d", "3d"}:
@@ -415,3 +422,39 @@ def build_pairs_spread_keyboard(
             [_btn(f"📐 {a}/{b}", f"spd:tf:3d:{a}:{b}") for a, b in cleaned]
         ]
     }
+
+
+def build_news_tickers_keyboard(
+    clusters,
+    *,
+    active_ticker: str = "",
+) -> dict[str, object] | None:
+    """1-tap ticker filter buttons below /news (up to 4 unique tickers)."""
+    active = _clean_ticker(active_ticker)
+    seen: list[str] = []
+    for cl in clusters or ():
+        for raw in (getattr(cl, "tickers", ()) or ()):
+            t = _clean_ticker(str(raw or ""))
+            if t and t not in seen:
+                seen.append(t)
+            if len(seen) >= 4:
+                break
+        if len(seen) >= 4:
+            break
+    if not seen and not active:
+        return None
+    rows: list[list[dict[str, str]]] = []
+    if seen:
+        rows.append([
+            _btn(f"• {t}" if t == active else f"📰 {t}", f"news:t:{t}")
+            for t in seen
+        ])
+    if active:
+        rows.append([_btn("📰 Все новости", "news:all"), _btn("☰ Меню", "nav:menu")])
+    else:
+        rows.append([
+            _btn("🧭 Рынок", "nav:market"),
+            _btn("🫀 Пульс", "nav:pulse"),
+            _btn("☰ Меню", "nav:menu"),
+        ])
+    return {"inline_keyboard": rows}

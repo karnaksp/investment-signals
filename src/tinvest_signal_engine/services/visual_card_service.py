@@ -2134,3 +2134,87 @@ def build_system_health_card() -> tuple[bytes, str, dict[str, object] | None] | 
         ("🧭 Ширина", "nav:breadth"),
     ])
     return png, caption, kb
+
+
+def build_divergence_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech diverging-bar PNG card for /divergence (0 DB load)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_divergence_card_png
+    from tinvest_signal_engine.domain.divergence_radar import scan_market_divergences
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    regime_store = RedisMarketRegimeStore(rc)
+    regime = regime_store.load_regime()
+    quotes = regime_store.load_global_quotes()
+    moex_prices = _load_dict(rc, "market:moex:prices")
+    if not moex_prices and not quotes:
+        return None
+    snap = scan_market_divergences(quotes, moex_prices)
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    session_lbl = format_session_phase_ru(regime.session_phase.value) if regime else "MOEX"
+    png = render_divergence_card_png(snap, session_label=session_lbl, updated_label=now_msk)
+    all_items = sorted(
+        snap.global_moex + snap.fx_exporters + snap.ord_pref,
+        key=lambda x: abs(x.gap_pct),
+        reverse=True,
+    )
+    if all_items:
+        top = all_items[0]
+        caption = (
+            f"🔀 <b>Радар расхождений MOEX</b> · найдено {len(all_items)} · "
+            f"топ: <b>{top.pair_label}</b> (Δ {top.gap_pct:+.2f}%)"
+        )
+    else:
+        caption = "🔀 <b>Радар расхождений MOEX</b> · значимых расхождений сейчас нет"
+    kb = build_visual_cross_nav_keyboard([
+        ("💵 FX РФ", "nav:fx"),
+        ("🥇 Паритет", "nav:parity"),
+        ("⚖️ Пары", "nav:pairs"),
+        ("☰ Меню", "nav:menu"),
+    ])
+    return png, caption, kb
+
+
+def build_breakout_radar_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech dual-column PNG radar for /breakouts (PDH / PDL, 0 DB load)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_breakout_radar_png
+    from tinvest_signal_engine.domain.breakout_radar import scan_pdh_pdl_breakouts
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_signals_quick_keyboard,
+        build_visual_cross_nav_keyboard,
+    )
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    moex_prices = _load_dict(rc, "market:moex:prices")
+    moex_levels = _load_dict(rc, "market:moex:levels")
+    if not moex_levels:
+        return None
+    regime = RedisMarketRegimeStore(rc).load_regime()
+    scan = scan_pdh_pdl_breakouts(moex_prices, moex_levels)
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    session_lbl = format_session_phase_ru(regime.session_phase.value) if regime else "MOEX"
+    png = render_breakout_radar_png(scan, session_label=session_lbl, updated_label=now_msk)
+    caption = (
+        f"🚀 <b>Пробои PDH / PDL MOEX</b> · вверх: {len(scan.above_pdh)} · "
+        f"вниз: {len(scan.below_pdl)} · вплотную: {len(scan.near_levels)}"
+    )
+    top_tickers = list(dict.fromkeys([
+        it.ticker for it in (scan.above_pdh + scan.below_pdl + scan.near_levels)
+    ]))[:3]
+    rows: list[list[dict[str, str]]] = []
+    q_kb = build_signals_quick_keyboard(top_tickers)
+    if q_kb is not None:
+        rows.extend(q_kb["inline_keyboard"])  # type: ignore[arg-type]
+    nav_kb = build_visual_cross_nav_keyboard([
+        ("🧭 Ширина", "nav:breadth"),
+        ("⚡ Волат.", "nav:vol"),
+        ("☰ Меню", "nav:menu"),
+    ])
+    if nav_kb is not None:
+        rows.extend(nav_kb["inline_keyboard"])  # type: ignore[arg-type]
+    kb: dict[str, object] | None = {"inline_keyboard": rows} if rows else None
+    return png, caption, kb

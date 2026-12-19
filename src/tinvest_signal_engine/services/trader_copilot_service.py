@@ -754,10 +754,26 @@ def _handle_callback_query(
                     reply_markup=build_alert_list_keyboard(al_items) or build_secondary_menu_keyboard(),
                 )
             return
+        if target == "news":
+            from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
+            from tinvest_signal_engine.domain.telegram_callbacks import build_news_tickers_keyboard
+            from tinvest_signal_engine.domain.telegram_commands import format_news_command_html
+
+            answer_callback_query(client, token, cb_id)
+            rc = build_redis_client()
+            n_clusters = RedisNewsHubStore(rc).recent_clusters(limit=60, min_impact=0) if rc is not None else ()
+            n_html = format_news_command_html(n_clusters)
+            n_kb = build_news_tickers_keyboard(n_clusters) or build_main_menu_keyboard()
+            if msg_id is not None:
+                edit_message_text(
+                    client, token, chat_id=chat_id, message_id=int(msg_id),
+                    text=n_html, reply_markup=n_kb,
+                )
+            return
         if target in {
             "menu", "market", "metals", "rub", "levels", "calendar",
-            "movers", "news", "glossary", "portfolio",
-            "stats", "session", "watch", "journal", "divergence", "digest",
+            "movers", "glossary", "portfolio",
+            "stats", "session", "watch", "journal", "digest",
         }:
             answer_callback_query(client, token, cb_id)
             html_text = _render_zero_token_command(f"/{target}", f"/{target}")
@@ -767,7 +783,7 @@ def _handle_callback_query(
                 else build_compass_nav_keyboard(target)
                 if target in {"market", "metals", "rub", "levels", "calendar"}
                 else build_secondary_menu_keyboard()
-                if target in {"portfolio", "watch", "journal", "divergence"}
+                if target in {"portfolio", "watch", "journal"}
                 else build_main_menu_keyboard()
             )
             if msg_id is not None:
@@ -778,28 +794,6 @@ def _handle_callback_query(
                     message_id=int(msg_id),
                     text=html_text,
                     reply_markup=kb,
-                )
-            return
-        if target == "breakouts":
-            from tinvest_signal_engine.domain.breakout_radar import (
-                format_breakout_radar_html,
-                scan_pdh_pdl_breakouts,
-            )
-            from tinvest_signal_engine.domain.telegram_callbacks import build_signals_quick_keyboard
-            from tinvest_signal_engine.services.visual_card_service import _load_dict as _load_rc_dict
-
-            answer_callback_query(client, token, cb_id)
-            rc = build_redis_client()
-            br_prices = _load_rc_dict(rc, "market:moex:prices") if rc is not None else {}
-            br_levels = _load_rc_dict(rc, "market:moex:levels") if rc is not None else {}
-            br_scan = scan_pdh_pdl_breakouts(br_prices, br_levels)
-            br_tickers = list(dict.fromkeys([it.ticker for it in (br_scan.above_pdh + br_scan.below_pdl + br_scan.near_levels)]))[:3]
-            br_kb = build_signals_quick_keyboard(br_tickers) or build_main_menu_keyboard()
-            if msg_id is not None:
-                edit_message_text(
-                    client, token, chat_id=chat_id, message_id=int(msg_id),
-                    text=format_breakout_radar_html(br_scan),
-                    reply_markup=br_kb,
                 )
             return
         if target == "toptickers":
@@ -866,13 +860,15 @@ def _handle_callback_query(
                     reply_markup=cv_kb or build_secondary_menu_keyboard(),
                 )
             return
-        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "breadth", "corr", "recap", "week", "parity", "fx", "basis", "pairs", "vol", "shadow", "health", "events", "topspreads", "hours", "weekdays", "types"}:
+        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "breadth", "corr", "recap", "week", "parity", "fx", "basis", "pairs", "vol", "shadow", "health", "events", "topspreads", "hours", "weekdays", "types", "divergence", "breakouts"}:
             from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
             from tinvest_signal_engine.services.visual_card_service import (
                 build_basis_card,
                 build_breadth_card,
+                build_breakout_radar_card,
                 build_calendar_card,
                 build_correlation_matrix_card,
+                build_divergence_card,
                 build_fx_contour_card,
                 build_heatmap_card,
                 build_hourly_stats_card,
@@ -898,6 +894,10 @@ def _handle_callback_query(
                 card = build_shadow_lab_card()
             elif target == "health":
                 card = build_system_health_card()
+            elif target == "divergence":
+                card = build_divergence_card()
+            elif target == "breakouts":
+                card = build_breakout_radar_card()
             elif target == "vol":
                 card = build_volatility_card()
             elif target == "pairs":
@@ -1188,6 +1188,38 @@ def _handle_callback_query(
             send_photo_bytes(
                 client, token, chat_id=chat_id, png_bytes=w_png, caption=w_cap,
                 reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=w_kb,
+            )
+        return
+
+    # News 1-tap ticker filter buttons
+    if action.kind == "news" and action.action in {"all", "ticker"}:
+        from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
+        from tinvest_signal_engine.domain.telegram_callbacks import build_news_tickers_keyboard
+        from tinvest_signal_engine.domain.telegram_commands import format_news_command_html
+
+        t_filter = action.arg1 if action.action == "ticker" else ""
+        answer_callback_query(client, token, cb_id, text=f"Новости {t_filter}…" if t_filter else "Все новости…")
+        rc = build_redis_client()
+        n_clusters = RedisNewsHubStore(rc).recent_clusters(limit=60, min_impact=0) if rc is not None else ()
+        n_html = format_news_command_html(n_clusters, ticker_filter=t_filter)
+        n_kb = build_news_tickers_keyboard(n_clusters, active_ticker=t_filter) or build_main_menu_keyboard()
+        if msg_id is not None:
+            edit_message_text(
+                client, token, chat_id=chat_id, message_id=int(msg_id),
+                text=n_html, reply_markup=n_kb,
+            )
+        else:
+            send_command_reply(
+                client,
+                f"https://api.telegram.org/bot{token}/sendMessage",
+                {
+                    "chat_id": chat_id,
+                    "text": n_html,
+                    "parse_mode": "HTML",
+                    "disable_web_page_preview": True,
+                    "reply_markup": n_kb,
+                    **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                },
             )
         return
 
@@ -1526,14 +1558,16 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/pairs", "/vol", "/shadow", "/health", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/pairs", "/vol", "/shadow", "/health", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap", "/divergence", "/breakouts"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_basis_card,
                             build_breadth_card,
+                            build_breakout_radar_card,
                             build_calendar_card,
                             build_compare_chart_card,
                             build_correlation_matrix_card,
+                            build_divergence_card,
                             build_fx_contour_card,
                             build_heatmap_card,
                             build_hourly_stats_card,
@@ -1560,6 +1594,10 @@ def run_telegram_listener(
                             card = build_shadow_lab_card()
                         elif zero_token_cmd == "/health":
                             card = build_system_health_card()
+                        elif zero_token_cmd == "/divergence":
+                            card = build_divergence_card()
+                        elif zero_token_cmd == "/breakouts":
+                            card = build_breakout_radar_card()
                         elif zero_token_cmd == "/vol":
                             card = build_volatility_card()
                         elif zero_token_cmd == "/pairs":
@@ -1903,32 +1941,29 @@ def run_telegram_listener(
                             )
                         continue
 
-                    if zero_token_cmd == "/breakouts":
-                        from tinvest_signal_engine.domain.breakout_radar import (
-                            format_breakout_radar_html,
-                            scan_pdh_pdl_breakouts,
-                        )
-                        from tinvest_signal_engine.domain.telegram_callbacks import build_signals_quick_keyboard
-                        from tinvest_signal_engine.services.market_pulse import build_redis_client
-                        from tinvest_signal_engine.services.visual_card_service import _load_dict as _load_rc_dict
+                    if zero_token_cmd == "/news":
+                        from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
+                        from tinvest_signal_engine.domain.telegram_callbacks import build_news_tickers_keyboard
+                        from tinvest_signal_engine.domain.telegram_commands import format_news_command_html
+                        from tinvest_signal_engine.services.market_pulse import build_redis_client as _brc
 
-                        br_rc = build_redis_client()
-                        br_prices = _load_rc_dict(br_rc, "market:moex:prices") if br_rc is not None else {}
-                        br_levels = _load_rc_dict(br_rc, "market:moex:levels") if br_rc is not None else {}
-                        br_scan = scan_pdh_pdl_breakouts(br_prices, br_levels)
-                        br_tickers = list(dict.fromkeys([it.ticker for it in (br_scan.above_pdh + br_scan.below_pdl + br_scan.near_levels)]))[:3]
-                        br_kb = build_signals_quick_keyboard(br_tickers)
-                        br_payload: dict[str, Any] = {
+                        _n_rc = _brc()
+                        _n_clusters = RedisNewsHubStore(_n_rc).recent_clusters(limit=60, min_impact=0) if _n_rc is not None else ()
+                        _n_toks = text.split()[1:]
+                        _n_filter = _n_toks[0].strip().upper() if _n_toks else ""
+                        _n_html = format_news_command_html(_n_clusters, ticker_filter=_n_filter)
+                        _n_kb = build_news_tickers_keyboard(_n_clusters, active_ticker=_n_filter)
+                        _n_payload: dict[str, Any] = {
                             "chat_id": chat_id,
-                            "text": format_breakout_radar_html(br_scan),
+                            "text": _n_html,
                             "parse_mode": "HTML",
                             "disable_web_page_preview": True,
                             "reply_to_message_id": msg_id,
                             **({"message_thread_id": thread_id} if thread_id is not None else {}),
                         }
-                        if br_kb is not None:
-                            br_payload["reply_markup"] = br_kb
-                        send_command_reply(client, f"https://api.telegram.org/bot{token}/sendMessage", br_payload)
+                        if _n_kb is not None:
+                            _n_payload["reply_markup"] = _n_kb
+                        send_command_reply(client, f"https://api.telegram.org/bot{token}/sendMessage", _n_payload)
                         continue
 
                     if zero_token_cmd == "/toptickers":

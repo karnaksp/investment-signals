@@ -2890,7 +2890,11 @@ def render_shadow_lab_png(
     # Bottom 2 KPI cards
     gap = 18
     kw = (w - 80 - gap) // 2
-    candidates = [r for r in raw_dets if str(r.get("gate_status") or "").upper() in {"CANDIDATE", "READY_FOR_REVIEW", "PROMOTE"}]
+    candidates = sorted(
+        [r for r in raw_dets if str(r.get("gate_status") or "").upper() in {"CANDIDATE", "READY_FOR_REVIEW", "PROMOTE"}],
+        key=lambda r: float(r.get("avg_return_bps") or 0.0),
+        reverse=True,
+    )
     best_row = max(raw_dets, key=lambda r: float(r.get("avg_return_bps") or -9999.0)) if raw_dets else None
     top_cand_sub = (
         f"Топ: {_SHADOW_DETECTOR_LABELS_RU.get(str(candidates[0].get('signal_type') or ''), str(candidates[0].get('signal_type') or ''))} ({float(candidates[0].get('avg_return_bps') or 0.0):+.1f} б.п.)"
@@ -3043,5 +3047,300 @@ def render_system_health_png(
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
         d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)
+
+
+def render_divergence_card_png(
+    snap: object,
+    *,
+    session_label: str = "MOEX",
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech diverging-bar PNG card for /divergence."""
+    from PIL import Image, ImageDraw
+
+    global_items = tuple(getattr(snap, "global_moex", ()) or ())
+    fx_items = tuple(getattr(snap, "fx_exporters", ()) or ())
+    op_items = tuple(getattr(snap, "ord_pref", ()) or ())
+    all_items = sorted(
+        global_items + fx_items + op_items,
+        key=lambda x: abs(float(getattr(x, "gap_pct", 0.0))),
+        reverse=True,
+    )[:8]
+
+    row_h = 68
+    cx0, cy0, cx1 = 40, 130, 1040
+    body_rows = max(1, len(all_items))
+    cy1 = max(290, cy0 + 48 + body_rows * row_h + 24)
+    ky0 = cy1 + 22
+    ky1 = ky0 + 114
+    w, h = 1080, ky1 + 30
+
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_cat = _load_font(12, bold=True)
+    f_lbl = _load_font(18, bold=True)
+    f_hint = _load_font(14)
+    f_val = _load_font(18, bold=True)
+    f_axis = _load_font(13)
+    f_empty = _load_font(20)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(26, bold=True)
+    f_kpi_sub = _load_font(15)
+
+    draw.text((40, 32), "Радар расхождений MOEX", font=f_title, fill=_INK)
+    badge_txt = updated_label or format_session_phase_ru(session_label)
+    pw = draw.textlength(badge_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+
+    total_found = len(global_items) + len(fx_items) + len(op_items)
+    draw.text(
+        (40, 86),
+        f"Мир vs MOEX · Валюта vs экспортёры · Обычка vs преф · Найдено: {total_found}",
+        font=f_sub,
+        fill=_MUTED,
+    )
+
+    _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
+    draw = ImageDraw.Draw(img)
+
+    if not all_items:
+        msg = "Значимых расхождений сейчас нет"
+        mw = draw.textlength(msg, font=f_empty)
+        draw.text(((cx0 + cx1 - mw) / 2, (cy0 + cy1) / 2 - 12), msg, font=f_empty, fill=_MUTED)
+    else:
+        track_x0, track_x1 = 520, 880
+        zero_x = (track_x0 + track_x1) // 2  # 700
+        half_w = (track_x1 - track_x0) // 2 - 8
+        max_abs = max(1.5, max(abs(float(it.gap_pct)) for it in all_items))
+
+        # Dashed vertical 0% axis behind bars
+        for dy in range(cy0 + 36, cy1 - 20, 14):
+            draw.line([(zero_x, dy), (zero_x, min(dy + 7, cy1 - 20))], fill=(148, 163, 184, 180), width=2)
+        z_lbl = "0%"
+        zw = draw.textlength(z_lbl, font=f_axis)
+        draw.text((zero_x - zw / 2, cy0 + 12), z_lbl, font=f_axis, fill=_SUBTLE)
+
+        cat_styles = {
+            "global_moex": ("Мир/MOEX", (239, 246, 255, 255), (29, 78, 216, 255)),
+            "fx_exporter": ("Валюта", (255, 251, 235, 255), (180, 83, 9, 255)),
+            "ord_pref": ("Обыч/Преф", (245, 243, 255, 255), (109, 40, 217, 255)),
+        }
+
+        for i, it in enumerate(all_items):
+            ry_top = cy0 + 48 + i * row_h
+            ry_mid = ry_top + row_h // 2
+            if i > 0:
+                draw.line([(cx0 + 28, ry_top), (cx1 - 28, ry_top)], fill=(241, 245, 249, 255), width=1)
+
+            cat_txt, cat_bg, cat_fg = cat_styles.get(str(it.category), ("Рынок", _PILL_BG, _INK))
+            cw = int(draw.textlength(cat_txt, font=f_cat)) + 16
+            bx0 = cx0 + 28
+            draw.rounded_rectangle([bx0, ry_mid - 24, bx0 + cw, ry_mid - 2], radius=7, fill=cat_bg)
+            draw.text((bx0 + 8, ry_mid - 20), cat_txt, font=f_cat, fill=cat_fg)
+
+            pair_x = bx0 + cw + 10
+            max_pair_w = 496 - pair_x
+            draw.text((pair_x, ry_mid - 23), _clamp_text(draw, str(it.pair_label), f_lbl, max_pair_w), font=f_lbl, fill=_INK)
+
+            sub_line = f"{float(it.left_pct):+.2f}% / {float(it.right_pct):+.2f}% · {it.hint}"
+            draw.text((bx0, ry_mid + 6), _clamp_text(draw, sub_line, f_hint, 464.0), font=f_hint, fill=_SUBTLE)
+
+            # Subtle horizontal track + diverging bar
+            draw.rounded_rectangle([track_x0, ry_mid - 11, track_x1, ry_mid + 11], radius=7, fill=(241, 245, 249, 255))
+            gap_v = float(it.gap_pct)
+            bar_len = max(8, int((abs(gap_v) / max_abs) * half_w))
+            if gap_v >= 0:
+                draw.rounded_rectangle([zero_x, ry_mid - 11, zero_x + bar_len, ry_mid + 11], radius=6, fill=(5, 150, 105, 255))
+                val_col = (*_GREEN_DARK, 255)
+            else:
+                draw.rounded_rectangle([zero_x - bar_len, ry_mid - 11, zero_x, ry_mid + 11], radius=6, fill=(220, 38, 38, 255))
+                val_col = (*_RED_DARK, 255)
+
+            # Re-draw crisp zero tick over bar edge
+            draw.line([(zero_x, ry_mid - 13), (zero_x, ry_mid + 13)], fill=(100, 116, 139, 220), width=2)
+
+            v_txt = f"{gap_v:+.2f}%"
+            vw = draw.textlength(v_txt, font=f_val)
+            draw.text((cx1 - 28 - vw, ry_mid - 11), v_txt, font=f_val, fill=val_col)
+
+    # Bottom 2 KPI cards
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    if all_items:
+        top = all_items[0]
+        top_v = float(top.gap_pct)
+        left_val = f"{top_v:+.2f}%"
+        left_sub = f"{top.pair_label} · {top.hint}"
+        left_col = (*_GREEN_DARK, 255) if top_v >= 0 else (*_RED_DARK, 255)
+    else:
+        left_val, left_sub, left_col = "0.00%", "Все контуры в равновесии", _MUTED
+
+    kpis = (
+        ("Макс. расхождение", left_val, left_sub, left_col),
+        (
+            "Разбивка по контурам",
+            f"{total_found} {_ru_plural(total_found, 'пара', 'пары', 'пар')}",
+            f"Мир: {len(global_items)} · Валюта: {len(fx_items)} · Префы: {len(op_items)}",
+            (29, 78, 216, 255),
+        ),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)
+
+
+def render_breakout_radar_png(
+    scan: object,
+    *,
+    session_label: str = "MOEX",
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech dual-column PNG radar for /breakouts (PDH / PDL)."""
+    from PIL import Image, ImageDraw
+
+    above = tuple(getattr(scan, "above_pdh", ()) or ())[:5]
+    below = tuple(getattr(scan, "below_pdl", ()) or ())[:5]
+    near = tuple(getattr(scan, "near_levels", ()) or ())[:5]
+    scanned = int(getattr(scan, "scanned_count", 0) or 0)
+
+    def _fmt_p(val: float) -> str:
+        if val >= 100:
+            return f"{val:,.2f}".replace(",", " ")
+        return f"{val:.4f}".rstrip("0").rstrip(".")
+
+    row_h = 58
+    n_rows = max(3, len(above), len(below))
+    top_y0 = 130
+    top_y1 = top_y0 + 62 + n_rows * row_h + 18
+    near_y0 = top_y1 + 22
+    near_y1 = near_y0 + 148
+    w, h = 1080, near_y1 + 30
+
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_sec = _load_font(20, bold=True)
+    f_cnt = _load_font(15, bold=True)
+    f_tkr = _load_font(18, bold=True)
+    f_meta = _load_font(13)
+    f_val = _load_font(17, bold=True)
+    f_chip_tkr = _load_font(17, bold=True)
+    f_chip_b = _load_font(12, bold=True)
+    f_chip_v = _load_font(18, bold=True)
+    f_empty = _load_font(17)
+
+    draw.text((40, 32), "Радар пробоев PDH / PDL", font=f_title, fill=_INK)
+    badge_txt = updated_label or format_session_phase_ru(session_label)
+    pw = draw.textlength(badge_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+
+    draw.text(
+        (40, 86),
+        f"Проверено {scanned} инструментов MOEX · Пробои и подходы < 0.4%",
+        font=f_sub,
+        fill=_MUTED,
+    )
+
+    col_w = 490
+    gap = 20
+    cols = (
+        (40, "Пробой PDH вверх", above, (5, 150, 105, 255), (236, 253, 245, 255), (*_GREEN_DARK, 255), "PDH"),
+        (40 + col_w + gap, "Пробой PDL вниз", below, (220, 38, 38, 255), (254, 242, 242, 255), (*_RED_DARK, 255), "PDL"),
+    )
+    max_diff = max([
+        0.5,
+        *(abs(float(it.diff_pct)) for it in (above + below)),
+    ])
+
+    for cx0, c_title, items, bar_col, pill_bg, txt_col, lvl_tag in cols:
+        cx1 = cx0 + col_w
+        _draw_shadow_card(img, (cx0, top_y0, cx1, top_y1), radius=24)
+        d = ImageDraw.Draw(img)
+        d.text((cx0 + 24, top_y0 + 18), c_title, font=f_sec, fill=_INK)
+        c_txt = str(len(items))
+        cw = max(32, int(d.textlength(c_txt, font=f_cnt)) + 20)
+        d.rounded_rectangle([cx1 - 24 - cw, top_y0 + 17, cx1 - 24, top_y0 + 44], radius=10, fill=pill_bg)
+        tw_c = d.textlength(c_txt, font=f_cnt)
+        d.text((cx1 - 24 - cw + (cw - tw_c) / 2, top_y0 + 22), c_txt, font=f_cnt, fill=txt_col)
+        d.line([(cx0 + 24, top_y0 + 56), (cx1 - 24, top_y0 + 56)], fill=(241, 245, 249, 255), width=2)
+
+        if not items:
+            msg = "Нет активных пробоев"
+            mw = d.textlength(msg, font=f_empty)
+            d.text((cx0 + (col_w - mw) / 2, (top_y0 + 56 + top_y1) / 2 - 10), msg, font=f_empty, fill=_SUBTLE)
+            continue
+
+        for i, it in enumerate(items):
+            ry = top_y0 + 62 + i * row_h
+            ry_mid = ry + row_h // 2
+            if i > 0:
+                d.line([(cx0 + 24, ry), (cx1 - 24, ry)], fill=(241, 245, 249, 255), width=1)
+            d.text((cx0 + 24, ry_mid - 20), _clamp_text(d, str(it.ticker), f_tkr, 140.0), font=f_tkr, fill=_INK)
+            meta = f"{_fmt_p(float(it.last_price))} · {lvl_tag} {_fmt_p(float(it.level_price))}"
+            d.text((cx0 + 24, ry_mid + 4), _clamp_text(d, meta, f_meta, 245.0), font=f_meta, fill=_SUBTLE)
+
+            tx0, tx1 = cx0 + 268, cx0 + 378
+            d.rounded_rectangle([tx0, ry_mid - 6, tx1, ry_mid + 6], radius=6, fill=(241, 245, 249, 255))
+            diff_v = float(it.diff_pct)
+            fw = max(6, int((abs(diff_v) / max_diff) * (tx1 - tx0)))
+            d.rounded_rectangle([tx0, ry_mid - 6, tx0 + fw, ry_mid + 6], radius=6, fill=bar_col)
+
+            v_txt = f"{diff_v:+.2f}%"
+            vw = d.textlength(v_txt, font=f_val)
+            d.text((cx1 - 24 - vw, ry_mid - 10), v_txt, font=f_val, fill=txt_col)
+
+    # Bottom full-width near-levels card
+    _draw_shadow_card(img, (40, near_y0, 1040, near_y1), radius=24)
+    d = ImageDraw.Draw(img)
+    d.text((64, near_y0 + 18), "Вплотную к уровню (< 0.4%)", font=f_sec, fill=_INK)
+    n_badge = f"{len(near)}"
+    nw = max(32, int(d.textlength(n_badge, font=f_cnt)) + 20)
+    d.rounded_rectangle([1016 - nw, near_y0 + 17, 1016, near_y0 + 44], radius=10, fill=(255, 251, 235, 255))
+    tnw = d.textlength(n_badge, font=f_cnt)
+    d.text((1016 - nw + (nw - tnw) / 2, near_y0 + 22), n_badge, font=f_cnt, fill=(180, 83, 9, 255))
+
+    if not near:
+        msg = "Нет инструментов вплотную к PDH / PDL"
+        mw = d.textlength(msg, font=f_empty)
+        d.text(((1080 - mw) / 2, near_y0 + 82), msg, font=f_empty, fill=_SUBTLE)
+    else:
+        chip_gap = 12
+        chip_w = (952 - chip_gap * 4) // 5  # 180px
+        chip_y0, chip_y1 = near_y0 + 58, near_y1 - 20
+        for i, it in enumerate(near):
+            px = 64 + i * (chip_w + chip_gap)
+            is_pdh = str(it.level_name).upper() == "PDH"
+            bg_c = (248, 250, 252, 255)
+            border_c = (226, 232, 240, 255)
+            lvl_bg = (236, 253, 245, 255) if is_pdh else (254, 242, 242, 255)
+            lvl_fg = (*_GREEN_DARK, 255) if is_pdh else (*_RED_DARK, 255)
+            d.rounded_rectangle([px, chip_y0, px + chip_w, chip_y1], radius=14, fill=bg_c, outline=border_c, width=1)
+            d.text((px + 14, chip_y0 + 12), _clamp_text(d, str(it.ticker), f_chip_tkr, chip_w - 78), font=f_chip_tkr, fill=_INK)
+            lbl_s = str(it.level_name).upper()
+            lbw = int(d.textlength(lbl_s, font=f_chip_b)) + 14
+            d.rounded_rectangle([px + chip_w - 12 - lbw, chip_y0 + 12, px + chip_w - 12, chip_y0 + 32], radius=7, fill=lvl_bg)
+            d.text((px + chip_w - 12 - lbw + 7, chip_y0 + 15), lbl_s, font=f_chip_b, fill=lvl_fg)
+            d.text((px + 14, chip_y0 + 40), f"{float(it.diff_pct):+.2f}%", font=f_chip_v, fill=(180, 83, 9, 255))
 
     return _to_png_bytes(img)

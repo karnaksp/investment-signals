@@ -12,6 +12,7 @@ from tinvest_signal_engine.domain.telegram_callbacks import (
     build_compass_nav_keyboard,
     build_heatmap_sector_keyboard,
     build_main_menu_keyboard,
+    build_news_tickers_keyboard,
     build_signal_action_keyboard,
     parse_callback_data,
 )
@@ -72,3 +73,34 @@ def test_answer_edit_and_send_photo_helpers() -> None:
         client, "TOK", chat_id=1, png_bytes=b"\x89PNG\r\n\x1a\n", caption="Chart", message_thread_id=7
     )
     assert resp is not None and resp.status_code == 200
+
+
+def test_news_ticker_callbacks_and_keyboard() -> None:
+    from types import SimpleNamespace
+
+    assert parse_callback_data("news:all") is not None
+    assert parse_callback_data("news:all").kind == "news"  # type: ignore[union-attr]
+    assert parse_callback_data("news:all").action == "all"  # type: ignore[union-attr]
+    parsed_t = parse_callback_data("news:t:RUAL")
+    assert parsed_t is not None and parsed_t.kind == "news" and parsed_t.action == "ticker" and parsed_t.arg1 == "RUAL"
+
+    clusters = [
+        SimpleNamespace(tickers=("CR", "RUAL")),
+        SimpleNamespace(tickers=("RUAL", "BR", "OZON", "SBER")),
+    ]
+    kb = build_news_tickers_keyboard(clusters)
+    assert kb is not None
+    btns = _iter_buttons(kb)
+    cbs = [b["callback_data"] for b in btns]
+    assert cbs[:4] == ["news:t:CR", "news:t:RUAL", "news:t:BR", "news:t:OZON"]
+    for cb in cbs:
+        assert len(cb.encode("utf-8")) <= 64
+        assert parse_callback_data(cb) is not None
+
+    kb_active = build_news_tickers_keyboard(clusters, active_ticker="RUAL")
+    assert kb_active is not None
+    active_cbs = [b["callback_data"] for b in _iter_buttons(kb_active)]
+    assert "news:all" in active_cbs
+    assert any(b["text"] == "• RUAL" for b in _iter_buttons(kb_active))
+
+    assert build_news_tickers_keyboard([]) is None
