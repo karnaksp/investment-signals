@@ -503,12 +503,17 @@ def build_compare_chart_card(
         return pts, dates
 
     pts_a, dates_a = _to_pts(rows_a)
-    pts_b, _ = _to_pts(rows_b)
+    pts_b, dates_b = _to_pts(rows_b)
+    all_dates = [d for d in (*dates_a, *dates_b) if d]
+    multi_day = len(set(all_dates)) > 1
+    if multi_day:
+        pts_a = [(f"{d} {lbl}" if d else lbl, px) for (lbl, px), d in zip(pts_a, dates_a)]
+        pts_b = [(f"{d} {lbl}" if d else lbl, px) for (lbl, px), d in zip(pts_b, dates_b)]
     period_label = ""
     if pts_a:
         d_first, d_last = dates_a[0], dates_a[-1]
-        if d_first and d_last and d_first != d_last:
-            period_label = f"{d_first} {pts_a[0][0]}–{d_last} {pts_a[-1][0]} МСК"
+        if multi_day:
+            period_label = f"{pts_a[0][0]}–{pts_a[-1][0]} МСК"
         elif d_last:
             period_label = f"{d_last}, {pts_a[0][0]}–{pts_a[-1][0]} МСК"
         else:

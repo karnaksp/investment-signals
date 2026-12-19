@@ -147,3 +147,16 @@ def test_build_and_render_compare_chart_png() -> None:
 
     # Guard on too-short series
     assert build_compare_chart_data("SBER", [("10:00", 300.0)], "GAZP", pts_b) is None
+
+    # Multi-day timestamps with repeated HH:MM must stay unique (no collision/duplication)
+    pts_md_a = [
+        ("18.12 10:00", 300.0), ("18.12 14:00", 302.0),
+        ("19.12 10:00", 305.0), ("19.12 14:00", 303.0),
+    ]
+    pts_md_b = [
+        ("18.12 10:00", 130.0), ("18.12 14:00", 131.0),
+        ("19.12 10:00", 133.0), ("19.12 14:00", 132.0),
+    ]
+    data_md = build_compare_chart_data("SBER", pts_md_a, "GAZP", pts_md_b)
+    assert data_md is not None
+    assert len(data_md.labels) == len(set(data_md.labels)) == 4

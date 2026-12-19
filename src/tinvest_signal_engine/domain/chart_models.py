@@ -449,7 +449,7 @@ def build_compare_chart_data(
 
     map_a = {lbl: px for lbl, px in clean_a}
     map_b = {lbl: px for lbl, px in clean_b}
-    common_keys = [lbl for lbl, _ in clean_a if lbl in map_b]
+    common_keys = list(dict.fromkeys(lbl for lbl, _ in clean_a if lbl in map_b))
 
     if len(common_keys) >= 3:
         labels = tuple(common_keys)
