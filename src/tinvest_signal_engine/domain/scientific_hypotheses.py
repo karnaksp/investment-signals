@@ -102,7 +102,7 @@ class PreregisteredTest:
         *,
         thresholds: Mapping[str, object],
         **fields: object,
-    ) -> "PreregisteredTest":
+    ) -> PreregisteredTest:
         normalized = tuple(
             sorted((str(key), str(value)) for key, value in thresholds.items())
         )

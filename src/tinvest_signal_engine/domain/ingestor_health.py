@@ -95,7 +95,7 @@ class IngestorHealthSnapshot:
         *,
         started_at: datetime,
         stale_after_seconds: int,
-    ) -> "IngestorHealthSnapshot":
+    ) -> IngestorHealthSnapshot:
         return cls(
             state=IngestorStreamState.CONNECTING,
             started_at=started_at,
@@ -113,7 +113,7 @@ class IngestorHealthSnapshot:
         *,
         configured_instruments: int,
         reason_code: str = INGESTOR_CONNECTING,
-    ) -> "IngestorHealthSnapshot":
+    ) -> IngestorHealthSnapshot:
         return replace(
             self,
             state=IngestorStreamState.CONNECTING,
@@ -125,7 +125,7 @@ class IngestorHealthSnapshot:
         self,
         *,
         market_event_at: datetime,
-    ) -> "IngestorHealthSnapshot":
+    ) -> IngestorHealthSnapshot:
         _require_aware(market_event_at, field_name="market_event_at")
         return replace(
             self,
@@ -140,7 +140,7 @@ class IngestorHealthSnapshot:
         *,
         market_event_at: datetime,
         succeeded_at: datetime,
-    ) -> "IngestorHealthSnapshot":
+    ) -> IngestorHealthSnapshot:
         _require_aware(market_event_at, field_name="market_event_at")
         _require_aware(succeeded_at, field_name="succeeded_at")
         return replace(
@@ -160,7 +160,7 @@ class IngestorHealthSnapshot:
         *,
         failed_at: datetime,
         reason_code: str,
-    ) -> "IngestorHealthSnapshot":
+    ) -> IngestorHealthSnapshot:
         _require_aware(failed_at, field_name="failed_at")
         return replace(
             self,
@@ -174,7 +174,7 @@ class IngestorHealthSnapshot:
         self,
         *,
         evaluated_at: datetime,
-    ) -> "IngestorHealthSnapshot":
+    ) -> IngestorHealthSnapshot:
         """Return a degraded view once a formerly streaming source is silent."""
 
         _require_aware(evaluated_at, field_name="evaluated_at")

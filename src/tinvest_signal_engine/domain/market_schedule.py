@@ -38,7 +38,7 @@ class MarketSchedule:
         collection_end: str = "23:00",
         signal_start: str = "07:15",
         signal_end: str = "22:45",
-    ) -> "MarketSchedule":
+    ) -> MarketSchedule:
         return cls(
             timezone_name=timezone_name,
             collection_start=_parse_time(collection_start),

@@ -57,7 +57,7 @@ class ProbabilityEstimatorFactory(Protocol):
 class SelectiveResearchArtifactPort(Protocol):
     def completed_uri(self, run_id: str, input_fingerprint: str) -> str | None: ...
 
-    def persist(self, result: "SelectivePortfolioResult") -> str: ...
+    def persist(self, result: SelectivePortfolioResult) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -85,7 +85,7 @@ class _SmoothedProbabilityModel:
     fallback_probability: float
 
     @classmethod
-    def fit(cls, examples: Sequence[SelectiveExample]) -> "_SmoothedProbabilityModel":
+    def fit(cls, examples: Sequence[SelectiveExample]) -> _SmoothedProbabilityModel:
         grouped: dict[str, list[bool]] = defaultdict(list)
         for item in examples:
             grouped[item.probability_stratum].append(item.useful)

@@ -41,7 +41,7 @@ class NormalizedEvent:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "NormalizedEvent":
+    def from_dict(cls, data: dict[str, Any]) -> NormalizedEvent:
         return cls(
             event_id=str(data["event_id"]),
             event_type=str(data["event_type"]),
@@ -114,7 +114,7 @@ class TriggerSignal:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "TriggerSignal":
+    def from_dict(cls, data: dict[str, Any]) -> TriggerSignal:
         return cls(
             signal_id=str(data["signal_id"]),
             detected_at=parse_timestamp(data["detected_at"]),

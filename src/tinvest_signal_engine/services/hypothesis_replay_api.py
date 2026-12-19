@@ -286,8 +286,8 @@ class ReplayResultResponse(BaseModel):
     dataset_fingerprint: str
     hypothesis_ids: tuple[str, ...]
     engines: tuple[Mapping[str, Any], ...]
-    evidence: tuple["ReplayEvidenceResponse", ...]
-    derived_evidence: tuple["DerivedReplayEvidenceResponse", ...] = ()
+    evidence: tuple[ReplayEvidenceResponse, ...]
+    derived_evidence: tuple[DerivedReplayEvidenceResponse, ...] = ()
     network_download_performed: Literal[False] = False
 
 
@@ -380,7 +380,7 @@ class ReplayEvidenceResponse(BaseModel):
     abstention_rate: float | None = Field(default=None, ge=0.0, le=1.0)
     diagnostics_v2: ReplayEvidenceDiagnosticsV2Response | None = None
     control_matching: ReplayControlMatchingResponse | None = None
-    horizons: tuple["ReplayHorizonEvidenceResponse", ...]
+    horizons: tuple[ReplayHorizonEvidenceResponse, ...]
     claim_family: str = Field(default="directional", min_length=1)
     effect_unit: str = Field(default="cost_adjusted_signed_return_bps", min_length=1)
     claim_scope: str = Field(default="price_direction", min_length=1)
@@ -421,7 +421,7 @@ class ReplayRunner(Protocol):
         *,
         run_fingerprint: str,
         dataset_as_of: datetime | None = None,
-        progress: "ReplayProgressReporter | None" = None,
+        progress: ReplayProgressReporter | None = None,
     ) -> Mapping[str, Any]: ...
 
     def readiness(self) -> tuple[bool, str | None]: ...

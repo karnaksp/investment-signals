@@ -36,7 +36,7 @@ class HistoricalCandleImportSourcePort(Protocol):
 class HistoricalCandleImportDestinationPort(Protocol):
     def inspect_partitions(
         self,
-        requests: tuple["HistoricalDestinationPartition", ...],
+        requests: tuple[HistoricalDestinationPartition, ...],
     ) -> tuple[PersistedCandleSnapshot, ...]: ...
 
     def persist_many(self, candles: tuple[ScientificCandle, ...]) -> None: ...

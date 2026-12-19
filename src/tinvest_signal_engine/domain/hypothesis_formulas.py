@@ -95,7 +95,7 @@ class HypothesisFeatureSet:
     values: tuple[ObservedFeature, ...]
 
     @classmethod
-    def from_iterable(cls, values: Iterable[ObservedFeature]) -> "HypothesisFeatureSet":
+    def from_iterable(cls, values: Iterable[ObservedFeature]) -> HypothesisFeatureSet:
         return cls(tuple(values))
 
     def __post_init__(self) -> None:

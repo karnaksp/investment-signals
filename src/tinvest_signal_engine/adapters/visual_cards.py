@@ -6709,7 +6709,9 @@ def render_portfolio_stress_png(
         return f"{val:,.0f} ₽".replace(",", " ")
 
     def _fmt_rs(val: float) -> str:
-        sign = "+" if val >= 0 else "-"
+        if abs(val) < 0.5:
+            return "0 ₽"
+        sign = "+" if val > 0 else "-"
         return f"{sign}{abs(val):,.0f} ₽".replace(",", " ")
 
     source_lbl = str(getattr(report, "source_label", "Портфель"))
@@ -6833,14 +6835,20 @@ def render_portfolio_stress_png(
     ty0, ty1 = 616, 728
     _draw_shadow_card(img, (40, ty0, 1040, ty1), radius=24)
     d = ImageDraw.Draw(img)
-    d.line([(540, ty0 + 22), (540, ty1 - 22)], fill=(226, 232, 240, 255), width=1)
     if scenarios:
+        d.line([(540, ty0 + 22), (540, ty1 - 22)], fill=(226, 232, 240, 255), width=1)
         worst = min(scenarios, key=lambda s: float(getattr(s, "pnl_rub", 0.0)))
         best = max(scenarios, key=lambda s: float(getattr(s, "pnl_rub", 0.0)))
+        w_rub = float(worst.pnl_rub)
+        b_rub = float(best.pnl_rub)
         d.text((74, ty0 + 20), f"Худший сценарий (MOEX {_fmt_pct_0(float(worst.shock_pct))})", font=f_kpi_lbl, fill=_MUTED)
-        _draw_kpi_val(d, 74, ty0 + 50, f"{_fmt_rs(float(worst.pnl_rub))}  ({_fmt_pct_2(float(worst.pnl_pct))})", 446, (*_RED_DARK, 255), base_font=f_kpi_val)
+        _draw_kpi_val(d, 74, ty0 + 50, f"{_fmt_rs(w_rub)}  ({_fmt_pct_2(float(worst.pnl_pct))})", 446, _sign_fg(w_rub, eps=0.5), base_font=f_kpi_val)
         d.text((574, ty0 + 20), f"Лучший сценарий (MOEX {_fmt_pct_0(float(best.shock_pct))})", font=f_kpi_lbl, fill=_MUTED)
-        _draw_kpi_val(d, 574, ty0 + 50, f"{_fmt_rs(float(best.pnl_rub))}  ({_fmt_pct_2(float(best.pnl_pct))})", 446, (*_GREEN_DARK, 255), base_font=f_kpi_val)
+        _draw_kpi_val(d, 574, ty0 + 50, f"{_fmt_rs(b_rub)}  ({_fmt_pct_2(float(best.pnl_pct))})", 446, _sign_fg(b_rub, eps=0.5), base_font=f_kpi_val)
+    else:
+        empty_msg = "Нет сценариев шока для расчёта"
+        emw = d.textlength(empty_msg, font=f_sub)
+        d.text(((w - emw) / 2, ty0 + 46), empty_msg, font=f_sub, fill=_MUTED)
 
     return _to_png_bytes(img)
 
@@ -7469,7 +7477,7 @@ def _select_key_level_keys(
     levels_map: Mapping[str, Mapping[str, float]],
     priority_tickers: Sequence[str] = (),
     *,
-    today: "date | None" = None,
+    today: date | None = None,
 ) -> list[str]:
     """Select active front-month FORTS & equity keys chronologically with BR -> BM fallback."""
     from datetime import datetime, timedelta, timezone

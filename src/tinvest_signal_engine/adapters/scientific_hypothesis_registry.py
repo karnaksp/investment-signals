@@ -43,7 +43,7 @@ class VersionedScientificRegistry:
     applied_catalog: tuple[AppliedHypothesisReference, ...]
 
     @classmethod
-    def from_file(cls, path: str | Path) -> "VersionedScientificRegistry":
+    def from_file(cls, path: str | Path) -> VersionedScientificRegistry:
         registry_path = Path(path)
         try:
             raw_text = registry_path.read_text(encoding="utf-8")
@@ -65,7 +65,7 @@ class VersionedScientificRegistry:
         return cls.from_mapping(payload)
 
     @classmethod
-    def from_mapping(cls, payload: Mapping[str, Any]) -> "VersionedScientificRegistry":
+    def from_mapping(cls, payload: Mapping[str, Any]) -> VersionedScientificRegistry:
         schema_version = _required_text(payload, "schema_version", "registry")
         if semantic_version_key(schema_version) is None:
             raise ScientificRegistryFormatError(

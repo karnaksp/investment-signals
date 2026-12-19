@@ -203,8 +203,8 @@ class InstrumentSubscriptionConfig:
 class LoadedDetectorConfig:
     """Базовые настройки детектора и переопределения по instrument_id."""
 
-    default: "DetectorSettings"
-    per_instrument: dict[str, "DetectorSettings"]
+    default: DetectorSettings
+    per_instrument: dict[str, DetectorSettings]
     lead_lag_pairs: tuple[tuple[str, str], ...] = ()
 
 
@@ -465,7 +465,7 @@ class RuntimeSettings:
     session_alert_telegram_message_thread_id: int | None = None
 
     @classmethod
-    def from_env(cls, *, service_name: str | None = None) -> "RuntimeSettings":
+    def from_env(cls, *, service_name: str | None = None) -> RuntimeSettings:
         instruments_path = Path(
             os.getenv("INSTRUMENTS_CONFIG", "conf/instruments.yaml")
         )

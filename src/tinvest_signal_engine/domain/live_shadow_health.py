@@ -59,7 +59,7 @@ class LiveShadowHealthSnapshot:
     @classmethod
     def starting(
         cls, *, started_at: datetime, stale_after_seconds: int
-    ) -> "LiveShadowHealthSnapshot":
+    ) -> LiveShadowHealthSnapshot:
         return cls(
             LiveShadowWorkerState.STARTING,
             started_at,
@@ -80,7 +80,7 @@ class LiveShadowHealthSnapshot:
         observations_processed: int,
         outcomes_processed: int,
         outcomes_unavailable: int,
-    ) -> "LiveShadowHealthSnapshot":
+    ) -> LiveShadowHealthSnapshot:
         _aware(succeeded_at, "succeeded_at")
         return replace(
             self,
@@ -93,7 +93,7 @@ class LiveShadowHealthSnapshot:
             outcomes_unavailable=outcomes_unavailable,
         )
 
-    def failed(self, *, failed_at: datetime) -> "LiveShadowHealthSnapshot":
+    def failed(self, *, failed_at: datetime) -> LiveShadowHealthSnapshot:
         _aware(failed_at, "failed_at")
         return replace(
             self,

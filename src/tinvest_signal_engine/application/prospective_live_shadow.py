@@ -92,7 +92,7 @@ class ProspectiveLiveOutcomeSource(Protocol):
         observation: ProspectiveLiveObservation,
         *,
         as_of: datetime,
-    ) -> "ProspectiveLiveOutcomeEvidence": ...
+    ) -> ProspectiveLiveOutcomeEvidence: ...
 
 
 @dataclass(frozen=True, slots=True)

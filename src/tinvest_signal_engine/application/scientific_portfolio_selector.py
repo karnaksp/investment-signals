@@ -181,7 +181,7 @@ class _BayesianFrequencyModel:
         examples: Sequence[PortfolioSelectorExample],
         *,
         prior: float,
-    ) -> "_BayesianFrequencyModel":
+    ) -> _BayesianFrequencyModel:
         grouped: dict[tuple[str, PortfolioAction], list[int]] = defaultdict(
             lambda: [0 for _ in _ACTIONS]
         )
@@ -256,7 +256,7 @@ class _RegularizedLogisticModel:
         l2: float,
         learning_rate: float,
         iterations: int,
-    ) -> "_RegularizedLogisticModel":
+    ) -> _RegularizedLogisticModel:
         raw = tuple(_raw_logistic_row(item, feature_names) for item in examples)
         numeric_width = len(feature_names)
         means = tuple(

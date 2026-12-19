@@ -118,7 +118,7 @@ def format_portfolio_stress_html(report: PortfolioStressReport | None) -> str:
         "<b>Сценарии шока индекса MOEX (с учётом бета-секторов):</b>",
     ]
     for s in report.scenarios:
-        dot = "🟢" if s.pnl_rub >= -0.5 else "🔴"
+        dot = "⚪" if abs(s.pnl_rub) < 0.5 else ("🟢" if s.pnl_rub > 0 else "🔴")
         lines.append(
             f"{dot} MOEX <b>{_fmt_pct_0(s.shock_pct)}</b> → "
             f"<b>{_fmt_signed_rub(s.pnl_rub)}</b> ({_fmt_pct_2(s.pnl_pct)})"
