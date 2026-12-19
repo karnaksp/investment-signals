@@ -1,0 +1,166 @@
+"""Pure domain 6-gate automated pre-trade discipline checklist (/check <TICKER> [long|short])."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import html
+from typing import Sequence
+
+from tinvest_signal_engine.domain.chart_models import SECTOR_MAP
+from tinvest_signal_engine.domain.moex_schedule import MoexSessionClock
+
+
+@dataclass(frozen=True, slots=True)
+class ChecklistGate:
+    status: str  # "pass" | "warn" | "fail"
+    title: str
+    detail: str
+
+
+@dataclass(frozen=True, slots=True)
+class PretradeChecklistResult:
+    ticker: str
+    side: str  # "long" | "short"
+    score: int
+    max_score: int
+    verdict: str
+    gates: tuple[ChecklistGate, ...]
+
+
+def format_check_usage_html() -> str:
+    return (
+        "<b>Предторговый чек-лист (/check)</b>\n"
+        "• <code>/check SBER long</code> — проверка 6 фильтров риска перед покупкой\n"
+        "• <code>/check GDH7 short</code> — проверка перед продажей (фьючерсы и акции)"
+    )
+
+
+def evaluate_pretrade_checklist(
+    *,
+    ticker: str,
+    side: str,
+    last_price: float,
+    pdh: float | None,
+    pdl: float | None,
+    clock: MoexSessionClock,
+    risk_rub: float | None,
+    open_positions: Sequence[object],
+    sector: str,
+    anti_tilt_warning: str | None,
+    recent_news: Sequence[tuple[str, str]],
+) -> PretradeChecklistResult:
+    t_clean = (ticker or "").upper().split("_")[0].strip()
+    s_norm = "short" if (side or "").lower().strip() in {"short", "sell", "s", "шорт", "вниз"} else "long"
+    gates: list[ChecklistGate] = []
+
+    # 1. Session liquidity gate
+    tq = clock.tqbr_status.lower()
+    if "основная" in tq:
+        gates.append(ChecklistGate("pass", "Сессия MOEX", "Основная сессия — высокая ликвидность и узкие спреды"))
+    elif "утренняя" in tq or "вечерняя" in tq or "выходная" in tq:
+        gates.append(ChecklistGate("warn", "Сессия MOEX", f"{clock.tqbr_status} — снижайте лот и используйте лимитные заявки"))
+    else:
+        gates.append(ChecklistGate("fail", "Сессия MOEX", f"{clock.tqbr_status} — неподходящее время для входа"))
+
+    # 2. Risk limit gate
+    if risk_rub is not None and risk_rub > 0:
+        r_str = f"{risk_rub:,.0f}".replace(",", " ")
+        gates.append(ChecklistGate("pass", "Лимит риска", f"Задан риск на сделку: {r_str} ₽"))
+    else:
+        gates.append(ChecklistGate("warn", "Лимит риска", "Не задан лимит — установите через /risk 10000"))
+
+    # 3. Anti-tilt gate
+    if anti_tilt_warning:
+        gates.append(ChecklistGate("fail", "Анти-тильт", "Серия убытков в /journal — нужна пауза"))
+    else:
+        gates.append(ChecklistGate("pass", "Анти-тильт", "Эмоциональный риск по дневнику не выявлен"))
+
+    # 4. Duplicate / sector concentration gate
+    opposite = False
+    same_ticker = False
+    same_sector_n = 0
+    for pos in open_positions:
+        pt = str(getattr(pos, "ticker", "") or "").upper()
+        ps = str(getattr(pos, "side", "") or "").lower()
+        if pt == t_clean:
+            if ps and ps != s_norm:
+                opposite = True
+            else:
+                same_ticker = True
+        p_sec = SECTOR_MAP.get(pt, "Фьючерсы" if len(pt) == 4 else "IT и ритейл")
+        if sector and p_sec == sector:
+            same_sector_n += 1
+    if opposite:
+        gates.append(ChecklistGate("fail", "Концентрация", f"Уже открыта противоположная позиция по {t_clean}"))
+    elif same_ticker:
+        gates.append(ChecklistGate("warn", "Концентрация", f"Позиция по {t_clean} уже есть — риск усреднения"))
+    elif same_sector_n >= 2:
+        gates.append(ChecklistGate("warn", "Концентрация", f"Уже {same_sector_n} поз. в секторе «{sector}»"))
+    else:
+        gates.append(ChecklistGate("pass", "Концентрация", "Нет конфликта позиций и перекоса по сектору"))
+
+    # 5. PDH / PDL room-to-move gate
+    if last_price > 0 and pdh is not None and pdl is not None and pdh > pdl > 0:
+        if s_norm == "long":
+            dist_to_pdh = ((pdh - last_price) / last_price) * 100.0
+            if 0.0 <= dist_to_pdh < 0.35:
+                gates.append(ChecklistGate("warn", "Уровни PDH/PDL", f"Цена впритык под PDH {pdh:g} (запас {dist_to_pdh:.2f}%)"))
+            elif last_price > pdh:
+                gates.append(ChecklistGate("pass", "Уровни PDH/PDL", f"Пробой выше PDH {pdh:g} — закрепление по тренду"))
+            else:
+                gates.append(ChecklistGate("pass", "Уровни PDH/PDL", f"Запас до PDH {pdh:g}: +{dist_to_pdh:.2f}%"))
+        else:
+            dist_to_pdl = ((last_price - pdl) / last_price) * 100.0
+            if 0.0 <= dist_to_pdl < 0.35:
+                gates.append(ChecklistGate("warn", "Уровни PDH/PDL", f"Цена впритык над PDL {pdl:g} (запас {dist_to_pdl:.2f}%)"))
+            elif last_price < pdl:
+                gates.append(ChecklistGate("pass", "Уровни PDH/PDL", f"Пробой ниже PDL {pdl:g} — движение вниз"))
+            else:
+                gates.append(ChecklistGate("pass", "Уровни PDH/PDL", f"Запас до PDL {pdl:g}: -{dist_to_pdl:.2f}%"))
+    else:
+        gates.append(ChecklistGate("pass", "Уровни PDH/PDL", "Уровни прошлого дня ещё формируются"))
+
+    # 6. Conflicting news sentiment gate
+    conflict = next(
+        (
+            title for sent, title in recent_news
+            if (s_norm == "long" and (sent or "").upper() == "NEGATIVE")
+            or (s_norm == "short" and (sent or "").upper() == "POSITIVE")
+        ),
+        None,
+    )
+    if conflict:
+        gates.append(ChecklistGate("warn", "Новостной фон", f"Конфликтная новость: {conflict[:65]}"))
+    else:
+        gates.append(ChecklistGate("pass", "Новостной фон", "Противоречащих новостей не найдено"))
+
+    score = sum(1 for g in gates if g.status == "pass")
+    has_fail = any(g.status == "fail" for g in gates)
+    if not has_fail and score >= 5:
+        verdict = "✅ Условия благоприятные — можно работать по плану"
+    elif not has_fail and score >= 3:
+        verdict = "⚠️ Осторожный вход — снизьте объём и держите жёсткий стоп"
+    else:
+        verdict = "⛔ Высокий риск ошибки — лучше пропустить или дождаться лучшей фазы"
+
+    return PretradeChecklistResult(
+        ticker=t_clean,
+        side=s_norm,
+        score=score,
+        max_score=len(gates),
+        verdict=verdict,
+        gates=tuple(gates),
+    )
+
+
+def format_pretrade_checklist_html(res: PretradeChecklistResult) -> str:
+    side_ru = "ЛОНГ" if res.side == "long" else "ШОРТ"
+    lines = [
+        f"<b>🛡 Чек-лист · {html.escape(res.ticker)} ({side_ru})</b> · {res.score}/{res.max_score}",
+        "",
+    ]
+    for g in res.gates:
+        icon = "✅" if g.status == "pass" else ("⚠️" if g.status == "warn" else "⛔")
+        lines.append(f"{icon} <b>{html.escape(g.title)}:</b> {html.escape(g.detail)}")
+    lines.append(f"\n<b>Вердикт:</b> {html.escape(res.verdict)}")
+    return "\n".join(lines)
