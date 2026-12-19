@@ -221,6 +221,16 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
     if command == "/pairs":
         from tinvest_signal_engine.domain.moex_analytics_views import format_pairs_command_html
         return format_pairs_command_html(moex_prices)
+    if command == "/movers":
+        from tinvest_signal_engine.domain.chart_models import format_movers_command_html
+        return format_movers_command_html(moex_prices)
+    if command == "/glossary":
+        from tinvest_signal_engine.domain.telegram_commands import format_glossary_command_html
+        return format_glossary_command_html()
+    if command == "/news":
+        from tinvest_signal_engine.domain.telegram_commands import format_news_command_html
+        clusters = RedisNewsHubStore(rc).recent_clusters(limit=40, min_impact=50)
+        return format_news_command_html(clusters, ticker_filter=args.split()[0] if args else "")
     if command == "/levels":
         return format_key_levels_html(moex_levels, priority_tickers=profile.watchlist)
     if command == "/watch":
@@ -360,7 +370,7 @@ def _handle_callback_query(
     # 1. Navigation inside /menu and compass screens (edit message in-place)
     if action.kind == "nav":
         target = action.action
-        if target in {"menu", "market", "metals", "rub", "levels", "calendar", "basis", "pairs", "portfolio", "shadow", "health"}:
+        if target in {"menu", "market", "metals", "rub", "levels", "calendar", "basis", "pairs", "movers", "news", "glossary", "portfolio", "shadow", "health"}:
             answer_callback_query(client, token, cb_id)
             html_text = _render_zero_token_command(f"/{target}", f"/{target}")
             kb = (
@@ -417,7 +427,33 @@ def _handle_callback_query(
         answer_callback_query(client, token, cb_id, text=f"Раздел /{target} скоро откроется")
         return
 
-    # 2. Quiz & Prediction Duel callbacks
+    # 2. Quiz, Sector Drill-Down & Prediction Duel callbacks
+    if action.kind == "sec":
+        import json as _json
+        from tinvest_signal_engine.domain.chart_models import format_sector_detail_html
+
+        answer_callback_query(client, token, cb_id)
+        rc = build_redis_client()
+        if rc is None:
+            return
+        raw_p = rc.get("market:moex:prices")
+        raw_l = rc.get("market:moex:levels")
+        prices = _json.loads(raw_p.decode("utf-8") if isinstance(raw_p, (bytes, bytearray)) else str(raw_p)) if raw_p else {}
+        levels = _json.loads(raw_l.decode("utf-8") if isinstance(raw_l, (bytes, bytearray)) else str(raw_l)) if raw_l else {}
+        s_html = format_sector_detail_html(prices, levels, action.action)
+        send_command_reply(
+            client,
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            {
+                "chat_id": chat_id,
+                "text": s_html[:4096],
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+                **({"message_thread_id": thread_id} if thread_id is not None else {}),
+            },
+        )
+        return
+
     if action.kind == "quiz":
         from tinvest_signal_engine.adapters.redis_market_games import RedisMarketGamesStore
         from tinvest_signal_engine.domain.market_games import (

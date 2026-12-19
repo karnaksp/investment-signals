@@ -17,7 +17,8 @@ from tinvest_signal_engine.domain.market_regime import (
 ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
     {
         "/menu", "/market", "/metals", "/rub", "/levels", "/calendar",
-        "/chart", "/heatmap", "/pulse", "/mood", "/basis", "/pairs",
+        "/chart", "/heatmap", "/pulse", "/mood", "/basis", "/pairs", "/movers",
+        "/news", "/glossary",
         "/watch", "/pos", "/risk", "/alert", "/journal", "/portfolio",
         "/paper", "/bet", "/rating", "/whatif", "/quiz",
         "/shadow", "/health",
@@ -28,9 +29,11 @@ _COMMAND_ALIASES: dict[str, str] = {"/predict": "/bet"}
 BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("menu", "Главное меню с кнопками"),
     ("market", "Компас рынка MOEX, глобальный фон и режим"),
-    ("chart", "График тикера с VWAP и PDH/PDL (/chart SBER)"),
+    ("chart", "График тикера (/chart SBER 4h|1d|3d)"),
     ("heatmap", "Тепловая карта секторов MOEX"),
+    ("movers", "Лидеры роста, падения и 5-мин импульсы"),
     ("pulse", "Пульс рынка и индекс настроения (0-100)"),
+    ("news", "Свежие финансовые новости РФ (/news SBER)"),
     ("basis", "Базис вечных и срочных фьючерсов MOEX"),
     ("pairs", "Спреды обычка/преф (SBER, TATN, SNGS)"),
     ("alert", "Ценовые и уровневые алерты (/alert SBER > 305)"),
@@ -42,6 +45,7 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("quiz", "Квиз по рынку РФ (36 вопросов)"),
     ("mood", "Индекс эмоций рынка MOEX (0-100)"),
     ("rating", "Рейтинг участников дуэлей и квиза"),
+    ("glossary", "Словарь сигналов и терминов простым языком"),
     ("metals", "Паритет сырья и металлов: Global vs MOEX"),
     ("rub", "Валютный контур, рубль и календарь ЦБ"),
     ("levels", "Ключевые уровни PDH/PDL и текущие цены"),
@@ -203,8 +207,11 @@ def format_help_command_html(bot_username: str) -> str:
         "• <code>/pairs</code> — спреды и расхождения пар обычка/преф (SBER, TATN, SNGS, MTLR, RTKM)\n"
         "• <code>/levels</code> — текущие цены и уровни прошлого дня (PDH/PDL); ваши тикеры из <code>/watch</code> идут первыми\n"
         "• <code>/chart SBER</code> — мобильный график с VWAP, PDH/PDL и вашей позицией\n"
-        "• <code>/heatmap</code> — тепловая карта секторов MOEX\n"
+        "• <code>/heatmap</code> — тепловая карта секторов MOEX (с кнопками разбора каждого сектора)\n"
+        "• <code>/movers</code> — топ-5 роста, падения и резкие 5-мин импульсы\n"
+        "• <code>/news</code> / <code>/news SBER</code> — свежие проверенные финансовые новости РФ\n"
         "• <code>/pulse</code> — индекс настроения рынка (0–100) и ключевые барометры\n"
+        "• <code>/glossary</code> — словарь сигналов и терминов простым языком\n"
         "• <code>/calendar</code> — календарь MOEX, ЦБ и макростатистики РФ на 7 дней\n\n"
         "<b>Портфель, избранное и риск</b>\n"
         "Данные хранятся локально в профиле и используются для пометок на сигналах и в разборах.\n"
@@ -231,4 +238,52 @@ def format_help_command_html(bot_username: str) -> str:
         "<b>Аналитика и диагностика</b>\n"
         "• <code>/shadow</code> — статистика новых детекторов рынка РФ, которые пока проходят проверку\n"
         "• <code>/health</code> — статус фазы рынка, новостных лент и лимита AI-запросов"
+    )
+
+
+def format_news_command_html(clusters: Sequence[object], *, ticker_filter: str = "") -> str:
+    """Format verified financial news digest from NewsHub clusters (0 LLM tokens)."""
+    tf = (ticker_filter or "").upper().strip()
+    filtered = []
+    for c in clusters:
+        tickers = tuple(getattr(c, "tickers", ()) or ())
+        if tf and not any(t.upper() == tf or t.upper().startswith(tf) for t in tickers):
+            continue
+        filtered.append(c)
+    header = f"<b>📰 Новости РФ · {html.escape(tf)}</b>" if tf else "<b>📰 Главные финансовые новости РФ</b>"
+    if not filtered:
+        return f"{header}\n• Подходящих свежих кластеров пока нет."
+    lines = [header]
+    for c in filtered[:8]:
+        sent = str(getattr(c, "sentiment", "NEUTRAL")).upper()
+        dot = "🟢" if sent == "POSITIVE" else ("🔴" if sent == "NEGATIVE" else "⚪")
+        impact = int(getattr(c, "impact_score", 0) or 0)
+        title = html.escape(str(getattr(c, "title", ""))[:130])
+        sources = ", ".join(str(s) for s in (getattr(c, "sources", ()) or ()))
+        tickers = ", ".join(str(t) for t in (getattr(c, "tickers", ()) or ()))
+        meta_bits = [f"вес {impact}"]
+        if tickers:
+            meta_bits.append(tickers)
+        if sources:
+            meta_bits.append(sources)
+        lines.append(f"{dot} {title}\n   <i>{html.escape(' · '.join(meta_bits))}</i>")
+    if not tf:
+        lines.append("\nФильтр по тикеру: <code>/news SBER</code>, <code>/news BR</code>, <code>/news GD</code>")
+    return "\n".join(lines)
+
+
+def format_glossary_command_html() -> str:
+    """Plain-Russian cheat-sheet explaining all signal types and key market terms."""
+    return (
+        "<b>📘 Словарь сигналов и терминов</b>\n\n"
+        "• <b>Импульс цены</b> — резкое ускорение движения за 1–5 мин на повышенном объёме.\n"
+        "• <b>Снятие стопов сверху / снизу</b> — короткий вынос за уровень с быстрым возвратом внутрь диапазона.\n"
+        "• <b>Ловушка быков / медведей</b> — ложный пробой уровня на 5-мин графике с разворотом против толпы.\n"
+        "• <b>Позиционирование</b> — перекос открытых позиций физлиц vs юрлиц на FORTS.\n"
+        "• <b>Подтверждённый импульс</b> — движение цены, подкреплённое всплеском сделок и потоком в стакане.\n"
+        "• <b>PDH / PDL (Макс. / Мин. вчера)</b> — экстремумы прошлого торгового дня, главные зоны стопов.\n"
+        "• <b>VWAP (Средняя цена)</b> — средневзвешенная цена дня, справедливый ориентир баланса.\n"
+        "• <b>R:R (Риск / Прибыль)</b> — отношение цели к стопу. При R:R 1:2.5 достаточно ~35–40% плюсов.\n"
+        "• <b>Базис / Спред</b> — разница цены фьючерса к споту (контанго / бэквордация) или обычки к префу.\n"
+        "• <b>Индекс настроения (0–100)</b> — сводная температура MOEX: от страха (0–22) до эйфории (79–100)."
     )

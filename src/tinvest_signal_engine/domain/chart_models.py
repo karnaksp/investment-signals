@@ -284,3 +284,95 @@ def compute_market_pulse_data(
         data_basis_note=data_basis_note,
         is_weekend_basis=is_weekend,
     )
+
+
+_SECTOR_KEY_TO_NAME: dict[str, str] = {
+    "fin": "Финансы",
+    "oil": "Нефтегаз",
+    "met": "Металлы",
+    "it": "IT и ритейл",
+    "fut": "Фьючерсы",
+}
+
+
+def format_sector_detail_html(
+    moex_prices: Mapping[str, Mapping[str, float]],
+    moex_levels: Mapping[str, Mapping[str, float]],
+    sector_key: str,
+) -> str:
+    """Format detailed Russian drill-down list for a single MOEX sector."""
+    sector_name = _SECTOR_KEY_TO_NAME.get(sector_key.lower(), "")
+    if not sector_name:
+        return "<b>Неизвестный сектор.</b>"
+    rows: list[tuple[str, float, float, float, str]] = []
+    seen: set[str] = set()
+    for inst, rec in sorted(moex_prices.items()):
+        last = float(rec.get("last") or 0.0)
+        if last <= 0:
+            continue
+        parts = inst.upper().split("_")
+        ticker = parts[0]
+        cls = parts[1] if len(parts) > 1 else ""
+        if ticker in seen:
+            continue
+        sec = "Фьючерсы" if cls == "SPBFUT" else SECTOR_MAP.get(ticker, "IT и ритейл")
+        if sec != sector_name:
+            continue
+        seen.add(ticker)
+        chg = float(rec.get("change_pct") or 0.0)
+        chg5 = float(rec.get("change_5m_pct") or 0.0)
+        lvl = moex_levels.get(inst) or {}
+        pos_tag = ""
+        pdh, pdl = float(lvl.get("pdh") or 0.0), float(lvl.get("pdl") or 0.0)
+        if pdh > 0 and last > pdh:
+            pos_tag = " [выше PDH]"
+        elif pdl > 0 and last < pdl:
+            pos_tag = " [ниже PDL]"
+        rows.append((ticker, last, chg, chg5, pos_tag))
+
+    if not rows:
+        return f"<b>{sector_name}</b>\n• Нет активных котировок."
+    rows.sort(key=lambda r: abs(r[2]), reverse=True)
+    lines = [f"<b>Сектор: {sector_name} ({len(rows)} инстр.)</b>"]
+    for t, last, chg, chg5, tag in rows[:18]:
+        dot = "🟢" if chg >= 0.05 else ("🔴" if chg <= -0.05 else "⚪")
+        m5 = f" · 5м {chg5:+.2f}%" if abs(chg5) >= 0.05 else ""
+        lines.append(f"{dot} <b>{t}</b>: <code>{last:g}</code> (<b>{chg:+.2f}%</b>{m5}){tag}")
+    return "\n".join(lines)
+
+
+def format_movers_command_html(moex_prices: Mapping[str, Mapping[str, float]]) -> str:
+    """Format instant /movers screen: top-5 gainers, top-5 losers, top-5 5-minute impulses."""
+    items: list[tuple[str, float, float, float]] = []
+    seen: set[str] = set()
+    for inst, rec in sorted(moex_prices.items()):
+        last = float(rec.get("last") or 0.0)
+        if last <= 0:
+            continue
+        t = inst.upper().split("_")[0]
+        if t in seen:
+            continue
+        seen.add(t)
+        items.append((t, last, float(rec.get("change_pct") or 0.0), float(rec.get("change_5m_pct") or 0.0)))
+
+    if not items:
+        return "<b>Лидеры и импульсы (/movers)</b>\n• Котировки обновляются; попробуйте через минуту."
+
+    gainers = sorted(items, key=lambda x: x[2], reverse=True)[:5]
+    losers = sorted(items, key=lambda x: x[2])[:5]
+    impulses = [x for x in sorted(items, key=lambda x: abs(x[3]), reverse=True) if abs(x[3]) >= 0.05][:5]
+
+    lines = ["<b>🔥 Лидеры и импульсы MOEX (/movers)</b>"]
+    lines.append("\n<b>▲ Топ-5 роста:</b>")
+    for t, last, chg, _ in gainers:
+        lines.append(f"• <b>{t}</b>: <code>{last:g}</code> (<b>{chg:+.2f}%</b>)")
+    lines.append("\n<b>▼ Топ-5 падения:</b>")
+    for t, last, chg, _ in losers:
+        lines.append(f"• <b>{t}</b>: <code>{last:g}</code> (<b>{chg:+.2f}%</b>)")
+    lines.append("\n<b>⚡ Импульсы за 5 минут:</b>")
+    if impulses:
+        for t, last, _, c5 in impulses:
+            lines.append(f"• <b>{t}</b>: <code>{last:g}</code> ({c5:+.2f}% за 5м)")
+    else:
+        lines.append("• Сейчас на рынке тихо (нет движений ≥ 0.05% за 5м).")
+    return "\n".join(lines)
