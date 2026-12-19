@@ -2941,8 +2941,17 @@ def run_telegram_listener(
                         _prices = _json.loads(_raw_p.decode("utf-8") if isinstance(_raw_p, (bytes, bytearray)) else str(_raw_p)) if _raw_p else {}
                         _bargs = text.split(maxsplit=1)[1].strip().upper() if len(text.split(maxsplit=1)) > 1 else ""
                         if not _bargs:
-                            # Pick top intraday mover automatically
-                            _movers = sorted(_prices.items(), key=lambda kv: abs(float(kv[1].get("change_pct") or 0.0)), reverse=True)
+                            # Pick top liquid front-month intraday mover automatically
+                            from tinvest_signal_engine.domain.futures_expiration import (
+                                filter_front_month_forts_prices,
+                            )
+
+                            _active_prices = filter_front_month_forts_prices(_prices)
+                            _movers = sorted(
+                                _active_prices.items(),
+                                key=lambda kv: abs(float(kv[1].get("change_pct") or 0.0)),
+                                reverse=True,
+                            )
                             _bargs = _movers[0][0].split("_")[0] if _movers else "SBER"
                         _start_px = _lookup_price(_bargs, _prices)
                         if not _start_px:

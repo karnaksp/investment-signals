@@ -287,6 +287,19 @@ _MACRO_NEGATIVE_PHRASES: tuple[str, ...] = (
     "ввела пошлин", "ввел пошлин", "ввели пошлин",
     "новые санкц", "под санкц", "ускорен инфляц", "рост инфляц",
     "инфляционные ожидания выросли", "ожидания населения в декабре выросли",
+    "повышение прогноза цб", "повышения прогноза цб",
+    "повысит прогноз цб", "повысит прогноз по ставк", "пересмотрит прогноз вверх",
+)
+
+_ROUTINE_CBR_FX_FIXING_PHRASES: tuple[str, ...] = (
+    "официальный курс доллара", "официальный курс евро",
+    "официальный курс юаня", "официальный курс валют",
+    "установил официальный курс", "установила официальный курс",
+)
+
+_OFF_MOEX_CRYPTO_PHRASES: tuple[str, ...] = (
+    "binance", "kucoin", "bybit", "okx",
+    "криптобирж", "криптосервис", "криптообменник",
 )
 
 _OVERRIDDEN_BY_MACRO_POS: frozenset[str] = frozenset({"снижен", "запрет", "санкц"})
@@ -511,6 +524,7 @@ def classify_news_item(
     category = NewsEventCategory.GENERAL_MARKET
     base_score = 32
     is_geo_commentary = False
+    is_routine_fx_fixing = False
     for cat, score, kws in _CATEGORY_RULES:
         if any(kw in combined for kw in kws):
             if cat == NewsEventCategory.CBR_RATE_FX and not any(a in combined for a in _CBR_MARKET_ANCHORS):
@@ -526,6 +540,11 @@ def classify_news_item(
             category = cat
             base_score = score
             break
+    if category == NewsEventCategory.CBR_RATE_FX and any(
+        p in combined for p in _ROUTINE_CBR_FX_FIXING_PHRASES
+    ):
+        base_score = 48
+        is_routine_fx_fixing = True
     if category == NewsEventCategory.SANCTIONS_GEO and any(
         p in combined for p in _GEO_COMMENTARY_PHRASES
     ):
@@ -546,6 +565,11 @@ def classify_news_item(
         or not any(a in combined for a in _SI_FX_ANCHORS)
     ):
         tickers = tuple(t for t in tickers if t != "SI")
+
+    if not tickers and any(p in combined for p in _OFF_MOEX_CRYPTO_PHRASES):
+        category = NewsEventCategory.GENERAL_MARKET
+        base_score = min(base_score, 34)
+        is_geo_commentary = True
 
     has_financial_anchor = bool(tickers) or any(a in combined for a in _FINANCIAL_DOMAIN_ANCHORS)
     if not has_financial_anchor:
@@ -580,7 +604,7 @@ def classify_news_item(
         for w in _NEGATIVE_WORDS
         if w in combined and not (macro_pos > 0 and w in _OVERRIDDEN_BY_MACRO_POS)
     ) + macro_neg * 2
-    if is_geo_commentary:
+    if is_geo_commentary or is_routine_fx_fixing:
         sentiment = "NEUTRAL"
     elif pos > neg:
         sentiment = "POSITIVE"
