@@ -197,7 +197,10 @@ def build_signal_action_keyboard(
     if not t:
         return None
     d = (direction or "").lower().strip()
-    is_short = d in {"short", "down", "sell", "вниз"} or d.endswith("_short")
+    is_short = (
+        d in {"short", "down", "sell", "bear", "bearish", "вниз", "sweep_high", "bull_trap"}
+        or d.endswith(("_short", "sweep_high", "bull_trap"))
+    )
     paper_side = "short" if is_short else "long"
     paper_label = "🔴 Paper" if is_short else "🟢 Paper"
     return {

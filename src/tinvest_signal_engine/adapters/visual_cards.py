@@ -861,14 +861,14 @@ def render_compare_chart_png(data) -> bytes:
             data.ticker_a,
             _fmt_pct_2(data.change_a),
             f"цена {_fmt_price(data.last_a)}",
-            (*(_GREEN_DARK if data.change_a >= 0 else _RED_DARK), 255),
+            _sign_fg(data.change_a),
             col_a,
         ),
         (
             data.ticker_b,
             _fmt_pct_2(data.change_b),
             f"цена {_fmt_price(data.last_b)}",
-            (*(_GREEN_DARK if data.change_b >= 0 else _RED_DARK), 255),
+            _sign_fg(data.change_b),
             col_b,
         ),
         (
@@ -1118,7 +1118,7 @@ def render_sector_bars_png(data) -> bytes:
             "Сектор-лидер",
             best.name if best else "—",
             f"{_fmt_pct_2(best.avg_change_pct)} · {best.leader_ticker} ({_fmt_pct_2(best.leader_pct)})" if best else "",
-            (*(_GREEN_DARK if best and best.avg_change_pct >= 0 else _RED_DARK), 255),
+            _sign_fg(best.avg_change_pct) if best else _MUTED,
         ),
         (
             "Под давлением",
@@ -1308,7 +1308,7 @@ def render_parity_chart_png(data) -> bytes:
             # Top thin bar = Global
             for val, dy, rgb in (
                 (it.global_pct, -12, col_global),
-                (it.moex_pct, 4, _GREEN if it.moex_pct >= 0 else (239, 68, 68)),
+                (it.moex_pct, 4, _MUTED[:3] if abs(it.moex_pct) < 0.005 else (_GREEN if it.moex_pct > 0 else (239, 68, 68))),
             ):
                 frac = min(1.0, abs(val) / max_abs)
                 blen = max(6.0, frac * half_span)
@@ -1569,7 +1569,7 @@ def render_spread_chart_png(data) -> bytes:
     kpis = (
         (f"Коэфф. {data.ticker_a} / {data.ticker_b}", r_disp, f"среднее {m_disp} (±1σ зона)", _INK),
         ("Z-Score", f"{_fmt_num_2(data.z_score)}σ", "отклонение в сигмах", z_col),
-        ("Отклонение от ср.", _fmt_pct_2(data.dev_from_mean_pct), kpi_verdict, (*(_GREEN_DARK if data.dev_from_mean_pct >= 0 else _RED_DARK), 255)),
+        ("Отклонение от ср.", _fmt_pct_2(data.dev_from_mean_pct), kpi_verdict, _sign_fg(data.dev_from_mean_pct)),
     )
     max_text_w = kw - 44
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -3400,7 +3400,7 @@ def render_divergence_card_png(
         top_v = float(top.gap_pct)
         left_val = _fmt_pct_2(top_v)
         left_sub = f"{top.pair_label} · {top.hint}"
-        left_col = (*_GREEN_DARK, 255) if top_v >= 0 else (*_RED_DARK, 255)
+        left_col = _sign_fg(top_v)
     else:
         left_val, left_sub, left_col = "0.00%", "Все контуры в равновесии", _MUTED
 
@@ -4931,16 +4931,17 @@ def render_bond_yield_png(
     d.text((70, my0 + 18), "Денежный итог на 1 бумагу (номинал 1 000 ₽)", font=f_sec, fill=_INK)
     net_rub = float(res.total_net_profit_rub)
     np_txt = _fmt_rub_s0(net_rub)
-    np_bg = (236, 253, 245, 255) if net_rub >= 0 else (254, 242, 242, 255)
-    np_fg = (*_GREEN_DARK, 255) if net_rub >= 0 else (*_RED_DARK, 255)
+    np_bg, np_fg = _sign_pill(net_rub, eps=0.5)
     npw = int(d.textlength(np_txt, font=f_pill)) + 22
     d.rounded_rectangle([1012 - npw, my0 + 15, 1012, my0 + 43], radius=10, fill=np_bg)
     d.text((1012 - npw + 11, my0 + 20), np_txt, font=f_pill, fill=np_fg)
 
     d.line([(70, my0 + 54), (1012, my0 + 54)], fill=(226, 232, 240, 255), width=1)
+    cap_g = float(res.capital_gain_rub)
+    cap_col = _MUTED if abs(cap_g) < 0.5 else ((29, 78, 216, 255) if cap_g > 0 else (*_RED_DARK, 255))
     cf_cols = (
         ("Все купоны (до НДФЛ)", f"{float(res.total_coupons_rub):,.2f} ₽".replace(",", " "), _INK),
-        ("Дисконт / премия к номиналу", _fmt_rub_s2(float(res.capital_gain_rub)), (29, 78, 216, 255) if float(res.capital_gain_rub) >= 0 else (*_RED_DARK, 255)),
+        ("Дисконт / премия к номиналу", _fmt_rub_s2(cap_g), cap_col),
         ("Чистая прибыль (после 13%)", _fmt_rub_s2(net_rub), np_fg),
     )
     cw3 = (1012 - 70) // 3
@@ -6145,9 +6146,9 @@ def render_fee_breakdown_png(
             fw = max(10, int((net_v / max_net) * (track_x1 - track_x0)))
             d.rounded_rectangle([track_x0, ry_mid - 11, track_x0 + fw, ry_mid + 11], radius=8, fill=(5, 150, 105, 255))
 
-        vt = f"+{_fmt_r(net_v)}" if net_v >= 0 else _fmt_r(net_v)
+        vt = "0 ₽" if abs(net_v) < 0.5 else (f"+{_fmt_r(net_v)}" if net_v > 0 else _fmt_r(net_v))
         vw = d.textlength(vt, font=f_val)
-        d.text((1004 - vw, ry_mid - 11), vt, font=f_val, fill=(*_GREEN_DARK, 255) if net_v >= 0 else (*_RED_DARK, 255))
+        d.text((1004 - vw, ry_mid - 11), vt, font=f_val, fill=_sign_fg(net_v, eps=0.5))
 
     ky0, ky1 = 616, 730
     gap = 18
@@ -7314,7 +7315,7 @@ def render_watchlist_board_png(
     if live:
         best = max(live, key=lambda r: r[2])
         worst = min(live, key=lambda r: r[2])
-        b_val, b_col = f"{best[0]} {_fmt_pct_2(best[2])}", (*_GREEN_DARK, 255) if best[2] >= 0 else _INK
+        b_val, b_col = f"{best[0]} {_fmt_pct_2(best[2])}", _sign_fg(best[2])
         w_val, w_col = f"{worst[0]} {_fmt_pct_2(worst[2])}", (*_RED_DARK, 255) if worst[2] < 0 else _MUTED
     else:
         b_val, b_col = "—", _MUTED
@@ -8303,7 +8304,7 @@ def render_futures_curves_overview_png(
         tc = float(getattr(top, "implied_annual_carry_pct", 0.0))
         l_val = f"{str(getattr(top, 'root', '')).upper()} {_fmt_pct_1(tc)}/г"
         l_sub = str(getattr(top, "title_ru", ""))
-        l_col = (*_GREEN_DARK, 255) if tc >= 0 else (180, 83, 9, 255)
+        l_col = _MUTED if abs(tc) < 0.005 else ((*_GREEN_DARK, 255) if tc > 0 else (180, 83, 9, 255))
     else:
         l_val, l_sub, l_col = "—", "Ожидание котировок FORTS", _MUTED
 
