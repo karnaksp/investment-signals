@@ -1,0 +1,101 @@
+"""Pure domain 1-screen instant ticker dossier (/snap <TICKER>)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import html
+from typing import Sequence
+
+from tinvest_signal_engine.domain.recent_signals_view import (
+    RecentDeliveredSignal,
+    signal_type_label_ru,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class TickerSnapshotData:
+    ticker: str
+    display_name: str
+    sector: str
+    last_price: float
+    change_pct: float
+    change_5m_pct: float = 0.0
+    pdh: float | None = None
+    pdl: float | None = None
+    prev_close: float | None = None
+    in_watchlist: bool = False
+    position_side: str | None = None
+    position_entry: float | None = None
+    position_pnl_pct: float | None = None
+    alert_summaries: tuple[str, ...] = ()
+    recent_news: tuple[tuple[str, str], ...] = ()  # (sentiment, title)
+    recent_signals: tuple[RecentDeliveredSignal, ...] = ()
+    session_label: str = "MOEX"
+
+
+def format_snap_usage_html() -> str:
+    return (
+        "<b>Сводка по тикеру (/snap)</b>\n"
+        "• <code>/snap SBER</code> — цена, уровни PDH/PDL, позиция, новости и последние сигналы\n"
+        "• <code>/snap GDH7</code> — работает для акций TQBR и фьючерсов FORTS"
+    )
+
+
+def format_ticker_snapshot_html(data: TickerSnapshotData) -> str:
+    title_name = f" ({html.escape(data.display_name)})" if data.display_name else ""
+    sec = f" · {html.escape(data.sector)}" if data.sector else ""
+    lines = [
+        f"<b>📌 {html.escape(data.ticker)}</b>{title_name}{sec}",
+        f"<i>{html.escape(data.session_label)}</i>",
+        "",
+        f"• <b>Цена:</b> <code>{data.last_price:g}</code> (<b>{data.change_pct:+.2f}%</b>, 5м {data.change_5m_pct:+.2f}%)",
+    ]
+
+    if data.pdh is not None and data.pdl is not None and data.pdh > data.pdl > 0:
+        base_px = data.prev_close if (data.prev_close and data.prev_close > 0) else (data.pdh + data.pdl) / 2.0
+        rng_pct = ((data.pdh - data.pdl) / base_px) * 100.0
+        if data.last_price > data.pdh:
+            br = ((data.last_price - data.pdh) / data.pdh) * 100.0
+            pos_txt = f"выше PDH ({br:+.2f}%)"
+        elif data.last_price < data.pdl:
+            br = ((data.last_price - data.pdl) / data.pdl) * 100.0
+            pos_txt = f"ниже PDL ({br:+.2f}%)"
+        else:
+            pct_in = ((data.last_price - data.pdl) / (data.pdh - data.pdl)) * 100.0
+            pos_txt = f"в диапазоне ({pct_in:.0f}% от PDL)"
+        lines.append(
+            f"• <b>PDL–PDH:</b> <code>{data.pdl:g}–{data.pdh:g}</code> (размах {rng_pct:.2f}%) · {pos_txt}"
+        )
+
+    personal: list[str] = []
+    if data.in_watchlist:
+        personal.append("★ В избранном")
+    if data.position_side and data.position_entry is not None:
+        side_ru = "ЛОНГ" if data.position_side == "long" else "ШОРТ"
+        pnl_txt = f" ({data.position_pnl_pct:+.2f}%)" if data.position_pnl_pct is not None else ""
+        personal.append(f"Позиция: {side_ru} от <code>{data.position_entry:g}</code>{pnl_txt}")
+    if data.alert_summaries:
+        personal.append("Алерты: " + ", ".join(html.escape(a) for a in data.alert_summaries[:3]))
+    if personal:
+        lines.append("")
+        lines.append("<b>Ваш контур:</b>")
+        for p in personal:
+            lines.append(f"• {p}")
+
+    if data.recent_news:
+        lines.append("")
+        lines.append("<b>Свежие новости:</b>")
+        for sent, headline in data.recent_news[:2]:
+            s_up = (sent or "").upper()
+            dot = "🟢" if s_up == "POSITIVE" else ("🔴" if s_up == "NEGATIVE" else "⚪")
+            lines.append(f"{dot} {html.escape(headline[:105])}")
+
+    if data.recent_signals:
+        lines.append("")
+        lines.append("<b>Недавние сигналы:</b>")
+        for sig in data.recent_signals[:2]:
+            lbl = html.escape(signal_type_label_ru(sig.signal_type))
+            ret = f" · <b>{sig.best_return_pct:+.2f}%</b>" if sig.best_return_pct is not None else ""
+            lines.append(f"• {lbl} (<code>{html.escape(sig.delivered_at_msk)}</code>){ret}")
+
+    return "\n".join(lines)
