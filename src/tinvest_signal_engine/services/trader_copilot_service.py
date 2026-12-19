@@ -725,14 +725,25 @@ def _handle_callback_query(
                 )
             return
         if target == "signals":
+            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
             from tinvest_signal_engine.domain.recent_signals_view import format_recent_signals_html
             from tinvest_signal_engine.domain.telegram_callbacks import build_signals_quick_keyboard
-            from tinvest_signal_engine.services.visual_card_service import fetch_recent_delivered_signals
+            from tinvest_signal_engine.services.visual_card_service import (
+                build_recent_signals_card,
+                fetch_recent_delivered_signals,
+            )
 
             answer_callback_query(client, token, cb_id)
-            s_items = fetch_recent_delivered_signals(limit=5)
-            s_kb = build_signals_quick_keyboard([it.ticker for it in s_items]) or build_main_menu_keyboard()
-            if msg_id is not None:
+            s_card = build_recent_signals_card(limit=6)
+            if s_card is not None:
+                s_png, s_cap, s_kb = s_card
+                send_photo_bytes(
+                    client, token, chat_id=chat_id, png_bytes=s_png, caption=s_cap,
+                    message_thread_id=thread_id, reply_markup=s_kb,
+                )
+            elif msg_id is not None:
+                s_items = fetch_recent_delivered_signals(limit=5)
+                s_kb = build_signals_quick_keyboard([it.ticker for it in s_items]) or build_main_menu_keyboard()
                 edit_message_text(
                     client, token, chat_id=chat_id, message_id=int(msg_id),
                     text=format_recent_signals_html(s_items, limit=5),
@@ -773,7 +784,7 @@ def _handle_callback_query(
         if target in {
             "menu", "market", "metals", "rub", "levels", "calendar",
             "movers", "glossary", "portfolio",
-            "watch", "journal", "digest",
+            "watch", "digest",
         }:
             from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
 
@@ -785,7 +796,7 @@ def _handle_callback_query(
                 else build_compass_nav_keyboard(target)
                 if target in {"market", "metals", "rub", "levels", "calendar"}
                 else build_secondary_menu_keyboard()
-                if target in {"portfolio", "watch", "journal"}
+                if target in {"portfolio", "watch"}
                 else build_visual_cross_nav_keyboard([
                     ("🫀 Пульс", "nav:pulse"),
                     ("🚀 Пробои", "nav:breakouts"),
@@ -802,6 +813,25 @@ def _handle_callback_query(
                     message_id=int(msg_id),
                     text=html_text,
                     reply_markup=kb,
+                )
+            return
+        if target == "journal":
+            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+            from tinvest_signal_engine.services.visual_card_service import build_trade_journal_card
+
+            answer_callback_query(client, token, cb_id)
+            j_card = build_trade_journal_card(days=30)
+            if j_card is not None:
+                j_png, j_cap, j_kb = j_card
+                send_photo_bytes(
+                    client, token, chat_id=chat_id, png_bytes=j_png, caption=j_cap,
+                    message_thread_id=thread_id, reply_markup=j_kb,
+                )
+            elif msg_id is not None:
+                edit_message_text(
+                    client, token, chat_id=chat_id, message_id=int(msg_id),
+                    text=_render_zero_token_command("/journal", "/journal"),
+                    reply_markup=build_secondary_menu_keyboard(),
                 )
             return
         if target == "note":
@@ -2521,18 +2551,30 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/signals":
+                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.domain.recent_signals_view import format_recent_signals_html
                         from tinvest_signal_engine.domain.telegram_callbacks import build_signals_quick_keyboard
-                        from tinvest_signal_engine.services.visual_card_service import fetch_recent_delivered_signals
+                        from tinvest_signal_engine.services.visual_card_service import (
+                            build_recent_signals_card,
+                            fetch_recent_delivered_signals,
+                        )
 
                         s_tokens = text.split()[1:]
-                        s_lim = 5
+                        s_lim = 6
                         s_ticker = ""
                         for tok in s_tokens[:2]:
                             if tok.isdigit():
                                 s_lim = max(1, min(10, int(tok)))
                             elif not s_ticker:
                                 s_ticker = tok.upper().split("_")[0].strip()
+                        s_card = build_recent_signals_card(limit=min(8, s_lim), ticker=s_ticker or None)
+                        if s_card is not None:
+                            s_png, s_cap, s_kb = s_card
+                            send_photo_bytes(
+                                client, token, chat_id=chat_id, png_bytes=s_png, caption=s_cap,
+                                reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=s_kb,
+                            )
+                            continue
                         s_items = fetch_recent_delivered_signals(limit=s_lim, ticker=s_ticker or None)
                         s_html = format_recent_signals_html(s_items, limit=s_lim, ticker_filter=s_ticker)
                         s_kb = build_signals_quick_keyboard([it.ticker for it in s_items])
@@ -2550,6 +2592,40 @@ def run_telegram_listener(
                             client,
                             f"https://api.telegram.org/bot{token}/sendMessage",
                             s_payload,
+                        )
+                        continue
+
+                    if zero_token_cmd == "/journal":
+                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+                        from tinvest_signal_engine.services.visual_card_service import build_trade_journal_card
+
+                        j_tokens = text.split()[1:]
+                        j_days = 30
+                        if j_tokens:
+                            try:
+                                j_days = max(1, min(365, int(j_tokens[0])))
+                            except ValueError:
+                                j_days = 30
+                        j_card = build_trade_journal_card(days=j_days)
+                        if j_card is not None:
+                            j_png, j_cap, j_kb = j_card
+                            send_photo_bytes(
+                                client, token, chat_id=chat_id, png_bytes=j_png, caption=j_cap,
+                                reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=j_kb,
+                            )
+                            continue
+                        send_command_reply(
+                            client,
+                            f"https://api.telegram.org/bot{token}/sendMessage",
+                            {
+                                "chat_id": chat_id,
+                                "text": _render_zero_token_command("/journal", text),
+                                "parse_mode": "HTML",
+                                "disable_web_page_preview": True,
+                                "reply_markup": build_secondary_menu_keyboard(),
+                                "reply_to_message_id": msg_id,
+                                **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                            },
                         )
                         continue
 

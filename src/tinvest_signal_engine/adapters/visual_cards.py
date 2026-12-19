@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import io
 import os
 
@@ -6412,5 +6413,303 @@ def render_portfolio_stress_png(
         d.text((74, ty0 + 50), f"{_fmt_rs(float(worst.pnl_rub))}  ({float(worst.pnl_pct):+.2f}%)", font=f_kpi_val, fill=(*_RED_DARK, 255))
         d.text((574, ty0 + 20), f"Лучший сценарий (MOEX {float(best.shock_pct):+.0f}%)", font=f_kpi_lbl, fill=_MUTED)
         d.text((574, ty0 + 50), f"{_fmt_rs(float(best.pnl_rub))}  ({float(best.pnl_pct):+.2f}%)", font=f_kpi_val, fill=(*_GREEN_DARK, 255))
+
+    return _to_png_bytes(img)
+
+
+def render_recent_signals_png(
+    items: Sequence[object],
+    *,
+    ticker_filter: str = "",
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech live delivered signal tape PNG (/signals)."""
+    from PIL import Image, ImageDraw
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+
+    rows = tuple(items)[:8]
+    n_rows = len(rows)
+    row_h = 74
+    cy0 = 116
+    cy1 = max(270, cy0 + 28 + max(1, n_rows) * row_h)
+    ky0 = cy1 + 18
+    ky1 = ky0 + 114
+    w, h = 1080, ky1 + 30
+
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(16, bold=True)
+    f_sub = _load_font(18)
+    f_dir = _load_font(13, bold=True)
+    f_tkr = _load_font(20, bold=True)
+    f_ts = _load_font(14)
+    f_type = _load_font(15)
+    f_out = _load_font(16, bold=True)
+    f_kpi_lbl = _load_font(16)
+    f_kpi_val = _load_font(25, bold=True)
+    f_kpi_sub = _load_font(14)
+    f_time = _load_font(13)
+
+    t_flt = (ticker_filter or "").upper().strip()
+    title_txt = f"Лента сигналов · {t_flt}" if t_flt else "Лента живых сигналов"
+    draw.text((40, 28), title_txt, font=f_title, fill=_INK)
+    cnt_txt = f"{n_rows} {_ru_plural(n_rows, 'сигнал', 'сигнала', 'сигналов')}"
+    pw = draw.textlength(cnt_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(239, 246, 255, 255))
+    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=(29, 78, 216, 255))
+    if updated_label:
+        uw = draw.textlength(updated_label, font=f_time)
+        draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
+
+    draw.text((40, 76), "Последние доставленные сигналы MOEX и FORTS", font=f_sub, fill=_MUTED)
+
+    _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
+    d = ImageDraw.Draw(img)
+
+    if not rows:
+        msg = "Сигналов по фильтру пока нет"
+        mw = d.textlength(msg, font=f_sub)
+        d.text(((w - mw) / 2, (cy0 + cy1) / 2 - 10), msg, font=f_sub, fill=_MUTED)
+    else:
+        for i, it in enumerate(rows):
+            ry = cy0 + 14 + i * row_h
+            ry_mid = ry + row_h // 2
+            if i > 0:
+                d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
+
+            direction = str(getattr(it, "direction", "") or "").lower().strip()
+            if direction == "long":
+                d_lbl, d_bg, d_fg = "ЛОНГ", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+            elif direction == "short":
+                d_lbl, d_bg, d_fg = "ШОРТ", (254, 242, 242, 255), (*_RED_DARK, 255)
+            else:
+                d_lbl, d_bg, d_fg = "ИНФО", (239, 246, 255, 255), (29, 78, 216, 255)
+            d.rounded_rectangle([68, ry_mid - 16, 156, ry_mid + 16], radius=10, fill=d_bg)
+            dw = d.textlength(d_lbl, font=f_dir)
+            d.text((68 + (88 - dw) / 2, ry_mid - 8), d_lbl, font=f_dir, fill=d_fg)
+
+            tkr = str(getattr(it, "ticker", "")).upper()
+            ts_str = str(getattr(it, "delivered_at_msk", "") or "")
+            sig_lbl = signal_type_label_ru(str(getattr(it, "signal_type", "") or ""))
+            d.text((174, ry_mid - 23), tkr, font=f_tkr, fill=_INK)
+            tw = d.textlength(tkr, font=f_tkr)
+            if ts_str:
+                d.text((174 + tw + 12, ry_mid - 19), ts_str, font=f_ts, fill=_SUBTLE)
+            d.text((174, ry_mid + 5), _clamp_text(d, sig_lbl, f_type, 620), font=f_type, fill=(71, 85, 105, 255))
+
+            ret = getattr(it, "best_return_pct", None)
+            if ret is not None:
+                ret_f = float(ret)
+                r_txt = f"{ret_f:+.2f}%"
+                r_bg = (236, 253, 245, 255) if ret_f >= 0 else (254, 242, 242, 255)
+                r_fg = (*_GREEN_DARK, 255) if ret_f >= 0 else (*_RED_DARK, 255)
+            else:
+                r_txt, r_bg, r_fg = "в работе", (241, 245, 249, 255), _MUTED
+            rw = d.textlength(r_txt, font=f_out)
+            rx1 = 1012
+            rx0 = rx1 - max(108, int(rw) + 28)
+            d.rounded_rectangle([rx0, ry_mid - 18, rx1, ry_mid + 18], radius=11, fill=r_bg)
+            d.text((rx0 + (rx1 - rx0 - rw) / 2, ry_mid - 9), r_txt, font=f_out, fill=r_fg)
+
+    n_long = sum(1 for it in rows if str(getattr(it, "direction", "")).lower() == "long")
+    n_short = sum(1 for it in rows if str(getattr(it, "direction", "")).lower() == "short")
+    scored = [it for it in rows if getattr(it, "best_return_pct", None) is not None]
+    if scored:
+        top = max(scored, key=lambda x: float(getattr(x, "best_return_pct")))
+        top_r = float(getattr(top, "best_return_pct"))
+        top_val = f"{str(getattr(top, 'ticker', '')).upper()} {top_r:+.2f}%"
+        top_sub = signal_type_label_ru(str(getattr(top, "signal_type", "") or ""))
+        top_col = (*_GREEN_DARK, 255) if top_r >= 0 else (*_RED_DARK, 255)
+    else:
+        top_val = "В расчёте"
+        top_sub = "Оценка горизонта в реальном времени"
+        top_col = _MUTED
+
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    kpis = (
+        ("Баланс направлений", f"{n_long} лонг / {n_short} шорт", f"Всего в ленте: {n_rows}", (29, 78, 216, 255)),
+        ("Лучший исход в ленте", top_val, top_sub, top_col),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), _clamp_text(d, kval, f_kpi_val, kw - 48), font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)
+
+
+def render_trade_journal_png(
+    trades: Sequence[object],
+    *,
+    days: int = 30,
+    anti_tilt_warning: str | None = None,
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech personal trade journal equity & stats PNG (/journal)."""
+    from PIL import Image, ImageDraw
+    from tinvest_signal_engine.domain.trade_journal import compute_journal_stats
+
+    stats = compute_journal_stats(trades, days=days)
+    filtered = list(stats.get("trades") or [])
+    cnt = int(stats.get("count") or 0)
+    win_rate = float(stats.get("win_rate") or 0.0)
+    total_pct = float(stats.get("total_pct") or 0.0)
+    pf = float(stats.get("profit_factor") or 0.0)
+    avg_win = float(stats.get("avg_win") or 0.0)
+    avg_loss = float(stats.get("avg_loss") or 0.0)
+    n_wins = sum(1 for t in filtered if float(getattr(t, "pnl_pct", 0.0)) > 0)
+    n_losses = sum(1 for t in filtered if float(getattr(t, "pnl_pct", 0.0)) < 0)
+    best = stats.get("best")
+    worst = stats.get("worst")
+    warn_clean = (anti_tilt_warning or "").lstrip("🧘 \t").strip()
+
+    w = 1080
+    h = 804 if warn_clean else 706
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(17, bold=True)
+    f_sub = _load_font(18)
+    f_sec = _load_font(18, bold=True)
+    f_kpi_lbl = _load_font(15)
+    f_kpi_val = _load_font(25, bold=True)
+    f_kpi_sub = _load_font(13)
+    f_axis = _load_font(13)
+    f_warn = _load_font(17, bold=True)
+
+    draw.text((40, 28), f"Дневник сделок ({days} дн.)", font=f_title, fill=_INK)
+    is_pos = total_pct >= 0
+    t_txt = f"{total_pct:+.2f}%"
+    t_bg = (236, 253, 245, 255) if is_pos else (254, 242, 242, 255)
+    t_fg = (*_GREEN_DARK, 255) if is_pos else (*_RED_DARK, 255)
+    pw = draw.textlength(t_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 30
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=t_bg)
+    draw.text((px0 + 15, 39), t_txt, font=f_pill, fill=t_fg)
+    if updated_label:
+        uw = draw.textlength(updated_label, font=f_axis)
+        draw.text((px1 - uw, 74), updated_label, font=f_axis, fill=_SUBTLE)
+
+    draw.text((40, 76), "Личная статистика закрытых сделок и кривая доходности", font=f_sub, fill=_MUTED)
+
+    # Top 4 KPI Mini-Cards (y=114..224)
+    ky0, ky1 = 114, 224
+    gap = 16
+    kw = (w - 80 - gap * 3) // 4
+    pf_str = ">99" if pf >= 99 else f"{pf:.2f}"
+    kpis = (
+        ("Сделок", f"{cnt}", f"Плюс {n_wins} / Минус {n_losses}", _INK),
+        ("Win Rate", f"{win_rate:.0f}%", "Доля прибыльных", (*_GREEN_DARK, 255) if win_rate >= 50 else (180, 83, 9, 255)),
+        ("Profit Factor", pf_str, "Отношение плюс/минус", (29, 78, 216, 255)),
+        ("Средняя сделка", f"{avg_win:+.2f}%", f"Минус: {avg_loss:+.2f}%", (*_GREEN_DARK, 255)),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=20)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 20, ky0 + 16), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 20, ky0 + 43), _clamp_text(d, kval, f_kpi_val, kw - 40), font=f_kpi_val, fill=vcol)
+        d.text((kx + 20, ky0 + 82), _clamp_text(d, ksub, f_kpi_sub, kw - 40), font=f_kpi_sub, fill=_SUBTLE)
+
+    # Middle Cumulative Equity Curve Card (y=242..546)
+    cy0, cy1 = 242, 546
+    _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
+    d = ImageDraw.Draw(img)
+    d.text((72, cy0 + 22), "Накопленный результат по сделкам (%)", font=f_sec, fill=_INK)
+    cnt_note = f"{len(filtered)} {_ru_plural(len(filtered), 'закрытие', 'закрытия', 'закрытий')}"
+    cnw = d.textlength(cnt_note, font=f_kpi_sub)
+    d.text((1008 - cnw, cy0 + 26), cnt_note, font=f_kpi_sub, fill=_SUBTLE)
+
+    px0_p, px1_p, py0_p, py1_p = 96, 1004, 306, 506
+    cum = [0.0]
+    acc = 0.0
+    for tr in filtered:
+        acc += float(getattr(tr, "pnl_pct", 0.0))
+        cum.append(acc)
+    v_min = min(cum)
+    v_max = max(cum)
+    span = max(0.5, v_max - v_min)
+    pad = span * 0.14
+    lo, hi = v_min - pad, v_max + pad
+
+    def _to_y(val: float) -> float:
+        return py1_p - ((val - lo) / (hi - lo)) * (py1_p - py0_p)
+
+    # Horizontal gridlines + Y labels
+    for frac in (0.0, 0.5, 1.0):
+        gv = lo + (hi - lo) * frac
+        gy = _to_y(gv)
+        d.line([(px0_p, gy), (px1_p, gy)], fill=(241, 245, 249, 255), width=1)
+        glbl = f"{gv:+.1f}%"
+        glw = d.textlength(glbl, font=f_axis)
+        d.text((px0_p - glw - 10, gy - 7), glbl, font=f_axis, fill=_SUBTLE)
+
+    # Dashed 0% baseline
+    y_zero = _to_y(0.0)
+    if py0_p <= y_zero <= py1_p:
+        for dx in range(px0_p, px1_p, 14):
+            d.line([(dx, y_zero), (min(dx + 8, px1_p), y_zero)], fill=(148, 163, 184, 190), width=2)
+
+    n_pts = len(cum)
+    pts = [
+        (px0_p + (idx / max(1, n_pts - 1)) * (px1_p - px0_p), _to_y(val))
+        for idx, val in enumerate(cum)
+    ]
+    line_col = (16, 185, 129, 255) if acc >= 0 else (239, 68, 68, 255)
+    fill_col = (16, 185, 129, 44) if acc >= 0 else (239, 68, 68, 44)
+    base_y = max(py0_p, min(py1_p, y_zero))
+    if len(pts) >= 2:
+        overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        od = ImageDraw.Draw(overlay)
+        poly = [(pts[0][0], base_y)] + pts + [(pts[-1][0], base_y)]
+        od.polygon(poly, fill=fill_col)
+        img.alpha_composite(overlay)
+        d = ImageDraw.Draw(img)
+        d.line(pts, fill=line_col, width=4, joint="curve")
+    for idx_pt in (0, len(pts) - 1):
+        cx_pt, cy_pt = pts[idx_pt]
+        d.ellipse([cx_pt - 6, cy_pt - 6, cx_pt + 6, cy_pt + 6], fill=line_col, outline=(255, 255, 255, 255), width=2)
+    d.text((px0_p, py1_p + 10), "Старт (0%)", font=f_axis, fill=_SUBTLE)
+    end_lbl = f"Итог: {acc:+.2f}%"
+    elw = d.textlength(end_lbl, font=f_axis)
+    d.text((px1_p - elw, py1_p + 10), end_lbl, font=f_axis, fill=(*_GREEN_DARK, 255) if acc >= 0 else (*_RED_DARK, 255))
+
+    # Bottom Best / Worst Highlight Card (y=564..676)
+    by0, by1 = 564, 676
+    _draw_shadow_card(img, (40, by0, 1040, by1), radius=24)
+    d = ImageDraw.Draw(img)
+    d.line([(540, by0 + 20), (540, by1 - 20)], fill=(226, 232, 240, 255), width=1)
+    if best is not None:
+        b_side = "ЛОНГ" if str(getattr(best, "side", "long")) == "long" else "ШОРТ"
+        d.text((74, by0 + 18), "Лучшая сделка", font=f_kpi_lbl, fill=_MUTED)
+        d.text((74, by0 + 44), f"{str(getattr(best, 'ticker', '')).upper()}  {float(getattr(best, 'pnl_pct', 0.0)):+.2f}%", font=f_kpi_val, fill=(*_GREEN_DARK, 255))
+        d.text((74, by0 + 82), b_side, font=f_kpi_sub, fill=_SUBTLE)
+    if worst is not None:
+        w_side = "ЛОНГ" if str(getattr(worst, "side", "long")) == "long" else "ШОРТ"
+        d.text((574, by0 + 18), "Худшая сделка", font=f_kpi_lbl, fill=_MUTED)
+        d.text((574, by0 + 44), f"{str(getattr(worst, 'ticker', '')).upper()}  {float(getattr(worst, 'pnl_pct', 0.0)):+.2f}%", font=f_kpi_val, fill=(*_RED_DARK, 255))
+        d.text((574, by0 + 82), w_side, font=f_kpi_sub, fill=_SUBTLE)
+
+    # Optional Anti-Tilt Banner (y=694..774)
+    if warn_clean:
+        wy0, wy1 = 694, 774
+        _draw_shadow_card(img, (40, wy0, 1040, wy1), radius=20)
+        ov = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        od = ImageDraw.Draw(ov)
+        od.rounded_rectangle([40, wy0, 1040, wy1], radius=20, fill=(254, 242, 242, 220))
+        od.rounded_rectangle([40, wy0, 50, wy1], radius=6, fill=(239, 68, 68, 255))
+        img.alpha_composite(ov)
+        d = ImageDraw.Draw(img)
+        d.text((74, wy0 + 29), _clamp_text(d, warn_clean, f_warn, 940), font=f_warn, fill=(*_RED_DARK, 255))
 
     return _to_png_bytes(img)

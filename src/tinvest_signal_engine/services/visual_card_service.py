@@ -3027,3 +3027,64 @@ def build_avg_entry_card(
         ("☰ Меню", "nav:menu"),
     ])
     return png, caption, kb
+
+
+def build_recent_signals_card(
+    *,
+    limit: int = 6,
+    ticker: str | None = None,
+) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech live delivered signal tape PNG card (/signals)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_recent_signals_png
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_main_menu_keyboard,
+        build_signals_quick_keyboard,
+    )
+
+    lim = max(1, min(8, int(limit)))
+    items = fetch_recent_delivered_signals(limit=lim, ticker=ticker)
+    if not items:
+        return None
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    t_flt = (ticker or "").upper().split("_")[0].strip()
+    png = render_recent_signals_png(items, ticker_filter=t_flt, updated_label=now_msk)
+    flt_note = f" по <b>{t_flt}</b>" if t_flt else ""
+    caption = f"📡 <b>Лента сигналов{flt_note}</b> · последние {len(items)}"
+    kb = build_signals_quick_keyboard([it.ticker for it in items]) or build_main_menu_keyboard()
+    return png, caption, kb
+
+
+def build_trade_journal_card(
+    *,
+    days: int = 30,
+) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech personal trade journal equity & stats PNG card (/journal)."""
+    from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+    from tinvest_signal_engine.adapters.visual_cards import render_trade_journal_png
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.trade_journal import (
+        compute_journal_stats,
+        detect_anti_tilt_warning,
+    )
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    d_lim = max(1, min(365, int(days)))
+    trades = RedisTradeJournalStore(rc).load()
+    stats = compute_journal_stats(trades, days=d_lim)
+    cnt = int(stats.get("count") or 0)
+    if cnt == 0:
+        return None
+    warn = detect_anti_tilt_warning(trades)
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_trade_journal_png(trades, days=d_lim, anti_tilt_warning=warn, updated_label=now_msk)
+    wr = float(stats.get("win_rate") or 0.0)
+    tot = float(stats.get("total_pct") or 0.0)
+    caption = f"📒 <b>Дневник сделок ({d_lim} дн.)</b> · сделок: <code>{cnt}</code> · WR: <code>{wr:.0f}%</code> · итог: <b>{tot:+.2f}%</b>"
+    kb = build_visual_cross_nav_keyboard([
+        ("💼 Портфель", "nav:portfolio"),
+        ("🧪 Стресс", "nav:stress"),
+        ("☰ Меню", "nav:menu"),
+    ])
+    return png, caption, kb

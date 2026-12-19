@@ -34,6 +34,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_portfolio_stress_png,
     render_position_size_png,
     render_pretrade_checklist_png,
+    render_recent_signals_png,
     render_rr_card_png,
     render_ru_tax_png,
     render_sector_bars_png,
@@ -44,6 +45,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_ticker_chart_png,
     render_ticker_snapshot_png,
     render_top_tickers_png,
+    render_trade_journal_png,
     render_trade_pnl_png,
     render_signal_types_png,
     render_top_spreads_png,
@@ -951,3 +953,50 @@ def test_render_portfolio_stress_png() -> None:
     assert rep is not None
     png = render_portfolio_stress_png(rep, updated_label="17:25 МСК")
     assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+
+
+def test_render_recent_signals_png() -> None:
+    from tinvest_signal_engine.domain.recent_signals_view import RecentDeliveredSignal
+
+    items = [
+        RecentDeliveredSignal("SBER", "pdh_sweep_long", "long", "19.12 16:45", 1.42, "Пробой"),
+        RecentDeliveredSignal("GAZP", "bull_trap_short", "short", "19.12 16:20", -0.35, "Ловушка"),
+        RecentDeliveredSignal("GDH7", "stop_sweep_above", "short", "19.12 15:50", None, "Снятие"),
+        RecentDeliveredSignal("IMOEX", "market_session_open", "", "19.12 10:00", None, "Сессия"),
+    ]
+    png = render_recent_signals_png(items, updated_label="17:30 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+
+    png_flt = render_recent_signals_png(items[:1], ticker_filter="SBER", updated_label="17:30 МСК")
+    assert png_flt.startswith(PNG_MAGIC) and len(png_flt) > 8_000
+
+    png_empty = render_recent_signals_png([], updated_label="17:30 МСК")
+    assert png_empty.startswith(PNG_MAGIC) and len(png_empty) > 8_000
+
+
+def test_render_trade_journal_png() -> None:
+    from datetime import datetime, timedelta, timezone
+    from tinvest_signal_engine.domain.trade_journal import build_closed_trade
+
+    now = datetime.now(tz=timezone.utc)
+    trades_win = [
+        build_closed_trade(ticker="SBER", side="long", entry_price=270.0, exit_price=276.0, opened_at="", closed_at=now - timedelta(days=5)),
+        build_closed_trade(ticker="GAZP", side="short", entry_price=130.0, exit_price=127.0, opened_at="", closed_at=now - timedelta(days=4)),
+        build_closed_trade(ticker="YDEX", side="long", entry_price=4000.0, exit_price=3940.0, opened_at="", closed_at=now - timedelta(days=3)),
+        build_closed_trade(ticker="GDH7", side="long", entry_price=2650.0, exit_price=2710.0, opened_at="", closed_at=now - timedelta(days=1)),
+    ]
+    png_win = render_trade_journal_png(trades_win, days=30, updated_label="17:30 МСК")
+    assert png_win.startswith(PNG_MAGIC) and len(png_win) > 8_000
+
+    trades_loss = [
+        build_closed_trade(ticker="SBER", side="long", entry_price=270.0, exit_price=264.0, opened_at="", closed_at=now - timedelta(hours=5)),
+        build_closed_trade(ticker="LKOH", side="long", entry_price=7000.0, exit_price=6890.0, opened_at="", closed_at=now - timedelta(hours=3)),
+        build_closed_trade(ticker="YDEX", side="short", entry_price=4000.0, exit_price=4070.0, opened_at="", closed_at=now - timedelta(hours=1)),
+    ]
+    png_loss = render_trade_journal_png(
+        trades_loss,
+        days=30,
+        anti_tilt_warning="🧘 Анти-тильт: 3 убыточных закрытия подряд — сделайте паузу или снизьте риск.",
+        updated_label="17:30 МСК",
+    )
+    assert png_loss.startswith(PNG_MAGIC) and len(png_loss) > 8_000
