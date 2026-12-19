@@ -22,6 +22,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_ticker_chart_png,
     render_signal_types_png,
     render_top_spreads_png,
+    render_volatility_card_png,
     render_weekday_stats_png,
 )
 from datetime import datetime
@@ -460,4 +461,28 @@ def test_render_pairs_card_png() -> None:
         PairSpreadRow("Татнефть", "TATN", 547.90, "TATNP", 544.60, 1.0061, -0.07, -0.06, -1.0),
     ]
     png = render_pairs_card_png(rows, session_label="MAIN_SESSION", updated_label="16:30 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+
+
+def test_render_volatility_card_png() -> None:
+    from tinvest_signal_engine.domain.volatility_scanner import (
+        BreakoutItem,
+        RangeItem,
+        VolatilityScanSnapshot,
+    )
+
+    snap = VolatilityScanSnapshot(
+        breakouts_up=(BreakoutItem("SBER", 275.0, "up", "PDH", 272.0, 1.1),),
+        breakouts_down=(BreakoutItem("GAZP", 125.0, "down", "PDL", 128.0, -2.3),),
+        widest_range=(
+            RangeItem("VKCO", 320.0, 4.8, 2.1),
+            RangeItem("POSI", 1450.0, 3.6, -1.2),
+        ),
+        tightest_coil=(
+            RangeItem("HYDR", 0.47, 0.42, 0.1),
+            RangeItem("IRAO", 3.12, 0.55, -0.05),
+        ),
+        total_scanned=109,
+    )
+    png = render_volatility_card_png(snap, session_label="MAIN_SESSION", updated_label="16:35 МСК")
     assert png.startswith(PNG_MAGIC) and len(png) > 5000

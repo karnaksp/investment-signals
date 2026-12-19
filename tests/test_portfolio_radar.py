@@ -40,8 +40,26 @@ def test_portfolio_radar_flags_sector_concentration_and_anti_tilt() -> None:
     )
     assert "Нефтегаз" in html_out
     assert "Концентрация риска" in html_out
+    assert "/stress" in html_out
     assert "Анти-тильт" in html_out
     assert "15 000 ₽" in html_out
+
+
+def test_portfolio_radar_flags_two_of_three_in_same_sector() -> None:
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    profile = TraderProfile(
+        positions=(
+            ManualPosition("SBER", "long", 270.0, now.isoformat()),
+            ManualPosition("VTBR", "long", 80.0, now.isoformat()),
+            ManualPosition("LKOH", "long", 7000.0, now.isoformat()),
+        ),
+    )
+    out = format_portfolio_radar_html(
+        profile=profile, alerts=(), journal=(), moex_prices={}, now=now
+    )
+    assert "Концентрация риска" in out
+    assert "67%" in out
+    assert "/stress" in out
 
 
 def test_chart_renders_wicks_and_alert_overlay_lines() -> None:

@@ -51,9 +51,9 @@ def format_portfolio_radar_html(
 
         top_sec, top_n = sector_counts.most_common(1)[0]
         share = top_n / len(profile.positions)
-        if len(profile.positions) >= 2 and share >= 0.6:
+        if len(profile.positions) >= 2 and share > 0.5:
             lines.append(
-                f"\n⚠️ <b>Концентрация риска:</b> {int(share * 100)}% позиций в секторе «{html.escape(top_sec)}» ({top_n}/{len(profile.positions)})."
+                f"\n⚠️ <b>Концентрация риска:</b> {int(round(share * 100))}% позиций в секторе «{html.escape(top_sec)}» ({top_n}/{len(profile.positions)}) — проверьте <code>/stress</code>."
             )
     else:
         lines.append("\n• Открытых позиций нет (<code>/pos long SBER 300.5</code>).")

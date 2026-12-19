@@ -261,7 +261,13 @@ def build_market_pulse_card() -> tuple[bytes, str, dict[str, object] | None] | N
         caption += f"\n<i>{basis_note}</i>"
     else:
         caption += f" · {pulse.persona_title}"
-    return png, caption, None
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    kb = build_visual_cross_nav_keyboard([
+        ("🧭 Ширина", "nav:breadth"),
+        ("🗺 Карта", "nav:heatmap"),
+        ("🔥 Лидеры", "nav:leaders"),
+    ])
+    return png, caption, kb
 
 
 def build_journal_equity_card(days: int = 30) -> tuple[bytes, str, dict[str, object] | None] | None:
@@ -371,7 +377,13 @@ def build_whatif_card(
         f"<b>What-If ({days} дн.)</b>: <code>{start_fmt} ₽</code> → "
         f"<b>{end_fmt} ₽</b> ({ret:+.1f}%, {len(rows)} сигналов, комиссия 0.08% круг)"
     )
-    return png, caption, None
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    kb = build_visual_cross_nav_keyboard([
+        ("🎯 Типы", "nav:types"),
+        ("⏰ Часы", "nav:hours"),
+        ("📆 Дни", "nav:weekdays"),
+    ])
+    return png, caption, kb
 
 
 def build_weekly_scorecard_card(
@@ -448,7 +460,13 @@ def build_weekly_scorecard_card(
         verdict_line=verdict,
     )
     png = render_weekly_scorecard_png(card_data)
-    return png, f"<b>Ваша неделя ({period})</b> · {verdict}", None
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    kb = build_visual_cross_nav_keyboard([
+        ("📒 Дневник", "nav:journal"),
+        ("💼 Портфель", "nav:portfolio"),
+        ("🧪 Стресс", "nav:stress"),
+    ])
+    return png, f"<b>Ваша неделя ({period})</b> · {verdict}", kb
 
 
 def build_compare_chart_card(
@@ -756,7 +774,13 @@ def build_correlation_matrix_card(
     if data.weakest_pair is not None:
         wa, wb, wc = data.weakest_pair
         parts.append(f"Хедж: {wa}↔{wb} ({wc:+.2f})")
-    return png, " · ".join(parts), None
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    kb = build_visual_cross_nav_keyboard([
+        ("📐 Спреды", "nav:topspreads"),
+        ("⚖️ Обычка/Преф", "nav:pairs"),
+        ("📊 Секторы", "nav:sectors"),
+    ])
+    return png, " · ".join(parts), kb
 
 
 def build_sector_bars_card() -> tuple[bytes, str, dict[str, object] | None] | None:
@@ -1148,7 +1172,13 @@ def build_parity_chart_card() -> tuple[bytes, str, dict[str, object] | None] | N
         f"<b>Паритет Global vs MOEX</b> · Макс. лаг: {top.label_ru} "
         f"({top.global_symbol} {top.global_pct:+.2f}% / {top.moex_ticker} {top.moex_pct:+.2f}%, Δ {top.lag_pct:+.2f}%)"
     )
-    return png, caption, None
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    kb = build_visual_cross_nav_keyboard([
+        ("💵 FX РФ", "nav:fx"),
+        ("📈 Кривые", "nav:curve"),
+        ("⚖️ Базис", "nav:basis"),
+    ])
+    return png, caption, kb
 
 
 def build_portfolio_stress_html(*, user_id: str, user_name: str) -> str:
@@ -1206,7 +1236,13 @@ def build_calendar_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     )
     png = render_calendar_card_png(data)
     caption = f"<b>Календарь MOEX и макро РФ</b> · Событий на 7 дней: {len(data.rows)}"
-    return png, caption, None
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    kb = build_visual_cross_nav_keyboard([
+        ("🕒 Сессия", "nav:session"),
+        ("⏳ Экспир.", "nav:exp"),
+        ("📋 Брифинг", "nav:digest"),
+    ])
+    return png, caption, kb
 
 
 def build_spread_chart_card(
@@ -1339,7 +1375,9 @@ def build_top_spreads_card() -> tuple[bytes, str, dict[str, object] | None] | No
         f"<b>{top.ticker_a}/{top.ticker_b}</b> (z={top.z_score:+.2f}σ) · "
         f"график: <code>/spread {top.ticker_a} {top.ticker_b}</code>"
     )
-    return png, caption, None
+    from tinvest_signal_engine.domain.telegram_callbacks import build_pairs_spread_keyboard
+    kb = build_pairs_spread_keyboard([(it.ticker_a, it.ticker_b) for it in data.items[:3]])
+    return png, caption, kb
 
 
 def build_hourly_stats_card(*, days: int = 14) -> tuple[bytes, str, dict[str, object] | None] | None:
@@ -1977,3 +2015,33 @@ def build_pairs_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     )
     kb = build_pairs_spread_keyboard([(r.common_ticker, r.pref_ticker) for r in ordered[:3]])
     return png, caption, kb
+
+
+def build_volatility_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build 1080x680 light fintech volatility & tight-coil PNG card for /vol (0 DB load)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_volatility_card_png
+    from tinvest_signal_engine.domain.telegram_callbacks import build_signals_quick_keyboard
+    from tinvest_signal_engine.domain.volatility_scanner import scan_moex_volatility
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    prices = _load_dict(rc, "market:moex:prices")
+    levels = _load_dict(rc, "market:moex:levels")
+    snap = scan_moex_volatility(prices, levels, top_n=5)
+    if snap.total_scanned == 0:
+        return None
+    regime = RedisMarketRegimeStore(rc).load_regime()
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    session_lbl = format_session_phase_ru(regime.session_phase.value) if regime else "MOEX"
+    png = render_volatility_card_png(snap, session_label=session_lbl, updated_label=now_msk)
+    top_tickers = list(dict.fromkeys([
+        *(b.ticker for b in snap.breakouts_up),
+        *(b.ticker for b in snap.breakouts_down),
+        *(w.ticker for w in snap.widest_range),
+    ]))[:3]
+    caption = (
+        f"<b>Волатильность и сжатие MOEX</b> · "
+        f"Пробои PDH: {len(snap.breakouts_up)} / PDL: {len(snap.breakouts_down)}"
+    )
+    return png, caption, build_signals_quick_keyboard(top_tickers)

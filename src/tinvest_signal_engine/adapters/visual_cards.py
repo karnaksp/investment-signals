@@ -2650,3 +2650,110 @@ def render_pairs_card_png(
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
+
+
+def render_volatility_card_png(
+    snap,
+    *,
+    session_label: str = "MOEX",
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech 1080x680 MOEX volatility & tight-coil scanner PNG."""
+    from PIL import Image, ImageDraw
+
+    w, h = 1080, 680
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_sec = _load_font(20, bold=True)
+    f_tkr = _load_font(17, bold=True)
+    f_pct = _load_font(16, bold=True)
+    f_chg = _load_font(12)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(26, bold=True)
+    f_kpi_sub = _load_font(15)
+
+    draw.text((40, 32), "Волатильность и сжатие MOEX", font=f_title, fill=_INK)
+    badge_txt = updated_label or format_session_phase_ru(session_label)
+    pw = draw.textlength(badge_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+
+    phase_ru = format_session_phase_ru(session_label)
+    draw.text(
+        (40, 86),
+        f"Размах PDH–PDL · {snap.total_scanned} {_ru_plural(snap.total_scanned, 'инструмент', 'инструмента', 'инструментов')} · {phase_ru}",
+        font=f_sub,
+        fill=_MUTED,
+    )
+
+    widest = list(snap.widest_range)[:5]
+    coils = list(snap.tightest_coil)[:5]
+    max_wide = max((float(x.range_pct) for x in widest), default=3.0)
+    max_wide = max(max_wide, 3.0)
+    max_coil = max((float(x.range_pct) for x in coils), default=1.5)
+    max_coil = max(max_coil, 1.5)
+
+    panels = (
+        (40, 531, "Самые волатильные", widest, max_wide, (217, 119, 6, 255), (180, 83, 9, 255)),
+        (549, 1040, "Сжатие (пружина)", coils, max_coil, (37, 99, 235, 255), (29, 78, 216, 255)),
+    )
+    for lx, rx, title_txt, rows_list, scale_max, bar_col, txt_col in panels:
+        _draw_shadow_card(img, (lx, 130, rx, 514), radius=24)
+        d = ImageDraw.Draw(img)
+        d.text((lx + 24, 154), title_txt, font=f_sec, fill=_INK)
+        d.line([(lx + 24, 192), (rx - 24, 192)], fill=(226, 232, 240, 255), width=2)
+
+        if not rows_list:
+            d.text((lx + 24, 224), "Недостаточно данных", font=f_pct, fill=_SUBTLE)
+            continue
+
+        for idx, item in enumerate(rows_list):
+            ry = 224 + idx * 56
+            if idx > 0:
+                d.line([(lx + 24, ry - 12), (rx - 24, ry - 12)], fill=(241, 245, 249, 255), width=1)
+            d.text((lx + 24, ry + 2), _clamp_text(d, str(item.ticker), f_tkr, 92.0), font=f_tkr, fill=_INK)
+            tx0, tx1 = lx + 122, lx + 350
+            d.rounded_rectangle([tx0, ry + 4, tx1, ry + 24], radius=7, fill=(241, 245, 249, 255))
+            ratio = max(0.08, min(1.0, float(item.range_pct) / scale_max))
+            fw = max(10, int((tx1 - tx0) * ratio))
+            d.rounded_rectangle([tx0, ry + 4, tx0 + fw, ry + 24], radius=7, fill=bar_col)
+            d.text((lx + 366, ry - 4), f"{float(item.range_pct):.2f}%", font=f_pct, fill=txt_col)
+            chg_val = float(item.change_pct)
+            chg_col = (*_GREEN_DARK, 255) if chg_val > 0 else ((*_RED_DARK, 255) if chg_val < 0 else _SUBTLE)
+            d.text((lx + 366, ry + 16), f"{chg_val:+.2f}%", font=f_chg, fill=chg_col)
+
+    # Bottom 2 KPI cards
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    ky0, ky1 = 536, 650
+    br_names = [b.ticker for b in (list(snap.breakouts_up)[:3] + list(snap.breakouts_down)[:3])]
+    br_sub = ", ".join(br_names) if br_names else "Все инструменты в диапазоне вчера"
+    kpis = (
+        (
+            "Пробои PDH / PDL",
+            f"▲ {len(snap.breakouts_up)}   /   ▼ {len(snap.breakouts_down)}",
+            br_sub,
+            _INK,
+        ),
+        (
+            "Топ размах и пружина",
+            f"{widest[0].ticker} {widest[0].range_pct:.1f}%" if widest else "—",
+            f"Узкая пружина: {coils[0].ticker} ({coils[0].range_pct:.2f}%)" if coils else "",
+            (180, 83, 9, 255),
+        ),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)
