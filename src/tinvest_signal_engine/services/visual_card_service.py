@@ -3231,3 +3231,48 @@ def build_portfolio_radar_card() -> tuple[bytes, str, dict[str, object] | None] 
         ("★ Избранное", "nav:watch"),
     ])
     return png, caption, kb
+
+
+def build_market_compass_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech MOEX market compass PNG card (/market)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_market_compass_png
+    from tinvest_signal_engine.domain.market_regime import _EQUITY_LABELS_RU, _PHASE_LABELS_RU
+    from tinvest_signal_engine.domain.telegram_callbacks import build_compass_nav_keyboard
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    rstore = RedisMarketRegimeStore(rc)
+    regime = rstore.load_regime()
+    if regime is None:
+        return None
+    quotes = rstore.load_global_quotes()
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_market_compass_png(regime, global_quotes=quotes, updated_label=now_msk)
+    phase = _PHASE_LABELS_RU.get(regime.session_phase, regime.session_phase.value)
+    eq = _EQUITY_LABELS_RU.get(regime.equity_regime, regime.equity_regime.value)
+    caption = f"🧭 <b>Компас рынка · MOEX</b> · {phase} · {eq}"
+    return png, caption, build_compass_nav_keyboard("market")
+
+
+def build_rating_leaderboard_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech quiz & duels leaderboard PNG card (/rating)."""
+    from tinvest_signal_engine.adapters.redis_market_games import RedisMarketGamesStore
+    from tinvest_signal_engine.adapters.visual_cards import render_rating_leaderboard_png
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    scores = RedisMarketGamesStore(rc).load_scores()
+    if not scores:
+        return None
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_rating_leaderboard_png(scores, updated_label=now_msk)
+    caption = "🏆 <b>Рейтинг участников</b> · квиз и прогноз-дуэли"
+    kb = build_visual_cross_nav_keyboard([
+        ("🎮 Paper", "nav:portfolio"),
+        ("🫀 Пульс", "nav:pulse"),
+        ("☰ Меню", "nav:menu"),
+    ])
+    return png, caption, kb

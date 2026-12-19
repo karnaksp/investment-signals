@@ -7496,3 +7496,319 @@ def render_portfolio_radar_png(
         d.text((74, wy0 + 28), _clamp_text(d, warn_txt, f_warn, 940), font=f_warn, fill=tx_c)
 
     return _to_png_bytes(img)
+
+
+def render_market_compass_png(
+    snapshot: object,
+    *,
+    global_quotes: Sequence[object] = (),
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech MOEX market compass PNG (/market)."""
+    from PIL import Image, ImageDraw
+    from tinvest_signal_engine.domain.market_regime import (
+        _EQUITY_LABELS_RU,
+        _FX_LABELS_RU,
+        _PHASE_LABELS_RU,
+    )
+
+    phase_ru = _PHASE_LABELS_RU.get(
+        getattr(snapshot, "session_phase", None),  # type: ignore[arg-type]
+        str(getattr(getattr(snapshot, "session_phase", None), "value", "MOEX")),
+    )
+    eq_ru = _EQUITY_LABELS_RU.get(
+        getattr(snapshot, "equity_regime", None),  # type: ignore[arg-type]
+        str(getattr(getattr(snapshot, "equity_regime", None), "value", "")),
+    )
+    fx_ru = _FX_LABELS_RU.get(
+        getattr(snapshot, "fx_contour_regime", None),  # type: ignore[arg-type]
+        str(getattr(getattr(snapshot, "fx_contour_regime", None), "value", "")),
+    )
+    imoex = getattr(snapshot, "imoex_change_pct", None)
+    rub = getattr(snapshot, "rub_change_pct", None)
+    breadth = getattr(snapshot, "breadth_advancing_ratio", None)
+    guidance = str(getattr(snapshot, "trading_guidance_ru", "") or "").strip()
+    events = tuple(getattr(snapshot, "calendar_events", ()) or ())[:3]
+    quotes = tuple(global_quotes)[:8]
+
+    w, h = 1080, 810
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(15, bold=True)
+    f_sub = _load_font(18)
+    f_sec = _load_font(18, bold=True)
+    f_kpi_lbl = _load_font(15)
+    f_kpi_val = _load_font(25, bold=True)
+    f_kpi_sub = _load_font(13)
+    f_qlbl = _load_font(16, bold=True)
+    f_qpx = _load_font(15)
+    f_qchg = _load_font(14, bold=True)
+    f_body = _load_font(16)
+    f_ev_t = _load_font(13, bold=True)
+    f_ev_l = _load_font(15)
+    f_time = _load_font(13)
+
+    draw.text((40, 28), "Компас рынка · MOEX", font=f_title, fill=_INK)
+    pw = draw.textlength(phase_ru, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(239, 246, 255, 255))
+    draw.text((px0 + 14, 40), phase_ru, font=f_pill, fill=(29, 78, 216, 255))
+    if updated_label:
+        uw = draw.textlength(updated_label, font=f_time)
+        draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
+
+    draw.text((40, 76), _clamp_text(draw, f"{eq_ru} · {fx_ru}", f_sub, 820), font=f_sub, fill=_MUTED)
+
+    # Top 3 KPI Mini-Cards (y=114..224)
+    ky0, ky1 = 114, 224
+    gap = 18
+    kw = (w - 80 - gap * 2) // 3
+    if imoex is not None:
+        im_f = float(imoex)
+        im_val = f"{im_f:+.2f}%"
+        im_col = (*_GREEN_DARK, 255) if im_f >= 0 else (*_RED_DARK, 255)
+    else:
+        im_val, im_col = "—", _MUTED
+
+    if rub is not None:
+        rb_f = float(rub)
+        rb_val = f"{rb_f:+.2f}%"
+        rb_col = (*_GREEN_DARK, 255) if rb_f >= 0 else (*_RED_DARK, 255)
+    else:
+        rb_val, rb_col = "—", _MUTED
+
+    if breadth is not None:
+        br_f = float(breadth)
+        br_val = f"{br_f * 100:.0f}%"
+        br_col = (*_GREEN_DARK, 255) if br_f >= 0.55 else ((*_RED_DARK, 255) if br_f <= 0.45 else (29, 78, 216, 255))
+    else:
+        br_val, br_col = "—", _MUTED
+
+    kpis = (
+        ("IMOEX", im_val, eq_ru or "Режим рынка", im_col),
+        ("Валюта (Si / CR)", rb_val, fx_ru or "Валютный контур", rb_col),
+        ("Ширина рынка", br_val, "Доля растущих бумаг", br_col),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=20)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 22, ky0 + 16), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 22, ky0 + 43), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 22, ky0 + 82), _clamp_text(d, ksub, f_kpi_sub, kw - 44), font=f_kpi_sub, fill=_SUBTLE)
+
+    # Middle Global Backdrop Card (y=242..552, 2 cols x 4 rows)
+    cy0, cy1 = 242, 552
+    _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
+    d = ImageDraw.Draw(img)
+    d.text((70, cy0 + 20), "Глобальный фон", font=f_sec, fill=_INK)
+    q_cnt = f"{len(quotes)} ориентиров"
+    qnw = d.textlength(q_cnt, font=f_kpi_sub)
+    d.text((1010 - qnw, cy0 + 24), q_cnt, font=f_kpi_sub, fill=_SUBTLE)
+
+    if not quotes:
+        msg = "Котировки обновляются..."
+        mw = d.textlength(msg, font=f_sub)
+        d.text(((w - mw) / 2, (cy0 + cy1) / 2 + 4), msg, font=f_sub, fill=_MUTED)
+    else:
+        d.line([(540, cy0 + 62), (540, cy1 - 22)], fill=(226, 232, 240, 255), width=1)
+        row_h = (cy1 - cy0 - 78) // 4
+        for idx, q in enumerate(quotes):
+            col = idx % 2
+            row = idx // 2
+            x0 = 70 if col == 0 else 564
+            x1 = 516 if col == 0 else 1010
+            ry = cy0 + 60 + row * row_h
+            ry_mid = ry + row_h // 2
+            if row > 0:
+                d.line([(x0, ry), (x1, ry)], fill=(241, 245, 249, 255), width=1)
+
+            q_lbl = str(getattr(q, "label_ru", getattr(q, "symbol", "")))
+            q_px = float(getattr(q, "price", 0.0))
+            q_chg = getattr(q, "change_pct", None)
+            d.text((x0, ry_mid - 19), _clamp_text(d, q_lbl, f_qlbl, 315), font=f_qlbl, fill=_INK)
+            d.text((x0, ry_mid + 4), f"{q_px:,.2f}".replace(",", " "), font=f_qpx, fill=(71, 85, 105, 255))
+
+            if q_chg is not None:
+                cf = float(q_chg)
+                c_txt = f"{cf:+.2f}%"
+                c_bg = (236, 253, 245, 255) if cf >= 0.05 else ((254, 242, 242, 255) if cf <= -0.05 else (241, 245, 249, 255))
+                c_fg = (*_GREEN_DARK, 255) if cf >= 0.05 else ((*_RED_DARK, 255) if cf <= -0.05 else _MUTED)
+            else:
+                c_txt, c_bg, c_fg = "—", (241, 245, 249, 255), _MUTED
+            cw = d.textlength(c_txt, font=f_qchg)
+            bx0 = x1 - max(82, int(cw) + 20)
+            d.rounded_rectangle([bx0, ry_mid - 14, x1, ry_mid + 14], radius=8, fill=c_bg)
+            d.text((bx0 + (x1 - bx0 - cw) / 2, ry_mid - 8), c_txt, font=f_qchg, fill=c_fg)
+
+    # Bottom Dual Strip (y=570..780)
+    by0, by1 = 570, 780
+    bw_tile = 491
+    _draw_shadow_card(img, (40, by0, 40 + bw_tile, by1), radius=24)
+    _draw_shadow_card(img, (549, by0, 549 + bw_tile, by1), radius=24)
+    d = ImageDraw.Draw(img)
+
+    # Left: trading guidance wrapped cleanly up to 4 lines
+    d.text((68, by0 + 20), "Ориентир сессии", font=f_sec, fill=_INK)
+    g_text = guidance or "Режим без выраженных перекосов."
+    lines: list[str] = []
+    cur = ""
+    for wd in g_text.split():
+        cand = f"{cur} {wd}".strip()
+        if d.textlength(cand, font=f_body) <= 435:
+            cur = cand
+        else:
+            if cur:
+                lines.append(cur)
+            cur = wd
+            if len(lines) >= 4:
+                break
+    if cur and len(lines) < 4:
+        lines.append(cur)
+    for li, ln in enumerate(lines):
+        if li == 3 and len(lines) == 4:
+            ln = _clamp_text(d, ln, f_body, 435)
+        d.text((68, by0 + 60 + li * 30), ln, font=f_body, fill=(51, 65, 85, 255))
+
+    # Right: upcoming events
+    d.text((577, by0 + 20), "Ближайшие события", font=f_sec, fill=_INK)
+    if not events:
+        d.text((577, by0 + 64), "Ближайших макрособытий нет.", font=f_body, fill=_MUTED)
+    else:
+        for ei, ev in enumerate(events):
+            ey = by0 + 58 + ei * 48
+            if ei > 0:
+                d.line([(577, ey - 6), (1012, ey - 6)], fill=(241, 245, 249, 255), width=1)
+            dt_lbl = f"{str(getattr(ev, 'event_date', ''))} {str(getattr(ev, 'time_msk', ''))}".strip()
+            if getattr(ev, "time_msk", ""):
+                dt_lbl += " МСК"
+            d.text((577, ey), dt_lbl, font=f_ev_t, fill=(29, 78, 216, 255))
+            d.text((577, ey + 18), _clamp_text(d, str(getattr(ev, "title_ru", "")), f_ev_l, 435), font=f_ev_l, fill=_INK)
+
+    return _to_png_bytes(img)
+
+
+def render_rating_leaderboard_png(
+    scores: Mapping[str, Mapping[str, object]],
+    *,
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech quiz & prediction duels leaderboard PNG (/rating)."""
+    from PIL import Image, ImageDraw
+
+    ranked = sorted(
+        scores.values(),
+        key=lambda x: int(x.get("points") or 0),  # type: ignore[arg-type]
+        reverse=True,
+    )[:8]
+    n_rows = len(ranked)
+    row_h = 66
+    cy0 = 116
+    cy1 = max(270, cy0 + 28 + max(1, n_rows) * row_h)
+    ky0 = cy1 + 18
+    ky1 = ky0 + 114
+    w, h = 1080, ky1 + 30
+
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(16, bold=True)
+    f_sub = _load_font(18)
+    f_rank = _load_font(15, bold=True)
+    f_name = _load_font(19, bold=True)
+    f_meta = _load_font(14)
+    f_pts = _load_font(20, bold=True)
+    f_kpi_lbl = _load_font(16)
+    f_kpi_val = _load_font(25, bold=True)
+    f_kpi_sub = _load_font(14)
+    f_time = _load_font(13)
+
+    draw.text((40, 28), "Рейтинг участников", font=f_title, fill=_INK)
+    cnt_txt = f"{n_rows} участн."
+    pw = draw.textlength(cnt_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(254, 243, 199, 255))
+    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=(180, 83, 9, 255))
+    if updated_label:
+        uw = draw.textlength(updated_label, font=f_time)
+        draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
+
+    draw.text((40, 76), "Суммарные очки за квиз по рынку РФ и 30-мин дуэли", font=f_sub, fill=_MUTED)
+
+    _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
+    d = ImageDraw.Draw(img)
+
+    rank_styles = {
+        1: ((254, 243, 199, 255), (180, 83, 9, 255)),
+        2: ((241, 245, 249, 255), (71, 85, 105, 255)),
+        3: ((255, 237, 213, 255), (194, 65, 12, 255)),
+    }
+    if not ranked:
+        msg = "Рейтинг пока пуст — сыграйте /quiz или /bet"
+        mw = d.textlength(msg, font=f_sub)
+        d.text(((w - mw) / 2, (cy0 + cy1) / 2 - 10), msg, font=f_sub, fill=_MUTED)
+    else:
+        max_pts = max([1, *(int(r.get("points") or 0) for r in ranked)])  # type: ignore[arg-type]
+        bx0, bx1 = 530, 850
+        bw_max = bx1 - bx0
+        for i, s in enumerate(ranked, start=1):
+            ry = cy0 + 14 + (i - 1) * row_h
+            ry_mid = ry + row_h // 2
+            if i > 1:
+                d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
+            rbg, rfg = rank_styles.get(i, ((241, 245, 249, 255), _MUTED))
+            d.rounded_rectangle([68, ry_mid - 16, 122, ry_mid + 16], radius=10, fill=rbg)
+            rlbl = f"#{i}"
+            rw_l = d.textlength(rlbl, font=f_rank)
+            d.text((68 + (54 - rw_l) / 2, ry_mid - 9), rlbl, font=f_rank, fill=rfg)
+
+            name = str(s.get("name") or "?")
+            q_ok = int(s.get("quiz_ok") or 0)  # type: ignore[arg-type]
+            q_tot = int(s.get("quiz_total") or 0)  # type: ignore[arg-type]
+            b_ok = int(s.get("bet_ok") or 0)  # type: ignore[arg-type]
+            b_tot = int(s.get("bet_total") or 0)  # type: ignore[arg-type]
+            streak = int(s.get("streak") or 0)  # type: ignore[arg-type]
+            pts = int(s.get("points") or 0)  # type: ignore[arg-type]
+
+            d.text((140, ry_mid - 21), _clamp_text(d, name, f_name, 370), font=f_name, fill=_INK)
+            d.text((140, ry_mid + 5), f"Квиз {q_ok}/{q_tot} · Дуэли {b_ok}/{b_tot} · Серия {streak}", font=f_meta, fill=_SUBTLE)
+
+            d.rounded_rectangle([bx0, ry_mid - 8, bx1, ry_mid + 8], radius=6, fill=(226, 232, 240, 255))
+            fill_w = max(8, int((max(0, pts) / max_pts) * bw_max))
+            bar_col = (16, 185, 129, 255) if i == 1 else (37, 99, 235, 255)
+            d.rounded_rectangle([bx0, ry_mid - 8, bx0 + fill_w, ry_mid + 8], radius=6, fill=bar_col)
+
+            ptxt = f"{pts} очк."
+            ptw = d.textlength(ptxt, font=f_pts)
+            d.text((1012 - ptw, ry_mid - 11), ptxt, font=f_pts, fill=_INK)
+
+    tot_quiz = sum(int(r.get("quiz_total") or 0) for r in ranked)  # type: ignore[arg-type]
+    tot_bet = sum(int(r.get("bet_total") or 0) for r in ranked)  # type: ignore[arg-type]
+    if ranked:
+        top = ranked[0]
+        l_val = str(top.get("name") or "?")
+        l_sub = f"{int(top.get('points') or 0)} очк. · серия {int(top.get('streak') or 0)}"  # type: ignore[arg-type]
+        l_col = (180, 83, 9, 255)
+    else:
+        l_val, l_sub, l_col = "—", "Сыграйте первый раунд", _MUTED
+
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    kpis = (
+        ("Лидер рейтинга", l_val, l_sub, l_col),
+        ("Активность сообщества", f"{tot_quiz + tot_bet} раундов", f"Квиз: {tot_quiz} · Дуэли: {tot_bet}", (29, 78, 216, 255)),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), _clamp_text(d, kval, f_kpi_val, kw - 48), font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)

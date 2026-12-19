@@ -25,6 +25,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_kelly_card_png,
     render_key_levels_png,
     render_margin_carry_png,
+    render_market_compass_png,
     render_market_pulse_png,
     render_metals_board_png,
     render_moex_heatmap_png,
@@ -38,6 +39,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_portfolio_stress_png,
     render_position_size_png,
     render_pretrade_checklist_png,
+    render_rating_leaderboard_png,
     render_recent_signals_png,
     render_rr_card_png,
     render_ru_tax_png,
@@ -1104,3 +1106,58 @@ def test_render_portfolio_radar_png() -> None:
     assert png.startswith(PNG_MAGIC) and len(png) > 8_000
     png_empty = render_portfolio_radar_png(profile=TraderProfile(), alerts=(), journal=(), moex_prices=prices, updated_label="17:40 МСК")
     assert png_empty.startswith(PNG_MAGIC) and len(png_empty) > 8_000
+
+
+def test_render_market_compass_png() -> None:
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from tinvest_signal_engine.domain.market_regime import (
+        CalendarEvent,
+        EquityRegime,
+        FxContourRegime,
+        MarketRegimeSnapshot,
+        MoexSessionPhase,
+    )
+
+    snap = MarketRegimeSnapshot(
+        captured_at=datetime.now(tz=timezone.utc),
+        session_phase=MoexSessionPhase.MAIN_ACTIVE,
+        equity_regime=EquityRegime.TREND_UP,
+        fx_contour_regime=FxContourRegime.FX_NEUTRAL,
+        imoex_change_pct=1.24,
+        rub_change_pct=-0.35,
+        breadth_advancing_ratio=0.68,
+        calendar_events=(
+            CalendarEvent("2026-12-20", "13:30", "cbr_rate", "Заседание ЦБ РФ по ключевой ставке", "HIGH"),
+            CalendarEvent("2026-12-22", "19:00", "macro", "Недельная инфляция Росстата", "MEDIUM"),
+        ),
+        trading_guidance_ru="Повышенная ширина рынка поддерживает пробои вверх по ликвидным акциям. Держите стоп за уровнем открытия.",
+    )
+    quotes = [
+        SimpleNamespace(symbol="GC=F", label_ru="Золото (COMEX)", price=3677.9, change_pct=-1.52),
+        SimpleNamespace(symbol="BZ=F", label_ru="Brent (ICE)", price=87.8, change_pct=-2.07),
+        SimpleNamespace(symbol="SI=F", label_ru="Серебро (COMEX)", price=43.1, change_pct=-0.42),
+        SimpleNamespace(symbol="NG=F", label_ru="Газ Henry Hub", price=3.57, change_pct=-1.00),
+    ]
+    png = render_market_compass_png(snap, global_quotes=quotes, updated_label="17:45 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+
+    minimal = MarketRegimeSnapshot(
+        captured_at=datetime.now(tz=timezone.utc),
+        session_phase=MoexSessionPhase.CLOSED,
+        equity_regime=EquityRegime.RANGE,
+        fx_contour_regime=FxContourRegime.FX_NEUTRAL,
+    )
+    assert render_market_compass_png(minimal, updated_label="17:45 МСК").startswith(PNG_MAGIC)
+
+
+def test_render_rating_leaderboard_png() -> None:
+    scores = {
+        "u1": {"name": "Дмитрий", "points": 145, "quiz_ok": 12, "quiz_total": 14, "bet_ok": 5, "bet_total": 6, "streak": 4},
+        "u2": {"name": "Алексей", "points": 110, "quiz_ok": 9, "quiz_total": 12, "bet_ok": 4, "bet_total": 6, "streak": 2},
+        "u3": {"name": "Мария", "points": 82, "quiz_ok": 7, "quiz_total": 10, "bet_ok": 2, "bet_total": 4, "streak": 1},
+        "u4": {"name": "Игорь", "points": 45, "quiz_ok": 4, "quiz_total": 8, "bet_ok": 1, "bet_total": 3, "streak": 0},
+    }
+    png = render_rating_leaderboard_png(scores, updated_label="17:45 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+    assert render_rating_leaderboard_png({}, updated_label="17:45 МСК").startswith(PNG_MAGIC)

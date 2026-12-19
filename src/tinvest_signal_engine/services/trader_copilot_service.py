@@ -781,21 +781,13 @@ def _handle_callback_query(
                     text=n_html, reply_markup=n_kb,
                 )
             return
-        if target in {
-            "menu", "market", "rub", "calendar",
-            "movers", "glossary",
-            "digest",
-        }:
+        if target in {"menu", "glossary", "digest"}:
             from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
 
             answer_callback_query(client, token, cb_id)
             html_text = _render_zero_token_command(f"/{target}", f"/{target}")
             kb = (
-                build_main_menu_keyboard()
-                if target == "menu"
-                else build_compass_nav_keyboard(target)
-                if target in {"market", "rub", "calendar"}
-                else build_visual_cross_nav_keyboard([
+                build_visual_cross_nav_keyboard([
                     ("🫀 Пульс", "nav:pulse"),
                     ("🚀 Пробои", "nav:breakouts"),
                     ("📰 Новости", "nav:news"),
@@ -813,22 +805,29 @@ def _handle_callback_query(
                     reply_markup=kb,
                 )
             return
-        if target in {"levels", "metals", "portfolio"}:
+        if target in {"levels", "metals", "portfolio", "market", "rub", "calendar", "movers"}:
             from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
             from tinvest_signal_engine.services.visual_card_service import (
+                build_calendar_card,
+                build_fx_contour_card,
                 build_key_levels_card,
+                build_market_compass_card,
                 build_metals_board_card,
+                build_movers_chart_card,
                 build_portfolio_radar_card,
             )
 
             answer_callback_query(client, token, cb_id)
-            t_card = (
-                build_key_levels_card()
-                if target == "levels"
-                else build_metals_board_card()
-                if target == "metals"
-                else build_portfolio_radar_card()
-            )
+            _builders = {
+                "levels": build_key_levels_card,
+                "metals": build_metals_board_card,
+                "portfolio": build_portfolio_radar_card,
+                "market": build_market_compass_card,
+                "rub": build_fx_contour_card,
+                "calendar": build_calendar_card,
+                "movers": build_movers_chart_card,
+            }
+            t_card = _builders[target]()
             if t_card is not None:
                 t_png, t_cap, t_kb = t_card
                 send_photo_bytes(
@@ -2676,21 +2675,28 @@ def run_telegram_listener(
                         )
                         continue
 
-                    if zero_token_cmd in {"/levels", "/metals", "/portfolio"}:
+                    if zero_token_cmd in {"/levels", "/metals", "/portfolio", "/market", "/rub", "/calendar", "/movers"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
+                            build_calendar_card,
+                            build_fx_contour_card,
                             build_key_levels_card,
+                            build_market_compass_card,
                             build_metals_board_card,
+                            build_movers_chart_card,
                             build_portfolio_radar_card,
                         )
 
-                        lm_card = (
-                            build_key_levels_card()
-                            if zero_token_cmd == "/levels"
-                            else build_metals_board_card()
-                            if zero_token_cmd == "/metals"
-                            else build_portfolio_radar_card()
-                        )
+                        _cmd_builders = {
+                            "/levels": build_key_levels_card,
+                            "/metals": build_metals_board_card,
+                            "/portfolio": build_portfolio_radar_card,
+                            "/market": build_market_compass_card,
+                            "/rub": build_fx_contour_card,
+                            "/calendar": build_calendar_card,
+                            "/movers": build_movers_chart_card,
+                        }
+                        lm_card = _cmd_builders[zero_token_cmd]()
                         if lm_card is not None:
                             lm_png, lm_cap, lm_kb = lm_card
                             send_photo_bytes(
@@ -2847,8 +2853,18 @@ def run_telegram_listener(
 
                     if zero_token_cmd == "/rating":
                         from tinvest_signal_engine.adapters.redis_market_games import RedisMarketGamesStore
+                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.market_pulse import build_redis_client as _brc
+                        from tinvest_signal_engine.services.visual_card_service import build_rating_leaderboard_card
 
+                        rt_card = build_rating_leaderboard_card()
+                        if rt_card is not None:
+                            rt_png, rt_cap, rt_kb = rt_card
+                            send_photo_bytes(
+                                client, token, chat_id=chat_id, png_bytes=rt_png, caption=rt_cap,
+                                reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=rt_kb,
+                            )
+                            continue
                         _rc = _brc()
                         _scores = RedisMarketGamesStore(_rc).load_scores() if _rc is not None else {}
                         if not _scores:
@@ -2871,6 +2887,7 @@ def run_telegram_listener(
                                 "chat_id": chat_id,
                                 "text": _rtxt,
                                 "parse_mode": "HTML",
+                                "reply_markup": build_main_menu_keyboard(),
                                 "reply_to_message_id": msg_id,
                                 **({"message_thread_id": thread_id} if thread_id is not None else {}),
                             },
