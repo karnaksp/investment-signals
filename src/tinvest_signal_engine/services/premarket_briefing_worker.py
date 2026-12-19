@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import logging
 import os
 
@@ -11,7 +11,7 @@ from tinvest_signal_engine.adapters.global_quotes import YahooGlobalQuotesAdapte
 from tinvest_signal_engine.adapters.moex_calendar import MoexCalendarAdapter
 from tinvest_signal_engine.adapters.news_provider import RssNewsProvider
 from tinvest_signal_engine.adapters.signal_llm_factory import get_global_llm_service
-from tinvest_signal_engine.domain.market_regime import GlobalQuote
+from tinvest_signal_engine.domain.market_regime import GlobalQuote, is_moex_holiday
 from tinvest_signal_engine.domain.signal_llm import (
     NewsArticle,
     PreMarketBriefingContext,
@@ -142,7 +142,16 @@ def build_premarket_context(
     )
 
 
-def run_premarket_briefing(*, preview: bool = False, send: bool = False) -> str | None:
+def run_premarket_briefing(
+    *,
+    preview: bool = False,
+    send: bool = False,
+    today_msk: date | None = None,
+    ignore_holiday: bool = False,
+) -> str | None:
+    if send and not preview and not ignore_holiday and is_moex_holiday(today_msk):
+        logger.info("Premarket briefing skipped: official MOEX holiday")
+        return None
     context = build_premarket_context()
     llm_service = get_global_llm_service()
     html_content: str | None = None

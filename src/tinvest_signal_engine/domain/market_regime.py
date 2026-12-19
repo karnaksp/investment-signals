@@ -269,6 +269,17 @@ _CALENDAR_FLAG_LABELS_RU: dict[str, str] = {
 }
 
 
+def is_moex_holiday(at: date | datetime | None = None) -> bool:
+    """Return True if the given MSK date (or current MSK date) is an official MOEX non-trading holiday."""
+    if at is None:
+        day = datetime.now(tz=_MSK).date()
+    elif isinstance(at, datetime):
+        day = (at if at.tzinfo is not None else at.replace(tzinfo=timezone.utc)).astimezone(_MSK).date()
+    else:
+        day = at
+    return day in MOEX_HOLIDAY_DATES
+
+
 def classify_moex_session_phase(at: datetime) -> MoexSessionPhase:
     """Return exact Moscow Exchange session phase for a timezone-aware timestamp."""
     if at.tzinfo is None or at.utcoffset() is None:

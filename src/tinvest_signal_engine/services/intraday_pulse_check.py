@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 import logging
 import os
 
@@ -10,6 +11,7 @@ from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegime
 from tinvest_signal_engine.domain.market_regime import (
     MarketRegimeSnapshot,
     format_market_compass_html,
+    is_moex_holiday,
 )
 from tinvest_signal_engine.services.market_pulse import (
     build_redis_client,
@@ -34,8 +36,17 @@ def has_material_trigger(snapshot: MarketRegimeSnapshot) -> bool:
     return False
 
 
-def run_intraday_check(*, label: str, send: bool = True) -> str | None:
+def run_intraday_check(
+    *,
+    label: str,
+    send: bool = True,
+    today_msk: date | None = None,
+    ignore_holiday: bool = False,
+) -> str | None:
     """Run one event-driven check; returns message HTML if sent, else None."""
+    if send and not ignore_holiday and is_moex_holiday(today_msk):
+        logger.info("Intraday pulse check skipped: official MOEX holiday (%s)", label)
+        return None
     snapshot = refresh_market_regime_once()
     if not has_material_trigger(snapshot):
         logger.info("Intraday check %s: quiet market, staying silent", label)

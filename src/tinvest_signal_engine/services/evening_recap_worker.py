@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import html
 import json
 import logging
@@ -17,6 +17,7 @@ from tinvest_signal_engine.adapters.visual_cards import render_moex_heatmap_png
 from tinvest_signal_engine.config import load_secret
 from tinvest_signal_engine.domain.chart_models import build_sector_heatmap
 from tinvest_signal_engine.domain.futures_expiration import is_expired_quarterly_forts_contract
+from tinvest_signal_engine.domain.market_regime import is_moex_holiday
 from tinvest_signal_engine.domain.paper_trading import STARTING_CASH_RUB
 from tinvest_signal_engine.services.market_pulse import build_redis_client
 
@@ -161,7 +162,15 @@ def build_evening_recap_payload(
     return png, caption
 
 
-def run_evening_recap(*, send: bool = True) -> str:
+def run_evening_recap(
+    *,
+    send: bool = True,
+    today_msk: date | None = None,
+    ignore_holiday: bool = False,
+) -> str:
+    if send and not ignore_holiday and is_moex_holiday(today_msk):
+        logger.info("Evening recap skipped: official MOEX holiday")
+        return ""
     rc = build_redis_client()
     prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
     levels = _load_dict(rc, "market:moex:levels") if rc is not None else {}

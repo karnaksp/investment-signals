@@ -247,7 +247,7 @@ def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
     draw.text((40, 90), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
 
     # Right side: price + clean % badge
-    chg_str = f"{chg_val:+.2f}%"
+    chg_str = _fmt_pct_2(chg_val)
     cw = draw.textlength(chg_str, font=f_badge)
     pill_x1 = w - 40
     pill_x0 = pill_x1 - int(cw) - 26
@@ -5172,13 +5172,13 @@ def render_ticker_snapshot_png(
 
     c_col = (*_GREEN_DARK, 255) if chg >= 0 else (*_RED_DARK, 255)
     c_bg = (236, 253, 245, 255) if chg >= 0 else (254, 242, 242, 255)
-    c_txt = f"{chg:+.2f}%"
+    c_txt = _fmt_pct_2(chg)
     cw = int(d.textlength(c_txt, font=f_chg)) + 28
     cx_p = int(76 + p_w + 22)
     d.rounded_rectangle([cx_p, 166, cx_p + cw, 208], radius=13, fill=c_bg)
     d.text((cx_p + 14, 175), c_txt, font=f_chg, fill=c_col)
 
-    c5_txt = f"5м {chg_5m:+.2f}%"
+    c5_txt = f"5м {_fmt_pct_2(chg_5m)}"
     c5w = int(d.textlength(c5_txt, font=f_chg_sm)) + 22
     d.rounded_rectangle([cx_p + cw + 12, 170, cx_p + cw + 12 + c5w, 204], radius=11, fill=_PILL_BG)
     d.text((cx_p + cw + 23, 178), c5_txt, font=f_chg_sm, fill=(51, 65, 85, 255))
@@ -7086,7 +7086,7 @@ def render_watchlist_board_png(
             d.text((220, ry_mid - 11), _fmt_p(last), font=f_px, fill=(51, 65, 85, 255))
             if abs(chg5) >= 0.05:
                 m5_col = (*_GREEN_DARK, 255) if chg5 > 0 else (*_RED_DARK, 255)
-                d.text((390, ry_mid - 8), f"5м {chg5:+.2f}%", font=f_meta, fill=m5_col)
+                d.text((390, ry_mid - 8), f"5м {_fmt_pct_2(chg5)}", font=f_meta, fill=m5_col)
             if tag:
                 is_hi = tag == "Выше PDH"
                 t_bg = (236, 253, 245, 255) if is_hi else (254, 242, 242, 255)
@@ -7094,7 +7094,7 @@ def render_watchlist_board_png(
                 cw = d.textlength(tag, font=f_chip)
                 d.rounded_rectangle([570, ry_mid - 14, 570 + int(cw) + 22, ry_mid + 14], radius=9, fill=t_bg)
                 d.text((581, ry_mid - 8), tag, font=f_chip, fill=t_fg)
-            c_txt = f"{chg:+.2f}%"
+            c_txt = _fmt_pct_2(chg)
             c_bg = (236, 253, 245, 255) if chg >= 0.05 else ((254, 242, 242, 255) if chg <= -0.05 else (241, 245, 249, 255))
             c_fg = (*_GREEN_DARK, 255) if chg >= 0.05 else ((*_RED_DARK, 255) if chg <= -0.05 else _MUTED)
             cw_r = d.textlength(c_txt, font=f_chg)
@@ -7110,8 +7110,8 @@ def render_watchlist_board_png(
     if live:
         best = max(live, key=lambda r: r[2])
         worst = min(live, key=lambda r: r[2])
-        b_val, b_col = f"{best[0]} {best[2]:+.2f}%", (*_GREEN_DARK, 255) if best[2] >= 0 else _INK
-        w_val, w_col = f"{worst[0]} {worst[2]:+.2f}%", (*_RED_DARK, 255) if worst[2] < 0 else _MUTED
+        b_val, b_col = f"{best[0]} {_fmt_pct_2(best[2])}", (*_GREEN_DARK, 255) if best[2] >= 0 else _INK
+        w_val, w_col = f"{worst[0]} {_fmt_pct_2(worst[2])}", (*_RED_DARK, 255) if worst[2] < 0 else _MUTED
     else:
         b_val, b_col = "—", _MUTED
         w_val, w_col = "—", _MUTED
