@@ -265,10 +265,18 @@ def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
     f_kpi_sub = _load_font(17)
 
     chg_val = 0.0 if abs(series.change_pct) < 0.005 else series.change_pct
-    is_up = chg_val >= 0
-    line_rgb = _GREEN if is_up else _RED
-    badge_fg = (*(_GREEN_DARK if is_up else _RED_DARK), 255)
-    badge_bg = _GREEN_BG if is_up else _RED_BG
+    if chg_val > 0:
+        line_rgb = _GREEN
+        badge_fg = (*_GREEN_DARK, 255)
+        badge_bg = _GREEN_BG
+    elif chg_val < 0:
+        line_rgb = _RED
+        badge_fg = (*_RED_DARK, 255)
+        badge_bg = _RED_BG
+    else:
+        line_rgb = _MUTED[:3]
+        badge_fg = _MUTED
+        badge_bg = _PILL_BG
 
     # Clean header directly on light canvas
     headline = series.display_name or series.ticker
@@ -382,7 +390,12 @@ def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
 
     if series.position_pnl_pct is not None and series.position_side:
         side_ru = "лонг" if series.position_side.lower() == "long" else "шорт"
-        pcol = (*(_GREEN_DARK if series.position_pnl_pct >= 0 else _RED_DARK), 255)
+        if abs(series.position_pnl_pct) < 0.005:
+            pcol = _MUTED
+        elif series.position_pnl_pct > 0:
+            pcol = (*_GREEN_DARK, 255)
+        else:
+            pcol = (*_RED_DARK, 255)
         ent = _fmt_price(series.position_entry) if series.position_entry else "—"
         c3 = ("Ваша позиция", _fmt_pct_2(series.position_pnl_pct), f"{side_ru} от {ent}", pcol)
     elif series.spread_bps is not None and series.spread_bps > 0:
@@ -398,7 +411,16 @@ def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
         _draw_shadow_card(img, (kx0, ky0, kx0 + cw, ky1), radius=20)
         d = ImageDraw.Draw(img)
         d.text((kx0 + 22, ky0 + 18), lbl, font=f_kpi_lbl, fill=_MUTED)
-        d.text((kx0 + 22, ky0 + 46), val, font=_load_font(26 if len(val) > 13 else 29, bold=True), fill=vcol)
+        f_val = _load_font(29, bold=True)
+        for sz in (29, 26, 23, 20, 18):
+            cand = _load_font(sz, bold=True)
+            if d.textlength(val, font=cand) <= cw - 40:
+                f_val = cand
+                break
+        else:
+            f_val = _load_font(18, bold=True)
+        val_fit = _clamp_text(d, val, f_val, cw - 40)
+        d.text((kx0 + 22, ky0 + 46), val_fit, font=f_val, fill=vcol)
         d.text((kx0 + 22, ky0 + 82), sub, font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)

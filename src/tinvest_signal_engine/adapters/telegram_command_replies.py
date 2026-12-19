@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections.abc import Sequence
 from typing import Any
@@ -10,6 +11,53 @@ from typing import Any
 import httpx
 
 logger = logging.getLogger(__name__)
+
+_TG_HTML_TAG_RE = re.compile(
+    r"<(/?)(b|strong|i|em|u|ins|s|strike|del|code|pre|a|blockquote|tg-spoiler)(?:\s[^>]*)?>",
+    re.IGNORECASE,
+)
+
+
+def _safe_truncate_html(text: str, limit: int) -> str:
+    """Truncate Telegram HTML safely without broken tags, broken entities, or unclosed tags."""
+    if len(text) <= limit:
+        return text
+    if limit <= 0:
+        return ""
+    cut_len = max(0, limit - 1)
+    for _ in range(16):
+        chunk = text[:cut_len]
+        # Prefer trimming at a nearby word boundary only if no tag starts after it
+        if len(chunk) > 40:
+            ws = max(chunk.rfind("\n", len(chunk) - 40), chunk.rfind(" ", len(chunk) - 40))
+            if ws > 0 and "<" not in chunk[ws:]:
+                chunk = chunk[:ws]
+        # Strip incomplete trailing tag or HTML entity
+        chunk = re.sub(r"<[^>]*$", "", chunk)
+        chunk = re.sub(r"&[a-zA-Z0-9#]*$", "", chunk)
+        chunk = chunk.rstrip()
+        stack: list[str] = []
+        for match in _TG_HTML_TAG_RE.finditer(chunk):
+            is_close = bool(match.group(1))
+            tag = match.group(2).lower()
+            if not is_close:
+                stack.append(tag)
+            else:
+                for idx in range(len(stack) - 1, -1, -1):
+                    if stack[idx] == tag:
+                        del stack[idx:]
+                        break
+        closing = "".join(f"</{tag}>" for tag in reversed(stack))
+        ellipsis = "" if chunk.endswith("…") else "…"
+        candidate = f"{chunk}{ellipsis}{closing}"
+        if len(candidate) <= limit:
+            return candidate
+        overflow = len(candidate) - limit
+        cut_len = max(0, cut_len - max(overflow, 1))
+        if cut_len == 0:
+            return "…"[:limit]
+    # Hard fallback preserving limit
+    return text[: max(0, limit - 1)] + "…"
 
 
 def _parse_chat_id(chat_id: str | int | None) -> int | None:
@@ -132,7 +180,7 @@ def edit_message_text(
     payload: dict[str, Any] = {
         "chat_id": chat_id,
         "message_id": message_id,
-        "text": text[:4096],
+        "text": _safe_truncate_html(text, 4096) if parse_mode.upper() == "HTML" else text[:4096],
         "parse_mode": parse_mode,
         "disable_web_page_preview": True,
     }
@@ -171,7 +219,7 @@ def send_photo_bytes(
 
     data: dict[str, Any] = {"chat_id": str(chat_id)}
     if caption:
-        data["caption"] = caption[:1024]
+        data["caption"] = _safe_truncate_html(caption, 1024) if parse_mode.upper() == "HTML" else caption[:1024]
         data["parse_mode"] = parse_mode
     if reply_to_message_id is not None:
         data["reply_to_message_id"] = str(reply_to_message_id)

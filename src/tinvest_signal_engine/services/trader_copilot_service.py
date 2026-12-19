@@ -3002,12 +3002,20 @@ def run_telegram_listener(
                         import json as _json
                         from tinvest_signal_engine.adapters.redis_market_games import RedisMarketGamesStore
                         from tinvest_signal_engine.domain.market_games import create_prediction_round, format_bet_round_message
-                        from tinvest_signal_engine.domain.trader_profile import _lookup_price
                         from tinvest_signal_engine.services.market_pulse import build_redis_client as _brc
 
                         _rc = _brc()
                         if _rc is None:
-                            send_command_reply(client, f"https://api.telegram.org/bot{token}/sendMessage", {"chat_id": chat_id, "text": "Redis недоступен.", "reply_to_message_id": msg_id})
+                            send_command_reply(
+                                client,
+                                f"https://api.telegram.org/bot{token}/sendMessage",
+                                {
+                                    "chat_id": chat_id,
+                                    "text": "Redis недоступен.",
+                                    "reply_to_message_id": msg_id,
+                                    **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                },
+                            )
                             continue
                         _raw_p = _rc.get("market:moex:prices")
                         _prices = _json.loads(_raw_p.decode("utf-8") if isinstance(_raw_p, (bytes, bytearray)) else str(_raw_p)) if _raw_p else {}

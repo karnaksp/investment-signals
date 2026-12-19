@@ -10,18 +10,30 @@ from tinvest_signal_engine.domain.futures_expiration import (
     filter_front_month_forts_prices,
     lookup_moex_record,
 )
+from tinvest_signal_engine.domain.market_regime import MOEX_HOLIDAY_DATES
 
 _MONTHS_SHORT_RU: tuple[str, ...] = (
     "", "янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек",
 )
+_WEEKDAY_GEN_RU: tuple[str, ...] = (
+    "понедельника", "вторника", "среды", "четверга", "пятницы", "субботы", "воскресенья",
+)
 
 
 def format_pulse_basis(now_msk: datetime) -> tuple[bool, str]:
-    """Return (is_weekend_basis, Russian basis note) for /pulse weekday vs weekend clarity."""
-    wd = now_msk.weekday()
-    if wd in {5, 6}:
-        fri = now_msk - timedelta(days=1 if wd == 5 else 2)
-        return True, f"По итогам пятницы, {fri.day} {_MONTHS_SHORT_RU[fri.month]} · мировые рынки и FORTS закрыты"
+    """Return (is_closed_basis, Russian basis note) for /pulse weekday vs weekend/holiday clarity."""
+    today = now_msk.date()
+    is_holiday = today in MOEX_HOLIDAY_DATES
+    is_weekend = today.weekday() in {5, 6}
+    if is_weekend or is_holiday:
+        prev = today - timedelta(days=1)
+        for _ in range(14):
+            if prev.weekday() not in {5, 6} and prev not in MOEX_HOLIDAY_DATES:
+                break
+            prev -= timedelta(days=1)
+        wd_gen = _WEEKDAY_GEN_RU[prev.weekday()]
+        suffix = "праздник MOEX (биржа закрыта)" if is_holiday else "мировые рынки и FORTS закрыты"
+        return True, f"По итогам {wd_gen}, {prev.day} {_MONTHS_SHORT_RU[prev.month]} · {suffix}"
     return False, f"Текущий день · {now_msk.day} {_MONTHS_SHORT_RU[now_msk.month]}, {now_msk:%H:%M} МСК"
 
 
