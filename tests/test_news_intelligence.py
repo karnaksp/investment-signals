@@ -55,7 +55,7 @@ def test_dec19_live_false_positives_are_rejected_as_noise() -> None:
 def test_stage151_cr_precision_and_expanded_moex_issuers() -> None:
     noise_cases = (
         ("TASS", "Ван И предостерег мировое сообщество от безконтрольного развития ИИ"),
-        ("TASS", "Китай выступил против создания \"кремниевого занавеса\" в сфере ИИ"),
+        ("TASS", 'Китай выступил против создания "кремниевого занавеса" в сфере ИИ'),
         ("TASS", "Расходы территориального фонда ОМС в ЛНР составят 26,1 млрд рублей"),
         ("TASS", "АИР Татарстана: китайская компания планирует запустить завод в Бугульме"),
     )
@@ -321,7 +321,7 @@ def test_stage251_252_fuzzy_dedup_and_newshub_precision_v3() -> None:
 
     # RedisNewsHubStore.upsert_cluster merges 2 rephrased Lukoil items into 1 cluster
     class _FakePipe:
-        def __init__(self, r: "_FakeNewsRedis") -> None:
+        def __init__(self, r: _FakeNewsRedis) -> None:
             self._r = r
             self._ops: list[tuple] = []
 

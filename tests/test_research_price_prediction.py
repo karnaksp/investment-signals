@@ -776,10 +776,7 @@ def test_microstructure_progress_tracks_signal_and_session_gates() -> None:
 def test_orderbook_partition_write_deduplicates_existing_rows(tmp_path: Path) -> None:
     pytest.importorskip("duckdb")
     orderbooks = _load_orderbook_script()
-    first = {
-        field: ""
-        for field in lib.ORDERBOOK_CACHE_FIELDS
-    } | {
+    first = dict.fromkeys(lib.ORDERBOOK_CACHE_FIELDS, "") | {
         "ticker": "SBER",
         "at": "2026-07-15T07:05:00+00:00",
         "depth": 10,
@@ -2421,10 +2418,7 @@ def test_research_runner_writes_required_artifacts(tmp_path: Path) -> None:
         day = date(2026, 7, 1 + day_index)
         for index in range(12):
             rows.append(
-                {
-                    field: ""
-                    for field in lib.DATASET_FIELDS
-                }
+                dict.fromkeys(lib.DATASET_FIELDS, "")
                 | {
                     "row_id": f"{day}-{index}",
                     "ticker": "SBER",

@@ -129,7 +129,7 @@ def test_stage283_284_lookup_moex_record_unified_across_domains() -> None:
     assert lookup_moex_record("YNDX", prices, today=d_dec)[0] == "YDEX_TQBR"
 
     # Paper trading opens BR cleanly via BMF7_SPBFUT
-    acc, msg = open_paper_position(PaperAccount("u1", "Test"), ticker="BR", side="long", moex_prices=prices)
+    acc, _msg = open_paper_position(PaperAccount("u1", "Test"), ticker="BR", side="long", moex_prices=prices)
     assert len(acc.positions) == 1 and acc.positions[0].entry_price == 90.52
 
     # Price alert evaluates BR against BMF7_SPBFUT PDH/PDL cleanly

@@ -144,7 +144,7 @@ def prepared(opening):
 
 
 def test_recovery_checks_source_time_and_version(opening):
-    event, alert = prepared(opening)
+    _event, alert = prepared(opening)
     task = DeliveryTask("outbox", alert.signal.signal_id, "telegram", signal_record_to_dict(alert.signal), 1)
     adapter = QueuedDeliveryRecoveryAdapter(None, clock=lambda: opening.event_at)
     assert adapter.evaluate(task).allow_external_delivery
@@ -221,8 +221,7 @@ def test_message_escapes_market_names(opening):
 
 
 def test_session_worker_has_only_destination_and_database_secrets():
-    env = {key: "value" for key in ("TINVEST_TOKEN", "TELEGRAM_BOT_TOKEN", "POSTGRES_PASSWORD", "TELEGRAM_CHAT_ID",
-                                  "SESSION_ALERT_TELEGRAM_BOT_TOKEN", "SESSION_ALERT_TELEGRAM_CHAT_ID")}
+    env = dict.fromkeys(("TINVEST_TOKEN", "TELEGRAM_BOT_TOKEN", "POSTGRES_PASSWORD", "TELEGRAM_CHAT_ID", "SESSION_ALERT_TELEGRAM_BOT_TOKEN", "SESSION_ALERT_TELEGRAM_CHAT_ID"), "value")
     assert load_secret("POSTGRES_PASSWORD", service_name="session_open_worker", environ=env) == "value"
     assert load_secret("TELEGRAM_CHAT_ID", service_name="session_open_worker", environ=env) == "value"
     assert load_secret("SESSION_ALERT_TELEGRAM_CHAT_ID", service_name="session_open_worker", environ=env) == "value"

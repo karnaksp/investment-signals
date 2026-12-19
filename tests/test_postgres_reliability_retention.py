@@ -17,7 +17,7 @@ class _Cursor:
         self.statement = ""
         self.params: tuple[object, ...] = ()
 
-    def __enter__(self) -> "_Cursor":
+    def __enter__(self) -> _Cursor:
         return self
 
     def __exit__(self, *args: object) -> None:

@@ -37,7 +37,7 @@ class FakeHygieneStore:
         return tables
 
     def fetch_table_sizes_bytes(self, tables: tuple[str, ...]) -> dict[str, int]:
-        return {t: 1024 for t in tables}
+        return dict.fromkeys(tables, 1024)
 
 
 def test_db_hygiene_runs_in_fk_safe_order_with_bounded_batches() -> None:

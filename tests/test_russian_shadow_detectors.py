@@ -406,7 +406,7 @@ def test_stage247_evaluate_live_shadow_session_gate_and_cooldown() -> None:
     from tinvest_signal_engine.services import shadow_evaluator as se
 
     class _FakePipe:
-        def __init__(self, parent: "_FakeShadowRedis") -> None:
+        def __init__(self, parent: _FakeShadowRedis) -> None:
             self._p = parent
             self._ops: list[tuple[str, tuple]] = []
 

@@ -132,10 +132,10 @@ def test_no_hardcoded_unpluralized_strings_in_visual_cards() -> None:
         "} активных типов",
         "} инструментов ·",
         "} инструментов MOEX",
-        "} бумаг\"",
-        "} бумагам\"",
-        "} кластеров\"",
-        "} алертов\"",
+        '} бумаг"',
+        '} бумагам"',
+        '} кластеров"',
+        '} алертов"',
     )
     for snippet in forbidden:
         assert snippet not in src, f"Unpluralized phrase left in visual_cards.py: {snippet}"

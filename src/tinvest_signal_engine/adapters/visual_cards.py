@@ -4799,9 +4799,11 @@ def render_rr_card_png(
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=b_bg)
     draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=b_fg)
 
+    stop_sign = "-" if is_long else "+"
+    tgt_sign = "+" if is_long else "-"
     sub_txt = (
-        f"Вход {_fmt_p(entry)} · Стоп {_fmt_p(stop)} (-{risk_pct:.2f}%) · "
-        f"Цель {_fmt_p(target)} (+{reward_pct:.2f}%)"
+        f"Вход {_fmt_p(entry)} · Стоп {_fmt_p(stop)} ({stop_sign}{risk_pct:.2f}%) · "
+        f"Цель {_fmt_p(target)} ({tgt_sign}{reward_pct:.2f}%)"
     )
     draw.text((40, 86), _clamp_text(draw, sub_txt, f_sub, 1000.0), font=f_sub, fill=_MUTED)
 
@@ -6057,9 +6059,10 @@ def render_position_size_png(
         fill=_INK,
     )
 
+    stop_sign = "-" if is_long else "+"
     draw.text(
         (40, 86),
-        f"Вход {_fmt_p(entry)} · Стоп {_fmt_p(stop)} ({stop_pct:.2f}%) · Риск {_fmt_r(risk_rub)}",
+        f"Вход {_fmt_p(entry)} · Стоп {_fmt_p(stop)} ({stop_sign}{stop_pct:.2f}%) · Риск {_fmt_r(risk_rub)}",
         font=f_sub,
         fill=_MUTED,
     )
