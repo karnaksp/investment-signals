@@ -56,6 +56,8 @@ def parse_callback_data(raw: str | None) -> CallbackAction | None:
             return CallbackAction(kind="spd", action="tf", arg1=parts[2], arg2=f"{ta}:{tb}")
     if head == "alert" and len(parts) == 3 and parts[1] in {"del", "repeat"}:
         return CallbackAction(kind="alert", action=parts[1], arg1=parts[2][:24])
+    if head == "note" and len(parts) == 3 and parts[1] == "del":
+        return CallbackAction(kind="note", action="del", arg1=parts[2][:24])
     if head == "quiz":
         if len(parts) == 2 and parts[1] == "new":
             return CallbackAction(kind="quiz", action="new")
@@ -303,3 +305,18 @@ def build_spread_action_keyboard(
             + [_btn("🔄 Обновить", f"spd:tf:{tf_norm}:{ta}:{tb}")],
         ]
     }
+
+
+def build_notes_list_keyboard(notes) -> dict[str, object] | None:
+    """Compact 2-column inline delete buttons for up to 6 personal notes."""
+    items = list(notes)[:6]
+    if not items:
+        return None
+    buttons = []
+    for n in items:
+        nid = str(getattr(n, "note_id", "") or "").strip()
+        if nid:
+            buttons.append(_btn(f"❌ {nid}", f"note:del:{nid}"))
+    if not buttons:
+        return None
+    return {"inline_keyboard": [buttons[i : i + 2] for i in range(0, len(buttons), 2)]}
