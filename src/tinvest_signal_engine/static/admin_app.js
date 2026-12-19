@@ -1610,11 +1610,22 @@
   async function pagePulse() {
     const d = await api("/admin/api/pulse");
     const b = d.llm_budget;
+    const br = d.breadth;
     const feeds = d.feed_health || {};
+    const brRows = (d.top_breakouts || []).map((it) => `
+      <tr>
+        <td><code>${esc(it.ticker)}</code></td>
+        <td>${esc(it.dir === "up" ? "▲ Вверх" : "▼ Вниз")}</td>
+        <td>${esc(it.level)}</td>
+        <td>${it.pct >= 0 ? "+" : ""}${Number(it.pct).toFixed(2)}%</td>
+      </tr>
+    `).join("");
     view().innerHTML = `
       <div class="grid metrics">
         ${miniMetric("Фаза MOEX", d.session_phase || "-")}
         ${miniMetric("Цены / PDH-PDL", `${d.moex_prices_count || 0} / ${d.moex_levels_count || 0}`)}
+        ${miniMetric("Ширина MOEX (A/D)", br ? `▲ ${br.advancing} / ▼ ${br.declining} · ${br.regime_label_ru}` : "-")}
+        ${miniMetric("Медиана / Заметки", br ? `${br.median_change_pct >= 0 ? "+" : ""}${Number(br.median_change_pct).toFixed(2)}% · ${d.notes_count || 0} зам.` : `${d.notes_count || 0} зам.`)}
         ${miniMetric("Ленты / Кластеры", `${d.feeds_ok || 0}/${d.feeds_total || 0} · ${d.news_clusters_count || 0}`)}
         ${miniMetric("LLM бюджет", b ? `${b.total_used}/${b.daily_limit} (${b.utilization_pct}%)` : "-")}
         ${miniMetric("Алерты / Позиции", `${d.active_alerts || 0} / ${d.open_positions || 0}`)}
@@ -1623,6 +1634,10 @@
         ${miniMetric("Shadow кандидаты", d.shadow_candidates || 0)}
         ${miniMetric("Пробои PDH / PDL", `▲ ${d.volatility_breakouts_up || 0} / ▼ ${d.volatility_breakouts_down || 0}`)}
       </div>
+      <section class="panel">
+        <div class="panel-head"><h2>Топ пробоев PDH / PDL</h2></div>
+        <div class="panel-body"><table><thead><tr><th>Тикер</th><th>Направление</th><th>Уровень</th><th>Отклонение %</th></tr></thead><tbody>${brRows || "<tr><td colspan='4' class='muted'>Сейчас нет активных пробоев</td></tr>"}</tbody></table></div>
+      </section>
       <section class="panel">
         <div class="panel-head"><h2>Статус новостных лент</h2></div>
         <div class="panel-body"><pre class="json">${esc(JSON.stringify(feeds, null, 2))}</pre></div>

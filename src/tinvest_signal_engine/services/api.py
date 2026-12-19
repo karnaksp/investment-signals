@@ -2479,9 +2479,33 @@ def create_app() -> FastAPI:
 
         moex_prices = _load_dict("market:moex:prices")
         moex_levels = _load_dict("market:moex:levels")
+        from tinvest_signal_engine.adapters.redis_trader_notes import RedisTraderNotesStore
+        from tinvest_signal_engine.domain.chart_models import build_breadth_summary_data
         from tinvest_signal_engine.domain.volatility_scanner import scan_moex_volatility
 
         vscan = scan_moex_volatility(moex_prices, moex_levels, top_n=5)
+        breadth_obj = build_breadth_summary_data(moex_prices, moex_levels)
+        breadth_payload = (
+            {
+                "advancing": breadth_obj.advancing,
+                "declining": breadth_obj.declining,
+                "unchanged": breadth_obj.unchanged,
+                "total": breadth_obj.total,
+                "adv_pct": round(breadth_obj.adv_pct, 1),
+                "dec_pct": round(breadth_obj.dec_pct, 1),
+                "above_pdh": breadth_obj.above_pdh,
+                "inside_range": breadth_obj.inside_range,
+                "below_pdl": breadth_obj.below_pdl,
+                "median_change_pct": round(breadth_obj.median_change_pct, 2),
+                "mean_change_pct": round(breadth_obj.mean_change_pct, 2),
+                "strong_up_count": breadth_obj.strong_up_count,
+                "strong_down_count": breadth_obj.strong_down_count,
+                "regime_label_ru": breadth_obj.regime_label_ru,
+            }
+            if breadth_obj is not None
+            else None
+        )
+        notes_count = len(RedisTraderNotesStore(rc).load())
         top_breakouts = [
             {
                 "ticker": b.ticker,
@@ -2534,6 +2558,8 @@ def create_app() -> FastAPI:
             "volatility_breakouts_up": len(vscan.breakouts_up),
             "volatility_breakouts_down": len(vscan.breakouts_down),
             "top_breakouts": top_breakouts,
+            "notes_count": notes_count,
+            "breadth": breadth_payload,
         }
 
     return fastapi_app

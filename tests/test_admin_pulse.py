@@ -74,3 +74,6 @@ def test_admin_pulse_includes_volatility_breakouts(monkeypatch) -> None:
     assert isinstance(body["volatility_breakouts_up"], int) and body["volatility_breakouts_up"] == 1
     assert isinstance(body["volatility_breakouts_down"], int) and body["volatility_breakouts_down"] == 0
     assert isinstance(body["top_breakouts"], list) and body["top_breakouts"][0]["ticker"] == "SBER"
+    assert isinstance(body["notes_count"], int) and body["notes_count"] == 0
+    assert isinstance(body["breadth"], dict)
+    assert body["breadth"]["advancing"] == 1 and body["breadth"]["above_pdh"] == 1

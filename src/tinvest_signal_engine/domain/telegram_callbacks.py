@@ -97,6 +97,11 @@ def build_main_menu_keyboard() -> dict[str, object]:
                 _btn("📋 Брифинг", "nav:digest"),
             ],
             [
+                _btn("🧭 Ширина", "nav:breadth"),
+                _btn("🎯 Типы", "nav:types"),
+                _btn("🚀 Пробои", "nav:breakouts"),
+            ],
+            [
                 _btn("➡️ Портфель, риск и игры", "nav:menu2"),
             ],
         ]

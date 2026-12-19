@@ -15,6 +15,15 @@ from tinvest_signal_engine.domain.bond_calculator import (
     format_bond_usage_html,
     format_bond_yield_html,
 )
+from tinvest_signal_engine.domain.breakout_radar import (
+    format_breakout_radar_html,
+    scan_pdh_pdl_breakouts,
+)
+from tinvest_signal_engine.domain.cbr_benchmark import (
+    compute_cbr_benchmark,
+    format_cbr_benchmark_html,
+    format_cbr_usage_html,
+)
 from tinvest_signal_engine.domain.compound_calculator import (
     compute_compound_growth,
     format_compound_html,
@@ -292,6 +301,9 @@ def test_zero_token_html_formatters_are_balanced() -> None:
         "atr_full": format_atr_plan_html(compute_atr_stop_plan("SBER", 270.0, [5.0], multiplier=1.5)),
         "pivot_usage": format_pivot_usage_html(),
         "pivot_full": format_pivot_levels_html(compute_pivot_levels("SBER", pdh=280.0, pdl=260.0, prev_close=270.0, last_price=272.0)),
+        "cbr_usage": format_cbr_usage_html(),
+        "cbr_full": format_cbr_benchmark_html(compute_cbr_benchmark(16.0, target_yield_pct=24.0)),
+        "breakouts_empty": format_breakout_radar_html(scan_pdh_pdl_breakouts({}, {})),
     }
     for name, body in samples.items():
         _assert_balanced_telegram_html(body, name)

@@ -319,6 +319,30 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
         )
 
         return format_volatility_scan_html(scan_moex_volatility(moex_prices, moex_levels))
+    if command == "/cbr":
+        from tinvest_signal_engine.domain.cbr_benchmark import (
+            DEFAULT_CBR_KEY_RATE_PCT,
+            compute_cbr_benchmark,
+            format_cbr_benchmark_html,
+            format_cbr_usage_html,
+        )
+
+        toks = args.split()
+        try:
+            rate_val = (
+                float(toks[0].replace(",", ".").replace("%", ""))
+                if toks
+                else DEFAULT_CBR_KEY_RATE_PCT
+            )
+            target_val = (
+                float(toks[1].replace(",", ".").replace("%", ""))
+                if len(toks) >= 2
+                else None
+            )
+            res_cbr = compute_cbr_benchmark(rate_val, target_yield_pct=target_val)
+        except ValueError as exc:
+            return f"⚠️ {exc}\n\n{format_cbr_usage_html()}"
+        return format_cbr_benchmark_html(res_cbr)
     if command == "/tax":
         from tinvest_signal_engine.domain.ru_tax_calculator import (
             compute_ru_investment_tax,
@@ -767,6 +791,28 @@ def _handle_callback_query(
                     message_id=int(msg_id),
                     text=html_text,
                     reply_markup=kb,
+                )
+            return
+        if target == "breakouts":
+            from tinvest_signal_engine.domain.breakout_radar import (
+                format_breakout_radar_html,
+                scan_pdh_pdl_breakouts,
+            )
+            from tinvest_signal_engine.domain.telegram_callbacks import build_signals_quick_keyboard
+            from tinvest_signal_engine.services.visual_card_service import _load_dict as _load_rc_dict
+
+            answer_callback_query(client, token, cb_id)
+            rc = build_redis_client()
+            br_prices = _load_rc_dict(rc, "market:moex:prices") if rc is not None else {}
+            br_levels = _load_rc_dict(rc, "market:moex:levels") if rc is not None else {}
+            br_scan = scan_pdh_pdl_breakouts(br_prices, br_levels)
+            br_tickers = list(dict.fromkeys([it.ticker for it in (br_scan.above_pdh + br_scan.below_pdl + br_scan.near_levels)]))[:3]
+            br_kb = build_signals_quick_keyboard(br_tickers) or build_main_menu_keyboard()
+            if msg_id is not None:
+                edit_message_text(
+                    client, token, chat_id=chat_id, message_id=int(msg_id),
+                    text=format_breakout_radar_html(br_scan),
+                    reply_markup=br_kb,
                 )
             return
         if target == "toptickers":
@@ -1689,6 +1735,34 @@ def run_telegram_listener(
                             f"https://api.telegram.org/bot{token}/sendMessage",
                             sn_payload,
                         )
+                        continue
+
+                    if zero_token_cmd == "/breakouts":
+                        from tinvest_signal_engine.domain.breakout_radar import (
+                            format_breakout_radar_html,
+                            scan_pdh_pdl_breakouts,
+                        )
+                        from tinvest_signal_engine.domain.telegram_callbacks import build_signals_quick_keyboard
+                        from tinvest_signal_engine.services.market_pulse import build_redis_client
+                        from tinvest_signal_engine.services.visual_card_service import _load_dict as _load_rc_dict
+
+                        br_rc = build_redis_client()
+                        br_prices = _load_rc_dict(br_rc, "market:moex:prices") if br_rc is not None else {}
+                        br_levels = _load_rc_dict(br_rc, "market:moex:levels") if br_rc is not None else {}
+                        br_scan = scan_pdh_pdl_breakouts(br_prices, br_levels)
+                        br_tickers = list(dict.fromkeys([it.ticker for it in (br_scan.above_pdh + br_scan.below_pdl + br_scan.near_levels)]))[:3]
+                        br_kb = build_signals_quick_keyboard(br_tickers)
+                        br_payload: dict[str, Any] = {
+                            "chat_id": chat_id,
+                            "text": format_breakout_radar_html(br_scan),
+                            "parse_mode": "HTML",
+                            "disable_web_page_preview": True,
+                            "reply_to_message_id": msg_id,
+                            **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                        }
+                        if br_kb is not None:
+                            br_payload["reply_markup"] = br_kb
+                        send_command_reply(client, f"https://api.telegram.org/bot{token}/sendMessage", br_payload)
                         continue
 
                     if zero_token_cmd == "/toptickers":
