@@ -270,6 +270,12 @@ def test_stage180_sector_leader_and_cross_asset_catchup() -> None:
     )
     assert ca_short is not None and ca_short.signal_type == "cross_asset_catchup_short"
 
+    from tinvest_signal_engine.domain.indicators.moex_relative_value import CROSS_ASSET_CATCHUP_PAIRS
+
+    assert len(CROSS_ASSET_CATCHUP_PAIRS) >= 18
+    assert ("BMF7_SPBFUT", "LKOH_TQBR") in CROSS_ASSET_CATCHUP_PAIRS
+    assert ("NGZ6_SPBFUT", "NVTK_TQBR") in CROSS_ASSET_CATCHUP_PAIRS
+
 
 def test_refresh_moex_caches_proactively_renews_levels_before_ttl_expiry(monkeypatch) -> None:
     import json

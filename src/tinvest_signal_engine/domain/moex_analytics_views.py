@@ -131,7 +131,69 @@ def compute_basis_rows(prices: Mapping[str, Mapping[str, float]]) -> list[BasisR
                     note="контанго" if bps > 0 else "бэквордация",
                 )
             )
+
+    # Quarterly FORTS calendar carry spreads (chronological expiry order)
+    calendar_specs: tuple[tuple[str, str], ...] = (
+        ("USD/RUB (календ. кэри)", "SI"),
+        ("Юань CNY (календ. кэри)", "CR"),
+        ("Индекс IMOEX (календ.)", "MX"),
+        ("Золото ₽ (календ. кэри)", "GL"),
+    )
+    for label, root in calendar_specs:
+        contracts = _sorted_futures_contracts(prices, root)
+        if len(contracts) < 2:
+            continue
+        front_t, front_px = contracts[0]
+        next_t, next_px = contracts[1]
+        if front_px <= 0 or next_px <= 0:
+            continue
+        ratio = next_px / front_px
+        if not (0.8 <= ratio <= 1.25):
+            continue
+        bps = ((next_px - front_px) / front_px) * 10_000.0
+        rows.append(
+            BasisRow(
+                label=label,
+                front_ticker=next_t,
+                front_price=next_px,
+                ref_ticker=front_t,
+                ref_price=front_px,
+                basis_bps=bps,
+                note="контанго · кэри" if bps >= 0 else "бэквордация",
+            )
+        )
     return rows
+
+
+_MONTH_CODE_ORDER: dict[str, int] = {
+    "F": 1, "G": 2, "H": 3, "J": 4, "K": 5, "M": 6,
+    "N": 7, "Q": 8, "U": 9, "V": 10, "X": 11, "Z": 12,
+}
+
+
+def _sorted_futures_contracts(
+    prices: Mapping[str, Mapping[str, float]],
+    root: str,
+) -> list[tuple[str, float]]:
+    """Return active SPBFUT contracts for a 2-letter root sorted by expiry."""
+    rp = root.upper()
+    found: list[tuple[tuple[int, int], str, float]] = []
+    for key, rec in prices.items():
+        ku = key.upper()
+        if "_SPBFUT" not in ku:
+            continue
+        ticker = ku.split("_", 1)[0]
+        if len(ticker) != 4 or not ticker.startswith(rp):
+            continue
+        m_code, y_char = ticker[2], ticker[3]
+        if m_code not in _MONTH_CODE_ORDER or not y_char.isdigit():
+            continue
+        last_px = float((rec or {}).get("last") or 0.0)
+        if last_px <= 0:
+            continue
+        found.append(((int(y_char), _MONTH_CODE_ORDER[m_code]), ticker, last_px))
+    found.sort(key=lambda item: item[0])
+    return [(ticker, px) for _, ticker, px in found]
 
 
 def format_basis_command_html(prices: Mapping[str, Mapping[str, float]]) -> str:

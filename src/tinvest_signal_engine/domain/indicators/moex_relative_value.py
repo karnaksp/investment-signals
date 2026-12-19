@@ -36,10 +36,22 @@ SECTOR_LEADER_PAIRS: tuple[tuple[str, str], ...] = (
 CROSS_ASSET_CATCHUP_PAIRS: tuple[tuple[str, str], ...] = (
     ("GDH7_SPBFUT", "PLZL_TQBR"),
     ("GDZ6_SPBFUT", "PLZL_TQBR"),
+    ("GDH7_SPBFUT", "SELG_TQBR"),
+    ("GDZ6_SPBFUT", "SELG_TQBR"),
+    ("SVH7_SPBFUT", "GMKN_TQBR"),
+    ("SVZ6_SPBFUT", "GMKN_TQBR"),
+    ("BMF7_SPBFUT", "LKOH_TQBR"),
+    ("BMF7_SPBFUT", "ROSN_TQBR"),
+    ("BMF7_SPBFUT", "TATN_TQBR"),
+    ("NGZ6_SPBFUT", "NVTK_TQBR"),
+    ("NGF7_SPBFUT", "NVTK_TQBR"),
+    ("NGZ6_SPBFUT", "GAZP_TQBR"),
     ("SIH7_SPBFUT", "SNGSP_TQBR"),
     ("SIZ6_SPBFUT", "SNGSP_TQBR"),
+    ("SIH7_SPBFUT", "CHMF_TQBR"),
     ("CRH7_SPBFUT", "LKOH_TQBR"),
     ("CRZ6_SPBFUT", "LKOH_TQBR"),
+    ("CRH7_SPBFUT", "ROSN_TQBR"),
 )
 
 

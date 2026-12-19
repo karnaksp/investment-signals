@@ -2775,8 +2775,8 @@ _SHADOW_DETECTOR_LABELS_RU: dict[str, str] = {
     "morning_gap_continuation_short": "Продолжение гэпа (шорт)",
     "sector_leader_follower_lag_long": "Лидер/ведомый сектора (лонг)",
     "sector_leader_follower_lag_short": "Лидер/ведомый сектора (шорт)",
-    "cross_asset_catchup_long": "Догон металлы/FX → акции (лонг)",
-    "cross_asset_catchup_short": "Догон металлы/FX → акции (шорт)",
+    "cross_asset_catchup_long": "Догон FX/металлы (лонг)",
+    "cross_asset_catchup_short": "Догон FX/металлы (шорт)",
 }
 
 

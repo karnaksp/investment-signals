@@ -43,3 +43,24 @@ def test_shadow_command_groups_candidates_and_shadow() -> None:
     assert "evening_thin_dislocation_short" in out
     assert "clearing_trap_rebound_long" in out
     assert "после вашего подтверждения" in out
+
+
+def test_stage184_basis_calendar_carry_chronological_order() -> None:
+    prices = {
+        "SIM7_SPBFUT": {"last": 86500.0},
+        "SIH7_SPBFUT": {"last": 85000.0},
+        "SIZ6_SPBFUT": {"last": 84000.0},
+        "CRM7_SPBFUT": {"last": 12.90},
+        "CRH7_SPBFUT": {"last": 12.60},
+        "MXM7_SPBFUT": {"last": 280000.0},
+        "MXH7_SPBFUT": {"last": 275000.0},
+        "GLM7_SPBFUT": {"last": 10200.0},
+        "GLH7_SPBFUT": {"last": 10400.0},
+    }
+    rows = {r.label: r for r in compute_basis_rows(prices)}
+    si = rows["USD/RUB (календ. кэри)"]
+    assert si.ref_ticker == "SIZ6" and si.front_ticker == "SIH7" and si.basis_bps > 100
+    assert rows["Юань CNY (календ. кэри)"].ref_ticker == "CRH7"
+    assert rows["Индекс IMOEX (календ.)"].basis_bps > 0
+    gl = rows["Золото ₽ (календ. кэри)"]
+    assert gl.basis_bps < 0 and gl.note == "бэквордация"
