@@ -46,7 +46,7 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("pulse", "Пульс рынка и индекс настроения (0-100)"),
     ("news", "Свежие финансовые новости РФ (/news SBER)"),
     ("basis", "Базис вечных и срочных фьючерсов MOEX"),
-    ("curve", "Кривая фьючерсов FORTS: контанго, бэквордация и carry"),
+    ("curve", "Кривая фьючерсов FORTS: контанго, бэквордация и кэри"),
     ("pairs", "Спреды обычка/преф (SBER, TATN, SNGS)"),
     ("alert", "Ценовые и уровневые алерты (/alert SBER > 305)"),
     ("journal", "Дневник закрытых сделок и статистика"),
@@ -64,7 +64,7 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("paper", "Виртуальный портфель 1 000 000 ₽ и рейтинг"),
     ("bet", "Прогноз-дуэль на 30 минут (/bet SBER)"),
     ("whatif", "Симулятор: что если торговать все сигналы"),
-    ("quiz", "Квиз по рынку РФ (76 вопросов)"),
+    ("quiz", "Квиз по рынку РФ (80 вопросов)"),
     ("mood", "Индекс эмоций рынка MOEX (0-100)"),
     ("rating", "Рейтинг участников дуэлей и квиза"),
     ("glossary", "Словарь сигналов и терминов простым языком"),
@@ -207,7 +207,7 @@ def format_shadow_command_html(shadow_rows: Sequence[dict[str, object]]) -> str:
         win = float(row.get("positive_rate_pct") or 0.0)  # type: ignore[arg-type]
         avg_bps = float(row.get("avg_return_bps") or 0.0)  # type: ignore[arg-type]
         status = str(row.get("gate_status") or "SHADOW").upper()
-        line = f"• <code>{name}</code>: n={n}, win={win:.0f}%, avg={_fmt_bps_1(avg_bps)} б.п."
+        line = f"• <code>{name}</code>: n={n}, в плюс {win:.0f}%, ср. {_fmt_bps_1(avg_bps)} б.п."
         if status in {"CANDIDATE", "READY_FOR_REVIEW", "PROMOTE"}:
             ready.append(line)
         elif status in {"REJECTED", "FAIL"}:

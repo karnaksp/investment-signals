@@ -114,9 +114,10 @@ def format_fee_breakdown_html(fb: FeeBreakdown) -> str:
         "",
         f"<b>Чистая прибыль (после комиссии и НДФЛ {fb.ndfl_pct:.0f}%):</b>",
     ]
+    mv_sign = "+" if fb.side == "long" else "-"
     for r in fb.scenarios:
         lines.append(
-            f"• <b>+{r.move_pct:.1f}%</b> (выход <code>{_fmt_px(r.exit_price)}</code>): "
+            f"• <b>{mv_sign}{r.move_pct:.1f}%</b> (выход <code>{_fmt_px(r.exit_price)}</code>): "
             f"чистыми <b>{_fmt_rub(r.net_rub)} ₽</b> (налог {_fmt_rub(r.tax_rub)} ₽)"
         )
     return "\n".join(lines)

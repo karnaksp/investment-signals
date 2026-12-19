@@ -240,7 +240,7 @@ def format_paper_portfolio_html(
     lines = [
         f"<b>🎮 Paper Trading · {html.escape(account.user_name)}</b>",
         f"• Капитал: <b>{eq:,.0f} ₽</b> ({_fmt_pct_2(ret_pct)}) · Свободно: <code>{account.cash_rub:,.0f} ₽</code>".replace(",", " "),
-        f"• Реализовано: <code>{_fmt_signed_rub(account.realized_pnl_rub)}</code> · Сделок: {account.trades_closed} (win {account.wins})",
+        f"• Реализовано: <code>{_fmt_signed_rub(account.realized_pnl_rub)}</code> · Сделок: {account.trades_closed} (в плюс: {account.wins})",
     ]
     if account.positions:
         lines.append("\n<b>Открытые позиции:</b>")

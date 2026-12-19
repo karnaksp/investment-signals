@@ -6213,10 +6213,12 @@ def render_fee_breakdown_png(
         ry_mid = ry_top + row_h // 2
         if i > 0:
             d.line([(76, ry_top), (1004, ry_top)], fill=(241, 245, 249, 255), width=1)
-        mv_s = f"+{float(r.move_pct):.1f}%"
+        mv_s = f"+{float(r.move_pct):.1f}%" if is_long else f"-{float(r.move_pct):.1f}%"
+        mv_bg = (236, 253, 245, 255) if is_long else (254, 242, 242, 255)
+        mv_fg = (*_GREEN_DARK, 255) if is_long else (*_RED_DARK, 255)
         mvw = int(d.textlength(mv_s, font=f_mv)) + 18
-        d.rounded_rectangle([76, ry_mid - 26, 76 + mvw, ry_mid - 2], radius=8, fill=(236, 253, 245, 255))
-        d.text((76 + 9, ry_mid - 22), mv_s, font=f_mv, fill=(*_GREEN_DARK, 255))
+        d.rounded_rectangle([76, ry_mid - 26, 76 + mvw, ry_mid - 2], radius=8, fill=mv_bg)
+        d.text((76 + 9, ry_mid - 22), mv_s, font=f_mv, fill=mv_fg)
         d.text((76 + mvw + 12, ry_mid - 24), f"Выход {_fmt_p(float(r.exit_price))}", font=f_lbl, fill=_INK)
 
         sub_s = f"Грязн. {_fmt_r(float(r.gross_rub))} · Ком. {_fmt_r(float(r.commission_rub))} · НДФЛ {_fmt_r(float(r.tax_rub))}"
