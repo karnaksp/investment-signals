@@ -775,6 +775,8 @@ def _handle_callback_query(
             "movers", "glossary", "portfolio",
             "watch", "journal", "digest",
         }:
+            from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+
             answer_callback_query(client, token, cb_id)
             html_text = _render_zero_token_command(f"/{target}", f"/{target}")
             kb = (
@@ -784,6 +786,12 @@ def _handle_callback_query(
                 if target in {"market", "metals", "rub", "levels", "calendar"}
                 else build_secondary_menu_keyboard()
                 if target in {"portfolio", "watch", "journal"}
+                else build_visual_cross_nav_keyboard([
+                    ("🫀 Пульс", "nav:pulse"),
+                    ("🚀 Пробои", "nav:breakouts"),
+                    ("📰 Новости", "nav:news"),
+                ])
+                if target == "digest"
                 else build_main_menu_keyboard()
             )
             if msg_id is not None:
@@ -812,11 +820,23 @@ def _handle_callback_query(
                 )
             return
         if target == "stress":
-            from tinvest_signal_engine.services.visual_card_service import build_portfolio_stress_html
+            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+            from tinvest_signal_engine.services.visual_card_service import (
+                build_portfolio_stress_card,
+                build_portfolio_stress_html,
+            )
 
             answer_callback_query(client, token, cb_id)
-            st_txt = build_portfolio_stress_html(user_id=str(user.get("id") or user_name), user_name=user_name)
-            if msg_id is not None:
+            uid_cb = str(user.get("id") or user_name)
+            st_card = build_portfolio_stress_card(user_id=uid_cb, user_name=user_name)
+            if st_card is not None:
+                st_png, st_cap, st_kb = st_card
+                send_photo_bytes(
+                    client, token, chat_id=chat_id, png_bytes=st_png, caption=st_cap,
+                    message_thread_id=thread_id, reply_markup=st_kb,
+                )
+            elif msg_id is not None:
+                st_txt = build_portfolio_stress_html(user_id=uid_cb, user_name=user_name)
                 edit_message_text(
                     client, token, chat_id=chat_id, message_id=int(msg_id),
                     text=st_txt, reply_markup=build_secondary_menu_keyboard(),
@@ -1574,9 +1594,10 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/pairs", "/vol", "/shadow", "/health", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap", "/divergence", "/breakouts", "/toptickers", "/exp", "/session", "/stats", "/cbr", "/rr", "/bond", "/tax", "/compound", "/div", "/margin", "/kelly", "/riskcalc", "/fee", "/pnl"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/pairs", "/vol", "/shadow", "/health", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap", "/divergence", "/breakouts", "/toptickers", "/exp", "/session", "/stats", "/cbr", "/rr", "/bond", "/tax", "/compound", "/div", "/margin", "/kelly", "/riskcalc", "/fee", "/pnl", "/avg"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
+                            build_avg_entry_card,
                             build_basis_card,
                             build_bond_yield_card,
                             build_breadth_card,
@@ -2033,6 +2054,34 @@ def run_telegram_listener(
                                     },
                                 )
                                 continue
+                        elif zero_token_cmd == "/avg":
+                            from tinvest_signal_engine.domain.trade_math import format_avg_usage_html
+
+                            av_toks = text.split()[1:]
+                            if len(av_toks) < 4 or len(av_toks) % 2 != 0:
+                                card = None
+                            else:
+                                try:
+                                    av_legs = [
+                                        (float(av_toks[i].replace(",", ".")), float(av_toks[i + 1].replace(",", ".")))
+                                        for i in range(0, len(av_toks), 2)
+                                    ]
+                                    card = build_avg_entry_card(av_legs)
+                                except ValueError:
+                                    card = None
+                            if card is None:
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": format_avg_usage_html(),
+                                        "parse_mode": "HTML",
+                                        "reply_to_message_id": msg_id,
+                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                    },
+                                )
+                                continue
                         elif zero_token_cmd == "/toptickers":
                             tt_toks = text.split()[1:]
                             tt_days = 14
@@ -2201,12 +2250,22 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/stress":
-                        from tinvest_signal_engine.services.visual_card_service import build_portfolio_stress_html
-
-                        st_html = build_portfolio_stress_html(
-                            user_id=str(user.get("id") or user_name),
-                            user_name=user_name,
+                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+                        from tinvest_signal_engine.services.visual_card_service import (
+                            build_portfolio_stress_card,
+                            build_portfolio_stress_html,
                         )
+
+                        uid_st = str(user.get("id") or user_name)
+                        st_card = build_portfolio_stress_card(user_id=uid_st, user_name=user_name)
+                        if st_card is not None:
+                            st_png, st_cap, st_kb = st_card
+                            send_photo_bytes(
+                                client, token, chat_id=chat_id, png_bytes=st_png, caption=st_cap,
+                                reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=st_kb,
+                            )
+                            continue
+                        st_html = build_portfolio_stress_html(user_id=uid_st, user_name=user_name)
                         send_command_reply(
                             client,
                             f"https://api.telegram.org/bot{token}/sendMessage",
@@ -2215,6 +2274,7 @@ def run_telegram_listener(
                                 "text": st_html,
                                 "parse_mode": "HTML",
                                 "disable_web_page_preview": True,
+                                "reply_markup": build_secondary_menu_keyboard(),
                                 "reply_to_message_id": msg_id,
                                 **({"message_thread_id": thread_id} if thread_id is not None else {}),
                             },
@@ -2222,12 +2282,25 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/check":
+                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
-                        from tinvest_signal_engine.services.visual_card_service import build_pretrade_checklist_html
+                        from tinvest_signal_engine.services.visual_card_service import (
+                            build_pretrade_checklist_card,
+                            build_pretrade_checklist_html,
+                        )
 
                         ck_tokens = text.split()[1:]
                         ck_ticker = ck_tokens[0].strip().upper() if ck_tokens else ""
                         ck_side = ck_tokens[1].strip().lower() if len(ck_tokens) >= 2 else "long"
+                        if ck_ticker:
+                            ck_card = build_pretrade_checklist_card(ck_ticker, ck_side)
+                            if ck_card is not None:
+                                ck_png, ck_cap, ck_kb = ck_card
+                                send_photo_bytes(
+                                    client, token, chat_id=chat_id, png_bytes=ck_png, caption=ck_cap,
+                                    reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=ck_kb,
+                                )
+                                continue
                         ck_html, ck_resolved = build_pretrade_checklist_html(ck_ticker, ck_side)
                         ck_payload: dict[str, Any] = {
                             "chat_id": chat_id,
@@ -2692,6 +2765,14 @@ def run_telegram_listener(
                             z_payload["reply_markup"] = build_main_menu_keyboard()
                         elif zero_token_cmd in {"/market", "/metals", "/rub", "/levels", "/calendar"}:
                             z_payload["reply_markup"] = build_compass_nav_keyboard(zero_token_cmd.lstrip("/"))
+                        elif zero_token_cmd == "/digest":
+                            from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+
+                            z_payload["reply_markup"] = build_visual_cross_nav_keyboard([
+                                ("🫀 Пульс", "nav:pulse"),
+                                ("🚀 Пробои", "nav:breakouts"),
+                                ("📰 Новости", "nav:news"),
+                            ])
                         send_command_reply(
                             client,
                             f"https://api.telegram.org/bot{token}/sendMessage",

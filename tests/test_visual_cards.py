@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from tinvest_signal_engine.adapters.visual_cards import (
     render_atr_plan_png,
+    render_avg_entry_png,
     render_basis_card_png,
     render_bond_yield_png,
     render_breadth_card_png,
@@ -30,7 +31,9 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_pairs_card_png,
     render_parity_chart_png,
     render_pivot_levels_png,
+    render_portfolio_stress_png,
     render_position_size_png,
+    render_pretrade_checklist_png,
     render_rr_card_png,
     render_ru_tax_png,
     render_sector_bars_png,
@@ -863,3 +866,88 @@ def test_render_trade_pnl_png() -> None:
     loss = compute_trade_pnl(entry_price=270.0, exit_price=262.0, qty=500, side="long")
     assert loss is not None
     assert render_trade_pnl_png(loss, updated_label="17:20 МСК").startswith(PNG_MAGIC)
+
+
+def test_render_avg_entry_png_and_builder() -> None:
+    from dataclasses import replace
+
+    from tinvest_signal_engine.domain.trade_math import compute_average_entry
+    from tinvest_signal_engine.services.visual_card_service import build_avg_entry_card
+
+    res = compute_average_entry([(270.0, 100.0), (262.0, 150.0), (255.0, 200.0)])
+    assert res is not None
+    assert len(res.legs) == 3
+    png = render_avg_entry_png(res, updated_label="17:25 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+
+    empty_legs = replace(res, legs=())
+    png_empty = render_avg_entry_png(empty_legs, updated_label="17:25 МСК")
+    assert png_empty.startswith(PNG_MAGIC) and len(png_empty) > 8_000
+
+    card = build_avg_entry_card([(270.0, 100.0), (262.0, 150.0)])
+    assert card is not None
+    c_png, c_cap, c_kb = card
+    assert c_png.startswith(PNG_MAGIC) and "Средняя входа" in c_cap and c_kb is not None
+    assert build_avg_entry_card([(270.0, 100.0)]) is None
+
+
+def test_render_pretrade_checklist_png_all_verdicts() -> None:
+    from tinvest_signal_engine.domain.pretrade_checklist import ChecklistGate, PretradeChecklistResult
+
+    ok_res = PretradeChecklistResult(
+        ticker="SBER",
+        side="long",
+        score=6,
+        max_score=6,
+        verdict="✅ Условия благоприятные — можно работать по плану",
+        gates=tuple(ChecklistGate("pass", f"Фильтр {i}", f"Проверка #{i} пройдена") for i in range(1, 7)),
+    )
+    warn_res = PretradeChecklistResult(
+        ticker="YDEX",
+        side="long",
+        score=4,
+        max_score=6,
+        verdict="⚠️ Осторожный вход — снизьте объём и держите жёсткий стоп",
+        gates=(
+            ChecklistGate("pass", "Сессия MOEX", "Основная сессия"),
+            ChecklistGate("warn", "Лимит риска", "Не задан лимит"),
+            ChecklistGate("pass", "Анти-тильт", "Ок"),
+            ChecklistGate("warn", "Концентрация", "Уже 2 поз. в секторе"),
+            ChecklistGate("pass", "Уровни PDH/PDL", "Запас +1.4%"),
+            ChecklistGate("pass", "Новостной фон", "Чисто"),
+        ),
+    )
+    fail_res = PretradeChecklistResult(
+        ticker="GDH7",
+        side="short",
+        score=3,
+        max_score=6,
+        verdict="⛔ Высокий риск ошибки — лучше пропустить или дождаться лучшей фазы",
+        gates=(
+            ChecklistGate("fail", "Сессия MOEX", "Торги закрыты"),
+            ChecklistGate("pass", "Лимит риска", "10 000 ₽"),
+            ChecklistGate("fail", "Анти-тильт", "Серия убытков в /journal"),
+            ChecklistGate("pass", "Концентрация", "Ок"),
+            ChecklistGate("warn", "Уровни PDH/PDL", "Впритык к PDL"),
+            ChecklistGate("pass", "Новостной фон", "Чисто"),
+        ),
+    )
+    for r in (ok_res, warn_res, fail_res):
+        png = render_pretrade_checklist_png(r, last_price=275.4, updated_label="17:25 МСК")
+        assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+
+
+def test_render_portfolio_stress_png() -> None:
+    from tinvest_signal_engine.domain.portfolio_stress import StressPositionInput, compute_portfolio_stress
+
+    rep = compute_portfolio_stress(
+        [
+            StressPositionInput("SBER", "long", 300_000.0, "Финансы"),
+            StressPositionInput("YDEX", "long", 200_000.0, "IT и ритейл"),
+            StressPositionInput("GAZP", "short", 120_000.0, "Нефтегаз"),
+        ],
+        source_label="Paper-портфель",
+    )
+    assert rep is not None
+    png = render_portfolio_stress_png(rep, updated_label="17:25 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 8_000

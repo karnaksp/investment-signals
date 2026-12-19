@@ -5985,3 +5985,432 @@ def render_trade_pnl_png(
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
+
+
+def render_avg_entry_png(
+    res: object,
+    *,
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech position averaging PNG (/avg)."""
+    from PIL import Image, ImageDraw
+
+    def _fmt_p(val: float) -> str:
+        if abs(val) >= 1000:
+            return f"{val:,.1f}".replace(",", " ")
+        if abs(val) >= 10:
+            return f"{val:.2f}"
+        return f"{val:.4f}"
+
+    def _fmt_r(val: float) -> str:
+        return f"{val:,.0f} ₽".replace(",", " ")
+
+    def _fmt_q(val: float) -> str:
+        return f"{val:,.2f}".replace(",", " ") if val % 1 else f"{int(val):,}".replace(",", " ")
+
+    legs_count = int(getattr(res, "legs_count", 0))
+    total_qty = float(getattr(res, "total_qty", 0.0))
+    total_cost = float(getattr(res, "total_cost_rub", 0.0))
+    avg_px = float(getattr(res, "avg_price", 0.0))
+    breakeven = float(getattr(res, "breakeven_long", 0.0))
+    delta_pct = float(getattr(res, "delta_vs_first_pct", 0.0))
+    legs = tuple(getattr(res, "legs", ()) or ())[:6]
+    first_px = float(legs[0][0]) if legs else (avg_px / (1.0 + delta_pct / 100.0) if (1.0 + delta_pct / 100.0) != 0 else avg_px)
+
+    w, h = 1080, 760
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(16, bold=True)
+    f_sub = _load_font(18)
+    f_sec = _load_font(18, bold=True)
+    f_box_l = _load_font(14)
+    f_box_v = _load_font(26, bold=True)
+    f_box_s = _load_font(13)
+    f_arrow = _load_font(24, bold=True)
+    f_lbl = _load_font(17, bold=True)
+    f_meta = _load_font(15)
+    f_val = _load_font(17, bold=True)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(26, bold=True)
+    f_kpi_sub = _load_font(15)
+
+    draw.text((40, 28), "Калькулятор усреднения", font=f_title, fill=_INK)
+    is_lower = delta_pct <= 0.0
+    pill_txt = f"{legs_count} {_ru_plural(legs_count, 'набор', 'набора', 'наборов')}"
+    p_bg = (236, 253, 245, 255) if is_lower else (255, 251, 235, 255)
+    p_fg = (*_GREEN_DARK, 255) if is_lower else (180, 83, 9, 255)
+    pw = draw.textlength(pill_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=p_bg)
+    draw.text((px0 + 14, 39), pill_txt, font=f_pill, fill=p_fg)
+    if updated_label:
+        uw = draw.textlength(updated_label, font=f_box_s)
+        draw.text((px1 - uw, 74), updated_label, font=f_box_s, fill=_SUBTLE)
+
+    draw.text(
+        (40, 76),
+        "Средняя цена позиции и безубыток MOEX (+0.08% круг)",
+        font=f_sub,
+        fill=_MUTED,
+    )
+
+    # Top Price Flow Card (y=114..268)
+    _draw_shadow_card(img, (40, 114, 1040, 268), radius=24)
+    d = ImageDraw.Draw(img)
+    box_w, box_gap = 286, 41
+    by0, by1 = 140, 242
+    avg_bg = (236, 253, 245, 255) if is_lower else (255, 251, 235, 255)
+    avg_fg = (*_GREEN_DARK, 255) if is_lower else (180, 83, 9, 255)
+    boxes = (
+        ("Первая покупка", f"{_fmt_p(first_px)} ₽", "Стартовая цена входа", (248, 250, 252, 255), _INK),
+        ("Средняя входа", f"{_fmt_p(avg_px)} ₽", f"{delta_pct:+.2f}% к 1-й покупке", avg_bg, avg_fg),
+        ("Безубыток (лонг)", f"{_fmt_p(breakeven)} ₽", "+0.08% комиссия кругом", (239, 246, 255, 255), (29, 78, 216, 255)),
+    )
+    for i, (bl, bv, bs, bbg, bfg) in enumerate(boxes):
+        bx = 70 + i * (box_w + box_gap)
+        d.rounded_rectangle([bx, by0, bx + box_w, by1], radius=16, fill=bbg, outline=(226, 232, 240, 255), width=1)
+        d.text((bx + 20, by0 + 14), bl, font=f_box_l, fill=_MUTED)
+        d.text((bx + 20, by0 + 38), _clamp_text(d, bv, f_box_v, box_w - 40), font=f_box_v, fill=bfg)
+        d.text((bx + 20, by0 + 73), _clamp_text(d, bs, f_box_s, box_w - 40), font=f_box_s, fill=_SUBTLE)
+        if i < 2:
+            d.text((bx + box_w + 11, by0 + 36), "→", font=f_arrow, fill=_SUBTLE)
+
+    # Middle Leg Breakdown Card (y=286..598)
+    cy0, cy1 = 286, 598
+    _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
+    d = ImageDraw.Draw(img)
+    d.text((72, cy0 + 22), "Структура докупок по объёму", font=f_sec, fill=_INK)
+    right_hdr = "Доля и сумма"
+    rhw = d.textlength(right_hdr, font=f_box_s)
+    d.text((1004 - rhw, cy0 + 26), right_hdr, font=f_box_s, fill=_SUBTLE)
+
+    if not legs:
+        msg = f"Итого наборов: {legs_count} · Общая сумма: {_fmt_r(total_cost)}"
+        mw = d.textlength(msg, font=f_sub)
+        d.text(((w - mw) / 2, (cy0 + cy1) / 2), msg, font=f_sub, fill=_MUTED)
+    else:
+        body_y0 = cy0 + 58
+        body_h = cy1 - body_y0 - 20
+        n_rows = len(legs)
+        row_h = min(58, max(38, body_h // max(1, n_rows)))
+        bar_x0, bar_x1 = 440, 780
+        bar_w = bar_x1 - bar_x0
+        max_leg_cost = max([1.0, *(float(p) * float(q) for p, q in legs)])
+        for i, (lp, lq) in enumerate(legs):
+            lp_f, lq_f = float(lp), float(lq)
+            l_cost = lp_f * lq_f
+            share_pct = (l_cost / total_cost * 100.0) if total_cost > 0 else 0.0
+            ry = body_y0 + i * row_h
+            ry_mid = ry + row_h // 2
+            if i > 0:
+                d.line([(72, ry), (1004, ry)], fill=(241, 245, 249, 255), width=1)
+            d.text((72, ry_mid - 10), f"Набор #{i + 1}", font=f_lbl, fill=_INK)
+            pq_txt = f"{_fmt_p(lp_f)} × {_fmt_q(lq_f)} шт."
+            d.text((196, ry_mid - 9), _clamp_text(d, pq_txt, f_meta, 228), font=f_meta, fill=_MUTED)
+
+            d.rounded_rectangle([bar_x0, ry_mid - 9, bar_x1, ry_mid + 9], radius=6, fill=(226, 232, 240, 255))
+            fill_w = max(10, int((l_cost / max_leg_cost) * bar_w))
+            bar_col = (37, 99, 235, 255) if i == 0 else ((16, 185, 129, 255) if lp_f <= avg_px else (245, 158, 11, 255))
+            d.rounded_rectangle([bar_x0, ry_mid - 9, bar_x0 + fill_w, ry_mid + 9], radius=6, fill=bar_col)
+
+            val_txt = f"{share_pct:.0f}% · {_fmt_r(l_cost)}"
+            vw = d.textlength(val_txt, font=f_val)
+            d.text((1004 - vw, ry_mid - 10), val_txt, font=f_val, fill=_INK)
+
+    # Bottom 2 KPI Cards (y=616..730)
+    ky0, ky1 = 616, 730
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    kpis = (
+        (
+            "Средняя цена / Безубыток",
+            f"{_fmt_p(avg_px)} ₽",
+            f"Безубыток лонг: {_fmt_p(breakeven)} ₽ ({delta_pct:+.2f}%)",
+            avg_fg,
+        ),
+        (
+            "Общий объём позиции",
+            _fmt_r(total_cost),
+            f"{_fmt_q(total_qty)} шт. · {legs_count} {_ru_plural(legs_count, 'набор', 'набора', 'наборов')}",
+            (29, 78, 216, 255),
+        ),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)
+
+
+def render_pretrade_checklist_png(
+    res: object,
+    *,
+    last_price: float = 0.0,
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech 6-gate pre-trade discipline checklist PNG (/check)."""
+    from PIL import Image, ImageDraw
+
+    ticker = str(getattr(res, "ticker", "")).upper()
+    side_ru = "ЛОНГ" if str(getattr(res, "side", "long")) == "long" else "ШОРТ"
+    score = int(getattr(res, "score", 0))
+    max_score = max(1, int(getattr(res, "max_score", 6)))
+    gates = tuple(getattr(res, "gates", ()) or ())
+    verdict_raw = str(getattr(res, "verdict", "") or "").lstrip("✅⚠️⛔ \t").strip()
+
+    n_pass = sum(1 for g in gates if str(getattr(g, "status", "")) == "pass")
+    n_warn = sum(1 for g in gates if str(getattr(g, "status", "")) == "warn")
+    n_fail = sum(1 for g in gates if str(getattr(g, "status", "")) == "fail")
+    has_fail = n_fail > 0
+
+    if not has_fail and score >= 5:
+        ov_bg, ov_fg, ov_accent = (236, 253, 245, 255), (*_GREEN_DARK, 255), (16, 185, 129, 255)
+    elif not has_fail and score >= 3:
+        ov_bg, ov_fg, ov_accent = (255, 251, 235, 255), (180, 83, 9, 255), (245, 158, 11, 255)
+    else:
+        ov_bg, ov_fg, ov_accent = (254, 242, 242, 255), (*_RED_DARK, 255), (239, 68, 68, 255)
+
+    w, h = 1080, 800
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_status = _load_font(14, bold=True)
+    f_sub = _load_font(18)
+    f_lbl_b = _load_font(19, bold=True)
+    f_det = _load_font(16)
+    f_kpi_lbl = _load_font(17, bold=True)
+    f_verdict = _load_font(21, bold=True)
+    f_time = _load_font(13)
+
+    draw.text((40, 28), f"Чек-лист · {ticker} ({side_ru})", font=f_title, fill=_INK)
+    score_txt = f"{score} / {max_score}"
+    pw = draw.textlength(score_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 32
+    draw.rounded_rectangle([px0, 30, px1, 68], radius=14, fill=ov_bg)
+    draw.text((px0 + 16, 38), score_txt, font=f_pill, fill=ov_fg)
+    if updated_label:
+        uw = draw.textlength(updated_label, font=f_time)
+        draw.text((px1 - uw, 76), updated_label, font=f_time, fill=_SUBTLE)
+
+    sub_parts = []
+    if last_price > 0:
+        px_s = f"{last_price:,.2f}".replace(",", " ") if last_price >= 10 else f"{last_price:.4f}"
+        sub_parts.append(f"Цена {px_s}")
+    sub_parts.append("6 фильтров дисциплины перед входом")
+    draw.text((40, 78), " · ".join(sub_parts), font=f_sub, fill=_MUTED)
+
+    # Main 6-gate scorecard card (y=116..618)
+    cy0, cy1 = 116, 618
+    _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
+    d = ImageDraw.Draw(img)
+
+    row_h = (cy1 - cy0 - 28) // max(1, len(gates))
+    status_styles = {
+        "pass": ("OK", (236, 253, 245, 255), (*_GREEN_DARK, 255)),
+        "warn": ("РИСК", (255, 251, 235, 255), (180, 83, 9, 255)),
+        "fail": ("СТОП", (254, 242, 242, 255), (*_RED_DARK, 255)),
+    }
+    for i, g in enumerate(gates):
+        ry = cy0 + 14 + i * row_h
+        ry_mid = ry + row_h // 2
+        if i > 0:
+            d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
+        st_lbl, st_bg, st_fg = status_styles.get(str(getattr(g, "status", "warn")), ("РИСК", (255, 251, 235, 255), (180, 83, 9, 255)))
+        d.rounded_rectangle([68, ry_mid - 17, 164, ry_mid + 17], radius=10, fill=st_bg)
+        sw = d.textlength(st_lbl, font=f_status)
+        d.text((68 + (96 - sw) / 2, ry_mid - 9), st_lbl, font=f_status, fill=st_fg)
+
+        g_title = str(getattr(g, "title", ""))
+        g_detail = str(getattr(g, "detail", ""))
+        d.text((184, ry_mid - 23), _clamp_text(d, g_title, f_lbl_b, 824), font=f_lbl_b, fill=_INK)
+        d.text((184, ry_mid + 5), _clamp_text(d, g_detail, f_det, 824), font=f_det, fill=(71, 85, 105, 255))
+
+    # Bottom Verdict Card (y=636..766) with tinted alpha_composite fill + left accent bar
+    vy0, vy1 = 636, 766
+    _draw_shadow_card(img, (40, vy0, 1040, vy1), radius=24)
+    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    od.rounded_rectangle([40, vy0, 1040, vy1], radius=24, fill=(ov_bg[0], ov_bg[1], ov_bg[2], 215))
+    od.rounded_rectangle([40, vy0, 50, vy1], radius=6, fill=ov_accent)
+    img.alpha_composite(overlay)
+    d = ImageDraw.Draw(img)
+
+    d.text((76, vy0 + 22), "Вердикт", font=f_kpi_lbl, fill=ov_fg)
+    cnt_txt = f"{n_pass} OK · {n_warn} риск · {n_fail} стоп"
+    cw = d.textlength(cnt_txt, font=f_status)
+    d.rounded_rectangle([1010 - int(cw) - 24, vy0 + 18, 1010, vy0 + 48], radius=10, fill=(255, 255, 255, 220))
+    d.text((1010 - int(cw) - 12, vy0 + 25), cnt_txt, font=f_status, fill=_INK)
+
+    max_vw = 930
+    if d.textlength(verdict_raw, font=f_verdict) <= max_vw:
+        d.text((76, vy0 + 62), verdict_raw, font=f_verdict, fill=_INK)
+    else:
+        words = verdict_raw.split()
+        line1, line2 = "", ""
+        for wd in words:
+            cand = f"{line1} {wd}".strip()
+            if d.textlength(cand, font=f_verdict) <= max_vw and not line2:
+                line1 = cand
+            else:
+                line2 = f"{line2} {wd}".strip()
+        d.text((76, vy0 + 54), line1, font=f_verdict, fill=_INK)
+        d.text((76, vy0 + 84), _clamp_text(d, line2, f_verdict, max_vw), font=f_verdict, fill=_INK)
+
+    return _to_png_bytes(img)
+
+
+def render_portfolio_stress_png(
+    report: object,
+    *,
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech MOEX portfolio shock stress-test PNG (/stress)."""
+    from PIL import Image, ImageDraw
+
+    def _fmt_r(val: float) -> str:
+        return f"{val:,.0f} ₽".replace(",", " ")
+
+    def _fmt_rs(val: float) -> str:
+        sign = "+" if val >= 0 else "-"
+        return f"{sign}{abs(val):,.0f} ₽".replace(",", " ")
+
+    source_lbl = str(getattr(report, "source_label", "Портфель"))
+    total_exp = float(getattr(report, "total_exposure_rub", 0.0))
+    long_exp = float(getattr(report, "long_exposure_rub", 0.0))
+    short_exp = float(getattr(report, "short_exposure_rub", 0.0))
+    top_ticker = str(getattr(report, "top_risk_ticker", "—"))
+    top_share = float(getattr(report, "top_risk_share_pct", 0.0))
+    scenarios = sorted(
+        tuple(getattr(report, "scenarios", ()) or ()),
+        key=lambda s: float(getattr(s, "shock_pct", 0.0)),
+    )
+
+    w, h = 1080, 760
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(15, bold=True)
+    f_sub = _load_font(18)
+    f_sec = _load_font(18, bold=True)
+    f_kpi_lbl = _load_font(15)
+    f_kpi_val = _load_font(23, bold=True)
+    f_kpi_sub = _load_font(14)
+    f_shock = _load_font(17, bold=True)
+    f_val = _load_font(19, bold=True)
+    f_pct = _load_font(14)
+    f_time = _load_font(13)
+
+    draw.text((40, 28), "Стресс-тест портфеля MOEX", font=f_title, fill=_INK)
+    pw = draw.textlength(source_lbl, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(239, 246, 255, 255))
+    draw.text((px0 + 14, 40), source_lbl, font=f_pill, fill=(29, 78, 216, 255))
+    if updated_label:
+        uw = draw.textlength(updated_label, font=f_time)
+        draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
+
+    draw.text(
+        (40, 76),
+        "Шок-сценарии индекса IMOEX с учётом беты секторов",
+        font=f_sub,
+        fill=_MUTED,
+    )
+
+    # Top 3 KPI mini-cards (y=114..228)
+    ky0, ky1 = 114, 228
+    gap = 18
+    kw = (w - 80 - gap * 2) // 3
+    kpis = (
+        ("Общая экспозиция", _fmt_r(total_exp), "Суммарный объём позиций", _INK),
+        ("Баланс Лонг / Шорт", f"{_fmt_r(long_exp)[:-2]} / {_fmt_r(short_exp)[:-2]}", "Экспозиция в ₽", (29, 78, 216, 255)),
+        ("Главный риск", top_ticker, f"{top_share:.0f}% объёма портфеля", (180, 83, 9, 255)),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 22, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 22, ky0 + 46), _clamp_text(d, kval, f_kpi_val, kw - 44), font=f_kpi_val, fill=vcol)
+        d.text((kx + 22, ky0 + 84), _clamp_text(d, ksub, f_kpi_sub, kw - 44), font=f_kpi_sub, fill=_SUBTLE)
+
+    # Middle Diverging Shock Chart Card (y=248..598)
+    cy0, cy1 = 248, 598
+    _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
+    d = ImageDraw.Draw(img)
+    d.text((72, cy0 + 22), "Влияние шока индекса MOEX на капитал", font=f_sec, fill=_INK)
+    beta_note = "Секторная бета 0.95x–1.30x"
+    bnw = d.textlength(beta_note, font=f_kpi_sub)
+    d.text((1008 - bnw, cy0 + 26), beta_note, font=f_kpi_sub, fill=_SUBTLE)
+
+    x_zero = 520
+    neg_max_w = 276  # 240..516
+    pos_max_w = 224  # 524..748
+    bar_top = cy0 + 74
+    bar_bot = cy1 - 24
+    max_abs = max([1.0, *(abs(float(getattr(s, "pnl_rub", 0.0))) for s in scenarios)])
+
+    d.line([(x_zero, bar_top - 10), (x_zero, bar_bot)], fill=(203, 213, 225, 255), width=2)
+    z_lbl = "0 ₽"
+    zw = d.textlength(z_lbl, font=f_time)
+    d.text((x_zero - zw / 2, bar_top - 28), z_lbl, font=f_time, fill=_SUBTLE)
+
+    n_sc = max(1, len(scenarios))
+    row_h = (bar_bot - bar_top) // n_sc
+    for i, s in enumerate(scenarios):
+        sh_pct = float(getattr(s, "shock_pct", 0.0))
+        pnl_r = float(getattr(s, "pnl_rub", 0.0))
+        pnl_p = float(getattr(s, "pnl_pct", 0.0))
+        ry = bar_top + i * row_h
+        ry_mid = ry + row_h // 2
+        if i > 0:
+            d.line([(72, ry), (1008, ry)], fill=(241, 245, 249, 255), width=1)
+
+        sh_bg = (236, 253, 245, 255) if sh_pct >= 0 else (254, 242, 242, 255)
+        sh_fg = (*_GREEN_DARK, 255) if sh_pct >= 0 else (*_RED_DARK, 255)
+        sh_txt = f"MOEX {sh_pct:+.0f}%"
+        d.rounded_rectangle([72, ry_mid - 19, 216, ry_mid + 19], radius=12, fill=sh_bg)
+        sw = d.textlength(sh_txt, font=f_shock)
+        d.text((72 + (144 - sw) / 2, ry_mid - 10), sh_txt, font=f_shock, fill=sh_fg)
+
+        if pnl_r >= 0:
+            bw = max(8, int((abs(pnl_r) / max_abs) * pos_max_w))
+            d.rounded_rectangle([x_zero + 4, ry_mid - 14, x_zero + 4 + bw, ry_mid + 14], radius=7, fill=(16, 185, 129, 255))
+            v_col = (*_GREEN_DARK, 255)
+        else:
+            bw = max(8, int((abs(pnl_r) / max_abs) * neg_max_w))
+            d.rounded_rectangle([x_zero - 4 - bw, ry_mid - 14, x_zero - 4, ry_mid + 14], radius=7, fill=(239, 68, 68, 255))
+            v_col = (*_RED_DARK, 255)
+
+        r_txt = _fmt_rs(pnl_r)
+        p_txt = f"({pnl_p:+.2f}%)"
+        rw = d.textlength(r_txt, font=f_val)
+        pw_r = d.textlength(p_txt, font=f_pct)
+        d.text((1008 - rw, ry_mid - 19), r_txt, font=f_val, fill=v_col)
+        d.text((1008 - pw_r, ry_mid + 5), p_txt, font=f_pct, fill=_SUBTLE)
+
+    # Bottom Risk Takeaway Card (y=616..728)
+    ty0, ty1 = 616, 728
+    _draw_shadow_card(img, (40, ty0, 1040, ty1), radius=24)
+    d = ImageDraw.Draw(img)
+    d.line([(540, ty0 + 22), (540, ty1 - 22)], fill=(226, 232, 240, 255), width=1)
+    if scenarios:
+        worst = min(scenarios, key=lambda s: float(getattr(s, "pnl_rub", 0.0)))
+        best = max(scenarios, key=lambda s: float(getattr(s, "pnl_rub", 0.0)))
+        d.text((74, ty0 + 20), f"Худший сценарий (MOEX {float(worst.shock_pct):+.0f}%)", font=f_kpi_lbl, fill=_MUTED)
+        d.text((74, ty0 + 50), f"{_fmt_rs(float(worst.pnl_rub))}  ({float(worst.pnl_pct):+.2f}%)", font=f_kpi_val, fill=(*_RED_DARK, 255))
+        d.text((574, ty0 + 20), f"Лучший сценарий (MOEX {float(best.shock_pct):+.0f}%)", font=f_kpi_lbl, fill=_MUTED)
+        d.text((574, ty0 + 50), f"{_fmt_rs(float(best.pnl_rub))}  ({float(best.pnl_pct):+.2f}%)", font=f_kpi_val, fill=(*_GREEN_DARK, 255))
+
+    return _to_png_bytes(img)

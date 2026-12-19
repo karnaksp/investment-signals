@@ -17,6 +17,7 @@ class AverageEntryResult:
     avg_price: float
     breakeven_long: float
     delta_vs_first_pct: float
+    legs: tuple[tuple[float, float], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +74,7 @@ def compute_average_entry(legs: Sequence[tuple[float, float]]) -> AverageEntryRe
         avg_price=avg_px,
         breakeven_long=breakeven,
         delta_vs_first_pct=delta_pct,
+        legs=tuple(valid),
     )
 
 

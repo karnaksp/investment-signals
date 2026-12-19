@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -990,24 +991,26 @@ def fetch_signal_type_stats(*, days: int = 7):
         return []
 
 
-def build_pretrade_checklist_html(ticker: str, side: str = "long") -> tuple[str, str | None]:
-    """Assemble live 6-gate automated pre-trade discipline checklist (/check <TICKER> [long|short])."""
+def _evaluate_pretrade_checklist(
+    ticker: str,
+    side: str = "long",
+) -> tuple[Any | None, str | None, str | None, float]:
+    """Assemble live 6-gate automated pre-trade discipline checklist data."""
     from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
     from tinvest_signal_engine.domain.chart_models import SECTOR_MAP
     from tinvest_signal_engine.domain.moex_schedule import compute_moex_session_clock
     from tinvest_signal_engine.domain.pretrade_checklist import (
         evaluate_pretrade_checklist,
         format_check_usage_html,
-        format_pretrade_checklist_html,
     )
     from tinvest_signal_engine.domain.trade_journal import detect_anti_tilt_warning
 
     clean = (ticker or "").upper().split("_")[0].strip()
     if not clean:
-        return format_check_usage_html(), None
+        return None, None, format_check_usage_html(), 0.0
     rc = build_redis_client()
     if rc is None:
-        return "Redis временно недоступен.", None
+        return None, None, "Redis временно недоступен.", 0.0
     prices = _load_dict(rc, "market:moex:prices")
     levels = _load_dict(rc, "market:moex:levels")
     matched = next(
@@ -1015,13 +1018,13 @@ def build_pretrade_checklist_html(ticker: str, side: str = "long") -> tuple[str,
         "",
     )
     if not matched:
-        return f"Не найдена актуальная цена для <code>{clean}</code>.", None
+        return None, None, f"Не найдена актуальная цена для <code>{clean}</code>.", 0.0
     resolved = matched.split("_")[0]
     p_rec = prices.get(matched) or {}
     l_rec = levels.get(matched) or {}
     last_px = float(p_rec.get("last") or 0.0)
     if last_px <= 0:
-        return f"Не найдена актуальная цена для <code>{resolved}</code>.", None
+        return None, None, f"Не найдена актуальная цена для <code>{resolved}</code>.", 0.0
 
     cls = matched.split("_")[1] if "_" in matched else ""
     sector = "Фьючерсы" if cls == "SPBFUT" else SECTOR_MAP.get(resolved, "IT и ритейл")
@@ -1048,7 +1051,39 @@ def build_pretrade_checklist_html(ticker: str, side: str = "long") -> tuple[str,
         anti_tilt_warning=warn,
         recent_news=tuple(news_items),
     )
+    return res, resolved, None, last_px
+
+
+def build_pretrade_checklist_html(ticker: str, side: str = "long") -> tuple[str, str | None]:
+    """Assemble live 6-gate automated pre-trade discipline checklist HTML (/check <TICKER> [long|short])."""
+    from tinvest_signal_engine.domain.pretrade_checklist import format_pretrade_checklist_html
+
+    res, resolved, err_html, _ = _evaluate_pretrade_checklist(ticker, side)
+    if res is None:
+        return err_html or "Данные недоступны.", None
     return format_pretrade_checklist_html(res), resolved
+
+
+def build_pretrade_checklist_card(
+    ticker: str,
+    side: str = "long",
+) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech 6-gate pre-trade checklist PNG card (/check <TICKER> [long|short])."""
+    from tinvest_signal_engine.adapters.visual_cards import render_pretrade_checklist_png
+    from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
+
+    res, resolved, _err, last_px = _evaluate_pretrade_checklist(ticker, side)
+    if res is None or not resolved:
+        return None
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_pretrade_checklist_png(res, last_price=last_px, updated_label=now_msk)
+    side_ru = "ЛОНГ" if res.side == "long" else "ШОРТ"
+    caption = (
+        f"🛡 <b>Чек-лист · {res.ticker} ({side_ru})</b> · {res.score}/{res.max_score}\n"
+        f"{res.verdict}"
+    )
+    kb = build_signal_action_keyboard(resolved, res.side)
+    return png, caption, kb
 
 
 def build_movers_chart_card() -> tuple[bytes, str, dict[str, object] | None] | None:
@@ -1208,19 +1243,22 @@ def build_parity_chart_card() -> tuple[bytes, str, dict[str, object] | None] | N
     return png, caption, kb
 
 
-def build_portfolio_stress_html(*, user_id: str, user_name: str) -> str:
-    """Build /stress MOEX shock simulation from /pos or /paper open positions."""
+def _compute_portfolio_stress_for_user(
+    *,
+    user_id: str,
+    user_name: str,
+) -> tuple[Any | None, str | None]:
+    """Compute MOEX shock simulation report from /pos or /paper open positions."""
     from tinvest_signal_engine.adapters.redis_paper_trading import RedisPaperTradingStore
     from tinvest_signal_engine.domain.chart_models import SECTOR_MAP
     from tinvest_signal_engine.domain.portfolio_stress import (
         StressPositionInput,
         compute_portfolio_stress,
-        format_portfolio_stress_html,
     )
 
     rc = build_redis_client()
     if rc is None:
-        return "Redis временно недоступен."
+        return None, "Redis временно недоступен."
     prices = _load_dict(rc, "market:moex:prices")
     profile = RedisTraderProfileStore(rc).load()
     inputs: list[StressPositionInput] = []
@@ -1242,7 +1280,45 @@ def build_portfolio_stress_html(*, user_id: str, user_name: str) -> str:
                 sec = SECTOR_MAP.get(p.ticker, "Фьючерсы" if len(p.ticker) == 4 else "IT и ритейл")
                 inputs.append(StressPositionInput(ticker=p.ticker, side=p.side, notional_rub=val, sector=sec))
 
-    return format_portfolio_stress_html(compute_portfolio_stress(inputs, source_label=source_label))
+    return compute_portfolio_stress(inputs, source_label=source_label), None
+
+
+def build_portfolio_stress_html(*, user_id: str, user_name: str) -> str:
+    """Build /stress MOEX shock simulation HTML from /pos or /paper open positions."""
+    from tinvest_signal_engine.domain.portfolio_stress import format_portfolio_stress_html
+
+    report, err = _compute_portfolio_stress_for_user(user_id=user_id, user_name=user_name)
+    if err:
+        return err
+    return format_portfolio_stress_html(report)
+
+
+def build_portfolio_stress_card(
+    *,
+    user_id: str,
+    user_name: str,
+) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech MOEX portfolio stress-test PNG card (/stress)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_portfolio_stress_png
+    from tinvest_signal_engine.domain.portfolio_stress import _fmt_rub
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+
+    report, err = _compute_portfolio_stress_for_user(user_id=user_id, user_name=user_name)
+    if err or report is None:
+        return None
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_portfolio_stress_png(report, updated_label=now_msk)
+    caption = (
+        f"🧪 <b>Стресс-тест · {report.source_label}</b> · "
+        f"экспозиция: <b>{_fmt_rub(report.total_exposure_rub)} ₽</b> · "
+        f"главный риск: <b>{report.top_risk_ticker}</b> ({report.top_risk_share_pct:.0f}%)"
+    )
+    kb = build_visual_cross_nav_keyboard([
+        ("💼 Портфель", "nav:portfolio"),
+        ("🫀 Пульс", "nav:pulse"),
+        ("☰ Меню", "nav:menu"),
+    ])
+    return png, caption, kb
 
 
 def build_calendar_card() -> tuple[bytes, str, dict[str, object] | None] | None:
@@ -2922,6 +2998,32 @@ def build_trade_pnl_card(
     kb = build_visual_cross_nav_keyboard([
         ("📒 Дневник", "nav:journal"),
         ("💼 Портфель", "nav:portfolio"),
+        ("☰ Меню", "nav:menu"),
+    ])
+    return png, caption, kb
+
+
+def build_avg_entry_card(
+    legs: Sequence[tuple[float, float]],
+) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech position averaging PNG card for /avg."""
+    from tinvest_signal_engine.adapters.visual_cards import render_avg_entry_png
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.trade_math import _fmt_px, _fmt_rub, compute_average_entry
+
+    res = compute_average_entry(legs)
+    if res is None:
+        return None
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_avg_entry_png(res, updated_label=now_msk)
+    caption = (
+        f"⚖️ <b>Средняя входа:</b> <code>{_fmt_px(res.avg_price)}</code> ({res.delta_vs_first_pct:+.2f}% к 1-й) · "
+        f"безубыток: <code>{_fmt_px(res.breakeven_long)}</code> · "
+        f"объём: <b>{_fmt_rub(res.total_cost_rub)} ₽</b>"
+    )
+    kb = build_visual_cross_nav_keyboard([
+        ("💼 Портфель", "nav:portfolio"),
+        ("🧪 Стресс", "nav:stress"),
         ("☰ Меню", "nav:menu"),
     ])
     return png, caption, kb
