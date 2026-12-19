@@ -3874,7 +3874,7 @@ def render_signal_stats_png(
         mw = draw.textlength(msg, font=f_empty)
         draw.text(((cx0 + cx1 - mw) / 2, (div_y + cy1) / 2 - 12), msg, font=f_empty, fill=_MUTED)
     else:
-        track_x0, track_x1 = 420, 756
+        track_x0, track_x1 = 468, 756
         track_w = track_x1 - track_x0
         x_50 = (track_x0 + track_x1) // 2
         bar_h = 22
@@ -3893,12 +3893,12 @@ def render_signal_stats_png(
                 draw.line([(cx0 + 28, ry_top), (cx1 - 28, ry_top)], fill=(241, 245, 249, 255), width=1)
 
             lbl_ru = signal_type_label_ru(str(row.signal_type))
-            draw.text((cx0 + 28, ry_mid - 21), _clamp_text(draw, lbl_ru, f_lbl, 344.0), font=f_lbl, fill=_INK)
+            draw.text((cx0 + 28, ry_mid - 21), _clamp_text(draw, lbl_ru, f_lbl, 386.0), font=f_lbl, fill=_INK)
             sub_txt = (
                 f"n={int(row.count)} · в плюс {int(row.positive_count)}/{int(row.count)} · "
                 f"лучший: {row.best_ticker} {float(row.best_return_pct):+.2f}%"
             )
-            draw.text((cx0 + 28, ry_mid + 5), _clamp_text(draw, sub_txt, f_cnt, 344.0), font=f_cnt, fill=_SUBTLE)
+            draw.text((cx0 + 28, ry_mid + 5), _clamp_text(draw, sub_txt, f_cnt, 386.0), font=f_cnt, fill=_SUBTLE)
 
             draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(241, 245, 249, 255))
             win = max(0.0, min(100.0, float(row.win_rate_pct)))
