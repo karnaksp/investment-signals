@@ -78,23 +78,13 @@ def _fetch_intraday_series_batch(
     if len(ordered) == 1:
         t = ordered[0]
         return {t: adapter.fetch_intraday_series(t, hours=hours, bucket_minutes=bucket_minutes, limit=limit)}
-    from concurrent.futures import ThreadPoolExecutor
-
-    results: dict[str, tuple[str, list[dict[str, object]]]] = {}
-    with ThreadPoolExecutor(max_workers=min(4, len(ordered))) as pool:
-        futs = {
-            t: pool.submit(
-                adapter.fetch_intraday_series,
-                t,
-                hours=hours,
-                bucket_minutes=bucket_minutes,
-                limit=limit,
-            )
-            for t in ordered
-        }
-        for t in ordered:
-            results[t] = futs[t].result()
-    return results
+    multi = getattr(adapter, "fetch_intraday_series_multi", None)
+    if callable(multi):
+        return multi(ordered, hours=hours, bucket_minutes=bucket_minutes, limit=limit)
+    return {
+        t: adapter.fetch_intraday_series(t, hours=hours, bucket_minutes=bucket_minutes, limit=limit)
+        for t in ordered
+    }
 
 
 _TIMEFRAME_SPECS: dict[str, tuple[int, int, int]] = {

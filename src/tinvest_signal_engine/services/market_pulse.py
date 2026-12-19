@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
@@ -422,6 +423,122 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
             filtered = [r for r in rows if str(r["instrument_id"]) == best_inst]
         filtered.reverse()
         return best_inst, filtered
+
+    def fetch_intraday_series_multi(
+        self,
+        tickers: Sequence[str],
+        *,
+        hours: int = 8,
+        bucket_minutes: int = 5,
+        limit: int = 96,
+        at: datetime | None = None,
+    ) -> dict[str, tuple[str, list[dict[str, Any]]]]:
+        """Fetch bucketed intraday series for multiple tickers in a single ClickHouse LIMIT BY query."""
+        import re as _re
+
+        ordered = list(dict.fromkeys(tickers))
+        if not ordered:
+            return {}
+        now = at or datetime.now(tz=timezone.utc)
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=timezone.utc)
+        msk_now = now + timedelta(hours=3)
+        msk_date = msk_now.date()
+        is_non_trading = msk_date.weekday() >= 5 or is_moex_holiday(msk_date)
+        prev_non_trading = (
+            (msk_date - timedelta(days=1)).weekday() >= 5
+            or is_moex_holiday(msk_date - timedelta(days=1))
+        )
+        lookback_h = max(
+            hours,
+            144 if (is_non_trading or (prev_non_trading and msk_now.hour < 10)) else hours,
+        )
+        since = (now - timedelta(hours=lookback_h)).strftime("%Y-%m-%d %H:%M:%S")
+        bm = max(1, min(60, int(bucket_minutes)))
+        lim = max(10, min(200, int(limit)))
+
+        cleaned_map: dict[str, str] = {}
+        cands_map: dict[str, list[str]] = {}
+        all_exact_ids: list[str] = []
+        seen_ids: set[str] = set()
+        for raw in ordered:
+            clean = _re.sub(r"[^A-Z0-9._-]", "", (raw or "").upper().split("_")[0])[:16]
+            cleaned_map[raw] = clean
+            if not clean:
+                cands_map[raw] = []
+                continue
+            variants = _intraday_ticker_variants(clean)
+            cands: list[str] = []
+            for v in variants:
+                for eid in (f"{v}_TQBR", f"{v}_SPBFUT", v):
+                    if eid not in cands:
+                        cands.append(eid)
+                    if eid not in seen_ids:
+                        seen_ids.add(eid)
+                        all_exact_ids.append(eid)
+            cands_map[raw] = cands
+
+        if not all_exact_ids:
+            return {raw: (cleaned_map[raw], []) for raw in ordered}
+
+        in_list = ", ".join(f"'{eid}'" for eid in all_exact_ids)
+        sql = f"""
+        SELECT
+            instrument_id,
+            toStartOfInterval(event_at, INTERVAL {bm} MINUTE) AS bucket_utc,
+            argMax(px, event_at) AS close_px,
+            max(px) AS high_px,
+            min(px) AS low_px,
+            avg(px) AS avg_px,
+            avg(spread_bps) AS spread_bps
+        FROM (
+            SELECT
+                instrument_id,
+                event_at,
+                if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+                   (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
+                   if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px,
+                if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+                   ((toFloat64(ask_price) - toFloat64(bid_price)) / ((toFloat64(bid_price) + toFloat64(ask_price)) / 2.0)) * 10000.0,
+                   NULL) AS spread_bps
+            FROM {self._database}.market_reference_ticks
+            WHERE event_at >= toDateTime('{since}')
+              AND instrument_id IN ({in_list})
+        )
+        WHERE px > 0
+        GROUP BY instrument_id, bucket_utc
+        ORDER BY instrument_id, bucket_utc DESC
+        LIMIT {lim} BY instrument_id
+        """
+        try:
+            rows = self._query_json(sql)
+        except Exception as exc:
+            logger.debug("ClickHouse multi intraday series failed for %s: %s", ordered, exc)
+            return {raw: (cleaned_map[raw], []) for raw in ordered}
+
+        by_inst: dict[str, list[dict[str, Any]]] = {}
+        for r in rows:
+            inst_id = str(r["instrument_id"])
+            by_inst.setdefault(inst_id, []).append(r)
+        for inst_rows in by_inst.values():
+            inst_rows.reverse()
+
+        out: dict[str, tuple[str, list[dict[str, Any]]]] = {}
+        for raw in ordered:
+            clean = cleaned_map[raw]
+            if not clean:
+                out[raw] = ("", [])
+                continue
+            matched = next((eid for eid in cands_map[raw] if eid in by_inst), None)
+            if matched is not None:
+                out[raw] = (matched, list(by_inst[matched]))
+            elif 1 <= len(clean) <= 3:
+                out[raw] = self.fetch_intraday_series(
+                    raw, hours=hours, bucket_minutes=bucket_minutes, limit=limit, at=at
+                )
+            else:
+                out[raw] = (clean, [])
+        return out
 
 
 class NullMoexStatsAdapter(MoexIntradayStatsPort):
