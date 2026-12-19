@@ -240,6 +240,28 @@ _NEGATIVE_WORDS: tuple[str, ...] = (
     "дефолт", "обвал", "резк сократ",
 )
 
+# Russian macro/policy sentiment overrides (Stage 167, 0 LLM tokens)
+_MACRO_POSITIVE_PHRASES: tuple[str, ...] = (
+    "снижения ключевой ставки", "снижению ключевой ставки", "снижении ключевой ставки",
+    "понижения ключевой ставки", "снизил ключевую ставку", "снизила ключевую ставку",
+    "снижении напряженности", "снижения напряженности",
+    "снижению инфляции", "снижения инфляции", "замедлени инфляц",
+    "продлена", "продлили лицензи", "лицензия продлен",
+    "выдерживать санкц", "отменил запрет", "отмена запрета", "смягчени дкп",
+)
+
+_MACRO_NEGATIVE_PHRASES: tuple[str, ...] = (
+    "повышение ключевой ставки", "повышения ключевой ставки",
+    "повысил ключевую ставку", "повысила ключевую ставку", "повысил ставку",
+    "ужесточил сигнал", "жестк сигнал",
+    "ввела пошлин", "ввел пошлин", "ввели пошлин",
+    "новые санкц", "под санкц", "ускорен инфляц", "рост инфляц",
+    "инфляционные ожидания выросли", "ожидания населения в декабре выросли",
+)
+
+_OVERRIDDEN_BY_MACRO_POS: frozenset[str] = frozenset({"снижен", "запрет", "санкц"})
+_OVERRIDDEN_BY_MACRO_NEG: frozenset[str] = frozenset({"повыс", "вырос", "рост"})
+
 _OFFICIAL_SOURCES: tuple[str, ...] = ("цб", "cbr", "moex", "мосбирж", "e-disclosure", "интерфакс", "interfax", "тасс", "tass", "прайм", "1prime", "ведомости", "vedomosti")
 
 _STOPWORDS = frozenset(
@@ -391,8 +413,18 @@ def classify_news_item(
     if any(official in src_lower for official in _OFFICIAL_SOURCES):
         base_score += 6
 
-    pos = sum(1 for w in _POSITIVE_WORDS if w in combined)
-    neg = sum(1 for w in _NEGATIVE_WORDS if w in combined)
+    macro_pos = sum(1 for p in _MACRO_POSITIVE_PHRASES if p in combined)
+    macro_neg = sum(1 for p in _MACRO_NEGATIVE_PHRASES if p in combined)
+    pos = sum(
+        1
+        for w in _POSITIVE_WORDS
+        if w in combined and not (macro_neg > 0 and w in _OVERRIDDEN_BY_MACRO_NEG)
+    ) + macro_pos * 2
+    neg = sum(
+        1
+        for w in _NEGATIVE_WORDS
+        if w in combined and not (macro_pos > 0 and w in _OVERRIDDEN_BY_MACRO_POS)
+    ) + macro_neg * 2
     if pos > neg:
         sentiment = "POSITIVE"
     elif neg > pos:

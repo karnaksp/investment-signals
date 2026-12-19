@@ -187,7 +187,7 @@ class MultiSourceNewsPoller:
         *,
         store: RedisNewsHubStore,
         feeds: Sequence[tuple[str, str]] = DEFAULT_NEWS_FEEDS,
-        timeout_seconds: float = 4.0,
+        timeout_seconds: float = 6.0,
         failure_backoff_seconds: float = 180.0,
         client: httpx.Client | None = None,
     ) -> None:
@@ -195,7 +195,7 @@ class MultiSourceNewsPoller:
         self._feeds = tuple(feeds)
         self._backoff = failure_backoff_seconds
         self._client = client or httpx.Client(
-            timeout=timeout_seconds,
+            timeout=httpx.Timeout(timeout_seconds, connect=min(timeout_seconds, 5.0)),
             headers={"User-Agent": "Mozilla/5.0"},
             follow_redirects=True,
             trust_env=False,

@@ -155,6 +155,28 @@ def test_stage163_smlt_si_ng_precision_and_live_noise_guards() -> None:
         assert c.category == NewsEventCategory.NOISE, f"Expected NOISE for: {title} (got {c.category})"
 
 
+def test_stage167_russian_macro_sentiment_context() -> None:
+    pos_cases = (
+        ("VedomostiEco", "Набиуллина назвала условие для дальнейшего снижения ключевой ставки"),
+        ("Kommersant", "Набиуллина заявила о снижении напряженности в сфере поставок энергоносителей"),
+        ("SmartLab", "Лицензия для продажи зарубежных активов Лукойла продлена до 23 января 2027 года — OFAC"),
+        ("VedomostiFin", "Путин отменил запрет на сделки с акциями банка"),
+        ("VedomostiEco", "Костин назвал факторы, помогающие российской экономике выдерживать санкции"),
+        ("TASS", "Совет директоров Сбербанка рекомендовал рекордные дивиденды"),
+    )
+    for src, title in pos_cases:
+        c = classify_news_item(title=title, source=src)
+        assert c.sentiment == "POSITIVE", f"Expected POSITIVE for: {title} (got {c.sentiment})"
+
+    neg_cases = (
+        ("VedomostiEco", "Набиуллина допустила повышение ключевой ставки в 2027 году"),
+        ("Finam", "Канада ввела пошлину в 25% на ряд товаров, содержащих российскую сталь и алюминий"),
+    )
+    for src, title in neg_cases:
+        c = classify_news_item(title=title, source=src)
+        assert c.sentiment == "NEGATIVE", f"Expected NEGATIVE for: {title} (got {c.sentiment})"
+
+
 def test_merge_clusters_boosts_cross_source_confirmation() -> None:
     a = classify_news_item(title="Лукойл одобрил дивиденды за полугодие", source="Prime")
     b = classify_news_item(title="Лукойл одобрил дивиденды за полугодие", source="Interfax")
