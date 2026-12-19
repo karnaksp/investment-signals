@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 import httpx
@@ -20,9 +20,40 @@ from tinvest_signal_engine.application.market_regime import (
     MarketRegimeUseCase,
     MoexIntradayStatsPort,
 )
+from tinvest_signal_engine.domain.futures_expiration import (
+    is_expired_quarterly_forts_contract,
+)
 from tinvest_signal_engine.domain.market_regime import MarketRegimeSnapshot
+from tinvest_signal_engine.domain.moex_analytics_views import (
+    _resolve_expiry_sort_key,
+)
 
 logger = logging.getLogger(__name__)
+
+
+def _pick_front_future_change(
+    changes: dict[str, float],
+    prefixes: tuple[str, ...],
+    *,
+    ref_day: date,
+) -> float | None:
+    """Pick chronological active front-month SPBFUT % change, skipping expired quarterlies."""
+    candidates: list[tuple[tuple[int, int], str, float]] = []
+    for key, pct in changes.items():
+        ku = key.upper()
+        if not ku.endswith("_SPBFUT"):
+            continue
+        sym = ku.split("_", 1)[0]
+        if not sym.startswith(prefixes):
+            continue
+        if is_expired_quarterly_forts_contract(ku, today=ref_day):
+            continue
+        sort_key = _resolve_expiry_sort_key(sym, ref_day=ref_day) or (9999, 99)
+        candidates.append((sort_key, ku, pct))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: (item[0], item[1]))
+    return candidates[0][2]
 
 
 class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
@@ -137,20 +168,13 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
                 if sp is not None and float(sp) > 0:
                     spreads.append(float(sp))
 
-        imoex_pct = None
-        for key in sorted(changes):
-            if key.startswith(("MX", "MM")) and key.endswith("_SPBFUT"):
-                imoex_pct = changes[key]
-                break
+        imoex_pct = _pick_front_future_change(changes, ("MX", "MM"), ref_day=target_day)
         if imoex_pct is None and equity_changes:
             imoex_pct = sum(equity_changes) / len(equity_changes)
 
         rub_pct = None
         for prefix in ("SI", "CR"):
-            for key in sorted(changes):
-                if key.startswith(prefix) and key.endswith("_SPBFUT"):
-                    rub_pct = changes[key]
-                    break
+            rub_pct = _pick_front_future_change(changes, (prefix,), ref_day=target_day)
             if rub_pct is not None:
                 break
 

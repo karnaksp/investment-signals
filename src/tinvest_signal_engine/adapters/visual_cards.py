@@ -7658,9 +7658,9 @@ def render_market_compass_png(
     f_qlbl = _load_font(16, bold=True)
     f_qpx = _load_font(15)
     f_qchg = _load_font(14, bold=True)
-    f_body = _load_font(16)
+    f_body = _load_font(15)
     f_ev_t = _load_font(13, bold=True)
-    f_ev_l = _load_font(15)
+    f_ev_l = _load_font(14)
     f_time = _load_font(13)
 
     draw.text((40, 28), "Компас рынка · MOEX", font=f_title, fill=_INK)
@@ -7673,7 +7673,15 @@ def render_market_compass_png(
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
 
-    draw.text((40, 76), _clamp_text(draw, f"{eq_ru} · {fx_ru}", f_sub, 820), font=f_sub, fill=_MUTED)
+    from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+
+    sub_txt = f"{eq_ru} · {fx_ru}"
+    captured_at = getattr(snapshot, "captured_at", None)
+    if isinstance(captured_at, _dt):
+        msk_dt = captured_at.astimezone(_tz(_td(hours=3)))
+        if msk_dt.weekday() >= 5:
+            sub_txt = f"{sub_txt} · итоги пятницы"
+    draw.text((40, 76), _clamp_text(draw, sub_txt, f_sub, 820), font=f_sub, fill=_MUTED)
 
     # Top 3 KPI Mini-Cards (y=114..224)
     ky0, ky1 = 114, 224
@@ -7764,10 +7772,10 @@ def render_market_compass_png(
     _draw_shadow_card(img, (549, by0, 549 + bw_tile, by1), radius=24)
     d = ImageDraw.Draw(img)
 
-    # Left: trading guidance wrapped cleanly up to 4 lines
+    # Left: trading guidance wrapped cleanly up to 5 lines
     d.text((68, by0 + 20), "Ориентир сессии", font=f_sec, fill=_INK)
     g_text = guidance or "Режим без выраженных перекосов."
-    lines: list[str] = []
+    all_lines: list[str] = []
     cur = ""
     for wd in g_text.split():
         cand = f"{cur} {wd}".strip()
@@ -7775,16 +7783,15 @@ def render_market_compass_png(
             cur = cand
         else:
             if cur:
-                lines.append(cur)
+                all_lines.append(cur)
             cur = wd
-            if len(lines) >= 4:
-                break
-    if cur and len(lines) < 4:
-        lines.append(cur)
+    if cur:
+        all_lines.append(cur)
+    lines = all_lines[:5]
+    if len(all_lines) > 5 and lines:
+        lines[4] = _clamp_text(d, f"{lines[4]} …", f_body, 435)
     for li, ln in enumerate(lines):
-        if li == 3 and len(lines) == 4:
-            ln = _clamp_text(d, ln, f_body, 435)
-        d.text((68, by0 + 60 + li * 30), ln, font=f_body, fill=(51, 65, 85, 255))
+        d.text((68, by0 + 56 + li * 26), ln, font=f_body, fill=(51, 65, 85, 255))
 
     # Right: upcoming events
     d.text((577, by0 + 20), "Ближайшие события", font=f_sec, fill=_INK)

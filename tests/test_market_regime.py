@@ -112,3 +112,18 @@ def test_stage260_closed_market_guidance_is_actionable() -> None:
         imoex_change_pct=1.2,
     )
     assert "PDH" in snap_up.trading_guidance_ru
+
+
+def test_stage264_pick_front_future_change_chronological() -> None:
+    from datetime import date
+    from tinvest_signal_engine.services.market_pulse import _pick_front_future_change
+
+    changes = {
+        "MXM7_SPBFUT": -0.5,
+        "MXH7_SPBFUT": -1.1,
+        "MXZ6_SPBFUT": -2.3,
+    }
+    # After Dec 2026 expiry: expired Z6 skipped, H7 selected ahead of M7
+    assert _pick_front_future_change(changes, ("MX", "MM"), ref_day=date(2026, 12, 19)) == -1.1
+    # Before Dec 2026 expiry: Z6 selected chronologically ahead of H7
+    assert _pick_front_future_change(changes, ("MX", "MM"), ref_day=date(2026, 12, 10)) == -2.3

@@ -386,15 +386,15 @@ def build_market_regime_snapshot(
         )
     elif phase == MoexSessionPhase.CLOSED:
         guidance_parts.append(
-            "Биржа закрыта: используйте паузу для разбора уровней PDH/PDL, кривых FORTS и настройки алертов перед следующей сессией."
+            "Биржа закрыта: разберите уровни PDH/PDL, кривые FORTS и настройте алерты."
         )
         if imoex_change_pct is not None and imoex_change_pct <= -0.8:
             guidance_parts.append(
-                "Последняя сессия закрылась под давлением — на открытии проверяйте реакцию на PDL и новостной фон."
+                "Прошлая сессия закрылась под давлением — на открытии следите за реакцией на PDL."
             )
         elif imoex_change_pct is not None and imoex_change_pct >= 0.8:
             guidance_parts.append(
-                "Последняя сессия закрылась в плюсе — отслеживайте удержание выше PDH и ротацию лидеров."
+                "Прошлая сессия закрылась в плюсе — на открытии следите за удержанием выше PDH."
             )
     elif phase == MoexSessionPhase.US_OPEN:
         guidance_parts.append(

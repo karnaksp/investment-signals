@@ -1729,3 +1729,29 @@ def test_stage259_260_curves_overview_priority_and_clean_headline() -> None:
     ]
     png = render_futures_curves_overview_png(curves, updated_label="20:50 МСК")
     assert png.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_stage263_market_compass_weekend_and_guidance_png() -> None:
+    from datetime import datetime, timezone
+    from tinvest_signal_engine.adapters.visual_cards import render_market_compass_png
+    from tinvest_signal_engine.domain.market_regime import (
+        CalendarEvent,
+        GlobalQuote,
+        build_market_regime_snapshot,
+    )
+
+    events = (
+        CalendarEvent("2026-12-23", "12:00", "CBR", "Аукционы ОФЗ Минфина РФ", "MEDIUM"),
+        CalendarEvent("2026-12-23", "19:00", "ROSSTAT", "Недельная инфляция (Росстат)", "HIGH"),
+        CalendarEvent("2026-12-28", "", "TAX", "Пик налогового периода (продажи валюты экспортёрами)", "MEDIUM"),
+    )
+    snap = build_market_regime_snapshot(
+        at=datetime(2026, 12, 19, 19, 0, tzinfo=timezone.utc),
+        imoex_change_pct=-1.01,
+        rub_change_pct=-0.26,
+        breadth_advancing_ratio=0.17,
+        calendar_events=events,
+    )
+    quotes = (GlobalQuote("BZ=F", "Brent (ICE)", 87.80, -2.07),)
+    png = render_market_compass_png(snap, global_quotes=quotes, updated_label="20:50 МСК")
+    assert png.startswith(b"\x89PNG\r\n\x1a\n")
