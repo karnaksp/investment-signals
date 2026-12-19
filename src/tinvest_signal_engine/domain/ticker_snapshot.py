@@ -124,7 +124,7 @@ def format_ticker_snapshot_html(data: TickerSnapshotData) -> str:
         lines.append("<b>Недавние сигналы:</b>")
         for sig in data.recent_signals[:2]:
             lbl = html.escape(signal_type_label_ru(sig.signal_type))
-            ret = f" · <b>{sig.best_return_pct:+.2f}%</b>" if sig.best_return_pct is not None else ""
+            ret = f" · <b>{_fmt_pct_2(sig.best_return_pct)}</b>" if sig.best_return_pct is not None else ""
             lines.append(f"• {lbl} (<code>{html.escape(sig.delivered_at_msk)}</code>){ret}")
 
     return "\n".join(lines)

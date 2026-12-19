@@ -52,6 +52,10 @@ def _fmt_signed_rub(val: float) -> str:
     return f"{val:+,.0f} ₽".replace(",", " ")
 
 
+def _fmt_pct_0(val: float) -> str:
+    return "0%" if abs(val) < 0.5 else f"{val:+.0f}%"
+
+
 def _fmt_pct_2(val: float) -> str:
     return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
 
@@ -116,7 +120,7 @@ def format_portfolio_stress_html(report: PortfolioStressReport | None) -> str:
     for s in report.scenarios:
         dot = "🟢" if s.pnl_rub >= -0.5 else "🔴"
         lines.append(
-            f"{dot} MOEX <b>{s.shock_pct:+.0f}%</b> → "
+            f"{dot} MOEX <b>{_fmt_pct_0(s.shock_pct)}</b> → "
             f"<b>{_fmt_signed_rub(s.pnl_rub)}</b> ({_fmt_pct_2(s.pnl_pct)})"
         )
     return "\n".join(lines)

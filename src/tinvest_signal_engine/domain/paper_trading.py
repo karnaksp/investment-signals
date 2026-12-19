@@ -144,6 +144,16 @@ def open_paper_position(
     )
 
 
+def _fmt_pct_2(val: float) -> str:
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
+def _fmt_signed_rub(val: float) -> str:
+    if abs(val) < 0.5:
+        return "0 ₽"
+    return f"{val:+,.0f} ₽".replace(",", " ")
+
+
 def close_paper_position(
     account: PaperAccount,
     *,
@@ -181,7 +191,7 @@ def close_paper_position(
     )
     return (
         updated,
-        f"Закрыто Paper {target.side.upper()} <b>{html.escape(target.ticker)}</b>: <code>{target.entry_price:g}</code> → <code>{px:g}</code> · P&amp;L <b>{net:+,.0f} ₽</b>".replace(",", " "),
+        f"Закрыто Paper {target.side.upper()} <b>{html.escape(target.ticker)}</b>: <code>{target.entry_price:g}</code> → <code>{px:g}</code> · P&amp;L <b>{_fmt_signed_rub(net)}</b>",
     )
 
 
@@ -217,16 +227,6 @@ def apply_paper_command(
         "• <code>/paper short GDH7 150000</code>\n"
         "• <code>/paper close SBER</code> · <code>/paper reset</code>",
     )
-
-
-def _fmt_pct_2(val: float) -> str:
-    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
-
-
-def _fmt_signed_rub(val: float) -> str:
-    if abs(val) < 0.5:
-        return "0 ₽"
-    return f"{val:+,.0f} ₽".replace(",", " ")
 
 
 def format_paper_portfolio_html(

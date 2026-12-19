@@ -327,6 +327,11 @@ _SECTOR_KEY_TO_NAME: dict[str, str] = {
 }
 
 
+def _fmt_pct_2(val: float) -> str:
+    """Format signed percentage with 2 decimals, avoiding negative zero."""
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def format_sector_detail_html(
     moex_prices: Mapping[str, Mapping[str, float]],
     moex_levels: Mapping[str, Mapping[str, float]],
@@ -368,14 +373,9 @@ def format_sector_detail_html(
     lines = [f"<b>Сектор: {sector_name} ({len(rows)} инстр.)</b>"]
     for t, last, chg, chg5, tag in rows[:18]:
         dot = "🟢" if chg >= 0.05 else ("🔴" if chg <= -0.05 else "⚪")
-        m5 = f" · 5м {chg5:+.2f}%" if abs(chg5) >= 0.05 else ""
-        lines.append(f"{dot} <b>{t}</b>: <code>{last:g}</code> (<b>{chg:+.2f}%</b>{m5}){tag}")
+        m5 = f" · 5м {_fmt_pct_2(chg5)}" if abs(chg5) >= 0.05 else ""
+        lines.append(f"{dot} <b>{t}</b>: <code>{last:g}</code> (<b>{_fmt_pct_2(chg)}</b>{m5}){tag}")
     return "\n".join(lines)
-
-
-def _fmt_pct_2(val: float) -> str:
-    """Format signed percentage with 2 decimals, avoiding negative zero."""
-    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
 
 
 def format_movers_command_html(moex_prices: Mapping[str, Mapping[str, float]]) -> str:

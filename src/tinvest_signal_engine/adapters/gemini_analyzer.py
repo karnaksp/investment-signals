@@ -34,6 +34,18 @@ logger = logging.getLogger(__name__)
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta"
 
 
+def _fmt_pct_1(val: float) -> str:
+    return "0.0%" if abs(val) < 0.05 else f"{val:+.1f}%"
+
+
+def _fmt_pct_2(val: float) -> str:
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
+def _fmt_num_2(val: float) -> str:
+    return "0.00" if abs(val) < 0.005 else f"{val:+.2f}"
+
+
 class GeminiLlmAnalyzer(LlmAnalyzerPort):
     """Communicates with Google Gemini models using httpx without external SDKs."""
 
@@ -133,7 +145,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
         if context.trade_direction:
             facts_lines.append(f"Направление: {context.trade_direction}")
         if context.price_change_pct is not None:
-            facts_lines.append(f"Изменение цены: {context.price_change_pct:+.2f}%")
+            facts_lines.append(f"Изменение цены: {_fmt_pct_2(context.price_change_pct)}")
         if context.last_price is not None:
             facts_lines.append(f"Текущая/последняя цена: {context.last_price}")
         if context.lots is not None:
@@ -158,9 +170,9 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
                 f"Дельта сделок (кумулятивная): {sign}{context.signed_delta_lots:,.0f} лотов ({delta_comment})"
             )
         if context.delta_ratio_pct is not None:
-            facts_lines.append(f"Доля направленного объема (Delta/Volume): {context.delta_ratio_pct:+.1f}%")
+            facts_lines.append(f"Доля направленного объема (Delta/Volume): {_fmt_pct_1(context.delta_ratio_pct)}")
         if context.orderbook_imbalance is not None:
-            facts_lines.append(f"Дисбаланс стакана (OBI): {context.orderbook_imbalance:+.2f}")
+            facts_lines.append(f"Дисбаланс стакана (OBI): {_fmt_num_2(context.orderbook_imbalance)}")
         if context.spread_bps is not None:
             facts_lines.append(f"Спред в стакане: {context.spread_bps:.1f} б.п.")
         if context.market_regime:
@@ -385,9 +397,9 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
         )
 
         brent_str = f"{context.brent_price:g}" if context.brent_price is not None else "Н/Д"
-        brent_d = f"{context.brent_change_pct:+.1f}%" if context.brent_change_pct is not None else "+0.0%"
+        brent_d = _fmt_pct_1(context.brent_change_pct) if context.brent_change_pct is not None else "0.0%"
         gold_str = f"{context.gold_price:g}" if context.gold_price is not None else "Н/Д"
-        gold_d = f"{context.gold_change_pct:+.1f}%" if context.gold_change_pct is not None else "+0.0%"
+        gold_d = _fmt_pct_1(context.gold_change_pct) if context.gold_change_pct is not None else "0.0%"
 
         user_prompt = f"""ДАТА: {context.trading_date}
 ВНЕШНИЙ ФОН И СЫРЬЕ:
@@ -610,7 +622,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
 
         user_prompt = f"""СЕРИЯ / ИНСТРУМЕНТ: {context.chain_id} (тикер: {context.ticker})
 ТИП АНОМАЛИИ: {context.signal_type}
-МЕТРИКА: значение {context.metric_value:g}, baseline {context.baseline_value:g}, z-score {context.z_score:+.2f}
+МЕТРИКА: значение {context.metric_value:g}, baseline {context.baseline_value:g}, z-score {_fmt_num_2(context.z_score)}
 КОНТРАКТЫ: ближний {context.front_contract or 'H1'}, дальний {context.back_contract or 'H2'}
 
 Сформируй JSON со следующими полями:
@@ -676,7 +688,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
         )
 
         user_prompt = f"""ТИКЕР: {context.ticker}
-ИЗМЕНЕНИЕ ЦЕНЫ: {context.price_change_pct:+.2f}%
+ИЗМЕНЕНИЕ ЦЕНЫ: {_fmt_pct_2(context.price_change_pct)}
 ДАТА СОБЫТИЯ: {context.event_date}
 НОВОСТИ ПО ЭМИТЕНТУ:
 {news_text}

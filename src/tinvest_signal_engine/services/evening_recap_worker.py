@@ -73,6 +73,11 @@ def _fmt_pct_1(val: float) -> str:
     return "0.0%" if abs(val) < 0.05 else f"{val:+.1f}%"
 
 
+def _fmt_pct_2(val: float) -> str:
+    """Format 2-decimal percentage without negative zero."""
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def _join_html_lines_within_limit(lines: list[str], limit: int = 1024) -> str:
     """Join HTML lines cleanly within Telegram's caption limit without cutting inside tags."""
     out = list(lines)
@@ -182,7 +187,7 @@ def run_evening_recap(
             if best.trades_closed > 0 or best.positions:
                 eq = best.equity_rub(prices)
                 pct = ((eq - STARTING_CASH_RUB) / STARTING_CASH_RUB) * 100.0
-                paper_leader = f"{best.user_name} ({pct:+.2f}%)"
+                paper_leader = f"{best.user_name} ({_fmt_pct_2(pct)})"
 
     delivered = _fetch_today_signal_count()
     png, caption = build_evening_recap_payload(

@@ -16,6 +16,10 @@ class TickerSignalStatRow:
     best_return_pct: float
 
 
+def _fmt_pct_2(val: float) -> str:
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def format_top_tickers_html(
     rows: Sequence[TickerSignalStatRow],
     *,
@@ -42,8 +46,8 @@ def format_top_tickers_html(
         ticker = html.escape(row.ticker)
         lines.append(
             f"{rank} <code>{ticker}</code> — <b>{row.win_rate_pct:.0f}%</b> в плюс · "
-            f"ср. <code>{row.avg_return_pct:+.2f}%</code> · "
-            f"лучший <code>{row.best_return_pct:+.2f}%</code> (n={row.count})"
+            f"ср. <code>{_fmt_pct_2(row.avg_return_pct)}</code> · "
+            f"лучший <code>{_fmt_pct_2(row.best_return_pct)}</code> (n={row.count})"
         )
 
     if len(ordered) >= 10:
@@ -57,7 +61,7 @@ def format_top_tickers_html(
             ticker = html.escape(row.ticker)
             lines.append(
                 f"• <code>{ticker}</code> — {row.win_rate_pct:.0f}% в плюс · "
-                f"ср. <code>{row.avg_return_pct:+.2f}%</code> (n={row.count})"
+                f"ср. <code>{_fmt_pct_2(row.avg_return_pct)}</code> (n={row.count})"
             )
 
     lines.append("")

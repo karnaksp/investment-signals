@@ -7909,9 +7909,11 @@ def render_market_compass_png(
             ey = by0 + 58 + ei * 48
             if ei > 0:
                 d.line([(577, ey - 6), (1012, ey - 6)], fill=(241, 245, 249, 255), width=1)
-            dt_lbl = f"{str(getattr(ev, 'event_date', ''))} {str(getattr(ev, 'time_msk', ''))}".strip()
-            if getattr(ev, "time_msk", ""):
-                dt_lbl += " МСК"
+            raw_d = str(getattr(ev, "event_date", ""))
+            d_parts = raw_d.split("-")
+            d_ru = f"{d_parts[2]}.{d_parts[1]}" if len(d_parts) == 3 else raw_d
+            t_msk = str(getattr(ev, "time_msk", "")).strip()
+            dt_lbl = f"{d_ru} {t_msk} МСК" if t_msk else d_ru
             d.text((577, ey), dt_lbl, font=f_ev_t, fill=(29, 78, 216, 255))
             d.text((577, ey + 18), _clamp_text(d, str(getattr(ev, "title_ru", "")), f_ev_l, 442), font=f_ev_l, fill=_INK)
 

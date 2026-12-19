@@ -103,6 +103,10 @@ def _fmt_pct(val: float, decimals: int = 2) -> str:
     return f"{val:+.{decimals}f}%"
 
 
+def _fmt_bps_0(val: float) -> str:
+    return "0 б.п." if abs(val) < 0.5 else f"{val:+.0f} б.п."
+
+
 def format_metals_parity_html(
     global_quotes: Sequence[GlobalQuote],
     moex_prices: Mapping[str, Mapping[str, float]],
@@ -116,7 +120,7 @@ def format_metals_parity_html(
         g_chg = _fmt_pct(r.global_change_pct, decimals=2) if r.global_change_pct is not None else "—"
         if r.moex_price is not None:
             m_chg = _fmt_pct(r.moex_change_pct, decimals=2) if r.moex_change_pct is not None else "—"
-            lag = f" | лаг <b>{r.lag_bps:+.0f} б.п.</b>" if r.lag_bps is not None else ""
+            lag = f" | лаг <b>{_fmt_bps_0(r.lag_bps)}</b>" if r.lag_bps is not None else ""
             lines.append(
                 f"• <b>{html.escape(r.label_ru)}:</b> Global <code>{r.global_price:.2f}</code> ({g_chg}) "
                 f"vs <code>{html.escape(r.moex_ticker)}</code> {r.moex_price:g} ({m_chg}){lag}"
