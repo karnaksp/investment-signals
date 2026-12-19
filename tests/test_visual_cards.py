@@ -13,6 +13,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_cbr_benchmark_png,
     render_divergence_card_png,
     render_futures_curve_png,
+    render_futures_curves_overview_png,
     render_fx_contour_png,
     render_compare_chart_png,
     render_compound_growth_png,
@@ -34,6 +35,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_pairs_card_png,
     render_paper_portfolio_png,
     render_parity_chart_png,
+    render_personal_digest_png,
     render_pivot_levels_png,
     render_portfolio_radar_png,
     render_portfolio_stress_png,
@@ -1161,3 +1163,58 @@ def test_render_rating_leaderboard_png() -> None:
     png = render_rating_leaderboard_png(scores, updated_label="17:45 МСК")
     assert png.startswith(PNG_MAGIC) and len(png) > 8_000
     assert render_rating_leaderboard_png({}, updated_label="17:45 МСК").startswith(PNG_MAGIC)
+
+
+def test_render_futures_curves_overview_png() -> None:
+    from types import SimpleNamespace
+
+    curves = [
+        SimpleNamespace(
+            root="Si",
+            title_ru="Доллар / рубль (Si)",
+            points=(SimpleNamespace(contract="SiH7"), SimpleNamespace(contract="SiZ7")),
+            structure_label_ru="Контанго",
+            implied_annual_carry_pct=17.4,
+            total_curve_pct=12.8,
+        ),
+        SimpleNamespace(
+            root="BR",
+            title_ru="Нефть Brent (BR)",
+            points=(SimpleNamespace(contract="BRF7"), SimpleNamespace(contract="BRK7")),
+            structure_label_ru="Бэквордация",
+            implied_annual_carry_pct=-6.2,
+            total_curve_pct=-2.1,
+        ),
+    ]
+    png = render_futures_curves_overview_png(curves, updated_label="17:50 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+    assert render_futures_curves_overview_png([], updated_label="17:50 МСК").startswith(PNG_MAGIC)
+
+
+def test_render_personal_digest_png() -> None:
+    from tinvest_signal_engine.domain.personal_digest import AlertDistanceItem, PersonalDigestData
+
+    data = PersonalDigestData(
+        clock_str="17:50 МСК",
+        session_phase_ru="Основная сессия MOEX",
+        next_event_line="Вечерний клиринг (через 55 мин)",
+        pulse_score=64,
+        pulse_mood="Умеренный риск-он",
+        positions_summary=("<b>SBER</b> ЛОНГ (+1.52%)", "<b>YDEX</b> ШОРТ (+0.79%)"),
+        watch_movers=("<b>PLZL</b> 821.5 (-0.68%)", "<b>GDH7</b> 3746 (+0.11%)"),
+        nearest_alerts=(AlertDistanceItem("SBER", "≥ 274.5", 270.26, 1.57),),
+        top_news=(("POSITIVE", "ЦБ РФ сохранил мягкий сигнал на следующий квартал по инфляции"),),
+        anti_tilt_warning="⚠️ 3 убыточных закрытия подряд — сделайте паузу",
+        breadth_line="A/D 42:18 · медиана +0.45% · Широкий рост",
+    )
+    png = render_personal_digest_png(data, updated_label="17:50 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+
+    empty_data = PersonalDigestData(
+        clock_str="17:50 МСК",
+        session_phase_ru="Выходная сессия",
+        next_event_line="Открытие понедельника",
+        pulse_score=None,
+        pulse_mood="",
+    )
+    assert render_personal_digest_png(empty_data, updated_label="17:50 МСК").startswith(PNG_MAGIC)

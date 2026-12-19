@@ -7801,7 +7801,12 @@ def render_rating_leaderboard_png(
     kw = (w - 80 - gap) // 2
     kpis = (
         ("Лидер рейтинга", l_val, l_sub, l_col),
-        ("Активность сообщества", f"{tot_quiz + tot_bet} раундов", f"Квиз: {tot_quiz} · Дуэли: {tot_bet}", (29, 78, 216, 255)),
+        (
+            "Активность сообщества",
+            f"{tot_quiz + tot_bet} {_ru_plural(tot_quiz + tot_bet, 'раунд', 'раунда', 'раундов')}",
+            f"Квиз: {tot_quiz} · Дуэли: {tot_bet}",
+            (29, 78, 216, 255),
+        ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
@@ -7810,5 +7815,321 @@ def render_rating_leaderboard_png(
         d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
         d.text((kx + 24, ky0 + 46), _clamp_text(d, kval, f_kpi_val, kw - 48), font=f_kpi_val, fill=vcol)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)
+
+
+def render_futures_curves_overview_png(
+    curves: Sequence[object],
+    *,
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech multi-asset FORTS curves overview PNG (/curve)."""
+    from PIL import Image, ImageDraw
+
+    rows = tuple(curves)[:8]
+    n_rows = len(rows)
+    row_h = 64
+    cy0 = 116
+    cy1 = max(270, cy0 + 28 + max(1, n_rows) * row_h)
+    ky0 = cy1 + 18
+    ky1 = ky0 + 114
+    w, h = 1080, ky1 + 30
+
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(16, bold=True)
+    f_sub = _load_font(18)
+    f_root = _load_font(15, bold=True)
+    f_name = _load_font(17, bold=True)
+    f_meta = _load_font(13)
+    f_st = _load_font(13, bold=True)
+    f_val = _load_font(18, bold=True)
+    f_kpi_lbl = _load_font(16)
+    f_kpi_val = _load_font(25, bold=True)
+    f_kpi_sub = _load_font(14)
+    f_time = _load_font(13)
+
+    draw.text((40, 28), "Кривые фьючерсов FORTS", font=f_title, fill=_INK)
+    cnt_txt = f"{n_rows} {_ru_plural(n_rows, 'кривая', 'кривые', 'кривых')}"
+    pw = draw.textlength(cnt_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(239, 246, 255, 255))
+    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=(29, 78, 216, 255))
+    if updated_label:
+        uw = draw.textlength(updated_label, font=f_time)
+        draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
+
+    draw.text((40, 76), "Структура сроков (контанго / бэквордация) и годовой carry", font=f_sub, fill=_MUTED)
+
+    _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
+    d = ImageDraw.Draw(img)
+
+    n_cont = 0
+    n_back = 0
+    if not rows:
+        msg = "Данных по срочным кривым FORTS пока нет"
+        mw = d.textlength(msg, font=f_sub)
+        d.text(((w - mw) / 2, (cy0 + cy1) / 2 - 10), msg, font=f_sub, fill=_MUTED)
+    else:
+        max_abs = max([5.0, *(abs(float(getattr(c, "implied_annual_carry_pct", 0.0))) for c in rows)])
+        x_zero = 720
+        half_w = 122
+        for i, c in enumerate(rows):
+            ry = cy0 + 14 + i * row_h
+            ry_mid = ry + row_h // 2
+            if i > 0:
+                d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
+
+            root = str(getattr(c, "root", "")).upper()
+            title = str(getattr(c, "title_ru", root))
+            pts = tuple(getattr(c, "points", ()) or ())
+            span_txt = f"{pts[0].contract} → {pts[-1].contract}" if len(pts) >= 2 else (pts[0].contract if pts else "—")
+            struct_raw = str(getattr(c, "structure_label_ru", "") or "")
+            struct_low = struct_raw.lower()
+            carry = float(getattr(c, "implied_annual_carry_pct", 0.0))
+            spread = float(getattr(c, "total_curve_pct", 0.0))
+
+            d.rounded_rectangle([68, ry_mid - 16, 126, ry_mid + 16], radius=9, fill=(239, 246, 255, 255))
+            rw_r = d.textlength(root, font=f_root)
+            d.text((68 + (58 - rw_r) / 2, ry_mid - 9), root, font=f_root, fill=(29, 78, 216, 255))
+
+            d.text((140, ry_mid - 19), _clamp_text(d, title, f_name, 266), font=f_name, fill=_INK)
+            d.text((140, ry_mid + 5), span_txt, font=f_meta, fill=_SUBTLE)
+
+            if "контанго" in struct_low:
+                n_cont += 1
+                s_lbl, s_bg, s_fg = "Контанго", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+            elif "бэкворд" in struct_low:
+                n_back += 1
+                s_lbl, s_bg, s_fg = "Бэквордация", (255, 251, 235, 255), (180, 83, 9, 255)
+            else:
+                s_lbl, s_bg, s_fg = "Флэт", (241, 245, 249, 255), _MUTED
+            d.rounded_rectangle([420, ry_mid - 14, 566, ry_mid + 14], radius=9, fill=s_bg)
+            sw = d.textlength(s_lbl, font=f_st)
+            d.text((420 + (146 - sw) / 2, ry_mid - 8), s_lbl, font=f_st, fill=s_fg)
+
+            d.line([(x_zero, ry_mid - 13), (x_zero, ry_mid + 13)], fill=(203, 213, 225, 255), width=1)
+            bw = max(6, int((abs(carry) / max_abs) * half_w))
+            if carry >= 0:
+                d.rounded_rectangle([x_zero + 2, ry_mid - 7, x_zero + 2 + bw, ry_mid + 7], radius=4, fill=(16, 185, 129, 255))
+                v_col = (*_GREEN_DARK, 255)
+            else:
+                d.rounded_rectangle([x_zero - 2 - bw, ry_mid - 7, x_zero - 2, ry_mid + 7], radius=4, fill=(245, 158, 11, 255))
+                v_col = (180, 83, 9, 255)
+
+            c_txt = f"{carry:+.1f}%/г"
+            sp_txt = f"спред {spread:+.2f}%"
+            cw_v = d.textlength(c_txt, font=f_val)
+            spw = d.textlength(sp_txt, font=f_meta)
+            d.text((1012 - cw_v, ry_mid - 19), c_txt, font=f_val, fill=v_col)
+            d.text((1012 - spw, ry_mid + 5), sp_txt, font=f_meta, fill=_SUBTLE)
+
+    if rows:
+        top = max(rows, key=lambda c: float(getattr(c, "implied_annual_carry_pct", 0.0)))
+        tc = float(getattr(top, "implied_annual_carry_pct", 0.0))
+        l_val = f"{str(getattr(top, 'root', '')).upper()} {tc:+.1f}%/г"
+        l_sub = str(getattr(top, "title_ru", ""))
+        l_col = (*_GREEN_DARK, 255) if tc >= 0 else (180, 83, 9, 255)
+    else:
+        l_val, l_sub, l_col = "—", "Ожидание котировок FORTS", _MUTED
+
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    kpis = (
+        ("Макс. carry (годовых)", l_val, l_sub, l_col),
+        ("Режим кривых FORTS", f"{n_cont} контанго / {n_back} бэкворд.", "Нажмите на тикер ниже для графика кривой", (29, 78, 216, 255)),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), _clamp_text(d, kval, f_kpi_val, kw - 48), font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)
+
+
+def render_personal_digest_png(
+    data: object,
+    *,
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech personal executive briefing PNG (/digest)."""
+    import re
+    from PIL import Image, ImageDraw
+
+    def _strip_html(s: str) -> str:
+        return re.sub(r"<[^>]+>", "", str(s or "")).strip()
+
+    clock_str = str(getattr(data, "clock_str", "") or updated_label)
+    phase_ru = str(getattr(data, "session_phase_ru", "MOEX") or "MOEX")
+    next_ev = str(getattr(data, "next_event_line", "") or "")
+    pulse_score = getattr(data, "pulse_score", None)
+    pulse_mood = str(getattr(data, "pulse_mood", "") or "")
+    breadth_line = str(getattr(data, "breadth_line", "") or "")
+    positions = tuple(getattr(data, "positions_summary", ()) or ())[:3]
+    watch_movers = tuple(getattr(data, "watch_movers", ()) or ())[:3]
+    alerts = tuple(getattr(data, "nearest_alerts", ()) or ())[:3]
+    top_news = tuple(getattr(data, "top_news", ()) or ())[:2]
+    warn_clean = str(getattr(data, "anti_tilt_warning", "") or "").lstrip("⚠️🧘 \t").strip()
+
+    w = 1080
+    h = 840 if warn_clean else 752
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(14, bold=True)
+    f_sub = _load_font(17)
+    f_sec = _load_font(18, bold=True)
+    f_ssec = _load_font(14, bold=True)
+    f_kpi_lbl = _load_font(15)
+    f_kpi_val = _load_font(24, bold=True)
+    f_kpi_sub = _load_font(13)
+    f_row = _load_font(16)
+    f_row_b = _load_font(16, bold=True)
+    f_chip = _load_font(13, bold=True)
+    f_news = _load_font(15)
+    f_warn = _load_font(16, bold=True)
+    f_time = _load_font(13)
+
+    draw.text((40, 28), "Личный брифинг MOEX", font=f_title, fill=_INK)
+    p_txt = _clamp_text(draw, phase_ru, f_pill, 300)
+    pw = draw.textlength(p_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 26
+    draw.rounded_rectangle([px0, 32, px1, 64], radius=13, fill=(239, 246, 255, 255))
+    draw.text((px0 + 13, 40), p_txt, font=f_pill, fill=(29, 78, 216, 255))
+    if clock_str:
+        cw_t = draw.textlength(clock_str, font=f_time)
+        draw.text((px1 - cw_t, 72), clock_str, font=f_time, fill=_SUBTLE)
+
+    draw.text((40, 76), _clamp_text(draw, next_ev, f_sub, 720), font=f_sub, fill=_MUTED)
+
+    # Top 3 KPI Mini-Cards (y=114..224)
+    ky0, ky1 = 114, 224
+    gap = 18
+    kw = (w - 80 - gap * 2) // 3
+    if pulse_score is not None:
+        ps_i = int(pulse_score)
+        p_val = f"{ps_i}/100"
+        p_col = (*_GREEN_DARK, 255) if ps_i >= 60 else ((*_RED_DARK, 255) if ps_i <= 40 else (29, 78, 216, 255))
+    else:
+        p_val, p_col = "—", _MUTED
+
+    if breadth_line and " · " in breadth_line:
+        br_main, br_sub = breadth_line.split(" · ", 1)
+    else:
+        br_main, br_sub = (breadth_line or "—"), "Ширина рынка MOEX"
+
+    kpis = (
+        ("Пульс MOEX", p_val, pulse_mood or "Оценка фона", p_col),
+        ("Ширина рынка", br_main, br_sub, _INK),
+        ("Личный фокус", f"{len(positions)} поз. · {len(alerts)} алертов", f"Избранное: {len(watch_movers)} движ.", (29, 78, 216, 255)),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=20)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 22, ky0 + 16), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 22, ky0 + 44), _clamp_text(d, kval, f_kpi_val, kw - 44), font=f_kpi_val, fill=vcol)
+        d.text((kx + 22, ky0 + 82), _clamp_text(d, ksub, f_kpi_sub, kw - 44), font=f_kpi_sub, fill=_SUBTLE)
+
+    # Middle Dual Briefing Cards (y=242..722)
+    cy0, cy1 = 242, 722
+    cw_tile = 491
+    _draw_shadow_card(img, (40, cy0, 40 + cw_tile, cy1), radius=24)
+    _draw_shadow_card(img, (549, cy0, 549 + cw_tile, cy1), radius=24)
+    d = ImageDraw.Draw(img)
+
+    # Left tile: Positions + Nearest Alerts
+    lx = 68
+    d.text((lx, cy0 + 22), "Позиции и ближайшие алерты", font=f_sec, fill=_INK)
+    d.text((lx, cy0 + 58), "ОТКРЫТЫЕ ПОЗИЦИИ", font=f_ssec, fill=_SUBTLE)
+    if not positions:
+        d.text((lx, cy0 + 92), "Открытых позиций нет (/pos long SBER 270)", font=f_row, fill=_MUTED)
+    else:
+        for i, ps in enumerate(positions):
+            d.text((lx, cy0 + 88 + i * 38), _clamp_text(d, _strip_html(ps), f_row_b, 435), font=f_row_b, fill=_INK)
+
+    d.line([(lx, 462), (503, 462)], fill=(226, 232, 240, 255), width=1)
+    d.text((lx, 482), "БЛИЖАЙШИЕ АЛЕРТЫ", font=f_ssec, fill=_SUBTLE)
+    if not alerts:
+        d.text((lx, 518), "Алертов нет (/alert SBER > 280)", font=f_row, fill=_MUTED)
+    else:
+        for i, al in enumerate(alerts):
+            ay = 516 + i * 56
+            a_lbl = f"{str(getattr(al, 'ticker', '')).upper()}  {str(getattr(al, 'condition_label', ''))}"
+            d.text((lx, ay + 6), _clamp_text(d, a_lbl, f_row_b, 290), font=f_row_b, fill=_INK)
+            dist = float(getattr(al, "distance_pct", 0.0))
+            d_txt = f"ост. {dist:.2f}%"
+            dw = d.textlength(d_txt, font=f_chip)
+            dx0 = 503 - max(96, int(dw) + 22)
+            d.rounded_rectangle([dx0, ay, 503, ay + 30], radius=9, fill=(239, 246, 255, 255))
+            d.text((dx0 + (503 - dx0 - dw) / 2, ay + 7), d_txt, font=f_chip, fill=(29, 78, 216, 255))
+
+    # Right tile: Watchlist Movers + Top News
+    rx = 577
+    d.text((rx, cy0 + 22), "Избранное и главные новости", font=f_sec, fill=_INK)
+    d.text((rx, cy0 + 58), "ТОП ДВИЖЕНИЯ ИЗБРАННОГО", font=f_ssec, fill=_SUBTLE)
+    if not watch_movers:
+        d.text((rx, cy0 + 92), "Настройте /watch SBER PLZL GD NG", font=f_row, fill=_MUTED)
+    else:
+        for i, wm in enumerate(watch_movers):
+            d.text((rx, cy0 + 88 + i * 38), _clamp_text(d, _strip_html(wm), f_row_b, 435), font=f_row_b, fill=_INK)
+
+    d.line([(rx, 462), (1012, 462)], fill=(226, 232, 240, 255), width=1)
+    d.text((rx, 482), "ГЛАВНЫЕ НОВОСТИ", font=f_ssec, fill=_SUBTLE)
+    if not top_news:
+        d.text((rx, 518), "Высокоимпактных новостей пока нет", font=f_row, fill=_MUTED)
+    else:
+        for i, (sent, title) in enumerate(top_news):
+            ny = 516 + i * 94
+            s_up = str(sent or "").upper()
+            if s_up == "POSITIVE":
+                s_sym, s_bg, s_fg = "+", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+            elif s_up == "NEGATIVE":
+                s_sym, s_bg, s_fg = "−", (254, 242, 242, 255), (*_RED_DARK, 255)
+            else:
+                s_sym, s_bg, s_fg = "•", (241, 245, 249, 255), _MUTED
+            d.rounded_rectangle([rx, ny + 2, rx + 30, ny + 32], radius=8, fill=s_bg)
+            sw_s = d.textlength(s_sym, font=f_row_b)
+            d.text((rx + (30 - sw_s) / 2, ny + 7), s_sym, font=f_row_b, fill=s_fg)
+
+            # Wrap headline up to 3 lines cleanly
+            w_lines: list[str] = []
+            cur = ""
+            for wd in str(title or "").split():
+                cand = f"{cur} {wd}".strip()
+                if d.textlength(cand, font=f_news) <= 390:
+                    cur = cand
+                else:
+                    if cur:
+                        w_lines.append(cur)
+                    cur = wd
+                    if len(w_lines) >= 3:
+                        break
+            if cur and len(w_lines) < 3:
+                w_lines.append(cur)
+            for li, ln in enumerate(w_lines):
+                if li == 2 and len(w_lines) == 3:
+                    ln = _clamp_text(d, ln, f_news, 390)
+                d.text((rx + 42, ny + li * 23), ln, font=f_news, fill=(30, 41, 59, 255))
+
+    if warn_clean:
+        wy0, wy1 = 740, 812
+        _draw_shadow_card(img, (40, wy0, 1040, wy1), radius=20)
+        ov = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        od = ImageDraw.Draw(ov)
+        od.rounded_rectangle([40, wy0, 1040, wy1], radius=20, fill=(254, 242, 242, 220))
+        od.rounded_rectangle([40, wy0, 50, wy1], radius=6, fill=(239, 68, 68, 255))
+        img.alpha_composite(ov)
+        d = ImageDraw.Draw(img)
+        d.text((74, wy0 + 26), _clamp_text(d, warn_clean, f_warn, 940), font=f_warn, fill=(*_RED_DARK, 255))
 
     return _to_png_bytes(img)

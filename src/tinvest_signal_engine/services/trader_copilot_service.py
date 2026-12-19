@@ -781,20 +781,9 @@ def _handle_callback_query(
                     text=n_html, reply_markup=n_kb,
                 )
             return
-        if target in {"menu", "glossary", "digest"}:
-            from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
-
+        if target in {"menu", "glossary"}:
             answer_callback_query(client, token, cb_id)
             html_text = _render_zero_token_command(f"/{target}", f"/{target}")
-            kb = (
-                build_visual_cross_nav_keyboard([
-                    ("🫀 Пульс", "nav:pulse"),
-                    ("🚀 Пробои", "nav:breakouts"),
-                    ("📰 Новости", "nav:news"),
-                ])
-                if target == "digest"
-                else build_main_menu_keyboard()
-            )
             if msg_id is not None:
                 edit_message_text(
                     client,
@@ -802,11 +791,12 @@ def _handle_callback_query(
                     chat_id=chat_id,
                     message_id=int(msg_id),
                     text=html_text,
-                    reply_markup=kb,
+                    reply_markup=build_main_menu_keyboard(),
                 )
             return
-        if target in {"levels", "metals", "portfolio", "market", "rub", "calendar", "movers"}:
+        if target in {"levels", "metals", "portfolio", "market", "rub", "calendar", "movers", "digest"}:
             from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+            from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
             from tinvest_signal_engine.services.visual_card_service import (
                 build_calendar_card,
                 build_fx_contour_card,
@@ -814,6 +804,7 @@ def _handle_callback_query(
                 build_market_compass_card,
                 build_metals_board_card,
                 build_movers_chart_card,
+                build_personal_digest_card,
                 build_portfolio_radar_card,
             )
 
@@ -826,6 +817,7 @@ def _handle_callback_query(
                 "rub": build_fx_contour_card,
                 "calendar": build_calendar_card,
                 "movers": build_movers_chart_card,
+                "digest": build_personal_digest_card,
             }
             t_card = _builders[target]()
             if t_card is not None:
@@ -835,7 +827,17 @@ def _handle_callback_query(
                     message_thread_id=thread_id, reply_markup=t_kb,
                 )
             elif msg_id is not None:
-                fb_kb = build_secondary_menu_keyboard() if target == "portfolio" else build_compass_nav_keyboard(target)
+                fb_kb = (
+                    build_visual_cross_nav_keyboard([
+                        ("🫀 Пульс", "nav:pulse"),
+                        ("🚀 Пробои", "nav:breakouts"),
+                        ("📰 Новости", "nav:news"),
+                    ])
+                    if target == "digest"
+                    else build_secondary_menu_keyboard()
+                    if target == "portfolio"
+                    else build_compass_nav_keyboard(target)
+                )
                 edit_message_text(
                     client, token, chat_id=chat_id, message_id=int(msg_id),
                     text=_render_zero_token_command(f"/{target}", f"/{target}"),
@@ -919,11 +921,22 @@ def _handle_callback_query(
                 )
             return
         if target == "curve":
-            from tinvest_signal_engine.services.visual_card_service import build_futures_curves_overview_with_kb
+            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+            from tinvest_signal_engine.services.visual_card_service import (
+                build_futures_curves_overview_card,
+                build_futures_curves_overview_with_kb,
+            )
 
             answer_callback_query(client, token, cb_id)
-            cv_txt, cv_kb = build_futures_curves_overview_with_kb()
-            if msg_id is not None:
+            cv_card = build_futures_curves_overview_card()
+            if cv_card is not None:
+                cv_png, cv_cap, cv_kb = cv_card
+                send_photo_bytes(
+                    client, token, chat_id=chat_id, png_bytes=cv_png, caption=cv_cap,
+                    message_thread_id=thread_id, reply_markup=cv_kb,
+                )
+            elif msg_id is not None:
+                cv_txt, cv_kb = build_futures_curves_overview_with_kb()
                 edit_message_text(
                     client, token, chat_id=chat_id, message_id=int(msg_id),
                     text=cv_txt,
@@ -2520,11 +2533,20 @@ def run_telegram_listener(
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_futures_curve_card,
+                            build_futures_curves_overview_card,
                             build_futures_curves_overview_with_kb,
                         )
 
                         cv_tokens = text.split()[1:]
                         if not cv_tokens:
+                            cv_ov_card = build_futures_curves_overview_card()
+                            if cv_ov_card is not None:
+                                cv_png, cv_cap, cv_kb = cv_ov_card
+                                send_photo_bytes(
+                                    client, token, chat_id=chat_id, png_bytes=cv_png, caption=cv_cap,
+                                    reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=cv_kb,
+                                )
+                                continue
                             cv_txt, cv_kb = build_futures_curves_overview_with_kb()
                             cv_payload: dict[str, Any] = {
                                 "chat_id": chat_id,
@@ -2675,8 +2697,9 @@ def run_telegram_listener(
                         )
                         continue
 
-                    if zero_token_cmd in {"/levels", "/metals", "/portfolio", "/market", "/rub", "/calendar", "/movers"}:
+                    if zero_token_cmd in {"/levels", "/metals", "/portfolio", "/market", "/rub", "/calendar", "/movers", "/digest"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+                        from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_calendar_card,
                             build_fx_contour_card,
@@ -2684,6 +2707,7 @@ def run_telegram_listener(
                             build_market_compass_card,
                             build_metals_board_card,
                             build_movers_chart_card,
+                            build_personal_digest_card,
                             build_portfolio_radar_card,
                         )
 
@@ -2695,6 +2719,7 @@ def run_telegram_listener(
                             "/rub": build_fx_contour_card,
                             "/calendar": build_calendar_card,
                             "/movers": build_movers_chart_card,
+                            "/digest": build_personal_digest_card,
                         }
                         lm_card = _cmd_builders[zero_token_cmd]()
                         if lm_card is not None:
@@ -2704,7 +2729,17 @@ def run_telegram_listener(
                                 reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=lm_kb,
                             )
                             continue
-                        fb_kb = build_secondary_menu_keyboard() if zero_token_cmd == "/portfolio" else build_compass_nav_keyboard(zero_token_cmd.lstrip("/"))
+                        fb_kb = (
+                            build_visual_cross_nav_keyboard([
+                                ("🫀 Пульс", "nav:pulse"),
+                                ("🚀 Пробои", "nav:breakouts"),
+                                ("📰 Новости", "nav:news"),
+                            ])
+                            if zero_token_cmd == "/digest"
+                            else build_secondary_menu_keyboard()
+                            if zero_token_cmd == "/portfolio"
+                            else build_compass_nav_keyboard(zero_token_cmd.lstrip("/"))
+                        )
                         send_command_reply(
                             client,
                             f"https://api.telegram.org/bot{token}/sendMessage",

@@ -1114,29 +1114,27 @@ def build_movers_chart_card() -> tuple[bytes, str, dict[str, object] | None] | N
     return png, caption, build_heatmap_sector_keyboard()
 
 
-def build_personal_digest_html() -> str:
-    """Assemble zero-token personal executive briefing (/digest)."""
+def _assemble_personal_digest_data() -> Any:
+    """Assemble live PersonalDigestData from Redis state (0 LLM tokens)."""
     from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
     from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+    from tinvest_signal_engine.domain.chart_models import build_breadth_summary_data
     from tinvest_signal_engine.domain.moex_schedule import compute_moex_session_clock
     from tinvest_signal_engine.domain.personal_digest import (
         PersonalDigestData,
         compute_nearest_alerts,
-        format_personal_digest_html,
     )
     from tinvest_signal_engine.domain.trade_journal import detect_anti_tilt_warning
 
     rc = build_redis_client()
     clock = compute_moex_session_clock(datetime.now(tz=timezone.utc))
     if rc is None:
-        return format_personal_digest_html(
-            PersonalDigestData(
-                clock_str=clock.now_msk_str,
-                session_phase_ru=clock.tqbr_status,
-                next_event_line=f"{clock.next_event_title} ({clock.countdown_str})",
-                pulse_score=None,
-                pulse_mood="",
-            )
+        return PersonalDigestData(
+            clock_str=clock.now_msk_str,
+            session_phase_ru=clock.tqbr_status,
+            next_event_line=f"{clock.next_event_title} ({clock.countdown_str})",
+            pulse_score=None,
+            pulse_mood="",
         )
     rstore = RedisMarketRegimeStore(rc)
     regime = rstore.load_regime()
@@ -1180,8 +1178,6 @@ def build_personal_digest_html() -> str:
         (c.sentiment, c.title)
         for c in sorted(clusters, key=lambda x: x.impact_score, reverse=True)[:2]
     )
-    from tinvest_signal_engine.domain.chart_models import build_breadth_summary_data
-
     br = build_breadth_summary_data(prices, levels)
     br_line = (
         f"A/D {br.advancing}:{br.declining} · медиана {br.median_change_pct:+.2f}% · "
@@ -1189,7 +1185,7 @@ def build_personal_digest_html() -> str:
         if br is not None
         else ""
     )
-    data = PersonalDigestData(
+    return PersonalDigestData(
         clock_str=clock.now_msk_str,
         session_phase_ru=clock.tqbr_status,
         next_event_line=f"{clock.next_event_title} ({clock.countdown_str})",
@@ -1202,7 +1198,29 @@ def build_personal_digest_html() -> str:
         anti_tilt_warning=detect_anti_tilt_warning(journal),
         breadth_line=br_line,
     )
-    return format_personal_digest_html(data)
+
+
+def build_personal_digest_html() -> str:
+    """Assemble zero-token personal executive briefing HTML (/digest)."""
+    from tinvest_signal_engine.domain.personal_digest import format_personal_digest_html
+
+    return format_personal_digest_html(_assemble_personal_digest_data())
+
+
+def build_personal_digest_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech personal executive briefing PNG card (/digest)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_personal_digest_png
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+
+    data = _assemble_personal_digest_data()
+    png = render_personal_digest_png(data, updated_label=data.clock_str)
+    caption = f"📋 <b>Личный брифинг</b> · {data.clock_str} · {data.session_phase_ru}"
+    kb = build_visual_cross_nav_keyboard([
+        ("🫀 Пульс", "nav:pulse"),
+        ("🚀 Пробои", "nav:breakouts"),
+        ("📰 Новости", "nav:news"),
+    ])
+    return png, caption, kb
 
 
 def build_parity_chart_card() -> tuple[bytes, str, dict[str, object] | None] | None:
@@ -1991,6 +2009,31 @@ def build_futures_curves_overview_html() -> str:
     """Build instant HTML overview of all live MOEX FORTS term-structure curves."""
     text, _ = build_futures_curves_overview_with_kb()
     return text
+
+
+def build_futures_curves_overview_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech multi-asset FORTS curves overview PNG card (/curve)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_futures_curves_overview_png
+    from tinvest_signal_engine.domain.futures_curve_view import build_futures_curves
+    from tinvest_signal_engine.domain.telegram_callbacks import build_curve_roots_keyboard
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    prices = _load_dict(rc, "market:moex:prices")
+    regime = RedisMarketRegimeStore(rc).load_regime()
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    curves = build_futures_curves(
+        prices,
+        session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
+        updated_label=now_msk,
+    )
+    if not curves:
+        return None
+    png = render_futures_curves_overview_png(curves, updated_label=now_msk)
+    caption = f"📈 <b>Кривые фьючерсов FORTS</b> · {len(curves)} инструментов · выберите актив ниже"
+    kb = build_curve_roots_keyboard([c.root for c in curves])
+    return png, caption, kb
 
 
 def build_futures_curve_card(root: str) -> tuple[bytes, str, dict[str, object] | None] | None:
