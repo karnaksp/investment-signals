@@ -30,8 +30,10 @@ def test_session_phase_classification_moscow_windows() -> None:
     assert classify_moex_session_phase(datetime(2026, 12, 16, 15, 45, tzinfo=timezone.utc)) == MoexSessionPhase.CLOSE_AUCTION
     assert classify_moex_session_phase(datetime(2026, 12, 16, 15, 55, tzinfo=timezone.utc)) == MoexSessionPhase.EVENING_CLEARING
     assert classify_moex_session_phase(datetime(2026, 12, 16, 18, 0, tzinfo=timezone.utc)) == MoexSessionPhase.EVENING_SESSION
-    # Saturday
-    assert classify_moex_session_phase(datetime(2026, 12, 19, 9, 0, tzinfo=timezone.utc)) == MoexSessionPhase.CLOSED
+    # Saturday 12:00 MSK = 09:00 UTC -> MOEX weekend session (±3%)
+    assert classify_moex_session_phase(datetime(2026, 12, 19, 9, 0, tzinfo=timezone.utc)) == MoexSessionPhase.WEEKEND_THIN
+    # Saturday 22:00 MSK = 19:00 UTC -> CLOSED
+    assert classify_moex_session_phase(datetime(2026, 12, 19, 19, 0, tzinfo=timezone.utc)) == MoexSessionPhase.CLOSED
 
 
 def test_calendar_flags_detect_cbr_rosstat_expiration_and_tax() -> None:

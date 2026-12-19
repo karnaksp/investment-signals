@@ -258,8 +258,29 @@ class MultiSourceNewsPoller:
             root = ET.fromstring(content)
         except Exception:
             return []
+        non_finance_categories = {
+            "спорт", "культура", "общество", "происшествия", "армия",
+            "армия и опк", "наука", "москва", "северный кавказ", "туризм",
+            "мода", "стиль", "авто", "кино", "музыка", "шоу-бизнес",
+            "здоровье", "образование", "ситуация на украине",
+        }
+        finance_categories = {
+            "экономика", "финансы", "бизнес", "рынки", "нефть и газ",
+            "тэк", "промышленность", "металлургия", "компании", "банки",
+            "макроэкономика", "экономика и бизнес", "инвестиции", "биржи",
+        }
         clusters: list[NewsCluster] = []
-        for item in root.findall(".//item")[:20]:
+        for item in root.findall(".//item")[:25]:
+            raw_cats = [
+                (c.text or "").strip().lower()
+                for c in item.findall("category")
+                if (c.text or "").strip()
+            ]
+            if source in {"TASS", "Interfax"} and raw_cats:
+                has_fin_cat = any(c in finance_categories or "эконом" in c or "финанс" in c or "бизнес" in c or "рын" in c for c in raw_cats)
+                only_non_fin = all(c in non_finance_categories for c in raw_cats)
+                if only_non_fin or (not has_fin_cat and any(c in non_finance_categories for c in raw_cats)):
+                    continue
             title = (item.findtext("title") or "").strip()
             if not title:
                 continue

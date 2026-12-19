@@ -153,11 +153,16 @@ def build_copilot_use_case(*, api_key: str | None = None) -> TraderCopilotUseCas
     )
 
 
-def _render_zero_token_command(command: str) -> str:
-    """Serve instant Russian HTML market/health snapshots from Redis with 0 LLM tokens."""
+def _render_zero_token_command(command: str, full_text: str = "") -> str:
+    """Serve instant Russian HTML market/health/profile snapshots from Redis with 0 LLM tokens."""
     from tinvest_signal_engine.adapters.news_hub import KEY_CLUSTERS_ZSET, RedisNewsHubStore
     from tinvest_signal_engine.adapters.redis_llm_budget import RedisLlmBudgetStore
     from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
+    from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
+    from tinvest_signal_engine.domain.key_levels import (
+        format_key_levels_html,
+        format_metals_parity_html,
+    )
     from tinvest_signal_engine.domain.telegram_commands import (
         format_calendar_command_html,
         format_health_command_html,
@@ -166,21 +171,65 @@ def _render_zero_token_command(command: str) -> str:
         format_shadow_command_html,
         render_market_command_html,
     )
+    from tinvest_signal_engine.domain.trader_profile import (
+        apply_pos_command,
+        apply_risk_command,
+        apply_watch_command,
+    )
     from tinvest_signal_engine.services.market_pulse import build_redis_client
     import json
 
     rc = build_redis_client()
     if rc is None:
         return "<b>Сервис временно без Redis-кэша</b>\nПовторите команду через минуту."
+
+    parts = (full_text or "").strip().split(maxsplit=1)
+    args = parts[1].strip() if len(parts) > 1 else ""
+
+    def _load_dict(key: str) -> dict[str, Any]:
+        raw = rc.get(key)
+        if not raw:
+            return {}
+        try:
+            text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+            data = json.loads(text)
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
     regime_store = RedisMarketRegimeStore(rc)
     regime = regime_store.load_regime()
     quotes = regime_store.load_global_quotes()
+    moex_prices = _load_dict("market:moex:prices")
+    moex_levels = _load_dict("market:moex:levels")
+    profile_store = RedisTraderProfileStore(rc)
+    profile = profile_store.load()
+
     if command == "/market":
         return render_market_command_html(regime, quotes)
     if command == "/metals":
+        if moex_prices:
+            return format_metals_parity_html(quotes, moex_prices)
         return format_metals_command_html(quotes)
     if command == "/rub":
         return format_rub_command_html(regime, quotes)
+    if command == "/levels":
+        return format_key_levels_html(moex_levels, priority_tickers=profile.watchlist)
+    if command == "/watch":
+        updated, msg = apply_watch_command(profile, args)
+        if updated != profile:
+            profile_store.save(updated)
+        return msg
+    if command == "/risk":
+        updated, msg = apply_risk_command(profile, args)
+        if updated != profile:
+            profile_store.save(updated)
+        return msg
+    if command == "/pos":
+        updated, msg = apply_pos_command(profile, args, moex_prices=moex_prices)
+        if updated != profile:
+            profile_store.save(updated)
+        return msg
     if command == "/calendar":
         return format_calendar_command_html(regime.calendar_events if regime else ())
     if command == "/shadow":
@@ -359,7 +408,7 @@ def run_telegram_listener(
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
                     if zero_token_cmd is not None:
-                        reply_html = _render_zero_token_command(zero_token_cmd)
+                        reply_html = _render_zero_token_command(zero_token_cmd, text)
                         z_payload: dict[str, Any] = {
                             "chat_id": chat_id,
                             "text": reply_html,
@@ -406,7 +455,10 @@ def run_telegram_listener(
                             "• <b>Рынок:</b> последняя цена, лучший bid/ask, спред и внутридневной VWAP.\n"
                             "• <b>Инфополе:</b> поиск актуальных новостей в интернете в режиме реального времени.\n"
                             "• <b>Позиции:</b> открытый интерес юридических и физических лиц (длинные/короткие позиции).\n"
-                            "• <b>Сетап:</b> ключевые уровни поддержки/сопротивления, точка отмены (Stop Loss) и цели."
+                            "• <b>Сетап:</b> ключевые уровни поддержки/сопротивления, точка отмены (Stop Loss) и цели.\n\n"
+                            "<b>Быстрые команды (мгновенно, 0 токенов):</b>\n"
+                            "<code>/market</code> · <code>/metals</code> · <code>/rub</code> · <code>/levels</code> · <code>/calendar</code>\n"
+                            "<code>/watch</code> · <code>/pos</code> · <code>/risk</code> · <code>/shadow</code> · <code>/health</code>"
                         )
                         send_payload: dict[str, Any] = {
                             "chat_id": chat_id,
@@ -444,6 +496,27 @@ def run_telegram_listener(
                             break
 
                     reply_text = str(reply_to.get("text") or "") if reply_to else None
+                    # Inject portfolio & live market regime context for personalized /desk answers
+                    try:
+                        import json as _json
+                        from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
+                        from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
+                        from tinvest_signal_engine.domain.trader_profile import format_portfolio_context_for_copilot
+                        from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+                        _rc = build_redis_client()
+                        if _rc is not None:
+                            _raw_p = _rc.get("market:moex:prices")
+                            _prices = _json.loads(_raw_p.decode("utf-8") if isinstance(_raw_p, (bytes, bytearray)) else str(_raw_p)) if _raw_p else {}
+                            _prof = RedisTraderProfileStore(_rc).load()
+                            _port_ctx = format_portfolio_context_for_copilot(_prof, moex_prices=_prices)
+                            _reg = RedisMarketRegimeStore(_rc).load_regime()
+                            _reg_ctx = f"Режим MOEX: {_reg.compact_badge_ru}" if _reg else ""
+                            _extra = "\n".join(x for x in (_reg_ctx, _port_ctx) if x)
+                            if _extra:
+                                reply_text = f"{reply_text}\n\n{_extra}".strip() if reply_text else _extra
+                    except Exception:
+                        pass
 
                     logger.info(
                         "Processing copilot query from %s: '%s' (history: %d msgs)",

@@ -37,6 +37,20 @@ def test_classify_news_detects_cbr_dividends_and_filters_noise() -> None:
     assert noise.impact_score == 0
 
 
+def test_dec19_live_false_positives_are_rejected_as_noise() -> None:
+    false_positives = (
+        ("TASS", "В Подмосковье первых срочников привели к присяге для службы в пожарной охране"),
+        ("Interfax", "В Харьковской области начались аварийные отключения света"),
+        ("TASS", "Радионова: сложно сказать, кого из фигуристов нужно включать в состав сборной"),
+        ("TASS", "Эксперт Ивлев: на дне моря у Евпатории может лежать золото на 2 млрд рублей"),
+        ("TASS", "Предприятия Крыма получили более 740 млн рублей на оплату работникам простоев"),
+    )
+    for source, title in false_positives:
+        c = classify_news_item(title=title, source=source)
+        assert c.category == NewsEventCategory.NOISE, f"Expected NOISE for: {title} (got {c.category})"
+        assert c.impact_score == 0, f"Expected 0 impact for: {title} (got {c.impact_score})"
+
+
 def test_merge_clusters_boosts_cross_source_confirmation() -> None:
     a = classify_news_item(title="Лукойл одобрил дивиденды за полугодие", source="Prime")
     b = classify_news_item(title="Лукойл одобрил дивиденды за полугодие", source="Interfax")

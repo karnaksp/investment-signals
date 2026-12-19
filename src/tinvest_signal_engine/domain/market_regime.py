@@ -20,6 +20,7 @@ class MoexSessionPhase(str, Enum):
     CLOSE_AUCTION = "CLOSE_AUCTION_1840"
     EVENING_CLEARING = "EVENING_CLEARING_1850"
     EVENING_SESSION = "EVENING_SESSION_19_2350"
+    WEEKEND_THIN = "WEEKEND_THIN_SESSION"
     CLOSED = "CLOSED"
 
 
@@ -223,6 +224,7 @@ _PHASE_LABELS_RU: dict[MoexSessionPhase, str] = {
     MoexSessionPhase.CLOSE_AUCTION: "Аукцион закрытия",
     MoexSessionPhase.EVENING_CLEARING: "Вечерний клиринг",
     MoexSessionPhase.EVENING_SESSION: "Вечерняя сессия",
+    MoexSessionPhase.WEEKEND_THIN: "Выходная сессия MOEX (±3%)",
     MoexSessionPhase.CLOSED: "Биржа закрыта",
 }
 
@@ -255,9 +257,11 @@ def classify_moex_session_phase(at: datetime) -> MoexSessionPhase:
     if at.tzinfo is None or at.utcoffset() is None:
         raise ValueError("timestamp must be timezone-aware")
     local = at.astimezone(_MSK)
-    if local.weekday() >= 5:
-        return MoexSessionPhase.CLOSED
     t = local.time()
+    if local.weekday() >= 5:
+        if time(9, 50) <= t < time(19, 0):
+            return MoexSessionPhase.WEEKEND_THIN
+        return MoexSessionPhase.CLOSED
     if time(7, 0) <= t < time(9, 50):
         return MoexSessionPhase.MORNING_THIN
     if time(9, 50) <= t < time(10, 0):
@@ -338,6 +342,7 @@ def build_market_regime_snapshot(
         MoexSessionPhase.EVENING_CLEARING,
         MoexSessionPhase.OPENING_AUCTION,
         MoexSessionPhase.CLOSE_AUCTION,
+        MoexSessionPhase.WEEKEND_THIN,
         MoexSessionPhase.CLOSED,
     }:
         equity = EquityRegime.THIN_SESSION
@@ -374,6 +379,10 @@ def build_market_regime_snapshot(
     elif phase == MoexSessionPhase.EVENING_SESSION:
         guidance_parts.append(
             "Вечерняя сессия: ликвидность ниже дневной, резкие выбросы без новостей чаще возвращаются к VWAP."
+        )
+    elif phase == MoexSessionPhase.WEEKEND_THIN:
+        guidance_parts.append(
+            "Торги выходного дня MOEX: тонкий розничный стакан и узкие планки ±3% — избегайте погони за импульсами у границ коридора."
         )
     elif phase == MoexSessionPhase.US_OPEN:
         guidance_parts.append(

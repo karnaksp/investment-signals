@@ -70,25 +70,28 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
     def fetch_stats(self, *, at: datetime) -> dict[str, float | None]:
         if at.tzinfo is None:
             at = at.replace(tzinfo=timezone.utc)
-        since = (at - timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
+        lookback_hours = 72 if at.weekday() >= 5 else 24
+        since = (at - timedelta(hours=lookback_hours)).strftime("%Y-%m-%d %H:%M:%S")
         sql = f"""
         SELECT
             instrument_id,
-            argMin(mid_price, event_at) AS first_mid,
-            argMax(mid_price, event_at) AS last_mid,
+            argMin(px, event_at) AS first_mid,
+            argMax(px, event_at) AS last_mid,
             avg(spread_bps) AS avg_spread
         FROM (
             SELECT
                 instrument_id,
                 event_at,
-                (best_bid + best_ask) / 2.0 AS mid_price,
-                if(best_bid > 0 AND best_ask > best_bid,
-                   ((best_ask - best_bid) / ((best_bid + best_ask) / 2.0)) * 10000.0,
+                if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+                   (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
+                   if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px,
+                if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+                   ((toFloat64(ask_price) - toFloat64(bid_price)) / ((toFloat64(bid_price) + toFloat64(ask_price)) / 2.0)) * 10000.0,
                    NULL) AS spread_bps
             FROM {self._database}.market_reference_ticks
             WHERE event_at >= toDateTime('{since}')
-              AND best_bid > 0 AND best_ask > best_bid
         )
+        WHERE px > 0
         GROUP BY instrument_id
         HAVING first_mid > 0 AND last_mid > 0
         """
@@ -146,6 +149,106 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
             "breadth_advancing_ratio": breadth,
             "avg_spread_bps": avg_spread,
         }
+
+    def fetch_latest_prices(
+        self, *, at: datetime | None = None, lookback_hours: int = 72
+    ) -> dict[str, dict[str, float]]:
+        now = at or datetime.now(tz=timezone.utc)
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=timezone.utc)
+        since_24h = (now - timedelta(hours=lookback_hours)).strftime("%Y-%m-%d %H:%M:%S")
+        since_5m = (now - timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M:%S")
+        sql = f"""
+        SELECT
+            instrument_id,
+            argMin(px, event_at) AS first_px,
+            argMax(px, event_at) AS last_px,
+            argMinIf(px, event_at, event_at >= toDateTime('{since_5m}')) AS px_5m_ago
+        FROM (
+            SELECT
+                instrument_id,
+                event_at,
+                if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+                   (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
+                   if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px
+            FROM {self._database}.market_reference_ticks
+            WHERE event_at >= toDateTime('{since_24h}')
+        )
+        WHERE px > 0
+        GROUP BY instrument_id
+        HAVING last_px > 0
+        """
+        try:
+            rows = self._query_json(sql)
+        except Exception as exc:
+            logger.debug("ClickHouse latest prices unavailable: %s", exc)
+            return {}
+        out: dict[str, dict[str, float]] = {}
+        for row in rows:
+            inst = str(row.get("instrument_id") or "").upper()
+            last_px = float(row.get("last_px") or 0.0)
+            first_px = float(row.get("first_px") or 0.0)
+            px_5m = float(row.get("px_5m_ago") or 0.0)
+            if not inst or last_px <= 0:
+                continue
+            chg_24h = ((last_px - first_px) / first_px) * 100.0 if first_px > 0 else 0.0
+            chg_5m = ((last_px - px_5m) / px_5m) * 100.0 if px_5m > 0 else 0.0
+            out[inst] = {
+                "last": round(last_px, 6),
+                "change_pct": round(chg_24h, 3),
+                "change_5m_pct": round(chg_5m, 3),
+            }
+        return out
+
+    def fetch_prev_day_levels(
+        self, *, at: datetime | None = None, lookback_days: int = 7
+    ) -> dict[str, dict[str, float]]:
+        now = at or datetime.now(tz=timezone.utc)
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=timezone.utc)
+        since = (now - timedelta(days=lookback_days)).strftime("%Y-%m-%d %H:%M:%S")
+        sql = f"""
+        SELECT
+            instrument_id,
+            toDate(event_at, 'Europe/Moscow') AS d,
+            max(px) AS hi,
+            min(px) AS lo,
+            argMax(px, event_at) AS cl
+        FROM (
+            SELECT
+                instrument_id,
+                event_at,
+                if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+                   (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
+                   if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px
+            FROM {self._database}.market_reference_ticks
+            WHERE event_at >= toDateTime('{since}')
+        )
+        WHERE px > 0
+        GROUP BY instrument_id, d
+        ORDER BY instrument_id, d
+        """
+        try:
+            rows = self._query_json(sql)
+        except Exception as exc:
+            logger.debug("ClickHouse prev-day levels unavailable: %s", exc)
+            return {}
+        by_inst: dict[str, list[dict[str, Any]]] = {}
+        for row in rows:
+            by_inst.setdefault(str(row["instrument_id"]).upper(), []).append(row)
+        levels: dict[str, dict[str, float]] = {}
+        for inst, days in by_inst.items():
+            if not days:
+                continue
+            last_rec = days[-1]
+            prev_rec = days[-2] if len(days) >= 2 else days[-1]
+            levels[inst] = {
+                "pdh": round(float(prev_rec["hi"]), 6),
+                "pdl": round(float(prev_rec["lo"]), 6),
+                "prev_close": round(float(prev_rec["cl"]), 6),
+                "last": round(float(last_rec["cl"]), 6),
+            }
+        return levels
 
 
 class NullMoexStatsAdapter(MoexIntradayStatsPort):

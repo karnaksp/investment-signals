@@ -317,7 +317,17 @@ def build_telegram_html(
     ]
     if detail:
         lines.append(detail)
-    cluster_note = str((signal.payload or {}).get("cluster_annotation_ru") or "").strip()
+    p_meta = signal.payload or {}
+    trader_badge = str(p_meta.get("trader_context_badge_ru") or "").strip()
+    if trader_badge:
+        lines.append(f"<b>{html.escape(trader_badge)}</b>")
+    sizing_html = str(p_meta.get("trade_sizing_html") or "").strip()
+    if sizing_html:
+        lines.append(sizing_html)
+    conf_note = str(p_meta.get("pattern_confidence_ru") or "").strip()
+    if conf_note:
+        lines.append(html.escape(conf_note))
+    cluster_note = str(p_meta.get("cluster_annotation_ru") or "").strip()
     if cluster_note:
         lines.append(html.escape(cluster_note))
     if hint:
@@ -348,9 +358,16 @@ def format_plain_alert_ru(
     ]
     if detail:
         lines.append(detail)
-    cluster_note = str((signal.payload or {}).get("cluster_annotation_ru") or "").strip()
+    p_meta = signal.payload or {}
+    trader_badge = str(p_meta.get("trader_context_badge_ru") or "").strip()
+    if trader_badge:
+        lines.append(trader_badge)
+    conf_note = str(p_meta.get("pattern_confidence_ru") or "").strip()
+    if conf_note:
+        lines.append(conf_note)
+    cluster_note = str(p_meta.get("cluster_annotation_ru") or "").strip()
     if cluster_note:
-        lines.append(html.escape(cluster_note))
+        lines.append(cluster_note)
     if hint:
         lines.append(hint)
     llm_plain = str(payload.get("llm_analysis_plain") or "").strip()

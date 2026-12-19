@@ -377,7 +377,21 @@ class DeliveryPolicy:
     def _candidate_decision(
         self, signal: TriggerSignal, now: datetime
     ) -> DeliveryDecision:
+        import os
+
         st = signal.signal_type
+        if (
+            signal.class_code == "TQBR"
+            and st in FIVE_MINUTE_PATTERN_SIGNAL_TYPES
+            and os.getenv("TQBR_FIVE_MINUTE_LIVE_DELIVERY_ENABLED", "false").lower()
+            not in {"1", "true", "yes"}
+        ):
+            return DeliveryDecision(
+                status=DELIVERY_SUPPRESSED,
+                reason="tqbr_5m_shadow_only",
+                rule="tqbr_5m_shadow_guard",
+                channel="admin_only",
+            )
         custom = self._custom_decision(signal, now)
         if custom is not None and not custom.should_send:
             return custom

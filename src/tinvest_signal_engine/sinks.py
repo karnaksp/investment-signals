@@ -1330,6 +1330,11 @@ class TelegramAlertSink:
             raise RuntimeError(
                 f"Telegram API returned error: {body!r}"
             )
+        result_obj = body.get("result")
+        if isinstance(result_obj, dict) and result_obj.get("message_id") is not None:
+            self.last_message_id: int | None = int(result_obj["message_id"])
+        else:
+            self.last_message_id = None
 
     def close(self) -> None:
         if self._client is not None:

@@ -15,7 +15,7 @@ from tinvest_signal_engine.domain.market_regime import (
 
 
 ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
-    {"/market", "/metals", "/rub", "/calendar", "/shadow", "/health"}
+    {"/market", "/metals", "/rub", "/levels", "/calendar", "/watch", "/pos", "/risk", "/shadow", "/health"}
 )
 
 

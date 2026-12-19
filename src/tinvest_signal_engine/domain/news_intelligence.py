@@ -121,6 +121,51 @@ _NOISE_KEYWORDS: tuple[str, ...] = (
     "гороскоп", "погод", "футбол", "хоккей", "сериал", "актер", "мошенник",
     "кибермошен", "дтп", "убийств", "порно", "аферист", "скидк", "промокод",
     "дипфейк", "криминал", "лотере", "турист",
+    # Expanded precision guards from live 2026-12-19 audit
+    "срочник", "присяг", "фигурист", "фигурн катан", "евпатор", "клад",
+    "археолог", "чемпионат", "олимпиад", "матч", "сборн", "мчс",
+    "пожарн служб", "призывник", "футбол", "теннис", "бокс", "баскетбол",
+    "театр", "кинофестив", "концерт", "премьер фильм", "певец", "певиц",
+    "школьник", "детск сад", "вакцин", "аварийн откл", "в харьковской области",
+    "на дне моря", "оплату работникам",
+)
+
+_FINANCIAL_DOMAIN_ANCHORS: tuple[str, ...] = (
+    "акци", "фьючерс", "бирж", "мосбирж", "moex", "котировк", "рубл",
+    "доллар", "юан", "евро", "ключев ставк", "банк россии", "цб рф",
+    "набиуллин", "минфин", "росстат", "инфляц", "дивиденд", "рсбу",
+    "мсфо", "выручк", "чист прибыл", "ebitda", "квартальн отчет",
+    "финансов результат", "баррел", "brent", "опек", "opec", "henry hub",
+    "eia", "comex", "lme", "shfe", "nymex", "эмитент", "облигац", "офз",
+    "нефтегаз", "газпром", "сбербанк", "сбер ", "лукойл", "роснефт",
+    "новатэк", "норникел", "полюс", "втб", "яндекс", "татнефт", "магнит",
+    "алрос", "северстал", "нлмк", "ммк", "русал", "ozon", "аэрофлот",
+    "т-технолог", "т-банк", "ткс", "сургутнефтегаз", "мтс", "индекс",
+    "ввп", "экспорт", "импорт", "пошлин", "тариф", "санкц", "ofac",
+    "байбэк", "buyback", "spo", "ipo", "делистинг", "реорганизац",
+    "нпз", "месторожден", "трубопровод", "спг-терминал", "ндпи", "акциз",
+    "фрс", "fed", "ецб", "ecb", "нефт", "валютн", "фондов рын",
+    "рынок акций", "трейдер", "инвестор", "капитализац", "кредитн ставк",
+)
+
+_GOLD_MARKET_ANCHORS: tuple[str, ...] = (
+    "унци", "comex", "котировк", "цен", "фьючерс", "слитк", "добыч",
+    "полюс", "бирж", "резерв", "цб", "xau", "селигдар", "югк", "металл",
+)
+
+_INDUSTRIAL_OUTAGE_ANCHORS: tuple[str, ...] = (
+    "нпз", "завод", "шахт", "месторожден", "трубопровод", "терминал",
+    "спг", "порт", "комбинат", "энергоблок", "электростанц",
+)
+
+_DIVIDEND_ANCHORS: tuple[str, ...] = (
+    "дивиденд", "акционер", "купон", "облигац", "реестр", "отсечк",
+)
+
+_SANCTIONS_ANCHORS: tuple[str, ...] = (
+    "ofac", "минфин", "ес", "сша", "банк", "экспорт", "нефт", "газ",
+    "пошлин", "торгов", "эмбарго", "валют", "актив", "компани", "рф",
+    "росси", "экономик", "финанс",
 )
 
 _POSITIVE_WORDS: tuple[str, ...] = (
@@ -195,11 +240,38 @@ def classify_news_item(
     base_score = 32
     for cat, score, kws in _CATEGORY_RULES:
         if any(kw in combined for kw in kws):
+            if cat == NewsEventCategory.GLOBAL_METALS and not any(a in combined for a in _GOLD_MARKET_ANCHORS):
+                continue
+            if cat == NewsEventCategory.ACCIDENT_OUTAGE and not any(a in combined for a in _INDUSTRIAL_OUTAGE_ANCHORS):
+                continue
+            if cat == NewsEventCategory.DIVIDENDS and not any(a in combined for a in _DIVIDEND_ANCHORS):
+                continue
+            if cat == NewsEventCategory.SANCTIONS_GEO and not any(a in combined for a in _SANCTIONS_ANCHORS):
+                continue
             category = cat
             base_score = score
             break
 
     tickers = match_tickers(combined)
+    # Prevent non-market "gold" (e.g. shipwreck treasure) from tagging GD
+    if "GD" in tickers and not any(a in combined for a in _GOLD_MARKET_ANCHORS):
+        tickers = tuple(t for t in tickers if t != "GD")
+
+    has_financial_anchor = bool(tickers) or any(a in combined for a in _FINANCIAL_DOMAIN_ANCHORS)
+    if not has_financial_anchor:
+        return NewsCluster(
+            cluster_id=fp,
+            title=clean_title,
+            summary=clean_summary,
+            published_at=ts,
+            category=NewsEventCategory.NOISE,
+            sentiment="NEUTRAL",
+            impact_score=0,
+            tickers=(),
+            sources=(source,) if source else (),
+            url=url,
+        )
+
     if tickers:
         base_score += 8
     src_lower = source.lower()

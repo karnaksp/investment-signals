@@ -83,7 +83,9 @@ class ConfiguredDeliverySender:
                         )
                         if ann is not None:
                             signal.payload["cluster_annotation_ru"] = ann.badge_ru
+                        self._attach_trader_and_sizing_context(signal)
                         telegram.send(signal)
+                        self._register_signal_lifecycle(signal, telegram)
                 finally:
                     telegram.close()
                 return
@@ -131,6 +133,89 @@ class ConfiguredDeliverySender:
                 type(error).__name__,
             )
             raise DeliveryFailure("delivery_error") from error
+
+    def _attach_trader_and_sizing_context(self, signal: TriggerSignal) -> None:
+        """Attach R:R sizing, 14d pattern confidence, and personal watchlist/pos badges (fail-open)."""
+        try:
+            import json as _json
+            from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
+            from tinvest_signal_engine.domain.trade_sizing import (
+                extract_trade_sizing,
+                format_trade_sizing_html,
+            )
+            from tinvest_signal_engine.domain.trader_profile import match_trader_context_badge
+            from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+            risk_rub: float | None = None
+            rc = build_redis_client()
+            if rc is not None:
+                profile = RedisTraderProfileStore(rc).load()
+                risk_rub = profile.risk_rub
+                badge = match_trader_context_badge(
+                    profile,
+                    ticker=signal.ticker,
+                    signal_direction=str(signal.payload.get("direction") or signal.signal_type),
+                )
+                if badge:
+                    signal.payload["trader_context_badge_ru"] = badge
+                raw_stats = rc.get("patterns:stats:14d")
+                if raw_stats:
+                    text = raw_stats.decode("utf-8") if isinstance(raw_stats, (bytes, bytearray)) else str(raw_stats)
+                    st_info = (_json.loads(text) or {}).get(signal.signal_type)
+                    if isinstance(st_info, dict) and int(st_info.get("n") or 0) >= 3:
+                        med = int(round(float(st_info.get("median_minutes") or 0)))
+                        med_part = f", медиана {med} мин" if med > 0 else ""
+                        signal.payload["pattern_confidence_ru"] = (
+                            f"История 14д: {float(st_info['win_rate_pct']):.0f}% в плюс "
+                            f"(n={int(st_info['n'])}{med_part})"
+                        )
+
+            plan = extract_trade_sizing(
+                signal.payload,
+                signal_type=signal.signal_type,
+                risk_rub=risk_rub,
+            )
+            if plan is not None:
+                signal.payload["trade_sizing_html"] = format_trade_sizing_html(plan)
+        except Exception as exc:
+            logger.debug("Trader/sizing enrichment skipped: %s", exc)
+
+    def _register_signal_lifecycle(self, signal: TriggerSignal, telegram: TelegramAlertSink) -> None:
+        """Track delivered directional 5m patterns for +1R / target / stop replies."""
+        try:
+            from datetime import datetime, timezone
+            from tinvest_signal_engine.adapters.redis_signal_lifecycle import RedisSignalLifecycleStore
+            from tinvest_signal_engine.domain.indicators import FIVE_MINUTE_PATTERN_SIGNAL_TYPES
+            from tinvest_signal_engine.domain.signal_lifecycle import TrackedSignal
+            from tinvest_signal_engine.domain.trade_sizing import extract_trade_sizing
+            from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+            msg_id = getattr(telegram, "last_message_id", None)
+            if not msg_id or signal.signal_type not in FIVE_MINUTE_PATTERN_SIGNAL_TYPES:
+                return
+            plan = extract_trade_sizing(signal.payload, signal_type=signal.signal_type)
+            if plan is None:
+                return
+            rc = build_redis_client()
+            if rc is None:
+                return
+            tracked = TrackedSignal(
+                signal_id=str(signal.signal_id),
+                ticker=signal.ticker,
+                instrument_id=signal.instrument_id,
+                signal_type=signal.signal_type,
+                direction=plan.direction,
+                entry_price=plan.entry_price,
+                stop_price=plan.stop_price,
+                target_price=plan.target_price,
+                chat_id=str(telegram._chat_id),
+                message_id=int(msg_id),
+                message_thread_id=telegram._message_thread_id,
+                opened_at=datetime.now(tz=timezone.utc),
+            )
+            RedisSignalLifecycleStore(rc).save(tracked)
+        except Exception as exc:
+            logger.debug("Lifecycle registration skipped: %s", exc)
 
     def _current_webhook_sink(self) -> WebhookAlertSink:
         current = load_secret("ALERT_WEBHOOK_URL", service_name="delivery_worker")

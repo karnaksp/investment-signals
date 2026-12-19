@@ -170,6 +170,24 @@ def run_premarket_briefing(*, preview: bool = False, send: bool = False) -> str 
                 lines.append(f"• {n.title}")
         html_content = "\n".join(lines)
 
+    # Append real PDH/PDL key levels from Redis when available (0 LLM tokens)
+    try:
+        import json as _json
+        from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
+        from tinvest_signal_engine.domain.key_levels import format_key_levels_html
+        from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+        rc = build_redis_client()
+        if rc is not None:
+            raw_lvl = rc.get("market:moex:levels")
+            if raw_lvl:
+                lvl_map = _json.loads(raw_lvl.decode("utf-8") if isinstance(raw_lvl, (bytes, bytearray)) else str(raw_lvl))
+                if isinstance(lvl_map, dict) and lvl_map:
+                    prof = RedisTraderProfileStore(rc).load()
+                    html_content = (html_content or "") + "\n\n" + format_key_levels_html(lvl_map, priority_tickers=prof.watchlist)
+    except Exception as exc:
+        logger.debug("Premarket key levels skipped: %s", exc)
+
     if preview or not send:
         print("=== ПРЕМАРКЕТ-БРИФИНГ ===")
         print(html_content)

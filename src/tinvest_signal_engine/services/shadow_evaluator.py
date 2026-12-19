@@ -1,0 +1,295 @@
+"""Lightweight 60s background evaluator: live shadow detectors, signal lifecycle replies, and breaking news."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import json
+import logging
+import os
+import time
+from typing import Any
+
+from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
+from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
+from tinvest_signal_engine.adapters.redis_signal_lifecycle import RedisSignalLifecycleStore
+from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
+from tinvest_signal_engine.application.breaking_news_alerts import select_breaking_news_alerts
+from tinvest_signal_engine.domain.indicators.global_parity import (
+    detect_global_commodity_lead_moex_lag,
+)
+from tinvest_signal_engine.domain.indicators.moex_session_patterns import (
+    detect_clearing_trap_rebound,
+    detect_evening_thin_dislocation,
+    detect_morning_open_gap_play,
+)
+from tinvest_signal_engine.domain.key_levels import compute_global_moex_parity
+from tinvest_signal_engine.domain.signal_lifecycle import evaluate_tracked_signal
+
+logger = logging.getLogger(__name__)
+
+KEY_MOEX_PRICES = "market:moex:prices"
+KEY_MOEX_LEVELS = "market:moex:levels"
+KEY_SHADOW_LIVE_EVENTS = "shadow:live:events"
+KEY_BREAKING_SENT_SET = "news:breaking:sent_ids"
+KEY_BREAKING_HOURLY = "news:breaking:hourly"
+MAX_SHADOW_EVENTS = 500
+
+
+def _load_json_dict(rc: Any, key: str) -> dict[str, Any]:
+    raw = rc.get(key)
+    if not raw:
+        return {}
+    try:
+        text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+        data = json.loads(text)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def refresh_moex_caches_in_redis(rc: Any) -> tuple[dict[str, dict[str, float]], dict[str, dict[str, float]]]:
+    """Fetch latest MOEX prices (every tick) and PDH/PDL levels (TTL 15m) from ClickHouse."""
+    from tinvest_signal_engine.config import load_secret
+    from tinvest_signal_engine.services.market_pulse import ClickHouseMoexStatsAdapter
+
+    prices = _load_json_dict(rc, KEY_MOEX_PRICES)
+    levels = _load_json_dict(rc, KEY_MOEX_LEVELS)
+
+    ch_url = (os.getenv("CLICKHOUSE_HTTP_URL") or "").strip()
+    ch_user = (os.getenv("CLICKHOUSE_USERNAME") or os.getenv("CLICKHOUSE_USER") or "investment_signals").strip()
+    ch_db = (os.getenv("CLICKHOUSE_DATABASE") or os.getenv("CLICKHOUSE_DB") or "signal_engine").strip()
+    ch_pass = (
+        os.getenv("CLICKHOUSE_PASSWORD")
+        or load_secret("CLICKHOUSE_PASSWORD", service_name="delivery_worker")
+        or ""
+    ).strip()
+    if not (ch_url and ch_pass):
+        return prices, levels
+
+    adapter = ClickHouseMoexStatsAdapter(
+        base_url=ch_url, database=ch_db, username=ch_user, password=ch_pass
+    )
+    try:
+        fresh_prices = adapter.fetch_latest_prices()
+        if fresh_prices:
+            rc.set(KEY_MOEX_PRICES, json.dumps(fresh_prices, ensure_ascii=False), ex=180)
+            prices = fresh_prices
+        if not levels:
+            fresh_levels = adapter.fetch_prev_day_levels()
+            if fresh_levels:
+                rc.set(KEY_MOEX_LEVELS, json.dumps(fresh_levels, ensure_ascii=False), ex=900)
+                levels = fresh_levels
+    finally:
+        adapter.close()
+    return prices, levels
+
+
+def evaluate_live_shadow_once(rc: Any) -> int:
+    """Evaluate shadow Russian-market detectors in-memory and log to bounded Redis ring-buffer."""
+    now = datetime.now(tz=timezone.utc)
+    quotes = RedisMarketRegimeStore(rc).load_global_quotes()
+    prices = _load_json_dict(rc, KEY_MOEX_PRICES)
+    levels = _load_json_dict(rc, KEY_MOEX_LEVELS)
+    if not prices:
+        return 0
+
+    triggers: list[dict[str, object]] = []
+
+    # 1. Global commodity lead -> MOEX lag
+    for row in compute_global_moex_parity(quotes, prices):
+        if row.global_change_pct is None or row.moex_change_pct is None:
+            continue
+        sig = detect_global_commodity_lead_moex_lag(
+            global_symbol=row.global_symbol,
+            moex_ticker=row.moex_ticker,
+            global_move_bps=row.global_change_pct * 100.0,
+            moex_move_bps=row.moex_change_pct * 100.0,
+        )
+        if sig is not None:
+            triggers.append(
+                {
+                    "at": now.isoformat(),
+                    "signal_type": sig.signal_type,
+                    "ticker": sig.moex_ticker,
+                    "entry_price": row.moex_price,
+                    "detail": f"lag={sig.lag_bps:+.0f}bps",
+                }
+            )
+
+    # 2. MOEX session patterns
+    for inst, rec in prices.items():
+        last = float(rec.get("last") or 0.0)
+        lvl = levels.get(inst)
+        if last <= 0 or not lvl:
+            continue
+        prev_close = float(lvl.get("prev_close") or 0.0)
+        if prev_close <= 0:
+            continue
+        for sig in (
+            detect_morning_open_gap_play(
+                ticker=inst,
+                at=now,
+                prev_main_close=prev_close,
+                morning_price=float(lvl.get("pdh") or last),
+                open_price=last,
+            ),
+            detect_evening_thin_dislocation(
+                ticker=inst,
+                at=now,
+                main_session_vwap=prev_close,
+                current_price=last,
+            ),
+            detect_clearing_trap_rebound(
+                ticker=inst,
+                at=now,
+                pre_clearing_price=prev_close,
+                sweep_extreme=float(lvl.get("pdl") if last >= prev_close else lvl.get("pdh") or last),
+                rebound_price=last,
+            ),
+        ):
+            if sig is not None:
+                triggers.append(
+                    {
+                        "at": now.isoformat(),
+                        "signal_type": sig.signal_type,
+                        "ticker": inst.split("_")[0],
+                        "entry_price": last,
+                        "detail": sig.reason_ru,
+                    }
+                )
+
+    if triggers:
+        pipe = rc.pipeline()
+        for t in triggers[:20]:
+            pipe.lpush(KEY_SHADOW_LIVE_EVENTS, json.dumps(t, ensure_ascii=False))
+        pipe.ltrim(KEY_SHADOW_LIVE_EVENTS, 0, MAX_SHADOW_EVENTS - 1)
+        pipe.expire(KEY_SHADOW_LIVE_EVENTS, 604_800)  # 7d
+        pipe.execute()
+    return len(triggers)
+
+
+def check_signal_lifecycles_once(rc: Any) -> int:
+    """Advance active tracked Telegram signals and send threaded Reply on +1R / Target / Stop."""
+    from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
+    from tinvest_signal_engine.config import load_secret
+
+    store = RedisSignalLifecycleStore(rc)
+    active = store.list_active()
+    if not active:
+        return 0
+    prices = _load_json_dict(rc, KEY_MOEX_PRICES)
+    if not prices:
+        return 0
+
+    token = os.getenv("TELEGRAM_BOT_TOKEN") or load_secret("TELEGRAM_BOT_TOKEN", service_name="delivery_worker")
+    if not token:
+        return 0
+
+    now = datetime.now(tz=timezone.utc)
+    sent = 0
+    client = telegram_http_client()
+    try:
+        for tracked in active:
+            rec = prices.get(tracked.instrument_id) or prices.get(f"{tracked.ticker}_SPBFUT") or prices.get(f"{tracked.ticker}_TQBR")
+            if not rec or float(rec.get("last") or 0.0) <= 0:
+                continue
+            updated, event = evaluate_tracked_signal(
+                tracked, current_price=float(rec["last"]), now=now
+            )
+            if event is None:
+                continue
+            if event.reply_html:
+                payload: dict[str, Any] = {
+                    "chat_id": tracked.chat_id,
+                    "text": event.reply_html,
+                    "parse_mode": "HTML",
+                    "disable_web_page_preview": True,
+                    "reply_to_message_id": tracked.message_id,
+                }
+                if tracked.message_thread_id is not None:
+                    payload["message_thread_id"] = tracked.message_thread_id
+                try:
+                    resp = client.post(
+                        f"https://api.telegram.org/bot{token}/sendMessage",
+                        json=payload,
+                    )
+                    if resp.status_code == 200:
+                        sent += 1
+                except Exception as exc:
+                    logger.debug("Lifecycle reply failed: %s", exc)
+            if updated.status == "CLOSED":
+                store.remove(tracked.signal_id)
+            else:
+                store.save(updated)
+    finally:
+        client.close()
+    return sent
+
+
+def dispatch_breaking_news_once(rc: Any) -> int:
+    """Send high-precision verified breaking news alerts (0 LLM tokens, max 3/hour)."""
+    if os.getenv("BREAKING_NEWS_ALERTS_ENABLED", "true").lower() not in {"1", "true", "yes"}:
+        return 0
+    from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
+    from tinvest_signal_engine.config import load_secret
+
+    hub = RedisNewsHubStore(rc)
+    clusters = hub.recent_clusters(limit=25, min_impact=65)
+    if not clusters:
+        return 0
+    prices = _load_json_dict(rc, KEY_MOEX_PRICES)
+    profile = RedisTraderProfileStore(rc).load()
+    raw_sent = rc.smembers(KEY_BREAKING_SENT_SET) or set()
+    already_sent = {
+        x.decode("utf-8") if isinstance(x, (bytes, bytearray)) else str(x)
+        for x in raw_sent
+    }
+    hourly_bucket = f"{KEY_BREAKING_HOURLY}:{int(time.time() // 3600)}"
+    hourly_count = int(rc.get(hourly_bucket) or 0)
+
+    candidates = select_breaking_news_alerts(
+        clusters,
+        moex_prices=prices,
+        trader_profile=profile,
+        already_sent_ids=already_sent,
+        hourly_sent_count=hourly_count,
+        max_per_hour=3,
+    )
+    if not candidates:
+        return 0
+
+    token = os.getenv("TELEGRAM_BOT_TOKEN") or load_secret("TELEGRAM_BOT_TOKEN", service_name="delivery_worker")
+    chat_id = os.getenv("TELEGRAM_CHAT_ID") or load_secret("TELEGRAM_CHAT_ID", service_name="delivery_worker")
+    thread_raw = os.getenv("TELEGRAM_MESSAGE_THREAD_ID") or load_secret("TELEGRAM_MESSAGE_THREAD_ID", service_name="delivery_worker")
+    thread_id = int(str(thread_raw).strip()) if thread_raw and str(thread_raw).strip() else None
+    if not (token and chat_id):
+        return 0
+
+    sent = 0
+    client = telegram_http_client()
+    try:
+        for cand in candidates:
+            payload: dict[str, Any] = {
+                "chat_id": chat_id,
+                "text": cand.message_html,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+            }
+            if thread_id is not None:
+                payload["message_thread_id"] = thread_id
+            try:
+                resp = client.post(
+                    f"https://api.telegram.org/bot{token}/sendMessage",
+                    json=payload,
+                )
+                if resp.status_code == 200:
+                    rc.sadd(KEY_BREAKING_SENT_SET, cand.cluster.cluster_id)
+                    rc.expire(KEY_BREAKING_SENT_SET, 86_400)
+                    rc.incr(hourly_bucket)
+                    rc.expire(hourly_bucket, 7200)
+                    sent += 1
+            except Exception as exc:
+                logger.debug("Breaking news send failed: %s", exc)
+    finally:
+        client.close()
+    return sent

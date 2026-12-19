@@ -133,14 +133,33 @@ def main() -> None:
                     refresh_market_regime_once()
                 except Exception as exc:
                     logger.debug("Market regime pulse error: %s", exc)
+                rc = build_redis_client()
+                if rc is not None:
+                    try:
+                        from tinvest_signal_engine.services.shadow_evaluator import (
+                            check_signal_lifecycles_once,
+                            dispatch_breaking_news_once,
+                            evaluate_live_shadow_once,
+                            refresh_moex_caches_in_redis,
+                        )
+
+                        refresh_moex_caches_in_redis(rc)
+                        check_signal_lifecycles_once(rc)
+                        evaluate_live_shadow_once(rc)
+                    except Exception as exc:
+                        logger.debug("MOEX/lifecycle/shadow pulse error: %s", exc)
                 if _time.monotonic() >= next_news_at:
                     try:
-                        if poller is None:
-                            rc = build_redis_client()
-                            if rc is not None:
-                                poller = MultiSourceNewsPoller(store=RedisNewsHubStore(rc))
+                        if poller is None and rc is not None:
+                            poller = MultiSourceNewsPoller(store=RedisNewsHubStore(rc))
                         if poller is not None:
                             poller.poll_once()
+                            if rc is not None:
+                                from tinvest_signal_engine.services.shadow_evaluator import (
+                                    dispatch_breaking_news_once,
+                                )
+
+                                dispatch_breaking_news_once(rc)
                     except Exception as exc:
                         logger.debug("NewsHub pulse error: %s", exc)
                     next_news_at = _time.monotonic() + 90.0

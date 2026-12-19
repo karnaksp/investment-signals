@@ -1,0 +1,247 @@
+"""Pure domain models for manual watchlist, open positions, risk sizing, and risk pings."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
+import html
+from typing import Mapping
+
+
+@dataclass(frozen=True, slots=True)
+class ManualPosition:
+    ticker: str
+    side: str  # "long" | "short"
+    entry_price: float
+    opened_at: str
+    note: str = ""
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "ticker": self.ticker,
+            "side": self.side,
+            "entry_price": self.entry_price,
+            "opened_at": self.opened_at,
+            "note": self.note,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, object]) -> ManualPosition:
+        return cls(
+            ticker=str(data["ticker"]).upper().strip(),
+            side=str(data["side"]).lower().strip(),
+            entry_price=float(data["entry_price"]),  # type: ignore[arg-type]
+            opened_at=str(data.get("opened_at") or ""),
+            note=str(data.get("note") or ""),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class TraderProfile:
+    watchlist: tuple[str, ...] = ()
+    positions: tuple[ManualPosition, ...] = ()
+    risk_rub: float | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "watchlist": list(self.watchlist),
+            "positions": [p.to_dict() for p in self.positions],
+            "risk_rub": self.risk_rub,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, object]) -> TraderProfile:
+        raw_wl = data.get("watchlist") or ()
+        raw_pos = data.get("positions") or ()
+        raw_risk = data.get("risk_rub")
+        return cls(
+            watchlist=tuple(str(x).upper().strip() for x in raw_wl if str(x).strip()),  # type: ignore[union-attr]
+            positions=tuple(ManualPosition.from_dict(p) for p in raw_pos if isinstance(p, dict)),  # type: ignore[union-attr]
+            risk_rub=float(raw_risk) if raw_risk is not None else None,  # type: ignore[arg-type]
+        )
+
+
+def _match_ticker(profile_ticker: str, signal_ticker: str) -> bool:
+    pt = profile_ticker.upper().strip()
+    st = signal_ticker.upper().strip()
+    if pt == st:
+        return True
+    if st.startswith(pt + "_"):
+        return True
+    # Match futures prefix (e.g. GD matches GDH7, Si matches SiH7)
+    if len(pt) == 2 and st.startswith(pt) and len(st) >= 4:
+        return True
+    return False
+
+
+def match_trader_context_badge(
+    profile: TraderProfile,
+    *,
+    ticker: str,
+    signal_direction: str = "",
+) -> str:
+    """Return a concise Russian badge when signal hits user's watchlist or open position."""
+    badges: list[str] = []
+    d_norm = (signal_direction or "").lower().strip()
+    sig_side = (
+        "long"
+        if d_norm in {"long", "up", "buy", "вверх"} or d_norm.endswith("_long")
+        else ("short" if d_norm in {"short", "down", "sell", "вниз"} or d_norm.endswith("_short") else "")
+    )
+    for pos in profile.positions:
+        if _match_ticker(pos.ticker, ticker):
+            if sig_side and sig_side != pos.side:
+                badges.append(
+                    f"⚠️ ПРОТИВ ПОЗИЦИИ {pos.side.upper()} {pos.ticker} от {pos.entry_price:g}"
+                )
+            else:
+                badges.append(
+                    f"📌 Позиция {pos.side.upper()} {pos.ticker} от {pos.entry_price:g}"
+                )
+            break
+    if not badges and any(_match_ticker(w, ticker) for w in profile.watchlist):
+        badges.append("★ В избранном")
+    return " · ".join(badges)
+
+
+def apply_watch_command(profile: TraderProfile, args: str) -> tuple[TraderProfile, str]:
+    tokens = [t.upper().strip() for t in (args or "").split() if t.strip()]
+    if not tokens:
+        if not profile.watchlist:
+            return profile, "<b>Избранное пусто.</b>\nДобавь: <code>/watch SBER PLZL GD BR NG</code>"
+        return profile, "<b>Избранное (/watch):</b> " + ", ".join(f"<code>{html.escape(t)}</code>" for t in profile.watchlist)
+    if tokens[0] in {"CLEAR", "ОЧИСТИТЬ", "RESET"}:
+        return replace(profile, watchlist=()), "Избранное очищено."
+    cleaned = tuple(dict.fromkeys(tokens))[:30]
+    return (
+        replace(profile, watchlist=cleaned),
+        "<b>Избранное обновлено:</b> " + ", ".join(f"<code>{html.escape(t)}</code>" for t in cleaned),
+    )
+
+
+def apply_risk_command(profile: TraderProfile, args: str) -> tuple[TraderProfile, str]:
+    raw = (args or "").strip().replace(" ", "").replace("₽", "")
+    if not raw:
+        if profile.risk_rub is None:
+            return profile, "<b>Риск на сделку не задан.</b>\nПример: <code>/risk 10000</code>"
+        return profile, f"<b>Текущий риск на сделку:</b> <code>{int(round(profile.risk_rub)):,}</code> ₽".replace(",", " ")
+    if raw.lower() in {"clear", "off", "0"}:
+        return replace(profile, risk_rub=None), "Расчёт лота под риск отключён (показывается только R:R)."
+    try:
+        val = float(raw)
+    except ValueError:
+        return profile, "Некорректная сумма. Пример: <code>/risk 10000</code>"
+    if val <= 0 or val > 100_000_000:
+        return profile, "Сумма риска должна быть от 1 до 100 000 000 ₽."
+    return (
+        replace(profile, risk_rub=val),
+        f"<b>Риск на сделку установлен:</b> <code>{int(round(val)):,}</code> ₽".replace(",", " "),
+    )
+
+
+def _lookup_price(ticker: str, moex_prices: Mapping[str, Mapping[str, float]]) -> float | None:
+    t = ticker.upper().strip()
+    for suffix in ("", "_TQBR", "_SPBFUT"):
+        rec = moex_prices.get(t + suffix)
+        if rec and rec.get("last", 0) > 0:
+            return float(rec["last"])
+    for key, rec in moex_prices.items():
+        base = key.split("_")[0]
+        if base == t or (len(t) == 2 and base.startswith(t)):
+            if rec.get("last", 0) > 0:
+                return float(rec["last"])
+    return None
+
+
+def apply_pos_command(
+    profile: TraderProfile,
+    args: str,
+    *,
+    moex_prices: Mapping[str, Mapping[str, float]] | None = None,
+    now: datetime | None = None,
+) -> tuple[TraderProfile, str]:
+    tokens = [t.strip() for t in (args or "").split() if t.strip()]
+    prices = moex_prices or {}
+    if not tokens:
+        if not profile.positions:
+            return (
+                profile,
+                "<b>Открытых позиций нет.</b>\n"
+                "Добавить: <code>/pos long PLZL 14500</code> или <code>/pos short NGZ6 3.72</code>\n"
+                "Закрыть: <code>/pos close PLZL</code>",
+            )
+        lines = ["<b>Открытые позиции</b>"]
+        for p in profile.positions:
+            last = _lookup_price(p.ticker, prices)
+            if last is not None and p.entry_price > 0:
+                pnl_pct = ((last - p.entry_price) / p.entry_price) * 100.0 * (1.0 if p.side == "long" else -1.0)
+                lines.append(
+                    f"• <b>{html.escape(p.ticker)}</b> {p.side.upper()} от <code>{p.entry_price:g}</code> → "
+                    f"<code>{last:g}</code> (<b>{pnl_pct:+.2f}%</b>)"
+                )
+            else:
+                lines.append(f"• <b>{html.escape(p.ticker)}</b> {p.side.upper()} от <code>{p.entry_price:g}</code>")
+        return profile, "\n".join(lines)
+
+    action = tokens[0].lower()
+    if action in {"close", "del", "rm", "закрыть"} and len(tokens) >= 2:
+        target = tokens[1].upper()
+        remaining = tuple(p for p in profile.positions if p.ticker != target)
+        if len(remaining) == len(profile.positions):
+            return profile, f"Позиция <code>{html.escape(target)}</code> не найдена."
+        return replace(profile, positions=remaining), f"Позиция <code>{html.escape(target)}</code> закрыта."
+
+    if action in {"clear", "очистить"}:
+        return replace(profile, positions=()), "Все позиции очищены."
+
+    if action in {"long", "short", "лонг", "шорт"} and len(tokens) >= 3:
+        side = "long" if action in {"long", "лонг"} else "short"
+        ticker = tokens[1].upper()
+        try:
+            entry = float(tokens[2].replace(",", "."))
+        except ValueError:
+            return profile, "Некорректная цена входа. Пример: <code>/pos long SBER 300.5</code>"
+        if entry <= 0:
+            return profile, "Цена входа должна быть положительной."
+        note = " ".join(tokens[3:])[:80]
+        ts = (now or datetime.now(tz=timezone.utc)).isoformat()
+        others = [p for p in profile.positions if p.ticker != ticker]
+        updated = tuple(others + [ManualPosition(ticker=ticker, side=side, entry_price=entry, opened_at=ts, note=note)])[:25]
+        return (
+            replace(profile, positions=updated),
+            f"Сохранено: <b>{html.escape(ticker)}</b> {side.upper()} от <code>{entry:g}</code>.",
+        )
+
+    return (
+        profile,
+        "Использование:\n"
+        "• <code>/pos</code> — список и P&amp;L\n"
+        "• <code>/pos long TICKER PRICE</code>\n"
+        "• <code>/pos short TICKER PRICE</code>\n"
+        "• <code>/pos close TICKER</code>",
+    )
+
+
+def format_portfolio_context_for_copilot(
+    profile: TraderProfile,
+    *,
+    moex_prices: Mapping[str, Mapping[str, float]] | None = None,
+) -> str:
+    """Compact context block injected into /desk Gemini queries."""
+    parts: list[str] = []
+    prices = moex_prices or {}
+    if profile.watchlist:
+        parts.append("Избранные тикеры трейдера: " + ", ".join(profile.watchlist))
+    if profile.risk_rub is not None:
+        parts.append(f"Лимит риска на сделку: {int(round(profile.risk_rub))} ₽")
+    if profile.positions:
+        pos_bits = []
+        for p in profile.positions:
+            last = _lookup_price(p.ticker, prices)
+            if last is not None and p.entry_price > 0:
+                pnl = ((last - p.entry_price) / p.entry_price) * 100.0 * (1.0 if p.side == "long" else -1.0)
+                pos_bits.append(f"{p.ticker} {p.side.upper()} от {p.entry_price:g} (текущая {last:g}, PnL {pnl:+.2f}%)")
+            else:
+                pos_bits.append(f"{p.ticker} {p.side.upper()} от {p.entry_price:g}")
+        parts.append("Открытые позиции трейдера: " + "; ".join(pos_bits))
+    return "\n".join(parts)

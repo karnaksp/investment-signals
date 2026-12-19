@@ -44,14 +44,23 @@ def main() -> int:
     sql = f"""
     SELECT
         instrument_id,
-        toStartOfFiveMinute(candle_at) AS bar_at,
-        argMin(open_price, candle_at) AS o,
-        max(high_price) AS h,
-        min(low_price) AS l,
-        argMax(close_price, candle_at) AS c,
-        sum(volume) AS v
-    FROM {db}.scientific_candles_1m
-    WHERE candle_at >= toDateTime('{since}')
+        toStartOfFiveMinute(event_at) AS bar_at,
+        argMin(px, event_at) AS o,
+        max(px) AS h,
+        min(px) AS l,
+        argMax(px, event_at) AS c,
+        count() AS v
+    FROM (
+        SELECT
+            instrument_id,
+            event_at,
+            if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+               (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
+               if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px
+        FROM {db}.market_reference_ticks
+        WHERE event_at >= toDateTime('{since}')
+    )
+    WHERE px > 0
     GROUP BY instrument_id, bar_at
     ORDER BY instrument_id, bar_at
     """
