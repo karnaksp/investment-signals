@@ -126,10 +126,22 @@ def main() -> None:
                 refresh_market_regime_once,
             )
 
+            rc: Any = None
             next_news_at = 0.0
             poller: MultiSourceNewsPoller | None = None
             while True:
-                rc = build_redis_client()
+                if rc is not None:
+                    try:
+                        rc.ping()
+                    except Exception:
+                        try:
+                            rc.close()
+                        except Exception:
+                            pass
+                        rc = None
+                        poller = None
+                if rc is None:
+                    rc = build_redis_client()
                 if rc is not None:
                     try:
                         from tinvest_signal_engine.services.shadow_evaluator import (

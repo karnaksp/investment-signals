@@ -24,6 +24,10 @@ from tinvest_signal_engine.domain.indicators.moex_session_patterns import (
     detect_morning_open_gap_play,
 )
 from tinvest_signal_engine.domain.key_levels import compute_global_moex_parity
+from tinvest_signal_engine.domain.market_regime import (
+    MoexSessionPhase,
+    classify_moex_session_phase,
+)
 from tinvest_signal_engine.domain.signal_lifecycle import evaluate_tracked_signal
 
 logger = logging.getLogger(__name__)
@@ -31,6 +35,8 @@ logger = logging.getLogger(__name__)
 KEY_MOEX_PRICES = "market:moex:prices"
 KEY_MOEX_LEVELS = "market:moex:levels"
 KEY_SHADOW_LIVE_EVENTS = "shadow:live:events"
+KEY_SHADOW_COOLDOWN_PREFIX = "shadow:live:cd:"
+SHADOW_LIVE_COOLDOWN_SECONDS = 1800
 KEY_BREAKING_SENT_SET = "news:breaking:sent_ids"
 KEY_BREAKING_HOURLY = "news:breaking:hourly"
 MAX_SHADOW_EVENTS = 500
@@ -102,9 +108,12 @@ def refresh_moex_caches_in_redis(rc: Any) -> tuple[dict[str, dict[str, float]], 
     return prices, levels
 
 
-def evaluate_live_shadow_once(rc: Any) -> int:
+def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
     """Evaluate shadow Russian-market detectors in-memory and log to bounded Redis ring-buffer."""
-    now = datetime.now(tz=timezone.utc)
+    ts = now or datetime.now(tz=timezone.utc)
+    phase = classify_moex_session_phase(ts)
+    if phase in (MoexSessionPhase.CLOSED, MoexSessionPhase.WEEKEND_THIN):
+        return 0
     quotes = RedisMarketRegimeStore(rc).load_global_quotes()
     prices = _load_json_dict(rc, KEY_MOEX_PRICES)
     levels = _load_json_dict(rc, KEY_MOEX_LEVELS)
@@ -126,7 +135,7 @@ def evaluate_live_shadow_once(rc: Any) -> int:
         if sig is not None:
             triggers.append(
                 {
-                    "at": now.isoformat(),
+                    "at": ts.isoformat(),
                     "signal_type": sig.signal_type,
                     "ticker": sig.moex_ticker,
                     "entry_price": row.moex_price,
@@ -146,20 +155,20 @@ def evaluate_live_shadow_once(rc: Any) -> int:
         for sig in (
             detect_morning_open_gap_play(
                 ticker=inst,
-                at=now,
+                at=ts,
                 prev_main_close=prev_close,
                 morning_price=float(lvl.get("pdh") or last),
                 open_price=last,
             ),
             detect_evening_thin_dislocation(
                 ticker=inst,
-                at=now,
+                at=ts,
                 main_session_vwap=prev_close,
                 current_price=last,
             ),
             detect_clearing_trap_rebound(
                 ticker=inst,
-                at=now,
+                at=ts,
                 pre_clearing_price=prev_close,
                 sweep_extreme=float(lvl.get("pdl") if last >= prev_close else lvl.get("pdh") or last),
                 rebound_price=last,
@@ -168,7 +177,7 @@ def evaluate_live_shadow_once(rc: Any) -> int:
             if sig is not None:
                 triggers.append(
                     {
-                        "at": now.isoformat(),
+                        "at": ts.isoformat(),
                         "signal_type": sig.signal_type,
                         "ticker": inst.split("_")[0],
                         "entry_price": last,
@@ -176,14 +185,35 @@ def evaluate_live_shadow_once(rc: Any) -> int:
                     }
                 )
 
-    if triggers:
+    fresh_triggers: list[dict[str, object]] = []
+    seen_batch: set[tuple[str, str]] = set()
+    for t in triggers:
+        st = str(t.get("signal_type") or "")
+        tk = str(t.get("ticker") or "")
+        pair = (st, tk)
+        if not st or not tk or pair in seen_batch:
+            continue
+        seen_batch.add(pair)
+        cd_key = f"{KEY_SHADOW_COOLDOWN_PREFIX}{st}:{tk}"
+        try:
+            acquired = rc.set(cd_key, "1", nx=True, ex=SHADOW_LIVE_COOLDOWN_SECONDS)
+        except TypeError:
+            if rc.get(cd_key):
+                acquired = False
+            else:
+                rc.set(cd_key, "1", ex=SHADOW_LIVE_COOLDOWN_SECONDS)
+                acquired = True
+        if acquired:
+            fresh_triggers.append(t)
+
+    if fresh_triggers:
         pipe = rc.pipeline()
-        for t in triggers[:20]:
+        for t in fresh_triggers[:20]:
             pipe.lpush(KEY_SHADOW_LIVE_EVENTS, json.dumps(t, ensure_ascii=False))
         pipe.ltrim(KEY_SHADOW_LIVE_EVENTS, 0, MAX_SHADOW_EVENTS - 1)
         pipe.expire(KEY_SHADOW_LIVE_EVENTS, 604_800)  # 7d
         pipe.execute()
-    return len(triggers)
+    return len(fresh_triggers)
 
 
 def check_signal_lifecycles_once(rc: Any) -> int:

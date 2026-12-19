@@ -396,3 +396,82 @@ def test_refresh_moex_caches_proactively_renews_levels_before_ttl_expiry(monkeyp
     se.refresh_moex_caches_in_redis(rc_ok)
     assert fake_cls.calls["levels"] == 0
     assert (se.KEY_MOEX_PRICES, 300) in rc_ok.sets
+
+
+def test_stage247_evaluate_live_shadow_session_gate_and_cooldown() -> None:
+    import json
+    from tinvest_signal_engine.adapters.redis_market_regime import KEY_GLOBAL_QUOTES
+    from tinvest_signal_engine.domain.market_regime import GlobalQuote
+    from tinvest_signal_engine.services import shadow_evaluator as se
+
+    class _FakePipe:
+        def __init__(self, parent: "_FakeShadowRedis") -> None:
+            self._p = parent
+            self._ops: list[tuple[str, tuple]] = []
+
+        def lpush(self, key: str, value: str) -> None:
+            self._ops.append(("lpush", (key, value)))
+
+        def ltrim(self, key: str, start: int, end: int) -> None:
+            self._ops.append(("ltrim", (key, start, end)))
+
+        def expire(self, key: str, seconds: int) -> None:
+            self._ops.append(("expire", (key, seconds)))
+
+        def execute(self) -> None:
+            for op, args in self._ops:
+                if op == "lpush":
+                    self._p.events.insert(0, args[1])
+                elif op == "ltrim":
+                    self._p.events = self._p.events[args[1] : args[2] + 1]
+
+    class _FakeShadowRedis:
+        def __init__(self) -> None:
+            gc_quote = GlobalQuote(
+                symbol="GC=F",
+                label_ru="Золото",
+                price=3750.0,
+                change_pct=-1.8,
+                captured_at=datetime(2026, 12, 16, 9, 0, tzinfo=timezone.utc),
+                source="test",
+            )
+            self.data: dict[str, str] = {
+                KEY_GLOBAL_QUOTES: json.dumps([gc_quote.to_dict()]),
+                se.KEY_MOEX_PRICES: json.dumps(
+                    {"GDH7_SPBFUT": {"last": 3740.0, "change_pct": -0.1}}
+                ),
+                se.KEY_MOEX_LEVELS: json.dumps(
+                    {"GDH7_SPBFUT": {"prev_close": 3745.0, "pdh": 3760.0, "pdl": 3720.0}}
+                ),
+            }
+            self.events: list[str] = []
+
+        def get(self, key: str):
+            return self.data.get(key)
+
+        def set(self, key: str, value: str, ex: int | None = None, nx: bool = False) -> bool:
+            if nx and key in self.data:
+                return False
+            self.data[key] = value
+            return True
+
+        def pipeline(self) -> _FakePipe:
+            return _FakePipe(self)
+
+    rc = _FakeShadowRedis()
+    # Saturday evening CLOSED -> suppressed
+    assert se.evaluate_live_shadow_once(rc, now=datetime(2026, 12, 19, 17, 30, tzinfo=timezone.utc)) == 0
+    assert len(rc.events) == 0
+
+    # Saturday daytime WEEKEND_THIN -> suppressed
+    assert se.evaluate_live_shadow_once(rc, now=datetime(2026, 12, 19, 9, 0, tzinfo=timezone.utc)) == 0
+    assert len(rc.events) == 0
+
+    # Wednesday 12:00 MSK (09:00 UTC) MAIN session -> emits live shadow event
+    emitted = se.evaluate_live_shadow_once(rc, now=datetime(2026, 12, 16, 9, 0, tzinfo=timezone.utc))
+    assert emitted >= 1
+    assert len(rc.events) == emitted
+
+    # Immediate repeat 1 minute later -> deduplicated by 30m cooldown
+    assert se.evaluate_live_shadow_once(rc, now=datetime(2026, 12, 16, 9, 1, tzinfo=timezone.utc)) == 0
+    assert len(rc.events) == emitted
