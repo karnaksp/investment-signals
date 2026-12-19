@@ -2455,7 +2455,7 @@ def render_futures_curve_png(data) -> bytes:
             draw.text((x - ew / 2, 469), p.expiry_label, font=f_exp, fill=_SUBTLE)
 
     # Bottom 2 KPI cards
-    from tinvest_signal_engine.domain.futures_curve_view import format_carry_vs_cbr_ru
+    from tinvest_signal_engine.domain.futures_curve_view import format_carry_vs_cbr_detail_ru
 
     gap = 18
     kw = (w - 80 - gap) // 2
@@ -2471,7 +2471,7 @@ def render_futures_curve_png(data) -> bytes:
         (
             "Вменённая ставка кэри",
             f"{_fmt_pct_1(data.implied_annual_carry_pct)} годовых",
-            f"{format_carry_vs_cbr_ru(float(data.implied_annual_carry_pct))} · {data.interpretation_ru}",
+            format_carry_vs_cbr_detail_ru(float(data.implied_annual_carry_pct)),
             _INK,
         ),
     )

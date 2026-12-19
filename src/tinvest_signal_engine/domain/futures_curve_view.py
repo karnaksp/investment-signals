@@ -153,6 +153,21 @@ def format_carry_vs_cbr_ru(
     return f"к КС ЦБ {key_rate_pct:.1f}%: {sign}{val:.1f} п.п."
 
 
+def format_carry_vs_cbr_detail_ru(
+    implied_annual_carry_pct: float,
+    *,
+    key_rate_pct: float = DEFAULT_CBR_KEY_RATE_PCT,
+) -> str:
+    """Concise non-truncating carry vs CBR key-rate subtitle for /curve KPI card."""
+    base = format_carry_vs_cbr_ru(implied_annual_carry_pct, key_rate_pct=key_rate_pct)
+    diff = implied_annual_carry_pct - key_rate_pct
+    if abs(diff) < 0.05:
+        return f"{base} · вровень со ставкой"
+    if diff > 0:
+        return f"{base} · выше ставки ЦБ"
+    return f"{base} · ниже ставки ЦБ"
+
+
 def _interpret_curve(root: str, total_pct: float) -> tuple[str, str]:
     if total_pct > 0.35:
         structure = "Контанго"

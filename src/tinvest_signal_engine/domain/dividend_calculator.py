@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import html
 
+from tinvest_signal_engine.domain.cbr_benchmark import compute_cbr_benchmark
+
 DEFAULT_NDFL_PCT = 13.0
 
 
@@ -75,13 +77,21 @@ def compute_dividend_math(
     )
 
 
-def format_dividend_math_html(res: DividendMathResult) -> str:
+def format_dividend_math_html(
+    res: DividendMathResult,
+    *,
+    lqdt_net_pct: float | None = None,
+) -> str:
+    bench = compute_cbr_benchmark().mmf_net_annual_pct if lqdt_net_pct is None else float(lqdt_net_pct)
+    alpha = res.net_yield_pct - bench
+    alpha_str = "0.00 п.п." if abs(alpha) < 0.005 else f"{alpha:+.2f} п.п."
     lines = [
         f"<b>💵 Дивиденды · {html.escape(res.label)}</b>",
         f"• <b>Цена:</b> <code>{_fmt_px(res.price)}</code> · <b>Выплата:</b> <code>{res.div_rub:g} ₽</code>",
         f"• <b>Доходность:</b> {res.gross_yield_pct:.2f}% грязными · <b>{res.net_yield_pct:.2f}%</b> чистыми (НДФЛ {res.ndfl_pct:.0f}%)",
         f"• <b>Чистый див. на акцию:</b> <code>{_fmt_px(res.net_div_rub)} ₽</code>",
         f"• <b>Ожид. дивгэп:</b> <code>{_fmt_px(res.expected_gap_price)}</code> (для закрытия нужно +{res.gap_recovery_pct:.2f}%)",
+        f"• <b>К LQDT ({bench:.2f}% чистыми):</b> <b>{alpha_str}</b>",
     ]
     if res.qty is not None and res.net_payout_rub is not None:
         q_str = f"{res.qty:,.2f}".replace(",", " ") if res.qty % 1 else f"{int(res.qty):,}".replace(",", " ")

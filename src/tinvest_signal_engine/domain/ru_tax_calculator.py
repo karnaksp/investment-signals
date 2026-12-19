@@ -77,7 +77,7 @@ def format_ru_tax_html(res: RuTaxResult) -> str:
         "<b>Расчёт НДФЛ инвестора РФ</b>",
         f"• <b>Прибыль (до налога):</b> <code>{_fmt_rub(res.gross_profit_rub)}</code>",
     ]
-    if res.loss_offset_rub > 0:
+    if res.loss_offset_rub >= 0.5:
         lines.append(f"• <b>Сальдируемый убыток:</b> <code>-{_fmt_rub(res.loss_offset_rub)}</code>")
     lines.extend(
         [
