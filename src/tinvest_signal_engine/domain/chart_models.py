@@ -876,3 +876,45 @@ def build_spread_chart_data(
         period_label=period_label,
         session_label=session_label,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class PairZScoreItem:
+    ticker_a: str
+    ticker_b: str
+    last_ratio: float
+    z_score: float
+    dev_from_mean_pct: float
+
+
+@dataclass(frozen=True, slots=True)
+class TopSpreadsData:
+    items: tuple[PairZScoreItem, ...]
+    session_label: str = "MOEX"
+    updated_label: str = ""
+
+
+def build_top_spreads_data(
+    pairs_series: Sequence[tuple[str, Sequence[tuple[str, float]], str, Sequence[tuple[str, float]]]],
+    *,
+    session_label: str = "MOEX",
+    updated_label: str = "",
+) -> TopSpreadsData | None:
+    items: list[PairZScoreItem] = []
+    for ta, pts_a, tb, pts_b in pairs_series:
+        sp = build_spread_chart_data(ta, pts_a, tb, pts_b, session_label=session_label)
+        if sp is None:
+            continue
+        items.append(
+            PairZScoreItem(
+                ticker_a=sp.ticker_a,
+                ticker_b=sp.ticker_b,
+                last_ratio=sp.last_ratio,
+                z_score=sp.z_score,
+                dev_from_mean_pct=sp.dev_from_mean_pct,
+            )
+        )
+    if not items:
+        return None
+    items.sort(key=lambda x: abs(x.z_score), reverse=True)
+    return TopSpreadsData(items=tuple(items[:6]), session_label=session_label, updated_label=updated_label)

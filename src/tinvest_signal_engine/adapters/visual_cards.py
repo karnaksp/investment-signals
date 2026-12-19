@@ -1428,3 +1428,90 @@ def render_spread_chart_png(data) -> bytes:
         d.text((kx + 22, ky0 + 88), ksub, font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
+
+
+def render_top_spreads_png(data) -> bytes:
+    """Clean light fintech 1080x660 multi-pair 3-day Z-Score screener PNG (/topspreads)."""
+    from PIL import Image, ImageDraw
+
+    w, h = 1080, 660
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_pair = _load_font(21, bold=True)
+    f_meta = _load_font(16)
+    f_val = _load_font(20, bold=True)
+    f_note = _load_font(19)
+
+    draw.text((40, 32), "Рейтинг парных спредов MOEX", font=f_title, fill=_INK)
+    phase_ru = format_session_phase_ru(data.session_label)
+    pw = draw.textlength(phase_ru, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=(51, 65, 85, 255))
+
+    sub_parts = ["3-дневный Z-Score (норма: от -1σ до +1σ)"]
+    if data.updated_label:
+        sub_parts.append(data.updated_label)
+    draw.text((40, 84), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
+
+    cx0, cy0, cx1, cy1 = 40, 126, w - 40, 560
+    _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
+    draw = ImageDraw.Draw(img)
+
+    items = list(data.items)[:6]
+    if items:
+        plot_x0 = cx0 + 230
+        plot_x1 = cx1 - 210
+        zero_x = (plot_x0 + plot_x1) / 2
+        half_span = (plot_x1 - plot_x0) / 2
+        max_z = max(max(abs(it.z_score) for it in items), 2.2)
+
+        # Subtle +-1σ and +-2σ vertical guide lines + 0σ axis
+        for tick_z, col, w_line in (
+            (-2.0, (226, 232, 240, 220), 2),
+            (-1.0, (238, 242, 246, 255), 2),
+            (0.0, (148, 163, 184, 220), 2),
+            (1.0, (238, 242, 246, 255), 2),
+            (2.0, (226, 232, 240, 220), 2),
+        ):
+            if abs(tick_z) <= max_z:
+                tx = zero_x + (tick_z / max_z) * half_span
+                draw.line([(tx, cy0 + 26), (tx, cy1 - 32)], fill=col, width=w_line)
+                lbl = f"{tick_z:+.0f}σ" if tick_z != 0 else "0σ"
+                lw = draw.textlength(lbl, font=f_meta)
+                draw.text((tx - lw / 2, cy1 - 28), lbl, font=f_meta, fill=_SUBTLE)
+
+        row_h = (cy1 - cy0 - 60) / max(len(items), 1)
+        bar_h = min(28, int(row_h * 0.56))
+        for i, it in enumerate(items):
+            cy = cy0 + 26 + i * row_h + row_h / 2
+            r_disp = f"{it.last_ratio:.4f}" if abs(it.last_ratio) < 10 else f"{it.last_ratio:.2f}"
+            draw.text((cx0 + 28, cy - 20), f"{it.ticker_a} / {it.ticker_b}", font=f_pair, fill=_INK)
+            draw.text((cx0 + 28, cy + 5), f"коэфф. {r_disp}", font=f_meta, fill=_SUBTLE)
+
+            az = abs(it.z_score)
+            bar_col = (220, 38, 38, 255) if az >= 2.0 else ((217, 119, 6, 255) if az >= 1.0 else (*_GREEN, 255))
+            txt_col = (*(_RED_DARK if az >= 2.0 else (_AMBER if az >= 1.0 else _GREEN_DARK)), 255)
+            blen = max(6.0, (az / max_z) * half_span)
+            bx0 = zero_x if it.z_score >= 0 else zero_x - blen
+            bx1 = zero_x + blen if it.z_score >= 0 else zero_x
+            draw.rounded_rectangle([int(bx0), int(cy - bar_h / 2), int(bx1), int(cy + bar_h / 2)], radius=9, fill=bar_col)
+
+            draw.text((plot_x1 + 18, cy - 20), f"z = {it.z_score:+.2f}σ", font=f_val, fill=txt_col)
+            draw.text((plot_x1 + 18, cy + 5), f"{it.dev_from_mean_pct:+.2f}% от ср.", font=f_meta, fill=_MUTED)
+
+    _draw_shadow_card(img, (40, 582, w - 40, h - 26), radius=22)
+    draw = ImageDraw.Draw(img)
+    if items:
+        top = items[0]
+        foot = f"Макс. растяжение: {top.ticker_a} / {top.ticker_b} ({top.z_score:+.2f}σ)   ·   График пары: /spread {top.ticker_a} {top.ticker_b}"
+    else:
+        foot = "Недостаточно общих свечей для расчёта спредов"
+    draw.text((66, 602), foot, font=f_note, fill=_INK)
+
+    return _to_png_bytes(img)

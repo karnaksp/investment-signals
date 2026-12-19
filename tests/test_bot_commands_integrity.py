@@ -5,11 +5,21 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import re
 
+from tinvest_signal_engine.domain.dividend_calculator import (
+    compute_dividend_math,
+    format_div_usage_html,
+    format_dividend_math_html,
+)
 from tinvest_signal_engine.domain.divergence_radar import (
     format_divergence_radar_html,
     scan_market_divergences,
 )
 from tinvest_signal_engine.domain.llm_budget import LlmBudgetSnapshot
+from tinvest_signal_engine.domain.margin_calculator import (
+    compute_margin_carry,
+    format_margin_carry_html,
+    format_margin_usage_html,
+)
 from tinvest_signal_engine.domain.market_regime import CalendarEvent, GlobalQuote
 from tinvest_signal_engine.domain.moex_fee_calculator import (
     compute_moex_fee_breakdown,
@@ -53,6 +63,10 @@ from tinvest_signal_engine.domain.ticker_snapshot import (
     format_snap_usage_html,
     format_ticker_snapshot_html,
 )
+from tinvest_signal_engine.domain.trader_notes import (
+    TraderNote,
+    format_notes_list_html,
+)
 from tinvest_signal_engine.domain.trader_profile import (
     TraderProfile,
     format_watchlist_live_html,
@@ -64,6 +78,7 @@ from tinvest_signal_engine.domain.telegram_callbacks import (
     build_compass_nav_keyboard,
     build_heatmap_sector_keyboard,
     build_main_menu_keyboard,
+    build_notes_list_keyboard,
     build_secondary_menu_keyboard,
     build_signal_action_keyboard,
     build_signals_quick_keyboard,
@@ -213,6 +228,12 @@ def test_zero_token_html_formatters_are_balanced() -> None:
         "avg_full": format_avg_entry_html(compute_average_entry([(270.0, 100), (265.0, 200)])),  # type: ignore[arg-type]
         "pnl_usage": format_pnl_usage_html(),
         "pnl_full": format_trade_pnl_html(compute_trade_pnl(entry_price=270.0, exit_price=280.0, qty=100)),  # type: ignore[arg-type]
+        "div_usage": format_div_usage_html(),
+        "div_full": format_dividend_math_html(compute_dividend_math(label="SBER", price=270.0, div_rub=34.8, qty=100)),  # type: ignore[arg-type]
+        "margin_usage": format_margin_usage_html(),
+        "margin_full": format_margin_carry_html(compute_margin_carry(notional_rub=500000.0, leverage=2.0)),  # type: ignore[arg-type]
+        "notes_empty": format_notes_list_html(()),
+        "notes_full": format_notes_list_html((TraderNote("ab123", "SBER тест 275", "19.12 15:55"),)),
     }
     for name, body in samples.items():
         _assert_balanced_telegram_html(body, name)
@@ -234,6 +255,7 @@ def test_all_inline_keyboards_round_trip_valid_callbacks() -> None:
         build_alert_list_keyboard(alerts),
         build_signals_quick_keyboard(["SBER", "GAZP", "LKOH"]),
         build_spread_action_keyboard("SBER", "SBERP", active_tf="3d"),
+        build_notes_list_keyboard((TraderNote("ab123", "SBER", "19.12 15:55"),)),
     ]
     for kb in keyboards:
         assert kb is not None

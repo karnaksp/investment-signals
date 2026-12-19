@@ -319,6 +319,59 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
         )
 
         return format_volatility_scan_html(scan_moex_volatility(moex_prices, moex_levels))
+    if command == "/div":
+        from tinvest_signal_engine.domain.dividend_calculator import (
+            compute_dividend_math,
+            format_div_usage_html,
+            format_dividend_math_html,
+        )
+        from tinvest_signal_engine.domain.trader_profile import _lookup_price
+
+        toks = args.split()
+        if len(toks) < 2:
+            return format_div_usage_html()
+        raw_p = toks[0].strip()
+        try:
+            div_val = float(toks[1].replace(",", "."))
+        except ValueError:
+            return format_div_usage_html()
+        qty_arg: float | None = None
+        if len(toks) >= 3:
+            try:
+                qty_arg = float(toks[2].replace(",", "."))
+            except ValueError:
+                qty_arg = None
+        try:
+            px_val = float(raw_p.replace(",", "."))
+            lbl = f"Цена {px_val:g}"
+        except ValueError:
+            tkr = raw_p.upper()
+            found_px = _lookup_price(tkr, moex_prices)
+            if not found_px or found_px <= 0:
+                return f"Не найдена актуальная цена для <code>{tkr}</code>."
+            px_val = found_px
+            lbl = tkr
+        res_div = compute_dividend_math(label=lbl, price=px_val, div_rub=div_val, qty=qty_arg)
+        return format_dividend_math_html(res_div) if res_div is not None else format_div_usage_html()
+    if command == "/margin":
+        from tinvest_signal_engine.domain.margin_calculator import (
+            DEFAULT_MARGIN_RATE_PCT,
+            compute_margin_carry,
+            format_margin_carry_html,
+            format_margin_usage_html,
+        )
+
+        toks = args.split()
+        if len(toks) < 2:
+            return format_margin_usage_html()
+        try:
+            notional_val = float(toks[0].replace(",", "."))
+            lev_val = float(toks[1].replace(",", "."))
+            rate_val = float(toks[2].replace(",", ".")) if len(toks) >= 3 else DEFAULT_MARGIN_RATE_PCT
+        except ValueError:
+            return format_margin_usage_html()
+        res_m = compute_margin_carry(notional_rub=notional_val, leverage=lev_val, annual_rate_pct=rate_val)
+        return format_margin_carry_html(res_m) if res_m is not None else format_margin_usage_html()
     if command == "/avg":
         from tinvest_signal_engine.domain.trade_math import (
             compute_average_entry,
@@ -701,6 +754,30 @@ def _handle_callback_query(
             send_photo_bytes(
                 client, token, chat_id=chat_id, png_bytes=png, caption=caption,
                 reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=kb,
+            )
+        return
+
+    if action.kind == "note" and action.action == "del":
+        from tinvest_signal_engine.adapters.redis_trader_notes import RedisTraderNotesStore
+        from tinvest_signal_engine.domain.telegram_callbacks import build_notes_list_keyboard
+        from tinvest_signal_engine.domain.trader_notes import format_notes_list_html
+
+        rc = build_redis_client()
+        if rc is None:
+            answer_callback_query(client, token, cb_id, text="Кэш недоступен")
+            return
+        nstore = RedisTraderNotesStore(rc)
+        cur = nstore.load()
+        rem = tuple(n for n in cur if n.note_id != action.arg1)
+        if len(rem) != len(cur):
+            nstore.save(rem)
+            answer_callback_query(client, token, cb_id, text="Заметка удалена")
+        else:
+            answer_callback_query(client, token, cb_id, text="Заметка уже удалена")
+        if msg_id is not None:
+            edit_message_text(
+                client, token, chat_id=chat_id, message_id=int(msg_id),
+                text=format_notes_list_html(rem), reply_markup=build_notes_list_keyboard(rem),
             )
         return
 
@@ -1111,7 +1188,7 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_calendar_card,
@@ -1125,12 +1202,15 @@ def run_telegram_listener(
                             build_sector_bars_card,
                             build_spread_chart_card,
                             build_ticker_chart_card,
+                            build_top_spreads_card,
                             build_weekly_scorecard_card,
                             build_whatif_card,
                         )
 
                         card = None
-                        if zero_token_cmd == "/spread":
+                        if zero_token_cmd == "/topspreads":
+                            card = build_top_spreads_card()
+                        elif zero_token_cmd == "/spread":
                             sp_tokens = text.split()[1:]
                             if len(sp_tokens) < 2:
                                 send_command_reply(
@@ -1478,6 +1558,41 @@ def run_telegram_listener(
                                 "reply_to_message_id": msg_id,
                                 **({"message_thread_id": thread_id} if thread_id is not None else {}),
                             },
+                        )
+                        continue
+
+                    if zero_token_cmd == "/note":
+                        from tinvest_signal_engine.adapters.redis_trader_notes import RedisTraderNotesStore
+                        from tinvest_signal_engine.domain.telegram_callbacks import build_notes_list_keyboard
+                        from tinvest_signal_engine.domain.trader_notes import apply_note_command
+                        from tinvest_signal_engine.services.market_pulse import build_redis_client as _brc
+
+                        _rc = _brc()
+                        _note_kb = None
+                        if _rc is None:
+                            note_msg = "Redis временно недоступен."
+                        else:
+                            _nstore = RedisTraderNotesStore(_rc)
+                            _nargs = text.split(maxsplit=1)[1].strip() if len(text.split(maxsplit=1)) > 1 else ""
+                            _ncur = _nstore.load()
+                            _nupd, note_msg = apply_note_command(_ncur, _nargs)
+                            if _nupd != _ncur:
+                                _nstore.save(_nupd)
+                            if not _nargs or _nargs.lower().split()[0] in {"del", "rm", "delete", "удалить"}:
+                                _note_kb = build_notes_list_keyboard(_nupd)
+                        _npayload: dict[str, Any] = {
+                            "chat_id": chat_id,
+                            "text": note_msg,
+                            "parse_mode": "HTML",
+                            "reply_to_message_id": msg_id,
+                            **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                        }
+                        if _note_kb is not None:
+                            _npayload["reply_markup"] = _note_kb
+                        send_command_reply(
+                            client,
+                            f"https://api.telegram.org/bot{token}/sendMessage",
+                            _npayload,
                         )
                         continue
 

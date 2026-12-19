@@ -17,9 +17,9 @@ from tinvest_signal_engine.domain.market_regime import (
 ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
     {
         "/menu", "/market", "/metals", "/rub", "/levels", "/calendar",
-        "/chart", "/compare", "/spread", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/events", "/pulse", "/mood", "/basis", "/pairs", "/movers", "/vol", "/divergence",
+        "/chart", "/compare", "/spread", "/topspreads", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/events", "/pulse", "/mood", "/basis", "/pairs", "/movers", "/vol", "/divergence",
         "/news", "/glossary", "/session", "/digest",
-        "/watch", "/pos", "/risk", "/riskcalc", "/fee", "/avg", "/pnl", "/check", "/stress", "/alert", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/snap",
+        "/watch", "/pos", "/risk", "/riskcalc", "/fee", "/avg", "/pnl", "/div", "/margin", "/check", "/stress", "/alert", "/note", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/snap",
         "/paper", "/bet", "/rating", "/whatif", "/quiz",
         "/shadow", "/health",
     }
@@ -32,6 +32,7 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("chart", "График тикера (/chart SBER 4h|1d|3d)"),
     ("compare", "Сравнение 2 тикеров на графике (/compare SBER GAZP)"),
     ("spread", "Парный трейдинг: график отношения A/B и Z-Score (/spread SBER SBERP)"),
+    ("topspreads", "Рейтинг самых растянутых пар MOEX по 3-дневному Z-Score"),
     ("corr", "Матрица корреляций бумаг MOEX (/corr SBER GAZP LKOH)"),
     ("heatmap", "Тепловая карта секторов MOEX"),
     ("sectors", "Сравнение динамики секторов MOEX на графике"),
@@ -73,6 +74,9 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("fee", "Калькулятор комиссий MOEX, безубытка и НДФЛ 13% (/fee SBER 100)"),
     ("avg", "Калькулятор средней цены позиции при усреднении"),
     ("pnl", "Калькулятор чистой прибыли сделки (комиссия + НДФЛ 13%)"),
+    ("div", "Дивидендная доходность, НДФЛ 13% и расчёт дивгэпа (/div SBER 34.8)"),
+    ("margin", "Стоимость маржинального плеча в день/месяц и риск маржин-колла"),
+    ("note", "Личные торговые заметки (/note SBER тест 275)"),
     ("check", "Предторговый чек-лист дисциплины (/check SBER long)"),
     ("stress", "Стресс-тест портфеля при шоках MOEX (-1% / -3% / -5% / +3%)"),
     ("shadow", "Shadow Lab: статистика новых детекторов РФ"),
@@ -224,7 +228,7 @@ def format_help_command_html(bot_username: str) -> str:
         "<b>Рынок и графики</b>\n"
         "• <code>/market</code> · <code>/digest</code> · <code>/session</code> — фаза, сводка и таймер клиринга\n"
         "• <code>/pulse</code> · <code>/mood</code> — индекс настроения MOEX (0–100)\n"
-        "• <code>/chart SBER 1d</code> · <code>/compare SBER GAZP</code> · <code>/spread SBER SBERP</code> · <code>/corr</code> — графики и спред\n"
+        "• <code>/chart SBER 1d</code> · <code>/compare SBER GAZP</code> · <code>/spread SBER SBERP</code> · <code>/topspreads</code> · <code>/corr</code> — графики и спреды\n"
         "• <code>/heatmap</code> · <code>/sectors</code> · <code>/leaders</code> · <code>/movers</code> — карта, секторы, лидеры, 5м импульсы\n"
         "• <code>/metals</code> · <code>/parity</code> · <code>/rub</code> · <code>/basis</code> · <code>/pairs</code> · <code>/divergence</code> — сырьё, рубль, базис и расхождения\n"
         "• <code>/levels</code> · <code>/vol</code> · <code>/snap SBER</code> — уровни PDH/PDL, волатильность, досье тикера\n"
@@ -235,10 +239,10 @@ def format_help_command_html(bot_username: str) -> str:
         "<b>Портфель, риск и калькуляторы</b>\n"
         "• <code>/watch SBER GD NG</code> — избранное с живыми ценами (<code>clear</code> — очистить)\n"
         "• <code>/pos long SBER 270</code> · <code>/pos close SBER</code> — позиции и P&amp;L\n"
-        "• <code>/risk 10000</code> · <code>/riskcalc SBER 1.5%</code> · <code>/fee SBER 100</code> · <code>/avg</code> · <code>/pnl</code> — расчёты риска и P&amp;L\n"
+        "• <code>/risk 10000</code> · <code>/riskcalc SBER 1.5%</code> · <code>/fee SBER 100</code> · <code>/avg</code> · <code>/pnl</code> · <code>/div SBER 34.8</code> · <code>/margin 500000 2</code> — калькуляторы\n"
         "• <code>/check SBER long</code> · <code>/stress</code> · <code>/portfolio</code> — чек-лист, стресс-тест, сводка риска\n"
         "• <code>/alert SBER &gt; 305</code> · <code>/alert MXH7 pdh</code> — ценовые и уровневые алерты\n"
-        "• <code>/journal</code> — дневник закрытых сделок и анти-тильт\n\n"
+        "• <code>/journal</code> · <code>/note</code> — дневник сделок, анти-тильт и личные заметки\n\n"
         "<b>Игры и тренажёры</b>\n"
         "• <code>/paper</code> — виртуальный счёт 1 млн ₽ · <code>/bet SBER</code> — дуэль на 30 мин\n"
         "• <code>/whatif 300000 14</code> · <code>/quiz</code> · <code>/rating</code> — симулятор, квиз и рейтинг\n\n"

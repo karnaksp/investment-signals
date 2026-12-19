@@ -14,6 +14,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_sector_bars_png,
     render_spread_chart_png,
     render_ticker_chart_png,
+    render_top_spreads_png,
 )
 from datetime import datetime
 
@@ -29,6 +30,7 @@ from tinvest_signal_engine.domain.chart_models import (
     build_sector_heatmap,
     build_sector_performance,
     build_spread_chart_data,
+    build_top_spreads_data,
     compute_market_pulse_data,
     format_pulse_basis,
     format_session_phase_ru,
@@ -289,3 +291,21 @@ def test_build_and_render_spread_chart_png() -> None:
     assert flat is not None and flat.z_score == 0.0
     assert render_spread_chart_png(flat).startswith(PNG_MAGIC)
     assert build_spread_chart_data("SBER", sber[:2], "SBERP", sberp[:2]) is None
+
+
+def test_build_and_render_top_spreads_png() -> None:
+    keys = [f"18.12 {10+i:02d}:00" for i in range(8)]
+    sber = [(k, 300.0 + i * 1.2) for i, k in enumerate(keys)]
+    sberp = [(k, 295.0 + i * 0.4) for i, k in enumerate(keys)]
+    gazp = [(k, 130.0 + (0.2 if i % 2 else -0.2)) for i, k in enumerate(keys)]
+    lkoh = [(k, 7000.0 + i * 10.0) for i, k in enumerate(keys)]
+    ts = build_top_spreads_data(
+        [("SBER", sber, "SBERP", sberp), ("GAZP", gazp, "LKOH", lkoh)],
+        session_label="MAIN_SESSION",
+        updated_label="15:55 МСК",
+    )
+    assert ts is not None and len(ts.items) == 2
+    assert abs(ts.items[0].z_score) >= abs(ts.items[1].z_score)
+    png = render_top_spreads_png(ts)
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert build_top_spreads_data([]) is None

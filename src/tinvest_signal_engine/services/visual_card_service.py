@@ -1268,3 +1268,65 @@ def build_spread_chart_card(
         f"коэфф. <code>{r_disp}</code> · Z-Score <b>{data.z_score:+.2f}σ</b> ({data.verdict_ru})"
     )
     return png, caption, build_spread_action_keyboard(data.ticker_a, data.ticker_b, active_tf=tf)
+
+
+def build_top_spreads_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build 1080x660 multi-pair 3-day Z-Score screener PNG (/topspreads), caching tickers once."""
+    from tinvest_signal_engine.adapters.visual_cards import render_top_spreads_png
+    from tinvest_signal_engine.domain.chart_models import build_top_spreads_data
+
+    pairs = (
+        ("SBER", "SBERP"),
+        ("TATN", "TATNP"),
+        ("SNGS", "SNGSP"),
+        ("MTLR", "MTLRP"),
+        ("RTKM", "RTKMP"),
+        ("SBER", "VTBR"),
+        ("GAZP", "LKOH"),
+    )
+    rc = build_redis_client()
+    regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
+    adapter = _build_ch_adapter()
+    if adapter is None:
+        return None
+    cache: dict[str, list[tuple[str, float]]] = {}
+    unique_tickers = list(dict.fromkeys(t for pair in pairs for t in pair))
+    try:
+        for t in unique_tickers:
+            _, rows = adapter.fetch_intraday_series(t, hours=84, bucket_minutes=30, limit=140)
+            pts: list[tuple[str, float]] = []
+            for r in rows:
+                px = float(r.get("close_px") or 0.0)
+                if px <= 0:
+                    continue
+                ts_raw = str(r.get("bucket_utc") or "")
+                key = ts_raw
+                try:
+                    dt = datetime.fromisoformat(ts_raw.replace("Z", "+00:00"))
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=timezone.utc)
+                    key = (dt + timedelta(hours=3)).strftime("%d.%m %H:%M")
+                except Exception:
+                    pass
+                pts.append((key, px))
+            cache[t] = pts
+    finally:
+        adapter.close()
+
+    pairs_series = [(a, cache.get(a, ()), b, cache.get(b, ())) for a, b in pairs]
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    data = build_top_spreads_data(
+        pairs_series,
+        session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
+        updated_label=now_msk,
+    )
+    if data is None:
+        return None
+    png = render_top_spreads_png(data)
+    top = data.items[0]
+    caption = (
+        f"<b>Рейтинг спредов MOEX</b> · Макс. растяжение: "
+        f"<b>{top.ticker_a}/{top.ticker_b}</b> (z={top.z_score:+.2f}σ) · "
+        f"график: <code>/spread {top.ticker_a} {top.ticker_b}</code>"
+    )
+    return png, caption, None
