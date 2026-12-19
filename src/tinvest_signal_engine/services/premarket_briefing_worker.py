@@ -34,16 +34,21 @@ def _format_quote_line(quote: GlobalQuote | None, fallback: str) -> str:
 
 
 def _load_overnight_news() -> tuple[NewsArticle, ...]:
-    """Read from bounded Redis NewsHub first; fallback to multi-source RSS."""
+    """Read ranked high-impact clusters from Redis NewsHub first; fallback to verified RSS."""
     try:
         from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
+        from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
         from tinvest_signal_engine.services.market_pulse import build_redis_client
 
         client = build_redis_client()
         if client is not None:
             hub = RedisNewsHubStore(client)
-            clusters = hub.recent_clusters(limit=10)
+            clusters = list(hub.recent_clusters(limit=80, min_impact=0))
             if clusters:
+                clusters.sort(
+                    key=lambda c: (_news_relevance_score(c), c.published_at.timestamp()),
+                    reverse=True,
+                )
                 return tuple(
                     NewsArticle(
                         title=c.title,
@@ -51,13 +56,17 @@ def _load_overnight_news() -> tuple[NewsArticle, ...]:
                         source=", ".join(c.sources),
                         published_at=c.published_at.isoformat(),
                     )
-                    for c in clusters
+                    for c in clusters[:10]
                 )
     except Exception as exc:
         logger.debug("NewsHub unavailable for premarket briefing: %s", exc)
 
     provider = RssNewsProvider(
         rss_urls=(
+            "https://www.vedomosti.ru/rss/rubric/economics.xml",
+            "https://www.vedomosti.ru/rss/rubric/finance.xml",
+            "https://smart-lab.ru/news/rss/",
+            "https://www.finam.ru/analysis/conews/rsspoint/",
             "https://1prime.ru/export/rss2/index.xml",
             "https://www.cbr.ru/rss/eventrss",
             "https://www.interfax.ru/rss.asp",

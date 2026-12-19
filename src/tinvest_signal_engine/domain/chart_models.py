@@ -23,7 +23,7 @@ def format_pulse_basis(now_msk: datetime) -> tuple[bool, str]:
 SECTOR_MAP: dict[str, str] = {
     "SBER": "Финансы", "SBERP": "Финансы", "VTBR": "Финансы", "T": "Финансы",
     "TCSG": "Финансы", "MOEX": "Финансы", "CBOM": "Финансы", "BSPB": "Финансы",
-    "AFKS": "Финансы", "RENI": "Финансы", "SVCB": "Финансы",
+    "AFKS": "Финансы", "RENI": "Финансы", "SVCB": "Финансы", "CARM": "Финансы",
     "GAZP": "Нефтегаз", "LKOH": "Нефтегаз", "ROSN": "Нефтегаз", "NVTK": "Нефтегаз",
     "TATN": "Нефтегаз", "TATNP": "Нефтегаз", "SNGS": "Нефтегаз", "SNGSP": "Нефтегаз",
     "SIBN": "Нефтегаз", "TRNFP": "Нефтегаз", "BANE": "Нефтегаз", "RNFT": "Нефтегаз",
@@ -31,9 +31,14 @@ SECTOR_MAP: dict[str, str] = {
     "NLMK": "Металлы", "MAGN": "Металлы", "RUAL": "Металлы", "SELG": "Металлы",
     "UGLD": "Металлы", "MTLR": "Металлы", "MTLRP": "Металлы", "ENPG": "Металлы",
     "YDEX": "IT и ритейл", "OZON": "IT и ритейл", "MGNT": "IT и ритейл", "X5": "IT и ритейл",
-    "FIVE": "IT и ритейл", "VKCO": "IT и ритейл", "POSI": "IT и ритейл", "HEAD": "IT и ритейл",
-    "AFLT": "IT и ритейл", "MTSS": "IT и ритейл", "RTKM": "IT и ритейл", "RTKMP": "IT и ритейл",
-    "FLOT": "IT и ритейл", "PIKK": "IT и ритейл", "SMLT": "IT и ритейл", "IRAO": "IT и ритейл",
+    "FIVE": "IT и ритейл", "VKCO": "IT и ритейл", "POSI": "IT и ритейл", "ASTR": "IT и ритейл",
+    "HEAD": "IT и ритейл", "MTSS": "IT и ритейл", "RTKM": "IT и ритейл", "RTKMP": "IT и ритейл",
+    "FIXR": "IT и ритейл", "WUSH": "IT и ритейл", "MDMG": "IT и ритейл",
+    "IRAO": "Энергетика и пром.", "HYDR": "Энергетика и пром.", "FEES": "Энергетика и пром.",
+    "PHOR": "Энергетика и пром.", "AKRN": "Энергетика и пром.", "PIKK": "Энергетика и пром.",
+    "SMLT": "Энергетика и пром.", "ETLN": "Энергетика и пром.", "AFLT": "Энергетика и пром.",
+    "FLOT": "Энергетика и пром.", "SGZH": "Энергетика и пром.", "UNAC": "Энергетика и пром.",
+    "EUTR": "Энергетика и пром.",
 }
 
 
@@ -60,6 +65,11 @@ TICKER_NAMES_RU: dict[str, str] = {
     "PD": "Фьючерс на палладий", "BR": "Нефть Brent", "NG": "Природный газ",
     "MX": "Индекс Мосбиржи", "MM": "Мини-индекс Мосбиржи", "SI": "Доллар / Рубль",
     "CR": "Юань / Рубль", "SR": "Фьючерс на Сбер", "GZ": "Фьючерс на Газпром",
+    "BM": "Мини-Brent", "GL": "Золото (₽)",
+    "X5": "ИКС 5", "POSI": "Группа Позитив", "ASTR": "Группа Астра", "HEAD": "Хэдхантер",
+    "VKCO": "ВК", "SVCB": "Совкомбанк", "BSPB": "Банк Санкт-Петербург", "CBOM": "МКБ",
+    "SELG": "Селигдар", "UGLD": "ЮГК", "PHOR": "ФосАгро", "AKRN": "Акрон",
+    "IRAO": "Интер РАО", "HYDR": "РусГидро", "FEES": "Россети", "FLOT": "Совкомфлот",
 }
 
 
@@ -171,6 +181,7 @@ def build_sector_heatmap(
         "Нефтегаз": [],
         "Металлы": [],
         "IT и ритейл": [],
+        "Энергетика и пром.": [],
         "Фьючерсы": [],
     }
     all_tiles: list[HeatmapTile] = []
@@ -190,13 +201,13 @@ def build_sector_heatmap(
         if cls == "SPBFUT":
             sector = "Фьючерсы"
         else:
-            sector = SECTOR_MAP.get(ticker, "IT и ритейл")
+            sector = SECTOR_MAP.get(ticker, "Энергетика и пром.")
         tile = HeatmapTile(ticker=ticker, sector=sector, price=last, change_pct=chg)
         grouped[sector].append(tile)
         all_tiles.append(tile)
 
     sectors_out: list[tuple[str, tuple[HeatmapTile, ...]]] = []
-    for name in ("Финансы", "Нефтегаз", "Металлы", "IT и ритейл", "Фьючерсы"):
+    for name in ("Финансы", "Нефтегаз", "Металлы", "IT и ритейл", "Энергетика и пром.", "Фьючерсы"):
         tiles = sorted(grouped[name], key=lambda t: abs(t.change_pct), reverse=True)[:max_per_sector]
         if tiles:
             sectors_out.append((name, tuple(tiles)))
@@ -291,6 +302,7 @@ _SECTOR_KEY_TO_NAME: dict[str, str] = {
     "oil": "Нефтегаз",
     "met": "Металлы",
     "it": "IT и ритейл",
+    "ind": "Энергетика и пром.",
     "fut": "Фьючерсы",
 }
 
@@ -315,7 +327,7 @@ def format_sector_detail_html(
         cls = parts[1] if len(parts) > 1 else ""
         if ticker in seen:
             continue
-        sec = "Фьючерсы" if cls == "SPBFUT" else SECTOR_MAP.get(ticker, "IT и ритейл")
+        sec = "Фьючерсы" if cls == "SPBFUT" else SECTOR_MAP.get(ticker, "Энергетика и пром.")
         if sec != sector_name:
             continue
         seen.add(ticker)
@@ -616,7 +628,7 @@ def build_sector_performance(
             continue
         seen.add(ticker)
         chg = float(rec.get("change_pct") or 0.0)
-        sec = "Фьючерсы" if cls == "SPBFUT" else SECTOR_MAP.get(ticker, "IT и ритейл")
+        sec = "Фьючерсы" if cls == "SPBFUT" else SECTOR_MAP.get(ticker, "Энергетика и пром.")
         grouped.setdefault(sec, []).append((ticker, chg))
 
     if not grouped:
@@ -680,7 +692,7 @@ def build_movers_chart_data(
             continue
         seen.add(ticker)
         chg = float(rec.get("change_pct") or 0.0)
-        sec = "Фьючерсы" if cls == "SPBFUT" else SECTOR_MAP.get(ticker, "IT и ритейл")
+        sec = "Фьючерсы" if cls == "SPBFUT" else SECTOR_MAP.get(ticker, "Энергетика и пром.")
         tiles.append(HeatmapTile(ticker=ticker, sector=sec, price=last, change_pct=chg))
 
     if not tiles:

@@ -1352,3 +1352,58 @@ def test_stage179_mini_brent_bm_priority_in_parity_and_divergence() -> None:
 
     div = scan_market_divergences(quotes, prices)
     assert div.global_moex and "BMF7" in div.global_moex[0].pair_label
+
+
+def test_stage191_sector_taxonomy_and_ticker_names() -> None:
+    from tinvest_signal_engine.domain.chart_models import (
+        build_sector_heatmap,
+        resolve_ticker_name_ru,
+    )
+
+    prices = {
+        "SBER_TQBR": {"last": 270.0, "change_pct": 0.4},
+        "LKOH_TQBR": {"last": 7000.0, "change_pct": -0.3},
+        "PLZL_TQBR": {"last": 14000.0, "change_pct": 1.1},
+        "YDEX_TQBR": {"last": 4000.0, "change_pct": 0.8},
+        "OZON_TQBR": {"last": 3500.0, "change_pct": -0.5},
+        "X5_TQBR": {"last": 3100.0, "change_pct": 0.6},
+        "POSI_TQBR": {"last": 2200.0, "change_pct": -0.7},
+        "FEES_TQBR": {"last": 0.09, "change_pct": 0.9},
+        "AKRN_TQBR": {"last": 16000.0, "change_pct": -1.8},
+        "SGZH_TQBR": {"last": 2.1, "change_pct": -2.5},
+        "ETLN_TQBR": {"last": 60.0, "change_pct": -1.4},
+        "BMF7_SPBFUT": {"last": 71.5, "change_pct": 0.2},
+    }
+    hm = build_sector_heatmap(prices)
+    by_sec = {name: {t.ticker for t in tiles} for name, tiles in hm.sectors}
+    assert {"YDEX", "OZON", "X5", "POSI"} == by_sec["IT и ритейл"]
+    assert {"FEES", "AKRN", "SGZH", "ETLN"} == by_sec["Энергетика и пром."]
+    assert len(hm.sectors) == 6
+    assert resolve_ticker_name_ru("BMF7") == "Мини-Brent"
+    assert resolve_ticker_name_ru("GLH7") == "Золото (₽)"
+    assert resolve_ticker_name_ru("X5") == "ИКС 5"
+    assert render_moex_heatmap_png(hm).startswith(PNG_MAGIC)
+
+
+def test_stage192_premarket_overnight_news_ranking(monkeypatch) -> None:
+    from datetime import datetime, timezone
+    from tinvest_signal_engine.domain.news_intelligence import NewsCluster, NewsEventCategory
+    from tinvest_signal_engine.services import premarket_briefing_worker as pbw
+
+    now = datetime(2026, 12, 19, 15, 0, tzinfo=timezone.utc)
+    fake_clusters = (
+        NewsCluster("low", "Обычная заметка", "", now, NewsEventCategory.GENERAL_MARKET, "NEUTRAL", 32, (), ("TASS",)),
+        NewsCluster("high", "Банк России сохранил ключевую ставку на уровне 14%", "", now, NewsEventCategory.CBR_RATE_FX, "POSITIVE", 94, (), ("VedomostiFin",)),
+    )
+
+    class _FakeHub:
+        def __init__(self, _rc): pass
+        def recent_clusters(self, limit=80, min_impact=0): return fake_clusters
+
+    import tinvest_signal_engine.adapters.news_hub as nh
+    import tinvest_signal_engine.services.market_pulse as mp
+    monkeypatch.setattr(mp, "build_redis_client", lambda: object())
+    monkeypatch.setattr(nh, "RedisNewsHubStore", _FakeHub)
+
+    arts = pbw._load_overnight_news()
+    assert arts[0].title.startswith("Банк России")
