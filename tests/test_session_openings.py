@@ -19,7 +19,7 @@ from tinvest_signal_engine.application.delivery import DurableDeliveryWorker, De
 from tinvest_signal_engine.application.session_open import AnnounceSessionBoundaries
 from tinvest_signal_engine.config import RuntimeSettings, load_secret
 from tinvest_signal_engine.domain.reliable_processing import DeliveryTarget, DeliveryTask
-from tinvest_signal_engine.domain.session_open import SessionBoundary, session_boundary_freshness
+from tinvest_signal_engine.domain.session_open import session_boundary_freshness
 from tinvest_signal_engine.services.session_open_worker import session_delivery_target
 from tinvest_signal_engine.sinks import TelegramAlertSink
 

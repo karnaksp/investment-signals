@@ -677,7 +677,7 @@ def test_unavailable_analysis_sets_cooldown_backoff():
     assert len(analyzer.analyze_signal_calls) == 1
 
     # Immediate second call for same ticker/type is suppressed by cooldown
-    res2 = service.enrich_payload(
+    service.enrich_payload(
         ticker="GAZP", signal_type="confirmed_impulse_long",
         payload={"sample": 2}, quality_score=0.9,
     )
@@ -686,7 +686,6 @@ def test_unavailable_analysis_sets_cooldown_backoff():
 
 
 def test_temporal_signal_history_is_maintained_and_passed_to_llm():
-    from tinvest_signal_engine.domain.signal_llm import resolve_benchmark_note
 
     analyzer = MockLlmAnalyzer(
         analysis_to_return=LlmAnalysisResult(

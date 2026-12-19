@@ -165,7 +165,7 @@ def test_telegram_commands_zero_safe_full_shadow_and_glossary() -> None:
 def test_shadow_lab_png_18_detectors_and_pluralization() -> None:
     rows = [
         {
-            "signal_type": "clearing_momentum_long" if i == 0 else f"dual_class_spread_dislocation_long_common" if i == 1 else f"det_{i}",
+            "signal_type": "clearing_momentum_long" if i == 0 else "dual_class_spread_dislocation_long_common" if i == 1 else f"det_{i}",
             "n": 50,
             "positive_rate_pct": 60.0 if i == 1 else 42.0,
             "avg_return_bps": -0.01 if i == 0 else (9.28 if i == 1 else -1.5),

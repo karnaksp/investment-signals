@@ -30,11 +30,9 @@ from tinvest_signal_engine.domain.signal_llm import (
     PreMarketBriefingResult,
     RetracementGuardContext,
     RetracementGuardDecision,
-    format_derivatives_anomaly_html,
     format_dividend_gap_html,
     format_loss_attribution_html,
     format_premarket_briefing_html,
-    format_retracement_guard_html,
 )
 from tinvest_signal_engine.models import TriggerSignal
 from tinvest_signal_engine.signal_enrichment import enrich_signal_for_delivery

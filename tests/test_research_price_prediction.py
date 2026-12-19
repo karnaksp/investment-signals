@@ -3537,7 +3537,7 @@ def test_directional_state_miner_rejects_inverse_state_with_weak_late_block() ->
 def test_temporal_stability_rows_split_thresholds_by_trading_days() -> None:
     rows = []
     for day_index in range(4):
-        for index in range(3):
+        for _index in range(3):
             rows.append(
                 {
                     "trading_day": f"2026-07-{1 + day_index:02d}",
@@ -3788,7 +3788,7 @@ def test_pattern_mining_promotes_positive_top_decile_rule() -> None:
                 "_reverse_directional_bps": -18.0,
             }
         )
-    for index in range(80):
+    for _index in range(80):
         rows.append(
             {
                 "ticker": "SBER",

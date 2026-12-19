@@ -4,11 +4,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
-import json
 
 from tinvest_signal_engine.adapters.news_hub import (
-    KEY_CLUSTER_HASH,
-    KEY_CLUSTERS_ZSET,
     RedisNewsHubStore,
 )
 from tinvest_signal_engine.domain.divergence_radar import (

@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from tinvest_signal_engine.adapters.daily_positions_report import (
-    PostgresDailyPositionPublisher, comparison_payload, render_daily_positions_html,
+    PostgresDailyPositionPublisher, comparison_payload,
 )
 from tinvest_signal_engine.adapters.delivery_recovery import QueuedDeliveryRecoveryAdapter
 from tinvest_signal_engine.adapters.shfe_positions import ShfePositionSource, parse_shfe_positions

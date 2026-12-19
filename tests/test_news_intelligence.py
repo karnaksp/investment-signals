@@ -294,7 +294,6 @@ def test_stage219_live_newshub_precision_v2() -> None:
 
 def test_stage251_252_fuzzy_dedup_and_newshub_precision_v3() -> None:
     from datetime import datetime, timezone
-    import json
     from tinvest_signal_engine.adapters.news_hub import (
         KEY_CLUSTER_HASH,
         KEY_CLUSTERS_ZSET,

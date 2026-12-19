@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Any, Sequence
-import pytest
+from typing import Sequence
 
 from tinvest_signal_engine.adapters.internet_news_search import GoogleNewsRssSearchAdapter
-from tinvest_signal_engine.adapters.market_data_provider import CompositeMarketDataProvider
 from tinvest_signal_engine.application.trader_copilot import (
     InternetNewsSearchPort,
     MarketDataProviderPort,

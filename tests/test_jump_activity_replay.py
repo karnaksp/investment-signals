@@ -23,7 +23,6 @@ from tinvest_signal_engine.application.jump_activity_replay import (
 from tinvest_signal_engine.domain.hypothesis_evidence import EvidenceDecision
 from tinvest_signal_engine.domain.jump_activity_replay import (
     CandleBar,
-    ClassifiedJumpFeature,
     CostModel,
     FeatureThresholds,
     JumpHypothesis,
@@ -226,7 +225,7 @@ def test_raw_features_are_causal_and_use_only_contiguous_minutes() -> None:
 
     assert all(item.feature_max_observed_at <= item.observed_at for item in features)
     affected = {
-        removed.observed_at + timedelta(minutes=offset) for offset in range(0, 6)
+        removed.observed_at + timedelta(minutes=offset) for offset in range(6)
     }
     assert not affected & {item.observed_at for item in features}
 

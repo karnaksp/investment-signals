@@ -91,14 +91,14 @@ def test_internal_runner_wires_non_r2_next_candle_hypotheses(
         ) -> object:
             captured["artifact_report"] = actual_report
             captured["artifact_requested"] = tuple(
-                getattr(item, "value") for item in requested
+                item.value for item in requested
             )
             captured["cost_model_version"] = cost_model_version
             return SimpleNamespace(
                 artifact_uri=str(tmp_path / "immutable-artifact"),
                 artifact_fingerprint="sha256:" + "c" * 64,
                 evidence=tuple(
-                    {"hypothesis_id": getattr(item, "value")} for item in requested
+                    {"hypothesis_id": item.value} for item in requested
                 ),
             )
 
@@ -176,7 +176,7 @@ def test_internal_runner_routes_h10_h11_only_to_causal_r2(
         ) -> object:
             captured["artifact_report"] = actual_report
             captured["artifact_requested"] = tuple(
-                getattr(item, "value") for item in requested
+                item.value for item in requested
             )
             captured["cost_model_version"] = cost_model_version
             captured["blocking_reason_codes"] = blocking_reason_codes
@@ -184,7 +184,7 @@ def test_internal_runner_routes_h10_h11_only_to_causal_r2(
                 artifact_uri=str(tmp_path / "immutable-r2-artifact"),
                 artifact_fingerprint="sha256:" + "c" * 64,
                 evidence=tuple(
-                    {"hypothesis_id": getattr(item, "value")} for item in requested
+                    {"hypothesis_id": item.value} for item in requested
                 ),
             )
 
