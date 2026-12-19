@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+import html
 import logging
 import os
 
@@ -55,6 +56,9 @@ def run_intraday_check(
     quotes_adapter = YahooGlobalQuotesAdapter()
     try:
         quotes = quotes_adapter.fetch_quotes()
+    except Exception as exc:
+        logger.debug("Yahoo quotes failed in intraday check: %s", exc)
+        quotes = ()
     finally:
         quotes_adapter.close()
 
@@ -62,7 +66,7 @@ def run_intraday_check(
     if client is not None and not quotes:
         quotes = RedisMarketRegimeStore(client).load_global_quotes()
 
-    html_msg = f"<b>{label}</b>\n\n" + format_market_compass_html(snapshot, global_quotes=quotes)
+    html_msg = f"<b>{html.escape(label)}</b>\n\n" + format_market_compass_html(snapshot, global_quotes=quotes)
 
     if send:
         from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client

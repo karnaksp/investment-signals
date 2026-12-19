@@ -16,7 +16,7 @@ from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_b
 from tinvest_signal_engine.adapters.visual_cards import render_moex_heatmap_png
 from tinvest_signal_engine.config import load_secret
 from tinvest_signal_engine.domain.chart_models import build_sector_heatmap
-from tinvest_signal_engine.domain.futures_expiration import is_expired_quarterly_forts_contract
+from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
 from tinvest_signal_engine.domain.market_regime import is_moex_holiday
 from tinvest_signal_engine.domain.paper_trading import STARTING_CASH_RUB
 from tinvest_signal_engine.services.market_pulse import build_redis_client
@@ -68,6 +68,26 @@ def _fetch_today_signal_count() -> int:
         return 0
 
 
+def _fmt_pct_1(val: float) -> str:
+    """Format 1-decimal percentage without negative zero."""
+    return "0.0%" if abs(val) < 0.05 else f"{val:+.1f}%"
+
+
+def _join_html_lines_within_limit(lines: list[str], limit: int = 1024) -> str:
+    """Join HTML lines cleanly within Telegram's caption limit without cutting inside tags."""
+    out = list(lines)
+    while out and len("\n".join(out)) > limit:
+        out.pop()
+    if out:
+        return "\n".join(out)
+    if not lines:
+        return ""
+    import re as _re
+
+    plain = _re.sub(r"<[^>]+>", "", lines[0])
+    return html.escape(plain[: max(0, limit - 1)])
+
+
 def build_evening_recap_payload(
     *,
     prices: dict[str, Any],
@@ -94,8 +114,8 @@ def build_evening_recap_payload(
     header_title = "Итоги выходной сессии" if is_weekend else "Итоги основной сессии"
     lines = [f"<b>🌙 {header_title} · {day}</b>"]
     if hm is not None:
-        gainers = ", ".join(f"{t.ticker} ({t.change_pct:+.1f}%)" for t in hm.top_gainers)
-        losers = ", ".join(f"{t.ticker} ({t.change_pct:+.1f}%)" for t in hm.top_losers)
+        gainers = ", ".join(f"{t.ticker} ({_fmt_pct_1(t.change_pct)})" for t in hm.top_gainers)
+        losers = ", ".join(f"{t.ticker} ({_fmt_pct_1(t.change_pct)})" for t in hm.top_losers)
         lines.append(f"• Ширина: ▲ <code>{hm.advancing}</code> / ▼ <code>{hm.declining}</code> ({hm.total_instruments} инстр.)")
         if gainers:
             lines.append(f"• Лидеры: {html.escape(gainers)}")
@@ -104,48 +124,22 @@ def build_evening_recap_payload(
     if delivered_today > 0:
         lines.append(f"• Сигналов за день: <code>{delivered_today}</code>")
 
-    key_lvls = []
-    month_order = {"F": 1, "G": 2, "H": 3, "J": 4, "K": 5, "M": 6, "N": 7, "Q": 8, "U": 9, "V": 10, "X": 11, "Z": 12}
-
     def _fmt_lvl(v: float) -> str:
         return f"{v:.1f}" if abs(v) >= 1000 else f"{v:.2f}"
 
-    def _expiry_key(k: str) -> tuple[int, int, str]:
-        sym = k.split("_")[0].upper()
-        if len(sym) >= 4 and sym[-1].isdigit() and sym[-2] in month_order:
-            return (int(sym[-1]), month_order[sym[-2]], sym)
-        return (9, 99, sym)
-
+    valid_levels = {
+        k: v
+        for k, v in levels.items()
+        if isinstance(v, dict) and v.get("pdh") and v.get("pdl")
+    }
+    key_lvls = []
     for prefix in ("MX", "SI", "GD", "SBER"):
-        if prefix == "SBER":
-            matches = [
-                k for k in levels
-                if k.split("_")[0].upper() == prefix
-                and levels[k].get("pdh")
-                and levels[k].get("pdl")
-            ]
-        else:
-            matches = [
-                k for k in levels
-                if k.upper().startswith(prefix)
-                and levels[k].get("pdh")
-                and levels[k].get("pdl")
-                and "_SPBFUT" in k.upper()
-                and not is_expired_quarterly_forts_contract(k, today=ref_day)
-            ]
-            if not matches:
-                matches = [
-                    k for k in levels
-                    if k.upper().startswith(prefix)
-                    and levels[k].get("pdh")
-                    and levels[k].get("pdl")
-                    and not is_expired_quarterly_forts_contract(k, today=ref_day)
-                ]
-        if matches:
-            match = min(matches, key=_expiry_key) if prefix != "SBER" else sorted(matches)[0]
-            t = match.split("_")[0]
-            pdl = float(levels[match]["pdl"])
-            pdh = float(levels[match]["pdh"])
+        hit = lookup_moex_record(prefix, valid_levels, today=ref_day)
+        if hit is not None:
+            matched_key, rec = hit
+            t = matched_key.split("_")[0]
+            pdl = float(rec["pdl"])
+            pdh = float(rec["pdh"])
             key_lvls.append(f"{t} [{_fmt_lvl(pdl)}–{_fmt_lvl(pdh)}]")
     if key_lvls:
         lines.append("• Уровни на вечерку: " + " · ".join(key_lvls[:4]))
@@ -158,7 +152,7 @@ def build_evening_recap_payload(
     if paper_leader:
         lines.append(f"\n🎮 Лидер Paper: {html.escape(paper_leader)}")
 
-    caption = "\n".join(lines)[:1024]
+    caption = _join_html_lines_within_limit(lines, limit=1024)
     return png, caption
 
 

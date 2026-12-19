@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import argparse
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+import html
 import logging
 import os
 
@@ -25,11 +26,16 @@ DEFAULT_TRACKED_EQUITIES: tuple[str, ...] = (
 )
 
 
+def _fmt_pct_2(val: float) -> str:
+    """Format signed percentage without negative zero."""
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def _format_quote_line(quote: GlobalQuote | None, fallback: str) -> str:
     if quote is None:
         return fallback
     if quote.change_pct is not None:
-        return f"{quote.label_ru}: {quote.price:.2f} ({quote.change_pct:+.2f}%)"
+        return f"{quote.label_ru}: {quote.price:.2f} ({_fmt_pct_2(quote.change_pct)})"
     return f"{quote.label_ru}: {quote.price:.2f}"
 
 
@@ -85,14 +91,28 @@ def build_premarket_context(
 ) -> PreMarketBriefingContext:
     """Assemble pre-market briefing strictly from real quotes, calendar, and news."""
     now = datetime.now(tz=timezone.utc)
-    date_str = trading_date or now.strftime("%Y-%m-%d")
+    msk_now = now + timedelta(hours=3)
+    date_str = trading_date or msk_now.strftime("%Y-%m-%d")
 
     if quotes is None:
         quote_adapter = YahooGlobalQuotesAdapter()
         try:
             quotes = quote_adapter.fetch_quotes()
+        except Exception as exc:
+            logger.debug("Yahoo global quotes unavailable for premarket briefing: %s", exc)
+            quotes = ()
         finally:
             quote_adapter.close()
+        if not quotes:
+            try:
+                from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
+                from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+                rc = build_redis_client()
+                if rc is not None:
+                    quotes = tuple(RedisMarketRegimeStore(rc).load_global_quotes())
+            except Exception as exc:
+                logger.debug("Redis global quotes fallback failed: %s", exc)
 
     by_symbol = {q.symbol: q for q in quotes}
     brent = by_symbol.get("BZ=F")
@@ -116,7 +136,7 @@ def build_premarket_context(
     finally:
         calendar_adapter.close()
 
-    today_str = now.date().isoformat()
+    today_str = msk_now.date().isoformat()
     corporate_events = tuple(
         f"{ev.event_date}: {ev.title_ru}"
         for ev in cal_events
@@ -165,27 +185,27 @@ def run_premarket_briefing(
 
     if not html_content:
         # Deterministic zero-token fallback so briefing never fails silently
-        lines = [f"<b>Утренний обзор сессии · {context.trading_date}</b>"]
+        lines = [f"<b>Утренний обзор сессии · {html.escape(context.trading_date)}</b>"]
         if context.brent_price is not None:
-            chg = f" ({context.brent_change_pct:+.2f}%)" if context.brent_change_pct is not None else ""
+            chg = f" ({_fmt_pct_2(context.brent_change_pct)})" if context.brent_change_pct is not None else ""
             lines.append(f"• <b>Brent:</b> {context.brent_price:.2f}{chg}")
         if context.gold_price is not None:
-            chg = f" ({context.gold_change_pct:+.2f}%)" if context.gold_change_pct is not None else ""
+            chg = f" ({_fmt_pct_2(context.gold_change_pct)})" if context.gold_change_pct is not None else ""
             lines.append(f"• <b>Золото:</b> {context.gold_price:.2f}{chg}")
-        lines.append(f"• <b>Азия:</b> {context.asia_sentiment}")
-        lines.append(f"• <b>Фьючерсы США:</b> {context.us_futures_sentiment}")
+        lines.append(f"• <b>Азия:</b> {html.escape(context.asia_sentiment)}")
+        lines.append(f"• <b>Фьючерсы США:</b> {html.escape(context.us_futures_sentiment)}")
         if context.corporate_events:
             lines.append("\n<b>Корпоративные события:</b>")
             for ev in context.corporate_events:
-                lines.append(f"• {ev}")
+                lines.append(f"• {html.escape(ev)}")
         if context.macro_events:
             lines.append("\n<b>Макрокалендарь:</b>")
             for ev in context.macro_events:
-                lines.append(f"• {ev}")
+                lines.append(f"• {html.escape(ev)}")
         if context.overnight_news:
             lines.append("\n<b>Ночной фон:</b>")
             for n in context.overnight_news[:4]:
-                lines.append(f"• {n.title}")
+                lines.append(f"• {html.escape(n.title)}")
         html_content = "\n".join(lines)
 
     # Append real PDH/PDL key levels from Redis when available (0 LLM tokens)
