@@ -1407,3 +1407,25 @@ def test_stage192_premarket_overnight_news_ranking(monkeypatch) -> None:
 
     arts = pbw._load_overnight_news()
     assert arts[0].title.startswith("Банк России")
+
+
+def test_stage195_196_full_equity_coverage_6sec_kb_and_76_quiz() -> None:
+    from tinvest_signal_engine.domain.chart_models import SECTOR_MAP, resolve_ticker_name_ru
+    from tinvest_signal_engine.domain.market_games import MOEX_QUIZ_BANK
+    from tinvest_signal_engine.domain.telegram_callbacks import build_heatmap_sector_keyboard
+
+    for tkr in ("BELU", "DATA", "DIAS", "MVID"):
+        assert SECTOR_MAP[tkr] == "IT и ритейл"
+    assert resolve_ticker_name_ru("DIAS") == "Диасофт"
+    assert resolve_ticker_name_ru("BELU") == "НоваБев Групп"
+
+    kb = build_heatmap_sector_keyboard()
+    cbs = [b["callback_data"] for row in kb["inline_keyboard"] for b in row]
+    assert cbs == ["sec:fin", "sec:oil", "sec:met", "sec:it", "sec:ind", "sec:fut"]
+
+    assert len(MOEX_QUIZ_BANK) == 76
+    qids = [q.qid for q in MOEX_QUIZ_BANK]
+    assert len(set(qids)) == 76
+    for q in MOEX_QUIZ_BANK:
+        assert len(q.options) == 4 and 0 <= q.correct_idx <= 3
+        assert q.question.strip() and q.explanation.strip()

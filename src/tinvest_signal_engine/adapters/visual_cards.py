@@ -3643,7 +3643,7 @@ def render_futures_expiration_png(
 
     kpis = (
         ("Ближайшая экспирация", l_val, l_sub, l_col),
-        ("Сырьевые контракты", "BR · NG ежемесячно", "Экспирация в конце месяца · См. /curve", _INK),
+        ("Сырьевые контракты", "BR · BM · NG ежемесячно", "Экспирация в конце месяца · См. /curve", _INK),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)

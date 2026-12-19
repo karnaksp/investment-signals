@@ -57,7 +57,7 @@ def parse_callback_data(raw: str | None) -> CallbackAction | None:
             t = _clean_ticker(parts[2])
             if t:
                 return CallbackAction(kind="news", action="ticker", arg1=t)
-    if head == "sec" and len(parts) == 2 and parts[1] in {"fin", "oil", "met", "it", "fut"}:
+    if head == "sec" and len(parts) == 2 and parts[1] in {"fin", "oil", "met", "it", "ind", "fut"}:
         return CallbackAction(kind="sec", action=parts[1])
     if head == "cmp" and len(parts) == 5 and parts[1] == "tf" and parts[2] in {"4h", "1d", "3d"}:
         ta, tb = _clean_ticker(parts[3]), _clean_ticker(parts[4])
@@ -268,9 +268,12 @@ def build_heatmap_sector_keyboard() -> dict[str, object]:
                 _btn("Финансы", "sec:fin"),
                 _btn("Нефтегаз", "sec:oil"),
                 _btn("Металлы", "sec:met"),
-                _btn("IT", "sec:it"),
-                _btn("Фьючи", "sec:fut"),
-            ]
+            ],
+            [
+                _btn("IT и ритейл", "sec:it"),
+                _btn("Пром./Энерг.", "sec:ind"),
+                _btn("Фьючерсы", "sec:fut"),
+            ],
         ]
     }
 
