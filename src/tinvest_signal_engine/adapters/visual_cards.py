@@ -7097,10 +7097,65 @@ def render_watchlist_board_png(
     return _to_png_bytes(img)
 
 
+def _select_key_level_keys(
+    levels_map: Mapping[str, Mapping[str, float]],
+    priority_tickers: Sequence[str] = (),
+    *,
+    today: "date | None" = None,
+) -> list[str]:
+    """Select active front-month FORTS & equity keys chronologically with BR -> BM fallback."""
+    from datetime import datetime, timedelta, timezone
+    from tinvest_signal_engine.domain.futures_expiration import (
+        is_expired_quarterly_forts_contract,
+    )
+    from tinvest_signal_engine.domain.moex_analytics_views import (
+        _resolve_expiry_sort_key,
+    )
+
+    ref_day = today or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
+    defaults = ("MX", "Si", "CR", "GD", "SV", "BR", "NG", "SBER")
+    ordered_keys: list[str] = []
+    for t in tuple(priority_tickers) + defaults:
+        tu = str(t).upper().strip()
+        if not tu:
+            continue
+        candidates = (tu, "BM") if tu == "BR" else (tu,)
+        matched: str | None = None
+        for prefix in candidates:
+            exact = sorted(
+                k for k in levels_map if k.split("_")[0].upper() == prefix
+            )
+            if exact:
+                matched = exact[0]
+                break
+            if len(prefix) == 2:
+                fut_matches = [
+                    k
+                    for k in levels_map
+                    if k.upper().endswith("_SPBFUT")
+                    and len(k.split("_")[0]) == 4
+                    and k.split("_")[0].upper().startswith(prefix)
+                    and not is_expired_quarterly_forts_contract(k, today=ref_day)
+                ]
+                if fut_matches:
+                    fut_matches.sort(
+                        key=lambda k: (
+                            _resolve_expiry_sort_key(k, ref_day=ref_day) or (9999, 99),
+                            k,
+                        )
+                    )
+                    matched = fut_matches[0]
+                    break
+        if matched and matched not in ordered_keys:
+            ordered_keys.append(matched)
+    return ordered_keys
+
+
 def render_key_levels_png(
     levels_map: Mapping[str, Mapping[str, float]],
     *,
     priority_tickers: Sequence[str] = (),
+    prices_map: Mapping[str, Mapping[str, float]] | None = None,
     updated_label: str = "",
 ) -> bytes:
     """Render clean light fintech PDH/PDL range-strip gauge PNG (/levels)."""
@@ -7113,29 +7168,17 @@ def render_key_levels_png(
             return f"{val:.2f}"
         return f"{val:.4f}"
 
-    defaults = ("MX", "Si", "CR", "GD", "SV", "BR", "NG", "SBER")
-    ordered_keys: list[str] = []
-    for t in tuple(priority_tickers) + defaults:
-        tu = str(t).upper().strip()
-        if not tu:
-            continue
-        matched = next(
-            (
-                k
-                for k in sorted(levels_map)
-                if k.split("_")[0] == tu or (len(tu) == 2 and k.startswith(tu) and k.endswith("_SPBFUT"))
-            ),
-            None,
-        )
-        if matched and matched not in ordered_keys:
-            ordered_keys.append(matched)
+    ordered_keys = _select_key_level_keys(levels_map, priority_tickers)
 
     rows: list[tuple[str, float, float, float]] = []
     for inst in ordered_keys[:8]:
         rec = levels_map[inst]
         pdh = float(rec.get("pdh") or 0.0)
         pdl = float(rec.get("pdl") or 0.0)
-        last = float(rec.get("last") or 0.0)
+        live_last = 0.0
+        if prices_map and isinstance(prices_map.get(inst), Mapping):
+            live_last = float(prices_map[inst].get("last") or 0.0)
+        last = live_last if live_last > 0 else float(rec.get("last") or 0.0)
         if pdh > 0 and pdl > 0 and last > 0:
             rows.append((inst.split("_")[0], last, pdl, pdh))
 

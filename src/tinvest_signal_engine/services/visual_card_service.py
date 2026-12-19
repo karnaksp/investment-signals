@@ -1322,7 +1322,7 @@ def _assemble_personal_digest_data() -> Any:
         return PersonalDigestData(
             clock_str=clock.now_msk_str,
             session_phase_ru=clock.tqbr_status,
-            next_event_line=f"{clock.next_event_title} ({clock.countdown_str})",
+            next_event_line=f"{clock.next_event_title} · через {clock.countdown_str}",
             pulse_score=None,
             pulse_mood="",
         )
@@ -1382,7 +1382,7 @@ def _assemble_personal_digest_data() -> Any:
     return PersonalDigestData(
         clock_str=clock.now_msk_str,
         session_phase_ru=clock.tqbr_status,
-        next_event_line=f"{clock.next_event_title} ({clock.countdown_str})",
+        next_event_line=f"{clock.next_event_title} · через {clock.countdown_str}",
         pulse_score=pulse.score,
         pulse_mood=pulse.mood_label,
         positions_summary=tuple(pos_lines),
@@ -2699,7 +2699,7 @@ def build_moex_session_card() -> tuple[bytes, str, dict[str, object] | None] | N
     png = render_moex_session_png(clock, current_minute_msk=msk.hour * 60 + msk.minute)
     caption = (
         f"🕒 <b>Сессия MOEX</b> · {clock.now_msk_str} · "
-        f"далее: {clock.next_event_title} (<b>{clock.countdown_str}</b>)"
+        f"далее: {clock.next_event_title} · через <b>{clock.countdown_str}</b>"
     )
     kb = build_visual_cross_nav_keyboard([
         ("🫀 Пульс", "nav:pulse"),
@@ -3474,9 +3474,15 @@ def build_key_levels_card() -> tuple[bytes, str, dict[str, object] | None] | Non
     moex_levels = _load_dict(rc, "market:moex:levels")
     if not moex_levels:
         return None
+    moex_prices = _load_dict(rc, "market:moex:prices")
     profile = RedisTraderProfileStore(rc).load()
     now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
-    png = render_key_levels_png(moex_levels, priority_tickers=profile.watchlist, updated_label=now_msk)
+    png = render_key_levels_png(
+        moex_levels,
+        priority_tickers=profile.watchlist,
+        prices_map=moex_prices,
+        updated_label=now_msk,
+    )
     caption = "📐 <b>Ключевые уровни дня · PDH / PDL</b> · MOEX и FORTS"
     return png, caption, build_compass_nav_keyboard("levels")
 

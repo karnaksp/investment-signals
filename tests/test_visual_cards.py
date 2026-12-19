@@ -1665,3 +1665,33 @@ def test_stage235_moex_calendar_circuit_breaker_stops_after_first_timeout() -> N
         client.close()
     assert calls == 1
     assert len(evs) >= 4
+
+
+def test_stage255_key_levels_brent_bm_chronological_and_live_price() -> None:
+    from datetime import date
+    from tinvest_signal_engine.adapters.visual_cards import (
+        _select_key_level_keys,
+        render_key_levels_png,
+    )
+
+    levels_map = {
+        "MXH7_SPBFUT": {"pdh": 226800.0, "pdl": 222875.0, "last": 223138.0},
+        "SiH7_SPBFUT": {"pdh": 85233.0, "pdl": 84381.0, "last": 85032.0},
+        "CRH7_SPBFUT": {"pdh": 12.75, "pdl": 12.55, "last": 12.66},
+        "GDH7_SPBFUT": {"pdh": 3775.0, "pdl": 3719.0, "last": 3747.0},
+        "SVH7_SPBFUT": {"pdh": 44.5, "pdl": 43.8, "last": 44.05},
+        "BMF7_SPBFUT": {"pdh": 91.2, "pdl": 89.5, "last": 90.0},
+        "BMG7_SPBFUT": {"pdh": 89.0, "pdl": 87.5, "last": 88.3},
+        "NGF7_SPBFUT": {"pdh": 3.25, "pdl": 3.05, "last": 3.14},
+        "NGZ6_SPBFUT": {"pdh": 3.65, "pdl": 3.45, "last": 3.55},
+        "SBER_TQBR": {"pdh": 274.69, "pdl": 270.0, "last": 270.5},
+    }
+    selected = _select_key_level_keys(levels_map, today=date(2026, 12, 19))
+    assert "BMF7_SPBFUT" in selected
+    assert "NGZ6_SPBFUT" in selected
+    assert "NGF7_SPBFUT" not in selected
+    assert len(selected) == 8
+
+    prices_map = {"SBER_TQBR": {"last": 272.1}, "BMF7_SPBFUT": {"last": 90.52}}
+    png = render_key_levels_png(levels_map, prices_map=prices_map, updated_label="20:45 МСК")
+    assert png.startswith(b"\x89PNG\r\n\x1a\n")

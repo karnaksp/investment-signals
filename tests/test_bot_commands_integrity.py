@@ -370,3 +370,24 @@ def test_news_command_ranks_financial_news_above_generic_tass() -> None:
     assert "Фон ленты:" in out
     assert out.index("Пошлина на сталь RUAL") < out.index("Общая новость ТАСС")
     assert out.index("Танкеры в Ормузском проливе") < out.index("Общая новость ТАСС")
+
+
+def test_stage256_news_relevance_monotonic_multi_source() -> None:
+    from types import SimpleNamespace
+    from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
+
+    multi_macro = SimpleNamespace(
+        title="Набиуллина назвала условие для дальнейшего снижения ключевой ставки",
+        sources=("Kommersant", "VedomostiEco"),
+        tickers=(),
+        sentiment="POSITIVE",
+        impact_score=94,
+    )
+    single_ticker = SimpleNamespace(
+        title="Канада ввела пошлину на сталь",
+        sources=("Finam",),
+        tickers=("CHMF", "NLMK", "MAGN"),
+        sentiment="NEGATIVE",
+        impact_score=84,
+    )
+    assert _news_relevance_score(multi_macro) > _news_relevance_score(single_ticker)

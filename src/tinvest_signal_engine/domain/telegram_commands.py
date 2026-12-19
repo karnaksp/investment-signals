@@ -298,7 +298,9 @@ def _news_relevance_score(cluster: object) -> int:
     if sent in {"POSITIVE", "NEGATIVE"}:
         score += 12
     if tickers:
-        score += 10
+        score += 5
+    if len(sources) >= 2:
+        score += 4
     if sources == {"TASS"} and not tickers and sent == "NEUTRAL":
         score -= 15
     return score
