@@ -66,6 +66,7 @@ _SERVICE_SECRET_NAMES: dict[str, frozenset[str]] = {
     "delivery_worker": frozenset(
         {
             "ALERT_WEBHOOK_URL",
+            "CLICKHOUSE_PASSWORD",
             "SESSION_ALERT_TELEGRAM_BOT_TOKEN",
             "SESSION_ALERT_TELEGRAM_CHAT_ID",
             "SESSION_ALERT_TELEGRAM_MESSAGE_THREAD_ID",
