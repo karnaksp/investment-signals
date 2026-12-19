@@ -9,6 +9,7 @@ from dagster import (
     Definitions,
     RetryPolicy,
     ScheduleDefinition,
+    in_process_executor,
     job,
     op,
 )
@@ -38,7 +39,7 @@ def refresh_liquid_futures_universe_op(context) -> None:
     )
 
 
-@job(name="refresh_liquid_futures_universe_job", tags={"dagster/max_runtime": "300"})
+@job(name="refresh_liquid_futures_universe_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "300"})
 def refresh_liquid_futures_universe_job() -> None:
     refresh_liquid_futures_universe_op()
 
@@ -75,7 +76,7 @@ def collect_shfe_daily_positions_op(context) -> None:
                      receipt.status, receipt.trading_day, receipt.previous_day)
 
 
-@job(name="shfe_daily_positions_job", tags={"dagster/max_runtime": "300"})
+@job(name="shfe_daily_positions_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "300"})
 def shfe_daily_positions_job() -> None:
     collect_shfe_daily_positions_op()
 
@@ -96,7 +97,7 @@ def collect_ruble_daily_positions_op(context):
         raise RuntimeError("Some ruble reports are unavailable; retrying without resending saved reports")
 
 
-@job(name="ruble_daily_positions_job", tags={"dagster/max_runtime": "300"})
+@job(name="ruble_daily_positions_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "300"})
 def ruble_daily_positions_job():
     collect_ruble_daily_positions_op()
 
@@ -120,7 +121,7 @@ def generate_premarket_briefing_op(context) -> None:
     context.log.info("Premarket briefing generated and sent: %s characters", len(html or ""))
 
 
-@job(name="premarket_briefing_job", tags={"dagster/max_runtime": "300"})
+@job(name="premarket_briefing_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "300"})
 def premarket_briefing_job() -> None:
     generate_premarket_briefing_op()
 
@@ -151,7 +152,7 @@ def publish_channel_performance_dashboard_op(context) -> None:
     )
 
 
-@job(name="channel_performance_dashboard_job", tags={"dagster/max_runtime": "300"})
+@job(name="channel_performance_dashboard_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "300"})
 def channel_performance_dashboard_job() -> None:
     publish_channel_performance_dashboard_op()
 
@@ -183,7 +184,7 @@ def run_db_hygiene_op(context) -> None:
     )
 
 
-@job(name="db_hygiene_job", tags={"dagster/max_runtime": "600"})
+@job(name="db_hygiene_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "600"})
 def db_hygiene_job() -> None:
     run_db_hygiene_op()
 
@@ -209,7 +210,7 @@ def post_open_intraday_check_op(context) -> None:
     context.log.info("Post-open check sent=%s", sent is not None)
 
 
-@job(name="post_open_check_job", tags={"dagster/max_runtime": "180"})
+@job(name="post_open_check_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "180"})
 def post_open_check_job() -> None:
     post_open_intraday_check_op()
 
@@ -235,7 +236,7 @@ def pre_us_intraday_check_op(context) -> None:
     context.log.info("Pre-US check sent=%s", sent is not None)
 
 
-@job(name="pre_us_check_job", tags={"dagster/max_runtime": "180"})
+@job(name="pre_us_check_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "180"})
 def pre_us_check_job() -> None:
     pre_us_intraday_check_op()
 
@@ -261,7 +262,7 @@ def run_shadow_promotion_audit_op(context) -> None:
     context.log.info("Shadow Lab audit evaluated=%s", len(report.get("detectors") or []))  # type: ignore[arg-type]
 
 
-@job(name="shadow_promotion_audit_job", tags={"dagster/max_runtime": "300"})
+@job(name="shadow_promotion_audit_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "300"})
 def shadow_promotion_audit_job() -> None:
     run_shadow_promotion_audit_op()
 
@@ -286,7 +287,7 @@ def run_stack_health_watchdog_op(context) -> None:
     context.log.info("Watchdog: %s", snap)
 
 
-@job(name="stack_health_watchdog_job", tags={"dagster/max_runtime": "120"})
+@job(name="stack_health_watchdog_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "120"})
 def stack_health_watchdog_job() -> None:
     run_stack_health_watchdog_op()
 
@@ -312,7 +313,7 @@ def publish_evening_recap_op(context) -> None:
     context.log.info("Evening recap sent: %s chars", len(caption or ""))
 
 
-@job(name="evening_recap_job", tags={"dagster/max_runtime": "180"})
+@job(name="evening_recap_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "180"})
 def evening_recap_job() -> None:
     publish_evening_recap_op()
 

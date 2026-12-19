@@ -21,6 +21,7 @@ from dagster import (
     Definitions,
     Failure,
     ScheduleDefinition,
+    in_process_executor,
     job,
     op,
 )
@@ -117,22 +118,22 @@ def bond_convergence_scan_op(context) -> None:
     )
 
 
-@job(name="threshold_recalc_job")
+@job(name="threshold_recalc_job", executor_def=in_process_executor)
 def threshold_recalc_job() -> None:
     threshold_recalc_op()
 
 
-@job(name="daily_adaptive_calibration_job")
+@job(name="daily_adaptive_calibration_job", executor_def=in_process_executor)
 def daily_adaptive_calibration_job() -> None:
     daily_adaptive_calibration_op()
 
 
-@job(name="unary_kafka_poll_once_job")
+@job(name="unary_kafka_poll_once_job", executor_def=in_process_executor)
 def unary_kafka_poll_once_job() -> None:
     unary_kafka_poll_once_op()
 
 
-@job(name="bond_convergence_scan_job")
+@job(name="bond_convergence_scan_job", executor_def=in_process_executor)
 def bond_convergence_scan_job() -> None:
     bond_convergence_scan_op()
 

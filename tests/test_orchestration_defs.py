@@ -4,9 +4,9 @@ import pytest
 
 pytest.importorskip("dagster")
 
-from dagster import DefaultScheduleStatus
+from dagster import DefaultScheduleStatus, in_process_executor
 
-from tinvest_signal_engine import orchestration_defs
+from tinvest_signal_engine import futures_orchestration_defs, orchestration_defs
 
 
 def test_dagster_definitions_exposes_jobs_and_schedules() -> None:
@@ -61,3 +61,16 @@ def test_dagster_definitions_exposes_jobs_and_schedules() -> None:
         orchestration_defs.nightly_futures_universe_schedule.default_status
         is DefaultScheduleStatus.RUNNING
     )
+
+
+def test_all_single_op_jobs_use_in_process_executor() -> None:
+    assert orchestration_defs.channel_performance_dashboard_job.executor_def is in_process_executor
+    for job_def in orchestration_defs.defs.jobs:
+        assert job_def.executor_def is in_process_executor, f"{job_def.name} must use in_process_executor"
+    for job_def in futures_orchestration_defs.defs.jobs:
+        assert job_def.executor_def is in_process_executor, f"{job_def.name} must use in_process_executor"
+
+    sched = orchestration_defs.channel_performance_dashboard_schedule
+    assert sched.cron_schedule == "0 12 * * 6"
+    assert sched.execution_timezone == "Europe/Moscow"
+    assert sched.default_status is DefaultScheduleStatus.RUNNING
