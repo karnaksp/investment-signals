@@ -61,3 +61,43 @@ def test_iter_market_data_fast_skips_orderbook_before_conversion(monkeypatch) ->
     assert len(out) == 3  # 1st OB, trade, 3rd OB (2nd OB skipped before reflection!)
     assert len(converted) == 3
     assert seen_throttled == 1
+
+
+def test_iter_market_data_fast_skips_one_sided_orderbook_before_conversion(monkeypatch) -> None:
+    converted: list[object] = []
+
+    import tinkoff.invest._grpc_helpers as gh
+
+    monkeypatch.setattr(gh, "protobuf_to_dataclass", lambda resp, _cls: (converted.append(resp), resp)[1])
+
+    raw_items = [
+        _FakeRawResponse("orderbook", SimpleNamespace(instrument_uid="u1", figi="f1", bids=[], asks=[object()], time=SimpleNamespace(seconds=100, nanos=0))),
+        _FakeRawResponse("orderbook", SimpleNamespace(instrument_uid="u1", figi="f1", bids=[object()], asks=[], time=SimpleNamespace(seconds=101, nanos=0))),
+        _FakeRawResponse("orderbook", SimpleNamespace(instrument_uid="u1", figi="f1", bids=[object()], asks=[object()], time=SimpleNamespace(seconds=102, nanos=0))),
+    ]
+    svc = SimpleNamespace(
+        stub=SimpleNamespace(MarketDataStream=lambda **_kw: iter(raw_items)),
+        _convert_market_data_stream_request=lambda reqs: reqs,
+        metadata=(),
+    )
+    stream = SimpleNamespace(
+        _market_data_stream_service=svc,
+        _get_request_generator=lambda: iter(()),
+        _unsubscribe_event=Event(),
+    )
+    skipped = 0
+
+    def _on_skip() -> None:
+        nonlocal skipped
+        skipped += 1
+
+    out = list(
+        iter_market_data_fast(
+            stream,
+            orderbook_min_interval_ms=500,
+            on_throttled_orderbook=_on_skip,
+        )
+    )
+    assert len(out) == 1
+    assert len(converted) == 1
+    assert skipped == 2

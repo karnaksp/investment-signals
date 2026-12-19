@@ -1429,3 +1429,54 @@ def test_stage195_196_full_equity_coverage_6sec_kb_and_76_quiz() -> None:
     for q in MOEX_QUIZ_BANK:
         assert len(q.options) == 4 and 0 <= q.correct_idx <= 3
         assert q.question.strip() and q.explanation.strip()
+
+
+def test_stage204_spread_and_top_spreads_overflow_and_extreme_z() -> None:
+    from tinvest_signal_engine.adapters.visual_cards import (
+        _clip_text_px,
+        _load_font,
+        render_spread_chart_png,
+        render_top_spreads_png,
+    )
+    from tinvest_signal_engine.domain.chart_models import (
+        PairZScoreItem,
+        SpreadChartData,
+        TopSpreadsData,
+    )
+    from PIL import Image, ImageDraw
+
+    img = Image.new("RGBA", (400, 100), (255, 255, 255, 255))
+    d = ImageDraw.Draw(img)
+    f = _load_font(18)
+    clipped = _clip_text_px(d, "Очень длинная строка для проверки обрезки по ширине карточки", f, 160)
+    assert clipped.endswith("...")
+    assert d.textlength(clipped, font=f) <= 160
+
+    sp = SpreadChartData(
+        ticker_a="SBER",
+        ticker_b="VTBR",
+        labels=("18.12 10:00", "18.12 12:00", "18.12 14:00", "18.12 16:00"),
+        ratios=(5.12, 5.15, 5.18, 5.25),
+        last_ratio=5.25,
+        mean_ratio=5.175,
+        std_ratio=0.04,
+        z_score=2.45,
+        dev_from_mean_pct=1.45,
+        verdict_ru="Сильное растяжение (потенциал возврата)",
+        period_label="18.12 10:00–16:00 МСК",
+        session_label="closed",
+    )
+    sp_png = render_spread_chart_png(sp)
+    assert sp_png[:8] == b"\x89PNG\r\n\x1a\n" and len(sp_png) > 5000
+
+    ts = TopSpreadsData(
+        items=(
+            PairZScoreItem("SBER", "SBERP", 0.994, -3.83, -0.31),
+            PairZScoreItem("GAZP", "LKOH", 0.0166, 6.50, 2.40),
+            PairZScoreItem("TATN", "TATNP", 1.0061, -0.27, -0.09),
+        ),
+        session_label="closed",
+        updated_label="19:30 МСК",
+    )
+    ts_png = render_top_spreads_png(ts)
+    assert ts_png[:8] == b"\x89PNG\r\n\x1a\n" and len(ts_png) > 5000

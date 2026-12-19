@@ -311,6 +311,17 @@ def normalize_stream_message(message, registry) -> NormalizedEvent | None:
         plain_value = _extract_plain_field(message, field_name)
         if plain_value is None:
             continue
+        if field_name == "orderbook" and (
+            not isinstance(plain_value.get("bids"), list)
+            or not isinstance(plain_value.get("asks"), list)
+            or not plain_value["bids"]
+            or not plain_value["asks"]
+        ):
+            logger.debug(
+                "Skipping incomplete/one-sided orderbook for %s",
+                plain_value.get("figi") or plain_value.get("instrument_uid") or "unknown",
+            )
+            return None
 
         metadata = _resolve_metadata(registry, plain_value)
         source_time = _extract_source_time(plain_value)

@@ -91,3 +91,34 @@ def test_raw_orderbook_fast_path_skips_before_normalization() -> None:
     assert _raw_orderbook_should_skip(msg2, settings, last) is True
     assert _raw_orderbook_should_skip(msg3, settings, last) is False
     assert _raw_orderbook_should_skip(trade_msg, settings, last) is False
+
+
+def test_normalize_stream_message_drops_one_sided_orderbook() -> None:
+    from tinvest_signal_engine.services.ingestor import normalize_stream_message
+
+    class _FakeRegistry:
+        def resolve(self, **_kw):
+            return None
+
+    start = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    level = {"price": {"units": 100, "nano": 0}, "quantity": 5}
+
+    empty_bids = SimpleNamespace(
+        trade=None, last_price=None, trading_status=None, candle=None, open_interest=None,
+        orderbook={"instrument_uid": "u1", "figi": "f1", "bids": [], "asks": [level], "time": start},
+    )
+    empty_asks = SimpleNamespace(
+        trade=None, last_price=None, trading_status=None, candle=None, open_interest=None,
+        orderbook={"instrument_uid": "u1", "figi": "f1", "bids": [level], "asks": [], "time": start},
+    )
+    valid = SimpleNamespace(
+        trade=None, last_price=None, trading_status=None, candle=None, open_interest=None,
+        orderbook={"instrument_uid": "u1", "figi": "f1", "bids": [level], "asks": [level], "time": start},
+    )
+    reg = _FakeRegistry()
+    assert normalize_stream_message(empty_bids, reg) is None
+    assert normalize_stream_message(empty_asks, reg) is None
+    ev = normalize_stream_message(valid, reg)
+    assert ev is not None
+    assert ev.event_type == "orderbook"
+    assert len(ev.payload["bids"]) == 1 and len(ev.payload["asks"]) == 1

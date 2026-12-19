@@ -60,6 +60,28 @@ def _load_font(size: int, *, bold: bool = False):
     return ImageFont.load_default()
 
 
+def _clip_text_px(draw, text: str, font, max_px: float) -> str:
+    """Truncate text cleanly with '...' so rendered width never exceeds max_px."""
+    if not text or max_px <= 0:
+        return ""
+    if draw.textlength(text, font=font) <= max_px:
+        return text
+    ellipsis = "..."
+    if draw.textlength(ellipsis, font=font) > max_px:
+        return ""
+    lo, hi = 0, len(text)
+    best = ellipsis
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        candidate = text[:mid].rstrip() + ellipsis
+        if draw.textlength(candidate, font=font) <= max_px:
+            best = candidate
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return best
+
+
 def _draw_shadow_card(
     base,
     box: tuple[int, int, int, int],
@@ -1415,24 +1437,32 @@ def render_spread_chart_png(data) -> bytes:
     ky0, ky1 = 526, 642
     r_disp = f"{data.last_ratio:.4f}" if abs(data.last_ratio) < 10 else f"{data.last_ratio:.2f}"
     m_disp = f"{data.mean_ratio:.4f}" if abs(data.mean_ratio) < 10 else f"{data.mean_ratio:.2f}"
+    abs_z = abs(data.z_score)
+    kpi_verdict = (
+        "Сильное растяжение"
+        if abs_z >= 2.0
+        else ("Умеренное отклонение" if abs_z >= 1.0 else "В норме (±1σ)")
+    )
     kpis = (
         (f"Коэфф. {data.ticker_a} / {data.ticker_b}", r_disp, f"среднее {m_disp} (±1σ зона)", _INK),
         ("Z-Score", f"{data.z_score:+.2f}σ", "отклонение в сигмах", z_col),
-        ("Отклонение от ср.", f"{data.dev_from_mean_pct:+.2f}%", data.verdict_ru[:32], (*(_GREEN_DARK if data.dev_from_mean_pct >= 0 else _RED_DARK), 255)),
+        ("Отклонение от ср.", f"{data.dev_from_mean_pct:+.2f}%", kpi_verdict, (*(_GREEN_DARK if data.dev_from_mean_pct >= 0 else _RED_DARK), 255)),
     )
+    max_text_w = kw - 44
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
-        d.text((kx + 22, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 22, ky0 + 18), _clip_text_px(d, klbl, f_kpi_lbl, max_text_w), font=f_kpi_lbl, fill=_MUTED)
         d.text((kx + 22, ky0 + 48), kval, font=f_kpi_val, fill=vcol)
-        d.text((kx + 22, ky0 + 88), ksub, font=f_kpi_sub, fill=_SUBTLE)
+        d.text((kx + 22, ky0 + 88), _clip_text_px(d, ksub, f_kpi_sub, max_text_w), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
 
 
 def render_top_spreads_png(data) -> bytes:
     """Clean light fintech 1080x660 multi-pair 3-day Z-Score screener PNG (/topspreads)."""
+    import math
     from PIL import Image, ImageDraw
 
     w, h = 1080, 660
@@ -1466,26 +1496,33 @@ def render_top_spreads_png(data) -> bytes:
 
     items = list(data.items)[:6]
     if items:
-        plot_x0 = cx0 + 230
-        plot_x1 = cx1 - 210
+        plot_x0 = cx0 + 245
+        plot_x1 = cx1 - 215
         zero_x = (plot_x0 + plot_x1) / 2
         half_span = (plot_x1 - plot_x0) / 2
-        max_z = max(max(abs(it.z_score) for it in items), 2.2)
+        raw_max_z = max(abs(it.z_score) for it in items)
+        axis_max = max(2, min(6, int(math.ceil(raw_max_z))))
+        if axis_max <= 3:
+            max_z = float(axis_max)
+            tick_values = list(range(-axis_max, axis_max + 1))
+        else:
+            top_even = axis_max if axis_max % 2 == 0 else axis_max + 1
+            max_z = float(top_even)
+            tick_values = list(range(-top_even, top_even + 1, 2))
 
-        # Subtle +-1σ and +-2σ vertical guide lines + 0σ axis
-        for tick_z, col, w_line in (
-            (-2.0, (226, 232, 240, 220), 2),
-            (-1.0, (238, 242, 246, 255), 2),
-            (0.0, (148, 163, 184, 220), 2),
-            (1.0, (238, 242, 246, 255), 2),
-            (2.0, (226, 232, 240, 220), 2),
-        ):
-            if abs(tick_z) <= max_z:
-                tx = zero_x + (tick_z / max_z) * half_span
-                draw.line([(tx, cy0 + 26), (tx, cy1 - 32)], fill=col, width=w_line)
-                lbl = f"{tick_z:+.0f}σ" if tick_z != 0 else "0σ"
-                lw = draw.textlength(lbl, font=f_meta)
-                draw.text((tx - lw / 2, cy1 - 28), lbl, font=f_meta, fill=_SUBTLE)
+        # Symmetric integer Z-score guide lines + 0σ axis
+        for tick_z in tick_values:
+            if tick_z == 0:
+                col = (148, 163, 184, 220)
+            elif abs(tick_z) == 1:
+                col = (238, 242, 246, 255)
+            else:
+                col = (226, 232, 240, 220)
+            tx = zero_x + (tick_z / max_z) * half_span
+            draw.line([(tx, cy0 + 26), (tx, cy1 - 32)], fill=col, width=2)
+            lbl = f"{tick_z:+d}σ" if tick_z != 0 else "0σ"
+            lw = draw.textlength(lbl, font=f_meta)
+            draw.text((tx - lw / 2, cy1 - 28), lbl, font=f_meta, fill=_SUBTLE)
 
         row_h = (cy1 - cy0 - 60) / max(len(items), 1)
         bar_h = min(28, int(row_h * 0.56))
@@ -1498,7 +1535,7 @@ def render_top_spreads_png(data) -> bytes:
             az = abs(it.z_score)
             bar_col = (220, 38, 38, 255) if az >= 2.0 else ((217, 119, 6, 255) if az >= 1.0 else (*_GREEN, 255))
             txt_col = (*(_RED_DARK if az >= 2.0 else (_AMBER if az >= 1.0 else _GREEN_DARK)), 255)
-            blen = max(6.0, (az / max_z) * half_span)
+            blen = max(6.0, (min(az, max_z) / max_z) * half_span)
             bx0 = zero_x if it.z_score >= 0 else zero_x - blen
             bx1 = zero_x + blen if it.z_score >= 0 else zero_x
             draw.rounded_rectangle([int(bx0), int(cy - bar_h / 2), int(bx1), int(cy + bar_h / 2)], radius=9, fill=bar_col)

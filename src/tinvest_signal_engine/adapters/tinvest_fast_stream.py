@@ -72,6 +72,15 @@ def iter_market_data_fast(
 
         if payload_name == "orderbook":
             ob = response.orderbook
+            if (
+                hasattr(ob, "bids")
+                and hasattr(ob, "asks")
+                and (len(ob.bids) == 0 or len(ob.asks) == 0)
+            ):
+                skipped += 1
+                if on_throttled_orderbook is not None:
+                    on_throttled_orderbook()
+                continue
             ob_id = getattr(ob, "instrument_uid", "") or getattr(ob, "figi", "")
             ev_ts = _proto_orderbook_timestamp_s(ob)
             if ob_id and ev_ts is not None:
