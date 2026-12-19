@@ -45,6 +45,10 @@ KEY_BREAKING_HOURLY = "news:breaking:hourly"
 MAX_SHADOW_EVENTS = 500
 
 
+def _fmt_signed_bps_0(val: float) -> str:
+    return "0" if abs(val) < 0.5 else f"{val:+.0f}"
+
+
 def _load_json_dict(rc: Any, key: str) -> dict[str, Any]:
     raw = rc.get(key)
     if not raw:
@@ -142,7 +146,7 @@ def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
                     "signal_type": sig.signal_type,
                     "ticker": sig.moex_ticker,
                     "entry_price": row.moex_price,
-                    "detail": f"lag={sig.lag_bps:+.0f}bps",
+                    "detail": f"lag={_fmt_signed_bps_0(sig.lag_bps)}bps",
                 }
             )
 

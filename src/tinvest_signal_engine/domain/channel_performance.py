@@ -46,18 +46,70 @@ SIGNAL_TYPE_LABELS_RU: dict[str, str] = {
     "fvg_retest_long": "Ре-тест имбаланса",
     "fvg_retest_short": "Ре-тест имбаланса",
     "futures_positioning": "Позиционирование",
+    "sweep_high": "Снятие стопов сверху",
+    "sweep_low": "Снятие стопов снизу",
+    "pdh_sweep_long": "Пробой максимума дня",
+    "pdl_sweep_short": "Пробой минимума дня",
+    "clearing_trap_rebound_long": "Ловушка у клиринга",
+    "clearing_trap_rebound_short": "Ловушка у клиринга",
+    "clearing_momentum_long": "Импульс после клиринга",
+    "clearing_momentum_short": "Импульс после клиринга",
+    "morning_open_gap_play_long": "Отыгрыш утреннего гэпа",
+    "morning_open_gap_play_short": "Отыгрыш утреннего гэпа",
+    "morning_gap_continuation_long": "Продолжение утреннего гэпа",
+    "morning_gap_continuation_short": "Продолжение утреннего гэпа",
+    "evening_thin_dislocation_long": "Перекос на вечерней сессии",
+    "evening_thin_dislocation_short": "Перекос на вечерней сессии",
+    "gold_miner_catchup_long": "Догон золотодобытчиков",
+    "gold_miner_catchup_short": "Догон золотодобытчиков",
+    "energy_fx_exporter_catchup_long": "Догон экспортёров (нефть/FX)",
+    "energy_fx_exporter_catchup_short": "Догон экспортёров (нефть/FX)",
+    "contour_premium_dislocation_long": "Перекос контура РФ",
+    "contour_premium_dislocation_short": "Перекос контура РФ",
+    "global_commodity_lead_moex_lag_long": "Лаг сырья Global → MOEX",
+    "global_commodity_lead_moex_lag_short": "Лаг сырья Global → MOEX",
+    "spot_perp_basis_dislocation_long": "Перекос базиса вечного фьюча",
+    "spot_perp_basis_dislocation_short": "Перекос базиса вечного фьюча",
+    "perpetual_funding_extreme_long": "Экстремум фандинга",
+    "perpetual_funding_extreme_short": "Экстремум фандинга",
+    "sector_leader_follower_lag_long": "Секторный догон лидера",
+    "sector_leader_follower_lag_short": "Секторный догон лидера",
+    "cross_asset_catchup_long": "Кросс-активный догон",
+    "cross_asset_catchup_short": "Кросс-активный догон",
+    "microstructure_combo_long": "Комбо микроструктуры",
+    "microstructure_combo_short": "Комбо микроструктуры",
+    "price_volume_range_combo_long": "Импульс цены и объёма",
+    "price_volume_range_combo_short": "Импульс цены и объёма",
+    "volume_spike": "Всплеск объёма",
+    "trade_rate_spike": "Всплеск частоты сделок",
+    "candle_range_spike": "Расширение диапазона свечи",
+    "orderbook_imbalance": "Дисбаланс стакана",
+    "obi_dynamics": "Скачок дисбаланса (OBI)",
+    "liquidity_vacuum": "Вакуум ликвидности",
+    "spread_widening": "Расширение спреда",
+    "orderbook_spoofing_ask_pull": "Снятие крупного оффера",
+    "orderbook_spoofing_bid_pull": "Снятие крупного бида",
+    "price_near_limit_band": "Цена у планки биржи",
+    "futures_basis_momentum": "Импульс базиса фьючерса",
+    "futures_curve_kink": "Излом кривой фьючерсов",
+    "calendar_spread_dislocation": "Перекос календарного спреда",
+    "lead_lag_divergence": "Дивергенция лидер–ведомый",
+    "roll_migration_anomaly": "Аномалия перекладки ОИ",
+    "term_premium_shock": "Шок срочной премии",
+    "bond_maturity_convergence": "Сближение ОФЗ к погашению",
 }
 
 
 def display_signal_label(signal_type: str) -> str:
     """Return a trader-friendly Russian label for a directional signal type."""
-    if signal_type in SIGNAL_TYPE_LABELS_RU:
-        return SIGNAL_TYPE_LABELS_RU[signal_type]
-    if signal_type.endswith("_long"):
+    key = (signal_type or "").strip().lower()
+    if key in SIGNAL_TYPE_LABELS_RU:
+        return SIGNAL_TYPE_LABELS_RU[key]
+    if key.endswith("_long"):
         return "Сигнал вверх"
-    if signal_type.endswith("_short"):
+    if key.endswith("_short"):
         return "Сигнал вниз"
-    return signal_type.replace("_", " ").capitalize()
+    return key.replace("_", " ").capitalize()
 
 
 def resolve_signal_direction(

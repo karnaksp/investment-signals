@@ -85,8 +85,12 @@ def _number(value: int, *, signed: bool = False) -> str:
     return (f"{value:+,}" if signed else f"{value:,}").replace(",", " ").replace("-", "−")
 
 
+def _fmt_signed_pct_2(val: float) -> str:
+    return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
+
+
 def _change(delta: int, previous: int) -> str:
-    percent = f"{delta / previous * 100:+.2f}%" if previous else "база 0"
+    percent = _fmt_signed_pct_2(delta / previous * 100) if previous else "база 0"
     return f"{_number(delta, signed=True)}; {percent}".replace("-", "−")
 
 

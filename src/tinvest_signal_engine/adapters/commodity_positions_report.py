@@ -34,13 +34,20 @@ def context_payload(context: PositionContext) -> dict:
     return {"weekly_markets": markets, "unavailable_sources": list(context.unavailable_sources)}
 
 
+def _fmt_signed_float(value: float, decimals: int) -> str:
+    eps = 0.5 * (10 ** -decimals)
+    if abs(value) < eps:
+        return f"{0.0:.{decimals}f}"
+    return f"{value:+.{decimals}f}"
+
+
 def _quantity(value: int, *, signed: bool = False) -> str:
     # Round only presentation, never the stored observation or comparison.
     if abs(value) >= 1_000_000:
-        number = f"{value / 1_000_000:+.2f}" if signed else f"{value / 1_000_000:.2f}"
+        number = _fmt_signed_float(value / 1_000_000, 2) if signed else f"{value / 1_000_000:.2f}"
         suffix = "млн"
     elif abs(value) >= 1000:
-        number = f"{value / 1000:+.1f}" if signed else f"{value / 1000:.1f}"
+        number = _fmt_signed_float(value / 1000, 1) if signed else f"{value / 1000:.1f}"
         suffix = " тыс."
     else:
         number = f"{value:+}" if signed else str(value)
@@ -69,7 +76,9 @@ def render_commodity_positions_html(payload: dict) -> str:
         lines.extend(("", "<b>Главные сдвиги фондов за неделю</b>"))
         for market in leaders:
             group = TraderPositionChange(**_funds(market))
-            percent = f"{group.net_change / market['open_interest'] * 100:+.1f}".replace("-", "−").replace(".", ",")
+            percent = _fmt_signed_float(
+                group.net_change / market["open_interest"] * 100, 1
+            ).replace("-", "−").replace(".", ",")
             lines.append(f"• {_MARKETS[market['commodity']].split(' · ')[0]}: "
                          f"{_PREFERENCES[group.preference]}; Δнетто {percent}% ОИ")
     lines.extend(("", "<b>День · SHFE</b>",
