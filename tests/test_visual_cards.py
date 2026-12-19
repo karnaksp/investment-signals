@@ -1423,9 +1423,9 @@ def test_stage195_196_full_equity_coverage_6sec_kb_and_76_quiz() -> None:
     cbs = [b["callback_data"] for row in kb["inline_keyboard"] for b in row]
     assert cbs == ["sec:fin", "sec:oil", "sec:met", "sec:it", "sec:ind", "sec:fut"]
 
-    assert len(MOEX_QUIZ_BANK) == 76
+    assert len(MOEX_QUIZ_BANK) == 80
     qids = [q.qid for q in MOEX_QUIZ_BANK]
-    assert len(set(qids)) == 76
+    assert len(set(qids)) == 80
     for q in MOEX_QUIZ_BANK:
         assert len(q.options) == 4 and 0 <= q.correct_idx <= 3
         assert q.question.strip() and q.explanation.strip()

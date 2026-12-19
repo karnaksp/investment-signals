@@ -117,6 +117,21 @@ def _fmt_r_2(val: float) -> str:
     return "0.00R" if abs(val) < 0.005 else f"{val:+.2f}R"
 
 
+def _fmt_pct_0(val: float) -> str:
+    """Format 0-decimal percentage without -0% / +0%."""
+    return "0%" if abs(val) < 0.5 else f"{val:+.0f}%"
+
+
+def _fmt_rub_s0(val: float) -> str:
+    """Format signed 0-decimal RUB without -0 ₽ / +0 ₽."""
+    return "0 ₽" if abs(val) < 0.5 else f"{val:+,.0f} ₽".replace(",", " ")
+
+
+def _fmt_rub_s2(val: float) -> str:
+    """Format signed 2-decimal RUB without -0.00 ₽ / +0.00 ₽."""
+    return "0.00 ₽" if abs(val) < 0.005 else f"{val:+,.2f} ₽".replace(",", " ")
+
+
 def _draw_shadow_card(
     base,
     box: tuple[int, int, int, int],
@@ -1263,7 +1278,7 @@ def render_parity_chart_png(data) -> bytes:
         (
             "Макс. потенциал догона",
             f"{top_catchup.label_ru} ({top_catchup.moex_ticker})" if top_catchup and top_catchup.lag_pct > 0 else "Нет явного лага",
-            f"Мир опережает MOEX на {top_catchup.lag_pct:+.2f}%" if top_catchup and top_catchup.lag_pct > 0 else "цены близки к мировым",
+            f"Мир опережает MOEX на {_fmt_pct_2(top_catchup.lag_pct)}" if top_catchup and top_catchup.lag_pct > 0 else "цены близки к мировым",
             (*_GREEN_DARK, 255) if top_catchup and top_catchup.lag_pct > 0 else _INK,
         ),
         (
@@ -1700,13 +1715,13 @@ def render_hourly_stats_png(data) -> bytes:
         (
             "Золотой час MOEX",
             f"{best.hour_msk:02d}:00 МСК" if best else "—",
-            f"{best.win_rate_pct:.0f}% в плюс · ср. {best.avg_return_pct:+.2f}% (n={best.count})" if best else "",
+            f"{best.win_rate_pct:.0f}% в плюс · ср. {_fmt_pct_2(best.avg_return_pct)} (n={best.count})" if best else "",
             (*_GREEN_DARK, 255),
         ),
         (
             "Шумный час (осторожно)",
             f"{worst.hour_msk:02d}:00 МСК" if worst else "—",
-            f"{worst.win_rate_pct:.0f}% в плюс · ср. {worst.avg_return_pct:+.2f}% (n={worst.count})" if worst else "",
+            f"{worst.win_rate_pct:.0f}% в плюс · ср. {_fmt_pct_2(worst.avg_return_pct)} (n={worst.count})" if worst else "",
             (*_RED_DARK, 255),
         ),
     )
@@ -1827,7 +1842,7 @@ def render_weekday_stats_png(data) -> bytes:
             draw.text((bx_mid - nw / 2, plot_y1 + 36), n_txt, font=f_cnt, fill=_SUBTLE)
 
             if b.count > 0:
-                ret_txt = f"{b.avg_return_pct:+.2f}%"
+                ret_txt = _fmt_pct_2(b.avg_return_pct)
                 rcol = (*_GREEN_DARK, 255) if b.avg_return_pct > 0 else ((*_RED_DARK, 255) if b.avg_return_pct < 0 else _MUTED)
             else:
                 ret_txt = "—"
@@ -1845,13 +1860,13 @@ def render_weekday_stats_png(data) -> bytes:
         (
             "Лучший день MOEX",
             best.full_name_ru if best else "—",
-            f"{best.win_rate_pct:.0f}% в плюс · ср. {best.avg_return_pct:+.2f}% (n={best.count})" if best else "",
+            f"{best.win_rate_pct:.0f}% в плюс · ср. {_fmt_pct_2(best.avg_return_pct)} (n={best.count})" if best else "",
             (*_GREEN_DARK, 255),
         ),
         (
             "Слабый день (осторожно)",
             worst.full_name_ru if worst else "—",
-            f"{worst.win_rate_pct:.0f}% в плюс · ср. {worst.avg_return_pct:+.2f}% (n={worst.count})" if worst else "",
+            f"{worst.win_rate_pct:.0f}% в плюс · ср. {_fmt_pct_2(worst.avg_return_pct)} (n={worst.count})" if worst else "",
             (*_RED_DARK, 255),
         ),
     )
@@ -1972,7 +1987,7 @@ def render_signal_types_png(data) -> bytes:
 
         draw.text((834, ry_mid - 20), f"{it.win_rate_pct:.0f}% в плюс", font=f_pct, fill=tcol)
         rcol = (*_GREEN_DARK, 255) if it.avg_return_pct > 0 else ((*_RED_DARK, 255) if it.avg_return_pct < 0 else _MUTED)
-        draw.text((834, ry_mid + 4), f"ср. {it.avg_return_pct:+.2f}%", font=f_ret, fill=rcol)
+        draw.text((834, ry_mid + 4), f"ср. {_fmt_pct_2(it.avg_return_pct)}", font=f_ret, fill=rcol)
 
     # Bottom 2 KPI cards
     gap = 18
@@ -1982,7 +1997,7 @@ def render_signal_types_png(data) -> bytes:
         (
             "Лучший тип сигнала",
             best.label_ru if best else "—",
-            f"{best.win_rate_pct:.0f}% в плюс · ср. {best.avg_return_pct:+.2f}% (n={best.count})" if best else "",
+            f"{best.win_rate_pct:.0f}% в плюс · ср. {_fmt_pct_2(best.avg_return_pct)} (n={best.count})" if best else "",
             (*_GREEN_DARK, 255),
         ),
         (
@@ -3449,7 +3464,7 @@ def render_breakout_radar_png(
             fw = max(6, int((abs(diff_v) / max_diff) * (tx1 - tx0)))
             d.rounded_rectangle([tx0, ry_mid - 6, tx0 + fw, ry_mid + 6], radius=6, fill=bar_col)
 
-            v_txt = f"{diff_v:+.2f}%"
+            v_txt = _fmt_pct_2(diff_v)
             vw = d.textlength(v_txt, font=f_val)
             d.text((cx1 - 24 - vw, ry_mid - 10), v_txt, font=f_val, fill=txt_col)
 
@@ -3484,7 +3499,7 @@ def render_breakout_radar_png(
             lbw = int(d.textlength(lbl_s, font=f_chip_b)) + 14
             d.rounded_rectangle([px + chip_w - 12 - lbw, chip_y0 + 12, px + chip_w - 12, chip_y0 + 32], radius=7, fill=lvl_bg)
             d.text((px + chip_w - 12 - lbw + 7, chip_y0 + 15), lbl_s, font=f_chip_b, fill=lvl_fg)
-            d.text((px + 14, chip_y0 + 40), f"{float(it.diff_pct):+.2f}%", font=f_chip_v, fill=(180, 83, 9, 255))
+            d.text((px + 14, chip_y0 + 40), _fmt_pct_2(float(it.diff_pct)), font=f_chip_v, fill=(180, 83, 9, 255))
 
     return _to_png_bytes(img)
 
@@ -3577,7 +3592,7 @@ def render_top_tickers_png(
                 draw.text((cx0 + 48 - rw / 2, ry_mid - 9), r_txt, font=f_rank, fill=_SUBTLE)
 
             draw.text((cx0 + 82, ry_mid - 20), _clamp_text(draw, str(row.ticker), f_lbl, 220.0), font=f_lbl, fill=_INK)
-            sub_txt = f"n={int(row.count)} · лучший {float(row.best_return_pct):+.2f}%"
+            sub_txt = f"n={int(row.count)} · лучший {_fmt_pct_2(float(row.best_return_pct))}"
             draw.text((cx0 + 82, ry_mid + 4), _clamp_text(draw, sub_txt, f_cnt, 230.0), font=f_cnt, fill=_SUBTLE)
             draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(241, 245, 249, 255))
 
@@ -3605,7 +3620,7 @@ def render_top_tickers_png(
             draw.text((772, ry_mid - 10), w_txt, font=f_pct, fill=tcol)
 
             avg_v = float(row.avg_return_pct)
-            a_txt = f"ср. {avg_v:+.2f}%"
+            a_txt = f"ср. {_fmt_pct_2(avg_v)}"
             a_col = (*_GREEN_DARK, 255) if avg_v > 0 else ((*_RED_DARK, 255) if avg_v < 0 else _MUTED)
             aw = draw.textlength(a_txt, font=f_avg)
             draw.text((cx1 - 28 - aw, ry_mid - 10), a_txt, font=f_avg, fill=a_col)
@@ -3619,12 +3634,12 @@ def render_top_tickers_png(
             (
                 "Лидер по точности",
                 f"{top.ticker} · {float(top.win_rate_pct):.0f}%",
-                f"n={int(top.count)} · ср. {float(top.avg_return_pct):+.2f}% · макс. {float(top.best_return_pct):+.2f}%",
+                f"n={int(top.count)} · ср. {_fmt_pct_2(float(top.avg_return_pct))} · макс. {_fmt_pct_2(float(top.best_return_pct))}",
                 (*_GREEN_DARK, 255) if float(top.win_rate_pct) >= 50.0 else _INK,
             ),
             (
                 "Лучший средний доход",
-                f"{float(best_avg.avg_return_pct):+.2f}%",
+                _fmt_pct_2(float(best_avg.avg_return_pct)),
                 f"{best_avg.ticker} · win {float(best_avg.win_rate_pct):.0f}% (n={int(best_avg.count)})",
                 (*_GREEN_DARK, 255) if float(best_avg.avg_return_pct) > 0 else (*_RED_DARK, 255),
             ),
@@ -4016,7 +4031,7 @@ def render_signal_stats_png(
     sum_metrics = (
         ("Оценено сигналов", str(total_n), _INK),
         ("В плюс", f"{overall_wr:.0f}% ({total_pos}/{total_n})", (*_GREEN_DARK, 255) if overall_wr >= 50.0 else _INK),
-        ("Сумма доходности", f"{cum_pct:+.2f}%", (*_GREEN_DARK, 255) if cum_pct > 0 else ((*_RED_DARK, 255) if cum_pct < 0 else _INK)),
+        ("Сумма доходности", _fmt_pct_2(cum_pct), (*_GREEN_DARK, 255) if cum_pct > 0 else ((*_RED_DARK, 255) if cum_pct < 0 else _INK)),
     )
     sw_col = (cx1 - cx0 - 56) // 3
     for idx, (ml, mv, mc) in enumerate(sum_metrics):
@@ -4055,7 +4070,7 @@ def render_signal_stats_png(
             draw.text((cx0 + 28, ry_mid - 21), _clamp_text(draw, lbl_ru, f_lbl, 386.0), font=f_lbl, fill=_INK)
             sub_txt = (
                 f"n={int(row.count)} · в плюс {int(row.positive_count)}/{int(row.count)} · "
-                f"лучший: {row.best_ticker} {float(row.best_return_pct):+.2f}%"
+                f"лучший: {row.best_ticker} {_fmt_pct_2(float(row.best_return_pct))}"
             )
             draw.text((cx0 + 28, ry_mid + 5), _clamp_text(draw, sub_txt, f_cnt, 386.0), font=f_cnt, fill=_SUBTLE)
 
@@ -4073,7 +4088,7 @@ def render_signal_stats_png(
 
             draw.text((776, ry_mid - 10), f"{win:.0f}%", font=f_pct, fill=tcol)
             avg_v = float(row.avg_return_pct)
-            a_txt = f"ср. {avg_v:+.2f}%"
+            a_txt = f"ср. {_fmt_pct_2(avg_v)}"
             a_col = (*_GREEN_DARK, 255) if avg_v > 0 else ((*_RED_DARK, 255) if avg_v < 0 else _MUTED)
             aw = draw.textlength(a_txt, font=f_avg)
             draw.text((cx1 - 28 - aw, ry_mid - 10), a_txt, font=f_avg, fill=a_col)
@@ -4087,13 +4102,13 @@ def render_signal_stats_png(
         kpis = (
             (
                 "Лучший тип сигнала",
-                f"{top_total:+.2f}%",
+                _fmt_pct_2(top_total),
                 f"{signal_type_label_ru(str(top.signal_type))} · win {float(top.win_rate_pct):.0f}% (n={int(top.count)})",
                 (*_GREEN_DARK, 255) if top_total > 0 else (*_RED_DARK, 255),
             ),
             (
                 "Топ-сделка периода",
-                f"{best_tr.best_ticker} · {float(best_tr.best_return_pct):+.2f}%",
+                f"{best_tr.best_ticker} · {_fmt_pct_2(float(best_tr.best_return_pct))}",
                 f"{signal_type_label_ru(str(best_tr.signal_type))}",
                 (*_GREEN_DARK, 255) if float(best_tr.best_return_pct) > 0 else _INK,
             ),
@@ -4136,7 +4151,7 @@ def render_cbr_benchmark_png(
         a_col = (5, 150, 105, 255) if float(alpha) > 0 else (220, 38, 38, 255)
         bars.append((
             "Ваша идея (после 13%)",
-            f"До НДФЛ {float(target_gross):.2f}% · Альфа {float(alpha):+.2f} п.п.",
+            f"До НДФЛ {float(target_gross):.2f}% · Альфа {_fmt_pp_2(float(alpha))}",
             float(target_net),
             a_col,
         ))
@@ -4840,7 +4855,7 @@ def render_bond_yield_png(
     d = ImageDraw.Draw(img)
     d.text((70, my0 + 18), "Денежный итог на 1 бумагу (номинал 1 000 ₽)", font=f_sec, fill=_INK)
     net_rub = float(res.total_net_profit_rub)
-    np_txt = f"{net_rub:+,.0f} ₽".replace(",", " ")
+    np_txt = _fmt_rub_s0(net_rub)
     np_bg = (236, 253, 245, 255) if net_rub >= 0 else (254, 242, 242, 255)
     np_fg = (*_GREEN_DARK, 255) if net_rub >= 0 else (*_RED_DARK, 255)
     npw = int(d.textlength(np_txt, font=f_pill)) + 22
@@ -4850,8 +4865,8 @@ def render_bond_yield_png(
     d.line([(70, my0 + 54), (1012, my0 + 54)], fill=(226, 232, 240, 255), width=1)
     cf_cols = (
         ("Все купоны (до НДФЛ)", f"{float(res.total_coupons_rub):,.2f} ₽".replace(",", " "), _INK),
-        ("Дисконт / премия к номиналу", f"{float(res.capital_gain_rub):+,.2f} ₽".replace(",", " "), (29, 78, 216, 255) if float(res.capital_gain_rub) >= 0 else (*_RED_DARK, 255)),
-        ("Чистая прибыль (после 13%)", f"{net_rub:+,.2f} ₽".replace(",", " "), np_fg),
+        ("Дисконт / премия к номиналу", _fmt_rub_s2(float(res.capital_gain_rub)), (29, 78, 216, 255) if float(res.capital_gain_rub) >= 0 else (*_RED_DARK, 255)),
+        ("Чистая прибыль (после 13%)", _fmt_rub_s2(net_rub), np_fg),
     )
     cw3 = (1012 - 70) // 3
     for idx, (cl, cv, cc) in enumerate(cf_cols):
@@ -5341,7 +5356,7 @@ def render_ticker_snapshot_png(
     pos_pnl = getattr(data, "position_pnl_pct", None)
     if pos_side and pos_entry is not None:
         s_ru = "ЛОНГ" if pos_side == "long" else "ШОРТ"
-        p_str = f" ({pos_pnl:+.2f}%)" if pos_pnl is not None else ""
+        p_str = f" ({_fmt_pct_2(pos_pnl)})" if pos_pnl is not None else ""
         p_col = (*_GREEN_DARK, 255) if (pos_pnl or 0) >= 0 else (*_RED_DARK, 255)
         p_lines.append((p_col, f"Позиция: {s_ru} от {_fmt_p(float(pos_entry))}{p_str}"))
     alerts = tuple(getattr(data, "alert_summaries", ()) or ())
@@ -5364,7 +5379,7 @@ def render_ticker_snapshot_png(
         ctx_lines.append((dc, str(headline)))
     for sig in (getattr(data, "recent_signals", ()) or ())[:2]:
         lbl = signal_type_label_ru(str(sig.signal_type))
-        ret = f" ({float(sig.best_return_pct):+.2f}%)" if getattr(sig, "best_return_pct", None) is not None else ""
+        ret = f" ({_fmt_pct_2(float(sig.best_return_pct))})" if getattr(sig, "best_return_pct", None) is not None else ""
         ctx_lines.append(((37, 99, 235, 255), f"Сигнал: {lbl}{ret}"))
     if not ctx_lines:
         d.text((558, by_c0 + 68), "Свежих новостей и сигналов пока нет", font=f_empty, fill=_SUBTLE)
@@ -5711,7 +5726,7 @@ def render_kelly_card_png(
     f_kpi_sub = _load_font(15)
 
     draw.text((40, 32), f"Формула Келли · {src}", font=f_title, fill=_INK)
-    badge_txt = f"EV {ev:+.2f}%"
+    badge_txt = f"EV {_fmt_pct_2(ev)}"
     b_bg = (236, 253, 245, 255) if ev > 0 else (254, 242, 242, 255)
     b_fg = (*_GREEN_DARK, 255) if ev > 0 else (*_RED_DARK, 255)
     pw = draw.textlength(badge_txt, font=f_pill)
@@ -5782,7 +5797,7 @@ def render_kelly_card_png(
     kw = (w - 80 - gap) // 2
     kpis = (
         ("Оптимальный риск (1/2 Келли)", f"{half_k:.1f}%", f"Консервативный (1/4): {qtr_k:.1f}%", (*_GREEN_DARK, 255) if half_k > 0 else _MUTED),
-        ("Мат. ожидание на сделку", f"{ev:+.2f}%", f"Винрейт {wr:.1f}% · Payoff ratio {rr:.2f}×", (*_GREEN_DARK, 255) if ev > 0 else (*_RED_DARK, 255)),
+        ("Мат. ожидание на сделку", _fmt_pct_2(ev), f"Винрейт {wr:.1f}% · Payoff ratio {rr:.2f}×", (*_GREEN_DARK, 255) if ev > 0 else (*_RED_DARK, 255)),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
@@ -6037,7 +6052,7 @@ def render_fee_breakdown_png(
     kw = (w - 80 - gap) // 2
     kpis = (
         ("Комиссия за круг", _fmt_r(rt_fee), f"{comm_side:.2f}% вход + {comm_side:.2f}% выход", (180, 83, 9, 255)),
-        ("Точка безубытка", _fmt_p(be_px), f"От входа {_fmt_p(entry)} ({comm_side * 2:+.2f}%)" if is_long else f"От входа {_fmt_p(entry)} (-{comm_side * 2:.2f}%)", (29, 78, 216, 255)),
+        ("Точка безубытка", _fmt_p(be_px), f"От входа {_fmt_p(entry)} ({_fmt_pct_2(comm_side * 2)})" if is_long else f"От входа {_fmt_p(entry)} (-{comm_side * 2:.2f}%)", (29, 78, 216, 255)),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
@@ -6109,7 +6124,7 @@ def render_trade_pnl_png(
 
     draw.text(
         (40, 86),
-        f"Маршрут {_fmt_p(e_px)} → {_fmt_p(x_px)} ({mv_pct:+.2f}%) · {qty_s} шт.",
+        f"Маршрут {_fmt_p(e_px)} → {_fmt_p(x_px)} ({_fmt_pct_2(mv_pct)}) · {qty_s} шт.",
         font=f_sub,
         fill=_MUTED,
     )
@@ -6124,7 +6139,7 @@ def render_trade_pnl_png(
     boxes = (
         ("Цена входа", f"{_fmt_p(e_px)} ₽", (248, 250, 252, 255), _INK),
         ("Цена выхода", f"{_fmt_p(x_px)} ₽", (239, 246, 255, 255), (29, 78, 216, 255)),
-        ("Движение", f"{mv_pct:+.2f}%", mv_bg, mv_fg),
+        ("Движение", _fmt_pct_2(mv_pct), mv_bg, mv_fg),
     )
     for i, (bl, bv, bbg, bfg) in enumerate(boxes):
         bx = 70 + i * (box_w + box_gap)
@@ -6161,7 +6176,7 @@ def render_trade_pnl_png(
     gap = 18
     kw = (w - 80 - gap) // 2
     kpis = (
-        ("Чистыми на счёт", n_str, f"Движение: {mv_pct:+.2f}% · Оборот входа {_fmt_r(n_in)}", net_col),
+        ("Чистыми на счёт", n_str, f"Движение: {_fmt_pct_2(mv_pct)} · Оборот входа {_fmt_r(n_in)}", net_col),
         ("Суммарные издержки", _fmt_r(comm + tax), f"Комиссия {_fmt_r(comm)} · НДФЛ {_fmt_r(tax)}", (180, 83, 9, 255)),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -6254,7 +6269,7 @@ def render_avg_entry_png(
     avg_fg = (*_GREEN_DARK, 255) if is_lower else (180, 83, 9, 255)
     boxes = (
         ("Первая покупка", f"{_fmt_p(first_px)} ₽", "Стартовая цена входа", (248, 250, 252, 255), _INK),
-        ("Средняя входа", f"{_fmt_p(avg_px)} ₽", f"{delta_pct:+.2f}% к 1-й покупке", avg_bg, avg_fg),
+        ("Средняя входа", f"{_fmt_p(avg_px)} ₽", f"{_fmt_pct_2(delta_pct)} к 1-й покупке", avg_bg, avg_fg),
         ("Безубыток (лонг)", f"{_fmt_p(breakeven)} ₽", "+0.08% комиссия кругом", (239, 246, 255, 255), (29, 78, 216, 255)),
     )
     for i, (bl, bv, bs, bbg, bfg) in enumerate(boxes):
@@ -6316,7 +6331,7 @@ def render_avg_entry_png(
         (
             "Средняя цена / Безубыток",
             f"{_fmt_p(avg_px)} ₽",
-            f"Безубыток лонг: {_fmt_p(breakeven)} ₽ ({delta_pct:+.2f}%)",
+            f"Безубыток лонг: {_fmt_p(breakeven)} ₽ ({_fmt_pct_2(delta_pct)})",
             avg_fg,
         ),
         (
@@ -6567,12 +6582,14 @@ def render_portfolio_stress_png(
 
         sh_bg = (236, 253, 245, 255) if sh_pct >= 0 else (254, 242, 242, 255)
         sh_fg = (*_GREEN_DARK, 255) if sh_pct >= 0 else (*_RED_DARK, 255)
-        sh_txt = f"MOEX {sh_pct:+.0f}%"
+        sh_txt = f"MOEX {_fmt_pct_0(sh_pct)}"
         d.rounded_rectangle([72, ry_mid - 19, 216, ry_mid + 19], radius=12, fill=sh_bg)
         sw = d.textlength(sh_txt, font=f_shock)
         d.text((72 + (144 - sw) / 2, ry_mid - 10), sh_txt, font=f_shock, fill=sh_fg)
 
-        if pnl_r >= 0:
+        if abs(pnl_r) < 0.5:
+            v_col = _MUTED
+        elif pnl_r > 0:
             bw = max(8, int((abs(pnl_r) / max_abs) * pos_max_w))
             d.rounded_rectangle([x_zero + 4, ry_mid - 14, x_zero + 4 + bw, ry_mid + 14], radius=7, fill=(16, 185, 129, 255))
             v_col = (*_GREEN_DARK, 255)
@@ -6582,7 +6599,7 @@ def render_portfolio_stress_png(
             v_col = (*_RED_DARK, 255)
 
         r_txt = _fmt_rs(pnl_r)
-        p_txt = f"({pnl_p:+.2f}%)"
+        p_txt = f"({_fmt_pct_2(pnl_p)})"
         rw = d.textlength(r_txt, font=f_val)
         pw_r = d.textlength(p_txt, font=f_pct)
         d.text((1008 - rw, ry_mid - 19), r_txt, font=f_val, fill=v_col)
@@ -6596,10 +6613,10 @@ def render_portfolio_stress_png(
     if scenarios:
         worst = min(scenarios, key=lambda s: float(getattr(s, "pnl_rub", 0.0)))
         best = max(scenarios, key=lambda s: float(getattr(s, "pnl_rub", 0.0)))
-        d.text((74, ty0 + 20), f"Худший сценарий (MOEX {float(worst.shock_pct):+.0f}%)", font=f_kpi_lbl, fill=_MUTED)
-        d.text((74, ty0 + 50), f"{_fmt_rs(float(worst.pnl_rub))}  ({float(worst.pnl_pct):+.2f}%)", font=f_kpi_val, fill=(*_RED_DARK, 255))
-        d.text((574, ty0 + 20), f"Лучший сценарий (MOEX {float(best.shock_pct):+.0f}%)", font=f_kpi_lbl, fill=_MUTED)
-        d.text((574, ty0 + 50), f"{_fmt_rs(float(best.pnl_rub))}  ({float(best.pnl_pct):+.2f}%)", font=f_kpi_val, fill=(*_GREEN_DARK, 255))
+        d.text((74, ty0 + 20), f"Худший сценарий (MOEX {_fmt_pct_0(float(worst.shock_pct))})", font=f_kpi_lbl, fill=_MUTED)
+        d.text((74, ty0 + 50), f"{_fmt_rs(float(worst.pnl_rub))}  ({_fmt_pct_2(float(worst.pnl_pct))})", font=f_kpi_val, fill=(*_RED_DARK, 255))
+        d.text((574, ty0 + 20), f"Лучший сценарий (MOEX {_fmt_pct_0(float(best.shock_pct))})", font=f_kpi_lbl, fill=_MUTED)
+        d.text((574, ty0 + 50), f"{_fmt_rs(float(best.pnl_rub))}  ({_fmt_pct_2(float(best.pnl_pct))})", font=f_kpi_val, fill=(*_GREEN_DARK, 255))
 
     return _to_png_bytes(img)
 
@@ -6777,7 +6794,7 @@ def render_trade_journal_png(
 
     draw.text((40, 28), f"Дневник сделок ({days} дн.)", font=f_title, fill=_INK)
     is_pos = total_pct >= 0
-    t_txt = f"{total_pct:+.2f}%"
+    t_txt = _fmt_pct_2(total_pct)
     t_bg = (236, 253, 245, 255) if is_pos else (254, 242, 242, 255)
     t_fg = (*_GREEN_DARK, 255) if is_pos else (*_RED_DARK, 255)
     pw = draw.textlength(t_txt, font=f_pill)
@@ -6800,7 +6817,7 @@ def render_trade_journal_png(
         ("Сделок", f"{cnt}", f"Плюс {n_wins} / Минус {n_losses}", _INK),
         ("Win Rate", f"{win_rate:.0f}%", "Доля прибыльных", (*_GREEN_DARK, 255) if win_rate >= 50 else (180, 83, 9, 255)),
         ("Profit Factor", pf_str, "Отношение плюс/минус", (29, 78, 216, 255)),
-        ("Средняя сделка", f"{avg_win:+.2f}%", f"Минус: {avg_loss:+.2f}%", (*_GREEN_DARK, 255)),
+        ("Средняя сделка", _fmt_pct_2(avg_win), f"Минус: {_fmt_pct_2(avg_loss)}", (*_GREEN_DARK, 255)),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
@@ -6839,7 +6856,7 @@ def render_trade_journal_png(
         gv = lo + (hi - lo) * frac
         gy = _to_y(gv)
         d.line([(px0_p, gy), (px1_p, gy)], fill=(241, 245, 249, 255), width=1)
-        glbl = f"{gv:+.1f}%"
+        glbl = _fmt_pct_1(gv)
         glw = d.textlength(glbl, font=f_axis)
         d.text((px0_p - glw - 10, gy - 7), glbl, font=f_axis, fill=_SUBTLE)
 
@@ -6869,7 +6886,7 @@ def render_trade_journal_png(
         cx_pt, cy_pt = pts[idx_pt]
         d.ellipse([cx_pt - 6, cy_pt - 6, cx_pt + 6, cy_pt + 6], fill=line_col, outline=(255, 255, 255, 255), width=2)
     d.text((px0_p, py1_p + 10), "Старт (0%)", font=f_axis, fill=_SUBTLE)
-    end_lbl = f"Итог: {acc:+.2f}%"
+    end_lbl = f"Итог: {_fmt_pct_2(acc)}"
     elw = d.textlength(end_lbl, font=f_axis)
     d.text((px1_p - elw, py1_p + 10), end_lbl, font=f_axis, fill=(*_GREEN_DARK, 255) if acc >= 0 else (*_RED_DARK, 255))
 
@@ -6881,12 +6898,12 @@ def render_trade_journal_png(
     if best is not None:
         b_side = "ЛОНГ" if str(getattr(best, "side", "long")) == "long" else "ШОРТ"
         d.text((74, by0 + 18), "Лучшая сделка", font=f_kpi_lbl, fill=_MUTED)
-        d.text((74, by0 + 44), f"{str(getattr(best, 'ticker', '')).upper()}  {float(getattr(best, 'pnl_pct', 0.0)):+.2f}%", font=f_kpi_val, fill=(*_GREEN_DARK, 255))
+        d.text((74, by0 + 44), f"{str(getattr(best, 'ticker', '')).upper()}  {_fmt_pct_2(float(getattr(best, 'pnl_pct', 0.0)))}", font=f_kpi_val, fill=(*_GREEN_DARK, 255))
         d.text((74, by0 + 82), b_side, font=f_kpi_sub, fill=_SUBTLE)
     if worst is not None:
         w_side = "ЛОНГ" if str(getattr(worst, "side", "long")) == "long" else "ШОРТ"
         d.text((574, by0 + 18), "Худшая сделка", font=f_kpi_lbl, fill=_MUTED)
-        d.text((574, by0 + 44), f"{str(getattr(worst, 'ticker', '')).upper()}  {float(getattr(worst, 'pnl_pct', 0.0)):+.2f}%", font=f_kpi_val, fill=(*_RED_DARK, 255))
+        d.text((574, by0 + 44), f"{str(getattr(worst, 'ticker', '')).upper()}  {_fmt_pct_2(float(getattr(worst, 'pnl_pct', 0.0)))}", font=f_kpi_val, fill=(*_RED_DARK, 255))
         d.text((574, by0 + 82), w_side, font=f_kpi_sub, fill=_SUBTLE)
 
     # Optional Anti-Tilt Banner (y=694..774)
@@ -6954,7 +6971,7 @@ def render_paper_portfolio_png(
 
     draw.text((40, 28), _clamp_text(draw, f"Paper Trading · {user_name}", f_title, 740), font=f_title, fill=_INK)
     is_pos = ret_pct >= 0
-    r_txt = f"{ret_pct:+.2f}%"
+    r_txt = _fmt_pct_2(ret_pct)
     r_bg = (236, 253, 245, 255) if is_pos else (254, 242, 242, 255)
     r_fg = (*_GREEN_DARK, 255) if is_pos else (*_RED_DARK, 255)
     pw = draw.textlength(r_txt, font=f_pill)
@@ -7046,7 +7063,7 @@ def render_paper_portfolio_png(
             d.rounded_rectangle([bx0, ry_mid - 20, bx1, ry_mid + 6], radius=9, fill=p_bg if last else (241, 245, 249, 255))
             d.text((bx0 + (bx1 - bx0 - ptw) / 2, ry_mid - 16), ptxt, font=f_val, fill=p_fg if last else _MUTED)
             if last:
-                pct_txt = f"{pnl_pct:+.2f}%"
+                pct_txt = _fmt_pct_2(pnl_pct)
                 pcw = d.textlength(pct_txt, font=f_time)
                 d.text((bx1 - pcw, ry_mid + 10), pct_txt, font=f_time, fill=_SUBTLE)
 
@@ -7065,7 +7082,7 @@ def render_paper_portfolio_png(
             if idx > 0:
                 d.line([(cx - 7, ly0 + 44), (cx - 7, ly1 - 18)], fill=(241, 245, 249, 255), width=1)
             d.text((cx, ly0 + 44), _clamp_text(d, f"{idx + 1}. {aname}", f_val, col_w - 10), font=f_val, fill=_INK)
-            d.text((cx, ly0 + 70), f"{_fmt_r(aeq)} ({apct:+.2f}%)", font=f_meta, fill=(*_GREEN_DARK, 255) if apct >= 0 else (*_RED_DARK, 255))
+            d.text((cx, ly0 + 70), f"{_fmt_r(aeq)} ({_fmt_pct_2(apct)})", font=f_meta, fill=(*_GREEN_DARK, 255) if apct >= 0 else (*_RED_DARK, 255))
 
     return _to_png_bytes(img)
 
@@ -7618,7 +7635,7 @@ def render_portfolio_radar_png(
     ky0, ky1 = 114, 224
     gap = 18
     kw = (w - 80 - gap * 2) // 3
-    j_val = f"{j_tot:+.2f}%" if j_cnt > 0 else "0 сд."
+    j_val = _fmt_pct_2(j_tot) if j_cnt > 0 else "0 сд."
     j_sub = f"{j_cnt} сд. · WR {j_wr:.0f}%" if j_cnt > 0 else "Закрывайте через /pos close"
     j_col = ((*_GREEN_DARK, 255) if j_tot >= 0 else (*_RED_DARK, 255)) if j_cnt > 0 else _MUTED
     kpis = (
@@ -7674,7 +7691,7 @@ def render_portfolio_radar_png(
 
             if last is not None and epx > 0:
                 pnl = ((last - epx) / epx) * 100.0 * (1.0 if is_l else -1.0)
-                ptxt = f"{pnl:+.2f}%"
+                ptxt = _fmt_pct_2(pnl)
                 p_bg = (236, 253, 245, 255) if pnl >= 0 else (254, 242, 242, 255)
                 p_fg = (*_GREEN_DARK, 255) if pnl >= 0 else (*_RED_DARK, 255)
             else:
@@ -7779,14 +7796,14 @@ def render_market_compass_png(
     kw = (w - 80 - gap * 2) // 3
     if imoex is not None:
         im_f = float(imoex)
-        im_val = f"{im_f:+.2f}%"
+        im_val = _fmt_pct_2(im_f)
         im_col = (*_GREEN_DARK, 255) if im_f >= 0 else (*_RED_DARK, 255)
     else:
         im_val, im_col = "—", _MUTED
 
     if rub is not None:
         rb_f = float(rub)
-        rb_val = f"{rb_f:+.2f}%"
+        rb_val = _fmt_pct_2(rb_f)
         rb_col = (*_GREEN_DARK, 255) if rb_f >= 0 else (*_RED_DARK, 255)
     else:
         rb_val, rb_col = "—", _MUTED
@@ -7845,7 +7862,7 @@ def render_market_compass_png(
 
             if q_chg is not None:
                 cf = float(q_chg)
-                c_txt = f"{cf:+.2f}%"
+                c_txt = _fmt_pct_2(cf)
                 c_bg = (236, 253, 245, 255) if cf >= 0.05 else ((254, 242, 242, 255) if cf <= -0.05 else (241, 245, 249, 255))
                 c_fg = (*_GREEN_DARK, 255) if cf >= 0.05 else ((*_RED_DARK, 255) if cf <= -0.05 else _MUTED)
             else:
@@ -8150,8 +8167,8 @@ def render_futures_curves_overview_png(
                 d.rounded_rectangle([x_zero - 2 - bw, ry_mid - 7, x_zero - 2, ry_mid + 7], radius=4, fill=(245, 158, 11, 255))
                 v_col = (180, 83, 9, 255)
 
-            c_txt = f"{carry:+.1f}%/г"
-            sp_txt = f"спред {spread:+.2f}%"
+            c_txt = f"{_fmt_pct_1(carry)}/г"
+            sp_txt = f"спред {_fmt_pct_2(spread)}"
             cw_v = d.textlength(c_txt, font=f_val)
             spw = d.textlength(sp_txt, font=f_meta)
             d.text((1012 - cw_v, ry_mid - 19), c_txt, font=f_val, fill=v_col)
@@ -8160,7 +8177,7 @@ def render_futures_curves_overview_png(
     if all_curves:
         top = max(all_curves, key=lambda c: float(getattr(c, "implied_annual_carry_pct", 0.0)))
         tc = float(getattr(top, "implied_annual_carry_pct", 0.0))
-        l_val = f"{str(getattr(top, 'root', '')).upper()} {tc:+.1f}%/г"
+        l_val = f"{str(getattr(top, 'root', '')).upper()} {_fmt_pct_1(tc)}/г"
         l_sub = str(getattr(top, "title_ru", ""))
         l_col = (*_GREEN_DARK, 255) if tc >= 0 else (180, 83, 9, 255)
     else:
@@ -8614,7 +8631,7 @@ def render_notes_board_png(
             if q is not None:
                 n_tagged += 1
                 last, chg = q
-                q_txt = f"{last:g} ({chg:+.2f}%)"
+                q_txt = f"{last:g} ({_fmt_pct_2(chg)})"
                 q_bg = (236, 253, 245, 255) if chg >= 0.05 else ((254, 242, 242, 255) if chg <= -0.05 else (241, 245, 249, 255))
                 q_fg = (*_GREEN_DARK, 255) if chg >= 0.05 else ((*_RED_DARK, 255) if chg <= -0.05 else _MUTED)
                 qw = d.textlength(q_txt, font=f_q)
