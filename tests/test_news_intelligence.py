@@ -90,6 +90,28 @@ def test_stage155_cbr_pr_filtered_while_policy_kept() -> None:
     assert rate.category == NewsEventCategory.CBR_RATE_FX and rate.impact_score >= 80
 
 
+def test_stage159_nabiullina_lifestyle_filtered_and_9_feeds_configured() -> None:
+    from tinvest_signal_engine.adapters.news_hub import DEFAULT_NEWS_FEEDS
+
+    lifestyle = classify_news_item(
+        title="Набиуллина рассказала, какой подарок хотела бы на Новый год",
+        source="Prime",
+    )
+    assert lifestyle.category == NewsEventCategory.NOISE
+    assert lifestyle.impact_score == 0
+
+    macro = classify_news_item(
+        title="Набиуллина заявила о снижении напряженности в сфере поставок энергоносителей",
+        source="Prime",
+    )
+    assert macro.category == NewsEventCategory.CBR_RATE_FX
+    assert macro.impact_score >= 70
+
+    names = {name for name, _ in DEFAULT_NEWS_FEEDS}
+    assert len(DEFAULT_NEWS_FEEDS) == 9
+    assert {"VedomostiEco", "VedomostiFin", "SmartLab"} <= names
+
+
 def test_merge_clusters_boosts_cross_source_confirmation() -> None:
     a = classify_news_item(title="Лукойл одобрил дивиденды за полугодие", source="Prime")
     b = classify_news_item(title="Лукойл одобрил дивиденды за полугодие", source="Interfax")

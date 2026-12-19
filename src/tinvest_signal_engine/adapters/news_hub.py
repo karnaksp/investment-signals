@@ -23,7 +23,7 @@ from tinvest_signal_engine.domain.signal_llm import NewsArticle
 
 logger = logging.getLogger(__name__)
 
-# Verified HTTP 200 Russian financial/macro RSS feeds from live VM check (2026-12-18).
+# Verified HTTP 200 Russian financial/macro RSS feeds from live VM check (2026-12-19).
 DEFAULT_NEWS_FEEDS: tuple[tuple[str, str], ...] = (
     ("Prime", "https://1prime.ru/export/rss2/index.xml"),
     ("Interfax", "https://www.interfax.ru/rss.asp"),
@@ -31,6 +31,9 @@ DEFAULT_NEWS_FEEDS: tuple[tuple[str, str], ...] = (
     ("Kommersant", "https://www.kommersant.ru/RSS/section-economics.xml"),
     ("Finam", "https://www.finam.ru/analysis/conews/rsspoint/"),
     ("CBR", "https://www.cbr.ru/rss/eventrss"),
+    ("VedomostiEco", "https://www.vedomosti.ru/rss/rubric/economics.xml"),
+    ("VedomostiFin", "https://www.vedomosti.ru/rss/rubric/finance.xml"),
+    ("SmartLab", "https://smart-lab.ru/news/rss/"),
 )
 
 KEY_CLUSTERS_ZSET = "news:clusters:zset"

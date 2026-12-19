@@ -1058,16 +1058,26 @@ def _handle_callback_query(
         if target == "paper":
             import json as _json
             from tinvest_signal_engine.adapters.redis_paper_trading import RedisPaperTradingStore
+            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
             from tinvest_signal_engine.domain.paper_trading import format_paper_portfolio_html
+            from tinvest_signal_engine.services.visual_card_service import build_paper_portfolio_card
 
             answer_callback_query(client, token, cb_id)
+            uid = str(user.get("id") or user_name)
+            p_card = build_paper_portfolio_card(user_id=uid, user_name=user_name)
+            if p_card is not None:
+                p_png, p_cap, p_kb = p_card
+                send_photo_bytes(
+                    client, token, chat_id=chat_id, png_bytes=p_png, caption=p_cap,
+                    message_thread_id=thread_id, reply_markup=p_kb,
+                )
+                return
             rc = build_redis_client()
             if rc is not None:
                 raw_p = rc.get("market:moex:prices")
                 prices = _json.loads(raw_p.decode("utf-8") if isinstance(raw_p, (bytes, bytearray)) else str(raw_p)) if raw_p else {}
                 pstore = RedisPaperTradingStore(rc)
                 accs = pstore.load_all()
-                uid = str(user.get("id") or user_name)
                 acc = pstore.get_or_create(uid, user_name)
                 html_txt = format_paper_portfolio_html(acc, moex_prices=prices, all_accounts=accs)
                 if msg_id is not None:
@@ -2806,6 +2816,23 @@ def run_telegram_listener(
                             },
                         )
                         continue
+
+                    if zero_token_cmd == "/pos" and len(text.split()) == 1:
+                        from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
+                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+                        from tinvest_signal_engine.services.market_pulse import build_redis_client as _brc
+                        from tinvest_signal_engine.services.visual_card_service import build_portfolio_radar_card
+
+                        _pos_rc = _brc()
+                        if _pos_rc is not None and RedisTraderProfileStore(_pos_rc).load().positions:
+                            p_card = build_portfolio_radar_card()
+                            if p_card is not None:
+                                p_png, p_cap, p_kb = p_card
+                                send_photo_bytes(
+                                    client, token, chat_id=chat_id, png_bytes=p_png, caption=p_cap,
+                                    reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=p_kb,
+                                )
+                                continue
 
                     if zero_token_cmd == "/paper":
                         import json as _json

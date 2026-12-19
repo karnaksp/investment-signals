@@ -6,9 +6,18 @@ from datetime import datetime, timezone
 
 from tinvest_signal_engine.domain.news_intelligence import NewsCluster, NewsEventCategory
 from tinvest_signal_engine.domain.telegram_commands import (
+    _news_relevance_score,
     format_glossary_command_html,
     format_news_command_html,
 )
+
+
+def test_news_relevance_boosts_vedomosti_and_smartlab() -> None:
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    for src in ("VedomostiEco", "VedomostiFin", "SmartLab"):
+        c_new = NewsCluster("c1", "Новость рынка", "", now, NewsEventCategory.GENERAL_MARKET, "NEUTRAL", 40, (), (src,))
+        c_other = NewsCluster("c2", "Новость рынка", "", now, NewsEventCategory.GENERAL_MARKET, "NEUTRAL", 40, (), ("OtherBlog",))
+        assert _news_relevance_score(c_new) == _news_relevance_score(c_other) + 18
 
 
 def test_news_command_filters_and_formats() -> None:

@@ -291,7 +291,7 @@ def _news_relevance_score(cluster: object) -> int:
     sent = str(getattr(cluster, "sentiment", "NEUTRAL")).upper()
     tickers = tuple(getattr(cluster, "tickers", ()) or ())
     score = impact
-    if sources & {"Finam", "CBR", "Prime", "Kommersant"}:
+    if sources & {"Finam", "CBR", "Prime", "Kommersant", "VedomostiEco", "VedomostiFin", "SmartLab"}:
         score += 18
     elif "Interfax" in sources:
         score += 10
