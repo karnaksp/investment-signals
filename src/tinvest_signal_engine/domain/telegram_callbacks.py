@@ -128,6 +128,11 @@ def build_secondary_menu_keyboard() -> dict[str, object]:
                 _btn("📅 События", "nav:events"),
             ],
             [
+                _btn("📆 Дни", "nav:weekdays"),
+                _btn("🏆 Тикеры", "nav:toptickers"),
+                _btn("⏳ Экспир.", "nav:exp"),
+            ],
+            [
                 _btn("🎮 Paper", "nav:paper"),
                 _btn("🧪 Стресс", "nav:stress"),
                 _btn("🎲 Квиз", "quiz:new"),

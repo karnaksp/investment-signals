@@ -5,6 +5,11 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import re
 
+from tinvest_signal_engine.domain.bond_calculator import (
+    compute_bond_yield,
+    format_bond_usage_html,
+    format_bond_yield_html,
+)
 from tinvest_signal_engine.domain.compound_calculator import (
     compute_compound_growth,
     format_compound_html,
@@ -70,6 +75,11 @@ from tinvest_signal_engine.domain.rr_calculator import (
     compute_risk_reward,
     format_rr_html,
     format_rr_usage_html,
+)
+from tinvest_signal_engine.domain.ru_tax_calculator import (
+    compute_ru_investment_tax,
+    format_ru_tax_html,
+    format_ru_tax_usage_html,
 )
 from tinvest_signal_engine.domain.signal_stats_view import (
     SignalTypeStatRow,
@@ -264,6 +274,10 @@ def test_zero_token_html_formatters_are_balanced() -> None:
         "rr_full": format_rr_html(compute_risk_reward(270.0, 264.0, 288.0, label="SBER")),
         "exp": format_futures_expiration_html(),
         "toptickers": format_top_tickers_html([TickerSignalStatRow("SiH7", 6, 83.0, 0.12, 0.45)], days=14),
+        "tax_usage": format_ru_tax_usage_html(),
+        "tax_full": format_ru_tax_html(compute_ru_investment_tax(3_400_000.0, loss_offset_rub=500_000.0)),
+        "bond_usage": format_bond_usage_html(),
+        "bond_full": format_bond_yield_html(compute_bond_yield(72.5, 75.0, 5.0)),
     }
     for name, body in samples.items():
         _assert_balanced_telegram_html(body, name)

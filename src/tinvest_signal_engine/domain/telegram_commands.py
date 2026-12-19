@@ -19,7 +19,7 @@ ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
         "/menu", "/market", "/metals", "/rub", "/levels", "/calendar",
         "/chart", "/compare", "/spread", "/topspreads", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/events", "/pulse", "/mood", "/basis", "/pairs", "/movers", "/vol", "/divergence",
         "/news", "/glossary", "/session", "/digest",
-        "/watch", "/pos", "/risk", "/riskcalc", "/rr", "/kelly", "/compound", "/fee", "/avg", "/pnl", "/div", "/margin", "/check", "/stress", "/alert", "/note", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/hours", "/weekdays", "/toptickers", "/exp", "/snap",
+        "/watch", "/pos", "/risk", "/riskcalc", "/rr", "/kelly", "/compound", "/fee", "/avg", "/pnl", "/div", "/margin", "/tax", "/bond", "/check", "/stress", "/alert", "/note", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/types", "/hours", "/weekdays", "/toptickers", "/exp", "/snap",
         "/paper", "/bet", "/rating", "/whatif", "/quiz",
         "/shadow", "/health",
     }
@@ -51,6 +51,7 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("recap", "Сводка текущей сессии с картой рынка и уровнями"),
     ("signals", "Последние доставленные сигналы (/signals 5)"),
     ("stats", "Рейтинг результативности типов сигналов (/stats 7|14|30)"),
+    ("types", "График эффективности типов сигналов (PNG)"),
     ("hours", "Лучшие и шумные часы торговли MOEX по сигналам (/hours 14)"),
     ("weekdays", "Карточка сигналов по дням недели (PNG)"),
     ("toptickers", "Лучшие тикеры по отработке сигналов"),
@@ -81,6 +82,8 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("pnl", "Калькулятор чистой прибыли сделки (комиссия + НДФЛ 13%)"),
     ("div", "Дивидендная доходность, НДФЛ 13% и расчёт дивгэпа (/div SBER 34.8)"),
     ("margin", "Стоимость маржинального плеча в день/месяц и риск маржин-колла"),
+    ("tax", "Калькулятор НДФЛ инвестора РФ 13%/15% и сальдирования"),
+    ("bond", "Доходность к погашению (YTM) ОФЗ и облигаций MOEX"),
     ("kelly", "Формула Келли и оптимальный риск на сделку (/kelly 55 2 1)"),
     ("compound", "Сложный процент капитала и выход из просадки (/compound 500000 5 12)"),
     ("note", "Личные торговые заметки (/note SBER тест 275)"),
@@ -242,11 +245,11 @@ def format_help_command_html(bot_username: str) -> str:
         "• <code>/news SBER</code> · <code>/calendar</code> · <code>/events</code> · <code>/glossary</code> — новости, календарь, словарь\n\n"
         "<b>Сигналы и статистика</b>\n"
         "• <code>/signals SBER 5</code> — последние торговые сигналы с результатом\n"
-        "• <code>/stats 7</code> · <code>/hours 14</code> · <code>/weekdays 14</code> · <code>/toptickers</code> · <code>/recap</code> · <code>/week</code> — статистика, часы, дни недели, тикеры, итоги\n\n"
+        "• <code>/stats 7</code> · <code>/types 14</code> · <code>/hours 14</code> · <code>/weekdays 14</code> · <code>/toptickers</code> · <code>/recap</code> · <code>/week</code> — статистика, типы, часы, дни, тикеры\n\n"
         "<b>Портфель, риск и калькуляторы</b>\n"
         "• <code>/watch SBER GD NG</code> — избранное с живыми ценами (<code>clear</code> — очистить)\n"
         "• <code>/pos long SBER 270</code> · <code>/pos close SBER</code> — позиции и P&amp;L\n"
-        "• <code>/risk 10000</code> · <code>/riskcalc SBER 1.5%</code> · <code>/rr</code> · <code>/kelly</code> · <code>/compound</code> · <code>/fee</code> · <code>/avg</code> · <code>/pnl</code> · <code>/div</code> · <code>/margin</code> · <code>/exp</code>\n"
+        "• <code>/risk 10000</code> · <code>/riskcalc</code> · <code>/rr</code> · <code>/kelly</code> · <code>/compound</code> · <code>/fee</code> · <code>/avg</code> · <code>/pnl</code> · <code>/div</code> · <code>/margin</code> · <code>/tax</code> · <code>/bond</code> · <code>/exp</code>\n"
         "• <code>/check SBER long</code> · <code>/stress</code> · <code>/portfolio</code> — чек-лист, стресс-тест, сводка риска\n"
         "• <code>/alert SBER &gt; 305</code> · <code>/alert MXH7 pdh</code> — ценовые и уровневые алерты\n"
         "• <code>/journal</code> · <code>/note</code> — дневник сделок, анти-тильт и личные заметки\n\n"

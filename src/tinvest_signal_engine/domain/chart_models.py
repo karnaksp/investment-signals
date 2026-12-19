@@ -1046,3 +1046,53 @@ def build_weekday_stats_data(
         session_label=session_label,
         updated_label=updated_label,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class SignalTypeBarItem:
+    signal_type: str
+    label_ru: str
+    count: int
+    win_rate_pct: float
+    avg_return_pct: float
+
+
+@dataclass(frozen=True, slots=True)
+class SignalTypesChartData:
+    items: tuple[SignalTypeBarItem, ...]
+    days: int
+    total_signals: int
+    overall_win_rate_pct: float
+    best_item: SignalTypeBarItem | None
+    session_label: str = "MOEX"
+    updated_label: str = ""
+
+
+def build_signal_types_chart_data(
+    items: Sequence[SignalTypeBarItem],
+    *,
+    days: int = 14,
+    session_label: str = "MOEX",
+    updated_label: str = "",
+) -> SignalTypesChartData | None:
+    valid = [x for x in items if x.count > 0]
+    if not valid:
+        return None
+    ordered = sorted(
+        valid,
+        key=lambda x: (x.win_rate_pct, x.avg_return_pct, x.count),
+        reverse=True,
+    )[:8]
+    total_n = sum(x.count for x in valid)
+    overall_wr = sum(x.win_rate_pct * x.count for x in valid) / total_n
+    pool = [x for x in ordered if x.count >= 5] or ordered
+    best = max(pool, key=lambda x: (x.win_rate_pct, x.avg_return_pct))
+    return SignalTypesChartData(
+        items=tuple(ordered),
+        days=days,
+        total_signals=total_n,
+        overall_win_rate_pct=overall_wr,
+        best_item=best,
+        session_label=session_label,
+        updated_label=updated_label,
+    )

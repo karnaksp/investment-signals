@@ -15,6 +15,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_sector_bars_png,
     render_spread_chart_png,
     render_ticker_chart_png,
+    render_signal_types_png,
     render_top_spreads_png,
     render_weekday_stats_png,
 )
@@ -25,6 +26,7 @@ from tinvest_signal_engine.domain.chart_models import (
     HourlyStatBucket,
     IntradayChartSeries,
     IntradayPoint,
+    SignalTypeBarItem,
     WeekdayStatBucket,
     build_calendar_card_data,
     build_compare_chart_data,
@@ -34,6 +36,7 @@ from tinvest_signal_engine.domain.chart_models import (
     build_parity_chart_data,
     build_sector_heatmap,
     build_sector_performance,
+    build_signal_types_chart_data,
     build_spread_chart_data,
     build_top_spreads_data,
     build_weekday_stats_data,
@@ -348,3 +351,19 @@ def test_build_and_render_weekday_stats_png() -> None:
     png = render_weekday_stats_png(data)
     assert png.startswith(PNG_MAGIC) and len(png) > 5000
     assert build_weekday_stats_data([]) is None
+
+
+def test_build_and_render_signal_types_png() -> None:
+    items = [
+        SignalTypeBarItem("aggressive_trade_burst", "Всплеск агрессивных сделок", 21, 57.1, 0.178),
+        SignalTypeBarItem("price_jump", "Импульс цены", 126, 39.7, 0.039),
+        SignalTypeBarItem("orderbook_imbalance", "Перекос стакана", 65, 35.4, -0.095),
+        SignalTypeBarItem("obi_dynamics", "Динамика перекоса стакана", 188, 28.2, -0.124),
+    ]
+    data = build_signal_types_chart_data(items, days=14, session_label="MAIN_SESSION", updated_label="16:10 МСК")
+    assert data is not None and len(data.items) == 4
+    assert data.total_signals == 400
+    assert data.best_item is not None and data.best_item.signal_type == "aggressive_trade_burst"
+    png = render_signal_types_png(data)
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert build_signal_types_chart_data([]) is None

@@ -1777,3 +1777,141 @@ def render_weekday_stats_png(data) -> bytes:
         d.text((kx + 24, ky0 + 82), ksub, font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
+
+
+def _clamp_text(draw, text: str, font, max_width: float) -> str:
+    if draw.textlength(text, font=font) <= max_width:
+        return text
+    out = text
+    while len(out) > 4 and draw.textlength(out + "…", font=font) > max_width:
+        out = out[:-1]
+    return out.rstrip() + "…"
+
+
+def render_signal_types_png(data) -> bytes:
+    """Render clean light fintech horizontal bar card for /types signal performance."""
+    from PIL import Image, ImageDraw
+
+    items = list(data.items)
+    row_h = 62
+    cx0, cy0, cx1 = 40, 130, 1040
+    cy1 = max(360, cy0 + 44 + len(items) * row_h + 26)
+    ky0 = cy1 + 22
+    ky1 = ky0 + 114
+    w, h = 1080, ky1 + 30
+
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_lbl = _load_font(17, bold=True)
+    f_cnt = _load_font(14)
+    f_pct = _load_font(18, bold=True)
+    f_ret = _load_font(14, bold=True)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(25, bold=True)
+    f_kpi_sub = _load_font(16)
+
+    draw.text((40, 32), "Эффективность типов сигналов", font=f_title, fill=_INK)
+    badge_txt = data.updated_label or format_session_phase_ru(data.session_label)
+    pw = draw.textlength(badge_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+
+    phase_ru = format_session_phase_ru(data.session_label)
+    draw.text(
+        (40, 86),
+        f"Последние {data.days} дн. · {data.total_signals} оценок · {phase_ru}",
+        font=f_sub,
+        fill=_MUTED,
+    )
+
+    _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
+    draw = ImageDraw.Draw(img)
+
+    track_x0, track_x1 = 414, 814
+    track_w = track_x1 - track_x0
+    bar_h = 24
+    x_50 = track_x0 + int(track_w * 0.5)
+
+    # Vertical dashed 50% benchmark across all rows
+    guide_y0 = cy0 + 28
+    guide_y1 = cy1 - 24
+    for dy in range(guide_y0, guide_y1, 14):
+        draw.line([(x_50, dy), (x_50, min(dy + 7, guide_y1))], fill=(148, 163, 184, 190), width=2)
+    lbl50 = "50%"
+    lw50 = draw.textlength(lbl50, font=f_cnt)
+    draw.text((x_50 - lw50 / 2, cy0 + 10), lbl50, font=f_cnt, fill=_SUBTLE)
+
+    for i, it in enumerate(items):
+        ry_mid = cy0 + 44 + i * row_h + row_h // 2
+        by0 = ry_mid - bar_h // 2
+        by1 = by0 + bar_h
+
+        # Subtle row divider except first row
+        if i > 0:
+            draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(241, 245, 249, 255), width=1)
+
+        # Left label + sample count
+        short_lbl = _clamp_text(draw, it.label_ru, f_lbl, 318.0)
+        draw.text((cx0 + 32, ry_mid - 20), short_lbl, font=f_lbl, fill=_INK)
+        draw.text((cx0 + 32, ry_mid + 4), f"n={it.count}", font=f_cnt, fill=_SUBTLE)
+
+        # Track
+        draw.rounded_rectangle([track_x0, by0, track_x1, by1], radius=8, fill=(241, 245, 249, 255))
+
+        # Colored fill bar
+        wr = max(0.0, min(100.0, float(it.win_rate_pct)))
+        if wr >= 55.0:
+            col = (5, 150, 105, 255)
+            tcol = (*_GREEN_DARK, 255)
+        elif wr >= 45.0:
+            col = (37, 99, 235, 255)
+            tcol = (29, 78, 216, 255)
+        elif wr >= 35.0:
+            col = (217, 119, 6, 255)
+            tcol = (180, 83, 9, 255)
+        else:
+            col = (220, 38, 38, 255)
+            tcol = (*_RED_DARK, 255)
+
+        fill_w = max(8, int((wr / 100.0) * track_w)) if wr > 0 else 0
+        if fill_w > 0:
+            draw.rounded_rectangle([track_x0, by0, track_x0 + fill_w, by1], radius=8, fill=col)
+
+        # Right metrics
+        draw.text((834, ry_mid - 20), f"{it.win_rate_pct:.0f}% в плюс", font=f_pct, fill=tcol)
+        rcol = (*_GREEN_DARK, 255) if it.avg_return_pct > 0 else ((*_RED_DARK, 255) if it.avg_return_pct < 0 else _MUTED)
+        draw.text((834, ry_mid + 4), f"ср. {it.avg_return_pct:+.2f}%", font=f_ret, fill=rcol)
+
+    # Bottom 2 KPI cards
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    best = data.best_item
+    kpis = (
+        (
+            "Лучший тип сигнала",
+            best.label_ru if best else "—",
+            f"{best.win_rate_pct:.0f}% в плюс · ср. {best.avg_return_pct:+.2f}% (n={best.count})" if best else "",
+            (*_GREEN_DARK, 255),
+        ),
+        (
+            "Общая выборка",
+            f"{data.overall_win_rate_pct:.1f}% в плюс",
+            f"{data.total_signals} оценок · {len(items)} активных типов за {data.days} дн.",
+            (29, 78, 216, 255),
+        ),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 48), _clamp_text(d, kval, f_kpi_val, kw - 48), font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 82), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)

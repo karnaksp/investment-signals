@@ -1574,3 +1574,45 @@ def build_weekday_stats_card(*, days: int = 14) -> tuple[bytes, str, dict[str, o
     if data.weakest_day is not None:
         parts.append(f"Слабый: {data.weakest_day.full_name_ru} ({data.weakest_day.win_rate_pct:.0f}%)")
     return png, " · ".join(parts), None
+
+
+def build_signal_types_card(*, days: int = 14) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech PNG horizontal bar card for /types [14|30]."""
+    from tinvest_signal_engine.adapters.visual_cards import render_signal_types_png
+    from tinvest_signal_engine.domain.chart_models import (
+        SignalTypeBarItem,
+        build_signal_types_chart_data,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+
+    win_days = max(1, min(90, int(days)))
+    rows = fetch_signal_type_stats(days=win_days)
+    if not rows:
+        return None
+    items = [
+        SignalTypeBarItem(
+            signal_type=r.signal_type,
+            label_ru=signal_type_label_ru(r.signal_type),
+            count=r.count,
+            win_rate_pct=r.win_rate_pct,
+            avg_return_pct=r.avg_return_pct,
+        )
+        for r in rows
+    ]
+    rc = build_redis_client()
+    regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    data = build_signal_types_chart_data(
+        items,
+        days=win_days,
+        session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
+        updated_label=now_msk,
+    )
+    if data is None:
+        return None
+    png = render_signal_types_png(data)
+    parts = [f"<b>Типы сигналов MOEX ({win_days} дн.)</b>"]
+    if data.best_item is not None:
+        parts.append(f"Лучший: {data.best_item.label_ru} ({data.best_item.win_rate_pct:.0f}% в плюс)")
+    parts.append(f"Всего: {data.total_signals} оценок")
+    return png, " · ".join(parts), None

@@ -319,6 +319,55 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
         )
 
         return format_volatility_scan_html(scan_moex_volatility(moex_prices, moex_levels))
+    if command == "/tax":
+        from tinvest_signal_engine.domain.ru_tax_calculator import (
+            compute_ru_investment_tax,
+            format_ru_tax_html,
+            format_ru_tax_usage_html,
+        )
+
+        toks = args.split()
+        if not toks:
+            return format_ru_tax_usage_html()
+        try:
+            gross_val = float(toks[0].replace(",", ".").replace("₽", "").replace("_", ""))
+            loss_val = (
+                float(toks[1].replace(",", ".").replace("₽", "").replace("_", ""))
+                if len(toks) >= 2
+                else 0.0
+            )
+            res_tax = compute_ru_investment_tax(gross_val, loss_offset_rub=loss_val)
+        except ValueError as exc:
+            return f"⚠️ {exc}\n\n{format_ru_tax_usage_html()}"
+        return format_ru_tax_html(res_tax)
+    if command == "/bond":
+        from tinvest_signal_engine.domain.bond_calculator import (
+            compute_bond_yield,
+            format_bond_usage_html,
+            format_bond_yield_html,
+        )
+
+        toks = args.split()
+        if len(toks) < 3:
+            return format_bond_usage_html()
+        try:
+            price_pct = float(toks[0].replace(",", ".").replace("%", ""))
+            raw_coup = toks[1].strip().replace(",", ".")
+            if raw_coup.endswith("%"):
+                annual_coupon = float(raw_coup[:-1]) * 10.0
+            else:
+                annual_coupon = float(raw_coup.replace("₽", ""))
+            years_val = float(toks[2].replace(",", "."))
+            coups_per_year = int(toks[3]) if len(toks) >= 4 else 2
+            res_bond = compute_bond_yield(
+                price_pct,
+                annual_coupon,
+                years_val,
+                coupons_per_year=coups_per_year,
+            )
+        except ValueError as exc:
+            return f"⚠️ {exc}\n\n{format_bond_usage_html()}"
+        return format_bond_yield_html(res_bond)
     if command == "/exp":
         from tinvest_signal_engine.domain.futures_expiration import format_futures_expiration_html
 
@@ -720,6 +769,32 @@ def _handle_callback_query(
                     reply_markup=kb,
                 )
             return
+        if target == "toptickers":
+            from tinvest_signal_engine.domain.telegram_callbacks import build_signals_quick_keyboard
+            from tinvest_signal_engine.domain.top_tickers_view import format_top_tickers_html
+            from tinvest_signal_engine.services.visual_card_service import fetch_top_signal_tickers
+
+            answer_callback_query(client, token, cb_id)
+            tt_rows = fetch_top_signal_tickers(days=14)
+            tt_kb = build_signals_quick_keyboard([r.ticker for r in tt_rows[:3]]) or build_secondary_menu_keyboard()
+            if msg_id is not None:
+                edit_message_text(
+                    client, token, chat_id=chat_id, message_id=int(msg_id),
+                    text=format_top_tickers_html(tt_rows, days=14),
+                    reply_markup=tt_kb,
+                )
+            return
+        if target == "exp":
+            from tinvest_signal_engine.domain.futures_expiration import format_futures_expiration_html
+
+            answer_callback_query(client, token, cb_id)
+            if msg_id is not None:
+                edit_message_text(
+                    client, token, chat_id=chat_id, message_id=int(msg_id),
+                    text=format_futures_expiration_html(),
+                    reply_markup=build_secondary_menu_keyboard(),
+                )
+            return
         if target == "note":
             from tinvest_signal_engine.adapters.redis_trader_notes import RedisTraderNotesStore
             from tinvest_signal_engine.domain.telegram_callbacks import build_notes_list_keyboard
@@ -746,7 +821,7 @@ def _handle_callback_query(
                     text=st_txt, reply_markup=build_secondary_menu_keyboard(),
                 )
             return
-        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "corr", "recap", "week", "parity", "events", "topspreads", "hours"}:
+        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "corr", "recap", "week", "parity", "events", "topspreads", "hours", "weekdays"}:
             from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
             from tinvest_signal_engine.services.visual_card_service import (
                 build_calendar_card,
@@ -759,6 +834,7 @@ def _handle_callback_query(
                 build_recap_card,
                 build_sector_bars_card,
                 build_top_spreads_card,
+                build_weekday_stats_card,
                 build_weekly_scorecard_card,
             )
 
@@ -771,6 +847,8 @@ def _handle_callback_query(
                 card = build_top_spreads_card()
             elif target == "hours":
                 card = build_hourly_stats_card(days=14)
+            elif target == "weekdays":
+                card = build_weekday_stats_card(days=14)
             elif target == "sectors":
                 card = build_sector_bars_card()
             elif target == "leaders":
@@ -1303,7 +1381,7 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_calendar_card,
@@ -1316,6 +1394,7 @@ def run_telegram_listener(
                             build_parity_chart_card,
                             build_recap_card,
                             build_sector_bars_card,
+                            build_signal_types_card,
                             build_spread_chart_card,
                             build_ticker_chart_card,
                             build_top_spreads_card,
@@ -1325,7 +1404,16 @@ def run_telegram_listener(
                         )
 
                         card = None
-                        if zero_token_cmd == "/weekdays":
+                        if zero_token_cmd == "/types":
+                            t_toks = text.split()[1:]
+                            t_days = 14
+                            if t_toks:
+                                try:
+                                    t_days = max(1, min(90, int(t_toks[0])))
+                                except ValueError:
+                                    t_days = 14
+                            card = build_signal_types_card(days=t_days)
+                        elif zero_token_cmd == "/weekdays":
                             w_toks = text.split()[1:]
                             w_days = 14
                             if w_toks:
