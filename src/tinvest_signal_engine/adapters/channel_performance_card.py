@@ -233,7 +233,7 @@ def _draw_horizon_distribution_card(canvas, box: tuple[int, int, int, int], buck
     plot_h = plot_y1 - plot_y0
 
     vals = [b.total_return_pct for b in buckets]
-    vmin = min(0.0, min(vals))
+    vmin = min(0.0, *vals)
     vmax = max(vals)
     span = max(vmax - vmin, 1.0)
     zero_y = plot_y1 - ((0.0 - vmin) / span) * plot_h

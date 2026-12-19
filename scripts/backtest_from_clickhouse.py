@@ -47,8 +47,8 @@ def _fetch_trades(base: str, instrument_id: str, since: datetime) -> list[dict[s
     )
     raw = _http_query(base, sql)
     rows: list[dict[str, Any]] = []
-    for line in raw.splitlines():
-        line = line.strip()
+    for raw_line in raw.splitlines():
+        line = raw_line.strip()
         if line:
             rows.append(json.loads(line))
     return rows

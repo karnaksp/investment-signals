@@ -15,6 +15,7 @@ from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
 from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
 from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
 from tinvest_signal_engine.adapters.visual_cards import (
+    _ru_plural,
     render_market_pulse_png,
     render_moex_heatmap_png,
     render_ticker_chart_png,
@@ -470,7 +471,7 @@ def build_whatif_card(
     end_fmt = f"{end_val:,.0f}".replace(",", " ")
     caption = (
         f"<b>What-If ({days} дн.)</b>: <code>{start_fmt} ₽</code> → "
-        f"<b>{end_fmt} ₽</b> ({_fmt_cap_pct_1(ret)}, {len(rows)} сигналов, комиссия 0.08% круг)"
+        f"<b>{end_fmt} ₽</b> ({_fmt_cap_pct_1(ret)}, {len(rows)} {_ru_plural(len(rows), 'сигнал', 'сигнала', 'сигналов')}, комиссия 0.08% круг)"
     )
     from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
     kb = build_visual_cross_nav_keyboard([
@@ -2296,7 +2297,7 @@ def build_signal_types_card(*, days: int = 14) -> tuple[bytes, str, dict[str, ob
     parts = [f"<b>Типы сигналов MOEX ({win_days} дн.)</b>"]
     if data.best_item is not None:
         parts.append(f"Лучший: {data.best_item.label_ru} ({data.best_item.win_rate_pct:.0f}% в плюс)")
-    parts.append(f"Всего: {data.total_signals} оценок")
+    parts.append(f"Всего: {data.total_signals} {_ru_plural(data.total_signals, 'оценка', 'оценки', 'оценок')}")
     from tinvest_signal_engine.domain.telegram_callbacks import build_stats_window_keyboard
     return png, " · ".join(parts), build_stats_window_keyboard("tp", active_days=win_days)
 
@@ -2491,7 +2492,7 @@ def build_futures_curves_overview_card() -> tuple[bytes, str, dict[str, object] 
     if not curves:
         return None
     png = render_futures_curves_overview_png(curves, updated_label=now_msk)
-    caption = f"📈 <b>Кривые фьючерсов FORTS</b> · {len(curves)} инструментов · выберите актив ниже"
+    caption = f"📈 <b>Кривые фьючерсов FORTS</b> · {len(curves)} {_ru_plural(len(curves), 'инструмент', 'инструмента', 'инструментов')} · выберите актив ниже"
     kb = build_curve_roots_keyboard([c.root for c in curves])
     return png, caption, kb
 
@@ -2585,7 +2586,7 @@ def build_basis_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     png = render_basis_card_png(rows, session_label=session_lbl, updated_label=now_msk)
     top = max(rows, key=lambda r: abs(float(r.basis_bps)))
     caption = (
-        f"<b>Базис фьючерсов MOEX</b> · {len(rows)} пар · "
+        f"<b>Базис фьючерсов MOEX</b> · {len(rows)} {_ru_plural(len(rows), 'пара', 'пары', 'пар')} · "
         f"Макс. сдвиг: {top.front_ticker} ({_fmt_cap_pct(top.basis_bps / 100.0)})"
     )
     from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard

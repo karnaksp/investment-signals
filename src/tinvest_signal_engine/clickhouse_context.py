@@ -40,8 +40,8 @@ def _query_json_rows(
     if not text:
         return []
     rows: list[dict[str, Any]] = []
-    for line in text.split("\n"):
-        line = line.strip()
+    for raw_line in text.split("\n"):
+        line = raw_line.strip()
         if not line:
             continue
         try:

@@ -116,8 +116,8 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         import json
 
         rows: list[dict[str, Any]] = []
-        for line in resp.text.splitlines():
-            line = line.strip()
+        for raw_line in resp.text.splitlines():
+            line = raw_line.strip()
             if line:
                 rows.append(json.loads(line))
         return rows

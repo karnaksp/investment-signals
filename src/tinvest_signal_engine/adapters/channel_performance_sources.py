@@ -181,8 +181,8 @@ class ClickHouseForwardPriceSource:
         )
         response.raise_for_status()
         bars: list[tuple[datetime, float]] = []
-        for line in response.text.splitlines():
-            line = line.strip()
+        for raw_line in response.text.splitlines():
+            line = raw_line.strip()
             if not line:
                 continue
             item = json.loads(line)

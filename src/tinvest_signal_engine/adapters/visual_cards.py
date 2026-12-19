@@ -1096,7 +1096,7 @@ def render_sector_bars_png(data) -> bytes:
         plot_x0 = label_right + 16
         plot_x1 = cx1 - 220
         plot_w = plot_x1 - plot_x0
-        max_abs = max(max(abs(b.avg_change_pct) for b in bars), 0.25)
+        max_abs = max(0.25, *(abs(b.avg_change_pct) for b in bars))
 
         # Position 0% axis nicely inside plot area (handles all-negative / all-positive gracefully)
         has_pos = any(b.avg_change_pct > 0.01 for b in bars)
@@ -1221,7 +1221,7 @@ def render_movers_chart_png(data) -> bytes:
         if not list_items:
             d.text((x0 + 28, cy0 + 100), "Нет данных", font=f_sub, fill=_MUTED)
             return
-        max_abs = max(max(abs(it.change_pct) for it in list_items), 0.25)
+        max_abs = max(0.25, *(abs(it.change_pct) for it in list_items))
         row_h = (cy1 - cy0 - 86) / 5
         bar_max_w = cw - 56
         for i, it in enumerate(list_items):
@@ -1319,7 +1319,7 @@ def render_parity_chart_png(data) -> bytes:
         plot_x1 = cx1 - 220
         plot_w = plot_x1 - plot_x0
         all_pcts = [v for it in items for v in (it.global_pct, it.moex_pct)]
-        max_abs = max(max(abs(v) for v in all_pcts), 0.35)
+        max_abs = max(0.35, *(abs(v) for v in all_pcts))
         has_pos = any(v > 0.01 for v in all_pcts)
         has_neg = any(v < -0.01 for v in all_pcts)
         if has_pos and has_neg:
@@ -1756,7 +1756,7 @@ def render_hourly_stats_png(data) -> bytes:
         plot_x1, plot_y1 = cx1 - 42, cy1 - 66
         plot_w = plot_x1 - plot_x0
         plot_h = plot_y1 - plot_y0
-        max_wr = max(max(b.win_rate_pct for b in buckets), 65.0)
+        max_wr = max(65.0, *(b.win_rate_pct for b in buckets))
         y_cap = min(100.0, max(70.0, max_wr + 10.0))
 
         # Horizontal dashed 50% benchmark line
@@ -3412,7 +3412,7 @@ def render_divergence_card_png(
         track_x0, track_x1 = 520, 880
         zero_x = (track_x0 + track_x1) // 2  # 700
         half_w = (track_x1 - track_x0) // 2 - 8
-        max_abs = max(1.5, max(abs(float(it.gap_pct)) for it in all_items))
+        max_abs = max(1.5, *(abs(float(it.gap_pct)) for it in all_items))
 
         # Dashed vertical 0% axis behind bars
         for dy in range(cy0 + 36, cy1 - 20, 14):
@@ -8594,9 +8594,8 @@ def render_personal_digest_png(
             if cur and len(w_lines) < 3:
                 w_lines.append(cur)
             for li, ln in enumerate(w_lines):
-                if li == 2 and len(w_lines) == 3:
-                    ln = _clamp_text(d, ln, f_news, 390)
-                d.text((rx + 42, ny + li * 23), ln, font=f_news, fill=(30, 41, 59, 255))
+                txt_ln = _clamp_text(d, ln, f_news, 390) if (li == 2 and len(w_lines) == 3) else ln
+                d.text((rx + 42, ny + li * 23), txt_ln, font=f_news, fill=(30, 41, 59, 255))
 
     if warn_clean:
         wy0, wy1 = 740, 812

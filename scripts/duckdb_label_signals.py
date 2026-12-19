@@ -55,8 +55,8 @@ def _parse_forward_bars(raw: str) -> list[int]:
     if not s:
         raise ValueError("empty --forward-bars")
     horizons: list[int] = []
-    for part in s.split(","):
-        part = part.strip()
+    for raw_part in s.split(","):
+        part = raw_part.strip()
         if not part:
             continue
         n = int(part)
