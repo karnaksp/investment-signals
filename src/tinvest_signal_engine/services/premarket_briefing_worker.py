@@ -188,10 +188,10 @@ def run_premarket_briefing(
         lines = [f"<b>Утренний обзор сессии · {html.escape(context.trading_date)}</b>"]
         if context.brent_price is not None:
             chg = f" ({_fmt_pct_2(context.brent_change_pct)})" if context.brent_change_pct is not None else ""
-            lines.append(f"• <b>Brent:</b> {context.brent_price:.2f}{chg}")
+            lines.append(f"• <b>Brent:</b> ${context.brent_price:.2f}{chg}")
         if context.gold_price is not None:
             chg = f" ({_fmt_pct_2(context.gold_change_pct)})" if context.gold_change_pct is not None else ""
-            lines.append(f"• <b>Золото:</b> {context.gold_price:.2f}{chg}")
+            lines.append(f"• <b>Золото:</b> ${context.gold_price:.2f}{chg}")
         lines.append(f"• <b>Азия:</b> {html.escape(context.asia_sentiment)}")
         lines.append(f"• <b>Фьючерсы США:</b> {html.escape(context.us_futures_sentiment)}")
         if context.corporate_events:
@@ -225,6 +225,11 @@ def run_premarket_briefing(
                     html_content = (html_content or "") + "\n\n" + format_key_levels_html(lvl_map, priority_tickers=prof.watchlist)
     except Exception as exc:
         logger.debug("Premarket key levels skipped: %s", exc)
+
+    if html_content and len(html_content) > 4096:
+        from tinvest_signal_engine.adapters.telegram_command_replies import _safe_truncate_html
+
+        html_content = _safe_truncate_html(html_content, 4096)
 
     if preview or not send:
         print("=== ПРЕМАРКЕТ-БРИФИНГ ===")

@@ -117,7 +117,7 @@ def build_evening_recap_payload(
     png = render_moex_heatmap_png(hm) if hm is not None and hm.total_instruments > 0 else None
 
     header_title = "Итоги выходной сессии" if is_weekend else "Итоги основной сессии"
-    lines = [f"<b>🌙 {header_title} · {day}</b>"]
+    lines = [f"<b>🌙 {header_title} · {html.escape(day)}</b>"]
     if hm is not None:
         gainers = ", ".join(f"{t.ticker} ({_fmt_pct_1(t.change_pct)})" for t in hm.top_gainers)
         losers = ", ".join(f"{t.ticker} ({_fmt_pct_1(t.change_pct)})" for t in hm.top_losers)
@@ -147,7 +147,8 @@ def build_evening_recap_payload(
             pdh = float(rec["pdh"])
             key_lvls.append(f"{t} [{_fmt_lvl(pdl)}–{_fmt_lvl(pdh)}]")
     if key_lvls:
-        lines.append("• Уровни на вечерку: " + " · ".join(key_lvls[:4]))
+        lvl_label = "Уровни пред. сессии" if is_weekend else "Уровни на вечерку"
+        lines.append(f"• {lvl_label}: " + " · ".join(key_lvls[:4]))
 
     if news_titles:
         lines.append("\n<b>Главное за день:</b>")

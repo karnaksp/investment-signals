@@ -681,7 +681,7 @@ def render_weekly_scorecard_png(data) -> bytes:
     f_val = _load_font(30, bold=True)
     f_small = _load_font(17)
 
-    draw.text((40, 32), f"Ваша неделя · {data.user_name}", font=f_title, fill=_INK)
+    draw.text((40, 32), _clamp_text(draw, f"Ваша неделя · {data.user_name}", f_title, w - 80), font=f_title, fill=_INK)
     draw.text((40, 82), data.period_label, font=f_sub, fill=_MUTED)
 
     hero_pos = data.paper_return_pct >= 0 and data.journal_total_pct >= 0
@@ -4528,13 +4528,18 @@ def render_atr_plan_png(
     f_kpi_val = _load_font(25, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 32), f"ATR-план стопа · {ticker}", font=f_title, fill=_INK)
     badge_txt = updated_label or f"ATR {atr_pct:.2f}%"
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
     draw.text((px0 + 14, 47), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, f"ATR-план стопа · {ticker}", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
     draw.text(
         (40, 86),
@@ -5653,7 +5658,6 @@ def render_margin_carry_png(
     f_kpi_val = _load_font(26, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 32), f"Стоимость плеча · {lev:g}×", font=f_title, fill=_INK)
     badge_txt = f"Плечо {lev:g}×"
     b_bg = (255, 251, 235, 255) if lev >= 3 else (239, 246, 255, 255)
     b_fg = (180, 83, 9, 255) if lev >= 3 else (29, 78, 216, 255)
@@ -5662,6 +5666,12 @@ def render_margin_carry_png(
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=b_bg)
     draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=b_fg)
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, f"Стоимость плеча · {lev:g}×", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
     draw.text(
         (40, 86),
@@ -5779,7 +5789,6 @@ def render_kelly_card_png(
     f_kpi_val = _load_font(27, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 32), f"Формула Келли · {src}", font=f_title, fill=_INK)
     badge_txt = f"EV {_fmt_pct_2(ev)}"
     b_bg = (236, 253, 245, 255) if ev > 0 else (254, 242, 242, 255)
     b_fg = (*_GREEN_DARK, 255) if ev > 0 else (*_RED_DARK, 255)
@@ -5788,6 +5797,12 @@ def render_kelly_card_png(
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=b_bg)
     draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=b_fg)
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, f"Формула Келли · {src}", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
     draw.text(
         (40, 86),
@@ -5911,7 +5926,6 @@ def render_position_size_png(
     f_kpi_val = _load_font(26, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 32), f"Расчёт позиции · {ticker}", font=f_title, fill=_INK)
     badge_txt = "ЛОНГ" if is_long else "ШОРТ"
     b_bg = (236, 253, 245, 255) if is_long else (254, 242, 242, 255)
     b_fg = (*_GREEN_DARK, 255) if is_long else (*_RED_DARK, 255)
@@ -5920,6 +5934,12 @@ def render_position_size_png(
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=b_bg)
     draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=b_fg)
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, f"Расчёт позиции · {ticker}", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
     draw.text(
         (40, 86),
@@ -6047,7 +6067,6 @@ def render_fee_breakdown_png(
     f_kpi_val = _load_font(26, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 32), f"Комиссии и НДФЛ · {label}", font=f_title, fill=_INK)
     badge_txt = "ЛОНГ" if is_long else "ШОРТ"
     b_bg = (236, 253, 245, 255) if is_long else (254, 242, 242, 255)
     b_fg = (*_GREEN_DARK, 255) if is_long else (*_RED_DARK, 255)
@@ -6056,6 +6075,12 @@ def render_fee_breakdown_png(
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=b_bg)
     draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=b_fg)
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, f"Комиссии и НДФЛ · {label}", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
     draw.text(
         (40, 86),
@@ -6851,7 +6876,6 @@ def render_trade_journal_png(
     f_axis = _load_font(13)
     f_warn = _load_font(17, bold=True)
 
-    draw.text((40, 28), f"Дневник сделок ({days} дн.)", font=f_title, fill=_INK)
     is_pos = total_pct >= 0
     t_txt = _fmt_pct_2(total_pct)
     t_bg = (236, 253, 245, 255) if is_pos else (254, 242, 242, 255)
@@ -6861,6 +6885,12 @@ def render_trade_journal_png(
     px0 = px1 - int(pw) - 30
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=t_bg)
     draw.text((px0 + 15, 39), t_txt, font=f_pill, fill=t_fg)
+    draw.text(
+        (40, 28),
+        _clamp_text(draw, f"Дневник сделок ({days} дн.)", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
     if updated_label:
         uw = draw.textlength(updated_label, font=f_axis)
         draw.text((px1 - uw, 74), updated_label, font=f_axis, fill=_SUBTLE)
