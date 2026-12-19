@@ -2354,11 +2354,11 @@ def render_fx_contour_png(
         ))
     if snap.cross_usdrub_via_cny is not None:
         cny_lbl = f"Кросс юаня (CR × {snap.global_usdcny:.4f})" if snap.global_usdcny else "Кросс юаня (CR × CNY)"
-        sp_txt = f"{snap.spread_si_vs_cny_pct:+.2f}% к Si" if snap.spread_si_vs_cny_pct is not None else ""
+        sp_txt = f"{_fmt_pct_2(snap.spread_si_vs_cny_pct)} к Si" if snap.spread_si_vs_cny_pct is not None else ""
         c_col = (5, 150, 105, 255) if (snap.spread_si_vs_cny_pct is not None and abs(snap.spread_si_vs_cny_pct) <= 0.8) else (217, 119, 6, 255)
         anchors.append((cny_lbl, sp_txt, float(snap.cross_usdrub_via_cny), c_col))
     if snap.gold_implied_usdrub is not None:
-        sp_g = f"{snap.spread_gold_vs_si_pct:+.2f}% к Si" if snap.spread_gold_vs_si_pct is not None else ""
+        sp_g = f"{_fmt_pct_2(snap.spread_gold_vs_si_pct)} к Si" if snap.spread_gold_vs_si_pct is not None else ""
         if snap.spread_gold_vs_si_pct is not None and snap.spread_gold_vs_si_pct > 1.0:
             g_col = (217, 119, 6, 255)
         elif snap.spread_gold_vs_si_pct is not None and snap.spread_gold_vs_si_pct < -1.0:
@@ -2422,7 +2422,7 @@ def render_fx_contour_png(
     gap = 18
     kw = (w - 80 - gap) // 2
     ky0, ky1 = 536, 650
-    cny_sp_txt = f"{snap.spread_si_vs_cny_pct:+.2f}%" if snap.spread_si_vs_cny_pct is not None else "—"
+    cny_sp_txt = _fmt_pct_2(snap.spread_si_vs_cny_pct) if snap.spread_si_vs_cny_pct is not None else "—"
     cny_sub = (
         f"Si {snap.si_usdrub:.2f} ₽ vs кросс {snap.cross_usdrub_via_cny:.2f} ₽"
         if (snap.si_usdrub is not None and snap.cross_usdrub_via_cny is not None)
@@ -2430,7 +2430,7 @@ def render_fx_contour_png(
     )
     cny_col = (*_GREEN_DARK, 255) if (snap.spread_si_vs_cny_pct is not None and abs(snap.spread_si_vs_cny_pct) <= 0.8) else (180, 83, 9, 255)
 
-    g_sp_txt = f"{snap.spread_gold_vs_si_pct:+.2f}%" if snap.spread_gold_vs_si_pct is not None else "—"
+    g_sp_txt = _fmt_pct_2(snap.spread_gold_vs_si_pct) if snap.spread_gold_vs_si_pct is not None else "—"
     g_col = (180, 83, 9, 255) if (snap.spread_gold_vs_si_pct is not None and snap.spread_gold_vs_si_pct > 1.0) else ((*_RED_DARK, 255) if (snap.spread_gold_vs_si_pct is not None and snap.spread_gold_vs_si_pct < -1.0) else (*_GREEN_DARK, 255))
 
     kpis = (
@@ -2537,7 +2537,7 @@ def render_basis_card_png(
         else:
             tcol = _MUTED
 
-        pct_str = f"{bps / 100.0:+.2f}%"
+        pct_str = _fmt_pct_2(bps / 100.0)
         draw.text((846, ry_mid - 20), pct_str, font=f_pct, fill=tcol)
         draw.text((846, ry_mid + 4), f"{bps:+.0f} б.п.", font=f_bps, fill=_SUBTLE)
 
@@ -2567,13 +2567,13 @@ def render_basis_card_png(
     kpis = (
         (
             "Макс. контанго",
-            f"{best_pos.basis_bps / 100.0:+.2f}%" if best_pos else "—",
+            _fmt_pct_2(best_pos.basis_bps / 100.0) if best_pos else "—",
             f"{best_pos.front_ticker} vs {best_pos.ref_ticker} ({best_pos.basis_bps:+.0f} б.п.)" if best_pos else "Нет положительного базиса",
             (*_GREEN_DARK, 255),
         ),
         (
             neg_title,
-            f"{best_neg.basis_bps / 100.0:+.2f}%" if best_neg else "—",
+            _fmt_pct_2(best_neg.basis_bps / 100.0) if best_neg else "—",
             f"{best_neg.front_ticker} vs {best_neg.ref_ticker} ({best_neg.basis_bps:+.0f} б.п.)" if best_neg else "Нет отрицательного базиса",
             neg_col,
         ),
@@ -2658,7 +2658,7 @@ def render_pairs_card_png(
 
         title_lbl = f"{r.common_ticker} / {r.pref_ticker} · {r.pair_label}"
         draw.text((cx0 + 32, ry_mid - 20), _clamp_text(draw, title_lbl, f_lbl, 344.0), font=f_lbl, fill=_INK)
-        sub_txt = f"коэф. {r.ratio:.4f} · {r.common_chg_pct:+.2f}% / {r.pref_chg_pct:+.2f}%"
+        sub_txt = f"коэф. {r.ratio:.4f} · {_fmt_pct_2(r.common_chg_pct)} / {_fmt_pct_2(r.pref_chg_pct)}"
         draw.text((cx0 + 32, ry_mid + 5), _clamp_text(draw, sub_txt, f_cnt, 344.0), font=f_cnt, fill=_SUBTLE)
 
         draw.rounded_rectangle([track_x0, by0, track_x1, by1], radius=8, fill=(241, 245, 249, 255))
@@ -2677,7 +2677,7 @@ def render_pairs_card_png(
             tcol = _MUTED
 
         draw.text((846, ry_mid - 20), f"{bps:+.0f} б.п.", font=f_bps, fill=tcol)
-        draw.text((846, ry_mid + 5), f"{bps / 100.0:+.2f}%", font=f_pct, fill=_SUBTLE)
+        draw.text((846, ry_mid + 5), _fmt_pct_2(bps / 100.0), font=f_pct, fill=_SUBTLE)
 
     draw.line([(x_mid, cy0 + 30), (x_mid, cy1 - 24)], fill=(148, 163, 184, 210), width=2)
 

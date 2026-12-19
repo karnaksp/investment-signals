@@ -268,10 +268,18 @@ def run_shadow_promotion_audit_op(context) -> None:
         pattern_count = len(stats or {})
     except Exception as exc:
         context.log.warning("Pattern confidence refresh failed (non-fatal): %s", exc)
+    warm_counts: dict[int, int] = {}
+    try:
+        from tinvest_signal_engine.services.visual_card_service import prewarm_channel_perf_caches
+
+        warm_counts = prewarm_channel_perf_caches(windows=(30, 14, 7))
+    except Exception as exc:
+        context.log.warning("Channel perf SWR prewarm failed (non-fatal): %s", exc)
     context.log.info(
-        "Shadow Lab audit evaluated=%s pattern_stats=%s",
+        "Shadow Lab audit evaluated=%s pattern_stats=%s perf_prewarm=%s",
         len(report.get("detectors") or []),  # type: ignore[arg-type]
         pattern_count,
+        warm_counts,
     )
 
 
