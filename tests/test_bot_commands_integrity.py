@@ -67,7 +67,16 @@ from tinvest_signal_engine.domain.telegram_callbacks import (
     build_secondary_menu_keyboard,
     build_signal_action_keyboard,
     build_signals_quick_keyboard,
+    build_spread_action_keyboard,
     parse_callback_data,
+)
+from tinvest_signal_engine.domain.trade_math import (
+    compute_average_entry,
+    compute_trade_pnl,
+    format_avg_entry_html,
+    format_avg_usage_html,
+    format_pnl_usage_html,
+    format_trade_pnl_html,
 )
 from tinvest_signal_engine.domain.volatility_scanner import (
     format_volatility_scan_html,
@@ -200,6 +209,10 @@ def test_zero_token_html_formatters_are_balanced() -> None:
         "stress_full": format_portfolio_stress_html(
             compute_portfolio_stress((StressPositionInput("SBER", "long", 100000.0, "Финансы"),))
         ),
+        "avg_usage": format_avg_usage_html(),
+        "avg_full": format_avg_entry_html(compute_average_entry([(270.0, 100), (265.0, 200)])),  # type: ignore[arg-type]
+        "pnl_usage": format_pnl_usage_html(),
+        "pnl_full": format_trade_pnl_html(compute_trade_pnl(entry_price=270.0, exit_price=280.0, qty=100)),  # type: ignore[arg-type]
     }
     for name, body in samples.items():
         _assert_balanced_telegram_html(body, name)
@@ -220,6 +233,7 @@ def test_all_inline_keyboards_round_trip_valid_callbacks() -> None:
         build_heatmap_sector_keyboard(),
         build_alert_list_keyboard(alerts),
         build_signals_quick_keyboard(["SBER", "GAZP", "LKOH"]),
+        build_spread_action_keyboard("SBER", "SBERP", active_tf="3d"),
     ]
     for kb in keyboards:
         assert kb is not None
