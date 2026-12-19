@@ -7025,3 +7025,474 @@ def render_watchlist_board_png(
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
+
+
+def render_key_levels_png(
+    levels_map: Mapping[str, Mapping[str, float]],
+    *,
+    priority_tickers: Sequence[str] = (),
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech PDH/PDL range-strip gauge PNG (/levels)."""
+    from PIL import Image, ImageDraw
+
+    def _fmt_p(val: float) -> str:
+        if abs(val) >= 1000:
+            return f"{val:,.1f}".replace(",", " ")
+        if abs(val) >= 10:
+            return f"{val:.2f}"
+        return f"{val:.4f}"
+
+    defaults = ("MX", "Si", "CR", "GD", "SV", "BR", "NG", "SBER")
+    ordered_keys: list[str] = []
+    for t in tuple(priority_tickers) + defaults:
+        tu = str(t).upper().strip()
+        if not tu:
+            continue
+        matched = next(
+            (
+                k
+                for k in sorted(levels_map)
+                if k.split("_")[0] == tu or (len(tu) == 2 and k.startswith(tu) and k.endswith("_SPBFUT"))
+            ),
+            None,
+        )
+        if matched and matched not in ordered_keys:
+            ordered_keys.append(matched)
+
+    rows: list[tuple[str, float, float, float]] = []
+    for inst in ordered_keys[:8]:
+        rec = levels_map[inst]
+        pdh = float(rec.get("pdh") or 0.0)
+        pdl = float(rec.get("pdl") or 0.0)
+        last = float(rec.get("last") or 0.0)
+        if pdh > 0 and pdl > 0 and last > 0:
+            rows.append((inst.split("_")[0], last, pdl, pdh))
+
+    n_rows = len(rows)
+    row_h = 68
+    cy0 = 116
+    cy1 = max(270, cy0 + 28 + max(1, n_rows) * row_h)
+    ky0 = cy1 + 18
+    ky1 = ky0 + 114
+    w, h = 1080, ky1 + 30
+
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(16, bold=True)
+    f_sub = _load_font(18)
+    f_tkr = _load_font(19, bold=True)
+    f_px = _load_font(15)
+    f_lbl = _load_font(12)
+    f_stat = _load_font(14, bold=True)
+    f_kpi_lbl = _load_font(16)
+    f_kpi_val = _load_font(25, bold=True)
+    f_kpi_sub = _load_font(14)
+    f_time = _load_font(13)
+
+    draw.text((40, 28), "Ключевые уровни · PDH / PDL", font=f_title, fill=_INK)
+    cnt_txt = f"{n_rows} инстр."
+    pw = draw.textlength(cnt_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(239, 246, 255, 255))
+    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=(29, 78, 216, 255))
+    if updated_label:
+        uw = draw.textlength(updated_label, font=f_time)
+        draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
+
+    draw.text((40, 76), "Положение цены внутри или за границами вчерашнего диапазона", font=f_sub, fill=_MUTED)
+
+    _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
+    d = ImageDraw.Draw(img)
+
+    above_t: list[str] = []
+    below_t: list[str] = []
+    if not rows:
+        msg = "Уровни обновляются из ClickHouse — повторите через минуту"
+        mw = d.textlength(msg, font=f_sub)
+        d.text(((w - mw) / 2, (cy0 + cy1) / 2 - 10), msg, font=f_sub, fill=_MUTED)
+    else:
+        tr_x0, tr_x1 = 320, 820
+        in_x0, in_x1 = 384, 756
+        for i, (tkr, last, pdl, pdh) in enumerate(rows):
+            ry = cy0 + 14 + i * row_h
+            ry_mid = ry + row_h // 2
+            if i > 0:
+                d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
+
+            d.text((70, ry_mid - 20), tkr, font=f_tkr, fill=_INK)
+            d.text((70, ry_mid + 5), _fmt_p(last), font=f_px, fill=(71, 85, 105, 255))
+
+            d.rounded_rectangle([tr_x0, ry_mid + 4, tr_x1, ry_mid + 12], radius=4, fill=(226, 232, 240, 255))
+            d.rounded_rectangle([in_x0, ry_mid + 2, in_x1, ry_mid + 14], radius=5, fill=(219, 234, 254, 255))
+            d.line([(in_x0, ry_mid - 4), (in_x0, ry_mid + 18)], fill=(148, 163, 184, 255), width=2)
+            d.line([(in_x1, ry_mid - 4), (in_x1, ry_mid + 18)], fill=(148, 163, 184, 255), width=2)
+
+            pdl_lbl = f"PDL {_fmt_p(pdl)}"
+            pdh_lbl = f"PDH {_fmt_p(pdh)}"
+            d.text((tr_x0, ry_mid - 19), pdl_lbl, font=f_lbl, fill=_MUTED)
+            phw = d.textlength(pdh_lbl, font=f_lbl)
+            d.text((tr_x1 - phw, ry_mid - 19), pdh_lbl, font=f_lbl, fill=_MUTED)
+
+            span = max(1e-6, pdh - pdl)
+            if last > pdh:
+                above_t.append(tkr)
+                frac = min(1.0, (last - pdh) / (span * 0.5))
+                mx = in_x1 + 10 + frac * (tr_x1 - in_x1 - 18)
+                m_col = (16, 185, 129, 255)
+                s_txt, s_bg, s_fg = "Выше PDH", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+            elif last < pdl:
+                below_t.append(tkr)
+                frac = min(1.0, (pdl - last) / (span * 0.5))
+                mx = in_x0 - 10 - frac * (in_x0 - tr_x0 - 18)
+                m_col = (239, 68, 68, 255)
+                s_txt, s_bg, s_fg = "Ниже PDL", (254, 242, 242, 255), (*_RED_DARK, 255)
+            else:
+                pct = ((last - pdl) / span) * 100.0
+                mx = in_x0 + (pct / 100.0) * (in_x1 - in_x0)
+                m_col = (37, 99, 235, 255)
+                s_txt, s_bg, s_fg = f"{pct:.0f}% диап.", (239, 246, 255, 255), (29, 78, 216, 255)
+
+            d.ellipse([mx - 8, ry_mid, mx + 8, ry_mid + 16], fill=m_col, outline=(255, 255, 255, 255), width=2)
+
+            sw = d.textlength(s_txt, font=f_stat)
+            sx1 = 1012
+            sx0 = sx1 - max(116, int(sw) + 26)
+            d.rounded_rectangle([sx0, ry_mid - 14, sx1, ry_mid + 18], radius=10, fill=s_bg)
+            d.text((sx0 + (sx1 - sx0 - sw) / 2, ry_mid - 6), s_txt, font=f_stat, fill=s_fg)
+
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    kpis = (
+        (
+            "Пробои вверх (выше PDH)",
+            f"{len(above_t)} инстр.",
+            ", ".join(above_t[:6]) if above_t else "Нет пробоев выше PDH",
+            (*_GREEN_DARK, 255) if above_t else _MUTED,
+        ),
+        (
+            "Пробои вниз (ниже PDL)",
+            f"{len(below_t)} инстр.",
+            ", ".join(below_t[:6]) if below_t else "Нет пробоев ниже PDL",
+            (*_RED_DARK, 255) if below_t else _MUTED,
+        ),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)
+
+
+def render_metals_board_png(
+    quotes: Sequence[object],
+    *,
+    brent_rub: float | None = None,
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech global commodities & Au/Ag ratio PNG (/metals)."""
+    from PIL import Image, ImageDraw
+
+    metal_symbols = ("GC=F", "SI=F", "PL=F", "PA=F", "HG=F", "BZ=F", "NG=F")
+    energy_syms = {"BZ=F", "NG=F"}
+    by_sym = {str(getattr(q, "symbol", "")): q for q in quotes}
+    rows = [by_sym[s] for s in metal_symbols if s in by_sym and float(getattr(by_sym[s], "price", 0.0) or 0.0) > 0]
+
+    n_rows = len(rows)
+    row_h = 62
+    cy0 = 116
+    cy1 = max(270, cy0 + 28 + max(1, n_rows) * row_h)
+    ky0 = cy1 + 18
+    ky1 = ky0 + 114
+    w, h = 1080, ky1 + 30
+
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(16, bold=True)
+    f_sub = _load_font(18)
+    f_cat = _load_font(12, bold=True)
+    f_lbl = _load_font(18, bold=True)
+    f_sym = _load_font(13)
+    f_px = _load_font(18, bold=True)
+    f_chg = _load_font(16, bold=True)
+    f_kpi_lbl = _load_font(16)
+    f_kpi_val = _load_font(25, bold=True)
+    f_kpi_sub = _load_font(14)
+    f_time = _load_font(13)
+
+    draw.text((40, 28), "Глобальное сырьё и металлы", font=f_title, fill=_INK)
+    cnt_txt = f"{n_rows} котир."
+    pw = draw.textlength(cnt_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(255, 251, 235, 255))
+    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=(180, 83, 9, 255))
+    if updated_label:
+        uw = draw.textlength(updated_label, font=f_time)
+        draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
+
+    draw.text((40, 76), "Ориентиры для фьючерсов FORTS (GD, SV, PT, PD, BR, NG)", font=f_sub, fill=_MUTED)
+
+    _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
+    d = ImageDraw.Draw(img)
+
+    if not rows:
+        msg = "Глобальные котировки обновляются — повторите через минуту"
+        mw = d.textlength(msg, font=f_sub)
+        d.text(((w - mw) / 2, (cy0 + cy1) / 2 - 10), msg, font=f_sub, fill=_MUTED)
+    else:
+        max_abs = max([1.0, *(abs(float(getattr(q, "change_pct", 0.0) or 0.0)) for q in rows)])
+        x_zero = 735
+        half_w = 100
+        for i, q in enumerate(rows):
+            sym = str(getattr(q, "symbol", ""))
+            lbl = str(getattr(q, "label_ru", sym))
+            px = float(getattr(q, "price", 0.0))
+            chg = getattr(q, "change_pct", None)
+            chg_f = float(chg) if chg is not None else 0.0
+            ry = cy0 + 14 + i * row_h
+            ry_mid = ry + row_h // 2
+            if i > 0:
+                d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
+
+            is_en = sym in energy_syms
+            c_lbl, c_bg, c_fg = ("Энергия", (239, 246, 255, 255), (29, 78, 216, 255)) if is_en else ("Металл", (255, 251, 235, 255), (180, 83, 9, 255))
+            d.rounded_rectangle([68, ry_mid - 13, 152, ry_mid + 13], radius=8, fill=c_bg)
+            clw = d.textlength(c_lbl, font=f_cat)
+            d.text((68 + (84 - clw) / 2, ry_mid - 7), c_lbl, font=f_cat, fill=c_fg)
+
+            d.text((168, ry_mid - 18), _clamp_text(d, lbl, f_lbl, 290), font=f_lbl, fill=_INK)
+            d.text((168, ry_mid + 6), sym, font=f_sym, fill=_SUBTLE)
+
+            px_txt = f"{px:,.2f}".replace(",", " ")
+            pxw = d.textlength(px_txt, font=f_px)
+            d.text((600 - pxw, ry_mid - 10), px_txt, font=f_px, fill=(51, 65, 85, 255))
+
+            d.line([(x_zero, ry_mid - 13), (x_zero, ry_mid + 13)], fill=(203, 213, 225, 255), width=1)
+            if chg is not None and abs(chg_f) >= 0.01:
+                bw = max(6, int((abs(chg_f) / max_abs) * half_w))
+                if chg_f > 0:
+                    d.rounded_rectangle([x_zero + 2, ry_mid - 7, x_zero + 2 + bw, ry_mid + 7], radius=4, fill=(16, 185, 129, 255))
+                else:
+                    d.rounded_rectangle([x_zero - 2 - bw, ry_mid - 7, x_zero - 2, ry_mid + 7], radius=4, fill=(239, 68, 68, 255))
+
+            r_txt = f"{chg_f:+.2f}%" if chg is not None else "—"
+            r_bg = (236, 253, 245, 255) if (chg is not None and chg_f >= 0.05) else ((254, 242, 242, 255) if (chg is not None and chg_f <= -0.05) else (241, 245, 249, 255))
+            r_fg = (*_GREEN_DARK, 255) if (chg is not None and chg_f >= 0.05) else ((*_RED_DARK, 255) if (chg is not None and chg_f <= -0.05) else _MUTED)
+            rw = d.textlength(r_txt, font=f_chg)
+            rx1 = 1012
+            rx0 = rx1 - max(106, int(rw) + 26)
+            d.rounded_rectangle([rx0, ry_mid - 16, rx1, ry_mid + 16], radius=10, fill=r_bg)
+            d.text((rx0 + (rx1 - rx0 - rw) / 2, ry_mid - 8), r_txt, font=f_chg, fill=r_fg)
+
+    gc_q = by_sym.get("GC=F")
+    si_q = by_sym.get("SI=F")
+    if gc_q is not None and si_q is not None and float(gc_q.price) > 0 and float(si_q.price) > 0:
+        ratio = float(gc_q.price) / float(si_q.price)
+        au_val = f"{ratio:.1f}×"
+        au_sub = "серебро дёшево к золоту" if ratio >= 80.0 else ("серебро дорого к золоту" if ratio <= 65.0 else "историческая норма")
+        au_col = (180, 83, 9, 255)
+    else:
+        au_val, au_sub, au_col = "—", "ожидание GC=F и SI=F", _MUTED
+
+    if brent_rub is not None and brent_rub > 0:
+        br_val = f"{brent_rub:,.0f} ₽".replace(",", " ")
+        br_sub = "Ориентир бюджета РФ ~6 700 ₽/барр."
+        br_col = (*_GREEN_DARK, 255) if brent_rub >= 6700 else (29, 78, 216, 255)
+    else:
+        br_val, br_sub, br_col = "—", "ожидание Si и BZ=F", _MUTED
+
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    kpis = (
+        ("Коэффициент Au / Ag", au_val, au_sub, au_col),
+        ("Бочка Brent в рублях", br_val, br_sub, br_col),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)
+
+
+def render_portfolio_radar_png(
+    *,
+    profile: object,
+    alerts: Sequence[object],
+    journal: Sequence[object],
+    moex_prices: Mapping[str, Mapping[str, float]],
+    updated_label: str = "",
+) -> bytes:
+    """Render clean light fintech unified /portfolio risk radar PNG."""
+    from collections import Counter
+    from PIL import Image, ImageDraw
+    from tinvest_signal_engine.domain.chart_models import SECTOR_MAP
+    from tinvest_signal_engine.domain.trade_journal import (
+        compute_journal_stats,
+        detect_anti_tilt_warning,
+    )
+    from tinvest_signal_engine.domain.trader_profile import _lookup_price
+
+    all_pos = tuple(getattr(profile, "positions", ()) or ())
+    shown_pos = all_pos[:6]
+    wl = tuple(getattr(profile, "watchlist", ()) or ())
+    risk_rub = getattr(profile, "risk_rub", None)
+
+    stats = compute_journal_stats(journal, days=30)
+    j_cnt = int(stats.get("count") or 0)
+    j_wr = float(stats.get("win_rate") or 0.0)
+    j_tot = float(stats.get("total_pct") or 0.0)
+
+    warn_txt = ""
+    warn_is_tilt = False
+    tilt = detect_anti_tilt_warning(journal)
+    if tilt:
+        warn_txt = tilt.lstrip("🧘 \t").strip()
+        warn_is_tilt = True
+    elif len(all_pos) >= 2:
+        sec_cnt: Counter[str] = Counter()
+        for p in all_pos:
+            sec_cnt[SECTOR_MAP.get(str(p.ticker).upper(), "Фьючерсы/Прочее")] += 1
+        top_sec, top_n = sec_cnt.most_common(1)[0]
+        share = top_n / len(all_pos)
+        if share > 0.5:
+            warn_txt = f"Концентрация риска: {int(round(share * 100))}% позиций в секторе «{top_sec}» ({top_n}/{len(all_pos)}) — проверьте /stress"
+
+    row_h = 62
+    cy0 = 242
+    cy1 = max(370, cy0 + 56 + max(1, len(shown_pos)) * row_h + 16)
+    wy0 = cy1 + 18
+    wy1 = wy0 + 76
+    w = 1080
+    h = (wy1 + 30) if warn_txt else (cy1 + 30)
+
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(36, bold=True)
+    f_pill = _load_font(15, bold=True)
+    f_sub = _load_font(18)
+    f_sec = _load_font(18, bold=True)
+    f_kpi_lbl = _load_font(15)
+    f_kpi_val = _load_font(25, bold=True)
+    f_kpi_sub = _load_font(13)
+    f_dir = _load_font(13, bold=True)
+    f_tkr = _load_font(19, bold=True)
+    f_meta = _load_font(14)
+    f_val = _load_font(16, bold=True)
+    f_warn = _load_font(16, bold=True)
+    f_time = _load_font(13)
+
+    draw.text((40, 28), "Портфель и риск-радар", font=f_title, fill=_INK)
+    r_pill = f"Риск {int(round(float(risk_rub))):,} ₽".replace(",", " ") if risk_rub is not None else "Риск не задан"
+    rp_bg = (239, 246, 255, 255) if risk_rub is not None else (241, 245, 249, 255)
+    rp_fg = (29, 78, 216, 255) if risk_rub is not None else _MUTED
+    pw = draw.textlength(r_pill, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=rp_bg)
+    draw.text((px0 + 14, 40), r_pill, font=f_pill, fill=rp_fg)
+    if updated_label:
+        uw = draw.textlength(updated_label, font=f_time)
+        draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
+
+    draw.text((40, 76), "Лимит риска, открытые позиции, концентрация и дневник", font=f_sub, fill=_MUTED)
+
+    # Top 3 KPI Mini-Cards (y=114..224)
+    ky0, ky1 = 114, 224
+    gap = 18
+    kw = (w - 80 - gap * 2) // 3
+    j_val = f"{j_tot:+.2f}%" if j_cnt > 0 else "0 сд."
+    j_sub = f"{j_cnt} сд. · WR {j_wr:.0f}%" if j_cnt > 0 else "Закрывайте через /pos close"
+    j_col = ((*_GREEN_DARK, 255) if j_tot >= 0 else (*_RED_DARK, 255)) if j_cnt > 0 else _MUTED
+    kpis = (
+        ("Открытых позиций", f"{len(all_pos)}", f"Избранное: {len(wl)} тик.", _INK),
+        ("Активных алертов", f"{len(alerts)}", "Ценовые уровни /alert", (29, 78, 216, 255)),
+        ("Дневник (30 дн.)", j_val, j_sub, j_col),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=20)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 22, ky0 + 16), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 22, ky0 + 43), _clamp_text(d, kval, f_kpi_val, kw - 44), font=f_kpi_val, fill=vcol)
+        d.text((kx + 22, ky0 + 82), _clamp_text(d, ksub, f_kpi_sub, kw - 44), font=f_kpi_sub, fill=_SUBTLE)
+
+    # Middle Positions Card (cy0..cy1)
+    _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
+    d = ImageDraw.Draw(img)
+    d.text((72, cy0 + 20), "Открытые позиции (/pos)", font=f_sec, fill=_INK)
+    cnt_l = f"{len(all_pos)} шт."
+    clw = d.textlength(cnt_l, font=f_kpi_sub)
+    d.text((1008 - clw, cy0 + 24), cnt_l, font=f_kpi_sub, fill=_SUBTLE)
+
+    if not shown_pos:
+        empty_msg = "Открытых позиций нет — добавьте /pos long SBER 270.5"
+        mw = d.textlength(empty_msg, font=f_sub)
+        d.text(((w - mw) / 2, cy0 + (cy1 - cy0) // 2 + 4), empty_msg, font=f_sub, fill=_MUTED)
+    else:
+        for i, p in enumerate(shown_pos):
+            ry = cy0 + 56 + i * row_h
+            ry_mid = ry + row_h // 2
+            if i > 0:
+                d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
+            side = str(getattr(p, "side", "long")).lower()
+            is_l = side == "long"
+            d_lbl = "ЛОНГ" if is_l else "ШОРТ"
+            d_bg = (236, 253, 245, 255) if is_l else (254, 242, 242, 255)
+            d_fg = (*_GREEN_DARK, 255) if is_l else (*_RED_DARK, 255)
+            d.rounded_rectangle([68, ry_mid - 15, 152, ry_mid + 15], radius=9, fill=d_bg)
+            dw = d.textlength(d_lbl, font=f_dir)
+            d.text((68 + (84 - dw) / 2, ry_mid - 8), d_lbl, font=f_dir, fill=d_fg)
+
+            tkr = str(getattr(p, "ticker", "")).upper()
+            sec_lbl = SECTOR_MAP.get(tkr, "Фьючерсы/Прочее")
+            epx = float(getattr(p, "entry_price", 0.0))
+            d.text((170, ry_mid - 20), tkr, font=f_tkr, fill=_INK)
+            tw = d.textlength(tkr, font=f_tkr)
+            d.text((170 + tw + 12, ry_mid - 15), sec_lbl, font=f_meta, fill=_SUBTLE)
+
+            last = _lookup_price(tkr, moex_prices)
+            route = f"Вход {epx:g} → {last:g}" if last else f"Вход {epx:g}"
+            d.text((170, ry_mid + 5), route, font=f_meta, fill=(71, 85, 105, 255))
+
+            if last is not None and epx > 0:
+                pnl = ((last - epx) / epx) * 100.0 * (1.0 if is_l else -1.0)
+                ptxt = f"{pnl:+.2f}%"
+                p_bg = (236, 253, 245, 255) if pnl >= 0 else (254, 242, 242, 255)
+                p_fg = (*_GREEN_DARK, 255) if pnl >= 0 else (*_RED_DARK, 255)
+            else:
+                ptxt, p_bg, p_fg = "—", (241, 245, 249, 255), _MUTED
+            ptw = d.textlength(ptxt, font=f_val)
+            bx1 = 1012
+            bx0 = bx1 - max(106, int(ptw) + 26)
+            d.rounded_rectangle([bx0, ry_mid - 16, bx1, ry_mid + 16], radius=10, fill=p_bg)
+            d.text((bx0 + (bx1 - bx0 - ptw) / 2, ry_mid - 8), ptxt, font=f_val, fill=p_fg)
+
+    if warn_txt:
+        _draw_shadow_card(img, (40, wy0, 1040, wy1), radius=20)
+        ov = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        od = ImageDraw.Draw(ov)
+        bg_c = (254, 242, 242, 220) if warn_is_tilt else (255, 251, 235, 225)
+        ac_c = (239, 68, 68, 255) if warn_is_tilt else (245, 158, 11, 255)
+        tx_c = (*_RED_DARK, 255) if warn_is_tilt else (180, 83, 9, 255)
+        od.rounded_rectangle([40, wy0, 1040, wy1], radius=20, fill=bg_c)
+        od.rounded_rectangle([40, wy0, 50, wy1], radius=6, fill=ac_c)
+        img.alpha_composite(ov)
+        d = ImageDraw.Draw(img)
+        d.text((74, wy0 + 28), _clamp_text(d, warn_txt, f_warn, 940), font=f_warn, fill=tx_c)
+
+    return _to_png_bytes(img)

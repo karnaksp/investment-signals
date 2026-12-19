@@ -3154,3 +3154,81 @@ def build_watchlist_board_card() -> tuple[bytes, str, dict[str, object] | None] 
         ("☰ Меню", "nav:menu"),
     ])
     return png, caption, kb
+
+
+def build_key_levels_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech PDH/PDL range-strip gauge PNG card (/levels)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_key_levels_png
+    from tinvest_signal_engine.domain.telegram_callbacks import build_compass_nav_keyboard
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    moex_levels = _load_dict(rc, "market:moex:levels")
+    if not moex_levels:
+        return None
+    profile = RedisTraderProfileStore(rc).load()
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_key_levels_png(moex_levels, priority_tickers=profile.watchlist, updated_label=now_msk)
+    caption = "📐 <b>Ключевые уровни дня · PDH / PDL</b> · MOEX и FORTS"
+    return png, caption, build_compass_nav_keyboard("levels")
+
+
+def build_metals_board_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech global commodities & Au/Ag PNG card (/metals)."""
+    from tinvest_signal_engine.adapters.visual_cards import render_metals_board_png
+    from tinvest_signal_engine.domain.fx_contour import compute_fx_contour_snapshot
+    from tinvest_signal_engine.domain.telegram_callbacks import build_compass_nav_keyboard
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    regime = RedisMarketRegimeStore(rc).load_regime()
+    quotes = regime.global_quotes if regime else ()
+    metal_symbols = {"GC=F", "SI=F", "PL=F", "PA=F", "HG=F", "BZ=F", "NG=F"}
+    if not any(q.symbol in metal_symbols for q in quotes):
+        return None
+    brent_rub: float | None = None
+    brent_q = next((q for q in quotes if q.symbol == "BZ=F" and q.price > 0), None)
+    if brent_q is not None:
+        si_px = compute_fx_contour_snapshot(_load_dict(rc, "market:moex:prices"), quotes).si_usdrub
+        if si_px is not None and si_px > 0:
+            brent_rub = brent_q.price * si_px
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_metals_board_png(quotes, brent_rub=brent_rub, updated_label=now_msk)
+    caption = "🥇 <b>Глобальное сырьё и металлы</b> · ориентиры FORTS"
+    return png, caption, build_compass_nav_keyboard("metals")
+
+
+def build_portfolio_radar_card() -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build light fintech unified /portfolio risk radar PNG card."""
+    from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
+    from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+    from tinvest_signal_engine.adapters.visual_cards import render_portfolio_radar_png
+    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+
+    rc = build_redis_client()
+    if rc is None:
+        return None
+    profile = RedisTraderProfileStore(rc).load()
+    alerts = RedisPriceAlertStore(rc).load()
+    journal = RedisTradeJournalStore(rc).load()
+    moex_prices = _load_dict(rc, "market:moex:prices")
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    png = render_portfolio_radar_png(
+        profile=profile,
+        alerts=alerts,
+        journal=journal,
+        moex_prices=moex_prices,
+        updated_label=now_msk,
+    )
+    caption = (
+        f"🧭 <b>Портфель и риск-радар</b> · позиций: {len(profile.positions)} · "
+        f"алертов: {len(alerts)}"
+    )
+    kb = build_visual_cross_nav_keyboard([
+        ("🧪 Стресс", "nav:stress"),
+        ("📒 Дневник", "nav:journal"),
+        ("★ Избранное", "nav:watch"),
+    ])
+    return png, caption, kb

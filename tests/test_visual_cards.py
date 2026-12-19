@@ -23,8 +23,10 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_futures_expiration_png,
     render_hourly_stats_png,
     render_kelly_card_png,
+    render_key_levels_png,
     render_margin_carry_png,
     render_market_pulse_png,
+    render_metals_board_png,
     render_moex_heatmap_png,
     render_moex_session_png,
     render_movers_chart_png,
@@ -32,6 +34,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_paper_portfolio_png,
     render_parity_chart_png,
     render_pivot_levels_png,
+    render_portfolio_radar_png,
     render_portfolio_stress_png,
     render_position_size_png,
     render_pretrade_checklist_png,
@@ -1048,4 +1051,56 @@ def test_render_watchlist_board_png() -> None:
     assert png.startswith(PNG_MAGIC) and len(png) > 8_000
 
     png_empty = render_watchlist_board_png([], moex_prices=prices, moex_levels=levels, updated_label="17:35 МСК")
+    assert png_empty.startswith(PNG_MAGIC) and len(png_empty) > 8_000
+
+
+def test_render_key_levels_png() -> None:
+    levels = {
+        "SBER_TQBR": {"last": 276.0, "pdl": 269.0, "pdh": 274.5},
+        "GAZP_TQBR": {"last": 127.0, "pdl": 129.0, "pdh": 132.5},
+        "MXH7_SPBFUT": {"last": 2810.0, "pdl": 2780.0, "pdh": 2840.0},
+    }
+    png = render_key_levels_png(levels, priority_tickers=["SBER"], updated_label="17:40 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+    assert render_key_levels_png({}, updated_label="17:40 МСК").startswith(PNG_MAGIC)
+
+
+def test_render_metals_board_png() -> None:
+    from types import SimpleNamespace
+
+    quotes = [
+        SimpleNamespace(symbol="GC=F", label_ru="Золото (Gold)", price=2650.4, change_pct=1.15),
+        SimpleNamespace(symbol="SI=F", label_ru="Серебро (Silver)", price=30.8, change_pct=-0.65),
+        SimpleNamespace(symbol="PL=F", label_ru="Платина", price=985.0, change_pct=0.25),
+        SimpleNamespace(symbol="PA=F", label_ru="Палладий", price=1012.0, change_pct=-1.4),
+        SimpleNamespace(symbol="HG=F", label_ru="Медь", price=4.15, change_pct=0.0),
+        SimpleNamespace(symbol="BZ=F", label_ru="Нефть Brent", price=73.2, change_pct=0.85),
+        SimpleNamespace(symbol="NG=F", label_ru="Газ Henry Hub", price=3.42, change_pct=-2.1),
+    ]
+    png = render_metals_board_png(quotes, brent_rub=7420.0, updated_label="17:40 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+    assert render_metals_board_png([], updated_label="17:40 МСК").startswith(PNG_MAGIC)
+
+
+def test_render_portfolio_radar_png() -> None:
+    from datetime import datetime, timezone
+    from tinvest_signal_engine.domain.price_alerts import PriceAlert
+    from tinvest_signal_engine.domain.trade_journal import build_closed_trade
+    from tinvest_signal_engine.domain.trader_profile import ManualPosition, TraderProfile
+
+    prof = TraderProfile(
+        watchlist=("SBER", "GDH7"),
+        risk_rub=15_000.0,
+        positions=(
+            ManualPosition("SBER", "long", 266.0, ""),
+            ManualPosition("VTBR", "long", 84.0, ""),
+            ManualPosition("YDEX", "short", 3200.0, ""),
+        ),
+    )
+    alerts = [PriceAlert("a1", "SBER", "above", 280.0, "c", None, "")]
+    journal = [build_closed_trade(ticker="SBER", side="long", entry_price=260.0, exit_price=268.0, opened_at="", closed_at=datetime.now(tz=timezone.utc))]
+    prices = {"SBER_TQBR": {"last": 270.3}, "VTBR_TQBR": {"last": 82.5}, "YDEX_TQBR": {"last": 3173.5}}
+    png = render_portfolio_radar_png(profile=prof, alerts=alerts, journal=journal, moex_prices=prices, updated_label="17:40 МСК")
+    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+    png_empty = render_portfolio_radar_png(profile=TraderProfile(), alerts=(), journal=(), moex_prices=prices, updated_label="17:40 МСК")
     assert png_empty.startswith(PNG_MAGIC) and len(png_empty) > 8_000

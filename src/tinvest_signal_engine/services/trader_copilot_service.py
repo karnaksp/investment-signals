@@ -782,8 +782,8 @@ def _handle_callback_query(
                 )
             return
         if target in {
-            "menu", "market", "metals", "rub", "levels", "calendar",
-            "movers", "glossary", "portfolio",
+            "menu", "market", "rub", "calendar",
+            "movers", "glossary",
             "digest",
         }:
             from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
@@ -794,9 +794,7 @@ def _handle_callback_query(
                 build_main_menu_keyboard()
                 if target == "menu"
                 else build_compass_nav_keyboard(target)
-                if target in {"market", "metals", "rub", "levels", "calendar"}
-                else build_secondary_menu_keyboard()
-                if target == "portfolio"
+                if target in {"market", "rub", "calendar"}
                 else build_visual_cross_nav_keyboard([
                     ("🫀 Пульс", "nav:pulse"),
                     ("🚀 Пробои", "nav:breakouts"),
@@ -813,6 +811,36 @@ def _handle_callback_query(
                     message_id=int(msg_id),
                     text=html_text,
                     reply_markup=kb,
+                )
+            return
+        if target in {"levels", "metals", "portfolio"}:
+            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+            from tinvest_signal_engine.services.visual_card_service import (
+                build_key_levels_card,
+                build_metals_board_card,
+                build_portfolio_radar_card,
+            )
+
+            answer_callback_query(client, token, cb_id)
+            t_card = (
+                build_key_levels_card()
+                if target == "levels"
+                else build_metals_board_card()
+                if target == "metals"
+                else build_portfolio_radar_card()
+            )
+            if t_card is not None:
+                t_png, t_cap, t_kb = t_card
+                send_photo_bytes(
+                    client, token, chat_id=chat_id, png_bytes=t_png, caption=t_cap,
+                    message_thread_id=thread_id, reply_markup=t_kb,
+                )
+            elif msg_id is not None:
+                fb_kb = build_secondary_menu_keyboard() if target == "portfolio" else build_compass_nav_keyboard(target)
+                edit_message_text(
+                    client, token, chat_id=chat_id, message_id=int(msg_id),
+                    text=_render_zero_token_command(f"/{target}", f"/{target}"),
+                    reply_markup=fb_kb,
                 )
             return
         if target == "watch":
@@ -2642,6 +2670,44 @@ def run_telegram_listener(
                                 "parse_mode": "HTML",
                                 "disable_web_page_preview": True,
                                 "reply_markup": build_secondary_menu_keyboard(),
+                                "reply_to_message_id": msg_id,
+                                **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                            },
+                        )
+                        continue
+
+                    if zero_token_cmd in {"/levels", "/metals", "/portfolio"}:
+                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+                        from tinvest_signal_engine.services.visual_card_service import (
+                            build_key_levels_card,
+                            build_metals_board_card,
+                            build_portfolio_radar_card,
+                        )
+
+                        lm_card = (
+                            build_key_levels_card()
+                            if zero_token_cmd == "/levels"
+                            else build_metals_board_card()
+                            if zero_token_cmd == "/metals"
+                            else build_portfolio_radar_card()
+                        )
+                        if lm_card is not None:
+                            lm_png, lm_cap, lm_kb = lm_card
+                            send_photo_bytes(
+                                client, token, chat_id=chat_id, png_bytes=lm_png, caption=lm_cap,
+                                reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=lm_kb,
+                            )
+                            continue
+                        fb_kb = build_secondary_menu_keyboard() if zero_token_cmd == "/portfolio" else build_compass_nav_keyboard(zero_token_cmd.lstrip("/"))
+                        send_command_reply(
+                            client,
+                            f"https://api.telegram.org/bot{token}/sendMessage",
+                            {
+                                "chat_id": chat_id,
+                                "text": _render_zero_token_command(zero_token_cmd, text),
+                                "parse_mode": "HTML",
+                                "disable_web_page_preview": True,
+                                "reply_markup": fb_kb,
                                 "reply_to_message_id": msg_id,
                                 **({"message_thread_id": thread_id} if thread_id is not None else {}),
                             },
