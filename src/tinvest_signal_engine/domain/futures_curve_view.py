@@ -8,6 +8,7 @@ import html
 import re
 from typing import Sequence
 
+from tinvest_signal_engine.domain.cbr_benchmark import DEFAULT_CBR_KEY_RATE_PCT
 from tinvest_signal_engine.domain.futures_expiration import (
     is_expired_quarterly_forts_contract,
     third_thursday,
@@ -140,15 +141,27 @@ def resolve_futures_curve(
     return None
 
 
+def format_carry_vs_cbr_ru(
+    implied_annual_carry_pct: float,
+    *,
+    key_rate_pct: float = DEFAULT_CBR_KEY_RATE_PCT,
+) -> str:
+    """Format FORTS implied annual carry spread vs CBR key rate in percentage points (п.п.)."""
+    diff = implied_annual_carry_pct - key_rate_pct
+    sign = "" if abs(diff) < 0.05 else ("+" if diff > 0 else "")
+    val = 0.0 if abs(diff) < 0.05 else diff
+    return f"к КС ЦБ {key_rate_pct:.1f}%: {sign}{val:.1f} п.п."
+
+
 def _interpret_curve(root: str, total_pct: float) -> tuple[str, str]:
     if total_pct > 0.35:
         structure = "Контанго"
         if root in _FX_ROOTS:
-            note = "В дальние сроки заложена ставка carry"
+            note = "В дальние сроки заложена ставка кэри"
         elif root in _EQUITY_ROOTS:
             note = "Фондирование выше дивидендных гэпов"
         else:
-            note = "Дальние поставки дороже спота (carry)"
+            note = "Дальние поставки дороже спота (кэри)"
     elif total_pct < -0.35:
         structure = "Бэквордация"
         if root in _FX_ROOTS:
@@ -259,7 +272,7 @@ def format_futures_curves_overview_html(curves: Sequence[FuturesCurveData]) -> s
             f"{icon} <b>{html.escape(c.root)}</b> ({html.escape(c.title_ru.split('(')[0].strip())}): "
             f"{c.points[0].contract}→{c.points[-1].contract} · "
             f"<code>{_fmt_pct_2(c.total_curve_pct)}</code> · "
-            f"carry <code>{_fmt_pct_1(c.implied_annual_carry_pct)}</code>/г."
+            f"кэри <code>{_fmt_pct_1(c.implied_annual_carry_pct)}</code>/г."
         )
     lines.append("")
     lines.append("<i>График кривой:</i> <code>/curve CR</code> · <code>/curve SI</code> · <code>/curve MX</code> · <code>/curve BM</code>")

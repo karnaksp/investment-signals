@@ -381,7 +381,7 @@ def build_journal_equity_card(days: int = 30) -> tuple[bytes, str, dict[str, obj
         unit="%",
         summary_stats=(
             ("Сделок", str(stats["count"])),
-            ("Win Rate", f"{float(stats['win_rate']):.0f}%"),  # type: ignore[arg-type]
+            ("Точность", f"{float(stats['win_rate']):.0f}%"),  # type: ignore[arg-type]
             ("Итог", _fmt_cap_pct(float(stats["total_pct"]))),  # type: ignore[arg-type]
             ("PF", f"{float(stats['profit_factor']):.2f}"),  # type: ignore[arg-type]
         ),
@@ -2502,6 +2502,7 @@ def build_futures_curve_card(root: str) -> tuple[bytes, str, dict[str, object] |
     from tinvest_signal_engine.adapters.visual_cards import render_futures_curve_png
     from tinvest_signal_engine.domain.futures_curve_view import (
         build_futures_curves,
+        format_carry_vs_cbr_ru,
         normalize_curve_root,
         resolve_futures_curve,
     )
@@ -2529,7 +2530,7 @@ def build_futures_curve_card(root: str) -> tuple[bytes, str, dict[str, object] |
     caption = (
         f"<b>Кривая {match.title_ru}</b> · {match.structure_label_ru} · "
         f"{match.points[0].contract}→{match.points[-1].contract}: {_fmt_cap_pct(match.total_curve_pct)} · "
-        f"carry {_fmt_cap_pct_1(match.implied_annual_carry_pct)}/год"
+        f"кэри {_fmt_cap_pct_1(match.implied_annual_carry_pct)}/год ({format_carry_vs_cbr_ru(match.implied_annual_carry_pct)})"
     )
     return png, caption, kb
 
@@ -3596,7 +3597,7 @@ def build_trade_journal_card(
     png = render_trade_journal_png(trades, days=d_lim, anti_tilt_warning=warn, updated_label=now_msk)
     wr = float(stats.get("win_rate") or 0.0)
     tot = float(stats.get("total_pct") or 0.0)
-    caption = f"📒 <b>Дневник сделок ({d_lim} дн.)</b> · сделок: <code>{cnt}</code> · WR: <code>{wr:.0f}%</code> · итог: <b>{_fmt_cap_pct(tot)}</b>"
+    caption = f"📒 <b>Дневник сделок ({d_lim} дн.)</b> · сделок: <code>{cnt}</code> · в плюс: <code>{wr:.0f}%</code> · итог: <b>{_fmt_cap_pct(tot)}</b>"
     kb = build_visual_cross_nav_keyboard([
         ("💼 Портфель", "nav:portfolio"),
         ("🧪 Стресс", "nav:stress"),

@@ -2455,6 +2455,8 @@ def render_futures_curve_png(data) -> bytes:
             draw.text((x - ew / 2, 469), p.expiry_label, font=f_exp, fill=_SUBTLE)
 
     # Bottom 2 KPI cards
+    from tinvest_signal_engine.domain.futures_curve_view import format_carry_vs_cbr_ru
+
     gap = 18
     kw = (w - 80 - gap) // 2
     ky0, ky1 = 536, 650
@@ -2467,9 +2469,9 @@ def render_futures_curve_png(data) -> bytes:
             mode_col,
         ),
         (
-            "Вменённая ставка carry",
+            "Вменённая ставка кэри",
             f"{_fmt_pct_1(data.implied_annual_carry_pct)} годовых",
-            data.interpretation_ru,
+            f"{format_carry_vs_cbr_ru(float(data.implied_annual_carry_pct))} · {data.interpretation_ru}",
             _INK,
         ),
     )
@@ -8326,7 +8328,7 @@ def render_futures_curves_overview_png(
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
 
-    draw.text((40, 76), "Структура сроков (контанго / бэквордация) и годовой carry", font=f_sub, fill=_MUTED)
+    draw.text((40, 76), "Структура сроков (контанго / бэквордация) и годовое кэри", font=f_sub, fill=_MUTED)
 
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
     d = ImageDraw.Draw(img)
@@ -8415,7 +8417,7 @@ def render_futures_curves_overview_png(
     if n_flat > 0:
         regime_summary += f" / {n_flat} флэт"
     kpis = (
-        ("Макс. carry (годовых)", l_val, l_sub, l_col),
+        ("Макс. кэри (годовых)", l_val, l_sub, l_col),
         ("Режим кривых FORTS", regime_summary, "Нажмите на тикер ниже для графика кривой", (29, 78, 216, 255)),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
