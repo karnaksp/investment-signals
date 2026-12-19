@@ -1,0 +1,88 @@
+"""Unit tests for Stage 3 mobile PNG visual card renderers and domain models."""
+
+from __future__ import annotations
+
+from tinvest_signal_engine.adapters.visual_cards import (
+    render_equity_curve_png,
+    render_market_pulse_png,
+    render_moex_heatmap_png,
+    render_ticker_chart_png,
+)
+from tinvest_signal_engine.domain.chart_models import (
+    EquityCurveData,
+    IntradayChartSeries,
+    IntradayPoint,
+    build_sector_heatmap,
+    compute_market_pulse_data,
+)
+
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+
+
+def test_render_ticker_chart_png_with_data_and_empty_fallback() -> None:
+    pts = tuple(
+        IntradayPoint(label=f"10:{i*5:02d}", price=300.0 + i * 0.4, vwap=300.0 + i * 0.2)
+        for i in range(12)
+    )
+    series = IntradayChartSeries(
+        ticker="SBER",
+        instrument_id="SBER_TQBR",
+        points=pts,
+        last_price=304.4,
+        change_pct=1.47,
+        pdh=305.0,
+        pdl=298.5,
+        spread_bps=2.1,
+        session_label="MAIN",
+        position_side="long",
+        position_entry=301.0,
+        position_pnl_pct=1.13,
+    )
+    png = render_ticker_chart_png(series)
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
+
+    empty_png = render_ticker_chart_png(
+        IntradayChartSeries(ticker="GAZP", instrument_id="GAZP_TQBR", points=(), last_price=135.0)
+    )
+    assert empty_png.startswith(PNG_MAGIC)
+
+
+def test_build_and_render_moex_heatmap_and_pulse_and_equity() -> None:
+    prices = {
+        "SBER_TQBR": {"last": 302.0, "change_pct": 1.6},
+        "VTBR_TQBR": {"last": 82.0, "change_pct": -0.9},
+        "GAZP_TQBR": {"last": 135.0, "change_pct": 0.4},
+        "LKOH_TQBR": {"last": 6950.0, "change_pct": -1.8},
+        "PLZL_TQBR": {"last": 14600.0, "change_pct": 2.4},
+        "GDH7_SPBFUT": {"last": 2780.0, "change_pct": 1.2},
+    }
+    hm = build_sector_heatmap(prices, session_label="MAIN")
+    assert hm.total_instruments == 6
+    assert hm.advancing == 4
+    assert hm.declining == 2
+    assert render_moex_heatmap_png(hm).startswith(PNG_MAGIC)
+
+    pulse = compute_market_pulse_data(
+        session_label="WEEKEND_THIN_SESSION",
+        imoex_change_pct=-2.1,
+        breadth_ratio=0.12,
+        brent_change_pct=-1.5,
+        gold_change_pct=0.8,
+        news_sentiments=("NEGATIVE", "NEGATIVE", "POSITIVE"),
+        top_headline="Тестовый заголовок",
+        updated_label="14:00 МСК",
+        is_weekend=True,
+    )
+    assert 0 <= pulse.score <= 35
+    assert render_market_pulse_png(pulse).startswith(PNG_MAGIC)
+
+    eq = EquityCurveData(
+        title="What-If: 300 000 ₽",
+        subtitle="14 дней",
+        labels=("1", "2", "3", "4"),
+        values=(300000, 305000, 302000, 314000),
+        summary_stats=(("Итог", "314 000 ₽"), ("Доход", "+4.7%")),
+        best_line="Лучший: NG +6.0%",
+    )
+    assert render_equity_curve_png(eq).startswith(PNG_MAGIC)

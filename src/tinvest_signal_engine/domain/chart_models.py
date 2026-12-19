@@ -1,0 +1,222 @@
+"""Pure domain models for mobile-first PNG charts, MOEX sector heatmap, and market mood pulse."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Mapping, Sequence
+
+
+SECTOR_MAP: dict[str, str] = {
+    "SBER": "Финансы", "SBERP": "Финансы", "VTBR": "Финансы", "T": "Финансы",
+    "TCSG": "Финансы", "MOEX": "Финансы", "CBOM": "Финансы", "BSPB": "Финансы",
+    "AFKS": "Финансы", "RENI": "Финансы", "SVCB": "Финансы",
+    "GAZP": "Нефтегаз", "LKOH": "Нефтегаз", "ROSN": "Нефтегаз", "NVTK": "Нефтегаз",
+    "TATN": "Нефтегаз", "TATNP": "Нефтегаз", "SNGS": "Нефтегаз", "SNGSP": "Нефтегаз",
+    "SIBN": "Нефтегаз", "TRNFP": "Нефтегаз", "BANE": "Нефтегаз", "RNFT": "Нефтегаз",
+    "GMKN": "Металлы", "PLZL": "Металлы", "ALRS": "Металлы", "CHMF": "Металлы",
+    "NLMK": "Металлы", "MAGN": "Металлы", "RUAL": "Металлы", "SELG": "Металлы",
+    "UGLD": "Металлы", "MTLR": "Металлы", "MTLRP": "Металлы", "ENPG": "Металлы",
+    "YDEX": "IT и ритейл", "OZON": "IT и ритейл", "MGNT": "IT и ритейл", "X5": "IT и ритейл",
+    "FIVE": "IT и ритейл", "VKCO": "IT и ритейл", "POSI": "IT и ритейл", "HEAD": "IT и ритейл",
+    "AFLT": "IT и ритейл", "MTSS": "IT и ритейл", "RTKM": "IT и ритейл", "RTKMP": "IT и ритейл",
+    "FLOT": "IT и ритейл", "PIKK": "IT и ритейл", "SMLT": "IT и ритейл", "IRAO": "IT и ритейл",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class IntradayPoint:
+    label: str
+    price: float
+    vwap: float = 0.0
+    high: float = 0.0
+    low: float = 0.0
+
+
+@dataclass(frozen=True, slots=True)
+class IntradayChartSeries:
+    ticker: str
+    instrument_id: str
+    points: tuple[IntradayPoint, ...]
+    last_price: float
+    change_pct: float = 0.0
+    pdh: float | None = None
+    pdl: float | None = None
+    prev_close: float | None = None
+    spread_bps: float | None = None
+    session_label: str = "MOEX"
+    position_side: str | None = None
+    position_entry: float | None = None
+    position_pnl_pct: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class HeatmapTile:
+    ticker: str
+    sector: str
+    price: float
+    change_pct: float
+
+
+@dataclass(frozen=True, slots=True)
+class SectorHeatmapData:
+    sectors: tuple[tuple[str, tuple[HeatmapTile, ...]], ...]
+    total_instruments: int
+    advancing: int
+    declining: int
+    top_gainers: tuple[HeatmapTile, ...]
+    top_losers: tuple[HeatmapTile, ...]
+    session_label: str = "MOEX"
+
+
+@dataclass(frozen=True, slots=True)
+class MarketPulseCardData:
+    score: int  # 0..100
+    mood_label: str
+    persona_title: str
+    discipline_tip: str
+    session_label: str
+    imoex_change_pct: float | None = None
+    rub_change_pct: float | None = None
+    breadth_pct: float | None = None
+    brent_change_pct: float | None = None
+    gold_change_pct: float | None = None
+    news_positive: int = 0
+    news_negative: int = 0
+    top_headline: str = ""
+    updated_label: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class EquityCurveData:
+    title: str
+    subtitle: str
+    labels: tuple[str, ...]
+    values: tuple[float, ...]
+    unit: str = "₽"
+    summary_stats: tuple[tuple[str, str], ...] = ()
+    best_line: str = ""
+    worst_line: str = ""
+
+
+def build_sector_heatmap(
+    moex_prices: Mapping[str, Mapping[str, float]],
+    *,
+    session_label: str = "MOEX",
+    max_per_sector: int = 8,
+) -> SectorHeatmapData:
+    """Group live market:moex:prices into balanced sectors for mobile PNG rendering."""
+    grouped: dict[str, list[HeatmapTile]] = {
+        "Финансы": [],
+        "Нефтегаз": [],
+        "Металлы": [],
+        "IT и ритейл": [],
+        "Фьючерсы": [],
+    }
+    all_tiles: list[HeatmapTile] = []
+    seen_base: set[str] = set()
+
+    for inst, rec in sorted(moex_prices.items()):
+        last = float(rec.get("last") or 0.0)
+        if last <= 0:
+            continue
+        chg = float(rec.get("change_pct") or 0.0)
+        parts = inst.upper().split("_")
+        ticker = parts[0]
+        cls = parts[1] if len(parts) > 1 else ""
+        if ticker in seen_base:
+            continue
+        seen_base.add(ticker)
+        if cls == "SPBFUT":
+            sector = "Фьючерсы"
+        else:
+            sector = SECTOR_MAP.get(ticker, "IT и ритейл")
+        tile = HeatmapTile(ticker=ticker, sector=sector, price=last, change_pct=chg)
+        grouped[sector].append(tile)
+        all_tiles.append(tile)
+
+    sectors_out: list[tuple[str, tuple[HeatmapTile, ...]]] = []
+    for name in ("Финансы", "Нефтегаз", "Металлы", "IT и ритейл", "Фьючерсы"):
+        tiles = sorted(grouped[name], key=lambda t: abs(t.change_pct), reverse=True)[:max_per_sector]
+        if tiles:
+            sectors_out.append((name, tuple(tiles)))
+
+    adv = sum(1 for t in all_tiles if t.change_pct > 0.05)
+    dec = sum(1 for t in all_tiles if t.change_pct < -0.05)
+    gainers = tuple(sorted(all_tiles, key=lambda t: t.change_pct, reverse=True)[:3])
+    losers = tuple(sorted(all_tiles, key=lambda t: t.change_pct)[:3])
+    return SectorHeatmapData(
+        sectors=tuple(sectors_out),
+        total_instruments=len(all_tiles),
+        advancing=adv,
+        declining=dec,
+        top_gainers=gainers,
+        top_losers=losers,
+        session_label=session_label,
+    )
+
+
+def compute_market_pulse_data(
+    *,
+    session_label: str,
+    imoex_change_pct: float | None = None,
+    rub_change_pct: float | None = None,
+    breadth_ratio: float | None = None,
+    brent_change_pct: float | None = None,
+    gold_change_pct: float | None = None,
+    news_sentiments: Sequence[str] = (),
+    top_headline: str = "",
+    updated_label: str = "",
+    is_weekend: bool = False,
+) -> MarketPulseCardData:
+    """Deterministic 0..100 MOEX Market Mood Index with playful persona and discipline tip."""
+    score = 50.0
+    if imoex_change_pct is not None:
+        score += max(-22.0, min(22.0, imoex_change_pct * 8.0))
+    if breadth_ratio is not None:
+        score += (max(0.0, min(1.0, breadth_ratio)) - 0.5) * 32.0
+    if brent_change_pct is not None:
+        score += max(-6.0, min(6.0, brent_change_pct * 1.5))
+    if gold_change_pct is not None and gold_change_pct > 1.5:
+        score -= 2.0
+    pos_n = sum(1 for s in news_sentiments if s == "POSITIVE")
+    neg_n = sum(1 for s in news_sentiments if s == "NEGATIVE")
+    if pos_n + neg_n > 0:
+        score += ((pos_n - neg_n) / (pos_n + neg_n)) * 10.0
+
+    final = max(0, min(100, int(round(score))))
+    if final <= 22:
+        mood, persona = "Крайний страх", "Охота за стопами и паника"
+        tip = "Не ловите падающие ножи — снижайте лот и ждите подтверждения."
+    elif final <= 40:
+        mood, persona = "Осторожность", "Продавцы давят на рынок"
+        tip = "Приоритет — короткие цели, жёсткий стоп и проверка PDL."
+    elif final <= 58:
+        mood, persona = "Баланс", "Сонный боковик и ложные выносы"
+        tip = "Лучше работать от границ диапазона, не догонять пробои."
+    elif final <= 78:
+        mood, persona = "Оптимизм", "Уверенный покупательский импульс"
+        tip = "Следите за перегревом у PDH и фиксируйте часть на +1R."
+    else:
+        mood, persona = "Эйфория", "Жадность и разгон на эмоциях"
+        tip = "Остерегайтесь ловушек наверху — переносите стоп в безубыток."
+
+    if is_weekend:
+        persona = f"Выходной тонкий рынок · {persona.lower()}"
+        tip = "Планки ±3% и узкий стакан: избегайте рыночных заявок крупным лотом."
+
+    return MarketPulseCardData(
+        score=final,
+        mood_label=mood,
+        persona_title=persona,
+        discipline_tip=tip,
+        session_label=session_label,
+        imoex_change_pct=imoex_change_pct,
+        rub_change_pct=rub_change_pct,
+        breadth_pct=round(breadth_ratio * 100.0, 0) if breadth_ratio is not None else None,
+        brent_change_pct=brent_change_pct,
+        gold_change_pct=gold_change_pct,
+        news_positive=pos_n,
+        news_negative=neg_n,
+        top_headline=top_headline[:96],
+        updated_label=updated_label,
+    )

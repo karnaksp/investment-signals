@@ -250,6 +250,71 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
             }
         return levels
 
+    def fetch_intraday_series(
+        self,
+        ticker: str,
+        *,
+        hours: int = 8,
+        bucket_minutes: int = 5,
+        at: datetime | None = None,
+    ) -> tuple[str, list[dict[str, Any]]]:
+        """Fetch bucketed intraday price + proxy VWAP points for a ticker from market_reference_ticks."""
+        import re as _re
+
+        clean = _re.sub(r"[^A-Z0-9._-]", "", (ticker or "").upper().split("_")[0])[:16]
+        if not clean:
+            return "", []
+        now = at or datetime.now(tz=timezone.utc)
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=timezone.utc)
+        lookback_h = max(hours, 72 if now.weekday() >= 5 else hours)
+        since = (now - timedelta(hours=lookback_h)).strftime("%Y-%m-%d %H:%M:%S")
+        bm = max(1, min(60, int(bucket_minutes)))
+        sql = f"""
+        SELECT
+            instrument_id,
+            toStartOfInterval(event_at, INTERVAL {bm} MINUTE) AS bucket_utc,
+            argMax(px, event_at) AS close_px,
+            max(px) AS high_px,
+            min(px) AS low_px,
+            avg(px) AS avg_px,
+            avg(spread_bps) AS spread_bps
+        FROM (
+            SELECT
+                instrument_id,
+                event_at,
+                if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+                   (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
+                   if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px,
+                if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+                   ((toFloat64(ask_price) - toFloat64(bid_price)) / ((toFloat64(bid_price) + toFloat64(ask_price)) / 2.0)) * 10000.0,
+                   NULL) AS spread_bps
+            FROM {self._database}.market_reference_ticks
+            WHERE event_at >= toDateTime('{since}')
+              AND (startsWith(instrument_id, '{clean}_') OR startsWith(instrument_id, '{clean}'))
+        )
+        WHERE px > 0
+        GROUP BY instrument_id, bucket_utc
+        ORDER BY instrument_id, bucket_utc
+        LIMIT 400
+        """
+        try:
+            rows = self._query_json(sql)
+        except Exception as exc:
+            logger.debug("ClickHouse intraday series failed for %s: %s", clean, exc)
+            return clean, []
+        if not rows:
+            return clean, []
+        # Prefer exact ticker match (e.g. SBER_TQBR over SBERP_TQBR)
+        best_inst = str(rows[0]["instrument_id"])
+        exact = [r for r in rows if str(r["instrument_id"]).upper().split("_")[0] == clean]
+        if exact:
+            best_inst = str(exact[0]["instrument_id"])
+            rows = [r for r in exact if str(r["instrument_id"]) == best_inst]
+        else:
+            rows = [r for r in rows if str(r["instrument_id"]) == best_inst]
+        return best_inst, rows[-80:]
+
 
 class NullMoexStatsAdapter(MoexIntradayStatsPort):
     def fetch_stats(self, *, at: datetime) -> dict[str, float | None]:

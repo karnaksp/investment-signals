@@ -320,12 +320,41 @@ def _handle_callback_query(
                     reply_markup=kb,
                 )
             return
+        if target in {"heatmap", "pulse"}:
+            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+            from tinvest_signal_engine.services.visual_card_service import (
+                build_heatmap_card,
+                build_market_pulse_card,
+            )
+
+            answer_callback_query(client, token, cb_id, text="Строю карточку…")
+            card = build_heatmap_card() if target == "heatmap" else build_market_pulse_card()
+            if card is not None:
+                png, caption, kb = card
+                send_photo_bytes(
+                    client, token, chat_id=chat_id, png_bytes=png, caption=caption,
+                    message_thread_id=thread_id, reply_markup=kb,
+                )
+            return
         answer_callback_query(client, token, cb_id, text=f"Раздел /{target} скоро откроется")
         return
 
     # 2. Signal quick-action buttons
     if action.kind == "sig":
         ticker = action.arg1 if action.action != "paper" else action.arg2
+        if action.action == "chart" and ticker:
+            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+            from tinvest_signal_engine.services.visual_card_service import build_ticker_chart_card
+
+            answer_callback_query(client, token, cb_id, text=f"Строю график {ticker}…")
+            card = build_ticker_chart_card(ticker)
+            if card is not None:
+                png, caption, kb = card
+                send_photo_bytes(
+                    client, token, chat_id=chat_id, png_bytes=png, caption=caption,
+                    reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=kb,
+                )
+            return
         if action.action == "watch" and ticker:
             rc = build_redis_client()
             if rc is None:
@@ -572,6 +601,62 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
+                    if zero_token_cmd in {"/chart", "/heatmap", "/pulse"}:
+                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+                        from tinvest_signal_engine.services.visual_card_service import (
+                            build_heatmap_card,
+                            build_market_pulse_card,
+                            build_ticker_chart_card,
+                        )
+
+                        card = None
+                        if zero_token_cmd == "/chart":
+                            arg_parts = text.split(maxsplit=1)
+                            chart_ticker = arg_parts[1].strip().upper() if len(arg_parts) > 1 else ""
+                            if not chart_ticker:
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": "Укажите тикер. Пример: <code>/chart SBER</code> или <code>/chart GDH7</code>",
+                                        "parse_mode": "HTML",
+                                        "reply_to_message_id": msg_id,
+                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                    },
+                                )
+                                continue
+                            card = build_ticker_chart_card(chart_ticker)
+                        elif zero_token_cmd == "/heatmap":
+                            card = build_heatmap_card()
+                        elif zero_token_cmd == "/pulse":
+                            card = build_market_pulse_card()
+
+                        if card is not None:
+                            png, caption, kb = card
+                            send_photo_bytes(
+                                client,
+                                token,
+                                chat_id=chat_id,
+                                png_bytes=png,
+                                caption=caption,
+                                reply_to_message_id=msg_id,
+                                message_thread_id=thread_id,
+                                reply_markup=kb,
+                            )
+                        else:
+                            send_command_reply(
+                                client,
+                                f"https://api.telegram.org/bot{token}/sendMessage",
+                                {
+                                    "chat_id": chat_id,
+                                    "text": "Данных для карточки пока недостаточно — попробуйте через минуту.",
+                                    "reply_to_message_id": msg_id,
+                                    **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                },
+                            )
+                        continue
+
                     if zero_token_cmd is not None:
                         reply_html = _render_zero_token_command(zero_token_cmd, text)
                         z_payload: dict[str, Any] = {

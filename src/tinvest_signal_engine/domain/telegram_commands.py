@@ -15,12 +15,19 @@ from tinvest_signal_engine.domain.market_regime import (
 
 
 ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
-    {"/menu", "/market", "/metals", "/rub", "/levels", "/calendar", "/watch", "/pos", "/risk", "/shadow", "/health"}
+    {
+        "/menu", "/market", "/metals", "/rub", "/levels", "/calendar",
+        "/chart", "/heatmap", "/pulse",
+        "/watch", "/pos", "/risk", "/shadow", "/health",
+    }
 )
 
 BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("menu", "Главное меню с кнопками"),
     ("market", "Компас рынка MOEX, глобальный фон и режим"),
+    ("chart", "График тикера с VWAP и PDH/PDL (/chart SBER)"),
+    ("heatmap", "Тепловая карта секторов MOEX"),
+    ("pulse", "Пульс рынка и индекс настроения (0-100)"),
     ("metals", "Паритет сырья и металлов: Global vs MOEX"),
     ("rub", "Валютный контур, рубль и календарь ЦБ"),
     ("levels", "Ключевые уровни PDH/PDL и текущие цены"),
@@ -159,6 +166,9 @@ def format_help_command_html(bot_username: str) -> str:
         "• <code>/metals</code> — сравнение цен на металлы и сырьё в мире и на MOEX (лаг в б.п.)\n"
         "• <code>/rub</code> — валютный контур, динамика Si/CR, USD/CNY и факторы рубля (налоговый период, день ЦБ)\n"
         "• <code>/levels</code> — текущие цены и уровни прошлого дня (PDH/PDL); ваши тикеры из <code>/watch</code> идут первыми\n"
+        "• <code>/chart SBER</code> — мобильный график с VWAP, PDH/PDL и вашей позицией\n"
+        "• <code>/heatmap</code> — тепловая карта секторов MOEX\n"
+        "• <code>/pulse</code> — индекс настроения рынка (0–100) и ключевые барометры\n"
         "• <code>/calendar</code> — календарь MOEX, ЦБ и макростатистики РФ на 7 дней\n\n"
         "<b>Портфель, избранное и риск</b>\n"
         "Данные хранятся локально в профиле и используются для пометок на сигналах и в разборах.\n"
