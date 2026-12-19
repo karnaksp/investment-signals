@@ -16,6 +16,20 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "orderbook_imbalance": "Дисбаланс стакана",
     "orderbook_imbalance_surge": "Резкий дисбаланс стакана",
     "microstructure_combo": "Комбо-сигнал микроструктуры",
+    "microstructure_combo_long": "Комбо микроструктуры (лонг)",
+    "microstructure_combo_short": "Комбо микроструктуры (шорт)",
+    "absorption_pinbar_short": "Пин-бар поглощения (шорт)",
+    "absorption_pinbar_long": "Пин-бар поглощения (лонг)",
+    "pdh_sweep_short": "Снятие максимума дня PDH (шорт)",
+    "pdh_sweep_long": "Пробой максимума дня PDH (лонг)",
+    "pdl_sweep_long": "Снятие минимума дня PDL (лонг)",
+    "pdl_sweep_short": "Пробой минимума дня PDL (шорт)",
+    "ib_sweep_short": "Снятие границы первого часа (шорт)",
+    "ib_sweep_long": "Снятие границы первого часа (лонг)",
+    "cross_metal_lead_lag_long": "Лаг металлов Global → MOEX (лонг)",
+    "cross_metal_lead_lag_short": "Лаг металлов Global → MOEX (шорт)",
+    "oi_squeeze_breakout_long": "Пробой со сжатием ОИ (лонг)",
+    "oi_squeeze_breakout_short": "Пробой со сжатием ОИ (шорт)",
     "confirmed_impulse_long": "Подтверждённый импульс вверх",
     "confirmed_impulse_short": "Подтверждённый импульс вниз",
     "bear_trap_long": "Медвежья ловушка (лонг)",
@@ -40,6 +54,16 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "market_session_break_start": "Начало клиринга",
     "market_session_break_end": "Окончание клиринга",
 }
+
+INFORMATIONAL_SIGNAL_TYPES: frozenset[str] = frozenset(
+    {
+        "market_session_open",
+        "market_session_close",
+        "market_session_break_start",
+        "market_session_break_end",
+        "daily_futures_position_report",
+    }
+)
 
 
 def signal_type_label_ru(signal_type: str) -> str:

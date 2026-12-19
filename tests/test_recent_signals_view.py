@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tinvest_signal_engine.domain.recent_signals_view import (
+    INFORMATIONAL_SIGNAL_TYPES,
     RecentDeliveredSignal,
     format_recent_signals_html,
     infer_signal_direction,
@@ -18,7 +19,11 @@ def test_signal_type_label_and_formatting() -> None:
     assert signal_type_label_ru("stop_sweep_above") == "Снятие стопов сверху"
     assert signal_type_label_ru("trade_rate_spike") == "Всплеск частоты сделок"
     assert signal_type_label_ru("obi_dynamics") == "Скачок дисбаланса стакана (OBI)"
-    assert signal_type_label_ru("microstructure_combo") == "Комбо-сигнал микроструктуры"
+    assert signal_type_label_ru("microstructure_combo_long") == "Комбо микроструктуры (лонг)"
+    assert signal_type_label_ru("pdh_sweep_short") == "Снятие максимума дня PDH (шорт)"
+    assert signal_type_label_ru("cross_metal_lead_lag_long") == "Лаг металлов Global → MOEX (лонг)"
+    assert "market_session_close" in INFORMATIONAL_SIGNAL_TYPES
+    assert "volume_spike" not in INFORMATIONAL_SIGNAL_TYPES
     assert signal_type_label_ru("custom_pattern") == "Custom pattern"
 
     empty = format_recent_signals_html(())

@@ -119,6 +119,46 @@ def apply_watch_command(profile: TraderProfile, args: str) -> tuple[TraderProfil
     )
 
 
+def format_watchlist_live_html(
+    profile: TraderProfile,
+    moex_prices: Mapping[str, Mapping[str, float]],
+    moex_levels: Mapping[str, Mapping[str, float]],
+) -> str:
+    """Rich live /watch board with price, %, 5m impulse, and PDH/PDL breakout badges."""
+    if not profile.watchlist:
+        return "<b>Избранное пусто.</b>\nДобавь: <code>/watch SBER PLZL GD BR NG</code>"
+    lines = [f"<b>★ Избранное ({len(profile.watchlist)})</b>"]
+    for t in profile.watchlist:
+        tu = t.upper().strip()
+        matched_key = next(
+            (k for k in (tu, f"{tu}_TQBR", f"{tu}_SPBFUT") if k in moex_prices),
+            next(
+                (k for k in sorted(moex_prices) if k.split("_")[0] == tu or (len(tu) == 2 and k.startswith(tu))),
+                "",
+            ),
+        )
+        p_rec = moex_prices.get(matched_key) if matched_key else None
+        if not p_rec or float(p_rec.get("last") or 0.0) <= 0:
+            lines.append(f"• <b>{html.escape(tu)}</b> — <i>ожидание котировки</i>")
+            continue
+        last = float(p_rec["last"])
+        chg = float(p_rec.get("change_pct") or 0.0)
+        chg5 = float(p_rec.get("change_5m_pct") or 0.0)
+        dot = "🟢" if chg >= 0.05 else ("🔴" if chg <= -0.05 else "⚪")
+        m5 = f" · 5м {chg5:+.2f}%" if abs(chg5) >= 0.05 else ""
+        lvl = moex_levels.get(matched_key) or {}
+        tag = ""
+        pdh = float(lvl.get("pdh") or 0.0)
+        pdl = float(lvl.get("pdl") or 0.0)
+        if pdh > 0 and last > pdh:
+            tag = " [выше PDH]"
+        elif pdl > 0 and last < pdl:
+            tag = " [ниже PDL]"
+        lines.append(f"{dot} <b>{html.escape(tu)}</b>: <code>{last:g}</code> (<b>{chg:+.2f}%</b>{m5}){tag}")
+    lines.append("\n<i>Изменить: <code>/watch SBER GD NG</code> · Очистить: <code>/watch clear</code></i>")
+    return "\n".join(lines)
+
+
 def apply_risk_command(profile: TraderProfile, args: str) -> tuple[TraderProfile, str]:
     raw = (args or "").strip().replace(" ", "").replace("₽", "")
     if not raw:
