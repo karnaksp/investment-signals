@@ -1632,3 +1632,142 @@ def render_hourly_stats_png(data) -> bytes:
         d.text((kx + 24, ky0 + 82), ksub, font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
+
+
+def render_weekday_stats_png(data) -> bytes:
+    """Render clean light fintech 1080x680 MOEX day-of-week signal performance PNG."""
+    from PIL import Image, ImageDraw
+
+    w, h = 1080, 680
+    img = Image.new("RGBA", (w, h), _BG)
+    draw = ImageDraw.Draw(img)
+
+    f_title = _load_font(38, bold=True)
+    f_pill = _load_font(18, bold=True)
+    f_sub = _load_font(19)
+    f_pct = _load_font(18, bold=True)
+    f_day = _load_font(19, bold=True)
+    f_cnt = _load_font(14)
+    f_ret = _load_font(14, bold=True)
+    f_kpi_lbl = _load_font(18)
+    f_kpi_val = _load_font(28, bold=True)
+    f_kpi_sub = _load_font(17)
+
+    draw.text((40, 32), "Сигналы по дням недели", font=f_title, fill=_INK)
+    badge_txt = data.updated_label or format_session_phase_ru(data.session_label)
+    pw = draw.textlength(badge_txt, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+
+    phase_ru = format_session_phase_ru(data.session_label)
+    sub_txt = f"Последние {data.days} дн. · {data.total_signals} оценок · {phase_ru}"
+    draw.text((40, 86), sub_txt, font=f_sub, fill=_MUTED)
+
+    cx0, cy0, cx1, cy1 = 40, 130, w - 40, 514
+    _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
+    draw = ImageDraw.Draw(img)
+
+    buckets = list(data.buckets)
+    if buckets:
+        plot_x0, plot_y0 = cx0 + 54, cy0 + 48
+        plot_x1, plot_y1 = cx1 - 44, cy1 - 88
+        plot_w = plot_x1 - plot_x0
+        plot_h = plot_y1 - plot_y0
+        max_wr = max((b.win_rate_pct for b in buckets if b.count > 0), default=60.0)
+        y_cap = min(100.0, max(72.0, max_wr + 14.0))
+
+        # Horizontal dashed 50% benchmark line
+        y_50 = plot_y1 - (50.0 / y_cap) * plot_h
+        for dx in range(int(plot_x0), int(plot_x1), 16):
+            draw.line([(dx, y_50), (min(dx + 8, plot_x1), y_50)], fill=(148, 163, 184, 210), width=2)
+        draw.text((cx0 + 16, y_50 - 9), "50%", font=f_cnt, fill=_SUBTLE)
+
+        # Baseline
+        draw.line([(plot_x0, plot_y1), (plot_x1, plot_y1)], fill=(226, 232, 240, 255), width=2)
+
+        n = len(buckets)
+        slot_w = plot_w / max(n, 1)
+        bar_w = min(76, max(44, int(slot_w * 0.56)))
+
+        for i, b in enumerate(buckets):
+            bx_mid = plot_x0 + i * slot_w + slot_w / 2
+            bx0 = int(bx_mid - bar_w / 2)
+            bx1 = int(bx_mid + bar_w / 2)
+
+            if b.count <= 0:
+                col = (226, 232, 240, 255)
+                tcol = _SUBTLE
+                by0 = plot_y1 - 8
+                pct_txt = "—"
+            else:
+                bh = max(10.0, (min(y_cap, max(0.0, b.win_rate_pct)) / y_cap) * plot_h)
+                by0 = int(plot_y1 - bh)
+                if b.win_rate_pct >= 55.0:
+                    col = (5, 150, 105, 255)
+                    tcol = (*_GREEN_DARK, 255)
+                elif b.win_rate_pct >= 45.0:
+                    col = (37, 99, 235, 255)
+                    tcol = (29, 78, 216, 255)
+                elif b.win_rate_pct >= 35.0:
+                    col = (217, 119, 6, 255)
+                    tcol = (180, 83, 9, 255)
+                else:
+                    col = (220, 38, 38, 255)
+                    tcol = (*_RED_DARK, 255)
+                pct_txt = f"{b.win_rate_pct:.0f}%"
+
+            draw.rounded_rectangle([bx0, by0, bx1, plot_y1], radius=10, fill=col)
+
+            # % label above bar
+            pw_t = draw.textlength(pct_txt, font=f_pct)
+            draw.text((bx_mid - pw_t / 2, max(cy0 + 16, by0 - 26)), pct_txt, font=f_pct, fill=tcol)
+
+            # Day label, count, and avg return below axis
+            day_col = (180, 83, 9, 255) if b.isodow in (6, 7) else _INK
+            dw = draw.textlength(b.label_ru, font=f_day)
+            draw.text((bx_mid - dw / 2, plot_y1 + 10), b.label_ru, font=f_day, fill=day_col)
+
+            n_txt = f"n={b.count}"
+            nw = draw.textlength(n_txt, font=f_cnt)
+            draw.text((bx_mid - nw / 2, plot_y1 + 36), n_txt, font=f_cnt, fill=_SUBTLE)
+
+            if b.count > 0:
+                ret_txt = f"{b.avg_return_pct:+.2f}%"
+                rcol = (*_GREEN_DARK, 255) if b.avg_return_pct > 0 else ((*_RED_DARK, 255) if b.avg_return_pct < 0 else _MUTED)
+            else:
+                ret_txt = "—"
+                rcol = _SUBTLE
+            rw = draw.textlength(ret_txt, font=f_ret)
+            draw.text((bx_mid - rw / 2, plot_y1 + 56), ret_txt, font=f_ret, fill=rcol)
+
+    # Bottom 2 KPI cards
+    gap = 18
+    kw = (w - 80 - gap) // 2
+    ky0, ky1 = 536, 650
+    best = data.best_day
+    worst = data.weakest_day
+    kpis = (
+        (
+            "Лучший день MOEX",
+            best.full_name_ru if best else "—",
+            f"{best.win_rate_pct:.0f}% в плюс · ср. {best.avg_return_pct:+.2f}% (n={best.count})" if best else "",
+            (*_GREEN_DARK, 255),
+        ),
+        (
+            "Слабый день (осторожно)",
+            worst.full_name_ru if worst else "—",
+            f"{worst.win_rate_pct:.0f}% в плюс · ср. {worst.avg_return_pct:+.2f}% (n={worst.count})" if worst else "",
+            (*_RED_DARK, 255),
+        ),
+    )
+    for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
+        kx = 40 + i * (kw + gap)
+        _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
+        d = ImageDraw.Draw(img)
+        d.text((kx + 24, ky0 + 18), klbl, font=f_kpi_lbl, fill=_MUTED)
+        d.text((kx + 24, ky0 + 46), kval, font=f_kpi_val, fill=vcol)
+        d.text((kx + 24, ky0 + 82), ksub, font=f_kpi_sub, fill=_SUBTLE)
+
+    return _to_png_bytes(img)

@@ -19,7 +19,7 @@ ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
         "/menu", "/market", "/metals", "/rub", "/levels", "/calendar",
         "/chart", "/compare", "/spread", "/topspreads", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/events", "/pulse", "/mood", "/basis", "/pairs", "/movers", "/vol", "/divergence",
         "/news", "/glossary", "/session", "/digest",
-        "/watch", "/pos", "/risk", "/riskcalc", "/kelly", "/compound", "/fee", "/avg", "/pnl", "/div", "/margin", "/check", "/stress", "/alert", "/note", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/hours", "/snap",
+        "/watch", "/pos", "/risk", "/riskcalc", "/rr", "/kelly", "/compound", "/fee", "/avg", "/pnl", "/div", "/margin", "/check", "/stress", "/alert", "/note", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/hours", "/weekdays", "/toptickers", "/exp", "/snap",
         "/paper", "/bet", "/rating", "/whatif", "/quiz",
         "/shadow", "/health",
     }
@@ -52,6 +52,9 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("signals", "Последние доставленные сигналы (/signals 5)"),
     ("stats", "Рейтинг результативности типов сигналов (/stats 7|14|30)"),
     ("hours", "Лучшие и шумные часы торговли MOEX по сигналам (/hours 14)"),
+    ("weekdays", "Карточка сигналов по дням недели (PNG)"),
+    ("toptickers", "Лучшие тикеры по отработке сигналов"),
+    ("exp", "Календарь экспирации фьючерсов FORTS"),
     ("snap", "Мгновенная сводка по тикеру: цена, PDH/PDL, новости, сигналы"),
     ("paper", "Виртуальный портфель 1 000 000 ₽ и рейтинг"),
     ("bet", "Прогноз-дуэль на 30 минут (/bet SBER)"),
@@ -72,6 +75,7 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("pos", "Открытые позиции и P&L (/pos long SBER 270)"),
     ("risk", "Риск на сделку в рублях (/risk 5000)"),
     ("riskcalc", "Калькулятор размера позиции и целей 1:2 / 1:3"),
+    ("rr", "Расчёт риск/прибыль (R:R) и безубыточный винрейт"),
     ("fee", "Калькулятор комиссий MOEX, безубытка и НДФЛ 13% (/fee SBER 100)"),
     ("avg", "Калькулятор средней цены позиции при усреднении"),
     ("pnl", "Калькулятор чистой прибыли сделки (комиссия + НДФЛ 13%)"),
@@ -238,11 +242,11 @@ def format_help_command_html(bot_username: str) -> str:
         "• <code>/news SBER</code> · <code>/calendar</code> · <code>/events</code> · <code>/glossary</code> — новости, календарь, словарь\n\n"
         "<b>Сигналы и статистика</b>\n"
         "• <code>/signals SBER 5</code> — последние торговые сигналы с результатом\n"
-        "• <code>/stats 7</code> · <code>/hours 14</code> · <code>/recap</code> · <code>/week</code> — рейтинг, лучшие часы, итоги дня и недели\n\n"
+        "• <code>/stats 7</code> · <code>/hours 14</code> · <code>/weekdays 14</code> · <code>/toptickers</code> · <code>/recap</code> · <code>/week</code> — статистика, часы, дни недели, тикеры, итоги\n\n"
         "<b>Портфель, риск и калькуляторы</b>\n"
         "• <code>/watch SBER GD NG</code> — избранное с живыми ценами (<code>clear</code> — очистить)\n"
         "• <code>/pos long SBER 270</code> · <code>/pos close SBER</code> — позиции и P&amp;L\n"
-        "• <code>/risk 10000</code> · <code>/riskcalc SBER 1.5%</code> · <code>/kelly</code> · <code>/compound</code> · <code>/fee</code> · <code>/avg</code> · <code>/pnl</code> · <code>/div</code> · <code>/margin</code>\n"
+        "• <code>/risk 10000</code> · <code>/riskcalc SBER 1.5%</code> · <code>/rr</code> · <code>/kelly</code> · <code>/compound</code> · <code>/fee</code> · <code>/avg</code> · <code>/pnl</code> · <code>/div</code> · <code>/margin</code> · <code>/exp</code>\n"
         "• <code>/check SBER long</code> · <code>/stress</code> · <code>/portfolio</code> — чек-лист, стресс-тест, сводка риска\n"
         "• <code>/alert SBER &gt; 305</code> · <code>/alert MXH7 pdh</code> — ценовые и уровневые алерты\n"
         "• <code>/journal</code> · <code>/note</code> — дневник сделок, анти-тильт и личные заметки\n\n"

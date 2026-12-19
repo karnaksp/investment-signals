@@ -16,6 +16,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_spread_chart_png,
     render_ticker_chart_png,
     render_top_spreads_png,
+    render_weekday_stats_png,
 )
 from datetime import datetime
 
@@ -24,6 +25,7 @@ from tinvest_signal_engine.domain.chart_models import (
     HourlyStatBucket,
     IntradayChartSeries,
     IntradayPoint,
+    WeekdayStatBucket,
     build_calendar_card_data,
     build_compare_chart_data,
     build_correlation_matrix,
@@ -34,6 +36,7 @@ from tinvest_signal_engine.domain.chart_models import (
     build_sector_performance,
     build_spread_chart_data,
     build_top_spreads_data,
+    build_weekday_stats_data,
     compute_market_pulse_data,
     format_pulse_basis,
     format_session_phase_ru,
@@ -326,3 +329,22 @@ def test_build_and_render_hourly_stats_png() -> None:
     png = render_hourly_stats_png(data)
     assert png.startswith(PNG_MAGIC) and len(png) > 5000
     assert build_hourly_stats_data([]) is None
+
+
+def test_build_and_render_weekday_stats_png() -> None:
+    buckets = [
+        WeekdayStatBucket(1, "Пн", "Понедельник", 16, 56.0, 0.02),
+        WeekdayStatBucket(2, "Вт", "Вторник", 35, 46.0, 0.27),
+        WeekdayStatBucket(3, "Ср", "Среда", 20, 60.0, 0.05),
+        WeekdayStatBucket(4, "Чт", "Четверг", 28, 32.0, -0.08),
+        WeekdayStatBucket(6, "Сб", "Суббота", 284, 30.0, -0.09),
+        WeekdayStatBucket(7, "Вс", "Воскресенье", 6, 17.0, -0.18),
+    ]
+    data = build_weekday_stats_data(buckets, days=14, session_label="MAIN_SESSION", updated_label="16:05 МСК")
+    assert data is not None and len(data.buckets) == 7
+    assert data.buckets[4].isodow == 5 and data.buckets[4].count == 0
+    assert data.best_day is not None and data.best_day.label_ru == "Ср"
+    assert data.weakest_day is not None and data.weakest_day.label_ru == "Вс"
+    png = render_weekday_stats_png(data)
+    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert build_weekday_stats_data([]) is None

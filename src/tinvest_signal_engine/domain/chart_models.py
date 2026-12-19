@@ -962,3 +962,87 @@ def build_hourly_stats_data(
         session_label=session_label,
         updated_label=updated_label,
     )
+
+
+WEEKDAY_LABELS_RU: dict[int, tuple[str, str]] = {
+    1: ("Пн", "Понедельник"),
+    2: ("Вт", "Вторник"),
+    3: ("Ср", "Среда"),
+    4: ("Чт", "Четверг"),
+    5: ("Пт", "Пятница"),
+    6: ("Сб", "Суббота"),
+    7: ("Вс", "Воскресенье"),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class WeekdayStatBucket:
+    isodow: int
+    label_ru: str
+    full_name_ru: str
+    count: int
+    win_rate_pct: float
+    avg_return_pct: float
+
+
+@dataclass(frozen=True, slots=True)
+class WeekdayStatsChartData:
+    buckets: tuple[WeekdayStatBucket, ...]
+    days: int
+    total_signals: int
+    best_day: WeekdayStatBucket | None
+    weakest_day: WeekdayStatBucket | None
+    session_label: str = "MOEX"
+    updated_label: str = ""
+
+
+def build_weekday_stats_data(
+    buckets: Sequence[WeekdayStatBucket],
+    *,
+    days: int = 14,
+    session_label: str = "MOEX",
+    updated_label: str = "",
+) -> WeekdayStatsChartData | None:
+    by_dow = {b.isodow: b for b in buckets if 1 <= b.isodow <= 7}
+    ordered: list[WeekdayStatBucket] = []
+    for dow in range(1, 8):
+        short_ru, full_ru = WEEKDAY_LABELS_RU[dow]
+        existing = by_dow.get(dow)
+        if existing is not None:
+            ordered.append(
+                WeekdayStatBucket(
+                    isodow=dow,
+                    label_ru=short_ru,
+                    full_name_ru=full_ru,
+                    count=existing.count,
+                    win_rate_pct=existing.win_rate_pct,
+                    avg_return_pct=existing.avg_return_pct,
+                )
+            )
+        else:
+            ordered.append(
+                WeekdayStatBucket(
+                    isodow=dow,
+                    label_ru=short_ru,
+                    full_name_ru=full_ru,
+                    count=0,
+                    win_rate_pct=0.0,
+                    avg_return_pct=0.0,
+                )
+            )
+    total_n = sum(b.count for b in ordered)
+    if total_n == 0:
+        return None
+    non_empty = [b for b in ordered if b.count > 0]
+    pool = [b for b in non_empty if b.count >= 5] or non_empty
+    best = max(pool, key=lambda b: (b.win_rate_pct, b.avg_return_pct))
+    weakest = min(pool, key=lambda b: (b.win_rate_pct, b.avg_return_pct))
+    return WeekdayStatsChartData(
+        buckets=tuple(ordered),
+        days=days,
+        total_signals=total_n,
+        best_day=best,
+        weakest_day=weakest,
+        session_label=session_label,
+        updated_label=updated_label,
+    )

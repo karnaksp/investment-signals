@@ -1414,3 +1414,163 @@ def build_hourly_stats_card(*, days: int = 14) -> tuple[bytes, str, dict[str, ob
     if data.noisiest_hour is not None:
         parts.append(f"Шумный: {data.noisiest_hour.hour_msk:02d}:00 ({data.noisiest_hour.win_rate_pct:.0f}%)")
     return png, " · ".join(parts), None
+
+
+def fetch_top_signal_tickers(
+    *,
+    days: int = 14,
+    min_signals: int = 3,
+) -> list[Any]:
+    """Fetch top MOEX tickers by evaluated directional signal win rate from Postgres."""
+    from tinvest_signal_engine.domain.recent_signals_view import INFORMATIONAL_SIGNAL_TYPES
+    from tinvest_signal_engine.domain.top_tickers_view import TickerSignalStatRow
+
+    win_days = max(1, min(90, int(days)))
+    rows: list[TickerSignalStatRow] = []
+    try:
+        from psycopg import connect
+        from tinvest_signal_engine.config import RuntimeSettings
+
+        settings = RuntimeSettings.from_env(service_name="delivery_worker")
+        conn = connect(
+            host=settings.postgres_host,
+            port=settings.postgres_port,
+            dbname=settings.postgres_database,
+            user=settings.postgres_username,
+            password=settings.postgres_password,
+            connect_timeout=4,
+        )
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT
+                      ms.ticker,
+                      count(DISTINCT ms.signal_id) AS n_signals,
+                      avg(CASE WHEN so_best.best_bps > 0 THEN 100.0 ELSE 0.0 END) AS win_pct,
+                      avg(so_best.best_bps) / 100.0 AS avg_ret_pct,
+                      max(so_best.best_bps) / 100.0 AS best_ret_pct
+                    FROM market_signals ms
+                    JOIN (
+                      SELECT signal_id, max(metric_value) AS best_bps
+                      FROM signal_outcomes
+                      WHERE status = 'ready'
+                        AND expectation_family = 'directional'
+                        AND metric_name = 'cost_adjusted_signed_return'
+                        AND metric_value IS NOT NULL
+                      GROUP BY signal_id
+                    ) so_best ON so_best.signal_id = ms.signal_id
+                    WHERE ms.detected_at >= now() - (%s * INTERVAL '1 day')
+                      AND NOT (ms.signal_type = ANY(%s))
+                      AND ms.ticker IS NOT NULL AND ms.ticker <> ''
+                    GROUP BY ms.ticker
+                    HAVING count(DISTINCT ms.signal_id) >= %s
+                    ORDER BY win_pct DESC, avg_ret_pct DESC, n_signals DESC
+                    LIMIT 20
+                    """,
+                    (win_days, sorted(INFORMATIONAL_SIGNAL_TYPES), max(1, int(min_signals))),
+                )
+                for ticker, n_sig, win_pct, avg_ret, best_ret in cur.fetchall():
+                    rows.append(
+                        TickerSignalStatRow(
+                            ticker=str(ticker),
+                            count=int(n_sig),
+                            win_rate_pct=float(win_pct or 0.0),
+                            avg_return_pct=float(avg_ret or 0.0),
+                            best_return_pct=float(best_ret or 0.0),
+                        )
+                    )
+        finally:
+            conn.close()
+    except Exception:
+        return []
+    return rows
+
+
+def build_weekday_stats_card(*, days: int = 14) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build 1080x680 live MOEX day-of-week signal performance PNG (/weekdays [14|30])."""
+    from tinvest_signal_engine.adapters.visual_cards import render_weekday_stats_png
+    from tinvest_signal_engine.domain.chart_models import (
+        WEEKDAY_LABELS_RU,
+        WeekdayStatBucket,
+        build_weekday_stats_data,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import INFORMATIONAL_SIGNAL_TYPES
+
+    win_days = max(1, min(90, int(days)))
+    buckets: list[WeekdayStatBucket] = []
+    try:
+        from psycopg import connect
+        from tinvest_signal_engine.config import RuntimeSettings
+
+        settings = RuntimeSettings.from_env(service_name="delivery_worker")
+        conn = connect(
+            host=settings.postgres_host,
+            port=settings.postgres_port,
+            dbname=settings.postgres_database,
+            user=settings.postgres_username,
+            password=settings.postgres_password,
+            connect_timeout=4,
+        )
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT
+                      EXTRACT(ISODOW FROM ms.detected_at AT TIME ZONE 'Europe/Moscow')::int AS dow_msk,
+                      count(DISTINCT ms.signal_id) AS n_signals,
+                      avg(CASE WHEN so_best.best_bps > 0 THEN 100.0 ELSE 0.0 END) AS win_pct,
+                      avg(so_best.best_bps) / 100.0 AS avg_ret_pct
+                    FROM market_signals ms
+                    JOIN (
+                      SELECT signal_id, max(metric_value) AS best_bps
+                      FROM signal_outcomes
+                      WHERE status = 'ready'
+                        AND expectation_family = 'directional'
+                        AND metric_name = 'cost_adjusted_signed_return'
+                        AND metric_value IS NOT NULL
+                      GROUP BY signal_id
+                    ) so_best ON so_best.signal_id = ms.signal_id
+                    WHERE ms.detected_at >= now() - (%s * INTERVAL '1 day')
+                      AND NOT (ms.signal_type = ANY(%s))
+                    GROUP BY 1
+                    ORDER BY 1
+                    """,
+                    (win_days, sorted(INFORMATIONAL_SIGNAL_TYPES)),
+                )
+                for dow_msk, n_sig, win_pct, avg_ret in cur.fetchall():
+                    dow = int(dow_msk)
+                    short_ru, full_ru = WEEKDAY_LABELS_RU.get(dow, (str(dow), str(dow)))
+                    buckets.append(
+                        WeekdayStatBucket(
+                            isodow=dow,
+                            label_ru=short_ru,
+                            full_name_ru=full_ru,
+                            count=int(n_sig),
+                            win_rate_pct=float(win_pct or 0.0),
+                            avg_return_pct=float(avg_ret or 0.0),
+                        )
+                    )
+        finally:
+            conn.close()
+    except Exception:
+        return None
+
+    rc = build_redis_client()
+    regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    data = build_weekday_stats_data(
+        buckets,
+        days=win_days,
+        session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
+        updated_label=now_msk,
+    )
+    if data is None:
+        return None
+    png = render_weekday_stats_png(data)
+    parts = [f"<b>Сигналы по дням недели ({win_days} дн.)</b>"]
+    if data.best_day is not None:
+        parts.append(f"Лучший: {data.best_day.full_name_ru} ({data.best_day.win_rate_pct:.0f}% в плюс)")
+    if data.weakest_day is not None:
+        parts.append(f"Слабый: {data.weakest_day.full_name_ru} ({data.weakest_day.win_rate_pct:.0f}%)")
+    return png, " · ".join(parts), None

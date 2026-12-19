@@ -319,6 +319,42 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
         )
 
         return format_volatility_scan_html(scan_moex_volatility(moex_prices, moex_levels))
+    if command == "/exp":
+        from tinvest_signal_engine.domain.futures_expiration import format_futures_expiration_html
+
+        return format_futures_expiration_html()
+    if command == "/rr":
+        from tinvest_signal_engine.domain.rr_calculator import (
+            compute_risk_reward,
+            format_rr_html,
+            format_rr_usage_html,
+        )
+        from tinvest_signal_engine.domain.trader_profile import _lookup_price
+
+        toks = args.split()
+        if len(toks) < 3:
+            return format_rr_usage_html()
+        raw_entry = toks[0].strip()
+        try:
+            stop_val = float(toks[1].replace(",", "."))
+            target_val = float(toks[2].replace(",", "."))
+        except ValueError:
+            return format_rr_usage_html()
+        try:
+            entry_val = float(raw_entry.replace(",", "."))
+            lbl = ""
+        except ValueError:
+            tkr = raw_entry.upper()
+            found_px = _lookup_price(tkr, moex_prices)
+            if not found_px or found_px <= 0:
+                return f"Не найдена актуальная цена для <code>{tkr}</code>."
+            entry_val = found_px
+            lbl = tkr
+        try:
+            res_rr = compute_risk_reward(entry_val, stop_val, target_val, label=lbl)
+        except ValueError as exc:
+            return f"⚠️ {exc}\n\n{format_rr_usage_html()}"
+        return format_rr_html(res_rr)
     if command == "/kelly":
         from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
         from tinvest_signal_engine.domain.kelly_calculator import (
@@ -1267,7 +1303,7 @@ def run_telegram_listener(
                         continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/hours", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/parity", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_calendar_card,
@@ -1283,12 +1319,22 @@ def run_telegram_listener(
                             build_spread_chart_card,
                             build_ticker_chart_card,
                             build_top_spreads_card,
+                            build_weekday_stats_card,
                             build_weekly_scorecard_card,
                             build_whatif_card,
                         )
 
                         card = None
-                        if zero_token_cmd == "/hours":
+                        if zero_token_cmd == "/weekdays":
+                            w_toks = text.split()[1:]
+                            w_days = 14
+                            if w_toks:
+                                try:
+                                    w_days = max(1, min(90, int(w_toks[0])))
+                                except ValueError:
+                                    w_days = 14
+                            card = build_weekday_stats_card(days=w_days)
+                        elif zero_token_cmd == "/hours":
                             h_toks = text.split()[1:]
                             h_days = 14
                             if h_toks:
@@ -1489,6 +1535,38 @@ def run_telegram_listener(
                             client,
                             f"https://api.telegram.org/bot{token}/sendMessage",
                             sn_payload,
+                        )
+                        continue
+
+                    if zero_token_cmd == "/toptickers":
+                        from tinvest_signal_engine.domain.telegram_callbacks import build_signals_quick_keyboard
+                        from tinvest_signal_engine.domain.top_tickers_view import format_top_tickers_html
+                        from tinvest_signal_engine.services.visual_card_service import fetch_top_signal_tickers
+
+                        tt_tokens = text.split()[1:]
+                        tt_days = 14
+                        if tt_tokens:
+                            try:
+                                tt_days = max(1, min(90, int(tt_tokens[0])))
+                            except ValueError:
+                                tt_days = 14
+                        tt_rows = fetch_top_signal_tickers(days=tt_days)
+                        tt_html = format_top_tickers_html(tt_rows, days=tt_days)
+                        tt_kb = build_signals_quick_keyboard([r.ticker for r in tt_rows[:3]])
+                        tt_payload: dict[str, Any] = {
+                            "chat_id": chat_id,
+                            "text": tt_html,
+                            "parse_mode": "HTML",
+                            "disable_web_page_preview": True,
+                            "reply_to_message_id": msg_id,
+                            **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                        }
+                        if tt_kb is not None:
+                            tt_payload["reply_markup"] = tt_kb
+                        send_command_reply(
+                            client,
+                            f"https://api.telegram.org/bot{token}/sendMessage",
+                            tt_payload,
                         )
                         continue
 

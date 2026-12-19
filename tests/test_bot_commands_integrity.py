@@ -20,6 +20,7 @@ from tinvest_signal_engine.domain.divergence_radar import (
     format_divergence_radar_html,
     scan_market_divergences,
 )
+from tinvest_signal_engine.domain.futures_expiration import format_futures_expiration_html
 from tinvest_signal_engine.domain.kelly_calculator import (
     compute_kelly,
     format_kelly_html,
@@ -65,6 +66,11 @@ from tinvest_signal_engine.domain.risk_calculator import (
     format_position_size_html,
     format_riskcalc_usage_html,
 )
+from tinvest_signal_engine.domain.rr_calculator import (
+    compute_risk_reward,
+    format_rr_html,
+    format_rr_usage_html,
+)
 from tinvest_signal_engine.domain.signal_stats_view import (
     SignalTypeStatRow,
     format_signal_stats_html,
@@ -73,6 +79,10 @@ from tinvest_signal_engine.domain.ticker_snapshot import (
     TickerSnapshotData,
     format_snap_usage_html,
     format_ticker_snapshot_html,
+)
+from tinvest_signal_engine.domain.top_tickers_view import (
+    TickerSignalStatRow,
+    format_top_tickers_html,
 )
 from tinvest_signal_engine.domain.trader_notes import (
     TraderNote,
@@ -250,6 +260,10 @@ def test_zero_token_html_formatters_are_balanced() -> None:
         "compound_usage": format_compound_usage_html(),
         "compound_full": format_compound_html(compute_compound_growth(start_rub=500000.0, monthly_pct=5.0, months=12)),  # type: ignore[arg-type]
         "dd_recovery": format_drawdown_recovery_html(-20.0, 25.0),
+        "rr_usage": format_rr_usage_html(),
+        "rr_full": format_rr_html(compute_risk_reward(270.0, 264.0, 288.0, label="SBER")),
+        "exp": format_futures_expiration_html(),
+        "toptickers": format_top_tickers_html([TickerSignalStatRow("SiH7", 6, 83.0, 0.12, 0.45)], days=14),
     }
     for name, body in samples.items():
         _assert_balanced_telegram_html(body, name)
