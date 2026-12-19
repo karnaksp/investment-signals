@@ -113,4 +113,4 @@ def apply_note_command(
     ts_msk = (dt + timedelta(hours=3)).strftime("%d.%m %H:%M")
     nid = uuid.uuid4().hex[:5]
     note = TraderNote(note_id=nid, text=raw[:MAX_NOTE_LEN], created_at_msk=ts_msk)
-    return notes + (note,), f"📝 Заметка <code>{nid}</code> сохранена: {html.escape(note.text)}"
+    return (*notes, note), f"📝 Заметка <code>{nid}</code> сохранена: {html.escape(note.text)}"

@@ -40,7 +40,7 @@ class RedisTradeJournalStore:
         return ()
 
     def append(self, trade: ClosedTrade) -> tuple[ClosedTrade, ...]:
-        updated = (self.load() + (trade,))[-MAX_JOURNAL_TRADES:]
+        updated = ((*self.load(), trade))[-MAX_JOURNAL_TRADES:]
         payload = json.dumps([t.to_dict() for t in updated], ensure_ascii=False)
         self._rc.set(REDIS_JOURNAL_KEY, payload)
         try:

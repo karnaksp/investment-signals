@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from functools import lru_cache
 import html
 from io import BytesIO
 from pathlib import Path
@@ -92,21 +93,31 @@ def _font(size: int, bold: bool = False, mono: bool = False):
     return ImageFont.truetype(str(path), size)
 
 
+@lru_cache(maxsize=32)
+def _cached_shadow_mask(w: int, h: int, radius: int, shadow_alpha: int, pad: int = 36):
+    """Build a soft Gaussian drop-shadow alpha mask at half resolution and upscale bilinearly."""
+    from PIL import Image, ImageDraw, ImageFilter
+
+    sw, sh = w + pad * 2, h + pad * 2
+    hw, hh = max(1, sw // 2), max(1, sh // 2)
+    mask = Image.new("L", (hw, hh), 0)
+    md = ImageDraw.Draw(mask)
+    md.rounded_rectangle(
+        (pad // 2, (pad + 10) // 2, (w + pad) // 2, (h + pad + 10) // 2),
+        radius=max(1, radius // 2),
+        fill=max(0, min(255, int(shadow_alpha))),
+    )
+    return mask.filter(ImageFilter.GaussianBlur(7)).resize((sw, sh), Image.Resampling.BILINEAR)
+
+
 def _draw_shadow_card(base, box: tuple[int, int, int, int], radius: int, fill=_CARD, outline=_BORDER, shadow_alpha: int = 24):
     """Draw a rounded card with a soft Gaussian drop shadow on RGBA canvas."""
-    from PIL import Image, ImageDraw, ImageFilter
+    from PIL import ImageDraw
 
     x0, y0, x1, y1 = box
     pad = 36
-    shadow = Image.new("RGBA", (x1 - x0 + pad * 2, y1 - y0 + pad * 2), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(shadow)
-    sd.rounded_rectangle(
-        (pad, pad + 10, x1 - x0 + pad, y1 - y0 + pad + 10),
-        radius=radius,
-        fill=(15, 23, 42, shadow_alpha),
-    )
-    shadow = shadow.filter(ImageFilter.GaussianBlur(14))
-    base.alpha_composite(shadow, (x0 - pad, y0 - pad))
+    mask = _cached_shadow_mask(max(1, x1 - x0), max(1, y1 - y0), int(radius), int(shadow_alpha), pad)
+    base.paste((15, 23, 42, 255), (x0 - pad, y0 - pad), mask)
     draw = ImageDraw.Draw(base)
     draw.rounded_rectangle(box, radius=radius, fill=fill, outline=outline, width=2)
 
@@ -128,11 +139,12 @@ def _draw_hero_card(base, box: tuple[int, int, int, int], radius: int):
         b = round(42 + (66 - 42) * t)
         cd.line((0, step, w, step), fill=(r, g, b, 255))
 
-    glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glow)
-    gd.ellipse((int(w * 0.45), -int(h * 0.45), int(w * 1.15), int(h * 0.65)), fill=(16, 185, 129, 36))
-    glow = glow.filter(ImageFilter.GaussianBlur(80))
-    card = Image.alpha_composite(card, glow)
+    gw, gh = max(1, w // 4), max(1, h // 4)
+    glow_mask = Image.new("L", (gw, gh), 0)
+    gd = ImageDraw.Draw(glow_mask)
+    gd.ellipse((int(gw * 0.45), -int(gh * 0.45), int(gw * 1.15), int(gh * 0.65)), fill=36)
+    glow_mask = glow_mask.filter(ImageFilter.GaussianBlur(20)).resize((w, h), Image.Resampling.BILINEAR)
+    card.paste((16, 185, 129, 255), (0, 0), glow_mask)
 
     mask = Image.new("L", (w, h), 0)
     md = ImageDraw.Draw(mask)
@@ -165,7 +177,7 @@ def _draw_equity_sparkline(base, box: tuple[int, int, int, int], values: tuple[f
 
     overlay = Image.new("RGBA", base.size, (0, 0, 0, 0))
     od = ImageDraw.Draw(overlay)
-    poly = [(pts[0][0], y1)] + pts + [(pts[-1][0], y1)]
+    poly = [(pts[0][0], y1), *pts, (pts[-1][0], y1)]
     od.polygon(poly, fill=fill_col)
 
     # Zero baseline if curve crosses 0
@@ -173,9 +185,9 @@ def _draw_equity_sparkline(base, box: tuple[int, int, int, int], values: tuple[f
         zero_y = y1 - ((0.0 - vmin) / span) * (h - 16) - 8
         od.line((x0, zero_y, x1, zero_y), fill=(148, 163, 184, 70), width=2)
 
-    od.line(pts, fill=line_col + (255,), width=6, joint="curve")
+    od.line(pts, fill=(*line_col, 255), width=6, joint="curve")
     last_x, last_y = pts[-1]
-    od.ellipse((last_x - 10, last_y - 10, last_x + 10, last_y + 10), fill=line_col + (255,))
+    od.ellipse((last_x - 10, last_y - 10, last_x + 10, last_y + 10), fill=(*line_col, 255))
     base.alpha_composite(overlay)
 
 
@@ -183,7 +195,7 @@ def _catmull_rom_spline(points: list[tuple[float, float]], steps: int = 18) -> l
     """Interpolate a smooth curve passing through all control points."""
     if len(points) < 3:
         return points
-    ext = [points[0]] + points + [points[-1]]
+    ext = [points[0], *points, points[-1]]
     smooth: list[tuple[float, float]] = []
     for i in range(1, len(ext) - 2):
         p0, p1, p2, p3 = ext[i - 1], ext[i], ext[i + 1], ext[i + 2]
@@ -243,9 +255,9 @@ def _draw_horizon_distribution_card(canvas, box: tuple[int, int, int, int], buck
     smooth = _catmull_rom_spline(pts, steps=20)
     overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
     od = ImageDraw.Draw(overlay)
-    poly = [(smooth[0][0], zero_y)] + smooth + [(smooth[-1][0], zero_y)]
+    poly = [(smooth[0][0], zero_y), *smooth, (smooth[-1][0], zero_y)]
     od.polygon(poly, fill=(16, 185, 129, 36))
-    od.line(smooth, fill=_GREEN + (255,), width=6, joint="curve")
+    od.line(smooth, fill=(*_GREEN, 255), width=6, joint="curve")
     canvas.alpha_composite(overlay)
 
     d = ImageDraw.Draw(canvas)
@@ -258,7 +270,7 @@ def _draw_horizon_distribution_card(canvas, box: tuple[int, int, int, int], buck
         dot_col = _GREEN_DARK if b.total_return_pct >= 0 else _RED
         r = 10 * scale if b.total_return_pct == max_val else 7 * scale
         d.ellipse((px - r - 3, py - r - 3, px + r + 3, py + r + 3), fill=(255, 255, 255, 255))
-        d.ellipse((px - r, py - r, px + r, py + r), fill=dot_col + (255,))
+        d.ellipse((px - r, py - r, px + r, py + r), fill=(*dot_col, 255))
 
         # Label value above point (avoid clutter: highlight non-trivial values or all spaced nicely)
         lbl_x = px if idx not in (0, n - 1) else (px + 4 * scale if idx == 0 else px + 14 * scale)
@@ -280,7 +292,7 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
     H_MAX = 2400 * S
     M = 48 * S
 
-    canvas = Image.new("RGBA", (W, H_MAX), _BG + (255,))
+    canvas = Image.new("RGBA", (W, H_MAX), (*_BG, 255))
     d = ImageDraw.Draw(canvas)
 
     f_pill = _font(24 * S, True)
@@ -492,7 +504,7 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
     cropped = canvas.crop((0, 0, W, final_h)).convert("RGB")
     downscaled = cropped.resize((1080, final_h // S), Image.Resampling.LANCZOS)
     output = BytesIO()
-    downscaled.save(output, "PNG", optimize=True)
+    downscaled.save(output, "PNG", compress_level=3)
     return output.getvalue()
 
 

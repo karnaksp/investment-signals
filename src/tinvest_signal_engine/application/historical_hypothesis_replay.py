@@ -1143,7 +1143,7 @@ def _morning_checkpoints() -> tuple[int, ...]:
     """Return preregistered checkpoints, including the last pre-open minute."""
 
     regular = tuple(range(7 * 60 + 14, 9 * 60 + 45, 15))
-    return regular + (9 * 60 + 49,)
+    return (*regular, 9 * 60 + 49)
 
 
 def _morning_candle_at_or_before(

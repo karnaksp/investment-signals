@@ -260,7 +260,7 @@ class ClickHouseProspectiveLiveShadowRuntime:
             observations_replayed=sum(item.replayed for item in ingested)
             + (r2_result.observations_replayed if r2_result is not None else 0),
             outcome_result=outcome_result,
-            events=tuple(item.event for item in ingested) + (outcome_result.event,),
+            events=(*tuple(item.event for item in ingested), outcome_result.event),
         )
 
 

@@ -229,7 +229,7 @@ def _draw_area_gradient(base_img, coords: list[tuple[float, float]], bottom_y: f
     w, h = base_img.size
     mask = Image.new("L", (w, h), 0)
     md = ImageDraw.Draw(mask)
-    poly = [(coords[0][0], bottom_y)] + coords + [(coords[-1][0], bottom_y)]
+    poly = [(coords[0][0], bottom_y), *coords, (coords[-1][0], bottom_y)]
     md.polygon(poly, fill=255)
 
     top_y = int(min(y for _, y in coords))
@@ -1541,7 +1541,7 @@ def render_spread_chart_png(data) -> bytes:
         gx0, gy0, gx1, gy1 = cx0 + 30, cy0 + 36, cx1 - 122, cy1 - 52
         lo_band = data.mean_ratio - data.std_ratio
         hi_band = data.mean_ratio + data.std_ratio
-        vals = ratios + [lo_band, hi_band]
+        vals = [*ratios, lo_band, hi_band]
         vmin, vmax = min(vals), max(vals)
         pad = max((vmax - vmin) * 0.16, data.mean_ratio * 0.001, 1e-6)
         vmin -= pad
@@ -2406,7 +2406,7 @@ def render_futures_curve_png(data) -> bytes:
         if len(coords) >= 2:
             area_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
             ad = ImageDraw.Draw(area_layer)
-            poly = [(coords[0][0], plot_y1)] + coords + [(coords[-1][0], plot_y1)]
+            poly = [(coords[0][0], plot_y1), *coords, (coords[-1][0], plot_y1)]
             ad.polygon(poly, fill=(*line_rgb, 28))
             img = Image.alpha_composite(img, area_layer)
             draw = ImageDraw.Draw(img)
@@ -5281,7 +5281,7 @@ def render_compound_growth_png(
     pts = [(_cx(m), _cy(v)) for m, v in enumerate(caps)]
     overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
     od = ImageDraw.Draw(overlay)
-    poly = [(px0, y_start)] + pts + [(px1, y_start)]
+    poly = [(px0, y_start), *pts, (px1, y_start)]
     od.polygon(poly, fill=(16, 185, 129, 44))
     img.alpha_composite(overlay)
 
@@ -7081,7 +7081,7 @@ def render_trade_journal_png(
     if len(pts) >= 2:
         overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         od = ImageDraw.Draw(overlay)
-        poly = [(pts[0][0], base_y)] + pts + [(pts[-1][0], base_y)]
+        poly = [(pts[0][0], base_y), *pts, (pts[-1][0], base_y)]
         od.polygon(poly, fill=fill_col)
         img.alpha_composite(overlay)
         d = ImageDraw.Draw(img)

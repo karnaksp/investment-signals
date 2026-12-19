@@ -212,7 +212,7 @@ def apply_alert_command(
         else f"≤ <code>{target_price:g}</code>" if condition == "lt" and target_price is not None
         else f"пробой <b>{condition.upper()}</b>"
     )
-    return alerts + (new_alert,), f"🔔 Алерт <code>{aid}</code> создан: <b>{html.escape(ticker)}</b> {cond_txt}"
+    return (*alerts, new_alert), f"🔔 Алерт <code>{aid}</code> создан: <b>{html.escape(ticker)}</b> {cond_txt}"
 
 
 def format_triggered_alert_html(alert: PriceAlert, *, current_price: float, ref_level: float | None) -> str:

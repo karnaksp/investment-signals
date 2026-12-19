@@ -235,13 +235,7 @@ class _BayesianFrequencyModel:
             (example.probability_stratum, example.sealed_action),
             self.fallback_probabilities,
         )
-        return tuple(
-            (f"posterior:{candidate.value}", value)
-            for candidate, value in sorted(
-                zip(_ACTIONS, values, strict=True),
-                key=lambda item: (-item[1], item[0].value),
-            )
-        )[:3] + ((f"selected:{action.value}", values[_ACTION_INDEX[action]]),)
+        return (*tuple((f"posterior:{candidate.value}", value) for candidate, value in sorted(zip(_ACTIONS, values, strict=True), key=lambda item: (-item[1], item[0].value)))[:3], (f"selected:{action.value}", values[_ACTION_INDEX[action]]))
 
 
 @dataclass(frozen=True, slots=True)
@@ -284,7 +278,7 @@ class _RegularizedLogisticModel:
         for iteration in range(iterations):
             gradients = [[0.0 for _ in range(width)] for _ in _ACTIONS]
             for row, example in zip(rows, examples, strict=True):
-                vector = (1.0,) + row
+                vector = (1.0, *row)
                 probabilities = _softmax(
                     tuple(
                         sum(weight * value for weight, value in zip(action_weights, vector))
@@ -323,7 +317,7 @@ class _RegularizedLogisticModel:
 
     def _vector(self, example: PortfolioSelectorExample) -> tuple[float, ...]:
         raw = _raw_logistic_row(example, self.input_feature_names)
-        return (1.0,) + _standardize_row(raw, self.means, self.scales)
+        return (1.0, *_standardize_row(raw, self.means, self.scales))
 
     def probabilities(
         self, examples: Sequence[PortfolioSelectorExample]
@@ -339,7 +333,7 @@ class _RegularizedLogisticModel:
         )
 
     def explanation(self) -> PortfolioModelExplanation:
-        names = ("intercept",) + self.expanded_feature_names
+        names = ("intercept", *self.expanded_feature_names)
         return PortfolioModelExplanation(
             model_kind=self.model_kind,
             terms=tuple(
@@ -354,7 +348,7 @@ class _RegularizedLogisticModel:
     ) -> tuple[tuple[str, float], ...]:
         vector = self._vector(example)
         weights = self.weights[_ACTION_INDEX[action]]
-        names = ("intercept",) + self.expanded_feature_names
+        names = ("intercept", *self.expanded_feature_names)
         contributions = tuple(
             (name, weight * value)
             for name, weight, value in zip(names, weights, vector, strict=True)

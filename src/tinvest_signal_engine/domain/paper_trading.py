@@ -135,7 +135,7 @@ def open_paper_position(
     updated = replace(
         account,
         cash_rub=account.cash_rub - alloc - fee,
-        positions=account.positions + (pos,),
+        positions=(*account.positions, pos),
     )
     emoji = "🟢" if s == "long" else "🔴"
     return (

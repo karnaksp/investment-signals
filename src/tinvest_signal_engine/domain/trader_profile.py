@@ -277,7 +277,7 @@ def apply_pos_command(
             p for p in profile.positions
             if not (p.ticker == ticker or tickers_refer_to_same_instrument(p.ticker, ticker))
         ]
-        updated = tuple(others + [ManualPosition(ticker=ticker, side=side, entry_price=entry, opened_at=ts, note=note)])[:25]
+        updated = (*others, ManualPosition(ticker=ticker, side=side, entry_price=entry, opened_at=ts, note=note))[:25]
         return (
             replace(profile, positions=updated),
             f"Сохранено: <b>{html.escape(ticker)}</b> {side.upper()} от <code>{entry:g}</code>.",

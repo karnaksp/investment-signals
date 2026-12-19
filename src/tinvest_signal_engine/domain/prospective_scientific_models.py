@@ -2233,7 +2233,7 @@ def _percentile(history: Iterable[float], value: float) -> float:
 
 def _solve(matrix: list[list[float]], target: list[float]) -> tuple[float, ...]:
     size = len(target)
-    augmented = [row[:] + [target[index]] for index, row in enumerate(matrix)]
+    augmented = [[*row[:], target[index]] for index, row in enumerate(matrix)]
     for column in range(size):
         pivot = max(range(column, size), key=lambda row: abs(augmented[row][column]))
         if abs(augmented[pivot][column]) <= 1e-12:
