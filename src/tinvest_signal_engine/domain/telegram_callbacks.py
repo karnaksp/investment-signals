@@ -119,12 +119,12 @@ def build_secondary_menu_keyboard() -> dict[str, object]:
             ],
             [
                 _btn("⚖️ Базис", "nav:basis"),
-                _btn("🔁 Пары", "nav:pairs"),
+                _btn("📐 Спреды", "nav:topspreads"),
                 _btn("🥇 Паритет", "nav:parity"),
             ],
             [
-                _btn("💵 Рубль", "nav:rub"),
-                _btn("📐 Уровни", "nav:levels"),
+                _btn("⏰ Часы", "nav:hours"),
+                _btn("📝 Заметки", "nav:note"),
                 _btn("📅 События", "nav:events"),
             ],
             [
