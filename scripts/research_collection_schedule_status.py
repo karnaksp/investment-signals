@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import plistlib
+import shutil
 import subprocess
 from collections.abc import Mapping, Sequence
 from datetime import datetime
@@ -47,8 +48,11 @@ def _plist_status(path: Path) -> dict[str, Any]:
 
 
 def _launchctl_output() -> str:
+    launchctl_bin = shutil.which("launchctl")
+    if launchctl_bin is None:
+        return ""
     completed = subprocess.run(  # noqa: S603 - read-only system status command
-        ["launchctl", "list"],
+        [launchctl_bin, "list"],
         check=False,
         text=True,
         capture_output=True,
@@ -68,9 +72,12 @@ def _launchd_loaded(label: str, launchctl_output: str | None) -> bool | None:
 
 
 def _systemctl_is_active_output(timer_name: str) -> str:
+    systemctl_bin = shutil.which("systemctl")
+    if systemctl_bin is None:
+        return ""
     try:
         completed = subprocess.run(  # noqa: S603 - read-only system status command
-            ["systemctl", "--user", "is-active", timer_name],
+            [systemctl_bin, "--user", "is-active", timer_name],
             check=False,
             text=True,
             capture_output=True,

@@ -1323,7 +1323,8 @@ def _previous_session_holdout_comparison(
         ),
     )
     probabilities, _ = _refit_for_holdout(comparator, training, holdout)
-    assert comparator.threshold is not None
+    if comparator.threshold is None:
+        raise RuntimeError("comparator candidate threshold must be set")
     metrics = _evaluate_locked_policy(
         examples=holdout,
         probabilities=probabilities,
@@ -1336,7 +1337,8 @@ def _previous_session_holdout_comparison(
     selected_probabilities, _ = _refit_for_holdout(
         selected_candidate, training, holdout
     )
-    assert selected_candidate.threshold is not None
+    if selected_candidate.threshold is None:
+        raise RuntimeError("selected candidate threshold must be set")
     selected_metrics = _evaluate_locked_policy(
         examples=holdout,
         probabilities=selected_probabilities,

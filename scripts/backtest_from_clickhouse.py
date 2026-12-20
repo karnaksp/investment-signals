@@ -20,8 +20,11 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
 
+from tinvest_signal_engine.adapters.http_url_safety import (
+    build_http_request,
+    open_http_url,
+)
 from tinvest_signal_engine.config import load_detector_config
 from tinvest_signal_engine.detector_core import SignalDetector
 from tinvest_signal_engine.models import NormalizedEvent
@@ -30,8 +33,8 @@ from tinvest_signal_engine.serialization import parse_timestamp
 
 def _http_query(base: str, sql: str) -> str:
     url = f"{base.rstrip('/')}/?{urlencode({'query': sql + ' FORMAT JSONEachRow'})}"
-    req = Request(url, method="GET")
-    with urlopen(req, timeout=120) as resp:
+    req = build_http_request(url, method="GET")
+    with open_http_url(req, timeout=120) as resp:
         return resp.read().decode("utf-8")
 
 

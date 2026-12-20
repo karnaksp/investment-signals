@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import subprocess
 from collections.abc import Mapping, Sequence
 from datetime import datetime
@@ -36,8 +37,11 @@ def _parse_dt(value: object) -> datetime | None:
 
 
 def _ps_output() -> str:
+    ps_bin = shutil.which("ps")
+    if ps_bin is None:
+        return ""
     completed = subprocess.run(  # noqa: S603 - read-only process status command
-        ["ps", "-axo", "pid=,command="],
+        [ps_bin, "-axo", "pid=,command="],
         check=False,
         text=True,
         capture_output=True,

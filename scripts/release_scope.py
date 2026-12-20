@@ -9,6 +9,7 @@ import fnmatch
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -37,8 +38,11 @@ class ScopeDecision:
 
 
 def _git(*args: str) -> str:
-    result = subprocess.run(
-        ["git", *args],
+    git_bin = shutil.which("git")
+    if git_bin is None:
+        raise RuntimeError("git executable not found on PATH")
+    result = subprocess.run(  # noqa: S603 - resolved git executable with fixed callers
+        [git_bin, *args],
         cwd=ROOT,
         check=True,
         capture_output=True,
@@ -226,7 +230,11 @@ def run_tests(scope: str, config: dict[str, Any]) -> int:
         return 0
     else:
         raise ValueError(f"unknown release scope: {scope}")
-    return subprocess.run([sys.executable, "-m", "pytest", "-q", *args], cwd=ROOT, check=False).returncode
+    return subprocess.run(  # noqa: S603 - fixed current interpreter running pytest
+        [sys.executable, "-m", "pytest", "-q", *args],
+        cwd=ROOT,
+        check=False,
+    ).returncode
 
 
 def parse_args() -> argparse.Namespace:

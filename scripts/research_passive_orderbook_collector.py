@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
@@ -39,9 +41,12 @@ def _parse_csv(value: str) -> tuple[str, ...]:
 
 
 def _http_health_ok(url: str, timeout_seconds: float) -> bool:
-    request = urllib.request.Request(url, method="GET")
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return False
+    request = urllib.request.Request(url, method="GET")  # noqa: S310 - scheme validated to http/https above
     try:
-        with urllib.request.urlopen(request, timeout=timeout_seconds) as response:  # noqa: S310 - user-provided local health URL
+        with urllib.request.urlopen(request, timeout=timeout_seconds) as response:  # noqa: S310 - scheme validated above
             return 200 <= int(response.status) < 400
     except (OSError, urllib.error.URLError, urllib.error.HTTPError, TimeoutError):
         return False
@@ -50,8 +55,11 @@ def _http_health_ok(url: str, timeout_seconds: float) -> bool:
 def _process_marker_ok(marker: str, process_output: str | None = None) -> bool:
     output = process_output
     if output is None:
-        completed = subprocess.run(  # noqa: S603 - fixed executable and arguments
-            ["ps", "-axo", "command="],
+        ps_bin = shutil.which("ps")
+        if ps_bin is None:
+            return False
+        completed = subprocess.run(  # noqa: S603 - resolved executable and fixed arguments
+            [ps_bin, "-axo", "command="],
             check=False,
             capture_output=True,
             text=True,

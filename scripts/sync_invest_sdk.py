@@ -34,10 +34,13 @@ def main() -> int:
         shutil.rmtree(dest)
 
     with tempfile.TemporaryDirectory() as tmp:
+        git_bin = shutil.which("git")
+        if git_bin is None:
+            raise RuntimeError("git executable not found on PATH")
         clone = Path(tmp) / "invest-python"
-        subprocess.run(
+        subprocess.run(  # noqa: S603 - resolved git executable with explicit CLI args
             [
-                "git",
+                git_bin,
                 "clone",
                 "--depth",
                 "1",
