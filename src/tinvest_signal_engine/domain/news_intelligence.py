@@ -243,40 +243,90 @@ _SI_NON_FX_PHRASES: tuple[str, ...] = (
     "долларовых миллиардер",
 )
 
-_VTBR_CEO_ROLE_PHRASES: tuple[str, ...] = (
-    "глава втб",
-    "главы втб",
-    "главе втб",
-    "главу втб",
-    "главой втб",
-    "председатель правления втб",
-    "руководитель втб",
-)
-
-_VTBR_CORP_ANCHORS: tuple[str, ...] = (
-    "банк втб",
-    "банка втб",
-    "групп втб",
-    "акци втб",
-    "акций втб",
-    "акциям втб",
-    "акции втб",
+_COMMON_CORP_ANCHORS: tuple[str, ...] = (
     "дивиденд",
     "рсбу",
     "мсфо",
     "чист прибыл",
-    "допэмисс",
-    "капитал втб",
-    "кредитн портфел",
+    "выручк",
+    "ebitda",
     "отчетност",
     "отчётност",
     "выкуп",
     "байбэк",
-    "прибыл втб",
-    "облигац втб",
+    "buyback",
+    "допэмисс",
+    "акци",
+    "облигац",
+    "кредитн портфел",
+    "капитал",
     "суборд",
-    "vtbr",
+    "совет директор",
+    "инвестпрограмм",
+    "добыч",
+    "нпз",
+    "месторожден",
+    "спг",
+    "трубопровод",
 )
+
+_CEO_TICKER_GUARDS: dict[str, tuple[tuple[str, ...], str, tuple[str, ...]]] = {
+    "VTBR": (
+        (
+            "глава втб",
+            "главы втб",
+            "главе втб",
+            "главу втб",
+            "главой втб",
+            "председатель правления втб",
+            "руководитель втб",
+        ),
+        r"(?<!\w)втб(?!\w)",
+        ("банк втб", "банка втб", "групп втб", "vtbr"),
+    ),
+    "SBER": (
+        (
+            "глава сбера",
+            "главы сбера",
+            "главе сбера",
+            "главу сбера",
+            "главой сбера",
+            "глава сбербанка",
+            "главы сбербанка",
+            "главе сбербанка",
+            "главу сбербанка",
+            "главой сбербанка",
+            "председатель правления сбербанка",
+            "президент сбербанка",
+        ),
+        r"(?<!\w)сбер(?:банк[а-я]*)?(?!\w)",
+        ("sber",),
+    ),
+    "GAZP": (
+        (
+            "глава газпрома",
+            "главы газпрома",
+            "главе газпрома",
+            "главу газпрома",
+            "главой газпрома",
+            "председатель правления газпрома",
+        ),
+        r"(?<!\w)газпром[а-я]*(?!\w)",
+        ("gazp",),
+    ),
+    "ROSN": (
+        (
+            "глава роснефти",
+            "главы роснефти",
+            "главе роснефти",
+            "главу роснефти",
+            "главой роснефти",
+            "руководитель роснефти",
+        ),
+        r"(?<!\w)роснефт[а-я]*(?!\w)",
+        ("rosn",),
+    ),
+}
 
 _INDUSTRIAL_OUTAGE_ANCHORS: tuple[str, ...] = (
     "нпз", "завод", "шахт", "месторожден", "трубопровод", "терминал",
@@ -728,13 +778,17 @@ def classify_news_item(
         or not any(a in combined for a in _SI_FX_ANCHORS)
     ):
         tickers = tuple(t for t in tickers if t != "SI")
-    # Prevent VTB CEO macro-economy commentary from falsely tagging VTBR stock
-    if "VTBR" in tickers and not any(a in combined for a in _VTBR_CORP_ANCHORS):
-        stripped_vtbr = combined
-        for role_phrase in _VTBR_CEO_ROLE_PHRASES:
-            stripped_vtbr = stripped_vtbr.replace(role_phrase, " ")
-        if not re.search(r"(?<!\w)втб(?!\w)", stripped_vtbr):
-            tickers = tuple(t for t in tickers if t != "VTBR")
+    # Prevent blue-chip CEO macro-economy commentary from falsely tagging company stock
+    for ceo_ticker, (role_phrases, direct_pat, extra_anchors) in _CEO_TICKER_GUARDS.items():
+        if ceo_ticker not in tickers:
+            continue
+        if any(a in combined for a in extra_anchors) or any(a in combined for a in _COMMON_CORP_ANCHORS):
+            continue
+        stripped = combined
+        for role_phrase in role_phrases:
+            stripped = stripped.replace(role_phrase, " ")
+        if not re.search(direct_pat, stripped):
+            tickers = tuple(t for t in tickers if t != ceo_ticker)
 
     if not tickers and any(p in combined for p in _OFF_MOEX_CRYPTO_PHRASES):
         category = NewsEventCategory.GENERAL_MARKET
@@ -821,6 +875,32 @@ def merge_news_clusters(existing: NewsCluster, incoming: NewsCluster) -> NewsClu
         tickers=tuple(tickers_list),
         sources=tuple(sources_list),
         url=existing.url or incoming.url,
+    )
+
+
+def reclassify_stored_cluster(cluster: NewsCluster) -> NewsCluster:
+    """Re-run deterministic classifier on a stored NewsCluster, preserving identity & multi-source boost."""
+    reclassified = classify_news_item(
+        title=cluster.title,
+        summary=cluster.summary,
+        source=cluster.sources[0] if cluster.sources else "",
+        url=cluster.url,
+        published_at=cluster.published_at,
+    )
+    impact = reclassified.impact_score
+    if len(cluster.sources) >= 2 and reclassified.category != NewsEventCategory.NOISE:
+        impact = min(100, impact + 10)
+    return NewsCluster(
+        cluster_id=cluster.cluster_id,
+        title=cluster.title,
+        summary=cluster.summary,
+        published_at=cluster.published_at,
+        category=reclassified.category,
+        sentiment=reclassified.sentiment,
+        impact_score=impact,
+        tickers=reclassified.tickers,
+        sources=cluster.sources,
+        url=cluster.url,
     )
 
 

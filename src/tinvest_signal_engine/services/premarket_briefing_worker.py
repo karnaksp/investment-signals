@@ -43,6 +43,7 @@ def _load_overnight_news() -> tuple[NewsArticle, ...]:
     """Read ranked high-impact clusters from Redis NewsHub first; fallback to verified RSS."""
     try:
         from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
+        from tinvest_signal_engine.domain.news_intelligence import select_diverse_top_news
         from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
         from tinvest_signal_engine.services.market_pulse import build_redis_client
 
@@ -55,6 +56,12 @@ def _load_overnight_news() -> tuple[NewsArticle, ...]:
                     key=lambda c: (_news_relevance_score(c), c.published_at.timestamp()),
                     reverse=True,
                 )
+                clusters = select_diverse_top_news(
+                    clusters,
+                    limit=10,
+                    max_per_lead=1,
+                    max_per_category=2,
+                )  # type: ignore[assignment]
                 return tuple(
                     NewsArticle(
                         title=c.title,
