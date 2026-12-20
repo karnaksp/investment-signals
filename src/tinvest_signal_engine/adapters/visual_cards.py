@@ -501,17 +501,22 @@ def render_moex_heatmap_png(heatmap: SectorHeatmapData) -> bytes:
     draw = ImageDraw.Draw(img)
 
     f_title = _load_font(38, bold=True)
+    f_pill = _load_font(18, bold=True)
     f_sub = _load_font(20)
     f_sec = _load_font(21, bold=True)
     f_tile = _load_font(21, bold=True)
     f_pct = _load_font(19)
 
-    draw.text((40, 34), "Карта рынка MOEX", font=f_title, fill=_INK)
-    summary = (
-        f"{format_session_phase_ru(heatmap.session_label)}  ·  {heatmap.total_instruments} инстр.  ·  "
-        f"в плюсе: {heatmap.advancing}   в минусе: {heatmap.declining}"
-    )
-    draw.text((40, 86), summary, font=f_sub, fill=_MUTED)
+    phase_ru = _clamp_text(draw, format_session_phase_ru(heatmap.session_label), f_pill, 340)
+    pw = draw.textlength(phase_ru, font=f_pill)
+    px1 = w - 40
+    px0 = px1 - int(pw) - 28
+    sp_bg, sp_fg = _session_phase_pill(phase_ru)
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=sp_bg)
+    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=sp_fg)
+    draw.text((40, 34), _clamp_text(draw, "Карта рынка MOEX", f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
+    summary = f"{heatmap.total_instruments} инстр. · в плюсе: {heatmap.advancing} · в минусе: {heatmap.declining}"
+    draw.text((40, 86), _clamp_text(draw, summary, f_sub, w - 80), font=f_sub, fill=_MUTED)
 
     y = 130
     for sector_name, tiles in heatmap.sectors:
@@ -543,8 +548,10 @@ def render_moex_heatmap_png(heatmap: SectorHeatmapData) -> bytes:
     draw = ImageDraw.Draw(img)
     gain_txt = "   ".join(f"{t.ticker} {_fmt_pct_1(t.change_pct)}" for t in heatmap.top_gainers) or "—"
     lose_txt = "   ".join(f"{t.ticker} {_fmt_pct_1(t.change_pct)}" for t in heatmap.top_losers) or "—"
-    draw.text((66, y + 20), f"▲ Лидеры роста:   {gain_txt}", font=f_sub, fill=(*_GREEN_DARK, 255))
-    draw.text((66, y + 52), f"▼ Лидеры падения:   {lose_txt}", font=f_sub, fill=(*_RED_DARK, 255))
+    gain_col = (*_GREEN_DARK, 255) if heatmap.top_gainers else _MUTED
+    lose_col = (*_RED_DARK, 255) if heatmap.top_losers else _MUTED
+    draw.text((66, y + 20), _clamp_text(draw, f"▲ Лидеры роста: {gain_txt}", f_sub, w - 132), font=f_sub, fill=gain_col)
+    draw.text((66, y + 52), _clamp_text(draw, f"▼ Лидеры падения: {lose_txt}", f_sub, w - 132), font=f_sub, fill=lose_col)
 
     return _to_png_bytes(img)
 
@@ -670,11 +677,11 @@ def render_equity_curve_png(data: EquityCurveData) -> bytes:
     f_axis = _load_font(18)
 
     vals = list(data.values)
-    is_pos = len(vals) < 2 or vals[-1] >= vals[0]
-    accent = _GREEN if is_pos else _RED
+    is_flat = len(vals) < 2 or abs(vals[-1] - vals[0]) < 1e-6
+    accent = (100, 116, 139) if is_flat else (_GREEN if vals[-1] > vals[0] else _RED)
 
-    draw.text((40, 32), data.title, font=f_title, fill=_INK)
-    draw.text((40, 80), data.subtitle, font=f_sub, fill=_MUTED)
+    draw.text((40, 32), _clamp_text(draw, data.title, f_title, w - 80), font=f_title, fill=_INK)
+    draw.text((40, 80), _clamp_text(draw, data.subtitle, f_sub, w - 80), font=f_sub, fill=_MUTED)
 
     cx0, cy0, cx1, cy1 = 40, 126, w - 40, 464
     _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=24)
@@ -699,8 +706,9 @@ def render_equity_curve_png(data: EquityCurveData) -> bytes:
             gv = vmax - (i / 3) * span
             draw.line([(px0, gy), (px1, gy)], fill=_GRID, width=2)
             unit_txt = " ₽" if data.unit == "₽" else data.unit
-            lbl = f"{gv:,.0f}{unit_txt}".replace(",", " ")
-            draw.text((px1 + 12, gy - 9), lbl, font=f_axis, fill=_SUBTLE)
+            lbl_num = "0" if abs(gv) < 0.5 else f"{gv:,.0f}".replace(",", " ")
+            lbl = f"{lbl_num}{unit_txt}"
+            draw.text((px1 + 12, gy - 9), _clamp_text(draw, lbl, f_axis, cx1 - px1 - 16), font=f_axis, fill=_SUBTLE)
 
         if vmin <= vals[0] <= vmax:
             _, by = _xy(0, vals[0])
@@ -722,11 +730,11 @@ def render_equity_curve_png(data: EquityCurveData) -> bytes:
         col_w = (w - 130) // len(stats)
         for i, (k, v) in enumerate(stats):
             sx = 66 + i * col_w
-            draw.text((sx, 502), k, font=f_axis, fill=_MUTED)
-            draw.text((sx, 528), v, font=f_stat, fill=_INK)
+            draw.text((sx, 502), _clamp_text(draw, k, f_axis, col_w - 18), font=f_axis, fill=_MUTED)
+            _draw_kpi_val(draw, sx, 528, v, col_w - 18, _INK, base_font=f_stat)
     if data.best_line or data.worst_line:
         note = " · ".join(x for x in (data.best_line, data.worst_line) if x)
-        draw.text((66, 562), note[:110], font=f_axis, fill=_MUTED)
+        draw.text((66, 562), _clamp_text(draw, note, f_axis, w - 132), font=f_axis, fill=_MUTED)
 
     return _to_png_bytes(img)
 
@@ -748,7 +756,7 @@ def render_weekly_scorecard_png(data) -> bytes:
     f_small = _load_font(17)
 
     draw.text((40, 32), _clamp_text(draw, f"Ваша неделя · {data.user_name}", f_title, w - 80), font=f_title, fill=_INK)
-    draw.text((40, 82), data.period_label, font=f_sub, fill=_MUTED)
+    draw.text((40, 82), _clamp_text(draw, data.period_label, f_sub, w - 80), font=f_sub, fill=_MUTED)
 
     hero_val = data.journal_total_pct if data.journal_trades > 0 else data.paper_return_pct
     hero_glow = (148, 163, 184) if abs(hero_val) < 0.005 else (_GREEN if hero_val > 0 else _RED)
@@ -761,28 +769,32 @@ def render_weekly_scorecard_png(data) -> bytes:
     draw.text((74, 178), main_val, font=f_hero, fill=(*m_rgb, 255))
     mv_w = draw.textlength(main_val, font=f_hero)
     draw.text((74 + mv_w + 26, 202), main_lbl, font=f_hsub, fill=(203, 213, 225, 255))
-    draw.text((74, 252), f"Очки игр и квиза: {data.game_points}  ·  Серия дуэлей: {data.bet_streak}  ·  {data.paper_rank_label}", font=f_small, fill=(148, 163, 184, 255))
+    hero_line = f"Очки игр и квиза: {data.game_points} · Серия дуэлей: {data.bet_streak} · {data.paper_rank_label}"
+    draw.text((74, 252), _clamp_text(draw, hero_line, f_small, w - 148), font=f_small, fill=(148, 163, 184, 255))
 
     cards = (
-        ("Дневник (7 дн.)", f"{data.journal_trades} сд.", f"в плюс {data.journal_win_rate_pct:.0f}%" if data.journal_trades else "пока пусто", _INK),
+        ("Дневник (7 дн.)", f"{data.journal_trades} сд.", f"в плюс {data.journal_win_rate_pct:.0f}%" if data.journal_trades else "пока пусто", _MUTED if data.journal_trades == 0 else _INK),
         ("Paper Trading", f"{data.paper_equity_rub:,.0f} ₽".replace(",", " "), f"{_fmt_pct_2(data.paper_return_pct)} от 1 млн", _sign_fg(data.paper_return_pct)),
-        ("Квиз MOEX", f"{data.quiz_accuracy_pct:.0f}%", "точность ответов", _INK),
-        ("Наблюдение", f"{data.watchlist_count} / {data.active_alerts}", "избранное / алерты", _INK),
+        ("Квиз MOEX", f"{data.quiz_accuracy_pct:.0f}%", "точность ответов", _MUTED if data.quiz_accuracy_pct <= 0 else _INK),
+        ("Наблюдение", f"{data.watchlist_count} / {data.active_alerts}", "избранное / алерты", _MUTED if (data.watchlist_count == 0 and data.active_alerts == 0) else _INK),
     )
     gap = 18
     cw = (w - 80 - gap * 3) // 4
     cy0, cy1 = 318, 464
+    f_card_v = _load_font(28, bold=True)
     for i, (lbl, val, sub, vcol) in enumerate(cards):
         cx = 40 + i * (cw + gap)
         _draw_shadow_card(img, (cx, cy0, cx + cw, cy1), radius=22)
         d = ImageDraw.Draw(img)
-        d.text((cx + 22, cy0 + 22), lbl, font=f_lbl, fill=_MUTED)
-        d.text((cx + 22, cy0 + 58), val, font=_load_font(25 if len(val) > 10 else 30, bold=True), fill=vcol)
-        d.text((cx + 22, cy0 + 104), sub, font=f_small, fill=_SUBTLE)
+        d.text((cx + 22, cy0 + 22), _clamp_text(d, lbl, f_lbl, cw - 44), font=f_lbl, fill=_MUTED)
+        _draw_kpi_val(d, cx + 22, cy0 + 58, val, cw - 44, vcol, base_font=f_card_v)
+        d.text((cx + 22, cy0 + 104), _clamp_text(d, sub, f_small, cw - 44), font=f_small, fill=_SUBTLE)
 
     _draw_shadow_card(img, (40, 488, w - 40, h - 32), radius=22)
     draw = ImageDraw.Draw(img)
-    draw.text((66, 518), f"Вывод:  {data.verdict_line}", font=_load_font(20, bold=False), fill=_INK)
+    v_txt = f"Вывод: {data.verdict_line}"
+    f_verd = _fit_font(draw, v_txt, w - 132, bold=False, start_size=20, min_size=14)
+    draw.text((66, 518 + max(0, (20 - f_verd.size) // 2)), _clamp_text(draw, v_txt, f_verd, w - 132), font=f_verd, fill=_INK)
 
     return _to_png_bytes(img)
 
