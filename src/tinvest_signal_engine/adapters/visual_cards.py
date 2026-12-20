@@ -5776,7 +5776,7 @@ def render_ticker_snapshot_png(
     title_str = f"{ticker} · {disp}" if disp else ticker
     draw.text((40, 32), _clamp_text(draw, title_str, f_title, max(200.0, px_r - 40 - 18)), font=f_title, fill=_INK)
 
-    draw.text((40, 84), f"{sector} · {session_lbl}", font=f_sub, fill=_MUTED)
+    draw.text((40, 84), _clamp_text(draw, f"{sector} · {session_lbl}", f_sub, w - 80), font=f_sub, fill=_MUTED)
 
     # Top hero price & PDL-PDH range card
     _draw_shadow_card(img, (40, 128, 1040, 354), radius=26)
@@ -5816,12 +5816,14 @@ def render_ticker_snapshot_png(
 
         bx0, bx1, by0, by1 = 76, 1004, 266, 294
         if last_px > pdh_f:
-            status_tag, st_bg, st_fg = f"Пробой PDH (+{((last_px - pdh_f) / pdh_f) * 100:.2f}%)", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+            status_tag, st_bg, st_fg = f"Пробой PDH ({_fmt_pct_2(((last_px - pdh_f) / pdh_f) * 100.0)})", (236, 253, 245, 255), (*_GREEN_DARK, 255)
         elif last_px < pdl_f:
-            status_tag, st_bg, st_fg = f"Пробой PDL ({((last_px - pdl_f) / pdl_f) * 100:.2f}%)", (254, 242, 242, 255), (*_RED_DARK, 255)
+            status_tag, st_bg, st_fg = f"Пробой PDL ({_fmt_pct_2(((last_px - pdl_f) / pdl_f) * 100.0)})", (254, 242, 242, 255), (*_RED_DARK, 255)
         else:
             pos_pct = ((last_px - pdl_f) / (pdh_f - pdl_f)) * 100.0
             status_tag, st_bg, st_fg = f"В диапазоне ({pos_pct:.0f}% от PDL)", (239, 246, 255, 255), (29, 78, 216, 255)
+        max_st_w = max(120.0, 1004 - (cx_p + cw + 12 + c5w) - 36)
+        status_tag = _clamp_text(d, status_tag, f_pill, max_st_w)
         stw = int(d.textlength(status_tag, font=f_pill)) + 24
         d.rounded_rectangle([1004 - stw, 168, 1004, 200], radius=11, fill=st_bg)
         d.text((1004 - stw + 12, 175), status_tag, font=f_pill, fill=st_fg)
@@ -5851,23 +5853,25 @@ def render_ticker_snapshot_png(
         d.line([(x_now, by0 - 8), (x_now, by1 + 6)], fill=(37, 99, 235, 255), width=4)
         d.ellipse([x_now - 8, by0 - 15, x_now + 8, by0 + 1], fill=(37, 99, 235, 255), outline=(255, 255, 255, 255), width=2)
     else:
-        d.text((76, 270), "Уровни PDH / PDL пред. сессии для инструмента не найдены", font=f_empty, fill=_SUBTLE)
+        empty_lvl = "Уровни PDH / PDL пред. сессии для инструмента не найдены"
+        elw = d.textlength(empty_lvl, font=f_empty)
+        d.text(((76 + 1004 - elw) / 2, (240 + 336) / 2 - 8), empty_lvl, font=f_empty, fill=_MUTED)
 
     # Middle 3-column tactical metrics row
     my0, my1 = 376, 506
     gap = 18
     kw3 = (w - 80 - 2 * gap) // 3
     cards3 = (
-        ("Размах PDH–PDL", f"{rng_pct:.2f}%" if has_levels else "—", f"{_fmt_p(float(pdl))} — {_fmt_p(float(pdh))}" if has_levels else "Нет данных", _INK),
-        ("Пивот (P / S1 / R1)", _fmt_p(pv.pivot) if pv is not None else "—", f"S1 {_fmt_p(pv.s1)} · R1 {_fmt_p(pv.r1)}" if pv is not None else "Нет данных", (29, 78, 216, 255)),
-        ("ATR-стоп (1.5×)", f"±{_fmt_p(atr_stop)}" if has_levels else "—", f"{atr_pct:.2f}% от цены" if has_levels else "Нет данных", (180, 83, 9, 255)),
+        ("Размах PDH–PDL", f"{rng_pct:.2f}%" if has_levels else "—", f"{_fmt_p(float(pdl))} — {_fmt_p(float(pdh))}" if has_levels else "Нет данных", _INK if has_levels else _MUTED),
+        ("Пивот (P / S1 / R1)", _fmt_p(pv.pivot) if pv is not None else "—", f"S1 {_fmt_p(pv.s1)} · R1 {_fmt_p(pv.r1)}" if pv is not None else "Нет данных", (29, 78, 216, 255) if pv is not None else _MUTED),
+        ("ATR-стоп (1.5×)", f"±{_fmt_p(atr_stop)}" if has_levels else "—", f"{atr_pct:.2f}% от цены" if has_levels else "Нет данных", (180, 83, 9, 255) if has_levels else _MUTED),
     )
     for i, (cl, cv, cs, vc) in enumerate(cards3):
         kx = 40 + i * (kw3 + gap)
         _draw_shadow_card(img, (kx, my0, kx + kw3, my1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, my0 + 20), cl, font=f_m_lbl, fill=_MUTED)
-        d.text((kx + 24, my0 + 48), _clamp_text(d, cv, f_m_val, kw3 - 48), font=f_m_val, fill=vc)
+        _draw_kpi_val(d, kx + 24, my0 + 48, cv, kw3 - 48, vc, base_font=f_m_val)
         d.text((kx + 24, my0 + 88), _clamp_text(d, cs, f_m_sub, kw3 - 48), font=f_m_sub, fill=_SUBTLE)
 
     # Bottom contour & live context card
@@ -5897,7 +5901,7 @@ def render_ticker_snapshot_png(
     if alerts:
         p_lines.append(((37, 99, 235, 255), "Алерты: " + ", ".join(str(a) for a in alerts[:3])))
     if not p_lines:
-        d.text((68, by_c0 + 68), "Нет открытых позиций и алертов", font=f_empty, fill=_SUBTLE)
+        d.text((68, by_c0 + 68), "Нет открытых позиций и алертов", font=f_empty, fill=_MUTED)
         d.text((68, by_c0 + 98), "Кнопки ниже: график, пивот, ATR, paper", font=f_empty, fill=_SUBTLE)
     else:
         for idx, (dc, txt) in enumerate(p_lines[:3]):
@@ -5918,7 +5922,7 @@ def render_ticker_snapshot_png(
         prefix = f"{ts} · " if ts else "Сигнал: "
         ctx_lines.append(((37, 99, 235, 255), f"{prefix}{lbl}{ret}"))
     if not ctx_lines:
-        d.text((558, by_c0 + 68), "Свежих новостей и сигналов пока нет", font=f_empty, fill=_SUBTLE)
+        d.text((558, by_c0 + 68), "Свежих новостей и сигналов пока нет", font=f_empty, fill=_MUTED)
         d.text((558, by_c0 + 98), "Проверьте ленту: /news " + ticker, font=f_empty, fill=_SUBTLE)
     elif len(ctx_lines) <= 2:
         yy = by_c0 + 62
@@ -6814,7 +6818,7 @@ def render_avg_entry_png(
         return f"{val:.4f}"
 
     def _fmt_r(val: float) -> str:
-        return f"{val:,.0f} ₽".replace(",", " ")
+        return "0 ₽" if abs(val) < 0.5 else f"{val:,.0f} ₽".replace(",", " ")
 
     def _fmt_q(val: float) -> str:
         return f"{val:,.2f}".replace(",", " ") if val % 1 else f"{int(val):,}".replace(",", " ")
@@ -6847,7 +6851,6 @@ def render_avg_entry_png(
     f_kpi_val = _load_font(26, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 28), "Калькулятор усреднения", font=f_title, fill=_INK)
     pill_txt = f"{legs_count} {_ru_plural(legs_count, 'набор', 'набора', 'наборов')}"
     if delta_pct <= -0.005:
         p_bg, p_fg = (236, 253, 245, 255), (*_GREEN_DARK, 255)
@@ -6860,13 +6863,21 @@ def render_avg_entry_png(
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=p_bg)
     draw.text((px0 + 14, 39), pill_txt, font=f_pill, fill=p_fg)
+    draw.text(
+        (40, 28),
+        _clamp_text(draw, "Калькулятор усреднения", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
+    uw = 0.0
     if updated_label:
         uw = draw.textlength(updated_label, font=f_box_s)
         draw.text((px1 - uw, 74), updated_label, font=f_box_s, fill=_SUBTLE)
 
+    sub_max_w = max(300.0, (px1 - uw - 56) if updated_label else (w - 80))
     draw.text(
         (40, 76),
-        "Средняя цена позиции и безубыток MOEX (+0.08% круг)",
+        _clamp_text(draw, "Средняя цена позиции и безубыток MOEX (+0.08% круг)", f_sub, sub_max_w),
         font=f_sub,
         fill=_MUTED,
     )
@@ -6877,10 +6888,11 @@ def render_avg_entry_png(
     box_w, box_gap = 286, 41
     by0, by1 = 140, 242
     avg_bg, avg_fg = p_bg, p_fg
+    be_bg, be_fg = ((239, 246, 255, 255), (29, 78, 216, 255)) if breakeven > 0 else (_PILL_BG, _MUTED)
     boxes = (
         ("Первая покупка", f"{_fmt_p(first_px)} ₽", "Стартовая цена входа", (248, 250, 252, 255), _INK),
         ("Средняя входа", f"{_fmt_p(avg_px)} ₽", f"{_fmt_pct_2(delta_pct)} к 1-й покупке", avg_bg, avg_fg),
-        ("Безубыток (лонг)", f"{_fmt_p(breakeven)} ₽", "+0.08% комиссия кругом", (239, 246, 255, 255), (29, 78, 216, 255)),
+        ("Безубыток (лонг)", f"{_fmt_p(breakeven)} ₽", "+0.08% комиссия кругом", be_bg, be_fg),
     )
     for i, (bl, bv, bs, bbg, bfg) in enumerate(boxes):
         bx = 70 + i * (box_w + box_gap)
@@ -6938,7 +6950,7 @@ def render_avg_entry_png(
             )
             d.rounded_rectangle([bar_x0, ry_mid - 9, bar_x0 + fill_w, ry_mid + 9], radius=6, fill=bar_col)
 
-            val_txt = f"{leg_shares[i]}% · {_fmt_r(l_cost)}"
+            val_txt = _clamp_text(d, f"{leg_shares[i]}% · {_fmt_r(l_cost)}", f_val, max(120.0, 1004 - bar_x1 - 16))
             vw = d.textlength(val_txt, font=f_val)
             d.text((1004 - vw, ry_mid - 10), val_txt, font=f_val, fill=_INK)
 
@@ -6957,7 +6969,7 @@ def render_avg_entry_png(
             "Общий объём позиции",
             _fmt_r(total_cost),
             f"{_fmt_q(total_qty)} шт. · {legs_count} {_ru_plural(legs_count, 'набор', 'набора', 'наборов')}",
-            (29, 78, 216, 255),
+            (29, 78, 216, 255) if total_cost > 0 else _MUTED,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -6992,7 +7004,9 @@ def render_pretrade_checklist_png(
     n_fail = sum(1 for g in gates if str(getattr(g, "status", "")) == "fail")
     has_fail = n_fail > 0
 
-    if not has_fail and score >= 5:
+    if not gates:
+        ov_bg, ov_fg, ov_accent = _PILL_BG, _MUTED, (148, 163, 184, 255)
+    elif not has_fail and score >= 5:
         ov_bg, ov_fg, ov_accent = (236, 253, 245, 255), (*_GREEN_DARK, 255), (16, 185, 129, 255)
     elif not has_fail and score >= 3:
         ov_bg, ov_fg, ov_accent = (255, 251, 235, 255), (180, 83, 9, 255), (245, 158, 11, 255)
@@ -7048,27 +7062,32 @@ def render_pretrade_checklist_png(
         "warn": ("РИСК", (255, 251, 235, 255), (180, 83, 9, 255)),
         "fail": ("СТОП", (254, 242, 242, 255), (*_RED_DARK, 255)),
     }
-    for i, g in enumerate(gates):
-        ry = cy0 + 14 + i * row_h
-        ry_mid = ry + row_h // 2
-        if i > 0:
-            d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
-        st_lbl, st_bg, st_fg = status_styles.get(str(getattr(g, "status", "warn")), ("РИСК", (255, 251, 235, 255), (180, 83, 9, 255)))
-        d.rounded_rectangle([68, ry_mid - 17, 164, ry_mid + 17], radius=10, fill=st_bg)
-        sw = d.textlength(st_lbl, font=f_status)
-        d.text((68 + (96 - sw) / 2, ry_mid - 9), st_lbl, font=f_status, fill=st_fg)
+    if gates:
+        for i, g in enumerate(gates):
+            ry = cy0 + 14 + i * row_h
+            ry_mid = ry + row_h // 2
+            if i > 0:
+                d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
+            st_lbl, st_bg, st_fg = status_styles.get(str(getattr(g, "status", "warn")), ("РИСК", (255, 251, 235, 255), (180, 83, 9, 255)))
+            d.rounded_rectangle([68, ry_mid - 17, 164, ry_mid + 17], radius=10, fill=st_bg)
+            sw = d.textlength(st_lbl, font=f_status)
+            d.text((68 + (96 - sw) / 2, ry_mid - 9), st_lbl, font=f_status, fill=st_fg)
 
-        g_title = str(getattr(g, "title", ""))
-        g_detail = str(getattr(g, "detail", ""))
-        det_col: tuple[int, int, int, int] = (71, 85, 105, 255)
-        if g_detail.startswith("Поддержка фона:"):
-            det_col = (*_GREEN_DARK, 255)
-        elif g_detail.startswith("Конфликтная новость:"):
-            det_col = (180, 83, 9, 255)
-        d.text((184, ry_mid - 23), _clamp_text(d, g_title, f_lbl_b, 824), font=f_lbl_b, fill=_INK)
-        f_d = _fit_font(d, g_detail, 824, bold=False, start_size=16, min_size=13)
-        y_off = max(0, (16 - getattr(f_d, "size", 16)) // 2)
-        d.text((184, ry_mid + 5 + y_off), _clamp_text(d, g_detail, f_d, 824), font=f_d, fill=det_col)
+            g_title = str(getattr(g, "title", ""))
+            g_detail = str(getattr(g, "detail", ""))
+            det_col: tuple[int, int, int, int] = (71, 85, 105, 255)
+            if g_detail.startswith("Поддержка фона:"):
+                det_col = (*_GREEN_DARK, 255)
+            elif g_detail.startswith("Конфликтная новость:"):
+                det_col = (180, 83, 9, 255)
+            d.text((184, ry_mid - 23), _clamp_text(d, g_title, f_lbl_b, 824), font=f_lbl_b, fill=_INK)
+            f_d = _fit_font(d, g_detail, 824, bold=False, start_size=16, min_size=13)
+            y_off = max(0, (16 - getattr(f_d, "size", 16)) // 2)
+            d.text((184, ry_mid + 5 + y_off), _clamp_text(d, g_detail, f_d, 824), font=f_d, fill=det_col)
+    else:
+        empty_gates = "Фильтры чек-листа не заданы"
+        egw = d.textlength(empty_gates, font=f_sub)
+        d.text(((40 + 1040 - egw) / 2, (cy0 + cy1) / 2 - 10), empty_gates, font=f_sub, fill=_MUTED)
 
     # Bottom Verdict Card (y=636..766) with tinted alpha_composite fill + left accent bar
     vy0, vy1 = 636, 766
@@ -7086,11 +7105,13 @@ def render_pretrade_checklist_png(
     d.rounded_rectangle([1010 - int(cw) - 24, vy0 + 18, 1010, vy0 + 48], radius=10, fill=(255, 255, 255, 220))
     d.text((1010 - int(cw) - 12, vy0 + 25), cnt_txt, font=f_status, fill=_INK)
 
+    verdict_txt = verdict_raw or "Ожидание данных чек-листа"
+    verdict_fg = _INK if verdict_raw else _MUTED
     max_vw = 930
-    if d.textlength(verdict_raw, font=f_verdict) <= max_vw:
-        d.text((76, vy0 + 62), verdict_raw, font=f_verdict, fill=_INK)
+    if d.textlength(verdict_txt, font=f_verdict) <= max_vw:
+        d.text((76, vy0 + 62), verdict_txt, font=f_verdict, fill=verdict_fg)
     else:
-        words = verdict_raw.split()
+        words = verdict_txt.split()
         line1, line2 = "", ""
         for wd in words:
             cand = f"{line1} {wd}".strip()
@@ -7098,8 +7119,8 @@ def render_pretrade_checklist_png(
                 line1 = cand
             else:
                 line2 = f"{line2} {wd}".strip()
-        d.text((76, vy0 + 54), line1, font=f_verdict, fill=_INK)
-        d.text((76, vy0 + 84), _clamp_text(d, line2, f_verdict, max_vw), font=f_verdict, fill=_INK)
+        d.text((76, vy0 + 54), line1, font=f_verdict, fill=verdict_fg)
+        d.text((76, vy0 + 84), _clamp_text(d, line2, f_verdict, max_vw), font=f_verdict, fill=verdict_fg)
 
     return _to_png_bytes(img)
 
