@@ -105,7 +105,7 @@ def test_reclassify_stored_cluster_updates_tags_and_preserves_multisource_boost(
     assert "VTBR" not in rebuilt.tickers
     base_single = classify_news_item(
         title=stale_vtbr.title,
-        source="Kommersant",
+        source="Kommersant VedomostiEco",
         published_at=ts,
     )
     assert rebuilt.impact_score == min(100, base_single.impact_score + 10)

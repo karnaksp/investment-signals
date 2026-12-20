@@ -883,7 +883,7 @@ def reclassify_stored_cluster(cluster: NewsCluster) -> NewsCluster:
     reclassified = classify_news_item(
         title=cluster.title,
         summary=cluster.summary,
-        source=cluster.sources[0] if cluster.sources else "",
+        source=" ".join(cluster.sources),
         url=cluster.url,
         published_at=cluster.published_at,
     )
