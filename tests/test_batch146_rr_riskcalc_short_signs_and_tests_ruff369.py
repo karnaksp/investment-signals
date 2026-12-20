@@ -60,8 +60,8 @@ def test_rr_and_riskcalc_short_and_long_cards_render_cleanly() -> None:
 
     rr_src = inspect.getsource(render_rr_card_png)
     ps_src = inspect.getsource(render_position_size_png)
-    assert 'stop_sign = "-" if is_long else "+"' in rr_src
-    assert 'tgt_sign = "+" if is_long else "-"' in rr_src
+    assert "stop_delta_s = _fmt_pct_2(-risk_pct if is_long else risk_pct)" in rr_src
+    assert "tgt_delta_s = _fmt_pct_2(reward_pct if is_long else -reward_pct)" in rr_src
     assert 'stop_sign = "-" if is_long else "+"' in ps_src
 
 
