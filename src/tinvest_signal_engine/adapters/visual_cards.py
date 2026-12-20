@@ -4298,6 +4298,18 @@ def render_futures_expiration_png(
     return _to_png_bytes(img)
 
 
+def _split_session_status_card(val_txt: str) -> tuple[str, str]:
+    clean = (val_txt or "").strip()
+    if "(" in clean and clean.endswith(")"):
+        main_part, note_part = clean.split("(", 1)
+        return main_part.strip(), note_part[:-1].strip()
+    for prefix in ("Закрыта до ", "Открыта до "):
+        if clean.startswith(prefix):
+            head, rest = clean.split(" ", 1)
+            return head.strip(), rest.strip()
+    return clean, ""
+
+
 def render_moex_session_png(
     clock: object,
     *,
@@ -4457,14 +4469,12 @@ def render_moex_session_png(
         sw = int(d.textlength(st_lbl, font=f_pill)) + 22
         d.rounded_rectangle([kx + kw - 24 - sw, mid_y0 + 20, kx + kw - 24, mid_y0 + 48], radius=10, fill=st_bg)
         d.text((kx + kw - 24 - sw + 11, mid_y0 + 25), st_lbl, font=f_pill, fill=st_fg)
-        if "(" in val_txt and val_txt.endswith(")"):
-            main_part, note_part = val_txt.split("(", 1)
-            main_part = main_part.strip()
-            note_part = note_part[:-1].strip()
+        main_part, note_part = _split_session_status_card(val_txt)
+        if note_part:
             d.text((kx + 28, mid_y0 + 64), _clamp_text(d, main_part, f_card_val, kw - 56), font=f_card_val, fill=_INK)
             d.text((kx + 28, mid_y0 + 96), _clamp_text(d, note_part, f_tip, kw - 56), font=f_tip, fill=_SUBTLE)
         else:
-            d.text((kx + 28, mid_y0 + 70), _clamp_text(d, val_txt, f_card_val, kw - 56), font=f_card_val, fill=_INK)
+            d.text((kx + 28, mid_y0 + 70), _clamp_text(d, main_part, f_card_val, kw - 56), font=f_card_val, fill=_INK)
 
     # Bottom full-width next event + countdown box
     _draw_shadow_card(img, (40, 494, 1040, 648), radius=26)
