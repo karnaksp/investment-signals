@@ -3866,7 +3866,9 @@ def render_breakout_radar_png(
             lbw = int(d.textlength(lbl_s, font=f_chip_b)) + 14
             d.rounded_rectangle([px + chip_w - 12 - lbw, chip_y0 + 12, px + chip_w - 12, chip_y0 + 32], radius=7, fill=lvl_bg)
             d.text((px + chip_w - 12 - lbw + 7, chip_y0 + 15), lbl_s, font=f_chip_b, fill=lvl_fg)
-            d.text((px + 14, chip_y0 + 40), _fmt_pct_2(float(it.diff_pct)), font=f_chip_v, fill=(180, 83, 9, 255))
+            near_v = float(it.diff_pct)
+            near_fg = _MUTED if abs(near_v) < 0.005 else (180, 83, 9, 255)
+            d.text((px + 14, chip_y0 + 40), _fmt_pct_2(near_v), font=f_chip_v, fill=near_fg)
 
     return _to_png_bytes(img)
 
@@ -3909,17 +3911,22 @@ def render_top_tickers_png(
     f_kpi_val = _load_font(26, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 32), "Лучшие тикеры по сигналам", font=f_title, fill=_INK)
     badge_txt = updated_label or f"{days} дн."
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
     draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, "Лучшие тикеры по сигналам", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
     draw.text(
         (40, 86),
-        f"Период: {days} дн. · Инструментов с ≥3 сигналами: {len(ordered)}",
+        _clamp_text(draw, f"Период: {days} дн. · Инструментов с ≥3 сигналами: {len(ordered)}", f_sub, w - 80),
         font=f_sub,
         fill=_MUTED,
     )
@@ -3988,7 +3995,7 @@ def render_top_tickers_png(
 
             avg_v = float(row.avg_return_pct)
             a_txt = f"ср. {_fmt_pct_2(avg_v)}"
-            a_col = (*_GREEN_DARK, 255) if avg_v > 0 else ((*_RED_DARK, 255) if avg_v < 0 else _MUTED)
+            a_col = _sign_fg(avg_v)
             aw = draw.textlength(a_txt, font=f_avg)
             draw.text((cx1 - 28 - aw, ry_mid - 10), a_txt, font=f_avg, fill=a_col)
 
@@ -4008,7 +4015,7 @@ def render_top_tickers_png(
                 "Лучший средний доход",
                 _fmt_pct_2(float(best_avg.avg_return_pct)),
                 f"{best_avg.ticker} · в плюс {float(best_avg.win_rate_pct):.0f}% (n={int(best_avg.count)})",
-                (*_GREEN_DARK, 255) if float(best_avg.avg_return_pct) > 0 else (*_RED_DARK, 255),
+                _sign_fg(float(best_avg.avg_return_pct)),
             ),
         )
     else:
@@ -4060,17 +4067,27 @@ def render_futures_expiration_png(
     f_kpi_val = _load_font(25, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 32), "Экспирация фьючерсов FORTS", font=f_title, fill=_INK)
     badge_txt = updated_label or "MOEX FORTS"
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
     draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, "Экспирация фьючерсов FORTS", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
     draw.text(
         (40, 86),
-        "Квартальные серии MOEX · 3-й четверг: H март · M июнь · U сентябрь · Z декабрь",
+        _clamp_text(
+            draw,
+            "Квартальные серии MOEX · 3-й четверг: H март · M июнь · U сентябрь · Z декабрь",
+            f_sub,
+            w - 80,
+        ),
         font=f_sub,
         fill=_MUTED,
     )
@@ -4082,50 +4099,55 @@ def render_futures_expiration_png(
     track_x0, track_x1 = 540, 825
     track_w = track_x1 - track_x0
 
-    for i, it in enumerate(rows):
-        ry_top = cy0 + 28 + i * row_h
-        ry_mid = ry_top + row_h // 2
-        if i > 0:
-            draw.line([(cx0 + 28, ry_top), (cx1 - 28, ry_top)], fill=(241, 245, 249, 255), width=1)
+    if rows:
+        for i, it in enumerate(rows):
+            ry_top = cy0 + 28 + i * row_h
+            ry_mid = ry_top + row_h // 2
+            if i > 0:
+                draw.line([(cx0 + 28, ry_top), (cx1 - 28, ry_top)], fill=(241, 245, 249, 255), width=1)
 
-        is_roll = bool(it.is_rollover_window)
-        is_first = (i == 0)
-        if is_roll:
-            c_bg, c_fg, bar_c = (255, 251, 235, 255), (180, 83, 9, 255), (217, 119, 6, 255)
-        elif is_first:
-            c_bg, c_fg, bar_c = (239, 246, 255, 255), (29, 78, 216, 255), (37, 99, 235, 255)
-        else:
-            c_bg, c_fg, bar_c = _PILL_BG, (51, 65, 85, 255), (148, 163, 184, 255)
+            is_roll = bool(it.is_rollover_window)
+            is_first = (i == 0)
+            if is_roll:
+                c_bg, c_fg, bar_c = (255, 251, 235, 255), (180, 83, 9, 255), (217, 119, 6, 255)
+            elif is_first:
+                c_bg, c_fg, bar_c = (239, 246, 255, 255), (29, 78, 216, 255), (37, 99, 235, 255)
+            else:
+                c_bg, c_fg, bar_c = _PILL_BG, (51, 65, 85, 255), (148, 163, 184, 255)
 
-        draw.rounded_rectangle([cx0 + 28, ry_mid - 22, cx0 + 96, ry_mid + 22], radius=14, fill=c_bg)
-        cw = draw.textlength(str(it.quarter_code), font=f_code)
-        draw.text((cx0 + 28 + (68 - cw) / 2, ry_mid - 12), str(it.quarter_code), font=f_code, fill=c_fg)
+            draw.rounded_rectangle([cx0 + 28, ry_mid - 22, cx0 + 96, ry_mid + 22], radius=14, fill=c_bg)
+            cw = draw.textlength(str(it.quarter_code), font=f_code)
+            draw.text((cx0 + 28 + (68 - cw) / 2, ry_mid - 12), str(it.quarter_code), font=f_code, fill=c_fg)
 
-        m_title = f"{it.month_name_ru} {it.expiration_date.year}"
-        draw.text((cx0 + 114, ry_mid - 23), m_title, font=f_lbl, fill=_INK)
-        mtw = draw.textlength(m_title, font=f_lbl)
-        d_str = it.expiration_date.strftime("%d.%m.%Y")
-        draw.text((cx0 + 114 + mtw + 12, ry_mid - 19), d_str, font=f_date, fill=_MUTED)
+            m_title = f"{it.month_name_ru} {it.expiration_date.year}"
+            draw.text((cx0 + 114, ry_mid - 23), m_title, font=f_lbl, fill=_INK)
+            mtw = draw.textlength(m_title, font=f_lbl)
+            d_str = it.expiration_date.strftime("%d.%m.%Y")
+            draw.text((cx0 + 114 + mtw + 12, ry_mid - 19), d_str, font=f_date, fill=_MUTED)
 
-        ex_str = " · ".join(str(x) for x in (it.examples or ()))
-        draw.text((cx0 + 114, ry_mid + 7), _clamp_text(draw, ex_str, f_ex, 390.0), font=f_ex, fill=_SUBTLE)
+            ex_str = " · ".join(str(x) for x in (it.examples or ()))
+            draw.text((cx0 + 114, ry_mid + 7), _clamp_text(draw, ex_str, f_ex, 390.0), font=f_ex, fill=_SUBTLE)
 
-        # Countdown progress bar (longer = further out)
-        draw.rounded_rectangle([track_x0, ry_mid - 9, track_x1, ry_mid + 9], radius=7, fill=(241, 245, 249, 255))
-        d_left = max(0, int(it.days_left))
-        fw = max(12, int((d_left / max_days) * track_w)) if d_left > 0 else 12
-        draw.rounded_rectangle([track_x0, ry_mid - 9, track_x0 + fw, ry_mid + 9], radius=7, fill=bar_c)
+            # Countdown progress bar (longer = further out)
+            draw.rounded_rectangle([track_x0, ry_mid - 9, track_x1, ry_mid + 9], radius=7, fill=(241, 245, 249, 255))
+            d_left = max(0, int(it.days_left))
+            fw = max(12, int((d_left / max_days) * track_w)) if d_left > 0 else 12
+            draw.rounded_rectangle([track_x0, ry_mid - 9, track_x0 + fw, ry_mid + 9], radius=7, fill=bar_c)
 
-        cnt_txt = "Сегодня!" if d_left <= 0 else f"{d_left} {_ru_plural(d_left, 'день', 'дня', 'дней')}"
-        tw = draw.textlength(cnt_txt, font=f_days)
-        if is_roll:
-            draw.text((cx1 - 28 - tw, ry_mid - 22), cnt_txt, font=f_days, fill=(180, 83, 9, 255))
-            r_lbl = "ПЕРЕКЛАДКА"
-            rw = int(draw.textlength(r_lbl, font=f_badge)) + 16
-            draw.rounded_rectangle([cx1 - 28 - rw, ry_mid + 4, cx1 - 28, ry_mid + 24], radius=7, fill=(255, 251, 235, 255))
-            draw.text((cx1 - 28 - rw + 8, ry_mid + 8), r_lbl, font=f_badge, fill=(180, 83, 9, 255))
-        else:
-            draw.text((cx1 - 28 - tw, ry_mid - 11), cnt_txt, font=f_days, fill=(29, 78, 216, 255) if is_first else _INK)
+            cnt_txt = "Сегодня!" if d_left <= 0 else f"{d_left} {_ru_plural(d_left, 'день', 'дня', 'дней')}"
+            tw = draw.textlength(cnt_txt, font=f_days)
+            if is_roll:
+                draw.text((cx1 - 28 - tw, ry_mid - 22), cnt_txt, font=f_days, fill=(180, 83, 9, 255))
+                r_lbl = "ПЕРЕКЛАДКА"
+                rw = int(draw.textlength(r_lbl, font=f_badge)) + 16
+                draw.rounded_rectangle([cx1 - 28 - rw, ry_mid + 4, cx1 - 28, ry_mid + 24], radius=7, fill=(255, 251, 235, 255))
+                draw.text((cx1 - 28 - rw + 8, ry_mid + 8), r_lbl, font=f_badge, fill=(180, 83, 9, 255))
+            else:
+                draw.text((cx1 - 28 - tw, ry_mid - 11), cnt_txt, font=f_days, fill=(29, 78, 216, 255) if is_first else _INK)
+    else:
+        empty_msg = "Календарь экспирации обновляется"
+        ew = draw.textlength(empty_msg, font=f_sub)
+        draw.text(((cx0 + cx1 - ew) / 2, (cy0 + cy1) / 2 - 12), empty_msg, font=f_sub, fill=_MUTED)
 
     gap = 18
     kw = (w - 80 - gap) // 2
@@ -4181,13 +4203,11 @@ def render_moex_session_png(
     f_next_val = _load_font(23, bold=True)
     f_tip = _load_font(15)
     f_cd_lbl = _load_font(14)
-    f_cd_val = _load_font(32, bold=True)
 
     is_holiday = bool(getattr(clock, "is_holiday", False))
     is_weekend = bool(getattr(clock, "is_weekend", False))
     cur_min = max(0, min(1440, int(current_minute_msk))) if current_minute_msk is not None else 720
 
-    draw.text((40, 32), "Расписание MOEX / FORTS", font=f_title, fill=_INK)
     if is_holiday:
         badge_txt = "ПРАЗДНИК"
         b_bg = (254, 226, 226, 255)
@@ -4205,8 +4225,19 @@ def render_moex_session_png(
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=b_bg)
     draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=b_fg)
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, "Расписание MOEX / FORTS", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
-    draw.text((40, 86), str(getattr(clock, "now_msk_str", "")), font=f_sub, fill=_MUTED)
+    draw.text(
+        (40, 86),
+        _clamp_text(draw, str(getattr(clock, "now_msk_str", "")), f_sub, w - 80),
+        font=f_sub,
+        fill=_MUTED,
+    )
 
     # Top card: 24h visual timeline
     _draw_shadow_card(img, (40, 130, 1040, 316), radius=26)
@@ -4298,7 +4329,7 @@ def render_moex_session_png(
         is_closed = "Закрыт" in val_txt or "Ночной" in val_txt or "пауза" in val_txt
         is_thin = "Выходная" in val_txt or "Вечерняя" in val_txt
         if is_closed:
-            st_lbl, st_bg, st_fg = "ЗАКРЫТА", (241, 245, 249, 255), (100, 116, 139, 255)
+            st_lbl, st_bg, st_fg = "ЗАКРЫТА", _PILL_BG, (100, 116, 139, 255)
         elif is_thin:
             st_lbl, st_bg, st_fg = "ТОНКИЙ СТАКАН", (255, 251, 235, 255), (180, 83, 9, 255)
         else:
@@ -4324,13 +4355,20 @@ def render_moex_session_png(
     d.text((68, 594), _clamp_text(d, str(getattr(clock, "liquidity_tip", "")), f_tip, 700.0), font=f_tip, fill=_SUBTLE)
 
     cd_x0, cd_y0, cd_x1, cd_y1 = 804, 522, 1012, 620
-    d.rounded_rectangle([cd_x0, cd_y0, cd_x1, cd_y1], radius=18, fill=(239, 246, 255, 255))
+    cd_val = str(getattr(clock, "countdown_str", "") or "").strip() or "—"
+    if cd_val == "—":
+        cd_bg, cd_lfg, cd_vfg = _PILL_BG, _MUTED, _MUTED
+    else:
+        cd_bg, cd_lfg, cd_vfg = (239, 246, 255, 255), (59, 130, 246, 255), (29, 78, 216, 255)
+    d.rounded_rectangle([cd_x0, cd_y0, cd_x1, cd_y1], radius=18, fill=cd_bg)
     cd_lbl = "До события"
     clw = d.textlength(cd_lbl, font=f_cd_lbl)
-    d.text((cd_x0 + (cd_x1 - cd_x0 - clw) / 2, cd_y0 + 16), cd_lbl, font=f_cd_lbl, fill=(59, 130, 246, 255))
-    cd_val = str(getattr(clock, "countdown_str", "—"))
-    cvw = d.textlength(cd_val, font=f_cd_val)
-    d.text((cd_x0 + (cd_x1 - cd_x0 - cvw) / 2, cd_y0 + 42), cd_val, font=f_cd_val, fill=(29, 78, 216, 255))
+    d.text((cd_x0 + (cd_x1 - cd_x0 - clw) / 2, cd_y0 + 16), cd_lbl, font=f_cd_lbl, fill=cd_lfg)
+    f_cd_fit = _fit_font(d, cd_val, (cd_x1 - cd_x0) - 24, bold=True, start_size=32, min_size=18)
+    cd_txt = _clamp_text(d, cd_val, f_cd_fit, (cd_x1 - cd_x0) - 24)
+    cvw = d.textlength(cd_txt, font=f_cd_fit)
+    y_off = max(0, (32 - getattr(f_cd_fit, "size", 32)) // 2)
+    d.text((cd_x0 + (cd_x1 - cd_x0 - cvw) / 2, cd_y0 + 42 + y_off), cd_txt, font=f_cd_fit, fill=cd_vfg)
 
     return _to_png_bytes(img)
 
