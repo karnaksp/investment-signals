@@ -717,8 +717,9 @@ def test_collection_watchdog_requests_scheduler_load_before_start() -> None:
     assert report["severity"] == "error"
 
 
-def test_collection_watchdog_detects_missed_start() -> None:
+def test_collection_watchdog_detects_missed_start(tmp_path: Path) -> None:
     watchdog = _load_script("research_collection_watchdog_missed", "research_collection_watchdog.py")
+    script_path = str(tmp_path / "run-liquidity-collector.sh")
 
     report = watchdog.build_watchdog_report(
         live_status={
@@ -732,7 +733,7 @@ def test_collection_watchdog_detects_missed_start() -> None:
         },
         schedule_status={
             "launchd_loaded": True,
-            "shell_script": {"path": "/tmp/run-liquidity-collector.sh"},
+            "shell_script": {"path": script_path},
         },
         grace_minutes=5,
     )
@@ -740,7 +741,7 @@ def test_collection_watchdog_detects_missed_start() -> None:
     assert report["status"] == "scheduled_start_missed"
     assert report["next_action"] == "run_recovery_command"
     assert report["severity"] == "error"
-    assert report["recovery_command"] == "/tmp/run-liquidity-collector.sh"
+    assert report["recovery_command"] == script_path
 
 
 def test_microstructure_progress_tracks_signal_and_session_gates() -> None:
