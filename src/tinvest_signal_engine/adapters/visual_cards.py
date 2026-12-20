@@ -783,7 +783,7 @@ def render_weekly_scorecard_png(data) -> bytes:
     draw.text((74, 252), _clamp_text(draw, hero_line, f_small, w - 148), font=f_small, fill=(148, 163, 184, 255))
 
     cards = (
-        ("Дневник (7 дн.)", f"{data.journal_trades} сд.", f"в плюс {data.journal_win_rate_pct:.0f}%" if data.journal_trades else "пока пусто", _MUTED if data.journal_trades == 0 else _INK),
+        ("Дневник (7 дн.)", f"{data.journal_trades} {_ru_plural(data.journal_trades, 'сделка', 'сделки', 'сделок')}", f"в плюс {data.journal_win_rate_pct:.0f}%" if data.journal_trades else "пока пусто", _MUTED if data.journal_trades == 0 else _INK),
         ("Paper Trading", f"{data.paper_equity_rub:,.0f} ₽".replace(",", " "), f"{_fmt_pct_2(data.paper_return_pct)} от 1 млн", _sign_fg(data.paper_return_pct)),
         ("Квиз MOEX", f"{data.quiz_accuracy_pct:.0f}%", "точность ответов", _MUTED if data.quiz_accuracy_pct <= 0 else _INK),
         ("Наблюдение", f"{data.watchlist_count} / {data.active_alerts}", "избранное / алерты", _MUTED if (data.watchlist_count == 0 and data.active_alerts == 0) else _INK),
@@ -8718,8 +8718,8 @@ def render_portfolio_radar_png(
     ky0, ky1 = 114, 224
     gap = 18
     kw = (w - 80 - gap * 2) // 3
-    j_val = _fmt_pct_2(j_tot) if j_cnt > 0 else "0 сд."
-    j_sub = f"{j_cnt} сд. · в плюс {j_wr:.0f}%" if j_cnt > 0 else "Закрывайте через /pos close"
+    j_val = _fmt_pct_2(j_tot) if j_cnt > 0 else "0 сделок"
+    j_sub = f"{j_cnt} {_ru_plural(j_cnt, 'сделка', 'сделки', 'сделок')} · в плюс {j_wr:.0f}%" if j_cnt > 0 else "Закрывайте через /pos close"
     j_col = _sign_fg(j_tot) if j_cnt > 0 else _MUTED
     kpis = (
         ("Открытых позиций", f"{len(all_pos)}", f"Избранное: {len(wl)} {_ru_plural(len(wl), 'бумага', 'бумаги', 'бумаг')}", _INK if len(all_pos) > 0 else _MUTED),
@@ -8738,7 +8738,7 @@ def render_portfolio_radar_png(
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
     d = ImageDraw.Draw(img)
     d.text((72, cy0 + 20), "Открытые позиции (/pos)", font=f_sec, fill=_INK)
-    cnt_l = f"{len(all_pos)} шт."
+    cnt_l = f"{len(all_pos)} {_ru_plural(len(all_pos), 'позиция', 'позиции', 'позиций')}"
     clw = d.textlength(cnt_l, font=f_kpi_sub)
     d.text((1008 - clw, cy0 + 24), cnt_l, font=f_kpi_sub, fill=_SUBTLE)
 
@@ -9438,7 +9438,7 @@ def render_personal_digest_png(
     kpis = (
         ("Пульс MOEX", p_val, pulse_mood or "Оценка фона", p_col),
         ("Ширина рынка", br_main, br_sub, _INK if breadth_line else _MUTED),
-        ("Личный фокус", f"{len(positions)} поз. · {len(alerts)} {_ru_plural(len(alerts), 'алерт', 'алерта', 'алертов')}", f"Избранное: {len(watch_movers)} движ.", focus_col),
+        ("Личный фокус", f"{len(positions)} поз. · {len(alerts)} {_ru_plural(len(alerts), 'алерт', 'алерта', 'алертов')}", f"Избранное: {len(watch_movers)} {_ru_plural(len(watch_movers), 'бумага', 'бумаги', 'бумаг')}", focus_col),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
