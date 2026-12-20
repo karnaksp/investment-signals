@@ -109,7 +109,7 @@ def plan_replay_artifact_retention(
     jobs: Iterable[ReplayRetentionJob],
     artifacts: Iterable[ReplayRetentionArtifact],
     now: datetime,
-    policy: ReplayRetentionPolicy = ReplayRetentionPolicy(),
+    policy: ReplayRetentionPolicy | None = None,
 ) -> ReplayRetentionPlan:
     """Select validated units without ever selecting active-job artifacts.
 
@@ -117,6 +117,8 @@ def plan_replay_artifact_retention(
     immediately after the aggregate result has been sealed.  The TTL is a
     maximum lifetime for raw data, not a minimum retention promise.
     """
+    if policy is None:
+        policy = ReplayRetentionPolicy()
 
     _aware(now, "now")
     job_rows = tuple(jobs)

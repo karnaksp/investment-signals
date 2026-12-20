@@ -114,18 +114,22 @@ class RunJumpActivityReplay:
         *,
         candle_cache: CandleCachePort,
         artifacts: JumpReplayArtifactPort,
-        evidence_policy: EvidenceGatePolicy = EvidenceGatePolicy(),
+        evidence_policy: EvidenceGatePolicy | None = None,
     ) -> None:
         self._candle_cache = candle_cache
         self._artifacts = artifacts
-        self._evidence_policy = evidence_policy
+        self._evidence_policy = (
+            EvidenceGatePolicy() if evidence_policy is None else evidence_policy
+        )
 
     def execute(
         self,
         *,
-        policy: JumpReplayPolicy = JumpReplayPolicy(),
+        policy: JumpReplayPolicy | None = None,
         tickers: Sequence[str] | None = None,
     ) -> JumpReplayExecution:
+        if policy is None:
+            policy = JumpReplayPolicy()
         normalized_tickers = (
             tuple(sorted({ticker.strip().upper() for ticker in tickers if ticker.strip()}))
             if tickers
@@ -166,9 +170,13 @@ def replay_jump_activity_hypotheses(
     input_fingerprint: str,
     policy_fingerprint: str,
     run_id: str,
-    policy: JumpReplayPolicy = JumpReplayPolicy(),
-    evidence_policy: EvidenceGatePolicy = EvidenceGatePolicy(),
+    policy: JumpReplayPolicy | None = None,
+    evidence_policy: EvidenceGatePolicy | None = None,
 ) -> JumpReplayResult:
+    if policy is None:
+        policy = JumpReplayPolicy()
+    if evidence_policy is None:
+        evidence_policy = EvidenceGatePolicy()
     complete = tuple(
         sorted(
             (candle for candle in candles if candle.complete),

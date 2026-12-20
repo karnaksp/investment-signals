@@ -40,12 +40,12 @@ class DbHygieneUseCase:
         self,
         *,
         store: DbHygieneStorePort,
-        policy: DbHygienePolicy = DbHygienePolicy(),
+        policy: DbHygienePolicy | None = None,
         clock: Callable[[], datetime] | None = None,
         sleeper: Callable[[float], None] | None = None,
     ) -> None:
         self._store = store
-        self._policy = policy
+        self._policy = DbHygienePolicy() if policy is None else policy
         self._clock = clock or (lambda: datetime.now(tz=timezone.utc))
         self._sleeper = sleeper or (lambda _s: None)
 

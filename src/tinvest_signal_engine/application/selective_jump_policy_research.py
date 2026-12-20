@@ -67,10 +67,14 @@ class RunSelectiveJumpPolicyResearch:
     def execute(
         self,
         *,
-        replay_policy: JumpReplayPolicy = JumpReplayPolicy(),
-        research_policy: SelectiveResearchPolicy = SelectiveResearchPolicy(),
+        replay_policy: JumpReplayPolicy | None = None,
+        research_policy: SelectiveResearchPolicy | None = None,
         tickers: Sequence[str] | None = None,
     ) -> SelectivePortfolioExecution:
+        if replay_policy is None:
+            replay_policy = JumpReplayPolicy()
+        if research_policy is None:
+            research_policy = SelectiveResearchPolicy()
         normalized = (
             tuple(sorted({item.strip().upper() for item in tickers if item.strip()}))
             if tickers
@@ -118,8 +122,10 @@ class RunSelectiveJumpPolicyResearch:
 
 def build_selective_jump_dataset(
     candles: Sequence[CandleBar],
-    policy: JumpReplayPolicy = JumpReplayPolicy(),
+    policy: JumpReplayPolicy | None = None,
 ) -> SelectiveJumpDataset:
+    if policy is None:
+        policy = JumpReplayPolicy()
     complete = tuple(
         sorted(
             (item for item in candles if item.complete),

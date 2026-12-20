@@ -270,11 +270,11 @@ class RunHistoricalHypothesisReplay:
         *,
         cache: HistoricalCandleCachePort,
         artifacts: HistoricalReplayArtifactPort,
-        gate_policy: EvidenceGatePolicy = EvidenceGatePolicy(),
+        gate_policy: EvidenceGatePolicy | None = None,
     ) -> None:
         self._cache = cache
         self._artifacts = artifacts
-        self._gate_policy = gate_policy
+        self._gate_policy = EvidenceGatePolicy() if gate_policy is None else gate_policy
         self._evaluator = EvaluateHypothesisObservation()
 
     def execute(self, request: HistoricalReplayRequest) -> HistoricalReplayExecution:

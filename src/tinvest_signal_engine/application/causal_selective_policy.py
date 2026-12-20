@@ -180,8 +180,10 @@ class EvaluateCausalSelectivePolicy:
 
     def __init__(
         self,
-        policy: CausalSelectivePolicy = CausalSelectivePolicy(),
+        policy: CausalSelectivePolicy | None = None,
     ) -> None:
+        if policy is None:
+            policy = CausalSelectivePolicy()
         self._policy = policy
         self._policy_fingerprint = causal_selective_policy_fingerprint(policy)
 

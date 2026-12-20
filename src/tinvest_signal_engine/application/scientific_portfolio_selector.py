@@ -363,9 +363,9 @@ class EvaluateScientificPortfolioSelector:
 
     def __init__(
         self,
-        policy: ScientificPortfolioSelectorPolicy = ScientificPortfolioSelectorPolicy(),
+        policy: ScientificPortfolioSelectorPolicy | None = None,
     ) -> None:
-        self._policy = policy
+        self._policy = ScientificPortfolioSelectorPolicy() if policy is None else policy
 
     def execute(
         self, examples: Sequence[PortfolioSelectorExample]
@@ -578,11 +578,13 @@ class RunScientificPortfolioSelector:
         *,
         source: ScientificPortfolioSelectorExampleSourcePort,
         artifacts: ScientificPortfolioSelectorArtifactPort,
-        policy: ScientificPortfolioSelectorPolicy = ScientificPortfolioSelectorPolicy(),
+        policy: ScientificPortfolioSelectorPolicy | None = None,
     ) -> None:
         self._source = source
         self._artifacts = artifacts
-        self._evaluator = EvaluateScientificPortfolioSelector(policy)
+        self._evaluator = EvaluateScientificPortfolioSelector(
+            ScientificPortfolioSelectorPolicy() if policy is None else policy
+        )
 
     def execute(self) -> ScientificPortfolioSelectorExecution:
         result = self._evaluator.execute(self._source.load())

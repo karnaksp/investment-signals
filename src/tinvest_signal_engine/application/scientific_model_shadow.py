@@ -174,12 +174,12 @@ class RunScientificModelShadowComparison:
         source: ShadowExampleSourcePort,
         estimators: ShadowEstimatorFactoryPort,
         artifacts: ShadowArtifactPort,
-        policy: ShadowComparisonPolicy = ShadowComparisonPolicy(),
+        policy: ShadowComparisonPolicy | None = None,
     ) -> None:
         self._source = source
         self._estimators = estimators
         self._artifacts = artifacts
-        self._policy = policy
+        self._policy = ShadowComparisonPolicy() if policy is None else policy
 
     def execute(self) -> ShadowPortfolioExecution:
         dataset = self._source.load()

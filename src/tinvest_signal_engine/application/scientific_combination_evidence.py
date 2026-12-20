@@ -383,7 +383,9 @@ class StoreScientificCombinationPortfolio:
 class EvaluateScientificCombinationPortfolio:
     """Compose C1-C5, compare them with their standalone basis, and gate them."""
 
-    def __init__(self, policy: EvidenceGatePolicy = EvidenceGatePolicy()) -> None:
+    def __init__(self, policy: EvidenceGatePolicy | None = None) -> None:
+        if policy is None:
+            policy = EvidenceGatePolicy()
         if policy.controls_per_event != 5:
             raise ValueError("scientific combinations require exactly five controls")
         self._policy = policy
@@ -795,8 +797,10 @@ class EvaluateScientificCombinationPartitions:
         self,
         *,
         artifacts: ScientificCombinationStreamingArtifactPort,
-        policy: EvidenceGatePolicy = EvidenceGatePolicy(),
+        policy: EvidenceGatePolicy | None = None,
     ) -> None:
+        if policy is None:
+            policy = EvidenceGatePolicy()
         if policy.controls_per_event != 5:
             raise ValueError("scientific combinations require exactly five controls")
         self._artifacts = artifacts

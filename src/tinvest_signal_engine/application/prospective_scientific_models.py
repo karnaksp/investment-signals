@@ -333,9 +333,11 @@ def build_prospective_scientific_research(
     candles: Iterable[HistoricalCandle],
     *,
     dataset_fingerprint: str,
-    request: ProspectiveScientificRequest = ProspectiveScientificRequest(),
+    request: ProspectiveScientificRequest | None = None,
 ) -> ProspectiveScientificReport:
     """Build deterministic causal features and sealed outcomes for all versions."""
+    if request is None:
+        request = ProspectiveScientificRequest()
 
     if not dataset_fingerprint.startswith("sha256:"):
         raise ValueError("dataset_fingerprint must use sha256")

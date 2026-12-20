@@ -127,10 +127,10 @@ class ResearchSelectiveHypothesisPolicy:
         self,
         *,
         estimator_factory: ProbabilityEstimatorFactory,
-        policy: SelectiveResearchPolicy = SelectiveResearchPolicy(),
+        policy: SelectiveResearchPolicy | None = None,
     ) -> None:
         self._estimators = estimator_factory
-        self._policy = policy
+        self._policy = SelectiveResearchPolicy() if policy is None else policy
 
     def execute(self, examples: Sequence[SelectiveExample]) -> SelectivePolicyResult:
         ordered = tuple(

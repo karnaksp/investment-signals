@@ -388,7 +388,9 @@ class PreparedProspectiveEvidence:
 class AssessProspectiveScientificEvidence:
     """Build five causal controls per event and evaluate the sealed holdout."""
 
-    def __init__(self, policy: EvidenceGatePolicy = EvidenceGatePolicy()) -> None:
+    def __init__(self, policy: EvidenceGatePolicy | None = None) -> None:
+        if policy is None:
+            policy = EvidenceGatePolicy()
         if policy.controls_per_event != 5:
             raise ValueError("prospective evidence requires exactly five controls")
         self.policy = policy

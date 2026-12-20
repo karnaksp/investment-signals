@@ -93,8 +93,10 @@ class AssessScientificCandleHoldoutEvidence:
 
     def __init__(
         self,
-        policy: EvidenceGatePolicy = EvidenceGatePolicy(),
+        policy: EvidenceGatePolicy | None = None,
     ) -> None:
+        if policy is None:
+            policy = EvidenceGatePolicy()
         self.policy = policy
         self._controls = BuildMatchedControls(
             controls_per_event=policy.controls_per_event,

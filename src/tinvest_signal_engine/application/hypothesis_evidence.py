@@ -295,8 +295,8 @@ class EvidenceGatePolicy:
 class AssessEvidencePortfolio:
     """Assess a multiple-testing family and retain every result, including failures."""
 
-    def __init__(self, policy: EvidenceGatePolicy = EvidenceGatePolicy()) -> None:
-        self._policy = policy
+    def __init__(self, policy: EvidenceGatePolicy | None = None) -> None:
+        self._policy = EvidenceGatePolicy() if policy is None else policy
 
     def execute(
         self, requests: Sequence[EvidenceRequest]

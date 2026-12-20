@@ -237,13 +237,13 @@ class RecordProspectivePortfolioSnapshot:
         self,
         *,
         store: ProspectiveLiveShadowStore,
-        policy: ProspectiveScientificPolicy = ProspectiveScientificPolicy(),
+        policy: ProspectiveScientificPolicy | None = None,
         outcome_policy_version: str = DEFAULT_LIVE_OUTCOME_POLICY_VERSION,
     ) -> None:
         if not outcome_policy_version.strip():
             raise ValueError("outcome_policy_version must not be empty")
         self._store = store
-        self._policy = policy
+        self._policy = ProspectiveScientificPolicy() if policy is None else policy
         self._outcome_policy_version = outcome_policy_version
 
     def execute(
@@ -301,13 +301,15 @@ class ProcessProspectiveLiveOutcomes:
         *,
         store: ProspectiveLiveShadowStore,
         source: ProspectiveLiveOutcomeSource,
-        policy: ProspectiveScientificPolicy = ProspectiveScientificPolicy(),
+        policy: ProspectiveScientificPolicy | None = None,
         outcome_policy_version: str = DEFAULT_LIVE_OUTCOME_POLICY_VERSION,
         unavailable_confirmation_interval: timedelta = (
             DEFAULT_LIVE_OUTCOME_CONFIRMATION_INTERVAL
         ),
         unavailable_retry_timeout: timedelta = DEFAULT_LIVE_OUTCOME_RETRY_TIMEOUT,
     ) -> None:
+        if policy is None:
+            policy = ProspectiveScientificPolicy()
         if not outcome_policy_version.strip():
             raise ValueError("outcome_policy_version must not be empty")
         if unavailable_confirmation_interval <= timedelta(0):

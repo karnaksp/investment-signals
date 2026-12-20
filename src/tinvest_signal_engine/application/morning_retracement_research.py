@@ -142,9 +142,9 @@ class BuildMorningRetracementResearch:
 
     def __init__(
         self,
-        policy: MorningRetracementResearchPolicy = MorningRetracementResearchPolicy(),
+        policy: MorningRetracementResearchPolicy | None = None,
     ) -> None:
-        self._policy = policy
+        self._policy = MorningRetracementResearchPolicy() if policy is None else policy
 
     def execute(
         self,

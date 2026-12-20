@@ -107,8 +107,10 @@ class BuildScientificCandleModelResearch:
 
     def execute(
         self,
-        request: ScientificCandleResearchRequest = ScientificCandleResearchRequest(),
+        request: ScientificCandleResearchRequest | None = None,
     ) -> ScientificCandleResearchReport:
+        if request is None:
+            request = ScientificCandleResearchRequest()
         descriptor = self._cache.describe()
         return build_scientific_candle_model_research(
             self._cache.load(),
@@ -121,8 +123,10 @@ def build_scientific_candle_model_research(
     candles: Sequence[HistoricalCandle],
     *,
     dataset_fingerprint: str,
-    request: ScientificCandleResearchRequest = ScientificCandleResearchRequest(),
+    request: ScientificCandleResearchRequest | None = None,
 ) -> ScientificCandleResearchReport:
+    if request is None:
+        request = ScientificCandleResearchRequest()
     complete = tuple(
         sorted(
             (item for item in candles if item.complete),
