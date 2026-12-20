@@ -1321,7 +1321,6 @@ def render_parity_chart_png(data) -> bytes:
 
     col_global = (37, 99, 235)  # royal blue
 
-    draw.text((40, 32), "Паритет Global vs MOEX", font=f_title, fill=_INK)
     phase_ru = _clamp_text(draw, format_session_phase_ru(data.session_label), f_pill, 340)
     pw = draw.textlength(phase_ru, font=f_pill)
     px1 = w - 40
@@ -1329,11 +1328,12 @@ def render_parity_chart_png(data) -> bytes:
     sp_bg, sp_fg = _session_phase_pill(phase_ru)
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=sp_bg)
     draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=sp_fg)
+    draw.text((40, 32), _clamp_text(draw, "Паритет Global vs MOEX", f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
 
     sub_parts = ["Сырьё и металлы: сравнение дневного хода"]
     if data.updated_label:
         sub_parts.append(data.updated_label)
-    draw.text((40, 84), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
+    draw.text((40, 84), _clamp_text(draw, " · ".join(sub_parts), f_sub, w - 80), font=f_sub, fill=_MUTED)
 
     cx0, cy0, cx1, cy1 = 40, 126, w - 40, 514
     _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
@@ -1377,7 +1377,7 @@ def render_parity_chart_png(data) -> bytes:
         for i, it in enumerate(items):
             ry = top_y + i * row_h
             cy = ry + row_h / 2
-            draw.text((cx0 + 28, cy - 20), it.label_ru, font=f_name, fill=_INK)
+            draw.text((cx0 + 28, cy - 20), _clamp_text(draw, it.label_ru, f_name, plot_x0 - (cx0 + 28) - 10), font=f_name, fill=_INK)
             draw.text((cx0 + 28, cy + 5), f"{it.global_symbol} vs {it.moex_ticker}", font=f_meta, fill=_SUBTLE)
 
             # Top thin bar = Global
@@ -1385,6 +1385,8 @@ def render_parity_chart_png(data) -> bytes:
                 (it.global_pct, -12, col_global),
                 (it.moex_pct, 4, _MUTED[:3] if abs(it.moex_pct) < 0.005 else (_GREEN if it.moex_pct > 0 else (239, 68, 68))),
             ):
+                if abs(val) < 0.005:
+                    continue
                 frac = min(1.0, abs(val) / max_abs)
                 blen = max(6.0, frac * half_span)
                 bx0 = zero_x if val >= 0 else zero_x - blen
@@ -1397,6 +1399,10 @@ def render_parity_chart_png(data) -> bytes:
             lag_col = (*_GREEN_DARK, 255) if it.lag_pct >= 0.10 else ((*(_RED_DARK), 255) if it.lag_pct <= -0.10 else _MUTED)
             draw.text((plot_x1 + 20, cy - 20), lag_lbl, font=f_val, fill=lag_col)
             draw.text((plot_x1 + 20, cy + 4), f"{_fmt_pct_2(it.global_pct)} / {_fmt_pct_2(it.moex_pct)}", font=f_meta, fill=_MUTED)
+    else:
+        msg = _clamp_text(draw, "Данные глобального паритета обновляются", f_sub, w - 132)
+        tw = draw.textlength(msg, font=f_sub)
+        draw.text(((w - tw) / 2, (cy0 + cy1) / 2 - 12), msg, font=f_sub, fill=_MUTED)
 
     # Bottom 2 KPI cards
     gap = 18
@@ -1409,13 +1415,13 @@ def render_parity_chart_png(data) -> bytes:
             "Макс. потенциал догона",
             f"{top_catchup.label_ru} ({top_catchup.moex_ticker})" if top_catchup and top_catchup.lag_pct > 0 else "Нет явного лага",
             f"Мир опережает MOEX на {_fmt_pct_2(top_catchup.lag_pct)}" if top_catchup and top_catchup.lag_pct > 0 else "цены близки к мировым",
-            (*_GREEN_DARK, 255) if top_catchup and top_catchup.lag_pct > 0 else _INK,
+            (*_GREEN_DARK, 255) if top_catchup and top_catchup.lag_pct > 0 else _MUTED,
         ),
         (
             "Макс. опережение MOEX",
             f"{top_overheat.label_ru} ({top_overheat.moex_ticker})" if top_overheat and top_overheat.lag_pct < 0 else "Без перегрева",
             f"MOEX сильнее мира на {abs(top_overheat.lag_pct):.2f}%" if top_overheat and top_overheat.lag_pct < 0 else "локальной премии нет",
-            (*_RED_DARK, 255) if top_overheat and top_overheat.lag_pct < 0 else _INK,
+            (*_RED_DARK, 255) if top_overheat and top_overheat.lag_pct < 0 else _MUTED,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -1693,7 +1699,6 @@ def render_top_spreads_png(data) -> bytes:
     f_val = _load_font(20, bold=True)
     f_note = _load_font(19)
 
-    draw.text((40, 32), "Спреды пар MOEX", font=f_title, fill=_INK)
     phase_ru = _clamp_text(draw, format_session_phase_ru(data.session_label), f_pill, 340)
     pw = draw.textlength(phase_ru, font=f_pill)
     px1 = w - 40
@@ -1701,11 +1706,12 @@ def render_top_spreads_png(data) -> bytes:
     sp_bg, sp_fg = _session_phase_pill(phase_ru)
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=sp_bg)
     draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=sp_fg)
+    draw.text((40, 32), _clamp_text(draw, "Спреды пар MOEX", f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
 
     sub_parts = ["3-дневный Z-Score (норма: от -1σ до +1σ)"]
     if data.updated_label:
         sub_parts.append(data.updated_label)
-    draw.text((40, 84), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
+    draw.text((40, 84), _clamp_text(draw, " · ".join(sub_parts), f_sub, w - 80), font=f_sub, fill=_MUTED)
 
     cx0, cy0, cx1, cy1 = 40, 126, w - 40, 560
     _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
@@ -1750,24 +1756,35 @@ def render_top_spreads_png(data) -> bytes:
             draw.text((cx0 + 28, cy + 5), f"коэфф. {r_disp}", font=f_meta, fill=_SUBTLE)
 
             az = abs(it.z_score)
-            bar_col = (220, 38, 38, 255) if az >= 2.0 else ((217, 119, 6, 255) if az >= 1.0 else (*_GREEN, 255))
-            txt_col = (*(_RED_DARK if az >= 2.0 else (_AMBER if az >= 1.0 else _GREEN_DARK)), 255)
-            blen = max(6.0, (min(az, max_z) / max_z) * half_span)
-            bx0 = zero_x if it.z_score >= 0 else zero_x - blen
-            bx1 = zero_x + blen if it.z_score >= 0 else zero_x
-            draw.rounded_rectangle([int(bx0), int(cy - bar_h / 2), int(bx1), int(cy + bar_h / 2)], radius=9, fill=bar_col)
+            if az < 0.005:
+                txt_col = _MUTED
+                z_disp = "0.00"
+            else:
+                bar_col = (220, 38, 38, 255) if az >= 2.0 else ((217, 119, 6, 255) if az >= 1.0 else (*_GREEN, 255))
+                txt_col = (*(_RED_DARK if az >= 2.0 else (_AMBER if az >= 1.0 else _GREEN_DARK)), 255)
+                blen = max(6.0, (min(az, max_z) / max_z) * half_span)
+                bx0 = zero_x if it.z_score >= 0 else zero_x - blen
+                bx1 = zero_x + blen if it.z_score >= 0 else zero_x
+                draw.rounded_rectangle([int(bx0), int(cy - bar_h / 2), int(bx1), int(cy + bar_h / 2)], radius=9, fill=bar_col)
+                z_disp = _fmt_num_2(it.z_score)
 
-            draw.text((plot_x1 + 18, cy - 20), f"z = {_fmt_num_2(it.z_score)}σ", font=f_val, fill=txt_col)
+            draw.text((plot_x1 + 18, cy - 20), f"z = {z_disp}σ", font=f_val, fill=txt_col)
             draw.text((plot_x1 + 18, cy + 5), f"{_fmt_pct_2(it.dev_from_mean_pct)} от ср.", font=f_meta, fill=_MUTED)
+    else:
+        msg = _clamp_text(draw, "Недостаточно общих свечей для расчёта спредов", f_sub, w - 132)
+        tw = draw.textlength(msg, font=f_sub)
+        draw.text(((w - tw) / 2, (cy0 + cy1) / 2 - 12), msg, font=f_sub, fill=_MUTED)
 
     _draw_shadow_card(img, (40, 582, w - 40, h - 26), radius=22)
     draw = ImageDraw.Draw(img)
     if items:
         top = items[0]
-        foot = f"Макс. растяжение: {top.ticker_a} / {top.ticker_b} ({_fmt_num_2(top.z_score)}σ)   ·   График пары: /spread {top.ticker_a} {top.ticker_b}"
+        foot = f"Макс. растяжение: {top.ticker_a} / {top.ticker_b} ({_fmt_num_2(top.z_score)}σ) · График пары: /spread {top.ticker_a} {top.ticker_b}"
+        f_col = _INK
     else:
         foot = "Недостаточно общих свечей для расчёта спредов"
-    draw.text((66, 602), foot, font=f_note, fill=_INK)
+        f_col = _MUTED
+    draw.text((66, 602), _clamp_text(draw, foot, f_note, w - 132), font=f_note, fill=f_col)
 
     return _to_png_bytes(img)
 
@@ -1790,7 +1807,6 @@ def render_hourly_stats_png(data) -> bytes:
     f_kpi_val = _load_font(28, bold=True)
     f_kpi_sub = _load_font(17)
 
-    draw.text((40, 32), "Лучшие часы MOEX", font=f_title, fill=_INK)
     phase_ru = _clamp_text(draw, format_session_phase_ru(data.session_label), f_pill, 340)
     pw = draw.textlength(phase_ru, font=f_pill)
     px1 = w - 40
@@ -1798,11 +1814,12 @@ def render_hourly_stats_png(data) -> bytes:
     sp_bg, sp_fg = _session_phase_pill(phase_ru)
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=sp_bg)
     draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=sp_fg)
+    draw.text((40, 32), _clamp_text(draw, "Лучшие часы MOEX", f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
 
     sub_parts = [f"Доля сигналов в плюс по часам МСК ({data.days} дн. · {data.total_signals} сигн.)"]
     if data.updated_label:
         sub_parts.append(data.updated_label)
-    draw.text((40, 86), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
+    draw.text((40, 86), _clamp_text(draw, " · ".join(sub_parts), f_sub, w - 80), font=f_sub, fill=_MUTED)
 
     cx0, cy0, cx1, cy1 = 40, 130, w - 40, 514
     _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
@@ -1859,6 +1876,10 @@ def render_hourly_stats_png(data) -> bytes:
             n_txt = f"n={b.count}"
             nw = draw.textlength(n_txt, font=f_cnt)
             draw.text((bx_mid - nw / 2, plot_y1 + 32), n_txt, font=f_cnt, fill=_SUBTLE)
+    else:
+        msg = _clamp_text(draw, "Оценённых сигналов по часам пока нет", f_sub, w - 132)
+        tw = draw.textlength(msg, font=f_sub)
+        draw.text(((w - tw) / 2, (cy0 + cy1) / 2 - 12), msg, font=f_sub, fill=_MUTED)
 
     # Bottom 2 KPI cards
     gap = 18
@@ -1870,14 +1891,14 @@ def render_hourly_stats_png(data) -> bytes:
         (
             "Золотой час MOEX",
             f"{best.hour_msk:02d}:00 МСК" if best else "—",
-            f"{best.win_rate_pct:.0f}% в плюс · ср. {_fmt_pct_2(best.avg_return_pct)} (n={best.count})" if best else "",
-            (*_GREEN_DARK, 255),
+            f"{best.win_rate_pct:.0f}% в плюс · ср. {_fmt_pct_2(best.avg_return_pct)} (n={best.count})" if best else "ожидание оценок",
+            (*_GREEN_DARK, 255) if best else _MUTED,
         ),
         (
             "Шумный час (осторожно)",
             f"{worst.hour_msk:02d}:00 МСК" if worst else "—",
-            f"{worst.win_rate_pct:.0f}% в плюс · ср. {_fmt_pct_2(worst.avg_return_pct)} (n={worst.count})" if worst else "",
-            (*_RED_DARK, 255),
+            f"{worst.win_rate_pct:.0f}% в плюс · ср. {_fmt_pct_2(worst.avg_return_pct)} (n={worst.count})" if worst else "ожидание оценок",
+            (*_RED_DARK, 255) if worst else _MUTED,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
