@@ -5005,7 +5005,7 @@ def render_bond_yield_png(
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
     d = ImageDraw.Draw(img)
 
-    net_col = (5, 150, 105, 255) if ytm_n >= bench else (217, 119, 6, 255)
+    net_col = (*_RED_DARK, 255) if ytm_n < -0.005 else ((5, 150, 105, 255) if ytm_n >= bench else (217, 119, 6, 255))
     rows = [
         ("Эффективная YTM (до НДФЛ)", "С учётом реинвестирования купонов", ytm_g, (37, 99, 235, 255)),
         ("Чистая YTM (после 13%)", f"К ориентиру LQDT: {_fmt_pp_2(alpha)}", ytm_n, net_col),
@@ -5031,9 +5031,10 @@ def render_bond_yield_png(
             fw = max(10, int((val / max_v) * track_w))
             d.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x0 + fw, ry_mid + bar_h // 2], radius=8, fill=col)
 
-        vt = f"{val:.2f}%"
+        vt = "0.00%" if abs(val) < 0.005 else f"{val:.2f}%"
+        v_col = (*_RED_DARK, 255) if val < -0.005 else (_MUTED if abs(val) < 0.005 else col)
         vw = d.textlength(vt, font=f_val)
-        d.text((1012 - vw, ry_mid - 11), vt, font=f_val, fill=col)
+        d.text((1012 - vw, ry_mid - 11), vt, font=f_val, fill=v_col)
 
     # Middle card: cash-flow breakdown on 1 bond (1 000 RUB)
     my0, my1 = 466, 594
@@ -5049,9 +5050,11 @@ def render_bond_yield_png(
 
     d.line([(70, my0 + 54), (1012, my0 + 54)], fill=(226, 232, 240, 255), width=1)
     cap_g = float(res.capital_gain_rub)
+    coup_rub = float(res.total_coupons_rub)
+    coup_txt = "0.00 ₽" if abs(coup_rub) < 0.005 else f"{coup_rub:,.2f} ₽".replace(",", " ")
     cap_col = _MUTED if abs(cap_g) < 0.5 else ((29, 78, 216, 255) if cap_g > 0 else (*_RED_DARK, 255))
     cf_cols = (
-        ("Все купоны (до НДФЛ)", f"{float(res.total_coupons_rub):,.2f} ₽".replace(",", " "), _INK),
+        ("Все купоны (до НДФЛ)", coup_txt, _INK if coup_rub > 0 else _MUTED),
         ("Дисконт / премия к номиналу", _fmt_rub_s2(cap_g), cap_col),
         ("Чистая прибыль (после 13%)", _fmt_rub_s2(net_rub), np_fg),
     )
@@ -5066,9 +5069,12 @@ def render_bond_yield_png(
     ky0, ky1 = 616, 730
     gap = 18
     kw = (w - 80 - gap) // 2
+    ytm_n_txt = "0.00%" if abs(ytm_n) < 0.005 else f"{ytm_n:.2f}%"
+    ytm_g_txt = "0.00%" if abs(ytm_g) < 0.005 else f"{ytm_g:.2f}%"
+    ytm_g_col = (*_RED_DARK, 255) if ytm_g < -0.005 else (_MUTED if abs(ytm_g) < 0.005 else (29, 78, 216, 255))
     kpis = (
-        ("Чистая YTM (после 13%)", f"{ytm_n:.2f}%", f"К ориентиру LQDT: {_fmt_pp_2(alpha)}", net_col),
-        ("Доходность до налога", f"{ytm_g:.2f}%", "Без учёта НКД и комиссий брокера", (29, 78, 216, 255)),
+        ("Чистая YTM (после 13%)", ytm_n_txt, f"К ориентиру LQDT: {_fmt_pp_2(alpha)}", net_col),
+        ("Доходность до налога", ytm_g_txt, "Без учёта НКД и комиссий брокера", ytm_g_col),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
@@ -5090,7 +5096,7 @@ def render_ru_tax_png(
     from PIL import Image, ImageDraw
 
     def _fmt_r(val: float) -> str:
-        return f"{val:,.0f} ₽".replace(",", " ")
+        return "0 ₽" if abs(val) < 0.5 else f"{val:,.0f} ₽".replace(",", " ")
 
     gross = float(res.gross_profit_rub)
     loss_off = float(res.loss_offset_rub)
@@ -5119,8 +5125,12 @@ def render_ru_tax_png(
 
     draw.text((40, 32), "Расчёт НДФЛ инвестора РФ", font=f_title, fill=_INK)
     badge_txt = f"Эфф. {eff_r:.2f}%"
-    b_bg = (255, 251, 235, 255) if t15 > 0 else (236, 253, 245, 255)
-    b_fg = (180, 83, 9, 255) if t15 > 0 else (*_GREEN_DARK, 255)
+    if gross <= 0:
+        b_bg, b_fg = _PILL_BG, _MUTED
+    elif t15 > 0:
+        b_bg, b_fg = (255, 251, 235, 255), (180, 83, 9, 255)
+    else:
+        b_bg, b_fg = (236, 253, 245, 255), (*_GREEN_DARK, 255)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
@@ -5156,12 +5166,11 @@ def render_ru_tax_png(
     ]
     if t15 > 0:
         segs.append(("НДФЛ 15%", t15, (239, 68, 68, 255)))
+    pos_segs = [(amt, col) for _, amt, col in segs if amt > 0]
     cur_x = bx0
-    for idx, (_, amt, col) in enumerate(segs):
-        if amt <= 0:
-            continue
+    for idx, (amt, col) in enumerate(pos_segs):
         seg_w = int((amt / denom) * tw)
-        end_x = bx1 if idx == len(segs) - 1 else min(bx1, cur_x + max(6, seg_w))
+        end_x = bx1 if idx == len(pos_segs) - 1 else min(bx1, cur_x + max(6, seg_w))
         if end_x > cur_x:
             d.rounded_rectangle([cur_x, by0, end_x, by1], radius=6, fill=col)
             cur_x = end_x + 2
@@ -5206,9 +5215,18 @@ def render_ru_tax_png(
         if saved > 0
         else f"Эффективная ставка: {eff_r:.2f}%"
     )
+    if t15 > 0:
+        tax_kpi_col = (*_RED_DARK, 255)
+    elif total_t > 0:
+        tax_kpi_col = (180, 83, 9, 255)
+    elif saved > 0:
+        tax_kpi_col = (*_GREEN_DARK, 255)
+    else:
+        tax_kpi_col = _MUTED
+    net_kpi_col = (*_GREEN_DARK, 255) if net_p > 0 else _MUTED
     kpis = (
-        ("Итого НДФЛ к уплате", _fmt_r(total_t), l_sub, (*_RED_DARK, 255) if t15 > 0 else (180, 83, 9, 255)),
-        ("Чистая прибыль на руки", _fmt_r(net_p), "ЛДВ от 3 лет: вычет до 3 млн ₽/год по акциям РФ", (*_GREEN_DARK, 255)),
+        ("Итого НДФЛ к уплате", _fmt_r(total_t), l_sub, tax_kpi_col),
+        ("Чистая прибыль на руки", _fmt_r(net_p), "ЛДВ от 3 лет: вычет до 3 млн ₽/год по акциям РФ", net_kpi_col),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
@@ -5768,7 +5786,7 @@ def render_margin_carry_png(
     from PIL import Image, ImageDraw
 
     def _fmt_r(val: float) -> str:
-        return f"{val:,.0f} ₽".replace(",", " ")
+        return "0 ₽" if abs(val) < 0.5 else f"{val:,.0f} ₽".replace(",", " ")
 
     notional = float(res.notional_rub)
     lev = float(res.leverage)
@@ -5800,8 +5818,12 @@ def render_margin_carry_png(
     f_kpi_sub = _load_font(15)
 
     badge_txt = f"Плечо {lev:g}×"
-    b_bg = (255, 251, 235, 255) if lev >= 3 else (239, 246, 255, 255)
-    b_fg = (180, 83, 9, 255) if lev >= 3 else (29, 78, 216, 255)
+    if lev >= 4:
+        b_bg, b_fg = (254, 242, 242, 255), (*_RED_DARK, 255)
+    elif lev >= 3:
+        b_bg, b_fg = (255, 251, 235, 255), (180, 83, 9, 255)
+    else:
+        b_bg, b_fg = (239, 246, 255, 255), (29, 78, 216, 255)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
@@ -5874,15 +5896,18 @@ def render_margin_carry_png(
             d.rounded_rectangle([track_x0, ry_mid - 10, track_x0 + fw, ry_mid + 10], radius=7, fill=rc_col)
         vt = _fmt_r(rv)
         vw = d.textlength(vt, font=f_val)
-        d.text((1004 - vw, ry_mid - 11), vt, font=f_val, fill=rc_col)
+        d.text((1004 - vw, ry_mid - 11), vt, font=f_val, fill=rc_col if rv > 0 else _MUTED)
 
     ky0, ky1 = 616, 730
     gap = 18
     kw = (w - 80 - gap) // 2
     mc_col = (*_RED_DARK, 255) if mc_drop < 20.0 else (180, 83, 9, 255)
+    mc_sub = "Критическое плечо — маржин-колл сразу" if mc_drop < 0.05 else "Падение позиции до критической маржи"
+    m_sub = "Без платы за перенос (ставка 0%)" if rate <= 0 else f"{_fmt_r(daily)}/день · {drag * 30.0:.2f}%/мес. на свои"
+    m_col = (180, 83, 9, 255) if monthly > 0 else _MUTED
     kpis = (
-        ("Ориентир маржин-колла (25%)", "0.0%" if mc_drop < 0.05 else f"-{mc_drop:.1f}%", "Падение позиции до критической маржи", mc_col),
-        ("Плата за 30 дней", _fmt_r(monthly), f"{_fmt_r(daily)}/день · {drag * 30.0:.2f}%/мес. на свои", (180, 83, 9, 255)),
+        ("Ориентир маржин-колла (25%)", "0.0%" if mc_drop < 0.05 else f"-{mc_drop:.1f}%", mc_sub, mc_col),
+        ("Плата за 30 дней", _fmt_r(monthly), m_sub, m_col),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
