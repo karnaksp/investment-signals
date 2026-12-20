@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Callable, Protocol
+from typing import Protocol
+from collections.abc import Callable
 
 from tinvest_signal_engine.domain.worker_health import (
     WorkerHealthSnapshot,

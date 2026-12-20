@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import html
 import re
-from typing import Mapping
+from collections.abc import Mapping
 import uuid
 
 from tinvest_signal_engine.domain.futures_expiration import (

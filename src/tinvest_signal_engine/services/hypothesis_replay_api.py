@@ -21,7 +21,8 @@ import logging
 import os
 from pathlib import Path
 from threading import Event, Lock, RLock, Thread
-from typing import Annotated, Any, Callable, Literal, Mapping, Protocol, Sequence
+from typing import Annotated, Any, Literal, Protocol
+from collections.abc import Callable, Mapping, Sequence
 from uuid import uuid4
 
 from fastapi import FastAPI, Header, HTTPException, Response, status

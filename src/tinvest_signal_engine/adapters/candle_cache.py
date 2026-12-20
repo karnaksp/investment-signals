@@ -11,7 +11,8 @@ from pathlib import Path
 import re
 import ssl
 import time as clock
-from typing import Any, Callable, Mapping
+from typing import Any
+from collections.abc import Callable, Mapping
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 import zipfile

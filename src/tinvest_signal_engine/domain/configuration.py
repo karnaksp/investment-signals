@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from hashlib import sha256
-from typing import Iterable
+from collections.abc import Iterable
 
 
 def content_version(chunks: Iterable[bytes]) -> str:

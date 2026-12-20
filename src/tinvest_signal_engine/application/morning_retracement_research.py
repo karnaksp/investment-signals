@@ -9,7 +9,7 @@ from hashlib import sha256
 from itertools import pairwise
 from math import exp, log1p, sqrt
 from statistics import median
-from typing import Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.domain.historical_hypothesis_replay import (

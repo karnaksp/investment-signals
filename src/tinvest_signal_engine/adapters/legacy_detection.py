@@ -9,7 +9,7 @@ import zlib
 from datetime import UTC, datetime
 from dataclasses import replace
 from hashlib import sha256
-from typing import Callable, Sequence
+from collections.abc import Callable, Sequence
 from uuid import uuid4
 
 from tinvest_signal_engine.adapters.futures_curve_runtime import FuturesCurveRuntimeAdapter

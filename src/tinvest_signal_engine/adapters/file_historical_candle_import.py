@@ -9,7 +9,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-from typing import Mapping
+from collections.abc import Mapping
 from uuid import uuid4
 
 from tinvest_signal_engine.domain.historical_candle_import import (

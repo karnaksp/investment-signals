@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import struct
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 from .models import NormalizedEvent, TriggerSignal
 from .serialization import json_dumps, json_loads

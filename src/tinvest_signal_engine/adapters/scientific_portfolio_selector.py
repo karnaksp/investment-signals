@@ -8,7 +8,8 @@ from enum import Enum
 from hashlib import sha256
 import json
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 from tinvest_signal_engine.adapters.scientific_model_shadow import (
     ImmutableJsonShadowDatasetSource,

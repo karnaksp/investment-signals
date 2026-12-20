@@ -9,7 +9,8 @@ import json
 import statistics
 from collections import Counter
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 from research_mine_selective_rules import row_atoms, wilson_lower_bound
 

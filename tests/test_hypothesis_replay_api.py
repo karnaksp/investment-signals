@@ -8,7 +8,8 @@ import sys
 from threading import Event
 import time
 from types import SimpleNamespace
-from typing import Any, Callable, Mapping
+from typing import Any
+from collections.abc import Callable, Mapping
 
 import pytest
 from fastapi.testclient import TestClient

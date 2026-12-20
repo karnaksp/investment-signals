@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import html
-from typing import Sequence
+from collections.abc import Sequence
 
 _SIGNAL_TYPE_RU: dict[str, str] = {
     "volume_spike": "Всплеск объёма",

@@ -16,7 +16,8 @@ from itertools import pairwise
 import json
 from math import log
 from statistics import fmean, pstdev
-from typing import Iterable, Mapping, Protocol, Sequence
+from typing import Protocol
+from collections.abc import Iterable, Mapping, Sequence
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.application.prospective_scientific_models import (

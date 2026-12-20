@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from time import monotonic
-from typing import Protocol, Sequence
+from typing import Protocol
+from collections.abc import Sequence
 
 from tinvest_signal_engine.application.observability import ReliabilityMetrics
 from tinvest_signal_engine.domain.detector_observations import DetectorObservation

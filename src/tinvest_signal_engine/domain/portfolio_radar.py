@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from datetime import datetime
 import html
-from typing import Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 from tinvest_signal_engine.domain.pretrade_checklist import _classify_position_sector
 from tinvest_signal_engine.domain.price_alerts import PriceAlert

@@ -12,7 +12,8 @@ import json
 import os
 from pathlib import Path
 import warnings
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any
+from collections.abc import Iterable, Mapping, Sequence
 
 from tinvest_signal_engine.application.selective_hypothesis_policy import (
     FeatureRow,

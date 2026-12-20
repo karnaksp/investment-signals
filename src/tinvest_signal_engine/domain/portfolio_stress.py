@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import html
-from typing import Sequence
+from collections.abc import Sequence
 
 SECTOR_BETA_MAP: dict[str, float] = {
     "IT и ритейл": 1.25,

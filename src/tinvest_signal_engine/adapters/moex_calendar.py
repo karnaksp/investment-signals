@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import time
 from datetime import date, datetime, timedelta
-from typing import Sequence
+from collections.abc import Sequence
 from zoneinfo import ZoneInfo
 
 import httpx

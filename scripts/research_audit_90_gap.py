@@ -9,7 +9,8 @@ import json
 import math
 from collections import Counter
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 
 TARGET_SUCCESS_RATE = 0.90

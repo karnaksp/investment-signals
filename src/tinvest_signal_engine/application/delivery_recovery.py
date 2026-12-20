@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Callable, Protocol
+from typing import Protocol
+from collections.abc import Callable
 
 from tinvest_signal_engine.domain.delivery_recovery import (
     DeliveryFreshnessDecision,

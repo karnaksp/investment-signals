@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 import html
 import re
-from typing import Sequence
+from collections.abc import Sequence
 
 from tinvest_signal_engine.domain.cbr_benchmark import DEFAULT_CBR_KEY_RATE_PCT
 from tinvest_signal_engine.domain.futures_expiration import (

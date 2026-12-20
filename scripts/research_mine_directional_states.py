@@ -9,7 +9,8 @@ import json
 import statistics
 from collections import Counter, defaultdict
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 
 STATE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (

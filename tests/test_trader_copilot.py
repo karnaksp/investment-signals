@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Sequence
+from collections.abc import Sequence
 
 from tinvest_signal_engine.adapters.internet_news_search import GoogleNewsRssSearchAdapter
 from tinvest_signal_engine.application.trader_copilot import (

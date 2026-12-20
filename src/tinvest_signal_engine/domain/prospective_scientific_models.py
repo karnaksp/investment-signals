@@ -12,7 +12,8 @@ from datetime import date, datetime
 from enum import Enum
 from hashlib import sha256
 from math import ceil, exp, isfinite, log
-from typing import Callable, Iterable, TypeVar
+from typing import TypeVar
+from collections.abc import Callable, Iterable
 
 
 class ProspectiveHypothesis(str, Enum):

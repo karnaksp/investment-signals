@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date
 from hashlib import sha256
 import json
-from typing import Iterable, Sequence
+from collections.abc import Iterable, Sequence
 
 from tinvest_signal_engine.application.scientific_combination_evidence import (
     CombinationOutcomeRecord,

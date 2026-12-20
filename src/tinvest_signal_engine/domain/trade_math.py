@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Sequence
+from collections.abc import Sequence
 
 DEFAULT_COMMISSION_PCT = 0.04  # per side (0.08% round-trip)
 DEFAULT_NDFL_PCT = 13.0

@@ -11,7 +11,8 @@ from collections import defaultdict, deque
 from dataclasses import dataclass
 from dataclasses import replace
 from datetime import datetime, timedelta
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 from .config import RuntimeSettings
 from .models import TriggerSignal

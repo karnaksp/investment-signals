@@ -8,7 +8,8 @@ import json
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 
 DEFAULT_BASELINE_RUN_DIR = Path("var/research/runs/fe7da78bab3fd474")

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from hashlib import sha256
 import json
-from typing import Iterable, Mapping
+from collections.abc import Iterable, Mapping
 
 from tinvest_signal_engine.domain.prospective_scientific_models import (
     ProspectiveDecision,

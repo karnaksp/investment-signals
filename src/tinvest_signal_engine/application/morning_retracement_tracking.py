@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Protocol, Sequence
+from typing import Protocol
+from collections.abc import Sequence
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.application.morning_retracement_signals import (

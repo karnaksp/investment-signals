@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import Enum
-from typing import Iterable
+from collections.abc import Iterable
 
 
 class ReplayRetentionStatus(str, Enum):

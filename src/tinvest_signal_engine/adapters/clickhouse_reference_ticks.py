@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import date, datetime, timezone
 from decimal import Decimal
-from typing import Mapping
+from collections.abc import Mapping
 from uuid import UUID
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from enum import Enum
 from hashlib import sha256
 import json
-from typing import Iterable
+from collections.abc import Iterable
 
 from tinvest_signal_engine.application.hypothesis_portfolio_runner import (
     PortfolioHypothesisRegistration,

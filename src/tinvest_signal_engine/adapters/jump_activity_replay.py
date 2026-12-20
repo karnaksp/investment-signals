@@ -9,7 +9,8 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any
+from collections.abc import Iterable, Mapping, Sequence
 
 from tinvest_signal_engine.application.jump_activity_replay import JumpReplayResult
 from tinvest_signal_engine.domain.jump_activity_replay import CandleBar

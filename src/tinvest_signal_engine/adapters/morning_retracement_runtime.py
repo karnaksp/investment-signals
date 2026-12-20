@@ -9,7 +9,8 @@ import json
 from pathlib import Path
 from statistics import median
 from threading import Lock
-from typing import Any, Mapping, Sequence
+from typing import Any
+from collections.abc import Mapping, Sequence
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from uuid import uuid4

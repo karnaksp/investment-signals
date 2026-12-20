@@ -11,7 +11,8 @@ from itertools import pairwise
 import json
 from math import ceil, log, pi
 from statistics import median
-from typing import Iterator, Literal, Mapping, Protocol, Sequence
+from typing import Literal, Protocol
+from collections.abc import Iterator, Mapping, Sequence
 
 from tinvest_signal_engine.application.prospective_live_shadow import (
     HarFeatureInput,

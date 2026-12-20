@@ -6,7 +6,7 @@ import argparse
 from datetime import UTC, datetime
 import json
 from pathlib import Path
-from typing import Mapping
+from collections.abc import Mapping
 
 from tinvest_signal_engine.domain.live_shadow_health import (
     LIVE_SHADOW_ACTIVE,

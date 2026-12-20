@@ -5,7 +5,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import json
 import logging
-from typing import Any, Callable, Protocol
+from typing import Any, Protocol
+from collections.abc import Callable
 
 from tinvest_signal_engine.domain.llm_budget import (
     LlmBudgetPolicy,

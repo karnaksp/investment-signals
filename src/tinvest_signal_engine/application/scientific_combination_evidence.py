@@ -14,7 +14,8 @@ from datetime import date, datetime, timedelta
 from enum import Enum
 from hashlib import sha256
 import json
-from typing import Iterable, Mapping, Protocol
+from typing import Protocol
+from collections.abc import Iterable, Mapping
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.application.hypothesis_evidence import (

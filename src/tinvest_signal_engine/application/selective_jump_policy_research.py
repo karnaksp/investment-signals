@@ -7,7 +7,8 @@ from dataclasses import asdict, dataclass
 from hashlib import sha256
 import json
 from math import log1p
-from typing import Protocol, Sequence
+from typing import Protocol
+from collections.abc import Sequence
 
 from tinvest_signal_engine.application.jump_activity_replay import (
     CandleCachePort,

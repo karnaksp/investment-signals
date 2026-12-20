@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from statistics import median
-from typing import Any, Sequence
+from typing import Any
+from collections.abc import Sequence
 
 _MSK_TZ = timezone(timedelta(hours=3))
 

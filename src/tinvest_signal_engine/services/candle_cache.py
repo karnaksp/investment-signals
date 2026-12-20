@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 import json
 import os
 from pathlib import Path
-from typing import Sequence
+from collections.abc import Sequence
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.adapters.candle_cache import (

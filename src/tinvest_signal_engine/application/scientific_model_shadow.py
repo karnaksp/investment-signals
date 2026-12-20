@@ -7,7 +7,8 @@ from dataclasses import asdict, dataclass
 from hashlib import sha256
 import json
 from math import ceil
-from typing import Protocol, Sequence
+from typing import Protocol
+from collections.abc import Sequence
 
 from tinvest_signal_engine.domain.hypothesis_evidence import (
     DatasetPartition,

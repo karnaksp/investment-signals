@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 import html
-from typing import Mapping
+from collections.abc import Mapping
 
 from tinvest_signal_engine.domain.futures_expiration import (
     lookup_moex_record,

@@ -13,7 +13,8 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from hashlib import sha256
 import json
-from typing import Protocol, Sequence
+from typing import Protocol
+from collections.abc import Sequence
 
 from tinvest_signal_engine.domain.scientific_hypotheses import (
     ReplicationEvidence,

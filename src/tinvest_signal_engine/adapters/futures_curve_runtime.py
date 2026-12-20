@@ -12,7 +12,7 @@ from dataclasses import dataclass, fields
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
-from typing import Callable
+from collections.abc import Callable
 from uuid import NAMESPACE_URL, uuid5
 
 import yaml

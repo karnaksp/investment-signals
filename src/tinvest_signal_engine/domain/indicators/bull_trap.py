@@ -6,7 +6,7 @@ import math
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from statistics import fmean
-from typing import Sequence
+from collections.abc import Sequence
 
 
 @dataclass(frozen=True)

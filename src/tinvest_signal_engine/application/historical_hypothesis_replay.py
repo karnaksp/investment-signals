@@ -9,7 +9,8 @@ from datetime import date, datetime, timedelta
 from hashlib import sha256
 import json
 from statistics import fmean, pstdev
-from typing import Iterable, Protocol, Sequence
+from typing import Protocol
+from collections.abc import Iterable, Sequence
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.application.hypothesis_evidence import (

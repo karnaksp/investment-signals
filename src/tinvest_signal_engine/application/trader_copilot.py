@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import re
-from typing import Protocol, Sequence
+from typing import Protocol
+from collections.abc import Sequence
 
 from tinvest_signal_engine.domain.trader_copilot import (
     InternetNewsItem,

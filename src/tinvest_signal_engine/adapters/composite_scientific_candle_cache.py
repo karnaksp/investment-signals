@@ -11,7 +11,8 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import sleep
-from typing import Callable, Protocol, TypeVar
+from typing import Protocol, TypeVar
+from collections.abc import Callable
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen

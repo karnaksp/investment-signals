@@ -7,7 +7,8 @@ from enum import Enum
 import json
 import os
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 from tinvest_signal_engine.application.scientific_combination_evidence import (
     ScientificCombinationArtifactReference,

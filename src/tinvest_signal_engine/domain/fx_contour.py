@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 import html
-from typing import Sequence
+from collections.abc import Sequence
 
 from tinvest_signal_engine.domain.futures_curve_view import parse_forts_contract
 from tinvest_signal_engine.domain.futures_expiration import is_expired_quarterly_forts_contract

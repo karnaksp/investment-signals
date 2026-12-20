@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import html
-from typing import Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 from tinvest_signal_engine.domain.futures_expiration import (
     filter_front_month_forts_prices,

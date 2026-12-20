@@ -12,7 +12,7 @@ from datetime import date, datetime
 from enum import Enum
 from hashlib import sha256
 from math import isfinite, log
-from typing import Iterable
+from collections.abc import Iterable
 
 
 class ScientificCandleHypothesis(str, Enum):

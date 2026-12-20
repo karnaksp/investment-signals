@@ -13,7 +13,8 @@ import json
 import os
 from pathlib import Path
 import shutil
-from typing import Any, Iterable, Mapping, Self
+from typing import Any, Self
+from collections.abc import Iterable, Mapping
 
 import orjson
 

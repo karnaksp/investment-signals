@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from math import isfinite
-from typing import Iterable
+from collections.abc import Iterable
 
 from tinvest_signal_engine.domain.historical_hypothesis_replay import (
     HistoricalCandle,

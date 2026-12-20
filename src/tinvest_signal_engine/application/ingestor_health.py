@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from threading import RLock
-from typing import Callable, Protocol
+from typing import Protocol
+from collections.abc import Callable
 
 from tinvest_signal_engine.domain.ingestor_health import (
     INGESTOR_CONNECTING,

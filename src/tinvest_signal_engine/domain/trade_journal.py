@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import html
-from typing import Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 MAX_JOURNAL_TRADES = 200
 

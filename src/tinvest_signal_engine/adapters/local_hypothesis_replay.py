@@ -11,7 +11,8 @@ import json
 import os
 from pathlib import Path
 from collections.abc import Iterator
-from typing import Any, Iterable, Mapping
+from typing import Any
+from collections.abc import Iterable, Mapping
 
 from tinvest_signal_engine.domain.historical_hypothesis_replay import (
     CandleCacheDescriptor,

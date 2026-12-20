@@ -13,7 +13,8 @@ from enum import Enum
 from hashlib import sha256
 import json
 from pathlib import Path
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import Any
+from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from tinvest_signal_engine.application.hypothesis_evidence import EvidenceGatePolicy
 from tinvest_signal_engine.domain.hypothesis_evidence import EvidenceDecision

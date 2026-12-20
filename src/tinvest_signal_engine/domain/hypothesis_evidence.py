@@ -13,7 +13,7 @@ from datetime import date, datetime
 from enum import Enum
 from math import comb, sqrt
 from random import Random
-from typing import Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 
 class DatasetPartition(str, Enum):

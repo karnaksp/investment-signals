@@ -9,7 +9,8 @@ import uuid
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Annotated, Any, Callable, Iterator
+from typing import Annotated, Any
+from collections.abc import Callable, Iterator
 
 import httpx
 from dateutil.parser import isoparse

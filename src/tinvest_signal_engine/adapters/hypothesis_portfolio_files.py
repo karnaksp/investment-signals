@@ -10,7 +10,8 @@ from math import isfinite
 import os
 from pathlib import Path
 import re
-from typing import Any, Iterator, Mapping
+from typing import Any
+from collections.abc import Iterator, Mapping
 from uuid import uuid4
 
 from tinvest_signal_engine.application.hypothesis_portfolio_runner import (

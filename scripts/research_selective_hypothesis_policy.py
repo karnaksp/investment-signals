@@ -7,7 +7,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
-from typing import Sequence
+from collections.abc import Sequence
 
 
 ROOT = Path(__file__).resolve().parents[1]

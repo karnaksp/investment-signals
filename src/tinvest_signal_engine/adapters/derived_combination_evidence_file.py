@@ -5,7 +5,8 @@ from __future__ import annotations
 from hashlib import sha256
 import json
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 from tinvest_signal_engine.application.derived_combination_evidence import (
     CombinationConfidenceIntervalSnapshot,

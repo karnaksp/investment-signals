@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from hashlib import sha256
-from typing import Iterable
+from collections.abc import Iterable
 
 from tinvest_signal_engine.domain.trading_phases import TradingPhase
 

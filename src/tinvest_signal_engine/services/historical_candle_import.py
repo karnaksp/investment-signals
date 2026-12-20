@@ -8,7 +8,7 @@ import json
 import os
 from pathlib import Path
 import sys
-from typing import Sequence
+from collections.abc import Sequence
 
 from tinvest_signal_engine.adapters.clickhouse_historical_candle_import import (
     ClickHouseHistoricalCandleImportDestination,

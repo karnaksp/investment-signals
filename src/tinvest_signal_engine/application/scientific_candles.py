@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
-from typing import Mapping, Protocol
+from typing import Protocol
+from collections.abc import Mapping
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.domain.scientific_candles import (

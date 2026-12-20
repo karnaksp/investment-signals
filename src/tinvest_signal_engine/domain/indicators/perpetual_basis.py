@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 from statistics import fmean
-from typing import Literal, Sequence
+from typing import Literal
+from collections.abc import Sequence
 
 PERPETUAL_BASIS_SIGNAL_TYPES: frozenset[str] = frozenset(
     {

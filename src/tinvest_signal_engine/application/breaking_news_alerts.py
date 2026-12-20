@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import html
-from typing import Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 from tinvest_signal_engine.domain.news_intelligence import NewsCluster, NewsEventCategory
 from tinvest_signal_engine.domain.trader_profile import TraderProfile

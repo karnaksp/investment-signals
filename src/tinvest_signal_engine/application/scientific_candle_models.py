@@ -10,7 +10,8 @@ from itertools import pairwise
 import json
 from math import log
 from statistics import fmean, median
-from typing import Protocol, Sequence
+from typing import Protocol
+from collections.abc import Sequence
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.application.historical_hypothesis_replay import (

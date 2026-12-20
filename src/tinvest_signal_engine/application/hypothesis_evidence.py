@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from hashlib import sha256
 import json
-from typing import Sequence
+from collections.abc import Sequence
 
 from tinvest_signal_engine.domain.hypothesis_evidence import (
     ConfidenceInterval,

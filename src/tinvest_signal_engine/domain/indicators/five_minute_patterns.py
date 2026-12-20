@@ -5,7 +5,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from statistics import fmean
-from typing import Literal, Sequence
+from typing import Literal
+from collections.abc import Sequence
 from zoneinfo import ZoneInfo
 
 from .bull_trap import FiveMinuteBar, _candidate_consolidation_lengths

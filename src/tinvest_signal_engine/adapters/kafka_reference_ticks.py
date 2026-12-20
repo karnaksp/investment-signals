@@ -6,7 +6,8 @@ import logging
 from datetime import datetime, timezone
 from random import random
 from threading import Event
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 from kafka import KafkaConsumer
 from kafka.errors import CommitFailedError, KafkaTimeoutError

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
-from typing import Callable
+from collections.abc import Callable
 
 from tinvest_signal_engine.application.delivery_recovery import (
     DeliveryRecoveryGuard,

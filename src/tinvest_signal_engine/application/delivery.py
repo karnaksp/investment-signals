@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Callable, Protocol
+from typing import Protocol
+from collections.abc import Callable
 
 from tinvest_signal_engine.application.observability import ReliabilityMetrics
 from tinvest_signal_engine.domain.session_open import SESSION_SIGNAL_TYPES

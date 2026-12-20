@@ -9,7 +9,8 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 

@@ -6,7 +6,8 @@ import logging
 from hashlib import sha256
 from itertools import pairwise
 from time import monotonic
-from typing import Any, Callable, Sequence
+from typing import Any
+from collections.abc import Callable, Sequence
 
 from kafka import KafkaConsumer, KafkaProducer
 from kafka.errors import CommitFailedError, KafkaTimeoutError

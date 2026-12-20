@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Mapping
+from collections.abc import Mapping
 
 from tinvest_signal_engine.domain.hypothesis_formulas import (
     FeatureName,

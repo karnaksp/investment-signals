@@ -13,7 +13,7 @@ from enum import Enum
 from hashlib import sha256
 import json
 import math
-from typing import Mapping
+from collections.abc import Mapping
 
 from tinvest_signal_engine.domain.scientific_candle_models import (
     AbstentionReason,

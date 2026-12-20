@@ -6,7 +6,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Mapping
+from collections.abc import Mapping
 from zoneinfo import ZoneInfo
 
 import pytest

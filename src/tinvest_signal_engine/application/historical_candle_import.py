@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from typing import Callable, Protocol
+from typing import Protocol
+from collections.abc import Callable
 from uuid import uuid4
 
 from tinvest_signal_engine.domain.historical_candle_import import (

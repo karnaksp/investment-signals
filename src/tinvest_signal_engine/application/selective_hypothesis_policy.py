@@ -12,7 +12,8 @@ from dataclasses import dataclass
 from datetime import date
 from hashlib import sha256
 import json
-from typing import Protocol, Sequence
+from typing import Protocol
+from collections.abc import Sequence
 
 from tinvest_signal_engine.domain.hypothesis_evidence import (
     ConfidenceInterval,

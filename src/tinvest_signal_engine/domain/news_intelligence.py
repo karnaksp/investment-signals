@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from enum import Enum
 import hashlib
 import re
-from typing import Sequence
+from collections.abc import Sequence
 
 from tinvest_signal_engine.domain.signal_llm import LlmAnalysisResult, LlmSignalContext
 

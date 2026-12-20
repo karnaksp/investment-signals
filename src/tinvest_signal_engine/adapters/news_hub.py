@@ -7,7 +7,8 @@ from email.utils import parsedate_to_datetime
 import json
 import logging
 import time
-from typing import Any, Sequence
+from typing import Any
+from collections.abc import Sequence
 import xml.etree.ElementTree as ET
 
 import httpx

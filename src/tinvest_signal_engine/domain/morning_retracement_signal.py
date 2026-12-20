@@ -7,7 +7,7 @@ from datetime import datetime
 from hashlib import sha256
 import json
 from math import exp, isfinite
-from typing import Mapping
+from collections.abc import Mapping
 
 from tinvest_signal_engine.domain.morning_retracement import (
     MorningSnapshot,

@@ -8,7 +8,7 @@ from enum import Enum
 from hashlib import sha256
 import json
 from re import fullmatch
-from typing import Mapping
+from collections.abc import Mapping
 
 
 class HypothesisOrigin(str, Enum):

@@ -12,7 +12,7 @@ import json
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import Mapping
+from collections.abc import Mapping
 
 from tinvest_signal_engine.domain.prospective_scientific_observations import (
     PersistenceDisposition,

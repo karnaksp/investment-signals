@@ -6,7 +6,8 @@ import math
 from dataclasses import dataclass
 from datetime import date
 from statistics import fmean
-from typing import Iterable, Literal, Mapping, Sequence
+from typing import Literal
+from collections.abc import Iterable, Mapping, Sequence
 from zoneinfo import ZoneInfo
 
 from .bull_trap import FiveMinuteBar

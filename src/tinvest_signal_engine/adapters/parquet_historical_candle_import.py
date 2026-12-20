@@ -9,7 +9,8 @@ import json
 import math
 from pathlib import Path
 import re
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.domain.historical_candle_import import (

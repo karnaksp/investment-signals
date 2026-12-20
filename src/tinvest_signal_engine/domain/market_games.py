@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import html
 import random
-from typing import Mapping
+from collections.abc import Mapping
 import uuid
 
 

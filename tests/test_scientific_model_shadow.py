@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 import json
 from pathlib import Path
-from typing import Sequence
+from collections.abc import Sequence
 
 import pytest
 

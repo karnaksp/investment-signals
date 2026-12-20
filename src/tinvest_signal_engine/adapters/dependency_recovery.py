@@ -5,7 +5,8 @@ from __future__ import annotations
 import logging
 from random import random
 from threading import Event
-from typing import Callable, Protocol
+from typing import Protocol
+from collections.abc import Callable
 
 from tinvest_signal_engine.adapters.clickhouse_resilience import (
     BoundedExponentialBackoff,

@@ -8,7 +8,8 @@ import csv
 import json
 import shlex
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 MIN_MICROSTRUCTURE_ROWS = 300
 MIN_MICROSTRUCTURE_SESSIONS = 30

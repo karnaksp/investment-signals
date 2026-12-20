@@ -9,7 +9,8 @@ from decimal import Decimal
 from random import random
 from threading import Event
 import time
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 from pathlib import Path
 
 from psycopg import connect

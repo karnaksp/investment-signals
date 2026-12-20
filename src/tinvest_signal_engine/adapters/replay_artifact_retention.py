@@ -9,7 +9,8 @@ import os
 from pathlib import Path
 import shutil
 import stat
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any
+from collections.abc import Callable, Mapping, Sequence
 
 from tinvest_signal_engine.adapters.file_scientific_combination_pipeline import (
     FileScientificCombinationStreamingArtifacts,

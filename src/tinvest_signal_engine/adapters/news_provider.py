@@ -6,7 +6,8 @@ import logging
 import re
 import time
 import xml.etree.ElementTree as ET
-from typing import TYPE_CHECKING, Any, Sequence
+from typing import TYPE_CHECKING, Any
+from collections.abc import Sequence
 
 from tinvest_signal_engine.adapters.llm_http import create_llm_http_client
 

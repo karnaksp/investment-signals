@@ -10,7 +10,8 @@ from hashlib import sha256
 from itertools import pairwise
 import json
 from math import sqrt
-from typing import Protocol, Sequence
+from typing import Protocol
+from collections.abc import Sequence
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.application.hypothesis_evidence import (
