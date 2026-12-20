@@ -7,6 +7,7 @@ import contextlib
 import html
 import logging
 import os
+import re
 import signal
 import sys
 import time
@@ -23,7 +24,16 @@ from tinvest_signal_engine.adapters.internet_news_search import (
 from tinvest_signal_engine.adapters.market_data_provider import (
     CompositeMarketDataProvider,
 )
-from tinvest_signal_engine.application.trader_copilot import TraderCopilotUseCase
+from tinvest_signal_engine.adapters.redis_copilot_memory import (
+    RedisCopilotMemoryStore,
+    StoredChatMessage,
+    build_default_redis_copilot_memory,
+    strip_html_for_memory,
+)
+from tinvest_signal_engine.application.trader_copilot import (
+    TraderCopilotUseCase,
+    extract_ticker_from_text,
+)
 from tinvest_signal_engine.config import load_secret
 from tinvest_signal_engine.domain.trader_copilot import (
     DialogueMessage,
@@ -51,6 +61,15 @@ def _resolve_ticker_price_for_cmd(
 
 _RECENT_MESSAGES: dict[int, dict[str, Any]] = {}
 _CHAT_HISTORY: dict[int | str, list[int]] = {}
+_COPILOT_MEMORY_HOLDER: list[RedisCopilotMemoryStore | None] = [None]
+
+
+def _get_copilot_memory() -> RedisCopilotMemoryStore:
+    store = _COPILOT_MEMORY_HOLDER[0]
+    if store is None:
+        store = build_default_redis_copilot_memory()
+        _COPILOT_MEMORY_HOLDER[0] = store
+    return store
 
 
 def _record_message(
@@ -61,12 +80,21 @@ def _record_message(
     *,
     is_bot: bool,
     reply_to_id: int | None,
+    user_id: int | None = None,
+    command: str | None = None,
+    ticker: str | None = None,
+    card_summary: str | None = None,
 ) -> None:
+    clean_text = strip_html_for_memory(text, max_len=1400) if is_bot else str(text or "")
     _RECENT_MESSAGES[msg_id] = {
-        "text": text,
+        "text": clean_text,
         "user_name": user_name,
+        "user_id": user_id,
         "is_bot": is_bot,
         "reply_to_id": reply_to_id,
+        "command": command,
+        "ticker": ticker,
+        "card_summary": card_summary,
         "timestamp": time.time(),
     }
     if len(_RECENT_MESSAGES) > 300:
@@ -79,69 +107,138 @@ def _record_message(
         if len(hist) > 40:
             hist.pop(0)
 
+    _get_copilot_memory().record(
+        StoredChatMessage(
+            message_id=int(msg_id),
+            chat_id=str(chat_id),
+            user_id=user_id,
+            user_name=user_name,
+            is_bot=is_bot,
+            reply_to_id=int(reply_to_id) if reply_to_id is not None else None,
+            command=command,
+            ticker=ticker,
+            text=clean_text,
+            card_summary=strip_html_for_memory(card_summary, max_len=600) if card_summary else None,
+            ts=time.time(),
+        )
+    )
+
+
+def _record_outgoing_bot_event(event: dict[str, Any]) -> None:
+    msg_id = event.get("message_id")
+    chat_id = event.get("chat_id")
+    if not msg_id or chat_id is None:
+        return
+    raw_text = str(event.get("text_or_caption") or "")
+    cmd = event.get("command")
+    ticker = event.get("ticker")
+    card_summary = event.get("card_summary")
+    if not card_summary and event.get("is_photo") and raw_text:
+        card_summary = strip_html_for_memory(raw_text, max_len=600)
+    if not ticker and raw_text:
+        plain = strip_html_for_memory(raw_text, max_len=400)
+        # Only infer ticker for non-calculator cards
+        if not cmd or str(cmd).lstrip("/").lower() in {
+            "chart", "compare", "spread", "pivot", "atr", "snap", "news", "div", "fee", "avg", "pnl", "check", "sig:ask",
+        }:
+            ticker = extract_ticker_from_text(plain)
+    _record_message(
+        msg_id=int(msg_id),
+        chat_id=chat_id,
+        text=raw_text,
+        user_name="Деск",
+        is_bot=True,
+        reply_to_id=event.get("reply_to_id"),
+        command=str(cmd) if cmd else None,
+        ticker=str(ticker) if ticker else None,
+        card_summary=str(card_summary) if card_summary else None,
+    )
+
+
+def _seed_reply_message_if_missing(chat_id: int | str, msg_dict: dict[str, Any] | None) -> None:
+    if not msg_dict or "message_id" not in msg_dict:
+        return
+    r_id = int(msg_dict["message_id"])
+    nested_reply = msg_dict.get("reply_to_message")
+    nested_id = int(nested_reply["message_id"]) if isinstance(nested_reply, dict) and nested_reply.get("message_id") else None
+    if isinstance(nested_reply, dict) and nested_id is not None:
+        _seed_reply_message_if_missing(chat_id, nested_reply)
+    # Preserve richer stored Redis record if we already captured the bot card/reply
+    if _get_copilot_memory().get(chat_id, r_id) is not None:
+        return
+    r_user = msg_dict.get("from", {}) or {}
+    r_is_bot = bool(r_user.get("is_bot"))
+    r_name = r_user.get("username") or r_user.get("first_name") or ("Деск" if r_is_bot else "Участник")
+    r_text = str(msg_dict.get("text") or msg_dict.get("caption") or "").strip()
+    _record_message(
+        msg_id=r_id,
+        chat_id=chat_id,
+        text=r_text,
+        user_name=r_name,
+        user_id=r_user.get("id"),
+        is_bot=r_is_bot,
+        reply_to_id=nested_id,
+    )
+
 
 def _build_dialogue_chain(
     chat_id: int | str,
     current_msg_id: int,
     reply_to_dict: dict[str, Any] | None,
 ) -> tuple[DialogueMessage, ...]:
-    chain: list[DialogueMessage] = []
-    visited: set[int] = set()
-
-    # If the reply_to_message dict is available directly in the update, store it and any nested replies
+    _seed_reply_message_if_missing(chat_id, reply_to_dict)
+    mem = _get_copilot_memory()
+    start_reply_id: int | None = None
     if reply_to_dict and "message_id" in reply_to_dict:
-        r_id = reply_to_dict["message_id"]
-        r_user = reply_to_dict.get("from", {})
-        r_is_bot = bool(r_user.get("is_bot"))
-        r_name = r_user.get("username") or r_user.get("first_name") or ("Деск" if r_is_bot else "Участник")
-        r_text = str(reply_to_dict.get("text") or reply_to_dict.get("caption") or "").strip()
-        nested_reply = reply_to_dict.get("reply_to_message")
-        nested_id = nested_reply.get("message_id") if nested_reply else None
-
-        _record_message(
-            msg_id=r_id,
-            chat_id=chat_id,
-            text=r_text,
-            user_name=r_name,
-            is_bot=r_is_bot,
-            reply_to_id=nested_id,
-        )
-
-        if nested_reply and nested_id:
-            nr_user = nested_reply.get("from", {})
-            nr_is_bot = bool(nr_user.get("is_bot"))
-            nr_name = nr_user.get("username") or nr_user.get("first_name") or ("Деск" if nr_is_bot else "Участник")
-            _record_message(
-                msg_id=nested_id,
-                chat_id=chat_id,
-                text=str(nested_reply.get("text") or nested_reply.get("caption") or "").strip(),
-                user_name=nr_name,
-                is_bot=nr_is_bot,
-                reply_to_id=None,
+        start_reply_id = int(reply_to_dict["message_id"])
+    else:
+        curr_rec = mem.get(chat_id, current_msg_id)
+        if curr_rec is not None:
+            start_reply_id = curr_rec.reply_to_id
+    stored_chain = mem.build_reply_chain(chat_id, start_reply_id, max_depth=6)
+    dialogue: list[DialogueMessage] = []
+    for rec in stored_chain[-5:]:
+        role = "trader" if rec.is_bot else "user"
+        body = rec.text or rec.card_summary or ""
+        if not body and rec.command:
+            body = f"Карточка команды {rec.command}"
+        if body:
+            dialogue.append(
+                DialogueMessage(
+                    role=role,
+                    text=body,
+                    user_name=rec.user_name or ("Деск" if rec.is_bot else "Участник"),
+                )
             )
+    return tuple(dialogue)
 
-    # 1. Follow reply chain backwards
-    curr_entry = _RECENT_MESSAGES.get(current_msg_id)
-    step = 0
-    while curr_entry and curr_entry.get("reply_to_id") and step < 5:
-        p_id = curr_entry["reply_to_id"]
-        if p_id in visited or p_id not in _RECENT_MESSAGES:
-            break
-        visited.add(p_id)
-        p = _RECENT_MESSAGES[p_id]
-        role = "trader" if p.get("is_bot") else "user"
-        chain.append(
-            DialogueMessage(
-                role=role,
-                text=p["text"],
-                user_name=p.get("user_name", ""),
-            )
-        )
-        curr_entry = p
-        step += 1
 
-    chain.reverse()
-    return tuple(chain[-4:])
+def _resolve_reply_context(
+    chat_id: int | str,
+    reply_to_dict: dict[str, Any] | None,
+) -> tuple[str | None, str | None, str | None, str | None]:
+    """Return (reply_to_text, reply_meta_command, reply_meta_ticker, reply_rich_context)."""
+    if not reply_to_dict:
+        return None, None, None, None
+    _seed_reply_message_if_missing(chat_id, reply_to_dict)
+    raw_text = str(reply_to_dict.get("text") or reply_to_dict.get("caption") or "").strip() or None
+    r_id = reply_to_dict.get("message_id")
+    stored = _get_copilot_memory().get(chat_id, int(r_id)) if r_id is not None else None
+    if stored is None:
+        return raw_text, None, None, raw_text
+    rich_parts: list[str] = []
+    if stored.command:
+        rich_parts.append(f"Команда/источник: {stored.command}")
+    if stored.ticker:
+        rich_parts.append(f"Инструмент: {stored.ticker}")
+    if stored.card_summary and stored.card_summary != stored.text:
+        rich_parts.append(f"Сводка карточки: {stored.card_summary}")
+    if stored.text:
+        rich_parts.append(stored.text)
+    elif raw_text:
+        rich_parts.append(raw_text)
+    rich_ctx = "\n".join(rich_parts).strip() or raw_text
+    return raw_text or stored.text or None, stored.command, stored.ticker, rich_ctx
 
 
 def build_copilot_use_case(*, api_key: str | None = None) -> TraderCopilotUseCase:
@@ -1723,15 +1820,23 @@ def _handle_callback_query(
             return
 
         if action.action == "ask" and ticker:
+            from tinvest_signal_engine.adapters.telegram_command_replies import (
+                reply_memory_context,
+            )
+
             answer_callback_query(client, token, cb_id, text=f"Готовлю разбор по {ticker}…")
             raw_msg_ctx = str(msg.get("text") or msg.get("caption") or "")[:1200] or None
             desk_query = TraderDeskQuery(
                 query_text=f"Кратко разбери {ticker}: текущий контекст, уровни и где риск отмены",
                 ticker=ticker,
+                user_id=user.get("id"),
                 user_name=user_name,
                 chat_id=chat_id,
                 message_id=msg_id,
                 reply_to_text=raw_msg_ctx,
+                reply_meta_command="sig:ask",
+                reply_meta_ticker=ticker,
+                reply_rich_context=raw_msg_ctx,
                 desk_context=_append_desk_live_context(None),
             )
             copilot_resp, market_ctx = use_case.answer_query(desk_query)
@@ -1748,11 +1853,12 @@ def _handle_callback_query(
                 reply_payload["reply_to_message_id"] = msg_id
             if thread_id is not None:
                 reply_payload["message_thread_id"] = thread_id
-            send_resp = send_command_reply(
-                client,
-                f"https://api.telegram.org/bot{token}/sendMessage",
-                reply_payload,
-            )
+            with reply_memory_context(command="sig:ask", ticker=ticker):
+                send_resp = send_command_reply(
+                    client,
+                    f"https://api.telegram.org/bot{token}/sendMessage",
+                    reply_payload,
+                )
             if send_resp.status_code == 200:
                 try:
                     sent_msg_id = (send_resp.json().get("result") or {}).get("message_id")
@@ -1766,6 +1872,8 @@ def _handle_callback_query(
                         user_name="Деск",
                         is_bot=True,
                         reply_to_id=msg_id,
+                        command="sig:ask",
+                        ticker=ticker,
                     )
             return
 
@@ -1793,7 +1901,10 @@ def run_telegram_listener(
     from tinvest_signal_engine.adapters.telegram_command_replies import (
         answer_callback_query,
         edit_message_text,
+        reply_memory_context,
         send_command_reply,
+        set_outgoing_message_observer,
+        set_reply_memory_context,
     )
     from tinvest_signal_engine.adapters.telegram_command_routing import (
         accepts_command_topic,
@@ -1874,6 +1985,7 @@ def run_telegram_listener(
 
     offset = 0
     client = httpx.Client(timeout=poll_timeout_seconds + 5.0, trust_env=trust_telegram_env)
+    set_outgoing_message_observer(_record_outgoing_bot_event)
 
     try:
         while not stop_requested:
@@ -1898,20 +2010,23 @@ def run_telegram_listener(
                 data = resp.json()
                 updates = data.get("result", [])
                 for upd in updates:
+                    set_reply_memory_context()
                     upd_id = upd.get("update_id", 0)
                     offset = max(offset, upd_id + 1)
 
                     cb_query = upd.get("callback_query")
                     if cb_query:
-                        _handle_callback_query(
-                            client=client,
-                            token=token,
-                            cb_query=cb_query,
-                            use_case=use_case,
-                            answer_callback_query=answer_callback_query,
-                            edit_message_text=edit_message_text,
-                            send_command_reply=send_command_reply,
-                        )
+                        cb_data_raw = str(cb_query.get("data") or "")
+                        with reply_memory_context(command=f"cb:{cb_data_raw.split(':', 2)[0]}" if cb_data_raw else "cb"):
+                            _handle_callback_query(
+                                client=client,
+                                token=token,
+                                cb_query=cb_query,
+                                use_case=use_case,
+                                answer_callback_query=answer_callback_query,
+                                edit_message_text=edit_message_text,
+                                send_command_reply=send_command_reply,
+                            )
                         continue
 
                     message = upd.get("message")
@@ -1930,6 +2045,7 @@ def run_telegram_listener(
                         and bot_id is not None
                         and reply_to.get("from", {}).get("id") == bot_id
                     )
+                    is_mention = f"@{bot_username}" in text.lower()
                     if not accepts_command_topic(
                         chat_id=chat_id,
                         chat_type=chat_type,
@@ -1937,6 +2053,7 @@ def run_telegram_listener(
                         configured_chat_id=command_chat_id,
                         command_thread_id=command_thread_id,
                         is_reply_to_bot=is_reply_to_bot,
+                        is_mention=is_mention,
                     ):
                         continue
                     routed_text = command_text_for_bot(text, bot_username)
@@ -1962,10 +2079,14 @@ def run_telegram_listener(
                         text.startswith(cmd)
                         for cmd in ("/ask", "/trader", "/copilot", "/ai", "/desk", "/анализ", "/вопрос")
                     )
-                    is_mention = f"@{bot_username}" in text.lower()
 
                     if not (is_direct_chat or is_command or is_mention or is_reply_to_bot or is_help_command or zero_token_cmd):
                         continue
+
+                    set_reply_memory_context(
+                        command=zero_token_cmd,
+                        ticker=extract_ticker_from_text(text) if zero_token_cmd else None,
+                    )
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
                     if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/pairs", "/vol", "/shadow", "/health", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap", "/divergence", "/breakouts", "/toptickers", "/exp", "/session", "/stats", "/cbr", "/rr", "/bond", "/tax", "/compound", "/div", "/margin", "/kelly", "/riskcalc", "/fee", "/pnl", "/avg"}:
@@ -3538,7 +3659,12 @@ def run_telegram_listener(
                     # Clean prefix/mention
                     cleaned_text = text
                     if is_mention:
-                        cleaned_text = cleaned_text.replace(f"@{bot_username}", "").strip()
+                        cleaned_text = re.sub(
+                            rf"@{re.escape(bot_username)}\b",
+                            "",
+                            cleaned_text,
+                            flags=re.IGNORECASE,
+                        ).strip()
 
                     # Handle help / start commands
                     if is_help_command or cleaned_text.lower() in (
@@ -3559,11 +3685,12 @@ def run_telegram_listener(
                         }
                         if thread_id is not None:
                             send_payload["message_thread_id"] = thread_id
-                        send_resp = send_command_reply(
-                            client,
-                            f"https://api.telegram.org/bot{token}/sendMessage",
-                            send_payload,
-                        )
+                        with reply_memory_context(command="/help"):
+                            send_resp = send_command_reply(
+                                client,
+                                f"https://api.telegram.org/bot{token}/sendMessage",
+                                send_payload,
+                            )
                         if send_resp.status_code != 200:
                             logger.error("Failed to send copilot help: HTTP %s", send_resp.status_code)
                         continue
@@ -3574,38 +3701,70 @@ def run_telegram_listener(
                         chat_id=chat_id,
                         text=text,
                         user_name=user_name,
+                        user_id=user.get("id"),
                         is_bot=False,
                         reply_to_id=reply_to_id,
                     )
 
                     dialogue_history = _build_dialogue_chain(chat_id, msg_id, reply_to)
+                    raw_reply_text, reply_meta_cmd, reply_meta_ticker, reply_rich_ctx = (
+                        _resolve_reply_context(chat_id, reply_to)
+                    )
 
                     for cmd in ("/ask", "/trader", "/copilot", "/ai", "/desk", "/анализ", "/вопрос"):
                         if cleaned_text.startswith(cmd):
                             cleaned_text = cleaned_text[len(cmd):].strip()
                             break
 
-                    raw_reply_text = (
-                        (str(reply_to.get("text") or reply_to.get("caption") or "").strip() or None)
-                        if reply_to
-                        else None
-                    )
-                    # Keep portfolio & live regime separate so standalone /ask never inherits watchlist tickers
+                    if not cleaned_text:
+                        if reply_to:
+                            cleaned_text = "Поясни и разбери это сообщение подробнее."
+                        else:
+                            hint_html = (
+                                "Задайте вопрос после <code>/ask</code>, например:\n"
+                                "• <code>/ask разбери SBER</code>\n"
+                                "• <code>/ask что сегодня с рынком?</code>\n"
+                                "• <code>/ask какая команда считает НДФЛ?</code>\n"
+                                "• или ответьте реплаем на любое сообщение или карточку бота."
+                            )
+                            hint_payload: dict[str, Any] = {
+                                "chat_id": chat_id,
+                                "text": hint_html,
+                                "parse_mode": "HTML",
+                                "disable_web_page_preview": True,
+                                "reply_to_message_id": msg_id,
+                            }
+                            if thread_id is not None:
+                                hint_payload["message_thread_id"] = thread_id
+                            send_command_reply(
+                                client,
+                                f"https://api.telegram.org/bot{token}/sendMessage",
+                                hint_payload,
+                            )
+                            continue
+
+                    # Keep portfolio & live regime separate; use case gates it by intent
                     desk_live_context = _append_desk_live_context(None)
 
                     logger.info(
-                        "Processing copilot query from %s: '%s' (history: %d msgs)",
+                        "Processing copilot query from %s (uid=%s): '%s' (history: %d msgs, reply_cmd=%s)",
                         user_name,
+                        user.get("id"),
                         cleaned_text,
                         len(dialogue_history),
+                        reply_meta_cmd,
                     )
 
                     desk_query = TraderDeskQuery(
                         query_text=cleaned_text,
+                        user_id=user.get("id"),
                         user_name=user_name,
                         chat_id=chat_id,
                         message_id=msg_id,
                         reply_to_text=raw_reply_text,
+                        reply_meta_command=reply_meta_cmd,
+                        reply_meta_ticker=reply_meta_ticker,
+                        reply_rich_context=reply_rich_ctx,
                         desk_context=desk_live_context,
                         dialogue_history=dialogue_history,
                     )
@@ -3626,11 +3785,15 @@ def run_telegram_listener(
                     if thread_id is not None:
                         send_payload["message_thread_id"] = thread_id
 
-                    send_resp = send_command_reply(
-                        client,
-                        f"https://api.telegram.org/bot{token}/sendMessage",
-                        send_payload,
-                    )
+                    with reply_memory_context(
+                        command="/ask",
+                        ticker=copilot_resp.ticker,
+                    ):
+                        send_resp = send_command_reply(
+                            client,
+                            f"https://api.telegram.org/bot{token}/sendMessage",
+                            send_payload,
+                        )
                     if send_resp.status_code != 200:
                         logger.error("Failed to send copilot reply: %s %s", send_resp.status_code, send_resp.text)
                     else:
@@ -3645,6 +3808,8 @@ def run_telegram_listener(
                                 user_name="Деск",
                                 is_bot=True,
                                 reply_to_id=msg_id,
+                                command="/ask",
+                                ticker=copilot_resp.ticker,
                             )
 
             except httpx.TimeoutException:
@@ -3657,6 +3822,7 @@ def run_telegram_listener(
                     )
                     time.sleep(2.0)
     finally:
+        set_outgoing_message_observer(None)
         client.close()
         logger.info("Telegram listener stopped")
 

@@ -2,17 +2,109 @@
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import logging
 import re
 import time
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Iterator, Sequence
 
     import httpx
 
 logger = logging.getLogger(__name__)
+
+OutgoingMessageHook = Any  # Callable[[dict[str, Any]], None]
+_OUTGOING_OBSERVER: list[Callable[[dict[str, Any]], None] | None] = [None]
+_REPLY_CTX: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar(
+    "telegram_reply_memory_context",
+    default=None,
+)
+
+
+def set_outgoing_message_observer(
+    observer: Callable[[dict[str, Any]], None] | None,
+) -> None:
+    """Register a process-level observer invoked after successful sendMessage/sendPhoto."""
+    _OUTGOING_OBSERVER[0] = observer
+
+
+def set_reply_memory_context(
+    *,
+    command: str | None = None,
+    ticker: str | None = None,
+    card_summary: str | None = None,
+) -> None:
+    """Set the current update's reply metadata (cleared at the start of the next update)."""
+    _REPLY_CTX.set(
+        {
+            "command": command,
+            "ticker": ticker,
+            "card_summary": card_summary,
+        }
+        if (command or ticker or card_summary)
+        else None
+    )
+
+
+@contextlib.contextmanager
+def reply_memory_context(
+    *,
+    command: str | None = None,
+    ticker: str | None = None,
+    card_summary: str | None = None,
+) -> Iterator[None]:
+    """Attach command/ticker/summary metadata for outgoing Telegram replies in this scope."""
+    token = _REPLY_CTX.set(
+        {
+            "command": command,
+            "ticker": ticker,
+            "card_summary": card_summary,
+        }
+    )
+    try:
+        yield
+    finally:
+        _REPLY_CTX.reset(token)
+
+
+def _notify_outgoing_observer(
+    response: httpx.Response,
+    *,
+    chat_id: int | str | None,
+    reply_to_id: int | str | None,
+    text_or_caption: str,
+    is_photo: bool,
+) -> None:
+    observer = _OUTGOING_OBSERVER[0]
+    if observer is None or response.status_code != 200 or chat_id is None:
+        return
+    try:
+        body = response.json()
+        result = body.get("result") if isinstance(body, dict) else None
+        sent_msg_id = result.get("message_id") if isinstance(result, dict) else None
+        if not sent_msg_id:
+            return
+        ctx = _REPLY_CTX.get() or {}
+        parsed_reply_id: int | None = None
+        if reply_to_id is not None and str(reply_to_id).strip().lstrip("-").isdigit():
+            parsed_reply_id = int(str(reply_to_id).strip())
+        observer(
+            {
+                "chat_id": chat_id,
+                "message_id": int(sent_msg_id),
+                "reply_to_id": parsed_reply_id,
+                "text_or_caption": text_or_caption,
+                "command": ctx.get("command"),
+                "ticker": ctx.get("ticker"),
+                "card_summary": ctx.get("card_summary"),
+                "is_photo": is_photo,
+            }
+        )
+    except Exception as exc:
+        logger.debug("Outgoing message observer failed: %s", type(exc).__name__)
 
 _TG_HTML_TAG_RE = re.compile(
     r"<(/?)(b|strong|i|em|u|ins|s|strike|del|code|pre|a|blockquote|tg-spoiler)(?:\s[^>]*)?>",
@@ -233,14 +325,23 @@ def send_photo_bytes(
     if reply_markup is not None:
         data["reply_markup"] = _json.dumps(reply_markup, ensure_ascii=False)
     try:
-        return client.post(
+        resp = client.post(
             f"https://api.telegram.org/bot{token}/sendPhoto",
             data=data,
             files={"photo": ("card.png", png_bytes, "image/png")},
         )
+        _notify_outgoing_observer(
+            resp,
+            chat_id=chat_id,
+            reply_to_id=reply_to_message_id,
+            text_or_caption=caption or "",
+            is_photo=True,
+        )
     except Exception as exc:
         logger.warning("sendPhoto failed: %s", type(exc).__name__)
         return None
+    else:
+        return resp
 
 
 def send_command_reply(
@@ -257,6 +358,14 @@ def send_command_reply(
     for attempt in range(3):
         response = client.post(url, json=send_payload)
         if response.status_code != 429 or attempt == 2:
+            if response.status_code == 200:
+                _notify_outgoing_observer(
+                    response,
+                    chat_id=send_payload.get("chat_id"),
+                    reply_to_id=send_payload.get("reply_to_message_id"),
+                    text_or_caption=str(raw_text or ""),
+                    is_photo=False,
+                )
             return response
         try:
             body = response.json()

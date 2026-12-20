@@ -450,6 +450,8 @@ _GLOSSARY_ENTRIES: tuple[tuple[str, str], ...] = (
     ("ЛДВ (Льгота от 3 лет)", "освобождение от НДФЛ до 3 млн ₽/год при удержании бумаг РФ более 3 лет."),
 )
 
+GLOSSARY_ENTRIES: tuple[tuple[str, str], ...] = _GLOSSARY_ENTRIES
+
 
 def format_glossary_command_html(query: str = "") -> str:
     """Plain-Russian searchable cheat-sheet explaining signal types and key market terms."""

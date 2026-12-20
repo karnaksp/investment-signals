@@ -2,9 +2,20 @@
 
 from __future__ import annotations
 
+import logging
 import re
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
+from tinvest_signal_engine.domain.copilot_intent import (
+    COMPANY_SEARCH_NAMES,
+    FUTURES_PREFIX_MAP,
+    KNOWN_EQUITY_TICKERS,
+    TICKER_PATTERNS,
+    classify_copilot_intent,
+    extract_ticker_from_text,
+    format_matching_bot_commands_context,
+    resolve_base_ticker,
+)
 from tinvest_signal_engine.domain.trader_copilot import (
     InternetNewsItem,
     MarketContextSnapshot,
@@ -14,6 +25,23 @@ from tinvest_signal_engine.domain.trader_copilot import (
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+logger = logging.getLogger(__name__)
+
+__all__ = [
+    "COMPANY_SEARCH_NAMES",
+    "FUTURES_PREFIX_MAP",
+    "KNOWN_EQUITY_TICKERS",
+    "TICKER_PATTERNS",
+    "InternetNewsSearchPort",
+    "LocalNewsHubPort",
+    "MarketDataProviderPort",
+    "MarketOverviewProviderPort",
+    "TraderCopilotUseCase",
+    "TraderLlmPort",
+    "extract_ticker_from_text",
+    "resolve_base_ticker",
+]
 
 
 class InternetNewsSearchPort(Protocol):
@@ -36,6 +64,24 @@ class MarketDataProviderPort(Protocol):
     ) -> tuple[str, ...]: ...
 
 
+class MarketOverviewProviderPort(Protocol):
+    """Optional port for fetching concise MOEX market overview snapshots."""
+
+    def get_market_overview(self) -> str | None: ...
+
+
+class LocalNewsHubPort(Protocol):
+    """Optional port for fetching verified fresh local Russian RSS news."""
+
+    def get_ticker_news(
+        self, ticker: str, *, max_age_hours: float = 72.0, limit: int = 4
+    ) -> tuple[InternetNewsItem, ...]: ...
+
+    def get_top_market_news(
+        self, *, max_age_hours: float = 48.0, limit: int = 5
+    ) -> tuple[InternetNewsItem, ...]: ...
+
+
 class TraderLlmPort(Protocol):
     """Port for consulting the LLM as a senior prop-desk trader."""
 
@@ -48,189 +94,31 @@ class TraderLlmPort(Protocol):
     ) -> TraderCopilotResponse: ...
 
 
-# Mapping from Moex futures prefix to underlying asset ticker
-FUTURES_PREFIX_MAP: dict[str, str] = {
-    "GZ": "GAZP",
-    "SR": "SBER",
-    "LK": "LKOH",
-    "RN": "ROSN",
-    "GM": "GMKN",
-    "NV": "NVTK",
-    "VB": "VTBR",
-    "YD": "YNDX",
-    "MG": "MGNT",
-    "TT": "T",
-    "PZ": "PLZL",
-    "AL": "ALRS",
-    "CH": "CHMF",
-    "NL": "NLMK",
-    "ME": "MOEX",
-    "AF": "AFLT",
-    "SN": "SNGS",
-    "SP": "SNGSP",
-    "MT": "MTSS",
-    "BR": "BR",
-    "NG": "NG",
-    "GD": "GOLD",
-    "GL": "GOLD",
-    "SV": "SILV",
-    "SI": "Si",
-    "CR": "CR",
-    "MX": "IMOEX",
-    "RI": "RTS",
-}
-
-# Recognized equity tickers on MOEX
-KNOWN_EQUITY_TICKERS: set[str] = {
-    "SBER",
-    "GAZP",
-    "LKOH",
-    "ROSN",
-    "NVTK",
-    "GMKN",
-    "VTBR",
-    "YNDX",
-    "MGNT",
-    "T",
-    "PLZL",
-    "ALRS",
-    "CHMF",
-    "NLMK",
-    "MOEX",
-    "AFLT",
-    "SNGS",
-    "SNGSP",
-    "TATN",
-    "TATNP",
-    "MTSS",
-    "IRAO",
-    "OZON",
-    "POSI",
-    "ASTR",
-    "SELG",
-    "POLY",
-    "PHOR",
-    "RUAL",
-    "MAGN",
-    "TRNFP",
-    "CBOM",
-    "BSPB",
-    "HYDR",
-    "FEES",
-    "PIKK",
-    "LSRG",
-    "SMLT",
-    "AFKS",
-    "SGZH",
-    "VKCO",
-    "HEAD",
-    "LEAS",
-    "WUSH",
-    "SOFL",
-    "FLOT",
-    "FESH",
-    "BR",
-    "GOLD",
-    "Si",
-    "CR",
-    "IMOEX",
-    "RTS",
-    "NG",
-}
-
-# Russian search queries for news
-COMPANY_SEARCH_NAMES: dict[str, str] = {
-    "GAZP": "Газпром",
-    "SBER": "Сбербанк",
-    "LKOH": "Лукойл",
-    "ROSN": "Роснефть",
-    "NVTK": "Новатэк",
-    "GMKN": "Норникель",
-    "VTBR": "ВТБ",
-    "YNDX": "Яндекс",
-    "MGNT": "Магнит",
-    "T": "Т-Технологии",
-    "PLZL": "Полюс",
-    "ALRS": "Алроса",
-    "CHMF": "Северсталь",
-    "NLMK": "НЛМК",
-    "MOEX": "Московская биржа",
-    "AFLT": "Аэрофлот",
-    "SNGS": "Сургутнефтегаз",
-    "MTSS": "МТС",
-    "BR": "Нефть Brent",
-    "GOLD": "Золото котировки",
-    "Si": "Курс доллара рубль",
-    "CR": "Курс юаня",
-    "IMOEX": "Индекс МосБиржи",
-    "RTS": "Индекс РТС",
-    "NG": "Природный газ",
-}
-
-# Common Russian colloquial words and stems to standard ticker mapping
-TICKER_PATTERNS: tuple[tuple[str, str], ...] = (
-    (r"(сбер[а-яё]*|sber)", "SBER"),
-    (r"(газпром[а-яё]*|gazp)", "GAZP"),
-    (r"(лукойл[а-яё]*|lkoh)", "LKOH"),
-    (r"(роснефт[а-яё]*|rosn)", "ROSN"),
-    (r"(новатэк[а-яё]*|nvtk)", "NVTK"),
-    (r"(втб[а-яё]*|vtbr)", "VTBR"),
-    (r"(яндекс[а-яё]*|yndx)", "YNDX"),
-    (r"(магнит[а-яё]*|mgnt)", "MGNT"),
-    (r"(тиньк[а-яё]*|т-технолог[а-яё]*|\bткс\b|\btcs\b|\bт\b)", "T"),
-    (r"(полюс[а-яё]*|plzl)", "PLZL"),
-    (r"(алрос[а-яё]*|alrs)", "ALRS"),
-    (r"(северстал[а-яё]*|chmf)", "CHMF"),
-    (r"(нлмк[а-яё]*|nlmk)", "NLMK"),
-    (r"(мосбирж[а-яё]*|moex)", "MOEX"),
-    (r"(аэрофлот[а-яё]*|aflt)", "AFLT"),
-    (r"(сургут[а-яё]*|sngs)", "SNGS"),
-    (r"(\bмтс\b|mtss)", "MTSS"),
-    (r"(нефт[а-яё]*|brent|брент|wti|\bbr\b)", "BR"),
-    (r"(золот[а-яё]*|gold|xau)", "GOLD"),
-    (r"(доллар[а-яё]*|бакс[а-яё]*|сишк[а-яё]*|\bsi\b)", "Si"),
-    (r"(юан[а-яё]*|\bcny\b|\bcr\b)", "CR"),
-    (r"(индекс[а-яё]*|мамб[а-яё]*|imoex|\bmx\b)", "IMOEX"),
-)
+def _norm_title_key(title: str) -> str:
+    return re.sub(r"[^a-zа-яё0-9]+", " ", (title or "").lower()).strip()[:90]
 
 
-def resolve_base_ticker(ticker: str) -> str:
-    """Resolve futures contract code (e.g. GZZ6, SRZ6) to underlying asset (e.g. GAZP, SBER)."""
-    fut_match = re.match(r"^([A-Za-z]{2})[FGHJKMNQUVXZ]\d{1,2}$", ticker)
-    if fut_match:
-        prefix = fut_match.group(1).upper()
-        return FUTURES_PREFIX_MAP.get(prefix, ticker)
-    return ticker
-
-
-def extract_ticker_from_text(text: str) -> str | None:
-    """Extract known instrument ticker or futures code from text, ignoring random uppercase words."""
-    if not text:
-        return None
-
-    # 1. Match futures contract codes: e.g. GZZ6, SRZ6, SiZ6, BRF7, CRH7
-    fut_match = re.search(r"\b([A-Za-z]{2})[FGHJKMNQUVXZ](\d{1,2})\b", text)
-    if fut_match:
-        return fut_match.group(0).upper()
-
-    # 2. Russian word stems (e.g. "сбер", "газпром", "нефть")
-    lower = text.lower()
-    for pattern, ticker in TICKER_PATTERNS:
-        regex = rf"(?:^|[^\wа-яё]){pattern}(?:$|[^\wа-яё])"
-        if re.search(regex, lower):
-            return ticker
-
-    # 3. Known uppercase tickers (strict whitelist, avoids acronyms like LLM, HTML, API)
-    for word in re.findall(r"\b[A-Za-z]{1,6}\b", text):
-        w_up = word.upper()
-        if w_up in KNOWN_EQUITY_TICKERS:
-            return w_up
-
-    return None
+def _merge_news_items(
+    primary: Sequence[InternetNewsItem],
+    secondary: Sequence[InternetNewsItem],
+    *,
+    limit: int = 5,
+) -> tuple[InternetNewsItem, ...]:
+    out: list[InternetNewsItem] = []
+    seen: set[str] = set()
+    for item in (*primary, *secondary):
+        key = _norm_title_key(item.title)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out.append(item)
+        if len(out) >= limit:
+            break
+    return tuple(out)
 
 
 class TraderCopilotUseCase:
-    """Orchestrates market data fetching, live internet news search, and professional trader LLM consultation."""
+    """Orchestrates intent routing, selective context gathering, and LLM consultation."""
 
     def __init__(
         self,
@@ -238,28 +126,103 @@ class TraderCopilotUseCase:
         llm: TraderLlmPort,
         market_data: MarketDataProviderPort,
         news_search: InternetNewsSearchPort,
+        market_overview: MarketOverviewProviderPort | None = None,
+        local_news: LocalNewsHubPort | None = None,
     ) -> None:
         self._llm = llm
         self._market_data = market_data
         self._news_search = news_search
+        self._market_overview: Any = (
+            market_overview
+            if market_overview is not None
+            else (market_data if callable(getattr(market_data, "get_market_overview", None)) else None)
+        )
+        self._local_news: Any = (
+            local_news
+            if local_news is not None
+            else (
+                market_data
+                if callable(getattr(market_data, "get_ticker_news", None))
+                and callable(getattr(market_data, "get_top_market_news", None))
+                else None
+            )
+        )
 
     def answer_query(
         self, query: TraderDeskQuery
     ) -> tuple[TraderCopilotResponse, MarketContextSnapshot | None]:
-        # 1. Determine target ticker from query, replied message, or dialogue history
-        ticker = query.ticker
-        if not ticker:
-            ticker = extract_ticker_from_text(query.query_text)
-        if not ticker and query.reply_to_text:
-            ticker = extract_ticker_from_text(query.reply_to_text)
-        if not ticker and query.dialogue_history:
-            for msg in reversed(query.dialogue_history):
-                candidate_ticker = extract_ticker_from_text(msg.text)
-                if candidate_ticker:
-                    ticker = candidate_ticker
-                    break
+        # 1. Deterministic intent classification & ticker resolution
+        decision = classify_copilot_intent(
+            query.query_text,
+            explicit_ticker=query.ticker,
+            reply_to_text=query.reply_to_text,
+            reply_meta_ticker=query.reply_meta_ticker,
+            reply_meta_command=query.reply_meta_command,
+            dialogue_history_texts=tuple(m.text for m in query.dialogue_history),
+        )
+        ticker = decision.target_ticker
+        base_ticker = resolve_base_ticker(ticker) if ticker else ""
 
-        effective_query = query if query.ticker == ticker else TraderDeskQuery(
+        # 2. Grounded bot command/glossary documentation when relevant
+        command_docs: str | None = None
+        if decision.needs_command_docs:
+            docs_text = format_matching_bot_commands_context(
+                query.query_text,
+                extra_commands=decision.matched_commands,
+            )
+            command_docs = docs_text or None
+
+        # 3. Live market snapshot ONLY when the intent needs a specific ticker quote
+        market_context: MarketContextSnapshot | None = None
+        if decision.needs_live_market_quote and ticker:
+            market_context = self._market_data.get_market_snapshot(ticker)
+            if not market_context and base_ticker and base_ticker != ticker:
+                market_context = self._market_data.get_market_snapshot(base_ticker)
+
+        # 4. Broad MOEX market overview ONLY for market overview / portfolio queries
+        market_overview_summary: str | None = None
+        if decision.needs_market_overview and self._market_overview is not None:
+            try:
+                market_overview_summary = self._market_overview.get_market_overview()
+            except Exception as exc:
+                logger.debug("Market overview fetch failed: %s", type(exc).__name__)
+                market_overview_summary = None
+
+        # 5. Strictly fresh news ONLY when relevant (RU NewsHub merged with Google News)
+        news_items: tuple[InternetNewsItem, ...] = ()
+        if decision.needs_ticker_news and ticker:
+            local_items: tuple[InternetNewsItem, ...] = ()
+            if self._local_news is not None:
+                try:
+                    local_items = tuple(
+                        self._local_news.get_ticker_news(
+                            base_ticker or ticker,
+                            max_age_hours=72.0,
+                            limit=3,
+                        )
+                    )
+                except Exception as exc:
+                    logger.debug("Local ticker news fetch failed: %s", type(exc).__name__)
+            web_items: tuple[InternetNewsItem, ...] = ()
+            try:
+                search_name = COMPANY_SEARCH_NAMES.get(base_ticker or ticker, base_ticker or ticker)
+                search_query = f"{search_name} акции котировки новости МосБиржа"
+                web_items = tuple(self._news_search.search_news(search_query, limit=4))
+            except Exception as exc:
+                logger.debug("Internet news search failed: %s", type(exc).__name__)
+            news_items = _merge_news_items(local_items, web_items, limit=5)
+        elif decision.needs_market_overview and self._local_news is not None:
+            try:
+                news_items = tuple(
+                    self._local_news.get_top_market_news(max_age_hours=48.0, limit=5)
+                )
+            except Exception as exc:
+                logger.debug("Top market news fetch failed: %s", type(exc).__name__)
+
+        # 6. Gate personal portfolio context strictly to PORTFOLIO_QUESTION
+        gated_desk_context = query.desk_context if decision.needs_portfolio_context else None
+
+        effective_query = TraderDeskQuery(
             query_text=query.query_text,
             ticker=ticker,
             user_id=query.user_id,
@@ -267,32 +230,23 @@ class TraderCopilotUseCase:
             chat_id=query.chat_id,
             message_id=query.message_id,
             reply_to_text=query.reply_to_text,
-            desk_context=query.desk_context,
+            desk_context=gated_desk_context,
+            reply_meta_command=query.reply_meta_command,
+            reply_meta_ticker=query.reply_meta_ticker,
+            reply_rich_context=query.reply_rich_context,
+            command_docs_context=command_docs or query.command_docs_context,
+            market_overview_summary=market_overview_summary or query.market_overview_summary,
+            intent_kind=decision.intent_kind.value,
+            allow_trade_setup_sections=decision.allow_trade_setup_sections,
             dialogue_history=query.dialogue_history,
             created_at=query.created_at,
         )
 
-        # 2. Fetch live market context if ticker is known
-        market_context: MarketContextSnapshot | None = None
-        base_ticker = resolve_base_ticker(ticker) if ticker else ""
-        if ticker:
-            # Try specific ticker/contract first, then fallback to base underlying asset
-            market_context = self._market_data.get_market_snapshot(ticker)
-            if not market_context and base_ticker and base_ticker != ticker:
-                market_context = self._market_data.get_market_snapshot(base_ticker)
-
-        # 3. Search real-time internet news (only if ticker is resolved to avoid searching noise)
-        news_items: tuple[InternetNewsItem, ...] = ()
-        if ticker:
-            search_name = COMPANY_SEARCH_NAMES.get(base_ticker or ticker, base_ticker or ticker)
-            search_query = f"{search_name} акции котировки новости МосБиржа"
-            news_items = self._news_search.search_news(search_query, limit=4)
-
-        # 4. Consult Trader LLM
+        # 7. Consult Trader LLM
         response = self._llm.consult_trader(
             effective_query,
             market_context=market_context,
             news_items=news_items,
         )
 
-        return response, market_context
+        return response, (market_context if ticker else None)

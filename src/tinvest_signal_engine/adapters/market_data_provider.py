@@ -2,20 +2,30 @@
 
 from __future__ import annotations
 
+import contextlib
+import json
 import logging
 import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
 
+from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
+from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
 from tinvest_signal_engine.application.trader_copilot import MarketDataProviderPort
 from tinvest_signal_engine.domain.futures_expiration import (
+    lookup_moex_record,
     resolve_front_month_instrument,
 )
-from tinvest_signal_engine.domain.trader_copilot import MarketContextSnapshot
+from tinvest_signal_engine.domain.pivot_levels import compute_pivot_levels
+from tinvest_signal_engine.domain.trader_copilot import (
+    InternetNewsItem,
+    MarketContextSnapshot,
+)
 
 logger = logging.getLogger(__name__)
 _MSK = ZoneInfo("Europe/Moscow")
@@ -86,6 +96,8 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
         postgres_db: str | None = None,
         postgres_user: str | None = None,
         postgres_password: str | None = None,
+        redis_client: Any = None,
+        redis_url: str | None = None,
         timeout_seconds: float = 4.0,
     ) -> None:
         self._ch_url = (clickhouse_url or os.getenv("CLICKHOUSE_HTTP_URL") or "http://clickhouse:8123").rstrip("/")
@@ -96,6 +108,9 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
         self._pg_db = postgres_db or os.getenv("POSTGRES_DB") or "investment_signals"
         self._pg_user = postgres_user or os.getenv("POSTGRES_USER") or "investment_signals"
         self._pg_pass = postgres_password or os.getenv("POSTGRES_PASSWORD") or ""
+        self._redis_client = redis_client
+        self._redis_url = (redis_url or os.getenv("REDIS_URL") or "redis://redis:6379/0").strip()
+        self._redis_init_attempted = redis_client is not None
         self._timeout = timeout_seconds
 
         # Read secret files if env vars are file paths
@@ -129,6 +144,55 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
                         type(exc).__name__,
                     )
 
+    def _get_redis(self) -> Any:
+        if self._redis_client is not None:
+            return self._redis_client
+        if self._redis_init_attempted:
+            return None
+        self._redis_init_attempted = True
+        if not self._redis_url:
+            return None
+        try:
+            import redis
+
+            client = redis.Redis.from_url(
+                self._redis_url,
+                socket_timeout=0.5,
+                socket_connect_timeout=0.5,
+                decode_responses=True,
+            )
+            client.ping()
+            self._redis_client = client
+        except Exception as exc:
+            logger.debug("Redis unavailable in CompositeMarketDataProvider: %s", type(exc).__name__)
+            self._redis_client = None
+        return self._redis_client
+
+    def _load_redis_dict(self, rc: Any, key: str) -> dict[str, Any]:
+        if rc is None:
+            return {}
+        try:
+            raw = rc.get(key)
+            if not raw:
+                return {}
+            text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+            data = json.loads(text)
+            return data if isinstance(data, dict) else {}
+        except Exception as exc:
+            logger.debug("Redis dict load failed for %s: %s", key, type(exc).__name__)
+            return {}
+
+    def _format_msk_ts(self, raw_ts: str) -> tuple[str, datetime | None]:
+        raw = (raw_ts or "").strip()
+        if not raw:
+            return "", None
+        try:
+            dt = datetime.fromisoformat(raw)
+        except ValueError:
+            return raw, None
+        dt_utc = dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
+        return dt_utc.astimezone(_MSK).strftime("%d.%m.%Y %H:%M МСК"), dt_utc
+
     def get_market_snapshot(self, ticker: str) -> MarketContextSnapshot | None:
         clean_ticker = ticker.upper().strip()
         instrument_id = resolve_front_month_instrument(clean_ticker)
@@ -140,6 +204,12 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
         vwap: float | None = None
         volume: float | None = None
         last_tick_at: datetime | None = None
+        change_pct: float | None = None
+        change_5m_pct: float | None = None
+        pdh: float | None = None
+        pdl: float | None = None
+        prev_close: float | None = None
+        pivot_summary: str | None = None
 
         # 1. Fetch latest reference tick from ClickHouse
         auth = (self._ch_user, self._ch_pass) if self._ch_user and self._ch_pass else None
@@ -200,7 +270,48 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
         except Exception as ex:
             logger.debug("ClickHouse market tick lookup failed for %s: %s", instrument_id, ex)
 
-        # 2. Fetch recent signals
+        # 2. Enrich with Redis MOEX prices, PDH/PDL levels & classic Pivot levels
+        rc = self._get_redis()
+        if rc is not None:
+            moex_prices = self._load_redis_dict(rc, "market:moex:prices")
+            moex_levels = self._load_redis_dict(rc, "market:moex:levels")
+            p_hit = lookup_moex_record(clean_ticker, moex_prices)
+            if p_hit is not None and isinstance(p_hit[1], dict):
+                rec = p_hit[1]
+                with contextlib.suppress(TypeError, ValueError):
+                    if rec.get("change_pct") is not None:
+                        change_pct = round(float(rec["change_pct"]), 2)
+                    if rec.get("change_5m_pct") is not None:
+                        change_5m_pct = round(float(rec["change_5m_pct"]), 2)
+                    if last_price is None and rec.get("last"):
+                        cand_px = float(rec["last"])
+                        if cand_px > 0:
+                            last_price = cand_px
+            l_hit = lookup_moex_record(clean_ticker, moex_levels)
+            if l_hit is not None and isinstance(l_hit[1], dict):
+                lrec = l_hit[1]
+                with contextlib.suppress(TypeError, ValueError):
+                    raw_pdh = float(lrec.get("pdh") or 0.0)
+                    raw_pdl = float(lrec.get("pdl") or 0.0)
+                    raw_pc = float(lrec.get("prev_close") or 0.0)
+                    pdh = raw_pdh if raw_pdh > 0 else None
+                    pdl = raw_pdl if raw_pdl > 0 else None
+                    prev_close = raw_pc if raw_pc > 0 else None
+                if pdh and pdl and prev_close and last_price and pdh >= pdl:
+                    with contextlib.suppress(ValueError):
+                        piv = compute_pivot_levels(
+                            clean_ticker,
+                            pdh=pdh,
+                            pdl=pdl,
+                            prev_close=prev_close,
+                            last_price=last_price,
+                        )
+                        pivot_summary = (
+                            f"Pivot {piv.pivot:.2f} · R1 {piv.r1:.2f} · R2 {piv.r2:.2f} · "
+                            f"S1 {piv.s1:.2f} · S2 {piv.s2:.2f} · Зона: {piv.zone_label_ru}"
+                        )
+
+        # 3. Fetch recent signals
         signals = self.get_recent_signals(clean_ticker, limit=4)
 
         return MarketContextSnapshot(
@@ -212,10 +323,144 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
             spread_bps=spread_bps,
             vwap=vwap,
             volume_24h=volume,
+            change_pct=change_pct,
+            change_5m_pct=change_5m_pct,
+            pdh=pdh,
+            pdl=pdl,
+            prev_close=prev_close,
+            pivot_summary=pivot_summary,
             recent_signals_summary=signals,
             last_tick_at=last_tick_at,
             captured_at=datetime.now(tz=UTC),
         )
+
+    def get_market_overview(self) -> str | None:
+        """Build concise live MOEX market breadth/movers/regime overview from Redis."""
+        rc = self._get_redis()
+        if rc is None:
+            return None
+        lines: list[str] = []
+        try:
+            reg_store = RedisMarketRegimeStore(rc)
+            regime = reg_store.load_regime()
+            if regime is not None:
+                lines.append(f"Режим MOEX: {regime.compact_badge_ru}")
+            quotes = reg_store.load_global_quotes()
+            global_bits: list[str] = []
+            for sym, label in (("BZ=F", "Brent"), ("GC=F", "Золото"), ("CNY=X", "USD/CNY")):
+                q = next((x for x in quotes if x.symbol == sym and x.price > 0), None)
+                if q is not None:
+                    chg = f" ({q.change_pct:+.2f}%)" if q.change_pct is not None else ""
+                    global_bits.append(f"{label} {q.price:.2f}{chg}")
+            if global_bits:
+                lines.append("Глобальный фон: " + " · ".join(global_bits))
+        except Exception as exc:
+            logger.debug("Regime overview lookup failed: %s", type(exc).__name__)
+
+        moex_prices = self._load_redis_dict(rc, "market:moex:prices")
+        movers: list[tuple[str, float]] = []
+        up_cnt = 0
+        down_cnt = 0
+        flat_cnt = 0
+        for raw_key, rec in moex_prices.items():
+            if not str(raw_key).upper().endswith("_TQBR") or not isinstance(rec, dict):
+                continue
+            raw_chg = rec.get("change_pct")
+            if raw_chg is None:
+                continue
+            try:
+                chg = float(raw_chg)
+            except (TypeError, ValueError):
+                continue
+            sym = str(raw_key).split("_", 1)[0].upper()
+            movers.append((sym, chg))
+            if chg > 0.05:
+                up_cnt += 1
+            elif chg < -0.05:
+                down_cnt += 1
+            else:
+                flat_cnt += 1
+        if movers:
+            lines.append(f"Ширина TQBR: рост {up_cnt} · падение {down_cnt} · без изм. {flat_cnt}")
+            by_chg = sorted(movers, key=lambda x: x[1], reverse=True)
+            gainers = ", ".join(f"{s} {c:+.2f}%" for s, c in by_chg[:3] if c > 0)
+            losers = ", ".join(f"{s} {c:+.2f}%" for s, c in reversed(by_chg[-3:]) if c < 0)
+            if gainers:
+                lines.append(f"Лидеры роста: {gainers}")
+            if losers:
+                lines.append(f"Лидеры снижения: {losers}")
+        return "\n".join(lines).strip() or None
+
+    def get_ticker_news(
+        self,
+        ticker: str,
+        *,
+        max_age_hours: float = 72.0,
+        limit: int = 4,
+    ) -> tuple[InternetNewsItem, ...]:
+        """Return strictly fresh ticker news from the local 9-feed Russian NewsHub."""
+        rc = self._get_redis()
+        if rc is None:
+            return ()
+        now_utc = datetime.now(tz=UTC)
+        items: list[InternetNewsItem] = []
+        try:
+            articles = RedisNewsHubStore(rc).get_recent_news(
+                ticker,
+                max_age_hours=max(1, int(max_age_hours)),
+                limit=limit,
+            )
+            for art in articles:
+                pub_label, pub_dt = self._format_msk_ts(art.published_at)
+                if pub_dt is not None and (now_utc - pub_dt).total_seconds() > max_age_hours * 3600.0:
+                    continue
+                items.append(
+                    InternetNewsItem(
+                        title=art.title,
+                        source=art.source,
+                        summary=art.summary,
+                        url=art.url,
+                        published_at=pub_label,
+                    )
+                )
+        except Exception as exc:
+            logger.debug("Local NewsHub ticker lookup failed for %s: %s", ticker, type(exc).__name__)
+        return tuple(items)
+
+    def get_top_market_news(
+        self,
+        *,
+        max_age_hours: float = 48.0,
+        limit: int = 5,
+    ) -> tuple[InternetNewsItem, ...]:
+        """Return top fresh Russian financial news clusters for market overview questions."""
+        rc = self._get_redis()
+        if rc is None:
+            return ()
+        items: list[InternetNewsItem] = []
+        try:
+            store = RedisNewsHubStore(rc)
+            clusters = store.recent_clusters(limit=limit, min_impact=25, max_age_hours=max_age_hours)
+            if not clusters:
+                clusters = store.recent_clusters(limit=limit, min_impact=0, max_age_hours=max_age_hours)
+            for c in clusters[:limit]:
+                pub_utc = (
+                    c.published_at.replace(tzinfo=UTC)
+                    if c.published_at.tzinfo is None
+                    else c.published_at.astimezone(UTC)
+                )
+                items.append(
+                    InternetNewsItem(
+                        title=c.title,
+                        source=", ".join(c.sources),
+                        summary=c.summary,
+                        url=c.url,
+                        published_at=pub_utc.astimezone(_MSK).strftime("%d.%m.%Y %H:%M МСК"),
+                    )
+                )
+        except Exception as exc:
+            logger.debug("Local NewsHub market overview lookup failed: %s", type(exc).__name__)
+        return tuple(items)
 
     def get_recent_signals(self, ticker: str, *, limit: int = 5) -> tuple[str, ...]:
         clean_ticker = ticker.upper().strip()

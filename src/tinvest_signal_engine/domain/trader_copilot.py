@@ -89,6 +89,13 @@ class TraderDeskQuery:
     message_id: int | None = None
     reply_to_text: str | None = None
     desk_context: str | None = None
+    reply_meta_command: str | None = None
+    reply_meta_ticker: str | None = None
+    reply_rich_context: str | None = None
+    command_docs_context: str | None = None
+    market_overview_summary: str | None = None
+    intent_kind: str | None = None
+    allow_trade_setup_sections: bool | None = None
     dialogue_history: tuple[DialogueMessage, ...] = ()
     created_at: datetime = field(default_factory=lambda: datetime.now(tz=UTC))
 
@@ -102,6 +109,13 @@ class TraderDeskQuery:
             "message_id": self.message_id,
             "reply_to_text": self.reply_to_text,
             "desk_context": self.desk_context,
+            "reply_meta_command": self.reply_meta_command,
+            "reply_meta_ticker": self.reply_meta_ticker,
+            "reply_rich_context": self.reply_rich_context,
+            "command_docs_context": self.command_docs_context,
+            "market_overview_summary": self.market_overview_summary,
+            "intent_kind": self.intent_kind,
+            "allow_trade_setup_sections": self.allow_trade_setup_sections,
             "dialogue_history": [m.to_dict() for m in self.dialogue_history],
             "created_at": self.created_at.isoformat(),
         }
@@ -119,6 +133,12 @@ class MarketContextSnapshot:
     spread_bps: float | None = None
     vwap: float | None = None
     volume_24h: float | None = None
+    change_pct: float | None = None
+    change_5m_pct: float | None = None
+    pdh: float | None = None
+    pdl: float | None = None
+    prev_close: float | None = None
+    pivot_summary: str | None = None
     positions_ratio_summary: str | None = None
     recent_signals_summary: tuple[str, ...] = ()
     last_tick_at: datetime | None = None
@@ -134,6 +154,12 @@ class MarketContextSnapshot:
             "spread_bps": self.spread_bps,
             "vwap": self.vwap,
             "volume_24h": self.volume_24h,
+            "change_pct": self.change_pct,
+            "change_5m_pct": self.change_5m_pct,
+            "pdh": self.pdh,
+            "pdl": self.pdl,
+            "prev_close": self.prev_close,
+            "pivot_summary": self.pivot_summary,
             "positions_ratio_summary": self.positions_ratio_summary,
             "recent_signals_summary": list(self.recent_signals_summary),
             "last_tick_at": self.last_tick_at.isoformat() if self.last_tick_at else None,
@@ -205,14 +231,21 @@ def format_trader_response_html(
     """Format professional trader response into clean classical HTML without emojis or robotic banners."""
     lines: list[str] = []
 
-    # Live price details if market context exists
-    if market_context and market_context.last_price is not None and market_context.last_price > 0:
+    # Live price details only when both response and market context target an instrument
+    if (
+        market_context
+        and response.ticker is not None
+        and market_context.last_price is not None
+        and market_context.last_price > 0
+    ):
         formatted_price = _format_market_context_price(
             market_context.ticker,
             market_context.instrument_id,
             market_context.last_price,
         )
         price_str = f"<b>{html.escape(market_context.ticker)}:</b> <code>{formatted_price}</code>"
+        if market_context.change_pct is not None:
+            price_str += f" ({market_context.change_pct:+.2f}%)"
         if market_context.spread_bps is not None and market_context.spread_bps > 0:
             price_str += f" (спред: {market_context.spread_bps:.1f} б.п.)"
         lines.append(price_str)

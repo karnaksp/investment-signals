@@ -10,8 +10,9 @@ def accepts_command_topic(
     configured_chat_id: str | None,
     command_thread_id: int | None,
     is_reply_to_bot: bool = False,
+    is_mention: bool = False,
 ) -> bool:
-    if is_reply_to_bot or chat_type == "private" or command_thread_id is None:
+    if is_reply_to_bot or is_mention or chat_type == "private" or command_thread_id is None:
         return True
     if str(chat_id) != configured_chat_id:
         return True

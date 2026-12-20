@@ -117,7 +117,7 @@ def test_use_case_ignores_desk_context_when_resolving_ticker() -> None:
     assert mkt is None
     assert market_calls == []
     assert news_calls == []
-    assert seen_queries[0].desk_context is not None
+    assert seen_queries[0].desk_context is None
 
     # Explicit ticker question still resolves SBER normally
     class _MockLlmSber(TraderLlmPort):
