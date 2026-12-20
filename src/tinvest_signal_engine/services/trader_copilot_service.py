@@ -141,23 +141,6 @@ def _build_dialogue_chain(
         step += 1
 
     chain.reverse()
-
-    # 2. If chain has less than 2 messages, also include recent messages from chat history
-    if len(chain) < 2 and chat_id in _CHAT_HISTORY:
-        chat_recent_ids = [mid for mid in _CHAT_HISTORY[chat_id] if mid != current_msg_id]
-        for mid in chat_recent_ids[-3:]:
-            if mid not in visited and mid in _RECENT_MESSAGES:
-                m = _RECENT_MESSAGES[mid]
-                role = "trader" if m.get("is_bot") else "user"
-                chain.append(
-                    DialogueMessage(
-                        role=role,
-                        text=m["text"],
-                        user_name=m.get("user_name", ""),
-                    )
-                )
-                visited.add(mid)
-
     return tuple(chain[-4:])
 
 
@@ -1741,14 +1724,15 @@ def _handle_callback_query(
 
         if action.action == "ask" and ticker:
             answer_callback_query(client, token, cb_id, text=f"Готовлю разбор по {ticker}…")
-            reply_ctx = _append_desk_live_context(str(msg.get("text") or "")[:1200] or None)
+            raw_msg_ctx = str(msg.get("text") or msg.get("caption") or "")[:1200] or None
             desk_query = TraderDeskQuery(
                 query_text=f"Кратко разбери {ticker}: текущий контекст, уровни и где риск отмены",
                 ticker=ticker,
                 user_name=user_name,
                 chat_id=chat_id,
                 message_id=msg_id,
-                reply_to_text=reply_ctx,
+                reply_to_text=raw_msg_ctx,
+                desk_context=_append_desk_live_context(None),
             )
             copilot_resp, market_ctx = use_case.answer_query(desk_query)
             out_html = format_trader_response_html(
@@ -3601,13 +3585,13 @@ def run_telegram_listener(
                             cleaned_text = cleaned_text[len(cmd):].strip()
                             break
 
-                    reply_text = (
-                        str(reply_to.get("text") or reply_to.get("caption") or "")
+                    raw_reply_text = (
+                        (str(reply_to.get("text") or reply_to.get("caption") or "").strip() or None)
                         if reply_to
                         else None
                     )
-                    # Inject portfolio & live market regime context for personalized /desk answers
-                    reply_text = _append_desk_live_context(reply_text)
+                    # Keep portfolio & live regime separate so standalone /ask never inherits watchlist tickers
+                    desk_live_context = _append_desk_live_context(None)
 
                     logger.info(
                         "Processing copilot query from %s: '%s' (history: %d msgs)",
@@ -3621,7 +3605,8 @@ def run_telegram_listener(
                         user_name=user_name,
                         chat_id=chat_id,
                         message_id=msg_id,
-                        reply_to_text=reply_text,
+                        reply_to_text=raw_reply_text,
+                        desk_context=desk_live_context,
                         dialogue_history=dialogue_history,
                     )
 

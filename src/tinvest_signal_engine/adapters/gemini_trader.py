@@ -39,6 +39,45 @@ _RU_WEEKDAYS = (
 )
 
 
+_MARKET_CONTEXT_KEYWORDS = (
+    "рынок",
+    "рынк",
+    "бирж",
+    "moex",
+    "мосбирж",
+    "портфел",
+    "позиц",
+    "избранн",
+    "индекс",
+    "сесси",
+    "торг",
+    "ставк",
+    "цб",
+    "рубл",
+    "доллар",
+    "нефт",
+    "золот",
+    "фьючерс",
+    "акци",
+    "облигац",
+    "офз",
+    "дивиденд",
+)
+
+
+def _needs_market_context(
+    query: TraderDeskQuery,
+    market_context: MarketContextSnapshot | None,
+) -> bool:
+    """Return True only when a query references a ticker, reply thread, or market/portfolio topic."""
+    if market_context is not None or query.ticker is not None:
+        return True
+    if query.reply_to_text and query.reply_to_text.strip():
+        return True
+    q_low = (query.query_text or "").lower()
+    return any(kw in q_low for kw in _MARKET_CONTEXT_KEYWORDS)
+
+
 def _build_moex_time_and_session_section(now_utc: datetime) -> str:
     """Format exact MSK date/weekday and MOEX/FORTS session status with off-hours guard."""
     ref_utc = now_utc.replace(tzinfo=UTC) if now_utc.tzinfo is None else now_utc.astimezone(UTC)
@@ -213,31 +252,61 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
                 h_lines.append(f'{idx}. {role_label}: "{msg.text}"')
             history_section = "\n".join(h_lines) + "\n\n"
 
-        session_section = _build_moex_time_and_session_section(query.created_at)
-        user_prompt = (
-            f"ВРЕМЯ И СТАТУС БИРЖИ (MOEX):\n{session_section}\n\n"
-            f"{history_section}"
-            f'ВОПРОС ТРЕЙДЕРА: "{query.query_text}"\n'
-        )
-        if query.reply_to_text:
-            user_prompt += f'КОНТЕКСТ СООБЩЕНИЯ, НА КОТОРОЕ ОТВЕЧАЕТ ПОЛЬЗОВАТЕЛЬ:\n"{query.reply_to_text}"\n\n'
+        needs_market = _needs_market_context(query, market_context)
+        if needs_market:
+            session_section = _build_moex_time_and_session_section(query.created_at)
+            desk_block = (
+                f"КОНТЕКСТ ПОРТФЕЛЯ И РЕЖИМА:\n{query.desk_context}\n\n"
+                if query.desk_context
+                else ""
+            )
+            user_prompt = (
+                f"ВРЕМЯ И СТАТУС БИРЖИ (MOEX):\n{session_section}\n\n"
+                f"{desk_block}"
+                f"{history_section}"
+                f'ВОПРОС ТРЕЙДЕРА: "{query.query_text}"\n'
+            )
+            if query.reply_to_text:
+                user_prompt += f'КОНТЕКСТ СООБЩЕНИЯ, НА КОТОРОЕ ОТВЕЧАЕТ ПОЛЬЗОВАТЕЛЬ:\n"{query.reply_to_text}"\n\n'
 
-        user_prompt += (
-            f"ТЕКУЩАЯ МИКРОСТРУКТУРА РЫНКА:\n{market_section}\n\n"
-            f"АКТУАЛЬНЫЙ ИНТЕРНЕТ-НОВОСТНОЙ ФОН:\n{news_section}\n\n"
-            "СФОРМИРУЙ ОТВЕТ СТРОГО В ВИДЕ JSON:\n"
-            "{\n"
-            '  "direct_answer": "Прямой, естественный, емкий ответ на конкретный вопрос пользователя (1-3 абзаца)",\n'
-            '  "market_stance": "BULLISH" | "BEARISH" | "NEUTRAL" | "CAUTIOUS" | "ARBITRAGE",\n'
-            '  "thesis_title": "Краткая суть (до 7 слов)",\n'
-            '  "microstructure_analysis": "Краткий контекст стакана / VWAP (или пустая строка)",\n'
-            '  "news_drivers_analysis": "Краткий контекст драйверов (или пустая строка)",\n'
-            '  "key_levels": ["Поддержка: ...", "Сопротивление: ..."] или [],\n'
-            '  "actionable_setup": "Конкретный сетап с точкой входа, SL и TP (или пустая строка)",\n'
-            '  "risk_factors": ["Риск 1"] или [],\n'
-            '  "news_catalysts": ["Новость 1"] или []\n'
-            "}"
-        )
+            user_prompt += (
+                f"ТЕКУЩАЯ МИКРОСТРУКТУРА РЫНКА:\n{market_section}\n\n"
+                f"АКТУАЛЬНЫЙ ИНТЕРНЕТ-НОВОСТНОЙ ФОН:\n{news_section}\n\n"
+                "СФОРМИРУЙ ОТВЕТ СТРОГО В ВИДЕ JSON:\n"
+                "{\n"
+                '  "direct_answer": "Прямой, естественный, емкий ответ на конкретный вопрос пользователя (1-3 абзаца)",\n'
+                '  "market_stance": "BULLISH" | "BEARISH" | "NEUTRAL" | "CAUTIOUS" | "ARBITRAGE",\n'
+                '  "thesis_title": "Краткая суть (до 7 слов)",\n'
+                '  "microstructure_analysis": "Краткий контекст стакана / VWAP (или пустая строка)",\n'
+                '  "news_drivers_analysis": "Краткий контекст драйверов (или пустая строка)",\n'
+                '  "key_levels": ["Поддержка: ...", "Сопротивление: ..."] или [],\n'
+                '  "actionable_setup": "Конкретный сетап с точкой входа, SL и TP (или пустая строка)",\n'
+                '  "risk_factors": ["Риск 1"] или [],\n'
+                '  "news_catalysts": ["Новость 1"] или []\n'
+                "}"
+            )
+        else:
+            user_prompt = (
+                f"{history_section}"
+                f'ВОПРОС ТРЕЙДЕРА: "{query.query_text}"\n\n'
+                "РЕЖИМ ОТВЕТА: ОБЩИЙ / ТЕОРЕТИЧЕСКИЙ ВОПРОС (БЕЗ ПРИВЯЗКИ К ТИКЕРУ).\n"
+                'Ответь строго по существу вопроса в "direct_answer". '
+                "Запрещено упоминать посторонние тикеры (SBER и др.), текущую сессию или выдумывать "
+                'сетап/уровни/риски/новости: верни "actionable_setup": "", "key_levels": [], '
+                '"risk_factors": [], "news_catalysts": [].\n\n'
+                "СФОРМИРУЙ ОТВЕТ СТРОГО В ВИДЕ JSON:\n"
+                "{\n"
+                '  "direct_answer": "Точный, емкий ответ на вопрос (1-3 абзаца)",\n'
+                '  "market_stance": "NEUTRAL",\n'
+                '  "thesis_title": "Краткая суть (до 7 слов)",\n'
+                '  "microstructure_analysis": "",\n'
+                '  "news_drivers_analysis": "",\n'
+                '  "key_levels": [],\n'
+                '  "actionable_setup": "",\n'
+                '  "risk_factors": [],\n'
+                '  "news_catalysts": []\n'
+                "}"
+            )
 
         data = {
             "systemInstruction": {"parts": [{"text": system_instruction}]},
@@ -290,15 +359,43 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
                                 raw_json = parts[0]["text"]
                                 parsed = _extract_json(raw_json)
                                 return TraderCopilotResponse(
-                                    ticker=query.ticker or (market_context.ticker if market_context else None),
+                                    ticker=(
+                                        (query.ticker or (market_context.ticker if market_context else None))
+                                        if needs_market
+                                        else None
+                                    ),
                                     market_stance=str(parsed.get("market_stance") or "NEUTRAL").upper(),
                                     thesis_title=str(parsed.get("thesis_title") or "Консультация торгового деска"),
-                                    microstructure_analysis=str(parsed.get("microstructure_analysis") or ""),
-                                    news_drivers_analysis=str(parsed.get("news_drivers_analysis") or ""),
-                                    key_levels=tuple(str(k) for k in parsed.get("key_levels", [])),
-                                    actionable_setup=str(parsed.get("actionable_setup") or ""),
-                                    risk_factors=tuple(str(r) for r in parsed.get("risk_factors", [])),
-                                    news_catalysts=tuple(str(c) for c in parsed.get("news_catalysts", [])),
+                                    microstructure_analysis=(
+                                        str(parsed.get("microstructure_analysis") or "")
+                                        if needs_market
+                                        else ""
+                                    ),
+                                    news_drivers_analysis=(
+                                        str(parsed.get("news_drivers_analysis") or "")
+                                        if needs_market
+                                        else ""
+                                    ),
+                                    key_levels=(
+                                        tuple(str(k) for k in parsed.get("key_levels", []))
+                                        if needs_market
+                                        else ()
+                                    ),
+                                    actionable_setup=(
+                                        str(parsed.get("actionable_setup") or "")
+                                        if needs_market
+                                        else ""
+                                    ),
+                                    risk_factors=(
+                                        tuple(str(r) for r in parsed.get("risk_factors", []))
+                                        if needs_market
+                                        else ()
+                                    ),
+                                    news_catalysts=(
+                                        tuple(str(c) for c in parsed.get("news_catalysts", []))
+                                        if needs_market
+                                        else ()
+                                    ),
                                     direct_answer=str(parsed.get("direct_answer") or ""),
                                     model_used=candidate_model,
                                     tokens_used=tokens,

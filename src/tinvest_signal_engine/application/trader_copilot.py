@@ -267,6 +267,7 @@ class TraderCopilotUseCase:
             chat_id=query.chat_id,
             message_id=query.message_id,
             reply_to_text=query.reply_to_text,
+            desk_context=query.desk_context,
             dialogue_history=query.dialogue_history,
             created_at=query.created_at,
         )

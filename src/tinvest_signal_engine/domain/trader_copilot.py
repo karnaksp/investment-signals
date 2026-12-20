@@ -88,6 +88,7 @@ class TraderDeskQuery:
     chat_id: int | str | None = None
     message_id: int | None = None
     reply_to_text: str | None = None
+    desk_context: str | None = None
     dialogue_history: tuple[DialogueMessage, ...] = ()
     created_at: datetime = field(default_factory=lambda: datetime.now(tz=UTC))
 
@@ -100,6 +101,7 @@ class TraderDeskQuery:
             "chat_id": self.chat_id,
             "message_id": self.message_id,
             "reply_to_text": self.reply_to_text,
+            "desk_context": self.desk_context,
             "dialogue_history": [m.to_dict() for m in self.dialogue_history],
             "created_at": self.created_at.isoformat(),
         }
