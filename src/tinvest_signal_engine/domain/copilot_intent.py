@@ -285,7 +285,8 @@ _COMMAND_KEYWORD_MAP: tuple[tuple[str, tuple[str, ...]], ...] = (
     (r"(корреляц)", ("corr",)),
     (r"(сектор|теплов[а-яё]+\s+карт|ширин[а-яё]+\s+рынк|лидер)", ("heatmap", "sectors", "breadth", "leaders", "movers")),
     (r"(портфел|позиц|стресс|избранн|заметк|дневник|алерт)", ("portfolio", "pos", "stress", "watch", "note", "journal", "alert")),
-    (r"(сигнал|статистик|винрейт|эффективност|час[аы]\s+торговл|дн[ия]\s+недел)", ("signals", "stats", "types", "hours", "weekdays", "toptickers")),
+    (r"(каталог|отслеживаем[а-яё]+\s+сигнал|список\s+сигнал|какие\s+сигнал|как\s+торговать\s+сигнал|паттерн|детектор)", ("catalog", "signals", "stats", "types", "glossary")),
+    (r"(сигнал|статистик|винрейт|эффективност|час[аы]\s+торговл|дн[ия]\s+недел)", ("signals", "catalog", "stats", "types", "hours", "weekdays", "toptickers")),
     (r"(квиз|дуэл|прогноз|рейтинг|бумажн|paper|whatif)", ("quiz", "bet", "rating", "paper", "whatif")),
     (r"(металл|золот|серебр|платин|паллади|паритет|сырь)", ("metals", "parity", "divergence")),
     (r"(рубл|валют|юан|доллар|si\b|cr\b)", ("rub", "fx")),
@@ -384,6 +385,68 @@ _BARE_CMD_MENTION_RE = re.compile(
 )
 
 
+_SIGNAL_CATALOG_PATTERNS: tuple[str, ...] = (
+    r"сигнал[а-яё]*",
+    r"паттерн[а-яё]*",
+    r"детектор[а-яё]*",
+    r"отслежива[а-яё]*",
+    r"каталог",
+    r"ловушк[а-яё]*",
+    r"сняти[а-яё]*\s+(?:стоп|максим|минимум|pdh|pdl)",
+    r"пин[- ]?бар",
+    r"импульс[а-яё]*",
+    r"комбо",
+    r"вакуум",
+    r"дисбаланс",
+    r"\bobi\b",
+    r"\bfvg\b",
+    r"\bpdh\b",
+    r"\bpdl\b",
+    r"judas",
+    r"джудас",
+    r"позиционирован",
+    r"агрессор",
+    r"полк[аиуе]",
+    r"сжати[а-яё]*\s+ои",
+    r"shadow",
+    r"интерпрет",
+)
+
+
+def _needs_signal_catalog_context(
+    query_text: str,
+    *,
+    reply_to_text: str | None = None,
+    reply_meta_command: str | None = None,
+) -> bool:
+    if (reply_meta_command or "").strip().lower() == "sig:ask":
+        return True
+    q_low = (query_text or "").lower()
+    if any(re.search(pat, q_low) for pat in _SIGNAL_CATALOG_PATTERNS):
+        return True
+    if reply_to_text:
+        r_low = reply_to_text.lower()
+        return any(
+            marker in r_low
+            for marker in (
+                "снятие стопов",
+                "ловушка",
+                "подтверждённый импульс",
+                "дисбаланс стакана",
+                "скачок индикатора obi",
+                "всплеск объёма",
+                "расширение спреда",
+                "пин-бар",
+                "запертый",
+                "сжатием ои",
+                "fvg",
+                "pdh",
+                "pdl",
+            )
+        )
+    return False
+
+
 class CopilotIntentKind(StrEnum):
     """High-level intent classification for Trade Desk Copilot queries."""
 
@@ -408,6 +471,7 @@ class CopilotRoutingDecision:
     needs_portfolio_context: bool
     needs_command_docs: bool
     allow_trade_setup_sections: bool
+    needs_signal_catalog: bool = False
 
 
 def resolve_base_ticker(ticker: str) -> str:
@@ -606,6 +670,11 @@ def classify_copilot_intent(
     is_clarifying_followup = any(re.search(pat, q_low) for pat in _CLARIFYING_FOLLOWUP_PATTERNS)
     is_portfolio_query = any(re.search(pat, q_low) for pat in _PORTFOLIO_PATTERNS)
     is_market_overview_query = any(re.search(pat, q_low) for pat in _MARKET_OVERVIEW_PATTERNS)
+    needs_catalog = _needs_signal_catalog_context(
+        q_raw,
+        reply_to_text=reply_to_text,
+        reply_meta_command=norm_reply_cmd,
+    )
 
     query_ticker = (explicit_ticker or "").strip() or extract_ticker_from_text(q_raw)
 
@@ -621,6 +690,7 @@ def classify_copilot_intent(
             needs_portfolio_context=False,
             needs_command_docs=True,
             allow_trade_setup_sections=False,
+            needs_signal_catalog=needs_catalog,
         )
 
     if (
@@ -639,6 +709,7 @@ def classify_copilot_intent(
             needs_portfolio_context=False,
             needs_command_docs=bool(matched_cmds),
             allow_trade_setup_sections=False,
+            needs_signal_catalog=needs_catalog,
         )
 
     # Case B: Personal portfolio question
@@ -653,6 +724,7 @@ def classify_copilot_intent(
             needs_portfolio_context=True,
             needs_command_docs=bool(matched_cmds),
             allow_trade_setup_sections=False,
+            needs_signal_catalog=needs_catalog,
         )
 
     # Case C: Follow-up on a replied message or bot card
@@ -684,6 +756,7 @@ def classify_copilot_intent(
                 needs_portfolio_context=False,
                 needs_command_docs=True,
                 allow_trade_setup_sections=allow_quote,
+                needs_signal_catalog=needs_catalog,
             )
 
         allow_setup = bool(reply_ticker and not is_clarifying_followup and not is_conceptual_query)
@@ -697,6 +770,7 @@ def classify_copilot_intent(
             needs_portfolio_context=False,
             needs_command_docs=bool(matched_cmds),
             allow_trade_setup_sections=allow_setup,
+            needs_signal_catalog=needs_catalog,
         )
 
     # Case D: Broad market / macro overview (treat "на рынке MOEX" / "на Мосбирже" as market, not stock ticker)
@@ -720,6 +794,7 @@ def classify_copilot_intent(
             needs_portfolio_context=False,
             needs_command_docs=bool(matched_cmds),
             allow_trade_setup_sections=False,
+            needs_signal_catalog=needs_catalog,
         )
 
     # Case E: Explicit instrument analysis
@@ -734,6 +809,7 @@ def classify_copilot_intent(
             needs_portfolio_context=False,
             needs_command_docs=bool(matched_cmds),
             allow_trade_setup_sections=not is_conceptual_query,
+            needs_signal_catalog=needs_catalog,
         )
 
     # Case F: General / conceptual fallback (zero unrelated ticker/portfolio bleed)
@@ -747,4 +823,5 @@ def classify_copilot_intent(
         needs_portfolio_context=False,
         needs_command_docs=bool(matched_cmds),
         allow_trade_setup_sections=False,
+        needs_signal_catalog=needs_catalog,
     )

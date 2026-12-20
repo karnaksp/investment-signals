@@ -246,15 +246,36 @@ def build_copilot_use_case(*, api_key: str | None = None) -> TraderCopilotUseCas
     if not effective_key:
         raise ValueError("GEMINI_API_KEY is required for Trade Desk Copilot")
 
+    from tinvest_signal_engine.adapters.signal_catalog_provider import (
+        LiveSignalCatalogProvider,
+    )
+
     llm_adapter = GeminiTraderCopilotAdapter(api_key=effective_key)
     market_provider = CompositeMarketDataProvider()
     news_search = GoogleNewsRssSearchAdapter()
+    signal_catalog_provider = LiveSignalCatalogProvider()
 
     return TraderCopilotUseCase(
         llm=llm_adapter,
         market_data=market_provider,
         news_search=news_search,
+        signal_catalog=signal_catalog_provider,
     )
+
+
+_CATALOG_PROVIDER_HOLDER: list[Any] = [None]
+
+
+def _get_shared_signal_catalog_provider() -> Any:
+    provider = _CATALOG_PROVIDER_HOLDER[0]
+    if provider is None:
+        from tinvest_signal_engine.adapters.signal_catalog_provider import (
+            LiveSignalCatalogProvider,
+        )
+
+        provider = LiveSignalCatalogProvider()
+        _CATALOG_PROVIDER_HOLDER[0] = provider
+    return provider
 
 
 def _render_zero_token_command(command: str, full_text: str = "") -> str:
@@ -291,12 +312,20 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
     )
     from tinvest_signal_engine.services.market_pulse import build_redis_client
 
+    parts = (full_text or "").strip().split(maxsplit=1)
+    args = parts[1].strip() if len(parts) > 1 else ""
+
+    if command == "/catalog":
+        from tinvest_signal_engine.domain.signal_catalog import (
+            format_signal_catalog_html,
+        )
+
+        catalog_entries = _get_shared_signal_catalog_provider().get_active_catalog()
+        return format_signal_catalog_html(catalog_entries, filter_query=args)
+
     rc = build_redis_client()
     if rc is None:
         return "<b>Сервис временно без Redis-кэша</b>\nПовторите команду через минуту."
-
-    parts = (full_text or "").strip().split(maxsplit=1)
-    args = parts[1].strip() if len(parts) > 1 else ""
 
     def _load_dict(key: str) -> dict[str, Any]:
         raw = rc.get(key)

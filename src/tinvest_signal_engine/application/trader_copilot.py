@@ -37,6 +37,7 @@ __all__ = [
     "LocalNewsHubPort",
     "MarketDataProviderPort",
     "MarketOverviewProviderPort",
+    "SignalCatalogProviderPort",
     "TraderCopilotUseCase",
     "TraderLlmPort",
     "extract_ticker_from_text",
@@ -80,6 +81,12 @@ class LocalNewsHubPort(Protocol):
     def get_top_market_news(
         self, *, max_age_hours: float = 48.0, limit: int = 5
     ) -> tuple[InternetNewsItem, ...]: ...
+
+
+class SignalCatalogProviderPort(Protocol):
+    """Optional port supplying dynamic active/shadow signal catalog and trading playbooks."""
+
+    def get_copilot_signal_context(self, query_text: str = "") -> str | None: ...
 
 
 class TraderLlmPort(Protocol):
@@ -128,10 +135,12 @@ class TraderCopilotUseCase:
         news_search: InternetNewsSearchPort,
         market_overview: MarketOverviewProviderPort | None = None,
         local_news: LocalNewsHubPort | None = None,
+        signal_catalog: SignalCatalogProviderPort | None = None,
     ) -> None:
         self._llm = llm
         self._market_data = market_data
         self._news_search = news_search
+        self._signal_catalog = signal_catalog
         self._market_overview: Any = (
             market_overview
             if market_overview is not None
@@ -222,6 +231,20 @@ class TraderCopilotUseCase:
         # 6. Gate personal portfolio context strictly to PORTFOLIO_QUESTION
         gated_desk_context = query.desk_context if decision.needs_portfolio_context else None
 
+        # 7. Dynamic live signal catalog & trading playbooks when query touches signals
+        signal_catalog_ctx: str | None = None
+        if self._signal_catalog is not None and (
+            decision.needs_signal_catalog
+            or (market_context is not None and bool(market_context.recent_signals_summary))
+        ):
+            try:
+                signal_catalog_ctx = self._signal_catalog.get_copilot_signal_context(
+                    f"{query.query_text} {query.reply_to_text or ''}".strip()
+                )
+            except Exception as exc:
+                logger.debug("Signal catalog context fetch failed: %s", type(exc).__name__)
+                signal_catalog_ctx = None
+
         effective_query = TraderDeskQuery(
             query_text=query.query_text,
             ticker=ticker,
@@ -235,6 +258,7 @@ class TraderCopilotUseCase:
             reply_meta_ticker=query.reply_meta_ticker,
             reply_rich_context=query.reply_rich_context,
             command_docs_context=command_docs or query.command_docs_context,
+            signal_catalog_context=signal_catalog_ctx or query.signal_catalog_context,
             market_overview_summary=market_overview_summary or query.market_overview_summary,
             intent_kind=decision.intent_kind.value,
             allow_trade_setup_sections=decision.allow_trade_setup_sections,

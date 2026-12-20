@@ -78,7 +78,7 @@ def test_stage600_paper_top_pill_and_journal_empty_state_visuals() -> None:
 
 def test_stage600_platform_invariants() -> None:
     menu = dict(BOT_MENU_COMMANDS)
-    assert len(BOT_MENU_COMMANDS) == 75
+    assert len(BOT_MENU_COMMANDS) == 76
     assert "кэри" in menu["curve"]
     assert "80 вопросов" in menu["quiz"]
     assert len(MOEX_QUIZ_BANK) == 80

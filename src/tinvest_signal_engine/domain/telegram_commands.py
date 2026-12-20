@@ -23,13 +23,18 @@ ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
     {
         "/menu", "/market", "/metals", "/rub", "/fx", "/levels", "/calendar",
         "/chart", "/compare", "/spread", "/topspreads", "/curve", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/events", "/pulse", "/mood", "/basis", "/pairs", "/movers", "/vol", "/divergence",
-        "/news", "/glossary", "/session", "/digest", "/breakouts",
+        "/news", "/catalog", "/glossary", "/session", "/digest", "/breakouts",
         "/watch", "/pos", "/risk", "/riskcalc", "/rr", "/atr", "/pivot", "/kelly", "/compound", "/fee", "/avg", "/pnl", "/div", "/margin", "/tax", "/bond", "/cbr", "/check", "/stress", "/alert", "/note", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/types", "/hours", "/weekdays", "/toptickers", "/exp", "/snap",
         "/paper", "/bet", "/rating", "/whatif", "/quiz",
         "/shadow", "/health",
     }
 )
-_COMMAND_ALIASES: dict[str, str] = {"/predict": "/bet"}
+_COMMAND_ALIASES: dict[str, str] = {
+    "/predict": "/bet",
+    "/patterns": "/catalog",
+    "/guide": "/catalog",
+    "/detectors": "/catalog",
+}
 
 BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("menu", "Главное меню с кнопками"),
@@ -58,6 +63,7 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("week", "Личная карточка итогов за 7 дней"),
     ("recap", "Сводка текущей сессии с картой рынка и уровнями"),
     ("signals", "Последние доставленные сигналы (/signals 5)"),
+    ("catalog", "Каталог отслеживаемых сигналов и как их торговать"),
     ("stats", "Рейтинг результативности типов сигналов (/stats 7|14|30)"),
     ("types", "График эффективности типов сигналов (PNG)"),
     ("hours", "Лучшие и шумные часы торговли MOEX по сигналам (/hours 14)"),
@@ -280,7 +286,7 @@ def format_help_command_html(bot_username: str) -> str:
         "• <code>/levels</code> · <code>/vol</code> · <code>/breakouts</code> · <code>/snap SBER</code> — уровни, пробои, досье тикера\n"
         "• <code>/news SBER</code> · <code>/calendar</code> · <code>/events</code> · <code>/glossary</code> — новости, календарь, словарь\n\n"
         "<b>Сигналы и статистика</b>\n"
-        "• <code>/signals SBER 5</code> — последние торговые сигналы с результатом\n"
+        "• <code>/signals SBER 5</code> · <code>/catalog</code> — последние сигналы и гид по всем типам\n"
         "• <code>/stats 7</code> · <code>/types 14</code> · <code>/hours 14</code> · <code>/weekdays 14</code> · <code>/toptickers</code> · <code>/recap</code> · <code>/week</code> — статистика, типы, часы, дни, тикеры\n\n"
         "<b>Портфель, риск и калькуляторы</b>\n"
         "• <code>/watch SBER GD NG</code> — избранное с живыми ценами (<code>clear</code> — очистить)\n"

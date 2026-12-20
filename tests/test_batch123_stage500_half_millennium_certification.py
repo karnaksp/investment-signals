@@ -34,7 +34,7 @@ _RUFF_97_RULES = (
 
 
 def test_stage500_75_telegram_commands_routing_and_slug_parity() -> None:
-    assert len(BOT_MENU_COMMANDS) == 75
+    assert len(BOT_MENU_COMMANDS) == 76
     seen: set[str] = set()
     tcs_src = Path("src/tinvest_signal_engine/services/trader_copilot_service.py").read_text(encoding="utf-8")
     for cmd, desc in BOT_MENU_COMMANDS:

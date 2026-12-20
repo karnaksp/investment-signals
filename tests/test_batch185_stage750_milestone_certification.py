@@ -133,7 +133,7 @@ def test_stage750_wave1_and_wave2_visual_card_upgrades_locked() -> None:
 
 def test_stage750_platform_invariants_and_architecture() -> None:
     """Verify Telegram limits, lazy PIL imports, architecture gate, and zero duplicate defs."""
-    assert len(BOT_MENU_COMMANDS) == 75
+    assert len(BOT_MENU_COMMANDS) == 76
     assert len(MOEX_QUIZ_BANK) == 80
     assert len(format_help_command_html("ost_ap_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850

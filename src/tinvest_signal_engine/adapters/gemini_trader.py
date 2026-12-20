@@ -214,7 +214,8 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
             "6. КАЛЕНДАРЬ И СЕССИЯ MOEX: ВСЕГДА учитывай день недели, точное время МСК и статус TQBR/FORTS из блока 'ВРЕМЯ И СТАТУС БИРЖИ (MOEX)'. В выходной/праздник или при закрытой бирже нельзя писать о текущем внутридневном движении IMOEX или живом стакане как о будних торгах.\n"
             "7. МУЛЬТИПОЛЬЗОВАТЕЛЬСКИЙ ЧАТ: отвечай строго на текущий вопрос конкретного пользователя, различай участников по именам в истории диалога и не смешивай чужие вопросы или инструменты.\n"
             "8. ЗНАНИЕ КОМАНД БОТА: если присутствует блок 'ДОКУМЕНТАЦИЯ КОМАНД И СЛОВАРЯ БОТА', используй ТОЛЬКО реальные команды и синтаксис из этого блока. Запрещено выдумывать несуществующие команды.\n"
-            "9. ОТВЕТ НА КАРТОЧКУ ИЛИ СООБЩЕНИЕ: если присутствует блок 'КОНТЕКСТ КАРТОЧКИ / СООБЩЕНИЯ', опирайся на точные цифры, формулы и выводы из этой карточки/сообщения."
+            "9. ОТВЕТ НА КАРТОЧКУ ИЛИ СООБЩЕНИЕ: если присутствует блок 'КОНТЕКСТ КАРТОЧКИ / СООБЩЕНИЯ', опирайся на точные цифры, формулы и выводы из этой карточки/сообщения.\n"
+            "10. КАТАЛОГ ОТСЛЕЖИВАЕМЫХ СИГНАЛОВ: если присутствует блок 'АКТИВНЫЙ КАТАЛОГ ОТСЛЕЖИВАЕМЫХ СИГНАЛОВ И ПРАВИЛА ИНТЕРПРЕТАЦИИ', опирайся на него для точного списка активных/Shadow/выключенных детекторов, фильтров, статистики и рекомендаций по торговле. Не придумывай несуществующие сигналы и при вопросе о списке сигналов упомяни команду /catalog."
         )
 
         # Resolve intent (from use case or fallback classification for direct callers)
@@ -320,6 +321,11 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
             if query.command_docs_context
             else ""
         )
+        signal_catalog_block = (
+            f"АКТИВНЫЙ КАТАЛОГ ОТСЛЕЖИВАЕМЫХ СИГНАЛОВ И ПРАВИЛА ИНТЕРПРЕТАЦИИ:\n{query.signal_catalog_context}\n\n"
+            if query.signal_catalog_context
+            else ""
+        )
         reply_block_text = query.reply_rich_context or query.reply_to_text
         if reply_block_text and intent_kind == CopilotIntentKind.FOLLOWUP_ON_MESSAGE.value:
             reply_block = (
@@ -352,6 +358,8 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
                 prompt_parts.append(overview_block)
             if command_docs_block:
                 prompt_parts.append(command_docs_block)
+            if signal_catalog_block:
+                prompt_parts.append(signal_catalog_block)
             if history_section:
                 prompt_parts.append(history_section)
             prompt_parts.append(f'ВОПРОС ПОЛЬЗОВАТЕЛЯ{speaker_label}: "{query.query_text}"\n\n')
@@ -404,6 +412,7 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
             )
             user_prompt = (
                 f"{command_docs_block}"
+                f"{signal_catalog_block}"
                 f"{history_section}"
                 f'ВОПРОС ПОЛЬЗОВАТЕЛЯ{speaker_label}: "{query.query_text}"\n\n'
                 f"РЕЖИМ ОТВЕТА: {mode_label} (БЕЗ ПРИВЯЗКИ К ТИКЕРУ).\n"

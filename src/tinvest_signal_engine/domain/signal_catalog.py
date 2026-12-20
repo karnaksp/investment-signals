@@ -1,0 +1,733 @@
+"""Pure domain dynamic signal catalog, Russian trading playbooks, and formatters."""
+
+from __future__ import annotations
+
+import html
+import re
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from tinvest_signal_engine.domain.recent_signals_view import (
+    INFORMATIONAL_SIGNAL_TYPES,
+    signal_type_label_ru,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+GROUP_PATTERNS = "Паттерны и ловушки"
+GROUP_LEVELS = "Уровни и импульс"
+GROUP_ORDERFLOW = "Стакан и лента"
+GROUP_CROSS = "Фьючерсы и кросс-рынок"
+GROUP_SHADOW = "Shadow Lab (кандидаты)"
+
+_GROUP_ORDER: tuple[str, ...] = (
+    GROUP_PATTERNS,
+    GROUP_LEVELS,
+    GROUP_ORDERFLOW,
+    GROUP_CROSS,
+    GROUP_SHADOW,
+)
+
+# signal_type -> (group_ru, direction_ru, meaning_ru, how_to_trade_ru)
+SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
+    "bull_trap_short": (
+        GROUP_PATTERNS,
+        "Шорт",
+        "Ложный выход вверх из консолидации с резким возвратом внутрь диапазона.",
+        "Вход в шорт на возврате под верхнюю границу, стоп за вершину выноса, цель — нижняя граница боковика.",
+    ),
+    "bear_trap_long": (
+        GROUP_PATTERNS,
+        "Лонг",
+        "Ложный пробой поддержки вниз с быстрым выкупом обратно в диапазон.",
+        "Вход в лонг после закрепления выше пробитого уровня, стоп под минимум прокола, цель — верх диапазона.",
+    ),
+    "absorption_pinbar_long": (
+        GROUP_PATTERNS,
+        "Лонг",
+        "Длинная нижняя тень на повышенном объёме — лимитный покупатель поглотил продажи.",
+        "Ждите подтверждения следующей свечой вверх; стоп за лоу пин-бара, фиксация частями у ближайшего сопротивления.",
+    ),
+    "absorption_pinbar_short": (
+        GROUP_PATTERNS,
+        "Шорт",
+        "Длинная верхняя тень на высоком объёме — продавец остановил импульс вверх.",
+        "Вход в шорт на сломе минимума пин-бара; стоп за хай тени, цель — ближайшая поддержка / VWAP.",
+    ),
+    "trapped_aggressor_long": (
+        GROUP_PATTERNS,
+        "Лонг",
+        "Агрессивные продажи в ленте не смогли продавить цену ниже — продавцы заперты.",
+        "Отработка вверх на закрытии коротких стопов; стоп за минимум свечи поглощения.",
+    ),
+    "trapped_aggressor_short": (
+        GROUP_PATTERNS,
+        "Шорт",
+        "Агрессивные покупки не сдвинули цену выше — покупатели заперты вверху.",
+        "Короткая позиция при отходе вниз от уровня; стоп сразу за локальным максимумом.",
+    ),
+    "us_judas_long": (
+        GROUP_PATTERNS,
+        "Лонг",
+        "Ложный пролив вниз перед/на открытии США со снятием стопов и быстрым разворотом.",
+        "Искать лонг после возврата выше пре-США диапазона; стоп за экстремум выноса.",
+    ),
+    "us_judas_short": (
+        GROUP_PATTERNS,
+        "Шорт",
+        "Ложный вынос вверх на открытии американской сессии с быстрой сдачей назад.",
+        "Шорт на возврате под границу пре-США диапазона; стоп за пик выноса.",
+    ),
+    "fvg_retest_long": (
+        GROUP_PATTERNS,
+        "Лонг",
+        "Возврат цены в ценовой разрыв (FVG) после сильного импульса вверх.",
+        "Вход от зоны имбаланса по тренду; стоп под основание импульсной свечи.",
+    ),
+    "fvg_retest_short": (
+        GROUP_PATTERNS,
+        "Шорт",
+        "Тест медвежьего разрыва (FVG) после импульсного снижения.",
+        "Шорт от границы разрыва по направлению импульса; стоп над вершиной свечи импульса.",
+    ),
+    "confirmed_impulse_long": (
+        GROUP_LEVELS,
+        "Лонг",
+        "Ускорение цены вверх, подтверждённое направленной дельтой сделок.",
+        "Работать по движению на откате к VWAP или пробитому уровню; не догонять на пике свечи.",
+    ),
+    "confirmed_impulse_short": (
+        GROUP_LEVELS,
+        "Шорт",
+        "Снижение цены, подтверждённое агрессивными продажами в ленте.",
+        "Шорт на слабом откате к ближайшему сопротивлению; стоп за точку начала импульса.",
+    ),
+    "pdh_sweep_short": (
+        GROUP_LEVELS,
+        "Шорт",
+        "Прокол максимума предыдущего дня (PDH) с отходом обратно ниже уровня.",
+        "Контртрендовый шорт при закреплении под PDH; стоп над хаем прокола, цель — Pivot / VWAP.",
+    ),
+    "pdh_sweep_long": (
+        GROUP_LEVELS,
+        "Лонг",
+        "Уверенный пробой и удержание выше максимума предыдущего дня (PDH).",
+        "Вход на ре-тесте PDH сверху; стоп при возврате обратно внутрь вчерашнего диапазона.",
+    ),
+    "pdl_sweep_long": (
+        GROUP_LEVELS,
+        "Лонг",
+        "Снятие стопов под минимумом предыдущего дня (PDL) с возвратом вверх.",
+        "Лонг при возврате выше PDL; стоп за минимум выноса, цель — Pivot / VWAP.",
+    ),
+    "pdl_sweep_short": (
+        GROUP_LEVELS,
+        "Шорт",
+        "Пробой минимума предыдущего дня (PDL) без быстрого выкупа.",
+        "Шорт на ре-тесте PDL снизу; стоп при возврате выше PDL.",
+    ),
+    "ib_sweep_short": (
+        GROUP_LEVELS,
+        "Шорт",
+        "Ложный выход выше границы первого часа торгов (Initial Balance).",
+        "Шорт при возврате внутрь IB; стоп за хай выноса, цель — середина/низ первого часа.",
+    ),
+    "ib_sweep_long": (
+        GROUP_LEVELS,
+        "Лонг",
+        "Снятие стопов под минимумом первого часа с выкупом обратно в диапазон.",
+        "Лонг на закреплении выше минимума IB; стоп под минимум прокола.",
+    ),
+    "impulse_shelf_long": (
+        GROUP_LEVELS,
+        "Лонг",
+        "Пробой узкой полки/накопления вверх после предварительного импульса.",
+        "Вход на выходе из полки по тренду; стоп под нижнюю границу полки.",
+    ),
+    "impulse_shelf_short": (
+        GROUP_LEVELS,
+        "Шорт",
+        "Пробой полки консолидации вниз с продолжением импульса продавцов.",
+        "Шорт на выходе под полку; стоп над верхней границей полки.",
+    ),
+    "price_jump": (
+        GROUP_LEVELS,
+        "Оба направления",
+        "Аномально быстрый скачок цены относительно недавней истории (высокий z-score).",
+        "Не входить вслепую — сначала проверьте /news и подтверждение объёмом/лентой; часто нужен откат.",
+    ),
+    "microstructure_combo_long": (
+        GROUP_ORDERFLOW,
+        "Лонг",
+        "Совпадение сразу нескольких факторов спроса: стакан, спред, темп сделок и дельта.",
+        "Один из самых сильных краткосрочных сигналов: искать лонг с коротким стопом за локальный лоу.",
+    ),
+    "microstructure_combo_short": (
+        GROUP_ORDERFLOW,
+        "Шорт",
+        "Комплексный перевес продавцов в стакане, спреде, частоте сделок и дельте.",
+        "Краткосрочный шорт по импульсу; стоп за локальный максимум до расширения спреда.",
+    ),
+    "aggressive_trade_burst": (
+        GROUP_ORDERFLOW,
+        "Оба направления",
+        "Серия крупных рыночных сделок за доли секунды (всплеск активности).",
+        "Используйте как фильтр: входите только если цена удерживает направление всплеска и нет новости-ловушки.",
+    ),
+    "volume_spike": (
+        GROUP_ORDERFLOW,
+        "Оба направления",
+        "Резкий всплеск проторгованного объёма относительно скользящей базы.",
+        "Самостоятельно не указывает сторону: смотрите, пробивает ли цена PDH/PDL или разворачивается на объёме.",
+    ),
+    "trade_rate_spike": (
+        GROUP_ORDERFLOW,
+        "Оба направления",
+        "Всплеск числа сделок в единицу времени — приход алгоритмов или реакции на новость.",
+        "Повышает риск шума: проверяйте /news и направление цены после первых 1–3 минут.",
+    ),
+    "orderbook_imbalance": (
+        GROUP_ORDERFLOW,
+        "Контекст",
+        "Сильный перекос объёма лимитных заявок между бидами и офферами.",
+        "Работает лучше у уровней; в пустом стакане (вечер/выходной) может быть ложным — требуйте подтверждения сделками.",
+    ),
+    "obi_dynamics": (
+        GROUP_ORDERFLOW,
+        "Контекст",
+        "Резкое изменение дисбаланса стакана (OBI) — быстрый приток или снятие заявок.",
+        "Предупреждение о возможном рывке цены; не торгуйте в одиночку без пробоя/объёма.",
+    ),
+    "spread_widening": (
+        GROUP_ORDERFLOW,
+        "Контекст",
+        "Резкое расширение спреда bid–ask — маркетмейкеры снизили ликвидность.",
+        "Повод НЕ входить рыночными ордерами и снизить размер позиции; ждите нормализации спреда.",
+    ),
+    "liquidity_vacuum": (
+        GROUP_ORDERFLOW,
+        "Контекст",
+        "Резкое истончение глубины стакана при росте спреда.",
+        "Высокий риск проскальзывания и прострелов: торгуйте только лимитными заявками или пропустите.",
+    ),
+    "oi_squeeze_breakout_long": (
+        GROUP_CROSS,
+        "Лонг",
+        "Пробой вверх на фоне сжатия и резкого изменения открытого интереса (FORTS).",
+        "Движение часто ускоряется закрытием шортов; стоп за точку выхода из консолидации.",
+    ),
+    "oi_squeeze_breakout_short": (
+        GROUP_CROSS,
+        "Шорт",
+        "Пробой вниз со сжатием и перераспределением открытого интереса (FORTS).",
+        "Работает на срыве длинных стопов; фиксируйте часть прибыли импульсами.",
+    ),
+    "cross_metal_lead_lag_long": (
+        GROUP_CROSS,
+        "Лонг",
+        "Глобальный металл вырос, а фьючерс/бумага на MOEX заметно отстаёт.",
+        "Тактический лонг на догон с проверкой валютного курса (/fx, /parity); стоп при развороте лидера.",
+    ),
+    "cross_metal_lead_lag_short": (
+        GROUP_CROSS,
+        "Шорт",
+        "Глобальный металл снизился быстрее локального инструмента MOEX.",
+        "Шорт на догоняющее снижение при стабильном рубле; проверяйте /parity и /metals.",
+    ),
+    "futures_positioning": (
+        GROUP_CROSS,
+        "Контекст",
+        "Существенный сдвиг соотношения позиций физлиц и юрлиц на срочном рынке.",
+        "Контекстный фильтр против перегретой толпы: не лезьте в тренд без подтверждения цены.",
+    ),
+    "open_interest_spike": (
+        GROUP_CROSS,
+        "Контекст",
+        "Аномальный скачок открытого интереса на FORTS.",
+        "Рост ОИ вместе с ценой подтверждает приток новых денег; рост цены при падении ОИ — закрытие шортов.",
+    ),
+    "futures_basis_momentum": (
+        GROUP_CROSS,
+        "Контекст",
+        "Резкое расширение или сжатие базиса между фьючерсом и базовым активом.",
+        "Проверьте /basis и /curve перед сделкой — возможен арбитраж или корпоративное событие.",
+    ),
+    "futures_curve_kink": (
+        GROUP_CROSS,
+        "Контекст",
+        "Излом кривой ближний/дальний контракт на FORTS.",
+        "Ищите искажение календарного спреда через /curve и /exp; избегайте сделок в неликвидных сериях.",
+    ),
+    "calendar_spread_dislocation": (
+        GROUP_CROSS,
+        "Контекст",
+        "Перекос цены между соседними сроками экспирации одного фьючерса.",
+        "Среднесрочный возврат спреда к норме; учитывайте даты экспирации (/exp) и дивидендные отсечки.",
+    ),
+    "roll_migration_anomaly": (
+        GROUP_CROSS,
+        "Контекст",
+        "Необычно быстрый переток открытого интереса из ближнего контракта в следующий.",
+        "Время переключать анализ и торговлю на следующий контракт; проверьте /exp.",
+    ),
+    "term_premium_shock": (
+        GROUP_CROSS,
+        "Контекст",
+        "Скачок заложенной ставки/кэри в срочных контрактах MOEX.",
+        "Сопоставьте со ставкой ЦБ (/cbr) и валютным контуром (/fx) перед входом.",
+    ),
+    "candle_range_spike": (
+        GROUP_LEVELS,
+        "Оба направления",
+        "Резкое расширение диапазона закрытой свечи относительно среднего.",
+        "Высокая волатильность: уменьшите лотность (/atr) и не ставьте слишком узкий стоп.",
+    ),
+    "price_near_limit_band": (
+        GROUP_LEVELS,
+        "Контекст",
+        "Цена приблизилась к биржевой планке ограничения движения.",
+        "Осторожно: исполнение может быть ограничено; не шортите/не покупайте против жёсткого импульса.",
+    ),
+}
+
+# Dynamic YAML toggle/threshold mappings to canonical signal_type entries
+_BOOL_TOGGLE_SIGNALS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("bull_trap_enabled", ("bull_trap_short",)),
+    ("bear_trap_enabled", ("bear_trap_long",)),
+    ("absorption_pinbar_enabled", ("absorption_pinbar_long", "absorption_pinbar_short")),
+    ("confirmed_impulse_enabled", ("confirmed_impulse_long", "confirmed_impulse_short")),
+    ("cross_metal_lead_lag_enabled", ("cross_metal_lead_lag_long", "cross_metal_lead_lag_short")),
+    ("fvg_retest_enabled", ("fvg_retest_long", "fvg_retest_short")),
+    ("ib_sweep_enabled", ("ib_sweep_long", "ib_sweep_short")),
+    ("impulse_shelf_enabled", ("impulse_shelf_long", "impulse_shelf_short")),
+    ("liquidity_vacuum_enabled", ("liquidity_vacuum",)),
+    ("obi_dynamics_enabled", ("obi_dynamics",)),
+    ("oi_squeeze_breakout_enabled", ("oi_squeeze_breakout_long", "oi_squeeze_breakout_short")),
+    ("pdh_pdl_sweep_enabled", ("pdh_sweep_short", "pdl_sweep_long")),
+    ("trapped_aggressor_enabled", ("trapped_aggressor_long", "trapped_aggressor_short")),
+    ("us_judas_swing_enabled", ("us_judas_long", "us_judas_short")),
+    ("combo_enabled", ("microstructure_combo_long", "microstructure_combo_short")),
+    ("trade_burst_enabled", ("aggressive_trade_burst",)),
+)
+
+_THRESHOLD_TOGGLE_SIGNALS: tuple[tuple[str, str], ...] = (
+    ("volume_zscore_threshold", "volume_spike"),
+    ("price_return_zscore_threshold", "price_jump"),
+    ("trade_count_zscore_threshold", "trade_rate_spike"),
+    ("imbalance_zscore_threshold", "orderbook_imbalance"),
+    ("spread_zscore_threshold", "spread_widening"),
+    ("open_interest_zscore_threshold", "open_interest_spike"),
+    ("candle_range_zscore_threshold", "candle_range_spike"),
+    ("limit_band_warning_bps", "price_near_limit_band"),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class SignalCatalogEntry:
+    """Single dynamic signal detector entry enriched with live stats and trading playbook."""
+
+    signal_type: str
+    title_ru: str
+    group_ru: str
+    direction_ru: str
+    status: str  # ACTIVE | SHADOW | DISABLED
+    meaning_ru: str
+    how_to_trade_ru: str
+    notional_filter_rub: float | None = None
+    observed_30d: int = 0
+    delivered_30d: int = 0
+    win_rate_14d_pct: float | None = None
+    median_minutes_14d: int | None = None
+
+
+def _infer_fallback_playbook(signal_type: str) -> tuple[str, str, str, str]:
+    st = (signal_type or "").lower().strip()
+    if st.endswith("_long") or "_long_" in st:
+        direction = "Лонг"
+    elif st.endswith("_short") or "_short_" in st:
+        direction = "Шорт"
+    else:
+        direction = "Контекст"
+
+    if any(k in st for k in ("trap", "pinbar", "judas", "fvg", "rebound", "absorption")):
+        group = GROUP_PATTERNS
+        meaning = "Разворотный или контртрендовый паттерн реакции цены на ликвидность."
+        trade = "Ждите подтверждения возвратом цены; ставьте короткий стоп за экстремум выноса."
+    elif any(k in st for k in ("sweep", "impulse", "breakout", "shelf", "gap")):
+        group = GROUP_LEVELS
+        meaning = "Импульсное движение или реакция на значимый ценовой уровень."
+        trade = "Входите по подтверждённому направлению с опорой на уровень/VWAP и заранее заданным стопом."
+    elif any(k in st for k in ("obi", "spread", "orderbook", "volume", "trade", "vacuum", "combo")):
+        group = GROUP_ORDERFLOW
+        meaning = "Микроструктурная аномалия в стакане, спреде или ленте сделок."
+        trade = "Используйте как подтверждение сделки и фильтр ликвидности; проверяйте /news."
+    else:
+        group = GROUP_CROSS
+        meaning = "Рыночный или кросс-активный сигнал относительной стоимости/позиционирования."
+        trade = "Проверьте базовый актив, спред (/basis, /parity, /pairs) и дневные уровни (/levels)."
+    return (group, direction, meaning, trade)
+
+
+def _lookup_playbook(signal_type: str, *, shadow: bool = False) -> tuple[str, str, str, str]:
+    base = SIGNAL_PLAYBOOKS.get(signal_type) or _infer_fallback_playbook(signal_type)
+    if shadow:
+        return (GROUP_SHADOW, base[1], base[2], base[3])
+    return base
+
+
+def _to_pos_float(value: object) -> float | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        num = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return num if num > 0 else None
+
+
+def _fmt_notional_rub(value: float | None) -> str:
+    if value is None or value <= 0:
+        return ""
+    if value >= 1_000_000:
+        mln = value / 1_000_000.0
+        return f"от {mln:.0f} млн ₽" if abs(mln - round(mln)) < 0.05 else f"от {mln:.1f} млн ₽"
+    if value >= 1_000:
+        return f"от {value / 1_000.0:.0f} тыс. ₽"
+    return f"от {value:.0f} ₽"
+
+
+def build_active_signal_catalog(
+    *,
+    detector_cfg: Mapping[str, Any] | None = None,
+    notional_policy: Mapping[str, Any] | None = None,
+    observed_30d: Mapping[str, int] | None = None,
+    delivered_30d: Mapping[str, int] | None = None,
+    pattern_stats_14d: Mapping[str, Mapping[str, Any]] | None = None,
+    shadow_detectors: Sequence[Mapping[str, Any]] = (),
+) -> tuple[SignalCatalogEntry, ...]:
+    """Assemble live catalog of active, disabled, and shadow detectors with stats and playbooks."""
+    det = detector_cfg or {}
+    pol = notional_policy or {}
+    sig_notional: Mapping[str, Any] = (
+        pol.get("signal_min_notional_rub")
+        if isinstance(pol.get("signal_min_notional_rub"), dict)
+        else {}
+    )
+    obs = observed_30d or {}
+    deliv = delivered_30d or {}
+    stats = pattern_stats_14d or {}
+
+    status_map: dict[str, str] = {}
+
+    for cfg_key, sig_types in _BOOL_TOGGLE_SIGNALS:
+        if cfg_key in det:
+            enabled = bool(det.get(cfg_key))
+            for st in sig_types:
+                status_map[st] = "ACTIVE" if enabled else "DISABLED"
+
+    for cfg_key, sig_type in _THRESHOLD_TOGGLE_SIGNALS:
+        if cfg_key in det:
+            val = _to_pos_float(det.get(cfg_key))
+            status_map[sig_type] = "ACTIVE" if val is not None else "DISABLED"
+
+    # Merge any extra non-informational signal types active in Postgres 30d or notional policy
+    extra_keys: list[str] = []
+    for src in (deliv.keys(), obs.keys(), sig_notional.keys()):
+        for raw_k in src:
+            st = str(raw_k or "").strip()
+            if st and st not in INFORMATIONAL_SIGNAL_TYPES and st not in status_map and st not in extra_keys:
+                extra_keys.append(st)
+    for st in extra_keys:
+        if int(deliv.get(st) or 0) > 0 or int(obs.get(st) or 0) > 0 or st in sig_notional:
+            status_map[st] = "ACTIVE"
+
+    entries: list[SignalCatalogEntry] = []
+    for st, status in status_map.items():
+        if st in INFORMATIONAL_SIGNAL_TYPES:
+            continue
+        group_ru, direction_ru, meaning_ru, how_to_trade_ru = _lookup_playbook(st)
+        st_info = stats.get(st)
+        wr_pct: float | None = None
+        med_min: int | None = None
+        if isinstance(st_info, dict) and int(st_info.get("n") or 0) >= 3:
+            raw_wr = st_info.get("win_rate_pct")
+            if raw_wr is not None:
+                try:
+                    wr_pct = round(float(raw_wr), 1)
+                except (TypeError, ValueError):
+                    wr_pct = None
+            raw_med = st_info.get("median_minutes")
+            if raw_med is not None:
+                try:
+                    m_val = round(float(raw_med))
+                    med_min = m_val if m_val > 0 else None
+                except (TypeError, ValueError):
+                    med_min = None
+        entries.append(
+            SignalCatalogEntry(
+                signal_type=st,
+                title_ru=signal_type_label_ru(st),
+                group_ru=group_ru,
+                direction_ru=direction_ru,
+                status=status,
+                meaning_ru=meaning_ru,
+                how_to_trade_ru=how_to_trade_ru,
+                notional_filter_rub=_to_pos_float(sig_notional.get(st)),
+                observed_30d=int(obs.get(st) or 0),
+                delivered_30d=int(deliv.get(st) or 0),
+                win_rate_14d_pct=wr_pct,
+                median_minutes_14d=med_min,
+            )
+        )
+
+    # Append Shadow Lab candidates (not already ACTIVE)
+    existing_active = {e.signal_type for e in entries if e.status == "ACTIVE"}
+    for sh in shadow_detectors:
+        if not isinstance(sh, dict):
+            continue
+        st = str(sh.get("signal_type") or "").strip()
+        if not st or st in INFORMATIONAL_SIGNAL_TYPES or st in existing_active or st in status_map:
+            continue
+        group_ru, direction_ru, meaning_ru, how_to_trade_ru = _lookup_playbook(st, shadow=True)
+        sh_n = int(sh.get("n") or 0)
+        sh_wr: float | None = None
+        if sh_n >= 3 and sh.get("positive_rate_pct") is not None:
+            try:
+                sh_wr = round(float(sh["positive_rate_pct"]), 1)
+            except (TypeError, ValueError):
+                sh_wr = None
+        gate = str(sh.get("gate_status") or "SHADOW").upper()
+        entries.append(
+            SignalCatalogEntry(
+                signal_type=st,
+                title_ru=signal_type_label_ru(st),
+                group_ru=group_ru,
+                direction_ru=direction_ru,
+                status="SHADOW",
+                meaning_ru=meaning_ru,
+                how_to_trade_ru=f"Пока тестируется в Shadow Lab ({gate}), в канал ещё не идёт. {how_to_trade_ru}",
+                observed_30d=sh_n,
+                win_rate_14d_pct=sh_wr,
+            )
+        )
+
+    group_rank = {g: idx for idx, g in enumerate(_GROUP_ORDER)}
+    entries.sort(
+        key=lambda e: (
+            0 if e.status == "ACTIVE" else (1 if e.status == "SHADOW" else 2),
+            group_rank.get(e.group_ru, 99),
+            -e.delivered_30d,
+            -e.observed_30d,
+            e.title_ru,
+        )
+    )
+    return tuple(entries)
+
+
+def _base_family_key(signal_type: str) -> str:
+    return re.sub(r"_(?:long|short)$", "", signal_type.lower().strip())
+
+
+def _compact_family_title(entries: Sequence[SignalCatalogEntry]) -> str:
+    if len(entries) == 1:
+        return entries[0].title_ru
+    t0 = re.sub(r"\s*\((?:лонг|шорт)\)\s*$", "", entries[0].title_ru, flags=re.IGNORECASE).strip()
+    t0 = re.sub(r"\s+(?:вверх|вниз)\s*$", "", t0, flags=re.IGNORECASE).strip()
+    return f"{t0} (лонг/шорт)"
+
+
+def _compact_stats_badge(entries: Sequence[SignalCatalogEntry]) -> str:
+    deliv = sum(e.delivered_30d for e in entries)
+    obs = sum(e.observed_30d for e in entries)
+    wrs = [e.win_rate_14d_pct for e in entries if e.win_rate_14d_pct is not None]
+    bits: list[str] = []
+    if wrs:
+        avg_wr = sum(wrs) / len(wrs)
+        bits.append(f"14д {avg_wr:.0f}%")
+    if deliv > 0:
+        bits.append(f"дост. {deliv}")
+    elif obs > 0:
+        bits.append(f"фикс. {obs}")
+    return f" ({', '.join(bits)})" if bits else ""
+
+
+def _short_how_to(text: str, max_len: int = 92) -> str:
+    clean = (text or "").strip()
+    if len(clean) <= max_len:
+        return clean
+    first = clean.split(";", 1)[0].strip()
+    if 20 <= len(first) <= max_len:
+        return first.rstrip(".") + "."
+    return clean[: max_len - 1].rstrip() + "…"
+
+
+def _format_detail_card_html(entry: SignalCatalogEntry) -> str:
+    status_ru = {
+        "ACTIVE": "Активен",
+        "SHADOW": "Shadow Lab (тест)",
+        "DISABLED": "Выключен",
+    }.get(entry.status, entry.status)
+    meta_parts = [status_ru, entry.direction_ru]
+    if entry.notional_filter_rub:
+        meta_parts.append(f"фильтр {_fmt_notional_rub(entry.notional_filter_rub)}")
+    stats_bits: list[str] = []
+    if entry.observed_30d > 0:
+        stats_bits.append(f"сработал 30д: {entry.observed_30d}")
+    if entry.delivered_30d > 0:
+        stats_bits.append(f"доставлено 30д: {entry.delivered_30d}")
+    if entry.win_rate_14d_pct is not None:
+        med = f", мед. {entry.median_minutes_14d} мин" if entry.median_minutes_14d else ""
+        stats_bits.append(f"14д: {entry.win_rate_14d_pct:.0f}%{med}")
+    lines = [
+        f"• <b>{html.escape(entry.title_ru)}</b> (<code>{html.escape(entry.signal_type)}</code>)",
+        f"  <i>{html.escape(' · '.join(meta_parts))}</i>",
+        f"  <b>Суть:</b> {html.escape(entry.meaning_ru)}",
+        f"  <b>Как торговать:</b> {html.escape(entry.how_to_trade_ru)}",
+    ]
+    if stats_bits:
+        lines.append(f"  <i>Статистика: {html.escape(' · '.join(stats_bits))}</i>")
+    return "\n".join(lines)
+
+
+def _matches_entry(entry: SignalCatalogEntry, query_low: str) -> bool:
+    hay = (
+        f"{entry.signal_type} {entry.title_ru} {entry.group_ru} "
+        f"{entry.direction_ru} {entry.meaning_ru} {entry.how_to_trade_ru}"
+    ).lower()
+    if query_low in hay:
+        return True
+    tokens = [t for t in re.findall(r"[а-яёa-z0-9]{3,}", query_low) if t not in {"как", "что", "для", "или", "это", "все", "сигнал", "сигналы", "торговать", "использовать"}]
+    return bool(tokens and any(tok[:5] in hay for tok in tokens))
+
+
+def format_signal_catalog_html(
+    entries: Sequence[SignalCatalogEntry],
+    *,
+    filter_query: str = "",
+    max_chars: int = 3900,
+) -> str:
+    """Format live tracked signal catalog and trading guide as Telegram HTML (< 3950 chars)."""
+    q_raw = (filter_query or "").strip()
+    q_low = q_raw.lower()
+
+    if q_raw:
+        if q_low in {"shadow", "тест", "кандидаты"}:
+            matches = [e for e in entries if e.status == "SHADOW"]
+            header = f"<b>Shadow Lab · кандидаты ({len(matches)})</b>"
+        elif q_low in {"disabled", "off", "выкл", "выключен"}:
+            matches = [e for e in entries if e.status == "DISABLED"]
+            header = f"<b>Выключенные детекторы ({len(matches)})</b>"
+        else:
+            matches = [e for e in entries if _matches_entry(e, q_low)]
+            header = f"<b>Каталог сигналов · «{html.escape(q_raw)}» ({len(matches)})</b>"
+
+        if not matches:
+            return (
+                f"{header}\n"
+                "• Точных совпадений не найдено.\n"
+                "• Попробуйте: <code>/catalog ловушка</code>, <code>/catalog pdh</code>, "
+                "<code>/catalog импульс</code>, <code>/catalog shadow</code> или <code>/catalog</code>."
+            )
+
+        out_parts = [header]
+        cur_len = len(header)
+        for entry in matches[:6]:
+            card = _format_detail_card_html(entry)
+            if cur_len + len(card) + 2 > max_chars:
+                break
+            out_parts.append(card)
+            cur_len += len(card) + 2
+        if len(matches) > 6:
+            out_parts.append(f"<i>Показаны первые 6 из {len(matches)}. Уточните запрос.</i>")
+        return "\n\n".join(out_parts)
+
+    # Overview mode: consolidated families by group, strictly < max_chars
+    active_entries = [e for e in entries if e.status == "ACTIVE"]
+    shadow_cnt = sum(1 for e in entries if e.status == "SHADOW")
+    disabled_cnt = sum(1 for e in entries if e.status == "DISABLED")
+
+    lines: list[str] = [
+        f"<b>Отслеживаемые сигналы ({len(active_entries)} активных)</b>",
+        "<i>Краткий гид: что ловит бот сейчас и как использовать в торговле.</i>",
+    ]
+    for group in _GROUP_ORDER:
+        grp_items = [e for e in active_entries if e.group_ru == group]
+        if not grp_items:
+            continue
+        # Consolidate _long / _short pairs to stay compact & readable
+        families: dict[str, list[SignalCatalogEntry]] = {}
+        for e in grp_items:
+            families.setdefault(_base_family_key(e.signal_type), []).append(e)
+        group_lines = [f"\n<b>{html.escape(group)}</b>"]
+        for fam_entries in families.values():
+            title = _compact_family_title(fam_entries)
+            badge = _compact_stats_badge(fam_entries)
+            tip = _short_how_to(fam_entries[0].how_to_trade_ru)
+            line = f"• <b>{html.escape(title)}</b>{html.escape(badge)} — {html.escape(tip)}"
+            if len("\n".join(lines + group_lines + [line])) > max_chars - 240:
+                group_lines.append("• <i>…уточните группу через /catalog &lt;слово&gt;</i>")
+                break
+            group_lines.append(line)
+        lines.extend(group_lines)
+
+    footer_bits = [f"Shadow Lab: {shadow_cnt} кандит."]
+    if disabled_cnt:
+        footer_bits.append(f"выкл.: {disabled_cnt}")
+    lines.append(f"\n<i>{' · '.join(footer_bits)}. Сессионные и макро-уведомления идут в «Алерты».</i>")
+    lines.append(
+        "<i>Детали: <code>/catalog ловушка</code>, <code>/catalog pdh</code>, "
+        "<code>/catalog импульс</code>, <code>/catalog shadow</code></i>"
+    )
+    return "\n".join(lines)[:max_chars]
+
+
+def format_signal_catalog_for_copilot(
+    entries: Sequence[SignalCatalogEntry],
+    *,
+    query_text: str = "",
+    max_chars: int = 2400,
+) -> str:
+    """Build compact live signal catalog & playbooks block for Trade Desk Copilot LLM."""
+    if not entries:
+        return ""
+    q_low = (query_text or "").lower()
+    active = [e for e in entries if e.status == "ACTIVE"]
+    shadow = [e for e in entries if e.status == "SHADOW"]
+    disabled = [e for e in entries if e.status == "DISABLED"]
+
+    lines: list[str] = [f"Активно отслеживается сейчас: {len(active)} детекторов (Shadow Lab: {len(shadow)}, выкл.: {len(disabled)})."]
+
+    # Include detailed playbooks for signals specifically mentioned in query
+    matched = [e for e in entries if q_low and _matches_entry(e, q_low)]
+    if matched and not any(w in q_low for w in ("все сигнал", "какие сигнал", "список сигнал", "каталог")):
+        lines.append("Подробно по затронутым сигналам:")
+        for e in matched[:6]:
+            st_lbl = {"ACTIVE": "АКТИВЕН", "SHADOW": "SHADOW", "DISABLED": "ВЫКЛ"}.get(e.status, e.status)
+            flt = f", фильтр {_fmt_notional_rub(e.notional_filter_rub)}" if e.notional_filter_rub else ""
+            wr = f", 14д {e.win_rate_14d_pct:.0f}%" if e.win_rate_14d_pct is not None else ""
+            d30 = f", дост.30д={e.delivered_30d}" if e.delivered_30d > 0 else (f", фикс.30д={e.observed_30d}" if e.observed_30d > 0 else "")
+            lines.append(
+                f"• {e.title_ru} ({e.signal_type}, {st_lbl}, {e.direction_ru}{flt}{wr}{d30}): "
+                f"{e.meaning_ru} Рекомендация: {e.how_to_trade_ru}"
+            )
+    else:
+        for group in _GROUP_ORDER:
+            grp_items = [e for e in active if e.group_ru == group]
+            if not grp_items:
+                continue
+            families: dict[str, list[SignalCatalogEntry]] = {}
+            for e in grp_items:
+                families.setdefault(_base_family_key(e.signal_type), []).append(e)
+            lines.append(f"[{group}]")
+            for fam_entries in families.values():
+                title = _compact_family_title(fam_entries)
+                badge = _compact_stats_badge(fam_entries)
+                lines.append(f"• {title}{badge}: {fam_entries[0].meaning_ru} Как торговать: {fam_entries[0].how_to_trade_ru}")
+        if shadow and ("shadow" in q_low or "тест" in q_low or "кандидат" in q_low or "нов" in q_low):
+            lines.append(f"[Shadow Lab — в тесте ({len(shadow)} шт.)]: " + ", ".join(e.title_ru for e in shadow[:8]))
+
+    text = "\n".join(lines).strip()
+    if len(text) > max_chars:
+        return text[: max_chars - 1].rstrip() + "…"
+    return text

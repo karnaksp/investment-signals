@@ -93,6 +93,7 @@ class TraderDeskQuery:
     reply_meta_ticker: str | None = None
     reply_rich_context: str | None = None
     command_docs_context: str | None = None
+    signal_catalog_context: str | None = None
     market_overview_summary: str | None = None
     intent_kind: str | None = None
     allow_trade_setup_sections: bool | None = None
@@ -113,6 +114,7 @@ class TraderDeskQuery:
             "reply_meta_ticker": self.reply_meta_ticker,
             "reply_rich_context": self.reply_rich_context,
             "command_docs_context": self.command_docs_context,
+            "signal_catalog_context": self.signal_catalog_context,
             "market_overview_summary": self.market_overview_summary,
             "intent_kind": self.intent_kind,
             "allow_trade_setup_sections": self.allow_trade_setup_sections,

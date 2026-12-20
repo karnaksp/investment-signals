@@ -113,7 +113,7 @@ def test_stage850_visual_and_headline_upgrades_locked() -> None:
 
 def test_stage850_platform_invariants_and_clean_architecture() -> None:
     """Verify Telegram limits, font caches, lazy PIL, builder count & Clean Architecture gate."""
-    assert len(BOT_MENU_COMMANDS) == 75
+    assert len(BOT_MENU_COMMANDS) == 76
     assert len(MOEX_QUIZ_BANK) == 80
     assert len(format_help_command_html("ost_ap_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850
