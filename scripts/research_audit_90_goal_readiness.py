@@ -95,8 +95,8 @@ def _best_reliability(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any] | Non
 def _check(
     check_id: str,
     title: str,
-    passed: bool,
     *,
+    passed: bool,
     required: str,
     observed: object,
     evidence: str,
@@ -174,7 +174,7 @@ def build_goal_90_audit(
         _check(
             "three_way_decision_export",
             "Три решения для интерфейса",
-            bool(safe_triage) and safe_rows > 0 and safe_skip + safe_up_down == safe_rows,
+            passed=bool(safe_triage) and safe_rows > 0 and safe_skip + safe_up_down == safe_rows,
             required="Каждая строка получает одно из решений: рост, снижение или пропуск.",
             observed={"rows": safe_rows, "skip": safe_skip, "directional": safe_up_down},
             evidence="safe-triage/safe-triage-summary.json",
@@ -183,7 +183,7 @@ def build_goal_90_audit(
         _check(
             "safe_default_skip",
             "Безопасное действие по умолчанию",
-            (
+            passed=(
                 safe_rows > 0
                 and (
                     (not product_claim_allowed and safe_skip == safe_rows and safe_up_down == 0)
@@ -198,7 +198,7 @@ def build_goal_90_audit(
         _check(
             "confidence_threshold_table",
             "Таблица порогов уверенности",
-            bool(thresholds),
+            passed=bool(thresholds),
             required="Нужны строки проверки разных порогов уверенности.",
             observed={"rows": len(thresholds)},
             evidence="confidence-threshold-report.csv",
@@ -207,7 +207,7 @@ def build_goal_90_audit(
         _check(
             "accepted_confidence_threshold",
             "Принятый порог уверенности",
-            bool(accepted_thresholds),
+            passed=bool(accepted_thresholds),
             required="Хотя бы один порог должен пройти исследовательские ограничения.",
             observed={
                 "accepted_thresholds": len(accepted_thresholds),
@@ -221,7 +221,7 @@ def build_goal_90_audit(
         _check(
             "sample_size_gate",
             "Минимум наблюдений и торговых дней",
-            bool(accepted_thresholds) and threshold_rows >= MIN_ACCEPTED_ROWS and threshold_sessions >= MIN_ACCEPTED_SESSIONS,
+            passed=bool(accepted_thresholds) and threshold_rows >= MIN_ACCEPTED_ROWS and threshold_sessions >= MIN_ACCEPTED_SESSIONS,
             required=f"Не меньше {MIN_ACCEPTED_ROWS} строк и {MIN_ACCEPTED_SESSIONS} торговых дней для принятого правила.",
             observed={"selected_rows": threshold_rows, "validation_sessions": threshold_sessions},
             evidence="model-results.json + confidence-threshold-report.csv",
@@ -230,7 +230,7 @@ def build_goal_90_audit(
         _check(
             "observed_90_gate",
             "Наблюдаемая доля успешных случаев",
-            bool(accepted_thresholds) and threshold_success >= TARGET_SUCCESS_RATE,
+            passed=bool(accepted_thresholds) and threshold_success >= TARGET_SUCCESS_RATE,
             required=f"Наблюдаемая успешность должна быть не ниже {TARGET_SUCCESS_RATE:.0%}.",
             observed={"success_rate": threshold_success},
             evidence="confidence-threshold-report.csv",
@@ -239,7 +239,7 @@ def build_goal_90_audit(
         _check(
             "product_reliability_lower_bound",
             "Нижняя граница надёжности",
-            bool(accepted_reliability) and reliability_lower >= TARGET_PRODUCT_LOWER_BOUND,
+            passed=bool(accepted_reliability) and reliability_lower >= TARGET_PRODUCT_LOWER_BOUND,
             required=f"Нижняя 95% граница должна быть не ниже {TARGET_PRODUCT_LOWER_BOUND:.0%}.",
             observed={
                 "accepted_bands": len(accepted_reliability),
@@ -253,7 +253,7 @@ def build_goal_90_audit(
         _check(
             "market_state_search",
             "Поиск рыночных состояний",
-            bool(directional_states or honest_states or selective_rules or precision_scout),
+            passed=bool(directional_states or honest_states or selective_rules or precision_scout),
             required="Нужен перебор условий, которые отделяют сильные случаи от шума.",
             observed={
                 "directional_state_rows": len(directional_states),
@@ -271,7 +271,7 @@ def build_goal_90_audit(
         _check(
             "accepted_market_state",
             "Принятое рыночное состояние",
-            bool(accepted_states or accepted_honest_states or accepted_selective_rules or accepted_precision_scout),
+            passed=bool(accepted_states or accepted_honest_states or accepted_selective_rules or accepted_precision_scout),
             required="Хотя бы одно состояние должно пройти проверку на отложенной части данных.",
             observed={
                 "accepted_directional_states": len(accepted_states),
@@ -285,7 +285,7 @@ def build_goal_90_audit(
         _check(
             "inverse_hypothesis_search",
             "Проверка обратной гипотезы",
-            bool(inverse_states),
+            passed=bool(inverse_states),
             required="Нужно проверять случаи, где после сигнала устойчивее работает обратное направление.",
             observed={"inverse_rows": len(inverse_states)},
             evidence="directional-state-candidates.csv",
@@ -294,7 +294,7 @@ def build_goal_90_audit(
         _check(
             "microstructure_gate",
             "Проверка по стакану",
-            bool(microstructure.get("ready")),
+            passed=bool(microstructure.get("ready")),
             required="Нужны валидные строки со спредом, глубиной и дисбалансом стакана.",
             observed=microstructure or {"ready": False},
             evidence=str(signal_status_path) if signal_status_path else "signal-90-status.json",
@@ -303,7 +303,7 @@ def build_goal_90_audit(
         _check(
             "liquidity_holdout",
             "Отложенная проверка ликвидности",
-            collection_plan.get("status") == "ready",
+            passed=collection_plan.get("status") == "ready",
             required="План сбора стакана должен быть закрыт, а не находиться в режиме добора данных.",
             observed={
                 "status": collection_plan.get("status", "missing"),
@@ -316,7 +316,7 @@ def build_goal_90_audit(
         _check(
             "product_claim_policy",
             "Разрешение продуктового вывода",
-            product_claim_allowed,
+            passed=product_claim_allowed,
             required="И исследовательский статус, и политика решений должны разрешить продуктовый вывод.",
             observed={
                 "decision_policy_product_claim_allowed": policy_claim,

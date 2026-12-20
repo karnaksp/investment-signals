@@ -1983,6 +1983,7 @@ def create_app() -> FastAPI:
     )
     def admin_instruments_list(
         request: Request,
+        *,
         minutes: Annotated[int, Query(ge=0, le=10_080)] = 0,
         resolve: Annotated[
             bool,

@@ -44,8 +44,8 @@ def _float(value: object) -> float:
 def _check(
     check_id: str,
     title: str,
-    passed: bool,
     *,
+    passed: bool,
     requirement: str,
     evidence: str,
     observed: object,
@@ -126,7 +126,7 @@ def build_objective_contract_audit(
         _check(
             "default_skip_not_all_signals",
             "Система не заставляет отвечать на каждый сигнал",
-            _status(goal_audit, "safe_default_skip") == "passed",
+            passed=_status(goal_audit, "safe_default_skip") == "passed",
             requirement="Пока нет доказанного правила, каждое событие должно получать безопасное решение «пропустить».",
             evidence="goal-90-audit.json + safe-triage-summary.json",
             observed=_goal_check(goal_audit, "safe_default_skip") or {},
@@ -135,7 +135,7 @@ def build_objective_contract_audit(
         _check(
             "three_decisions_supported",
             "Поддержаны три решения",
-            _status(goal_audit, "three_way_decision_export") == "passed",
+            passed=_status(goal_audit, "three_way_decision_export") == "passed",
             requirement="Каждая строка должна сводиться к росту, снижению или пропуску.",
             evidence="goal-90-audit.json + safe-triage-decisions.csv",
             observed=_goal_check(goal_audit, "three_way_decision_export") or {},
@@ -144,7 +144,7 @@ def build_objective_contract_audit(
         _check(
             "confidence_threshold_curve",
             "Есть таблица «точность против количества»",
-            len(threshold_rows) > 0,
+            passed=len(threshold_rows) > 0,
             requirement="Нужны разные пороги уверенности с количеством оставшихся сигналов, успешными исходами и долей успеха.",
             evidence="selection-90-report.json",
             observed={"threshold_rows": len(threshold_rows)},
@@ -153,7 +153,7 @@ def build_objective_contract_audit(
         _check(
             "product_confidence_bands",
             "Есть продуктовые диапазоны уверенности",
-            not missing_bands and band_labels_ok and not unsafe_unproven_bands,
+            passed=not missing_bands and band_labels_ok and not unsafe_unproven_bands,
             requirement="Диапазоны 0–60%, 60–75%, 75–90%, 90%+ должны быть явно заданы и оставаться безопасными до проверки.",
             evidence="selection-90-report.json + confidence-reliability-report.csv",
             observed={
@@ -167,7 +167,7 @@ def build_objective_contract_audit(
         _check(
             "minimum_evidence_gate",
             "Включён минимум 300 случаев и 30 торговых дней",
-            _int(target.get("minimum_rows")) >= 300 and _int(target.get("minimum_sessions")) >= 30,
+            passed=_int(target.get("minimum_rows")) >= 300 and _int(target.get("minimum_sessions")) >= 30,
             requirement="Продуктовый вывод не должен приниматься на малой выборке.",
             evidence="selection-90-report.json",
             observed=target,
@@ -176,7 +176,7 @@ def build_objective_contract_audit(
         _check(
             "lower_bound_gate",
             "Включена нижняя граница надёжности",
-            _float(target.get("minimum_lower_bound")) >= 0.75,
+            passed=_float(target.get("minimum_lower_bound")) >= 0.75,
             requirement="Нижняя граница оценки должна быть высокой, а не только средняя доля успеха.",
             evidence="selection-90-report.json",
             observed=target,
@@ -185,7 +185,7 @@ def build_objective_contract_audit(
         _check(
             "market_state_search",
             "Ищутся состояния рынка вокруг сигнала",
-            _status(goal_audit, "market_state_search") == "passed",
+            passed=_status(goal_audit, "market_state_search") == "passed",
             requirement="Нужно искать комбинации предсигнального движения, серий сигналов, объёма, диапазона, сессии, волатильности и ликвидности.",
             evidence="goal-90-audit.json + directional-state-candidates.csv + precision-scout-candidates.csv",
             observed=_goal_check(goal_audit, "market_state_search") or {},
@@ -194,7 +194,7 @@ def build_objective_contract_audit(
         _check(
             "objective_feature_coverage",
             "Покрыты признаки из цели",
-            bool(feature_coverage) and bool(feature_coverage.get("ready")),
+            passed=bool(feature_coverage) and bool(feature_coverage.get("ready")),
             requirement="Набор данных и аудит решений должны содержать окна 5/15/30/60 минут, серии сигналов, объём, диапазон, сессию, волатильность, ликвидность, тренд, консолидацию, отклонение от обычного поведения и обратную гипотезу.",
             evidence="feature-coverage.json",
             observed=feature_coverage or {"ready": False},
@@ -203,8 +203,10 @@ def build_objective_contract_audit(
         _check(
             "inverse_hypothesis_search",
             "Ищутся обратные гипотезы",
-            _status(goal_audit, "inverse_hypothesis_search") == "passed"
-            and _int(dict(selection_report.get("inverse_hypotheses", {})).get("rows")) > 0,
+            passed=(
+                _status(goal_audit, "inverse_hypothesis_search") == "passed"
+                and _int(dict(selection_report.get("inverse_hypotheses", {})).get("rows")) > 0
+            ),
             requirement="Нужно отдельно проверять, не является ли часть сигналов признаком истощения и отката.",
             evidence="goal-90-audit.json + selection-90-report.json",
             observed={
@@ -216,7 +218,7 @@ def build_objective_contract_audit(
         _check(
             "microstructure_collection_scheduled",
             "Сбор стакана подготовлен",
-            str(schedule_status.get("status")) == "ready_loaded",
+            passed=str(schedule_status.get("status")) == "ready_loaded",
             requirement="Для дальнейшего отделения сильных случаев нужен плотный сбор спреда, глубины и дисбаланса стакана до сигнала.",
             evidence="schedule-status.json",
             observed=schedule_status,
@@ -225,12 +227,14 @@ def build_objective_contract_audit(
         _check(
             "microstructure_value_status_tracked",
             "Отслеживается заполненность значений стакана",
-            bool(feature_coverage)
-            and isinstance(feature_coverage.get("microstructure_value_coverage"), Mapping)
-            and str(feature_coverage.get("value_status", "")) in {
-                "microstructure_values_ready",
-                "waiting_for_microstructure_values",
-            },
+            passed=(
+                bool(feature_coverage)
+                and isinstance(feature_coverage.get("microstructure_value_coverage"), Mapping)
+                and str(feature_coverage.get("value_status", "")) in {
+                    "microstructure_values_ready",
+                    "waiting_for_microstructure_values",
+                }
+            ),
             requirement="Нужно отличать наличие колонок стакана от фактического наличия значений спреда, глубины и дисбаланса до сигнала.",
             evidence="feature-coverage.json",
             observed={
@@ -242,10 +246,12 @@ def build_objective_contract_audit(
         _check(
             "gap_to_90_audit",
             "Разрыв до 90% явно посчитан",
-            gap_product_safe
-            and _int(gap_target.get("minimum_rows")) >= 300
-            and _int(gap_target.get("minimum_sessions")) >= 30
-            and _float(gap_target.get("minimum_lower_bound")) >= 0.75,
+            passed=(
+                gap_product_safe
+                and _int(gap_target.get("minimum_rows")) >= 300
+                and _int(gap_target.get("minimum_sessions")) >= 30
+                and _float(gap_target.get("minimum_lower_bound")) >= 0.75
+            ),
             requirement="Нужно явно показывать, насколько текущие пороги, редкие правила и исключения далеки от 90%, и не разрешать продуктовый вывод, если лучший кандидат ниже цели.",
             evidence="gap-to-90.json/md",
             observed={
@@ -259,8 +265,10 @@ def build_objective_contract_audit(
         _check(
             "product_claim_still_blocked_without_evidence",
             "Продуктовый вывод заблокирован без доказательства",
-            not bool(selection_report.get("product_claim_allowed"))
-            and not bool(signal_status.get("product_claim_allowed")),
+            passed=(
+                not bool(selection_report.get("product_claim_allowed"))
+                and not bool(signal_status.get("product_claim_allowed"))
+            ),
             requirement="Если 90% не доказано, система не должна разрешать клиентский вывод «рост» или «снижение».",
             evidence="selection-90-report.json + signal-90-status.json",
             observed={

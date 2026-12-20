@@ -58,6 +58,7 @@ def _record_message(
     chat_id: int | str,
     text: str,
     user_name: str,
+    *,
     is_bot: bool,
     reply_to_id: int | None,
 ) -> None:

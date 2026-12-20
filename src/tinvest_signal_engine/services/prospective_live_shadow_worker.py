@@ -356,8 +356,8 @@ def main() -> None:
         instrument_ids=_instrument_ids(snapshot_limit),
         timeout_seconds=_env_float("PROSPECTIVE_LIVE_CLICKHOUSE_TIMEOUT_SECONDS", 15.0),
         snapshot_query_batch_size=snapshot_query_batch_size,
-        run_snapshot_on_start=_env_bool("PROSPECTIVE_LIVE_RUN_ON_START", False),
-        run_r2_on_start=_env_bool("PROSPECTIVE_LIVE_R2_RUN_ON_START", False),
+        run_snapshot_on_start=_env_bool("PROSPECTIVE_LIVE_RUN_ON_START", default=False),
+        run_r2_on_start=_env_bool("PROSPECTIVE_LIVE_R2_RUN_ON_START", default=False),
         market_schedule=MarketSchedule.from_strings(
             timezone_name=(
                 os.getenv("MARKET_SCHEDULE_TIMEZONE", "Europe/Moscow").strip()
@@ -516,7 +516,7 @@ def _required_env(name: str) -> str:
     return value
 
 
-def _env_bool(name: str, default: bool) -> bool:
+def _env_bool(name: str, *, default: bool) -> bool:
     raw = os.getenv(name)
     if raw is None:
         return default

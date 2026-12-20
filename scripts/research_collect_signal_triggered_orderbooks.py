@@ -109,7 +109,7 @@ def _save_state(path: Path, state: Mapping[str, Any]) -> None:
     write_json(path, state)
 
 
-def _verify_context(ca_cert: Path | None, insecure_skip_tls_verify: bool) -> bool | ssl.SSLContext:
+def _verify_context(ca_cert: Path | None, *, insecure_skip_tls_verify: bool) -> bool | ssl.SSLContext:
     verify: bool | ssl.SSLContext = True
     if ca_cert is not None:
         verify = ssl.create_default_context()
@@ -179,7 +179,7 @@ def collect_signal_triggered_orderbooks(
     with httpx.Client(
         headers=_headers(token),
         timeout=timeout,
-        verify=_verify_context(ca_cert, insecure_skip_tls_verify),
+        verify=_verify_context(ca_cert, insecure_skip_tls_verify=insecure_skip_tls_verify),
     ) as client:
         instruments = resolve_instruments(client, tickers, attempts=request_attempts)
         for poll_index in range(max(1, polls)):

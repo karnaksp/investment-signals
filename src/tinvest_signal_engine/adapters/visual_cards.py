@@ -8055,6 +8055,43 @@ def render_paper_portfolio_png(
     return _to_png_bytes(img)
 
 
+def _watchlist_kpi_cards(
+    live: Sequence[tuple[str, float | None, float, float, str]],
+    n_up: int,
+    n_down: int,
+    n_brk: int,
+) -> tuple[
+    tuple[str, str, str, tuple[int, int, int, int]],
+    tuple[str, str, str, tuple[int, int, int, int]],
+]:
+    """Build balanced KPI cards for /watch without calling a sole positive ticker an outsider."""
+    if not live:
+        return (
+            ("Лидер роста", "—", "В плюсе: 0 · В минусе: 0", _MUTED),
+            ("Уровни PDH / PDL", f"Пробоев: {n_brk}", "Добавьте тикеры через /watch", _MUTED),
+        )
+    best = max(live, key=lambda r: r[2])
+    worst = min(live, key=lambda r: r[2])
+    b_val, b_col = f"{best[0]} {_fmt_pct_2(best[2])}", _sign_fg(best[2])
+    if len(live) == 1:
+        return (
+            ("Динамика дня", b_val, f"В плюсе: {n_up} · В минусе: {n_down}", b_col),
+            (
+                "Уровни PDH / PDL",
+                f"Пробоев: {n_brk}",
+                "Добавьте тикеры через /watch",
+                (29, 78, 216, 255) if n_brk > 0 else _MUTED,
+            ),
+        )
+    left_lbl = "Лидер роста" if best[2] >= 0.005 else "Лучшая бумага"
+    right_lbl = "Аутсайдер дня" if worst[2] <= -0.005 else "Слабее списка"
+    w_val, w_col = f"{worst[0]} {_fmt_pct_2(worst[2])}", _sign_fg(worst[2])
+    return (
+        (left_lbl, b_val, f"В плюсе: {n_up} · В минусе: {n_down}", b_col),
+        (right_lbl, w_val, f"Пробоев PDH/PDL: {n_brk}", w_col),
+    )
+
+
 def render_watchlist_board_png(
     tickers: Sequence[str],
     *,
@@ -8176,7 +8213,7 @@ def render_watchlist_board_png(
                 d.rounded_rectangle([570, ry_mid - 14, 570 + int(cw) + 22, ry_mid + 14], radius=9, fill=t_bg)
                 d.text((581, ry_mid - 8), tag, font=f_chip, fill=t_fg)
             c_txt = _fmt_pct_2(chg)
-            c_bg, c_fg = _sign_pill(chg, eps=0.05)
+            c_bg, c_fg = _sign_pill(chg)
             cw_r = d.textlength(c_txt, font=f_chg)
             rx1 = 1012
             rx0 = rx1 - max(108, int(cw_r) + 28)
@@ -8184,24 +8221,12 @@ def render_watchlist_board_png(
             d.text((rx0 + (rx1 - rx0 - cw_r) / 2, ry_mid - 9), c_txt, font=f_chg, fill=c_fg)
 
     live = [r for r in rows if r[1] is not None]
-    n_up = sum(1 for r in live if r[2] >= 0.05)
-    n_down = sum(1 for r in live if r[2] <= -0.05)
+    n_up = sum(1 for r in live if r[2] >= 0.005)
+    n_down = sum(1 for r in live if r[2] <= -0.005)
     n_brk = sum(1 for r in live if r[4])
-    if live:
-        best = max(live, key=lambda r: r[2])
-        worst = min(live, key=lambda r: r[2])
-        b_val, b_col = f"{best[0]} {_fmt_pct_2(best[2])}", _sign_fg(best[2])
-        w_val, w_col = f"{worst[0]} {_fmt_pct_2(worst[2])}", _sign_fg(worst[2])
-    else:
-        b_val, b_col = "—", _MUTED
-        w_val, w_col = "—", _MUTED
-
     gap = 18
     kw = (w - 80 - gap) // 2
-    kpis = (
-        ("Лидер роста", b_val, f"В плюсе: {n_up} · В минусе: {n_down}", b_col),
-        ("Аутсайдер дня", w_val, f"Пробоев PDH/PDL: {n_brk}", w_col),
-    )
+    kpis = _watchlist_kpi_cards(live, n_up, n_down, n_brk)
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)

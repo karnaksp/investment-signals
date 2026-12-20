@@ -146,7 +146,7 @@ def _read_yaml(path: Path) -> dict[str, Any]:
     return data
 
 
-def _env_bool(name: str, default: bool = False) -> bool:
+def _env_bool(name: str, *, default: bool = False) -> bool:
     raw_value = os.getenv(name)
     if raw_value is None:
         return default
