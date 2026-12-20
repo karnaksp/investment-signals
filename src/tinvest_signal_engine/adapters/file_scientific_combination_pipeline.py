@@ -749,7 +749,7 @@ def _write_row_array_once_or_verify(
                 raise ValueError(f"immutable evidence artifact differs: {path.name}")
             temporary.unlink()
         else:
-            os.replace(temporary, path)
+            temporary.replace(path)
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise
@@ -800,7 +800,7 @@ def _write_compressed_row_array_once_or_verify(
                 raise ValueError(f"immutable evidence artifact differs: {path.name}")
             temporary.unlink()
         else:
-            os.replace(temporary, path)
+            temporary.replace(path)
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise

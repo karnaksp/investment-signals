@@ -189,7 +189,7 @@ class WeeklyPositionSource:
                         stream.write(body)
                         stream.flush()
                         os.fsync(stream.fileno())
-                        os.replace(temporary, path)
+                        temporary.replace(path)
                     finally:
                         temporary.unlink(missing_ok=True)
             return result

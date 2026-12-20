@@ -1936,7 +1936,7 @@ def _atomic_json(path: Path, payload: object) -> None:
         json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
         encoding="utf-8",
     )
-    os.replace(temporary, path)
+    temporary.replace(path)
 
 
 if __name__ == "__main__":

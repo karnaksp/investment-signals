@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
@@ -241,7 +240,7 @@ def _atomic_json(path: Path, payload: dict[str, object]) -> None:
         json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
-    os.replace(temporary, path)
+    temporary.replace(path)
 
 
 def _atomic_yaml(path: Path, payload: dict[str, object]) -> None:
@@ -251,4 +250,4 @@ def _atomic_yaml(path: Path, payload: dict[str, object]) -> None:
         yaml.safe_dump(payload, allow_unicode=True, sort_keys=False),
         encoding="utf-8",
     )
-    os.replace(temporary, path)
+    temporary.replace(path)

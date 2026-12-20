@@ -167,7 +167,7 @@ class FuturesCurveRuntimeAdapter:
                     stream.write(body)
                     stream.flush()
                     os.fsync(stream.fileno())
-                os.replace(temporary, self._state_path)
+                temporary.replace(self._state_path)
             finally:
                 temporary.unlink(missing_ok=True)
         except (OSError, ValueError, TypeError):

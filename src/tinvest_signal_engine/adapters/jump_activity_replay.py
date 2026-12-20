@@ -250,4 +250,4 @@ def _atomic_json_lines(path: Path, rows: Iterable[object]) -> None:
 def _atomic_text(path: Path, content: str) -> None:
     temporary = path.with_suffix(path.suffix + f".tmp-{os.getpid()}")
     temporary.write_text(content, encoding="utf-8")
-    os.replace(temporary, path)
+    temporary.replace(path)

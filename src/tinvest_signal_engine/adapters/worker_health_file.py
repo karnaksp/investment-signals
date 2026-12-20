@@ -40,7 +40,7 @@ class WorkerHealthFileSink:
                 temporary.write(payload)
                 temporary.flush()
                 os.fsync(temporary.fileno())
-            os.replace(temporary_path, self._path)
+            temporary_path.replace(self._path)
             directory_fd = os.open(self._path.parent, os.O_RDONLY)
             try:
                 os.fsync(directory_fd)

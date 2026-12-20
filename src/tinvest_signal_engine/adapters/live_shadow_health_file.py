@@ -49,7 +49,7 @@ class AtomicJsonLiveShadowHealthStore:
                 handle.flush()
                 os.fsync(handle.fileno())
             temporary.chmod(0o644)
-            os.replace(temporary, self._path)
+            temporary.replace(self._path)
         finally:
             if temporary is not None:
                 temporary.unlink(missing_ok=True)

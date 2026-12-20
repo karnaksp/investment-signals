@@ -165,7 +165,7 @@ class MoexRublePositionSource:
                 stream.write(gzip.compress(body, mtime=0))
                 stream.flush()
                 os.fsync(stream.fileno())
-                os.replace(temporary, path)
+                temporary.replace(path)
             finally: temporary.unlink(missing_ok=True)
 
     def load(self, *, as_of: datetime) -> RublePositionBatch:

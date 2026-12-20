@@ -364,13 +364,13 @@ def _atomic_csv(path: Path, rows: Iterable[dict[str, object]]) -> None:
         writer = csv.DictWriter(handle, fieldnames=list(materialized[0]))
         writer.writeheader()
         writer.writerows(materialized)
-    os.replace(temporary, path)
+    temporary.replace(path)
 
 
 def _atomic_text(path: Path, value: str) -> None:
     temporary = path.with_suffix(path.suffix + f".tmp-{os.getpid()}")
     temporary.write_text(value, encoding="utf-8")
-    os.replace(temporary, path)
+    temporary.replace(path)
 
 
 def _file_sha256(path: Path) -> str:

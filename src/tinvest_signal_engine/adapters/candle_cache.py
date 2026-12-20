@@ -7,7 +7,6 @@ from datetime import UTC, date, datetime, time, timedelta
 from hashlib import sha256
 import io
 import json
-import os
 from pathlib import Path
 import re
 import ssl
@@ -589,7 +588,7 @@ class ParquetCandlePartitionRepository:
         try:
             self._write(temporary, records)
             self._validate(key, self._read(temporary))
-            os.replace(temporary, target)
+            temporary.replace(target)
         finally:
             temporary.unlink(missing_ok=True)
             temporary.with_suffix(temporary.suffix + ".csv").unlink(missing_ok=True)
@@ -1008,7 +1007,7 @@ def _atomic_json(path: Path, payload: Mapping[str, object]) -> None:
             json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
             encoding="utf-8",
         )
-        os.replace(temporary, path)
+        temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)
 

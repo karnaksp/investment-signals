@@ -6836,15 +6836,20 @@ def render_portfolio_stress_png(
     _draw_shadow_card(img, (40, ty0, 1040, ty1), radius=24)
     d = ImageDraw.Draw(img)
     if scenarios:
-        d.line([(540, ty0 + 22), (540, ty1 - 22)], fill=(226, 232, 240, 255), width=1)
         worst = min(scenarios, key=lambda s: float(getattr(s, "pnl_rub", 0.0)))
         best = max(scenarios, key=lambda s: float(getattr(s, "pnl_rub", 0.0)))
         w_rub = float(worst.pnl_rub)
         b_rub = float(best.pnl_rub)
-        d.text((74, ty0 + 20), f"Худший сценарий (MOEX {_fmt_pct_0(float(worst.shock_pct))})", font=f_kpi_lbl, fill=_MUTED)
-        _draw_kpi_val(d, 74, ty0 + 50, f"{_fmt_rs(w_rub)}  ({_fmt_pct_2(float(worst.pnl_pct))})", 446, _sign_fg(w_rub, eps=0.5), base_font=f_kpi_val)
-        d.text((574, ty0 + 20), f"Лучший сценарий (MOEX {_fmt_pct_0(float(best.shock_pct))})", font=f_kpi_lbl, fill=_MUTED)
-        _draw_kpi_val(d, 574, ty0 + 50, f"{_fmt_rs(b_rub)}  ({_fmt_pct_2(float(best.pnl_pct))})", 446, _sign_fg(b_rub, eps=0.5), base_font=f_kpi_val)
+        if abs(w_rub) < 0.5 and abs(b_rub) < 0.5:
+            neutral_msg = "Рыночно-нейтральный портфель — расчётное влияние шоков ≈ 0 ₽"
+            nmw = d.textlength(neutral_msg, font=f_sub)
+            d.text(((w - nmw) / 2, ty0 + 46), neutral_msg, font=f_sub, fill=_MUTED)
+        else:
+            d.line([(540, ty0 + 22), (540, ty1 - 22)], fill=(226, 232, 240, 255), width=1)
+            d.text((74, ty0 + 20), f"Худший сценарий (MOEX {_fmt_pct_0(float(worst.shock_pct))})", font=f_kpi_lbl, fill=_MUTED)
+            _draw_kpi_val(d, 74, ty0 + 50, f"{_fmt_rs(w_rub)}  ({_fmt_pct_2(float(worst.pnl_pct))})", 446, _sign_fg(w_rub, eps=0.5), base_font=f_kpi_val)
+            d.text((574, ty0 + 20), f"Лучший сценарий (MOEX {_fmt_pct_0(float(best.shock_pct))})", font=f_kpi_lbl, fill=_MUTED)
+            _draw_kpi_val(d, 574, ty0 + 50, f"{_fmt_rs(b_rub)}  ({_fmt_pct_2(float(best.pnl_pct))})", 446, _sign_fg(b_rub, eps=0.5), base_font=f_kpi_val)
     else:
         empty_msg = "Нет сценариев шока для расчёта"
         emw = d.textlength(empty_msg, font=f_sub)

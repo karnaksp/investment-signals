@@ -93,7 +93,7 @@ class ShfePositionSource:
                     out.write(body)
                     out.flush()
                     os.fsync(out.fileno())
-                    os.replace(temporary, path)
+                    temporary.replace(path)
                 finally:
                     temporary.unlink(missing_ok=True)
         return result

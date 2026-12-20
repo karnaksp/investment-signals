@@ -44,7 +44,7 @@ class AtomicJsonIngestorHealthStore:
                 handle.flush()
                 os.fsync(handle.fileno())
             temporary.chmod(0o644)
-            os.replace(temporary, self._path)
+            temporary.replace(self._path)
             _fsync_directory(self._path.parent)
         finally:
             if temporary is not None:

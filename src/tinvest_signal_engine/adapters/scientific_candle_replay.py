@@ -339,4 +339,4 @@ def _write_once_or_verify(path: Path, content: bytes) -> None:
         return
     temporary = path.with_name(f".{path.name}.tmp-{os.getpid()}")
     temporary.write_bytes(content)
-    os.replace(temporary, path)
+    temporary.replace(path)
