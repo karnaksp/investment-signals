@@ -583,6 +583,7 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
 
 class NullMoexStatsAdapter(MoexIntradayStatsPort):
     def fetch_stats(self, *, at: datetime) -> dict[str, float | None]:
+        del at
         return {}
 
 

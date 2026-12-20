@@ -150,6 +150,7 @@ class RedisNewsHubStore(NewsProviderPort):
         limit: int = 5,
         payload: dict[str, Any] | None = None,
     ) -> tuple[NewsArticle, ...]:
+        del payload
         from tinvest_signal_engine.domain.futures_expiration import (
             _TICKER_RESOLVE_ALIASES,
         )

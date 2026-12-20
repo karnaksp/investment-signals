@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 
 class _PreviewPublisher:
     def publish_reports(self, reports, *, generated_at):
+        del generated_at
         directory = Path("var/ruble-positions/cards")
         directory.mkdir(parents=True, exist_ok=True)
         for report in reports:

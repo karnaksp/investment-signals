@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import logging
+import math
 from collections.abc import Mapping, Sequence
 from datetime import UTC, date
 from functools import lru_cache
@@ -9075,6 +9076,16 @@ _CURVE_OVERVIEW_PRIORITY: tuple[str, ...] = (
 _CURVE_OVERVIEW_RANK: dict[str, int] = {r: i for i, r in enumerate(_CURVE_OVERVIEW_PRIORITY)}
 
 
+def _curve_overview_bar_frac(carry_pct: float, max_abs: float) -> float:
+    """Map annualized carry to [0.0, 1.0] via log1p so extreme seasonal outliers do not crush normal curves."""
+    mag = abs(float(carry_pct))
+    if mag < 0.05:
+        return 0.0
+    scale_cap = min(max(5.0, abs(float(max_abs))), 45.0)
+    k = 10.0
+    return min(1.0, math.log1p(mag / k) / math.log1p(scale_cap / k))
+
+
 def render_futures_curves_overview_png(
     curves: Sequence[object],
     *,
@@ -9151,7 +9162,6 @@ def render_futures_curves_overview_png(
         d.text(((w - mw) / 2, (cy0 + cy1) / 2 - 10), msg, font=f_sub, fill=_MUTED)
     else:
         max_abs = max([5.0, *(abs(float(getattr(c, "implied_annual_carry_pct", 0.0))) for c in rows)])
-        scale_cap = min(max_abs, 45.0)
         x_zero = 720
         half_w = 122
         for i, c in enumerate(rows):
@@ -9190,11 +9200,11 @@ def render_futures_curves_overview_png(
             if abs(carry) < 0.05:
                 v_col = _MUTED
             elif carry > 0:
-                bw = max(6, int(min(1.0, abs(carry) / scale_cap) * half_w))
+                bw = max(6, int(_curve_overview_bar_frac(carry, max_abs) * half_w))
                 d.rounded_rectangle([x_zero + 2, ry_mid - 7, x_zero + 2 + bw, ry_mid + 7], radius=4, fill=(16, 185, 129, 255))
                 v_col = (*_GREEN_DARK, 255)
             else:
-                bw = max(6, int(min(1.0, abs(carry) / scale_cap) * half_w))
+                bw = max(6, int(_curve_overview_bar_frac(carry, max_abs) * half_w))
                 d.rounded_rectangle([x_zero - 2 - bw, ry_mid - 7, x_zero - 2, ry_mid + 7], radius=4, fill=(245, 158, 11, 255))
                 v_col = (180, 83, 9, 255)
 

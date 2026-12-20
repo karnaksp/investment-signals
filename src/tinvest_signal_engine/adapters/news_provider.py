@@ -168,6 +168,7 @@ class PayloadNewsProvider(NewsProviderPort):
         limit: int = 5,
         payload: dict[str, Any] | None = None,
     ) -> tuple[NewsArticle, ...]:
+        del max_age_hours
         if payload is not None:
             return self.extract_from_payload(ticker, payload)[:limit]
         return ()
@@ -228,6 +229,7 @@ class RssNewsProvider(NewsProviderPort):
         limit: int = 5,
         payload: dict[str, Any] | None = None,
     ) -> tuple[NewsArticle, ...]:
+        del max_age_hours, payload
         self._ensure_cache()
         keywords = resolve_ticker_keywords(ticker)
 
@@ -303,6 +305,7 @@ class GoogleNewsProvider(NewsProviderPort):
         limit: int = 5,
         payload: dict[str, Any] | None = None,
     ) -> tuple[NewsArticle, ...]:
+        del max_age_hours, payload
         clean_t = (ticker or "").upper().strip()
         if not clean_t:
             return ()
@@ -379,4 +382,5 @@ class NullNewsProvider(NewsProviderPort):
         limit: int = 5,
         payload: dict[str, Any] | None = None,
     ) -> tuple[NewsArticle, ...]:
+        del ticker, max_age_hours, limit, payload
         return ()

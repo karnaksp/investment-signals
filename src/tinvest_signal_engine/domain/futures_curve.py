@@ -373,7 +373,7 @@ class FuturesCurveDetector:
         )
         return monies, counts, allowed
 
-    def _quotes(self, contracts: tuple[CurveContract, ...], at: datetime, now: datetime) -> tuple[tuple[float, ...], float] | None:
+    def _quotes(self, contracts: tuple[CurveContract, ...], now: datetime) -> tuple[tuple[float, ...], float] | None:
         quotes = [self._legs[item.instrument_id].quote for item in contracts]
         if any(quote is None for quote in quotes):
             return None
@@ -474,7 +474,7 @@ class FuturesCurveDetector:
 
     def _pair_candidates(self, pair: tuple[CurveContract, ...], at: datetime, now: datetime) -> list[_Candidate]:
         key = self._group_key(pair)
-        quotes = self._quotes(pair, at, now)
+        quotes = self._quotes(pair, now)
         if quotes is None:
             self._clear_pending_group(pair)
             return []
@@ -552,7 +552,7 @@ class FuturesCurveDetector:
                 history.popleft()
 
     def _kink_candidates(self, contracts: tuple[CurveContract, ...], at: datetime, now: datetime) -> list[_Candidate]:
-        quotes = self._quotes(contracts, at, now)
+        quotes = self._quotes(contracts, now)
         if quotes is None:
             self._clear_pending_group(contracts)
             return []
