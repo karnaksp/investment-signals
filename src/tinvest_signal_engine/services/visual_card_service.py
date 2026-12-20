@@ -1066,7 +1066,10 @@ def _assemble_ticker_snapshot_data(ticker: str):
             or cluster_matches_ticker(c.tickers or (), clean)
         ]
         matched_news.sort(
-            key=lambda c: (_news_relevance_score(c), c.published_at.timestamp()),
+            key=lambda c: (
+                _news_relevance_score(c),
+                c.published_at.timestamp() if getattr(c, "published_at", None) is not None else 0.0,
+            ),
             reverse=True,
         )
         top_matched = select_diverse_top_news(
@@ -1466,7 +1469,10 @@ def _evaluate_pretrade_checklist(
             or cluster_matches_ticker(c.tickers or (), clean)
         ]
         matched_news.sort(
-            key=lambda c: (_news_relevance_score(c), c.published_at.timestamp()),
+            key=lambda c: (
+                _news_relevance_score(c),
+                c.published_at.timestamp() if getattr(c, "published_at", None) is not None else 0.0,
+            ),
             reverse=True,
         )
         top_matched = select_diverse_top_news(
