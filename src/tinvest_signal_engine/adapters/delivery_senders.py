@@ -55,6 +55,8 @@ class ConfiguredDeliverySender:
             signal.signal_type, signal.payload, class_code=signal.class_code
         ):
             raise DeliveryFailure("notional_below_delivery_threshold")
+        if self._is_detector_muted_in_cockpit(signal.signal_type):
+            raise DeliveryFailure("detector_muted_in_cockpit")
         if task.destination_type not in {"webhook", "telegram"}:
             raise DeliveryFailure("unsupported_destination")
         try:
@@ -154,6 +156,38 @@ class ConfiguredDeliverySender:
                 type(error).__name__,
             )
             raise DeliveryFailure("delivery_error") from error
+
+    def _is_detector_muted_in_cockpit(self, signal_type: str) -> bool:
+        """Check Redis / runtime-health manual override (OFF or SHADOW mutes Telegram delivery)."""
+        import json as _json
+        from pathlib import Path as _Path
+
+        try:
+            from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+            rc = build_redis_client()
+            if rc is not None:
+                raw = rc.get("detector:manual:overrides")
+                if raw:
+                    text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+                    data = _json.loads(text)
+                    if isinstance(data, dict):
+                        mode = str(data.get(signal_type) or "").upper()
+                        if mode in {"OFF", "SHADOW"}:
+                            return True
+                        if mode == "LIVE":
+                            return False
+        except Exception:
+            pass
+        ov_file = _Path("/var/lib/investment-signals-pro/runtime-health/detector-manual-overrides.json")
+        if ov_file.is_file():
+            try:
+                data = _json.loads(ov_file.read_text(encoding="utf-8"))
+                if isinstance(data, dict) and str(data.get(signal_type) or "").upper() in {"OFF", "SHADOW"}:
+                    return True
+            except Exception:
+                pass
+        return False
 
     def _resolve_signal_move_pct(self, signal: TriggerSignal) -> float | None:
         p = signal.payload or {}

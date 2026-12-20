@@ -186,12 +186,26 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
             except (TypeError, ValueError):
                 pass
 
-    obs_by_type: dict[str, list[ShadowObservation]] = defaultdict(list)
+    obs_by_type_30m: dict[str, list[ShadowObservation]] = defaultdict(list)
+    obs_by_type_60m: dict[str, list[ShadowObservation]] = defaultdict(list)
+    max_entry_spread_bps = 20.0
 
-    def _add_obs(sig_type: str, inst: str, dt: datetime, gross_bps: float, spread_bps: float | None, prev_bars: list[dict[str, Any]]) -> None:
+    def _add_obs(
+        sig_type: str,
+        inst: str,
+        dt: datetime,
+        gross_bps: float,
+        spread_bps: float | None,
+        prev_bars: list[dict[str, Any]],
+        *,
+        horizon_minutes: int = 30,
+    ) -> None:
+        if spread_bps is not None and spread_bps > max_entry_spread_bps:
+            return
         is_fut = inst.upper().endswith("_SPBFUT")
         cost = cost_model.round_trip_cost_bps(is_futures=is_fut, observed_spread_bps=spread_bps)
-        obs_by_type[sig_type].append(
+        bucket = obs_by_type_60m if horizon_minutes == 60 else obs_by_type_30m
+        bucket[sig_type].append(
             ShadowObservation(
                 signal_type=sig_type,
                 ticker=inst.split("_")[0],
@@ -199,6 +213,7 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
                 regime=_classify_bar_regime(dt, prev_bars),
                 gross_return_bps=gross_bps,
                 cost_bps=cost,
+                horizon_minutes=horizon_minutes,
             )
         )
 
@@ -257,7 +272,13 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
                 if sig is None:
                     continue
                 signed = raw_ret_bps if sig.signal_type.endswith("_long") else -raw_ret_bps
-                _add_obs(sig.signal_type, inst, dt, signed, sp_bps, prev_slice)
+                _add_obs(sig.signal_type, inst, dt, signed, sp_bps, prev_slice, horizon_minutes=30)
+                if i + 12 < len(bars):
+                    fwd60_px = float(bars[i + 12]["c"])
+                    if fwd60_px > 0:
+                        raw_60 = ((fwd60_px - price) / price) * 10_000.0
+                        signed_60 = raw_60 if sig.signal_type.endswith("_long") else -raw_60
+                        _add_obs(sig.signal_type, inst, dt, signed_60, sp_bps, prev_slice, horizon_minutes=60)
 
     # 2. Dual-class ordinary/preferred spread dislocations (2 legs -> double cost)
     for common, pref in DUAL_CLASS_PAIRS:
@@ -293,9 +314,11 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
             dt = datetime.fromisoformat(times[idx].replace(" ", "T")).replace(tzinfo=UTC)
             sp_c = by_inst_spread.get(c_key, {}).get(times[idx])
             sp_p = by_inst_spread.get(p_key, {}).get(times[idx])
+            if (sp_c is not None and sp_c > max_entry_spread_bps) or (sp_p is not None and sp_p > max_entry_spread_bps):
+                continue
             avg_sp = ((sp_c or 4.0) + (sp_p or 4.0))
             cost = cost_model.round_trip_cost_bps(is_futures=False, observed_spread_bps=avg_sp) * 1.5
-            obs_by_type[sig.signal_type].append(
+            obs_by_type_30m[sig.signal_type].append(
                 ShadowObservation(
                     signal_type=sig.signal_type,
                     ticker=f"{common}/{pref}",
@@ -303,8 +326,24 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
                     regime=_classify_bar_regime(dt, []),
                     gross_return_bps=signed,
                     cost_bps=round(cost, 2),
+                    horizon_minutes=30,
                 )
             )
+            if idx + 12 < len(times):
+                r_fwd60 = ratios[idx + 12]
+                sr60 = ((r_fwd60 - r_now) / r_now) * 10_000.0
+                signed_60 = -sr60 if sig.signal_type.endswith("_pref") else sr60
+                obs_by_type_60m[sig.signal_type].append(
+                    ShadowObservation(
+                        signal_type=sig.signal_type,
+                        ticker=f"{common}/{pref}",
+                        day_utc=dt.strftime("%Y-%m-%d"),
+                        regime=_classify_bar_regime(dt, []),
+                        gross_return_bps=signed_60,
+                        cost_bps=round(cost, 2),
+                        horizon_minutes=60,
+                    )
+                )
 
     # 3. Sector leader-follower & split gold-miner / energy-FX exporter catch-up
     for pairs, detector_fn in (
@@ -343,7 +382,13 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
                 signed = f_ret_bps if sig.signal_type.endswith("_long") else -f_ret_bps
                 dt = datetime.fromisoformat(t_now.replace(" ", "T")).replace(tzinfo=UTC)
                 sp_f = by_inst_spread.get(follower_key, {}).get(t_now)
-                _add_obs(sig.signal_type, follower_key, dt, signed, sp_f, [])
+                _add_obs(sig.signal_type, follower_key, dt, signed, sp_f, [], horizon_minutes=30)
+                if idx + 12 < len(times):
+                    fp_fwd60 = f_map[times[idx + 12]]
+                    if fp_fwd60 > 0:
+                        f_ret60 = ((fp_fwd60 - fp1) / fp1) * 10_000.0
+                        signed_60 = f_ret60 if sig.signal_type.endswith("_long") else -f_ret60
+                        _add_obs(sig.signal_type, follower_key, dt, signed_60, sp_f, [], horizon_minutes=60)
 
     # 4. Perpetual futures basis extremes (if data exists in ClickHouse)
     for perp_key, fut_key in PERP_TO_SPOT_PAIRS:
@@ -395,10 +440,16 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
             sp_bps = by_inst_spread.get(eq_key, {}).get(str(cur["bar_at"]))
             if h_px > prev_hi and c_px < prev_hi and (h_px - max(o_px, c_px)) > abs(c_px - o_px):
                 last_idx = i
-                _add_obs("tqbr_bull_trap_short", eq_key, dt, -raw_ret, sp_bps, prev_bars)
+                _add_obs("tqbr_bull_trap_short", eq_key, dt, -raw_ret, sp_bps, prev_bars, horizon_minutes=30)
+                if i + 12 < len(bars) and float(bars[i + 12]["c"]) > 0:
+                    r60 = ((float(bars[i + 12]["c"]) - c_px) / c_px) * 10_000.0
+                    _add_obs("tqbr_bull_trap_short", eq_key, dt, -r60, sp_bps, prev_bars, horizon_minutes=60)
             elif l_px < prev_lo and c_px > prev_lo and (min(o_px, c_px) - l_px) > abs(c_px - o_px):
                 last_idx = i
-                _add_obs("tqbr_bear_trap_long", eq_key, dt, raw_ret, sp_bps, prev_bars)
+                _add_obs("tqbr_bear_trap_long", eq_key, dt, raw_ret, sp_bps, prev_bars, horizon_minutes=30)
+                if i + 12 < len(bars) and float(bars[i + 12]["c"]) > 0:
+                    r60 = ((float(bars[i + 12]["c"]) - c_px) / c_px) * 10_000.0
+                    _add_obs("tqbr_bear_trap_long", eq_key, dt, r60, sp_bps, prev_bars, horizon_minutes=60)
 
     # 6. Historical live shadow events (global_commodity_lead_moex_lag etc.)
     rc = build_redis_client()
@@ -432,10 +483,33 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
         except Exception as exc:
             logger.debug("Skipping shadow:live:events audit merge: %s", exc)
 
-    verdicts = [
-        evaluate_shadow_detector(sig_type, obs_list)
-        for sig_type, obs_list in sorted(obs_by_type.items())
-    ]
+    from dataclasses import replace as _dc_replace
+
+    all_sig_types = sorted(set(obs_by_type_30m) | set(obs_by_type_60m))
+    verdicts = []
+    for sig_type in all_sig_types:
+        v30 = evaluate_shadow_detector(sig_type, obs_by_type_30m.get(sig_type) or ())
+        obs60 = obs_by_type_60m.get(sig_type) or ()
+        if obs60:
+            v60 = evaluate_shadow_detector(sig_type, obs60)
+            # Pick better whole-detector horizon (no per-trade peeking)
+            if v60.n >= 20 and v60.net_avg_bps > v30.net_avg_bps:
+                chosen = _dc_replace(
+                    v60,
+                    horizon_minutes=60,
+                    net_avg_30m_bps=v30.net_avg_bps if v30.n else None,
+                    net_avg_60m_bps=v60.net_avg_bps,
+                )
+            else:
+                chosen = _dc_replace(
+                    v30,
+                    horizon_minutes=30,
+                    net_avg_30m_bps=v30.net_avg_bps,
+                    net_avg_60m_bps=v60.net_avg_bps,
+                )
+        else:
+            chosen = _dc_replace(v30, horizon_minutes=30, net_avg_30m_bps=v30.net_avg_bps)
+        verdicts.append(chosen)
     audited_at = datetime.now(tz=UTC).isoformat()
     policy = build_shadow_policy_state(verdicts, audited_at=audited_at)
     report: dict[str, object] = {

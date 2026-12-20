@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 # Automatic lifecycle gate thresholds (strict after MOEX costs + half-spread).
-AUTO_DISABLE_MIN_SAMPLES = 25
+AUTO_DISABLE_MIN_SAMPLES = 20
 AUTO_DISABLE_MAX_NET_AVG_BPS = -5.0
 AUTO_PROMOTE_MIN_SAMPLES = 20
 AUTO_PROMOTE_MIN_NET_AVG_BPS = 3.0
@@ -74,14 +74,20 @@ class ShadowDetectorVerdict:
     gate_status: str  # AUTO_PROMOTED | SHADOW | DISABLE_NEGATIVE
     reason_ru: str
     by_regime: dict[str, dict[str, float | int]] = field(default_factory=dict)
+    horizon_minutes: int = 30
+    net_avg_30m_bps: float | None = None
+    net_avg_60m_bps: float | None = None
 
     def to_dict(self) -> dict[str, object]:
         return {
             "signal_type": self.signal_type,
             "n": self.n,
             "active_days": self.active_days,
+            "horizon_minutes": self.horizon_minutes,
             "gross_avg_bps": round(self.gross_avg_bps, 2),
             "net_avg_bps": round(self.net_avg_bps, 2),
+            "net_avg_30m_bps": round(self.net_avg_30m_bps, 2) if self.net_avg_30m_bps is not None else round(self.net_avg_bps, 2),
+            "net_avg_60m_bps": round(self.net_avg_60m_bps, 2) if self.net_avg_60m_bps is not None else None,
             "avg_return_bps": round(self.net_avg_bps, 2),  # backward-compatible alias
             "avg_cost_bps": round(self.avg_cost_bps, 2),
             "positive_rate_pct": round(self.net_win_rate_pct, 1),
