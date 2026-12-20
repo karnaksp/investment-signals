@@ -11,6 +11,7 @@ import re
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -212,22 +213,49 @@ class RedisCopilotMemoryStore:
                 self._redis.delete(*keys)
 
 
-def build_default_redis_copilot_memory() -> RedisCopilotMemoryStore:
-    """Create a fail-open RedisCopilotMemoryStore using REDIS_URL."""
-    redis_client: Any = None
-    redis_url = (os.getenv("REDIS_URL") or "redis://redis:6379/0").strip()
-    if redis_url:
-        try:
-            import redis
+def connect_copilot_redis(
+    *,
+    redis_url: str | None = None,
+    timeout_seconds: float = 0.5,
+) -> Any | None:
+    """Connect to Redis honoring REDIS_URL, REDIS_URL_FILE, REDIS_HOST, and REDIS_PORT."""
+    url = (redis_url if redis_url is not None else (os.getenv("REDIS_URL") or "")).strip()
+    if not url:
+        url_file = (os.getenv("REDIS_URL_FILE") or "").strip()
+        if url_file:
+            try:
+                url = Path(url_file).read_text(encoding="utf-8").strip()
+            except Exception as exc:
+                logger.debug("Failed reading REDIS_URL_FILE: %s", type(exc).__name__)
+                url = ""
+    try:
+        import redis
 
-            redis_client = redis.Redis.from_url(
-                redis_url,
-                socket_timeout=0.5,
-                socket_connect_timeout=0.5,
+        if url:
+            client = redis.Redis.from_url(
+                url,
+                socket_timeout=timeout_seconds,
+                socket_connect_timeout=timeout_seconds,
                 decode_responses=True,
             )
-            redis_client.ping()
-        except Exception as exc:
-            logger.debug("Copilot Redis memory unavailable, using local LRU: %s", type(exc).__name__)
-            redis_client = None
-    return RedisCopilotMemoryStore(redis_client)
+        else:
+            host = (os.getenv("REDIS_HOST") or "redis").strip()
+            port = int(os.getenv("REDIS_PORT") or "6379")
+            client = redis.Redis(
+                host=host,
+                port=port,
+                socket_timeout=timeout_seconds,
+                socket_connect_timeout=timeout_seconds,
+                decode_responses=True,
+            )
+        client.ping()
+    except Exception as exc:
+        logger.debug("Copilot Redis connection unavailable: %s", type(exc).__name__)
+        return None
+    else:
+        return client
+
+
+def build_default_redis_copilot_memory() -> RedisCopilotMemoryStore:
+    """Create a fail-open RedisCopilotMemoryStore using REDIS_URL/REDIS_URL_FILE/REDIS_HOST."""
+    return RedisCopilotMemoryStore(connect_copilot_redis(timeout_seconds=0.5))

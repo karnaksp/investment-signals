@@ -321,11 +321,19 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
             else ""
         )
         reply_block_text = query.reply_rich_context or query.reply_to_text
-        reply_block = (
-            f'КОНТЕКСТ КАРТОЧКИ / СООБЩЕНИЯ, НА КОТОРОЕ ОТВЕЧАЕТ ПОЛЬЗОВАТЕЛЬ:\n"{reply_block_text}"\n\n'
-            if reply_block_text
-            else ""
-        )
+        if reply_block_text and intent_kind == CopilotIntentKind.FOLLOWUP_ON_MESSAGE.value:
+            reply_block = (
+                f'КОНТЕКСТ КАРТОЧКИ / СООБЩЕНИЯ, НА КОТОРОЕ ОТВЕЧАЕТ ПОЛЬЗОВАТЕЛЬ:\n"{reply_block_text}"\n'
+                "ВАЖНО: Пользователь продолжает разговор/уточняет данные именно по указанной выше карточке "
+                "или сообщению. Продолжи расчёт или поясни ответ строго в этом контексте, "
+                "не переключаясь на посторонние темы или тикеры.\n\n"
+            )
+        elif reply_block_text:
+            reply_block = (
+                f'КОНТЕКСТ КАРТОЧКИ / СООБЩЕНИЯ, НА КОТОРОЕ ОТВЕЧАЕТ ПОЛЬЗОВАТЕЛЬ:\n"{reply_block_text}"\n\n'
+            )
+        else:
+            reply_block = ""
         overview_block = (
             f"ОБЗОР РЫНКА MOEX:\n{query.market_overview_summary}\n\n"
             if query.market_overview_summary

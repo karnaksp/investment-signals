@@ -634,3 +634,87 @@ def test_gemini_adapter_sanitizes_non_setup_intents_and_injects_command_docs() -
     assert resp.news_catalysts == ()
     assert resp.microstructure_analysis == ""
     assert resp.news_drivers_analysis == ""
+
+
+def test_connect_copilot_redis_reads_redis_url_file(tmp_path: Any, monkeypatch: Any) -> None:
+    import sys
+    from types import SimpleNamespace
+
+    from tinvest_signal_engine.adapters.redis_copilot_memory import (
+        connect_copilot_redis,
+    )
+
+    url_file = tmp_path / "redis-url"
+    url_file.write_text("redis://:secret@redis:6379/0\n", encoding="utf-8")
+    monkeypatch.delenv("REDIS_URL", raising=False)
+    monkeypatch.setenv("REDIS_URL_FILE", str(url_file))
+
+    seen: dict[str, Any] = {}
+
+    class _FakeRedisClient:
+        def ping(self) -> bool:
+            return True
+
+    def _from_url(url: str, **kwargs: Any) -> _FakeRedisClient:
+        seen["url"] = url
+        seen["kwargs"] = kwargs
+        return _FakeRedisClient()
+
+    fake_redis_mod = SimpleNamespace(Redis=SimpleNamespace(from_url=_from_url))
+    monkeypatch.setitem(sys.modules, "redis", fake_redis_mod)
+
+    client = connect_copilot_redis(timeout_seconds=0.5)
+    assert client is not None
+    assert seen["url"] == "redis://:secret@redis:6379/0"
+    assert seen["kwargs"]["decode_responses"] is True
+
+
+def test_gemini_adapter_frames_followup_card_strictly() -> None:
+    seen_prompts: list[str] = []
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        seen_prompts.append(body["contents"][0]["parts"][0]["text"])
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": json.dumps(
+                                        {
+                                            "direct_answer": "НДФЛ для 3 000 000 ₽ составит 402 000 ₽.",
+                                            "market_stance": "NEUTRAL",
+                                            "thesis_title": "Расчёт НДФЛ",
+                                        },
+                                        ensure_ascii=False,
+                                    )
+                                }
+                            ]
+                        }
+                    }
+                ],
+                "usageMetadata": {"totalTokenCount": 90},
+            },
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(_handler))
+    adapter = GeminiTraderCopilotAdapter(api_key="DUMMY", client=client)
+    try:
+        adapter.consult_trader(
+            TraderDeskQuery(
+                query_text="а если сумма 3 млн?",
+                reply_meta_command="/tax",
+                reply_rich_context="Карточка /tax: база 2 500 000 ₽, налог 327 000 ₽",
+                intent_kind=CopilotIntentKind.FOLLOWUP_ON_MESSAGE.value,
+                allow_trade_setup_sections=False,
+            )
+        )
+    finally:
+        adapter.close()
+
+    assert "КОНТЕКСТ КАРТОЧКИ / СООБЩЕНИЯ" in seen_prompts[0]
+    assert "Продолжи расчёт или поясни ответ строго в этом контексте" in seen_prompts[0]
+

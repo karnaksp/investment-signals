@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
+from tinvest_signal_engine.adapters.redis_copilot_memory import connect_copilot_redis
 from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
 from tinvest_signal_engine.application.trader_copilot import MarketDataProviderPort
 from tinvest_signal_engine.domain.futures_expiration import (
@@ -109,7 +110,7 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
         self._pg_user = postgres_user or os.getenv("POSTGRES_USER") or "investment_signals"
         self._pg_pass = postgres_password or os.getenv("POSTGRES_PASSWORD") or ""
         self._redis_client = redis_client
-        self._redis_url = (redis_url or os.getenv("REDIS_URL") or "redis://redis:6379/0").strip()
+        self._redis_url = redis_url
         self._redis_init_attempted = redis_client is not None
         self._timeout = timeout_seconds
 
@@ -150,22 +151,10 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
         if self._redis_init_attempted:
             return None
         self._redis_init_attempted = True
-        if not self._redis_url:
-            return None
-        try:
-            import redis
-
-            client = redis.Redis.from_url(
-                self._redis_url,
-                socket_timeout=0.5,
-                socket_connect_timeout=0.5,
-                decode_responses=True,
-            )
-            client.ping()
-            self._redis_client = client
-        except Exception as exc:
-            logger.debug("Redis unavailable in CompositeMarketDataProvider: %s", type(exc).__name__)
-            self._redis_client = None
+        self._redis_client = connect_copilot_redis(
+            redis_url=self._redis_url,
+            timeout_seconds=0.5,
+        )
         return self._redis_client
 
     def _load_redis_dict(self, rc: Any, key: str) -> dict[str, Any]:
