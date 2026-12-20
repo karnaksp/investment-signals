@@ -72,30 +72,48 @@ def test_public_daily_changes_reconstruct_previous_positions_and_normalize_doubl
 def test_bad_moex_data_cannot_become_a_position_card(corruption):
     raw = _data()
     rows = raw["openPositions"]["data"]
-    if corruption == "security": raw["securityData"]["SECID"] = "SiH7"
-    if corruption == "asset": rows[0]["asset"] = "Eu"
-    if corruption == "options": rows[0]["type"] = "O"
-    if corruption == "mixed_date": rows[1]["tradedate"] = "2026-10-29"
-    if corruption == "duplicate": rows.append(deepcopy(rows[0]))
-    if corruption == "missing": rows.pop(1)
-    if corruption == "float": rows[0]["long_fiz"] = 110.5
-    if corruption == "boolean": rows[0]["long_fiz"] = True
-    if corruption == "negative": rows[0]["long_fiz"] = -1
-    if corruption == "bad_delta": rows[1]["long_fiz"] = 200
-    if corruption == "unbalanced": rows[0]["total"] = 302
-    if corruption == "percent": rows[2]["long_fiz"] = 0
-    if corruption == "period": raw["openPositionsPeriod"]["tillDateIso"] = "2026-10-29"
-    if corruption == "calendar": raw["offDays"].pop("2026-10-29")
-    if corruption == "upstream_error": raw["openPositions"]["isError"] = True
-    if corruption == "invalid_row": rows.append(None)
-    with pytest.raises(ValueError): _parse(raw)
+    if corruption == "security":
+        raw["securityData"]["SECID"] = "SiH7"
+    if corruption == "asset":
+        rows[0]["asset"] = "Eu"
+    if corruption == "options":
+        rows[0]["type"] = "O"
+    if corruption == "mixed_date":
+        rows[1]["tradedate"] = "2026-10-29"
+    if corruption == "duplicate":
+        rows.append(deepcopy(rows[0]))
+    if corruption == "missing":
+        rows.pop(1)
+    if corruption == "float":
+        rows[0]["long_fiz"] = 110.5
+    if corruption == "boolean":
+        rows[0]["long_fiz"] = True
+    if corruption == "negative":
+        rows[0]["long_fiz"] = -1
+    if corruption == "bad_delta":
+        rows[1]["long_fiz"] = 200
+    if corruption == "unbalanced":
+        rows[0]["total"] = 302
+    if corruption == "percent":
+        rows[2]["long_fiz"] = 0
+    if corruption == "period":
+        raw["openPositionsPeriod"]["tillDateIso"] = "2026-10-29"
+    if corruption == "calendar":
+        raw["offDays"].pop("2026-10-29")
+    if corruption == "upstream_error":
+        raw["openPositions"]["isError"] = True
+    if corruption == "invalid_row":
+        rows.append(None)
+    with pytest.raises(ValueError):
+        _parse(raw)
 
 
 @pytest.mark.parametrize("as_of", [datetime(2026, 10, 30, 20, tzinfo=timezone.utc),
                                     datetime(2026, 10, 29, tzinfo=timezone.utc),
                                     datetime(2026, 11, 7, tzinfo=timezone.utc)])
 def test_unfinished_future_and_stale_reports_are_rejected(as_of):
-    with pytest.raises(ValueError, match="completed day"): _parse(as_of=as_of)
+    with pytest.raises(ValueError, match="completed day"):
+        _parse(as_of=as_of)
 
 
 def test_previous_day_uses_exchange_calendar_across_holidays():
@@ -113,8 +131,10 @@ def test_front_resolution_excludes_expired_and_mini_contracts_and_rolls_forward(
 
 def test_one_currency_failure_does_not_fabricate_zero_or_block_the_other_pairs(tmp_path):
     def respond(request):
-        if request.url.host == "iss.moex.com": return httpx.Response(200, content=_catalog())
-        if request.url.path.endswith("EURRUBF"): return httpx.Response(503)
+        if request.url.host == "iss.moex.com":
+            return httpx.Response(200, content=_catalog())
+        if request.url.path.endswith("EURRUBF"):
+            return httpx.Response(503)
         for _, asset, prefix, perpetual, perpetual_asset in PAIRS:
             if request.url.path.endswith((prefix+"Z6").lower()):
                 return httpx.Response(200, content=_page(_data(prefix+"Z6", asset)))
@@ -166,7 +186,8 @@ def test_moex_webpage_noise_does_not_conflict_but_changed_positions_do():
     assert publisher.publish_reports((report,), generated_at=NOW)
     assert not publisher.publish_reports((replace(report, sections=(replace(section, source_sha256="b"*64),)),), generated_at=NOW)
     changed = replace(section, groups=(replace(section.groups[0], longs=111), replace(section.groups[1], longs=39)))
-    with pytest.raises(EventReplayConflict): publisher.publish_reports((replace(report, sections=(changed,)),), generated_at=NOW)
+    with pytest.raises(EventReplayConflict):
+        publisher.publish_reports((replace(report, sections=(changed,)),), generated_at=NOW)
 
 
 def test_moex_delivery_guard_accepts_only_daily_source_with_matching_primary():

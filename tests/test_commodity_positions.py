@@ -105,20 +105,31 @@ def test_both_official_formats_reconcile_spreading_and_ignore_combined_reports()
 def test_invalid_weekly_market_is_omitted_and_named_without_fabricating_zero(corruption):
     rows = json.loads(_cftc_body())
     current = rows[0]
-    if corruption == "missing": del current["m_money_positions_short_all"]
-    if corruption == "float": current["m_money_positions_long_all"] = 150.1
-    if corruption == "boolean": current["m_money_positions_long_all"] = True
-    if corruption == "negative": current["m_money_positions_long_all"] = "-1"
-    if corruption == "unbalanced": current["open_interest_all"] = "561"
-    if corruption == "delta": current["change_in_m_money_long_all"] = "11"
-    if corruption == "oi_delta": current["change_in_open_interest_all"] = "1"
-    if corruption == "duplicate": rows.append(deepcopy(current))
+    if corruption == "missing":
+        del current["m_money_positions_short_all"]
+    if corruption == "float":
+        current["m_money_positions_long_all"] = 150.1
+    if corruption == "boolean":
+        current["m_money_positions_long_all"] = True
+    if corruption == "negative":
+        current["m_money_positions_long_all"] = "-1"
+    if corruption == "unbalanced":
+        current["open_interest_all"] = "561"
+    if corruption == "delta":
+        current["change_in_m_money_long_all"] = "11"
+    if corruption == "oi_delta":
+        current["change_in_open_interest_all"] = "1"
+    if corruption == "duplicate":
+        rows.append(deepcopy(current))
     if corruption == "stale":
         current["report_date_as_yyyy_mm_dd"] = "2026-10-13"
         rows[1]["report_date_as_yyyy_mm_dd"] = "2026-10-06"
-    if corruption == "future": current["report_date_as_yyyy_mm_dd"] = "2026-11-03"
-    if corruption == "period": rows[1]["report_date_as_yyyy_mm_dd"] = "2026-10-01"
-    if corruption == "combined": current["futonly_or_combined"] = "Combined"
+    if corruption == "future":
+        current["report_date_as_yyyy_mm_dd"] = "2026-11-03"
+    if corruption == "period":
+        rows[1]["report_date_as_yyyy_mm_dd"] = "2026-10-01"
+    if corruption == "combined":
+        current["futonly_or_combined"] = "Combined"
     result = parse_cftc_positions(json.dumps(rows).encode(), as_of=NOW)
     assert len(result.markets) == 7
     assert result.unavailable_sources == ("CFTC:gold",)
@@ -126,7 +137,8 @@ def test_invalid_weekly_market_is_omitted_and_named_without_fabricating_zero(cor
 
 @pytest.mark.parametrize("body", [b"{}", b"[]", b"[null]", b"<html>blocked</html>"])
 def test_invalid_response_fails_closed(body):
-    with pytest.raises(ValueError): parse_cftc_positions(body, as_of=NOW)
+    with pytest.raises(ValueError):
+        parse_cftc_positions(body, as_of=NOW)
 
 
 @pytest.mark.parametrize("longs,shorts,old_longs,old_shorts,preference", [
@@ -199,7 +211,8 @@ def test_weekly_cache_is_validated_and_retry_uses_original_raw_bytes(tmp_path):
 
 def test_broken_source_is_unavailable_and_never_cached(tmp_path):
     client = httpx.Client(transport=httpx.MockTransport(lambda _r: httpx.Response(200, content=b"invalid")))
-    with pytest.raises(PositionSourceUnavailable): WeeklyPositionSource("ICE", cache_dir=tmp_path, client=client).load(as_of=NOW)
+    with pytest.raises(PositionSourceUnavailable):
+        WeeklyPositionSource("ICE", cache_dir=tmp_path, client=client).load(as_of=NOW)
     assert list(tmp_path.iterdir()) == []
 
 

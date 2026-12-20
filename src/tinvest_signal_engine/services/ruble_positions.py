@@ -36,7 +36,8 @@ def run_once(settings: RuntimeSettings | None = None, *, dry_run: bool = False,
     policy = json.loads(Path(os.getenv("RUBLE_POSITION_POLICY_FILE", "conf/ruble-daily-positions.json")).read_text())
     if policy.get("version") != 1 or type(policy.get("enabled")) is not bool:
         raise ValueError("ruble position policy requires version 1 and an explicit enabled flag")
-    if not policy["enabled"]: return RublePositionReceipt("disabled")
+    if not policy["enabled"]:
+        return RublePositionReceipt("disabled")
     source = MoexRublePositionSource(cache_dir=Path(os.getenv("RUBLE_POSITION_CACHE_DIR", "var/ruble-positions/raw")))
     store = None
     try:
@@ -59,7 +60,8 @@ def run_once(settings: RuntimeSettings | None = None, *, dry_run: bool = False,
         return receipt
     finally:
         source.close()
-        if store is not None: store.close()
+        if store is not None:
+            store.close()
 
 
 def main():
@@ -70,4 +72,5 @@ def main():
     run_once(dry_run=args.dry_run)
 
 
-if __name__ == "__main__": main()
+if __name__ == "__main__":
+    main()

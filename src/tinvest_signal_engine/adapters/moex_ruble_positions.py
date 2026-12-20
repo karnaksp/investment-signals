@@ -43,10 +43,12 @@ class _NextData(HTMLParser):
             self.active = True
 
     def handle_endtag(self, tag):
-        if tag == "script": self.active = False
+        if tag == "script":
+            self.active = False
 
     def handle_data(self, data):
-        if self.active: self.scripts.append(data)
+        if self.active:
+            self.scripts.append(data)
 
 
 def _integer(value) -> int:
@@ -158,7 +160,8 @@ class MoexRublePositionSource:
     def _archive(self, body: bytes, section: AssetPositionSection) -> None:
         self._cache_dir.mkdir(parents=True, exist_ok=True)
         path = self._cache_dir / f"{section.trading_day}-{section.market_id}-{section.source_sha256[:16]}.html.gz"
-        if path.exists(): return
+        if path.exists():
+            return
         with NamedTemporaryFile(dir=self._cache_dir, delete=False) as stream:
             temporary = Path(stream.name)
             try:
@@ -166,10 +169,12 @@ class MoexRublePositionSource:
                 stream.flush()
                 os.fsync(stream.fileno())
                 temporary.replace(path)
-            finally: temporary.unlink(missing_ok=True)
+            finally:
+                temporary.unlink(missing_ok=True)
 
     def load(self, *, as_of: datetime) -> RublePositionBatch:
-        if as_of.utcoffset() is None: raise ValueError("ruble timestamp must be aware")
+        if as_of.utcoffset() is None:
+            raise ValueError("ruble timestamp must be aware")
         try:
             catalog = self._get(CATALOG_URL, params={"iss.meta": "off", "iss.only": "securities",
                                                    "securities.columns": "SECID,ASSETCODE,LASTTRADEDATE"})
@@ -200,4 +205,5 @@ class MoexRublePositionSource:
         return RublePositionBatch(tuple(reports), tuple(unavailable))
 
     def close(self):
-        if self._owns_client: self._client.close()
+        if self._owns_client:
+            self._client.close()

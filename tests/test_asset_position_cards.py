@@ -75,7 +75,8 @@ class _Store:
     def persist_report_once(self, event, prepared):
         old = self.events.get(event.event_id)
         if old:
-            if old.payload_sha256 != event.payload_sha256: raise EventReplayConflict("changed source")
+            if old.payload_sha256 != event.payload_sha256:
+                raise EventReplayConflict("changed source")
             return StoredEvent((self.signals[event.event_id],), replayed=True)
         self.events[event.event_id] = event
         self.signals[event.event_id] = prepared.signal

@@ -76,17 +76,28 @@ def test_complete_totals_ignore_rank_membership_and_contract_ranking_sums():
 ])
 def test_bad_exchange_data_cannot_become_a_report(corruption):
     raw = _raw()
-    if corruption == "wrong_date": raw["report_date"] = "20261028"
-    if corruption == "bad_status": raw["o_code"] = "1000"
-    if corruption == "missing_category": raw["o_cursor"].pop()
-    if corruption == "missing_metal": raw["o_cursor"] = raw["o_cursor"][:2]
-    if corruption == "duplicate": raw["o_cursor"].append(deepcopy(raw["o_cursor"][0]))
-    if corruption == "unbalanced": raw["o_cursor"][0]["CJ2"] += 1
-    if corruption == "unknown_category": raw["o_cursor"][0]["PARTICIPANTID2"] = "new category"
-    if corruption == "mixed_category": raw["o_cursor"][0]["PARTICIPANTID3"] = DIRECT
-    if corruption == "fractional": raw["o_cursor"][0]["CJ2"] = 110.1
-    if corruption == "negative": raw["o_cursor"][0]["CJ2"] = -1
-    if corruption == "boolean": raw["o_cursor"][0]["CJ2"] = True
+    if corruption == "wrong_date":
+        raw["report_date"] = "20261028"
+    if corruption == "bad_status":
+        raw["o_code"] = "1000"
+    if corruption == "missing_category":
+        raw["o_cursor"].pop()
+    if corruption == "missing_metal":
+        raw["o_cursor"] = raw["o_cursor"][:2]
+    if corruption == "duplicate":
+        raw["o_cursor"].append(deepcopy(raw["o_cursor"][0]))
+    if corruption == "unbalanced":
+        raw["o_cursor"][0]["CJ2"] += 1
+    if corruption == "unknown_category":
+        raw["o_cursor"][0]["PARTICIPANTID2"] = "new category"
+    if corruption == "mixed_category":
+        raw["o_cursor"][0]["PARTICIPANTID3"] = DIRECT
+    if corruption == "fractional":
+        raw["o_cursor"][0]["CJ2"] = 110.1
+    if corruption == "negative":
+        raw["o_cursor"][0]["CJ2"] = -1
+    if corruption == "boolean":
+        raw["o_cursor"][0]["CJ2"] = True
     with pytest.raises(ValueError):
         parse_shfe_positions(json.dumps(raw).encode(), trading_day=TODAY)
 
@@ -164,7 +175,8 @@ def test_missing_file_is_distinct_from_access_or_schema_failure(tmp_path, status
     if expected is None:
         assert source.load(TODAY) is None
     else:
-        with pytest.raises(expected): source.load(TODAY)
+        with pytest.raises(expected):
+            source.load(TODAY)
     assert list(tmp_path.iterdir()) == []
 
 
