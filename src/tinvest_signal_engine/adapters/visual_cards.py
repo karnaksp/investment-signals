@@ -5259,6 +5259,16 @@ def render_atr_plan_png(
     return _to_png_bytes(img)
 
 
+def _side_header_pill(
+    *,
+    is_long: bool,
+) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int]]:
+    """Return high-contrast -100 header pill (bg, fg) for LONG/SHORT badges on #F2F5F9 canvas."""
+    if is_long:
+        return (209, 250, 229, 255), (*_GREEN_DARK, 255)
+    return (254, 226, 226, 255), (*_RED_DARK, 255)
+
+
 def render_rr_card_png(
     res: object,
     *,
@@ -5308,8 +5318,7 @@ def render_rr_card_png(
 
     title_txt = f"Риск / Прибыль · {label}" if label else "Расчёт Риск / Прибыль (R:R)"
     badge_txt = "ЛОНГ" if is_long else "ШОРТ"
-    b_bg = (236, 253, 245, 255) if is_long else (254, 242, 242, 255)
-    b_fg = (*_GREEN_DARK, 255) if is_long else (*_RED_DARK, 255)
+    b_bg, b_fg = _side_header_pill(is_long=is_long)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
@@ -5678,9 +5687,9 @@ def render_ru_tax_png(
     if gross <= 0:
         b_bg, b_fg = _PILL_BG, _MUTED
     elif t15 > 0:
-        b_bg, b_fg = (255, 251, 235, 255), (180, 83, 9, 255)
+        b_bg, b_fg = (254, 243, 199, 255), (180, 83, 9, 255)
     else:
-        b_bg, b_fg = (236, 253, 245, 255), (*_GREEN_DARK, 255)
+        b_bg, b_fg = (209, 250, 229, 255), (*_GREEN_DARK, 255)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
@@ -6429,9 +6438,9 @@ def render_margin_carry_png(
 
     badge_txt = f"Плечо {lev:g}×"
     if lev >= 4:
-        b_bg, b_fg = (254, 242, 242, 255), (*_RED_DARK, 255)
+        b_bg, b_fg = (254, 226, 226, 255), (*_RED_DARK, 255)
     elif lev >= 3:
-        b_bg, b_fg = (255, 251, 235, 255), (180, 83, 9, 255)
+        b_bg, b_fg = (254, 243, 199, 255), (180, 83, 9, 255)
     else:
         b_bg, b_fg = (219, 234, 254, 255), (29, 78, 216, 255)
     pw = draw.textlength(badge_txt, font=f_pill)
@@ -6720,8 +6729,7 @@ def render_position_size_png(
     f_kpi_sub = _load_font(15)
 
     badge_txt = "ЛОНГ" if is_long else "ШОРТ"
-    b_bg = (236, 253, 245, 255) if is_long else (254, 242, 242, 255)
-    b_fg = (*_GREEN_DARK, 255) if is_long else (*_RED_DARK, 255)
+    b_bg, b_fg = _side_header_pill(is_long=is_long)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
@@ -6870,8 +6878,7 @@ def render_fee_breakdown_png(
     f_kpi_sub = _load_font(15)
 
     badge_txt = "ЛОНГ" if is_long else "ШОРТ"
-    b_bg = (236, 253, 245, 255) if is_long else (254, 242, 242, 255)
-    b_fg = (*_GREEN_DARK, 255) if is_long else (*_RED_DARK, 255)
+    b_bg, b_fg = _side_header_pill(is_long=is_long)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
@@ -7008,8 +7015,7 @@ def render_trade_pnl_png(
 
     draw.text((40, 32), "Итог сделки (чистый P&L)", font=f_title, fill=_INK)
     badge_txt = "ЛОНГ" if is_long else "ШОРТ"
-    b_bg = (236, 253, 245, 255) if is_long else (254, 242, 242, 255)
-    b_fg = (*_GREEN_DARK, 255) if is_long else (*_RED_DARK, 255)
+    b_bg, b_fg = _side_header_pill(is_long=is_long)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
