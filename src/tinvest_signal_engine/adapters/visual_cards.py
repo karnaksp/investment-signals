@@ -2434,9 +2434,10 @@ def render_futures_curve_png(data) -> bytes:
     )
 
     phase_ru = format_session_phase_ru(data.session_label)
+    sub_txt = f"{data.structure_label_ru} · {len(data.points)} {_ru_plural(len(data.points), 'контракт', 'контракта', 'контрактов')} · {phase_ru}"
     draw.text(
         (40, 86),
-        f"{data.structure_label_ru} · {len(data.points)} {_ru_plural(len(data.points), 'контракт', 'контракта', 'контрактов')} · {phase_ru}",
+        _clamp_text(draw, sub_txt, f_sub, w - 80),
         font=f_sub,
         fill=_MUTED,
     )
@@ -2510,7 +2511,7 @@ def render_futures_curve_png(data) -> bytes:
                     outline=(226, 232, 240, 255),
                     width=1,
                 )
-                sp_c = (*_GREEN_DARK, 255) if sp > 0 else ((*_RED_DARK, 255) if sp < 0 else _MUTED)
+                sp_c = _sign_fg(sp)
                 draw.text((mx - sw / 2, my - 8), sp_txt, font=f_step, fill=sp_c)
 
         # Nodes, prices above, contract & expiry below
@@ -2527,6 +2528,10 @@ def render_futures_curve_png(data) -> bytes:
             draw.text((x - cw / 2, 444), p.contract, font=f_ctr, fill=_INK)
             ew = draw.textlength(p.expiry_label, font=f_exp)
             draw.text((x - ew / 2, 469), p.expiry_label, font=f_exp, fill=_SUBTLE)
+    else:
+        empty_msg = "Недостаточно контрактов для построения кривой"
+        ew = draw.textlength(empty_msg, font=f_sub)
+        draw.text(((cx0 + cx1 - ew) / 2, (cy0 + cy1) / 2 - 12), empty_msg, font=f_sub, fill=_MUTED)
 
     # Bottom 2 KPI cards
     from tinvest_signal_engine.domain.futures_curve_view import format_carry_vs_cbr_detail_ru
@@ -2534,19 +2539,28 @@ def render_futures_curve_png(data) -> bytes:
     gap = 18
     kw = (w - 80 - gap) // 2
     ky0, ky1 = 536, 650
-    mode_col = (*_GREEN_DARK, 255) if data.structure_label_ru == "Контанго" else ((*_RED_DARK, 255) if data.structure_label_ru == "Бэквордация" else (29, 78, 216, 255))
+    if not pts:
+        mode_col = _MUTED
+    elif data.structure_label_ru == "Контанго":
+        mode_col = (*_GREEN_DARK, 255)
+    elif data.structure_label_ru == "Бэквордация":
+        mode_col = (*_RED_DARK, 255)
+    else:
+        mode_col = (29, 78, 216, 255)
+    carry_val = float(data.implied_annual_carry_pct)
+    carry_col = _MUTED if (not pts or abs(carry_val) < 0.05) else _INK
     kpis = (
         (
             "Режим кривой",
-            data.structure_label_ru,
-            f"{data.points[0].contract} → {data.points[-1].contract}: {_fmt_pct_2(data.total_curve_pct)}" if pts else "",
+            data.structure_label_ru if pts else "—",
+            f"{data.points[0].contract} → {data.points[-1].contract}: {_fmt_pct_2(data.total_curve_pct)}" if pts else "ожидание котировок",
             mode_col,
         ),
         (
             "Вменённая ставка кэри",
-            f"{_fmt_pct_1(data.implied_annual_carry_pct)} годовых",
-            format_carry_vs_cbr_detail_ru(float(data.implied_annual_carry_pct)),
-            _INK,
+            f"{_fmt_pct_1(data.implied_annual_carry_pct)} годовых" if pts else "—",
+            format_carry_vs_cbr_detail_ru(carry_val) if pts else "ожидание котировок",
+            carry_col,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -2584,18 +2598,23 @@ def render_fx_contour_png(
     f_kpi_val = _load_font(28, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 32), "Валютный паритет РФ · USD/RUB", font=f_title, fill=_INK)
     badge_txt = updated_label or format_session_phase_ru(session_label)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
     draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, "Валютный паритет РФ · USD/RUB", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
     phase_ru = format_session_phase_ru(session_label)
     draw.text(
         (40, 86),
-        f"Сравнение 3 якорей закрытого контура · {phase_ru}",
+        _clamp_text(draw, f"Сравнение 3 якорей закрытого контура · {phase_ru}", f_sub, w - 80),
         font=f_sub,
         fill=_MUTED,
     )
@@ -2670,6 +2689,13 @@ def render_fx_contour_png(
         pills.append(f"EUR/RUB ({snap.eu_contract or 'Eu'}): {snap.eu_eurrub:.2f} ₽")
     if snap.global_gold_usd_oz is not None:
         pills.append(f"COMEX Gold: ${snap.global_gold_usd_oz:,.1f}")
+
+    if not anchors:
+        empty_msg = "Якоря валютного паритета обновляются"
+        ew = draw.textlength(empty_msg, font=f_sub)
+        area_bot = cy1 - 84 if pills else cy1
+        draw.text(((cx0 + cx1 - ew) / 2, (cy0 + area_bot) / 2 - 12), empty_msg, font=f_sub, fill=_MUTED)
+
     if pills:
         px = cx0 + 34
         py = cy1 - 66
@@ -2677,7 +2703,9 @@ def render_fx_contour_png(
         for ptxt in pills:
             ptw = draw.textlength(ptxt, font=f_chip)
             pw_box = int(ptw) + 28
-            draw.rounded_rectangle([px, py, px + pw_box, py + 36], radius=12, fill=(241, 245, 249, 255))
+            if px + pw_box > cx1 - 24:
+                break
+            draw.rounded_rectangle([px, py, px + pw_box, py + 36], radius=12, fill=_PILL_BG)
             draw.text((px + 14, py + 9), ptxt, font=f_chip, fill=(51, 65, 85, 255))
             px += pw_box + 14
 
@@ -2689,16 +2717,28 @@ def render_fx_contour_png(
     cny_sub = (
         f"Si {snap.si_usdrub:.2f} ₽ vs кросс {snap.cross_usdrub_via_cny:.2f} ₽"
         if (snap.si_usdrub is not None and snap.cross_usdrub_via_cny is not None)
-        else ""
+        else "ожидание котировок"
     )
-    cny_col = (*_GREEN_DARK, 255) if (snap.spread_si_vs_cny_pct is not None and abs(snap.spread_si_vs_cny_pct) <= 0.8) else (180, 83, 9, 255)
+    if snap.spread_si_vs_cny_pct is None:
+        cny_col = _MUTED
+    elif abs(snap.spread_si_vs_cny_pct) <= 0.8:
+        cny_col = (*_GREEN_DARK, 255)
+    else:
+        cny_col = (180, 83, 9, 255)
 
     g_sp_txt = _fmt_pct_2(snap.spread_gold_vs_si_pct) if snap.spread_gold_vs_si_pct is not None else "—"
-    g_col = (180, 83, 9, 255) if (snap.spread_gold_vs_si_pct is not None and snap.spread_gold_vs_si_pct > 1.0) else ((*_RED_DARK, 255) if (snap.spread_gold_vs_si_pct is not None and snap.spread_gold_vs_si_pct < -1.0) else (*_GREEN_DARK, 255))
+    if snap.spread_gold_vs_si_pct is None:
+        g_col = _MUTED
+    elif snap.spread_gold_vs_si_pct > 1.0:
+        g_col = (180, 83, 9, 255)
+    elif snap.spread_gold_vs_si_pct < -1.0:
+        g_col = (*_RED_DARK, 255)
+    else:
+        g_col = (*_GREEN_DARK, 255)
 
     kpis = (
         ("Спред Si к юаню (CR×CNY)", cny_sp_txt, cny_sub, cny_col),
-        ("Золотая премия (GL к Si)", g_sp_txt, snap.verdict_ru, g_col),
+        ("Золотая премия (GL к Si)", g_sp_txt, snap.verdict_ru or "ожидание котировок", g_col),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
@@ -2742,18 +2782,24 @@ def render_basis_card_png(
     f_kpi_val = _load_font(26, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 32), "Базис фьючерсов MOEX", font=f_title, fill=_INK)
     badge_txt = updated_label or format_session_phase_ru(session_label)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
     draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, "Базис фьючерсов MOEX", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
     phase_ru = format_session_phase_ru(session_label)
+    sub_txt = f"Фьючерс vs спот · {len(items)} {_ru_plural(len(items), 'пара', 'пары', 'пар')} · {phase_ru}"
     draw.text(
         (40, 86),
-        f"Фьючерс vs спот · {len(items)} {_ru_plural(len(items), 'пара', 'пары', 'пар')} · {phase_ru}",
+        _clamp_text(draw, sub_txt, f_sub, w - 80),
         font=f_sub,
         fill=_MUTED,
     )
@@ -2768,44 +2814,49 @@ def render_basis_card_png(
     max_abs = max((abs(float(r.basis_bps)) for r in items), default=100.0)
     max_abs = max(max_abs, 100.0)
 
-    # 0% header label
-    lw0 = draw.textlength("0%", font=f_cnt)
-    draw.text((x_mid - lw0 / 2, cy0 + 12), "0%", font=f_cnt, fill=_SUBTLE)
+    if items:
+        # 0% header label
+        lw0 = draw.textlength("0%", font=f_cnt)
+        draw.text((x_mid - lw0 / 2, cy0 + 12), "0%", font=f_cnt, fill=_SUBTLE)
 
-    for i, r in enumerate(items):
-        ry_mid = cy0 + 44 + i * row_h + row_h // 2
-        by0 = ry_mid - bar_h // 2
-        by1 = by0 + bar_h
-        if i > 0:
-            draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(241, 245, 249, 255), width=1)
+        for i, r in enumerate(items):
+            ry_mid = cy0 + 44 + i * row_h + row_h // 2
+            by0 = ry_mid - bar_h // 2
+            by1 = by0 + bar_h
+            if i > 0:
+                draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(241, 245, 249, 255), width=1)
 
-        short_lbl = _clamp_text(draw, str(r.label), f_lbl, 340.0)
-        draw.text((cx0 + 32, ry_mid - 20), short_lbl, font=f_lbl, fill=_INK)
-        sub_line = f"{r.front_ticker} vs {r.ref_ticker} · {r.note}" if r.note else f"{r.front_ticker} vs {r.ref_ticker}"
-        draw.text((cx0 + 32, ry_mid + 4), _clamp_text(draw, sub_line, f_cnt, 340.0), font=f_cnt, fill=_SUBTLE)
+            short_lbl = _clamp_text(draw, str(r.label), f_lbl, 340.0)
+            draw.text((cx0 + 32, ry_mid - 20), short_lbl, font=f_lbl, fill=_INK)
+            sub_line = f"{r.front_ticker} vs {r.ref_ticker} · {r.note}" if r.note else f"{r.front_ticker} vs {r.ref_ticker}"
+            draw.text((cx0 + 32, ry_mid + 4), _clamp_text(draw, sub_line, f_cnt, 340.0), font=f_cnt, fill=_SUBTLE)
 
-        # Track
-        draw.rounded_rectangle([track_x0, by0, track_x1, by1], radius=8, fill=(241, 245, 249, 255))
+            # Track
+            draw.rounded_rectangle([track_x0, by0, track_x1, by1], radius=8, fill=(241, 245, 249, 255))
 
-        bps = float(r.basis_bps)
-        bar_len = int((abs(bps) / max_abs) * half_w)
-        if bps > 0 and bar_len >= 1:
-            bw = max(6, bar_len)
-            draw.rounded_rectangle([x_mid, by0, min(track_x1, x_mid + bw), by1], radius=6, fill=(5, 150, 105, 255))
-            tcol = (*_GREEN_DARK, 255)
-        elif bps < 0 and bar_len >= 1:
-            bw = max(6, bar_len)
-            draw.rounded_rectangle([max(track_x0, x_mid - bw), by0, x_mid, by1], radius=6, fill=(220, 38, 38, 255))
-            tcol = (*_RED_DARK, 255)
-        else:
-            tcol = _MUTED
+            bps = float(r.basis_bps)
+            bar_len = int((abs(bps) / max_abs) * half_w)
+            if bps > 0 and bar_len >= 1:
+                bw = max(6, bar_len)
+                draw.rounded_rectangle([x_mid, by0, min(track_x1, x_mid + bw), by1], radius=6, fill=(5, 150, 105, 255))
+                tcol = (*_GREEN_DARK, 255)
+            elif bps < 0 and bar_len >= 1:
+                bw = max(6, bar_len)
+                draw.rounded_rectangle([max(track_x0, x_mid - bw), by0, x_mid, by1], radius=6, fill=(220, 38, 38, 255))
+                tcol = (*_RED_DARK, 255)
+            else:
+                tcol = _MUTED
 
-        pct_str = _fmt_pct_2(bps / 100.0)
-        draw.text((846, ry_mid - 20), pct_str, font=f_pct, fill=tcol)
-        draw.text((846, ry_mid + 4), _fmt_bps_0(bps), font=f_bps, fill=_SUBTLE)
+            pct_str = _fmt_pct_2(bps / 100.0)
+            draw.text((846, ry_mid - 20), pct_str, font=f_pct, fill=tcol)
+            draw.text((846, ry_mid + 4), _fmt_bps_0(bps), font=f_bps, fill=_SUBTLE)
 
-    # Vertical zero axis drawn cleanly across rows
-    draw.line([(x_mid, cy0 + 30), (x_mid, cy1 - 24)], fill=(148, 163, 184, 210), width=2)
+        # Vertical zero axis drawn cleanly across rows
+        draw.line([(x_mid, cy0 + 30), (x_mid, cy1 - 24)], fill=(148, 163, 184, 210), width=2)
+    else:
+        empty_msg = "Данные базиса фьючерсов обновляются"
+        ew = draw.textlength(empty_msg, font=f_sub)
+        draw.text(((cx0 + cx1 - ew) / 2, (cy0 + cy1) / 2 - 12), empty_msg, font=f_sub, fill=_MUTED)
 
     # Bottom 2 KPI cards
     gap = 18
@@ -2831,14 +2882,18 @@ def render_basis_card_png(
         (
             "Макс. контанго",
             _fmt_pct_2(best_pos.basis_bps / 100.0) if best_pos else "—",
-            f"{best_pos.front_ticker} vs {best_pos.ref_ticker} ({_fmt_bps_0(best_pos.basis_bps)})" if best_pos else "Нет положительного базиса",
-            (*_GREEN_DARK, 255),
+            f"{best_pos.front_ticker} vs {best_pos.ref_ticker} ({_fmt_bps_0(best_pos.basis_bps)})"
+            if best_pos
+            else ("ожидание котировок" if not items else "Нет положительного базиса"),
+            (*_GREEN_DARK, 255) if best_pos else _MUTED,
         ),
         (
             neg_title,
             _fmt_pct_2(best_neg.basis_bps / 100.0) if best_neg else "—",
-            f"{best_neg.front_ticker} vs {best_neg.ref_ticker} ({_fmt_bps_0(best_neg.basis_bps)})" if best_neg else "Нет отрицательного базиса",
-            neg_col,
+            f"{best_neg.front_ticker} vs {best_neg.ref_ticker} ({_fmt_bps_0(best_neg.basis_bps)})"
+            if best_neg
+            else ("ожидание котировок" if not items else "Нет отрицательного базиса"),
+            neg_col if best_neg else _MUTED,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
