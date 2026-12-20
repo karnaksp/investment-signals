@@ -99,13 +99,11 @@ def format_personal_digest_html(data: PersonalDigestData) -> str:
 
     if data.positions_summary:
         lines.append("\n<b>Открытые позиции:</b>")
-        for ps in data.positions_summary[:4]:
-            lines.append(f"• {ps}")
+        lines.extend(f"• {ps}" for ps in data.positions_summary[:4])
 
     if data.watch_movers:
         lines.append("\n<b>Избранное (топ движения):</b>")
-        for wm in data.watch_movers[:4]:
-            lines.append(f"• {wm}")
+        lines.extend(f"• {wm}" for wm in data.watch_movers[:4])
 
     if data.nearest_alerts:
         lines.append("\n<b>Ближайшие алерты:</b>")

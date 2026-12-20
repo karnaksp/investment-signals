@@ -101,6 +101,8 @@ def format_compound_html(res: CompoundResult) -> str:
         "",
         "<b>Контрольные точки:</b>",
     ]
-    for m in res.milestones:
-        lines.append(f"• {m.month} мес.: <code>{_fmt_rub(m.capital_rub)} ₽</code> (+{_fmt_rub(m.profit_rub)} ₽)")
+    lines.extend(
+        f"• {m.month} мес.: <code>{_fmt_rub(m.capital_rub)} ₽</code> (+{_fmt_rub(m.profit_rub)} ₽)"
+        for m in res.milestones
+    )
     return "\n".join(lines)

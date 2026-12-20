@@ -139,20 +139,22 @@ class MarketRegimeSnapshot:
     @classmethod
     def from_dict(cls, data: dict[str, object]) -> MarketRegimeSnapshot:
         raw_events = data.get("calendar_events")
-        events: list[CalendarEvent] = []
-        if isinstance(raw_events, list):
-            for item in raw_events:
-                if isinstance(item, dict):
-                    events.append(
-                        CalendarEvent(
-                            event_date=str(item.get("event_date") or ""),
-                            time_msk=str(item.get("time_msk") or ""),
-                            category=str(item.get("category") or "MACRO"),
-                            title_ru=str(item.get("title_ru") or ""),
-                            ticker=str(item.get("ticker") or ""),
-                            importance=str(item.get("importance") or "MEDIUM"),
-                        )
-                    )
+        events = (
+            [
+                CalendarEvent(
+                    event_date=str(item.get("event_date") or ""),
+                    time_msk=str(item.get("time_msk") or ""),
+                    category=str(item.get("category") or "MACRO"),
+                    title_ru=str(item.get("title_ru") or ""),
+                    ticker=str(item.get("ticker") or ""),
+                    importance=str(item.get("importance") or "MEDIUM"),
+                )
+                for item in raw_events
+                if isinstance(item, dict)
+            ]
+            if isinstance(raw_events, list)
+            else []
+        )
         raw_impulses = data.get("commodity_impulses")
         impulses = (
             {str(k): float(v) for k, v in raw_impulses.items()}

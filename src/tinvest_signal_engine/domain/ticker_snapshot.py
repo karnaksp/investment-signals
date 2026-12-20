@@ -107,8 +107,7 @@ def format_ticker_snapshot_html(data: TickerSnapshotData) -> str:
     if personal:
         lines.append("")
         lines.append("<b>Ваш контур:</b>")
-        for p in personal:
-            lines.append(f"• {p}")
+        lines.extend(f"• {p}" for p in personal)
 
     if data.recent_news:
         lines.append("")

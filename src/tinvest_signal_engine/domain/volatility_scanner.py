@@ -153,36 +153,36 @@ def format_volatility_scan_html(snap: VolatilityScanSnapshot) -> str:
 
     lines.append("\n<b>Пробои PDH / PDL:</b>")
     if snap.breakouts_up or snap.breakouts_down:
-        for b in snap.breakouts_up:
-            lines.append(
-                f"🟢 <b>{html.escape(b.ticker)}</b> выше PDH <code>{b.level_price:g}</code> → "
-                f"<code>{b.last:g}</code> ({_fmt_pct_2(b.breakout_pct)})"
-            )
-        for b in snap.breakouts_down:
-            lines.append(
-                f"🔴 <b>{html.escape(b.ticker)}</b> ниже PDL <code>{b.level_price:g}</code> → "
-                f"<code>{b.last:g}</code> ({_fmt_pct_2(b.breakout_pct)})"
-            )
+        lines.extend(
+            f"🟢 <b>{html.escape(b.ticker)}</b> выше PDH <code>{b.level_price:g}</code> → "
+            f"<code>{b.last:g}</code> ({_fmt_pct_2(b.breakout_pct)})"
+            for b in snap.breakouts_up
+        )
+        lines.extend(
+            f"🔴 <b>{html.escape(b.ticker)}</b> ниже PDL <code>{b.level_price:g}</code> → "
+            f"<code>{b.last:g}</code> ({_fmt_pct_2(b.breakout_pct)})"
+            for b in snap.breakouts_down
+        )
     else:
         lines.append("• Все инструменты сейчас внутри диапазона пред. сессии.")
 
     lines.append("\n<b>Самые волатильные по диапазону:</b>")
     if snap.widest_range:
-        for r in snap.widest_range:
-            lines.append(
-                f"• <b>{html.escape(r.ticker)}</b>: размах <code>{r.range_pct:.2f}%</code> "
-                f"({_fmt_pct_2(r.change_pct)}, цена <code>{r.last:g}</code>)"
-            )
+        lines.extend(
+            f"• <b>{html.escape(r.ticker)}</b>: размах <code>{r.range_pct:.2f}%</code> "
+            f"({_fmt_pct_2(r.change_pct)}, цена <code>{r.last:g}</code>)"
+            for r in snap.widest_range
+        )
     else:
         lines.append("• Нет бумаг с диапазоном ≥ 0.5%.")
 
     lines.append("\n<b>Сжатие диапазона / пружины:</b>")
     if snap.tightest_coil:
-        for r in snap.tightest_coil:
-            lines.append(
-                f"• <b>{html.escape(r.ticker)}</b>: узкий диапазон <code>{r.range_pct:.2f}%</code> "
-                f"(цена <code>{r.last:g}</code>)"
-            )
+        lines.extend(
+            f"• <b>{html.escape(r.ticker)}</b>: узкий диапазон <code>{r.range_pct:.2f}%</code> "
+            f"(цена <code>{r.last:g}</code>)"
+            for r in snap.tightest_coil
+        )
     else:
         lines.append("• Выраженного сжатия (≤ 1.2%) сейчас нет.")
     return "\n".join(lines)

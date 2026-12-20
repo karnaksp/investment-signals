@@ -233,12 +233,13 @@ def build_curve_roots_keyboard(
     ordered.extend(sorted(clean_set - set(ordered)))
     selected = ordered[:8]
     active = _clean_ticker(active_root)
-    rows: list[list[dict[str, str]]] = []
-    for i in range(0, len(selected), 4):
-        rows.append([
+    rows = [
+        [
             _btn(f"• {r}" if r == active else r, f"crv:{r}")
             for r in selected[i : i + 4]
-        ])
+        ]
+        for i in range(0, len(selected), 4)
+    ]
     return {"inline_keyboard": rows}
 
 

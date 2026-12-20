@@ -486,13 +486,14 @@ class FuturesCurveDetector:
         spread_stats = self._stats(key + "|calendar_spread_dislocation", at, spread_bps, self.settings.dispersion_floor_bps)
         spread_delta = spread_bps - spread_stats[0] if spread_stats else 0
         details = {"spread_bps": spread_bps, "calendar_spread": mids[1] - mids[0], "expiry_gap_days": gap_days, "execution_cost_bps": cost}
-        result: list[_Candidate] = []
-        for candidate in (
-            self._check(signal_type="calendar_spread_dislocation", contracts=pair, at=at, value=spread_bps, floor=self.settings.dispersion_floor_bps, min_deviation=self.settings.min_deviation_bps, cost_bps=cost, details={**details, "metric_unit": "bps"}),
-            self._check(signal_type="term_premium_shock", contracts=pair, at=at, value=carry, floor=self.settings.carry_dispersion_floor, min_deviation=self.settings.min_carry_change, deviation_bps_scale=10_000 * gap_days / 365, cost_bps=cost, additional_gate=abs(spread_delta) >= self.settings.min_deviation_bps, details={**details, "annualized_premium": carry, "metric_unit": "annualized_fraction"}),
-        ):
-            if candidate:
-                result.append(candidate)
+        result = [
+            candidate
+            for candidate in (
+                self._check(signal_type="calendar_spread_dislocation", contracts=pair, at=at, value=spread_bps, floor=self.settings.dispersion_floor_bps, min_deviation=self.settings.min_deviation_bps, cost_bps=cost, details={**details, "metric_unit": "bps"}),
+                self._check(signal_type="term_premium_shock", contracts=pair, at=at, value=carry, floor=self.settings.carry_dispersion_floor, min_deviation=self.settings.min_carry_change, deviation_bps_scale=10_000 * gap_days / 365, cost_bps=cost, additional_gate=abs(spread_delta) >= self.settings.min_deviation_bps, details={**details, "annualized_premium": carry, "metric_unit": "annualized_fraction"}),
+            )
+            if candidate
+        ]
         prices = self._prices.setdefault(key, deque())
         cutoff = at - timedelta(seconds=self.settings.momentum_horizon_seconds)
         anchor = next((point for point in reversed(prices) if point[0] <= cutoff), None)

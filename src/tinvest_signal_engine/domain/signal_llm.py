@@ -428,20 +428,17 @@ def format_premarket_briefing_html(result: PreMarketBriefingResult) -> str:
 
     if result.key_drivers:
         lines.append("<b>Ключевые драйверы:</b>")
-        for d in result.key_drivers:
-            lines.append(f"• {html.escape(d)}")
+        lines.extend(f"• {html.escape(d)}" for d in result.key_drivers)
         lines.append("")
 
     if result.focus_sectors:
         lines.append("<b>Сектора в фокусе:</b>")
-        for s in result.focus_sectors:
-            lines.append(f"• {html.escape(s)}")
+        lines.extend(f"• {html.escape(s)}" for s in result.focus_sectors)
         lines.append("")
 
     if result.risk_factors:
         lines.append("<b>Факторы риска:</b>")
-        for r in result.risk_factors:
-            lines.append(f"• {html.escape(r)}")
+        lines.extend(f"• {html.escape(r)}" for r in result.risk_factors)
         lines.append("")
 
     if result.actionable_summary:

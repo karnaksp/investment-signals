@@ -237,19 +237,16 @@ def format_trader_response_html(
     if response.key_levels:
         lines.append("")
         lines.append("<b>Ключевые уровни:</b>")
-        for lvl in response.key_levels:
-            lines.append(f"• {html.escape(lvl)}")
+        lines.extend(f"• {html.escape(lvl)}" for lvl in response.key_levels)
 
     if response.risk_factors:
         lines.append("")
         lines.append("<b>Факторы риска:</b>")
-        for rf in response.risk_factors:
-            lines.append(f"• {html.escape(rf)}")
+        lines.extend(f"• {html.escape(rf)}" for rf in response.risk_factors)
 
     if response.news_catalysts:
         lines.append("")
         lines.append("<b>Источники:</b>")
-        for cat in response.news_catalysts[:2]:
-            lines.append(f"• <i>{html.escape(cat)}</i>")
+        lines.extend(f"• <i>{html.escape(cat)}</i>" for cat in response.news_catalysts[:2])
 
     return "\n".join(lines).strip()

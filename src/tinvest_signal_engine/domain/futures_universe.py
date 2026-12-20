@@ -163,31 +163,31 @@ def select_futures_universe(
         chronological = sorted(
             (selected, *extras), key=lambda item: (item.expiration_at, item.ticker)
         )
-        for contract in (selected, *extras):
-            resolved.append(
-                ResolvedFuture(
-                    alias=(
-                        spec.alias
-                        if contract.uid == selected.uid
-                        else f"{spec.alias}__{contract.ticker}"
-                    ),
-                    ticker=contract.ticker,
-                    class_code=contract.class_code,
-                    basic_asset=contract.basic_asset,
-                    name=contract.name,
-                    figi=contract.figi,
-                    uid=contract.uid,
-                    expiration_at=contract.expiration_at,
-                    two_sided_lots=contract.two_sided_lots,
-                    chain_id=spec.alias,
-                    basic_asset_size=contract.basic_asset_size,
-                    min_price_increment=contract.min_price_increment,
-                    min_price_increment_amount=contract.min_price_increment_amount,
-                    settlement_currency=contract.settlement_currency,
-                    settlement_type=contract.settlement_type,
-                    maturity_rank=chronological.index(contract) + 1,
-                )
+        resolved.extend(
+            ResolvedFuture(
+                alias=(
+                    spec.alias
+                    if contract.uid == selected.uid
+                    else f"{spec.alias}__{contract.ticker}"
+                ),
+                ticker=contract.ticker,
+                class_code=contract.class_code,
+                basic_asset=contract.basic_asset,
+                name=contract.name,
+                figi=contract.figi,
+                uid=contract.uid,
+                expiration_at=contract.expiration_at,
+                two_sided_lots=contract.two_sided_lots,
+                chain_id=spec.alias,
+                basic_asset_size=contract.basic_asset_size,
+                min_price_increment=contract.min_price_increment,
+                min_price_increment_amount=contract.min_price_increment_amount,
+                settlement_currency=contract.settlement_currency,
+                settlement_type=contract.settlement_type,
+                maturity_rank=chronological.index(contract) + 1,
             )
+            for contract in (selected, *extras)
+        )
 
     if unresolved:
         raise UnresolvedFuturesError(

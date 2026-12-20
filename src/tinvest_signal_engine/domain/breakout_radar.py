@@ -131,26 +131,26 @@ def format_breakout_radar_html(scan: BreakoutRadarScan) -> str:
 
     if scan.above_pdh:
         lines.append("\n🚀 <b>Пробой PDH вверх:</b>")
-        for it in scan.above_pdh:
-            lines.append(
-                f"• <code>{html.escape(it.ticker)}</code>: {_fmt_px(it.last_price)} "
-                f"(PDH {_fmt_px(it.level_price)}, <b>{_fmt_pct_2(it.diff_pct)}</b>)"
-            )
+        lines.extend(
+            f"• <code>{html.escape(it.ticker)}</code>: {_fmt_px(it.last_price)} "
+            f"(PDH {_fmt_px(it.level_price)}, <b>{_fmt_pct_2(it.diff_pct)}</b>)"
+            for it in scan.above_pdh
+        )
 
     if scan.below_pdl:
         lines.append("\n🔻 <b>Пробой PDL вниз:</b>")
-        for it in scan.below_pdl:
-            lines.append(
-                f"• <code>{html.escape(it.ticker)}</code>: {_fmt_px(it.last_price)} "
-                f"(PDL {_fmt_px(it.level_price)}, <b>{_fmt_pct_2(it.diff_pct)}</b>)"
-            )
+        lines.extend(
+            f"• <code>{html.escape(it.ticker)}</code>: {_fmt_px(it.last_price)} "
+            f"(PDL {_fmt_px(it.level_price)}, <b>{_fmt_pct_2(it.diff_pct)}</b>)"
+            for it in scan.below_pdl
+        )
 
     if scan.near_levels:
         lines.append("\n🎯 <b>Вплотную к уровню (&lt; 0.4%):</b>")
-        for it in scan.near_levels:
-            lines.append(
-                f"• <code>{html.escape(it.ticker)}</code>: {_fmt_px(it.last_price)} → "
-                f"{it.level_name} {_fmt_px(it.level_price)} ({_fmt_pct_2(it.diff_pct)})"
-            )
+        lines.extend(
+            f"• <code>{html.escape(it.ticker)}</code>: {_fmt_px(it.last_price)} → "
+            f"{it.level_name} {_fmt_px(it.level_price)} ({_fmt_pct_2(it.diff_pct)})"
+            for it in scan.near_levels
+        )
 
     return "\n".join(lines)

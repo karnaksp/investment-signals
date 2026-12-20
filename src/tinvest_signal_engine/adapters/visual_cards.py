@@ -2661,7 +2661,7 @@ def render_fx_contour_png(
         hi = max(vals) * 1.015
         if hi <= lo:
             lo, hi = vals[0] - 1.0, vals[0] + 1.0
-        track_x0, track_x1 = 414, 838
+        track_x0, track_x1 = 430, 838
         track_w = track_x1 - track_x0
         bar_h = 30
         row_step = 86
@@ -2672,7 +2672,7 @@ def render_fx_contour_png(
                 draw.line([(cx0 + 32, ry_mid - 43), (cx1 - 32, ry_mid - 43)], fill=(241, 245, 249, 255), width=2)
             draw.text((cx0 + 34, ry_mid - 22), _clamp_text(draw, lbl, f_lbl, 330), font=f_lbl, fill=_INK)
             if note:
-                draw.text((cx0 + 34, ry_mid + 6), note, font=f_note, fill=_MUTED)
+                draw.text((cx0 + 34, ry_mid + 6), _clamp_text(draw, note, f_note, 330), font=f_note, fill=_MUTED)
 
             draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=10, fill=(241, 245, 249, 255))
             ratio = max(0.08, min(1.0, (val - lo) / (hi - lo)))
@@ -5839,19 +5839,19 @@ def render_ticker_snapshot_png(
         sx0, sx1 = _rx(pdl_f), _rx(pdh_f)
         d.rounded_rectangle([sx0, by0, max(sx0 + 12, sx1), by1], radius=10, fill=(219, 234, 254, 255))
 
-        d.text((sx0, by1 + 10), f"PDL {_fmt_p(pdl_f)}", font=f_tick, fill=(*_GREEN_DARK, 255))
+        d.text((sx0, by1 + 12), f"PDL {_fmt_p(pdl_f)}", font=f_tick, fill=(*_GREEN_DARK, 255))
         pdh_lbl = f"PDH {_fmt_p(pdh_f)}"
         plw = d.textlength(pdh_lbl, font=f_tick)
-        d.text((max(sx0 + 140, min(bx1 - plw, sx1 - plw)), by1 + 10), pdh_lbl, font=f_tick, fill=(*_RED_DARK, 255))
+        d.text((max(sx0 + 140, min(bx1 - plw, sx1 - plw)), by1 + 12), pdh_lbl, font=f_tick, fill=(*_RED_DARK, 255))
         if pv is not None:
             px_p = _rx(pv.pivot)
-            d.line([(px_p, by0), (px_p, by1 + 4)], fill=(100, 116, 139, 200), width=2)
+            d.line([(px_p, by0), (px_p, by1)], fill=(100, 116, 139, 200), width=2)
             p_lbl = f"P {_fmt_p(pv.pivot)}"
             plw2 = d.textlength(p_lbl, font=f_tick)
-            d.text((max(bx0 + 130, min(bx1 - 130 - plw2, px_p - plw2 / 2)), by1 + 10), p_lbl, font=f_tick, fill=_MUTED)
+            d.text((max(bx0 + 130, min(bx1 - 130 - plw2, px_p - plw2 / 2)), by1 + 12), p_lbl, font=f_tick, fill=_MUTED)
 
         x_now = _rx(last_px)
-        d.line([(x_now, by0 - 8), (x_now, by1 + 6)], fill=(37, 99, 235, 255), width=4)
+        d.line([(x_now, by0 - 8), (x_now, by1)], fill=(37, 99, 235, 255), width=4)
         d.ellipse([x_now - 8, by0 - 15, x_now + 8, by0 + 1], fill=(37, 99, 235, 255), outline=(255, 255, 255, 255), width=2)
     else:
         empty_lvl = "Уровни PDH / PDL пред. сессии для инструмента не найдены"

@@ -149,23 +149,23 @@ def format_divergence_radar_html(snap: DivergenceRadarSnapshot) -> str:
     lines = ["<b>🔀 Радар расхождений MOEX</b>"]
     if snap.global_moex:
         lines.append("\n<b>Global vs MOEX:</b>")
-        for it in snap.global_moex:
-            lines.append(
-                f"• <b>{html.escape(it.pair_label)}</b>: {_fmt_pct_2(it.left_pct)} / {_fmt_pct_2(it.right_pct)} "
-                f"(Δ <b>{_fmt_pct_2(it.gap_pct)}</b>) — <i>{html.escape(it.hint)}</i>"
-            )
+        lines.extend(
+            f"• <b>{html.escape(it.pair_label)}</b>: {_fmt_pct_2(it.left_pct)} / {_fmt_pct_2(it.right_pct)} "
+            f"(Δ <b>{_fmt_pct_2(it.gap_pct)}</b>) — <i>{html.escape(it.hint)}</i>"
+            for it in snap.global_moex
+        )
     if snap.fx_exporters:
         lines.append("\n<b>Валюта (Si/CR) vs экспортёры:</b>")
-        for it in snap.fx_exporters:
-            lines.append(
-                f"• <b>{html.escape(it.pair_label)}</b>: {_fmt_pct_2(it.left_pct)} / {_fmt_pct_2(it.right_pct)} "
-                f"(Δ <b>{_fmt_pct_2(it.gap_pct)}</b>) — <i>{html.escape(it.hint)}</i>"
-            )
+        lines.extend(
+            f"• <b>{html.escape(it.pair_label)}</b>: {_fmt_pct_2(it.left_pct)} / {_fmt_pct_2(it.right_pct)} "
+            f"(Δ <b>{_fmt_pct_2(it.gap_pct)}</b>) — <i>{html.escape(it.hint)}</i>"
+            for it in snap.fx_exporters
+        )
     if snap.ord_pref:
         lines.append("\n<b>Обычка vs преф:</b>")
-        for it in snap.ord_pref:
-            lines.append(
-                f"• <b>{html.escape(it.pair_label)}</b>: {_fmt_pct_2(it.left_pct)} / {_fmt_pct_2(it.right_pct)} "
-                f"(Δ <b>{_fmt_pct_2(it.gap_pct)}</b>) — <i>{html.escape(it.hint)}</i>"
-            )
+        lines.extend(
+            f"• <b>{html.escape(it.pair_label)}</b>: {_fmt_pct_2(it.left_pct)} / {_fmt_pct_2(it.right_pct)} "
+            f"(Δ <b>{_fmt_pct_2(it.gap_pct)}</b>) — <i>{html.escape(it.hint)}</i>"
+            for it in snap.ord_pref
+        )
     return "\n".join(lines)
