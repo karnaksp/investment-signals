@@ -28,6 +28,7 @@ from tinvest_signal_engine.domain.signal_llm import (
     RetracementGuardContext,
     RetracementGuardDecision,
 )
+import contextlib
 
 logger = logging.getLogger(__name__)
 
@@ -70,10 +71,8 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
         return bool(self._api_key)
 
     def close(self) -> None:
-        try:
+        with contextlib.suppress(Exception):
             self._client.close()
-        except Exception:
-            pass
 
     def is_news_relevant(
         self, ticker: str, signal_type: str, news_title: str

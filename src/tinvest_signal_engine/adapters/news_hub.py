@@ -23,6 +23,7 @@ from tinvest_signal_engine.domain.news_intelligence import (
     reclassify_stored_cluster,
 )
 from tinvest_signal_engine.domain.signal_llm import NewsArticle
+import contextlib
 
 logger = logging.getLogger(__name__)
 
@@ -316,10 +317,8 @@ class MultiSourceNewsPoller:
     def close(self) -> None:
         if not self._owns_client:
             return
-        try:
+        with contextlib.suppress(Exception):
             self._client.close()
-        except Exception:
-            pass
 
     def poll_once(self) -> tuple[NewsCluster, ...]:
         now_mono = time.monotonic()

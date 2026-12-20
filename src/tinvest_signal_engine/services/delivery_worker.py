@@ -33,6 +33,7 @@ from tinvest_signal_engine.domain.delivery_recovery import (
 )
 from tinvest_signal_engine.logging_utils import configure_logging
 from tinvest_signal_engine.services.graceful_shutdown import graceful_shutdown_event
+import contextlib
 
 
 logger = logging.getLogger(__name__)
@@ -135,10 +136,8 @@ def main() -> None:
                     try:
                         rc.ping()
                     except Exception:
-                        try:
+                        with contextlib.suppress(Exception):
                             rc.close()
-                        except Exception:
-                            pass
                         rc = None
                         poller = None
                 if rc is None:

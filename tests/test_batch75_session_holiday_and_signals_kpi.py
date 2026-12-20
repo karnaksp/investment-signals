@@ -26,7 +26,7 @@ def test_session_clock_holiday_flag_and_nye_countdown_skip() -> None:
     assert nye.is_holiday is False
     assert nye.is_weekend is False
     assert "03.01" in nye.next_event_title
-    assert "Выходная сессия Вс (03.01, 09:50 МСК)" == nye.next_event_title
+    assert nye.next_event_title == "Выходная сессия Вс (03.01, 09:50 МСК)"
 
     # Normal Friday post-close keeps exact legacy wording
     fri = compute_moex_session_clock(datetime(2026, 12, 18, 23, 55, tzinfo=_MSK))

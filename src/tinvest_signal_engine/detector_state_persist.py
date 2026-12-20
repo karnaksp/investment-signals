@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from .serialization import parse_timestamp
+import contextlib
 
 if TYPE_CHECKING:
     from .detector_core import InstrumentState, SignalDetector
@@ -311,10 +312,8 @@ def _deserialize_instrument_state(blob: dict[str, Any]) -> InstrumentState:
         st.last_trading_status = blob["last_trading_status"]
     lr = blob.get("last_orderbook_imbalance_ratio")
     if lr is not None:
-        try:
+        with contextlib.suppress(TypeError, ValueError):
             st.last_orderbook_imbalance_ratio = float(lr)
-        except (TypeError, ValueError):
-            pass
     st.orderbook_depth_snapshots = deque(maxlen=_ORDERBOOK_DEPTH_MAXLEN)
     for row in blob.get("orderbook_depth_snapshots") or []:
         if not isinstance(row, dict):
@@ -348,10 +347,8 @@ def _deserialize_instrument_state(blob: dict[str, Any]) -> InstrumentState:
             continue
     lso = blob.get("last_sampled_obi")
     if lso is not None:
-        try:
+        with contextlib.suppress(TypeError, ValueError):
             st.last_sampled_obi = float(lso)
-        except (TypeError, ValueError):
-            pass
     # v1.0 stored absolute OI levels under ``open_interest_history``. They are
     # intentionally not reused as the v1.1 baseline of absolute OI changes.
     for v in blob.get("open_interest_delta_history") or []:
@@ -361,10 +358,8 @@ def _deserialize_instrument_state(blob: dict[str, Any]) -> InstrumentState:
             continue
     last_open_interest = blob.get("last_open_interest")
     if last_open_interest is not None:
-        try:
+        with contextlib.suppress(TypeError, ValueError):
             st.last_open_interest = float(last_open_interest)
-        except (TypeError, ValueError):
-            pass
     for v in blob.get("candle_range_history") or []:
         try:
             st.candle_range_history.append(float(v))
@@ -377,10 +372,8 @@ def _deserialize_instrument_state(blob: dict[str, Any]) -> InstrumentState:
 
     lsoi = blob.get("latest_stream_open_interest")
     if lsoi is not None:
-        try:
+        with contextlib.suppress(TypeError, ValueError):
             st.latest_stream_open_interest = float(lsoi)
-        except (TypeError, ValueError):
-            pass
 
     from .domain.indicators import ActiveFiveMinuteBar, FiveMinuteBar, moscow_date_str
 
@@ -412,27 +405,19 @@ def _deserialize_instrument_state(blob: dict[str, Any]) -> InstrumentState:
     if isinstance(blob.get("prev_session_date_msk"), str):
         st.prev_session_date_msk = blob["prev_session_date_msk"]
     if blob.get("prev_session_high") is not None:
-        try:
+        with contextlib.suppress(TypeError, ValueError):
             st.prev_session_high = float(blob["prev_session_high"])
-        except (TypeError, ValueError):
-            pass
     if blob.get("prev_session_low") is not None:
-        try:
+        with contextlib.suppress(TypeError, ValueError):
             st.prev_session_low = float(blob["prev_session_low"])
-        except (TypeError, ValueError):
-            pass
     if isinstance(blob.get("cur_session_date_msk"), str):
         st.cur_session_date_msk = blob["cur_session_date_msk"]
     if blob.get("cur_session_high") is not None:
-        try:
+        with contextlib.suppress(TypeError, ValueError):
             st.cur_session_high = float(blob["cur_session_high"])
-        except (TypeError, ValueError):
-            pass
     if blob.get("cur_session_low") is not None:
-        try:
+        with contextlib.suppress(TypeError, ValueError):
             st.cur_session_low = float(blob["cur_session_low"])
-        except (TypeError, ValueError):
-            pass
 
     # Backfill session high/low from stored 5m bars if upgrading from older snapshot
     if st.cur_session_date_msk is None and st.five_minute_bars:

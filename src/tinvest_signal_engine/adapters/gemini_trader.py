@@ -20,6 +20,7 @@ from tinvest_signal_engine.domain.trader_copilot import (
     TraderCopilotResponse,
     TraderDeskQuery,
 )
+import contextlib
 
 logger = logging.getLogger(__name__)
 
@@ -94,10 +95,8 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
         self._client = client or create_llm_http_client(timeout_seconds=timeout_seconds)
 
     def close(self) -> None:
-        try:
+        with contextlib.suppress(Exception):
             self._client.close()
-        except Exception:
-            pass
 
     def consult_trader(
         self,

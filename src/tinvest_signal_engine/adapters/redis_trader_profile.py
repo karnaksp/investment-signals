@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from tinvest_signal_engine.domain.trader_profile import TraderProfile
+import contextlib
 
 logger = logging.getLogger(__name__)
 
@@ -42,13 +43,11 @@ class RedisTraderProfileStore:
                 profile = TraderProfile.from_dict(
                     json.loads(self._backup_path.read_text(encoding="utf-8"))
                 )
-                try:
+                with contextlib.suppress(Exception):
                     self._client.set(
                         KEY_TRADER_PROFILE,
                         json.dumps(profile.to_dict(), ensure_ascii=False),
                     )
-                except Exception:
-                    pass
                 return profile
         except Exception as exc:
             logger.debug("Disk trader profile read failed: %s", exc)

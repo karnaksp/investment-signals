@@ -12,6 +12,7 @@ from tinvest_signal_engine.domain.llm_budget import (
     LlmBudgetSnapshot,
     budget_day_key,
 )
+import contextlib
 
 logger = logging.getLogger(__name__)
 
@@ -105,14 +106,12 @@ class RedisLlmBudgetStore(LlmBudgetStorePort):
     def set_cached(self, key: str, value: dict[str, Any]) -> None:
         if self._policy.cache_ttl_seconds <= 0:
             return
-        try:
+        with contextlib.suppress(Exception):
             self._client.set(
                 key,
                 json.dumps(value, ensure_ascii=False),
                 ex=self._policy.cache_ttl_seconds,
             )
-        except Exception:
-            pass
 
 
 class InMemoryLlmBudgetStore(LlmBudgetStorePort):

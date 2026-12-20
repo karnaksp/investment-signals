@@ -31,6 +31,7 @@ from tinvest_signal_engine.domain.market_regime import (
 from tinvest_signal_engine.domain.moex_analytics_views import (
     _resolve_expiry_sort_key,
 )
+import contextlib
 
 logger = logging.getLogger(__name__)
 
@@ -99,10 +100,8 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         self._client = httpx.Client(timeout=timeout_seconds, trust_env=False)
 
     def close(self) -> None:
-        try:
+        with contextlib.suppress(Exception):
             self._client.close()
-        except Exception:
-            pass
 
     def _query_json(self, sql: str) -> list[dict[str, Any]]:
         resp = self._client.post(

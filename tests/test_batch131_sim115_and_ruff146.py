@@ -40,8 +40,8 @@ def test_secret_reads_use_context_managers() -> None:
 
 
 def test_bond_convergence_decimal_constants() -> None:
-    assert PAR_PRICE == Decimal(100)
-    assert ROUND_TRIP_COST_BPS == Decimal(20)
+    assert Decimal(100) == PAR_PRICE
+    assert Decimal(20) == ROUND_TRIP_COST_BPS
 
 
 def test_ruff_146_rule_selector_count_and_zero_warnings() -> None:

@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
 from tinvest_signal_engine.application.signal_llm import NewsProviderPort
 from tinvest_signal_engine.domain.signal_llm import NewsArticle
+import contextlib
 
 logger = logging.getLogger(__name__)
 
@@ -213,10 +214,8 @@ class RssNewsProvider(NewsProviderPort):
         self._last_fetch_ts: float = 0.0
 
     def close(self) -> None:
-        try:
+        with contextlib.suppress(Exception):
             self._client.close()
-        except Exception:
-            pass
 
     def get_recent_news(
         self,

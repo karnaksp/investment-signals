@@ -130,9 +130,9 @@ def test_photo_is_a_real_png_and_all_labels_fit_the_image(monkeypatch):
         assert image.size == (1080, 1260)
         assert len(photo) < 1_000_000
         assert all(0 <= box[0] < box[2] <= image.width and 0 <= box[1] < box[3] <= image.height for _, box in bounds)
-    assert any("Через брокеров" == text for text, _ in bounds)
-    assert any("Напрямую на бирже" == text for text, _ in bounds)
-    assert any("27.10.2026 к 20.10.2026" == text for text, _ in bounds)
+    assert any(text == "Через брокеров" for text, _ in bounds)
+    assert any(text == "Напрямую на бирже" for text, _ in bounds)
+    assert any(text == "27.10.2026 к 20.10.2026" for text, _ in bounds)
 
 
 def test_all_long_all_short_and_no_directional_positions_render_without_zero_division():

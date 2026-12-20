@@ -25,6 +25,7 @@ from tinvest_signal_engine.domain.trader_copilot import (
     TraderDeskQuery,
     format_trader_response_html,
 )
+import contextlib
 
 logger = logging.getLogger(__name__)
 
@@ -666,10 +667,8 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
 
         days = 30
         if args:
-            try:
+            with contextlib.suppress(ValueError):
                 days = max(1, min(365, int(args.split()[0])))
-            except ValueError:
-                pass
         return format_journal_html(RedisTradeJournalStore(rc).load(), days=days)
     if command == "/calendar":
         return format_calendar_command_html(regime.calendar_events if regime else ())
@@ -2422,15 +2421,11 @@ def run_telegram_listener(
                             w_amt = 300_000.0
                             w_days = 14
                             if len(w_parts) >= 1:
-                                try:
+                                with contextlib.suppress(ValueError):
                                     w_amt = max(10_000.0, float(w_parts[0].replace(",", ".")))
-                                except ValueError:
-                                    pass
                             if len(w_parts) >= 2:
-                                try:
+                                with contextlib.suppress(ValueError):
                                     w_days = max(1, min(90, int(w_parts[1])))
-                                except ValueError:
-                                    pass
                             card = build_whatif_card(amount_rub=w_amt, days=w_days)
 
                         if card is not None:

@@ -61,6 +61,7 @@ from .domain.bond_convergence import (
 from .domain.signal_identity import deterministic_signal_id
 from .models import NormalizedEvent, TriggerSignal
 from .serialization import quotation_to_float, utc_now
+import contextlib
 
 
 @dataclass
@@ -3203,10 +3204,8 @@ class SignalDetector:
             )
             raw_delta = event.payload.get("signed_delta_qty")
             if raw_delta is not None:
-                try:
+                with contextlib.suppress(TypeError, ValueError):
                     signed_est = float(raw_delta)
-                except (TypeError, ValueError):
-                    pass
             trades_cnt = max(
                 1,
                 int(

@@ -181,7 +181,7 @@ def test_selected_hypotheses_use_bounded_reuse_and_fail_closed_on_one_cluster(
         ProspectiveHypothesis.VOLATILITY_JUMP_PERSISTENCE,
         ProspectiveHypothesis.VOLATILITY_JUMP_CONTRAST_V2,
     }
-    assert BOUNDED_CONTROL_REUSE_HYPOTHESES == expected
+    assert expected == BOUNDED_CONTROL_REUSE_HYPOTHESES
     report = _bounded_reuse_h7_report()
     gate_policy = EvidenceGatePolicy(
         minimum_trading_days=2,

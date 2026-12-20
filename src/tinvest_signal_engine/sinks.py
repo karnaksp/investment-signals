@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import re
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import datetime
 from typing import Any
 
@@ -69,10 +69,8 @@ class PostgresSignalStore:
         )
 
     def _reconnect(self) -> None:
-        try:
+        with suppress(Exception):
             self._connection.close()
-        except Exception:
-            pass
         self._open_connection()
 
     def _ensure_connection(self) -> None:
@@ -111,10 +109,8 @@ class PostgresSignalStore:
             return cursor.fetchone() is not None
 
     def close(self) -> None:
-        try:
+        with suppress(Exception):
             self._connection.close()
-        except Exception:
-            pass
 
     def insert_signal(self, signal: TriggerSignal) -> None:
         query = f"""

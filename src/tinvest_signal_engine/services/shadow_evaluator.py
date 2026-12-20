@@ -32,6 +32,7 @@ from tinvest_signal_engine.domain.market_regime import (
     classify_moex_session_phase,
 )
 from tinvest_signal_engine.domain.signal_lifecycle import evaluate_tracked_signal
+import contextlib
 
 logger = logging.getLogger(__name__)
 
@@ -499,10 +500,8 @@ def settle_prediction_rounds_once(rc: Any) -> int:
             }
             if rd.thread_id is not None:
                 payload["message_thread_id"] = rd.thread_id
-            try:
+            with contextlib.suppress(Exception):
                 client.post(f"https://api.telegram.org/bot{token}/sendMessage", json=payload)
-            except Exception:
-                pass
             settled += 1
     finally:
         client.close()

@@ -11,6 +11,7 @@ import httpx
 
 from tinvest_signal_engine.application.market_regime import GlobalQuoteProviderPort
 from tinvest_signal_engine.domain.market_regime import GlobalQuote
+import contextlib
 
 logger = logging.getLogger(__name__)
 
@@ -53,10 +54,8 @@ class YahooGlobalQuotesAdapter(GlobalQuoteProviderPort):
         self._failures: dict[str, int] = {}
 
     def close(self) -> None:
-        try:
+        with contextlib.suppress(Exception):
             self._client.close()
-        except Exception:
-            pass
 
     def fetch_quotes(self) -> tuple[GlobalQuote, ...]:
         now = datetime.now(tz=timezone.utc)

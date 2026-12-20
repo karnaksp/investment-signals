@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
 from tinvest_signal_engine.application.trader_copilot import InternetNewsSearchPort
 from tinvest_signal_engine.domain.trader_copilot import InternetNewsItem
+import contextlib
 
 logger = logging.getLogger(__name__)
 
@@ -34,10 +35,8 @@ class GoogleNewsRssSearchAdapter(InternetNewsSearchPort):
         )
 
     def close(self) -> None:
-        try:
+        with contextlib.suppress(Exception):
             self._client.close()
-        except Exception:
-            pass
 
     def search_news(
         self, query: str, *, limit: int = 6

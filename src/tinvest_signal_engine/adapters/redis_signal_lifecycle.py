@@ -7,6 +7,7 @@ import logging
 from typing import Any
 
 from tinvest_signal_engine.domain.signal_lifecycle import TrackedSignal
+import contextlib
 
 logger = logging.getLogger(__name__)
 
@@ -38,10 +39,8 @@ class RedisSignalLifecycleStore:
             logger.debug("Failed saving lifecycle signal: %s", exc)
 
     def remove(self, signal_id: str) -> None:
-        try:
+        with contextlib.suppress(Exception):
             self._client.hdel(KEY_LIFECYCLE_ACTIVE, signal_id)
-        except Exception:
-            pass
 
     def list_active(self) -> list[TrackedSignal]:
         try:

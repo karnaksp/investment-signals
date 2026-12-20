@@ -16,6 +16,7 @@ from tinvest_signal_engine.domain.market_regime import (
     MOEX_HOLIDAY_DATES,
     CalendarEvent,
 )
+import contextlib
 
 logger = logging.getLogger(__name__)
 _MSK = ZoneInfo("Europe/Moscow")
@@ -69,10 +70,8 @@ class MoexCalendarAdapter(MoexCalendarProviderPort):
         self._cached_events: tuple[CalendarEvent, ...] = ()
 
     def close(self) -> None:
-        try:
+        with contextlib.suppress(Exception):
             self._client.close()
-        except Exception:
-            pass
 
     def fetch_events(self, *, at: datetime) -> tuple[CalendarEvent, ...]:
         now_mono = time.monotonic()
