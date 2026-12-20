@@ -5457,6 +5457,11 @@ def render_rr_card_png(
     return _to_png_bytes(img)
 
 
+def _is_custom_lqdt_benchmark(bench_pct: float, default_bench_pct: float) -> bool:
+    """Return True only when an explicit LQDT benchmark differs from the default CBR level."""
+    return abs(bench_pct - default_bench_pct) >= 0.005
+
+
 def _lqdt_benchmark_note(*, is_custom: bool, key_rate_pct: float, variant: str = "bond") -> str:
     """Return truthful subtitle for the LQDT reference row."""
     if is_custom:
@@ -5500,10 +5505,11 @@ def render_bond_yield_png(
         compute_cbr_benchmark,
     )
 
+    default_bench = compute_cbr_benchmark().mmf_net_annual_pct
     bench = (
         float(lqdt_net_benchmark_pct)
         if lqdt_net_benchmark_pct is not None
-        else compute_cbr_benchmark().mmf_net_annual_pct
+        else default_bench
     )
 
     w, h = 1080, 760
@@ -5554,7 +5560,7 @@ def render_bond_yield_png(
         ("Эффективная YTM (до НДФЛ)", "С учётом реинвестирования купонов", ytm_g, (37, 99, 235, 255)),
         ("Чистая YTM (после 13%)", f"К ориентиру LQDT: {_fmt_pp_2(alpha)}", ytm_n, net_col),
         ("Текущая купонная доходность", "Годовой купон / чистая цена", cur_y, (14, 165, 233, 255)),
-        ("Ориентир LQDT (после 13%)", _lqdt_benchmark_note(is_custom=lqdt_net_benchmark_pct is not None, key_rate_pct=DEFAULT_CBR_KEY_RATE_PCT, variant="bond"), bench, (100, 116, 139, 255)),
+        ("Ориентир LQDT (после 13%)", _lqdt_benchmark_note(is_custom=_is_custom_lqdt_benchmark(bench, default_bench), key_rate_pct=DEFAULT_CBR_KEY_RATE_PCT, variant="bond"), bench, (100, 116, 139, 255)),
     ]
     max_v = max([20.0, *(max(0.0, v) * 1.15 for _, _, v, _ in rows)])
     track_x0, track_x1 = 440, 860
@@ -6214,10 +6220,11 @@ def render_dividend_card_png(
         compute_cbr_benchmark,
     )
 
+    default_bench = compute_cbr_benchmark().mmf_net_annual_pct
     bench = (
         float(lqdt_net_benchmark_pct)
         if lqdt_net_benchmark_pct is not None
-        else compute_cbr_benchmark().mmf_net_annual_pct
+        else default_bench
     )
 
     def _fmt_p(val: float) -> str:
@@ -6290,7 +6297,7 @@ def render_dividend_card_png(
     rows = [
         ("Дивдоходность (до НДФЛ)", "Выплата / текущая цена акции", gross_y, (37, 99, 235, 255)),
         ("Чистая доходность (после 13%)", f"К ориентиру LQDT: {_fmt_pp_2(alpha)}", net_y, net_col),
-        ("Ориентир LQDT (после 13%)", _lqdt_benchmark_note(is_custom=lqdt_net_benchmark_pct is not None, key_rate_pct=DEFAULT_CBR_KEY_RATE_PCT, variant="div"), bench, (100, 116, 139, 255)),
+        ("Ориентир LQDT (после 13%)", _lqdt_benchmark_note(is_custom=_is_custom_lqdt_benchmark(bench, default_bench), key_rate_pct=DEFAULT_CBR_KEY_RATE_PCT, variant="div"), bench, (100, 116, 139, 255)),
     ]
     max_v = max([18.0, *(v * 1.18 for _, _, v, _ in rows)])
     track_x0, track_x1 = 448, 860
