@@ -6459,10 +6459,13 @@ def render_avg_entry_png(
     f_kpi_sub = _load_font(15)
 
     draw.text((40, 28), "Калькулятор усреднения", font=f_title, fill=_INK)
-    is_lower = delta_pct <= 0.0
     pill_txt = f"{legs_count} {_ru_plural(legs_count, 'набор', 'набора', 'наборов')}"
-    p_bg = (236, 253, 245, 255) if is_lower else (255, 251, 235, 255)
-    p_fg = (*_GREEN_DARK, 255) if is_lower else (180, 83, 9, 255)
+    if delta_pct <= -0.005:
+        p_bg, p_fg = (236, 253, 245, 255), (*_GREEN_DARK, 255)
+    elif delta_pct >= 0.005:
+        p_bg, p_fg = (255, 251, 235, 255), (180, 83, 9, 255)
+    else:
+        p_bg, p_fg = (241, 245, 249, 255), _MUTED
     pw = draw.textlength(pill_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
@@ -6484,8 +6487,7 @@ def render_avg_entry_png(
     d = ImageDraw.Draw(img)
     box_w, box_gap = 286, 41
     by0, by1 = 140, 242
-    avg_bg = (236, 253, 245, 255) if is_lower else (255, 251, 235, 255)
-    avg_fg = (*_GREEN_DARK, 255) if is_lower else (180, 83, 9, 255)
+    avg_bg, avg_fg = p_bg, p_fg
     boxes = (
         ("Первая покупка", f"{_fmt_p(first_px)} ₽", "Стартовая цена входа", (248, 250, 252, 255), _INK),
         ("Средняя входа", f"{_fmt_p(avg_px)} ₽", f"{_fmt_pct_2(delta_pct)} к 1-й покупке", avg_bg, avg_fg),
@@ -6495,7 +6497,7 @@ def render_avg_entry_png(
         bx = 70 + i * (box_w + box_gap)
         d.rounded_rectangle([bx, by0, bx + box_w, by1], radius=16, fill=bbg, outline=(226, 232, 240, 255), width=1)
         d.text((bx + 20, by0 + 14), bl, font=f_box_l, fill=_MUTED)
-        d.text((bx + 20, by0 + 38), _clamp_text(d, bv, f_box_v, box_w - 40), font=f_box_v, fill=bfg)
+        _draw_kpi_val(d, bx + 20, by0 + 38, bv, box_w - 40, bfg, base_font=f_box_v)
         d.text((bx + 20, by0 + 73), _clamp_text(d, bs, f_box_s, box_w - 40), font=f_box_s, fill=_SUBTLE)
         if i < 2:
             d.text((bx + box_w + 11, by0 + 36), "→", font=f_arrow, fill=_SUBTLE)
