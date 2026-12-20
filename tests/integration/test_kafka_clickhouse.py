@@ -25,8 +25,18 @@ def _integration_enabled() -> bool:
     return os.getenv("RUN_INTEGRATION", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _ch_http_get(base: str, sql: str, timeout: float = 30.0) -> str:
-    url = f"{base.rstrip('/')}/?{urlencode({'query': sql})}"
+def _ch_http_get(
+    base: str,
+    sql: str,
+    *,
+    params: dict[str, str] | None = None,
+    timeout: float = 30.0,
+) -> str:
+    query_params: dict[str, str] = {"query": sql}
+    if params:
+        for key, value in params.items():
+            query_params[f"param_{key}"] = value
+    url = f"{base.rstrip('/')}/?{urlencode(query_params)}"
     req = build_http_request(url, method="GET")
     with open_http_url(req, timeout=timeout) as resp:
         return resp.read().decode("utf-8").strip()
@@ -80,8 +90,8 @@ def test_produced_trade_event_lands_in_clickhouse() -> None:
         try:
             count = _ch_http_get(
                 ch_base,
-                f"SELECT count() FROM signal_engine.market_raw_events "
-                f"WHERE event_id = '{event_id}'",
+                "SELECT count() FROM signal_engine.market_raw_events WHERE event_id = {event_id:String}",
+                params={"event_id": event_id},
                 timeout=10.0,
             )
             if count == "1":

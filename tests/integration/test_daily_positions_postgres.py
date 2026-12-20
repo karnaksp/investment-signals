@@ -132,9 +132,13 @@ def test_daily_report_replay_keeps_one_outbox_and_no_detector_checkpoint(mode):
             store.persist_detection_once(tick, DetectionBatch())
         with connection.cursor() as cursor:
             reports = 2 if mode in {"asset", "session"} else 1
-            for table, count in (("processed_events", reports), ("market_signals", reports),
-                                 ("delivery_outbox", reports), ("detector_state_snapshots", 0)):
-                cursor.execute(f"SELECT count(*) FROM {table}")
+            for query, count in (
+                ("SELECT count(*) FROM processed_events", reports),
+                ("SELECT count(*) FROM market_signals", reports),
+                ("SELECT count(*) FROM delivery_outbox", reports),
+                ("SELECT count(*) FROM detector_state_snapshots", 0),
+            ):
+                cursor.execute(query)
                 assert cursor.fetchone()[0] == count
     finally:
         with connection.cursor() as cursor:
