@@ -1,4 +1,4 @@
-"""Tests for the 24-feed NewsHub expansion, MOEX ISS JSON, Atom parsing, and English/Crypto classification."""
+"""Tests for the 40-feed NewsHub expansion, MOEX ISS JSON, T-Bank Pulse JSON, Telegram public HTML, Atom parsing, and English/Crypto classification."""
 
 from __future__ import annotations
 
@@ -36,14 +36,16 @@ class _DummyStore(RedisNewsHubStore):
 
 
 def test_default_news_feeds_inventory_and_tier_coverage() -> None:
-    assert len(DEFAULT_NEWS_FEEDS) == 24
+    assert len(DEFAULT_NEWS_FEEDS) == 40
     names = [f.name for f in DEFAULT_NEWS_FEEDS]
     urls = [f.url for f in DEFAULT_NEWS_FEEDS]
-    assert len(set(names)) == 24
-    assert len(set(urls)) == 24
+    assert len(set(names)) == 40
+    assert len(set(urls)) == 40
+    allowed_kinds = {"rss", "moex_json", "tbank_pulse_json", "telegram_public"}
     for f in DEFAULT_NEWS_FEEDS:
         assert isinstance(f, NewsFeedSpec)
         assert f.url.startswith("https://")
+        assert f.kind in allowed_kinds
         assert f.name.lower() in (TIER1_NEWS_SOURCES | TIER2_NEWS_SOURCES)
 
 
@@ -165,3 +167,123 @@ def test_moex_json_atom_parsing_and_legacy_tuple_compat() -> None:
     poller.poll_once()
     assert store.health == {"MOEX": "ok:1", "LegacyRSS": "ok:1"}
     assert len(store.saved) == 2
+
+
+def test_tbank_pulse_json_parsing_preserves_structured_tickers() -> None:
+    now = datetime(2026, 12, 20, 13, 0, tzinfo=UTC)
+    store = _DummyStore()
+    payload = json.dumps({
+        "payload": {
+            "items": [
+                {
+                    "id": "abc-123-def",
+                    "inserted": "2026-12-20T10:22:36.079Z",
+                    "serviceTags": [{"id": "news-article"}],
+                    "instruments": [{"ticker": "NGZ6"}, {"ticker": "FFZ6"}, {"ticker": "RU000A107891"}],
+                    "content": {
+                        "type": "news",
+                        "title": "Природный газ: запасы в хранилищах Европы опустились ниже 56%",
+                        "announce": "Данные Gas Infrastructure Europe по рынку газа.",
+                    },
+                },
+                {
+                    "id": "promo-1",
+                    "inserted": "2026-12-20T11:00:00Z",
+                    "instruments": [{"ticker": "SBER"}],
+                    "content": {
+                        "type": "news",
+                        "title": "Розыгрыш призов #реклама erid: 2VtzqABC",
+                        "announce": "Подписывайтесь на наш канал",
+                    },
+                },
+            ]
+        }
+    }).encode("utf-8")
+
+    poller = MultiSourceNewsPoller(
+        store=store,
+        feeds=(
+            NewsFeedSpec(
+                "TBank_Pulse_News",
+                "https://www.tbank.ru/api/invest-gw/social/v1/profile/test/post",
+                kind="tbank_pulse_json",
+            ),
+        ),
+        client=httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200, content=payload))),
+    )
+    items = poller._parse_tbank_pulse_json("TBank_Pulse_News", payload, now=now)
+    assert len(items) == 1
+    assert items[0].url == "https://www.tbank.ru/invest/social/profile/T_News/abc-123-def/"
+    assert items[0].category == NewsEventCategory.OPEC_ENERGY
+    assert "NG" in items[0].tickers
+    assert "NGZ6" in items[0].tickers
+    assert "RU000A107891" not in items[0].tickers
+    assert "tbank_pulse_news" in TIER1_NEWS_SOURCES
+
+    poller.poll_once()
+    assert store.health == {"TBank_Pulse_News": "ok:1"}
+
+
+def test_telegram_public_parsing_filters_ads_and_keeps_market_flashes() -> None:
+    now = datetime(2026, 12, 20, 14, 0, tzinfo=UTC)
+    store = _DummyStore()
+    html_page = (
+        '<div class="tgme_widget_message_wrap js-widget_message_wrap">'
+        '  <div class="tgme_widget_message" data-post="markettwits/101">'
+        '    <div class="tgme_widget_message_text js-message_text">'
+        '      Лучший брокер 2026! Открывай счёт прямо сейчас. erid: 2Vtzqx999'
+        '    </div>'
+        '    <time datetime="2026-12-20T12:00:00+00:00"></time>'
+        '  </div>'
+        '</div>'
+        '<div class="tgme_widget_message_wrap js-widget_message_wrap">'
+        '  <div class="tgme_widget_message" data-post="markettwits/102">'
+        '    <div class="tgme_widget_message_text js-message_text">'
+        '      Всем доброе утро! ☕️'
+        '    </div>'
+        '    <time datetime="2026-12-20T12:30:00+00:00"></time>'
+        '  </div>'
+        '</div>'
+        '<div class="tgme_widget_message_wrap js-widget_message_wrap">'
+        '  <div class="tgme_widget_message" data-post="markettwits/103">'
+        '    <div class="tgme_widget_message_text js-message_text">'
+        '      ⚡️ #SBER совет директоров рекомендовал дивиденды за 2026 год<br/>'
+        '      Подробности по выплате на акцию ожидаются вечером.<br/>'
+        '      @markettwits'
+        '    </div>'
+        '    <time datetime="2026-12-20T13:15:00+00:00"></time>'
+        '  </div>'
+        '</div>'
+        '<div class="tgme_widget_message_wrap js-widget_message_wrap">'
+        '  <div class="tgme_widget_message" data-post="markettwits/104">'
+        '    <div class="tgme_widget_message_text js-message_text">'
+        '      🔥 Brent crude oil jumps above $86 amid OPEC output cut headlines<br/>'
+        '      Energy futures extend rally.'
+        '    </div>'
+        '    <time datetime="2026-12-20T13:45:00+00:00"></time>'
+        '  </div>'
+        '</div>'
+    ).encode("utf-8")
+
+    poller = MultiSourceNewsPoller(
+        store=store,
+        feeds=(
+            NewsFeedSpec("TG_MarketTwits", "https://t.me/s/markettwits", use_proxy=True, kind="telegram_public"),
+        ),
+        client=httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200, content=html_page))),
+    )
+    items = poller._parse_telegram_public("TG_MarketTwits", html_page, now=now)
+    assert len(items) == 2
+    # Newest first
+    assert items[0].url == "https://t.me/markettwits/104"
+    assert items[0].category == NewsEventCategory.OPEC_ENERGY
+    assert "BR" in items[0].tickers
+    assert items[1].url == "https://t.me/markettwits/103"
+    assert items[1].category == NewsEventCategory.DIVIDENDS
+    assert "SBER" in items[1].tickers
+    assert "@markettwits" not in items[1].summary
+    assert "tg_markettwits" in TIER2_NEWS_SOURCES
+    assert "tg_cbr" in TIER1_NEWS_SOURCES
+
+    poller.poll_once()
+    assert store.health == {"TG_MarketTwits": "ok:2"}

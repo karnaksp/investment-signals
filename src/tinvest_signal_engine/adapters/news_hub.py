@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import contextlib
+import html
 import json
 import logging
 import os
+import re
 import ssl
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -45,7 +47,7 @@ class NewsFeedSpec:
     name: str
     url: str
     use_proxy: bool = False
-    kind: str = "rss"  # "rss" | "moex_json"
+    kind: str = "rss"  # "rss" | "moex_json" | "tbank_pulse_json" | "telegram_public"
 
 
 # Verified HTTP 200 Russian & international trading news feeds (2026-12-20 live VM check).
@@ -77,13 +79,36 @@ DEFAULT_NEWS_FEEDS: tuple[NewsFeedSpec, ...] = (
     NewsFeedSpec("CoinTelegraph", "https://cointelegraph.com/rss", use_proxy=True),
     NewsFeedSpec("CryptoSlate", "https://cryptoslate.com/feed/", use_proxy=True),
     NewsFeedSpec("Investing_Crypto_RU", "https://ru.investing.com/rss/news_301.rss", use_proxy=True),
+    # T-Bank Pulse official news bot (direct JSON API, structured MOEX/FORTS tickers)
+    NewsFeedSpec(
+        "TBank_Pulse_News",
+        "https://www.tbank.ru/api/invest-gw/social/v1/profile/255c9724-1c4e-4df4-b33b-5508d7a94f03/post?limit=20&appName=invest&platform=web",
+        use_proxy=False,
+        kind="tbank_pulse_json",
+    ),
+    # Public Telegram official / trader / broker / sector channels (via proxy, no API key)
+    NewsFeedSpec("TG_CBR", "https://t.me/s/centralbank_russia", use_proxy=True, kind="telegram_public"),
+    NewsFeedSpec("TG_MarketTwits", "https://t.me/s/markettwits", use_proxy=True, kind="telegram_public"),
+    NewsFeedSpec("TG_CBRStocks", "https://t.me/s/cbrstocks", use_proxy=True, kind="telegram_public"),
+    NewsFeedSpec("TG_HeadlinesTraders", "https://t.me/s/headlines_for_traders", use_proxy=True, kind="telegram_public"),
+    NewsFeedSpec("TG_IFMarketNews", "https://t.me/s/if_market_news", use_proxy=True, kind="telegram_public"),
+    NewsFeedSpec("TG_NewSmartLab", "https://t.me/s/newssmartlab", use_proxy=True, kind="telegram_public"),
+    NewsFeedSpec("TG_TInvest", "https://t.me/s/tb_invest_official", use_proxy=True, kind="telegram_public"),
+    NewsFeedSpec("TG_BCSExpress", "https://t.me/s/bcs_express", use_proxy=True, kind="telegram_public"),
+    NewsFeedSpec("TG_AlfaInvest", "https://t.me/s/alfa_investments", use_proxy=True, kind="telegram_public"),
+    NewsFeedSpec("TG_SberInvest", "https://t.me/s/sberinvestments", use_proxy=True, kind="telegram_public"),
+    NewsFeedSpec("TG_FinamAlert", "https://t.me/s/finamalert", use_proxy=True, kind="telegram_public"),
+    NewsFeedSpec("TG_Stocksi", "https://t.me/s/stocksi", use_proxy=True, kind="telegram_public"),
+    NewsFeedSpec("TG_OilCapital", "https://t.me/s/oil_capital", use_proxy=True, kind="telegram_public"),
+    NewsFeedSpec("TG_DeCenter", "https://t.me/s/DeCenter", use_proxy=True, kind="telegram_public"),
+    NewsFeedSpec("TG_CryptoHD", "https://t.me/s/crypto_hd", use_proxy=True, kind="telegram_public"),
 )
 
 KEY_CLUSTERS_ZSET = "news:clusters:zset"
 KEY_CLUSTER_HASH = "news:clusters:data"
 KEY_FEED_HEALTH = "news:feeds:health"
 KEY_BREAKING_SENT = "news:breaking:sent"
-MAX_CLUSTERS = 800
+MAX_CLUSTERS = 1200
 CLUSTER_TTL_SECONDS = 86_400  # 24h
 DEFAULT_NEWS_MAX_AGE_HOURS = 72.0
 _MAX_FUTURE_SKEW = timedelta(minutes=15)
@@ -360,7 +385,7 @@ class MultiSourceNewsPoller:
         max_age_hours: float = DEFAULT_NEWS_MAX_AGE_HOURS,
         client: httpx.Client | None = None,
         proxy_url: str | None = None,
-        max_workers: int = 6,
+        max_workers: int = 8,
     ) -> None:
         self._store = store
         self._feeds: tuple[NewsFeedSpec, ...] = tuple(
@@ -472,6 +497,10 @@ class MultiSourceNewsPoller:
                     self._last_modified[name] = resp.headers["Last-Modified"]
                 if spec.kind == "moex_json":
                     clusters = self._parse_moex_json(name, resp.content)
+                elif spec.kind == "tbank_pulse_json":
+                    clusters = self._parse_tbank_pulse_json(name, resp.content)
+                elif spec.kind == "telegram_public":
+                    clusters = self._parse_telegram_public(name, resp.content)
                 else:
                     clusters = self._parse_feed(name, resp.content)
                 for cluster in clusters:
@@ -532,6 +561,153 @@ class MultiSourceNewsPoller:
                 clusters.append(cluster)
                 if len(clusters) >= 25:
                     break
+        return clusters
+
+    def _parse_tbank_pulse_json(
+        self,
+        source: str,
+        content: bytes,
+        *,
+        now: datetime | None = None,
+    ) -> list[NewsCluster]:
+        try:
+            payload = json.loads(content.decode("utf-8"))
+        except Exception:
+            return []
+        items = (payload.get("payload") or {}).get("items") or []
+        ref_now = now or datetime.now(tz=UTC)
+        clusters: list[NewsCluster] = []
+        for item in items[:30]:
+            if not isinstance(item, dict):
+                continue
+            content_obj = item.get("content") or {}
+            if not isinstance(content_obj, dict):
+                content_obj = {}
+            title = str(content_obj.get("title") or "").strip()
+            if not title:
+                raw_text = str(content_obj.get("text") or "").strip()
+                first_line = next((ln.strip() for ln in raw_text.splitlines() if ln.strip()), "")
+                title = first_line[:200]
+            if not title:
+                continue
+            summary = str(content_obj.get("announce") or content_obj.get("text") or "").strip()
+            inserted_raw = str(item.get("inserted") or "").strip()
+            if not inserted_raw:
+                continue
+            try:
+                iso = datetime.fromisoformat(inserted_raw.replace("Z", "+00:00"))
+                pub_dt = iso.replace(tzinfo=UTC) if iso.tzinfo is None else iso.astimezone(UTC)
+            except ValueError:
+                continue
+            if pub_dt > ref_now + _MAX_FUTURE_SKEW:
+                continue
+            if (ref_now - pub_dt).total_seconds() > self._max_age_hours * 3600.0:
+                continue
+            raw_instruments = item.get("instruments") or content_obj.get("instruments") or []
+            raw_tickers = [
+                str(ins.get("ticker") or "").strip()
+                for ins in raw_instruments
+                if isinstance(ins, dict) and str(ins.get("ticker") or "").strip()
+            ]
+            post_id = str(item.get("id") or "").strip()
+            url = (
+                f"https://www.tbank.ru/invest/social/profile/T_News/{post_id}/"
+                if post_id
+                else "https://www.tbank.ru/invest/social/profile/T_News/"
+            )
+            cluster = classify_news_item(
+                title=title,
+                summary=summary,
+                source=source,
+                url=url,
+                published_at=pub_dt,
+                extra_tickers=raw_tickers,
+            )
+            if cluster.category != NewsEventCategory.NOISE:
+                clusters.append(cluster)
+                if len(clusters) >= 25:
+                    break
+        return clusters
+
+    def _parse_telegram_public(
+        self,
+        source: str,
+        content: bytes,
+        *,
+        now: datetime | None = None,
+    ) -> list[NewsCluster]:
+        raw_html = content.decode("utf-8", errors="replace")
+        blocks = raw_html.split('<div class="tgme_widget_message_wrap')
+        if len(blocks) <= 1:
+            return []
+        ref_now = now or datetime.now(tz=UTC)
+        clusters: list[NewsCluster] = []
+        leading_glyphs = "⚡️❗️🔴🟢🔥‼️🚨📌📊•–—- \t"
+        watermark_prefixes = ("@", "👉", "🔗", "подпис", "читать")
+        for block in reversed(blocks[1:]):
+            post_m = re.search(r'data-post="([^"]+)"', block)
+            if not post_m:
+                continue
+            post_ref = post_m.group(1).strip()
+            time_m = re.search(r'<time[^>]+datetime="([^"]+)"', block)
+            if not time_m:
+                continue
+            pub_raw = time_m.group(1).strip()
+            try:
+                iso = datetime.fromisoformat(pub_raw.replace("Z", "+00:00"))
+                pub_dt = iso.replace(tzinfo=UTC) if iso.tzinfo is None else iso.astimezone(UTC)
+            except ValueError:
+                continue
+            if pub_dt > ref_now + _MAX_FUTURE_SKEW:
+                continue
+            if (ref_now - pub_dt).total_seconds() > self._max_age_hours * 3600.0:
+                continue
+            text_m = re.search(
+                r'<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>',
+                block,
+                flags=re.DOTALL,
+            )
+            if not text_m:
+                continue
+            msg_html = re.sub(r"<br\s*/?>", "\n", text_m.group(1), flags=re.IGNORECASE)
+            msg_text = html.unescape(re.sub(r"<[^>]+>", " ", msg_html))
+            cleaned_lines: list[str] = []
+            for raw_line in msg_text.splitlines():
+                ln = " ".join(raw_line.split()).strip()
+                if not ln:
+                    continue
+                if len(ln) < 60 and ln.lower().startswith(watermark_prefixes):
+                    continue
+                cleaned_lines.append(ln)
+            full_text = "\n".join(cleaned_lines).strip()
+            if len(full_text) < 20:
+                continue
+            first_line = cleaned_lines[0] if cleaned_lines else full_text
+            title = first_line.lstrip(leading_glyphs).strip()[:200]
+            if not title:
+                title = full_text.lstrip(leading_glyphs).strip()[:200]
+            rest = " ".join(cleaned_lines[1:]).strip()
+            summary = rest[:300]
+            url = f"https://t.me/{post_ref}"
+            cluster = classify_news_item(
+                title=title,
+                summary=summary,
+                source=source,
+                url=url,
+                published_at=pub_dt,
+            )
+            if cluster.category == NewsEventCategory.NOISE:
+                continue
+            if (
+                source != "TG_CBR"
+                and cluster.category == NewsEventCategory.GENERAL_MARKET
+                and not cluster.tickers
+                and cluster.impact_score < 45
+            ):
+                continue
+            clusters.append(cluster)
+            if len(clusters) >= 20:
+                break
         return clusters
 
     def _parse_feed(

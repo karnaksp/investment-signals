@@ -189,7 +189,7 @@ _CATEGORY_RULES: tuple[tuple[NewsEventCategory, int, tuple[str, ...]], ...] = (
     (NewsEventCategory.CRYPTO, 62, ("bitcoin", "btc", "ethereum", "eth", "биткоин", "эфириум", "криптовалют", "binance", "coinbase", "stablecoin", "crypto etf", "spot etf")),
     (NewsEventCategory.M_AND_A_SPO, 65, ("выкуп", "байбэк", "buyback", "spo", "ipo", "сделк", "сделок", "поглощен", "делистинг", "реорганизац", "санаци", "реструктуризац")),
     (NewsEventCategory.ACCIDENT_OUTAGE, 70, ("авари", "пожар", "остановк", "простой", "форс-мажор", "взрыв", "нпз")),
-    (NewsEventCategory.OPEC_ENERGY, 64, ("опек", "opec", "добыч нефт", "brent", "запасы нефти", "henry hub", "eia", "спг", "ормузск", "подрыве двух танкеров", "подрыве танкеров", "crude oil", "oil price", "wti", "strait of hormuz", "natural gas", "lng", "pipeline", "refinery", "oil output", "oil inventory")),
+    (NewsEventCategory.OPEC_ENERGY, 64, ("опек", "opec", "добыч нефт", "brent", "запасы нефти", "запасы газа", "природный газ", "природного газа", "henry hub", "eia", "спг", "ормузск", "подрыве двух танкеров", "подрыве танкеров", "crude oil", "oil price", "wti", "strait of hormuz", "natural gas", "lng", "pipeline", "refinery", "oil output", "oil inventory")),
     (NewsEventCategory.GLOBAL_METALS, 62, ("золот", "серебр", "платин", "паллади", "comex", "lme", "shfe", "фьючерс на металл", "gold price", "gold futures", "silver price", "silver futures", "platinum", "palladium", "copper", "aluminum", "aluminium", "nickel", "gallium", "bullion")),
 )
 
@@ -225,6 +225,9 @@ _NOISE_KEYWORDS: tuple[str, ...] = (
     "землетрясени", "магнитуд",
     # Non-market diplomacy commentary guard (Batch 193)
     "зрелой дипломатией",
+    # Russian Telegram ad / promo / service-post guards
+    "erid:", "#реклама", "на правах рекламы", "реклама.", "розыгрыш",
+    "live stream finished", "channel created", "подписывайтесь на наш",
 )
 
 _CBR_MARKET_ANCHORS: tuple[str, ...] = (
@@ -471,7 +474,7 @@ _OFF_MOEX_CRYPTO_PHRASES: tuple[str, ...] = (
 _OVERRIDDEN_BY_MACRO_POS: frozenset[str] = frozenset({"снижен", "запрет", "санкц", "дефолт"})
 _OVERRIDDEN_BY_MACRO_NEG: frozenset[str] = frozenset({"повыс", "вырос", "рост"})
 
-_OFFICIAL_SOURCES: tuple[str, ...] = ("цб", "cbr", "moex", "мосбирж", "e-disclosure", "интерфакс", "interfax", "тасс", "tass", "прайм", "1prime", "ведомости", "vedomosti")
+_OFFICIAL_SOURCES: tuple[str, ...] = ("цб", "cbr", "tg_cbr", "moex", "мосбирж", "e-disclosure", "интерфакс", "interfax", "тасс", "tass", "прайм", "1prime", "ведомости", "vedomosti", "tbank_pulse_news")
 
 _STOPWORDS = frozenset(
     {"в", "и", "на", "с", "по", "о", "за", "из", "к", "для", "от", "до", "при", "что", "как", "не", "а", "но", "или"}
@@ -777,6 +780,7 @@ def classify_news_item(
     source: str = "",
     url: str = "",
     published_at: datetime | None = None,
+    extra_tickers: Sequence[str] = (),
 ) -> NewsCluster:
     """Deterministically score, tag, and cluster a news item using 0 LLM tokens."""
     clean_title = " ".join(title.split()).strip()
@@ -863,6 +867,23 @@ def classify_news_item(
             stripped = stripped.replace(role_phrase, " ")
         if not re.search(direct_pat, stripped):
             tickers = tuple(t for t in tickers if t != ceo_ticker)
+
+    if extra_tickers:
+        merged_tickers: list[str] = list(tickers)
+        for raw_t in extra_tickers:
+            clean_t = str(raw_t or "").upper().strip()
+            if (
+                not clean_t
+                or len(clean_t) > 8
+                or not clean_t.isalnum()
+                or clean_t.startswith(("RU000", "SU26", "SU29"))
+            ):
+                continue
+            expanded = sorted(expand_news_ticker_tags(clean_t), key=lambda x: (len(x), x))
+            for tag in expanded:
+                if tag not in merged_tickers:
+                    merged_tickers.append(tag)
+        tickers = tuple(merged_tickers)
 
     if not tickers and any(p in combined for p in _OFF_MOEX_CRYPTO_PHRASES):
         category = NewsEventCategory.GENERAL_MARKET
@@ -979,7 +1000,21 @@ def reclassify_stored_cluster(cluster: NewsCluster) -> NewsCluster:
 
 
 TIER1_NEWS_SOURCES: frozenset[str] = frozenset(
-    {"cbr", "цб", "interfax", "prime", "tass", "moex", "e-disclosure", "rbc", "ria", "fed", "cnbc_energy"}
+    {
+        "cbr",
+        "цб",
+        "tg_cbr",
+        "interfax",
+        "prime",
+        "tass",
+        "moex",
+        "e-disclosure",
+        "rbc",
+        "ria",
+        "fed",
+        "cnbc_energy",
+        "tbank_pulse_news",
+    }
 )
 TIER2_NEWS_SOURCES: frozenset[str] = frozenset(
     {
@@ -998,6 +1033,20 @@ TIER2_NEWS_SOURCES: frozenset[str] = frozenset(
         "cointelegraph",
         "cryptoslate",
         "investing_crypto_ru",
+        "tg_markettwits",
+        "tg_cbrstocks",
+        "tg_headlinestraders",
+        "tg_ifmarketnews",
+        "tg_newsmartlab",
+        "tg_tinvest",
+        "tg_bcsexpress",
+        "tg_alfainvest",
+        "tg_sberinvest",
+        "tg_finamalert",
+        "tg_stocksi",
+        "tg_oilcapital",
+        "tg_decenter",
+        "tg_cryptohd",
     }
 )
 _DIGEST_REPRINT_MARKERS: tuple[str, ...] = (
