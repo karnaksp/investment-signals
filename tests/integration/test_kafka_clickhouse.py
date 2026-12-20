@@ -8,11 +8,14 @@ import uuid
 from datetime import UTC, datetime
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
 
 import pytest
 from kafka import KafkaProducer
 
+from tinvest_signal_engine.adapters.http_url_safety import (
+    build_http_request,
+    open_http_url,
+)
 from tinvest_signal_engine.serialization import kafka_json_serializer
 
 pytestmark = pytest.mark.integration
@@ -24,8 +27,8 @@ def _integration_enabled() -> bool:
 
 def _ch_http_get(base: str, sql: str, timeout: float = 30.0) -> str:
     url = f"{base.rstrip('/')}/?{urlencode({'query': sql})}"
-    req = Request(url, method="GET")
-    with urlopen(req, timeout=timeout) as resp:
+    req = build_http_request(url, method="GET")
+    with open_http_url(req, timeout=timeout) as resp:
         return resp.read().decode("utf-8").strip()
 
 

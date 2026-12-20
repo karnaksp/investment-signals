@@ -54,7 +54,11 @@ def test_http_url_safety_allows_http_https_and_blocks_other_schemes() -> None:
             validate_http_url(bad_url)
         with pytest.raises(ValueError, match="Unsupported URL scheme or missing host"):
             build_http_request(bad_url)
-        bad_req = Request(bad_url) if bad_url.startswith(("file:", "ftp:", "http:")) else None
+        bad_req = (
+            Request(bad_url)  # noqa: S310 - intentional negative test for rejected URL schemes
+            if bad_url.startswith(("file:", "ftp:", "http:"))
+            else None
+        )
         if bad_req is not None:
             with pytest.raises(ValueError, match="Unsupported URL scheme or missing host"):
                 open_http_url(bad_req, timeout=1.0, opener=fake_opener)
