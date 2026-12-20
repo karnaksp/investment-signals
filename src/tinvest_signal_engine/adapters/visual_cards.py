@@ -6909,8 +6909,10 @@ def render_recent_signals_png(
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(239, 246, 255, 255))
-    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=(29, 78, 216, 255))
+    s_pbg = (239, 246, 255, 255) if n_rows > 0 else _PILL_BG
+    s_pfg = (29, 78, 216, 255) if n_rows > 0 else _MUTED
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=s_pbg)
+    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=s_pfg)
     if updated_label:
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
@@ -6983,7 +6985,7 @@ def render_recent_signals_png(
     kw = (w - 80 - gap) // 2
     bal_sub = f"Всего в ленте: {n_rows} · инфо: {n_info}" if n_info > 0 else f"Всего в ленте: {n_rows}"
     kpis = (
-        ("Баланс направлений", f"{n_long} лонг / {n_short} шорт", bal_sub, (29, 78, 216, 255)),
+        ("Баланс направлений", f"{n_long} лонг / {n_short} шорт", bal_sub, (29, 78, 216, 255) if n_rows > 0 else _MUTED),
         ("Лучший исход в ленте", top_val, top_sub, top_col),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -7411,8 +7413,10 @@ def render_watchlist_board_png(
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(239, 246, 255, 255))
-    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=(29, 78, 216, 255))
+    w_pbg = (239, 246, 255, 255) if n_rows > 0 else _PILL_BG
+    w_pfg = (29, 78, 216, 255) if n_rows > 0 else _MUTED
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=w_pbg)
+    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=w_pfg)
     if updated_label:
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
@@ -7571,8 +7575,10 @@ def render_key_levels_png(
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(239, 246, 255, 255))
-    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=(29, 78, 216, 255))
+    l_pbg = (239, 246, 255, 255) if n_rows > 0 else _PILL_BG
+    l_pfg = (29, 78, 216, 255) if n_rows > 0 else _MUTED
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=l_pbg)
+    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=l_pfg)
     if updated_label:
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
@@ -7708,8 +7714,10 @@ def render_metals_board_png(
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(255, 251, 235, 255))
-    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=(180, 83, 9, 255))
+    m_pbg = (255, 251, 235, 255) if n_rows > 0 else _PILL_BG
+    m_pfg = (180, 83, 9, 255) if n_rows > 0 else _MUTED
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=m_pbg)
+    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=m_pfg)
     if updated_label:
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
@@ -8372,8 +8380,10 @@ def render_futures_curves_overview_png(
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(239, 246, 255, 255))
-    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=(29, 78, 216, 255))
+    c_pbg = (239, 246, 255, 255) if total_cnt > 0 else _PILL_BG
+    c_pfg = (29, 78, 216, 255) if total_cnt > 0 else _MUTED
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=c_pbg)
+    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=c_pfg)
     if updated_label:
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
@@ -8468,7 +8478,7 @@ def render_futures_curves_overview_png(
         regime_summary += f" / {n_flat} флэт"
     kpis = (
         ("Макс. кэри (годовых)", l_val, l_sub, l_col),
-        ("Режим кривых FORTS", regime_summary, "Нажмите на тикер ниже для графика кривой", (29, 78, 216, 255)),
+        ("Режим кривых FORTS", regime_summary, "Нажмите на тикер ниже для графика кривой", (29, 78, 216, 255) if total_cnt > 0 else _MUTED),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
