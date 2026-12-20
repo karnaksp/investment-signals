@@ -4947,13 +4947,17 @@ def render_atr_plan_png(
 
     draw.text(
         (40, 86),
-        f"Цена: {_fmt_p(last_p)} · Множитель {mult:g}× ATR · {src_note}",
+        _clamp_text(draw, f"Цена: {_fmt_p(last_p)} · Множитель {mult:g}× ATR · {src_note}", f_sub, w - 80),
         font=f_sub,
         fill=_MUTED,
     )
 
     col_w, gap = 490, 20
     top_y0, top_y1 = 130, 542
+    has_stop = stop_pct >= 0.005
+    stop_red = (*_RED_DARK, 255) if has_stop else _MUTED
+    t1_grn = (*_GREEN_DARK, 255) if has_stop else _MUTED
+    t2_grn = (4, 120, 87, 255) if has_stop else _MUTED
     plans = [
         (
             40,
@@ -4963,9 +4967,9 @@ def render_atr_plan_png(
             (*_GREEN_DARK, 255),
             [
                 ("Вход (текущая)", last_p, "0.00%", (29, 78, 216, 255)),
-                ("Стоп-лосс (-1R)", float(plan.long_stop), f"-{stop_pct:.2f}%", (*_RED_DARK, 255)),
-                ("Цель 1 (+2R)", float(plan.long_t1_2r), f"+{2.0 * stop_pct:.2f}%", (*_GREEN_DARK, 255)),
-                ("Цель 2 (+3R)", float(plan.long_t2_3r), f"+{3.0 * stop_pct:.2f}%", (4, 120, 87, 255)),
+                ("Стоп-лосс (-1R)", float(plan.long_stop), _fmt_pct_2(-stop_pct), stop_red),
+                ("Цель 1 (+2R)", float(plan.long_t1_2r), _fmt_pct_2(2.0 * stop_pct), t1_grn),
+                ("Цель 2 (+3R)", float(plan.long_t2_3r), _fmt_pct_2(3.0 * stop_pct), t2_grn),
             ],
         ),
         (
@@ -4976,9 +4980,9 @@ def render_atr_plan_png(
             (*_RED_DARK, 255),
             [
                 ("Вход (текущая)", last_p, "0.00%", (29, 78, 216, 255)),
-                ("Стоп-лосс (-1R)", float(plan.short_stop), f"+{stop_pct:.2f}%", (*_RED_DARK, 255)),
-                ("Цель 1 (+2R)", float(plan.short_t1_2r), f"-{2.0 * stop_pct:.2f}%", (*_GREEN_DARK, 255)),
-                ("Цель 2 (+3R)", float(plan.short_t2_3r), f"-{3.0 * stop_pct:.2f}%", (4, 120, 87, 255)),
+                ("Стоп-лосс (-1R)", float(plan.short_stop), _fmt_pct_2(stop_pct), stop_red),
+                ("Цель 1 (+2R)", float(plan.short_t1_2r), _fmt_pct_2(-2.0 * stop_pct), t1_grn),
+                ("Цель 2 (+3R)", float(plan.short_t2_3r), _fmt_pct_2(-3.0 * stop_pct), t2_grn),
             ],
         ),
     ]
@@ -5029,8 +5033,13 @@ def render_atr_plan_png(
     ky0, ky1 = 564, 678
     kw = (w - 80 - gap) // 2
     kpis = (
-        ("ATR и волатильность", f"{_fmt_p(atr_abs)} ({atr_pct:.2f}%)", vol_ru, _INK),
-        (f"Дистанция стопа ({mult:g}×)", f"{_fmt_p(stop_abs)} ({stop_pct:.2f}%)", "Соотношение риск / прибыль: 1:2 и 1:3", (29, 78, 216, 255)),
+        ("ATR и волатильность", f"{_fmt_p(atr_abs)} ({atr_pct:.2f}%)", vol_ru, _INK if atr_abs > 0 else _MUTED),
+        (
+            f"Дистанция стопа ({mult:g}×)",
+            f"{_fmt_p(stop_abs)} ({stop_pct:.2f}%)",
+            "Соотношение риск / прибыль: 1:2 и 1:3",
+            (29, 78, 216, 255) if stop_abs > 0 else _MUTED,
+        ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
@@ -5093,7 +5102,6 @@ def render_rr_card_png(
     f_kpi_sub = _load_font(15)
 
     title_txt = f"Риск / Прибыль · {label}" if label else "Расчёт Риск / Прибыль (R:R)"
-    draw.text((40, 32), title_txt, font=f_title, fill=_INK)
     badge_txt = "ЛОНГ" if is_long else "ШОРТ"
     b_bg = (236, 253, 245, 255) if is_long else (254, 242, 242, 255)
     b_fg = (*_GREEN_DARK, 255) if is_long else (*_RED_DARK, 255)
@@ -5102,20 +5110,28 @@ def render_rr_card_png(
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=b_bg)
     draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=b_fg)
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, title_txt, f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
-    stop_sign = "-" if is_long else "+"
-    tgt_sign = "+" if is_long else "-"
+    stop_delta_s = _fmt_pct_2(-risk_pct if is_long else risk_pct)
+    tgt_delta_s = _fmt_pct_2(reward_pct if is_long else -reward_pct)
     sub_txt = (
-        f"Вход {_fmt_p(entry)} · Стоп {_fmt_p(stop)} ({stop_sign}{risk_pct:.2f}%) · "
-        f"Цель {_fmt_p(target)} ({tgt_sign}{reward_pct:.2f}%)"
+        f"Вход {_fmt_p(entry)} · Стоп {_fmt_p(stop)} ({stop_delta_s}) · "
+        f"Цель {_fmt_p(target)} ({tgt_delta_s})"
     )
     draw.text((40, 86), _clamp_text(draw, sub_txt, f_sub, 1000.0), font=f_sub, fill=_MUTED)
 
     # Top card: proportional Risk vs Reward bar
     _draw_shadow_card(img, (40, 130, 1040, 276), radius=24)
     d = ImageDraw.Draw(img)
-    d.text((76, 152), "Пропорция сделки", font=f_sec, fill=_INK)
-    q_short = quality.split("(", maxsplit=1)[0].strip()
+    sec_title = "Пропорция сделки"
+    d.text((76, 152), sec_title, font=f_sec, fill=_INK)
+    max_q_w = max(120.0, 1004 - 76 - d.textlength(sec_title, font=f_sec) - 36)
+    q_short = _clamp_text(d, quality.split("(", maxsplit=1)[0].strip(), f_pill, max_q_w)
     q_col = (*_GREEN_DARK, 255) if rr_ratio >= 2.0 else ((29, 78, 216, 255) if rr_ratio >= 1.5 else (*_RED_DARK, 255))
     q_bg = (236, 253, 245, 255) if rr_ratio >= 2.0 else ((239, 246, 255, 255) if rr_ratio >= 1.5 else (254, 242, 242, 255))
     qw = int(d.textlength(q_short, font=f_pill)) + 22
@@ -5131,7 +5147,7 @@ def render_rr_card_png(
     d.rounded_rectangle([x_entry + 3, by0, bx1, by1], radius=9, fill=(167, 243, 208, 255))
     d.line([(x_entry, by0 - 6), (x_entry, by1 + 6)], fill=(37, 99, 235, 255), width=4)
 
-    r_lbl = f"-1R Риск (-{risk_pct:.2f}%)"
+    r_lbl = f"-1R Риск ({_fmt_pct_2(-risk_pct)})"
     rw_l = d.textlength(r_lbl, font=f_bar)
     if rw_l < (x_entry - bx0 - 12):
         d.text(((bx0 + x_entry - rw_l) / 2, by0 + 10), r_lbl, font=f_bar, fill=(*_RED_DARK, 255))
@@ -5140,7 +5156,7 @@ def render_rr_card_png(
         rws = d.textlength(r_short, font=f_bar)
         d.text(((bx0 + x_entry - rws) / 2, by0 + 10), r_short, font=f_bar, fill=(*_RED_DARK, 255))
 
-    p_lbl = f"+{rr_ratio:.2f}R Цель (+{reward_pct:.2f}%)"
+    p_lbl = f"+{rr_ratio:.2f}R Цель ({_fmt_pct_2(reward_pct)})"
     pw_l = d.textlength(p_lbl, font=f_bar)
     if pw_l < (bx1 - x_entry - 12):
         d.text(((x_entry + bx1 - pw_l) / 2, by0 + 10), p_lbl, font=f_bar, fill=(6, 95, 70, 255))
@@ -5260,13 +5276,18 @@ def render_bond_yield_png(
     f_kpi_val = _load_font(27, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 32), "Доходность облигации / ОФЗ", font=f_title, fill=_INK)
     badge_txt = updated_label or "MOEX ОФЗ"
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
     draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, "Доходность облигации / ОФЗ", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
     clean_s = f"{float(res.clean_price_rub):,.0f}".replace(",", " ")
     sub_txt = (
@@ -5403,7 +5424,6 @@ def render_ru_tax_png(
     f_kpi_val = _load_font(26, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 32), "Расчёт НДФЛ инвестора РФ", font=f_title, fill=_INK)
     badge_txt = f"Эфф. {eff_r:.2f}%"
     if gross <= 0:
         b_bg, b_fg = _PILL_BG, _MUTED
@@ -5416,10 +5436,21 @@ def render_ru_tax_png(
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=b_bg)
     draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=b_fg)
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, "Расчёт НДФЛ инвестора РФ", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
     draw.text(
         (40, 86),
-        f"Прибыль {_fmt_r(gross)} · Прогрессивная шкала 13% / 15% (порог 2,4 млн ₽)",
+        _clamp_text(
+            draw,
+            f"Прибыль {_fmt_r(gross)} · Прогрессивная шкала 13% / 15% (порог 2,4 млн ₽)",
+            f_sub,
+            w - 80,
+        ),
         font=f_sub,
         fill=_MUTED,
     )
@@ -5565,12 +5596,13 @@ def render_compound_growth_png(
     f_kpi_val = _load_font(26, bold=True)
     f_kpi_sub = _load_font(15)
 
-    badge_txt = f"+{total_ret:.1f}%"
+    badge_txt = _fmt_pct_1(total_ret)
+    b_bg, b_fg = _sign_pill(total_ret, eps=0.05)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=(236, 253, 245, 255))
-    draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=(*_GREEN_DARK, 255))
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=b_bg)
+    draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=b_fg)
     draw.text(
         (40, 32),
         _clamp_text(draw, "Сложный процент капитала", f_title, max(200.0, px0 - 40 - 18)),
@@ -5580,7 +5612,12 @@ def render_compound_growth_png(
 
     draw.text(
         (40, 86),
-        f"Старт {_fmt_r(start_rub)} · {m_pct:g}% в месяц · Горизонт {months} мес.",
+        _clamp_text(
+            draw,
+            f"Старт {_fmt_r(start_rub)} · {m_pct:g}% в месяц · Горизонт {months} мес.",
+            f_sub,
+            w - 80,
+        ),
         font=f_sub,
         fill=_MUTED,
     )
