@@ -26,8 +26,8 @@ from tinvest_signal_engine.domain.trader_profile import TraderProfile
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_VAULT_KEY_FILE = "/var/lib/investment-signals-pro/config/.tinvest-vault.key"
-DEFAULT_CONFIG_DIR = "/var/lib/investment-signals-pro/config"
+DEFAULT_VAULT_KEY_FILE = "/var/lib/investment-signals-pro/runtime-health/.tinvest-vault.key"
+DEFAULT_CONFIG_DIR = "/var/lib/investment-signals-pro/runtime-health/tinvest-brokers"
 KEY_BROKER_USERS = "tinvest:broker:users:v1"
 KEY_FIGI_MAP = "tinvest:figi:map"
 _FIGI_TTL_SECONDS = 7 * 86_400

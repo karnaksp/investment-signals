@@ -2220,6 +2220,7 @@ def run_telegram_listener(
                         _cmd_arg = _parts_cmd[1].strip() if len(_parts_cmd) > 1 else ""
                         _pdf_candidates = (
                             os.getenv("TINVEST_GUIDE_PDF_PATH") or "",
+                            str(Path(__file__).resolve().parents[1] / "assets" / "tinvest_portfolio_setup_guide.pdf"),
                             "/opt/investment-signals-pro/live-code/signal-engine/output/pdf/tinvest_portfolio_setup_guide.pdf",
                             "output/pdf/tinvest_portfolio_setup_guide.pdf",
                         )
