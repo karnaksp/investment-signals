@@ -5,10 +5,12 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 import subprocess
-
-import pytest
+from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
+
+if TYPE_CHECKING:
+    import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 

@@ -6,14 +6,16 @@ from pathlib import Path
 import subprocess
 import tempfile
 from types import SimpleNamespace
-
-import pytest
+from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.adapters.visual_cards import (
     _fmt_price_delta,
     render_ticker_snapshot_png,
 )
 from tinvest_signal_engine.config import RuntimeSettings
+
+if TYPE_CHECKING:
+    import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 

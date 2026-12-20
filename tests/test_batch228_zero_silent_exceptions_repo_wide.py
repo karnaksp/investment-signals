@@ -5,13 +5,15 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 import subprocess
-
-import pytest
+from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.trade_journal import (
     ClosedTrade,
     detect_anti_tilt_warning,
 )
+
+if TYPE_CHECKING:
+    import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 

@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import subprocess
-
-import pytest
+from typing import TYPE_CHECKING
 
 from tinvest_signal_engine import runtime_info
 from tinvest_signal_engine.adapters.visual_cards import render_volatility_card_png
@@ -14,6 +13,9 @@ from tinvest_signal_engine.domain.volatility_scanner import (
     RangeItem,
     VolatilityScanSnapshot,
 )
+
+if TYPE_CHECKING:
+    import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 

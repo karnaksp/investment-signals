@@ -282,6 +282,7 @@ def test_channel_performance_zero_safe_pct_and_readonly_fallback(tmp_path: Path)
 
     class _FakeStore:
         _connection = object()
+        connection = _connection
 
         def close(self) -> None:
             pass
