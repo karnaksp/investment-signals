@@ -19,7 +19,7 @@ from tinvest_signal_engine.application.signal_llm import (
 
 logger = logging.getLogger(__name__)
 
-_GLOBAL_LLM_SERVICE: SignalLlmEnrichmentUseCase | None = None
+_LLM_STATE: dict[str, SignalLlmEnrichmentUseCase | None] = {"service": None}
 
 
 def create_llm_enrichment_service(
@@ -123,13 +123,11 @@ def create_llm_enrichment_service(
 
 def get_global_llm_service() -> SignalLlmEnrichmentUseCase | None:
     """Return the globally configured LLM service, if any."""
-    global _GLOBAL_LLM_SERVICE
-    if _GLOBAL_LLM_SERVICE is None:
-        _GLOBAL_LLM_SERVICE = create_llm_enrichment_service()
-    return _GLOBAL_LLM_SERVICE
+    if _LLM_STATE["service"] is None:
+        _LLM_STATE["service"] = create_llm_enrichment_service()
+    return _LLM_STATE["service"]
 
 
 def set_global_llm_service(service: SignalLlmEnrichmentUseCase | None) -> None:
     """Explicitly set or reset the global LLM enrichment service."""
-    global _GLOBAL_LLM_SERVICE
-    _GLOBAL_LLM_SERVICE = service
+    _LLM_STATE["service"] = service

@@ -2705,7 +2705,8 @@ def render_fx_contour_png(
     if snap.eu_eurrub is not None:
         pills.append(f"EUR/RUB ({snap.eu_contract or 'Eu'}): {snap.eu_eurrub:.2f} ₽")
     if snap.global_gold_usd_oz is not None:
-        pills.append(f"COMEX Gold: ${snap.global_gold_usd_oz:,.1f}")
+        gold_fmt = f"{snap.global_gold_usd_oz:,.1f}".replace(",", " ")
+        pills.append(f"COMEX Gold: ${gold_fmt}")
 
     if not anchors:
         empty_msg = "Якоря валютного паритета обновляются"
