@@ -451,9 +451,14 @@ def check_price_alerts_once(rc: Any) -> int:
         build_chart_action_keyboard,
     )
 
-    store = RedisPriceAlertStore(rc)
-    alerts = store.load()
-    if not alerts:
+    root_store = RedisPriceAlertStore(rc)
+    scoped_alerts: list[tuple[RedisPriceAlertStore, tuple[Any, ...]]] = []
+    for scope_uid in root_store.list_user_scopes():
+        store = RedisPriceAlertStore(rc, user_id=scope_uid)
+        alerts = store.load()
+        if alerts:
+            scoped_alerts.append((store, alerts))
+    if not scoped_alerts:
         return 0
     prices = _load_json_dict(rc, KEY_MOEX_PRICES)
     levels = _load_json_dict(rc, KEY_MOEX_LEVELS)
@@ -463,44 +468,45 @@ def check_price_alerts_once(rc: Any) -> int:
     if not token:
         return 0
 
-    remaining = []
     sent = 0
     client = telegram_http_client()
     try:
-        for alert in alerts:
-            hit, last_px, ref_lvl = evaluate_alert_trigger(
-                alert, moex_prices=prices, moex_levels=levels
-            )
-            if not hit or last_px is None:
-                remaining.append(alert)
-                continue
-            payload: dict[str, Any] = {
-                "chat_id": alert.chat_id,
-                "text": format_triggered_alert_html(alert, current_price=last_px, ref_level=ref_lvl),
-                "parse_mode": "HTML",
-                "disable_web_page_preview": True,
-            }
-            if alert.thread_id is not None:
-                payload["message_thread_id"] = alert.thread_id
-            kb = build_chart_action_keyboard(alert.ticker)
-            if kb is not None:
-                payload["reply_markup"] = kb
-            try:
-                resp = client.post(
-                    f"https://api.telegram.org/bot{token}/sendMessage",
-                    json=payload,
+        for store, alerts in scoped_alerts:
+            remaining = []
+            for alert in alerts:
+                hit, last_px, ref_lvl = evaluate_alert_trigger(
+                    alert, moex_prices=prices, moex_levels=levels
                 )
-                if resp.status_code == 200:
-                    sent += 1
-                else:
+                if not hit or last_px is None:
                     remaining.append(alert)
-            except Exception as exc:
-                logger.debug("Price alert send failed: %s", exc)
-                remaining.append(alert)
+                    continue
+                payload: dict[str, Any] = {
+                    "chat_id": alert.chat_id,
+                    "text": format_triggered_alert_html(alert, current_price=last_px, ref_level=ref_lvl),
+                    "parse_mode": "HTML",
+                    "disable_web_page_preview": True,
+                }
+                if alert.thread_id is not None:
+                    payload["message_thread_id"] = alert.thread_id
+                kb = build_chart_action_keyboard(alert.ticker)
+                if kb is not None:
+                    payload["reply_markup"] = kb
+                try:
+                    resp = client.post(
+                        f"https://api.telegram.org/bot{token}/sendMessage",
+                        json=payload,
+                    )
+                    if resp.status_code == 200:
+                        sent += 1
+                    else:
+                        remaining.append(alert)
+                except Exception as exc:
+                    logger.debug("Price alert send failed: %s", exc)
+                    remaining.append(alert)
+            if len(remaining) != len(alerts):
+                store.save(tuple(remaining))
     finally:
         client.close()
-    if len(remaining) != len(alerts):
-        store.save(tuple(remaining))
     return sent
 
 

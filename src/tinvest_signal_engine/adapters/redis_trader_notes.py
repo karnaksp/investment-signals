@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from tinvest_signal_engine.adapters.user_scope import resolve_effective_user_id
 from tinvest_signal_engine.domain.trader_notes import MAX_NOTES, TraderNote
 
 
@@ -13,11 +14,17 @@ class RedisTraderNotesStore:
         self,
         redis_client: Any,
         *,
-        key: str = "trader:notes:v1",
+        user_id: int | str | None = None,
+        key: str | None = None,
         ttl_seconds: int = 90 * 86400,
     ) -> None:
         self._rc = redis_client
-        self._key = key
+        self._uid = resolve_effective_user_id(user_id)
+        self._key = (
+            key
+            if key is not None
+            else (f"trader:notes:u:{self._uid}:v1" if self._uid else "trader:notes:v1")
+        )
         self._ttl = ttl_seconds
 
     def load(self) -> tuple[TraderNote, ...]:

@@ -818,13 +818,26 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
     return "Неизвестная команда."
 
 
-def _append_desk_live_context(base_text: str | None) -> str | None:
-    """Append live MOEX regime and trader portfolio context from Redis (0 DB queries)."""
+def _append_desk_live_context(
+    base_text: str | None,
+    *,
+    user_id: int | str | None = None,
+) -> str | None:
+    """Append live MOEX regime and this specific user's portfolio/alerts/notes/journal from Redis."""
     try:
         import json as _json
 
         from tinvest_signal_engine.adapters.redis_market_regime import (
             RedisMarketRegimeStore,
+        )
+        from tinvest_signal_engine.adapters.redis_price_alerts import (
+            RedisPriceAlertStore,
+        )
+        from tinvest_signal_engine.adapters.redis_trade_journal import (
+            RedisTradeJournalStore,
+        )
+        from tinvest_signal_engine.adapters.redis_trader_notes import (
+            RedisTraderNotesStore,
         )
         from tinvest_signal_engine.adapters.redis_trader_profile import (
             RedisTraderProfileStore,
@@ -842,11 +855,38 @@ def _append_desk_live_context(base_text: str | None) -> str | None:
                 if _raw_p
                 else {}
             )
-            _prof = RedisTraderProfileStore(_rc).load()
+            _prof = RedisTraderProfileStore(_rc, user_id=user_id).load()
+            _alerts = RedisPriceAlertStore(_rc, user_id=user_id).load()
+            _notes = RedisTraderNotesStore(_rc, user_id=user_id).load()
+            _journal = RedisTradeJournalStore(_rc, user_id=user_id).load()
+
             _port_ctx = format_portfolio_context_for_copilot(_prof, moex_prices=_prices)
             _reg = RedisMarketRegimeStore(_rc).load_regime()
             _reg_ctx = f"Режим MOEX: {_reg.compact_badge_ru}" if _reg else ""
-            _extra = "\n".join(x for x in (_reg_ctx, _port_ctx) if x)
+            _parts: list[str] = [x for x in (_reg_ctx, _port_ctx) if x]
+
+            if _alerts:
+                _a_txt = "; ".join(
+                    f"{a.ticker} {a.condition}"
+                    + (f" {a.target_price:g}" if a.target_price is not None else "")
+                    for a in _alerts[:5]
+                )
+                _parts.append(f"Активные алерты пользователя: {_a_txt}")
+            if _notes:
+                _n_txt = "; ".join(n.text[:60] for n in _notes[:3])
+                _parts.append(f"Заметки пользователя: {_n_txt}")
+            if _journal:
+                _wins = sum(1 for t in _journal if float(t.pnl_pct or 0.0) > 0)
+                _parts.append(
+                    f"Дневник сделок пользователя: {len(_journal)} закрытых сделок (в плюс {_wins})"
+                )
+            if not _port_ctx and not _alerts and not _notes and not _journal:
+                _parts.append(
+                    "Личный портфель, избранное, алерты, заметки и дневник пользователя пока пусты "
+                    "(можно добавить через /pos, /watch, /alert, /note)."
+                )
+
+            _extra = "\n".join(_parts)
             if _extra:
                 return f"{base_text}\n\n{_extra}".strip() if base_text else _extra
     except Exception as exc:
@@ -1837,7 +1877,7 @@ def _handle_callback_query(
                 reply_meta_command="sig:ask",
                 reply_meta_ticker=ticker,
                 reply_rich_context=raw_msg_ctx,
-                desk_context=_append_desk_live_context(None),
+                desk_context=_append_desk_live_context(None, user_id=user.get("id")),
             )
             copilot_resp, market_ctx = use_case.answer_query(desk_query)
             out_html = format_trader_response_html(
@@ -1909,6 +1949,10 @@ def run_telegram_listener(
     from tinvest_signal_engine.adapters.telegram_command_routing import (
         accepts_command_topic,
         command_text_for_bot,
+    )
+    from tinvest_signal_engine.adapters.user_scope import (
+        active_user_scope,
+        set_active_user_id,
     )
     from tinvest_signal_engine.domain.telegram_callbacks import (
         build_compass_nav_keyboard,
@@ -2011,13 +2055,18 @@ def run_telegram_listener(
                 updates = data.get("result", [])
                 for upd in updates:
                     set_reply_memory_context()
+                    set_active_user_id(None)
                     upd_id = upd.get("update_id", 0)
                     offset = max(offset, upd_id + 1)
 
                     cb_query = upd.get("callback_query")
                     if cb_query:
                         cb_data_raw = str(cb_query.get("data") or "")
-                        with reply_memory_context(command=f"cb:{cb_data_raw.split(':', 2)[0]}" if cb_data_raw else "cb"):
+                        cb_uid = (cb_query.get("from") or {}).get("id")
+                        with (
+                            active_user_scope(cb_uid),
+                            reply_memory_context(command=f"cb:{cb_data_raw.split(':', 2)[0]}" if cb_data_raw else "cb"),
+                        ):
                             _handle_callback_query(
                                 client=client,
                                 token=token,
@@ -2062,6 +2111,7 @@ def run_telegram_listener(
                     text = routed_text
                     user = message.get("from", {})
                     user_name = user.get("username") or user.get("first_name") or "Трейдер"
+                    set_active_user_id(user.get("id"))
 
                     # Determine if message is addressed to the bot
                     from tinvest_signal_engine.domain.telegram_commands import (
@@ -3744,7 +3794,7 @@ def run_telegram_listener(
                             continue
 
                     # Keep portfolio & live regime separate; use case gates it by intent
-                    desk_live_context = _append_desk_live_context(None)
+                    desk_live_context = _append_desk_live_context(None, user_id=user.get("id"))
 
                     logger.info(
                         "Processing copilot query from %s (uid=%s): '%s' (history: %d msgs, reply_cmd=%s)",
@@ -3822,6 +3872,7 @@ def run_telegram_listener(
                     )
                     time.sleep(2.0)
     finally:
+        set_active_user_id(None)
         set_outgoing_message_observer(None)
         client.close()
         logger.info("Telegram listener stopped")
