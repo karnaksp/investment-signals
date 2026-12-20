@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import re
+import ssl
 from datetime import UTC, date, datetime, time
 from hashlib import sha256
 from html.parser import HTMLParser
@@ -152,6 +153,7 @@ class MoexRublePositionSource:
         self._client = client or httpx.Client(
             timeout=httpx.Timeout(20.0, connect=10.0),
             follow_redirects=True,
+            verify=ssl.create_default_context(),
             headers={"User-Agent": "investment-signals-daily-report/1.0"},
         )
 
