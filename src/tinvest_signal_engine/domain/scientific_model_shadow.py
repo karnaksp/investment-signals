@@ -8,28 +8,28 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
-from enum import Enum
+from enum import StrEnum
 from math import isfinite
 
 
-class ShadowStudyKind(str, Enum):
+class ShadowStudyKind(StrEnum):
     HYPOTHESIS = "hypothesis"
     COMBINATION = "combination"
 
 
-class ShadowModelKind(str, Enum):
+class ShadowModelKind(StrEnum):
     SCIENTIFIC_RULE = "scientific_rule"
     BASE_RATE = "base_rate"
     LOGISTIC_REGRESSION = "logistic_regression"
     GRADIENT_BOOSTING = "gradient_boosting"
 
 
-class ShadowResultState(str, Enum):
+class ShadowResultState(StrEnum):
     READY = "ready"
     BLOCKED_BY_DATA = "blocked_by_data"
 
 
-class ShadowSelectionState(str, Enum):
+class ShadowSelectionState(StrEnum):
     SELECTED = "selected"
     ABSTAIN = "abstain"
 

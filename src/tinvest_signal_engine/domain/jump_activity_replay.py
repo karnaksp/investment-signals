@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from enum import Enum
+from enum import StrEnum
 from math import isfinite
 
 
-class JumpHypothesis(str, Enum):
+class JumpHypothesis(StrEnum):
     LOW_ACTIVITY_REVERSAL = "H3"
     HIGH_ACTIVITY_CONTINUATION = "H4"
 

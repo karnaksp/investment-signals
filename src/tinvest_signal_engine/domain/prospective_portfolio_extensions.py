@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
-from enum import Enum
+from enum import StrEnum
 from hashlib import sha256
 import json
 from math import isfinite
 
 
-class R2ExtensionHypothesis(str, Enum):
+class R2ExtensionHypothesis(StrEnum):
     OPENING_GAP_REVERSION = "H10"
     MARKET_RESIDUAL_REVERSION = "H11"
 
@@ -19,13 +19,13 @@ class R2ExtensionHypothesis(str, Enum):
         return "1.0.0"
 
 
-class R2Decision(str, Enum):
+class R2Decision(StrEnum):
     MATCHED = "matched"
     NOT_MATCHED = "not_matched"
     ABSTAIN = "abstain"
 
 
-class R2Reason(str, Enum):
+class R2Reason(StrEnum):
     CONDITIONS_MATCHED = "conditions_matched"
     CONDITIONS_NOT_MET = "conditions_not_met"
     MISSING_PREVIOUS_CLOSE = "missing_previous_close"

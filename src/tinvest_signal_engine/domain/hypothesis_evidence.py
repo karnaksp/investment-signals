@@ -10,19 +10,19 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime
-from enum import Enum
+from enum import StrEnum
 from math import comb, sqrt
 from random import Random
 from collections.abc import Mapping, Sequence
 
 
-class DatasetPartition(str, Enum):
+class DatasetPartition(StrEnum):
     TRAIN = "train"
     VALIDATION = "validation"
     HOLDOUT = "holdout"
 
 
-class EvidenceDecision(str, Enum):
+class EvidenceDecision(StrEnum):
     PASSED = "passed"
     REJECTED = "rejected"
     INCONCLUSIVE = "inconclusive"

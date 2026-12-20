@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, UTC
-from enum import Enum
+from enum import StrEnum
 import hashlib
 import re
 from collections.abc import Sequence
@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from tinvest_signal_engine.domain.signal_llm import LlmAnalysisResult, LlmSignalContext
 
 
-class NewsEventCategory(str, Enum):
+class NewsEventCategory(StrEnum):
     DIVIDENDS = "DIVIDENDS"
     EARNINGS_RSBU_IFRS = "EARNINGS_RSBU_IFRS"
     SANCTIONS_GEO = "SANCTIONS_GEO"

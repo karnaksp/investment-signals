@@ -9,24 +9,24 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from enum import Enum
+from enum import StrEnum
 from math import isfinite
 
 
-class PortfolioAction(str, Enum):
+class PortfolioAction(StrEnum):
     UP = "up"
     DOWN = "down"
     RISK = "risk"
     ABSTAIN = "abstain"
 
 
-class PortfolioSelectorModel(str, Enum):
+class PortfolioSelectorModel(StrEnum):
     FIXED_RULE = "fixed_rule"
     BAYESIAN_FREQUENCY = "bayesian_frequency"
     REGULARIZED_LOGISTIC = "regularized_logistic"
 
 
-class PortfolioSelectorState(str, Enum):
+class PortfolioSelectorState(StrEnum):
     READY = "ready"
     BLOCKED_BY_DATA = "blocked_by_data"
     NO_STABLE_IMPROVEMENT = "no_stable_improvement"

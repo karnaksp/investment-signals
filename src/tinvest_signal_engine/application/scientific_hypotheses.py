@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from typing import Protocol
 
 from tinvest_signal_engine.domain.scientific_hypotheses import (
@@ -23,7 +23,7 @@ class AppliedHypothesisCatalogPort(Protocol):
     def latest_version(self, hypothesis_id: str) -> ScientificHypothesis | None: ...
 
 
-class AdmissionFailure(str, Enum):
+class AdmissionFailure(StrEnum):
     INVALID_VERSION = "invalid_version"
     MISSING_SOURCE_IDS = "missing_source_ids"
     SOURCE_NOT_FOUND = "source_not_found"

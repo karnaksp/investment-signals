@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
-from enum import Enum
+from enum import StrEnum
 from hashlib import sha256
 import json
 from math import isfinite
@@ -31,13 +31,13 @@ from tinvest_signal_engine.domain.scientific_hypothesis_combinations import (
 )
 
 
-class CausalSelectiveDecision(str, Enum):
+class CausalSelectiveDecision(StrEnum):
     EXPECTED_UP = "expected_up"
     EXPECTED_DOWN = "expected_down"
     ABSTAIN = "abstain"
 
 
-class CausalSelectiveReason(str, Enum):
+class CausalSelectiveReason(StrEnum):
     ELIGIBLE_C5_AGREEMENT = "eligible_c5_agreement"
     C5_MISSING = "c5_missing"
     C5_NOT_MATCHED = "c5_not_matched"

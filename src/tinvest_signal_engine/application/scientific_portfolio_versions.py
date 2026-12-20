@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from hashlib import sha256
 import json
 from collections.abc import Iterable
@@ -14,7 +14,7 @@ from tinvest_signal_engine.application.hypothesis_portfolio_runner import (
 )
 
 
-class ScientificPortfolioVersion(str, Enum):
+class ScientificPortfolioVersion(StrEnum):
     SEALED_ELEVEN_V1 = "sealed-eleven-v1"
     EXTENDED_H10_H11_V1 = "sealed-eleven-plus-r2-h10-h11-v1"
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from enum import Enum
+from enum import StrEnum
 from hashlib import sha256
 import json
 import math
@@ -24,12 +24,12 @@ from tinvest_signal_engine.domain.scientific_candle_models import (
 )
 
 
-class ProspectiveSourceKind(str, Enum):
+class ProspectiveSourceKind(StrEnum):
     STREAM = "stream"
     HISTORICAL_BACKFILL = "historical_backfill"
 
 
-class PersistenceDisposition(str, Enum):
+class PersistenceDisposition(StrEnum):
     INSERTED = "inserted"
     REPLAYED = "replayed"
 

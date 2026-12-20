@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum
+from enum import Enum, StrEnum
 from math import isfinite
 from collections.abc import Iterable
 
@@ -23,7 +23,7 @@ class RetracementDirection(int, Enum):
     RETURN_UP = 1
 
 
-class TradeExitReason(str, Enum):
+class TradeExitReason(StrEnum):
     TARGET = "target"
     INITIAL_STOP = "initial_stop"
     BREAK_EVEN = "break_even"

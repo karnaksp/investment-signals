@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
 from hashlib import sha256
 from collections.abc import Iterable
 
 from tinvest_signal_engine.domain.trading_phases import TradingPhase
 
 
-class HypothesisId(str, Enum):
+class HypothesisId(StrEnum):
     H1 = "H1"
     H2 = "H2"
     H3 = "H3"
@@ -21,7 +21,7 @@ class HypothesisId(str, Enum):
     H7 = "H7"
 
 
-class FeatureName(str, Enum):
+class FeatureName(StrEnum):
     PREVIOUS_CLOSE = "previous_close"
     EVENT_PRICE = "event_price"
     MORNING_DEVIATION_Z = "morning_deviation_z"
@@ -39,7 +39,7 @@ class FeatureName(str, Enum):
     PHASE_HISTORY_DAYS = "phase_history_days"
 
 
-class ExpectedEffect(str, Enum):
+class ExpectedEffect(StrEnum):
     REVERSAL = "reversal"
     CONTINUATION = "continuation"
     PHASE_REPEAT = "phase_repeat"
@@ -47,19 +47,19 @@ class ExpectedEffect(str, Enum):
     ACTIVITY_UPLIFT = "activity_uplift"
 
 
-class OutcomeAnchor(str, Enum):
+class OutcomeAnchor(StrEnum):
     EVENT_TIME = "event_time"
     MAIN_SESSION_OPEN = "main_session_open"
     PRE_CLOSE_START = "pre_close_start"
 
 
-class ObservationVerdict(str, Enum):
+class ObservationVerdict(StrEnum):
     MATCHED = "matched"
     NOT_MATCHED = "not_matched"
     ABSTAIN = "abstain"
 
 
-class ObservationReason(str, Enum):
+class ObservationReason(StrEnum):
     CONDITIONS_MATCHED = "conditions_matched"
     CONDITIONS_NOT_MET = "conditions_not_met"
     OUTSIDE_PHASE = "outside_phase"

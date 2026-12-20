@@ -9,14 +9,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
-from enum import Enum
+from enum import StrEnum
 from hashlib import sha256
 from math import ceil, exp, isfinite, log
 from typing import TypeVar
 from collections.abc import Callable, Iterable
 
 
-class ProspectiveHypothesis(str, Enum):
+class ProspectiveHypothesis(StrEnum):
     MORNING_LOW_VOLUME_REVERSION = "H1"
     MORNING_HIGH_VOLUME_CONTINUATION = "H2"
     JUMP_LOW_ACTIVITY_REVERSAL_V2 = "H3V2"
@@ -58,7 +58,7 @@ class ProspectiveHypothesis(str, Enum):
         }[self]
 
 
-class MetricUnit(str, Enum):
+class MetricUnit(StrEnum):
     BASIS_POINTS = "basis_points"
     BASIS_POINTS_SQUARED = "basis_points_squared"
     LOTS = "lots"
@@ -67,7 +67,7 @@ class MetricUnit(str, Enum):
     DIMENSIONLESS_LOSS = "dimensionless_loss"
 
 
-class TargetMetric(str, Enum):
+class TargetMetric(StrEnum):
     FORWARD_RETURN = "forward_return"
     FUTURE_REALIZED_VARIANCE = "future_realized_variance"
     FUTURE_VARIANCE_UPLIFT = "future_variance_uplift"
@@ -81,13 +81,13 @@ class TargetMetric(str, Enum):
         }[self]
 
 
-class ProspectiveDecision(str, Enum):
+class ProspectiveDecision(StrEnum):
     MATCHED = "matched"
     NOT_MATCHED = "not_matched"
     ABSTAIN = "abstain"
 
 
-class ProspectiveReason(str, Enum):
+class ProspectiveReason(StrEnum):
     CONDITIONS_MATCHED = "conditions_matched"
     CONDITIONS_NOT_MET = "conditions_not_met"
     INSUFFICIENT_PRIOR_DAYS = "insufficient_prior_days"

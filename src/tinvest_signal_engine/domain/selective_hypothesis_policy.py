@@ -4,20 +4,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
-from enum import Enum
+from enum import StrEnum
 from math import isfinite
 
 from tinvest_signal_engine.domain.hypothesis_evidence import ConfidenceInterval
 
 
-class SelectiveModelKind(str, Enum):
+class SelectiveModelKind(StrEnum):
     SEALED_RULE = "sealed_rule"
     SMOOTHED_PROBABILITY = "smoothed_probability"
     LOGISTIC_REGRESSION = "logistic_regression"
     GRADIENT_BOOSTED_TREES = "gradient_boosted_trees"
 
 
-class SelectiveResearchDecision(str, Enum):
+class SelectiveResearchDecision(StrEnum):
     IMPROVED = "improved"
     NO_IMPROVEMENT = "no_improvement"
     INSUFFICIENT_DATA = "insufficient_data"

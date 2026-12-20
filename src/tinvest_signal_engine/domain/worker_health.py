@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
 import re
 
 
 _REASON_CODE = re.compile(r"^[a-z0-9][a-z0-9_]{0,95}$")
 
 
-class WorkerState(str, Enum):
+class WorkerState(StrEnum):
     STARTING = "starting"
     ACTIVE = "active"
     DEGRADED = "degraded"

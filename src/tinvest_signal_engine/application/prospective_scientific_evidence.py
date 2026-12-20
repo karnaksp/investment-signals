@@ -11,7 +11,7 @@ from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from datetime import timedelta
-from enum import Enum
+from enum import StrEnum
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from zoneinfo import ZoneInfo
 
@@ -46,12 +46,12 @@ from tinvest_signal_engine.domain.trading_phases import (
 )
 
 
-class ProspectiveClaimFamily(str, Enum):
+class ProspectiveClaimFamily(StrEnum):
     DIRECTIONAL = "directional"
     ACTIVITY = "activity"
 
 
-class ProspectiveEffectUnit(str, Enum):
+class ProspectiveEffectUnit(StrEnum):
     BASIS_POINTS = "basis_points"
     VARIANCE_UPLIFT_RATIO_X_10000 = "variance_uplift_ratio_x_10000"
     QLIKE_IMPROVEMENT_X_10000 = "qlike_improvement_x_10000"

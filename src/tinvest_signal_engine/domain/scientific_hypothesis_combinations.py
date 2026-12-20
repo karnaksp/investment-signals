@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from enum import Enum
+from enum import StrEnum
 from hashlib import sha256
 import json
 from collections.abc import Iterable
@@ -23,7 +23,7 @@ from tinvest_signal_engine.domain.prospective_scientific_models import (
 )
 
 
-class ScientificCombinationId(str, Enum):
+class ScientificCombinationId(StrEnum):
     C1 = "C1"
     C2 = "C2"
     C3 = "C3"
@@ -35,7 +35,7 @@ class ScientificCombinationId(str, Enum):
         return "1.0.0"
 
 
-class CombinationExpectedEffect(str, Enum):
+class CombinationExpectedEffect(StrEnum):
     CONTINUATION = "continuation"
     REVERSAL = "reversal"
     CONDITIONAL_MORNING_DIRECTION = "conditional_morning_direction"
@@ -43,17 +43,17 @@ class CombinationExpectedEffect(str, Enum):
     JOINT_RESIDUAL_REVERSION = "joint_residual_reversion"
 
 
-class CombinationComponentRole(str, Enum):
+class CombinationComponentRole(StrEnum):
     PRIMARY = "primary"
     MARKET_CONTEXT = "market_context"
 
 
-class ComponentHorizonBinding(str, Enum):
+class ComponentHorizonBinding(StrEnum):
     OUTPUT_HORIZON = "output_horizon"
     FIXED = "fixed"
 
 
-class CombinationReason(str, Enum):
+class CombinationReason(StrEnum):
     CONDITIONS_MATCHED = "conditions_matched"
     CONDITIONS_NOT_MET = "conditions_not_met"
     INCOMPLETE_COMPONENT_SET = "incomplete_component_set"

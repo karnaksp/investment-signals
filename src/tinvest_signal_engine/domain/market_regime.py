@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, UTC
-from enum import Enum
+from enum import StrEnum
 import html
 from zoneinfo import ZoneInfo
 
 _MSK = ZoneInfo("Europe/Moscow")
 
 
-class MoexSessionPhase(str, Enum):
+class MoexSessionPhase(StrEnum):
     MORNING_THIN = "MORNING_THIN_07_10"
     OPENING_AUCTION = "OPENING_AUCTION_0950_1000"
     MAIN_OPEN = "MAIN_OPEN_10_1030"
@@ -25,7 +25,7 @@ class MoexSessionPhase(str, Enum):
     CLOSED = "CLOSED"
 
 
-class EquityRegime(str, Enum):
+class EquityRegime(StrEnum):
     TREND_UP = "TREND_UP"
     TREND_DOWN = "TREND_DOWN"
     RANGE = "RANGE"
@@ -33,7 +33,7 @@ class EquityRegime(str, Enum):
     THIN_SESSION = "THIN_SESSION"
 
 
-class FxContourRegime(str, Enum):
+class FxContourRegime(StrEnum):
     RUB_WEAKENING = "RUB_WEAKENING"
     RUB_STRENGTHENING = "RUB_STRENGTHENING"
     FX_NEUTRAL = "FX_NEUTRAL"

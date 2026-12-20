@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
 from hashlib import sha256
 import json
 from re import fullmatch
 from collections.abc import Mapping
 
 
-class HypothesisOrigin(str, Enum):
+class HypothesisOrigin(StrEnum):
     """How a hypothesis entered the research process."""
 
     RESEARCH_DERIVED = "research_derived"
@@ -27,7 +27,7 @@ class HypothesisOrigin(str, Enum):
         }
 
 
-class EvidenceLevel(str, Enum):
+class EvidenceLevel(StrEnum):
     NOT_TESTED = "not_tested"
     RESEARCHING = "researching"
     PROMISING = "promising"
@@ -36,7 +36,7 @@ class EvidenceLevel(str, Enum):
     REJECTED = "rejected"
 
 
-class HypothesisLifecycle(str, Enum):
+class HypothesisLifecycle(StrEnum):
     DRAFT = "draft"
     PRE_REGISTERED = "pre_registered"
     EVALUATED = "evaluated"
@@ -49,7 +49,7 @@ class HypothesisLifecycle(str, Enum):
     REJECTED = "rejected"
 
 
-class ReplicationResult(str, Enum):
+class ReplicationResult(StrEnum):
     PASSED = "passed"
     CONFIRMED = "confirmed"
     REJECTED = "rejected"

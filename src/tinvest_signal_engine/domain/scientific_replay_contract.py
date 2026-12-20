@@ -9,17 +9,17 @@ newer versions and research-only candidates.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from hashlib import sha256
 import json
 
 
-class ReplayDataRequirement(str, Enum):
+class ReplayDataRequirement(StrEnum):
     HISTORICAL_CANDLES = "historical_candles"
     LIVE_ORDERBOOK = "live_orderbook"
 
 
-class ReplaySourceDataState(str, Enum):
+class ReplaySourceDataState(StrEnum):
     READY = "ready"
     INSUFFICIENT_HISTORY = "insufficient_history"
     REQUIRES_LIVE_ORDERBOOK = "requires_live_orderbook"

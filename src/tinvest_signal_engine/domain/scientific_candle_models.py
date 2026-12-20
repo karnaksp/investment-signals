@@ -9,32 +9,32 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
-from enum import Enum
+from enum import StrEnum
 from hashlib import sha256
 from math import isfinite, log
 from collections.abc import Iterable
 
 
-class ScientificCandleHypothesis(str, Enum):
+class ScientificCandleHypothesis(StrEnum):
     OPENING_GAP_REVERSION = "H10"
     MARKET_RESIDUAL_REVERSION = "H11"
     HAR_VOLATILITY = "H15"
     RELATIVE_VOLUME_ACTIVITY_V2 = "H7V2"
 
 
-class ScientificTarget(str, Enum):
+class ScientificTarget(StrEnum):
     DIRECTIONAL_RETURN_BPS = "directional_return_bps"
     FUTURE_REALIZED_VARIANCE = "future_realized_variance"
     FUTURE_ACTIVITY_UPLIFT = "future_activity_uplift"
 
 
-class FeatureDecision(str, Enum):
+class FeatureDecision(StrEnum):
     MATCHED = "matched"
     NOT_MATCHED = "not_matched"
     ABSTAIN = "abstain"
 
 
-class AbstentionReason(str, Enum):
+class AbstentionReason(StrEnum):
     CONDITIONS_MATCHED = "conditions_matched"
     CONDITIONS_NOT_MET = "conditions_not_met"
     INSUFFICIENT_HISTORY = "insufficient_history"

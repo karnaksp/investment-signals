@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
-from enum import Enum
+from enum import StrEnum
 from hashlib import sha256
 import json
 from typing import Protocol
@@ -63,7 +63,7 @@ COMBINATION_ABSTAIN_POLICY_VERSION = "scientific-combination-abstain-v1"
 COMBINATION_EVIDENCE_VERSION = "scientific-combination-evidence-v1"
 
 
-class CombinationStatisticalState(str, Enum):
+class CombinationStatisticalState(StrEnum):
     """Product-neutral result of the scientific gate."""
 
     PASSED = "passed"

@@ -10,7 +10,7 @@ progress, preregistration checks, and deterministic idempotency.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from enum import Enum
+from enum import StrEnum
 from hashlib import sha256
 import json
 from typing import Protocol
@@ -22,26 +22,26 @@ from tinvest_signal_engine.domain.scientific_hypotheses import (
 )
 
 
-class EvidenceGateTier(str, Enum):
+class EvidenceGateTier(StrEnum):
     INTERMEDIATE = "intermediate"
     STRICT = "strict"
 
 
-class EvidenceGateDecision(str, Enum):
+class EvidenceGateDecision(StrEnum):
     PASSED = "passed"
     REJECTED = "rejected"
     INCONCLUSIVE = "inconclusive"
     BLOCKED_BY_DATA = "blocked_by_data"
 
 
-class PortfolioItemState(str, Enum):
+class PortfolioItemState(StrEnum):
     PENDING = "pending"
     RUNNING = "running"
     COMPLETED = "completed"
     FAILED = "failed"
 
 
-class PortfolioRunState(str, Enum):
+class PortfolioRunState(StrEnum):
     RUNNING = "running"
     PARTIAL = "partial"
     COMPLETED = "completed"

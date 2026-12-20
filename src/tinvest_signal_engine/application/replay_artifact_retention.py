@@ -9,18 +9,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta, UTC
-from enum import Enum
+from enum import StrEnum
 from collections.abc import Iterable
 
 
-class ReplayRetentionStatus(str, Enum):
+class ReplayRetentionStatus(StrEnum):
     QUEUED = "queued"
     RUNNING = "running"
     COMPLETED = "completed"
     FAILED = "failed"
 
 
-class ReplayArtifactKind(str, Enum):
+class ReplayArtifactKind(StrEnum):
     RAW_COMBINATION_SOURCE = "raw_combination_source"
     INTERMEDIATE_SPOOL = "intermediate_spool"
     SEALED_ARTIFACT = "sealed_artifact"
