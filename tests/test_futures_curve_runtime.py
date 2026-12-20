@@ -196,7 +196,7 @@ def test_real_curve_to_russian_realtime_pipeline_uses_strict_live_defaults(tmp_p
     def feed(second, prices, *, trades=False):
         nonlocal sequence
         found = []
-        for ticker, price in zip(("SiZ6", "SiH7"), prices):
+        for ticker, price in zip(("SiZ6", "SiH7"), prices, strict=True):
             sequence += 1
             event = replace(_event(bids=[{"price": price - 0.01}], asks=[{"price": price + 0.01}]),
                             event_id=str(sequence), instrument_id=f"{ticker}_SPBFUT", ticker=ticker,

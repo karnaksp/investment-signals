@@ -720,7 +720,7 @@ class ParquetCandlePartitionRepository:
 
         while rows := cursor.fetchmany(4096):
             for row in rows:
-                record = dict(zip(columns, row))
+                record = dict(zip(columns, row, strict=True))
                 raw_path = str(Path(str(record.pop("filename"))).resolve())
                 if raw_path not in key_by_path:
                     raise ValueError("Parquet scan returned an unexpected partition")
@@ -785,7 +785,7 @@ class ParquetCandlePartitionRepository:
         columns = tuple(item[0] for item in database.description)
         if not set(_FIELDS).issubset(columns):
             raise ValueError("candle partition schema is incomplete")
-        return tuple(dict(zip(columns, row)) for row in rows)
+        return tuple(dict(zip(columns, row, strict=True)) for row in rows)
 
     def _write(
         self,

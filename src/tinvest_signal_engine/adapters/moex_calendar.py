@@ -210,7 +210,7 @@ class MoexCalendarAdapter(MoexCalendarProviderPort):
                 block = (resp.json().get("dividends") or {})
                 cols = block.get("columns") or []
                 for row in block.get("data") or []:
-                    rec = dict(zip(cols, row))
+                    rec = dict(zip(cols, row, strict=False))
                     raw_close = rec.get("registryclosedate")
                     if not raw_close:
                         continue

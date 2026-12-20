@@ -737,7 +737,7 @@ def _solve(matrix: list[list[float]], target: list[float]) -> tuple[float, ...]:
             multiplier = augmented[row][column]
             augmented[row] = [
                 value - multiplier * pivot_value
-                for value, pivot_value in zip(augmented[row], augmented[column])
+                for value, pivot_value in zip(augmented[row], augmented[column], strict=True)
             ]
     return tuple(augmented[index][-1] for index in range(size))
 

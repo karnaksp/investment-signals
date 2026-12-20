@@ -64,7 +64,7 @@ def test_source_outage_is_attached_only_to_relevant_assets():
     ((100, 40, 100, 40), "Перевес не изменился"),
 ])
 def test_narrative_describes_net_preference_not_price_or_gross_trade_direction(values, words):
-    row = dict(zip(("longs", "shorts", "previous_longs", "previous_shorts"), values))
+    row = dict(zip(("longs", "shorts", "previous_longs", "previous_shorts"), values, strict=True))
     assert group_takeaway(row, "daily").startswith(words)
 
 

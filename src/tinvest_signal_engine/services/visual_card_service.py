@@ -643,8 +643,8 @@ def build_compare_chart_card(
     all_dates = [d for d in (*dates_a, *dates_b) if d]
     multi_day = len(set(all_dates)) > 1
     if multi_day:
-        pts_a = [(f"{d} {lbl}" if d else lbl, px) for (lbl, px), d in zip(pts_a, dates_a)]
-        pts_b = [(f"{d} {lbl}" if d else lbl, px) for (lbl, px), d in zip(pts_b, dates_b)]
+        pts_a = [(f"{d} {lbl}" if d else lbl, px) for (lbl, px), d in zip(pts_a, dates_a, strict=True)]
+        pts_b = [(f"{d} {lbl}" if d else lbl, px) for (lbl, px), d in zip(pts_b, dates_b, strict=True)]
     period_label = ""
     if pts_a:
         d_last = dates_a[-1]

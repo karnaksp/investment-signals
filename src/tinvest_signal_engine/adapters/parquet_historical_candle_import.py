@@ -268,7 +268,7 @@ class ParquetHistoricalCandleImportSource:
             [str(path)],
         ).fetchall()
         columns = tuple(item[0] for item in connection.description)
-        return tuple(dict(zip(columns, row)) for row in rows)
+        return tuple(dict(zip(columns, row, strict=True)) for row in rows)
 
 
 def _manifest(raw: bytes) -> Mapping[str, object]:

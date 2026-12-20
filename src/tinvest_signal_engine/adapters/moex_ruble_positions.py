@@ -59,7 +59,7 @@ def _integer(value) -> int:
 
 def select_front_contracts(body: bytes, *, today: date) -> dict[str, str]:
     raw = json.loads(body)["securities"]
-    rows = [dict(zip(raw["columns"], row)) for row in raw["data"]]
+    rows = [dict(zip(raw["columns"], row, strict=False)) for row in raw["data"]]
     result = {}
     for _, asset, prefix, _, _ in PAIRS:
         candidates = [row for row in rows if row.get("ASSETCODE") == asset

@@ -140,7 +140,7 @@ class ImportHistoricalScientificCandles:
                 query_batches += 1
                 missing_by_partition: list[tuple[ScientificCandle, ...]] = []
                 existing_counts: list[int] = []
-                for partition, request in zip(partitions, requests):
+                for partition, request in zip(partitions, requests, strict=True):
                     rows = _select_persisted(existing, request)
                     missing, existing_count = _reconcile(partition, rows)
                     missing_by_partition.append(missing)
@@ -156,7 +156,7 @@ class ImportHistoricalScientificCandles:
                         insert_batches += 1
                     verified = self._destination.inspect_partitions(tuple(requests))
                     query_batches += 1
-                    for partition, request in zip(partitions, requests):
+                    for partition, request in zip(partitions, requests, strict=True):
                         _, verified_count = _reconcile(
                             partition,
                             _select_persisted(verified, request),
@@ -181,6 +181,7 @@ class ImportHistoricalScientificCandles:
                         partitions,
                         missing_by_partition,
                         existing_counts,
+                        strict=True,
                     )
                 )
                 planned.extend(group_progress)

@@ -135,7 +135,7 @@ class GenerateChannelPerformanceReport:
             if window.entry_price is None:
                 continue
             points = (
-                window.horizon_points or tuple(zip(self._horizons_seconds, window.horizon_prices))
+                window.horizon_points or tuple(zip(self._horizons_seconds, window.horizon_prices, strict=False))
             )
             outcome = compute_best_horizon_outcome(
                 direction=direction,

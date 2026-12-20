@@ -267,7 +267,7 @@ def _draw_horizon_distribution_card(canvas, box: tuple[int, int, int, int], buck
     f_cnt = _font(18 * scale, False)
 
     max_val = max(vals)
-    for idx, (b, (px, py)) in enumerate(zip(buckets, pts)):
+    for idx, (b, (px, py)) in enumerate(zip(buckets, pts, strict=True)):
         dot_col = _MUTED if abs(b.total_return_pct) < 0.05 else (_GREEN_DARK if b.total_return_pct > 0 else _RED)
         r = 10 * scale if b.total_return_pct == max_val else 7 * scale
         d.ellipse((px - r - 3, py - r - 3, px + r + 3, py + r + 3), fill=(255, 255, 255, 255))

@@ -2248,7 +2248,7 @@ def _solve(matrix: list[list[float]], target: list[float]) -> tuple[float, ...]:
             factor = augmented[row][column]
             augmented[row] = [
                 left - factor * right
-                for left, right in zip(augmented[row], augmented[column])
+                for left, right in zip(augmented[row], augmented[column], strict=True)
             ]
     return tuple(augmented[index][-1] for index in range(size))
 

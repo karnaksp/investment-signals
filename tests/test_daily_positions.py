@@ -40,6 +40,7 @@ def _raw(day=TODAY):
     rows = []
     for (product, category), (longs, shorts, dl, ds) in zip(
         (("au", BROKER), ("au", DIRECT), ("ag", BROKER), ("ag", DIRECT)), quantities,
+        strict=True,
     ):
         rows.append({"INSTRUMENTID": product + "all", "PARTICIPANTID2": category,
                      "PARTICIPANTID3": category, "CJ2": longs, "CJ3": shorts,

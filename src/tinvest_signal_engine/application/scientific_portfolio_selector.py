@@ -281,7 +281,7 @@ class _RegularizedLogisticModel:
                 vector = (1.0, *row)
                 probabilities = _softmax(
                     tuple(
-                        sum(weight * value for weight, value in zip(action_weights, vector))
+                        sum(weight * value for weight, value in zip(action_weights, vector, strict=True))
                         for action_weights in weights
                     )
                 )
@@ -325,7 +325,7 @@ class _RegularizedLogisticModel:
         return tuple(
             _softmax(
                 tuple(
-                    sum(weight * value for weight, value in zip(action_weights, self._vector(item)))
+                    sum(weight * value for weight, value in zip(action_weights, self._vector(item), strict=True))
                     for action_weights in self.weights
                 )
             )

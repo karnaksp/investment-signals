@@ -50,7 +50,7 @@ class LinearProbabilityModel:
 
     def probability(self, features: Mapping[str, float | str]) -> float:
         score = self.intercept
-        for name, coefficient in zip(self.feature_names, self.coefficients):
+        for name, coefficient in zip(self.feature_names, self.coefficients, strict=True):
             if "=" in name:
                 field, expected = name.split("=", 1)
                 value = 1.0 if str(features.get(field, "")) == expected else 0.0

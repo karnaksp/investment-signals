@@ -4836,7 +4836,7 @@ def render_pivot_levels_png(
     z_w = d.textlength("0%", font=f_axis)
     d.text((zero_x - z_w / 2, cy0 + 8), "0%", font=f_axis, fill=_SUBTLE)
 
-    for i, ((code, lbl, lv, bg_c, fg_c, bar_c), dv) in enumerate(zip(ladder, dists)):
+    for i, ((code, lbl, lv, bg_c, fg_c, bar_c), dv) in enumerate(zip(ladder, dists, strict=True)):
         ry_top = cy0 + 22 + i * row_h
         ry_mid = ry_top + row_h // 2
         if i > 0:

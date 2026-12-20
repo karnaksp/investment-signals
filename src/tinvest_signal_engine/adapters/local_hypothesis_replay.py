@@ -181,7 +181,7 @@ class LocalCandleCache:
                 [[str(path) for path in files]],
             ).fetchall()
             columns = [column[0] for column in connection.description]
-            return [dict(zip(columns, row)) for row in rows]
+            return [dict(zip(columns, row, strict=True)) for row in rows]
         finally:
             connection.close()
 

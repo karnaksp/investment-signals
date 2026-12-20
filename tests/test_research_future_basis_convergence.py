@@ -25,7 +25,7 @@ def _rows(expiration: str = "2026-06-19") -> list[dict[str, object]]:
             "future_volume": 1000,
             "share_volume": 10_000,
         }
-        for day, future in zip(range(8, 19), (101.0, 100.9, 100.8, 100.7, 100.6, 100.5, 100.4, 100.3, 100.2, 100.1, 100.0))
+        for day, future in zip(range(8, 19), (101.0, 100.9, 100.8, 100.7, 100.6, 100.5, 100.4, 100.3, 100.2, 100.1, 100.0), strict=True)
     ]
 
 
