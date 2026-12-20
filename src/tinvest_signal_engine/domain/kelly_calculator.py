@@ -44,8 +44,10 @@ def compute_kelly(
     expectancy = p * avg_win_pct - q * avg_loss_pct
     half_k = max(0.0, min(25.0, full_k / 2.0))
     quarter_k = max(0.0, min(15.0, full_k / 4.0))
-    if expectancy <= 0:
+    if expectancy < -1e-9:
         verdict = "Отрицательное мат. ожидание — риск-менеджмент не спасает, пересмотрите стратегию."
+    elif expectancy <= 1e-9:
+        verdict = "Нулевое мат. ожидание (безубыток) — без статистического перевеса комиссия уведёт в минус."
     elif half_k >= 5.0:
         verdict = "Сильное преимущество — практичный ориентир 1/4 или 1/2 Келли."
     else:

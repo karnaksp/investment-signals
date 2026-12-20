@@ -5248,9 +5248,13 @@ def render_compound_growth_png(
     from PIL import Image, ImageDraw
 
     def _fmt_r(val: float) -> str:
-        return f"{val:,.0f} ₽".replace(",", " ")
+        return "0 ₽" if abs(val) < 0.5 else f"{val:,.0f} ₽".replace(",", " ")
 
     def _fmt_compact(val: float) -> str:
+        if val >= 1_000_000_000_000:
+            return f"{val / 1_000_000_000_000:.1f}T"
+        if val >= 1_000_000_000:
+            return f"{val / 1_000_000_000:.1f}B"
         if val >= 1_000_000:
             return f"{val / 1_000_000:.1f}M"
         if val >= 1_000:
@@ -5281,13 +5285,18 @@ def render_compound_growth_png(
     f_kpi_val = _load_font(26, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 32), "Сложный процент капитала", font=f_title, fill=_INK)
     badge_txt = f"+{total_ret:.1f}%"
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=(236, 253, 245, 255))
     draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=(*_GREEN_DARK, 255))
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, "Сложный процент капитала", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
     draw.text(
         (40, 86),
@@ -5638,7 +5647,7 @@ def render_dividend_card_png(
         return f"{val:.4f}"
 
     def _fmt_r(val: float) -> str:
-        return f"{val:,.0f} ₽".replace(",", " ")
+        return "0 ₽" if abs(val) < 0.5 else f"{val:,.0f} ₽".replace(",", " ")
 
     label = str(res.label)
     px = float(res.price)
@@ -5671,13 +5680,18 @@ def render_dividend_card_png(
     f_kpi_val = _load_font(26, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 32), f"Дивиденды · {label}", font=f_title, fill=_INK)
     badge_txt = updated_label or "MOEX"
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
     draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, f"Дивиденды · {label}", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
     draw.text(
         (40, 86),
@@ -5713,9 +5727,10 @@ def render_dividend_card_png(
         if val > 0:
             fw = max(10, int((val / max_v) * track_w))
             d.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x0 + fw, ry_mid + bar_h // 2], radius=8, fill=col)
-        vt = f"{val:.2f}%"
+        vt = "0.00%" if abs(val) < 0.005 else f"{val:.2f}%"
+        v_col = _MUTED if abs(val) < 0.005 else col
         vw = d.textlength(vt, font=f_val)
-        d.text((1012 - vw, ry_mid - 11), vt, font=f_val, fill=col)
+        d.text((1012 - vw, ry_mid - 11), vt, font=f_val, fill=v_col)
 
     # Middle dividend gap visualizer card
     gy0, gy1 = 418, 594
@@ -5739,7 +5754,7 @@ def render_dividend_card_png(
         bx = 70 + i * (box_w + box_gap)
         d.rounded_rectangle([bx, box_y0, bx + box_w, box_y1], radius=14, fill=bbg, outline=(226, 232, 240, 255), width=1)
         d.text((bx + 20, box_y0 + 16), bl, font=f_box_l, fill=_MUTED)
-        d.text((bx + 20, box_y0 + 42), bv, font=f_box_v, fill=bfg)
+        d.text((bx + 20, box_y0 + 42), _clamp_text(d, bv, f_box_v, box_w - 40), font=f_box_v, fill=bfg)
         if i < 2:
             ax = bx + box_w + 18
             d.text((ax, box_y0 + 26), "→" if i == 1 else "−", font=f_arrow, fill=_SUBTLE)
@@ -5763,7 +5778,7 @@ def render_dividend_card_png(
             (*_GREEN_DARK, 255) if alpha >= 0.005 else ((180, 83, 9, 255) if alpha <= -0.005 else _MUTED),
         )
     kpis = (
-        ("Чистый дивиденд на акцию", f"{_fmt_p(net_div)} ₽", f"Удержано НДФЛ: {_fmt_p(div_r - net_div)} ₽ ({ndfl:.0f}%)", (*_GREEN_DARK, 255)),
+        ("Чистый дивиденд на акцию", f"{_fmt_p(net_div)} ₽", f"Удержано НДФЛ: {_fmt_p(div_r - net_div)} ₽ ({ndfl:.0f}%)", (*_GREEN_DARK, 255) if net_div > 0 else _MUTED),
         right_kpi,
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -5956,8 +5971,7 @@ def render_kelly_card_png(
     f_kpi_sub = _load_font(15)
 
     badge_txt = f"EV {_fmt_pct_2(ev)}"
-    b_bg = (236, 253, 245, 255) if ev > 0 else (254, 242, 242, 255)
-    b_fg = (*_GREEN_DARK, 255) if ev > 0 else (*_RED_DARK, 255)
+    b_bg, b_fg = _sign_pill(ev, eps=0.005)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
@@ -6014,15 +6028,16 @@ def render_kelly_card_png(
             d.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x0 + fw, ry_mid + bar_h // 2], radius=8, fill=col)
 
         disp_v = full_k if i == 0 else val
-        vt = f"{disp_v:.1f}%"
+        vt = "0.0%" if abs(disp_v) < 0.05 else f"{disp_v:.1f}%"
+        v_col = (*_RED_DARK, 255) if disp_v < -0.05 else (_MUTED if abs(disp_v) < 0.05 else col)
         vw = d.textlength(vt, font=f_val)
-        d.text((1006 - vw, ry_mid - 12), vt, font=f_val, fill=col)
+        d.text((1006 - vw, ry_mid - 12), vt, font=f_val, fill=v_col)
 
     # Middle verdict banner card
     vy0, vy1 = 498, 594
     _draw_shadow_card(img, (40, vy0, 1040, vy1), radius=22)
     d = ImageDraw.Draw(img)
-    v_dot = (5, 150, 105, 255) if ev > 0 else (220, 38, 38, 255)
+    v_dot = (5, 150, 105, 255) if ev >= 0.005 else ((220, 38, 38, 255) if ev <= -0.005 else _MUTED)
     d.ellipse([72, vy0 + 22, 84, vy0 + 34], fill=v_dot)
     d.text((94, vy0 + 18), "Вывод по системе", font=f_sec, fill=_MUTED)
     d.text((72, vy0 + 50), _clamp_text(d, verdict, f_verd, 932.0), font=f_verd, fill=_INK)
@@ -6030,9 +6045,10 @@ def render_kelly_card_png(
     ky0, ky1 = 616, 730
     gap = 18
     kw = (w - 80 - gap) // 2
+    ev_col = (*_GREEN_DARK, 255) if ev >= 0.005 else ((*_RED_DARK, 255) if ev <= -0.005 else _MUTED)
     kpis = (
         ("Оптимальный риск (1/2 Келли)", f"{half_k:.1f}%", f"Консервативный (1/4): {qtr_k:.1f}%", (*_GREEN_DARK, 255) if half_k > 0 else _MUTED),
-        ("Мат. ожидание на сделку", _fmt_pct_2(ev), f"Винрейт {wr:.1f}% · Payoff ratio {rr:.2f}×", (*_GREEN_DARK, 255) if ev > 0 else (*_RED_DARK, 255)),
+        ("Мат. ожидание на сделку", _fmt_pct_2(ev), f"Винрейт {wr:.1f}% · Соотношение R:R {rr:.2f}×", ev_col),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
