@@ -322,15 +322,58 @@ def check_signal_lifecycles_once(rc: Any) -> int:
     return sent
 
 
+def _resolve_breaking_news_telegram_target() -> tuple[str | None, str | None, int | None]:
+    """Resolve breaking-news Telegram target: override > Alerts (session) topic > main topic."""
+    from tinvest_signal_engine.config import load_secret
+
+    def _get(name: str) -> str | None:
+        val = os.getenv(name)
+        if val is not None and val.strip():
+            return val.strip()
+        loaded = load_secret(name, service_name="delivery_worker")
+        return loaded.strip() if loaded and loaded.strip() else None
+
+    def _parse_thread(raw: str | None) -> int | None:
+        if not raw:
+            return None
+        try:
+            return int(raw)
+        except ValueError:
+            return None
+
+    bn_chat = _get("BREAKING_NEWS_TELEGRAM_CHAT_ID")
+    bn_thread_raw = _get("BREAKING_NEWS_TELEGRAM_MESSAGE_THREAD_ID")
+    if bn_chat or bn_thread_raw:
+        token = (
+            _get("BREAKING_NEWS_TELEGRAM_BOT_TOKEN")
+            or _get("SESSION_ALERT_TELEGRAM_BOT_TOKEN")
+            or _get("TELEGRAM_BOT_TOKEN")
+        )
+        chat_id = bn_chat or _get("SESSION_ALERT_TELEGRAM_CHAT_ID") or _get("TELEGRAM_CHAT_ID")
+        return token, chat_id, _parse_thread(bn_thread_raw)
+
+    sess_chat = _get("SESSION_ALERT_TELEGRAM_CHAT_ID")
+    sess_thread_raw = _get("SESSION_ALERT_TELEGRAM_MESSAGE_THREAD_ID")
+    if sess_chat or sess_thread_raw:
+        token = _get("SESSION_ALERT_TELEGRAM_BOT_TOKEN") or _get("TELEGRAM_BOT_TOKEN")
+        chat_id = sess_chat or _get("TELEGRAM_CHAT_ID")
+        return token, chat_id, _parse_thread(sess_thread_raw)
+
+    return (
+        _get("TELEGRAM_BOT_TOKEN"),
+        _get("TELEGRAM_CHAT_ID"),
+        _parse_thread(_get("TELEGRAM_MESSAGE_THREAD_ID")),
+    )
+
+
 def dispatch_breaking_news_once(rc: Any) -> int:
     """Send high-precision verified breaking news alerts (0 LLM tokens, max 3/hour)."""
     if os.getenv("BREAKING_NEWS_ALERTS_ENABLED", "true").lower() not in {"1", "true", "yes"}:
         return 0
     from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
-    from tinvest_signal_engine.config import load_secret
 
     hub = RedisNewsHubStore(rc)
-    clusters = hub.recent_clusters(limit=25, min_impact=65)
+    clusters = hub.recent_clusters(limit=25, min_impact=65, max_age_hours=12.0)
     if not clusters:
         return 0
     prices = _load_json_dict(rc, KEY_MOEX_PRICES)
@@ -354,10 +397,7 @@ def dispatch_breaking_news_once(rc: Any) -> int:
     if not candidates:
         return 0
 
-    token = os.getenv("TELEGRAM_BOT_TOKEN") or load_secret("TELEGRAM_BOT_TOKEN", service_name="delivery_worker")
-    chat_id = os.getenv("TELEGRAM_CHAT_ID") or load_secret("TELEGRAM_CHAT_ID", service_name="delivery_worker")
-    thread_raw = os.getenv("TELEGRAM_MESSAGE_THREAD_ID") or load_secret("TELEGRAM_MESSAGE_THREAD_ID", service_name="delivery_worker")
-    thread_id = int(str(thread_raw).strip()) if thread_raw and str(thread_raw).strip() else None
+    token, chat_id, thread_id = _resolve_breaking_news_telegram_target()
     if not (token and chat_id):
         return 0
 
