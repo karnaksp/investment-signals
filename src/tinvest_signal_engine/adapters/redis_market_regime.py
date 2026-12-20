@@ -7,7 +7,11 @@ import logging
 from typing import Any
 
 from tinvest_signal_engine.application.market_regime import MarketRegimeStorePort
-from tinvest_signal_engine.domain.market_regime import GlobalQuote, MarketRegimeSnapshot
+from tinvest_signal_engine.domain.market_regime import (
+    CalendarEvent,
+    GlobalQuote,
+    MarketRegimeSnapshot,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +65,10 @@ class RedisMarketRegimeStore(MarketRegimeStorePort):
         except Exception as exc:
             logger.debug("Failed to decode cached global quotes: %s", exc)
             return ()
+
+    def load_calendar(self) -> tuple[CalendarEvent, ...]:
+        regime = self.load_regime()
+        return regime.calendar_events if regime is not None else ()
 
 
 class InMemoryMarketRegimeStore(MarketRegimeStorePort):
