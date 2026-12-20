@@ -35,6 +35,13 @@ from tinvest_signal_engine.domain.indicators.moex_session_patterns import (
     detect_morning_gap_continuation,
     detect_morning_open_gap_play,
 )
+from tinvest_signal_engine.domain.indicators.moex_wave2_patterns import (
+    detect_multiday_dump_bounce,
+    detect_oi_short_squeeze_fade,
+    detect_orb_breakdown_trend_down,
+    detect_prev_day_open_reversion,
+    detect_vwap_trend_pullback_short,
+)
 from tinvest_signal_engine.domain.pattern_adaptation import (
     evaluate_pattern_dampening,
     normalize_market_regime_bucket,
@@ -46,9 +53,14 @@ from tinvest_signal_engine.domain.shadow_calibration import (
     FUTURES_BULL_TRAP_CAL,
     GOLD_MINER_CATCHUP_CAL,
     MORNING_GAP_CAL,
+    MULTIDAY_DUMP_BOUNCE_CAL,
+    OI_SQUEEZE_FADE_CAL,
+    ORB_TREND_DOWN_CAL,
+    PREV_DAY_OPEN_REV_CAL,
     SECTOR_LEAD_LAG_CAL,
     SHADOW_AUDIT_WINDOW_DAYS,
     TQBR_TRAP_CAL,
+    VWAP_PULLBACK_SHORT_CAL,
     is_main_session_msk,
 )
 from tinvest_signal_engine.domain.shadow_evaluation import (
@@ -672,6 +684,283 @@ def run_shadow_promotion_audit(*, days: int = SHADOW_AUDIT_WINDOW_DAYS) -> dict[
                 _add_obs(st, inst_match, dt, signed, None, [])
         except Exception as exc:
             logger.debug("Skipping shadow:live:events audit merge: %s", exc)
+
+    # 7. Wave 2 patterns (open reversion, 3d dump bounce, VWAP pullback, regime ORB, OI squeeze fade)
+    mx_open_by_day: dict[str, float] = {}
+    mx_px_at: dict[str, float] = {}
+    for mx_key in ("MXH7_SPBFUT", "MXZ6_SPBFUT"):
+        for b in by_inst.get(mx_key) or ():
+            dt_m = datetime.fromisoformat(str(b["bar_at"]).replace(" ", "T")).replace(tzinfo=UTC)
+            msk_m = dt_m + timedelta(hours=3)
+            if msk_m.weekday() >= 5:
+                continue
+            d_m = msk_m.strftime("%Y-%m-%d")
+            hm_m = msk_m.hour * 60 + msk_m.minute
+            px_m = float(b["c"])
+            if px_m <= 0:
+                continue
+            t_m = str(b["bar_at"])
+            if t_m not in mx_px_at:
+                mx_px_at[t_m] = px_m
+            if 10 * 60 <= hm_m <= 10 * 60 + 15 and d_m not in mx_open_by_day:
+                mx_open_by_day[d_m] = px_m
+
+    for inst, bars in by_inst.items():
+        if len(bars) < 30:
+            continue
+        is_fut = inst.endswith("_SPBFUT")
+        day_open: dict[str, float] = {}
+        day_close: dict[str, float] = {}
+        orb_hi: dict[str, float] = {}
+        orb_lo: dict[str, float] = {}
+        orb_vs: dict[str, list[float]] = defaultdict(list)
+        trading_days: list[str] = []
+        seen_days: set[str] = set()
+        for b in bars:
+            dt_b = datetime.fromisoformat(str(b["bar_at"]).replace(" ", "T")).replace(tzinfo=UTC)
+            msk_b = dt_b + timedelta(hours=3)
+            if msk_b.weekday() >= 5:
+                continue
+            d_b = msk_b.strftime("%Y-%m-%d")
+            hm_b = msk_b.hour * 60 + msk_b.minute
+            if d_b not in seen_days:
+                seen_days.add(d_b)
+                trading_days.append(d_b)
+            c_b = float(b["c"])
+            if 10 * 60 <= hm_b <= 10 * 60 + 15 and d_b not in day_open and c_b > 0:
+                day_open[d_b] = c_b
+            if 10 * 60 <= hm_b <= 18 * 60 + 45 and c_b > 0:
+                day_close[d_b] = c_b
+            if 10 * 60 <= hm_b < 10 * 60 + 30:
+                orb_hi[d_b] = max(orb_hi.get(d_b, 0.0), float(b["h"]))
+                lo_b = float(b["l"])
+                if lo_b > 0:
+                    orb_lo[d_b] = min(orb_lo.get(d_b, 1e18), lo_b)
+                orb_vs[d_b].append(float(b["v"]))
+
+        day_idx_map = {d_val: pos for pos, d_val in enumerate(trading_days)}
+        fired_w2: set[tuple[str, str]] = set()
+        cur_vwap_day = ""
+        cum_pv = 0.0
+        cum_v = 0.0
+
+        for i in range(6, len(bars) - 6):
+            cur = bars[i]
+            px = float(cur["c"])
+            if px <= 0:
+                continue
+            t_str = str(cur["bar_at"])
+            dt = datetime.fromisoformat(t_str.replace(" ", "T")).replace(tzinfo=UTC)
+            msk = dt + timedelta(hours=3)
+            if msk.weekday() >= 5:
+                continue
+            d_str = msk.strftime("%Y-%m-%d")
+            hm = msk.hour * 60 + msk.minute
+            if d_str != cur_vwap_day:
+                cur_vwap_day = d_str
+                cum_pv = 0.0
+                cum_v = 0.0
+            if hm >= 10 * 60:
+                w_v = max(float(cur["v"]), 1.0)
+                cum_pv += px * w_v
+                cum_v += w_v
+            sp_bps = by_inst_spread.get(inst, {}).get(t_str)
+            d_pos = day_idx_map.get(d_str, -1)
+
+            # 7a & 7b. Open reversion + 3d dump bounce (10:00-10:20 MSK)
+            if 10 * 60 <= hm <= 10 * 60 + 20 and d_pos >= 1:
+                p_d = trading_days[d_pos - 1]
+                p_o = day_open.get(p_d, 0.0)
+                p_c = day_close.get(p_d, 0.0)
+                if p_o > 0 and p_c > 0:
+                    prev_ret_bps = ((p_c - p_o) / p_o) * 10_000.0
+                    sig_rev = detect_prev_day_open_reversion(
+                        ticker=inst,
+                        at=dt,
+                        is_futures=is_fut,
+                        prev_day_return_bps=prev_ret_bps,
+                        current_price=px,
+                        reference_price=p_c,
+                        min_pump_bps=PREV_DAY_OPEN_REV_CAL.min_pump_bps,
+                        min_dump_bps=PREV_DAY_OPEN_REV_CAL.min_dump_bps,
+                    )
+                    if sig_rev is not None and (sig_rev.signal_type, d_str) not in fired_w2:
+                        fired_w2.add((sig_rev.signal_type, d_str))
+                        _add_multi_horizon(
+                            sig_rev.signal_type, inst, dt, px, bars, i, sp_bps, [],
+                            is_long=sig_rev.signal_type.endswith("_long"),
+                            max_entry_spread_bps=PREV_DAY_OPEN_REV_CAL.max_entry_spread_bps,
+                        )
+                if is_fut and d_pos >= 3 and ("multiday_3d_dump_bounce_long", d_str) not in fired_w2:
+                    c_old = day_close.get(trading_days[d_pos - 3], 0.0)
+                    if c_old > 0 and p_c > 0:
+                        cum3 = ((p_c - c_old) / c_old) * 10_000.0
+                        sig_3d = detect_multiday_dump_bounce(
+                            ticker=inst,
+                            at=dt,
+                            is_futures=True,
+                            cum_3d_return_bps=cum3,
+                            current_price=px,
+                            reference_price=p_c,
+                            min_dump_bps=MULTIDAY_DUMP_BOUNCE_CAL.min_dump_bps,
+                        )
+                        if sig_3d is not None:
+                            fired_w2.add(("multiday_3d_dump_bounce_long", d_str))
+                            _add_multi_horizon(
+                                sig_3d.signal_type, inst, dt, px, bars, i, sp_bps, [],
+                                is_long=True,
+                                max_entry_spread_bps=MULTIDAY_DUMP_BOUNCE_CAL.max_entry_spread_bps,
+                            )
+
+            # 7c. Futures anchored session VWAP trend pullback short (11:00-17:30 MSK)
+            if (
+                is_fut
+                and cum_v > 0
+                and 11 * 60 <= hm <= 17 * 60 + 30
+                and ("vwap_trend_pullback_short", d_str) not in fired_w2
+            ):
+                vwap_now = cum_pv / cum_v
+                px_30m = float(bars[i - 6]["c"])
+                sig_vp = detect_vwap_trend_pullback_short(
+                    ticker=inst,
+                    at=dt,
+                    is_futures=True,
+                    session_vwap=vwap_now,
+                    price_30m_ago=px_30m,
+                    current_price=px,
+                    bar_falling=(px < float(bars[i - 1]["c"])),
+                    min_prior_below_vwap_bps=VWAP_PULLBACK_SHORT_CAL.min_prior_below_vwap_bps,
+                    max_touch_band_bps=VWAP_PULLBACK_SHORT_CAL.max_touch_band_bps,
+                )
+                if sig_vp is not None:
+                    fired_w2.add(("vwap_trend_pullback_short", d_str))
+                    _add_multi_horizon(
+                        sig_vp.signal_type, inst, dt, px, bars, i, sp_bps, [],
+                        is_long=False,
+                        max_entry_spread_bps=VWAP_PULLBACK_SHORT_CAL.max_entry_spread_bps,
+                    )
+
+            # 7d. Regime-conditional TQBR ORB breakdown short (10:30-15:00 MSK)
+            if (
+                not is_fut
+                and 10 * 60 + 30 <= hm <= 15 * 60
+                and ("orb_breakdown_trend_down_short", d_str) not in fired_w2
+            ):
+                mx_o = mx_open_by_day.get(d_str, 0.0)
+                mx_c = mx_px_at.get(t_str, 0.0)
+                is_td = bool(
+                    mx_o > 0
+                    and mx_c > 0
+                    and ((mx_c - mx_o) / mx_o) * 10_000.0 <= ORB_TREND_DOWN_CAL.market_trend_down_bps
+                )
+                if is_td:
+                    o_hi = orb_hi.get(d_str, 0.0)
+                    o_lo = orb_lo.get(d_str, 0.0)
+                    if o_lo > 1e17:
+                        o_lo = 0.0
+                    ovs = orb_vs.get(d_str) or []
+                    avg_ov = (sum(ovs) / len(ovs)) if ovs else 0.0
+                    vr = (float(cur["v"]) / avg_ov) if avg_ov > 0 else 0.0
+                    sig_orb = detect_orb_breakdown_trend_down(
+                        ticker=inst,
+                        at=dt,
+                        is_futures=False,
+                        orb_high=o_hi,
+                        orb_low=o_lo,
+                        current_price=px,
+                        bar_red=(px < float(cur["o"])),
+                        volume_ratio=vr,
+                        market_is_trend_down=True,
+                        min_orb_bps=ORB_TREND_DOWN_CAL.min_orb_bps,
+                        max_orb_bps=ORB_TREND_DOWN_CAL.max_orb_bps,
+                        min_volume_ratio=ORB_TREND_DOWN_CAL.min_volume_ratio,
+                    )
+                    if sig_orb is not None:
+                        fired_w2.add(("orb_breakdown_trend_down_short", d_str))
+                        _add_multi_horizon(
+                            sig_orb.signal_type, inst, dt, px, bars, i, sp_bps, [],
+                            is_long=False,
+                            max_entry_spread_bps=ORB_TREND_DOWN_CAL.max_entry_spread_bps,
+                        )
+
+    # 7e. Futures OI short-squeeze fade from live market_raw_events stream
+    try:
+        oi_sql = f"""
+        SELECT
+            instrument_id,
+            toUnixTimestamp(toStartOfFiveMinute(source_time)) AS ts,
+            argMaxIf(JSONExtractFloat(payload_json, 'open_interest'), source_time, event_type = 'open_interest') AS oi,
+            argMaxIf(
+                JSONExtractFloat(payload_json, 'price', 'units') + JSONExtractFloat(payload_json, 'price', 'nano') / 1e9,
+                source_time, event_type = 'trade'
+            ) AS px
+        FROM {ch_db}.market_raw_events
+        WHERE event_type IN ('open_interest', 'trade')
+          AND endsWith(instrument_id, '_SPBFUT')
+          AND source_time >= toDateTime('{since}')
+        GROUP BY instrument_id, ts
+        HAVING px > 0
+        ORDER BY instrument_id, ts
+        """
+        oi_rows = _ch_query(oi_sql)
+        oi_by_inst: dict[str, list[tuple[int, float, float]]] = defaultdict(list)
+        last_oi_val: dict[str, float] = {}
+        for r in oi_rows:
+            ik = str(r["instrument_id"]).upper()
+            oi_v = float(r.get("oi") or 0.0)
+            if oi_v > 0:
+                last_oi_val[ik] = oi_v
+            else:
+                oi_v = last_oi_val.get(ik, 0.0)
+            oi_by_inst[ik].append((int(r["ts"]), float(r["px"]), oi_v))
+        cd_oi = OI_SQUEEZE_FADE_CAL.cooldown_bars_5m
+        for ik, series in oi_by_inst.items():
+            last_f = -100
+            for idx in range(6, len(series) - 6):
+                if idx - last_f < cd_oi:
+                    continue
+                ts0, px0, oi0 = series[idx - 6]
+                ts1, px1, oi1 = series[idx]
+                if ts1 - ts0 > 2400 or min(px0, px1, oi0, oi1) <= 0:
+                    continue
+                dt_oi = datetime.fromtimestamp(ts1, tz=UTC)
+                px_mv = ((px1 - px0) / px0) * 10_000.0
+                oi_chg = ((oi1 - oi0) / oi0) * 100.0
+                sig_oi = detect_oi_short_squeeze_fade(
+                    ticker=ik,
+                    at=dt_oi,
+                    is_futures=True,
+                    price_move_30m_bps=px_mv,
+                    oi_change_30m_pct=oi_chg,
+                    current_price=px1,
+                    reference_price=px0,
+                    min_price_move_bps=OI_SQUEEZE_FADE_CAL.min_price_move_bps,
+                    max_oi_drop_pct=OI_SQUEEZE_FADE_CAL.max_oi_drop_pct,
+                )
+                if sig_oi is None:
+                    continue
+                last_f = idx
+                t_key = dt_oi.strftime("%Y-%m-%d %H:%M:%S")
+                sp_oi = by_inst_spread.get(ik, {}).get(t_key)
+                for h_bars, h_min in ((6, 30), (12, 60), (24, 120)):
+                    if idx + h_bars >= len(series):
+                        continue
+                    px_f = series[idx + h_bars][1]
+                    if px_f <= 0:
+                        continue
+                    signed_oi = -((px_f - px1) / px1) * 10_000.0
+                    _add_obs(
+                        sig_oi.signal_type,
+                        ik,
+                        dt_oi,
+                        signed_oi,
+                        sp_oi,
+                        [],
+                        horizon_minutes=h_min,
+                        max_entry_spread_bps=OI_SQUEEZE_FADE_CAL.max_entry_spread_bps,
+                    )
+    except Exception as exc:
+        logger.debug("Skipping OI short-squeeze fade audit: %s", exc)
 
     from dataclasses import replace as _dc_replace
 

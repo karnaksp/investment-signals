@@ -37,6 +37,13 @@ from tinvest_signal_engine.domain.indicators.moex_session_patterns import (
     detect_evening_thin_dislocation,
     detect_morning_open_gap_play,
 )
+from tinvest_signal_engine.domain.indicators.moex_wave2_patterns import (
+    detect_multiday_dump_bounce,
+    detect_oi_short_squeeze_fade,
+    detect_orb_breakdown_trend_down,
+    detect_prev_day_open_reversion,
+    detect_vwap_trend_pullback_short,
+)
 from tinvest_signal_engine.domain.key_levels import compute_global_moex_parity
 from tinvest_signal_engine.domain.market_regime import (
     MoexSessionPhase,
@@ -49,7 +56,12 @@ from tinvest_signal_engine.domain.shadow_calibration import (
     FUTURES_BULL_TRAP_CAL,
     GOLD_MINER_CATCHUP_CAL,
     MORNING_GAP_CAL,
+    MULTIDAY_DUMP_BOUNCE_CAL,
+    OI_SQUEEZE_FADE_CAL,
+    ORB_TREND_DOWN_CAL,
+    PREV_DAY_OPEN_REV_CAL,
     TQBR_TRAP_CAL,
+    VWAP_PULLBACK_SHORT_CAL,
     is_main_session_msk,
 )
 from tinvest_signal_engine.domain.signal_lifecycle import evaluate_tracked_signal
@@ -307,6 +319,98 @@ def _evaluate_live_futures_traps(
     return out
 
 
+def _evaluate_live_oi_squeeze_fade(
+    rc: Any,
+    *,
+    ts: datetime,
+) -> list[dict[str, object]]:
+    """Lightweight 5m-throttled ClickHouse query for futures OI short-squeeze fade."""
+    if not is_main_session_msk(ts):
+        return []
+    cd_key = "shadow:oi_fade:last_check"
+    try:
+        if not rc.set(cd_key, "1", nx=True, ex=300):
+            return []
+    except TypeError:
+        if rc.get(cd_key):
+            return []
+        rc.set(cd_key, "1", ex=300)
+    except Exception:
+        return []
+
+    from collections import defaultdict
+
+    from tinvest_signal_engine.services.phase6_audit import _ch_query, _clickhouse_config, _safe_ch_db
+
+    try:
+        _, ch_db, _, _ = _clickhouse_config()
+        ch_db = _safe_ch_db(ch_db)
+        since = (ts - timedelta(minutes=45)).strftime("%Y-%m-%d %H:%M:%S")
+        sql = f"""
+        SELECT
+            instrument_id,
+            toUnixTimestamp(toStartOfFiveMinute(source_time)) AS ts,
+            argMaxIf(JSONExtractFloat(payload_json, 'open_interest'), source_time, event_type = 'open_interest') AS oi,
+            argMaxIf(
+                JSONExtractFloat(payload_json, 'price', 'units') + JSONExtractFloat(payload_json, 'price', 'nano') / 1e9,
+                source_time, event_type = 'trade'
+            ) AS px
+        FROM {ch_db}.market_raw_events
+        WHERE event_type IN ('open_interest', 'trade')
+          AND endsWith(instrument_id, '_SPBFUT')
+          AND source_time >= toDateTime('{since}')
+        GROUP BY instrument_id, ts
+        HAVING px > 0
+        ORDER BY instrument_id, ts
+        """
+        rows = _ch_query(sql)
+    except Exception as exc:
+        logger.debug("Live OI squeeze fade query failed: %s", exc)
+        return []
+
+    by_inst: dict[str, list[tuple[int, float, float]]] = defaultdict(list)
+    last_oi: dict[str, float] = {}
+    for r in rows:
+        ik = str(r["instrument_id"]).upper()
+        oi_v = float(r.get("oi") or 0.0)
+        if oi_v > 0:
+            last_oi[ik] = oi_v
+        else:
+            oi_v = last_oi.get(ik, 0.0)
+        by_inst[ik].append((int(r["ts"]), float(r["px"]), oi_v))
+
+    out: list[dict[str, object]] = []
+    for ik, series in by_inst.items():
+        if len(series) < 7:
+            continue
+        ts0, px0, oi0 = series[-7]
+        ts1, px1, oi1 = series[-1]
+        if ts1 - ts0 > 2400 or min(px0, px1, oi0, oi1) <= 0:
+            continue
+        px_mv = ((px1 - px0) / px0) * 10_000.0
+        oi_chg = ((oi1 - oi0) / oi0) * 100.0
+        sig = detect_oi_short_squeeze_fade(
+            ticker=ik,
+            at=ts,
+            is_futures=True,
+            price_move_30m_bps=px_mv,
+            oi_change_30m_pct=oi_chg,
+            current_price=px1,
+            reference_price=px0,
+            min_price_move_bps=OI_SQUEEZE_FADE_CAL.min_price_move_bps,
+            max_oi_drop_pct=OI_SQUEEZE_FADE_CAL.max_oi_drop_pct,
+        )
+        if sig is not None:
+            out.append({
+                "at": ts.isoformat(),
+                "signal_type": sig.signal_type,
+                "ticker": ik.split("_")[0],
+                "entry_price": px1,
+                "detail": sig.reason_ru,
+            })
+    return out
+
+
 def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
     """Evaluate calibrated shadow Russian-market detectors with train/serve parity."""
     ts = now or datetime.now(tz=UTC)
@@ -488,6 +592,123 @@ def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
     ):
         triggers.extend(_evaluate_live_futures_traps(rc, ts=ts))
 
+    # 5. Wave 2 calibrated detectors (open reversion, 3d dump bounce, VWAP pullback, regime ORB, OI squeeze fade)
+    regime_dict = _load_json_dict(rc, "market:regime:latest")
+    eq_reg = str(regime_dict.get("equity_regime") or "").upper()
+    imoex_chg = regime_dict.get("imoex_change_pct")
+    market_is_trend_down = eq_reg == "TREND_DOWN" or (
+        imoex_chg is not None and float(imoex_chg) * 100.0 <= ORB_TREND_DOWN_CAL.market_trend_down_bps
+    )
+    for inst, rec in prices.items():
+        last = float(rec.get("last") or 0.0)
+        lvl = levels.get(inst) or {}
+        if last <= 0:
+            continue
+        is_fut = inst.endswith("_SPBFUT")
+        sp_val = rec.get("spread_bps")
+        if sp_val is not None and float(sp_val) > PREV_DAY_OPEN_REV_CAL.max_entry_spread_bps:
+            continue
+        prev_close = float(lvl.get("prev_close") or 0.0)
+        prev_ret = lvl.get("prev_day_ret_bps")
+        if prev_close > 0 and prev_ret is not None:
+            sig_rev = detect_prev_day_open_reversion(
+                ticker=inst,
+                at=ts,
+                is_futures=is_fut,
+                prev_day_return_bps=float(prev_ret),
+                current_price=last,
+                reference_price=prev_close,
+                min_pump_bps=PREV_DAY_OPEN_REV_CAL.min_pump_bps,
+                min_dump_bps=PREV_DAY_OPEN_REV_CAL.min_dump_bps,
+            )
+            if sig_rev is not None:
+                triggers.append({
+                    "at": ts.isoformat(),
+                    "signal_type": sig_rev.signal_type,
+                    "ticker": inst.split("_")[0],
+                    "entry_price": last,
+                    "detail": sig_rev.reason_ru,
+                })
+        ret_3d = lvl.get("ret_3d_bps")
+        if is_fut and prev_close > 0 and ret_3d is not None:
+            sig_3d = detect_multiday_dump_bounce(
+                ticker=inst,
+                at=ts,
+                is_futures=True,
+                cum_3d_return_bps=float(ret_3d),
+                current_price=last,
+                reference_price=prev_close,
+                min_dump_bps=MULTIDAY_DUMP_BOUNCE_CAL.min_dump_bps,
+            )
+            if sig_3d is not None:
+                triggers.append({
+                    "at": ts.isoformat(),
+                    "signal_type": sig_3d.signal_type,
+                    "ticker": inst.split("_")[0],
+                    "entry_price": last,
+                    "detail": sig_3d.reason_ru,
+                })
+        if is_fut:
+            vwap = float(rec.get("main_vwap") or 0.0)
+            px_30m = float(rec.get("px_30m_ago") or 0.0)
+            chg_5m = float(rec.get("change_5m_pct") or 0.0)
+            if vwap > 0 and px_30m > 0:
+                sig_vp = detect_vwap_trend_pullback_short(
+                    ticker=inst,
+                    at=ts,
+                    is_futures=True,
+                    session_vwap=vwap,
+                    price_30m_ago=px_30m,
+                    current_price=last,
+                    bar_falling=(chg_5m < 0.0),
+                    min_prior_below_vwap_bps=VWAP_PULLBACK_SHORT_CAL.min_prior_below_vwap_bps,
+                    max_touch_band_bps=VWAP_PULLBACK_SHORT_CAL.max_touch_band_bps,
+                )
+                if sig_vp is not None:
+                    triggers.append({
+                        "at": ts.isoformat(),
+                        "signal_type": sig_vp.signal_type,
+                        "ticker": inst.split("_")[0],
+                        "entry_price": last,
+                        "detail": sig_vp.reason_ru,
+                    })
+        else:
+            orb_hi = float(rec.get("orb_hi") or 0.0)
+            orb_lo = float(rec.get("orb_lo") or 0.0)
+            orb_avg = float(rec.get("orb_avg_ticks_5m") or 0.0)
+            t5 = float(rec.get("ticks_5m") or 0.0)
+            sp_ok = sp_val is None or float(sp_val) <= ORB_TREND_DOWN_CAL.max_entry_spread_bps
+            if sp_ok and orb_hi > orb_lo > 0 and orb_avg > 0:
+                sig_orb = detect_orb_breakdown_trend_down(
+                    ticker=inst,
+                    at=ts,
+                    is_futures=False,
+                    orb_high=orb_hi,
+                    orb_low=orb_lo,
+                    current_price=last,
+                    bar_red=(float(rec.get("change_5m_pct") or 0.0) < 0.0),
+                    volume_ratio=(t5 / orb_avg),
+                    market_is_trend_down=market_is_trend_down,
+                    min_orb_bps=ORB_TREND_DOWN_CAL.min_orb_bps,
+                    max_orb_bps=ORB_TREND_DOWN_CAL.max_orb_bps,
+                    min_volume_ratio=ORB_TREND_DOWN_CAL.min_volume_ratio,
+                )
+                if sig_orb is not None:
+                    triggers.append({
+                        "at": ts.isoformat(),
+                        "signal_type": sig_orb.signal_type,
+                        "ticker": inst.split("_")[0],
+                        "entry_price": last,
+                        "detail": sig_orb.reason_ru,
+                    })
+
+    if in_main and resolve_effective_shadow_mode(
+        "oi_short_squeeze_fade_short",
+        policy_state=policy_state,
+        manual_overrides=manual_overrides,
+    ) != "OFF":
+        triggers.extend(_evaluate_live_oi_squeeze_fade(rc, ts=ts))
+
     fresh_triggers: list[dict[str, object]] = []
     promoted_to_send: list[dict[str, object]] = []
 
@@ -506,7 +727,18 @@ def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
         if mode == "OFF":
             continue
         seen_batch.add(pair)
-        cd_seconds = 14_400 if st.startswith("evening_thin_dislocation_") else SHADOW_LIVE_COOLDOWN_SECONDS
+        if st.startswith("evening_thin_dislocation_"):
+            cd_seconds = 14_400
+        elif st in {
+            "prev_day_pump_open_fade_short",
+            "prev_day_dump_open_bounce_long",
+            "multiday_3d_dump_bounce_long",
+            "vwap_trend_pullback_short",
+            "orb_breakdown_trend_down_short",
+        }:
+            cd_seconds = 21_600
+        else:
+            cd_seconds = SHADOW_LIVE_COOLDOWN_SECONDS
         cd_key = f"{KEY_SHADOW_COOLDOWN_PREFIX}{st}:{tk}"
         try:
             acquired = rc.set(cd_key, "1", nx=True, ex=cd_seconds)

@@ -257,7 +257,7 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
                     "change_pct": round(chg_24h, 3),
                     "change_5m_pct": round(chg_5m, 3),
                 }
-                for key in ("px_30m_ago", "px_60m_ago", "ticks_5m", "ticks_60m", "spread_bps", "main_vwap", "morning_hi", "morning_lo"):
+                for key in ("px_30m_ago", "px_60m_ago", "ticks_5m", "ticks_60m", "spread_bps", "main_vwap", "morning_hi", "morning_lo", "orb_hi", "orb_lo", "orb_ticks"):
                     raw_val = row.get(key)
                     if raw_val is None:
                         continue
@@ -266,11 +266,14 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
                     except (TypeError, ValueError):
                         continue
                     if val == val and val >= 0:
-                        if key in {"morning_lo"} and val > 1e17:
+                        if key in {"morning_lo", "orb_lo"} and val > 1e17:
                             continue
-                        if key in {"px_30m_ago", "px_60m_ago", "main_vwap", "morning_hi", "morning_lo"} and val <= 0:
+                        if key in {"px_30m_ago", "px_60m_ago", "main_vwap", "morning_hi", "morning_lo", "orb_hi", "orb_lo"} and val <= 0:
                             continue
-                        entry[key] = round(val, 6) if key != "spread_bps" else round(val, 2)
+                        if key == "orb_ticks":
+                            entry["orb_avg_ticks_5m"] = round(val / 6.0, 2)
+                        else:
+                            entry[key] = round(val, 6) if key != "spread_bps" else round(val, 2)
                 target[inst] = entry
 
         def _build_sql(where_clause: str) -> str:
@@ -287,7 +290,10 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
                 avgIf(spread_bps, spread_bps >= 0 AND spread_bps <= 200 AND event_at >= toDateTime('{since_5m}')) AS spread_bps,
                 avgIf(px, toHour(toTimezone(event_at, 'Europe/Moscow')) >= 10 AND (toHour(toTimezone(event_at, 'Europe/Moscow')) < 18 OR (toHour(toTimezone(event_at, 'Europe/Moscow')) = 18 AND toMinute(toTimezone(event_at, 'Europe/Moscow')) <= 45))) AS main_vwap,
                 maxIf(px, toHour(toTimezone(event_at, 'Europe/Moscow')) >= 7 AND toHour(toTimezone(event_at, 'Europe/Moscow')) < 10) AS morning_hi,
-                minIf(px, toHour(toTimezone(event_at, 'Europe/Moscow')) >= 7 AND toHour(toTimezone(event_at, 'Europe/Moscow')) < 10) AS morning_lo
+                minIf(px, toHour(toTimezone(event_at, 'Europe/Moscow')) >= 7 AND toHour(toTimezone(event_at, 'Europe/Moscow')) < 10) AS morning_lo,
+                maxIf(px, toHour(toTimezone(event_at, 'Europe/Moscow')) = 10 AND toMinute(toTimezone(event_at, 'Europe/Moscow')) < 30) AS orb_hi,
+                minIf(px, toHour(toTimezone(event_at, 'Europe/Moscow')) = 10 AND toMinute(toTimezone(event_at, 'Europe/Moscow')) < 30) AS orb_lo,
+                countIf(toHour(toTimezone(event_at, 'Europe/Moscow')) = 10 AND toMinute(toTimezone(event_at, 'Europe/Moscow')) < 30) AS orb_ticks
             FROM (
                 SELECT
                     instrument_id,
@@ -335,7 +341,9 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
             toDate(event_at, 'Europe/Moscow') AS d,
             max(px) AS hi,
             min(px) AS lo,
-            argMax(px, event_at) AS cl
+            argMax(px, event_at) AS cl,
+            argMinIf(px, event_at, toHour(toTimezone(event_at, 'Europe/Moscow')) >= 10) AS op,
+            argMaxIf(px, event_at, toHour(toTimezone(event_at, 'Europe/Moscow')) < 19) AS main_cl
         FROM (
             SELECT
                 instrument_id,
@@ -364,12 +372,24 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
                 continue
             last_rec = days[-1]
             prev_rec = days[-2] if len(days) >= 2 else days[-1]
-            levels[inst] = {
+            entry: dict[str, float] = {
                 "pdh": round(float(prev_rec["hi"]), 6),
                 "pdl": round(float(prev_rec["lo"]), 6),
                 "prev_close": round(float(prev_rec["cl"]), 6),
                 "last": round(float(last_rec["cl"]), 6),
             }
+            p_op = float(prev_rec.get("op") or 0.0)
+            p_cl = float(prev_rec.get("main_cl") or prev_rec.get("cl") or 0.0)
+            if p_op > 0 and p_cl > 0:
+                entry["prev_day_ret_bps"] = round(((p_cl - p_op) / p_op) * 10_000.0, 2)
+            # Completed trading days (exclude today/last_rec)
+            completed = days[:-1] if len(days) >= 2 else []
+            if len(completed) >= 4:
+                c_end = float(completed[-1].get("main_cl") or completed[-1].get("cl") or 0.0)
+                c_old = float(completed[-4].get("main_cl") or completed[-4].get("cl") or 0.0)
+                if c_old > 0 and c_end > 0:
+                    entry["ret_3d_bps"] = round(((c_end - c_old) / c_old) * 10_000.0, 2)
+            levels[inst] = entry
         return levels
 
     def fetch_intraday_series(

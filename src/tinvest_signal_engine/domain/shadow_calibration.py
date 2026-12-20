@@ -74,6 +74,47 @@ class BarTrapCalibration:
         return max(1, self.cooldown_minutes // 5)
 
 
+@dataclass(frozen=True, slots=True)
+class PrevDayOpenRevCalibration:
+    min_pump_bps: float = 150.0
+    min_dump_bps: float = 100.0
+    max_entry_spread_bps: float = 15.0
+
+
+@dataclass(frozen=True, slots=True)
+class MultidayDumpBounceCalibration:
+    min_dump_bps: float = 200.0
+    max_entry_spread_bps: float = 15.0
+
+
+@dataclass(frozen=True, slots=True)
+class VwapPullbackShortCalibration:
+    min_prior_below_vwap_bps: float = 60.0
+    max_touch_band_bps: float = 15.0
+    max_entry_spread_bps: float = 15.0
+
+
+@dataclass(frozen=True, slots=True)
+class OiSqueezeFadeCalibration:
+    min_price_move_bps: float = 40.0
+    max_oi_drop_pct: float = -0.4
+    max_entry_spread_bps: float = 15.0
+    cooldown_minutes: int = 60
+
+    @property
+    def cooldown_bars_5m(self) -> int:
+        return max(1, self.cooldown_minutes // 5)
+
+
+@dataclass(frozen=True, slots=True)
+class OrbTrendDownCalibration:
+    min_orb_bps: float = 25.0
+    max_orb_bps: float = 250.0
+    min_volume_ratio: float = 1.5
+    max_entry_spread_bps: float = 12.0
+    market_trend_down_bps: float = -30.0
+
+
 GOLD_MINER_CATCHUP_CAL = CatchupCalibration(
     lookback_minutes=60,
     min_leader_move_bps=60.0,
@@ -109,6 +150,11 @@ MORNING_GAP_CAL = MorningGapCalibration()
 CLEARING_CAL = ClearingCalibration()
 FUTURES_BULL_TRAP_CAL = BarTrapCalibration(futures_only=True)
 TQBR_TRAP_CAL = BarTrapCalibration(futures_only=False)
+PREV_DAY_OPEN_REV_CAL = PrevDayOpenRevCalibration()
+MULTIDAY_DUMP_BOUNCE_CAL = MultidayDumpBounceCalibration()
+VWAP_PULLBACK_SHORT_CAL = VwapPullbackShortCalibration()
+OI_SQUEEZE_FADE_CAL = OiSqueezeFadeCalibration()
+ORB_TREND_DOWN_CAL = OrbTrendDownCalibration()
 
 
 def is_main_session_msk(dt_utc: datetime) -> bool:
