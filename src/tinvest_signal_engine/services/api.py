@@ -848,9 +848,7 @@ def _accuracy_rows(raw: dict[str, Any], key: str) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for horizon, block in by_horizon.items():
         if isinstance(block, dict) and isinstance(block.get(key), list):
-            for row in block[key]:
-                if isinstance(row, dict):
-                    out.append({"horizon": str(horizon), **row})
+            out.extend({"horizon": str(horizon), **row} for row in block[key] if isinstance(row, dict))
     return out
 
 
@@ -2403,7 +2401,10 @@ def create_app() -> FastAPI:
         from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
         from tinvest_signal_engine.adapters.redis_llm_budget import RedisLlmBudgetStore
         from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
-        from tinvest_signal_engine.domain.news_intelligence import select_diverse_top_news
+        from tinvest_signal_engine.domain.news_intelligence import (
+            clean_news_headline,
+            select_diverse_top_news,
+        )
         from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
         from tinvest_signal_engine.services.market_pulse import build_redis_client
 
@@ -2432,7 +2433,7 @@ def create_app() -> FastAPI:
             "status": "ok",
             "regime": regime.to_dict() if regime else None,
             "global_quotes": [q.to_dict() for q in quotes],
-            "news": [c.to_dict() for c in clusters],
+            "news": [{**c.to_dict(), "title": clean_news_headline(c.title)} for c in clusters],
             "feed_health": news_hub.load_feed_health(),
             "llm_budget": budget.to_dict(),
         }

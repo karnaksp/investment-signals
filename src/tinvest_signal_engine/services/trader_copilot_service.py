@@ -562,10 +562,11 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
         toks = args.split()
         if len(toks) < 4 or len(toks) % 2 != 0:
             return format_avg_usage_html()
-        legs: list[tuple[float, float]] = []
         try:
-            for i in range(0, len(toks), 2):
-                legs.append((float(toks[i].replace(",", ".")), float(toks[i + 1].replace(",", "."))))
+            legs = [
+                (float(toks[i].replace(",", ".")), float(toks[i + 1].replace(",", ".")))
+                for i in range(0, len(toks), 2)
+            ]
         except ValueError:
             return format_avg_usage_html()
         res = compute_average_entry(legs)

@@ -133,22 +133,22 @@ class ProspectiveScientificReplayArtifactAdapter:
             )
             if not included:
                 raise ValueError("research report adds no requested hypothesis")
-            for hypothesis in included:
-                entries.append(
-                    PreparedProspectiveScientificReplay(
-                        hypothesis=hypothesis,
-                        evidence=self._evidence_gate.prepare(
-                            report,
-                            hypothesis,
-                            cost_model_version,
-                        ),
-                        dataset_fingerprint=report.dataset_fingerprint,
-                        report_fingerprint=report.report_fingerprint,
-                        split=report.split,
-                        policy=report.policy,
-                        generated_at=_deterministic_generated_at(report),
-                    )
+            entries.extend(
+                PreparedProspectiveScientificReplay(
+                    hypothesis=hypothesis,
+                    evidence=self._evidence_gate.prepare(
+                        report,
+                        hypothesis,
+                        cost_model_version,
+                    ),
+                    dataset_fingerprint=report.dataset_fingerprint,
+                    report_fingerprint=report.report_fingerprint,
+                    split=report.split,
+                    policy=report.policy,
+                    generated_at=_deterministic_generated_at(report),
                 )
+                for hypothesis in included
+            )
         return self.save_prepared_portfolio(
             entries,
             requested_hypotheses,

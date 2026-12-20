@@ -418,22 +418,22 @@ class EvaluateScientificCombinationPortfolio:
             request.combination_ids, key=lambda item: item.value
         ):
             definition = preregistered_combination_definition(combination_id)
-            for horizon in definition.horizons_seconds:
-                prepared.append(
-                    self._prepare_evidence(
-                        report=report,
-                        observations=tuple(
-                            item
-                            for item in observations
-                            if item.combination_id is combination_id
-                            and item.horizon_seconds == horizon
-                        ),
-                        outcomes=outcome_by_id,
-                        combination_id=combination_id,
-                        horizon_seconds=horizon,
-                        cost_model_version=request.cost_model_version,
-                    )
+            prepared.extend(
+                self._prepare_evidence(
+                    report=report,
+                    observations=tuple(
+                        item
+                        for item in observations
+                        if item.combination_id is combination_id
+                        and item.horizon_seconds == horizon
+                    ),
+                    outcomes=outcome_by_id,
+                    combination_id=combination_id,
+                    horizon_seconds=horizon,
+                    cost_model_version=request.cost_model_version,
                 )
+                for horizon in definition.horizons_seconds
+            )
 
         bundles = self._portfolio.execute(
             tuple(item.request for item in prepared)

@@ -181,8 +181,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             facts_lines.append(f"Базовый актив и специфика: {context.underlying_benchmark}")
         if context.recent_signals_history:
             facts_lines.append("Хронология недавних сигналов инструмента (за последний час):")
-            for sig_item in context.recent_signals_history:
-                facts_lines.append(f"  • {sig_item}")
+            facts_lines.extend(f"  • {sig_item}" for sig_item in context.recent_signals_history)
         if context.session_price_context:
             facts_lines.append(f"Контекст сессии / тренда: {context.session_price_context}")
 

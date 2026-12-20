@@ -199,59 +199,57 @@ class JsonSelectiveResearchArtifactAdapter:
 
 
 def _leaderboard_rows(result: SelectivePortfolioResult) -> list[dict[str, object]]:
-    rows: list[dict[str, object]] = []
-    for study in result.results:
-        rows.append(
-            {
-                "hypothesis_id": study.hypothesis_id,
-                "horizon_seconds": study.horizon_seconds,
-                "train_examples": study.train_examples,
-                "tune_examples": study.tune_examples,
-                "holdout_examples": study.holdout_examples,
-                "tune_selected_model": study.tune_selected_model.value,
-                "probability_threshold": study.tune_selected_threshold,
-                "holdout_rule_useful_rate": study.holdout_rule_metrics.useful_rate_when_acted,
-                "holdout_selected_useful_rate": study.holdout_selected_metrics.useful_rate_when_acted,
-                "holdout_selected_coverage": study.holdout_selected_metrics.coverage,
-                "holdout_selected_abstention_rate": study.holdout_selected_metrics.abstention_rate,
-                "holdout_selected_coverage_day_lower": _interval_bound(
-                    study.holdout_selected_metrics.coverage_day_interval, "lower"
-                ),
-                "holdout_selected_coverage_day_upper": _interval_bound(
-                    study.holdout_selected_metrics.coverage_day_interval, "upper"
-                ),
-                "holdout_selected_useful_rate_day_lower": _interval_bound(
-                    study.holdout_selected_metrics.useful_rate_day_interval, "lower"
-                ),
-                "holdout_selected_useful_rate_day_upper": _interval_bound(
-                    study.holdout_selected_metrics.useful_rate_day_interval, "upper"
-                ),
-                "holdout_rule_mean_net_bps": study.holdout_rule_metrics.mean_cost_adjusted_result_bps,
-                "holdout_selected_mean_net_bps": study.holdout_selected_metrics.mean_cost_adjusted_result_bps,
-                "holdout_selected_mean_net_day_lower_bps": _interval_bound(
-                    study.holdout_selected_metrics.mean_cost_adjusted_result_day_interval,
-                    "lower",
-                ),
-                "holdout_selected_mean_net_day_upper_bps": _interval_bound(
-                    study.holdout_selected_metrics.mean_cost_adjusted_result_day_interval,
-                    "upper",
-                ),
-                "holdout_lift_bps": study.holdout_lift_over_rule_bps,
-                "holdout_lift_lower_bps": (
-                    study.holdout_lift_interval.lower if study.holdout_lift_interval else None
-                ),
-                "holdout_rule_brier": study.holdout_rule_metrics.brier_score,
-                "holdout_selected_brier": study.holdout_selected_metrics.brier_score,
-                "decision": study.decision.value,
-                "deployment_model": study.deployment_model.value,
-                "claim_allowed": study.claim_allowed,
-                "total_examples": study.total_examples,
-                "total_trading_days": study.total_trading_days,
-                "complex_model_gate_passed": study.complex_model_gate_passed,
-                "reason_codes": "|".join(study.reason_codes),
-            }
-        )
-    return rows
+    return [
+        {
+            "hypothesis_id": study.hypothesis_id,
+            "horizon_seconds": study.horizon_seconds,
+            "train_examples": study.train_examples,
+            "tune_examples": study.tune_examples,
+            "holdout_examples": study.holdout_examples,
+            "tune_selected_model": study.tune_selected_model.value,
+            "probability_threshold": study.tune_selected_threshold,
+            "holdout_rule_useful_rate": study.holdout_rule_metrics.useful_rate_when_acted,
+            "holdout_selected_useful_rate": study.holdout_selected_metrics.useful_rate_when_acted,
+            "holdout_selected_coverage": study.holdout_selected_metrics.coverage,
+            "holdout_selected_abstention_rate": study.holdout_selected_metrics.abstention_rate,
+            "holdout_selected_coverage_day_lower": _interval_bound(
+                study.holdout_selected_metrics.coverage_day_interval, "lower"
+            ),
+            "holdout_selected_coverage_day_upper": _interval_bound(
+                study.holdout_selected_metrics.coverage_day_interval, "upper"
+            ),
+            "holdout_selected_useful_rate_day_lower": _interval_bound(
+                study.holdout_selected_metrics.useful_rate_day_interval, "lower"
+            ),
+            "holdout_selected_useful_rate_day_upper": _interval_bound(
+                study.holdout_selected_metrics.useful_rate_day_interval, "upper"
+            ),
+            "holdout_rule_mean_net_bps": study.holdout_rule_metrics.mean_cost_adjusted_result_bps,
+            "holdout_selected_mean_net_bps": study.holdout_selected_metrics.mean_cost_adjusted_result_bps,
+            "holdout_selected_mean_net_day_lower_bps": _interval_bound(
+                study.holdout_selected_metrics.mean_cost_adjusted_result_day_interval,
+                "lower",
+            ),
+            "holdout_selected_mean_net_day_upper_bps": _interval_bound(
+                study.holdout_selected_metrics.mean_cost_adjusted_result_day_interval,
+                "upper",
+            ),
+            "holdout_lift_bps": study.holdout_lift_over_rule_bps,
+            "holdout_lift_lower_bps": (
+                study.holdout_lift_interval.lower if study.holdout_lift_interval else None
+            ),
+            "holdout_rule_brier": study.holdout_rule_metrics.brier_score,
+            "holdout_selected_brier": study.holdout_selected_metrics.brier_score,
+            "decision": study.decision.value,
+            "deployment_model": study.deployment_model.value,
+            "claim_allowed": study.claim_allowed,
+            "total_examples": study.total_examples,
+            "total_trading_days": study.total_trading_days,
+            "complex_model_gate_passed": study.complex_model_gate_passed,
+            "reason_codes": "|".join(study.reason_codes),
+        }
+        for study in result.results
+    ]
 
 
 def _report(result: SelectivePortfolioResult) -> str:

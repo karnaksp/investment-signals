@@ -158,8 +158,7 @@ def build_evening_recap_payload(
 
     if news_titles:
         lines.append("\n<b>Главное за день:</b>")
-        for title in news_titles[:2]:
-            lines.append(f"• {html.escape(title[:110])}")
+        lines.extend(f"• {html.escape(title[:110])}" for title in news_titles[:2])
 
     if paper_leader:
         lines.append(f"\n🎮 Лидер Paper: {html.escape(paper_leader)}")

@@ -159,38 +159,38 @@ def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
         prev_close = float(lvl.get("prev_close") or 0.0)
         if prev_close <= 0:
             continue
-        for sig in (
-            detect_morning_open_gap_play(
-                ticker=inst,
-                at=ts,
-                prev_main_close=prev_close,
-                morning_price=float(lvl.get("pdh") or last),
-                open_price=last,
-            ),
-            detect_evening_thin_dislocation(
-                ticker=inst,
-                at=ts,
-                main_session_vwap=prev_close,
-                current_price=last,
-            ),
-            detect_clearing_trap_rebound(
-                ticker=inst,
-                at=ts,
-                pre_clearing_price=prev_close,
-                sweep_extreme=float(lvl.get("pdl") if last >= prev_close else lvl.get("pdh") or last),
-                rebound_price=last,
-            ),
-        ):
-            if sig is not None:
-                triggers.append(
-                    {
-                        "at": ts.isoformat(),
-                        "signal_type": sig.signal_type,
-                        "ticker": inst.split("_")[0],
-                        "entry_price": last,
-                        "detail": sig.reason_ru,
-                    }
-                )
+        triggers.extend(
+            {
+                "at": ts.isoformat(),
+                "signal_type": sig.signal_type,
+                "ticker": inst.split("_")[0],
+                "entry_price": last,
+                "detail": sig.reason_ru,
+            }
+            for sig in (
+                detect_morning_open_gap_play(
+                    ticker=inst,
+                    at=ts,
+                    prev_main_close=prev_close,
+                    morning_price=float(lvl.get("pdh") or last),
+                    open_price=last,
+                ),
+                detect_evening_thin_dislocation(
+                    ticker=inst,
+                    at=ts,
+                    main_session_vwap=prev_close,
+                    current_price=last,
+                ),
+                detect_clearing_trap_rebound(
+                    ticker=inst,
+                    at=ts,
+                    pre_clearing_price=prev_close,
+                    sweep_extreme=float(lvl.get("pdl") if last >= prev_close else lvl.get("pdh") or last),
+                    rebound_price=last,
+                ),
+            )
+            if sig is not None
+        )
 
     fresh_triggers: list[dict[str, object]] = []
     seen_batch: set[tuple[str, str]] = set()

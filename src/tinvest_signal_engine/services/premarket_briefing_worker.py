@@ -43,7 +43,10 @@ def _load_overnight_news() -> tuple[NewsArticle, ...]:
     """Read ranked high-impact clusters from Redis NewsHub first; fallback to verified RSS."""
     try:
         from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
-        from tinvest_signal_engine.domain.news_intelligence import select_diverse_top_news
+        from tinvest_signal_engine.domain.news_intelligence import (
+            clean_news_headline,
+            select_diverse_top_news,
+        )
         from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
         from tinvest_signal_engine.services.market_pulse import build_redis_client
 
@@ -64,7 +67,7 @@ def _load_overnight_news() -> tuple[NewsArticle, ...]:
                 )  # type: ignore[assignment]
                 return tuple(
                     NewsArticle(
-                        title=c.title,
+                        title=clean_news_headline(c.title),
                         summary=c.summary,
                         source=", ".join(c.sources),
                         published_at=c.published_at.isoformat(),
@@ -203,16 +206,15 @@ def run_premarket_briefing(
         lines.append(f"• <b>Фьючерсы США:</b> {html.escape(context.us_futures_sentiment)}")
         if context.corporate_events:
             lines.append("\n<b>Корпоративные события:</b>")
-            for ev in context.corporate_events:
-                lines.append(f"• {html.escape(ev)}")
+            lines.extend(f"• {html.escape(ev)}" for ev in context.corporate_events)
         if context.macro_events:
             lines.append("\n<b>Макрокалендарь:</b>")
-            for ev in context.macro_events:
-                lines.append(f"• {html.escape(ev)}")
+            lines.extend(f"• {html.escape(ev)}" for ev in context.macro_events)
         if context.overnight_news:
+            from tinvest_signal_engine.domain.news_intelligence import clean_news_headline
+
             lines.append("\n<b>Ночной фон:</b>")
-            for n in context.overnight_news[:4]:
-                lines.append(f"• {html.escape(n.title)}")
+            lines.extend(f"• {html.escape(clean_news_headline(n.title))}" for n in context.overnight_news[:4])
         html_content = "\n".join(lines)
 
     # Append real PDH/PDL key levels from Redis when available (0 LLM tokens)

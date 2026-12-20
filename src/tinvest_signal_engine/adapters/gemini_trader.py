@@ -138,8 +138,7 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
                 m_lines.append(f"Позиции участников (физики vs юрики): {market_context.positions_ratio_summary}")
             if market_context.recent_signals_summary:
                 m_lines.append("Последние алерты системы:")
-                for s in market_context.recent_signals_summary:
-                    m_lines.append(f"  • {s}")
+                m_lines.extend(f"  • {s}" for s in market_context.recent_signals_summary)
             market_section = "\n".join(m_lines)
 
         # Assemble internet news section

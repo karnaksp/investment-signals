@@ -451,19 +451,19 @@ def _calibration_rows(result: ShadowPortfolioResult) -> list[dict[str, object]]:
         for model in study.models:
             if model.metrics is None:
                 continue
-            for item in model.metrics.calibration:
-                rows.append(
-                    {
-                        "study_id": study.scope.study_id,
-                        "horizon_seconds": study.scope.horizon_seconds,
-                        "model": model.model_kind.value,
-                        "lower_probability": item.lower_probability,
-                        "upper_probability": item.upper_probability,
-                        "observations": item.observations,
-                        "mean_probability": item.mean_probability,
-                        "observed_useful_rate": item.observed_useful_rate,
-                    }
-                )
+            rows.extend(
+                {
+                    "study_id": study.scope.study_id,
+                    "horizon_seconds": study.scope.horizon_seconds,
+                    "model": model.model_kind.value,
+                    "lower_probability": item.lower_probability,
+                    "upper_probability": item.upper_probability,
+                    "observations": item.observations,
+                    "mean_probability": item.mean_probability,
+                    "observed_useful_rate": item.observed_useful_rate,
+                }
+                for item in model.metrics.calibration
+            )
     return rows
 
 
@@ -486,20 +486,20 @@ def _report(result: ShadowPortfolioResult) -> str:
         "| Исследование | Горизонт | Решение | Выбранная модель | Причина |",
         "|---|---:|---|---|---|",
     ]
-    for row in _selection_rows(result):
-        lines.append(
-            "| "
-            + " | ".join(
-                (
-                    str(row["study_id"]),
-                    str(row["horizon_seconds"]),
-                    _selection_label(str(row["selection_state"])),
-                    _model_label(row["selected_model"]),
-                    _reason_labels(str(row["selection_reason_codes"])),
-                )
+    lines.extend(
+        "| "
+        + " | ".join(
+            (
+                str(row["study_id"]),
+                str(row["horizon_seconds"]),
+                _selection_label(str(row["selection_state"])),
+                _model_label(row["selected_model"]),
+                _reason_labels(str(row["selection_reason_codes"])),
             )
-            + " |"
         )
+        + " |"
+        for row in _selection_rows(result)
+    )
     lines.extend(
         (
             "",
@@ -510,30 +510,30 @@ def _report(result: ShadowPortfolioResult) -> str:
             "|---|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
         )
     )
-    for row in _leaderboard(result):
-        lines.append(
-            "| "
-            + " | ".join(
+    lines.extend(
+        "| "
+        + " | ".join(
+            (
+                str(row["study_id"]),
+                str(row["horizon_seconds"]),
+                _model_label(row["model"]),
+                "да" if row["selected"] else "нет",
+                _number(row["action_probability_threshold"]),
+                _number(row["validation_coverage"], percent=True),
+                _number(row["validation_useful_rate_when_acted"], percent=True),
+                _number(row["coverage"], percent=True),
                 (
-                    str(row["study_id"]),
-                    str(row["horizon_seconds"]),
-                    _model_label(row["model"]),
-                    "да" if row["selected"] else "нет",
-                    _number(row["action_probability_threshold"]),
-                    _number(row["validation_coverage"], percent=True),
-                    _number(row["validation_useful_rate_when_acted"], percent=True),
-                    _number(row["coverage"], percent=True),
-                    (
-                        f"{row['holdout_positive_stability_blocks']}/"
-                        f"{row['holdout_total_stability_blocks']}"
-                    ),
-                    _number(row["abstention_rate"], percent=True),
-                    _number(row["useful_rate_when_acted"], percent=True),
-                    _number(row["mean_cost_adjusted_effect"]),
-                )
+                    f"{row['holdout_positive_stability_blocks']}/"
+                    f"{row['holdout_total_stability_blocks']}"
+                ),
+                _number(row["abstention_rate"], percent=True),
+                _number(row["useful_rate_when_acted"], percent=True),
+                _number(row["mean_cost_adjusted_effect"]),
             )
-            + " |"
         )
+        + " |"
+        for row in _leaderboard(result)
+    )
     lines.extend(
         (
             "",

@@ -297,28 +297,27 @@ class ImmutableJsonScientificPortfolioReportAdapter:
 
 
 def _report_payload(result: ScientificPortfolioSelectorResult) -> dict[str, Any]:
-    models = []
-    for evaluation in result.evaluations:
-        models.append(
-            {
-                "model": evaluation.model_kind.value,
-                "eligible_on_validation": evaluation.eligible,
-                "reason_codes": evaluation.reason_codes,
-                "selected_confidence_threshold": (
-                    evaluation.selected_confidence_threshold
-                ),
-                "validation_accuracy_lift": evaluation.validation_accuracy_lift,
-                "holdout_accuracy_lift": evaluation.holdout_accuracy_lift,
-                "positive_walk_forward_folds": (
-                    evaluation.positive_walk_forward_folds
-                ),
-                "total_walk_forward_folds": evaluation.total_walk_forward_folds,
-                "validation": asdict(evaluation.validation_metrics),
-                "holdout": asdict(evaluation.holdout_metrics),
-                "walk_forward": tuple(asdict(item) for item in evaluation.walk_forward),
-                "explanation": asdict(evaluation.explanation),
-            }
-        )
+    models = [
+        {
+            "model": evaluation.model_kind.value,
+            "eligible_on_validation": evaluation.eligible,
+            "reason_codes": evaluation.reason_codes,
+            "selected_confidence_threshold": (
+                evaluation.selected_confidence_threshold
+            ),
+            "validation_accuracy_lift": evaluation.validation_accuracy_lift,
+            "holdout_accuracy_lift": evaluation.holdout_accuracy_lift,
+            "positive_walk_forward_folds": (
+                evaluation.positive_walk_forward_folds
+            ),
+            "total_walk_forward_folds": evaluation.total_walk_forward_folds,
+            "validation": asdict(evaluation.validation_metrics),
+            "holdout": asdict(evaluation.holdout_metrics),
+            "walk_forward": tuple(asdict(item) for item in evaluation.walk_forward),
+            "explanation": asdict(evaluation.explanation),
+        }
+        for evaluation in result.evaluations
+    ]
     selected = next(
         item
         for item in result.evaluations

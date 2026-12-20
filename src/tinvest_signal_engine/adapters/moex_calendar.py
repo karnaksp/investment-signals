@@ -85,20 +85,18 @@ class MoexCalendarAdapter(MoexCalendarProviderPort):
             return self._cached_events
 
         horizon_end = today + timedelta(days=14)
-        events: list[CalendarEvent] = []
-
         # 1. Deterministic CBR key rate meetings
-        for d in sorted(CBR_KEY_RATE_DATES):
-            if today <= d <= horizon_end:
-                events.append(
-                    CalendarEvent(
-                        event_date=d.isoformat(),
-                        time_msk="13:30",
-                        category="CBR",
-                        title_ru="Заседание ЦБ РФ по ключевой ставке",
-                        importance="HIGH",
-                    )
-                )
+        events = [
+            CalendarEvent(
+                event_date=d.isoformat(),
+                time_msk="13:30",
+                category="CBR",
+                title_ru="Заседание ЦБ РФ по ключевой ставке",
+                importance="HIGH",
+            )
+            for d in sorted(CBR_KEY_RATE_DATES)
+            if today <= d <= horizon_end
+        ]
 
         # 1b. Official MOEX public holidays
         for d, title_ru in sorted(MOEX_HOLIDAY_DATES.items()):
