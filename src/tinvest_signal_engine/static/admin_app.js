@@ -1563,6 +1563,7 @@
         ${miniMetric("Режим акций", r ? r.equity_regime : "-")}
         ${miniMetric("Фаза MOEX", r ? r.session_phase : "-")}
         ${miniMetric("Валюта", r ? r.fx_contour_regime : "-")}
+        ${miniMetric("Задержка 24ч (p50/p95)", data.delivery_latency_24h && data.delivery_latency_24h.p50_s != null ? `${data.delivery_latency_24h.p50_s}s / ${data.delivery_latency_24h.p95_s}s` : "-")}
         ${miniMetric("LLM бюджет", budget ? `${budget.total_used}/${budget.daily_limit} (${budget.utilization_pct}%)` : "-")}
       </div>
       ${r && r.trading_guidance_ru ? `<section class="panel"><div class="panel-body">${esc(r.trading_guidance_ru)}</div></section>` : ""}
@@ -1589,22 +1590,38 @@
       <tr>
         <td><code>${esc(d.signal_type)}</code></td>
         <td>${esc(d.n)}</td>
-        <td>${n(d.positive_rate_pct, 1)}%</td>
-        <td>${Number(d.avg_return_bps || 0) >= 0 ? "+" : ""}${n(d.avg_return_bps, 2)} б.п.</td>
-        <td><b>${esc(d.gate_status || "SHADOW")}</b></td>
+        <td>${n(d.net_win_rate_pct != null ? d.net_win_rate_pct : d.positive_rate_pct, 1)}%</td>
+        <td>${Number(d.gross_avg_bps || 0) >= 0 ? "+" : ""}${n(d.gross_avg_bps, 1)}</td>
+        <td>${n(d.avg_cost_bps, 1)}</td>
+        <td><b>${Number(d.net_avg_bps != null ? d.net_avg_bps : d.avg_return_bps || 0) >= 0 ? "+" : ""}${n(d.net_avg_bps != null ? d.net_avg_bps : d.avg_return_bps, 2)}</b></td>
+        <td><b>${esc(d.effective_mode || d.gate_status || "SHADOW")}</b> <span class="muted">(${esc(d.gate_status || "SHADOW")})</span></td>
+        <td>
+          <button data-det="${esc(d.signal_type)}" data-mode="LIVE">LIVE</button>
+          <button data-det="${esc(d.signal_type)}" data-mode="SHADOW">SHADOW</button>
+          <button data-det="${esc(d.signal_type)}" data-mode="OFF">OFF</button>
+        </td>
       </tr>`).join("");
     view().innerHTML = `
       <div class="grid metrics">
         ${miniMetric("Статус", data.status || "-")}
         ${miniMetric("Окно (дней)", data.window_days || "-")}
         ${miniMetric("Обновлено", data.audited_at ? shortTime(data.audited_at) : "-")}
-        ${miniMetric("Кандидаты", (data.detectors || []).length)}
+        ${miniMetric("Детекторов", (data.detectors || []).length)}
       </div>
       <section class="panel">
-        <div class="panel-head"><h2>Shadow Lab — российские детекторы</h2></div>
-        <div class="panel-body"><table><thead><tr><th>Детектор</th><th>n</th><th>Win rate</th><th>Avg return (+30m)</th><th>Гейт</th></tr></thead><tbody>${rows || "<tr><td colspan='5' class='muted'>Ожидается первый авто-аудит (23:55 МСК)</td></tr>"}</tbody></table></div>
+        <div class="panel-head"><h2>Shadow Lab — управление детекторами (net после комиссий и спреда)</h2></div>
+        <div class="panel-body"><table><thead><tr><th>Детектор</th><th>n</th><th>Win%</th><th>Gross б.п.</th><th>Издержки</th><th>Net б.п.</th><th>Режим</th><th>Управление</th></tr></thead><tbody>${rows || "<tr><td colspan='8' class='muted'>Нет данных</td></tr>"}</tbody></table></div>
       </section>
     `;
+    view().querySelectorAll("button[data-det]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await api("/admin/api/detectors/toggle", {
+          method: "POST",
+          body: JSON.stringify({ detector_id: btn.dataset.det, mode: btn.dataset.mode, scope: "shadow" }),
+        });
+        await pageShadow();
+      });
+    });
   }
 
   async function pagePulse() {
@@ -1629,8 +1646,7 @@
         ${miniMetric("Ленты / Кластеры", `${d.feeds_ok || 0}/${d.feeds_total || 0} · ${d.news_clusters_count || 0}`)}
         ${miniMetric("LLM бюджет", b ? `${b.total_used}/${b.daily_limit} (${b.utilization_pct}%)` : "-")}
         ${miniMetric("Алерты / Позиции", `${d.active_alerts || 0} / ${d.open_positions || 0}`)}
-        ${miniMetric("Журнал / Paper", `${d.journal_trades || 0} / ${d.paper_accounts || 0}`)}
-        ${miniMetric("Дуэли / Избр.", `${d.active_bet_rounds || 0} / ${d.watchlist_count || 0}`)}
+        ${miniMetric("Журнал / Избр.", `${d.journal_trades || 0} / ${d.watchlist_count || 0}`)}
         ${miniMetric("Shadow кандидаты", d.shadow_candidates || 0)}
         ${miniMetric("Пробои PDH / PDL", `▲ ${d.volatility_breakouts_up || 0} / ▼ ${d.volatility_breakouts_down || 0}`)}
       </div>

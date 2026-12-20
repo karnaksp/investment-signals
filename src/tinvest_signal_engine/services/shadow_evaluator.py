@@ -352,23 +352,39 @@ def _dispatch_auto_promoted_shadow_signals(
 
 
 def check_signal_lifecycles_once(rc: Any) -> int:
-    """Advance active tracked Telegram signals and send threaded Reply on +1R / Target / Stop."""
+    """Advance active tracked signals (+1R/target/stop replies) and +15m/+1h follow-up telemetry."""
     from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
     from tinvest_signal_engine.config import load_secret
+    from tinvest_signal_engine.domain.signal_lifecycle import update_followup_telemetry
 
     store = RedisSignalLifecycleStore(rc)
-    active = store.list_active()
-    if not active:
-        return 0
     prices = _load_json_dict(rc, KEY_MOEX_PRICES)
     if not prices:
+        return 0
+    now = datetime.now(tz=UTC)
+
+    # 1. Refresh +15m/+1h post-signal follow-up telemetry for Copilot replies (0 Telegram calls)
+    for rec_item in store.list_active_followups():
+        hit_f = lookup_moex_record(rec_item.instrument_id, prices) or lookup_moex_record(
+            rec_item.ticker, prices
+        )
+        if hit_f and float(hit_f[1].get("last") or 0.0) > 0:
+            upd_f = update_followup_telemetry(
+                rec_item,
+                current_price=float(hit_f[1]["last"]),
+                now=now,
+            )
+            store.save_followup(upd_f)
+
+    # 2. Emit threaded +1R / target / stop replies for tracked 5m patterns
+    active = store.list_active()
+    if not active:
         return 0
 
     token = os.getenv("TELEGRAM_BOT_TOKEN") or load_secret("TELEGRAM_BOT_TOKEN", service_name="delivery_worker")
     if not token:
         return 0
 
-    now = datetime.now(tz=UTC)
     sent = 0
     client = telegram_http_client()
     try:

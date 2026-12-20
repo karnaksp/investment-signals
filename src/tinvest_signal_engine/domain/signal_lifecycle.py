@@ -140,3 +140,134 @@ def evaluate_tracked_signal(
             return updated, LifecycleUpdate("BREAKEVEN", updated, current_price, round(signed_ret_pct, 2), elapsed_min, msg)
 
     return tracked, None
+
+
+@dataclass(frozen=True, slots=True)
+class SignalFollowupRecord:
+    """Post-signal telemetry (+15m / +1h, MFE/MAE, spread/regime) indexed by Telegram message_id."""
+
+    signal_id: str
+    ticker: str
+    instrument_id: str
+    signal_type: str
+    direction: str  # "long" | "short"
+    entry_price: float
+    chat_id: str
+    message_id: int
+    opened_at: datetime
+    entry_regime: str = "UNKNOWN"
+    last_price: float | None = None
+    ret_15m_bps: float | None = None
+    ret_1h_bps: float | None = None
+    mfe_bps: float = 0.0
+    mae_bps: float = 0.0
+    post_status: str = "IN_PROGRESS"  # WORKED_OUT | IN_PROGRESS | INVALIDATED
+    updated_at: datetime | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "signal_id": self.signal_id,
+            "ticker": self.ticker,
+            "instrument_id": self.instrument_id,
+            "signal_type": self.signal_type,
+            "direction": self.direction,
+            "entry_price": self.entry_price,
+            "chat_id": self.chat_id,
+            "message_id": self.message_id,
+            "opened_at": self.opened_at.isoformat(),
+            "entry_regime": self.entry_regime,
+            "last_price": self.last_price,
+            "ret_15m_bps": self.ret_15m_bps,
+            "ret_1h_bps": self.ret_1h_bps,
+            "mfe_bps": round(self.mfe_bps, 2),
+            "mae_bps": round(self.mae_bps, 2),
+            "post_status": self.post_status,
+            "updated_at": self.updated_at.isoformat() if self.updated_at is not None else None,
+        }
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, object]) -> SignalFollowupRecord:
+        upd_raw = raw.get("updated_at")
+        lp = raw.get("last_price")
+        r15 = raw.get("ret_15m_bps")
+        r60 = raw.get("ret_1h_bps")
+        return cls(
+            signal_id=str(raw["signal_id"]),
+            ticker=str(raw["ticker"]),
+            instrument_id=str(raw["instrument_id"]),
+            signal_type=str(raw["signal_type"]),
+            direction=str(raw["direction"]),
+            entry_price=float(raw["entry_price"]),  # type: ignore[arg-type]
+            chat_id=str(raw["chat_id"]),
+            message_id=int(raw["message_id"]),  # type: ignore[arg-type]
+            opened_at=datetime.fromisoformat(str(raw["opened_at"])),
+            entry_regime=str(raw.get("entry_regime") or "UNKNOWN"),
+            last_price=float(lp) if lp is not None else None,  # type: ignore[arg-type]
+            ret_15m_bps=float(r15) if r15 is not None else None,  # type: ignore[arg-type]
+            ret_1h_bps=float(r60) if r60 is not None else None,  # type: ignore[arg-type]
+            mfe_bps=float(raw.get("mfe_bps") or 0.0),  # type: ignore[arg-type]
+            mae_bps=float(raw.get("mae_bps") or 0.0),  # type: ignore[arg-type]
+            post_status=str(raw.get("post_status") or "IN_PROGRESS"),
+            updated_at=datetime.fromisoformat(str(upd_raw)) if upd_raw else None,
+        )
+
+
+def update_followup_telemetry(
+    record: SignalFollowupRecord,
+    *,
+    current_price: float,
+    now: datetime,
+) -> SignalFollowupRecord:
+    """Update MFE, MAE, +15m/+1h checkpoints, and factual post_status."""
+    if current_price <= 0 or record.entry_price <= 0:
+        return record
+    elapsed_min = max(0.0, (now - record.opened_at).total_seconds() / 60.0)
+    sign = 1.0 if record.direction == "long" else -1.0
+    cur_bps = ((current_price - record.entry_price) / record.entry_price) * 10_000.0 * sign
+    mfe = max(record.mfe_bps, cur_bps)
+    mae = min(record.mae_bps, cur_bps)
+    r15 = record.ret_15m_bps
+    r60 = record.ret_1h_bps
+    if r15 is None and elapsed_min >= 15.0:
+        r15 = round(cur_bps, 2)
+    if r60 is None and elapsed_min >= 60.0:
+        r60 = round(cur_bps, 2)
+
+    if cur_bps >= 25.0 or mfe >= 45.0:
+        status = "WORKED_OUT"
+    elif cur_bps <= -35.0 or mae <= -50.0:
+        status = "INVALIDATED"
+    else:
+        status = "IN_PROGRESS"
+
+    return replace(
+        record,
+        last_price=current_price,
+        ret_15m_bps=r15,
+        ret_1h_bps=r60,
+        mfe_bps=round(mfe, 2),
+        mae_bps=round(mae, 2),
+        post_status=status,
+        updated_at=now,
+    )
+
+
+def format_signal_followup_for_copilot(record: SignalFollowupRecord) -> str:
+    """Format factual post-signal telemetry block for Copilot replies."""
+    status_ru = {
+        "WORKED_OUT": "отработал в плюс",
+        "INVALIDATED": "пошёл против сценария",
+        "IN_PROGRESS": "в процессе",
+    }.get(record.post_status, record.post_status)
+    dir_ru = "ЛОНГ" if record.direction == "long" else "ШОРТ"
+    parts = [
+        f"Пост-анализ сигнала {record.ticker} ({dir_ru}, {record.signal_type}): статус — {status_ru}.",
+        f"Вход: {record.entry_price:g}" + (f", текущая: {record.last_price:g}" if record.last_price else "") + ".",
+        f"Режим при входе: {record.entry_regime}.",
+        f"Макс. ход в плюс (MFE): {record.mfe_bps:+.1f} б.п., макс. просадка (MAE): {record.mae_bps:+.1f} б.п.",
+    ]
+    if record.ret_15m_bps is not None:
+        parts.append(f"Результат +15 мин: {record.ret_15m_bps:+.1f} б.п.")
+    if record.ret_1h_bps is not None:
+        parts.append(f"Результат +1 час: {record.ret_1h_bps:+.1f} б.п.")
+    return " ".join(parts)

@@ -2431,35 +2431,181 @@ def create_app() -> FastAPI:
         )
         clusters = diverse[:25]
         budget = RedisLlmBudgetStore(rc).snapshot()
+        from tinvest_signal_engine.domain.news_intelligence import TIER1_NEWS_SOURCES
+
+        feeds_raw = news_hub.load_feed_health()
+        feeds_tiered = {
+            name: {"status": st, "tier": 1 if name.lower() in TIER1_NEWS_SOURCES else 2}
+            for name, st in feeds_raw.items()
+        }
+        latency_24h: dict[str, float | int | None] = {"p50_s": None, "p95_s": None, "count": 0}
+        try:
+            import psycopg
+
+            with psycopg.connect(
+                host=settings.postgres_host,
+                port=settings.postgres_port,
+                dbname=settings.postgres_database,
+                user=settings.postgres_username,
+                password=settings.postgres_password,
+                connect_timeout=3,
+            ) as conn, conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT
+                        count(*),
+                        percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch from (d.delivered_at - ms.detected_at))),
+                        percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch from (d.delivered_at - ms.detected_at)))
+                    FROM delivery_outbox d
+                    JOIN market_signals ms ON ms.signal_id = d.signal_id
+                    WHERE d.status = 'delivered'
+                      AND d.delivered_at >= now() - interval '24 hours'
+                      AND d.delivered_at >= ms.detected_at
+                    """
+                )
+                row = cur.fetchone()
+                if row and int(row[0] or 0) > 0:
+                    latency_24h = {
+                        "count": int(row[0]),
+                        "p50_s": round(float(row[1]), 2) if row[1] is not None else None,
+                        "p95_s": round(float(row[2]), 2) if row[2] is not None else None,
+                    }
+        except Exception:
+            pass
         return {
             "status": "ok",
             "regime": regime.to_dict() if regime else None,
             "global_quotes": [q.to_dict() for q in quotes],
             "news": [{**c.to_dict(), "title": clean_news_headline(c.title)} for c in clusters],
-            "feed_health": news_hub.load_feed_health(),
+            "feed_health": feeds_raw,
+            "feed_health_tiered": feeds_tiered,
+            "delivery_latency_24h": latency_24h,
             "llm_budget": budget.to_dict(),
         }
 
     @fastapi_app.get("/admin/api/shadow-lab", dependencies=[Depends(require_admin)])
     def admin_shadow_lab() -> dict[str, Any]:
-        """Latest Shadow Lab evaluation summary for Russian-market candidate detectors."""
+        """Latest Shadow Lab evaluation summary, effective modes, overrides, and audit log."""
         import json as _json
 
+        from tinvest_signal_engine.domain.shadow_evaluation import (
+            resolve_effective_shadow_mode,
+        )
         from tinvest_signal_engine.services.market_pulse import build_redis_client
 
         rc = build_redis_client()
         if rc is None:
-            return {"status": "redis_unavailable", "detectors": []}
-        raw = rc.get("shadow:audit:latest")
-        if not raw:
-            return {"status": "empty", "detectors": []}
+            return {"status": "redis_unavailable", "detectors": [], "audit": []}
+
+        def _load_obj(key: str) -> dict[str, Any]:
+            raw_v = rc.get(key)
+            if not raw_v:
+                return {}
+            try:
+                t = raw_v.decode("utf-8") if isinstance(raw_v, (bytes, bytearray)) else str(raw_v)
+                obj = _json.loads(t)
+                return obj if isinstance(obj, dict) else {}
+            except Exception:
+                return {}
+
+        data = _load_obj("shadow:audit:latest")
+        policy = _load_obj("shadow:policy:state")
+        shadow_ov = _load_obj("shadow:manual:overrides")
+        live_ov = _load_obj("detector:manual:overrides")
+        audit_raw = rc.lrange("cockpit:detector:audit", 0, 29) or []
+        audit_log = []
+        for entry in audit_raw:
+            try:
+                t = entry.decode("utf-8") if isinstance(entry, (bytes, bytearray)) else str(entry)
+                audit_log.append(_json.loads(t))
+            except Exception:
+                continue
+        detectors = []
+        for d in data.get("detectors") or []:
+            st = str(d.get("signal_type") or "")
+            detectors.append(
+                {
+                    **d,
+                    "scope": "shadow",
+                    "effective_mode": resolve_effective_shadow_mode(
+                        st,
+                        policy_state=policy,
+                        manual_overrides={str(k): str(v).upper() for k, v in shadow_ov.items()},
+                    ),
+                }
+            )
+        return {
+            "status": "ok" if data else "empty",
+            **data,
+            "detectors": detectors,
+            "policy_state": policy,
+            "manual_overrides": {"shadow": shadow_ov, "live": live_ov},
+            "audit": audit_log,
+        }
+
+    @fastapi_app.post("/admin/api/detectors/toggle", dependencies=[Depends(require_admin)])
+    def admin_toggle_detector(body: dict[str, Any]) -> dict[str, Any]:
+        """Hot toggle a live or shadow detector (LIVE | SHADOW | OFF) without restarting detector-1."""
+        import json as _json
+        from datetime import UTC, datetime
+        from pathlib import Path as _Path
+
+        from tinvest_signal_engine.domain.detector_overrides_control import (
+            DetectorToggleAuditEntry,
+            validate_detector_toggle,
+        )
+        from tinvest_signal_engine.services.market_pulse import build_redis_client
+
         try:
-            text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
-            data = _json.loads(text)
-        except Exception:
-            return {"status": "error", "detectors": []}
-        else:
-            return {"status": "ok", **data}
+            cmd = validate_detector_toggle(
+                detector_id=str(body.get("detector_id") or ""),
+                mode=str(body.get("mode") or ""),
+                scope=str(body.get("scope") or "shadow"),
+                actor=str(body.get("actor") or "admin"),
+                reason=str(body.get("reason") or ""),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        rc = build_redis_client()
+        if rc is None:
+            raise HTTPException(status_code=503, detail="Redis unavailable")
+        redis_key = "shadow:manual:overrides" if cmd.scope == "shadow" else "detector:manual:overrides"
+        raw = rc.get(redis_key)
+        cur_map: dict[str, str] = {}
+        if raw:
+            try:
+                cur_map = _json.loads(raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw))
+            except Exception:
+                cur_map = {}
+        old_mode = str(cur_map.get(cmd.detector_id) or "AUTO")
+        cur_map[cmd.detector_id] = cmd.new_mode
+        rc.set(redis_key, _json.dumps(cur_map, ensure_ascii=False))
+
+        ov_file = _Path(
+            "/var/lib/investment-signals-pro/runtime-health/"
+            + ("shadow-manual-overrides.json" if cmd.scope == "shadow" else "detector-manual-overrides.json")
+        )
+        try:
+            ov_file.parent.mkdir(parents=True, exist_ok=True)
+            tmp = ov_file.with_suffix(".tmp")
+            tmp.write_text(_json.dumps(cur_map, ensure_ascii=False, indent=2), encoding="utf-8")
+            tmp.replace(ov_file)
+        except OSError:
+            pass
+
+        entry = DetectorToggleAuditEntry(
+            detector_id=cmd.detector_id,
+            scope=cmd.scope,
+            old_mode=old_mode,
+            new_mode=cmd.new_mode,
+            actor=cmd.actor,
+            at_iso=datetime.now(tz=UTC).isoformat(),
+            reason=cmd.reason,
+        )
+        rc.lpush("cockpit:detector:audit", _json.dumps(entry.to_dict(), ensure_ascii=False))
+        rc.ltrim("cockpit:detector:audit", 0, 99)
+        return {"status": "ok", "entry": entry.to_dict(), "overrides": cur_map}
 
     @fastapi_app.get("/admin/api/pulse", dependencies=[Depends(require_admin)])
     def admin_pulse() -> dict[str, Any]:

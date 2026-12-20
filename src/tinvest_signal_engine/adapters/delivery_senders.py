@@ -431,7 +431,7 @@ class ConfiguredDeliverySender:
             logger.debug("Trader/sizing enrichment skipped: %s", exc)
 
     def _register_signal_lifecycle(self, signal: TriggerSignal, telegram: TelegramAlertSink) -> None:
-        """Track delivered directional 5m patterns for +1R / target / stop replies."""
+        """Index delivered directional signals for +15m/+1h Copilot follow-up and +1R replies."""
         try:
             from datetime import datetime
 
@@ -441,34 +441,80 @@ class ConfiguredDeliverySender:
             from tinvest_signal_engine.domain.indicators import (
                 FIVE_MINUTE_PATTERN_SIGNAL_TYPES,
             )
-            from tinvest_signal_engine.domain.signal_lifecycle import TrackedSignal
+            from tinvest_signal_engine.domain.signal_clustering import (
+                normalize_cluster_direction,
+            )
+            from tinvest_signal_engine.domain.signal_lifecycle import (
+                SignalFollowupRecord,
+                TrackedSignal,
+            )
             from tinvest_signal_engine.domain.trade_sizing import extract_trade_sizing
             from tinvest_signal_engine.services.market_pulse import build_redis_client
 
             msg_id = getattr(telegram, "last_message_id", None)
-            if not msg_id or signal.signal_type not in FIVE_MINUTE_PATTERN_SIGNAL_TYPES:
-                return
-            plan = extract_trade_sizing(signal.payload, signal_type=signal.signal_type)
-            if plan is None:
+            if not msg_id:
                 return
             rc = build_redis_client()
             if rc is None:
                 return
-            tracked = TrackedSignal(
-                signal_id=str(signal.signal_id),
-                ticker=signal.ticker,
-                instrument_id=signal.instrument_id,
-                signal_type=signal.signal_type,
-                direction=plan.direction,
-                entry_price=plan.entry_price,
-                stop_price=plan.stop_price,
-                target_price=plan.target_price,
-                chat_id=str(telegram.chat_id),
-                message_id=int(msg_id),
-                message_thread_id=telegram.message_thread_id,
-                opened_at=datetime.now(tz=UTC),
+            store = RedisSignalLifecycleStore(rc)
+            now_utc = datetime.now(tz=UTC)
+            p = signal.payload or {}
+
+            plan = extract_trade_sizing(signal.payload, signal_type=signal.signal_type)
+            entry_px = plan.entry_price if plan is not None else 0.0
+            if entry_px <= 0:
+                for k in ("price", "last_price", "entry_price", "current_price"):
+                    v = p.get(k)
+                    if v is not None:
+                        try:
+                            fv = float(v)
+                            if fv > 0:
+                                entry_px = fv
+                                break
+                        except (TypeError, ValueError):
+                            continue
+            if entry_px <= 0 and signal.metric_value is not None and signal.metric_value > 0:
+                # Avoid storing z-scores/bps as price; only accept explicit price payloads
+                entry_px = 0.0
+
+            dir_norm = (
+                plan.direction
+                if plan is not None
+                else normalize_cluster_direction(str(p.get("direction") or signal.signal_type))
             )
-            RedisSignalLifecycleStore(rc).save(tracked)
+            if entry_px > 0 and dir_norm in {"long", "short"}:
+                store.save_followup(
+                    SignalFollowupRecord(
+                        signal_id=str(signal.signal_id),
+                        ticker=signal.ticker,
+                        instrument_id=signal.instrument_id,
+                        signal_type=signal.signal_type,
+                        direction=dir_norm,
+                        entry_price=entry_px,
+                        chat_id=str(telegram.chat_id),
+                        message_id=int(msg_id),
+                        opened_at=now_utc,
+                        entry_regime=str(p.get("market_regime_bucket") or "UNKNOWN"),
+                    )
+                )
+
+            if signal.signal_type in FIVE_MINUTE_PATTERN_SIGNAL_TYPES and plan is not None:
+                tracked = TrackedSignal(
+                    signal_id=str(signal.signal_id),
+                    ticker=signal.ticker,
+                    instrument_id=signal.instrument_id,
+                    signal_type=signal.signal_type,
+                    direction=plan.direction,
+                    entry_price=plan.entry_price,
+                    stop_price=plan.stop_price,
+                    target_price=plan.target_price,
+                    chat_id=str(telegram.chat_id),
+                    message_id=int(msg_id),
+                    message_thread_id=telegram.message_thread_id,
+                    opened_at=now_utc,
+                )
+                store.save(tracked)
         except Exception as exc:
             logger.debug("Lifecycle registration skipped: %s", exc)
 

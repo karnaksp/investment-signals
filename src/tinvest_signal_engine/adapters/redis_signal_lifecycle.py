@@ -7,11 +7,17 @@ import json
 import logging
 from typing import Any
 
-from tinvest_signal_engine.domain.signal_lifecycle import TrackedSignal
+from tinvest_signal_engine.domain.signal_lifecycle import (
+    SignalFollowupRecord,
+    TrackedSignal,
+)
 
 logger = logging.getLogger(__name__)
 
 KEY_LIFECYCLE_ACTIVE = "lifecycle:active"
+KEY_FOLLOWUPS_INDEX = "lifecycle:followups:v1"
+FOLLOWUP_TTL_SECONDS = 86_400  # 24h
+MAX_FOLLOWUPS = 120
 MAX_TRACKED = 50
 LIFECYCLE_TTL_SECONDS = 14_400  # 4h
 
@@ -56,3 +62,55 @@ class RedisSignalLifecycleStore:
                 logger.debug("Skipping malformed tracked signal record: %s", exc)
                 continue
         return result
+
+    @staticmethod
+    def _followup_key(chat_id: str | int, message_id: int) -> str:
+        return f"lifecycle:msg:{chat_id}:{int(message_id)}"
+
+    def save_followup(self, record: SignalFollowupRecord) -> None:
+        try:
+            key = self._followup_key(record.chat_id, record.message_id)
+            encoded = json.dumps(record.to_dict(), ensure_ascii=False)
+            self._client.set(key, encoded, ex=FOLLOWUP_TTL_SECONDS)
+            self._client.hset(KEY_FOLLOWUPS_INDEX, key, encoded)
+            self._client.expire(KEY_FOLLOWUPS_INDEX, FOLLOWUP_TTL_SECONDS)
+            all_keys = self._client.hkeys(KEY_FOLLOWUPS_INDEX) or []
+            if len(all_keys) > MAX_FOLLOWUPS:
+                items = self.list_active_followups()
+                items.sort(key=lambda r: r.opened_at)
+                overflow = [
+                    self._followup_key(r.chat_id, r.message_id)
+                    for r in items[: len(items) - MAX_FOLLOWUPS]
+                ]
+                if overflow:
+                    self._client.hdel(KEY_FOLLOWUPS_INDEX, *overflow)
+        except Exception as exc:
+            logger.debug("Failed saving followup signal: %s", exc)
+
+    def load_followup_by_message(
+        self,
+        chat_id: str | int,
+        message_id: int,
+    ) -> SignalFollowupRecord | None:
+        try:
+            raw = self._client.get(self._followup_key(chat_id, message_id))
+            if not raw:
+                return None
+            text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+            return SignalFollowupRecord.from_dict(json.loads(text))
+        except Exception:
+            return None
+
+    def list_active_followups(self) -> list[SignalFollowupRecord]:
+        try:
+            raw = self._client.hgetall(KEY_FOLLOWUPS_INDEX) or {}
+        except Exception:
+            return []
+        out: list[SignalFollowupRecord] = []
+        for val in raw.values():
+            try:
+                text = val.decode("utf-8") if isinstance(val, (bytes, bytearray)) else str(val)
+                out.append(SignalFollowupRecord.from_dict(json.loads(text)))
+            except Exception:
+                continue
+        return out

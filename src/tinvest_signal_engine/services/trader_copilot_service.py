@@ -3583,6 +3583,28 @@ def run_telegram_listener(
                     raw_reply_text, reply_meta_cmd, reply_meta_ticker, reply_rich_ctx = (
                         _resolve_reply_context(chat_id, reply_to)
                     )
+                    if reply_to_id is not None:
+                        try:
+                            from tinvest_signal_engine.adapters.redis_signal_lifecycle import (
+                                RedisSignalLifecycleStore,
+                            )
+                            from tinvest_signal_engine.domain.signal_lifecycle import (
+                                format_signal_followup_for_copilot,
+                            )
+                            from tinvest_signal_engine.services.market_pulse import (
+                                build_redis_client as _brc_lc,
+                            )
+
+                            _lc_rc = _brc_lc()
+                            if _lc_rc is not None:
+                                _fup = RedisSignalLifecycleStore(_lc_rc).load_followup_by_message(
+                                    chat_id, int(reply_to_id)
+                                )
+                                if _fup is not None:
+                                    _fup_txt = format_signal_followup_for_copilot(_fup)
+                                    reply_rich_ctx = f"{reply_rich_ctx}\n{_fup_txt}".strip() if reply_rich_ctx else _fup_txt
+                        except Exception as exc:
+                            logger.debug("Followup lookup skipped: %s", exc)
 
                     for cmd in ("/ask", "/trader", "/copilot", "/ai", "/desk", "/анализ", "/вопрос"):
                         if cleaned_text.startswith(cmd):
