@@ -287,7 +287,7 @@ def run_shadow_promotion_audit_op(context) -> None:
         run_shadow_promotion_audit,
     )
 
-    report = run_shadow_promotion_audit(days=14)
+    report = run_shadow_promotion_audit()
     pattern_count = 0
     try:
         stats = refresh_pattern_confidence_stats(days=14)

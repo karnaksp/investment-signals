@@ -237,6 +237,8 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         ).astimezone(UTC)
         since_day = day_start_utc.strftime("%Y-%m-%d %H:%M:%S")
         since_5m = (now - timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M:%S")
+        since_30m = (now - timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M:%S")
+        since_60m = (now - timedelta(minutes=60)).strftime("%Y-%m-%d %H:%M:%S")
 
         def _parse_rows(rows: list[dict[str, Any]], target: dict[str, dict[str, float]], *, overwrite: bool) -> None:
             for row in rows:
@@ -250,11 +252,26 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
                     continue
                 chg_24h = ((last_px - first_px) / first_px) * 100.0 if first_px > 0 else 0.0
                 chg_5m = ((last_px - px_5m) / px_5m) * 100.0 if px_5m > 0 else 0.0
-                target[inst] = {
+                entry: dict[str, float] = {
                     "last": round(last_px, 6),
                     "change_pct": round(chg_24h, 3),
                     "change_5m_pct": round(chg_5m, 3),
                 }
+                for key in ("px_30m_ago", "px_60m_ago", "ticks_5m", "ticks_60m", "spread_bps", "main_vwap", "morning_hi", "morning_lo"):
+                    raw_val = row.get(key)
+                    if raw_val is None:
+                        continue
+                    try:
+                        val = float(raw_val)
+                    except (TypeError, ValueError):
+                        continue
+                    if val == val and val >= 0:
+                        if key in {"morning_lo"} and val > 1e17:
+                            continue
+                        if key in {"px_30m_ago", "px_60m_ago", "main_vwap", "morning_hi", "morning_lo"} and val <= 0:
+                            continue
+                        entry[key] = round(val, 6) if key != "spread_bps" else round(val, 2)
+                target[inst] = entry
 
         def _build_sql(where_clause: str) -> str:
             return f"""
@@ -262,14 +279,25 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
                 instrument_id,
                 argMin(px, event_at) AS first_px,
                 argMax(px, event_at) AS last_px,
-                argMinIf(px, event_at, event_at >= toDateTime('{since_5m}')) AS px_5m_ago
+                argMinIf(px, event_at, event_at >= toDateTime('{since_5m}')) AS px_5m_ago,
+                argMinIf(px, event_at, event_at >= toDateTime('{since_30m}')) AS px_30m_ago,
+                argMinIf(px, event_at, event_at >= toDateTime('{since_60m}')) AS px_60m_ago,
+                countIf(event_at >= toDateTime('{since_5m}')) AS ticks_5m,
+                countIf(event_at >= toDateTime('{since_60m}')) AS ticks_60m,
+                avgIf(spread_bps, spread_bps >= 0 AND spread_bps <= 200 AND event_at >= toDateTime('{since_5m}')) AS spread_bps,
+                avgIf(px, toHour(toTimezone(event_at, 'Europe/Moscow')) >= 10 AND (toHour(toTimezone(event_at, 'Europe/Moscow')) < 18 OR (toHour(toTimezone(event_at, 'Europe/Moscow')) = 18 AND toMinute(toTimezone(event_at, 'Europe/Moscow')) <= 45))) AS main_vwap,
+                maxIf(px, toHour(toTimezone(event_at, 'Europe/Moscow')) >= 7 AND toHour(toTimezone(event_at, 'Europe/Moscow')) < 10) AS morning_hi,
+                minIf(px, toHour(toTimezone(event_at, 'Europe/Moscow')) >= 7 AND toHour(toTimezone(event_at, 'Europe/Moscow')) < 10) AS morning_lo
             FROM (
                 SELECT
                     instrument_id,
                     event_at,
                     if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
                        (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
-                       if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px
+                       if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px,
+                    if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+                       ((toFloat64(ask_price) - toFloat64(bid_price)) / ((toFloat64(bid_price) + toFloat64(ask_price)) / 2.0)) * 10000.0,
+                       -1.0) AS spread_bps
                 FROM {self._database}.market_reference_ticks
                 WHERE {where_clause}
             )

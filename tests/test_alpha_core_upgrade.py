@@ -153,3 +153,74 @@ def test_regime_pattern_stats_and_auto_dampening() -> None:
     assert picked is not None and picked.dampened is True
     fallback = select_regime_pattern_stats(payload, signal_type="trap_short", current_regime="TREND")
     assert fallback is not None and fallback.regime == "ALL"
+
+
+def test_shadow_calibration_and_120m_verdict_and_hash_overrides() -> None:
+    from datetime import UTC, datetime
+
+    from tinvest_signal_engine.domain.shadow_calibration import (
+        ENERGY_FX_CATCHUP_CAL,
+        EVENING_DISLOCATION_CAL,
+        FUTURES_BULL_TRAP_CAL,
+        GOLD_MINER_CATCHUP_CAL,
+        SHADOW_AUDIT_WINDOW_DAYS,
+        is_main_session_msk,
+    )
+    from tinvest_signal_engine.domain.shadow_evaluation import (
+        AUTO_PROMOTE_MIN_NET_AVG_BPS,
+        AUTO_PROMOTE_MIN_SAMPLES,
+        AUTO_PROMOTE_MIN_WIN_RATE_PCT,
+    )
+    from tinvest_signal_engine.services.shadow_evaluator import _load_manual_overrides
+
+    assert SHADOW_AUDIT_WINDOW_DAYS == 21
+    assert GOLD_MINER_CATCHUP_CAL.lookback_bars_5m == 12
+    assert ENERGY_FX_CATCHUP_CAL.lookback_bars_5m == 6
+    assert EVENING_DISLOCATION_CAL.equities_only is True
+    assert FUTURES_BULL_TRAP_CAL.futures_only is True
+
+    # Strict promotion gates remain unchanged
+    assert AUTO_PROMOTE_MIN_SAMPLES == 20
+    assert AUTO_PROMOTE_MIN_NET_AVG_BPS == 3.0
+    assert AUTO_PROMOTE_MIN_WIN_RATE_PCT == 52.0
+
+    # Weekday 12:00 MSK (09:00 UTC) is main session; 20:00 MSK (17:00 UTC) and Sunday are not
+    assert is_main_session_msk(datetime(2026, 12, 16, 9, 0, tzinfo=UTC)) is True
+    assert is_main_session_msk(datetime(2026, 12, 16, 17, 0, tzinfo=UTC)) is False
+    assert is_main_session_msk(datetime(2026, 12, 20, 9, 0, tzinfo=UTC)) is False
+
+    # 120m field serialized in ShadowDetectorVerdict.to_dict()
+    from dataclasses import replace
+
+    obs = [
+        ShadowObservation("gold_miner_catchup_long", "PLZL", f"2026-12-{10 + (i % 5):02d}", "TREND", 45.0, 14.5, 120)
+        for i in range(25)
+    ]
+    v = replace(evaluate_shadow_detector("gold_miner_catchup_long", obs), horizon_minutes=120, net_avg_120m_bps=30.5)
+    d = v.to_dict()
+    assert d["horizon_minutes"] == 120
+    assert d["net_avg_120m_bps"] == 30.5
+    assert d["gate_status"] == "AUTO_PROMOTED"
+
+    # _load_manual_overrides supports both Redis HASH and legacy JSON string
+    class _HashRedis:
+        def hgetall(self, _key: str):
+            return {b"gold_miner_catchup_long": b"live", "bad": "MAYBE"}
+
+        def get(self, _key: str):
+            raise AssertionError("should not fall back when hash is populated")
+
+    assert _load_manual_overrides(_HashRedis(), "shadow:manual:overrides") == {
+        "gold_miner_catchup_long": "LIVE"
+    }
+
+    class _JsonRedis:
+        def hgetall(self, _key: str):
+            return {}
+
+        def get(self, _key: str):
+            return '{"evening_thin_dislocation_short": "off"}'
+
+    assert _load_manual_overrides(_JsonRedis(), "shadow:manual:overrides") == {
+        "evening_thin_dislocation_short": "OFF"
+    }

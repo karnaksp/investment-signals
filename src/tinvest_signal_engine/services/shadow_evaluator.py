@@ -26,6 +26,12 @@ from tinvest_signal_engine.domain.futures_expiration import (
 from tinvest_signal_engine.domain.indicators.global_parity import (
     detect_global_commodity_lead_moex_lag,
 )
+from tinvest_signal_engine.domain.indicators.moex_relative_value import (
+    ENERGY_FX_EXPORTER_PAIRS,
+    GOLD_MINER_CATCHUP_PAIRS,
+    detect_energy_fx_exporter_catchup,
+    detect_gold_miner_catchup,
+)
 from tinvest_signal_engine.domain.indicators.moex_session_patterns import (
     detect_clearing_trap_rebound,
     detect_evening_thin_dislocation,
@@ -35,6 +41,15 @@ from tinvest_signal_engine.domain.key_levels import compute_global_moex_parity
 from tinvest_signal_engine.domain.market_regime import (
     MoexSessionPhase,
     classify_moex_session_phase,
+)
+from tinvest_signal_engine.domain.shadow_calibration import (
+    CLEARING_CAL,
+    ENERGY_FX_CATCHUP_CAL,
+    EVENING_DISLOCATION_CAL,
+    FUTURES_BULL_TRAP_CAL,
+    GOLD_MINER_CATCHUP_CAL,
+    MORNING_GAP_CAL,
+    is_main_session_msk,
 )
 from tinvest_signal_engine.domain.signal_lifecycle import evaluate_tracked_signal
 
@@ -47,7 +62,7 @@ KEY_MOEX_PRICES = "market:moex:prices"
 KEY_MOEX_LEVELS = "market:moex:levels"
 KEY_SHADOW_LIVE_EVENTS = "shadow:live:events"
 KEY_SHADOW_COOLDOWN_PREFIX = "shadow:live:cd:"
-SHADOW_LIVE_COOLDOWN_SECONDS = 1800
+SHADOW_LIVE_COOLDOWN_SECONDS = 3600
 KEY_BREAKING_SENT_SET = "news:breaking:sent_ids"
 KEY_BREAKING_HOURLY = "news:breaking:hourly"
 MAX_SHADOW_EVENTS = 500
@@ -152,8 +167,138 @@ def refresh_moex_caches_in_redis(rc: Any) -> tuple[dict[str, dict[str, float]], 
     return prices, levels
 
 
+def _load_manual_overrides(rc: Any, key: str) -> dict[str, str]:
+    """Read manual Cockpit overrides supporting both Redis HASH and JSON string formats."""
+    try:
+        raw_hash = rc.hgetall(key)
+        if isinstance(raw_hash, Mapping) and raw_hash:
+            out: dict[str, str] = {}
+            for k, v in raw_hash.items():
+                ks = k.decode("utf-8") if isinstance(k, (bytes, bytearray)) else str(k)
+                vs = v.decode("utf-8") if isinstance(v, (bytes, bytearray)) else str(v)
+                if vs.upper() in {"LIVE", "SHADOW", "OFF"}:
+                    out[ks] = vs.upper()
+            if out:
+                return out
+    except Exception:
+        pass
+    raw_dict = _load_json_dict(rc, key)
+    return {
+        str(k): str(v).upper()
+        for k, v in raw_dict.items()
+        if str(v).upper() in {"LIVE", "SHADOW", "OFF"}
+    }
+
+
+def _evaluate_live_futures_traps(
+    rc: Any,
+    *,
+    ts: datetime,
+) -> list[dict[str, object]]:
+    """Lightweight 5m-throttled ClickHouse query for liquid SPBFUT 5m liquidity traps."""
+    if not is_main_session_msk(ts):
+        return []
+    cd_key = "shadow:fut_trap:last_check"
+    try:
+        if not rc.set(cd_key, "1", nx=True, ex=300):
+            return []
+    except TypeError:
+        if rc.get(cd_key):
+            return []
+        rc.set(cd_key, "1", ex=300)
+    except Exception:
+        return []
+
+    from collections import defaultdict
+
+    from tinvest_signal_engine.services.phase6_audit import _ch_query, _clickhouse_config, _safe_ch_db
+
+    try:
+        _, ch_db, _, _ = _clickhouse_config()
+        ch_db = _safe_ch_db(ch_db)
+        since = (ts - timedelta(minutes=90)).strftime("%Y-%m-%d %H:%M:%S")
+        sql = f"""
+        SELECT
+            instrument_id,
+            toStartOfFiveMinute(event_at) AS bar_at,
+            argMin(px, event_at) AS o,
+            max(px) AS h,
+            min(px) AS l,
+            argMax(px, event_at) AS c,
+            avgIf(spread_bps, spread_bps >= 0 AND spread_bps <= 200) AS sp,
+            count() AS v
+        FROM (
+            SELECT
+                instrument_id,
+                event_at,
+                if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+                   (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
+                   if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px,
+                if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+                   ((toFloat64(ask_price) - toFloat64(bid_price)) / ((toFloat64(bid_price) + toFloat64(ask_price)) / 2.0)) * 10000.0,
+                   -1.0) AS spread_bps
+            FROM {ch_db}.market_reference_ticks
+            WHERE event_at >= toDateTime('{since}')
+              AND endsWith(instrument_id, '_SPBFUT')
+        )
+        WHERE px > 0
+        GROUP BY instrument_id, bar_at
+        ORDER BY instrument_id, bar_at
+        """
+        rows = _ch_query(sql)
+    except Exception as exc:
+        logger.debug("Live futures trap query failed: %s", exc)
+        return []
+
+    by_inst: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in rows:
+        by_inst[str(r["instrument_id"]).upper()].append(r)
+
+    out: list[dict[str, object]] = []
+    lb = FUTURES_BULL_TRAP_CAL.lookback_bars
+    for inst, bars in by_inst.items():
+        if len(bars) < lb + 1:
+            continue
+        cur = bars[-1]
+        prev = bars[-(lb + 1) : -1]
+        sp = cur.get("sp")
+        if sp is not None:
+            try:
+                if float(sp) > FUTURES_BULL_TRAP_CAL.max_entry_spread_bps:
+                    continue
+            except (TypeError, ValueError):
+                pass
+        avg_v = sum(float(b["v"]) for b in prev) / lb
+        if avg_v <= 0 or float(cur["v"]) / avg_v < FUTURES_BULL_TRAP_CAL.min_volume_ratio:
+            continue
+        o_px, h_px, l_px, c_px = float(cur["o"]), float(cur["h"]), float(cur["l"]), float(cur["c"])
+        if min(o_px, h_px, l_px, c_px) <= 0:
+            continue
+        if ((h_px - l_px) / c_px) * 10_000.0 < FUTURES_BULL_TRAP_CAL.min_bar_range_bps:
+            continue
+        p_hi = max(float(b["h"]) for b in prev)
+        p_lo = min(float(b["l"]) for b in prev)
+        if h_px > p_hi and c_px < p_hi and (h_px - max(o_px, c_px)) > abs(c_px - o_px):
+            out.append({
+                "at": ts.isoformat(),
+                "signal_type": "futures_bull_trap_short",
+                "ticker": inst.split("_")[0],
+                "entry_price": c_px,
+                "detail": f"Ложный пробой хая 1ч ({p_hi:g}) на объёме x{float(cur['v'])/avg_v:.1f}",
+            })
+        elif l_px < p_lo and c_px > p_lo and (min(o_px, c_px) - l_px) > abs(c_px - o_px):
+            out.append({
+                "at": ts.isoformat(),
+                "signal_type": "futures_bear_trap_long",
+                "ticker": inst.split("_")[0],
+                "entry_price": c_px,
+                "detail": f"Ложный пробой лоя 1ч ({p_lo:g}) на объёме x{float(cur['v'])/avg_v:.1f}",
+            })
+    return out
+
+
 def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
-    """Evaluate shadow Russian-market detectors in-memory and log to bounded Redis ring-buffer."""
+    """Evaluate calibrated shadow Russian-market detectors with train/serve parity."""
     ts = now or datetime.now(tz=UTC)
     phase = classify_moex_session_phase(ts)
     if phase in (MoexSessionPhase.CLOSED, MoexSessionPhase.WEEKEND_THIN):
@@ -164,7 +309,14 @@ def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
     if not prices:
         return 0
 
+    policy_state = _load_json_dict(rc, "shadow:policy:state")
+    manual_overrides = _load_manual_overrides(rc, "shadow:manual:overrides")
+    from tinvest_signal_engine.domain.shadow_evaluation import (
+        resolve_effective_shadow_mode,
+    )
+
     triggers: list[dict[str, object]] = []
+    in_main = is_main_session_msk(ts)
 
     # 1. Global commodity lead -> MOEX lag
     for row in compute_global_moex_parity(quotes, prices):
@@ -187,7 +339,55 @@ def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
                 }
             )
 
-    # 2. MOEX session patterns
+    # 2. Calibrated cross-asset catch-up (gold miners & energy/FX exporters, main session only)
+    if in_main:
+        for pairs, detector_fn, cal in (
+            (GOLD_MINER_CATCHUP_PAIRS, detect_gold_miner_catchup, GOLD_MINER_CATCHUP_CAL),
+            (ENERGY_FX_EXPORTER_PAIRS, detect_energy_fx_exporter_catchup, ENERGY_FX_CATCHUP_CAL),
+        ):
+            px_key = "px_60m_ago" if cal.lookback_minutes >= 60 else "px_30m_ago"
+            for leader_key, follower_key in pairs:
+                l_rec = prices.get(leader_key)
+                f_rec = prices.get(follower_key)
+                if not l_rec or not f_rec:
+                    continue
+                f_sp = f_rec.get("spread_bps")
+                if f_sp is not None and float(f_sp) > cal.max_entry_spread_bps:
+                    continue
+                lp0 = float(l_rec.get(px_key) or 0.0)
+                lp1 = float(l_rec.get("last") or 0.0)
+                fp0 = float(f_rec.get(px_key) or 0.0)
+                fp1 = float(f_rec.get("last") or 0.0)
+                if min(lp0, lp1, fp0, fp1) <= 0:
+                    continue
+                t5 = float(l_rec.get("ticks_5m") or 0.0)
+                t60 = float(l_rec.get("ticks_60m") or 0.0)
+                avg_5 = t60 / 12.0 if t60 > 0 else 0.0
+                vol_ratio = (t5 / avg_5) if avg_5 > 0 else 1.0
+                l_mv = ((lp1 - lp0) / lp0) * 10_000.0
+                f_mv = ((fp1 - fp0) / fp0) * 10_000.0
+                sig = detector_fn(
+                    leader_ticker=leader_key,
+                    follower_ticker=follower_key,
+                    leader_move_bps=l_mv,
+                    follower_move_bps=f_mv,
+                    leader_volume_ratio=vol_ratio,
+                    min_leader_move_bps=cal.min_leader_move_bps,
+                    min_volume_ratio=cal.min_volume_ratio,
+                    min_lag_bps=cal.min_lag_bps,
+                )
+                if sig is not None:
+                    triggers.append(
+                        {
+                            "at": ts.isoformat(),
+                            "signal_type": sig.signal_type,
+                            "ticker": follower_key.split("_")[0],
+                            "entry_price": fp1,
+                            "detail": f"{leader_key.split('_')[0]} {_fmt_signed_bps_0(l_mv)}bps vs {_fmt_signed_bps_0(f_mv)}bps (lag {_fmt_signed_bps_0(sig.lag_bps)}bps, v={vol_ratio:.1f}x)",
+                        }
+                    )
+
+    # 3. Calibrated MOEX session patterns (real main_vwap, morning_hi/lo, spread gate)
     for inst, rec in prices.items():
         last = float(rec.get("last") or 0.0)
         lvl = levels.get(inst)
@@ -196,51 +396,85 @@ def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
         prev_close = float(lvl.get("prev_close") or 0.0)
         if prev_close <= 0:
             continue
-        triggers.extend(
-            {
-                "at": ts.isoformat(),
-                "signal_type": sig.signal_type,
-                "ticker": inst.split("_")[0],
-                "entry_price": last,
-                "detail": sig.reason_ru,
-            }
-            for sig in (
-                detect_morning_open_gap_play(
-                    ticker=inst,
-                    at=ts,
-                    prev_main_close=prev_close,
-                    morning_price=float(lvl.get("pdh") or last),
-                    open_price=last,
-                ),
-                detect_evening_thin_dislocation(
-                    ticker=inst,
-                    at=ts,
-                    main_session_vwap=prev_close,
-                    current_price=last,
-                ),
-                detect_clearing_trap_rebound(
-                    ticker=inst,
-                    at=ts,
-                    pre_clearing_price=prev_close,
-                    sweep_extreme=float(lvl.get("pdl") if last >= prev_close else lvl.get("pdh") or last),
-                    rebound_price=last,
-                ),
+        sp_val = rec.get("spread_bps")
+        if sp_val is not None and float(sp_val) > EVENING_DISLOCATION_CAL.max_entry_spread_bps:
+            continue
+        m_hi = float(rec.get("morning_hi") or lvl.get("pdh") or last)
+        m_lo = float(rec.get("morning_lo") or lvl.get("pdl") or last)
+        real_vwap = float(rec.get("main_vwap") or 0.0)
+
+        # Morning gap reversal (check real morning extreme)
+        for m_px in (m_hi, m_lo):
+            sig_m = detect_morning_open_gap_play(
+                ticker=inst,
+                at=ts,
+                prev_main_close=prev_close,
+                morning_price=m_px,
+                open_price=last,
+                min_gap_bps=MORNING_GAP_CAL.min_gap_bps,
+                min_reversal_fraction=MORNING_GAP_CAL.min_reversal_fraction,
             )
-            if sig is not None
+            if sig_m is not None:
+                triggers.append(
+                    {
+                        "at": ts.isoformat(),
+                        "signal_type": sig_m.signal_type,
+                        "ticker": inst.split("_")[0],
+                        "entry_price": last,
+                        "detail": sig_m.reason_ru,
+                    }
+                )
+                break
+
+        # Evening thin dislocation (equities only, REAL main VWAP)
+        if real_vwap > 0 and (not EVENING_DISLOCATION_CAL.equities_only or inst.endswith("_TQBR")):
+            sig_e = detect_evening_thin_dislocation(
+                ticker=inst,
+                at=ts,
+                main_session_vwap=real_vwap,
+                current_price=last,
+                min_dislocation_bps=EVENING_DISLOCATION_CAL.min_dislocation_bps,
+            )
+            if sig_e is not None:
+                triggers.append(
+                    {
+                        "at": ts.isoformat(),
+                        "signal_type": sig_e.signal_type,
+                        "ticker": inst.split("_")[0],
+                        "entry_price": last,
+                        "detail": f"{sig_e.reason_ru} ({_fmt_signed_bps_0(sig_e.deviation_bps)}bps от VWAP {real_vwap:g})",
+                    }
+                )
+
+        # Clearing trap rebound
+        sig_c = detect_clearing_trap_rebound(
+            ticker=inst,
+            at=ts,
+            pre_clearing_price=prev_close,
+            sweep_extreme=float(lvl.get("pdl") if last >= prev_close else lvl.get("pdh") or last),
+            rebound_price=last,
+            min_sweep_bps=CLEARING_CAL.min_sweep_bps,
         )
+        if sig_c is not None:
+            triggers.append(
+                {
+                    "at": ts.isoformat(),
+                    "signal_type": sig_c.signal_type,
+                    "ticker": inst.split("_")[0],
+                    "entry_price": last,
+                    "detail": sig_c.reason_ru,
+                }
+            )
+
+    # 4. Calibrated 5m futures liquidity traps (throttled to every 5m in main session)
+    if in_main and any(
+        resolve_effective_shadow_mode(st, policy_state=policy_state, manual_overrides=manual_overrides) != "OFF"
+        for st in ("futures_bull_trap_short", "futures_bear_trap_long")
+    ):
+        triggers.extend(_evaluate_live_futures_traps(rc, ts=ts))
 
     fresh_triggers: list[dict[str, object]] = []
     promoted_to_send: list[dict[str, object]] = []
-    policy_state = _load_json_dict(rc, "shadow:policy:state")
-    manual_overrides_raw = _load_json_dict(rc, "shadow:manual:overrides")
-    manual_overrides = {
-        str(k): str(v).upper()
-        for k, v in manual_overrides_raw.items()
-        if str(v).upper() in {"LIVE", "SHADOW", "OFF"}
-    }
-    from tinvest_signal_engine.domain.shadow_evaluation import (
-        resolve_effective_shadow_mode,
-    )
 
     seen_batch: set[tuple[str, str]] = set()
     for t in triggers:
@@ -257,14 +491,15 @@ def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
         if mode == "OFF":
             continue
         seen_batch.add(pair)
+        cd_seconds = 14_400 if st.startswith("evening_thin_dislocation_") else SHADOW_LIVE_COOLDOWN_SECONDS
         cd_key = f"{KEY_SHADOW_COOLDOWN_PREFIX}{st}:{tk}"
         try:
-            acquired = rc.set(cd_key, "1", nx=True, ex=SHADOW_LIVE_COOLDOWN_SECONDS)
+            acquired = rc.set(cd_key, "1", nx=True, ex=cd_seconds)
         except TypeError:
             if rc.get(cd_key):
                 acquired = False
             else:
-                rc.set(cd_key, "1", ex=SHADOW_LIVE_COOLDOWN_SECONDS)
+                rc.set(cd_key, "1", ex=cd_seconds)
                 acquired = True
         if acquired:
             t["effective_mode"] = mode

@@ -39,6 +39,18 @@ from tinvest_signal_engine.domain.pattern_adaptation import (
     evaluate_pattern_dampening,
     normalize_market_regime_bucket,
 )
+from tinvest_signal_engine.domain.shadow_calibration import (
+    CLEARING_CAL,
+    ENERGY_FX_CATCHUP_CAL,
+    EVENING_DISLOCATION_CAL,
+    FUTURES_BULL_TRAP_CAL,
+    GOLD_MINER_CATCHUP_CAL,
+    MORNING_GAP_CAL,
+    SECTOR_LEAD_LAG_CAL,
+    SHADOW_AUDIT_WINDOW_DAYS,
+    TQBR_TRAP_CAL,
+    is_main_session_msk,
+)
 from tinvest_signal_engine.domain.shadow_evaluation import (
     ShadowCostModel,
     ShadowObservation,
@@ -133,7 +145,7 @@ def _persist_shadow_policy_state(policy: dict[str, object], rc: Any) -> None:
         logger.debug("Could not persist shadow policy file: %s", exc)
 
 
-def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
+def run_shadow_promotion_audit(*, days: int = SHADOW_AUDIT_WINDOW_DAYS) -> dict[str, object]:
     """Evaluate shadow Russian-market patterns net of MOEX fees & real half-spreads."""
     _, ch_db, _, _ = _clickhouse_config()
     ch_db = _safe_ch_db(ch_db)
@@ -171,6 +183,11 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
     by_inst_time: dict[str, dict[str, float]] = defaultdict(dict)
     by_inst_vol: dict[str, dict[str, float]] = defaultdict(dict)
     by_inst_spread: dict[str, dict[str, float]] = defaultdict(dict)
+    # Real daily session anchors (MSK date key)
+    prev_main_close: dict[str, dict[str, float]] = defaultdict(dict)
+    morning_hi: dict[str, dict[str, float]] = defaultdict(dict)
+    morning_lo: dict[str, dict[str, float]] = defaultdict(dict)
+    main_vwap: dict[str, dict[str, float]] = defaultdict(dict)
     for row in rows:
         inst = str(row["instrument_id"]).upper()
         by_inst[inst].append(row)
@@ -185,10 +202,45 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
                     by_inst_spread[inst][t_str] = sp_f
             except (TypeError, ValueError):
                 pass
+    del rows
+
+    for inst, bars in by_inst.items():
+        last_main_c: float | None = None
+        cur_day: str | None = None
+        s_px = 0.0
+        s_w = 0.0
+        for b in bars:
+            dt = datetime.fromisoformat(str(b["bar_at"]).replace(" ", "T")).replace(tzinfo=UTC)
+            msk = dt + timedelta(hours=3)
+            d = msk.strftime("%Y-%m-%d")
+            hm = msk.hour * 60 + msk.minute
+            if d != cur_day:
+                if cur_day is not None and s_w > 0:
+                    main_vwap[inst][cur_day] = s_px / s_w
+                cur_day = d
+                if last_main_c is not None:
+                    prev_main_close[inst][d] = last_main_c
+                s_px = 0.0
+                s_w = 0.0
+            if msk.weekday() < 5 and 7 * 60 <= hm < 10 * 60:
+                hi_val = float(b["h"])
+                lo_val = float(b["l"])
+                morning_hi[inst][d] = max(morning_hi[inst].get(d, 0.0), hi_val)
+                if lo_val > 0:
+                    morning_lo[inst][d] = min(morning_lo[inst].get(d, 1e18), lo_val)
+            if msk.weekday() < 5 and 10 * 60 <= hm <= 18 * 60 + 45:
+                w = max(float(b["v"]), 1.0)
+                c_val = float(b["c"])
+                s_px += c_val * w
+                s_w += w
+                last_main_c = c_val
+        if cur_day is not None and s_w > 0:
+            main_vwap[inst][cur_day] = s_px / s_w
 
     obs_by_type_30m: dict[str, list[ShadowObservation]] = defaultdict(list)
     obs_by_type_60m: dict[str, list[ShadowObservation]] = defaultdict(list)
-    max_entry_spread_bps = 20.0
+    obs_by_type_120m: dict[str, list[ShadowObservation]] = defaultdict(list)
+    default_max_entry_spread_bps = 15.0
 
     def _add_obs(
         sig_type: str,
@@ -199,12 +251,18 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
         prev_bars: list[dict[str, Any]],
         *,
         horizon_minutes: int = 30,
+        max_entry_spread_bps: float = default_max_entry_spread_bps,
     ) -> None:
         if spread_bps is not None and spread_bps > max_entry_spread_bps:
             return
         is_fut = inst.upper().endswith("_SPBFUT")
         cost = cost_model.round_trip_cost_bps(is_futures=is_fut, observed_spread_bps=spread_bps)
-        bucket = obs_by_type_60m if horizon_minutes == 60 else obs_by_type_30m
+        if horizon_minutes == 120:
+            bucket = obs_by_type_120m
+        elif horizon_minutes == 60:
+            bucket = obs_by_type_60m
+        else:
+            bucket = obs_by_type_30m
         bucket[sig_type].append(
             ShadowObservation(
                 signal_type=sig_type,
@@ -217,68 +275,172 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
             )
         )
 
-    # 1. MOEX session patterns across all active instruments
+    def _add_multi_horizon(
+        sig_type: str,
+        inst: str,
+        dt: datetime,
+        price: float,
+        bars: list[dict[str, Any]],
+        idx: int,
+        sp_bps: float | None,
+        prev_slice: list[dict[str, Any]],
+        *,
+        is_long: bool,
+        max_entry_spread_bps: float,
+    ) -> None:
+        for h_bars, h_min in ((6, 30), (12, 60), (24, 120)):
+            if idx + h_bars >= len(bars):
+                continue
+            fwd_px = float(bars[idx + h_bars]["c"])
+            if fwd_px <= 0:
+                continue
+            raw = ((fwd_px - price) / price) * 10_000.0
+            signed = raw if is_long else -raw
+            _add_obs(
+                sig_type,
+                inst,
+                dt,
+                signed,
+                sp_bps,
+                prev_slice,
+                horizon_minutes=h_min,
+                max_entry_spread_bps=max_entry_spread_bps,
+            )
+
+    # 1. MOEX session patterns using real prev_main_close, morning_hi/lo, main_vwap & dedup
     for inst, bars in by_inst.items():
         if len(bars) < 20:
             continue
+        is_eq = inst.endswith("_TQBR")
+        fired_morning_rev: set[str] = set()
+        fired_morning_cont: set[str] = set()
+        fired_evening: set[str] = set()
+        fired_clearing_trap: set[tuple[str, str]] = set()
+        fired_clearing_mom: set[tuple[str, str]] = set()
         for i in range(12, len(bars) - 6):
             cur = bars[i]
-            fwd = bars[i + 6]  # +30m
             price = float(cur["c"])
-            fwd_price = float(fwd["c"])
-            if price <= 0 or fwd_price <= 0:
+            if price <= 0:
                 continue
             dt = datetime.fromisoformat(str(cur["bar_at"]).replace(" ", "T")).replace(tzinfo=UTC)
-            raw_ret_bps = ((fwd_price - price) / price) * 10_000.0
+            msk = dt + timedelta(hours=3)
+            if msk.weekday() >= 5:
+                continue
+            msk_day = msk.strftime("%Y-%m-%d")
+            hm = msk.hour * 60 + msk.minute
             sp_bps = by_inst_spread.get(inst, {}).get(str(cur["bar_at"]))
             prev_slice = bars[i - 6 : i]
-            for sig in (
-                detect_morning_open_gap_play(
-                    ticker=inst,
-                    at=dt,
-                    prev_main_close=float(bars[i - 6]["c"]),
-                    morning_price=float(bars[i - 1]["h"]),
-                    open_price=price,
-                ),
-                detect_evening_thin_dislocation(
-                    ticker=inst,
-                    at=dt,
-                    main_session_vwap=sum(float(b["c"]) for b in bars[i - 12 : i]) / 12.0,
-                    current_price=price,
-                ),
-                detect_clearing_trap_rebound(
-                    ticker=inst,
-                    at=dt,
-                    pre_clearing_price=float(bars[i - 3]["c"]),
-                    sweep_extreme=float(cur["l"]) if price >= float(bars[i - 3]["c"]) else float(cur["h"]),
-                    rebound_price=price,
-                ),
-                detect_clearing_momentum_continuation(
-                    ticker=inst,
-                    at=dt,
-                    pre_clearing_price=float(bars[i - 3]["c"]),
-                    current_price=price,
-                    bar_high=float(cur["h"]),
-                    bar_low=float(cur["l"]),
-                ),
-                detect_morning_gap_continuation(
-                    ticker=inst,
-                    at=dt,
-                    prev_main_close=float(bars[i - 6]["c"]),
-                    morning_price=float(bars[i - 1]["h"]),
-                    open_price=price,
-                ),
+
+            # Morning open gap patterns (1 entry/instrument/morning, real prev_main_close)
+            if 10 * 60 <= hm <= 10 * 60 + 35:
+                pmc = prev_main_close.get(inst, {}).get(msk_day)
+                if pmc and pmc > 0:
+                    m_hi = morning_hi.get(inst, {}).get(msk_day, 0.0)
+                    m_lo = morning_lo.get(inst, {}).get(msk_day, 0.0)
+                    if m_lo > 1e17:
+                        m_lo = 0.0
+                    # Check both upward (morning_hi) and downward (morning_lo) gaps cleanly
+                    m_anchors = [x for x in (m_hi, m_lo) if x > 0]
+                    if m_anchors and msk_day not in fired_morning_rev:
+                        for m_px in m_anchors:
+                            sig = detect_morning_open_gap_play(
+                                ticker=inst,
+                                at=dt,
+                                prev_main_close=pmc,
+                                morning_price=m_px,
+                                open_price=price,
+                                min_gap_bps=MORNING_GAP_CAL.min_gap_bps,
+                                min_reversal_fraction=MORNING_GAP_CAL.min_reversal_fraction,
+                            )
+                            if sig is not None:
+                                fired_morning_rev.add(msk_day)
+                                _add_multi_horizon(
+                                    sig.signal_type, inst, dt, price, bars, i, sp_bps, prev_slice,
+                                    is_long=sig.signal_type.endswith("_long"),
+                                    max_entry_spread_bps=MORNING_GAP_CAL.max_entry_spread_bps,
+                                )
+                                break
+                    if m_anchors and msk_day not in fired_morning_cont:
+                        for m_px in m_anchors:
+                            sig = detect_morning_gap_continuation(
+                                ticker=inst,
+                                at=dt,
+                                prev_main_close=pmc,
+                                morning_price=m_px,
+                                open_price=price,
+                                min_gap_bps=MORNING_GAP_CAL.min_gap_bps,
+                            )
+                            if sig is not None:
+                                fired_morning_cont.add(msk_day)
+                                _add_multi_horizon(
+                                    sig.signal_type, inst, dt, price, bars, i, sp_bps, prev_slice,
+                                    is_long=sig.signal_type.endswith("_long"),
+                                    max_entry_spread_bps=MORNING_GAP_CAL.max_entry_spread_bps,
+                                )
+                                break
+
+            # Evening thin dislocation (equities only, real main VWAP, 1 entry/evening)
+            if (
+                (not EVENING_DISLOCATION_CAL.equities_only or is_eq)
+                and msk_day not in fired_evening
+                and 19 * 60 + 10 <= hm <= 23 * 60
             ):
-                if sig is None:
-                    continue
-                signed = raw_ret_bps if sig.signal_type.endswith("_long") else -raw_ret_bps
-                _add_obs(sig.signal_type, inst, dt, signed, sp_bps, prev_slice, horizon_minutes=30)
-                if i + 12 < len(bars):
-                    fwd60_px = float(bars[i + 12]["c"])
-                    if fwd60_px > 0:
-                        raw_60 = ((fwd60_px - price) / price) * 10_000.0
-                        signed_60 = raw_60 if sig.signal_type.endswith("_long") else -raw_60
-                        _add_obs(sig.signal_type, inst, dt, signed_60, sp_bps, prev_slice, horizon_minutes=60)
+                vwap = main_vwap.get(inst, {}).get(msk_day)
+                if vwap and vwap > 0:
+                    sig = detect_evening_thin_dislocation(
+                        ticker=inst,
+                        at=dt,
+                        main_session_vwap=vwap,
+                        current_price=price,
+                        min_dislocation_bps=EVENING_DISLOCATION_CAL.min_dislocation_bps,
+                    )
+                    if sig is not None:
+                        fired_evening.add(msk_day)
+                        _add_multi_horizon(
+                            sig.signal_type, inst, dt, price, bars, i, sp_bps, prev_slice,
+                            is_long=sig.signal_type.endswith("_long"),
+                            max_entry_spread_bps=EVENING_DISLOCATION_CAL.max_entry_spread_bps,
+                        )
+
+            # Clearing patterns (1 entry/instrument/clearing window)
+            clr_win = "day" if (13 * 60 + 50 <= hm <= 14 * 60 + 20) else ("eve" if (18 * 60 + 40 <= hm <= 19 * 60 + 20) else None)
+            if clr_win is not None:
+                clr_key = (msk_day, clr_win)
+                pre_px = float(bars[i - 3]["c"])
+                if clr_key not in fired_clearing_trap:
+                    sw_ext = float(cur["l"]) if price >= pre_px else float(cur["h"])
+                    sig = detect_clearing_trap_rebound(
+                        ticker=inst,
+                        at=dt,
+                        pre_clearing_price=pre_px,
+                        sweep_extreme=sw_ext,
+                        rebound_price=price,
+                        min_sweep_bps=CLEARING_CAL.min_sweep_bps,
+                    )
+                    if sig is not None:
+                        fired_clearing_trap.add(clr_key)
+                        _add_multi_horizon(
+                            sig.signal_type, inst, dt, price, bars, i, sp_bps, prev_slice,
+                            is_long=sig.signal_type.endswith("_long"),
+                            max_entry_spread_bps=CLEARING_CAL.max_entry_spread_bps,
+                        )
+                if clr_key not in fired_clearing_mom:
+                    sig = detect_clearing_momentum_continuation(
+                        ticker=inst,
+                        at=dt,
+                        pre_clearing_price=pre_px,
+                        current_price=price,
+                        bar_high=float(cur["h"]),
+                        bar_low=float(cur["l"]),
+                        min_move_bps=CLEARING_CAL.min_move_bps,
+                    )
+                    if sig is not None:
+                        fired_clearing_mom.add(clr_key)
+                        _add_multi_horizon(
+                            sig.signal_type, inst, dt, price, bars, i, sp_bps, prev_slice,
+                            is_long=sig.signal_type.endswith("_long"),
+                            max_entry_spread_bps=CLEARING_CAL.max_entry_spread_bps,
+                        )
 
     # 2. Dual-class ordinary/preferred spread dislocations (2 legs -> double cost)
     for common, pref in DUAL_CLASS_PAIRS:
@@ -292,7 +454,7 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
             continue
         last_fired_idx = -10
         for idx in range(30, len(times) - 6):
-            if idx - last_fired_idx < 6:
+            if idx - last_fired_idx < 12:
                 continue
             sig = detect_dual_class_spread_dislocation(
                 common_ticker=common,
@@ -305,64 +467,63 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
             if sig is None:
                 continue
             r_now = ratios[idx]
-            r_fwd = ratios[idx + 6]
             if r_now <= 0:
                 continue
-            last_fired_idx = idx
-            spread_ret_bps = ((r_fwd - r_now) / r_now) * 10_000.0
-            signed = -spread_ret_bps if sig.signal_type.endswith("_pref") else spread_ret_bps
-            dt = datetime.fromisoformat(times[idx].replace(" ", "T")).replace(tzinfo=UTC)
             sp_c = by_inst_spread.get(c_key, {}).get(times[idx])
             sp_p = by_inst_spread.get(p_key, {}).get(times[idx])
-            if (sp_c is not None and sp_c > max_entry_spread_bps) or (sp_p is not None and sp_p > max_entry_spread_bps):
+            if (sp_c is not None and sp_c > 15.0) or (sp_p is not None and sp_p > 15.0):
                 continue
-            avg_sp = ((sp_c or 4.0) + (sp_p or 4.0))
+            last_fired_idx = idx
+            dt = datetime.fromisoformat(times[idx].replace(" ", "T")).replace(tzinfo=UTC)
+            avg_sp = (sp_c or 4.0) + (sp_p or 4.0)
             cost = cost_model.round_trip_cost_bps(is_futures=False, observed_spread_bps=avg_sp) * 1.5
-            obs_by_type_30m[sig.signal_type].append(
-                ShadowObservation(
-                    signal_type=sig.signal_type,
-                    ticker=f"{common}/{pref}",
-                    day_utc=dt.strftime("%Y-%m-%d"),
-                    regime=_classify_bar_regime(dt, []),
-                    gross_return_bps=signed,
-                    cost_bps=round(cost, 2),
-                    horizon_minutes=30,
-                )
-            )
-            if idx + 12 < len(times):
-                r_fwd60 = ratios[idx + 12]
-                sr60 = ((r_fwd60 - r_now) / r_now) * 10_000.0
-                signed_60 = -sr60 if sig.signal_type.endswith("_pref") else sr60
-                obs_by_type_60m[sig.signal_type].append(
+            for h_bars, h_min in ((6, 30), (12, 60), (24, 120)):
+                if idx + h_bars >= len(times):
+                    continue
+                spread_ret_bps = ((ratios[idx + h_bars] - r_now) / r_now) * 10_000.0
+                signed = -spread_ret_bps if sig.signal_type.endswith("_pref") else spread_ret_bps
+                bucket = obs_by_type_120m if h_min == 120 else (obs_by_type_60m if h_min == 60 else obs_by_type_30m)
+                bucket[sig.signal_type].append(
                     ShadowObservation(
                         signal_type=sig.signal_type,
                         ticker=f"{common}/{pref}",
                         day_utc=dt.strftime("%Y-%m-%d"),
                         regime=_classify_bar_regime(dt, []),
-                        gross_return_bps=signed_60,
+                        gross_return_bps=signed,
                         cost_bps=round(cost, 2),
-                        horizon_minutes=60,
+                        horizon_minutes=h_min,
                     )
                 )
 
-    # 3. Sector leader-follower & split gold-miner / energy-FX exporter catch-up
-    for pairs, detector_fn in (
-        (SECTOR_LEADER_PAIRS, detect_sector_leader_follower_lag),
-        (GOLD_MINER_CATCHUP_PAIRS, detect_gold_miner_catchup),
-        (ENERGY_FX_EXPORTER_PAIRS, detect_energy_fx_exporter_catchup),
+    # 3. Sector leader-follower & calibrated gold-miner / energy-FX exporter catch-up
+    for pairs, detector_fn, cal in (
+        (SECTOR_LEADER_PAIRS, detect_sector_leader_follower_lag, SECTOR_LEAD_LAG_CAL),
+        (GOLD_MINER_CATCHUP_PAIRS, detect_gold_miner_catchup, GOLD_MINER_CATCHUP_CAL),
+        (ENERGY_FX_EXPORTER_PAIRS, detect_energy_fx_exporter_catchup, ENERGY_FX_CATCHUP_CAL),
     ):
+        lb = cal.lookback_bars_5m
+        cd = cal.cooldown_bars_5m
         for leader_key, follower_key in pairs:
             l_map = by_inst_time.get(leader_key) or {}
             f_map = by_inst_time.get(follower_key) or {}
             lv_map = by_inst_vol.get(leader_key) or {}
             times = sorted(set(l_map) & set(f_map))
-            if len(times) < 24:
+            if len(times) < max(24, lb + 12):
                 continue
-            for idx in range(12, len(times) - 6):
-                t_prev, t_now, t_fwd = times[idx - 6], times[idx], times[idx + 6]
+            last_fired = -100
+            for idx in range(max(12, lb), len(times) - 6):
+                if idx - last_fired < cd:
+                    continue
+                t_prev, t_now = times[idx - lb], times[idx]
+                dt = datetime.fromisoformat(t_now.replace(" ", "T")).replace(tzinfo=UTC)
+                if cal.main_session_only and not is_main_session_msk(dt):
+                    continue
+                sp_f = by_inst_spread.get(follower_key, {}).get(t_now)
+                if sp_f is not None and sp_f > cal.max_entry_spread_bps:
+                    continue
                 lp0, lp1 = l_map[t_prev], l_map[t_now]
-                fp0, fp1, fp_fwd = f_map[t_prev], f_map[t_now], f_map[t_fwd]
-                if lp0 <= 0 or fp0 <= 0 or fp1 <= 0 or fp_fwd <= 0:
+                fp0, fp1 = f_map[t_prev], f_map[t_now]
+                if lp0 <= 0 or fp0 <= 0 or fp1 <= 0:
                     continue
                 l_move_bps = ((lp1 - lp0) / lp0) * 10_000.0
                 f_move_bps = ((fp1 - fp0) / fp0) * 10_000.0
@@ -375,20 +536,32 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
                     leader_move_bps=l_move_bps,
                     follower_move_bps=f_move_bps,
                     leader_volume_ratio=vol_ratio,
+                    min_leader_move_bps=cal.min_leader_move_bps,
+                    min_volume_ratio=cal.min_volume_ratio,
+                    min_lag_bps=cal.min_lag_bps,
                 )
                 if sig is None:
                     continue
-                f_ret_bps = ((fp_fwd - fp1) / fp1) * 10_000.0
-                signed = f_ret_bps if sig.signal_type.endswith("_long") else -f_ret_bps
-                dt = datetime.fromisoformat(t_now.replace(" ", "T")).replace(tzinfo=UTC)
-                sp_f = by_inst_spread.get(follower_key, {}).get(t_now)
-                _add_obs(sig.signal_type, follower_key, dt, signed, sp_f, [], horizon_minutes=30)
-                if idx + 12 < len(times):
-                    fp_fwd60 = f_map[times[idx + 12]]
-                    if fp_fwd60 > 0:
-                        f_ret60 = ((fp_fwd60 - fp1) / fp1) * 10_000.0
-                        signed_60 = f_ret60 if sig.signal_type.endswith("_long") else -f_ret60
-                        _add_obs(sig.signal_type, follower_key, dt, signed_60, sp_f, [], horizon_minutes=60)
+                last_fired = idx
+                is_long = sig.signal_type.endswith("_long")
+                for h_bars, h_min in ((6, 30), (12, 60), (24, 120)):
+                    if idx + h_bars >= len(times):
+                        continue
+                    fp_fwd = f_map[times[idx + h_bars]]
+                    if fp_fwd <= 0:
+                        continue
+                    f_ret = ((fp_fwd - fp1) / fp1) * 10_000.0
+                    signed = f_ret if is_long else -f_ret
+                    _add_obs(
+                        sig.signal_type,
+                        follower_key,
+                        dt,
+                        signed,
+                        sp_f,
+                        [],
+                        horizon_minutes=h_min,
+                        max_entry_spread_bps=cal.max_entry_spread_bps,
+                    )
 
     # 4. Perpetual futures basis extremes (if data exists in ClickHouse)
     for perp_key, fut_key in PERP_TO_SPOT_PAIRS:
@@ -400,7 +573,7 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
         basis_series = [((p_map[t] - f_map[t]) / f_map[t]) * 10_000.0 for t in times if f_map[t] > 0]
         last_idx = -10
         for idx in range(30, len(times) - 6):
-            if idx - last_idx < 6:
+            if idx - last_idx < 12:
                 continue
             window = basis_series[idx - 30 : idx]
             mean_b = sum(window) / len(window)
@@ -418,38 +591,55 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
             dt = datetime.fromisoformat(times[idx].replace(" ", "T")).replace(tzinfo=UTC)
             _add_obs(sig_t, perp_key, dt, signed, by_inst_spread.get(perp_key, {}).get(times[idx]), [])
 
-    # 5. Wave 1/2 5m momentum-trap shadow on top-10 liquid TQBR equities
-    for eq_key in TOP10_TQBR_SHADOW:
-        bars = by_inst.get(eq_key) or []
-        if len(bars) < 30:
+    # 5. Calibrated 5m liquidity-trap detectors: top-10 TQBR equities & liquid SPBFUT futures
+    trap_configs = [
+        (inst_key, "tqbr", TQBR_TRAP_CAL)
+        for inst_key in TOP10_TQBR_SHADOW
+    ] + [
+        (inst_key, "futures", FUTURES_BULL_TRAP_CAL)
+        for inst_key in sorted(by_inst)
+        if inst_key.endswith("_SPBFUT")
+    ]
+    for inst_key, prefix, t_cal in trap_configs:
+        bars = by_inst.get(inst_key) or []
+        lb = t_cal.lookback_bars
+        cd = t_cal.cooldown_bars_5m
+        if len(bars) < lb + 18:
             continue
-        last_idx = -6
-        for i in range(12, len(bars) - 6):
-            if i - last_idx < 6:
+        last_idx = -100
+        for i in range(lb, len(bars) - 6):
+            if i - last_idx < cd:
                 continue
-            prev_bars = bars[i - 12 : i]
             cur = bars[i]
+            dt = datetime.fromisoformat(str(cur["bar_at"]).replace(" ", "T")).replace(tzinfo=UTC)
+            if t_cal.main_session_only and not is_main_session_msk(dt):
+                continue
+            sp_bps = by_inst_spread.get(inst_key, {}).get(str(cur["bar_at"]))
+            if sp_bps is not None and sp_bps > t_cal.max_entry_spread_bps:
+                continue
+            prev_bars = bars[i - lb : i]
+            avg_v = sum(float(b["v"]) for b in prev_bars) / lb
+            if avg_v <= 0 or float(cur["v"]) / avg_v < t_cal.min_volume_ratio:
+                continue
+            o_px, h_px, l_px, c_px = float(cur["o"]), float(cur["h"]), float(cur["l"]), float(cur["c"])
+            if min(o_px, h_px, l_px, c_px) <= 0:
+                continue
+            if ((h_px - l_px) / c_px) * 10_000.0 < t_cal.min_bar_range_bps:
+                continue
             prev_hi = max(float(b["h"]) for b in prev_bars)
             prev_lo = min(float(b["l"]) for b in prev_bars)
-            o_px, h_px, l_px, c_px = float(cur["o"]), float(cur["h"]), float(cur["l"]), float(cur["c"])
-            fwd_px = float(bars[i + 6]["c"])
-            if min(o_px, h_px, l_px, c_px, fwd_px) <= 0:
-                continue
-            dt = datetime.fromisoformat(str(cur["bar_at"]).replace(" ", "T")).replace(tzinfo=UTC)
-            raw_ret = ((fwd_px - c_px) / c_px) * 10_000.0
-            sp_bps = by_inst_spread.get(eq_key, {}).get(str(cur["bar_at"]))
             if h_px > prev_hi and c_px < prev_hi and (h_px - max(o_px, c_px)) > abs(c_px - o_px):
                 last_idx = i
-                _add_obs("tqbr_bull_trap_short", eq_key, dt, -raw_ret, sp_bps, prev_bars, horizon_minutes=30)
-                if i + 12 < len(bars) and float(bars[i + 12]["c"]) > 0:
-                    r60 = ((float(bars[i + 12]["c"]) - c_px) / c_px) * 10_000.0
-                    _add_obs("tqbr_bull_trap_short", eq_key, dt, -r60, sp_bps, prev_bars, horizon_minutes=60)
+                _add_multi_horizon(
+                    f"{prefix}_bull_trap_short", inst_key, dt, c_px, bars, i, sp_bps, prev_bars,
+                    is_long=False, max_entry_spread_bps=t_cal.max_entry_spread_bps,
+                )
             elif l_px < prev_lo and c_px > prev_lo and (min(o_px, c_px) - l_px) > abs(c_px - o_px):
                 last_idx = i
-                _add_obs("tqbr_bear_trap_long", eq_key, dt, raw_ret, sp_bps, prev_bars, horizon_minutes=30)
-                if i + 12 < len(bars) and float(bars[i + 12]["c"]) > 0:
-                    r60 = ((float(bars[i + 12]["c"]) - c_px) / c_px) * 10_000.0
-                    _add_obs("tqbr_bear_trap_long", eq_key, dt, r60, sp_bps, prev_bars, horizon_minutes=60)
+                _add_multi_horizon(
+                    f"{prefix}_bear_trap_long", inst_key, dt, c_px, bars, i, sp_bps, prev_bars,
+                    is_long=True, max_entry_spread_bps=t_cal.max_entry_spread_bps,
+                )
 
     # 6. Historical live shadow events (global_commodity_lead_moex_lag etc.)
     rc = build_redis_client()
@@ -485,30 +675,29 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
 
     from dataclasses import replace as _dc_replace
 
-    all_sig_types = sorted(set(obs_by_type_30m) | set(obs_by_type_60m))
+    all_sig_types = sorted(set(obs_by_type_30m) | set(obs_by_type_60m) | set(obs_by_type_120m))
     verdicts = []
     for sig_type in all_sig_types:
         v30 = evaluate_shadow_detector(sig_type, obs_by_type_30m.get(sig_type) or ())
-        obs60 = obs_by_type_60m.get(sig_type) or ()
-        if obs60:
-            v60 = evaluate_shadow_detector(sig_type, obs60)
-            # Pick better whole-detector horizon (no per-trade peeking)
-            if v60.n >= 20 and v60.net_avg_bps > v30.net_avg_bps:
-                chosen = _dc_replace(
-                    v60,
-                    horizon_minutes=60,
-                    net_avg_30m_bps=v30.net_avg_bps if v30.n else None,
-                    net_avg_60m_bps=v60.net_avg_bps,
-                )
-            else:
-                chosen = _dc_replace(
-                    v30,
-                    horizon_minutes=30,
-                    net_avg_30m_bps=v30.net_avg_bps,
-                    net_avg_60m_bps=v60.net_avg_bps,
-                )
+        v60 = evaluate_shadow_detector(sig_type, obs_by_type_60m.get(sig_type) or ())
+        v120 = evaluate_shadow_detector(sig_type, obs_by_type_120m.get(sig_type) or ())
+        # Strictly whole-detector horizon selection (no per-trade peeking)
+        candidates = [(30, v30), (60, v60), (120, v120)]
+        eligible = [(h, v) for h, v in candidates if v.n >= 20]
+        if eligible:
+            best_h, best_v = max(
+                eligible,
+                key=lambda item: (1 if item[1].gate_status == "AUTO_PROMOTED" else 0, item[1].net_avg_bps),
+            )
         else:
-            chosen = _dc_replace(v30, horizon_minutes=30, net_avg_30m_bps=v30.net_avg_bps)
+            best_h, best_v = max(candidates, key=lambda item: (item[1].n, item[1].net_avg_bps))
+        chosen = _dc_replace(
+            best_v,
+            horizon_minutes=best_h,
+            net_avg_30m_bps=v30.net_avg_bps if v30.n else None,
+            net_avg_60m_bps=v60.net_avg_bps if v60.n else None,
+            net_avg_120m_bps=v120.net_avg_bps if v120.n else None,
+        )
         verdicts.append(chosen)
     audited_at = datetime.now(tz=UTC).isoformat()
     policy = build_shadow_policy_state(verdicts, audited_at=audited_at)

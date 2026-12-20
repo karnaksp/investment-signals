@@ -77,6 +77,7 @@ class ShadowDetectorVerdict:
     horizon_minutes: int = 30
     net_avg_30m_bps: float | None = None
     net_avg_60m_bps: float | None = None
+    net_avg_120m_bps: float | None = None
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -88,6 +89,7 @@ class ShadowDetectorVerdict:
             "net_avg_bps": round(self.net_avg_bps, 2),
             "net_avg_30m_bps": round(self.net_avg_30m_bps, 2) if self.net_avg_30m_bps is not None else round(self.net_avg_bps, 2),
             "net_avg_60m_bps": round(self.net_avg_60m_bps, 2) if self.net_avg_60m_bps is not None else None,
+            "net_avg_120m_bps": round(self.net_avg_120m_bps, 2) if self.net_avg_120m_bps is not None else None,
             "avg_return_bps": round(self.net_avg_bps, 2),  # backward-compatible alias
             "avg_cost_bps": round(self.avg_cost_bps, 2),
             "positive_rate_pct": round(self.net_win_rate_pct, 1),
