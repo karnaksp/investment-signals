@@ -1931,17 +1931,17 @@ def render_weekday_stats_png(data) -> bytes:
     f_kpi_val = _load_font(28, bold=True)
     f_kpi_sub = _load_font(17)
 
-    draw.text((40, 32), "Сигналы по дням недели", font=f_title, fill=_INK)
     badge_txt = data.updated_label or format_session_phase_ru(data.session_label)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
     draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((40, 32), _clamp_text(draw, "Сигналы по дням недели", f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
 
     phase_ru = format_session_phase_ru(data.session_label)
     sub_txt = f"Последние {data.days} дн. · {data.total_signals} {_ru_plural(data.total_signals, 'оценка', 'оценки', 'оценок')} · {phase_ru}"
-    draw.text((40, 86), sub_txt, font=f_sub, fill=_MUTED)
+    draw.text((40, 86), _clamp_text(draw, sub_txt, f_sub, w - 80), font=f_sub, fill=_MUTED)
 
     cx0, cy0, cx1, cy1 = 40, 130, w - 40, 514
     _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
@@ -2019,12 +2019,16 @@ def render_weekday_stats_png(data) -> bytes:
 
             if b.count > 0:
                 ret_txt = _fmt_pct_2(b.avg_return_pct)
-                rcol = (*_GREEN_DARK, 255) if b.avg_return_pct > 0 else ((*_RED_DARK, 255) if b.avg_return_pct < 0 else _MUTED)
+                rcol = _sign_fg(b.avg_return_pct)
             else:
                 ret_txt = "—"
                 rcol = _SUBTLE
             rw = draw.textlength(ret_txt, font=f_ret)
             draw.text((bx_mid - rw / 2, plot_y1 + 56), ret_txt, font=f_ret, fill=rcol)
+    else:
+        msg = _clamp_text(draw, "Оценённых сигналов по дням недели пока нет", f_sub, w - 132)
+        tw = draw.textlength(msg, font=f_sub)
+        draw.text(((w - tw) / 2, (cy0 + cy1) / 2 - 12), msg, font=f_sub, fill=_MUTED)
 
     # Bottom 2 KPI cards
     gap = 18
@@ -2036,14 +2040,14 @@ def render_weekday_stats_png(data) -> bytes:
         (
             "Лучший день MOEX",
             best.full_name_ru if best else "—",
-            f"{best.win_rate_pct:.0f}% в плюс · ср. {_fmt_pct_2(best.avg_return_pct)} (n={best.count})" if best else "",
-            (*_GREEN_DARK, 255),
+            f"{best.win_rate_pct:.0f}% в плюс · ср. {_fmt_pct_2(best.avg_return_pct)} (n={best.count})" if best else "ожидание оценок",
+            (*_GREEN_DARK, 255) if best else _MUTED,
         ),
         (
             "Слабый день (осторожно)",
             worst.full_name_ru if worst else "—",
-            f"{worst.win_rate_pct:.0f}% в плюс · ср. {_fmt_pct_2(worst.avg_return_pct)} (n={worst.count})" if worst else "",
-            (*_RED_DARK, 255),
+            f"{worst.win_rate_pct:.0f}% в плюс · ср. {_fmt_pct_2(worst.avg_return_pct)} (n={worst.count})" if worst else "ожидание оценок",
+            (*_RED_DARK, 255) if worst else _MUTED,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -2127,21 +2131,17 @@ def render_signal_types_png(data) -> bytes:
     f_kpi_lbl = _load_font(18)
     f_kpi_sub = _load_font(16)
 
-    draw.text((40, 32), "Эффективность типов сигналов", font=f_title, fill=_INK)
     badge_txt = data.updated_label or format_session_phase_ru(data.session_label)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
     draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((40, 32), _clamp_text(draw, "Эффективность типов сигналов", f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
 
     phase_ru = format_session_phase_ru(data.session_label)
-    draw.text(
-        (40, 86),
-        f"Последние {data.days} дн. · {data.total_signals} {_ru_plural(data.total_signals, 'оценка', 'оценки', 'оценок')} · {phase_ru}",
-        font=f_sub,
-        fill=_MUTED,
-    )
+    sub_txt = f"Последние {data.days} дн. · {data.total_signals} {_ru_plural(data.total_signals, 'оценка', 'оценки', 'оценок')} · {phase_ru}"
+    draw.text((40, 86), _clamp_text(draw, sub_txt, f_sub, w - 80), font=f_sub, fill=_MUTED)
 
     _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
     draw = ImageDraw.Draw(img)
@@ -2151,54 +2151,59 @@ def render_signal_types_png(data) -> bytes:
     bar_h = 24
     x_50 = track_x0 + int(track_w * 0.5)
 
-    # First pass: row dividers, labels, and light tracks
-    for i, it in enumerate(items):
-        ry_mid = cy0 + 44 + i * row_h + row_h // 2
-        by0 = ry_mid - bar_h // 2
-        by1 = by0 + bar_h
-        if i > 0:
-            draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(241, 245, 249, 255), width=1)
-        short_lbl = _clamp_text(draw, it.label_ru, f_lbl, 356.0)
-        draw.text((cx0 + 32, ry_mid - 20), short_lbl, font=f_lbl, fill=_INK)
-        draw.text((cx0 + 32, ry_mid + 4), f"n={it.count}", font=f_cnt, fill=_SUBTLE)
-        draw.rounded_rectangle([track_x0, by0, track_x1, by1], radius=8, fill=(241, 245, 249, 255))
+    if items:
+        # First pass: row dividers, labels, and light tracks
+        for i, it in enumerate(items):
+            ry_mid = cy0 + 44 + i * row_h + row_h // 2
+            by0 = ry_mid - bar_h // 2
+            by1 = by0 + bar_h
+            if i > 0:
+                draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(241, 245, 249, 255), width=1)
+            short_lbl = _clamp_text(draw, it.label_ru, f_lbl, 356.0)
+            draw.text((cx0 + 32, ry_mid - 20), short_lbl, font=f_lbl, fill=_INK)
+            draw.text((cx0 + 32, ry_mid + 4), f"n={it.count}", font=f_cnt, fill=_SUBTLE)
+            draw.rounded_rectangle([track_x0, by0, track_x1, by1], radius=8, fill=(241, 245, 249, 255))
 
-    # Vertical dashed 50% benchmark drawn behind colored fill bars
-    guide_y0 = cy0 + 28
-    guide_y1 = cy1 - 24
-    for dy in range(guide_y0, guide_y1, 14):
-        draw.line([(x_50, dy), (x_50, min(dy + 7, guide_y1))], fill=(148, 163, 184, 190), width=2)
-    lbl50 = "50%"
-    lw50 = draw.textlength(lbl50, font=f_cnt)
-    draw.text((x_50 - lw50 / 2, cy0 + 10), lbl50, font=f_cnt, fill=_SUBTLE)
+        # Vertical dashed 50% benchmark drawn behind colored fill bars
+        guide_y0 = cy0 + 28
+        guide_y1 = cy1 - 24
+        for dy in range(guide_y0, guide_y1, 14):
+            draw.line([(x_50, dy), (x_50, min(dy + 7, guide_y1))], fill=(148, 163, 184, 190), width=2)
+        lbl50 = "50%"
+        lw50 = draw.textlength(lbl50, font=f_cnt)
+        draw.text((x_50 - lw50 / 2, cy0 + 10), lbl50, font=f_cnt, fill=_SUBTLE)
 
-    # Second pass: solid fill bars and right-side metrics on top
-    for i, it in enumerate(items):
-        ry_mid = cy0 + 44 + i * row_h + row_h // 2
-        by0 = ry_mid - bar_h // 2
-        by1 = by0 + bar_h
+        # Second pass: solid fill bars and right-side metrics on top
+        for i, it in enumerate(items):
+            ry_mid = cy0 + 44 + i * row_h + row_h // 2
+            by0 = ry_mid - bar_h // 2
+            by1 = by0 + bar_h
 
-        wr = max(0.0, min(100.0, float(it.win_rate_pct)))
-        if wr >= 55.0:
-            col = (5, 150, 105, 255)
-            tcol = (*_GREEN_DARK, 255)
-        elif wr >= 45.0:
-            col = (37, 99, 235, 255)
-            tcol = (29, 78, 216, 255)
-        elif wr >= 35.0:
-            col = (217, 119, 6, 255)
-            tcol = (180, 83, 9, 255)
-        else:
-            col = (220, 38, 38, 255)
-            tcol = (*_RED_DARK, 255)
+            wr = max(0.0, min(100.0, float(it.win_rate_pct)))
+            if wr >= 55.0:
+                col = (5, 150, 105, 255)
+                tcol = (*_GREEN_DARK, 255)
+            elif wr >= 45.0:
+                col = (37, 99, 235, 255)
+                tcol = (29, 78, 216, 255)
+            elif wr >= 35.0:
+                col = (217, 119, 6, 255)
+                tcol = (180, 83, 9, 255)
+            else:
+                col = (220, 38, 38, 255)
+                tcol = (*_RED_DARK, 255)
 
-        fill_w = max(8, int((wr / 100.0) * track_w)) if wr > 0 else 0
-        if fill_w > 0:
-            draw.rounded_rectangle([track_x0, by0, track_x0 + fill_w, by1], radius=8, fill=col)
+            fill_w = max(8, int((wr / 100.0) * track_w)) if wr > 0 else 0
+            if fill_w > 0:
+                draw.rounded_rectangle([track_x0, by0, track_x0 + fill_w, by1], radius=8, fill=col)
 
-        draw.text((834, ry_mid - 20), f"{it.win_rate_pct:.0f}% в плюс", font=f_pct, fill=tcol)
-        rcol = (*_GREEN_DARK, 255) if it.avg_return_pct > 0 else ((*_RED_DARK, 255) if it.avg_return_pct < 0 else _MUTED)
-        draw.text((834, ry_mid + 4), f"ср. {_fmt_pct_2(it.avg_return_pct)}", font=f_ret, fill=rcol)
+            draw.text((834, ry_mid - 20), f"{it.win_rate_pct:.0f}% в плюс", font=f_pct, fill=tcol)
+            rcol = _sign_fg(it.avg_return_pct)
+            draw.text((834, ry_mid + 4), f"ср. {_fmt_pct_2(it.avg_return_pct)}", font=f_ret, fill=rcol)
+    else:
+        msg = _clamp_text(draw, "Оценённых типов сигналов пока нет", f_sub, w - 132)
+        tw = draw.textlength(msg, font=f_sub)
+        draw.text(((w - tw) / 2, (cy0 + cy1) / 2 - 12), msg, font=f_sub, fill=_MUTED)
 
     # Bottom 2 KPI cards
     gap = 18
@@ -2208,14 +2213,14 @@ def render_signal_types_png(data) -> bytes:
         (
             "Лучший тип сигнала",
             best.label_ru if best else "—",
-            f"{best.win_rate_pct:.0f}% в плюс · ср. {_fmt_pct_2(best.avg_return_pct)} (n={best.count})" if best else "",
-            (*_GREEN_DARK, 255),
+            f"{best.win_rate_pct:.0f}% в плюс · ср. {_fmt_pct_2(best.avg_return_pct)} (n={best.count})" if best else "ожидание оценок",
+            (*_GREEN_DARK, 255) if best else _MUTED,
         ),
         (
             "Общая выборка",
-            f"{data.overall_win_rate_pct:.1f}% в плюс",
+            f"{data.overall_win_rate_pct:.1f}% в плюс" if data.total_signals > 0 else "—",
             f"{data.total_signals} {_ru_plural(data.total_signals, 'оценка', 'оценки', 'оценок')} · {len(items)} {_ru_plural(len(items), 'активный тип', 'активных типа', 'активных типов')} за {data.days} дн.",
-            (29, 78, 216, 255),
+            (29, 78, 216, 255) if data.total_signals > 0 else _MUTED,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -2277,21 +2282,17 @@ def render_breadth_card_png(data) -> bytes:
     f_kpi_val = _load_font(28, bold=True)
     f_kpi_sub = _load_font(17)
 
-    draw.text((40, 32), "Ширина рынка MOEX", font=f_title, fill=_INK)
     badge_txt = data.updated_label or format_session_phase_ru(data.session_label)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
     draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((40, 32), _clamp_text(draw, "Ширина рынка MOEX", f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
 
     phase_ru = format_session_phase_ru(data.session_label)
-    draw.text(
-        (40, 86),
-        f"{data.total} {_ru_plural(data.total, 'инструмент', 'инструмента', 'инструментов')} · {data.regime_label_ru} · {phase_ru}",
-        font=f_sub,
-        fill=_MUTED,
-    )
+    sub_txt = f"{data.total} {_ru_plural(data.total, 'инструмент', 'инструмента', 'инструментов')} · {data.regime_label_ru} · {phase_ru}"
+    draw.text((40, 86), _clamp_text(draw, sub_txt, f_sub, w - 80), font=f_sub, fill=_MUTED)
 
     cx0, cy0, cx1, cy1 = 40, 130, w - 40, 514
     _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
@@ -2353,7 +2354,7 @@ def render_breadth_card_png(data) -> bytes:
     gap = 18
     kw = (w - 80 - gap) // 2
     ky0, ky1 = 536, 650
-    med_col = (*_GREEN_DARK, 255) if data.median_change_pct > 0 else ((*_RED_DARK, 255) if data.median_change_pct < 0 else _INK)
+    med_col = _sign_fg(data.median_change_pct)
     kpis = (
         (
             "Медиана и среднее MOEX",
@@ -2365,7 +2366,7 @@ def render_breadth_card_png(data) -> bytes:
             "Сильные движения (±1%)",
             f"↑ {data.strong_up_count}   /   ↓ {data.strong_down_count}",
             f"Пробой PDH: {data.above_pdh} · Пробой PDL: {data.below_pdl}",
-            _INK,
+            _MUTED if (data.strong_up_count == 0 and data.strong_down_count == 0) else _INK,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
