@@ -373,7 +373,7 @@ def dispatch_breaking_news_once(rc: Any) -> int:
     from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
 
     hub = RedisNewsHubStore(rc)
-    clusters = hub.recent_clusters(limit=25, min_impact=65, max_age_hours=12.0)
+    clusters = hub.recent_clusters(limit=25, min_impact=65, max_age_hours=2.0)
     if not clusters:
         return 0
     prices = _load_json_dict(rc, KEY_MOEX_PRICES)

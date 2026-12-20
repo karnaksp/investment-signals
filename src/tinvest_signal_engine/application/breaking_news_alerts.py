@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import html
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.domain.news_intelligence import (
     NewsCluster,
@@ -16,6 +18,28 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from tinvest_signal_engine.domain.trader_profile import TraderProfile
+
+_MSK = ZoneInfo("Europe/Moscow")
+_DIGEST_RECAP_MARKERS = (
+    "итоги недели",
+    "недельный обзор",
+    "обзор недели",
+    "обзор рынка",
+    "главное за неделю",
+    "главное за день",
+    "дайджест",
+    "прогноз на неделю",
+    "что произошло за неделю",
+    "итоги дня",
+    "утренний обзор",
+    "вечерний обзор",
+)
+
+
+def _is_digest_or_recap_headline(title: str) -> bool:
+    """Return True when a headline looks like a periodic review or digest, not breaking news."""
+    low = " ".join((title or "").lower().split())
+    return any(marker in low for marker in _DIGEST_RECAP_MARKERS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,12 +59,20 @@ def select_breaking_news_alerts(
     already_sent_ids: set[str],
     hourly_sent_count: int,
     max_per_hour: int = 3,
+    now: datetime | None = None,
+    max_age_minutes: int = 120,
+    impulse_max_age_minutes: int = 45,
 ) -> tuple[BreakingAlertCandidate, ...]:
-    """Select only genuinely market-moving verified news (zero noise, max 3/hour)."""
+    """Select only genuinely fresh market-moving verified news (zero stale/digest noise, max 3/hour)."""
     remaining_slots = max(0, max_per_hour - hourly_sent_count)
     if remaining_slots == 0:
         return ()
 
+    ref_now = (
+        datetime.now(tz=UTC)
+        if now is None
+        else (now.replace(tzinfo=UTC) if now.tzinfo is None else now.astimezone(UTC))
+    )
     selected: list[BreakingAlertCandidate] = []
     pos_tickers = {p.ticker.upper() for p in trader_profile.positions}
 
@@ -49,23 +81,35 @@ def select_breaking_news_alerts(
             break
         if c.cluster_id in already_sent_ids or c.category == NewsEventCategory.NOISE:
             continue
+        if _is_digest_or_recap_headline(c.title):
+            continue
+
+        pub_utc = (
+            c.published_at.replace(tzinfo=UTC)
+            if c.published_at.tzinfo is None
+            else c.published_at.astimezone(UTC)
+        )
+        age_minutes = (ref_now - pub_utc).total_seconds() / 60.0
+        if age_minutes < -15.0 or age_minutes > max_age_minutes:
+            continue
 
         is_official_or_corroborated = (
             any(s.lower() in {"cbr", "цб"} for s in c.sources) or len(c.sources) >= 2
         )
 
-        # Check linked MOEX 5m move
+        # Check linked MOEX 5m move only for genuinely fresh headlines (causality guard).
         moved_note = ""
-        for t in c.tickers:
-            for k, rec in moex_prices.items():
-                base = k.split("_")[0]
-                if base == t or (len(t) == 2 and base.startswith(t)):
-                    chg5 = float(rec.get("change_5m_pct") or 0.0)
-                    if abs(chg5) >= 0.5:
-                        moved_note = f"{base} {chg5:+.2f}% за 5 мин"
-                        break
-            if moved_note:
-                break
+        if age_minutes <= impulse_max_age_minutes:
+            for t in c.tickers:
+                for k, rec in moex_prices.items():
+                    base = k.split("_")[0]
+                    if base == t or (len(t) == 2 and base.startswith(t)):
+                        chg5 = float(rec.get("change_5m_pct") or 0.0)
+                        if abs(chg5) >= 0.5:
+                            moved_note = f"{base} {chg5:+.2f}% за 5 мин"
+                            break
+                if moved_note:
+                    break
 
         pos_hit = next((t for t in c.tickers if t in pos_tickers), None)
         pos_warning = f"⚠️ Касается открытой позиции: {pos_hit}" if pos_hit else ""
@@ -80,6 +124,7 @@ def select_breaking_news_alerts(
         else:
             continue
 
+        pub_msk_str = pub_utc.astimezone(_MSK).strftime("%d.%m %H:%M МСК")
         lines = [
             f"<b>Срочная новость · {html.escape(news_category_label_ru(c.category))}</b> ({html.escape(reason)})",
             html.escape(c.title),
@@ -90,8 +135,10 @@ def select_breaking_news_alerts(
             lines.append(f"• <b>Реакция рынка:</b> {html.escape(moved_note)}")
         if pos_warning:
             lines.append(f"• <b>{html.escape(pos_warning)}</b>")
+        meta_parts = [f"Опубликовано: {html.escape(pub_msk_str)}"]
         if c.sources:
-            lines.append(f"• <i>Источники: {html.escape(', '.join(c.sources[:3]))}</i>")
+            meta_parts.append(f"Источники: {html.escape(', '.join(c.sources[:3]))}")
+        lines.append(f"• <i>{' · '.join(meta_parts)}</i>")
 
         selected.append(
             BreakingAlertCandidate(

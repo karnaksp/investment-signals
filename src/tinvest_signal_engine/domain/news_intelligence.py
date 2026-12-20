@@ -914,7 +914,7 @@ def merge_news_clusters(existing: NewsCluster, incoming: NewsCluster) -> NewsClu
         cluster_id=existing.cluster_id,
         title=existing.title if len(existing.title) >= len(incoming.title) else incoming.title,
         summary=existing.summary or incoming.summary,
-        published_at=max(existing.published_at, incoming.published_at),
+        published_at=min(existing.published_at, incoming.published_at),
         category=existing.category if existing.category != NewsEventCategory.GENERAL_MARKET else incoming.category,
         sentiment=existing.sentiment if existing.sentiment != "NEUTRAL" else incoming.sentiment,
         impact_score=min(100, max(existing.impact_score, incoming.impact_score) + boost),

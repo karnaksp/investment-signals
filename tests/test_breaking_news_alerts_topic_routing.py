@@ -166,7 +166,7 @@ def test_dispatch_breaking_news_sends_to_alerts_topic_with_12h_window_and_no_but
 
     sent = se.dispatch_breaking_news_once(_FakeRedis())
     assert sent == 1
-    assert seen_max_age == [12.0]
+    assert seen_max_age == [2.0]
     assert len(seen_calls) == 1
     url, payload = seen_calls[0]
     assert "/botmacro_tok/sendMessage" in url
