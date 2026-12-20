@@ -54,6 +54,8 @@ class ConfiguredDeliverySender:
             signal.signal_type, signal.payload, class_code=signal.class_code
         ):
             raise DeliveryFailure("notional_below_delivery_threshold")
+        if task.destination_type not in {"webhook", "telegram"}:
+            raise DeliveryFailure("unsupported_destination")
         try:
             if task.destination_type == "webhook":
                 webhook = self._current_webhook_sink()
@@ -97,7 +99,6 @@ class ConfiguredDeliverySender:
                 finally:
                     telegram.close()
                 return
-            raise DeliveryFailure("unsupported_destination")
         except DeliveryFailure:
             raise
         except httpx.TimeoutException as error:

@@ -331,34 +331,42 @@ class CompositeScientificCandleCache:
         checksums: list[str] = []
         trading_days: set[date] = set()
         previous_ticker: str | None = None
+        def _validate_partition(
+            partition: tuple[HistoricalCandle, ...],
+            previous_ticker: str | None,
+        ) -> str:
+            tickers = {item.ticker for item in partition}
+            if len(tickers) != 1:
+                raise ValueError(
+                    "materialized candle partitions require one ticker"
+                )
+            ticker = next(iter(tickers))
+            if previous_ticker is not None and ticker <= previous_ticker:
+                raise ValueError(
+                    "materialized candle partitions must be ticker ordered"
+                )
+            if any(left.at >= right.at for left, right in pairwise(partition)):
+                raise ValueError(
+                    "materialized candle partitions must be time ordered"
+                )
+            return ticker
+
+        def _require_nonempty_paths(collected: list[Path]) -> None:
+            if not collected:
+                raise ValueError("composite candle cache contains no causal candles")
+
         try:
             for index, partition in enumerate(self._iter_merged_partitions()):
                 if not partition:
                     continue
-                tickers = {item.ticker for item in partition}
-                if len(tickers) != 1:
-                    raise ValueError(
-                        "materialized candle partitions require one ticker"
-                    )
-                ticker = next(iter(tickers))
-                if previous_ticker is not None and ticker <= previous_ticker:
-                    raise ValueError(
-                        "materialized candle partitions must be ticker ordered"
-                    )
-                if any(
-                    left.at >= right.at for left, right in pairwise(partition)
-                ):
-                    raise ValueError(
-                        "materialized candle partitions must be time ordered"
-                    )
+                ticker = _validate_partition(partition, previous_ticker)
                 path = Path(store.name) / f"{index:04d}.jsonl"
                 _write_materialized_partition(path, partition)
                 paths.append(path)
                 checksums.append(_file_sha256(path))
                 trading_days.update(item.at.date() for item in partition)
                 previous_ticker = ticker
-            if not paths:
-                raise ValueError("composite candle cache contains no causal candles")
+            _require_nonempty_paths(paths)
         except Exception:
             store.cleanup()
             raise

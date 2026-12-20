@@ -199,12 +199,15 @@ class MoexRublePositionSource:
                                                        source_url=url, as_of=as_of)
                     self._archive(body, section)
                     sections.append(section)
-                if len({(s.trading_day, s.previous_day) for s in sections}) != 1:
-                    raise ValueError("dated and perpetual MOEX reports have different sessions")
-                reports.append(AssetPositionReport(commodity, tuple(sections)))
             except (httpx.HTTPError, OSError, ValueError, TypeError, KeyError) as error:
                 logger.warning("MOEX ruble pair unavailable: %s (%s)", commodity, type(error).__name__)
                 unavailable.append(commodity)
+            else:
+                if len({(s.trading_day, s.previous_day) for s in sections}) != 1:
+                    logger.warning("MOEX ruble pair unavailable: %s (ValueError)", commodity)
+                    unavailable.append(commodity)
+                else:
+                    reports.append(AssetPositionReport(commodity, tuple(sections)))
         return RublePositionBatch(tuple(reports), tuple(unavailable))
 
     def close(self):

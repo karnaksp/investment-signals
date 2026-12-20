@@ -344,12 +344,25 @@ class MultiSourceNewsPoller:
                 headers["If-Modified-Since"] = self._last_modified[name]
             try:
                 resp = self._client.get(url, headers=headers)
-                if resp.status_code == 304:
-                    health[name] = "ok_304"
-                    self._failures.pop(name, None)
-                    continue
-                if resp.status_code != 200:
-                    raise RuntimeError(f"HTTP {resp.status_code}")
+            except Exception as exc:
+                fails = self._failures.get(name, 0) + 1
+                self._failures[name] = fails
+                delay = min(1800.0, self._backoff * (2 ** min(fails - 1, 3)))
+                self._skip_until[name] = now_mono + delay
+                health[name] = f"err:{type(exc).__name__}"
+                continue
+            if resp.status_code == 304:
+                health[name] = "ok_304"
+                self._failures.pop(name, None)
+                continue
+            if resp.status_code != 200:
+                fails = self._failures.get(name, 0) + 1
+                self._failures[name] = fails
+                delay = min(1800.0, self._backoff * (2 ** min(fails - 1, 3)))
+                self._skip_until[name] = now_mono + delay
+                health[name] = "err:RuntimeError"
+                continue
+            try:
                 if resp.headers.get("ETag"):
                     self._etags[name] = resp.headers["ETag"]
                 if resp.headers.get("Last-Modified"):

@@ -717,6 +717,20 @@ def _prospective_row_key(
     )
 
 
+def _assert_aligned_pair(feature: ProspectiveFeature, outcome: ProspectiveOutcome) -> None:
+    if feature.observation_id != outcome.observation_id:
+        raise ValueError("feature and outcome identities must remain aligned")
+
+
+def _verify_or_replace_immutable(path: Path, temporary: Path) -> None:
+    if path.exists():
+        if _file_hash(path) != _file_hash(temporary):
+            raise ValueError(f"immutable evidence artifact differs: {path.name}")
+        temporary.unlink()
+    else:
+        temporary.replace(path)
+
+
 def _write_row_array_once_or_verify(
     path: Path,
     rows: Iterable[tuple[ProspectiveFeature, ProspectiveOutcome]],
@@ -728,8 +742,7 @@ def _write_row_array_once_or_verify(
         with temporary.open("xb") as handle:
             handle.write(b"[")
             for feature, outcome in rows:
-                if feature.observation_id != outcome.observation_id:
-                    raise ValueError("feature and outcome identities must remain aligned")
+                _assert_aligned_pair(feature, outcome)
                 if count:
                     handle.write(b",")
                 handle.write(
@@ -747,12 +760,7 @@ def _write_row_array_once_or_verify(
             handle.write(b"]\n")
             handle.flush()
             os.fsync(handle.fileno())
-        if path.exists():
-            if _file_hash(path) != _file_hash(temporary):
-                raise ValueError(f"immutable evidence artifact differs: {path.name}")
-            temporary.unlink()
-        else:
-            temporary.replace(path)
+        _verify_or_replace_immutable(path, temporary)
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise
@@ -777,10 +785,7 @@ def _write_compressed_row_array_once_or_verify(
             ) as handle:
                 handle.write(b"[")
                 for feature, outcome in rows:
-                    if feature.observation_id != outcome.observation_id:
-                        raise ValueError(
-                            "feature and outcome identities must remain aligned"
-                        )
+                    _assert_aligned_pair(feature, outcome)
                     if count:
                         handle.write(b",")
                     handle.write(
@@ -798,12 +803,7 @@ def _write_compressed_row_array_once_or_verify(
                 handle.write(b"]\n")
             raw.flush()
             os.fsync(raw.fileno())
-        if path.exists():
-            if _file_hash(path) != _file_hash(temporary):
-                raise ValueError(f"immutable evidence artifact differs: {path.name}")
-            temporary.unlink()
-        else:
-            temporary.replace(path)
+        _verify_or_replace_immutable(path, temporary)
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise

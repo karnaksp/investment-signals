@@ -174,10 +174,15 @@ class PostgresSignalOutcomeStore:
                     row,
                 )
                 existing = cursor.fetchone()
-                if existing is None or not _matches(existing, row):
-                    raise SignalOutcomeConflict(
-                        "signal outcome key was reused with different content"
-                    )
+        except Exception:
+            self._connection.rollback()
+            raise
+        if existing is None or not _matches(existing, row):
+            self._connection.rollback()
+            raise SignalOutcomeConflict(
+                "signal outcome key was reused with different content"
+            )
+        try:
             self._connection.commit()
         except Exception:
             self._connection.rollback()
