@@ -366,14 +366,14 @@ def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
     sub_parts = [phase_ru]
     if series.period_label:
         sub_parts.append(series.period_label)
-    draw.text((40, 90), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
+    draw.text((40, 90), _clamp_text(draw, " · ".join(sub_parts), f_sub, w - 80), font=f_sub, fill=_MUTED)
 
     # Single crisp white chart card (1080 - 80 wide, 374 tall)
     cx0, cy0, cx1, cy1 = 40, 134, w - 40, 504
     _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
     draw = ImageDraw.Draw(img)
 
-    pts = list(series.points)
+    pts = [p for p in series.points if p.price > 0]
     if len(pts) < 2:
         msg = "Недостаточно живых сделок — график обновится при торгах"
         tw = draw.textlength(msg, font=f_sub)
@@ -381,7 +381,7 @@ def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
     else:
         px0, py0, px1, py1 = cx0 + 30, cy0 + 36, cx1 - 118, cy1 - 52
         # Tightly scale to ACTUAL price points so intraday movement fills the card gracefully
-        vals = [p.price for p in pts if p.price > 0]
+        vals = [p.price for p in pts]
         vmin, vmax = min(vals), max(vals)
         pad = max((vmax - vmin) * 0.16, series.last_price * 0.0008)
         vmin -= pad
@@ -398,7 +398,7 @@ def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
             gy = py0 + (i / 3) * (py1 - py0)
             gval = vmax - (i / 3) * span
             draw.line([(px0, gy), (px1, gy)], fill=_GRID, width=2)
-            draw.text((px1 + 14, gy - 10), _fmt_price(gval), font=f_axis, fill=_SUBTLE)
+            draw.text((px1 + 14, gy - 10), _clamp_text(draw, _fmt_price(gval), f_axis, cx1 - px1 - 18), font=f_axis, fill=_SUBTLE)
 
         # Optional position/alert lines ONLY when inside natural price window (never squash chart)
         def _draw_optional_line(val: float | None, label: str, rgb: tuple[int, int, int]) -> None:
@@ -469,22 +469,14 @@ def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
     gap = 20
     cw = (w - 80 - gap * 2) // 3
     ky0, ky1 = 528, 636
+    f_kpi_val = _load_font(29, bold=True)
     for idx, (lbl, val, sub, vcol) in enumerate((c1, c2, c3)):
         kx0 = 40 + idx * (cw + gap)
         _draw_shadow_card(img, (kx0, ky0, kx0 + cw, ky1), radius=20)
         d = ImageDraw.Draw(img)
-        d.text((kx0 + 22, ky0 + 18), lbl, font=f_kpi_lbl, fill=_MUTED)
-        f_val = _load_font(29, bold=True)
-        for sz in (29, 26, 23, 20, 18):
-            cand = _load_font(sz, bold=True)
-            if d.textlength(val, font=cand) <= cw - 40:
-                f_val = cand
-                break
-        else:
-            f_val = _load_font(18, bold=True)
-        val_fit = _clamp_text(d, val, f_val, cw - 40)
-        d.text((kx0 + 22, ky0 + 46), val_fit, font=f_val, fill=vcol)
-        d.text((kx0 + 22, ky0 + 82), sub, font=f_kpi_sub, fill=_SUBTLE)
+        d.text((kx0 + 22, ky0 + 18), _clamp_text(d, lbl, f_kpi_lbl, cw - 44), font=f_kpi_lbl, fill=_MUTED)
+        _draw_kpi_val(d, kx0 + 22, ky0 + 46, val, cw - 44, vcol, base_font=f_kpi_val)
+        d.text((kx0 + 22, ky0 + 82), _clamp_text(d, sub, f_kpi_sub, cw - 44), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
 
@@ -839,7 +831,7 @@ def render_compare_chart_png(data) -> bytes:
     if data.period_label:
         sub_parts.append(data.period_label)
     sub_parts.append("нормировано к 0.00%")
-    draw.text((40, 88), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
+    draw.text((40, 88), _clamp_text(draw, " · ".join(sub_parts), f_sub, w - 80), font=f_sub, fill=_MUTED)
 
     # Chart card
     cx0, cy0, cx1, cy1 = 40, 132, w - 40, 504
@@ -881,7 +873,7 @@ def render_compare_chart_png(data) -> bytes:
             gy = gy0 + (i / 4) * (gy1 - gy0)
             gval = vmax - (i / 4) * span
             draw.line([(gx0, gy), (gx1, gy)], fill=_GRID, width=2)
-            draw.text((gx1 + 14, gy - 10), _fmt_pct_2(gval), font=f_axis, fill=_SUBTLE)
+            draw.text((gx1 + 14, gy - 10), _clamp_text(draw, _fmt_pct_2(gval), f_axis, cx1 - gx1 - 18), font=f_axis, fill=_SUBTLE)
 
         # Dashed 0.0% baseline
         _, zero_y = _xy(0, 0.0)
@@ -938,7 +930,7 @@ def render_compare_chart_png(data) -> bytes:
             f"Разница ({data.ticker_a} − {data.ticker_b})",
             _fmt_pct_2(data.spread_pct),
             corr_sub,
-            _INK,
+            _sign_fg(data.spread_pct),
             (100, 116, 139),
         ),
     )
@@ -989,7 +981,6 @@ def render_correlation_matrix_png(data) -> bytes:
     f_kpi_val = _load_font(28, bold=True)
     f_kpi_sub = _load_font(17)
 
-    draw.text((40, 32), "Корреляция MOEX", font=f_title, fill=_INK)
     phase_ru = _clamp_text(draw, format_session_phase_ru(data.session_label), f_pill, 340)
     pw = draw.textlength(phase_ru, font=f_pill)
     px1 = w - 40
@@ -997,11 +988,12 @@ def render_correlation_matrix_png(data) -> bytes:
     sp_bg, sp_fg = _session_phase_pill(phase_ru)
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=sp_bg)
     draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=sp_fg)
+    draw.text((40, 32), _clamp_text(draw, "Корреляция MOEX", f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
 
     sub_parts = ["По доходностям 30-мин интервалов"]
     if data.period_label:
         sub_parts.append(data.period_label)
-    draw.text((40, 86), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
+    draw.text((40, 86), _clamp_text(draw, " · ".join(sub_parts), f_sub, w - 80), font=f_sub, fill=_MUTED)
 
     cx0, cy0, cx1, cy1 = 40, 128, w - 40, 594
     _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
@@ -1061,7 +1053,7 @@ def render_correlation_matrix_png(data) -> bytes:
         sa, sb, sc = data.strongest_pair
         s_val = f"{sa} ↔ {sb}"
         s_sub = f"Корреляция {_fmt_num_2(sc)} (двигаются вместе)"
-        s_col = (*_GREEN_DARK, 255)
+        s_col = (*_GREEN_DARK, 255) if sc >= 0.005 else ((*_RED_DARK, 255) if sc <= -0.005 else _MUTED)
     else:
         s_val, s_sub, s_col = "Нет данных", "нужно больше общих свечей", _MUTED
 
@@ -1069,7 +1061,7 @@ def render_correlation_matrix_png(data) -> bytes:
         wa, wb, wc = data.weakest_pair
         w_val = f"{wa} ↔ {wb}"
         w_sub = f"Корреляция {_fmt_num_2(wc)} (лучше для диверсификации)"
-        w_col = (*_RED_DARK, 255) if wc < 0 else _INK
+        w_col = (*_RED_DARK, 255) if wc <= -0.005 else (_MUTED if abs(wc) < 0.005 else _INK)
     else:
         w_val, w_sub, w_col = "Нет данных", "нужно больше общих свечей", _MUTED
 
