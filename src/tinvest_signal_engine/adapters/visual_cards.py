@@ -1806,6 +1806,20 @@ def render_top_spreads_png(data) -> bytes:
     return _to_png_bytes(img)
 
 
+def _weak_bucket_style(
+    bucket: object | None,
+    *,
+    default_label: str,
+    mild_label: str,
+) -> tuple[str, tuple[int, int, int, int]]:
+    """Use warm amber when the weakest bucket is still strongly positive (>=55% win rate & >=0% avg)."""
+    if bucket is None:
+        return default_label, _MUTED
+    if float(bucket.win_rate_pct) >= 55.0 and float(bucket.avg_return_pct) >= 0.0:
+        return mild_label, (180, 83, 9, 255)
+    return default_label, (*_RED_DARK, 255)
+
+
 def render_hourly_stats_png(data) -> bytes:
     """Clean light fintech 1080x680 MOEX hourly signal win-rate PNG (/hours)."""
     from PIL import Image, ImageDraw
@@ -1904,6 +1918,11 @@ def render_hourly_stats_png(data) -> bytes:
     ky0, ky1 = 536, 650
     best = data.best_hour
     worst = data.noisiest_hour
+    worst_lbl, worst_col = _weak_bucket_style(
+        worst,
+        default_label="Шумный час (осторожно)",
+        mild_label="Сдержанный час",
+    )
     kpis = (
         (
             "Золотой час MOEX",
@@ -1912,10 +1931,10 @@ def render_hourly_stats_png(data) -> bytes:
             (*_GREEN_DARK, 255) if best else _MUTED,
         ),
         (
-            "Шумный час (осторожно)",
+            worst_lbl,
             f"{worst.hour_msk:02d}:00 МСК" if worst else "—",
             f"{worst.win_rate_pct:.0f}% в плюс · ср. {_fmt_pct_2(worst.avg_return_pct)} (n={worst.count})" if worst else "ожидание оценок",
-            (*_RED_DARK, 255) if worst else _MUTED,
+            worst_col,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -2053,6 +2072,11 @@ def render_weekday_stats_png(data) -> bytes:
     ky0, ky1 = 536, 650
     best = data.best_day
     worst = data.weakest_day
+    worst_lbl, worst_col = _weak_bucket_style(
+        worst,
+        default_label="Слабый день (осторожно)",
+        mild_label="Сдержанный день",
+    )
     kpis = (
         (
             "Лучший день MOEX",
@@ -2061,10 +2085,10 @@ def render_weekday_stats_png(data) -> bytes:
             (*_GREEN_DARK, 255) if best else _MUTED,
         ),
         (
-            "Слабый день (осторожно)",
+            worst_lbl,
             worst.full_name_ru if worst else "—",
             f"{worst.win_rate_pct:.0f}% в плюс · ср. {_fmt_pct_2(worst.avg_return_pct)} (n={worst.count})" if worst else "ожидание оценок",
-            (*_RED_DARK, 255) if worst else _MUTED,
+            worst_col,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
