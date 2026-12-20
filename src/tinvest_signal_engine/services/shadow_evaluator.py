@@ -49,6 +49,7 @@ from tinvest_signal_engine.domain.shadow_calibration import (
     FUTURES_BULL_TRAP_CAL,
     GOLD_MINER_CATCHUP_CAL,
     MORNING_GAP_CAL,
+    TQBR_TRAP_CAL,
     is_main_session_msk,
 )
 from tinvest_signal_engine.domain.signal_lifecycle import evaluate_tracked_signal
@@ -195,7 +196,7 @@ def _evaluate_live_futures_traps(
     *,
     ts: datetime,
 ) -> list[dict[str, object]]:
-    """Lightweight 5m-throttled ClickHouse query for liquid SPBFUT 5m liquidity traps."""
+    """Lightweight 5m-throttled ClickHouse query for SPBFUT futures and top-10 TQBR 5m traps."""
     if not is_main_session_msk(ts):
         return []
     cd_key = "shadow:fut_trap:last_check"
@@ -211,12 +212,18 @@ def _evaluate_live_futures_traps(
 
     from collections import defaultdict
 
-    from tinvest_signal_engine.services.phase6_audit import _ch_query, _clickhouse_config, _safe_ch_db
+    from tinvest_signal_engine.services.phase6_audit import (
+        TOP10_TQBR_SHADOW,
+        _ch_query,
+        _clickhouse_config,
+        _safe_ch_db,
+    )
 
     try:
         _, ch_db, _, _ = _clickhouse_config()
         ch_db = _safe_ch_db(ch_db)
         since = (ts - timedelta(minutes=90)).strftime("%Y-%m-%d %H:%M:%S")
+        tqbr_in = ", ".join(f"'{inst}'" for inst in TOP10_TQBR_SHADOW)
         sql = f"""
         SELECT
             instrument_id,
@@ -239,7 +246,7 @@ def _evaluate_live_futures_traps(
                    -1.0) AS spread_bps
             FROM {ch_db}.market_reference_ticks
             WHERE event_at >= toDateTime('{since}')
-              AND endsWith(instrument_id, '_SPBFUT')
+              AND (endsWith(instrument_id, '_SPBFUT') OR instrument_id IN ({tqbr_in}))
         )
         WHERE px > 0
         GROUP BY instrument_id, bar_at
@@ -247,7 +254,7 @@ def _evaluate_live_futures_traps(
         """
         rows = _ch_query(sql)
     except Exception as exc:
-        logger.debug("Live futures trap query failed: %s", exc)
+        logger.debug("Live 5m trap query failed: %s", exc)
         return []
 
     by_inst: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -255,8 +262,11 @@ def _evaluate_live_futures_traps(
         by_inst[str(r["instrument_id"]).upper()].append(r)
 
     out: list[dict[str, object]] = []
-    lb = FUTURES_BULL_TRAP_CAL.lookback_bars
     for inst, bars in by_inst.items():
+        is_fut = inst.endswith("_SPBFUT")
+        cal = FUTURES_BULL_TRAP_CAL if is_fut else TQBR_TRAP_CAL
+        prefix = "futures" if is_fut else "tqbr"
+        lb = cal.lookback_bars
         if len(bars) < lb + 1:
             continue
         cur = bars[-1]
@@ -264,24 +274,24 @@ def _evaluate_live_futures_traps(
         sp = cur.get("sp")
         if sp is not None:
             try:
-                if float(sp) > FUTURES_BULL_TRAP_CAL.max_entry_spread_bps:
+                if float(sp) > cal.max_entry_spread_bps:
                     continue
             except (TypeError, ValueError):
                 pass
         avg_v = sum(float(b["v"]) for b in prev) / lb
-        if avg_v <= 0 or float(cur["v"]) / avg_v < FUTURES_BULL_TRAP_CAL.min_volume_ratio:
+        if avg_v <= 0 or float(cur["v"]) / avg_v < cal.min_volume_ratio:
             continue
         o_px, h_px, l_px, c_px = float(cur["o"]), float(cur["h"]), float(cur["l"]), float(cur["c"])
         if min(o_px, h_px, l_px, c_px) <= 0:
             continue
-        if ((h_px - l_px) / c_px) * 10_000.0 < FUTURES_BULL_TRAP_CAL.min_bar_range_bps:
+        if ((h_px - l_px) / c_px) * 10_000.0 < cal.min_bar_range_bps:
             continue
         p_hi = max(float(b["h"]) for b in prev)
         p_lo = min(float(b["l"]) for b in prev)
         if h_px > p_hi and c_px < p_hi and (h_px - max(o_px, c_px)) > abs(c_px - o_px):
             out.append({
                 "at": ts.isoformat(),
-                "signal_type": "futures_bull_trap_short",
+                "signal_type": f"{prefix}_bull_trap_short",
                 "ticker": inst.split("_")[0],
                 "entry_price": c_px,
                 "detail": f"Ложный пробой хая 1ч ({p_hi:g}) на объёме x{float(cur['v'])/avg_v:.1f}",
@@ -289,7 +299,7 @@ def _evaluate_live_futures_traps(
         elif l_px < p_lo and c_px > p_lo and (min(o_px, c_px) - l_px) > abs(c_px - o_px):
             out.append({
                 "at": ts.isoformat(),
-                "signal_type": "futures_bear_trap_long",
+                "signal_type": f"{prefix}_bear_trap_long",
                 "ticker": inst.split("_")[0],
                 "entry_price": c_px,
                 "detail": f"Ложный пробой лоя 1ч ({p_lo:g}) на объёме x{float(cur['v'])/avg_v:.1f}",
@@ -466,10 +476,15 @@ def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
                 }
             )
 
-    # 4. Calibrated 5m futures liquidity traps (throttled to every 5m in main session)
+    # 4. Calibrated 5m SPBFUT futures + top-10 TQBR equity traps (throttled to every 5m in main session)
     if in_main and any(
         resolve_effective_shadow_mode(st, policy_state=policy_state, manual_overrides=manual_overrides) != "OFF"
-        for st in ("futures_bull_trap_short", "futures_bear_trap_long")
+        for st in (
+            "futures_bull_trap_short",
+            "futures_bear_trap_long",
+            "tqbr_bull_trap_short",
+            "tqbr_bear_trap_long",
+        )
     ):
         triggers.extend(_evaluate_live_futures_traps(rc, ts=ts))
 

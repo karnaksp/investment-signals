@@ -224,3 +224,36 @@ def test_shadow_calibration_and_120m_verdict_and_hash_overrides() -> None:
     assert _load_manual_overrides(_JsonRedis(), "shadow:manual:overrides") == {
         "evening_thin_dislocation_short": "OFF"
     }
+
+
+def test_live_trap_evaluator_emits_tqbr_and_futures_traps(monkeypatch) -> None:
+    from datetime import UTC, datetime
+
+    from tinvest_signal_engine.services import phase6_audit, shadow_evaluator
+
+    prev_bars = [
+        {"instrument_id": inst, "o": 100.0, "h": 100.4, "l": 99.6, "c": 100.1, "v": 10, "sp": 4.0}
+        for inst in ("SBER_TQBR", "SRH7_SPBFUT")
+        for _ in range(12)
+    ]
+    # Bull trap candle: spikes above 100.4 to 101.2, closes back at 100.2 (<100.4) with long upper wick
+    trap_bars = [
+        {"instrument_id": "SBER_TQBR", "o": 100.3, "h": 101.2, "l": 100.1, "c": 100.2, "v": 25, "sp": 5.0},
+        {"instrument_id": "SRH7_SPBFUT", "o": 100.3, "h": 101.2, "l": 100.1, "c": 100.2, "v": 25, "sp": 5.0},
+    ]
+    captured_sql: list[str] = []
+
+    def _fake_query(sql: str):
+        captured_sql.append(sql)
+        return prev_bars + trap_bars
+
+    monkeypatch.setattr(phase6_audit, "_clickhouse_config", lambda: ("http://ch", "signal_engine", "u", "p"))
+    monkeypatch.setattr(phase6_audit, "_ch_query", _fake_query)
+
+    rc = _MemRedis()
+    ts = datetime(2026, 12, 16, 9, 0, tzinfo=UTC)  # Wed 12:00 MSK
+    emitted = shadow_evaluator._evaluate_live_futures_traps(rc, ts=ts)
+    assert captured_sql and "SBER_TQBR" in captured_sql[0] and "_SPBFUT" in captured_sql[0]
+    types = {(e["signal_type"], e["ticker"]) for e in emitted}
+    assert ("tqbr_bull_trap_short", "SBER") in types
+    assert ("futures_bull_trap_short", "SRH7") in types
