@@ -70,7 +70,7 @@ def test_empty_rating_and_alerts_use_neutral_slate_and_avg_flat_bar() -> None:
     assert flat is not None
     f_png = render_avg_entry_png(flat, updated_label="03:15 МСК")
     f_img = Image.open(BytesIO(f_png)).convert("RGB")
-    bar2 = [f_img.getpixel((x, y)) for x in range(450, 760) for y in range(395, 450)]
+    bar2 = [f_img.getpixel((x, y)) for x in range(450, 760) for y in range(475, 520)]
     assert (148, 163, 184) in bar2
     assert (16, 185, 129) not in bar2
 
