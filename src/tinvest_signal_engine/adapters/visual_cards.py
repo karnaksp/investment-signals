@@ -8753,10 +8753,10 @@ def render_rating_leaderboard_png(
     f_meta = _load_font(14)
     f_pts = _load_font(20, bold=True)
     f_kpi_lbl = _load_font(16)
+    f_kpi_val = _load_font(25, bold=True)
     f_kpi_sub = _load_font(14)
     f_time = _load_font(13)
 
-    draw.text((40, 28), "Рейтинг участников", font=f_title, fill=_INK)
     cnt_txt = f"{n_rows} участн."
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
@@ -8765,18 +8765,21 @@ def render_rating_leaderboard_png(
     r_pfg = (180, 83, 9, 255) if n_rows > 0 else _MUTED
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=r_pbg)
     draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=r_pfg)
+    uw = 0.0
     if updated_label:
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
 
-    draw.text((40, 76), "Суммарные очки за квиз по рынку РФ и 30-мин дуэли", font=f_sub, fill=_MUTED)
+    draw.text((40, 28), _clamp_text(draw, "Рейтинг участников", f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
+    sub_max_w = max(300.0, (px1 - uw - 56) if updated_label else (w - 80))
+    draw.text((40, 76), _clamp_text(draw, "Суммарные очки за квиз по рынку РФ и 30-мин дуэли", f_sub, sub_max_w), font=f_sub, fill=_MUTED)
 
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
     d = ImageDraw.Draw(img)
 
     rank_styles = {
         1: ((254, 243, 199, 255), (180, 83, 9, 255)),
-        2: ((241, 245, 249, 255), (71, 85, 105, 255)),
+        2: (_PILL_BG, (71, 85, 105, 255)),
         3: ((255, 237, 213, 255), (194, 65, 12, 255)),
     }
     if not ranked:
@@ -8792,7 +8795,7 @@ def render_rating_leaderboard_png(
             ry_mid = ry + row_h // 2
             if i > 1:
                 d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
-            rbg, rfg = rank_styles.get(i, ((241, 245, 249, 255), _MUTED))
+            rbg, rfg = rank_styles.get(i, (_PILL_BG, _MUTED))
             d.rounded_rectangle([68, ry_mid - 16, 122, ry_mid + 16], radius=10, fill=rbg)
             rlbl = f"#{i}"
             rw_l = d.textlength(rlbl, font=f_rank)
@@ -8807,12 +8810,18 @@ def render_rating_leaderboard_png(
             pts = int(s.get("points") or 0)  # type: ignore[arg-type]
 
             d.text((140, ry_mid - 21), _clamp_text(d, name, f_name, 370), font=f_name, fill=_INK)
-            d.text((140, ry_mid + 5), f"Квиз {q_ok}/{q_tot} · Дуэли {b_ok}/{b_tot} · Серия {streak}", font=f_meta, fill=_SUBTLE)
+            d.text(
+                (140, ry_mid + 5),
+                _clamp_text(d, f"Квиз {q_ok}/{q_tot} · Дуэли {b_ok}/{b_tot} · Серия {streak}", f_meta, 370),
+                font=f_meta,
+                fill=_SUBTLE,
+            )
 
             d.rounded_rectangle([bx0, ry_mid - 8, bx1, ry_mid + 8], radius=6, fill=(226, 232, 240, 255))
-            fill_w = max(8, int((max(0, pts) / max_pts) * bw_max))
-            bar_col = (16, 185, 129, 255) if i == 1 else (37, 99, 235, 255)
-            d.rounded_rectangle([bx0, ry_mid - 8, bx0 + fill_w, ry_mid + 8], radius=6, fill=bar_col)
+            if pts > 0:
+                fill_w = max(8, int((pts / max_pts) * bw_max))
+                bar_col = (16, 185, 129, 255) if i == 1 else (37, 99, 235, 255)
+                d.rounded_rectangle([bx0, ry_mid - 8, bx0 + fill_w, ry_mid + 8], radius=6, fill=bar_col)
 
             ptxt = f"{pts} очк."
             ptw = d.textlength(ptxt, font=f_pts)
@@ -8844,9 +8853,7 @@ def render_rating_leaderboard_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), _clamp_text(d, klbl, f_kpi_lbl, kw - 48), font=f_kpi_lbl, fill=_MUTED)
-        f_kv = _fit_font(d, kval, kw - 48, bold=True, start_size=25, min_size=16)
-        y_off = max(0, (25 - getattr(f_kv, "size", 25)) // 2)
-        d.text((kx + 24, ky0 + 46 + y_off), _clamp_text(d, kval, f_kv, kw - 48), font=f_kv, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -8895,10 +8902,10 @@ def render_futures_curves_overview_png(
     f_st = _load_font(13, bold=True)
     f_val = _load_font(18, bold=True)
     f_kpi_lbl = _load_font(16)
+    f_kpi_val = _load_font(25, bold=True)
     f_kpi_sub = _load_font(14)
     f_time = _load_font(13)
 
-    draw.text((40, 28), "Кривые фьючерсов FORTS", font=f_title, fill=_INK)
     cnt_txt = f"{total_cnt} {_ru_plural(total_cnt, 'кривая', 'кривые', 'кривых')}"
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
@@ -8907,11 +8914,14 @@ def render_futures_curves_overview_png(
     c_pfg = (29, 78, 216, 255) if total_cnt > 0 else _MUTED
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=c_pbg)
     draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=c_pfg)
+    uw = 0.0
     if updated_label:
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
 
-    draw.text((40, 76), "Структура сроков (контанго / бэквордация) и годовое кэри", font=f_sub, fill=_MUTED)
+    draw.text((40, 28), _clamp_text(draw, "Кривые фьючерсов FORTS", f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
+    sub_max_w = max(300.0, (px1 - uw - 56) if updated_label else (w - 80))
+    draw.text((40, 76), _clamp_text(draw, "Структура сроков (контанго / бэквордация) и годовое кэри", f_sub, sub_max_w), font=f_sub, fill=_MUTED)
 
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
     d = ImageDraw.Draw(img)
@@ -8954,14 +8964,14 @@ def render_futures_curves_overview_png(
             d.text((68 + (58 - rw_r) / 2, ry_mid - 9), root, font=f_root, fill=(29, 78, 216, 255))
 
             d.text((140, ry_mid - 19), _clamp_text(d, title, f_name, 266), font=f_name, fill=_INK)
-            d.text((140, ry_mid + 5), span_txt, font=f_meta, fill=_SUBTLE)
+            d.text((140, ry_mid + 5), _clamp_text(d, span_txt, f_meta, 266), font=f_meta, fill=_SUBTLE)
 
             if "контанго" in struct_low:
                 s_lbl, s_bg, s_fg = "Контанго", (236, 253, 245, 255), (*_GREEN_DARK, 255)
             elif "бэкворд" in struct_low:
                 s_lbl, s_bg, s_fg = "Бэквордация", (255, 251, 235, 255), (180, 83, 9, 255)
             else:
-                s_lbl, s_bg, s_fg = "Флэт", (241, 245, 249, 255), _MUTED
+                s_lbl, s_bg, s_fg = "Флэт", _PILL_BG, _MUTED
             d.rounded_rectangle([420, ry_mid - 14, 566, ry_mid + 14], radius=9, fill=s_bg)
             sw = d.textlength(s_lbl, font=f_st)
             d.text((420 + (146 - sw) / 2, ry_mid - 8), s_lbl, font=f_st, fill=s_fg)
@@ -8990,7 +9000,7 @@ def render_futures_curves_overview_png(
         tc = float(getattr(top, "implied_annual_carry_pct", 0.0))
         l_val = f"{str(getattr(top, 'root', '')).upper()} {_fmt_pct_1(tc)}/г"
         l_sub = str(getattr(top, "title_ru", ""))
-        l_col = _MUTED if abs(tc) < 0.005 else ((*_GREEN_DARK, 255) if tc > 0 else (180, 83, 9, 255))
+        l_col = _MUTED if abs(tc) < 0.05 else ((*_GREEN_DARK, 255) if tc > 0 else (180, 83, 9, 255))
     else:
         l_val, l_sub, l_col = "—", "Ожидание котировок FORTS", _MUTED
 
@@ -9013,9 +9023,7 @@ def render_futures_curves_overview_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), _clamp_text(d, klbl, f_kpi_lbl, kw - 48), font=f_kpi_lbl, fill=_MUTED)
-        f_kv = _fit_font(d, kval, kw - 48, bold=True, start_size=25, min_size=16)
-        y_off = max(0, (25 - getattr(f_kv, "size", 25)) // 2)
-        d.text((kx + 24, ky0 + 46 + y_off), _clamp_text(d, kval, f_kv, kw - 48), font=f_kv, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -9062,10 +9070,8 @@ def render_personal_digest_png(
     f_row_b = _load_font(16, bold=True)
     f_chip = _load_font(13, bold=True)
     f_news = _load_font(15)
-    f_warn = _load_font(16, bold=True)
     f_time = _load_font(13)
 
-    draw.text((40, 28), "Личный брифинг MOEX", font=f_title, fill=_INK)
     short_phase = phase_ru.split("(", 1)[0].strip() if (len(phase_ru) > 24 and "(" in phase_ru) else phase_ru
     p_txt = _clamp_text(draw, short_phase, f_pill, 320)
     pw = draw.textlength(p_txt, font=f_pill)
@@ -9074,11 +9080,14 @@ def render_personal_digest_png(
     sp_bg, sp_fg = _session_phase_pill(phase_ru)
     draw.rounded_rectangle([px0, 32, px1, 64], radius=13, fill=sp_bg)
     draw.text((px0 + 13, 40), p_txt, font=f_pill, fill=sp_fg)
+    cw_t = 0.0
     if clock_str:
         cw_t = draw.textlength(clock_str, font=f_time)
         draw.text((px1 - cw_t, 72), clock_str, font=f_time, fill=_SUBTLE)
 
-    draw.text((40, 76), _clamp_text(draw, next_ev, f_sub, 720), font=f_sub, fill=_MUTED)
+    draw.text((40, 28), _clamp_text(draw, "Личный брифинг MOEX", f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
+    sub_max_w = max(300.0, (px1 - cw_t - 56) if clock_str else (w - 80))
+    draw.text((40, 76), _clamp_text(draw, next_ev, f_sub, sub_max_w), font=f_sub, fill=_MUTED)
 
     # Top 3 KPI Mini-Cards (y=114..224)
     ky0, ky1 = 114, 224
@@ -9101,7 +9110,7 @@ def render_personal_digest_png(
     focus_col = (29, 78, 216, 255) if (positions or alerts) else _MUTED
     kpis = (
         ("Пульс MOEX", p_val, pulse_mood or "Оценка фона", p_col),
-        ("Ширина рынка", br_main, br_sub, _INK),
+        ("Ширина рынка", br_main, br_sub, _INK if breadth_line else _MUTED),
         ("Личный фокус", f"{len(positions)} поз. · {len(alerts)} {_ru_plural(len(alerts), 'алерт', 'алерта', 'алертов')}", f"Избранное: {len(watch_movers)} движ.", focus_col),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -9131,12 +9140,7 @@ def render_personal_digest_png(
         except ValueError:
             d.text((x_left, y + 6), _clamp_text(d, clean, f_row_b, x_right - x_left), font=f_row_b, fill=_INK)
             return
-        if pct_val > 0.005:
-            p_bg, p_fg = (236, 253, 245, 255), (*_GREEN_DARK, 255)
-        elif pct_val < -0.005:
-            p_bg, p_fg = (254, 242, 242, 255), (*_RED_DARK, 255)
-        else:
-            p_bg, p_fg = (241, 245, 249, 255), _MUTED
+        p_bg, p_fg = _sign_pill(pct_val)
         pill_w = max(84, int(d.textlength(pct_str, font=f_chip)) + 20)
         pill_x0 = x_right - pill_w
         d.rounded_rectangle([pill_x0, y, x_right, y + 30], radius=9, fill=p_bg)
@@ -9199,7 +9203,7 @@ def render_personal_digest_png(
             elif s_up == "NEGATIVE":
                 s_sym, s_bg, s_fg = "−", (254, 242, 242, 255), (*_RED_DARK, 255)
             else:
-                s_sym, s_bg, s_fg = "•", (241, 245, 249, 255), _MUTED
+                s_sym, s_bg, s_fg = "•", _PILL_BG, _MUTED
             d.rounded_rectangle([rx, ny + 2, rx + 30, ny + 32], radius=8, fill=s_bg)
             sw_s = d.textlength(s_sym, font=f_row_b)
             d.text((rx + (30 - sw_s) / 2, ny + 7), s_sym, font=f_row_b, fill=s_fg)
@@ -9220,7 +9224,7 @@ def render_personal_digest_png(
             if cur and len(w_lines) < 3:
                 w_lines.append(cur)
             for li, ln in enumerate(w_lines):
-                txt_ln = _clamp_text(d, ln, f_news, 390) if (li == 2 and len(w_lines) == 3) else ln
+                txt_ln = _clamp_text(d, ln, f_news, 390)
                 d.text((rx + 42, ny + li * 23), txt_ln, font=f_news, fill=(30, 41, 59, 255))
 
     if warn_clean:
@@ -9232,7 +9236,9 @@ def render_personal_digest_png(
         od.rounded_rectangle([40, wy0, 50, wy1], radius=6, fill=(239, 68, 68, 255))
         img.alpha_composite(ov)
         d = ImageDraw.Draw(img)
-        d.text((74, wy0 + 26), _clamp_text(d, warn_clean, f_warn, 940), font=f_warn, fill=(*_RED_DARK, 255))
+        f_w_fit = _fit_font(d, warn_clean, 940, bold=True, start_size=16, min_size=13)
+        w_yoff = max(0, (16 - getattr(f_w_fit, "size", 16)) // 2)
+        d.text((74, wy0 + 26 + w_yoff), _clamp_text(d, warn_clean, f_w_fit, 940), font=f_w_fit, fill=(*_RED_DARK, 255))
 
     return _to_png_bytes(img)
 
