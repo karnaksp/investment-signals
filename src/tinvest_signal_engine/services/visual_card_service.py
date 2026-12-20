@@ -523,14 +523,16 @@ def build_weekly_scorecard_card(
 
     pstore = RedisPaperTradingStore(rc)
     all_accs = pstore.load_all()
-    acc = pstore.get_or_create(user_id, user_name)
-    eq = acc.equity_rub(prices)
-    p_ret = ((eq - STARTING_CASH_RUB) / STARTING_CASH_RUB) * 100.0
-    if all_accs:
+    acc = all_accs.get(str(user_id))
+    if acc is not None:
+        eq = acc.equity_rub(prices)
+        p_ret = ((eq - STARTING_CASH_RUB) / STARTING_CASH_RUB) * 100.0
         ranked = sorted(all_accs.values(), key=lambda a: a.equity_rub(prices), reverse=True)
-        rank = next((i + 1 for i, a in enumerate(ranked) if a.user_id == user_id), len(ranked))
+        rank = next((i + 1 for i, a in enumerate(ranked) if a.user_id == str(user_id)), len(ranked))
         rank_lbl = f"место {rank}/{len(ranked)} в Paper"
     else:
+        eq = STARTING_CASH_RUB
+        p_ret = 0.0
         rank_lbl = "старт в Paper"
 
     sc = RedisMarketGamesStore(rc).load_scores().get(user_id) or {}
