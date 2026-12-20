@@ -77,7 +77,6 @@ class TradingPhaseSchedule:
 
     def research_bucket(self, at: datetime) -> int:
         """Return a stable coarse bucket without conflating morning and main."""
-
         phase = self.phase_at(at)
         if phase is TradingPhase.MORNING_LOW_LIQUIDITY:
             return 0

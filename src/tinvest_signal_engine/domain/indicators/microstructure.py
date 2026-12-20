@@ -41,7 +41,6 @@ def detect_confirmed_impulse(
     short_book_threshold: float = 0.45,
 ) -> ConfirmedImpulse | None:
     """Require aligned price, aggressor delta, and at least one activity spike."""
-
     if abs(signed_move_bps) < max(0.0, min_move_bps):
         return None
     if not (volume_active or trade_rate_active):
@@ -90,7 +89,6 @@ def detect_liquidity_vacuum(
     min_reference_qty: float,
 ) -> LiquidityVacuum | None:
     """Detect a broad depth collapse that coincides with an abnormal spread."""
-
     reference_total = reference_bid_qty + reference_ask_qty
     current_total = current_bid_qty + current_ask_qty
     if reference_total < max(0.0, min_reference_qty):
@@ -120,7 +118,6 @@ def classify_futures_positioning(
     min_price_move_bps: float,
 ) -> FuturesPositioning | None:
     """Classify the common price/open-interest positioning regimes."""
-
     if open_interest_delta == 0 or abs(signed_price_move_bps) < min_price_move_bps:
         return None
     if open_interest_delta > 0 and signed_price_move_bps > 0:

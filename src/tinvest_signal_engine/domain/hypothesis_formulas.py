@@ -213,7 +213,6 @@ def evaluate_hypothesis_rule(
     Thresholds are the preregistered first executable version.  A threshold
     change must create a new rule version instead of mutating this tuple.
     """
-
     reason = ObservationReason.CONDITIONS_MATCHED
     verdict = ObservationVerdict.MATCHED
     expected_direction = 0

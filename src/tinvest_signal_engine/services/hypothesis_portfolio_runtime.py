@@ -40,7 +40,6 @@ def build_file_hypothesis_portfolio_runtime(
     ),
 ) -> FileHypothesisPortfolioRuntime:
     """Build and repair the portfolio runtime without transport dependencies."""
-
     root = Path(state_dir) / "hypothesis-portfolios"
     store = ImmutableFileHypothesisPortfolioStore(root / "state")
     progress = SafeFileHypothesisPortfolioProgress(root / "progress")

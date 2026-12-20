@@ -117,7 +117,6 @@ class PreregisteredTest:
 
     def sealed_parameters_fingerprint(self) -> str:
         """Stable fingerprint of every parameter that cannot be tuned in-place."""
-
         payload = {
             "expected_direction": self.expected_direction,
             "feature_definitions": self.feature_definitions,
@@ -164,7 +163,6 @@ class ScientificHypothesis:
 
     def sealed_parameters_fingerprint(self) -> str:
         """Fingerprint analytical inputs that require a new hypothesis version."""
-
         payload = {
             "origin": self.origin.value,
             "source_ids": self.source_ids,
@@ -230,7 +228,6 @@ class ReplicationEvidence:
 
 def semantic_version_key(version: str) -> tuple[int, int, int] | None:
     """Parse the catalog's deliberately small semantic-version subset."""
-
     if fullmatch(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)", version) is None:
         return None
     major, minor, patch = version.split(".")

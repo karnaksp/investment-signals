@@ -463,7 +463,6 @@ def compose_preregistered_combination(
     components: Iterable[ProspectiveFeature],
 ) -> ScientificCombinationObservation:
     """Compose one sealed C1-C5 decision without looking beyond ``observed_at``."""
-
     if not primary_scope.strip():
         raise ValueError("primary_scope must not be empty")
     _require_aware(observed_at, "observed_at")

@@ -400,7 +400,6 @@ def _load_candles(
 
 def _calendar_lookback_days(policy: ProspectiveScientificPolicy) -> int:
     """Convert the sealed trading-day requirement into a bounded query span."""
-
     trading_days = policy.required_history_trading_days
     weekday_span = ceil(trading_days * _CALENDAR_DAYS_PER_WEEK / _TRADING_DAYS_PER_WEEK)
     return weekday_span + _EXCHANGE_HOLIDAY_BUFFER_DAYS
@@ -413,7 +412,6 @@ def _compact_json_each_row(
     max_rows: int,
 ) -> Iterator[dict[str, object]]:
     """Decode a bounded JSONCompactEachRow candle response."""
-
     if max_payload_bytes <= 0 or max_rows <= 0:
         raise ValueError("compact response bounds must be positive")
     if len(payload) > max_payload_bytes:
@@ -943,13 +941,11 @@ def _series_point(row: Mapping[str, object], *, cutoff: datetime) -> _SeriesPoin
 
 def _without_storage_scale(value: Decimal) -> Decimal:
     """Remove only insignificant ClickHouse Decimal trailing zeroes."""
-
     return Decimal(format(value.normalize(), "f"))
 
 
 def _parquet_float_decimal(value: Decimal) -> Decimal:
     """Reproduce ``Decimal(str(float_value))`` used by the backfill importer."""
-
     normalized = _without_storage_scale(value)
     if normalized == normalized.to_integral_value():
         return Decimal(f"{format(normalized, 'f')}.0")

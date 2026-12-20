@@ -116,7 +116,6 @@ class AtomicFileHistoricalCandleImportProgress:
     @contextmanager
     def exclusive_run(self):
         """Reject concurrent writers while status readers remain lock-free."""
-
         self._state_dir.mkdir(parents=True, exist_ok=True)
         lock_path = self._state_dir / "import.lock"
         with lock_path.open("a+", encoding="utf-8") as handle:

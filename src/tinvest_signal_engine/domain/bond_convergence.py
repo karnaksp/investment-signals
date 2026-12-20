@@ -72,7 +72,6 @@ def evaluate_bond_convergence(
     snapshot: BondConvergenceSnapshot,
 ) -> BondConvergenceDecision:
     """Evaluate a snapshot without market or framework dependencies."""
-
     if snapshot.currency.lower() != "rub":
         return BondConvergenceDecision(False, "currency_not_rub")
     if snapshot.country_of_risk.upper() != "RU":

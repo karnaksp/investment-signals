@@ -179,7 +179,6 @@ class IngestorHealthSnapshot:
         evaluated_at: datetime,
     ) -> IngestorHealthSnapshot:
         """Return a degraded view once a formerly streaming source is silent."""
-
         _require_aware(evaluated_at, field_name="evaluated_at")
         if self.state is not IngestorStreamState.STREAMING:
             return self

@@ -500,7 +500,6 @@ class ClickHouseMorningRetracementSource(MorningRetracementOutcomeMarketProvider
         as_of: datetime,
     ) -> tuple[MorningRetracementMarketSeries, ...]:
         """Recover the sealed candle path for pending observations from prior days."""
-
         unique = {
             (item.instrument_id, item.ticker, item.trading_day)
             for item in assessments
@@ -1052,7 +1051,6 @@ def _fingerprint(payload: Mapping[str, object]) -> str:
 
 def _clickhouse_datetime(value: datetime) -> str:
     """Serialize a timezone-aware value for a ClickHouse DateTime64 column."""
-
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("ClickHouse timestamps must be timezone-aware")
     return value.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S.%f")

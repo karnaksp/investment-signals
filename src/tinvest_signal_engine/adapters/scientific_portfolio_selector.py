@@ -64,7 +64,6 @@ def selector_examples_from_shadow_dataset(
     non-directional studies, a positive effect becomes ``risk``.  Effects
     inside the configured materiality band become ``abstain``.
     """
-
     if minimum_absolute_effect < 0.0:
         raise ValueError("minimum absolute effect must not be negative")
     cost_models = {item.scope.cost_model_version for item in dataset.examples}

@@ -158,7 +158,6 @@ def detector_observation_payload_fingerprint(
     row_without_fingerprint: Mapping[str, object],
 ) -> str:
     """Reproduce the stored fingerprint from producer or ClickHouse readback values."""
-
     if set(row_without_fingerprint) != _FINGERPRINT_FIELDS:
         raise ValueError("detector observation fingerprint fields do not match contract")
     features = row_without_fingerprint["features_json"]

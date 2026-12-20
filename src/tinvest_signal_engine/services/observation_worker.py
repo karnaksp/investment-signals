@@ -45,7 +45,6 @@ def should_purge_processed_events(
     *, now: datetime, market_schedule: MarketSchedule
 ) -> bool:
     """Keep storage maintenance outside the live collection window."""
-
     local_now = now.astimezone(market_schedule.timezone)
     return local_now.weekday() >= 5 or not market_schedule.is_collection_active(now)
 

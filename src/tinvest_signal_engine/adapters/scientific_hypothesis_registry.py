@@ -136,7 +136,6 @@ class VersionedScientificRegistry:
 
     def latest_version(self, hypothesis_id: str) -> ScientificHypothesis | None:
         """Return the version currently referenced by the applied catalog."""
-
         reference = next(
             (
                 item

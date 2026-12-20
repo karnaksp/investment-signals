@@ -133,7 +133,6 @@ def reference_price(tick: ReferenceTick) -> Decimal | None:
     Priority matches the product contract: valid book midpoint, then last price,
     then trade price.
     """
-
     if tick.has_valid_book:
         return (tick.bid_price + tick.ask_price) / Decimal(2)
     if tick.has_last_price:
@@ -151,7 +150,6 @@ def classify_directional_outcome(
     policy: DirectionalOutcomePolicy,
 ) -> DirectionalOutcomeAssessment:
     """Classify a directional hypothesis with horizon-scaled volatility."""
-
     if not math.isfinite(gross_expected_bps):
         raise ValueError("gross_expected_bps must be finite")
     if not math.isfinite(baseline_sigma_bps) or baseline_sigma_bps < 0:
@@ -188,7 +186,6 @@ def classify_directional_return(
     moved against the signal.  The reverse hypothesis is evaluated explicitly so
     contradicted outcomes can be accumulated as inverse-hypothesis candidates.
     """
-
     materiality_bps = policy.materiality_bps(realized_volatility_bps)
     cost_bps = _as_decimal(policy.round_trip_cost_bps)
     net_expected_bps = gross_expected_bps - cost_bps

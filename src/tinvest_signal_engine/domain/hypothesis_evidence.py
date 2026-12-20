@@ -202,7 +202,6 @@ def control_dependency_clusters(
     groups: Sequence[MatchedControlGroup],
 ) -> tuple[tuple[MatchedControlGroup, ...], ...]:
     """Group events connected by a reused control into independent clusters."""
-
     if not groups:
         return ()
     parents = list(range(len(groups)))
@@ -395,7 +394,6 @@ class EvidenceBundle:
 
 def chronological_split_60_20_20(trading_days: Sequence[date]) -> ChronologicalSplit:
     """Split unique trading days without random row mixing or boundary overlap."""
-
     days = tuple(sorted(set(trading_days)))
     if len(days) < 5:
         raise ValueError("at least five trading days are required for a 60/20/20 split")
@@ -415,7 +413,6 @@ def wilson_interval(
     z_score: float = 1.959963984540054,
 ) -> ConfidenceInterval:
     """Wilson score interval for a binomial proportion."""
-
     if trials <= 0:
         raise ValueError("trials must be positive")
     if successes < 0 or successes > trials:
@@ -446,7 +443,6 @@ def day_block_bootstrap_interval(
     confidence_level: float = 0.95,
 ) -> ConfidenceInterval:
     """Resample whole trading days, retaining within-day dependence."""
-
     if samples <= 0:
         raise ValueError("samples must be positive")
     if not 0.0 < confidence_level < 1.0:
@@ -482,7 +478,6 @@ def control_cluster_bootstrap_interval(
     confidence_level: float = 0.95,
 ) -> ConfidenceInterval:
     """Resample independent control-dependency clusters as whole blocks."""
-
     if samples <= 0:
         raise ValueError("samples must be positive")
     if not 0.0 < confidence_level < 1.0:
@@ -521,7 +516,6 @@ def benjamini_hochberg(
     false_discovery_rate: float = 0.05,
 ) -> tuple[AdjustedHypothesisTest, ...]:
     """Return monotone BH adjusted q-values in caller-independent order."""
-
     if not 0.0 < false_discovery_rate < 1.0:
         raise ValueError("false_discovery_rate must be between zero and one")
     if any(value < 0.0 or value > 1.0 for value in p_values.values()):
@@ -552,7 +546,6 @@ def five_block_stability(
     required_positive_blocks: int = 4,
 ) -> StabilityAssessment:
     """Check that an effect survives at least four of five chronological blocks."""
-
     if required_positive_blocks < 1 or required_positive_blocks > 5:
         raise ValueError("required_positive_blocks must be between one and five")
     days = tuple(sorted(values_by_day))
@@ -596,7 +589,6 @@ def five_block_stability(
 
 def one_sided_sign_test_p_value(positive: int, total: int) -> float:
     """Exact probability of at least ``positive`` successes under p=0.5."""
-
     if total <= 0:
         raise ValueError("total must be positive")
     if positive < 0 or positive > total:

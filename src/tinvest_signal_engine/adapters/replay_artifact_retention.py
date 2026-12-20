@@ -71,7 +71,6 @@ class LocalReplayArtifactRetention:
         tree is process-private and may be removed independently when the
         composition root proves that no replay is using it.
         """
-
         bytes_before = self._root_size_fail_closed()
         if self._artifact_root.is_symlink():
             return ReplayArtifactRetentionResult(
@@ -399,7 +398,6 @@ class LocalReplayArtifactRetention:
         name must be a canonical SHA-256 fingerprint and they must remain
         untouched for the full grace period before becoming removable.
         """
-
         known = {item.run_fingerprint.removeprefix("sha256:") for item in jobs}
         cutoff = self._clock() - self._policy.orphan_ttl
         rows: list[_ValidatedTree] = []

@@ -96,7 +96,6 @@ class GenerateMorningRetracementRecommendations:
         ...,
     ]:
         """Return every causal live assessment, including abstentions."""
-
         if not settings.enabled:
             return ()
         result: list[
@@ -274,5 +273,4 @@ def _local_minute(candle: HistoricalCandle) -> int:
 
 def _completed_at(candle: HistoricalCandle) -> datetime:
     """Return when the complete one-minute candle first became observable."""
-
     return candle.at + COMPLETED_CANDLE_DURATION

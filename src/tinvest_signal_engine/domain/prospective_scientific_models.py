@@ -181,7 +181,6 @@ class ProspectiveScientificPolicy:
         Pair residuals use minute observations; 360 usable minutes is the
         corresponding conservative floor.
         """
-
         har_days = ceil(self.har_minimum_training_points / 18)
         pair_days = ceil(self.pair_min_training_points / 360)
         rolling_pair_days = max(
@@ -781,7 +780,6 @@ def jump_regime_v3_features(
     bucket.  The current window ends at ``observed_at`` and is never reused as
     history for another observation from the same trading day.
     """
-
     history = tuple(prior_history)
     values = (signed_return_bps, volume, range_bps, illiquidity)
     if (
@@ -885,7 +883,6 @@ def morning_regime_features(
     policy: ProspectiveScientificPolicy,
 ) -> tuple[ProspectiveFeature, ProspectiveFeature]:
     """Classify mutually exclusive morning reversion and continuation regimes."""
-
     numeric = (
         morning_deviation_bps,
         morning_deviation_z,
@@ -1093,7 +1090,6 @@ def market_residual_reversion_v2_feature(
     horizon_seconds: int,
 ) -> ProspectiveFeature:
     """Build H11V2 using a model frozen on completed prior trading days."""
-
     if not ticker.strip():
         raise ValueError("market residual ticker is required")
     if not 0.0 <= basket_coverage <= 1.0:
@@ -1232,7 +1228,6 @@ def pair_residual_reversion_v2_feature(
     horizon_seconds: int,
 ) -> ProspectiveFeature:
     """Build rolling H12V2 from pair coefficients frozen before this day."""
-
     return _pair_residual_reversion_feature(
         hypothesis=ProspectiveHypothesis.PAIR_RESIDUAL_REVERSION_V2,
         left_ticker=left_ticker,
@@ -1537,7 +1532,6 @@ def downside_semivariance_contrast_v2_feature(
     Its causal baseline is the median future variance of prior
     upside-dominated windows with comparable total variance.
     """
-
     history = tuple(prior_same_phase)
     history_observed_until = _verified_contrast_history_boundary(
         history,
@@ -1697,7 +1691,6 @@ def volatility_jump_contrast_v2_feature(
     policy: ProspectiveScientificPolicy,
 ) -> ProspectiveFeature:
     """Compare jump-driven and ordinary variance at a causal matched scale."""
-
     history = tuple(prior_same_phase)
     history_observed_until = _verified_contrast_history_boundary(
         history,

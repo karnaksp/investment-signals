@@ -36,7 +36,6 @@ def seek_consumer_to_recent(
     The return value is the number of previously uncommitted partitions that
     were explicitly positioned at the warm-up cut-off.
     """
-
     if maximum_age_seconds <= 0:
         return 0
     polled = consumer.poll(timeout_ms=5_000, max_records=1) or {}
@@ -88,7 +87,6 @@ def seek_consumer_to_recent(
 
 def _first_polled_offsets(polled: Any) -> dict[Any, int]:
     """Return the first record offset fetched while waiting for assignment."""
-
     if not isinstance(polled, dict):
         return {}
     first: dict[Any, int] = {}

@@ -1204,7 +1204,6 @@ def _combination_anchors(
     is resolved for the left member of that pair at exactly the same completed
     candle boundary.  It must never create an independent stock-timed C5 row.
     """
-
     anchors = (
         (ProspectiveHypothesis.PAIR_RESIDUAL_REVERSION_V2,)
         if combination_id is ScientificCombinationId.C5

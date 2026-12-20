@@ -701,7 +701,6 @@ def _build_matched_controls_by_strata(
     controls_per_event: int,
 ) -> MatchedControlsResult:
     """Preserve exact matching while avoiding a full pool scan per event."""
-
     events_by_key: dict[tuple[object, ...], list[StudyPoint]] = defaultdict(list)
     candidates_by_key: dict[tuple[object, ...], list[StudyPoint]] = defaultdict(list)
     for event in events:

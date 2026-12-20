@@ -493,7 +493,6 @@ def _select_action_threshold(
     calibration_bins: int,
 ) -> float:
     """Choose abstention on validation only; the holdout remains unopened."""
-
     candidates: list[tuple[float, ShadowModelMetrics]] = []
     for threshold in thresholds:
         metrics = _metrics(
@@ -525,7 +524,6 @@ def _select_model(
     minimum_positive_stability_fraction: float,
 ) -> tuple[ShadowSelectionState, ShadowModelKind | None, tuple[str, ...]]:
     """Keep the least complex stable model unless complexity earns its place."""
-
     ordered = (
         ShadowModelKind.SCIENTIFIC_RULE,
         ShadowModelKind.BASE_RATE,
@@ -630,7 +628,6 @@ def _temporal_stability(
     blocks: int,
 ) -> tuple[int, int]:
     """Measure late-period stability without using it to fit or recalibrate."""
-
     checked = _checked_probabilities(probabilities, len(examples))
     days = tuple(sorted({item.trading_day for item in examples}))
     total_blocks = min(blocks, len(days))

@@ -144,7 +144,6 @@ def manual_delivery_retry_decision(
     Permanent configuration and Telegram 4xx failures are deliberately excluded:
     replaying them cannot heal the cause and may create duplicate notifications.
     """
-
     if delivery.status != "dead_letter":
         return ManualDeliveryRetryDecision(False, "delivery_not_dead_letter")
     if is_transient_delivery_failure(delivery.last_error_code):
@@ -159,7 +158,6 @@ def is_transient_delivery_failure(reason_code: str | None) -> bool:
     gate before the first external attempt. A bounded retry may therefore
     continue without converting the original failure into a stale-event error.
     """
-
     reason = (reason_code or "").strip().lower()
     if reason in _MANUALLY_RETRYABLE_DELIVERY_FAILURES:
         return True

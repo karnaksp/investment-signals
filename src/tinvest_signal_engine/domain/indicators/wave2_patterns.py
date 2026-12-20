@@ -860,7 +860,6 @@ def resolve_precious_metal_leader(
     available_instrument_ids: Iterable[str],
 ) -> tuple[str, float] | None:
     """Resolve matching-maturity GD*_SPBFUT leader for SV* or PT* follower."""
-
     if not follower_instrument_id.endswith("_SPBFUT"):
         return None
     ticker = follower_instrument_id[: -len("_SPBFUT")]

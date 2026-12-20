@@ -1890,7 +1890,6 @@ def _reclaim_replay_memory() -> None:
     Other C libraries and operating systems safely keep the collection-only
     behaviour.
     """
-
     gc.collect()
     try:
         process = ctypes.CDLL(None)

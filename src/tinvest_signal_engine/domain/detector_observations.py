@@ -87,7 +87,6 @@ def deterministic_observation_id(
     sampling_policy_version: str = HISTORY_SAMPLING_POLICY_VERSION,
 ) -> str:
     """Return the stable identity for one detector-family event evaluation."""
-
     parts = (
         source_event_id,
         signal_type,

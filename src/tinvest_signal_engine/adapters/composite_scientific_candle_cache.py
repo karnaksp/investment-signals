@@ -169,7 +169,6 @@ class ClickHouseScientificCandleSource:
         as_of: datetime,
     ) -> Iterator[tuple[VersionedHistoricalCandle, ...]]:
         """Read retry-safe chunks while retaining at most one ticker in memory."""
-
         cutoff = _aware_utc(as_of, "as_of")
         ranges = self._request_rows(
             sql=INSTRUMENT_RANGES_SQL,
@@ -228,7 +227,6 @@ class ClickHouseScientificCandleSource:
         context: str,
     ) -> tuple[_T, ...]:
         """Buffer one bounded request so a partial response can be retried safely."""
-
         query_parameters = {
             "database": self._database,
             "date_time_input_format": "best_effort",
@@ -321,7 +319,6 @@ class CompositeScientificCandleCache:
         the expensive merge once, stores one file per ticker, and lets every
         family reread bounded partitions without another ClickHouse scan.
         """
-
         if self._partition_paths:
             return
         root = Path(working_root)
@@ -381,7 +378,6 @@ class CompositeScientificCandleCache:
 
     def close_materialized_partitions(self) -> None:
         """Release the private working set after one replay job."""
-
         self._partition_paths = ()
         self._partition_checksums = ()
         self._materialized_trading_days = ()
@@ -393,7 +389,6 @@ class CompositeScientificCandleCache:
 
     def trading_days(self) -> tuple[date, ...]:
         """Expose the sealed calendar without rereading materialized candles."""
-
         if self._materialized_trading_days:
             return self._materialized_trading_days
         return tuple(
@@ -421,7 +416,6 @@ class CompositeScientificCandleCache:
 
     def iter_ticker_partitions(self) -> Iterator[tuple[HistoricalCandle, ...]]:
         """Merge local and live revisions while retaining one ticker in memory."""
-
         if self._partition_paths:
             for path, expected_checksum in zip(
                 self._partition_paths,
@@ -556,7 +550,6 @@ def _time_windows(
     chunk_days: int,
 ) -> Iterator[tuple[datetime, datetime]]:
     """Build adjacent half-open windows, including a candle exactly at cutoff."""
-
     cursor = _aware_utc(first_candle_at, "first_candle_at")
     inclusive_cutoff = _aware_utc(cutoff, "cutoff") + timedelta(microseconds=1)
     step = timedelta(days=chunk_days)
@@ -568,7 +561,6 @@ def _time_windows(
 
 def _http_error_detail(error: HTTPError) -> str:
     """Return a bounded ClickHouse diagnostic without request headers or secrets."""
-
     try:
         payload = error.read(_ERROR_DETAIL_LIMIT + 1)
     except (OSError, ValueError):
@@ -653,7 +645,6 @@ def _streaming_composite_descriptor(
 
 def _response_lines(response: object) -> Iterator[str]:
     """Decode one JSONEachRow record at a time for bounded client memory."""
-
     try:
         iterator = iter(response)  # type: ignore[arg-type]
     except TypeError:
@@ -729,7 +720,6 @@ def _write_materialized_partition(
     partition: tuple[HistoricalCandle, ...],
 ) -> None:
     """Write a private, safe and exactly round-trippable working partition."""
-
     with path.open("w", encoding="utf-8", newline="\n") as handle:
         for candle in partition:
             handle.write(

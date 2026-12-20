@@ -63,7 +63,6 @@ def transient_clickhouse_error(
     operation: str,
 ) -> TransientClickHouseError | None:
     """Classify transport/server failures without copying sensitive messages."""
-
     if isinstance(error, HTTPError):
         if error.code not in RETRYABLE_HTTP_STATUSES:
             return None

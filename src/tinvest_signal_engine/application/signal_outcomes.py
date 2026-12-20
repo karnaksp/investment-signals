@@ -192,7 +192,6 @@ def evaluate_directional_signal_from_ticks(
     pre-source anchor or pre-target forward price and leaves stale/missing price
     handling to the domain evaluator.
     """
-
     source_event_at = request.source_event_at
     if source_event_at.tzinfo is None or source_event_at.utcoffset() is None:
         raise ValueError("source_event_at must be timezone-aware")

@@ -53,7 +53,6 @@ def wait_for_dependency(
     random_value: Callable[[], float] = random,
 ) -> bool:
     """Record a sanitized failure and wait; return true when shutdown was requested."""
-
     delay = backoff.delay(
         consecutive_failures,
         random_value=random_value,

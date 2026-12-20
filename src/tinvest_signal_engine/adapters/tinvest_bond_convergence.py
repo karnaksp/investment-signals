@@ -44,7 +44,6 @@ def count_sessions_to_maturity(
 
 def estimate_weekday_sessions(*, after_date: date, maturity_date: date) -> int:
     """Estimate future sessions when the broker API cannot expose a long calendar."""
-
     cursor = after_date + timedelta(days=1)
     sessions = 0
     while cursor <= maturity_date:

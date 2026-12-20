@@ -188,7 +188,6 @@ def partitioned_prospective_split(
     cache: PartitionedProspectiveCandleCachePort,
 ) -> ChronologicalSplit:
     """Scan bounded candle partitions and seal the global chronological split."""
-
     all_days: set[date] = set()
     seen_tickers: set[str] = set()
     for raw_partition in cache.iter_ticker_partitions():
@@ -219,7 +218,6 @@ def iter_independent_prospective_row_partitions(
     formula is instrument-local, so processing partitions independently is
     exactly equivalent to the materialised builder.
     """
-
     if len(request.selected_hypotheses) != 1:
         raise ValueError("partitioned replay requires exactly one hypothesis")
     hypothesis = request.selected_hypotheses[0]
@@ -278,7 +276,6 @@ def prospective_report_fingerprint_from_rows(
     rows: Callable[[], Iterable[ProspectiveRow]],
 ) -> str:
     """Hash an externally ordered report without materialising its row graph."""
-
     if not dataset_fingerprint.startswith("sha256:"):
         raise ValueError("dataset_fingerprint must use sha256")
     digest = sha256()
@@ -475,7 +472,6 @@ def build_partitioned_prospective_scientific_research(
     pair members.  All other models emit feature/outcome rows as soon as one
     ticker has been evaluated, so the input candle graph is never global.
     """
-
     if len(request.selected_hypotheses) != 1:
         raise ValueError("partitioned replay requires exactly one hypothesis")
     if not dataset_fingerprint.startswith("sha256:"):
@@ -978,7 +974,6 @@ def _market_residual_v2_rows(
     using only the sealed preceding trading days.  The same frozen parameters
     are then reused by every intraday observation for that stock and day.
     """
-
     universe = market_universe
     target_tickers = tuple(ticker for ticker in market_universe if ticker in by_ticker)
     indexed = {
@@ -1351,7 +1346,6 @@ def _pair_reversion_v2_rows(
     tuple[FrozenPairParameters, ...],
 ]:
     """Refit each pair daily from a rolling window of completed prior days."""
-
     result: list[tuple[ProspectiveFeature, ProspectiveOutcome]] = []
     fitted: list[FrozenPairParameters] = []
     for left_ticker, right_ticker in pair_candidates:

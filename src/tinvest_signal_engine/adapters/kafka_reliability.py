@@ -215,7 +215,6 @@ class ReliableDetectorRuntime:
         checkpointed and committed; the failed record and every record after it
         remain uncommitted for replay.
         """
-
         polled = self._consumer.poll(
             timeout_ms=_DETECTOR_POLL_TIMEOUT_MS,
             max_records=_DETECTOR_MAX_POLL_RECORDS,

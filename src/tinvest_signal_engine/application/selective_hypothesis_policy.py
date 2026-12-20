@@ -488,7 +488,6 @@ def _fit_later_block_calibrator(
     probabilities: Sequence[float], labels: Sequence[int], bins: int
 ) -> _LaterBlockCalibrator:
     """Fit a Laplace-smoothed reliability table on the later time block."""
-
     checked = _checked_probabilities(probabilities, len(labels))
     if not checked:
         raise ValueError("calibration requires later-block observations")

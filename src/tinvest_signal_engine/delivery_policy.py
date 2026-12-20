@@ -296,7 +296,6 @@ class DeliveryPolicy:
         metadata: dict[str, object] | None = None,
     ) -> TriggerSignal:
         """Suppress without mutating cooldown, rate-limit, or context state."""
-
         decision = DeliveryDecision(
             status=DELIVERY_SUPPRESSED,
             reason=reason_code,

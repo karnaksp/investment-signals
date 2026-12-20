@@ -402,7 +402,6 @@ class LegacyDetectionAdapter:
 
 def _compress_state_payload(payload: bytes) -> bytes:
     """Reduce PostgreSQL TOAST churn while keeping checkpoint bytes opaque."""
-
     return zlib.compress(payload, level=1)
 
 

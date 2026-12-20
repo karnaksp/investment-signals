@@ -444,7 +444,6 @@ class AssessProspectiveScientificEvidence:
         cost_model_version: str,
     ) -> PreparedProspectiveEvidence:
         """Prepare one hypothesis so the large source report can be released."""
-
         if not cost_model_version.strip():
             raise ValueError("cost_model_version must not be empty")
         if hypothesis not in report.selected_hypotheses:
@@ -467,7 +466,6 @@ class AssessProspectiveScientificEvidence:
         cost_model_version: str,
     ) -> PreparedProspectiveEvidence:
         """Prepare dense independent models from an externally ordered stream."""
-
         if hypothesis not in {
             ProspectiveHypothesis.JUMP_LOW_ACTIVITY_REVERSAL_V2,
             ProspectiveHypothesis.JUMP_HIGH_ACTIVITY_CONTINUATION_V2,
@@ -505,7 +503,6 @@ class AssessProspectiveScientificEvidence:
         holdout.  The supplied factory permits a bounded second pass over an
         external spool instead of retaining the full feature/outcome graph.
         """
-
         if hypothesis not in INDEPENDENT_PARTITIONED_HYPOTHESES:
             raise ValueError("streaming evidence requires an instrument-local model")
         if not cost_model_version.strip():
@@ -532,7 +529,6 @@ class AssessProspectiveScientificEvidence:
         prepared: Sequence[PreparedProspectiveEvidence],
     ) -> ProspectiveEvidenceAssessment:
         """Apply one multiple-testing correction to all prepared hypotheses."""
-
         if not prepared:
             raise ValueError("at least one prepared hypothesis is required")
         ordered = tuple(sorted(prepared, key=lambda item: item.request.test_id))
@@ -692,7 +688,6 @@ def _with_scenario_exclusions(
     events: Sequence[StudyPoint],
 ) -> tuple[StudyPoint, ...]:
     """Attach the same five-minute exclusions with an indexed time window."""
-
     by_instrument: defaultdict[str, list[StudyPoint]] = defaultdict(list)
     for event in events:
         if event.scenario_id is not None:
@@ -857,7 +852,6 @@ def _volatility_cutoffs_from_rows(
     split: ChronologicalSplit,
 ) -> Mapping[tuple[str, str, int], tuple[float, float]]:
     """Derive the same validation strata without materialising report rows."""
-
     if hypothesis in {
         ProspectiveHypothesis.JUMP_LOW_ACTIVITY_REVERSAL_V2,
         ProspectiveHypothesis.JUMP_HIGH_ACTIVITY_CONTINUATION_V2,

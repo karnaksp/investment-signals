@@ -85,7 +85,6 @@ def causal_selective_policy_fingerprint(
     policy: CausalSelectivePolicy,
 ) -> str:
     """Bind thresholds to the exact scientific formulas they govern."""
-
     encoded = json.dumps(
         {
             "implementation": "causal-selective-scientific-policy-v1",

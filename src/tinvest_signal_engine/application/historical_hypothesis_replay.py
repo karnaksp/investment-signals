@@ -335,7 +335,6 @@ class RunHistoricalHypothesisReplay:
         cross-sectional formula in this engine, so only its preregistered
         liquid universe is retained until that formula is evaluated.
         """
-
         trading_day_reader = getattr(cache, "trading_days", None)
         if callable(trading_day_reader):
             ordered_days = tuple(sorted(set(trading_day_reader())))
@@ -1114,7 +1113,6 @@ def _prior_morning_series(
     count: int,
 ) -> tuple[_DaySeries, ...]:
     """Return prior sessions that actually expose the preregistered morning."""
-
     candidates = tuple(
         series[(current.ticker, day)]
         for day in _ticker_days(series, current.ticker)
@@ -1141,7 +1139,6 @@ def _previous_main_close(
 
 def _morning_checkpoints() -> tuple[int, ...]:
     """Return preregistered checkpoints, including the last pre-open minute."""
-
     regular = tuple(range(7 * 60 + 14, 9 * 60 + 45, 15))
     return (*regular, 9 * 60 + 49)
 
@@ -1160,7 +1157,6 @@ def _morning_candle_at_or_before(
     The bounded backward lookup is causal and never reads beyond the sealed
     checkpoint.
     """
-
     candidates = tuple(
         (minute, candle)
         for minute, candle in series.by_minute.items()

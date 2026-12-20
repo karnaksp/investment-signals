@@ -53,7 +53,6 @@ class LiveShadowHealthTracker:
 
     def heartbeat(self) -> LiveShadowHealthSnapshot:
         """Refresh liveness without erasing the last completed pass counters."""
-
         return self.succeeded(
             observations_processed=self._snapshot.observations_processed,
             outcomes_processed=self._snapshot.outcomes_processed,

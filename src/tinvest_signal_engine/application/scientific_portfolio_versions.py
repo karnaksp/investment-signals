@@ -117,7 +117,6 @@ def build_versioned_portfolio_plan(
     replay_engine_version: str,
 ) -> VersionedPortfolioRunPlan:
     """Select exact items and group runner calls by their sealed cost model."""
-
     definition = scientific_portfolio_definition(version)
     by_id: dict[str, PortfolioHypothesisRegistration] = {}
     for registration in registrations:

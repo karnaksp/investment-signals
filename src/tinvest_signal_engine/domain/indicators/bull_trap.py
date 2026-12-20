@@ -135,7 +135,6 @@ class BullTrapShortPattern:
 
 def align_bar_bucket(ts: datetime, bar_seconds: int = 300) -> datetime:
     """Floor a timestamp to a fixed bar boundary in UTC/original timezone."""
-
     step = max(60, int(bar_seconds))
     aware = ts if ts.tzinfo is not None else ts.replace(tzinfo=UTC)
     epoch = int(aware.timestamp())
@@ -156,7 +155,6 @@ def advance_five_minute_bar(
     current_open_interest: float | None = None,
 ) -> tuple[ActiveFiveMinuteBar | None, FiveMinuteBar | None]:
     """Update the running fixed-interval bar and emit a closed bar on bucket roll."""
-
     if not math.isfinite(price) or price <= 0 or not math.isfinite(quantity) or quantity <= 0:
         return active, None
 

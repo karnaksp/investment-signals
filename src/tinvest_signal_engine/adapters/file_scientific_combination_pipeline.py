@@ -128,7 +128,6 @@ class FileProspectiveScientificPartitionStage:
         rows: Iterable[tuple[ProspectiveFeature, ProspectiveOutcome]],
     ) -> None:
         """Stage a globally ordered report without retaining a whole day."""
-
         if not cost_model_version.strip():
             raise ValueError("cost_model_version must not be empty")
         existing = self._references.get(hypothesis)
@@ -379,7 +378,6 @@ class FileScientificCombinationStreamingArtifacts:
         later resume to verify the same artifact fingerprint without retaining
         multi-gigabyte observation checkpoints.
         """
-
         run_dir = Path(artifact_dir).resolve(strict=False)
         root = self._root.resolve(strict=False)
         if run_dir.parent != root or run_dir.is_symlink():

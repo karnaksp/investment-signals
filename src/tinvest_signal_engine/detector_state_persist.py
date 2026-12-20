@@ -24,7 +24,6 @@ def export_instrument_state(
     instrument_id: str,
 ) -> dict[str, Any]:
     """Export one opaque state partition after processing its source event."""
-
     state = detector.instrument_states[instrument_id]
     payload = _serialize_instrument_state(state) or {}
     payload["last_alert_at"] = {
@@ -45,7 +44,6 @@ def replace_instrument_states(
     payloads: list[dict[str, Any]],
 ) -> None:
     """Replace all in-memory partitions from the durable PostgreSQL snapshot set."""
-
     detector.instrument_states.clear()
     detector.mid_track.clear()
     for payload in payloads:

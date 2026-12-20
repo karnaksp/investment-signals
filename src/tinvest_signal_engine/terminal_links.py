@@ -14,8 +14,7 @@ def t_invest_terminal_open_chart_url(
     instrument_uid: str | None = None,
     class_code: str | None = None,
 ) -> str:
-    """
-    Deeplink в **веб-терминал** с открытием виджета «График» (TradingView) по инструменту.
+    """Deeplink в **веб-терминал** с открытием виджета «График» (TradingView) по инструменту.
 
     Логика соответствует фронту invest-terminal (парсинг ``location.search``): параметры
     ``workspace``, ``widget_name``, ``widget_settings``. В ``widget_settings`` через запятую
@@ -41,8 +40,7 @@ def t_invest_terminal_open_chart_url(
 
 
 def t_invest_terminal_search_url(*, ticker: str, class_code: str | None = None) -> str:
-    """
-    Ссылка «открыть график в веб-терминале» (deeplink на виджет CHART_TV).
+    """Ссылка «открыть график в веб-терминале» (deeplink на виджет CHART_TV).
 
     Раньше использовался несуществующий для терминала ``?search=``; см. ``t_invest_terminal_open_chart_url``.
     """
@@ -52,8 +50,7 @@ def t_invest_terminal_search_url(*, ticker: str, class_code: str | None = None) 
 
 
 def t_invest_instrument_url(*, ticker: str, class_code: str) -> str:
-    """
-    Публичная страница инструмента (не deep-link в терминал, но стандартный веб-каталог).
+    """Публичная страница инструмента (не deep-link в терминал, но стандартный веб-каталог).
 
     Веб-терминал: https://www.tbank.ru/terminal/ — открытие конкретного тикера
     зависит от клиента; ссылка на карточку даёт стабильный URL для мессенджеров.

@@ -95,7 +95,6 @@ class ImmutableFileHypothesisPortfolioStore:
 
     def snapshots(self) -> tuple[HypothesisPortfolioSnapshot, ...]:
         """Return latest valid snapshots for progress repair at startup."""
-
         if not self._root.is_dir():
             return ()
         with _exclusive_lock(self._root / ".store.lock"):
@@ -169,7 +168,6 @@ class SafeFileHypothesisPortfolioProgress:
         self, store: ImmutableFileHypothesisPortfolioStore
     ) -> int:
         """Rebuild progress after a crash between state save and publication."""
-
         repaired = 0
         for snapshot in store.snapshots():
             current = self.read_latest(snapshot.run_id)

@@ -78,7 +78,6 @@ class LocalCandleCache:
 
     def trading_days(self) -> tuple[date, ...]:
         """Return the sealed partition calendar without decoding candle rows."""
-
         descriptor = self.describe()
         files = self._partition_files()
         if len(files) != descriptor.partition_count:
@@ -90,7 +89,6 @@ class LocalCandleCache:
 
     def iter_ticker_partitions(self) -> Iterator[tuple[HistoricalCandle, ...]]:
         """Yield one ordered ticker at a time instead of sealing the full cache."""
-
         descriptor = self.describe()
         files = self._partition_files()
         if len(files) != descriptor.partition_count:
@@ -365,7 +363,6 @@ def _write_jsonl_once_or_verify(
     rows: Iterable[object],
 ) -> str:
     """Write deterministic JSON Lines without building one giant byte string."""
-
     if path.exists():
         expected = sha256()
         expected_size = 0

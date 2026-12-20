@@ -20,7 +20,6 @@ def validate_live_shadow_health(
     now: datetime | None = None,
 ) -> str | None:
     """Return a stable failure reason, or ``None`` for a healthy heartbeat."""
-
     try:
         payload = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):

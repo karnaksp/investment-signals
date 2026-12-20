@@ -104,7 +104,6 @@ class PostgresReliableProcessingStore:
         trading_day: str,
     ) -> frozenset[str]:
         """Return live-policy episodes already materialized for one local day."""
-
         with self._connection.cursor() as cursor:
             cursor.execute(
                 f"""
@@ -809,7 +808,6 @@ class PostgresDeliveryQueue:
         available_at: datetime,
     ) -> bool:
         """Atomically requeue the exact dead-letter state approved by the use case."""
-
         with self._connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -933,7 +931,6 @@ class PostgresObservationPublicationQueue:
 
     def purge_processed_events(self, *, before: datetime, limit: int) -> int:
         """Bound the Kafka inbox without removing rows still used by state."""
-
         if limit < 1 or limit > 100_000:
             raise ValueError(
                 "processed event purge limit must be between 1 and 100000"
@@ -1080,7 +1077,6 @@ def detector_observation_to_dict(
     observation: DetectorObservation,
 ) -> dict[str, object]:
     """Map a domain observation to the immutable outbox transport record."""
-
     return {
         "observation_id": observation.observation_id,
         "source_event_id": observation.source_event_id,
@@ -1107,7 +1103,6 @@ def detector_observation_from_dict(
     payload: dict[str, object],
 ) -> DetectorObservation:
     """Map an outbox record back to a validated domain observation."""
-
     observed_at = datetime.fromisoformat(str(payload["observed_at"]))
     catalog = payload.get("expectation_catalog_version")
     return DetectorObservation(

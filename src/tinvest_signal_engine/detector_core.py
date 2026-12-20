@@ -229,7 +229,6 @@ class SignalDetector:
 
     def drain_observations(self) -> tuple[DetectorObservation, ...]:
         """Return observations from the latest event exactly once."""
-
         observations = tuple(self._pending_observations)
         self._pending_observations = []
         return observations
@@ -3410,7 +3409,6 @@ def _realized_volatility_bps(
     ring: deque[tuple[datetime, float]],
 ) -> float | None:
     """Realized path volatility as sqrt(sum of squared simple returns)."""
-
     prices = [price for _, price in ring if price > 0 and math.isfinite(price)]
     if len(prices) < 3:
         return None

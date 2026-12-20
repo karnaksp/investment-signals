@@ -119,7 +119,6 @@ def fetch_instrument_insights(
     classes and real long/short positions are intentionally marked unavailable:
     they cannot be recovered from ordinary trade/order-book events.
     """
-
     bu = base_url.rstrip("/")
     inst = _escape_ch_string(instrument_id.strip())
     if not inst:

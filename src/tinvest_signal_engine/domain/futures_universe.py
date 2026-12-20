@@ -94,7 +94,6 @@ def select_futures_universe(
     Primary selection is fail-closed and retains the original rollover alias.
     Extra maturities may be illiquid: consumers gate signals on live quotes.
     """
-
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware")
     aliases = [spec.alias for spec in specs]

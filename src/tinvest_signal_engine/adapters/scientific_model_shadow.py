@@ -153,7 +153,6 @@ class ImmutableJsonShadowDatasetSource:
 
 def seal_shadow_dataset(root: str | Path, dataset: SealedShadowDataset) -> str:
     """Create or byte-verify the immutable adapter-boundary input artifact."""
-
     directory = Path(root)
     directory.mkdir(parents=True, exist_ok=True)
     manifest = {
@@ -196,7 +195,6 @@ def build_shadow_dataset_from_sealed_portfolio(
     examples. Non-events and unavailable results stay accounted for by the
     upstream causal evidence artifacts and are never synthesized here.
     """
-
     prospective_dirs = _prospective_run_dirs(Path(prospective_artifact_root))
     if not prospective_dirs:
         raise ValueError("no sealed prospective scientific artifacts found")

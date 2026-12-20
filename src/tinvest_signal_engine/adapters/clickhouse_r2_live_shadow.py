@@ -216,7 +216,6 @@ class ClickHouseR2LiveShadowStore(ClickHouseProspectiveScientificStore):
         row: Mapping[str, object],
     ) -> PersistenceDisposition:
         """Keep the first real-time H10 decision authoritative after restarts."""
-
         existing = self._fingerprints(
             table=table,
             identity_column=identity_column,
@@ -421,7 +420,6 @@ def _corporate_action_ticker_days(
 
 def _h10_relevant_candles(rows):
     """Retain only daily close, opening anchor, and the two outcome anchors."""
-
     by_day = defaultdict(list)
     for row in sorted(rows, key=lambda item: item.candle_at):
         by_day[row.trading_day].append(row)

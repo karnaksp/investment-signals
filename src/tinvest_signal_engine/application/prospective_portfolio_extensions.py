@@ -220,7 +220,6 @@ def build_r2_extension_research(
     request: R2ExtensionRequest | None = None,
 ) -> R2ExtensionReport:
     """Build deterministic H10/H11 features from complete one-minute candles."""
-
     request = request or R2ExtensionRequest()
     if not dataset_fingerprint.startswith("sha256:"):
         raise ValueError("dataset_fingerprint must use sha256")
@@ -287,7 +286,6 @@ def build_partitioned_r2_extension_research(
     summaries.  No global candle graph is constructed, and every input remains
     causal and identical to the materialised formula path.
     """
-
     if not dataset_fingerprint.startswith("sha256:"):
         raise ValueError("dataset_fingerprint must use sha256")
     selected = frozenset(request.selected_hypotheses)
@@ -427,7 +425,6 @@ def build_extended_prospective_scientific_research(
     extension_request: R2ExtensionRequest | None = None,
 ) -> ExtendedProspectiveScientificReport:
     """Build the sealed eleven and opt-in R2 without combining fingerprints."""
-
     materialized = tuple(candles)
     sealed_request = sealed_request or ProspectiveScientificRequest()
     extension_request = extension_request or R2ExtensionRequest()

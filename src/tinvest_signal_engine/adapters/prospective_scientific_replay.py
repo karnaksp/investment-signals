@@ -126,7 +126,6 @@ class ProspectiveScientificReplayArtifactAdapter:
         control requests and report summaries are retained, so the six-model
         portfolio does not keep six full feature/outcome graphs in memory.
         """
-
         entries: list[PreparedProspectiveScientificReplay] = []
         for report in reports:
             included = tuple(
@@ -222,7 +221,6 @@ class ProspectiveScientificReplayArtifactAdapter:
         cost_model_version: str,
     ) -> PreparedProspectiveScientificReplay:
         """Prepare evidence from a bounded, replayable external row spool."""
-
         return PreparedProspectiveScientificReplay(
             hypothesis=hypothesis,
             evidence=self._evidence_gate.prepare_replayable_rows(

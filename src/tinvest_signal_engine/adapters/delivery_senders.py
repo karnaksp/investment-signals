@@ -291,7 +291,6 @@ class ConfiguredDeliverySender:
 
 def telegram_http_client() -> httpx.Client | TelegramMultiAddressHttpClient:
     """Use the operator's HTTPS proxy when direct Telegram egress is blocked."""
-
     if os.environ.get("TELEGRAM_DIRECT_EGRESS", "false").lower() in {"1", "true", "yes"}:
         # The system HTTPS transport also supports VPN synthetic DNS addresses.
         return httpx.Client(timeout=10.0, trust_env=False)
