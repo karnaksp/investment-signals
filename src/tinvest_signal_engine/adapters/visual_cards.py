@@ -6079,7 +6079,7 @@ def render_dividend_card_png(
     box_y0, box_y1 = gy0 + 68, gy1 - 24
     steps = (
         ("Цена до отсечки", f"{_fmt_p(px)} ₽", (248, 250, 252, 255), _INK),
-        ("− Чистый дивиденд", f"{_fmt_p(net_div)} ₽", (254, 242, 242, 255), (*_RED_DARK, 255)),
+        ("Чистый дивиденд", f"{_fmt_p(net_div)} ₽", (254, 242, 242, 255), (*_RED_DARK, 255)),
         ("Ожид. после гэпа", f"{_fmt_p(gap_px)} ₽", (236, 253, 245, 255), (*_GREEN_DARK, 255)),
     )
     for i, (bl, bv, bbg, bfg) in enumerate(steps):

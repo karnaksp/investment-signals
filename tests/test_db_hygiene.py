@@ -63,11 +63,11 @@ def test_db_hygiene_runs_in_fk_safe_order_with_bounded_batches() -> None:
 
 
 def test_db_hygiene_policy_rejects_unsafe_retention() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="observation_retention_hours must be >= 24"):
         DbHygienePolicy(observation_retention_hours=12)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="processed_event_retention_hours must be >= 24"):
         DbHygienePolicy(processed_event_retention_hours=6)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="delivery_retention_days must be >= 7"):
         DbHygienePolicy(delivery_retention_days=1)
 
 

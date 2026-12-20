@@ -42,7 +42,7 @@ def test_atr_high_volatility_bucket() -> None:
     ],
 )
 def test_atr_invalid_inputs_raise(ticker: str, price: float, ranges: list[float], mult: float) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"тикер|цена|Множитель|Недостаточно"):
         compute_atr_stop_plan(ticker, price, ranges, multiplier=mult)
 
 

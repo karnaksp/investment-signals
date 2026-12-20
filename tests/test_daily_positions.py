@@ -99,7 +99,7 @@ def test_bad_exchange_data_cannot_become_a_report(corruption):
         raw["o_cursor"][0]["CJ2"] = -1
     if corruption == "boolean":
         raw["o_cursor"][0]["CJ2"] = True
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"SHFE|missing|duplicate|balance|category|metal|unbalanced|mismatch|long/short|non-negative"):
         parse_shfe_positions(json.dumps(raw).encode(), trading_day=TODAY)
 
 

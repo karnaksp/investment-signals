@@ -41,7 +41,7 @@ def test_cbr_target_comparison_positive_and_negative() -> None:
     ],
 )
 def test_cbr_invalid_inputs_raise(rate: float, target: float | None) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"Ключевая ставка|Целевая доходность"):
         compute_cbr_benchmark(rate, target_yield_pct=target)
 
 

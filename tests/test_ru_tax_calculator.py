@@ -44,9 +44,9 @@ def test_loss_exceeding_profit_yields_zero_tax() -> None:
 
 
 def test_negative_inputs_raise() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Прибыль должна быть неотрицательным числом"):
         compute_ru_investment_tax(-1.0)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Сальдируемый убыток не может быть отрицательным"):
         compute_ru_investment_tax(100_000.0, loss_offset_rub=-5.0)
 
 

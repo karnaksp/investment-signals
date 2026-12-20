@@ -137,7 +137,7 @@ def test_invalid_weekly_market_is_omitted_and_named_without_fabricating_zero(cor
 
 @pytest.mark.parametrize("body", [b"{}", b"[]", b"[null]", b"<html>blocked</html>"])
 def test_invalid_response_fails_closed(body):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"CFTC|position|Expecting value"):
         parse_cftc_positions(body, as_of=NOW)
 
 

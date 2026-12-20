@@ -51,7 +51,7 @@ def test_rr_weak_ratio_label() -> None:
     ],
 )
 def test_invalid_levels_raise(entry: float, stop: float, target: float) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"больше нуля|по разные стороны"):
         compute_risk_reward(entry, stop, target)
 
 

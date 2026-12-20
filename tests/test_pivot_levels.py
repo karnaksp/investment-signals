@@ -39,7 +39,7 @@ def test_pivot_extreme_zones() -> None:
     ],
 )
 def test_pivot_invalid_inputs_raise(ticker: str, pdh: float, pdl: float, close: float, last: float) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"тикер|PDH"):
         compute_pivot_levels(ticker, pdh=pdh, pdl=pdl, prev_close=close, last_price=last)
 
 

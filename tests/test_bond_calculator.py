@@ -43,7 +43,7 @@ def test_premium_bond_has_ytm_below_current_yield() -> None:
     ],
 )
 def test_invalid_bond_inputs_raise(price: float, coupon: float, years: float, freq: int) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"Цена|купон|Срок|Число купонов|Номинал"):
         compute_bond_yield(price, coupon, years, coupons_per_year=freq)
 
 

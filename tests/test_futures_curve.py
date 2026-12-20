@@ -428,5 +428,5 @@ def test_state_with_invalid_values_or_changed_spec_is_rejected():
 
 @pytest.mark.parametrize("kwargs", [{"sample_interval_seconds": 0}, {"min_baseline_points": 1}, {"z_threshold": math.nan}, {"dispersion_floor_bps": 0}, {"enabled_types": ("unknown",)}])
 def test_invalid_configuration_fails_explicitly(kwargs):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"unknown|numeric|finite|positive|integer|exceeds"):
         CurveSettings(**kwargs)
