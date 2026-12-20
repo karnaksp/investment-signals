@@ -15,6 +15,7 @@ class AlertDistanceItem:
     condition_label: str
     current_price: float
     distance_pct: float
+    triggered: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,9 +69,18 @@ def compute_nearest_alerts(
                 lbl = f"{cond.upper()} ({ref:g})"
         if ref is None or ref <= 0:
             continue
-        dist_pct = abs(ref - last) / last * 100.0
-        items.append(AlertDistanceItem(ticker=tkr, condition_label=lbl, current_price=last, distance_pct=dist_pct))
-    items.sort(key=lambda x: x.distance_pct)
+        is_triggered = (cond in {"gt", "pdh"} and last >= ref) or (cond in {"lt", "pdl"} and last <= ref)
+        dist_pct = 0.0 if is_triggered else abs(ref - last) / last * 100.0
+        items.append(
+            AlertDistanceItem(
+                ticker=tkr,
+                condition_label=lbl,
+                current_price=last,
+                distance_pct=dist_pct,
+                triggered=is_triggered,
+            )
+        )
+    items.sort(key=lambda x: (0 if x.triggered else 1, x.distance_pct))
     return tuple(items[:limit])
 
 
@@ -100,9 +110,10 @@ def format_personal_digest_html(data: PersonalDigestData) -> str:
     if data.nearest_alerts:
         lines.append("\n<b>Ближайшие алерты:</b>")
         for al in data.nearest_alerts[:3]:
+            status_part = "<b>СРАБОТАЛ</b>" if al.triggered else f"осталось <b>{al.distance_pct:.2f}%</b>"
             lines.append(
                 f"• <b>{html.escape(al.ticker)}</b> {html.escape(al.condition_label)} "
-                f"(сейчас <code>{al.current_price:g}</code>, осталось <b>{al.distance_pct:.2f}%</b>)"
+                f"(сейчас <code>{al.current_price:g}</code>, {status_part})"
             )
 
     if data.top_news:

@@ -306,7 +306,8 @@ class MultiSourceNewsPoller:
             "макроэкономика", "экономика и бизнес", "инвестиции", "биржи",
         }
         clusters: list[NewsCluster] = []
-        for item in root.findall(".//item")[:25]:
+        scan_limit = 60 if source in {"TASS", "Interfax"} else 25
+        for item in root.findall(".//item")[:scan_limit]:
             raw_cats = [
                 (c.text or "").strip().lower()
                 for c in item.findall("category")
@@ -339,4 +340,6 @@ class MultiSourceNewsPoller:
             )
             if cluster.category != NewsEventCategory.NOISE:
                 clusters.append(cluster)
+                if len(clusters) >= 25:
+                    break
         return clusters

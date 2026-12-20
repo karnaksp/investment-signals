@@ -8655,12 +8655,18 @@ def render_personal_digest_png(
             ay = 516 + i * 56
             a_lbl = f"{str(getattr(al, 'ticker', '')).upper()}  {getattr(al, 'condition_label', '')!s}"
             d.text((lx, ay + 6), _clamp_text(d, a_lbl, f_row_b, 290), font=f_row_b, fill=_INK)
+            is_trig = bool(getattr(al, "triggered", False))
             dist = float(getattr(al, "distance_pct", 0.0))
-            d_txt = f"ост. {dist:.2f}%"
+            if is_trig:
+                d_txt, a_bg, a_fg = "СРАБОТАЛ", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+            elif dist <= 1.0:
+                d_txt, a_bg, a_fg = f"ост. {dist:.2f}%", (255, 251, 235, 255), (180, 83, 9, 255)
+            else:
+                d_txt, a_bg, a_fg = f"ост. {dist:.2f}%", (239, 246, 255, 255), (29, 78, 216, 255)
             dw = d.textlength(d_txt, font=f_chip)
             dx0 = 503 - max(96, int(dw) + 22)
-            d.rounded_rectangle([dx0, ay, 503, ay + 30], radius=9, fill=(239, 246, 255, 255))
-            d.text((dx0 + (503 - dx0 - dw) / 2, ay + 7), d_txt, font=f_chip, fill=(29, 78, 216, 255))
+            d.rounded_rectangle([dx0, ay, 503, ay + 30], radius=9, fill=a_bg)
+            d.text((dx0 + (503 - dx0 - dw) / 2, ay + 7), d_txt, font=f_chip, fill=a_fg)
 
     # Right tile: Watchlist Movers + Top News
     rx = 577
