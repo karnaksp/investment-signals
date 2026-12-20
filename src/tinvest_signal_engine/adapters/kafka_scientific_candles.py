@@ -65,14 +65,14 @@ class ScientificCandleKafkaRuntime:
         *,
         consumer: Any,
         processor: ScientificCandleJournalProcessor,
-        backoff: BoundedExponentialBackoff = BoundedExponentialBackoff(),
+        backoff: BoundedExponentialBackoff | None = None,
         metrics: DependencyRecoveryMetrics | None = None,
         health: WorkerHealthReporter | None = None,
         random_value: Callable[[], float] = random,
     ) -> None:
         self._consumer = consumer
         self._processor = processor
-        self._backoff = backoff
+        self._backoff = BoundedExponentialBackoff() if backoff is None else backoff
         self._metrics = metrics or NoopDependencyRecoveryMetrics()
         self._health = health or NoopWorkerHealthReporter()
         self._random_value = random_value

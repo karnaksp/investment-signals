@@ -171,9 +171,9 @@ class FuturesCurveDetector:
     def __init__(
         self,
         contracts: tuple[CurveContract, ...],
-        settings: CurveSettings = CurveSettings(),
+        settings: CurveSettings | None = None,
     ) -> None:
-        self.settings = settings
+        self.settings = CurveSettings() if settings is None else settings
         if len({item.instrument_id for item in contracts}) != len(contracts):
             raise ValueError("duplicate futures instrument")
         for item in contracts:

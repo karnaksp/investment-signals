@@ -45,9 +45,11 @@ def detect_global_commodity_lead_moex_lag(
     moex_ticker: str,
     global_move_bps: float,
     moex_move_bps: float,
-    config: GlobalLeadLagConfig = GlobalLeadLagConfig(),
+    config: GlobalLeadLagConfig | None = None,
 ) -> GlobalLeadLagSignal | None:
     """Detect when global commodity (COMEX/ICE) moved sharply while MOEX lagged."""
+    if config is None:
+        config = GlobalLeadLagConfig()
     if not (math.isfinite(global_move_bps) and math.isfinite(moex_move_bps)):
         return None
     if abs(global_move_bps) < config.min_global_move_bps:
@@ -106,9 +108,11 @@ def detect_contour_premium_dislocation(
     moex_rub_price: float,
     premium_history_bps: Sequence[float],
     unit_scale: float = 1.0,
-    config: ContourPremiumConfig = ContourPremiumConfig(),
+    config: ContourPremiumConfig | None = None,
 ) -> ContourPremiumSignal | None:
     """Detect closed-Russian-contour premium/discount extremes vs synthetic global RUB price."""
+    if config is None:
+        config = ContourPremiumConfig()
     if (
         global_usd_price <= 0
         or usd_rub_rate <= 0

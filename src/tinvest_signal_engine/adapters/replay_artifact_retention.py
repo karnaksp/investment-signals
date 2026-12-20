@@ -50,12 +50,12 @@ class LocalReplayArtifactRetention:
         *,
         state_root: str | Path,
         artifact_root: str | Path,
-        policy: ReplayRetentionPolicy = ReplayRetentionPolicy(),
+        policy: ReplayRetentionPolicy | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
     ) -> None:
         self._state_root = Path(state_root)
         self._artifact_root = Path(artifact_root)
-        self._policy = policy
+        self._policy = ReplayRetentionPolicy() if policy is None else policy
         self._clock = clock
 
     def collect(

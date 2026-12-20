@@ -42,10 +42,12 @@ def build_file_prospective_scientific_runtime(
     *,
     state_dir: str | Path,
     evidence_dir: str | Path,
-    policy: ScientificCandlePolicy = ScientificCandlePolicy(),
+    policy: ScientificCandlePolicy | None = None,
     outcome_policy_version: str = "prospective-scientific-outcomes-v1",
     grace_seconds: int = 30,
 ) -> FileProspectiveScientificRuntime:
+    if policy is None:
+        policy = ScientificCandlePolicy()
     store = ImmutableFileProspectiveScientificStore(state_dir)
     return FileProspectiveScientificRuntime(
         recorder=RecordProspectiveScientificObservation(store),

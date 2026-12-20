@@ -130,9 +130,11 @@ class BearTrapLongPattern:
 
 def detect_bear_trap_long(
     bars: Sequence[FiveMinuteBar],
-    config: BearTrapLongConfig = BearTrapLongConfig(),
+    config: BearTrapLongConfig | None = None,
 ) -> BearTrapLongPattern | None:
     """Detect 5m consolidation -> fake downward breakdown (spring) -> sharp bullish reclaim."""
+    if config is None:
+        config = BearTrapLongConfig()
 
     min_needed = max(6, config.min_consolidation_bars) + 1
     if len(bars) < min_needed:
@@ -340,9 +342,11 @@ class AbsorptionPinbarPattern:
 
 def detect_absorption_pinbar(
     bars: Sequence[FiveMinuteBar],
-    config: AbsorptionPinbarConfig = AbsorptionPinbarConfig(),
+    config: AbsorptionPinbarConfig | None = None,
 ) -> AbsorptionPinbarPattern | None:
     """Detect high-volume climax rejection pinbar with orderflow delta reversal."""
+    if config is None:
+        config = AbsorptionPinbarConfig()
 
     need = max(8, config.lookback_bars) + 1
     if len(bars) < need:
@@ -513,9 +517,11 @@ class InitialBalanceSweepPattern:
 
 def detect_ib_sweep_fade(
     bars: Sequence[FiveMinuteBar],
-    config: InitialBalanceSweepConfig = InitialBalanceSweepConfig(),
+    config: InitialBalanceSweepConfig | None = None,
 ) -> InitialBalanceSweepPattern | None:
     """Detect false breakout outside the 10:00-11:00 MSK Initial Balance during 11:00-16:30 MSK."""
+    if config is None:
+        config = InitialBalanceSweepConfig()
 
     if len(bars) < max(4, config.min_ib_bars) + 2:
         return None
@@ -731,9 +737,11 @@ class ImpulseShelfPattern:
 
 def detect_impulse_shelf_continuation(
     bars: Sequence[FiveMinuteBar],
-    config: ImpulseShelfConfig = ImpulseShelfConfig(),
+    config: ImpulseShelfConfig | None = None,
 ) -> ImpulseShelfPattern | None:
     """Detect high-volume impulse -> tight low-volume shelf without pullback -> continuation breakout."""
+    if config is None:
+        config = ImpulseShelfConfig()
 
     min_needed = config.min_shelf_bars + config.impulse_bars + 5
     if len(bars) < min_needed:
@@ -936,9 +944,11 @@ class OiSqueezeBreakoutPattern:
 
 def detect_oi_squeeze_breakout(
     bars: Sequence[FiveMinuteBar],
-    config: OiSqueezeBreakoutConfig = OiSqueezeBreakoutConfig(),
+    config: OiSqueezeBreakoutConfig | None = None,
 ) -> OiSqueezeBreakoutPattern | None:
     """Detect compressed 5m range breakout backed by rising Open Interest (new positions) + delta."""
+    if config is None:
+        config = OiSqueezeBreakoutConfig()
 
     need = max(12, config.box_bars) + 1
     if len(bars) < need:

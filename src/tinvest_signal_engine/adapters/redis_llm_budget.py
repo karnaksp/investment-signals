@@ -36,11 +36,11 @@ class RedisLlmBudgetStore(LlmBudgetStorePort):
         self,
         client: Any,
         *,
-        policy: LlmBudgetPolicy = LlmBudgetPolicy(),
+        policy: LlmBudgetPolicy | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._client = client
-        self._policy = policy
+        self._policy = LlmBudgetPolicy() if policy is None else policy
         self._clock = clock or (lambda: datetime.now(tz=timezone.utc))
 
     def _hash_key(self) -> str:
@@ -120,10 +120,10 @@ class InMemoryLlmBudgetStore(LlmBudgetStorePort):
     def __init__(
         self,
         *,
-        policy: LlmBudgetPolicy = LlmBudgetPolicy(),
+        policy: LlmBudgetPolicy | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
-        self._policy = policy
+        self._policy = LlmBudgetPolicy() if policy is None else policy
         self._clock = clock or (lambda: datetime.now(tz=timezone.utc))
         self._usage: dict[str, dict[str, int]] = {}
         self._cache: dict[str, dict[str, Any]] = {}

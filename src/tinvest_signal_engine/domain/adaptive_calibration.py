@@ -111,9 +111,11 @@ class DailyCalibrationDecision:
 def calibrate_daily_thresholds(
     observations: tuple[CalibrationObservation, ...],
     active: DetectorThresholds,
-    policy: DailyCalibrationPolicy = DailyCalibrationPolicy(),
+    policy: DailyCalibrationPolicy | None = None,
 ) -> DailyCalibrationDecision:
     """Select and validate a bounded threshold update chronologically."""
+    if policy is None:
+        policy = DailyCalibrationPolicy()
 
     ordered = tuple(
         sorted(

@@ -131,9 +131,11 @@ def detect_pdh_pdl_sweep(
     *,
     prev_day_high: float | None = None,
     prev_day_low: float | None = None,
-    config: PdhPdlSweepConfig = PdhPdlSweepConfig(),
+    config: PdhPdlSweepConfig | None = None,
 ) -> PdhPdlSweepPattern | None:
     """Detect first-of-day liquidity sweep above PDH or below PDL with 5m delta reversal."""
+    if config is None:
+        config = PdhPdlSweepConfig()
 
     bar_list = list(bars)
     if len(bar_list) < 12:
@@ -314,9 +316,11 @@ class UsOpenJudasPattern:
 
 def detect_us_open_judas_swing(
     bars: Sequence[FiveMinuteBar],
-    config: UsOpenJudasConfig = UsOpenJudasConfig(),
+    config: UsOpenJudasConfig | None = None,
 ) -> UsOpenJudasPattern | None:
     """Detect false NYMEX/COMEX/Nasdaq open breakout (16:30-17:50 MSK) of pre-US range."""
+    if config is None:
+        config = UsOpenJudasConfig()
 
     bar_list = list(bars)
     if len(bar_list) < max(4, config.min_pre_us_bars) + 3:
@@ -506,9 +510,11 @@ class TrappedAggressorPattern:
 
 def detect_trapped_aggressor_engulfing(
     bars: Sequence[FiveMinuteBar],
-    config: TrappedAggressorConfig = TrappedAggressorConfig(),
+    config: TrappedAggressorConfig | None = None,
 ) -> TrappedAggressorPattern | None:
     """Detect heavy 1-sided delta breakout bar immediately engulfed on the very next 5m bar."""
+    if config is None:
+        config = TrappedAggressorConfig()
 
     need = max(8, config.lookback_bars) + 2
     if len(bars) < need:
@@ -669,9 +675,11 @@ class FvgRetestPattern:
 
 def detect_fvg_displacement_retest(
     bars: Sequence[FiveMinuteBar],
-    config: FvgRetestConfig = FvgRetestConfig(),
+    config: FvgRetestConfig | None = None,
 ) -> FvgRetestPattern | None:
     """Detect sniper first-retest bounce from a high-volume 3-candle Fair Value Gap."""
+    if config is None:
+        config = FvgRetestConfig()
 
     if len(bars) < 16:
         return None
@@ -877,9 +885,11 @@ def detect_cross_metal_lead_lag(
     follower_instrument_id: str,
     follower_bars: Sequence[FiveMinuteBar],
     bars_by_instrument: Mapping[str, Sequence[FiveMinuteBar]],
-    config: CrossMetalLeadLagConfig = CrossMetalLeadLagConfig(),
+    config: CrossMetalLeadLagConfig | None = None,
 ) -> CrossMetalLeadLagPattern | None:
     """Detect 15m Silver/Platinum catch-up opportunity when Gold moves strongly first."""
+    if config is None:
+        config = CrossMetalLeadLagConfig()
 
     resolved = resolve_precious_metal_leader(
         follower_instrument_id, bars_by_instrument.keys()

@@ -236,9 +236,11 @@ def _candidate_consolidation_lengths(min_bars: int, max_bars: int) -> tuple[int,
 
 def detect_bull_trap_short(
     bars: Sequence[FiveMinuteBar],
-    config: BullTrapShortConfig = BullTrapShortConfig(),
+    config: BullTrapShortConfig | None = None,
 ) -> BullTrapShortPattern | None:
     """Detect a 5m consolidation -> fake upward breakout -> sharp bearish dump."""
+    if config is None:
+        config = BullTrapShortConfig()
 
     min_needed = max(6, config.min_consolidation_bars) + 1
     if len(bars) < min_needed:

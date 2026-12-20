@@ -418,13 +418,15 @@ def run_worker_loop(
     poll_seconds: float,
     stop_event: Event | None = None,
     metrics: DependencyRecoveryMetrics | None = None,
-    backoff: BoundedExponentialBackoff = BoundedExponentialBackoff(),
+    backoff: BoundedExponentialBackoff | None = None,
     now: Callable[[], datetime] = lambda: datetime.now(tz=UTC),
     sleep: Callable[[float], None] = time.sleep,
     random_value: Callable[[], float] = random,
     health: LiveShadowHealthTracker | None = None,
 ) -> None:
     """Keep the worker alive while its external data services recover."""
+    if backoff is None:
+        backoff = BoundedExponentialBackoff()
 
     stop = stop_event or Event()
     recovery_metrics = metrics or NoopDependencyRecoveryMetrics()

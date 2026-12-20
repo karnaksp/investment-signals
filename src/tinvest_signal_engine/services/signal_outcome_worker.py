@@ -132,12 +132,14 @@ def run_worker_loop(
     max_idle_poll_seconds: float = 60.0,
     stop_event: Event,
     metrics: DependencyRecoveryMetrics | None = None,
-    backoff: BoundedExponentialBackoff = BoundedExponentialBackoff(),
+    backoff: BoundedExponentialBackoff | None = None,
     now: Callable[[], datetime] = lambda: datetime.now(tz=timezone.utc),
     random_value: Callable[[], float] = random,
     health: WorkerHealthReporter | None = None,
 ) -> None:
     """Process due outcomes while ClickHouse recovers and shutdown stays responsive."""
+    if backoff is None:
+        backoff = BoundedExponentialBackoff()
 
     recovery_metrics = metrics or NoopDependencyRecoveryMetrics()
     health_reporter = health or NoopWorkerHealthReporter()

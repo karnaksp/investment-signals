@@ -4780,12 +4780,12 @@ def render_pivot_levels_png(
     def _px_x(val: float) -> int:
         return bx0 + int(((val - lo) / span) * (bx1 - bx0))
 
-    # Colored zone bands
+    # Colored zone bands matching the 5 ladder rows below (S2 teal -> S1 green -> R1 amber -> R2 red)
     band_stops = [
-        (s2, s1, (254, 226, 226, 255)),
-        (s1, pivot, (255, 237, 213, 255)),
-        (pivot, r1, (224, 242, 254, 255)),
-        (r1, r2, (220, 252, 231, 255)),
+        (s2, s1, (204, 251, 241, 255)),
+        (s1, pivot, (220, 252, 231, 255)),
+        (pivot, r1, (254, 243, 199, 255)),
+        (r1, r2, (254, 226, 226, 255)),
     ]
     d.rounded_rectangle([bx0, by0, bx1, by1], radius=10, fill=(241, 245, 249, 255))
     for v0, v1, col in band_stops:
@@ -4794,9 +4794,9 @@ def render_pivot_levels_png(
             d.rounded_rectangle([sx0, by0, sx1, by1], radius=6, fill=col)
 
     for tag, lv, tc in (
-        ("S2", s2, (29, 78, 216, 255)),
+        ("S2", s2, (15, 118, 110, 255)),
         ("S1", s1, (*_GREEN_DARK, 255)),
-        ("P", pivot, (51, 65, 85, 255)),
+        ("P", pivot, (29, 78, 216, 255)),
         ("R1", r1, (180, 83, 9, 255)),
         ("R2", r2, (*_RED_DARK, 255)),
     ):
@@ -4970,7 +4970,7 @@ def render_atr_plan_png(
             (236, 253, 245, 255),
             (*_GREEN_DARK, 255),
             [
-                ("Вход (текущая)", last_p, "0.00%", (29, 78, 216, 255)),
+                ("Вход (текущая)", last_p, "0.00%", _MUTED),
                 ("Стоп-лосс (-1R)", float(plan.long_stop), _fmt_pct_2(-stop_pct), stop_red),
                 ("Цель 1 (+2R)", float(plan.long_t1_2r), _fmt_pct_2(2.0 * stop_pct), t1_grn),
                 ("Цель 2 (+3R)", float(plan.long_t2_3r), _fmt_pct_2(3.0 * stop_pct), t2_grn),
@@ -4983,7 +4983,7 @@ def render_atr_plan_png(
             (254, 242, 242, 255),
             (*_RED_DARK, 255),
             [
-                ("Вход (текущая)", last_p, "0.00%", (29, 78, 216, 255)),
+                ("Вход (текущая)", last_p, "0.00%", _MUTED),
                 ("Стоп-лосс (-1R)", float(plan.short_stop), _fmt_pct_2(stop_pct), stop_red),
                 ("Цель 1 (+2R)", float(plan.short_t1_2r), _fmt_pct_2(-2.0 * stop_pct), t1_grn),
                 ("Цель 2 (+3R)", float(plan.short_t2_3r), _fmt_pct_2(-3.0 * stop_pct), t2_grn),
