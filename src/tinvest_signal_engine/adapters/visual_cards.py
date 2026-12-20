@@ -6618,7 +6618,6 @@ def render_pretrade_checklist_png(
     f_status = _load_font(14, bold=True)
     f_sub = _load_font(18)
     f_lbl_b = _load_font(19, bold=True)
-    f_det = _load_font(16)
     f_kpi_lbl = _load_font(17, bold=True)
     f_verdict = _load_font(21, bold=True)
     f_time = _load_font(13)
@@ -6677,7 +6676,9 @@ def render_pretrade_checklist_png(
         elif g_detail.startswith("Конфликтная новость:"):
             det_col = (180, 83, 9, 255)
         d.text((184, ry_mid - 23), _clamp_text(d, g_title, f_lbl_b, 824), font=f_lbl_b, fill=_INK)
-        d.text((184, ry_mid + 5), _clamp_text(d, g_detail, f_det, 824), font=f_det, fill=det_col)
+        f_d = _fit_font(d, g_detail, 824, bold=False, start_size=16, min_size=13)
+        y_off = max(0, (16 - getattr(f_d, "size", 16)) // 2)
+        d.text((184, ry_mid + 5 + y_off), _clamp_text(d, g_detail, f_d, 824), font=f_d, fill=det_col)
 
     # Bottom Verdict Card (y=636..766) with tinted alpha_composite fill + left accent bar
     vy0, vy1 = 636, 766

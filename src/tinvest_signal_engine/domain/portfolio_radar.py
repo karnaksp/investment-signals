@@ -7,7 +7,7 @@ from datetime import datetime
 import html
 from typing import Mapping, Sequence
 
-from tinvest_signal_engine.domain.chart_models import SECTOR_MAP
+from tinvest_signal_engine.domain.pretrade_checklist import _classify_position_sector
 from tinvest_signal_engine.domain.price_alerts import PriceAlert
 from tinvest_signal_engine.domain.trade_journal import (
     ClosedTrade,
@@ -44,7 +44,7 @@ def format_portfolio_radar_html(
         lines.append(f"\n<b>Открытые позиции ({len(profile.positions)}):</b>")
         sector_counts: Counter[str] = Counter()
         for p in profile.positions:
-            sec = SECTOR_MAP.get(p.ticker.upper(), "Фьючерсы/Прочее")
+            sec = _classify_position_sector(p.ticker)
             sector_counts[sec] += 1
             last = _lookup_price(p.ticker, moex_prices)
             if last is not None and p.entry_price > 0:
@@ -67,7 +67,7 @@ def format_portfolio_radar_html(
     cnt = int(stats["count"])  # type: ignore[arg-type]
     if cnt > 0:
         lines.append(
-            f"• Журнал (30 дн.): <code>{cnt}</code> сд. · win <code>{float(stats['win_rate']):.0f}%</code> · "  # type: ignore[arg-type]
+            f"• Журнал (30 дн.): <code>{cnt}</code> сд. · в плюс <code>{float(stats['win_rate']):.0f}%</code> · "  # type: ignore[arg-type]
             f"итог <b>{_fmt_pct_2(float(stats['total_pct']))}</b>"  # type: ignore[arg-type]
         )
     warn = detect_anti_tilt_warning(journal, now=now)
