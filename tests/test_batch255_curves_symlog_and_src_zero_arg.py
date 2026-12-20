@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -86,7 +87,7 @@ def test_protocol_keyword_compatibility_after_arg002_cleanup() -> None:
 def test_ruff_zero_arg_in_src_and_scripts() -> None:
     proc = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=ARG",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",

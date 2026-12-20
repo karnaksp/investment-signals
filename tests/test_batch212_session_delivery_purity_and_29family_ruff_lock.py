@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -133,7 +134,7 @@ def test_market_signal_still_runs_cluster_tracker_and_enrichment(monkeypatch) ->
 def test_29_modern_ruff_families_zero_repo_wide() -> None:
     proc = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             f"--select={_RUFF_29_FAMILIES}",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -16,7 +17,7 @@ _TIGHT_IGNORE = "PT018,RUF001,RUF002,RUF003,RUF100,UP042"
 def test_pt009_and_up017_zero_repo_wide() -> None:
     proc = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=PT009,UP017",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",
@@ -35,7 +36,7 @@ def test_pt009_and_up017_zero_repo_wide() -> None:
 def test_tightened_ruff_gate_without_pt009_and_up017_ignores() -> None:
     proc = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             f"--select={_TIGHT_SELECT}",
             f"--ignore={_TIGHT_IGNORE}",

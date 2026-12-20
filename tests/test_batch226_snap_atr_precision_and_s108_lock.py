@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -66,7 +67,7 @@ def test_config_ingestor_health_path_uses_tempdir_by_default(
 def test_src_has_zero_s101_s108_s310_s314_findings() -> None:
     result = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=S101,S108,S310,S314",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",

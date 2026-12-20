@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -55,7 +56,7 @@ def test_render_sector_bars_png_flat_and_green_markets() -> None:
 def test_try301_phase1_scope_has_zero_findings() -> None:
     result = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=TRY301",
             "src/tinvest_signal_engine/domain",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from types import SimpleNamespace
 
@@ -101,7 +102,7 @@ def test_render_breadth_card_png_with_zeros_smoke() -> None:
 def test_ruff_repo_wide_zero_arg_lock() -> None:
     proc = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=ARG",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from io import BytesIO
 from pathlib import Path
@@ -59,7 +60,7 @@ def test_atr_plan_entry_zero_uses_neutral_slate_not_blue() -> None:
 def test_flake8_bugbear_zero_outside_application() -> None:
     proc = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=B",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",

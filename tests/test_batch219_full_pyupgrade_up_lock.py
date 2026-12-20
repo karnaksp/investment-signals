@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -28,7 +29,7 @@ def test_str_enums_preserve_string_equality_and_values() -> None:
 def test_full_pyupgrade_up_family_zero_repo_wide() -> None:
     proc = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=UP",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",
@@ -47,7 +48,7 @@ def test_full_pyupgrade_up_family_zero_repo_wide() -> None:
 def test_tightened_ruff_gate_with_100pct_up_zero_repo_wide() -> None:
     proc = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             f"--select={_TIGHT_SELECT}",
             f"--ignore={_TIGHT_IGNORE}",

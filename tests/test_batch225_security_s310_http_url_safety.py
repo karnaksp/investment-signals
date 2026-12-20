@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 from urllib.request import Request
@@ -78,7 +79,7 @@ def test_clickhouse_http_adapters_route_through_http_url_safety() -> None:
 def test_src_has_zero_s101_s310_s314_findings() -> None:
     result = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=S101,S310,S314",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",

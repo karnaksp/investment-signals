@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -16,7 +17,7 @@ _MASTER_IGNORE = "N818,PT018,RUF001,RUF002,RUF003,RUF100"
 def test_quotes_fixme_todos_and_naming_zero_repo_wide() -> None:
     proc = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=Q,FIX,TD,N",
             "--ignore=N818",
@@ -36,7 +37,7 @@ def test_quotes_fixme_todos_and_naming_zero_repo_wide() -> None:
 def test_42_selector_master_ruff_gate_zero_repo_wide() -> None:
     proc = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             f"--select={_MASTER_42_SELECT}",
             f"--ignore={_MASTER_IGNORE}",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -19,7 +20,7 @@ def test_format_movers_breadth_subtitle() -> None:
 def test_repo_has_zero_isort_findings() -> None:
     result = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",
             "--select=I",

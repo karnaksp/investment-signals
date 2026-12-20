@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from io import BytesIO
 from pathlib import Path
@@ -33,7 +34,7 @@ def test_dividend_gap_card_has_no_redundant_leading_minus_label() -> None:
 def test_expanded_ruff_gate_with_pt011_ruf_and_core_up_zero_repo_wide() -> None:
     proc = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             f"--select={_EXPANDED_SELECT}",
             f"--ignore={_EXPANDED_IGNORE}",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -10,7 +11,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 
 def test_tests_and_scripts_have_zero_isort_findings() -> None:
     result = subprocess.run(
-        ["ruff", "check", "--select=I", "tests", "scripts"],
+        [shutil.which("ruff") or "/opt/homebrew/bin/ruff", "check", "--select=I", "tests", "scripts"],
         cwd=_REPO_ROOT,
         capture_output=True,
         text=True,
@@ -22,7 +23,7 @@ def test_tests_and_scripts_have_zero_isort_findings() -> None:
 def test_src_has_zero_implicit_namespace_packages() -> None:
     result = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",
             "--select=INP",
@@ -39,7 +40,7 @@ def test_src_has_zero_implicit_namespace_packages() -> None:
 def test_src_inner_and_adapter_layers_have_zero_print_calls() -> None:
     result = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=T201",
             "src/tinvest_signal_engine/domain",

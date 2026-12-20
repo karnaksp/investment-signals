@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -20,7 +21,7 @@ def test_fmt_curve_price_supports_uniform_decimals_and_preserves_default() -> No
 def test_repo_has_zero_tc001_and_tc002_findings() -> None:
     result = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=TC001,TC002",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",

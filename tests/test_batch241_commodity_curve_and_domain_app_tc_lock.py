@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from datetime import date
 from pathlib import Path
@@ -78,7 +79,7 @@ def test_render_futures_curve_png_commodity_and_fx() -> None:
 def test_domain_application_tests_scripts_have_zero_tc_findings() -> None:
     result = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=TC",
             "src/tinvest_signal_engine/domain",

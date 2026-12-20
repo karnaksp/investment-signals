@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -22,7 +23,7 @@ def test_clean_news_headline_normalizes_emdash_spacing() -> None:
 
 def test_domain_has_zero_tc001_findings() -> None:
     result = subprocess.run(
-        ["ruff", "check", "--select=TC001", "src/tinvest_signal_engine/domain"],
+        [shutil.which("ruff") or "/opt/homebrew/bin/ruff", "check", "--select=TC001", "src/tinvest_signal_engine/domain"],
         cwd=_REPO_ROOT,
         capture_output=True,
         text=True,

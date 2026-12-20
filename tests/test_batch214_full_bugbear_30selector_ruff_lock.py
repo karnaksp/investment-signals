@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -78,7 +79,7 @@ def test_application_default_none_factories_produce_valid_defaults() -> None:
 def test_full_flake8_bugbear_zero_repo_wide() -> None:
     proc = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=B",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",
@@ -97,7 +98,7 @@ def test_full_flake8_bugbear_zero_repo_wide() -> None:
 def test_all_29_complete_ruff_families_plus_ruf007_zero_repo_wide() -> None:
     proc = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             f"--select={_RUFF_30_SELECTORS}",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",

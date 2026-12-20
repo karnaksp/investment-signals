@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import shutil
 import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -21,7 +22,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 def test_src_has_zero_six_security_rules() -> None:
     result = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=S101,S108,S110,S112,S310,S314",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",

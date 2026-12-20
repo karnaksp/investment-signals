@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -66,7 +67,7 @@ def test_signal_llm_factory_and_metrics_state_work_without_globals() -> None:
 def test_repo_48_selector_master_ruff_lock() -> None:
     result = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             f"--select={_MASTER_48_SELECT}",
             f"--ignore={_MASTER_IGNORE}",

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -12,7 +13,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 def test_domain_and_application_have_zero_tc001_findings() -> None:
     result = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=TC001",
             "src/tinvest_signal_engine/domain",

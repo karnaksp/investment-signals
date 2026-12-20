@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -27,7 +28,7 @@ _MASTER_PL_IGNORE = (
 def test_repo_full_pylint_pl_and_modern_ruff_master_lock() -> None:
     result = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             f"--select={_MASTER_PL_SELECT}",
             f"--ignore={_MASTER_PL_IGNORE}",

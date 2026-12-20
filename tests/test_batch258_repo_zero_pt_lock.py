@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 
 
 def test_ruff_repo_wide_zero_pt_lock() -> None:
     proc = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=PT",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",
@@ -26,7 +27,7 @@ def test_ruff_repo_wide_zero_pt_lock() -> None:
 def test_ruff_repo_wide_zero_pt_and_arg_lock() -> None:
     proc = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=PT,ARG",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",

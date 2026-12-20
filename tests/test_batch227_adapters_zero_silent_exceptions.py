@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import shutil
 import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -26,7 +27,7 @@ class _CorruptRedis:
 def test_adapters_have_zero_s110_and_s112_findings() -> None:
     result = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=S110,S112",
             "src/tinvest_signal_engine/adapters",

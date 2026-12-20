@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from io import BytesIO
 from pathlib import Path
@@ -67,7 +68,7 @@ def test_no_src_prefixed_imports_in_production_package() -> None:
 def test_w_f_e_tid_and_33_modern_ruff_families_zero_repo_wide() -> None:
     proc = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             f"--select={_EXPANDED_SELECT}",
             f"--ignore={_EXPANDED_IGNORE}",

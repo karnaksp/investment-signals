@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -98,7 +99,7 @@ def test_calculator_cards_render_updated_label_diff() -> None:
 
 def test_adapters_have_zero_arg001_findings() -> None:
     result = subprocess.run(
-        ["ruff", "check", "--select=ARG001", "src/tinvest_signal_engine/adapters"],
+        [shutil.which("ruff") or "/opt/homebrew/bin/ruff", "check", "--select=ARG001", "src/tinvest_signal_engine/adapters"],
         cwd=_REPO_ROOT,
         capture_output=True,
         text=True,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -11,7 +12,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 def test_tests_and_scripts_have_zero_tc_findings() -> None:
     result = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=TC",
             "tests",
@@ -28,7 +29,7 @@ def test_tests_and_scripts_have_zero_tc_findings() -> None:
 def test_repo_still_has_zero_tc001_and_tc002() -> None:
     result = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=TC001,TC002",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",

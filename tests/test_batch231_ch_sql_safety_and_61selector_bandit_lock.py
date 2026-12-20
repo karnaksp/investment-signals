@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -46,7 +47,7 @@ def test_clickhouse_identifier_and_instrument_guards_reject_injection() -> None:
 def test_repo_61_selector_master_ruff_lock() -> None:
     result = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             f"--select={_MASTER_61_SELECT}",
             f"--ignore={_MASTER_IGNORE}",
@@ -66,7 +67,7 @@ def test_repo_61_selector_master_ruff_lock() -> None:
 def test_src_passes_full_bandit_s_suite_excl_documented_four() -> None:
     result = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=S",
             "--ignore=S104,S105,S311,S608",

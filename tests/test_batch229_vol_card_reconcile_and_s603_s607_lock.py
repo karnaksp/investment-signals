@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -58,7 +59,7 @@ def test_runtime_info_git_sha_handles_missing_git_binary(
 def test_src_has_zero_eight_security_rules() -> None:
     result = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=S101,S108,S110,S112,S310,S314,S603,S607",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",

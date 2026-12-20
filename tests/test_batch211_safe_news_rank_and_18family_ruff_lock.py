@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
@@ -89,7 +90,7 @@ def test_no_raw_published_at_timestamp_in_service_news_ranking() -> None:
 def test_18_modern_ruff_families_zero_repo_wide() -> None:
     proc = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             f"--select={_RUFF_18_FAMILIES}",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",

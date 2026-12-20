@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from io import BytesIO
 from pathlib import Path
@@ -34,7 +35,7 @@ def test_rr_card_formats_risk_and_reward_with_entry_precision() -> None:
 def test_35_ruff_selectors_zero_repo_wide() -> None:
     proc = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             f"--select={_RUFF_35_SELECTORS}",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -66,7 +67,7 @@ def test_weekly_scorecard_card_is_strictly_readonly_without_paper_account(monkey
 def test_43_selector_master_ruff_gate_with_exe_zero_repo_wide() -> None:
     proc = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             f"--select={_MASTER_43_SELECT}",
             f"--ignore={_MASTER_IGNORE}",

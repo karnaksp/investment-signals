@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -15,7 +16,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 def test_src_has_zero_slf001_findings() -> None:
     result = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=SLF",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -49,7 +50,7 @@ def test_rss_adapters_route_through_parse_safe_xml_root() -> None:
 def test_src_has_zero_s101_and_s314_findings() -> None:
     result = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=S101,S314",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",

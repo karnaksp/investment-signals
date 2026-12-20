@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -16,7 +17,7 @@ _EXPANDED_IGNORE = "PT009,PT018,RUF001,RUF002,RUF003,RUF100,UP017,UP042"
 def test_up035_deprecated_typing_imports_zero_repo_wide() -> None:
     proc = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             "--select=UP035",
             "--exclude=src/tinvest_signal_engine/proto_gen/*",
@@ -35,7 +36,7 @@ def test_up035_deprecated_typing_imports_zero_repo_wide() -> None:
 def test_expanded_ruff_gate_without_up035_ignore_zero_repo_wide() -> None:
     proc = subprocess.run(
         [
-            "ruff",
+            shutil.which("ruff") or "/opt/homebrew/bin/ruff",
             "check",
             f"--select={_EXPANDED_SELECT}",
             f"--ignore={_EXPANDED_IGNORE}",
