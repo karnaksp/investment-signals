@@ -7043,6 +7043,21 @@ def render_fee_breakdown_png(
     return _to_png_bytes(img)
 
 
+def _pnl_net_return_pct(net_rub: float, notional_in: float) -> float:
+    """Compute net return percentage relative to entry notional (0.0 on zero/non-finite)."""
+    if not (math.isfinite(net_rub) and math.isfinite(notional_in)) or notional_in <= 0.0:
+        return 0.0
+    return (net_rub / notional_in) * 100.0
+
+
+def _pnl_waterfall_bar_frac(amount_rub: float, max_abs_rub: float) -> float:
+    """Compute sqrt-compressed waterfall bar fill fraction in [0.0, 1.0], 0.0 for sub-ruble."""
+    val = abs(float(amount_rub))
+    if val < 0.5 or max_abs_rub <= 0.0:
+        return 0.0
+    return min(1.0, math.sqrt(val / max_abs_rub))
+
+
 def render_trade_pnl_png(
     res: object,
     *,
@@ -7080,6 +7095,7 @@ def render_trade_pnl_png(
     f_title = _load_font(36, bold=True)
     f_pill = _load_font(16, bold=True)
     f_sub = _load_font(18)
+    f_ts = _load_font(13)
     f_box_l = _load_font(14)
     f_box_v = _load_font(26, bold=True)
     f_arrow = _load_font(26, bold=True)
@@ -7090,7 +7106,6 @@ def render_trade_pnl_png(
     f_kpi_val = _load_font(26, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 32), "Итог сделки (чистый P&L)", font=f_title, fill=_INK)
     badge_txt = "ЛОНГ" if is_long else "ШОРТ"
     b_bg, b_fg = _side_header_pill(is_long=is_long)
     pw = draw.textlength(badge_txt, font=f_pill)
@@ -7098,17 +7113,26 @@ def render_trade_pnl_png(
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=b_bg)
     draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=b_fg)
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, "Итог сделки (чистый P&L)", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
+    uw = 0.0
+    if updated_label:
+        uw = draw.textlength(updated_label, font=f_ts)
+        draw.text((px1 - uw, 82), updated_label, font=f_ts, fill=_SUBTLE)
+
+    sub_max_w = max(300.0, (px1 - uw - 56) if updated_label else (w - 80))
     draw.text(
         (40, 86),
         _clamp_text(
             draw,
-            _with_updated_label(
-                f"Маршрут {_fmt_p(e_px)} → {_fmt_p(x_px)} ({_fmt_pct_2(mv_pct)}) · {qty_s} шт.",
-                updated_label,
-            ),
+            f"Маршрут {_fmt_p(e_px)} → {_fmt_p(x_px)} ({_fmt_pct_2(mv_pct)}) · {qty_s} шт.",
             f_sub,
-            w - 80,
+            sub_max_w,
         ),
         font=f_sub,
         fill=_MUTED,
@@ -7145,27 +7169,38 @@ def render_trade_pnl_png(
     tax_s = f"-{_fmt_r(tax)}" if tax >= 0.5 else "0 ₽"
     tax_c = (*_RED_DARK, 255) if tax >= 0.5 else _MUTED
     cost_c = (180, 83, 9, 255) if (comm + tax) >= 0.5 else _MUTED
+    gross_bar_col = (16, 185, 129, 255) if gross > 0 else ((220, 38, 38, 255) if gross < 0 else (148, 163, 184, 255))
+    net_bar_col = (5, 150, 105, 255) if net > 0 else ((185, 28, 28, 255) if net < 0 else (148, 163, 184, 255))
     rows = (
-        ("Результат до расходов (грязными)", g_str, _sign_fg(gross, eps=0.5), False),
-        ("Комиссия брокера (0.08% круг)", comm_s, comm_c, False),
-        ("НДФЛ 13% (с прибыли)", tax_s, tax_c, False),
-        ("Чистыми на счёт (итог)", n_str, net_col, True),
+        ("Результат до расходов (грязными)", g_str, _sign_fg(gross, eps=0.5), False, gross, gross_bar_col),
+        ("Комиссия брокера (0.08% круг)", comm_s, comm_c, False, comm, (245, 158, 11, 255)),
+        ("НДФЛ 13% (с прибыли)", tax_s, tax_c, False, tax, (239, 68, 68, 255)),
+        ("Чистыми на счёт (итог)", n_str, net_col, True, net, net_bar_col),
     )
+    bar_x0, bar_x1 = 490, 790
+    bar_w = bar_x1 - bar_x0
+    max_abs = max(1.0, abs(gross), abs(net), comm, tax)
     row_h = (cy1 - cy0 - 34) // 4
-    for i, (rl, rv, rc, is_bold) in enumerate(rows):
+    for i, (rl, rv, rc, is_bold, raw_amt, bar_col) in enumerate(rows):
         ry = cy0 + 17 + i * row_h
         ry_mid = ry + row_h // 2
         if i > 0:
             d.line([(76, ry), (1004, ry)], fill=(226, 232, 240, 255) if is_bold else (241, 245, 249, 255), width=2 if is_bold else 1)
         d.text((76, ry_mid - 11), rl, font=f_lbl_b if is_bold else f_lbl, fill=_INK if is_bold else _MUTED)
+        d.rounded_rectangle([bar_x0, ry_mid - 7, bar_x1, ry_mid + 7], radius=5, fill=(241, 245, 249, 255))
+        frac = _pnl_waterfall_bar_frac(raw_amt, max_abs)
+        if frac > 0.0:
+            fill_w = max(10, int(frac * bar_w))
+            d.rounded_rectangle([bar_x0, ry_mid - 7, bar_x0 + fill_w, ry_mid + 7], radius=5, fill=bar_col)
         vw = d.textlength(rv, font=f_val)
         d.text((1004 - vw, ry_mid - 11), rv, font=f_val, fill=rc)
 
     ky0, ky1 = 616, 730
     gap = 18
     kw = (w - 80 - gap) // 2
+    net_roi_pct = _pnl_net_return_pct(net, n_in)
     kpis = (
-        ("Чистыми на счёт", n_str, f"Движение: {_fmt_pct_2(mv_pct)} · Оборот входа {_fmt_r(n_in)}", net_col),
+        ("Чистыми на счёт", n_str, f"Чистая: {_fmt_pct_2(net_roi_pct)} · Оборот входа {_fmt_r(n_in)}", net_col),
         ("Суммарные издержки", _fmt_r(comm + tax), f"Комиссия {_fmt_r(comm)} · НДФЛ {_fmt_r(tax)}", cost_c),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
