@@ -870,8 +870,8 @@ def _fit_models(
     model_name: str,
 ) -> FittedOutcomeModels:
     try:
-        from sklearn.feature_extraction import DictVectorizer  # type: ignore
-        from sklearn.linear_model import LogisticRegression  # type: ignore
+        from sklearn.feature_extraction import DictVectorizer  # type: ignore[import-not-found]
+        from sklearn.linear_model import LogisticRegression  # type: ignore[import-not-found]
     except ImportError as exc:
         raise SystemExit("Run: uv sync --extra research") from exc
 
@@ -901,7 +901,7 @@ def _fit_models(
         fitted_name = "dual_logistic_competing_outcomes"
     elif model_name == "dual_tree_depth_3":
         try:
-            from sklearn.tree import DecisionTreeClassifier  # type: ignore
+            from sklearn.tree import DecisionTreeClassifier  # type: ignore[import-not-found]
         except ImportError as exc:
             raise SystemExit("Run: uv sync --extra research") from exc
         parameters = {
@@ -914,7 +914,7 @@ def _fit_models(
         fitted_name = "dual_tree_depth_3_competing_outcomes"
     elif model_name == "dual_lightgbm":
         try:
-            from lightgbm import LGBMClassifier  # type: ignore
+            from lightgbm import LGBMClassifier  # type: ignore[import-not-found]
         except ImportError as exc:
             raise SystemExit("Run: uv sync --extra research") from exc
         parameters = {
@@ -989,7 +989,7 @@ def _model_diagnostics(models: FittedOutcomeModels) -> dict[str, Any]:
             ],
         }
     elif models.name == "dual_tree_depth_3_competing_outcomes":
-        from sklearn.tree import export_text  # type: ignore
+        from sklearn.tree import export_text  # type: ignore[import-not-found]
 
         result["target_rule"] = export_text(
             models.target_model,

@@ -256,8 +256,12 @@ def test_calendar_events_use_macro_sender_but_market_signals_keep_their_route(
     def respond(request):
         requests.append(request)
         return httpx.Response(200, json={"ok": True, "result": {"message_id": 1}})
+    def _no_redis() -> None:
+        return None
+
     monkeypatch.setattr("tinvest_signal_engine.adapters.delivery_senders.telegram_http_client",
                         lambda: httpx.Client(transport=httpx.MockTransport(respond)))
+    monkeypatch.setattr("tinvest_signal_engine.services.market_pulse.build_redis_client", _no_redis)
     _, alert = prepared(replace(opening, event_kind=kind if kind != "price_jump" else "open"))
     payload = signal_record_to_dict(alert.signal)
     if kind == "price_jump":

@@ -36,7 +36,7 @@ class ParquetCandleCacheAdapter:
     def load(self, tickers: Sequence[str] | None = None) -> tuple[CandleBar, ...]:
         files = self._partition_files(tickers)
         try:
-            import duckdb  # type: ignore
+            import duckdb  # type: ignore[import-not-found]
         except ImportError as exc:
             raise RuntimeError(
                 "DuckDB is required to read the local Parquet candle cache; "

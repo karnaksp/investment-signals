@@ -61,8 +61,8 @@ class ConfiguredDeliverySender:
                     webhook.close()
                 return
             if task.destination_type == "telegram":
-                if (self._session_alert_telegram_enabled
-                        and signal.signal_type in SESSION_SIGNAL_TYPES):
+                is_session_signal = signal.signal_type in SESSION_SIGNAL_TYPES
+                if self._session_alert_telegram_enabled and is_session_signal:
                     telegram = self._current_telegram_sink(session_alert=True)
                 else:
                     telegram = self._current_telegram_sink()
@@ -76,16 +76,18 @@ class ConfiguredDeliverySender:
                                            chat_id=telegram._chat_id, message_thread_id=telegram._message_thread_id,
                                            payload=signal.payload)
                     else:
-                        ann = self._cluster_tracker.observe(
-                            ticker=signal.ticker,
-                            direction=str(signal.payload.get("direction") or signal.signal_type),
-                            at=signal.detected_at,
-                        )
-                        if ann is not None:
-                            signal.payload["cluster_annotation_ru"] = ann.badge_ru
-                        self._attach_trader_and_sizing_context(signal)
+                        if not is_session_signal:
+                            ann = self._cluster_tracker.observe(
+                                ticker=signal.ticker,
+                                direction=str(signal.payload.get("direction") or signal.signal_type),
+                                at=signal.detected_at,
+                            )
+                            if ann is not None:
+                                signal.payload["cluster_annotation_ru"] = ann.badge_ru
+                            self._attach_trader_and_sizing_context(signal)
                         telegram.send(signal)
-                        self._register_signal_lifecycle(signal, telegram)
+                        if not is_session_signal:
+                            self._register_signal_lifecycle(signal, telegram)
                 finally:
                     telegram.close()
                 return

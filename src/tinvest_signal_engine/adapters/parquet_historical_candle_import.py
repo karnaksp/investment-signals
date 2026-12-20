@@ -378,7 +378,7 @@ def _aware_utc(value: datetime) -> datetime:
 
 def _duckdb() -> Any:
     try:
-        import duckdb  # type: ignore
+        import duckdb  # type: ignore[import-not-found]
     except ImportError as error:
         raise RuntimeError("DuckDB is required to import the Parquet cache") from error
     return duckdb

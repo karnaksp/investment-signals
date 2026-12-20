@@ -1014,7 +1014,7 @@ def _atomic_json(path: Path, payload: Mapping[str, object]) -> None:
 
 def _duckdb() -> Any:
     try:
-        import duckdb  # type: ignore
+        import duckdb  # type: ignore[import-not-found]
     except ImportError as exc:
         raise RuntimeError("DuckDB is required for the Parquet candle cache") from exc
     return duckdb

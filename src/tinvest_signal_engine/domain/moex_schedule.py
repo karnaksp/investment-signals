@@ -96,7 +96,7 @@ def compute_moex_session_clock(now_utc: datetime) -> MoexSessionClock:
             is_holiday=True,
         )
 
-    # Weekend: Saturday (5) / Sunday (6)
+    # Weekend trading schedule
     if wd in {5, 6}:
         if cur_min < 9 * 60 + 50:
             return MoexSessionClock(
@@ -129,7 +129,7 @@ def compute_moex_session_clock(now_utc: datetime) -> MoexSessionClock:
             liquidity_tip="Торги завершены — изучите /corr и /vol перед новой сессией.",
         )
 
-    # Weekdays (Mon-Fri)
+    # Weekday trading schedule
     if cur_min < 6 * 60 + 50:
         return MoexSessionClock(
             now_msk_str=now_str,

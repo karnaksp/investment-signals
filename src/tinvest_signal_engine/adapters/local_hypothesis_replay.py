@@ -168,7 +168,7 @@ class LocalCandleCache:
         if not files:
             return []
         try:
-            import duckdb  # type: ignore
+            import duckdb  # type: ignore[import-not-found]
         except ImportError as exc:
             raise RuntimeError(
                 "DuckDB is required to read the existing Parquet candle cache; "

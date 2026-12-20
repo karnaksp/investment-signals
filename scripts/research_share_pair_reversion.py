@@ -163,8 +163,8 @@ def _feature_rows(rows: Sequence[Mapping[str, Any]]) -> tuple[list[dict[str, Any
 def _fit_probabilities(
     train: Sequence[Mapping[str, Any]], validation: Sequence[Mapping[str, Any]]
 ) -> list[float]:
-    from lightgbm import LGBMClassifier  # type: ignore
-    from sklearn.feature_extraction import DictVectorizer  # type: ignore
+    from lightgbm import LGBMClassifier  # type: ignore[import-not-found]
+    from sklearn.feature_extraction import DictVectorizer  # type: ignore[import-not-found]
 
     train_x, train_y = _feature_rows(train)
     validation_x, _ = _feature_rows(validation)

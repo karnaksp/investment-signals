@@ -537,10 +537,10 @@ def _fit_candidates(
     round_trip_cost_bps: float,
 ) -> tuple[list[FittedCandidate], list[dict[str, Any]]]:
     try:
-        from sklearn.feature_extraction import DictVectorizer  # type: ignore
-        from sklearn.linear_model import LogisticRegression  # type: ignore
-        from sklearn.metrics import brier_score_loss  # type: ignore
-        from sklearn.tree import DecisionTreeClassifier, export_text  # type: ignore
+        from sklearn.feature_extraction import DictVectorizer  # type: ignore[import-not-found]
+        from sklearn.linear_model import LogisticRegression  # type: ignore[import-not-found]
+        from sklearn.metrics import brier_score_loss  # type: ignore[import-not-found]
+        from sklearn.tree import DecisionTreeClassifier, export_text  # type: ignore[import-not-found]
     except ImportError as exc:
         raise SystemExit(
             "Research dependencies are missing. Run: uv sync --extra research"
@@ -597,7 +597,7 @@ def _fit_candidates(
                 )
             else:
                 try:
-                    from lightgbm import LGBMClassifier  # type: ignore
+                    from lightgbm import LGBMClassifier  # type: ignore[import-not-found]
                 except ImportError:
                     leaderboard.append(
                         {

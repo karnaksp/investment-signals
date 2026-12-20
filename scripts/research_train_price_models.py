@@ -211,8 +211,8 @@ def _fit_lightgbm_probabilities(
     if len(set(train_y)) < 2 or not valid_x:
         return "insufficient_classes_or_rows", []
     try:
-        from sklearn.feature_extraction import DictVectorizer  # type: ignore
-        from lightgbm import LGBMClassifier  # type: ignore
+        from sklearn.feature_extraction import DictVectorizer  # type: ignore[import-not-found]
+        from lightgbm import LGBMClassifier  # type: ignore[import-not-found]
     except ImportError:
         return "not_available_install_research_extra", []
     vectorizer = DictVectorizer(sparse=True)
@@ -1584,8 +1584,8 @@ def run_logistic_regression(
     if len(set(train_y)) < 2 or not valid_x:
         return {"model": "logistic_regression", "status": "insufficient_classes_or_rows"}, []
     try:
-        from sklearn.feature_extraction import DictVectorizer  # type: ignore
-        from sklearn.linear_model import LogisticRegression  # type: ignore
+        from sklearn.feature_extraction import DictVectorizer  # type: ignore[import-not-found]
+        from sklearn.linear_model import LogisticRegression  # type: ignore[import-not-found]
     except ImportError:
         return {"model": "logistic_regression", "status": "not_available_install_research_extra"}, []
     vectorizer = DictVectorizer(sparse=True)
@@ -1622,8 +1622,8 @@ def run_lightgbm_classifier(
     if len(set(train_y)) < 2 or not valid_x:
         return {"model": "lightgbm_classifier", "status": "insufficient_classes_or_rows"}, []
     try:
-        from sklearn.feature_extraction import DictVectorizer  # type: ignore
-        from lightgbm import LGBMClassifier  # type: ignore
+        from sklearn.feature_extraction import DictVectorizer  # type: ignore[import-not-found]
+        from lightgbm import LGBMClassifier  # type: ignore[import-not-found]
     except ImportError:
         return {"model": "lightgbm_classifier", "status": "not_available_install_research_extra"}, []
     vectorizer = DictVectorizer(sparse=True)
@@ -1668,8 +1668,8 @@ def run_lightgbm_regressor(
     if len(train_y) < 50 or not valid_x:
         return {"model": "lightgbm_regressor", "status": "insufficient_rows"}, []
     try:
-        from sklearn.feature_extraction import DictVectorizer  # type: ignore
-        from lightgbm import LGBMRegressor  # type: ignore
+        from sklearn.feature_extraction import DictVectorizer  # type: ignore[import-not-found]
+        from lightgbm import LGBMRegressor  # type: ignore[import-not-found]
     except ImportError:
         return {"model": "lightgbm_regressor", "status": "not_available_install_research_extra"}, []
     vectorizer = DictVectorizer(sparse=True)

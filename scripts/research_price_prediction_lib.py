@@ -697,7 +697,7 @@ def write_csv_records(
 
 def require_duckdb() -> Any:
     try:
-        import duckdb  # type: ignore
+        import duckdb  # type: ignore[import-not-found]
     except ImportError as exc:
         raise RuntimeError(
             "DuckDB is required for Parquet research files. Install with "
