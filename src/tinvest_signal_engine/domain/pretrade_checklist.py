@@ -23,11 +23,23 @@ _PERPETUAL_FORTS = frozenset({
 })
 
 
-def _truncate_words(text: str, max_len: int = 65) -> str:
+_TRAILING_RU_STOPWORDS = frozenset({
+    "в", "во", "на", "при", "о", "об", "по", "с", "со",
+    "из", "за", "к", "ко", "от", "до", "для", "у",
+    "и", "а", "но", "или", "что", "как",
+})
+
+
+def _truncate_words(text: str, max_len: int = 85) -> str:
     cleaned = " ".join((text or "").split())
     if len(cleaned) <= max_len:
         return cleaned
     cut = cleaned[: max_len - 1].rsplit(" ", 1)[0].rstrip(",;:-—")
+    if cut:
+        parts = cut.split()
+        while len(parts) > 1 and parts[-1].lower().strip("«»\"'().,;:-—") in _TRAILING_RU_STOPWORDS:
+            parts.pop()
+        cut = " ".join(parts).rstrip(",;:-—")
     if not cut:
         cut = cleaned[: max_len - 1]
     return f"{cut}…"
@@ -172,9 +184,9 @@ def evaluate_pretrade_checklist(
         None,
     )
     if conflict:
-        gates.append(ChecklistGate("warn", "Новостной фон", f"Конфликтная новость: {_truncate_words(conflict, 65)}"))
+        gates.append(ChecklistGate("warn", "Новостной фон", f"Конфликтная новость: {_truncate_words(conflict, 85)}"))
     elif support:
-        gates.append(ChecklistGate("pass", "Новостной фон", f"Поддержка фона: {_truncate_words(support, 65)}"))
+        gates.append(ChecklistGate("pass", "Новостной фон", f"Поддержка фона: {_truncate_words(support, 85)}"))
     else:
         gates.append(ChecklistGate("pass", "Новостной фон", "Противоречащих новостей не найдено"))
 

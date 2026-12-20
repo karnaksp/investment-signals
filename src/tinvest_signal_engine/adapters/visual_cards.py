@@ -7831,7 +7831,8 @@ def render_portfolio_radar_png(
     """Render clean light fintech unified /portfolio risk radar PNG."""
     from collections import Counter
     from PIL import Image, ImageDraw
-    from tinvest_signal_engine.domain.chart_models import SECTOR_MAP
+    from tinvest_signal_engine.domain.chart_models import resolve_ticker_industry_ru
+    from tinvest_signal_engine.domain.pretrade_checklist import _classify_position_sector
     from tinvest_signal_engine.domain.trade_journal import (
         compute_journal_stats,
         detect_anti_tilt_warning,
@@ -7857,7 +7858,7 @@ def render_portfolio_radar_png(
     elif len(all_pos) >= 2:
         sec_cnt: Counter[str] = Counter()
         for p in all_pos:
-            sec_cnt[SECTOR_MAP.get(str(p.ticker).upper(), "Фьючерсы/Прочее")] += 1
+            sec_cnt[_classify_position_sector(str(p.ticker))] += 1
         top_sec, top_n = sec_cnt.most_common(1)[0]
         share = top_n / len(all_pos)
         if share > 0.5:
@@ -7890,7 +7891,7 @@ def render_portfolio_radar_png(
 
     draw.text((40, 28), "Портфель и риск-радар", font=f_title, fill=_INK)
     r_pill = f"Риск {round(float(risk_rub)):,} ₽".replace(",", " ") if risk_rub is not None else "Риск не задан"
-    rp_bg = (239, 246, 255, 255) if risk_rub is not None else (241, 245, 249, 255)
+    rp_bg = (239, 246, 255, 255) if risk_rub is not None else _PILL_BG
     rp_fg = (29, 78, 216, 255) if risk_rub is not None else _MUTED
     pw = draw.textlength(r_pill, font=f_pill)
     px1 = w - 40
@@ -7908,11 +7909,11 @@ def render_portfolio_radar_png(
     gap = 18
     kw = (w - 80 - gap * 2) // 3
     j_val = _fmt_pct_2(j_tot) if j_cnt > 0 else "0 сд."
-    j_sub = f"{j_cnt} сд. · WR {j_wr:.0f}%" if j_cnt > 0 else "Закрывайте через /pos close"
+    j_sub = f"{j_cnt} сд. · в плюс {j_wr:.0f}%" if j_cnt > 0 else "Закрывайте через /pos close"
     j_col = _sign_fg(j_tot) if j_cnt > 0 else _MUTED
     kpis = (
-        ("Открытых позиций", f"{len(all_pos)}", f"Избранное: {len(wl)} тик.", _INK),
-        ("Активных алертов", f"{len(alerts)}", "Ценовые уровни /alert", (29, 78, 216, 255)),
+        ("Открытых позиций", f"{len(all_pos)}", f"Избранное: {len(wl)} тик.", _INK if len(all_pos) > 0 else _MUTED),
+        ("Активных алертов", f"{len(alerts)}", "Ценовые уровни /alert", (29, 78, 216, 255) if len(alerts) > 0 else _MUTED),
         ("Дневник (30 дн.)", j_val, j_sub, j_col),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -7951,7 +7952,11 @@ def render_portfolio_radar_png(
             d.text((68 + (84 - dw) / 2, ry_mid - 8), d_lbl, font=f_dir, fill=d_fg)
 
             tkr = str(getattr(p, "ticker", "")).upper()
-            sec_lbl = SECTOR_MAP.get(tkr, "Фьючерсы/Прочее")
+            sec_lbl = (
+                "Фьючерсы"
+                if _classify_position_sector(tkr) == "Фьючерсы"
+                else resolve_ticker_industry_ru(tkr)
+            )
             epx = float(getattr(p, "entry_price", 0.0))
             d.text((170, ry_mid - 20), tkr, font=f_tkr, fill=_INK)
             tw = d.textlength(tkr, font=f_tkr)
