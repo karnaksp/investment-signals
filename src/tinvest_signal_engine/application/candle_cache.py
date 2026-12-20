@@ -76,9 +76,6 @@ class BuildReusableCandleCache:
             try:
                 candles = self._source.fetch(key)
                 stored = self._repository.replace_atomically(key, candles)
-                if not stored.valid:
-                    raise RuntimeError("partition verification failed after write")
-                written += 1
             except Exception:
                 failures.append(
                     CandleCacheFailure(
@@ -86,6 +83,16 @@ class BuildReusableCandleCache:
                         reason_code="tinvest_candle_partition_failed",
                     )
                 )
+            else:
+                if not stored.valid:
+                    failures.append(
+                        CandleCacheFailure(
+                            key=key,
+                            reason_code="tinvest_candle_partition_failed",
+                        )
+                    )
+                else:
+                    written += 1
         receipt = CandleCacheReceipt(
             scope=scope,
             inventory=self._repository.inventory(keys),

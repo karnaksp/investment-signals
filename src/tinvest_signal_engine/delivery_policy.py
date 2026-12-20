@@ -128,8 +128,9 @@ class DeliveryNotionalThresholds:
             return
         if not force and mtime_ns == self._loaded_mtime_ns:
             return
-        try:
-            raw = json.loads(self._path.read_text(encoding="utf-8"))
+        def _parse_policy_document(
+            raw: object,
+        ) -> tuple[float, dict[str, float], dict[tuple[str, str], float], dict[str, str]]:
             if not isinstance(raw, dict):
                 raise ValueError("delivery notional policy must be an object")
             default = _nonnegative_finite_number(
@@ -185,6 +186,11 @@ class DeliveryNotionalThresholds:
                         f"signal_notional_field.{signal_type} must be non-empty"
                     )
                 notional_fields[normalized_signal_type] = normalized_field_name
+            return default, overrides, class_overrides, notional_fields
+
+        try:
+            raw = json.loads(self._path.read_text(encoding="utf-8"))
+            default, overrides, class_overrides, notional_fields = _parse_policy_document(raw)
         except (OSError, ValueError, TypeError, json.JSONDecodeError):
             logger.exception("Ignored invalid delivery notional policy")
             return

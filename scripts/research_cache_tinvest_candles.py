@@ -60,28 +60,33 @@ def api_post(
 ) -> Mapping[str, Any]:
     url = f"{API_ROOT}{API_SERVICE}.{method}"
     last_error: Exception | None = None
+    def _parse_response(response: httpx.Response) -> Mapping[str, Any] | None:
+        if response.status_code == 200:
+            body = response.json()
+            if not isinstance(body, Mapping):
+                raise RuntimeError("T-Invest response is not an object")
+            return body
+        if response.status_code not in {429, 500, 502, 503, 504}:
+            try:
+                error = response.json()
+            except ValueError:
+                error = {}
+            raise RuntimeError(
+                f"T-Invest {method} failed with HTTP {response.status_code}; "
+                f"code={str(error.get('code', 'unknown'))[:80]}; "
+                f"message={str(error.get('message', 'unspecified'))[:240]}"
+            )
+        return None
+
     for attempt in range(attempts):
         try:
             response = client.post(url, json=payload)
-            if response.status_code == 200:
-                body = response.json()
-                if not isinstance(body, Mapping):
-                    raise RuntimeError("T-Invest response is not an object")
-                return body
-            if response.status_code not in {429, 500, 502, 503, 504}:
-                try:
-                    error = response.json()
-                except ValueError:
-                    error = {}
-                raise RuntimeError(
-                    f"T-Invest {method} failed with HTTP {response.status_code}; "
-                    f"code={str(error.get('code', 'unknown'))[:80]}; "
-                    f"message={str(error.get('message', 'unspecified'))[:240]}"
-                )
-        except (httpx.HTTPError, RuntimeError) as exc:
+        except httpx.HTTPError as exc:
             last_error = exc
-            if isinstance(exc, RuntimeError):
-                raise
+        else:
+            parsed = _parse_response(response)
+            if parsed is not None:
+                return parsed
         if attempt + 1 < attempts:
             time.sleep(min(20.0, 0.75 * (2**attempt)))
     raise RuntimeError(f"T-Invest {method} failed: {redact_diagnostic(last_error)}")
@@ -547,10 +552,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         raise SystemExit("--start-day and --end-day must be provided together, or use --calendar-days")
     else:
         start_day, end_day = study_window(args.calendar_days, args.end_day)
+    if args.session_start >= args.session_end:
+        raise SystemExit("--session-start must be earlier than --session-end")
     try:
         refresh_days = frozenset(date.fromisoformat(item.strip()) for item in args.refresh_days.split(",") if item.strip())
-        if args.session_start >= args.session_end:
-            raise SystemExit("--session-start must be earlier than --session-end")
         manifest = run_cache(
             env_file=args.env_file,
             cache_dir=args.cache_dir,

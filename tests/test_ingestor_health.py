@@ -347,14 +347,12 @@ def test_file_store_replaces_complete_json_atomically(
 
 
 def test_dns_failure_reason_is_stable_and_does_not_include_exception_text() -> None:
-    try:
-        raise socket.gaierror(
-            socket.EAI_NONAME,
-            "invest-public-api.example.invalid secret-token",
-        )
-    except socket.gaierror as cause:
-        failure = RuntimeError("vendor wrapper")
-        failure.__cause__ = cause
+    cause = socket.gaierror(
+        socket.EAI_NONAME,
+        "invest-public-api.example.invalid secret-token",
+    )
+    failure = RuntimeError("vendor wrapper")
+    failure.__cause__ = cause
 
     assert _health_reason_code(failure) == INGESTOR_DNS_RESOLUTION_FAILED
 

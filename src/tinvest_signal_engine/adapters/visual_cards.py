@@ -1205,16 +1205,16 @@ def render_sector_bars_png(data) -> bytes:
     worst = bars[-1] if bars else None
     kpis = (
         (
-            "Устойчивее всех" if (best and best.avg_change_pct < 0) else "Сектор-лидер",
+            _sector_kpi_label(best.avg_change_pct, is_best=True) if best else "Сектор-лидер",
             best.name if best else "—",
             f"{_fmt_pct_2(best.avg_change_pct)} · {best.leader_ticker} ({_fmt_pct_2(best.leader_pct)})" if best else "",
             _sign_fg(best.avg_change_pct) if best else _MUTED,
         ),
         (
-            "Под давлением",
+            _sector_kpi_label(worst.avg_change_pct, is_best=False) if worst else "Под давлением",
             worst.name if worst else "—",
             f"{_fmt_pct_2(worst.avg_change_pct)} · {worst.leader_ticker} ({_fmt_pct_2(worst.leader_pct)})" if worst else "",
-            (*(_RED_DARK if worst and worst.avg_change_pct < 0 else _INK[:3]), 255),
+            _sign_fg(worst.avg_change_pct) if worst else _MUTED,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -1226,6 +1226,20 @@ def render_sector_bars_png(data) -> bytes:
         d.text((kx + 24, ky0 + 82), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
+
+
+def _sector_kpi_label(avg_change_pct: float, *, is_best: bool) -> str:
+    if is_best:
+        if avg_change_pct >= 0.005:
+            return "Сектор-лидер"
+        if avg_change_pct <= -0.005:
+            return "Устойчивее всех"
+        return "Без движения"
+    if avg_change_pct <= -0.005:
+        return "Под давлением"
+    if avg_change_pct >= 0.005:
+        return "Сдержанный рост"
+    return "Без снижения"
 
 
 def _format_sector_breadth_meta(advancing: int, declining: int, total: int) -> str:

@@ -605,6 +605,30 @@ class FuturesCurveDetector:
             "cooldowns": {key: stamp.isoformat() for key, stamp in self._cooldowns.items()},
         }
 
+    def _validate_restored_legs(self, legs_raw: dict[str, Any]) -> None:
+        if set(legs_raw) != set(self.contracts):
+            raise ValueError("curve state contracts differ")
+        for key, saved in legs_raw.items():
+            quote, oi = saved["quote"], saved["oi"]
+            state = self._legs[key]
+            if quote:
+                if len(quote) != 3 or not all(_finite(value) for value in quote[1:]) or not 0 < quote[1] < quote[2]:
+                    raise ValueError("invalid quote checkpoint")
+                state.quote = (_dt(quote[0]), quote[1], quote[2])
+            if oi:
+                if len(oi) != 2 or not _finite(oi[1]) or oi[1] < 0:
+                    raise ValueError("invalid OI checkpoint")
+                state.oi = (_dt(oi[0]), oi[1])
+            if len(saved["trades"]) > self.settings.activity_window_seconds + 1:
+                raise ValueError("oversized trade state")
+            for bucket, money, count in saved["trades"]:
+                if not all(_finite(value) and value >= 0 for value in (bucket, money, count)):
+                    raise ValueError("invalid activity checkpoint")
+                state.trades.append((int(bucket), float(money), int(count)))
+            state.last_at = {kind: _dt(stamp) for kind, stamp in saved["last_at"].items()}
+            state.seen = deque(str(value) for value in saved["seen"][-20_000:])
+            state.seen_set = set(state.seen)
+
     def restore_state(self, raw: dict[str, Any]) -> bool:
         """Fail closed on incompatible checkpoints; persistence restarts fresh."""
         self._reset()
@@ -612,28 +636,7 @@ class FuturesCurveDetector:
             if raw.get("format_version") != "futures-curve-state-v1" or raw.get("fingerprint") != self._fingerprint:
                 return False
             self._as_of = _dt(raw["as_of"]) if raw.get("as_of") else None
-            if set(raw["legs"]) != set(self.contracts):
-                raise ValueError("curve state contracts differ")
-            for key, saved in raw["legs"].items():
-                quote, oi = saved["quote"], saved["oi"]
-                state = self._legs[key]
-                if quote:
-                    if len(quote) != 3 or not all(_finite(value) for value in quote[1:]) or not 0 < quote[1] < quote[2]:
-                        raise ValueError("invalid quote checkpoint")
-                    state.quote = (_dt(quote[0]), quote[1], quote[2])
-                if oi:
-                    if len(oi) != 2 or not _finite(oi[1]) or oi[1] < 0:
-                        raise ValueError("invalid OI checkpoint")
-                    state.oi = (_dt(oi[0]), oi[1])
-                if len(saved["trades"]) > self.settings.activity_window_seconds + 1:
-                    raise ValueError("oversized trade state")
-                for bucket, money, count in saved["trades"]:
-                    if not all(_finite(value) and value >= 0 for value in (bucket, money, count)):
-                        raise ValueError("invalid activity checkpoint")
-                    state.trades.append((int(bucket), float(money), int(count)))
-                state.last_at = {kind: _dt(stamp) for kind, stamp in saved["last_at"].items()}
-                state.seen = deque(str(value) for value in saved["seen"][-20_000:])
-                state.seen_set = set(state.seen)
+            self._validate_restored_legs(raw["legs"])
             self._history = self._read_points(raw["history"], 2, self.settings.baseline_points)
             max_prices = int(self.settings.momentum_horizon_seconds / self.settings.sample_interval_seconds) + 5
             self._prices = self._read_points(raw["prices"], 3, max_prices)

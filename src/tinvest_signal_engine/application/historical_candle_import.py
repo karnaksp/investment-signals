@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 from uuid import uuid4
 
 from tinvest_signal_engine.domain.historical_candle_import import (
@@ -105,6 +105,37 @@ class ImportHistoricalScientificCandles:
         planned: list[HistoricalImportPartitionProgress] = []
         insert_batches = 0
         query_batches = 0
+        def _verify_group_watermarks(descriptors: tuple[Any, ...]) -> None:
+            for descriptor in descriptors:
+                prior = completed.get(descriptor.key)
+                if prior is not None and prior.file_checksum != descriptor.file_checksum:
+                    raise HistoricalImportConflict(
+                        "completed source partition changed after watermark"
+                    )
+
+        def _require_instrument_id(ticker: str) -> str:
+            instrument_id = self._instrument_ids.get(ticker)
+            if instrument_id is None:
+                raise HistoricalImportConflict(
+                    f"instrument mapping is missing for {ticker}"
+                )
+            return instrument_id
+
+        def _verify_destination_counts(
+            partitions: list[HistoricalCandlePartition],
+            requests: list[HistoricalDestinationPartition],
+            verified: Any,
+        ) -> None:
+            for partition, request in zip(partitions, requests, strict=True):
+                _, verified_count = _reconcile(
+                    partition,
+                    _select_persisted(verified, request),
+                )
+                if verified_count != len(partition.candles):
+                    raise RuntimeError(
+                        "destination verification did not reconcile"
+                    )
+
         try:
             for descriptors in _groups(
                 inventory.partitions,
@@ -115,22 +146,13 @@ class ImportHistoricalScientificCandles:
                     for descriptor in descriptors
                     if descriptor.key not in completed
                 )
-                for descriptor in descriptors:
-                    prior = completed.get(descriptor.key)
-                    if prior is not None and prior.file_checksum != descriptor.file_checksum:
-                        raise HistoricalImportConflict(
-                            "completed source partition changed after watermark"
-                        )
+                _verify_group_watermarks(descriptors)
                 if not pending:
                     continue
                 requests: list[HistoricalDestinationPartition] = []
                 partitions: list[HistoricalCandlePartition] = []
                 for descriptor in pending:
-                    instrument_id = self._instrument_ids.get(descriptor.key.ticker)
-                    if instrument_id is None:
-                        raise HistoricalImportConflict(
-                            f"instrument mapping is missing for {descriptor.key.ticker}"
-                        )
+                    instrument_id = _require_instrument_id(descriptor.key.ticker)
                     request = HistoricalDestinationPartition(descriptor, instrument_id)
                     requests.append(request)
                     partitions.append(
@@ -160,15 +182,7 @@ class ImportHistoricalScientificCandles:
                         insert_batches += 1
                     verified = self._destination.inspect_partitions(tuple(requests))
                     query_batches += 1
-                    for partition, request in zip(partitions, requests, strict=True):
-                        _, verified_count = _reconcile(
-                            partition,
-                            _select_persisted(verified, request),
-                        )
-                        if verified_count != len(partition.candles):
-                            raise RuntimeError(
-                                "destination verification did not reconcile"
-                            )
+                    _verify_destination_counts(partitions, requests, verified)
                 completed_at = _aware_utc(self._now(), "now")
                 group_progress = tuple(
                     HistoricalImportPartitionProgress(
