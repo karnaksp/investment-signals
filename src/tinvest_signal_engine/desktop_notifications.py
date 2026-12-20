@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import platform
+import shutil
 import subprocess
 
 
@@ -46,15 +47,19 @@ class WindowsDesktopNotifier(DesktopNotifier):
         process_env["CODEX_NOTIFY_TITLE"] = title
         process_env["CODEX_NOTIFY_MESSAGE"] = message
         process_env["CODEX_NOTIFY_SECONDS"] = str(self._duration_seconds)
-        subprocess.run(
+        powershell_exe = shutil.which("powershell.exe")
+        if not powershell_exe:
+            raise FileNotFoundError("powershell.exe not found on PATH")
+        subprocess.run(  # noqa: S603
             [
-                "powershell.exe",
+                powershell_exe,
                 "-NoProfile",
                 "-Command",
                 _WINDOWS_BALLOON_SCRIPT,
             ],
             check=True,
             capture_output=True,
+            shell=False,
             text=True,
             env=process_env,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),

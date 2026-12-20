@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 from datetime import datetime, UTC
 from importlib import metadata
@@ -61,13 +62,17 @@ def _source_date_epoch() -> str | None:
 
 
 def _git_sha() -> str:
+    git_exe = shutil.which("git")
+    if not git_exe:
+        return "unknown"
     root = Path(__file__).resolve().parents[2]
     try:
-        proc = subprocess.run(
-            ["git", "rev-parse", "--short=12", "HEAD"],
+        proc = subprocess.run(  # noqa: S603
+            [git_exe, "rev-parse", "--short=12", "HEAD"],
             cwd=root,
             capture_output=True,
             check=False,
+            shell=False,
             text=True,
             timeout=2,
         )

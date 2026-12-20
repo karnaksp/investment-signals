@@ -3151,10 +3151,14 @@ def render_volatility_card_png(
     gap = 18
     kw = (w - 80 - gap) // 2
     ky0, ky1 = 536, 650
-    br_names = [b.ticker for b in (list(snap.breakouts_up)[:3] + list(snap.breakouts_down)[:3])]
-    br_sub = ", ".join(br_names) if br_names else "Все инструменты в диапазоне пред. сессии"
     total_up = int(getattr(snap, "total_breakouts_up", 0) or len(snap.breakouts_up))
     total_dn = int(getattr(snap, "total_breakouts_down", 0) or len(snap.breakouts_down))
+    br_names = [b.ticker for b in (list(snap.breakouts_up)[:3] + list(snap.breakouts_down)[:3])]
+    hidden_br = max(0, (total_up + total_dn) - len(br_names))
+    if br_names:
+        br_sub = ", ".join(br_names) + (f" (+{hidden_br})" if hidden_br > 0 else "")
+    else:
+        br_sub = "Все инструменты в диапазоне пред. сессии"
     kpis = (
         (
             "Пробои PDH / PDL",
@@ -3164,7 +3168,7 @@ def render_volatility_card_png(
         ),
         (
             "Топ размах и пружина",
-            f"{widest[0].ticker} {widest[0].range_pct:.1f}%" if widest else "—",
+            f"{widest[0].ticker} {widest[0].range_pct:.2f}%" if widest else "—",
             f"Узкая пружина: {coils[0].ticker} ({coils[0].range_pct:.2f}%)" if coils else "ожидание котировок",
             (180, 83, 9, 255) if widest else _MUTED,
         ),

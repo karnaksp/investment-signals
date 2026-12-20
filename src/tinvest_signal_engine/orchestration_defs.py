@@ -111,7 +111,7 @@ def unary_kafka_poll_once_op(context) -> None:
     if not poll_ok:
         env["MARKET_UNARY_POLL_SECONDS"] = "300"
     context.log.info("Запуск unary single-shot: %s", " ".join(cmd))
-    subprocess.run(cmd, check=True, env=env)
+    subprocess.run(cmd, check=True, env=env, shell=False)  # noqa: S603
 
 
 @op(name="bond_convergence_scan_op", tags={"component": "bond-convergence"})
