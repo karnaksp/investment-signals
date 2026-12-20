@@ -288,13 +288,13 @@ def _tile_color(change_pct: float) -> tuple[int, int, int, int]:
         return (5, 150, 105, 255)
     if change_pct >= 0.8:
         return (16, 185, 129, 255)
-    if change_pct > 0.05:
+    if change_pct >= 0.05:
         return (52, 211, 153, 255)
     if change_pct <= -2.0:
         return (185, 28, 28, 255)
     if change_pct <= -0.8:
         return (220, 38, 38, 255)
-    if change_pct < -0.05:
+    if change_pct <= -0.05:
         return (248, 113, 113, 255)
     return (226, 232, 240, 255)
 
@@ -5335,7 +5335,7 @@ def render_bond_yield_png(
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
     d = ImageDraw.Draw(img)
 
-    net_col = (*_RED_DARK, 255) if ytm_n < -0.005 else ((5, 150, 105, 255) if ytm_n >= bench else (217, 119, 6, 255))
+    net_col = (*_RED_DARK, 255) if ytm_n <= -0.005 else ((5, 150, 105, 255) if ytm_n >= bench else (217, 119, 6, 255))
     rows = [
         ("Эффективная YTM (до НДФЛ)", "С учётом реинвестирования купонов", ytm_g, (37, 99, 235, 255)),
         ("Чистая YTM (после 13%)", f"К ориентиру LQDT: {_fmt_pp_2(alpha)}", ytm_n, net_col),
@@ -5362,7 +5362,7 @@ def render_bond_yield_png(
             d.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x0 + fw, ry_mid + bar_h // 2], radius=8, fill=col)
 
         vt = "0.00%" if abs(val) < 0.005 else f"{val:.2f}%"
-        v_col = (*_RED_DARK, 255) if val < -0.005 else (_MUTED if abs(val) < 0.005 else col)
+        v_col = (*_RED_DARK, 255) if val <= -0.005 else (_MUTED if abs(val) < 0.005 else col)
         vw = d.textlength(vt, font=f_val)
         d.text((1012 - vw, ry_mid - 11), vt, font=f_val, fill=v_col)
 
@@ -5401,7 +5401,7 @@ def render_bond_yield_png(
     kw = (w - 80 - gap) // 2
     ytm_n_txt = "0.00%" if abs(ytm_n) < 0.005 else f"{ytm_n:.2f}%"
     ytm_g_txt = "0.00%" if abs(ytm_g) < 0.005 else f"{ytm_g:.2f}%"
-    ytm_g_col = (*_RED_DARK, 255) if ytm_g < -0.005 else (_MUTED if abs(ytm_g) < 0.005 else (29, 78, 216, 255))
+    ytm_g_col = (*_RED_DARK, 255) if ytm_g <= -0.005 else (_MUTED if abs(ytm_g) < 0.005 else (29, 78, 216, 255))
     kpis = (
         ("Чистая YTM (после 13%)", ytm_n_txt, f"К ориентиру LQDT: {_fmt_pp_2(alpha)}", net_col),
         ("Доходность до налога", ytm_g_txt, "Без учёта НКД и комиссий брокера", ytm_g_col),
@@ -6386,7 +6386,7 @@ def render_kelly_card_png(
 
         disp_v = full_k if i == 0 else val
         vt = "0.0%" if abs(disp_v) < 0.05 else f"{disp_v:.1f}%"
-        v_col = (*_RED_DARK, 255) if disp_v < -0.05 else (_MUTED if abs(disp_v) < 0.05 else col)
+        v_col = (*_RED_DARK, 255) if disp_v <= -0.05 else (_MUTED if abs(disp_v) < 0.05 else col)
         vw = d.textlength(vt, font=f_val)
         d.text((1006 - vw, ry_mid - 12), vt, font=f_val, fill=v_col)
 
