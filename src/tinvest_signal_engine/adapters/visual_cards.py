@@ -6976,9 +6976,13 @@ def render_recent_signals_png(
         top_val = f"{str(getattr(top, 'ticker', '')).upper()} {_fmt_pct_2(top_r)}"
         top_sub = signal_type_label_ru(str(getattr(top, "signal_type", "") or ""))
         top_col = _sign_fg(top_r)
-    else:
+    elif n_rows > 0:
         top_val = "В расчёте"
         top_sub = "Оценка горизонта в реальном времени"
+        top_col = _MUTED
+    else:
+        top_val = "—"
+        top_sub = "Ожидание доставленных сигналов"
         top_col = _MUTED
 
     gap = 18
@@ -8478,7 +8482,12 @@ def render_futures_curves_overview_png(
         regime_summary += f" / {n_flat} флэт"
     kpis = (
         ("Макс. кэри (годовых)", l_val, l_sub, l_col),
-        ("Режим кривых FORTS", regime_summary, "Нажмите на тикер ниже для графика кривой", (29, 78, 216, 255) if total_cnt > 0 else _MUTED),
+        (
+            "Режим кривых FORTS",
+            regime_summary,
+            "Нажмите на тикер ниже для графика кривой" if total_cnt > 0 else "Котировки FORTS обновляются автоматически",
+            (29, 78, 216, 255) if total_cnt > 0 else _MUTED,
+        ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
@@ -8863,7 +8872,7 @@ def render_alerts_board_png(
         (
             "Покрытие алертов",
             f"{len(alerts)} из {MAX_ALERTS}",
-            f"В пределах 1%: {n_hot} · Удалить: кнопки ниже",
+            f"В пределах 1%: {n_hot} · Удалить: кнопки ниже" if len(alerts) > 0 else "Добавьте первый уровень через /alert",
             (29, 78, 216, 255) if len(alerts) > 0 else _MUTED,
         ),
     )
@@ -8972,8 +8981,18 @@ def render_notes_board_png(
     gap = 18
     kw = (w - 80 - gap) // 2
     kpis = (
-        ("Всего заметок", f"{len(notes)} из {MAX_NOTES}", "Удаление — кнопками под карточкой", _INK if len(notes) > 0 else _MUTED),
-        ("С живой котировкой", f"{n_tagged} шт.", "Начинайте с тикера: /note SBER тест 275", (29, 78, 216, 255) if n_tagged > 0 else _MUTED),
+        (
+            "Всего заметок",
+            f"{len(notes)} из {MAX_NOTES}",
+            "Удаление — кнопками под карточкой" if len(notes) > 0 else "Сохраняйте уровни и идеи через /note",
+            _INK if len(notes) > 0 else _MUTED,
+        ),
+        (
+            "С живой котировкой",
+            f"{n_tagged} шт.",
+            "Начинайте с тикера: /note SBER тест 275",
+            (29, 78, 216, 255) if n_tagged > 0 else _MUTED,
+        ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
