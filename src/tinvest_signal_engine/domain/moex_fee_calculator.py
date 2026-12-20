@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import math
 from dataclasses import dataclass
 
 DEFAULT_COMMISSION_PCT = 0.04  # per side (0.08% round-trip)
@@ -62,6 +63,8 @@ def compute_moex_fee_breakdown(
     commission_pct_per_side: float = DEFAULT_COMMISSION_PCT,
     ndfl_pct: float = DEFAULT_NDFL_PCT,
 ) -> FeeBreakdown | None:
+    if not all(math.isfinite(v) for v in (entry_price, qty, commission_pct_per_side, ndfl_pct)):
+        return None
     if entry_price <= 0 or qty <= 0:
         return None
     eff_comm = max(0.0, float(commission_pct_per_side))

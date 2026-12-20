@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 
@@ -38,7 +39,7 @@ def format_compound_usage_html() -> str:
 
 def compute_drawdown_recovery_pct(drawdown_pct: float) -> float | None:
     dd = abs(float(drawdown_pct))
-    if dd <= 0 or dd >= 99.0:
+    if not math.isfinite(dd) or dd <= 0 or dd >= 99.0:
         return None
     return (dd / (100.0 - dd)) * 100.0
 
@@ -59,6 +60,8 @@ def compute_compound_growth(
     months: int,
     ndfl_pct: float = 13.0,
 ) -> CompoundResult | None:
+    if not all(math.isfinite(v) for v in (start_rub, monthly_pct, ndfl_pct)):
+        return None
     if start_rub <= 0 or monthly_pct <= 0 or monthly_pct > 100.0 or months < 1 or months > 120:
         return None
     rate = monthly_pct / 100.0

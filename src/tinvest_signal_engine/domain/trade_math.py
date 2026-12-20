@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -63,7 +64,11 @@ def format_avg_usage_html() -> str:
 
 
 def compute_average_entry(legs: Sequence[tuple[float, float]]) -> AverageEntryResult | None:
-    valid = [(float(p), float(q)) for p, q in legs if p > 0 and q > 0][:6]
+    valid = [
+        (float(p), float(q))
+        for p, q in legs
+        if math.isfinite(p) and math.isfinite(q) and p > 0 and q > 0
+    ][:6]
     if len(valid) < 2:
         return None
     total_qty = sum(q for _, q in valid)
@@ -113,6 +118,8 @@ def compute_trade_pnl(
     commission_pct_per_side: float = DEFAULT_COMMISSION_PCT,
     ndfl_pct: float = DEFAULT_NDFL_PCT,
 ) -> TradePnlResult | None:
+    if not all(math.isfinite(v) for v in (entry_price, exit_price, qty, commission_pct_per_side, ndfl_pct)):
+        return None
     if entry_price <= 0 or exit_price <= 0 or qty <= 0:
         return None
     s_norm = "short" if (side or "").lower().strip() in {"short", "sell", "s", "шорт", "вниз", "продать"} else "long"

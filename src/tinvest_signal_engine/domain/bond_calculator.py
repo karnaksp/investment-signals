@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from tinvest_signal_engine.domain.cbr_benchmark import compute_cbr_benchmark
@@ -55,13 +56,13 @@ def compute_bond_yield(
     """Compute effective annual YTM (gross and after 13% NDFL) for a fixed-coupon bond."""
     if not (1.0 <= price_pct <= 250.0):
         raise ValueError("Цена облигации в % от номинала должна быть от 1 до 250.")
-    if annual_coupon_rub < 0.0:
+    if not math.isfinite(annual_coupon_rub) or annual_coupon_rub < 0.0:
         raise ValueError("Годовой купон не может быть отрицательным.")
     if not (0.05 <= years_to_maturity <= 50.0):
         raise ValueError("Срок до погашения должен быть от 0.05 до 50 лет.")
     if not (1 <= coupons_per_year <= 12):
         raise ValueError("Число купонов в год должно быть от 1 до 12.")
-    if face_value_rub <= 0:
+    if not math.isfinite(face_value_rub) or face_value_rub <= 0:
         raise ValueError("Номинал должен быть больше нуля.")
 
     clean_price = face_value_rub * (price_pct / 100.0)

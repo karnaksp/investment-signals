@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import math
 from dataclasses import dataclass
 
 from tinvest_signal_engine.domain.cbr_benchmark import compute_cbr_benchmark
@@ -53,6 +54,10 @@ def compute_dividend_math(
     qty: float | None = None,
     ndfl_pct: float = DEFAULT_NDFL_PCT,
 ) -> DividendMathResult | None:
+    if not all(math.isfinite(v) for v in (price, div_rub, ndfl_pct)):
+        return None
+    if qty is not None and not math.isfinite(qty):
+        return None
     if price <= 0 or div_rub <= 0 or div_rub >= price:
         return None
     gross_yield = (div_rub / price) * 100.0

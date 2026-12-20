@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 DEFAULT_MARGIN_RATE_PCT = 22.0
@@ -39,6 +40,8 @@ def compute_margin_carry(
     leverage: float = 2.0,
     annual_rate_pct: float = DEFAULT_MARGIN_RATE_PCT,
 ) -> MarginCarryResult | None:
+    if not all(math.isfinite(v) for v in (notional_rub, leverage, annual_rate_pct)):
+        return None
     if notional_rub <= 0 or leverage <= 1.0 or leverage > 20.0 or annual_rate_pct < 0 or annual_rate_pct > 100.0:
         return None
     own = notional_rub / leverage
