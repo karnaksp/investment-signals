@@ -3622,7 +3622,7 @@ def render_system_health_png(
     feeds_ok = sum(1 for v in feeds.values() if str(v).startswith("ok"))
     news_cnt = int(data.get("news_count") or 0)
     draw.text((bx0, 326), "Новостные ленты РФ", font=f_sec, fill=_INK)
-    f_stat = f"{feeds_ok}/{len(feeds)} OK · {news_cnt} {_ru_plural(news_cnt, 'кластер', 'кластера', 'кластеров')}"
+    f_stat = f"{feeds_ok}/{len(feeds)} ОК · {news_cnt} {_ru_plural(news_cnt, 'кластер', 'кластера', 'кластеров')}"
     f_sw = draw.textlength(f_stat, font=f_sec_r)
     draw.text((bx1 - f_sw, 328), f_stat, font=f_sec_r, fill=(*_GREEN_DARK, 255) if (feeds and feeds_ok == len(feeds)) else _MUTED)
 
@@ -4878,6 +4878,26 @@ def render_cbr_benchmark_png(
     return _to_png_bytes(img)
 
 
+def _pivot_zone_pill_style(
+    last_p: float,
+    *,
+    s1: float,
+    pivot: float,
+    r1: float,
+    dist_p: float,
+) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int]]:
+    """Harmonize /pivot top zone badge colors with the S2-R2 strip bands."""
+    if abs(dist_p) < 0.005:
+        return _PILL_BG, (51, 65, 85, 255)
+    if last_p >= r1:
+        return (254, 242, 242, 255), (*_RED_DARK, 255)
+    if last_p >= pivot:
+        return (255, 251, 235, 255), (180, 83, 9, 255)
+    if last_p >= s1:
+        return (236, 253, 245, 255), (*_GREEN_DARK, 255)
+    return (240, 253, 250, 255), (15, 118, 110, 255)
+
+
 def render_pivot_levels_png(
     res: object,
     *,
@@ -4948,12 +4968,7 @@ def render_pivot_levels_png(
     d.text((76, 152), sec_title, font=f_sec, fill=_INK)
     max_zone_w = max(120.0, 1004 - 76 - d.textlength(sec_title, font=f_sec) - 36)
     zone_short = _clamp_text(d, zone_ru.split("(", maxsplit=1)[0].strip(), f_pill, max_zone_w)
-    if abs(dist_p) < 0.005:
-        z_bg, z_col = _PILL_BG, (51, 65, 85, 255)
-    elif last_p >= pivot:
-        z_bg, z_col = (236, 253, 245, 255), (5, 150, 105, 255)
-    else:
-        z_bg, z_col = (254, 242, 242, 255), (220, 38, 38, 255)
+    z_bg, z_col = _pivot_zone_pill_style(last_p, s1=s1, pivot=pivot, r1=r1, dist_p=dist_p)
     zw = int(d.textlength(zone_short, font=f_pill)) + 22
     d.rounded_rectangle([1004 - zw, 148, 1004, 178], radius=10, fill=z_bg)
     d.text((1004 - zw + 11, 153), zone_short, font=f_pill, fill=z_col)
@@ -5010,7 +5025,7 @@ def render_pivot_levels_png(
         ("S2", "Поддержка 2", s2, (240, 253, 250, 255), (15, 118, 110, 255), (13, 148, 136, 255)),
     ]
     dists = [((lv - last_p) / last_p) * 100.0 if last_p > 0 else 0.0 for _, _, lv, *_ in ladder]
-    max_abs = max([1.5, *(abs(dv) for dv in dists)])
+    max_abs = max([0.5, *(abs(dv) for dv in dists)])
     track_x0, track_x1 = 608, 868
     zero_x = (track_x0 + track_x1) // 2
     half_w = (track_x1 - track_x0) // 2 - 6
