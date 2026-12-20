@@ -46,7 +46,7 @@ class FakeConsumer:
             and item.offset >= offset
         ]
 
-    def poll(self, **kwargs):
+    def poll(self, **_kwargs):
         self.log.append("poll")
         messages, self.messages = self.messages, []
         grouped: dict[tuple[str, int], list[FakeMessage]] = {}
@@ -68,6 +68,7 @@ class FakeProcessor:
     failure: Exception | None = None
 
     def process(self, event) -> None:
+        del event
         self.log.append("process")
         if self.failure:
             raise self.failure
@@ -85,7 +86,8 @@ class FakePublisher:
 class FakeDlq:
     log: list[str]
 
-    def publish(self, message, **kwargs) -> None:
+    def publish(self, message, **_kwargs) -> None:
+        del message
         self.log.append("dlq_publish")
 
     def close(self) -> None:
@@ -99,7 +101,7 @@ class FakeMetrics:
     def event_processed(self, **kwargs) -> None:
         pass
 
-    def dead_lettered(self, **kwargs) -> None:
+    def dead_lettered(self, **_kwargs) -> None:
         self.log.append("dlq_metric")
 
     def offset_committed(self) -> None:
@@ -222,6 +224,7 @@ def test_partial_failure_commits_only_successful_contiguous_prefix() -> None:
         calls = 0
 
         def process(self, event) -> None:
+            del event
             self.calls += 1
             log.append("process")
             if self.calls == 2:
@@ -281,6 +284,7 @@ def test_commit_failure_replays_through_idempotent_processor() -> None:
 
     class CommitFailingConsumer(FakeConsumer):
         def commit(self, *, offsets) -> None:
+            del offsets
             raise RuntimeError("coordinator unavailable")
 
     processor = IdempotentProcessor()
@@ -361,6 +365,7 @@ def test_rewind_failure_stops_worker_instead_of_skipping_records() -> None:
 
     class SeekFailingConsumer(FakeConsumer):
         def seek(self, partition, offset):
+            del partition, offset
             raise KafkaTimeoutError("cannot rewind")
 
     consumer = SeekFailingConsumer([FakeMessage(_valid_event())], log)
@@ -394,7 +399,7 @@ def test_consumer_disables_auto_commit(monkeypatch) -> None:
     captured = {}
 
     class StubConsumer:
-        def __init__(self, *args, **kwargs):
+        def __init__(self, *_args, **kwargs):
             captured.update(kwargs)
 
     monkeypatch.setattr(

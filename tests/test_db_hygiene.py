@@ -21,14 +21,17 @@ class FakeHygieneStore:
     order: list[str] = field(default_factory=list)
 
     def purge_published_observations(self, *, before: datetime, limit: int) -> int:
+        del before, limit
         self.order.append("obs")
         return self.obs_batches.pop(0) if self.obs_batches else 0
 
     def purge_unreferenced_processed_events(self, *, before: datetime, limit: int) -> int:
+        del before, limit
         self.order.append("events")
         return self.event_batches.pop(0) if self.event_batches else 0
 
     def purge_delivered_outbox(self, *, before: datetime, limit: int) -> int:
+        del before, limit
         self.order.append("deliveries")
         return self.delivery_batches.pop(0) if self.delivery_batches else 0
 
@@ -84,6 +87,7 @@ def test_outcome_worker_backs_off_when_idle_and_resets_on_work() -> None:
             self.seq = [_Result(0), _Result(0), _Result(0), _Result(1, stored=1), _Result(0)]
 
         def process_due(self, *, now: datetime, limit: int) -> _Result:
+            del now, limit
             return self.seq.pop(0)
 
     class _RecordingEvent(Event):

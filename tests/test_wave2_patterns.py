@@ -72,7 +72,8 @@ def _bar(
 
 
 class _StubNewsProvider:
-    def get_recent_news(self, ticker: str, **kwargs):
+    def get_recent_news(self, ticker: str, **_kwargs):
+        del ticker
         return ()
 
 
@@ -85,6 +86,7 @@ class _StubWave2LlmAnalyzer:
         return True
 
     def is_news_relevant(self, ticker: str, signal_type: str, news_title: str) -> bool:
+        del ticker, signal_type, news_title
         return False
 
     def analyze_signal(self, context: LlmSignalContext) -> LlmAnalysisResult | None:
@@ -107,23 +109,23 @@ class _StubWave2LlmAnalyzer:
             tokens_used=105,
         )
 
-    def analyze_position_report(self, context):
-        return None
+    def analyze_position_report(self, context) -> None:
+        del context
 
-    def generate_premarket_briefing(self, context):
-        return None
+    def generate_premarket_briefing(self, context) -> None:
+        del context
 
-    def evaluate_retracement_guard(self, context):
-        return None
+    def evaluate_retracement_guard(self, context) -> None:
+        del context
 
-    def analyze_loss_attribution(self, context):
-        return None
+    def analyze_loss_attribution(self, context) -> None:
+        del context
 
-    def interpret_derivatives_anomaly(self, context):
-        return None
+    def interpret_derivatives_anomaly(self, context) -> None:
+        del context
 
-    def check_dividend_gap(self, context):
-        return None
+    def check_dividend_gap(self, context) -> None:
+        del context
 
 
 def test_wave2_pdh_pdl_sweep_short_and_long() -> None:

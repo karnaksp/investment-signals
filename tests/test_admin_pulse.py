@@ -46,15 +46,17 @@ def test_admin_pulse_includes_volatility_breakouts(monkeypatch) -> None:
             return val.encode("utf-8") if val is not None else None
 
         def zcard(self, key: str) -> int:
+            del key
             return 0
 
-        def zrevrange(self, *args, **kwargs):
+        def zrevrange(self, *_args, **_kwargs):
             return []
 
         def hgetall(self, key: str):
+            del key
             return {}
 
-        def lrange(self, *args, **kwargs):
+        def lrange(self, *_args, **_kwargs):
             return []
 
     app = create_app()

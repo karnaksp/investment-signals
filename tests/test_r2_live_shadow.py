@@ -93,6 +93,7 @@ def test_live_shadow_records_observation_before_maturity_and_outcome_after() -> 
 
     class Source:
         def load(self, *, as_of):
+            del as_of
             return (item,)
 
     class Store:
@@ -101,10 +102,12 @@ def test_live_shadow_records_observation_before_maturity_and_outcome_after() -> 
             self.outcomes = 0
 
         def persist_observation(self, item, *, recorded_at):
+            del item, recorded_at
             self.observations += 1
             return PersistenceDisposition.INSERTED
 
         def persist_outcome(self, item, *, evaluated_at):
+            del item, evaluated_at
             self.outcomes += 1
             return PersistenceDisposition.INSERTED
 

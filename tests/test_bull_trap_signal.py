@@ -268,13 +268,15 @@ def test_signal_detector_builds_5m_bars_from_trades_persists_state_and_delivers_
     assert "bull_trap_short" in DEFAULT_RELEVANT_SIGNAL_TYPES
 
     class _FakeNews:
-        def get_recent_news(self, ticker: str, **kwargs):
+        def get_recent_news(self, ticker: str, **_kwargs):
+            del ticker
             return ()
 
     captured_contexts: list[LlmSignalContext] = []
 
     class _FakeAnalyzer:
         def is_news_relevant(self, ticker: str, signal_type: str, news_title: str) -> bool:
+            del ticker, signal_type, news_title
             return False
 
         def analyze_signal(self, context: LlmSignalContext) -> LlmAnalysisResult:

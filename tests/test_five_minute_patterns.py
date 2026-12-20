@@ -388,13 +388,15 @@ def test_detector_end_to_end_stream_oi_squeeze_state_persist_and_enrichment(
     norm_sig = normalize_signal_turnover(sig, instruments_file)
 
     class _NoNews:
-        def get_recent_news(self, ticker: str, **kwargs):
+        def get_recent_news(self, ticker: str, **_kwargs):
+            del ticker
             return ()
 
     captured: list[LlmSignalContext] = []
 
     class _MockLlm:
         def is_news_relevant(self, ticker: str, signal_type: str, news_title: str) -> bool:
+            del ticker, signal_type, news_title
             return False
 
         def analyze_signal(self, context: LlmSignalContext) -> LlmAnalysisResult:

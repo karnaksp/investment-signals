@@ -97,6 +97,7 @@ def test_snap_ticker_news_ranks_by_relevance_and_cleans_titles(monkeypatch) -> N
             pass
 
         def recent_clusters(self, *, limit: int = 100, min_impact: int = 30):
+            del limit, min_impact
             return (low_recent, high_older)
 
     class _FakeRegime:
@@ -170,6 +171,7 @@ def test_check_ticker_news_ranks_by_relevance_and_cleans_titles(monkeypatch) -> 
             pass
 
         def recent_clusters(self, *, limit: int = 100, min_impact: int = 40):
+            del limit, min_impact
             return (low_recent, high_older)
 
     class _FakeProfile:
@@ -234,6 +236,7 @@ def test_evening_recap_worker_cleans_kommersant_double_titles(monkeypatch) -> No
             pass
 
         def recent_clusters(self, *, limit: int = 30, min_impact: int = 55):
+            del limit, min_impact
             return sample
 
     class _FakePaper:

@@ -120,6 +120,7 @@ class FakeDetector:
     fail_next_detect: bool = False
 
     def detect_batch(self, payload) -> DetectionBatch:
+        del payload
         self.calls += 1
         self.state_value += 1
         self.observed_states.append(self.state_value)
@@ -132,6 +133,7 @@ class FakeDetector:
         )
 
     def replace_state(self, checkpoints) -> None:
+        del checkpoints
         self.restored += 1
         self.state_value = 0
 
@@ -147,11 +149,13 @@ class FakeStore:
         return ()
 
     def find_processed(self, event: BrokerEvent) -> StoredEvent | None:
+        del event
         if self.stored is None:
             return None
         return StoredEvent(self.stored.signals, replayed=True)
 
     def persist_detection_once(self, event, batch) -> StoredEvent:
+        del event
         if self.fail_next_persist:
             self.fail_next_persist = False
             raise RuntimeError("database unavailable")
@@ -253,6 +257,7 @@ def test_detection_failure_restores_durable_state_before_retry() -> None:
 def test_reprocessed_stale_signal_remains_local_without_delivery_target() -> None:
     class StaleDetector(FakeDetector):
         def detect_batch(self, payload) -> DetectionBatch:
+            del payload
             self.calls += 1
             stale = replace(
                 _signal(),
@@ -293,11 +298,12 @@ class FakeQueue:
     failure_reasons: list[str] = field(default_factory=list)
     delivered: int = 0
 
-    def claim(self, **kwargs) -> DeliveryTask | None:
+    def claim(self, **_kwargs) -> DeliveryTask | None:
         task, self.task = self.task, None
         return task
 
-    def mark_delivered(self, task, **kwargs) -> None:
+    def mark_delivered(self, task, **_kwargs) -> None:
+        del task
         self.delivered += 1
 
     def mark_failed(self, task, **kwargs) -> None:
@@ -311,6 +317,7 @@ class FakeSender:
     sent: int = 0
 
     def send(self, task: DeliveryTask) -> None:
+        del task
         self.sent += 1
         if self.failure:
             raise DeliveryFailure(self.failure)
@@ -377,6 +384,7 @@ def test_delivery_failure_moves_to_dead_letter_at_limit() -> None:
 def test_stale_queued_delivery_is_terminally_suppressed_before_sender() -> None:
     class StaleGuard:
         def evaluate(self, task: DeliveryTask) -> DeliveryFreshnessDecision:
+            del task
             return DeliveryFreshnessDecision(
                 allow_external_delivery=False,
                 reason_code="delivery_event_age_exceeded",
@@ -407,6 +415,7 @@ def test_stale_queued_delivery_is_terminally_suppressed_before_sender() -> None:
 def test_admitted_transient_retry_is_not_rejected_as_stale() -> None:
     class StaleGuard:
         def evaluate(self, task: DeliveryTask) -> DeliveryFreshnessDecision:
+            del task
             raise AssertionError("admitted retry must not repeat the freshness gate")
 
     queue = FakeQueue(

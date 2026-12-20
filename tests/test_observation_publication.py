@@ -211,14 +211,16 @@ class _Queue:
     published: int = 0
     failures: list[bool] = field(default_factory=list)
 
-    def claim_many(self, **kwargs):
+    def claim_many(self, **_kwargs):
         task, self.task = self.task, None
         return (task,) if task else ()
 
-    def mark_published(self, task, **kwargs) -> None:
+    def mark_published(self, task, **_kwargs) -> None:
+        del task
         self.published += 1
 
     def mark_failed(self, task, **kwargs) -> None:
+        del task
         self.failures.append(bool(kwargs["dead_letter"]))
 
 
@@ -227,6 +229,7 @@ class _Sink:
     failure: str | None = None
 
     def persist_many(self, observations) -> None:
+        del observations
         if self.failure:
             raise ObservationPublicationFailure(self.failure)
 

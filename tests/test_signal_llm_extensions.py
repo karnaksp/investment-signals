@@ -44,6 +44,7 @@ class MockNewsProvider(NewsProviderPort):
     def get_recent_news(
         self, ticker: str, *, max_age_hours: int = 4, limit: int = 5, payload: dict[str, Any] | None = None
     ) -> tuple[NewsArticle, ...]:
+        del max_age_hours, limit, payload
         if ticker == "SHOCK":
             return (
                 NewsArticle(title="Совет директоров рекомендовал не выплачивать дивиденды", source="Интерфакс", ticker=ticker),
@@ -59,9 +60,11 @@ class MockNewsProvider(NewsProviderPort):
 
 class MockLlmAnalyzer(LlmAnalyzerPort):
     def is_news_relevant(self, ticker: str, signal_type: str, news_title: str) -> bool:
+        del ticker, signal_type
         return "дивиденд" in news_title.lower() or "отчет" in news_title.lower()
 
     def analyze_signal(self, context: Any) -> Any:
+        del context
         from tinvest_signal_engine.domain.signal_llm import LlmAnalysisResult
 
         return LlmAnalysisResult(

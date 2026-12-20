@@ -76,6 +76,7 @@ def test_market_pulse_picks_highest_relevance_clean_headline(monkeypatch) -> Non
             pass
 
         def recent_clusters(self, *, limit: int = 25, min_impact: int = 50):
+            del limit, min_impact
             return (low_tass, high_cbr)
 
     captured: dict[str, object] = {}
@@ -108,6 +109,7 @@ def test_recap_card_diversifies_top2_news_and_skips_idle_paper_leader(monkeypatc
             pass
 
         def recent_clusters(self, *, limit: int = 30, min_impact: int = 55):
+            del limit, min_impact
             return sample
 
     idle_acct = SimpleNamespace(
@@ -177,6 +179,7 @@ def test_admin_radar_diversifies_and_ranks_news_clusters(monkeypatch) -> None:
             pass
 
         def recent_clusters(self, *, limit: int = 60, min_impact: int = 0):
+            del limit, min_impact
             return tuple(sample)
 
         def load_feed_health(self):

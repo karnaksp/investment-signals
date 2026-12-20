@@ -51,15 +51,19 @@ class _FakePipeline:
         return self
 
     def expire(self, k, s):
+        del k, s
         return self
 
     def zremrangebyrank(self, k, s, e):
+        del k, s, e
         return self
 
     def zrem(self, k, *members):
+        del k, members
         return self
 
     def hdel(self, k, *fields):
+        del k, fields
         return self
 
     def execute(self):

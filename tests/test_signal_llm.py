@@ -39,6 +39,7 @@ class MockNewsProvider(NewsProviderPort):
         limit: int = 5,
         payload: dict[str, Any] | None = None,
     ) -> tuple[NewsArticle, ...]:
+        del ticker, max_age_hours, payload
         return self._news[:limit]
 
 
@@ -56,6 +57,7 @@ class MockLlmAnalyzer(LlmAnalyzerPort):
     def is_news_relevant(
         self, ticker: str, signal_type: str, news_title: str
     ) -> bool:
+        del ticker, signal_type
         self.is_news_relevant_calls.append(news_title)
         return news_title in self.relevant_titles
 
@@ -485,6 +487,7 @@ def test_google_news_provider_and_keywords() -> None:
 
     class DummySearchAdapter:
         def search_news(self, query: str, limit: int = 5):
+            del query, limit
             return (
                 InternetNewsItem(
                     title="ЦБ установил курс евро",
