@@ -1097,3 +1097,39 @@ def check_price_alerts_once(rc: Any) -> int:
         client.close()
     return sent
 
+
+KEY_NEWS_ANOMALIES = "news:anomalies:v1"
+
+
+def refresh_news_flow_anomalies_once(rc: Any) -> int:
+    """Detect fresh verified news without price confirmation ('already priced in') and merge into Redis."""
+    from tinvest_signal_engine.domain.news_flow_anomaly import (
+        detect_priced_in_news,
+    )
+
+    prices = _load_json_dict(rc, KEY_MOEX_PRICES)
+    if not prices:
+        return 0
+    clusters = RedisNewsHubStore(rc).recent_clusters(limit=60, min_impact=50, max_age_hours=2.0)
+    priced_in = detect_priced_in_news(clusters, prices)
+    if not priced_in:
+        return 0
+
+    existing_silent: list[dict[str, object]] = []
+    try:
+        raw = rc.get(KEY_NEWS_ANOMALIES)
+        if raw:
+            txt = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+            loaded = json.loads(txt)
+            if isinstance(loaded, list):
+                existing_silent = [x for x in loaded if isinstance(x, dict) and x.get("kind") == "SILENT_MOVE"][:20]
+    except Exception:
+        existing_silent = []
+
+    merged = existing_silent + [a.to_dict() for a in priced_in[:20]]
+    try:
+        rc.set(KEY_NEWS_ANOMALIES, json.dumps(merged[:40], ensure_ascii=False), ex=43_200)
+    except Exception as exc:
+        logger.debug("Failed saving news anomalies: %s", exc)
+    return len(priced_in)
+

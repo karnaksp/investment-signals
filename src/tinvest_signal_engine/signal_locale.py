@@ -324,6 +324,12 @@ def build_telegram_html(
     trader_badge = str(p_meta.get("trader_context_badge_ru") or "").strip()
     if trader_badge:
         lines.append(f"<b>{html.escape(trader_badge)}</b>")
+    news_anom = str(p_meta.get("news_anomaly_badge_ru") or "").strip()
+    if news_anom:
+        lines.append(f"<b>{html.escape(news_anom)}</b>")
+    crowd_badge = str(p_meta.get("crowd_divergence_badge_ru") or "").strip()
+    if crowd_badge:
+        lines.append(f"<b>{html.escape(crowd_badge)}</b>")
     sizing_html = str(p_meta.get("trade_sizing_html") or "").strip()
     if sizing_html:
         lines.append(sizing_html)
@@ -365,6 +371,12 @@ def format_plain_alert_ru(
     trader_badge = str(p_meta.get("trader_context_badge_ru") or "").strip()
     if trader_badge:
         lines.append(trader_badge)
+    news_anom = str(p_meta.get("news_anomaly_badge_ru") or "").strip()
+    if news_anom:
+        lines.append(news_anom)
+    crowd_badge = str(p_meta.get("crowd_divergence_badge_ru") or "").strip()
+    if crowd_badge:
+        lines.append(crowd_badge)
     conf_note = str(p_meta.get("pattern_confidence_ru") or "").strip()
     if conf_note:
         lines.append(conf_note)

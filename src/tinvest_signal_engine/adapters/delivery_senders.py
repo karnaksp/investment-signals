@@ -427,6 +427,71 @@ class ConfiguredDeliverySender:
             )
             if plan is not None:
                 signal.payload["trade_sizing_html"] = format_trade_sizing_html(plan)
+
+            # Pillar 2: Silent Move ("40 feeds quiet") & T-Bank Pulse crowd divergence badges (0 LLM tokens)
+            if rc is not None:
+                try:
+                    from datetime import datetime
+
+                    from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
+                    from tinvest_signal_engine.domain.news_flow_anomaly import (
+                        NewsFlowAnomaly,
+                        evaluate_silent_move_badge,
+                    )
+
+                    recent_news = RedisNewsHubStore(rc).get_recent_news(
+                        signal.ticker,
+                        max_age_hours=6,
+                        limit=1,
+                    )
+                    p_cur = signal.payload or {}
+                    px_chg = p_cur.get("price_change_pct") or p_cur.get("return_pct") or p_cur.get("change_pct")
+                    vol_rat = p_cur.get("volume_ratio")
+                    silent_badge = evaluate_silent_move_badge(
+                        ticker=signal.ticker,
+                        price_change_pct=float(px_chg) if px_chg is not None else None,
+                        volume_ratio=float(vol_rat) if vol_rat is not None else None,
+                        recent_news_count=len(recent_news),
+                        total_feeds=40,
+                    )
+                    if silent_badge:
+                        signal.payload["news_anomaly_badge_ru"] = silent_badge
+                        anom = NewsFlowAnomaly(
+                            kind="SILENT_MOVE",
+                            ticker=signal.ticker.upper().split("_", maxsplit=1)[0],
+                            title_ru=f"Импульс {signal.signal_type} без новостей",
+                            detail_ru=silent_badge,
+                            detected_at=datetime.now(tz=UTC),
+                            move_pct=float(px_chg or 0.0),
+                            news_count=0,
+                        )
+                        raw_list = rc.get("news:anomalies:v1")
+                        existing_anoms: list[dict[str, object]] = []
+                        if raw_list:
+                            txt = raw_list.decode("utf-8") if isinstance(raw_list, (bytes, bytearray)) else str(raw_list)
+                            loaded = _json.loads(txt)
+                            if isinstance(loaded, list):
+                                existing_anoms = loaded
+                        existing_anoms.insert(0, anom.to_dict())
+                        rc.set("news:anomalies:v1", _json.dumps(existing_anoms[:40], ensure_ascii=False), ex=43_200)
+                except Exception as exc:
+                    logger.debug("Silent move badge skipped: %s", exc)
+
+                try:
+                    from tinvest_signal_engine.adapters.tbank_pulse_crowd import (
+                        load_pulse_crowd_from_redis,
+                    )
+                    from tinvest_signal_engine.domain.pulse_crowd import (
+                        format_crowd_signal_badge,
+                    )
+
+                    base_t = signal.ticker.upper().split("_", maxsplit=1)[0]
+                    crowd_map = load_pulse_crowd_from_redis(rc)
+                    crowd_badge = format_crowd_signal_badge(crowd_map.get(base_t))
+                    if crowd_badge:
+                        signal.payload["crowd_divergence_badge_ru"] = crowd_badge
+                except Exception as exc:
+                    logger.debug("Crowd divergence badge skipped: %s", exc)
         except Exception as exc:
             logger.debug("Trader/sizing enrichment skipped: %s", exc)
 
@@ -496,6 +561,7 @@ class ConfiguredDeliverySender:
                         message_id=int(msg_id),
                         opened_at=now_utc,
                         entry_regime=str(p.get("market_regime_bucket") or "UNKNOWN"),
+                        stop_price=plan.stop_price if plan is not None else None,
                     )
                 )
 

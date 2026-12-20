@@ -1369,6 +1369,7 @@ class TelegramAlertSink:
             reply_markup = build_signal_action_keyboard(
                 signal.ticker,
                 str(p.get("direction") or signal.signal_type),
+                include_debrief=True,
             )
             if reply_markup is not None:
                 payload["reply_markup"] = reply_markup

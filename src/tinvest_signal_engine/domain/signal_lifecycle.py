@@ -163,6 +163,8 @@ class SignalFollowupRecord:
     mae_bps: float = 0.0
     post_status: str = "IN_PROGRESS"  # WORKED_OUT | IN_PROGRESS | INVALIDATED
     updated_at: datetime | None = None
+    stop_price: float | None = None
+    atr_stop_hit: bool = False
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -183,6 +185,8 @@ class SignalFollowupRecord:
             "mae_bps": round(self.mae_bps, 2),
             "post_status": self.post_status,
             "updated_at": self.updated_at.isoformat() if self.updated_at is not None else None,
+            "stop_price": self.stop_price,
+            "atr_stop_hit": self.atr_stop_hit,
         }
 
     @classmethod
@@ -191,6 +195,7 @@ class SignalFollowupRecord:
         lp = raw.get("last_price")
         r15 = raw.get("ret_15m_bps")
         r60 = raw.get("ret_1h_bps")
+        sp = raw.get("stop_price")
         return cls(
             signal_id=str(raw["signal_id"]),
             ticker=str(raw["ticker"]),
@@ -209,6 +214,8 @@ class SignalFollowupRecord:
             mae_bps=float(raw.get("mae_bps") or 0.0),  # type: ignore[arg-type]
             post_status=str(raw.get("post_status") or "IN_PROGRESS"),
             updated_at=datetime.fromisoformat(str(upd_raw)) if upd_raw else None,
+            stop_price=float(sp) if sp is not None else None,  # type: ignore[arg-type]
+            atr_stop_hit=bool(raw.get("atr_stop_hit")),
         )
 
 
@@ -240,6 +247,10 @@ def update_followup_telemetry(
     else:
         status = "IN_PROGRESS"
 
+    stop_hit = record.atr_stop_hit
+    if not stop_hit and record.stop_price is not None and record.stop_price > 0:
+        stop_hit = current_price <= record.stop_price if record.direction == "long" else current_price >= record.stop_price
+
     return replace(
         record,
         last_price=current_price,
@@ -249,6 +260,7 @@ def update_followup_telemetry(
         mae_bps=round(mae, 2),
         post_status=status,
         updated_at=now,
+        atr_stop_hit=stop_hit,
     )
 
 
@@ -271,3 +283,42 @@ def format_signal_followup_for_copilot(record: SignalFollowupRecord) -> str:
     if record.ret_1h_bps is not None:
         parts.append(f"Результат +1 час: {record.ret_1h_bps:+.1f} б.п.")
     return " ".join(parts)
+
+
+def format_signal_debrief_html(record: SignalFollowupRecord | None, *, ticker: str = "") -> str:
+    """Format concise MFE/MAE post-flight debrief card for the inline 🎯 Полёт button."""
+    if record is None:
+        t = f" по <b>{html.escape(ticker.upper())}</b>" if ticker else ""
+        return (
+            f"<b>🎯 Разбор полётов{t}</b>\n"
+            "• По этому сигналу телеметрия MFE/MAE пока не накоплена или истёк срок хранения (24ч)."
+        )
+    status_ru = {
+        "WORKED_OUT": "✅ Отработал",
+        "INVALIDATED": "❌ Отменён",
+        "IN_PROGRESS": "⏳ В работе",
+    }.get(record.post_status, record.post_status)
+    dir_ru = "ЛОНГ" if record.direction == "long" else "ШОРТ"
+    mfe_pct = record.mfe_bps / 100.0
+    mae_pct = record.mae_bps / 100.0
+    if record.stop_price is not None and record.stop_price > 0:
+        stop_txt = (
+            f"<code>{record.stop_price:g}</code> — "
+            + ("выбило ❌" if record.atr_stop_hit else "выдержал ✅")
+        )
+    else:
+        stop_txt = "не задан"
+    lines = [
+        f"<b>🎯 Разбор полётов · {html.escape(record.ticker)} ({dir_ru})</b>",
+        f"• <b>Статус:</b> {status_ru}",
+        f"• <b>Вход:</b> <code>{record.entry_price:g}</code>"
+        + (f" → <b>сейчас:</b> <code>{record.last_price:g}</code>" if record.last_price else ""),
+        f"• <b>MFE (макс. профит):</b> <b>{mfe_pct:+.2f}%</b> ({record.mfe_bps:+.0f} б.п.)",
+        f"• <b>MAE (макс. просадка):</b> <b>{mae_pct:+.2f}%</b> ({record.mae_bps:+.0f} б.п.)",
+        f"• <b>ATR-стоп:</b> {stop_txt}",
+    ]
+    if record.ret_15m_bps is not None:
+        lines.append(f"• <b>+15 мин:</b> {record.ret_15m_bps / 100.0:+.2f}% ({record.ret_15m_bps:+.0f} б.п.)")
+    if record.ret_1h_bps is not None:
+        lines.append(f"• <b>+1 час:</b> {record.ret_1h_bps / 100.0:+.2f}% ({record.ret_1h_bps:+.0f} б.п.)")
+    return "\n".join(lines)

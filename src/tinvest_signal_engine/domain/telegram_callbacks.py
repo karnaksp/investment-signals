@@ -23,7 +23,7 @@ def _clip_cb(data: str) -> str:
 
 @dataclass(frozen=True, slots=True)
 class CallbackAction:
-    kind: str  # nav | sig | alert | note | crv | win | news | sec | cmp | spd
+    kind: str  # nav | sig | alert | note | crv | win | news | sec | cmp | spd | quiz
     action: str
     arg1: str = ""
     arg2: str = ""
@@ -38,10 +38,12 @@ def parse_callback_data(raw: str | None) -> CallbackAction | None:
     if head == "nav" and len(parts) == 2:
         return CallbackAction(kind="nav", action=parts[1])
     if head == "sig":
-        if len(parts) == 3 and parts[1] in {"chart", "watch", "ask", "pivot", "atr"}:
+        if len(parts) == 3 and parts[1] in {"chart", "watch", "ask", "pivot", "atr", "debrief"}:
             return CallbackAction(kind="sig", action=parts[1], arg1=_clean_ticker(parts[2]))
         if len(parts) == 4 and parts[1] == "tf" and parts[2] in {"4h", "1d", "3d"}:
             return CallbackAction(kind="sig", action="tf", arg1=parts[2], arg2=_clean_ticker(parts[3]))
+    if head == "quiz" and len(parts) == 4 and parts[1] == "vote" and parts[3] in {"long", "short", "skip"}:
+        return CallbackAction(kind="quiz", action="vote", arg1=parts[2][:24], arg2=parts[3])
     if head == "crv" and len(parts) == 2:
         r = _clean_ticker(parts[1])
         if r:
@@ -169,6 +171,7 @@ def build_signal_action_keyboard(
     direction: str = "",
     *,
     exclude_actions: frozenset[str] = frozenset(),
+    include_debrief: bool = False,
 ) -> dict[str, object] | None:
     """Compact action buttons for a live trading signal or per-ticker tool (no Paper, no duplicates)."""
     del direction
@@ -184,18 +187,31 @@ def build_signal_action_keyboard(
         )
         if key not in exclude_actions
     ]
-    row2 = [
-        b
-        for key, b in (
-            ("pivot", _btn("📐 Пивот", f"sig:pivot:{t}")),
-            ("atr", _btn("🛡 ATR-стоп", f"sig:atr:{t}")),
-        )
-        if key not in exclude_actions
+    row2_items = [
+        ("pivot", _btn("📐 Пивот", f"sig:pivot:{t}")),
+        ("atr", _btn("🛡 ATR-стоп", f"sig:atr:{t}")),
     ]
+    if include_debrief:
+        row2_items.append(("debrief", _btn("🎯 Полёт", f"sig:debrief:{t}")))
+    row2 = [b for key, b in row2_items if key not in exclude_actions]
     rows = [r for r in (row1, row2) if r]
     if not rows:
         return None
     return {"inline_keyboard": rows}
+
+
+def build_quiz_vote_keyboard(quiz_id: str) -> dict[str, object]:
+    """Inline voting buttons for the weekend 'Угадай импульс' quiz."""
+    qid = re.sub(r"[^A-Za-z0-9_-]", "", (quiz_id or ""))[:24]
+    return {
+        "inline_keyboard": [
+            [
+                _btn("🟢 Лонг", f"quiz:vote:{qid}:long"),
+                _btn("🔴 Шорт", f"quiz:vote:{qid}:short"),
+                _btn("⚪ Пропуск", f"quiz:vote:{qid}:skip"),
+            ]
+        ]
+    }
 
 
 def build_curve_roots_keyboard(

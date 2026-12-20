@@ -108,6 +108,8 @@ KEY_CLUSTERS_ZSET = "news:clusters:zset"
 KEY_CLUSTER_HASH = "news:clusters:data"
 KEY_FEED_HEALTH = "news:feeds:health"
 KEY_BREAKING_SENT = "news:breaking:sent"
+KEY_NEWS_SPEED = "news:speed:stats:v1"
+NEWS_SPEED_TTL_SECONDS = 14 * 86_400
 MAX_CLUSTERS = 1200
 CLUSTER_TTL_SECONDS = 86_400  # 24h
 DEFAULT_NEWS_MAX_AGE_HOURS = 72.0
@@ -125,6 +127,9 @@ class RedisNewsHubStore(NewsProviderPort):
     def upsert_cluster(self, cluster: NewsCluster) -> NewsCluster:
         if cluster.category == NewsEventCategory.NOISE:
             return cluster
+        incoming_source = cluster.sources[0] if cluster.sources else ""
+        incoming_pub = cluster.published_at
+        merged_from: NewsCluster | None = None
         raw_existing = self._client.hget(KEY_CLUSTER_HASH, cluster.cluster_id)
         if raw_existing:
             try:
@@ -134,6 +139,7 @@ class RedisNewsHubStore(NewsProviderPort):
                     else str(raw_existing)
                 )
                 existing = NewsCluster.from_dict(json.loads(text))
+                merged_from = existing
                 cluster = merge_news_clusters(existing, cluster)
             except Exception as exc:
                 logger.debug("Failed merging existing news cluster: %s", exc)
@@ -152,8 +158,11 @@ class RedisNewsHubStore(NewsProviderPort):
                     tickers_a=cand.tickers,
                     tickers_b=cluster.tickers,
                 ):
+                    merged_from = cand
                     cluster = merge_news_clusters(cand, cluster)
                     break
+
+        self._record_speed_stat(merged_from, incoming_source, incoming_pub)
 
         score = cluster.published_at.timestamp()
         encoded = json.dumps(cluster.to_dict(), ensure_ascii=False)
@@ -359,6 +368,82 @@ class RedisNewsHubStore(NewsProviderPort):
 
     def save_feed_health(self, status: dict[str, str]) -> None:
         self._client.set(KEY_FEED_HEALTH, json.dumps(status, ensure_ascii=False), ex=3600)
+
+    def _record_speed_stat(
+        self,
+        existing: NewsCluster | None,
+        incoming_source: str,
+        incoming_pub: datetime,
+    ) -> None:
+        """Update per-source speed leaderboard on new cluster or cross-source merge (fail-open)."""
+        if not incoming_source:
+            return
+        try:
+            from tinvest_signal_engine.domain.news_speed import (
+                compute_merge_speed_delta,
+            )
+
+            if existing is None:
+                raw = self._client.hget(KEY_NEWS_SPEED, incoming_source)
+                rec = self._decode_speed_rec(raw)
+                rec["solo_first"] = rec.get("solo_first", 0) + 1
+                self._client.hset(KEY_NEWS_SPEED, incoming_source, json.dumps(rec))
+                self._client.expire(KEY_NEWS_SPEED, NEWS_SPEED_TTL_SECONDS)
+                return
+
+            delta = compute_merge_speed_delta(
+                existing.sources,
+                existing.published_at,
+                incoming_source,
+                incoming_pub,
+            )
+            if delta is None:
+                return
+            winner, loser, lag_sec = delta
+            w_rec = self._decode_speed_rec(self._client.hget(KEY_NEWS_SPEED, winner))
+            l_rec = self._decode_speed_rec(self._client.hget(KEY_NEWS_SPEED, loser))
+            w_rec["wins"] = w_rec.get("wins", 0) + 1
+            l_rec["losses"] = l_rec.get("losses", 0) + 1
+            l_rec["lag_sum_sec"] = round(float(l_rec.get("lag_sum_sec", 0.0)) + lag_sec, 1)
+            l_rec["lag_count"] = l_rec.get("lag_count", 0) + 1
+            pipe = self._client.pipeline()
+            pipe.hset(KEY_NEWS_SPEED, winner, json.dumps(w_rec))
+            pipe.hset(KEY_NEWS_SPEED, loser, json.dumps(l_rec))
+            pipe.expire(KEY_NEWS_SPEED, NEWS_SPEED_TTL_SECONDS)
+            pipe.execute()
+        except Exception as exc:
+            logger.debug("Speed stat update skipped: %s", exc)
+
+    @staticmethod
+    def _decode_speed_rec(raw: Any) -> dict[str, Any]:
+        if not raw:
+            return {"wins": 0, "losses": 0, "solo_first": 0, "lag_sum_sec": 0.0, "lag_count": 0}
+        try:
+            text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+            data = json.loads(text)
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            pass
+        return {"wins": 0, "losses": 0, "solo_first": 0, "lag_sum_sec": 0.0, "lag_count": 0}
+
+    def load_speed_stats(self) -> dict[str, dict[str, float]]:
+        try:
+            raw_map = self._client.hgetall(KEY_NEWS_SPEED) or {}
+        except Exception:
+            return {}
+        out: dict[str, dict[str, float]] = {}
+        for k, v in raw_map.items():
+            name = k.decode("utf-8") if isinstance(k, (bytes, bytearray)) else str(k)
+            rec = self._decode_speed_rec(v)
+            out[name] = {
+                "wins": float(rec.get("wins") or 0),
+                "losses": float(rec.get("losses") or 0),
+                "solo_first": float(rec.get("solo_first") or 0),
+                "lag_sum_sec": float(rec.get("lag_sum_sec") or 0.0),
+                "lag_count": float(rec.get("lag_count") or 0),
+            }
+        return out
 
     def load_feed_health(self) -> dict[str, str]:
         raw = self._client.get(KEY_FEED_HEALTH)
