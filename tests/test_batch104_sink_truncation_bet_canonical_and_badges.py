@@ -2,21 +2,18 @@
 
 from __future__ import annotations
 
-import json
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
-from tinvest_signal_engine.domain.market_games import PredictionRound
 from tinvest_signal_engine.domain.signal_llm import (
     AssetPositionAnalysisResult,
     format_position_analysis_html,
 )
 from tinvest_signal_engine.models import TriggerSignal
-from tinvest_signal_engine.services import shadow_evaluator
 from tinvest_signal_engine.sinks import TelegramAlertSink
 
 _TAG_RE = re.compile(r"<(/?)(b|strong|i|em|u|ins|s|strike|del|code|pre|a|blockquote|tg-spoiler)(?:\s[^>]*)?>", re.IGNORECASE)
@@ -98,67 +95,6 @@ def test_telegram_alert_sink_send_signal_truncates_html_without_fallback() -> No
     assert _tag_stack(sent_text) == []
 
 
-def test_settle_prediction_rounds_canonical_front_month_and_truncates() -> None:
-    expired_at = (datetime.now(tz=UTC) - timedelta(minutes=5)).isoformat()
-    votes = {f"u{i}": (f"TraderLongHandle_{i:04d}_MOEX", "up") for i in range(220)}
-    rd = PredictionRound(
-        round_id="r1",
-        ticker="BR",
-        start_price=64.0,
-        chat_id="999",
-        thread_id=7,
-        created_at=(datetime.now(tz=UTC) - timedelta(minutes=35)).isoformat(),
-        expires_at=expired_at,
-        votes=votes,
-    )
-    prices = {
-        "BMF7_SPBFUT": {"last": 65.2},
-        "BMG7_SPBFUT": {"last": 61.0},
-    }
-
-    class _FakeRedis:
-        def get(self, key: str) -> str | None:
-            if key == shadow_evaluator.KEY_MOEX_PRICES:
-                return json.dumps(prices)
-            return None
-
-    saved_rounds: list[PredictionRound] = []
-    recorded: list[dict[str, object]] = []
-
-    class _FakeStore:
-        def __init__(self, rc: object) -> None:
-            pass
-
-        def load_rounds(self) -> list[PredictionRound]:
-            return [rd]
-
-        def save(self, rounds: list[PredictionRound]) -> None:
-            saved_rounds.extend(rounds)
-
-        def save_rounds(self, rounds: list[PredictionRound]) -> None:
-            saved_rounds.extend(rounds)
-
-        def record_score(self, **kwargs: object) -> None:
-            recorded.append(kwargs)
-
-    client = _CapturingClient()
-    with (
-        patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "tok"}),
-        patch("tinvest_signal_engine.adapters.redis_market_games.RedisMarketGamesStore", _FakeStore),
-        patch("tinvest_signal_engine.adapters.delivery_senders.telegram_http_client", return_value=client),
-    ):
-        settled = shadow_evaluator.settle_prediction_rounds_once(_FakeRedis())
-
-    assert settled == 1
-    assert len(client.calls) == 1
-    sent_text = str(client.calls[0]["json"]["text"])  # type: ignore[index]
-    assert len(sent_text) <= 4096
-    assert _tag_stack(sent_text) == []
-    # Front-month BMF7 (65.2 > 64.0) settled as UP (+1.88%), NOT back-month BMG7 (61.0)
-    assert "65.2" in sent_text
-    assert "+1.88%" in sent_text
-    assert recorded
-    assert all(r["correct"] is True for r in recorded)
 
 
 @pytest.mark.parametrize(

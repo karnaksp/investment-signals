@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import html
 import re
 from datetime import date
 from pathlib import Path
@@ -10,11 +9,6 @@ from pathlib import Path
 import pytest
 
 from tinvest_signal_engine.adapters.channel_performance_card import _format_period_ru
-from tinvest_signal_engine.domain.market_games import (
-    MOEX_QUIZ_BANK,
-    build_quiz_message,
-    get_quiz_question,
-)
 from tinvest_signal_engine.domain.trader_copilot import (
     MarketContextSnapshot,
     TraderCopilotResponse,
@@ -76,23 +70,6 @@ def test_format_trader_response_html_price_currency_and_precision(
         assert forbidden not in rendered.split("\n", 1)[0]
 
 
-def test_quiz_bank_all_entries_escape_html_cleanly() -> None:
-    q48 = get_quiz_question("q48")
-    assert q48 is not None
-    assert "<" in q48.question
-
-    for q in MOEX_QUIZ_BANK:
-        msg_text, _ = build_quiz_message(q)
-        assert "<" not in _strip_allowed_tg_tags(msg_text), f"raw < in build_quiz_message({q.qid})"
-
-        verdict = f"❌ <b>Мимо.</b> Правильный ответ: <b>{html.escape(q.options[q.correct_idx])}</b>"
-        edit_text = (
-            f"<b>🎲 Квиз MOEX</b>\n\n"
-            f"{html.escape(q.question)}\n\n"
-            f"{verdict}\n"
-            f"<i>{html.escape(q.explanation)}</i>"
-        )
-        assert "<" not in _strip_allowed_tg_tags(edit_text), f"raw < in edit_text({q.qid})"
 
 
 def test_copilot_service_escapes_quiz_curve_and_bet_html() -> None:

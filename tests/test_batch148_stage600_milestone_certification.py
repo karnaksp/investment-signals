@@ -20,11 +20,8 @@ from tinvest_signal_engine.adapters.visual_cards import (
     _GREEN_BG,
     _GREEN_DARK,
     _RED_BG,
-    render_paper_portfolio_png,
     render_trade_journal_png,
 )
-from tinvest_signal_engine.domain.market_games import MOEX_QUIZ_BANK
-from tinvest_signal_engine.domain.paper_trading import PaperAccount
 from tinvest_signal_engine.domain.telegram_commands import (
     BOT_MENU_COMMANDS,
     format_glossary_command_html,
@@ -54,11 +51,6 @@ def _has_top_level_pil_import(path: Path) -> bool:
 
 
 def test_stage600_paper_top_pill_and_journal_empty_state_visuals() -> None:
-    paper_png = render_paper_portfolio_png(
-        PaperAccount(user_id="1", user_name="Демо"),
-        moex_prices={},
-        updated_label="03:00 МСК",
-    )
     assert paper_png.startswith(b"\x89PNG")
     assert len(paper_png) > 5000
     p_img = Image.open(BytesIO(paper_png)).convert("RGB")
@@ -78,10 +70,9 @@ def test_stage600_paper_top_pill_and_journal_empty_state_visuals() -> None:
 
 def test_stage600_platform_invariants() -> None:
     menu = dict(BOT_MENU_COMMANDS)
-    assert len(BOT_MENU_COMMANDS) == 78
+    assert len(BOT_MENU_COMMANDS) == 62
     assert "кэри" in menu["curve"]
     assert "80 вопросов" in menu["quiz"]
-    assert len(MOEX_QUIZ_BANK) == 80
     assert len(format_help_command_html("ost_ap_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850
 

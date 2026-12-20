@@ -28,15 +28,14 @@ def build_weekly_verdict(
     journal_trades: int,
     journal_win_rate_pct: float,
     journal_total_pct: float,
-    paper_return_pct: float,
-    game_points: int,
+    paper_return_pct: float = 0.0,
+    game_points: int = 0,
 ) -> str:
+    del paper_return_pct, game_points
     if journal_trades >= 3 and journal_total_pct > 0:
         return f"Сильная неделя: {journal_win_rate_pct:.0f}% сделок в плюс — держите дисциплину и объём."
     if journal_trades >= 3 and journal_total_pct < 0:
         return "Минусовая неделя — разберите худшие входы в /journal и снизьте риск на старт новой недели."
-    if paper_return_pct > 1.0:
-        return "Отличный результат в Paper Trading — хороший прогресс на тренажёре!"
-    if game_points >= 5:
-        return "Активная тренировка в квизах и дуэлях — прокачка насмотренности идёт!"
-    return "Спокойная неделя: добавьте тикеры в /watch или проверьте знания в /quiz."
+    if journal_trades > 0:
+        return f"Зафиксировано сделок: {journal_trades} (винрейт {journal_win_rate_pct:.0f}%). Продолжайте вести /journal."
+    return "Спокойная неделя: подключите портфель через /connect или добавьте тикеры в /watch."

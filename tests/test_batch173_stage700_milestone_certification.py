@@ -17,7 +17,6 @@ from tests.test_batch172_pulse_clamp_nkhp_and_ruff723 import _NEW_3_RULES
 from tinvest_signal_engine.adapters.visual_cards import render_kelly_card_png
 from tinvest_signal_engine.domain.chart_models import resolve_ticker_industry_ru
 from tinvest_signal_engine.domain.kelly_calculator import compute_kelly
-from tinvest_signal_engine.domain.market_games import MOEX_QUIZ_BANK
 from tinvest_signal_engine.domain.news_intelligence import classify_news_item
 from tinvest_signal_engine.domain.personal_digest import AlertDistanceItem
 from tinvest_signal_engine.domain.telegram_commands import (
@@ -66,8 +65,7 @@ def test_stage700_visual_and_domain_upgrades_locked() -> None:
 
 
 def test_stage700_platform_invariants_and_architecture() -> None:
-    assert len(BOT_MENU_COMMANDS) == 78
-    assert len(MOEX_QUIZ_BANK) == 80
+    assert len(BOT_MENU_COMMANDS) == 62
     assert len(format_help_command_html("ost_ap_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850
 

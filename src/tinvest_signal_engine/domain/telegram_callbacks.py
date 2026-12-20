@@ -23,7 +23,7 @@ def _clip_cb(data: str) -> str:
 
 @dataclass(frozen=True, slots=True)
 class CallbackAction:
-    kind: str  # nav | sig | alert | quiz | bet | noop
+    kind: str  # nav | sig | alert | note | crv | win | news | sec | cmp | spd
     action: str
     arg1: str = ""
     arg2: str = ""
@@ -42,8 +42,6 @@ def parse_callback_data(raw: str | None) -> CallbackAction | None:
             return CallbackAction(kind="sig", action=parts[1], arg1=_clean_ticker(parts[2]))
         if len(parts) == 4 and parts[1] == "tf" and parts[2] in {"4h", "1d", "3d"}:
             return CallbackAction(kind="sig", action="tf", arg1=parts[2], arg2=_clean_ticker(parts[3]))
-        if len(parts) == 4 and parts[1] == "paper" and parts[2] in {"long", "short"}:
-            return CallbackAction(kind="sig", action="paper", arg1=parts[2], arg2=_clean_ticker(parts[3]))
     if head == "crv" and len(parts) == 2:
         r = _clean_ticker(parts[1])
         if r:
@@ -71,13 +69,6 @@ def parse_callback_data(raw: str | None) -> CallbackAction | None:
         return CallbackAction(kind="alert", action=parts[1], arg1=parts[2][:24])
     if head == "note" and len(parts) == 3 and parts[1] == "del":
         return CallbackAction(kind="note", action="del", arg1=parts[2][:24])
-    if head == "quiz":
-        if len(parts) == 2 and parts[1] == "new":
-            return CallbackAction(kind="quiz", action="new")
-        if len(parts) == 4 and parts[1] == "ans":
-            return CallbackAction(kind="quiz", action="ans", arg1=parts[2][:16], arg2=parts[3][:4])
-    if head == "bet" and len(parts) == 4 and parts[1] == "vote" and parts[3] in {"up", "down"}:
-        return CallbackAction(kind="bet", action="vote", arg1=parts[2][:24], arg2=parts[3])
     return None
 
 
@@ -86,7 +77,7 @@ def _btn(text: str, callback_data: str) -> dict[str, str]:
 
 
 def build_main_menu_keyboard() -> dict[str, object]:
-    """Page 1 of interactive /menu hub: Market, visuals, and signals."""
+    """Page 1 of interactive /menu hub: Market, contour, and signals (no duplicates/games)."""
     return {
         "inline_keyboard": [
             [
@@ -95,73 +86,55 @@ def build_main_menu_keyboard() -> dict[str, object]:
                 _btn("🗺 Карта", "nav:heatmap"),
             ],
             [
-                _btn("📊 Секторы", "nav:sectors"),
-                _btn("🔥 Лидеры", "nav:leaders"),
-                _btn("🔗 Корр.", "nav:corr"),
+                _btn("🔥 Лидеры", "nav:movers"),
+                _btn("🧭 Ширина", "nav:breadth"),
+                _btn("📐 Уровни", "nav:levels"),
             ],
             [
-                _btn("⚡ Волат.", "nav:vol"),
                 _btn("📡 Сигналы", "nav:signals"),
+                _btn("📘 Каталог", "nav:catalog"),
                 _btn("📈 Стата", "nav:stats"),
             ],
             [
-                _btn("🌙 Итоги", "nav:recap"),
                 _btn("🕒 Сессия", "nav:session"),
-                _btn("📋 Брифинг", "nav:digest"),
+                _btn("📰 Новости", "nav:news"),
+                _btn("📅 Календарь", "nav:calendar"),
             ],
             [
-                _btn("🧭 Ширина", "nav:breadth"),
-                _btn("🎯 Типы", "nav:types"),
-                _btn("🚀 Пробои", "nav:breakouts"),
-            ],
-            [
-                _btn("➡️ Портфель, риск и игры", "nav:menu2"),
+                _btn("➡️ Портфель, контур РФ и сервис", "nav:menu2"),
             ],
         ]
     }
 
 
 def build_secondary_menu_keyboard() -> dict[str, object]:
-    """Page 2 of interactive /menu hub: Portfolio, RU contour, and games."""
+    """Page 2 of interactive /menu hub: T-Invest portfolio, RU contour, and analytics."""
     return {
         "inline_keyboard": [
             [
                 _btn("💼 Портфель", "nav:portfolio"),
+                _btn("🔗 Т-Инвест", "nav:connect"),
                 _btn("★ Избр.", "nav:watch"),
-                _btn("🔔 Алерты", "nav:alert"),
             ],
             [
+                _btn("🔔 Алерты", "nav:alert"),
                 _btn("📒 Дневник", "nav:journal"),
-                _btn("🗓 Неделя", "nav:week"),
+                _btn("📝 Заметки", "nav:note"),
+            ],
+            [
+                _btn("🥇 Металлы", "nav:metals"),
+                _btn("💵 Рубль", "nav:rub"),
+                _btn("⚖️ Базис", "nav:basis"),
+            ],
+            [
+                _btn("📐 Спреды", "nav:spread"),
+                _btn("📈 Кривые", "nav:curve"),
                 _btn("🔀 Расхожд.", "nav:divergence"),
             ],
             [
-                _btn("⚖️ Базис", "nav:basis"),
-                _btn("📐 Спреды", "nav:topspreads"),
-                _btn("🥇 Паритет", "nav:parity"),
-            ],
-            [
-                _btn("⏰ Часы", "nav:hours"),
-                _btn("📝 Заметки", "nav:note"),
-                _btn("📅 События", "nav:events"),
-            ],
-            [
-                _btn("📆 Дни", "nav:weekdays"),
-                _btn("🏆 Тикеры", "nav:toptickers"),
-                _btn("⏳ Экспир.", "nav:exp"),
-            ],
-            [
-                _btn("📈 Кривые", "nav:curve"),
-                _btn("💵 FX РФ", "nav:fx"),
+                _btn("🧪 Shadow", "nav:shadow"),
                 _btn("❤️ Статус", "nav:health"),
-            ],
-            [
-                _btn("🎮 Paper", "nav:paper"),
-                _btn("🧪 Стресс", "nav:stress"),
-                _btn("🎲 Квиз", "quiz:new"),
-            ],
-            [
-                _btn("⬅️ Рынок и графики", "nav:menu"),
+                _btn("⬅️ Рынок", "nav:menu"),
             ],
         ]
     }
@@ -194,32 +167,35 @@ _NON_TRADABLE_TICKERS = frozenset({"SESSIONS", "SESSION", "MARKET", "ALL", "DAIL
 def build_signal_action_keyboard(
     ticker: str,
     direction: str = "",
+    *,
+    exclude_actions: frozenset[str] = frozenset(),
 ) -> dict[str, object] | None:
-    """Single compact row of interactive action buttons attached below a live signal."""
+    """Compact action buttons for a live trading signal or per-ticker tool (no Paper, no duplicates)."""
+    del direction
     t = _clean_ticker(ticker)
     if not t or t in _NON_TRADABLE_TICKERS:
         return None
-    d = (direction or "").lower().strip()
-    is_short = (
-        d in {"short", "down", "sell", "bear", "bearish", "вниз", "sweep_high", "bull_trap"}
-        or d.endswith(("_short", "sweep_high", "bull_trap"))
-    )
-    paper_side = "short" if is_short else "long"
-    paper_label = "🔴 Paper" if is_short else "🟢 Paper"
-    return {
-        "inline_keyboard": [
-            [
-                _btn("📊 График", f"sig:chart:{t}"),
-                _btn("★ Избр.", f"sig:watch:{t}"),
-                _btn("🔍 Разбор", f"sig:ask:{t}"),
-                _btn(paper_label, f"sig:paper:{paper_side}:{t}"),
-            ],
-            [
-                _btn("📐 Пивот", f"sig:pivot:{t}"),
-                _btn("🛡 ATR-стоп", f"sig:atr:{t}"),
-            ],
-        ]
-    }
+    row1 = [
+        b
+        for key, b in (
+            ("chart", _btn("📊 График", f"sig:chart:{t}")),
+            ("ask", _btn("🔍 Разбор", f"sig:ask:{t}")),
+            ("watch", _btn("★ Избр.", f"sig:watch:{t}")),
+        )
+        if key not in exclude_actions
+    ]
+    row2 = [
+        b
+        for key, b in (
+            ("pivot", _btn("📐 Пивот", f"sig:pivot:{t}")),
+            ("atr", _btn("🛡 ATR-стоп", f"sig:atr:{t}")),
+        )
+        if key not in exclude_actions
+    ]
+    rows = [r for r in (row1, row2) if r]
+    if not rows:
+        return None
+    return {"inline_keyboard": rows}
 
 
 def build_curve_roots_keyboard(
@@ -460,11 +436,5 @@ def build_news_tickers_keyboard(
             for t in seen
         ])
     if active:
-        rows.append([_btn("📰 Все новости", "news:all"), _btn("☰ Меню", "nav:menu")])
-    else:
-        rows.append([
-            _btn("🧭 Рынок", "nav:market"),
-            _btn("🫀 Пульс", "nav:pulse"),
-            _btn("☰ Меню", "nav:menu"),
-        ])
-    return {"inline_keyboard": rows}
+        rows.append([_btn("📰 Все новости", "news:all")])
+    return {"inline_keyboard": rows} if rows else None

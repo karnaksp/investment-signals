@@ -296,13 +296,16 @@ def refresh_pattern_confidence_stats(*, days: int = 14) -> dict[str, dict[str, f
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
-                SELECT signal_type, instrument_id, COALESCE(source_event_at, detected_at) AS at, payload_json
-                FROM market_signals
-                WHERE detected_at >= %s
-                  AND payload_json->>'delivery_status' = 'delivered'
-                  AND signal_type NOT LIKE 'market_session_%%'
-                  AND signal_type <> 'daily_futures_position_report'
-                ORDER BY detected_at DESC
+                SELECT ms.signal_type, ms.instrument_id, COALESCE(ms.source_event_at, ms.detected_at) AS at, ms.payload_json
+                FROM market_signals ms
+                JOIN delivery_outbox d
+                  ON d.signal_id = ms.signal_id
+                 AND d.status = 'delivered'
+                WHERE ms.detected_at >= %s
+                  AND ms.signal_type NOT LIKE 'market_session_%%'
+                  AND ms.signal_type <> 'daily_futures_position_report'
+                GROUP BY ms.signal_id, ms.signal_type, ms.instrument_id, ms.source_event_at, ms.detected_at, ms.payload_json
+                ORDER BY ms.detected_at DESC
                 LIMIT 500
                 """,
                 (since,),
@@ -389,7 +392,7 @@ def refresh_pattern_confidence_stats(*, days: int = 14) -> dict[str, dict[str, f
         }
     rc = build_redis_client()
     if rc is not None and stats:
-        rc.set("patterns:stats:14d", json.dumps(stats, ensure_ascii=False), ex=21_600)
+        rc.set("patterns:stats:14d", json.dumps(stats, ensure_ascii=False), ex=129_600)
     logger.info("Refreshed 14d pattern confidence stats: %s types", len(stats))
     return stats
 

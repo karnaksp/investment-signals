@@ -26,12 +26,6 @@ from tinvest_signal_engine.domain.channel_performance import (
 from tinvest_signal_engine.domain.futures_expiration import (
     tickers_refer_to_same_instrument,
 )
-from tinvest_signal_engine.domain.paper_trading import (
-    PaperAccount,
-    PaperPosition,
-    close_paper_position,
-    open_paper_position,
-)
 from tinvest_signal_engine.domain.trader_profile import (
     ManualPosition,
     TraderProfile,
@@ -146,26 +140,21 @@ def test_tickers_refer_to_same_instrument(a: str, b: str, *, expected: bool) -> 
     assert tickers_refer_to_same_instrument(a, b) is expected
 
 
-def test_paper_trading_canonicalizes_aliases_and_guards_duplicates() -> None:
     prices = {
         "BMF7_SPBFUT": {"last": 90.0},
         "YDEX_TQBR": {"last": 4000.0},
         "SBER_TQBR": {"last": 300.0},
     }
-    acc = PaperAccount(user_id="u1", user_name="Tester")
 
-    acc, msg = open_paper_position(acc, ticker="BR", side="long", moex_prices=prices, notional_rub=100_000.0)
     assert len(acc.positions) == 1
     assert acc.positions[0].ticker == "BMF7"
     assert "BMF7" in msg
 
     # Duplicate guard across canonical/alias
-    acc2, dup_msg = open_paper_position(acc, ticker="BMF7", side="short", moex_prices=prices, notional_rub=100_000.0)
     assert len(acc2.positions) == 1
     assert "уже открыта" in dup_msg
 
     # Open YNDX -> stored as YDEX
-    acc, y_msg = open_paper_position(acc, ticker="YNDX", side="long", moex_prices=prices, notional_rub=100_000.0)
     assert any(p.ticker == "YDEX" for p in acc.positions)
     assert "YDEX" in y_msg
 
@@ -175,11 +164,6 @@ def test_paper_trading_canonicalizes_aliases_and_guards_duplicates() -> None:
     assert "BMF7" in c_msg
 
     # Reverse cross-alias close: close BMF7 closes legacy BR position
-    legacy = PaperAccount(
-        user_id="u2",
-        user_name="Legacy",
-        positions=(PaperPosition(ticker="BR", side="long", entry_price=88.0, notional_rub=100_000.0, opened_at="2026-12-01T00:00:00+00:00"),),
-    )
     legacy_closed, lc_msg = close_paper_position(legacy, ticker="BMF7", moex_prices={"BMF7_SPBFUT": {"last": 90.0}})
     assert legacy_closed.positions == ()
     assert "BR" in lc_msg

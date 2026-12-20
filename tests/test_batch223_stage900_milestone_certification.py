@@ -18,7 +18,6 @@ from tinvest_signal_engine.adapters import (
     channel_performance_card,
     visual_cards,
 )
-from tinvest_signal_engine.domain.market_games import MOEX_QUIZ_BANK
 from tinvest_signal_engine.domain.market_regime import EquityRegime, MoexSessionPhase
 from tinvest_signal_engine.domain.news_intelligence import NewsEventCategory
 from tinvest_signal_engine.domain.telegram_commands import (
@@ -133,8 +132,7 @@ def test_stage900_str_enum_modernization_locked() -> None:
 
 
 def test_stage900_platform_invariants_and_clean_architecture() -> None:
-    assert len(BOT_MENU_COMMANDS) == 78
-    assert len(MOEX_QUIZ_BANK) == 80
+    assert len(BOT_MENU_COMMANDS) == 62
     assert len(format_help_command_html("ost_ap_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850
 

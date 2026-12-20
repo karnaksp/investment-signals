@@ -11,7 +11,6 @@ from tinvest_signal_engine.adapters.visual_cards import (
     _fmt_rub_s2,
     render_portfolio_stress_png,
 )
-from tinvest_signal_engine.domain.market_games import MOEX_QUIZ_BANK
 from tinvest_signal_engine.domain.portfolio_stress import (
     StressPositionInput,
     compute_portfolio_stress,
@@ -39,15 +38,6 @@ def test_domain_zero_vchera_references() -> None:
     assert offenders == [], f"Found 'вчера' references in domain/: {offenders}"
 
 
-def test_quiz_bank_80_questions_valid() -> None:
-    assert len(MOEX_QUIZ_BANK) == 80
-    qids = [q.qid for q in MOEX_QUIZ_BANK]
-    assert len(set(qids)) == 80
-    assert qids[-4:] == ["q77", "q78", "q79", "q80"]
-    for q in MOEX_QUIZ_BANK:
-        assert len(q.options) == 4
-        assert 0 <= q.correct_idx < 4
-        assert q.explanation.strip()
 
 
 def test_new_helpers_and_hedged_stress_png_smoke() -> None:

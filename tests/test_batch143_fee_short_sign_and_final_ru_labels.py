@@ -7,14 +7,9 @@ from io import BytesIO
 from PIL import Image
 
 from tinvest_signal_engine.adapters.visual_cards import render_fee_breakdown_png
-from tinvest_signal_engine.domain.market_games import MOEX_QUIZ_BANK
 from tinvest_signal_engine.domain.moex_fee_calculator import (
     compute_moex_fee_breakdown,
     format_fee_breakdown_html,
-)
-from tinvest_signal_engine.domain.paper_trading import (
-    PaperAccount,
-    format_paper_portfolio_html,
 )
 from tinvest_signal_engine.domain.telegram_commands import (
     BOT_MENU_COMMANDS,
@@ -96,7 +91,6 @@ def test_telegram_menu_and_shadow_and_paper_ru_labels() -> None:
     menu = dict(BOT_MENU_COMMANDS)
     assert "кэри" in menu["curve"]
     assert "carry" not in menu["curve"].lower()
-    assert f"{len(MOEX_QUIZ_BANK)} вопросов" in menu["quiz"]
     assert "80 вопросов" in menu["quiz"]
 
     shadow_html = format_shadow_command_html(
@@ -115,14 +109,6 @@ def test_telegram_menu_and_shadow_and_paper_ru_labels() -> None:
     assert "win=" not in shadow_html
     assert "avg=" not in shadow_html
 
-    acct = PaperAccount(
-        user_id="42",
-        user_name="Тест",
-        cash_rub=1_015_000.0,
-        realized_pnl_rub=15_000.0,
-        trades_closed=3,
-        wins=2,
-    )
     paper_html = format_paper_portfolio_html(acct, moex_prices={})
     assert "(в плюс: 2)" in paper_html
     assert "(win " not in paper_html

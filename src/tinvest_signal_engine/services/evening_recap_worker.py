@@ -11,14 +11,12 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
-from tinvest_signal_engine.adapters.redis_paper_trading import RedisPaperTradingStore
 from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
 from tinvest_signal_engine.adapters.visual_cards import render_moex_heatmap_png
 from tinvest_signal_engine.config import load_secret
 from tinvest_signal_engine.domain.chart_models import build_sector_heatmap
 from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
 from tinvest_signal_engine.domain.market_regime import is_moex_holiday
-from tinvest_signal_engine.domain.paper_trading import STARTING_CASH_RUB
 from tinvest_signal_engine.services.market_pulse import build_redis_client
 
 logger = logging.getLogger(__name__)
@@ -161,9 +159,7 @@ def build_evening_recap_payload(
         lines.append("\n<b>Главное за день:</b>")
         lines.extend(f"• {html.escape(title[:110])}" for title in news_titles[:2])
 
-    if paper_leader:
-        lines.append(f"\n🎮 Лидер Paper: {html.escape(paper_leader)}")
-
+    del paper_leader
     caption = _join_html_lines_within_limit(lines, limit=1024)
     return png, caption
 
@@ -181,7 +177,6 @@ def run_evening_recap(
     prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
     levels = _load_dict(rc, "market:moex:levels") if rc is not None else {}
     news_titles: list[str] = []
-    paper_leader = ""
     if rc is not None:
         from tinvest_signal_engine.domain.news_intelligence import clean_news_headline
         from tinvest_signal_engine.domain.telegram_commands import rank_diverse_news
@@ -194,13 +189,6 @@ def run_evening_recap(
             max_per_category=1,
         )
         news_titles = [clean_news_headline(str(getattr(c, "title", ""))) for c in diverse_clusters[:2]]
-        accs = RedisPaperTradingStore(rc).load_all()
-        if accs and prices:
-            best = max(accs.values(), key=lambda a: a.equity_rub(prices))
-            if best.trades_closed > 0 or best.positions:
-                eq = best.equity_rub(prices)
-                pct = ((eq - STARTING_CASH_RUB) / STARTING_CASH_RUB) * 100.0
-                paper_leader = f"{best.user_name} ({_fmt_pct_2(pct)})"
 
     delivered = _fetch_today_signal_count()
     png, caption = build_evening_recap_payload(
@@ -208,7 +196,6 @@ def run_evening_recap(
         levels=levels,
         news_titles=news_titles,
         delivered_today=delivered,
-        paper_leader=paper_leader,
     )
     if not send:
         return caption

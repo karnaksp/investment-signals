@@ -25,7 +25,6 @@ from tinvest_signal_engine.domain.chart_models import (
     SectorHeatmapData,
     SectorPerformanceData,
 )
-from tinvest_signal_engine.domain.market_games import MOEX_QUIZ_BANK
 from tinvest_signal_engine.domain.news_intelligence import clean_news_headline
 from tinvest_signal_engine.domain.telegram_commands import (
     BOT_MENU_COMMANDS,
@@ -113,8 +112,7 @@ def test_stage850_visual_and_headline_upgrades_locked() -> None:
 
 def test_stage850_platform_invariants_and_clean_architecture() -> None:
     """Verify Telegram limits, font caches, lazy PIL, builder count & Clean Architecture gate."""
-    assert len(BOT_MENU_COMMANDS) == 78
-    assert len(MOEX_QUIZ_BANK) == 80
+    assert len(BOT_MENU_COMMANDS) == 62
     assert len(format_help_command_html("ost_ap_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850
 

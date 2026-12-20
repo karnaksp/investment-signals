@@ -41,6 +41,8 @@ from .futures_orchestration_defs import (
     premarket_briefing_job,
     premarket_briefing_schedule,
     refresh_liquid_futures_universe_job,
+    refresh_pattern_stats_job,
+    refresh_pattern_stats_schedule,
     ruble_daily_positions_job,
     ruble_daily_positions_schedule,
     shadow_promotion_audit_job,
@@ -224,6 +226,7 @@ defs = Definitions(
         post_open_check_job,
         pre_us_check_job,
         shadow_promotion_audit_job,
+        refresh_pattern_stats_job,
         stack_health_watchdog_job,
     ],
     schedules=[
@@ -241,6 +244,7 @@ defs = Definitions(
         post_open_check_schedule,
         pre_us_check_schedule,
         shadow_promotion_audit_schedule,
+        refresh_pattern_stats_schedule,
         stack_health_watchdog_schedule,
     ],
 )

@@ -10,7 +10,6 @@ from PIL import Image
 from tinvest_signal_engine.adapters.visual_cards import (
     render_futures_curves_overview_png,
     render_personal_digest_png,
-    render_rating_leaderboard_png,
 )
 
 
@@ -57,28 +56,6 @@ def _count_non_white_pixels(
     return count
 
 
-def test_rating_leaderboard_empty_and_zero_points_render_cleanly() -> None:
-    """Empty /rating stays neutral everywhere and zero-point row suppresses colored stub bar."""
-    empty_img = _open_rgba(render_rating_leaderboard_png({}, updated_label="обновл."))
-    assert empty_img.width == 1080
-    assert _count_non_white_pixels(empty_img, 200, 165, 880, 220) > 120
-    assert _count_bright_accent_pixels(empty_img, 0, 0, empty_img.width, empty_img.height) == 0
-
-    zero_scores = {
-        "u1": {
-            "name": "ИгрокБезОчковСОченьДлиннымИменемДляПроверкиКлэмпа",
-            "points": 0,
-            "quiz_ok": 0,
-            "quiz_total": 1,
-            "bet_ok": 0,
-            "bet_total": 0,
-            "streak": 0,
-        }
-    }
-    zero_img = _open_rgba(render_rating_leaderboard_png(zero_scores, updated_label="05:12 МСК"))
-    assert zero_img.width == 1080
-    # Score track for row 1 (y ~ 155..171, x = 530..850) must have no colored stub bar when pts == 0.
-    assert _count_bright_accent_pixels(zero_img, 530, 150, 850, 180) == 0
 
 
 def test_futures_curves_overview_empty_and_near_zero_carry_render_cleanly() -> None:
@@ -144,59 +121,3 @@ def test_personal_digest_empty_and_unbroken_headline_render_cleanly() -> None:
     assert _count_bright_accent_pixels(long_img, 400, 328, 503, 358) == 0
 
 
-def test_rating_curves_digest_populated_and_long_badges_render_cleanly() -> None:
-    """Populated /rating, /curve overview, and /digest render cleanly with long badges."""
-    long_badge = "Выходной день · последний срез 2026-12-20 05:12 MSK"
-
-    scores = {
-        f"u{i}": {
-            "name": f"Трейдер #{i} с длинным именем",
-            "points": 100 - i * 15,
-            "quiz_ok": 4,
-            "quiz_total": 5,
-            "bet_ok": 2,
-            "bet_total": 3,
-            "streak": max(0, 3 - i),
-        }
-        for i in range(1, 6)
-    }
-    assert _open_rgba(render_rating_leaderboard_png(scores, updated_label=long_badge)).width == 1080
-
-    curves = [
-        SimpleNamespace(
-            root=root,
-            title_ru=f"Срочная кривая {root} — длинное название инструмента",
-            points=(SimpleNamespace(contract=f"{root}H7"), SimpleNamespace(contract=f"{root}U7")),
-            structure_label_ru=st,
-            implied_annual_carry_pct=carry,
-            total_curve_pct=spread,
-        )
-        for root, st, carry, spread in (
-            ("SI", "Контанго", 18.4, 9.2),
-            ("GD", "Бэквордация", -6.5, -3.1),
-            ("NG", "Флэт", 0.02, 0.01),
-            ("MX", "Контанго", 14.0, 7.0),
-        )
-    ]
-    assert _open_rgba(render_futures_curves_overview_png(curves, updated_label=long_badge)).width == 1080
-
-    digest_data = SimpleNamespace(
-        clock_str=long_badge,
-        session_phase_ru="Вечерняя сессия",
-        next_event_line="Открытие утренней сессии в 06:50 МСК",
-        pulse_score=66,
-        pulse_mood="Умеренный позитив",
-        breadth_line="62% в плюсе · 38% в минусе",
-        positions_summary=("SBER long 270.0 (+2.45%)", "LKOH short 6800 (-1.10%)"),
-        watch_movers=("PLZL 14500 (+3.12%)", "VTBR 85.2 (+0.00%)"),
-        nearest_alerts=(
-            SimpleNamespace(ticker="SBER", condition_label="> 280.0", triggered=False, distance_pct=0.75),
-            SimpleNamespace(ticker="GAZP", condition_label="< 125.0", triggered=True, distance_pct=0.0),
-        ),
-        top_news=(
-            ("POSITIVE", "Сбер отчитался о росте чистой прибыли по РСБУ за ноябрь"),
-            ("NEGATIVE", "Цены на нефть Brent скорректировались на фоне запасов"),
-        ),
-        anti_tilt_warning="Контролируйте суммарный риск портфеля перед статистикой",
-    )
-    assert _open_rgba(render_personal_digest_png(digest_data, updated_label=long_badge)).size == (1080, 840)

@@ -135,7 +135,6 @@ def test_recap_card_diversifies_top2_news_and_skips_idle_paper_leader(monkeypatc
     monkeypatch.setattr(vcs, "build_redis_client", object)
     monkeypatch.setattr(vcs, "_load_dict", lambda _rc, _k: {"SBER_TQBR": {"last": 270.0}})
     monkeypatch.setattr(vcs, "RedisNewsHubStore", _FakeHub)
-    monkeypatch.setattr("tinvest_signal_engine.adapters.redis_paper_trading.RedisPaperTradingStore", _FakePaper)
     monkeypatch.setattr("tinvest_signal_engine.services.evening_recap_worker._fetch_today_signal_count", lambda: 5)
     monkeypatch.setattr("tinvest_signal_engine.services.evening_recap_worker.build_evening_recap_payload", _fake_payload)
 

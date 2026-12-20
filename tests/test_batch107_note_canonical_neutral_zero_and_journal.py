@@ -14,12 +14,10 @@ from tinvest_signal_engine.adapters.visual_cards import (
     _RED_DARK,
     _sign_fg,
     _sign_pill,
-    render_paper_portfolio_png,
     render_portfolio_stress_png,
     render_ticker_snapshot_png,
     render_trade_journal_png,
 )
-from tinvest_signal_engine.domain.paper_trading import PaperAccount
 from tinvest_signal_engine.domain.trade_journal import (
     ClosedTrade,
     detect_anti_tilt_warning,
@@ -81,8 +79,6 @@ def test_neutral_zero_cards_render_cleanly() -> None:
     ]
     assert render_trade_journal_png(trades, days=30, updated_label="23:55 МСК").startswith(_PNG_MAGIC)
 
-    acc = PaperAccount(user_id="u1", user_name="Trader")
-    assert render_paper_portfolio_png(acc, moex_prices={}, all_accounts={"u1": acc}, updated_label="23:55 МСК").startswith(_PNG_MAGIC)
 
     stress_res = SimpleNamespace(
         total_notional_rub=100_000.0,

@@ -38,7 +38,6 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_news_board_png,
     render_notes_board_png,
     render_pairs_card_png,
-    render_paper_portfolio_png,
     render_parity_chart_png,
     render_personal_digest_png,
     render_pivot_levels_png,
@@ -46,7 +45,6 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_portfolio_stress_png,
     render_position_size_png,
     render_pretrade_checklist_png,
-    render_rating_leaderboard_png,
     render_recent_signals_png,
     render_rr_card_png,
     render_ru_tax_png,
@@ -994,7 +992,7 @@ def test_render_avg_entry_png_and_builder() -> None:
     c_png, c_cap, c_kb = card
     assert c_png.startswith(PNG_MAGIC)
     assert "Средняя входа" in c_cap
-    assert c_kb is not None
+    assert c_kb is None
     assert build_avg_entry_card([(270.0, 100.0)]) is None
 
 
@@ -1121,38 +1119,6 @@ def test_render_trade_journal_png() -> None:
     assert len(png_loss) > 8_000
 
 
-def test_render_paper_portfolio_png() -> None:
-    from tinvest_signal_engine.domain.paper_trading import PaperAccount, PaperPosition
-
-    prices = {
-        "SBER_TQBR": {"last": 276.5},
-        "GAZP_TQBR": {"last": 128.0},
-        "YDEX_TQBR": {"last": 3950.0},
-    }
-    acc = PaperAccount(
-        user_id="u1",
-        user_name="Дмитрий",
-        cash_rub=550_000.0,
-        realized_pnl_rub=14_200.0,
-        trades_closed=5,
-        wins=4,
-        positions=(
-            PaperPosition("SBER", "long", 270.0, 200_000.0, ""),
-            PaperPosition("GAZP", "short", 131.0, 150_000.0, ""),
-            PaperPosition("YDEX", "long", 4000.0, 100_000.0, ""),
-        ),
-    )
-    peer = PaperAccount(user_id="u2", user_name="Алексей", cash_rub=1_024_000.0, realized_pnl_rub=24_000.0, trades_closed=3, wins=2)
-    png = render_paper_portfolio_png(acc, moex_prices=prices, all_accounts={"u1": acc, "u2": peer}, updated_label="17:35 МСК")
-    assert png.startswith(PNG_MAGIC)
-    assert len(png) > 8_000
-
-    empty_acc = PaperAccount(user_id="u3", user_name="Новый")
-    png_empty = render_paper_portfolio_png(empty_acc, moex_prices=prices, updated_label="17:35 МСК")
-    assert png_empty.startswith(PNG_MAGIC)
-    assert len(png_empty) > 8_000
-
-
 def test_render_watchlist_board_png() -> None:
     prices = {
         "SBER_TQBR": {"last": 276.5, "change_pct": 1.85, "change_5m_pct": 0.25},
@@ -1275,19 +1241,6 @@ def test_render_market_compass_png() -> None:
         fx_contour_regime=FxContourRegime.FX_NEUTRAL,
     )
     assert render_market_compass_png(minimal, updated_label="17:45 МСК").startswith(PNG_MAGIC)
-
-
-def test_render_rating_leaderboard_png() -> None:
-    scores = {
-        "u1": {"name": "Дмитрий", "points": 145, "quiz_ok": 12, "quiz_total": 14, "bet_ok": 5, "bet_total": 6, "streak": 4},
-        "u2": {"name": "Алексей", "points": 110, "quiz_ok": 9, "quiz_total": 12, "bet_ok": 4, "bet_total": 6, "streak": 2},
-        "u3": {"name": "Мария", "points": 82, "quiz_ok": 7, "quiz_total": 10, "bet_ok": 2, "bet_total": 4, "streak": 1},
-        "u4": {"name": "Игорь", "points": 45, "quiz_ok": 4, "quiz_total": 8, "bet_ok": 1, "bet_total": 3, "streak": 0},
-    }
-    png = render_rating_leaderboard_png(scores, updated_label="17:45 МСК")
-    assert png.startswith(PNG_MAGIC)
-    assert len(png) > 8_000
-    assert render_rating_leaderboard_png({}, updated_label="17:45 МСК").startswith(PNG_MAGIC)
 
 
 def test_render_futures_curves_overview_png() -> None:
@@ -1555,12 +1508,11 @@ def test_stage192_premarket_overnight_news_ranking(monkeypatch) -> None:
     assert arts[0].title.startswith("Банк России")
 
 
-def test_stage195_196_full_equity_coverage_6sec_kb_and_76_quiz() -> None:
+def test_stage195_196_full_equity_coverage_6sec_kb() -> None:
     from tinvest_signal_engine.domain.chart_models import (
         SECTOR_MAP,
         resolve_ticker_name_ru,
     )
-    from tinvest_signal_engine.domain.market_games import MOEX_QUIZ_BANK
     from tinvest_signal_engine.domain.telegram_callbacks import (
         build_heatmap_sector_keyboard,
     )
@@ -1573,15 +1525,6 @@ def test_stage195_196_full_equity_coverage_6sec_kb_and_76_quiz() -> None:
     kb = build_heatmap_sector_keyboard()
     cbs = [b["callback_data"] for row in kb["inline_keyboard"] for b in row]
     assert cbs == ["sec:fin", "sec:oil", "sec:met", "sec:it", "sec:ind", "sec:fut"]
-
-    assert len(MOEX_QUIZ_BANK) == 80
-    qids = [q.qid for q in MOEX_QUIZ_BANK]
-    assert len(set(qids)) == 80
-    for q in MOEX_QUIZ_BANK:
-        assert len(q.options) == 4
-        assert 0 <= q.correct_idx <= 3
-        assert q.question.strip()
-        assert q.explanation.strip()
 
 
 def test_stage204_spread_and_top_spreads_overflow_and_extreme_z() -> None:
@@ -1747,29 +1690,6 @@ def test_stage223_atr_and_dividend_ruble_decimals() -> None:
     div_png = render_dividend_card_png(div, updated_label="19:57 МСК")
     assert div_png.startswith(PNG_MAGIC)
     assert len(div_png) > 5000
-
-
-def test_stage227_228_whatif_uses_shared_channel_perf_observations(monkeypatch) -> None:
-    from datetime import datetime
-
-    from tinvest_signal_engine.domain.channel_performance import (
-        SignalOutcomeObservation,
-    )
-    from tinvest_signal_engine.services import visual_card_service as vcs
-
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
-    fake_obs = [
-        SignalOutcomeObservation(f"s{i}", "SBER", "SBER_TQBR", "price_jump", "long", now, 270.0, 0.8 if i % 4 else -0.2, 300)
-        for i in range(16)
-    ]
-    monkeypatch.setattr(vcs, "_load_channel_perf_observations", lambda **_kwargs: fake_obs)
-    res = vcs.build_whatif_card(amount_rub=300_000.0, days=14)
-    assert res is not None
-    png, cap, kb = res
-    assert png.startswith(PNG_MAGIC)
-    assert len(png) > 5000
-    assert "16 сигналов" in cap
-    assert kb is not None
 
 
 def test_stage231_obs_swr_cache_behavior(monkeypatch) -> None:

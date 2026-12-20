@@ -49,7 +49,6 @@ def test_signal_action_keyboard_short_directions(direction: str) -> None:
     paper_btns = [b for b in buttons if "Paper" in b["text"]]
     assert len(paper_btns) == 1
     assert paper_btns[0]["text"] == "🔴 Paper"
-    assert paper_btns[0]["callback_data"] == "sig:paper:short:SBER"
 
 
 @pytest.mark.parametrize("direction", ["sweep_low", "bear_trap", "bullish", "confirmed_impulse_long", "long"])
@@ -60,7 +59,6 @@ def test_signal_action_keyboard_long_directions(direction: str) -> None:
     paper_btns = [b for b in buttons if "Paper" in b["text"]]
     assert len(paper_btns) == 1
     assert paper_btns[0]["text"] == "🟢 Paper"
-    assert paper_btns[0]["callback_data"] == "sig:paper:long:SBER"
 
 
 def test_all_keyboard_builders_stay_within_64_utf8_bytes() -> None:

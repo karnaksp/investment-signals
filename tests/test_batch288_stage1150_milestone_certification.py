@@ -31,7 +31,6 @@ from tinvest_signal_engine.domain.compound_calculator import compute_compound_gr
 from tinvest_signal_engine.domain.dividend_calculator import compute_dividend_math
 from tinvest_signal_engine.domain.kelly_calculator import compute_kelly
 from tinvest_signal_engine.domain.margin_calculator import compute_margin_carry
-from tinvest_signal_engine.domain.market_games import MOEX_QUIZ_BANK
 from tinvest_signal_engine.domain.moex_fee_calculator import compute_moex_fee_breakdown
 from tinvest_signal_engine.domain.pivot_levels import compute_pivot_levels
 from tinvest_signal_engine.domain.risk_calculator import compute_position_size
@@ -90,10 +89,9 @@ def test_stage1150_era1100_to_1150_calculators_and_visual_helpers_lock() -> None
     assert _margin_carry_bar_frac(500.0, 50_000.0) > 0.09
 
     # UX budgets & clipped abbreviation hygiene.
-    assert len(BOT_MENU_COMMANDS) == 78
+    assert len(BOT_MENU_COMMANDS) == 62
     assert len(format_help_command_html("invest_signals_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850
-    assert len(MOEX_QUIZ_BANK) == 80
     src = inspect.getsource(visual_cards)
     assert " движ." not in src
     assert " сд." not in src

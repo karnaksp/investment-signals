@@ -2471,14 +2471,8 @@ def create_app() -> FastAPI:
             RedisNewsHubStore,
         )
         from tinvest_signal_engine.adapters.redis_llm_budget import RedisLlmBudgetStore
-        from tinvest_signal_engine.adapters.redis_market_games import (
-            RedisMarketGamesStore,
-        )
         from tinvest_signal_engine.adapters.redis_market_regime import (
             RedisMarketRegimeStore,
-        )
-        from tinvest_signal_engine.adapters.redis_paper_trading import (
-            RedisPaperTradingStore,
         )
         from tinvest_signal_engine.adapters.redis_price_alerts import (
             RedisPriceAlertStore,
@@ -2555,8 +2549,6 @@ def create_app() -> FastAPI:
         profile = RedisTraderProfileStore(rc).load()
         alerts = RedisPriceAlertStore(rc).load()
         journal = RedisTradeJournalStore(rc).load()
-        paper_accs = RedisPaperTradingStore(rc).load_all()
-        gstore = RedisMarketGamesStore(rc)
         shadow_raw = rc.get("shadow:audit:latest")
         shadow_candidates = 0
         if shadow_raw:
@@ -2583,8 +2575,6 @@ def create_app() -> FastAPI:
             "open_positions": len(profile.positions),
             "watchlist_count": len(profile.watchlist),
             "journal_trades": len(journal),
-            "paper_accounts": len(paper_accs),
-            "active_bet_rounds": len(gstore.load_rounds()),
             "shadow_candidates": shadow_candidates,
             "volatility_breakouts_up": len(vscan.breakouts_up),
             "volatility_breakouts_down": len(vscan.breakouts_down),

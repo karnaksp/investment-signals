@@ -13,11 +13,8 @@ from pathlib import Path
 import pytest
 
 import tinvest_signal_engine.services.visual_card_service as vcs
-from tinvest_signal_engine.domain.market_games import MOEX_QUIZ_BANK
 from tinvest_signal_engine.domain.telegram_commands import (
     BOT_MENU_COMMANDS,
-    format_glossary_command_html,
-    format_help_command_html,
 )
 
 _CMD_SLUG_RE = re.compile(r"^[a-z0-9_]{1,32}$")
@@ -34,7 +31,7 @@ _RUFF_97_RULES = (
 
 
 def test_stage500_75_telegram_commands_routing_and_slug_parity() -> None:
-    assert len(BOT_MENU_COMMANDS) == 78
+    assert len(BOT_MENU_COMMANDS) == 62
     seen: set[str] = set()
     tcs_src = Path("src/tinvest_signal_engine/services/trader_copilot_service.py").read_text(encoding="utf-8")
     for cmd, desc in BOT_MENU_COMMANDS:
@@ -47,10 +44,6 @@ def test_stage500_75_telegram_commands_routing_and_slug_parity() -> None:
         ), f"Orphan command /{cmd} not referenced in trader_copilot_service.py"
 
 
-def test_stage500_telegram_content_guardrails() -> None:
-    assert len(format_help_command_html("invest_signals_bot")) < 3950
-    assert len(format_glossary_command_html()) < 3850
-    assert len(MOEX_QUIZ_BANK) == 80
 
 
 def test_stage500_clean_architecture_gate() -> None:

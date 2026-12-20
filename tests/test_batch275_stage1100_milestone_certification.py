@@ -23,7 +23,6 @@ from tinvest_signal_engine.adapters.visual_cards import (
     _format_checklist_verdict_counts,
     _pivot_zone_pill_style,
 )
-from tinvest_signal_engine.domain.market_games import MOEX_QUIZ_BANK
 from tinvest_signal_engine.domain.moex_schedule import compute_moex_session_clock
 from tinvest_signal_engine.domain.pretrade_checklist import evaluate_pretrade_checklist
 from tinvest_signal_engine.domain.telegram_commands import (
@@ -165,10 +164,9 @@ def test_stage1100_master_ruff_security_architecture_locks() -> None:
 
 
 def test_stage1100_platform_and_era1050_to_1100_product_invariants() -> None:
-    assert len(BOT_MENU_COMMANDS) == 78
+    assert len(BOT_MENU_COMMANDS) == 62
     assert len(format_help_command_html("invest_signals_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850
-    assert len(MOEX_QUIZ_BANK) == 80
 
     adapters_dir = _ROOT / "src" / "tinvest_signal_engine" / "adapters"
     for filename in (

@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-import json
-from datetime import UTC, date, datetime, timedelta
-from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from datetime import date
 
 from tinvest_signal_engine.domain.moex_analytics_views import (
     compute_basis_rows,
     format_basis_command_html,
     format_pairs_command_html,
 )
-from tinvest_signal_engine.services import shadow_evaluator as se
 from tinvest_signal_engine.services.visual_card_service import _find_moex_entry
 
 
@@ -74,76 +70,3 @@ def test_find_moex_entry_delegates_to_lookup_moex_record() -> None:
     assert _find_moex_entry(mapping, "GOLD")[0] == "GDH7"
     assert _find_moex_entry(mapping, "NG")[0] == "NGZ6"
 
-
-def test_settle_prediction_rounds_escapes_html_zero_safe_and_drops_stale_zombies() -> None:
-    now = datetime.now(tz=UTC)
-    rd_active_ok = SimpleNamespace(
-        ticker="SBER",
-        start_price=300.0,
-        expires_at=(now - timedelta(minutes=5)).isoformat(),
-        chat_id="123",
-        thread_id=None,
-        votes={"u1": ("<Trader&1>", "up")},
-    )
-    rd_zombie = SimpleNamespace(
-        ticker="DEAD",
-        start_price=10.0,
-        expires_at=(now - timedelta(hours=30)).isoformat(),
-        chat_id="123",
-        thread_id=None,
-        votes={},
-    )
-    rd_recent_unpriceable = SimpleNamespace(
-        ticker="MISSING",
-        start_price=10.0,
-        expires_at=(now - timedelta(hours=2)).isoformat(),
-        chat_id="123",
-        thread_id=None,
-        votes={},
-    )
-
-    saved_rounds: list = []
-    sent_payloads: list[dict] = []
-
-    class _FakeGamesStore:
-        def __init__(self, _rc) -> None:
-            pass
-
-        def load_rounds(self):
-            return [rd_active_ok, rd_zombie, rd_recent_unpriceable]
-
-        def record_score(self, **_kwargs) -> None:
-            pass
-
-        def save_rounds(self, rounds) -> None:
-            saved_rounds.extend(rounds)
-
-    class _FakeClient:
-        def post(self, _url, json=None):
-            sent_payloads.append(json)
-            return MagicMock(status_code=200)
-
-        def close(self) -> None:
-            pass
-
-    class _FakeRedis:
-        def get(self, key: str):
-            if key == se.KEY_MOEX_PRICES:
-                return json.dumps({"SBER_TQBR": {"last": 299.997}}).encode()
-            return None
-
-    with (
-        patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "tok"}),
-        patch("tinvest_signal_engine.adapters.redis_market_games.RedisMarketGamesStore", _FakeGamesStore),
-        patch("tinvest_signal_engine.adapters.delivery_senders.telegram_http_client", return_value=_FakeClient()),
-    ):
-        settled = se.settle_prediction_rounds_once(_FakeRedis())
-
-    assert settled == 1
-    assert len(sent_payloads) == 1
-    txt = sent_payloads[0]["text"]
-    assert "&lt;Trader&amp;1&gt;" in txt
-    assert "-0.00%" not in txt
-    assert "0.00%" in txt
-    # Zombie (>24h unpriceable) dropped; recent (<24h unpriceable) retained
-    assert [r.ticker for r in saved_rounds] == ["MISSING"]

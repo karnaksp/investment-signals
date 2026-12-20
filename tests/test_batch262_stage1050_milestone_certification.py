@@ -19,7 +19,6 @@ from tinvest_signal_engine.adapters import (
     visual_cards,
 )
 from tinvest_signal_engine.domain.chart_models import build_breadth_summary_data
-from tinvest_signal_engine.domain.market_games import MOEX_QUIZ_BANK
 from tinvest_signal_engine.domain.telegram_commands import (
     BOT_MENU_COMMANDS,
     format_glossary_command_html,
@@ -221,7 +220,6 @@ def test_stage1050_platform_invariants_and_architecture_locked() -> None:
         )
     ]
     assert len(zero_arg_builders) >= 40
-    assert len(BOT_MENU_COMMANDS) == 78
-    assert len(MOEX_QUIZ_BANK) == 80
+    assert len(BOT_MENU_COMMANDS) == 62
     assert len(format_help_command_html("invest_signals_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850

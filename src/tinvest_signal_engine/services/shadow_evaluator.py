@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import json
 import logging
 import os
@@ -509,92 +508,3 @@ def check_price_alerts_once(rc: Any) -> int:
         client.close()
     return sent
 
-
-def settle_prediction_rounds_once(rc: Any) -> int:
-    """Settle expired /bet 30-min prediction duel rounds and update /rating scores."""
-    import html as _html
-
-    from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
-    from tinvest_signal_engine.adapters.redis_market_games import RedisMarketGamesStore
-    from tinvest_signal_engine.config import load_secret
-
-    store = RedisMarketGamesStore(rc)
-    rounds = store.load_rounds()
-    if not rounds:
-        return 0
-    prices = _load_json_dict(rc, KEY_MOEX_PRICES)
-    if not prices:
-        return 0
-    token = os.getenv("TELEGRAM_BOT_TOKEN") or load_secret("TELEGRAM_BOT_TOKEN", service_name="delivery_worker")
-    if not token:
-        return 0
-
-    now = datetime.now(tz=UTC)
-    active = []
-    settled = 0
-    client = telegram_http_client()
-    try:
-        for rd in rounds:
-            try:
-                exp = datetime.fromisoformat(rd.expires_at)
-                if exp.tzinfo is None:
-                    exp = exp.replace(tzinfo=UTC)
-            except Exception as exc:
-                logger.debug("Skipping prediction round with unparseable expiry: %s", exc)
-                continue
-            if now < exp:
-                active.append(rd)
-                continue
-            hit = lookup_moex_record(rd.ticker, prices)
-            end_px = float(hit[1].get("last") or 0.0) if hit is not None else None
-            if end_px is None or end_px <= 0:
-                if (now - exp) <= timedelta(hours=24):
-                    active.append(rd)
-                else:
-                    logger.debug("Dropping stale unpriceable /bet round for %s (expired %s)", rd.ticker, rd.expires_at)
-                continue
-            went_up = end_px > rd.start_price
-            flat = abs(end_px - rd.start_price) < 1e-9
-            chg_pct = ((end_px - rd.start_price) / rd.start_price) * 100.0 if rd.start_price > 0 else 0.0
-            chg_str = "0.00%" if abs(chg_pct) < 0.005 else f"{chg_pct:+.2f}%"
-            lines = [
-                f"<b>🏁 Итог дуэли · {_html.escape(str(rd.ticker))}</b>",
-                f"<code>{rd.start_price:g}</code> → <code>{end_px:g}</code> ({chg_str})",
-            ]
-            if flat:
-                lines.append("Ничья — цена не изменилась.")
-            elif not rd.votes:
-                lines.append("Голосов не было.")
-            else:
-                winners: list[str] = []
-                losers: list[str] = []
-                for uid, (uname, vote) in rd.votes.items():
-                    ok = (vote == "up" and went_up) or (vote == "down" and not went_up)
-                    store.record_score(user_id=uid, user_name=uname, kind="bet", correct=ok)
-                    (winners if ok else losers).append(_html.escape(str(uname)))
-                if winners:
-                    lines.append("✅ Угадали (+3): " + ", ".join(winners))
-                if losers:
-                    lines.append("❌ Мимо: " + ", ".join(losers))
-            msg_text = "\n".join(lines)
-            if len(msg_text) > 4096:
-                from tinvest_signal_engine.adapters.telegram_command_replies import (
-                    _safe_truncate_html,
-                )
-
-                msg_text = _safe_truncate_html(msg_text, 4096)
-            payload: dict[str, Any] = {
-                "chat_id": rd.chat_id,
-                "text": msg_text,
-                "parse_mode": "HTML",
-            }
-            if rd.thread_id is not None:
-                payload["message_thread_id"] = rd.thread_id
-            with contextlib.suppress(Exception):
-                client.post(f"https://api.telegram.org/bot{token}/sendMessage", json=payload)
-            settled += 1
-    finally:
-        client.close()
-    if len(active) != len(rounds):
-        store.save_rounds(active)
-    return settled

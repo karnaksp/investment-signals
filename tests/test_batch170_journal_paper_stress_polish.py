@@ -11,11 +11,9 @@ from PIL import Image, ImageDraw
 
 from tinvest_signal_engine.adapters.visual_cards import (
     _fit_font,
-    render_paper_portfolio_png,
     render_portfolio_stress_png,
     render_trade_journal_png,
 )
-from tinvest_signal_engine.domain.paper_trading import PaperAccount, PaperPosition
 from tinvest_signal_engine.domain.trade_journal import ClosedTrade
 
 
@@ -52,23 +50,6 @@ def test_journal_empty_shows_dashes_and_losing_pf_uses_red_and_antitilt_fits() -
     assert draw.textlength(warn, font=fw) <= 940.0
 
 
-def test_paper_long_username_and_missing_quote_pill() -> None:
-    pos = PaperPosition(
-        ticker="SBER",
-        side="long",
-        entry_price=270.50000000000006,
-        notional_rub=100_000.0,
-        opened_at="2026-12-20T01:00:00+00:00",
-    )
-    acc = PaperAccount(
-        user_id="u1",
-        user_name="ОченьДлинноеИмяТрейдераMOEX",
-        cash_rub=900_000.0,
-        positions=(pos,),
-    )
-    img = _open_rgb(render_paper_portfolio_png(acc, moex_prices={}), (1080, 418))
-    # Missing-quote pill background at right side of row 0 matches _PILL_BG (226, 232, 240)
-    assert img.getpixel((1000, 325)) == (226, 232, 240)
 
 
 def test_stress_empty_exposure_uses_muted_kpis_and_proper_times_sign() -> None:

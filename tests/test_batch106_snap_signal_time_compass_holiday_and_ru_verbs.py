@@ -17,7 +17,6 @@ from tinvest_signal_engine.domain.market_regime import (
     MarketRegimeSnapshot,
     MoexSessionPhase,
 )
-from tinvest_signal_engine.domain.paper_trading import PaperAccount, apply_paper_command
 from tinvest_signal_engine.domain.trader_profile import TraderProfile, apply_pos_command
 
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -91,13 +90,8 @@ def test_pos_and_paper_natural_russian_and_english_verbs() -> None:
     prof, _ = apply_pos_command(prof, "закрыть SBER", moex_prices=prices)
     assert not any(p.ticker == "SBER" for p in prof.positions)
 
-    acc = PaperAccount(user_id="u1", user_name="Trader")
-    acc, _ = apply_paper_command(acc, "купить SBER 100000", moex_prices=prices)
     assert any(p.ticker == "SBER" and p.side == "long" for p in acc.positions)
-    acc, _ = apply_paper_command(acc, "продать GDH7 150000", moex_prices=prices)
     assert any(p.ticker == "GDH7" and p.side == "short" for p in acc.positions)
-    acc, _ = apply_paper_command(acc, "закрыть SBER", moex_prices=prices)
     assert not any(p.ticker == "SBER" for p in acc.positions)
-    acc, reset_msg = apply_paper_command(acc, "сброс", moex_prices=prices)
     assert "сброшен" in reset_msg
     assert not acc.positions

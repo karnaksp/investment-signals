@@ -15,7 +15,6 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_alerts_board_png,
     render_avg_entry_png,
     render_notes_board_png,
-    render_rating_leaderboard_png,
 )
 from tinvest_signal_engine.domain.trade_math import compute_average_entry
 
@@ -49,7 +48,6 @@ def test_empty_and_flat_header_pills_use_crisp_pill_bg() -> None:
 
     cards = (
         ("alerts", render_alerts_board_png([], moex_prices={}, moex_levels={}, updated_label="00:25 МСК")),
-        ("rating", render_rating_leaderboard_png({}, updated_label="00:25 МСК")),
         ("notes", render_notes_board_png((), moex_prices={}, updated_label="00:25 МСК")),
         ("avg_flat", render_avg_entry_png(flat, updated_label="00:25 МСК")),
     )

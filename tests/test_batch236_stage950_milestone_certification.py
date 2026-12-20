@@ -22,10 +22,6 @@ from tinvest_signal_engine.adapters.http_url_safety import validate_http_url
 from tinvest_signal_engine.adapters.xml_safety import parse_safe_xml_root
 from tinvest_signal_engine.config import DetectorSettings, RuntimeSettings
 from tinvest_signal_engine.detector_core import SignalDetector
-from tinvest_signal_engine.domain.market_games import (
-    MOEX_QUIZ_BANK,
-    pick_random_quiz_question,
-)
 from tinvest_signal_engine.domain.telegram_commands import (
     BOT_MENU_COMMANDS,
     format_glossary_command_html,
@@ -200,7 +196,6 @@ def test_stage950_platform_invariants_and_lazy_pil_locked() -> None:
     ]
     assert len(zero_arg_builders) >= 40, f"Only {len(zero_arg_builders)} zero-arg builders"
 
-    assert len(BOT_MENU_COMMANDS) == 78
+    assert len(BOT_MENU_COMMANDS) == 62
     assert len(format_help_command_html("invest_signals_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850
-    assert len(MOEX_QUIZ_BANK) == 80

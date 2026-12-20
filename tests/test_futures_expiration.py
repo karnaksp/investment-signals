@@ -104,10 +104,6 @@ def test_stage267_resolve_front_month_instrument() -> None:
 
 
 def test_stage283_284_lookup_moex_record_unified_across_domains() -> None:
-    from tinvest_signal_engine.domain.paper_trading import (
-        PaperAccount,
-        open_paper_position,
-    )
     from tinvest_signal_engine.domain.price_alerts import (
         PriceAlert,
         evaluate_alert_trigger,
@@ -136,11 +132,6 @@ def test_stage283_284_lookup_moex_record_unified_across_domains() -> None:
     assert lookup_moex_record("NG", prices, today=d_dec)[0] == "NGZ6_SPBFUT"
     assert lookup_moex_record("SiH7_SPBFUT", prices, today=d_dec)[0] == "SIH7_SPBFUT"
     assert lookup_moex_record("YNDX", prices, today=d_dec)[0] == "YDEX_TQBR"
-
-    # Paper trading opens BR cleanly via BMF7_SPBFUT
-    acc, _msg = open_paper_position(PaperAccount("u1", "Test"), ticker="BR", side="long", moex_prices=prices)
-    assert len(acc.positions) == 1
-    assert acc.positions[0].entry_price == 90.52
 
     # Price alert evaluates BR against BMF7_SPBFUT PDH/PDL cleanly
     alert = PriceAlert("a1", "BR", "pdh", None, "1", None, "2026-12-19T00:00:00+00:00")

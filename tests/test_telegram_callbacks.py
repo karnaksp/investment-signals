@@ -41,23 +41,12 @@ def test_all_keyboard_callbacks_fit_telegram_64_byte_limit_and_roundtrip() -> No
             assert parsed is not None, f"Failed to parse callback_data={cb!r}"
 
 
-def test_signal_action_keyboard_matches_direction() -> None:
-    kb_short = build_signal_action_keyboard("BRZ6", "bull_trap_short")
-    assert kb_short is not None
-    cbs_short = [b["callback_data"] for b in _iter_buttons(kb_short)]
-    assert "sig:paper:short:BRZ6" in cbs_short
-
-    kb_long = build_signal_action_keyboard("SBER", "long")
-    assert kb_long is not None
-    cbs_long = [b["callback_data"] for b in _iter_buttons(kb_long)]
-    assert "sig:paper:long:SBER" in cbs_long
 
 
 def test_parse_callback_data_rejects_oversized_or_invalid() -> None:
     assert parse_callback_data("") is None
     assert parse_callback_data("x" * 65) is None
     assert parse_callback_data("unknown:123") is None
-    assert parse_callback_data("sig:paper:sideways:SBER") is None
 
 
 def test_answer_edit_and_send_photo_helpers() -> None:

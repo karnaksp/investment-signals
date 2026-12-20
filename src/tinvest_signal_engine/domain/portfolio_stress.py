@@ -109,8 +109,8 @@ def format_portfolio_stress_html(report: PortfolioStressReport | None) -> str:
     if report is None:
         return (
             "<b>🧪 Стресс-тест портфеля (/stress)</b>\n"
-            "• Открытых позиций в <code>/pos</code> и <code>/paper</code> пока нет.\n"
-            "• Добавьте позицию: <code>/pos long SBER 270</code> или <code>/paper long SBER 200000</code>"
+            "• Открытых позиций пока нет.\n"
+            "• Подключите портфель Т-Инвестиций в ЛС: <code>/connect</code>"
         )
     lines = [
         f"<b>🧪 Стресс-тест · {html.escape(report.source_label)}</b>",

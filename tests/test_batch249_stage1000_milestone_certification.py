@@ -17,7 +17,6 @@ from tinvest_signal_engine.adapters import (
     visual_cards,
 )
 from tinvest_signal_engine.domain.futures_curve_view import format_curve_carry_kpi_ru
-from tinvest_signal_engine.domain.market_games import MOEX_QUIZ_BANK
 from tinvest_signal_engine.domain.news_intelligence import clean_news_headline
 from tinvest_signal_engine.domain.telegram_commands import (
     BOT_MENU_COMMANDS,
@@ -177,7 +176,6 @@ def test_stage1000_platform_invariants_architecture_and_lazy_pil_locked() -> Non
     ]
     assert len(zero_arg_builders) >= 40, f"Only {len(zero_arg_builders)} zero-arg builders"
 
-    assert len(BOT_MENU_COMMANDS) == 78
+    assert len(BOT_MENU_COMMANDS) == 62
     assert len(format_help_command_html("invest_signals_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850
-    assert len(MOEX_QUIZ_BANK) == 80

@@ -14,7 +14,6 @@ import pytest
 import tinvest_signal_engine.services.visual_card_service as vcs
 from tinvest_signal_engine.adapters.visual_cards import _calendar_cat_style
 from tinvest_signal_engine.domain.chart_models import format_session_phase_ru
-from tinvest_signal_engine.domain.market_games import MOEX_QUIZ_BANK
 from tinvest_signal_engine.domain.market_regime import MoexSessionPhase
 from tinvest_signal_engine.domain.news_intelligence import (
     NewsEventCategory,
@@ -95,10 +94,9 @@ def test_stage550_platform_invariants_and_lazy_pil() -> None:
         check=False,
     )
     assert res.returncode == 0, f"check_architecture.py failed:\n{res.stdout}\n{res.stderr}"
-    assert len(BOT_MENU_COMMANDS) == 78
+    assert len(BOT_MENU_COMMANDS) == 62
     assert len(format_help_command_html("invest_signals_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850
-    assert len(MOEX_QUIZ_BANK) == 80
 
     for rel in (
         "src/tinvest_signal_engine/adapters/visual_cards.py",

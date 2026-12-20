@@ -21,16 +21,25 @@ if TYPE_CHECKING:
 
 ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
     {
-        "/menu", "/market", "/metals", "/rub", "/fx", "/levels", "/calendar",
-        "/chart", "/compare", "/spread", "/topspreads", "/curve", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/events", "/pulse", "/mood", "/basis", "/pairs", "/movers", "/vol", "/divergence",
-        "/news", "/catalog", "/glossary", "/session", "/digest", "/breakouts",
-        "/watch", "/connect", "/disconnect", "/pos", "/risk", "/riskcalc", "/rr", "/atr", "/pivot", "/kelly", "/compound", "/fee", "/avg", "/pnl", "/div", "/margin", "/tax", "/bond", "/cbr", "/check", "/stress", "/alert", "/note", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/types", "/hours", "/weekdays", "/toptickers", "/exp", "/snap",
-        "/paper", "/bet", "/rating", "/whatif", "/quiz",
+        "/menu", "/market", "/metals", "/rub", "/levels", "/calendar",
+        "/chart", "/compare", "/spread", "/corr", "/heatmap", "/sectors", "/breadth", "/pulse", "/basis", "/movers", "/vol", "/divergence",
+        "/news", "/catalog", "/glossary", "/session", "/digest",
+        "/watch", "/connect", "/disconnect", "/pos", "/risk", "/riskcalc", "/rr", "/atr", "/pivot", "/kelly", "/compound", "/fee", "/avg", "/pnl", "/div", "/margin", "/tax", "/bond", "/cbr", "/check", "/stress", "/alert", "/note", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/hours", "/weekdays", "/toptickers", "/exp", "/snap",
         "/shadow", "/health",
     }
 )
 _COMMAND_ALIASES: dict[str, str] = {
-    "/predict": "/bet",
+    "/mood": "/pulse",
+    "/leaders": "/movers",
+    "/breakouts": "/levels",
+    "/parity": "/metals",
+    "/fx": "/rub",
+    "/events": "/calendar",
+    "/types": "/stats",
+    "/pairs": "/spread",
+    "/topspreads": "/spread",
+    "/desk": "/ask",
+    "/trader": "/ask",
     "/patterns": "/catalog",
     "/guide": "/catalog",
     "/detectors": "/catalog",
@@ -39,83 +48,67 @@ _COMMAND_ALIASES: dict[str, str] = {
 }
 
 BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
-    ("menu", "Главное меню с кнопками"),
+    ("menu", "Меню разделов с кнопками"),
     ("market", "Компас рынка MOEX, глобальный фон и режим"),
+    ("digest", "Сводный брифинг: рынок, позиции, алерты, новости"),
+    ("pulse", "Пульс и настроение рынка MOEX (0–100)"),
+    ("session", "Расписание MOEX/FORTS и таймер до клиринга"),
     ("chart", "График тикера (/chart SBER 4h|1d|3d)"),
-    ("compare", "Сравнение 2 тикеров на графике (/compare SBER GAZP)"),
-    ("spread", "Парный трейдинг: график отношения A/B и Z-Score (/spread SBER SBERP)"),
-    ("topspreads", "Рейтинг самых растянутых пар MOEX по 3-дневному Z-Score"),
-    ("corr", "Матрица корреляций бумаг MOEX (/corr SBER GAZP LKOH)"),
+    ("compare", "Сравнение 2 тикеров (/compare SBER GAZP)"),
+    ("spread", "Пары обычка/преф и Z-Score (/spread SBER SBERP)"),
+    ("corr", "Матрица корреляций (/corr SBER GAZP LKOH)"),
     ("heatmap", "Тепловая карта секторов MOEX"),
-    ("sectors", "Сравнение динамики секторов MOEX на графике"),
-    ("leaders", "Визуальная карточка лидеров роста и падения MOEX"),
-    ("breadth", "Ширина рынка MOEX: рост/падение и пробои PDH/PDL (PNG)"),
+    ("sectors", "Сравнение динамики секторов MOEX"),
+    ("breadth", "Ширина рынка: рост/падение и пробои PDH/PDL"),
     ("movers", "Лидеры роста, падения и 5-мин импульсы"),
-    ("vol", "Радар волатильности, пробоев PDH/PDL и сжатия диапазона"),
-    ("breakouts", "Радар пробоев PDH/PDL и подходов к уровням MOEX"),
-    ("session", "Расписание торгов MOEX/FORTS и таймер до клиринга"),
-    ("pulse", "Пульс рынка и индекс настроения (0-100)"),
-    ("news", "Свежие финансовые новости РФ (/news SBER)"),
+    ("vol", "Волатильность, сжатие диапазона и пробои"),
+    ("levels", "Уровни PDH/PDL и подходы к пробоям"),
+    ("metals", "Сырьё и металлы: Global vs MOEX паритет"),
+    ("rub", "Валютный контур РФ, Si/CR паритет и ЦБ"),
     ("basis", "Базис вечных и срочных фьючерсов MOEX"),
-    ("curve", "Кривая фьючерсов FORTS: контанго, бэквордация и кэри"),
-    ("pairs", "Спреды обычка/преф (SBER, TATN, SNGS)"),
-    ("alert", "Ценовые и уровневые алерты (/alert SBER > 305)"),
-    ("journal", "Дневник закрытых сделок и статистика"),
-    ("portfolio", "Сводка портфеля, риска по секторам и алертов"),
-    ("week", "Личная карточка итогов за 7 дней"),
-    ("recap", "Сводка текущей сессии с картой рынка и уровнями"),
-    ("signals", "Последние доставленные сигналы (/signals 5)"),
-    ("catalog", "Каталог отслеживаемых сигналов и как их торговать"),
-    ("stats", "Рейтинг результативности типов сигналов (/stats 7|14|30)"),
-    ("types", "График эффективности типов сигналов (PNG)"),
-    ("hours", "Лучшие и шумные часы торговли MOEX по сигналам (/hours 14)"),
-    ("weekdays", "Карточка сигналов по дням недели (PNG)"),
-    ("toptickers", "Лучшие тикеры по отработке сигналов"),
+    ("curve", "Кривая фьючерсов FORTS: контанго и кэри"),
+    ("divergence", "Радар расхождений Global/MOEX и секторов"),
     ("exp", "Календарь экспирации фьючерсов FORTS"),
-    ("snap", "Мгновенная сводка по тикеру: цена, PDH/PDL, новости, сигналы"),
-    ("paper", "Виртуальный портфель 1 000 000 ₽ и рейтинг"),
-    ("bet", "Прогноз-дуэль на 30 минут (/bet SBER)"),
-    ("whatif", "Симулятор: что если торговать все сигналы"),
-    ("quiz", "Квиз по рынку РФ (80 вопросов)"),
-    ("mood", "Индекс эмоций рынка MOEX (0-100)"),
-    ("rating", "Рейтинг участников дуэлей и квиза"),
-    ("glossary", "Словарь сигналов и терминов простым языком"),
-    ("metals", "Паритет сырья и металлов: Global vs MOEX"),
-    ("parity", "Визуальный паритет сырья и металлов: Global vs MOEX"),
-    ("divergence", "Радар расхождений Global/MOEX, рубль/экспортёры и обычка/преф"),
-    ("digest", "Личный сводный брифинг: рынок, позиции, ближайшие алерты и новости"),
-    ("rub", "Валютный контур, рубль и календарь ЦБ"),
-    ("fx", "Валютный паритет РФ: Si vs CR×CNY vs GL/Gold"),
-    ("levels", "Ключевые уровни PDH/PDL и текущие цены"),
-    ("calendar", "Календарь MOEX и макро РФ на 7 дней"),
-    ("events", "Визуальный календарь MOEX, ЦБ и макро РФ на 7 дней"),
-    ("watch", "Избранные тикеры (/watch SBER GD NG)"),
+    ("calendar", "Календарь MOEX, ЦБ, Росстата и макро (7 дней)"),
+    ("news", "Свежие финансовые новости РФ (/news SBER)"),
+    ("signals", "Последние доставленные сигналы (/signals SBER 5)"),
+    ("catalog", "Каталог отслеживаемых сигналов и как их торговать"),
+    ("stats", "Статистика и типы сигналов (/stats 7|14|30)"),
+    ("hours", "Лучшие и шумные часы торговли MOEX"),
+    ("weekdays", "Эффективность сигналов по дням недели"),
+    ("toptickers", "Лучшие тикеры по отработке сигналов"),
+    ("recap", "Сводка текущей сессии и карта рынка"),
+    ("snap", "Досье тикера: цена, PDH/PDL, новости, сигналы"),
     ("connect", "Подключить портфель Т-Инвестиций (Read-Only ключ)"),
     ("disconnect", "Отключить ключ Т-Инвестиций и удалить данные"),
+    ("portfolio", "Сводка портфеля, риска по секторам и алертов"),
     ("pos", "Открытые позиции и P&L из Т-Инвестиций"),
-    ("risk", "Риск на сделку в рублях (/risk 5000)"),
-    ("riskcalc", "Калькулятор размера позиции и целей 1:2 / 1:3"),
-    ("rr", "Расчёт риск/прибыль (R:R) и безубыточный винрейт"),
-    ("atr", "Адаптивный стоп и цели 2R/3R по волатильности (ATR)"),
-    ("pivot", "Уровни Пивот (P, R1, R2, S1, S2) по тикеру MOEX"),
-    ("fee", "Калькулятор комиссий MOEX, безубытка и НДФЛ 13% (/fee SBER 100)"),
-    ("avg", "Калькулятор средней цены позиции при усреднении"),
-    ("pnl", "Калькулятор чистой прибыли сделки (комиссия + НДФЛ 13%)"),
-    ("div", "Дивидендная доходность, НДФЛ 13% и расчёт дивгэпа (/div SBER 34.8)"),
-    ("margin", "Стоимость маржинального плеча в день/месяц и риск маржин-колла"),
-    ("tax", "Калькулятор НДФЛ инвестора РФ 13%/15% и сальдирования"),
-    ("bond", "Доходность к погашению (YTM) ОФЗ и облигаций MOEX"),
-    ("cbr", "Ориентир КС ЦБ и фондов ликвидности (LQDT/TMON) vs акции"),
-    ("kelly", "Формула Келли и оптимальный риск на сделку (/kelly 55 2 1)"),
-    ("compound", "Сложный процент капитала и выход из просадки (/compound 500000 5 12)"),
+    ("watch", "Избранные тикеры (/watch SBER GD NG)"),
+    ("alert", "Ценовые и уровневые алерты (/alert SBER > 305)"),
+    ("journal", "Дневник закрытых сделок и статистика"),
+    ("week", "Личная сводка за 7 дней"),
     ("note", "Личные торговые заметки (/note SBER тест 275)"),
-    ("check", "Предторговый чек-лист дисциплины (/check SBER long)"),
-    ("stress", "Стресс-тест портфеля при шоках MOEX (-1% / -3% / -5% / +3%)"),
-    ("shadow", "Shadow Lab: статистика новых детекторов РФ"),
-    ("health", "Состояние системы, лент и бюджета LLM"),
+    ("check", "Предторговый чек-лист (/check SBER long)"),
+    ("stress", "Стресс-тест портфеля при шоках MOEX"),
+    ("risk", "Риск на сделку в рублях (/risk 5000)"),
+    ("riskcalc", "Размер позиции и цели 1:2 / 1:3"),
+    ("rr", "Риск/прибыль (R:R) и безубыточный винрейт"),
+    ("atr", "Адаптивный стоп и цели 2R/3R по ATR"),
+    ("pivot", "Уровни Пивот (P, R1, R2, S1, S2)"),
+    ("fee", "Комиссии MOEX, безубыток и НДФЛ 13%"),
+    ("avg", "Средняя цена позиции при усреднении"),
+    ("pnl", "Чистая прибыль сделки (комиссия + НДФЛ)"),
+    ("div", "Дивидендная доходность и расчёт дивгэпа"),
+    ("margin", "Стоимость маржинального плеча и риск"),
+    ("tax", "НДФЛ инвестора РФ 13%/15% и сальдирование"),
+    ("bond", "Доходность к погашению (YTM) ОФЗ и облигаций"),
+    ("cbr", "Ориентир КС ЦБ и фондов ликвидности vs акции"),
+    ("kelly", "Формула Келли и оптимальный риск"),
+    ("compound", "Сложный процент капитала и выход из просадки"),
     ("ask", "Задать вопрос по рынку: /ask ваш вопрос"),
-    ("desk", "Разобрать инструмент или торговую ситуацию"),
-    ("trader", "Запрос к аналитическому трейдинг-деску"),
+    ("glossary", "Словарь сигналов и терминов простым языком"),
+    ("shadow", "Shadow Lab: аудит новых детекторов РФ"),
+    ("health", "Состояние системы, лент и бюджета LLM"),
     ("help", "Справка и примеры команд"),
 )
 
@@ -280,33 +273,28 @@ def format_help_command_html(bot_username: str) -> str:
     safe_bot = html.escape((bot_username or "ost_ap_bot").lstrip("@"))
     return (
         "<b>Справка по командам</b>\n"
-        "• <code>/menu</code> — 2-страничное меню с кнопками в один клик\n\n"
+        "• <code>/menu</code> — меню с кнопками по разделам\n\n"
         "<b>Рынок и графики</b>\n"
-        "• <code>/market</code> · <code>/digest</code> · <code>/session</code> — фаза, сводка и таймер клиринга\n"
-        "• <code>/pulse</code> · <code>/mood</code> — индекс настроения MOEX (0–100)\n"
-        "• <code>/chart SBER 1d</code> · <code>/compare SBER GAZP</code> · <code>/spread SBER SBERP</code> · <code>/topspreads</code> · <code>/corr</code> — графики и спреды\n"
-        "• <code>/heatmap</code> · <code>/sectors</code> · <code>/leaders</code> · <code>/breadth</code> · <code>/movers</code> — карта, секторы, лидеры, ширина, импульсы\n"
-        "• <code>/metals</code> · <code>/parity</code> · <code>/rub</code> · <code>/fx</code> · <code>/basis</code> · <code>/curve</code> · <code>/pairs</code> · <code>/divergence</code> — сырьё, FX, кривые, базис\n"
-        "• <code>/levels</code> · <code>/vol</code> · <code>/breakouts</code> · <code>/snap SBER</code> — уровни, пробои, досье тикера\n"
-        "• <code>/news SBER</code> · <code>/calendar</code> · <code>/events</code> · <code>/glossary</code> — новости, календарь, словарь\n\n"
-        "<b>Сигналы и статистика</b>\n"
-        "• <code>/signals SBER 5</code> · <code>/catalog</code> — последние сигналы и гид по всем типам\n"
-        "• <code>/stats 7</code> · <code>/types 14</code> · <code>/hours 14</code> · <code>/weekdays 14</code> · <code>/toptickers</code> · <code>/recap</code> · <code>/week</code> — статистика, типы, часы, дни, тикеры\n\n"
-        "<b>Портфель, риск и калькуляторы</b>\n"
-        "• <code>/connect</code> · <code>/disconnect</code> — зеркало портфеля Т-Инвестиций (Read-Only)\n"
-        "• <code>/watch SBER GD NG</code> — избранное с живыми ценами (<code>clear</code> — очистить)\n"
-        "• <code>/pos long SBER 270</code> · <code>/pos close SBER</code> — позиции и P&amp;L\n"
-        "• <code>/risk 10000</code> · <code>/riskcalc</code> · <code>/rr</code> · <code>/atr</code> · <code>/pivot</code> · <code>/kelly</code> · <code>/compound</code> · <code>/fee</code> · <code>/avg</code> · <code>/pnl</code> · <code>/div</code> · <code>/margin</code> · <code>/tax</code> · <code>/bond</code> · <code>/cbr</code> · <code>/exp</code>\n"
-        "• <code>/check SBER long</code> · <code>/stress</code> · <code>/portfolio</code> — чек-лист, стресс-тест, сводка риска\n"
-        "• <code>/alert SBER &gt; 305</code> · <code>/alert MXH7 pdh</code> — ценовые и уровневые алерты\n"
-        "• <code>/journal</code> · <code>/note</code> — дневник сделок, анти-тильт и личные заметки\n\n"
-        "<b>Игры и тренажёры</b>\n"
-        "• <code>/paper</code> — виртуальный счёт 1 млн ₽ · <code>/bet SBER</code> — дуэль на 30 мин\n"
-        "• <code>/whatif 300000 14</code> · <code>/quiz</code> · <code>/rating</code> — симулятор, квиз и рейтинг\n\n"
+        "• <code>/market</code> · <code>/digest</code> · <code>/pulse</code> · <code>/session</code> — фаза, сводка, настроение и клиринг\n"
+        "• <code>/chart SBER 1d</code> · <code>/compare SBER GAZP</code> · <code>/spread</code> · <code>/corr</code> — графики, пары и корреляции\n"
+        "• <code>/heatmap</code> · <code>/sectors</code> · <code>/breadth</code> · <code>/movers</code> · <code>/vol</code> · <code>/levels</code> — карта, ширина, пробои\n"
+        "• <code>/metals</code> · <code>/rub</code> · <code>/basis</code> · <code>/curve</code> · <code>/divergence</code> · <code>/exp</code> — сырьё, FX, базис, кривые\n"
+        "• <code>/news SBER</code> · <code>/calendar</code> · <code>/glossary</code> — новости, календарь, словарь\n\n"
+        "<b>Сигналы и аналитика</b>\n"
+        "• <code>/signals SBER 5</code> · <code>/catalog</code> — последние сигналы и гид по типам\n"
+        "• <code>/stats 14</code> · <code>/hours 14</code> · <code>/weekdays 14</code> · <code>/toptickers</code> · <code>/recap</code> · <code>/snap SBER</code>\n\n"
+        "<b>Портфель Т-Инвестиций и риск</b>\n"
+        "• <code>/connect</code> · <code>/disconnect</code> — Read-Only синхронизация портфеля (в ЛС)\n"
+        "• <code>/portfolio</code> — полная сводка портфеля, риска по секторам и алертов\n"
+        "• <code>/pos</code> — компактный список открытых позиций и P&amp;L\n"
+        "• <code>/watch SBER GD NG</code> · <code>/alert SBER &gt; 305</code> · <code>/note</code> · <code>/journal</code> · <code>/week</code>\n"
+        "• <code>/check SBER long</code> · <code>/stress</code> — чек-лист и стресс-тест\n\n"
+        "<b>Калькуляторы</b>\n"
+        "• <code>/risk 10000</code> · <code>/riskcalc</code> · <code>/rr</code> · <code>/atr SBER</code> · <code>/pivot SBER</code>\n"
+        "• <code>/fee</code> · <code>/avg</code> · <code>/pnl</code> · <code>/div</code> · <code>/margin</code> · <code>/tax</code> · <code>/bond</code> · <code>/cbr</code> · <code>/kelly</code> · <code>/compound</code>\n\n"
         "<b>Вопросы и диагностика</b>\n"
-        "• <code>/ask &lt;вопрос&gt;</code>, <code>/desk &lt;вопрос&gt;</code>, <code>/trader &lt;вопрос&gt;</code>\n"
-        f"• Reply на любой сигнал или упоминание <code>@{safe_bot} &lt;вопрос&gt;</code>\n"
-        "• <code>/shadow</code> · <code>/health</code> — новые детекторы и статус системы"
+        f"• <code>/ask &lt;вопрос&gt;</code>, reply на сигнал или <code>@{safe_bot} &lt;вопрос&gt;</code>\n"
+        "• <code>/shadow</code> · <code>/health</code> — Shadow Lab и статус системы"
     )
 
 

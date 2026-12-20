@@ -31,7 +31,6 @@ from tinvest_signal_engine.adapters.visual_cards import (
 )
 from tinvest_signal_engine.domain.breakout_radar import BreakoutRadarScan
 from tinvest_signal_engine.domain.chart_models import IntradayChartSeries, IntradayPoint
-from tinvest_signal_engine.domain.market_games import MOEX_QUIZ_BANK
 from tinvest_signal_engine.domain.telegram_commands import (
     BOT_MENU_COMMANDS,
     format_glossary_command_html,
@@ -133,8 +132,7 @@ def test_stage750_wave1_and_wave2_visual_card_upgrades_locked() -> None:
 
 def test_stage750_platform_invariants_and_architecture() -> None:
     """Verify Telegram limits, lazy PIL imports, architecture gate, and zero duplicate defs."""
-    assert len(BOT_MENU_COMMANDS) == 78
-    assert len(MOEX_QUIZ_BANK) == 80
+    assert len(BOT_MENU_COMMANDS) == 62
     assert len(format_help_command_html("ost_ap_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850
 

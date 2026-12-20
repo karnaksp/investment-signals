@@ -326,6 +326,34 @@ shadow_promotion_audit_schedule = ScheduleDefinition(
 
 
 @op(
+    name="refresh_pattern_stats",
+    tags={"component": "shadow-lab"},
+    retry_policy=RetryPolicy(max_retries=1, delay=30),
+)
+def refresh_pattern_stats_op(context) -> None:
+    from tinvest_signal_engine.services.phase6_audit import (
+        refresh_pattern_confidence_stats,
+    )
+
+    stats = refresh_pattern_confidence_stats(days=14)
+    context.log.info("Refreshed 14d pattern confidence stats: %s types", len(stats or {}))
+
+
+@job(name="refresh_pattern_stats_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "180"})
+def refresh_pattern_stats_job() -> None:
+    refresh_pattern_stats_op()
+
+
+refresh_pattern_stats_schedule = ScheduleDefinition(
+    name="refresh_pattern_stats_4h",
+    job=refresh_pattern_stats_job,
+    cron_schedule="10 7,11,15,19,23 * * 1-5",
+    execution_timezone="Europe/Moscow",
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+
+
+@op(
     name="run_stack_health_watchdog",
     tags={"component": "watchdog"},
 )
@@ -388,6 +416,7 @@ defs = Definitions(
         post_open_check_job,
         pre_us_check_job,
         shadow_promotion_audit_job,
+        refresh_pattern_stats_job,
         stack_health_watchdog_job,
     ],
     schedules=[
@@ -401,6 +430,7 @@ defs = Definitions(
         post_open_check_schedule,
         pre_us_check_schedule,
         shadow_promotion_audit_schedule,
+        refresh_pattern_stats_schedule,
         stack_health_watchdog_schedule,
     ],
 )

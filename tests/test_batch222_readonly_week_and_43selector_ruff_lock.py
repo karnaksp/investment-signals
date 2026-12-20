@@ -6,7 +6,6 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from tinvest_signal_engine.adapters import redis_paper_trading
 from tinvest_signal_engine.services import visual_card_service as vcs
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -41,12 +40,6 @@ def test_weekly_scorecard_card_is_strictly_readonly_without_paper_account(monkey
 
     monkeypatch.setattr(vcs, "build_redis_client", fake_redis)
     monkeypatch.setattr(vcs, "_load_dict", empty_dict)
-    monkeypatch.setattr(redis_paper_trading.RedisPaperTradingStore, "get_or_create", fail_get_or_create)
-    monkeypatch.setattr(redis_paper_trading.RedisPaperTradingStore, "load_all", empty_dict)
-    monkeypatch.setattr(
-        "tinvest_signal_engine.adapters.redis_market_games.RedisMarketGamesStore.load_scores",
-        empty_dict,
-    )
     monkeypatch.setattr(
         "tinvest_signal_engine.adapters.redis_price_alerts.RedisPriceAlertStore.load",
         empty_list,
@@ -55,13 +48,17 @@ def test_weekly_scorecard_card_is_strictly_readonly_without_paper_account(monkey
         "tinvest_signal_engine.adapters.redis_trade_journal.RedisTradeJournalStore.load",
         empty_list,
     )
+    monkeypatch.setattr(
+        "tinvest_signal_engine.adapters.tinvest_token_vault.RedisTInvestBrokerStore.load_snapshot",
+        lambda *_a, **_kw: None,
+    )
 
     res = vcs.build_weekly_scorecard_card(user_id="new-user", user_name="Тест")
     assert res is not None
     png, caption, kb = res
     assert png.startswith(_PNG_MAGIC)
     assert "Ваша неделя" in caption
-    assert kb is not None
+    assert kb is None
 
 
 def test_43_selector_master_ruff_gate_with_exe_zero_repo_wide() -> None:

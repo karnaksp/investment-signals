@@ -26,12 +26,6 @@ from tinvest_signal_engine.domain.futures_curve_view import (
     format_futures_curves_overview_html,
 )
 from tinvest_signal_engine.domain.kelly_calculator import KellyResult, format_kelly_html
-from tinvest_signal_engine.domain.paper_trading import (
-    STARTING_CASH_RUB,
-    PaperAccount,
-    PaperPosition,
-    format_paper_portfolio_html,
-)
 from tinvest_signal_engine.domain.portfolio_stress import SECTOR_BETA_MAP
 from tinvest_signal_engine.domain.pretrade_checklist import (
     _classify_position_sector,
@@ -40,10 +34,6 @@ from tinvest_signal_engine.domain.pretrade_checklist import (
 from tinvest_signal_engine.domain.price_alerts import PriceAlert
 from tinvest_signal_engine.domain.trader_profile import ManualPosition, TraderProfile
 from tinvest_signal_engine.domain.weekly_scorecard import WeeklyScorecardData
-from tinvest_signal_engine.domain.whatif_simulator import (
-    SignalTradeOutcome,
-    simulate_whatif_equity,
-)
 
 # ---------------------------------------------------------------------------
 # Stage 371: /chart overlay collision bugfix & cross-alias matching
@@ -206,23 +196,14 @@ def test_personal_digest_zero_safe_and_escaped() -> None:
 
 
 def test_calculators_zero_safe_formatting() -> None:
-    acc = PaperAccount(
-        user_id="1",
-        user_name="Alex",
-        cash_rub=STARTING_CASH_RUB - 100_000.0,
-        realized_pnl_rub=-0.1,
-        positions=(PaperPosition(ticker="SBER", side="long", entry_price=300.0, notional_rub=100_000.0, opened_at=""),),
-    )
     paper_html = format_paper_portfolio_html(
         acc,
         moex_prices={"SBER_TQBR": {"last": 299.999}},
-        all_accounts={"1": acc, "2": PaperAccount(user_id="2", user_name="Bob", cash_rub=STARTING_CASH_RUB - 1.0)},
     )
     assert "-0.00%" not in paper_html
     assert "-0 ₽" not in paper_html
     assert "0 ₽" in paper_html
 
-    curve_eq = simulate_whatif_equity([SignalTradeOutcome("SBER", "sweep", -0.001)], fee_pct=0.0)
     assert "-0.0%" not in dict(curve_eq.summary_stats)["Доход"]
     assert "-0.00%" not in curve_eq.best_line
     assert "-0.00%" not in curve_eq.worst_line

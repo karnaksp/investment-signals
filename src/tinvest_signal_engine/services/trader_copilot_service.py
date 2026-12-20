@@ -955,7 +955,6 @@ def _handle_callback_query(
         RedisTraderProfileStore,
     )
     from tinvest_signal_engine.domain.telegram_callbacks import (
-        build_compass_nav_keyboard,
         build_main_menu_keyboard,
         build_secondary_menu_keyboard,
         parse_callback_data,
@@ -986,7 +985,7 @@ def _handle_callback_query(
             if msg_id is not None:
                 edit_message_text(
                     client, token, chat_id=chat_id, message_id=int(msg_id),
-                    text="<b>Главное меню · Портфель, контур РФ и игры</b>\nВыберите раздел:",
+                    text="<b>Главное меню · Портфель, контур РФ и сервис</b>\nВыберите раздел:",
                     reply_markup=build_secondary_menu_keyboard(),
                 )
             return
@@ -1015,7 +1014,7 @@ def _handle_callback_query(
                 )
             elif msg_id is not None:
                 s_items = fetch_recent_delivered_signals(limit=5)
-                s_kb = build_signals_quick_keyboard([it.ticker for it in s_items]) or build_main_menu_keyboard()
+                s_kb = build_signals_quick_keyboard([it.ticker for it in s_items])
                 edit_message_text(
                     client, token, chat_id=chat_id, message_id=int(msg_id),
                     text=format_recent_signals_html(s_items, limit=5),
@@ -1051,7 +1050,7 @@ def _handle_callback_query(
                 edit_message_text(
                     client, token, chat_id=chat_id, message_id=int(msg_id),
                     text=format_alert_list_html(al_items),
-                    reply_markup=build_alert_list_keyboard(al_items) or build_secondary_menu_keyboard(),
+                    reply_markup=build_alert_list_keyboard(al_items),
                 )
             return
         if target == "news":
@@ -1081,16 +1080,32 @@ def _handle_callback_query(
             rc = build_redis_client()
             n_clusters = RedisNewsHubStore(rc).recent_clusters(limit=60, min_impact=0) if rc is not None else ()
             n_html = format_news_command_html(n_clusters)
-            n_kb = build_news_tickers_keyboard(n_clusters) or build_main_menu_keyboard()
+            n_kb = build_news_tickers_keyboard(n_clusters)
             if msg_id is not None:
                 edit_message_text(
                     client, token, chat_id=chat_id, message_id=int(msg_id),
                     text=n_html, reply_markup=n_kb,
                 )
             return
-        if target in {"menu", "glossary"}:
+        if target in {"menu", "glossary", "catalog", "connect"}:
             answer_callback_query(client, token, cb_id)
-            html_text = _render_zero_token_command(f"/{target}", f"/{target}")
+            if target == "connect":
+                from tinvest_signal_engine.domain.broker_portfolio import (
+                    format_connect_guide_html,
+                )
+
+                html_text = format_connect_guide_html()
+            elif target == "catalog":
+                from tinvest_signal_engine.adapters.signal_catalog_provider import (
+                    load_live_signal_catalog_entries,
+                )
+                from tinvest_signal_engine.domain.signal_catalog import (
+                    format_signal_catalog_html,
+                )
+
+                html_text = format_signal_catalog_html(load_live_signal_catalog_entries())
+            else:
+                html_text = _render_zero_token_command(f"/{target}", f"/{target}")
             if msg_id is not None:
                 edit_message_text(
                     client,
@@ -1098,15 +1113,12 @@ def _handle_callback_query(
                     chat_id=chat_id,
                     message_id=int(msg_id),
                     text=html_text,
-                    reply_markup=build_main_menu_keyboard(),
+                    reply_markup=build_main_menu_keyboard() if target == "menu" else None,
                 )
             return
         if target in {"levels", "metals", "portfolio", "market", "rub", "calendar", "movers", "digest"}:
             from tinvest_signal_engine.adapters.telegram_command_replies import (
                 send_photo_bytes,
-            )
-            from tinvest_signal_engine.domain.telegram_callbacks import (
-                build_visual_cross_nav_keyboard,
             )
             from tinvest_signal_engine.services.visual_card_service import (
                 build_calendar_card,
@@ -1138,21 +1150,10 @@ def _handle_callback_query(
                     message_thread_id=thread_id, reply_markup=t_kb,
                 )
             elif msg_id is not None:
-                fb_kb = (
-                    build_visual_cross_nav_keyboard([
-                        ("🫀 Пульс", "nav:pulse"),
-                        ("🚀 Пробои", "nav:breakouts"),
-                        ("📰 Новости", "nav:news"),
-                    ])
-                    if target == "digest"
-                    else build_secondary_menu_keyboard()
-                    if target == "portfolio"
-                    else build_compass_nav_keyboard(target)
-                )
                 edit_message_text(
                     client, token, chat_id=chat_id, message_id=int(msg_id),
                     text=_render_zero_token_command(f"/{target}", f"/{target}"),
-                    reply_markup=fb_kb,
+                    reply_markup=None,
                 )
             return
         if target == "watch":
@@ -1175,7 +1176,7 @@ def _handle_callback_query(
                 edit_message_text(
                     client, token, chat_id=chat_id, message_id=int(msg_id),
                     text=_render_zero_token_command("/watch", "/watch"),
-                    reply_markup=build_secondary_menu_keyboard(),
+                    reply_markup=None,
                 )
             return
         if target == "journal":
@@ -1198,7 +1199,7 @@ def _handle_callback_query(
                 edit_message_text(
                     client, token, chat_id=chat_id, message_id=int(msg_id),
                     text=_render_zero_token_command("/journal", "/journal"),
-                    reply_markup=build_secondary_menu_keyboard(),
+                    reply_markup=None,
                 )
             return
         if target == "note":
@@ -1234,7 +1235,7 @@ def _handle_callback_query(
                 edit_message_text(
                     client, token, chat_id=chat_id, message_id=int(msg_id),
                     text=format_notes_list_html(n_items, moex_prices=_np),
-                    reply_markup=build_notes_list_keyboard(n_items) or build_secondary_menu_keyboard(),
+                    reply_markup=build_notes_list_keyboard(n_items),
                 )
             return
         if target == "stress":
@@ -1259,7 +1260,7 @@ def _handle_callback_query(
                 st_txt = build_portfolio_stress_html(user_id=uid_cb, user_name=user_name)
                 edit_message_text(
                     client, token, chat_id=chat_id, message_id=int(msg_id),
-                    text=st_txt, reply_markup=build_secondary_menu_keyboard(),
+                    text=st_txt, reply_markup=None,
                 )
             return
         if target == "curve":
@@ -1284,10 +1285,10 @@ def _handle_callback_query(
                 edit_message_text(
                     client, token, chat_id=chat_id, message_id=int(msg_id),
                     text=cv_txt,
-                    reply_markup=cv_kb or build_secondary_menu_keyboard(),
+                    reply_markup=cv_kb,
                 )
             return
-        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "breadth", "corr", "recap", "week", "parity", "fx", "basis", "pairs", "vol", "shadow", "health", "events", "topspreads", "hours", "weekdays", "types", "divergence", "breakouts", "toptickers", "exp", "session", "stats"}:
+        if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "breadth", "corr", "recap", "week", "parity", "fx", "basis", "pairs", "spread", "vol", "shadow", "health", "events", "topspreads", "hours", "weekdays", "types", "divergence", "breakouts", "toptickers", "exp", "session", "stats"}:
             from tinvest_signal_engine.adapters.telegram_command_replies import (
                 send_photo_bytes,
             )
@@ -1353,7 +1354,7 @@ def _handle_callback_query(
                 card = build_signal_types_card(days=14)
             elif target == "events":
                 card = build_calendar_card()
-            elif target == "topspreads":
+            elif target in {"topspreads", "spread"}:
                 card = build_top_spreads_card()
             elif target == "hours":
                 card = build_hourly_stats_card(days=14)
@@ -1379,43 +1380,6 @@ def _handle_callback_query(
                     client, token, chat_id=chat_id, png_bytes=png, caption=caption,
                     message_thread_id=thread_id, reply_markup=kb,
                 )
-            return
-        if target == "paper":
-            import json as _json
-
-            from tinvest_signal_engine.adapters.redis_paper_trading import (
-                RedisPaperTradingStore,
-            )
-            from tinvest_signal_engine.adapters.telegram_command_replies import (
-                send_photo_bytes,
-            )
-            from tinvest_signal_engine.domain.paper_trading import (
-                format_paper_portfolio_html,
-            )
-            from tinvest_signal_engine.services.visual_card_service import (
-                build_paper_portfolio_card,
-            )
-
-            answer_callback_query(client, token, cb_id)
-            uid = str(user.get("id") or user_name)
-            p_card = build_paper_portfolio_card(user_id=uid, user_name=user_name)
-            if p_card is not None:
-                p_png, p_cap, p_kb = p_card
-                send_photo_bytes(
-                    client, token, chat_id=chat_id, png_bytes=p_png, caption=p_cap,
-                    message_thread_id=thread_id, reply_markup=p_kb,
-                )
-                return
-            rc = build_redis_client()
-            if rc is not None:
-                raw_p = rc.get("market:moex:prices")
-                prices = _json.loads(raw_p.decode("utf-8") if isinstance(raw_p, (bytes, bytearray)) else str(raw_p)) if raw_p else {}
-                pstore = RedisPaperTradingStore(rc)
-                accs = pstore.load_all()
-                acc = pstore.get_or_create(uid, user_name)
-                html_txt = format_paper_portfolio_html(acc, moex_prices=prices, all_accounts=accs)
-                if msg_id is not None:
-                    edit_message_text(client, token, chat_id=chat_id, message_id=int(msg_id), text=html_txt, reply_markup=build_main_menu_keyboard())
             return
         answer_callback_query(client, token, cb_id, text=f"Раздел /{target} скоро откроется")
         return
@@ -1552,99 +1516,6 @@ def _handle_callback_query(
             )
         return
 
-    if action.kind == "quiz":
-        from tinvest_signal_engine.adapters.redis_market_games import (
-            RedisMarketGamesStore,
-        )
-        from tinvest_signal_engine.domain.market_games import (
-            build_quiz_message,
-            get_quiz_question,
-            pick_random_quiz_question,
-        )
-
-        if action.action == "new":
-            answer_callback_query(client, token, cb_id)
-            q_text, q_kb = build_quiz_message(pick_random_quiz_question())
-            send_command_reply(
-                client,
-                f"https://api.telegram.org/bot{token}/sendMessage",
-                {
-                    "chat_id": chat_id,
-                    "text": q_text,
-                    "parse_mode": "HTML",
-                    "reply_markup": q_kb,
-                    **({"message_thread_id": thread_id} if thread_id is not None else {}),
-                },
-            )
-            return
-        if action.action == "ans":
-            q = get_quiz_question(action.arg1)
-            if q is None:
-                answer_callback_query(client, token, cb_id, text="Вопрос устарел")
-                return
-            try:
-                chosen = int(action.arg2)
-            except ValueError:
-                answer_callback_query(client, token, cb_id, text="Неверный ответ")
-                return
-            ok = chosen == q.correct_idx
-            rc = build_redis_client()
-            pts_txt = ""
-            if rc is not None:
-                sc = RedisMarketGamesStore(rc).record_score(
-                    user_id=str(user.get("id") or user_name),
-                    user_name=user_name,
-                    kind="quiz",
-                    correct=ok,
-                )
-                pts_txt = f" (очки: {sc.get('points', 0)})"
-            answer_callback_query(client, token, cb_id, text=("✅ Верно!" if ok else "❌ Неверно") + pts_txt)
-            if msg_id is not None:
-                verdict = (
-                    "✅ <b>Верно!</b>"
-                    if ok
-                    else f"❌ <b>Мимо.</b> Правильный ответ: <b>{html.escape(q.options[q.correct_idx])}</b>"
-                )
-                edit_message_text(
-                    client,
-                    token,
-                    chat_id=chat_id,
-                    message_id=int(msg_id),
-                    text=(
-                        f"<b>🎲 Квиз MOEX</b>\n\n"
-                        f"{html.escape(q.question)}\n\n"
-                        f"{verdict}\n"
-                        f"<i>{html.escape(q.explanation)}</i>"
-                    ),
-                    reply_markup={"inline_keyboard": [[{"text": "➡️ Ещё вопрос", "callback_data": "quiz:new"}]]},
-                )
-            return
-
-    if action.kind == "bet" and action.action == "vote":
-        from tinvest_signal_engine.adapters.redis_market_games import (
-            RedisMarketGamesStore,
-        )
-        from tinvest_signal_engine.domain.market_games import format_bet_round_message
-
-        rc = build_redis_client()
-        if rc is None:
-            answer_callback_query(client, token, cb_id, text="Кэш недоступен")
-            return
-        gstore = RedisMarketGamesStore(rc)
-        rounds = gstore.load_rounds()
-        target_rd = next((r for r in rounds if r.round_id == action.arg1), None)
-        if target_rd is None:
-            answer_callback_query(client, token, cb_id, text="Раунд уже завершён")
-            return
-        uid = str(user.get("id") or user_name)
-        target_rd.votes[uid] = (user_name, action.arg2)
-        gstore.save_rounds(rounds)
-        answer_callback_query(client, token, cb_id, text=("📈 Принято: Выше" if action.arg2 == "up" else "📉 Принято: Ниже"))
-        if msg_id is not None:
-            b_txt, b_kb = format_bet_round_message(target_rd)
-            edit_message_text(client, token, chat_id=chat_id, message_id=int(msg_id), text=b_txt, reply_markup=b_kb)
-        return
-
     # Curve root-switcher buttons
     if action.kind == "crv" and action.arg1:
         from tinvest_signal_engine.adapters.telegram_command_replies import (
@@ -1726,7 +1597,7 @@ def _handle_callback_query(
         rc = build_redis_client()
         n_clusters = RedisNewsHubStore(rc).recent_clusters(limit=60, min_impact=0) if rc is not None else ()
         n_html = format_news_command_html(n_clusters, ticker_filter=t_filter)
-        n_kb = build_news_tickers_keyboard(n_clusters, active_ticker=t_filter) or build_main_menu_keyboard()
+        n_kb = build_news_tickers_keyboard(n_clusters, active_ticker=t_filter)
         if msg_id is not None:
             edit_message_text(
                 client, token, chat_id=chat_id, message_id=int(msg_id),
@@ -1813,30 +1684,6 @@ def _handle_callback_query(
                         **({"message_thread_id": thread_id} if thread_id is not None else {}),
                     },
                 )
-            return
-        if action.action == "paper" and ticker:
-            import json as _json
-
-            from tinvest_signal_engine.adapters.redis_paper_trading import (
-                RedisPaperTradingStore,
-            )
-            from tinvest_signal_engine.domain.paper_trading import open_paper_position
-
-            rc = build_redis_client()
-            if rc is None:
-                answer_callback_query(client, token, cb_id, text="Кэш недоступен")
-                return
-            raw_p = rc.get("market:moex:prices")
-            prices = _json.loads(raw_p.decode("utf-8") if isinstance(raw_p, (bytes, bytearray)) else str(raw_p)) if raw_p else {}
-            pstore = RedisPaperTradingStore(rc)
-            uid = str(user.get("id") or user_name)
-            acc = pstore.get_or_create(uid, user_name)
-            upd, toast = open_paper_position(acc, ticker=ticker, side=action.arg1, moex_prices=prices)
-            if upd != acc:
-                pstore.save(upd)
-            # Strip HTML tags for toast
-            import re as _re
-            answer_callback_query(client, token, cb_id, text=_re.sub(r"<[^>]+>", "", toast)[:190], show_alert=False)
             return
         if action.action == "tf" and action.arg2:
             from tinvest_signal_engine.adapters.telegram_command_replies import (
@@ -2001,9 +1848,7 @@ def run_telegram_listener(
         set_active_user_id,
     )
     from tinvest_signal_engine.domain.telegram_callbacks import (
-        build_compass_nav_keyboard,
         build_main_menu_keyboard,
-        build_secondary_menu_keyboard,
     )
 
     command_chat_id = load_secret("TELEGRAM_CHAT_ID", service_name="delivery_worker")
@@ -2371,7 +2216,7 @@ def run_telegram_listener(
                             continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
-                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/pairs", "/vol", "/shadow", "/health", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap", "/divergence", "/breakouts", "/toptickers", "/exp", "/session", "/stats", "/cbr", "/rr", "/bond", "/tax", "/compound", "/div", "/margin", "/kelly", "/riskcalc", "/fee", "/pnl", "/avg"}:
+                    if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/pairs", "/vol", "/shadow", "/health", "/events", "/pulse", "/mood", "/week", "/recap", "/divergence", "/breakouts", "/toptickers", "/exp", "/session", "/stats", "/cbr", "/rr", "/bond", "/tax", "/compound", "/div", "/margin", "/kelly", "/riskcalc", "/fee", "/pnl", "/avg"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import (
                             send_photo_bytes,
                         )
@@ -2417,7 +2262,6 @@ def run_telegram_listener(
                             build_volatility_card,
                             build_weekday_stats_card,
                             build_weekly_scorecard_card,
-                            build_whatif_card,
                         )
 
                         card = None
@@ -2932,22 +2776,12 @@ def run_telegram_listener(
                         elif zero_token_cmd == "/spread":
                             sp_tokens = text.split()[1:]
                             if len(sp_tokens) < 2:
-                                send_command_reply(
-                                    client,
-                                    f"https://api.telegram.org/bot{token}/sendMessage",
-                                    {
-                                        "chat_id": chat_id,
-                                        "text": "Укажите 2 тикера. Пример: <code>/spread SBER SBERP</code> или <code>/spread SBER SBERP 1d</code> (1d / 3d)",
-                                        "parse_mode": "HTML",
-                                        "reply_to_message_id": msg_id,
-                                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
-                                    },
-                                )
-                                continue
-                            sp_a = sp_tokens[0].strip().upper()
-                            sp_b = sp_tokens[1].strip().upper()
-                            sp_tf = sp_tokens[2].strip() if len(sp_tokens) >= 3 else "3d"
-                            card = build_spread_chart_card(sp_a, sp_b, timeframe=sp_tf)
+                                card = build_top_spreads_card() or build_pairs_card()
+                            else:
+                                sp_a = sp_tokens[0].strip().upper()
+                                sp_b = sp_tokens[1].strip().upper()
+                                sp_tf = sp_tokens[2].strip() if len(sp_tokens) >= 3 else "3d"
+                                card = build_spread_chart_card(sp_a, sp_b, timeframe=sp_tf)
                         elif zero_token_cmd == "/events":
                             card = build_calendar_card()
                         elif zero_token_cmd == "/parity":
@@ -3007,17 +2841,6 @@ def run_telegram_listener(
                             )
                         elif zero_token_cmd in {"/pulse", "/mood"}:
                             card = build_market_pulse_card()
-                        elif zero_token_cmd == "/whatif":
-                            w_parts = text.split()[1:]
-                            w_amt = 300_000.0
-                            w_days = 14
-                            if len(w_parts) >= 1:
-                                with contextlib.suppress(ValueError):
-                                    w_amt = max(10_000.0, float(w_parts[0].replace(",", ".")))
-                            if len(w_parts) >= 2:
-                                with contextlib.suppress(ValueError):
-                                    w_days = max(1, min(90, int(w_parts[1])))
-                            card = build_whatif_card(amount_rub=w_amt, days=w_days)
 
                         if card is not None:
                             png, caption, kb = card
@@ -3071,7 +2894,6 @@ def run_telegram_listener(
                                 "text": st_html,
                                 "parse_mode": "HTML",
                                 "disable_web_page_preview": True,
-                                "reply_markup": build_secondary_menu_keyboard(),
                                 "reply_to_message_id": msg_id,
                                 **({"message_thread_id": thread_id} if thread_id is not None else {}),
                             },
@@ -3165,7 +2987,7 @@ def run_telegram_listener(
                             **({"message_thread_id": thread_id} if thread_id is not None else {}),
                         }
                         if atr_resolved:
-                            atr_kb = build_signal_action_keyboard(atr_resolved)
+                            atr_kb = build_signal_action_keyboard(atr_resolved, exclude_actions=frozenset({"atr"}))
                             if atr_kb is not None:
                                 atr_payload["reply_markup"] = atr_kb
                         send_command_reply(client, f"https://api.telegram.org/bot{token}/sendMessage", atr_payload)
@@ -3208,7 +3030,7 @@ def run_telegram_listener(
                             **({"message_thread_id": thread_id} if thread_id is not None else {}),
                         }
                         if pv_resolved:
-                            pv_kb = build_signal_action_keyboard(pv_resolved)
+                            pv_kb = build_signal_action_keyboard(pv_resolved, exclude_actions=frozenset({"pivot"}))
                             if pv_kb is not None:
                                 pv_payload["reply_markup"] = pv_kb
                         send_command_reply(client, f"https://api.telegram.org/bot{token}/sendMessage", pv_payload)
@@ -3453,7 +3275,6 @@ def run_telegram_listener(
                                 "text": _render_zero_token_command("/journal", text),
                                 "parse_mode": "HTML",
                                 "disable_web_page_preview": True,
-                                "reply_markup": build_secondary_menu_keyboard(),
                                 "reply_to_message_id": msg_id,
                                 **({"message_thread_id": thread_id} if thread_id is not None else {}),
                             },
@@ -3463,9 +3284,6 @@ def run_telegram_listener(
                     if zero_token_cmd in {"/levels", "/metals", "/portfolio", "/market", "/rub", "/calendar", "/movers", "/digest"}:
                         from tinvest_signal_engine.adapters.telegram_command_replies import (
                             send_photo_bytes,
-                        )
-                        from tinvest_signal_engine.domain.telegram_callbacks import (
-                            build_visual_cross_nav_keyboard,
                         )
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_calendar_card,
@@ -3496,17 +3314,6 @@ def run_telegram_listener(
                                 reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=lm_kb,
                             )
                             continue
-                        fb_kb = (
-                            build_visual_cross_nav_keyboard([
-                                ("🫀 Пульс", "nav:pulse"),
-                                ("🚀 Пробои", "nav:breakouts"),
-                                ("📰 Новости", "nav:news"),
-                            ])
-                            if zero_token_cmd == "/digest"
-                            else build_secondary_menu_keyboard()
-                            if zero_token_cmd == "/portfolio"
-                            else build_compass_nav_keyboard(zero_token_cmd.lstrip("/"))
-                        )
                         send_command_reply(
                             client,
                             f"https://api.telegram.org/bot{token}/sendMessage",
@@ -3515,7 +3322,6 @@ def run_telegram_listener(
                                 "text": _render_zero_token_command(zero_token_cmd, text),
                                 "parse_mode": "HTML",
                                 "disable_web_page_preview": True,
-                                "reply_markup": fb_kb,
                                 "reply_to_message_id": msg_id,
                                 **({"message_thread_id": thread_id} if thread_id is not None else {}),
                             },
@@ -3546,7 +3352,6 @@ def run_telegram_listener(
                                 "text": _render_zero_token_command("/watch", text),
                                 "parse_mode": "HTML",
                                 "disable_web_page_preview": True,
-                                "reply_markup": build_secondary_menu_keyboard(),
                                 "reply_to_message_id": msg_id,
                                 **({"message_thread_id": thread_id} if thread_id is not None else {}),
                             },
@@ -3577,220 +3382,6 @@ def run_telegram_listener(
                                     reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=p_kb,
                                 )
                                 continue
-
-                    if zero_token_cmd == "/paper":
-                        import json as _json
-
-                        from tinvest_signal_engine.adapters.redis_paper_trading import (
-                            RedisPaperTradingStore,
-                        )
-                        from tinvest_signal_engine.adapters.telegram_command_replies import (
-                            send_photo_bytes,
-                        )
-                        from tinvest_signal_engine.domain.paper_trading import (
-                            apply_paper_command,
-                        )
-                        from tinvest_signal_engine.services.market_pulse import (
-                            build_redis_client as _brc,
-                        )
-                        from tinvest_signal_engine.services.visual_card_service import (
-                            build_paper_portfolio_card,
-                        )
-
-                        _pargs = text.split(maxsplit=1)[1].strip() if len(text.split(maxsplit=1)) > 1 else ""
-                        _uid = str(user.get("id") or user_name)
-                        if not _pargs:
-                            p_card = build_paper_portfolio_card(user_id=_uid, user_name=user_name)
-                            if p_card is not None:
-                                p_png, p_cap, p_kb = p_card
-                                send_photo_bytes(
-                                    client, token, chat_id=chat_id, png_bytes=p_png, caption=p_cap,
-                                    reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=p_kb,
-                                )
-                                continue
-                        _rc = _brc()
-                        if _rc is None:
-                            p_msg = "Redis временно недоступен."
-                        else:
-                            _raw_p = _rc.get("market:moex:prices")
-                            _prices = _json.loads(_raw_p.decode("utf-8") if isinstance(_raw_p, (bytes, bytearray)) else str(_raw_p)) if _raw_p else {}
-                            _pstore = RedisPaperTradingStore(_rc)
-                            _accs = _pstore.load_all()
-                            _acc = _pstore.get_or_create(_uid, user_name)
-                            _upd, p_msg = apply_paper_command(_acc, _pargs, moex_prices=_prices, all_accounts=_accs)
-                            if _upd != _acc:
-                                _pstore.save(_upd)
-                        send_command_reply(
-                            client,
-                            f"https://api.telegram.org/bot{token}/sendMessage",
-                            {
-                                "chat_id": chat_id,
-                                "text": p_msg,
-                                "parse_mode": "HTML",
-                                "reply_to_message_id": msg_id,
-                                **({"message_thread_id": thread_id} if thread_id is not None else {}),
-                            },
-                        )
-                        continue
-
-                    if zero_token_cmd == "/quiz":
-                        from tinvest_signal_engine.domain.market_games import (
-                            build_quiz_message,
-                            pick_random_quiz_question,
-                        )
-
-                        q_txt, q_kb = build_quiz_message(pick_random_quiz_question())
-                        send_command_reply(
-                            client,
-                            f"https://api.telegram.org/bot{token}/sendMessage",
-                            {
-                                "chat_id": chat_id,
-                                "text": q_txt,
-                                "parse_mode": "HTML",
-                                "reply_markup": q_kb,
-                                "reply_to_message_id": msg_id,
-                                **({"message_thread_id": thread_id} if thread_id is not None else {}),
-                            },
-                        )
-                        continue
-
-                    if zero_token_cmd in {"/bet", "/predict"}:
-                        import json as _json
-
-                        from tinvest_signal_engine.adapters.redis_market_games import (
-                            RedisMarketGamesStore,
-                        )
-                        from tinvest_signal_engine.domain.market_games import (
-                            create_prediction_round,
-                            format_bet_round_message,
-                        )
-                        from tinvest_signal_engine.services.market_pulse import (
-                            build_redis_client as _brc,
-                        )
-
-                        _rc = _brc()
-                        if _rc is None:
-                            send_command_reply(
-                                client,
-                                f"https://api.telegram.org/bot{token}/sendMessage",
-                                {
-                                    "chat_id": chat_id,
-                                    "text": "Redis недоступен.",
-                                    "reply_to_message_id": msg_id,
-                                    **({"message_thread_id": thread_id} if thread_id is not None else {}),
-                                },
-                            )
-                            continue
-                        _raw_p = _rc.get("market:moex:prices")
-                        _prices = _json.loads(_raw_p.decode("utf-8") if isinstance(_raw_p, (bytes, bytearray)) else str(_raw_p)) if _raw_p else {}
-                        _bargs = text.split(maxsplit=1)[1].strip().upper() if len(text.split(maxsplit=1)) > 1 else ""
-                        if not _bargs:
-                            # Pick top liquid front-month intraday mover automatically
-                            from tinvest_signal_engine.domain.futures_expiration import (
-                                filter_front_month_forts_prices,
-                            )
-
-                            _active_prices = filter_front_month_forts_prices(_prices)
-                            _movers = sorted(
-                                _active_prices.items(),
-                                key=lambda kv: abs(float(kv[1].get("change_pct") or 0.0)),
-                                reverse=True,
-                            )
-                            _bargs = _movers[0][0].split("_")[0] if _movers else "SBER"
-                        from tinvest_signal_engine.domain.futures_expiration import (
-                            lookup_moex_record,
-                        )
-
-                        _hit = lookup_moex_record(_bargs, _prices)
-                        _start_px = (
-                            float(_hit[1]["last"])
-                            if _hit and float(_hit[1].get("last") or 0.0) > 0
-                            else None
-                        )
-                        if not _start_px:
-                            send_command_reply(
-                                client,
-                                f"https://api.telegram.org/bot{token}/sendMessage",
-                                {
-                                    "chat_id": chat_id,
-                                    "text": f"Не найдена цена для <code>{html.escape(_bargs)}</code>.",
-                                    "parse_mode": "HTML",
-                                    "reply_to_message_id": msg_id,
-                                    **({"message_thread_id": thread_id} if thread_id is not None else {}),
-                                },
-                            )
-                            continue
-                        _bargs = _hit[0].split("_")[0].upper() if _hit else _bargs
-                        _rd = create_prediction_round(ticker=_bargs, start_price=_start_px, chat_id=str(chat_id), thread_id=thread_id)
-                        _gstore = RedisMarketGamesStore(_rc)
-                        _rds = _gstore.load_rounds()
-                        _rds.append(_rd)
-                        _gstore.save_rounds(_rds)
-                        _btxt, _bkb = format_bet_round_message(_rd)
-                        send_command_reply(
-                            client,
-                            f"https://api.telegram.org/bot{token}/sendMessage",
-                            {
-                                "chat_id": chat_id,
-                                "text": _btxt,
-                                "parse_mode": "HTML",
-                                "reply_markup": _bkb,
-                                "reply_to_message_id": msg_id,
-                                **({"message_thread_id": thread_id} if thread_id is not None else {}),
-                            },
-                        )
-                        continue
-
-                    if zero_token_cmd == "/rating":
-                        from tinvest_signal_engine.adapters.redis_market_games import (
-                            RedisMarketGamesStore,
-                        )
-                        from tinvest_signal_engine.adapters.telegram_command_replies import (
-                            send_photo_bytes,
-                        )
-                        from tinvest_signal_engine.services.market_pulse import (
-                            build_redis_client as _brc,
-                        )
-                        from tinvest_signal_engine.services.visual_card_service import (
-                            build_rating_leaderboard_card,
-                        )
-
-                        rt_card = build_rating_leaderboard_card()
-                        if rt_card is not None:
-                            rt_png, rt_cap, rt_kb = rt_card
-                            send_photo_bytes(
-                                client, token, chat_id=chat_id, png_bytes=rt_png, caption=rt_cap,
-                                reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=rt_kb,
-                            )
-                            continue
-                        _rc = _brc()
-                        _scores = RedisMarketGamesStore(_rc).load_scores() if _rc is not None else {}
-                        if not _scores:
-                            _rtxt = "<b>🏆 Рейтинг</b>\nПока пусто — попробуйте <code>/quiz</code> или <code>/bet</code>!"
-                        else:
-                            _ranked = sorted(_scores.values(), key=lambda x: int(x.get("points") or 0), reverse=True)[:10]
-                            _rlines = ["<b>🏆 Рейтинг (квиз + дуэли)</b>"]
-                            import html as _html
-                            for _i, _s in enumerate(_ranked, start=1):
-                                _rlines.append(
-                                    f"{_i}. <b>{_html.escape(str(_s.get('name','?')))}</b> — {_s.get('points',0)} очк. "
-                                    f"(квиз {_s.get('quiz_ok',0)}/{_s.get('quiz_total',0)}, "
-                                    f"дуэли {_s.get('bet_ok',0)}/{_s.get('bet_total',0)}, серия {_s.get('streak',0)})"
-                                )
-                            _rtxt = "\n".join(_rlines)
-                        send_command_reply(
-                            client,
-                            f"https://api.telegram.org/bot{token}/sendMessage",
-                            {
-                                "chat_id": chat_id,
-                                "text": _rtxt,
-                                "parse_mode": "HTML",
-                                "reply_markup": build_main_menu_keyboard(),
-                                "reply_to_message_id": msg_id,
-                                **({"message_thread_id": thread_id} if thread_id is not None else {}),
-                            },
-                        )
-                        continue
 
                     if zero_token_cmd == "/note":
                         from tinvest_signal_engine.adapters.redis_trader_notes import (
