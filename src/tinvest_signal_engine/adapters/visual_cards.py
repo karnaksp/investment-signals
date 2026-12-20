@@ -7322,12 +7322,12 @@ def render_recent_signals_png(
     f_type = _load_font(15)
     f_out = _load_font(16, bold=True)
     f_kpi_lbl = _load_font(16)
+    f_kpi_val = _load_font(25, bold=True)
     f_kpi_sub = _load_font(14)
     f_time = _load_font(13)
 
     t_flt = (ticker_filter or "").upper().strip()
     title_txt = f"Лента сигналов · {t_flt}" if t_flt else "Лента живых сигналов"
-    draw.text((40, 28), title_txt, font=f_title, fill=_INK)
     cnt_txt = f"{n_rows} {_ru_plural(n_rows, 'сигнал', 'сигнала', 'сигналов')}"
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
@@ -7336,11 +7336,24 @@ def render_recent_signals_png(
     s_pfg = (29, 78, 216, 255) if n_rows > 0 else _MUTED
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=s_pbg)
     draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=s_pfg)
+    draw.text(
+        (40, 28),
+        _clamp_text(draw, title_txt, f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
+    uw = 0.0
     if updated_label:
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
 
-    draw.text((40, 76), "Последние доставленные сигналы MOEX и FORTS", font=f_sub, fill=_MUTED)
+    sub_max_w = max(300.0, (px1 - uw - 56) if updated_label else (w - 80))
+    draw.text(
+        (40, 76),
+        _clamp_text(draw, "Последние доставленные сигналы MOEX и FORTS", f_sub, sub_max_w),
+        font=f_sub,
+        fill=_MUTED,
+    )
 
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
     d = ImageDraw.Draw(img)
@@ -7367,8 +7380,8 @@ def render_recent_signals_png(
             dw = d.textlength(d_lbl, font=f_dir)
             d.text((68 + (88 - dw) / 2, ry_mid - 8), d_lbl, font=f_dir, fill=d_fg)
 
-            tkr = str(getattr(it, "ticker", "")).upper()
-            ts_str = str(getattr(it, "delivered_at_msk", "") or "")
+            tkr = _clamp_text(d, str(getattr(it, "ticker", "")).upper(), f_tkr, 240.0)
+            ts_str = _clamp_text(d, str(getattr(it, "delivered_at_msk", "") or ""), f_ts, 340.0)
             sig_lbl = signal_type_label_ru(str(getattr(it, "signal_type", "") or ""))
             d.text((174, ry_mid - 23), tkr, font=f_tkr, fill=_INK)
             tw = d.textlength(tkr, font=f_tkr)
@@ -7382,7 +7395,7 @@ def render_recent_signals_png(
                 r_txt = _fmt_pct_2(ret_f)
                 r_bg, r_fg = _sign_pill(ret_f)
             else:
-                r_txt, r_bg, r_fg = "в работе", (241, 245, 249, 255), _MUTED
+                r_txt, r_bg, r_fg = "в работе", _PILL_BG, _MUTED
             rw = d.textlength(r_txt, font=f_out)
             rx1 = 1012
             rx0 = rx1 - max(108, int(rw) + 28)
@@ -7420,9 +7433,7 @@ def render_recent_signals_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), _clamp_text(d, klbl, f_kpi_lbl, kw - 48), font=f_kpi_lbl, fill=_MUTED)
-        f_kv = _fit_font(d, kval, kw - 48, bold=True, start_size=25, min_size=16)
-        y_off = max(0, (25 - getattr(f_kv, "size", 25)) // 2)
-        d.text((kx + 24, ky0 + 46 + y_off), _clamp_text(d, kval, f_kv, kw - 48), font=f_kv, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -7850,10 +7861,10 @@ def render_watchlist_board_png(
     f_chip = _load_font(13, bold=True)
     f_chg = _load_font(17, bold=True)
     f_kpi_lbl = _load_font(16)
+    f_kpi_val = _load_font(25, bold=True)
     f_kpi_sub = _load_font(14)
     f_time = _load_font(13)
 
-    draw.text((40, 28), "Избранное MOEX", font=f_title, fill=_INK)
     cnt_txt = f"{n_rows} тик."
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
@@ -7862,11 +7873,24 @@ def render_watchlist_board_png(
     w_pfg = (29, 78, 216, 255) if n_rows > 0 else _MUTED
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=w_pbg)
     draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=w_pfg)
+    draw.text(
+        (40, 28),
+        _clamp_text(draw, "Избранное MOEX", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
+    uw = 0.0
     if updated_label:
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
 
-    draw.text((40, 76), "Живые котировки, 5-мин импульс и уровни PDH / PDL", font=f_sub, fill=_MUTED)
+    sub_max_w = max(300.0, (px1 - uw - 56) if updated_label else (w - 80))
+    draw.text(
+        (40, 76),
+        _clamp_text(draw, "Живые котировки, 5-мин импульс и уровни PDH / PDL", f_sub, sub_max_w),
+        font=f_sub,
+        fill=_MUTED,
+    )
 
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
     d = ImageDraw.Draw(img)
@@ -7881,7 +7905,7 @@ def render_watchlist_board_png(
             ry_mid = ry + row_h // 2
             if i > 0:
                 d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
-            d.text((72, ry_mid - 11), tu, font=f_tkr, fill=_INK)
+            d.text((72, ry_mid - 11), _clamp_text(d, tu, f_tkr, 138.0), font=f_tkr, fill=_INK)
             if last is None:
                 d.text((220, ry_mid - 9), "ожидание котировки", font=f_meta, fill=_SUBTLE)
                 continue
@@ -7897,8 +7921,7 @@ def render_watchlist_board_png(
                 d.rounded_rectangle([570, ry_mid - 14, 570 + int(cw) + 22, ry_mid + 14], radius=9, fill=t_bg)
                 d.text((581, ry_mid - 8), tag, font=f_chip, fill=t_fg)
             c_txt = _fmt_pct_2(chg)
-            c_bg = (236, 253, 245, 255) if chg >= 0.05 else ((254, 242, 242, 255) if chg <= -0.05 else (241, 245, 249, 255))
-            c_fg = (*_GREEN_DARK, 255) if chg >= 0.05 else ((*_RED_DARK, 255) if chg <= -0.05 else _MUTED)
+            c_bg, c_fg = _sign_pill(chg, eps=0.05)
             cw_r = d.textlength(c_txt, font=f_chg)
             rx1 = 1012
             rx0 = rx1 - max(108, int(cw_r) + 28)
@@ -7913,7 +7936,7 @@ def render_watchlist_board_png(
         best = max(live, key=lambda r: r[2])
         worst = min(live, key=lambda r: r[2])
         b_val, b_col = f"{best[0]} {_fmt_pct_2(best[2])}", _sign_fg(best[2])
-        w_val, w_col = f"{worst[0]} {_fmt_pct_2(worst[2])}", (*_RED_DARK, 255) if worst[2] < 0 else _MUTED
+        w_val, w_col = f"{worst[0]} {_fmt_pct_2(worst[2])}", _sign_fg(worst[2])
     else:
         b_val, b_col = "—", _MUTED
         w_val, w_col = "—", _MUTED
@@ -7929,9 +7952,7 @@ def render_watchlist_board_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), _clamp_text(d, klbl, f_kpi_lbl, kw - 48), font=f_kpi_lbl, fill=_MUTED)
-        f_kv = _fit_font(d, kval, kw - 48, bold=True, start_size=25, min_size=16)
-        y_off = max(0, (25 - getattr(f_kv, "size", 25)) // 2)
-        d.text((kx + 24, ky0 + 46 + y_off), _clamp_text(d, kval, f_kv, kw - 48), font=f_kv, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -7989,7 +8010,7 @@ def render_key_levels_png(
         if prices_map and isinstance(prices_map.get(inst), Mapping):
             live_last = float(prices_map[inst].get("last") or 0.0)
         last = live_last if live_last > 0 else float(rec.get("last") or 0.0)
-        if pdh > 0 and pdl > 0 and last > 0:
+        if pdh >= pdl > 0 and last > 0:
             rows.append((inst.split("_")[0], last, pdl, pdh))
 
     n_rows = len(rows)
@@ -8015,7 +8036,6 @@ def render_key_levels_png(
     f_kpi_sub = _load_font(14)
     f_time = _load_font(13)
 
-    draw.text((40, 28), "Ключевые уровни · PDH / PDL", font=f_title, fill=_INK)
     cnt_txt = f"{n_rows} инстр."
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
@@ -8024,11 +8044,24 @@ def render_key_levels_png(
     l_pfg = (29, 78, 216, 255) if n_rows > 0 else _MUTED
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=l_pbg)
     draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=l_pfg)
+    draw.text(
+        (40, 28),
+        _clamp_text(draw, "Ключевые уровни · PDH / PDL", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
+    uw = 0.0
     if updated_label:
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
 
-    draw.text((40, 76), "Положение цены относительно диапазона пред. сессии (PDH / PDL)", font=f_sub, fill=_MUTED)
+    sub_max_w = max(300.0, (px1 - uw - 56) if updated_label else (w - 80))
+    draw.text(
+        (40, 76),
+        _clamp_text(draw, "Положение цены относительно диапазона пред. сессии (PDH / PDL)", f_sub, sub_max_w),
+        font=f_sub,
+        fill=_MUTED,
+    )
 
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
     d = ImageDraw.Draw(img)
@@ -8048,8 +8081,8 @@ def render_key_levels_png(
             if i > 0:
                 d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
 
-            d.text((70, ry_mid - 20), tkr, font=f_tkr, fill=_INK)
-            d.text((70, ry_mid + 5), _fmt_p(last), font=f_px, fill=(71, 85, 105, 255))
+            d.text((70, ry_mid - 20), _clamp_text(d, tkr, f_tkr, 234.0), font=f_tkr, fill=_INK)
+            d.text((70, ry_mid + 5), _clamp_text(d, _fmt_p(last), f_px, 234.0), font=f_px, fill=(71, 85, 105, 255))
 
             d.rounded_rectangle([tr_x0, ry_mid + 4, tr_x1, ry_mid + 12], radius=4, fill=(226, 232, 240, 255))
             d.rounded_rectangle([in_x0, ry_mid + 2, in_x1, ry_mid + 14], radius=5, fill=(219, 234, 254, 255))
@@ -8075,6 +8108,10 @@ def render_key_levels_png(
                 mx = in_x0 - 10 - frac * (in_x0 - tr_x0 - 18)
                 m_col = (239, 68, 68, 255)
                 s_txt, s_bg, s_fg = "Ниже PDL", (254, 242, 242, 255), (*_RED_DARK, 255)
+            elif abs(pdh - pdl) < 1e-9:
+                mx = (in_x0 + in_x1) / 2
+                m_col = (148, 163, 184, 255)
+                s_txt, s_bg, s_fg = "На уровне", _PILL_BG, _MUTED
             else:
                 pct = ((last - pdl) / span) * 100.0
                 mx = in_x0 + (pct / 100.0) * (in_x1 - in_x0)
@@ -8095,13 +8132,13 @@ def render_key_levels_png(
         (
             "Пробои вверх (выше PDH)",
             f"{len(above_t)} инстр.",
-            ", ".join(above_t[:6]) if above_t else "Нет пробоев выше PDH",
+            ", ".join(above_t[:6]) if above_t else ("ожидание уровней" if not rows else "Нет пробоев выше PDH"),
             (*_GREEN_DARK, 255) if above_t else _MUTED,
         ),
         (
             "Пробои вниз (ниже PDL)",
             f"{len(below_t)} инстр.",
-            ", ".join(below_t[:6]) if below_t else "Нет пробоев ниже PDL",
+            ", ".join(below_t[:6]) if below_t else ("ожидание уровней" if not rows else "Нет пробоев ниже PDL"),
             (*_RED_DARK, 255) if below_t else _MUTED,
         ),
     )
