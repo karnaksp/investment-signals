@@ -1218,7 +1218,6 @@ def render_movers_chart_png(data) -> bytes:
     f_pct = _load_font(21, bold=True)
     f_note = _load_font(20)
 
-    draw.text((40, 32), "Лидеры рынка MOEX", font=f_title, fill=_INK)
     phase_ru = _clamp_text(draw, format_session_phase_ru(data.session_label), f_pill, 340)
     pw = draw.textlength(phase_ru, font=f_pill)
     px1 = w - 40
@@ -1226,11 +1225,12 @@ def render_movers_chart_png(data) -> bytes:
     sp_bg, sp_fg = _session_phase_pill(phase_ru)
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=sp_bg)
     draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=sp_fg)
+    draw.text((40, 32), _clamp_text(draw, "Лидеры рынка MOEX", f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
 
     sub_parts = [f"▲ {data.advancing} / ▼ {data.declining} из {data.total_instruments} инстр."]
     if data.updated_label:
         sub_parts.append(data.updated_label)
-    draw.text((40, 86), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
+    draw.text((40, 86), _clamp_text(draw, " · ".join(sub_parts), f_sub, w - 80), font=f_sub, fill=_MUTED)
 
     gap = 20
     cw = (w - 80 - gap) // 2
@@ -1257,17 +1257,19 @@ def render_movers_chart_png(data) -> bytes:
             d.text((x0 + 28, ry + 2), it.ticker, font=f_tkr, fill=_INK)
             tw = d.textlength(it.ticker, font=f_tkr)
             d.text((x0 + 38 + tw, ry + 6), _fmt_price(it.price), font=f_px, fill=_SUBTLE)
-            pct_str = _fmt_pct_2(it.change_pct)
+            is_zero = abs(it.change_pct) < 0.005
+            pct_str = "0.00%" if is_zero else _fmt_pct_2(it.change_pct)
             pw_t = d.textlength(pct_str, font=f_pct)
-            d.text((x0 + cw - 28 - pw_t, ry + 2), pct_str, font=f_pct, fill=hdr_col)
+            d.text((x0 + cw - 28 - pw_t, ry + 2), pct_str, font=f_pct, fill=_MUTED if is_zero else hdr_col)
 
             # Clean subtle progress bar underneath
             by0 = int(ry + 36)
             by1 = by0 + 14
-            d.rounded_rectangle([x0 + 28, by0, x0 + cw - 28, by1], radius=7, fill=bar_bg)
-            frac = min(1.0, abs(it.change_pct) / max_abs)
-            fw = max(14, int(frac * bar_max_w))
-            d.rounded_rectangle([x0 + 28, by0, x0 + 28 + fw, by1], radius=7, fill=bar_fg)
+            d.rounded_rectangle([x0 + 28, by0, x0 + cw - 28, by1], radius=7, fill=(241, 245, 249, 255) if is_zero else bar_bg)
+            if not is_zero:
+                frac = min(1.0, abs(it.change_pct) / max_abs)
+                fw = max(14, int(frac * bar_max_w))
+                d.rounded_rectangle([x0 + 28, by0, x0 + 28 + fw, by1], radius=7, fill=bar_fg)
 
     _draw_side_card(40, "▲ Топ-5 роста", data.gainers, True)
     _draw_side_card(40 + cw + gap, "▼ Топ-5 падения", data.losers, False)
@@ -1285,7 +1287,15 @@ def render_movers_chart_png(data) -> bytes:
     if data.gainers and data.losers:
         spread = data.gainers[0].change_pct - data.losers[0].change_pct
         parts.append(f"Размах: {spread:.2f}%")
-    draw.text((68, 608), "   ·   ".join(parts), font=f_note, fill=_INK)
+    if parts:
+        draw.text((68, 608), _clamp_text(draw, " · ".join(parts), f_note, w - 136), font=f_note, fill=_INK)
+    else:
+        draw.text(
+            (68, 608),
+            _clamp_text(draw, "Ожидание торгов — лидеры и аутсайдеры появятся с первыми сделками", f_note, w - 136),
+            font=f_note,
+            fill=_MUTED,
+        )
 
     return _to_png_bytes(img)
 
@@ -1458,7 +1468,6 @@ def render_calendar_card_png(data) -> bytes:
     f_evt = _load_font(20, bold=False)
     f_note = _load_font(19)
 
-    draw.text((40, 32), "Календарь MOEX и макро РФ", font=f_title, fill=_INK)
     phase_ru = _clamp_text(draw, format_session_phase_ru(data.session_label), f_pill, 340)
     pw = draw.textlength(phase_ru, font=f_pill)
     px1 = w - 40
@@ -1466,18 +1475,19 @@ def render_calendar_card_png(data) -> bytes:
     sp_bg, sp_fg = _session_phase_pill(phase_ru)
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=sp_bg)
     draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=sp_fg)
+    draw.text((40, 32), _clamp_text(draw, "Календарь MOEX и макро РФ", f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
 
     sub_parts = ["Ближайшие 14 дней"]
     if data.updated_label:
         sub_parts.append(data.updated_label)
-    draw.text((40, 84), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
+    draw.text((40, 84), _clamp_text(draw, " · ".join(sub_parts), f_sub, w - 80), font=f_sub, fill=_MUTED)
 
     cx0, cy0, cx1, cy1 = 40, 128, w - 40, 128 + card_h
     _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
     draw = ImageDraw.Draw(img)
 
     if not rows:
-        msg = "Ближайшие события календаря загружаются"
+        msg = _clamp_text(draw, "Ближайшие события календаря загружаются", f_sub, w - 132)
         tw = draw.textlength(msg, font=f_sub)
         draw.text(((w - tw) / 2, (cy0 + cy1) / 2 - 12), msg, font=f_sub, fill=_MUTED)
     else:
@@ -1489,7 +1499,7 @@ def render_calendar_card_png(data) -> bytes:
                 draw.line([(cx0 + 28, int(ry)), (cx1 - 28, int(ry))], fill=_GRID, width=2)
 
             # Generous 48px rounded date + time pill
-            draw.rounded_rectangle([cx0 + 26, int(cy - 24), cx0 + 166, int(cy + 24)], radius=12, fill=(241, 245, 249, 255))
+            draw.rounded_rectangle([cx0 + 26, int(cy - 24), cx0 + 166, int(cy + 24)], radius=12, fill=_PILL_BG)
             d_disp = r.date_str[5:] if len(r.date_str) == 10 else r.date_str
             dt_text = f"{d_disp[3:5]}.{d_disp[0:2]}" if len(d_disp) == 5 and d_disp[2] == "-" else r.date_str
             if r.time_msk:
@@ -1515,10 +1525,12 @@ def render_calendar_card_png(data) -> bytes:
     if rows:
         d0_parts = rows[0].date_str.split("-")
         d0_ru = f"{d0_parts[2]}.{d0_parts[1]}" if len(d0_parts) == 3 else rows[0].date_str
-        foot = f"Всего событий: {len(rows)}   ·   Ближайшее: {d0_ru} — {rows[0].title_ru}"
+        foot = f"Всего событий: {len(rows)} · Ближайшее: {d0_ru} — {rows[0].title_ru}"
+        f_col = _INK
     else:
         foot = "Календарь обновляется автоматически вместе с режимом рынка"
-    draw.text((66, fy0 + 22), _clamp_text(draw, foot, f_note, w - 132), font=f_note, fill=_INK)
+        f_col = _MUTED
+    draw.text((66, fy0 + 22), _clamp_text(draw, foot, f_note, w - 132), font=f_note, fill=f_col)
 
     return _to_png_bytes(img)
 
@@ -1540,9 +1552,15 @@ def render_spread_chart_png(data) -> bytes:
     f_kpi_sub = _load_font(16)
 
     col_blue = (37, 99, 235)
-    is_ext = abs(data.z_score) >= 2.0
-    z_col = (*(_RED_DARK if is_ext else (_AMBER if abs(data.z_score) >= 1.0 else _GREEN_DARK)), 255)
-    z_bg = _RED_BG if is_ext else ((254, 243, 199, 255) if abs(data.z_score) >= 1.0 else _GREEN_BG)
+    abs_z = abs(data.z_score)
+    if abs_z < 0.005:
+        z_col, z_bg = _MUTED, _PILL_BG
+    elif abs_z >= 2.0:
+        z_col, z_bg = (*_RED_DARK, 255), _RED_BG
+    elif abs_z >= 1.0:
+        z_col, z_bg = (*_AMBER, 255), (254, 243, 199, 255)
+    else:
+        z_col, z_bg = (*_GREEN_DARK, 255), _GREEN_BG
 
     # Right z-score badge first so left title never collides
     z_txt = f"z = {_fmt_num_2(data.z_score)}σ"
@@ -1564,7 +1582,7 @@ def render_spread_chart_png(data) -> bytes:
     if data.period_label:
         sub_parts.append(data.period_label)
     sub_parts.append(data.verdict_ru)
-    draw.text((40, 86), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
+    draw.text((40, 86), _clamp_text(draw, " · ".join(sub_parts), f_sub, w - 80), font=f_sub, fill=_MUTED)
 
     cx0, cy0, cx1, cy1 = 40, 130, w - 40, 504
     _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
@@ -1606,7 +1624,7 @@ def render_spread_chart_png(data) -> bytes:
             gy = gy0 + (i / 3) * (gy1 - gy0)
             gval = vmax - (i / 3) * span
             draw.line([(gx0, gy), (gx1, gy)], fill=_GRID, width=2)
-            draw.text((gx1 + 14, gy - 10), _fmt_ratio(gval), font=f_axis, fill=_SUBTLE)
+            draw.text((gx1 + 14, gy - 10), _clamp_text(draw, _fmt_ratio(gval), f_axis, cx1 - gx1 - 18), font=f_axis, fill=_SUBTLE)
 
         # Dashed mean line
         _, y_mean = _xy(0, data.mean_ratio)
@@ -1625,6 +1643,10 @@ def render_spread_chart_png(data) -> bytes:
                 tw = draw.textlength(tlbl, font=f_axis)
                 lx = gx0 if ti == 0 else (gx1 - tw if ti == n - 1 else tx - tw / 2)
                 draw.text((lx, gy1 + 14), tlbl, font=f_axis, fill=_SUBTLE)
+    else:
+        msg = _clamp_text(draw, "Недостаточно общих свечей для графика спреда", f_sub, w - 132)
+        tw = draw.textlength(msg, font=f_sub)
+        draw.text(((w - tw) / 2, (cy0 + cy1) / 2 - 12), msg, font=f_sub, fill=_MUTED)
 
     # Bottom 3 KPI cards
     gap = 18
@@ -1632,7 +1654,6 @@ def render_spread_chart_png(data) -> bytes:
     ky0, ky1 = 526, 642
     r_disp = f"{data.last_ratio:.4f}" if abs(data.last_ratio) < 10 else f"{data.last_ratio:.2f}"
     m_disp = f"{data.mean_ratio:.4f}" if abs(data.mean_ratio) < 10 else f"{data.mean_ratio:.2f}"
-    abs_z = abs(data.z_score)
     kpi_verdict = (
         "Сильное растяжение"
         if abs_z >= 2.0
