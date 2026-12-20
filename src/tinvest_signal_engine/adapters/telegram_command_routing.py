@@ -3,10 +3,15 @@ from __future__ import annotations
 
 
 def accepts_command_topic(
-    *, chat_id: int | str | None, chat_type: str, thread_id: int | None,
-    configured_chat_id: str | None, command_thread_id: int | None,
+    *,
+    chat_id: int | str | None,
+    chat_type: str,
+    thread_id: int | None,
+    configured_chat_id: str | None,
+    command_thread_id: int | None,
+    is_reply_to_bot: bool = False,
 ) -> bool:
-    if chat_type == "private" or command_thread_id is None:
+    if is_reply_to_bot or chat_type == "private" or command_thread_id is None:
         return True
     if str(chat_id) != configured_chat_id:
         return True

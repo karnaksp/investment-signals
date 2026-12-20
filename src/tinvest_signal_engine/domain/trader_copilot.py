@@ -119,6 +119,7 @@ class MarketContextSnapshot:
     volume_24h: float | None = None
     positions_ratio_summary: str | None = None
     recent_signals_summary: tuple[str, ...] = ()
+    last_tick_at: datetime | None = None
     captured_at: datetime = field(default_factory=lambda: datetime.now(tz=UTC))
 
     def to_dict(self) -> dict[str, Any]:
@@ -133,6 +134,7 @@ class MarketContextSnapshot:
             "volume_24h": self.volume_24h,
             "positions_ratio_summary": self.positions_ratio_summary,
             "recent_signals_summary": list(self.recent_signals_summary),
+            "last_tick_at": self.last_tick_at.isoformat() if self.last_tick_at else None,
             "captured_at": self.captured_at.isoformat(),
         }
 

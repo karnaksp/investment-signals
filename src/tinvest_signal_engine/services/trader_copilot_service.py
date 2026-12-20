@@ -94,7 +94,7 @@ def _build_dialogue_chain(
         r_user = reply_to_dict.get("from", {})
         r_is_bot = bool(r_user.get("is_bot"))
         r_name = r_user.get("username") or r_user.get("first_name") or ("Деск" if r_is_bot else "Участник")
-        r_text = str(reply_to_dict.get("text") or "").strip()
+        r_text = str(reply_to_dict.get("text") or reply_to_dict.get("caption") or "").strip()
         nested_reply = reply_to_dict.get("reply_to_message")
         nested_id = nested_reply.get("message_id") if nested_reply else None
 
@@ -114,7 +114,7 @@ def _build_dialogue_chain(
             _record_message(
                 msg_id=nested_id,
                 chat_id=chat_id,
-                text=str(nested_reply.get("text") or "").strip(),
+                text=str(nested_reply.get("text") or nested_reply.get("caption") or "").strip(),
                 user_name=nr_name,
                 is_bot=nr_is_bot,
                 reply_to_id=None,
@@ -1764,11 +1764,25 @@ def _handle_callback_query(
                 reply_payload["reply_to_message_id"] = msg_id
             if thread_id is not None:
                 reply_payload["message_thread_id"] = thread_id
-            send_command_reply(
+            send_resp = send_command_reply(
                 client,
                 f"https://api.telegram.org/bot{token}/sendMessage",
                 reply_payload,
             )
+            if send_resp.status_code == 200:
+                try:
+                    sent_msg_id = (send_resp.json().get("result") or {}).get("message_id")
+                except Exception:
+                    sent_msg_id = None
+                if sent_msg_id:
+                    _record_message(
+                        msg_id=int(sent_msg_id),
+                        chat_id=chat_id,
+                        text=out_html,
+                        user_name="Деск",
+                        is_bot=True,
+                        reply_to_id=msg_id,
+                    )
             return
 
         answer_callback_query(client, token, cb_id, text="Функция подключается на следующем этапе")
@@ -1926,16 +1940,25 @@ def run_telegram_listener(
                     chat_type = chat.get("type", "private")
                     msg_id = message.get("message_id")
                     thread_id = message.get("message_thread_id")
+                    reply_to = message.get("reply_to_message")
+                    is_reply_to_bot = bool(
+                        reply_to
+                        and bot_id is not None
+                        and reply_to.get("from", {}).get("id") == bot_id
+                    )
                     if not accepts_command_topic(
-                        chat_id=chat_id, chat_type=chat_type, thread_id=thread_id,
-                        configured_chat_id=command_chat_id, command_thread_id=command_thread_id,
+                        chat_id=chat_id,
+                        chat_type=chat_type,
+                        thread_id=thread_id,
+                        configured_chat_id=command_chat_id,
+                        command_thread_id=command_thread_id,
+                        is_reply_to_bot=is_reply_to_bot,
                     ):
                         continue
                     routed_text = command_text_for_bot(text, bot_username)
                     if routed_text is None:
                         continue
                     text = routed_text
-                    reply_to = message.get("reply_to_message")
                     user = message.get("from", {})
                     user_name = user.get("username") or user.get("first_name") or "Трейдер"
 
@@ -1956,8 +1979,6 @@ def run_telegram_listener(
                         for cmd in ("/ask", "/trader", "/copilot", "/ai", "/desk", "/анализ", "/вопрос")
                     )
                     is_mention = f"@{bot_username}" in text.lower()
-                    is_reply_to_bot = bool(reply_to and bot_id is not None
-                                           and reply_to.get("from", {}).get("id") == bot_id)
 
                     if not (is_direct_chat or is_command or is_mention or is_reply_to_bot or is_help_command or zero_token_cmd):
                         continue
@@ -3580,7 +3601,11 @@ def run_telegram_listener(
                             cleaned_text = cleaned_text[len(cmd):].strip()
                             break
 
-                    reply_text = str(reply_to.get("text") or "") if reply_to else None
+                    reply_text = (
+                        str(reply_to.get("text") or reply_to.get("caption") or "")
+                        if reply_to
+                        else None
+                    )
                     # Inject portfolio & live market regime context for personalized /desk answers
                     reply_text = _append_desk_live_context(reply_text)
 

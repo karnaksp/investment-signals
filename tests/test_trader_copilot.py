@@ -145,6 +145,10 @@ def test_copilot_use_case_flow():
 
 
 def test_google_news_rss_parser():
+    from datetime import UTC, datetime, timedelta
+    from email.utils import format_datetime
+
+    fresh_pub = format_datetime(datetime.now(tz=UTC) - timedelta(hours=2)).encode("ascii")
     xml_data = b"""<?xml version="1.0" encoding="UTF-8"?>
     <rss version="2.0">
       <channel>
@@ -152,7 +156,7 @@ def test_google_news_rss_parser():
         <item>
           <title><![CDATA[\xD0\x90\xD0\xBA\xD1\x86\xD0\xB8\xD0\xB8 \xD0\xA1\xD0\xB1\xD0\xB5\xD1\x80\xD0\xB0 \xD0\xB2\xD1\x8B\xD1\x80\xD0\xBE\xD1\x81\xD0\xBB\xD0\xB8 \xD0\xBD\xD0\xB0 2% - \xD0\xA0\xD0\x91\xD0\x9A]]></title>
           <link>https://example.com/sber</link>
-          <pubDate>Thu, 12 Nov 2026 12:00:00 GMT</pubDate>
+          <pubDate>""" + fresh_pub + b"""</pubDate>
           <description><![CDATA[<p>\xD0\xA0\xD0\xBE\xD1\x81\xD1\x82 \xD0\xBF\xD1\x80\xD0\xBE\xD0\xB4\xD0\xBE\xD0\xBB\xD0\xB6\xD0\xB0\xD0\xB5\xD1\x82\xD1\x81\xD1\x8F</p>]]></description>
         </item>
       </channel>
@@ -207,17 +211,23 @@ def test_direct_answer_formatting():
 
 
 def test_rss_spam_filtering():
+    from datetime import UTC, datetime, timedelta
+    from email.utils import format_datetime
+
+    fresh_pub = format_datetime(datetime.now(tz=UTC) - timedelta(hours=2)).encode("ascii")
     xml_data = b"""<?xml version="1.0" encoding="UTF-8"?>
     <rss version="2.0">
       <channel>
         <item>
           <title><![CDATA[\xD0\x9C\xD0\xBE\xD1\x88\xD0\xB5\xD0\xBD\xD0\xBD\xD0\xB8\xD0\xBA\xD0\xB8 \xD0\xB8\xD1\x81\xD0\xBF\xD0\xBE\xD0\xBB\xD1\x8C\xD0\xB7\xD1\x83\xD1\x8E\xD1\x82 \xD0\xBD\xD0\xB5\xD0\xB9\xD1\x80\xD0\xBE\xD1\x81\xD0\xB5\xD1\x82\xD0\xB8]]></title>
           <link>https://example.com/scam</link>
+          <pubDate>""" + fresh_pub + b"""</pubDate>
           <description><![CDATA[\xD0\xA1\xD1\x85\xD0\xB5\xD0\xBC\xD0\xB0 \xD0\xBE\xD0\xB1\xD0\xBC\xD0\xB0\xD0\xBD\xD0\xB0]]></description>
         </item>
         <item>
           <title><![CDATA[\xD0\x93\xD0\xB0\xD0\xB7\xD0\xBF\xD1\x80\xD0\xBE\xD0\xBC \xD1\x83\xD0\xB2\xD0\xB5\xD0\xBB\xD0\xB8\xD1\x87\xD0\xB8\xD0\xBB \xD0\xBF\xD0\xBE\xD1\x81\xD1\x82\xD0\xB0\xD0\xB2\xD0\xBA\xD0\xB8 \xD0\xB3\xD0\xB0\xD0\xB7\xD0\xB0]]></title>
           <link>https://example.com/gazp</link>
+          <pubDate>""" + fresh_pub + b"""</pubDate>
           <description><![CDATA[\xD0\xAD\xD0\xBA\xD1\x81\xD0\xBF\xD0\xBE\xD1\x80\xD1\x82 \xD0\xB2\xD1\x8B\xD1\x80\xD0\xBE\xD1\x81 \xD0\xBD\xD0\xB0 5%]]></description>
         </item>
       </channel>

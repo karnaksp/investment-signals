@@ -7,6 +7,7 @@ import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -17,6 +18,7 @@ from tinvest_signal_engine.domain.futures_expiration import (
 from tinvest_signal_engine.domain.trader_copilot import MarketContextSnapshot
 
 logger = logging.getLogger(__name__)
+_MSK = ZoneInfo("Europe/Moscow")
 
 INSTRUMENT_MAP: dict[str, str] = {
     "SBER": "SBER_TQBR",
@@ -137,6 +139,7 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
         spread_bps: float | None = None
         vwap: float | None = None
         volume: float | None = None
+        last_tick_at: datetime | None = None
 
         # 1. Fetch latest reference tick from ClickHouse
         auth = (self._ch_user, self._ch_pass) if self._ch_user and self._ch_pass else None
@@ -155,6 +158,17 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
                 if resp.status_code == 200 and resp.text.strip():
                     parts = resp.text.strip().split("\t")
                     if len(parts) >= 5:
+                        raw_ts = parts[0].strip()
+                        if raw_ts:
+                            try:
+                                parsed_ts = datetime.fromisoformat(raw_ts.replace(" ", "T"))
+                                last_tick_at = (
+                                    parsed_ts.replace(tzinfo=UTC)
+                                    if parsed_ts.tzinfo is None
+                                    else parsed_ts.astimezone(UTC)
+                                )
+                            except ValueError:
+                                last_tick_at = None
                         tp = float(parts[1]) if parts[1] != "0" else None
                         lp = float(parts[2]) if parts[2] != "0" else None
                         bp = float(parts[3]) if parts[3] != "0" else None
@@ -199,6 +213,7 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
             vwap=vwap,
             volume_24h=volume,
             recent_signals_summary=signals,
+            last_tick_at=last_tick_at,
             captured_at=datetime.now(tz=UTC),
         )
 
@@ -222,12 +237,17 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
                     "SELECT signal_type, detected_at, summary "
                     "FROM market_signals "
                     "WHERE ticker = %s "
+                    "AND detected_at >= now() - INTERVAL '72 hours' "
                     "ORDER BY detected_at DESC LIMIT %s",
                     (clean_ticker, limit),
                 )
                 rows = cur.fetchall()
                 for sig_type, det_at, summary in rows:
-                    t_str = det_at.strftime("%H:%M") if hasattr(det_at, "strftime") else str(det_at)
+                    if isinstance(det_at, datetime):
+                        det_utc = det_at.replace(tzinfo=UTC) if det_at.tzinfo is None else det_at.astimezone(UTC)
+                        t_str = det_utc.astimezone(_MSK).strftime("%d.%m %H:%M МСК")
+                    else:
+                        t_str = str(det_at)
                     short_sum = (summary or "").split("\n")[0][:80]
                     results.append(f"{t_str} · {sig_type}: {short_sum}")
         except Exception as ex:

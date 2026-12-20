@@ -75,16 +75,20 @@ def test_digest_png_semantic_alert_pills() -> None:
 
 
 def test_news_hub_tass_scans_60_items_and_skips_sports() -> None:
+    from datetime import UTC, datetime, timedelta
+    from email.utils import format_datetime
+
+    fresh_pub = format_datetime(datetime.now(tz=UTC) - timedelta(hours=1))
     items_xml = [
-        f"<item><title>Спорт матч #{i}</title><category>Спорт</category><description>Игра</description></item>"
+        f"<item><title>Спорт матч #{i}</title><category>Спорт</category><description>Игра</description><pubDate>{fresh_pub}</pubDate></item>"
         for i in range(30)
     ]
     items_xml.append(
         "<item><title>Сбербанк утвердил рекордные дивиденды</title>"
-        "<category>Экономика</category><description>Акционеры одобрили выплаты SBER</description></item>"
+        f"<category>Экономика</category><description>Акционеры одобрили выплаты SBER</description><pubDate>{fresh_pub}</pubDate></item>"
     )
     items_xml.extend(
-        f"<item><title>Спорт игра #{i}</title><category>Спорт</category></item>" for i in range(31, 35)
+        f"<item><title>Спорт игра #{i}</title><category>Спорт</category><pubDate>{fresh_pub}</pubDate></item>" for i in range(31, 35)
     )
     xml_bytes = (
         '<?xml version="1.0" encoding="UTF-8"?><rss><channel>'

@@ -6,7 +6,7 @@ import contextlib
 import json
 import logging
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import TYPE_CHECKING, Any
 
@@ -49,6 +49,8 @@ KEY_FEED_HEALTH = "news:feeds:health"
 KEY_BREAKING_SENT = "news:breaking:sent"
 MAX_CLUSTERS = 500
 CLUSTER_TTL_SECONDS = 86_400  # 24h
+DEFAULT_NEWS_MAX_AGE_HOURS = 72.0
+_MAX_FUTURE_SKEW = timedelta(minutes=15)
 TICKER_LIST_MAX = 10
 TICKER_TTL_SECONDS = 43_200  # 12h
 
@@ -120,12 +122,17 @@ class RedisNewsHubStore(NewsProviderPort):
             pipe.execute()
 
     def recent_clusters(
-        self, *, limit: int = 20, min_impact: int = 0
+        self,
+        *,
+        limit: int = 20,
+        min_impact: int = 0,
+        max_age_hours: float | None = DEFAULT_NEWS_MAX_AGE_HOURS,
     ) -> tuple[NewsCluster, ...]:
         ids = self._client.zrevrange(KEY_CLUSTERS_ZSET, 0, max(limit * 2, 40) - 1) or []
         if not ids:
             return ()
         raw_values = self._client.hmget(KEY_CLUSTER_HASH, ids) or []
+        now_utc = datetime.now(tz=UTC)
         out: list[NewsCluster] = []
         for raw in raw_values:
             if not raw:
@@ -133,6 +140,14 @@ class RedisNewsHubStore(NewsProviderPort):
             try:
                 text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
                 cluster = NewsCluster.from_dict(json.loads(text))
+                if max_age_hours is not None:
+                    pub_utc = (
+                        cluster.published_at.replace(tzinfo=UTC)
+                        if cluster.published_at.tzinfo is None
+                        else cluster.published_at.astimezone(UTC)
+                    )
+                    if (now_utc - pub_utc).total_seconds() > max_age_hours * 3600.0:
+                        continue
                 if cluster.impact_score >= min_impact:
                     out.append(cluster)
                     if len(out) >= limit:
@@ -306,11 +321,13 @@ class MultiSourceNewsPoller:
         feeds: Sequence[tuple[str, str]] = DEFAULT_NEWS_FEEDS,
         timeout_seconds: float = 6.0,
         failure_backoff_seconds: float = 180.0,
+        max_age_hours: float = DEFAULT_NEWS_MAX_AGE_HOURS,
         client: httpx.Client | None = None,
     ) -> None:
         self._store = store
         self._feeds = tuple(feeds)
         self._backoff = failure_backoff_seconds
+        self._max_age_hours = float(max_age_hours)
         self._owns_client = client is None
         self._client = client or httpx.Client(
             timeout=httpx.Timeout(timeout_seconds, connect=min(timeout_seconds, 5.0)),
@@ -387,7 +404,13 @@ class MultiSourceNewsPoller:
         self._store.save_feed_health(health)
         return tuple(high_impact)
 
-    def _parse_feed(self, source: str, content: bytes) -> list[NewsCluster]:
+    def _parse_feed(
+        self,
+        source: str,
+        content: bytes,
+        *,
+        now: datetime | None = None,
+    ) -> list[NewsCluster]:
         try:
             root = parse_safe_xml_root(content)
         except Exception:
@@ -422,13 +445,24 @@ class MultiSourceNewsPoller:
             desc = (item.findtext("description") or "").strip()
             link = (item.findtext("link") or "").strip()
             pub_raw = (item.findtext("pubDate") or "").strip()
-            pub_dt = datetime.now(tz=UTC)
-            if pub_raw:
+            if not pub_raw:
+                continue
+            pub_dt: datetime | None = None
+            try:
+                parsed = parsedate_to_datetime(pub_raw)
+                pub_dt = parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
+            except (TypeError, ValueError):
                 try:
-                    parsed = parsedate_to_datetime(pub_raw)
-                    pub_dt = parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
-                except Exception as exc:
-                    logger.debug("Could not parse RSS pubDate %r: %s", pub_raw, exc)
+                    iso = datetime.fromisoformat(pub_raw)
+                    pub_dt = iso.replace(tzinfo=UTC) if iso.tzinfo is None else iso.astimezone(UTC)
+                except ValueError as exc:
+                    logger.debug("Skipping RSS item with unparseable pubDate %r: %s", pub_raw, exc)
+                    continue
+            ref_now = now or datetime.now(tz=UTC)
+            if pub_dt > ref_now + _MAX_FUTURE_SKEW:
+                continue
+            if (ref_now - pub_dt).total_seconds() > self._max_age_hours * 3600.0:
+                continue
             cluster = classify_news_item(
                 title=title,
                 summary=desc,

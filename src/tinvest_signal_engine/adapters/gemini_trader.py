@@ -2,22 +2,18 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import re
 import time
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.adapters.llm_http import create_llm_http_client
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    import httpx
-
-import contextlib
-
 from tinvest_signal_engine.application.trader_copilot import TraderLlmPort
+from tinvest_signal_engine.domain.moex_schedule import compute_moex_session_clock
 from tinvest_signal_engine.domain.trader_copilot import (
     InternetNewsItem,
     MarketContextSnapshot,
@@ -25,7 +21,49 @@ from tinvest_signal_engine.domain.trader_copilot import (
     TraderDeskQuery,
 )
 
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    import httpx
+
 logger = logging.getLogger(__name__)
+_MSK = ZoneInfo("Europe/Moscow")
+_RU_WEEKDAYS = (
+    "Понедельник",
+    "Вторник",
+    "Среда",
+    "Четверг",
+    "Пятница",
+    "Суббота",
+    "Воскресенье",
+)
+
+
+def _build_moex_time_and_session_section(now_utc: datetime) -> str:
+    """Format exact MSK date/weekday and MOEX/FORTS session status with off-hours guard."""
+    ref_utc = now_utc.replace(tzinfo=UTC) if now_utc.tzinfo is None else now_utc.astimezone(UTC)
+    now_msk = ref_utc.astimezone(_MSK)
+    weekday_ru = _RU_WEEKDAYS[now_msk.weekday()]
+    clock = compute_moex_session_clock(ref_utc)
+    lines = [
+        f"Текущее время: {now_msk.strftime('%d.%m.%Y')} ({weekday_ru}), {now_msk.strftime('%H:%M МСК')}",
+        f"Статус TQBR (акции): {clock.tqbr_status}",
+        f"Статус FORTS (фьючерсы): {clock.forts_status}",
+    ]
+    tqbr_low = clock.tqbr_status.lower()
+    if tqbr_low.startswith(("закрыта", "ночной перерыв")):
+        lines.append(
+            "ВАЖНО: Сейчас торги закрыты. Все цены, VWAP и сигналы ниже — исторические данные "
+            "последней торговой сессии. Запрещено описывать их в настоящем времени как живые торги "
+            "или сравнивать с якобы растущим прямо сейчас индексом МосБиржи."
+        )
+    elif (clock.is_weekend or clock.is_holiday) and "выходная сессия" in tqbr_low:
+        lines.append(
+            "ВАЖНО: Сейчас выходная сессия выходного дня (тонкий стакан, планки ±3%). "
+            "Индекс МосБиржи (IMOEX) и срочный рынок FORTS не торгуются. "
+            "Запрещено сравнивать бумагу с якобы текущим движением широкого рынка/IMOEX как в будни."
+        )
+    return "\n".join(lines)
 
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta"
 
@@ -121,13 +159,24 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
             "   — ПРЯМО И ЧЕСТНО ПРИЗНАЙ ОШИБКУ: 'Прошу прощения, про мошенников в прошлом сообщении я ошибся — в контекст случайно попал нерелевантный заголовок из поисковой ленты, к данному инструменту это отношения не имеет'.\n"
             "   — НЕ ПЫТАЙСЯ оправдывать или защищать ошибку!\n"
             "3. ПРЯМОЙ ОТВЕТ: отвечай сразу по существу заданного вопроса в 'direct_answer' (1-3 емких абзаца). Не накидывай вымышленных уровней и сетапов, если они не требуются вопросом.\n"
-            "4. АНАЛИЗ ИНСТРУМЕНТА: если запрашивается полноценный разбор актива ('Что думаешь по Сберу?'), дай аналитику, ключевые уровни цен и конкретный сетап с точкой входа, Stop Loss и Take Profit."
+            "4. АНАЛИЗ ИНСТРУМЕНТА: если запрашивается полноценный разбор актива ('Что думаешь по Сберу?'), дай аналитику, ключевые уровни цен и конкретный сетап с точкой входа, Stop Loss и Take Profit.\n"
+            "5. СВЕЖЕСТЬ НОВОСТЕЙ: ЗАПРЕЩЕНО упоминать устаревшие новости (старше 72 часов) или вспоминать старые события из памяти модели (старые атаки, прошлые отчёты, давние скандалы), которых нет в блоке 'АКТУАЛЬНЫЙ ИНТЕРНЕТ-НОВОСТНОЙ ФОН'. Если в блоке нет свежих новостей — так прямо и напиши, что свежих новостных триггеров за последние 3 дня нет.\n"
+            "6. КАЛЕНДАРЬ И СЕССИЯ MOEX: ВСЕГДА учитывай день недели, точное время МСК и статус TQBR/FORTS из блока 'ВРЕМЯ И СТАТУС БИРЖИ (MOEX)'. В выходной/праздник или при закрытой бирже нельзя писать о текущем внутридневном движении IMOEX или живом стакане как о будних торгах."
         )
 
         # Assemble market context section
         market_section = "Рыночные данные отсутствуют."
         if market_context:
             m_lines = [f"Тикер: {market_context.ticker}"]
+            if market_context.last_tick_at is not None:
+                tick_utc = (
+                    market_context.last_tick_at.replace(tzinfo=UTC)
+                    if market_context.last_tick_at.tzinfo is None
+                    else market_context.last_tick_at.astimezone(UTC)
+                )
+                m_lines.append(
+                    f"Время последней котировки: {tick_utc.astimezone(_MSK).strftime('%d.%m.%Y %H:%M МСК')}"
+                )
             if market_context.last_price is not None:
                 m_lines.append(f"Последняя цена сделки: {market_context.last_price:.2f} ₽")
             if market_context.bid_price and market_context.ask_price:
@@ -149,7 +198,8 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
             n_lines = []
             for item in news_items[:4]:
                 src = f" ({item.source})" if item.source else ""
-                n_lines.append(f"• {item.title}{src}")
+                date_tag = f" [дата: {item.published_at}]" if item.published_at else ""
+                n_lines.append(f"• {item.title}{src}{date_tag}")
                 if item.summary:
                     n_lines.append(f"  Кратко: {item.summary[:150]}")
             news_section = "\n".join(n_lines)
@@ -163,7 +213,9 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
                 h_lines.append(f'{idx}. {role_label}: "{msg.text}"')
             history_section = "\n".join(h_lines) + "\n\n"
 
+        session_section = _build_moex_time_and_session_section(query.created_at)
         user_prompt = (
+            f"ВРЕМЯ И СТАТУС БИРЖИ (MOEX):\n{session_section}\n\n"
             f"{history_section}"
             f'ВОПРОС ТРЕЙДЕРА: "{query.query_text}"\n'
         )
