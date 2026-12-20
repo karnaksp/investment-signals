@@ -468,7 +468,6 @@ def _requires_morning_backfill(
     requested_start: datetime_time,
 ) -> bool:
     """Detect legacy 10:00-only trading partitions without refetching empty days."""
-
     if requested_start >= datetime_time(10, 0) or not records:
         return False
     observed: list[datetime_time] = []
@@ -493,7 +492,6 @@ def _merge_partition_records(
     second: Sequence[Mapping[str, Any]],
 ) -> list[dict[str, Any]]:
     """Merge a morning repair with the immutable main-session partition."""
-
     merged: dict[tuple[str, str], dict[str, Any]] = {}
     for record in (*first, *second):
         row = dict(record)

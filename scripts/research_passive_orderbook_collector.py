@@ -86,7 +86,6 @@ def service_available(
     health_checker: HealthChecker = _http_health_ok,
 ) -> tuple[bool, str, dict[str, Any]]:
     """Return whether a short passive collection is allowed now."""
-
     checks: dict[str, Any] = {
         "health_urls": [],
         "process_markers": [],

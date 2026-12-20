@@ -140,7 +140,6 @@ class EventOutcome:
 
 def load_env_value(path: Path, key: str) -> str:
     """Read one dotenv value without adding the secret to logs or errors."""
-
     values: dict[str, str] = {}
     for raw in path.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
@@ -226,7 +225,6 @@ def api_post(
 
 def redact_diagnostic(value: object, *, limit: int = 360) -> str:
     """Return bounded diagnostic text that is safe to persist in study artifacts."""
-
     text = str(value).replace("\n", " ").replace("\r", " ")
     text = SECRET_VALUE_PATTERN.sub(r"\1\2<redacted>", text)
     if len(text) > limit:
@@ -236,7 +234,6 @@ def redact_diagnostic(value: object, *, limit: int = 360) -> str:
 
 def classify_tinvest_failure(exc: BaseException) -> tuple[str, str, str]:
     """Classify a failed T-Invest study without persisting sensitive details."""
-
     diagnostic = redact_diagnostic(exc)
     if isinstance(exc, httpx.ConnectError) and "CERTIFICATE_VERIFY_FAILED" in str(exc):
         return (
@@ -357,7 +354,6 @@ def prepare_russian_trusted_ca(
     output_path: Path, *, client: httpx.Client | None = None
 ) -> dict:
     """Download the official Russian Trusted CA bundle and pin-check it."""
-
     own_client = client is None
     active_client = client or httpx.Client(timeout=45.0, follow_redirects=True)
     try:
@@ -392,7 +388,6 @@ def resolve_instruments(
     client: httpx.Client, tickers: Sequence[str], *, request_attempts: int
 ) -> dict[str, str]:
     """Resolve canonical TQBR share UIDs; UIDs are never persisted."""
-
     result: dict[str, str] = {}
     for ticker in tickers:
         body = api_post(
@@ -471,7 +466,6 @@ def fetch_candles(
 
 def is_regular_session(candle: Candle) -> bool:
     """Compatibility facade over the versioned research phase schedule."""
-
     return MOEX_EQUITY_PHASE_SCHEDULE_V1.is_signal_eligible(candle.at)
 
 
@@ -521,7 +515,6 @@ def classify_directional(
     policy: StudyPolicy,
 ) -> tuple[str, float, float, float]:
     """Return verdict, expected net, reverse net and predeclared materiality."""
-
     assessment = classify_directional_outcome(
         gross_expected_bps=gross_expected_bps,
         baseline_sigma_bps=baseline_sigma_bps,
@@ -575,7 +568,6 @@ def prepare_candles(candles: Sequence[Candle]) -> tuple[dict[tuple[str, date], l
 
 def fingerprint_candles(candles: Sequence[Candle]) -> str:
     """Fingerprint the in-memory snapshot without persisting its rows."""
-
     digest = hashlib.sha256()
     for row in sorted(candles, key=lambda item: (item.ticker, item.at, item.close)):
         digest.update(
@@ -834,7 +826,6 @@ def day_cluster_bootstrap_interval(
     seed: int,
 ) -> tuple[float | None, float | None]:
     """Bootstrap whole trading-day clusters to retain intraday dependence."""
-
     clusters: dict[date, list[float]] = defaultdict(list)
     for trading_day, value in values:
         clusters[trading_day].append(value)
@@ -933,7 +924,6 @@ def summarize_exploratory_segments(
     policy: StudyPolicy,
 ) -> list[dict]:
     """Describe predeclared context slices without promoting them to evidence."""
-
     primary = [
         row
         for row in outcomes

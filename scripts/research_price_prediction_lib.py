@@ -405,7 +405,6 @@ def is_regular_session(at: datetime) -> bool:
     Unlike the legacy 10:05 cutoff, the schedule includes the 07:00-09:49
     morning phase and explicitly excludes the 09:50-09:59 transition.
     """
-
     return MOEX_EQUITY_PHASE_SCHEDULE_V1.is_signal_eligible(at)
 
 
@@ -764,7 +763,6 @@ def read_native_signal_cache(
     tickers: Sequence[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Read the locally cached public T-Invest signal archive."""
-
     path = cache_dir / "signals.parquet"
     if not path.is_file():
         return []
@@ -1112,7 +1110,6 @@ def _ema(values: Sequence[float], span: int) -> float | None:
 
 def _technical_history_features(history: Sequence[ResearchCandle]) -> dict[str, float | str]:
     """Calculate candle indicators from observations strictly before an event."""
-
     if len(history) < 2:
         return dict.fromkeys(TECHNICAL_FEATURE_NAMES, "")
     closes = [float(row.close) for row in history]
@@ -1271,7 +1268,6 @@ def _external_market_context_features(
     lookback_windows: Sequence[int],
 ) -> dict[str, Any]:
     """Return only context values observed strictly before the signal."""
-
     result: dict[str, Any] = {}
     for ticker in MARKET_CONTEXT_TICKERS:
         rows, times = by_ticker_day.get((ticker, signal.trading_day), ((), ()))
@@ -2160,7 +2156,6 @@ def day_bootstrap_interval(
 
 def wilson_lower_bound(successes: int, total: int, *, z: float = 1.96) -> float | None:
     """Return the lower 95% Wilson score bound for a binomial success rate."""
-
     if total <= 0:
         return None
     phat = successes / total

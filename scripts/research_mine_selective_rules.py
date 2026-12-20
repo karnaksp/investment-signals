@@ -762,7 +762,6 @@ def mine_precision_scout_rules(
     success, a strong lower reliability bound, positive result after costs,
     and no day/ticker concentration.
     """
-
     eligible = eligible_rows(rows)
     discovery_rows, evaluation_rows = chronological_day_split(
         eligible,

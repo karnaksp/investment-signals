@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""
-Replay ``trade`` rows from ClickHouse through ``SignalDetector`` (read-only).
+"""Replay ``trade`` rows from ClickHouse through ``SignalDetector`` (read-only).
 
 Crude summary: count signals and optional next-tick direction check — replace with
 DuckDB / proper forward windows for production labelling.

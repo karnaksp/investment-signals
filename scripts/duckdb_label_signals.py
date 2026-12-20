@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""
-Offline **signal quality** labelling: join exported detector signals with exported 1m VWAP bars.
+"""Offline **signal quality** labelling: join exported detector signals with exported 1m VWAP bars.
 
 **Time alignment:**
 - Signal time → ``anchor_bucket`` = start of that UTC minute.

@@ -424,7 +424,6 @@ def _runtime_model_artifact(candidate: FittedCandidate) -> dict[str, Any]:
     coefficient per feature, and an intercept.  A content fingerprint lets
     the composition root fail closed if the artifact is edited manually.
     """
-
     if candidate.model_name != "logistic_regression":
         raise ValueError(
             "only logistic_regression can be exported to the production runtime"
@@ -942,7 +941,6 @@ def _matched_control_analysis(
     controls_per_event: int = 5,
 ) -> dict[str, Any]:
     """Compare selected events with causal, similarly situated deviations."""
-
     selected_pairs = _select_first_episode_signal(
         examples,
         probabilities,
@@ -1552,7 +1550,6 @@ def _fingerprint_rows(rows: Sequence[Mapping[str, Any]]) -> str:
 
 def _int32_sparse(matrix: Any) -> Any:
     """Map scipy sparse indices to sklearn's portable 32-bit contract."""
-
     if hasattr(matrix, "indices") and hasattr(matrix, "indptr"):
         matrix.indices = matrix.indices.astype("int32", copy=False)
         matrix.indptr = matrix.indptr.astype("int32", copy=False)

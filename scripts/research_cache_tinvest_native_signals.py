@@ -83,7 +83,6 @@ CATALOG_METHODS = (
 
 def stable_key(value: object) -> str:
     """Return a non-reversible local key for a public API identifier."""
-
     return hashlib.sha256(str(value).encode("utf-8")).hexdigest()[:24]
 
 
@@ -116,7 +115,6 @@ def build_instrument_catalog(
     attempts: int,
 ) -> dict[str, dict[str, Any]]:
     """Resolve API-only instrument UIDs in memory and return public metadata."""
-
     catalog: dict[str, dict[str, Any]] = {}
     for method, instrument_type in CATALOG_METHODS:
         body = api_post(

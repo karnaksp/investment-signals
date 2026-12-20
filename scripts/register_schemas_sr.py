@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""
-Регистрация protobuf-схем ``NormalizedEventV1`` и ``TriggerSignalV1`` в Schema Registry.
+"""Регистрация protobuf-схем ``NormalizedEventV1`` и ``TriggerSignalV1`` в Schema Registry.
 
 Пример::
 

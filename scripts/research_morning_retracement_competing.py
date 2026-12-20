@@ -1372,7 +1372,6 @@ def _local_minute(candle: HistoricalCandle) -> int:
 
 def _int32_sparse(matrix: Any) -> Any:
     """Normalize SciPy sparse indices for scikit-learn/liblinear."""
-
     import numpy as np
 
     matrix.indices = matrix.indices.astype(np.int32, copy=False)

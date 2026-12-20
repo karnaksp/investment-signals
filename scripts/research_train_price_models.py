@@ -982,7 +982,6 @@ def confidence_reliability_rows(
     90%+ confidence band is not allowed to become a product claim unless the
     realized validation success and lower reliability bound also support it.
     """
-
     bands = [
         ("skip", 0.0, 0.60, "skip"),
         ("weak_observation", 0.60, 0.75, "observe"),
