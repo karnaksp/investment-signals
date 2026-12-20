@@ -1169,7 +1169,17 @@ def render_sector_bars_png(data) -> bytes:
                 font=f_name,
                 fill=_INK,
             )
-            draw.text((cx0 + 28, cy + 4), f"▲{b.advancing} / ▼{b.declining} ({b.total})", font=f_meta, fill=_SUBTLE)
+            draw.text(
+                (cx0 + 28, cy + 4),
+                _clamp_text(
+                    draw,
+                    _format_sector_breadth_meta(b.advancing, b.declining, b.total),
+                    f_meta,
+                    label_right - (cx0 + 28),
+                ),
+                font=f_meta,
+                fill=_SUBTLE,
+            )
 
             # Horizontal diverging bar (neutral empty track on exact 0.00%)
             if abs(b.avg_change_pct) >= 0.005:
@@ -1216,6 +1226,18 @@ def render_sector_bars_png(data) -> bytes:
         d.text((kx + 24, ky0 + 82), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
+
+
+def _format_sector_breadth_meta(advancing: int, declining: int, total: int) -> str:
+    flat_cnt = max(0, int(total) - int(advancing) - int(declining))
+    if flat_cnt > 0:
+        return f"▲{advancing} / ={flat_cnt} / ▼{declining} ({total})"
+    return f"▲{advancing} / ▼{declining} ({total})"
+
+
+def _with_updated_label(base: str, updated_label: str) -> str:
+    label = (updated_label or "").strip()
+    return f"{base} · {label}" if label else base
 
 
 def _format_movers_breadth_subtitle(
@@ -5207,7 +5229,12 @@ def render_rr_card_png(
         f"Вход {_fmt_p(entry)} · Стоп {_fmt_p(stop)} ({stop_delta_s}) · "
         f"Цель {_fmt_p(target)} ({tgt_delta_s})"
     )
-    draw.text((40, 86), _clamp_text(draw, sub_txt, f_sub, 1000.0), font=f_sub, fill=_MUTED)
+    draw.text(
+        (40, 86),
+        _clamp_text(draw, _with_updated_label(sub_txt, updated_label), f_sub, w - 80),
+        font=f_sub,
+        fill=_MUTED,
+    )
 
     # Top card: proportional Risk vs Reward bar
     _draw_shadow_card(img, (40, 130, 1040, 276), radius=24)
@@ -5539,7 +5566,10 @@ def render_ru_tax_png(
         (40, 86),
         _clamp_text(
             draw,
-            f"Прибыль {_fmt_r(gross)} · Прогрессивная шкала 13% / 15% (порог 2,4 млн ₽)",
+            _with_updated_label(
+                f"Прибыль {_fmt_r(gross)} · Прогрессивная шкала 13% / 15% (порог 2,4 млн ₽)",
+                updated_label,
+            ),
             f_sub,
             w - 80,
         ),
@@ -5706,7 +5736,10 @@ def render_compound_growth_png(
         (40, 86),
         _clamp_text(
             draw,
-            f"Старт {_fmt_r(start_rub)} · {m_pct:g}% в месяц · Горизонт {months} мес.",
+            _with_updated_label(
+                f"Старт {_fmt_r(start_rub)} · {m_pct:g}% в месяц · Горизонт {months} мес.",
+                updated_label,
+            ),
             f_sub,
             w - 80,
         ),
@@ -6276,7 +6309,15 @@ def render_margin_carry_png(
 
     draw.text(
         (40, 86),
-        f"Позиция {_fmt_r(notional)} · Ставка переноса {rate:g}% годовых",
+        _clamp_text(
+            draw,
+            _with_updated_label(
+                f"Позиция {_fmt_r(notional)} · Ставка переноса {rate:g}% годовых",
+                updated_label,
+            ),
+            f_sub,
+            w - 80,
+        ),
         font=f_sub,
         fill=_MUTED,
     )
@@ -6408,7 +6449,15 @@ def render_kelly_card_png(
 
     draw.text(
         (40, 86),
-        f"Винрейт {wr:.1f}% · Ср. прибыль +{aw:.2f}% / убыток -{al:.2f}% · R:R = {rr:.2f}",
+        _clamp_text(
+            draw,
+            _with_updated_label(
+                f"Винрейт {wr:.1f}% · Ср. прибыль +{aw:.2f}% / убыток -{al:.2f}% · R:R = {rr:.2f}",
+                updated_label,
+            ),
+            f_sub,
+            w - 80,
+        ),
         font=f_sub,
         fill=_MUTED,
     )
@@ -6551,7 +6600,10 @@ def render_position_size_png(
         (40, 86),
         _clamp_text(
             draw,
-            f"Вход {_fmt_p(entry)} · Стоп {_fmt_p(stop)} ({stop_sign}{stop_pct:.2f}%) · Риск {_fmt_r(risk_rub)}",
+            _with_updated_label(
+                f"Вход {_fmt_p(entry)} · Стоп {_fmt_p(stop)} ({stop_sign}{stop_pct:.2f}%) · Риск {_fmt_r(risk_rub)}",
+                updated_label,
+            ),
             f_sub,
             w - 80,
         ),
@@ -6695,7 +6747,15 @@ def render_fee_breakdown_png(
 
     draw.text(
         (40, 86),
-        f"Объём {qty_s} × {_fmt_p(entry)} = {_fmt_r(notional)} · Круг {comm_side * 2:.2f}% + НДФЛ {ndfl:.0f}%",
+        _clamp_text(
+            draw,
+            _with_updated_label(
+                f"Объём {qty_s} × {_fmt_p(entry)} = {_fmt_r(notional)} · Круг {comm_side * 2:.2f}% + НДФЛ {ndfl:.0f}%",
+                updated_label,
+            ),
+            f_sub,
+            w - 80,
+        ),
         font=f_sub,
         fill=_MUTED,
     )
@@ -6819,7 +6879,15 @@ def render_trade_pnl_png(
 
     draw.text(
         (40, 86),
-        f"Маршрут {_fmt_p(e_px)} → {_fmt_p(x_px)} ({_fmt_pct_2(mv_pct)}) · {qty_s} шт.",
+        _clamp_text(
+            draw,
+            _with_updated_label(
+                f"Маршрут {_fmt_p(e_px)} → {_fmt_p(x_px)} ({_fmt_pct_2(mv_pct)}) · {qty_s} шт.",
+                updated_label,
+            ),
+            f_sub,
+            w - 80,
+        ),
         font=f_sub,
         fill=_MUTED,
     )

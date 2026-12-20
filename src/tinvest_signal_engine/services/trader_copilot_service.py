@@ -1866,7 +1866,7 @@ def run_telegram_listener(
 
     stop_requested = False
 
-    def _sig_handler(signum: int, frame: Any) -> None:
+    def _sig_handler(_signum: int, _frame: Any) -> None:
         nonlocal stop_requested
         logger.info("Shutdown requested")
         stop_requested = True

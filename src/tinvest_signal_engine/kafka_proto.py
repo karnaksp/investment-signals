@@ -175,7 +175,7 @@ def build_raw_value_deserializer(
 
     if fmt != "protobuf":
 
-        def _bad(raw: bytes) -> Any:
+        def _bad(_raw: bytes) -> Any:
             raise ValueError(f"Unsupported KAFKA_RAW_VALUE_FORMAT: {format_name!r}")
 
         return _bad
@@ -236,7 +236,7 @@ def build_signal_value_deserializer(
 
     if fmt != "protobuf":
 
-        def _bad(raw: bytes) -> Any:
+        def _bad(_raw: bytes) -> Any:
             raise ValueError(f"Unsupported KAFKA_SIGNAL_VALUE_FORMAT: {format_name!r}")
 
         return _bad

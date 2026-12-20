@@ -11,7 +11,7 @@ from tinvest_signal_engine.models import TriggerSignal
 
 
 @lru_cache(maxsize=4)
-def _futures_multipliers(path: Path, modified_at: int) -> dict[str, float]:
+def _futures_multipliers(path: Path, _modified_at: int) -> dict[str, float]:
     document = yaml.safe_load(path.read_text()) or {}
     if not isinstance(document, dict) or not isinstance(document.get("instruments", []), list):
         raise ValueError("instruments must be a mapping containing a list")
