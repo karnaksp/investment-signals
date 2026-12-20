@@ -1,4 +1,5 @@
-"""Unit and integration tests for extended LLM capabilities:
+"""Unit and integration tests for extended LLM capabilities.
+
 1. Pre-Market Briefing
 2. Morning Retracement Guard
 3. Automated Loss Attribution

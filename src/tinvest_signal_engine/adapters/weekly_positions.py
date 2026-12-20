@@ -134,6 +134,7 @@ def parse_ice_positions(body: bytes, *, as_of: datetime) -> PositionContext:
 
 class WeeklyPositionSource:
     """A bounded daily fetch; archived raw bytes make same-day retries stable."""
+
     def __init__(self, name: str, *, cache_dir: Path, client: httpx.Client | None = None) -> None:
         if name not in {"CFTC", "ICE"}:
             raise ValueError("unknown weekly source")

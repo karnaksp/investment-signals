@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""
-Lightweight local analytics on a Parquet/CSV export of ``features_trade_bar_*`` — keeps RAM
-on a small machine compared to repeated heavy CH queries.
+r"""Lightweight local analytics on a Parquet/CSV export of ``features_trade_bar_*``.
 
-  clickhouse-client --host localhost --query \\
-    "SELECT * FROM signal_engine.vw_trade_bar_1m_vwap FORMAT Parquet" \\
+Keeps RAM low on a small machine compared to repeated heavy CH queries.
+
+  clickhouse-client --host localhost --query \
+    "SELECT * FROM signal_engine.vw_trade_bar_1m_vwap FORMAT Parquet" \
     > /tmp/bars.parquet
 
   python scripts/duckdb_feature_smoke.py /tmp/bars.parquet
