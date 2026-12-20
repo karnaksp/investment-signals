@@ -143,7 +143,7 @@ def test_stage800_newshub_diversity_ceo_guards_and_reclassify_locked() -> None:
 
 def test_stage800_platform_invariants_and_architecture() -> None:
     """Verify Telegram limits, card builder count, architecture gate & zero duplicate defs."""
-    assert len(BOT_MENU_COMMANDS) == 76
+    assert len(BOT_MENU_COMMANDS) == 78
     assert len(MOEX_QUIZ_BANK) == 80
     assert len(format_help_command_html("ost_ap_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850

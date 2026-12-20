@@ -95,7 +95,7 @@ def test_stage550_platform_invariants_and_lazy_pil() -> None:
         check=False,
     )
     assert res.returncode == 0, f"check_architecture.py failed:\n{res.stdout}\n{res.stderr}"
-    assert len(BOT_MENU_COMMANDS) == 76
+    assert len(BOT_MENU_COMMANDS) == 78
     assert len(format_help_command_html("invest_signals_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850
     assert len(MOEX_QUIZ_BANK) == 80

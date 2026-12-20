@@ -90,7 +90,7 @@ def test_stage1150_era1100_to_1150_calculators_and_visual_helpers_lock() -> None
     assert _margin_carry_bar_frac(500.0, 50_000.0) > 0.09
 
     # UX budgets & clipped abbreviation hygiene.
-    assert len(BOT_MENU_COMMANDS) == 76
+    assert len(BOT_MENU_COMMANDS) == 78
     assert len(format_help_command_html("invest_signals_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850
     assert len(MOEX_QUIZ_BANK) == 80

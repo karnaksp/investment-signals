@@ -66,7 +66,7 @@ def test_stage700_visual_and_domain_upgrades_locked() -> None:
 
 
 def test_stage700_platform_invariants_and_architecture() -> None:
-    assert len(BOT_MENU_COMMANDS) == 76
+    assert len(BOT_MENU_COMMANDS) == 78
     assert len(MOEX_QUIZ_BANK) == 80
     assert len(format_help_command_html("ost_ap_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850

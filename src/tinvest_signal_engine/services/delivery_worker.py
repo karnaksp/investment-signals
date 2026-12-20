@@ -197,6 +197,44 @@ def main() -> None:
         ).start()
         logger.info("Started lightweight market-news-pulse background thread")
 
+    # Real-time per-user T-Invest Read-Only PositionsStream manager (Variant 2)
+    tinvest_stream_stop = None
+    if (
+        settings.telegram_command_listener_enabled
+        and settings.telegram_bot_token
+        and os.getenv("TINVEST_PORTFOLIO_STREAM_ENABLED", "true").lower() in {"1", "true", "yes"}
+    ):
+        import threading
+
+        tinvest_stream_stop = threading.Event()
+
+        def _run_tinvest_portfolio_streams() -> None:
+            from tinvest_signal_engine.adapters.tinvest_portfolio_sync import (
+                TInvestRealtimePortfolioManager,
+            )
+            from tinvest_signal_engine.adapters.tinvest_token_vault import (
+                RedisTInvestBrokerStore,
+            )
+            from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+            rc = build_redis_client()
+            if rc is None:
+                logger.warning("Redis unavailable; T-Invest portfolio stream manager skipped")
+                return
+            manager = TInvestRealtimePortfolioManager(
+                store=RedisTInvestBrokerStore(rc),
+                redis_client=rc,
+                telegram_token=settings.telegram_bot_token,
+            )
+            manager.run_forever(stop_event=tinvest_stream_stop)
+
+        threading.Thread(
+            target=_run_tinvest_portfolio_streams,
+            name="tinvest-portfolio-streams",
+            daemon=True,
+        ).start()
+        logger.info("Started T-Invest real-time portfolio stream manager thread")
+
     queue = connect_delivery_queue(settings)
     sender = ConfiguredDeliverySender(settings)
     worker = DurableDeliveryWorker(
@@ -239,6 +277,8 @@ def main() -> None:
                 if result.outcome == "idle":
                     stop_event.wait(settings.delivery_worker_poll_seconds)
     finally:
+        if tinvest_stream_stop is not None:
+            tinvest_stream_stop.set()
         sender.close()
         queue.close()
 

@@ -234,7 +234,7 @@ def test_copilot_context_and_portfolio_cmd_follow_active_user(
     assert "LKOH" not in ctx_a
     assert "LKOH" in ctx_b
     assert "GAZP" not in ctx_b
-    assert "пока пусты" in ctx_new
+    assert "не подключён" in ctx_new
     assert "GAZP" not in ctx_new
     assert "LKOH" not in ctx_new
 

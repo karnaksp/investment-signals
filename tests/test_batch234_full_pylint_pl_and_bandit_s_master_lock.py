@@ -75,7 +75,7 @@ def test_src_full_bandit_s_and_slf_encapsulation_lock() -> None:
 
 
 def test_telegram_command_surface_invariants() -> None:
-    assert len(BOT_MENU_COMMANDS) == 76
+    assert len(BOT_MENU_COMMANDS) == 78
     assert len(format_help_command_html("invest_signals_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850
     assert len(MOEX_QUIZ_BANK) == 80

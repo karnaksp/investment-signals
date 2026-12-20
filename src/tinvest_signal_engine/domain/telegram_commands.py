@@ -24,7 +24,7 @@ ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
         "/menu", "/market", "/metals", "/rub", "/fx", "/levels", "/calendar",
         "/chart", "/compare", "/spread", "/topspreads", "/curve", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/events", "/pulse", "/mood", "/basis", "/pairs", "/movers", "/vol", "/divergence",
         "/news", "/catalog", "/glossary", "/session", "/digest", "/breakouts",
-        "/watch", "/pos", "/risk", "/riskcalc", "/rr", "/atr", "/pivot", "/kelly", "/compound", "/fee", "/avg", "/pnl", "/div", "/margin", "/tax", "/bond", "/cbr", "/check", "/stress", "/alert", "/note", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/types", "/hours", "/weekdays", "/toptickers", "/exp", "/snap",
+        "/watch", "/connect", "/disconnect", "/pos", "/risk", "/riskcalc", "/rr", "/atr", "/pivot", "/kelly", "/compound", "/fee", "/avg", "/pnl", "/div", "/margin", "/tax", "/bond", "/cbr", "/check", "/stress", "/alert", "/note", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/types", "/hours", "/weekdays", "/toptickers", "/exp", "/snap",
         "/paper", "/bet", "/rating", "/whatif", "/quiz",
         "/shadow", "/health",
     }
@@ -34,6 +34,8 @@ _COMMAND_ALIASES: dict[str, str] = {
     "/patterns": "/catalog",
     "/guide": "/catalog",
     "/detectors": "/catalog",
+    "/tinvest": "/connect",
+    "/broker": "/connect",
 }
 
 BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
@@ -88,7 +90,9 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("calendar", "Календарь MOEX и макро РФ на 7 дней"),
     ("events", "Визуальный календарь MOEX, ЦБ и макро РФ на 7 дней"),
     ("watch", "Избранные тикеры (/watch SBER GD NG)"),
-    ("pos", "Открытые позиции и P&L (/pos long SBER 270)"),
+    ("connect", "Подключить портфель Т-Инвестиций (Read-Only ключ)"),
+    ("disconnect", "Отключить ключ Т-Инвестиций и удалить данные"),
+    ("pos", "Открытые позиции и P&L из Т-Инвестиций"),
     ("risk", "Риск на сделку в рублях (/risk 5000)"),
     ("riskcalc", "Калькулятор размера позиции и целей 1:2 / 1:3"),
     ("rr", "Расчёт риск/прибыль (R:R) и безубыточный винрейт"),
@@ -289,6 +293,7 @@ def format_help_command_html(bot_username: str) -> str:
         "• <code>/signals SBER 5</code> · <code>/catalog</code> — последние сигналы и гид по всем типам\n"
         "• <code>/stats 7</code> · <code>/types 14</code> · <code>/hours 14</code> · <code>/weekdays 14</code> · <code>/toptickers</code> · <code>/recap</code> · <code>/week</code> — статистика, типы, часы, дни, тикеры\n\n"
         "<b>Портфель, риск и калькуляторы</b>\n"
+        "• <code>/connect</code> · <code>/disconnect</code> — зеркало портфеля Т-Инвестиций (Read-Only)\n"
         "• <code>/watch SBER GD NG</code> — избранное с живыми ценами (<code>clear</code> — очистить)\n"
         "• <code>/pos long SBER 270</code> · <code>/pos close SBER</code> — позиции и P&amp;L\n"
         "• <code>/risk 10000</code> · <code>/riskcalc</code> · <code>/rr</code> · <code>/atr</code> · <code>/pivot</code> · <code>/kelly</code> · <code>/compound</code> · <code>/fee</code> · <code>/avg</code> · <code>/pnl</code> · <code>/div</code> · <code>/margin</code> · <code>/tax</code> · <code>/bond</code> · <code>/cbr</code> · <code>/exp</code>\n"

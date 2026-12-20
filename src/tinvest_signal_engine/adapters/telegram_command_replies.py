@@ -344,6 +344,65 @@ def send_photo_bytes(
         return resp
 
 
+def delete_message(
+    client: httpx.Client,
+    token: str,
+    *,
+    chat_id: int | str,
+    message_id: int,
+) -> bool:
+    """Delete a Telegram message (used immediately to scrub user-submitted API tokens)."""
+    try:
+        resp = client.post(
+            f"https://api.telegram.org/bot{token}/deleteMessage",
+            json={"chat_id": chat_id, "message_id": message_id},
+        )
+    except Exception as exc:
+        logger.debug("deleteMessage failed: %s", type(exc).__name__)
+        return False
+    else:
+        return resp.status_code == 200
+
+
+def send_document_file(
+    client: httpx.Client,
+    token: str,
+    *,
+    chat_id: int | str,
+    file_path: str,
+    caption: str | None = None,
+    parse_mode: str = "HTML",
+    reply_to_message_id: int | None = None,
+    message_thread_id: int | None = None,
+) -> bool:
+    """Upload a local PDF/document file to Telegram via sendDocument."""
+    from pathlib import Path
+
+    path = Path(file_path)
+    if not path.is_file():
+        return False
+    data: dict[str, Any] = {"chat_id": str(chat_id)}
+    if caption:
+        data["caption"] = _safe_truncate_html(caption, 1024) if parse_mode.upper() == "HTML" else caption[:1024]
+        data["parse_mode"] = parse_mode
+    if reply_to_message_id is not None:
+        data["reply_to_message_id"] = str(reply_to_message_id)
+    if message_thread_id is not None:
+        data["message_thread_id"] = str(message_thread_id)
+    try:
+        raw_bytes = path.read_bytes()
+        resp = client.post(
+            f"https://api.telegram.org/bot{token}/sendDocument",
+            data=data,
+            files={"document": (path.name, raw_bytes, "application/pdf")},
+        )
+    except Exception as exc:
+        logger.warning("sendDocument failed: %s", type(exc).__name__)
+        return False
+    else:
+        return resp.status_code == 200
+
+
 def send_command_reply(
     client: httpx.Client, url: str, payload: dict[str, Any],
 ) -> httpx.Response:

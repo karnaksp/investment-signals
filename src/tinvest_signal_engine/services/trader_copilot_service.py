@@ -851,6 +851,7 @@ def _append_desk_live_context(
     base_text: str | None,
     *,
     user_id: int | str | None = None,
+    is_private_chat: bool = False,
 ) -> str | None:
     """Append live MOEX regime and this specific user's portfolio/alerts/notes/journal from Redis."""
     try:
@@ -871,6 +872,12 @@ def _append_desk_live_context(
         from tinvest_signal_engine.adapters.redis_trader_profile import (
             RedisTraderProfileStore,
         )
+        from tinvest_signal_engine.adapters.tinvest_token_vault import (
+            RedisTInvestBrokerStore,
+        )
+        from tinvest_signal_engine.domain.broker_portfolio import (
+            format_broker_portfolio_for_copilot,
+        )
         from tinvest_signal_engine.domain.trader_profile import (
             format_portfolio_context_for_copilot,
         )
@@ -884,14 +891,25 @@ def _append_desk_live_context(
                 if _raw_p
                 else {}
             )
+            _broker_snap = (
+                RedisTInvestBrokerStore(_rc).load_snapshot(user_id)
+                if user_id is not None
+                else None
+            )
             _prof = RedisTraderProfileStore(_rc, user_id=user_id).load()
             _alerts = RedisPriceAlertStore(_rc, user_id=user_id).load()
             _notes = RedisTraderNotesStore(_rc, user_id=user_id).load()
             _journal = RedisTradeJournalStore(_rc, user_id=user_id).load()
 
-            _port_ctx = format_portfolio_context_for_copilot(_prof, moex_prices=_prices)
             _reg = RedisMarketRegimeStore(_rc).load_regime()
             _reg_ctx = f"Режим MOEX: {_reg.compact_badge_ru}" if _reg else ""
+            if _broker_snap is not None:
+                _port_ctx = format_broker_portfolio_for_copilot(
+                    _broker_snap,
+                    include_amounts=is_private_chat,
+                )
+            else:
+                _port_ctx = format_portfolio_context_for_copilot(_prof, moex_prices=_prices)
             _parts: list[str] = [x for x in (_reg_ctx, _port_ctx) if x]
 
             if _alerts:
@@ -911,8 +929,7 @@ def _append_desk_live_context(
                 )
             if not _port_ctx and not _alerts and not _notes and not _journal:
                 _parts.append(
-                    "Личный портфель, избранное, алерты, заметки и дневник пользователя пока пусты "
-                    "(можно добавить через /pos, /watch, /alert, /note)."
+                    "Портфель Т-Инвестиций пока не подключён (подключить Read-Only ключ в личке: /connect)."
                 )
 
             _extra = "\n".join(_parts)
@@ -2166,6 +2183,191 @@ def run_telegram_listener(
                         command=zero_token_cmd,
                         ticker=extract_ticker_from_text(text) if zero_token_cmd else None,
                     )
+
+                    # T-Invest Read-Only portfolio connection commands (strict DM + token scrubbing)
+                    if zero_token_cmd in {"/connect", "/disconnect", "/portfolio", "/pos"}:
+                        from tinvest_signal_engine.adapters.telegram_command_replies import (
+                            delete_message as _del_msg,
+                        )
+                        from tinvest_signal_engine.adapters.telegram_command_replies import (
+                            send_document_file as _send_doc,
+                        )
+                        from tinvest_signal_engine.adapters.tinvest_portfolio_sync import (
+                            sync_user_portfolio_once as _sync_pf,
+                        )
+                        from tinvest_signal_engine.adapters.tinvest_portfolio_sync import (
+                            validate_and_connect_tinvest_token as _connect_tok,
+                        )
+                        from tinvest_signal_engine.adapters.tinvest_token_vault import (
+                            RedisTInvestBrokerStore as _BrokerStore,
+                        )
+                        from tinvest_signal_engine.domain.broker_portfolio import (
+                            format_broker_portfolio_html as _fmt_pf,
+                        )
+                        from tinvest_signal_engine.domain.broker_portfolio import (
+                            format_connect_guide_html as _fmt_guide,
+                        )
+                        from tinvest_signal_engine.domain.broker_portfolio import (
+                            format_connect_success_html as _fmt_ok,
+                        )
+                        from tinvest_signal_engine.services.market_pulse import (
+                            build_redis_client as _brc_pf,
+                        )
+
+                        _pf_rc = _brc_pf()
+                        _uid_raw = user.get("id")
+                        _parts_cmd = text.split(maxsplit=1)
+                        _cmd_arg = _parts_cmd[1].strip() if len(_parts_cmd) > 1 else ""
+                        _pdf_candidates = (
+                            os.getenv("TINVEST_GUIDE_PDF_PATH") or "",
+                            "/opt/investment-signals-pro/live-code/signal-engine/output/pdf/tinvest_portfolio_setup_guide.pdf",
+                            "output/pdf/tinvest_portfolio_setup_guide.pdf",
+                        )
+
+                        if zero_token_cmd == "/connect":
+                            looks_like_token = len(_cmd_arg) >= 20 or _cmd_arg.startswith("t.")
+                            if looks_like_token:
+                                # Always scrub the raw token message immediately from Telegram history
+                                if msg_id is not None:
+                                    _del_msg(client, token, chat_id=chat_id, message_id=int(msg_id))
+                                if not is_direct_chat:
+                                    send_command_reply(
+                                        client,
+                                        f"https://api.telegram.org/bot{token}/sendMessage",
+                                        {
+                                            "chat_id": chat_id,
+                                            "text": (
+                                                "<b>Никогда не отправляйте API-токен в общий чат.</b>\n"
+                                                "Сообщение удалено. Срочно отзовите этот ключ в Т-Инвестициях, "
+                                                "выпустите новый Read-Only токен и отправьте его "
+                                                f"<b>только в личку</b> @{html.escape(bot_username)}."
+                                            ),
+                                            "parse_mode": "HTML",
+                                            **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                        },
+                                    )
+                                    continue
+                                if _pf_rc is None or _uid_raw is None:
+                                    _conn_reply = "Хранилище временно недоступно. Повторите через минуту."
+                                else:
+                                    _bstore = _BrokerStore(_pf_rc)
+                                    _ok, _msg, _snap = _connect_tok(
+                                        token=_cmd_arg,
+                                        user_id=_uid_raw,
+                                        chat_id=chat_id,
+                                        user_name=user_name,
+                                        store=_bstore,
+                                        redis_client=_pf_rc,
+                                    )
+                                    _conn_reply = _fmt_ok(_snap) if (_ok and _snap is not None) else _msg
+                                send_command_reply(
+                                    client,
+                                    f"https://api.telegram.org/bot{token}/sendMessage",
+                                    {
+                                        "chat_id": chat_id,
+                                        "text": _conn_reply,
+                                        "parse_mode": "HTML",
+                                        "disable_web_page_preview": True,
+                                    },
+                                )
+                                continue
+
+                            # /connect or /connect guide -> send instructions + illustrated PDF guide
+                            send_command_reply(
+                                client,
+                                f"https://api.telegram.org/bot{token}/sendMessage",
+                                {
+                                    "chat_id": chat_id,
+                                    "text": _fmt_guide(bot_username),
+                                    "parse_mode": "HTML",
+                                    "disable_web_page_preview": True,
+                                    "reply_to_message_id": msg_id,
+                                    **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                },
+                            )
+                            for _pdf_p in _pdf_candidates:
+                                if _pdf_p and Path(_pdf_p).is_file():
+                                    _send_doc(
+                                        client,
+                                        token,
+                                        chat_id=chat_id,
+                                        file_path=_pdf_p,
+                                        caption="PDF-инструкция: как безопасно выпустить Read-Only токен Т-Инвестиций и подключить портфель.",
+                                        message_thread_id=thread_id,
+                                    )
+                                    break
+                            continue
+
+                        if zero_token_cmd == "/disconnect":
+                            _removed = (
+                                _BrokerStore(_pf_rc).delete_connection(_uid_raw)
+                                if (_pf_rc is not None and _uid_raw is not None)
+                                else False
+                            )
+                            _disc_txt = (
+                                "<b>Ключ Т-Инвестиций отключён.</b>\n"
+                                "Зашифрованный токен, кэш позиций и стрим удалены. "
+                                "При желании отзовите ключ в настройках Т-Инвестиций."
+                                if _removed
+                                else "У вас нет подключённого ключа Т-Инвестиций. Подключение: <code>/connect</code>."
+                            )
+                            send_command_reply(
+                                client,
+                                f"https://api.telegram.org/bot{token}/sendMessage",
+                                {
+                                    "chat_id": chat_id,
+                                    "text": _disc_txt,
+                                    "parse_mode": "HTML",
+                                    "reply_to_message_id": msg_id,
+                                    **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                },
+                            )
+                            continue
+
+                        if zero_token_cmd in {"/portfolio", "/pos"}:
+                            _bstore = _BrokerStore(_pf_rc) if _pf_rc is not None else None
+                            _snap = _bstore.load_snapshot(_uid_raw) if (_bstore and _uid_raw is not None) else None
+                            if _snap is not None and _bstore is not None and is_direct_chat:
+                                # Refresh live snapshot if stale > 30s on explicit /portfolio in DM
+                                try:
+                                    _age_s = (
+                                        datetime.now(tz=UTC) - datetime.fromisoformat(_snap.synced_at)
+                                    ).total_seconds()
+                                except ValueError:
+                                    _age_s = 999.0
+                                if _age_s > 30.0:
+                                    _fresh, _ = _sync_pf(
+                                        user_id=_uid_raw,
+                                        store=_bstore,
+                                        redis_client=_pf_rc,
+                                        stream_status=_snap.stream_status if _snap.stream_status == "LIVE" else "POLLING",
+                                        notify_changes=False,
+                                    )
+                                    if _fresh is not None:
+                                        _snap = _fresh
+                            if _snap is not None:
+                                _pf_html = _fmt_pf(_snap, is_private_chat=is_direct_chat, bot_username=bot_username)
+                            else:
+                                _pf_html = (
+                                    "<b>Портфель Т-Инвестиций не подключён</b>\n"
+                                    "Бот больше не требует вводить позиции вручную — просто подключите "
+                                    "безопасный <b>Read-Only ключ</b> (только чтение, без прав торговли), "
+                                    "и позиции будут зеркалироваться в реальном времени.\n\n"
+                                    f"Подключение и PDF-инструкция: <code>/connect</code> в личке @{html.escape(bot_username)}."
+                                )
+                            send_command_reply(
+                                client,
+                                f"https://api.telegram.org/bot{token}/sendMessage",
+                                {
+                                    "chat_id": chat_id,
+                                    "text": _pf_html,
+                                    "parse_mode": "HTML",
+                                    "disable_web_page_preview": True,
+                                    "reply_to_message_id": msg_id,
+                                    **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                },
+                            )
+                            continue
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
                     if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/pairs", "/vol", "/shadow", "/health", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap", "/divergence", "/breakouts", "/toptickers", "/exp", "/session", "/stats", "/cbr", "/rr", "/bond", "/tax", "/compound", "/div", "/margin", "/kelly", "/riskcalc", "/fee", "/pnl", "/avg"}:
@@ -3823,7 +4025,11 @@ def run_telegram_listener(
                             continue
 
                     # Keep portfolio & live regime separate; use case gates it by intent
-                    desk_live_context = _append_desk_live_context(None, user_id=user.get("id"))
+                    desk_live_context = _append_desk_live_context(
+                        None,
+                        user_id=user.get("id"),
+                        is_private_chat=is_direct_chat,
+                    )
 
                     logger.info(
                         "Processing copilot query from %s (uid=%s): '%s' (history: %d msgs, reply_cmd=%s)",
