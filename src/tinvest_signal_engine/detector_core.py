@@ -11,7 +11,6 @@ from decimal import Decimal, InvalidOperation
 from itertools import pairwise
 from statistics import fmean
 from typing import Any, TYPE_CHECKING
-from collections.abc import Iterable, Sequence
 from uuid import uuid4
 
 from .domain.detector_observations import (
@@ -64,6 +63,7 @@ from .serialization import quotation_to_float, utc_now
 import contextlib
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
     from .config import DetectorSettings
 
 

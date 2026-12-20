@@ -12,7 +12,6 @@ import json
 from math import ceil, log, pi
 from statistics import median
 from typing import Literal, Protocol, TYPE_CHECKING
-from collections.abc import Iterator, Mapping, Sequence
 
 from tinvest_signal_engine.application.prospective_live_shadow import (
     HarFeatureInput,
@@ -39,6 +38,7 @@ from tinvest_signal_engine.domain.scientific_candles import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping, Sequence
     from tinvest_signal_engine.domain.prospective_live_shadow import (
         ProspectiveLiveObservation,
     )

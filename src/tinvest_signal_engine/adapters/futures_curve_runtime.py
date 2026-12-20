@@ -12,7 +12,6 @@ from dataclasses import dataclass, fields
 from datetime import datetime, UTC
 from hashlib import sha256
 from pathlib import Path
-from collections.abc import Callable
 from uuid import NAMESPACE_URL, uuid5
 
 import yaml
@@ -22,6 +21,10 @@ from tinvest_signal_engine.domain.futures_curve import (
 )
 from tinvest_signal_engine.models import NormalizedEvent, TriggerSignal
 from tinvest_signal_engine.serialization import parse_timestamp, quotation_to_float
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
 

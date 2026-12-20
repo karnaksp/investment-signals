@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from hashlib import sha256
 import html
 import json
@@ -19,6 +18,7 @@ from tinvest_signal_engine.domain.asset_positions import ASSET_REPORT_VERSION
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from datetime import datetime
     from tinvest_signal_engine.adapters.postgres_reliability import PostgresReliableProcessingStore
 
 

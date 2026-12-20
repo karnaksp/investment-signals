@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import logging
 from random import random
-from threading import Event
 from typing import Protocol, TYPE_CHECKING
-from collections.abc import Callable
 
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from threading import Event
+    import logging
     from tinvest_signal_engine.adapters.clickhouse_resilience import (
         BoundedExponentialBackoff,
         TransientClickHouseError,

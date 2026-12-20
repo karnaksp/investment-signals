@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
-from typing import Any
+from typing import Any, TYPE_CHECKING
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
 
 _ALLOWED_HTTP_SCHEMES = frozenset({"http", "https"})
 

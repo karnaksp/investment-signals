@@ -9,7 +9,6 @@ import json
 import os
 from pathlib import Path
 from typing import Any, TYPE_CHECKING
-from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from tinvest_signal_engine.application.hypothesis_evidence import EvidenceGatePolicy
 from tinvest_signal_engine.application.prospective_scientific_evidence import (
@@ -35,6 +34,7 @@ from tinvest_signal_engine.domain.prospective_scientific_models import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Mapping, Sequence
     from tinvest_signal_engine.application.prospective_scientific_models import (
         ProspectiveScientificReport,
     )

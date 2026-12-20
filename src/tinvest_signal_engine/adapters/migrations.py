@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import re
 import time
-from pathlib import Path
-from typing import Any
-from collections.abc import Sequence
+from typing import Any, TYPE_CHECKING
 
 from tinvest_signal_engine.domain.migrations import AppliedMigration, Migration
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
 
 
 _MIGRATION_FILENAME = re.compile(

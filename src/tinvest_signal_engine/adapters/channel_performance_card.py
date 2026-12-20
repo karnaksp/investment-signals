@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import date
 from functools import lru_cache
 import html
 from io import BytesIO
@@ -13,6 +12,10 @@ from tinvest_signal_engine.domain.channel_performance import (
     ChannelPerformanceReport,
     display_signal_label,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from datetime import date
 
 
 _BG = (242, 245, 249)

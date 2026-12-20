@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 from datetime import datetime
-from collections.abc import Mapping
 
 from tinvest_signal_engine.domain.hypothesis_formulas import (
     FeatureName,
     HypothesisFeatureSet,
     ObservedFeature,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 class ResearchHypothesisFeatureAdapter:

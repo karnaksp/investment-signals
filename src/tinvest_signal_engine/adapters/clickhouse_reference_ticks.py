@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from datetime import date, datetime, UTC
 from decimal import Decimal
-from collections.abc import Mapping
 from uuid import UUID
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -20,6 +19,10 @@ from tinvest_signal_engine.adapters.clickhouse_resilience import (
     transient_clickhouse_error,
 )
 from tinvest_signal_engine.domain.reference_ticks import ReferenceTick
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 INSERT_REFERENCE_TICK_SQL = """

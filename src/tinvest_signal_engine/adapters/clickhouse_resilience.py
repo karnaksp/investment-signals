@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from random import random
-from collections.abc import Callable
 from urllib.error import HTTPError, URLError
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 RETRYABLE_HTTP_STATUSES = frozenset({408, 425, 429, 500, 502, 503, 504})

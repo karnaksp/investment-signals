@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import struct
-from typing import Any
-from collections.abc import Callable
+from typing import Any, TYPE_CHECKING
 
 from .models import NormalizedEvent, TriggerSignal
 from .serialization import json_dumps, json_loads
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 _CONFLUENT_MAGIC = 0
 

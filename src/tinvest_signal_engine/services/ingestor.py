@@ -9,8 +9,7 @@ import socket
 import threading
 import time
 from datetime import datetime, timedelta
-from typing import Any
-from collections.abc import Callable
+from typing import Any, TYPE_CHECKING
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from kafka import KafkaProducer
@@ -42,6 +41,9 @@ from tinvest_signal_engine.instruments import InstrumentMetadata, build_instrume
 from tinvest_signal_engine.logging_utils import configure_logging
 from tinvest_signal_engine.models import NormalizedEvent
 from tinvest_signal_engine.serialization import parse_timestamp, to_plain_data, utc_now
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
 

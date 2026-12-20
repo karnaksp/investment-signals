@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 import time
 from datetime import date, datetime, timedelta
-from collections.abc import Sequence
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -17,6 +16,10 @@ from tinvest_signal_engine.domain.market_regime import (
     CalendarEvent,
 )
 import contextlib
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 logger = logging.getLogger(__name__)
 _MSK = ZoneInfo("Europe/Moscow")

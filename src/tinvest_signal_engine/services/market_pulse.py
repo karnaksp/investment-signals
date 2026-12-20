@@ -5,9 +5,8 @@ from __future__ import annotations
 import logging
 import os
 import re
-from collections.abc import Sequence
 from datetime import date, datetime, timedelta, timezone, UTC
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 import httpx
 
@@ -33,6 +32,9 @@ from tinvest_signal_engine.domain.moex_analytics_views import (
     _resolve_expiry_sort_key,
 )
 import contextlib
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 logger = logging.getLogger(__name__)
 

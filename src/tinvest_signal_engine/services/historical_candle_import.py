@@ -8,7 +8,6 @@ import json
 import os
 from pathlib import Path
 import sys
-from collections.abc import Sequence
 
 from tinvest_signal_engine.adapters.clickhouse_historical_candle_import import (
     ClickHouseHistoricalCandleImportDestination,
@@ -24,6 +23,10 @@ from tinvest_signal_engine.application.historical_candle_import import (
     ImportHistoricalScientificCandles,
 )
 from tinvest_signal_engine.config import load_instrument_configs, load_secret
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:

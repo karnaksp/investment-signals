@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any, TYPE_CHECKING
-from collections.abc import Callable
 
 from .serialization import utc_now
 from .domain.session_open import SESSION_SIGNAL_TYPES
@@ -20,6 +19,7 @@ from .domain.daily_positions import REPORT_SIGNAL_TYPE
 from .domain.indicators import FIVE_MINUTE_PATTERN_SIGNAL_TYPES
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from .models import TriggerSignal
     from .config import RuntimeSettings
 

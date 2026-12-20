@@ -7,7 +7,6 @@ from hashlib import sha256
 from itertools import pairwise
 from time import monotonic
 from typing import Any, TYPE_CHECKING
-from collections.abc import Callable, Sequence
 
 from kafka import KafkaConsumer, KafkaProducer
 from kafka.errors import CommitFailedError, KafkaTimeoutError
@@ -45,6 +44,7 @@ from tinvest_signal_engine.serialization import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
     from tinvest_signal_engine.config import RuntimeSettings
     from tinvest_signal_engine.application.observability import ReliabilityMetrics
 

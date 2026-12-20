@@ -12,7 +12,6 @@ import json
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from collections.abc import Mapping
 
 from tinvest_signal_engine.domain.prospective_scientific_observations import (
     PersistenceDisposition,
@@ -32,6 +31,10 @@ from tinvest_signal_engine.domain.scientific_candle_models import (
     ScientificModelOutcome,
     ScientificTarget,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 _SCHEMA_VERSION = "prospective-scientific-evidence-v1"

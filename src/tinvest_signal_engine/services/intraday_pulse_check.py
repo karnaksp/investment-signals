@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import date
 import html
 import logging
 import os
@@ -18,6 +17,10 @@ from tinvest_signal_engine.services.market_pulse import (
     build_redis_client,
     refresh_market_regime_once,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from datetime import date
 
 logger = logging.getLogger(__name__)
 

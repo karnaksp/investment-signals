@@ -9,8 +9,7 @@ import uuid
 from dataclasses import replace
 from datetime import datetime, timedelta, UTC
 from pathlib import Path
-from typing import Annotated, Any
-from collections.abc import Callable, Iterator
+from typing import Annotated, Any, TYPE_CHECKING
 
 import httpx
 from dateutil.parser import isoparse
@@ -30,6 +29,9 @@ from tinvest_signal_engine.logging_utils import configure_logging
 from tinvest_signal_engine.models import TriggerSignal
 from tinvest_signal_engine.runtime_info import runtime_fingerprint
 from tinvest_signal_engine.sinks import create_postgres_signal_store_with_retry
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
 
 _ADMIN_HTML_PATH = Path(__file__).resolve().parent.parent / "static" / "admin.html"
 _ADMIN_JS_PATH = Path(__file__).resolve().parent.parent / "static" / "admin_app.js"

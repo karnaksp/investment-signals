@@ -6,7 +6,6 @@ import logging
 import re
 import time
 from contextlib import contextmanager, suppress
-from datetime import datetime
 from typing import Any, TYPE_CHECKING
 
 import httpx
@@ -19,6 +18,7 @@ from .signal_locale import format_plain_alert_ru
 from .terminal_links import t_invest_instrument_url, t_invest_terminal_search_url
 
 if TYPE_CHECKING:
+    from datetime import datetime
     from .models import TriggerSignal
     from .config import RuntimeSettings
 

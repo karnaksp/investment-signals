@@ -5,13 +5,16 @@ from __future__ import annotations
 import logging
 import time
 from datetime import datetime, UTC
-from collections.abc import Sequence
 
 import httpx
 
 from tinvest_signal_engine.application.market_regime import GlobalQuoteProviderPort
 from tinvest_signal_engine.domain.market_regime import GlobalQuote
 import contextlib
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 logger = logging.getLogger(__name__)
 

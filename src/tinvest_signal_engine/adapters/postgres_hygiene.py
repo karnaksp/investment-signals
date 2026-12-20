@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from tinvest_signal_engine.application.db_hygiene import DbHygieneStorePort
+
+if TYPE_CHECKING:
+    from datetime import datetime
 
 
 def _safe_identifier(value: str) -> str:

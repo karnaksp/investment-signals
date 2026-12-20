@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from collections import deque
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from .serialization import parse_timestamp
 import contextlib
 
 if TYPE_CHECKING:
+    from datetime import datetime
     from .detector_core import InstrumentState, SignalDetector
 
 _MID_TRACK_MAXLEN = 4000

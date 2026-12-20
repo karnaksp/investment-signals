@@ -14,7 +14,6 @@ import json
 import os
 from pathlib import Path
 from typing import Any, TYPE_CHECKING
-from collections.abc import Mapping, Sequence
 
 from tinvest_signal_engine.application.hypothesis_evidence import EvidenceGatePolicy
 from tinvest_signal_engine.application.scientific_candle_evidence import (
@@ -27,6 +26,7 @@ from tinvest_signal_engine.domain.scientific_candle_models import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
     from tinvest_signal_engine.application.scientific_candle_models import (
         ScientificCandleResearchReport,
     )

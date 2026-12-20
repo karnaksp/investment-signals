@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from datetime import date, datetime, timedelta, timezone, UTC
 import html
 import json
@@ -10,7 +9,7 @@ import logging
 import os
 import threading
 import time
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
 from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
@@ -36,6 +35,9 @@ from tinvest_signal_engine.domain.telegram_callbacks import (
     build_heatmap_sector_keyboard,
 )
 from tinvest_signal_engine.services.market_pulse import ClickHouseMoexStatsAdapter, build_redis_client
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 logger = logging.getLogger(__name__)
 

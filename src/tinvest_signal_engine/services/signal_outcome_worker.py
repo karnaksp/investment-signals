@@ -8,10 +8,8 @@ import tempfile
 from datetime import datetime, UTC
 from decimal import Decimal
 from random import random
-from threading import Event
 import time
-from typing import Any
-from collections.abc import Callable
+from typing import Any, TYPE_CHECKING
 from pathlib import Path
 
 from psycopg import connect
@@ -52,6 +50,10 @@ from tinvest_signal_engine.logging_utils import configure_logging
 from tinvest_signal_engine.services.graceful_shutdown import (
     graceful_shutdown_event,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from threading import Event
 
 
 logger = logging.getLogger(__name__)

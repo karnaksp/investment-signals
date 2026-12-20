@@ -9,7 +9,6 @@ import zlib
 from datetime import UTC, datetime
 from dataclasses import replace
 from hashlib import sha256
-from collections.abc import Callable, Sequence
 from uuid import uuid4
 
 
@@ -45,6 +44,7 @@ from tinvest_signal_engine.adapters.signal_turnover import normalize_signal_turn
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
     from tinvest_signal_engine.application.delivery_recovery import (
         DeliveryRecoveryGuard,
     )

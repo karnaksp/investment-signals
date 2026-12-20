@@ -7,7 +7,6 @@ from datetime import date, datetime, timedelta
 import json
 import os
 from pathlib import Path
-from collections.abc import Sequence
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.adapters.candle_cache import (
@@ -19,6 +18,10 @@ from tinvest_signal_engine.adapters.candle_cache import (
 from tinvest_signal_engine.application.candle_cache import BuildReusableCandleCache
 from tinvest_signal_engine.config import load_secret
 from tinvest_signal_engine.domain.candle_cache import CandleCacheScope
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 DEFAULT_TICKERS = (

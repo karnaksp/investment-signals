@@ -7,8 +7,7 @@ from email.utils import parsedate_to_datetime
 import json
 import logging
 import time
-from typing import Any
-from collections.abc import Sequence
+from typing import Any, TYPE_CHECKING
 
 import httpx
 
@@ -26,6 +25,9 @@ from tinvest_signal_engine.domain.news_intelligence import (
 )
 from tinvest_signal_engine.domain.signal_llm import NewsArticle
 import contextlib
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 logger = logging.getLogger(__name__)
 

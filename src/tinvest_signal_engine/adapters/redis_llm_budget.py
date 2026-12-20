@@ -5,8 +5,7 @@ from __future__ import annotations
 from datetime import datetime, UTC
 import json
 import logging
-from typing import Any, Protocol
-from collections.abc import Callable
+from typing import Any, Protocol, TYPE_CHECKING
 
 from tinvest_signal_engine.domain.llm_budget import (
     LlmBudgetPolicy,
@@ -14,6 +13,9 @@ from tinvest_signal_engine.domain.llm_budget import (
     budget_day_key,
 )
 import contextlib
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
 

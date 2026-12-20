@@ -6,8 +6,7 @@ from datetime import datetime, UTC
 import logging
 from random import random
 from threading import Event
-from typing import Any
-from collections.abc import Callable
+from typing import Any, TYPE_CHECKING
 
 from kafka import KafkaConsumer
 from kafka.errors import CommitFailedError, KafkaTimeoutError
@@ -33,6 +32,9 @@ from tinvest_signal_engine.application.worker_health import (
 )
 from tinvest_signal_engine.data_quality import validate_normalized_event_dict
 from tinvest_signal_engine.kafka_proto import build_raw_value_deserializer
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 logger = logging.getLogger(__name__)

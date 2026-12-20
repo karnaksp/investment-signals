@@ -7,12 +7,15 @@ import json
 import os
 from pathlib import Path
 import tempfile
-from collections.abc import Mapping
 
 from tinvest_signal_engine.domain.worker_health import (
     WorkerHealthSnapshot,
     WorkerState,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 class WorkerHealthFileSink:

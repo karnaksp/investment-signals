@@ -11,7 +11,6 @@ from __future__ import annotations
 from datetime import date, datetime, UTC
 from hashlib import sha256
 import json
-from collections.abc import Mapping
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
@@ -59,6 +58,10 @@ from tinvest_signal_engine.domain.scientific_candle_models import (
 from tinvest_signal_engine.domain.trading_phases import (
     MOEX_EQUITY_PHASE_SCHEDULE_V1,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 _OBSERVATIONS_TABLE = "scientific_hypothesis_observations"

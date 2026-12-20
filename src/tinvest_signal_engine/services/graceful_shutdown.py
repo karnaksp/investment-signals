@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from contextlib import contextmanager
-import logging
 from signal import SIGINT, SIGTERM, getsignal, signal
 from threading import Event
-from types import FrameType
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from types import FrameType
+    import logging
+    from collections.abc import Iterator
 
 
 @contextmanager

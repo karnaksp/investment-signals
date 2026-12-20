@@ -5,8 +5,7 @@ from __future__ import annotations
 from hashlib import sha256
 import json
 from pathlib import Path
-from typing import Any
-from collections.abc import Mapping
+from typing import Any, TYPE_CHECKING
 
 from tinvest_signal_engine.application.derived_combination_evidence import (
     CombinationConfidenceIntervalSnapshot,
@@ -19,6 +18,9 @@ from tinvest_signal_engine.domain.scientific_hypothesis_combinations import (
     ScientificCombinationId,
     preregistered_combination_definition,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 _COMBINATION_SCHEMA = "scientific-combination-stream-v1"

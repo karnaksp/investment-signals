@@ -6,7 +6,6 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta, UTC
 from hashlib import sha256
 import json
-from pathlib import Path
 from statistics import median
 from threading import Lock
 from typing import Any, TYPE_CHECKING
@@ -49,6 +48,7 @@ from tinvest_signal_engine.domain.morning_retracement_signal import (
 )
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from tinvest_signal_engine.config import InstrumentSubscriptionConfig
 
 

@@ -7,11 +7,11 @@ import logging
 import re
 import time
 from typing import TYPE_CHECKING, Any
-from collections.abc import Sequence
 
 from tinvest_signal_engine.adapters.llm_http import create_llm_http_client
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     import httpx
 
 from tinvest_signal_engine.application.trader_copilot import TraderLlmPort

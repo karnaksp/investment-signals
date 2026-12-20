@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, UTC
 from hashlib import sha256
@@ -12,7 +11,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import sleep
 from typing import Protocol, TypeVar, TYPE_CHECKING
-from collections.abc import Callable
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
@@ -28,6 +26,8 @@ from tinvest_signal_engine.domain.historical_hypothesis_replay import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from collections.abc import Iterator
     from tinvest_signal_engine.application.historical_hypothesis_replay import (
         HistoricalCandleCachePort,
     )
