@@ -73,8 +73,8 @@ class ConfiguredDeliverySender:
                     if (signal.signal_type == REPORT_SIGNAL_TYPE
                             and signal.payload.get("daily_report_version") == ASSET_REPORT_VERSION):
                         from tinvest_signal_engine.adapters.telegram_position_cards import send_position_card
-                        send_position_card(client=telegram._client, bot_token=telegram._bot_token,
-                                           chat_id=telegram._chat_id, message_thread_id=telegram._message_thread_id,
+                        send_position_card(client=telegram.client, bot_token=telegram.bot_token,
+                                           chat_id=telegram.chat_id, message_thread_id=telegram.message_thread_id,
                                            payload=signal.payload)
                     else:
                         if not is_session_signal:
@@ -218,9 +218,9 @@ class ConfiguredDeliverySender:
                 entry_price=plan.entry_price,
                 stop_price=plan.stop_price,
                 target_price=plan.target_price,
-                chat_id=str(telegram._chat_id),
+                chat_id=str(telegram.chat_id),
                 message_id=int(msg_id),
-                message_thread_id=telegram._message_thread_id,
+                message_thread_id=telegram.message_thread_id,
                 opened_at=datetime.now(tz=UTC),
             )
             RedisSignalLifecycleStore(rc).save(tracked)
@@ -229,7 +229,7 @@ class ConfiguredDeliverySender:
 
     def _current_webhook_sink(self) -> WebhookAlertSink:
         current = load_secret("ALERT_WEBHOOK_URL", service_name="delivery_worker")
-        webhook_url = self._webhook._webhook_url if current is None else current
+        webhook_url = self._webhook.webhook_url if current is None else current
         return WebhookAlertSink(webhook_url)
 
     def _current_telegram_sink(self, *, session_alert: bool = False) -> TelegramAlertSink:
@@ -239,7 +239,7 @@ class ConfiguredDeliverySender:
             prefix + "TELEGRAM_BOT_TOKEN", service_name="delivery_worker"
         )
         bot_token = (
-            configured._bot_token
+            configured.bot_token
             if current_bot_token is None
             else current_bot_token
         )
@@ -247,12 +247,12 @@ class ConfiguredDeliverySender:
             prefix + "TELEGRAM_CHAT_ID", service_name="delivery_worker"
         )
         chat_id = (
-            configured._chat_id if current_chat_id is None else current_chat_id
+            configured.chat_id if current_chat_id is None else current_chat_id
         )
         thread_raw = load_secret(
             prefix + "TELEGRAM_MESSAGE_THREAD_ID", service_name="delivery_worker"
         )
-        message_thread_id = configured._message_thread_id
+        message_thread_id = configured.message_thread_id
         if thread_raw is not None:
             stripped_thread = thread_raw.strip()
             message_thread_id = int(stripped_thread) if stripped_thread else None

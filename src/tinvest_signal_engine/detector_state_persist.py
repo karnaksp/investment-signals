@@ -24,12 +24,12 @@ def export_instrument_state(
 ) -> dict[str, Any]:
     """Export one opaque state partition after processing its source event."""
 
-    state = detector._states[instrument_id]
+    state = detector.instrument_states[instrument_id]
     payload = _serialize_instrument_state(state) or {}
     payload["last_alert_at"] = {
         key: value.isoformat() for key, value in state.last_alert_at.items()
     }
-    mid_track = detector._mid_track.get(instrument_id, ())
+    mid_track = detector.mid_track.get(instrument_id, ())
     return {
         "instrument_id": instrument_id,
         "state": payload,
@@ -45,8 +45,8 @@ def replace_instrument_states(
 ) -> None:
     """Replace all in-memory partitions from the durable PostgreSQL snapshot set."""
 
-    detector._states.clear()
-    detector._mid_track.clear()
+    detector.instrument_states.clear()
+    detector.mid_track.clear()
     for payload in payloads:
         instrument_id = payload.get("instrument_id")
         state_payload = payload.get("state")
@@ -56,7 +56,7 @@ def replace_instrument_states(
         for key, value in (state_payload.get("last_alert_at") or {}).items():
             if isinstance(key, str) and isinstance(value, str):
                 state.last_alert_at[key] = parse_timestamp(value)
-        detector._states[instrument_id] = state
+        detector.instrument_states[instrument_id] = state
         mid_track = payload.get("mid_track")
         if not isinstance(mid_track, list):
             raise ValueError("invalid detector mid-track checkpoint")
@@ -66,17 +66,17 @@ def replace_instrument_states(
                 raise ValueError("invalid detector mid-track row")
             restored.append((parse_timestamp(str(row[0])), float(row[1])))
         if restored:
-            detector._mid_track[instrument_id] = restored
+            detector.mid_track[instrument_id] = restored
 
 
 def export_window_state(detector: SignalDetector) -> dict[str, Any]:
     instruments: dict[str, Any] = {}
-    for iid, st in detector._states.items():
+    for iid, st in detector.instrument_states.items():
         blob = _serialize_instrument_state(st)
         if blob is not None:
             instruments[iid] = blob
     mid_track: dict[str, list[list[Any]]] = {}
-    for iid, ring in detector._mid_track.items():
+    for iid, ring in detector.mid_track.items():
         if ring:
             mid_track[iid] = [[ts.isoformat(), float(px)] for ts, px in ring]
     return {"instruments": instruments, "mid_track": mid_track}
@@ -87,10 +87,10 @@ def hydrate_window_state(detector: SignalDetector, data: dict[str, Any] | None) 
         return
     for iid, blob in data.get("instruments", {}).items():
         if isinstance(blob, dict):
-            detector._states[iid] = _deserialize_instrument_state(blob)
+            detector.instrument_states[iid] = _deserialize_instrument_state(blob)
     mid = data.get("mid_track")
     if isinstance(mid, dict):
-        detector._mid_track.clear()
+        detector.mid_track.clear()
         for iid, seq in mid.items():
             if not isinstance(seq, list):
                 continue
@@ -106,7 +106,7 @@ def hydrate_window_state(detector: SignalDetector, data: dict[str, Any] | None) 
                     except (TypeError, ValueError):
                         continue
             if dq:
-                detector._mid_track[str(iid)] = dq
+                detector.mid_track[str(iid)] = dq
 
 
 def _serialize_instrument_state(st: Any) -> dict[str, Any] | None:

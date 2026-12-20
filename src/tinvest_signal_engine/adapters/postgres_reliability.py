@@ -47,6 +47,10 @@ class PostgresReliableProcessingStore:
         self._signal_table = _safe_identifier(signal_table)
         self._persisted_checkpoint_digests: dict[str, tuple[str, str, bytes]] = {}
 
+    @property
+    def connection(self) -> Any:
+        return self._connection
+
     def find_processed(self, event: BrokerEvent) -> StoredEvent | None:
         with self._connection.cursor(row_factory=dict_row) as cursor:
             row = self._find_inbox_row(cursor, event)

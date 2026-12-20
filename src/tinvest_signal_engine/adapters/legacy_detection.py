@@ -309,8 +309,8 @@ class LegacyDetectionAdapter:
         self.flush_checkpoints()
         payloads = [
             export_instrument_state(self._detector, instrument_id)
-            for instrument_id in set(self._detector._states)
-            | set(self._detector._mid_track)
+            for instrument_id in set(self._detector.instrument_states)
+            | set(self._detector.mid_track)
         ]
         candidate_version = self._read_detector_config_version()
         try:

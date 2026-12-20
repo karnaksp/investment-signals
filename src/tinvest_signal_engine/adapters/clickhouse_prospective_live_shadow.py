@@ -165,7 +165,7 @@ _SHORT_OUTCOME_CANDLES_SQL = (
 
 
 class _ClickHouseRequester(Protocol):
-    def _request(self, sql: str, *, parameters: Mapping[str, str]) -> bytes: ...
+    def request(self, sql: str, *, parameters: Mapping[str, str]) -> bytes: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -361,7 +361,7 @@ def _load_candles(
         if query_kind == "history"
         else _SHORT_OUTCOME_CANDLES_SQL
     )
-    payload = client._request(
+    payload = client.request(
         sql,
         parameters=parameters,
     )

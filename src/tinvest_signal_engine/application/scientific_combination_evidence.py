@@ -575,6 +575,19 @@ class EvaluateScientificCombinationPortfolio:
         source_outcomes: Mapping[str, ProspectiveOutcome],
         round_trip_cost_bps: float,
     ) -> CombinationOutcomeRecord:
+        return EvaluateScientificCombinationPortfolio.build_outcome(
+            observation,
+            source_outcomes=source_outcomes,
+            round_trip_cost_bps=round_trip_cost_bps,
+        )
+
+    @staticmethod
+    def build_outcome(
+        observation: ScientificCombinationObservation,
+        *,
+        source_outcomes: Mapping[str, ProspectiveOutcome],
+        round_trip_cost_bps: float,
+    ) -> CombinationOutcomeRecord:
         definition = preregistered_combination_definition(
             observation.combination_id
         )
@@ -868,7 +881,7 @@ class EvaluateScientificCombinationPartitions:
                 outcome.observation_id: outcome for outcome in partition.outcomes
             }
             outcomes = tuple(
-                EvaluateScientificCombinationPortfolio._outcome(
+                EvaluateScientificCombinationPortfolio.build_outcome(
                     observation,
                     source_outcomes=source_outcomes,
                     round_trip_cost_bps=descriptor.policy.round_trip_cost_bps,

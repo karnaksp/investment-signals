@@ -164,6 +164,14 @@ class SignalDetector:
         self._unary_context: dict[str, dict[str, Any]] = {}
         self._pending_observations: list[DetectorObservation] = []
 
+    @property
+    def instrument_states(self) -> dict[str, InstrumentState]:
+        return self._states
+
+    @property
+    def mid_track(self) -> dict[str, deque[tuple[datetime, float]]]:
+        return self._mid_track
+
     def _settings_for(self, instrument_id: str) -> DetectorSettings:
         return self._per_instrument.get(instrument_id, self._default_settings)
 

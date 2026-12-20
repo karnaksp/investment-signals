@@ -33,7 +33,7 @@ def test_h10_source_bounds_history_with_policy_trading_days() -> None:
         def __init__(self) -> None:
             self.calls: list[tuple[str, dict[str, str]]] = []
 
-        def _request(self, sql: str, *, parameters: dict[str, str]) -> bytes:
+        def request(self, sql: str, *, parameters: dict[str, str]) -> bytes:
             self.calls.append((sql, parameters))
             return b""
 

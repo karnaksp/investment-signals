@@ -436,6 +436,9 @@ class ClickHouseProspectiveScientificStore:
             str(row["payload_fingerprint"]) for row in _json_each_row(payload)
         )
 
+    def request(self, sql: str, *, parameters: Mapping[str, str]) -> bytes:
+        return self._request(sql, parameters=parameters)
+
     def _request(self, sql: str, *, parameters: Mapping[str, str]) -> bytes:
         query = {"database": self._database}
         query.update({f"param_{key}": value for key, value in parameters.items()})

@@ -110,7 +110,7 @@ class _CandleClient:
         self.rows = rows
         self.calls: list[tuple[str, dict[str, str]]] = []
 
-    def _request(self, sql, *, parameters):
+    def request(self, sql, *, parameters):
         self.calls.append((sql, dict(parameters)))
         return b"".join(
             (

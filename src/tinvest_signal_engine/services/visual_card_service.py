@@ -1153,7 +1153,7 @@ def _fetch_and_cache_channel_perf_observations(
             )
             try:
                 use_case = GenerateChannelPerformanceReport(
-                    signal_source=PostgresDeliveredSignalSource(store._connection),
+                    signal_source=PostgresDeliveredSignalSource(store.connection),
                     price_source=price_source,
                     publisher=None,
                 )

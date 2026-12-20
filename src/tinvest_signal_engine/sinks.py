@@ -1204,6 +1204,10 @@ class WebhookAlertSink:
     def enabled(self) -> bool:
         return bool(self._webhook_url)
 
+    @property
+    def webhook_url(self) -> str | None:
+        return self._webhook_url
+
     def send(self, signal: TriggerSignal) -> None:
         if not self._webhook_url or self._client is None:
             return
@@ -1237,6 +1241,22 @@ class TelegramAlertSink:
     @property
     def enabled(self) -> bool:
         return bool(self._bot_token and self._chat_id)
+
+    @property
+    def client(self) -> Any | None:
+        return self._client
+
+    @property
+    def bot_token(self) -> str | None:
+        return self._bot_token
+
+    @property
+    def chat_id(self) -> str | None:
+        return self._chat_id
+
+    @property
+    def message_thread_id(self) -> int | None:
+        return self._message_thread_id
 
     def send_message(self, text: str, *, parse_mode: str = "HTML") -> None:
         """Прямая отправка произвольного форматированного сообщения в Telegram."""
