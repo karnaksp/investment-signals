@@ -15,14 +15,16 @@ import statistics
 import sys
 from collections import defaultdict
 from pathlib import Path
-from typing import Any
-from collections.abc import Mapping, Sequence
+from typing import Any, TYPE_CHECKING
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from research_price_prediction_lib import float_or_none, read_table, wilson_lower_bound, write_csv_records  # noqa: E402
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 
 STATE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (

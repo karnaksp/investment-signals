@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime
-from pathlib import Path
 import sys
 from threading import Event
 import time
 from types import SimpleNamespace
-from typing import Any
-from collections.abc import Callable, Mapping
+from typing import Any, TYPE_CHECKING
 
 import pytest
 from fastapi.testclient import TestClient
@@ -26,6 +24,10 @@ from tinvest_signal_engine.domain.scientific_replay_contract import (
     scientific_replay_definition,
 )
 import tinvest_signal_engine.services.hypothesis_replay_api as replay_api
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+    from pathlib import Path
 
 
 class FakeReplayRunner:

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 import json
-from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -27,6 +26,10 @@ from tinvest_signal_engine.domain.candle_cache import (
     CandleCacheScope,
     CandlePartitionKey,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 pytest.importorskip("duckdb")

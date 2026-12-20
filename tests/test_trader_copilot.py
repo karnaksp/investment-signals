@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 
 from tinvest_signal_engine.adapters.internet_news_search import GoogleNewsRssSearchAdapter
 from tinvest_signal_engine.application.trader_copilot import (
@@ -19,6 +18,10 @@ from tinvest_signal_engine.domain.trader_copilot import (
     TraderDeskQuery,
     format_trader_response_html,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 def test_extract_ticker_from_text():

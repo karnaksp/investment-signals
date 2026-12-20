@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from pathlib import Path
 import socket
 
 import httpx
@@ -16,6 +15,10 @@ from tinvest_signal_engine.adapters.telegram_http import (
     TelegramMultiAddressHttpClient,
 )
 from tinvest_signal_engine.adapters.legacy_detection import LegacyDetectionAdapter
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_secret_can_be_loaded_from_utf8_file(tmp_path: Path) -> None:

@@ -19,8 +19,7 @@ import sys
 import time
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any
-from collections.abc import Mapping, Sequence
+from typing import Any, TYPE_CHECKING
 
 import httpx
 
@@ -49,6 +48,9 @@ from research_price_prediction_lib import (  # noqa: E402
     require_duckdb,
     write_json,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 
 def _parse_tickers(raw: str) -> tuple[str, ...]:

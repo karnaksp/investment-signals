@@ -1,10 +1,13 @@
 from __future__ import annotations
 
-from pathlib import Path
 
 import pytest
 
 from tinvest_signal_engine.services import candle_cache
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_ca_cert_uses_public_environment_setting(

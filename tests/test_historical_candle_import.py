@@ -4,7 +4,6 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 import json
-from pathlib import Path
 
 import pytest
 
@@ -33,6 +32,10 @@ from tinvest_signal_engine.domain.scientific_candles import (
     ScientificCandle,
     scientific_candle_fingerprint,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 NOW = datetime(2026, 7, 22, 7, 0, tzinfo=UTC)

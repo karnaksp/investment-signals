@@ -6,7 +6,6 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-from collections.abc import Sequence
 
 from tinvest_signal_engine.adapters.local_hypothesis_replay import (
     ImmutableReplayArtifactStore,
@@ -20,6 +19,10 @@ from tinvest_signal_engine.application.historical_hypothesis_replay import (
 )
 from tinvest_signal_engine.domain.historical_hypothesis_replay import ReplayCostModel
 from tinvest_signal_engine.domain.hypothesis_formulas import HypothesisId
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 def parser() -> argparse.ArgumentParser:

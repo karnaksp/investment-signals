@@ -6,7 +6,6 @@ from hashlib import sha256
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from collections.abc import Mapping
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -33,6 +32,10 @@ from tinvest_signal_engine.domain.morning_retracement_signal import (
 from tinvest_signal_engine.services.morning_retracement_signal_worker import (
     _prepared_signal,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 MOSCOW = ZoneInfo("Europe/Moscow")

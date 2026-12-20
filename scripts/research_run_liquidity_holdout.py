@@ -9,8 +9,10 @@ import subprocess
 import sys
 from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any
-from collections.abc import Mapping, Sequence
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 

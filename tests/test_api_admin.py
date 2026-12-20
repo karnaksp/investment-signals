@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, UTC
-from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -16,6 +15,10 @@ from tinvest_signal_engine.domain.worker_health import (
     WorkerState,
 )
 from tinvest_signal_engine.services import api as api_module
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 @pytest.fixture

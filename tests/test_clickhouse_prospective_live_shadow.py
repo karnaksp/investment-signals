@@ -5,7 +5,6 @@ from datetime import datetime, timedelta, UTC
 from decimal import Decimal
 from io import BytesIO
 import json
-from pathlib import Path
 from types import SimpleNamespace
 from threading import Event
 from urllib.error import HTTPError
@@ -72,6 +71,10 @@ from tinvest_signal_engine.services.prospective_live_shadow_worker import (
     build_clickhouse_prospective_live_shadow_runtime,
     run_worker_loop,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 OBSERVED_AT = datetime(2026, 7, 20, 9, 30, tzinfo=UTC)

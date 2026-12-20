@@ -2,9 +2,8 @@ from __future__ import annotations
 
 from datetime import date, datetime, UTC
 import json
-from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from tinvest_signal_engine.services.hypothesis_replay_api import (
     DerivedReplayEvidenceResponse,
@@ -22,6 +21,9 @@ from tinvest_signal_engine.domain.scientific_hypothesis_combinations import (
     preregistered_combination_definition,
 )
 import tinvest_signal_engine.services.hypothesis_replay_api as replay_api
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_internal_runner_closes_materialized_cache_after_portfolio(

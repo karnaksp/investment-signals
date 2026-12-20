@@ -10,8 +10,7 @@ import math
 import statistics
 import sys
 from pathlib import Path
-from typing import Any
-from collections.abc import Mapping, Sequence
+from typing import Any, TYPE_CHECKING
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
@@ -68,6 +67,9 @@ from research_mine_honest_market_states import (  # noqa: E402
     write_report as write_honest_market_state_report,
 )
 from research_report_90_selection import write_selection_report  # noqa: E402
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 
 CONFIDENCE_THRESHOLDS = (0.05, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.75, 0.85, 0.90, 0.92, 0.95)

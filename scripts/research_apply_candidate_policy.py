@@ -14,14 +14,16 @@ import json
 import sys
 from collections import Counter
 from pathlib import Path
-from typing import Any
-from collections.abc import Mapping, Sequence
+from typing import Any, TYPE_CHECKING
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from research_extract_candidate_audit_rows import parse_candidate_rule  # noqa: E402
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 
 RU_LABELS = {

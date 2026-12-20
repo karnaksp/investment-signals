@@ -7,8 +7,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Any
-from collections.abc import Mapping, Sequence
+from typing import Any, TYPE_CHECKING
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
@@ -24,6 +23,9 @@ from research_price_prediction_lib import (  # noqa: E402
     write_csv_records,
     write_json,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 
 def filter_candles_to_orderbook_dates(

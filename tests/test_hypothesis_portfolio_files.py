@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import datetime, UTC
 import json
-from pathlib import Path
 
 import pytest
 
@@ -38,6 +37,10 @@ from tinvest_signal_engine.domain.scientific_hypotheses import (
 from tinvest_signal_engine.services.hypothesis_portfolio_runtime import (
     build_file_hypothesis_portfolio_runtime,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 NOW = datetime(2026, 7, 19, tzinfo=UTC)

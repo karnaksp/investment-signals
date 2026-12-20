@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from tinvest_signal_engine.adapters.hypothesis_replay_evidence import (
     LocalReplayEvidenceReader,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 DATASET = "sha256:" + "a" * 64

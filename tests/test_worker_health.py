@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, UTC
-from pathlib import Path
 
 from tinvest_signal_engine.adapters.worker_health_file import (
     WorkerHealthFileSink,
@@ -9,6 +8,10 @@ from tinvest_signal_engine.adapters.worker_health_file import (
 )
 from tinvest_signal_engine.application.worker_health import WorkerHealthTracker
 from tinvest_signal_engine.domain.worker_health import WorkerState
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class _Clock:

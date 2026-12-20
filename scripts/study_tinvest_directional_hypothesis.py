@@ -28,7 +28,6 @@ from collections import Counter, defaultdict, deque
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, time as datetime_time, timedelta, UTC
 from pathlib import Path
-from collections.abc import Iterable, Sequence
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -40,6 +39,10 @@ from tinvest_signal_engine.domain.signal_outcomes import (
 from tinvest_signal_engine.domain.trading_phases import (
     MOEX_EQUITY_PHASE_SCHEDULE_V1,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
 
 
 API_ROOT = "https://invest-public-api.tbank.ru/rest/"

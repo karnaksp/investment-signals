@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta, timezone, UTC
 import json
-from pathlib import Path
 import tracemalloc
 
 import pytest
@@ -28,6 +27,10 @@ from tinvest_signal_engine.domain.hypothesis_formulas import (
     ObservationVerdict,
 )
 from tinvest_signal_engine.domain.trading_phases import TradingPhase
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 START_DAY = date(2026, 1, 5)

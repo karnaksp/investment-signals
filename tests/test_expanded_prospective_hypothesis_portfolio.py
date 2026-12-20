@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -32,6 +31,10 @@ from tinvest_signal_engine.domain.prospective_scientific_models import (
     morning_regime_features,
     pair_residual_reversion_feature,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 MOSCOW = ZoneInfo("Europe/Moscow")

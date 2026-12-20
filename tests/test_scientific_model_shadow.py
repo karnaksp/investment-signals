@@ -5,7 +5,6 @@ from datetime import date, datetime, timedelta, UTC
 from hashlib import sha256
 import json
 from pathlib import Path
-from collections.abc import Sequence
 
 import pytest
 
@@ -29,6 +28,10 @@ from tinvest_signal_engine.domain.scientific_model_shadow import (
     ShadowStudyKind,
     ShadowStudyScope,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 

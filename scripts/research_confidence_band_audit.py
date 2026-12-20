@@ -9,8 +9,10 @@ import json
 import statistics
 from collections import Counter
 from pathlib import Path
-from typing import Any
-from collections.abc import Mapping, Sequence
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 
 BANDS: tuple[tuple[str, str, float, float], ...] = (

@@ -9,8 +9,7 @@ import statistics
 import sys
 from collections import defaultdict
 from pathlib import Path
-from typing import Any
-from collections.abc import Mapping, Sequence
+from typing import Any, TYPE_CHECKING
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
@@ -24,6 +23,9 @@ from research_price_prediction_lib import (  # noqa: E402
     write_csv_records,
 )
 from research_train_price_models import _feature_dicts, _target_rows  # noqa: E402
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 
 PATTERN_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
