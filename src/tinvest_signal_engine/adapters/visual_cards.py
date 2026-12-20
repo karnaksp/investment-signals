@@ -5712,7 +5712,7 @@ def render_ru_tax_png(
     _draw_shadow_card(img, (40, 130, 1040, 274), radius=24)
     d = ImageDraw.Draw(img)
     d.text((76, 152), "Структура годовой прибыли", font=f_sec, fill=_INK)
-    if saved > 0:
+    if saved >= 0.5:
         rp_txt, rp_bg, rp_fg = f"Экономия {_fmt_r(saved)}", (236, 253, 245, 255), (*_GREEN_DARK, 255)
     else:
         rp_txt, rp_bg, rp_fg = f"База {_fmt_r(base)}", _PILL_BG, (51, 65, 85, 255)

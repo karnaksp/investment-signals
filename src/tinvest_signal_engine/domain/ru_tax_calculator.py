@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 BRACKET_THRESHOLD_RUB: float = 2_400_000.0
@@ -32,8 +33,12 @@ def compute_ru_investment_tax(
     loss_offset_rub: float = 0.0,
 ) -> RuTaxResult:
     """Compute progressive Russian investment NDFL (13% up to 2.4M RUB, 15% above)."""
+    if not math.isfinite(gross_profit_rub):
+        raise ValueError("Прибыль должна быть конечным числом.")
     if gross_profit_rub < 0:
         raise ValueError("Прибыль должна быть неотрицательным числом.")
+    if not math.isfinite(loss_offset_rub):
+        raise ValueError("Сальдируемый убыток должен быть конечным числом.")
     if loss_offset_rub < 0:
         raise ValueError("Сальдируемый убыток не может быть отрицательным.")
 
@@ -87,7 +92,7 @@ def format_ru_tax_html(res: RuTaxResult) -> str:
             f"• <b>Итого налог:</b> <b>{_fmt_rub(res.total_tax_rub)}</b> (эфф. {res.effective_rate_pct:.2f}%)",
         ]
     )
-    if res.tax_saved_by_loss_rub > 0:
+    if res.tax_saved_by_loss_rub >= 0.5:
         lines.append(f"• <b>Экономия от сальдирования:</b> <b>{_fmt_rub(res.tax_saved_by_loss_rub)}</b>")
     lines.append(f"• <b>Чистая прибыль:</b> <b>{_fmt_rub(res.net_profit_rub)}</b>")
     lines.append("")
