@@ -4405,11 +4405,11 @@ def render_moex_session_png(
         b_fg = (185, 28, 28, 255)
     elif is_weekend:
         badge_txt = "ВЫХОДНОЙ"
-        b_bg = (255, 251, 235, 255)
+        b_bg = (254, 243, 199, 255)
         b_fg = (180, 83, 9, 255)
     else:
         badge_txt = "БУДНИЙ ДЕНЬ"
-        b_bg = (236, 253, 245, 255)
+        b_bg = (209, 250, 229, 255)
         b_fg = (*_GREEN_DARK, 255)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
@@ -7168,9 +7168,9 @@ def render_avg_entry_png(
 
     pill_txt = f"{legs_count} {_ru_plural(legs_count, 'набор', 'набора', 'наборов')}"
     if delta_pct <= -0.005:
-        p_bg, p_fg = (236, 253, 245, 255), (*_GREEN_DARK, 255)
+        p_bg, p_fg = (209, 250, 229, 255), (*_GREEN_DARK, 255)
     elif delta_pct >= 0.005:
-        p_bg, p_fg = (255, 251, 235, 255), (180, 83, 9, 255)
+        p_bg, p_fg = (254, 243, 199, 255), (180, 83, 9, 255)
     else:
         p_bg, p_fg = _PILL_BG, _MUTED
     pw = draw.textlength(pill_txt, font=f_pill)
@@ -7494,7 +7494,7 @@ def render_portfolio_stress_png(
     pw = draw.textlength(source_lbl, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(239, 246, 255, 255))
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(219, 234, 254, 255))
     draw.text((px0 + 14, 40), source_lbl, font=f_pill, fill=(29, 78, 216, 255))
     draw.text(
         (40, 28),
@@ -7655,7 +7655,7 @@ def render_recent_signals_png(
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    s_pbg = (239, 246, 255, 255) if n_rows > 0 else _PILL_BG
+    s_pbg = (219, 234, 254, 255) if n_rows > 0 else _PILL_BG
     s_pfg = (29, 78, 216, 255) if n_rows > 0 else _MUTED
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=s_pbg)
     draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=s_pfg)
@@ -8235,7 +8235,7 @@ def render_watchlist_board_png(
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    w_pbg = (239, 246, 255, 255) if n_rows > 0 else _PILL_BG
+    w_pbg = (219, 234, 254, 255) if n_rows > 0 else _PILL_BG
     w_pfg = (29, 78, 216, 255) if n_rows > 0 else _MUTED
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=w_pbg)
     draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=w_pfg)
