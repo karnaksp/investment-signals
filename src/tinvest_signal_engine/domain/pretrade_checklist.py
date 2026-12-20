@@ -60,6 +60,11 @@ def _classify_position_sector(ticker: str) -> str:
     return "Энергетика и пром."
 
 
+def _is_forts_instrument(ticker: str, *, sector: str = "") -> bool:
+    """Return True when the instrument trades on MOEX FORTS rather than TQBR."""
+    return sector == "Фьючерсы" or _classify_position_sector(ticker) == "Фьючерсы"
+
+
 @dataclass(frozen=True, slots=True)
 class ChecklistGate:
     status: str  # "pass" | "warn" | "fail"
@@ -103,14 +108,17 @@ def evaluate_pretrade_checklist(
     s_norm = "short" if (side or "").lower().strip() in {"short", "sell", "s", "шорт", "вниз"} else "long"
     gates: list[ChecklistGate] = []
 
-    # 1. Session liquidity gate
-    tq = clock.tqbr_status.lower()
-    if "основная" in tq:
-        gates.append(ChecklistGate("pass", "Сессия MOEX", "Основная сессия — высокая ликвидность и узкие спреды"))
-    elif "утренняя" in tq or "вечерняя" in tq or "выходная" in tq:
-        gates.append(ChecklistGate("warn", "Сессия MOEX", f"{clock.tqbr_status} — снижайте лот и используйте лимитные заявки"))
+    # 1. Session liquidity gate (TQBR stocks vs FORTS futures)
+    is_forts = _is_forts_instrument(t_clean, sector=sector)
+    session_title = "Сессия FORTS" if is_forts else "Сессия MOEX"
+    session_status = clock.forts_status if is_forts else clock.tqbr_status
+    st = session_status.lower()
+    if "основная" in st:
+        gates.append(ChecklistGate("pass", session_title, "Основная сессия — высокая ликвидность и узкие спреды"))
+    elif "утренняя" in st or "вечерняя" in st or "выходная" in st:
+        gates.append(ChecklistGate("warn", session_title, f"{session_status} — снижайте лот и используйте лимитные заявки"))
     else:
-        gates.append(ChecklistGate("fail", "Сессия MOEX", f"{clock.tqbr_status} — неподходящее время для входа"))
+        gates.append(ChecklistGate("fail", session_title, f"{session_status} — неподходящее время для входа"))
 
     # 2. Risk limit gate
     if risk_rub is not None and risk_rub > 0:
