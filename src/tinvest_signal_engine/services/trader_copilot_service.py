@@ -823,6 +823,71 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
         return format_journal_html(RedisTradeJournalStore(rc).load(), days=days)
     if command == "/calendar":
         return format_calendar_command_html(regime.calendar_events if regime else ())
+    if command == "/crowd":
+        from tinvest_signal_engine.adapters.tbank_pulse_crowd import (
+            load_pulse_crowd_from_redis,
+        )
+        from tinvest_signal_engine.domain.pulse_crowd import format_pulse_crowd_html
+
+        t_filter = args.split()[0] if args.strip() else ""
+        return format_pulse_crowd_html(list(load_pulse_crowd_from_redis(rc).values()), ticker_filter=t_filter)
+    if command == "/anomalies":
+        from tinvest_signal_engine.domain.news_flow_anomaly import (
+            NewsFlowAnomaly,
+            format_news_flow_anomalies_html,
+        )
+
+        raw_an = rc.get("news:anomalies:v1")
+        anoms = []
+        if raw_an:
+            try:
+                txt = raw_an.decode("utf-8") if isinstance(raw_an, (bytes, bytearray)) else str(raw_an)
+                loaded = json.loads(txt)
+                if isinstance(loaded, list):
+                    anoms = [NewsFlowAnomaly.from_dict(x) for x in loaded if isinstance(x, dict)]
+            except Exception:
+                anoms = []
+        return format_news_flow_anomalies_html(anoms)
+    if command == "/newsspeed":
+        from tinvest_signal_engine.domain.news_speed import (
+            format_news_speed_html,
+            rank_news_speed_stats,
+        )
+
+        return format_news_speed_html(rank_news_speed_stats(RedisNewsHubStore(rc).load_speed_stats()))
+    if command == "/gaps":
+        from tinvest_signal_engine.services.preopen_gap_service import (
+            render_preopen_gaps_html,
+        )
+
+        return render_preopen_gaps_html(rc)
+    if command == "/carry":
+        from tinvest_signal_engine.domain.carry_anomaly_radar import (
+            CarryAnomaly,
+            detect_carry_anomalies,
+            format_carry_anomalies_html,
+        )
+
+        raw_c = rc.get("carry:anomalies:v1")
+        c_rows = []
+        if raw_c:
+            try:
+                txt = raw_c.decode("utf-8") if isinstance(raw_c, (bytes, bytearray)) else str(raw_c)
+                loaded = json.loads(txt)
+                if isinstance(loaded, list):
+                    c_rows = [CarryAnomaly.from_dict(x) for x in loaded if isinstance(x, dict)]
+            except Exception:
+                c_rows = []
+        if not c_rows and moex_prices:
+            c_rows = list(detect_carry_anomalies(moex_prices))
+        return format_carry_anomalies_html(c_rows)
+    if command == "/quiz":
+        from tinvest_signal_engine.services.weekend_quiz_service import (
+            render_quiz_status_html,
+        )
+
+        q_html, _ = render_quiz_status_html(rc)
+        return q_html
     if command == "/shadow":
         raw = rc.get("shadow:audit:latest")
         rows: list[dict[str, object]] = []
@@ -1452,6 +1517,25 @@ def _handle_callback_query(
             )
         return
 
+    if action.kind == "quiz" and action.action == "vote":
+        from tinvest_signal_engine.services.weekend_quiz_service import record_quiz_vote
+
+        rc = build_redis_client()
+        if rc is None:
+            answer_callback_query(client, token, cb_id, text="Кэш недоступен")
+            return
+        cb_uid = str(user.get("id") or "")
+        cb_name = user_name
+        reply_note = record_quiz_vote(
+            rc,
+            quiz_id=action.arg1,
+            user_id=cb_uid,
+            user_name=cb_name,
+            choice=action.arg2,
+        )
+        answer_callback_query(client, token, cb_id, text=reply_note, show_alert=False)
+        return
+
     if action.kind == "note" and action.action == "del":
         from tinvest_signal_engine.adapters.redis_trader_notes import (
             RedisTraderNotesStore,
@@ -1652,6 +1736,41 @@ def _handle_callback_query(
                         **({"message_thread_id": thread_id} if thread_id is not None else {}),
                     },
                 )
+            return
+        if action.action == "debrief" and ticker:
+            from tinvest_signal_engine.adapters.redis_signal_lifecycle import (
+                RedisSignalLifecycleStore,
+            )
+            from tinvest_signal_engine.domain.signal_lifecycle import (
+                format_signal_debrief_html,
+            )
+
+            answer_callback_query(client, token, cb_id, text=f"Разбор полётов {ticker}…")
+            rc = build_redis_client()
+            rec = None
+            if rc is not None:
+                lstore = RedisSignalLifecycleStore(rc)
+                rec = lstore.load_followup_by_message(chat_id, msg_id)
+                if rec is None:
+                    matches = [
+                        r for r in lstore.list_active_followups()
+                        if r.ticker.upper().split("_", maxsplit=1)[0] == ticker.upper().split("_", maxsplit=1)[0]
+                    ]
+                    if matches:
+                        matches.sort(key=lambda r: r.opened_at, reverse=True)
+                        rec = matches[0]
+            send_command_reply(
+                client,
+                f"https://api.telegram.org/bot{token}/sendMessage",
+                {
+                    "chat_id": chat_id,
+                    "text": format_signal_debrief_html(rec, ticker=ticker),
+                    "parse_mode": "HTML",
+                    "disable_web_page_preview": True,
+                    "reply_to_message_id": msg_id,
+                    **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                },
+            )
             return
         if action.action == "atr" and ticker:
             from tinvest_signal_engine.adapters.telegram_command_replies import (
@@ -2897,6 +3016,57 @@ def run_telegram_listener(
                                 "reply_to_message_id": msg_id,
                                 **({"message_thread_id": thread_id} if thread_id is not None else {}),
                             },
+                        )
+                        continue
+
+                    if zero_token_cmd in {"/riskmap", "/mybrief", "/myjournal", "/crowd", "/anomalies", "/newsspeed", "/gaps", "/carry", "/quiz"}:
+                        from tinvest_signal_engine.services.market_pulse import (
+                            build_redis_client,
+                        )
+
+                        uid_ext = str(user.get("id") or user_name)
+                        rc_ext = build_redis_client()
+                        ext_kb: dict[str, object] | None = None
+                        if zero_token_cmd == "/riskmap":
+                            from tinvest_signal_engine.services.portfolio_guardian_worker import (
+                                render_riskmap_for_user,
+                            )
+
+                            ext_html = render_riskmap_for_user(rc_ext, uid_ext) if rc_ext is not None else "Кэш временно недоступен."
+                        elif zero_token_cmd == "/mybrief":
+                            from tinvest_signal_engine.services.portfolio_guardian_worker import (
+                                render_personal_morning_briefing_for_user,
+                            )
+
+                            ext_html = render_personal_morning_briefing_for_user(rc_ext, uid_ext) if rc_ext is not None else "Кэш временно недоступен."
+                        elif zero_token_cmd == "/myjournal":
+                            from tinvest_signal_engine.services.portfolio_guardian_worker import (
+                                render_broker_trade_audit_for_user,
+                            )
+
+                            ext_html = render_broker_trade_audit_for_user(rc_ext, uid_ext, days=7) if rc_ext is not None else "Кэш временно недоступен."
+                        elif zero_token_cmd == "/quiz":
+                            from tinvest_signal_engine.services.weekend_quiz_service import (
+                                render_quiz_status_html,
+                            )
+
+                            ext_html, ext_kb = render_quiz_status_html(rc_ext)
+                        else:
+                            ext_html = _render_zero_token_command(zero_token_cmd, text)
+                        ext_payload: dict[str, Any] = {
+                            "chat_id": chat_id,
+                            "text": ext_html,
+                            "parse_mode": "HTML",
+                            "disable_web_page_preview": True,
+                            "reply_to_message_id": msg_id,
+                            **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                        }
+                        if ext_kb is not None:
+                            ext_payload["reply_markup"] = ext_kb
+                        send_command_reply(
+                            client,
+                            f"https://api.telegram.org/bot{token}/sendMessage",
+                            ext_payload,
                         )
                         continue
 

@@ -1133,3 +1133,28 @@ def refresh_news_flow_anomalies_once(rc: Any) -> int:
         logger.debug("Failed saving news anomalies: %s", exc)
     return len(priced_in)
 
+
+KEY_CARRY_ANOMALIES = "carry:anomalies:v1"
+
+
+def refresh_carry_anomalies_once(rc: Any) -> int:
+    """Scan perpetual basis & FORTS calendar spreads and cache dislocations in Redis."""
+    from tinvest_signal_engine.domain.carry_anomaly_radar import (
+        detect_carry_anomalies,
+    )
+
+    prices = _load_json_dict(rc, KEY_MOEX_PRICES)
+    if not prices:
+        return 0
+    today_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).date()
+    anomalies = detect_carry_anomalies(prices, today_msk=today_msk)
+    try:
+        rc.set(
+            KEY_CARRY_ANOMALIES,
+            json.dumps([a.to_dict() for a in anomalies], ensure_ascii=False),
+            ex=900,
+        )
+    except Exception as exc:
+        logger.debug("Failed saving carry anomalies: %s", exc)
+    return len(anomalies)
+

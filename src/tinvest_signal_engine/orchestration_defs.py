@@ -34,12 +34,16 @@ from .futures_orchestration_defs import (
     evening_recap_job,
     evening_recap_schedule,
     nightly_futures_universe_schedule,
+    personal_morning_briefing_job,
+    personal_morning_briefing_schedule,
     post_open_check_job,
     post_open_check_schedule,
     pre_us_check_job,
     pre_us_check_schedule,
     premarket_briefing_job,
     premarket_briefing_schedule,
+    preopen_gap_predictor_job,
+    preopen_gap_predictor_schedule,
     refresh_liquid_futures_universe_job,
     refresh_pattern_stats_job,
     refresh_pattern_stats_schedule,
@@ -51,6 +55,10 @@ from .futures_orchestration_defs import (
     shfe_daily_positions_schedule,
     stack_health_watchdog_job,
     stack_health_watchdog_schedule,
+    weekly_broker_trade_review_job,
+    weekly_broker_trade_review_schedule,
+    weekend_impulse_quiz_job,
+    weekend_impulse_quiz_schedule,
 )
 from .logging_utils import configure_logging
 from .services.bond_convergence_emitter import run_once as run_bond_convergence_once
@@ -228,6 +236,10 @@ defs = Definitions(
         shadow_promotion_audit_job,
         refresh_pattern_stats_job,
         stack_health_watchdog_job,
+        personal_morning_briefing_job,
+        weekly_broker_trade_review_job,
+        preopen_gap_predictor_job,
+        weekend_impulse_quiz_job,
     ],
     schedules=[
         daily_threshold_schedule,
@@ -246,5 +258,9 @@ defs = Definitions(
         shadow_promotion_audit_schedule,
         refresh_pattern_stats_schedule,
         stack_health_watchdog_schedule,
+        personal_morning_briefing_schedule,
+        weekly_broker_trade_review_schedule,
+        preopen_gap_predictor_schedule,
+        weekend_impulse_quiz_schedule,
     ],
 )

@@ -404,6 +404,118 @@ evening_recap_schedule = ScheduleDefinition(
 )
 
 
+@op(
+    name="send_personal_morning_briefings",
+    tags={"component": "portfolio-guardian"},
+    retry_policy=RetryPolicy(max_retries=1, delay=60),
+)
+def send_personal_morning_briefings_op(context) -> None:
+    from tinvest_signal_engine.services.portfolio_guardian_worker import (
+        send_all_personal_morning_briefings,
+    )
+
+    sent = send_all_personal_morning_briefings(send=True)
+    context.log.info("Personal morning briefings sent: %d", sent)
+
+
+@job(name="personal_morning_briefing_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "180"})
+def personal_morning_briefing_job() -> None:
+    send_personal_morning_briefings_op()
+
+
+personal_morning_briefing_schedule = ScheduleDefinition(
+    name="personal_morning_briefing",
+    job=personal_morning_briefing_job,
+    cron_schedule="40 9 * * 1-5",
+    execution_timezone="Europe/Moscow",
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+
+
+@op(
+    name="send_weekly_broker_trade_reviews",
+    tags={"component": "portfolio-guardian"},
+    retry_policy=RetryPolicy(max_retries=1, delay=60),
+)
+def send_weekly_broker_trade_reviews_op(context) -> None:
+    from tinvest_signal_engine.services.portfolio_guardian_worker import (
+        send_all_weekly_broker_reviews,
+    )
+
+    sent = send_all_weekly_broker_reviews(send=True)
+    context.log.info("Weekly broker trade reviews sent: %d", sent)
+
+
+@job(name="weekly_broker_trade_review_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "180"})
+def weekly_broker_trade_review_job() -> None:
+    send_weekly_broker_trade_reviews_op()
+
+
+weekly_broker_trade_review_schedule = ScheduleDefinition(
+    name="weekly_broker_trade_review",
+    job=weekly_broker_trade_review_job,
+    cron_schedule="0 11 * * 0",
+    execution_timezone="Europe/Moscow",
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+
+
+@op(
+    name="publish_preopen_gap_predictor",
+    tags={"component": "preopen-gaps"},
+    retry_policy=RetryPolicy(max_retries=1, delay=60),
+)
+def publish_preopen_gap_predictor_op(context) -> None:
+    from tinvest_signal_engine.services.preopen_gap_service import (
+        run_preopen_gap_briefing,
+    )
+
+    msg = run_preopen_gap_briefing(send=True)
+    context.log.info("Pre-open gap predictor finished: %s chars", len(msg or ""))
+
+
+@job(name="preopen_gap_predictor_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "180"})
+def preopen_gap_predictor_job() -> None:
+    publish_preopen_gap_predictor_op()
+
+
+preopen_gap_predictor_schedule = ScheduleDefinition(
+    name="preopen_gap_predictor",
+    job=preopen_gap_predictor_job,
+    cron_schedule="45 9 * * 1-5",
+    execution_timezone="Europe/Moscow",
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+
+
+@op(
+    name="launch_weekend_impulse_quiz",
+    tags={"component": "weekend-quiz"},
+    retry_policy=RetryPolicy(max_retries=1, delay=60),
+)
+def launch_weekend_impulse_quiz_op(context) -> None:
+    from tinvest_signal_engine.services.weekend_quiz_service import (
+        run_scheduled_weekend_quiz,
+    )
+
+    run_scheduled_weekend_quiz(send=True)
+    context.log.info("Weekend impulse quiz launched")
+
+
+@job(name="weekend_impulse_quiz_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "120"})
+def weekend_impulse_quiz_job() -> None:
+    launch_weekend_impulse_quiz_op()
+
+
+weekend_impulse_quiz_schedule = ScheduleDefinition(
+    name="weekend_impulse_quiz",
+    job=weekend_impulse_quiz_job,
+    cron_schedule="0 12 * * 6,0",
+    execution_timezone="Europe/Moscow",
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+
+
 defs = Definitions(
     jobs=[
         refresh_liquid_futures_universe_job,
@@ -418,6 +530,10 @@ defs = Definitions(
         shadow_promotion_audit_job,
         refresh_pattern_stats_job,
         stack_health_watchdog_job,
+        personal_morning_briefing_job,
+        weekly_broker_trade_review_job,
+        preopen_gap_predictor_job,
+        weekend_impulse_quiz_job,
     ],
     schedules=[
         nightly_futures_universe_schedule,
@@ -432,5 +548,9 @@ defs = Definitions(
         shadow_promotion_audit_schedule,
         refresh_pattern_stats_schedule,
         stack_health_watchdog_schedule,
+        personal_morning_briefing_schedule,
+        weekly_broker_trade_review_schedule,
+        preopen_gap_predictor_schedule,
+        weekend_impulse_quiz_schedule,
     ],
 )

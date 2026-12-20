@@ -27,6 +27,7 @@ DEFAULT_GLOBAL_SYMBOLS: tuple[tuple[str, str, str], ...] = (
     ("BZ=F", "Brent (ICE)", "USD"),
     ("NG=F", "Газ Henry Hub", "USD"),
     ("ES=F", "S&P 500 fut", "USD"),
+    ("BTC-USD", "Bitcoin (USD)", "USD"),
     ("^HSI", "Hang Seng", "HKD"),
     ("^N225", "Nikkei 225", "JPY"),
     ("CNY=X", "USD/CNY", "CNY"),
