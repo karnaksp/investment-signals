@@ -13,7 +13,12 @@ from hashlib import sha256
 from collections.abc import Mapping, Sequence
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
+
+from tinvest_signal_engine.adapters.http_url_safety import (
+    build_http_request,
+    open_http_url,
+)
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.application.observation_publication import (
@@ -89,7 +94,7 @@ class ClickHouseDetectorObservationSink:
             "wait_for_async_insert": "1",
             "date_time_input_format": "best_effort",
         }
-        request = Request(
+        request = build_http_request(
             f"{self._base_url}/?{urlencode(query)}",
             data=body.encode("utf-8"),
             headers={
@@ -100,7 +105,7 @@ class ClickHouseDetectorObservationSink:
             method="POST",
         )
         try:
-            with urlopen(request, timeout=self._timeout_seconds) as response:
+            with open_http_url(request, timeout=self._timeout_seconds, opener=urlopen) as response:
                 response.read()
         except HTTPError as error:
             raise ObservationPublicationFailure(

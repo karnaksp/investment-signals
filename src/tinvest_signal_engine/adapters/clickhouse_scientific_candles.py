@@ -6,7 +6,12 @@ from datetime import datetime, UTC
 import json
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
+
+from tinvest_signal_engine.adapters.http_url_safety import (
+    build_http_request,
+    open_http_url,
+)
 
 from tinvest_signal_engine.adapters.clickhouse_resilience import (
     transient_clickhouse_error,
@@ -59,7 +64,7 @@ class ClickHouseScientificCandleStore:
             "async_insert": "1",
             "wait_for_async_insert": "1",
         }
-        request = Request(
+        request = build_http_request(
             f"{self._base_url}/?{urlencode(query)}",
             data=(INSERT_SQL + "\n" + rows + "\n").encode("utf-8"),
             headers={
@@ -70,7 +75,7 @@ class ClickHouseScientificCandleStore:
             method="POST",
         )
         try:
-            with urlopen(request, timeout=self._timeout_seconds) as response:
+            with open_http_url(request, timeout=self._timeout_seconds, opener=urlopen) as response:
                 response.read()
         except (HTTPError, URLError, TimeoutError, ConnectionResetError) as error:
             transient = transient_clickhouse_error(

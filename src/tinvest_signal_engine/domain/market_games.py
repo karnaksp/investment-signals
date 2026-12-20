@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta, UTC
 import html
-import random
+import secrets
 from collections.abc import Mapping
 import uuid
 
@@ -106,7 +106,7 @@ MOEX_QUIZ_BANK: tuple[QuizQuestion, ...] = (
 
 def pick_random_quiz_question(exclude_qid: str = "") -> QuizQuestion:
     pool = [q for q in MOEX_QUIZ_BANK if q.qid != exclude_qid] or list(MOEX_QUIZ_BANK)
-    return random.choice(pool)
+    return secrets.choice(pool)
 
 
 def get_quiz_question(qid: str) -> QuizQuestion | None:

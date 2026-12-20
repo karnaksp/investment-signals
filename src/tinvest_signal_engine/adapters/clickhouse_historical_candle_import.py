@@ -7,7 +7,12 @@ from decimal import Decimal
 import json
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
+
+from tinvest_signal_engine.adapters.http_url_safety import (
+    build_http_request,
+    open_http_url,
+)
 
 from tinvest_signal_engine.adapters.clickhouse_scientific_candles import (
     ClickHouseScientificCandleStore,
@@ -98,7 +103,7 @@ class ClickHouseHistoricalCandleImportDestination:
         sql = SELECT_PARTITIONS_SQL.format(
             partition_predicate=" OR ".join(predicates)
         )
-        request = Request(
+        request = build_http_request(
             f"{self._base_url}/?{parameters}",
             data=(sql + "\n").encode("utf-8"),
             headers={
@@ -109,7 +114,7 @@ class ClickHouseHistoricalCandleImportDestination:
             method="POST",
         )
         try:
-            with urlopen(request, timeout=self._timeout_seconds) as response:
+            with open_http_url(request, timeout=self._timeout_seconds, opener=urlopen) as response:
                 payload = response.read().decode("utf-8")
         except HTTPError as error:
             raise RuntimeError(

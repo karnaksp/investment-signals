@@ -12,7 +12,12 @@ from threading import Lock
 from typing import Any
 from collections.abc import Mapping, Sequence
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
+
+from tinvest_signal_engine.adapters.http_url_safety import (
+    build_http_request,
+    open_http_url,
+)
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -572,7 +577,7 @@ class ClickHouseMorningRetracementSource(MorningRetracementOutcomeMarketProvider
             "cancel_http_readonly_queries_on_client_close": "1",
             **{f"param_{key}": value for key, value in parameters.items()},
         }
-        request = Request(
+        request = build_http_request(
             f"{self._base_url}/?{urlencode(query)}",
             data=(sql + "\n").encode("utf-8"),
             headers={
@@ -582,7 +587,7 @@ class ClickHouseMorningRetracementSource(MorningRetracementOutcomeMarketProvider
             },
             method="POST",
         )
-        with urlopen(request, timeout=self._timeout_seconds) as response:
+        with open_http_url(request, timeout=self._timeout_seconds, opener=urlopen) as response:
             return tuple(
                 json.loads(line)
                 for line in response.read().decode("utf-8").splitlines()

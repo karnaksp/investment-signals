@@ -14,7 +14,12 @@ import json
 from collections.abc import Mapping
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
+
+from tinvest_signal_engine.adapters.http_url_safety import (
+    build_http_request,
+    open_http_url,
+)
 
 from tinvest_signal_engine.adapters.clickhouse_resilience import (
     transient_clickhouse_error,
@@ -434,7 +439,7 @@ class ClickHouseProspectiveScientificStore:
     def _request(self, sql: str, *, parameters: Mapping[str, str]) -> bytes:
         query = {"database": self._database}
         query.update({f"param_{key}": value for key, value in parameters.items()})
-        request = Request(
+        request = build_http_request(
             f"{self._base_url}/?{urlencode(query)}",
             data=sql.encode("utf-8"),
             headers={
@@ -445,7 +450,7 @@ class ClickHouseProspectiveScientificStore:
             method="POST",
         )
         try:
-            with urlopen(request, timeout=self._timeout_seconds) as response:
+            with open_http_url(request, timeout=self._timeout_seconds, opener=urlopen) as response:
                 return response.read()
         except (HTTPError, URLError, TimeoutError, ConnectionResetError) as error:
             transient = transient_clickhouse_error(

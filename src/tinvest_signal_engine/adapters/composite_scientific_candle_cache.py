@@ -15,7 +15,12 @@ from typing import Protocol, TypeVar
 from collections.abc import Callable
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
+
+from tinvest_signal_engine.adapters.http_url_safety import (
+    build_http_request,
+    open_http_url,
+)
 
 from tinvest_signal_engine.application.historical_hypothesis_replay import (
     HistoricalCandleCachePort,
@@ -228,7 +233,7 @@ class ClickHouseScientificCandleSource:
             "date_time_input_format": "best_effort",
             **{f"param_{key}": value for key, value in parameters.items()},
         }
-        request = Request(
+        request = build_http_request(
             f"{self._base_url}/?{urlencode(query_parameters)}",
             data=(sql + "\n").encode("utf-8"),
             headers={
@@ -240,7 +245,7 @@ class ClickHouseScientificCandleSource:
         )
         for attempt in range(1, self._max_attempts + 1):
             try:
-                with urlopen(request, timeout=self._timeout_seconds) as response:
+                with open_http_url(request, timeout=self._timeout_seconds, opener=urlopen) as response:
                     return tuple(
                         parser(json.loads(line)) for line in _response_lines(response)
                     )
