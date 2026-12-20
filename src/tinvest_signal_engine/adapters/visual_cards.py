@@ -8093,7 +8093,7 @@ def render_market_compass_png(
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
     d = ImageDraw.Draw(img)
     d.text((70, cy0 + 20), "Глобальный фон", font=f_sec, fill=_INK)
-    q_cnt = f"{len(quotes)} ориентиров"
+    q_cnt = f"{len(quotes)} {_ru_plural(len(quotes), 'ориентир', 'ориентира', 'ориентиров')}"
     qnw = d.textlength(q_cnt, font=f_kpi_sub)
     d.text((1010 - qnw, cy0 + 24), q_cnt, font=f_kpi_sub, fill=_SUBTLE)
 

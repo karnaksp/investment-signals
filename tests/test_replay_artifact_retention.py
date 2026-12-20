@@ -222,7 +222,7 @@ def test_symlink_inside_candidate_is_never_followed_or_removed(
     outside = tmp_path / "outside.txt"
     outside.write_text("preserve", encoding="utf-8")
     raw = _raw(artifact_root, completed, "scientific-combinations/source")
-    os.symlink(outside, raw / "unsafe-link")
+    (raw / "unsafe-link").symlink_to(outside)
 
     result = _collector(state_root, artifact_root).collect(safe_to_remove_working=False)
 
