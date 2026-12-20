@@ -18,7 +18,9 @@ from tinvest_signal_engine.domain.news_intelligence import (
     NewsEventCategory,
     are_similar_headlines,
     classify_news_item,
+    expand_news_ticker_tags,
     merge_news_clusters,
+    reclassify_stored_cluster,
 )
 from tinvest_signal_engine.domain.signal_llm import NewsArticle
 
@@ -152,6 +154,7 @@ class RedisNewsHubStore(NewsProviderPort):
         alias = _TICKER_RESOLVE_ALIASES.get(clean)
         if alias:
             raw_keys.append(alias)
+        raw_keys.extend(sorted(expand_news_ticker_tags(clean)))
         if len(clean) >= 4:
             root = clean[:2]
             raw_keys.append(root)
@@ -196,6 +199,77 @@ class RedisNewsHubStore(NewsProviderPort):
             except Exception:
                 continue
         return tuple(articles)
+
+    def reclassify_buffer(self, *, dry_run: bool = False) -> dict[str, int]:
+        """Re-run deterministic classifier over stored RSS clusters and sync ticker indexes."""
+        ids = self._client.zrevrange(KEY_CLUSTERS_ZSET, 0, -1) or []
+        if not ids:
+            return {"scanned": 0, "updated": 0, "dropped_noise": 0, "unchanged": 0}
+        raw_values = self._client.hmget(KEY_CLUSTER_HASH, ids) or []
+        scanned = 0
+        updated = 0
+        dropped_noise = 0
+        unchanged = 0
+        pipe = None if dry_run else self._client.pipeline()
+        has_ops = False
+
+        for raw in raw_values:
+            if not raw:
+                continue
+            try:
+                text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+                cluster = NewsCluster.from_dict(json.loads(text))
+            except Exception:
+                continue
+            scanned += 1
+            rebuilt = reclassify_stored_cluster(cluster)
+            cid = cluster.cluster_id
+            if rebuilt.category == NewsEventCategory.NOISE:
+                dropped_noise += 1
+                if pipe is not None:
+                    pipe.zrem(KEY_CLUSTERS_ZSET, cid)
+                    pipe.hdel(KEY_CLUSTER_HASH, cid)
+                    for t in cluster.tickers:
+                        pipe.zrem(f"news:ticker:{t}", cid)
+                    has_ops = True
+                continue
+            if (
+                rebuilt.category,
+                rebuilt.sentiment,
+                rebuilt.impact_score,
+                rebuilt.tickers,
+            ) != (
+                cluster.category,
+                cluster.sentiment,
+                cluster.impact_score,
+                cluster.tickers,
+            ):
+                updated += 1
+                if pipe is not None:
+                    encoded = json.dumps(rebuilt.to_dict(), ensure_ascii=False)
+                    pipe.hset(KEY_CLUSTER_HASH, cid, encoded)
+                    old_set = set(cluster.tickers)
+                    new_set = set(rebuilt.tickers)
+                    for t in old_set - new_set:
+                        pipe.zrem(f"news:ticker:{t}", cid)
+                    score = rebuilt.published_at.timestamp()
+                    for t in new_set - old_set:
+                        tkey = f"news:ticker:{t}"
+                        pipe.zadd(tkey, {cid: score})
+                        pipe.zremrangebyrank(tkey, 0, -(TICKER_LIST_MAX + 1))
+                        pipe.expire(tkey, TICKER_TTL_SECONDS)
+                    has_ops = True
+                continue
+            unchanged += 1
+
+        if pipe is not None and has_ops:
+            pipe.execute()
+        return {
+            "scanned": scanned,
+            "updated": updated,
+            "dropped_noise": dropped_noise,
+            "unchanged": unchanged,
+        }
 
     def save_feed_health(self, status: dict[str, str]) -> None:
         self._client.set(KEY_FEED_HEALTH, json.dumps(status, ensure_ascii=False), ex=3600)
