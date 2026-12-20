@@ -5,7 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta, UTC
 import html
+import logging
 from collections.abc import Mapping, Sequence
+
+logger = logging.getLogger(__name__)
 
 MAX_JOURNAL_TRADES = 200
 
@@ -88,7 +91,8 @@ def detect_anti_tilt_warning(
                 dt = dt.replace(tzinfo=UTC)
             if dt >= cutoff:
                 recent.append(t)
-        except Exception:
+        except Exception as exc:
+            logger.debug("Skipping closed trade with unparseable closed_at: %s", exc)
             continue
     if len(recent) < streak_threshold:
         return None

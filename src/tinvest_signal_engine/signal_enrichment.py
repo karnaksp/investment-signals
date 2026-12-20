@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import logging
 from typing import Any
 
 from .models import TriggerSignal
@@ -13,6 +14,8 @@ from .terminal_links import (
     t_invest_instrument_url,
     t_invest_terminal_open_chart_url,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def enrich_signal_for_delivery(
@@ -63,8 +66,8 @@ def enrich_signal_for_delivery(
                         p["position_analysis"] = analysis.to_dict()
                         p["position_analysis_html"] = analysis_html
                         tg_html = f"{tg_html}\n\n{analysis_html}"
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("Optional position analysis enrichment skipped: %s", exc)
 
         return replace(signal, payload={
             **p,

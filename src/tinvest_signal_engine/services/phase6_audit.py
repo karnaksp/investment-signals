@@ -334,7 +334,8 @@ def refresh_pattern_confidence_stats(*, days: int = 14) -> dict[str, dict[str, f
                 LIMIT 500
                 """
             )
-        except Exception:
+        except Exception as exc:
+            logger.debug("Skipping ClickHouse price lookup during phase6 audit: %s", exc)
             continue
         valid = [(int(p["dt_s"]), float(p["px"])) for p in pts if float(p["px"]) > 0]
         if len(valid) < 2:

@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from datetime import date, datetime, timedelta, timezone, UTC
 import html
 import json
+import logging
 import os
 import threading
 import time
@@ -35,6 +36,8 @@ from tinvest_signal_engine.domain.telegram_callbacks import (
     build_heatmap_sector_keyboard,
 )
 from tinvest_signal_engine.services.market_pulse import ClickHouseMoexStatsAdapter, build_redis_client
+
+logger = logging.getLogger(__name__)
 
 
 def _load_dict(rc: Any, key: str) -> dict[str, Any]:
@@ -199,8 +202,8 @@ def build_ticker_chart_card(
             dt_msk = dt + timedelta(hours=3)
             label = dt_msk.strftime("%H:%M")
             d_str = dt_msk.strftime("%d.%m")
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Chart bucket timestamp parse fallback: %s", exc)
         bucket_dates.append(d_str)
         points.append(
             IntradayPoint(
@@ -469,8 +472,8 @@ def build_whatif_card(
                         )
             finally:
                 conn.close()
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Postgres candle history query fallback: %s", exc)
 
     if len(rows) < 2:
         return None
@@ -630,8 +633,8 @@ def build_compare_chart_card(
                 dt_msk = dt + timedelta(hours=3)
                 label = dt_msk.strftime("%H:%M")
                 d_str = dt_msk.strftime("%d.%m")
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Compare series timestamp parse fallback: %s", exc)
             pts.append((label, px))
             dates.append(d_str)
         return pts, dates
@@ -808,8 +811,8 @@ def fetch_recent_delivered_signals(*, limit: int = 5, ticker: str | None = None)
                     for obs in _load_channel_perf_observations(days=7):
                         if obs.signal_id:
                             outcomes_map[str(obs.signal_id)] = float(obs.best_return_pct)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("Channel performance outcomes map fallback: %s", exc)
                 out: list[RecentDeliveredSignal] = []
                 for sid, tkr, sig_type, direction, delta_obi_raw, summary_ru, delivered_at in rows:
                     ts_lbl = ""
@@ -914,8 +917,8 @@ def build_correlation_matrix_card(
                     dt_msk = dt + timedelta(hours=3)
                     key = dt_msk.strftime("%d.%m %H:%M")
                     all_dates.append(dt_msk.date())
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("Parity series timestamp parse fallback: %s", exc)
                 pts.append((key, px))
             if len(pts) >= 4:
                 resolved = (inst.split("_")[0] if inst else qt).upper()
@@ -1061,8 +1064,8 @@ def _assemble_ticker_snapshot_data(ticker: str):
             max_per_category=2,
         )
         news_items = [(c.sentiment, clean_news_headline(c.title)) for c in top_matched[:2]]  # type: ignore[attr-defined]
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("Ticker snapshot news lookup fallback: %s", exc)
 
     recent_sigs = tuple(fetch_recent_delivered_signals(limit=2, ticker=resolved))
     snap = TickerSnapshotData(
@@ -1188,14 +1191,14 @@ def _fetch_and_cache_channel_perf_observations(
                                 _OBS_REDIS_TTL_SECONDS,
                                 json.dumps(envelope, ensure_ascii=False),
                             )
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logger.debug("Channel performance Redis cache write fallback: %s", exc)
                     return obs
             finally:
                 price_source.close()
                 store.close()
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("Channel performance observations load fallback: %s", exc)
     return []
 
 
@@ -1454,8 +1457,8 @@ def _evaluate_pretrade_checklist(
             max_per_category=3,
         )
         news_items = [(c.sentiment, clean_news_headline(c.title)) for c in top_matched]  # type: ignore[attr-defined]
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("Pre-trade checklist news lookup fallback: %s", exc)
     clock = compute_moex_session_clock(datetime.now(tz=UTC))
     res = evaluate_pretrade_checklist(
         ticker=resolved,
@@ -1846,8 +1849,8 @@ def build_spread_chart_card(
                     dt = dt.replace(tzinfo=UTC)
                 dt_msk = dt + timedelta(hours=3)
                 key = dt_msk.strftime("%d.%m %H:%M")
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Spread series timestamp parse fallback: %s", exc)
             pts.append((key, px))
         return pts
 
@@ -1918,8 +1921,8 @@ def build_top_spreads_card() -> tuple[bytes, str, dict[str, object] | None] | No
                     if dt.tzinfo is None:
                         dt = dt.replace(tzinfo=UTC)
                     key = (dt + timedelta(hours=3)).strftime("%d.%m %H:%M")
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("Correlation matrix timestamp parse fallback: %s", exc)
                 pts.append((key, px))
             cache[t] = pts
     finally:

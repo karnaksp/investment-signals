@@ -720,8 +720,8 @@ def _append_desk_live_context(base_text: str | None) -> str | None:
             _extra = "\n".join(x for x in (_reg_ctx, _port_ctx) if x)
             if _extra:
                 return f"{base_text}\n\n{_extra}".strip() if base_text else _extra
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("Failed appending extra market context in copilot reply: %s", exc)
     return base_text
 
 
@@ -1661,8 +1661,8 @@ def run_telegram_listener(
             try:
                 with Path(token_file).open(encoding="utf-8") as fh:
                     token = fh.read().strip()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Failed reading Telegram token file: %s", type(exc).__name__)
 
     if not token:
         logger.error("TELEGRAM_BOT_TOKEN is not configured")

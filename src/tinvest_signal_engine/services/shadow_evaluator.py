@@ -452,7 +452,8 @@ def settle_prediction_rounds_once(rc: Any) -> int:
                 exp = datetime.fromisoformat(rd.expires_at)
                 if exp.tzinfo is None:
                     exp = exp.replace(tzinfo=UTC)
-            except Exception:
+            except Exception as exc:
+                logger.debug("Skipping prediction round with unparseable expiry: %s", exc)
                 continue
             if now < exp:
                 active.append(rd)
