@@ -110,6 +110,22 @@ def _sign_pill(
     return (_GREEN_BG, (*_GREEN_DARK, 255)) if val > 0 else (_RED_BG, (*_RED_DARK, 255))
 
 
+def _session_phase_pill(
+    phase_ru: str,
+) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int]]:
+    """Return semantic (bg, fg) RGBA pair for MOEX session-phase header pills."""
+    low = (phase_ru or "").lower()
+    if "праздник" in low:
+        return (254, 242, 242, 255), (*_RED_DARK, 255)
+    if "закрыт" in low or "off" in low:
+        return _PILL_BG, _MUTED
+    if "основн" in low:
+        return (236, 253, 245, 255), (*_GREEN_DARK, 255)
+    if any(k in low for k in ("утрен", "вечер", "выходн", "клиринг", "аукцион", "тонк", "премаркет")):
+        return (255, 251, 235, 255), (180, 83, 9, 255)
+    return (239, 246, 255, 255), (29, 78, 216, 255)
+
+
 def _fmt_pp_2(val: float) -> str:
     """Format 2-decimal percentage-point delta without negative zero."""
     return "0.00 п.п." if abs(val) < 0.005 else f"{val:+.2f} п.п."
@@ -8064,11 +8080,13 @@ def render_market_compass_png(
     f_time = _load_font(13)
 
     draw.text((40, 28), "Компас рынка · MOEX", font=f_title, fill=_INK)
-    pw = draw.textlength(phase_ru, font=f_pill)
+    p_txt = _clamp_text(draw, phase_ru, f_pill, 340)
+    pw = draw.textlength(p_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(239, 246, 255, 255))
-    draw.text((px0 + 14, 40), phase_ru, font=f_pill, fill=(29, 78, 216, 255))
+    sp_bg, sp_fg = _session_phase_pill(phase_ru)
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=sp_bg)
+    draw.text((px0 + 14, 40), p_txt, font=f_pill, fill=sp_fg)
     if updated_label:
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
@@ -8564,8 +8582,9 @@ def render_personal_digest_png(
     pw = draw.textlength(p_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 26
-    draw.rounded_rectangle([px0, 32, px1, 64], radius=13, fill=(239, 246, 255, 255))
-    draw.text((px0 + 13, 40), p_txt, font=f_pill, fill=(29, 78, 216, 255))
+    sp_bg, sp_fg = _session_phase_pill(phase_ru)
+    draw.rounded_rectangle([px0, 32, px1, 64], radius=13, fill=sp_bg)
+    draw.text((px0 + 13, 40), p_txt, font=f_pill, fill=sp_fg)
     if clock_str:
         cw_t = draw.textlength(clock_str, font=f_time)
         draw.text((px1 - cw_t, 72), clock_str, font=f_time, fill=_SUBTLE)
