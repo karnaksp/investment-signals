@@ -2938,18 +2938,24 @@ def render_pairs_card_png(
     f_kpi_val = _load_font(26, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 32), "Спреды обычка / преф MOEX", font=f_title, fill=_INK)
     badge_txt = updated_label or format_session_phase_ru(session_label)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
     draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, "Спреды обычка / преф MOEX", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
     phase_ru = format_session_phase_ru(session_label)
+    sub_txt = f"Внутридневное расхождение · {len(items)} {_ru_plural(len(items), 'пара', 'пары', 'пар')} · {phase_ru}"
     draw.text(
         (40, 86),
-        f"Внутридневное расхождение · {len(items)} {_ru_plural(len(items), 'пара', 'пары', 'пар')} · {phase_ru}",
+        _clamp_text(draw, sub_txt, f_sub, w - 80),
         font=f_sub,
         fill=_MUTED,
     )
@@ -2964,59 +2970,69 @@ def render_pairs_card_png(
     max_abs = max((abs(float(r.divergence_bps)) for r in items), default=50.0)
     max_abs = max(max_abs, 50.0)
 
-    lw0 = draw.textlength("0 б.п.", font=f_cnt)
-    draw.text((x_mid - lw0 / 2, cy0 + 12), "0 б.п.", font=f_cnt, fill=_SUBTLE)
+    if items:
+        lw0 = draw.textlength("0 б.п.", font=f_cnt)
+        draw.text((x_mid - lw0 / 2, cy0 + 12), "0 б.п.", font=f_cnt, fill=_SUBTLE)
 
-    for i, r in enumerate(items):
-        ry_mid = cy0 + 44 + i * row_h + row_h // 2
-        by0 = ry_mid - bar_h // 2
-        by1 = by0 + bar_h
-        if i > 0:
-            draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(241, 245, 249, 255), width=1)
+        for i, r in enumerate(items):
+            ry_mid = cy0 + 44 + i * row_h + row_h // 2
+            by0 = ry_mid - bar_h // 2
+            by1 = by0 + bar_h
+            if i > 0:
+                draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(241, 245, 249, 255), width=1)
 
-        title_lbl = f"{r.common_ticker} / {r.pref_ticker} · {r.pair_label}"
-        draw.text((cx0 + 32, ry_mid - 20), _clamp_text(draw, title_lbl, f_lbl, 344.0), font=f_lbl, fill=_INK)
-        sub_txt = f"коэф. {r.ratio:.4f} · {_fmt_pct_2(r.common_chg_pct)} / {_fmt_pct_2(r.pref_chg_pct)}"
-        draw.text((cx0 + 32, ry_mid + 5), _clamp_text(draw, sub_txt, f_cnt, 344.0), font=f_cnt, fill=_SUBTLE)
+            title_lbl = f"{r.common_ticker} / {r.pref_ticker} · {r.pair_label}"
+            draw.text((cx0 + 32, ry_mid - 20), _clamp_text(draw, title_lbl, f_lbl, 344.0), font=f_lbl, fill=_INK)
+            sub_txt = f"коэф. {r.ratio:.4f} · {_fmt_pct_2(r.common_chg_pct)} / {_fmt_pct_2(r.pref_chg_pct)}"
+            draw.text((cx0 + 32, ry_mid + 5), _clamp_text(draw, sub_txt, f_cnt, 344.0), font=f_cnt, fill=_SUBTLE)
 
-        draw.rounded_rectangle([track_x0, by0, track_x1, by1], radius=8, fill=(241, 245, 249, 255))
+            draw.rounded_rectangle([track_x0, by0, track_x1, by1], radius=8, fill=(241, 245, 249, 255))
 
-        bps = float(r.divergence_bps)
-        bar_len = int((abs(bps) / max_abs) * half_w)
-        if bps > 0 and bar_len >= 1:
-            bw = max(6, bar_len)
-            draw.rounded_rectangle([x_mid, by0, min(track_x1, x_mid + bw), by1], radius=6, fill=(5, 150, 105, 255))
-            tcol = (*_GREEN_DARK, 255)
-        elif bps < 0 and bar_len >= 1:
-            bw = max(6, bar_len)
-            draw.rounded_rectangle([max(track_x0, x_mid - bw), by0, x_mid, by1], radius=6, fill=(220, 38, 38, 255))
-            tcol = (*_RED_DARK, 255)
-        else:
-            tcol = _MUTED
+            bps = float(r.divergence_bps)
+            bar_len = int((abs(bps) / max_abs) * half_w)
+            if bps > 0 and bar_len >= 1:
+                bw = max(6, bar_len)
+                draw.rounded_rectangle([x_mid, by0, min(track_x1, x_mid + bw), by1], radius=6, fill=(5, 150, 105, 255))
+                tcol = (*_GREEN_DARK, 255)
+            elif bps < 0 and bar_len >= 1:
+                bw = max(6, bar_len)
+                draw.rounded_rectangle([max(track_x0, x_mid - bw), by0, x_mid, by1], radius=6, fill=(220, 38, 38, 255))
+                tcol = (*_RED_DARK, 255)
+            else:
+                tcol = _MUTED
 
-        draw.text((846, ry_mid - 20), _fmt_bps_0(bps), font=f_bps, fill=tcol)
-        draw.text((846, ry_mid + 5), _fmt_pct_2(bps / 100.0), font=f_pct, fill=_SUBTLE)
+            draw.text((846, ry_mid - 20), _fmt_bps_0(bps), font=f_bps, fill=tcol)
+            draw.text((846, ry_mid + 5), _fmt_pct_2(bps / 100.0), font=f_pct, fill=_SUBTLE)
 
-    draw.line([(x_mid, cy0 + 30), (x_mid, cy1 - 24)], fill=(148, 163, 184, 210), width=2)
+        draw.line([(x_mid, cy0 + 30), (x_mid, cy1 - 24)], fill=(148, 163, 184, 210), width=2)
+    else:
+        empty_msg = "Данные пар обычка / преф обновляются"
+        ew = draw.textlength(empty_msg, font=f_sub)
+        draw.text(((cx0 + cx1 - ew) / 2, (cy0 + cy1) / 2 - 12), empty_msg, font=f_sub, fill=_MUTED)
 
     # Bottom 2 KPI cards
     gap = 18
     kw = (w - 80 - gap) // 2
     widest = items[0] if items else None
     tightest = items[-1] if len(items) > 1 else widest
-    w_col = (180, 83, 9, 255) if (widest and abs(float(widest.divergence_bps)) >= 40.0) else (29, 78, 216, 255)
+    if not widest:
+        w_col = _MUTED
+    elif abs(float(widest.divergence_bps)) >= 40.0:
+        w_col = (180, 83, 9, 255)
+    else:
+        w_col = (29, 78, 216, 255)
     kpis = (
         (
             "Макс. расхождение",
             f"{widest.common_ticker}/{widest.pref_ticker}" if widest else "—",
-            f"{_fmt_bps_0(widest.divergence_bps)} · коэф. {widest.ratio:.4f}" if widest else "",
+            f"{_fmt_bps_0(widest.divergence_bps)} · коэф. {widest.ratio:.4f}" if widest else "ожидание котировок",
             w_col,
         ),
         (
             "Ближе к паритету",
             f"{tightest.common_ticker}/{tightest.pref_ticker}" if tightest else "—",
-            f"{_fmt_bps_0(tightest.divergence_bps)} · коэф. {tightest.ratio:.4f}" if tightest else "",
-            (*_GREEN_DARK, 255),
+            f"{_fmt_bps_0(tightest.divergence_bps)} · коэф. {tightest.ratio:.4f}" if tightest else "ожидание котировок",
+            (*_GREEN_DARK, 255) if tightest else _MUTED,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -3054,18 +3070,24 @@ def render_volatility_card_png(
     f_kpi_val = _load_font(26, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 32), "Волатильность и сжатие MOEX", font=f_title, fill=_INK)
     badge_txt = updated_label or format_session_phase_ru(session_label)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
     draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, "Волатильность и сжатие MOEX", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
     phase_ru = format_session_phase_ru(session_label)
+    sub_txt = f"Размах PDH–PDL · {snap.total_scanned} {_ru_plural(snap.total_scanned, 'инструмент', 'инструмента', 'инструментов')} · {phase_ru}"
     draw.text(
         (40, 86),
-        f"Размах PDH–PDL · {snap.total_scanned} {_ru_plural(snap.total_scanned, 'инструмент', 'инструмента', 'инструментов')} · {phase_ru}",
+        _clamp_text(draw, sub_txt, f_sub, w - 80),
         font=f_sub,
         fill=_MUTED,
     )
@@ -3088,7 +3110,9 @@ def render_volatility_card_png(
         d.line([(lx + 24, 192), (rx - 24, 192)], fill=(226, 232, 240, 255), width=2)
 
         if not rows_list:
-            d.text((lx + 24, 224), "Недостаточно данных", font=f_pct, fill=_SUBTLE)
+            empty_msg = "Недостаточно данных"
+            ew = d.textlength(empty_msg, font=f_sub)
+            d.text(((lx + rx - ew) / 2, (192 + 514) / 2 - 12), empty_msg, font=f_sub, fill=_MUTED)
             continue
 
         for idx, item in enumerate(rows_list):
@@ -3103,7 +3127,7 @@ def render_volatility_card_png(
             d.rounded_rectangle([tx0, ry + 4, tx0 + fw, ry + 24], radius=7, fill=bar_col)
             d.text((lx + 366, ry - 4), f"{float(item.range_pct):.2f}%", font=f_pct, fill=txt_col)
             chg_val = float(item.change_pct)
-            chg_col = (*_GREEN_DARK, 255) if chg_val > 0 else ((*_RED_DARK, 255) if chg_val < 0 else _SUBTLE)
+            chg_col = _sign_fg(chg_val)
             d.text((lx + 366, ry + 16), _fmt_pct_2(chg_val), font=f_chg, fill=chg_col)
 
     # Bottom 2 KPI cards
@@ -3117,15 +3141,15 @@ def render_volatility_card_png(
     kpis = (
         (
             "Пробои PDH / PDL",
-            f"▲ {total_up}   /   ▼ {total_dn}",
+            f"▲ {total_up} / ▼ {total_dn}",
             br_sub,
-            _INK,
+            _MUTED if (total_up == 0 and total_dn == 0) else _INK,
         ),
         (
             "Топ размах и пружина",
             f"{widest[0].ticker} {widest[0].range_pct:.1f}%" if widest else "—",
-            f"Узкая пружина: {coils[0].ticker} ({coils[0].range_pct:.2f}%)" if coils else "",
-            (180, 83, 9, 255),
+            f"Узкая пружина: {coils[0].ticker} ({coils[0].range_pct:.2f}%)" if coils else "ожидание котировок",
+            (180, 83, 9, 255) if widest else _MUTED,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -3204,17 +3228,23 @@ def render_shadow_lab_png(
     f_kpi_val = _load_font(26, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 32), "Shadow Lab · Детекторы РФ", font=f_title, fill=_INK)
     badge_txt = updated_label or format_session_phase_ru(session_label)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
     draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, "Shadow Lab · Детекторы РФ", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
+    sub_txt = f"Окно {window_days} дн. · {scanned} {_ru_plural(scanned, 'инструмент', 'инструмента', 'инструментов')} · {len(raw_dets)} {_ru_plural(len(raw_dets), 'детектор', 'детектора', 'детекторов')}"
     draw.text(
         (40, 86),
-        f"Окно {window_days} дн. · {scanned} {_ru_plural(scanned, 'инструмент', 'инструмента', 'инструментов')} · {len(raw_dets)} {_ru_plural(len(raw_dets), 'детектор', 'детектора', 'детекторов')}",
+        _clamp_text(draw, sub_txt, f_sub, w - 80),
         font=f_sub,
         fill=_MUTED,
     )
@@ -3227,57 +3257,62 @@ def render_shadow_lab_png(
     x_50 = track_x0 + track_w // 2
     bar_h = 22
 
-    # Pass 1: dividers, labels, and light tracks
-    for i, row in enumerate(items):
-        ry_mid = cy0 + 44 + i * row_h + row_h // 2
-        if i > 0:
-            draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(241, 245, 249, 255), width=1)
-        st_name = str(row.get("signal_type") or "")
-        lbl_ru = _SHADOW_DETECTOR_LABELS_RU.get(st_name, st_name.replace("_", " ").capitalize())
-        n_val = int(row.get("n") or 0)
-        avg_bps = float(row.get("avg_return_bps") or 0.0)
-        draw.text((cx0 + 32, ry_mid - 20), _clamp_text(draw, lbl_ru, f_lbl, 336.0), font=f_lbl, fill=_INK)
-        draw.text((cx0 + 32, ry_mid + 4), f"n={n_val} · ср. {_fmt_bps_1(avg_bps)} б.п.", font=f_cnt, fill=_SUBTLE)
-        draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(241, 245, 249, 255))
+    if items:
+        # Pass 1: dividers, labels, and light tracks
+        for i, row in enumerate(items):
+            ry_mid = cy0 + 44 + i * row_h + row_h // 2
+            if i > 0:
+                draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(241, 245, 249, 255), width=1)
+            st_name = str(row.get("signal_type") or "")
+            lbl_ru = _SHADOW_DETECTOR_LABELS_RU.get(st_name, st_name.replace("_", " ").capitalize())
+            n_val = int(row.get("n") or 0)
+            avg_bps = float(row.get("avg_return_bps") or 0.0)
+            draw.text((cx0 + 32, ry_mid - 20), _clamp_text(draw, lbl_ru, f_lbl, 336.0), font=f_lbl, fill=_INK)
+            draw.text((cx0 + 32, ry_mid + 4), f"n={n_val} · ср. {_fmt_bps_1(avg_bps)} б.п.", font=f_cnt, fill=_SUBTLE)
+            draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(241, 245, 249, 255))
 
-    # Dashed 50% benchmark behind solid fill bars
-    for dy in range(cy0 + 30, cy1 - 22, 14):
-        draw.line([(x_50, dy), (x_50, min(dy + 7, cy1 - 22))], fill=(148, 163, 184, 190), width=2)
-    lw50 = draw.textlength("50%", font=f_cnt)
-    draw.text((x_50 - lw50 / 2, cy0 + 10), "50%", font=f_cnt, fill=_SUBTLE)
+        # Dashed 50% benchmark behind solid fill bars
+        for dy in range(cy0 + 30, cy1 - 22, 14):
+            draw.line([(x_50, dy), (x_50, min(dy + 7, cy1 - 22))], fill=(148, 163, 184, 190), width=2)
+        lw50 = draw.textlength("50%", font=f_cnt)
+        draw.text((x_50 - lw50 / 2, cy0 + 10), "50%", font=f_cnt, fill=_SUBTLE)
 
-    # Pass 2: solid fill bars, win%, and status pill
-    for i, row in enumerate(items):
-        ry_mid = cy0 + 44 + i * row_h + row_h // 2
-        win = max(0.0, min(100.0, float(row.get("positive_rate_pct") or 0.0)))
-        if win >= 50.0:
-            col = (5, 150, 105, 255)
-            tcol = (*_GREEN_DARK, 255)
-        elif win >= 35.0:
-            col = (217, 119, 6, 255)
-            tcol = (180, 83, 9, 255)
-        else:
-            col = (220, 38, 38, 255)
-            tcol = (*_RED_DARK, 255)
+        # Pass 2: solid fill bars, win%, and status pill
+        for i, row in enumerate(items):
+            ry_mid = cy0 + 44 + i * row_h + row_h // 2
+            win = max(0.0, min(100.0, float(row.get("positive_rate_pct") or 0.0)))
+            if win >= 50.0:
+                col = (5, 150, 105, 255)
+                tcol = (*_GREEN_DARK, 255)
+            elif win >= 35.0:
+                col = (217, 119, 6, 255)
+                tcol = (180, 83, 9, 255)
+            else:
+                col = (220, 38, 38, 255)
+                tcol = (*_RED_DARK, 255)
 
-        fw = max(8, int((win / 100.0) * track_w)) if win > 0 else 0
-        if fw > 0:
-            draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x0 + fw, ry_mid + bar_h // 2], radius=8, fill=col)
+            fw = max(8, int((win / 100.0) * track_w)) if win > 0 else 0
+            if fw > 0:
+                draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x0 + fw, ry_mid + bar_h // 2], radius=8, fill=col)
 
-        draw.text((770, ry_mid - 11), f"{win:.0f}%", font=f_pct, fill=tcol)
+            draw.text((770, ry_mid - 11), f"{win:.0f}%", font=f_pct, fill=tcol)
 
-        gate = str(row.get("gate_status") or "SHADOW").upper()
-        if gate in {"CANDIDATE", "READY_FOR_REVIEW", "PROMOTE"}:
-            p_txt, p_bg, p_fg = "КАНДИДАТ", (236, 253, 245, 255), (*_GREEN_DARK, 255)
-        elif gate in {"REJECTED", "FAIL"}:
-            p_txt, p_bg, p_fg = "ОТКЛОНЁН", (254, 242, 242, 255), (*_RED_DARK, 255)
-        else:
-            p_txt, p_bg, p_fg = "ТЕСТ", (255, 251, 235, 255), (180, 83, 9, 255)
-        stw = draw.textlength(p_txt, font=f_badge)
-        bx0 = 842
-        bx1 = bx0 + int(stw) + 22
-        draw.rounded_rectangle([bx0, ry_mid - 13, bx1, ry_mid + 13], radius=9, fill=p_bg)
-        draw.text((bx0 + 11, ry_mid - 7), p_txt, font=f_badge, fill=p_fg)
+            gate = str(row.get("gate_status") or "SHADOW").upper()
+            if gate in {"CANDIDATE", "READY_FOR_REVIEW", "PROMOTE"}:
+                p_txt, p_bg, p_fg = "КАНДИДАТ", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+            elif gate in {"REJECTED", "FAIL"}:
+                p_txt, p_bg, p_fg = "ОТКЛОНЁН", (254, 242, 242, 255), (*_RED_DARK, 255)
+            else:
+                p_txt, p_bg, p_fg = "ТЕСТ", (255, 251, 235, 255), (180, 83, 9, 255)
+            stw = draw.textlength(p_txt, font=f_badge)
+            bx0 = 842
+            bx1 = bx0 + int(stw) + 22
+            draw.rounded_rectangle([bx0, ry_mid - 13, bx1, ry_mid + 13], radius=9, fill=p_bg)
+            draw.text((bx0 + 11, ry_mid - 7), p_txt, font=f_badge, fill=p_fg)
+    else:
+        empty_msg = "Данные Shadow Lab собираются"
+        ew = draw.textlength(empty_msg, font=f_sub)
+        draw.text(((cx0 + cx1 - ew) / 2, (cy0 + cy1) / 2 - 12), empty_msg, font=f_sub, fill=_MUTED)
 
     # Bottom 2 KPI cards
     gap = 18
@@ -3298,12 +3333,19 @@ def render_shadow_lab_png(
         b_bps = float(best_row.get("avg_return_bps") or 0.0)
         b_win = float(best_row.get("positive_rate_pct") or 0.0)
         b_n = int(best_row.get("n") or 0)
-        b_val, b_sub, b_col = f"{_fmt_bps_1(b_bps)} б.п.", f"{b_name} · в плюс {b_win:.0f}% (n={b_n})", ((*_GREEN_DARK, 255) if b_bps > 0 else (*_RED_DARK, 255))
+        if abs(b_bps) < 0.05:
+            b_col = _MUTED
+        elif b_bps > 0:
+            b_col = (*_GREEN_DARK, 255)
+        else:
+            b_col = (*_RED_DARK, 255)
+        b_val, b_sub = f"{_fmt_bps_1(b_bps)} б.п.", f"{b_name} · в плюс {b_win:.0f}% (n={b_n})"
     else:
-        b_val, b_sub, b_col = "—", "", _INK
+        b_val, b_sub, b_col = "—", "ожидание оценок", _MUTED
 
+    cand_col = (*_GREEN_DARK, 255) if candidates else (_MUTED if not raw_dets else _INK)
     kpis = (
-        ("Кандидаты в канал", f"{len(candidates)} из {len(raw_dets)}", top_cand_sub, (*_GREEN_DARK, 255) if candidates else _INK),
+        ("Кандидаты в канал", f"{len(candidates)} из {len(raw_dets)}", top_cand_sub, cand_col),
         ("Лучший средний доход", b_val, b_sub, b_col),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
