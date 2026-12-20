@@ -19,31 +19,17 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingRes
 from pydantic import BaseModel, Field, field_validator
 import uvicorn
 
-from ..adapters.worker_health_file import read_worker_health_snapshot
-from ..admin_http_guard import AdminApiRateLimiter, admin_client_ip
-from ..clickhouse_context import (
-    fetch_instrument_insights,
-    fetch_raw_events_window,
-    fetch_source_health,
-)
-from ..config import RuntimeSettings, load_detector_config, load_instrument_configs
-from ..delivery_policy import DeliveryPolicy
-from ..domain.worker_health import WorkerState
-from ..market_unary import (
-    RequestError as TinvestRequestError,
-    fetch_market_values,
-    fetch_tech_analysis,
-    json_friendly,
-    parse_indicator_interval,
-    parse_indicator_type,
-    parse_market_value_types_csv,
-    parse_type_of_price,
-    resolve_instrument_registry,
-)
-from ..logging_utils import configure_logging
-from ..models import TriggerSignal
-from ..runtime_info import runtime_fingerprint
-from ..sinks import create_postgres_signal_store_with_retry
+from tinvest_signal_engine.adapters.worker_health_file import read_worker_health_snapshot
+from tinvest_signal_engine.admin_http_guard import AdminApiRateLimiter, admin_client_ip
+from tinvest_signal_engine.clickhouse_context import fetch_instrument_insights, fetch_raw_events_window, fetch_source_health
+from tinvest_signal_engine.config import RuntimeSettings, load_detector_config, load_instrument_configs
+from tinvest_signal_engine.delivery_policy import DeliveryPolicy
+from tinvest_signal_engine.domain.worker_health import WorkerState
+from tinvest_signal_engine.market_unary import RequestError as TinvestRequestError, fetch_market_values, fetch_tech_analysis, json_friendly, parse_indicator_interval, parse_indicator_type, parse_market_value_types_csv, parse_type_of_price, resolve_instrument_registry
+from tinvest_signal_engine.logging_utils import configure_logging
+from tinvest_signal_engine.models import TriggerSignal
+from tinvest_signal_engine.runtime_info import runtime_fingerprint
+from tinvest_signal_engine.sinks import create_postgres_signal_store_with_retry
 
 _ADMIN_HTML_PATH = Path(__file__).resolve().parent.parent / "static" / "admin.html"
 _ADMIN_JS_PATH = Path(__file__).resolve().parent.parent / "static" / "admin_app.js"

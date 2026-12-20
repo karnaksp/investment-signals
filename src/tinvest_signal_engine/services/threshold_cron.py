@@ -16,10 +16,10 @@ import yaml
 from tinkoff.invest import CandleInterval, Client
 from tinkoff.invest.constants import INVEST_GRPC_API_SANDBOX
 
-from ..config import RuntimeSettings, load_instrument_configs
-from ..instruments import build_instrument_registry
-from ..logging_utils import configure_logging
-from ..serialization import quotation_to_float, utc_now
+from tinvest_signal_engine.config import RuntimeSettings, load_instrument_configs
+from tinvest_signal_engine.instruments import build_instrument_registry
+from tinvest_signal_engine.logging_utils import configure_logging
+from tinvest_signal_engine.serialization import quotation_to_float, utc_now
 
 logger = logging.getLogger(__name__)
 

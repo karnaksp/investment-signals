@@ -727,7 +727,16 @@ def render_equity_curve_png(data: EquityCurveData) -> bytes:
         for i, (k, v) in enumerate(stats):
             sx = 66 + i * col_w
             draw.text((sx, 502), _clamp_text(draw, k, f_axis, col_w - 18), font=f_axis, fill=_MUTED)
-            _draw_kpi_val(draw, sx, 528, v, col_w - 18, _INK, base_font=f_stat)
+            vs = str(v).strip()
+            if vs in {"0%", "0.0%", "0.00%", "+0%", "+0.0%", "+0.00%", "-0%", "-0.0%", "-0.00%", "−0%", "−0.0%", "−0.00%", "0 ₽", "0.00 ₽"}:
+                v_col = _MUTED
+            elif vs.startswith("+"):
+                v_col = (*_GREEN_DARK, 255)
+            elif vs.startswith(("-", "−")):
+                v_col = (*_RED_DARK, 255)
+            else:
+                v_col = _INK
+            _draw_kpi_val(draw, sx, 528, v, col_w - 18, v_col, base_font=f_stat)
     if data.best_line or data.worst_line:
         note = " · ".join(x for x in (data.best_line, data.worst_line) if x)
         draw.text((66, 562), _clamp_text(draw, note, f_axis, w - 132), font=f_axis, fill=_MUTED)

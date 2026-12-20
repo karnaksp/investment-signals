@@ -6,14 +6,14 @@ import logging
 
 from kafka import KafkaConsumer
 
-from ..config import RuntimeSettings
-from ..desktop_notifications import build_desktop_notifier
-from ..kafka_proto import build_signal_value_deserializer
-from ..kafka_wire_config import validate_kafka_wire_settings
-from ..logging_utils import configure_logging
-from ..models import TriggerSignal
-from ..signal_enrichment import enrich_signal_for_delivery
-from ..signal_locale import signal_type_ru
+from tinvest_signal_engine.config import RuntimeSettings
+from tinvest_signal_engine.desktop_notifications import build_desktop_notifier
+from tinvest_signal_engine.kafka_proto import build_signal_value_deserializer
+from tinvest_signal_engine.kafka_wire_config import validate_kafka_wire_settings
+from tinvest_signal_engine.logging_utils import configure_logging
+from tinvest_signal_engine.models import TriggerSignal
+from tinvest_signal_engine.signal_enrichment import enrich_signal_for_delivery
+from tinvest_signal_engine.signal_locale import signal_type_ru
 
 logger = logging.getLogger(__name__)
 

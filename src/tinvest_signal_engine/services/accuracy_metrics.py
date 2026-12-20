@@ -90,7 +90,7 @@ def _refresh_from_path(path: Path) -> None:
 def main() -> None:
     from prometheus_client import start_http_server
 
-    from ..logging_utils import configure_logging
+    from tinvest_signal_engine.logging_utils import configure_logging
 
     configure_logging(os.getenv("LOG_LEVEL", "INFO"))
     path = Path(

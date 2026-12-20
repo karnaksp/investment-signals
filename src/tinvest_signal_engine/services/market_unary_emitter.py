@@ -11,30 +11,14 @@ from tinkoff.invest import Client
 from tinkoff.invest.constants import INVEST_GRPC_API_SANDBOX
 from tinkoff.invest.schemas import GetTechAnalysisRequest, MarketValueType
 
-from ..config import RuntimeSettings
-from ..instruments import InstrumentMetadata
-from ..kafka_wire_config import validate_kafka_wire_settings
-from ..logging_utils import configure_logging
-from ..market_unary import (
-    InstrumentRegistryCache,
-    RequestError,
-    fetch_market_values_batch,
-    json_friendly,
-    parse_indicator_interval,
-    parse_indicator_type,
-    parse_market_value_types_csv,
-    parse_type_of_price,
-    resolve_instrument_registry,
-)
-from ..metrics import (
-    observe_unary_cycle_completed,
-    observe_unary_error,
-    observe_unary_publish,
-    start_metrics_server,
-    unary_cycle_timer,
-)
-from ..models import NormalizedEvent
-from ..serialization import utc_now
+from tinvest_signal_engine.config import RuntimeSettings
+from tinvest_signal_engine.instruments import InstrumentMetadata
+from tinvest_signal_engine.kafka_wire_config import validate_kafka_wire_settings
+from tinvest_signal_engine.logging_utils import configure_logging
+from tinvest_signal_engine.market_unary import InstrumentRegistryCache, RequestError, fetch_market_values_batch, json_friendly, parse_indicator_interval, parse_indicator_type, parse_market_value_types_csv, parse_type_of_price, resolve_instrument_registry
+from tinvest_signal_engine.metrics import observe_unary_cycle_completed, observe_unary_error, observe_unary_publish, start_metrics_server, unary_cycle_timer
+from tinvest_signal_engine.models import NormalizedEvent
+from tinvest_signal_engine.serialization import utc_now
 from .ingestor import build_kafka_producer
 
 logger = logging.getLogger(__name__)
