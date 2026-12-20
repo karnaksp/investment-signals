@@ -259,8 +259,8 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
                     else:
                         logger.warning("Gemini Trader request to %s failed: %s %s", candidate_model, resp.status_code, resp.text[:200])
                         break
-                except Exception as ex:
-                    logger.error("Error communicating with Gemini Trader model %s: %s", candidate_model, ex)
+                except Exception:
+                    logger.exception("Error communicating with Gemini Trader model %s", candidate_model)
                     break
 
         # Fallback response if all models failed

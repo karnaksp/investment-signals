@@ -90,13 +90,12 @@ def build_instrument_registry(
                 class_code=item.class_code,
                 id=item.ticker,
             )
-        except RequestError as exc:
-            logger.error(
-                "GetInstrumentBy failed ticker=%r class_code=%r alias=%r: %s",
+        except RequestError:
+            logger.exception(
+                "GetInstrumentBy failed ticker=%r class_code=%r alias=%r",
                 item.ticker,
                 item.class_code,
                 item.alias,
-                exc,
             )
             raise
         instrument = response.instrument

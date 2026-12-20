@@ -59,7 +59,7 @@ class ExchangeSessionCalendar:
                 except Exception as error:
                     self._cache[key] = ()
                     self._failed.add(key)
-                    logger.error("Session calendar unavailable: session=%s reason=%s", spec["id"], type(error).__name__)
+                    logger.exception("Session calendar unavailable: session=%s reason=%s", spec["id"], type(error).__name__)
             if key in self._failed:
                 unavailable.append(spec["id"])
             result.extend(self._cache[key])

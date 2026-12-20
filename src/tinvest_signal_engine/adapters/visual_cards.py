@@ -6344,7 +6344,7 @@ def render_trade_pnl_png(
         bx = 70 + i * (box_w + box_gap)
         d.rounded_rectangle([bx, by0, bx + box_w, by1], radius=16, fill=bbg, outline=(226, 232, 240, 255), width=1)
         d.text((bx + 22, by0 + 18), bl, font=f_box_l, fill=_MUTED)
-        d.text((bx + 22, by0 + 46), bv, font=f_box_v, fill=bfg)
+        _draw_kpi_val(d, bx + 22, by0 + 46, bv, box_w - 44, bfg, base_font=f_box_v)
         if i < 2:
             d.text((bx + box_w + 17, by0 + 30), "→" if i == 0 else "=", font=f_arrow, fill=_SUBTLE)
 
@@ -6361,10 +6361,10 @@ def render_trade_pnl_png(
     tax_c = (*_RED_DARK, 255) if tax >= 0.5 else _MUTED
     cost_c = (180, 83, 9, 255) if (comm + tax) >= 0.5 else _MUTED
     rows = (
-        ("Результат до расходов (Gross)", g_str, _sign_fg(gross, eps=0.5), False),
+        ("Результат до расходов (грязными)", g_str, _sign_fg(gross, eps=0.5), False),
         ("Комиссия брокера (0.08% круг)", comm_s, comm_c, False),
         ("НДФЛ 13% (с прибыли)", tax_s, tax_c, False),
-        ("Чистыми на счёт (Net P&L)", n_str, net_col, True),
+        ("Чистыми на счёт (итог)", n_str, net_col, True),
     )
     row_h = (cy1 - cy0 - 34) // 4
     for i, (rl, rv, rc, is_bold) in enumerate(rows):

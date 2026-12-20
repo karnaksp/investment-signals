@@ -3344,10 +3344,9 @@ def run_telegram_listener(
                 continue
             except Exception as ex:
                 if not stop_requested:
-                    logger.error(
-                        "Error in Telegram listener loop (%s): %s",
+                    logger.exception(
+                        "Error in Telegram listener loop (%s)",
                         type(ex).__name__,
-                        ex,
                     )
                     time.sleep(2.0)
     finally:
