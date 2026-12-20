@@ -384,6 +384,7 @@ def test_internal_runner_streams_dense_non_jump_model_without_cache_load(
             *,
             cost_model_version: str,
         ) -> object:
+            del cost_model_version
             captured["entries"] = tuple(entries)  # type: ignore[arg-type]
             return SimpleNamespace(
                 artifact_uri=str(tmp_path / "prospective"),
@@ -469,6 +470,7 @@ def test_internal_runner_stages_full_combination_sources_and_wires_bounded_evide
             *,
             cost_model_version: str,
         ) -> object:
+            del cost_model_version
             captured["reports"] = tuple(actual_reports)
             return SimpleNamespace(
                 artifact_uri=str(tmp_path / "prospective"),

@@ -77,6 +77,7 @@ def test_domain_models_and_formatting():
 
 class MockNewsSearch(InternetNewsSearchPort):
     def search_news(self, query: str, *, limit: int = 6) -> tuple[InternetNewsItem, ...]:
+        del limit
         return (
             InternetNewsItem(
                 title=f"Тестовая новость для {query}",
@@ -97,6 +98,7 @@ class MockMarketData(MarketDataProviderPort):
         )
 
     def get_recent_signals(self, ticker: str, *, limit: int = 5) -> tuple[str, ...]:
+        del ticker, limit
         return ("10:00 · price_jump",)
 
 

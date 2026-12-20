@@ -63,10 +63,11 @@ def test_stack_health_watchdog_records_enriched_snapshot() -> None:
     stored: dict[str, tuple[str, int | None]] = {}
 
     class _FakeRedis:
-        def get(self, key: str):
-            return None
+        def get(self, key: str) -> None:
+            del key
 
         def zcard(self, key: str) -> int:
+            del key
             return 42
 
         def ttl(self, key: str) -> int:

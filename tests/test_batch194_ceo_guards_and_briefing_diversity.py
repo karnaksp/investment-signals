@@ -165,6 +165,7 @@ def test_premarket_briefing_worker_diversifies_newshub_clusters(monkeypatch) -> 
             pass
 
         def recent_clusters(self, *, limit: int = 80, min_impact: int = 0):
+            del limit, min_impact
             return tuple(sample)
 
     monkeypatch.setattr("tinvest_signal_engine.services.market_pulse.build_redis_client", object)
@@ -211,6 +212,7 @@ def test_evening_recap_worker_diversifies_top2_news_titles(monkeypatch) -> None:
             pass
 
         def recent_clusters(self, *, limit: int = 30, min_impact: int = 55):
+            del limit, min_impact
             return sample
 
     class _FakePaper:

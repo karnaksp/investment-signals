@@ -156,7 +156,9 @@ def test_long_holiday_compares_actual_previous_session_not_previous_calendar_day
 
 def test_source_failure_does_not_silently_skip_a_trading_day():
     class Source:
-        def load(self, day): raise TimeoutError("source unavailable")
+        def load(self, day):
+            del day
+            raise TimeoutError("source unavailable")
     publisher = _Publisher()
     with pytest.raises(TimeoutError):
         CollectDailyPositions(source=Source(), publisher=publisher).execute(as_of=NOW)

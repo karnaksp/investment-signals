@@ -59,6 +59,7 @@ def test_market_regime_use_case_publishes_and_formats_compass() -> None:
 
     class _Calendar:
         def fetch_events(self, *, at: datetime) -> tuple[CalendarEvent, ...]:
+            del at
             return (
                 CalendarEvent(
                     event_date="2026-12-18",
@@ -71,6 +72,7 @@ def test_market_regime_use_case_publishes_and_formats_compass() -> None:
 
     class _Stats:
         def fetch_stats(self, *, at: datetime) -> dict[str, float | None]:
+            del at
             return {
                 "imoex_change_pct": 1.15,
                 "rub_change_pct": 0.65,

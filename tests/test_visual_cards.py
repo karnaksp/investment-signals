@@ -1436,7 +1436,9 @@ def test_stage192_premarket_overnight_news_ranking(monkeypatch) -> None:
 
     class _FakeHub:
         def __init__(self, _rc): pass
-        def recent_clusters(self, limit=80, min_impact=0): return fake_clusters
+        def recent_clusters(self, limit=80, min_impact=0):
+            del limit, min_impact
+            return fake_clusters
 
     import tinvest_signal_engine.adapters.news_hub as nh
     import tinvest_signal_engine.services.market_pulse as mp

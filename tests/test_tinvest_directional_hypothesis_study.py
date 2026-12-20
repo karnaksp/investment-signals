@@ -340,6 +340,7 @@ class _RetryingAPIClient:
         self.calls = 0
 
     def post(self, _url: str, *, json: dict) -> _APIResponse:
+        del json
         self.calls += 1
         if self.failures:
             raise self.failures.pop(0)

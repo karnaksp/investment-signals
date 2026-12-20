@@ -496,6 +496,7 @@ def test_reference_runtime_recovers_ambiguous_reset_with_real_store_adapter(
 def test_kafka_runtime_gracefully_stops_during_clickhouse_backoff() -> None:
     class _StopOnWait(Event):
         def wait(self, timeout=None):
+            del timeout
             self.set()
             return True
 

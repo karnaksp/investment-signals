@@ -366,9 +366,11 @@ class _CountingCache:
         self.load_count = 0
 
     def fingerprint(self, tickers: object = None) -> str:
+        del tickers
         return "sha256:counting-cache"
 
     def load(self, tickers: object = None) -> tuple[CandleBar, ...]:
+        del tickers
         self.load_count += 1
         return self._candles
 

@@ -141,6 +141,7 @@ class _FakeRedis:
         return e - s + 1
 
     def expire(self, key: str, seconds: int) -> bool:
+        del key, seconds
         return True
 
 

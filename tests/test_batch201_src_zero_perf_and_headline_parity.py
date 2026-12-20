@@ -69,6 +69,7 @@ def test_premarket_briefing_strips_agency_tails_from_overnight_news(monkeypatch:
             pass
 
         def recent_clusters(self, *, limit: int = 80, min_impact: int = 0):
+            del limit, min_impact
             return sample
 
     monkeypatch.setattr("tinvest_signal_engine.services.market_pulse.build_redis_client", object)
@@ -135,6 +136,7 @@ def test_admin_radar_strips_agency_tails_from_news_titles(monkeypatch: pytest.Mo
             pass
 
         def recent_clusters(self, *, limit: int = 60, min_impact: int = 0):
+            del limit, min_impact
             return sample
 
         def load_feed_health(self):

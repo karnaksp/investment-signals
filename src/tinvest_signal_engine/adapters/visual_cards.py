@@ -2406,9 +2406,17 @@ def render_breadth_card_png(data) -> bytes:
     )
 
     leg1 = (
-        (em, f"Рост: {data.advancing} ({data.adv_pct:.0f}%)", (*_GREEN_DARK, 255)),
+        (
+            em if data.advancing > 0 else sl,
+            f"Рост: {data.advancing} ({data.adv_pct:.0f}%)",
+            (*_GREEN_DARK, 255) if data.advancing > 0 else _MUTED,
+        ),
         (sl, f"Боковик: {data.unchanged} ({data.flat_pct:.0f}%)", _MUTED),
-        (rd, f"Падение: {data.declining} ({data.dec_pct:.0f}%)", (*_RED_DARK, 255)),
+        (
+            rd if data.declining > 0 else sl,
+            f"Падение: {data.declining} ({data.dec_pct:.0f}%)",
+            (*_RED_DARK, 255) if data.declining > 0 else _MUTED,
+        ),
     )
     for idx, (dot_c, txt, txt_c) in enumerate(leg1):
         lx = bx0 + idx * 316
@@ -2431,9 +2439,21 @@ def render_breadth_card_png(data) -> bytes:
 
     lv_tot = max(1, data.levels_total)
     leg2 = (
-        (em, f"Выше PDH: {data.above_pdh} ({data.above_pdh / lv_tot * 100.0:.0f}%)", (*_GREEN_DARK, 255)),
-        (bl, f"В диапазоне: {data.inside_range} ({data.inside_range / lv_tot * 100.0:.0f}%)", (29, 78, 216, 255)),
-        (rd, f"Ниже PDL: {data.below_pdl} ({data.below_pdl / lv_tot * 100.0:.0f}%)", (*_RED_DARK, 255)),
+        (
+            em if data.above_pdh > 0 else sl,
+            f"Выше PDH: {data.above_pdh} ({data.above_pdh / lv_tot * 100.0:.0f}%)",
+            (*_GREEN_DARK, 255) if data.above_pdh > 0 else _MUTED,
+        ),
+        (
+            bl if data.inside_range > 0 else sl,
+            f"В диапазоне: {data.inside_range} ({data.inside_range / lv_tot * 100.0:.0f}%)",
+            (29, 78, 216, 255) if data.inside_range > 0 else _MUTED,
+        ),
+        (
+            rd if data.below_pdl > 0 else sl,
+            f"Ниже PDL: {data.below_pdl} ({data.below_pdl / lv_tot * 100.0:.0f}%)",
+            (*_RED_DARK, 255) if data.below_pdl > 0 else _MUTED,
+        ),
     )
     for idx, (dot_c, txt, txt_c) in enumerate(leg2):
         lx = bx0 + idx * 316
@@ -2688,6 +2708,64 @@ def render_futures_curve_png(data) -> bytes:
     return _to_png_bytes(img)
 
 
+def _fx_contour_anchor_rows(
+    snap,
+) -> list[tuple[str, str, float | None, tuple[int, int, int, int]]]:
+    """Build the 3 canonical closed-contour USD/RUB anchor rows with waiting placeholders."""
+    anchors: list[tuple[str, str, float | None, tuple[int, int, int, int]]] = []
+    if snap.si_usdrub is not None:
+        anchors.append((
+            f"Прямой FORTS ({snap.si_contract or 'Si'})",
+            "Базовый ориентир",
+            float(snap.si_usdrub),
+            (37, 99, 235, 255),
+        ))
+    else:
+        anchors.append((
+            "Прямой FORTS (Si)",
+            "Ожидание котировок FORTS",
+            None,
+            _MUTED,
+        ))
+    if snap.cross_usdrub_via_cny is not None:
+        from tinvest_signal_engine.domain.fx_contour import cross_vs_si_spread_pct
+
+        cross_vs_si = cross_vs_si_spread_pct(snap.spread_si_vs_cny_pct)
+        cny_lbl = f"Кросс юаня (CR × {snap.global_usdcny:.4f})" if snap.global_usdcny else "Кросс юаня (CR × CNY)"
+        sp_txt = f"{_fmt_pct_2(cross_vs_si)} к Si" if cross_vs_si is not None else ""
+        c_col = (5, 150, 105, 255) if (cross_vs_si is not None and abs(cross_vs_si) <= 0.8) else (217, 119, 6, 255)
+        anchors.append((cny_lbl, sp_txt, float(snap.cross_usdrub_via_cny), c_col))
+    else:
+        anchors.append((
+            "Кросс юаня (CR × CNY)",
+            "Ожидание котировок CR / CNY",
+            None,
+            _MUTED,
+        ))
+    if snap.gold_implied_usdrub is not None:
+        sp_g = f"{_fmt_pct_2(snap.spread_gold_vs_si_pct)} к Si" if snap.spread_gold_vs_si_pct is not None else ""
+        if snap.spread_gold_vs_si_pct is not None and snap.spread_gold_vs_si_pct > 1.0:
+            g_col = (217, 119, 6, 255)
+        elif snap.spread_gold_vs_si_pct is not None and snap.spread_gold_vs_si_pct < -1.0:
+            g_col = (220, 38, 38, 255)
+        else:
+            g_col = (5, 150, 105, 255)
+        anchors.append((
+            f"Золотой курс ({snap.gl_contract or 'GL'} / COMEX)",
+            sp_g,
+            float(snap.gold_implied_usdrub),
+            g_col,
+        ))
+    else:
+        anchors.append((
+            "Золотой курс (GL / COMEX)",
+            "Ожидание котировок GL / COMEX",
+            None,
+            _MUTED,
+        ))
+    return anchors
+
+
 def render_fx_contour_png(
     snap,
     *,
@@ -2737,39 +2815,10 @@ def render_fx_contour_png(
     _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
     draw = ImageDraw.Draw(img)
 
-    anchors: list[tuple[str, str, float, tuple[int, int, int, int]]] = []
-    if snap.si_usdrub is not None:
-        anchors.append((
-            f"Прямой FORTS ({snap.si_contract or 'Si'})",
-            "Базовый ориентир",
-            float(snap.si_usdrub),
-            (37, 99, 235, 255),
-        ))
-    if snap.cross_usdrub_via_cny is not None:
-        from tinvest_signal_engine.domain.fx_contour import cross_vs_si_spread_pct
+    anchors = _fx_contour_anchor_rows(snap)
+    vals = [v for _, _, v, _ in anchors if v is not None]
 
-        cross_vs_si = cross_vs_si_spread_pct(snap.spread_si_vs_cny_pct)
-        cny_lbl = f"Кросс юаня (CR × {snap.global_usdcny:.4f})" if snap.global_usdcny else "Кросс юаня (CR × CNY)"
-        sp_txt = f"{_fmt_pct_2(cross_vs_si)} к Si" if cross_vs_si is not None else ""
-        c_col = (5, 150, 105, 255) if (cross_vs_si is not None and abs(cross_vs_si) <= 0.8) else (217, 119, 6, 255)
-        anchors.append((cny_lbl, sp_txt, float(snap.cross_usdrub_via_cny), c_col))
-    if snap.gold_implied_usdrub is not None:
-        sp_g = f"{_fmt_pct_2(snap.spread_gold_vs_si_pct)} к Si" if snap.spread_gold_vs_si_pct is not None else ""
-        if snap.spread_gold_vs_si_pct is not None and snap.spread_gold_vs_si_pct > 1.0:
-            g_col = (217, 119, 6, 255)
-        elif snap.spread_gold_vs_si_pct is not None and snap.spread_gold_vs_si_pct < -1.0:
-            g_col = (220, 38, 38, 255)
-        else:
-            g_col = (5, 150, 105, 255)
-        anchors.append((
-            f"Золотой курс ({snap.gl_contract or 'GL'} / COMEX)",
-            sp_g,
-            float(snap.gold_implied_usdrub),
-            g_col,
-        ))
-
-    if anchors:
-        vals = [v for _, _, v, _ in anchors]
+    if vals:
         lo = min(vals) * 0.985
         hi = max(vals) * 1.015
         if hi <= lo:
@@ -2783,17 +2832,21 @@ def render_fx_contour_png(
             ry_mid = cy0 + 82 + i * row_step
             if i > 0:
                 draw.line([(cx0 + 32, ry_mid - 43), (cx1 - 32, ry_mid - 43)], fill=(241, 245, 249, 255), width=2)
-            draw.text((cx0 + 34, ry_mid - 22), _clamp_text(draw, lbl, f_lbl, 330), font=f_lbl, fill=_INK)
+            draw.text((cx0 + 34, ry_mid - 22), _clamp_text(draw, lbl, f_lbl, 330), font=f_lbl, fill=_INK if val is not None else _MUTED)
             if note:
-                draw.text((cx0 + 34, ry_mid + 6), _clamp_text(draw, note, f_note, 330), font=f_note, fill=_MUTED)
+                draw.text((cx0 + 34, ry_mid + 6), _clamp_text(draw, note, f_note, 330), font=f_note, fill=_MUTED if val is not None else _SUBTLE)
 
             draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=10, fill=(241, 245, 249, 255))
-            ratio = max(0.08, min(1.0, (val - lo) / (hi - lo)))
-            fw = max(14, int(track_w * ratio))
-            draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x0 + fw, ry_mid + bar_h // 2], radius=10, fill=col)
-
-            v_txt = f"{val:.2f} ₽"
-            draw.text((862, ry_mid - 14), v_txt, font=f_val, fill=_INK)
+            if val is not None:
+                ratio = max(0.08, min(1.0, (val - lo) / (hi - lo)))
+                fw = max(14, int(track_w * ratio))
+                draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x0 + fw, ry_mid + bar_h // 2], radius=10, fill=col)
+                draw.text((862, ry_mid - 14), f"{val:.2f} ₽", font=f_val, fill=_INK)
+            else:
+                wait_txt = "нет котировки"
+                ww = draw.textlength(wait_txt, font=f_note)
+                draw.text(((track_x0 + track_x1 - ww) / 2, ry_mid - 8), wait_txt, font=f_note, fill=_SUBTLE)
+                draw.text((862, ry_mid - 14), "—", font=f_val, fill=_MUTED)
 
     # Secondary quotes pills row inside main card footer
     pills: list[str] = []
@@ -2805,7 +2858,7 @@ def render_fx_contour_png(
         gold_fmt = f"{snap.global_gold_usd_oz:,.1f}".replace(",", " ")
         pills.append(f"COMEX Gold: ${gold_fmt}")
 
-    if not anchors:
+    if not vals:
         empty_msg = "Якоря валютного паритета обновляются"
         ew = draw.textlength(empty_msg, font=f_sub)
         area_bot = cy1 - 84 if pills else cy1

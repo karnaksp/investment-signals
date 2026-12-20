@@ -457,6 +457,7 @@ def test_stage247_evaluate_live_shadow_session_gate_and_cooldown() -> None:
             return self.data.get(key)
 
         def set(self, key: str, value: str, ex: int | None = None, nx: bool = False) -> bool:
+            del ex
             if nx and key in self.data:
                 return False
             self.data[key] = value

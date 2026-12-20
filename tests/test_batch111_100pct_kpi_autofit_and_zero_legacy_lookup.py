@@ -82,6 +82,7 @@ def test_pos_close_si_uses_canonical_active_front_month_price(monkeypatch) -> No
 
     class _FakeProfileStore:
         def __init__(self, rc):
+            del rc
             self.saved = None
 
         def load(self):
@@ -99,8 +100,8 @@ def test_pos_close_si_uses_canonical_active_front_month_price(monkeypatch) -> No
             return [trade]
 
     class _FakeRedis:
-        def get(self, key):
-            return None
+        def get(self, key) -> None:
+            del key
 
     import json
 

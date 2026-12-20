@@ -38,6 +38,7 @@ class FakeReplayRunner:
         self.fingerprint = "sha256:" + "a" * 64
 
     def dataset_fingerprint(self, *, as_of: datetime | None = None) -> str:
+        del as_of
         return self.fingerprint
 
     def readiness(self) -> tuple[bool, str | None]:
@@ -51,6 +52,7 @@ class FakeReplayRunner:
         dataset_as_of: datetime | None = None,
         progress: Callable[[str, int, int, str | None], None] | None = None,
     ) -> Mapping[str, Any]:
+        del dataset_as_of
         self.calls.append((request, run_fingerprint))
         if progress is not None:
             progress(

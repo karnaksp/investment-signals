@@ -104,6 +104,7 @@ def test_outcome_worker_recovers_after_clickhouse_500_without_duplicate_pass(
 def test_outcome_worker_shutdown_interrupts_clickhouse_backoff() -> None:
     class _StopOnWait(Event):
         def wait(self, timeout=None):
+            del timeout
             self.set()
             return True
 

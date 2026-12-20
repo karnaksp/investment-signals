@@ -72,6 +72,7 @@ class _Engine:
         self.events = []
 
     def process(self, event, *, emit_signals=True):
+        del emit_signals
         self.events.append(event)
         return ()
 

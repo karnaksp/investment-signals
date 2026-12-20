@@ -193,7 +193,7 @@ def test_dns_failover_upload_preserves_multipart_bytes_and_uses_verified_hostnam
     send_position_card(client=client, bot_token="redacted", chat_id="test", message_thread_id=None, payload=_payload())
     assert len(calls) == 1
     class Interrupted:
-        def post(self, **kwargs):
+        def post(self, **_kwargs):
             raise http.client.RemoteDisconnected("ambiguous upload")
     interrupted = TelegramMultiAddressHttpClient(resolver=FakeResolver(), requester=Interrupted())
     with pytest.raises(httpx.ProtocolError):
@@ -229,6 +229,7 @@ def test_position_card_llm_reply_retries_on_telegram_slow_mode_429(monkeypatch):
 
     class StubLlm:
         def analyze_asset_positions(self, payload):
+            del payload
             return AssetPositionAnalysisResult(
                 commodity="gold",
                 sentiment="NEUTRAL",

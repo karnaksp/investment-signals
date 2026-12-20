@@ -81,6 +81,7 @@ def test_send_command_reply_truncates_without_mutating_caller_payload() -> None:
 
     class _FakeClient:
         def post(self, url: str, *, json: dict[str, object]) -> SimpleNamespace:
+            del url
             captured.append(json)
             return SimpleNamespace(status_code=200)
 

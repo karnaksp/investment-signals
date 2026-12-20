@@ -41,7 +41,7 @@ class _CapturingClient:
     def __init__(self) -> None:
         self.calls: list[dict[str, object]] = []
 
-    def post(self, url: str, *, json: dict[str, object], **kwargs: object) -> SimpleNamespace:
+    def post(self, url: str, *, json: dict[str, object], **_kwargs: object) -> SimpleNamespace:
         self.calls.append({"url": url, "json": json})
         return SimpleNamespace(status_code=200, text="ok", raise_for_status=lambda: None, json=lambda: {"ok": True})
 

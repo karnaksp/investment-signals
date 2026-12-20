@@ -59,7 +59,7 @@ class _EmptyFactory:
     def available_model_kinds(self):
         return ()
 
-    def fit(self, **kwargs):
+    def fit(self, **_kwargs):
         raise AssertionError("empty factory must never fit")
 
 
@@ -332,6 +332,7 @@ def test_completed_portfolio_skips_candle_loading() -> None:
             return "sha256:cached"
 
         def load(self, tickers=None):
+            del tickers
             raise AssertionError("completed research must not load candles")
 
     class Artifacts:
@@ -341,6 +342,7 @@ def test_completed_portfolio_skips_candle_loading() -> None:
             return "/already/completed"
 
         def persist(self, result):
+            del result
             raise AssertionError("completed research must not persist again")
 
     execution = RunSelectiveJumpPolicyResearch(
