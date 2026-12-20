@@ -1,0 +1,155 @@
+"""Tests for Phase 2 alpha core upgrade: cost-aware Shadow Lab, cluster merge, regime dampening."""
+
+from __future__ import annotations
+
+from tinvest_signal_engine.adapters.redis_signal_cluster import RedisSignalClusterStore
+from tinvest_signal_engine.domain.pattern_adaptation import (
+    evaluate_pattern_dampening,
+    format_regime_confidence_badge_ru,
+    normalize_market_regime_bucket,
+    select_regime_pattern_stats,
+)
+from tinvest_signal_engine.domain.shadow_evaluation import (
+    ShadowCostModel,
+    ShadowObservation,
+    build_shadow_policy_state,
+    evaluate_shadow_detector,
+    resolve_effective_shadow_mode,
+)
+from tinvest_signal_engine.domain.signal_clustering import (
+    ClusterFollower,
+    merge_cluster_message_html,
+)
+
+
+class _MemRedis:
+    def __init__(self) -> None:
+        self.data: dict[str, str] = {}
+
+    def get(self, key: str):
+        return self.data.get(key)
+
+    def set(self, key: str, value: str, ex: int | None = None, nx: bool = False):
+        del ex
+        if nx and key in self.data:
+            return False
+        self.data[key] = value
+        return True
+
+
+def test_shadow_cost_model_and_auto_gates() -> None:
+    cm = ShadowCostModel()
+    assert cm.round_trip_cost_bps(is_futures=True, observed_spread_bps=4.0) == 10.0
+    assert cm.round_trip_cost_bps(is_futures=False, observed_spread_bps=None) == 14.0
+
+    # Clearly negative after costs -> DISABLE_NEGATIVE
+    neg_obs = [
+        ShadowObservation("bad_det", "SBER", f"2026-12-{10 + (i % 5):02d}", "RANGE", -2.0, 10.0)
+        for i in range(30)
+    ]
+    v_neg = evaluate_shadow_detector("bad_det", neg_obs)
+    assert v_neg.gate_status == "DISABLE_NEGATIVE"
+    assert v_neg.net_avg_bps == -12.0
+
+    # Stable positive across 5 days after costs -> AUTO_PROMOTED
+    pos_obs = [
+        ShadowObservation("good_det", "PLZL", f"2026-12-{10 + (i % 5):02d}", "TREND", 24.0 if i % 4 else 5.0, 10.0)
+        for i in range(25)
+    ]
+    v_pos = evaluate_shadow_detector("good_det", pos_obs)
+    assert v_pos.gate_status == "AUTO_PROMOTED"
+    assert v_pos.net_avg_bps > 3.0
+    assert v_pos.net_win_rate_pct >= 52.0
+    assert "TREND" in v_pos.by_regime
+
+    policy = build_shadow_policy_state([v_neg, v_pos], audited_at="2026-12-20T12:00:00Z")
+    assert policy["auto_promoted"] == ["good_det"]
+    assert policy["disabled"] == ["bad_det"]
+    assert resolve_effective_shadow_mode("good_det", policy_state=policy) == "LIVE"
+    assert resolve_effective_shadow_mode("bad_det", policy_state=policy) == "OFF"
+    # Manual Cockpit override always wins
+    assert resolve_effective_shadow_mode("good_det", policy_state=policy, manual_overrides={"good_det": "SHADOW"}) == "SHADOW"
+
+
+def test_redis_signal_cluster_consolidates_within_60s() -> None:
+    rc = _MemRedis()
+    store = RedisSignalClusterStore(rc)
+    leader = store.register_leader(
+        ticker="GDH7",
+        direction="long",
+        chat_id="-1001",
+        message_id=555,
+        message_thread_id=10,
+        base_html="<b>GDH7 · ЛОНГ</b>",
+        now_ts=1000.0,
+    )
+    assert leader is not None
+    found = store.find_active_leader(
+        ticker="PLZL",
+        direction="long",
+        chat_id="-1001",
+        message_thread_id=10,
+        now_ts=1025.0,
+    )
+    assert found is not None and found.leader_ticker == "GDH7" and found.message_id == 555
+
+    # Expired after 60s
+    assert store.find_active_leader(
+        ticker="PLZL",
+        direction="long",
+        chat_id="-1001",
+        message_thread_id=10,
+        now_ts=1065.0,
+    ) is None
+
+    # Opposite direction does not merge
+    assert store.find_active_leader(
+        ticker="PLZL",
+        direction="short",
+        chat_id="-1001",
+        message_thread_id=10,
+        now_ts=1020.0,
+    ) is None
+
+    updated = store.append_follower(found, ticker="SVH7", move_pct=0.48)
+    updated = store.append_follower(updated, ticker="PLZL", move_pct=0.35)
+    merged = merge_cluster_message_html(
+        updated.base_html,
+        group_name=updated.group_name,
+        followers=updated.followers,
+    )
+    assert merged is not None
+    assert "<b>SVH7</b> (+0.48%)" in merged
+    assert "<b>PLZL</b> (+0.35%)" in merged
+    # Overflow returns None so caller falls back to 1-line reply
+    assert merge_cluster_message_html("x" * 4090, group_name="precious_metals", followers=(ClusterFollower("PLZL"),)) is None
+
+
+def test_regime_pattern_stats_and_auto_dampening() -> None:
+    assert normalize_market_regime_bucket(equity_regime="TREND_UP", session_phase="MAIN_ACTIVE") == "TREND"
+    assert normalize_market_regime_bucket(session_phase="WEEKEND_THIN") == "WEEKEND"
+    assert normalize_market_regime_bucket(session_phase="EVENING_SESSION") == "THIN_SESSION"
+
+    bad = evaluate_pattern_dampening(
+        signal_type="trap_short",
+        regime="RANGE",
+        n=12,
+        win_rate_pct=25.0,
+        net_avg_bps=-8.5,
+        median_minutes=15.0,
+    )
+    assert bad.dampened is True
+    assert bad.notional_multiplier == 1.75
+    badge = format_regime_confidence_badge_ru(bad)
+    assert "боковик" in badge and "1.75x" in badge
+
+    payload = {
+        "trap_short": {
+            "ALL": evaluate_pattern_dampening(signal_type="trap_short", regime="ALL", n=20, win_rate_pct=50.0, net_avg_bps=2.0, median_minutes=10.0).to_dict(),
+            "RANGE": bad.to_dict(),
+        }
+    }
+    picked = select_regime_pattern_stats(payload, signal_type="trap_short", current_regime="RANGE")
+    assert picked is not None and picked.dampened is True
+    fallback = select_regime_pattern_stats(payload, signal_type="trap_short", current_regime="TREND")
+    assert fallback is not None and fallback.regime == "ALL"

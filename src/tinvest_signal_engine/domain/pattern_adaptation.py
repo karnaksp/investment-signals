@@ -1,0 +1,144 @@
+"""Pure domain regime-aware pattern statistics and auto-dampening policy."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+DAMPEN_MIN_SAMPLES = 10
+DAMPEN_MAX_WIN_RATE_PCT = 35.0
+DAMPEN_NOTIONAL_MULTIPLIER = 1.75
+MIN_REGIME_SAMPLES = 5
+
+_REGIME_LABELS_RU: dict[str, str] = {
+    "TREND": "тренд",
+    "RANGE": "боковик",
+    "THIN_SESSION": "тонкий рынок",
+    "WEEKEND": "выходные",
+}
+
+
+def normalize_market_regime_bucket(
+    *,
+    equity_regime: str = "",
+    session_phase: str = "",
+) -> str:
+    """Map live MarketRegimeSnapshot fields into TREND | RANGE | THIN_SESSION | WEEKEND."""
+    sp = (session_phase or "").upper()
+    if "WEEKEND" in sp:
+        return "WEEKEND"
+    if "THIN" in sp or "EVENING" in sp or "MORNING" in sp:
+        return "THIN_SESSION"
+    eq = (equity_regime or "").upper()
+    if eq in {"TREND_UP", "TREND_DOWN", "RISK_OFF_STRESS"}:
+        return "TREND"
+    if eq == "THIN_SESSION":
+        return "THIN_SESSION"
+    return "RANGE"
+
+
+@dataclass(frozen=True, slots=True)
+class RegimePatternStats:
+    """Rolling pattern performance metrics scoped to a market regime (or ALL)."""
+
+    signal_type: str
+    regime: str
+    n: int
+    win_rate_pct: float
+    net_avg_bps: float
+    median_minutes: float
+    dampened: bool
+    notional_multiplier: float
+
+    def to_dict(self) -> dict[str, float | int | bool | str]:
+        return {
+            "signal_type": self.signal_type,
+            "regime": self.regime,
+            "n": self.n,
+            "win_rate_pct": round(self.win_rate_pct, 1),
+            "net_avg_bps": round(self.net_avg_bps, 2),
+            "median_minutes": round(self.median_minutes, 0),
+            "dampened": self.dampened,
+            "notional_multiplier": round(self.notional_multiplier, 2),
+        }
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, object]) -> RegimePatternStats:
+        return cls(
+            signal_type=str(raw.get("signal_type") or ""),
+            regime=str(raw.get("regime") or "ALL"),
+            n=int(raw.get("n") or 0),  # type: ignore[arg-type]
+            win_rate_pct=float(raw.get("win_rate_pct") or 0.0),  # type: ignore[arg-type]
+            net_avg_bps=float(raw.get("net_avg_bps") or 0.0),  # type: ignore[arg-type]
+            median_minutes=float(raw.get("median_minutes") or 0.0),  # type: ignore[arg-type]
+            dampened=bool(raw.get("dampened")),
+            notional_multiplier=float(raw.get("notional_multiplier") or 1.0),  # type: ignore[arg-type]
+        )
+
+
+def evaluate_pattern_dampening(
+    *,
+    signal_type: str,
+    regime: str,
+    n: int,
+    win_rate_pct: float,
+    net_avg_bps: float,
+    median_minutes: float,
+) -> RegimePatternStats:
+    """Flag underperforming patterns so delivery raises their notional filter to 1.75x."""
+    dampened = (
+        n >= DAMPEN_MIN_SAMPLES
+        and win_rate_pct < DAMPEN_MAX_WIN_RATE_PCT
+        and net_avg_bps < 0.0
+    )
+    return RegimePatternStats(
+        signal_type=signal_type,
+        regime=regime,
+        n=n,
+        win_rate_pct=win_rate_pct,
+        net_avg_bps=net_avg_bps,
+        median_minutes=median_minutes,
+        dampened=dampened,
+        notional_multiplier=DAMPEN_NOTIONAL_MULTIPLIER if dampened else 1.0,
+    )
+
+
+def select_regime_pattern_stats(
+    stats_payload: dict[str, object] | None,
+    *,
+    signal_type: str,
+    current_regime: str,
+) -> RegimePatternStats | None:
+    """Pick (signal_type, current_regime) stats when n>=5, else fall back to ALL."""
+    if not isinstance(stats_payload, dict):
+        return None
+    bucket = stats_payload.get(signal_type)
+    if not isinstance(bucket, dict):
+        return None
+    reg_raw = bucket.get(current_regime)
+    if isinstance(reg_raw, dict):
+        reg_stats = RegimePatternStats.from_dict(reg_raw)
+        if reg_stats.n >= MIN_REGIME_SAMPLES:
+            return reg_stats
+    all_raw = bucket.get("ALL")
+    if isinstance(all_raw, dict):
+        all_stats = RegimePatternStats.from_dict(all_raw)
+        if all_stats.n >= 3:
+            return all_stats
+    return None
+
+
+def format_regime_confidence_badge_ru(stats: RegimePatternStats) -> str:
+    """Render concise Russian confidence/dampening line for Telegram signal cards."""
+    med = round(stats.median_minutes)
+    med_part = f", медиана {med} мин" if med > 0 else ""
+    if stats.regime == "ALL":
+        head = f"📊 История 14д: {stats.win_rate_pct:.0f}% в плюс (n={stats.n}{med_part})"
+    else:
+        reg_ru = _REGIME_LABELS_RU.get(stats.regime, stats.regime)
+        head = (
+            f"📊 История 14д ({reg_ru}): {stats.win_rate_pct:.0f}% в плюс "
+            f"(n={stats.n}{med_part})"
+        )
+    if stats.dampened:
+        return f"{head} · ⚠️ Паттерн в просадке — фильтр {stats.notional_multiplier:.2f}x"
+    return head

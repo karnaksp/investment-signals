@@ -230,12 +230,31 @@ def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
         )
 
     fresh_triggers: list[dict[str, object]] = []
+    promoted_to_send: list[dict[str, object]] = []
+    policy_state = _load_json_dict(rc, "shadow:policy:state")
+    manual_overrides_raw = _load_json_dict(rc, "shadow:manual:overrides")
+    manual_overrides = {
+        str(k): str(v).upper()
+        for k, v in manual_overrides_raw.items()
+        if str(v).upper() in {"LIVE", "SHADOW", "OFF"}
+    }
+    from tinvest_signal_engine.domain.shadow_evaluation import (
+        resolve_effective_shadow_mode,
+    )
+
     seen_batch: set[tuple[str, str]] = set()
     for t in triggers:
         st = str(t.get("signal_type") or "")
         tk = str(t.get("ticker") or "")
         pair = (st, tk)
         if not st or not tk or pair in seen_batch:
+            continue
+        mode = resolve_effective_shadow_mode(
+            st,
+            policy_state=policy_state,
+            manual_overrides=manual_overrides,
+        )
+        if mode == "OFF":
             continue
         seen_batch.add(pair)
         cd_key = f"{KEY_SHADOW_COOLDOWN_PREFIX}{st}:{tk}"
@@ -248,7 +267,10 @@ def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
                 rc.set(cd_key, "1", ex=SHADOW_LIVE_COOLDOWN_SECONDS)
                 acquired = True
         if acquired:
+            t["effective_mode"] = mode
             fresh_triggers.append(t)
+            if mode == "LIVE":
+                promoted_to_send.append(t)
 
     if fresh_triggers:
         pipe = rc.pipeline()
@@ -257,7 +279,76 @@ def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
         pipe.ltrim(KEY_SHADOW_LIVE_EVENTS, 0, MAX_SHADOW_EVENTS - 1)
         pipe.expire(KEY_SHADOW_LIVE_EVENTS, 604_800)  # 7d
         pipe.execute()
+    if promoted_to_send:
+        _dispatch_auto_promoted_shadow_signals(rc, promoted_to_send)
     return len(fresh_triggers)
+
+
+def _dispatch_auto_promoted_shadow_signals(
+    rc: Any,
+    triggers: list[dict[str, object]],
+) -> int:
+    """Emit AUTO_PROMOTED shadow signals to Momentums topic (capped at 3/hour)."""
+    import html as _html
+
+    from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
+    from tinvest_signal_engine.config import load_secret
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_signal_action_keyboard,
+    )
+
+    token = os.getenv("TELEGRAM_BOT_TOKEN") or load_secret("TELEGRAM_BOT_TOKEN", service_name="delivery_worker")
+    chat_id = os.getenv("TELEGRAM_CHAT_ID") or load_secret("TELEGRAM_CHAT_ID", service_name="delivery_worker")
+    thread_raw = os.getenv("TELEGRAM_MESSAGE_THREAD_ID") or load_secret("TELEGRAM_MESSAGE_THREAD_ID", service_name="delivery_worker")
+    if not token or not chat_id:
+        return 0
+    thread_id = int(str(thread_raw).strip()) if thread_raw and str(thread_raw).strip() else None
+
+    hourly_key = f"shadow:live:sent_hourly:{datetime.now(tz=UTC).strftime('%Y%m%d%H')}"
+    sent = 0
+    client = telegram_http_client()
+    try:
+        for t in triggers[:3]:
+            cur_cnt = int(rc.get(hourly_key) or 0)
+            if cur_cnt >= 3:
+                break
+            st = str(t.get("signal_type") or "")
+            tk = str(t.get("ticker") or "").upper()
+            ep = float(t.get("entry_price") or 0.0)
+            detail = _html.escape(str(t.get("detail") or ""))
+            is_short = st.endswith("_short") or "bull_trap" in st
+            dir_ru = "ШОРТ" if is_short else "ЛОНГ"
+            msg = (
+                f"<b>⚡ {tk} · {dir_ru} · {_html.escape(st)}</b>\n"
+                f"<i>Проверено в Shadow Lab → авто-промоушен в live</i>\n"
+                f"• <b>Ориентир цены:</b> <code>{ep:g}</code>\n"
+                + (f"• <b>Деталь:</b> {detail}\n" if detail else "")
+            )
+            payload: dict[str, Any] = {
+                "chat_id": chat_id,
+                "text": msg,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+            }
+            if thread_id is not None:
+                payload["message_thread_id"] = thread_id
+            kb = build_signal_action_keyboard(tk, "short" if is_short else "long")
+            if kb is not None:
+                payload["reply_markup"] = kb
+            try:
+                resp = client.post(
+                    f"https://api.telegram.org/bot{token}/sendMessage",
+                    json=payload,
+                )
+                if resp.status_code == 200:
+                    rc.incr(hourly_key)
+                    rc.expire(hourly_key, 7200)
+                    sent += 1
+            except Exception as exc:
+                logger.debug("Auto-promoted shadow send failed: %s", exc)
+    finally:
+        client.close()
+    return sent
 
 
 def check_signal_lifecycles_once(rc: Any) -> int:

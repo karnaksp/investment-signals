@@ -110,3 +110,113 @@ class SignalClusterTracker:
             is_secondary=True,
             badge_ru=f"Кластер «{label}»: ведомый за {leader} (+{new_count} за {int(self._window)}с)",
         )
+
+
+def resolve_group_label_ru(group_name: str) -> str:
+    return _GROUP_LABELS_RU.get(group_name, group_name)
+
+
+def normalize_cluster_direction(direction: str) -> str:
+    return _normalize_direction(direction)
+
+
+@dataclass(frozen=True, slots=True)
+class ClusterFollower:
+    ticker: str
+    move_pct: float | None = None
+    signal_type: str = ""
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "ticker": self.ticker,
+            "move_pct": self.move_pct,
+            "signal_type": self.signal_type,
+        }
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, object]) -> ClusterFollower:
+        mp = raw.get("move_pct")
+        return cls(
+            ticker=str(raw.get("ticker") or ""),
+            move_pct=float(mp) if mp is not None else None,  # type: ignore[arg-type]
+            signal_type=str(raw.get("signal_type") or ""),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ClusterState:
+    group_name: str
+    direction: str
+    leader_ticker: str
+    chat_id: str
+    message_id: int
+    message_thread_id: int | None
+    base_html: str
+    created_at_ts: float
+    followers: tuple[ClusterFollower, ...] = ()
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "group_name": self.group_name,
+            "direction": self.direction,
+            "leader_ticker": self.leader_ticker,
+            "chat_id": self.chat_id,
+            "message_id": self.message_id,
+            "message_thread_id": self.message_thread_id,
+            "base_html": self.base_html,
+            "created_at_ts": self.created_at_ts,
+            "followers": [f.to_dict() for f in self.followers],
+        }
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, object]) -> ClusterState:
+        tid = raw.get("message_thread_id")
+        return cls(
+            group_name=str(raw.get("group_name") or ""),
+            direction=str(raw.get("direction") or "neutral"),
+            leader_ticker=str(raw.get("leader_ticker") or ""),
+            chat_id=str(raw.get("chat_id") or ""),
+            message_id=int(raw.get("message_id") or 0),  # type: ignore[arg-type]
+            message_thread_id=int(tid) if tid is not None else None,  # type: ignore[arg-type]
+            base_html=str(raw.get("base_html") or ""),
+            created_at_ts=float(raw.get("created_at_ts") or 0.0),  # type: ignore[arg-type]
+            followers=tuple(
+                ClusterFollower.from_dict(item)
+                for item in (raw.get("followers") or ())  # type: ignore[union-attr]
+                if isinstance(item, dict)
+            ),
+        )
+
+
+def format_cluster_followers_line_html(
+    group_name: str,
+    followers: tuple[ClusterFollower, ...],
+) -> str:
+    """Format a compact cluster summary line appended to the leader Telegram message."""
+    if not followers:
+        return ""
+    label = resolve_group_label_ru(group_name)
+    parts: list[str] = []
+    for f in followers[:6]:
+        if f.move_pct is not None and abs(f.move_pct) >= 0.01:
+            parts.append(f"<b>{f.ticker}</b> ({f.move_pct:+.2f}%)")
+        else:
+            parts.append(f"<b>{f.ticker}</b>")
+    return f"🔗 Кластер «{label}»: также сработали " + ", ".join(parts)
+
+
+def merge_cluster_message_html(
+    base_html: str,
+    *,
+    group_name: str,
+    followers: tuple[ClusterFollower, ...],
+    max_len: int = 4096,
+) -> str | None:
+    """Append cluster summary line to leader HTML; return None if it exceeds max_len."""
+    line = format_cluster_followers_line_html(group_name, followers)
+    if not line:
+        return base_html
+    merged = f"{base_html.rstrip()}\n\n{line}"
+    if len(merged) > max_len:
+        return None
+    return merged

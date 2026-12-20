@@ -8,6 +8,7 @@ import os
 import re
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from statistics import median
 from typing import Any
 
@@ -34,9 +35,33 @@ from tinvest_signal_engine.domain.indicators.moex_session_patterns import (
     detect_morning_gap_continuation,
     detect_morning_open_gap_play,
 )
+from tinvest_signal_engine.domain.pattern_adaptation import (
+    evaluate_pattern_dampening,
+    normalize_market_regime_bucket,
+)
+from tinvest_signal_engine.domain.shadow_evaluation import (
+    ShadowCostModel,
+    ShadowObservation,
+    build_shadow_policy_state,
+    evaluate_shadow_detector,
+)
 from tinvest_signal_engine.services.market_pulse import build_redis_client
 
 logger = logging.getLogger(__name__)
+
+SHADOW_POLICY_STATE_PATH = Path(
+    "/var/lib/investment-signals-pro/runtime-health/shadow-policy-state.json"
+)
+TOP10_TQBR_SHADOW: tuple[str, ...] = (
+    "SBER_TQBR", "GAZP_TQBR", "LKOH_TQBR", "T_TQBR", "YDEX_TQBR",
+    "PLZL_TQBR", "GMKN_TQBR", "ROSN_TQBR", "NVTK_TQBR", "VTBR_TQBR",
+)
+PERP_TO_SPOT_PAIRS: tuple[tuple[str, str], ...] = (
+    ("USDRUBF_TQBR", "SIH7_SPBFUT"),
+    ("CNYRUBF_TQBR", "CRH7_SPBFUT"),
+    ("IMOEXF_TQBR", "MXH7_SPBFUT"),
+    ("GLDRUBF_TQBR", "GDH7_SPBFUT"),
+)
 
 
 _SAFE_CH_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -80,10 +105,39 @@ def _ch_query(sql: str) -> list[dict[str, Any]]:
     return [json.loads(line) for line in resp.text.splitlines() if line.strip()]
 
 
+def _classify_bar_regime(dt_utc: datetime, prev_bars: list[dict[str, Any]]) -> str:
+    """Classify 5m bar context into TREND | RANGE | THIN_SESSION | WEEKEND."""
+    msk = dt_utc + timedelta(hours=3)
+    if msk.weekday() >= 5:
+        return "WEEKEND"
+    hm = msk.hour * 60 + msk.minute
+    if hm < 10 * 60 or hm >= 19 * 60:
+        return "THIN_SESSION"
+    if len(prev_bars) >= 6:
+        p0 = float(prev_bars[0]["c"] or 0.0)
+        p1 = float(prev_bars[-1]["c"] or 0.0)
+        if p0 > 0 and abs((p1 - p0) / p0) >= 0.004:
+            return "TREND"
+    return "RANGE"
+
+
+def _persist_shadow_policy_state(policy: dict[str, object], rc: Any) -> None:
+    if rc is not None:
+        rc.set("shadow:policy:state", json.dumps(policy, ensure_ascii=False), ex=172_800)
+    try:
+        SHADOW_POLICY_STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        tmp = SHADOW_POLICY_STATE_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(policy, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(SHADOW_POLICY_STATE_PATH)
+    except OSError as exc:
+        logger.debug("Could not persist shadow policy file: %s", exc)
+
+
 def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
-    """Evaluate shadow Russian-market patterns on live market_reference_ticks 5m bars."""
+    """Evaluate shadow Russian-market patterns net of MOEX fees & real half-spreads."""
     _, ch_db, _, _ = _clickhouse_config()
     ch_db = _safe_ch_db(ch_db)
+    cost_model = ShadowCostModel()
     since = (datetime.now(tz=UTC) - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
     sql = f"""
     SELECT
@@ -93,6 +147,7 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
         max(px) AS h,
         min(px) AS l,
         argMax(px, event_at) AS c,
+        avgIf(spread_bps, spread_bps >= 0 AND spread_bps <= 200) AS avg_spread_bps,
         count() AS v
     FROM (
         SELECT
@@ -100,7 +155,10 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
             event_at,
             if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
                (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
-               if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px
+               if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px,
+            if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+               ((toFloat64(ask_price) - toFloat64(bid_price)) / ((toFloat64(bid_price) + toFloat64(ask_price)) / 2.0)) * 10000.0,
+               -1.0) AS spread_bps
         FROM {ch_db}.market_reference_ticks
         WHERE event_at >= toDateTime('{since}')
     )
@@ -112,14 +170,37 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
     by_inst: dict[str, list[dict[str, Any]]] = defaultdict(list)
     by_inst_time: dict[str, dict[str, float]] = defaultdict(dict)
     by_inst_vol: dict[str, dict[str, float]] = defaultdict(dict)
+    by_inst_spread: dict[str, dict[str, float]] = defaultdict(dict)
     for row in rows:
         inst = str(row["instrument_id"]).upper()
         by_inst[inst].append(row)
         t_str = str(row["bar_at"])
         by_inst_time[inst][t_str] = float(row["c"])
         by_inst_vol[inst][t_str] = float(row["v"])
+        sp = row.get("avg_spread_bps")
+        if sp is not None:
+            try:
+                sp_f = float(sp)
+                if sp_f >= 0 and sp_f == sp_f:
+                    by_inst_spread[inst][t_str] = sp_f
+            except (TypeError, ValueError):
+                pass
 
-    stats: dict[str, list[float]] = defaultdict(list)
+    obs_by_type: dict[str, list[ShadowObservation]] = defaultdict(list)
+
+    def _add_obs(sig_type: str, inst: str, dt: datetime, gross_bps: float, spread_bps: float | None, prev_bars: list[dict[str, Any]]) -> None:
+        is_fut = inst.upper().endswith("_SPBFUT")
+        cost = cost_model.round_trip_cost_bps(is_futures=is_fut, observed_spread_bps=spread_bps)
+        obs_by_type[sig_type].append(
+            ShadowObservation(
+                signal_type=sig_type,
+                ticker=inst.split("_")[0],
+                day_utc=dt.strftime("%Y-%m-%d"),
+                regime=_classify_bar_regime(dt, prev_bars),
+                gross_return_bps=gross_bps,
+                cost_bps=cost,
+            )
+        )
 
     # 1. MOEX session patterns across all active instruments
     for inst, bars in by_inst.items():
@@ -134,6 +215,8 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
                 continue
             dt = datetime.fromisoformat(str(cur["bar_at"]).replace(" ", "T")).replace(tzinfo=UTC)
             raw_ret_bps = ((fwd_price - price) / price) * 10_000.0
+            sp_bps = by_inst_spread.get(inst, {}).get(str(cur["bar_at"]))
+            prev_slice = bars[i - 6 : i]
             for sig in (
                 detect_morning_open_gap_play(
                     ticker=inst,
@@ -174,9 +257,9 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
                 if sig is None:
                     continue
                 signed = raw_ret_bps if sig.signal_type.endswith("_long") else -raw_ret_bps
-                stats[sig.signal_type].append(signed)
+                _add_obs(sig.signal_type, inst, dt, signed, sp_bps, prev_slice)
 
-    # 2. Dual-class ordinary/preferred spread dislocations
+    # 2. Dual-class ordinary/preferred spread dislocations (2 legs -> double cost)
     for common, pref in DUAL_CLASS_PAIRS:
         c_key = f"{common}_TQBR"
         p_key = f"{pref}_TQBR"
@@ -205,12 +288,25 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
             if r_now <= 0:
                 continue
             last_fired_idx = idx
-            # If long pref (ratio expected to drop) profit = -(r_fwd - r_now)/r_now
             spread_ret_bps = ((r_fwd - r_now) / r_now) * 10_000.0
             signed = -spread_ret_bps if sig.signal_type.endswith("_pref") else spread_ret_bps
-            stats[sig.signal_type].append(signed)
+            dt = datetime.fromisoformat(times[idx].replace(" ", "T")).replace(tzinfo=UTC)
+            sp_c = by_inst_spread.get(c_key, {}).get(times[idx])
+            sp_p = by_inst_spread.get(p_key, {}).get(times[idx])
+            avg_sp = ((sp_c or 4.0) + (sp_p or 4.0))
+            cost = cost_model.round_trip_cost_bps(is_futures=False, observed_spread_bps=avg_sp) * 1.5
+            obs_by_type[sig.signal_type].append(
+                ShadowObservation(
+                    signal_type=sig.signal_type,
+                    ticker=f"{common}/{pref}",
+                    day_utc=dt.strftime("%Y-%m-%d"),
+                    regime=_classify_bar_regime(dt, []),
+                    gross_return_bps=signed,
+                    cost_bps=round(cost, 2),
+                )
+            )
 
-    # 3. Sector leader-follower & 4. Split gold-miner vs energy/FX-exporter catch-up
+    # 3. Sector leader-follower & split gold-miner / energy-FX exporter catch-up
     for pairs, detector_fn in (
         (SECTOR_LEADER_PAIRS, detect_sector_leader_follower_lag),
         (GOLD_MINER_CATCHUP_PAIRS, detect_gold_miner_catchup),
@@ -245,33 +341,127 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
                     continue
                 f_ret_bps = ((fp_fwd - fp1) / fp1) * 10_000.0
                 signed = f_ret_bps if sig.signal_type.endswith("_long") else -f_ret_bps
-                stats[sig.signal_type].append(signed)
+                dt = datetime.fromisoformat(t_now.replace(" ", "T")).replace(tzinfo=UTC)
+                sp_f = by_inst_spread.get(follower_key, {}).get(t_now)
+                _add_obs(sig.signal_type, follower_key, dt, signed, sp_f, [])
 
-    detectors = []
-    for sig_type, rets in sorted(stats.items()):
-        n = len(rets)
-        pos = sum(1 for r in rets if r > 0)
-        avg = sum(rets) / n if n else 0.0
-        detectors.append(
-            {
-                "signal_type": sig_type,
-                "n": n,
-                "positive_rate_pct": round((pos / n) * 100.0, 1) if n else 0.0,
-                "avg_return_bps": round(avg, 2),
-                "gate_status": "CANDIDATE" if (n >= 20 and avg > 5.0) else "SHADOW",
-            }
-        )
-    report: dict[str, object] = {
-        "audited_at": datetime.now(tz=UTC).isoformat(),
-        "window_days": days,
-        "source": "market_reference_ticks",
-        "instruments_scanned": len(by_inst),
-        "detectors": detectors,
-    }
+    # 4. Perpetual futures basis extremes (if data exists in ClickHouse)
+    for perp_key, fut_key in PERP_TO_SPOT_PAIRS:
+        p_map = by_inst_time.get(perp_key) or {}
+        f_map = by_inst_time.get(fut_key) or {}
+        times = sorted(set(p_map) & set(f_map))
+        if len(times) < 40:
+            continue
+        basis_series = [((p_map[t] - f_map[t]) / f_map[t]) * 10_000.0 for t in times if f_map[t] > 0]
+        last_idx = -10
+        for idx in range(30, len(times) - 6):
+            if idx - last_idx < 6:
+                continue
+            window = basis_series[idx - 30 : idx]
+            mean_b = sum(window) / len(window)
+            var_b = sum((x - mean_b) ** 2 for x in window) / len(window)
+            std_b = var_b ** 0.5
+            if std_b < 5.0:
+                continue
+            z_b = (basis_series[idx] - mean_b) / std_b
+            if abs(z_b) < 2.5:
+                continue
+            last_idx = idx
+            p_ret = ((p_map[times[idx + 6]] - p_map[times[idx]]) / p_map[times[idx]]) * 10_000.0
+            sig_t = "perpetual_basis_extreme_short" if z_b > 0 else "perpetual_basis_extreme_long"
+            signed = -p_ret if z_b > 0 else p_ret
+            dt = datetime.fromisoformat(times[idx].replace(" ", "T")).replace(tzinfo=UTC)
+            _add_obs(sig_t, perp_key, dt, signed, by_inst_spread.get(perp_key, {}).get(times[idx]), [])
+
+    # 5. Wave 1/2 5m momentum-trap shadow on top-10 liquid TQBR equities
+    for eq_key in TOP10_TQBR_SHADOW:
+        bars = by_inst.get(eq_key) or []
+        if len(bars) < 30:
+            continue
+        last_idx = -6
+        for i in range(12, len(bars) - 6):
+            if i - last_idx < 6:
+                continue
+            prev_bars = bars[i - 12 : i]
+            cur = bars[i]
+            prev_hi = max(float(b["h"]) for b in prev_bars)
+            prev_lo = min(float(b["l"]) for b in prev_bars)
+            o_px, h_px, l_px, c_px = float(cur["o"]), float(cur["h"]), float(cur["l"]), float(cur["c"])
+            fwd_px = float(bars[i + 6]["c"])
+            if min(o_px, h_px, l_px, c_px, fwd_px) <= 0:
+                continue
+            dt = datetime.fromisoformat(str(cur["bar_at"]).replace(" ", "T")).replace(tzinfo=UTC)
+            raw_ret = ((fwd_px - c_px) / c_px) * 10_000.0
+            sp_bps = by_inst_spread.get(eq_key, {}).get(str(cur["bar_at"]))
+            if h_px > prev_hi and c_px < prev_hi and (h_px - max(o_px, c_px)) > abs(c_px - o_px):
+                last_idx = i
+                _add_obs("tqbr_bull_trap_short", eq_key, dt, -raw_ret, sp_bps, prev_bars)
+            elif l_px < prev_lo and c_px > prev_lo and (min(o_px, c_px) - l_px) > abs(c_px - o_px):
+                last_idx = i
+                _add_obs("tqbr_bear_trap_long", eq_key, dt, raw_ret, sp_bps, prev_bars)
+
+    # 6. Historical live shadow events (global_commodity_lead_moex_lag etc.)
     rc = build_redis_client()
     if rc is not None:
+        try:
+            raw_events = rc.lrange("shadow:live:events", 0, 200) or []
+            for raw_ev in raw_events:
+                ev = json.loads(raw_ev.decode("utf-8") if isinstance(raw_ev, (bytes, bytearray)) else str(raw_ev))
+                st = str(ev.get("signal_type") or "")
+                if not st.startswith("global_commodity_lead"):
+                    continue
+                tk = str(ev.get("ticker") or "").upper()
+                ep = float(ev.get("entry_price") or 0.0)
+                at_raw = str(ev.get("at") or "")
+                if ep <= 0 or not at_raw:
+                    continue
+                dt = datetime.fromisoformat(at_raw)
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=UTC)
+                inst_match = next((k for k in by_inst_time if k.startswith(f"{tk}_")), None)
+                if not inst_match:
+                    continue
+                t_fwd_str = (dt + timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M:%S")
+                c_map = by_inst_time[inst_match]
+                fwd_ts = next((t for t in sorted(c_map) if t >= t_fwd_str), None)
+                if not fwd_ts:
+                    continue
+                raw_ret = ((c_map[fwd_ts] - ep) / ep) * 10_000.0
+                signed = raw_ret if st.endswith("_long") else -raw_ret
+                _add_obs(st, inst_match, dt, signed, None, [])
+        except Exception as exc:
+            logger.debug("Skipping shadow:live:events audit merge: %s", exc)
+
+    verdicts = [
+        evaluate_shadow_detector(sig_type, obs_list)
+        for sig_type, obs_list in sorted(obs_by_type.items())
+    ]
+    audited_at = datetime.now(tz=UTC).isoformat()
+    policy = build_shadow_policy_state(verdicts, audited_at=audited_at)
+    report: dict[str, object] = {
+        "audited_at": audited_at,
+        "window_days": days,
+        "source": "market_reference_ticks",
+        "cost_model": {
+            "futures_round_trip_bps": cost_model.futures_round_trip_bps,
+            "equity_round_trip_bps": cost_model.equity_round_trip_bps,
+            "default_half_spread_bps": cost_model.default_half_spread_bps,
+        },
+        "instruments_scanned": len(by_inst),
+        "auto_promoted_count": len(policy["auto_promoted"]),  # type: ignore[arg-type]
+        "disabled_count": len(policy["disabled"]),  # type: ignore[arg-type]
+        "detectors": [v.to_dict() for v in verdicts],
+    }
+    if rc is not None:
         rc.set("shadow:audit:latest", json.dumps(report, ensure_ascii=False), ex=172_800)
-    logger.info("Shadow promotion audit done: %s detectors evaluated across %s instruments", len(detectors), len(by_inst))
+    _persist_shadow_policy_state(policy, rc)
+    logger.info(
+        "Shadow promotion audit done: %s detectors (promoted=%s disabled=%s) across %s instruments",
+        len(verdicts),
+        len(policy["auto_promoted"]),  # type: ignore[arg-type]
+        len(policy["disabled"]),  # type: ignore[arg-type]
+        len(by_inst),
+    )
     return report
 
 
@@ -320,9 +510,13 @@ def refresh_pattern_confidence_stats(*, days: int = 14) -> dict[str, dict[str, f
     _, ch_db, _, _ = _clickhouse_config()
     by_type_hits: dict[str, list[bool]] = defaultdict(list)
     by_type_mins: dict[str, list[float]] = defaultdict(list)
+    by_type_rets: dict[str, list[float]] = defaultdict(list)
+    by_type_reg_hits: dict[tuple[str, str], list[bool]] = defaultdict(list)
+    by_type_reg_mins: dict[tuple[str, str], list[float]] = defaultdict(list)
+    by_type_reg_rets: dict[tuple[str, str], list[float]] = defaultdict(list)
     horizons_sec = (300, 900, 1800, 3600, 14400)
 
-    for s in sigs[:120]:
+    for s in sigs[:180]:
         st = str(s["signal_type"])
         inst = str(s["instrument_id"])
         at = s["at"]
@@ -331,6 +525,12 @@ def refresh_pattern_confidence_stats(*, days: int = 14) -> dict[str, dict[str, f
         payload = s["payload_json"] or {}
         if isinstance(payload, str):
             payload = json.loads(payload)
+        reg_bucket = str(payload.get("market_regime_bucket") or "").upper()
+        if reg_bucket not in {"TREND", "RANGE", "THIN_SESSION", "WEEKEND"}:
+            msk = at + timedelta(hours=3)
+            reg_bucket = normalize_market_regime_bucket(
+                session_phase="WEEKEND_THIN" if msk.weekday() >= 5 else ("EVENING" if msk.hour >= 19 or msk.hour < 10 else "MAIN"),
+            )
         direction = 1 if st.endswith("_long") else (-1 if st.endswith("_short") else 0)
         if direction == 0:
             d_raw = str(payload.get("direction") or "").lower()
@@ -377,22 +577,60 @@ def refresh_pattern_confidence_stats(*, days: int = 14) -> dict[str, dict[str, f
                 best_ret = ret
                 best_min = h / 60.0
         if best_ret > -1e8:
-            by_type_hits[st].append(best_ret > 0)
-            if best_ret > 0:
+            ret_bps = best_ret * 100.0
+            is_win = best_ret > 0
+            by_type_hits[st].append(is_win)
+            by_type_rets[st].append(ret_bps)
+            by_type_reg_hits[(st, reg_bucket)].append(is_win)
+            by_type_reg_rets[(st, reg_bucket)].append(ret_bps)
+            if is_win:
                 by_type_mins[st].append(best_min)
+                by_type_reg_mins[(st, reg_bucket)].append(best_min)
 
     stats: dict[str, dict[str, float | int]] = {}
+    regime_stats: dict[str, dict[str, dict[str, float | int | bool | str]]] = {}
     for st, hits in by_type_hits.items():
         n = len(hits)
         wins = sum(1 for h in hits if h)
+        wr = round((wins / n) * 100.0, 1) if n else 0.0
+        med_m = round(float(median(by_type_mins[st])), 0) if by_type_mins[st] else 0.0
+        avg_bps = (sum(by_type_rets[st]) / n) if n else 0.0
         stats[st] = {
             "n": n,
-            "win_rate_pct": round((wins / n) * 100.0, 1) if n else 0.0,
-            "median_minutes": round(float(median(by_type_mins[st])), 0) if by_type_mins[st] else 0.0,
+            "win_rate_pct": wr,
+            "median_minutes": med_m,
+            "avg_bps": round(avg_bps, 2),
         }
+        all_obj = evaluate_pattern_dampening(
+            signal_type=st,
+            regime="ALL",
+            n=n,
+            win_rate_pct=wr,
+            net_avg_bps=avg_bps,
+            median_minutes=med_m,
+        )
+        regime_stats[st] = {"ALL": all_obj.to_dict()}
+
+    for (st, reg_b), hits in by_type_reg_hits.items():
+        n = len(hits)
+        wins = sum(1 for h in hits if h)
+        wr = round((wins / n) * 100.0, 1) if n else 0.0
+        med_m = round(float(median(by_type_reg_mins[(st, reg_b)])), 0) if by_type_reg_mins[(st, reg_b)] else 0.0
+        avg_bps = (sum(by_type_reg_rets[(st, reg_b)]) / n) if n else 0.0
+        reg_obj = evaluate_pattern_dampening(
+            signal_type=st,
+            regime=reg_b,
+            n=n,
+            win_rate_pct=wr,
+            net_avg_bps=avg_bps,
+            median_minutes=med_m,
+        )
+        regime_stats.setdefault(st, {})[reg_b] = reg_obj.to_dict()
+
     rc = build_redis_client()
     if rc is not None and stats:
         rc.set("patterns:stats:14d", json.dumps(stats, ensure_ascii=False), ex=129_600)
+        rc.set("patterns:stats:regime:v1", json.dumps(regime_stats, ensure_ascii=False), ex=129_600)
     logger.info("Refreshed 14d pattern confidence stats: %s types", len(stats))
     return stats
 

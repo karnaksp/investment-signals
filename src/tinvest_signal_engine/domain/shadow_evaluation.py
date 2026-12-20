@@ -1,0 +1,228 @@
+"""Pure domain cost-aware Shadow Lab evaluation, regime breakdown, and auto-promotion gates."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+# Automatic lifecycle gate thresholds (strict after MOEX costs + half-spread).
+AUTO_DISABLE_MIN_SAMPLES = 25
+AUTO_DISABLE_MAX_NET_AVG_BPS = -5.0
+AUTO_PROMOTE_MIN_SAMPLES = 20
+AUTO_PROMOTE_MIN_NET_AVG_BPS = 3.0
+AUTO_PROMOTE_MIN_WIN_RATE_PCT = 52.0
+AUTO_PROMOTE_MIN_ACTIVE_DAYS = 3
+MAX_SINGLE_DAY_PNL_SHARE = 0.60
+
+
+@dataclass(frozen=True, slots=True)
+class ShadowCostModel:
+    """Round-trip transaction cost model in basis points (1 bps = 0.01%)."""
+
+    futures_round_trip_bps: float = 8.0
+    equity_round_trip_bps: float = 12.0
+    default_half_spread_bps: float = 2.0
+
+    def round_trip_cost_bps(
+        self,
+        *,
+        is_futures: bool,
+        observed_spread_bps: float | None = None,
+    ) -> float:
+        base_fee = self.futures_round_trip_bps if is_futures else self.equity_round_trip_bps
+        half_spread = (
+            max(0.0, min(60.0, float(observed_spread_bps) * 0.5))
+            if observed_spread_bps is not None and observed_spread_bps >= 0
+            else self.default_half_spread_bps
+        )
+        return round(base_fee + half_spread, 2)
+
+
+@dataclass(frozen=True, slots=True)
+class ShadowObservation:
+    """Single evaluated shadow event with gross directional return and regime."""
+
+    signal_type: str
+    ticker: str
+    day_utc: str
+    regime: str  # TREND | RANGE | THIN_SESSION | WEEKEND
+    gross_return_bps: float
+    cost_bps: float
+    horizon_minutes: int = 30
+
+    @property
+    def net_return_bps(self) -> float:
+        return self.gross_return_bps - self.cost_bps
+
+
+@dataclass(frozen=True, slots=True)
+class ShadowDetectorVerdict:
+    """Aggregated cost-adjusted verdict for one shadow detector."""
+
+    signal_type: str
+    n: int
+    active_days: int
+    gross_avg_bps: float
+    net_avg_bps: float
+    avg_cost_bps: float
+    gross_win_rate_pct: float
+    net_win_rate_pct: float
+    max_single_day_share: float
+    gate_status: str  # AUTO_PROMOTED | SHADOW | DISABLE_NEGATIVE
+    reason_ru: str
+    by_regime: dict[str, dict[str, float | int]] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "signal_type": self.signal_type,
+            "n": self.n,
+            "active_days": self.active_days,
+            "gross_avg_bps": round(self.gross_avg_bps, 2),
+            "net_avg_bps": round(self.net_avg_bps, 2),
+            "avg_return_bps": round(self.net_avg_bps, 2),  # backward-compatible alias
+            "avg_cost_bps": round(self.avg_cost_bps, 2),
+            "positive_rate_pct": round(self.net_win_rate_pct, 1),
+            "gross_win_rate_pct": round(self.gross_win_rate_pct, 1),
+            "net_win_rate_pct": round(self.net_win_rate_pct, 1),
+            "max_single_day_share": round(self.max_single_day_share, 2),
+            "gate_status": self.gate_status,
+            "reason_ru": self.reason_ru,
+            "by_regime": self.by_regime,
+        }
+
+
+def evaluate_shadow_detector(
+    signal_type: str,
+    observations: Sequence[ShadowObservation],
+) -> ShadowDetectorVerdict:
+    """Compute net-of-cost metrics, stability checks, and automatic gate decision."""
+    n = len(observations)
+    if n == 0:
+        return ShadowDetectorVerdict(
+            signal_type=signal_type,
+            n=0,
+            active_days=0,
+            gross_avg_bps=0.0,
+            net_avg_bps=0.0,
+            avg_cost_bps=0.0,
+            gross_win_rate_pct=0.0,
+            net_win_rate_pct=0.0,
+            max_single_day_share=0.0,
+            gate_status="SHADOW",
+            reason_ru="Нет наблюдений",
+        )
+
+    gross_vals = [o.gross_return_bps for o in observations]
+    net_vals = [o.net_return_bps for o in observations]
+    cost_vals = [o.cost_bps for o in observations]
+
+    gross_avg = sum(gross_vals) / n
+    net_avg = sum(net_vals) / n
+    avg_cost = sum(cost_vals) / n
+    gross_wr = (sum(1 for v in gross_vals if v > 0) / n) * 100.0
+    net_wr = (sum(1 for v in net_vals if v > 0) / n) * 100.0
+
+    pnl_by_day: dict[str, float] = {}
+    reg_buckets: dict[str, list[ShadowObservation]] = {}
+    for o in observations:
+        pnl_by_day[o.day_utc] = pnl_by_day.get(o.day_utc, 0.0) + o.net_return_bps
+        reg_buckets.setdefault(o.regime, []).append(o)
+
+    active_days = len(pnl_by_day)
+    total_pos_day_pnl = sum(v for v in pnl_by_day.values() if v > 0)
+    max_pos_day = max((v for v in pnl_by_day.values() if v > 0), default=0.0)
+    max_day_share = (max_pos_day / total_pos_day_pnl) if total_pos_day_pnl > 0 else 1.0
+
+    by_regime: dict[str, dict[str, float | int]] = {}
+    for reg, items in sorted(reg_buckets.items()):
+        rn = len(items)
+        r_net = sum(i.net_return_bps for i in items) / rn
+        r_wr = (sum(1 for i in items if i.net_return_bps > 0) / rn) * 100.0
+        by_regime[reg] = {
+            "n": rn,
+            "net_avg_bps": round(r_net, 2),
+            "net_win_rate_pct": round(r_wr, 1),
+        }
+
+    if n >= AUTO_DISABLE_MIN_SAMPLES and net_avg < AUTO_DISABLE_MAX_NET_AVG_BPS:
+        status = "DISABLE_NEGATIVE"
+        reason = f"Авто-отключён: net {net_avg:+.1f} б.п. после издержек (n={n})"
+    elif (
+        n >= AUTO_PROMOTE_MIN_SAMPLES
+        and net_avg > AUTO_PROMOTE_MIN_NET_AVG_BPS
+        and net_wr >= AUTO_PROMOTE_MIN_WIN_RATE_PCT
+        and active_days >= AUTO_PROMOTE_MIN_ACTIVE_DAYS
+        and (active_days < 4 or max_day_share <= MAX_SINGLE_DAY_PNL_SHARE)
+    ):
+        status = "AUTO_PROMOTED"
+        reason = (
+            f"Авто-промоушен в live: net {net_avg:+.1f} б.п., "
+            f"винрейт {net_wr:.0f}%, {active_days} дн. (n={n})"
+        )
+    else:
+        status = "SHADOW"
+        if n < AUTO_PROMOTE_MIN_SAMPLES:
+            reason = f"Накопление данных ({n}/{AUTO_PROMOTE_MIN_SAMPLES})"
+        elif active_days < AUTO_PROMOTE_MIN_ACTIVE_DAYS:
+            reason = f"Мало торговых дней ({active_days}/{AUTO_PROMOTE_MIN_ACTIVE_DAYS})"
+        elif net_avg <= AUTO_PROMOTE_MIN_NET_AVG_BPS:
+            reason = f"Net {net_avg:+.1f} б.п. ниже порога +{AUTO_PROMOTE_MIN_NET_AVG_BPS:.1f}"
+        elif net_wr < AUTO_PROMOTE_MIN_WIN_RATE_PCT:
+            reason = f"Винрейт {net_wr:.0f}% ниже {AUTO_PROMOTE_MIN_WIN_RATE_PCT:.0f}%"
+        else:
+            reason = f"Нестабильно: 1 день дал {max_day_share * 100:.0f}% прибыли"
+
+    return ShadowDetectorVerdict(
+        signal_type=signal_type,
+        n=n,
+        active_days=active_days,
+        gross_avg_bps=gross_avg,
+        net_avg_bps=net_avg,
+        avg_cost_bps=avg_cost,
+        gross_win_rate_pct=gross_wr,
+        net_win_rate_pct=net_wr,
+        max_single_day_share=max_day_share,
+        gate_status=status,
+        reason_ru=reason,
+        by_regime=by_regime,
+    )
+
+
+def build_shadow_policy_state(
+    verdicts: Sequence[ShadowDetectorVerdict],
+    *,
+    audited_at: str,
+) -> dict[str, object]:
+    """Build persisted automatic promotion/disable policy document."""
+    auto_promoted = sorted(v.signal_type for v in verdicts if v.gate_status == "AUTO_PROMOTED")
+    disabled = sorted(v.signal_type for v in verdicts if v.gate_status == "DISABLE_NEGATIVE")
+    shadow_only = sorted(v.signal_type for v in verdicts if v.gate_status == "SHADOW")
+    return {
+        "audited_at": audited_at,
+        "auto_promoted": auto_promoted,
+        "disabled": disabled,
+        "shadow": shadow_only,
+    }
+
+
+def resolve_effective_shadow_mode(
+    signal_type: str,
+    *,
+    policy_state: dict[str, object] | None,
+    manual_overrides: dict[str, str] | None = None,
+) -> str:
+    """Resolve effective mode (LIVE | SHADOW | OFF) honoring manual Cockpit overrides first."""
+    ov = (manual_overrides or {}).get(signal_type)
+    if ov in {"LIVE", "SHADOW", "OFF"}:
+        return ov
+    ps = policy_state or {}
+    disabled = set(ps.get("disabled") or ())  # type: ignore[arg-type]
+    if signal_type in disabled:
+        return "OFF"
+    promoted = set(ps.get("auto_promoted") or ())  # type: ignore[arg-type]
+    if signal_type in promoted:
+        return "LIVE"
+    return "SHADOW"

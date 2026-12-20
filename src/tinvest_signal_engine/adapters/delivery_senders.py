@@ -86,16 +86,27 @@ class ConfiguredDeliverySender:
                                            payload=signal.payload)
                     else:
                         if not is_session_signal:
-                            ann = self._cluster_tracker.observe(
-                                ticker=signal.ticker,
-                                direction=str(signal.payload.get("direction") or signal.signal_type),
-                                at=signal.detected_at,
-                            )
-                            if ann is not None:
-                                signal.payload["cluster_annotation_ru"] = ann.badge_ru
                             self._attach_trader_and_sizing_context(signal)
+                            damp_mult = float(signal.payload.get("pattern_notional_multiplier") or 1.0)
+                            if damp_mult > 1.01:
+                                scaled_payload = dict(signal.payload)
+                                for nt_key in ("notional_rub", "trade_notional_rub", "turnover_rub", "window_notional_rub"):
+                                    if nt_key in scaled_payload and scaled_payload[nt_key] is not None:
+                                        try:
+                                            scaled_payload[nt_key] = float(scaled_payload[nt_key]) / damp_mult
+                                        except (TypeError, ValueError):
+                                            pass
+                                if not self._notional_thresholds.allows(
+                                    signal.signal_type,
+                                    scaled_payload,
+                                    class_code=signal.class_code,
+                                ):
+                                    raise DeliveryFailure("pattern_dampened_below_threshold")
+                            if self._try_consolidate_into_active_cluster(signal, telegram):
+                                return
                         telegram.send(signal)
                         if not is_session_signal:
+                            self._register_cluster_leader(signal, telegram)
                             self._register_signal_lifecycle(signal, telegram)
                 finally:
                     telegram.close()
@@ -144,13 +155,135 @@ class ConfiguredDeliverySender:
             )
             raise DeliveryFailure("delivery_error") from error
 
+    def _resolve_signal_move_pct(self, signal: TriggerSignal) -> float | None:
+        p = signal.payload or {}
+        for k in ("price_change_pct", "change_pct", "move_pct", "return_pct"):
+            v = p.get(k)
+            if v is not None:
+                try:
+                    return float(v)
+                except (TypeError, ValueError):
+                    continue
+        for k in ("price_move_bps", "move_bps"):
+            v = p.get(k)
+            if v is not None:
+                try:
+                    return float(v) / 100.0
+                except (TypeError, ValueError):
+                    continue
+        return None
+
+    def _try_consolidate_into_active_cluster(
+        self,
+        signal: TriggerSignal,
+        telegram: TelegramAlertSink,
+    ) -> bool:
+        """Merge same-group, same-direction follower within 60s into leader message."""
+        try:
+            from tinvest_signal_engine.adapters.redis_signal_cluster import (
+                RedisSignalClusterStore,
+            )
+            from tinvest_signal_engine.domain.signal_clustering import (
+                format_cluster_followers_line_html,
+                merge_cluster_message_html,
+            )
+            from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+            rc = build_redis_client()
+            if rc is None:
+                return False
+            store = RedisSignalClusterStore(rc)
+            direction = str((signal.payload or {}).get("direction") or signal.signal_type)
+            leader = store.find_active_leader(
+                ticker=signal.ticker,
+                direction=direction,
+                chat_id=str(telegram.chat_id or ""),
+                message_thread_id=telegram.message_thread_id,
+            )
+            if leader is None:
+                return False
+            move_pct = self._resolve_signal_move_pct(signal)
+            updated = store.append_follower(
+                leader,
+                ticker=signal.ticker,
+                move_pct=move_pct,
+                signal_type=signal.signal_type,
+            )
+            merged_html = merge_cluster_message_html(
+                updated.base_html,
+                group_name=updated.group_name,
+                followers=updated.followers,
+            )
+            if merged_html and telegram.edit_message_text(
+                message_id=updated.message_id,
+                text=merged_html,
+            ):
+                logger.info(
+                    "Consolidated %s into cluster leader %s (msg=%s)",
+                    signal.ticker,
+                    updated.leader_ticker,
+                    updated.message_id,
+                )
+                return True
+            line = format_cluster_followers_line_html(
+                updated.group_name,
+                updated.followers[-1:],
+            )
+            if line and telegram.send_reply(
+                reply_to_message_id=updated.message_id,
+                text=line,
+            ):
+                return True
+        except Exception as exc:
+            logger.debug("Cluster consolidation skipped: %s", exc)
+        return False
+
+    def _register_cluster_leader(
+        self,
+        signal: TriggerSignal,
+        telegram: TelegramAlertSink,
+    ) -> None:
+        """Persist freshly sent signal message as 60s cluster leader in Redis."""
+        try:
+            from tinvest_signal_engine.adapters.redis_signal_cluster import (
+                RedisSignalClusterStore,
+            )
+            from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+            msg_id = getattr(telegram, "last_message_id", None)
+            base_html = str(getattr(telegram, "last_sent_html", "") or "")
+            if not msg_id or not base_html:
+                return
+            rc = build_redis_client()
+            if rc is None:
+                return
+            direction = str((signal.payload or {}).get("direction") or signal.signal_type)
+            RedisSignalClusterStore(rc).register_leader(
+                ticker=signal.ticker,
+                direction=direction,
+                chat_id=str(telegram.chat_id or ""),
+                message_id=int(msg_id),
+                message_thread_id=telegram.message_thread_id,
+                base_html=base_html,
+            )
+        except Exception as exc:
+            logger.debug("Cluster leader registration skipped: %s", exc)
+
     def _attach_trader_and_sizing_context(self, signal: TriggerSignal) -> None:
-        """Attach R:R sizing, 14d pattern confidence, and personal watchlist/pos badges (fail-open)."""
+        """Attach R:R sizing, regime-aware pattern confidence/dampening, and trader badges (fail-open)."""
         try:
             import json as _json
 
+            from tinvest_signal_engine.adapters.redis_market_regime import (
+                RedisMarketRegimeStore,
+            )
             from tinvest_signal_engine.adapters.redis_trader_profile import (
                 RedisTraderProfileStore,
+            )
+            from tinvest_signal_engine.domain.pattern_adaptation import (
+                format_regime_confidence_badge_ru,
+                normalize_market_regime_bucket,
+                select_regime_pattern_stats,
             )
             from tinvest_signal_engine.domain.trade_sizing import (
                 extract_trade_sizing,
@@ -184,17 +317,57 @@ class ConfiguredDeliverySender:
                 if tilt_warn:
                     prev = str(signal.payload.get("trader_context_badge_ru") or "")
                     signal.payload["trader_context_badge_ru"] = f"{prev} · {tilt_warn}".strip(" ·")
-                raw_stats = rc.get("patterns:stats:14d")
-                if raw_stats:
-                    text = raw_stats.decode("utf-8") if isinstance(raw_stats, (bytes, bytearray)) else str(raw_stats)
-                    st_info = (_json.loads(text) or {}).get(signal.signal_type)
-                    if isinstance(st_info, dict) and int(st_info.get("n") or 0) >= 3:
-                        med = round(float(st_info.get("median_minutes") or 0))
-                        med_part = f", медиана {med} мин" if med > 0 else ""
-                        signal.payload["pattern_confidence_ru"] = (
-                            f"История 14д: {float(st_info['win_rate_pct']):.0f}% в плюс "
-                            f"(n={int(st_info['n'])}{med_part})"
+
+                cur_regime_bucket = "RANGE"
+                try:
+                    reg = RedisMarketRegimeStore(rc).load_regime()
+                    if reg is not None:
+                        cur_regime_bucket = normalize_market_regime_bucket(
+                            equity_regime=reg.equity_regime.value,
+                            session_phase=reg.session_phase.value,
                         )
+                        signal.payload["market_regime_bucket"] = cur_regime_bucket
+                except Exception:
+                    cur_regime_bucket = "RANGE"
+
+                raw_reg_stats = rc.get("patterns:stats:regime:v1")
+                chosen_reg_stats = None
+                if raw_reg_stats:
+                    r_text = (
+                        raw_reg_stats.decode("utf-8")
+                        if isinstance(raw_reg_stats, (bytes, bytearray))
+                        else str(raw_reg_stats)
+                    )
+                    chosen_reg_stats = select_regime_pattern_stats(
+                        _json.loads(r_text),
+                        signal_type=signal.signal_type,
+                        current_regime=cur_regime_bucket,
+                    )
+                if chosen_reg_stats is not None:
+                    signal.payload["pattern_confidence_ru"] = format_regime_confidence_badge_ru(
+                        chosen_reg_stats
+                    )
+                    if chosen_reg_stats.dampened:
+                        signal.payload["pattern_dampened"] = True
+                        signal.payload["pattern_notional_multiplier"] = (
+                            chosen_reg_stats.notional_multiplier
+                        )
+                else:
+                    raw_stats = rc.get("patterns:stats:14d")
+                    if raw_stats:
+                        text = (
+                            raw_stats.decode("utf-8")
+                            if isinstance(raw_stats, (bytes, bytearray))
+                            else str(raw_stats)
+                        )
+                        st_info = (_json.loads(text) or {}).get(signal.signal_type)
+                        if isinstance(st_info, dict) and int(st_info.get("n") or 0) >= 3:
+                            med = round(float(st_info.get("median_minutes") or 0))
+                            med_part = f", медиана {med} мин" if med > 0 else ""
+                            signal.payload["pattern_confidence_ru"] = (
+                                f"История 14д: {float(st_info['win_rate_pct']):.0f}% в плюс "
+                                f"(n={int(st_info['n'])}{med_part})"
+                            )
 
             plan = extract_trade_sizing(
                 signal.payload,

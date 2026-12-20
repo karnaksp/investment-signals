@@ -1266,6 +1266,9 @@ class TelegramAlertSink:
         self._client = (
             (client or httpx.Client(timeout=10.0, trust_env=False)) if self.enabled else None
         )
+        self.last_message_id: int | None = None
+        self.last_sent_html: str = ""
+        self.last_reply_markup: dict[str, Any] | None = None
 
     @property
     def attach_action_keyboard(self) -> bool:
@@ -1408,9 +1411,61 @@ class TelegramAlertSink:
             )
         result_obj = body.get("result")
         if isinstance(result_obj, dict) and result_obj.get("message_id") is not None:
-            self.last_message_id: int | None = int(result_obj["message_id"])
+            self.last_message_id = int(result_obj["message_id"])
         else:
             self.last_message_id = None
+        self.last_sent_html = str(payload.get("text") or "")
+        self.last_reply_markup = payload.get("reply_markup")
+
+    def edit_message_text(
+        self,
+        *,
+        message_id: int,
+        text: str,
+        reply_markup: dict[str, Any] | None = None,
+    ) -> bool:
+        """Edit an existing Telegram message in-place (used for 60s cluster consolidation)."""
+        if self._client is None or not self._bot_token or not self._chat_id or not message_id:
+            return False
+        payload: dict[str, Any] = {
+            "chat_id": self._chat_id,
+            "message_id": int(message_id),
+            "text": text[:4096],
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+        }
+        if reply_markup is not None:
+            payload["reply_markup"] = reply_markup
+        resp = self._client.post(
+            f"https://api.telegram.org/bot{self._bot_token}/editMessageText",
+            json=payload,
+        )
+        if resp.status_code != 200:
+            return False
+        try:
+            body = resp.json()
+            return bool(body.get("ok"))
+        except Exception:
+            return False
+
+    def send_reply(self, *, reply_to_message_id: int, text: str) -> bool:
+        """Send a compact 1-line HTML reply (fail-open fallback for cluster updates)."""
+        if self._client is None or not self._bot_token or not self._chat_id:
+            return False
+        payload: dict[str, Any] = {
+            "chat_id": self._chat_id,
+            "text": text[:4096],
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+            "reply_to_message_id": int(reply_to_message_id),
+        }
+        if self._message_thread_id is not None:
+            payload["message_thread_id"] = self._message_thread_id
+        resp = self._client.post(
+            f"https://api.telegram.org/bot{self._bot_token}/sendMessage",
+            json=payload,
+        )
+        return resp.status_code == 200
 
     def close(self) -> None:
         if self._client is not None:
