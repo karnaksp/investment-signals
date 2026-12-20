@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import html
 import re
+from dataclasses import dataclass
 
 DEFAULT_RISK_RUB = 10_000.0
 MIN_STOP_PCT = 0.05

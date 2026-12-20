@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 import json
 import os
+from collections.abc import Mapping
+from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from collections.abc import Mapping
 
 from tinvest_signal_engine.domain.ingestor_health import (
     INGESTOR_HEALTH_SCHEMA_VERSION,

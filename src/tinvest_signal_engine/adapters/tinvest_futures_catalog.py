@@ -4,18 +4,16 @@ from __future__ import annotations
 
 import logging
 import math
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 
 from tinkoff.invest import Client
 from tinkoff.invest.constants import INVEST_GRPC_API_SANDBOX
 from tinkoff.invest.exceptions import RequestError
-
 from tinvest_signal_engine.domain.futures_universe import (
     FutureContract,
     FutureWatchSpec,
     matches_watch_spec,
 )
-
 
 logger = logging.getLogger(__name__)
 

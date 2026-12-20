@@ -3,23 +3,35 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, UTC
 import json
 import logging
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 
-from tinvest_signal_engine.adapters.postgres_reliability import connect_reliable_processing_store
+from tinvest_signal_engine.adapters.asset_position_cards import (
+    asset_report_payload,
+    render_asset_positions_html,
+    render_asset_positions_png,
+)
+from tinvest_signal_engine.adapters.asset_position_publisher import (
+    PostgresAssetPositionPublisher,
+)
+from tinvest_signal_engine.adapters.postgres_reliability import (
+    connect_reliable_processing_store,
+)
 from tinvest_signal_engine.adapters.shfe_positions import ShfePositionSource
 from tinvest_signal_engine.adapters.weekly_positions import WeeklyPositionSource
-from tinvest_signal_engine.adapters.asset_position_cards import asset_report_payload, render_asset_positions_html, render_asset_positions_png
-from tinvest_signal_engine.adapters.asset_position_publisher import PostgresAssetPositionPublisher
-from tinvest_signal_engine.application.asset_positions import build_asset_position_reports
-from tinvest_signal_engine.application.daily_positions import CollectDailyPositions, DailyPositionReceipt
+from tinvest_signal_engine.application.asset_positions import (
+    build_asset_position_reports,
+)
+from tinvest_signal_engine.application.daily_positions import (
+    CollectDailyPositions,
+    DailyPositionReceipt,
+)
 from tinvest_signal_engine.config import RuntimeSettings
 from tinvest_signal_engine.domain.reliable_processing import DeliveryTarget
 from tinvest_signal_engine.logging_utils import configure_logging
-
 
 logger = logging.getLogger(__name__)
 

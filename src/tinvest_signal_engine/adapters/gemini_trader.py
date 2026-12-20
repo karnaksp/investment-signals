@@ -12,7 +12,10 @@ from tinvest_signal_engine.adapters.llm_http import create_llm_http_client
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
     import httpx
+
+import contextlib
 
 from tinvest_signal_engine.application.trader_copilot import TraderLlmPort
 from tinvest_signal_engine.domain.trader_copilot import (
@@ -21,7 +24,6 @@ from tinvest_signal_engine.domain.trader_copilot import (
     TraderCopilotResponse,
     TraderDeskQuery,
 )
-import contextlib
 
 logger = logging.getLogger(__name__)
 

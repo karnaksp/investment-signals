@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
-from typing import Protocol, TYPE_CHECKING
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Protocol
 
 from tinvest_signal_engine.domain.db_hygiene import DbHygienePolicy, DbHygieneReport
 

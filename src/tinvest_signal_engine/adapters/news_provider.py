@@ -12,11 +12,13 @@ from tinvest_signal_engine.adapters.xml_safety import parse_safe_xml_root
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
     import httpx
+
+import contextlib
 
 from tinvest_signal_engine.application.signal_llm import NewsProviderPort
 from tinvest_signal_engine.domain.signal_llm import NewsArticle
-import contextlib
 
 logger = logging.getLogger(__name__)
 

@@ -1,14 +1,23 @@
 """Persist simultaneous session boundaries as one idempotent Telegram notice."""
 
-from datetime import datetime, UTC
-from hashlib import sha256
 import json
+from datetime import UTC, datetime
+from hashlib import sha256
 from uuid import NAMESPACE_URL, uuid5
 
-from tinvest_signal_engine.adapters.postgres_reliability import PostgresReliableProcessingStore
-from tinvest_signal_engine.adapters.session_open_message import ACTIONS, boundary_payload
+from tinvest_signal_engine.adapters.postgres_reliability import (
+    PostgresReliableProcessingStore,
+)
+from tinvest_signal_engine.adapters.session_open_message import (
+    ACTIONS,
+    boundary_payload,
+)
 from tinvest_signal_engine.application.reliable_processing import BrokerEvent
-from tinvest_signal_engine.domain.reliable_processing import DeliveryTarget, PreparedSignal, SignalRecord
+from tinvest_signal_engine.domain.reliable_processing import (
+    DeliveryTarget,
+    PreparedSignal,
+    SignalRecord,
+)
 from tinvest_signal_engine.domain.session_open import SESSION_VERSION, SessionBoundary
 
 
@@ -21,7 +30,9 @@ class PostgresSessionBoundaryPublisher:
         if not events or not all(event.is_due(generated_at) for event in events):
             return False
         payload = boundary_payload(events, display_timezone=self._timezone)
-        from tinvest_signal_engine.adapters.session_open_message import render_session_boundary_html
+        from tinvest_signal_engine.adapters.session_open_message import (
+            render_session_boundary_html,
+        )
         render_session_boundary_html(payload)
         at = events[0].event_at.astimezone(UTC)
         event_kind = events[0].event_kind

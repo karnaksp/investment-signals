@@ -2,6 +2,7 @@
 
 import logging
 import time
+
 from tinvest_signal_engine.adapters.asset_position_cards import (
     ASSET_NAMES,
     render_asset_positions_html,

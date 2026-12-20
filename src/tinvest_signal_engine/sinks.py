@@ -6,7 +6,7 @@ import logging
 import re
 import time
 from contextlib import contextmanager, suppress
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import httpx
 from psycopg import OperationalError, connect
@@ -19,8 +19,9 @@ from .terminal_links import t_invest_instrument_url, t_invest_terminal_search_ur
 
 if TYPE_CHECKING:
     from datetime import datetime
-    from .models import TriggerSignal
+
     from .config import RuntimeSettings
+    from .models import TriggerSignal
 
 logger = logging.getLogger(__name__)
 
@@ -1266,7 +1267,9 @@ class TelegramAlertSink:
             return
         if len(text) > 4096:
             if parse_mode.upper() == "HTML":
-                from tinvest_signal_engine.adapters.telegram_command_replies import _safe_truncate_html
+                from tinvest_signal_engine.adapters.telegram_command_replies import (
+                    _safe_truncate_html,
+                )
 
                 text = _safe_truncate_html(text, 4096)
             else:
@@ -1312,7 +1315,9 @@ class TelegramAlertSink:
             else self._format_plain_fallback(signal)
         )
         if len(text) > 4096:
-            from tinvest_signal_engine.adapters.telegram_command_replies import _safe_truncate_html
+            from tinvest_signal_engine.adapters.telegram_command_replies import (
+                _safe_truncate_html,
+            )
 
             text = _safe_truncate_html(text, 4096)
         payload: dict[str, Any] = {
@@ -1323,7 +1328,9 @@ class TelegramAlertSink:
         }
         if self._message_thread_id is not None:
             payload["message_thread_id"] = self._message_thread_id
-        from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
+        from tinvest_signal_engine.domain.telegram_callbacks import (
+            build_signal_action_keyboard,
+        )
 
         reply_markup = build_signal_action_keyboard(
             signal.ticker,

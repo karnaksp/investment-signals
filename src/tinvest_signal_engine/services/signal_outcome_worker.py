@@ -5,15 +5,18 @@ from __future__ import annotations
 import logging
 import os
 import tempfile
-from datetime import datetime, UTC
-from decimal import Decimal
-from random import random
 import time
-from typing import Any, TYPE_CHECKING
+from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
+from random import random
+from typing import TYPE_CHECKING, Any
 
 from psycopg import connect
 
+from tinvest_signal_engine.adapters.clickhouse_reference_ticks import (
+    ClickHouseReferenceTickReader,
+)
 from tinvest_signal_engine.adapters.clickhouse_resilience import (
     BoundedExponentialBackoff,
     TransientClickHouseError,
@@ -23,9 +26,6 @@ from tinvest_signal_engine.adapters.dependency_recovery import (
     NoopDependencyRecoveryMetrics,
     record_dependency_recovered,
     wait_for_dependency,
-)
-from tinvest_signal_engine.adapters.clickhouse_reference_ticks import (
-    ClickHouseReferenceTickReader,
 )
 from tinvest_signal_engine.adapters.postgres_signal_outcomes import (
     PostgresDirectionalSignalOutcomeCandidateSource,

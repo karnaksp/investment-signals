@@ -4,18 +4,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from time import monotonic
-from typing import Protocol, TYPE_CHECKING
-
+from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from datetime import datetime
+
+    from tinvest_signal_engine.application.observability import ReliabilityMetrics
+    from tinvest_signal_engine.domain.detector_observations import DetectorObservation
     from tinvest_signal_engine.domain.reliable_processing import (
         PreparedSignal,
         SignalRecord,
     )
-    from tinvest_signal_engine.domain.detector_observations import DetectorObservation
-    from tinvest_signal_engine.application.observability import ReliabilityMetrics
 
 
 @dataclass(frozen=True)

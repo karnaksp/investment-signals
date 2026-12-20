@@ -7,11 +7,12 @@ or searching arbitrary feature combinations.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 from hashlib import sha256
-import json
+from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.prospective_scientific_models import (
     ProspectiveDecision,
@@ -20,7 +21,6 @@ from tinvest_signal_engine.domain.prospective_scientific_models import (
     ProspectiveReason,
     TargetMetric,
 )
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

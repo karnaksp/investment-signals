@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime, UTC
 import logging
 import os
 import tempfile
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from tinvest_signal_engine.adapters.clickhouse_resilience import (
@@ -27,7 +27,6 @@ from tinvest_signal_engine.domain.scientific_candle_models import (
 )
 from tinvest_signal_engine.logging_utils import configure_logging
 from tinvest_signal_engine.services.graceful_shutdown import graceful_shutdown_event
-
 
 logger = logging.getLogger(__name__)
 

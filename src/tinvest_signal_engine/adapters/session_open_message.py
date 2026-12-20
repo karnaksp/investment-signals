@@ -5,7 +5,6 @@ from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.domain.session_open import SESSION_VERSION, SessionBoundary
 
-
 ACTIONS = {
     "open": "Открытие торгов",
     "close": "Закрытие торгов",

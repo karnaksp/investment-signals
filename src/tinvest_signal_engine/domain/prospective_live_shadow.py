@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from hashlib import sha256
-import json
+from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.prospective_scientific_models import (
     ProspectiveDecision,
@@ -15,7 +16,6 @@ from tinvest_signal_engine.domain.prospective_scientific_models import (
     ProspectiveOutcome,
     TargetMetric,
 )
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping

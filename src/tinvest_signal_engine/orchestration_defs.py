@@ -26,10 +26,6 @@ from dagster import (
     op,
 )
 
-from .logging_utils import configure_logging
-from .services.bond_convergence_emitter import run_once as run_bond_convergence_once
-from .services.daily_adaptive_calibration import run_once as run_adaptive_calibration_once
-from .services.threshold_cron import run_recalc_once
 from .futures_orchestration_defs import (
     channel_performance_dashboard_job,
     channel_performance_dashboard_schedule,
@@ -45,15 +41,21 @@ from .futures_orchestration_defs import (
     premarket_briefing_job,
     premarket_briefing_schedule,
     refresh_liquid_futures_universe_job,
-    shfe_daily_positions_job,
-    shfe_daily_positions_schedule,
-    shadow_promotion_audit_job,
-    shadow_promotion_audit_schedule,
-    stack_health_watchdog_job,
-    stack_health_watchdog_schedule,
     ruble_daily_positions_job,
     ruble_daily_positions_schedule,
+    shadow_promotion_audit_job,
+    shadow_promotion_audit_schedule,
+    shfe_daily_positions_job,
+    shfe_daily_positions_schedule,
+    stack_health_watchdog_job,
+    stack_health_watchdog_schedule,
 )
+from .logging_utils import configure_logging
+from .services.bond_convergence_emitter import run_once as run_bond_convergence_once
+from .services.daily_adaptive_calibration import (
+    run_once as run_adaptive_calibration_once,
+)
+from .services.threshold_cron import run_recalc_once
 
 
 @op(name="threshold_recalc_op", tags={"component": "threshold"})

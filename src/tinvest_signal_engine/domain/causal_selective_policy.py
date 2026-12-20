@@ -8,11 +8,11 @@ create or reverse one.
 
 from __future__ import annotations
 
+import json
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 from hashlib import sha256
-import json
 from math import isfinite
 
 from tinvest_signal_engine.domain.hypothesis_evidence import (

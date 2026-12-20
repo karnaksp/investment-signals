@@ -7,12 +7,12 @@ holdout only after model and confidence-threshold selection are frozen.
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from hashlib import sha256
-import json
 from math import exp, sqrt
-from typing import Protocol, TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from tinvest_signal_engine.domain.scientific_portfolio_selector import (
     PortfolioAction,

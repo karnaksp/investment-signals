@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
-from datetime import date, datetime, UTC
+from datetime import UTC, date, datetime
 from enum import StrEnum
 from hashlib import sha256
-import json
-
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from decimal import Decimal
+
     from tinvest_signal_engine.domain.scientific_candles import ScientificCandle
 
 

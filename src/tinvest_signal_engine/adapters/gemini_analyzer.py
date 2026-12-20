@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import re
@@ -9,8 +10,8 @@ import time
 from typing import Any
 
 import httpx
-from tinvest_signal_engine.adapters.llm_http import create_llm_http_client
 
+from tinvest_signal_engine.adapters.llm_http import create_llm_http_client
 from tinvest_signal_engine.application.signal_llm import LlmAnalyzerPort
 from tinvest_signal_engine.domain.signal_llm import (
     AssetPositionAnalysisResult,
@@ -28,7 +29,6 @@ from tinvest_signal_engine.domain.signal_llm import (
     RetracementGuardContext,
     RetracementGuardDecision,
 )
-import contextlib
 
 logger = logging.getLogger(__name__)
 

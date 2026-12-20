@@ -7,26 +7,30 @@ replay evidence vocabulary, and writes a deterministic local artifact.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
-from datetime import datetime, time, UTC
-from hashlib import sha256
 import json
 import os
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime, time
+from hashlib import sha256
 from pathlib import Path
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from tinvest_signal_engine.application.hypothesis_evidence import EvidenceGatePolicy
 from tinvest_signal_engine.application.scientific_candle_evidence import (
     AssessScientificCandleHoldoutEvidence,
     ScientificCandleEvidenceCoverage,
 )
-from tinvest_signal_engine.domain.hypothesis_evidence import EvidenceBundle, EvidenceDecision
+from tinvest_signal_engine.domain.hypothesis_evidence import (
+    EvidenceBundle,
+    EvidenceDecision,
+)
 from tinvest_signal_engine.domain.scientific_candle_models import (
     ScientificCandleHypothesis,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+
     from tinvest_signal_engine.application.scientific_candle_models import (
         ScientificCandleResearchReport,
     )

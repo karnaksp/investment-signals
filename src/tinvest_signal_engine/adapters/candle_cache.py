@@ -3,19 +3,19 @@
 from __future__ import annotations
 
 import csv
-from datetime import UTC, date, datetime, time, timedelta
-from hashlib import sha256
 import io
 import json
-from pathlib import Path
 import re
 import ssl
 import time as clock
-from typing import Any
+import zipfile
 from collections.abc import Callable, Mapping
+from datetime import UTC, date, datetime, time, timedelta
+from hashlib import sha256
+from pathlib import Path
+from typing import Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo
-import zipfile
 
 import httpx
 
@@ -26,7 +26,6 @@ from tinvest_signal_engine.domain.candle_cache import (
     CandlePartitionKey,
     CandlePartitionState,
 )
-
 
 _API_ROOT = "https://invest-public-api.tbank.ru/rest/"
 _API_SERVICE = "tinkoff.public.invest.api.contract.v1"

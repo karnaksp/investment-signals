@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from hashlib import sha256
-import json
 from math import log1p
-from typing import Protocol, TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
+from tinvest_signal_engine.application.hypothesis_evidence import (
+    BuildChronologicalSplit,
+)
 from tinvest_signal_engine.application.jump_activity_replay import (
     CandleCachePort,
     build_jump_observations,
@@ -16,7 +19,6 @@ from tinvest_signal_engine.application.jump_activity_replay import (
     build_training_profiles,
     classify_jump_feature,
 )
-from tinvest_signal_engine.application.hypothesis_evidence import BuildChronologicalSplit
 from tinvest_signal_engine.application.selective_hypothesis_policy import (
     ProbabilityEstimatorFactory,
     ResearchSelectiveHypothesisPolicy,

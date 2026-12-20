@@ -4,24 +4,24 @@ from __future__ import annotations
 
 import logging
 import os
+from datetime import UTC
+from typing import TYPE_CHECKING
 
 import httpx
 
-from tinvest_signal_engine.application.delivery import DeliveryFailure
+from tinvest_signal_engine.adapters.signal_turnover import normalize_signal_turnover
 from tinvest_signal_engine.adapters.telegram_http import (
     TelegramMultiAddressHttpClient,
 )
+from tinvest_signal_engine.application.delivery import DeliveryFailure
 from tinvest_signal_engine.config import RuntimeSettings, load_secret
 from tinvest_signal_engine.delivery_policy import DeliveryNotionalThresholds
-from tinvest_signal_engine.adapters.signal_turnover import normalize_signal_turnover
 from tinvest_signal_engine.domain.asset_positions import ASSET_REPORT_VERSION
 from tinvest_signal_engine.domain.daily_positions import REPORT_SIGNAL_TYPE
 from tinvest_signal_engine.domain.session_open import SESSION_SIGNAL_TYPES
 from tinvest_signal_engine.domain.signal_clustering import SignalClusterTracker
 from tinvest_signal_engine.models import TriggerSignal
 from tinvest_signal_engine.sinks import TelegramAlertSink, WebhookAlertSink
-from datetime import UTC
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from tinvest_signal_engine.domain.reliable_processing import DeliveryTask
@@ -75,7 +75,9 @@ class ConfiguredDeliverySender:
                         raise DeliveryFailure("telegram_not_configured")
                     if (signal.signal_type == REPORT_SIGNAL_TYPE
                             and signal.payload.get("daily_report_version") == ASSET_REPORT_VERSION):
-                        from tinvest_signal_engine.adapters.telegram_position_cards import send_position_card
+                        from tinvest_signal_engine.adapters.telegram_position_cards import (
+                            send_position_card,
+                        )
                         send_position_card(client=telegram.client, bot_token=telegram.bot_token,
                                            chat_id=telegram.chat_id, message_thread_id=telegram.message_thread_id,
                                            payload=signal.payload)
@@ -144,12 +146,17 @@ class ConfiguredDeliverySender:
         """Attach R:R sizing, 14d pattern confidence, and personal watchlist/pos badges (fail-open)."""
         try:
             import json as _json
-            from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
+
+            from tinvest_signal_engine.adapters.redis_trader_profile import (
+                RedisTraderProfileStore,
+            )
             from tinvest_signal_engine.domain.trade_sizing import (
                 extract_trade_sizing,
                 format_trade_sizing_html,
             )
-            from tinvest_signal_engine.domain.trader_profile import match_trader_context_badge
+            from tinvest_signal_engine.domain.trader_profile import (
+                match_trader_context_badge,
+            )
             from tinvest_signal_engine.services.market_pulse import build_redis_client
 
             risk_rub: float | None = None
@@ -164,8 +171,12 @@ class ConfiguredDeliverySender:
                 )
                 if badge:
                     signal.payload["trader_context_badge_ru"] = badge
-                from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
-                from tinvest_signal_engine.domain.trade_journal import detect_anti_tilt_warning
+                from tinvest_signal_engine.adapters.redis_trade_journal import (
+                    RedisTradeJournalStore,
+                )
+                from tinvest_signal_engine.domain.trade_journal import (
+                    detect_anti_tilt_warning,
+                )
 
                 tilt_warn = detect_anti_tilt_warning(RedisTradeJournalStore(rc).load())
                 if tilt_warn:
@@ -197,8 +208,13 @@ class ConfiguredDeliverySender:
         """Track delivered directional 5m patterns for +1R / target / stop replies."""
         try:
             from datetime import datetime
-            from tinvest_signal_engine.adapters.redis_signal_lifecycle import RedisSignalLifecycleStore
-            from tinvest_signal_engine.domain.indicators import FIVE_MINUTE_PATTERN_SIGNAL_TYPES
+
+            from tinvest_signal_engine.adapters.redis_signal_lifecycle import (
+                RedisSignalLifecycleStore,
+            )
+            from tinvest_signal_engine.domain.indicators import (
+                FIVE_MINUTE_PATTERN_SIGNAL_TYPES,
+            )
             from tinvest_signal_engine.domain.signal_lifecycle import TrackedSignal
             from tinvest_signal_engine.domain.trade_sizing import extract_trade_sizing
             from tinvest_signal_engine.services.market_pulse import build_redis_client

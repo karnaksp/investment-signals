@@ -18,7 +18,6 @@ from tinvest_signal_engine.domain.signal_outcomes import (
     SignalOutcomeConflict,
 )
 
-
 _OUTCOME_NAMESPACE = UUID("8a54f9b1-60d7-5a20-83e7-45af5a8e3f35")
 
 

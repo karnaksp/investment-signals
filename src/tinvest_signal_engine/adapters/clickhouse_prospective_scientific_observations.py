@@ -8,23 +8,22 @@ insert and treats same-fingerprint retries as successful replays.
 
 from __future__ import annotations
 
-from datetime import date, datetime, UTC
-from hashlib import sha256
 import json
+from datetime import UTC, date, datetime
+from hashlib import sha256
+from typing import TYPE_CHECKING
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
-
-from tinvest_signal_engine.adapters.http_url_safety import (
-    build_http_request,
-    open_http_url,
-)
+from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.adapters.clickhouse_resilience import (
     transient_clickhouse_error,
 )
-from zoneinfo import ZoneInfo
-
+from tinvest_signal_engine.adapters.http_url_safety import (
+    build_http_request,
+    open_http_url,
+)
 from tinvest_signal_engine.domain.prospective_live_shadow import (
     LIVE_SHADOW_RECORD_VERSION,
     ProspectiveLiveObservation,
@@ -58,7 +57,6 @@ from tinvest_signal_engine.domain.scientific_candle_models import (
 from tinvest_signal_engine.domain.trading_phases import (
     MOEX_EQUITY_PHASE_SCHEDULE_V1,
 )
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

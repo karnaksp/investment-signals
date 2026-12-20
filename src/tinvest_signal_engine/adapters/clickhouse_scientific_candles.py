@@ -2,21 +2,20 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
 import json
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
+from tinvest_signal_engine.adapters.clickhouse_resilience import (
+    transient_clickhouse_error,
+)
 from tinvest_signal_engine.adapters.http_url_safety import (
     build_http_request,
     open_http_url,
 )
-
-from tinvest_signal_engine.adapters.clickhouse_resilience import (
-    transient_clickhouse_error,
-)
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from tinvest_signal_engine.domain.scientific_candles import ScientificCandle

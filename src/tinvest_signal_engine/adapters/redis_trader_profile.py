@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -9,7 +10,6 @@ from pathlib import Path
 from typing import Any
 
 from tinvest_signal_engine.domain.trader_profile import TraderProfile
-import contextlib
 
 logger = logging.getLogger(__name__)
 

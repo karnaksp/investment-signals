@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 from typing import Any
 
 from tinvest_signal_engine.domain.signal_lifecycle import TrackedSignal
-import contextlib
 
 logger = logging.getLogger(__name__)
 

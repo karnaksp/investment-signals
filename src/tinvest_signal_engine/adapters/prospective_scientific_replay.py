@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
-from datetime import date, datetime, time, UTC
-from hashlib import sha256
 import json
 import os
+from dataclasses import asdict, dataclass
+from datetime import UTC, date, datetime, time
+from hashlib import sha256
 from pathlib import Path
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from tinvest_signal_engine.application.hypothesis_evidence import EvidenceGatePolicy
 from tinvest_signal_engine.application.prospective_scientific_evidence import (
@@ -35,6 +35,7 @@ from tinvest_signal_engine.domain.prospective_scientific_models import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
+
     from tinvest_signal_engine.application.prospective_scientific_models import (
         ProspectiveScientificReport,
     )

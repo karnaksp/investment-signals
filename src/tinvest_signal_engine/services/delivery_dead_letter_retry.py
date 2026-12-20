@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from uuid import UUID
 
 from tinvest_signal_engine.adapters.postgres_reliability import (
@@ -17,7 +17,6 @@ from tinvest_signal_engine.application.manual_delivery_retry import (
 )
 from tinvest_signal_engine.config import RuntimeSettings
 from tinvest_signal_engine.logging_utils import configure_logging
-
 
 logger = logging.getLogger(__name__)
 

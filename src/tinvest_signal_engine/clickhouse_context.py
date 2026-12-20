@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 from typing import Any
-
-import httpx
 from zoneinfo import ZoneInfo
 
+import httpx
 
 MOSCOW_TZ = ZoneInfo("Europe/Moscow")
 

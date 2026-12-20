@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
-from hashlib import sha256
 import json
 import logging
 import os
-from pathlib import Path
 import time
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
+from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.error import URLError
 from uuid import UUID, uuid5
 from zoneinfo import ZoneInfo
@@ -34,15 +35,15 @@ from tinvest_signal_engine.adapters.postgres_reliability import (
 from tinvest_signal_engine.adapters.reliability_metrics import (
     PrometheusReliabilityMetrics,
 )
+from tinvest_signal_engine.application.live_shadow_health import (
+    LiveShadowHealthTracker,
+)
 from tinvest_signal_engine.application.morning_retracement_signals import (
     GenerateMorningRetracementRecommendations,
 )
 from tinvest_signal_engine.application.morning_retracement_tracking import (
     ProcessMorningRetracementOutcomes,
     RecordMorningRetracementAssessments,
-)
-from tinvest_signal_engine.application.live_shadow_health import (
-    LiveShadowHealthTracker,
 )
 from tinvest_signal_engine.application.reliable_processing import (
     BrokerEvent,
@@ -62,7 +63,6 @@ from tinvest_signal_engine.domain.reliable_processing import (
     SignalRecord,
 )
 from tinvest_signal_engine.logging_utils import configure_logging
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from tinvest_signal_engine.domain.morning_retracement_signal import (

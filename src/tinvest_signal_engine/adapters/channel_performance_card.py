@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-from functools import lru_cache
 import html
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
 from tinvest_signal_engine.domain.channel_performance import (
     ChannelPerformanceReport,
     display_signal_label,
 )
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from datetime import date

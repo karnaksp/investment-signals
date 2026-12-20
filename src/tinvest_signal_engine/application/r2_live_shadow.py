@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol, TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from tinvest_signal_engine.domain.prospective_scientific_observations import (
     PersistenceDisposition,
@@ -11,6 +11,7 @@ from tinvest_signal_engine.domain.prospective_scientific_observations import (
 
 if TYPE_CHECKING:
     from datetime import datetime
+
     from tinvest_signal_engine.domain.r2_live_shadow import R2LiveShadowInput
 
 

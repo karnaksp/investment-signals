@@ -14,11 +14,11 @@ from tinvest_signal_engine.adapters.kafka_scientific_candles import (
     ScientificCandleKafkaRuntime,
     build_scientific_candle_consumer,
 )
-from tinvest_signal_engine.adapters.worker_health_file import WorkerHealthFileSink
 from tinvest_signal_engine.adapters.reliability_metrics import (
     PrometheusReliabilityMetrics,
     start_reliability_metrics_server,
 )
+from tinvest_signal_engine.adapters.worker_health_file import WorkerHealthFileSink
 from tinvest_signal_engine.application.scientific_candles import (
     ScientificCandleJournalProcessor,
 )

@@ -7,6 +7,10 @@ import os
 import tempfile
 from pathlib import Path
 
+from tinvest_signal_engine.adapters.futures_curve_runtime import (
+    FuturesCurveRuntimeAdapter,
+    load_curve_configuration,
+)
 from tinvest_signal_engine.adapters.kafka_reliability import (
     KafkaDlqPublisher,
     KafkaSignalPublisher,
@@ -17,10 +21,6 @@ from tinvest_signal_engine.adapters.kafka_startup import seek_consumer_to_recent
 from tinvest_signal_engine.adapters.legacy_detection import (
     LegacyDetectionAdapter,
 )
-from tinvest_signal_engine.adapters.futures_curve_runtime import (
-    FuturesCurveRuntimeAdapter, load_curve_configuration,
-)
-from tinvest_signal_engine.domain.futures_curve import FuturesCurveDetector
 from tinvest_signal_engine.adapters.postgres_reliability import (
     connect_reliable_processing_store,
 )
@@ -40,10 +40,10 @@ from tinvest_signal_engine.config import RuntimeSettings
 from tinvest_signal_engine.domain.delivery_recovery import (
     DeliveryFreshnessPolicy,
 )
+from tinvest_signal_engine.domain.futures_curve import FuturesCurveDetector
 from tinvest_signal_engine.kafka_wire_config import validate_kafka_wire_settings
 from tinvest_signal_engine.logging_utils import configure_logging
 from tinvest_signal_engine.serialization import utc_now
-
 
 logger = logging.getLogger(__name__)
 

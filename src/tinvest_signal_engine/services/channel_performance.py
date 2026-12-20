@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, UTC
 import logging
-from pathlib import Path
 import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.adapters.channel_performance_card import (
     TelegramChannelPerformancePublisher,
@@ -17,16 +18,19 @@ from tinvest_signal_engine.adapters.channel_performance_sources import (
     ClickHouseForwardPriceSource,
     PostgresDeliveredSignalSource,
 )
-from tinvest_signal_engine.adapters.postgres_reliability import connect_reliable_processing_store
+from tinvest_signal_engine.adapters.postgres_reliability import (
+    connect_reliable_processing_store,
+)
 from tinvest_signal_engine.application.channel_performance import (
     GenerateChannelPerformanceReport,
 )
 from tinvest_signal_engine.config import RuntimeSettings
 from tinvest_signal_engine.logging_utils import configure_logging
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from tinvest_signal_engine.domain.channel_performance import ChannelPerformanceReport
+    from tinvest_signal_engine.domain.channel_performance import (
+        ChannelPerformanceReport,
+    )
 
 
 logger = logging.getLogger(__name__)

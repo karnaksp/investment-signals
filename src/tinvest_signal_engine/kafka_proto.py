@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import struct
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .models import NormalizedEvent, TriggerSignal
 from .serialization import json_dumps, json_loads

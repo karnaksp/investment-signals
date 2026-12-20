@@ -9,37 +9,56 @@ import socket
 import threading
 import time
 from datetime import datetime, timedelta
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from kafka import KafkaProducer
+
 from tinkoff.invest import (
-    CandleInterval,
     CandleInstrument,
+    CandleInterval,
     Client,
     InfoInstrument,
     LastPriceInstrument,
     MarketDataRequest,
     OrderBookInstrument,
     SubscribeTradesRequest,
-    SubscriptionInterval,
     SubscriptionAction,
+    SubscriptionInterval,
     TradeInstrument,
 )
 from tinkoff.invest.constants import INVEST_GRPC_API_SANDBOX
 from tinkoff.invest.exceptions import RequestError
-
-from tinvest_signal_engine.adapters.ingestor_health_file import AtomicJsonIngestorHealthStore
+from tinvest_signal_engine.adapters.ingestor_health_file import (
+    AtomicJsonIngestorHealthStore,
+)
 from tinvest_signal_engine.application.ingestor_health import IngestorHealthTracker
 from tinvest_signal_engine.config import RuntimeSettings, load_instrument_configs
-from tinvest_signal_engine.domain.ingestor_health import INGESTOR_CONFIGURATION_RELOAD, INGESTOR_CONNECTING, INGESTOR_DNS_RESOLUTION_FAILED, INGESTOR_MARKET_STREAM_FAILED, INGESTOR_PUBLISH_FAILED, INGESTOR_RECONNECTING, INGESTOR_SCHEDULED_SLEEP, INGESTOR_STREAM_STALE, INGESTOR_TINVEST_REQUEST_FAILED
+from tinvest_signal_engine.domain.ingestor_health import (
+    INGESTOR_CONFIGURATION_RELOAD,
+    INGESTOR_CONNECTING,
+    INGESTOR_DNS_RESOLUTION_FAILED,
+    INGESTOR_MARKET_STREAM_FAILED,
+    INGESTOR_PUBLISH_FAILED,
+    INGESTOR_RECONNECTING,
+    INGESTOR_SCHEDULED_SLEEP,
+    INGESTOR_STREAM_STALE,
+    INGESTOR_TINVEST_REQUEST_FAILED,
+)
 from tinvest_signal_engine.domain.market_schedule import MarketSchedule
+from tinvest_signal_engine.instruments import (
+    InstrumentMetadata,
+    build_instrument_registry,
+    request_error_retry_delay_seconds,
+)
 from tinvest_signal_engine.kafka_proto import build_raw_value_serializer
 from tinvest_signal_engine.kafka_wire_config import validate_kafka_wire_settings
-from tinvest_signal_engine.schema_registry import register_protobuf_schema, schema_subject_for_topic
-from tinvest_signal_engine.instruments import InstrumentMetadata, build_instrument_registry, request_error_retry_delay_seconds
 from tinvest_signal_engine.logging_utils import configure_logging
 from tinvest_signal_engine.models import NormalizedEvent
+from tinvest_signal_engine.schema_registry import (
+    register_protobuf_schema,
+    schema_subject_for_topic,
+)
 from tinvest_signal_engine.serialization import parse_timestamp, to_plain_data, utc_now
 
 if TYPE_CHECKING:
@@ -736,7 +755,9 @@ def main() -> None:
                     )
                     session_guard.start()
                     try:
-                        from tinvest_signal_engine.adapters.tinvest_fast_stream import iter_market_data_fast
+                        from tinvest_signal_engine.adapters.tinvest_fast_stream import (
+                            iter_market_data_fast,
+                        )
 
                         for message in iter_market_data_fast(
                             market_data_stream,

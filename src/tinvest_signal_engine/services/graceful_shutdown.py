@@ -5,12 +5,12 @@ from __future__ import annotations
 from contextlib import contextmanager
 from signal import SIGINT, SIGTERM, getsignal, signal
 from threading import Event
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from types import FrameType
     import logging
     from collections.abc import Iterator
+    from types import FrameType
 
 
 @contextmanager

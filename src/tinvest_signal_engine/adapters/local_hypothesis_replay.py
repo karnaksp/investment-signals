@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 import csv
+import json
+import os
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import fields, is_dataclass
 from datetime import date, datetime
 from enum import Enum
 from hashlib import sha256
-import json
-import os
 from pathlib import Path
-from collections.abc import Iterator
 from typing import Any
-from collections.abc import Iterable, Mapping
 
 from tinvest_signal_engine.domain.historical_hypothesis_replay import (
     CandleCacheDescriptor,

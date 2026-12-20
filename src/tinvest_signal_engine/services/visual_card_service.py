@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone, UTC
 import html
 import json
 import logging
 import os
 import threading
 import time
-from typing import Any, TYPE_CHECKING
+from datetime import UTC, date, datetime, timedelta, timezone
+from typing import TYPE_CHECKING, Any
 
 from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
 from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
@@ -34,7 +34,10 @@ from tinvest_signal_engine.domain.telegram_callbacks import (
     build_chart_action_keyboard,
     build_heatmap_sector_keyboard,
 )
-from tinvest_signal_engine.services.market_pulse import ClickHouseMoexStatsAdapter, build_redis_client
+from tinvest_signal_engine.services.market_pulse import (
+    ClickHouseMoexStatsAdapter,
+    build_redis_client,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -361,7 +364,9 @@ def build_market_pulse_card() -> tuple[bytes, str, dict[str, object] | None] | N
         caption += f"\n<i>{html.escape(basis_note)}</i>"
     else:
         caption += f" · {pulse.persona_title}"
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
     kb = build_visual_cross_nav_keyboard([
         ("🧭 Ширина", "nav:breadth"),
         ("🗺 Карта", "nav:heatmap"),
@@ -371,7 +376,9 @@ def build_market_pulse_card() -> tuple[bytes, str, dict[str, object] | None] | N
 
 
 def build_journal_equity_card(days: int = 30) -> tuple[bytes, str, dict[str, object] | None] | None:
-    from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+    from tinvest_signal_engine.adapters.redis_trade_journal import (
+        RedisTradeJournalStore,
+    )
     from tinvest_signal_engine.adapters.visual_cards import render_equity_curve_png
     from tinvest_signal_engine.domain.chart_models import EquityCurveData
     from tinvest_signal_engine.domain.trade_journal import compute_journal_stats
@@ -432,6 +439,7 @@ def build_whatif_card(
     if not rows:
         try:
             from psycopg import connect
+
             from tinvest_signal_engine.config import RuntimeSettings
 
             settings = RuntimeSettings.from_env(service_name="delivery_worker")
@@ -489,7 +497,9 @@ def build_whatif_card(
         f"<b>What-If ({days} дн.)</b>: <code>{start_fmt} ₽</code> → "
         f"<b>{end_fmt} ₽</b> ({_fmt_cap_pct_1(ret)}, {len(rows)} {_ru_plural(len(rows), 'сигнал', 'сигнала', 'сигналов')}, комиссия 0.08% круг)"
     )
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
     kb = build_visual_cross_nav_keyboard([
         ("🎯 Типы", "nav:types"),
         ("⏰ Часы", "nav:hours"),
@@ -504,9 +514,13 @@ def build_weekly_scorecard_card(
     user_name: str,
 ) -> tuple[bytes, str, dict[str, object] | None] | None:
     from tinvest_signal_engine.adapters.redis_market_games import RedisMarketGamesStore
-    from tinvest_signal_engine.adapters.redis_paper_trading import RedisPaperTradingStore
+    from tinvest_signal_engine.adapters.redis_paper_trading import (
+        RedisPaperTradingStore,
+    )
     from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
-    from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+    from tinvest_signal_engine.adapters.redis_trade_journal import (
+        RedisTradeJournalStore,
+    )
     from tinvest_signal_engine.adapters.visual_cards import render_weekly_scorecard_png
     from tinvest_signal_engine.domain.paper_trading import STARTING_CASH_RUB
     from tinvest_signal_engine.domain.trade_journal import compute_journal_stats
@@ -574,7 +588,9 @@ def build_weekly_scorecard_card(
         verdict_line=verdict,
     )
     png = render_weekly_scorecard_png(card_data)
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
     kb = build_visual_cross_nav_keyboard([
         ("📒 Дневник", "nav:journal"),
         ("💼 Портфель", "nav:portfolio"),
@@ -592,7 +608,9 @@ def build_compare_chart_card(
     """Build normalized dual-ticker light fintech comparison PNG (/compare A B)."""
     from tinvest_signal_engine.adapters.visual_cards import render_compare_chart_png
     from tinvest_signal_engine.domain.chart_models import build_compare_chart_data
-    from tinvest_signal_engine.domain.telegram_callbacks import build_compare_action_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_compare_action_keyboard,
+    )
 
     ta = (ticker_a or "").upper().split("_")[0].strip()
     tb = (ticker_b or "").upper().split("_")[0].strip()
@@ -603,7 +621,9 @@ def build_compare_chart_card(
     rc = build_redis_client()
     regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
     prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
-    from tinvest_signal_engine.domain.futures_expiration import resolve_front_month_instrument
+    from tinvest_signal_engine.domain.futures_expiration import (
+        resolve_front_month_instrument,
+    )
     qa = resolve_front_month_instrument(ta, available_keys=prices).split("_")[0] or ta
     qb = resolve_front_month_instrument(tb, available_keys=prices).split("_")[0] or tb
     adapter = _build_ch_adapter()
@@ -684,7 +704,9 @@ def build_compare_chart_card(
 
 def build_recap_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     """On-demand /recap heatmap PNG + daily summary reusing evening_recap_worker (0 LLM tokens)."""
-    from tinvest_signal_engine.adapters.redis_paper_trading import RedisPaperTradingStore
+    from tinvest_signal_engine.adapters.redis_paper_trading import (
+        RedisPaperTradingStore,
+    )
     from tinvest_signal_engine.domain.paper_trading import STARTING_CASH_RUB
     from tinvest_signal_engine.services.evening_recap_worker import (
         _fetch_today_signal_count,
@@ -741,6 +763,7 @@ def fetch_recent_delivered_signals(*, limit: int = 5, ticker: str | None = None)
     t_filter = (ticker or "").upper().split("_")[0].strip()
     try:
         from psycopg import connect
+
         from tinvest_signal_engine.config import RuntimeSettings
 
         settings = RuntimeSettings.from_env(service_name="delivery_worker")
@@ -867,7 +890,9 @@ def build_correlation_matrix_card(
     tickers: tuple[str, ...] | list[str] = (),
 ) -> tuple[bytes, str, dict[str, object] | None] | None:
     """Build 1080x760 light fintech MOEX correlation matrix PNG (/corr [T1 T2 ...])."""
-    from tinvest_signal_engine.adapters.visual_cards import render_correlation_matrix_png
+    from tinvest_signal_engine.adapters.visual_cards import (
+        render_correlation_matrix_png,
+    )
     from tinvest_signal_engine.domain.chart_models import build_correlation_matrix
 
     default_anchors = ("SBER", "GAZP", "LKOH", "GMKN", "PLZL", "YDEX")
@@ -884,7 +909,9 @@ def build_correlation_matrix_card(
     rc = build_redis_client()
     regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
     prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
-    from tinvest_signal_engine.domain.futures_expiration import resolve_front_month_instrument
+    from tinvest_signal_engine.domain.futures_expiration import (
+        resolve_front_month_instrument,
+    )
     resolved_list: list[str] = []
     for t in cleaned:
         qt = resolve_front_month_instrument(t, available_keys=prices).split("_")[0] or t
@@ -946,7 +973,9 @@ def build_correlation_matrix_card(
     if data.weakest_pair is not None:
         wa, wb, wc = data.weakest_pair
         parts.append(f"Хедж: {wa}↔{wb} ({_fmt_cap_num(wc)})")
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
     kb = build_visual_cross_nav_keyboard([
         ("📐 Спреды", "nav:topspreads"),
         ("⚖️ Обычка/Преф", "nav:pairs"),
@@ -1108,7 +1137,9 @@ def build_ticker_snapshot_html(ticker: str) -> tuple[str, str | None]:
 def build_ticker_snapshot_card(ticker: str) -> tuple[bytes, str, dict[str, object] | None] | None:
     """Build light fintech 1-screen executive ticker dossier PNG card for /snap <TICKER>."""
     from tinvest_signal_engine.adapters.visual_cards import render_ticker_snapshot_png
-    from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_signal_action_keyboard,
+    )
 
     snap, _ = _assemble_ticker_snapshot_data(ticker)
     if snap is None:
@@ -1140,8 +1171,12 @@ def _fetch_and_cache_channel_perf_observations(
             ClickHouseForwardPriceSource,
             PostgresDeliveredSignalSource,
         )
-        from tinvest_signal_engine.adapters.postgres_reliability import connect_reliable_processing_store
-        from tinvest_signal_engine.application.channel_performance import GenerateChannelPerformanceReport
+        from tinvest_signal_engine.adapters.postgres_reliability import (
+            connect_reliable_processing_store,
+        )
+        from tinvest_signal_engine.application.channel_performance import (
+            GenerateChannelPerformanceReport,
+        )
         from tinvest_signal_engine.config import RuntimeSettings
 
         settings = RuntimeSettings.from_env(service_name="delivery_worker")
@@ -1230,7 +1265,9 @@ def _decode_obs_envelope(
     min_detected_at: datetime | None = None,
 ) -> tuple[list[Any], float | None]:
     """Decode Redis JSON observations envelope into SignalOutcomeObservation list."""
-    from tinvest_signal_engine.domain.channel_performance import SignalOutcomeObservation
+    from tinvest_signal_engine.domain.channel_performance import (
+        SignalOutcomeObservation,
+    )
 
     if not cached_raw:
         return [], None
@@ -1319,8 +1356,12 @@ def _load_channel_perf_observations(*, days: int = 14) -> list[Any]:
 
 def fetch_signal_type_stats(*, days: int = 7):
     """Aggregate evaluated delivered trading signals via shared ChannelPerformance observations."""
-    from tinvest_signal_engine.domain.channel_performance import aggregate_observations_by_type
-    from tinvest_signal_engine.domain.recent_signals_view import INFORMATIONAL_SIGNAL_TYPES
+    from tinvest_signal_engine.domain.channel_performance import (
+        aggregate_observations_by_type,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import (
+        INFORMATIONAL_SIGNAL_TYPES,
+    )
     from tinvest_signal_engine.domain.signal_stats_view import SignalTypeStatRow
 
     win_days = max(1, min(90, int(days)))
@@ -1341,6 +1382,7 @@ def fetch_signal_type_stats(*, days: int = 7):
 
     try:
         from psycopg import connect
+
         from tinvest_signal_engine.config import RuntimeSettings
 
         settings = RuntimeSettings.from_env(service_name="delivery_worker")
@@ -1405,7 +1447,9 @@ def _evaluate_pretrade_checklist(
     side: str = "long",
 ) -> tuple[Any | None, str | None, str | None, float]:
     """Assemble live 6-gate automated pre-trade discipline checklist data."""
-    from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+    from tinvest_signal_engine.adapters.redis_trade_journal import (
+        RedisTradeJournalStore,
+    )
     from tinvest_signal_engine.domain.chart_models import SECTOR_MAP
     from tinvest_signal_engine.domain.moex_schedule import compute_moex_session_clock
     from tinvest_signal_engine.domain.pretrade_checklist import (
@@ -1420,7 +1464,9 @@ def _evaluate_pretrade_checklist(
     rc = build_redis_client()
     if rc is None:
         return None, None, "Redis временно недоступен.", 0.0
-    from tinvest_signal_engine.domain.futures_expiration import resolve_front_month_instrument
+    from tinvest_signal_engine.domain.futures_expiration import (
+        resolve_front_month_instrument,
+    )
 
     prices = _load_dict(rc, "market:moex:prices")
     levels = _load_dict(rc, "market:moex:levels")
@@ -1480,7 +1526,9 @@ def _evaluate_pretrade_checklist(
 
 def build_pretrade_checklist_html(ticker: str, side: str = "long") -> tuple[str, str | None]:
     """Assemble live 6-gate automated pre-trade discipline checklist HTML (/check <TICKER> [long|short])."""
-    from tinvest_signal_engine.domain.pretrade_checklist import format_pretrade_checklist_html
+    from tinvest_signal_engine.domain.pretrade_checklist import (
+        format_pretrade_checklist_html,
+    )
 
     res, resolved, err_html, _ = _evaluate_pretrade_checklist(ticker, side)
     if res is None:
@@ -1493,8 +1541,12 @@ def build_pretrade_checklist_card(
     side: str = "long",
 ) -> tuple[bytes, str, dict[str, object] | None] | None:
     """Build light fintech 6-gate pre-trade checklist PNG card (/check <TICKER> [long|short])."""
-    from tinvest_signal_engine.adapters.visual_cards import render_pretrade_checklist_png
-    from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
+    from tinvest_signal_engine.adapters.visual_cards import (
+        render_pretrade_checklist_png,
+    )
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_signal_action_keyboard,
+    )
 
     res, resolved, _err, last_px = _evaluate_pretrade_checklist(ticker, side)
     if res is None or not resolved:
@@ -1541,7 +1593,9 @@ def build_movers_chart_card() -> tuple[bytes, str, dict[str, object] | None] | N
 def _assemble_personal_digest_data() -> Any:
     """Assemble live PersonalDigestData from Redis state (0 LLM tokens)."""
     from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
-    from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+    from tinvest_signal_engine.adapters.redis_trade_journal import (
+        RedisTradeJournalStore,
+    )
     from tinvest_signal_engine.domain.chart_models import build_breadth_summary_data
     from tinvest_signal_engine.domain.moex_schedule import compute_moex_session_clock
     from tinvest_signal_engine.domain.personal_digest import (
@@ -1644,7 +1698,9 @@ def build_personal_digest_html() -> str:
 def build_personal_digest_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     """Build light fintech personal executive briefing PNG card (/digest)."""
     from tinvest_signal_engine.adapters.visual_cards import render_personal_digest_png
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
 
     data = _assemble_personal_digest_data()
     png = render_personal_digest_png(data, updated_label=data.clock_str)
@@ -1686,7 +1742,9 @@ def build_parity_chart_card() -> tuple[bytes, str, dict[str, object] | None] | N
         f"<b>Паритет Global vs MOEX</b> · Макс. лаг: {top.label_ru} "
         f"({top.global_symbol} {_fmt_cap_pct(top.global_pct)} / {top.moex_ticker} {_fmt_cap_pct(top.moex_pct)}, Δ {_fmt_cap_pct(top.lag_pct)})"
     )
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
     kb = build_visual_cross_nav_keyboard([
         ("💵 FX РФ", "nav:fx"),
         ("📈 Кривые", "nav:curve"),
@@ -1701,13 +1759,17 @@ def _compute_portfolio_stress_for_user(
     user_name: str,
 ) -> tuple[Any | None, str | None]:
     """Compute MOEX shock simulation report from /pos or /paper open positions."""
-    from tinvest_signal_engine.adapters.redis_paper_trading import RedisPaperTradingStore
+    from tinvest_signal_engine.adapters.redis_paper_trading import (
+        RedisPaperTradingStore,
+    )
     from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
     from tinvest_signal_engine.domain.portfolio_stress import (
         StressPositionInput,
         compute_portfolio_stress,
     )
-    from tinvest_signal_engine.domain.pretrade_checklist import _classify_position_sector
+    from tinvest_signal_engine.domain.pretrade_checklist import (
+        _classify_position_sector,
+    )
 
     rc = build_redis_client()
     if rc is None:
@@ -1739,7 +1801,9 @@ def _compute_portfolio_stress_for_user(
 
 def build_portfolio_stress_html(*, user_id: str, user_name: str) -> str:
     """Build /stress MOEX shock simulation HTML from /pos or /paper open positions."""
-    from tinvest_signal_engine.domain.portfolio_stress import format_portfolio_stress_html
+    from tinvest_signal_engine.domain.portfolio_stress import (
+        format_portfolio_stress_html,
+    )
 
     report, err = _compute_portfolio_stress_for_user(user_id=user_id, user_name=user_name)
     if err:
@@ -1755,7 +1819,9 @@ def build_portfolio_stress_card(
     """Build light fintech MOEX portfolio stress-test PNG card (/stress)."""
     from tinvest_signal_engine.adapters.visual_cards import render_portfolio_stress_png
     from tinvest_signal_engine.domain.portfolio_stress import _fmt_rub
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
 
     report, err = _compute_portfolio_stress_for_user(user_id=user_id, user_name=user_name)
     if err or report is None:
@@ -1793,7 +1859,9 @@ def build_calendar_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     )
     png = render_calendar_card_png(data)
     caption = f"<b>Календарь MOEX и макро РФ</b> · Событий на 14 дней: {len(data.rows)}"
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
     kb = build_visual_cross_nav_keyboard([
         ("🕒 Сессия", "nav:session"),
         ("⏳ Экспир.", "nav:exp"),
@@ -1811,7 +1879,9 @@ def build_spread_chart_card(
     """Build 1080x670 pairs-trading ratio A/B and z-score chart PNG (/spread A B)."""
     from tinvest_signal_engine.adapters.visual_cards import render_spread_chart_png
     from tinvest_signal_engine.domain.chart_models import build_spread_chart_data
-    from tinvest_signal_engine.domain.telegram_callbacks import build_spread_action_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_spread_action_keyboard,
+    )
 
     ta = (ticker_a or "").upper().split("_")[0].strip()
     tb = (ticker_b or "").upper().split("_")[0].strip()
@@ -1822,7 +1892,9 @@ def build_spread_chart_card(
     rc = build_redis_client()
     regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
     prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
-    from tinvest_signal_engine.domain.futures_expiration import resolve_front_month_instrument
+    from tinvest_signal_engine.domain.futures_expiration import (
+        resolve_front_month_instrument,
+    )
     qa = resolve_front_month_instrument(ta, available_keys=prices).split("_")[0] or ta
     qb = resolve_front_month_instrument(tb, available_keys=prices).split("_")[0] or tb
     adapter = _build_ch_adapter()
@@ -1948,7 +2020,9 @@ def build_top_spreads_card() -> tuple[bytes, str, dict[str, object] | None] | No
         f"<b>{esc_ta}/{esc_tb}</b> (z={_fmt_cap_num(top.z_score)}σ) · "
         f"график: <code>/spread {esc_ta} {esc_tb}</code>"
     )
-    from tinvest_signal_engine.domain.telegram_callbacks import build_pairs_spread_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_pairs_spread_keyboard,
+    )
     kb = build_pairs_spread_keyboard([(it.ticker_a, it.ticker_b) for it in data.items[:3]])
     return png, caption, kb
 
@@ -1960,11 +2034,15 @@ def build_hourly_stats_card(*, days: int = 14) -> tuple[bytes, str, dict[str, ob
         HourlyStatBucket,
         build_hourly_stats_data,
     )
-    from tinvest_signal_engine.domain.recent_signals_view import INFORMATIONAL_SIGNAL_TYPES
+    from tinvest_signal_engine.domain.recent_signals_view import (
+        INFORMATIONAL_SIGNAL_TYPES,
+    )
 
     win_days = max(1, min(90, int(days)))
     buckets: list[HourlyStatBucket] = []
-    from tinvest_signal_engine.domain.channel_performance import aggregate_observations_by_hour
+    from tinvest_signal_engine.domain.channel_performance import (
+        aggregate_observations_by_hour,
+    )
 
     obs = _load_channel_perf_observations(days=win_days)
     if obs:
@@ -1980,6 +2058,7 @@ def build_hourly_stats_card(*, days: int = 14) -> tuple[bytes, str, dict[str, ob
     if not buckets:
         try:
             from psycopg import connect
+
             from tinvest_signal_engine.config import RuntimeSettings
 
             settings = RuntimeSettings.from_env(service_name="delivery_worker")
@@ -2048,7 +2127,9 @@ def build_hourly_stats_card(*, days: int = 14) -> tuple[bytes, str, dict[str, ob
         parts.append(f"Лучший: {data.best_hour.hour_msk:02d}:00 ({data.best_hour.win_rate_pct:.0f}% в плюс)")
     if data.noisiest_hour is not None:
         parts.append(f"Шумный: {data.noisiest_hour.hour_msk:02d}:00 ({data.noisiest_hour.win_rate_pct:.0f}%)")
-    from tinvest_signal_engine.domain.telegram_callbacks import build_stats_window_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_stats_window_keyboard,
+    )
     return png, " · ".join(parts), build_stats_window_keyboard("hr", active_days=win_days)
 
 
@@ -2058,11 +2139,15 @@ def fetch_top_signal_tickers(
     min_signals: int = 3,
 ) -> list[Any]:
     """Fetch top MOEX tickers by evaluated directional signal win rate from Postgres."""
-    from tinvest_signal_engine.domain.recent_signals_view import INFORMATIONAL_SIGNAL_TYPES
+    from tinvest_signal_engine.domain.recent_signals_view import (
+        INFORMATIONAL_SIGNAL_TYPES,
+    )
     from tinvest_signal_engine.domain.top_tickers_view import TickerSignalStatRow
 
     win_days = max(1, min(90, int(days)))
-    from tinvest_signal_engine.domain.channel_performance import aggregate_observations_by_ticker
+    from tinvest_signal_engine.domain.channel_performance import (
+        aggregate_observations_by_ticker,
+    )
 
     obs = _load_channel_perf_observations(days=win_days)
     if obs:
@@ -2083,6 +2168,7 @@ def fetch_top_signal_tickers(
     rows: list[TickerSignalStatRow] = []
     try:
         from psycopg import connect
+
         from tinvest_signal_engine.config import RuntimeSettings
 
         settings = RuntimeSettings.from_env(service_name="delivery_worker")
@@ -2149,11 +2235,15 @@ def build_weekday_stats_card(*, days: int = 14) -> tuple[bytes, str, dict[str, o
         WeekdayStatBucket,
         build_weekday_stats_data,
     )
-    from tinvest_signal_engine.domain.recent_signals_view import INFORMATIONAL_SIGNAL_TYPES
+    from tinvest_signal_engine.domain.recent_signals_view import (
+        INFORMATIONAL_SIGNAL_TYPES,
+    )
 
     win_days = max(1, min(90, int(days)))
     buckets: list[WeekdayStatBucket] = []
-    from tinvest_signal_engine.domain.channel_performance import aggregate_observations_by_weekday
+    from tinvest_signal_engine.domain.channel_performance import (
+        aggregate_observations_by_weekday,
+    )
 
     obs = _load_channel_perf_observations(days=win_days)
     if obs:
@@ -2172,6 +2262,7 @@ def build_weekday_stats_card(*, days: int = 14) -> tuple[bytes, str, dict[str, o
     if not buckets:
         try:
             from psycopg import connect
+
             from tinvest_signal_engine.config import RuntimeSettings
 
             settings = RuntimeSettings.from_env(service_name="delivery_worker")
@@ -2244,7 +2335,9 @@ def build_weekday_stats_card(*, days: int = 14) -> tuple[bytes, str, dict[str, o
         parts.append(f"Лучший: {data.best_day.full_name_ru} ({data.best_day.win_rate_pct:.0f}% в плюс)")
     if data.weakest_day is not None:
         parts.append(f"Слабый: {data.weakest_day.full_name_ru} ({data.weakest_day.win_rate_pct:.0f}%)")
-    from tinvest_signal_engine.domain.telegram_callbacks import build_stats_window_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_stats_window_keyboard,
+    )
     return png, " · ".join(parts), build_stats_window_keyboard("wd", active_days=win_days)
 
 
@@ -2262,7 +2355,9 @@ def build_signal_types_card(*, days: int = 14) -> tuple[bytes, str, dict[str, ob
 
     win_days = max(1, min(90, int(days)))
     items: list[SignalTypeBarItem] = []
-    from tinvest_signal_engine.domain.channel_performance import aggregate_observations_by_type
+    from tinvest_signal_engine.domain.channel_performance import (
+        aggregate_observations_by_type,
+    )
 
     obs = _load_channel_perf_observations(days=win_days)
     if obs:
@@ -2279,6 +2374,7 @@ def build_signal_types_card(*, days: int = 14) -> tuple[bytes, str, dict[str, ob
     if not items:
         try:
             from psycopg import connect
+
             from tinvest_signal_engine.config import RuntimeSettings
 
             settings = RuntimeSettings.from_env(service_name="delivery_worker")
@@ -2351,7 +2447,9 @@ def build_signal_types_card(*, days: int = 14) -> tuple[bytes, str, dict[str, ob
     if data.best_item is not None:
         parts.append(f"Лучший: {data.best_item.label_ru} ({data.best_item.win_rate_pct:.0f}% в плюс)")
     parts.append(f"Всего: {data.total_signals} {_ru_plural(data.total_signals, 'оценка', 'оценки', 'оценок')}")
-    from tinvest_signal_engine.domain.telegram_callbacks import build_stats_window_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_stats_window_keyboard,
+    )
     return png, " · ".join(parts), build_stats_window_keyboard("tp", active_days=win_days)
 
 
@@ -2392,7 +2490,9 @@ def build_breadth_card() -> tuple[bytes, str, dict[str, object] | None] | None:
         f"A/D: {data.advancing}:{data.declining} · "
         f"PDH: {data.above_pdh} / PDL: {data.below_pdl}"
     )
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
     kb = build_visual_cross_nav_keyboard([
         ("🔥 Лидеры", "nav:leaders"),
         ("🚀 Пробои", "nav:breakouts"),
@@ -2502,7 +2602,9 @@ def build_futures_curves_overview_with_kb() -> tuple[str, dict[str, object] | No
         build_futures_curves,
         format_futures_curves_overview_html,
     )
-    from tinvest_signal_engine.domain.telegram_callbacks import build_curve_roots_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_curve_roots_keyboard,
+    )
 
     rc = build_redis_client()
     if rc is None:
@@ -2527,9 +2629,13 @@ def build_futures_curves_overview_html() -> str:
 
 def build_futures_curves_overview_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     """Build light fintech multi-asset FORTS curves overview PNG card (/curve)."""
-    from tinvest_signal_engine.adapters.visual_cards import render_futures_curves_overview_png
+    from tinvest_signal_engine.adapters.visual_cards import (
+        render_futures_curves_overview_png,
+    )
     from tinvest_signal_engine.domain.futures_curve_view import build_futures_curves
-    from tinvest_signal_engine.domain.telegram_callbacks import build_curve_roots_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_curve_roots_keyboard,
+    )
 
     rc = build_redis_client()
     if rc is None:
@@ -2559,7 +2665,9 @@ def build_futures_curve_card(root: str) -> tuple[bytes, str, dict[str, object] |
         normalize_curve_root,
         resolve_futures_curve,
     )
-    from tinvest_signal_engine.domain.telegram_callbacks import build_curve_roots_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_curve_roots_keyboard,
+    )
 
     target_root = normalize_curve_root(root)
     if not target_root:
@@ -2613,7 +2721,9 @@ def build_fx_contour_card() -> tuple[bytes, str, dict[str, object] | None] | Non
         parts.append(f"CR×CNY: {snap.cross_usdrub_via_cny:.2f} ₽")
     if snap.gold_implied_usdrub is not None:
         parts.append(f"GL/Gold: {snap.gold_implied_usdrub:.2f} ₽")
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
     kb = build_visual_cross_nav_keyboard([
         ("📈 Кривые", "nav:curve"),
         ("🥇 Паритет", "nav:parity"),
@@ -2643,7 +2753,9 @@ def build_basis_card() -> tuple[bytes, str, dict[str, object] | None] | None:
         f"<b>Базис фьючерсов MOEX</b> · {len(rows)} {_ru_plural(len(rows), 'пара', 'пары', 'пар')} · "
         f"Макс. сдвиг: {top.front_ticker} ({_fmt_cap_pct(top.basis_bps / 100.0)})"
     )
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
     kb = build_visual_cross_nav_keyboard([
         ("📈 Кривые", "nav:curve"),
         ("💵 FX РФ", "nav:fx"),
@@ -2655,8 +2767,12 @@ def build_basis_card() -> tuple[bytes, str, dict[str, object] | None] | None:
 def build_pairs_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     """Build light fintech diverging bar PNG card for /pairs from Redis (0 DB load)."""
     from tinvest_signal_engine.adapters.visual_cards import render_pairs_card_png
-    from tinvest_signal_engine.domain.moex_analytics_views import compute_dual_class_pairs
-    from tinvest_signal_engine.domain.telegram_callbacks import build_pairs_spread_keyboard
+    from tinvest_signal_engine.domain.moex_analytics_views import (
+        compute_dual_class_pairs,
+    )
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_pairs_spread_keyboard,
+    )
 
     rc = build_redis_client()
     if rc is None:
@@ -2682,7 +2798,9 @@ def build_pairs_card() -> tuple[bytes, str, dict[str, object] | None] | None:
 def build_volatility_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     """Build 1080x680 light fintech volatility & tight-coil PNG card for /vol (0 DB load)."""
     from tinvest_signal_engine.adapters.visual_cards import render_volatility_card_png
-    from tinvest_signal_engine.domain.telegram_callbacks import build_signals_quick_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_signals_quick_keyboard,
+    )
     from tinvest_signal_engine.domain.volatility_scanner import scan_moex_volatility
 
     rc = build_redis_client()
@@ -2714,7 +2832,9 @@ def build_volatility_card() -> tuple[bytes, str, dict[str, object] | None] | Non
 def build_shadow_lab_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     """Build light fintech PNG dashboard for /shadow from Redis (0 DB load)."""
     from tinvest_signal_engine.adapters.visual_cards import render_shadow_lab_png
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
 
     rc = build_redis_client()
     if rc is None:
@@ -2747,8 +2867,12 @@ def build_system_health_card() -> tuple[bytes, str, dict[str, object] | None] | 
     from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
     from tinvest_signal_engine.adapters.redis_trader_notes import RedisTraderNotesStore
     from tinvest_signal_engine.adapters.visual_cards import render_system_health_png
-    from tinvest_signal_engine.domain.futures_expiration import filter_front_month_forts_prices
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.futures_expiration import (
+        filter_front_month_forts_prices,
+    )
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
 
     rc = build_redis_client()
     if rc is None:
@@ -2815,7 +2939,9 @@ def build_divergence_card() -> tuple[bytes, str, dict[str, object] | None] | Non
     """Build light fintech diverging-bar PNG card for /divergence (0 DB load)."""
     from tinvest_signal_engine.adapters.visual_cards import render_divergence_card_png
     from tinvest_signal_engine.domain.divergence_radar import scan_market_divergences
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
 
     rc = build_redis_client()
     if rc is None:
@@ -2932,9 +3058,15 @@ def build_top_tickers_card(*, days: int = 14) -> tuple[bytes, str, dict[str, obj
 
 def build_futures_expiration_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     """Build light fintech quarterly expiration calendar PNG for /exp (0 DB load)."""
-    from tinvest_signal_engine.adapters.visual_cards import render_futures_expiration_png
-    from tinvest_signal_engine.domain.futures_expiration import upcoming_quarterly_expirations
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.adapters.visual_cards import (
+        render_futures_expiration_png,
+    )
+    from tinvest_signal_engine.domain.futures_expiration import (
+        upcoming_quarterly_expirations,
+    )
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
 
     now_msk_dt = datetime.now(tz=UTC) + timedelta(hours=3)
     items = upcoming_quarterly_expirations(now_msk_dt.date(), count=4)
@@ -2959,7 +3091,9 @@ def build_moex_session_card() -> tuple[bytes, str, dict[str, object] | None] | N
     """Build light fintech 1080x680 24h MOEX/FORTS session timeline PNG for /session."""
     from tinvest_signal_engine.adapters.visual_cards import render_moex_session_png
     from tinvest_signal_engine.domain.moex_schedule import compute_moex_session_clock
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
 
     now_utc = datetime.now(tz=UTC)
     msk = now_utc.astimezone(timezone(timedelta(hours=3)))
@@ -3027,7 +3161,9 @@ def build_cbr_benchmark_card(
         DEFAULT_CBR_KEY_RATE_PCT,
         compute_cbr_benchmark,
     )
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
 
     rate = DEFAULT_CBR_KEY_RATE_PCT if key_rate_pct is None else float(key_rate_pct)
     res = compute_cbr_benchmark(rate, target_yield_pct=target_yield_pct)
@@ -3055,8 +3191,13 @@ def build_cbr_benchmark_card(
 def build_pivot_levels_card(ticker: str) -> tuple[bytes, str, dict[str, object] | None] | None:
     """Build light fintech Pivot Points ladder PNG card for /pivot and sig:pivot:*."""
     from tinvest_signal_engine.adapters.visual_cards import render_pivot_levels_png
-    from tinvest_signal_engine.domain.pivot_levels import _fmt_price, compute_pivot_levels
-    from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
+    from tinvest_signal_engine.domain.pivot_levels import (
+        _fmt_price,
+        compute_pivot_levels,
+    )
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_signal_action_keyboard,
+    )
 
     clean = (ticker or "").upper().split("_")[0].strip()
     if not clean:
@@ -3102,7 +3243,9 @@ def build_atr_stop_plan_card(
     """Build light fintech dual-column ATR stop & 2R/3R target planner PNG (/atr, sig:atr:*)."""
     from tinvest_signal_engine.adapters.visual_cards import render_atr_plan_png
     from tinvest_signal_engine.domain.atr_stops import _fmt_price, compute_atr_stop_plan
-    from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_signal_action_keyboard,
+    )
 
     clean = (ticker or "").upper().split("_")[0].strip()
     if not clean:
@@ -3218,7 +3361,9 @@ def build_bond_yield_card(
     from tinvest_signal_engine.adapters.visual_cards import render_bond_yield_png
     from tinvest_signal_engine.domain.bond_calculator import compute_bond_yield
     from tinvest_signal_engine.domain.cbr_benchmark import compute_cbr_benchmark
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
 
     res = compute_bond_yield(
         price_pct,
@@ -3254,7 +3399,9 @@ def build_ru_tax_card(
         _fmt_rub,
         compute_ru_investment_tax,
     )
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
 
     res = compute_ru_investment_tax(gross_profit_rub, loss_offset_rub=loss_offset_rub)
     now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
@@ -3283,7 +3430,9 @@ def build_compound_growth_card(
         _fmt_rub,
         compute_compound_growth,
     )
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
 
     res = compute_compound_growth(start_rub=start_rub, monthly_pct=monthly_pct, months=months)
     if res is None:
@@ -3368,7 +3517,9 @@ def build_margin_carry_card(
         _fmt_rub,
         compute_margin_carry,
     )
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
 
     res = compute_margin_carry(
         notional_rub=notional_rub,
@@ -3399,10 +3550,14 @@ def build_kelly_card(
     avg_loss_pct: float | None = None,
 ) -> tuple[bytes, str, dict[str, object] | None] | None:
     """Build light fintech Kelly Criterion allocation PNG card for /kelly."""
-    from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+    from tinvest_signal_engine.adapters.redis_trade_journal import (
+        RedisTradeJournalStore,
+    )
     from tinvest_signal_engine.adapters.visual_cards import render_kelly_card_png
     from tinvest_signal_engine.domain.kelly_calculator import compute_kelly
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
 
     if win_rate_pct is not None and avg_win_pct is not None and avg_loss_pct is not None:
         res = compute_kelly(
@@ -3455,7 +3610,9 @@ def build_position_size_card(
         _fmt_num,
         compute_position_size,
     )
-    from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_signal_action_keyboard,
+    )
 
     clean = (ticker or "").upper().split("_")[0].strip()
     rc = build_redis_client()
@@ -3550,7 +3707,9 @@ def build_trade_pnl_card(
 ) -> tuple[bytes, str, dict[str, object] | None] | None:
     """Build light fintech net trade P&L waterfall PNG card for /pnl."""
     from tinvest_signal_engine.adapters.visual_cards import render_trade_pnl_png
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
     from tinvest_signal_engine.domain.trade_math import _fmt_rub, compute_trade_pnl
 
     res = compute_trade_pnl(entry_price=entry_price, exit_price=exit_price, qty=qty, side=side)
@@ -3577,8 +3736,14 @@ def build_avg_entry_card(
 ) -> tuple[bytes, str, dict[str, object] | None] | None:
     """Build light fintech position averaging PNG card for /avg."""
     from tinvest_signal_engine.adapters.visual_cards import render_avg_entry_png
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
-    from tinvest_signal_engine.domain.trade_math import _fmt_px, _fmt_rub, compute_average_entry
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
+    from tinvest_signal_engine.domain.trade_math import (
+        _fmt_px,
+        _fmt_rub,
+        compute_average_entry,
+    )
 
     res = compute_average_entry(legs)
     if res is None:
@@ -3628,9 +3793,13 @@ def build_trade_journal_card(
     days: int = 30,
 ) -> tuple[bytes, str, dict[str, object] | None] | None:
     """Build light fintech personal trade journal equity & stats PNG card (/journal)."""
-    from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+    from tinvest_signal_engine.adapters.redis_trade_journal import (
+        RedisTradeJournalStore,
+    )
     from tinvest_signal_engine.adapters.visual_cards import render_trade_journal_png
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
     from tinvest_signal_engine.domain.trade_journal import (
         compute_journal_stats,
         detect_anti_tilt_warning,
@@ -3665,10 +3834,14 @@ def build_paper_portfolio_card(
     user_name: str,
 ) -> tuple[bytes, str, dict[str, object] | None] | None:
     """Build light fintech Paper Trading portfolio PNG card (/paper)."""
-    from tinvest_signal_engine.adapters.redis_paper_trading import RedisPaperTradingStore
+    from tinvest_signal_engine.adapters.redis_paper_trading import (
+        RedisPaperTradingStore,
+    )
     from tinvest_signal_engine.adapters.visual_cards import render_paper_portfolio_png
     from tinvest_signal_engine.domain.paper_trading import STARTING_CASH_RUB
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
 
     rc = build_redis_client()
     if rc is None:
@@ -3735,7 +3908,9 @@ def build_watchlist_board_card() -> tuple[bytes, str, dict[str, object] | None] 
 def build_key_levels_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     """Build light fintech PDH/PDL range-strip gauge PNG card (/levels)."""
     from tinvest_signal_engine.adapters.visual_cards import render_key_levels_png
-    from tinvest_signal_engine.domain.telegram_callbacks import build_compass_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_compass_nav_keyboard,
+    )
 
     rc = build_redis_client()
     if rc is None:
@@ -3760,7 +3935,9 @@ def build_metals_board_card() -> tuple[bytes, str, dict[str, object] | None] | N
     """Build light fintech global commodities & Au/Ag PNG card (/metals)."""
     from tinvest_signal_engine.adapters.visual_cards import render_metals_board_png
     from tinvest_signal_engine.domain.fx_contour import compute_fx_contour_snapshot
-    from tinvest_signal_engine.domain.telegram_callbacks import build_compass_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_compass_nav_keyboard,
+    )
 
     rc = build_redis_client()
     if rc is None:
@@ -3784,9 +3961,13 @@ def build_metals_board_card() -> tuple[bytes, str, dict[str, object] | None] | N
 def build_portfolio_radar_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     """Build light fintech unified /portfolio risk radar PNG card."""
     from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
-    from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+    from tinvest_signal_engine.adapters.redis_trade_journal import (
+        RedisTradeJournalStore,
+    )
     from tinvest_signal_engine.adapters.visual_cards import render_portfolio_radar_png
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
 
     rc = build_redis_client()
     if rc is None:
@@ -3818,8 +3999,13 @@ def build_portfolio_radar_card() -> tuple[bytes, str, dict[str, object] | None] 
 def build_market_compass_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     """Build light fintech MOEX market compass PNG card (/market)."""
     from tinvest_signal_engine.adapters.visual_cards import render_market_compass_png
-    from tinvest_signal_engine.domain.market_regime import _EQUITY_LABELS_RU, _PHASE_LABELS_RU
-    from tinvest_signal_engine.domain.telegram_callbacks import build_compass_nav_keyboard
+    from tinvest_signal_engine.domain.market_regime import (
+        _EQUITY_LABELS_RU,
+        _PHASE_LABELS_RU,
+    )
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_compass_nav_keyboard,
+    )
 
     rc = build_redis_client()
     if rc is None:
@@ -3840,8 +4026,12 @@ def build_market_compass_card() -> tuple[bytes, str, dict[str, object] | None] |
 def build_rating_leaderboard_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     """Build light fintech quiz & duels leaderboard PNG card (/rating)."""
     from tinvest_signal_engine.adapters.redis_market_games import RedisMarketGamesStore
-    from tinvest_signal_engine.adapters.visual_cards import render_rating_leaderboard_png
-    from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+    from tinvest_signal_engine.adapters.visual_cards import (
+        render_rating_leaderboard_png,
+    )
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_visual_cross_nav_keyboard,
+    )
 
     rc = build_redis_client()
     if rc is None:
@@ -3921,7 +4111,10 @@ def build_news_board_card(
     """Build light fintech Russian financial news radar PNG card (/news)."""
     import html as _html
 
-    from tinvest_signal_engine.adapters.news_hub import DEFAULT_NEWS_FEEDS, RedisNewsHubStore
+    from tinvest_signal_engine.adapters.news_hub import (
+        DEFAULT_NEWS_FEEDS,
+        RedisNewsHubStore,
+    )
     from tinvest_signal_engine.adapters.visual_cards import render_news_board_png
     from tinvest_signal_engine.domain.news_intelligence import clean_news_headline
     from tinvest_signal_engine.domain.telegram_callbacks import (

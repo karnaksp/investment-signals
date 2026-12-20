@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from random import random
 from threading import Event
+from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.adapters.clickhouse_prospective_live_shadow import (
@@ -33,12 +34,12 @@ from tinvest_signal_engine.adapters.dependency_recovery import (
     record_dependency_recovered,
     wait_for_dependency,
 )
+from tinvest_signal_engine.adapters.live_shadow_health_file import (
+    AtomicJsonLiveShadowHealthStore,
+)
 from tinvest_signal_engine.adapters.reliability_metrics import (
     PrometheusReliabilityMetrics,
     start_reliability_metrics_server,
-)
-from tinvest_signal_engine.adapters.live_shadow_health_file import (
-    AtomicJsonLiveShadowHealthStore,
 )
 from tinvest_signal_engine.application.live_shadow_health import (
     LiveShadowHealthTracker,
@@ -55,15 +56,14 @@ from tinvest_signal_engine.application.r2_live_shadow import (
     ProcessR2OpeningGapLiveShadow,
 )
 from tinvest_signal_engine.config import load_instrument_configs, load_secret
+from tinvest_signal_engine.domain.market_schedule import MarketSchedule
 from tinvest_signal_engine.domain.prospective_scientific_models import (
     ProspectiveScientificPolicy,
 )
-from tinvest_signal_engine.domain.market_schedule import MarketSchedule
 from tinvest_signal_engine.logging_utils import configure_logging
 from tinvest_signal_engine.services.graceful_shutdown import (
     graceful_shutdown_event,
 )
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Callable

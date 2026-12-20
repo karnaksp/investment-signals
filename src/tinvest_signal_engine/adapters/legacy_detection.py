@@ -6,12 +6,13 @@ import json
 import logging
 import time
 import zlib
-from datetime import UTC, datetime
 from dataclasses import replace
+from datetime import UTC, datetime
 from hashlib import sha256
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
-
+from tinvest_signal_engine.adapters.signal_turnover import normalize_signal_turnover
 from tinvest_signal_engine.application.reliable_processing import (
     DetectionBatch,
     DetectorConfigAcknowledgement,
@@ -30,25 +31,26 @@ from tinvest_signal_engine.detector_state_persist import (
     replace_instrument_states,
 )
 from tinvest_signal_engine.domain.configuration import content_version
+from tinvest_signal_engine.domain.market_schedule import MarketSchedule
 from tinvest_signal_engine.domain.reliable_processing import (
     DeliveryTarget,
     PreparedSignal,
     SignalRecord,
 )
-from tinvest_signal_engine.domain.market_schedule import MarketSchedule
 from tinvest_signal_engine.models import NormalizedEvent, TriggerSignal
 from tinvest_signal_engine.redis_detector_state import flush_detector_to_redis
 from tinvest_signal_engine.serialization import json_dumps_bytes
 from tinvest_signal_engine.signal_enrichment import enrich_signal_for_delivery
-from tinvest_signal_engine.adapters.signal_turnover import normalize_signal_turnover
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+
+    from tinvest_signal_engine.adapters.futures_curve_runtime import (
+        FuturesCurveRuntimeAdapter,
+    )
     from tinvest_signal_engine.application.delivery_recovery import (
         DeliveryRecoveryGuard,
     )
-    from tinvest_signal_engine.adapters.futures_curve_runtime import FuturesCurveRuntimeAdapter
 
 logger = logging.getLogger(__name__)
 _STATE_SCHEMA_VERSION_V1 = "detector-state-v1"

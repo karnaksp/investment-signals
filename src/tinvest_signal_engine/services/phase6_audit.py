@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
-from datetime import datetime, timedelta, UTC
 import json
 import logging
 import os
 import re
+from collections import defaultdict
+from datetime import UTC, datetime, timedelta
 from statistics import median
 from typing import Any
 
@@ -279,6 +279,7 @@ def refresh_pattern_confidence_stats(*, days: int = 14) -> dict[str, dict[str, f
     """Compute 14d rolling hit-rate & median minutes-to-peak per delivered signal_type."""
     from psycopg import connect
     from psycopg.rows import dict_row
+
     from tinvest_signal_engine.config import RuntimeSettings
 
     settings = RuntimeSettings.from_env(service_name="channel_performance")

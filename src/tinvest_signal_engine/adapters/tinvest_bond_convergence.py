@@ -9,7 +9,6 @@ from uuid import UUID, uuid5
 
 from tinkoff.invest import Client
 from tinkoff.invest.schemas import CandleInterval, InstrumentStatus
-
 from tinvest_signal_engine.domain.bond_convergence import (
     POLICY_VERSION,
     TARGET_TRADING_SESSIONS,
@@ -17,7 +16,6 @@ from tinvest_signal_engine.domain.bond_convergence import (
 )
 from tinvest_signal_engine.models import NormalizedEvent
 from tinvest_signal_engine.serialization import utc_now
-
 
 _EVENT_NAMESPACE = UUID("291e0740-d2ce-5a0e-b63e-3355c821b826")
 _SOURCE_EVENT_VERSION = "2"

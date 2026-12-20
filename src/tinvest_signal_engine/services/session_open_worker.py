@@ -1,17 +1,24 @@
 """Realtime Telegram notifications for market opens, closes and breaks."""
 
 import argparse
-from datetime import datetime, timedelta, UTC
 import json
 import logging
 import os
 import tempfile
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from tinvest_signal_engine.adapters.postgres_reliability import connect_reliable_processing_store
+from tinvest_signal_engine.adapters.postgres_reliability import (
+    connect_reliable_processing_store,
+)
 from tinvest_signal_engine.adapters.session_calendar import ExchangeSessionCalendar
-from tinvest_signal_engine.adapters.session_open_message import boundary_payload, render_session_boundary_html
-from tinvest_signal_engine.adapters.session_open_publisher import PostgresSessionBoundaryPublisher
+from tinvest_signal_engine.adapters.session_open_message import (
+    boundary_payload,
+    render_session_boundary_html,
+)
+from tinvest_signal_engine.adapters.session_open_publisher import (
+    PostgresSessionBoundaryPublisher,
+)
 from tinvest_signal_engine.adapters.worker_health_file import WorkerHealthFileSink
 from tinvest_signal_engine.application.session_open import AnnounceSessionBoundaries
 from tinvest_signal_engine.application.worker_health import WorkerHealthTracker
@@ -19,7 +26,6 @@ from tinvest_signal_engine.config import RuntimeSettings
 from tinvest_signal_engine.domain.reliable_processing import DeliveryTarget
 from tinvest_signal_engine.logging_utils import configure_logging
 from tinvest_signal_engine.services.graceful_shutdown import graceful_shutdown_event
-
 
 logger = logging.getLogger(__name__)
 

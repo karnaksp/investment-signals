@@ -2,18 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Protocol
-from collections.abc import Mapping
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.domain.scientific_candles import (
     ScientificCandle,
     scientific_candle_fingerprint,
 )
-
 
 MOSCOW = ZoneInfo("Europe/Moscow")
 

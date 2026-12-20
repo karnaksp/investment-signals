@@ -9,11 +9,15 @@ from pathlib import Path
 import httpx
 import psycopg
 
-from tinvest_signal_engine.adapters.migrations import ClickHouseMigrationExecutor, FilesystemMigrationSource, PostgresMigrationExecutor, PostgresMigrationLedger
+from tinvest_signal_engine.adapters.migrations import (
+    ClickHouseMigrationExecutor,
+    FilesystemMigrationSource,
+    PostgresMigrationExecutor,
+    PostgresMigrationLedger,
+)
 from tinvest_signal_engine.application.migrations import MigrationRunner
 from tinvest_signal_engine.config import RuntimeSettings
 from tinvest_signal_engine.logging_utils import configure_logging
-
 
 logger = logging.getLogger(__name__)
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]

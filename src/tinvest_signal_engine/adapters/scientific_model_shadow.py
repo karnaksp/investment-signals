@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import csv
+import importlib.util
+import json
+import os
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from datetime import date, datetime
 from enum import Enum
 from hashlib import sha256
-import importlib.util
-import json
-import os
 from pathlib import Path
-from typing import Any, TYPE_CHECKING
-from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING, Any
 
 from tinvest_signal_engine.domain.scientific_model_shadow import (
     SealedShadowDataset,

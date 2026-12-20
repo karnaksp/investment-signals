@@ -1,14 +1,16 @@
 """Deterministic, phone-readable position bars and a short accessible caption."""
 
+import html
 from dataclasses import asdict
 from datetime import date
 from functools import lru_cache
-import html
 from io import BytesIO
 from pathlib import Path
 
-from tinvest_signal_engine.domain.asset_positions import ASSET_REPORT_VERSION, AssetPositionReport
-
+from tinvest_signal_engine.domain.asset_positions import (
+    ASSET_REPORT_VERSION,
+    AssetPositionReport,
+)
 
 ASSET_NAMES = {
     "gold": "Золото", "silver": "Серебро", "platinum": "Платина", "palladium": "Палладий",

@@ -9,15 +9,15 @@ progress, preregistration checks, and deterministic idempotency.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from hashlib import sha256
-import json
-from typing import Protocol, TYPE_CHECKING
-
+from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
     from tinvest_signal_engine.domain.scientific_hypotheses import (
         ReplicationEvidence,
         ScientificHypothesis,

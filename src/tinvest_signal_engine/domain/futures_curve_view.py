@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import date, datetime, timedelta, UTC
 import html
 import re
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.cbr_benchmark import DEFAULT_CBR_KEY_RATE_PCT
 from tinvest_signal_engine.domain.futures_expiration import (
     is_expired_quarterly_forts_contract,
     third_thursday,
 )
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

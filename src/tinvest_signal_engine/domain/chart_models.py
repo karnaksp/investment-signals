@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
+import html
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-import html
+from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.futures_expiration import (
     filter_front_month_forts_prices,
     lookup_moex_record,
 )
 from tinvest_signal_engine.domain.market_regime import MOEX_HOLIDAY_DATES
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

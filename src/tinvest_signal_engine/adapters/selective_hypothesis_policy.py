@@ -3,21 +3,22 @@
 from __future__ import annotations
 
 import csv
-from dataclasses import asdict, is_dataclass
-from datetime import date, datetime
-from enum import Enum
-from hashlib import sha256
 import importlib.util
 import json
 import os
 import warnings
-from typing import Any, TYPE_CHECKING
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import asdict, is_dataclass
+from datetime import date, datetime
+from enum import Enum
+from hashlib import sha256
+from typing import TYPE_CHECKING, Any
 
 from tinvest_signal_engine.domain.selective_hypothesis_policy import SelectiveModelKind
 
 if TYPE_CHECKING:
     from pathlib import Path
+
     from tinvest_signal_engine.application.selective_hypothesis_policy import (
         FeatureRow,
         FittedProbabilityEstimator,

@@ -2,27 +2,27 @@
 
 from __future__ import annotations
 
+import gzip
+import heapq
+import json
+import os
+import shutil
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict, fields
 from datetime import date, datetime
 from enum import Enum
 from hashlib import sha256
-import gzip
-import heapq
 from itertools import groupby
-import json
-import os
 from pathlib import Path
-import shutil
-from typing import Any, Self, TYPE_CHECKING
-from collections.abc import Iterable, Mapping
+from typing import TYPE_CHECKING, Any, Self
 
 import orjson
 
 from tinvest_signal_engine.application.scientific_combination_evidence import (
+    CombinationEvidenceResult,
     ProspectiveScientificPartition,
     ProspectiveScientificPartitionSourceDescriptor,
     ScientificCombinationArtifactReference,
-    CombinationEvidenceResult,
     ScientificCombinationPartitionArtifact,
     ScientificCombinationStreamingCompletion,
 )

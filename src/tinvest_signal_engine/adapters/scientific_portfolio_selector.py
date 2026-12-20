@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
+import json
+from collections.abc import Mapping
 from dataclasses import asdict
 from datetime import date, datetime, timedelta
 from enum import Enum
 from hashlib import sha256
-import json
 from pathlib import Path
-from typing import Any, TYPE_CHECKING
-from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
 
 from tinvest_signal_engine.adapters.scientific_model_shadow import (
     ImmutableJsonShadowDatasetSource,

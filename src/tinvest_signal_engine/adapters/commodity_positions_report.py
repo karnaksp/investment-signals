@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict
 import html
+from dataclasses import asdict
 
-from tinvest_signal_engine.domain.commodity_positions import PositionContext, TraderPositionChange
-
+from tinvest_signal_engine.domain.commodity_positions import (
+    PositionContext,
+    TraderPositionChange,
+)
 
 _MARKETS = {
     "gold": "Золото · COMEX", "silver": "Серебро · COMEX",

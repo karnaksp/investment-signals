@@ -1,14 +1,13 @@
 """Translate exchange schedules into openings, closes and lunch boundaries."""
 
-from datetime import date, datetime, time, timedelta, UTC
 import logging
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 import pandas_market_calendars as calendars
 
 from tinvest_signal_engine.domain.session_open import SessionBoundary, require_aware
-
 
 logger = logging.getLogger(__name__)
 

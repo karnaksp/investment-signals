@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
-from decimal import Decimal, InvalidOperation
-from hashlib import sha256
 import json
 import math
-from pathlib import Path
 import re
-from typing import Any
 from collections.abc import Mapping
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal, InvalidOperation
+from hashlib import sha256
+from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.domain.historical_candle_import import (
@@ -25,7 +25,6 @@ from tinvest_signal_engine.domain.scientific_candles import (
     ScientificCandle,
     scientific_candle_fingerprint,
 )
-
 
 _MOSCOW = ZoneInfo("Europe/Moscow")
 _PARTITION = re.compile(r"^date=(\d{4}-\d{2}-\d{2})\.parquet$")

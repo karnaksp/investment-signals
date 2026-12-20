@@ -6,12 +6,12 @@ import json
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.live_shadow_health import (
     LIVE_SHADOW_HEALTH_SCHEMA_VERSION,
     LiveShadowHealthSnapshot,
 )
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from datetime import datetime

@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
-from email.utils import parsedate_to_datetime
+import contextlib
 import json
 import logging
 import time
-from typing import Any, TYPE_CHECKING
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
+from typing import TYPE_CHECKING, Any
 
 import httpx
 
 from tinvest_signal_engine.adapters.xml_safety import parse_safe_xml_root
-
 from tinvest_signal_engine.application.signal_llm import NewsProviderPort
 from tinvest_signal_engine.domain.news_intelligence import (
     NewsCluster,
@@ -24,7 +24,6 @@ from tinvest_signal_engine.domain.news_intelligence import (
     reclassify_stored_cluster,
 )
 from tinvest_signal_engine.domain.signal_llm import NewsArticle
-import contextlib
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -151,7 +150,9 @@ class RedisNewsHubStore(NewsProviderPort):
         limit: int = 5,
         payload: dict[str, Any] | None = None,
     ) -> tuple[NewsArticle, ...]:
-        from tinvest_signal_engine.domain.futures_expiration import _TICKER_RESOLVE_ALIASES
+        from tinvest_signal_engine.domain.futures_expiration import (
+            _TICKER_RESOLVE_ALIASES,
+        )
 
         clean = (ticker or "").upper().split("_")[0].strip()
         if not clean:

@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 
 from tinkoff.invest.constants import INVEST_GRPC_API_SANDBOX
-
 from tinvest_signal_engine.adapters.tinvest_bond_convergence import (
     KafkaBondConvergencePublisher,
     TInvestBondConvergenceSource,
@@ -18,7 +17,6 @@ from tinvest_signal_engine.config import RuntimeSettings
 from tinvest_signal_engine.kafka_wire_config import validate_kafka_wire_settings
 from tinvest_signal_engine.logging_utils import configure_logging
 from tinvest_signal_engine.services.ingestor import build_kafka_producer
-
 
 logger = logging.getLogger(__name__)
 

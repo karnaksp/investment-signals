@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import html
+from dataclasses import dataclass
 
 from tinvest_signal_engine.domain.pivot_levels import compute_pivot_levels
 from tinvest_signal_engine.domain.recent_signals_view import (

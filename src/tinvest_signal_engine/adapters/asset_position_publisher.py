@@ -1,18 +1,36 @@
 """Queue one independent, idempotent report for each updated asset."""
 
+import json
 from datetime import datetime
 from hashlib import sha256
-import json
 from uuid import NAMESPACE_URL, uuid5
 
-from tinvest_signal_engine.adapters.asset_position_cards import ASSET_NAMES, asset_report_payload, render_asset_positions_html
-from tinvest_signal_engine.adapters.postgres_reliability import PostgresReliableProcessingStore
-from tinvest_signal_engine.application.asset_positions import build_asset_position_reports
+from tinvest_signal_engine.adapters.asset_position_cards import (
+    ASSET_NAMES,
+    asset_report_payload,
+    render_asset_positions_html,
+)
+from tinvest_signal_engine.adapters.postgres_reliability import (
+    PostgresReliableProcessingStore,
+)
+from tinvest_signal_engine.application.asset_positions import (
+    build_asset_position_reports,
+)
 from tinvest_signal_engine.application.reliable_processing import BrokerEvent
-from tinvest_signal_engine.domain.asset_positions import ASSET_REPORT_VERSION, AssetPositionReport
+from tinvest_signal_engine.domain.asset_positions import (
+    ASSET_REPORT_VERSION,
+    AssetPositionReport,
+)
 from tinvest_signal_engine.domain.commodity_positions import PositionContext
-from tinvest_signal_engine.domain.daily_positions import DailyPositionComparison, REPORT_SIGNAL_TYPE
-from tinvest_signal_engine.domain.reliable_processing import DeliveryTarget, PreparedSignal, SignalRecord
+from tinvest_signal_engine.domain.daily_positions import (
+    REPORT_SIGNAL_TYPE,
+    DailyPositionComparison,
+)
+from tinvest_signal_engine.domain.reliable_processing import (
+    DeliveryTarget,
+    PreparedSignal,
+    SignalRecord,
+)
 
 
 class PostgresAssetPositionPublisher:

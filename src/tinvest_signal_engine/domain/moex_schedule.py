@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone, UTC
 import html
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta, timezone
 
 from tinvest_signal_engine.domain.market_regime import MOEX_HOLIDAY_DATES
 

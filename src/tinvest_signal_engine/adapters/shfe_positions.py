@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
-from hashlib import sha256
 import json
 import os
+from datetime import date, datetime
+from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from zoneinfo import ZoneInfo
@@ -13,7 +13,6 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from tinvest_signal_engine.domain.daily_positions import PositionSnapshot, PositionTotal
-
 
 SOURCE_TEMPLATE = "https://www.shfe.com.cn/data/tradedata/future/dailydata/pm{day:%Y%m%d}.dat"
 _CATEGORIES = {

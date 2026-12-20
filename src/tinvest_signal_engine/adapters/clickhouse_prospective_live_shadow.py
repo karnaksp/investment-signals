@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, UTC
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from hashlib import sha256
 from io import BytesIO
 from itertools import pairwise
-import json
 from math import ceil, log, pi
 from statistics import median
-from typing import Literal, Protocol, TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from tinvest_signal_engine.application.prospective_live_shadow import (
     HarFeatureInput,
@@ -25,8 +25,8 @@ from tinvest_signal_engine.application.prospective_live_shadow import (
 from tinvest_signal_engine.domain.prospective_scientific_models import (
     HarV2Parameters,
     HarV2TrainingPoint,
-    JumpVarianceContrastHistoryPoint,
     JumpHistoryPoint,
+    JumpVarianceContrastHistoryPoint,
     ProspectiveScientificPolicy,
     SemivarianceContrastHistoryPoint,
     TargetMetric,
@@ -39,6 +39,7 @@ from tinvest_signal_engine.domain.scientific_candles import (
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
+
     from tinvest_signal_engine.domain.prospective_live_shadow import (
         ProspectiveLiveObservation,
     )

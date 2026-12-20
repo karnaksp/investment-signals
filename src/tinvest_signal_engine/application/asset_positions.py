@@ -1,10 +1,17 @@
 """Group independently validated exchange comparisons by commodity."""
 
-from datetime import datetime, time, UTC
+from datetime import UTC, datetime, time
 
-from tinvest_signal_engine.domain.asset_positions import AssetPositionGroup, AssetPositionReport, AssetPositionSection
+from tinvest_signal_engine.domain.asset_positions import (
+    AssetPositionGroup,
+    AssetPositionReport,
+    AssetPositionSection,
+)
 from tinvest_signal_engine.domain.commodity_positions import PositionContext
-from tinvest_signal_engine.domain.daily_positions import DailyPositionComparison, PRODUCTS
+from tinvest_signal_engine.domain.daily_positions import (
+    PRODUCTS,
+    DailyPositionComparison,
+)
 
 
 def build_asset_position_reports(comparison: DailyPositionComparison,

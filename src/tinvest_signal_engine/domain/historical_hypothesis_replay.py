@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from datetime import date, datetime
-    from tinvest_signal_engine.domain.trading_phases import TradingPhase
+
+    from tinvest_signal_engine.domain.hypothesis_evidence import (
+        ChronologicalSplit,
+        EvidenceBundle,
+    )
     from tinvest_signal_engine.domain.hypothesis_formulas import (
         ExpectedEffect,
         HypothesisId,
@@ -16,10 +19,7 @@ if TYPE_CHECKING:
         ObservationVerdict,
         OutcomeAnchor,
     )
-    from tinvest_signal_engine.domain.hypothesis_evidence import (
-        ChronologicalSplit,
-        EvidenceBundle,
-    )
+    from tinvest_signal_engine.domain.trading_phases import TradingPhase
 
 
 @dataclass(frozen=True, slots=True)

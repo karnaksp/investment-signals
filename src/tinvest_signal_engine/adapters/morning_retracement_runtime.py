@@ -2,24 +2,26 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
-from datetime import date, datetime, timedelta, UTC
-from hashlib import sha256
 import json
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from datetime import UTC, date, datetime, timedelta
+from hashlib import sha256
 from statistics import median
 from threading import Lock
-from typing import Any, TYPE_CHECKING
-from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 from urllib.request import urlopen
+from uuid import uuid4
+from zoneinfo import ZoneInfo
 
+from tinvest_signal_engine.adapters.clickhouse_prospective_scientific_observations import (
+    ClickHouseProspectiveScientificStore,
+)
 from tinvest_signal_engine.adapters.http_url_safety import (
     build_http_request,
     open_http_url,
 )
-from uuid import uuid4
-from zoneinfo import ZoneInfo
-
 from tinvest_signal_engine.application.morning_retracement_signals import (
     MorningRetracementMarketSeries,
 )
@@ -27,9 +29,6 @@ from tinvest_signal_engine.application.morning_retracement_tracking import (
     MorningRetracementOutcomeMarketProvider,
     MorningRetracementTrackingStore,
     StoredMorningRetracementAssessment,
-)
-from tinvest_signal_engine.adapters.clickhouse_prospective_scientific_observations import (
-    ClickHouseProspectiveScientificStore,
 )
 from tinvest_signal_engine.domain.historical_hypothesis_replay import (
     HistoricalCandle,
@@ -49,6 +48,7 @@ from tinvest_signal_engine.domain.morning_retracement_signal import (
 
 if TYPE_CHECKING:
     from pathlib import Path
+
     from tinvest_signal_engine.config import InstrumentSubscriptionConfig
 
 

@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import argparse
-from datetime import date, datetime, timedelta, UTC
 import html
 import json
 import logging
 import os
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
@@ -39,6 +39,7 @@ def _load_dict(rc: Any, key: str) -> dict[str, Any]:
 def _fetch_today_signal_count() -> int:
     try:
         from psycopg import connect
+
         from tinvest_signal_engine.config import RuntimeSettings
 
         settings = RuntimeSettings.from_env(service_name="delivery_worker")

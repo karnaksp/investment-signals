@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
-from datetime import datetime
 import fcntl
 import json
-from math import isfinite
 import os
-from pathlib import Path
 import re
-from typing import Any
 from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from datetime import datetime
+from math import isfinite
+from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 from tinvest_signal_engine.application.hypothesis_portfolio_runner import (
@@ -27,7 +27,6 @@ from tinvest_signal_engine.domain.scientific_hypotheses import (
     ReplicationEvidence,
     ReplicationResult,
 )
-
 
 SNAPSHOT_SCHEMA_VERSION = 1
 PROGRESS_SCHEMA_VERSION = 1

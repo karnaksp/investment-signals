@@ -1,10 +1,9 @@
 """One asset's positions, with independent dates for each venue."""
 
 from dataclasses import dataclass
-from datetime import date, datetime, UTC
+from datetime import UTC, date, datetime
 
 from tinvest_signal_engine.domain.delivery_recovery import DeliveryFreshnessDecision
-
 
 ASSET_REPORT_VERSION = "commodity_asset_v1"
 

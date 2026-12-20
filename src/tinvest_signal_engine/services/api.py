@@ -7,25 +7,45 @@ import io
 import json
 import uuid
 from dataclasses import replace
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Annotated, Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated, Any
 
 import httpx
+import uvicorn
 from dateutil.parser import isoparse
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
-import uvicorn
 
-from tinvest_signal_engine.adapters.worker_health_file import read_worker_health_snapshot
+from tinvest_signal_engine.adapters.worker_health_file import (
+    read_worker_health_snapshot,
+)
 from tinvest_signal_engine.admin_http_guard import AdminApiRateLimiter, admin_client_ip
-from tinvest_signal_engine.clickhouse_context import fetch_instrument_insights, fetch_raw_events_window, fetch_source_health
-from tinvest_signal_engine.config import RuntimeSettings, load_detector_config, load_instrument_configs
+from tinvest_signal_engine.clickhouse_context import (
+    fetch_instrument_insights,
+    fetch_raw_events_window,
+    fetch_source_health,
+)
+from tinvest_signal_engine.config import (
+    RuntimeSettings,
+    load_detector_config,
+    load_instrument_configs,
+)
 from tinvest_signal_engine.delivery_policy import DeliveryPolicy
 from tinvest_signal_engine.domain.worker_health import WorkerState
-from tinvest_signal_engine.market_unary import RequestError as TinvestRequestError, fetch_market_values, fetch_tech_analysis, json_friendly, parse_indicator_interval, parse_indicator_type, parse_market_value_types_csv, parse_type_of_price, resolve_instrument_registry
 from tinvest_signal_engine.logging_utils import configure_logging
+from tinvest_signal_engine.market_unary import RequestError as TinvestRequestError
+from tinvest_signal_engine.market_unary import (
+    fetch_market_values,
+    fetch_tech_analysis,
+    json_friendly,
+    parse_indicator_interval,
+    parse_indicator_type,
+    parse_market_value_types_csv,
+    parse_type_of_price,
+    resolve_instrument_registry,
+)
 from tinvest_signal_engine.models import TriggerSignal
 from tinvest_signal_engine.runtime_info import runtime_fingerprint
 from tinvest_signal_engine.sinks import create_postgres_signal_store_with_retry
@@ -2389,7 +2409,9 @@ def create_app() -> FastAPI:
         """Market Regime, Global Quotes, Calendar, and bounded NewsHub clusters."""
         from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
         from tinvest_signal_engine.adapters.redis_llm_budget import RedisLlmBudgetStore
-        from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
+        from tinvest_signal_engine.adapters.redis_market_regime import (
+            RedisMarketRegimeStore,
+        )
         from tinvest_signal_engine.domain.news_intelligence import clean_news_headline
         from tinvest_signal_engine.domain.telegram_commands import rank_diverse_news
         from tinvest_signal_engine.services.market_pulse import build_redis_client
@@ -2423,6 +2445,7 @@ def create_app() -> FastAPI:
     def admin_shadow_lab() -> dict[str, Any]:
         """Latest Shadow Lab evaluation summary for Russian-market candidate detectors."""
         import json as _json
+
         from tinvest_signal_engine.services.market_pulse import build_redis_client
 
         rc = build_redis_client()
@@ -2443,14 +2466,30 @@ def create_app() -> FastAPI:
     def admin_pulse() -> dict[str, Any]:
         """Unified live system pulse snapshot from Redis (0 LLM tokens, 0 DB load)."""
         import json as _json
-        from tinvest_signal_engine.adapters.news_hub import KEY_CLUSTERS_ZSET, RedisNewsHubStore
+
+        from tinvest_signal_engine.adapters.news_hub import (
+            KEY_CLUSTERS_ZSET,
+            RedisNewsHubStore,
+        )
         from tinvest_signal_engine.adapters.redis_llm_budget import RedisLlmBudgetStore
-        from tinvest_signal_engine.adapters.redis_market_games import RedisMarketGamesStore
-        from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
-        from tinvest_signal_engine.adapters.redis_paper_trading import RedisPaperTradingStore
-        from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
-        from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
-        from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
+        from tinvest_signal_engine.adapters.redis_market_games import (
+            RedisMarketGamesStore,
+        )
+        from tinvest_signal_engine.adapters.redis_market_regime import (
+            RedisMarketRegimeStore,
+        )
+        from tinvest_signal_engine.adapters.redis_paper_trading import (
+            RedisPaperTradingStore,
+        )
+        from tinvest_signal_engine.adapters.redis_price_alerts import (
+            RedisPriceAlertStore,
+        )
+        from tinvest_signal_engine.adapters.redis_trade_journal import (
+            RedisTradeJournalStore,
+        )
+        from tinvest_signal_engine.adapters.redis_trader_profile import (
+            RedisTraderProfileStore,
+        )
         from tinvest_signal_engine.services.market_pulse import build_redis_client
 
         rc = build_redis_client()
@@ -2470,7 +2509,9 @@ def create_app() -> FastAPI:
 
         moex_prices = _load_dict("market:moex:prices")
         moex_levels = _load_dict("market:moex:levels")
-        from tinvest_signal_engine.adapters.redis_trader_notes import RedisTraderNotesStore
+        from tinvest_signal_engine.adapters.redis_trader_notes import (
+            RedisTraderNotesStore,
+        )
         from tinvest_signal_engine.domain.chart_models import build_breadth_summary_data
         from tinvest_signal_engine.domain.volatility_scanner import scan_moex_volatility
 

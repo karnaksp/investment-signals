@@ -2,31 +2,30 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, UTC
-from decimal import Decimal
 import json
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from typing import TYPE_CHECKING
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
+from tinvest_signal_engine.adapters.clickhouse_scientific_candles import (
+    ClickHouseScientificCandleStore,
+)
 from tinvest_signal_engine.adapters.http_url_safety import (
     build_http_request,
     open_http_url,
 )
-
-from tinvest_signal_engine.adapters.clickhouse_scientific_candles import (
-    ClickHouseScientificCandleStore,
-)
 from tinvest_signal_engine.domain.historical_candle_import import (
     PersistedCandleSnapshot,
 )
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from tinvest_signal_engine.domain.scientific_candles import ScientificCandle
     from tinvest_signal_engine.application.historical_candle_import import (
         HistoricalDestinationPartition,
     )
+    from tinvest_signal_engine.domain.scientific_candles import ScientificCandle
 
 
 SELECT_PARTITIONS_SQL = """

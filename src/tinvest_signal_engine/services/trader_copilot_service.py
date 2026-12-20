@@ -3,21 +3,26 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, UTC
+import contextlib
 import html
 import logging
 import os
-from pathlib import Path
 import signal
 import sys
 import time
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
 
 from tinvest_signal_engine.adapters.gemini_trader import GeminiTraderCopilotAdapter
-from tinvest_signal_engine.adapters.internet_news_search import GoogleNewsRssSearchAdapter
-from tinvest_signal_engine.adapters.market_data_provider import CompositeMarketDataProvider
+from tinvest_signal_engine.adapters.internet_news_search import (
+    GoogleNewsRssSearchAdapter,
+)
+from tinvest_signal_engine.adapters.market_data_provider import (
+    CompositeMarketDataProvider,
+)
 from tinvest_signal_engine.application.trader_copilot import TraderCopilotUseCase
 from tinvest_signal_engine.config import load_secret
 from tinvest_signal_engine.domain.trader_copilot import (
@@ -25,7 +30,6 @@ from tinvest_signal_engine.domain.trader_copilot import (
     TraderDeskQuery,
     format_trader_response_html,
 )
-import contextlib
 
 logger = logging.getLogger(__name__)
 
@@ -174,10 +178,19 @@ def build_copilot_use_case(*, api_key: str | None = None) -> TraderCopilotUseCas
 
 def _render_zero_token_command(command: str, full_text: str = "") -> str:
     """Serve instant Russian HTML market/health/profile snapshots from Redis with 0 LLM tokens."""
-    from tinvest_signal_engine.adapters.news_hub import KEY_CLUSTERS_ZSET, RedisNewsHubStore
+    import json
+
+    from tinvest_signal_engine.adapters.news_hub import (
+        KEY_CLUSTERS_ZSET,
+        RedisNewsHubStore,
+    )
     from tinvest_signal_engine.adapters.redis_llm_budget import RedisLlmBudgetStore
-    from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
-    from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
+    from tinvest_signal_engine.adapters.redis_market_regime import (
+        RedisMarketRegimeStore,
+    )
+    from tinvest_signal_engine.adapters.redis_trader_profile import (
+        RedisTraderProfileStore,
+    )
     from tinvest_signal_engine.domain.key_levels import (
         format_key_levels_html,
         format_metals_parity_html,
@@ -196,7 +209,6 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
         apply_watch_command,
     )
     from tinvest_signal_engine.services.market_pulse import build_redis_client
-    import json
 
     rc = build_redis_client()
     if rc is None:
@@ -238,25 +250,35 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
         from tinvest_signal_engine.domain.chart_models import format_movers_command_html
         return format_movers_command_html(moex_prices)
     if command == "/glossary":
-        from tinvest_signal_engine.domain.telegram_commands import format_glossary_command_html
+        from tinvest_signal_engine.domain.telegram_commands import (
+            format_glossary_command_html,
+        )
         return format_glossary_command_html(args)
     if command == "/news":
-        from tinvest_signal_engine.domain.telegram_commands import format_news_command_html
+        from tinvest_signal_engine.domain.telegram_commands import (
+            format_news_command_html,
+        )
         clusters = RedisNewsHubStore(rc).recent_clusters(limit=60, min_impact=0)
         return format_news_command_html(clusters, ticker_filter=args.split()[0] if args else "")
     if command == "/levels":
         return format_key_levels_html(moex_levels, priority_tickers=profile.watchlist)
     if command == "/watch":
         if not args and profile.watchlist:
-            from tinvest_signal_engine.domain.trader_profile import format_watchlist_live_html
+            from tinvest_signal_engine.domain.trader_profile import (
+                format_watchlist_live_html,
+            )
             return format_watchlist_live_html(profile, moex_prices, moex_levels)
         updated, msg = apply_watch_command(profile, args)
         if updated != profile:
             profile_store.save(updated)
         return msg
     if command == "/stats":
-        from tinvest_signal_engine.domain.signal_stats_view import format_signal_stats_html
-        from tinvest_signal_engine.services.visual_card_service import fetch_signal_type_stats
+        from tinvest_signal_engine.domain.signal_stats_view import (
+            format_signal_stats_html,
+        )
+        from tinvest_signal_engine.services.visual_card_service import (
+            fetch_signal_type_stats,
+        )
 
         st_days = 7
         if args:
@@ -289,8 +311,13 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
                         None,
                     )
                 if old_pos is not None:
-                    from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
-                    from tinvest_signal_engine.domain.trade_journal import build_closed_trade, detect_anti_tilt_warning
+                    from tinvest_signal_engine.adapters.redis_trade_journal import (
+                        RedisTradeJournalStore,
+                    )
+                    from tinvest_signal_engine.domain.trade_journal import (
+                        build_closed_trade,
+                        detect_anti_tilt_warning,
+                    )
 
                     exit_px = None
                     if len(toks) >= 3:
@@ -327,7 +354,9 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
 
         return format_divergence_radar_html(scan_market_divergences(quotes, moex_prices))
     if command == "/digest":
-        from tinvest_signal_engine.services.visual_card_service import build_personal_digest_html
+        from tinvest_signal_engine.services.visual_card_service import (
+            build_personal_digest_html,
+        )
 
         return build_personal_digest_html()
     if command == "/session":
@@ -411,7 +440,9 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
             return f"⚠️ {exc}\n\n{format_bond_usage_html()}"
         return format_bond_yield_html(res_bond)
     if command == "/exp":
-        from tinvest_signal_engine.domain.futures_expiration import format_futures_expiration_html
+        from tinvest_signal_engine.domain.futures_expiration import (
+            format_futures_expiration_html,
+        )
 
         return format_futures_expiration_html()
     if command == "/rr":
@@ -445,7 +476,9 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
             return f"⚠️ {exc}\n\n{format_rr_usage_html()}"
         return format_rr_html(res_rr)
     if command == "/kelly":
-        from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+        from tinvest_signal_engine.adapters.redis_trade_journal import (
+            RedisTradeJournalStore,
+        )
         from tinvest_signal_engine.domain.kelly_calculator import (
             compute_kelly,
             format_kelly_html,
@@ -651,9 +684,15 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
             return err
         return format_position_size_html(plan)
     if command == "/portfolio":
-        from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
-        from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
-        from tinvest_signal_engine.domain.portfolio_radar import format_portfolio_radar_html
+        from tinvest_signal_engine.adapters.redis_price_alerts import (
+            RedisPriceAlertStore,
+        )
+        from tinvest_signal_engine.adapters.redis_trade_journal import (
+            RedisTradeJournalStore,
+        )
+        from tinvest_signal_engine.domain.portfolio_radar import (
+            format_portfolio_radar_html,
+        )
 
         return format_portfolio_radar_html(
             profile=profile,
@@ -662,7 +701,9 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
             moex_prices=moex_prices,
         )
     if command == "/journal":
-        from tinvest_signal_engine.adapters.redis_trade_journal import RedisTradeJournalStore
+        from tinvest_signal_engine.adapters.redis_trade_journal import (
+            RedisTradeJournalStore,
+        )
         from tinvest_signal_engine.domain.trade_journal import format_journal_html
 
         days = 30
@@ -700,9 +741,16 @@ def _append_desk_live_context(base_text: str | None) -> str | None:
     """Append live MOEX regime and trader portfolio context from Redis (0 DB queries)."""
     try:
         import json as _json
-        from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
-        from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
-        from tinvest_signal_engine.domain.trader_profile import format_portfolio_context_for_copilot
+
+        from tinvest_signal_engine.adapters.redis_market_regime import (
+            RedisMarketRegimeStore,
+        )
+        from tinvest_signal_engine.adapters.redis_trader_profile import (
+            RedisTraderProfileStore,
+        )
+        from tinvest_signal_engine.domain.trader_profile import (
+            format_portfolio_context_for_copilot,
+        )
         from tinvest_signal_engine.services.market_pulse import build_redis_client
 
         _rc = build_redis_client()
@@ -739,7 +787,9 @@ def _handle_callback_query(
     send_command_reply: Any,
 ) -> None:
     """Handle Telegram inline button callbacks cleanly without blocking or throwing."""
-    from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
+    from tinvest_signal_engine.adapters.redis_trader_profile import (
+        RedisTraderProfileStore,
+    )
     from tinvest_signal_engine.domain.telegram_callbacks import (
         build_compass_nav_keyboard,
         build_main_menu_keyboard,
@@ -777,9 +827,15 @@ def _handle_callback_query(
                 )
             return
         if target == "signals":
-            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-            from tinvest_signal_engine.domain.recent_signals_view import format_recent_signals_html
-            from tinvest_signal_engine.domain.telegram_callbacks import build_signals_quick_keyboard
+            from tinvest_signal_engine.adapters.telegram_command_replies import (
+                send_photo_bytes,
+            )
+            from tinvest_signal_engine.domain.recent_signals_view import (
+                format_recent_signals_html,
+            )
+            from tinvest_signal_engine.domain.telegram_callbacks import (
+                build_signals_quick_keyboard,
+            )
             from tinvest_signal_engine.services.visual_card_service import (
                 build_recent_signals_card,
                 fetch_recent_delivered_signals,
@@ -803,11 +859,19 @@ def _handle_callback_query(
                 )
             return
         if target == "alert":
-            from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
-            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+            from tinvest_signal_engine.adapters.redis_price_alerts import (
+                RedisPriceAlertStore,
+            )
+            from tinvest_signal_engine.adapters.telegram_command_replies import (
+                send_photo_bytes,
+            )
             from tinvest_signal_engine.domain.price_alerts import format_alert_list_html
-            from tinvest_signal_engine.domain.telegram_callbacks import build_alert_list_keyboard
-            from tinvest_signal_engine.services.visual_card_service import build_alerts_board_card
+            from tinvest_signal_engine.domain.telegram_callbacks import (
+                build_alert_list_keyboard,
+            )
+            from tinvest_signal_engine.services.visual_card_service import (
+                build_alerts_board_card,
+            )
 
             answer_callback_query(client, token, cb_id)
             al_card = build_alerts_board_card()
@@ -828,10 +892,18 @@ def _handle_callback_query(
             return
         if target == "news":
             from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
-            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-            from tinvest_signal_engine.domain.telegram_callbacks import build_news_tickers_keyboard
-            from tinvest_signal_engine.domain.telegram_commands import format_news_command_html
-            from tinvest_signal_engine.services.visual_card_service import build_news_board_card
+            from tinvest_signal_engine.adapters.telegram_command_replies import (
+                send_photo_bytes,
+            )
+            from tinvest_signal_engine.domain.telegram_callbacks import (
+                build_news_tickers_keyboard,
+            )
+            from tinvest_signal_engine.domain.telegram_commands import (
+                format_news_command_html,
+            )
+            from tinvest_signal_engine.services.visual_card_service import (
+                build_news_board_card,
+            )
 
             answer_callback_query(client, token, cb_id)
             n_card = build_news_board_card()
@@ -866,8 +938,12 @@ def _handle_callback_query(
                 )
             return
         if target in {"levels", "metals", "portfolio", "market", "rub", "calendar", "movers", "digest"}:
-            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-            from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+            from tinvest_signal_engine.adapters.telegram_command_replies import (
+                send_photo_bytes,
+            )
+            from tinvest_signal_engine.domain.telegram_callbacks import (
+                build_visual_cross_nav_keyboard,
+            )
             from tinvest_signal_engine.services.visual_card_service import (
                 build_calendar_card,
                 build_fx_contour_card,
@@ -916,8 +992,12 @@ def _handle_callback_query(
                 )
             return
         if target == "watch":
-            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-            from tinvest_signal_engine.services.visual_card_service import build_watchlist_board_card
+            from tinvest_signal_engine.adapters.telegram_command_replies import (
+                send_photo_bytes,
+            )
+            from tinvest_signal_engine.services.visual_card_service import (
+                build_watchlist_board_card,
+            )
 
             answer_callback_query(client, token, cb_id)
             w_card = build_watchlist_board_card()
@@ -935,8 +1015,12 @@ def _handle_callback_query(
                 )
             return
         if target == "journal":
-            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-            from tinvest_signal_engine.services.visual_card_service import build_trade_journal_card
+            from tinvest_signal_engine.adapters.telegram_command_replies import (
+                send_photo_bytes,
+            )
+            from tinvest_signal_engine.services.visual_card_service import (
+                build_trade_journal_card,
+            )
 
             answer_callback_query(client, token, cb_id)
             j_card = build_trade_journal_card(days=30)
@@ -955,11 +1039,20 @@ def _handle_callback_query(
             return
         if target == "note":
             import json as _json
-            from tinvest_signal_engine.adapters.redis_trader_notes import RedisTraderNotesStore
-            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-            from tinvest_signal_engine.domain.telegram_callbacks import build_notes_list_keyboard
+
+            from tinvest_signal_engine.adapters.redis_trader_notes import (
+                RedisTraderNotesStore,
+            )
+            from tinvest_signal_engine.adapters.telegram_command_replies import (
+                send_photo_bytes,
+            )
+            from tinvest_signal_engine.domain.telegram_callbacks import (
+                build_notes_list_keyboard,
+            )
             from tinvest_signal_engine.domain.trader_notes import format_notes_list_html
-            from tinvest_signal_engine.services.visual_card_service import build_notes_board_card
+            from tinvest_signal_engine.services.visual_card_service import (
+                build_notes_board_card,
+            )
 
             answer_callback_query(client, token, cb_id)
             n_card = build_notes_board_card()
@@ -981,7 +1074,9 @@ def _handle_callback_query(
                 )
             return
         if target == "stress":
-            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+            from tinvest_signal_engine.adapters.telegram_command_replies import (
+                send_photo_bytes,
+            )
             from tinvest_signal_engine.services.visual_card_service import (
                 build_portfolio_stress_card,
                 build_portfolio_stress_html,
@@ -1004,7 +1099,9 @@ def _handle_callback_query(
                 )
             return
         if target == "curve":
-            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+            from tinvest_signal_engine.adapters.telegram_command_replies import (
+                send_photo_bytes,
+            )
             from tinvest_signal_engine.services.visual_card_service import (
                 build_futures_curves_overview_card,
                 build_futures_curves_overview_with_kb,
@@ -1027,7 +1124,9 @@ def _handle_callback_query(
                 )
             return
         if target in {"heatmap", "pulse", "mood", "sectors", "leaders", "breadth", "corr", "recap", "week", "parity", "fx", "basis", "pairs", "vol", "shadow", "health", "events", "topspreads", "hours", "weekdays", "types", "divergence", "breakouts", "toptickers", "exp", "session", "stats"}:
-            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+            from tinvest_signal_engine.adapters.telegram_command_replies import (
+                send_photo_bytes,
+            )
             from tinvest_signal_engine.services.visual_card_service import (
                 build_basis_card,
                 build_breadth_card,
@@ -1119,10 +1218,19 @@ def _handle_callback_query(
             return
         if target == "paper":
             import json as _json
-            from tinvest_signal_engine.adapters.redis_paper_trading import RedisPaperTradingStore
-            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-            from tinvest_signal_engine.domain.paper_trading import format_paper_portfolio_html
-            from tinvest_signal_engine.services.visual_card_service import build_paper_portfolio_card
+
+            from tinvest_signal_engine.adapters.redis_paper_trading import (
+                RedisPaperTradingStore,
+            )
+            from tinvest_signal_engine.adapters.telegram_command_replies import (
+                send_photo_bytes,
+            )
+            from tinvest_signal_engine.domain.paper_trading import (
+                format_paper_portfolio_html,
+            )
+            from tinvest_signal_engine.services.visual_card_service import (
+                build_paper_portfolio_card,
+            )
 
             answer_callback_query(client, token, cb_id)
             uid = str(user.get("id") or user_name)
@@ -1151,6 +1259,7 @@ def _handle_callback_query(
     # 2. Quiz, Sector Drill-Down & Prediction Duel callbacks
     if action.kind == "sec":
         import json as _json
+
         from tinvest_signal_engine.domain.chart_models import format_sector_detail_html
 
         answer_callback_query(client, token, cb_id)
@@ -1176,8 +1285,12 @@ def _handle_callback_query(
         return
 
     if action.kind == "spd" and action.action == "tf" and ":" in action.arg2:
-        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-        from tinvest_signal_engine.services.visual_card_service import build_spread_chart_card
+        from tinvest_signal_engine.adapters.telegram_command_replies import (
+            send_photo_bytes,
+        )
+        from tinvest_signal_engine.services.visual_card_service import (
+            build_spread_chart_card,
+        )
 
         tf_code = action.arg1
         ta, tb = action.arg2.split(":", 1)
@@ -1192,8 +1305,12 @@ def _handle_callback_query(
         return
 
     if action.kind == "cmp" and action.action == "tf" and ":" in action.arg2:
-        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-        from tinvest_signal_engine.services.visual_card_service import build_compare_chart_card
+        from tinvest_signal_engine.adapters.telegram_command_replies import (
+            send_photo_bytes,
+        )
+        from tinvest_signal_engine.services.visual_card_service import (
+            build_compare_chart_card,
+        )
 
         tf_code = action.arg1
         ta, tb = action.arg2.split(":", 1)
@@ -1208,8 +1325,12 @@ def _handle_callback_query(
         return
 
     if action.kind == "note" and action.action == "del":
-        from tinvest_signal_engine.adapters.redis_trader_notes import RedisTraderNotesStore
-        from tinvest_signal_engine.domain.telegram_callbacks import build_notes_list_keyboard
+        from tinvest_signal_engine.adapters.redis_trader_notes import (
+            RedisTraderNotesStore,
+        )
+        from tinvest_signal_engine.domain.telegram_callbacks import (
+            build_notes_list_keyboard,
+        )
         from tinvest_signal_engine.domain.trader_notes import format_notes_list_html
 
         rc = build_redis_client()
@@ -1236,9 +1357,13 @@ def _handle_callback_query(
         return
 
     if action.kind == "alert" and action.action == "del":
-        from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
+        from tinvest_signal_engine.adapters.redis_price_alerts import (
+            RedisPriceAlertStore,
+        )
         from tinvest_signal_engine.domain.price_alerts import format_alert_list_html
-        from tinvest_signal_engine.domain.telegram_callbacks import build_alert_list_keyboard
+        from tinvest_signal_engine.domain.telegram_callbacks import (
+            build_alert_list_keyboard,
+        )
 
         rc = build_redis_client()
         if rc is None:
@@ -1264,7 +1389,9 @@ def _handle_callback_query(
         return
 
     if action.kind == "quiz":
-        from tinvest_signal_engine.adapters.redis_market_games import RedisMarketGamesStore
+        from tinvest_signal_engine.adapters.redis_market_games import (
+            RedisMarketGamesStore,
+        )
         from tinvest_signal_engine.domain.market_games import (
             build_quiz_message,
             get_quiz_question,
@@ -1330,7 +1457,9 @@ def _handle_callback_query(
             return
 
     if action.kind == "bet" and action.action == "vote":
-        from tinvest_signal_engine.adapters.redis_market_games import RedisMarketGamesStore
+        from tinvest_signal_engine.adapters.redis_market_games import (
+            RedisMarketGamesStore,
+        )
         from tinvest_signal_engine.domain.market_games import format_bet_round_message
 
         rc = build_redis_client()
@@ -1354,8 +1483,12 @@ def _handle_callback_query(
 
     # Curve root-switcher buttons
     if action.kind == "crv" and action.arg1:
-        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-        from tinvest_signal_engine.services.visual_card_service import build_futures_curve_card
+        from tinvest_signal_engine.adapters.telegram_command_replies import (
+            send_photo_bytes,
+        )
+        from tinvest_signal_engine.services.visual_card_service import (
+            build_futures_curve_card,
+        )
 
         answer_callback_query(client, token, cb_id, text=f"Строю кривую {action.arg1}…")
         cv_card = build_futures_curve_card(action.arg1)
@@ -1369,7 +1502,9 @@ def _handle_callback_query(
 
     # Stats window (7 / 14 / 30d) switcher buttons
     if action.kind == "win" and action.action in {"hr", "wd", "tp", "tt", "st"} and action.arg1 in {"7", "14", "30"}:
-        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+        from tinvest_signal_engine.adapters.telegram_command_replies import (
+            send_photo_bytes,
+        )
         from tinvest_signal_engine.services.visual_card_service import (
             build_hourly_stats_card,
             build_signal_stats_card,
@@ -1401,10 +1536,18 @@ def _handle_callback_query(
     # News 1-tap ticker filter buttons
     if action.kind == "news" and action.action in {"all", "ticker"}:
         from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
-        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-        from tinvest_signal_engine.domain.telegram_callbacks import build_news_tickers_keyboard
-        from tinvest_signal_engine.domain.telegram_commands import format_news_command_html
-        from tinvest_signal_engine.services.visual_card_service import build_news_board_card
+        from tinvest_signal_engine.adapters.telegram_command_replies import (
+            send_photo_bytes,
+        )
+        from tinvest_signal_engine.domain.telegram_callbacks import (
+            build_news_tickers_keyboard,
+        )
+        from tinvest_signal_engine.domain.telegram_commands import (
+            format_news_command_html,
+        )
+        from tinvest_signal_engine.services.visual_card_service import (
+            build_news_board_card,
+        )
 
         t_filter = action.arg1 if action.action == "ticker" else ""
         answer_callback_query(client, token, cb_id, text=f"Новости {t_filter}…" if t_filter else "Все новости…")
@@ -1444,7 +1587,9 @@ def _handle_callback_query(
     if action.kind == "sig":
         ticker = action.arg1 if action.action != "paper" else action.arg2
         if action.action == "pivot" and ticker:
-            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+            from tinvest_signal_engine.adapters.telegram_command_replies import (
+                send_photo_bytes,
+            )
             from tinvest_signal_engine.services.visual_card_service import (
                 build_pivot_levels_card,
                 build_pivot_levels_html,
@@ -1474,7 +1619,9 @@ def _handle_callback_query(
                 )
             return
         if action.action == "atr" and ticker:
-            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+            from tinvest_signal_engine.adapters.telegram_command_replies import (
+                send_photo_bytes,
+            )
             from tinvest_signal_engine.services.visual_card_service import (
                 build_atr_stop_plan_card,
                 build_atr_stop_plan_html,
@@ -1505,7 +1652,10 @@ def _handle_callback_query(
             return
         if action.action == "paper" and ticker:
             import json as _json
-            from tinvest_signal_engine.adapters.redis_paper_trading import RedisPaperTradingStore
+
+            from tinvest_signal_engine.adapters.redis_paper_trading import (
+                RedisPaperTradingStore,
+            )
             from tinvest_signal_engine.domain.paper_trading import open_paper_position
 
             rc = build_redis_client()
@@ -1525,8 +1675,12 @@ def _handle_callback_query(
             answer_callback_query(client, token, cb_id, text=_re.sub(r"<[^>]+>", "", toast)[:190], show_alert=False)
             return
         if action.action == "tf" and action.arg2:
-            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-            from tinvest_signal_engine.services.visual_card_service import build_ticker_chart_card
+            from tinvest_signal_engine.adapters.telegram_command_replies import (
+                send_photo_bytes,
+            )
+            from tinvest_signal_engine.services.visual_card_service import (
+                build_ticker_chart_card,
+            )
 
             tf_code = action.arg1
             tf_ticker = action.arg2
@@ -1540,8 +1694,12 @@ def _handle_callback_query(
                 )
             return
         if action.action == "chart" and ticker:
-            from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-            from tinvest_signal_engine.services.visual_card_service import build_ticker_chart_card
+            from tinvest_signal_engine.adapters.telegram_command_replies import (
+                send_photo_bytes,
+            )
+            from tinvest_signal_engine.services.visual_card_service import (
+                build_ticker_chart_card,
+            )
 
             answer_callback_query(client, token, cb_id, text=f"Строю график {ticker}…")
             card = build_ticker_chart_card(ticker)
@@ -1554,10 +1712,13 @@ def _handle_callback_query(
             return
         if action.action == "watch" and ticker:
             from dataclasses import replace as _replace
+
             from tinvest_signal_engine.domain.futures_expiration import (
                 tickers_refer_to_same_instrument,
             )
-            from tinvest_signal_engine.domain.trader_profile import _EQUITY_RENAME_ALIASES
+            from tinvest_signal_engine.domain.trader_profile import (
+                _EQUITY_RENAME_ALIASES,
+            )
 
             rc = build_redis_client()
             if rc is None:
@@ -1638,13 +1799,14 @@ def run_telegram_listener(
         edit_message_text,
         send_command_reply,
     )
+    from tinvest_signal_engine.adapters.telegram_command_routing import (
+        accepts_command_topic,
+        command_text_for_bot,
+    )
     from tinvest_signal_engine.domain.telegram_callbacks import (
         build_compass_nav_keyboard,
         build_main_menu_keyboard,
         build_secondary_menu_keyboard,
-    )
-    from tinvest_signal_engine.adapters.telegram_command_routing import (
-        accepts_command_topic, command_text_for_bot,
     )
 
     command_chat_id = load_secret("TELEGRAM_CHAT_ID", service_name="delivery_worker")
@@ -1689,8 +1851,12 @@ def run_telegram_listener(
                 logger.info("Connected as bot @%s", bot_username)
         except Exception as ex:
             logger.warning("Could not fetch getMe: %s", ex)
-        from tinvest_signal_engine.adapters.telegram_command_replies import sync_bot_commands
-        from tinvest_signal_engine.domain.telegram_commands import build_bot_menu_commands_payload
+        from tinvest_signal_engine.adapters.telegram_command_replies import (
+            sync_bot_commands,
+        )
+        from tinvest_signal_engine.domain.telegram_commands import (
+            build_bot_menu_commands_payload,
+        )
 
         menu_commands = build_bot_menu_commands_payload()
         if sync_bot_commands(http_client, token, menu_commands, chat_id=command_chat_id):
@@ -1803,7 +1969,9 @@ def run_telegram_listener(
 
                     # Instant zero-token Telegram commands (bypass Gemini completely!)
                     if zero_token_cmd in {"/chart", "/compare", "/spread", "/topspreads", "/types", "/hours", "/weekdays", "/corr", "/heatmap", "/sectors", "/leaders", "/breadth", "/parity", "/fx", "/basis", "/pairs", "/vol", "/shadow", "/health", "/events", "/pulse", "/mood", "/whatif", "/week", "/recap", "/divergence", "/breakouts", "/toptickers", "/exp", "/session", "/stats", "/cbr", "/rr", "/bond", "/tax", "/compound", "/div", "/margin", "/kelly", "/riskcalc", "/fee", "/pnl", "/avg"}:
-                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+                        from tinvest_signal_engine.adapters.telegram_command_replies import (
+                            send_photo_bytes,
+                        )
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_avg_entry_card,
                             build_basis_card,
@@ -1872,7 +2040,9 @@ def run_telegram_listener(
                                     st_days = 7
                             card = build_signal_stats_card(days=st_days)
                         elif zero_token_cmd == "/cbr":
-                            from tinvest_signal_engine.domain.cbr_benchmark import format_cbr_usage_html
+                            from tinvest_signal_engine.domain.cbr_benchmark import (
+                                format_cbr_usage_html,
+                            )
 
                             c_toks = text.split()[1:]
                             try:
@@ -1893,7 +2063,9 @@ def run_telegram_listener(
                                 )
                                 continue
                         elif zero_token_cmd == "/rr":
-                            from tinvest_signal_engine.domain.rr_calculator import format_rr_usage_html
+                            from tinvest_signal_engine.domain.rr_calculator import (
+                                format_rr_usage_html,
+                            )
 
                             rr_toks = text.split()[1:]
                             if len(rr_toks) < 3:
@@ -1927,7 +2099,9 @@ def run_telegram_listener(
                                 )
                                 continue
                         elif zero_token_cmd == "/bond":
-                            from tinvest_signal_engine.domain.bond_calculator import format_bond_usage_html
+                            from tinvest_signal_engine.domain.bond_calculator import (
+                                format_bond_usage_html,
+                            )
 
                             b_toks = text.split()[1:]
                             if len(b_toks) < 3:
@@ -1964,7 +2138,9 @@ def run_telegram_listener(
                                 )
                                 continue
                         elif zero_token_cmd == "/tax":
-                            from tinvest_signal_engine.domain.ru_tax_calculator import format_ru_tax_usage_html
+                            from tinvest_signal_engine.domain.ru_tax_calculator import (
+                                format_ru_tax_usage_html,
+                            )
 
                             tx_toks = text.split()[1:]
                             if not tx_toks:
@@ -2057,7 +2233,9 @@ def run_telegram_listener(
                                 )
                                 continue
                         elif zero_token_cmd == "/div":
-                            from tinvest_signal_engine.domain.dividend_calculator import format_div_usage_html
+                            from tinvest_signal_engine.domain.dividend_calculator import (
+                                format_div_usage_html,
+                            )
 
                             dv_toks = text.split()[1:]
                             if len(dv_toks) < 2:
@@ -2131,7 +2309,9 @@ def run_telegram_listener(
                                 )
                                 continue
                         elif zero_token_cmd == "/kelly":
-                            from tinvest_signal_engine.domain.kelly_calculator import format_kelly_usage_html
+                            from tinvest_signal_engine.domain.kelly_calculator import (
+                                format_kelly_usage_html,
+                            )
 
                             kl_toks = text.split()[1:]
                             if len(kl_toks) >= 3:
@@ -2158,7 +2338,9 @@ def run_telegram_listener(
                                 )
                                 continue
                         elif zero_token_cmd == "/riskcalc":
-                            from tinvest_signal_engine.domain.risk_calculator import format_riskcalc_usage_html
+                            from tinvest_signal_engine.domain.risk_calculator import (
+                                format_riskcalc_usage_html,
+                            )
 
                             rc_toks = text.split()[1:]
                             if len(rc_toks) < 2:
@@ -2191,7 +2373,9 @@ def run_telegram_listener(
                                 )
                                 continue
                         elif zero_token_cmd == "/fee":
-                            from tinvest_signal_engine.domain.moex_fee_calculator import format_fee_usage_html
+                            from tinvest_signal_engine.domain.moex_fee_calculator import (
+                                format_fee_usage_html,
+                            )
 
                             f_toks = text.split()[1:]
                             if len(f_toks) < 2:
@@ -2225,7 +2409,9 @@ def run_telegram_listener(
                                 )
                                 continue
                         elif zero_token_cmd == "/pnl":
-                            from tinvest_signal_engine.domain.trade_math import format_pnl_usage_html
+                            from tinvest_signal_engine.domain.trade_math import (
+                                format_pnl_usage_html,
+                            )
 
                             pn_toks = text.split()[1:]
                             if len(pn_toks) < 3:
@@ -2263,7 +2449,9 @@ def run_telegram_listener(
                                 )
                                 continue
                         elif zero_token_cmd == "/avg":
-                            from tinvest_signal_engine.domain.trade_math import format_avg_usage_html
+                            from tinvest_signal_engine.domain.trade_math import (
+                                format_avg_usage_html,
+                            )
 
                             av_toks = text.split()[1:]
                             if len(av_toks) < 4 or len(av_toks) % 2 != 0:
@@ -2454,7 +2642,9 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/stress":
-                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+                        from tinvest_signal_engine.adapters.telegram_command_replies import (
+                            send_photo_bytes,
+                        )
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_portfolio_stress_card,
                             build_portfolio_stress_html,
@@ -2486,8 +2676,12 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/check":
-                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-                        from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
+                        from tinvest_signal_engine.adapters.telegram_command_replies import (
+                            send_photo_bytes,
+                        )
+                        from tinvest_signal_engine.domain.telegram_callbacks import (
+                            build_signal_action_keyboard,
+                        )
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_pretrade_checklist_card,
                             build_pretrade_checklist_html,
@@ -2526,9 +2720,15 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/atr":
-                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-                        from tinvest_signal_engine.domain.atr_stops import format_atr_usage_html
-                        from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
+                        from tinvest_signal_engine.adapters.telegram_command_replies import (
+                            send_photo_bytes,
+                        )
+                        from tinvest_signal_engine.domain.atr_stops import (
+                            format_atr_usage_html,
+                        )
+                        from tinvest_signal_engine.domain.telegram_callbacks import (
+                            build_signal_action_keyboard,
+                        )
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_atr_stop_plan_card,
                             build_atr_stop_plan_html,
@@ -2569,9 +2769,15 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/pivot":
-                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-                        from tinvest_signal_engine.domain.pivot_levels import format_pivot_usage_html
-                        from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
+                        from tinvest_signal_engine.adapters.telegram_command_replies import (
+                            send_photo_bytes,
+                        )
+                        from tinvest_signal_engine.domain.pivot_levels import (
+                            format_pivot_usage_html,
+                        )
+                        from tinvest_signal_engine.domain.telegram_callbacks import (
+                            build_signal_action_keyboard,
+                        )
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_pivot_levels_card,
                             build_pivot_levels_html,
@@ -2606,8 +2812,12 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/snap":
-                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-                        from tinvest_signal_engine.domain.telegram_callbacks import build_signal_action_keyboard
+                        from tinvest_signal_engine.adapters.telegram_command_replies import (
+                            send_photo_bytes,
+                        )
+                        from tinvest_signal_engine.domain.telegram_callbacks import (
+                            build_signal_action_keyboard,
+                        )
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_ticker_snapshot_card,
                             build_ticker_snapshot_html,
@@ -2645,7 +2855,9 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/curve":
-                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+                        from tinvest_signal_engine.adapters.telegram_command_replies import (
+                            send_photo_bytes,
+                        )
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_futures_curve_card,
                             build_futures_curves_overview_card,
@@ -2710,12 +2922,24 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/news":
-                        from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
-                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-                        from tinvest_signal_engine.domain.telegram_callbacks import build_news_tickers_keyboard
-                        from tinvest_signal_engine.domain.telegram_commands import format_news_command_html
-                        from tinvest_signal_engine.services.market_pulse import build_redis_client as _brc
-                        from tinvest_signal_engine.services.visual_card_service import build_news_board_card
+                        from tinvest_signal_engine.adapters.news_hub import (
+                            RedisNewsHubStore,
+                        )
+                        from tinvest_signal_engine.adapters.telegram_command_replies import (
+                            send_photo_bytes,
+                        )
+                        from tinvest_signal_engine.domain.telegram_callbacks import (
+                            build_news_tickers_keyboard,
+                        )
+                        from tinvest_signal_engine.domain.telegram_commands import (
+                            format_news_command_html,
+                        )
+                        from tinvest_signal_engine.services.market_pulse import (
+                            build_redis_client as _brc,
+                        )
+                        from tinvest_signal_engine.services.visual_card_service import (
+                            build_news_board_card,
+                        )
 
                         _n_toks = text.split()[1:]
                         _n_filter = _n_toks[0].strip().upper() if _n_toks else ""
@@ -2745,9 +2969,15 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/signals":
-                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-                        from tinvest_signal_engine.domain.recent_signals_view import format_recent_signals_html
-                        from tinvest_signal_engine.domain.telegram_callbacks import build_signals_quick_keyboard
+                        from tinvest_signal_engine.adapters.telegram_command_replies import (
+                            send_photo_bytes,
+                        )
+                        from tinvest_signal_engine.domain.recent_signals_view import (
+                            format_recent_signals_html,
+                        )
+                        from tinvest_signal_engine.domain.telegram_callbacks import (
+                            build_signals_quick_keyboard,
+                        )
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_recent_signals_card,
                             fetch_recent_delivered_signals,
@@ -2790,8 +3020,12 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/journal":
-                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-                        from tinvest_signal_engine.services.visual_card_service import build_trade_journal_card
+                        from tinvest_signal_engine.adapters.telegram_command_replies import (
+                            send_photo_bytes,
+                        )
+                        from tinvest_signal_engine.services.visual_card_service import (
+                            build_trade_journal_card,
+                        )
 
                         j_tokens = text.split()[1:]
                         j_days = 30
@@ -2824,8 +3058,12 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd in {"/levels", "/metals", "/portfolio", "/market", "/rub", "/calendar", "/movers", "/digest"}:
-                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-                        from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
+                        from tinvest_signal_engine.adapters.telegram_command_replies import (
+                            send_photo_bytes,
+                        )
+                        from tinvest_signal_engine.domain.telegram_callbacks import (
+                            build_visual_cross_nav_keyboard,
+                        )
                         from tinvest_signal_engine.services.visual_card_service import (
                             build_calendar_card,
                             build_fx_contour_card,
@@ -2882,8 +3120,12 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/watch" and len(text.split()) == 1:
-                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-                        from tinvest_signal_engine.services.visual_card_service import build_watchlist_board_card
+                        from tinvest_signal_engine.adapters.telegram_command_replies import (
+                            send_photo_bytes,
+                        )
+                        from tinvest_signal_engine.services.visual_card_service import (
+                            build_watchlist_board_card,
+                        )
 
                         w_card = build_watchlist_board_card()
                         if w_card is not None:
@@ -2909,10 +3151,18 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/pos" and len(text.split()) == 1:
-                        from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
-                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-                        from tinvest_signal_engine.services.market_pulse import build_redis_client as _brc
-                        from tinvest_signal_engine.services.visual_card_service import build_portfolio_radar_card
+                        from tinvest_signal_engine.adapters.redis_trader_profile import (
+                            RedisTraderProfileStore,
+                        )
+                        from tinvest_signal_engine.adapters.telegram_command_replies import (
+                            send_photo_bytes,
+                        )
+                        from tinvest_signal_engine.services.market_pulse import (
+                            build_redis_client as _brc,
+                        )
+                        from tinvest_signal_engine.services.visual_card_service import (
+                            build_portfolio_radar_card,
+                        )
 
                         _pos_rc = _brc()
                         if _pos_rc is not None and RedisTraderProfileStore(_pos_rc).load().positions:
@@ -2927,11 +3177,22 @@ def run_telegram_listener(
 
                     if zero_token_cmd == "/paper":
                         import json as _json
-                        from tinvest_signal_engine.adapters.redis_paper_trading import RedisPaperTradingStore
-                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-                        from tinvest_signal_engine.domain.paper_trading import apply_paper_command
-                        from tinvest_signal_engine.services.market_pulse import build_redis_client as _brc
-                        from tinvest_signal_engine.services.visual_card_service import build_paper_portfolio_card
+
+                        from tinvest_signal_engine.adapters.redis_paper_trading import (
+                            RedisPaperTradingStore,
+                        )
+                        from tinvest_signal_engine.adapters.telegram_command_replies import (
+                            send_photo_bytes,
+                        )
+                        from tinvest_signal_engine.domain.paper_trading import (
+                            apply_paper_command,
+                        )
+                        from tinvest_signal_engine.services.market_pulse import (
+                            build_redis_client as _brc,
+                        )
+                        from tinvest_signal_engine.services.visual_card_service import (
+                            build_paper_portfolio_card,
+                        )
 
                         _pargs = text.split(maxsplit=1)[1].strip() if len(text.split(maxsplit=1)) > 1 else ""
                         _uid = str(user.get("id") or user_name)
@@ -2970,7 +3231,10 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/quiz":
-                        from tinvest_signal_engine.domain.market_games import build_quiz_message, pick_random_quiz_question
+                        from tinvest_signal_engine.domain.market_games import (
+                            build_quiz_message,
+                            pick_random_quiz_question,
+                        )
 
                         q_txt, q_kb = build_quiz_message(pick_random_quiz_question())
                         send_command_reply(
@@ -2989,9 +3253,17 @@ def run_telegram_listener(
 
                     if zero_token_cmd in {"/bet", "/predict"}:
                         import json as _json
-                        from tinvest_signal_engine.adapters.redis_market_games import RedisMarketGamesStore
-                        from tinvest_signal_engine.domain.market_games import create_prediction_round, format_bet_round_message
-                        from tinvest_signal_engine.services.market_pulse import build_redis_client as _brc
+
+                        from tinvest_signal_engine.adapters.redis_market_games import (
+                            RedisMarketGamesStore,
+                        )
+                        from tinvest_signal_engine.domain.market_games import (
+                            create_prediction_round,
+                            format_bet_round_message,
+                        )
+                        from tinvest_signal_engine.services.market_pulse import (
+                            build_redis_client as _brc,
+                        )
 
                         _rc = _brc()
                         if _rc is None:
@@ -3022,7 +3294,9 @@ def run_telegram_listener(
                                 reverse=True,
                             )
                             _bargs = _movers[0][0].split("_")[0] if _movers else "SBER"
-                        from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
+                        from tinvest_signal_engine.domain.futures_expiration import (
+                            lookup_moex_record,
+                        )
 
                         _hit = lookup_moex_record(_bargs, _prices)
                         _start_px = (
@@ -3065,10 +3339,18 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/rating":
-                        from tinvest_signal_engine.adapters.redis_market_games import RedisMarketGamesStore
-                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-                        from tinvest_signal_engine.services.market_pulse import build_redis_client as _brc
-                        from tinvest_signal_engine.services.visual_card_service import build_rating_leaderboard_card
+                        from tinvest_signal_engine.adapters.redis_market_games import (
+                            RedisMarketGamesStore,
+                        )
+                        from tinvest_signal_engine.adapters.telegram_command_replies import (
+                            send_photo_bytes,
+                        )
+                        from tinvest_signal_engine.services.market_pulse import (
+                            build_redis_client as _brc,
+                        )
+                        from tinvest_signal_engine.services.visual_card_service import (
+                            build_rating_leaderboard_card,
+                        )
 
                         rt_card = build_rating_leaderboard_card()
                         if rt_card is not None:
@@ -3108,12 +3390,24 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/note":
-                        from tinvest_signal_engine.adapters.redis_trader_notes import RedisTraderNotesStore
-                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-                        from tinvest_signal_engine.domain.telegram_callbacks import build_notes_list_keyboard
-                        from tinvest_signal_engine.domain.trader_notes import apply_note_command
-                        from tinvest_signal_engine.services.market_pulse import build_redis_client as _brc
-                        from tinvest_signal_engine.services.visual_card_service import build_notes_board_card
+                        from tinvest_signal_engine.adapters.redis_trader_notes import (
+                            RedisTraderNotesStore,
+                        )
+                        from tinvest_signal_engine.adapters.telegram_command_replies import (
+                            send_photo_bytes,
+                        )
+                        from tinvest_signal_engine.domain.telegram_callbacks import (
+                            build_notes_list_keyboard,
+                        )
+                        from tinvest_signal_engine.domain.trader_notes import (
+                            apply_note_command,
+                        )
+                        from tinvest_signal_engine.services.market_pulse import (
+                            build_redis_client as _brc,
+                        )
+                        from tinvest_signal_engine.services.visual_card_service import (
+                            build_notes_board_card,
+                        )
 
                         _nargs = text.split(maxsplit=1)[1].strip() if len(text.split(maxsplit=1)) > 1 else ""
                         if not _nargs:
@@ -3158,12 +3452,24 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/alert":
-                        from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
-                        from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
-                        from tinvest_signal_engine.domain.price_alerts import apply_alert_command
-                        from tinvest_signal_engine.domain.telegram_callbacks import build_alert_list_keyboard
-                        from tinvest_signal_engine.services.market_pulse import build_redis_client as _brc
-                        from tinvest_signal_engine.services.visual_card_service import build_alerts_board_card
+                        from tinvest_signal_engine.adapters.redis_price_alerts import (
+                            RedisPriceAlertStore,
+                        )
+                        from tinvest_signal_engine.adapters.telegram_command_replies import (
+                            send_photo_bytes,
+                        )
+                        from tinvest_signal_engine.domain.price_alerts import (
+                            apply_alert_command,
+                        )
+                        from tinvest_signal_engine.domain.telegram_callbacks import (
+                            build_alert_list_keyboard,
+                        )
+                        from tinvest_signal_engine.services.market_pulse import (
+                            build_redis_client as _brc,
+                        )
+                        from tinvest_signal_engine.services.visual_card_service import (
+                            build_alerts_board_card,
+                        )
 
                         _args = text.split(maxsplit=1)[1].strip() if len(text.split(maxsplit=1)) > 1 else ""
                         if not _args:

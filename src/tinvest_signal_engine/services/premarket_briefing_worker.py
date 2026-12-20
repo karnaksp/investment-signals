@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import argparse
-from datetime import date, datetime, timedelta, UTC
 import html
 import logging
 import os
+from datetime import UTC, date, datetime, timedelta
 
 from tinvest_signal_engine.adapters.global_quotes import YahooGlobalQuotesAdapter
 from tinvest_signal_engine.adapters.moex_calendar import MoexCalendarAdapter
@@ -108,8 +108,12 @@ def build_premarket_context(
             quote_adapter.close()
         if not quotes:
             try:
-                from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
-                from tinvest_signal_engine.services.market_pulse import build_redis_client
+                from tinvest_signal_engine.adapters.redis_market_regime import (
+                    RedisMarketRegimeStore,
+                )
+                from tinvest_signal_engine.services.market_pulse import (
+                    build_redis_client,
+                )
 
                 rc = build_redis_client()
                 if rc is not None:
@@ -204,7 +208,9 @@ def run_premarket_briefing(
             lines.append("\n<b>Макрокалендарь:</b>")
             lines.extend(f"• {html.escape(ev)}" for ev in context.macro_events)
         if context.overnight_news:
-            from tinvest_signal_engine.domain.news_intelligence import clean_news_headline
+            from tinvest_signal_engine.domain.news_intelligence import (
+                clean_news_headline,
+            )
 
             lines.append("\n<b>Ночной фон:</b>")
             lines.extend(f"• {html.escape(clean_news_headline(n.title))}" for n in context.overnight_news[:4])
@@ -213,7 +219,10 @@ def run_premarket_briefing(
     # Append real PDH/PDL key levels from Redis when available (0 LLM tokens)
     try:
         import json as _json
-        from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
+
+        from tinvest_signal_engine.adapters.redis_trader_profile import (
+            RedisTraderProfileStore,
+        )
         from tinvest_signal_engine.domain.key_levels import format_key_levels_html
         from tinvest_signal_engine.services.market_pulse import build_redis_client
 
@@ -229,7 +238,9 @@ def run_premarket_briefing(
         logger.debug("Premarket key levels skipped: %s", exc)
 
     if html_content and len(html_content) > 4096:
-        from tinvest_signal_engine.adapters.telegram_command_replies import _safe_truncate_html
+        from tinvest_signal_engine.adapters.telegram_command_replies import (
+            _safe_truncate_html,
+        )
 
         html_content = _safe_truncate_html(html_content, 4096)
 

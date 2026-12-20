@@ -8,33 +8,41 @@ the asynchronous job envelope so work can be resumed after a process restart.
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import Future, ThreadPoolExecutor
-from collections import OrderedDict
-from contextlib import asynccontextmanager
 import ctypes
-from dataclasses import asdict, dataclass
-from datetime import datetime, UTC
 import gc
-from hashlib import sha256
 import json
 import logging
 import os
+from collections import OrderedDict
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import asynccontextmanager
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from hashlib import sha256
 from pathlib import Path
 from threading import Event, Lock, RLock, Thread
 from typing import Annotated, Any, Literal, Protocol
-from collections.abc import Callable, Mapping, Sequence
 from uuid import uuid4
 
 from fastapi import FastAPI, Header, HTTPException, Response, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from tinvest_signal_engine.adapters.hypothesis_replay_evidence import (
-    LocalReplayEvidenceReader,
-)
 from tinvest_signal_engine.adapters.composite_scientific_candle_cache import (
     ClickHouseScientificCandleSource,
     CompositeScientificCandleCache,
     VersionedScientificCandleSource,
+)
+from tinvest_signal_engine.adapters.derived_combination_evidence_file import (
+    FileDerivedScientificCombinationEvidenceReader,
+)
+from tinvest_signal_engine.adapters.file_scientific_combination_pipeline import (
+    FileProspectiveScientificPartitionStage,
+    FileProspectiveScientificRowSpool,
+    FileScientificCombinationStreamingArtifacts,
+)
+from tinvest_signal_engine.adapters.hypothesis_replay_evidence import (
+    LocalReplayEvidenceReader,
 )
 from tinvest_signal_engine.adapters.jump_activity_replay import (
     JsonJumpReplayArtifactAdapter,
@@ -44,6 +52,12 @@ from tinvest_signal_engine.adapters.local_hypothesis_replay import (
     ImmutableReplayArtifactStore,
     LocalCandleCache,
 )
+from tinvest_signal_engine.adapters.prospective_scientific_replay import (
+    ProspectiveScientificReplayArtifactAdapter,
+)
+from tinvest_signal_engine.adapters.r2_extension_replay import (
+    R2ExtensionReplayArtifactAdapter,
+)
 from tinvest_signal_engine.adapters.replay_artifact_retention import (
     LocalReplayArtifactRetention,
     ReplayArtifactRetentionResult,
@@ -51,35 +65,22 @@ from tinvest_signal_engine.adapters.replay_artifact_retention import (
 from tinvest_signal_engine.adapters.scientific_candle_replay import (
     ScientificCandleReplayArtifactAdapter,
 )
-from tinvest_signal_engine.adapters.prospective_scientific_replay import (
-    ProspectiveScientificReplayArtifactAdapter,
-)
-from tinvest_signal_engine.adapters.r2_extension_replay import (
-    R2ExtensionReplayArtifactAdapter,
-)
-from tinvest_signal_engine.adapters.file_scientific_combination_pipeline import (
-    FileProspectiveScientificPartitionStage,
-    FileProspectiveScientificRowSpool,
-    FileScientificCombinationStreamingArtifacts,
-)
-from tinvest_signal_engine.adapters.derived_combination_evidence_file import (
-    FileDerivedScientificCombinationEvidenceReader,
-)
 from tinvest_signal_engine.application.derived_combination_evidence import (
     BuildDerivedScientificCombinationEvidence,
     ScientificCombinationEvidenceArtifactPort,
 )
 from tinvest_signal_engine.application.historical_hypothesis_replay import (
     DEFAULT_LIQUID_UNIVERSE,
+    HistoricalCandleCachePort,
     HistoricalReplayRequest,
     RunHistoricalHypothesisReplay,
 )
 from tinvest_signal_engine.application.jump_activity_replay import (
     RunJumpActivityReplay,
 )
-from tinvest_signal_engine.application.scientific_candle_models import (
-    BuildScientificCandleModelResearch,
-    ScientificCandleResearchRequest,
+from tinvest_signal_engine.application.prospective_portfolio_extensions import (
+    BuildR2ExtensionReplay,
+    R2ExtensionRequest,
 )
 from tinvest_signal_engine.application.prospective_scientific_models import (
     INDEPENDENT_PARTITIONED_HYPOTHESES,
@@ -90,15 +91,12 @@ from tinvest_signal_engine.application.prospective_scientific_models import (
     partitioned_prospective_split,
     prospective_report_fingerprint_from_rows,
 )
-from tinvest_signal_engine.application.prospective_portfolio_extensions import (
-    BuildR2ExtensionReplay,
-    R2ExtensionRequest,
+from tinvest_signal_engine.application.scientific_candle_models import (
+    BuildScientificCandleModelResearch,
+    ScientificCandleResearchRequest,
 )
 from tinvest_signal_engine.application.scientific_combination_evidence import (
     EvaluateScientificCombinationPartitions,
-)
-from tinvest_signal_engine.application.historical_hypothesis_replay import (
-    HistoricalCandleCachePort,
 )
 from tinvest_signal_engine.domain.historical_hypothesis_replay import ReplayCostModel
 from tinvest_signal_engine.domain.hypothesis_formulas import HypothesisId
@@ -106,28 +104,27 @@ from tinvest_signal_engine.domain.jump_activity_replay import (
     CostModel,
     JumpReplayPolicy,
 )
-from tinvest_signal_engine.domain.scientific_candle_models import (
-    ScientificCandleHypothesis,
-    ScientificCandlePolicy,
+from tinvest_signal_engine.domain.prospective_portfolio_extensions import (
+    R2ExtensionHypothesis,
+    R2ExtensionPolicy,
 )
 from tinvest_signal_engine.domain.prospective_scientific_models import (
     ProspectiveHypothesis,
     ProspectiveScientificPolicy,
 )
-from tinvest_signal_engine.domain.prospective_portfolio_extensions import (
-    R2ExtensionHypothesis,
-    R2ExtensionPolicy,
+from tinvest_signal_engine.domain.scientific_candle_models import (
+    ScientificCandleHypothesis,
+    ScientificCandlePolicy,
 )
 from tinvest_signal_engine.domain.scientific_hypothesis_combinations import (
     ScientificCombinationId,
 )
 from tinvest_signal_engine.domain.scientific_replay_contract import (
-    ReplaySourceDataState,
     SCIENTIFIC_REPLAY_CONTRACT_V1,
+    ReplaySourceDataState,
     scientific_replay_definition,
     scientific_replay_formula_fingerprint,
 )
-
 
 JobState = Literal["queued", "running", "completed", "failed"]
 ALL_HYPOTHESES = tuple(item.short_id for item in SCIENTIFIC_REPLAY_CONTRACT_V1)

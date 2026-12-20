@@ -6,7 +6,7 @@ import logging
 import os
 import tempfile
 import time
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from tinvest_signal_engine.adapters.clickhouse_detector_observations import (

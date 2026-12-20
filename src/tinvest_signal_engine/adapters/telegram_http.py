@@ -19,7 +19,6 @@ from urllib.parse import urlsplit
 
 import httpx
 
-
 _TELEGRAM_API_HOST = "api.telegram.org"
 _MAX_RESPONSE_BYTES = 1_048_576
 

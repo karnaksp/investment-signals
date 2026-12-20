@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import yaml
 from psycopg.rows import dict_row
@@ -17,8 +17,8 @@ from tinvest_signal_engine.domain.adaptive_calibration import (
 )
 
 if TYPE_CHECKING:
-    from pathlib import Path
     from datetime import datetime
+    from pathlib import Path
 
 
 class PostgresCalibrationOutcomeSource:

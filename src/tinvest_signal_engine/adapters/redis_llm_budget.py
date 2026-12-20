@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
+import contextlib
 import json
 import logging
-from typing import Any, Protocol, TYPE_CHECKING
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any, Protocol
 
 from tinvest_signal_engine.domain.llm_budget import (
     LlmBudgetPolicy,
     LlmBudgetSnapshot,
     budget_day_key,
 )
-import contextlib
 
 if TYPE_CHECKING:
     from collections.abc import Callable

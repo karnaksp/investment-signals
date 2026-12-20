@@ -2,19 +2,20 @@
 
 from __future__ import annotations
 
+import json
+import os
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, is_dataclass
 from datetime import date, datetime
 from enum import Enum
 from hashlib import sha256
-import json
-import os
-from typing import Any, TYPE_CHECKING
-from collections.abc import Iterable, Mapping, Sequence
+from typing import TYPE_CHECKING, Any
 
 from tinvest_signal_engine.domain.jump_activity_replay import CandleBar
 
 if TYPE_CHECKING:
     from pathlib import Path
+
     from tinvest_signal_engine.application.jump_activity_replay import JumpReplayResult
 
 

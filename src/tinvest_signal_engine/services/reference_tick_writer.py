@@ -14,11 +14,11 @@ from tinvest_signal_engine.adapters.kafka_reference_ticks import (
     ReferenceTickKafkaRuntime,
     build_reference_tick_consumer,
 )
-from tinvest_signal_engine.adapters.worker_health_file import WorkerHealthFileSink
 from tinvest_signal_engine.adapters.reliability_metrics import (
     PrometheusReliabilityMetrics,
     start_reliability_metrics_server,
 )
+from tinvest_signal_engine.adapters.worker_health_file import WorkerHealthFileSink
 from tinvest_signal_engine.application.reference_ticks import ReferenceTickProcessor
 from tinvest_signal_engine.application.worker_health import WorkerHealthTracker
 from tinvest_signal_engine.config import RuntimeSettings
@@ -27,7 +27,6 @@ from tinvest_signal_engine.logging_utils import configure_logging
 from tinvest_signal_engine.services.graceful_shutdown import (
     graceful_shutdown_event,
 )
-
 
 logger = logging.getLogger(__name__)
 

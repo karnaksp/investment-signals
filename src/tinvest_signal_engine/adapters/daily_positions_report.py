@@ -2,24 +2,41 @@
 
 from __future__ import annotations
 
-from hashlib import sha256
 import html
 import json
+from hashlib import sha256
+from typing import TYPE_CHECKING
 from uuid import NAMESPACE_URL, uuid5
 
-from tinvest_signal_engine.adapters.commodity_positions_report import context_payload, render_commodity_positions_html
-from tinvest_signal_engine.application.reliable_processing import BrokerEvent
-from tinvest_signal_engine.domain.daily_positions import (
-    CATEGORIES, PRODUCTS, REPORT_SIGNAL_TYPE, REPORT_VERSION, DailyPositionComparison,
+from tinvest_signal_engine.adapters.commodity_positions_report import (
+    context_payload,
+    render_commodity_positions_html,
 )
-from tinvest_signal_engine.domain.reliable_processing import DeliveryTarget, PreparedSignal, SignalRecord
-from tinvest_signal_engine.domain.commodity_positions import DIGEST_VERSION, PositionContext
+from tinvest_signal_engine.application.reliable_processing import BrokerEvent
 from tinvest_signal_engine.domain.asset_positions import ASSET_REPORT_VERSION
-from typing import TYPE_CHECKING
+from tinvest_signal_engine.domain.commodity_positions import (
+    DIGEST_VERSION,
+    PositionContext,
+)
+from tinvest_signal_engine.domain.daily_positions import (
+    CATEGORIES,
+    PRODUCTS,
+    REPORT_SIGNAL_TYPE,
+    REPORT_VERSION,
+    DailyPositionComparison,
+)
+from tinvest_signal_engine.domain.reliable_processing import (
+    DeliveryTarget,
+    PreparedSignal,
+    SignalRecord,
+)
 
 if TYPE_CHECKING:
     from datetime import datetime
-    from tinvest_signal_engine.adapters.postgres_reliability import PostgresReliableProcessingStore
+
+    from tinvest_signal_engine.adapters.postgres_reliability import (
+        PostgresReliableProcessingStore,
+    )
 
 
 def comparison_payload(comparison: DailyPositionComparison, context: PositionContext | None = None) -> dict:
@@ -54,7 +71,9 @@ def comparison_payload(comparison: DailyPositionComparison, context: PositionCon
 
 def render_daily_positions_html(payload: dict) -> str:
     if payload.get("daily_report_version") == ASSET_REPORT_VERSION:
-        from tinvest_signal_engine.adapters.asset_position_cards import render_asset_positions_html
+        from tinvest_signal_engine.adapters.asset_position_cards import (
+            render_asset_positions_html,
+        )
         return render_asset_positions_html(payload)
     if payload.get("daily_report_version") == DIGEST_VERSION:
         return render_commodity_positions_html(payload)

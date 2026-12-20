@@ -16,8 +16,8 @@ from tinvest_signal_engine.domain.prospective_live_shadow import (
 )
 from tinvest_signal_engine.domain.prospective_scientific_models import (
     HarV2Parameters,
-    JumpVarianceContrastHistoryPoint,
     JumpHistoryPoint,
+    JumpVarianceContrastHistoryPoint,
     ProspectiveFeature,
     ProspectiveHypothesis,
     ProspectiveScientificPolicy,
@@ -38,7 +38,6 @@ from tinvest_signal_engine.domain.prospective_scientific_models import (
 from tinvest_signal_engine.domain.prospective_scientific_observations import (
     PersistenceDisposition,
 )
-
 
 DEFAULT_LIVE_OUTCOME_POLICY_VERSION = "prospective-live-outcomes-v2"
 DEFAULT_LIVE_OUTCOME_CONFIRMATION_INTERVAL = timedelta(minutes=1)

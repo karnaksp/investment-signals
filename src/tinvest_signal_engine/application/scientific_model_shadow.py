@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from hashlib import sha256
-import json
 from math import ceil
-from typing import Protocol, TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from tinvest_signal_engine.domain.hypothesis_evidence import (
     DatasetPartition,

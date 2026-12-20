@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from random import random
-from urllib.error import HTTPError, URLError
 from typing import TYPE_CHECKING
+from urllib.error import HTTPError, URLError
 
 if TYPE_CHECKING:
     from collections.abc import Callable

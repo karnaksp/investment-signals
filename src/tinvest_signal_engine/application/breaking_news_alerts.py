@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import html
-
-from tinvest_signal_engine.domain.news_intelligence import NewsCluster, NewsEventCategory
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
+
+from tinvest_signal_engine.domain.news_intelligence import (
+    NewsCluster,
+    NewsEventCategory,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+
     from tinvest_signal_engine.domain.trader_profile import TraderProfile
 
 

@@ -1,8 +1,8 @@
 """Normalize stored turnover to rubles at the signal adapter boundary."""
 
+import math
 from dataclasses import replace
 from functools import lru_cache
-import math
 from pathlib import Path
 
 import yaml

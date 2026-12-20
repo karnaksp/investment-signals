@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict
-from enum import Enum
 import json
 import os
+from collections.abc import Mapping
+from dataclasses import asdict
+from enum import Enum
 from pathlib import Path
 from typing import Any
-from collections.abc import Mapping
 
 from tinvest_signal_engine.application.scientific_combination_evidence import (
     ScientificCombinationArtifactReference,

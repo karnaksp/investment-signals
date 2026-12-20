@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import re
-from datetime import date, datetime, timedelta, timezone, UTC
-from typing import Any, TYPE_CHECKING
+from datetime import UTC, date, datetime, timedelta, timezone
+from typing import TYPE_CHECKING, Any
 
 import httpx
 
@@ -31,7 +32,6 @@ from tinvest_signal_engine.domain.market_regime import (
 from tinvest_signal_engine.domain.moex_analytics_views import (
     _resolve_expiry_sort_key,
 )
-import contextlib
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

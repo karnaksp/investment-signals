@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import html
+from dataclasses import dataclass
 
-from tinvest_signal_engine.domain.futures_expiration import filter_front_month_forts_prices
+from tinvest_signal_engine.domain.futures_expiration import (
+    filter_front_month_forts_prices,
+)
 
 
 @dataclass(frozen=True, slots=True)

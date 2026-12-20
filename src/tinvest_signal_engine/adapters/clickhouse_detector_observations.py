@@ -8,26 +8,26 @@ transport deduplication is deliberately not an evidence-correctness mechanism.
 from __future__ import annotations
 
 import json
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from hashlib import sha256
+from typing import TYPE_CHECKING
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
+from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.adapters.http_url_safety import (
     build_http_request,
     open_http_url,
 )
-from zoneinfo import ZoneInfo
-
 from tinvest_signal_engine.application.observation_publication import (
     ObservationPublicationFailure,
 )
 from tinvest_signal_engine.serialization import parse_timestamp
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+
     from tinvest_signal_engine.domain.detector_observations import DetectorObservation
 
 _MOSCOW = ZoneInfo("Europe/Moscow")

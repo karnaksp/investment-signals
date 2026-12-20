@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import csv
-from datetime import datetime, UTC
-from hashlib import sha256
-from io import StringIO
 import json
 import os
+from datetime import UTC, datetime
+from hashlib import sha256
+from io import StringIO
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -15,9 +15,10 @@ import httpx
 
 from tinvest_signal_engine.application.daily_positions import PositionSourceUnavailable
 from tinvest_signal_engine.domain.commodity_positions import (
-    MarketPositionComparison, PositionContext, TraderPositionChange,
+    MarketPositionComparison,
+    PositionContext,
+    TraderPositionChange,
 )
-
 
 CFTC_URL = "https://publicreporting.cftc.gov/resource/72hh-3qpy.json"
 ICE_URL = "https://www.ice.com/publicdocs/futures/COTHist{year}.csv"

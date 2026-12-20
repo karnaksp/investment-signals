@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import logging
 import os
+from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.adapters.global_quotes import YahooGlobalQuotesAdapter
 from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
@@ -17,7 +18,6 @@ from tinvest_signal_engine.services.market_pulse import (
     build_redis_client,
     refresh_market_regime_once,
 )
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from datetime import date

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from datetime import datetime, UTC
 import html
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 from tinvest_signal_engine.domain.futures_expiration import (

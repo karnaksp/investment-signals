@@ -8,13 +8,13 @@ by the internal HTTP boundary.
 
 from __future__ import annotations
 
+import json
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import fields
 from enum import Enum
 from hashlib import sha256
-import json
 from pathlib import Path
 from typing import Any
-from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from tinvest_signal_engine.application.hypothesis_evidence import EvidenceGatePolicy
 from tinvest_signal_engine.domain.hypothesis_evidence import EvidenceDecision
@@ -23,7 +23,6 @@ from tinvest_signal_engine.domain.scientific_replay_contract import (
     ReplaySourceDataState,
     scientific_replay_definition,
 )
-
 
 _CANONICAL_TO_SHORT = {
     "h1-morning-low-volume-reversion": "H1",

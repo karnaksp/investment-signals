@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from hashlib import sha256
-import json
 from math import exp, isfinite
+from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.morning_retracement import (
     MorningSnapshot,
     RetracementDirection,
 )
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

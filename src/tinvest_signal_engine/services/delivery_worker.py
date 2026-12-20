@@ -2,18 +2,19 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import tempfile
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from tinvest_signal_engine.adapters.delivery_senders import (
-    ConfiguredDeliverySender,
-)
 from tinvest_signal_engine.adapters.delivery_recovery import (
     QueuedDeliveryRecoveryAdapter,
+)
+from tinvest_signal_engine.adapters.delivery_senders import (
+    ConfiguredDeliverySender,
 )
 from tinvest_signal_engine.adapters.postgres_reliability import (
     connect_delivery_queue,
@@ -34,8 +35,6 @@ from tinvest_signal_engine.domain.delivery_recovery import (
 )
 from tinvest_signal_engine.logging_utils import configure_logging
 from tinvest_signal_engine.services.graceful_shutdown import graceful_shutdown_event
-import contextlib
-
 
 logger = logging.getLogger(__name__)
 
@@ -92,7 +91,10 @@ def main() -> None:
         and settings.gemini_api_key
     ):
         import threading
-        from tinvest_signal_engine.services.trader_copilot_service import run_telegram_listener
+
+        from tinvest_signal_engine.services.trader_copilot_service import (
+            run_telegram_listener,
+        )
 
         def _start_copilot() -> None:
             try:

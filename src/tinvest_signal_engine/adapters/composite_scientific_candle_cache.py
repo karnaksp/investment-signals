@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, UTC
+from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from itertools import pairwise
-import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import sleep
-from typing import Protocol, TypeVar, TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol, TypeVar
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
@@ -19,15 +19,14 @@ from tinvest_signal_engine.adapters.http_url_safety import (
     build_http_request,
     open_http_url,
 )
-
 from tinvest_signal_engine.domain.historical_hypothesis_replay import (
     CandleCacheDescriptor,
     HistoricalCandle,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
+
     from tinvest_signal_engine.application.historical_hypothesis_replay import (
         HistoricalCandleCachePort,
     )

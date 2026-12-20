@@ -1,11 +1,10 @@
 """Scheduled session boundaries, useful only during the event minute."""
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.domain.delivery_recovery import DeliveryFreshnessDecision
-
 
 # Retain support for notifications queued by the opening-only release.
 SESSION_OPEN_SIGNAL_TYPE = "market_session_open"

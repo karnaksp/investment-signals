@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
-from contextlib import contextmanager
 import fcntl
-from hashlib import sha256
 import json
 import os
-from pathlib import Path
 from collections.abc import Mapping
+from contextlib import contextmanager
+from datetime import date, datetime
+from hashlib import sha256
+from pathlib import Path
 from uuid import uuid4
 
 from tinvest_signal_engine.domain.historical_candle_import import (

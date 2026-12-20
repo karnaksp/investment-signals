@@ -16,7 +16,6 @@ from tinvest_signal_engine.domain.channel_performance import (
     resolve_signal_direction,
 )
 
-
 _MSK = ZoneInfo("Europe/Moscow")
 
 

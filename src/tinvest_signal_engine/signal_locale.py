@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 import html
+from datetime import datetime
+from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from .signal_interpretation import build_signal_interpretation
 from .terminal_links import t_invest_web_terminal_url
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .models import TriggerSignal

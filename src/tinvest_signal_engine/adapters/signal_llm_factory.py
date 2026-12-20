@@ -71,7 +71,9 @@ def create_llm_enrichment_service(
     try:
         from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
         from tinvest_signal_engine.adapters.redis_llm_budget import RedisLlmBudgetStore
-        from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
+        from tinvest_signal_engine.adapters.redis_market_regime import (
+            RedisMarketRegimeStore,
+        )
         from tinvest_signal_engine.domain.llm_budget import LlmBudgetPolicy
         from tinvest_signal_engine.services.market_pulse import build_redis_client
 

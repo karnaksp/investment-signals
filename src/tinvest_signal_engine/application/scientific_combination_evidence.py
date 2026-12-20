@@ -8,13 +8,13 @@ basis; arbitrary feature mining is deliberately outside this use case.
 
 from __future__ import annotations
 
+import json
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 from hashlib import sha256
-import json
-from typing import Protocol, TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.application.hypothesis_evidence import (
@@ -56,6 +56,7 @@ from tinvest_signal_engine.domain.trading_phases import (
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
+
     from tinvest_signal_engine.application.prospective_scientific_models import (
         ProspectiveScientificReport,
     )

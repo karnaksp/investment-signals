@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.application.morning_retracement_research import (
@@ -19,10 +20,10 @@ from tinvest_signal_engine.domain.morning_retracement_signal import (
     MorningRetracementRuntimeSettings,
     build_recommendation,
 )
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
     from tinvest_signal_engine.domain.historical_hypothesis_replay import (
         HistoricalCandle,
     )

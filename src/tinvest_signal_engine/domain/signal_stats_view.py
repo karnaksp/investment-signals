@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import html
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

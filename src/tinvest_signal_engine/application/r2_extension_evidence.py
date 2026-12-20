@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from datetime import timedelta
+from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.application.hypothesis_evidence import (
     AssessEvidencePortfolio,
@@ -26,10 +27,10 @@ from tinvest_signal_engine.domain.prospective_portfolio_extensions import (
     R2Feature,
     R2Outcome,
 )
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
     from tinvest_signal_engine.application.prospective_portfolio_extensions import (
         R2ExtensionReport,
     )

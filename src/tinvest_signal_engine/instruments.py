@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from tinkoff.invest import InstrumentIdType
 from tinkoff.invest.exceptions import RequestError
-
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .config import InstrumentSubscriptionConfig

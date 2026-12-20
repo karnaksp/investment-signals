@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 import logging
-from typing import Any, TYPE_CHECKING
+from dataclasses import replace
+from typing import TYPE_CHECKING, Any
 
 from .signal_interpretation import build_signal_interpretation
 from .signal_locale import build_summary_ru, build_telegram_html
@@ -58,8 +58,8 @@ def enrich_signal_for_delivery(
                 try:
                     analysis = effective_llm.analyze_asset_positions(p)
                     if analysis:
-                        from .domain.signal_llm import format_position_analysis_html
                         from .adapters.asset_position_cards import ASSET_NAMES
+                        from .domain.signal_llm import format_position_analysis_html
 
                         commodity_title = ASSET_NAMES.get(str(p.get("commodity", "")).lower(), "")
                         analysis_html = format_position_analysis_html(

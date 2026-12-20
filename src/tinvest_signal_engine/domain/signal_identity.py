@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from uuid import UUID, uuid5
 
-
 _SIGNAL_NAMESPACE = UUID("cb5961e4-7685-5cc0-8b7b-144178e433ca")
 
 

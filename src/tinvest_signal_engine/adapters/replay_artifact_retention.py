@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime, UTC
 import json
 import os
-from pathlib import Path
 import shutil
 import stat
-from typing import Any
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
 
 from tinvest_signal_engine.adapters.file_scientific_combination_pipeline import (
     FileScientificCombinationStreamingArtifacts,

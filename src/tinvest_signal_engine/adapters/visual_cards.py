@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from datetime import date, UTC
-from functools import lru_cache
 import io
 import logging
+from collections.abc import Mapping, Sequence
+from datetime import UTC, date
+from functools import lru_cache
 from pathlib import Path
 
 from tinvest_signal_engine.domain.chart_models import (
@@ -1218,6 +1218,17 @@ def render_sector_bars_png(data) -> bytes:
     return _to_png_bytes(img)
 
 
+def _format_movers_breadth_subtitle(
+    advancing: int,
+    declining: int,
+    total_instruments: int,
+) -> str:
+    flat_cnt = max(0, int(total_instruments) - int(advancing) - int(declining))
+    if flat_cnt > 0:
+        return f"▲ {advancing} / = {flat_cnt} / ▼ {declining} из {total_instruments} инстр."
+    return f"▲ {advancing} / ▼ {declining} из {total_instruments} инстр."
+
+
 def render_movers_chart_png(data) -> bytes:
     """Clean light fintech 1080x680 side-by-side top gainers & losers PNG (/leaders)."""
     from PIL import Image, ImageDraw
@@ -1244,7 +1255,7 @@ def render_movers_chart_png(data) -> bytes:
     draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=sp_fg)
     draw.text((40, 32), _clamp_text(draw, "Лидеры рынка MOEX", f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
 
-    sub_parts = [f"▲ {data.advancing} / ▼ {data.declining} из {data.total_instruments} инстр."]
+    sub_parts = [_format_movers_breadth_subtitle(data.advancing, data.declining, data.total_instruments)]
     if data.updated_label:
         sub_parts.append(data.updated_label)
     draw.text((40, 86), _clamp_text(draw, " · ".join(sub_parts), f_sub, w - 80), font=f_sub, fill=_MUTED)
@@ -1702,6 +1713,7 @@ def render_spread_chart_png(data) -> bytes:
 def render_top_spreads_png(data) -> bytes:
     """Clean light fintech 1080x660 multi-pair 3-day Z-Score screener PNG (/topspreads)."""
     import math
+
     from PIL import Image, ImageDraw
 
     w, h = 1080, 660
@@ -2589,7 +2601,9 @@ def render_futures_curve_png(data) -> bytes:
         draw.text(((cx0 + cx1 - ew) / 2, (cy0 + cy1) / 2 - 12), empty_msg, font=f_sub, fill=_MUTED)
 
     # Bottom 2 KPI cards
-    from tinvest_signal_engine.domain.futures_curve_view import format_curve_carry_kpi_ru
+    from tinvest_signal_engine.domain.futures_curve_view import (
+        format_curve_carry_kpi_ru,
+    )
 
     gap = 18
     kw = (w - 80 - gap) // 2
@@ -3434,6 +3448,7 @@ def render_system_health_png(
 ) -> bytes:
     """Render clean light fintech system health & LLM budget PNG (/health)."""
     from datetime import datetime, timedelta
+
     from PIL import Image, ImageDraw
 
     feeds = dict(data.get("feed_health") or {})
@@ -4449,6 +4464,7 @@ def render_signal_stats_png(
 ) -> bytes:
     """Render clean light fintech delivered-signal performance PNG for /stats."""
     from PIL import Image, ImageDraw
+
     from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
 
     items = list(rows or ())[:8]
@@ -5323,6 +5339,7 @@ def render_bond_yield_png(
 ) -> bytes:
     """Render clean light fintech OFZ/bond YTM vs LQDT comparison PNG (/bond)."""
     from PIL import Image, ImageDraw
+
     from tinvest_signal_engine.domain.cbr_benchmark import (
         DEFAULT_CBR_KEY_RATE_PCT,
         compute_cbr_benchmark,
@@ -5803,6 +5820,7 @@ def render_ticker_snapshot_png(
 ) -> bytes:
     """Render clean light fintech 1-screen executive ticker dossier PNG (/snap)."""
     from PIL import Image, ImageDraw
+
     from tinvest_signal_engine.domain.pivot_levels import compute_pivot_levels
     from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
 
@@ -6032,6 +6050,7 @@ def render_dividend_card_png(
 ) -> bytes:
     """Render clean light fintech dividend yield & gap visualizer PNG (/div)."""
     from PIL import Image, ImageDraw
+
     from tinvest_signal_engine.domain.cbr_benchmark import (
         DEFAULT_CBR_KEY_RATE_PCT,
         compute_cbr_benchmark,
@@ -7382,6 +7401,7 @@ def render_recent_signals_png(
 ) -> bytes:
     """Render clean light fintech live delivered signal tape PNG (/signals)."""
     from PIL import Image, ImageDraw
+
     from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
 
     rows = tuple(items)[:8]
@@ -7531,6 +7551,7 @@ def render_trade_journal_png(
 ) -> bytes:
     """Render clean light fintech personal trade journal equity & stats PNG (/journal)."""
     from PIL import Image, ImageDraw
+
     from tinvest_signal_engine.domain.trade_journal import compute_journal_stats
 
     stats = compute_journal_stats(trades, days=days)
@@ -7711,7 +7732,11 @@ def render_paper_portfolio_png(
 ) -> bytes:
     """Render clean light fintech Paper Trading portfolio PNG (/paper)."""
     from PIL import Image, ImageDraw
-    from tinvest_signal_engine.domain.paper_trading import STARTING_CASH_RUB, _lookup_price
+
+    from tinvest_signal_engine.domain.paper_trading import (
+        STARTING_CASH_RUB,
+        _lookup_price,
+    )
 
     eq = float(account.equity_rub(moex_prices))  # type: ignore[attr-defined]
     cash = float(getattr(account, "cash_rub", STARTING_CASH_RUB))
@@ -7893,6 +7918,7 @@ def render_watchlist_board_png(
 ) -> bytes:
     """Render clean light fintech live watchlist board PNG (/watch)."""
     from PIL import Image, ImageDraw
+
     from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
 
     def _fmt_p(val: float) -> str:
@@ -8049,6 +8075,7 @@ def _select_key_level_keys(
 ) -> list[str]:
     """Select active front-month FORTS & equity keys chronologically with BR -> BM fallback."""
     from datetime import datetime, timedelta
+
     from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
 
     ref_day = today or (datetime.now(tz=UTC) + timedelta(hours=3)).date()
@@ -8399,9 +8426,13 @@ def render_portfolio_radar_png(
 ) -> bytes:
     """Render clean light fintech unified /portfolio risk radar PNG."""
     from collections import Counter
+
     from PIL import Image, ImageDraw
+
     from tinvest_signal_engine.domain.chart_models import resolve_ticker_industry_ru
-    from tinvest_signal_engine.domain.pretrade_checklist import _classify_position_sector
+    from tinvest_signal_engine.domain.pretrade_checklist import (
+        _classify_position_sector,
+    )
     from tinvest_signal_engine.domain.trade_journal import (
         compute_journal_stats,
         detect_anti_tilt_warning,
@@ -8580,6 +8611,7 @@ def render_portfolio_radar_png(
 def _compass_closed_basis_suffix_ru(day: object) -> str:
     """Return Russian closed-day basis suffix (e.g. 'итоги пятницы' / 'итоги четверга') or '' on trading days."""
     from datetime import timedelta as _td
+
     from tinvest_signal_engine.domain.market_regime import MOEX_HOLIDAY_DATES
 
     if day.weekday() < 5 and day not in MOEX_HOLIDAY_DATES:  # type: ignore[attr-defined]
@@ -8601,6 +8633,7 @@ def render_market_compass_png(
 ) -> bytes:
     """Render clean light fintech MOEX market compass PNG (/market)."""
     from PIL import Image, ImageDraw
+
     from tinvest_signal_engine.domain.market_regime import (
         _EQUITY_LABELS_RU,
         _FX_LABELS_RU,
@@ -8663,7 +8696,9 @@ def render_market_compass_png(
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
 
-    from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+    from datetime import datetime as _dt
+    from datetime import timedelta as _td
+    from datetime import timezone as _tz
 
     sub_txt = f"{eq_ru} · {fx_ru}"
     captured_at = getattr(snapshot, "captured_at", None)
@@ -9119,6 +9154,7 @@ def render_personal_digest_png(
 ) -> bytes:
     """Render clean light fintech personal executive briefing PNG (/digest)."""
     import re
+
     from PIL import Image, ImageDraw
 
     def _strip_html(s: str) -> str:
@@ -9335,7 +9371,11 @@ def render_alerts_board_png(
 ) -> bytes:
     """Render clean light fintech active price alerts proximity board PNG (/alert)."""
     from PIL import Image, ImageDraw
-    from tinvest_signal_engine.domain.price_alerts import MAX_ALERTS, evaluate_alert_trigger
+
+    from tinvest_signal_engine.domain.price_alerts import (
+        MAX_ALERTS,
+        evaluate_alert_trigger,
+    )
 
     eval_rows: list[tuple[float, bool, object, float | None, float | None]] = []
     for a in alerts:
@@ -9516,6 +9556,7 @@ def render_notes_board_png(
 ) -> bytes:
     """Render clean light fintech personal trade ideas scratchpad PNG (/note)."""
     from PIL import Image, ImageDraw
+
     from tinvest_signal_engine.domain.trader_notes import MAX_NOTES, _lookup_note_quote
 
     rows = tuple(notes)[-8:][::-1]
@@ -9689,6 +9730,7 @@ def render_news_board_png(
     """Render light fintech Russian financial news radar PNG card (/news)."""
     from collections import Counter
     from datetime import timedelta, timezone
+
     from PIL import Image, ImageDraw
 
     w = 1080

@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import time
-from datetime import datetime, UTC
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 import httpx
 
 from tinvest_signal_engine.application.market_regime import GlobalQuoteProviderPort
 from tinvest_signal_engine.domain.market_regime import GlobalQuote
-import contextlib
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

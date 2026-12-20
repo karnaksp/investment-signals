@@ -6,15 +6,14 @@ predict a profitable trade nor infer the direction of positions from aggregate O
 
 from __future__ import annotations
 
+import json
+import math
 from collections import deque
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 from hashlib import sha256
-import json
-import math
 from statistics import median
 from typing import Any
-
 
 SIGNAL_TYPES = (
     "calendar_spread_dislocation",

@@ -8,7 +8,6 @@ import platform
 import shutil
 import subprocess
 
-
 logger = logging.getLogger(__name__)
 
 _WINDOWS_BALLOON_SCRIPT = r"""

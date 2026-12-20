@@ -4,21 +4,22 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Protocol, TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
-from tinvest_signal_engine.domain.session_open import SESSION_SIGNAL_TYPES
 from tinvest_signal_engine.domain.reliable_processing import (
     DeliveryTask,
     is_transient_delivery_failure,
     retry_decision,
 )
+from tinvest_signal_engine.domain.session_open import SESSION_SIGNAL_TYPES
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from tinvest_signal_engine.application.observability import ReliabilityMetrics
     from tinvest_signal_engine.domain.delivery_recovery import (
         DeliveryFreshnessDecision,
     )
-    from tinvest_signal_engine.application.observability import ReliabilityMetrics
 
 
 class DeliveryFailure(RuntimeError):

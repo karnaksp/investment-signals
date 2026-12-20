@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import os
 import json
+import os
 import re
 import tempfile
 from pathlib import Path
@@ -15,7 +15,6 @@ from tinvest_signal_engine.domain.futures_universe import (
     FutureWatchSpec,
     ResolvedFuture,
 )
-
 
 BEGIN = "# >>> FUTURES_NEAREST_BEGIN"
 END = "# <<< FUTURES_NEAREST_END"

@@ -6,6 +6,7 @@ import json
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
+from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.adapters.clickhouse_prospective_live_shadow import (
@@ -32,7 +33,6 @@ from tinvest_signal_engine.domain.prospective_scientific_observations import (
     ProspectiveEvidenceConflict,
 )
 from tinvest_signal_engine.domain.r2_live_shadow import R2LiveShadowInput
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

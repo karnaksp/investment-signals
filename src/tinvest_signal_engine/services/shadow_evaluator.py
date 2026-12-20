@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
+import contextlib
 import json
 import logging
 import os
 import time
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
 from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
-from tinvest_signal_engine.adapters.redis_signal_lifecycle import RedisSignalLifecycleStore
+from tinvest_signal_engine.adapters.redis_signal_lifecycle import (
+    RedisSignalLifecycleStore,
+)
 from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
-from tinvest_signal_engine.application.breaking_news_alerts import select_breaking_news_alerts
+from tinvest_signal_engine.application.breaking_news_alerts import (
+    select_breaking_news_alerts,
+)
 from tinvest_signal_engine.domain.futures_expiration import (
     is_expired_quarterly_forts_contract,
     lookup_moex_record,
@@ -32,7 +37,6 @@ from tinvest_signal_engine.domain.market_regime import (
     classify_moex_session_phase,
 )
 from tinvest_signal_engine.domain.signal_lifecycle import evaluate_tracked_signal
-import contextlib
 
 logger = logging.getLogger(__name__)
 
@@ -330,7 +334,9 @@ def dispatch_breaking_news_once(rc: Any) -> int:
         for cand in candidates:
             msg_text = cand.message_html
             if len(msg_text) > 4096:
-                from tinvest_signal_engine.adapters.telegram_command_replies import _safe_truncate_html
+                from tinvest_signal_engine.adapters.telegram_command_replies import (
+                    _safe_truncate_html,
+                )
 
                 msg_text = _safe_truncate_html(msg_text, 4096)
             payload: dict[str, Any] = {
@@ -368,7 +374,9 @@ def check_price_alerts_once(rc: Any) -> int:
         evaluate_alert_trigger,
         format_triggered_alert_html,
     )
-    from tinvest_signal_engine.domain.telegram_callbacks import build_chart_action_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_chart_action_keyboard,
+    )
 
     store = RedisPriceAlertStore(rc)
     alerts = store.load()
@@ -491,7 +499,9 @@ def settle_prediction_rounds_once(rc: Any) -> int:
                     lines.append("❌ Мимо: " + ", ".join(losers))
             msg_text = "\n".join(lines)
             if len(msg_text) > 4096:
-                from tinvest_signal_engine.adapters.telegram_command_replies import _safe_truncate_html
+                from tinvest_signal_engine.adapters.telegram_command_replies import (
+                    _safe_truncate_html,
+                )
 
                 msg_text = _safe_truncate_html(msg_text, 4096)
             payload: dict[str, Any] = {

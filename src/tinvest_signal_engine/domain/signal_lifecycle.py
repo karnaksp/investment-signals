@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import html
 from dataclasses import dataclass, replace
 from datetime import datetime
-import html
 
 
 @dataclass(frozen=True, slots=True)

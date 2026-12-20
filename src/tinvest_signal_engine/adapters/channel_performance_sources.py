@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
 import json
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -14,7 +14,6 @@ from tinvest_signal_engine.application.channel_performance import (
     DeliveredSignalCandidate,
     ForwardPriceWindow,
 )
-
 
 _MSK = ZoneInfo("Europe/Moscow")
 

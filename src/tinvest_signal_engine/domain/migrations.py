@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from hashlib import sha256
 
-
 SUPPORTED_ENGINES = frozenset({"postgresql", "clickhouse"})
 
 

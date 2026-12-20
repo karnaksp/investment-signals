@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import html
 import math
+from dataclasses import dataclass
 from typing import Any
 
 

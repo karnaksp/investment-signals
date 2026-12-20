@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from pathlib import Path
 
 from tinvest_signal_engine.adapters.futures_universe_yaml import (
@@ -20,7 +20,6 @@ from tinvest_signal_engine.application.futures_universe import (
     refresh_futures_universe,
 )
 from tinvest_signal_engine.config import load_secret
-
 
 logger = logging.getLogger(__name__)
 

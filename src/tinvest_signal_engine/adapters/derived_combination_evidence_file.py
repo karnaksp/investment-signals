@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from hashlib import sha256
 import json
+from hashlib import sha256
 from pathlib import Path
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from tinvest_signal_engine.application.derived_combination_evidence import (
     CombinationConfidenceIntervalSnapshot,

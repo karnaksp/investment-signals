@@ -8,15 +8,15 @@ trading day.
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from hashlib import sha256
 from itertools import pairwise
-import json
 from math import log
 from statistics import fmean, pstdev
-from typing import Protocol, TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.application.prospective_scientific_models import (
@@ -37,6 +37,7 @@ from tinvest_signal_engine.domain.prospective_portfolio_extensions import (
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
+
     from tinvest_signal_engine.domain.historical_hypothesis_replay import (
         CandleCacheDescriptor,
         HistoricalCandle,

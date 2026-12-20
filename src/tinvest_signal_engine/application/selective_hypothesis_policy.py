@@ -7,17 +7,17 @@ the validation partition before the holdout is inspected.
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from dataclasses import dataclass
 from hashlib import sha256
-import json
-from typing import Protocol, TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from tinvest_signal_engine.domain.hypothesis_evidence import (
     ConfidenceInterval,
     DatasetPartition,
-    day_block_bootstrap_interval,
     chronological_split_60_20_20,
+    day_block_bootstrap_interval,
     five_block_stability,
 )
 from tinvest_signal_engine.domain.selective_hypothesis_policy import (

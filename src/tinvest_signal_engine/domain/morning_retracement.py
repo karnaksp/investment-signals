@@ -10,12 +10,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum, StrEnum
 from math import isfinite
-
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
     from datetime import datetime
+
     from tinvest_signal_engine.domain.historical_hypothesis_replay import (
         HistoricalCandle,
     )

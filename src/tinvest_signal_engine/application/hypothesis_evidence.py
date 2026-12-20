@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
+import json
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from hashlib import sha256
-import json
+from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.hypothesis_evidence import (
-    ConfidenceInterval,
     ChronologicalSplit,
+    ConfidenceInterval,
     ControlReuseStatistics,
     DatasetPartition,
     EvidenceBundle,
@@ -31,7 +32,6 @@ from tinvest_signal_engine.domain.hypothesis_evidence import (
     one_sided_sign_test_p_value,
     wilson_interval,
 )
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

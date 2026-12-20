@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import time
 from datetime import date, datetime, timedelta
+from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -15,8 +17,6 @@ from tinvest_signal_engine.domain.market_regime import (
     MOEX_HOLIDAY_DATES,
     CalendarEvent,
 )
-import contextlib
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from datetime import UTC
 
 from dagster import (
     DefaultScheduleStatus,
@@ -14,11 +15,13 @@ from dagster import (
     op,
 )
 
+from tinvest_signal_engine.services.daily_positions import (
+    run_once as collect_daily_positions,
+)
 from tinvest_signal_engine.services.futures_universe_refresh import run_once
-from tinvest_signal_engine.services.daily_positions import run_once as collect_daily_positions
-from tinvest_signal_engine.services.ruble_positions import run_once as collect_ruble_positions
-from datetime import UTC
-
+from tinvest_signal_engine.services.ruble_positions import (
+    run_once as collect_ruble_positions,
+)
 
 DEFAULT_FUTURES_REFRESH_CRON = "30 1 * * *"
 
@@ -91,7 +94,8 @@ shfe_daily_positions_schedule = ScheduleDefinition(
 
 def _is_moex_non_trading_day(now_utc=None) -> bool:
     """Return True on MOEX weekends or official Russian exchange holidays (MSK)."""
-    from datetime import datetime as _dt, timedelta as _td
+    from datetime import datetime as _dt
+    from datetime import timedelta as _td
 
     from tinvest_signal_engine.domain.market_regime import is_moex_holiday
 
@@ -133,7 +137,9 @@ ruble_daily_positions_schedule = ScheduleDefinition(
     retry_policy=RetryPolicy(max_retries=2, delay=60),
 )
 def generate_premarket_briefing_op(context) -> None:
-    from tinvest_signal_engine.services.premarket_briefing_worker import run_premarket_briefing
+    from tinvest_signal_engine.services.premarket_briefing_worker import (
+        run_premarket_briefing,
+    )
 
     html = run_premarket_briefing(send=True)
     context.log.info("Premarket briefing generated and sent: %s characters", len(html or ""))
@@ -159,7 +165,9 @@ premarket_briefing_schedule = ScheduleDefinition(
     retry_policy=RetryPolicy(max_retries=2, delay=60),
 )
 def publish_channel_performance_dashboard_op(context) -> None:
-    from tinvest_signal_engine.services.channel_performance import run_once as run_channel_performance
+    from tinvest_signal_engine.services.channel_performance import (
+        run_once as run_channel_performance,
+    )
 
     report = run_channel_performance(dry_run=False)
     context.log.info(
@@ -288,7 +296,9 @@ def run_shadow_promotion_audit_op(context) -> None:
         context.log.warning("Pattern confidence refresh failed (non-fatal): %s", exc)
     warm_counts: dict[int, int] = {}
     try:
-        from tinvest_signal_engine.services.visual_card_service import prewarm_channel_perf_caches
+        from tinvest_signal_engine.services.visual_card_service import (
+            prewarm_channel_perf_caches,
+        )
 
         warm_counts = prewarm_channel_perf_caches(windows=(30, 14, 7))
     except Exception as exc:

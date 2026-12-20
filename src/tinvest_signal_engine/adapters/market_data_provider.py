@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
 import logging
 import os
-from pathlib import Path
 import re
+from datetime import UTC, datetime
+from pathlib import Path
 
 import httpx
 
 from tinvest_signal_engine.application.trader_copilot import MarketDataProviderPort
-from tinvest_signal_engine.domain.futures_expiration import resolve_front_month_instrument
+from tinvest_signal_engine.domain.futures_expiration import (
+    resolve_front_month_instrument,
+)
 from tinvest_signal_engine.domain.trader_copilot import MarketContextSnapshot
 
 logger = logging.getLogger(__name__)

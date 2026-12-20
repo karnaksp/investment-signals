@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import TYPE_CHECKING
 import urllib.parse
+from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.adapters.llm_http import create_llm_http_client
 from tinvest_signal_engine.adapters.xml_safety import parse_safe_xml_root
@@ -13,9 +13,10 @@ from tinvest_signal_engine.adapters.xml_safety import parse_safe_xml_root
 if TYPE_CHECKING:
     import httpx
 
+import contextlib
+
 from tinvest_signal_engine.application.trader_copilot import InternetNewsSearchPort
 from tinvest_signal_engine.domain.trader_copilot import InternetNewsItem
-import contextlib
 
 logger = logging.getLogger(__name__)
 

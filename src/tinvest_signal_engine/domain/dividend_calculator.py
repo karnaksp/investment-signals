@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import html
+from dataclasses import dataclass
 
 from tinvest_signal_engine.domain.cbr_benchmark import compute_cbr_benchmark
 

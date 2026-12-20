@@ -3,23 +3,22 @@
 from __future__ import annotations
 
 import json
-from datetime import date, datetime, UTC
+from datetime import UTC, date, datetime
 from decimal import Decimal
-from uuid import UUID
+from typing import TYPE_CHECKING
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
-
-from tinvest_signal_engine.adapters.http_url_safety import (
-    build_http_request,
-    open_http_url,
-)
+from uuid import UUID
 
 from tinvest_signal_engine.adapters.clickhouse_resilience import (
     transient_clickhouse_error,
 )
+from tinvest_signal_engine.adapters.http_url_safety import (
+    build_http_request,
+    open_http_url,
+)
 from tinvest_signal_engine.domain.reference_ticks import ReferenceTick
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

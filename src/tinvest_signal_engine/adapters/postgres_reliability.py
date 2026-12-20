@@ -5,11 +5,15 @@ from __future__ import annotations
 import re
 import time
 from datetime import datetime
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from psycopg import connect
 from psycopg.rows import dict_row
 
+from tinvest_signal_engine.application.delivery import DeliveryLeaseLost
+from tinvest_signal_engine.application.observation_publication import (
+    ObservationPublicationTask,
+)
 from tinvest_signal_engine.application.reliable_processing import (
     BrokerEvent,
     DetectionBatch,
@@ -17,17 +21,13 @@ from tinvest_signal_engine.application.reliable_processing import (
     DetectorStateCheckpoint,
     StoredEvent,
 )
-from tinvest_signal_engine.application.observation_publication import (
-    ObservationPublicationTask,
-)
-from tinvest_signal_engine.application.delivery import DeliveryLeaseLost
 from tinvest_signal_engine.domain.detector_observations import DetectorObservation
 from tinvest_signal_engine.domain.reliable_processing import (
     DeadLetterDelivery,
     DeliveryTask,
     EventReplayConflict,
-    SignalRecord,
     PreparedSignal,
+    SignalRecord,
     deterministic_outbox_id,
 )
 from tinvest_signal_engine.serialization import json_dumps, parse_timestamp
@@ -229,7 +229,10 @@ class PostgresReliableProcessingStore:
 
     def persist_session_notification_once(self, event: BrokerEvent, alert: PreparedSignal) -> StoredEvent:
         """Calendar notifications share the outbox, without detector checkpoints."""
-        from tinvest_signal_engine.domain.session_open import SESSION_SIGNAL_TYPES, SESSION_VERSION
+        from tinvest_signal_engine.domain.session_open import (
+            SESSION_SIGNAL_TYPES,
+            SESSION_VERSION,
+        )
 
         if (event.event_type not in SESSION_SIGNAL_TYPES
                 or alert.signal.signal_type != event.event_type

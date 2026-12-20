@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
 import html
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.market_regime import (
     CalendarEvent,
@@ -11,10 +12,10 @@ from tinvest_signal_engine.domain.market_regime import (
     MarketRegimeSnapshot,
     format_market_compass_html,
 )
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
     from tinvest_signal_engine.domain.llm_budget import LlmBudgetSnapshot
 
 
@@ -171,7 +172,9 @@ def format_rub_command_html(
     if moex_prices:
         brent_q = next((q for q in quotes if q.symbol == "BZ=F" and q.price > 0), None)
         if brent_q is not None:
-            from tinvest_signal_engine.domain.fx_contour import compute_fx_contour_snapshot
+            from tinvest_signal_engine.domain.fx_contour import (
+                compute_fx_contour_snapshot,
+            )
 
             si_px = compute_fx_contour_snapshot(moex_prices, quotes).si_usdrub
             if si_px is not None and si_px > 0:
@@ -343,7 +346,9 @@ def rank_diverse_news(
         reverse=True,
     )
     if diversify and limit > 0 and len(ranked) > 1:
-        from tinvest_signal_engine.domain.news_intelligence import select_diverse_top_news
+        from tinvest_signal_engine.domain.news_intelligence import (
+            select_diverse_top_news,
+        )
 
         return select_diverse_top_news(
             ranked,

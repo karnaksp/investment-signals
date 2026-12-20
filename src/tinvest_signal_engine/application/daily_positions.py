@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Protocol
 from zoneinfo import ZoneInfo
-import logging
 
-from tinvest_signal_engine.domain.daily_positions import (
-    DailyPositionComparison, PositionSnapshot,
-)
 from tinvest_signal_engine.domain.commodity_positions import PositionContext
+from tinvest_signal_engine.domain.daily_positions import (
+    DailyPositionComparison,
+    PositionSnapshot,
+)
 
 logger = logging.getLogger(__name__)
 

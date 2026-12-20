@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime
 from enum import Enum
 from hashlib import sha256
 from pathlib import Path
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from tinvest_signal_engine.application.r2_extension_evidence import (
     R2_EVIDENCE_POLICY,

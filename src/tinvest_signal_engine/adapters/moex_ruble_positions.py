@@ -1,23 +1,26 @@
 """Public MOEX end-of-day website data, not the delayed intraday FUTOI API."""
 
-from datetime import date, datetime, time, UTC
 import gzip
-from hashlib import sha256
-from html.parser import HTMLParser
 import json
 import logging
-from math import isfinite
 import os
-from pathlib import Path
 import re
+from datetime import UTC, date, datetime, time
+from hashlib import sha256
+from html.parser import HTMLParser
+from math import isfinite
+from pathlib import Path
 from tempfile import NamedTemporaryFile
 from zoneinfo import ZoneInfo
 
 import httpx
 
 from tinvest_signal_engine.application.ruble_positions import RublePositionBatch
-from tinvest_signal_engine.domain.asset_positions import AssetPositionGroup, AssetPositionReport, AssetPositionSection
-
+from tinvest_signal_engine.domain.asset_positions import (
+    AssetPositionGroup,
+    AssetPositionReport,
+    AssetPositionSection,
+)
 
 logger = logging.getLogger(__name__)
 CATALOG_URL = "https://iss.moex.com/iss/engines/futures/markets/forts/securities.json"
