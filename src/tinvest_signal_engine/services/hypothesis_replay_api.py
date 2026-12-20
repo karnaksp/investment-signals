@@ -21,7 +21,7 @@ import logging
 import os
 from pathlib import Path
 from threading import Event, Lock, RLock, Thread
-from typing import Any, Callable, Literal, Mapping, Protocol, Sequence
+from typing import Annotated, Any, Callable, Literal, Mapping, Protocol, Sequence
 from uuid import uuid4
 
 from fastapi import FastAPI, Header, HTTPException, Response, status
@@ -1639,9 +1639,9 @@ def create_app(
     )
     def start_replay(
         payload: StartReplayRequest,
-        idempotency_key: str = Header(
-            alias="Idempotency-Key", min_length=1, max_length=256
-        ),
+        idempotency_key: Annotated[
+            str, Header(alias="Idempotency-Key", min_length=1, max_length=256)
+        ],
     ) -> ReplayAcceptedResponse:
         try:
             submission = manager.submit(payload, idempotency_key)

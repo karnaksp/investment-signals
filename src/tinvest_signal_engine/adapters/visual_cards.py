@@ -6538,7 +6538,15 @@ def render_avg_entry_png(
 
             d.rounded_rectangle([bar_x0, ry_mid - 9, bar_x1, ry_mid + 9], radius=6, fill=(226, 232, 240, 255))
             fill_w = max(10, int((l_cost / max_leg_cost) * bar_w))
-            bar_col = (37, 99, 235, 255) if i == 0 else ((16, 185, 129, 255) if lp_f <= avg_px else (245, 158, 11, 255))
+            bar_col = (
+                (37, 99, 235, 255)
+                if i == 0
+                else (
+                    (148, 163, 184, 255)
+                    if abs(lp_f - avg_px) < 1e-6
+                    else ((16, 185, 129, 255) if lp_f < avg_px else (245, 158, 11, 255))
+                )
+            )
             d.rounded_rectangle([bar_x0, ry_mid - 9, bar_x0 + fill_w, ry_mid + 9], radius=6, fill=bar_col)
 
             val_txt = f"{leg_shares[i]}% · {_fmt_r(l_cost)}"
@@ -8222,8 +8230,10 @@ def render_rating_leaderboard_png(
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(254, 243, 199, 255))
-    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=(180, 83, 9, 255))
+    r_pbg = (254, 243, 199, 255) if n_rows > 0 else (241, 245, 249, 255)
+    r_pfg = (180, 83, 9, 255) if n_rows > 0 else _MUTED
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=r_pbg)
+    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=r_pfg)
     if updated_label:
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
@@ -8295,7 +8305,7 @@ def render_rating_leaderboard_png(
             "Активность сообщества",
             f"{tot_quiz + tot_bet} {_ru_plural(tot_quiz + tot_bet, 'раунд', 'раунда', 'раундов')}",
             f"Квиз: {tot_quiz} · Дуэли: {tot_bet}",
-            (29, 78, 216, 255),
+            (29, 78, 216, 255) if (tot_quiz + tot_bet) > 0 else _MUTED,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -8737,8 +8747,10 @@ def render_alerts_board_png(
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(239, 246, 255, 255))
-    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=(29, 78, 216, 255))
+    a_pbg = (239, 246, 255, 255) if len(alerts) > 0 else (241, 245, 249, 255)
+    a_pfg = (29, 78, 216, 255) if len(alerts) > 0 else _MUTED
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=a_pbg)
+    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=a_pfg)
     if updated_label:
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
@@ -8773,8 +8785,9 @@ def render_alerts_board_png(
             else:
                 c_txt, c_bg, c_fg = "Пробой PDL", (254, 242, 242, 255), (*_RED_DARK, 255)
             d.rounded_rectangle([68, ry_mid - 16, 182, ry_mid + 16], radius=10, fill=c_bg)
-            cw_c = d.textlength(c_txt, font=f_cond)
-            d.text((68 + (114 - cw_c) / 2, ry_mid - 8), c_txt, font=f_cond, fill=c_fg)
+            c_clamped = _clamp_text(d, c_txt, f_cond, 104.0)
+            cw_c = d.textlength(c_clamped, font=f_cond)
+            d.text((68 + (114 - cw_c) / 2, ry_mid - 8), c_clamped, font=f_cond, fill=c_fg)
 
             tkr = str(getattr(a, "ticker", "")).upper()
             aid = str(getattr(a, "alert_id", ""))
