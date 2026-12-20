@@ -218,9 +218,11 @@ def test_daily_bulletin_has_dates_and_quantities_without_fake_quality_or_termina
     enriched = enrich_signal_for_delivery(signal)
     message = enriched.payload["telegram_html"]
     assert "2026-10-30 к 2026-10-29" in message
-    assert "Золото" in message and "Серебро" in message
+    assert "Золото" in message
+    assert "Серебро" in message
     assert "Чистая позиция: +65; изменение +5" in message
-    assert "качест" not in message.lower() and "терминал" not in message.lower()
+    assert "качест" not in message.lower()
+    assert "терминал" not in message.lower()
     assert "quality_score" not in enriched.payload
     assert len(message) < 4096
 

@@ -112,7 +112,8 @@ def test_visual_cards_smoke_with_raw_english_session_tokens() -> None:
             },
             updated_label="12:00 МСК",
         )
-        assert png.startswith(_PNG_MAGIC) and len(png) > 5000
+        assert png.startswith(_PNG_MAGIC)
+        assert len(png) > 5000
 
     types_data = build_signal_types_chart_data(
         [SignalTypeBarItem("price_jump", "Импульс цены", 1, 100.0, 0.42)],
@@ -122,7 +123,8 @@ def test_visual_cards_smoke_with_raw_english_session_tokens() -> None:
     )
     assert types_data is not None
     png_types = render_signal_types_png(types_data)
-    assert png_types.startswith(_PNG_MAGIC) and len(png_types) > 5000
+    assert png_types.startswith(_PNG_MAGIC)
+    assert len(png_types) > 5000
 
 
 def test_format_llm_analysis_plain_catalyst_branch() -> None:

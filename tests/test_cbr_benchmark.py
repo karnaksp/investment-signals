@@ -23,11 +23,13 @@ def test_cbr_default_benchmark() -> None:
 
 def test_cbr_target_comparison_positive_and_negative() -> None:
     good = compute_cbr_benchmark(16.0, target_yield_pct=25.0)
-    assert good.alpha_vs_mmf_pct is not None and good.alpha_vs_mmf_pct > 0
+    assert good.alpha_vs_mmf_pct is not None
+    assert good.alpha_vs_mmf_pct > 0
     assert "обгоняет" in format_cbr_benchmark_html(good)
 
     weak = compute_cbr_benchmark(21.0, target_yield_pct=15.0)
-    assert weak.alpha_vs_mmf_pct is not None and weak.alpha_vs_mmf_pct < 0
+    assert weak.alpha_vs_mmf_pct is not None
+    assert weak.alpha_vs_mmf_pct < 0
     assert "уступает" in format_cbr_benchmark_html(weak)
 
 

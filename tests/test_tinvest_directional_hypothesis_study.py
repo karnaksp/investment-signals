@@ -17,7 +17,8 @@ SCRIPT = (
     / "study_tinvest_directional_hypothesis.py"
 )
 SPEC = importlib.util.spec_from_file_location("tinvest_directional_study", SCRIPT)
-assert SPEC is not None and SPEC.loader is not None
+assert SPEC is not None
+assert SPEC.loader is not None
 study = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = study
 SPEC.loader.exec_module(study)
@@ -201,7 +202,8 @@ def test_day_cluster_bootstrap_is_deterministic() -> None:
     second = study.day_cluster_bootstrap_interval(values, samples=200, seed=7)
 
     assert first == second
-    assert first[0] is not None and first[1] is not None
+    assert first[0] is not None
+    assert first[1] is not None
     assert first[0] <= first[1]
 
 

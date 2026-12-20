@@ -343,8 +343,10 @@ def test_r2_policy_matches_sealed_registry_contract() -> None:
     policy = R2ExtensionPolicy()
     h10 = registry.get_hypothesis("h10-positive-main-open-gap-reversion", "1.0.0")
     h11 = registry.get_hypothesis("h11-residual-move-reversion", "1.0.0")
-    assert h10 is not None and h10.preregistration is not None
-    assert h11 is not None and h11.preregistration is not None
+    assert h10 is not None
+    assert h10.preregistration is not None
+    assert h11 is not None
+    assert h11.preregistration is not None
     assert h10.horizon_seconds == policy.opening_gap_horizons_seconds
     assert h11.horizon_seconds == policy.residual_horizons_seconds
     assert h10.preregistration.cost_model_version == policy.cost_model_version
@@ -454,7 +456,8 @@ def _portfolio_registrations() -> tuple[PortfolioHypothesisRegistration, ...]:
     result: list[PortfolioHypothesisRegistration] = []
     for hypothesis_id, version in versions.items():
         hypothesis = registry.get_hypothesis(hypothesis_id, version)
-        assert hypothesis is not None and hypothesis.preregistration is not None
+        assert hypothesis is not None
+        assert hypothesis.preregistration is not None
         result.append(
             PortfolioHypothesisRegistration(
                 replay_key=hypothesis_id,

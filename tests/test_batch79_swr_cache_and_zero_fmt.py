@@ -54,7 +54,8 @@ def test_decode_obs_envelope_filters_by_min_detected_at() -> None:
         }
     )
     all_obs, ts = vcs._decode_obs_envelope(raw)
-    assert len(all_obs) == 2 and ts is not None
+    assert len(all_obs) == 2
+    assert ts is not None
     sliced, _ = vcs._decode_obs_envelope(raw, min_detected_at=now - timedelta(days=7))
     assert [o.signal_id for o in sliced] == ["s1"]
 
@@ -115,17 +116,20 @@ def test_basis_pairs_and_levels_png_render_flat_values() -> None:
         BasisRow("Золото", "GDH7", 3747.0, "GLDRUBF", 3700.0, 127.0, ""),
     )
     b_png = render_basis_card_png(b_rows, session_label="CLOSED", updated_label="21:55 МСК")
-    assert b_png[:8] == b"\x89PNG\r\n\x1a\n" and len(b_png) > 10_000
+    assert b_png[:8] == b"\x89PNG\r\n\x1a\n"
+    assert len(b_png) > 10_000
 
     p_rows = (
         PairSpreadRow("SBER/SBERP", "SBER", 270.5, "SBERP", 271.0, 0.998, -0.001, 0.0, -0.2),
     )
     p_png = render_pairs_card_png(p_rows, session_label="CLOSED", updated_label="21:55 МСК")
-    assert p_png[:8] == b"\x89PNG\r\n\x1a\n" and len(p_png) > 10_000
+    assert p_png[:8] == b"\x89PNG\r\n\x1a\n"
+    assert len(p_png) > 10_000
 
     lv_png = render_key_levels_png(
         {"SBER_TQBR": {"pdh": 272.0, "pdl": 268.0, "last": 270.5}},
         prices_map={"SBER_TQBR": {"last": 270.5, "change_pct": 0.0}},
         updated_label="21:55 МСК",
     )
-    assert lv_png[:8] == b"\x89PNG\r\n\x1a\n" and len(lv_png) > 10_000
+    assert lv_png[:8] == b"\x89PNG\r\n\x1a\n"
+    assert len(lv_png) > 10_000

@@ -39,7 +39,8 @@ def test_avg_entry_russian_pluralization(legs_n: int, expected_word: str) -> Non
 
 def test_trade_pnl_russian_short_alias_and_neutral_zero() -> None:
     short_res = compute_trade_pnl(entry_price=100.0, exit_price=95.0, qty=10, side="продать")
-    assert short_res is not None and short_res.side == "short"
+    assert short_res is not None
+    assert short_res.side == "short"
 
     flat_res = compute_trade_pnl(
         entry_price=100.0,
@@ -47,7 +48,8 @@ def test_trade_pnl_russian_short_alias_and_neutral_zero() -> None:
         qty=10,
         commission_pct_per_side=0.0,
     )
-    assert flat_res is not None and abs(flat_res.net_rub) < 0.01
+    assert flat_res is not None
+    assert abs(flat_res.net_rub) < 0.01
     html_out = format_trade_pnl_html(flat_res)
     assert "⚪" in html_out
     assert "🟢" not in html_out

@@ -50,7 +50,8 @@ def test_fetch_stats_walks_past_holiday_weekend() -> None:
     with patch.object(adapter, "_query_json", side_effect=_fake_query):
         stats = adapter.fetch_stats(at=datetime(2027, 1, 2, 12, 0, tzinfo=UTC))
 
-    assert seen_sql and "2026-12-31" in seen_sql[0]
+    assert seen_sql
+    assert "2026-12-31" in seen_sql[0]
     assert stats["imoex_change_pct"] == pytest.approx(1.0)
     adapter.close()
 

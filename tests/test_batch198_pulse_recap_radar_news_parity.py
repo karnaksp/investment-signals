@@ -221,4 +221,5 @@ def test_visual_card_service_and_api_keep_pil_lazy() -> None:
             if isinstance(node, ast.Import):
                 assert not any(a.name == "PIL" or a.name.startswith("PIL.") for a in node.names)
             if isinstance(node, ast.ImportFrom) and node.module:
-                assert not (node.module == "PIL" or node.module.startswith("PIL."))
+                assert node.module != "PIL"
+                assert not node.module.startswith("PIL.")

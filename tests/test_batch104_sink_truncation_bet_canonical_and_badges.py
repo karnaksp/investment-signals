@@ -157,7 +157,8 @@ def test_settle_prediction_rounds_canonical_front_month_and_truncates() -> None:
     # Front-month BMF7 (65.2 > 64.0) settled as UP (+1.88%), NOT back-month BMG7 (61.0)
     assert "65.2" in sent_text
     assert "+1.88%" in sent_text
-    assert recorded and all(r["correct"] is True for r in recorded)
+    assert recorded
+    assert all(r["correct"] is True for r in recorded)
 
 
 @pytest.mark.parametrize(

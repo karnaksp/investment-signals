@@ -58,14 +58,17 @@ def test_each_asset_has_only_its_sources_and_retains_all_five_weekly_groups():
     assert len(reports) == 9
     assert [s.source for s in reports[0].sections] == ["SHFE", "CFTC"]
     assert [s.source for s in reports[1].sections] == ["SHFE", "CFTC"]
-    assert reports[-1].commodity == "brent" and reports[-1].sections[0].source == "ICE"
+    assert reports[-1].commodity == "brent"
+    assert reports[-1].sections[0].source == "ICE"
     assert len(reports[0].sections[1].groups) == 5
     assert reports[0].sections[1].groups[0].spreading == 30
     assert reports[0].sections[1].open_interest == 560
     for report in reports:
         caption = render_asset_positions_html(asset_report_payload(report))
         assert len(caption) <= 1024
-        assert "нетто" not in caption and "Δ" not in caption and "качество" not in caption
+        assert "нетто" not in caption
+        assert "Δ" not in caption
+        assert "качество" not in caption
         assert "с задержкой" in caption
     assert "Серебро" not in render_asset_positions_html(_payload())
 
@@ -148,7 +151,8 @@ def test_photo_is_a_real_png_and_all_labels_fit_the_image(monkeypatch):
     monkeypatch.setattr(ImageDraw.ImageDraw, "text", checked)
     photo = render_asset_positions_png(_payload())
     with Image.open(BytesIO(photo)) as image:
-        assert image.format == "PNG" and image.mode == "RGB"
+        assert image.format == "PNG"
+        assert image.mode == "RGB"
         assert image.size == (1080, 1260)
         assert len(photo) < 1_000_000
         assert all(0 <= box[0] < box[2] <= image.width and 0 <= box[1] < box[3] <= image.height for _, box in bounds)
@@ -170,8 +174,11 @@ def test_upload_has_photo_caption_destination_and_no_text_fallback_on_ambiguous_
         calls.append(request)
         assert request.url.path == "/botredacted/sendPhoto"
         body = request.read()
-        assert b'name="photo"' in body and b"image/png" in body and b"\x89PNG" in body
-        assert b'name="message_thread_id"' in body and b"7" in body
+        assert b'name="photo"' in body
+        assert b"image/png" in body
+        assert b"\x89PNG" in body
+        assert b'name="message_thread_id"' in body
+        assert b"7" in body
         assert "Золото".encode() in body
         return httpx.Response(200, json={"ok": True})
     client = httpx.Client(transport=httpx.MockTransport(respond))

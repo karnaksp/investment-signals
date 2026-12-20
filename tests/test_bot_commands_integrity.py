@@ -186,7 +186,8 @@ def _assert_balanced_telegram_html(text: str, label: str) -> None:
         if not closing:
             stack.append(tag)
         else:
-            assert stack and stack[-1] == tag, f"Unbalanced HTML tag </{tag}> in {label}: {stack}"
+            assert stack, f"Unbalanced HTML tag </{tag}> in {label}: {stack}"
+            assert stack[-1] == tag, f"Unbalanced HTML tag </{tag}> in {label}: {stack}"
             stack.pop()
     assert not stack, f"Unclosed HTML tags in {label}: {stack}"
 

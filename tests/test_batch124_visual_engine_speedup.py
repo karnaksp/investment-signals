@@ -55,7 +55,8 @@ def test_draw_hero_card_opaque_with_ambient_glow() -> None:
     _draw_hero_card(base, (40, 40, 1040, 260), radius=26, glow_rgb=(16, 185, 129))
     left_px = base.getpixel((120, 150))
     right_px = base.getpixel((860, 95))
-    assert left_px[3] == 255 and right_px[3] == 255
+    assert left_px[3] == 255
+    assert right_px[3] == 255
     # Right-upper corner should carry noticeable green ambient glow vs left side
     assert right_px[1] > left_px[1]
 

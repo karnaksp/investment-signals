@@ -48,8 +48,10 @@ def test_domain_selects_direction_towards_par() -> None:
     below = evaluate_bond_convergence(_snapshot(clean_price=Decimal("96.5")))
     above = evaluate_bond_convergence(_snapshot(clean_price=Decimal("103.5")))
 
-    assert below.eligible and below.direction == "up"
-    assert above.eligible and above.direction == "down"
+    assert below.eligible
+    assert below.direction == "up"
+    assert above.eligible
+    assert above.direction == "down"
     assert below.expected_net_distance_bps > 0
 
 

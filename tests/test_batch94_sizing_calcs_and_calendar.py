@@ -32,13 +32,15 @@ def test_trade_sizing_direction_inference_and_contradictory_levels() -> None:
         {"last_price": 300.0, "invalidation_price": 295.0, "target_price": 310.0},
         signal_type="liquidity_sweep_low",
     )
-    assert p_long is not None and p_long.direction == "long"
+    assert p_long is not None
+    assert p_long.direction == "long"
 
     p_short = extract_trade_sizing(
         {"last_price": 300.0, "invalidation_price": 305.0, "target_price": 290.0},
         signal_type="liquidity_sweep_high",
     )
-    assert p_short is not None and p_short.direction == "short"
+    assert p_short is not None
+    assert p_short.direction == "short"
 
     # Contradictory levels rejected cleanly
     assert (
@@ -91,7 +93,8 @@ def test_riskcalc_short_wide_stop_clamps_negative_target() -> None:
         stop_token="+40%",
         risk_rub=10_000.0,
     )
-    assert err == "" and plan is not None
+    assert err == ""
+    assert plan is not None
     assert plan.side == "short"
     assert plan.tp_2r == 60.0
     assert plan.tp_3r == 0.0

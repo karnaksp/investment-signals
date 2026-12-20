@@ -105,10 +105,13 @@ def test_anti_tilt_russian_pluralization() -> None:
         for i in range(5, 0, -1)
     ]
     msg3 = detect_anti_tilt_warning(losses, now=now, streak_threshold=3)
-    assert msg3 is not None and "3 убыточных закрытия подряд" in msg3
+    assert msg3 is not None
+    assert "3 убыточных закрытия подряд" in msg3
 
     msg5 = detect_anti_tilt_warning(losses, now=now, streak_threshold=5)
-    assert msg5 is not None and "5 убыточных закрытий подряд" in msg5
+    assert msg5 is not None
+    assert "5 убыточных закрытий подряд" in msg5
 
     msg1 = detect_anti_tilt_warning(losses, now=now, streak_threshold=1)
-    assert msg1 is not None and "1 убыточное закрытие подряд" in msg1
+    assert msg1 is not None
+    assert "1 убыточное закрытие подряд" in msg1

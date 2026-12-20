@@ -36,8 +36,10 @@ def test_signal_type_label_and_formatting() -> None:
         RecentDeliveredSignal("NGZ6", "liquidity_vacuum", "", "18.12 12:10 МСК", None),
     )
     out = format_recent_signals_html(items, limit=5, ticker_filter="SBER")
-    assert "SBER" in out and "+1.42%" in out
-    assert "GAZP" in out and "-0.18%" in out
+    assert "SBER" in out
+    assert "+1.42%" in out
+    assert "GAZP" in out
+    assert "-0.18%" in out
     assert "в оценке" in out
     assert "Снятие стопов сверху" in out
 
@@ -63,4 +65,5 @@ def test_signals_quick_keyboard_round_trip() -> None:
     for btn in btns:
         parsed = parse_callback_data(btn["callback_data"])
         assert parsed is not None
-        assert parsed.kind == "sig" and parsed.action == "chart"
+        assert parsed.kind == "sig"
+        assert parsed.action == "chart"

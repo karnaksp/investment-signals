@@ -118,7 +118,8 @@ def test_both_official_formats_reconcile_spreading_and_ignore_combined_reports()
         assert market.groups[0].net_change == 20
         assert market.groups[0].spreading == 30
         assert market.previous_day == date(2026, 10, 20)
-    assert context.markets[-1].source == "ICE" and context.markets[-1].market_id == "B"
+    assert context.markets[-1].source == "ICE"
+    assert context.markets[-1].market_id == "B"
 
 
 @pytest.mark.parametrize("corruption", ["missing", "float", "boolean", "negative", "unbalanced", "delta",
@@ -183,7 +184,8 @@ def test_context_outage_still_delivers_valid_daily_report_with_explicit_notice()
         def load(self, **_kw): raise PositionSourceUnavailable("unavailable")
     class Publisher:
         def publish(self, report, *, generated_at, context):
-            assert report == comparison and generated_at == NOW
+            assert report == comparison
+            assert generated_at == NOW
             assert context == PositionContext((), ("ICE",))
             message = render_daily_positions_html(comparison_payload(report, context))
             assert "Нет проверенных данных: ICE" in message
@@ -195,14 +197,18 @@ def test_nine_markets_fit_one_message_with_exact_dates_labels_and_directions():
     context = _context()
     message = render_daily_positions_html(comparison_payload(_comparison(), context))
     assert len(message) <= 4096
-    assert "Через брокеров" in message and "Напрямую на бирже" in message
+    assert "Через брокеров" in message
+    assert "Напрямую на бирже" in message
     assert "2026-10-30 к 2026-10-29" in message
     assert "2026-10-27 к 2026-10-20" in message
     assert "Фонды: Л 150 (Δ+10), Ш 50 (Δ−10)" in message
     assert "Нетто +100 (Δ+20)" in message
-    assert "Палладий" in message and "Brent" in message and "Henry Hub" in message
+    assert "Палладий" in message
+    assert "Brent" in message
+    assert "Henry Hub" in message
     assert "не сигнал в реальном времени" in message
-    assert "quality_score" not in message and "вероятность" not in message
+    assert "quality_score" not in message
+    assert "вероятность" not in message
     payload = comparison_payload(_comparison(), context)
     assert len(payload["weekly_markets"][0]["groups"]) == 5
     # Ordering is not a domain invariant; headings must still use managed money.
@@ -226,7 +232,8 @@ def test_weekly_cache_is_validated_and_retry_uses_original_raw_bytes(tmp_path):
     source = WeeklyPositionSource("CFTC", cache_dir=tmp_path, client=client)
     result = source.load(as_of=NOW)
     assert source.load(as_of=NOW) == result
-    assert len(requests) == 1 and len(list(tmp_path.glob("*.raw"))) == 1
+    assert len(requests) == 1
+    assert len(list(tmp_path.glob("*.raw"))) == 1
     assert requests[0].url.params["$limit"] == "96"
 
 

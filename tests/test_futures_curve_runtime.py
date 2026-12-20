@@ -100,13 +100,15 @@ def test_wire_book_selects_best_prices_and_preserves_timestamps(tmp_path):
     adapter.process(_event(bids=[{"price": 100}, {"price": 101}], asks=[{"price": 103}, {"price": 102}]), emit_signals=True)
     mapped = engine.events[0]
     assert (mapped.bid, mapped.ask) == (101, 102)
-    assert mapped.at == NOW and mapped.received_at == NOW
+    assert mapped.at == NOW
+    assert mapped.received_at == NOW
 
 
 def test_inconsistent_or_empty_book_invalidates_previous_quote(tmp_path):
     adapter, engine = _adapter(tmp_path)
     adapter.process(_event(bids=[{"price": 100}], asks=[{"price": 101}], is_consistent=False), emit_signals=True)
-    assert engine.events[0].bid is None and engine.events[0].ask is None
+    assert engine.events[0].bid is None
+    assert engine.events[0].ask is None
 
 
 def test_recovery_backfill_cannot_seed_curve_or_send_notifications(tmp_path):
@@ -223,7 +225,8 @@ def test_real_curve_to_russian_realtime_pipeline_uses_strict_live_defaults(tmp_p
     assert enriched.payload["quality_tier"] == "high"
     out = _policy(monkeypatch).apply(enriched)
     assert out.payload["delivery_status"] == "delivered"
-    assert "SiZ6" in out.payload["telegram_html"] and "SiH7" in out.payload["telegram_html"]
+    assert "SiZ6" in out.payload["telegram_html"]
+    assert "SiH7" in out.payload["telegram_html"]
     assert "годовых" in out.payload["telegram_html"]
 
 

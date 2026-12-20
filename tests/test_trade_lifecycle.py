@@ -55,11 +55,13 @@ def test_signal_lifecycle_emits_at_most_two_replies() -> None:
     )
     # 1. No trigger yet
     s1, u1 = evaluate_tracked_signal(sig, current_price=301.0, now=t0 + timedelta(minutes=5))
-    assert u1 is None and s1.status == "OPEN"
+    assert u1 is None
+    assert s1.status == "OPEN"
 
     # 2. +1R (302.0) -> breakeven reply once
     s2, u2 = evaluate_tracked_signal(s1, current_price=302.5, now=t0 + timedelta(minutes=12))
-    assert u2 is not None and u2.kind == "BREAKEVEN"
+    assert u2 is not None
+    assert u2.kind == "BREAKEVEN"
     assert s2.breakeven_notified is True
 
     # 3. Still at +1R -> NO duplicate reply
@@ -68,15 +70,19 @@ def test_signal_lifecycle_emits_at_most_two_replies() -> None:
 
     # 4. Target hit -> closes tracking
     s4, u4 = evaluate_tracked_signal(s3, current_price=306.2, now=t0 + timedelta(minutes=25))
-    assert u4 is not None and u4.kind == "TARGET_HIT"
+    assert u4 is not None
+    assert u4.kind == "TARGET_HIT"
     assert s4.status == "CLOSED"
 
     # 5. Stop out branch
     s_stop, u_stop = evaluate_tracked_signal(sig, current_price=297.5, now=t0 + timedelta(minutes=10))
-    assert u_stop is not None and u_stop.kind == "STOPPED_OUT"
+    assert u_stop is not None
+    assert u_stop.kind == "STOPPED_OUT"
     assert s_stop.status == "CLOSED"
 
     # 6. Silent expiry after 3h
     s_exp, u_exp = evaluate_tracked_signal(sig, current_price=300.5, now=t0 + timedelta(hours=4))
-    assert u_exp is not None and u_exp.kind == "EXPIRED" and u_exp.reply_html == ""
+    assert u_exp is not None
+    assert u_exp.kind == "EXPIRED"
+    assert u_exp.reply_html == ""
     assert s_exp.status == "CLOSED"

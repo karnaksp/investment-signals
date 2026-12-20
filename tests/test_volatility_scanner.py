@@ -24,14 +24,18 @@ def test_scan_moex_volatility_breakouts_and_ranges() -> None:
     }
     snap = scan_moex_volatility(prices, levels, top_n=5)
     assert snap.total_scanned == 3
-    assert len(snap.breakouts_up) == 1 and snap.breakouts_up[0].ticker == "SBER"
-    assert len(snap.breakouts_down) == 1 and snap.breakouts_down[0].ticker == "GAZP"
+    assert len(snap.breakouts_up) == 1
+    assert snap.breakouts_up[0].ticker == "SBER"
+    assert len(snap.breakouts_down) == 1
+    assert snap.breakouts_down[0].ticker == "GAZP"
     assert snap.widest_range[0].ticker == "SBER"
     assert snap.tightest_coil[0].ticker == "VTBR"
 
     html_out = format_volatility_scan_html(snap)
-    assert "SBER" in html_out and "выше PDH" in html_out
-    assert "GAZP" in html_out and "ниже PDL" in html_out
+    assert "SBER" in html_out
+    assert "выше PDH" in html_out
+    assert "GAZP" in html_out
+    assert "ниже PDL" in html_out
     assert "VTBR" in html_out
 
 

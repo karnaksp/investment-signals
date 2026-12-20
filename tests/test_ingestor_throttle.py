@@ -123,4 +123,5 @@ def test_normalize_stream_message_drops_one_sided_orderbook() -> None:
     ev = normalize_stream_message(valid, reg)
     assert ev is not None
     assert ev.event_type == "orderbook"
-    assert len(ev.payload["bids"]) == 1 and len(ev.payload["asks"]) == 1
+    assert len(ev.payload["bids"]) == 1
+    assert len(ev.payload["asks"]) == 1

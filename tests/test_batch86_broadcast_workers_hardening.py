@@ -132,7 +132,10 @@ def test_evening_recap_uses_lookup_moex_record_zero_safe_and_safe_truncation() -
         delivered_today=5,
         date_label="19.12.2026",
     )
-    assert "MXH7" in cap and "SIH7" in cap and "GDH7" in cap and "SBER" in cap
+    assert "MXH7" in cap
+    assert "SIH7" in cap
+    assert "GDH7" in cap
+    assert "SBER" in cap
     assert "-0.0%" not in cap
     assert "0.0%" in cap
 

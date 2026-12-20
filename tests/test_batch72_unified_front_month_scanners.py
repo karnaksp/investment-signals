@@ -76,7 +76,8 @@ def test_breadth_matches_movers_heatmap_breakouts_and_vol_universe() -> None:
     br = scan_pdh_pdl_breakouts(prices, levels)
     vol = scan_moex_volatility(prices, levels)
 
-    assert breadth is not None and movers is not None
+    assert breadth is not None
+    assert movers is not None
     assert breadth.total == movers.total_instruments == hm.total_instruments == br.scanned_count == vol.total_scanned == 6
     assert breadth.advancing == movers.advancing == hm.advancing
     assert breadth.declining == movers.declining == hm.declining

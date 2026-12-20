@@ -363,8 +363,11 @@ def test_europe_closes_at_same_instant_and_groups_into_one_notice(calendar):
     assert len(closes)==1
     assert {"london","frankfurt","paris","amsterdam","zurich","milan","madrid"} <= {e.session_id for e in closes[0]}
     html=render_session_boundary_html(boundary_payload(closes[0],display_timezone="Europe/Istanbul"))
-    assert "Закрытие торгов" in html and "Париж" in html and "Амстердам" in html
-    assert "19:30" not in html and "17:30" not in html
+    assert "Закрытие торгов" in html
+    assert "Париж" in html
+    assert "Амстердам" in html
+    assert "19:30" not in html
+    assert "17:30" not in html
     assert len(html)<4096
 
 
@@ -451,7 +454,10 @@ def test_europe_openings_group_into_single_european_notice(calendar):
     html = render_session_boundary_html(boundary_payload(opens[0], display_timezone="Europe/Moscow"))
     assert "Открытие торгов в Европе" in html
     assert "Европейские биржи" in html
-    assert "Париж" in html and "Франкфурт" in html and "Амстердам" in html and "Лондон" in html
+    assert "Париж" in html
+    assert "Франкфурт" in html
+    assert "Амстердам" in html
+    assert "Лондон" in html
     assert len(html) < 600  # Compact notice, not 2000+ chars
 
 
@@ -466,6 +472,8 @@ def test_us_openings_group_into_consolidated_notice(calendar):
     html = render_session_boundary_html(boundary_payload(opens[0], display_timezone="Europe/Moscow"))
     assert "Открытие торгов в США и Северной Америке" in html
     assert "Биржи Северной Америки" in html
-    assert "NYSE" in html and "TSX" in html and "BMV" in html
+    assert "NYSE" in html
+    assert "TSX" in html
+    assert "BMV" in html
     assert len(html) < 500
 

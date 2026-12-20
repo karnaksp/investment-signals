@@ -88,7 +88,8 @@ def test_apply_alert_command_canonicalizes_aliases_and_blocks_duplicates() -> No
 def test_apply_watch_command_renames_equities_and_keeps_forts_roots() -> None:
     prof, msg = apply_watch_command(TraderProfile(), "YNDX FIVE HHRU TCSG BR GD")
     assert prof.watchlist == ("YDEX", "X5", "HEAD", "T", "BR", "GD")
-    assert "YDEX" in msg and "BR" in msg
+    assert "YDEX" in msg
+    assert "BR" in msg
 
     prof2, _ = apply_watch_command(TraderProfile(), "YNDX YDEX BR BMF7")
     assert prof2.watchlist == ("YDEX", "BR")

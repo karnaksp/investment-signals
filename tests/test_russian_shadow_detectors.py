@@ -108,7 +108,8 @@ def test_moex_relative_value_detectors() -> None:
         pref_price=100.0,
         ratio_history=hist_std,
     )
-    assert sig22 is not None and sig22.signal_type == "dual_class_spread_dislocation_long_pref"
+    assert sig22 is not None
+    assert sig22.signal_type == "dual_class_spread_dislocation_long_pref"
 
     ll = detect_sector_leader_follower_lag(
         leader_ticker="LKOH",
@@ -176,7 +177,8 @@ def test_stage176_clearing_momentum_and_morning_gap_continuation() -> None:
         bar_high=271.4,
         bar_low=270.1,
     )
-    assert cm_long is not None and cm_long.signal_type == "clearing_momentum_long"
+    assert cm_long is not None
+    assert cm_long.signal_type == "clearing_momentum_long"
 
     cm_short = detect_clearing_momentum_continuation(
         ticker="GAZP",
@@ -186,7 +188,8 @@ def test_stage176_clearing_momentum_and_morning_gap_continuation() -> None:
         bar_high=149.9,
         bar_low=149.0,
     )
-    assert cm_short is not None and cm_short.signal_type == "clearing_momentum_short"
+    assert cm_short is not None
+    assert cm_short.signal_type == "clearing_momentum_short"
 
     # Weekend must be skipped
     assert (
@@ -209,7 +212,8 @@ def test_stage176_clearing_momentum_and_morning_gap_continuation() -> None:
         morning_price=7045.0,
         open_price=7060.0,
     )
-    assert mg_long is not None and mg_long.signal_type == "morning_gap_continuation_long"
+    assert mg_long is not None
+    assert mg_long.signal_type == "morning_gap_continuation_long"
 
     mg_short = detect_morning_gap_continuation(
         ticker="VTBR",
@@ -218,7 +222,8 @@ def test_stage176_clearing_momentum_and_morning_gap_continuation() -> None:
         morning_price=99.2,
         open_price=99.0,
     )
-    assert mg_short is not None and mg_short.signal_type == "morning_gap_continuation_short"
+    assert mg_short is not None
+    assert mg_short.signal_type == "morning_gap_continuation_short"
 
     # Retraced gap must not emit continuation
     assert (
@@ -246,7 +251,8 @@ def test_stage180_sector_leader_and_cross_asset_catchup() -> None:
         follower_move_bps=10.0,
         leader_volume_ratio=2.0,
     )
-    assert sl_long is not None and sl_long.signal_type == "sector_leader_follower_lag_long"
+    assert sl_long is not None
+    assert sl_long.signal_type == "sector_leader_follower_lag_long"
 
     sl_short = detect_sector_leader_follower_lag(
         leader_ticker="LKOH_TQBR",
@@ -255,7 +261,8 @@ def test_stage180_sector_leader_and_cross_asset_catchup() -> None:
         follower_move_bps=-5.0,
         leader_volume_ratio=1.8,
     )
-    assert sl_short is not None and sl_short.signal_type == "sector_leader_follower_lag_short"
+    assert sl_short is not None
+    assert sl_short.signal_type == "sector_leader_follower_lag_short"
 
     assert (
         detect_sector_leader_follower_lag(
@@ -275,7 +282,8 @@ def test_stage180_sector_leader_and_cross_asset_catchup() -> None:
         follower_move_bps=8.0,
         leader_volume_ratio=1.6,
     )
-    assert ca_long is not None and ca_long.signal_type == "cross_asset_catchup_long"
+    assert ca_long is not None
+    assert ca_long.signal_type == "cross_asset_catchup_long"
 
     ca_short = detect_cross_asset_catchup(
         leader_ticker="SIH7_SPBFUT",
@@ -284,7 +292,8 @@ def test_stage180_sector_leader_and_cross_asset_catchup() -> None:
         follower_move_bps=-4.0,
         leader_volume_ratio=1.5,
     )
-    assert ca_short is not None and ca_short.signal_type == "cross_asset_catchup_short"
+    assert ca_short is not None
+    assert ca_short.signal_type == "cross_asset_catchup_short"
 
     from tinvest_signal_engine.domain.indicators.moex_relative_value import (
         CROSS_ASSET_CATCHUP_PAIRS,
@@ -313,7 +322,8 @@ def test_stage187_gold_miner_and_energy_fx_exporter_catchup() -> None:
         follower_move_bps=10.0,
         leader_volume_ratio=1.6,
     )
-    assert gm_long is not None and gm_long.signal_type == "gold_miner_catchup_long"
+    assert gm_long is not None
+    assert gm_long.signal_type == "gold_miner_catchup_long"
 
     gm_short = detect_gold_miner_catchup(
         leader_ticker="GDZ6_SPBFUT",
@@ -322,7 +332,8 @@ def test_stage187_gold_miner_and_energy_fx_exporter_catchup() -> None:
         follower_move_bps=-5.0,
         leader_volume_ratio=1.6,
     )
-    assert gm_short is not None and gm_short.signal_type == "gold_miner_catchup_short"
+    assert gm_short is not None
+    assert gm_short.signal_type == "gold_miner_catchup_short"
 
     ef_long = detect_energy_fx_exporter_catchup(
         leader_ticker="BMF7_SPBFUT",
@@ -331,7 +342,8 @@ def test_stage187_gold_miner_and_energy_fx_exporter_catchup() -> None:
         follower_move_bps=5.0,
         leader_volume_ratio=1.5,
     )
-    assert ef_long is not None and ef_long.signal_type == "energy_fx_exporter_catchup_long"
+    assert ef_long is not None
+    assert ef_long.signal_type == "energy_fx_exporter_catchup_long"
 
     ef_short = detect_energy_fx_exporter_catchup(
         leader_ticker="CRZ6_SPBFUT",
@@ -340,7 +352,8 @@ def test_stage187_gold_miner_and_energy_fx_exporter_catchup() -> None:
         follower_move_bps=-5.0,
         leader_volume_ratio=1.5,
     )
-    assert ef_short is not None and ef_short.signal_type == "energy_fx_exporter_catchup_short"
+    assert ef_short is not None
+    assert ef_short.signal_type == "energy_fx_exporter_catchup_short"
 
 
 def test_refresh_moex_caches_proactively_renews_levels_before_ttl_expiry(monkeypatch) -> None:

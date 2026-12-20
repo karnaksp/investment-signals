@@ -190,15 +190,21 @@ def test_stage211_domain_observation_aggregators() -> None:
 
     by_hr = aggregate_observations_by_hour(rep.observations)
     assert [h for h, *_ in by_hr] == [0, 10, 13]
-    assert by_hr[1][1] == 2 and by_hr[1][2] == pytest.approx(50.0)
+    assert by_hr[1][1] == 2
+    assert by_hr[1][2] == pytest.approx(50.0)
 
     by_wd = aggregate_observations_by_weekday(rep.observations)
     assert [(d, c) for d, c, *_ in by_wd] == [(3, 2), (4, 2)]
 
     by_tkr = aggregate_observations_by_ticker(rep.observations, min_signals=2, limit=10)
     assert len(by_tkr) == 1
-    assert by_tkr[0][0] == "SBER" and by_tkr[0][1] == 3 and by_tkr[0][4] == pytest.approx(4.0)
+    assert by_tkr[0][0] == "SBER"
+    assert by_tkr[0][1] == 3
+    assert by_tkr[0][4] == pytest.approx(4.0)
 
     by_tp = aggregate_observations_by_type(rep.observations)
-    assert by_tp[0][0] == "Снятие стопов сверху" and by_tp[0][6] == "SBER"
-    assert by_tp[1][0] == "Импульс цены" and by_tp[1][1] == 3 and by_tp[1][2] == 2
+    assert by_tp[0][0] == "Снятие стопов сверху"
+    assert by_tp[0][6] == "SBER"
+    assert by_tp[1][0] == "Импульс цены"
+    assert by_tp[1][1] == 3
+    assert by_tp[1][2] == 2

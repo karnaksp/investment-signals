@@ -32,10 +32,12 @@ def test_pretrade_checklist_clean_main_session() -> None:
         anti_tilt_warning=None,
         recent_news=(("POSITIVE", "Хороший отчёт Сбера"),),
     )
-    assert res.score == 6 and res.max_score == 6
+    assert res.score == 6
+    assert res.max_score == 6
     assert res.verdict.startswith("✅")
     out = format_pretrade_checklist_html(res)
-    assert "SBER" in out and "6/6" in out
+    assert "SBER" in out
+    assert "6/6" in out
 
 
 def test_pretrade_checklist_risks_and_conflict() -> None:

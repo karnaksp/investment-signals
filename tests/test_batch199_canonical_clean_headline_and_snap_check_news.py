@@ -135,7 +135,8 @@ def test_snap_ticker_news_ranks_by_relevance_and_cleans_titles(monkeypatch) -> N
     monkeypatch.setattr(vcs, "fetch_recent_delivered_signals", lambda **_kw: ())
 
     snap, resolved = vcs._assemble_ticker_snapshot_data("LKOH")
-    assert resolved == "LKOH" and snap is not None
+    assert resolved == "LKOH"
+    assert snap is not None
     assert snap.recent_news[0] == (
         "POSITIVE",
         "Лицензия для продажи зарубежных активов Лукойла продлена",
@@ -211,7 +212,9 @@ def test_check_ticker_news_ranks_by_relevance_and_cleans_titles(monkeypatch) -> 
     monkeypatch.setattr("tinvest_signal_engine.domain.pretrade_checklist.evaluate_pretrade_checklist", _spy_eval)
 
     res, resolved, err, _ = vcs._evaluate_pretrade_checklist("SMLT", "long")
-    assert err is None and res is not None and resolved == "SMLT"
+    assert err is None
+    assert res is not None
+    assert resolved == "SMLT"
     recent_news = captured["recent_news"]
     assert recent_news[0] == (  # type: ignore[index]
         "NEGATIVE",

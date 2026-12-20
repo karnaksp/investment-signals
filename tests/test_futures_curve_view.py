@@ -18,7 +18,9 @@ def test_parse_forts_contract_rejects_equities() -> None:
     assert parse_forts_contract("SBER_TQBR", ref_date=date(2026, 12, 19)) is None
     parsed = parse_forts_contract("CRH7_SPBFUT", ref_date=date(2026, 12, 19))
     assert parsed is not None
-    assert parsed[0] == "CR" and parsed[1] == "CRH7" and parsed[2] == date(2027, 3, 18)
+    assert parsed[0] == "CR"
+    assert parsed[1] == "CRH7"
+    assert parsed[2] == date(2027, 3, 18)
 
 
 def test_build_contango_and_backwardation_curves() -> None:
@@ -48,7 +50,8 @@ def test_build_contango_and_backwardation_curves() -> None:
     assert bm.implied_annual_carry_pct < 0.0
 
     overview = format_futures_curves_overview_html(curves)
-    assert "CR" in overview and "BM" in overview
+    assert "CR" in overview
+    assert "BM" in overview
 
 
 def test_normalize_curve_root_aliases() -> None:
@@ -68,9 +71,11 @@ def test_stage243_resolve_curve_brent_fallback_and_skip_expired_z6() -> None:
     }
     curves = build_futures_curves(prices, today=date(2026, 12, 19))
     bm = resolve_futures_curve(curves, "BR")
-    assert bm is not None and bm.root == "BM"
+    assert bm is not None
+    assert bm.root == "BM"
     mx = resolve_futures_curve(curves, "MX")
-    assert mx is not None and [p.contract for p in mx.points] == ["MXH7", "MXM7"]
+    assert mx is not None
+    assert [p.contract for p in mx.points] == ["MXH7", "MXM7"]
 
     # Prefer native BR if present
     prices_with_br = dict(prices)
@@ -78,4 +83,5 @@ def test_stage243_resolve_curve_brent_fallback_and_skip_expired_z6() -> None:
     prices_with_br["BRG7_SPBFUT"] = {"last": 89.0}
     curves_br = build_futures_curves(prices_with_br, today=date(2026, 12, 19))
     native_br = resolve_futures_curve(curves_br, "BR")
-    assert native_br is not None and native_br.root == "BR"
+    assert native_br is not None
+    assert native_br.root == "BR"

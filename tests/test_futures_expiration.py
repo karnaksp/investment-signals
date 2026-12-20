@@ -139,15 +139,20 @@ def test_stage283_284_lookup_moex_record_unified_across_domains() -> None:
 
     # Paper trading opens BR cleanly via BMF7_SPBFUT
     acc, _msg = open_paper_position(PaperAccount("u1", "Test"), ticker="BR", side="long", moex_prices=prices)
-    assert len(acc.positions) == 1 and acc.positions[0].entry_price == 90.52
+    assert len(acc.positions) == 1
+    assert acc.positions[0].entry_price == 90.52
 
     # Price alert evaluates BR against BMF7_SPBFUT PDH/PDL cleanly
     alert = PriceAlert("a1", "BR", "pdh", None, "1", None, "2026-12-19T00:00:00+00:00")
     fired, cur_px, ref_px = evaluate_alert_trigger(alert, moex_prices=prices, moex_levels=levels)
-    assert fired is False and cur_px == 90.52 and ref_px == 90.72
+    assert fired is False
+    assert cur_px == 90.52
+    assert ref_px == 90.72
 
     # Watchlist board shows live prices for all 4 with zero "ожидание котировки"
     prof = TraderProfile(watchlist=("SBER", "GD", "BR", "NG"))
     wl_html = format_watchlist_live_html(prof, moex_prices=prices, moex_levels=levels)
     assert "ожидание котировки" not in wl_html
-    assert "90.52" in wl_html and "3747.15" in wl_html and "3.571" in wl_html
+    assert "90.52" in wl_html
+    assert "3747.15" in wl_html
+    assert "3.571" in wl_html

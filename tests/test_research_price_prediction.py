@@ -16,7 +16,8 @@ LIB_SPEC = importlib.util.spec_from_file_location(
     "research_price_prediction_lib",
     ROOT / "scripts" / "research_price_prediction_lib.py",
 )
-assert LIB_SPEC and LIB_SPEC.loader
+assert LIB_SPEC
+assert LIB_SPEC.loader
 lib = importlib.util.module_from_spec(LIB_SPEC)
 sys.modules["research_price_prediction_lib"] = lib
 LIB_SPEC.loader.exec_module(lib)
@@ -25,7 +26,8 @@ TRAIN_SPEC = importlib.util.spec_from_file_location(
     "research_train_price_models",
     ROOT / "scripts" / "research_train_price_models.py",
 )
-assert TRAIN_SPEC and TRAIN_SPEC.loader
+assert TRAIN_SPEC
+assert TRAIN_SPEC.loader
 trainer = importlib.util.module_from_spec(TRAIN_SPEC)
 sys.modules["research_train_price_models"] = trainer
 TRAIN_SPEC.loader.exec_module(trainer)
@@ -34,7 +36,8 @@ PATTERN_SPEC = importlib.util.spec_from_file_location(
     "research_mine_price_patterns",
     ROOT / "scripts" / "research_mine_price_patterns.py",
 )
-assert PATTERN_SPEC and PATTERN_SPEC.loader
+assert PATTERN_SPEC
+assert PATTERN_SPEC.loader
 patterns = importlib.util.module_from_spec(PATTERN_SPEC)
 sys.modules["research_mine_price_patterns"] = patterns
 PATTERN_SPEC.loader.exec_module(patterns)
@@ -255,7 +258,8 @@ def _load_orderbook_script() -> object:
         "research_collect_tinvest_orderbook_snapshots",
         ROOT / "scripts" / "research_collect_tinvest_orderbook_snapshots.py",
     )
-    assert spec and spec.loader
+    assert spec
+    assert spec.loader
     module = importlib.util.module_from_spec(spec)
     sys.modules["research_collect_tinvest_orderbook_snapshots"] = module
     spec.loader.exec_module(module)
@@ -264,7 +268,8 @@ def _load_orderbook_script() -> object:
 
 def _load_script(module_name: str, path: str) -> object:
     spec = importlib.util.spec_from_file_location(module_name, ROOT / "scripts" / path)
-    assert spec and spec.loader
+    assert spec
+    assert spec.loader
     module = importlib.util.module_from_spec(spec)
     sys.modules[module_name] = module
     spec.loader.exec_module(module)

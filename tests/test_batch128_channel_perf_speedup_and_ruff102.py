@@ -98,7 +98,8 @@ def test_channel_performance_shadow_mask_cache_reuses_and_renders() -> None:
     report = _sample_weekly_report()
     png1 = render_channel_performance_png(report)
     png2 = render_channel_performance_png(report)
-    assert png1.startswith(_PNG_MAGIC) and len(png1) > 10_000
+    assert png1.startswith(_PNG_MAGIC)
+    assert len(png1) > 10_000
     assert png1 == png2
     assert _cached_shadow_mask.cache_info().hits >= 2
 

@@ -291,9 +291,11 @@ def test_optional_estimators_are_deterministic() -> None:
             else "lightgbm"
         )
         if importlib.util.find_spec(dependency) is None:
-            assert first is None and second is None
+            assert first is None
+            assert second is None
             continue
-        assert first is not None and second is not None
+        assert first is not None
+        assert second is not None
         assert first.predict_probabilities(rows) == pytest.approx(
             second.predict_probabilities(rows)
         )

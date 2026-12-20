@@ -115,7 +115,8 @@ def test_stack_health_watchdog_records_enriched_snapshot() -> None:
     assert snap["feeds_total"] == 3
     assert snap["stats_cache_30d_ttl"] == 81234
     assert snap["shadow_audit_fresh"] is True
-    assert isinstance(snap["checked_at"], str) and snap["checked_at"].endswith("+00:00")
+    assert isinstance(snap["checked_at"], str)
+    assert snap["checked_at"].endswith("+00:00")
     assert "stack:watchdog:latest" in stored
     saved_payload, ttl = stored["stack:watchdog:latest"]
     assert ttl == 7200

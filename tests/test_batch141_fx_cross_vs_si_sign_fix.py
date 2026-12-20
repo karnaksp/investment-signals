@@ -52,8 +52,10 @@ def test_fx_contour_html_and_png_show_correct_cross_vs_si_sign() -> None:
         {"symbol": "GC=F", "price": 3677.9},
     ]
     snap = compute_fx_contour_snapshot(moex_prices, global_quotes, today=date(2026, 12, 20))
-    assert snap.spread_si_vs_cny_pct is not None and snap.spread_si_vs_cny_pct > 0
-    assert snap.spread_gold_vs_si_pct is not None and snap.spread_gold_vs_si_pct > 0
+    assert snap.spread_si_vs_cny_pct is not None
+    assert snap.spread_si_vs_cny_pct > 0
+    assert snap.spread_gold_vs_si_pct is not None
+    assert snap.spread_gold_vs_si_pct > 0
 
     html_out = format_fx_contour_html(snap)
     assert "CR × USD/CNY" in html_out

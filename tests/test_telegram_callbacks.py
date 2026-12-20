@@ -73,7 +73,8 @@ def test_answer_edit_and_send_photo_helpers() -> None:
     resp = replies.send_photo_bytes(
         client, "TOK", chat_id=1, png_bytes=b"\x89PNG\r\n\x1a\n", caption="Chart", message_thread_id=7
     )
-    assert resp is not None and resp.status_code == 200
+    assert resp is not None
+    assert resp.status_code == 200
 
 
 def test_news_ticker_callbacks_and_keyboard() -> None:
@@ -83,7 +84,10 @@ def test_news_ticker_callbacks_and_keyboard() -> None:
     assert parse_callback_data("news:all").kind == "news"  # type: ignore[union-attr]
     assert parse_callback_data("news:all").action == "all"  # type: ignore[union-attr]
     parsed_t = parse_callback_data("news:t:RUAL")
-    assert parsed_t is not None and parsed_t.kind == "news" and parsed_t.action == "ticker" and parsed_t.arg1 == "RUAL"
+    assert parsed_t is not None
+    assert parsed_t.kind == "news"
+    assert parsed_t.action == "ticker"
+    assert parsed_t.arg1 == "RUAL"
 
     clusters = [
         SimpleNamespace(tickers=("CR", "RUAL")),
@@ -109,7 +113,10 @@ def test_news_ticker_callbacks_and_keyboard() -> None:
 
 def test_top_tickers_window_switcher_callback() -> None:
     parsed = parse_callback_data("win:tt:30")
-    assert parsed is not None and parsed.kind == "win" and parsed.action == "tt" and parsed.arg1 == "30"
+    assert parsed is not None
+    assert parsed.kind == "win"
+    assert parsed.action == "tt"
+    assert parsed.arg1 == "30"
     kb = build_stats_window_keyboard("tt", active_days=30)
     assert kb is not None
     btns = _iter_buttons(kb)
@@ -121,7 +128,10 @@ def test_top_tickers_window_switcher_callback() -> None:
 
 def test_stats_window_switcher_callback() -> None:
     parsed = parse_callback_data("win:st:7")
-    assert parsed is not None and parsed.kind == "win" and parsed.action == "st" and parsed.arg1 == "7"
+    assert parsed is not None
+    assert parsed.kind == "win"
+    assert parsed.action == "st"
+    assert parsed.arg1 == "7"
     kb = build_stats_window_keyboard("st", active_days=7)
     assert kb is not None
     btns = _iter_buttons(kb)

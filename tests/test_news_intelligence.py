@@ -65,7 +65,8 @@ def test_stage151_cr_precision_and_expanded_moex_issuers() -> None:
         assert "CR" not in c.tickers
 
     fx = classify_news_item(title="Курс юаня на Мосбирже вырос на 0,8%", source="Prime")
-    assert "CR" in fx.tickers and fx.category != NewsEventCategory.NOISE
+    assert "CR" in fx.tickers
+    assert fx.category != NewsEventCategory.NOISE
 
     assert "PHOR" in match_tickers("ФосАгро увеличил экспорт удобрений")
     assert "SMLT" in match_tickers("Группа Самолет опубликовала отчет по МСФО")
@@ -87,7 +88,8 @@ def test_stage155_cbr_pr_filtered_while_policy_kept() -> None:
         assert c.category == NewsEventCategory.NOISE, f"Expected NOISE for CBR PR: {title} (got {c.category})"
 
     rate = classify_news_item(title="Банк России повысил ключевую ставку до 19%", source="CBR")
-    assert rate.category == NewsEventCategory.CBR_RATE_FX and rate.impact_score >= 80
+    assert rate.category == NewsEventCategory.CBR_RATE_FX
+    assert rate.impact_score >= 80
 
 
 def test_stage159_nabiullina_lifestyle_filtered_and_9_feeds_configured() -> None:
@@ -117,26 +119,30 @@ def test_stage163_smlt_si_ng_precision_and_live_noise_guards() -> None:
         title="Метеозонд контрабандистов врезался в самолет на ВПП в литовском аэропорту",
         source="Interfax",
     )
-    assert plane1.category == NewsEventCategory.NOISE and "SMLT" not in plane1.tickers
+    assert plane1.category == NewsEventCategory.NOISE
+    assert "SMLT" not in plane1.tickers
 
     plane2 = classify_news_item(
         title="Киргизия возьмет в лизинг десять самолетов для запуска авиарейсов в Европу и США",
         source="Interfax",
     )
-    assert plane2.category == NewsEventCategory.NOISE and "SMLT" not in plane2.tickers
+    assert plane2.category == NewsEventCategory.NOISE
+    assert "SMLT" not in plane2.tickers
 
     smlt_dev = classify_news_item(
         title="Путин, говоря о проблемах стройкомпаний, имел в виду Самолёт, у ПИК положение абсолютно стабильное",
         source="SmartLab",
     )
     assert smlt_dev.category != NewsEventCategory.NOISE
-    assert "SMLT" in smlt_dev.tickers and "PIKK" in smlt_dev.tickers
+    assert "SMLT" in smlt_dev.tickers
+    assert "PIKK" in smlt_dev.tickers
 
     eu_gas = classify_news_item(
         title="Цены на газ в Европе стабилизировались на уровне 773,7 доллара за тысячу кубов",
         source="Prime",
     )
-    assert "NG" in eu_gas.tickers and "SI" not in eu_gas.tickers
+    assert "NG" in eu_gas.tickers
+    assert "SI" not in eu_gas.tickers
 
     usd_rub = classify_news_item(
         title="Официальный курс доллара завершил неделю на уровне 83 рублей",
@@ -182,10 +188,12 @@ def test_stage199_expanded_moex_entity_parity() -> None:
     assert "BELU" in match_tickers("НоваБев Групп одобрила промежуточные дивиденды")
     assert "DATA" in match_tickers("Аренадата представила квартальный отчет по выручке")
     ph_ak = match_tickers("ФосАгро и Акрон нарастили экспорт удобрений")
-    assert "PHOR" in ph_ak and "AKRN" in ph_ak
+    assert "PHOR" in ph_ak
+    assert "AKRN" in ph_ak
     assert "SGZH" in match_tickers("Сегежа отчиталась о реструктуризации долга")
     neg = match_tickers("Эталонный анализ data science без компаний")
-    assert "ETLN" not in neg and "DATA" not in neg
+    assert "ETLN" not in neg
+    assert "DATA" not in neg
 
 
 def test_merge_clusters_boosts_cross_source_confirmation() -> None:

@@ -76,9 +76,12 @@ def _catalog():
 def test_public_daily_changes_reconstruct_previous_positions_and_normalize_double_counted_total():
     section = _parse()
     assert section.previous_day == date(2026, 10, 29)
-    assert section.groups[0].previous_longs == 100 and section.groups[0].previous_shorts == 40
-    assert section.open_interest == 150 and section.reported_gross_open_positions == 300
-    assert section.previous_open_interest == 145 and section.previous_reported_gross_open_positions == 290
+    assert section.groups[0].previous_longs == 100
+    assert section.groups[0].previous_shorts == 40
+    assert section.open_interest == 150
+    assert section.reported_gross_open_positions == 300
+    assert section.previous_open_interest == 145
+    assert section.previous_reported_gross_open_positions == 290
     assert section.comparison_method == "exchange_reported_daily_change"
 
 
@@ -178,20 +181,26 @@ def test_ruble_card_keeps_legal_status_currency_direction_and_independent_contra
     payload = asset_report_payload(AssetPositionReport("usd_rub", (section, perpetual)))
     caption = render_asset_positions_html(payload)
     assert len(caption) <= 1024
-    assert "валюта против рубля" in caption and "с экспирацией" in caption and "вечные" in caption
-    assert "Физические лица" in caption and "Через брокеров" not in caption and "фонды" not in caption.lower()
+    assert "валюта против рубля" in caption
+    assert "с экспирацией" in caption
+    assert "вечные" in caption
+    assert "Физические лица" in caption
+    assert "Через брокеров" not in caption
+    assert "фонды" not in caption.lower()
     assert "без спредов" not in caption
     labels = []
     original = ImageDraw.ImageDraw.text
     def checked(self, xy, text, *args, **kw):
         box = self.textbbox(xy, text, font=kw.get("font"), anchor=kw.get("anchor"))
-        assert 0 <= box[0] < box[2] <= self._image.width and 0 <= box[1] < box[3] <= self._image.height
+        assert 0 <= box[0] < box[2] <= self._image.width
+        assert 0 <= box[1] < box[3] <= self._image.height
         labels.append(text)
         return original(self, xy, text, *args, **kw)
     monkeypatch.setattr(ImageDraw.ImageDraw, "text", checked)
     photo = render_asset_positions_png(payload)
     assert Image.open(BytesIO(photo)).size == (1080, 1260)
-    assert "Юридические лица" in labels and not any("без спредов" in text for text in labels)
+    assert "Юридические лица" in labels
+    assert not any("без спредов" in text for text in labels)
 
 
 def test_moex_webpage_noise_does_not_conflict_but_changed_positions_do():

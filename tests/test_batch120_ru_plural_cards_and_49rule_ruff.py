@@ -68,7 +68,8 @@ def test_visual_cards_smoke_singular_and_few_plural_paths() -> None:
     )
     assert types_data is not None
     png_types = render_signal_types_png(types_data)
-    assert png_types.startswith(_PNG_MAGIC) and len(png_types) > 5000
+    assert png_types.startswith(_PNG_MAGIC)
+    assert len(png_types) > 5000
 
     breadth = build_breadth_summary_data(
         {"SBER_TQBR": {"last": 270.0, "change_pct": 1.2}},
@@ -78,7 +79,8 @@ def test_visual_cards_smoke_singular_and_few_plural_paths() -> None:
     )
     assert breadth is not None
     png_breadth = render_breadth_card_png(breadth)
-    assert png_breadth.startswith(_PNG_MAGIC) and len(png_breadth) > 5000
+    assert png_breadth.startswith(_PNG_MAGIC)
+    assert len(png_breadth) > 5000
 
     png_health = render_system_health_png(
         {
@@ -97,14 +99,16 @@ def test_visual_cards_smoke_singular_and_few_plural_paths() -> None:
         },
         updated_label="12:00 МСК",
     )
-    assert png_health.startswith(_PNG_MAGIC) and len(png_health) > 5000
+    assert png_health.startswith(_PNG_MAGIC)
+    assert len(png_health) > 5000
 
     png_breakout = render_breakout_radar_png(
         BreakoutRadarScan(above_pdh=(), below_pdl=(), near_levels=(), scanned_count=2),
         session_label="MAIN_SESSION",
         updated_label="12:00 МСК",
     )
-    assert png_breakout.startswith(_PNG_MAGIC) and len(png_breakout) > 3000
+    assert png_breakout.startswith(_PNG_MAGIC)
+    assert len(png_breakout) > 3000
 
 
 def test_fee_short_alias_prodat() -> None:

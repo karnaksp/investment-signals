@@ -117,8 +117,11 @@ def test_spread_and_compare_use_batched_fetch(monkeypatch: pytest.MonkeyPatch) -
     compare = vcs.build_compare_chart_card("SBER", "GAZP", timeframe="4h")
     compare_same = vcs.build_compare_chart_card("SBER", "SBER", timeframe="4h")
 
-    assert spread is not None and spread[0].startswith(b"\x89PNG\r\n\x1a\n")
-    assert compare is not None and compare[0].startswith(b"\x89PNG\r\n\x1a\n")
-    assert compare_same is not None and compare_same[0].startswith(b"\x89PNG\r\n\x1a\n")
+    assert spread is not None
+    assert spread[0].startswith(b"\x89PNG\r\n\x1a\n")
+    assert compare is not None
+    assert compare[0].startswith(b"\x89PNG\r\n\x1a\n")
+    assert compare_same is not None
+    assert compare_same[0].startswith(b"\x89PNG\r\n\x1a\n")
     assert calls == [["SBER", "SBERP"], ["SBER", "GAZP"]]
     assert closed == 3

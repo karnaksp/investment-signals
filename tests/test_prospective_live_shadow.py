@@ -332,7 +332,8 @@ def test_mature_outcomes_accumulate_descriptive_live_shadow_statistics() -> None
         ProspectiveHypothesis.HAR_VOLATILITY_V2,
         POLICY.har_horizon_seconds,
     )
-    assert h15.mean_effect is not None and h15.mean_effect > 0.0
+    assert h15.mean_effect is not None
+    assert h15.mean_effect > 0.0
     assert all(row.descriptive_only for row in first.event.statistics.rows)
     assert first.event.event_type == "prospective_live_shadow_updated"
 

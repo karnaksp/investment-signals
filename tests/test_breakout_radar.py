@@ -31,7 +31,9 @@ def test_scan_pdh_pdl_breakouts_and_near_levels() -> None:
     assert scan.near_levels[0].level_name == "PDH"
 
     out = format_breakout_radar_html(scan)
-    assert "SBER" in out and "GAZP" in out and "VTBR" in out
+    assert "SBER" in out
+    assert "GAZP" in out
+    assert "VTBR" in out
 
 
 def test_scan_pdh_pdl_empty() -> None:

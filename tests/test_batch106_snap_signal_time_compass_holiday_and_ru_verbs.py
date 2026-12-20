@@ -99,4 +99,5 @@ def test_pos_and_paper_natural_russian_and_english_verbs() -> None:
     acc, _ = apply_paper_command(acc, "закрыть SBER", moex_prices=prices)
     assert not any(p.ticker == "SBER" for p in acc.positions)
     acc, reset_msg = apply_paper_command(acc, "сброс", moex_prices=prices)
-    assert "сброшен" in reset_msg and not acc.positions
+    assert "сброшен" in reset_msg
+    assert not acc.positions

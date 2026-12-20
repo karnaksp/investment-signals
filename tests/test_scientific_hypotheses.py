@@ -381,7 +381,8 @@ def test_registry_loads_preregistered_portfolio_and_recorded_rejection() -> None
     rejected = registry.replication_evidence[0]
     assert rejected.hypothesis_version == "2.0.0"
     assert rejected.result is ReplicationResult.REJECTED
-    assert rejected.mean_net_bps is not None and rejected.mean_net_bps < 0.0
+    assert rejected.mean_net_bps is not None
+    assert rejected.mean_net_bps < 0.0
     inconclusive = registry.replication_evidence[1]
     assert inconclusive.hypothesis_version == "2.1.0"
     assert inconclusive.result is ReplicationResult.INCONCLUSIVE
@@ -403,7 +404,8 @@ def test_registry_loads_preregistered_portfolio_and_recorded_rejection() -> None
         "h4-jump-high-activity-continuation",
         "3.0.0",
     )
-    assert h3v3 is not None and h4v3 is not None
+    assert h3v3 is not None
+    assert h4v3 is not None
     assert h3v3.source_ids
     assert h4v3.source_ids
     assert h3v3.falsification_criterion

@@ -18,15 +18,21 @@ def test_compute_kelly_positive_negative_and_caps() -> None:
     assert abs(pos.quarter_kelly_pct - 8.125) < 1e-6
     assert pos.expectancy_pct > 0
     out = format_kelly_html(pos)
-    assert "Тест" in out and "1/2 Келли" in out and "R:R = 2.00" in out
+    assert "Тест" in out
+    assert "1/2 Келли" in out
+    assert "R:R = 2.00" in out
 
     # Huge edge caps half_kelly at 25 and quarter_kelly at 15
     big = compute_kelly(win_rate_pct=90.0, avg_win_pct=5.0, avg_loss_pct=1.0)
-    assert big is not None and big.half_kelly_pct == 25.0 and big.quarter_kelly_pct == 15.0
+    assert big is not None
+    assert big.half_kelly_pct == 25.0
+    assert big.quarter_kelly_pct == 15.0
 
     # Negative expectancy clamps recommended risk to 0
     neg = compute_kelly(win_rate_pct=30.0, avg_win_pct=1.0, avg_loss_pct=2.0)
-    assert neg is not None and neg.expectancy_pct < 0 and neg.half_kelly_pct == 0.0
+    assert neg is not None
+    assert neg.expectancy_pct < 0
+    assert neg.half_kelly_pct == 0.0
     assert "Отрицательное" in neg.verdict_ru
 
     assert compute_kelly(win_rate_pct=0.0, avg_win_pct=2.0, avg_loss_pct=1.0) is None

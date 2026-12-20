@@ -45,7 +45,8 @@ def test_pnl_margin_and_avg_smoke_renders() -> None:
     assert render_trade_pnl_png(pnl_flat, updated_label="00:50 МСК").startswith(_PNG_MAGIC)
 
     margin = compute_margin_carry(notional_rub=500_000, leverage=5.0, annual_rate_pct=22.0)
-    assert margin is not None and margin.approx_margin_call_drop_pct == 0.0
+    assert margin is not None
+    assert margin.approx_margin_call_drop_pct == 0.0
     assert render_margin_carry_png(margin, updated_label="00:50 МСК").startswith(_PNG_MAGIC)
 
     avg5 = compute_average_entry([(300, 10), (295, 20), (290, 20), (285, 30), (280, 20)])

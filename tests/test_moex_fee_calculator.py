@@ -19,12 +19,16 @@ def test_compute_moex_fee_breakdown_long_and_short() -> None:
     # +1.0% on 30_000 = 300 gross, ~24.12 comm, ~275.88 pre-tax, ~35.86 tax, ~240.02 net
     s1 = fb_long.scenarios[1]
     assert abs(s1.gross_rub - 300.0) < 1e-6
-    assert s1.tax_rub > 0 and s1.net_rub < s1.gross_rub
+    assert s1.tax_rub > 0
+    assert s1.net_rub < s1.gross_rub
     out = format_fee_breakdown_html(fb_long)
-    assert "SBER" in out and "ЛОНГ" in out and "Безубыток" in out
+    assert "SBER" in out
+    assert "ЛОНГ" in out
+    assert "Безубыток" in out
 
     fb_short = compute_moex_fee_breakdown(label="GAZP", entry_price=140.0, qty=500, side="short")
-    assert fb_short is not None and fb_short.side == "short"
+    assert fb_short is not None
+    assert fb_short.side == "short"
     assert fb_short.breakeven_price < 140.0
     assert fb_short.scenarios[0].exit_price < 140.0
 

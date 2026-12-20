@@ -194,9 +194,12 @@ def test_h3_and_h4_are_mutually_exclusive_preregistered_regimes() -> None:
         policy,
     )
 
-    assert h3 is not None and h3.hypothesis is JumpHypothesis.LOW_ACTIVITY_REVERSAL
-    assert h4 is not None and h4.hypothesis is JumpHypothesis.HIGH_ACTIVITY_CONTINUATION
-    assert middle is not None and middle.hypothesis is None
+    assert h3 is not None
+    assert h3.hypothesis is JumpHypothesis.LOW_ACTIVITY_REVERSAL
+    assert h4 is not None
+    assert h4.hypothesis is JumpHypothesis.HIGH_ACTIVITY_CONTINUATION
+    assert middle is not None
+    assert middle.hypothesis is None
 
 
 def test_training_thresholds_do_not_change_when_holdout_is_mutated() -> None:

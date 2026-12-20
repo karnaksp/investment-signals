@@ -47,5 +47,7 @@ def test_pivot_html_formatting() -> None:
     out = format_pivot_levels_html(
         compute_pivot_levels("SBER", pdh=280.0, pdl=260.0, prev_close=270.0, last_price=272.0)
     )
-    assert "R2" in out and "S2" in out and "Pivot" in out
+    assert "R2" in out
+    assert "S2" in out
+    assert "Pivot" in out
     assert "/pivot" in format_pivot_usage_html()

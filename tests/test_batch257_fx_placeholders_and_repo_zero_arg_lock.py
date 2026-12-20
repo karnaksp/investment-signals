@@ -40,8 +40,10 @@ def test_fx_contour_anchor_rows_always_returns_three_rows() -> None:
     one = _fx_contour_anchor_rows(_fx_snap(si_usdrub=85.04))
     assert len(one) == 3
     assert one[0][2] == 85.04
-    assert one[1][2] is None and "Ожидание" in one[1][1]
-    assert one[2][2] is None and "Ожидание" in one[2][1]
+    assert one[1][2] is None
+    assert "Ожидание" in one[1][1]
+    assert one[2][2] is None
+    assert "Ожидание" in one[2][1]
 
     three = _fx_contour_anchor_rows(
         _fx_snap(si_usdrub=85.04, cross_usdrub_via_cny=84.80, gold_implied_usdrub=85.59)

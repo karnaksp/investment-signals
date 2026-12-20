@@ -123,6 +123,7 @@ def test_single_fetch_intraday_series_prunes_todate_pk() -> None:
     finally:
         adapter.close()
 
-    assert inst == "SBER_TQBR" and len(rows) == 1
+    assert inst == "SBER_TQBR"
+    assert len(rows) == 1
     assert len(queries) == 1
     assert "toDate(event_at) >= toDate('2026-12-18')" in queries[0]

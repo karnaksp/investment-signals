@@ -79,4 +79,5 @@ def test_chart_renders_wicks_and_alert_overlay_lines() -> None:
             alert_prices=(305.5,),
         )
     )
-    assert png.startswith(b"\x89PNG\r\n\x1a\n") and len(png) > 5000
+    assert png.startswith(b"\x89PNG\r\n\x1a\n")
+    assert len(png) > 5000

@@ -22,14 +22,19 @@ def test_sector_detail_and_movers() -> None:
     levels = {"VTBR_TQBR": {"pdh": 86.0, "pdl": 83.0}}
 
     fin = format_sector_detail_html(prices, levels, "fin")
-    assert "Финансы" in fin and "VTBR" in fin and "ниже PDL" in fin
+    assert "Финансы" in fin
+    assert "VTBR" in fin
+    assert "ниже PDL" in fin
 
     mv = format_movers_command_html(prices)
-    assert "Топ-5 роста" in mv and "TATN" in mv
-    assert "Топ-5 падения" in mv and "NGZ6" in mv
+    assert "Топ-5 роста" in mv
+    assert "TATN" in mv
+    assert "Топ-5 падения" in mv
+    assert "NGZ6" in mv
     assert "Импульсы за 5 минут" in mv
 
     kb = build_heatmap_sector_keyboard()
     for btn in kb["inline_keyboard"][0]:  # type: ignore[index]
         parsed = parse_callback_data(btn["callback_data"])
-        assert parsed is not None and parsed.kind == "sec"
+        assert parsed is not None
+        assert parsed.kind == "sec"

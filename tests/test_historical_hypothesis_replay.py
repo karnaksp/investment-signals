@@ -292,7 +292,8 @@ def test_future_price_changes_labels_but_not_h1_trigger_decisions(
 
     rising = run(_fixture_candles(future_multiplier=1.0), "rising")
     falling = run(_fixture_candles(future_multiplier=-1.0), "falling")
-    assert rising is not None and falling is not None
+    assert rising is not None
+    assert falling is not None
     rising_decisions = {
         (item.ticker, item.event_at, item.verdict, item.reason)
         for item in rising.outcomes

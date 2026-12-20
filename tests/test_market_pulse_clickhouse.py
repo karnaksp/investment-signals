@@ -57,7 +57,8 @@ def test_fetch_latest_prices_merges_fallback_without_overwriting_today() -> None
     result = adapter.fetch_latest_prices(at=now, min_instruments=60)
 
     assert len(calls) == 2
-    assert "SBER_TQBR" in result and "MXH7_SPBFUT" in result
+    assert "SBER_TQBR" in result
+    assert "MXH7_SPBFUT" in result
     # Today's live tick must win over fallback
     assert result["SBER_TQBR"]["last"] == 306.0
     assert result["SBER_TQBR"]["change_pct"] == 2.0

@@ -22,15 +22,22 @@ def test_scan_market_divergences_all_three_categories() -> None:
         "SBERP_TQBR": {"last": 298.0, "change_pct": 0.4},
     }
     snap = scan_market_divergences(quotes, prices)
-    assert len(snap.global_moex) == 1 and "Золото vs GDH7" in snap.global_moex[0].pair_label
-    assert len(snap.fx_exporters) == 1 and "LKOH" in snap.fx_exporters[0].pair_label
-    assert len(snap.ord_pref) == 1 and "SBER vs SBERP" in snap.ord_pref[0].pair_label
+    assert len(snap.global_moex) == 1
+    assert "Золото vs GDH7" in snap.global_moex[0].pair_label
+    assert len(snap.fx_exporters) == 1
+    assert "LKOH" in snap.fx_exporters[0].pair_label
+    assert len(snap.ord_pref) == 1
+    assert "SBER vs SBERP" in snap.ord_pref[0].pair_label
 
     out = format_divergence_radar_html(snap)
-    assert "Global vs MOEX" in out and "Валюта" in out and "Обычка vs преф" in out
+    assert "Global vs MOEX" in out
+    assert "Валюта" in out
+    assert "Обычка vs преф" in out
 
 
 def test_scan_market_divergences_quiet_fallback() -> None:
     snap = scan_market_divergences((), {})
-    assert not (snap.global_moex or snap.fx_exporters or snap.ord_pref)
+    assert not (snap.global_moex)
+    assert not (snap.fx_exporters)
+    assert not (snap.ord_pref)
     assert "нет" in format_divergence_radar_html(snap)

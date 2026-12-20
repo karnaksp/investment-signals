@@ -30,12 +30,15 @@ def test_news_command_filters_and_formats() -> None:
         NewsCluster("c2", "Нефть Brent скорректировалась", "", now, NewsEventCategory.OPEC_ENERGY, "NEGATIVE", 70, ("BR",), ("Prime",)),
     )
     all_out = format_news_command_html(clusters)
-    assert "Сбербанк" in all_out and "Brent" in all_out and "вес 80" in all_out
+    assert "Сбербанк" in all_out
+    assert "Brent" in all_out
+    assert "вес 80" in all_out
     assert '<a href="https://www.interfax.ru/business/123">Сбербанк отчитался по РСБУ</a>' in all_out
     assert "15:00 МСК" in all_out
 
     sber_out = format_news_command_html(clusters, ticker_filter="SBER")
-    assert "Сбербанк" in sber_out and "Brent" not in sber_out
+    assert "Сбербанк" in sber_out
+    assert "Brent" not in sber_out
 
     empty_out = format_news_command_html(clusters, ticker_filter="OZON")
     assert "нет" in empty_out.lower()
@@ -48,13 +51,16 @@ def test_glossary_covers_key_terms() -> None:
         assert term in g
 
     g_cont = format_glossary_command_html("контанго")
-    assert "Контанго" in g_cont and "YTM" not in g_cont
+    assert "Контанго" in g_cont
+    assert "YTM" not in g_cont
 
     g_kelly = format_glossary_command_html("келли")
-    assert "Келли" in g_kelly and "Импульс цены" not in g_kelly
+    assert "Келли" in g_kelly
+    assert "Импульс цены" not in g_kelly
 
     g_miss = format_glossary_command_html("несуществующий_термин_xyz")
-    assert "не найдено" in g_miss.lower() and "/glossary" in g_miss
+    assert "не найдено" in g_miss.lower()
+    assert "/glossary" in g_miss
 
 
 def test_stage232_expanded_glossary_26_terms() -> None:

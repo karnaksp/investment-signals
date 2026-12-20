@@ -37,7 +37,8 @@ def test_format_personal_digest_full_and_minimal() -> None:
         pulse_mood="Баланс",
     )
     out_e = format_personal_digest_html(empty)
-    assert "44/100" in out_e and "Настройте /watch" in out_e
+    assert "44/100" in out_e
+    assert "Настройте /watch" in out_e
 
     full = PersonalDigestData(
         clock_str="Сб, 19.12 · 15:40 МСК",
@@ -56,4 +57,6 @@ def test_format_personal_digest_full_and_minimal() -> None:
         anti_tilt_warning="3 убытка подряд",
     )
     out_f = format_personal_digest_html(full)
-    assert "Анти-тильт" in out_f and "Ближайшие алерты" in out_f and "1.00%" in out_f
+    assert "Анти-тильт" in out_f
+    assert "Ближайшие алерты" in out_f
+    assert "1.00%" in out_f

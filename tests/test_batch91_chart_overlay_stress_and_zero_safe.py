@@ -146,7 +146,8 @@ def test_stress_sector_beta_and_classification() -> None:
     ):
         m_prof.return_value.load.return_value = profile
         rep, err = vcs._compute_portfolio_stress_for_user(user_id="1", user_name="Test")
-        assert err is None and rep is not None
+        assert err is None
+        assert rep is not None
         # BR (beta 1.30) + IRAO (beta 1.00), each 100k -> average beta 1.15 -> -1% shock = -1.15%
         sc_m1 = next(s for s in rep.scenarios if s.shock_pct == -1.0)
         assert abs(sc_m1.pnl_pct - (-1.15)) < 0.01

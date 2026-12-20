@@ -19,12 +19,15 @@ def test_compound_growth_and_drawdown_recovery() -> None:
     assert res.net_after_ndfl_rub < res.final_rub
     assert res.milestones[-1].month == 12
     out = format_compound_html(res)
-    assert "500 000 ₽" in out and "12 мес." in out
+    assert "500 000 ₽" in out
+    assert "12 мес." in out
 
     rec20 = compute_drawdown_recovery_pct(-20.0)
-    assert rec20 is not None and abs(rec20 - 25.0) < 1e-6
+    assert rec20 is not None
+    assert abs(rec20 - 25.0) < 1e-6
     rec50 = compute_drawdown_recovery_pct(50.0)
-    assert rec50 is not None and abs(rec50 - 100.0) < 1e-6
+    assert rec50 is not None
+    assert abs(rec50 - 100.0) < 1e-6
     assert "+25.0%" in format_drawdown_recovery_html(-20.0, rec20)
 
     assert compute_drawdown_recovery_pct(0.0) is None

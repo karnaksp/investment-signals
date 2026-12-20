@@ -17,10 +17,12 @@ def test_compute_margin_carry_and_guards() -> None:
     assert abs(res.daily_cost_rub - (250_000.0 * 0.22 / 365.0)) < 1e-6
     assert abs(res.approx_margin_call_drop_pct - (100.0 / 3.0)) < 0.05
     out = format_margin_carry_html(res)
-    assert "500 000 ₽" in out and "маржин-колла" in out
+    assert "500 000 ₽" in out
+    assert "маржин-колла" in out
 
     res3 = compute_margin_carry(notional_rub=300_000.0, leverage=3.0, annual_rate_pct=20.0)
-    assert res3 is not None and res3.approx_margin_call_drop_pct < res.approx_margin_call_drop_pct
+    assert res3 is not None
+    assert res3.approx_margin_call_drop_pct < res.approx_margin_call_drop_pct
 
     assert compute_margin_carry(notional_rub=100_000.0, leverage=1.0) is None
     assert compute_margin_carry(notional_rub=100_000.0, leverage=25.0) is None

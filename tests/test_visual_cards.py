@@ -174,13 +174,17 @@ def test_russian_session_phase_and_ticker_names() -> None:
 def test_pulse_basis_weekday_vs_weekend() -> None:
     msk = timezone(timedelta(hours=3))
     is_wk_wed, note_wed = format_pulse_basis(datetime(2026, 12, 16, 12, 30, tzinfo=msk))
-    assert is_wk_wed is False and "Текущий день" in note_wed and "16 дек" in note_wed
+    assert is_wk_wed is False
+    assert "Текущий день" in note_wed
+    assert "16 дек" in note_wed
 
     is_wk_sat, note_sat = format_pulse_basis(datetime(2026, 12, 19, 15, 0, tzinfo=msk))
-    assert is_wk_sat is True and "пятницы, 18 дек" in note_sat
+    assert is_wk_sat is True
+    assert "пятницы, 18 дек" in note_sat
 
     is_wk_sun, note_sun = format_pulse_basis(datetime(2026, 12, 20, 11, 0, tzinfo=msk))
-    assert is_wk_sun is True and "пятницы, 18 дек" in note_sun
+    assert is_wk_sun is True
+    assert "пятницы, 18 дек" in note_sun
 
     pulse_wk = compute_market_pulse_data(
         session_label="WEEKEND_THIN_SESSION",
@@ -200,10 +204,13 @@ def test_build_and_render_compare_chart_png() -> None:
         "SBER", pts_a, "GAZP", pts_b, session_label="MAIN_SESSION", period_label="18.12, 10:00–10:45 МСК"
     )
     assert data is not None
-    assert data.ticker_a == "SBER" and data.ticker_b == "GAZP"
-    assert abs(data.pct_a[0]) < 1e-9 and abs(data.pct_b[0]) < 1e-9
+    assert data.ticker_a == "SBER"
+    assert data.ticker_b == "GAZP"
+    assert abs(data.pct_a[0]) < 1e-9
+    assert abs(data.pct_b[0]) < 1e-9
     assert data.spread_pct > 0
-    assert data.correlation is not None and data.correlation > 0.9
+    assert data.correlation is not None
+    assert data.correlation > 0.9
     png = render_compare_chart_png(data)
     assert png.startswith(PNG_MAGIC)
     assert len(png) > 5000
@@ -244,8 +251,10 @@ def test_build_and_render_correlation_matrix_png() -> None:
     )
     assert mat is not None
     assert mat.tickers == ("SBER", "GAZP", "PLZL")
-    assert mat.strongest_pair is not None and mat.strongest_pair[2] > 0.7
-    assert mat.weakest_pair is not None and mat.weakest_pair[2] < 0.0
+    assert mat.strongest_pair is not None
+    assert mat.strongest_pair[2] > 0.7
+    assert mat.weakest_pair is not None
+    assert mat.weakest_pair[2] < 0.0
     png = render_correlation_matrix_png(mat)
     assert png.startswith(PNG_MAGIC)
     assert len(png) > 5000
@@ -263,7 +272,8 @@ def test_build_and_render_sector_bars_png() -> None:
         "GDH7_SPBFUT": {"last": 2780.0, "change_pct": -0.3},
     }
     data_mixed = build_sector_performance(prices_mixed, session_label="MAIN_SESSION", updated_label="15:30 МСК")
-    assert data_mixed is not None and len(data_mixed.bars) >= 3
+    assert data_mixed is not None
+    assert len(data_mixed.bars) >= 3
     assert data_mixed.bars[0].avg_change_pct >= data_mixed.bars[-1].avg_change_pct
     assert render_sector_bars_png(data_mixed).startswith(PNG_MAGIC)
 
@@ -271,11 +281,13 @@ def test_build_and_render_sector_bars_png() -> None:
     all_neg = build_sector_performance(
         {"SBER_TQBR": {"last": 300.0, "change_pct": -1.2}, "GAZP_TQBR": {"last": 130.0, "change_pct": -2.1}}
     )
-    assert all_neg is not None and render_sector_bars_png(all_neg).startswith(PNG_MAGIC)
+    assert all_neg is not None
+    assert render_sector_bars_png(all_neg).startswith(PNG_MAGIC)
     all_pos = build_sector_performance(
         {"SBER_TQBR": {"last": 300.0, "change_pct": 1.2}, "GAZP_TQBR": {"last": 130.0, "change_pct": 2.1}}
     )
-    assert all_pos is not None and render_sector_bars_png(all_pos).startswith(PNG_MAGIC)
+    assert all_pos is not None
+    assert render_sector_bars_png(all_pos).startswith(PNG_MAGIC)
     assert build_sector_performance({}) is None
 
 
@@ -289,10 +301,13 @@ def test_build_and_render_movers_chart_png() -> None:
         "GDH7_SPBFUT": {"last": 2790.0, "change_pct": -0.7},
     }
     data = build_movers_chart_data(prices, top_n=5, session_label="MAIN_SESSION", updated_label="15:40 МСК")
-    assert data is not None and data.total_instruments == 6
-    assert data.gainers[0].ticker == "SBER" and data.losers[0].ticker == "ALRS"
+    assert data is not None
+    assert data.total_instruments == 6
+    assert data.gainers[0].ticker == "SBER"
+    assert data.losers[0].ticker == "ALRS"
     png = render_movers_chart_png(data)
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
     assert build_movers_chart_data({}) is None
 
 
@@ -310,9 +325,11 @@ def test_build_and_render_parity_chart_png() -> None:
         "BRH7_SPBFUT": {"last": 74.2, "change_pct": 0.9},
     }
     data = build_parity_chart_data(quotes, prices, session_label="MAIN_SESSION", updated_label="15:45 МСК")
-    assert data is not None and len(data.items) == 3
+    assert data is not None
+    assert len(data.items) == 3
     png = render_parity_chart_png(data)
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
     assert build_parity_chart_data((), {}) is None
 
 
@@ -327,7 +344,8 @@ def test_build_and_render_calendar_card_png() -> None:
     data = build_calendar_card_data(events, session_label="MAIN_SESSION", updated_label="15:50 МСК")
     assert len(data.rows) == 3
     png = render_calendar_card_png(data)
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
 
     empty_data = build_calendar_card_data(())
     assert render_calendar_card_png(empty_data).startswith(PNG_MAGIC)
@@ -338,13 +356,16 @@ def test_build_and_render_spread_chart_png() -> None:
     sber = [(k, 300.0 + i * 1.2) for i, k in enumerate(keys)]
     sberp = [(k, 295.0 + i * 0.4) for i, k in enumerate(keys)]
     sp = build_spread_chart_data("SBER", sber, "SBERP", sberp, period_label="18.12", session_label="MAIN_SESSION")
-    assert sp is not None and sp.z_score > 1.0
+    assert sp is not None
+    assert sp.z_score > 1.0
     png = render_spread_chart_png(sp)
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
 
     # Zero-variance constant ratio must not divide by zero
     flat = build_spread_chart_data("SBER", [(k, 200.0) for k in keys], "SBERP", [(k, 100.0) for k in keys])
-    assert flat is not None and flat.z_score == 0.0
+    assert flat is not None
+    assert flat.z_score == 0.0
     assert render_spread_chart_png(flat).startswith(PNG_MAGIC)
     assert build_spread_chart_data("SBER", sber[:2], "SBERP", sberp[:2]) is None
 
@@ -360,10 +381,12 @@ def test_build_and_render_top_spreads_png() -> None:
         session_label="MAIN_SESSION",
         updated_label="15:55 МСК",
     )
-    assert ts is not None and len(ts.items) == 2
+    assert ts is not None
+    assert len(ts.items) == 2
     assert abs(ts.items[0].z_score) >= abs(ts.items[1].z_score)
     png = render_top_spreads_png(ts)
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
     assert build_top_spreads_data([]) is None
 
 
@@ -373,11 +396,14 @@ def test_build_and_render_hourly_stats_png() -> None:
         for hr in range(7, 23)
     ]
     data = build_hourly_stats_data(buckets, days=14, session_label="MAIN_SESSION", updated_label="16:00 МСК")
-    assert data is not None and len(data.buckets) == 16
-    assert data.best_hour is not None and data.noisiest_hour is not None
+    assert data is not None
+    assert len(data.buckets) == 16
+    assert data.best_hour is not None
+    assert data.noisiest_hour is not None
     assert data.best_hour.win_rate_pct >= data.noisiest_hour.win_rate_pct
     png = render_hourly_stats_png(data)
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
     assert build_hourly_stats_data([]) is None
 
 
@@ -391,12 +417,17 @@ def test_build_and_render_weekday_stats_png() -> None:
         WeekdayStatBucket(7, "Вс", "Воскресенье", 6, 17.0, -0.18),
     ]
     data = build_weekday_stats_data(buckets, days=14, session_label="MAIN_SESSION", updated_label="16:05 МСК")
-    assert data is not None and len(data.buckets) == 7
-    assert data.buckets[4].isodow == 5 and data.buckets[4].count == 0
-    assert data.best_day is not None and data.best_day.label_ru == "Ср"
-    assert data.weakest_day is not None and data.weakest_day.label_ru == "Вс"
+    assert data is not None
+    assert len(data.buckets) == 7
+    assert data.buckets[4].isodow == 5
+    assert data.buckets[4].count == 0
+    assert data.best_day is not None
+    assert data.best_day.label_ru == "Ср"
+    assert data.weakest_day is not None
+    assert data.weakest_day.label_ru == "Вс"
     png = render_weekday_stats_png(data)
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
     assert build_weekday_stats_data([]) is None
 
 
@@ -408,11 +439,14 @@ def test_build_and_render_signal_types_png() -> None:
         SignalTypeBarItem("obi_dynamics", "Динамика перекоса стакана", 188, 28.2, -0.124),
     ]
     data = build_signal_types_chart_data(items, days=14, session_label="MAIN_SESSION", updated_label="16:10 МСК")
-    assert data is not None and len(data.items) == 4
+    assert data is not None
+    assert len(data.items) == 4
     assert data.total_signals == 400
-    assert data.best_item is not None and data.best_item.signal_type == "aggressive_trade_burst"
+    assert data.best_item is not None
+    assert data.best_item.signal_type == "aggressive_trade_burst"
     png = render_signal_types_png(data)
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
     assert build_signal_types_chart_data([]) is None
 
 
@@ -430,11 +464,17 @@ def test_build_and_render_breadth_card_png() -> None:
         "VTBR_TQBR": {"pdh": 84.0, "pdl": 81.0, "last": 80.0},
     }
     data = build_breadth_summary_data(prices, levels, session_label="MAIN_SESSION", updated_label="16:15 МСК")
-    assert data is not None and data.total == 5
-    assert data.advancing == 2 and data.declining == 2 and data.unchanged == 1
-    assert data.above_pdh == 1 and data.inside_range == 1 and data.below_pdl == 1
+    assert data is not None
+    assert data.total == 5
+    assert data.advancing == 2
+    assert data.declining == 2
+    assert data.unchanged == 1
+    assert data.above_pdh == 1
+    assert data.inside_range == 1
+    assert data.below_pdl == 1
     png = render_breadth_card_png(data)
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
     assert build_breadth_summary_data({}, {}) is None
 
 
@@ -459,7 +499,8 @@ def test_render_futures_curve_png() -> None:
     assert len(curves) == 2
     for c in curves:
         png = render_futures_curve_png(c)
-        assert png.startswith(PNG_MAGIC) and len(png) > 5000
+        assert png.startswith(PNG_MAGIC)
+        assert len(png) > 5000
 
 
 def test_render_fx_contour_png() -> None:
@@ -478,7 +519,8 @@ def test_render_fx_contour_png() -> None:
         ],
     )
     png = render_fx_contour_png(snap, session_label="MAIN_SESSION", updated_label="16:25 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
 
 
 def test_render_basis_card_png() -> None:
@@ -490,7 +532,8 @@ def test_render_basis_card_png() -> None:
         BasisRow("Валютный спред Si vs CR (Δ%)", "SIH7", 84995.0, "CRH7", 12.66, -2.6, "Si +0.03% / CR +0.06%"),
     ]
     png = render_basis_card_png(rows, session_label="MAIN_SESSION", updated_label="16:25 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
 
 
 def test_render_pairs_card_png() -> None:
@@ -502,7 +545,8 @@ def test_render_pairs_card_png() -> None:
         PairSpreadRow("Татнефть", "TATN", 547.90, "TATNP", 544.60, 1.0061, -0.07, -0.06, -1.0),
     ]
     png = render_pairs_card_png(rows, session_label="MAIN_SESSION", updated_label="16:30 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
 
 
 def test_render_volatility_card_png() -> None:
@@ -526,7 +570,8 @@ def test_render_volatility_card_png() -> None:
         total_scanned=109,
     )
     png = render_volatility_card_png(snap, session_label="MAIN_SESSION", updated_label="16:35 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
 
 
 def test_render_shadow_lab_png() -> None:
@@ -541,7 +586,8 @@ def test_render_shadow_lab_png() -> None:
         ],
     }
     png = render_shadow_lab_png(payload, session_label="MAIN_SESSION", updated_label="16:35 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
 
 
 def test_render_system_health_png() -> None:
@@ -560,7 +606,8 @@ def test_render_system_health_png() -> None:
         "shadow_detectors": 8,
     }
     png = render_system_health_png(data, updated_label="16:35 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
 
 
 def test_render_shadow_lab_png_unsorted_candidates() -> None:
@@ -573,7 +620,8 @@ def test_render_shadow_lab_png_unsorted_candidates() -> None:
         ],
     }
     png = render_shadow_lab_png(payload, session_label="MAIN_SESSION", updated_label="16:40 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
 
 
 def test_render_divergence_card_png() -> None:
@@ -595,11 +643,13 @@ def test_render_divergence_card_png() -> None:
         ),
     )
     png = render_divergence_card_png(snap, session_label="WEEKEND_SESSION", updated_label="16:40 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
 
     empty_snap = DivergenceRadarSnapshot(global_moex=(), fx_exporters=(), ord_pref=())
     png_empty = render_divergence_card_png(empty_snap, session_label="WEEKEND_SESSION", updated_label="16:40 МСК")
-    assert png_empty.startswith(PNG_MAGIC) and len(png_empty) > 3000
+    assert png_empty.startswith(PNG_MAGIC)
+    assert len(png_empty) > 3000
 
 
 def test_render_breakout_radar_png() -> None:
@@ -627,11 +677,13 @@ def test_render_breakout_radar_png() -> None:
         scanned_count=109,
     )
     png = render_breakout_radar_png(scan, session_label="WEEKEND_SESSION", updated_label="16:40 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
 
     empty_scan = BreakoutRadarScan(above_pdh=(), below_pdl=(), near_levels=(), scanned_count=109)
     png_empty = render_breakout_radar_png(empty_scan, session_label="WEEKEND_SESSION", updated_label="16:40 МСК")
-    assert png_empty.startswith(PNG_MAGIC) and len(png_empty) > 3000
+    assert png_empty.startswith(PNG_MAGIC)
+    assert len(png_empty) > 3000
 
 
 def test_render_top_tickers_png() -> None:
@@ -645,10 +697,12 @@ def test_render_top_tickers_png() -> None:
         TickerSignalStatRow("NGZ6", 5, 20.0, -0.034, 0.112),
     ]
     png = render_top_tickers_png(rows, days=14, updated_label="16:45 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
 
     png_empty = render_top_tickers_png([], days=7, updated_label="16:45 МСК")
-    assert png_empty.startswith(PNG_MAGIC) and len(png_empty) > 3000
+    assert png_empty.startswith(PNG_MAGIC)
+    assert len(png_empty) > 3000
 
 
 def test_render_futures_expiration_png() -> None:
@@ -660,12 +714,14 @@ def test_render_futures_expiration_png() -> None:
 
     normal = upcoming_quarterly_expirations(date(2026, 12, 19), count=4)
     png = render_futures_expiration_png(normal, updated_label="16:45 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
 
     rollover = upcoming_quarterly_expirations(date(2027, 3, 14), count=4)
     assert rollover[0].is_rollover_window is True
     png_roll = render_futures_expiration_png(rollover, updated_label="10:00 МСК")
-    assert png_roll.startswith(PNG_MAGIC) and len(png_roll) > 5000
+    assert png_roll.startswith(PNG_MAGIC)
+    assert len(png_roll) > 5000
 
 
 def test_render_moex_session_png() -> None:
@@ -675,11 +731,13 @@ def test_render_moex_session_png() -> None:
 
     wknd = compute_moex_session_clock(datetime(2026, 12, 19, 13, 45, tzinfo=UTC))
     png_wknd = render_moex_session_png(wknd, current_minute_msk=16 * 60 + 45)
-    assert png_wknd.startswith(PNG_MAGIC) and len(png_wknd) > 5000
+    assert png_wknd.startswith(PNG_MAGIC)
+    assert len(png_wknd) > 5000
 
     wkdy = compute_moex_session_clock(datetime(2026, 12, 21, 9, 30, tzinfo=UTC))
     png_wkdy = render_moex_session_png(wkdy, current_minute_msk=12 * 60 + 30)
-    assert png_wkdy.startswith(PNG_MAGIC) and len(png_wkdy) > 5000
+    assert png_wkdy.startswith(PNG_MAGIC)
+    assert len(png_wkdy) > 5000
 
 
 def test_render_signal_stats_png() -> None:
@@ -691,10 +749,12 @@ def test_render_signal_stats_png() -> None:
         SignalTypeStatRow("microstructure_combo_long", 1, 1, 100.0, 0.009, 0.009, "NAH7"),
     ]
     png = render_signal_stats_png(rows, days=14, updated_label="16:50 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
 
     png_empty = render_signal_stats_png([], days=7, updated_label="16:50 МСК")
-    assert png_empty.startswith(PNG_MAGIC) and len(png_empty) > 3000
+    assert png_empty.startswith(PNG_MAGIC)
+    assert len(png_empty) > 3000
 
 
 def test_render_cbr_benchmark_png() -> None:
@@ -702,15 +762,18 @@ def test_render_cbr_benchmark_png() -> None:
 
     base = compute_cbr_benchmark(16.0)
     png_base = render_cbr_benchmark_png(base, updated_label="16:50 МСК")
-    assert png_base.startswith(PNG_MAGIC) and len(png_base) > 5000
+    assert png_base.startswith(PNG_MAGIC)
+    assert len(png_base) > 5000
 
     pos = compute_cbr_benchmark(16.0, target_yield_pct=24.0)
     png_pos = render_cbr_benchmark_png(pos, updated_label="16:50 МСК")
-    assert png_pos.startswith(PNG_MAGIC) and len(png_pos) > 5000
+    assert png_pos.startswith(PNG_MAGIC)
+    assert len(png_pos) > 5000
 
     neg = compute_cbr_benchmark(16.0, target_yield_pct=10.0)
     png_neg = render_cbr_benchmark_png(neg, updated_label="16:50 МСК")
-    assert png_neg.startswith(PNG_MAGIC) and len(png_neg) > 5000
+    assert png_neg.startswith(PNG_MAGIC)
+    assert len(png_neg) > 5000
 
 
 def test_render_pivot_levels_png() -> None:
@@ -718,11 +781,13 @@ def test_render_pivot_levels_png() -> None:
 
     below = compute_pivot_levels("SBER", pdh=274.0, pdl=269.3, prev_close=271.6, last_price=270.26)
     png_below = render_pivot_levels_png(below, updated_label="16:55 МСК")
-    assert png_below.startswith(PNG_MAGIC) and len(png_below) > 5000
+    assert png_below.startswith(PNG_MAGIC)
+    assert len(png_below) > 5000
 
     above = compute_pivot_levels("GDH7", pdh=2750.0, pdl=2710.0, prev_close=2735.0, last_price=2762.0)
     png_above = render_pivot_levels_png(above, updated_label="16:55 МСК")
-    assert png_above.startswith(PNG_MAGIC) and len(png_above) > 5000
+    assert png_above.startswith(PNG_MAGIC)
+    assert len(png_above) > 5000
 
 
 def test_render_atr_plan_png() -> None:
@@ -730,11 +795,13 @@ def test_render_atr_plan_png() -> None:
 
     stock = compute_atr_stop_plan("SBER", 270.26, [4.69], multiplier=1.5, source_note="по диапазону PDH–PDL вчера")
     png_stock = render_atr_plan_png(stock, updated_label="16:55 МСК")
-    assert png_stock.startswith(PNG_MAGIC) and len(png_stock) > 5000
+    assert png_stock.startswith(PNG_MAGIC)
+    assert len(png_stock) > 5000
 
     fut = compute_atr_stop_plan("GDH7", 2762.0, [40.0], multiplier=2.0, source_note="по диапазону PDH–PDL вчера")
     png_fut = render_atr_plan_png(fut, updated_label="16:55 МСК")
-    assert png_fut.startswith(PNG_MAGIC) and len(png_fut) > 5000
+    assert png_fut.startswith(PNG_MAGIC)
+    assert len(png_fut) > 5000
 
 
 def test_render_rr_card_png() -> None:
@@ -742,11 +809,13 @@ def test_render_rr_card_png() -> None:
 
     lng = compute_risk_reward(270.0, 264.0, 288.0, label="SBER")
     png_l = render_rr_card_png(lng, updated_label="17:05 МСК")
-    assert png_l.startswith(PNG_MAGIC) and len(png_l) > 5000
+    assert png_l.startswith(PNG_MAGIC)
+    assert len(png_l) > 5000
 
     sht = compute_risk_reward(125.0, 129.0, 115.0, label="GAZP")
     png_s = render_rr_card_png(sht, updated_label="17:05 МСК")
-    assert png_s.startswith(PNG_MAGIC) and len(png_s) > 5000
+    assert png_s.startswith(PNG_MAGIC)
+    assert len(png_s) > 5000
 
 
 def test_render_bond_yield_png() -> None:
@@ -754,11 +823,13 @@ def test_render_bond_yield_png() -> None:
 
     disc = compute_bond_yield(72.5, 75.0, 5.0)
     png_d = render_bond_yield_png(disc, lqdt_net_benchmark_pct=13.485, updated_label="17:05 МСК")
-    assert png_d.startswith(PNG_MAGIC) and len(png_d) > 5000
+    assert png_d.startswith(PNG_MAGIC)
+    assert len(png_d) > 5000
 
     prem = compute_bond_yield(103.5, 160.0, 3.0, coupons_per_year=4)
     png_p = render_bond_yield_png(prem, lqdt_net_benchmark_pct=13.485, updated_label="17:05 МСК")
-    assert png_p.startswith(PNG_MAGIC) and len(png_p) > 5000
+    assert png_p.startswith(PNG_MAGIC)
+    assert len(png_p) > 5000
 
 
 def test_render_ru_tax_png() -> None:
@@ -766,11 +837,13 @@ def test_render_ru_tax_png() -> None:
 
     with_off = compute_ru_investment_tax(3_400_000.0, loss_offset_rub=500_000.0)
     png_1 = render_ru_tax_png(with_off, updated_label="17:10 МСК")
-    assert png_1.startswith(PNG_MAGIC) and len(png_1) > 5000
+    assert png_1.startswith(PNG_MAGIC)
+    assert len(png_1) > 5000
 
     simple = compute_ru_investment_tax(1_000_000.0)
     png_2 = render_ru_tax_png(simple, updated_label="17:10 МСК")
-    assert png_2.startswith(PNG_MAGIC) and len(png_2) > 5000
+    assert png_2.startswith(PNG_MAGIC)
+    assert len(png_2) > 5000
 
 
 def test_render_compound_growth_png() -> None:
@@ -809,7 +882,8 @@ def test_render_ticker_snapshot_png() -> None:
         session_label="Основная сессия MOEX",
     )
     png_full = render_ticker_snapshot_png(full, updated_label="17:10 МСК")
-    assert png_full.startswith(PNG_MAGIC) and len(png_full) > 5000
+    assert png_full.startswith(PNG_MAGIC)
+    assert len(png_full) > 5000
 
     minimal = TickerSnapshotData(
         ticker="GAZP",
@@ -819,7 +893,8 @@ def test_render_ticker_snapshot_png() -> None:
         change_pct=-0.85,
     )
     png_min = render_ticker_snapshot_png(minimal, updated_label="17:10 МСК")
-    assert png_min.startswith(PNG_MAGIC) and len(png_min) > 3000
+    assert png_min.startswith(PNG_MAGIC)
+    assert len(png_min) > 3000
 
 
 def test_render_dividend_card_png() -> None:
@@ -906,16 +981,20 @@ def test_render_avg_entry_png_and_builder() -> None:
     assert res is not None
     assert len(res.legs) == 3
     png = render_avg_entry_png(res, updated_label="17:25 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 8_000
 
     empty_legs = replace(res, legs=())
     png_empty = render_avg_entry_png(empty_legs, updated_label="17:25 МСК")
-    assert png_empty.startswith(PNG_MAGIC) and len(png_empty) > 8_000
+    assert png_empty.startswith(PNG_MAGIC)
+    assert len(png_empty) > 8_000
 
     card = build_avg_entry_card([(270.0, 100.0), (262.0, 150.0)])
     assert card is not None
     c_png, c_cap, c_kb = card
-    assert c_png.startswith(PNG_MAGIC) and "Средняя входа" in c_cap and c_kb is not None
+    assert c_png.startswith(PNG_MAGIC)
+    assert "Средняя входа" in c_cap
+    assert c_kb is not None
     assert build_avg_entry_card([(270.0, 100.0)]) is None
 
 
@@ -965,7 +1044,8 @@ def test_render_pretrade_checklist_png_all_verdicts() -> None:
     )
     for r in (ok_res, warn_res, fail_res):
         png = render_pretrade_checklist_png(r, last_price=275.4, updated_label="17:25 МСК")
-        assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+        assert png.startswith(PNG_MAGIC)
+        assert len(png) > 8_000
 
 
 def test_render_portfolio_stress_png() -> None:
@@ -984,7 +1064,8 @@ def test_render_portfolio_stress_png() -> None:
     )
     assert rep is not None
     png = render_portfolio_stress_png(rep, updated_label="17:25 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 8_000
 
 
 def test_render_recent_signals_png() -> None:
@@ -997,13 +1078,16 @@ def test_render_recent_signals_png() -> None:
         RecentDeliveredSignal("IMOEX", "market_session_open", "", "19.12 10:00", None, "Сессия"),
     ]
     png = render_recent_signals_png(items, updated_label="17:30 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 8_000
 
     png_flt = render_recent_signals_png(items[:1], ticker_filter="SBER", updated_label="17:30 МСК")
-    assert png_flt.startswith(PNG_MAGIC) and len(png_flt) > 8_000
+    assert png_flt.startswith(PNG_MAGIC)
+    assert len(png_flt) > 8_000
 
     png_empty = render_recent_signals_png([], updated_label="17:30 МСК")
-    assert png_empty.startswith(PNG_MAGIC) and len(png_empty) > 8_000
+    assert png_empty.startswith(PNG_MAGIC)
+    assert len(png_empty) > 8_000
 
 
 def test_render_trade_journal_png() -> None:
@@ -1019,7 +1103,8 @@ def test_render_trade_journal_png() -> None:
         build_closed_trade(ticker="GDH7", side="long", entry_price=2650.0, exit_price=2710.0, opened_at="", closed_at=now - timedelta(days=1)),
     ]
     png_win = render_trade_journal_png(trades_win, days=30, updated_label="17:30 МСК")
-    assert png_win.startswith(PNG_MAGIC) and len(png_win) > 8_000
+    assert png_win.startswith(PNG_MAGIC)
+    assert len(png_win) > 8_000
 
     trades_loss = [
         build_closed_trade(ticker="SBER", side="long", entry_price=270.0, exit_price=264.0, opened_at="", closed_at=now - timedelta(hours=5)),
@@ -1032,7 +1117,8 @@ def test_render_trade_journal_png() -> None:
         anti_tilt_warning="🧘 Анти-тильт: 3 убыточных закрытия подряд — сделайте паузу или снизьте риск.",
         updated_label="17:30 МСК",
     )
-    assert png_loss.startswith(PNG_MAGIC) and len(png_loss) > 8_000
+    assert png_loss.startswith(PNG_MAGIC)
+    assert len(png_loss) > 8_000
 
 
 def test_render_paper_portfolio_png() -> None:
@@ -1058,11 +1144,13 @@ def test_render_paper_portfolio_png() -> None:
     )
     peer = PaperAccount(user_id="u2", user_name="Алексей", cash_rub=1_024_000.0, realized_pnl_rub=24_000.0, trades_closed=3, wins=2)
     png = render_paper_portfolio_png(acc, moex_prices=prices, all_accounts={"u1": acc, "u2": peer}, updated_label="17:35 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 8_000
 
     empty_acc = PaperAccount(user_id="u3", user_name="Новый")
     png_empty = render_paper_portfolio_png(empty_acc, moex_prices=prices, updated_label="17:35 МСК")
-    assert png_empty.startswith(PNG_MAGIC) and len(png_empty) > 8_000
+    assert png_empty.startswith(PNG_MAGIC)
+    assert len(png_empty) > 8_000
 
 
 def test_render_watchlist_board_png() -> None:
@@ -1076,10 +1164,12 @@ def test_render_watchlist_board_png() -> None:
         "GAZP_TQBR": {"pdh": 132.0, "pdl": 129.0},
     }
     png = render_watchlist_board_png(["SBER", "GAZP", "YDEX", "MISSING"], moex_prices=prices, moex_levels=levels, updated_label="17:35 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 8_000
 
     png_empty = render_watchlist_board_png([], moex_prices=prices, moex_levels=levels, updated_label="17:35 МСК")
-    assert png_empty.startswith(PNG_MAGIC) and len(png_empty) > 8_000
+    assert png_empty.startswith(PNG_MAGIC)
+    assert len(png_empty) > 8_000
 
 
 def test_render_key_levels_png() -> None:
@@ -1089,7 +1179,8 @@ def test_render_key_levels_png() -> None:
         "MXH7_SPBFUT": {"last": 2810.0, "pdl": 2780.0, "pdh": 2840.0},
     }
     png = render_key_levels_png(levels, priority_tickers=["SBER"], updated_label="17:40 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 8_000
     assert render_key_levels_png({}, updated_label="17:40 МСК").startswith(PNG_MAGIC)
 
 
@@ -1106,7 +1197,8 @@ def test_render_metals_board_png() -> None:
         SimpleNamespace(symbol="NG=F", label_ru="Газ Henry Hub", price=3.42, change_pct=-2.1),
     ]
     png = render_metals_board_png(quotes, brent_rub=7420.0, updated_label="17:40 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 8_000
     assert render_metals_board_png([], updated_label="17:40 МСК").startswith(PNG_MAGIC)
 
 
@@ -1133,9 +1225,11 @@ def test_render_portfolio_radar_png() -> None:
     journal = [build_closed_trade(ticker="SBER", side="long", entry_price=260.0, exit_price=268.0, opened_at="", closed_at=datetime.now(tz=UTC))]
     prices = {"SBER_TQBR": {"last": 270.3}, "VTBR_TQBR": {"last": 82.5}, "YDEX_TQBR": {"last": 3173.5}}
     png = render_portfolio_radar_png(profile=prof, alerts=alerts, journal=journal, moex_prices=prices, updated_label="17:40 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 8_000
     png_empty = render_portfolio_radar_png(profile=TraderProfile(), alerts=(), journal=(), moex_prices=prices, updated_label="17:40 МСК")
-    assert png_empty.startswith(PNG_MAGIC) and len(png_empty) > 8_000
+    assert png_empty.startswith(PNG_MAGIC)
+    assert len(png_empty) > 8_000
 
 
 def test_render_market_compass_png() -> None:
@@ -1171,7 +1265,8 @@ def test_render_market_compass_png() -> None:
         SimpleNamespace(symbol="NG=F", label_ru="Газ Henry Hub", price=3.57, change_pct=-1.00),
     ]
     png = render_market_compass_png(snap, global_quotes=quotes, updated_label="17:45 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 8_000
 
     minimal = MarketRegimeSnapshot(
         captured_at=datetime.now(tz=UTC),
@@ -1190,7 +1285,8 @@ def test_render_rating_leaderboard_png() -> None:
         "u4": {"name": "Игорь", "points": 45, "quiz_ok": 4, "quiz_total": 8, "bet_ok": 1, "bet_total": 3, "streak": 0},
     }
     png = render_rating_leaderboard_png(scores, updated_label="17:45 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 8_000
     assert render_rating_leaderboard_png({}, updated_label="17:45 МСК").startswith(PNG_MAGIC)
 
 
@@ -1216,7 +1312,8 @@ def test_render_futures_curves_overview_png() -> None:
         ),
     ]
     png = render_futures_curves_overview_png(curves, updated_label="17:50 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 8_000
     assert render_futures_curves_overview_png([], updated_label="17:50 МСК").startswith(PNG_MAGIC)
 
 
@@ -1240,7 +1337,8 @@ def test_render_personal_digest_png() -> None:
         breadth_line="A/D 42:18 · медиана +0.45% · Широкий рост",
     )
     png = render_personal_digest_png(data, updated_label="17:50 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 8_000
 
     empty_data = PersonalDigestData(
         clock_str="17:50 МСК",
@@ -1273,7 +1371,8 @@ def test_render_alerts_board_png() -> None:
         "PLZL_TQBR": {"pdh": 840.0, "pdl": 815.0},
     }
     png = render_alerts_board_png(alerts, moex_prices=prices, moex_levels=levels, updated_label="17:55 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 8_000
     assert render_alerts_board_png((), moex_prices=prices, moex_levels=levels, updated_label="17:55 МСК").startswith(PNG_MAGIC)
 
 
@@ -1290,7 +1389,8 @@ def test_render_notes_board_png() -> None:
         "GDH7_SPBFUT": {"last": 3747.5, "change_pct": -0.25},
     }
     png = render_notes_board_png(notes, moex_prices=prices, updated_label="18:00 МСК")
-    assert png.startswith(PNG_MAGIC) and len(png) > 8_000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 8_000
     assert render_notes_board_png((), moex_prices=prices, updated_label="18:00 МСК").startswith(PNG_MAGIC)
 
 
@@ -1317,9 +1417,11 @@ def test_render_news_board_png() -> None:
         sources_count=9,
         updated_label="18:10 МСК",
     )
-    assert png.startswith(PNG_MAGIC) and len(png) > 12_000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 12_000
     empty_png = render_news_board_png((), ticker_filter="OZON", updated_label="18:10 МСК")
-    assert empty_png.startswith(PNG_MAGIC) and len(empty_png) > 6_000
+    assert empty_png.startswith(PNG_MAGIC)
+    assert len(empty_png) > 6_000
 
 
 def test_stage175_health_9_feeds_and_shadow_12_detectors() -> None:
@@ -1348,7 +1450,8 @@ def test_stage175_health_9_feeds_and_shadow_12_detectors() -> None:
         "shadow_detectors": 12,
     }
     h_png = render_system_health_png(health_data, updated_label="18:45 МСК")
-    assert h_png.startswith(PNG_MAGIC) and len(h_png) > 8_000
+    assert h_png.startswith(PNG_MAGIC)
+    assert len(h_png) > 8_000
 
     names = (
         "evening_thin_dislocation_long", "evening_thin_dislocation_short",
@@ -1367,7 +1470,8 @@ def test_stage175_health_9_feeds_and_shadow_12_detectors() -> None:
         ],
     }
     s_png = render_shadow_lab_png(payload, updated_label="18:45 МСК")
-    assert s_png.startswith(PNG_MAGIC) and len(s_png) > 12_000
+    assert s_png.startswith(PNG_MAGIC)
+    assert len(s_png) > 12_000
 
 
 def test_stage179_mini_brent_bm_priority_in_parity_and_divergence() -> None:
@@ -1382,10 +1486,12 @@ def test_stage179_mini_brent_bm_priority_in_parity_and_divergence() -> None:
         "LKOH_TQBR": {"last": 7000.0, "change_pct": -0.3},
     }
     parity = build_parity_chart_data(quotes, prices)
-    assert parity is not None and parity.items[0].moex_ticker == "BMF7"
+    assert parity is not None
+    assert parity.items[0].moex_ticker == "BMF7"
 
     div = scan_market_divergences(quotes, prices)
-    assert div.global_moex and "BMF7" in div.global_moex[0].pair_label
+    assert div.global_moex
+    assert "BMF7" in div.global_moex[0].pair_label
 
 
 def test_stage191_sector_taxonomy_and_ticker_names() -> None:
@@ -1472,8 +1578,10 @@ def test_stage195_196_full_equity_coverage_6sec_kb_and_76_quiz() -> None:
     qids = [q.qid for q in MOEX_QUIZ_BANK]
     assert len(set(qids)) == 80
     for q in MOEX_QUIZ_BANK:
-        assert len(q.options) == 4 and 0 <= q.correct_idx <= 3
-        assert q.question.strip() and q.explanation.strip()
+        assert len(q.options) == 4
+        assert 0 <= q.correct_idx <= 3
+        assert q.question.strip()
+        assert q.explanation.strip()
 
 
 def test_stage204_spread_and_top_spreads_overflow_and_extreme_z() -> None:
@@ -1513,7 +1621,8 @@ def test_stage204_spread_and_top_spreads_overflow_and_extreme_z() -> None:
         session_label="closed",
     )
     sp_png = render_spread_chart_png(sp)
-    assert sp_png[:8] == b"\x89PNG\r\n\x1a\n" and len(sp_png) > 5000
+    assert sp_png[:8] == b"\x89PNG\r\n\x1a\n"
+    assert len(sp_png) > 5000
 
     ts = TopSpreadsData(
         items=(
@@ -1525,7 +1634,8 @@ def test_stage204_spread_and_top_spreads_overflow_and_extreme_z() -> None:
         updated_label="19:30 МСК",
     )
     ts_png = render_top_spreads_png(ts)
-    assert ts_png[:8] == b"\x89PNG\r\n\x1a\n" and len(ts_png) > 5000
+    assert ts_png[:8] == b"\x89PNG\r\n\x1a\n"
+    assert len(ts_png) > 5000
 
 
 def test_stage207_208_channel_perf_best_ticker_ru_labels_and_stats_kpi() -> None:
@@ -1563,7 +1673,8 @@ def test_stage207_208_channel_perf_best_ticker_ru_labels_and_stats_kpi() -> None
         SignalTypeStatRow("Снятие стопов сверху", 1, 1, 100.0, 6.04, 6.04, "NGZ6"),
     ]
     png = render_signal_stats_png(stats_rows, days=7, updated_label="19:35 МСК")
-    assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 5000
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    assert len(png) > 5000
 
 
 def test_stage215_216_types_ordering_hours_margin_and_14d_calendar() -> None:
@@ -1596,7 +1707,8 @@ def test_stage215_216_types_ordering_hours_margin_and_14d_calendar() -> None:
     hdata = build_hourly_stats_data(hb, days=14, session_label="closed", updated_label="19:45 МСК")
     assert hdata is not None
     hpng = render_hourly_stats_png(hdata)
-    assert hpng.startswith(PNG_MAGIC) and len(hpng) > 5000
+    assert hpng.startswith(PNG_MAGIC)
+    assert len(hpng) > 5000
 
     assert _month_tax_peak_date(2026, 3) == date(2026, 3, 30)  # 28th is Saturday -> Monday
     assert _month_tax_peak_date(2026, 12) == date(2026, 12, 28)
@@ -1627,12 +1739,14 @@ def test_stage223_atr_and_dividend_ruble_decimals() -> None:
     plan = compute_atr_stop_plan("SBER", 270.33, [4.69], multiplier=1.5, source_note="test")
     assert plan is not None
     atr_png = render_atr_plan_png(plan, updated_label="19:57 МСК")
-    assert atr_png.startswith(PNG_MAGIC) and len(atr_png) > 5000
+    assert atr_png.startswith(PNG_MAGIC)
+    assert len(atr_png) > 5000
 
     div = compute_dividend_math(price=270.33, div_rub=33.3, qty=100, label="SBER")
     assert div is not None
     div_png = render_dividend_card_png(div, updated_label="19:57 МСК")
-    assert div_png.startswith(PNG_MAGIC) and len(div_png) > 5000
+    assert div_png.startswith(PNG_MAGIC)
+    assert len(div_png) > 5000
 
 
 def test_stage227_228_whatif_uses_shared_channel_perf_observations(monkeypatch) -> None:
@@ -1652,7 +1766,8 @@ def test_stage227_228_whatif_uses_shared_channel_perf_observations(monkeypatch) 
     res = vcs.build_whatif_card(amount_rub=300_000.0, days=14)
     assert res is not None
     png, cap, kb = res
-    assert png.startswith(PNG_MAGIC) and len(png) > 5000
+    assert png.startswith(PNG_MAGIC)
+    assert len(png) > 5000
     assert "16 сигналов" in cap
     assert kb is not None
 
@@ -1687,13 +1802,15 @@ def test_stage231_obs_swr_cache_behavior(monkeypatch) -> None:
     # Fresh envelope -> returns immediately, NO background refresh
     monkeypatch.setattr(vcs, "build_redis_client", lambda: _FakeRedis({"ts": time.time() - 10, "obs": sample_obs}))
     out_fresh = vcs._load_channel_perf_observations(days=14)
-    assert len(out_fresh) == 1 and out_fresh[0].ticker == "SBER"
+    assert len(out_fresh) == 1
+    assert out_fresh[0].ticker == "SBER"
     assert scheduled == []
 
     # Stale envelope -> STILL returns immediately, triggers background refresh
     monkeypatch.setattr(vcs, "build_redis_client", lambda: _FakeRedis({"ts": time.time() - 700, "obs": sample_obs}))
     out_stale = vcs._load_channel_perf_observations(days=14)
-    assert len(out_stale) == 1 and out_stale[0].ticker == "SBER"
+    assert len(out_stale) == 1
+    assert out_stale[0].ticker == "SBER"
     assert scheduled == [14]
 
 

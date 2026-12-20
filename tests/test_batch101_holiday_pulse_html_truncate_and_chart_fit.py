@@ -35,25 +35,35 @@ def _tag_stack(text: str) -> list[str]:
 def test_format_pulse_basis_handles_holidays_and_weekends() -> None:
     msk = timezone(timedelta(hours=3))
     is_closed, note = format_pulse_basis(datetime(2026, 12, 16, 12, 30, tzinfo=msk))
-    assert is_closed is False and "Текущий день" in note and "16 дек" in note
+    assert is_closed is False
+    assert "Текущий день" in note
+    assert "16 дек" in note
 
     is_closed, note = format_pulse_basis(datetime(2026, 12, 19, 15, 0, tzinfo=msk))
-    assert is_closed is True and "пятницы, 18 дек" in note
+    assert is_closed is True
+    assert "пятницы, 18 дек" in note
 
     is_closed, note = format_pulse_basis(datetime(2026, 12, 20, 11, 0, tzinfo=msk))
-    assert is_closed is True and "пятницы, 18 дек" in note
+    assert is_closed is True
+    assert "пятницы, 18 дек" in note
 
     # Friday 2027-01-01 holiday -> Thursday 31 Dec
     is_closed, note = format_pulse_basis(datetime(2027, 1, 1, 14, 0, tzinfo=msk))
-    assert is_closed is True and "четверга, 31 дек" in note and "праздник MOEX" in note
+    assert is_closed is True
+    assert "четверга, 31 дек" in note
+    assert "праздник MOEX" in note
 
     # Saturday 2027-01-02 (holiday + weekend) -> still Thursday 31 Dec (NOT Friday 1 Jan!)
     is_closed, note = format_pulse_basis(datetime(2027, 1, 2, 14, 0, tzinfo=msk))
-    assert is_closed is True and "четверга, 31 дек" in note and "пятницы, 1 янв" not in note
+    assert is_closed is True
+    assert "четверга, 31 дек" in note
+    assert "пятницы, 1 янв" not in note
 
     # Friday 2026-05-01 holiday -> Thursday 30 Apr
     is_closed, note = format_pulse_basis(datetime(2026, 5, 1, 12, 0, tzinfo=msk))
-    assert is_closed is True and "четверга, 30 апр" in note and "праздник MOEX" in note
+    assert is_closed is True
+    assert "четверга, 30 апр" in note
+    assert "праздник MOEX" in note
 
 
 def test_safe_truncate_html_preserves_balanced_tags_and_entities() -> None:

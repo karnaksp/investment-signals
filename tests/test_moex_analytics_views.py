@@ -27,12 +27,14 @@ def test_basis_and_pairs_formatting() -> None:
     b_rows = compute_basis_rows(prices)
     assert any(r.front_ticker == "SRH7" and r.basis_bps > 100 for r in b_rows)
     b_html = format_basis_command_html(prices)
-    assert "SRH7" in b_html and "б.п." in b_html
+    assert "SRH7" in b_html
+    assert "б.п." in b_html
 
     p_rows = compute_dual_class_pairs(prices)
     assert len(p_rows) == 2
     p_html = format_pairs_command_html(prices)
-    assert "SBER/SBERP" in p_html and "TATN/TATNP" in p_html
+    assert "SBER/SBERP" in p_html
+    assert "TATN/TATNP" in p_html
 
 
 def test_shadow_command_groups_candidates_and_shadow() -> None:
@@ -62,11 +64,14 @@ def test_stage184_basis_calendar_carry_chronological_order() -> None:
     }
     rows = {r.label: r for r in compute_basis_rows(prices, today=date(2026, 12, 10))}
     si = rows["USD/RUB (календ. кэри)"]
-    assert si.ref_ticker == "SIZ6" and si.front_ticker == "SIH7" and si.basis_bps > 100
+    assert si.ref_ticker == "SIZ6"
+    assert si.front_ticker == "SIH7"
+    assert si.basis_bps > 100
     assert rows["Юань CNY (календ. кэри)"].ref_ticker == "CRH7"
     assert rows["Индекс IMOEX (календ.)"].basis_bps > 0
     gl = rows["Золото ₽ (календ. кэри)"]
-    assert gl.basis_bps < 0 and gl.note == "бэквордация"
+    assert gl.basis_bps < 0
+    assert gl.note == "бэквордация"
 
 
 def test_stage243_find_prefix_chronological_and_decade_rollover() -> None:
@@ -77,13 +82,15 @@ def test_stage243_find_prefix_chronological_and_decade_rollover() -> None:
     }
     # Before Dec 2026 expiry: Z6 must beat H7 chronologically (even though 'H' < 'Z')
     pre = _find_prefix(prices, "SR", today=date(2026, 12, 10))
-    assert pre is not None and pre[0] == "SRZ6"
+    assert pre is not None
+    assert pre[0] == "SRZ6"
     rows_pre = {r.label: r for r in compute_basis_rows(prices, today=date(2026, 12, 10))}
     assert rows_pre["Сбер (фьюч vs акция)"].front_ticker == "SRZ6"
 
     # After Dec 2026 expiry: expired Z6 must be skipped, H7 selected
     post = _find_prefix(prices, "SR", today=date(2026, 12, 19))
-    assert post is not None and post[0] == "SRH7"
+    assert post is not None
+    assert post[0] == "SRH7"
     rows_post = {r.label: r for r in compute_basis_rows(prices, today=date(2026, 12, 19))}
     assert rows_post["Сбер (фьюч vs акция)"].front_ticker == "SRH7"
 
@@ -93,7 +100,8 @@ def test_stage243_find_prefix_chronological_and_decade_rollover() -> None:
         "SIZ9_SPBFUT": {"last": 93000.0},
     }
     r_front = _find_prefix(rollover_prices, "SI", today=date(2029, 11, 15))
-    assert r_front is not None and r_front[0] == "SIZ9"
+    assert r_front is not None
+    assert r_front[0] == "SIZ9"
     r_rows = {r.label: r for r in compute_basis_rows(rollover_prices, today=date(2029, 11, 15))}
     assert r_rows["USD/RUB (календ. кэри)"].ref_ticker == "SIZ9"
     assert r_rows["USD/RUB (календ. кэри)"].front_ticker == "SIH0"

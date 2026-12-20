@@ -22,7 +22,8 @@ def test_compute_position_size_long_explicit_price() -> None:
         risk_rub=6000.0,
         profile_risk_rub=10000.0,
     )
-    assert err == "" and plan is not None
+    assert err == ""
+    assert plan is not None
     assert plan.side == "long"
     assert abs(plan.stop_distance_pct - 2.0) < 1e-6
     assert abs(plan.position_value_rub - 300_000.0) < 1e-3
@@ -31,14 +32,17 @@ def test_compute_position_size_long_explicit_price() -> None:
     assert abs(plan.tp_3r - 318.0) < 1e-6
     assert plan.used_default_risk is False
     html_out = format_position_size_html(plan)
-    assert "SBER" in html_out and "ЛОНГ" in html_out and "1:2" in html_out
+    assert "SBER" in html_out
+    assert "ЛОНГ" in html_out
+    assert "1:2" in html_out
 
 
 def test_compute_position_size_short_explicit_and_pct() -> None:
     plan_ex, err1 = compute_position_size(
         ticker="GDH7", entry_price=2800.0, stop_token="2856", risk_rub=None, profile_risk_rub=5000.0
     )
-    assert err1 == "" and plan_ex is not None
+    assert err1 == ""
+    assert plan_ex is not None
     assert plan_ex.side == "short"
     assert plan_ex.risk_rub == 5000.0
     assert plan_ex.used_default_risk is False
@@ -47,7 +51,8 @@ def test_compute_position_size_short_explicit_and_pct() -> None:
     plan_pct, err2 = compute_position_size(
         ticker="GAZP", entry_price=140.0, stop_token="+2%", risk_rub=None, profile_risk_rub=None
     )
-    assert err2 == "" and plan_pct is not None
+    assert err2 == ""
+    assert plan_pct is not None
     assert plan_pct.side == "short"
     assert abs(plan_pct.stop_price - 142.8) < 1e-6
     assert plan_pct.used_default_risk is True
@@ -58,7 +63,8 @@ def test_compute_position_size_long_pct_and_rejections() -> None:
     plan, err = compute_position_size(
         ticker="SBER", entry_price=300.0, stop_token="1.5%", risk_rub=1500.0
     )
-    assert err == "" and plan is not None
+    assert err == ""
+    assert plan is not None
     assert plan.side == "long"
     assert abs(plan.stop_price - 295.5) < 1e-6
 
@@ -92,4 +98,5 @@ def test_alert_list_keyboard_round_trip() -> None:
     for btn in flat:
         parsed = parse_callback_data(btn["callback_data"])
         assert parsed is not None
-        assert parsed.kind == "alert" and parsed.action == "del"
+        assert parsed.kind == "alert"
+        assert parsed.action == "del"

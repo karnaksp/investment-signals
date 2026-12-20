@@ -36,4 +36,5 @@ def test_weekly_scorecard_verdict_and_png() -> None:
         verdict_line=v,
     )
     png = render_weekly_scorecard_png(card)
-    assert png.startswith(b"\x89PNG\r\n\x1a\n") and len(png) > 10_000
+    assert png.startswith(b"\x89PNG\r\n\x1a\n")
+    assert len(png) > 10_000

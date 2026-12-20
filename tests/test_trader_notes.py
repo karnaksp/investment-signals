@@ -18,27 +18,35 @@ from tinvest_signal_engine.domain.trader_notes import (
 def test_apply_note_command_lifecycle() -> None:
     now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     notes, msg_empty = apply_note_command((), "", now=now)
-    assert notes == () and "пока нет" in msg_empty
+    assert notes == ()
+    assert "пока нет" in msg_empty
 
     notes, msg_add = apply_note_command(notes, "SBER <b>проверка</b>", now=now)
-    assert len(notes) == 1 and "&lt;b&gt;" in msg_add
+    assert len(notes) == 1
+    assert "&lt;b&gt;" in msg_add
     nid = notes[0].note_id
 
     kb = build_notes_list_keyboard(notes)
     assert kb is not None
     btn = kb["inline_keyboard"][0][0]
     parsed = parse_callback_data(btn["callback_data"])
-    assert parsed is not None and parsed.kind == "note" and parsed.action == "del" and parsed.arg1 == nid
+    assert parsed is not None
+    assert parsed.kind == "note"
+    assert parsed.action == "del"
+    assert parsed.arg1 == nid
 
     list_html = format_notes_list_html(notes)
-    assert nid in list_html and "1/30" in list_html
+    assert nid in list_html
+    assert "1/30" in list_html
 
     notes, msg_del = apply_note_command(notes, f"del {nid}", now=now)
-    assert notes == () and "удалена" in msg_del
+    assert notes == ()
+    assert "удалена" in msg_del
 
     notes, _ = apply_note_command(notes, "one", now=now)
     notes, msg_clr = apply_note_command(notes, "clear", now=now)
-    assert notes == () and "очищены" in msg_clr
+    assert notes == ()
+    assert "очищены" in msg_clr
 
 
 def test_notes_enrich_live_ticker_quote() -> None:
@@ -57,5 +65,6 @@ def test_note_cap_limit() -> None:
         notes, _ = apply_note_command(notes, f"note {i}")
     assert len(notes) == MAX_NOTES
     same, msg = apply_note_command(notes, "overflow")
-    assert len(same) == MAX_NOTES and "лимит" in msg
+    assert len(same) == MAX_NOTES
+    assert "лимит" in msg
     assert build_notes_list_keyboard(()) is None

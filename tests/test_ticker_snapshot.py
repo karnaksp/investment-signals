@@ -31,9 +31,11 @@ def test_format_ticker_snapshot_full_and_minimal() -> None:
         session_label="Основная сессия MOEX",
     )
     html_full = format_ticker_snapshot_html(full)
-    assert "SBER" in html_full and "Сбербанк" in html_full
+    assert "SBER" in html_full
+    assert "Сбербанк" in html_full
     assert "выше PDH" in html_full
-    assert "В избранном" in html_full and "+2.17%" in html_full
+    assert "В избранном" in html_full
+    assert "+2.17%" in html_full
     assert "Сбер отчитался" in html_full
     assert "Всплеск объёма" in html_full
 

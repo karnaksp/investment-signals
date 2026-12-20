@@ -50,5 +50,6 @@ def test_atr_html_formatting() -> None:
     plan = compute_atr_stop_plan("SBER", 270.0, [5.0], multiplier=1.5)
     out = format_atr_plan_html(plan)
     assert "SBER" in out
-    assert "ЛОНГА" in out and "ШОРТА" in out
+    assert "ЛОНГА" in out
+    assert "ШОРТА" in out
     assert "/atr" in format_atr_usage_html()
