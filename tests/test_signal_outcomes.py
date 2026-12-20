@@ -23,9 +23,9 @@ def _policy(**overrides: object) -> DirectionalOutcomePolicy:
         "horizon_seconds": 300,
         "anchor_max_age_seconds": 5,
         "forward_grace_seconds": 30,
-        "min_move_bps": Decimal("10"),
-        "volatility_multiplier": Decimal("0"),
-        "round_trip_cost_bps": Decimal("4"),
+        "min_move_bps": Decimal(10),
+        "volatility_multiplier": Decimal(0),
+        "round_trip_cost_bps": Decimal(4),
     }
     values.update(overrides)
     return DirectionalOutcomePolicy(**values)
@@ -65,17 +65,17 @@ def test_directional_return_subtracts_cost_and_marks_inverse_candidate() -> None
 
     insignificant = classify_directional_return(
         gross_expected_bps=Decimal("13.999"),
-        realized_volatility_bps=Decimal("1"),
+        realized_volatility_bps=Decimal(1),
         policy=policy,
     )
     confirmed = classify_directional_return(
-        gross_expected_bps=Decimal("14"),
-        realized_volatility_bps=Decimal("1"),
+        gross_expected_bps=Decimal(14),
+        realized_volatility_bps=Decimal(1),
         policy=policy,
     )
     contradicted = classify_directional_return(
-        gross_expected_bps=Decimal("-14"),
-        realized_volatility_bps=Decimal("1"),
+        gross_expected_bps=Decimal(-14),
+        realized_volatility_bps=Decimal(1),
         policy=policy,
     )
 
@@ -84,28 +84,28 @@ def test_directional_return_subtracts_cost_and_marks_inverse_candidate() -> None
     assert insignificant.net_reverse_bps == Decimal("-17.999")
     assert insignificant.inverse_hypothesis_candidate is False
     assert confirmed.verdict == "confirmed"
-    assert confirmed.net_expected_bps == Decimal("10")
+    assert confirmed.net_expected_bps == Decimal(10)
     assert confirmed.inverse_hypothesis_candidate is False
     assert contradicted.verdict == "contradicted"
-    assert contradicted.net_reverse_bps == Decimal("10")
+    assert contradicted.net_reverse_bps == Decimal(10)
     assert contradicted.inverse_hypothesis_candidate is True
 
 
 def test_directional_return_materiality_scales_from_realized_volatility() -> None:
     policy = _policy(
-        min_move_bps=Decimal("1"),
-        volatility_multiplier=Decimal("2"),
-        round_trip_cost_bps=Decimal("0"),
+        min_move_bps=Decimal(1),
+        volatility_multiplier=Decimal(2),
+        round_trip_cost_bps=Decimal(0),
     )
 
     assessment = classify_directional_return(
-        gross_expected_bps=Decimal("20"),
-        realized_volatility_bps=Decimal("9"),
+        gross_expected_bps=Decimal(20),
+        realized_volatility_bps=Decimal(9),
         policy=policy,
     )
 
     assert assessment.verdict == "confirmed"
-    assert assessment.materiality_bps == Decimal("18")
+    assert assessment.materiality_bps == Decimal(18)
 
 
 def test_directional_outcome_wrapper_scales_volatility_by_horizon() -> None:
@@ -130,13 +130,13 @@ def test_directional_outcome_wrapper_scales_volatility_by_horizon() -> None:
 def test_reference_price_uses_book_midpoint_then_last_then_trade() -> None:
     at = datetime(2026, 7, 10, 7, 5, tzinfo=timezone.utc)
 
-    assert reference_price(_tick(event_at=at, bid="99", ask="101")) == Decimal("100")
+    assert reference_price(_tick(event_at=at, bid="99", ask="101")) == Decimal(100)
     assert reference_price(
         _tick(event_at=at, has_book=False, has_last=True, last="102")
-    ) == Decimal("102")
+    ) == Decimal(102)
     assert reference_price(
         _tick(event_at=at, has_book=False, has_trade=True, trade="103")
-    ) == Decimal("103")
+    ) == Decimal(103)
 
 
 def test_directional_outcome_rejects_future_anchor_and_old_anchor() -> None:
@@ -153,7 +153,7 @@ def test_directional_outcome_rejects_future_anchor_and_old_anchor() -> None:
             expected_direction=1,
             anchor_tick=_tick(event_at=source_event_at + timedelta(seconds=1)),
             forward_tick=forward,
-            realized_volatility_bps=Decimal("1"),
+            realized_volatility_bps=Decimal(1),
             policy=policy,
         )
 
@@ -165,7 +165,7 @@ def test_directional_outcome_rejects_future_anchor_and_old_anchor() -> None:
         expected_direction=1,
         anchor_tick=_tick(event_at=source_event_at - timedelta(seconds=6)),
         forward_tick=forward,
-        realized_volatility_bps=Decimal("1"),
+        realized_volatility_bps=Decimal(1),
         policy=policy,
     )
 
@@ -175,7 +175,7 @@ def test_directional_outcome_rejects_future_anchor_and_old_anchor() -> None:
 
 def test_directional_outcome_evaluates_prices_and_contradictions() -> None:
     source_event_at = datetime(2026, 7, 10, 7, 5, tzinfo=timezone.utc)
-    policy = _policy(round_trip_cost_bps=Decimal("1"), min_move_bps=Decimal("5"))
+    policy = _policy(round_trip_cost_bps=Decimal(1), min_move_bps=Decimal(5))
 
     confirmed = evaluate_directional_outcome(
         signal_id="signal-1",
@@ -187,7 +187,7 @@ def test_directional_outcome_evaluates_prices_and_contradictions() -> None:
         forward_tick=_tick(
             event_at=source_event_at + timedelta(seconds=300), bid="101", ask="103"
         ),
-        realized_volatility_bps=Decimal("1"),
+        realized_volatility_bps=Decimal(1),
         policy=policy,
     )
     contradicted = evaluate_directional_outcome(
@@ -200,16 +200,16 @@ def test_directional_outcome_evaluates_prices_and_contradictions() -> None:
         forward_tick=_tick(
             event_at=source_event_at + timedelta(seconds=300), bid="97", ask="99"
         ),
-        realized_volatility_bps=Decimal("1"),
+        realized_volatility_bps=Decimal(1),
         policy=policy,
     )
 
     assert confirmed.verdict == "confirmed"
-    assert confirmed.raw_return_bps == Decimal("200")
-    assert confirmed.net_expected_bps == Decimal("199")
+    assert confirmed.raw_return_bps == Decimal(200)
+    assert confirmed.net_expected_bps == Decimal(199)
     assert confirmed.inverse_hypothesis_candidate is False
     assert contradicted.verdict == "contradicted"
-    assert contradicted.net_reverse_bps == Decimal("199")
+    assert contradicted.net_reverse_bps == Decimal(199)
     assert contradicted.inverse_hypothesis_candidate is True
 
 
@@ -217,7 +217,7 @@ def test_directional_outcome_rejects_invalid_policy_and_inputs() -> None:
     with pytest.raises(ValueError, match="policy_version"):
         _policy(policy_version="")
     with pytest.raises(ValueError, match="non-negative"):
-        _policy(min_move_bps=Decimal("-1"))
+        _policy(min_move_bps=Decimal(-1))
     policy = _policy()
     with pytest.raises(ValueError, match="realized_volatility"):
         policy.materiality_bps(Decimal("-0.1"))
@@ -230,6 +230,6 @@ def test_directional_outcome_rejects_invalid_policy_and_inputs() -> None:
             expected_direction=0,
             anchor_tick=None,
             forward_tick=None,
-            realized_volatility_bps=Decimal("1"),
+            realized_volatility_bps=Decimal(1),
             policy=policy,
         )

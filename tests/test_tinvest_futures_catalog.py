@@ -9,13 +9,18 @@ from tinvest_signal_engine.adapters.tinvest_futures_catalog import _base_contrac
 
 
 def _raw(**overrides):
-    values = dict(
-        ticker="SiZ6", class_code="SPBFUT", basic_asset="USD/RUB",
-        name="USD/RUB-12.26", figi="figi", uid="uid",
-        expiration_date=datetime(2026, 12, 17, tzinfo=timezone.utc),
-        api_trade_available_flag=True, buy_available_flag=True,
-        sell_available_flag=True,
-    )
+    values = {
+        "ticker": "SiZ6",
+        "class_code": "SPBFUT",
+        "basic_asset": "USD/RUB",
+        "name": "USD/RUB-12.26",
+        "figi": "figi",
+        "uid": "uid",
+        "expiration_date": datetime(2026, 12, 17, tzinfo=timezone.utc),
+        "api_trade_available_flag": True,
+        "buy_available_flag": True,
+        "sell_available_flag": True,
+    }
     values.update(overrides)
     return SimpleNamespace(**values)
 

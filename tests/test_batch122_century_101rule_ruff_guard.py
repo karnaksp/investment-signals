@@ -96,7 +96,7 @@ def test_news_intelligence_sim103_refactored_functions() -> None:
 
 
 def test_intraday_pulse_has_material_trigger_flags() -> None:
-    base = dict(imoex_change_pct=0.2, rub_change_pct=0.1, commodity_impulses={})
+    base = {"imoex_change_pct": 0.2, "rub_change_pct": 0.1, "commodity_impulses": {}}
     assert has_material_trigger(SimpleNamespace(**base, calendar_flags=())) is False
     assert has_material_trigger(SimpleNamespace(**base, calendar_flags=("CBR_RATE_DAY",))) is True
     assert has_material_trigger(SimpleNamespace(**base, calendar_flags=("ROSSTAT_INFLATION_WED",))) is True

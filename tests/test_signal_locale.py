@@ -22,23 +22,23 @@ from tinvest_signal_engine.terminal_links import (
 
 
 def _signal(**kwargs) -> TriggerSignal:
-    defaults = dict(
-        signal_id="00000000-0000-4000-8000-000000000001",
-        detected_at=datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
-        instrument_id="inst-1",
-        ticker="SBER",
-        class_code="TQBR",
-        alias="sber",
-        source_event_type="trade",
-        signal_type="volume_spike",
-        severity=2,
-        metric_value=1200.0,
-        baseline_value=400.0,
-        z_score=4.2,
-        window_seconds=60,
-        summary="SBER rolling volume hit 1200 vs baseline 400 (z=4.20).",
-        payload={},
-    )
+    defaults = {
+        "signal_id": "00000000-0000-4000-8000-000000000001",
+        "detected_at": datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
+        "instrument_id": "inst-1",
+        "ticker": "SBER",
+        "class_code": "TQBR",
+        "alias": "sber",
+        "source_event_type": "trade",
+        "signal_type": "volume_spike",
+        "severity": 2,
+        "metric_value": 1200.0,
+        "baseline_value": 400.0,
+        "z_score": 4.2,
+        "window_seconds": 60,
+        "summary": "SBER rolling volume hit 1200 vs baseline 400 (z=4.20).",
+        "payload": {},
+    }
     defaults.update(kwargs)
     return TriggerSignal(**defaults)
 

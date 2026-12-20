@@ -176,17 +176,17 @@ def test_jump_v3_selects_one_causal_regime_or_abstains_explicitly() -> None:
         )
         for index in range(4)
     )
-    common = dict(
-        ticker="SBER",
-        trading_day=observed_at.date(),
-        observed_at=observed_at,
-        horizon_seconds=300,
-        signed_return_bps=100.0,
-        prior_history=history,
-        history_observed_until=history_until,
-        trading_gap=False,
-        policy=policy,
-    )
+    common = {
+        "ticker": "SBER",
+        "trading_day": observed_at.date(),
+        "observed_at": observed_at,
+        "horizon_seconds": 300,
+        "signed_return_bps": 100.0,
+        "prior_history": history,
+        "history_observed_until": history_until,
+        "trading_gap": False,
+        "policy": policy,
+    }
 
     reversal, continuation = jump_regime_v3_features(
         volume=50.0,

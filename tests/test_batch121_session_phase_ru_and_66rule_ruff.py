@@ -126,12 +126,12 @@ def test_visual_cards_smoke_with_raw_english_session_tokens() -> None:
 
 
 def test_format_llm_analysis_plain_catalyst_branch() -> None:
-    base = dict(
-        reaction_type="impulsive",
-        trade_bias="BULLISH",
-        suggested_action="BUY",
-        risk_factor="Волатильность",
-    )
+    base = {
+        "reaction_type": "impulsive",
+        "trade_bias": "BULLISH",
+        "suggested_action": "BUY",
+        "risk_factor": "Волатильность",
+    }
     with_flag = LlmAnalysisResult(has_catalyst=True, catalyst_summary="Отчёт Сбера", **base)
     without_flag = LlmAnalysisResult(has_catalyst=False, catalyst_summary="Дивиденды Лукойла", **base)
     empty_cat = LlmAnalysisResult(has_catalyst=True, catalyst_summary="", **base)

@@ -344,14 +344,14 @@ def test_c4_uses_market_context_scope_and_h12_liquidity_decision() -> None:
         decision=ProspectiveDecision.NOT_MATCHED,
         horizon_seconds=1800,
     )
-    request = dict(
-        combination_id=ScientificCombinationId.C4,
-        primary_scope="SBER/GAZP",
-        market_context_scope="MOEX_FIXED_BASKET",
-        trading_day=OBSERVED_AT.date(),
-        observed_at=OBSERVED_AT,
-        horizon_seconds=1800,
-    )
+    request = {
+        "combination_id": ScientificCombinationId.C4,
+        "primary_scope": "SBER/GAZP",
+        "market_context_scope": "MOEX_FIXED_BASKET",
+        "trading_day": OBSERVED_AT.date(),
+        "observed_at": OBSERVED_AT,
+        "horizon_seconds": 1800,
+    }
 
     matched = compose_preregistered_combination(
         **request,

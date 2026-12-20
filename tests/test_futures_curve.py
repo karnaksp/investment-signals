@@ -26,17 +26,25 @@ def _contracts(days=(30, 90, 180)):
 
 
 def _settings(signal_type="calendar_spread_dislocation", **kwargs):
-    values = dict(
-        enabled_types=(signal_type,), sample_interval_seconds=1,
-        min_baseline_points=3, min_warmup_seconds=2,
-        min_total_notional_rub=0, min_leg_notional_rub=0,
-        min_leg_trades=0, persistence_seconds=1,
-        min_deviation_bps=5, min_kink_deviation_bps=5,
-        min_momentum_bps=5, dispersion_floor_bps=0.1,
-        carry_dispersion_floor=0.0001, min_carry_change=0.001,
-        momentum_horizon_seconds=3, roll_window_seconds=3,
-        cooldown_seconds=30,
-    )
+    values = {
+        "enabled_types": (signal_type,),
+        "sample_interval_seconds": 1,
+        "min_baseline_points": 3,
+        "min_warmup_seconds": 2,
+        "min_total_notional_rub": 0,
+        "min_leg_notional_rub": 0,
+        "min_leg_trades": 0,
+        "persistence_seconds": 1,
+        "min_deviation_bps": 5,
+        "min_kink_deviation_bps": 5,
+        "min_momentum_bps": 5,
+        "dispersion_floor_bps": 0.1,
+        "carry_dispersion_floor": 0.0001,
+        "min_carry_change": 0.001,
+        "momentum_horizon_seconds": 3,
+        "roll_window_seconds": 3,
+        "cooldown_seconds": 30,
+    }
     values.update(kwargs)
     return CurveSettings(**values)
 
@@ -102,7 +110,7 @@ def test_roll_requires_oi_migration_volume_transfer_and_spread_support():
     detector = FuturesCurveDetector(_contracts(), _settings("roll_migration_anomaly"))
     feed = Feed(detector)
     _warm(feed)
-    shock = dict(prices=(100, 102, 102), quantities=(1, 100, 1), oi=(7000, 13000, 10000))
+    shock = {"prices": (100, 102, 102), "quantities": (1, 100, 1), "oi": (7000, 13000, 10000)}
     assert not feed.sample(8, **shock)
     signals = feed.sample(9, **shock)
     assert len(signals) == 1
@@ -173,7 +181,7 @@ def test_activity_gates_require_each_leg_not_only_large_total():
     detector = FuturesCurveDetector(_contracts(), _settings(min_total_notional_rub=20_000_000, min_leg_notional_rub=5_000_000, min_leg_trades=1))
     feed = Feed(detector)
     _warm(feed)
-    shock = dict(prices=(100, 102, 102), quantities=(1, 10000, 1))
+    shock = {"prices": (100, 102, 102), "quantities": (1, 10000, 1)}
     assert not feed.sample(8, **shock)
     assert not feed.sample(9, **shock)
 
@@ -197,7 +205,7 @@ def test_lone_growth_of_far_oi_is_not_mislabelled_as_roll():
     detector = FuturesCurveDetector(_contracts(), _settings("roll_migration_anomaly"))
     feed = Feed(detector)
     _warm(feed)
-    shock = dict(prices=(100, 102, 102), quantities=(1, 100, 1), oi=(10000, 18000, 10000))
+    shock = {"prices": (100, 102, 102), "quantities": (1, 100, 1), "oi": (10000, 18000, 10000)}
     assert not feed.sample(8, **shock)
     assert not feed.sample(9, **shock)
 
@@ -272,7 +280,7 @@ def test_expired_contract_is_excluded():
     assert not feed.sample(9, (150, 101, 102))
 
 
-@pytest.mark.parametrize("replacement", [dict(currency="USD"), dict(price_multiplier=0), dict(price_multiplier=math.nan), dict(specification_key="different")])
+@pytest.mark.parametrize("replacement", [{"currency": "USD"}, {"price_multiplier": 0}, {"price_multiplier": math.nan}, {"specification_key": "different"}])
 def test_incompatible_contract_does_not_form_pair(replacement):
     first, second, *_ = _contracts()
     detector = FuturesCurveDetector((first, replace(second, **replacement)), _settings())
@@ -418,7 +426,7 @@ def test_state_with_invalid_values_or_changed_spec_is_rejected():
     assert not detector._history
 
 
-@pytest.mark.parametrize("kwargs", [dict(sample_interval_seconds=0), dict(min_baseline_points=1), dict(z_threshold=math.nan), dict(dispersion_floor_bps=0), dict(enabled_types=("unknown",))])
+@pytest.mark.parametrize("kwargs", [{"sample_interval_seconds": 0}, {"min_baseline_points": 1}, {"z_threshold": math.nan}, {"dispersion_floor_bps": 0}, {"enabled_types": ("unknown",)}])
 def test_invalid_configuration_fails_explicitly(kwargs):
     with pytest.raises(ValueError):
         CurveSettings(**kwargs)

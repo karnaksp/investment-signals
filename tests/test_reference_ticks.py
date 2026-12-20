@@ -55,8 +55,8 @@ def test_orderbook_selects_best_valid_levels() -> None:
     )
 
     assert tick is not None
-    assert tick.bid_price == Decimal("101")
-    assert tick.ask_price == Decimal("102")
+    assert tick.bid_price == Decimal(101)
+    assert tick.ask_price == Decimal(102)
     assert tick.bid_quantity == 4
     assert tick.ask_quantity == 8
     assert tick.has_valid_book is True

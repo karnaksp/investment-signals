@@ -83,22 +83,22 @@ def test_prospective_vocabulary_has_seventeen_exactly_versioned_hypotheses() -> 
 def test_morning_reversion_and_continuation_are_mutually_exclusive() -> None:
     policy = ProspectiveScientificPolicy(morning_history_days=2)
     observed_at = _at(date(2026, 7, 22), 10, 0)
-    common = dict(
-        ticker="SBER",
-        trading_day=observed_at.date(),
-        observed_at=observed_at,
-        feature_max_observed_at=observed_at - timedelta(minutes=10),
-        horizon_seconds=1800,
-        morning_deviation_bps=100.0,
-        morning_deviation_z=2.5,
-        market_return_bps=-1.0,
-        market_coverage=1.0,
-        history_count=2,
-        history_observed_until=observed_at - timedelta(days=1),
-        trading_gap=False,
-        valid_baseline=True,
-        policy=policy,
-    )
+    common = {
+        "ticker": "SBER",
+        "trading_day": observed_at.date(),
+        "observed_at": observed_at,
+        "feature_max_observed_at": observed_at - timedelta(minutes=10),
+        "horizon_seconds": 1800,
+        "morning_deviation_bps": 100.0,
+        "morning_deviation_z": 2.5,
+        "market_return_bps": -1.0,
+        "market_coverage": 1.0,
+        "history_count": 2,
+        "history_observed_until": observed_at - timedelta(days=1),
+        "trading_gap": False,
+        "valid_baseline": True,
+        "policy": policy,
+    }
 
     reversion, continuation = morning_regime_features(
         cumulative_relative_volume=0.4,

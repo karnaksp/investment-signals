@@ -25,9 +25,9 @@ def _policy(**overrides: object) -> DirectionalOutcomePolicy:
         "horizon_seconds": 300,
         "anchor_max_age_seconds": 5,
         "forward_grace_seconds": 30,
-        "min_move_bps": Decimal("5"),
-        "volatility_multiplier": Decimal("0"),
-        "round_trip_cost_bps": Decimal("1"),
+        "min_move_bps": Decimal(5),
+        "volatility_multiplier": Decimal(0),
+        "round_trip_cost_bps": Decimal(1),
     }
     values.update(overrides)
     return DirectionalOutcomePolicy(**values)
@@ -40,7 +40,7 @@ def _request(at: datetime, **overrides: object) -> DirectionalSignalOutcomeReque
         "signal_type": "price_jump",
         "source_event_at": at,
         "expected_direction": 1,
-        "realized_volatility_bps": Decimal("1"),
+        "realized_volatility_bps": Decimal(1),
         "policy": _policy(),
     }
     values.update(overrides)
@@ -124,9 +124,9 @@ def test_evaluate_directional_signal_selects_anchor_without_lookahead() -> None:
     )
 
     assert outcome.verdict == "confirmed"
-    assert outcome.anchor_price == Decimal("100")
-    assert outcome.forward_price == Decimal("102")
-    assert outcome.raw_return_bps == Decimal("200")
+    assert outcome.anchor_price == Decimal(100)
+    assert outcome.forward_price == Decimal(102)
+    assert outcome.raw_return_bps == Decimal(200)
 
 
 def test_evaluate_directional_signal_selects_forward_only_at_or_after_target() -> None:
@@ -143,7 +143,7 @@ def test_evaluate_directional_signal_selects_forward_only_at_or_after_target() -
     )
 
     assert outcome.verdict == "contradicted"
-    assert outcome.forward_price == Decimal("98")
+    assert outcome.forward_price == Decimal(98)
     assert outcome.inverse_hypothesis_candidate is True
 
 
@@ -166,7 +166,7 @@ def test_evaluate_directional_signal_filters_other_instruments() -> None:
     )
 
     assert outcome.instrument_id == "SBER"
-    assert outcome.forward_price == Decimal("101")
+    assert outcome.forward_price == Decimal(101)
     assert outcome.verdict == "confirmed"
 
 
@@ -184,7 +184,7 @@ def test_evaluate_directional_signal_returns_inconclusive_without_forward_price(
 
     assert outcome.verdict == "inconclusive"
     assert outcome.reason_code == "forward_price_unavailable"
-    assert outcome.anchor_price == Decimal("100")
+    assert outcome.anchor_price == Decimal(100)
     assert outcome.forward_price is None
 
 
@@ -277,7 +277,7 @@ def test_directional_signal_outcome_batch_processes_due_candidates() -> None:
     assert result.pending == 0
     assert result.outcome_ids == ("stored-outcome",)
     assert result.reason_counts == (("confirmed", 1),)
-    assert store.outcomes[0].forward_price == Decimal("102")
+    assert store.outcomes[0].forward_price == Decimal(102)
 
 
 def test_directional_signal_outcome_batch_does_not_load_ticks_before_maturity() -> None:

@@ -1090,7 +1090,7 @@ instruments:
 
 
 def _candle(candle_at: datetime, index: int) -> ScientificCandle:
-    price = Decimal("100") + Decimal(index) / Decimal("100")
+    price = Decimal(100) + Decimal(index) / Decimal(100)
     source_at = candle_at + timedelta(seconds=59)
     source_event_id = f"candle-{index}"
     fields = {
@@ -1122,7 +1122,7 @@ def _canonical_price_candle(candle_at: datetime, index: int) -> ScientificCandle
     def quotation(value: Decimal) -> Decimal:
         return Decimal(format(value.normalize(), "f"))
 
-    price = quotation(Decimal("100") + Decimal(index) / 100)
+    price = quotation(Decimal(100) + Decimal(index) / 100)
     source_at = candle_at + timedelta(seconds=59)
     fields = {
         "instrument_id": "SBER_TQBR",
