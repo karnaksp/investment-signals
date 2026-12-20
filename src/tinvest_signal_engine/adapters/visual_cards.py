@@ -9290,10 +9290,10 @@ def render_alerts_board_png(
     f_meta = _load_font(14)
     f_stat = _load_font(15, bold=True)
     f_kpi_lbl = _load_font(16)
+    f_kpi_val = _load_font(24, bold=True)
     f_kpi_sub = _load_font(14)
     f_time = _load_font(13)
 
-    draw.text((40, 28), "Активные ценовые алерты", font=f_title, fill=_INK)
     cnt_txt = f"{len(alerts)} / {MAX_ALERTS}"
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
@@ -9302,11 +9302,14 @@ def render_alerts_board_png(
     a_pfg = (29, 78, 216, 255) if len(alerts) > 0 else _MUTED
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=a_pbg)
     draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=a_pfg)
+    uw = 0.0
     if updated_label:
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
 
-    draw.text((40, 76), "Дистанция до срабатывания по ценам MOEX и уровням PDH/PDL", font=f_sub, fill=_MUTED)
+    draw.text((40, 28), _clamp_text(draw, "Активные ценовые алерты", f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
+    sub_max_w = max(300.0, (px1 - uw - 56) if updated_label else (w - 80))
+    draw.text((40, 76), _clamp_text(draw, "Дистанция до срабатывания по ценам MOEX и уровням PDH/PDL", f_sub, sub_max_w), font=f_sub, fill=_MUTED)
 
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
     d = ImageDraw.Draw(img)
@@ -9342,10 +9345,12 @@ def render_alerts_board_png(
 
             tkr = str(getattr(a, "ticker", "")).upper()
             aid = str(getattr(a, "alert_id", ""))
-            d.text((198, ry_mid - 20), tkr, font=f_tkr, fill=_INK)
-            tw = d.textlength(tkr, font=f_tkr)
+            tkr_c = _clamp_text(d, tkr, f_tkr, 220)
+            d.text((198, ry_mid - 20), tkr_c, font=f_tkr, fill=_INK)
+            tw = d.textlength(tkr_c, font=f_tkr)
             if aid:
-                d.text((198 + tw + 10, ry_mid - 16), f"#{aid}", font=f_meta, fill=_SUBTLE)
+                aid_max_w = max(40.0, 520 - (198 + tw + 10))
+                d.text((198 + tw + 10, ry_mid - 16), _clamp_text(d, f"#{aid}", f_meta, aid_max_w), font=f_meta, fill=_SUBTLE)
 
             if cur_px is not None and ref_lvl is not None:
                 route = f"Сейчас {cur_px:g} → цель {ref_lvl:g}"
@@ -9371,13 +9376,14 @@ def render_alerts_board_png(
                 s_bg = (255, 251, 235, 255) if dist_pct <= 1.0 else (239, 246, 255, 255)
                 s_fg = (180, 83, 9, 255) if dist_pct <= 1.0 else (29, 78, 216, 255)
             else:
-                s_txt, s_bg, s_fg = "—", (241, 245, 249, 255), _MUTED
+                s_txt, s_bg, s_fg = "—", _PILL_BG, _MUTED
 
-            sw = d.textlength(s_txt, font=f_stat)
+            s_clamped = _clamp_text(d, s_txt, f_stat, 140)
+            sw = d.textlength(s_clamped, font=f_stat)
             rx1 = 1012
             rx0 = rx1 - max(118, int(sw) + 26)
             d.rounded_rectangle([rx0, ry_mid - 16, rx1, ry_mid + 16], radius=10, fill=s_bg)
-            d.text((rx0 + (rx1 - rx0 - sw) / 2, ry_mid - 9), s_txt, font=f_stat, fill=s_fg)
+            d.text((rx0 + (rx1 - rx0 - sw) / 2, ry_mid - 9), s_clamped, font=f_stat, fill=s_fg)
 
     if eval_rows:
         top_dist, top_trig, top_a, top_cur, top_ref = eval_rows[0]
@@ -9413,9 +9419,7 @@ def render_alerts_board_png(
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
         d = ImageDraw.Draw(img)
         d.text((kx + 24, ky0 + 18), _clamp_text(d, klbl, f_kpi_lbl, kw - 48), font=f_kpi_lbl, fill=_MUTED)
-        f_kv = _fit_font(d, kval, kw - 48, bold=True, start_size=24, min_size=16)
-        y_off = max(0, (24 - getattr(f_kv, "size", 24)) // 2)
-        d.text((kx + 24, ky0 + 46 + y_off), _clamp_text(d, kval, f_kv, kw - 48), font=f_kv, fill=vcol)
+        _draw_kpi_val(d, kx + 24, ky0 + 46, kval, kw - 48, vcol, base_font=f_kpi_val)
         d.text((kx + 24, ky0 + 83), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
@@ -9454,7 +9458,6 @@ def render_notes_board_png(
     f_kpi_val = _load_font(24, bold=True)
     f_kpi_sub = _load_font(13)
 
-    draw.text((40, 28), "Торговые заметки", font=f_title, fill=_INK)
     cnt_txt = f"{len(notes)} / {MAX_NOTES}"
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
@@ -9463,11 +9466,14 @@ def render_notes_board_png(
     n_pfg = (29, 78, 216, 255) if len(notes) > 0 else _MUTED
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=n_pbg)
     draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=n_pfg)
+    uw = 0.0
     if updated_label:
         uw = draw.textlength(updated_label, font=f_ts)
         draw.text((px1 - uw, 74), updated_label, font=f_ts, fill=_SUBTLE)
 
-    draw.text((40, 76), "Идеи, уровни наблюдения и живые котировки MOEX", font=f_sub, fill=_MUTED)
+    draw.text((40, 28), _clamp_text(draw, "Торговые заметки", f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
+    sub_max_w = max(300.0, (px1 - uw - 56) if updated_label else (w - 80))
+    draw.text((40, 76), _clamp_text(draw, "Идеи, уровни наблюдения и живые котировки MOEX", f_sub, sub_max_w), font=f_sub, fill=_MUTED)
 
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
     d = ImageDraw.Draw(img)
@@ -9488,27 +9494,31 @@ def render_notes_board_png(
             ts_str = str(getattr(n, "created_at_msk", "") or "")
             ntext = str(getattr(n, "text", "") or "")
 
-            d.rounded_rectangle([68, ry_mid - 24, 146, ry_mid - 2], radius=7, fill=(241, 245, 249, 255))
-            idw = d.textlength(nid, font=f_id)
-            d.text((68 + (78 - idw) / 2, ry_mid - 20), nid, font=f_id, fill=(71, 85, 105, 255))
-            if ts_str:
-                d.text((158, ry_mid - 20), ts_str, font=f_ts, fill=_SUBTLE)
+            d.rounded_rectangle([68, ry_mid - 24, 146, ry_mid - 2], radius=7, fill=_PILL_BG)
+            nid_c = _clamp_text(d, nid, f_id, 68)
+            idw = d.textlength(nid_c, font=f_id)
+            d.text((68 + (78 - idw) / 2, ry_mid - 20), nid_c, font=f_id, fill=(71, 85, 105, 255))
 
             q = _lookup_note_quote(ntext, moex_prices)
-            max_tw = 700 if q is not None else 920
-            d.text((68, ry_mid + 5), _clamp_text(d, ntext, f_txt, max_tw), font=f_txt, fill=_INK)
-
             if q is not None:
                 n_tagged += 1
                 last, chg = q
                 q_txt = f"{last:g} ({_fmt_pct_2(chg)})"
-                q_bg = (236, 253, 245, 255) if chg >= 0.05 else ((254, 242, 242, 255) if chg <= -0.05 else (241, 245, 249, 255))
-                q_fg = (*_GREEN_DARK, 255) if chg >= 0.05 else ((*_RED_DARK, 255) if chg <= -0.05 else _MUTED)
+                q_bg, q_fg = _sign_pill(chg, eps=0.05)
                 qw = d.textlength(q_txt, font=f_q)
                 qx1 = 1012
                 qx0 = qx1 - max(142, int(qw) + 28)
                 d.rounded_rectangle([qx0, ry_mid - 16, qx1, ry_mid + 16], radius=10, fill=q_bg)
                 d.text((qx0 + (qx1 - qx0 - qw) / 2, ry_mid - 9), q_txt, font=f_q, fill=q_fg)
+                ts_max_w = max(120.0, qx0 - 158 - 16)
+                max_tw = max(200.0, qx0 - 68 - 16)
+            else:
+                ts_max_w = 1012 - 158
+                max_tw = 944
+
+            if ts_str:
+                d.text((158, ry_mid - 20), _clamp_text(d, ts_str, f_ts, ts_max_w), font=f_ts, fill=_SUBTLE)
+            d.text((68, ry_mid + 5), _clamp_text(d, ntext, f_txt, max_tw), font=f_txt, fill=_INK)
 
     gap = 18
     kw = (w - 80 - gap) // 2
@@ -9547,7 +9557,7 @@ _NEWS_CAT_RU: dict[str, tuple[str, tuple[int, int, int, int], tuple[int, int, in
     "TAX_REGULATION": ("Налоги / Рег.", (245, 243, 255, 255), (109, 40, 217, 255)),
     "M_AND_A_SPO": ("Сделки / SPO", (239, 246, 255, 255), (30, 64, 175, 255)),
     "ACCIDENT_OUTAGE": ("Инциденты", (254, 242, 242, 255), (185, 28, 28, 255)),
-    "GENERAL_MARKET": ("Рынок", (241, 245, 249, 255), (71, 85, 105, 255)),
+    "GENERAL_MARKET": ("Рынок", _PILL_BG, (71, 85, 105, 255)),
 }
 
 
@@ -9564,7 +9574,7 @@ def _wrap_news_title(draw, text: str, font, max_width: float, max_lines: int = 2
             cur = cand
             idx += 1
         else:
-            lines.append(cur)
+            lines.append(_clamp_text(draw, cur, font, max_width))
             if len(lines) == max_lines - 1:
                 rest = " ".join(words[idx:])
                 lines.append(_clamp_text(draw, rest, font, max_width))
@@ -9635,8 +9645,8 @@ def render_news_board_png(
     sub_parts.append(f"{sources_count} {src_word}")
     if updated_label:
         sub_parts.append(f"актуально на {updated_label}")
-    d.text((40, 32), title, font=f_title, fill=_INK)
-    d.text((40, 77), _clamp_text(d, " · ".join(sub_parts), f_sub, 620), font=f_sub, fill=_MUTED)
+    d.text((40, 32), _clamp_text(d, title, f_title, 658), font=f_title, fill=_INK)
+    d.text((40, 77), _clamp_text(d, " · ".join(sub_parts), f_sub, 658), font=f_sub, fill=_MUTED)
 
     # Top-right sentiment summary shadow pill
     px0, py0, px1, py1 = 716, 36, 1040, 102
@@ -9646,9 +9656,9 @@ def render_news_board_png(
     lw = d.textlength(lbl_sent, font=f_sent_lbl)
     d.text((px0 + (px1 - px0 - lw) / 2, py0 + 10), lbl_sent, font=f_sent_lbl, fill=_SUBTLE)
     sent_items = (
-        (f"+{pos_count}", _GREEN_BG, (*_GREEN_DARK, 255)),
-        (f"={neu_count}", (241, 245, 249, 255), (71, 85, 105, 255)),
-        (f"-{neg_count}", _RED_BG, (*_RED_DARK, 255)),
+        (f"+{pos_count}", _GREEN_BG if pos_count > 0 else _PILL_BG, (*_GREEN_DARK, 255) if pos_count > 0 else _MUTED),
+        (f"={neu_count}", _PILL_BG, (71, 85, 105, 255) if neu_count > 0 else _MUTED),
+        (f"-{neg_count}", _RED_BG if neg_count > 0 else _PILL_BG, (*_RED_DARK, 255) if neg_count > 0 else _MUTED),
     )
     bx_start = px0 + 16
     bw = 90
@@ -9667,10 +9677,11 @@ def render_news_board_png(
             if tf
             else "Свежих финансовых новостей в буфере пока нет"
         )
-        d.text((68, body_y + 46), empty_t, font=_load_font(22, bold=True), fill=_INK)
+        f_empty = _load_font(22, bold=True)
+        d.text((68, body_y + 46), _clamp_text(d, empty_t, f_empty, 944), font=f_empty, fill=_INK)
         d.text(
             (68, body_y + 88),
-            "Нажмите «Все новости» или введите /news для общей ленты",
+            _clamp_text(d, "Нажмите «Все новости» или введите /news для общей ленты", f_sub, 944),
             font=f_sub,
             fill=_MUTED,
         )
@@ -9701,7 +9712,7 @@ def render_news_board_png(
             elif imp >= 65:
                 ib, ifg = (255, 247, 237, 255), (194, 65, 12, 255)
             else:
-                ib, ifg = (241, 245, 249, 255), (71, 85, 105, 255)
+                ib, ifg = _PILL_BG, (71, 85, 105, 255)
             iw = d.textlength(imp_txt, font=f_imp)
             ix1 = 1016
             ix0 = ix1 - max(82, int(iw) + 24)
@@ -9710,7 +9721,7 @@ def render_news_board_png(
 
             # Wrapped headline (max 2 lines)
             headline = _clean_news_headline(str(getattr(c, "title", "") or ""))
-            h_lines = _wrap_news_title(d, headline, f_head, max_width=840, max_lines=2)
+            h_lines = _wrap_news_title(d, headline, f_head, max_width=max(300.0, ix0 - 68 - 18), max_lines=2)
             hy = cy0 + (22 if len(h_lines) == 1 else 15)
             for li, ln in enumerate(h_lines):
                 d.text((68, hy + li * 25), ln, font=f_head, fill=_INK)
@@ -9721,7 +9732,7 @@ def render_news_board_png(
             cat_val = str(getattr(cat_obj, "value", cat_obj) or "GENERAL_MARKET")
             cat_lbl, cat_bg, cat_fg = _NEWS_CAT_RU.get(
                 cat_val,
-                ("Рынок", (241, 245, 249, 255), (71, 85, 105, 255)),
+                ("Рынок", _PILL_BG, (71, 85, 105, 255)),
             )
             cw = d.textlength(cat_lbl, font=f_chip)
             cx0 = 68
@@ -9766,8 +9777,8 @@ def render_news_board_png(
     gap = 18
     kw = (w - 80 - gap) // 2
     kpis = (
-        ("Кластеров в ленте", f"{n_total} шт.", "Кликабельные ссылки — в подписи ниже", _INK),
-        ("Топ-тикеры в фокусе", _clamp_text(d, top_tickers, f_kpi_val, kw - 48), "Нажмите тикер на кнопках ниже", (29, 78, 216, 255)),
+        ("Кластеров в ленте", f"{n_total} шт.", "Кликабельные ссылки — в подписи ниже", _INK if n_total > 0 else _MUTED),
+        ("Топ-тикеры в фокусе", top_tickers, "Нажмите тикер на кнопках ниже", (29, 78, 216, 255) if tc else _MUTED),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
