@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
 
 from tinvest_signal_engine.domain.market_games import PredictionRound
+
+logger = logging.getLogger(__name__)
 
 REDIS_BET_ROUNDS_KEY = "games:bet:rounds:v1"
 REDIS_GAMES_SCORES_KEY = "games:scores:v1"
@@ -24,8 +27,8 @@ class RedisMarketGamesStore:
             items = json.loads(text)
             if isinstance(items, list):
                 return [PredictionRound.from_dict(x) for x in items if isinstance(x, dict)]
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Failed loading prediction rounds from Redis: %s", exc)
         return []
 
     def save_rounds(self, rounds: list[PredictionRound]) -> None:

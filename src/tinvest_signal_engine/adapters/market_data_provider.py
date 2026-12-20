@@ -107,8 +107,11 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
                         with Path(path).open(encoding="utf-8") as fh:
                             self._ch_pass = fh.read().strip()
                         break
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logger.debug(
+                            "Skipping unreadable ClickHouse password file candidate: %s",
+                            type(exc).__name__,
+                        )
 
         if not self._pg_pass:
             pg_pw_file = os.getenv("POSTGRES_PASSWORD_FILE")
@@ -116,8 +119,11 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
                 try:
                     with Path(pg_pw_file).open(encoding="utf-8") as fh:
                         self._pg_pass = fh.read().strip()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug(
+                        "Skipping unreadable Postgres password file: %s",
+                        type(exc).__name__,
+                    )
 
     def get_market_snapshot(self, ticker: str) -> MarketContextSnapshot | None:
         clean_ticker = ticker.upper().strip()

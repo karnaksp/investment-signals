@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from datetime import date, UTC
 from functools import lru_cache
 import io
+import logging
 from pathlib import Path
 
 from tinvest_signal_engine.domain.chart_models import (
@@ -15,6 +16,8 @@ from tinvest_signal_engine.domain.chart_models import (
     SectorHeatmapData,
     format_session_phase_ru,
 )
+
+logger = logging.getLogger(__name__)
 
 # Unified light fintech palette (matches the approved weekly channel_performance_card)
 _BG = (242, 245, 249, 255)
@@ -58,7 +61,8 @@ def _load_font(size: int, *, bold: bool = False):
         if Path(path).is_file():
             try:
                 return ImageFont.truetype(path, size=size)
-            except Exception:
+            except Exception as exc:
+                logger.debug("Font candidate %s unavailable: %s", path, exc)
                 continue
     return ImageFont.load_default()
 

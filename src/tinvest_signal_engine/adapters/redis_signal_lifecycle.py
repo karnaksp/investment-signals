@@ -52,6 +52,7 @@ class RedisSignalLifecycleStore:
             try:
                 text = val.decode("utf-8") if isinstance(val, (bytes, bytearray)) else str(val)
                 result.append(TrackedSignal.from_dict(json.loads(text)))
-            except Exception:
+            except Exception as exc:
+                logger.debug("Skipping malformed tracked signal record: %s", exc)
                 continue
         return result

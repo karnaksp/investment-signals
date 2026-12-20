@@ -95,8 +95,8 @@ def _send_llm_analysis_reply(
                     params = resp.json().get("parameters") or {}
                     if params.get("retry_after") is not None:
                         retry_after = float(params["retry_after"])
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("Failed parsing Telegram retry_after header payload: %s", exc)
                 wait_seconds = min(max(1.0, retry_after + 1.0), 35.0)
                 logger.info(
                     "Telegram rate-limited position LLM reply (HTTP 429); sleeping %.1fs before retry %d/2",

@@ -71,8 +71,8 @@ class RedisNewsHubStore(NewsProviderPort):
                 )
                 existing = NewsCluster.from_dict(json.loads(text))
                 cluster = merge_news_clusters(existing, cluster)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Failed merging existing news cluster: %s", exc)
         else:
             try:
                 recent = self.recent_clusters(limit=80, min_impact=0)
@@ -136,7 +136,8 @@ class RedisNewsHubStore(NewsProviderPort):
                     out.append(cluster)
                     if len(out) >= limit:
                         break
-            except Exception:
+            except Exception as exc:
+                logger.debug("Skipping malformed stored news cluster: %s", exc)
                 continue
         return tuple(out)
 
@@ -199,7 +200,8 @@ class RedisNewsHubStore(NewsProviderPort):
                         ticker=clean,
                     )
                 )
-            except Exception:
+            except Exception as exc:
+                logger.debug("Skipping malformed news article cluster: %s", exc)
                 continue
         return tuple(articles)
 
@@ -222,7 +224,8 @@ class RedisNewsHubStore(NewsProviderPort):
             try:
                 text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
                 cluster = NewsCluster.from_dict(json.loads(text))
-            except Exception:
+            except Exception as exc:
+                logger.debug("Skipping malformed cluster during reclassify: %s", exc)
                 continue
             scanned += 1
             rebuilt = reclassify_stored_cluster(cluster)
@@ -407,8 +410,8 @@ class MultiSourceNewsPoller:
                 try:
                     parsed = parsedate_to_datetime(pub_raw)
                     pub_dt = parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("Could not parse RSS pubDate %r: %s", pub_raw, exc)
             cluster = classify_news_item(
                 title=title,
                 summary=desc,

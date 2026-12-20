@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Any
 
 from tinvest_signal_engine.domain.price_alerts import PriceAlert
+
+logger = logging.getLogger(__name__)
 
 REDIS_ALERTS_KEY = "trader:alerts:v1"
 DEFAULT_ALERTS_MIRROR = "/var/lib/investment-signals-pro/config/price-alerts.json"
@@ -26,8 +29,8 @@ class RedisPriceAlertStore:
                 items = json.loads(text)
                 if isinstance(items, list):
                     return tuple(PriceAlert.from_dict(x) for x in items if isinstance(x, dict))
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Failed loading price alerts from Redis: %s", exc)
         if self._mirror.is_file():
             try:
                 items = json.loads(self._mirror.read_text(encoding="utf-8"))
@@ -35,8 +38,8 @@ class RedisPriceAlertStore:
                     alerts = tuple(PriceAlert.from_dict(x) for x in items if isinstance(x, dict))
                     self._rc.set(REDIS_ALERTS_KEY, json.dumps([a.to_dict() for a in alerts], ensure_ascii=False))
                     return alerts
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Failed restoring price alerts from mirror %s: %s", self._mirror, exc)
         return ()
 
     def save(self, alerts: tuple[PriceAlert, ...]) -> None:
@@ -47,5 +50,5 @@ class RedisPriceAlertStore:
             tmp = self._mirror.with_suffix(".tmp")
             tmp.write_text(payload, encoding="utf-8")
             tmp.replace(self._mirror)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Failed persisting price alerts mirror %s: %s", self._mirror, exc)

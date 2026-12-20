@@ -41,8 +41,8 @@ def _extract_json(text: str) -> dict[str, Any]:
         if start != -1 and end > start:
             try:
                 return json.loads(clean[start : end + 1])
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Fallback regex parser triggered after JSON decode error: %s", exc)
 
     # Resilient regex parser if json.loads failed (e.g. unescaped quote in text)
     parsed: dict[str, Any] = {}
