@@ -92,10 +92,12 @@ class QueuedDeliveryRecoveryAdapter:
         if task.payload.get("signal_type") in SESSION_SIGNAL_TYPES:
             now = self._clock()
             try:
-                opens_at = _validate_session_event_at(task)
+                return session_boundary_freshness(
+                    event_at=_validate_session_event_at(task),
+                    evaluated_at=now,
+                )
             except (KeyError, TypeError, ValueError):
                 return DeliveryFreshnessDecision(False, "session_boundary_invalid", None, 60, None, now.date().isoformat())
-            return session_boundary_freshness(event_at=opens_at, evaluated_at=now)
         if task.payload.get("signal_type") == REPORT_SIGNAL_TYPE:
             payload = task.payload.get("payload")
             now = self._clock()
