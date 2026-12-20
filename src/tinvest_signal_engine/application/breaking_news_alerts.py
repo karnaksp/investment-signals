@@ -97,7 +97,7 @@ def select_breaking_news_alerts(
 
         has_t1 = has_tier1_source(c.sources)
         is_official_or_corroborated = (
-            any(s.lower() in {"cbr", "цб"} for s in c.sources) or (has_t1 and len(c.sources) >= 2)
+            any(s.lower() in {"cbr", "цб", "moex", "fed"} for s in c.sources) or (has_t1 and len(c.sources) >= 2)
         )
 
         # Check linked MOEX 5m move only for genuinely fresh headlines (causality guard).

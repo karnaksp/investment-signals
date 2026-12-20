@@ -5,10 +5,15 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import os
+import ssl
 import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -29,25 +34,56 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 logger = logging.getLogger(__name__)
+_MSK = ZoneInfo("Europe/Moscow")
+_ATOM_NS = "{http://www.w3.org/2005/Atom}"
 
-# Verified HTTP 200 Russian financial/macro RSS feeds from live VM check (2026-12-19).
-DEFAULT_NEWS_FEEDS: tuple[tuple[str, str], ...] = (
-    ("Prime", "https://1prime.ru/export/rss2/index.xml"),
-    ("Interfax", "https://www.interfax.ru/rss.asp"),
-    ("TASS", "https://tass.ru/rss/v2.xml"),
-    ("Kommersant", "https://www.kommersant.ru/RSS/section-economics.xml"),
-    ("Finam", "https://www.finam.ru/analysis/conews/rsspoint/"),
-    ("CBR", "https://www.cbr.ru/rss/eventrss"),
-    ("VedomostiEco", "https://www.vedomosti.ru/rss/rubric/economics.xml"),
-    ("VedomostiFin", "https://www.vedomosti.ru/rss/rubric/finance.xml"),
-    ("SmartLab", "https://smart-lab.ru/news/rss/"),
+
+@dataclass(frozen=True, slots=True)
+class NewsFeedSpec:
+    """Verified news feed specification with route and parser kind."""
+
+    name: str
+    url: str
+    use_proxy: bool = False
+    kind: str = "rss"  # "rss" | "moex_json"
+
+
+# Verified HTTP 200 Russian & international trading news feeds (2026-12-20 live VM check).
+DEFAULT_NEWS_FEEDS: tuple[NewsFeedSpec, ...] = (
+    # Russian primary & financial wires (direct)
+    NewsFeedSpec("Prime", "https://1prime.ru/export/rss2/index.xml"),
+    NewsFeedSpec("Interfax", "https://www.interfax.ru/rss.asp"),
+    NewsFeedSpec("TASS", "https://tass.ru/rss/v2.xml"),
+    NewsFeedSpec("RBC", "https://rssexport.rbc.ru/rbcnews/news/30/full.rss"),
+    NewsFeedSpec("RIA", "https://ria.ru/export/rss2/archive/index.xml"),
+    NewsFeedSpec("MOEX", "https://iss.moex.com/iss/sitenews.json?iss.meta=off&start=0", kind="moex_json"),
+    NewsFeedSpec("CBR", "https://www.cbr.ru/rss/eventrss"),
+    NewsFeedSpec("Kommersant", "https://www.kommersant.ru/RSS/section-economics.xml"),
+    NewsFeedSpec("Finam", "https://www.finam.ru/analysis/conews/rsspoint/"),
+    NewsFeedSpec("VedomostiEco", "https://www.vedomosti.ru/rss/rubric/economics.xml"),
+    NewsFeedSpec("VedomostiFin", "https://www.vedomosti.ru/rss/rubric/finance.xml"),
+    NewsFeedSpec("SmartLab", "https://smart-lab.ru/news/rss/"),
+    NewsFeedSpec("FrankMedia", "https://frankmedia.ru/feed"),
+    # International oil / gas / metals / macro (via proxy)
+    NewsFeedSpec("Fed", "https://www.federalreserve.gov/feeds/press_monetary.xml", use_proxy=True),
+    NewsFeedSpec("CNBC_Energy", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=19836768", use_proxy=True),
+    NewsFeedSpec("OilPrice", "https://oilprice.com/rss/main", use_proxy=True),
+    NewsFeedSpec("NaturalGasIntel", "https://naturalgasintel.com/feed/", use_proxy=True),
+    NewsFeedSpec("Investing_Comm_RU", "https://ru.investing.com/rss/news_11.rss", use_proxy=True),
+    NewsFeedSpec("Investing_Comm_EN", "https://www.investing.com/rss/news_11.rss", use_proxy=True),
+    NewsFeedSpec("Investing_Macro_RU", "https://ru.investing.com/rss/news_14.rss", use_proxy=True),
+    # Crypto (via proxy)
+    NewsFeedSpec("ForkLog", "https://forklog.com/feed", use_proxy=True),
+    NewsFeedSpec("CoinTelegraph", "https://cointelegraph.com/rss", use_proxy=True),
+    NewsFeedSpec("CryptoSlate", "https://cryptoslate.com/feed/", use_proxy=True),
+    NewsFeedSpec("Investing_Crypto_RU", "https://ru.investing.com/rss/news_301.rss", use_proxy=True),
 )
 
 KEY_CLUSTERS_ZSET = "news:clusters:zset"
 KEY_CLUSTER_HASH = "news:clusters:data"
 KEY_FEED_HEALTH = "news:feeds:health"
 KEY_BREAKING_SENT = "news:breaking:sent"
-MAX_CLUSTERS = 500
+MAX_CLUSTERS = 800
 CLUSTER_TTL_SECONDS = 86_400  # 24h
 DEFAULT_NEWS_MAX_AGE_HOURS = 72.0
 _MAX_FUTURE_SKEW = timedelta(minutes=15)
@@ -312,29 +348,59 @@ class RedisNewsHubStore(NewsProviderPort):
 
 
 class MultiSourceNewsPoller:
-    """Polls verified RSS feeds with ETag/If-Modified-Since and per-feed circuit breakers."""
+    """Polls verified RU & global RSS/Atom/JSON feeds with dual routing and circuit breakers."""
 
     def __init__(
         self,
         *,
         store: RedisNewsHubStore,
-        feeds: Sequence[tuple[str, str]] = DEFAULT_NEWS_FEEDS,
+        feeds: Sequence[NewsFeedSpec | tuple[str, str]] = DEFAULT_NEWS_FEEDS,
         timeout_seconds: float = 6.0,
         failure_backoff_seconds: float = 180.0,
         max_age_hours: float = DEFAULT_NEWS_MAX_AGE_HOURS,
         client: httpx.Client | None = None,
+        proxy_url: str | None = None,
+        max_workers: int = 6,
     ) -> None:
         self._store = store
-        self._feeds = tuple(feeds)
+        self._feeds: tuple[NewsFeedSpec, ...] = tuple(
+            f if isinstance(f, NewsFeedSpec) else NewsFeedSpec(name=f[0], url=f[1])
+            for f in feeds
+        )
         self._backoff = failure_backoff_seconds
         self._max_age_hours = float(max_age_hours)
+        self._max_workers = max(1, int(max_workers))
         self._owns_client = client is None
-        self._client = client or httpx.Client(
-            timeout=httpx.Timeout(timeout_seconds, connect=min(timeout_seconds, 5.0)),
-            headers={"User-Agent": "Mozilla/5.0"},
-            follow_redirects=True,
-            trust_env=False,
-        )
+        if client is not None:
+            self._direct_client = client
+            self._proxy_client = client
+        else:
+            ssl_ctx = ssl.create_default_context()
+            timeout = httpx.Timeout(timeout_seconds, connect=min(timeout_seconds, 5.0))
+            headers = {"User-Agent": "Mozilla/5.0"}
+            self._direct_client = httpx.Client(
+                timeout=timeout,
+                headers=headers,
+                follow_redirects=True,
+                trust_env=False,
+                verify=ssl_ctx,
+            )
+            resolved_proxy = (
+                proxy_url
+                or os.getenv("HTTPS_PROXY")
+                or os.getenv("GEMINI_HTTPS_PROXY")
+                or ""
+            ).strip()
+            self._proxy_client = (
+                httpx.Client(
+                    timeout=httpx.Timeout(max(timeout_seconds, 7.0), connect=5.0),
+                    headers=headers,
+                    follow_redirects=True,
+                    proxy=resolved_proxy,
+                )
+                if resolved_proxy
+                else self._direct_client
+            )
         self._etags: dict[str, str] = {}
         self._last_modified: dict[str, str] = {}
         self._skip_until: dict[str, float] = {}
@@ -344,30 +410,49 @@ class MultiSourceNewsPoller:
         if not self._owns_client:
             return
         with contextlib.suppress(Exception):
-            self._client.close()
+            self._direct_client.close()
+        if self._proxy_client is not self._direct_client:
+            with contextlib.suppress(Exception):
+                self._proxy_client.close()
+
+    def _fetch_one(self, spec: NewsFeedSpec) -> tuple[NewsFeedSpec, httpx.Response | None, Exception | None]:
+        headers: dict[str, str] = {}
+        if spec.name in self._etags:
+            headers["If-None-Match"] = self._etags[spec.name]
+        if spec.name in self._last_modified:
+            headers["If-Modified-Since"] = self._last_modified[spec.name]
+        client = self._proxy_client if spec.use_proxy else self._direct_client
+        try:
+            return spec, client.get(spec.url, headers=headers), None
+        except Exception as exc:
+            return spec, None, exc
 
     def poll_once(self) -> tuple[NewsCluster, ...]:
         now_mono = time.monotonic()
         health: dict[str, str] = {}
         high_impact: list[NewsCluster] = []
+        active: list[NewsFeedSpec] = []
 
-        for name, url in self._feeds:
-            if now_mono < self._skip_until.get(name, 0.0):
-                health[name] = "backoff"
-                continue
-            headers: dict[str, str] = {}
-            if name in self._etags:
-                headers["If-None-Match"] = self._etags[name]
-            if name in self._last_modified:
-                headers["If-Modified-Since"] = self._last_modified[name]
-            try:
-                resp = self._client.get(url, headers=headers)
-            except Exception as exc:
+        for spec in self._feeds:
+            if now_mono < self._skip_until.get(spec.name, 0.0):
+                health[spec.name] = "backoff"
+            else:
+                active.append(spec)
+
+        if self._owns_client and len(active) > 1 and self._max_workers > 1:
+            with ThreadPoolExecutor(max_workers=min(self._max_workers, len(active))) as pool:
+                fetched = list(pool.map(self._fetch_one, active))
+        else:
+            fetched = [self._fetch_one(spec) for spec in active]
+
+        for spec, resp, err in fetched:
+            name = spec.name
+            if err is not None or resp is None:
                 fails = self._failures.get(name, 0) + 1
                 self._failures[name] = fails
                 delay = min(1800.0, self._backoff * (2 ** min(fails - 1, 3)))
                 self._skip_until[name] = now_mono + delay
-                health[name] = f"err:{type(exc).__name__}"
+                health[name] = f"err:{type(err).__name__ if err else 'Empty'}"
                 continue
             if resp.status_code == 304:
                 health[name] = "ok_304"
@@ -378,14 +463,17 @@ class MultiSourceNewsPoller:
                 self._failures[name] = fails
                 delay = min(1800.0, self._backoff * (2 ** min(fails - 1, 3)))
                 self._skip_until[name] = now_mono + delay
-                health[name] = "err:RuntimeError"
+                health[name] = f"err:HTTP{resp.status_code}"
                 continue
             try:
                 if resp.headers.get("ETag"):
                     self._etags[name] = resp.headers["ETag"]
                 if resp.headers.get("Last-Modified"):
                     self._last_modified[name] = resp.headers["Last-Modified"]
-                clusters = self._parse_feed(name, resp.content)
+                if spec.kind == "moex_json":
+                    clusters = self._parse_moex_json(name, resp.content)
+                else:
+                    clusters = self._parse_feed(name, resp.content)
                 for cluster in clusters:
                     merged = self._store.upsert_cluster(cluster)
                     if merged.impact_score >= 80:
@@ -404,6 +492,48 @@ class MultiSourceNewsPoller:
         self._store.save_feed_health(health)
         return tuple(high_impact)
 
+    def _parse_moex_json(
+        self,
+        source: str,
+        content: bytes,
+        *,
+        now: datetime | None = None,
+    ) -> list[NewsCluster]:
+        try:
+            payload = json.loads(content.decode("utf-8"))
+        except Exception:
+            return []
+        rows = (payload.get("sitenews") or {}).get("data") or []
+        ref_now = now or datetime.now(tz=UTC)
+        clusters: list[NewsCluster] = []
+        for row in rows[:30]:
+            if not isinstance(row, list) or len(row) < 4:
+                continue
+            news_id, _tag, title, pub_raw = row[0], row[1], str(row[2] or "").strip(), str(row[3] or "").strip()
+            if not title or not pub_raw:
+                continue
+            try:
+                dt = datetime.fromisoformat(pub_raw.replace(" ", "T"))
+                pub_dt = dt.replace(tzinfo=_MSK).astimezone(UTC) if dt.tzinfo is None else dt.astimezone(UTC)
+            except ValueError:
+                continue
+            if pub_dt > ref_now + _MAX_FUTURE_SKEW:
+                continue
+            if (ref_now - pub_dt).total_seconds() > self._max_age_hours * 3600.0:
+                continue
+            cluster = classify_news_item(
+                title=title,
+                summary="",
+                source=source,
+                url=f"https://www.moex.com/n{news_id}",
+                published_at=pub_dt,
+            )
+            if cluster.category != NewsEventCategory.NOISE:
+                clusters.append(cluster)
+                if len(clusters) >= 25:
+                    break
+        return clusters
+
     def _parse_feed(
         self,
         source: str,
@@ -419,33 +549,68 @@ class MultiSourceNewsPoller:
             "спорт", "культура", "общество", "происшествия", "армия",
             "армия и опк", "наука", "москва", "северный кавказ", "туризм",
             "мода", "стиль", "авто", "кино", "музыка", "шоу-бизнес",
-            "здоровье", "образование", "ситуация на украине",
+            "здоровье", "образование", "ситуация на украине", "политика",
+            "в мире", "лайфстайл", "технологии",
         }
         finance_categories = {
             "экономика", "финансы", "бизнес", "рынки", "нефть и газ",
             "тэк", "промышленность", "металлургия", "компании", "банки",
             "макроэкономика", "экономика и бизнес", "инвестиции", "биржи",
+            "криптовалюты", "сырье",
         }
+        general_wires = {"TASS", "Interfax", "RBC", "RIA"}
         clusters: list[NewsCluster] = []
-        scan_limit = 60 if source in {"TASS", "Interfax"} else 25
-        for item in root.findall(".//item")[:scan_limit]:
-            raw_cats = [
-                (c.text or "").strip().lower()
-                for c in item.findall("category")
-                if (c.text or "").strip()
-            ]
-            if source in {"TASS", "Interfax"} and raw_cats:
-                has_fin_cat = any(c in finance_categories or "эконом" in c or "финанс" in c or "бизнес" in c or "рын" in c for c in raw_cats)
-                only_non_fin = all(c in non_finance_categories for c in raw_cats)
-                if only_non_fin or (not has_fin_cat and any(c in non_finance_categories for c in raw_cats)):
-                    continue
-            title = (item.findtext("title") or "").strip()
-            if not title:
-                continue
-            desc = (item.findtext("description") or "").strip()
-            link = (item.findtext("link") or "").strip()
-            pub_raw = (item.findtext("pubDate") or "").strip()
-            if not pub_raw:
+        scan_limit = 60 if source in general_wires else 25
+        items = root.findall(".//item")
+        is_atom = False
+        if not items:
+            items = root.findall(f".//{_ATOM_NS}entry") or root.findall(".//entry")
+            is_atom = bool(items)
+
+        for item in items[:scan_limit]:
+            if not is_atom:
+                raw_cats = [
+                    (c.text or "").strip().lower()
+                    for c in item.findall("category")
+                    if (c.text or "").strip()
+                ]
+                if source in general_wires and raw_cats:
+                    has_fin_cat = any(
+                        c in finance_categories
+                        or "эконом" in c
+                        or "финанс" in c
+                        or "бизнес" in c
+                        or "рын" in c
+                        or "крипт" in c
+                        for c in raw_cats
+                    )
+                    only_non_fin = all(c in non_finance_categories for c in raw_cats)
+                    if only_non_fin or (not has_fin_cat and any(c in non_finance_categories for c in raw_cats)):
+                        continue
+                title = (item.findtext("title") or "").strip()
+                desc = (item.findtext("description") or "").strip()
+                link = (item.findtext("link") or "").strip()
+                pub_raw = (item.findtext("pubDate") or "").strip()
+            else:
+                title = (item.findtext(f"{_ATOM_NS}title") or item.findtext("title") or "").strip()
+                desc = (
+                    item.findtext(f"{_ATOM_NS}summary")
+                    or item.findtext(f"{_ATOM_NS}content")
+                    or item.findtext("summary")
+                    or ""
+                ).strip()
+                link_el = item.find(f"{_ATOM_NS}link")
+                if link_el is None:
+                    link_el = item.find("link")
+                link = (link_el.attrib.get("href", "") if link_el is not None else "").strip()
+                pub_raw = (
+                    item.findtext(f"{_ATOM_NS}published")
+                    or item.findtext(f"{_ATOM_NS}updated")
+                    or item.findtext("published")
+                    or item.findtext("updated")
+                    or ""
+                ).strip()
+            if not title or not pub_raw:
                 continue
             pub_dt: datetime | None = None
             try:
@@ -453,10 +618,10 @@ class MultiSourceNewsPoller:
                 pub_dt = parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
             except (TypeError, ValueError):
                 try:
-                    iso = datetime.fromisoformat(pub_raw)
+                    iso = datetime.fromisoformat(pub_raw.replace("Z", "+00:00"))
                     pub_dt = iso.replace(tzinfo=UTC) if iso.tzinfo is None else iso.astimezone(UTC)
                 except ValueError as exc:
-                    logger.debug("Skipping RSS item with unparseable pubDate %r: %s", pub_raw, exc)
+                    logger.debug("Skipping feed item with unparseable date %r: %s", pub_raw, exc)
                     continue
             ref_now = now or datetime.now(tz=UTC)
             if pub_dt > ref_now + _MAX_FUTURE_SKEW:

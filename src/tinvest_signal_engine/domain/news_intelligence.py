@@ -22,6 +22,7 @@ class NewsEventCategory(StrEnum):
     CBR_RATE_FX = "CBR_RATE_FX"
     OPEC_ENERGY = "OPEC_ENERGY"
     GLOBAL_METALS = "GLOBAL_METALS"
+    CRYPTO = "CRYPTO"
     TAX_REGULATION = "TAX_REGULATION"
     M_AND_A_SPO = "M_AND_A_SPO"
     ACCIDENT_OUTAGE = "ACCIDENT_OUTAGE"
@@ -36,6 +37,7 @@ NEWS_CATEGORY_LABELS_RU: dict[NewsEventCategory, str] = {
     NewsEventCategory.CBR_RATE_FX: "ЦБ и ставка",
     NewsEventCategory.OPEC_ENERGY: "Нефть и газ",
     NewsEventCategory.GLOBAL_METALS: "Металлы",
+    NewsEventCategory.CRYPTO: "Крипта",
     NewsEventCategory.TAX_REGULATION: "Налоги / Рег.",
     NewsEventCategory.M_AND_A_SPO: "Сделки / SPO",
     NewsEventCategory.ACCIDENT_OUTAGE: "Инциденты",
@@ -107,7 +109,7 @@ ENTITY_TICKER_KEYWORDS: dict[str, tuple[str, ...]] = {
     "LKOH": ("лукойл", "lkoh"),
     "ROSN": ("роснефт", "rosn", "сечин"),
     "NVTK": ("новатэк", "новэтек", "nvtk", "спг"),
-    "GMKN": ("норникел", "норильск", "gmkn", "никел", "палладий"),
+    "GMKN": ("норникел", "норильск", "gmkn", "никел", "палладий", "nickel", "copper"),
     "VTBR": ("втб", "vtbr", "костин"),
     "T": ("т-технолог", "т-банк", "ткс", "tcsg", "тинькофф"),
     "YDEX": ("яндекс", "ydex", "yndx"),
@@ -122,14 +124,17 @@ ENTITY_TICKER_KEYWORDS: dict[str, tuple[str, ...]] = {
     "CHMF": ("северсталь", "chmf", "российскую сталь", "российской стали", "сталь и алюминий", "пошлину на сталь"),
     "NLMK": ("нлмк", "nlmk", "российскую сталь", "российской стали", "сталь и алюминий", "пошлину на сталь"),
     "MAGN": ("ммк", "magn", "российскую сталь", "российской стали", "сталь и алюминий", "пошлину на сталь"),
-    "RUAL": ("русал", "rual", "алюминий"),
+    "RUAL": ("русал", "rual", "алюминий", "aluminum", "aluminium"),
     "OZON": ("ozon", "озон"),
-    "GD": ("золот", "xau", "gold", "comex"),
-    "SV": ("серебр", "xag", "silver"),
+    "GD": ("золот", "xau", "gold", "comex", "bullion", "gold futures", "gold price"),
+    "SV": ("серебр", "xag", "silver", "silver futures", "silver price"),
     "PT": ("платин", "platinum"),
     "PD": ("паллади", "palladium"),
-    "BR": ("brent", "нефт", "опек", "opec", "ормузск"),
-    "NG": ("henry hub", "природн газ", "природный газ", "природного газа", "природному газу", "природным газом", "nymex", "eia", "цены на газ", "цен на газ", "газ в европ", "ttf"),
+    "BR": ("brent", "нефт", "опек", "opec", "ормузск", "crude oil", "oil price", "wti", "strait of hormuz", "oil output"),
+    "NG": ("henry hub", "природн газ", "природный газ", "природного газа", "природному газу", "природным газом", "nymex", "eia", "цены на газ", "цен на газ", "газ в европ", "ttf", "natural gas", "lng", "natgas"),
+    "BTC": ("bitcoin", "биткоин", "биткоина", "биткоину", "btc", "spot bitcoin etf"),
+    "ETH": ("ethereum", "эфириум", "эфириума", "eth"),
+    "CRYPTO": ("криптовалют", "крипторын", "cryptocurrency", "crypto", "binance", "coinbase", "stablecoin", "usdt", "tether", "solana", "xrp"),
     "SI": ("доллар", "usd/rub", "валютн", "экспортер"),
     "CR": ("юан", "cny/rub", "cny", "курс юан", "народный банк китая"),
     "IMOEX": ("имоекс", "imoex", "индекс мосбирж", "индекса мосбирж", "российск акци", "российские акци", "российских акци", "российским акци", "рынок акций рф"),
@@ -176,15 +181,16 @@ ENTITY_TICKER_KEYWORDS: dict[str, tuple[str, ...]] = {
 }
 
 _CATEGORY_RULES: tuple[tuple[NewsEventCategory, int, tuple[str, ...]], ...] = (
-    (NewsEventCategory.CBR_RATE_FX, 78, ("ключев ставк", "банк россии", "цб рф", "набиуллин", "курс рубл", "валютн интервенц", "минфин", "цб ужесточил", "цб смягчил", "сигнал цб", "ставку разминают", "цб сохранил", "цб повысил", "цб снизил")),
-    (NewsEventCategory.SANCTIONS_GEO, 76, ("санкц", "ofac", "ограничен", "эмбарго", "пошлин", "переговор", "перемири", "геополит")),
+    (NewsEventCategory.CBR_RATE_FX, 78, ("ключев ставк", "банк россии", "цб рф", "набиуллин", "курс рубл", "валютн интервенц", "минфин", "цб ужесточил", "цб смягчил", "сигнал цб", "ставку разминают", "цб сохранил", "цб повысил", "цб снизил", "fomc", "federal reserve", "fed rate", "rate cut", "rate hike", "powell", "ecb rate")),
+    (NewsEventCategory.SANCTIONS_GEO, 76, ("санкц", "ofac", "ограничен", "эмбарго", "пошлин", "переговор", "перемири", "геополит", "sanctions", "tariff", "tariffs", "embargo", "export ban")),
     (NewsEventCategory.DIVIDENDS, 72, ("дивиденд", "отсечк", "выплат", "совет директор", "реестр акционер")),
     (NewsEventCategory.EARNINGS_RSBU_IFRS, 68, ("рсбу", "мсфо", "чист прибыл", "выручк", "ebitda", "квартальн отчет", "финансов результат")),
     (NewsEventCategory.TAX_REGULATION, 66, ("налог", "ндпи", "акциз", "тариф", "регулирован", "фас", "господдержк")),
+    (NewsEventCategory.CRYPTO, 62, ("bitcoin", "btc", "ethereum", "eth", "биткоин", "эфириум", "криптовалют", "binance", "coinbase", "stablecoin", "crypto etf", "spot etf")),
     (NewsEventCategory.M_AND_A_SPO, 65, ("выкуп", "байбэк", "buyback", "spo", "ipo", "сделк", "сделок", "поглощен", "делистинг", "реорганизац", "санаци", "реструктуризац")),
     (NewsEventCategory.ACCIDENT_OUTAGE, 70, ("авари", "пожар", "остановк", "простой", "форс-мажор", "взрыв", "нпз")),
-    (NewsEventCategory.OPEC_ENERGY, 64, ("опек", "opec", "добыч нефт", "brent", "запасы нефти", "henry hub", "eia", "спг", "ормузск", "подрыве двух танкеров", "подрыве танкеров")),
-    (NewsEventCategory.GLOBAL_METALS, 62, ("золот", "серебр", "платин", "паллади", "comex", "lme", "shfe", "фьючерс на металл")),
+    (NewsEventCategory.OPEC_ENERGY, 64, ("опек", "opec", "добыч нефт", "brent", "запасы нефти", "henry hub", "eia", "спг", "ормузск", "подрыве двух танкеров", "подрыве танкеров", "crude oil", "oil price", "wti", "strait of hormuz", "natural gas", "lng", "pipeline", "refinery", "oil output", "oil inventory")),
+    (NewsEventCategory.GLOBAL_METALS, 62, ("золот", "серебр", "платин", "паллади", "comex", "lme", "shfe", "фьючерс на металл", "gold price", "gold futures", "silver price", "silver futures", "platinum", "palladium", "copper", "aluminum", "aluminium", "nickel", "gallium", "bullion")),
 )
 
 _NOISE_KEYWORDS: tuple[str, ...] = (
@@ -227,6 +233,7 @@ _CBR_MARKET_ANCHORS: tuple[str, ...] = (
     "минфин", "бюджет", "офз", "облигац", "заседани",
     "санкц", "экспорт", "импорт", "платежн баланс",
     "энергоносител", "рынок", "экономик",
+    "fed", "fomc", "rate", "inflation", "cpi", "monetary", "yield", "treasury", "ecb", "dollar",
 )
 
 _FINANCIAL_DOMAIN_ANCHORS: tuple[str, ...] = (
@@ -248,11 +255,20 @@ _FINANCIAL_DOMAIN_ANCHORS: tuple[str, ...] = (
     "фрс", "fed", "ецб", "ecb", "нефт", "валютн", "фондов рын",
     "рынок акций", "трейдер", "инвестор", "капитализац", "кредитн ставк",
     "нкхп",
+    "oil", "brent", "wti", "opec", "natural gas", "lng", "pipeline",
+    "gold", "silver", "copper", "platinum", "palladium", "nickel", "aluminum", "gallium", "bullion",
+    "bitcoin", "btc", "ethereum", "eth", "crypto", "binance", "coinbase", "etf",
+    "fomc", "federal reserve", "interest rate", "inflation", "cpi",
+    "futures", "commodities", "stock", "market", "sanctions", "tariff",
+    "дестабилизац", "торгового дня", "клиринг", "листинг",
 )
 
 _GOLD_MARKET_ANCHORS: tuple[str, ...] = (
     "унци", "comex", "котировк", "цен", "фьючерс", "слитк", "добыч",
     "полюс", "бирж", "резерв", "цб", "xau", "селигдар", "югк", "металл",
+    "gold", "silver", "copper", "platinum", "palladium", "nickel",
+    "aluminum", "aluminium", "gallium", "bullion", "ounce", "futures",
+    "price", "lme", "shfe", "metal", "mining",
 )
 
 _SMLT_DEVELOPER_ANCHORS: tuple[str, ...] = (
@@ -378,6 +394,8 @@ _SANCTIONS_ANCHORS: tuple[str, ...] = (
     "ofac", "минфин", "ес", "сша", "банк", "экспорт", "нефт", "газ",
     "пошлин", "торгов", "эмбарго", "валют", "актив", "компани", "рф",
     "росси", "экономик", "финанс",
+    "sanctions", "tariff", "tariffs", "oil", "gas", "metal", "russia",
+    "china", "us ", "eu ", "export", "import", "trade", "bank",
 )
 
 _POSITIVE_WORDS: tuple[str, ...] = (
@@ -385,6 +403,7 @@ _POSITIVE_WORDS: tuple[str, ...] = (
     "утверд", "выкуп", "смягчен", "укрепил", "выше ожиданий", "снят санкц",
     "выплатит дивиденд", "выплатят дивиденд", "выплате дивиденд", "выплату дивиденд",
     "рекомендовал дивиденд",
+    "surge", "rally", "jump", "record high", "inflow", "rate cut",
 )
 
 _NEGATIVE_WORDS: tuple[str, ...] = (
@@ -392,6 +411,7 @@ _NEGATIVE_WORDS: tuple[str, ...] = (
     "авари", "пожар", "запрет", "ослаб", "ниже ожиданий", "отмен дивиденд",
     "дефолт", "обвал", "резк сократ",
     "добанкр", "санаци", "подрыв", "взрыв",
+    "plunge", "slide", "drop", "crash", "hack", "outflow", "ban", "sanctions", "rate hike",
 )
 
 # Russian macro/policy sentiment overrides (Stage 167, 0 LLM tokens)
@@ -634,6 +654,7 @@ _EXACT_BOUNDARY_KEYWORDS: frozenset[str] = frozenset(
         "belu", "dias", "mvid", "fixr", "wush", "etln",
         "sgzh", "rnft", "akrn", "enpg", "reni", "eutr",
         "магнит", "магнита", "магниту", "магнитом", "магните",
+        "btc", "eth", "xrp", "wti", "lng", "fed", "ecb",
     }
 )
 
@@ -784,8 +805,15 @@ def classify_news_item(
     base_score = 32
     is_geo_commentary = False
     is_routine_fx_fixing = False
+    _SHORT_CAT_BOUNDARY = {"spo", "ipo", "btc", "eth", "wti", "lng", "eia", "lme"}
     for cat, score, kws in _CATEGORY_RULES:
-        if any(kw in combined for kw in kws):
+        matched_cat = any(
+            (re.search(rf"(?<!\w){re.escape(kw)}(?!\w)", combined) is not None)
+            if kw in _SHORT_CAT_BOUNDARY
+            else (kw in combined)
+            for kw in kws
+        )
+        if matched_cat:
             if cat == NewsEventCategory.CBR_RATE_FX and not any(a in combined for a in _CBR_MARKET_ANCHORS):
                 continue
             if cat == NewsEventCategory.GLOBAL_METALS and not any(a in combined for a in _GOLD_MARKET_ANCHORS):
@@ -951,10 +979,26 @@ def reclassify_stored_cluster(cluster: NewsCluster) -> NewsCluster:
 
 
 TIER1_NEWS_SOURCES: frozenset[str] = frozenset(
-    {"cbr", "цб", "interfax", "prime", "tass", "moex", "e-disclosure"}
+    {"cbr", "цб", "interfax", "prime", "tass", "moex", "e-disclosure", "rbc", "ria", "fed", "cnbc_energy"}
 )
 TIER2_NEWS_SOURCES: frozenset[str] = frozenset(
-    {"kommersant", "vedomostieco", "vedomostifin", "finam", "smartlab"}
+    {
+        "kommersant",
+        "vedomostieco",
+        "vedomostifin",
+        "finam",
+        "smartlab",
+        "frankmedia",
+        "oilprice",
+        "naturalgasintel",
+        "investing_comm_ru",
+        "investing_comm_en",
+        "investing_macro_ru",
+        "forklog",
+        "cointelegraph",
+        "cryptoslate",
+        "investing_crypto_ru",
+    }
 )
 _DIGEST_REPRINT_MARKERS: tuple[str, ...] = (
     "итоги недели",
@@ -973,6 +1017,15 @@ _DIGEST_REPRINT_MARKERS: tuple[str, ...] = (
     "напомним ",
     "ранее сообщалось",
     "по итогам прошлой недели",
+    "here's what happened",
+    "here’s what happened",
+    "weekly wrap",
+    "week ahead",
+    "market wrap",
+    "daily roundup",
+    "price prediction",
+    "bold prediction",
+    "смелые прогнозы",
 )
 
 
