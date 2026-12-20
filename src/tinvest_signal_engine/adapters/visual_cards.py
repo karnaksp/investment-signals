@@ -116,6 +116,17 @@ def _sign_pill(
     return (_GREEN_BG, (*_GREEN_DARK, 255)) if val > 0 else (_RED_BG, (*_RED_DARK, 255))
 
 
+def _canvas_sign_pill(
+    val: float, eps: float = 0.005
+) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int]]:
+    """Return high-contrast -100 pill colors for #F2F5F9 canvas headers, slate on zero."""
+    if abs(val) < eps:
+        return _PILL_BG, _MUTED
+    if val > 0:
+        return (209, 250, 229, 255), (*_GREEN_DARK, 255)
+    return (254, 226, 226, 255), (*_RED_DARK, 255)
+
+
 def _session_phase_pill(
     phase_ru: str,
 ) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int]]:
@@ -5812,6 +5823,66 @@ def render_ru_tax_png(
     return _to_png_bytes(img)
 
 
+def _fmt_rub_compact_ru(val: float) -> str:
+    """Format a ruble amount compactly in Russian without English k/M/B suffixes."""
+    abs_val = abs(val)
+    if abs_val >= 1_000_000_000_000:
+        return f"{val / 1_000_000_000_000:.1f}".removesuffix(".0") + " трлн"
+    if abs_val >= 1_000_000_000:
+        return f"{val / 1_000_000_000:.1f}".removesuffix(".0") + " млрд"
+    if abs_val >= 1_000_000:
+        return f"{val / 1_000_000:.1f}".removesuffix(".0") + " млн"
+    if abs_val >= 1_000:
+        return f"{val / 1_000:.0f} тыс."
+    return f"{val:.0f} ₽"
+
+
+def _compound_nice_ticks(
+    y_min: float,
+    y_max: float,
+    *,
+    target_steps: int = 4,
+) -> tuple[float, float, tuple[float, ...]]:
+    """Compute human-round axis bounds and 2..6 evenly spaced grid ticks."""
+    lo_raw = float(y_min)
+    hi_raw = float(y_max)
+    if hi_raw <= lo_raw:
+        pad = max(abs(lo_raw) * 0.1, 1.0)
+        lo_raw = max(0.0, lo_raw - pad) if lo_raw >= 0.0 else lo_raw - pad
+        hi_raw = hi_raw + pad
+
+    mults = (1.0, 1.5, 2.0, 2.5, 5.0, 10.0)
+    raw_step = (hi_raw - lo_raw) / max(1, target_steps - 1)
+    exp = math.floor(math.log10(raw_step))
+    base = 10.0**exp
+    idx = 0
+    for i, m in enumerate(mults):
+        if m * base >= raw_step:
+            idx = i
+            break
+    else:
+        idx = len(mults) - 1
+
+    while True:
+        step = mults[idx] * base
+        lo = math.floor(lo_raw / step) * step
+        if y_min >= 0.0 and lo < 0.0:
+            lo = 0.0
+        hi = math.ceil(hi_raw / step) * step
+        count = max(1, round((hi - lo) / step))
+        if count + 1 <= 6:
+            break
+        if idx + 1 < len(mults):
+            idx += 1
+        else:
+            exp += 1
+            base = 10.0**exp
+            idx = 0
+
+    ticks = tuple(lo + i * step for i in range(count + 1))
+    return lo, hi, ticks
+
+
 def render_compound_growth_png(
     res: object,
     *,
@@ -5822,17 +5893,6 @@ def render_compound_growth_png(
 
     def _fmt_r(val: float) -> str:
         return "0 ₽" if abs(val) < 0.5 else f"{val:,.0f} ₽".replace(",", " ")
-
-    def _fmt_compact(val: float) -> str:
-        if val >= 1_000_000_000_000:
-            return f"{val / 1_000_000_000_000:.1f}T"
-        if val >= 1_000_000_000:
-            return f"{val / 1_000_000_000:.1f}B"
-        if val >= 1_000_000:
-            return f"{val / 1_000_000:.1f}M"
-        if val >= 1_000:
-            return f"{val / 1_000:.0f}k"
-        return f"{val:.0f}"
 
     start_rub = float(res.start_rub)
     m_pct = float(res.monthly_pct)
@@ -5859,7 +5919,7 @@ def render_compound_growth_png(
     f_kpi_sub = _load_font(15)
 
     badge_txt = _fmt_pct_1(total_ret)
-    b_bg, b_fg = _sign_pill(total_ret, eps=0.05)
+    b_bg, b_fg = _canvas_sign_pill(total_ret, eps=0.05)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
@@ -5872,16 +5932,19 @@ def render_compound_growth_png(
         fill=_INK,
     )
 
+    uw = 0.0
+    if updated_label:
+        uw = draw.textlength(updated_label, font=f_axis)
+        draw.text((px1 - uw, 82), updated_label, font=f_axis, fill=_SUBTLE)
+
+    sub_max_w = max(300.0, (px1 - uw - 56) if updated_label else (w - 80))
     draw.text(
         (40, 86),
         _clamp_text(
             draw,
-            _with_updated_label(
-                f"Старт {_fmt_r(start_rub)} · {m_pct:g}% в месяц · Горизонт {months} мес.",
-                updated_label,
-            ),
+            f"Старт {_fmt_r(start_rub)} · {m_pct:g}% в месяц · Горизонт {months} мес.",
             f_sub,
-            w - 80,
+            sub_max_w,
         ),
         font=f_sub,
         fill=_MUTED,
@@ -5891,11 +5954,17 @@ def render_compound_growth_png(
     cy0, cy1 = 130, 480
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
 
-    px0, py0, px1, py1 = 128, 174, 1002, 424
+    px0, py0, px1, py1 = 144, 174, 990, 424
     rate = m_pct / 100.0
     caps = [start_rub * ((1.0 + rate) ** m) for m in range(months + 1)]
-    y_min = start_rub * 0.94
-    y_max = max(caps[-1] * 1.06, start_rub * 1.1)
+    if min(caps) >= start_rub and max(caps) > start_rub:
+        y_min_raw = start_rub
+    elif max(caps) <= start_rub:
+        y_min_raw = start_rub * 0.95
+    else:
+        y_min_raw = min(caps) * 0.96
+    y_max_raw = max(caps[-1] * 1.08, start_rub * 1.10)
+    y_min, y_max, y_ticks = _compound_nice_ticks(y_min_raw, y_max_raw)
     y_span = max(1.0, y_max - y_min)
 
     def _cx(m: float) -> float:
@@ -5905,11 +5974,10 @@ def render_compound_growth_png(
         return py1 - ((v - y_min) / y_span) * (py1 - py0)
 
     d = ImageDraw.Draw(img)
-    for step in range(4):
-        gv = y_min + (y_span * step / 3.0)
+    for gv in y_ticks:
         gy = _cy(gv)
         d.line([(px0, gy), (px1, gy)], fill=(241, 245, 249, 255), width=1)
-        gl = _fmt_compact(gv)
+        gl = _fmt_rub_compact_ru(gv)
         glw = d.textlength(gl, font=f_axis)
         d.text((px0 - 14 - glw, gy - 8), gl, font=f_axis, fill=_SUBTLE)
 
@@ -5918,7 +5986,7 @@ def render_compound_growth_png(
     for dx in range(int(px0), int(px1), 16):
         d.line([(dx, y_start), (min(dx + 8, px1), y_start)], fill=(148, 163, 184, 190), width=2)
     slw = d.textlength("Старт", font=f_axis)
-    d.text((px1 - slw - 6, y_start - 18), "Старт", font=f_axis, fill=_SUBTLE)
+    d.text((px1 - slw - 6, y_start - 20), "Старт", font=f_axis, fill=_SUBTLE)
 
     # Translucent emerald fill under curve using proper alpha_composite
     pts = [(_cx(m), _cy(v)) for m, v in enumerate(caps)]
@@ -5931,14 +5999,23 @@ def render_compound_growth_png(
     d = ImageDraw.Draw(img)
     d.line(pts, fill=(5, 150, 105, 255), width=5)
 
-    # Checkpoint dots & x-axis labels
+    # Checkpoint dots, value callouts & x-axis labels
     d.text((px0 - 6, py1 + 12), "0м", font=f_axis, fill=_SUBTLE)
     last_lx = px0 + 20
+    last_val_x = -1e9
     for ms in milestones:
         mm = int(ms.month)
         mx = _cx(mm)
-        my = _cy(float(ms.capital_rub))
+        val_rub = float(ms.capital_rub)
+        my = _cy(val_rub)
         d.ellipse([mx - 7, my - 7, mx + 7, my + 7], fill=(5, 150, 105, 255), outline=(255, 255, 255, 255), width=2)
+        v_lbl = _fmt_rub_compact_ru(val_rub)
+        v_lw = d.textlength(v_lbl, font=f_ms_p)
+        vx0 = max(float(px0), min(float(px1) - v_lw, mx - v_lw / 2))
+        if vx0 >= last_val_x + 10:
+            vy0 = max(float(py0) + 2, my - 26)
+            d.text((vx0, vy0), v_lbl, font=f_ms_p, fill=(*_GREEN_DARK, 255))
+            last_val_x = vx0 + v_lw
         mlbl = f"{mm}м"
         mlw = d.textlength(mlbl, font=f_axis)
         if mx - mlw / 2 > last_lx:
