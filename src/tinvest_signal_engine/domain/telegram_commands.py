@@ -316,7 +316,10 @@ def _news_relevance_score(cluster: object) -> int:
 
 def format_news_command_html(clusters: Sequence[object], *, ticker_filter: str = "") -> str:
     """Format verified financial news digest from NewsHub clusters (0 LLM tokens)."""
-    from tinvest_signal_engine.domain.news_intelligence import cluster_matches_ticker
+    from tinvest_signal_engine.domain.news_intelligence import (
+        cluster_matches_ticker,
+        select_diverse_top_news,
+    )
 
     tf = (ticker_filter or "").upper().strip()
     filtered = []
@@ -331,6 +334,12 @@ def format_news_command_html(clusters: Sequence[object], *, ticker_filter: str =
 
     if not tf:
         filtered = sorted(filtered, key=_news_relevance_score, reverse=True)
+        filtered = select_diverse_top_news(
+            filtered,
+            limit=8,
+            max_per_lead=1,
+            max_per_category=2,
+        )
 
     pos_cnt = sum(1 for c in filtered if str(getattr(c, "sentiment", "")).upper() == "POSITIVE")
     neg_cnt = sum(1 for c in filtered if str(getattr(c, "sentiment", "")).upper() == "NEGATIVE")

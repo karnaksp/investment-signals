@@ -389,6 +389,94 @@ def are_similar_headlines(
     return bool(set(tickers_a) & set(tickers_b)) and overlap >= 3 and (overlap / min_len) >= 0.45
 
 
+def _headline_lead_key(title: str) -> str:
+    """Return normalized 6-char leading-word key for headline diversity capping."""
+    clean = " ".join(str(title or "").split()).strip()
+    if " // " in clean:
+        left, right = clean.split(" // ", 1)
+        left, right = left.strip(), right.strip()
+        clean = left if len(left) >= 25 else right
+    words = clean.lower().replace("ё", "е").split()
+    if not words:
+        return ""
+    return "".join(ch for ch in words[0] if ch.isalnum())[:6]
+
+
+def select_diverse_top_news(
+    clusters: Sequence[object],
+    *,
+    limit: int = 6,
+    max_per_lead: int = 1,
+    max_per_category: int = 2,
+) -> list[object]:
+    """Reorder priority-sorted news clusters so top `limit` slots stay diverse and deduplicated.
+
+    Preserves every cluster (same length and multiset): deferred items follow after `top`.
+    """
+    if limit <= 0 or len(clusters) <= 1:
+        return list(clusters)
+
+    lead_counts: dict[str, int] = {}
+    cat_counts: dict[str, int] = {}
+    picked_meta: list[tuple[str, tuple[str, ...]]] = []
+    top: list[object] = []
+    deferred: list[object] = []
+
+    for c in clusters:
+        if len(top) >= limit:
+            deferred.append(c)
+            continue
+        title = str(getattr(c, "title", "") or "")
+        tkrs = tuple(str(t).upper() for t in (getattr(c, "tickers", ()) or ()))
+        lead = _headline_lead_key(title)
+        cat_obj = getattr(c, "category", "GENERAL_MARKET")
+        cat_val = str(getattr(cat_obj, "value", cat_obj) or "GENERAL_MARKET")
+
+        is_dup = any(
+            are_similar_headlines(title, pt, tickers_a=tkrs, tickers_b=ptkrs)
+            for pt, ptkrs in picked_meta
+        )
+        if (
+            is_dup
+            or (max_per_lead > 0 and lead and lead_counts.get(lead, 0) >= max_per_lead)
+            or (max_per_category > 0 and cat_counts.get(cat_val, 0) >= max_per_category)
+        ):
+            deferred.append(c)
+            continue
+        top.append(c)
+        if lead:
+            lead_counts[lead] = lead_counts.get(lead, 0) + 1
+        cat_counts[cat_val] = cat_counts.get(cat_val, 0) + 1
+        picked_meta.append((title, tkrs))
+
+    still_deferred: list[object] = []
+    if len(top) < limit and deferred:
+        dup_deferred: list[object] = []
+        for c in deferred:
+            if len(top) >= limit:
+                still_deferred.append(c)
+                continue
+            title = str(getattr(c, "title", "") or "")
+            tkrs = tuple(str(t).upper() for t in (getattr(c, "tickers", ()) or ()))
+            if any(
+                are_similar_headlines(title, pt, tickers_a=tkrs, tickers_b=ptkrs)
+                for pt, ptkrs in picked_meta
+            ):
+                dup_deferred.append(c)
+                continue
+            top.append(c)
+            picked_meta.append((title, tkrs))
+        still_deferred = dup_deferred + still_deferred
+        if len(top) < limit and still_deferred:
+            need = limit - len(top)
+            top.extend(still_deferred[:need])
+            still_deferred = still_deferred[need:]
+    else:
+        still_deferred = deferred
+
+    return [*top, *still_deferred]
+
+
 def normalize_headline_fingerprint(title: str) -> str:
     """Create a stable cluster fingerprint for cross-source deduplication."""
     clean = re.sub(r"[^a-zа-яё0-9\s]", " ", title.lower())

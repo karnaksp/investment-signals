@@ -1550,12 +1550,21 @@ def _assemble_personal_digest_data() -> Any:
             watch_items.append((abs(chg), f"<b>{html.escape(wt)}</b> {px_str} ({_fmt_cap_pct(chg)})"))
     watch_items.sort(key=lambda x: x[0], reverse=True)
 
+    from tinvest_signal_engine.domain.news_intelligence import select_diverse_top_news
     from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
 
-    top_news = tuple(
-        (c.sentiment, c.title)
-        for c in sorted(clusters, key=_news_relevance_score, reverse=True)[:2]
+    ranked_news = sorted(
+        clusters,
+        key=lambda c: (_news_relevance_score(c), c.published_at.timestamp()),
+        reverse=True,
     )
+    diverse_news = select_diverse_top_news(
+        ranked_news,
+        limit=2,
+        max_per_lead=1,
+        max_per_category=1,
+    )
+    top_news = tuple((c.sentiment, c.title) for c in diverse_news[:2])
     br = build_breadth_summary_data(prices, levels)
     br_line = (
         f"A/D {br.advancing}:{br.declining} · медиана {_fmt_cap_pct(br.median_change_pct)} · "
@@ -3880,7 +3889,10 @@ def build_news_board_card(
     if rc is None:
         return None
     all_clusters = RedisNewsHubStore(rc).recent_clusters(limit=100, min_impact=0)
-    from tinvest_signal_engine.domain.news_intelligence import cluster_matches_ticker
+    from tinvest_signal_engine.domain.news_intelligence import (
+        cluster_matches_ticker,
+        select_diverse_top_news,
+    )
 
     tf = (ticker_filter or "").strip().upper()
     if tf:
@@ -3896,22 +3908,12 @@ def build_news_board_card(
         reverse=True,
     )
     if not tf and len(relevant) > 6:
-        top6: list[object] = []
-        deferred: list[object] = []
-        lead_counts: dict[str, int] = {}
-        for c in relevant:
-            if len(top6) >= 6:
-                deferred.append(c)
-                continue
-            words = _clean_news_headline(str(getattr(c, "title", "") or "")).lower().split()
-            lead = "".join(ch for ch in (words[0] if words else "") if ch.isalnum())[:6]
-            if lead and lead_counts.get(lead, 0) >= 2:
-                deferred.append(c)
-                continue
-            if lead:
-                lead_counts[lead] = lead_counts.get(lead, 0) + 1
-            top6.append(c)
-        relevant = top6 + deferred  # type: ignore[assignment]
+        relevant = select_diverse_top_news(
+            relevant,
+            limit=6,
+            max_per_lead=1,
+            max_per_category=2,
+        )  # type: ignore[assignment]
     pos_c = sum(1 for c in relevant if str(getattr(c, "sentiment", "")).upper() == "POSITIVE")
     neg_c = sum(1 for c in relevant if str(getattr(c, "sentiment", "")).upper() == "NEGATIVE")
     neu_c = max(0, len(relevant) - pos_c - neg_c)
