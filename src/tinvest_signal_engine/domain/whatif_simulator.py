@@ -52,11 +52,9 @@ def simulate_whatif_equity(
         labels.append(o.label or f"#{idx}")
         if net_pct > 0:
             wins += 1
-        if equity > peak:
-            peak = equity
+        peak = max(peak, equity)
         dd = ((equity - peak) / peak) * 100.0 if peak > 0 else 0.0
-        if dd < max_dd_pct:
-            max_dd_pct = dd
+        max_dd_pct = min(max_dd_pct, dd)
         if best is None or o.return_pct > best.return_pct:
             best = o
         if worst is None or o.return_pct < worst.return_pct:

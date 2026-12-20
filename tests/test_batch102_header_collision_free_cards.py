@@ -40,8 +40,7 @@ def _max_bg_column_gap(img_rgb: Image.Image, *, x0: int, x1: int, y0: int, y1: i
         is_bg_col = all(px[x, y] == bg for y in range(y0, y1))
         if is_bg_col:
             cur += 1
-            if cur > best:
-                best = cur
+            best = max(best, cur)
         else:
             cur = 0
     return best

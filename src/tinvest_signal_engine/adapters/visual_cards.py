@@ -6465,7 +6465,7 @@ def render_avg_entry_png(
     elif delta_pct >= 0.005:
         p_bg, p_fg = (255, 251, 235, 255), (180, 83, 9, 255)
     else:
-        p_bg, p_fg = (241, 245, 249, 255), _MUTED
+        p_bg, p_fg = _PILL_BG, _MUTED
     pw = draw.textlength(pill_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
@@ -8230,7 +8230,7 @@ def render_rating_leaderboard_png(
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    r_pbg = (254, 243, 199, 255) if n_rows > 0 else (241, 245, 249, 255)
+    r_pbg = (254, 243, 199, 255) if n_rows > 0 else _PILL_BG
     r_pfg = (180, 83, 9, 255) if n_rows > 0 else _MUTED
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=r_pbg)
     draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=r_pfg)
@@ -8747,7 +8747,7 @@ def render_alerts_board_png(
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    a_pbg = (239, 246, 255, 255) if len(alerts) > 0 else (241, 245, 249, 255)
+    a_pbg = (239, 246, 255, 255) if len(alerts) > 0 else _PILL_BG
     a_pfg = (29, 78, 216, 255) if len(alerts) > 0 else _MUTED
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=a_pbg)
     draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=a_pfg)
@@ -8850,7 +8850,12 @@ def render_alerts_board_png(
     kw = (w - 80 - gap) // 2
     kpis = (
         ("Ближайший алерт", l_val, l_sub, l_col),
-        ("Покрытие алертов", f"{len(alerts)} из {MAX_ALERTS}", f"В пределах 1%: {n_hot} · Удалить: кнопки ниже", (29, 78, 216, 255)),
+        (
+            "Покрытие алертов",
+            f"{len(alerts)} из {MAX_ALERTS}",
+            f"В пределах 1%: {n_hot} · Удалить: кнопки ниже",
+            (29, 78, 216, 255) if len(alerts) > 0 else _MUTED,
+        ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
@@ -8903,8 +8908,10 @@ def render_notes_board_png(
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(239, 246, 255, 255))
-    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=(29, 78, 216, 255))
+    n_pbg = (239, 246, 255, 255) if len(notes) > 0 else _PILL_BG
+    n_pfg = (29, 78, 216, 255) if len(notes) > 0 else _MUTED
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=n_pbg)
+    draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=n_pfg)
     if updated_label:
         uw = draw.textlength(updated_label, font=f_ts)
         draw.text((px1 - uw, 74), updated_label, font=f_ts, fill=_SUBTLE)
@@ -8955,8 +8962,8 @@ def render_notes_board_png(
     gap = 18
     kw = (w - 80 - gap) // 2
     kpis = (
-        ("Всего заметок", f"{len(notes)} из {MAX_NOTES}", "Удаление — кнопками под карточкой", _INK),
-        ("С живой котировкой", f"{n_tagged} шт.", "Начинайте с тикера: /note SBER тест 275", (29, 78, 216, 255)),
+        ("Всего заметок", f"{len(notes)} из {MAX_NOTES}", "Удаление — кнопками под карточкой", _INK if len(notes) > 0 else _MUTED),
+        ("С живой котировкой", f"{n_tagged} шт.", "Начинайте с тикера: /note SBER тест 275", (29, 78, 216, 255) if n_tagged > 0 else _MUTED),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)

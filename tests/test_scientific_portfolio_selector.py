@@ -73,7 +73,7 @@ def _examples(
         trading_day = start + timedelta(days=day_index)
         for row_index, raw_target in enumerate(actions):
             target = reverse[raw_target] if reverse_holdout and day_index >= int(days * 0.80) else raw_target
-            trend, risk = feature_by_action[actions[row_index]]
+            trend, risk = feature_by_action[raw_target]
             observed_at = datetime.combine(
                 trading_day,
                 time(10, row_index),
@@ -93,7 +93,7 @@ def _examples(
                     sealed_action=PortfolioAction.UP,
                     target_action=target,
                     probability_stratum=(
-                        f"target:{actions[row_index].value}"
+                        f"target:{raw_target.value}"
                         if informative_strata
                         else "common"
                     ),

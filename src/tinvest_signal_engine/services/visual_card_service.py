@@ -244,8 +244,7 @@ def build_ticker_chart_card(
     pos = next(
         (
             p for p in profile.positions
-            if p.ticker == resolved_ticker
-            or p.ticker == clean
+            if p.ticker in {resolved_ticker, clean}
             or tickers_refer_to_same_instrument(p.ticker, resolved_ticker)
         ),
         None,
@@ -261,8 +260,7 @@ def build_ticker_chart_card(
         for a in RedisPriceAlertStore(rc).load()
         if a.target_price is not None
         and (
-            a.ticker == resolved_ticker
-            or a.ticker == clean
+            a.ticker in {resolved_ticker, clean}
             or tickers_refer_to_same_instrument(a.ticker, resolved_ticker)
         )
     )
@@ -999,8 +997,7 @@ def _assemble_ticker_snapshot_data(ticker: str):
     pos = next(
         (
             p for p in profile.positions
-            if p.ticker == resolved
-            or p.ticker == clean
+            if p.ticker in {resolved, clean}
             or tickers_refer_to_same_instrument(p.ticker, resolved)
         ),
         None,
@@ -1014,7 +1011,7 @@ def _assemble_ticker_snapshot_data(ticker: str):
          else f"≤{a.target_price:g}" if a.condition == "lt" and a.target_price is not None
          else a.condition.upper())
         for a in alerts
-        if a.ticker == resolved or a.ticker == clean or tickers_refer_to_same_instrument(a.ticker, resolved)
+        if a.ticker in {resolved, clean} or tickers_refer_to_same_instrument(a.ticker, resolved)
     )
 
     from tinvest_signal_engine.domain.news_intelligence import cluster_matches_ticker

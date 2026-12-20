@@ -191,10 +191,8 @@ def advance_five_minute_bar(
         return active, None
 
     if bucket == active.bucket_start:
-        if price > active.high:
-            active.high = price
-        if price < active.low:
-            active.low = price
+        active.high = max(active.high, price)
+        active.low = min(active.low, price)
         active.close = price
         active.volume += quantity
         active.notional += safe_notional
