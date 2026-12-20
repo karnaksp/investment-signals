@@ -90,7 +90,7 @@ def stable_key(value: object) -> str:
 def _parse_at(value: object) -> datetime | None:
     if value in {None, ""}:
         return None
-    parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    parsed = datetime.fromisoformat(str(value))
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         parsed = parsed.replace(tzinfo=UTC)
     return parsed.astimezone(UTC)

@@ -403,7 +403,7 @@ def _sequence(value: object) -> list[object]:
 def _datetime(value: object) -> datetime:
     if not isinstance(value, str):
         raise ValueError("expected ISO timestamp")
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("timestamp must be timezone-aware")
     return parsed

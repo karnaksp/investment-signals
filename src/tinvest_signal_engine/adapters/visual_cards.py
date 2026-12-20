@@ -3495,7 +3495,7 @@ def render_system_health_png(
     wd_sub = "Watchdog: ожидание цикла"
     if wd_raw:
         try:
-            wd_dt = datetime.fromisoformat(wd_raw.replace("Z", "+00:00"))
+            wd_dt = datetime.fromisoformat(wd_raw)
             if wd_dt.tzinfo is None:
                 wd_dt = wd_dt.replace(tzinfo=timezone.utc)
             wd_hhmm = (wd_dt.astimezone(timezone.utc) + timedelta(hours=3)).strftime("%H:%M")

@@ -289,7 +289,7 @@ def _candle(record: Mapping[str, object]) -> HistoricalCandle:
     at = (
         raw_at
         if isinstance(raw_at, datetime)
-        else datetime.fromisoformat(str(raw_at).replace("Z", "+00:00"))
+        else datetime.fromisoformat(str(raw_at))
     )
     return HistoricalCandle(
         ticker=str(record["ticker"]).upper(),

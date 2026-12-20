@@ -535,7 +535,7 @@ def _read_mapping(path: Path) -> Mapping[str, Any]:
 
 
 def _timestamp(value: object) -> datetime:
-    parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    parsed = datetime.fromisoformat(str(value))
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("replay timestamp must be timezone-aware")
     return parsed.astimezone(timezone.utc)

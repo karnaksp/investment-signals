@@ -125,5 +125,5 @@ def _timestamp(value: object) -> datetime | None:
         return value if value.tzinfo is not None else None
     if not isinstance(value, str) or not value.strip():
         return None
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    parsed = datetime.fromisoformat(value)
     return parsed if parsed.tzinfo is not None else None

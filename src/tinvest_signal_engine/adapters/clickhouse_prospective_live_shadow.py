@@ -957,7 +957,7 @@ def _observed_at(candle: ScientificCandle) -> datetime:
 
 
 def _datetime(value: object) -> datetime:
-    parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    parsed = datetime.fromisoformat(str(value))
     return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed
 
 

@@ -101,7 +101,7 @@ def _row_key(row: Mapping[str, Any]) -> tuple[str, str, str]:
     normalized_at = (
         at.astimezone(UTC).isoformat()
         if isinstance(at, datetime)
-        else datetime.fromisoformat(str(at).replace("Z", "+00:00")).astimezone(UTC).isoformat()
+        else datetime.fromisoformat(str(at)).astimezone(UTC).isoformat()
     )
     return (str(row.get("ticker")), normalized_at, str(row.get("depth")))
 
@@ -109,7 +109,7 @@ def _row_key(row: Mapping[str, Any]) -> tuple[str, str, str]:
 def _write_partitions(cache_dir: Path, rows: Sequence[Mapping[str, Any]]) -> dict[str, int]:
     grouped: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for row in rows:
-        at = datetime.fromisoformat(str(row["at"]).replace("Z", "+00:00")).astimezone(UTC)
+        at = datetime.fromisoformat(str(row["at"])).astimezone(UTC)
         grouped[(str(row["ticker"]), at.date().isoformat())].append(dict(row))
     row_counts: dict[str, int] = {}
     for (ticker, day), new_rows in grouped.items():

@@ -690,7 +690,7 @@ class ClickHouseMorningRetracementTrackingStore(
 
 
 def _timestamp(value: object) -> datetime:
-    parsed = datetime.fromisoformat(str(value).replace(" ", "T").replace("Z", "+00:00"))
+    parsed = datetime.fromisoformat(str(value).replace(" ", "T"))
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed.astimezone(timezone.utc)

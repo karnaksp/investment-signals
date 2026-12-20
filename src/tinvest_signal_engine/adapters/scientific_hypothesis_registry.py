@@ -235,7 +235,7 @@ def _timestamp(value: object, location: str, *, optional: bool = False) -> datet
     if not isinstance(value, str) or not value.strip():
         raise ScientificRegistryFormatError(f"{location} must be an RFC3339 timestamp")
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value)
     except ValueError as exc:
         raise ScientificRegistryFormatError(f"{location} must be RFC3339") from exc
     if parsed.tzinfo is None:

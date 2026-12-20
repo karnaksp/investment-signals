@@ -800,7 +800,7 @@ def _parse_timestamp(value: object, field: str) -> datetime:
         parsed = value
     else:
         try:
-            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            parsed = datetime.fromisoformat(str(value))
         except ValueError as error:
             raise ValueError(f"ClickHouse {field} is not an ISO timestamp") from error
     # ClickHouse JSONEachRow renders DateTime64 columns without an explicit

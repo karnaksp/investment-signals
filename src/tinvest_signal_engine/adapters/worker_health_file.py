@@ -107,7 +107,7 @@ def _parse_timestamp(value: object, *, required: bool = False) -> datetime | Non
         return None
     if not isinstance(value, str):
         raise ValueError("worker health timestamp must be a string")
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("worker health timestamp must be timezone-aware")
     return parsed.astimezone(timezone.utc)

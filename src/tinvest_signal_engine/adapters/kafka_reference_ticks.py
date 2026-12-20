@@ -199,7 +199,7 @@ def _timestamp(value: object) -> datetime:
     if isinstance(value, datetime):
         parsed = value
     elif isinstance(value, str):
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value)
     else:
         raise ValueError("timestamp must be a string or datetime")
     if parsed.tzinfo is None or parsed.utcoffset() is None:

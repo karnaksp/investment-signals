@@ -410,7 +410,7 @@ class SignalDetector:
             state = self._states[iid]
             for sig_type, iso in type_map.items():
                 try:
-                    dt = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+                    dt = datetime.fromisoformat(iso)
                 except (ValueError, TypeError):
                     continue
                 prev = state.last_alert_at.get(sig_type)

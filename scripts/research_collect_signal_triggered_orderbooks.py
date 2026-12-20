@@ -125,7 +125,7 @@ def _write_manifest(cache_dir: Path, *, tickers: Sequence[str], depth: int, fail
     if not rows:
         return
     times = [
-        datetime.fromisoformat(str(row["at"]).replace("Z", "+00:00")).astimezone(UTC)
+        datetime.fromisoformat(str(row["at"])).astimezone(UTC)
         for row in rows
     ]
     manifest = build_orderbook_cache_manifest(

@@ -150,7 +150,7 @@ def fetch_day_candles(
     rows = [
         ResearchCandle(
             ticker=ticker,
-            at=datetime.fromisoformat(str(item["time"]).replace("Z", "+00:00")).astimezone(UTC),
+            at=datetime.fromisoformat(str(item["time"])).astimezone(UTC),
             open=quotation(item.get("open")),
             high=quotation(item.get("high")),
             low=quotation(item.get("low")),
@@ -472,7 +472,7 @@ def _requires_morning_backfill(
             at = (
                 raw
                 if isinstance(raw, datetime)
-                else datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+                else datetime.fromisoformat(str(raw))
             )
         except (TypeError, ValueError):
             continue

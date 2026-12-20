@@ -564,7 +564,7 @@ def orderbook_snapshots_from_records(
     snapshots: list[ResearchOrderBookSnapshot] = []
     for row in records:
         raw_at = row["at"]
-        at = raw_at if isinstance(raw_at, datetime) else datetime.fromisoformat(str(raw_at).replace("Z", "+00:00"))
+        at = raw_at if isinstance(raw_at, datetime) else datetime.fromisoformat(str(raw_at))
         if at.tzinfo is None or at.utcoffset() is None:
             at = at.replace(tzinfo=UTC)
         snapshots.append(
@@ -1652,7 +1652,7 @@ def _native_signals_by_ticker(
         created = (
             created_raw
             if isinstance(created_raw, datetime)
-            else datetime.fromisoformat(str(created_raw).replace("Z", "+00:00"))
+            else datetime.fromisoformat(str(created_raw))
         )
         if created.tzinfo is None or created.utcoffset() is None:
             created = created.replace(tzinfo=UTC)
@@ -1664,7 +1664,7 @@ def _native_signals_by_ticker(
             inactive_at = (
                 inactive_at_raw
                 if isinstance(inactive_at_raw, datetime)
-                else datetime.fromisoformat(str(inactive_at_raw).replace("Z", "+00:00"))
+                else datetime.fromisoformat(str(inactive_at_raw))
             )
             if inactive_at.tzinfo is None or inactive_at.utcoffset() is None:
                 inactive_at = inactive_at.replace(tzinfo=UTC)

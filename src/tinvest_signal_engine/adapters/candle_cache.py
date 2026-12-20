@@ -255,7 +255,7 @@ class _OpenCandleArchive:
                 )
                 if uid != self._instrument_uid:
                     raise ValueError("T-Invest history archive instrument mismatch")
-                at = datetime.fromisoformat(raw_at.replace("Z", "+00:00"))
+                at = datetime.fromisoformat(raw_at)
                 local = at.astimezone(_MOSCOW)
                 if local.date() != key.trading_day:
                     continue
@@ -367,7 +367,7 @@ class TInvestRestCandleHistorySource:
         rows = tuple(
             CachedCandle(
                 ticker=key.ticker,
-                at=datetime.fromisoformat(str(item["time"]).replace("Z", "+00:00")),
+                at=datetime.fromisoformat(str(item["time"])),
                 open=_quotation(item.get("open")),
                 high=_quotation(item.get("high")),
                 low=_quotation(item.get("low")),
@@ -935,7 +935,7 @@ def _api_time(value: datetime) -> str:
 
 
 def _metadata_timestamp(value: str) -> datetime:
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         return parsed.replace(tzinfo=UTC)
     return parsed
@@ -967,7 +967,7 @@ def _cached_candle(record: Mapping[str, object]) -> CachedCandle:
     at = (
         raw_at
         if isinstance(raw_at, datetime)
-        else datetime.fromisoformat(str(raw_at).replace("Z", "+00:00"))
+        else datetime.fromisoformat(str(raw_at))
     )
     if at.tzinfo is None or at.utcoffset() is None:
         at = at.replace(tzinfo=UTC)

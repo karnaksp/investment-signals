@@ -193,7 +193,7 @@ def build_ticker_chart_card(
         label = ts_raw[11:16]
         d_str = ""
         try:
-            dt = datetime.fromisoformat(ts_raw.replace("Z", "+00:00"))
+            dt = datetime.fromisoformat(ts_raw)
             if dt.tzinfo is None:
                 dt = dt.replace(tzinfo=timezone.utc)
             dt_msk = dt + timedelta(hours=3)
@@ -626,7 +626,7 @@ def build_compare_chart_card(
             label = ts_raw[11:16]
             d_str = ""
             try:
-                dt = datetime.fromisoformat(ts_raw.replace("Z", "+00:00"))
+                dt = datetime.fromisoformat(ts_raw)
                 if dt.tzinfo is None:
                     dt = dt.replace(tzinfo=timezone.utc)
                 dt_msk = dt + timedelta(hours=3)
@@ -918,7 +918,7 @@ def build_correlation_matrix_card(
                 ts_raw = str(r.get("bucket_utc") or "")
                 key = ts_raw
                 try:
-                    dt = datetime.fromisoformat(ts_raw.replace("Z", "+00:00"))
+                    dt = datetime.fromisoformat(ts_raw)
                     if dt.tzinfo is None:
                         dt = dt.replace(tzinfo=timezone.utc)
                     dt_msk = dt + timedelta(hours=3)
@@ -1871,7 +1871,7 @@ def build_spread_chart_card(
             ts_raw = str(r.get("bucket_utc") or "")
             key = ts_raw
             try:
-                dt = datetime.fromisoformat(ts_raw.replace("Z", "+00:00"))
+                dt = datetime.fromisoformat(ts_raw)
                 if dt.tzinfo is None:
                     dt = dt.replace(tzinfo=timezone.utc)
                 dt_msk = dt + timedelta(hours=3)
@@ -1944,7 +1944,7 @@ def build_top_spreads_card() -> tuple[bytes, str, dict[str, object] | None] | No
                 ts_raw = str(r.get("bucket_utc") or "")
                 key = ts_raw
                 try:
-                    dt = datetime.fromisoformat(ts_raw.replace("Z", "+00:00"))
+                    dt = datetime.fromisoformat(ts_raw)
                     if dt.tzinfo is None:
                         dt = dt.replace(tzinfo=timezone.utc)
                     key = (dt + timedelta(hours=3)).strftime("%d.%m %H:%M")

@@ -36,7 +36,7 @@ class ResearchHypothesisFeatureAdapter:
 def _timestamp(value: object) -> datetime:
     if not isinstance(value, str):
         raise ValueError("feature timestamp must be RFC3339 text")
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("feature timestamp must be timezone-aware")
     return parsed

@@ -389,7 +389,7 @@ def _time_ru(value: object) -> str:
     if value in (None, ""):
         return "—"
     try:
-        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(str(value))
     except ValueError:
         return html.escape(str(value))
     if parsed.tzinfo is None:

@@ -1167,7 +1167,7 @@ def _clickhouse_datetime(value: datetime) -> str:
 def _datetime(value: object) -> datetime:
     if not isinstance(value, str):
         raise ValueError("ClickHouse timestamp must be a string")
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    parsed = datetime.fromisoformat(value)
     return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed
 
 

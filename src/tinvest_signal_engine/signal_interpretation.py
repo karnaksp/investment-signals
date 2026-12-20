@@ -1226,7 +1226,7 @@ def _curve_leg_label(leg: dict[str, Any]) -> str:
         expiration = (
             raw_expiration
             if isinstance(raw_expiration, datetime)
-            else datetime.fromisoformat(str(raw_expiration).replace("Z", "+00:00"))
+            else datetime.fromisoformat(str(raw_expiration))
         )
     except (TypeError, ValueError, OverflowError):
         return f"{ticker} (исполнение —)"

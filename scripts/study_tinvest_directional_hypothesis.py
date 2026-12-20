@@ -454,7 +454,7 @@ def fetch_candles(
             rows.extend(
                 Candle(
                     ticker=ticker,
-                    at=datetime.fromisoformat(str(item["time"]).replace("Z", "+00:00")),
+                    at=datetime.fromisoformat(str(item["time"])),
                     open=quotation(item.get("open")),
                     close=quotation(item.get("close")),
                     complete=bool(item.get("isComplete", False)),

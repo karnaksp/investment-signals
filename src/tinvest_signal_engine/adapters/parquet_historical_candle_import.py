@@ -321,7 +321,7 @@ def _manifest_rows(manifest: Mapping[str, object]) -> dict[str, int]:
 
 def _timestamp(value: object) -> datetime:
     try:
-        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(str(value))
     except ValueError as error:
         raise ValueError("historical candle timestamp is not ISO-8601") from error
     if parsed.tzinfo is None or parsed.utcoffset() is None:
