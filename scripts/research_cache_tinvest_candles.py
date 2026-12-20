@@ -147,22 +147,21 @@ def fetch_day_candles(
         payload,
         attempts=attempts,
     )
-    rows: list[ResearchCandle] = []
-    for item in body.get("candles", []):
-        rows.append(
-            ResearchCandle(
-                ticker=ticker,
-                at=datetime.fromisoformat(str(item["time"]).replace("Z", "+00:00")).astimezone(UTC),
-                open=quotation(item.get("open")),
-                high=quotation(item.get("high")),
-                low=quotation(item.get("low")),
-                close=quotation(item.get("close")),
-                volume=float(item.get("volume", 0) or 0),
-                volume_buy=float(item.get("volumeBuy", 0) or 0),
-                volume_sell=float(item.get("volumeSell", 0) or 0),
-                complete=bool(item.get("isComplete", False)),
-            )
+    rows = [
+        ResearchCandle(
+            ticker=ticker,
+            at=datetime.fromisoformat(str(item["time"]).replace("Z", "+00:00")).astimezone(UTC),
+            open=quotation(item.get("open")),
+            high=quotation(item.get("high")),
+            low=quotation(item.get("low")),
+            close=quotation(item.get("close")),
+            volume=float(item.get("volume", 0) or 0),
+            volume_buy=float(item.get("volumeBuy", 0) or 0),
+            volume_sell=float(item.get("volumeSell", 0) or 0),
+            complete=bool(item.get("isComplete", False)),
         )
+        for item in body.get("candles", [])
+    ]
     return tuple(rows)
 
 

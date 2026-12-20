@@ -322,11 +322,11 @@ def write_markdown(path: Path, audit: Mapping[str, Any]) -> None:
             ]
         )
         if check.get("mode") == "all_groups":
-            for group in check.get("groups", []):
-                if isinstance(group, Mapping):
-                    lines.append(
-                        f"- Группа: требуется `{group.get('required')}`, найдено `{group.get('present')}`, статус `{group.get('passed')}`"
-                    )
+            lines.extend(
+                f"- Группа: требуется `{group.get('required')}`, найдено `{group.get('present')}`, статус `{group.get('passed')}`"
+                for group in check.get("groups", [])
+                if isinstance(group, Mapping)
+            )
         else:
             lines.extend(
                 [

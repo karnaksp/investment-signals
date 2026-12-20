@@ -956,7 +956,7 @@ def build_correlation_matrix_card(
 
 
 def build_sector_bars_card() -> tuple[bytes, str, dict[str, object] | None] | None:
-    """Build 1080x640 diverging sector performance bar chart PNG (/sectors)."""
+    """Build 1080x680 diverging sector performance bar chart PNG (/sectors)."""
     from tinvest_signal_engine.adapters.visual_cards import render_sector_bars_png
     from tinvest_signal_engine.domain.chart_models import build_sector_performance
 
@@ -978,8 +978,9 @@ def build_sector_bars_card() -> tuple[bytes, str, dict[str, object] | None] | No
     png = render_sector_bars_png(data)
     best = data.bars[0]
     worst = data.bars[-1]
+    best_lbl = "Устойчивее" if best.avg_change_pct < 0 else "Лидер"
     caption = (
-        f"<b>Секторы MOEX</b> · Лидер: {best.name} ({_fmt_cap_pct(best.avg_change_pct)}) · "
+        f"<b>Секторы MOEX</b> · {best_lbl}: {best.name} ({_fmt_cap_pct(best.avg_change_pct)}) · "
         f"Слабее: {worst.name} ({_fmt_cap_pct(worst.avg_change_pct)})"
     )
     return png, caption, build_heatmap_sector_keyboard()

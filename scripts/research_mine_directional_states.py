@@ -483,22 +483,22 @@ def write_report(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
         "| Rule | min confidence | eval rows | eval sessions | success rate | Wilson lower 95% | mean result bps | inverse rows | temporal supported | weak blocks | blocking reasons |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---|---:|---|",
     ]
-    for row in rows[:30]:
-        lines.append(
-            "| {rule} | {confidence:.2f} | {rows} | {sessions} | {rate:.4f} | {lower:.4f} | {mean:.3f} | {inverse} | {temporal} | {weak} | {reasons} |".format(
-                rule=row["rule"],
-                confidence=float(row["min_confidence"]),
-                rows=row["evaluation_rows"],
-                sessions=row["evaluation_sessions"],
-                rate=float(row["evaluation_success_rate"]),
-                lower=float(row["evaluation_wilson_lower_95"]),
-                mean=float(row["evaluation_mean_result_bps"]),
-                inverse=row["evaluation_inverse_rows"],
-                temporal=row.get("temporal_supported", ""),
-                weak=row.get("temporal_weak_blocks", ""),
-                reasons=row["blocking_reasons"],
-            )
+    lines.extend(
+        "| {rule} | {confidence:.2f} | {rows} | {sessions} | {rate:.4f} | {lower:.4f} | {mean:.3f} | {inverse} | {temporal} | {weak} | {reasons} |".format(
+            rule=row["rule"],
+            confidence=float(row["min_confidence"]),
+            rows=row["evaluation_rows"],
+            sessions=row["evaluation_sessions"],
+            rate=float(row["evaluation_success_rate"]),
+            lower=float(row["evaluation_wilson_lower_95"]),
+            mean=float(row["evaluation_mean_result_bps"]),
+            inverse=row["evaluation_inverse_rows"],
+            temporal=row.get("temporal_supported", ""),
+            weak=row.get("temporal_weak_blocks", ""),
+            reasons=row["blocking_reasons"],
         )
+        for row in rows[:30]
+    )
     lines.extend(
         [
             "",

@@ -265,9 +265,11 @@ def write_markdown(path: Path, status: Mapping[str, Any]) -> None:
     )
     collectors = status.get("running_collectors")
     if isinstance(collectors, list) and collectors:
-        for item in collectors:
-            if isinstance(item, Mapping):
-                lines.append(f"- `{item.get('pid')}` — `{item.get('command')}`")
+        lines.extend(
+            f"- `{item.get('pid')}` — `{item.get('command')}`"
+            for item in collectors
+            if isinstance(item, Mapping)
+        )
     else:
         lines.append("- нет")
     lines.append("")

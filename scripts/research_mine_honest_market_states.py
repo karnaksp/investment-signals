@@ -330,18 +330,18 @@ def write_report(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
         "| Правило | строк | дней | успех | нижняя граница | средний результат, б.п. | принято |",
         "|---|---:|---:|---:|---:|---:|---:|",
     ]
-    for row in rows[:30]:
-        lines.append(
-            "| {rule} | {n} | {sessions} | {rate:.1%} | {lower:.1%} | {mean:.2f} | {accepted} |".format(
-                rule=row["rule"],
-                n=int(row["evaluation_rows"]),
-                sessions=int(row["evaluation_sessions"]),
-                rate=float(row["evaluation_success_rate"]),
-                lower=float(row["evaluation_wilson_lower_95"]),
-                mean=float(row["evaluation_mean_result_bps"]),
-                accepted="да" if row.get("accepted_shadow") is True else "нет",
-            )
+    lines.extend(
+        "| {rule} | {n} | {sessions} | {rate:.1%} | {lower:.1%} | {mean:.2f} | {accepted} |".format(
+            rule=row["rule"],
+            n=int(row["evaluation_rows"]),
+            sessions=int(row["evaluation_sessions"]),
+            rate=float(row["evaluation_success_rate"]),
+            lower=float(row["evaluation_wilson_lower_95"]),
+            mean=float(row["evaluation_mean_result_bps"]),
+            accepted="да" if row.get("accepted_shadow") is True else "нет",
         )
+        for row in rows[:30]
+    )
     lines.extend(
         [
             "",

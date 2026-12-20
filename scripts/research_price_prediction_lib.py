@@ -2460,22 +2460,22 @@ def render_markdown_report(results: Mapping[str, Any]) -> str:
     else:
         lines.append("| Model | Signal | Horizon | n | Score |")
         lines.append("|---|---|---:|---:|---:|")
-        for row in accepted[:20]:
-            lines.append(
-                f"| {row.get('model')} | {row.get('signal_type', 'all')} | "
-                f"{row.get('horizon_seconds', '')} | {row.get('n', '')} | "
-                f"{row.get('score', '')} |"
-            )
+        lines.extend(
+            f"| {row.get('model')} | {row.get('signal_type', 'all')} | "
+            f"{row.get('horizon_seconds', '')} | {row.get('n', '')} | "
+            f"{row.get('score', '')} |"
+            for row in accepted[:20]
+        )
     lines.extend(["", "## Inverse hypothesis candidates", ""])
     if not inverse:
         lines.append("No stable inverse candidate cleared the exploratory screen.")
     else:
-        for row in inverse[:20]:
-            lines.append(
-                f"- {row['signal_type']} @ {row['horizon_seconds']}s: "
-                f"reverse mean {row['mean_reverse_directional_bps']:.3f} bps vs "
-                f"direct {row['mean_cost_adjusted_directional_bps']:.3f} bps."
-            )
+        lines.extend(
+            f"- {row['signal_type']} @ {row['horizon_seconds']}s: "
+            f"reverse mean {row['mean_reverse_directional_bps']:.3f} bps vs "
+            f"direct {row['mean_cost_adjusted_directional_bps']:.3f} bps."
+            for row in inverse[:20]
+        )
     lines.extend(["", "## Confidence threshold triage", ""])
     if not confidence_thresholds:
         lines.append("No directional triage threshold report is available.")
@@ -2539,21 +2539,21 @@ def render_markdown_report(results: Mapping[str, Any]) -> str:
             "| Candidate | Rule | Selected | Sessions | Success rate | Wilson lower 95% | Missing rows | Missing days | Extra successes for 300-row 90% | Missing reasons |"
         )
         lines.append("|---|---|---:|---:|---:|---:|---:|---:|---:|---|")
-        for row in candidate_watchlist[:20]:
-            lines.append(
-                "| {candidate} | {rule} | {selected} | {sessions} | {rate:.4f} | {lower:.4f} | {missing_rows} | {missing_days} | {extra_successes} | {reasons} |".format(
-                    candidate=row.get("candidate_id", ""),
-                    rule=str(row.get("rule", "")).replace("|", "\\|"),
-                    selected=row.get("selected_rows", 0),
-                    sessions=row.get("sessions", 0),
-                    rate=float(row.get("success_rate") or 0.0),
-                    lower=float(row.get("wilson_lower_95") or 0.0),
-                    missing_rows=row.get("missing_rows_to_shadow_gate", 0),
-                    missing_days=row.get("missing_sessions_to_shadow_gate", 0),
-                    extra_successes=row.get("additional_successes_needed_for_90pct_at_300", ""),
-                    reasons=str(row.get("missing_reasons", "")).replace("|", "\\|"),
-                )
+        lines.extend(
+            "| {candidate} | {rule} | {selected} | {sessions} | {rate:.4f} | {lower:.4f} | {missing_rows} | {missing_days} | {extra_successes} | {reasons} |".format(
+                candidate=row.get("candidate_id", ""),
+                rule=str(row.get("rule", "")).replace("|", "\\|"),
+                selected=row.get("selected_rows", 0),
+                sessions=row.get("sessions", 0),
+                rate=float(row.get("success_rate") or 0.0),
+                lower=float(row.get("wilson_lower_95") or 0.0),
+                missing_rows=row.get("missing_rows_to_shadow_gate", 0),
+                missing_days=row.get("missing_sessions_to_shadow_gate", 0),
+                extra_successes=row.get("additional_successes_needed_for_90pct_at_300", ""),
+                reasons=str(row.get("missing_reasons", "")).replace("|", "\\|"),
             )
+            for row in candidate_watchlist[:20]
+        )
     lines.extend(["", "## High-confidence market-state slices", ""])
     if not high_confidence_slices:
         lines.append("No high-confidence slice report is available.")
@@ -2562,21 +2562,21 @@ def render_markdown_report(results: Mapping[str, Any]) -> str:
             "| Rule | Threshold | n | Sessions | Success rate | Wilson lower 95% | Mean result bps | Observed 90% | Reliable 90% | Shadow accepted |"
         )
         lines.append("|---|---:|---:|---:|---:|---:|---:|---|---|---|")
-        for row in high_confidence_slices[:20]:
-            lines.append(
-                "| {rule} | {threshold:.2f} | {n} | {sessions} | {rate:.4f} | {lower:.4f} | {mean:.3f} | {observed} | {reliable} | {accepted} |".format(
-                    rule=str(row.get("rule", "")).replace("|", "\\|"),
-                    threshold=float(row.get("threshold") or 0.0),
-                    n=row.get("selected_rows", 0),
-                    sessions=row.get("sessions", 0),
-                    rate=float(row.get("success_rate") or 0.0),
-                    lower=float(row.get("wilson_lower_95") or 0.0),
-                    mean=float(row.get("mean_result_bps") or 0.0),
-                    observed=row.get("observed_90_success", False),
-                    reliable=row.get("reliable_90_success", False),
-                    accepted=row.get("accepted_shadow", False),
-                )
+        lines.extend(
+            "| {rule} | {threshold:.2f} | {n} | {sessions} | {rate:.4f} | {lower:.4f} | {mean:.3f} | {observed} | {reliable} | {accepted} |".format(
+                rule=str(row.get("rule", "")).replace("|", "\\|"),
+                threshold=float(row.get("threshold") or 0.0),
+                n=row.get("selected_rows", 0),
+                sessions=row.get("sessions", 0),
+                rate=float(row.get("success_rate") or 0.0),
+                lower=float(row.get("wilson_lower_95") or 0.0),
+                mean=float(row.get("mean_result_bps") or 0.0),
+                observed=row.get("observed_90_success", False),
+                reliable=row.get("reliable_90_success", False),
+                accepted=row.get("accepted_shadow", False),
             )
+            for row in high_confidence_slices[:20]
+        )
     lines.extend(["", "## Selective conjunction rules", ""])
     if not selective_rule_candidates:
         lines.append("No selective conjunction rule report is available.")
@@ -2585,20 +2585,20 @@ def render_markdown_report(results: Mapping[str, Any]) -> str:
             "| Rule | Terms | Eval rows | Eval sessions | Success rate | Wilson lower 95% | Mean result bps | Shadow accepted | Blocking reasons |"
         )
         lines.append("|---|---:|---:|---:|---:|---:|---:|---|---|")
-        for row in selective_rule_candidates[:20]:
-            lines.append(
-                "| {rule} | {terms} | {rows} | {sessions} | {rate:.4f} | {lower:.4f} | {mean:.3f} | {accepted} | {reasons} |".format(
-                    rule=str(row.get("rule", "")).replace("|", "\\|"),
-                    terms=row.get("terms", 0),
-                    rows=row.get("evaluation_rows", 0),
-                    sessions=row.get("evaluation_sessions", 0),
-                    rate=float(row.get("evaluation_success_rate") or 0.0),
-                    lower=float(row.get("evaluation_wilson_lower_95") or 0.0),
-                    mean=float(row.get("evaluation_mean_result_bps") or 0.0),
-                    accepted=row.get("accepted_shadow", False),
-                    reasons=str(row.get("blocking_reasons", "")).replace("|", "\\|"),
-                )
+        lines.extend(
+            "| {rule} | {terms} | {rows} | {sessions} | {rate:.4f} | {lower:.4f} | {mean:.3f} | {accepted} | {reasons} |".format(
+                rule=str(row.get("rule", "")).replace("|", "\\|"),
+                terms=row.get("terms", 0),
+                rows=row.get("evaluation_rows", 0),
+                sessions=row.get("evaluation_sessions", 0),
+                rate=float(row.get("evaluation_success_rate") or 0.0),
+                lower=float(row.get("evaluation_wilson_lower_95") or 0.0),
+                mean=float(row.get("evaluation_mean_result_bps") or 0.0),
+                accepted=row.get("accepted_shadow", False),
+                reasons=str(row.get("blocking_reasons", "")).replace("|", "\\|"),
             )
+            for row in selective_rule_candidates[:20]
+        )
     lines.extend(["", "## Precision scout rules", ""])
     if not precision_scout_candidates:
         lines.append("No precision scout rule report is available.")
@@ -2631,29 +2631,29 @@ def render_markdown_report(results: Mapping[str, Any]) -> str:
             "| Rule | Direction | Hypothesis | Terms | Eval rows | Eval sessions | Success rate | Wilson lower 95% | Mean result bps | Missing rows | Missing days | Extra successes needed | Allowed future failures | Required future success | Proof viability | Next action | Status | Blocking reasons |"
         )
         lines.append("|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|---|")
-        for row in precision_scout_candidates[:20]:
-            lines.append(
-                "| {rule} | {direction} | {relation} | {terms} | {rows} | {sessions} | {rate:.4f} | {lower:.4f} | {mean:.3f} | {missing_rows} | {missing_days} | {extra_successes} | {allowed_failures} | {future_rate:.4f} | {viability} | {next_action} | {status} | {reasons} |".format(
-                    rule=str(row.get("rule", "")).replace("|", "\\|"),
-                    direction=row.get("dominant_decision", ""),
-                    relation=row.get("dominant_relation", ""),
-                    terms=row.get("terms", 0),
-                    rows=row.get("evaluation_rows", 0),
-                    sessions=row.get("evaluation_sessions", 0),
-                    rate=float(row.get("evaluation_success_rate") or 0.0),
-                    lower=float(row.get("evaluation_wilson_lower_95") or 0.0),
-                    mean=float(row.get("evaluation_mean_result_bps") or 0.0),
-                    missing_rows=row.get("missing_rows_to_shadow_gate", 0),
-                    missing_days=row.get("missing_sessions_to_shadow_gate", 0),
-                    extra_successes=row.get("additional_successes_needed_for_90pct_at_min_rows", 0),
-                    allowed_failures=row.get("allowed_future_failures_for_90pct_at_min_rows", 0),
-                    future_rate=float(row.get("required_future_success_rate_for_90pct_at_min_rows") or 0.0),
-                    viability=row.get("proof_viability", ""),
-                    next_action=row.get("proof_next_action", ""),
-                    status=row.get("status", ""),
-                    reasons=str(row.get("blocking_reasons", "")).replace("|", "\\|"),
-                )
+        lines.extend(
+            "| {rule} | {direction} | {relation} | {terms} | {rows} | {sessions} | {rate:.4f} | {lower:.4f} | {mean:.3f} | {missing_rows} | {missing_days} | {extra_successes} | {allowed_failures} | {future_rate:.4f} | {viability} | {next_action} | {status} | {reasons} |".format(
+                rule=str(row.get("rule", "")).replace("|", "\\|"),
+                direction=row.get("dominant_decision", ""),
+                relation=row.get("dominant_relation", ""),
+                terms=row.get("terms", 0),
+                rows=row.get("evaluation_rows", 0),
+                sessions=row.get("evaluation_sessions", 0),
+                rate=float(row.get("evaluation_success_rate") or 0.0),
+                lower=float(row.get("evaluation_wilson_lower_95") or 0.0),
+                mean=float(row.get("evaluation_mean_result_bps") or 0.0),
+                missing_rows=row.get("missing_rows_to_shadow_gate", 0),
+                missing_days=row.get("missing_sessions_to_shadow_gate", 0),
+                extra_successes=row.get("additional_successes_needed_for_90pct_at_min_rows", 0),
+                allowed_failures=row.get("allowed_future_failures_for_90pct_at_min_rows", 0),
+                future_rate=float(row.get("required_future_success_rate_for_90pct_at_min_rows") or 0.0),
+                viability=row.get("proof_viability", ""),
+                next_action=row.get("proof_next_action", ""),
+                status=row.get("status", ""),
+                reasons=str(row.get("blocking_reasons", "")).replace("|", "\\|"),
             )
+            for row in precision_scout_candidates[:20]
+        )
     lines.extend(["", "## Temporal threshold stability", ""])
     if not temporal_stability:
         lines.append("No temporal stability report is available.")

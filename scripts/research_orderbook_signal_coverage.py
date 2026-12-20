@@ -60,20 +60,20 @@ def _write_report(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
         "| Max age, seconds | Signals | Covered | Coverage | Sessions | Covered sessions | Snapshots | Nearest prior age, seconds | Nearest absolute gap, seconds |",
         "|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
-    for row in rows:
-        lines.append(
-            "| {age} | {signals} | {covered} | {coverage:.4f} | {sessions} | {covered_sessions} | {snapshots} | {prior_age} | {abs_gap} |".format(
-                age=row["max_age_seconds"],
-                signals=row["signals"],
-                covered=row["covered_signals"],
-                coverage=float(row["coverage"]),
-                sessions=row["sessions"],
-                covered_sessions=row["covered_sessions"],
-                snapshots=row["orderbook_snapshots"],
-                prior_age=row.get("nearest_prior_orderbook_age_seconds", ""),
-                abs_gap=row.get("nearest_signal_orderbook_gap_seconds", ""),
-            )
+    lines.extend(
+        "| {age} | {signals} | {covered} | {coverage:.4f} | {sessions} | {covered_sessions} | {snapshots} | {prior_age} | {abs_gap} |".format(
+            age=row["max_age_seconds"],
+            signals=row["signals"],
+            covered=row["covered_signals"],
+            coverage=float(row["coverage"]),
+            sessions=row["sessions"],
+            covered_sessions=row["covered_sessions"],
+            snapshots=row["orderbook_snapshots"],
+            prior_age=row.get("nearest_prior_orderbook_age_seconds", ""),
+            abs_gap=row.get("nearest_signal_orderbook_gap_seconds", ""),
         )
+        for row in rows
+    )
     if rows:
         first = rows[0]
         lines.extend(
@@ -128,22 +128,22 @@ def _write_by_day_report(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
             str(row.get("trading_day", "")),
         ),
     )
-    for row in worst[:50]:
-        lines.append(
-            "| {ticker} | {day} | {signals} | {covered} | {missing} | {coverage:.4f} | {snapshots} | {first_signal} | {last_signal} | {first_snapshot} | {last_snapshot} |".format(
-                ticker=row.get("ticker", ""),
-                day=row.get("trading_day", ""),
-                signals=row.get("signals", 0),
-                covered=row.get("covered_signals", 0),
-                missing=row.get("missing_signals", 0),
-                coverage=float(row.get("coverage", 0.0) or 0.0),
-                snapshots=row.get("orderbook_snapshots", 0),
-                first_signal=row.get("first_signal_at", ""),
-                last_signal=row.get("last_signal_at", ""),
-                first_snapshot=row.get("first_orderbook_at", ""),
-                last_snapshot=row.get("last_orderbook_at", ""),
-            )
+    lines.extend(
+        "| {ticker} | {day} | {signals} | {covered} | {missing} | {coverage:.4f} | {snapshots} | {first_signal} | {last_signal} | {first_snapshot} | {last_snapshot} |".format(
+            ticker=row.get("ticker", ""),
+            day=row.get("trading_day", ""),
+            signals=row.get("signals", 0),
+            covered=row.get("covered_signals", 0),
+            missing=row.get("missing_signals", 0),
+            coverage=float(row.get("coverage", 0.0) or 0.0),
+            snapshots=row.get("orderbook_snapshots", 0),
+            first_signal=row.get("first_signal_at", ""),
+            last_signal=row.get("last_signal_at", ""),
+            first_snapshot=row.get("first_orderbook_at", ""),
+            last_snapshot=row.get("last_orderbook_at", ""),
         )
+        for row in worst[:50]
+    )
     lines.extend(
         [
             "",

@@ -1782,16 +1782,16 @@ def _render_report(
         ),
         "",
     ]
-    for item in comparison[:8]:
-        lines.append(
-            "- "
-            f"{family_labels.get(str(item['feature_family']), item['feature_family'])}, "
-            f"{model_labels.get(str(item['model_name']), item['model_name'])}: "
-            "выбранных событий "
-            f"{int(item.get('selected_events') or 0)}, точность цели "
-            f"{float(item.get('target_hit_rate') or 0.0):.1%}, нижняя граница "
-            f"{float(item.get('target_wilson_lower') or 0.0):.1%}."
-        )
+    lines.extend(
+        "- "
+        f"{family_labels.get(str(item['feature_family']), item['feature_family'])}, "
+        f"{model_labels.get(str(item['model_name']), item['model_name'])}: "
+        "выбранных событий "
+        f"{int(item.get('selected_events') or 0)}, точность цели "
+        f"{float(item.get('target_hit_rate') or 0.0):.1%}, нижняя граница "
+        f"{float(item.get('target_wilson_lower') or 0.0):.1%}."
+        for item in comparison[:8]
+    )
     if previous_comparison["status"] == "compared_on_holdout":
         selected_previous = previous_comparison["selected"]
         morning_only = previous_comparison["morning_only"]

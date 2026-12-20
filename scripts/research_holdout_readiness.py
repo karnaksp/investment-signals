@@ -47,19 +47,19 @@ def _write_report(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
         "| Max age, seconds | Covered signals | Missing signals | Covered sessions | Missing sessions | Coverage | Ready | Reasons |",
         "|---:|---:|---:|---:|---:|---:|---|---|",
     ]
-    for row in rows:
-        lines.append(
-            "| {age} | {signals} | {missing_signals} | {sessions} | {missing_sessions} | {coverage:.4f} | {ready} | {reasons} |".format(
-                age=row["max_age_seconds"],
-                signals=row["covered_signals"],
-                missing_signals=row.get("missing_covered_signals", ""),
-                sessions=row["covered_sessions"],
-                missing_sessions=row.get("missing_covered_sessions", ""),
-                coverage=float(row["coverage"]),
-                ready=row["ready"],
-                reasons=", ".join(row.get("reason_codes", [])),
-            )
+    lines.extend(
+        "| {age} | {signals} | {missing_signals} | {sessions} | {missing_sessions} | {coverage:.4f} | {ready} | {reasons} |".format(
+            age=row["max_age_seconds"],
+            signals=row["covered_signals"],
+            missing_signals=row.get("missing_covered_signals", ""),
+            sessions=row["covered_sessions"],
+            missing_sessions=row.get("missing_covered_sessions", ""),
+            coverage=float(row["coverage"]),
+            ready=row["ready"],
+            reasons=", ".join(row.get("reason_codes", [])),
         )
+        for row in rows
+    )
     lines.extend(
         [
             "",

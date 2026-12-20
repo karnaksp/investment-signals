@@ -222,19 +222,19 @@ def write_report(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
         "| Уровень | Случаев | Торговых дней | Успешных | Доля успеха | Нижняя граница | Действие | Причина блокировки |",
         "|---|---:|---:|---:|---:|---:|---|---|",
     ]
-    for row in top:
-        lines.append(
-            "| {band} | {rows} | {sessions} | {successes} | {rate:.1%} | {lower:.1%} | {action} | {reasons} |".format(
-                band=row.get("band_label_ru", ""),
-                rows=row.get("selected_rows", 0),
-                sessions=row.get("sessions", 0),
-                successes=row.get("success_count", 0),
-                rate=float(row.get("success_rate") or 0.0),
-                lower=float(row.get("wilson_lower_95") or 0.0),
-                action=row.get("safe_runtime_decision_ru", ""),
-                reasons=row.get("blocking_reasons_ru", ""),
-            )
+    lines.extend(
+        "| {band} | {rows} | {sessions} | {successes} | {rate:.1%} | {lower:.1%} | {action} | {reasons} |".format(
+            band=row.get("band_label_ru", ""),
+            rows=row.get("selected_rows", 0),
+            sessions=row.get("sessions", 0),
+            successes=row.get("success_count", 0),
+            rate=float(row.get("success_rate") or 0.0),
+            lower=float(row.get("wilson_lower_95") or 0.0),
+            action=row.get("safe_runtime_decision_ru", ""),
+            reasons=row.get("blocking_reasons_ru", ""),
         )
+        for row in top
+    )
     lines.extend(
         [
             "",
@@ -244,8 +244,7 @@ def write_report(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
     )
     if accepted:
         lines.append("Найдены уровни, которые можно переносить в режим скрытой проверки:")
-        for row in accepted[:10]:
-            lines.append(f"- `{row.get('rule')}` → {row.get('safe_runtime_decision_ru')}")
+        lines.extend(f"- `{row.get('rule')}` → {row.get('safe_runtime_decision_ru')}" for row in accepted[:10])
     else:
         lines.append(
             "Пока ни один уровень уверенности не даёт права показывать «ожидается рост» "

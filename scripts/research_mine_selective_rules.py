@@ -1057,21 +1057,21 @@ def write_report(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
         "| Rule | Terms | Eval rows | Eval sessions | Success rate | Wilson lower 95% | Mean result bps | Temporal supported | Weak blocks | Blocking reasons |",
         "|---|---:|---:|---:|---:|---:|---:|---|---:|---|",
     ]
-    for row in rows[:30]:
-        lines.append(
-            "| {rule} | {terms} | {rows} | {sessions} | {rate:.4f} | {lower:.4f} | {mean:.3f} | {temporal} | {weak} | {reasons} |".format(
-                rule=str(row["rule"]).replace("|", "\\|"),
-                terms=row["terms"],
-                rows=row["evaluation_rows"],
-                sessions=row["evaluation_sessions"],
-                rate=float(row["evaluation_success_rate"]),
-                lower=float(row["evaluation_wilson_lower_95"]),
-                mean=float(row["evaluation_mean_result_bps"]),
-                temporal=row.get("temporal_supported", ""),
-                weak=row.get("temporal_weak_blocks", ""),
-                reasons=row["blocking_reasons"],
-            )
+    lines.extend(
+        "| {rule} | {terms} | {rows} | {sessions} | {rate:.4f} | {lower:.4f} | {mean:.3f} | {temporal} | {weak} | {reasons} |".format(
+            rule=str(row["rule"]).replace("|", "\\|"),
+            terms=row["terms"],
+            rows=row["evaluation_rows"],
+            sessions=row["evaluation_sessions"],
+            rate=float(row["evaluation_success_rate"]),
+            lower=float(row["evaluation_wilson_lower_95"]),
+            mean=float(row["evaluation_mean_result_bps"]),
+            temporal=row.get("temporal_supported", ""),
+            weak=row.get("temporal_weak_blocks", ""),
+            reasons=row["blocking_reasons"],
         )
+        for row in rows[:30]
+    )
     lines.extend(
         [
             "",
@@ -1132,31 +1132,31 @@ def write_precision_scout_report(path: Path, rows: Sequence[Mapping[str, Any]]) 
             "|---|---|---|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---|---|---|---|",
         ]
     )
-    for row in rows[:30]:
-        lines.append(
-            "| {rule} | {direction} | {relation} | {terms} | {rows} | {sessions} | {rate:.4f} | {lower:.4f} | {mean:.3f} | {temporal} | {weak} | {missing_rows} | {missing_days} | {extra_successes} | {allowed_failures} | {future_rate:.4f} | {viability} | {next_action} | {status} | {reasons} |".format(
-                rule=str(row["rule"]).replace("|", "\\|"),
-                direction=row.get("dominant_decision", ""),
-                relation=row.get("dominant_relation", ""),
-                terms=row["terms"],
-                rows=row["evaluation_rows"],
-                sessions=row["evaluation_sessions"],
-                rate=float(row["evaluation_success_rate"]),
-                lower=float(row["evaluation_wilson_lower_95"]),
-                mean=float(row["evaluation_mean_result_bps"]),
-                temporal=row.get("temporal_supported", ""),
-                weak=row.get("temporal_weak_blocks", ""),
-                missing_rows=row["missing_rows_to_shadow_gate"],
-                missing_days=row["missing_sessions_to_shadow_gate"],
-                extra_successes=row["additional_successes_needed_for_90pct_at_min_rows"],
-                allowed_failures=row["allowed_future_failures_for_90pct_at_min_rows"],
-                future_rate=float(row["required_future_success_rate_for_90pct_at_min_rows"]),
-                viability=row["proof_viability"],
-                next_action=row["proof_next_action"],
-                status=row["status"],
-                reasons=row["blocking_reasons"],
-            )
+    lines.extend(
+        "| {rule} | {direction} | {relation} | {terms} | {rows} | {sessions} | {rate:.4f} | {lower:.4f} | {mean:.3f} | {temporal} | {weak} | {missing_rows} | {missing_days} | {extra_successes} | {allowed_failures} | {future_rate:.4f} | {viability} | {next_action} | {status} | {reasons} |".format(
+            rule=str(row["rule"]).replace("|", "\\|"),
+            direction=row.get("dominant_decision", ""),
+            relation=row.get("dominant_relation", ""),
+            terms=row["terms"],
+            rows=row["evaluation_rows"],
+            sessions=row["evaluation_sessions"],
+            rate=float(row["evaluation_success_rate"]),
+            lower=float(row["evaluation_wilson_lower_95"]),
+            mean=float(row["evaluation_mean_result_bps"]),
+            temporal=row.get("temporal_supported", ""),
+            weak=row.get("temporal_weak_blocks", ""),
+            missing_rows=row["missing_rows_to_shadow_gate"],
+            missing_days=row["missing_sessions_to_shadow_gate"],
+            extra_successes=row["additional_successes_needed_for_90pct_at_min_rows"],
+            allowed_failures=row["allowed_future_failures_for_90pct_at_min_rows"],
+            future_rate=float(row["required_future_success_rate_for_90pct_at_min_rows"]),
+            viability=row["proof_viability"],
+            next_action=row["proof_next_action"],
+            status=row["status"],
+            reasons=row["blocking_reasons"],
         )
+        for row in rows[:30]
+    )
     lines.extend(
         [
             "",

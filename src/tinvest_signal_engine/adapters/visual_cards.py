@@ -1082,10 +1082,10 @@ def render_correlation_matrix_png(data) -> bytes:
 
 
 def render_sector_bars_png(data) -> bytes:
-    """Clean light fintech 1080x640 diverging sector performance bar chart PNG (/sectors)."""
+    """Clean light fintech 1080x680 diverging sector performance bar chart PNG (/sectors)."""
     from PIL import Image, ImageDraw
 
-    w, h = 1080, 640
+    w, h = 1080, 680
     img = Image.new("RGBA", (w, h), _BG)
     draw = ImageDraw.Draw(img)
 
@@ -1113,7 +1113,7 @@ def render_sector_bars_png(data) -> bytes:
         sub_parts.append(data.updated_label)
     draw.text((40, 86), "  ·  ".join(sub_parts), font=f_sub, fill=_MUTED)
 
-    cx0, cy0, cx1, cy1 = 40, 128, w - 40, 476
+    cx0, cy0, cx1, cy1 = 40, 128, w - 40, 516
     _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
     draw = ImageDraw.Draw(img)
 
@@ -1139,7 +1139,7 @@ def render_sector_bars_png(data) -> bytes:
             half_span = plot_w * 0.94
 
         row_h = (cy1 - cy0 - 52) / max(len(bars), 1)
-        bar_h = min(36, int(row_h * 0.62))
+        bar_h = min(32, int(row_h * 0.52))
 
         # Vertical 0% axis
         draw.line([(zero_x, cy0 + 24), (zero_x, cy1 - 24)], fill=(148, 163, 184, 210), width=2)
@@ -1174,12 +1174,12 @@ def render_sector_bars_png(data) -> bytes:
     # Bottom 2 KPI cards
     gap = 18
     kw = (w - 80 - gap) // 2
-    ky0, ky1 = 498, 612
+    ky0, ky1 = 536, 650
     best = bars[0] if bars else None
     worst = bars[-1] if bars else None
     kpis = (
         (
-            "Сектор-лидер",
+            "Устойчивее всех" if (best and best.avg_change_pct < 0) else "Сектор-лидер",
             best.name if best else "—",
             f"{_fmt_pct_2(best.avg_change_pct)} · {best.leader_ticker} ({_fmt_pct_2(best.leader_pct)})" if best else "",
             _sign_fg(best.avg_change_pct) if best else _MUTED,

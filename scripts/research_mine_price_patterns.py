@@ -394,16 +394,16 @@ def write_report(
         "| Decile | n | positive rate | mean directional bps | min probability |",
         "|---:|---:|---:|---:|---:|",
     ]
-    for row in deciles:
-        lines.append(
-            "| {decile} | {n} | {rate:.4f} | {mean:.3f} | {prob:.4f} |".format(
-                decile=row["rule"],
-                n=row["n"],
-                rate=row["positive_rate"],
-                mean=row["mean_cost_adjusted_directional_bps"],
-                prob=row["min_predicted_probability"],
-            )
+    lines.extend(
+        "| {decile} | {n} | {rate:.4f} | {mean:.3f} | {prob:.4f} |".format(
+            decile=row["rule"],
+            n=row["n"],
+            rate=row["positive_rate"],
+            mean=row["mean_cost_adjusted_directional_bps"],
+            prob=row["min_predicted_probability"],
         )
+        for row in deciles
+    )
     lines.extend(["", "## Accepted out-of-sample patterns", ""])
     if not accepted:
         lines.append("No pattern passed the out-of-sample acceptance rule.")
@@ -412,21 +412,21 @@ def write_report(
             "| Rule | validation n | sessions | positive rate | Wilson lower 95% | lift | mean directional bps |"
         )
         lines.append("|---|---:|---:|---:|---:|---:|---:|")
-        for row in accepted[:30]:
-            lines.append(
-                "| {rule} | {n} | {sessions} | {rate:.4f} | {lower:.4f} | {lift:.2f}x | {mean:.3f} |".format(
-                    rule=row["rule"],
-                    n=row.get("validation_n", row.get("n", 0)),
-                    sessions=row.get("validation_sessions", row.get("sessions", 0)),
-                    rate=row.get("validation_positive_rate", row.get("positive_rate", 0.0)),
-                    lower=row.get("validation_wilson_lower_95", row.get("wilson_lower_95", 0.0)),
-                    lift=row.get("validation_positive_rate_lift", row.get("positive_rate_lift")) or 0.0,
-                    mean=row.get(
-                        "validation_mean_cost_adjusted_directional_bps",
-                        row.get("mean_cost_adjusted_directional_bps", 0.0),
-                    ),
-                )
+        lines.extend(
+            "| {rule} | {n} | {sessions} | {rate:.4f} | {lower:.4f} | {lift:.2f}x | {mean:.3f} |".format(
+                rule=row["rule"],
+                n=row.get("validation_n", row.get("n", 0)),
+                sessions=row.get("validation_sessions", row.get("sessions", 0)),
+                rate=row.get("validation_positive_rate", row.get("positive_rate", 0.0)),
+                lower=row.get("validation_wilson_lower_95", row.get("wilson_lower_95", 0.0)),
+                lift=row.get("validation_positive_rate_lift", row.get("positive_rate_lift")) or 0.0,
+                mean=row.get(
+                    "validation_mean_cost_adjusted_directional_bps",
+                    row.get("mean_cost_adjusted_directional_bps", 0.0),
+                ),
             )
+            for row in accepted[:30]
+        )
     lines.extend(["", "## Top rejected out-of-sample rules", ""])
     rejected = [row for row in candidates if not row.get("accepted_out_of_sample")]
     if not rejected:
@@ -436,20 +436,20 @@ def write_report(
             "| Rule | discovery rate | validation n | validation rate | Wilson lower 95% | mean directional bps |"
         )
         lines.append("|---|---:|---:|---:|---:|---:|")
-        for row in rejected[:20]:
-            lines.append(
-                "| {rule} | {discovery:.4f} | {n} | {rate:.4f} | {lower:.4f} | {mean:.3f} |".format(
-                    rule=row["rule"],
-                    discovery=row.get("discovery_positive_rate", row.get("positive_rate", 0.0)),
-                    n=row.get("validation_n", row.get("n", 0)),
-                    rate=row.get("validation_positive_rate", row.get("positive_rate", 0.0)),
-                    lower=row.get("validation_wilson_lower_95", row.get("wilson_lower_95", 0.0)),
-                    mean=row.get(
-                        "validation_mean_cost_adjusted_directional_bps",
-                        row.get("mean_cost_adjusted_directional_bps", 0.0),
-                    ),
-                )
+        lines.extend(
+            "| {rule} | {discovery:.4f} | {n} | {rate:.4f} | {lower:.4f} | {mean:.3f} |".format(
+                rule=row["rule"],
+                discovery=row.get("discovery_positive_rate", row.get("positive_rate", 0.0)),
+                n=row.get("validation_n", row.get("n", 0)),
+                rate=row.get("validation_positive_rate", row.get("positive_rate", 0.0)),
+                lower=row.get("validation_wilson_lower_95", row.get("wilson_lower_95", 0.0)),
+                mean=row.get(
+                    "validation_mean_cost_adjusted_directional_bps",
+                    row.get("mean_cost_adjusted_directional_bps", 0.0),
+                ),
             )
+            for row in rejected[:20]
+        )
     lines.extend(
         [
             "",

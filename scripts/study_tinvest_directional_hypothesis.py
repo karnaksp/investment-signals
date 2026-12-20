@@ -451,16 +451,16 @@ def fetch_candles(
                 },
                 attempts=request_attempts,
             )
-            for item in body.get("candles", []):
-                rows.append(
-                    Candle(
-                        ticker=ticker,
-                        at=datetime.fromisoformat(str(item["time"]).replace("Z", "+00:00")),
-                        open=quotation(item.get("open")),
-                        close=quotation(item.get("close")),
-                        complete=bool(item.get("isComplete", False)),
-                    )
+            rows.extend(
+                Candle(
+                    ticker=ticker,
+                    at=datetime.fromisoformat(str(item["time"]).replace("Z", "+00:00")),
+                    open=quotation(item.get("open")),
+                    close=quotation(item.get("close")),
+                    complete=bool(item.get("isComplete", False)),
                 )
+                for item in body.get("candles", [])
+            )
             time.sleep(request_interval_seconds)
         day += timedelta(days=1)
     return rows

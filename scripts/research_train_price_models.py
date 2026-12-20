@@ -1878,15 +1878,15 @@ def render_decision_policy_report(policy: Mapping[str, Any]) -> str:
         "| Tier | Range | Action |",
         "|---|---:|---|",
     ]
-    for tier in policy.get("tiers", []):
-        lines.append(
-            "| {name} | {lo:.2f}–{hi:.2f} | {action} |".format(
-                name=tier["name"],
-                lo=float(tier["min_confidence"]),
-                hi=float(tier["max_confidence"]),
-                action=tier["action"],
-            )
+    lines.extend(
+        "| {name} | {lo:.2f}–{hi:.2f} | {action} |".format(
+            name=tier["name"],
+            lo=float(tier["min_confidence"]),
+            hi=float(tier["max_confidence"]),
+            action=tier["action"],
         )
+        for tier in policy.get("tiers", [])
+    )
     evidence = policy.get("selected_threshold_evidence")
     if evidence:
         lines.extend(

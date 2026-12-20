@@ -129,9 +129,11 @@ def validate_contract(
     executable_horizons = {
         item.hypothesis_id.value: item.horizons_seconds for item in HYPOTHESIS_RULES_V1
     }
-    for definition in SCIENTIFIC_REPLAY_CONTRACT_V1[:7]:
-        if executable_horizons.get(definition.short_id) != definition.horizons_seconds:
-            errors.append(f"executable horizons drifted for {definition.short_id}")
+    errors.extend(
+        f"executable horizons drifted for {definition.short_id}"
+        for definition in SCIENTIFIC_REPLAY_CONTRACT_V1[:7]
+        if executable_horizons.get(definition.short_id) != definition.horizons_seconds
+    )
     strict = fixture.get("strict_evidence")
     if not isinstance(strict, dict):
         errors.append("strict_evidence must be an object")
