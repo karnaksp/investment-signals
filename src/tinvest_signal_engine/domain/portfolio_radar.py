@@ -8,13 +8,16 @@ import html
 from collections.abc import Mapping, Sequence
 
 from tinvest_signal_engine.domain.pretrade_checklist import _classify_position_sector
-from tinvest_signal_engine.domain.price_alerts import PriceAlert
 from tinvest_signal_engine.domain.trade_journal import (
     ClosedTrade,
     compute_journal_stats,
     detect_anti_tilt_warning,
 )
 from tinvest_signal_engine.domain.trader_profile import TraderProfile, _lookup_price
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.price_alerts import PriceAlert
 
 
 def _fmt_pct_2(val: float) -> str:

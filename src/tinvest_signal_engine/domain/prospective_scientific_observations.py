@@ -15,13 +15,16 @@ import json
 import math
 from collections.abc import Mapping
 
-from tinvest_signal_engine.domain.scientific_candle_models import (
-    AbstentionReason,
-    CausalFeatureVector,
-    ScientificCandleHypothesis,
-    ScientificModelOutcome,
-    ScientificTarget,
-)
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.scientific_candle_models import (
+        AbstentionReason,
+        CausalFeatureVector,
+        ScientificCandleHypothesis,
+        ScientificModelOutcome,
+        ScientificTarget,
+    )
 
 
 class ProspectiveSourceKind(StrEnum):

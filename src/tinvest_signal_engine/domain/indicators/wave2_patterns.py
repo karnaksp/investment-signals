@@ -6,11 +6,13 @@ import math
 from dataclasses import dataclass
 from datetime import date
 from statistics import fmean
-from typing import Literal
+from typing import Literal, TYPE_CHECKING
 from collections.abc import Iterable, Mapping, Sequence
 from zoneinfo import ZoneInfo
 
-from .bull_trap import FiveMinuteBar
+
+if TYPE_CHECKING:
+    from .bull_trap import FiveMinuteBar
 
 _MOSCOW = ZoneInfo("Europe/Moscow")
 

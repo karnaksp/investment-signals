@@ -6,13 +6,16 @@ from datetime import datetime, timedelta, UTC
 import html
 from collections.abc import Sequence
 
-from tinvest_signal_engine.domain.llm_budget import LlmBudgetSnapshot
 from tinvest_signal_engine.domain.market_regime import (
     CalendarEvent,
     GlobalQuote,
     MarketRegimeSnapshot,
     format_market_compass_html,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.llm_budget import LlmBudgetSnapshot
 
 
 ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(

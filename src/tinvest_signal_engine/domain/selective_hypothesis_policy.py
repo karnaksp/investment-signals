@@ -7,7 +7,10 @@ from datetime import date, datetime
 from enum import StrEnum
 from math import isfinite
 
-from tinvest_signal_engine.domain.hypothesis_evidence import ConfidenceInterval
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.hypothesis_evidence import ConfidenceInterval
 
 
 class SelectiveModelKind(StrEnum):

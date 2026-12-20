@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from tinvest_signal_engine.domain.prospective_portfolio_extensions import (
-    R2Feature,
-    R2Outcome,
-)
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.prospective_portfolio_extensions import (
+        R2Feature,
+        R2Outcome,
+    )
 
 
 @dataclass(frozen=True, slots=True)

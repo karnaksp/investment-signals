@@ -487,6 +487,7 @@ _HEADLINE_AGENCY_TAILS: frozenset[str] = frozenset({
 def clean_news_headline(title: str) -> str:
     """Clean redundant '//' second sub-headline or trailing wire-agency suffix."""
     clean = " ".join(str(title or "").split()).strip()
+    clean = re.sub(r"\s*—\s*", " — ", clean).strip()
     if " // " in clean:
         left, right = clean.split(" // ", 1)
         left, right = left.strip(), right.strip()

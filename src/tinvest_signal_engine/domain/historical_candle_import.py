@@ -9,7 +9,10 @@ from enum import StrEnum
 from hashlib import sha256
 import json
 
-from tinvest_signal_engine.domain.scientific_candles import ScientificCandle
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.scientific_candles import ScientificCandle
 
 
 class HistoricalImportState(StrEnum):

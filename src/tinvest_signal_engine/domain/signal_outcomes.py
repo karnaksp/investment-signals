@@ -7,7 +7,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
-from tinvest_signal_engine.domain.reference_ticks import ReferenceTick
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.reference_ticks import ReferenceTick
 
 
 DIRECTIONAL_VERDICTS = frozenset(

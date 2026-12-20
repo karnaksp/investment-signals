@@ -13,9 +13,12 @@ from enum import Enum, StrEnum
 from math import isfinite
 from collections.abc import Iterable
 
-from tinvest_signal_engine.domain.historical_hypothesis_replay import (
-    HistoricalCandle,
-)
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.historical_hypothesis_replay import (
+        HistoricalCandle,
+    )
 
 
 class RetracementDirection(int, Enum):

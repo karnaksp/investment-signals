@@ -7,7 +7,10 @@ import html
 from collections.abc import Mapping, Sequence
 
 from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
-from tinvest_signal_engine.domain.market_regime import GlobalQuote
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.market_regime import GlobalQuote
 
 
 @dataclass(frozen=True, slots=True)
