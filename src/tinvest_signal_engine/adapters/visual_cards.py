@@ -969,14 +969,20 @@ def _corr_tile_style(val: float | None, *, is_diag: bool) -> tuple[tuple[int, in
         return (226, 232, 240, 255), (71, 85, 105, 255)
     if val is None:
         return (241, 245, 249, 255), (148, 163, 184, 255)
-    if val >= 0.70:
+    if val >= 0.75:
         return (5, 150, 105, 255), (255, 255, 255, 255)
+    if val >= 0.55:
+        return (16, 185, 129, 255), (255, 255, 255, 255)
     if val >= 0.35:
-        return (52, 211, 153, 255), (15, 23, 42, 255)
+        return (110, 231, 183, 255), (15, 23, 42, 255)
     if val >= 0.15:
         return (209, 250, 229, 255), (6, 95, 70, 255)
+    if val <= -0.75:
+        return (185, 28, 28, 255), (255, 255, 255, 255)
     if val <= -0.50:
         return (220, 38, 38, 255), (255, 255, 255, 255)
+    if val <= -0.35:
+        return (252, 165, 165, 255), (15, 23, 42, 255)
     if val <= -0.15:
         return (254, 226, 226, 255), (153, 27, 27, 255)
     return (241, 245, 249, 255), (71, 85, 105, 255)
@@ -7231,6 +7237,13 @@ def render_avg_entry_png(
     return _to_png_bytes(img)
 
 
+def _format_checklist_verdict_counts(n_pass: int, n_warn: int, n_fail: int) -> str:
+    """Format localized Russian summary counts for the /check verdict badge."""
+    warn_lbl = _ru_plural(n_warn, "риск", "риска", "рисков")
+    fail_lbl = _ru_plural(n_fail, "стоп", "стопа", "стопов")
+    return f"{n_pass} ОК · {n_warn} {warn_lbl} · {n_fail} {fail_lbl}"
+
+
 def render_pretrade_checklist_png(
     res: object,
     *,
@@ -7348,7 +7361,7 @@ def render_pretrade_checklist_png(
     d = ImageDraw.Draw(img)
 
     d.text((76, vy0 + 22), "Вердикт", font=f_kpi_lbl, fill=ov_fg)
-    cnt_txt = f"{n_pass} OK · {n_warn} риск · {n_fail} стоп"
+    cnt_txt = _format_checklist_verdict_counts(n_pass, n_warn, n_fail)
     cw = d.textlength(cnt_txt, font=f_status)
     d.rounded_rectangle([1010 - int(cw) - 24, vy0 + 18, 1010, vy0 + 48], radius=10, fill=(255, 255, 255, 220))
     d.text((1010 - int(cw) - 12, vy0 + 25), cnt_txt, font=f_status, fill=_INK)
@@ -7357,7 +7370,7 @@ def render_pretrade_checklist_png(
     verdict_fg = _INK if verdict_raw else _MUTED
     max_vw = 930
     if d.textlength(verdict_txt, font=f_verdict) <= max_vw:
-        d.text((76, vy0 + 62), verdict_txt, font=f_verdict, fill=verdict_fg)
+        d.text((76, vy0 + 70), verdict_txt, font=f_verdict, fill=verdict_fg)
     else:
         words = verdict_txt.split()
         line1, line2 = "", ""
