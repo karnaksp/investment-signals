@@ -65,6 +65,24 @@ def _is_forts_instrument(ticker: str, *, sector: str = "") -> bool:
     return sector == "Фьючерсы" or _classify_position_sector(ticker) == "Фьючерсы"
 
 
+def _fmt_level_price(val: float) -> str:
+    """Format price level with space-separated thousands matching visual card headers."""
+    if abs(val) >= 10:
+        return f"{val:,.2f}".replace(",", " ")
+    trimmed = f"{val:.4f}".rstrip("0").rstrip(".")
+    return trimmed if "." in trimmed else f"{val:.2f}"
+
+
+def _ru_positions_word(count: int) -> str:
+    """Return Russian plural form for position count."""
+    n = abs(count)
+    if n % 10 == 1 and n % 100 != 11:
+        return "позиция"
+    if 2 <= n % 10 <= 4 and not (12 <= n % 100 <= 14):
+        return "позиции"
+    return "позиций"
+
+
 @dataclass(frozen=True, slots=True)
 class ChecklistGate:
     status: str  # "pass" | "warn" | "fail"
@@ -153,7 +171,7 @@ def evaluate_pretrade_checklist(
     elif same_ticker:
         gates.append(ChecklistGate("warn", "Концентрация", f"Позиция по {t_clean} уже есть — риск усреднения"))
     elif same_sector_n >= 2:
-        gates.append(ChecklistGate("warn", "Концентрация", f"Уже {same_sector_n} поз. в секторе «{sector}»"))
+        gates.append(ChecklistGate("warn", "Концентрация", f"Уже {same_sector_n} {_ru_positions_word(same_sector_n)} в секторе «{sector}»"))
     else:
         gates.append(ChecklistGate("pass", "Концентрация", "Нет конфликта позиций и перекоса по сектору"))
 
@@ -162,19 +180,19 @@ def evaluate_pretrade_checklist(
         if s_norm == "long":
             dist_to_pdh = ((pdh - last_price) / last_price) * 100.0
             if 0.0 <= dist_to_pdh < 0.35:
-                gates.append(ChecklistGate("warn", "Уровни PDH/PDL", f"Цена впритык под PDH {pdh:g} (запас {dist_to_pdh:.2f}%)"))
+                gates.append(ChecklistGate("warn", "Уровни PDH/PDL", f"Цена впритык под PDH {_fmt_level_price(pdh)} (запас {dist_to_pdh:.2f}%)"))
             elif last_price > pdh:
-                gates.append(ChecklistGate("pass", "Уровни PDH/PDL", f"Пробой выше PDH {pdh:g} — закрепление по тренду"))
+                gates.append(ChecklistGate("pass", "Уровни PDH/PDL", f"Пробой выше PDH {_fmt_level_price(pdh)} — закрепление по тренду"))
             else:
-                gates.append(ChecklistGate("pass", "Уровни PDH/PDL", f"Запас до PDH {pdh:g}: +{dist_to_pdh:.2f}%"))
+                gates.append(ChecklistGate("pass", "Уровни PDH/PDL", f"Запас до PDH {_fmt_level_price(pdh)}: +{dist_to_pdh:.2f}%"))
         else:
             dist_to_pdl = ((last_price - pdl) / last_price) * 100.0
             if 0.0 <= dist_to_pdl < 0.35:
-                gates.append(ChecklistGate("warn", "Уровни PDH/PDL", f"Цена впритык над PDL {pdl:g} (запас {dist_to_pdl:.2f}%)"))
+                gates.append(ChecklistGate("warn", "Уровни PDH/PDL", f"Цена впритык над PDL {_fmt_level_price(pdl)} (запас {dist_to_pdl:.2f}%)"))
             elif last_price < pdl:
-                gates.append(ChecklistGate("pass", "Уровни PDH/PDL", f"Пробой ниже PDL {pdl:g} — движение вниз"))
+                gates.append(ChecklistGate("pass", "Уровни PDH/PDL", f"Пробой ниже PDL {_fmt_level_price(pdl)} — движение вниз"))
             else:
-                gates.append(ChecklistGate("pass", "Уровни PDH/PDL", f"Запас до PDL {pdl:g}: -{dist_to_pdl:.2f}%"))
+                gates.append(ChecklistGate("pass", "Уровни PDH/PDL", f"Запас до PDL {_fmt_level_price(pdl)}: -{dist_to_pdl:.2f}%"))
     else:
         gates.append(ChecklistGate("pass", "Уровни PDH/PDL", "Уровни пред. сессии ещё формируются"))
 

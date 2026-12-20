@@ -110,7 +110,7 @@ class CurveSettings:
             raise ValueError("sampling interval and baseline capacity must be positive")
         for name in ("baseline_points", "min_baseline_points", "activity_window_seconds", "min_leg_trades"):
             if not isinstance(getattr(self, name), int):
-                raise ValueError(f"{name} must be an integer")
+                raise TypeError(f"{name} must be an integer")
         if not 2 <= self.min_baseline_points <= self.baseline_points:
             raise ValueError("min_baseline_points exceeds baseline capacity")
         if self.activity_window_seconds < 1 or self.momentum_horizon_seconds <= 0:
