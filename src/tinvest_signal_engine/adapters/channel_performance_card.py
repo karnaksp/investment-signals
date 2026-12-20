@@ -267,7 +267,7 @@ def _draw_horizon_distribution_card(canvas, box: tuple[int, int, int, int], buck
 
     max_val = max(vals)
     for idx, (b, (px, py)) in enumerate(zip(buckets, pts)):
-        dot_col = _GREEN_DARK if b.total_return_pct >= 0 else _RED
+        dot_col = _MUTED if abs(b.total_return_pct) < 0.05 else (_GREEN_DARK if b.total_return_pct > 0 else _RED)
         r = 10 * scale if b.total_return_pct == max_val else 7 * scale
         d.ellipse((px - r - 3, py - r - 3, px + r + 3, py + r + 3), fill=(255, 255, 255, 255))
         d.ellipse((px - r, py - r, px + r, py + r), fill=(*dot_col, 255))
@@ -319,12 +319,13 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
     d = ImageDraw.Draw(canvas)
 
     positive_total = report.total_return_pct >= 0
+    hero_col = _SUBTLE if abs(report.total_return_pct) < 0.005 else (_GREEN_LIGHT if positive_total else _RED_SOFT)
     d.text((margin + 34 * scale, y + 28 * scale), "ОБЩАЯ ДОХОДНОСТЬ ЗА ПЕРИОД", font=_font(20 * scale, True), fill=_SUBTLE)
     d.text(
         (margin + 34 * scale, y + 62 * scale),
         _fmt_pct(report.total_return_pct, decimals=2),
         font=_font(64 * scale, True),
-        fill=_GREEN_LIGHT if positive_total else _RED_SOFT,
+        fill=hero_col,
     )
 
     # Equity curve on the right half of hero
@@ -386,10 +387,21 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
         else "все в плюсе"
     )
     dur_val = _format_duration_ru(report.median_realization_minutes) if report.median_realization_minutes > 0 else "—"
+    best_col = (
+        _MUTED
+        if report.best_signal is None
+        else (
+            _GREEN_DARK
+            if report.best_signal.best_return_pct > 0.005
+            else (_RED if report.best_signal.best_return_pct < -0.005 else _MUTED)
+        )
+    )
+    avg_pos_col = _ACCENT if report.positive_count > 0 else _MUTED
+    dur_col = _INK if report.median_realization_minutes > 0 else _MUTED
     sec_cards = (
-        ("Лучший сигнал", best_val, best_sub, _GREEN_DARK),
-        ("Средний плюс", _fmt_pct(report.avg_positive_return_pct, decimals=2), avg_neg_str, _ACCENT),
-        ("Время реализации", dur_val, f"медиана · {report.total_evaluated} шт.", _INK),
+        ("Лучший сигнал", best_val, best_sub, best_col),
+        ("Средний плюс", _fmt_pct(report.avg_positive_return_pct, decimals=2), avg_neg_str, avg_pos_col),
+        ("Время реализации", dur_val, f"медиана · {report.total_evaluated} шт.", dur_col),
     )
     for idx, (lbl, val, sub, col) in enumerate(sec_cards):
         cx = margin + idx * (card_w + gap)
@@ -447,20 +459,26 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
             d.text((margin + 178 * scale, ry + 42 * scale), _format_date_ru(item.detected_at.date()), font=f_small, fill=_MUTED)
 
             # Right value + mini bar
+            item_col = (
+                _MUTED
+                if abs(item.best_return_pct) < 0.005
+                else (_GREEN_DARK if item.best_return_pct > 0 else _RED)
+            )
             d.text(
                 (width - margin - 28 * scale, ry + 6 * scale),
                 _fmt_pct(item.best_return_pct, decimals=2),
                 anchor="ra",
                 font=f_row_b,
-                fill=_GREEN_DARK,
+                fill=item_col,
             )
             mb_w = 150 * scale
             mb_x1 = width - margin - 28 * scale
             mb_x0 = mb_x1 - mb_w
             mb_y = ry + 48 * scale
             d.rounded_rectangle((mb_x0, mb_y, mb_x1, mb_y + 8 * scale), radius=4 * scale, fill=_BAR_TRACK)
-            fill_w = max(12 * scale, round(mb_w * (item.best_return_pct / max_ret)))
-            d.rounded_rectangle((mb_x1 - fill_w, mb_y, mb_x1, mb_y + 8 * scale), radius=4 * scale, fill=_GREEN)
+            if item.best_return_pct > 0 and max_ret > 0:
+                fill_w = max(12 * scale, round(mb_w * (item.best_return_pct / max_ret)))
+                d.rounded_rectangle((mb_x1 - fill_w, mb_y, mb_x1, mb_y + 8 * scale), radius=4 * scale, fill=_GREEN)
         y += t_box_h + 34 * scale
 
     # By type with win-rate mini bar
@@ -483,7 +501,7 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
                 font=f_small,
                 fill=_MUTED,
             )
-            row_col = _GREEN_DARK if row.total_return_pct >= 0 else _RED
+            row_col = _MUTED if abs(row.total_return_pct) < 0.005 else (_GREEN_DARK if row.total_return_pct > 0 else _RED)
             d.text(
                 (width - margin - 28 * scale, ry + 6 * scale),
                 _fmt_pct(row.total_return_pct, decimals=2),

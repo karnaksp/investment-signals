@@ -152,7 +152,7 @@ _CATEGORY_RULES: tuple[tuple[NewsEventCategory, int, tuple[str, ...]], ...] = (
     (NewsEventCategory.DIVIDENDS, 72, ("дивиденд", "отсечк", "выплат", "совет директор", "реестр акционер")),
     (NewsEventCategory.EARNINGS_RSBU_IFRS, 68, ("рсбу", "мсфо", "чист прибыл", "выручк", "ebitda", "квартальн отчет", "финансов результат")),
     (NewsEventCategory.TAX_REGULATION, 66, ("налог", "ндпи", "акциз", "тариф", "регулирован", "фас", "господдержк")),
-    (NewsEventCategory.M_AND_A_SPO, 65, ("выкуп", "байбэк", "buyback", "spo", "ipo", "сделк", "поглощен", "делистинг", "реорганизац")),
+    (NewsEventCategory.M_AND_A_SPO, 65, ("выкуп", "байбэк", "buyback", "spo", "ipo", "сделк", "сделок", "поглощен", "делистинг", "реорганизац", "санаци", "реструктуризац")),
     (NewsEventCategory.ACCIDENT_OUTAGE, 70, ("авари", "пожар", "остановк", "простой", "форс-мажор", "взрыв", "нпз")),
     (NewsEventCategory.OPEC_ENERGY, 64, ("опек", "opec", "добыч нефт", "brent", "запасы нефти", "henry hub", "eia", "спг", "ормузск", "подрыве двух танкеров", "подрыве танкеров")),
     (NewsEventCategory.GLOBAL_METALS, 62, ("золот", "серебр", "платин", "паллади", "comex", "lme", "shfe", "фьючерс на металл")),
@@ -188,6 +188,8 @@ _NOISE_KEYWORDS: tuple[str, ...] = (
     "декларацию о доходах", "декларация о доходах", "переводы между родственниками",
     # Live 68-cluster precision guards (Batch 144)
     "землетрясени", "магнитуд",
+    # Non-market diplomacy commentary guard (Batch 193)
+    "зрелой дипломатией",
 )
 
 _CBR_MARKET_ANCHORS: tuple[str, ...] = (
@@ -239,6 +241,41 @@ _SI_NON_FX_PHRASES: tuple[str, ...] = (
     "долларов за баррел", "доллара за баррел",
     "доллара за тысячу кубов", "долларов за тысячу кубов",
     "долларовых миллиардер",
+)
+
+_VTBR_CEO_ROLE_PHRASES: tuple[str, ...] = (
+    "глава втб",
+    "главы втб",
+    "главе втб",
+    "главу втб",
+    "главой втб",
+    "председатель правления втб",
+    "руководитель втб",
+)
+
+_VTBR_CORP_ANCHORS: tuple[str, ...] = (
+    "банк втб",
+    "банка втб",
+    "групп втб",
+    "акци втб",
+    "акций втб",
+    "акциям втб",
+    "акции втб",
+    "дивиденд",
+    "рсбу",
+    "мсфо",
+    "чист прибыл",
+    "допэмисс",
+    "капитал втб",
+    "кредитн портфел",
+    "отчетност",
+    "отчётност",
+    "выкуп",
+    "байбэк",
+    "прибыл втб",
+    "облигац втб",
+    "суборд",
+    "vtbr",
 )
 
 _INDUSTRIAL_OUTAGE_ANCHORS: tuple[str, ...] = (
@@ -691,6 +728,13 @@ def classify_news_item(
         or not any(a in combined for a in _SI_FX_ANCHORS)
     ):
         tickers = tuple(t for t in tickers if t != "SI")
+    # Prevent VTB CEO macro-economy commentary from falsely tagging VTBR stock
+    if "VTBR" in tickers and not any(a in combined for a in _VTBR_CORP_ANCHORS):
+        stripped_vtbr = combined
+        for role_phrase in _VTBR_CEO_ROLE_PHRASES:
+            stripped_vtbr = stripped_vtbr.replace(role_phrase, " ")
+        if not re.search(r"(?<!\w)втб(?!\w)", stripped_vtbr):
+            tickers = tuple(t for t in tickers if t != "VTBR")
 
     if not tickers and any(p in combined for p in _OFF_MOEX_CRYPTO_PHRASES):
         category = NewsEventCategory.GENERAL_MARKET
