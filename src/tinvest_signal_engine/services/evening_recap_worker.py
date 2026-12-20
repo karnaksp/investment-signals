@@ -183,7 +183,10 @@ def run_evening_recap(
     news_titles: list[str] = []
     paper_leader = ""
     if rc is not None:
-        from tinvest_signal_engine.domain.news_intelligence import select_diverse_top_news
+        from tinvest_signal_engine.domain.news_intelligence import (
+            clean_news_headline,
+            select_diverse_top_news,
+        )
         from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
 
         clusters = RedisNewsHubStore(rc).recent_clusters(limit=30, min_impact=55)
@@ -198,7 +201,7 @@ def run_evening_recap(
             max_per_lead=1,
             max_per_category=1,
         )
-        news_titles = [c.title for c in diverse_clusters[:2]]
+        news_titles = [clean_news_headline(c.title) for c in diverse_clusters[:2]]
         accs = RedisPaperTradingStore(rc).load_all()
         if accs and prices:
             best = max(accs.values(), key=lambda a: a.equity_rub(prices))

@@ -317,6 +317,7 @@ def _news_relevance_score(cluster: object) -> int:
 def format_news_command_html(clusters: Sequence[object], *, ticker_filter: str = "") -> str:
     """Format verified financial news digest from NewsHub clusters (0 LLM tokens)."""
     from tinvest_signal_engine.domain.news_intelligence import (
+        clean_news_headline,
         cluster_matches_ticker,
         select_diverse_top_news,
     )
@@ -355,7 +356,7 @@ def format_news_command_html(clusters: Sequence[object], *, ticker_filter: str =
         sent = str(getattr(c, "sentiment", "NEUTRAL")).upper()
         dot = "🟢" if sent == "POSITIVE" else ("🔴" if sent == "NEGATIVE" else "⚪")
         impact = int(getattr(c, "impact_score", 0) or 0)
-        title_raw = str(getattr(c, "title", ""))[:130]
+        title_raw = clean_news_headline(str(getattr(c, "title", "")))[:130]
         title = html.escape(title_raw)
         url = str(getattr(c, "url", "") or "").strip()
         if url.startswith(("http://", "https://")):

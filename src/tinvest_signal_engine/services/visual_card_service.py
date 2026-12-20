@@ -318,13 +318,13 @@ def build_market_pulse_card() -> tuple[bytes, str, dict[str, object] | None] | N
     regime = rstore.load_regime()
     quotes = rstore.load_global_quotes()
     by_sym = {q.symbol: q for q in quotes}
-    from tinvest_signal_engine.adapters.visual_cards import _clean_news_headline
+    from tinvest_signal_engine.domain.news_intelligence import clean_news_headline
     from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
 
     clusters = RedisNewsHubStore(rc).recent_clusters(limit=25, min_impact=50)
     sentiments = [c.sentiment for c in clusters]
     top_title = (
-        _clean_news_headline(
+        clean_news_headline(
             max(
                 clusters,
                 key=lambda c: (_news_relevance_score(c), c.published_at.timestamp()),
@@ -688,8 +688,10 @@ def build_recap_card() -> tuple[bytes, str, dict[str, object] | None] | None:
         return None
     prices = _load_dict(rc, "market:moex:prices")
     levels = _load_dict(rc, "market:moex:levels")
-    from tinvest_signal_engine.adapters.visual_cards import _clean_news_headline
-    from tinvest_signal_engine.domain.news_intelligence import select_diverse_top_news
+    from tinvest_signal_engine.domain.news_intelligence import (
+        clean_news_headline,
+        select_diverse_top_news,
+    )
     from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
 
     clusters = RedisNewsHubStore(rc).recent_clusters(limit=30, min_impact=55)
@@ -704,7 +706,7 @@ def build_recap_card() -> tuple[bytes, str, dict[str, object] | None] | None:
         max_per_lead=1,
         max_per_category=1,
     )
-    news_titles = [_clean_news_headline(c.title) for c in diverse_clusters[:2]]
+    news_titles = [clean_news_headline(c.title) for c in diverse_clusters[:2]]
     paper_leader = ""
     try:
         accs = RedisPaperTradingStore(rc).load_all()
@@ -1042,17 +1044,32 @@ def _assemble_ticker_snapshot_data(ticker: str):
         if a.ticker in {resolved, clean} or tickers_refer_to_same_instrument(a.ticker, resolved)
     )
 
-    from tinvest_signal_engine.domain.news_intelligence import cluster_matches_ticker
+    from tinvest_signal_engine.domain.news_intelligence import (
+        clean_news_headline,
+        cluster_matches_ticker,
+        select_diverse_top_news,
+    )
+    from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
 
     news_items: list[tuple[str, str]] = []
     try:
-        for c in RedisNewsHubStore(rc).recent_clusters(limit=100, min_impact=30):
-            if cluster_matches_ticker(c.tickers or (), resolved) or cluster_matches_ticker(
-                c.tickers or (), clean
-            ):
-                news_items.append((c.sentiment, c.title))
-            if len(news_items) >= 2:
-                break
+        matched_news = [
+            c
+            for c in RedisNewsHubStore(rc).recent_clusters(limit=100, min_impact=30)
+            if cluster_matches_ticker(c.tickers or (), resolved)
+            or cluster_matches_ticker(c.tickers or (), clean)
+        ]
+        matched_news.sort(
+            key=lambda c: (_news_relevance_score(c), c.published_at.timestamp()),
+            reverse=True,
+        )
+        top_matched = select_diverse_top_news(
+            matched_news,
+            limit=2,
+            max_per_lead=1,
+            max_per_category=2,
+        )
+        news_items = [(c.sentiment, clean_news_headline(c.title)) for c in top_matched[:2]]  # type: ignore[attr-defined]
     except Exception:
         pass
 
@@ -1430,11 +1447,29 @@ def _evaluate_pretrade_checklist(
 
     news_items: list[tuple[str, str]] = []
     try:
-        for c in RedisNewsHubStore(rc).recent_clusters(limit=100, min_impact=40):
-            if cluster_matches_ticker(c.tickers or (), resolved) or cluster_matches_ticker(
-                c.tickers or (), clean
-            ):
-                news_items.append((c.sentiment, c.title))
+        from tinvest_signal_engine.domain.news_intelligence import (
+            clean_news_headline,
+            select_diverse_top_news,
+        )
+        from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
+
+        matched_news = [
+            c
+            for c in RedisNewsHubStore(rc).recent_clusters(limit=100, min_impact=40)
+            if cluster_matches_ticker(c.tickers or (), resolved)
+            or cluster_matches_ticker(c.tickers or (), clean)
+        ]
+        matched_news.sort(
+            key=lambda c: (_news_relevance_score(c), c.published_at.timestamp()),
+            reverse=True,
+        )
+        top_matched = select_diverse_top_news(
+            matched_news,
+            limit=5,
+            max_per_lead=1,
+            max_per_category=3,
+        )
+        news_items = [(c.sentiment, clean_news_headline(c.title)) for c in top_matched]  # type: ignore[attr-defined]
     except Exception:
         pass
     clock = compute_moex_session_clock(datetime.now(tz=timezone.utc))
@@ -1578,7 +1613,10 @@ def _assemble_personal_digest_data() -> Any:
             watch_items.append((abs(chg), f"<b>{html.escape(wt)}</b> {px_str} ({_fmt_cap_pct(chg)})"))
     watch_items.sort(key=lambda x: x[0], reverse=True)
 
-    from tinvest_signal_engine.domain.news_intelligence import select_diverse_top_news
+    from tinvest_signal_engine.domain.news_intelligence import (
+        clean_news_headline,
+        select_diverse_top_news,
+    )
     from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
 
     ranked_news = sorted(
@@ -1592,7 +1630,7 @@ def _assemble_personal_digest_data() -> Any:
         max_per_lead=1,
         max_per_category=1,
     )
-    top_news = tuple((c.sentiment, c.title) for c in diverse_news[:2])
+    top_news = tuple((c.sentiment, clean_news_headline(c.title)) for c in diverse_news[:2])  # type: ignore[attr-defined]
     br = build_breadth_summary_data(prices, levels)
     br_line = (
         f"A/D {br.advancing}:{br.declining} · медиана {_fmt_cap_pct(br.median_change_pct)} · "
@@ -3903,10 +3941,8 @@ def build_news_board_card(
     import html as _html
 
     from tinvest_signal_engine.adapters.news_hub import DEFAULT_NEWS_FEEDS, RedisNewsHubStore
-    from tinvest_signal_engine.adapters.visual_cards import (
-        _clean_news_headline,
-        render_news_board_png,
-    )
+    from tinvest_signal_engine.adapters.visual_cards import render_news_board_png
+    from tinvest_signal_engine.domain.news_intelligence import clean_news_headline
     from tinvest_signal_engine.domain.telegram_callbacks import (
         build_main_menu_keyboard,
         build_news_tickers_keyboard,
@@ -3961,7 +3997,7 @@ def build_news_board_card(
     header = f"<b>📰 Новости · {_html.escape(tf)}</b>" if tf else "<b>📰 Новости рынка РФ</b>"
     lines = [header]
     for i, c in enumerate(relevant[:5], start=1):
-        raw_t = _clean_news_headline(str(getattr(c, "title", "") or ""))
+        raw_t = clean_news_headline(str(getattr(c, "title", "") or ""))
         short_t = (raw_t[:82].rstrip() + "…") if len(raw_t) > 85 else raw_t
         safe_t = _html.escape(short_t)
         srcs = tuple(getattr(c, "sources", ()) or ())

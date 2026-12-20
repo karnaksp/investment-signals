@@ -476,13 +476,19 @@ def are_similar_headlines(
     return bool(set(tickers_a) & set(tickers_b)) and overlap >= 3 and (overlap / min_len) >= 0.45
 
 
-def _headline_lead_key(title: str) -> str:
-    """Return normalized 6-char leading-word key for headline diversity capping."""
+def clean_news_headline(title: str) -> str:
+    """Clean redundant '//' second sub-headline (e.g. Kommersant double titles)."""
     clean = " ".join(str(title or "").split()).strip()
     if " // " in clean:
         left, right = clean.split(" // ", 1)
         left, right = left.strip(), right.strip()
-        clean = left if len(left) >= 25 else right
+        return left if len(left) >= 25 else right
+    return clean
+
+
+def _headline_lead_key(title: str) -> str:
+    """Return normalized 6-char leading-word key for headline diversity capping."""
+    clean = clean_news_headline(title)
     words = clean.lower().replace("ё", "е").split()
     if not words:
         return ""

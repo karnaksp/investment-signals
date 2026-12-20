@@ -9587,13 +9587,10 @@ def _wrap_news_title(draw, text: str, font, max_width: float, max_lines: int = 2
 
 
 def _clean_news_headline(title: str) -> str:
-    """Clean redundant '//' second sub-headline (e.g. Kommersant double titles)."""
-    clean = " ".join(str(title or "").split()).strip()
-    if " // " in clean:
-        left, right = clean.split(" // ", 1)
-        left, right = left.strip(), right.strip()
-        return left if len(left) >= 25 else right
-    return clean
+    """Clean redundant '//' second sub-headline (delegates to canonical domain helper)."""
+    from tinvest_signal_engine.domain.news_intelligence import clean_news_headline
+
+    return clean_news_headline(title)
 
 
 def render_news_board_png(
