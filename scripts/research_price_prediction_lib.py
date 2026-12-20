@@ -20,6 +20,7 @@ from bisect import bisect_left
 from collections import Counter, defaultdict, deque
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, time as datetime_time, timedelta, timezone
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
 from zoneinfo import ZoneInfo
@@ -1114,7 +1115,7 @@ def _technical_history_features(history: Sequence[ResearchCandle]) -> dict[str, 
     if len(history) < 2:
         return dict.fromkeys(TECHNICAL_FEATURE_NAMES, "")
     closes = [float(row.close) for row in history]
-    returns = [current - previous for previous, current in zip(closes, closes[1:])]
+    returns = [current - previous for previous, current in pairwise(closes)]
     recent_returns = returns[-14:]
     gains = [max(0.0, item) for item in recent_returns]
     losses = [max(0.0, -item) for item in recent_returns]
@@ -1215,7 +1216,7 @@ def _pre_signal_features(
             continue
         returns = [
             _return_bps(previous.close, current.close)
-            for previous, current in zip(history, history[1:])
+            for previous, current in pairwise(history)
             if previous.close > 0 and current.close > 0
         ]
         first_volume = history[0].volume
@@ -1413,7 +1414,7 @@ def _day_volatility(candles: Sequence[ResearchCandle]) -> dict[tuple[str, date],
     result: dict[tuple[str, date], float] = {}
     for key, rows in grouped.items():
         rows.sort(key=lambda item: item.at)
-        returns = [_return_bps(a.close, b.close) for a, b in zip(rows, rows[1:])]
+        returns = [_return_bps(a.close, b.close) for a, b in pairwise(rows)]
         result[key] = statistics.pstdev(returns) if len(returns) > 1 else 0.0
     return result
 

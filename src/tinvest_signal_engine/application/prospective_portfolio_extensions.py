@@ -12,6 +12,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from hashlib import sha256
+from itertools import pairwise
 import json
 from math import log
 from statistics import fmean, pstdev
@@ -1244,7 +1245,7 @@ def _validated_ticker_partition(
     ticker = candles[0].ticker
     if ticker in seen_tickers or any(item.ticker != ticker for item in candles):
         raise ValueError("partitioned R2 requires one unique ticker partition")
-    if any(left.at >= right.at for left, right in zip(candles, candles[1:])):
+    if any(left.at >= right.at for left, right in pairwise(candles)):
         raise ValueError("partitioned R2 candles must be strictly time ordered")
     seen_tickers.add(ticker)
     return ticker, candles

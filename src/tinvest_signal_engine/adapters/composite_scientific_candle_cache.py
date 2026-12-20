@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
+from itertools import pairwise
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -338,7 +339,7 @@ class CompositeScientificCandleCache:
                         "materialized candle partitions must be ticker ordered"
                     )
                 if any(
-                    left.at >= right.at for left, right in zip(partition, partition[1:])
+                    left.at >= right.at for left, right in pairwise(partition)
                 ):
                     raise ValueError(
                         "materialized candle partitions must be time ordered"

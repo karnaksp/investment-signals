@@ -509,6 +509,9 @@ def render_moex_heatmap_png(heatmap: SectorHeatmapData) -> bytes:
     draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=sp_fg)
     draw.text((40, 34), _clamp_text(draw, "Карта рынка MOEX", f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
     summary = f"{heatmap.total_instruments} инстр. · в плюсе: {heatmap.advancing} · в минусе: {heatmap.declining}"
+    upd = str(getattr(heatmap, "updated_label", "") or "").strip()
+    if upd:
+        summary = f"{summary} · {upd}"
     draw.text((40, 86), _clamp_text(draw, summary, f_sub, w - 80), font=f_sub, fill=_MUTED)
 
     y = 130

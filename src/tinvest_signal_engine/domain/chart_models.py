@@ -222,6 +222,7 @@ class SectorHeatmapData:
     top_gainers: tuple[HeatmapTile, ...]
     top_losers: tuple[HeatmapTile, ...]
     session_label: str = "MOEX"
+    updated_label: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -261,6 +262,7 @@ def build_sector_heatmap(
     *,
     session_label: str = "MOEX",
     max_per_sector: int = 8,
+    updated_label: str = "",
 ) -> SectorHeatmapData:
     """Group live market:moex:prices into balanced sectors for mobile PNG rendering."""
     filtered_prices = filter_front_month_forts_prices(moex_prices)
@@ -312,6 +314,7 @@ def build_sector_heatmap(
         top_gainers=gainers,
         top_losers=losers,
         session_label=session_label,
+        updated_label=updated_label,
     )
 
 

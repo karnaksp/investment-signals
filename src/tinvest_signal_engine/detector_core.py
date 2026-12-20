@@ -8,6 +8,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from itertools import pairwise
 from statistics import fmean
 from typing import Any, Iterable, Sequence
 from uuid import uuid4
@@ -3402,7 +3403,7 @@ def _realized_volatility_bps(
         return None
     returns = [
         ((current / previous) - 1.0) * 10_000.0
-        for previous, current in zip(prices, prices[1:])
+        for previous, current in pairwise(prices)
     ]
     return math.sqrt(sum(value * value for value in returns))
 

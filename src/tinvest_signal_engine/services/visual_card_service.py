@@ -304,7 +304,12 @@ def build_heatmap_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     if not prices:
         return None
     regime = RedisMarketRegimeStore(rc).load_regime()
-    hm = build_sector_heatmap(prices, session_label=regime.session_phase.value if regime else "MOEX")
+    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    hm = build_sector_heatmap(
+        prices,
+        session_label=regime.session_phase.value if regime else "MOEX",
+        updated_label=now_msk,
+    )
     png = render_moex_heatmap_png(hm)
     caption = f"<b>Карта MOEX</b> · ▲ {hm.advancing} / ▼ {hm.declining} ({hm.total_instruments} инстр.)"
     return png, caption, build_heatmap_sector_keyboard()

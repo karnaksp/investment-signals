@@ -6,6 +6,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from hashlib import sha256
+from itertools import pairwise
 import json
 from math import log
 from statistics import fmean, median
@@ -640,7 +641,7 @@ def _window_ending(
         return None
     if any(
         current.at - previous.at != timedelta(minutes=1)
-        for previous, current in zip(window, window[1:])
+        for previous, current in pairwise(window)
     ):
         return None
     return window
@@ -659,12 +660,12 @@ def _future_variance(
         return None
     if any(
         current.at - previous.at != timedelta(minutes=1)
-        for previous, current in zip(future, future[1:])
+        for previous, current in pairwise(future)
     ):
         return None
     returns = tuple(
         log(current.close / previous.close) * 10_000.0
-        for previous, current in zip(future, future[1:])
+        for previous, current in pairwise(future)
     )
     return sum(value * value for value in returns)
 
@@ -672,7 +673,7 @@ def _future_variance(
 def _realized_variance(rows: Sequence[HistoricalCandle]) -> float:
     returns = tuple(
         log(current.close / previous.close) * 10_000.0
-        for previous, current in zip(rows, rows[1:])
+        for previous, current in pairwise(rows)
     )
     return sum(value * value for value in returns)
 

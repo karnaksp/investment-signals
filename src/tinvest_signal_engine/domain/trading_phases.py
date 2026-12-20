@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
+from itertools import pairwise
 from zoneinfo import ZoneInfo
 
 
@@ -50,7 +51,7 @@ class TradingPhaseSchedule:
         if not self.windows:
             raise ValueError("schedule must contain phase windows")
         ordered = sorted(self.windows, key=lambda item: item.start_minute)
-        for previous, current in zip(ordered, ordered[1:]):
+        for previous, current in pairwise(ordered):
             if current.start_minute <= previous.end_minute:
                 raise ValueError("phase windows must not overlap")
 

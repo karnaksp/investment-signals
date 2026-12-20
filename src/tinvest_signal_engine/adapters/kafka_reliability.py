@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from hashlib import sha256
+from itertools import pairwise
 from time import monotonic
 from typing import Any, Callable, Sequence
 
@@ -409,7 +410,7 @@ class ReliableDetectorRuntime:
         position: dict[TopicPartition, OffsetAndMetadata] = {}
         for partition, offsets in offsets_by_partition.items():
             if any(
-                current <= previous for previous, current in zip(offsets, offsets[1:])
+                current <= previous for previous, current in pairwise(offsets)
             ):
                 raise RuntimeError("refusing to commit non-increasing Kafka offsets")
             # Kafka offsets may legitimately contain gaps (for example after

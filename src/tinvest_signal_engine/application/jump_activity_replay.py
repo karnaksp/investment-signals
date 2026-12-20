@@ -7,6 +7,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from hashlib import sha256
+from itertools import pairwise
 import json
 from math import sqrt
 from typing import Protocol, Sequence
@@ -646,7 +647,7 @@ def _has_nearby(
 def _continuous(candles: Sequence[CandleBar]) -> bool:
     return all(
         later.opened_at - earlier.opened_at == timedelta(minutes=1)
-        for earlier, later in zip(candles, candles[1:])
+        for earlier, later in pairwise(candles)
     )
 
 

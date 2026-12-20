@@ -6,6 +6,7 @@ from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from hashlib import sha256
+from itertools import pairwise
 import json
 from math import log, pi, sqrt
 from statistics import fmean, median, pstdev
@@ -191,7 +192,7 @@ def partitioned_prospective_split(
         ticker = rows[0].ticker
         if ticker in seen_tickers or any(item.ticker != ticker for item in rows):
             raise ValueError("partitioned candles require one unique ticker partition")
-        if any(left.at >= right.at for left, right in zip(rows, rows[1:])):
+        if any(left.at >= right.at for left, right in pairwise(rows)):
             raise ValueError("partitioned candles must be strictly time ordered")
         seen_tickers.add(ticker)
         all_days.update(_trading_day(item.at) for item in rows)
@@ -228,7 +229,7 @@ def iter_independent_prospective_row_partitions(
         ticker = rows[0].ticker
         if ticker in seen_tickers or any(item.ticker != ticker for item in rows):
             raise ValueError("partitioned candles require one unique ticker partition")
-        if any(left.at >= right.at for left, right in zip(rows, rows[1:])):
+        if any(left.at >= right.at for left, right in pairwise(rows)):
             raise ValueError("partitioned candles must be strictly time ordered")
         seen_tickers.add(ticker)
         by_ticker = {ticker: rows}
@@ -490,7 +491,7 @@ def build_partitioned_prospective_scientific_research(
         ticker = rows[0].ticker
         if ticker in seen_tickers or any(item.ticker != ticker for item in rows):
             raise ValueError("partitioned candles require one unique ticker partition")
-        if any(left.at >= right.at for left, right in zip(rows, rows[1:])):
+        if any(left.at >= right.at for left, right in pairwise(rows)):
             raise ValueError("partitioned candles must be strictly time ordered")
         seen_tickers.add(ticker)
         all_days.update(_trading_day(item.at) for item in rows)
@@ -1797,7 +1798,7 @@ def _volatility_jump_rows(
             variance = sum(value * value for value in returns)
             bipower = (pi / 2.0) * sum(
                 abs(previous) * abs(current)
-                for previous, current in zip(returns, returns[1:])
+                for previous, current in pairwise(returns)
             )
             jump_variance = max(variance - bipower, 0.0)
             candidates.append(
@@ -1968,7 +1969,7 @@ def _volatility_jump_contrast_v2_rows(
             realized = sum(value * value for value in returns)
             bipower = (pi / 2.0) * sum(
                 abs(previous) * abs(current)
-                for previous, current in zip(returns, returns[1:])
+                for previous, current in pairwise(returns)
             )
             continuous = min(max(bipower, 0.0), realized)
             jump = max(realized - continuous, 0.0)
@@ -2266,7 +2267,7 @@ def _future_window(
 def _continuous(rows: Sequence[HistoricalCandle]) -> bool:
     return all(
         current.at - previous.at == timedelta(minutes=1)
-        for previous, current in zip(rows, rows[1:])
+        for previous, current in pairwise(rows)
     )
 
 
@@ -2339,7 +2340,7 @@ def _quantile(values: Sequence[float], probability: float) -> float:
 def _log_returns(rows: Sequence[HistoricalCandle]) -> tuple[float, ...]:
     return tuple(
         log(current.close / previous.close) * 10_000.0
-        for previous, current in zip(rows, rows[1:])
+        for previous, current in pairwise(rows)
     )
 
 

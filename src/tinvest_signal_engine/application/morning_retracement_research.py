@@ -6,6 +6,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime
 from hashlib import sha256
+from itertools import pairwise
 from math import exp, log1p, sqrt
 from statistics import median
 from typing import Iterable, Sequence
@@ -360,7 +361,7 @@ def _previous_session_features(
     span = high - low
     returns = [
         (right.close / left.close - 1.0) * 10_000.0
-        for left, right in zip(rows, rows[1:])
+        for left, right in pairwise(rows)
         if left.close > 0.0
     ]
     last_60 = rows[-60:]
@@ -497,7 +498,7 @@ def _morning_features(
     )
     returns = [
         (right.close / left.close - 1.0) * 10_000.0
-        for left, right in zip(rows, rows[1:])
+        for left, right in pairwise(rows)
         if left.close > 0.0
     ]
     favorable_progress = direction * (snapshot.current_price - snapshot.running_extreme)
@@ -691,7 +692,7 @@ def _estimate_tick_size(rows: tuple[HistoricalCandle, ...]) -> float:
         }
     )
     differences = [
-        right - left for left, right in zip(prices, prices[1:]) if right - left > 1e-9
+        right - left for left, right in pairwise(prices) if right - left > 1e-9
     ]
     if differences:
         return min(differences)

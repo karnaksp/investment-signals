@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from hashlib import sha256
 from io import BytesIO
+from itertools import pairwise
 import json
 from math import ceil, log, pi
 from statistics import median
@@ -491,14 +492,14 @@ def _snapshot(
     upside = sum(value * value for value in returns if value > 0.0)
     legacy_bipower = (pi / 2.0) * sum(
         abs(previous) * abs(current_value)
-        for previous, current_value in zip(returns, returns[1:])
+        for previous, current_value in pairwise(returns)
     )
     legacy_jump_variance = max(variance - legacy_bipower, 0.0)
     jump_returns = _log_returns(jump_variance_window)
     jump_total_variance = sum(value * value for value in jump_returns)
     bipower = (pi / 2.0) * sum(
         abs(previous) * abs(current_value)
-        for previous, current_value in zip(jump_returns, jump_returns[1:])
+        for previous, current_value in pairwise(jump_returns)
     )
     continuous_variance = min(max(bipower, 0.0), jump_total_variance)
     jump_variance = max(jump_total_variance - continuous_variance, 0.0)
@@ -634,14 +635,14 @@ def _prior_daily_inputs(
         upside = sum(value * value for value in returns if value > 0.0)
         legacy_bipower = (pi / 2.0) * sum(
             abs(previous) * abs(current_value)
-            for previous, current_value in zip(returns, returns[1:])
+            for previous, current_value in pairwise(returns)
         )
         legacy_jump_variance = max(total_variance - legacy_bipower, 0.0)
         jump_returns = _log_returns(jump_variance_window)
         jump_total_variance = sum(value * value for value in jump_returns)
         bipower = (pi / 2.0) * sum(
             abs(previous) * abs(current_value)
-            for previous, current_value in zip(jump_returns, jump_returns[1:])
+            for previous, current_value in pairwise(jump_returns)
         )
         continuous_variance = min(max(bipower, 0.0), jump_total_variance)
         jump_variance = max(jump_total_variance - continuous_variance, 0.0)
@@ -806,14 +807,14 @@ def _continuous(candles: Sequence[ScientificCandle], *, expected: int) -> bool:
         return False
     return all(
         current.candle_at - previous.candle_at == timedelta(minutes=1)
-        for previous, current in zip(candles, candles[1:])
+        for previous, current in pairwise(candles)
     )
 
 
 def _log_returns(candles: Sequence[ScientificCandle]) -> tuple[float, ...]:
     return tuple(
         log(float(current.close_price / previous.close_price)) * 10_000.0
-        for previous, current in zip(candles, candles[1:])
+        for previous, current in pairwise(candles)
     )
 
 
