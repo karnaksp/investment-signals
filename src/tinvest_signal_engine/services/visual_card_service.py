@@ -1018,7 +1018,7 @@ def _assemble_ticker_snapshot_data(ticker: str):
 
     news_items: list[tuple[str, str]] = []
     try:
-        for c in RedisNewsHubStore(rc).recent_clusters(limit=25, min_impact=30):
+        for c in RedisNewsHubStore(rc).recent_clusters(limit=100, min_impact=30):
             if cluster_matches_ticker(c.tickers or (), resolved) or cluster_matches_ticker(
                 c.tickers or (), clean
             ):
@@ -1402,7 +1402,7 @@ def _evaluate_pretrade_checklist(
 
     news_items: list[tuple[str, str]] = []
     try:
-        for c in RedisNewsHubStore(rc).recent_clusters(limit=25, min_impact=40):
+        for c in RedisNewsHubStore(rc).recent_clusters(limit=100, min_impact=40):
             if cluster_matches_ticker(c.tickers or (), resolved) or cluster_matches_ticker(
                 c.tickers or (), clean
             ):
