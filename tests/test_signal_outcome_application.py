@@ -5,6 +5,8 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import uuid4
 
+import pytest
+
 from tinvest_signal_engine.application.signal_outcomes import (
     DirectionalSignalOutcomeBatchProcessor,
     DirectionalSignalOutcomeProcessor,
@@ -314,16 +316,8 @@ def test_directional_signal_outcome_batch_rejects_invalid_clock_and_limit() -> N
         store=_OutcomeStore(),
     )
 
-    try:
+    with pytest.raises(ValueError, match="now must be timezone-aware"):
         processor.process_due(now=source_at.replace(tzinfo=None), limit=1)
-    except ValueError as exc:
-        assert str(exc) == "now must be timezone-aware"
-    else:
-        raise AssertionError("naive now must be rejected")
 
-    try:
+    with pytest.raises(ValueError, match="limit must be positive"):
         processor.process_due(now=source_at, limit=0)
-    except ValueError as exc:
-        assert str(exc) == "limit must be positive"
-    else:
-        raise AssertionError("non-positive limit must be rejected")

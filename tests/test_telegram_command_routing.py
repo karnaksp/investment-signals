@@ -5,7 +5,7 @@ from tinvest_signal_engine.adapters.telegram_command_routing import (
 )
 
 
-@pytest.mark.parametrize("thread_id,expected", [(42, True), (43, False), (None, False)])
+@pytest.mark.parametrize(("thread_id", "expected"), [(42, True), (43, False), (None, False)])
 def test_group_commands_are_confined_to_the_configured_topic(thread_id, expected):
     assert accepts_command_topic(
         chat_id=-123, chat_type="supergroup", thread_id=thread_id,
@@ -13,7 +13,7 @@ def test_group_commands_are_confined_to_the_configured_topic(thread_id, expected
     ) is expected
 
 
-@pytest.mark.parametrize("chat_id,chat_type,configured_thread", [
+@pytest.mark.parametrize(("chat_id", "chat_type", "configured_thread"), [
     (123, "private", 42), (-456, "supergroup", 42), (-123, "supergroup", None),
 ])
 def test_private_and_unconfigured_chats_keep_existing_behavior(chat_id, chat_type, configured_thread):
@@ -23,7 +23,7 @@ def test_private_and_unconfigured_chats_keep_existing_behavior(chat_id, chat_typ
     )
 
 
-@pytest.mark.parametrize("text,expected", [
+@pytest.mark.parametrize(("text", "expected"), [
     ("/ask@signal_bot SBER", "/ask SBER"),
     ("/help@SIGNAL_BOT", "/help"),
     ("/help@chart_bot", None),

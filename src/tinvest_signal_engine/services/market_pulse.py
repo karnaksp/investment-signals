@@ -600,10 +600,11 @@ def build_redis_client() -> Any | None:
         else:
             client = redis.Redis(host=host, port=port, socket_connect_timeout=2.0, socket_timeout=2.0)
         client.ping()
-        return client
     except Exception as exc:
         logger.debug("Redis unavailable for market pulse: %s", exc)
         return None
+    else:
+        return client
 
 
 def build_market_regime_store() -> MarketRegimeStorePort:

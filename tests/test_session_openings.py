@@ -42,7 +42,7 @@ def find(calendar, session_id, day, event_kind="open"):
             if item.session_id == session_id and item.event_kind == event_kind]
 
 
-@pytest.mark.parametrize("day,expected", [
+@pytest.mark.parametrize(("day", "expected"), [
     ("2026-10-23", "2026-10-23T13:30:00+00:00"),
     ("2026-10-30", "2026-10-30T13:30:00+00:00"),
     ("2026-11-04", "2026-11-04T14:30:00+00:00"),
@@ -51,13 +51,13 @@ def test_us_cash_open_tracks_us_dst_independently_of_europe(calendar, day, expec
     assert find(calendar, "us_stocks", day)[0].event_at == moment(expected)
 
 
-@pytest.mark.parametrize("day,hour", [("2026-10-23", 7), ("2026-10-30", 8)])
+@pytest.mark.parametrize(("day", "hour"), [("2026-10-23", 7), ("2026-10-30", 8)])
 def test_london_and_xetra_shift_together(calendar, day, hour):
     for name in ("london", "frankfurt", "fx_london"):
         assert find(calendar, name, day)[0].event_at.hour == hour
 
 
-@pytest.mark.parametrize("session,day", [
+@pytest.mark.parametrize(("session", "day"), [
     ("us_stocks", "2026-11-26"), ("tokyo", "2026-11-03"),
     ("china_stocks", "2026-10-01"), ("shfe_day", "2026-10-07"),
     ("shfe_night", "2026-09-30"), ("shfe_night", "2026-02-13"),
@@ -109,7 +109,7 @@ def opening(calendar):
     return find(calendar, "china_stocks", "2026-11-05")[0]
 
 
-@pytest.mark.parametrize("seconds,due", [(-.001, False), (0, True), (59.999, True), (60, False), (3600, False)])
+@pytest.mark.parametrize(("seconds", "due"), [(-.001, False), (0, True), (59.999, True), (60, False), (3600, False)])
 def test_opening_minute_is_half_open(opening, seconds, due):
     now = opening.event_at + timedelta(seconds=seconds)
     assert opening.is_due(now) is due
@@ -181,7 +181,7 @@ def test_transient_retry_expires_when_opening_minute_ends(opening):
     assert failed[0]["reason_code"] == "session_boundary_outside_minute"
 
 
-@pytest.mark.parametrize("session_id,event_kind,action,description", [
+@pytest.mark.parametrize(("session_id", "event_kind", "action", "description"), [
     ("oslo", "close", "Закрытие торгов", "Акции · основная сессия"),
     ("shfe_night_industrials", "close", "Закрытие торгов", "Промтовары"),
     ("shfe_night_base", "break_start", "Перерыв", "Промметаллы"),

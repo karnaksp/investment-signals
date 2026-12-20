@@ -5224,12 +5224,19 @@ def render_rr_card_png(
     ky0, ky1 = 616, 730
     gap = 18
     kw = (w - 80 - gap) // 2
+    def _fmt_pts(val: float) -> str:
+        if entry >= 10:
+            return f"{val:.2f}"
+        if entry >= 1:
+            return f"{val:.3f}"
+        return f"{val:.4f}"
+
     kpis = (
         ("Соотношение R:R", f"1 : {rr_ratio:.2f}", quality, q_col),
         (
             "Безубыточный винрейт",
             f"{be_wr:.1f}%",
-            f"Риск {_fmt_p(risk_abs)} ({risk_pct:.2f}%) · Потенциал {_fmt_p(reward_abs)} ({reward_pct:.2f}%)",
+            f"Риск {_fmt_pts(risk_abs)} ({risk_pct:.2f}%) · Потенциал {_fmt_pts(reward_abs)} ({reward_pct:.2f}%)",
             (29, 78, 216, 255),
         ),
     )

@@ -141,7 +141,7 @@ def test_invalid_response_fails_closed(body):
         parse_cftc_positions(body, as_of=NOW)
 
 
-@pytest.mark.parametrize("longs,shorts,old_longs,old_shorts,preference", [
+@pytest.mark.parametrize(("longs", "shorts", "old_longs", "old_shorts", "preference"), [
     (90, 40, 100, 40, "long_weakens"), (120, 40, 100, 40, "long_strengthens"),
     (40, 120, 40, 100, "short_strengthens"), (40, 80, 40, 100, "short_weakens"),
     (120, 100, 80, 100, "flip_long"), (80, 100, 120, 100, "flip_short"),

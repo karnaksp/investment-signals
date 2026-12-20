@@ -193,9 +193,10 @@ class WeeklyPositionSource:
                         temporary.replace(path)
                     finally:
                         temporary.unlink(missing_ok=True)
-            return result
         except (httpx.HTTPError, OSError, ValueError, TypeError, KeyError) as error:
             raise PositionSourceUnavailable(self.name + " position data unavailable") from error
+        else:
+            return result
 
     def close(self) -> None:
         if self._owns_client:

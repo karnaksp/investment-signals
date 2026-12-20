@@ -393,22 +393,22 @@ def test_relative_volume_uses_only_earlier_trading_days() -> None:
 
 
 def test_snapshot_rejects_future_extreme() -> None:
-    rows = _snapshot()
-    with pytest.raises(ValueError, match="feature leakage"):
-        from tinvest_signal_engine.application.morning_retracement_research import (
-            MorningRetracementExample,
-            ResearchFeature,
-        )
+    from tinvest_signal_engine.application.morning_retracement_research import (
+        MorningRetracementExample,
+        ResearchFeature,
+    )
 
-        snapshot = build_snapshot(
-            ticker="SBER",
-            observed_at=rows[-1].at,
-            previous_close=100.0,
-            observed_candles=rows,
-            analytical_floor_bps=10.0,
-            tick_size=0.01,
-        )
-        assert snapshot is not None
+    rows = _snapshot()
+    snapshot = build_snapshot(
+        ticker="SBER",
+        observed_at=rows[-1].at,
+        previous_close=100.0,
+        observed_candles=rows,
+        analytical_floor_bps=10.0,
+        tick_size=0.01,
+    )
+    assert snapshot is not None
+    with pytest.raises(ValueError, match="feature leakage"):
         MorningRetracementExample(
             episode_id="SBER:2026-07-20",
             row_id="row",

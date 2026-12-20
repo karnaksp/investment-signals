@@ -792,13 +792,14 @@ class SignalLlmEnrichmentUseCase:
                 if len(self._analysis_cache) > 500:
                     del self._analysis_cache[next(iter(self._analysis_cache))]
 
+        except Exception as ex:
+            logger.warning("LLM enrichment failed for %s: %s", ticker, ex)
+            return payload
+        else:
             return {
                 **payload,
                 **res,
             }
-        except Exception as ex:
-            logger.warning("LLM enrichment failed for %s: %s", ticker, ex)
-            return payload
 
     def analyze_asset_positions(
         self, payload: dict[str, Any]

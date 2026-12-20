@@ -165,7 +165,7 @@ def test_official_http_reports_are_cached_only_after_validation(tmp_path):
     assert len(list(tmp_path.glob("*.json"))) == 1
 
 
-@pytest.mark.parametrize("status,body,expected", [
+@pytest.mark.parametrize(("status", "body", "expected"), [
     (404, b"missing", None), (403, b"denied", httpx.HTTPStatusError),
     (200, b"<html>access check</html>", ValueError),
 ])
@@ -213,7 +213,7 @@ def test_daily_bulletin_has_dates_and_quantities_without_fake_quality_or_termina
     assert len(message) < 4096
 
 
-@pytest.mark.parametrize("age_seconds,allowed", [(21600, True), (21601, False), (-5, True), (-6, False)])
+@pytest.mark.parametrize(("age_seconds", "allowed"), [(21600, True), (21601, False), (-5, True), (-6, False)])
 def test_daily_delivery_has_a_bounded_materialization_age(age_seconds, allowed):
     assert daily_report_freshness(trading_day=TODAY, previous_day=PREVIOUS,
                                   generated_at=NOW - timedelta(seconds=age_seconds),
@@ -238,7 +238,7 @@ def test_daily_outbox_accepts_yesterdays_source_but_keeps_tick_freshness_unchang
     assert not adapter.evaluate(bad).allow_external_delivery
 
 
-@pytest.mark.parametrize("current,previous", [
+@pytest.mark.parametrize(("current", "previous"), [
     (date(2026, 10, 23), date(2026, 10, 22)), (date(2026, 11, 1), TODAY), (TODAY, TODAY),
 ])
 def test_stale_future_or_reversed_report_dates_fail_closed(current, previous):

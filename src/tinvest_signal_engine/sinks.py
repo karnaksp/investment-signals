@@ -90,7 +90,6 @@ class PostgresSignalStore:
             try:
                 with self._connection.cursor(row_factory=row_factory) as cur:
                     yield cur
-                return
             except OperationalError as e:
                 if attempt == 0:
                     logger.warning(
@@ -102,6 +101,8 @@ class PostgresSignalStore:
                     self._reconnect()
                     continue
                 raise
+            else:
+                return
 
     def ping(self) -> bool:
         with self._cursor() as cursor:
@@ -1414,7 +1415,6 @@ def create_postgres_signal_store_with_retry(
                 settings.postgres_port,
                 attempt,
             )
-            return store
         except Exception as exc:
             # Не использовать ``except ... as last_error``: в конце suite Python
             # удаляет это имя — тогда ``from last_error`` после цикла даёт
@@ -1429,6 +1429,8 @@ def create_postgres_signal_store_with_retry(
                 exc,
             )
             time.sleep(check_interval)
+        else:
+            return store
 
     raise RuntimeError(
         f"{service_name} could not connect to Postgres within "

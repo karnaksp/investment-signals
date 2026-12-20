@@ -50,7 +50,7 @@ def test_curve_adapter_keeps_price_and_cash_units_separate(tmp_path):
     assert config.contracts[0].chain_id == "usd_rub"
 
 
-@pytest.mark.parametrize("currency,increment,amount", [
+@pytest.mark.parametrize(("currency", "increment", "amount"), [
     ("usd", 1, 1), ("rub", 0, 1), ("rub", 1, 0), ("rub", 1, float("nan")),
 ])
 def test_unknown_monetary_specs_cannot_produce_cash_activity(tmp_path, currency, increment, amount):
@@ -146,7 +146,7 @@ def test_only_strong_experimental_curve_observations_reach_realtime(monkeypatch,
     assert out.payload["delivery_reason"] == "futures_curve_strong_observation"
 
 
-@pytest.mark.parametrize("field,value", [
+@pytest.mark.parametrize(("field", "value"), [
     ("curve_strong", False), ("baseline_points", 119), ("persistence_seconds", 29),
     ("quote_age_seconds", 5.01), ("quote_skew_seconds", 2.01), ("quote_age_seconds", float("nan")),
     ("legs", []), ("evidence_status", "applied"),

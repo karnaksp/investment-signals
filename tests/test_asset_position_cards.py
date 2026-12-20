@@ -54,7 +54,7 @@ def test_source_outage_is_attached_only_to_relevant_assets():
     assert all(r.unavailable_sources == ("CFTC",) for r in reports)
 
 
-@pytest.mark.parametrize("values,words", [
+@pytest.mark.parametrize(("values", "words"), [
     ((90, 40, 100, 40), "Перевес лонгов сократился"),
     ((40, 90, 40, 100), "Перевес шортов сократился"),
     ((40, 110, 40, 100), "Перевес шортов вырос"),
@@ -178,7 +178,7 @@ def test_dns_failover_upload_preserves_multipart_bytes_and_uses_verified_hostnam
         send_position_card(client=interrupted, bot_token="redacted", chat_id="test", message_thread_id=None, payload=_payload())
 
 
-@pytest.mark.parametrize("period,days,allowed", [("daily", 7, True), ("daily", 8, False),
+@pytest.mark.parametrize(("period", "days", "allowed"), [("daily", 7, True), ("daily", 8, False),
                                                 ("weekly", 14, True), ("weekly", 15, False)])
 def test_asset_delivery_source_age_depends_on_explicit_period(period, days, allowed):
     day = NOW.date() - timedelta(days=days)

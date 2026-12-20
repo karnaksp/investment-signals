@@ -889,9 +889,10 @@ def valid_partition(path: Path) -> bool:
         return False
     try:
         read_table(path)
-        return True
     except Exception:
         return False
+    else:
+        return True
 
 
 def _return_bps(start: float, end: float) -> float:

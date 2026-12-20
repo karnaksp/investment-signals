@@ -816,9 +816,10 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
                             resp.status_code,
                         )
                         break
-                    return resp
                 except httpx.RequestError as ex:
                     logger.warning("Gemini POST failed for %s: %s", model, type(ex).__name__)
                     break
+                else:
+                    return resp
         self._retry_after = time.monotonic() + 30
         return None

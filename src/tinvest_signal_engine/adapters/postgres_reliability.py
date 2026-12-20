@@ -1056,10 +1056,11 @@ def _connect_with_retry(settings: RuntimeSettings, *, service_name: str) -> Any:
             )
             with connection.cursor() as cursor:
                 cursor.execute("SELECT 1")
-            return connection
         except Exception as error:
             last_error = error
             time.sleep(settings.postgres_startup_check_interval_seconds)
+        else:
+            return connection
     raise RuntimeError(
         f"{service_name} could not connect to Postgres within "
         f"{settings.postgres_startup_timeout_seconds}s"

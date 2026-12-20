@@ -41,7 +41,7 @@ def _mk_cluster(
 
 
 @pytest.mark.parametrize(
-    "title,blocked_ticker",
+    ("title", "blocked_ticker"),
     [
         ("Греф: российская экономика адаптировалась к высокой ключевой ставке", "SBER"),
         ("Глава Сбера спрогнозировал рост ВВП в 2027 году на уровне 1,5%", "SBER"),
@@ -62,7 +62,7 @@ def test_bluechip_ceo_macro_speeches_do_not_falsely_tag_stocks(
 
 
 @pytest.mark.parametrize(
-    "title,expected_ticker",
+    ("title", "expected_ticker"),
     [
         ("Греф пообещал рекордные дивиденды акционерам по итогам года", "SBER"),
         ("Сбер увеличил чистую прибыль по РСБУ на 12%", "SBER"),

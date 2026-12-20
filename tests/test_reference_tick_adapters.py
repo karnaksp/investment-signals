@@ -173,7 +173,7 @@ def test_clickhouse_store_deduplicates_batch_input_before_idempotent_insert(
 
 @pytest.mark.parametrize(
     ("failure", "reason_code"),
-    (
+    [
         (
             HTTPError(
                 "http://clickhouse:8123",
@@ -185,7 +185,7 @@ def test_clickhouse_store_deduplicates_batch_input_before_idempotent_insert(
             "http_500",
         ),
         (ConnectionResetError("reset"), "connection_unavailable"),
-    ),
+    ],
 )
 def test_clickhouse_store_classifies_transient_failures(
     monkeypatch,

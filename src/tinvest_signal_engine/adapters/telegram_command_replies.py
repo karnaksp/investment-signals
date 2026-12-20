@@ -136,10 +136,11 @@ def sync_bot_commands(
                 "setMyCommands",
                 {"commands": cmd_list, "scope": {"type": "chat", "chat_id": parsed_chat_id}},
             )
-        return default_ok and chat_ok
     except Exception as exc:
         logger.warning("setMyCommands failed: %s", type(exc).__name__)
         return False
+    else:
+        return default_ok and chat_ok
 
 
 def answer_callback_query(
@@ -161,10 +162,11 @@ def answer_callback_query(
             f"https://api.telegram.org/bot{token}/answerCallbackQuery",
             json=payload,
         )
-        return resp.status_code == 200
     except Exception as exc:
         logger.debug("answerCallbackQuery failed: %s", type(exc).__name__)
         return False
+    else:
+        return resp.status_code == 200
 
 
 def edit_message_text(
@@ -197,9 +199,10 @@ def edit_message_text(
         if resp.status_code == 400 and "message is not modified" in (resp.text or "").lower():
             return True
         logger.warning("editMessageText returned HTTP %s", resp.status_code)
-        return False
     except Exception as exc:
         logger.warning("editMessageText failed: %s", type(exc).__name__)
+        return False
+    else:
         return False
 
 

@@ -119,10 +119,10 @@ def test_h17v2_compares_jump_to_continuous_same_scale_without_direction() -> Non
 
 @pytest.mark.parametrize(
     ("builder", "history"),
-    (
+    [
         ("semivariance", _semivariance_history),
         ("jump", _jump_history),
-    ),
+    ],
 )
 def test_v2_risk_features_reject_future_or_falsified_history_boundaries(
     builder: str,
@@ -140,37 +140,22 @@ def test_v2_risk_features_reject_future_or_falsified_history_boundaries(
         "policy": ProspectiveScientificPolicy(),
     }
 
+    fn = (
+        downside_semivariance_contrast_v2_feature
+        if builder == "semivariance"
+        else volatility_jump_contrast_v2_feature
+    )
+    var_key = "downside_variance" if builder == "semivariance" else "jump_variance"
+    other_key = "upside_variance" if builder == "semivariance" else "continuous_variance"
+
     with pytest.raises(ValueError, match="must precede the observation"):
-        if builder == "semivariance":
-            downside_semivariance_contrast_v2_feature(
-                downside_variance=6.0,
-                upside_variance=4.0,
-                prior_same_phase=future,
-                **common,
-            )
-        else:
-            volatility_jump_contrast_v2_feature(
-                jump_variance=6.0,
-                continuous_variance=4.0,
-                prior_same_phase=future,
-                **common,
-            )
+        fn(prior_same_phase=future, **{var_key: 6.0, other_key: 4.0, **common})
 
     with pytest.raises(ValueError, match="boundary does not match"):
-        if builder == "semivariance":
-            downside_semivariance_contrast_v2_feature(
-                downside_variance=6.0,
-                upside_variance=4.0,
-                prior_same_phase=points,
-                **(common | {"history_observed_until": points[-2].target_at}),
-            )
-        else:
-            volatility_jump_contrast_v2_feature(
-                jump_variance=6.0,
-                continuous_variance=4.0,
-                prior_same_phase=points,
-                **(common | {"history_observed_until": points[-2].target_at}),
-            )
+        fn(
+            prior_same_phase=points,
+            **{var_key: 6.0, other_key: 4.0, **common, "history_observed_until": points[-2].target_at},
+        )
 
 
 def replace_last_target(points, target_at):

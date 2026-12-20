@@ -8,6 +8,8 @@ import json
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import pytest
+
 from tinvest_signal_engine.adapters.file_scientific_combination_evidence import (
     FileScientificCombinationEvidenceArtifacts,
 )
@@ -290,7 +292,7 @@ def test_completed_combination_artifact_exposes_bounded_derived_aggregates(
     stored = json.loads(results_path.read_text(encoding="utf-8"))
     stored[0]["unexpected"] = "schema drift"
     results_path.write_text(json.dumps(stored), encoding="utf-8")
-    try:
+    with pytest.raises(ValueError, match="hash verification"):
         BuildDerivedScientificCombinationEvidence(
             FileDerivedScientificCombinationEvidenceReader()
         ).execute(
@@ -298,10 +300,6 @@ def test_completed_combination_artifact_exposes_bounded_derived_aggregates(
             expected_artifact_fingerprint=completion.artifact.artifact_fingerprint,
             generated_at=datetime(2026, 7, 24, 10, 0, tzinfo=ZoneInfo("UTC")),
         )
-    except ValueError as exc:
-        assert "hash verification" in str(exc)
-    else:
-        raise AssertionError("tampered combination artifact must be rejected")
 
 
 def test_partition_source_loads_one_trading_day_and_preserves_no_future_guard(
@@ -355,12 +353,8 @@ def test_staged_source_detects_corrupted_partition(tmp_path: Path) -> None:
     partition = next((tmp_path / "source").glob("*/partitions/*.json*"))
     partition.write_text("{}\n", encoding="utf-8")
 
-    try:
+    with pytest.raises(ValueError, match="failed verification"):
         source.describe()
-    except ValueError as exc:
-        assert "failed verification" in str(exc)
-    else:  # pragma: no cover - fail loudly without importing pytest here
-        raise AssertionError("corrupted source partition was accepted")
 
 
 def _read_partition(path: Path) -> object:

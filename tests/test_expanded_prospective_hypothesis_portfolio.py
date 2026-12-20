@@ -464,7 +464,7 @@ def test_partitioned_replay_matches_monolithic_without_loading_full_dataset(
 
 @pytest.mark.parametrize(
     "hypothesis",
-    (
+    [
         ProspectiveHypothesis.JUMP_LOW_ACTIVITY_REVERSAL_V2,
         ProspectiveHypothesis.JUMP_HIGH_ACTIVITY_CONTINUATION_V2,
         ProspectiveHypothesis.JUMP_LOW_ACTIVITY_REVERSAL_V3,
@@ -475,7 +475,7 @@ def test_partitioned_replay_matches_monolithic_without_loading_full_dataset(
         ProspectiveHypothesis.DOWNSIDE_SEMIVARIANCE_CONTRAST_V2,
         ProspectiveHypothesis.VOLATILITY_JUMP_PERSISTENCE,
         ProspectiveHypothesis.VOLATILITY_JUMP_CONTRAST_V2,
-    ),
+    ],
 )
 def test_dense_instrument_local_replay_spools_with_exact_evidence_equivalence(
     hypothesis: ProspectiveHypothesis,

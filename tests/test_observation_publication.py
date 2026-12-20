@@ -157,12 +157,9 @@ def test_clickhouse_transport_error_is_classified(monkeypatch) -> None:
         password="secret",
     )
 
-    try:
+    with pytest.raises(ObservationPublicationFailure) as exc_info:
         sink.persist(_observation())
-    except ObservationPublicationFailure as error:
-        assert error.reason_code == "clickhouse_unavailable"
-    else:
-        raise AssertionError("transport failure must be classified")
+    assert exc_info.value.reason_code == "clickhouse_unavailable"
 
 
 def test_clickhouse_sink_batches_rows_and_retries_ambiguous_timeouts(

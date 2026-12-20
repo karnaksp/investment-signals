@@ -268,7 +268,7 @@ def test_c2_requires_explicit_not_matched_activity_and_jump_risk() -> None:
 
 @pytest.mark.parametrize(
     ("h1_decision", "h2_decision", "expected_decision", "reason", "direction"),
-    (
+    [
         (
             ProspectiveDecision.MATCHED,
             ProspectiveDecision.NOT_MATCHED,
@@ -297,7 +297,7 @@ def test_c2_requires_explicit_not_matched_activity_and_jump_risk() -> None:
             CombinationReason.CONFLICTING_REGIMES,
             0,
         ),
-    ),
+    ],
 )
 def test_c3_selects_one_mutually_exclusive_morning_regime_or_abstains(
     h1_decision: ProspectiveDecision,

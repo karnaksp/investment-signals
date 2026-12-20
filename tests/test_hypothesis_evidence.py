@@ -491,12 +491,12 @@ def test_insufficient_data_is_retained_as_blocked_bundle() -> None:
 
 @pytest.mark.parametrize(
     ("total", "available", "eligible", "matched"),
-    (
+    [
         (100, 80, 20, 10),
         (10, 10, 10, 10),
         (10, 0, 0, 0),
         (0, 0, 0, 0),
-    ),
+    ],
 )
 def test_evidence_v2_funnel_ratios_preserve_count_identities(
     total: int,

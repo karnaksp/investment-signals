@@ -10,6 +10,7 @@ import time
 from types import SimpleNamespace
 from typing import Any, Callable, Mapping
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tinvest_signal_engine.services.hypothesis_replay_api import (
@@ -729,12 +730,9 @@ def test_cli_host_defaults_to_loopback_and_allows_explicit_internal_bind(
 
 
 def test_cli_rejects_non_internal_host(tmp_path: Path) -> None:
-    try:
+    with pytest.raises(SystemExit) as exc_info:
         replay_api.main([
             "--host", "192.0.2.1",
             "--cache-dir", str(tmp_path / "cache"),
         ])
-    except SystemExit as exc:
-        assert exc.code == 2
-    else:
-        raise AssertionError("unsupported bind host must be rejected")
+    assert exc_info.value.code == 2

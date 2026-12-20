@@ -2445,9 +2445,10 @@ def create_app() -> FastAPI:
         try:
             text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
             data = _json.loads(text)
-            return {"status": "ok", **data}
         except Exception:
             return {"status": "error", "detectors": []}
+        else:
+            return {"status": "ok", **data}
 
     @fastapi_app.get("/admin/api/pulse", dependencies=[Depends(require_admin)])
     def admin_pulse() -> dict[str, Any]:

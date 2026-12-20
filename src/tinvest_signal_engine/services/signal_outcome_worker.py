@@ -233,10 +233,11 @@ def _connect_postgres(settings: RuntimeSettings) -> Any:
             )
             with connection.cursor() as cursor:
                 cursor.execute("SELECT 1")
-            return connection
         except Exception as error:
             last_error = error
             time.sleep(settings.postgres_startup_check_interval_seconds)
+        else:
+            return connection
     raise RuntimeError(
         "signal outcome worker could not connect to Postgres within "
         f"{settings.postgres_startup_timeout_seconds}s"
