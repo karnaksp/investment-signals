@@ -15,9 +15,6 @@ from tinvest_signal_engine.application.hypothesis_evidence import (
     EvidenceGatePolicy,
     EvidenceRequest,
 )
-from tinvest_signal_engine.application.prospective_portfolio_extensions import (
-    R2ExtensionReport,
-)
 from tinvest_signal_engine.domain.hypothesis_evidence import (
     DatasetPartition,
     EvidenceBundle,
@@ -30,6 +27,12 @@ from tinvest_signal_engine.domain.prospective_portfolio_extensions import (
     R2Feature,
     R2Outcome,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.application.prospective_portfolio_extensions import (
+        R2ExtensionReport,
+    )
 
 R2_EVIDENCE_POLICY = EvidenceGatePolicy(
     minimum_trading_days=20,

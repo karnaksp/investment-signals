@@ -12,9 +12,6 @@ from statistics import median
 from collections.abc import Iterable, Sequence
 from zoneinfo import ZoneInfo
 
-from tinvest_signal_engine.domain.historical_hypothesis_replay import (
-    HistoricalCandle,
-)
 from tinvest_signal_engine.domain.morning_retracement import (
     MorningSnapshot,
     RetracementDirection,
@@ -22,6 +19,12 @@ from tinvest_signal_engine.domain.morning_retracement import (
     build_snapshot,
     observe_retracements,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.historical_hypothesis_replay import (
+        HistoricalCandle,
+    )
 
 
 MOSCOW = ZoneInfo("Europe/Moscow")

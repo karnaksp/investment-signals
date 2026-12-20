@@ -12,9 +12,6 @@ from tinvest_signal_engine.application.morning_retracement_research import (
     causal_previous_session_feature_values,
     estimate_tick_size,
 )
-from tinvest_signal_engine.domain.historical_hypothesis_replay import (
-    HistoricalCandle,
-)
 from tinvest_signal_engine.domain.morning_retracement import build_snapshot
 from tinvest_signal_engine.domain.morning_retracement_signal import (
     MorningRetracementLiveAssessment,
@@ -23,6 +20,12 @@ from tinvest_signal_engine.domain.morning_retracement_signal import (
     MorningRetracementRuntimeSettings,
     build_recommendation,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.historical_hypothesis_replay import (
+        HistoricalCandle,
+    )
 
 
 MOSCOW = ZoneInfo("Europe/Moscow")

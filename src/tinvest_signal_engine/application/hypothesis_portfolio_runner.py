@@ -13,13 +13,15 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 from hashlib import sha256
 import json
-from typing import Protocol
+from typing import Protocol, TYPE_CHECKING
 from collections.abc import Sequence
 
-from tinvest_signal_engine.domain.scientific_hypotheses import (
-    ReplicationEvidence,
-    ScientificHypothesis,
-)
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.scientific_hypotheses import (
+        ReplicationEvidence,
+        ScientificHypothesis,
+    )
 
 
 class EvidenceGateTier(StrEnum):

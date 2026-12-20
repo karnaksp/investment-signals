@@ -4,13 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Protocol
+from typing import Protocol, TYPE_CHECKING
 from collections.abc import Sequence
 from zoneinfo import ZoneInfo
 
-from tinvest_signal_engine.application.morning_retracement_signals import (
-    MorningRetracementMarketSeries,
-)
 from tinvest_signal_engine.domain.morning_retracement import (
     TradeExitReason,
     TradePolicy,
@@ -21,6 +18,11 @@ from tinvest_signal_engine.domain.morning_retracement_signal import (
     MorningRetracementRuntimePolicy,
     MorningRetracementTrackedOutcome,
 )
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.application.morning_retracement_signals import (
+        MorningRetracementMarketSeries,
+    )
 
 
 MOSCOW = ZoneInfo("Europe/Moscow")

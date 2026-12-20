@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 from enum import StrEnum
 from hashlib import sha256
 import json
-from typing import Protocol
+from typing import Protocol, TYPE_CHECKING
 from collections.abc import Iterable, Mapping
 from zoneinfo import ZoneInfo
 
@@ -24,9 +24,6 @@ from tinvest_signal_engine.application.hypothesis_evidence import (
     EvidenceDiagnosticsInput,
     EvidenceGatePolicy,
     EvidenceRequest,
-)
-from tinvest_signal_engine.application.prospective_scientific_models import (
-    ProspectiveScientificReport,
 )
 from tinvest_signal_engine.application.scientific_hypothesis_combinations import (
     ComposeScientificCombinationBatch,
@@ -57,6 +54,11 @@ from tinvest_signal_engine.domain.scientific_hypothesis_combinations import (
 from tinvest_signal_engine.domain.trading_phases import (
     MOEX_EQUITY_PHASE_SCHEDULE_V1,
 )
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.application.prospective_scientific_models import (
+        ProspectiveScientificReport,
+    )
 
 
 COMBINATION_ABSTAIN_POLICY_VERSION = "scientific-combination-abstain-v1"

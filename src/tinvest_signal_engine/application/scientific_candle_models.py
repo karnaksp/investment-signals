@@ -10,16 +10,12 @@ from itertools import pairwise
 import json
 from math import log
 from statistics import fmean, median
-from typing import Protocol
+from typing import Protocol, TYPE_CHECKING
 from collections.abc import Sequence
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.application.historical_hypothesis_replay import (
     DEFAULT_LIQUID_UNIVERSE,
-)
-from tinvest_signal_engine.domain.historical_hypothesis_replay import (
-    CandleCacheDescriptor,
-    HistoricalCandle,
 )
 from tinvest_signal_engine.domain.hypothesis_evidence import (
     ChronologicalSplit,
@@ -45,6 +41,12 @@ from tinvest_signal_engine.domain.trading_phases import (
     MOEX_EQUITY_PHASE_SCHEDULE_V1,
     TradingPhase,
 )
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.historical_hypothesis_replay import (
+        CandleCacheDescriptor,
+        HistoricalCandle,
+    )
 
 
 MOSCOW = ZoneInfo("Europe/Moscow")

@@ -5,14 +5,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from tinvest_signal_engine.domain.prospective_scientific_models import (
-    ProspectiveFeature,
-)
 from tinvest_signal_engine.domain.scientific_hypothesis_combinations import (
     ScientificCombinationId,
     ScientificCombinationObservation,
     compose_preregistered_combination,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.prospective_scientific_models import (
+        ProspectiveFeature,
+    )
 
 
 @dataclass(frozen=True, slots=True)

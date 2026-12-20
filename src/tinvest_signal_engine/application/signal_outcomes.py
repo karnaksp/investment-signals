@@ -6,16 +6,18 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Literal, Protocol
+from typing import Literal, Protocol, TYPE_CHECKING
 from collections.abc import Sequence
 
-from tinvest_signal_engine.domain.reference_ticks import ReferenceTick
 from tinvest_signal_engine.domain.signal_outcomes import (
     DirectionalOutcomePolicy,
     DirectionalSignalOutcome,
     evaluate_directional_outcome,
     reference_price,
 )
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.reference_ticks import ReferenceTick
 
 
 @dataclass(frozen=True)

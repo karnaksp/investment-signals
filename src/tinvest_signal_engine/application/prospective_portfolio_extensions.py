@@ -16,7 +16,7 @@ from itertools import pairwise
 import json
 from math import log
 from statistics import fmean, pstdev
-from typing import Protocol
+from typing import Protocol, TYPE_CHECKING
 from collections.abc import Iterable, Mapping, Sequence
 from zoneinfo import ZoneInfo
 
@@ -24,10 +24,6 @@ from tinvest_signal_engine.application.prospective_scientific_models import (
     ProspectiveScientificReport,
     ProspectiveScientificRequest,
     build_prospective_scientific_research,
-)
-from tinvest_signal_engine.domain.historical_hypothesis_replay import (
-    CandleCacheDescriptor,
-    HistoricalCandle,
 )
 from tinvest_signal_engine.domain.prospective_portfolio_extensions import (
     R2Decision,
@@ -39,6 +35,12 @@ from tinvest_signal_engine.domain.prospective_portfolio_extensions import (
     R2Reason,
     feature_identity,
 )
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.historical_hypothesis_replay import (
+        CandleCacheDescriptor,
+        HistoricalCandle,
+    )
 
 
 MOSCOW = ZoneInfo("Europe/Moscow")

@@ -5,15 +5,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from time import monotonic
-from typing import Protocol
+from typing import Protocol, TYPE_CHECKING
 from collections.abc import Sequence
 
-from tinvest_signal_engine.application.observability import ReliabilityMetrics
-from tinvest_signal_engine.domain.detector_observations import DetectorObservation
-from tinvest_signal_engine.domain.reliable_processing import (
-    PreparedSignal,
-    SignalRecord,
-)
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.reliable_processing import (
+        PreparedSignal,
+        SignalRecord,
+    )
+    from tinvest_signal_engine.domain.detector_observations import DetectorObservation
+    from tinvest_signal_engine.application.observability import ReliabilityMetrics
 
 
 @dataclass(frozen=True)

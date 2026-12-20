@@ -20,9 +20,6 @@ from tinvest_signal_engine.application.hypothesis_evidence import (
     EvidenceGatePolicy,
     EvidenceRequest,
 )
-from tinvest_signal_engine.application.scientific_candle_models import (
-    ScientificCandleResearchReport,
-)
 from tinvest_signal_engine.domain.hypothesis_evidence import (
     DatasetPartition,
     EvidenceBundle,
@@ -37,6 +34,12 @@ from tinvest_signal_engine.domain.scientific_candle_models import (
 from tinvest_signal_engine.domain.trading_phases import (
     MOEX_EQUITY_PHASE_SCHEDULE_V1,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.application.scientific_candle_models import (
+        ScientificCandleResearchReport,
+    )
 
 
 _VERSIONS = {

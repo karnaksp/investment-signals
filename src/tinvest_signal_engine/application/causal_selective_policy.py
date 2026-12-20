@@ -8,9 +8,6 @@ from hashlib import sha256
 import json
 from collections.abc import Iterable, Sequence
 
-from tinvest_signal_engine.application.scientific_combination_evidence import (
-    CombinationOutcomeRecord,
-)
 from tinvest_signal_engine.domain.causal_selective_policy import (
     CausalSelectiveContext,
     CausalSelectiveDecision,
@@ -40,6 +37,12 @@ from tinvest_signal_engine.domain.scientific_hypothesis_combinations import (
     ScientificCombinationId,
     ScientificCombinationObservation,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.application.scientific_combination_evidence import (
+        CombinationOutcomeRecord,
+    )
 
 
 @dataclass(frozen=True, slots=True)
