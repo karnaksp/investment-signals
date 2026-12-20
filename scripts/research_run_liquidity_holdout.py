@@ -26,13 +26,12 @@ def _run_json_command(command: Sequence[str]) -> dict[str, Any]:
         capture_output=True,
     )
     if completed.returncode != 0:
-        raise RuntimeError(
-            "Command failed with exit code {code}: {command}\n{stderr}".format(
-                code=completed.returncode,
-                command=" ".join(command),
-                stderr=completed.stderr[-2_000:],
-            )
+        message = "Command failed with exit code {code}: {command}\n{stderr}".format(
+            code=completed.returncode,
+            command=" ".join(command),
+            stderr=completed.stderr[-2_000:],
         )
+        raise RuntimeError(message)
     lines = [line for line in completed.stdout.splitlines() if line.strip()]
     if not lines:
         return {}

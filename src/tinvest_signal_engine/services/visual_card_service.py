@@ -958,7 +958,7 @@ def build_sector_bars_card() -> tuple[bytes, str, dict[str, object] | None] | No
 def _assemble_ticker_snapshot_data(ticker: str):
     """Assemble TickerSnapshotData from Redis/Postgres for /snap HTML & PNG renderers."""
     from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
-    from tinvest_signal_engine.domain.chart_models import SECTOR_MAP
+    from tinvest_signal_engine.domain.chart_models import resolve_ticker_industry_ru
     from tinvest_signal_engine.domain.ticker_snapshot import (
         TickerSnapshotData,
         format_snap_usage_html,
@@ -992,7 +992,7 @@ def _assemble_ticker_snapshot_data(ticker: str):
     profile = RedisTraderProfileStore(rc).load()
     alerts = RedisPriceAlertStore(rc).load()
     cls = matched.split("_")[1] if "_" in matched else ""
-    sector = "Фьючерсы" if cls == "SPBFUT" else SECTOR_MAP.get(resolved, "IT и ритейл")
+    sector = resolve_ticker_industry_ru(resolved, cls)
 
     pos = next(
         (
@@ -1395,7 +1395,7 @@ def _evaluate_pretrade_checklist(
         return None, None, f"Не найдена актуальная цена для <code>{html.escape(resolved)}</code>.", 0.0
 
     cls = matched.split("_")[1] if "_" in matched else ""
-    sector = "Фьючерсы" if cls == "SPBFUT" else SECTOR_MAP.get(resolved, "IT и ритейл")
+    sector = "Фьючерсы" if cls == "SPBFUT" else SECTOR_MAP.get(resolved, "Энергетика и пром.")
     profile = RedisTraderProfileStore(rc).load()
     warn = detect_anti_tilt_warning(RedisTradeJournalStore(rc).load())
     from tinvest_signal_engine.domain.news_intelligence import cluster_matches_ticker

@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-
-import pytest
+from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.services.market_pulse import ClickHouseMoexStatsAdapter
 import tinvest_signal_engine.services.visual_card_service as vcs
+
+if TYPE_CHECKING:
+    import pytest
 
 
 def _make_adapter() -> ClickHouseMoexStatsAdapter:

@@ -6,10 +6,12 @@ import json
 import logging
 import re
 import time
-from typing import Any, Sequence
+from typing import TYPE_CHECKING, Any, Sequence
 
-import httpx
 from tinvest_signal_engine.adapters.llm_http import create_llm_http_client
+
+if TYPE_CHECKING:
+    import httpx
 
 from tinvest_signal_engine.application.trader_copilot import TraderLlmPort
 from tinvest_signal_engine.domain.trader_copilot import (

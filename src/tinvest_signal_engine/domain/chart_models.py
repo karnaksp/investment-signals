@@ -61,6 +61,38 @@ SECTOR_MAP: dict[str, str] = {
 }
 
 
+_TICKER_INDUSTRY_RU: dict[str, str] = {
+    # Девелопмент (was grouped into Энергетика и пром. for 6-bucket heatmap)
+    "SMLT": "Девелопмент", "PIKK": "Девелопмент", "ETLN": "Девелопмент",
+    # Транспорт и логистика
+    "AFLT": "Транспорт", "FLOT": "Транспорт",
+    # Удобрения и химия
+    "PHOR": "Удобрения и химия", "AKRN": "Удобрения и химия",
+    # Электроэнергетика
+    "IRAO": "Электроэнергетика", "HYDR": "Электроэнергетика", "FEES": "Электроэнергетика",
+    # Леспром / авиастроение / АЗС
+    "SGZH": "Лесопромышленность", "UNAC": "Авиастроение", "EUTR": "Топливный ритейл",
+    # Телеком / Ритейл / IT / Медицина (granular vs IT и ритейл heatmap bucket)
+    "MTSS": "Телеком", "RTKM": "Телеком", "RTKMP": "Телеком",
+    "MGNT": "Ритейл", "X5": "Ритейл", "FIVE": "Ритейл", "FIXR": "Ритейл",
+    "MVID": "Ритейл", "BELU": "Потребительский", "OZON": "E-commerce",
+    "YDEX": "IT и технологии", "YNDX": "IT и технологии", "VKCO": "IT и технологии",
+    "POSI": "Кибербезопасность", "ASTR": "IT и технологии", "HEAD": "IT и технологии",
+    "HHRU": "IT и технологии", "DATA": "IT и технологии", "DIAS": "IT и технологии",
+    "WUSH": "Шеринг и мобильность", "MDMG": "Медицина",
+}
+
+
+def resolve_ticker_industry_ru(ticker: str, class_code: str = "") -> str:
+    """Return granular Russian industry label for single-ticker cards (/snap)."""
+    if (class_code or "").upper().strip() == "SPBFUT":
+        return "Фьючерсы"
+    clean = (ticker or "").upper().split("_", maxsplit=1)[0].strip()
+    if clean in _TICKER_INDUSTRY_RU:
+        return _TICKER_INDUSTRY_RU[clean]
+    return SECTOR_MAP.get(clean, "Энергетика и пром.")
+
+
 _SESSION_PHASE_RU: dict[str, str] = {
     "MORNING_THIN_07_10": "Утренняя тонкая сессия",
     "MORNING_THIN": "Утренняя тонкая сессия",

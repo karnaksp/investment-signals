@@ -6,10 +6,12 @@ import logging
 import re
 import time
 import xml.etree.ElementTree as ET
-from typing import Any, Sequence
+from typing import TYPE_CHECKING, Any, Sequence
 
-import httpx
 from tinvest_signal_engine.adapters.llm_http import create_llm_http_client
+
+if TYPE_CHECKING:
+    import httpx
 
 from tinvest_signal_engine.application.signal_llm import NewsProviderPort
 from tinvest_signal_engine.domain.signal_llm import NewsArticle
