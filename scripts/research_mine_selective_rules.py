@@ -453,7 +453,7 @@ def _rule_rows(
     row_atoms_by_index: Sequence[frozenset[str]],
     rule: frozenset[str],
 ) -> list[dict[str, Any]]:
-    return [dict(row) for row, atoms in zip(rows, row_atoms_by_index) if rule.issubset(atoms)]
+    return [dict(row) for row, atoms in zip(rows, row_atoms_by_index, strict=True) if rule.issubset(atoms)]
 
 
 def _support_for_rule(atom_index: Mapping[str, frozenset[int]], rule: frozenset[str]) -> frozenset[int]:

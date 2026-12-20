@@ -753,7 +753,7 @@ def read_table(path: Path) -> list[dict[str, Any]]:
     try:
         rows = con.execute("SELECT * FROM read_parquet(?)", [str(path)]).fetchall()
         columns = [item[0] for item in con.description]
-        return [dict(zip(columns, row)) for row in rows]
+        return [dict(zip(columns, row, strict=True)) for row in rows]
     finally:
         con.close()
 
@@ -783,7 +783,7 @@ def _read_parquet_records(files: Sequence[Path]) -> list[dict[str, Any]]:
     try:
         rows = con.execute("SELECT * FROM read_parquet(?)", [[str(file) for file in files]]).fetchall()
         columns = [item[0] for item in con.description]
-        return [dict(zip(columns, row)) for row in rows]
+        return [dict(zip(columns, row, strict=True)) for row in rows]
     finally:
         con.close()
 
@@ -1712,7 +1712,7 @@ def _native_signal_features(
     directions = [int(float(item.get("direction") or 0)) for item in active]
     total_weight = sum(probabilities)
     score = (
-        sum(direction * probability for direction, probability in zip(directions, probabilities))
+        sum(direction * probability for direction, probability in zip(directions, probabilities, strict=True))
         / total_weight
         if total_weight > 0
         else 0.0

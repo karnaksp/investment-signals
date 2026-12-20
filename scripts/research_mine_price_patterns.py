@@ -61,7 +61,7 @@ def scored_validation_rows(dataset_rows: Sequence[Mapping[str, Any]]) -> tuple[l
     model.fit(x_train, train_y)
     probabilities = [float(item) for item in model.predict_proba(x_valid)[:, 1]]
     rows: list[dict[str, Any]] = []
-    for row, y_true, probability in zip(_target_rows(validation_rows), valid_y, probabilities):
+    for row, y_true, probability in zip(_target_rows(validation_rows), valid_y, probabilities, strict=True):
         enriched = dict(row)
         enriched["_target"] = int(y_true)
         enriched["_predicted_probability"] = probability
@@ -116,7 +116,7 @@ def score_rows(
         return []
     probabilities = [float(item) for item in model.predict_proba(vectorizer.transform(features))[:, 1]]
     result: list[dict[str, Any]] = []
-    for row, y_true, probability in zip(target_rows, labels, probabilities):
+    for row, y_true, probability in zip(target_rows, labels, probabilities, strict=True):
         enriched = dict(row)
         enriched["_target"] = int(y_true)
         enriched["_predicted_probability"] = probability
@@ -186,7 +186,7 @@ def mine_pattern_candidates(
         for key, rows in groups.items():
             if len(rows) < min_n:
                 continue
-            item = metric_row(group_name, " | ".join(f"{column}={value}" for column, value in zip(columns, key)), rows)
+            item = metric_row(group_name, " | ".join(f"{column}={value}" for column, value in zip(columns, key, strict=True)), rows)
             item["top_fraction"] = top_fraction
             item["naive_positive_rate"] = naive_positive_rate
             item["positive_rate_lift"] = (
@@ -213,7 +213,7 @@ def mine_pattern_candidates(
 
 
 def _rule_text(columns: Sequence[str], key: Sequence[str]) -> str:
-    return " | ".join(f"{column}={value}" for column, value in zip(columns, key))
+    return " | ".join(f"{column}={value}" for column, value in zip(columns, key, strict=True))
 
 
 def _matching_rows(

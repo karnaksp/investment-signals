@@ -687,7 +687,7 @@ def _model_explanation(diagnostics: Mapping[str, Any]) -> str:
             float(item) for item in diagnostics[outcome]["coefficients"]
         ]
         strongest = sorted(
-            zip(names, coefficients),
+            zip(names, coefficients, strict=True),
             key=lambda item: abs(item[1]),
             reverse=True,
         )[:10]
@@ -1007,6 +1007,7 @@ def _model_diagnostics(models: FittedOutcomeModels) -> dict[str, Any]:
             for name, value in zip(
                 names,
                 models.target_model.feature_importances_,
+                strict=True,
             )
         }
         result["non_loss_feature_importance"] = {
@@ -1014,6 +1015,7 @@ def _model_diagnostics(models: FittedOutcomeModels) -> dict[str, Any]:
             for name, value in zip(
                 names,
                 models.non_loss_model.feature_importances_,
+                strict=True,
             )
         }
     return result
@@ -1033,7 +1035,7 @@ def _threshold_frontier(
 
     result: list[dict[str, Any]] = []
     ordered = sorted(
-        zip(rows, target_probabilities, non_loss_probabilities),
+        zip(rows, target_probabilities, non_loss_probabilities, strict=True),
         key=lambda value: (
             value[0][0].snapshot.observed_at,
             value[0][0].snapshot.ticker,
@@ -1078,7 +1080,7 @@ def _threshold_frontier(
                 allowed_tickers is None
                 or item.snapshot.ticker in allowed_tickers
             )
-            for item, features in zip(items, morning_features)
+            for item, features in zip(items, morning_features, strict=True)
         ],
         dtype=bool,
     )
@@ -1230,6 +1232,7 @@ def _scored_rows(
         rows,
         target_probabilities,
         non_loss_probabilities,
+        strict=True,
     ):
         features = item.feature_values("morning")
         result.append(

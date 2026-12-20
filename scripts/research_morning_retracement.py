@@ -630,7 +630,7 @@ def _fit_candidates(
                 names = list(vectorizer.get_feature_names_out())
                 coefficients = list(model.coef_[0])
                 strongest = sorted(
-                    zip(names, coefficients),
+                    zip(names, coefficients, strict=True),
                     key=lambda pair: abs(pair[1]),
                     reverse=True,
                 )[:12]
@@ -801,7 +801,7 @@ def _select_first_episode_signal(
     selected: dict[str, tuple[MorningRetracementExample, float]] = {}
     minimum_excursion = 4.0 * round_trip_cost_bps
     for item, probability in sorted(
-        zip(examples, probabilities),
+        zip(examples, probabilities, strict=True),
         key=lambda pair: (
             pair[0].snapshot.observed_at,
             pair[0].snapshot.ticker,
@@ -940,7 +940,7 @@ def _matched_control_analysis(
     selected_ids = {item.episode_id for item, _ in selected_pairs}
     pool = [
         item
-        for item, probability in zip(examples, probabilities)
+        for item, probability in zip(examples, probabilities, strict=True)
         if item.episode_id not in selected_ids
         and probability < threshold
         and _local_minute(item.snapshot.observed_at) < policy.deadline_local_minute
@@ -1564,7 +1564,7 @@ def _clustered_day_bootstrap_interval(
     if len(examples) != len(values):
         raise ValueError("cluster bootstrap inputs must have equal length")
     grouped: defaultdict[Any, list[float]] = defaultdict(list)
-    for example, value in zip(examples, values):
+    for example, value in zip(examples, values, strict=True):
         grouped[example.trading_day].append(float(value))
     days = sorted(grouped)
     if not days:
@@ -1601,9 +1601,9 @@ def _clustered_day_bootstrap_difference(
         raise ValueError("control cluster inputs must have equal length")
     selected_grouped: defaultdict[Any, list[float]] = defaultdict(list)
     control_grouped: defaultdict[Any, list[float]] = defaultdict(list)
-    for example, value in zip(selected_examples, selected_values):
+    for example, value in zip(selected_examples, selected_values, strict=True):
         selected_grouped[example.trading_day].append(float(value))
-    for example, value in zip(control_examples, control_values):
+    for example, value in zip(control_examples, control_values, strict=True):
         control_grouped[example.trading_day].append(float(value))
     selected_days = sorted(selected_grouped)
     control_days = sorted(control_grouped)

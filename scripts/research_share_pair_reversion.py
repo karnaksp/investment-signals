@@ -190,7 +190,7 @@ def _fit_probabilities(
 def evaluate(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     train, validation = chronological_split(rows)
     probabilities = _fit_probabilities(train, validation)
-    scored = [dict(row) | {"probability": probability} for row, probability in zip(validation, probabilities)]
+    scored = [dict(row) | {"probability": probability} for row, probability in zip(validation, probabilities, strict=True)]
     candidates: list[dict[str, Any]] = []
     for threshold in (0.50, 0.60, 0.70, 0.80, 0.90, 0.95):
         selected = [row for row in scored if row["probability"] >= threshold]

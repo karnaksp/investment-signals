@@ -171,7 +171,7 @@ def chronological_day_split(
 
 
 def _rule_text(columns: Sequence[str], key: Sequence[str]) -> str:
-    return " | ".join(f"{column}={value}" for column, value in zip(columns, key))
+    return " | ".join(f"{column}={value}" for column, value in zip(columns, key, strict=True))
 
 
 def _rule_matches(row: Mapping[str, Any], columns: Sequence[str], key: Sequence[str]) -> bool:

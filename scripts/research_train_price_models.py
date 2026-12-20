@@ -184,11 +184,11 @@ def _classification_metrics(y_true: Sequence[int], probabilities: Sequence[float
     if not y_true:
         return {"status": "no_validation_rows"}
     predictions = [1 if score >= 0.5 else 0 for score in probabilities]
-    tp = sum(1 for y, p in zip(y_true, predictions) if y == 1 and p == 1)
-    tn = sum(1 for y, p in zip(y_true, predictions) if y == 0 and p == 0)
-    fp = sum(1 for y, p in zip(y_true, predictions) if y == 0 and p == 1)
-    fn = sum(1 for y, p in zip(y_true, predictions) if y == 1 and p == 0)
-    brier = statistics.fmean((y - score) ** 2 for y, score in zip(y_true, probabilities))
+    tp = sum(1 for y, p in zip(y_true, predictions, strict=True) if y == 1 and p == 1)
+    tn = sum(1 for y, p in zip(y_true, predictions, strict=True) if y == 0 and p == 0)
+    fp = sum(1 for y, p in zip(y_true, predictions, strict=True) if y == 0 and p == 1)
+    fn = sum(1 for y, p in zip(y_true, predictions, strict=True) if y == 1 and p == 0)
+    brier = statistics.fmean((y - score) ** 2 for y, score in zip(y_true, probabilities, strict=True))
     return {
         "accuracy": (tp + tn) / len(y_true),
         "precision": tp / (tp + fp) if tp + fp else None,
@@ -239,7 +239,7 @@ def _calibration_bins(
     *,
     bins: int = CALIBRATION_BINS,
 ) -> list[dict[str, Any]]:
-    pairs = sorted((float(probability), int(label)) for probability, label in zip(probabilities, labels))
+    pairs = sorted((float(probability), int(label)) for probability, label in zip(probabilities, labels, strict=True))
     if not pairs:
         return []
     result: list[dict[str, Any]] = []
@@ -424,7 +424,7 @@ def selective_frontier_rows(
                 ),
                 reverse=True,
             )
-            rule = "all" if not keys else " | ".join(f"{key}={value}" for key, value in zip(keys, group_key))
+            rule = "all" if not keys else " | ".join(f"{key}={value}" for key, value in zip(keys, group_key, strict=True))
             emitted_counts: set[int] = set()
             for count in counts:
                 if count > len(sorted_items):
@@ -603,7 +603,7 @@ def confidence_threshold_rows(
         decisions = [_decision_for_threshold(row, float(threshold)) for row in scored_rows]
         selected = [
             (decision, success, probability, result_bps, relation, row)
-            for (decision, success, probability, result_bps, relation), row in zip(decisions, scored_rows)
+            for (decision, success, probability, result_bps, relation), row in zip(decisions, scored_rows, strict=True)
             if decision != "skip"
         ]
         successes = sum(success for _, success, _, _, _, _ in selected)
@@ -1427,7 +1427,7 @@ def high_confidence_slice_rows(
                     and lower >= shadow_min_lower_bound
                     and mean_result > 0
                 )
-                rule = " | ".join(f"{key}={value}" for key, value in zip(keys, group_key))
+                rule = " | ".join(f"{key}={value}" for key, value in zip(keys, group_key, strict=True))
                 candidates.append(
                     {
                         "group_set": group_name,
@@ -1529,6 +1529,7 @@ def run_directional_triage(
         valid_down,
         up_probabilities,
         down_probabilities,
+        strict=True,
     ):
         scored = dict(row)
         scored["row_id"] = row_id
@@ -1604,7 +1605,7 @@ def run_logistic_regression(
                 "importance": float(abs(value)),
                 "signed_value": float(value),
             }
-            for name, value in zip(names, coefficients)
+            for name, value in zip(names, coefficients, strict=True)
         ),
         key=lambda item: item["importance"],
         reverse=True,
@@ -1650,7 +1651,7 @@ def run_lightgbm_classifier(
                 "importance": float(value),
                 "signed_value": float(value),
             }
-            for name, value in zip(names, model.feature_importances_)
+            for name, value in zip(names, model.feature_importances_, strict=True)
         ),
         key=lambda item: item["importance"],
         reverse=True,
@@ -1685,8 +1686,8 @@ def run_lightgbm_regressor(
     )
     model.fit(x_train, train_y)
     predictions = [float(item) for item in model.predict(x_valid)]
-    mae = statistics.fmean(abs(y - p) for y, p in zip(valid_y, predictions))
-    rmse = math.sqrt(statistics.fmean((y - p) ** 2 for y, p in zip(valid_y, predictions)))
+    mae = statistics.fmean(abs(y - p) for y, p in zip(valid_y, predictions, strict=True))
+    rmse = math.sqrt(statistics.fmean((y - p) ** 2 for y, p in zip(valid_y, predictions, strict=True)))
     names = vectorizer.get_feature_names_out()
     importance = sorted(
         (
@@ -1696,7 +1697,7 @@ def run_lightgbm_regressor(
                 "importance": float(value),
                 "signed_value": float(value),
             }
-            for name, value in zip(names, model.feature_importances_)
+            for name, value in zip(names, model.feature_importances_, strict=True)
         ),
         key=lambda item: item["importance"],
         reverse=True,

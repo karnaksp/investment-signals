@@ -335,7 +335,7 @@ def mine_false_positive_guards(
             current_level = [
                 guard
                 for _, guard in sorted(
-                    zip(generated, next_level),
+                    zip(generated, next_level, strict=True),
                     key=lambda item: _guard_sort_key(item[0]),
                     reverse=True,
                 )[:beam_width]
