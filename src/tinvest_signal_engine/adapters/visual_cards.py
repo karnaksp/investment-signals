@@ -6796,7 +6796,7 @@ def render_portfolio_stress_png(
     from PIL import Image, ImageDraw
 
     def _fmt_r(val: float) -> str:
-        return f"{val:,.0f} ₽".replace(",", " ")
+        return "0 ₽" if abs(val) < 0.5 else f"{val:,.0f} ₽".replace(",", " ")
 
     def _fmt_rs(val: float) -> str:
         if abs(val) < 0.5:
@@ -6831,12 +6831,17 @@ def render_portfolio_stress_png(
     f_pct = _load_font(14)
     f_time = _load_font(13)
 
-    draw.text((40, 28), "Стресс-тест портфеля MOEX", font=f_title, fill=_INK)
     pw = draw.textlength(source_lbl, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(239, 246, 255, 255))
     draw.text((px0 + 14, 40), source_lbl, font=f_pill, fill=(29, 78, 216, 255))
+    draw.text(
+        (40, 28),
+        _clamp_text(draw, "Стресс-тест портфеля MOEX", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
     if updated_label:
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
@@ -6853,9 +6858,9 @@ def render_portfolio_stress_png(
     gap = 18
     kw = (w - 80 - gap * 2) // 3
     kpis = (
-        ("Общая экспозиция", _fmt_r(total_exp), "Суммарный объём позиций", _INK),
-        ("Баланс Лонг / Шорт", f"{_fmt_r(long_exp)[:-2]} / {_fmt_r(short_exp)[:-2]}", "Экспозиция в ₽", (29, 78, 216, 255)),
-        ("Главный риск", top_ticker, f"{top_share:.0f}% объёма портфеля", (180, 83, 9, 255)),
+        ("Общая экспозиция", _fmt_r(total_exp), "Суммарный объём позиций", _INK if total_exp > 0 else _MUTED),
+        ("Баланс Лонг / Шорт", f"{_fmt_r(long_exp)[:-2]} / {_fmt_r(short_exp)[:-2]}", "Экспозиция в ₽", (29, 78, 216, 255) if total_exp > 0 else _MUTED),
+        ("Главный риск", top_ticker, f"{top_share:.0f}% объёма портфеля", (180, 83, 9, 255) if top_share > 0 else _MUTED),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
@@ -6870,7 +6875,7 @@ def render_portfolio_stress_png(
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
     d = ImageDraw.Draw(img)
     d.text((72, cy0 + 22), "Влияние шока индекса MOEX на капитал", font=f_sec, fill=_INK)
-    beta_note = "Секторная бета 0.95x–1.30x"
+    beta_note = "Секторная бета 0.95×–1.30×"
     bnw = d.textlength(beta_note, font=f_kpi_sub)
     d.text((1008 - bnw, cy0 + 26), beta_note, font=f_kpi_sub, fill=_SUBTLE)
 
@@ -7123,7 +7128,6 @@ def render_trade_journal_png(
     f_kpi_val = _load_font(25, bold=True)
     f_kpi_sub = _load_font(13)
     f_axis = _load_font(13)
-    f_warn = _load_font(17, bold=True)
 
     t_txt = _fmt_pct_2(total_pct)
     t_bg, t_fg = _sign_pill(total_pct)
@@ -7149,11 +7153,12 @@ def render_trade_journal_png(
     gap = 16
     kw = (w - 80 - gap * 3) // 4
     pf_str = ">99" if pf >= 99 else f"{pf:.2f}"
+    pf_col = (*_GREEN_DARK, 255) if pf >= 1.5 else ((29, 78, 216, 255) if pf >= 1.0 else (*_RED_DARK, 255))
     kpis = (
-        ("Сделок", f"{cnt}", f"Плюс {n_wins} / Минус {n_losses}", _MUTED if cnt == 0 else _INK),
-        ("Точность", f"{win_rate:.0f}%", "Доля прибыльных", _MUTED if cnt == 0 else ((*_GREEN_DARK, 255) if win_rate >= 50 else (180, 83, 9, 255))),
-        ("Профит-фактор", pf_str, "Отношение плюс/минус", _MUTED if cnt == 0 else (29, 78, 216, 255)),
-        ("Средний плюс", _fmt_pct_2(avg_win), f"Минус: {_fmt_pct_2(avg_loss)}", _sign_fg(avg_win)),
+        ("Сделок", f"{cnt}", "Закрытых сделок нет" if cnt == 0 else f"Плюс {n_wins} / Минус {n_losses}", _MUTED if cnt == 0 else _INK),
+        ("Точность", "—" if cnt == 0 else f"{win_rate:.0f}%", "Доля прибыльных", _MUTED if cnt == 0 else ((*_GREEN_DARK, 255) if win_rate >= 50 else (180, 83, 9, 255))),
+        ("Профит-фактор", "—" if cnt == 0 else pf_str, "Отношение плюс/минус", _MUTED if cnt == 0 else pf_col),
+        ("Средний плюс", "—" if cnt == 0 else _fmt_pct_2(avg_win), "Ожидание сделок" if cnt == 0 else f"Минус: {_fmt_pct_2(avg_loss)}", _MUTED if cnt == 0 else _sign_fg(avg_win)),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
@@ -7231,7 +7236,7 @@ def render_trade_journal_png(
     _draw_shadow_card(img, (40, by0, 1040, by1), radius=24)
     d = ImageDraw.Draw(img)
     if best is None and worst is None:
-        empty_msg = f"Закрытых сделок за {days} дн. пока нет — закрывайте позиции через /pos close"
+        empty_msg = _clamp_text(d, f"Закрытых сделок за {days} дн. пока нет — закрывайте позиции через /pos close", f_sub, 940.0)
         emw = d.textlength(empty_msg, font=f_sub)
         d.text(((w - emw) / 2, by0 + 46), empty_msg, font=f_sub, fill=_MUTED)
     else:
@@ -7259,7 +7264,8 @@ def render_trade_journal_png(
         od.rounded_rectangle([40, wy0, 50, wy1], radius=6, fill=(239, 68, 68, 255))
         img.alpha_composite(ov)
         d = ImageDraw.Draw(img)
-        d.text((74, wy0 + 29), _clamp_text(d, warn_clean, f_warn, 940), font=f_warn, fill=(*_RED_DARK, 255))
+        fw_t = _fit_font(d, warn_clean, 940.0, bold=True, start_size=17, min_size=13)
+        d.text((74, wy0 + 29 + max(0, (17 - fw_t.size) // 2)), _clamp_text(d, warn_clean, fw_t, 940.0), font=fw_t, fill=(*_RED_DARK, 255))
 
     return _to_png_bytes(img)
 
@@ -7312,7 +7318,6 @@ def render_paper_portfolio_png(
     f_val = _load_font(17, bold=True)
     f_time = _load_font(13)
 
-    draw.text((40, 28), _clamp_text(draw, f"Paper Trading · {user_name}", f_title, 740), font=f_title, fill=_INK)
     r_txt = _fmt_pct_2(ret_pct)
     r_bg, r_fg = _sign_pill(ret_pct)
     pw = draw.textlength(r_txt, font=f_pill)
@@ -7320,6 +7325,12 @@ def render_paper_portfolio_png(
     px0 = px1 - int(pw) - 30
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=r_bg)
     draw.text((px0 + 15, 39), r_txt, font=f_pill, fill=r_fg)
+    draw.text(
+        (40, 28),
+        _clamp_text(draw, f"Paper Trading · {user_name}", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
     if updated_label:
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
@@ -7332,7 +7343,14 @@ def render_paper_portfolio_png(
     )
 
     def _fmt_r(val: float) -> str:
-        return f"{val:,.0f} ₽".replace(",", " ")
+        return "0 ₽" if abs(val) < 0.5 else f"{val:,.0f} ₽".replace(",", " ")
+
+    def _fmt_px(val: float) -> str:
+        if abs(val) >= 1000:
+            return f"{val:,.1f}".replace(",", " ")
+        if abs(val) >= 10:
+            return f"{val:.2f}"
+        return f"{val:.4f}"
 
     def _fmt_rs(val: float) -> str:
         if abs(val) < 0.5:
@@ -7361,14 +7379,18 @@ def render_paper_portfolio_png(
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
     d = ImageDraw.Draw(img)
     d.text((72, cy0 + 20), "Открытые виртуальные позиции", font=f_sec, fill=_INK)
-    cnt_lbl = f"{len(positions)} шт."
+    cnt_lbl = (
+        f"Показано {len(shown_pos)} из {len(positions)}"
+        if len(positions) > len(shown_pos)
+        else f"{len(positions)} {_ru_plural(len(positions), 'позиция', 'позиции', 'позиций')}"
+    )
     cw = d.textlength(cnt_lbl, font=f_kpi_sub)
     d.text((1008 - cw, cy0 + 24), cnt_lbl, font=f_kpi_sub, fill=_SUBTLE)
 
     if not shown_pos:
-        empty_msg = "Открытых позиций нет — /paper long SBER 100000 или кнопка под сигналом"
+        empty_msg = _clamp_text(d, "Открытых позиций нет — /paper long SBER 100000 или кнопка под сигналом", f_sub, 920.0)
         mw = d.textlength(empty_msg, font=f_sub)
-        d.text(((w - mw) / 2, cy0 + (cy1 - cy0) // 2 + 6), _clamp_text(d, empty_msg, f_sub, 920), font=f_sub, fill=_MUTED)
+        d.text(((w - mw) / 2, cy0 + (cy1 - cy0) // 2 + 6), empty_msg, font=f_sub, fill=_MUTED)
     else:
         for i, p in enumerate(shown_pos):
             ry = cy0 + 58 + i * row_h
@@ -7392,9 +7414,6 @@ def render_paper_portfolio_png(
             d.text((172 + tw + 12, ry_mid - 17), f"Объём {_fmt_r(notional)}", font=f_meta, fill=_SUBTLE)
 
             last = _lookup_price(tkr, moex_prices)
-            route = f"Вход {epx:g} → {last:g}" if last else f"Вход {epx:g}"
-            d.text((172, ry_mid + 6), route, font=f_meta, fill=(71, 85, 105, 255))
-
             pnl = float(p.unrealized_pnl_rub(last)) if last else 0.0  # type: ignore[attr-defined]
             pnl_pct = (pnl / notional * 100.0) if (last and notional > 0) else 0.0
             p_bg, p_fg = _sign_pill(pnl, eps=0.5)
@@ -7402,7 +7421,11 @@ def render_paper_portfolio_png(
             ptw = d.textlength(ptxt, font=f_val)
             bx1 = 1012
             bx0 = bx1 - max(120, int(ptw) + 28)
-            d.rounded_rectangle([bx0, ry_mid - 20, bx1, ry_mid + 6], radius=9, fill=p_bg if last else (241, 245, 249, 255))
+
+            route = f"Вход {_fmt_px(epx)} → {_fmt_px(last)}" if last else f"Вход {_fmt_px(epx)}"
+            d.text((172, ry_mid + 6), _clamp_text(d, route, f_meta, max(120.0, bx0 - 172 - 14)), font=f_meta, fill=(71, 85, 105, 255))
+
+            d.rounded_rectangle([bx0, ry_mid - 20, bx1, ry_mid + 6], radius=9, fill=p_bg if last else _PILL_BG)
             d.text((bx0 + (bx1 - bx0 - ptw) / 2, ry_mid - 16), ptxt, font=f_val, fill=p_fg if last else _MUTED)
             if last:
                 pct_txt = _fmt_pct_2(pnl_pct)
