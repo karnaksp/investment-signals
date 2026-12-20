@@ -1739,7 +1739,7 @@ def render_spread_chart_png(data) -> bytes:
     kpis = (
         (f"Коэфф. {data.ticker_a} / {data.ticker_b}", r_disp, f"среднее {m_disp} (±1σ зона)", _INK),
         ("Z-Score", f"{_fmt_num_2(data.z_score)}σ", "отклонение в сигмах", z_col),
-        ("Отклонение от ср.", _fmt_pct_2(data.dev_from_mean_pct), kpi_verdict, _sign_fg(data.dev_from_mean_pct)),
+        ("Отклонение от среднего", _fmt_pct_2(data.dev_from_mean_pct), kpi_verdict, _sign_fg(data.dev_from_mean_pct)),
     )
     max_text_w = kw - 44
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -6380,6 +6380,13 @@ def render_dividend_card_png(
     return _to_png_bytes(img)
 
 
+def _margin_carry_bar_frac(val: float, max_val: float) -> float:
+    """Compute perceptually readable sqrt-scaled bar fraction for 1d..365d carry horizons."""
+    if val <= 0.0 or max_val <= 0.0:
+        return 0.0
+    return min(1.0, math.sqrt(val / max_val))
+
+
 def render_margin_carry_png(
     res: object,
     *,
@@ -6426,7 +6433,7 @@ def render_margin_carry_png(
     elif lev >= 3:
         b_bg, b_fg = (255, 251, 235, 255), (180, 83, 9, 255)
     else:
-        b_bg, b_fg = (239, 246, 255, 255), (29, 78, 216, 255)
+        b_bg, b_fg = (219, 234, 254, 255), (29, 78, 216, 255)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
@@ -6502,7 +6509,7 @@ def render_margin_carry_png(
             d.line([(76, ry_top), (1004, ry_top)], fill=(241, 245, 249, 255), width=1)
         d.text((76, ry_mid - 10), rl, font=f_lbl, fill=_INK)
         d.rounded_rectangle([track_x0, ry_mid - 10, track_x1, ry_mid + 10], radius=7, fill=(241, 245, 249, 255))
-        fw = max(10, int((rv / max_c) * (track_x1 - track_x0))) if rv > 0 else 0
+        fw = max(10, int(_margin_carry_bar_frac(rv, max_c) * (track_x1 - track_x0))) if rv > 0 else 0
         if fw > 0:
             d.rounded_rectangle([track_x0, ry_mid - 10, track_x0 + fw, ry_mid + 10], radius=7, fill=rc_col)
         vt = _fmt_r(rv)
