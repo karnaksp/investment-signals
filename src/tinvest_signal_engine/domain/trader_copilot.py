@@ -199,7 +199,7 @@ def format_trader_response_html(
     market_context: MarketContextSnapshot | None = None,
     query_text: str | None = None,
 ) -> str:
-    """Formats professional trader response into clean classical HTML without emojis or robotic banners."""
+    """Format professional trader response into clean classical HTML without emojis or robotic banners."""
     lines: list[str] = []
 
     # Live price details if market context exists

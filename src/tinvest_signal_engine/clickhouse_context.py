@@ -114,7 +114,7 @@ def fetch_instrument_insights(
     username: str | None = None,
     password: str | None = None,
 ) -> dict[str, Any]:
-    """Current per-instrument market microstructure card from raw ClickHouse data.
+    """Build current per-instrument market microstructure card from raw ClickHouse data.
 
     All values are derived from locally stored market-data events. Participant
     classes and real long/short positions are intentionally marked unavailable:

@@ -192,7 +192,7 @@ TICKER_PATTERNS: tuple[tuple[str, str], ...] = (
 
 
 def resolve_base_ticker(ticker: str) -> str:
-    """Resolves futures contract code (e.g. GZZ6, SRZ6) to underlying asset (e.g. GAZP, SBER)."""
+    """Resolve futures contract code (e.g. GZZ6, SRZ6) to underlying asset (e.g. GAZP, SBER)."""
     fut_match = re.match(r"^([A-Za-z]{2})[FGHJKMNQUVXZ]\d{1,2}$", ticker)
     if fut_match:
         prefix = fut_match.group(1).upper()
@@ -201,7 +201,7 @@ def resolve_base_ticker(ticker: str) -> str:
 
 
 def extract_ticker_from_text(text: str) -> str | None:
-    """Extracts known instrument ticker or futures code from text, ignoring random uppercase words."""
+    """Extract known instrument ticker or futures code from text, ignoring random uppercase words."""
     if not text:
         return None
 

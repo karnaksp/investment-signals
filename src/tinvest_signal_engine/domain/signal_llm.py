@@ -224,7 +224,7 @@ EQUITIES_MAP: dict[str, tuple[str, str]] = {
 
 
 def resolve_instrument_info(ticker: str, class_code: str = "") -> tuple[str, str]:
-    """Returns (human_readable_name, asset_class) for a ticker."""
+    """Return (human_readable_name, asset_class) for a ticker."""
     raw_t = (ticker or "").upper().strip()
     if not raw_t:
         return "Неизвестный инструмент", "актив"

@@ -6,15 +6,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from tinvest_signal_engine.domain.indicators import FIVE_MINUTE_PATTERN_SIGNAL_TYPES
 
 DELIVERY_EVENT_FRESH = "delivery_event_fresh"
 DELIVERY_EVENT_AGE_EXCEEDED = "delivery_event_age_exceeded"
 DELIVERY_EVENT_CROSSED_SESSION = "delivery_event_crossed_session"
 DELIVERY_EVENT_TIME_UNAVAILABLE = "delivery_event_time_unavailable"
 DELIVERY_EVENT_TIME_IN_FUTURE = "delivery_event_time_in_future"
-
-
-from tinvest_signal_engine.domain.indicators import FIVE_MINUTE_PATTERN_SIGNAL_TYPES
 
 
 @dataclass(frozen=True, slots=True)

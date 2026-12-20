@@ -76,7 +76,7 @@ class DailyPositionComparison:
 def daily_report_freshness(
     *, trading_day: date, previous_day: date, generated_at: datetime, evaluated_at: datetime,
 ) -> DeliveryFreshnessDecision:
-    """A dated daily bulletin has its own bounded delivery window, not a tick's TTL."""
+    """Evaluate freshness for a dated daily bulletin using its bounded delivery window."""
     if generated_at.utcoffset() is None or evaluated_at.utcoffset() is None:
         raise ValueError("daily report timestamps must be aware")
     today = evaluated_at.astimezone(ZoneInfo("Asia/Shanghai")).date()

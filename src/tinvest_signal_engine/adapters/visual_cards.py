@@ -637,18 +637,21 @@ def render_market_pulse_png(pulse: MarketPulseCardData) -> bytes:
         _draw_shadow_card(img, (tx, ty, tx + tw, ty + 118), radius=20)
         d = ImageDraw.Draw(img)
         d.text((tx + 22, ty + 20), label, font=f_small, fill=_MUTED)
-        vc = _INK if sign_val is None else _sign_fg(sign_val)
+        vc = _MUTED if sign_val is None else _sign_fg(sign_val)
         d.text((tx + 22, ty + 54), val_txt, font=f_val, fill=vc)
 
     # Clean white discipline / headline card
     fy0 = 490 + extra_y
     _draw_shadow_card(img, (40, fy0, w - 40, h - 30), radius=22)
     draw = ImageDraw.Draw(img)
-    draw.text((66, fy0 + 22), f"Дисциплина:  {pulse.discipline_tip}", font=_load_font(19), fill=_INK)
-    news_line = f"Тон новостей:  +{pulse.news_positive} позитив  /  −{pulse.news_negative} негатив"
+    f_disc = _load_font(19)
+    draw.text((66, fy0 + 22), _clamp_text(draw, f"Дисциплина: {pulse.discipline_tip}", f_disc, w - 132), font=f_disc, fill=_INK)
+    pos_s = f"+{pulse.news_positive}" if pulse.news_positive > 0 else "0"
+    neg_s = f"−{pulse.news_negative}" if pulse.news_negative > 0 else "0"
+    news_line = f"Тон новостей: {pos_s} позитив · {neg_s} негатив"
     draw.text((66, fy0 + 58), news_line, font=f_small, fill=_MUTED)
     if pulse.top_headline:
-        draw.text((66, fy0 + 88), f"«{pulse.top_headline}»", font=f_small, fill=(37, 99, 235, 255))
+        draw.text((66, fy0 + 88), _clamp_text(draw, f"«{pulse.top_headline}»", f_small, w - 132), font=f_small, fill=(37, 99, 235, 255))
 
     return _to_png_bytes(img)
 
