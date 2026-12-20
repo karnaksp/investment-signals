@@ -64,9 +64,11 @@ def compute_moex_fee_breakdown(
 ) -> FeeBreakdown | None:
     if entry_price <= 0 or qty <= 0:
         return None
+    eff_comm = max(0.0, float(commission_pct_per_side))
+    eff_ndfl = max(0.0, float(ndfl_pct))
     s_norm = "short" if (side or "").lower().strip() in {"short", "sell", "s", "шорт", "вниз", "продать"} else "long"
     notional = entry_price * qty
-    rt_rate = (max(0.0, commission_pct_per_side) * 2.0) / 100.0
+    rt_rate = (eff_comm * 2.0) / 100.0
     rt_fee = notional * rt_rate
     breakeven = entry_price * (1.0 + rt_rate) if s_norm == "long" else entry_price * (1.0 - rt_rate)
 
@@ -75,9 +77,9 @@ def compute_moex_fee_breakdown(
         sign = 1.0 if s_norm == "long" else -1.0
         exit_px = entry_price * (1.0 + sign * mv / 100.0)
         gross = (exit_px - entry_price) * qty * sign
-        comm = (notional + exit_px * qty) * (max(0.0, commission_pct_per_side) / 100.0)
+        comm = (notional + exit_px * qty) * (eff_comm / 100.0)
         pre_tax = gross - comm
-        tax = pre_tax * (max(0.0, ndfl_pct) / 100.0) if pre_tax > 0 else 0.0
+        tax = pre_tax * (eff_ndfl / 100.0) if pre_tax > 0 else 0.0
         net = pre_tax - tax
         rows.append(
             FeeScenarioRow(
@@ -97,8 +99,8 @@ def compute_moex_fee_breakdown(
         notional_rub=notional,
         roundtrip_fee_rub=rt_fee,
         breakeven_price=breakeven,
-        commission_pct_per_side=commission_pct_per_side,
-        ndfl_pct=ndfl_pct,
+        commission_pct_per_side=eff_comm,
+        ndfl_pct=eff_ndfl,
         scenarios=tuple(rows),
     )
 

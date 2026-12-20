@@ -5965,7 +5965,6 @@ def render_kelly_card_png(
     f_lbl = _load_font(19, bold=True)
     f_note = _load_font(13)
     f_val = _load_font(21, bold=True)
-    f_verd = _load_font(18, bold=True)
     f_kpi_lbl = _load_font(18)
     f_kpi_val = _load_font(27, bold=True)
     f_kpi_sub = _load_font(15)
@@ -6040,7 +6039,8 @@ def render_kelly_card_png(
     v_dot = (5, 150, 105, 255) if ev >= 0.005 else ((220, 38, 38, 255) if ev <= -0.005 else _MUTED)
     d.ellipse([72, vy0 + 22, 84, vy0 + 34], fill=v_dot)
     d.text((94, vy0 + 18), "Вывод по системе", font=f_sec, fill=_MUTED)
-    d.text((72, vy0 + 50), _clamp_text(d, verdict, f_verd, 932.0), font=f_verd, fill=_INK)
+    fv = _fit_font(d, verdict, 932.0, bold=True, start_size=18, min_size=14)
+    d.text((72, vy0 + 50 + max(0, (18 - fv.size) // 2)), _clamp_text(d, verdict, fv, 932.0), font=fv, fill=_INK)
 
     ky0, ky1 = 616, 730
     gap = 18
@@ -6077,7 +6077,7 @@ def render_position_size_png(
         return f"{val:.4f}"
 
     def _fmt_r(val: float) -> str:
-        return f"{val:,.0f} ₽".replace(",", " ")
+        return "0 ₽" if abs(val) < 0.5 else f"{val:,.0f} ₽".replace(",", " ")
 
     ticker = str(plan.ticker)
     is_long = (str(plan.side) == "long")
@@ -6126,7 +6126,12 @@ def render_position_size_png(
     stop_sign = "-" if is_long else "+"
     draw.text(
         (40, 86),
-        f"Вход {_fmt_p(entry)} · Стоп {_fmt_p(stop)} ({stop_sign}{stop_pct:.2f}%) · Риск {_fmt_r(risk_rub)}",
+        _clamp_text(
+            draw,
+            f"Вход {_fmt_p(entry)} · Стоп {_fmt_p(stop)} ({stop_sign}{stop_pct:.2f}%) · Риск {_fmt_r(risk_rub)}",
+            f_sub,
+            w - 80,
+        ),
         font=f_sub,
         fill=_MUTED,
     )
@@ -6220,7 +6225,7 @@ def render_fee_breakdown_png(
         return f"{val:.4f}"
 
     def _fmt_r(val: float) -> str:
-        return f"{val:,.0f} ₽".replace(",", " ")
+        return "0 ₽" if abs(val) < 0.5 else f"{val:,.0f} ₽".replace(",", " ")
 
     label = str(fb.label)
     is_long = (str(fb.side) == "long")
@@ -6282,7 +6287,7 @@ def render_fee_breakdown_png(
     d.text((1004 - bw_p + 11, cy0 + 24), be_t, font=f_pill, fill=(29, 78, 216, 255))
     d.line([(76, cy0 + 66), (1004, cy0 + 66)], fill=(226, 232, 240, 255), width=2)
 
-    max_net = max([1.0, *(float(r.net_rub) for r in scenarios)])
+    max_abs = max([1.0, *(abs(float(r.net_rub)) for r in scenarios)])
     track_x0, track_x1 = 480, 836
     row_h = 92
     for i, r in enumerate(scenarios[:4]):
@@ -6296,16 +6301,18 @@ def render_fee_breakdown_png(
         mvw = int(d.textlength(mv_s, font=f_mv)) + 18
         d.rounded_rectangle([76, ry_mid - 26, 76 + mvw, ry_mid - 2], radius=8, fill=mv_bg)
         d.text((76 + 9, ry_mid - 22), mv_s, font=f_mv, fill=mv_fg)
-        d.text((76 + mvw + 12, ry_mid - 24), f"Выход {_fmt_p(float(r.exit_price))}", font=f_lbl, fill=_INK)
+        ex_x = 76 + mvw + 12
+        d.text((ex_x, ry_mid - 24), _clamp_text(d, f"Выход {_fmt_p(float(r.exit_price))}", f_lbl, max(80.0, track_x0 - ex_x - 12)), font=f_lbl, fill=_INK)
 
         sub_s = f"Грязн. {_fmt_r(float(r.gross_rub))} · Ком. {_fmt_r(float(r.commission_rub))} · НДФЛ {_fmt_r(float(r.tax_rub))}"
         d.text((76, ry_mid + 8), _clamp_text(d, sub_s, f_note, 388.0), font=f_note, fill=_SUBTLE)
 
         d.rounded_rectangle([track_x0, ry_mid - 11, track_x1, ry_mid + 11], radius=8, fill=(241, 245, 249, 255))
         net_v = float(r.net_rub)
-        if net_v > 0:
-            fw = max(10, int((net_v / max_net) * (track_x1 - track_x0)))
-            d.rounded_rectangle([track_x0, ry_mid - 11, track_x0 + fw, ry_mid + 11], radius=8, fill=(5, 150, 105, 255))
+        if abs(net_v) >= 0.5:
+            fw = max(10, int((abs(net_v) / max_abs) * (track_x1 - track_x0)))
+            bar_col = (5, 150, 105, 255) if net_v > 0 else (239, 68, 68, 255)
+            d.rounded_rectangle([track_x0, ry_mid - 11, track_x0 + fw, ry_mid + 11], radius=8, fill=bar_col)
 
         vt = "0 ₽" if abs(net_v) < 0.5 else (f"+{_fmt_r(net_v)}" if net_v > 0 else _fmt_r(net_v))
         vw = d.textlength(vt, font=f_val)
@@ -6314,9 +6321,10 @@ def render_fee_breakdown_png(
     ky0, ky1 = 616, 730
     gap = 18
     kw = (w - 80 - gap) // 2
+    rt_delta = comm_side * 2 if is_long else -comm_side * 2
     kpis = (
-        ("Комиссия за круг", _fmt_r(rt_fee), f"{comm_side:.2f}% вход + {comm_side:.2f}% выход", (180, 83, 9, 255)),
-        ("Точка безубытка", _fmt_p(be_px), f"От входа {_fmt_p(entry)} ({_fmt_pct_2(comm_side * 2)})" if is_long else f"От входа {_fmt_p(entry)} (-{comm_side * 2:.2f}%)", (29, 78, 216, 255)),
+        ("Комиссия за круг", _fmt_r(rt_fee), f"{comm_side:.2f}% вход + {comm_side:.2f}% выход", (180, 83, 9, 255) if rt_fee >= 0.5 else _MUTED),
+        ("Точка безубытка", _fmt_p(be_px), f"От входа {_fmt_p(entry)} ({_fmt_pct_2(rt_delta)})", (29, 78, 216, 255)),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
@@ -6345,7 +6353,7 @@ def render_trade_pnl_png(
         return f"{val:.4f}"
 
     def _fmt_r(val: float) -> str:
-        return f"{val:,.0f} ₽".replace(",", " ")
+        return "0 ₽" if abs(val) < 0.5 else f"{val:,.0f} ₽".replace(",", " ")
 
     is_long = (str(res.side) == "long")
     e_px = float(res.entry_price)
