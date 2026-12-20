@@ -805,12 +805,13 @@ def render_compare_chart_png(data) -> bytes:
     col_b = (37, 99, 235)  # royal blue
 
     # Session pill on right first so left title never collides
-    phase_ru = format_session_phase_ru(data.session_label)
+    phase_ru = _clamp_text(draw, format_session_phase_ru(data.session_label), f_pill, 340)
     pw = draw.textlength(phase_ru, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    draw.rounded_rectangle([px0, 40, px1, 76], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 46), phase_ru, font=f_pill, fill=(51, 65, 85, 255))
+    sp_bg, sp_fg = _session_phase_pill(phase_ru)
+    draw.rounded_rectangle([px0, 40, px1, 76], radius=14, fill=sp_bg)
+    draw.text((px0 + 14, 46), phase_ru, font=f_pill, fill=sp_fg)
 
     title = f"{data.ticker_a} vs {data.ticker_b}"
     draw.text((40, 34), _clamp_text(draw, title, f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
@@ -974,12 +975,13 @@ def render_correlation_matrix_png(data) -> bytes:
     f_kpi_sub = _load_font(17)
 
     draw.text((40, 32), "Корреляция MOEX", font=f_title, fill=_INK)
-    phase_ru = format_session_phase_ru(data.session_label)
+    phase_ru = _clamp_text(draw, format_session_phase_ru(data.session_label), f_pill, 340)
     pw = draw.textlength(phase_ru, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=(51, 65, 85, 255))
+    sp_bg, sp_fg = _session_phase_pill(phase_ru)
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=sp_bg)
+    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=sp_fg)
 
     sub_parts = ["По доходностям 30-мин интервалов"]
     if data.period_label:
@@ -1090,12 +1092,13 @@ def render_sector_bars_png(data) -> bytes:
     f_kpi_sub = _load_font(17)
 
     draw.text((40, 32), "Секторы MOEX", font=f_title, fill=_INK)
-    phase_ru = format_session_phase_ru(data.session_label)
+    phase_ru = _clamp_text(draw, format_session_phase_ru(data.session_label), f_pill, 340)
     pw = draw.textlength(phase_ru, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=(51, 65, 85, 255))
+    sp_bg, sp_fg = _session_phase_pill(phase_ru)
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=sp_bg)
+    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=sp_fg)
 
     sub_parts = [f"Среднее изменение ({data.total_instruments} инстр.)"]
     if data.updated_label:
@@ -1209,12 +1212,13 @@ def render_movers_chart_png(data) -> bytes:
     f_note = _load_font(20)
 
     draw.text((40, 32), "Лидеры рынка MOEX", font=f_title, fill=_INK)
-    phase_ru = format_session_phase_ru(data.session_label)
+    phase_ru = _clamp_text(draw, format_session_phase_ru(data.session_label), f_pill, 340)
     pw = draw.textlength(phase_ru, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=(51, 65, 85, 255))
+    sp_bg, sp_fg = _session_phase_pill(phase_ru)
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=sp_bg)
+    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=sp_fg)
 
     sub_parts = [f"▲ {data.advancing} / ▼ {data.declining} из {data.total_instruments} инстр."]
     if data.updated_label:
@@ -1301,12 +1305,13 @@ def render_parity_chart_png(data) -> bytes:
     col_global = (37, 99, 235)  # royal blue
 
     draw.text((40, 32), "Паритет Global vs MOEX", font=f_title, fill=_INK)
-    phase_ru = format_session_phase_ru(data.session_label)
+    phase_ru = _clamp_text(draw, format_session_phase_ru(data.session_label), f_pill, 340)
     pw = draw.textlength(phase_ru, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=(51, 65, 85, 255))
+    sp_bg, sp_fg = _session_phase_pill(phase_ru)
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=sp_bg)
+    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=sp_fg)
 
     sub_parts = ["Сырьё и металлы: сравнение дневного хода"]
     if data.updated_label:
@@ -1447,12 +1452,13 @@ def render_calendar_card_png(data) -> bytes:
     f_note = _load_font(19)
 
     draw.text((40, 32), "Календарь MOEX и макро РФ", font=f_title, fill=_INK)
-    phase_ru = format_session_phase_ru(data.session_label)
+    phase_ru = _clamp_text(draw, format_session_phase_ru(data.session_label), f_pill, 340)
     pw = draw.textlength(phase_ru, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=(51, 65, 85, 255))
+    sp_bg, sp_fg = _session_phase_pill(phase_ru)
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=sp_bg)
+    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=sp_fg)
 
     sub_parts = ["Ближайшие 14 дней"]
     if data.updated_label:
@@ -1660,12 +1666,13 @@ def render_top_spreads_png(data) -> bytes:
     f_note = _load_font(19)
 
     draw.text((40, 32), "Спреды пар MOEX", font=f_title, fill=_INK)
-    phase_ru = format_session_phase_ru(data.session_label)
+    phase_ru = _clamp_text(draw, format_session_phase_ru(data.session_label), f_pill, 340)
     pw = draw.textlength(phase_ru, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=(51, 65, 85, 255))
+    sp_bg, sp_fg = _session_phase_pill(phase_ru)
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=sp_bg)
+    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=sp_fg)
 
     sub_parts = ["3-дневный Z-Score (норма: от -1σ до +1σ)"]
     if data.updated_label:
@@ -1756,12 +1763,13 @@ def render_hourly_stats_png(data) -> bytes:
     f_kpi_sub = _load_font(17)
 
     draw.text((40, 32), "Лучшие часы MOEX", font=f_title, fill=_INK)
-    phase_ru = format_session_phase_ru(data.session_label)
+    phase_ru = _clamp_text(draw, format_session_phase_ru(data.session_label), f_pill, 340)
     pw = draw.textlength(phase_ru, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=(51, 65, 85, 255))
+    sp_bg, sp_fg = _session_phase_pill(phase_ru)
+    draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=sp_bg)
+    draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=sp_fg)
 
     sub_parts = [f"Доля сигналов в плюс по часам МСК ({data.days} дн. · {data.total_signals} сигн.)"]
     if data.updated_label:
