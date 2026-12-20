@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta, timezone, UTC
 from typing import Any
@@ -81,6 +82,9 @@ def _pick_front_future_change(
     return candidates[0][2]
 
 
+_SAFE_CH_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
 class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
     """Computes IMOEX, FX, breadth, and average spread directly from ClickHouse."""
 
@@ -93,6 +97,8 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         password: str = "",
         timeout_seconds: float = 5.0,
     ) -> None:
+        if not _SAFE_CH_IDENT_RE.fullmatch(database):
+            raise ValueError(f"Invalid ClickHouse database identifier: {database!r}")
         self._base_url = base_url.rstrip("/")
         self._database = database
         self._username = username

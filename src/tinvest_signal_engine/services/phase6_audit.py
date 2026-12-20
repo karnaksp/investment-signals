@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, UTC
 import json
 import logging
 import os
+import re
 from statistics import median
 from typing import Any
 
@@ -38,6 +39,21 @@ from tinvest_signal_engine.services.market_pulse import build_redis_client
 logger = logging.getLogger(__name__)
 
 
+_SAFE_CH_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _safe_ch_db(name: str) -> str:
+    """Validate ClickHouse database identifier before SQL interpolation."""
+    if not _SAFE_CH_IDENT_RE.fullmatch(name):
+        raise ValueError(f"Invalid ClickHouse database identifier: {name!r}")
+    return name
+
+
+def _safe_instrument_literal(inst: str) -> str:
+    """Strip unsafe characters from an instrument_id SQL literal."""
+    return re.sub(r"[^A-Za-z0-9._-]", "", str(inst or ""))
+
+
 def _clickhouse_config() -> tuple[str, str, str, str]:
     ch_url = (os.getenv("CLICKHOUSE_HTTP_URL") or "http://clickhouse:8123").strip()
     ch_db = (os.getenv("CLICKHOUSE_DATABASE") or os.getenv("CLICKHOUSE_DB") or "signal_engine").strip()
@@ -67,6 +83,7 @@ def _ch_query(sql: str) -> list[dict[str, Any]]:
 def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
     """Evaluate shadow Russian-market patterns on live market_reference_ticks 5m bars."""
     _, ch_db, _, _ = _clickhouse_config()
+    ch_db = _safe_ch_db(ch_db)
     since = (datetime.now(tz=UTC) - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
     sql = f"""
     SELECT
@@ -316,6 +333,10 @@ def refresh_pattern_confidence_stats(*, days: int = 14) -> dict[str, dict[str, f
             direction = 1 if d_raw in {"up", "long", "buy", "вверх"} else (-1 if d_raw in {"down", "short", "sell", "вниз"} else 0)
         if direction == 0:
             continue
+        safe_inst = _safe_instrument_literal(inst)
+        if not safe_inst:
+            continue
+        ch_db = _safe_ch_db(ch_db)
         t0 = at.strftime("%Y-%m-%d %H:%M:%S")
         t1 = (at + timedelta(seconds=14400)).strftime("%Y-%m-%d %H:%M:%S")
         try:
@@ -327,7 +348,7 @@ def refresh_pattern_confidence_stats(*, days: int = 14) -> dict[str, dict[str, f
                        (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
                        if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px
                 FROM {ch_db}.market_reference_ticks
-                WHERE instrument_id = '{inst}'
+                WHERE instrument_id = '{safe_inst}'
                   AND event_at >= toDateTime('{t0}')
                   AND event_at <= toDateTime('{t1}')
                 ORDER BY event_at
