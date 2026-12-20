@@ -523,31 +523,31 @@ def test_internal_runner_stages_full_combination_sources_and_wires_bounded_evide
             rows = []
             for combination_id in replay_api.ScientificCombinationId:
                 definition = preregistered_combination_definition(combination_id)
-                for horizon in definition.horizons_seconds:
-                    rows.append(
-                        CombinationHorizonArtifactSnapshot(
-                            combination_id=combination_id,
-                            combination_version=definition.version,
-                            horizon_seconds=horizon,
-                            dataset_fingerprint="sha256:" + "b" * 64,
-                            decision="blocked_by_data",
-                            reason_codes=("minimum_eligible_events_not_met",),
-                            total_observations=10,
-                            abstained_observations=2,
-                            eligible_events=8,
-                            matched_events=0,
-                            matched_controls=0,
-                            trading_days=2,
-                            cost_model_version="cost-v4",
-                            mean_lift_bps=None,
-                            lift_interval=None,
-                            adjusted_q_value=None,
-                            positive_stability_blocks=0,
-                            total_stability_blocks=0,
-                            maximum_instrument_share=None,
-                            diagnostics=None,
-                        )
+                rows.extend(
+                    CombinationHorizonArtifactSnapshot(
+                        combination_id=combination_id,
+                        combination_version=definition.version,
+                        horizon_seconds=horizon,
+                        dataset_fingerprint="sha256:" + "b" * 64,
+                        decision="blocked_by_data",
+                        reason_codes=("minimum_eligible_events_not_met",),
+                        total_observations=10,
+                        abstained_observations=2,
+                        eligible_events=8,
+                        matched_events=0,
+                        matched_controls=0,
+                        trading_days=2,
+                        cost_model_version="cost-v4",
+                        mean_lift_bps=None,
+                        lift_interval=None,
+                        adjusted_q_value=None,
+                        positive_stability_blocks=0,
+                        total_stability_blocks=0,
+                        maximum_instrument_share=None,
+                        diagnostics=None,
                     )
+                    for horizon in definition.horizons_seconds
+                )
             return CombinationEvidenceArtifactSnapshot(
                 artifact_fingerprint=expected_artifact_fingerprint,
                 dataset_fingerprint="sha256:" + "b" * 64,

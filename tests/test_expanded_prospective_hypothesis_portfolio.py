@@ -178,15 +178,15 @@ def test_same_phase_replay_is_deterministic_and_future_labels_do_not_change_feat
     candles: list[HistoricalCandle] = []
     for day_index, trading_day in enumerate(days):
         start = 100.0 + day_index
-        for minute in range(30):
-            candles.append(
-                _candle(
-                    "SBER",
-                    _at(trading_day, 10, minute),
-                    start,
-                    start + minute * 0.01,
-                )
+        candles.extend(
+            _candle(
+                "SBER",
+                _at(trading_day, 10, minute),
+                start,
+                start + minute * 0.01,
             )
+            for minute in range(30)
+        )
     policy = ProspectiveScientificPolicy(
         phase_recurrence_history_days=2,
         phase_recurrence_horizon_seconds=1800,
@@ -294,26 +294,26 @@ def test_morning_replay_builds_past_only_features_and_separates_regimes() -> Non
         for index, trading_day in enumerate(days):
             price = previous_close * (1.0 + ticker_deviations[index] / 10_000.0)
             volume = 10.0 if index == len(days) - 1 else 100.0
-            for minute in range(7 * 60, 9 * 60 + 50):
-                candles.append(
-                    _candle(
-                        ticker,
-                        _at(trading_day, minute // 60, minute % 60),
-                        price,
-                        price,
-                        volume=volume,
-                    )
+            candles.extend(
+                _candle(
+                    ticker,
+                    _at(trading_day, minute // 60, minute % 60),
+                    price,
+                    price,
+                    volume=volume,
                 )
-            for minute in range(30):
-                candles.append(
-                    _candle(
-                        ticker,
-                        _at(trading_day, 10, minute),
-                        price,
-                        price,
-                        volume=100.0,
-                    )
+                for minute in range(7 * 60, 9 * 60 + 50)
+            )
+            candles.extend(
+                _candle(
+                    ticker,
+                    _at(trading_day, 10, minute),
+                    price,
+                    price,
+                    volume=100.0,
                 )
+                for minute in range(30)
+            )
             previous_close = price
     policy = ProspectiveScientificPolicy(
         morning_history_days=2,
@@ -348,24 +348,24 @@ def test_open_close_basket_uses_opening_data_only_at_preclose_decision() -> None
     for ticker in ("SBER", "GAZP"):
         for day_index, trading_day in enumerate(days):
             opening = 100.0 + day_index
-            for minute in range(30):
-                candles.append(
-                    _candle(
-                        ticker,
-                        _at(trading_day, 10, minute),
-                        opening,
-                        opening + minute * 0.01,
-                    )
+            candles.extend(
+                _candle(
+                    ticker,
+                    _at(trading_day, 10, minute),
+                    opening,
+                    opening + minute * 0.01,
                 )
-            for minute in range(30):
-                candles.append(
-                    _candle(
-                        ticker,
-                        _at(trading_day, 18, 10 + minute),
-                        opening + 1.0,
-                        opening + 1.0 + minute * 0.01,
-                    )
+                for minute in range(30)
+            )
+            candles.extend(
+                _candle(
+                    ticker,
+                    _at(trading_day, 18, 10 + minute),
+                    opening + 1.0,
+                    opening + 1.0 + minute * 0.01,
                 )
+                for minute in range(30)
+            )
     report = build_prospective_scientific_research(
         candles,
         dataset_fingerprint="sha256:" + "e" * 64,

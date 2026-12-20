@@ -464,33 +464,32 @@ def test_false_positive_guard_finds_bad_context_without_product_claim() -> None:
         "research_mine_false_positive_guards",
         "research_mine_false_positive_guards.py",
     )
-    rows: list[dict[str, object]] = []
-    for index in range(6):
-        rows.append(
-            {
-                "frontier_decision": "up",
-                "frontier_success": 1,
-                "frontier_confidence": 0.5,
-                "frontier_result_bps": 12.0,
-                "trading_day": f"2026-07-{index + 1:02d}",
-                "ticker": "SBER",
-                "liquidity_bucket": "normal",
-                "horizon_seconds": 300,
-            }
-        )
-    for index in range(4):
-        rows.append(
-            {
-                "frontier_decision": "up",
-                "frontier_success": 0,
-                "frontier_confidence": 0.5,
-                "frontier_result_bps": -8.0,
-                "trading_day": f"2026-07-{index + 1:02d}",
-                "ticker": "GAZP",
-                "liquidity_bucket": "noisy",
-                "horizon_seconds": 300,
-            }
-        )
+    rows: list[dict[str, object]] = [
+        {
+            "frontier_decision": "up",
+            "frontier_success": 1,
+            "frontier_confidence": 0.5,
+            "frontier_result_bps": 12.0,
+            "trading_day": f"2026-07-{index + 1:02d}",
+            "ticker": "SBER",
+            "liquidity_bucket": "normal",
+            "horizon_seconds": 300,
+        }
+        for index in range(6)
+    ]
+    rows.extend(
+        {
+            "frontier_decision": "up",
+            "frontier_success": 0,
+            "frontier_confidence": 0.5,
+            "frontier_result_bps": -8.0,
+            "trading_day": f"2026-07-{index + 1:02d}",
+            "ticker": "GAZP",
+            "liquidity_bucket": "noisy",
+            "horizon_seconds": 300,
+        }
+        for index in range(4)
+    )
 
     result = guards.mine_false_positive_guards(
         rows,
@@ -512,46 +511,45 @@ def test_false_positive_guard_can_combine_exclusions() -> None:
         "research_mine_false_positive_guards_combo",
         "research_mine_false_positive_guards.py",
     )
-    rows: list[dict[str, object]] = []
-    for index in range(6):
-        rows.append(
-            {
-                "frontier_decision": "up",
-                "frontier_success": 1,
-                "frontier_confidence": 0.5,
-                "frontier_result_bps": 10.0,
-                "trading_day": f"2026-07-{index + 1:02d}",
-                "ticker": "SBER",
-                "liquidity_bucket": "normal",
-                "horizon_seconds": 300,
-            }
-        )
-    for index in range(2):
-        rows.append(
-            {
-                "frontier_decision": "up",
-                "frontier_success": 0,
-                "frontier_confidence": 0.5,
-                "frontier_result_bps": -10.0,
-                "trading_day": f"2026-07-{index + 1:02d}",
-                "ticker": "GAZP",
-                "liquidity_bucket": "noisy",
-                "horizon_seconds": 300,
-            }
-        )
-    for index in range(2):
-        rows.append(
-            {
-                "frontier_decision": "up",
-                "frontier_success": 0,
-                "frontier_confidence": 0.5,
-                "frontier_result_bps": -10.0,
-                "trading_day": f"2026-07-{index + 3:02d}",
-                "ticker": "LKOH",
-                "liquidity_bucket": "normal",
-                "horizon_seconds": 900,
-            }
-        )
+    rows: list[dict[str, object]] = [
+        {
+            "frontier_decision": "up",
+            "frontier_success": 1,
+            "frontier_confidence": 0.5,
+            "frontier_result_bps": 10.0,
+            "trading_day": f"2026-07-{index + 1:02d}",
+            "ticker": "SBER",
+            "liquidity_bucket": "normal",
+            "horizon_seconds": 300,
+        }
+        for index in range(6)
+    ]
+    rows.extend(
+        {
+            "frontier_decision": "up",
+            "frontier_success": 0,
+            "frontier_confidence": 0.5,
+            "frontier_result_bps": -10.0,
+            "trading_day": f"2026-07-{index + 1:02d}",
+            "ticker": "GAZP",
+            "liquidity_bucket": "noisy",
+            "horizon_seconds": 300,
+        }
+        for index in range(2)
+    )
+    rows.extend(
+        {
+            "frontier_decision": "up",
+            "frontier_success": 0,
+            "frontier_confidence": 0.5,
+            "frontier_result_bps": -10.0,
+            "trading_day": f"2026-07-{index + 3:02d}",
+            "ticker": "LKOH",
+            "liquidity_bucket": "normal",
+            "horizon_seconds": 900,
+        }
+        for index in range(2)
+    )
 
     result = guards.mine_false_positive_guards(
         rows,
@@ -2416,29 +2414,29 @@ def test_research_runner_writes_required_artifacts(tmp_path: Path) -> None:
     rows = []
     for day_index in range(4):
         day = date(2026, 7, 1 + day_index)
-        for index in range(12):
-            rows.append(
-                dict.fromkeys(lib.DATASET_FIELDS, "")
-                | {
-                    "row_id": f"{day}-{index}",
-                    "ticker": "SBER",
-                    "signal_type": "price_jump",
-                    "family": "directional",
-                    "direction": "1",
-                    "source_event_at": f"{day.isoformat()}T07:{index:02d}:00+00:00",
-                    "trading_day": day.isoformat(),
-                    "session_bucket": "0",
-                    "horizon_seconds": "300",
-                    "z_score": str(4 + index % 3),
-                    "volume_z_score": str(2 + index % 4),
-                    "range_z_score": str(2 + index % 5),
-                    "day_volatility_quantile": "0.5",
-                    "forward_available": "True",
-                    "cost_adjusted_directional_bps": str(10 if index % 2 else -5),
-                    "reverse_directional_bps": str(-20 if index % 2 else 2),
-                    "meta_label": "1" if index % 2 else "0",
-                }
-            )
+        rows.extend(
+            dict.fromkeys(lib.DATASET_FIELDS, "")
+            | {
+                "row_id": f"{day}-{index}",
+                "ticker": "SBER",
+                "signal_type": "price_jump",
+                "family": "directional",
+                "direction": "1",
+                "source_event_at": f"{day.isoformat()}T07:{index:02d}:00+00:00",
+                "trading_day": day.isoformat(),
+                "session_bucket": "0",
+                "horizon_seconds": "300",
+                "z_score": str(4 + index % 3),
+                "volume_z_score": str(2 + index % 4),
+                "range_z_score": str(2 + index % 5),
+                "day_volatility_quantile": "0.5",
+                "forward_available": "True",
+                "cost_adjusted_directional_bps": str(10 if index % 2 else -5),
+                "reverse_directional_bps": str(-20 if index % 2 else 2),
+                "meta_label": "1" if index % 2 else "0",
+            }
+            for index in range(12)
+        )
     dataset = tmp_path / "dataset.csv"
     lib.write_table(dataset, rows)
 
@@ -2508,19 +2506,18 @@ def test_wilson_lower_bound_prevents_small_sample_overclaim() -> None:
 
 def test_confidence_band_audit_blocks_small_strong_sample() -> None:
     audit = _load_script("research_confidence_band_audit_small", "research_confidence_band_audit.py")
-    rows = []
-    for index in range(20):
-        rows.append(
-            {
-                "trading_day": f"2026-07-{1 + index % 4:02d}",
-                "max_confidence": "0.93",
-                "frontier_confidence": "0.93",
-                "frontier_decision": "up",
-                "frontier_decision_relation": "direct",
-                "frontier_success": "1" if index < 18 else "0",
-                "frontier_result_bps": "12.0" if index < 18 else "-8.0",
-            }
-        )
+    rows = [
+        {
+            "trading_day": f"2026-07-{1 + index % 4:02d}",
+            "max_confidence": "0.93",
+            "frontier_confidence": "0.93",
+            "frontier_decision": "up",
+            "frontier_decision_relation": "direct",
+            "frontier_success": "1" if index < 18 else "0",
+            "frontier_result_bps": "12.0" if index < 18 else "-8.0",
+        }
+        for index in range(20)
+    ]
 
     report = audit.build_confidence_band_audit(rows)
     strong = next(row for row in report if row["scope"] == "confidence_band" and row["band"] == "strong_signal")
@@ -2534,19 +2531,18 @@ def test_confidence_band_audit_blocks_small_strong_sample() -> None:
 
 def test_confidence_band_audit_allows_large_validated_shadow_candidate() -> None:
     audit = _load_script("research_confidence_band_audit_large", "research_confidence_band_audit.py")
-    rows = []
-    for index in range(320):
-        rows.append(
-            {
-                "trading_day": f"2026-07-{1 + index % 32:02d}",
-                "max_confidence": "0.94",
-                "frontier_confidence": "0.94",
-                "frontier_decision": "down",
-                "frontier_decision_relation": "inverse",
-                "frontier_success": "1" if index < 290 else "0",
-                "frontier_result_bps": "14.0" if index < 290 else "-6.0",
-            }
-        )
+    rows = [
+        {
+            "trading_day": f"2026-07-{1 + index % 32:02d}",
+            "max_confidence": "0.94",
+            "frontier_confidence": "0.94",
+            "frontier_decision": "down",
+            "frontier_decision_relation": "inverse",
+            "frontier_success": "1" if index < 290 else "0",
+            "frontier_result_bps": "14.0" if index < 290 else "-6.0",
+        }
+        for index in range(320)
+    ]
 
     report = audit.build_confidence_band_audit(rows)
     strong_down = next(
@@ -2578,40 +2574,39 @@ def test_probability_calibration_uses_observed_rates() -> None:
 
 
 def test_confidence_threshold_rows_use_three_way_decisions() -> None:
-    rows = []
-    for index in range(10):
-        rows.append(
-            {
-                "trading_day": f"2026-07-{1 + index % 4:02d}",
-                "_forward_return_bps": 30.0,
-                "_up_target": 1,
-                "_down_target": 0,
-                "_up_probability": 0.93,
-                "_down_probability": 0.10,
-            }
-        )
-    for index in range(5):
-        rows.append(
-            {
-                "trading_day": f"2026-07-{1 + index % 4:02d}",
-                "_forward_return_bps": -30.0,
-                "_up_target": 0,
-                "_down_target": 1,
-                "_up_probability": 0.15,
-                "_down_probability": 0.91,
-            }
-        )
-    for index in range(7):
-        rows.append(
-            {
-                "trading_day": f"2026-07-{1 + index % 4:02d}",
-                "_forward_return_bps": 1.0,
-                "_up_target": 0,
-                "_down_target": 0,
-                "_up_probability": 0.40,
-                "_down_probability": 0.35,
-            }
-        )
+    rows = [
+        {
+            "trading_day": f"2026-07-{1 + index % 4:02d}",
+            "_forward_return_bps": 30.0,
+            "_up_target": 1,
+            "_down_target": 0,
+            "_up_probability": 0.93,
+            "_down_probability": 0.10,
+        }
+        for index in range(10)
+    ]
+    rows.extend(
+        {
+            "trading_day": f"2026-07-{1 + index % 4:02d}",
+            "_forward_return_bps": -30.0,
+            "_up_target": 0,
+            "_down_target": 1,
+            "_up_probability": 0.15,
+            "_down_probability": 0.91,
+        }
+        for index in range(5)
+    )
+    rows.extend(
+        {
+            "trading_day": f"2026-07-{1 + index % 4:02d}",
+            "_forward_return_bps": 1.0,
+            "_up_target": 0,
+            "_down_target": 0,
+            "_up_probability": 0.40,
+            "_down_probability": 0.35,
+        }
+        for index in range(7)
+    )
 
     report = trainer.confidence_threshold_rows(rows, thresholds=(0.90,))
 
@@ -2643,18 +2638,17 @@ def test_confidence_threshold_rows_use_three_way_decisions() -> None:
 
 
 def test_confidence_reliability_blocks_uncalibrated_strong_band() -> None:
-    rows = []
-    for index in range(20):
-        rows.append(
-            {
-                "trading_day": f"2026-07-{1 + index % 5:02d}",
-                "_forward_return_bps": 30.0 if index < 8 else -30.0,
-                "_up_target": 1 if index < 8 else 0,
-                "_down_target": 0 if index < 8 else 1,
-                "_up_probability": 0.94,
-                "_down_probability": 0.05,
-            }
-        )
+    rows = [
+        {
+            "trading_day": f"2026-07-{1 + index % 5:02d}",
+            "_forward_return_bps": 30.0 if index < 8 else -30.0,
+            "_up_target": 1 if index < 8 else 0,
+            "_down_target": 0 if index < 8 else 1,
+            "_up_probability": 0.94,
+            "_down_probability": 0.05,
+        }
+        for index in range(20)
+    ]
 
     report = trainer.confidence_reliability_rows(rows)
     strong = next(
@@ -3386,31 +3380,30 @@ def test_directional_state_miner_accepts_inverse_state_only_out_of_sample() -> N
         "research_mine_directional_states",
         "research_mine_directional_states.py",
     )
-    rows = []
-    for index in range(60):
-        rows.append(
-            {
-                "row_id": f"row-{index}",
-                "ticker": f"T{index}",
-                "trading_day": f"2026-07-{1 + index:02d}",
-                "frontier_decision": "down",
-                "frontier_decision_relation": "inverse",
-                "signal_type": "price_volume_range_combo_long",
-                "horizon_seconds": "1800",
-                "session_bucket": "3",
-                "volatility_bucket": "high",
-                "consolidation_bucket": "compressed",
-                "liquidity_bucket": "liquid",
-                "spread_bucket": "tight",
-                "depth_bucket": "deep",
-                "imbalance_bucket": "bid_heavy",
-                "signal_count_bucket": "cluster_2_3",
-                "combo_key_300s": "price_jump+volume_spike",
-                "frontier_confidence": "0.80",
-                "frontier_success": "1",
-                "frontier_result_bps": "25.0",
-            }
-        )
+    rows = [
+        {
+            "row_id": f"row-{index}",
+            "ticker": f"T{index}",
+            "trading_day": f"2026-07-{1 + index:02d}",
+            "frontier_decision": "down",
+            "frontier_decision_relation": "inverse",
+            "signal_type": "price_volume_range_combo_long",
+            "horizon_seconds": "1800",
+            "session_bucket": "3",
+            "volatility_bucket": "high",
+            "consolidation_bucket": "compressed",
+            "liquidity_bucket": "liquid",
+            "spread_bucket": "tight",
+            "depth_bucket": "deep",
+            "imbalance_bucket": "bid_heavy",
+            "signal_count_bucket": "cluster_2_3",
+            "combo_key_300s": "price_jump+volume_spike",
+            "frontier_confidence": "0.80",
+            "frontier_success": "1",
+            "frontier_result_bps": "25.0",
+        }
+        for index in range(60)
+    ]
 
     candidates = miner.mine_directional_state_candidates(
         rows,
@@ -3445,26 +3438,25 @@ def test_directional_state_miner_rejects_discovery_rule_that_fails_later() -> No
         "research_mine_directional_states_fail_later",
         "research_mine_directional_states.py",
     )
-    rows = []
-    for index in range(10):
-        rows.append(
-            {
-                "row_id": f"row-{index}",
-                "ticker": f"T{index}",
-                "trading_day": f"2026-07-{1 + index:02d}",
-                "frontier_decision": "up",
-                "frontier_decision_relation": "direct",
-                "signal_type": "price_jump",
-                "horizon_seconds": "300",
-                "session_bucket": "1",
-                "volatility_bucket": "high",
-                "signal_count_bucket": "single",
-                "combo_key_300s": "price_jump",
-                "frontier_confidence": "0.80",
-                "frontier_success": "1" if index < 5 else "0",
-                "frontier_result_bps": "20.0" if index < 5 else "-20.0",
-            }
-        )
+    rows = [
+        {
+            "row_id": f"row-{index}",
+            "ticker": f"T{index}",
+            "trading_day": f"2026-07-{1 + index:02d}",
+            "frontier_decision": "up",
+            "frontier_decision_relation": "direct",
+            "signal_type": "price_jump",
+            "horizon_seconds": "300",
+            "session_bucket": "1",
+            "volatility_bucket": "high",
+            "signal_count_bucket": "single",
+            "combo_key_300s": "price_jump",
+            "frontier_confidence": "0.80",
+            "frontier_success": "1" if index < 5 else "0",
+            "frontier_result_bps": "20.0" if index < 5 else "-20.0",
+        }
+        for index in range(10)
+    ]
 
     candidates = miner.mine_directional_state_candidates(
         rows,
@@ -3532,17 +3524,17 @@ def test_directional_state_miner_rejects_inverse_state_with_weak_late_block() ->
 def test_temporal_stability_rows_split_thresholds_by_trading_days() -> None:
     rows = []
     for day_index in range(4):
-        for _index in range(3):
-            rows.append(
-                {
-                    "trading_day": f"2026-07-{1 + day_index:02d}",
-                    "_forward_return_bps": 30.0 if day_index < 2 else -30.0,
-                    "_up_target": 1 if day_index < 2 else 0,
-                    "_down_target": 0 if day_index < 2 else 1,
-                    "_up_probability": 0.91,
-                    "_down_probability": 0.10,
-                }
-            )
+        rows.extend(
+            {
+                "trading_day": f"2026-07-{1 + day_index:02d}",
+                "_forward_return_bps": 30.0 if day_index < 2 else -30.0,
+                "_up_target": 1 if day_index < 2 else 0,
+                "_down_target": 0 if day_index < 2 else 1,
+                "_up_probability": 0.91,
+                "_down_probability": 0.10,
+            }
+            for _index in range(3)
+        )
 
     report = trainer.temporal_stability_rows(rows, thresholds=(0.90,), blocks=2)
 
@@ -3560,21 +3552,20 @@ def test_temporal_stability_rows_split_thresholds_by_trading_days() -> None:
 
 
 def test_bayesian_state_candidates_score_matching_validation_rows() -> None:
-    train_rows = []
-    for index in range(6):
-        train_rows.append(
-            {
-                "row_id": f"train-{index}",
-                "signal_type": "price_jump",
-                "horizon_seconds": "300",
-                "session_bucket": "1",
-                "combo_key_300s": "price_jump+volume_spike",
-                "day_volatility_quantile": "0.8",
-                "recent_signal_count_300s": "2",
-                "trading_day": f"2026-07-{1 + index:02d}",
-                "forward_return_bps": "30" if index < 5 else "-30",
-            }
-        )
+    train_rows = [
+        {
+            "row_id": f"train-{index}",
+            "signal_type": "price_jump",
+            "horizon_seconds": "300",
+            "session_bucket": "1",
+            "combo_key_300s": "price_jump+volume_spike",
+            "day_volatility_quantile": "0.8",
+            "recent_signal_count_300s": "2",
+            "trading_day": f"2026-07-{1 + index:02d}",
+            "forward_return_bps": "30" if index < 5 else "-30",
+        }
+        for index in range(6)
+    ]
     validation_rows = [
         {
             "row_id": "valid-1",
@@ -3783,22 +3774,22 @@ def test_pattern_mining_promotes_positive_top_decile_rule() -> None:
                 "_reverse_directional_bps": -18.0,
             }
         )
-    for _index in range(80):
-        rows.append(
-            {
-                "ticker": "SBER",
-                "signal_type": "volume_spike",
-                "horizon_seconds": "60",
-                "session_bucket": "3",
-                "_volatility_bucket": "low",
-                "combo_key_300s": "volume_spike",
-                "trading_day": "2026-07-01",
-                "_target": 0,
-                "_predicted_probability": 0.1,
-                "_cost_adjusted_directional_bps": -10.0,
-                "_reverse_directional_bps": 0.0,
-            }
-        )
+    rows.extend(
+        {
+            "ticker": "SBER",
+            "signal_type": "volume_spike",
+            "horizon_seconds": "60",
+            "session_bucket": "3",
+            "_volatility_bucket": "low",
+            "combo_key_300s": "volume_spike",
+            "trading_day": "2026-07-01",
+            "_target": 0,
+            "_predicted_probability": 0.1,
+            "_cost_adjusted_directional_bps": -10.0,
+            "_reverse_directional_bps": 0.0,
+        }
+        for _index in range(80)
+    )
 
     candidates = patterns.mine_pattern_candidates(
         rows,
@@ -4113,28 +4104,28 @@ def test_selective_rule_miner_accepts_stable_conjunctive_rule() -> None:
                     "frontier_result_bps": "15.0" if success else "-5.0",
                 }
             )
-        for row_index in range(5):
-            rows.append(
-                {
-                    "row_id": f"noise-{day_index}-{row_index}",
-                    "ticker": tickers[row_index % len(tickers)],
-                    "trading_day": day,
-                    "frontier_decision": "down",
-                    "frontier_decision_relation": "inverse",
-                    "signal_type": "volume_spike",
-                    "horizon_seconds": "60",
-                    "session_bucket": "3",
-                    "volatility_bucket": "medium",
-                    "consolidation_bucket": "mixed",
-                    "liquidity_bucket": "medium",
-                    "signal_count_bucket": "cluster_2_3",
-                    "combo_key_300s": "volume_spike",
-                    "frontier_confidence": "0.20",
-                    "max_confidence": "0.20",
-                    "frontier_success": "0",
-                    "frontier_result_bps": "-10.0",
-                }
-            )
+        rows.extend(
+            {
+                "row_id": f"noise-{day_index}-{row_index}",
+                "ticker": tickers[row_index % len(tickers)],
+                "trading_day": day,
+                "frontier_decision": "down",
+                "frontier_decision_relation": "inverse",
+                "signal_type": "volume_spike",
+                "horizon_seconds": "60",
+                "session_bucket": "3",
+                "volatility_bucket": "medium",
+                "consolidation_bucket": "mixed",
+                "liquidity_bucket": "medium",
+                "signal_count_bucket": "cluster_2_3",
+                "combo_key_300s": "volume_spike",
+                "frontier_confidence": "0.20",
+                "max_confidence": "0.20",
+                "frontier_success": "0",
+                "frontier_result_bps": "-10.0",
+            }
+            for row_index in range(5)
+        )
 
     candidates = miner.mine_selective_rules(
         rows,
@@ -4238,28 +4229,28 @@ def test_precision_scout_miner_accepts_deeper_stable_state() -> None:
                     "frontier_result_bps": "18.0" if success else "-4.0",
                 }
             )
-        for row_index in range(6):
-            rows.append(
-                {
-                    "row_id": f"scout-noise-{day_index}-{row_index}",
-                    "ticker": tickers[row_index % len(tickers)],
-                    "trading_day": day,
-                    "frontier_decision": "up",
-                    "frontier_decision_relation": "direct",
-                    "signal_type": "volume_spike",
-                    "horizon_seconds": "300",
-                    "session_bucket": "1",
-                    "volatility_bucket": "medium",
-                    "consolidation_bucket": "mixed",
-                    "liquidity_bucket": "medium",
-                    "signal_count_bucket": "single",
-                    "combo_key_300s": "volume_spike",
-                    "frontier_confidence": "0.30",
-                    "max_confidence": "0.30",
-                    "frontier_success": "0",
-                    "frontier_result_bps": "-9.0",
-                }
-            )
+        rows.extend(
+            {
+                "row_id": f"scout-noise-{day_index}-{row_index}",
+                "ticker": tickers[row_index % len(tickers)],
+                "trading_day": day,
+                "frontier_decision": "up",
+                "frontier_decision_relation": "direct",
+                "signal_type": "volume_spike",
+                "horizon_seconds": "300",
+                "session_bucket": "1",
+                "volatility_bucket": "medium",
+                "consolidation_bucket": "mixed",
+                "liquidity_bucket": "medium",
+                "signal_count_bucket": "single",
+                "combo_key_300s": "volume_spike",
+                "frontier_confidence": "0.30",
+                "max_confidence": "0.30",
+                "frontier_success": "0",
+                "frontier_result_bps": "-9.0",
+            }
+            for row_index in range(6)
+        )
 
     candidates = miner.mine_precision_scout_rules(
         rows,

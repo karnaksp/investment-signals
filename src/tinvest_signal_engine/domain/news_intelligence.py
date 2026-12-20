@@ -476,13 +476,23 @@ def are_similar_headlines(
     return bool(set(tickers_a) & set(tickers_b)) and overlap >= 3 and (overlap / min_len) >= 0.45
 
 
+_HEADLINE_AGENCY_TAILS: frozenset[str] = frozenset({
+    "интерфакс", "interfax", "прайм", "prime", "тасс", "tass",
+    "риа", "риа новости", "рбк", "rbc", "ведомости",
+    "коммерсантъ", "коммерсант", "финам", "finam",
+    "smart-lab", "смартлаб", "reuters", "bloomberg",
+})
+
+
 def clean_news_headline(title: str) -> str:
-    """Clean redundant '//' second sub-headline (e.g. Kommersant double titles)."""
+    """Clean redundant '//' second sub-headline or trailing wire-agency suffix."""
     clean = " ".join(str(title or "").split()).strip()
     if " // " in clean:
         left, right = clean.split(" // ", 1)
         left, right = left.strip(), right.strip()
-        return left if len(left) >= 25 else right
+        if left and right.lower().rstrip(".") in _HEADLINE_AGENCY_TAILS:
+            return left
+        return left if len(left) >= 25 else (right or left)
     return clean
 
 

@@ -150,8 +150,7 @@ def test_ib_sweep_fade_uses_moscow_10_to_11_initial_balance() -> None:
         for i in range(12)
     ]
     # 11:00..11:25 MSK (idx 12..17): trade quietly inside IB
-    for i in range(12, 18):
-        bars.append(_bar(i, 3656.0, 3659.5, 3653.5, 3658.0, volume=110.0, base=ib_base))
+    bars.extend(_bar(i, 3656.0, 3659.5, 3653.5, 3658.0, volume=110.0, base=ib_base) for i in range(12, 18))
     # 11:30 MSK (idx 18): pokes above IB high 3662 -> 3668.5, 11:35 MSK (idx 19) slams back to 3657.5
     bars.append(_bar(18, 3658.0, 3668.5, 3657.5, 3665.0, volume=150.0, signed_delta_qty=40.0, base=ib_base))
     bars.append(_bar(19, 3665.0, 3666.0, 3656.5, 3657.5, volume=240.0, signed_delta_qty=-130.0, base=ib_base))
@@ -174,17 +173,17 @@ def test_ib_sweep_fade_uses_moscow_10_to_11_initial_balance() -> None:
 
 
 def test_impulse_shelf_continuation_long() -> None:
-    bars: list[FiveMinuteBar] = []
     # 6 baseline quiet bars around 3650
-    for i in range(6):
-        bars.append(_bar(i, 3650.0, 3652.0, 3649.0, 3650.5, volume=100.0, signed_delta_qty=5.0))
+    bars = [
+        _bar(i, 3650.0, 3652.0, 3649.0, 3650.5, volume=100.0, signed_delta_qty=5.0)
+        for i in range(6)
+    ]
     # 3 impulse bars surging +42 bps (3650 -> 3665.5) on 2.5x volume and positive delta
     bars.append(_bar(6, 3650.5, 3656.0, 3650.0, 3655.5, volume=250.0, signed_delta_qty=120.0))
     bars.append(_bar(7, 3655.5, 3661.0, 3655.0, 3660.5, volume=260.0, signed_delta_qty=130.0))
     bars.append(_bar(8, 3660.5, 3666.0, 3660.0, 3665.5, volume=240.0, signed_delta_qty=110.0))
     # 6 tight shelf bars holding [3662.5 .. 3666.0] (<25% retracement) on lower volume (130 < 0.9 * 250)
-    for i in range(9, 15):
-        bars.append(_bar(i, 3664.0, 3665.8, 3662.8, 3664.5, volume=130.0, signed_delta_qty=5.0))
+    bars.extend(_bar(i, 3664.0, 3665.8, 3662.8, 3664.5, volume=130.0, signed_delta_qty=5.0) for i in range(9, 15))
     # Continuation breakout bar closing at 3670.5 near high with fresh volume & positive delta
     bars.append(_bar(15, 3664.8, 3671.0, 3664.5, 3670.5, volume=230.0, signed_delta_qty=140.0))
 
@@ -204,8 +203,7 @@ def test_oi_squeeze_breakout_requires_rising_open_interest() -> None:
         hi = 3662.0 if i % 2 == 1 else 3658.0
         bars.append(_bar(i, 3653.0, hi, lo, 3654.0, volume=110.0, oi_open=150_000.0, oi_close=150_000.0))
     # Next 6 bars tightly compressed (~3.5 pts < 0.78 * atr18) inside [3655 .. 3660]
-    for i in range(12, 18):
-        bars.append(_bar(i, 3657.0, 3659.5, 3656.0, 3658.0, volume=95.0, oi_open=150_000.0, oi_close=150_100.0))
+    bars.extend(_bar(i, 3657.0, 3659.5, 3656.0, 3658.0, volume=95.0, oi_open=150_000.0, oi_close=150_100.0) for i in range(12, 18))
 
     # Breakout bar with RISING OI (150_100 -> 151_400) -> detected!
     up_bar = _bar(
@@ -318,8 +316,10 @@ def test_detector_end_to_end_stream_oi_squeeze_state_persist_and_enrichment(
         lo = 3646.0 if i % 2 == 0 else 3650.0
         hi = 3662.0 if i % 2 == 1 else 3658.0
         bars.append(_bar(i, 3653.0, hi, lo, 3654.0, volume=110.0, oi_open=180_000, oi_close=180_000, base=base_ts))
-    for i in range(12, 18):
-        bars.append(_bar(i, 3657.0, 3659.5, 3656.0, 3658.0, volume=95.0, oi_open=180_000, oi_close=180_100, base=base_ts))
+    bars.extend(
+        _bar(i, 3657.0, 3659.5, 3656.0, 3658.0, volume=95.0, oi_open=180_000, oi_close=180_100, base=base_ts)
+        for i in range(12, 18)
+    )
 
     for b in bars[:10]:
         emit_bar(det_a, b)
