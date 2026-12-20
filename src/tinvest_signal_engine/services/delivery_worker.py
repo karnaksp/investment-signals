@@ -133,6 +133,8 @@ def main() -> None:
 
             rc: Any = None
             next_news_at = 0.0
+            next_crowd_at = 0.0
+            next_guardian_at = 0.0
             poller: MultiSourceNewsPoller | None = None
             while True:
                 if rc is not None:
@@ -164,13 +166,56 @@ def main() -> None:
                             check_price_alerts_once,
                             check_signal_lifecycles_once,
                             evaluate_live_shadow_once,
+                            refresh_news_flow_anomalies_once,
                         )
 
                         check_signal_lifecycles_once(rc)
                         check_price_alerts_once(rc)
                         evaluate_live_shadow_once(rc)
+                        refresh_news_flow_anomalies_once(rc)
                     except Exception as exc:
                         logger.debug("MOEX/lifecycle/shadow pulse error: %s", exc)
+                    if settings.telegram_bot_token:
+                        try:
+                            from tinvest_signal_engine.services.weekend_quiz_service import (
+                                check_and_resolve_due_quiz_once,
+                            )
+
+                            check_and_resolve_due_quiz_once(rc, telegram_token=settings.telegram_bot_token)
+                        except Exception as exc:
+                            logger.debug("Weekend quiz resolve check error: %s", exc)
+                if _time.monotonic() >= next_guardian_at and rc is not None and settings.telegram_bot_token:
+                    try:
+                        from tinvest_signal_engine.services.portfolio_guardian_worker import (
+                            check_portfolio_guardian_once,
+                        )
+
+                        check_portfolio_guardian_once(rc, telegram_token=settings.telegram_bot_token)
+                    except Exception as exc:
+                        logger.debug("Portfolio guardian pulse error: %s", exc)
+                    try:
+                        from tinvest_signal_engine.services.shadow_evaluator import (
+                            refresh_carry_anomalies_once,
+                        )
+
+                        refresh_carry_anomalies_once(rc)
+                    except Exception as exc:
+                        logger.debug("Carry anomaly pulse error: %s", exc)
+                    next_guardian_at = _time.monotonic() + 300.0
+                if _time.monotonic() >= next_crowd_at and rc is not None:
+                    try:
+                        from tinvest_signal_engine.adapters.tbank_pulse_crowd import (
+                            TBankPulseCrowdAdapter,
+                        )
+
+                        crowd_adapter = TBankPulseCrowdAdapter()
+                        try:
+                            crowd_adapter.refresh_in_redis(rc)
+                        finally:
+                            crowd_adapter.close()
+                    except Exception as exc:
+                        logger.debug("Pulse crowd refresh error: %s", exc)
+                    next_crowd_at = _time.monotonic() + 600.0
                 if _time.monotonic() >= next_news_at:
                     try:
                         if poller is None and rc is not None:

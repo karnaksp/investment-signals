@@ -518,3 +518,88 @@ class TInvestRealtimePortfolioManager:
                 self._store.update_status(user_id, status="POLLING", last_error="")
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2.0, 60.0)
+
+
+def fetch_user_broker_fills(
+    user_id: int | str,
+    *,
+    store: RedisTInvestBrokerStore,
+    days: int = 7,
+    client_factory: Callable[[str], Any] | None = None,
+) -> tuple[Any, ...]:
+    """Read-only fetch of executed buy/sell operations from T-Invest API (fail-open)."""
+    from datetime import timedelta
+
+    from tinvest_signal_engine.domain.broker_trade_audit import BrokerExecutedFill
+
+    conn = store.load_connection(user_id)
+    if conn is None or not conn.accounts:
+        return ()
+    factory = client_factory or _default_client_factory
+    now_utc = datetime.now(tz=UTC)
+    from_utc = now_utc - timedelta(days=max(1, min(days, 90)))
+    fills: list[BrokerExecutedFill] = []
+    try:
+        from tinkoff.invest.schemas import OperationState, OperationType
+
+        state_exec = OperationState.OPERATION_STATE_EXECUTED
+        op_buy = OperationType.OPERATION_TYPE_BUY
+        op_sell = OperationType.OPERATION_TYPE_SELL
+    except Exception:
+        state_exec = None
+        op_buy = None
+        op_sell = None
+
+    try:
+        with factory(conn.token) as client:
+            for acc in conn.accounts:
+                if acc.status != "ACCOUNT_STATUS_OPEN":
+                    continue
+                kwargs: dict[str, Any] = {
+                    "account_id": acc.account_id,
+                    "from_": from_utc,
+                    "to": now_utc,
+                }
+                if state_exec is not None:
+                    kwargs["state"] = state_exec
+                try:
+                    resp = client.operations.get_operations(**kwargs)
+                    ops = getattr(resp, "operations", ()) or ()
+                except Exception as exc:
+                    logger.debug("get_operations failed for account %s: %s", acc.account_id[:4], type(exc).__name__)
+                    continue
+                for op in ops:
+                    op_type = getattr(op, "operation_type", None)
+                    type_name = getattr(op_type, "name", str(op_type or ""))
+                    if op_type == op_buy or type_name == "OPERATION_TYPE_BUY":
+                        side = "buy"
+                    elif op_type == op_sell or type_name == "OPERATION_TYPE_SELL":
+                        side = "sell"
+                    else:
+                        continue
+                    qty = float(getattr(op, "quantity", 0) or 0)
+                    px = _num_to_float(getattr(op, "price", None))
+                    if qty <= 0 or px <= 0:
+                        continue
+                    figi = str(getattr(op, "figi", "") or "").strip()
+                    ticker, _, _ = _resolve_instrument_meta(client, store, figi, "other") if figi else ("UNKNOWN", "", "other")
+                    op_dt = getattr(op, "date", None)
+                    if not isinstance(op_dt, datetime):
+                        op_dt = now_utc
+                    elif op_dt.tzinfo is None:
+                        op_dt = op_dt.replace(tzinfo=UTC)
+                    comm_val = abs(_num_to_float(getattr(op, "commission", None)))
+                    fills.append(
+                        BrokerExecutedFill(
+                            ticker=ticker,
+                            side=side,
+                            quantity=qty,
+                            price=px,
+                            commission_rub=comm_val,
+                            executed_at=op_dt,
+                        )
+                    )
+    except Exception as exc:
+        logger.debug("fetch_user_broker_fills failed for user %s: %s", user_id, type(exc).__name__)
+        return ()
+    return tuple(sorted(fills, key=lambda f: f.executed_at))

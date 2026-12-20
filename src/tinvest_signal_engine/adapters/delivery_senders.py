@@ -110,6 +110,23 @@ class ConfiguredDeliverySender:
                         if not is_session_signal:
                             self._register_cluster_leader(signal, telegram)
                             self._register_signal_lifecycle(signal, telegram)
+                            try:
+                                from tinvest_signal_engine.services.market_pulse import (
+                                    build_redis_client,
+                                )
+                                from tinvest_signal_engine.services.portfolio_guardian_worker import (
+                                    notify_portfolio_holders_of_signal,
+                                )
+
+                                rc_g = build_redis_client()
+                                if rc_g is not None and telegram.bot_token:
+                                    notify_portfolio_holders_of_signal(
+                                        rc_g,
+                                        signal=signal,
+                                        telegram_token=telegram.bot_token,
+                                    )
+                            except Exception as exc:
+                                logger.debug("Portfolio guardian signal DM skipped: %s", exc)
                 finally:
                     telegram.close()
                 return
