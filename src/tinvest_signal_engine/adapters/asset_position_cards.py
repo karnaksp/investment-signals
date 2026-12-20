@@ -2,6 +2,7 @@
 
 from dataclasses import asdict
 from datetime import date
+from functools import lru_cache
 import html
 from io import BytesIO
 from pathlib import Path
@@ -109,6 +110,7 @@ def render_asset_positions_html(payload: dict) -> str:
     return caption
 
 
+@lru_cache(maxsize=32)
 def _font(size: int, bold: bool = False):
     from PIL import ImageFont
 
@@ -171,5 +173,5 @@ def render_asset_positions_png(payload: dict) -> bytes:
     draw.text((margin, height - 55), "Изменения в контрактах · типы не суммируются" if moex else "Изменения в контрактах · биржи не суммируются",
               font=_font(29), fill=_MUTED)
     output = BytesIO()
-    image.save(output, "PNG", optimize=True)
+    image.save(output, "PNG", compress_level=3)
     return output.getvalue()

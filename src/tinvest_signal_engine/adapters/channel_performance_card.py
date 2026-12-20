@@ -73,6 +73,7 @@ def _format_duration_ru(minutes: float) -> str:
     return f"{hours} ч {mins} мин" if mins else f"{hours} ч"
 
 
+@lru_cache(maxsize=64)
 def _font(size: int, bold: bool = False, mono: bool = False):
     from PIL import ImageFont
 

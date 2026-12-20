@@ -301,6 +301,7 @@ class MultiSourceNewsPoller:
         self._store = store
         self._feeds = tuple(feeds)
         self._backoff = failure_backoff_seconds
+        self._owns_client = client is None
         self._client = client or httpx.Client(
             timeout=httpx.Timeout(timeout_seconds, connect=min(timeout_seconds, 5.0)),
             headers={"User-Agent": "Mozilla/5.0"},
@@ -313,6 +314,8 @@ class MultiSourceNewsPoller:
         self._failures: dict[str, int] = {}
 
     def close(self) -> None:
+        if not self._owns_client:
+            return
         try:
             self._client.close()
         except Exception:

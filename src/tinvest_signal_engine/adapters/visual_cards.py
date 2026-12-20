@@ -49,6 +49,7 @@ _FONT_BOLD_PATHS = (
 )
 
 
+@lru_cache(maxsize=64)
 def _load_font(size: int, *, bold: bool = False):
     from PIL import ImageFont
 
