@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import Self
 
 from tinvest_signal_engine.adapters.postgres_reliability import (
     PostgresObservationPublicationQueue,
@@ -17,7 +18,7 @@ class _Cursor:
         self.statement = ""
         self.params: tuple[object, ...] = ()
 
-    def __enter__(self) -> _Cursor:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *args: object) -> None:

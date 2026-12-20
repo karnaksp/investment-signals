@@ -4458,7 +4458,7 @@ def render_pivot_levels_png(
     _draw_shadow_card(img, (40, 130, 1040, 266), radius=24)
     d = ImageDraw.Draw(img)
     d.text((76, 152), "Положение цены в канале S2 — R2", font=f_sec, fill=_INK)
-    zone_short = zone_ru.split("(")[0].strip()
+    zone_short = zone_ru.split("(", maxsplit=1)[0].strip()
     z_col = (5, 150, 105, 255) if last_p >= pivot else (220, 38, 38, 255)
     z_bg = (236, 253, 245, 255) if last_p >= pivot else (254, 242, 242, 255)
     zw = int(d.textlength(zone_short, font=f_pill)) + 22
@@ -4811,7 +4811,7 @@ def render_rr_card_png(
     _draw_shadow_card(img, (40, 130, 1040, 276), radius=24)
     d = ImageDraw.Draw(img)
     d.text((76, 152), "Пропорция сделки", font=f_sec, fill=_INK)
-    q_short = quality.split("(")[0].strip()
+    q_short = quality.split("(", maxsplit=1)[0].strip()
     q_col = (*_GREEN_DARK, 255) if rr_ratio >= 2.0 else ((29, 78, 216, 255) if rr_ratio >= 1.5 else (*_RED_DARK, 255))
     q_bg = (236, 253, 245, 255) if rr_ratio >= 2.0 else ((239, 246, 255, 255) if rr_ratio >= 1.5 else (254, 242, 242, 255))
     qw = int(d.textlength(q_short, font=f_pill)) + 22
@@ -5552,20 +5552,19 @@ def render_ticker_snapshot_png(
     if not ctx_lines:
         d.text((558, by_c0 + 68), "Свежих новостей и сигналов пока нет", font=f_empty, fill=_SUBTLE)
         d.text((558, by_c0 + 98), "Проверьте ленту: /news " + ticker, font=f_empty, fill=_SUBTLE)
+    elif len(ctx_lines) <= 2:
+        yy = by_c0 + 62
+        for dc, txt in ctx_lines[:2]:
+            wrapped = _wrap_news_title(d, txt, f_body, 432.0, max_lines=2)
+            d.ellipse([558, yy + 5, 568, yy + 15], fill=dc)
+            for li, wline in enumerate(wrapped):
+                d.text((580, yy + li * 22), wline, font=f_body, fill=_INK)
+            yy += 22 * len(wrapped) + 14
     else:
-        if len(ctx_lines) <= 2:
-            yy = by_c0 + 62
-            for dc, txt in ctx_lines[:2]:
-                wrapped = _wrap_news_title(d, txt, f_body, 432.0, max_lines=2)
-                d.ellipse([558, yy + 5, 568, yy + 15], fill=dc)
-                for li, wline in enumerate(wrapped):
-                    d.text((580, yy + li * 22), wline, font=f_body, fill=_INK)
-                yy += 22 * len(wrapped) + 14
-        else:
-            for idx, (dc, txt) in enumerate(ctx_lines[:3]):
-                yy = by_c0 + 62 + idx * 40
-                d.ellipse([558, yy + 5, 568, yy + 15], fill=dc)
-                d.text((580, yy), _clamp_text(d, txt, f_body, 432.0), font=f_body, fill=_INK)
+        for idx, (dc, txt) in enumerate(ctx_lines[:3]):
+            yy = by_c0 + 62 + idx * 40
+            d.ellipse([558, yy + 5, 568, yy + 15], fill=dc)
+            d.text((580, yy), _clamp_text(d, txt, f_body, 432.0), font=f_body, fill=_INK)
 
     return _to_png_bytes(img)
 

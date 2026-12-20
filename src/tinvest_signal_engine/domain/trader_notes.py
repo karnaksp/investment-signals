@@ -42,7 +42,7 @@ def _lookup_note_quote(
 ) -> tuple[float, float] | None:
     if not moex_prices or not text:
         return None
-    head = text.split()[0].lstrip("$#").upper().strip(".,:;!?()")
+    head = text.split(maxsplit=1)[0].lstrip("$#").upper().strip(".,:;!?()")
     if not head or len(head) > 12:
         return None
     hit = lookup_moex_record(head, moex_prices)

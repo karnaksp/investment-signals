@@ -96,7 +96,7 @@ class ImportHistoricalScientificCandles:
         inventory = self._source.inventory()
         started = _aware_utc(self._now(), "now")
         current = None if dry_run else self._progress.load()
-        progress = self._resume_or_start(current, inventory, started, dry_run=dry_run)
+        progress = self._resume_or_start(current, inventory, started)
         completed = {item.key: item for item in progress.partitions}
         planned: list[HistoricalImportPartitionProgress] = []
         insert_batches = 0
@@ -239,8 +239,6 @@ class ImportHistoricalScientificCandles:
         current: HistoricalCandleImportProgress | None,
         inventory: HistoricalCandleImportInventory,
         started: datetime,
-        *,
-        dry_run: bool,
     ) -> HistoricalCandleImportProgress:
         if current is not None:
             if current.inventory_fingerprint != inventory.inventory_fingerprint:

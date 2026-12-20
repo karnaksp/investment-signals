@@ -178,13 +178,12 @@ def resolve_front_month_instrument(
             m = ref_day.month + 1
             y = ref_day.year + (1 if m > 12 else 0)
             m = 1 if m > 12 else m
+        elif ref_day.day <= 25:
+            m, y = ref_day.month, ref_day.year
         else:
-            if ref_day.day <= 25:
-                m, y = ref_day.month, ref_day.year
-            else:
-                m = ref_day.month + 1
-                y = ref_day.year + (1 if m > 12 else 0)
-                m = 1 if m > 12 else m
+            m = ref_day.month + 1
+            y = ref_day.year + (1 if m > 12 else 0)
+            m = 1 if m > 12 else m
         return f"{target}{_NUM_TO_MONTH_CODE[m]}{str(y)[-1]}_SPBFUT"
     if len(target) == 2 and target in _KNOWN_QUARTERLY_ROOTS:
         upcoming = upcoming_quarterly_expirations(ref_day, count=1)

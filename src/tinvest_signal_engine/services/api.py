@@ -114,7 +114,7 @@ _SIGNAL_TYPE_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "sources_any": ("trading_status",),
         "config": "info subscription",
         "delivery_rule": "status_access_always",
-        "enabled": lambda c: True,
+        "enabled": lambda _c: True,
     },
     {
         "signal_type": "market_access_changed",

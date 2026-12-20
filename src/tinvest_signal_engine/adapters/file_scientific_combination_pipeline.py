@@ -13,7 +13,7 @@ import json
 import os
 from pathlib import Path
 import shutil
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Mapping, Self
 
 import orjson
 
@@ -332,7 +332,7 @@ class FileProspectiveScientificRowSpool:
     def close(self) -> None:
         shutil.rmtree(self._root, ignore_errors=True)
 
-    def __enter__(self) -> FileProspectiveScientificRowSpool:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *_: object) -> None:
