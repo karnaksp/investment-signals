@@ -46,7 +46,7 @@ from tinvest_signal_engine.domain.morning_retracement import (  # noqa: E402
 )
 
 if TYPE_CHECKING:
-    from tinvest_signal_engine.domain.historical_hypothesis_replay import (  # noqa: E402
+    from tinvest_signal_engine.domain.historical_hypothesis_replay import (
         HistoricalCandle,
     )
 

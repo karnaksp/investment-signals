@@ -3044,7 +3044,7 @@ def render_basis_card_png(
     else:
         best_neg = pos_rows[1] if len(pos_rows) > 1 else None
         neg_title = "Второй по величине базис"
-        neg_col = (29, 78, 216, 255)
+        neg_col = (*_GREEN_DARK, 255)
 
     kpis = (
         (
