@@ -6635,6 +6635,7 @@ def render_pretrade_checklist_png(
         font=f_title,
         fill=_INK,
     )
+    uw = 0.0
     if updated_label:
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 76), updated_label, font=f_time, fill=_SUBTLE)
@@ -6644,7 +6645,8 @@ def render_pretrade_checklist_png(
         px_s = f"{last_price:,.2f}".replace(",", " ") if last_price >= 10 else f"{last_price:.4f}"
         sub_parts.append(f"Цена {px_s}")
     sub_parts.append("6 фильтров дисциплины перед входом")
-    draw.text((40, 78), " · ".join(sub_parts), font=f_sub, fill=_MUTED)
+    sub_max_w = max(300.0, (px1 - uw - 56) if updated_label else 980.0)
+    draw.text((40, 78), _clamp_text(draw, " · ".join(sub_parts), f_sub, sub_max_w), font=f_sub, fill=_MUTED)
 
     # Main 6-gate scorecard card (y=116..618)
     cy0, cy1 = 116, 618
@@ -6669,8 +6671,13 @@ def render_pretrade_checklist_png(
 
         g_title = str(getattr(g, "title", ""))
         g_detail = str(getattr(g, "detail", ""))
+        det_col: tuple[int, int, int, int] = (71, 85, 105, 255)
+        if g_detail.startswith("Поддержка фона:"):
+            det_col = (*_GREEN_DARK, 255)
+        elif g_detail.startswith("Конфликтная новость:"):
+            det_col = (180, 83, 9, 255)
         d.text((184, ry_mid - 23), _clamp_text(d, g_title, f_lbl_b, 824), font=f_lbl_b, fill=_INK)
-        d.text((184, ry_mid + 5), _clamp_text(d, g_detail, f_det, 824), font=f_det, fill=(71, 85, 105, 255))
+        d.text((184, ry_mid + 5), _clamp_text(d, g_detail, f_det, 824), font=f_det, fill=det_col)
 
     # Bottom Verdict Card (y=636..766) with tinted alpha_composite fill + left accent bar
     vy0, vy1 = 636, 766

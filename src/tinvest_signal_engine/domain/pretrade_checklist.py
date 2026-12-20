@@ -34,14 +34,14 @@ def _truncate_words(text: str, max_len: int = 65) -> str:
 
 
 def _classify_position_sector(ticker: str) -> str:
-    pt = (ticker or "").upper().split("_")[0].strip()
+    pt = (ticker or "").upper().split("_", maxsplit=1)[0].strip()
     if pt in SECTOR_MAP:
         return SECTOR_MAP[pt]
     if pt in _FORTS_ROOTS or pt in _PERPETUAL_FORTS:
         return "Фьючерсы"
     if len(pt) == 4 and pt[:2] in _FORTS_ROOTS and pt[2] in _FORTS_MONTH_CODES and pt[3].isdigit():
         return "Фьючерсы"
-    return "IT и ритейл"
+    return "Энергетика и пром."
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,7 +154,7 @@ def evaluate_pretrade_checklist(
     else:
         gates.append(ChecklistGate("pass", "Уровни PDH/PDL", "Уровни пред. сессии ещё формируются"))
 
-    # 6. Conflicting news sentiment gate
+    # 6. Conflicting / supporting news sentiment gate
     conflict = next(
         (
             title for sent, title in recent_news
@@ -163,8 +163,18 @@ def evaluate_pretrade_checklist(
         ),
         None,
     )
+    support = next(
+        (
+            title for sent, title in recent_news
+            if (s_norm == "long" and (sent or "").upper() == "POSITIVE")
+            or (s_norm == "short" and (sent or "").upper() == "NEGATIVE")
+        ),
+        None,
+    )
     if conflict:
         gates.append(ChecklistGate("warn", "Новостной фон", f"Конфликтная новость: {_truncate_words(conflict, 65)}"))
+    elif support:
+        gates.append(ChecklistGate("pass", "Новостной фон", f"Поддержка фона: {_truncate_words(support, 65)}"))
     else:
         gates.append(ChecklistGate("pass", "Новостной фон", "Противоречащих новостей не найдено"))
 
