@@ -71,7 +71,7 @@ def test_transition_is_not_signal_eligible() -> None:
 
 def test_schedule_rejects_naive_timestamp() -> None:
     with pytest.raises(ValueError, match="timezone-aware"):
-        MOEX_EQUITY_PHASE_SCHEDULE_V1.phase_at(datetime(2026, 7, 15, 7, 0))
+        MOEX_EQUITY_PHASE_SCHEDULE_V1.phase_at(datetime(2026, 7, 15, 7, 0))  # noqa: DTZ001
 
 
 def test_research_adapter_maps_records_at_the_outer_boundary() -> None:

@@ -114,7 +114,7 @@ def test_fly002_fstring_observation_ids_are_byte_identical() -> None:
     expected_ch = (
         "sha256:"
         + sha256(
-            "|".join((ScientificCandleHypothesis.OPENING_GAP_REVERSION.value, "v1.0", "SBER", ts.isoformat())).encode("utf-8")
+            f"{ScientificCandleHypothesis.OPENING_GAP_REVERSION.value}|v1.0|SBER|{ts.isoformat()}".encode()
         ).hexdigest()
     )
     actual_ch = _scientific_feature_id(
@@ -142,7 +142,7 @@ def test_fly002_fstring_observation_ids_are_byte_identical() -> None:
     expected_dom = (
         "sha256:"
         + sha256(
-            "|".join((ScientificCandleHypothesis.HAR_VOLATILITY.value, "v2.1", "GAZP", ts.isoformat())).encode()
+            f"{ScientificCandleHypothesis.HAR_VOLATILITY.value}|v2.1|GAZP|{ts.isoformat()}".encode()
         ).hexdigest()
     )
     assert vec.observation_id == expected_dom

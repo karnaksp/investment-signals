@@ -324,18 +324,14 @@ def build_market_pulse_card() -> tuple[bytes, str, dict[str, object] | None] | N
     quotes = rstore.load_global_quotes()
     by_sym = {q.symbol: q for q in quotes}
     from tinvest_signal_engine.domain.news_intelligence import clean_news_headline
-    from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
+    from tinvest_signal_engine.domain.telegram_commands import rank_diverse_news
 
     clusters = RedisNewsHubStore(rc).recent_clusters(limit=25, min_impact=50)
     sentiments = [c.sentiment for c in clusters]
+    top_ranked = rank_diverse_news(clusters, limit=1, diversify=False) if clusters else []
     top_title = (
-        clean_news_headline(
-            max(
-                clusters,
-                key=lambda c: (_news_relevance_score(c), c.published_at.timestamp()),
-            ).title
-        )
-        if clusters
+        clean_news_headline(str(getattr(top_ranked[0], "title", "")))
+        if top_ranked
         else ""
     )
     now_msk_dt = datetime.now(tz=timezone.utc) + timedelta(hours=3)
@@ -693,25 +689,17 @@ def build_recap_card() -> tuple[bytes, str, dict[str, object] | None] | None:
         return None
     prices = _load_dict(rc, "market:moex:prices")
     levels = _load_dict(rc, "market:moex:levels")
-    from tinvest_signal_engine.domain.news_intelligence import (
-        clean_news_headline,
-        select_diverse_top_news,
-    )
-    from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
+    from tinvest_signal_engine.domain.news_intelligence import clean_news_headline
+    from tinvest_signal_engine.domain.telegram_commands import rank_diverse_news
 
     clusters = RedisNewsHubStore(rc).recent_clusters(limit=30, min_impact=55)
-    ranked_clusters = sorted(
+    diverse_clusters = rank_diverse_news(
         clusters,
-        key=lambda c: (_news_relevance_score(c), c.published_at.timestamp()),
-        reverse=True,
-    )
-    diverse_clusters = select_diverse_top_news(
-        ranked_clusters,
         limit=2,
         max_per_lead=1,
         max_per_category=1,
     )
-    news_titles = [clean_news_headline(c.title) for c in diverse_clusters[:2]]
+    news_titles = [clean_news_headline(str(getattr(c, "title", ""))) for c in diverse_clusters[:2]]
     paper_leader = ""
     try:
         accs = RedisPaperTradingStore(rc).load_all()
@@ -1053,9 +1041,8 @@ def _assemble_ticker_snapshot_data(ticker: str):
     from tinvest_signal_engine.domain.news_intelligence import (
         clean_news_headline,
         cluster_matches_ticker,
-        select_diverse_top_news,
     )
-    from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
+    from tinvest_signal_engine.domain.telegram_commands import rank_diverse_news
 
     news_items: list[tuple[str, str]] = []
     try:
@@ -1065,14 +1052,7 @@ def _assemble_ticker_snapshot_data(ticker: str):
             if cluster_matches_ticker(c.tickers or (), resolved)
             or cluster_matches_ticker(c.tickers or (), clean)
         ]
-        matched_news.sort(
-            key=lambda c: (
-                _news_relevance_score(c),
-                c.published_at.timestamp() if getattr(c, "published_at", None) is not None else 0.0,
-            ),
-            reverse=True,
-        )
-        top_matched = select_diverse_top_news(
+        top_matched = rank_diverse_news(
             matched_news,
             limit=2,
             max_per_lead=1,
@@ -1456,11 +1436,8 @@ def _evaluate_pretrade_checklist(
 
     news_items: list[tuple[str, str]] = []
     try:
-        from tinvest_signal_engine.domain.news_intelligence import (
-            clean_news_headline,
-            select_diverse_top_news,
-        )
-        from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
+        from tinvest_signal_engine.domain.news_intelligence import clean_news_headline
+        from tinvest_signal_engine.domain.telegram_commands import rank_diverse_news
 
         matched_news = [
             c
@@ -1468,14 +1445,7 @@ def _evaluate_pretrade_checklist(
             if cluster_matches_ticker(c.tickers or (), resolved)
             or cluster_matches_ticker(c.tickers or (), clean)
         ]
-        matched_news.sort(
-            key=lambda c: (
-                _news_relevance_score(c),
-                c.published_at.timestamp() if getattr(c, "published_at", None) is not None else 0.0,
-            ),
-            reverse=True,
-        )
-        top_matched = select_diverse_top_news(
+        top_matched = rank_diverse_news(
             matched_news,
             limit=5,
             max_per_lead=1,
@@ -1625,19 +1595,11 @@ def _assemble_personal_digest_data() -> Any:
             watch_items.append((abs(chg), f"<b>{html.escape(wt)}</b> {px_str} ({_fmt_cap_pct(chg)})"))
     watch_items.sort(key=lambda x: x[0], reverse=True)
 
-    from tinvest_signal_engine.domain.news_intelligence import (
-        clean_news_headline,
-        select_diverse_top_news,
-    )
-    from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
+    from tinvest_signal_engine.domain.news_intelligence import clean_news_headline
+    from tinvest_signal_engine.domain.telegram_commands import rank_diverse_news
 
-    ranked_news = sorted(
+    diverse_news = rank_diverse_news(
         clusters,
-        key=lambda c: (_news_relevance_score(c), c.published_at.timestamp()),
-        reverse=True,
-    )
-    diverse_news = select_diverse_top_news(
-        ranked_news,
         limit=2,
         max_per_lead=1,
         max_per_category=1,
@@ -3959,16 +3921,13 @@ def build_news_board_card(
         build_main_menu_keyboard,
         build_news_tickers_keyboard,
     )
-    from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
+    from tinvest_signal_engine.domain.telegram_commands import rank_diverse_news
 
     rc = build_redis_client()
     if rc is None:
         return None
     all_clusters = RedisNewsHubStore(rc).recent_clusters(limit=100, min_impact=0)
-    from tinvest_signal_engine.domain.news_intelligence import (
-        cluster_matches_ticker,
-        select_diverse_top_news,
-    )
+    from tinvest_signal_engine.domain.news_intelligence import cluster_matches_ticker
 
     tf = (ticker_filter or "").strip().upper()
     if tf:
@@ -3979,17 +3938,13 @@ def build_news_board_card(
         ]
     else:
         relevant = list(all_clusters)
-    relevant.sort(
-        key=lambda c: (_news_relevance_score(c), c.published_at.timestamp()),
-        reverse=True,
-    )
-    if not tf and len(relevant) > 6:
-        relevant = select_diverse_top_news(
-            relevant,
-            limit=6,
-            max_per_lead=1,
-            max_per_category=2,
-        )  # type: ignore[assignment]
+    relevant = rank_diverse_news(
+        relevant,
+        limit=6,
+        max_per_lead=1,
+        max_per_category=2,
+        diversify=(not tf and len(relevant) > 6),
+    )  # type: ignore[assignment]
     pos_c = sum(1 for c in relevant if str(getattr(c, "sentiment", "")).upper() == "POSITIVE")
     neg_c = sum(1 for c in relevant if str(getattr(c, "sentiment", "")).upper() == "NEGATIVE")
     neu_c = max(0, len(relevant) - pos_c - neg_c)

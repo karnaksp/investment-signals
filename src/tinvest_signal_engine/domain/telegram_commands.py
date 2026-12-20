@@ -314,12 +314,48 @@ def _news_relevance_score(cluster: object) -> int:
     return score
 
 
+def cluster_published_ts(cluster: object) -> float:
+    """Return cluster publication epoch seconds, or 0.0 when missing/invalid."""
+    ts = getattr(cluster, "published_at", None)
+    if ts is None:
+        return 0.0
+    try:
+        return float(ts.timestamp())
+    except (AttributeError, TypeError, ValueError, OSError):
+        return 0.0
+
+
+def rank_diverse_news(
+    clusters: Sequence[object],
+    *,
+    limit: int = 6,
+    max_per_lead: int = 1,
+    max_per_category: int = 2,
+    diversify: bool = True,
+) -> list[object]:
+    """Sort clusters by relevance and recency safely, optionally diversifying top slots."""
+    ranked = sorted(
+        clusters,
+        key=lambda c: (_news_relevance_score(c), cluster_published_ts(c)),
+        reverse=True,
+    )
+    if diversify and limit > 0 and len(ranked) > 1:
+        from tinvest_signal_engine.domain.news_intelligence import select_diverse_top_news
+
+        return select_diverse_top_news(
+            ranked,
+            limit=limit,
+            max_per_lead=max_per_lead,
+            max_per_category=max_per_category,
+        )
+    return ranked
+
+
 def format_news_command_html(clusters: Sequence[object], *, ticker_filter: str = "") -> str:
     """Format verified financial news digest from NewsHub clusters (0 LLM tokens)."""
     from tinvest_signal_engine.domain.news_intelligence import (
         clean_news_headline,
         cluster_matches_ticker,
-        select_diverse_top_news,
     )
 
     tf = (ticker_filter or "").upper().strip()
@@ -334,8 +370,7 @@ def format_news_command_html(clusters: Sequence[object], *, ticker_filter: str =
         return f"{header}\n• Подходящих свежих кластеров пока нет."
 
     if not tf:
-        filtered = sorted(filtered, key=_news_relevance_score, reverse=True)
-        filtered = select_diverse_top_news(
+        filtered = rank_diverse_news(
             filtered,
             limit=8,
             max_per_lead=1,

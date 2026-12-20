@@ -118,7 +118,7 @@ def test_opening_minute_is_half_open(opening, seconds, due):
 
 def test_naive_time_and_non_minute_opening_are_rejected(opening):
     with pytest.raises(ValueError, match="timezone-aware"):
-        opening.is_due(datetime(2026, 11, 5))
+        opening.is_due(datetime(2026, 11, 5))  # noqa: DTZ001
     with pytest.raises(ValueError, match="minute precision"):
         replace(opening, event_at=opening.event_at + timedelta(seconds=1))
 

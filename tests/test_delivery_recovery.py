@@ -189,7 +189,7 @@ def test_domain_policy_rejects_naive_timestamps_and_invalid_limit() -> None:
     policy = DeliveryFreshnessPolicy(maximum_event_age_seconds=120)
     with pytest.raises(ValueError, match="timezone-aware"):
         policy.decide(
-            source_event_at=datetime(2026, 7, 22, 12, 0),
+            source_event_at=datetime(2026, 7, 22, 12, 0),  # noqa: DTZ001
             evaluated_at=datetime(2026, 7, 22, 12, 0, tzinfo=UTC),
         )
 

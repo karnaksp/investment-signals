@@ -1901,21 +1901,11 @@ def test_signal_90_status_stays_not_ready_without_policy_and_liquidity(tmp_path:
         encoding="utf-8",
     )
     (run_dir / "confidence-threshold-report.csv").write_text(
-        "\n".join(
-            [
-                "threshold,selected_rows,success_count,success_rate,wilson_lower_95,mean_selected_result_bps,accepted_research",
-                "0.90,20,18,0.90,0.70,10.0,False",
-            ]
-        ),
+        "threshold,selected_rows,success_count,success_rate,wilson_lower_95,mean_selected_result_bps,accepted_research\n0.90,20,18,0.90,0.70,10.0,False",
         encoding="utf-8",
     )
     (run_dir / "confidence-reliability-report.csv").write_text(
-        "\n".join(
-            [
-                "scope,rule,nominal_action,selected_rows,sessions,success_count,observed_success_rate,wilson_lower_95,mean_model_confidence,mean_result_bps,shadow_allowed,product_90_allowed,safe_runtime_action",
-                "confidence_band,strong_signal,candidate,20,5,18,0.90,0.70,0.94,10.0,False,False,skip",
-            ]
-        ),
+        "scope,rule,nominal_action,selected_rows,sessions,success_count,observed_success_rate,wilson_lower_95,mean_model_confidence,mean_result_bps,shadow_allowed,product_90_allowed,safe_runtime_action\nconfidence_band,strong_signal,candidate,20,5,18,0.90,0.70,0.94,10.0,False,False,skip",
         encoding="utf-8",
     )
     (run_dir / "candidate-watchlist.csv").write_text(
@@ -1923,12 +1913,7 @@ def test_signal_90_status_stays_not_ready_without_policy_and_liquidity(tmp_path:
         encoding="utf-8",
     )
     (run_dir / "directional-state-candidates.csv").write_text(
-        "\n".join(
-            [
-                "rule,evaluation_rows,evaluation_success_rate,evaluation_wilson_lower_95,evaluation_mean_result_bps,accepted_shadow,blocking_reasons",
-                "decision=down,20,0.90,0.70,10.0,False,sample_size",
-            ]
-        ),
+        "rule,evaluation_rows,evaluation_success_rate,evaluation_wilson_lower_95,evaluation_mean_result_bps,accepted_shadow,blocking_reasons\ndecision=down,20,0.90,0.70,10.0,False,sample_size",
         encoding="utf-8",
     )
     (run_dir / "selective-rule-candidates.csv").write_text(
@@ -1936,13 +1921,7 @@ def test_signal_90_status_stays_not_ready_without_policy_and_liquidity(tmp_path:
         encoding="utf-8",
     )
     (run_dir / "precision-scout-candidates.csv").write_text(
-        "\n".join(
-            [
-                "rule,status,discovery_gate_passed,dominant_decision,dominant_relation,evaluation_rows,evaluation_sessions,evaluation_success_rate,evaluation_wilson_lower_95,evaluation_mean_result_bps,accepted_shadow,blocking_reasons",
-                "high hit-rate but negative,discovery_weak,False,down,inverse,20,10,0.95,0.75,-5.0,False,positive_result",
-                "lower hit-rate but positive,watch_only,True,down,neutral,30,12,0.70,0.55,8.0,False,sample_size",
-            ]
-        ),
+        "rule,status,discovery_gate_passed,dominant_decision,dominant_relation,evaluation_rows,evaluation_sessions,evaluation_success_rate,evaluation_wilson_lower_95,evaluation_mean_result_bps,accepted_shadow,blocking_reasons\nhigh hit-rate but negative,discovery_weak,False,down,inverse,20,10,0.95,0.75,-5.0,False,positive_result\nlower hit-rate but positive,watch_only,True,down,neutral,30,12,0.70,0.55,8.0,False,sample_size",
         encoding="utf-8",
     )
     plan_path = tmp_path / "collection-plan.json"
@@ -3280,34 +3259,7 @@ def test_candidate_audit_extractor_uses_frontier_decision_for_watchlist_rule(tmp
     )
     audit = tmp_path / "decision-audit.csv"
     audit.write_text(
-        "\n".join(
-            [
-                (
-                    "row_id,ticker,signal_type,source_event_at,trading_day,horizon_seconds,"
-                    "original_direction,session_bucket,volatility_bucket,signal_count_bucket,"
-                    "combo_key_300s,recent_signal_count_60s,recent_signal_count_300s,"
-                    "recent_signal_count_900s,up_confidence,down_confidence,decision,success,"
-                    "decision_result_bps,confidence_band,frontier_decision,"
-                    "frontier_decision_relation,frontier_success,frontier_confidence,"
-                    "frontier_result_bps,forward_return_bps"
-                ),
-                (
-                    "match-low,SBER,price_volume_range_combo_long,2026-07-15T07:05:00+00:00,"
-                    "2026-07-15,1800,1,3,high,cluster_2_3,price_jump+volume_spike,1,2,2,"
-                    "0.10,0.61,skip,0,0.0,skip,down,inverse,1,0.61,25.0,-27.0"
-                ),
-                (
-                    "match-high,GAZP,price_volume_range_combo_long,2026-07-15T07:06:00+00:00,"
-                    "2026-07-15,1800,1,3,high,cluster_2_3,price_jump+volume_spike,1,2,2,"
-                    "0.10,0.72,skip,0,0.0,skip,down,inverse,0,0.72,-12.0,10.0"
-                ),
-                (
-                    "no-match,LKOH,price_volume_range_combo_long,2026-07-15T07:07:00+00:00,"
-                    "2026-07-15,1800,1,3,high,cluster_2_3,price_jump+volume_spike,1,2,2,"
-                    "0.80,0.10,up,1,20.0,working_hypothesis,up,direct,1,0.80,20.0,22.0"
-                ),
-            ]
-        ),
+        "row_id,ticker,signal_type,source_event_at,trading_day,horizon_seconds,original_direction,session_bucket,volatility_bucket,signal_count_bucket,combo_key_300s,recent_signal_count_60s,recent_signal_count_300s,recent_signal_count_900s,up_confidence,down_confidence,decision,success,decision_result_bps,confidence_band,frontier_decision,frontier_decision_relation,frontier_success,frontier_confidence,frontier_result_bps,forward_return_bps\nmatch-low,SBER,price_volume_range_combo_long,2026-07-15T07:05:00+00:00,2026-07-15,1800,1,3,high,cluster_2_3,price_jump+volume_spike,1,2,2,0.10,0.61,skip,0,0.0,skip,down,inverse,1,0.61,25.0,-27.0\nmatch-high,GAZP,price_volume_range_combo_long,2026-07-15T07:06:00+00:00,2026-07-15,1800,1,3,high,cluster_2_3,price_jump+volume_spike,1,2,2,0.10,0.72,skip,0,0.0,skip,down,inverse,0,0.72,-12.0,10.0\nno-match,LKOH,price_volume_range_combo_long,2026-07-15T07:07:00+00:00,2026-07-15,1800,1,3,high,cluster_2_3,price_jump+volume_spike,1,2,2,0.80,0.10,up,1,20.0,working_hypothesis,up,direct,1,0.80,20.0,22.0",
         encoding="utf-8",
     )
 
@@ -4555,44 +4507,19 @@ def test_selection_90_report_counts_skips_and_missing_successes(tmp_path: Path) 
         encoding="utf-8",
     )
     (run_dir / "confidence-threshold-report.csv").write_text(
-        "\n".join(
-            [
-                "threshold,eligible_rows,selected_rows,skipped_rows,up_decisions,down_decisions,inverse_decisions,success_count,success_rate,wilson_lower_95,sessions,mean_selected_result_bps,accepted_research",
-                "0.5,1000,100,900,70,30,12,80,0.8,0.71,31,4.0,False",
-                "0.9,1000,20,980,4,16,16,18,0.9,0.69,10,8.0,False",
-                "",
-            ]
-        ),
+        "threshold,eligible_rows,selected_rows,skipped_rows,up_decisions,down_decisions,inverse_decisions,success_count,success_rate,wilson_lower_95,sessions,mean_selected_result_bps,accepted_research\n0.5,1000,100,900,70,30,12,80,0.8,0.71,31,4.0,False\n0.9,1000,20,980,4,16,16,18,0.9,0.69,10,8.0,False\n",
         encoding="utf-8",
     )
     (run_dir / "confidence-reliability-report.csv").write_text(
-        "\n".join(
-            [
-                "scope,rule,nominal_action,min_confidence,max_confidence,selected_rows,sessions,success_count,observed_success_rate,wilson_lower_95,mean_model_confidence,mean_result_bps,shadow_allowed,product_90_allowed,safe_runtime_action",
-                "confidence_band,strong_signal,candidate,0.9,1.01,20,10,18,0.9,0.69,0.93,8.0,False,False,skip",
-                "",
-            ]
-        ),
+        "scope,rule,nominal_action,min_confidence,max_confidence,selected_rows,sessions,success_count,observed_success_rate,wilson_lower_95,mean_model_confidence,mean_result_bps,shadow_allowed,product_90_allowed,safe_runtime_action\nconfidence_band,strong_signal,candidate,0.9,1.01,20,10,18,0.9,0.69,0.93,8.0,False,False,skip\n",
         encoding="utf-8",
     )
     (run_dir / "precision-scout-candidates.csv").write_text(
-        "\n".join(
-            [
-                "rule,evaluation_rows,evaluation_success_rate,evaluation_wilson_lower_95,evaluation_mean_result_bps,can_reach_90pct_at_min_rows,proof_viability,proof_next_action,status,additional_successes_needed_for_90pct_at_min_rows",
-                "a,20,0.9,0.69,8.0,True,severe_forward_validation_required,collect_or_refine_features,discovery_weak,252",
-                "",
-            ]
-        ),
+        "rule,evaluation_rows,evaluation_success_rate,evaluation_wilson_lower_95,evaluation_mean_result_bps,can_reach_90pct_at_min_rows,proof_viability,proof_next_action,status,additional_successes_needed_for_90pct_at_min_rows\na,20,0.9,0.69,8.0,True,severe_forward_validation_required,collect_or_refine_features,discovery_weak,252\n",
         encoding="utf-8",
     )
     (run_dir / "selective-frontier.csv").write_text(
-        "\n".join(
-            [
-                "rule,selected_rows,inverse_decisions,success_rate,wilson_lower_95,mean_selected_result_bps",
-                "decision_relation=inverse | signal_type=price_jump,20,20,0.65,0.43,5.0",
-                "",
-            ]
-        ),
+        "rule,selected_rows,inverse_decisions,success_rate,wilson_lower_95,mean_selected_result_bps\ndecision_relation=inverse | signal_type=price_jump,20,20,0.65,0.43,5.0\n",
         encoding="utf-8",
     )
 
@@ -4620,13 +4547,7 @@ def test_selection_90_report_writes_markdown(tmp_path: Path) -> None:
     (run_dir / "model-results.json").write_text("{}", encoding="utf-8")
     (run_dir / "decision-policy.json").write_text("{}", encoding="utf-8")
     (run_dir / "confidence-threshold-report.csv").write_text(
-        "\n".join(
-            [
-                "threshold,eligible_rows,selected_rows,skipped_rows,up_decisions,down_decisions,inverse_decisions,success_count,success_rate,wilson_lower_95,sessions,mean_selected_result_bps,accepted_research",
-                "0.9,1000,20,980,4,16,16,18,0.9,0.69,10,8.0,False",
-                "",
-            ]
-        ),
+        "threshold,eligible_rows,selected_rows,skipped_rows,up_decisions,down_decisions,inverse_decisions,success_count,success_rate,wilson_lower_95,sessions,mean_selected_result_bps,accepted_research\n0.9,1000,20,980,4,16,16,18,0.9,0.69,10,8.0,False\n",
         encoding="utf-8",
     )
     (run_dir / "confidence-reliability-report.csv").write_text(

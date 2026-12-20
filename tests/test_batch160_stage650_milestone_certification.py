@@ -31,12 +31,8 @@ from tests.test_batch158_newshub_v8_and_ruff656 import (
 )
 from tests.test_batch159_snap_industry_and_ruff658 import _NEW_2_RULES
 
-_STAGE600_TO_650_SRC_RULES = ",".join(
-    (_NEW_16_RULES, _NEW_40_RULES, _NEW_73_RULES, _NEW_6_SRC_RULES, _NEW_2_RULES)
-)
-_STAGE600_TO_650_TESTS_RULES = ",".join(
-    (_NEW_16_RULES, _NEW_40_RULES, _NEW_73_RULES, _NEW_4_TESTS_RULES, _NEW_2_RULES)
-)
+_STAGE600_TO_650_SRC_RULES = f"{_NEW_16_RULES},{_NEW_40_RULES},{_NEW_73_RULES},{_NEW_6_SRC_RULES},{_NEW_2_RULES}"
+_STAGE600_TO_650_TESTS_RULES = f"{_NEW_16_RULES},{_NEW_40_RULES},{_NEW_73_RULES},{_NEW_4_TESTS_RULES},{_NEW_2_RULES}"
 
 
 def _has_top_level_pil_import(path: Path) -> bool:

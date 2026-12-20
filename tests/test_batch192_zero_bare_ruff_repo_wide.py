@@ -43,7 +43,7 @@ def test_ruble_position_modules_preserve_clean_api(tmp_path: Path) -> None:
     client = httpx.Client(transport=httpx.MockTransport(lambda _r: httpx.Response(500)))
     source = MoexRublePositionSource(cache_dir=tmp_path, client=client)
     with pytest.raises(ValueError, match="ruble timestamp must be aware"):
-        source.load(as_of=datetime(2026, 12, 20, 0, 0))
+        source.load(as_of=datetime(2026, 12, 20, 0, 0))  # noqa: DTZ001
     # External client must stay open when source.close() is called.
     source.close()
     assert not client.is_closed

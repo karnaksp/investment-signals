@@ -17,11 +17,11 @@ from tinvest_signal_engine.domain.telegram_callbacks import parse_callback_data
 
 def test_is_moex_holiday_handles_naive_and_aware_datetimes() -> None:
     # Naive MSK/UTC datetimes previously raised NameError: name 'timezone' is not defined
-    assert is_moex_holiday(datetime(2027, 1, 1, 12, 0)) is True
+    assert is_moex_holiday(datetime(2027, 1, 1, 12, 0)) is True  # noqa: DTZ001
     # Naive UTC 2026-12-31 22:00 -> 2027-01-01 01:00 MSK (official holiday)
-    assert is_moex_holiday(datetime(2026, 12, 31, 22, 0)) is True
+    assert is_moex_holiday(datetime(2026, 12, 31, 22, 0)) is True  # noqa: DTZ001
     assert is_moex_holiday(datetime(2027, 1, 1, 9, 0, tzinfo=timezone.utc)) is True
-    assert is_moex_holiday(datetime(2026, 12, 22, 10, 0)) is False
+    assert is_moex_holiday(datetime(2026, 12, 22, 10, 0)) is False  # noqa: DTZ001
 
 
 def test_curve_unknown_branch_imports_overview_html_without_nameerror() -> None:

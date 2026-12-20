@@ -64,7 +64,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_volatility_card_png,
     render_weekday_stats_png,
 )
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from tinvest_signal_engine.domain.chart_models import (
     EquityCurveData,
@@ -172,13 +172,14 @@ def test_russian_session_phase_and_ticker_names() -> None:
 
 
 def test_pulse_basis_weekday_vs_weekend() -> None:
-    is_wk_wed, note_wed = format_pulse_basis(datetime(2026, 12, 16, 12, 30))
+    msk = timezone(timedelta(hours=3))
+    is_wk_wed, note_wed = format_pulse_basis(datetime(2026, 12, 16, 12, 30, tzinfo=msk))
     assert is_wk_wed is False and "Текущий день" in note_wed and "16 дек" in note_wed
 
-    is_wk_sat, note_sat = format_pulse_basis(datetime(2026, 12, 19, 15, 0))
+    is_wk_sat, note_sat = format_pulse_basis(datetime(2026, 12, 19, 15, 0, tzinfo=msk))
     assert is_wk_sat is True and "пятницы, 18 дек" in note_sat
 
-    is_wk_sun, note_sun = format_pulse_basis(datetime(2026, 12, 20, 11, 0))
+    is_wk_sun, note_sun = format_pulse_basis(datetime(2026, 12, 20, 11, 0, tzinfo=msk))
     assert is_wk_sun is True and "пятницы, 18 дек" in note_sun
 
     pulse_wk = compute_market_pulse_data(

@@ -2401,11 +2401,8 @@ def create_app() -> FastAPI:
         from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
         from tinvest_signal_engine.adapters.redis_llm_budget import RedisLlmBudgetStore
         from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
-        from tinvest_signal_engine.domain.news_intelligence import (
-            clean_news_headline,
-            select_diverse_top_news,
-        )
-        from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
+        from tinvest_signal_engine.domain.news_intelligence import clean_news_headline
+        from tinvest_signal_engine.domain.telegram_commands import rank_diverse_news
         from tinvest_signal_engine.services.market_pulse import build_redis_client
 
         rc = build_redis_client()
@@ -2416,13 +2413,8 @@ def create_app() -> FastAPI:
         quotes = regime_store.load_global_quotes()
         news_hub = RedisNewsHubStore(rc)
         raw_clusters = news_hub.recent_clusters(limit=60, min_impact=0)
-        ranked = sorted(
+        diverse = rank_diverse_news(
             raw_clusters,
-            key=lambda c: (_news_relevance_score(c), c.published_at.timestamp()),
-            reverse=True,
-        )
-        diverse = select_diverse_top_news(
-            ranked,
             limit=12,
             max_per_lead=1,
             max_per_category=3,
