@@ -94,7 +94,7 @@ def detect_anti_tilt_warning(
                 dt = dt.replace(tzinfo=UTC)
             if dt >= cutoff:
                 recent.append(t)
-        except Exception as exc:
+        except (ValueError, TypeError) as exc:
             logger.debug("Skipping closed trade with unparseable closed_at: %s", exc)
             continue
     if len(recent) < streak_threshold:
@@ -131,7 +131,7 @@ def compute_journal_stats(
                 dt = dt.replace(tzinfo=UTC)
             if dt >= cutoff:
                 filtered.append(t)
-        except Exception:
+        except (ValueError, TypeError):
             filtered.append(t)
     if not filtered:
         return {"count": 0, "trades": []}
