@@ -8191,7 +8191,6 @@ def render_metals_board_png(
     f_kpi_sub = _load_font(14)
     f_time = _load_font(13)
 
-    draw.text((40, 28), "Глобальное сырьё и металлы", font=f_title, fill=_INK)
     cnt_txt = f"{n_rows} котир."
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
@@ -8200,11 +8199,24 @@ def render_metals_board_png(
     m_pfg = (180, 83, 9, 255) if n_rows > 0 else _MUTED
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=m_pbg)
     draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=m_pfg)
+    draw.text(
+        (40, 28),
+        _clamp_text(draw, "Глобальное сырьё и металлы", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
+    uw = 0.0
     if updated_label:
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
 
-    draw.text((40, 76), "Ориентиры для фьючерсов FORTS (GD, SV, PT, PD, BR, NG)", font=f_sub, fill=_MUTED)
+    sub_max_w = max(300.0, (px1 - uw - 56) if updated_label else (w - 80))
+    draw.text(
+        (40, 76),
+        _clamp_text(draw, "Ориентиры для фьючерсов FORTS (GD, SV, PT, PD, BR, NG)", f_sub, sub_max_w),
+        font=f_sub,
+        fill=_MUTED,
+    )
 
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
     d = ImageDraw.Draw(img)
@@ -8249,9 +8261,11 @@ def render_metals_board_png(
                 else:
                     d.rounded_rectangle([x_zero - 2 - bw, ry_mid - 7, x_zero - 2, ry_mid + 7], radius=4, fill=(239, 68, 68, 255))
 
-            r_txt = _fmt_pct_2(chg_f) if chg is not None else "—"
-            r_bg = (236, 253, 245, 255) if (chg is not None and chg_f >= 0.05) else ((254, 242, 242, 255) if (chg is not None and chg_f <= -0.05) else (241, 245, 249, 255))
-            r_fg = (*_GREEN_DARK, 255) if (chg is not None and chg_f >= 0.05) else ((*_RED_DARK, 255) if (chg is not None and chg_f <= -0.05) else _MUTED)
+            if chg is not None:
+                r_txt = _fmt_pct_2(chg_f)
+                r_bg, r_fg = _sign_pill(chg_f, eps=0.05)
+            else:
+                r_txt, r_bg, r_fg = "—", _PILL_BG, _MUTED
             rw = d.textlength(r_txt, font=f_chg)
             rx1 = 1012
             rx0 = rx1 - max(106, int(rw) + 26)
@@ -8358,10 +8372,8 @@ def render_portfolio_radar_png(
     f_tkr = _load_font(19, bold=True)
     f_meta = _load_font(14)
     f_val = _load_font(16, bold=True)
-    f_warn = _load_font(16, bold=True)
     f_time = _load_font(13)
 
-    draw.text((40, 28), "Портфель и риск-радар", font=f_title, fill=_INK)
     r_pill = f"Риск {round(float(risk_rub)):,} ₽".replace(",", " ") if risk_rub is not None else "Риск не задан"
     rp_bg = (239, 246, 255, 255) if risk_rub is not None else _PILL_BG
     rp_fg = (29, 78, 216, 255) if risk_rub is not None else _MUTED
@@ -8370,11 +8382,24 @@ def render_portfolio_radar_png(
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=rp_bg)
     draw.text((px0 + 14, 40), r_pill, font=f_pill, fill=rp_fg)
+    draw.text(
+        (40, 28),
+        _clamp_text(draw, "Портфель и риск-радар", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
+    uw = 0.0
     if updated_label:
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
 
-    draw.text((40, 76), "Лимит риска, открытые позиции, концентрация и дневник", font=f_sub, fill=_MUTED)
+    sub_max_w = max(300.0, (px1 - uw - 56) if updated_label else (w - 80))
+    draw.text(
+        (40, 76),
+        _clamp_text(draw, "Лимит риска, открытые позиции, концентрация и дневник", f_sub, sub_max_w),
+        font=f_sub,
+        fill=_MUTED,
+    )
 
     # Top 3 KPI Mini-Cards (y=114..224)
     ky0, ky1 = 114, 224
@@ -8423,7 +8448,7 @@ def render_portfolio_radar_png(
             dw = d.textlength(d_lbl, font=f_dir)
             d.text((68 + (84 - dw) / 2, ry_mid - 8), d_lbl, font=f_dir, fill=d_fg)
 
-            tkr = str(getattr(p, "ticker", "")).upper()
+            tkr = _clamp_text(d, str(getattr(p, "ticker", "")).upper(), f_tkr, 180.0)
             sec_lbl = (
                 "Фьючерсы"
                 if _classify_position_sector(tkr) == "Фьючерсы"
@@ -8432,18 +8457,19 @@ def render_portfolio_radar_png(
             epx = float(getattr(p, "entry_price", 0.0))
             d.text((170, ry_mid - 20), tkr, font=f_tkr, fill=_INK)
             tw = d.textlength(tkr, font=f_tkr)
-            d.text((170 + tw + 12, ry_mid - 15), sec_lbl, font=f_meta, fill=_SUBTLE)
+            max_sec_w = max(100.0, 880 - (170 + tw + 12))
+            d.text((170 + tw + 12, ry_mid - 15), _clamp_text(d, sec_lbl, f_meta, max_sec_w), font=f_meta, fill=_SUBTLE)
 
             last = _lookup_price(tkr, moex_prices)
             route = f"Вход {epx:g} → {last:g}" if last else f"Вход {epx:g}"
-            d.text((170, ry_mid + 5), route, font=f_meta, fill=(71, 85, 105, 255))
+            d.text((170, ry_mid + 5), _clamp_text(d, route, f_meta, 700.0), font=f_meta, fill=(71, 85, 105, 255))
 
             if last is not None and epx > 0:
                 pnl = ((last - epx) / epx) * 100.0 * (1.0 if is_l else -1.0)
                 ptxt = _fmt_pct_2(pnl)
                 p_bg, p_fg = _sign_pill(pnl)
             else:
-                ptxt, p_bg, p_fg = "—", (241, 245, 249, 255), _MUTED
+                ptxt, p_bg, p_fg = "—", _PILL_BG, _MUTED
             ptw = d.textlength(ptxt, font=f_val)
             bx1 = 1012
             bx0 = bx1 - max(106, int(ptw) + 26)
@@ -8461,7 +8487,9 @@ def render_portfolio_radar_png(
         od.rounded_rectangle([40, wy0, 50, wy1], radius=6, fill=ac_c)
         img.alpha_composite(ov)
         d = ImageDraw.Draw(img)
-        d.text((74, wy0 + 28), _clamp_text(d, warn_txt, f_warn, 940), font=f_warn, fill=tx_c)
+        f_w_fit = _fit_font(d, warn_txt, 940, bold=True, start_size=16, min_size=13)
+        y_off = max(0, (16 - getattr(f_w_fit, "size", 16)) // 2)
+        d.text((74, wy0 + 28 + y_off), _clamp_text(d, warn_txt, f_w_fit, 940), font=f_w_fit, fill=tx_c)
 
     return _to_png_bytes(img)
 
@@ -8534,7 +8562,6 @@ def render_market_compass_png(
     f_ev_l = _load_font(13)
     f_time = _load_font(13)
 
-    draw.text((40, 28), "Компас рынка · MOEX", font=f_title, fill=_INK)
     p_txt = _clamp_text(draw, phase_ru, f_pill, 340)
     pw = draw.textlength(p_txt, font=f_pill)
     px1 = w - 40
@@ -8542,6 +8569,13 @@ def render_market_compass_png(
     sp_bg, sp_fg = _session_phase_pill(phase_ru)
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=sp_bg)
     draw.text((px0 + 14, 40), p_txt, font=f_pill, fill=sp_fg)
+    draw.text(
+        (40, 28),
+        _clamp_text(draw, "Компас рынка · MOEX", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
+    uw = 0.0
     if updated_label:
         uw = draw.textlength(updated_label, font=f_time)
         draw.text((px1 - uw, 74), updated_label, font=f_time, fill=_SUBTLE)
@@ -8555,7 +8589,8 @@ def render_market_compass_png(
         closed_suffix = _compass_closed_basis_suffix_ru(msk_dt.date())
         if closed_suffix:
             sub_txt = f"{sub_txt} · {closed_suffix}"
-    draw.text((40, 76), _clamp_text(draw, sub_txt, f_sub, 820), font=f_sub, fill=_MUTED)
+    sub_max_w = max(300.0, (px1 - uw - 56) if updated_label else (w - 80))
+    draw.text((40, 76), _clamp_text(draw, sub_txt, f_sub, sub_max_w), font=f_sub, fill=_MUTED)
 
     # Top 3 KPI Mini-Cards (y=114..224)
     ky0, ky1 = 114, 224
@@ -8564,14 +8599,14 @@ def render_market_compass_png(
     if imoex is not None:
         im_f = float(imoex)
         im_val = _fmt_pct_2(im_f)
-        im_col = _MUTED if abs(im_f) < 0.005 else ((*_GREEN_DARK, 255) if im_f > 0 else (*_RED_DARK, 255))
+        im_col = _sign_fg(im_f)
     else:
         im_val, im_col = "—", _MUTED
 
     if rub is not None:
         rb_f = float(rub)
         rb_val = _fmt_pct_2(rb_f)
-        rb_col = _MUTED if abs(rb_f) < 0.005 else ((*_GREEN_DARK, 255) if rb_f > 0 else (*_RED_DARK, 255))
+        rb_col = _sign_fg(rb_f)
     else:
         rb_val, rb_col = "—", _MUTED
 
@@ -8630,10 +8665,9 @@ def render_market_compass_png(
             if q_chg is not None:
                 cf = float(q_chg)
                 c_txt = _fmt_pct_2(cf)
-                c_bg = (236, 253, 245, 255) if cf >= 0.05 else ((254, 242, 242, 255) if cf <= -0.05 else (241, 245, 249, 255))
-                c_fg = (*_GREEN_DARK, 255) if cf >= 0.05 else ((*_RED_DARK, 255) if cf <= -0.05 else _MUTED)
+                c_bg, c_fg = _sign_pill(cf, eps=0.05)
             else:
-                c_txt, c_bg, c_fg = "—", (241, 245, 249, 255), _MUTED
+                c_txt, c_bg, c_fg = "—", _PILL_BG, _MUTED
             cw = d.textlength(c_txt, font=f_qchg)
             bx0 = x1 - max(82, int(cw) + 20)
             d.rounded_rectangle([bx0, ry_mid - 14, x1, ry_mid + 14], radius=8, fill=c_bg)
@@ -8665,7 +8699,7 @@ def render_market_compass_png(
     if len(all_lines) > 5 and lines:
         lines[4] = _clamp_text(d, f"{lines[4]} …", f_body, 435)
     for li, ln in enumerate(lines):
-        d.text((68, by0 + 56 + li * 26), ln, font=f_body, fill=(51, 65, 85, 255))
+        d.text((68, by0 + 56 + li * 26), _clamp_text(d, ln, f_body, 435), font=f_body, fill=(51, 65, 85, 255))
 
     # Right: upcoming events
     d.text((577, by0 + 20), "Ближайшие события", font=f_sec, fill=_INK)
@@ -8681,7 +8715,7 @@ def render_market_compass_png(
             d_ru = f"{d_parts[2]}.{d_parts[1]}" if len(d_parts) == 3 else raw_d
             t_msk = str(getattr(ev, "time_msk", "")).strip()
             dt_lbl = f"{d_ru} {t_msk} МСК" if t_msk else d_ru
-            d.text((577, ey), dt_lbl, font=f_ev_t, fill=(29, 78, 216, 255))
+            d.text((577, ey), _clamp_text(d, dt_lbl, f_ev_t, 442), font=f_ev_t, fill=(29, 78, 216, 255))
             d.text((577, ey + 18), _clamp_text(d, str(getattr(ev, "title_ru", "")), f_ev_l, 442), font=f_ev_l, fill=_INK)
 
     return _to_png_bytes(img)
