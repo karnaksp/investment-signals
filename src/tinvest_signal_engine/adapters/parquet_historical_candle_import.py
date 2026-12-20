@@ -304,7 +304,8 @@ def _manifest(raw: bytes) -> Mapping[str, object]:
 
 def _manifest_rows(manifest: Mapping[str, object]) -> dict[str, int]:
     quality = manifest["quality"]
-    assert isinstance(quality, Mapping)
+    if not isinstance(quality, Mapping):
+        raise RuntimeError("historical manifest quality section must be a mapping")
     raw = quality.get("rows_by_partition", {})
     if not isinstance(raw, Mapping):
         raise ValueError("historical manifest rows_by_partition must be an object")

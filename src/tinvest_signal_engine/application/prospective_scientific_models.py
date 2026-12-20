@@ -252,7 +252,8 @@ def iter_independent_prospective_row_partitions(
         elif hypothesis is ProspectiveHypothesis.VOLATILITY_JUMP_PERSISTENCE:
             derived = tuple(_volatility_jump_rows(by_ticker, request.policy))
         else:
-            assert hypothesis is ProspectiveHypothesis.VOLATILITY_JUMP_CONTRAST_V2
+            if hypothesis is not ProspectiveHypothesis.VOLATILITY_JUMP_CONTRAST_V2:
+                raise RuntimeError(f"unsupported prospective hypothesis: {hypothesis!r}")
             derived = tuple(
                 _volatility_jump_contrast_v2_rows(by_ticker, request.policy)
             )

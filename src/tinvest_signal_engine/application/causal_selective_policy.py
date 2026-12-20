@@ -353,7 +353,8 @@ class EvaluateCausalSelectivePolicy:
         if reasons:
             decision = CausalSelectiveDecision.ABSTAIN
         else:
-            assert episode.c5 is not None
+            if episode.c5 is None:
+                raise RuntimeError("eligible causal selective episode requires C5 evidence")
             decision = (
                 CausalSelectiveDecision.EXPECTED_UP
                 if episode.c5.expected_direction == 1
@@ -426,8 +427,8 @@ class EvaluateCausalSelectivePolicy:
         risks = (episode.h16v2, episode.h17v2)
         if any(item is None for item in risks):
             return (CausalSelectiveReason.RISK_EVIDENCE_MISSING,)
-        assert episode.h16v2 is not None
-        assert episode.h17v2 is not None
+        if episode.h16v2 is None or episode.h17v2 is None:
+            raise RuntimeError("risk evidence must be present after missing check")
         stale = any(
             (episode.context.observed_at - item.observed_at).total_seconds()
             > self._policy.maximum_risk_evidence_age_seconds

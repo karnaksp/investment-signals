@@ -5,11 +5,11 @@ from __future__ import annotations
 import logging
 import re
 import time
-import xml.etree.ElementTree as ET
 from typing import TYPE_CHECKING, Any
 from collections.abc import Sequence
 
 from tinvest_signal_engine.adapters.llm_http import create_llm_http_client
+from tinvest_signal_engine.adapters.xml_safety import parse_safe_xml_root
 
 if TYPE_CHECKING:
     import httpx
@@ -250,7 +250,7 @@ class RssNewsProvider(NewsProviderPort):
                 resp = self._client.get(url)
                 if resp.status_code != 200:
                     continue
-                root = ET.fromstring(resp.content)
+                root = parse_safe_xml_root(resp.content)
                 for item in root.findall(".//item"):
                     title = (item.findtext("title") or "").strip()
                     desc = (item.findtext("description") or "").strip()

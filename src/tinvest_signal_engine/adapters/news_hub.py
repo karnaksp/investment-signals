@@ -9,9 +9,10 @@ import logging
 import time
 from typing import Any
 from collections.abc import Sequence
-import xml.etree.ElementTree as ET
 
 import httpx
+
+from tinvest_signal_engine.adapters.xml_safety import parse_safe_xml_root
 
 from tinvest_signal_engine.application.signal_llm import NewsProviderPort
 from tinvest_signal_engine.domain.news_intelligence import (
@@ -368,7 +369,7 @@ class MultiSourceNewsPoller:
 
     def _parse_feed(self, source: str, content: bytes) -> list[NewsCluster]:
         try:
-            root = ET.fromstring(content)
+            root = parse_safe_xml_root(content)
         except Exception:
             return []
         non_finance_categories = {

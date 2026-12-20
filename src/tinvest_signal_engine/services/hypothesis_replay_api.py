@@ -1249,7 +1249,8 @@ class LocalHypothesisPortfolioRunner:
                         dataset_fingerprint=descriptor.dataset_fingerprint,
                         request=scientific_request,
                     )
-                assert candles is not None
+                if candles is None:
+                    raise RuntimeError("non-partitioned scientific replay requires candles")
                 return build_prospective_scientific_research(
                     candles,
                     dataset_fingerprint=descriptor.dataset_fingerprint,
@@ -1289,7 +1290,8 @@ class LocalHypothesisPortfolioRunner:
                         selected_hypotheses=(hypothesis,),
                         policy=policy,
                     )
-                    assert bounded_split is not None
+                    if bounded_split is None:
+                        raise RuntimeError("partitioned replay requires bounded_split")
                     split = bounded_split
                     spool_root = (
                         self._artifact_root

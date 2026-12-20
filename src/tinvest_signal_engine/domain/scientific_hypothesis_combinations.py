@@ -88,7 +88,8 @@ class CombinationComponentRequirement:
     def horizon_for(self, output_horizon_seconds: int) -> int:
         if self.horizon_binding is ComponentHorizonBinding.OUTPUT_HORIZON:
             return output_horizon_seconds
-        assert self.fixed_horizon_seconds is not None
+        if self.fixed_horizon_seconds is None:
+            raise RuntimeError("fixed horizon binding requires fixed_horizon_seconds")
         return self.fixed_horizon_seconds
 
     def key(self, output_horizon_seconds: int) -> str:

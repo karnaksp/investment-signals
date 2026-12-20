@@ -572,7 +572,8 @@ class FuturesCurveDetector:
         for index, contract in enumerate(candidate.contracts):
             state = self._legs[contract.instrument_id]
             quote = state.quote
-            assert quote is not None
+            if quote is None:
+                raise RuntimeError(f"missing quote for futures curve leg {contract.ticker}")
             times.append(quote[0])
             legs.append({"ticker": contract.ticker, "instrument_id": contract.instrument_id, "expiration_at": contract.expiration_at.isoformat(), "mid": quote[1] + (quote[2] - quote[1]) / 2, "bid": quote[1], "ask": quote[2], "notional_rub": monies[index], "trade_count": counts[index], "open_interest": state.oi[1] if state.oi else None})
         return CurveSignal(

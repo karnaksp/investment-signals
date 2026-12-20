@@ -6,9 +6,9 @@ import logging
 import re
 from typing import TYPE_CHECKING
 import urllib.parse
-import xml.etree.ElementTree as ET
 
 from tinvest_signal_engine.adapters.llm_http import create_llm_http_client
+from tinvest_signal_engine.adapters.xml_safety import parse_safe_xml_root
 
 if TYPE_CHECKING:
     import httpx
@@ -64,7 +64,7 @@ class GoogleNewsRssSearchAdapter(InternetNewsSearchPort):
         self, content: bytes, *, limit: int = 6
     ) -> tuple[InternetNewsItem, ...]:
         try:
-            root = ET.fromstring(content)
+            root = parse_safe_xml_root(content)
         except Exception:
             return ()
 
@@ -131,7 +131,7 @@ class GoogleNewsRssSearchAdapter(InternetNewsSearchPort):
             resp = self._client.get("https://rssexport.rbc.ru/rbcnews/news/30/full.rss")
             if resp.status_code != 200:
                 return ()
-            root = ET.fromstring(resp.content)
+            root = parse_safe_xml_root(resp.content)
             results: list[InternetNewsItem] = []
             keywords = [w.lower() for w in query.split() if len(w) > 2]
             for item in root.findall(".//item"):
