@@ -469,7 +469,7 @@ class ParquetCandlePartitionRepository:
                 # batch on the slow path and preserve the valid batch results.
                 summaries.update((key, self.inspect(key)) for key in batch)
         return tuple(
-            summaries.get(key, CandlePartitionState(key, False)) for key in keys
+            summaries.get(key, CandlePartitionState(key=key, valid=False)) for key in keys
         )
 
     def _inspect_many_batch(
@@ -546,7 +546,7 @@ class ParquetCandlePartitionRepository:
             key = key_by_path[path]
             expected = expected_rows[path]
             if expected == 0:
-                summaries[key] = CandlePartitionState(key, True, 0)
+                summaries[key] = CandlePartitionState(key=key, valid=True, row_count=0)
                 continue
             fields = metadata_by_path.get(path, {})
             if not set(_FIELDS).issubset(fields):
@@ -572,7 +572,7 @@ class ParquetCandlePartitionRepository:
                 and min_day == key.trading_day
                 and max_day == key.trading_day
             ):
-                summaries[key] = CandlePartitionState(key, True, expected)
+                summaries[key] = CandlePartitionState(key=key, valid=True, row_count=expected)
         return summaries
 
     def replace_atomically(

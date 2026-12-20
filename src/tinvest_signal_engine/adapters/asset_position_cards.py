@@ -113,7 +113,7 @@ def render_asset_positions_html(payload: dict) -> str:
 
 
 @lru_cache(maxsize=32)
-def _font(size: int, bold: bool = False):
+def _font(size: int, *, bold: bool = False):
     from PIL import ImageFont
 
     filename = "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"
@@ -134,7 +134,12 @@ def render_asset_positions_png(payload: dict) -> bytes:
     height = 300 + len(sections) * 480 + (80 if payload["unavailable_sources"] else 0)
     image = Image.new("RGB", (width, height), "#FAFAF7")
     draw = ImageDraw.Draw(image)
-    title, heading, body, small = _font(68, True), _font(42, True), _font(37), _font(32)
+    title, heading, body, small = (
+        _font(68, bold=True),
+        _font(42, bold=True),
+        _font(37),
+        _font(32),
+    )
     draw.text((margin, 45), ASSET_NAMES[payload["commodity"]], font=title, fill=_INK)
     subtitle = "Лонг валюты = шорт рубля" if payload["source_exchange"] == "MOEX" else "Кто держит лонги и шорты"
     draw.text((margin, 130), subtitle, font=body, fill=_MUTED)

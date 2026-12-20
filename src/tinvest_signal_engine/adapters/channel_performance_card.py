@@ -77,7 +77,7 @@ def _format_duration_ru(minutes: float) -> str:
 
 
 @lru_cache(maxsize=64)
-def _font(size: int, bold: bool = False, mono: bool = False):
+def _font(size: int, *, bold: bool = False, mono: bool = False):
     from PIL import ImageFont
 
     if mono:
@@ -159,7 +159,7 @@ def _draw_hero_card(base, box: tuple[int, int, int, int], radius: int):
     border_draw.rounded_rectangle(box, radius=radius, outline=(51, 65, 85, 255), width=2)
 
 
-def _draw_equity_sparkline(base, box: tuple[int, int, int, int], values: tuple[float, ...], positive: bool) -> None:
+def _draw_equity_sparkline(base, box: tuple[int, int, int, int], values: tuple[float, ...], *, positive: bool) -> None:
     """Render cumulative return curve inside the hero card."""
     from PIL import Image, ImageDraw
 
@@ -265,9 +265,9 @@ def _draw_horizon_distribution_card(canvas, box: tuple[int, int, int, int], buck
     canvas.alpha_composite(overlay)
 
     d = ImageDraw.Draw(canvas)
-    f_val = _font(21 * scale, True)
-    f_axis = _font(22 * scale, True)
-    f_cnt = _font(18 * scale, False)
+    f_val = _font(21 * scale, bold=True)
+    f_axis = _font(22 * scale, bold=True)
+    f_cnt = _font(18 * scale, bold=False)
 
     max_val = max(vals)
     for idx, (b, (px, py)) in enumerate(zip(buckets, pts, strict=True)):
@@ -299,14 +299,14 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
     canvas = Image.new("RGBA", (width, h_max), (*_BG, 255))
     d = ImageDraw.Draw(canvas)
 
-    f_pill = _font(24 * scale, True)
-    f_sec = _font(32 * scale, True)
-    f_row_b = _font(28 * scale, True)
-    f_row = _font(26 * scale, False)
-    f_small = _font(22 * scale, False)
+    f_pill = _font(24 * scale, bold=True)
+    f_sec = _font(32 * scale, bold=True)
+    f_row_b = _font(28 * scale, bold=True)
+    f_row = _font(26 * scale, bold=False)
+    f_small = _font(22 * scale, bold=False)
 
     # Header (clean title + period pill, no explanatory subtext)
-    d.text((margin, 38 * scale), "Статистика сигналов за неделю", font=_font(48 * scale, True), fill=_INK)
+    d.text((margin, 38 * scale), "Статистика сигналов за неделю", font=_font(48 * scale, bold=True), fill=_INK)
     period_str = _format_period_ru(report.period_start, report.period_end)
     pb = d.textbbox((0, 0), period_str, font=f_pill)
     pw = pb[2] - pb[0] + 34 * scale
@@ -324,11 +324,11 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
 
     positive_total = report.total_return_pct >= 0
     hero_col = _SUBTLE if abs(report.total_return_pct) < 0.005 else (_GREEN_LIGHT if positive_total else _RED_SOFT)
-    d.text((margin + 34 * scale, y + 28 * scale), "ОБЩАЯ ДОХОДНОСТЬ ЗА ПЕРИОД", font=_font(20 * scale, True), fill=_SUBTLE)
+    d.text((margin + 34 * scale, y + 28 * scale), "ОБЩАЯ ДОХОДНОСТЬ ЗА ПЕРИОД", font=_font(20 * scale, bold=True), fill=_SUBTLE)
     d.text(
         (margin + 34 * scale, y + 62 * scale),
         _fmt_pct(report.total_return_pct, decimals=2),
-        font=_font(64 * scale, True),
+        font=_font(64 * scale, bold=True),
         fill=hero_col,
     )
 
@@ -361,7 +361,7 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
     d.text(
         (bar_x0, bar_y + 24 * scale),
         f"В плюсе: {report.positive_count} из {report.total_evaluated} ({round(report.win_rate_pct)}%)",
-        font=_font(23 * scale, True),
+        font=_font(23 * scale, bold=True),
         fill=(248, 250, 252),
     )
     if report.negative_count > 0:
@@ -369,7 +369,7 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
             (bar_x1, bar_y + 24 * scale),
             f"Не отработали: {report.negative_count}",
             anchor="ra",
-            font=_font(23 * scale, False),
+            font=_font(23 * scale, bold=False),
             fill=_SUBTLE,
         )
 
@@ -411,9 +411,9 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
         cx = margin + idx * (card_w + gap)
         _draw_shadow_card(canvas, (cx, y, cx + card_w, y + card_h), radius=20 * scale)
         d = ImageDraw.Draw(canvas)
-        d.text((cx + 22 * scale, y + 22 * scale), lbl, font=_font(22 * scale, False), fill=_MUTED)
-        d.text((cx + 22 * scale, y + 58 * scale), val, font=_font(36 * scale, True), fill=col)
-        d.text((cx + 22 * scale, y + 112 * scale), sub, font=_font(20 * scale, False), fill=_MUTED)
+        d.text((cx + 22 * scale, y + 22 * scale), lbl, font=_font(22 * scale, bold=False), fill=_MUTED)
+        d.text((cx + 22 * scale, y + 58 * scale), val, font=_font(36 * scale, bold=True), fill=col)
+        d.text((cx + 22 * scale, y + 112 * scale), sub, font=_font(20 * scale, bold=False), fill=_MUTED)
 
     y += card_h + 34 * scale
 
@@ -455,7 +455,7 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
                 (margin + 26 * scale + t_pill_w // 2, ry + 10 * scale + t_pill_h // 2),
                 item.ticker,
                 anchor="mm",
-                font=_font(24 * scale, True, mono=True),
+                font=_font(24 * scale, bold=True, mono=True),
                 fill=_INK,
             )
 

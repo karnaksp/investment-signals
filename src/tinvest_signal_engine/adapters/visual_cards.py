@@ -964,7 +964,7 @@ def render_compare_chart_png(data) -> bytes:
     return _to_png_bytes(img)
 
 
-def _corr_tile_style(val: float | None, is_diag: bool) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int]]:
+def _corr_tile_style(val: float | None, *, is_diag: bool) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int]]:
     if is_diag:
         return (226, 232, 240, 255), (71, 85, 105, 255)
     if val is None:
@@ -1045,7 +1045,7 @@ def render_correlation_matrix_png(data) -> bytes:
             for c in range(n):
                 val = data.matrix[r][c]
                 is_diag = r == c
-                bg_c, fg_c = _corr_tile_style(val, is_diag)
+                bg_c, fg_c = _corr_tile_style(val, is_diag=is_diag)
                 tx0 = int(grid_x0 + c * (cell_w + gap))
                 ty0 = int(grid_y0 + r * (cell_h + gap))
                 tx1 = int(tx0 + cell_w)
@@ -1301,7 +1301,7 @@ def render_movers_chart_png(data) -> bytes:
     cw = (w - 80 - gap) // 2
     cy0, cy1 = 130, 562
 
-    def _draw_side_card(x0: int, title: str, items, is_gain: bool) -> None:
+    def _draw_side_card(x0: int, title: str, items, *, is_gain: bool) -> None:
         _draw_shadow_card(img, (x0, cy0, x0 + cw, cy1), radius=26)
         d = ImageDraw.Draw(img)
         hdr_col = (*(_GREEN_DARK if is_gain else _RED_DARK), 255)
@@ -1336,8 +1336,8 @@ def render_movers_chart_png(data) -> bytes:
                 fw = max(14, int(frac * bar_max_w))
                 d.rounded_rectangle([x0 + 28, by0, x0 + 28 + fw, by1], radius=7, fill=bar_fg)
 
-    _draw_side_card(40, "▲ Топ-5 роста", data.gainers, True)
-    _draw_side_card(40 + cw + gap, "▼ Топ-5 падения", data.losers, False)
+    _draw_side_card(40, "▲ Топ-5 роста", data.gainers, is_gain=True)
+    _draw_side_card(40 + cw + gap, "▼ Топ-5 падения", data.losers, is_gain=False)
 
     # Bottom summary pill card
     _draw_shadow_card(img, (40, 586, w - 40, h - 26), radius=22)
@@ -8120,7 +8120,7 @@ def render_watchlist_board_png(
     f_kpi_sub = _load_font(14)
     f_time = _load_font(13)
 
-    cnt_txt = f"{n_rows} тик."
+    cnt_txt = f"{n_rows} {_ru_plural(n_rows, 'бумага', 'бумаги', 'бумаг')}"
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
@@ -8669,7 +8669,7 @@ def render_portfolio_radar_png(
     j_sub = f"{j_cnt} сд. · в плюс {j_wr:.0f}%" if j_cnt > 0 else "Закрывайте через /pos close"
     j_col = _sign_fg(j_tot) if j_cnt > 0 else _MUTED
     kpis = (
-        ("Открытых позиций", f"{len(all_pos)}", f"Избранное: {len(wl)} тик.", _INK if len(all_pos) > 0 else _MUTED),
+        ("Открытых позиций", f"{len(all_pos)}", f"Избранное: {len(wl)} {_ru_plural(len(wl), 'бумага', 'бумаги', 'бумаг')}", _INK if len(all_pos) > 0 else _MUTED),
         ("Активных алертов", f"{len(alerts)}", "Ценовые уровни /alert", (29, 78, 216, 255) if len(alerts) > 0 else _MUTED),
         ("Дневник (30 дн.)", j_val, j_sub, j_col),
     )

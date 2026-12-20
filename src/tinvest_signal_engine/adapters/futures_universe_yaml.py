@@ -58,12 +58,12 @@ def load_future_watch_specs(path: Path) -> tuple[FutureWatchSpec, ...]:
                     value(item, "minimum_two_sided_lots", 1)
                 ),
                 require_two_sided_order_book=bool(
-                    value(item, "require_two_sided_order_book", True)
+                    value(item, "require_two_sided_order_book", fallback=True)
                 ),
                 max_candidates=int(value(item, "max_candidates", 4)),
                 chain_depth=int(value(item, "chain_depth", 1)),
                 include_expiring_contract=bool(
-                    value(item, "include_expiring_contract", False)
+                    value(item, "include_expiring_contract", fallback=False)
                 ),
                 ticker_pattern=(str(pattern) if pattern else None),
                 require_name_substrings=tuple(

@@ -97,14 +97,28 @@ class QueuedDeliveryRecoveryAdapter:
                     evaluated_at=now,
                 )
             except (KeyError, TypeError, ValueError):
-                return DeliveryFreshnessDecision(False, "session_boundary_invalid", None, 60, None, now.date().isoformat())
+                return DeliveryFreshnessDecision(
+                    allow_external_delivery=False,
+                    reason_code="session_boundary_invalid",
+                    event_age_seconds=None,
+                    maximum_event_age_seconds=60,
+                    source_session=None,
+                    evaluated_session=now.date().isoformat(),
+                )
         if task.payload.get("signal_type") == REPORT_SIGNAL_TYPE:
             payload = task.payload.get("payload")
             now = self._clock()
             try:
                 return _evaluate_report_freshness(payload, now)
             except (IndexError, KeyError, TypeError, ValueError):
-                return DeliveryFreshnessDecision(False, "daily_report_invalid", None, 21600, None, now.date().isoformat())
+                return DeliveryFreshnessDecision(
+                    allow_external_delivery=False,
+                    reason_code="daily_report_invalid",
+                    event_age_seconds=None,
+                    maximum_event_age_seconds=21600,
+                    source_session=None,
+                    evaluated_session=now.date().isoformat(),
+                )
         raw_source_at = task.payload.get("source_event_at")
         source_event_at: datetime | None = None
         if isinstance(raw_source_at, (str, datetime)):
