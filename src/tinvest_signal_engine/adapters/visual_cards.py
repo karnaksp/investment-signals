@@ -7117,6 +7117,15 @@ def _rounded_shares_100(values: Sequence[float]) -> list[int]:
     return floors
 
 
+def _avg_entry_leg_layout(body_y0: int, body_h: int, n_rows: int) -> tuple[int, int]:
+    """Return (start_y, row_h) vertically balancing 1..6 leg rows inside the card."""
+    safe_rows = max(1, int(n_rows))
+    row_h = min(76, max(38, int(body_h) // safe_rows))
+    total_h = safe_rows * row_h
+    start_y = int(body_y0) + max(0, (int(body_h) - total_h) // 2)
+    return start_y, row_h
+
+
 def render_avg_entry_png(
     res: object,
     *,
@@ -7202,7 +7211,12 @@ def render_avg_entry_png(
     d = ImageDraw.Draw(img)
     box_w, box_gap = 286, 41
     by0, by1 = 140, 242
-    avg_bg, avg_fg = p_bg, p_fg
+    if delta_pct <= -0.005:
+        avg_bg, avg_fg = (236, 253, 245, 255), (*_GREEN_DARK, 255)
+    elif delta_pct >= 0.005:
+        avg_bg, avg_fg = (255, 251, 235, 255), (180, 83, 9, 255)
+    else:
+        avg_bg, avg_fg = (248, 250, 252, 255), _MUTED
     be_bg, be_fg = ((239, 246, 255, 255), (29, 78, 216, 255)) if breakeven > 0 else (_PILL_BG, _MUTED)
     boxes = (
         ("Первая покупка", f"{_fmt_p(first_px)} ₽", "Стартовая цена входа", (248, 250, 252, 255), _INK),
@@ -7235,7 +7249,7 @@ def render_avg_entry_png(
         body_y0 = cy0 + 58
         body_h = cy1 - body_y0 - 20
         n_rows = len(legs)
-        row_h = min(58, max(38, body_h // max(1, n_rows)))
+        start_y, row_h = _avg_entry_leg_layout(body_y0, body_h, n_rows)
         bar_x0, bar_x1 = 440, 780
         bar_w = bar_x1 - bar_x0
         leg_costs = [float(p) * float(q) for p, q in legs]
@@ -7244,7 +7258,7 @@ def render_avg_entry_png(
         for i, (lp, lq) in enumerate(legs):
             lp_f, lq_f = float(lp), float(lq)
             l_cost = leg_costs[i]
-            ry = body_y0 + i * row_h
+            ry = start_y + i * row_h
             ry_mid = ry + row_h // 2
             if i > 0:
                 d.line([(72, ry), (1004, ry)], fill=(241, 245, 249, 255), width=1)
