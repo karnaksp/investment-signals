@@ -46,6 +46,7 @@ class ConfiguredDeliverySender:
             bot_token=settings.session_alert_telegram_bot_token,
             chat_id=settings.session_alert_telegram_chat_id,
             message_thread_id=settings.session_alert_telegram_message_thread_id,
+            attach_action_keyboard=False,
         )
 
     def send(self, task: DeliveryTask) -> None:
@@ -281,6 +282,7 @@ class ConfiguredDeliverySender:
             chat_id=chat_id,
             message_thread_id=message_thread_id,
             client=telegram_http_client(),
+            attach_action_keyboard=not session_alert,
         )
 
     def close(self) -> None:

@@ -188,13 +188,16 @@ def build_compass_nav_keyboard(active: str = "market") -> dict[str, object]:
     }
 
 
+_NON_TRADABLE_TICKERS = frozenset({"SESSIONS", "SESSION", "MARKET", "ALL", "DAILY", "REPORT"})
+
+
 def build_signal_action_keyboard(
     ticker: str,
     direction: str = "",
 ) -> dict[str, object] | None:
     """Single compact row of interactive action buttons attached below a live signal."""
     t = _clean_ticker(ticker)
-    if not t:
+    if not t or t in _NON_TRADABLE_TICKERS:
         return None
     d = (direction or "").lower().strip()
     is_short = (

@@ -1225,6 +1225,30 @@ class WebhookAlertSink:
             self._client.close()
 
 
+_NON_TRADABLE_TICKERS = frozenset({"SESSIONS", "SESSION", "MARKET", "ALL", "DAILY", "REPORT"})
+
+
+def _should_attach_signal_keyboard(
+    signal: TriggerSignal,
+    *,
+    attach_enabled: bool,
+) -> bool:
+    """Return True only when trading action buttons belong on a live signal message."""
+    if not attach_enabled:
+        return False
+    from tinvest_signal_engine.domain.recent_signals_view import (
+        INFORMATIONAL_SIGNAL_TYPES,
+    )
+
+    if signal.signal_type in INFORMATIONAL_SIGNAL_TYPES:
+        return False
+    if (signal.class_code or "").strip().upper() == "SESSION":
+        return False
+    if str((signal.payload or {}).get("delivery_channel") or "").strip().lower() == "session":
+        return False
+    return (signal.ticker or "").strip().upper() not in _NON_TRADABLE_TICKERS
+
+
 class TelegramAlertSink:
     def __init__(
         self,
@@ -1233,13 +1257,19 @@ class TelegramAlertSink:
         chat_id: str | None,
         message_thread_id: int | None = None,
         client: Any | None = None,
+        attach_action_keyboard: bool = True,
     ):
         self._bot_token = bot_token
         self._chat_id = chat_id
         self._message_thread_id = message_thread_id
+        self._attach_action_keyboard = bool(attach_action_keyboard)
         self._client = (
             (client or httpx.Client(timeout=10.0, trust_env=False)) if self.enabled else None
         )
+
+    @property
+    def attach_action_keyboard(self) -> bool:
+        return self._attach_action_keyboard
 
     @property
     def enabled(self) -> bool:
@@ -1328,16 +1358,17 @@ class TelegramAlertSink:
         }
         if self._message_thread_id is not None:
             payload["message_thread_id"] = self._message_thread_id
-        from tinvest_signal_engine.domain.telegram_callbacks import (
-            build_signal_action_keyboard,
-        )
+        if _should_attach_signal_keyboard(signal, attach_enabled=self._attach_action_keyboard):
+            from tinvest_signal_engine.domain.telegram_callbacks import (
+                build_signal_action_keyboard,
+            )
 
-        reply_markup = build_signal_action_keyboard(
-            signal.ticker,
-            str(p.get("direction") or signal.signal_type),
-        )
-        if reply_markup is not None:
-            payload["reply_markup"] = reply_markup
+            reply_markup = build_signal_action_keyboard(
+                signal.ticker,
+                str(p.get("direction") or signal.signal_type),
+            )
+            if reply_markup is not None:
+                payload["reply_markup"] = reply_markup
         response = self._client.post(
             f"https://api.telegram.org/bot{self._bot_token}/sendMessage",
             json=payload,

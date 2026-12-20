@@ -29,6 +29,32 @@ class NewsEventCategory(StrEnum):
     NOISE = "NOISE"
 
 
+NEWS_CATEGORY_LABELS_RU: dict[NewsEventCategory, str] = {
+    NewsEventCategory.DIVIDENDS: "Дивиденды",
+    NewsEventCategory.EARNINGS_RSBU_IFRS: "Отчётность",
+    NewsEventCategory.SANCTIONS_GEO: "Санкции / Гео",
+    NewsEventCategory.CBR_RATE_FX: "ЦБ и ставка",
+    NewsEventCategory.OPEC_ENERGY: "Нефть и газ",
+    NewsEventCategory.GLOBAL_METALS: "Металлы",
+    NewsEventCategory.TAX_REGULATION: "Налоги / Рег.",
+    NewsEventCategory.M_AND_A_SPO: "Сделки / SPO",
+    NewsEventCategory.ACCIDENT_OUTAGE: "Инциденты",
+    NewsEventCategory.GENERAL_MARKET: "Рынок",
+    NewsEventCategory.NOISE: "Шум",
+}
+
+
+def news_category_label_ru(category: NewsEventCategory | str) -> str:
+    """Return a clean Russian display label for a news event category."""
+    if isinstance(category, NewsEventCategory):
+        return NEWS_CATEGORY_LABELS_RU.get(category, "Рынок")
+    raw = str(category or "").strip().upper()
+    try:
+        return NEWS_CATEGORY_LABELS_RU[NewsEventCategory(raw)]
+    except ValueError:
+        return "Рынок"
+
+
 @dataclass(frozen=True, slots=True)
 class NewsCluster:
     """Deduplicated news cluster stored in bounded Redis ring-buffer."""

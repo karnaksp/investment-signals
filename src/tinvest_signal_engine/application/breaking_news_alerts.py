@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from tinvest_signal_engine.domain.news_intelligence import (
     NewsCluster,
     NewsEventCategory,
+    news_category_label_ru,
 )
 
 if TYPE_CHECKING:
@@ -80,7 +81,7 @@ def select_breaking_news_alerts(
             continue
 
         lines = [
-            f"<b>Срочная новость · {html.escape(c.category.value)}</b> ({html.escape(reason)})",
+            f"<b>Срочная новость · {html.escape(news_category_label_ru(c.category))}</b> ({html.escape(reason)})",
             html.escape(c.title),
         ]
         if c.tickers:
