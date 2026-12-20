@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
 from hashlib import sha256
 import json
 from math import exp, isfinite
-from collections.abc import Mapping
 
 from tinvest_signal_engine.domain.morning_retracement import (
     MorningSnapshot,
     RetracementDirection,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from datetime import datetime
 
 
 @dataclass(frozen=True, slots=True)

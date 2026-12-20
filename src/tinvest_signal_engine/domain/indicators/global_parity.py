@@ -5,8 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 from statistics import fmean
-from typing import Literal
-from collections.abc import Sequence
+from typing import Literal, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 GLOBAL_PARITY_SIGNAL_TYPES: frozenset[str] = frozenset(
     {

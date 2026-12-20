@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime, UTC
 from typing import Protocol, TYPE_CHECKING
-from collections.abc import Callable
 from uuid import uuid4
 
 from tinvest_signal_engine.domain.historical_candle_import import (
@@ -21,6 +20,7 @@ from tinvest_signal_engine.domain.historical_candle_import import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from tinvest_signal_engine.domain.scientific_candles import ScientificCandle
 
 

@@ -9,8 +9,7 @@ from datetime import date, datetime, timedelta
 from hashlib import sha256
 import json
 from statistics import fmean, pstdev
-from typing import Protocol
-from collections.abc import Iterable, Sequence
+from typing import Protocol, TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.application.hypothesis_evidence import (
@@ -50,6 +49,9 @@ from tinvest_signal_engine.domain.trading_phases import (
     MOEX_EQUITY_PHASE_SCHEDULE_V1,
     TradingPhase,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
 
 
 REPLAY_ENGINE_VERSION = "scientific-candle-replay-v1.1.1"

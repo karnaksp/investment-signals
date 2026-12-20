@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, UTC
-from decimal import Decimal
 from enum import StrEnum
 from hashlib import sha256
 import json
@@ -12,6 +11,7 @@ import json
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from decimal import Decimal
     from tinvest_signal_engine.domain.scientific_candles import ScientificCandle
 
 

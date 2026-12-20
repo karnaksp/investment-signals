@@ -8,12 +8,14 @@ H7V2 and H15 artifacts therefore remain reproducible.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime
 from enum import StrEnum
 from hashlib import sha256
 from math import ceil, exp, isfinite, log
-from typing import TypeVar
-from collections.abc import Callable, Iterable
+from typing import TypeVar, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
+    from datetime import date, datetime
 
 
 class ProspectiveHypothesis(StrEnum):

@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
 from time import monotonic
 from typing import Protocol, TYPE_CHECKING
-from collections.abc import Sequence
 
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from datetime import datetime
     from tinvest_signal_engine.domain.reliable_processing import (
         PreparedSignal,
         SignalRecord,

@@ -2453,7 +2453,9 @@ def render_futures_curve_png(data) -> bytes:
     img = Image.new("RGBA", (w, h), _BG)
     draw = ImageDraw.Draw(img)
 
-    f_title = _load_font(35, bold=True)
+    title_txt = f"Кривая фьючерсов · {data.title_ru}"
+    is_long_title = len(title_txt) > 34
+    f_title = _load_font(32 if is_long_title else 35, bold=True)
     f_pill = _load_font(18, bold=True)
     f_sub = _load_font(19)
     f_axis = _load_font(14)
@@ -2472,8 +2474,8 @@ def render_futures_curve_png(data) -> bytes:
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
     draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
     draw.text(
-        (40, 32),
-        _clamp_text(draw, f"Кривая фьючерсов · {data.title_ru}", f_title, max(200.0, px0 - 40 - 18)),
+        (40, 34 if is_long_title else 32),
+        _clamp_text(draw, title_txt, f_title, max(200.0, px0 - 40 - 18)),
         font=f_title,
         fill=_INK,
     )
@@ -2587,7 +2589,7 @@ def render_futures_curve_png(data) -> bytes:
         draw.text(((cx0 + cx1 - ew) / 2, (cy0 + cy1) / 2 - 12), empty_msg, font=f_sub, fill=_MUTED)
 
     # Bottom 2 KPI cards
-    from tinvest_signal_engine.domain.futures_curve_view import format_carry_vs_cbr_detail_ru
+    from tinvest_signal_engine.domain.futures_curve_view import format_curve_carry_kpi_ru
 
     gap = 18
     kw = (w - 80 - gap) // 2
@@ -2602,6 +2604,14 @@ def render_futures_curve_png(data) -> bytes:
         mode_col = (29, 78, 216, 255)
     carry_val = float(data.implied_annual_carry_pct)
     carry_col = _MUTED if (not pts or abs(carry_val) < 0.05) else _INK
+    if pts:
+        carry_lbl, carry_sub = format_curve_carry_kpi_ru(
+            data.root,
+            carry_val,
+            interpretation_ru=data.interpretation_ru,
+        )
+    else:
+        carry_lbl, carry_sub = "Вменённая ставка кэри", "ожидание котировок"
     kpis = (
         (
             "Режим кривой",
@@ -2610,9 +2620,9 @@ def render_futures_curve_png(data) -> bytes:
             mode_col,
         ),
         (
-            "Вменённая ставка кэри",
+            carry_lbl,
             f"{_fmt_pct_1(data.implied_annual_carry_pct)} годовых" if pts else "—",
-            format_carry_vs_cbr_detail_ru(carry_val) if pts else "ожидание котировок",
+            carry_sub,
             carry_col,
         ),
     )

@@ -6,7 +6,10 @@ import math
 from dataclasses import dataclass
 from datetime import datetime, UTC
 from statistics import fmean
-from collections.abc import Sequence
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 @dataclass(frozen=True)

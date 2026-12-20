@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol, TYPE_CHECKING
-from collections.abc import Callable
 
 from tinvest_signal_engine.domain.session_open import SESSION_SIGNAL_TYPES
 from tinvest_signal_engine.domain.reliable_processing import (
@@ -15,6 +14,7 @@ from tinvest_signal_engine.domain.reliable_processing import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from tinvest_signal_engine.domain.delivery_recovery import (
         DeliveryFreshnessDecision,
     )

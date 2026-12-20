@@ -7,9 +7,12 @@ from datetime import datetime, UTC
 from enum import StrEnum
 import hashlib
 import re
-from collections.abc import Sequence
 
 from tinvest_signal_engine.domain.signal_llm import LlmAnalysisResult, LlmSignalContext
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 class NewsEventCategory(StrEnum):

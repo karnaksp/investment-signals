@@ -5,10 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, UTC
 import html
-from collections.abc import Sequence
 
 from tinvest_signal_engine.domain.futures_curve_view import parse_forts_contract
 from tinvest_signal_engine.domain.futures_expiration import is_expired_quarterly_forts_contract
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 TROY_OUNCE_GRAMS: float = 31.1034768
 

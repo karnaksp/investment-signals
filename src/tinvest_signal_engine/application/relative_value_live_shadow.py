@@ -8,7 +8,6 @@ delegates the scientific formula to the same domain functions used by replay.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime
 
 from tinvest_signal_engine.application.scientific_hypothesis_combinations import (
     ComposeScientificCombination,
@@ -26,6 +25,10 @@ from tinvest_signal_engine.domain.scientific_hypothesis_combinations import (
     ScientificCombinationId,
     ScientificCombinationObservation,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from datetime import date, datetime
 
 
 @dataclass(frozen=True, slots=True)

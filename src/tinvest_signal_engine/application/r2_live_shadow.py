@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Protocol, TYPE_CHECKING
 
 from tinvest_signal_engine.domain.prospective_scientific_observations import (
@@ -11,6 +10,7 @@ from tinvest_signal_engine.domain.prospective_scientific_observations import (
 )
 
 if TYPE_CHECKING:
+    from datetime import datetime
     from tinvest_signal_engine.domain.r2_live_shadow import R2LiveShadowInput
 
 

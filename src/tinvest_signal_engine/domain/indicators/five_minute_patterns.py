@@ -5,12 +5,14 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from statistics import fmean
-from typing import Literal
-from collections.abc import Sequence
+from typing import Literal, TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from .bull_trap import FiveMinuteBar, _candidate_consolidation_lengths
 from .wave2_patterns import WAVE2_PATTERN_SIGNAL_TYPES
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 _MOSCOW = ZoneInfo("Europe/Moscow")
 

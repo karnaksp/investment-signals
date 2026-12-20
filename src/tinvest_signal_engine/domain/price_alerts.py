@@ -6,13 +6,16 @@ from dataclasses import dataclass
 from datetime import datetime, UTC
 import html
 import re
-from collections.abc import Mapping
 import uuid
 
 from tinvest_signal_engine.domain.futures_expiration import (
     lookup_moex_record,
     tickers_refer_to_same_instrument,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 MAX_ALERTS = 30
 

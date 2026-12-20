@@ -5,10 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta, UTC
 import html
-from collections.abc import Mapping
 import uuid
 
 from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 MAX_NOTES = 30
 MAX_NOTE_LEN = 220

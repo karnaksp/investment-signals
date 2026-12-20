@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Protocol
+from typing import Protocol, TYPE_CHECKING
 
 from tinvest_signal_engine.domain.scientific_hypothesis_combinations import (
     ScientificCombinationId,
     combination_formula_fingerprint,
     preregistered_combination_definition,
 )
+
+if TYPE_CHECKING:
+    from datetime import datetime
 
 
 @dataclass(frozen=True, slots=True)

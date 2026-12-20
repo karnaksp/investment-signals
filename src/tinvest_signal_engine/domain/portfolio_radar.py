@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from datetime import datetime
 import html
-from collections.abc import Mapping, Sequence
 
 from tinvest_signal_engine.domain.pretrade_checklist import _classify_position_sector
 from tinvest_signal_engine.domain.trade_journal import (
@@ -17,6 +15,8 @@ from tinvest_signal_engine.domain.trader_profile import TraderProfile, _lookup_p
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+    from datetime import datetime
     from tinvest_signal_engine.domain.price_alerts import PriceAlert
 
 

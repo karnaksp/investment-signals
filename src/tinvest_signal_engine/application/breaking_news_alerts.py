@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import html
-from collections.abc import Mapping, Sequence
 
 from tinvest_signal_engine.domain.news_intelligence import NewsCluster, NewsEventCategory
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
     from tinvest_signal_engine.domain.trader_profile import TraderProfile
 
 

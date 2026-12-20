@@ -17,7 +17,6 @@ import json
 from math import log
 from statistics import fmean, pstdev
 from typing import Protocol, TYPE_CHECKING
-from collections.abc import Iterable, Mapping, Sequence
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.application.prospective_scientific_models import (
@@ -37,6 +36,7 @@ from tinvest_signal_engine.domain.prospective_portfolio_extensions import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping, Sequence
     from tinvest_signal_engine.domain.historical_hypothesis_replay import (
         CandleCacheDescriptor,
         HistoricalCandle,

@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Protocol
+from typing import Protocol, TYPE_CHECKING
 
 from tinvest_signal_engine.domain.futures_universe import (
     FutureContract,
@@ -12,6 +11,9 @@ from tinvest_signal_engine.domain.futures_universe import (
     ResolvedFuture,
     select_futures_universe,
 )
+
+if TYPE_CHECKING:
+    from datetime import datetime
 
 
 class FuturesCatalog(Protocol):

@@ -6,13 +6,16 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, UTC
 import html
 import re
-from collections.abc import Sequence
 
 from tinvest_signal_engine.domain.cbr_benchmark import DEFAULT_CBR_KEY_RATE_PCT
 from tinvest_signal_engine.domain.futures_expiration import (
     is_expired_quarterly_forts_contract,
     third_thursday,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 ROOT_NAMES_RU: dict[str, str] = {
     "SI": "USD/RUB (Si)",
@@ -65,6 +68,9 @@ _QUARTERLY_LETTERS = frozenset({"H", "M", "U", "Z"})
 _MONTHLY_ROOTS = frozenset({"BM", "BR", "NG", "W4"})
 _FX_ROOTS = frozenset({"SI", "CR", "EU"})
 _EQUITY_ROOTS = frozenset({"MX", "RI", "SR", "GZ", "LK", "NA"})
+_CBR_BENCHMARK_ROOTS: frozenset[str] = frozenset(
+    {"SI", "CR", "EU", "MX", "RI", "SR", "GZ", "LK", "GL"}
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,6 +172,30 @@ def format_carry_vs_cbr_detail_ru(
     if diff > 0:
         return f"{base} · выше ставки ЦБ"
     return f"{base} · ниже ставки ЦБ"
+
+
+def is_cbr_benchmark_curve_root(root: str) -> bool:
+    """Return True for RUB-funded FORTS curves comparable to the CBR key rate."""
+    return (root or "").upper().strip() in _CBR_BENCHMARK_ROOTS
+
+
+def format_curve_carry_kpi_ru(
+    root: str,
+    implied_annual_carry_pct: float,
+    *,
+    interpretation_ru: str = "",
+    key_rate_pct: float = DEFAULT_CBR_KEY_RATE_PCT,
+) -> tuple[str, str]:
+    """Return domain-accurate (KPI label, subtitle) for the right /curve KPI card."""
+    if is_cbr_benchmark_curve_root(root):
+        return (
+            "Вменённая ставка кэри",
+            format_carry_vs_cbr_detail_ru(implied_annual_carry_pct, key_rate_pct=key_rate_pct),
+        )
+    return (
+        "Годовой наклон кривой",
+        interpretation_ru.strip() or "Товарная / валютная кривая",
+    )
 
 
 def _interpret_curve(root: str, total_pct: float) -> tuple[str, str]:

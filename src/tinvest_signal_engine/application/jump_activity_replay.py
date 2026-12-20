@@ -10,8 +10,7 @@ from hashlib import sha256
 from itertools import pairwise
 import json
 from math import sqrt
-from typing import Protocol
-from collections.abc import Sequence
+from typing import Protocol, TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.application.hypothesis_evidence import (
@@ -38,6 +37,9 @@ from tinvest_signal_engine.domain.jump_activity_replay import (
     JumpReplayPolicy,
     RawJumpFeature,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 MOSCOW = ZoneInfo("Europe/Moscow")

@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Protocol
+from typing import Protocol, TYPE_CHECKING
 
 from tinvest_signal_engine.domain.reliable_processing import (
     DeadLetterDelivery,
     manual_delivery_retry_decision,
 )
+
+if TYPE_CHECKING:
+    from datetime import datetime
 
 
 class DeadLetterDeliveryQueue(Protocol):

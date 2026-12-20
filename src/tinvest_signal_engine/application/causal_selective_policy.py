@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
 from hashlib import sha256
 import json
-from collections.abc import Iterable, Sequence
 
 from tinvest_signal_engine.domain.causal_selective_policy import (
     CausalSelectiveContext,
@@ -40,6 +38,8 @@ from tinvest_signal_engine.domain.scientific_hypothesis_combinations import (
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
+    from datetime import date
     from tinvest_signal_engine.application.scientific_combination_evidence import (
         CombinationOutcomeRecord,
     )

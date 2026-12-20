@@ -5,9 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from decimal import Decimal
 from typing import Literal, Protocol, TYPE_CHECKING
-from collections.abc import Sequence
 
 from tinvest_signal_engine.domain.signal_outcomes import (
     DirectionalOutcomePolicy,
@@ -17,6 +15,8 @@ from tinvest_signal_engine.domain.signal_outcomes import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from decimal import Decimal
     from tinvest_signal_engine.domain.reference_ticks import ReferenceTick
 
 

@@ -11,7 +11,6 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.application.hypothesis_evidence import (
@@ -37,6 +36,7 @@ from tinvest_signal_engine.domain.trading_phases import (
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
     from tinvest_signal_engine.application.scientific_candle_models import (
         ScientificCandleResearchReport,
     )

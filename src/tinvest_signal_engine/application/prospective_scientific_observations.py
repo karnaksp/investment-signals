@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import datetime
-from typing import Protocol
+from typing import Protocol, TYPE_CHECKING
 
 from tinvest_signal_engine.domain.prospective_scientific_observations import (
     PersistenceDisposition,
@@ -23,6 +22,9 @@ from tinvest_signal_engine.domain.scientific_candle_models import (
     directional_outcome,
     variance_outcome,
 )
+
+if TYPE_CHECKING:
+    from datetime import datetime
 
 
 class ProspectiveScientificStore(Protocol):

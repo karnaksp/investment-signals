@@ -7,8 +7,7 @@ from dataclasses import asdict, dataclass
 from hashlib import sha256
 import json
 from math import log1p
-from typing import Protocol
-from collections.abc import Sequence
+from typing import Protocol, TYPE_CHECKING
 
 from tinvest_signal_engine.application.jump_activity_replay import (
     CandleCachePort,
@@ -34,6 +33,9 @@ from tinvest_signal_engine.domain.selective_hypothesis_policy import (
     SelectiveExample,
     SelectiveResearchPolicy,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 IMPLEMENTATION_VERSION = "selective-h3-h4-research-v2.0.0"

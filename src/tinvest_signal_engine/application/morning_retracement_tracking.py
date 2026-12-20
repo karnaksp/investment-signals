@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol, TYPE_CHECKING
-from collections.abc import Sequence
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.domain.morning_retracement import (
@@ -20,6 +19,7 @@ from tinvest_signal_engine.domain.morning_retracement_signal import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from tinvest_signal_engine.application.morning_retracement_signals import (
         MorningRetracementMarketSeries,
     )

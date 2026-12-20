@@ -8,11 +8,14 @@ events rejected by the current detector do not have comparable outcome labels.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
 from hashlib import sha256
 from itertools import product
 from math import log, sqrt
 from statistics import fmean
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from datetime import date
 
 
 _DECIDED_VERDICTS = frozenset({"confirmed", "contradicted", "insignificant"})

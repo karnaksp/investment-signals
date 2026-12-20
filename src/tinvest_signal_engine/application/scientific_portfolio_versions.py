@@ -6,12 +6,15 @@ from dataclasses import dataclass
 from enum import StrEnum
 from hashlib import sha256
 import json
-from collections.abc import Iterable
 
 from tinvest_signal_engine.application.hypothesis_portfolio_runner import (
     PortfolioHypothesisRegistration,
     RunHypothesisPortfolioRequest,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 
 class ScientificPortfolioVersion(StrEnum):

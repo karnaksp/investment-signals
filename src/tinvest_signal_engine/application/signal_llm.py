@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, UTC
-from typing import Any, Protocol
-from collections.abc import Callable
+from typing import Any, Protocol, TYPE_CHECKING
 
 from tinvest_signal_engine.domain.indicators import FIVE_MINUTE_PATTERN_SIGNAL_TYPES
 from tinvest_signal_engine.domain.signal_llm import (
@@ -32,6 +31,9 @@ from tinvest_signal_engine.domain.signal_llm import (
     resolve_benchmark_note,
     resolve_instrument_info,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
 

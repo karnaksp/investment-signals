@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, UTC
 import html
-from collections.abc import Sequence
 
 from tinvest_signal_engine.domain.market_regime import (
     CalendarEvent,
@@ -15,6 +14,7 @@ from tinvest_signal_engine.domain.market_regime import (
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from tinvest_signal_engine.domain.llm_budget import LlmBudgetSnapshot
 
 

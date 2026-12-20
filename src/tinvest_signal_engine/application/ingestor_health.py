@@ -4,14 +4,16 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from threading import RLock
-from typing import Protocol
-from collections.abc import Callable
+from typing import Protocol, TYPE_CHECKING
 
 from tinvest_signal_engine.domain.ingestor_health import (
     INGESTOR_CONNECTING,
     INGESTOR_SCHEDULED_SLEEP,
     IngestorHealthSnapshot,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class IngestorHealthSnapshotStore(Protocol):

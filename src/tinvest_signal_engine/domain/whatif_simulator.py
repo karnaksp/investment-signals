@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from collections.abc import Sequence
 
 from tinvest_signal_engine.domain.chart_models import EquityCurveData
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 ROUND_TRIP_FEE_PCT = 0.08  # 0.04% entry + 0.04% exit
 

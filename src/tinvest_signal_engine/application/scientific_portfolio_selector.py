@@ -9,12 +9,10 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import asdict, dataclass
-from datetime import date
 from hashlib import sha256
 import json
 from math import exp, sqrt
-from typing import Protocol
-from collections.abc import Sequence
+from typing import Protocol, TYPE_CHECKING
 
 from tinvest_signal_engine.domain.scientific_portfolio_selector import (
     PortfolioAction,
@@ -30,6 +28,10 @@ from tinvest_signal_engine.domain.scientific_portfolio_selector import (
     PortfolioWalkForwardFold,
     ScientificPortfolioSelectorResult,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from datetime import date
 
 
 _ACTIONS = tuple(PortfolioAction)

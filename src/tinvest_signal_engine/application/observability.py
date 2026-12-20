@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Protocol
-from collections.abc import Sequence
+from typing import Protocol, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 class ReliabilityMetrics(Protocol):

@@ -7,8 +7,7 @@ from dataclasses import asdict, dataclass
 from hashlib import sha256
 import json
 from math import ceil
-from typing import Protocol
-from collections.abc import Sequence
+from typing import Protocol, TYPE_CHECKING
 
 from tinvest_signal_engine.domain.hypothesis_evidence import (
     DatasetPartition,
@@ -26,6 +25,9 @@ from tinvest_signal_engine.domain.scientific_model_shadow import (
     ShadowSelectionState,
     ShadowStudyResult,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 FeatureRow = tuple[float, ...]

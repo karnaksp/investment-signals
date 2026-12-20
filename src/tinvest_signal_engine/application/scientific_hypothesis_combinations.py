@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime
 
 from tinvest_signal_engine.domain.scientific_hypothesis_combinations import (
     ScientificCombinationId,
@@ -13,6 +12,7 @@ from tinvest_signal_engine.domain.scientific_hypothesis_combinations import (
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from datetime import date, datetime
     from tinvest_signal_engine.domain.prospective_scientific_models import (
         ProspectiveFeature,
     )

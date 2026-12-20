@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, UTC
-from typing import Protocol
-from collections.abc import Callable
+from typing import Protocol, TYPE_CHECKING
 
 from tinvest_signal_engine.domain.db_hygiene import DbHygienePolicy, DbHygieneReport
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class DbHygieneStorePort(Protocol):

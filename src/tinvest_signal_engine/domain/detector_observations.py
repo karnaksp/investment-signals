@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import datetime
 from uuid import UUID, uuid5
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from datetime import datetime
 
 
 _OBSERVATION_NAMESPACE = UUID("be07e46a-0cbd-5a48-9868-ad4244845b37")

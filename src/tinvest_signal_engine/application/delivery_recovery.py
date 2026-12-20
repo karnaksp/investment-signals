@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Protocol, TYPE_CHECKING
-from collections.abc import Callable
 
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from datetime import datetime
     from tinvest_signal_engine.domain.delivery_recovery import (
         DeliveryFreshnessDecision,
         DeliveryFreshnessPolicy,

@@ -6,7 +6,10 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, UTC
 import html
 import logging
-from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 logger = logging.getLogger(__name__)
 

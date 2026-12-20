@@ -6,8 +6,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, UTC
 import html
 import secrets
-from collections.abc import Mapping
 import uuid
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 @dataclass(frozen=True, slots=True)

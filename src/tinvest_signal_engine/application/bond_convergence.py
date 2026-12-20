@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
-from collections.abc import Sequence
+from typing import Protocol, TYPE_CHECKING
 
 from tinvest_signal_engine.domain.bond_convergence import (
     BondConvergenceSnapshot,
     evaluate_bond_convergence,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 class BondConvergenceSource(Protocol):

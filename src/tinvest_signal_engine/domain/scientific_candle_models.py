@@ -8,11 +8,14 @@ to application and adapter layers.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime
 from enum import StrEnum
 from hashlib import sha256
 from math import isfinite, log
-from collections.abc import Iterable
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+    from datetime import date, datetime
 
 
 class ScientificCandleHypothesis(StrEnum):

@@ -5,12 +5,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, UTC
 import html
-from collections.abc import Mapping
 
 from tinvest_signal_engine.domain.futures_expiration import (
     filter_front_month_forts_prices,
     is_expired_quarterly_forts_contract,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 @dataclass(frozen=True, slots=True)

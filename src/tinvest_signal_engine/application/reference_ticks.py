@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
 from decimal import Decimal, InvalidOperation
-from typing import Protocol
+from typing import Protocol, TYPE_CHECKING
 from collections.abc import Mapping, Sequence
 from uuid import UUID
 
 from tinvest_signal_engine.domain.reference_ticks import ReferenceTick
+
+if TYPE_CHECKING:
+    from datetime import datetime
 
 
 @dataclass(frozen=True)

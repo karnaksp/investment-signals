@@ -9,11 +9,9 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date
 from hashlib import sha256
 import json
-from typing import Protocol
-from collections.abc import Sequence
+from typing import Protocol, TYPE_CHECKING
 
 from tinvest_signal_engine.domain.hypothesis_evidence import (
     ConfidenceInterval,
@@ -32,6 +30,10 @@ from tinvest_signal_engine.domain.selective_hypothesis_policy import (
     SelectiveResearchPolicy,
     TuneCandidate,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from datetime import date
 
 
 FeatureRow = tuple[float, ...]

@@ -4,12 +4,10 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime
 from hashlib import sha256
 from itertools import pairwise
 from math import exp, log1p, sqrt
 from statistics import median
-from collections.abc import Iterable, Sequence
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.domain.morning_retracement import (
@@ -22,6 +20,8 @@ from tinvest_signal_engine.domain.morning_retracement import (
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
+    from datetime import date, datetime
     from tinvest_signal_engine.domain.historical_hypothesis_replay import (
         HistoricalCandle,
     )

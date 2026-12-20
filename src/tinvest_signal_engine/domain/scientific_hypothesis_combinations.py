@@ -12,7 +12,6 @@ from datetime import date, datetime, timedelta
 from enum import StrEnum
 from hashlib import sha256
 import json
-from collections.abc import Iterable
 
 from tinvest_signal_engine.domain.prospective_scientific_models import (
     ProspectiveDecision,
@@ -21,6 +20,10 @@ from tinvest_signal_engine.domain.prospective_scientific_models import (
     ProspectiveReason,
     TargetMetric,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 
 class ScientificCombinationId(StrEnum):

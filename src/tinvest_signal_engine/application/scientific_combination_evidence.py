@@ -15,7 +15,6 @@ from enum import StrEnum
 from hashlib import sha256
 import json
 from typing import Protocol, TYPE_CHECKING
-from collections.abc import Iterable, Mapping
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.application.hypothesis_evidence import (
@@ -56,6 +55,7 @@ from tinvest_signal_engine.domain.trading_phases import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping
     from tinvest_signal_engine.application.prospective_scientific_models import (
         ProspectiveScientificReport,
     )

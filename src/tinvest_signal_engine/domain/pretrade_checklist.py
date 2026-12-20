@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import html
-from collections.abc import Sequence
 
 from tinvest_signal_engine.domain.chart_models import SECTOR_MAP
 from tinvest_signal_engine.domain.futures_expiration import (
@@ -13,6 +12,7 @@ from tinvest_signal_engine.domain.futures_expiration import (
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from tinvest_signal_engine.domain.moex_schedule import MoexSessionClock
 
 _FORTS_ROOTS = frozenset({

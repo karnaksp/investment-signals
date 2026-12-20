@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, UTC
-from typing import Protocol
-from collections.abc import Callable
+from typing import Protocol, TYPE_CHECKING
 
 from tinvest_signal_engine.domain.market_regime import (
     CalendarEvent,
@@ -12,6 +11,9 @@ from tinvest_signal_engine.domain.market_regime import (
     MarketRegimeSnapshot,
     build_market_regime_snapshot,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class GlobalQuoteProviderPort(Protocol):

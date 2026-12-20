@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
-from collections.abc import Sequence
+from typing import Protocol, TYPE_CHECKING
 
 from tinvest_signal_engine.domain.migrations import (
     AppliedMigration,
     Migration,
     MigrationChecksumConflict,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 class MigrationSource(Protocol):

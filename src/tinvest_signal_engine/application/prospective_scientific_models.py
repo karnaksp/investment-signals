@@ -11,7 +11,6 @@ import json
 from math import log, pi, sqrt
 from statistics import fmean, median, pstdev
 from typing import Protocol, TypeVar, TYPE_CHECKING
-from collections.abc import Callable, Iterable, Sequence
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.domain.hypothesis_evidence import (
@@ -56,6 +55,7 @@ from tinvest_signal_engine.domain.trading_phases import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Sequence
     from tinvest_signal_engine.domain.historical_hypothesis_replay import HistoricalCandle
 
 

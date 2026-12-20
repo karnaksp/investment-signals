@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from datetime import datetime, UTC
-from typing import Protocol
-from collections.abc import Callable
+from typing import Protocol, TYPE_CHECKING
 
 from tinvest_signal_engine.domain.worker_health import (
     WorkerHealthSnapshot,
     WorkerState,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class WorkerHealthSink(Protocol):

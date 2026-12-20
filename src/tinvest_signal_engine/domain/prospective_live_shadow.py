@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from hashlib import sha256
 import json
-from collections.abc import Iterable, Mapping
 
 from tinvest_signal_engine.domain.prospective_scientific_models import (
     ProspectiveDecision,
@@ -16,6 +15,10 @@ from tinvest_signal_engine.domain.prospective_scientific_models import (
     ProspectiveOutcome,
     TargetMetric,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping
 
 
 LIVE_SHADOW_RECORD_VERSION = "prospective-live-shadow-v1"

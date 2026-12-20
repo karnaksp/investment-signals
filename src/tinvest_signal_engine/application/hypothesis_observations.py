@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 
 from tinvest_signal_engine.domain.hypothesis_formulas import (
     HypothesisEvent,
@@ -17,6 +16,10 @@ from tinvest_signal_engine.domain.trading_phases import (
     MOEX_EQUITY_PHASE_SCHEDULE_V1,
     TradingPhaseSchedule,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from datetime import datetime
 
 
 class EvaluateHypothesisObservation:
