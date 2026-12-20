@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -41,11 +42,11 @@ def compute_atr_stop_plan(
     clean_ticker = (ticker or "").upper().split("_")[0].strip()
     if not clean_ticker:
         raise ValueError("Укажите корректный тикер MOEX.")
-    if last_price <= 0:
+    if not math.isfinite(last_price) or last_price <= 0:
         raise ValueError("Текущая цена должна быть больше нуля.")
     if not (0.25 <= multiplier <= 5.0):
         raise ValueError("Множитель ATR должен быть в диапазоне от 0.25 до 5.0.")
-    pos_ranges = [float(r) for r in bar_ranges if r is not None and float(r) > 0]
+    pos_ranges = [float(r) for r in bar_ranges if r is not None and math.isfinite(float(r)) and float(r) > 0]
     if not pos_ranges:
         raise ValueError("Недостаточно данных о волатильности (диапазон цен пуст).")
 

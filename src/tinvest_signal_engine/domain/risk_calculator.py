@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import math
 import re
 from dataclasses import dataclass
 
@@ -53,7 +54,7 @@ def compute_position_size(
     profile_risk_rub: float | None = None,
 ) -> tuple[PositionSizePlan | None, str]:
     clean_ticker = (ticker or "").upper().split("_")[0].strip()
-    if not clean_ticker or entry_price <= 0:
+    if not clean_ticker or not math.isfinite(entry_price) or entry_price <= 0:
         return None, "Не удалось определить текущую цену инструмента."
 
     raw_stop = (stop_token or "").strip().replace(",", ".").replace(" ", "")
@@ -77,7 +78,7 @@ def compute_position_size(
             stop_price = float(raw_stop)
         except ValueError:
             return None, format_riskcalc_usage_html()
-        if stop_price <= 0:
+        if not math.isfinite(stop_price) or stop_price <= 0:
             return None, "Цена стопа должна быть положительной."
         if abs(stop_price - entry_price) <= 1e-12:
             return None, "Стоп совпадает с текущей ценой — укажите другое значение."
@@ -93,9 +94,9 @@ def compute_position_size(
         )
 
     used_default = False
-    if risk_rub is not None and risk_rub > 0:
+    if risk_rub is not None and math.isfinite(risk_rub) and risk_rub > 0:
         effective_risk = float(risk_rub)
-    elif profile_risk_rub is not None and profile_risk_rub > 0:
+    elif profile_risk_rub is not None and math.isfinite(profile_risk_rub) and profile_risk_rub > 0:
         effective_risk = float(profile_risk_rub)
     else:
         effective_risk = DEFAULT_RISK_RUB

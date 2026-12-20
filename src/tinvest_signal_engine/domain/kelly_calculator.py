@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import math
 from dataclasses import dataclass
 
 
@@ -35,6 +36,8 @@ def compute_kelly(
     avg_loss_pct: float,
     source_label: str = "Расчёт",
 ) -> KellyResult | None:
+    if not all(math.isfinite(v) for v in (win_rate_pct, avg_win_pct, avg_loss_pct)):
+        return None
     if win_rate_pct <= 0 or win_rate_pct >= 100 or avg_win_pct <= 0 or avg_loss_pct <= 0:
         return None
     p = win_rate_pct / 100.0

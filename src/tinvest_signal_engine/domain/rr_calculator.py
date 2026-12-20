@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import math
 from dataclasses import dataclass
 
 
@@ -33,7 +34,7 @@ def compute_risk_reward(
     label: str = "",
 ) -> RiskRewardResult:
     """Compute Risk:Reward ratio, breakeven win rate, and expected R values."""
-    if entry <= 0 or stop <= 0 or target <= 0:
+    if not all(math.isfinite(v) for v in (entry, stop, target)) or entry <= 0 or stop <= 0 or target <= 0:
         raise ValueError("Цена входа, стоп и цель должны быть больше нуля.")
 
     if stop < entry < target:

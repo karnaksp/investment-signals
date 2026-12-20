@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import math
 from dataclasses import dataclass
 
 
@@ -34,7 +35,13 @@ def compute_pivot_levels(
     clean_ticker = (ticker or "").upper().split("_")[0].strip()
     if not clean_ticker:
         raise ValueError("Укажите корректный тикер MOEX.")
-    if pdh <= 0 or pdl <= 0 or prev_close <= 0 or last_price <= 0:
+    if (
+        not all(math.isfinite(v) for v in (pdh, pdl, prev_close, last_price))
+        or pdh <= 0
+        or pdl <= 0
+        or prev_close <= 0
+        or last_price <= 0
+    ):
         raise ValueError("Цены PDH, PDL, закрытия и текущая цена должны быть больше нуля.")
     if pdh < pdl:
         raise ValueError("Уровень PDH не может быть ниже PDL.")
