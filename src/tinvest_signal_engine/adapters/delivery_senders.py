@@ -354,13 +354,30 @@ class ConfiguredDeliverySender:
 
                 cur_regime_bucket = "RANGE"
                 try:
-                    reg = RedisMarketRegimeStore(rc).load_regime()
+                    reg_store = RedisMarketRegimeStore(rc)
+                    reg = reg_store.load_regime()
                     if reg is not None:
                         cur_regime_bucket = normalize_market_regime_bucket(
                             equity_regime=reg.equity_regime.value,
                             session_phase=reg.session_phase.value,
                         )
                         signal.payload["market_regime_bucket"] = cur_regime_bucket
+                    from tinvest_signal_engine.domain.calendar_guard import (
+                        evaluate_calendar_guard,
+                    )
+
+                    cal_events = reg_store.load_calendar()
+                    cal_guard = evaluate_calendar_guard(
+                        ticker=signal.ticker,
+                        now_utc=signal.detected_at,
+                        calendar_flags=reg.calendar_flags if reg is not None else (),
+                        events=cal_events,
+                    )
+                    if cal_guard.is_guarded:
+                        signal.payload["calendar_warning_ru"] = cal_guard.warning_ru
+                        cur_mult = float(signal.payload.get("pattern_notional_multiplier") or 1.0)
+                        if cal_guard.notional_multiplier > cur_mult:
+                            signal.payload["pattern_notional_multiplier"] = cal_guard.notional_multiplier
                 except Exception:
                     cur_regime_bucket = "RANGE"
 

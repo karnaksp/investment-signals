@@ -232,7 +232,7 @@ db_hygiene_schedule = ScheduleDefinition(
 def post_open_intraday_check_op(context) -> None:
     from tinvest_signal_engine.services.intraday_pulse_check import run_intraday_check
 
-    sent = run_intraday_check(label="Структура открытия · 10:15 МСК", send=True)
+    sent = run_intraday_check(label="Структура открытия · 10:15 МСК", slot="post_open", send=True)
     context.log.info("Post-open check sent=%s", sent is not None)
 
 
@@ -258,7 +258,7 @@ post_open_check_schedule = ScheduleDefinition(
 def pre_us_intraday_check_op(context) -> None:
     from tinvest_signal_engine.services.intraday_pulse_check import run_intraday_check
 
-    sent = run_intraday_check(label="Перед открытием США · 16:15 МСК", send=True)
+    sent = run_intraday_check(label="Перед открытием США · 16:15 МСК", slot="pre_us", send=True)
     context.log.info("Pre-US check sent=%s", sent is not None)
 
 

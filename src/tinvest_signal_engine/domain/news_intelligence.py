@@ -950,6 +950,43 @@ def reclassify_stored_cluster(cluster: NewsCluster) -> NewsCluster:
     )
 
 
+TIER1_NEWS_SOURCES: frozenset[str] = frozenset(
+    {"cbr", "цб", "interfax", "prime", "tass", "moex", "e-disclosure"}
+)
+TIER2_NEWS_SOURCES: frozenset[str] = frozenset(
+    {"kommersant", "vedomostieco", "vedomostifin", "finam", "smartlab"}
+)
+_DIGEST_REPRINT_MARKERS: tuple[str, ...] = (
+    "итоги недели",
+    "недельный обзор",
+    "обзор недели",
+    "обзор рынка",
+    "главное за неделю",
+    "главное за день",
+    "дайджест",
+    "прогноз на неделю",
+    "что произошло за неделю",
+    "итоги дня",
+    "утренний обзор",
+    "вечерний обзор",
+    "напомним,",
+    "напомним ",
+    "ранее сообщалось",
+    "по итогам прошлой недели",
+)
+
+
+def has_tier1_source(sources: Sequence[str]) -> bool:
+    """Return True when at least one primary Tier-1 wire/official source confirms the cluster."""
+    return any((s or "").strip().lower() in TIER1_NEWS_SOURCES for s in sources)
+
+
+def is_digest_or_reprint(title: str, summary: str = "") -> bool:
+    """Return True when a title or summary looks like a digest, review, or retrospective reprint."""
+    blob = " ".join(f"{title or ''} {summary or ''}".lower().split())
+    return any(marker in blob for marker in _DIGEST_REPRINT_MARKERS)
+
+
 def is_news_relevant_deterministic(ticker: str, title: str, summary: str = "") -> bool:
     """Zero-token replacement for per-headline LLM gatekeeper calls."""
     cluster = classify_news_item(title=title, summary=summary)

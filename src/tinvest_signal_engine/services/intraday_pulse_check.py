@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import html
 import logging
 import os
 from typing import TYPE_CHECKING
@@ -11,7 +10,6 @@ from tinvest_signal_engine.adapters.global_quotes import YahooGlobalQuotesAdapte
 from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
 from tinvest_signal_engine.domain.market_regime import (
     MarketRegimeSnapshot,
-    format_market_compass_html,
     is_moex_holiday,
 )
 from tinvest_signal_engine.services.market_pulse import (
@@ -41,19 +39,32 @@ def has_material_trigger(snapshot: MarketRegimeSnapshot) -> bool:
 def run_intraday_check(
     *,
     label: str,
+    slot: str = "post_open",
     send: bool = True,
     today_msk: date | None = None,
     ignore_holiday: bool = False,
 ) -> str | None:
-    """Run one event-driven check; returns message HTML if sent, else None."""
+    """Run one specialized event-driven check; silent on quiet days, Alerts topic with 0 buttons."""
+    import json as _json
+    from datetime import UTC, datetime, timedelta
+
+    from tinvest_signal_engine.domain.intraday_checkpoints import (
+        evaluate_post_open_checkpoint,
+        evaluate_pre_us_checkpoint,
+    )
+
     if send and not ignore_holiday and is_moex_holiday(today_msk):
         logger.info("Intraday pulse check skipped: official MOEX holiday (%s)", label)
         return None
-    snapshot = refresh_market_regime_once()
-    if not has_material_trigger(snapshot):
-        logger.info("Intraday check %s: quiet market, staying silent", label)
+
+    client = build_redis_client()
+    msk_today = today_msk or (datetime.now(tz=UTC) + timedelta(hours=3)).date()
+    idem_key = f"checkpoint:sent:{msk_today.isoformat()}:{slot}"
+    if send and client is not None and client.get(idem_key):
+        logger.info("Intraday checkpoint %s already sent today; skipping duplicate", idem_key)
         return None
 
+    snapshot = refresh_market_regime_once()
     quotes_adapter = YahooGlobalQuotesAdapter()
     try:
         quotes = quotes_adapter.fetch_quotes()
@@ -63,20 +74,68 @@ def run_intraday_check(
     finally:
         quotes_adapter.close()
 
-    client = build_redis_client()
-    if client is not None and not quotes:
-        quotes = RedisMarketRegimeStore(client).load_global_quotes()
+    moex_prices: dict[str, dict[str, float]] = {}
+    calendar_events = ()
+    if client is not None:
+        if not quotes:
+            quotes = RedisMarketRegimeStore(client).load_global_quotes()
+        raw_p = client.get("market:moex:prices")
+        if raw_p:
+            try:
+                p_txt = raw_p.decode("utf-8") if isinstance(raw_p, (bytes, bytearray)) else str(raw_p)
+                parsed = _json.loads(p_txt)
+                if isinstance(parsed, dict):
+                    moex_prices = parsed
+            except Exception:
+                moex_prices = {}
+        try:
+            calendar_events = RedisMarketRegimeStore(client).load_calendar()
+        except Exception:
+            calendar_events = ()
 
-    html_msg = f"<b>{html.escape(label)}</b>\n\n" + format_market_compass_html(snapshot, global_quotes=quotes)
+    if slot == "pre_us":
+        cp = evaluate_pre_us_checkpoint(
+            snapshot,
+            global_quotes=quotes,
+            calendar_events=calendar_events,
+            today_date_iso=msk_today.isoformat(),
+        )
+    else:
+        cp = evaluate_post_open_checkpoint(
+            snapshot,
+            global_quotes=quotes,
+            moex_prices=moex_prices,
+        )
+
+    if cp is None:
+        logger.info("Intraday check %s (%s): quiet market, staying silent", label, slot)
+        return None
+
+    html_msg = cp.body_html
 
     if send:
         from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
         from tinvest_signal_engine.config import load_secret
         from tinvest_signal_engine.sinks import TelegramAlertSink
 
-        token = os.getenv("TELEGRAM_BOT_TOKEN") or load_secret("TELEGRAM_BOT_TOKEN", service_name="delivery_worker")
-        chat_id = os.getenv("TELEGRAM_CHAT_ID") or load_secret("TELEGRAM_CHAT_ID", service_name="delivery_worker")
-        thread_raw = os.getenv("TELEGRAM_MESSAGE_THREAD_ID") or load_secret("TELEGRAM_MESSAGE_THREAD_ID", service_name="delivery_worker")
+        token = (
+            os.getenv("SESSION_ALERT_TELEGRAM_BOT_TOKEN")
+            or load_secret("SESSION_ALERT_TELEGRAM_BOT_TOKEN", service_name="delivery_worker")
+            or os.getenv("TELEGRAM_BOT_TOKEN")
+            or load_secret("TELEGRAM_BOT_TOKEN", service_name="delivery_worker")
+        )
+        chat_id = (
+            os.getenv("SESSION_ALERT_TELEGRAM_CHAT_ID")
+            or load_secret("SESSION_ALERT_TELEGRAM_CHAT_ID", service_name="delivery_worker")
+            or os.getenv("TELEGRAM_CHAT_ID")
+            or load_secret("TELEGRAM_CHAT_ID", service_name="delivery_worker")
+        )
+        thread_raw = (
+            os.getenv("SESSION_ALERT_TELEGRAM_MESSAGE_THREAD_ID")
+            or load_secret("SESSION_ALERT_TELEGRAM_MESSAGE_THREAD_ID", service_name="delivery_worker")
+            or os.getenv("TELEGRAM_MESSAGE_THREAD_ID")
+            or load_secret("TELEGRAM_MESSAGE_THREAD_ID", service_name="delivery_worker")
+        )
         message_thread_id = int(str(thread_raw).strip()) if thread_raw and str(thread_raw).strip() else None
         if token and chat_id:
             sink = TelegramAlertSink(
@@ -84,9 +143,12 @@ def run_intraday_check(
                 chat_id=chat_id,
                 message_thread_id=message_thread_id,
                 client=telegram_http_client(),
+                attach_action_keyboard=False,
             )
             try:
                 sink.send_message(html_msg)
+                if client is not None:
+                    client.set(idem_key, "1", ex=86_400)
             finally:
                 sink.close()
     return html_msg

@@ -11,6 +11,8 @@ from zoneinfo import ZoneInfo
 from tinvest_signal_engine.domain.news_intelligence import (
     NewsCluster,
     NewsEventCategory,
+    has_tier1_source,
+    is_digest_or_reprint,
     news_category_label_ru,
 )
 
@@ -81,7 +83,7 @@ def select_breaking_news_alerts(
             break
         if c.cluster_id in already_sent_ids or c.category == NewsEventCategory.NOISE:
             continue
-        if _is_digest_or_recap_headline(c.title):
+        if _is_digest_or_recap_headline(c.title) or is_digest_or_reprint(c.title, c.summary):
             continue
 
         pub_utc = (
@@ -93,8 +95,9 @@ def select_breaking_news_alerts(
         if age_minutes < -15.0 or age_minutes > max_age_minutes:
             continue
 
+        has_t1 = has_tier1_source(c.sources)
         is_official_or_corroborated = (
-            any(s.lower() in {"cbr", "цб"} for s in c.sources) or len(c.sources) >= 2
+            any(s.lower() in {"cbr", "цб"} for s in c.sources) or (has_t1 and len(c.sources) >= 2)
         )
 
         # Check linked MOEX 5m move only for genuinely fresh headlines (causality guard).
@@ -110,6 +113,10 @@ def select_breaking_news_alerts(
                             break
                 if moved_note:
                     break
+
+        # Strict source-tier gate: Tier-2 sources solo can NEVER fire breaking news.
+        if not has_t1 and not (len(c.sources) >= 2 and moved_note):
+            continue
 
         pos_hit = next((t for t in c.tickers if t in pos_tickers), None)
         pos_warning = f"⚠️ Касается открытой позиции: {pos_hit}" if pos_hit else ""
