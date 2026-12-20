@@ -120,8 +120,8 @@ def test_pairwise_refactored_trading_phases_smoke() -> None:
         version="test-v1",
         timezone_name="Europe/Moscow",
         windows=(
-            TradingPhaseWindow(TradingPhase.MAIN_OPENING, 600, 629, True),
-            TradingPhaseWindow(TradingPhase.MAIN_CONTINUOUS, 630, 1100, True),
+            TradingPhaseWindow(TradingPhase.MAIN_OPENING, 600, 629, signal_eligible=True),
+            TradingPhaseWindow(TradingPhase.MAIN_CONTINUOUS, 630, 1100, signal_eligible=True),
         ),
     )
     assert len(ok.windows) == 2
@@ -131,7 +131,7 @@ def test_pairwise_refactored_trading_phases_smoke() -> None:
             version="test-bad",
             timezone_name="Europe/Moscow",
             windows=(
-                TradingPhaseWindow(TradingPhase.MAIN_OPENING, 600, 630, True),
-                TradingPhaseWindow(TradingPhase.MAIN_CONTINUOUS, 630, 1100, True),
+                TradingPhaseWindow(TradingPhase.MAIN_OPENING, 600, 630, signal_eligible=True),
+                TradingPhaseWindow(TradingPhase.MAIN_CONTINUOUS, 630, 1100, signal_eligible=True),
             ),
         )

@@ -48,7 +48,7 @@ def _make_pulse(*, is_weekend: bool, note: str = "") -> MarketPulseCardData:
         (True, "", " (пт)"),
     ],
 )
-def test_pulse_basis_short_sfx(is_weekend: bool, note: str, expected: str) -> None:
+def test_pulse_basis_short_sfx(*, is_weekend: bool, note: str, expected: str) -> None:
     assert _pulse_basis_short_sfx(_make_pulse(is_weekend=is_weekend, note=note)) == expected
 
 

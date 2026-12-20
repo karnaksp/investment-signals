@@ -260,7 +260,7 @@ def test_zero_token_html_formatters_are_balanced() -> None:
         ),
         "snap_usage": format_snap_usage_html(),
         "snap_full": format_ticker_snapshot_html(
-            TickerSnapshotData("SBER", "Сбербанк", "Финансы", 300.0, 1.2, 0.1, 305.0, 295.0, 298.0, True)
+            TickerSnapshotData("SBER", "Сбербанк", "Финансы", 300.0, 1.2, 0.1, 305.0, 295.0, 298.0, in_watchlist=True)
         ),
         "session": format_moex_session_html(
             compute_moex_session_clock(datetime(2026, 12, 19, 12, 30, tzinfo=UTC))

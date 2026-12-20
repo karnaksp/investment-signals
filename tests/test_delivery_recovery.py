@@ -254,6 +254,7 @@ def test_existing_outbox_payload_is_checked_again_before_delivery() -> None:
 def test_five_minute_patterns_use_relaxed_freshness_window(
     signal_type: str,
     age_seconds: int,
+    *,
     expected_allow: bool,
     expected_reason: str,
     expected_limit: int,

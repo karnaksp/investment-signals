@@ -287,7 +287,7 @@ def test_large_inventory_releases_each_partition_before_reading_next(
     monkeypatch.setattr(
         repository,
         "inspect",
-        lambda key: CandlePartitionState(key, True, rows_per_partition),
+        lambda key: CandlePartitionState(key, valid=True, row_count=rows_per_partition),
     )
 
     inventory = repository.inventory(keys)

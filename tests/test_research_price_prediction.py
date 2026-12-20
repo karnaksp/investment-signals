@@ -165,9 +165,9 @@ def test_replay_signals_adds_event_shape_reversal_features() -> None:
 def test_pre_signal_aggressor_features_never_include_event_candle() -> None:
     event_at = datetime(2026, 7, 15, 8, 0, tzinfo=UTC)
     candles = (
-        lib.ResearchCandle("SBER", event_at - timedelta(minutes=2), 100, 100, 100, 100, 100, True, 60, 40),
-        lib.ResearchCandle("SBER", event_at - timedelta(minutes=1), 100, 100, 100, 100, 100, True, 80, 20),
-        lib.ResearchCandle("SBER", event_at, 100, 100, 100, 100, 100, True, 0, 100),
+        lib.ResearchCandle("SBER", event_at - timedelta(minutes=2), 100, 100, 100, 100, 100, complete=True, volume_buy=60, volume_sell=40),
+        lib.ResearchCandle("SBER", event_at - timedelta(minutes=1), 100, 100, 100, 100, 100, complete=True, volume_buy=80, volume_sell=20),
+        lib.ResearchCandle("SBER", event_at, 100, 100, 100, 100, 100, complete=True, volume_buy=0, volume_sell=100),
     )
 
     features = lib._pre_signal_features(candles, _event(event_at), (5,))

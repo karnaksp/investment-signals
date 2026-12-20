@@ -569,7 +569,12 @@ def test_volume_spike_without_news_still_analyzed_with_market_context() -> None:
 ])
 def test_realtime_signal_types_receive_analysis(signal_type):
     result = LlmAnalysisResult(
-        False, "Активный поток", "MOMENTUM_FLOW", "LONG", "WAIT_PULLBACK", "Риск отката",
+        has_catalyst=False,
+        catalyst_summary="Активный поток",
+        reaction_type="MOMENTUM_FLOW",
+        trade_bias="LONG",
+        suggested_action="WAIT_PULLBACK",
+        risk_factor="Риск отката",
     )
     analyzer = MockLlmAnalyzer(analysis_to_return=result)
     service = SignalLlmEnrichmentUseCase(
@@ -585,7 +590,12 @@ def test_realtime_signal_types_receive_analysis(signal_type):
 
 def test_signal_id_cache_prevents_duplicate_analysis_on_retries():
     result = LlmAnalysisResult(
-        False, "Активный поток", "MOMENTUM_FLOW", "LONG", "WAIT_PULLBACK", "Риск отката",
+        has_catalyst=False,
+        catalyst_summary="Активный поток",
+        reaction_type="MOMENTUM_FLOW",
+        trade_bias="LONG",
+        suggested_action="WAIT_PULLBACK",
+        risk_factor="Риск отката",
     )
     analyzer = MockLlmAnalyzer(analysis_to_return=result)
     service = SignalLlmEnrichmentUseCase(
@@ -616,7 +626,12 @@ def test_signal_id_cache_prevents_duplicate_analysis_on_retries():
 
 def test_microstructure_signals_skip_news_to_save_rpm():
     result = LlmAnalysisResult(
-        False, "Дисбаланс заявок", "MOMENTUM_FLOW", "LONG", "WAIT_PULLBACK", "Риск отката",
+        has_catalyst=False,
+        catalyst_summary="Дисбаланс заявок",
+        reaction_type="MOMENTUM_FLOW",
+        trade_bias="LONG",
+        suggested_action="WAIT_PULLBACK",
+        risk_factor="Риск отката",
     )
     analyzer = MockLlmAnalyzer(analysis_to_return=result)
     news_items = (NewsArticle(title="Корпоративная новость"),)
@@ -637,7 +652,12 @@ def test_microstructure_signals_skip_news_to_save_rpm():
 
 def test_news_relevance_cache_avoids_repeated_checks():
     result = LlmAnalysisResult(
-        True, "Прибыль", "FUNDAMENTAL", "LONG", "BUY", "Риск",
+        has_catalyst=True,
+        catalyst_summary="Прибыль",
+        reaction_type="FUNDAMENTAL",
+        trade_bias="LONG",
+        suggested_action="BUY",
+        risk_factor="Риск",
     )
     analyzer = MockLlmAnalyzer(
         relevant_titles={"Чистая прибыль удвоилась"},

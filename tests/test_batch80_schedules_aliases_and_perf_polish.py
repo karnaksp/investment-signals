@@ -142,7 +142,7 @@ def test_stack_health_watchdog_records_enriched_snapshot() -> None:
         ("", "SBER", False),
     ],
 )
-def test_tickers_refer_to_same_instrument(a: str, b: str, expected: bool) -> None:
+def test_tickers_refer_to_same_instrument(a: str, b: str, *, expected: bool) -> None:
     assert tickers_refer_to_same_instrument(a, b) is expected
 
 

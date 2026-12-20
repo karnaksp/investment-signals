@@ -44,10 +44,11 @@ def test_ruff_zero_fbt_in_domain_application_adapters() -> None:
 def test_font_helpers_require_keyword_booleans() -> None:
     assert channel_performance_card._font(24, bold=True, mono=False) is not None
     assert asset_position_cards._font(24, bold=True) is not None
+    bad_args = (24, True)
     with pytest.raises(TypeError, match="positional"):
-        channel_performance_card._font(24, True)  # type: ignore[misc]
+        channel_performance_card._font(*bad_args)  # type: ignore[misc]
     with pytest.raises(TypeError, match="positional"):
-        asset_position_cards._font(24, True)  # type: ignore[misc]
+        asset_position_cards._font(*bad_args)  # type: ignore[misc]
 
 
 def test_watchlist_and_portfolio_pluralized_png_smoke() -> None:

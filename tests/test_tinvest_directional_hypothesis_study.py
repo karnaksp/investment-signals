@@ -29,8 +29,8 @@ def test_prepare_candles_keeps_morning_phase_and_excludes_transition() -> None:
     transition = datetime(2026, 7, 15, 6, 55, tzinfo=UTC)  # 09:55 Moscow
     grouped, quality = study.prepare_candles(
         [
-            study.Candle("SBER", morning, 100.0, 101.0, True),
-            study.Candle("SBER", transition, 101.0, 102.0, True),
+            study.Candle("SBER", morning, 100.0, 101.0, complete=True),
+            study.Candle("SBER", transition, 101.0, 102.0, complete=True),
         ]
     )
 
@@ -71,7 +71,7 @@ def test_materiality_scales_with_square_root_of_horizon() -> None:
 def test_forward_endpoint_never_uses_pre_target_price() -> None:
     start = datetime(2026, 7, 10, 7, 5, tzinfo=UTC)  # 10:05 MSK
     rows = [
-        study.Candle("SBER", start + timedelta(minutes=index), 100.0, close, True)
+        study.Candle("SBER", start + timedelta(minutes=index), 100.0, close, complete=True)
         for index, close in enumerate((100.0, 500.0, 102.0, 104.0))
     ]
 
@@ -95,8 +95,8 @@ def test_missing_target_path_becomes_terminal_inconclusive() -> None:
     )
     grouped = {
         ("SBER", event.trading_day): [
-            study.Candle("SBER", at, 100.0, 100.0, True),
-            study.Candle("SBER", at + timedelta(minutes=2), 101.0, 101.0, True),
+            study.Candle("SBER", at, 100.0, 100.0, complete=True),
+            study.Candle("SBER", at + timedelta(minutes=2), 101.0, 101.0, complete=True),
         ]
     }
 

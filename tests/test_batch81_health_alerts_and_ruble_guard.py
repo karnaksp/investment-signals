@@ -104,7 +104,7 @@ def test_apply_watch_command_renames_equities_and_keeps_forts_roots() -> None:
         (datetime(2026, 12, 21, 6, 30, tzinfo=UTC), False),  # Mon MSK
     ],
 )
-def test_is_moex_non_trading_day(dt_utc: datetime, expected: bool) -> None:
+def test_is_moex_non_trading_day(dt_utc: datetime, *, expected: bool) -> None:
     assert fod._is_moex_non_trading_day(dt_utc) is expected
 
 

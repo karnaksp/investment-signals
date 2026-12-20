@@ -101,7 +101,7 @@ def _comparison():
         ))
         return PositionSnapshot(day, datetime(day.year, day.month, day.day, 8, tzinfo=UTC),
                                 totals, "https://www.shfe.com.cn/report", "a" * 64)
-    return DailyPositionComparison(snapshot(date(2026, 10, 30), False), snapshot(date(2026, 10, 29), True))
+    return DailyPositionComparison(snapshot(date(2026, 10, 30), old=False), snapshot(date(2026, 10, 29), old=True))
 
 
 def _context():
