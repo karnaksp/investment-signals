@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
-import json
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -28,21 +28,20 @@ from tinvest_signal_engine.domain.hypothesis_evidence import (
 from tinvest_signal_engine.domain.prospective_scientific_models import (
     HarV2Parameters,
     JumpHistoryPoint,
-    ProspectiveFeature,
     ProspectiveDecision,
+    ProspectiveFeature,
     ProspectiveHypothesis,
     ProspectiveOutcome,
     ProspectiveScientificPolicy,
+    directional_outcome,
     downside_semivariance_feature,
     har_v2_feature,
     har_v2_outcome,
-    directional_outcome,
     jump_regime_features,
     relative_volume_volatility_feature,
     variance_uplift_outcome,
     volatility_jump_feature,
 )
-
 
 MOSCOW = ZoneInfo("Europe/Moscow")
 TRAIN_DAY = date(2025, 12, 29)

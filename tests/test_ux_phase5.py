@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 
 from tinvest_signal_engine.domain.llm_budget import LlmBudgetSnapshot
 from tinvest_signal_engine.domain.market_regime import (

@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from tinvest_signal_engine.services.market_pulse import ClickHouseMoexStatsAdapter
 import tinvest_signal_engine.services.visual_card_service as vcs
+from tinvest_signal_engine.services.market_pulse import ClickHouseMoexStatsAdapter
 
 if TYPE_CHECKING:
     import pytest

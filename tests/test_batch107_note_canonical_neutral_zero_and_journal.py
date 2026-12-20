@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 from tinvest_signal_engine.adapters.visual_cards import (
@@ -20,7 +20,10 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_trade_journal_png,
 )
 from tinvest_signal_engine.domain.paper_trading import PaperAccount
-from tinvest_signal_engine.domain.trade_journal import ClosedTrade, detect_anti_tilt_warning
+from tinvest_signal_engine.domain.trade_journal import (
+    ClosedTrade,
+    detect_anti_tilt_warning,
+)
 from tinvest_signal_engine.domain.trader_notes import _lookup_note_quote
 
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"

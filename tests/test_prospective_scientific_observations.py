@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, UTC
 import json
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -31,7 +31,6 @@ from tinvest_signal_engine.domain.scientific_candle_models import (
 from tinvest_signal_engine.services.prospective_scientific_observation_worker import (
     build_file_prospective_scientific_runtime,
 )
-
 
 OBSERVED_AT = datetime(2026, 7, 20, 9, 15, tzinfo=UTC)
 FINGERPRINT_A = "sha256:" + "a" * 64

@@ -13,6 +13,8 @@ from tinvest_signal_engine.adapters.visual_cards import (
 )
 from tinvest_signal_engine.domain.bond_calculator import (
     _fmt_rub as _bond_fmt_rub,
+)
+from tinvest_signal_engine.domain.bond_calculator import (
     compute_bond_yield,
     format_bond_yield_html,
 )

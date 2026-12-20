@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
-from hashlib import sha256
 import shutil
 import subprocess
+from datetime import UTC, date, datetime
+from hashlib import sha256
 
 import pytest
 

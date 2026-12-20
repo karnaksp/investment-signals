@@ -1,15 +1,15 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
 import json
 import os
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from tinvest_signal_engine.adapters.replay_artifact_retention import (
-    LocalReplayArtifactRetention,
-)
 from tinvest_signal_engine.adapters.file_scientific_combination_pipeline import (
     FileScientificCombinationStreamingArtifacts,
+)
+from tinvest_signal_engine.adapters.replay_artifact_retention import (
+    LocalReplayArtifactRetention,
 )
 from tinvest_signal_engine.application.replay_artifact_retention import (
     ReplayArtifactKind,
@@ -19,7 +19,6 @@ from tinvest_signal_engine.application.replay_artifact_retention import (
     ReplayRetentionStatus,
     plan_replay_artifact_retention,
 )
-
 
 NOW = datetime(2026, 7, 25, 12, 0, tzinfo=UTC)
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 
 from tinvest_signal_engine.adapters.redis_llm_budget import InMemoryLlmBudgetStore
 from tinvest_signal_engine.domain.llm_budget import LlmBudgetPolicy, build_llm_cache_key
@@ -294,6 +294,7 @@ def test_stage219_live_newshub_precision_v2() -> None:
 
 def test_stage251_252_fuzzy_dedup_and_newshub_precision_v3() -> None:
     from datetime import datetime
+
     from tinvest_signal_engine.adapters.news_hub import (
         KEY_CLUSTER_HASH,
         KEY_CLUSTERS_ZSET,

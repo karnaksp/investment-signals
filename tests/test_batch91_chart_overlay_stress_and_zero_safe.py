@@ -16,7 +16,10 @@ from tinvest_signal_engine.domain.chart_models import (
     IntradayPoint,
     compute_market_pulse_data,
 )
-from tinvest_signal_engine.domain.compound_calculator import CompoundResult, format_compound_html
+from tinvest_signal_engine.domain.compound_calculator import (
+    CompoundResult,
+    format_compound_html,
+)
 from tinvest_signal_engine.domain.futures_curve_view import (
     FuturesCurveData,
     FuturesCurvePoint,
@@ -41,7 +44,6 @@ from tinvest_signal_engine.domain.whatif_simulator import (
     SignalTradeOutcome,
     simulate_whatif_equity,
 )
-
 
 # ---------------------------------------------------------------------------
 # Stage 371: /chart overlay collision bugfix & cross-alias matching

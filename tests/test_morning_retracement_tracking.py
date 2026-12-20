@@ -1,19 +1,19 @@
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from datetime import date, datetime
 from hashlib import sha256
-import json
 from zoneinfo import ZoneInfo
 
-from tinvest_signal_engine.application.morning_retracement_signals import (
-    MorningRetracementMarketSeries,
-)
 from tinvest_signal_engine.adapters.morning_retracement_runtime import (
-    MORNING_RETRACEMENT_HYPOTHESIS_ID,
     _PENDING_ASSESSMENTS_SQL,
+    MORNING_RETRACEMENT_HYPOTHESIS_ID,
     _assessment_row,
     _outcome_row,
+)
+from tinvest_signal_engine.application.morning_retracement_signals import (
+    MorningRetracementMarketSeries,
 )
 from tinvest_signal_engine.application.morning_retracement_tracking import (
     OUTCOME_POLICY_VERSION,
@@ -34,7 +34,6 @@ from tinvest_signal_engine.domain.morning_retracement_signal import (
     MorningRetracementRuntimePolicy,
     MorningRetracementTrackedOutcome,
 )
-
 
 MOSCOW = ZoneInfo("Europe/Moscow")
 

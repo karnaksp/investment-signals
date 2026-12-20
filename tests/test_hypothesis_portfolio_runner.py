@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 
 import pytest
 
@@ -28,7 +28,6 @@ from tinvest_signal_engine.domain.scientific_hypotheses import (
     ReplicationResult,
     ScientificHypothesis,
 )
-
 
 NOW = datetime(2026, 7, 19, tzinfo=UTC)
 DATASET = "sha256:dataset"

@@ -26,7 +26,6 @@ from tinvest_signal_engine.domain.prospective_scientific_models import (
     pair_residual_reversion_v2_feature,
 )
 
-
 MOSCOW = ZoneInfo("Europe/Moscow")
 
 

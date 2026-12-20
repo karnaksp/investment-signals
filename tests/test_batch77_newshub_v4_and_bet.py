@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 
-from tinvest_signal_engine.domain.futures_expiration import filter_front_month_forts_prices
+from tinvest_signal_engine.domain.futures_expiration import (
+    filter_front_month_forts_prices,
+)
 from tinvest_signal_engine.domain.news_intelligence import (
     NewsEventCategory,
     classify_news_item,

@@ -7,18 +7,21 @@ import argparse
 import json
 import subprocess
 import sys
-from datetime import datetime, UTC
+from collections.abc import Callable, Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from collections.abc import Callable, Mapping, Sequence
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from research_price_prediction_lib import DEFAULT_RESEARCH_TICKERS, write_json  # noqa: E402
-from research_signal_90_status import build_signal_90_status, write_report as write_status_report  # noqa: E402
-
+from research_price_prediction_lib import (  # noqa: E402
+    DEFAULT_RESEARCH_TICKERS,
+    write_json,
+)
+from research_signal_90_status import build_signal_90_status  # noqa: E402
+from research_signal_90_status import write_report as write_status_report  # noqa: E402
 
 Runner = Callable[[Sequence[str]], Mapping[str, Any]]
 

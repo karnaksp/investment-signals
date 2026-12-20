@@ -7,9 +7,9 @@ import argparse
 import json
 import ssl
 import sys
+from collections.abc import Mapping, Sequence
 from datetime import date
 from pathlib import Path
-from collections.abc import Mapping, Sequence
 
 import httpx
 
@@ -25,7 +25,6 @@ from research_price_prediction_lib import (  # noqa: E402
     study_window,
     write_json,
 )
-
 
 DEFAULT_MARKET_UNIVERSE = (
     "IMOEX", "RTSI", "MOEXBC", "RVI", "RGBI", "RGBITR", "RUGBICP5Y7Y",

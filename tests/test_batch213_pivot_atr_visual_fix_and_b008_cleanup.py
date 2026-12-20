@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import subprocess
 from io import BytesIO
 from pathlib import Path
-import subprocess
 
 from PIL import Image
 

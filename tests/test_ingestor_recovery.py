@@ -1,4 +1,4 @@
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 
 from tinvest_signal_engine.instruments import InstrumentMetadata
 from tinvest_signal_engine.services.ingestor import _recovery_trade_event
@@ -33,8 +33,9 @@ def test_recovered_trade_is_deterministic_and_cannot_emit_realtime_signal() -> N
 
 
 def test_stream_session_guard_forces_exit_when_stop_hangs() -> None:
-    from datetime import datetime
     import threading
+    from datetime import datetime
+
     from tinvest_signal_engine.application.ingestor_health import IngestorHealthTracker
     from tinvest_signal_engine.domain.market_schedule import MarketSchedule
     from tinvest_signal_engine.services.ingestor import _StreamSessionGuard
@@ -84,8 +85,9 @@ def test_stream_session_guard_forces_exit_when_stop_hangs() -> None:
 
 
 def test_stream_session_guard_skips_exit_when_stream_closes_cleanly() -> None:
-    from datetime import datetime
     import threading
+    from datetime import datetime
+
     from tinvest_signal_engine.application.ingestor_health import IngestorHealthTracker
     from tinvest_signal_engine.domain.market_schedule import MarketSchedule
     from tinvest_signal_engine.services.ingestor import _StreamSessionGuard

@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from dataclasses import replace
-from datetime import date, datetime, timedelta, UTC
-from hashlib import sha256
 import json
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+from hashlib import sha256
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -28,7 +29,6 @@ from tinvest_signal_engine.domain.scientific_model_shadow import (
     ShadowStudyKind,
     ShadowStudyScope,
 )
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

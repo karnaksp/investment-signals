@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 import subprocess
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.trade_journal import (

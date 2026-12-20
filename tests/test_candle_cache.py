@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
-from hashlib import sha256
 import io
 import json
-from pathlib import Path
 import ssl
 import zipfile
+from datetime import UTC, date, datetime, timedelta
+from hashlib import sha256
+from pathlib import Path
 
 import httpx
 import pytest
@@ -26,7 +26,6 @@ from tinvest_signal_engine.domain.candle_cache import (
     CandlePartitionKey,
     CandlePartitionState,
 )
-
 
 pytest.importorskip("duckdb")
 

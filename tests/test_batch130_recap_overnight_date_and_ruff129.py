@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
 import shutil
 import subprocess
+from datetime import UTC, datetime
 
 import pytest
 
-from tinvest_signal_engine.services.evening_recap_worker import build_evening_recap_payload
+from tinvest_signal_engine.services.evening_recap_worker import (
+    build_evening_recap_payload,
+)
 
 _RUFF_129_RULES = (
     "F401,F402,F541,F601,F602,F621,F622,F631,F632,F633,F634,F701,F702,F704,F706,F707,F811,F821,F822,F823,F841,F901,"

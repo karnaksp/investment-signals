@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
-from pathlib import Path
 import subprocess
+from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 from tinvest_signal_engine.domain.telegram_commands import (

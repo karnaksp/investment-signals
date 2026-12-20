@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from tinvest_signal_engine.futures_orchestration_defs import defs
-from tinvest_signal_engine.services.evening_recap_worker import build_evening_recap_payload
+from tinvest_signal_engine.services.evening_recap_worker import (
+    build_evening_recap_payload,
+)
 
 
 def test_build_evening_recap_payload_and_dagster_schedule() -> None:

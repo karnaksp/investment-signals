@@ -9,12 +9,12 @@ from tinvest_signal_engine.adapters.tinvest_bond_convergence import (
 from tinvest_signal_engine.application.bond_convergence import ScanBondConvergence
 from tinvest_signal_engine.config import DetectorSettings
 from tinvest_signal_engine.detector_core import SignalDetector
-from tinvest_signal_engine.signal_quality import compute_signal_quality
 from tinvest_signal_engine.domain.bond_convergence import (
     BondConvergenceSnapshot,
     evaluate_bond_convergence,
 )
 from tinvest_signal_engine.models import NormalizedEvent
+from tinvest_signal_engine.signal_quality import compute_signal_quality
 
 
 def _snapshot(**overrides: object) -> BondConvergenceSnapshot:

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 from tinvest_signal_engine import metrics
 from tinvest_signal_engine.adapters import signal_llm_factory

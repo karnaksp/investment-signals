@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone, UTC
+from datetime import UTC, datetime, timedelta, timezone
 
 from tinvest_signal_engine.domain.moex_schedule import compute_moex_session_clock
 from tinvest_signal_engine.domain.pretrade_checklist import (

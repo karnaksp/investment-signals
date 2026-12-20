@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import replace
-from datetime import datetime, UTC
 import json
+from dataclasses import replace
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -37,7 +38,6 @@ from tinvest_signal_engine.domain.scientific_hypotheses import (
 from tinvest_signal_engine.services.hypothesis_portfolio_runtime import (
     build_file_hypothesis_portfolio_runtime,
 )
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from pathlib import Path

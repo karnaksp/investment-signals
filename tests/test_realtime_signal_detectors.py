@@ -1,5 +1,5 @@
 from collections import deque
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 
 from tinvest_signal_engine.config import DetectorSettings
 from tinvest_signal_engine.detector_core import (

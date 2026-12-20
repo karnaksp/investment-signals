@@ -1,29 +1,26 @@
 from __future__ import annotations
 
+import json
 from dataclasses import replace
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from io import BytesIO
-import json
-from types import SimpleNamespace
 from threading import Event
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from tinvest_signal_engine.adapters.clickhouse_resilience import (
-    BoundedExponentialBackoff,
-    TransientClickHouseError,
-)
 from tinvest_signal_engine.adapters.clickhouse_prospective_live_shadow import (
     _CANDLE_COLUMNS,
+    ClickHouseProspectiveLiveOutcomeSource,
+    ClickHouseProspectiveLiveSnapshotSource,
     _calendar_lookback_days,
     _compact_json_each_row,
     _har_parameters,
     _series_point,
-    ClickHouseProspectiveLiveOutcomeSource,
-    ClickHouseProspectiveLiveSnapshotSource,
 )
 from tinvest_signal_engine.adapters.clickhouse_prospective_scientific_observations import (
     ClickHouseProspectiveLiveShadowStore,
@@ -31,6 +28,10 @@ from tinvest_signal_engine.adapters.clickhouse_prospective_scientific_observatio
     _live_observation_row,
     _live_outcome_from_row,
     _live_outcome_row,
+)
+from tinvest_signal_engine.adapters.clickhouse_resilience import (
+    BoundedExponentialBackoff,
+    TransientClickHouseError,
 )
 from tinvest_signal_engine.adapters.in_memory_prospective_live_shadow import (
     InMemoryProspectiveLiveShadowStore,
@@ -44,11 +45,11 @@ from tinvest_signal_engine.application.prospective_live_shadow import (
     SemivarianceFeatureInput,
     VolatilityJumpFeatureInput,
 )
+from tinvest_signal_engine.domain.market_schedule import MarketSchedule
 from tinvest_signal_engine.domain.prospective_live_shadow import (
     LIVE_SHADOW_RECORD_VERSION,
     build_live_outcome,
 )
-from tinvest_signal_engine.domain.market_schedule import MarketSchedule
 from tinvest_signal_engine.domain.prospective_scientific_models import (
     ProspectiveHypothesis,
     ProspectiveScientificPolicy,
@@ -64,14 +65,13 @@ from tinvest_signal_engine.domain.scientific_candles import (
     scientific_candle_fingerprint,
 )
 from tinvest_signal_engine.services.prospective_live_shadow_worker import (
-    ClickHouseProspectiveLiveShadowRuntime,
     PRODUCTION_LIVE_POLICY,
+    ClickHouseProspectiveLiveShadowRuntime,
     ProspectiveSnapshotBatchSchedule,
     _instrument_ids,
     build_clickhouse_prospective_live_shadow_runtime,
     run_worker_loop,
 )
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from pathlib import Path

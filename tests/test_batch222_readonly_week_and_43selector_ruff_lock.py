@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 from tinvest_signal_engine.adapters import redis_paper_trading
 from tinvest_signal_engine.services import visual_card_service as vcs

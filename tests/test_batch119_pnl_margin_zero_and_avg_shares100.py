@@ -11,7 +11,10 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_trade_pnl_png,
 )
 from tinvest_signal_engine.domain.margin_calculator import compute_margin_carry
-from tinvest_signal_engine.domain.trade_math import compute_average_entry, compute_trade_pnl
+from tinvest_signal_engine.domain.trade_math import (
+    compute_average_entry,
+    compute_trade_pnl,
+)
 
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from datetime import date, datetime, UTC
 import json
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from tinvest_signal_engine.adapters.scientific_candle_replay import (
@@ -25,7 +25,6 @@ from tinvest_signal_engine.domain.scientific_candle_models import (
 from tinvest_signal_engine.services.hypothesis_replay_api import (
     ReplayEvidenceResponse,
 )
-
 
 HOLDOUT_DAY = date(2026, 1, 9)
 

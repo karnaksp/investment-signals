@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import inspect
-from io import BytesIO
-from pathlib import Path
 import shutil
 import subprocess
+from io import BytesIO
+from pathlib import Path
 
-from PIL import Image
 import pytest
+from PIL import Image
 
+from tests.test_batch128_channel_perf_speedup_and_ruff102 import _sample_weekly_report
 from tinvest_signal_engine.adapters.channel_performance_card import (
     render_channel_performance_png,
 )
@@ -19,8 +20,6 @@ from tinvest_signal_engine.domain.chart_models import (
     MarketPulseCardData,
     resolve_ticker_industry_ru,
 )
-
-from tests.test_batch128_channel_perf_speedup_and_ruff102 import _sample_weekly_report
 
 _NEW_3_RULES = "E402,N806,D401"
 

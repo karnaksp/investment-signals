@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import ast
-from pathlib import Path
 import re
+from pathlib import Path
 
 import pytest
 
@@ -14,7 +14,9 @@ from tinvest_signal_engine.adapters.commodity_positions_report import (
 )
 from tinvest_signal_engine.adapters.daily_positions_report import _change
 from tinvest_signal_engine.domain.channel_performance import display_signal_label
-from tinvest_signal_engine.domain.futures_curve import SIGNAL_TYPES as CURVE_SIGNAL_TYPES
+from tinvest_signal_engine.domain.futures_curve import (
+    SIGNAL_TYPES as CURVE_SIGNAL_TYPES,
+)
 from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
 from tinvest_signal_engine.services.shadow_evaluator import _fmt_signed_bps_0
 

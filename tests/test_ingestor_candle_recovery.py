@@ -1,8 +1,8 @@
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
-from tinvest_signal_engine.instruments import InstrumentMetadata
 from tinvest_signal_engine.domain.market_schedule import MarketSchedule
+from tinvest_signal_engine.instruments import InstrumentMetadata
 from tinvest_signal_engine.services.ingestor import (
     _candle_recovery_due,
     _recover_session_candles,

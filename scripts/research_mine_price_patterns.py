@@ -9,7 +9,7 @@ import statistics
 import sys
 from collections import defaultdict
 from pathlib import Path
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
@@ -44,8 +44,10 @@ def scored_validation_rows(dataset_rows: Sequence[Mapping[str, Any]]) -> tuple[l
     if len(set(train_y)) < 2 or not valid_x:
         raise RuntimeError("not enough classes or validation rows for pattern mining")
     try:
-        from sklearn.feature_extraction import DictVectorizer  # type: ignore[import-not-found]
         from lightgbm import LGBMClassifier  # type: ignore[import-not-found]
+        from sklearn.feature_extraction import (
+            DictVectorizer,  # type: ignore[import-not-found]
+        )
     except ImportError as exc:
         raise RuntimeError("Install research dependencies: pip install -e '.[research]'") from exc
     vectorizer = DictVectorizer(sparse=True)
@@ -87,8 +89,10 @@ def train_pattern_model(
     if len(set(train_y)) < 2:
         raise RuntimeError("not enough classes for pattern model training")
     try:
-        from sklearn.feature_extraction import DictVectorizer  # type: ignore[import-not-found]
         from lightgbm import LGBMClassifier  # type: ignore[import-not-found]
+        from sklearn.feature_extraction import (
+            DictVectorizer,  # type: ignore[import-not-found]
+        )
     except ImportError as exc:
         raise RuntimeError("Install research dependencies: pip install -e '.[research]'") from exc
     vectorizer = DictVectorizer(sparse=True)

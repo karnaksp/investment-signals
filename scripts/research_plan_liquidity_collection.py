@@ -8,17 +8,22 @@ import json
 import math
 import shlex
 import sys
-from datetime import datetime, time as datetime_time, timedelta
+from collections.abc import Mapping, Sequence
+from datetime import datetime, timedelta
+from datetime import time as datetime_time
 from html import escape
 from pathlib import Path
 from typing import Any
-from collections.abc import Mapping, Sequence
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from research_price_prediction_lib import MOSCOW, REGULAR_SESSION_END, REGULAR_SESSION_START  # noqa: E402
+from research_price_prediction_lib import (  # noqa: E402
+    MOSCOW,
+    REGULAR_SESSION_END,
+    REGULAR_SESSION_START,
+)
 
 LAUNCHD_MARKET_WEEKDAYS: tuple[int, ...] = (1, 2, 3, 4, 5)
 """launchd weekday numbers for Monday-Friday; 0 and 7 are Sunday."""

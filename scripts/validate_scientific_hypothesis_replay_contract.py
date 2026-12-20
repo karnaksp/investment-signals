@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 from tinvest_signal_engine.adapters.scientific_hypothesis_registry import (
     VersionedScientificRegistry,
@@ -20,7 +20,6 @@ from tinvest_signal_engine.services.hypothesis_replay_api import (
     ReplayEvidenceResponse,
     ReplayHorizonEvidenceResponse,
 )
-
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_REGISTRY = ROOT / "config/scientific_hypotheses/registry-v1.yaml"

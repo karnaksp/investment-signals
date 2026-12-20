@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta, UTC
 import json
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
 from tinvest_signal_engine.adapters.scientific_candle_replay import (
@@ -21,7 +21,6 @@ from tinvest_signal_engine.domain.scientific_candle_models import (
     relative_volume_activity_feature,
     variance_outcome,
 )
-
 
 START = date(2026, 1, 1)
 TICKERS = ("SBER", "GAZP")

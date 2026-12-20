@@ -1,28 +1,49 @@
+import csv
+import json
 from copy import deepcopy
 from dataclasses import replace
-from datetime import date, datetime, timedelta, UTC
-import csv
+from datetime import UTC, date, datetime, timedelta
 from io import StringIO
-import json
 
 import httpx
 import pytest
 
 from tinvest_signal_engine.adapters.daily_positions_report import (
-    PostgresDailyPositionPublisher, comparison_payload, render_daily_positions_html,
+    PostgresDailyPositionPublisher,
+    comparison_payload,
+    render_daily_positions_html,
 )
-from tinvest_signal_engine.adapters.delivery_recovery import QueuedDeliveryRecoveryAdapter
+from tinvest_signal_engine.adapters.delivery_recovery import (
+    QueuedDeliveryRecoveryAdapter,
+)
 from tinvest_signal_engine.adapters.weekly_positions import (
-    CFTC_MARKETS, WeeklyPositionSource, parse_cftc_positions, parse_ice_positions,
+    CFTC_MARKETS,
+    WeeklyPositionSource,
+    parse_cftc_positions,
+    parse_ice_positions,
 )
-from tinvest_signal_engine.application.daily_positions import CollectDailyPositions, PositionSourceUnavailable
+from tinvest_signal_engine.application.daily_positions import (
+    CollectDailyPositions,
+    PositionSourceUnavailable,
+)
 from tinvest_signal_engine.application.delivery_recovery import DeliveryRecoveryGuard
 from tinvest_signal_engine.application.reliable_processing import StoredEvent
-from tinvest_signal_engine.domain.commodity_positions import DIGEST_VERSION, PositionContext, TraderPositionChange
-from tinvest_signal_engine.domain.daily_positions import DailyPositionComparison, PositionSnapshot, PositionTotal, REPORT_SIGNAL_TYPE
+from tinvest_signal_engine.domain.commodity_positions import (
+    DIGEST_VERSION,
+    PositionContext,
+    TraderPositionChange,
+)
+from tinvest_signal_engine.domain.daily_positions import (
+    REPORT_SIGNAL_TYPE,
+    DailyPositionComparison,
+    PositionSnapshot,
+    PositionTotal,
+)
 from tinvest_signal_engine.domain.delivery_recovery import DeliveryFreshnessPolicy
-from tinvest_signal_engine.domain.reliable_processing import DeliveryTarget, DeliveryTask
-
+from tinvest_signal_engine.domain.reliable_processing import (
+    DeliveryTarget,
+    DeliveryTask,
+)
 
 NOW = datetime(2026, 10, 31, 12, tzinfo=UTC)
 

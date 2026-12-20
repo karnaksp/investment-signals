@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, datetime, timedelta, UTC
+from datetime import UTC, date, datetime, timedelta
 from math import log
 
 import pytest
@@ -10,9 +10,9 @@ from tinvest_signal_engine.adapters.in_memory_prospective_live_shadow import (
     InMemoryProspectiveLiveShadowStore,
 )
 from tinvest_signal_engine.application.prospective_live_shadow import (
+    LIVE_SHADOW_HYPOTHESES,
     HarFeatureInput,
     JumpFeatureInput,
-    LIVE_SHADOW_HYPOTHESES,
     ProcessProspectiveLiveOutcomes,
     ProspectiveLiveOutcomeEvidence,
     ProspectivePortfolioSnapshot,
@@ -26,8 +26,8 @@ from tinvest_signal_engine.domain.prospective_live_shadow import (
 )
 from tinvest_signal_engine.domain.prospective_scientific_models import (
     HarV2Parameters,
-    JumpVarianceContrastHistoryPoint,
     JumpHistoryPoint,
+    JumpVarianceContrastHistoryPoint,
     ProspectiveHypothesis,
     ProspectiveReason,
     ProspectiveScientificPolicy,

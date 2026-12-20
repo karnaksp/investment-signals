@@ -5,16 +5,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from scripts.validate_scientific_hypothesis_replay_contract import validate_contract
 from tinvest_signal_engine.adapters.scientific_hypothesis_registry import (
     VersionedScientificRegistry,
 )
 from tinvest_signal_engine.domain.scientific_replay_contract import (
-    ReplayDataRequirement,
     SCIENTIFIC_REPLAY_CONTRACT_V1,
+    ReplayDataRequirement,
 )
-
-from scripts.validate_scientific_hypothesis_replay_contract import validate_contract
-
 
 ROOT = Path(__file__).resolve().parents[1]
 

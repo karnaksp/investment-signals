@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field, replace
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from hashlib import sha256
 from urllib.error import URLError
 from urllib.parse import parse_qs, urlparse

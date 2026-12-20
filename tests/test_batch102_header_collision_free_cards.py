@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import date
 import io
+from datetime import date
 from types import SimpleNamespace
 
 from PIL import Image
@@ -24,7 +24,10 @@ from tinvest_signal_engine.domain.chart_models import (
     IntradayPoint,
     SpreadChartData,
 )
-from tinvest_signal_engine.domain.futures_curve_view import FuturesCurveData, FuturesCurvePoint
+from tinvest_signal_engine.domain.futures_curve_view import (
+    FuturesCurveData,
+    FuturesCurvePoint,
+)
 from tinvest_signal_engine.domain.pivot_levels import compute_pivot_levels
 
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"

@@ -15,17 +15,20 @@ import json
 import subprocess
 import sys
 import time
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-from collections.abc import Callable, Mapping, Sequence
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from research_price_prediction_lib import DEFAULT_RESEARCH_TICKERS, UTC, write_json  # noqa: E402
-
+from research_price_prediction_lib import (  # noqa: E402
+    DEFAULT_RESEARCH_TICKERS,
+    UTC,
+    write_json,
+)
 
 CommandRunner = Callable[[Sequence[str]], Mapping[str, Any]]
 Sleeper = Callable[[float], None]

@@ -1,16 +1,16 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, datetime, time, timedelta, UTC
+from datetime import UTC, date, datetime, time, timedelta
 from math import exp
 
 import pytest
 
+import tinvest_signal_engine.application.scientific_candle_models as candle_models
 from tinvest_signal_engine.application.scientific_candle_models import (
     ScientificCandleResearchRequest,
     build_scientific_candle_model_research,
 )
-import tinvest_signal_engine.application.scientific_candle_models as candle_models
 from tinvest_signal_engine.domain.historical_hypothesis_replay import HistoricalCandle
 from tinvest_signal_engine.domain.scientific_candle_models import (
     AbstentionReason,
@@ -29,7 +29,6 @@ from tinvest_signal_engine.domain.scientific_candle_models import (
     residual_reversal_feature,
     variance_outcome,
 )
-
 
 START_DAY = date(2026, 1, 5)
 TICKERS = ("SBER", "GAZP", "LKOH", "ROSN", "NVTK", "MOEX")

@@ -6,6 +6,8 @@ from tinvest_signal_engine.adapters.visual_cards import render_calendar_card_png
 from tinvest_signal_engine.domain.chart_models import CalendarCardData, CalendarCardRow
 from tinvest_signal_engine.domain.margin_calculator import (
     _fmt_rub as _margin_fmt_rub,
+)
+from tinvest_signal_engine.domain.margin_calculator import (
     compute_margin_carry,
     format_margin_carry_html,
 )
@@ -13,10 +15,12 @@ from tinvest_signal_engine.domain.risk_calculator import (
     compute_position_size,
     format_position_size_html,
 )
-from tinvest_signal_engine.domain.rr_calculator import compute_risk_reward, format_rr_html
+from tinvest_signal_engine.domain.rr_calculator import (
+    compute_risk_reward,
+    format_rr_html,
+)
 from tinvest_signal_engine.domain.ru_tax_calculator import _fmt_rub as _tax_fmt_rub
 from tinvest_signal_engine.domain.trade_sizing import extract_trade_sizing
-
 
 # ---------------------------------------------------------------------------
 # Stage 383: trade_sizing direction inference & sanity guard

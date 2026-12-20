@@ -1,21 +1,21 @@
 from __future__ import annotations
 
-from dataclasses import replace
 import socket
+from dataclasses import replace
+from typing import TYPE_CHECKING
 
 import httpx
 import pytest
 
-from tinvest_signal_engine.config import RuntimeSettings, load_secret
 from tinvest_signal_engine.adapters.delivery_senders import (
     ConfiguredDeliverySender,
     telegram_http_client,
 )
+from tinvest_signal_engine.adapters.legacy_detection import LegacyDetectionAdapter
 from tinvest_signal_engine.adapters.telegram_http import (
     TelegramMultiAddressHttpClient,
 )
-from tinvest_signal_engine.adapters.legacy_detection import LegacyDetectionAdapter
-from typing import TYPE_CHECKING
+from tinvest_signal_engine.config import RuntimeSettings, load_secret
 
 if TYPE_CHECKING:
     from pathlib import Path

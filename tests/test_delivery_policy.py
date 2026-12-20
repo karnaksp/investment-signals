@@ -1,15 +1,18 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from tinvest_signal_engine.config import RuntimeSettings
-from tinvest_signal_engine.delivery_policy import DeliveryPolicy, DeliveryNotionalThresholds
-from tinvest_signal_engine.adapters.signal_turnover import normalize_signal_turnover
 from tinvest_signal_engine.adapters.delivery_senders import ConfiguredDeliverySender
+from tinvest_signal_engine.adapters.signal_turnover import normalize_signal_turnover
 from tinvest_signal_engine.application.delivery import DeliveryFailure
+from tinvest_signal_engine.config import RuntimeSettings
+from tinvest_signal_engine.delivery_policy import (
+    DeliveryNotionalThresholds,
+    DeliveryPolicy,
+)
 from tinvest_signal_engine.domain.reliable_processing import DeliveryTask
 from tinvest_signal_engine.models import TriggerSignal
 

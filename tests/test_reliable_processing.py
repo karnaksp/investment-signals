@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from dataclasses import replace
-from datetime import datetime, UTC
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import ClassVar
 
@@ -18,14 +17,14 @@ from tinvest_signal_engine.application.reliable_processing import (
     ReliableEventProcessor,
     StoredEvent,
 )
+from tinvest_signal_engine.domain.delivery_recovery import (
+    DeliveryFreshnessDecision,
+)
+from tinvest_signal_engine.domain.detector_observations import DetectorObservation
 from tinvest_signal_engine.domain.reliable_processing import (
     DeliveryTask,
     PreparedSignal,
     SignalRecord,
-)
-from tinvest_signal_engine.domain.detector_observations import DetectorObservation
-from tinvest_signal_engine.domain.delivery_recovery import (
-    DeliveryFreshnessDecision,
 )
 
 

@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from dagster import build_op_context
 import pytest
+from dagster import build_op_context
 
 from tinvest_signal_engine import futures_orchestration_defs as fod
 from tinvest_signal_engine.adapters.visual_cards import render_system_health_png
 from tinvest_signal_engine.domain.price_alerts import apply_alert_command
-from tinvest_signal_engine.domain.trader_profile import TraderProfile, apply_watch_command
+from tinvest_signal_engine.domain.trader_profile import (
+    TraderProfile,
+    apply_watch_command,
+)
 
 
 def test_render_system_health_png_three_kpis_warm_and_cold() -> None:

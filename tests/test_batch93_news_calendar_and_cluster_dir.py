@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, UTC
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import patch
 
 from tinvest_signal_engine.adapters.moex_calendar import (
@@ -15,7 +15,6 @@ from tinvest_signal_engine.domain.news_intelligence import (
 )
 from tinvest_signal_engine.domain.signal_clustering import SignalClusterTracker
 from tinvest_signal_engine.domain.signal_llm import LlmSignalContext
-
 
 # ---------------------------------------------------------------------------
 # Stage 379: news_intelligence prefix collisions, aliases, zero-safe fallback

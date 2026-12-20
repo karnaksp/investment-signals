@@ -33,7 +33,6 @@ from tinvest_signal_engine.domain.scientific_hypothesis_combinations import (
     compose_preregistered_combination,
 )
 
-
 MOSCOW = ZoneInfo("Europe/Moscow")
 
 

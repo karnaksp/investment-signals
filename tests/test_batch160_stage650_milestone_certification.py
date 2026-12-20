@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import ast
 import inspect
-from pathlib import Path
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
@@ -15,13 +15,7 @@ from tinvest_signal_engine.domain.market_games import MOEX_QUIZ_BANK
 
 if TYPE_CHECKING:
     import pytest
-from tinvest_signal_engine.domain.telegram_commands import (
-    BOT_MENU_COMMANDS,
-    format_glossary_command_html,
-    format_help_command_html,
-)
 import tinvest_signal_engine.services.visual_card_service as vcs
-
 from tests.test_batch155_empty_pill_contrast_notes_and_ruff537 import _NEW_16_RULES
 from tests.test_batch156_zero_state_board_cards_and_ruff577 import _NEW_40_RULES
 from tests.test_batch157_empty_kpi_copy_and_ruff650_milestone import _NEW_73_RULES
@@ -30,6 +24,11 @@ from tests.test_batch158_newshub_v8_and_ruff656 import (
     _NEW_6_SRC_RULES,
 )
 from tests.test_batch159_snap_industry_and_ruff658 import _NEW_2_RULES
+from tinvest_signal_engine.domain.telegram_commands import (
+    BOT_MENU_COMMANDS,
+    format_glossary_command_html,
+    format_help_command_html,
+)
 
 _STAGE600_TO_650_SRC_RULES = f"{_NEW_16_RULES},{_NEW_40_RULES},{_NEW_73_RULES},{_NEW_6_SRC_RULES},{_NEW_2_RULES}"
 _STAGE600_TO_650_TESTS_RULES = f"{_NEW_16_RULES},{_NEW_40_RULES},{_NEW_73_RULES},{_NEW_4_TESTS_RULES},{_NEW_2_RULES}"

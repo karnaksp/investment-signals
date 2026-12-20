@@ -19,7 +19,7 @@ import sys
 import time
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import httpx
 
@@ -27,7 +27,10 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from research_cache_tinvest_candles import fetch_day_candles, resolve_instruments  # noqa: E402
+from research_cache_tinvest_candles import (  # noqa: E402
+    fetch_day_candles,
+    resolve_instruments,
+)
 from research_collect_tinvest_orderbook_snapshots import (  # noqa: E402
     _headers,
     _write_partitions,

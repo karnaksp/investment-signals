@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from tinvest_signal_engine.adapters.hypothesis_replay_evidence import (
     LocalReplayEvidenceReader,

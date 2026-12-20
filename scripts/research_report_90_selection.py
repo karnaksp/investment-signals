@@ -8,10 +8,9 @@ import csv
 import json
 import math
 from collections import Counter
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
-from collections.abc import Mapping, Sequence
-
 
 MIN_ROWS = 300
 MIN_SESSIONS = 30

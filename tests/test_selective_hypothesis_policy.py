@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import replace
-from datetime import date, datetime, time, timedelta, UTC
 import importlib.util
+from dataclasses import replace
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
 import pytest

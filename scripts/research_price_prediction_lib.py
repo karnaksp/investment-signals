@@ -18,18 +18,18 @@ import re
 import statistics
 from bisect import bisect_left
 from collections import Counter, defaultdict, deque
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
-from datetime import date, datetime, time as datetime_time, timedelta, UTC
+from datetime import UTC, date, datetime, timedelta
+from datetime import time as datetime_time
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
-from collections.abc import Callable, Iterable, Mapping, Sequence
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.domain.trading_phases import (
     MOEX_EQUITY_PHASE_SCHEDULE_V1,
 )
-
 
 MOSCOW = ZoneInfo("Europe/Moscow")
 REGULAR_SESSION_START = datetime_time(10, 5)

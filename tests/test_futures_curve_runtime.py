@@ -2,23 +2,25 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import yaml
 
 from tinvest_signal_engine.adapters.futures_curve_runtime import (
-    FuturesCurveRuntimeAdapter, load_curve_configuration,
+    FuturesCurveRuntimeAdapter,
+    load_curve_configuration,
 )
 from tinvest_signal_engine.adapters.legacy_detection import LegacyDetectionAdapter
-from tinvest_signal_engine.adapters.postgres_reliability import PostgresReliableProcessingStore
+from tinvest_signal_engine.adapters.postgres_reliability import (
+    PostgresReliableProcessingStore,
+)
 from tinvest_signal_engine.application.reliable_processing import BrokerEvent
 from tinvest_signal_engine.config import RuntimeSettings
 from tinvest_signal_engine.delivery_policy import DeliveryPolicy
 from tinvest_signal_engine.domain.futures_curve import CurveSignal, FuturesCurveDetector
 from tinvest_signal_engine.models import NormalizedEvent, TriggerSignal
 from tinvest_signal_engine.signal_enrichment import enrich_signal_for_delivery
-
 
 NOW = datetime(2026, 10, 29, 12, tzinfo=UTC)
 TYPES = ("calendar_spread_dislocation", "roll_migration_anomaly", "futures_curve_kink",

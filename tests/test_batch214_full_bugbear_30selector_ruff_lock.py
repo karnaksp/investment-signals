@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 import pytest
 
-from tinvest_signal_engine.application.db_hygiene import DbHygienePolicy, DbHygieneUseCase
+from tinvest_signal_engine.application.db_hygiene import (
+    DbHygienePolicy,
+    DbHygieneUseCase,
+)
 from tinvest_signal_engine.application.hypothesis_evidence import (
     AssessEvidencePortfolio,
     EvidenceGatePolicy,

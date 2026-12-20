@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
-from pathlib import Path
 import re
+from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 from PIL import Image, ImageDraw
@@ -17,7 +17,10 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_portfolio_stress_png,
     render_sector_bars_png,
 )
-from tinvest_signal_engine.domain.chart_models import SectorBarItem, SectorPerformanceData
+from tinvest_signal_engine.domain.chart_models import (
+    SectorBarItem,
+    SectorPerformanceData,
+)
 from tinvest_signal_engine.domain.trader_profile import ManualPosition, TraderProfile
 from tinvest_signal_engine.services import trader_copilot_service as tcs
 

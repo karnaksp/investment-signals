@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import ast
 import inspect
-from io import BytesIO
-from pathlib import Path
 import shutil
 import subprocess
 import sys
+from io import BytesIO
+from pathlib import Path
 
-from PIL import Image
 import pytest
+from PIL import Image
 
+import tinvest_signal_engine.services.visual_card_service as vcs
 from tinvest_signal_engine.adapters import (
     asset_position_cards,
     channel_performance_card,
@@ -31,7 +32,6 @@ from tinvest_signal_engine.domain.telegram_commands import (
     format_glossary_command_html,
     format_help_command_html,
 )
-import tinvest_signal_engine.services.visual_card_service as vcs
 
 
 def _has_top_level_pil_import(path: Path) -> bool:

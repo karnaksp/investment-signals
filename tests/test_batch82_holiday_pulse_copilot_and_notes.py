@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, UTC
 import json
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -15,11 +15,11 @@ from tinvest_signal_engine.domain.trader_notes import (
     apply_note_command,
     format_notes_list_html,
 )
+from tinvest_signal_engine.services import trader_copilot_service as tcs
 from tinvest_signal_engine.services.market_pulse import (
     ClickHouseMoexStatsAdapter,
     _last_moex_trading_day,
 )
-from tinvest_signal_engine.services import trader_copilot_service as tcs
 
 
 @pytest.mark.parametrize(

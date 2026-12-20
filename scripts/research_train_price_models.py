@@ -10,12 +10,67 @@ import math
 import statistics
 import sys
 from pathlib import Path
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+from research_confidence_band_audit import (  # noqa: E402
+    build_confidence_band_audit,
+)
+from research_confidence_band_audit import (  # noqa: E402
+    write_csv as write_confidence_band_audit_csv,
+)
+from research_confidence_band_audit import (  # noqa: E402
+    write_report as write_confidence_band_audit_report,
+)
+from research_export_safe_triage_decisions import (  # noqa: E402
+    export_safe_triage_rows,
+    summarize_safe_triage_rows,
+    write_safe_triage_csv,
+    write_safe_triage_report,
+)
+from research_mine_directional_states import (  # noqa: E402
+    mine_directional_state_candidates,
+)
+from research_mine_directional_states import (  # noqa: E402
+    write_csv as write_directional_state_csv,
+)
+from research_mine_directional_states import (  # noqa: E402
+    write_report as write_directional_state_report,
+)
+from research_mine_false_positive_guards import (  # noqa: E402
+    mine_false_positive_guards,
+)
+from research_mine_false_positive_guards import (  # noqa: E402
+    summarize_guards as summarize_false_positive_guards,
+)
+from research_mine_false_positive_guards import (  # noqa: E402
+    write_csv as write_false_positive_guard_csv,
+)
+from research_mine_false_positive_guards import (  # noqa: E402
+    write_report as write_false_positive_guard_report,
+)
+from research_mine_honest_market_states import (  # noqa: E402
+    mine_states as mine_honest_market_states,
+)
+from research_mine_honest_market_states import (  # noqa: E402
+    write_report as write_honest_market_state_report,
+)
+from research_mine_selective_rules import (  # noqa: E402
+    mine_precision_scout_rules,
+    mine_selective_rules,
+    summarize_precision_scout_rows,
+    write_precision_scout_csv,
+    write_precision_scout_report,
+)
+from research_mine_selective_rules import (  # noqa: E402
+    write_csv as write_selective_rules_csv,
+)
+from research_mine_selective_rules import (  # noqa: E402
+    write_report as write_selective_rules_report,
+)
 from research_price_prediction_lib import (  # noqa: E402
     MATERIALITY_BPS,
     ROUND_TRIP_COST_BPS,
@@ -30,41 +85,6 @@ from research_price_prediction_lib import (  # noqa: E402
     wilson_lower_bound,
     write_csv_records,
     write_json,
-)
-from research_export_safe_triage_decisions import (  # noqa: E402
-    export_safe_triage_rows,
-    summarize_safe_triage_rows,
-    write_safe_triage_csv,
-    write_safe_triage_report,
-)
-from research_confidence_band_audit import (  # noqa: E402
-    build_confidence_band_audit,
-    write_csv as write_confidence_band_audit_csv,
-    write_report as write_confidence_band_audit_report,
-)
-from research_mine_selective_rules import (  # noqa: E402
-    mine_precision_scout_rules,
-    mine_selective_rules,
-    summarize_precision_scout_rows,
-    write_precision_scout_csv,
-    write_precision_scout_report,
-    write_csv as write_selective_rules_csv,
-    write_report as write_selective_rules_report,
-)
-from research_mine_false_positive_guards import (  # noqa: E402
-    mine_false_positive_guards,
-    summarize_guards as summarize_false_positive_guards,
-    write_csv as write_false_positive_guard_csv,
-    write_report as write_false_positive_guard_report,
-)
-from research_mine_directional_states import (  # noqa: E402
-    mine_directional_state_candidates,
-    write_csv as write_directional_state_csv,
-    write_report as write_directional_state_report,
-)
-from research_mine_honest_market_states import (  # noqa: E402
-    mine_states as mine_honest_market_states,
-    write_report as write_honest_market_state_report,
 )
 from research_report_90_selection import write_selection_report  # noqa: E402
 
@@ -214,8 +234,10 @@ def _fit_lightgbm_probabilities(
     if len(set(train_y)) < 2 or not valid_x:
         return "insufficient_classes_or_rows", []
     try:
-        from sklearn.feature_extraction import DictVectorizer  # type: ignore[import-not-found]
         from lightgbm import LGBMClassifier  # type: ignore[import-not-found]
+        from sklearn.feature_extraction import (
+            DictVectorizer,  # type: ignore[import-not-found]
+        )
     except ImportError:
         return "not_available_install_research_extra", []
     vectorizer = DictVectorizer(sparse=True)
@@ -1587,8 +1609,12 @@ def run_logistic_regression(
     if len(set(train_y)) < 2 or not valid_x:
         return {"model": "logistic_regression", "status": "insufficient_classes_or_rows"}, []
     try:
-        from sklearn.feature_extraction import DictVectorizer  # type: ignore[import-not-found]
-        from sklearn.linear_model import LogisticRegression  # type: ignore[import-not-found]
+        from sklearn.feature_extraction import (
+            DictVectorizer,  # type: ignore[import-not-found]
+        )
+        from sklearn.linear_model import (
+            LogisticRegression,  # type: ignore[import-not-found]
+        )
     except ImportError:
         return {"model": "logistic_regression", "status": "not_available_install_research_extra"}, []
     vectorizer = DictVectorizer(sparse=True)
@@ -1625,8 +1651,10 @@ def run_lightgbm_classifier(
     if len(set(train_y)) < 2 or not valid_x:
         return {"model": "lightgbm_classifier", "status": "insufficient_classes_or_rows"}, []
     try:
-        from sklearn.feature_extraction import DictVectorizer  # type: ignore[import-not-found]
         from lightgbm import LGBMClassifier  # type: ignore[import-not-found]
+        from sklearn.feature_extraction import (
+            DictVectorizer,  # type: ignore[import-not-found]
+        )
     except ImportError:
         return {"model": "lightgbm_classifier", "status": "not_available_install_research_extra"}, []
     vectorizer = DictVectorizer(sparse=True)
@@ -1671,8 +1699,10 @@ def run_lightgbm_regressor(
     if len(train_y) < 50 or not valid_x:
         return {"model": "lightgbm_regressor", "status": "insufficient_rows"}, []
     try:
-        from sklearn.feature_extraction import DictVectorizer  # type: ignore[import-not-found]
         from lightgbm import LGBMRegressor  # type: ignore[import-not-found]
+        from sklearn.feature_extraction import (
+            DictVectorizer,  # type: ignore[import-not-found]
+        )
     except ImportError:
         return {"model": "lightgbm_regressor", "status": "not_available_install_research_extra"}, []
     vectorizer = DictVectorizer(sparse=True)

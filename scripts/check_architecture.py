@@ -7,7 +7,6 @@ import ast
 import sys
 from pathlib import Path
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SOURCE_ROOT = PROJECT_ROOT / "src"
 PACKAGE = "tinvest_signal_engine"

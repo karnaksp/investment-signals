@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -22,7 +22,10 @@ from tinvest_signal_engine.domain.margin_calculator import compute_margin_carry
 from tinvest_signal_engine.domain.moex_fee_calculator import compute_moex_fee_breakdown
 from tinvest_signal_engine.domain.risk_calculator import compute_position_size
 from tinvest_signal_engine.domain.weekly_scorecard import WeeklyScorecardData
-from tinvest_signal_engine.services import evening_recap_worker, premarket_briefing_worker
+from tinvest_signal_engine.services import (
+    evening_recap_worker,
+    premarket_briefing_worker,
+)
 
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 

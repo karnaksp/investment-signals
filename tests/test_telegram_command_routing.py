@@ -1,7 +1,8 @@
 import pytest
 
 from tinvest_signal_engine.adapters.telegram_command_routing import (
-    accepts_command_topic, command_text_for_bot,
+    accepts_command_topic,
+    command_text_for_bot,
 )
 
 

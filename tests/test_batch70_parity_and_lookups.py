@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 
 from tinvest_signal_engine.adapters.visual_cards import render_watchlist_board_png
 from tinvest_signal_engine.domain.chart_models import (

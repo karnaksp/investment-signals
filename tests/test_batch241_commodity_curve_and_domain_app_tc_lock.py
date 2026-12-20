@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import subprocess
 from datetime import date
 from pathlib import Path
-import subprocess
 
 from tinvest_signal_engine.adapters.visual_cards import render_futures_curve_png
 from tinvest_signal_engine.domain.futures_curve_view import (

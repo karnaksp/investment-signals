@@ -14,7 +14,9 @@ from tinvest_signal_engine.domain.chart_models import IntradayChartSeries, Intra
 from tinvest_signal_engine.domain.market_regime import is_moex_holiday
 from tinvest_signal_engine.services.evening_recap_worker import run_evening_recap
 from tinvest_signal_engine.services.intraday_pulse_check import run_intraday_check
-from tinvest_signal_engine.services.premarket_briefing_worker import run_premarket_briefing
+from tinvest_signal_engine.services.premarket_briefing_worker import (
+    run_premarket_briefing,
+)
 
 _MSK = timezone(timedelta(hours=3))
 

@@ -7,10 +7,9 @@ import argparse
 import json
 import subprocess
 import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
-from collections.abc import Mapping, Sequence
-
 
 DEFAULT_BASELINE_RUN_DIR = Path("var/research/runs/fe7da78bab3fd474")
 DEFAULT_BASELINE_DATASET = Path("var/research/datasets/signal_price_prediction.parquet")

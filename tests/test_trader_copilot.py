@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 
-from tinvest_signal_engine.adapters.internet_news_search import GoogleNewsRssSearchAdapter
+from tinvest_signal_engine.adapters.internet_news_search import (
+    GoogleNewsRssSearchAdapter,
+)
 from tinvest_signal_engine.application.trader_copilot import (
     InternetNewsSearchPort,
     MarketDataProviderPort,
@@ -18,7 +21,6 @@ from tinvest_signal_engine.domain.trader_copilot import (
     TraderDeskQuery,
     format_trader_response_html,
 )
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -227,8 +229,8 @@ def test_rss_spam_filtering():
 
 def test_dialogue_chain_tracking():
     from tinvest_signal_engine.services.trader_copilot_service import (
-        _record_message,
         _build_dialogue_chain,
+        _record_message,
     )
 
     chat_id = 9999

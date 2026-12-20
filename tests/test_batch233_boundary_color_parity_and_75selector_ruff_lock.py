@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import re
 import subprocess
+from pathlib import Path
 
 from tinvest_signal_engine.adapters.visual_cards import _fmt_pct_1, _tile_color
 

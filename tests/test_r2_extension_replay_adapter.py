@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
 import json
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
@@ -24,7 +24,6 @@ from tinvest_signal_engine.services.hypothesis_replay_api import (
     ReplayEvidenceResponse,
     StartReplayRequest,
 )
-
 
 MOSCOW = ZoneInfo("Europe/Moscow")
 DATASET = "sha256:" + "d" * 64

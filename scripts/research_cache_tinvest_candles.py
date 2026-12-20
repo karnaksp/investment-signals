@@ -13,11 +13,12 @@ import json
 import ssl
 import sys
 import time
+from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import date, datetime, time as datetime_time, timedelta
+from datetime import date, datetime, timedelta
+from datetime import time as datetime_time
 from pathlib import Path
 from typing import Any
-from collections.abc import Mapping, Sequence
 
 import httpx
 
@@ -45,7 +46,6 @@ from research_price_prediction_lib import (  # noqa: E402
     write_json,
     write_table,
 )
-
 
 API_ROOT = "https://invest-public-api.tbank.ru/rest/"
 API_SERVICE = "tinkoff.public.invest.api.contract.v1"

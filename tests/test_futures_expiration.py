@@ -104,9 +104,18 @@ def test_stage267_resolve_front_month_instrument() -> None:
 
 
 def test_stage283_284_lookup_moex_record_unified_across_domains() -> None:
-    from tinvest_signal_engine.domain.paper_trading import PaperAccount, open_paper_position
-    from tinvest_signal_engine.domain.price_alerts import PriceAlert, evaluate_alert_trigger
-    from tinvest_signal_engine.domain.trader_profile import TraderProfile, format_watchlist_live_html
+    from tinvest_signal_engine.domain.paper_trading import (
+        PaperAccount,
+        open_paper_position,
+    )
+    from tinvest_signal_engine.domain.price_alerts import (
+        PriceAlert,
+        evaluate_alert_trigger,
+    )
+    from tinvest_signal_engine.domain.trader_profile import (
+        TraderProfile,
+        format_watchlist_live_html,
+    )
 
     d_dec = date(2026, 12, 19)
     prices = {

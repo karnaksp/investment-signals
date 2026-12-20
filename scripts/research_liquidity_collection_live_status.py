@@ -6,13 +6,11 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-from collections.abc import Mapping, Sequence
-
 from zoneinfo import ZoneInfo
-
 
 MOSCOW = ZoneInfo("Europe/Moscow")
 RUNNING_MARKERS = (

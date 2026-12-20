@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from typing import ClassVar
 
 from tinvest_signal_engine.domain.indicators.global_parity import (
@@ -95,7 +95,9 @@ def test_moex_relative_value_detectors() -> None:
     assert sig is not None
     assert sig.signal_type == "dual_class_spread_dislocation_long_pref"
 
-    from tinvest_signal_engine.domain.indicators.moex_relative_value import DUAL_CLASS_PAIRS
+    from tinvest_signal_engine.domain.indicators.moex_relative_value import (
+        DUAL_CLASS_PAIRS,
+    )
     assert ("MTLR", "MTLRP") in DUAL_CLASS_PAIRS
     # Stage 220 calibrated threshold (z ~= 2.2 triggers cleanly)
     hist_std = [1.0 + (0.01 if i % 2 == 0 else -0.01) for i in range(40)]
@@ -284,7 +286,9 @@ def test_stage180_sector_leader_and_cross_asset_catchup() -> None:
     )
     assert ca_short is not None and ca_short.signal_type == "cross_asset_catchup_short"
 
-    from tinvest_signal_engine.domain.indicators.moex_relative_value import CROSS_ASSET_CATCHUP_PAIRS
+    from tinvest_signal_engine.domain.indicators.moex_relative_value import (
+        CROSS_ASSET_CATCHUP_PAIRS,
+    )
 
     assert len(CROSS_ASSET_CATCHUP_PAIRS) >= 18
     assert ("BMF7_SPBFUT", "LKOH_TQBR") in CROSS_ASSET_CATCHUP_PAIRS
@@ -341,6 +345,7 @@ def test_stage187_gold_miner_and_energy_fx_exporter_catchup() -> None:
 
 def test_refresh_moex_caches_proactively_renews_levels_before_ttl_expiry(monkeypatch) -> None:
     import json
+
     from tinvest_signal_engine.services import shadow_evaluator as se
 
     class _FakeRedis:
@@ -401,6 +406,7 @@ def test_refresh_moex_caches_proactively_renews_levels_before_ttl_expiry(monkeyp
 
 def test_stage247_evaluate_live_shadow_session_gate_and_cooldown() -> None:
     import json
+
     from tinvest_signal_engine.adapters.redis_market_regime import KEY_GLOBAL_QUOTES
     from tinvest_signal_engine.domain.market_regime import GlobalQuote
     from tinvest_signal_engine.services import shadow_evaluator as se

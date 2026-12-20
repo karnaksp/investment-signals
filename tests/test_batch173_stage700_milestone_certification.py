@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import ast
 import inspect
-from pathlib import Path
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
+import tinvest_signal_engine.services.visual_card_service as vcs
+from tests.test_batch171_newshub_v9_and_ruff720_milestone import _NEW_62_RULES
+from tests.test_batch172_pulse_clamp_nkhp_and_ruff723 import _NEW_3_RULES
 from tinvest_signal_engine.adapters.visual_cards import render_kelly_card_png
 from tinvest_signal_engine.domain.chart_models import resolve_ticker_industry_ru
 from tinvest_signal_engine.domain.kelly_calculator import compute_kelly
@@ -22,10 +25,6 @@ from tinvest_signal_engine.domain.telegram_commands import (
     format_glossary_command_html,
     format_help_command_html,
 )
-import tinvest_signal_engine.services.visual_card_service as vcs
-
-from tests.test_batch171_newshub_v9_and_ruff720_milestone import _NEW_62_RULES
-from tests.test_batch172_pulse_clamp_nkhp_and_ruff723 import _NEW_3_RULES
 
 _STAGE650_TO_700_RULES = f"{_NEW_62_RULES},{_NEW_3_RULES}"
 

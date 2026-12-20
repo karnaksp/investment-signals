@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 
-from PIL import Image
 import pytest
+from PIL import Image
 
 from tinvest_signal_engine.adapters.channel_performance_card import (
     render_channel_performance_caption,
@@ -24,7 +24,6 @@ from tinvest_signal_engine.domain.channel_performance import (
     compute_best_horizon_return_pct,
     resolve_signal_direction,
 )
-
 
 NOW = datetime(2026, 12, 12, 9, 0, tzinfo=UTC)
 
@@ -165,6 +164,7 @@ def test_generate_report_falls_back_to_30d_and_renders_png_without_horizons() ->
 
 def test_stage211_domain_observation_aggregators() -> None:
     from datetime import date, datetime
+
     from tinvest_signal_engine.domain.channel_performance import (
         SignalOutcomeObservation,
         aggregate_observations_by_hour,

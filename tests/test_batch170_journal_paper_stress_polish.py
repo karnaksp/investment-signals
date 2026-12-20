@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
 import inspect
+from datetime import UTC, datetime
 from io import BytesIO
 from types import SimpleNamespace
 

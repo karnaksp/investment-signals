@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import ast
-from enum import StrEnum
 import inspect
-from pathlib import Path
 import shutil
 import subprocess
 import sys
+from enum import StrEnum
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest

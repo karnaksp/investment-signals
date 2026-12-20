@@ -22,7 +22,6 @@ from tinvest_signal_engine.domain.prospective_scientific_models import (
     volatility_jump_contrast_v2_feature,
 )
 
-
 MOSCOW = ZoneInfo("Europe/Moscow")
 DATASET = "sha256:" + "d" * 64
 

@@ -1,15 +1,15 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime, timedelta, UTC
 import json
-from pathlib import Path
 import socket
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from grpc import StatusCode
-from tinkoff.invest.exceptions import RequestError
 
+from tinkoff.invest.exceptions import RequestError
 from tinvest_signal_engine.adapters import ingestor_health_file
 from tinvest_signal_engine.adapters.ingestor_health_file import (
     AtomicJsonIngestorHealthStore,
@@ -24,13 +24,12 @@ from tinvest_signal_engine.domain.ingestor_health import (
     INGESTOR_HEALTH_SCHEMA_VERSION,
     INGESTOR_RECONNECTING,
     INGESTOR_SCHEDULED_SLEEP,
-    INGESTOR_STREAMING,
     INGESTOR_STREAM_STALE,
+    INGESTOR_STREAMING,
     IngestorHealthSnapshot,
     IngestorStreamState,
 )
 from tinvest_signal_engine.services.ingestor import _health_reason_code
-
 
 STARTED_AT = datetime(2026, 7, 24, 7, 0, tzinfo=UTC)
 

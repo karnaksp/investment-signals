@@ -2,19 +2,19 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 
+from tinvest_signal_engine.adapters.news_provider import (
+    PayloadNewsProvider,
+    RssNewsProvider,
+)
 from tinvest_signal_engine.application.signal_llm import (
     LlmAnalyzerPort,
     NewsProviderPort,
     SignalLlmEnrichmentUseCase,
-)
-from tinvest_signal_engine.adapters.news_provider import (
-    PayloadNewsProvider,
-    RssNewsProvider,
 )
 from tinvest_signal_engine.domain.signal_llm import (
     LlmAnalysisResult,

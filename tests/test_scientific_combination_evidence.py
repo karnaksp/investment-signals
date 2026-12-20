@@ -1,24 +1,24 @@
 from __future__ import annotations
 
+import gzip
+import json
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 from hashlib import sha256
-import gzip
-import json
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from tinvest_signal_engine.adapters.derived_combination_evidence_file import (
+    FileDerivedScientificCombinationEvidenceReader,
+)
 from tinvest_signal_engine.adapters.file_scientific_combination_evidence import (
     FileScientificCombinationEvidenceArtifacts,
 )
 from tinvest_signal_engine.adapters.file_scientific_combination_pipeline import (
     FileProspectiveScientificPartitionStage,
     FileScientificCombinationStreamingArtifacts,
-)
-from tinvest_signal_engine.adapters.derived_combination_evidence_file import (
-    FileDerivedScientificCombinationEvidenceReader,
 )
 from tinvest_signal_engine.application.derived_combination_evidence import (
     BuildDerivedScientificCombinationEvidence,
@@ -50,7 +50,6 @@ from tinvest_signal_engine.domain.scientific_hypothesis_combinations import (
     CombinationReason,
     ScientificCombinationId,
 )
-
 
 MOSCOW = ZoneInfo("Europe/Moscow")
 

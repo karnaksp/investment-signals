@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from dataclasses import replace
-from datetime import datetime, timedelta, UTC
 import json
-from pathlib import Path
 import subprocess
 import sys
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -27,7 +27,6 @@ from tinvest_signal_engine.domain.scientific_hypotheses import (
     ScientificHypothesis,
     ScientificSource,
 )
-
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "config" / "scientific_hypotheses" / "registry-v1.yaml"

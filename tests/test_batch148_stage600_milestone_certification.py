@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import ast
 import inspect
-from io import BytesIO
-from pathlib import Path
 import shutil
 import subprocess
 import sys
+from io import BytesIO
+from pathlib import Path
 
-from PIL import Image
 import pytest
+from PIL import Image
 
+import tinvest_signal_engine.services.visual_card_service as vcs
+from tests.test_batch135_stage550_milestone_certification import _RUFF_365_RULES
+from tests.test_batch137_ru_kpi_labels_and_tests_ruff360 import _RUFF_360_TESTS_RULES
 from tinvest_signal_engine.adapters.visual_cards import (
     _GREEN_BG,
     _GREEN_DARK,
@@ -27,10 +30,6 @@ from tinvest_signal_engine.domain.telegram_commands import (
     format_glossary_command_html,
     format_help_command_html,
 )
-import tinvest_signal_engine.services.visual_card_service as vcs
-
-from tests.test_batch135_stage550_milestone_certification import _RUFF_365_RULES
-from tests.test_batch137_ru_kpi_labels_and_tests_ruff360 import _RUFF_360_TESTS_RULES
 
 _SRC_RUFF_376_RULES = (
     f"{_RUFF_365_RULES},RUF059,RET507,C420,Q003,RUF046,PTH101,PTH113,PTH123,Q000,Q004,PT018"

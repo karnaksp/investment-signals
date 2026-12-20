@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import ast
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-from tinvest_signal_engine.domain.news_intelligence import NewsCluster, NewsEventCategory
+from tinvest_signal_engine.domain.news_intelligence import (
+    NewsCluster,
+    NewsEventCategory,
+)
 from tinvest_signal_engine.services import api as api_module
 from tinvest_signal_engine.services import visual_card_service as vcs
 

@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 
+from tinvest_signal_engine.adapters.clickhouse_r2_live_shadow import (
+    ClickHouseR2LiveShadowStore,
+    ClickHouseR2OpeningGapSource,
+)
 from tinvest_signal_engine.application.r2_live_shadow import (
     ProcessR2OpeningGapLiveShadow,
-)
-from tinvest_signal_engine.adapters.clickhouse_r2_live_shadow import (
-    ClickHouseR2OpeningGapSource,
-    ClickHouseR2LiveShadowStore,
 )
 from tinvest_signal_engine.domain.prospective_portfolio_extensions import (
     R2Decision,
@@ -25,7 +25,6 @@ from tinvest_signal_engine.domain.r2_live_shadow import R2LiveShadowInput
 from tinvest_signal_engine.services.prospective_live_shadow_worker import (
     R2OpeningGapSchedule,
 )
-
 
 
 def test_h10_source_bounds_history_with_policy_trading_days() -> None:

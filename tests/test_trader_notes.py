@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 
 from tinvest_signal_engine.domain.telegram_callbacks import (
     build_notes_list_keyboard,

@@ -10,8 +10,12 @@ from tinvest_signal_engine.domain.chart_models import (
     build_sector_heatmap,
     build_sector_performance,
 )
-from tinvest_signal_engine.domain.futures_expiration import filter_front_month_forts_prices
-from tinvest_signal_engine.services.evening_recap_worker import build_evening_recap_payload
+from tinvest_signal_engine.domain.futures_expiration import (
+    filter_front_month_forts_prices,
+)
+from tinvest_signal_engine.services.evening_recap_worker import (
+    build_evening_recap_payload,
+)
 
 
 def _multi_month_prices() -> dict[str, dict[str, float]]:

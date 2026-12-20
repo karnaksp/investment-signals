@@ -11,7 +11,9 @@ from tinvest_signal_engine.adapters.visual_cards import (
     _draw_shadow_card,
     _to_png_bytes,
 )
-from tinvest_signal_engine.services.visual_card_service import _fetch_intraday_series_batch
+from tinvest_signal_engine.services.visual_card_service import (
+    _fetch_intraday_series_batch,
+)
 
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 

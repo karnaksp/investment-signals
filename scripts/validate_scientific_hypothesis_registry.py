@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 from tinvest_signal_engine.adapters.scientific_hypothesis_registry import (
     ScientificRegistryFormatError,
@@ -15,7 +15,6 @@ from tinvest_signal_engine.adapters.scientific_hypothesis_registry import (
 from tinvest_signal_engine.application.scientific_hypotheses import (
     AssessScientificHypothesisAdmission,
 )
-
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_REGISTRY = ROOT / "config" / "scientific_hypotheses" / "registry-v1.yaml"

@@ -8,7 +8,10 @@ import subprocess
 import pytest
 
 from tinvest_signal_engine.domain.dividend_calculator import _fmt_rub as _div_fmt_rub
-from tinvest_signal_engine.domain.kelly_calculator import compute_kelly, format_kelly_html
+from tinvest_signal_engine.domain.kelly_calculator import (
+    compute_kelly,
+    format_kelly_html,
+)
 from tinvest_signal_engine.domain.trade_math import (
     compute_average_entry,
     compute_trade_pnl,

@@ -20,10 +20,10 @@ import json
 import subprocess
 import sys
 from collections import defaultdict
-from datetime import date, datetime, UTC
+from collections.abc import Mapping, Sequence
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
-from collections.abc import Mapping, Sequence
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
@@ -32,10 +32,16 @@ if str(SCRIPT_DIR) not in sys.path:
 from research_plan_liquidity_collection import (  # noqa: E402
     build_collection_plan,
     collection_window_preflight,
-    write_report as write_collection_plan_report,
     write_schedule_files,
 )
-from research_price_prediction_lib import DEFAULT_RESEARCH_TICKERS, read_orderbook_cache, write_json  # noqa: E402
+from research_plan_liquidity_collection import (  # noqa: E402
+    write_report as write_collection_plan_report,
+)
+from research_price_prediction_lib import (  # noqa: E402
+    DEFAULT_RESEARCH_TICKERS,
+    read_orderbook_cache,
+    write_json,
+)
 
 
 def _parse_tickers(raw: str) -> tuple[str, ...]:

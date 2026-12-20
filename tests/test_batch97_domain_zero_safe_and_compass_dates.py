@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import ast
-from datetime import datetime, UTC
 import pathlib
 import re
+from datetime import UTC, datetime
 
 from tinvest_signal_engine.adapters.visual_cards import render_market_compass_png
 from tinvest_signal_engine.domain.chart_models import format_sector_detail_html

@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import shutil
 import subprocess
+from pathlib import Path
 
 import httpx
 import pytest
 
 from tinvest_signal_engine.adapters.moex_calendar import MoexCalendarAdapter
 from tinvest_signal_engine.adapters.redis_llm_budget import RedisLlmBudgetStore
-from tinvest_signal_engine.adapters.redis_signal_lifecycle import RedisSignalLifecycleStore
+from tinvest_signal_engine.adapters.redis_signal_lifecycle import (
+    RedisSignalLifecycleStore,
+)
 
 
 def _run_ruff(rules: str) -> subprocess.CompletedProcess[str]:

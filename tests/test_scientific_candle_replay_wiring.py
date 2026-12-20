@@ -1,15 +1,11 @@
 from __future__ import annotations
 
-from datetime import date, datetime, UTC
 import json
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from tinvest_signal_engine.services.hypothesis_replay_api import (
-    DerivedReplayEvidenceResponse,
-    LocalHypothesisPortfolioRunner,
-    StartReplayRequest,
-)
+import tinvest_signal_engine.services.hypothesis_replay_api as replay_api
 from tinvest_signal_engine.application.derived_combination_evidence import (
     CombinationEvidenceArtifactSnapshot,
     CombinationHorizonArtifactSnapshot,
@@ -20,7 +16,11 @@ from tinvest_signal_engine.domain.historical_hypothesis_replay import (
 from tinvest_signal_engine.domain.scientific_hypothesis_combinations import (
     preregistered_combination_definition,
 )
-import tinvest_signal_engine.services.hypothesis_replay_api as replay_api
+from tinvest_signal_engine.services.hypothesis_replay_api import (
+    DerivedReplayEvidenceResponse,
+    LocalHypothesisPortfolioRunner,
+    StartReplayRequest,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path

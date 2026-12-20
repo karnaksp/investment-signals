@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-import json
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -11,7 +12,6 @@ from tinvest_signal_engine.adapters.file_historical_candle_import import (
     AtomicFileHistoricalCandleImportProgress,
     HistoricalCandleImportAlreadyRunning,
 )
-from tinvest_signal_engine.services.historical_candle_import import main, parse_args
 from tinvest_signal_engine.application.historical_candle_import import (
     HistoricalDestinationPartition,
     HistoricalImportConflict,
@@ -32,7 +32,7 @@ from tinvest_signal_engine.domain.scientific_candles import (
     ScientificCandle,
     scientific_candle_fingerprint,
 )
-from typing import TYPE_CHECKING
+from tinvest_signal_engine.services.historical_candle_import import main, parse_args
 
 if TYPE_CHECKING:
     from pathlib import Path

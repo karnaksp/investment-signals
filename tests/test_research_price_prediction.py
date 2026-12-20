@@ -6,11 +6,10 @@ import importlib.util
 import json
 import plistlib
 import sys
-from datetime import date, datetime, time, timedelta, UTC
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
 import pytest
-
 
 ROOT = Path(__file__).resolve().parents[1]
 LIB_SPEC = importlib.util.spec_from_file_location(

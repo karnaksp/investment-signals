@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections import Counter
 import textwrap
+from collections import Counter
 from pathlib import Path
 
 from tinvest_signal_engine.config import load_instrument_configs

@@ -3,7 +3,7 @@ from __future__ import annotations
 import http.client
 import socket
 from dataclasses import dataclass, field
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -22,7 +22,6 @@ from tinvest_signal_engine.domain.reliable_processing import (
     DeadLetterDelivery,
     manual_delivery_retry_decision,
 )
-
 
 _FIRST = ResolvedTelegramAddress(socket.AF_INET, ("1.1.1.1", 443))
 _SECOND = ResolvedTelegramAddress(socket.AF_INET, ("8.8.8.8", 443))
@@ -290,6 +289,7 @@ def test_delivery_sender_logs_timeout_without_bot_token(
 ) -> None:
     import logging
     from dataclasses import replace
+
     from tinvest_signal_engine.adapters.delivery_senders import ConfiguredDeliverySender
     from tinvest_signal_engine.application.delivery import DeliveryFailure
     from tinvest_signal_engine.config import RuntimeSettings

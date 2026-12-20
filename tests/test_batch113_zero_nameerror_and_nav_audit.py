@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import ast
-from datetime import datetime, UTC
-from pathlib import Path
 import re
 import shutil
 import subprocess
+from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 

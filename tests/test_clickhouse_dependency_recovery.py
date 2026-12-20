@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from io import BytesIO
 from threading import Event
 from urllib.error import HTTPError
@@ -26,7 +26,6 @@ from tinvest_signal_engine.application.signal_outcomes import (
     DirectionalSignalOutcomeBatchResult,
 )
 from tinvest_signal_engine.services.signal_outcome_worker import run_worker_loop
-
 
 NOW = datetime(2026, 7, 23, 7, 0, tzinfo=UTC)
 

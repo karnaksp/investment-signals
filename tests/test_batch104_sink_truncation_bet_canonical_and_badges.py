@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
 import json
 import re
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
 from tinvest_signal_engine.domain.market_games import PredictionRound
-from tinvest_signal_engine.domain.signal_llm import AssetPositionAnalysisResult, format_position_analysis_html
+from tinvest_signal_engine.domain.signal_llm import (
+    AssetPositionAnalysisResult,
+    format_position_analysis_html,
+)
 from tinvest_signal_engine.models import TriggerSignal
 from tinvest_signal_engine.services import shadow_evaluator
 from tinvest_signal_engine.sinks import TelegramAlertSink

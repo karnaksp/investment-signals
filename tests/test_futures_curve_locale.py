@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 
 import pytest
 
 from tinvest_signal_engine.models import TriggerSignal
 from tinvest_signal_engine.signal_interpretation import build_signal_interpretation
-from tinvest_signal_engine.signal_locale import build_plain_explanation_ru, build_telegram_html, signal_type_ru
-
+from tinvest_signal_engine.signal_locale import (
+    build_plain_explanation_ru,
+    build_telegram_html,
+    signal_type_ru,
+)
 
 TYPES = {
     "calendar_spread_dislocation": "Аномалия календарного спреда",

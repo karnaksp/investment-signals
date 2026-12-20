@@ -1,25 +1,41 @@
+import json
 from copy import deepcopy
 from dataclasses import replace
-from datetime import date, datetime, UTC
+from datetime import UTC, date, datetime
 from io import BytesIO
-import json
 
 import httpx
-from PIL import Image, ImageDraw
 import pytest
+from PIL import Image, ImageDraw
+from test_asset_position_cards import _Store
 
-from tinvest_signal_engine.adapters.asset_position_cards import asset_report_payload, render_asset_positions_html, render_asset_positions_png
-from tinvest_signal_engine.adapters.asset_position_publisher import PostgresAssetPositionPublisher
-from tinvest_signal_engine.adapters.delivery_recovery import QueuedDeliveryRecoveryAdapter
-from tinvest_signal_engine.adapters.moex_ruble_positions import MoexRublePositionSource, PAIRS, parse_moex_position_page, select_front_contracts
+from tinvest_signal_engine.adapters.asset_position_cards import (
+    asset_report_payload,
+    render_asset_positions_html,
+    render_asset_positions_png,
+)
+from tinvest_signal_engine.adapters.asset_position_publisher import (
+    PostgresAssetPositionPublisher,
+)
+from tinvest_signal_engine.adapters.delivery_recovery import (
+    QueuedDeliveryRecoveryAdapter,
+)
+from tinvest_signal_engine.adapters.moex_ruble_positions import (
+    PAIRS,
+    MoexRublePositionSource,
+    parse_moex_position_page,
+    select_front_contracts,
+)
 from tinvest_signal_engine.application.delivery_recovery import DeliveryRecoveryGuard
 from tinvest_signal_engine.application.ruble_positions import CollectRublePositions
 from tinvest_signal_engine.domain.asset_positions import AssetPositionReport
 from tinvest_signal_engine.domain.daily_positions import REPORT_SIGNAL_TYPE
 from tinvest_signal_engine.domain.delivery_recovery import DeliveryFreshnessPolicy
-from tinvest_signal_engine.domain.reliable_processing import DeliveryTarget, DeliveryTask, EventReplayConflict
-from test_asset_position_cards import _Store
-
+from tinvest_signal_engine.domain.reliable_processing import (
+    DeliveryTarget,
+    DeliveryTask,
+    EventReplayConflict,
+)
 
 NOW = datetime(2026, 10, 31, 12, tzinfo=UTC)
 
@@ -205,7 +221,10 @@ def test_moex_delivery_guard_accepts_only_daily_source_with_matching_primary():
 
 def test_optional_new_metadata_does_not_change_existing_commodity_event_bodies():
     from test_commodity_positions import _comparison, _context
-    from tinvest_signal_engine.application.asset_positions import build_asset_position_reports
+
+    from tinvest_signal_engine.application.asset_positions import (
+        build_asset_position_reports,
+    )
     payload = asset_report_payload(build_asset_position_reports(_comparison(), _context())[0])
     assert all("comparison_method" not in s and "reported_gross_open_positions" not in s for s in payload["sections"])
 

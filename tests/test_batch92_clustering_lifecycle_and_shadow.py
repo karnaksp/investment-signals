@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 
 from tinvest_signal_engine.adapters.visual_cards import render_shadow_lab_png
 from tinvest_signal_engine.domain.market_regime import (
@@ -32,7 +32,6 @@ from tinvest_signal_engine.domain.trade_math import (
     format_avg_entry_html,
     format_trade_pnl_html,
 )
-
 
 # ---------------------------------------------------------------------------
 # Stage 375: signal_clustering false prefix collisions & coverage

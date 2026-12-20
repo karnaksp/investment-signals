@@ -1,30 +1,40 @@
 from __future__ import annotations
 
+import json
 from copy import deepcopy
 from dataclasses import replace
-from datetime import date, datetime, timedelta, UTC
-import json
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 import pytest
 
 from tinvest_signal_engine.adapters.daily_positions_report import (
-    PostgresDailyPositionPublisher, comparison_payload,
+    PostgresDailyPositionPublisher,
+    comparison_payload,
 )
-from tinvest_signal_engine.adapters.delivery_recovery import QueuedDeliveryRecoveryAdapter
-from tinvest_signal_engine.adapters.shfe_positions import ShfePositionSource, parse_shfe_positions
+from tinvest_signal_engine.adapters.delivery_recovery import (
+    QueuedDeliveryRecoveryAdapter,
+)
+from tinvest_signal_engine.adapters.shfe_positions import (
+    ShfePositionSource,
+    parse_shfe_positions,
+)
 from tinvest_signal_engine.application.daily_positions import CollectDailyPositions
 from tinvest_signal_engine.application.delivery_recovery import DeliveryRecoveryGuard
 from tinvest_signal_engine.application.reliable_processing import StoredEvent
 from tinvest_signal_engine.config import load_secret
 from tinvest_signal_engine.domain.daily_positions import (
-    DailyPositionComparison, REPORT_SIGNAL_TYPE, daily_report_freshness,
+    REPORT_SIGNAL_TYPE,
+    DailyPositionComparison,
+    daily_report_freshness,
 )
 from tinvest_signal_engine.domain.delivery_recovery import DeliveryFreshnessPolicy
-from tinvest_signal_engine.domain.reliable_processing import DeliveryTarget, DeliveryTask
+from tinvest_signal_engine.domain.reliable_processing import (
+    DeliveryTarget,
+    DeliveryTask,
+)
 from tinvest_signal_engine.models import TriggerSignal
 from tinvest_signal_engine.signal_enrichment import enrich_signal_for_delivery
-
 
 NOW = datetime(2026, 10, 31, 12, tzinfo=UTC)
 TODAY = date(2026, 10, 30)

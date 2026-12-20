@@ -18,7 +18,6 @@ import os
 import sys
 from pathlib import Path
 
-
 DEFAULT_ROUTES = [
     ("#/triage", "triage"),
     ("#/signals", "signals"),

@@ -15,13 +15,18 @@ import statistics
 import sys
 from collections import defaultdict
 from pathlib import Path
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from research_price_prediction_lib import float_or_none, read_table, wilson_lower_bound, write_csv_records  # noqa: E402
+from research_price_prediction_lib import (  # noqa: E402
+    float_or_none,
+    read_table,
+    wilson_lower_bound,
+    write_csv_records,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

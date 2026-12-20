@@ -3,6 +3,5 @@
 
 from tinvest_signal_engine.services.futures_universe_refresh import main
 
-
 if __name__ == "__main__":
     raise SystemExit(main())

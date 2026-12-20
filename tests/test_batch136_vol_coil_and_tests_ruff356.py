@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import date
 import shutil
 import subprocess
+from datetime import date
 
 import pytest
 

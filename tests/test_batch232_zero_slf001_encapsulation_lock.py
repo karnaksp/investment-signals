@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 from tinvest_signal_engine.config import DetectorSettings
 from tinvest_signal_engine.detector_core import SignalDetector

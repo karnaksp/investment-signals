@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime, timedelta, UTC
-
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 from tinvest_signal_engine.config import RuntimeSettings
 from tinvest_signal_engine.models import NormalizedEvent
-from tinvest_signal_engine.services.ingestor import _raw_orderbook_should_skip, _should_publish
+from tinvest_signal_engine.services.ingestor import (
+    _raw_orderbook_should_skip,
+    _should_publish,
+)
 
 
 def _settings(interval_ms: int) -> RuntimeSettings:

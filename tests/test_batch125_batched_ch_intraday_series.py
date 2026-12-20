@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 
 from tinvest_signal_engine.services.market_pulse import ClickHouseMoexStatsAdapter
-from tinvest_signal_engine.services.visual_card_service import _fetch_intraday_series_batch
+from tinvest_signal_engine.services.visual_card_service import (
+    _fetch_intraday_series_batch,
+)
 
 
 def _make_adapter() -> ClickHouseMoexStatsAdapter:

@@ -8,10 +8,9 @@ import csv
 import json
 import math
 from collections import Counter
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
-from collections.abc import Mapping, Sequence
-
 
 TARGET_SUCCESS_RATE = 0.90
 TARGET_LOWER_BOUND = 0.75

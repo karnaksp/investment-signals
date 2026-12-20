@@ -8,12 +8,11 @@ import csv
 import json
 import statistics
 from collections import Counter
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
-from collections.abc import Mapping, Sequence
 
 from research_mine_selective_rules import row_atoms, wilson_lower_bound
-
 
 DEFAULT_THRESHOLDS = (0.40,)
 TARGET_SUCCESS_RATE = 0.90

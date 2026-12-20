@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from dataclasses import replace
-from datetime import date, datetime, timedelta, UTC
 import json
-from pathlib import Path
 import subprocess
 import sys
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -13,9 +13,9 @@ from tinvest_signal_engine.adapters.scientific_model_shadow import (
     seal_shadow_dataset,
 )
 from tinvest_signal_engine.adapters.scientific_portfolio_selector import (
-    ImmutableJsonScientificPortfolioReportAdapter,
     PORTFOLIO_REPORT_SCHEMA,
     PORTFOLIO_REPORT_VERSION,
+    ImmutableJsonScientificPortfolioReportAdapter,
     SealedScientificPortfolioSelectorExampleSource,
     selector_examples_from_shadow_dataset,
 )
@@ -34,8 +34,6 @@ from tinvest_signal_engine.domain.scientific_portfolio_selector import (
     PortfolioSelectorModel,
     PortfolioSelectorState,
 )
-
-
 
 
 def _scope(

@@ -5,12 +5,11 @@ import io
 import json
 import sys
 import zipfile
-from datetime import date, datetime, timedelta, UTC
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-import pytest
 import httpx
-
+import pytest
 
 SCRIPT = (
     Path(__file__).resolve().parents[1]

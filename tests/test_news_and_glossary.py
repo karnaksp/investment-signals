@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 
-from tinvest_signal_engine.domain.news_intelligence import NewsCluster, NewsEventCategory
+from tinvest_signal_engine.domain.news_intelligence import (
+    NewsCluster,
+    NewsEventCategory,
+)
 from tinvest_signal_engine.domain.telegram_commands import (
     _news_relevance_score,
     format_glossary_command_html,

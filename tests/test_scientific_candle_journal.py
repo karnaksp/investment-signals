@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from datetime import datetime, UTC
-from decimal import Decimal
 import json
+from datetime import UTC, datetime
+from decimal import Decimal
 
 from tinvest_signal_engine.adapters.clickhouse_scientific_candles import _row
 from tinvest_signal_engine.application.scientific_candles import (
@@ -10,7 +10,6 @@ from tinvest_signal_engine.application.scientific_candles import (
     ScientificCandleJournalProcessor,
     scientific_candle_from_event,
 )
-
 
 NOW = datetime(2026, 7, 17, 7, 1, tzinfo=UTC)
 

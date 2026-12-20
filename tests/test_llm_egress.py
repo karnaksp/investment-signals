@@ -1,12 +1,14 @@
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx
 import pytest
 
 from tinvest_signal_engine.adapters.gemini_analyzer import GeminiLlmAnalyzer
 from tinvest_signal_engine.adapters.gemini_trader import GeminiTraderCopilotAdapter
-from tinvest_signal_engine.adapters.internet_news_search import GoogleNewsRssSearchAdapter
+from tinvest_signal_engine.adapters.internet_news_search import (
+    GoogleNewsRssSearchAdapter,
+)
 from tinvest_signal_engine.adapters.llm_http import create_llm_http_client
 from tinvest_signal_engine.adapters.news_provider import RssNewsProvider
 

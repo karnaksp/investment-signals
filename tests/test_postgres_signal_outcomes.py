@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
@@ -17,7 +17,6 @@ from tinvest_signal_engine.domain.signal_outcomes import (
     DirectionalSignalOutcome,
     SignalOutcomeConflict,
 )
-
 
 SIGNAL_ID = "fd56ea27-aeb3-47f1-b038-182f747f5aa2"
 SOURCE_AT = datetime(2026, 7, 10, 7, 5, tzinfo=UTC)

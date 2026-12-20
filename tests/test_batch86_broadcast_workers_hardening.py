@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 from tinvest_signal_engine.domain.market_regime import (
@@ -15,7 +15,11 @@ from tinvest_signal_engine.domain.market_regime import (
 from tinvest_signal_engine.domain.signal_llm import NewsArticle
 from tinvest_signal_engine.services import (
     evening_recap_worker as erw,
+)
+from tinvest_signal_engine.services import (
     intraday_pulse_check as ipc,
+)
+from tinvest_signal_engine.services import (
     premarket_briefing_worker as pbw,
 )
 

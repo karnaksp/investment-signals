@@ -1,7 +1,9 @@
 """Параметры сервиса unary → Kafka."""
 
 from tinvest_signal_engine.data_quality import validate_normalized_event_dict
-from tinvest_signal_engine.services.market_unary_emitter import parse_market_unary_modes_csv
+from tinvest_signal_engine.services.market_unary_emitter import (
+    parse_market_unary_modes_csv,
+)
 
 
 def test_parse_market_unary_modes_csv() -> None:

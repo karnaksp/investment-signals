@@ -1,28 +1,40 @@
 """Calendar regressions and strict realtime notification boundaries."""
 
+import json
 from dataclasses import replace
 from datetime import datetime, timedelta
-import json
 from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
 import pytest
 
-from tinvest_signal_engine.adapters.delivery_recovery import QueuedDeliveryRecoveryAdapter
+from tinvest_signal_engine.adapters.delivery_recovery import (
+    QueuedDeliveryRecoveryAdapter,
+)
 from tinvest_signal_engine.adapters.delivery_senders import ConfiguredDeliverySender
 from tinvest_signal_engine.adapters.postgres_reliability import signal_record_to_dict
 from tinvest_signal_engine.adapters.session_calendar import ExchangeSessionCalendar
-from tinvest_signal_engine.adapters.session_open_message import boundary_payload, render_session_boundary_html
-from tinvest_signal_engine.adapters.session_open_publisher import PostgresSessionBoundaryPublisher
-from tinvest_signal_engine.application.delivery import DurableDeliveryWorker, DeliveryFailure
+from tinvest_signal_engine.adapters.session_open_message import (
+    boundary_payload,
+    render_session_boundary_html,
+)
+from tinvest_signal_engine.adapters.session_open_publisher import (
+    PostgresSessionBoundaryPublisher,
+)
+from tinvest_signal_engine.application.delivery import (
+    DeliveryFailure,
+    DurableDeliveryWorker,
+)
 from tinvest_signal_engine.application.session_open import AnnounceSessionBoundaries
 from tinvest_signal_engine.config import RuntimeSettings, load_secret
-from tinvest_signal_engine.domain.reliable_processing import DeliveryTarget, DeliveryTask
+from tinvest_signal_engine.domain.reliable_processing import (
+    DeliveryTarget,
+    DeliveryTask,
+)
 from tinvest_signal_engine.domain.session_open import session_boundary_freshness
 from tinvest_signal_engine.services.session_open_worker import session_delivery_target
 from tinvest_signal_engine.sinks import TelegramAlertSink
-
 
 ROOT = Path(__file__).resolve().parents[1]
 

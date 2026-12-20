@@ -11,7 +11,7 @@ import sys
 from collections import defaultdict, deque
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
@@ -167,7 +167,9 @@ def _fit_probabilities(
     train: Sequence[Mapping[str, Any]], validation: Sequence[Mapping[str, Any]]
 ) -> list[float]:
     from lightgbm import LGBMClassifier  # type: ignore[import-not-found]
-    from sklearn.feature_extraction import DictVectorizer  # type: ignore[import-not-found]
+    from sklearn.feature_extraction import (
+        DictVectorizer,  # type: ignore[import-not-found]
+    )
 
     train_x, train_y = _feature_rows(train)
     validation_x, _ = _feature_rows(validation)

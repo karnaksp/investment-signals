@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import NamedTuple
 
 from grpc import StatusCode
-from tinkoff.invest.exceptions import RequestError
 
+from tinkoff.invest.exceptions import RequestError
 from tinvest_signal_engine.instruments import request_error_retry_delay_seconds
 
 

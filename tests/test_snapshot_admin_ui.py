@@ -1,7 +1,6 @@
 import pytest
 
-from scripts.snapshot_admin_ui import DEFAULT_ROUTES
-from scripts.snapshot_admin_ui import selected_routes
+from scripts.snapshot_admin_ui import DEFAULT_ROUTES, selected_routes
 
 
 def test_default_snapshot_routes_match_signal_cockpit_sections() -> None:

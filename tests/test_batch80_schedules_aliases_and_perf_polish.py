@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, UTC
 import json
+from datetime import UTC, date, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from dagster import DefaultScheduleStatus, in_process_executor
 import pytest
+from dagster import DefaultScheduleStatus, in_process_executor
 
 from tinvest_signal_engine import futures_orchestration_defs, orchestration_defs
 from tinvest_signal_engine.adapters.channel_performance_card import (

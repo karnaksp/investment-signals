@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
 import json
+from datetime import UTC, datetime
 from typing import Any
 
 from tinvest_signal_engine.adapters.news_hub import (

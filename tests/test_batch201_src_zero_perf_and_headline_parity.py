@@ -2,18 +2,24 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
-from pathlib import Path
 import shutil
 import subprocess
+from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 
-from fastapi.testclient import TestClient
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
-from tinvest_signal_engine.adapters.moex_calendar import CBR_KEY_RATE_DATES, MoexCalendarAdapter
-from tinvest_signal_engine.domain.news_intelligence import NewsCluster, NewsEventCategory
+from tinvest_signal_engine.adapters.moex_calendar import (
+    CBR_KEY_RATE_DATES,
+    MoexCalendarAdapter,
+)
+from tinvest_signal_engine.domain.news_intelligence import (
+    NewsCluster,
+    NewsEventCategory,
+)
 from tinvest_signal_engine.services import api as api_module
 from tinvest_signal_engine.services import premarket_briefing_worker as pbw
 

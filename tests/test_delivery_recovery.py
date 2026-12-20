@@ -5,10 +5,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from tinvest_signal_engine.adapters.legacy_detection import LegacyDetectionAdapter
 from tinvest_signal_engine.adapters.delivery_recovery import (
     QueuedDeliveryRecoveryAdapter,
 )
+from tinvest_signal_engine.adapters.legacy_detection import LegacyDetectionAdapter
 from tinvest_signal_engine.application.delivery_recovery import (
     DeliveryRecoveryGuard,
 )
@@ -22,8 +22,8 @@ from tinvest_signal_engine.domain.delivery_recovery import (
     DELIVERY_EVENT_TIME_UNAVAILABLE,
     DeliveryFreshnessPolicy,
 )
-from tinvest_signal_engine.models import TriggerSignal
 from tinvest_signal_engine.domain.reliable_processing import DeliveryTask
+from tinvest_signal_engine.models import TriggerSignal
 
 
 @dataclass

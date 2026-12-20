@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, datetime, timedelta, UTC
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -29,7 +29,6 @@ from tinvest_signal_engine.domain.jump_activity_replay import (
     JumpReplayPolicy,
     RawJumpFeature,
 )
-
 
 START = date(2026, 1, 5)
 
@@ -207,7 +206,9 @@ def test_training_thresholds_do_not_change_when_holdout_is_mutated() -> None:
     baseline_features = build_raw_jump_features(baseline, policy)
     mutated_features = build_raw_jump_features(mutated, policy)
     days = sorted({item.trading_day for item in baseline_features})
-    from tinvest_signal_engine.application.hypothesis_evidence import BuildChronologicalSplit
+    from tinvest_signal_engine.application.hypothesis_evidence import (
+        BuildChronologicalSplit,
+    )
 
     split = BuildChronologicalSplit().execute(days)
 

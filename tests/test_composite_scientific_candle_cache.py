@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from datetime import date, datetime, UTC
-from io import BytesIO
 import json
+from datetime import UTC, date, datetime
+from io import BytesIO
+from typing import TYPE_CHECKING
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse
 
@@ -18,7 +19,6 @@ from tinvest_signal_engine.domain.historical_hypothesis_replay import (
     CandleCacheDescriptor,
     HistoricalCandle,
 )
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from pathlib import Path

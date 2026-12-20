@@ -9,8 +9,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from typing import Any
+
 import pytest
 
 from tinvest_signal_engine.application.signal_llm import (

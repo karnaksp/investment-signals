@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
 import json
 import time
+from datetime import UTC, datetime, timedelta
 
 from tinvest_signal_engine.adapters.visual_cards import (
     render_basis_card_png,

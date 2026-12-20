@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -12,7 +12,10 @@ from tinvest_signal_engine.domain.news_intelligence import (
     classify_news_item,
     reclassify_stored_cluster,
 )
-from tinvest_signal_engine.services import evening_recap_worker, premarket_briefing_worker
+from tinvest_signal_engine.services import (
+    evening_recap_worker,
+    premarket_briefing_worker,
+)
 
 
 def _mk_cluster(

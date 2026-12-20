@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import ast
 import inspect
-from pathlib import Path
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
+import tinvest_signal_engine.services.visual_card_service as vcs
 from tinvest_signal_engine.adapters.visual_cards import _calendar_cat_style
 from tinvest_signal_engine.domain.chart_models import format_session_phase_ru
 from tinvest_signal_engine.domain.market_games import MOEX_QUIZ_BANK
@@ -25,7 +26,6 @@ from tinvest_signal_engine.domain.telegram_commands import (
     format_glossary_command_html,
     format_help_command_html,
 )
-import tinvest_signal_engine.services.visual_card_service as vcs
 
 _RUFF_365_RULES = (
     "F401,F402,F541,F601,F602,F621,F622,F631,F632,F633,F634,F701,F702,F704,F706,F707,F811,F821,F822,F823,F841,F901,"

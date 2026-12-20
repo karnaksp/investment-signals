@@ -3,15 +3,22 @@
 from __future__ import annotations
 
 import ast
-from datetime import date, datetime, UTC
+from datetime import UTC, date, datetime
 from io import BytesIO
 from pathlib import Path
 
 import httpx
 from PIL import Image
 
-from tinvest_signal_engine.adapters import asset_position_cards, channel_performance_card, visual_cards
-from tinvest_signal_engine.adapters.news_hub import MultiSourceNewsPoller, RedisNewsHubStore
+from tinvest_signal_engine.adapters import (
+    asset_position_cards,
+    channel_performance_card,
+    visual_cards,
+)
+from tinvest_signal_engine.adapters.news_hub import (
+    MultiSourceNewsPoller,
+    RedisNewsHubStore,
+)
 from tinvest_signal_engine.domain.asset_positions import (
     AssetPositionGroup,
     AssetPositionReport,

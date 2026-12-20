@@ -4,9 +4,9 @@ from unittest.mock import Mock
 
 import pytest
 
+from tinvest_signal_engine.adapters import signal_llm_factory
 from tinvest_signal_engine.config import RuntimeSettings
 from tinvest_signal_engine.services import delivery_worker
-from tinvest_signal_engine.adapters import signal_llm_factory
 
 
 class BootstrapFinished(Exception):

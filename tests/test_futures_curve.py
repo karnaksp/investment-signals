@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import replace
-from datetime import datetime, timedelta, UTC
 import json
 import math
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -13,7 +13,6 @@ from tinvest_signal_engine.domain.futures_curve import (
     CurveSettings,
     FuturesCurveDetector,
 )
-
 
 NOW = datetime(2026, 10, 29, 10, tzinfo=UTC)
 

@@ -1,7 +1,6 @@
 from types import SimpleNamespace
 
 from tinkoff.invest import SubscriptionAction
-
 from tinvest_signal_engine.services.ingestor import subscribe_to_stream
 
 

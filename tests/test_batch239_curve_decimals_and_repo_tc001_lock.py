@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 from tinvest_signal_engine.adapters.visual_cards import _fmt_curve_price
 

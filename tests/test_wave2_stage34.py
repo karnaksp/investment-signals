@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 
-from tinvest_signal_engine.application.breaking_news_alerts import select_breaking_news_alerts
+from tinvest_signal_engine.application.breaking_news_alerts import (
+    select_breaking_news_alerts,
+)
 from tinvest_signal_engine.domain.key_levels import (
     compute_global_moex_parity,
     format_key_levels_html,
     format_metals_parity_html,
 )
 from tinvest_signal_engine.domain.market_regime import GlobalQuote
-from tinvest_signal_engine.domain.news_intelligence import NewsCluster, NewsEventCategory
+from tinvest_signal_engine.domain.news_intelligence import (
+    NewsCluster,
+    NewsEventCategory,
+)
 from tinvest_signal_engine.domain.trader_profile import (
     ManualPosition,
     TraderProfile,

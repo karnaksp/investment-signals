@@ -14,16 +14,20 @@ import json
 import plistlib
 import shlex
 import sys
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-from collections.abc import Mapping, Sequence
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from research_price_prediction_lib import DEFAULT_RESEARCH_TICKERS, MOSCOW, write_json  # noqa: E402
+from research_price_prediction_lib import (  # noqa: E402
+    DEFAULT_RESEARCH_TICKERS,
+    MOSCOW,
+    write_json,
+)
 
 
 def _parse_csv(value: str) -> tuple[str, ...]:

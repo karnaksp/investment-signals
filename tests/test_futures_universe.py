@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -19,7 +19,6 @@ from tinvest_signal_engine.domain.futures_universe import (
     UnresolvedFuturesError,
     select_futures_universe,
 )
-
 
 NOW = datetime(2026, 9, 30, tzinfo=UTC)
 

@@ -6,7 +6,10 @@ from tinvest_signal_engine.domain.bond_calculator import (
     compute_bond_yield,
     format_bond_yield_html,
 )
-from tinvest_signal_engine.domain.kelly_calculator import compute_kelly, format_kelly_html
+from tinvest_signal_engine.domain.kelly_calculator import (
+    compute_kelly,
+    format_kelly_html,
+)
 from tinvest_signal_engine.domain.margin_calculator import (
     compute_margin_carry,
     format_margin_carry_html,

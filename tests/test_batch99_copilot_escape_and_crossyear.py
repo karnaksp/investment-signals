@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
-from datetime import date
 import html
-from pathlib import Path
 import re
+from datetime import date
+from pathlib import Path
 
 import pytest
 
 from tinvest_signal_engine.adapters.channel_performance_card import _format_period_ru
-from tinvest_signal_engine.domain.market_games import MOEX_QUIZ_BANK, build_quiz_message, get_quiz_question
+from tinvest_signal_engine.domain.market_games import (
+    MOEX_QUIZ_BANK,
+    build_quiz_message,
+    get_quiz_question,
+)
 from tinvest_signal_engine.domain.trader_copilot import (
     MarketContextSnapshot,
     TraderCopilotResponse,

@@ -1,25 +1,42 @@
 """Daily reports are atomic/idempotent without contaminating detector state."""
 
-from dataclasses import replace
-from datetime import date, datetime, UTC
 import os
-from pathlib import Path
 import uuid
+from dataclasses import replace
+from datetime import UTC, date, datetime
+from pathlib import Path
 
 import psycopg
 import pytest
 
-from tinvest_signal_engine.adapters.daily_positions_report import PostgresDailyPositionPublisher
-from tinvest_signal_engine.adapters.asset_position_publisher import PostgresAssetPositionPublisher
-from tinvest_signal_engine.adapters.postgres_reliability import PostgresReliableProcessingStore
-from tinvest_signal_engine.application.reliable_processing import BrokerEvent, DetectionBatch
-from tinvest_signal_engine.domain.daily_positions import (
-    DailyPositionComparison, PositionSnapshot, PositionTotal,
+from tinvest_signal_engine.adapters.asset_position_publisher import (
+    PostgresAssetPositionPublisher,
 )
-from tinvest_signal_engine.domain.reliable_processing import DeliveryTarget, EventReplayConflict
+from tinvest_signal_engine.adapters.daily_positions_report import (
+    PostgresDailyPositionPublisher,
+)
+from tinvest_signal_engine.adapters.postgres_reliability import (
+    PostgresReliableProcessingStore,
+)
+from tinvest_signal_engine.application.reliable_processing import (
+    BrokerEvent,
+    DetectionBatch,
+)
+from tinvest_signal_engine.domain.asset_positions import (
+    AssetPositionGroup,
+    AssetPositionReport,
+    AssetPositionSection,
+)
 from tinvest_signal_engine.domain.commodity_positions import PositionContext
-from tinvest_signal_engine.domain.asset_positions import AssetPositionGroup, AssetPositionReport, AssetPositionSection
-
+from tinvest_signal_engine.domain.daily_positions import (
+    DailyPositionComparison,
+    PositionSnapshot,
+    PositionTotal,
+)
+from tinvest_signal_engine.domain.reliable_processing import (
+    DeliveryTarget,
+    EventReplayConflict,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -63,9 +80,12 @@ def test_daily_report_replay_keeps_one_outbox_and_no_detector_checkpoint(mode):
         publisher = publisher_type(store=store, target=DeliveryTarget("telegram", "test"))
         context = None if mode == "legacy" else PositionContext()
         if mode == "session":
-            from tinvest_signal_engine.adapters.session_open_publisher import PostgresSessionBoundaryPublisher
-            from tinvest_signal_engine.domain.session_open import SessionBoundary
             from datetime import timedelta
+
+            from tinvest_signal_engine.adapters.session_open_publisher import (
+                PostgresSessionBoundaryPublisher,
+            )
+            from tinvest_signal_engine.domain.session_open import SessionBoundary
 
             opening = SessionBoundary("china_stocks", "Китай", "Акции",
                                      datetime(2026, 11, 5, 1, 30, tzinfo=UTC),

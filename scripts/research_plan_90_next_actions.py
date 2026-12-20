@@ -7,9 +7,9 @@ import argparse
 import csv
 import json
 from collections import Counter
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
-from collections.abc import Mapping, Sequence
 
 
 def _read_json(path: Path) -> dict[str, Any]:

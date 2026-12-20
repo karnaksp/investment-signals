@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from datetime import datetime, timedelta
 from hashlib import sha256
-import json
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -31,7 +31,6 @@ from tinvest_signal_engine.domain.scientific_hypothesis_combinations import (
     combination_formula_fingerprint,
     compose_preregistered_combination,
 )
-
 
 MOSCOW = ZoneInfo("Europe/Moscow")
 OBSERVED_AT = datetime(2026, 7, 22, 11, 15, tzinfo=MOSCOW)

@@ -10,19 +10,19 @@
 from __future__ import annotations
 
 import argparse
-from bisect import bisect_right
 import json
 import re
 import ssl
 import statistics
 import sys
+from bisect import bisect_right
 from collections import Counter
+from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, UTC
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from collections.abc import Mapping, Sequence
 
 import httpx
 
@@ -40,7 +40,6 @@ from research_price_prediction_lib import (  # noqa: E402
     write_json,
     write_table,
 )
-
 
 CACHE_FIELDS = (
     "future_ticker",

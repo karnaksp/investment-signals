@@ -7,8 +7,8 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from tinvest_signal_engine.application.prospective_scientific_models import (
-    ProspectiveScientificRequest,
     ProspectiveScientificReport,
+    ProspectiveScientificRequest,
     build_prospective_scientific_research,
 )
 from tinvest_signal_engine.domain.historical_hypothesis_replay import HistoricalCandle
@@ -30,7 +30,6 @@ from tinvest_signal_engine.domain.prospective_scientific_models import (
     relative_volume_volatility_feature,
     volatility_jump_feature,
 )
-
 
 MOSCOW = ZoneInfo("Europe/Moscow")
 

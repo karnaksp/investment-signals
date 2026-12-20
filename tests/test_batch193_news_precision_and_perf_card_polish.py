@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, UTC
+from datetime import UTC, date, datetime
 from io import BytesIO
 
-from PIL import Image
 import pytest
+from PIL import Image
 
 from tinvest_signal_engine.adapters.channel_performance_card import (
     render_channel_performance_png,

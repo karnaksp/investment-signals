@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta, timezone
+
 from tinvest_signal_engine.adapters.visual_cards import (
     render_alerts_board_png,
     render_atr_plan_png,
@@ -12,17 +14,17 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_breakout_radar_png,
     render_calendar_card_png,
     render_cbr_benchmark_png,
-    render_divergence_card_png,
-    render_futures_curve_png,
-    render_futures_curves_overview_png,
-    render_fx_contour_png,
     render_compare_chart_png,
     render_compound_growth_png,
     render_correlation_matrix_png,
+    render_divergence_card_png,
     render_dividend_card_png,
     render_equity_curve_png,
     render_fee_breakdown_png,
+    render_futures_curve_png,
+    render_futures_curves_overview_png,
     render_futures_expiration_png,
+    render_fx_contour_png,
     render_hourly_stats_png,
     render_kelly_card_png,
     render_key_levels_png,
@@ -51,21 +53,19 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_sector_bars_png,
     render_shadow_lab_png,
     render_signal_stats_png,
+    render_signal_types_png,
     render_spread_chart_png,
     render_system_health_png,
     render_ticker_chart_png,
     render_ticker_snapshot_png,
+    render_top_spreads_png,
     render_top_tickers_png,
     render_trade_journal_png,
     render_trade_pnl_png,
-    render_watchlist_board_png,
-    render_signal_types_png,
-    render_top_spreads_png,
     render_volatility_card_png,
+    render_watchlist_board_png,
     render_weekday_stats_png,
 )
-from datetime import datetime, timedelta, timezone, UTC
-
 from tinvest_signal_engine.domain.chart_models import (
     EquityCurveData,
     HourlyStatBucket,
@@ -440,6 +440,7 @@ def test_build_and_render_breadth_card_png() -> None:
 
 def test_render_futures_curve_png() -> None:
     from datetime import date
+
     from tinvest_signal_engine.domain.futures_curve_view import build_futures_curves
 
     curves = build_futures_curves(
@@ -576,7 +577,10 @@ def test_render_shadow_lab_png_unsorted_candidates() -> None:
 
 
 def test_render_divergence_card_png() -> None:
-    from tinvest_signal_engine.domain.divergence_radar import DivergenceItem, DivergenceRadarSnapshot
+    from tinvest_signal_engine.domain.divergence_radar import (
+        DivergenceItem,
+        DivergenceRadarSnapshot,
+    )
 
     snap = DivergenceRadarSnapshot(
         global_moex=(
@@ -599,7 +603,10 @@ def test_render_divergence_card_png() -> None:
 
 
 def test_render_breakout_radar_png() -> None:
-    from tinvest_signal_engine.domain.breakout_radar import BreakoutItem, BreakoutRadarScan
+    from tinvest_signal_engine.domain.breakout_radar import (
+        BreakoutItem,
+        BreakoutRadarScan,
+    )
 
     scan = BreakoutRadarScan(
         above_pdh=(
@@ -646,7 +653,10 @@ def test_render_top_tickers_png() -> None:
 
 def test_render_futures_expiration_png() -> None:
     from datetime import date
-    from tinvest_signal_engine.domain.futures_expiration import upcoming_quarterly_expirations
+
+    from tinvest_signal_engine.domain.futures_expiration import (
+        upcoming_quarterly_expirations,
+    )
 
     normal = upcoming_quarterly_expirations(date(2026, 12, 19), count=4)
     png = render_futures_expiration_png(normal, updated_label="16:45 МСК")
@@ -660,6 +670,7 @@ def test_render_futures_expiration_png() -> None:
 
 def test_render_moex_session_png() -> None:
     from datetime import datetime
+
     from tinvest_signal_engine.domain.moex_schedule import compute_moex_session_clock
 
     wknd = compute_moex_session_clock(datetime(2026, 12, 19, 13, 45, tzinfo=UTC))
@@ -860,7 +871,9 @@ def test_render_position_size_png() -> None:
 
 
 def test_render_fee_breakdown_png() -> None:
-    from tinvest_signal_engine.domain.moex_fee_calculator import compute_moex_fee_breakdown
+    from tinvest_signal_engine.domain.moex_fee_calculator import (
+        compute_moex_fee_breakdown,
+    )
 
     lng = compute_moex_fee_breakdown(label="SBER", entry_price=270.3, qty=1000, side="long")
     assert lng is not None
@@ -907,7 +920,10 @@ def test_render_avg_entry_png_and_builder() -> None:
 
 
 def test_render_pretrade_checklist_png_all_verdicts() -> None:
-    from tinvest_signal_engine.domain.pretrade_checklist import ChecklistGate, PretradeChecklistResult
+    from tinvest_signal_engine.domain.pretrade_checklist import (
+        ChecklistGate,
+        PretradeChecklistResult,
+    )
 
     ok_res = PretradeChecklistResult(
         ticker="SBER",
@@ -953,7 +969,10 @@ def test_render_pretrade_checklist_png_all_verdicts() -> None:
 
 
 def test_render_portfolio_stress_png() -> None:
-    from tinvest_signal_engine.domain.portfolio_stress import StressPositionInput, compute_portfolio_stress
+    from tinvest_signal_engine.domain.portfolio_stress import (
+        StressPositionInput,
+        compute_portfolio_stress,
+    )
 
     rep = compute_portfolio_stress(
         [
@@ -989,6 +1008,7 @@ def test_render_recent_signals_png() -> None:
 
 def test_render_trade_journal_png() -> None:
     from datetime import datetime, timedelta
+
     from tinvest_signal_engine.domain.trade_journal import build_closed_trade
 
     now = datetime.now(tz=UTC)
@@ -1092,9 +1112,13 @@ def test_render_metals_board_png() -> None:
 
 def test_render_portfolio_radar_png() -> None:
     from datetime import datetime
+
     from tinvest_signal_engine.domain.price_alerts import PriceAlert
     from tinvest_signal_engine.domain.trade_journal import build_closed_trade
-    from tinvest_signal_engine.domain.trader_profile import ManualPosition, TraderProfile
+    from tinvest_signal_engine.domain.trader_profile import (
+        ManualPosition,
+        TraderProfile,
+    )
 
     prof = TraderProfile(
         watchlist=("SBER", "GDH7"),
@@ -1117,6 +1141,7 @@ def test_render_portfolio_radar_png() -> None:
 def test_render_market_compass_png() -> None:
     from datetime import datetime
     from types import SimpleNamespace
+
     from tinvest_signal_engine.domain.market_regime import (
         CalendarEvent,
         EquityRegime,
@@ -1196,7 +1221,10 @@ def test_render_futures_curves_overview_png() -> None:
 
 
 def test_render_personal_digest_png() -> None:
-    from tinvest_signal_engine.domain.personal_digest import AlertDistanceItem, PersonalDigestData
+    from tinvest_signal_engine.domain.personal_digest import (
+        AlertDistanceItem,
+        PersonalDigestData,
+    )
 
     data = PersonalDigestData(
         clock_str="17:50 МСК",
@@ -1268,7 +1296,11 @@ def test_render_notes_board_png() -> None:
 
 def test_render_news_board_png() -> None:
     from datetime import datetime
-    from tinvest_signal_engine.domain.news_intelligence import NewsCluster, NewsEventCategory
+
+    from tinvest_signal_engine.domain.news_intelligence import (
+        NewsCluster,
+        NewsEventCategory,
+    )
 
     now = datetime(2026, 12, 19, 15, 0, tzinfo=UTC)
     clusters = (
@@ -1340,6 +1372,7 @@ def test_stage175_health_9_feeds_and_shadow_12_detectors() -> None:
 
 def test_stage179_mini_brent_bm_priority_in_parity_and_divergence() -> None:
     from types import SimpleNamespace
+
     from tinvest_signal_engine.domain.chart_models import build_parity_chart_data
     from tinvest_signal_engine.domain.divergence_radar import scan_market_divergences
 
@@ -1388,7 +1421,11 @@ def test_stage191_sector_taxonomy_and_ticker_names() -> None:
 
 def test_stage192_premarket_overnight_news_ranking(monkeypatch) -> None:
     from datetime import datetime
-    from tinvest_signal_engine.domain.news_intelligence import NewsCluster, NewsEventCategory
+
+    from tinvest_signal_engine.domain.news_intelligence import (
+        NewsCluster,
+        NewsEventCategory,
+    )
     from tinvest_signal_engine.services import premarket_briefing_worker as pbw
 
     now = datetime(2026, 12, 19, 15, 0, tzinfo=UTC)
@@ -1411,9 +1448,14 @@ def test_stage192_premarket_overnight_news_ranking(monkeypatch) -> None:
 
 
 def test_stage195_196_full_equity_coverage_6sec_kb_and_76_quiz() -> None:
-    from tinvest_signal_engine.domain.chart_models import SECTOR_MAP, resolve_ticker_name_ru
+    from tinvest_signal_engine.domain.chart_models import (
+        SECTOR_MAP,
+        resolve_ticker_name_ru,
+    )
     from tinvest_signal_engine.domain.market_games import MOEX_QUIZ_BANK
-    from tinvest_signal_engine.domain.telegram_callbacks import build_heatmap_sector_keyboard
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_heatmap_sector_keyboard,
+    )
 
     for tkr in ("BELU", "DATA", "DIAS", "MVID"):
         assert SECTOR_MAP[tkr] == "IT и ритейл"
@@ -1433,6 +1475,8 @@ def test_stage195_196_full_equity_coverage_6sec_kb_and_76_quiz() -> None:
 
 
 def test_stage204_spread_and_top_spreads_overflow_and_extreme_z() -> None:
+    from PIL import Image, ImageDraw
+
     from tinvest_signal_engine.adapters.visual_cards import (
         _clip_text_px,
         _load_font,
@@ -1444,7 +1488,6 @@ def test_stage204_spread_and_top_spreads_overflow_and_extreme_z() -> None:
         SpreadChartData,
         TopSpreadsData,
     )
-    from PIL import Image, ImageDraw
 
     img = Image.new("RGBA", (400, 100), (255, 255, 255, 255))
     d = ImageDraw.Draw(img)
@@ -1485,6 +1528,7 @@ def test_stage204_spread_and_top_spreads_overflow_and_extreme_z() -> None:
 
 def test_stage207_208_channel_perf_best_ticker_ru_labels_and_stats_kpi() -> None:
     from datetime import date, datetime
+
     from tinvest_signal_engine.adapters.visual_cards import render_signal_stats_png
     from tinvest_signal_engine.domain.channel_performance import (
         SignalOutcomeObservation,
@@ -1522,6 +1566,7 @@ def test_stage207_208_channel_perf_best_ticker_ru_labels_and_stats_kpi() -> None
 
 def test_stage215_216_types_ordering_hours_margin_and_14d_calendar() -> None:
     from datetime import date, datetime
+
     from tinvest_signal_engine.adapters.moex_calendar import (
         MoexCalendarAdapter,
         _first_business_day,
@@ -1590,7 +1635,10 @@ def test_stage223_atr_and_dividend_ruble_decimals() -> None:
 
 def test_stage227_228_whatif_uses_shared_channel_perf_observations(monkeypatch) -> None:
     from datetime import datetime
-    from tinvest_signal_engine.domain.channel_performance import SignalOutcomeObservation
+
+    from tinvest_signal_engine.domain.channel_performance import (
+        SignalOutcomeObservation,
+    )
     from tinvest_signal_engine.services import visual_card_service as vcs
 
     now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
@@ -1610,6 +1658,7 @@ def test_stage227_228_whatif_uses_shared_channel_perf_observations(monkeypatch) 
 def test_stage231_obs_swr_cache_behavior(monkeypatch) -> None:
     import json
     import time
+
     from tinvest_signal_engine.services import visual_card_service as vcs
 
     sample_obs = [{
@@ -1648,7 +1697,9 @@ def test_stage231_obs_swr_cache_behavior(monkeypatch) -> None:
 
 def test_stage235_moex_calendar_circuit_breaker_stops_after_first_timeout() -> None:
     from datetime import datetime
+
     import httpx
+
     from tinvest_signal_engine.adapters.moex_calendar import MoexCalendarAdapter
 
     calls = 0
@@ -1671,6 +1722,7 @@ def test_stage235_moex_calendar_circuit_breaker_stops_after_first_timeout() -> N
 
 def test_stage255_key_levels_brent_bm_chronological_and_live_price() -> None:
     from datetime import date
+
     from tinvest_signal_engine.adapters.visual_cards import (
         _select_key_level_keys,
         render_key_levels_png,
@@ -1701,6 +1753,7 @@ def test_stage255_key_levels_brent_bm_chronological_and_live_price() -> None:
 
 def test_stage259_260_curves_overview_priority_and_clean_headline() -> None:
     from types import SimpleNamespace
+
     from tinvest_signal_engine.adapters.visual_cards import (
         _clean_news_headline,
         render_futures_curves_overview_png,
@@ -1735,6 +1788,7 @@ def test_stage259_260_curves_overview_priority_and_clean_headline() -> None:
 
 def test_stage263_market_compass_weekend_and_guidance_png() -> None:
     from datetime import datetime
+
     from tinvest_signal_engine.adapters.visual_cards import render_market_compass_png
     from tinvest_signal_engine.domain.market_regime import (
         CalendarEvent,
@@ -1760,7 +1814,9 @@ def test_stage263_market_compass_weekend_and_guidance_png() -> None:
 
 
 def test_stage271_272_mdp_candidates_and_find_moex_entry_aliases() -> None:
-    from tinvest_signal_engine.adapters.market_data_provider import _instrument_id_sql_candidates
+    from tinvest_signal_engine.adapters.market_data_provider import (
+        _instrument_id_sql_candidates,
+    )
     from tinvest_signal_engine.services.visual_card_service import _find_moex_entry
 
     assert _instrument_id_sql_candidates("SIH7_SPBFUT") == ("SIH7_SPBFUT", "SiH7_SPBFUT")

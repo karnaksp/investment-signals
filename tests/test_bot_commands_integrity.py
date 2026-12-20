@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
 import re
+from datetime import UTC, datetime
 
 from tinvest_signal_engine.domain.atr_stops import (
     compute_atr_stop_plan,
@@ -30,20 +30,22 @@ from tinvest_signal_engine.domain.compound_calculator import (
     format_compound_usage_html,
     format_drawdown_recovery_html,
 )
+from tinvest_signal_engine.domain.divergence_radar import (
+    format_divergence_radar_html,
+    scan_market_divergences,
+)
 from tinvest_signal_engine.domain.dividend_calculator import (
     compute_dividend_math,
     format_div_usage_html,
     format_dividend_math_html,
 )
-from tinvest_signal_engine.domain.divergence_radar import (
-    format_divergence_radar_html,
-    scan_market_divergences,
-)
 from tinvest_signal_engine.domain.futures_curve_view import (
     build_futures_curves,
     format_futures_curves_overview_html,
 )
-from tinvest_signal_engine.domain.futures_expiration import format_futures_expiration_html
+from tinvest_signal_engine.domain.futures_expiration import (
+    format_futures_expiration_html,
+)
 from tinvest_signal_engine.domain.fx_contour import (
     compute_fx_contour_snapshot,
     format_fx_contour_html,
@@ -112,23 +114,6 @@ from tinvest_signal_engine.domain.signal_stats_view import (
     SignalTypeStatRow,
     format_signal_stats_html,
 )
-from tinvest_signal_engine.domain.ticker_snapshot import (
-    TickerSnapshotData,
-    format_snap_usage_html,
-    format_ticker_snapshot_html,
-)
-from tinvest_signal_engine.domain.top_tickers_view import (
-    TickerSignalStatRow,
-    format_top_tickers_html,
-)
-from tinvest_signal_engine.domain.trader_notes import (
-    TraderNote,
-    format_notes_list_html,
-)
-from tinvest_signal_engine.domain.trader_profile import (
-    TraderProfile,
-    format_watchlist_live_html,
-)
 from tinvest_signal_engine.domain.telegram_callbacks import (
     build_alert_list_keyboard,
     build_chart_action_keyboard,
@@ -147,18 +132,6 @@ from tinvest_signal_engine.domain.telegram_callbacks import (
     build_visual_cross_nav_keyboard,
     parse_callback_data,
 )
-from tinvest_signal_engine.domain.trade_math import (
-    compute_average_entry,
-    compute_trade_pnl,
-    format_avg_entry_html,
-    format_avg_usage_html,
-    format_pnl_usage_html,
-    format_trade_pnl_html,
-)
-from tinvest_signal_engine.domain.volatility_scanner import (
-    format_volatility_scan_html,
-    scan_moex_volatility,
-)
 from tinvest_signal_engine.domain.telegram_commands import (
     BOT_MENU_COMMANDS,
     ZERO_TOKEN_COMMANDS,
@@ -170,6 +143,35 @@ from tinvest_signal_engine.domain.telegram_commands import (
     format_news_command_html,
     format_rub_command_html,
     format_shadow_command_html,
+)
+from tinvest_signal_engine.domain.ticker_snapshot import (
+    TickerSnapshotData,
+    format_snap_usage_html,
+    format_ticker_snapshot_html,
+)
+from tinvest_signal_engine.domain.top_tickers_view import (
+    TickerSignalStatRow,
+    format_top_tickers_html,
+)
+from tinvest_signal_engine.domain.trade_math import (
+    compute_average_entry,
+    compute_trade_pnl,
+    format_avg_entry_html,
+    format_avg_usage_html,
+    format_pnl_usage_html,
+    format_trade_pnl_html,
+)
+from tinvest_signal_engine.domain.trader_notes import (
+    TraderNote,
+    format_notes_list_html,
+)
+from tinvest_signal_engine.domain.trader_profile import (
+    TraderProfile,
+    format_watchlist_live_html,
+)
+from tinvest_signal_engine.domain.volatility_scanner import (
+    format_volatility_scan_html,
+    scan_moex_volatility,
 )
 
 _TAG_RE = re.compile(r"<(/?)(b|i|code|u|s|pre)(?:\s[^>]*)?>", re.IGNORECASE)
@@ -374,6 +376,7 @@ def test_news_command_ranks_financial_news_above_generic_tass() -> None:
 
 def test_stage256_news_relevance_monotonic_multi_source() -> None:
     from types import SimpleNamespace
+
     from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
 
     multi_macro = SimpleNamespace(

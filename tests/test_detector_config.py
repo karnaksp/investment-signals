@@ -2,7 +2,6 @@ from pathlib import Path
 
 from tinvest_signal_engine.config import load_detector_config
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 

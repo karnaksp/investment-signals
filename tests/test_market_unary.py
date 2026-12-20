@@ -6,7 +6,6 @@ from tinkoff.invest.schemas import (
     MarketValueType,
     TypeOfPrice,
 )
-
 from tinvest_signal_engine.market_unary import (
     parse_indicator_interval,
     parse_indicator_type,

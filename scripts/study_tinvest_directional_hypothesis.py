@@ -26,8 +26,10 @@ import time
 import zipfile
 from collections import Counter, defaultdict, deque
 from dataclasses import asdict, dataclass
-from datetime import date, datetime, time as datetime_time, timedelta, UTC
+from datetime import UTC, date, datetime, timedelta
+from datetime import time as datetime_time
 from pathlib import Path
+from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -39,7 +41,6 @@ from tinvest_signal_engine.domain.signal_outcomes import (
 from tinvest_signal_engine.domain.trading_phases import (
     MOEX_EQUITY_PHASE_SCHEDULE_V1,
 )
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence

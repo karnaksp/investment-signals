@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from tinvest_signal_engine.adapters.signal_turnover import normalize_signal_turnover
@@ -10,7 +10,11 @@ from tinvest_signal_engine.application.signal_llm import (
     DEFAULT_RELEVANT_SIGNAL_TYPES,
     SignalLlmEnrichmentUseCase,
 )
-from tinvest_signal_engine.config import DetectorSettings, RuntimeSettings, load_detector_config
+from tinvest_signal_engine.config import (
+    DetectorSettings,
+    RuntimeSettings,
+    load_detector_config,
+)
 from tinvest_signal_engine.delivery_policy import DeliveryPolicy
 from tinvest_signal_engine.detector_core import SignalDetector
 from tinvest_signal_engine.detector_state_persist import (

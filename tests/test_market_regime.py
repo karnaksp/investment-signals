@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 
 from tinvest_signal_engine.adapters.redis_market_regime import InMemoryMarketRegimeStore
 from tinvest_signal_engine.application.market_regime import MarketRegimeUseCase
@@ -116,6 +116,7 @@ def test_stage260_closed_market_guidance_is_actionable() -> None:
 
 def test_stage264_pick_front_future_change_chronological() -> None:
     from datetime import date
+
     from tinvest_signal_engine.services.market_pulse import _pick_front_future_change
 
     changes = {

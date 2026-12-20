@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 
 from tinvest_signal_engine.adapters.visual_cards import render_ticker_chart_png
 from tinvest_signal_engine.domain.chart_models import IntradayChartSeries, IntradayPoint

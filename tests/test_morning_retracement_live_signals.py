@@ -1,19 +1,20 @@
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from hashlib import sha256
-import json
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from tinvest_signal_engine.adapters.morning_retracement_runtime import (
-    ClickHouseMorningRetracementSource,
     _LATEST_SESSION_CANDLES_SQL,
     _VOLUME_HISTORY_SQL,
+    ClickHouseMorningRetracementSource,
     load_morning_retracement_policy,
 )
 from tinvest_signal_engine.application.morning_retracement_signals import (
@@ -32,7 +33,6 @@ from tinvest_signal_engine.domain.morning_retracement_signal import (
 from tinvest_signal_engine.services.morning_retracement_signal_worker import (
     _prepared_signal,
 )
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

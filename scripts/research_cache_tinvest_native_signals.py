@@ -14,10 +14,10 @@ import hashlib
 import json
 import ssl
 import sys
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-from collections.abc import Mapping, Sequence
 
 import httpx
 
@@ -36,7 +36,6 @@ from research_price_prediction_lib import (  # noqa: E402
     write_json,
     write_table,
 )
-
 
 SCRIPT_VERSION = "research-native-signals-cache-v1.0.0"
 SIGNALS_FILE = "signals.parquet"

@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import replace
-from datetime import date, datetime, timedelta, UTC
 import json
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -26,7 +26,6 @@ from tinvest_signal_engine.domain.scientific_candle_models import (
     relative_volume_activity_feature,
     variance_outcome,
 )
-
 
 OBSERVED_AT = datetime(2026, 7, 20, 9, 15, tzinfo=UTC)
 POLICY = ScientificCandlePolicy()

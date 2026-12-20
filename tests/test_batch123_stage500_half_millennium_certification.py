@@ -4,21 +4,21 @@ from __future__ import annotations
 
 import ast
 import inspect
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
+import tinvest_signal_engine.services.visual_card_service as vcs
 from tinvest_signal_engine.domain.market_games import MOEX_QUIZ_BANK
 from tinvest_signal_engine.domain.telegram_commands import (
     BOT_MENU_COMMANDS,
     format_glossary_command_html,
     format_help_command_html,
 )
-import tinvest_signal_engine.services.visual_card_service as vcs
 
 _CMD_SLUG_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 _RUFF_97_RULES = (

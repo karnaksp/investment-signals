@@ -38,7 +38,6 @@ from tinvest_signal_engine.services.hypothesis_portfolio_runtime import (
     build_file_hypothesis_portfolio_runtime,
 )
 
-
 MOSCOW = ZoneInfo("Europe/Moscow")
 DATASET = "sha256:" + "d" * 64
 REGISTRY = Path("config/scientific_hypotheses/registry-v1.yaml")

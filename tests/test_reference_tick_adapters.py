@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from decimal import Decimal
 from io import BytesIO
 from threading import Event
@@ -13,13 +13,13 @@ from uuid import UUID
 import pytest
 from kafka.errors import CommitFailedError
 
-from tinvest_signal_engine.adapters.clickhouse_resilience import (
-    BoundedExponentialBackoff,
-    TransientClickHouseError,
-)
 from tinvest_signal_engine.adapters.clickhouse_reference_ticks import (
     ClickHouseReferenceTickReader,
     ClickHouseReferenceTickStore,
+)
+from tinvest_signal_engine.adapters.clickhouse_resilience import (
+    BoundedExponentialBackoff,
+    TransientClickHouseError,
 )
 from tinvest_signal_engine.adapters.kafka_reference_ticks import (
     ReferenceTickKafkaRuntime,
@@ -27,7 +27,6 @@ from tinvest_signal_engine.adapters.kafka_reference_ticks import (
 )
 from tinvest_signal_engine.application.reference_ticks import ReferenceTickProcessor
 from tinvest_signal_engine.domain.reference_ticks import ReferenceTick
-
 
 EVENT_ID = "fd56ea27-aeb3-47f1-b038-182f747f5aa2"
 NOW_TEXT = "2026-07-10T09:30:00+00:00"

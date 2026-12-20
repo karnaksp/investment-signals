@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta, timezone, UTC
 import json
 import tracemalloc
+from datetime import UTC, date, datetime, time, timedelta, timezone
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -12,9 +13,9 @@ from tinvest_signal_engine.adapters.local_hypothesis_replay import (
     LocalCandleCache,
 )
 from tinvest_signal_engine.application.historical_hypothesis_replay import (
+    SUPPORTED_HYPOTHESES,
     HistoricalReplayRequest,
     RunHistoricalHypothesisReplay,
-    SUPPORTED_HYPOTHESES,
 )
 from tinvest_signal_engine.application.hypothesis_evidence import EvidenceGatePolicy
 from tinvest_signal_engine.domain.historical_hypothesis_replay import (
@@ -27,7 +28,6 @@ from tinvest_signal_engine.domain.hypothesis_formulas import (
     ObservationVerdict,
 )
 from tinvest_signal_engine.domain.trading_phases import TradingPhase
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from pathlib import Path

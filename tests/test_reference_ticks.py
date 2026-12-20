@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -8,7 +8,6 @@ from tinvest_signal_engine.application.reference_ticks import (
     NormalizedMarketEvent,
     reference_tick_from_event,
 )
-
 
 EVENT_ID = "fd56ea27-aeb3-47f1-b038-182f747f5aa2"
 NOW = datetime(2026, 7, 10, 9, 30, tzinfo=UTC)

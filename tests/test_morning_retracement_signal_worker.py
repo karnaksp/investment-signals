@@ -7,7 +7,6 @@ from tinvest_signal_engine.services.morning_retracement_signal_worker import (
     _seconds_until_next_morning_session,
 )
 
-
 MOSCOW = ZoneInfo("Europe/Moscow")
 
 

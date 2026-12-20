@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-import re
 
 from tinvest_signal_engine.adapters.telegram_command_replies import _safe_truncate_html
 from tinvest_signal_engine.adapters.visual_cards import render_ticker_chart_png
-from tinvest_signal_engine.domain.chart_models import IntradayChartSeries, IntradayPoint, format_pulse_basis
+from tinvest_signal_engine.domain.chart_models import (
+    IntradayChartSeries,
+    IntradayPoint,
+    format_pulse_basis,
+)
 
 _TAG_RE = re.compile(r"<(/?)(b|strong|i|em|u|ins|s|strike|del|code|pre|a|blockquote|tg-spoiler)(?:\s[^>]*)?>", re.IGNORECASE)
 

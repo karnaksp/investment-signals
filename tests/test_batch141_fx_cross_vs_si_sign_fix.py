@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import date
 import math
+from datetime import date
 
 from tinvest_signal_engine.adapters.visual_cards import render_fx_contour_png
 from tinvest_signal_engine.domain.fx_contour import (

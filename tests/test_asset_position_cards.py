@@ -1,30 +1,52 @@
+import http.client
 from copy import deepcopy
 from dataclasses import replace
-from datetime import date, datetime, timedelta, UTC
+from datetime import UTC, date, datetime, timedelta
 from io import BytesIO
-import http.client
 
 import httpx
-from PIL import Image, ImageDraw
 import pytest
+from PIL import Image, ImageDraw
+from test_commodity_positions import NOW, _comparison, _context
+from test_telegram_delivery_resilience import FakeResolver
 
-from test_commodity_positions import _comparison, _context, NOW
 from tinvest_signal_engine.adapters.asset_position_cards import (
-    asset_report_payload, group_takeaway, render_asset_positions_html, render_asset_positions_png,
+    asset_report_payload,
+    group_takeaway,
+    render_asset_positions_html,
+    render_asset_positions_png,
 )
-from tinvest_signal_engine.adapters.asset_position_publisher import PostgresAssetPositionPublisher
-from tinvest_signal_engine.adapters.delivery_recovery import QueuedDeliveryRecoveryAdapter
-from tinvest_signal_engine.adapters.telegram_http import RawTelegramHttpResponse, TelegramMultiAddressHttpClient
+from tinvest_signal_engine.adapters.asset_position_publisher import (
+    PostgresAssetPositionPublisher,
+)
+from tinvest_signal_engine.adapters.delivery_recovery import (
+    QueuedDeliveryRecoveryAdapter,
+)
+from tinvest_signal_engine.adapters.telegram_http import (
+    RawTelegramHttpResponse,
+    TelegramMultiAddressHttpClient,
+)
 from tinvest_signal_engine.adapters.telegram_position_cards import send_position_card
-from tinvest_signal_engine.application.asset_positions import build_asset_position_reports
+from tinvest_signal_engine.application.asset_positions import (
+    build_asset_position_reports,
+)
 from tinvest_signal_engine.application.delivery_recovery import DeliveryRecoveryGuard
 from tinvest_signal_engine.application.reliable_processing import StoredEvent
-from tinvest_signal_engine.domain.asset_positions import ASSET_REPORT_VERSION, asset_report_freshness
+from tinvest_signal_engine.domain.asset_positions import (
+    ASSET_REPORT_VERSION,
+    asset_report_freshness,
+)
 from tinvest_signal_engine.domain.commodity_positions import PositionContext
-from tinvest_signal_engine.domain.daily_positions import DailyPositionComparison, REPORT_SIGNAL_TYPE
+from tinvest_signal_engine.domain.daily_positions import (
+    REPORT_SIGNAL_TYPE,
+    DailyPositionComparison,
+)
 from tinvest_signal_engine.domain.delivery_recovery import DeliveryFreshnessPolicy
-from tinvest_signal_engine.domain.reliable_processing import DeliveryTarget, DeliveryTask, EventReplayConflict
-from test_telegram_delivery_resilience import FakeResolver
+from tinvest_signal_engine.domain.reliable_processing import (
+    DeliveryTarget,
+    DeliveryTask,
+    EventReplayConflict,
+)
 
 
 def _payload():

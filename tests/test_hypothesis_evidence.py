@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, datetime, timedelta, UTC
+from datetime import UTC, date, datetime, timedelta
 from itertools import chain
 
 import pytest
@@ -29,7 +29,6 @@ from tinvest_signal_engine.domain.hypothesis_evidence import (
     one_sided_sign_test_p_value,
     wilson_interval,
 )
-
 
 START = date(2026, 1, 5)
 

@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import inspect
-from io import BytesIO
-from pathlib import Path
 import shutil
 import subprocess
+from io import BytesIO
+from pathlib import Path
 
-from PIL import Image
 import pytest
+from PIL import Image
 
 from tinvest_signal_engine.adapters.visual_cards import render_portfolio_stress_png
 from tinvest_signal_engine.domain.portfolio_stress import (

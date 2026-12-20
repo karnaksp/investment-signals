@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 
 from tinvest_signal_engine.adapters.visual_cards import (
     render_metals_board_png,
@@ -11,8 +11,13 @@ from tinvest_signal_engine.adapters.visual_cards import (
 )
 from tinvest_signal_engine.domain.chart_models import ParityBarItem, ParityChartData
 from tinvest_signal_engine.domain.market_regime import GlobalQuote
-from tinvest_signal_engine.domain.news_intelligence import NewsCluster, NewsEventCategory
-from tinvest_signal_engine.services.visual_card_service import _resolve_canonical_ticker_price
+from tinvest_signal_engine.domain.news_intelligence import (
+    NewsCluster,
+    NewsEventCategory,
+)
+from tinvest_signal_engine.services.visual_card_service import (
+    _resolve_canonical_ticker_price,
+)
 
 
 def test_resolve_canonical_ticker_price_maps_aliases() -> None:

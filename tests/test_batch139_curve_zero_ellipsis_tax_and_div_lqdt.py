@@ -9,7 +9,9 @@ from tinvest_signal_engine.domain.dividend_calculator import (
     compute_dividend_math,
     format_dividend_math_html,
 )
-from tinvest_signal_engine.domain.futures_curve_view import format_carry_vs_cbr_detail_ru
+from tinvest_signal_engine.domain.futures_curve_view import (
+    format_carry_vs_cbr_detail_ru,
+)
 from tinvest_signal_engine.domain.ru_tax_calculator import (
     compute_ru_investment_tax,
     format_ru_tax_html,

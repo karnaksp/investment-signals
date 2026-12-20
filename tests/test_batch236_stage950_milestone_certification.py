@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import ast
 import inspect
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -33,6 +33,8 @@ from tinvest_signal_engine.domain.telegram_commands import (
 )
 from tinvest_signal_engine.services import (
     phase6_audit,
+)
+from tinvest_signal_engine.services import (
     visual_card_service as vcs,
 )
 from tinvest_signal_engine.services.market_pulse import ClickHouseMoexStatsAdapter

@@ -1,11 +1,11 @@
 from __future__ import annotations
 
+import zlib
 from collections import deque
 from dataclasses import replace
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
-import zlib
 
 import pytest
 
@@ -13,11 +13,11 @@ from tinvest_signal_engine.adapters.legacy_detection import LegacyDetectionAdapt
 from tinvest_signal_engine.application.reliable_processing import DetectionBatch
 from tinvest_signal_engine.config import DetectorSettings, RuntimeSettings
 from tinvest_signal_engine.detector_core import InstrumentState, SignalDetector
+from tinvest_signal_engine.domain.configuration import content_version
 from tinvest_signal_engine.domain.detector_observations import (
     HISTORY_SAMPLING_POLICY_VERSION,
     deterministic_observation_id,
 )
-from tinvest_signal_engine.domain.configuration import content_version
 from tinvest_signal_engine.models import NormalizedEvent
 
 

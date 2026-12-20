@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
 import inspect
-from pathlib import Path
 import shutil
 import subprocess
+from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
