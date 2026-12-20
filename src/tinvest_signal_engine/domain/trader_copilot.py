@@ -197,7 +197,6 @@ def format_trader_response_html(
     response: TraderCopilotResponse,
     *,
     market_context: MarketContextSnapshot | None = None,
-    query_text: str | None = None,
 ) -> str:
     """Format professional trader response into clean classical HTML without emojis or robotic banners."""
     lines: list[str] = []

@@ -259,7 +259,7 @@ def test_clickhouse_datetime64_without_suffix_restores_schema_utc(
         )
     )
 
-    def open_request(request, timeout):
+    def open_request(request, _timeout=None, **_kw):
         if "min(candle_at)" in request.data.decode("utf-8"):
             return _Response(json.dumps(_instrument_range_row()))
         return _Response(payload)
@@ -285,7 +285,7 @@ def test_clickhouse_source_rejects_future_row_even_if_backend_returns_it(
 ) -> None:
     payload = json.dumps(_clickhouse_row(received_at="2026-07-17T12:00:00Z"))
 
-    def open_request(request, timeout):
+    def open_request(request, _timeout=None, **_kw):
         if "min(candle_at)" in request.data.decode("utf-8"):
             return _Response(json.dumps(_instrument_range_row()))
         return _Response(payload)
@@ -330,7 +330,7 @@ def test_clickhouse_source_streams_and_bounds_deduplication_by_ticker(
     )
     captured: dict[str, object] = {}
 
-    def open_request(request, timeout: float):
+    def open_request(request, _timeout: float | None = None, **_kw):
         sql = request.data.decode("utf-8")
         if "min(candle_at)" in sql:
             return _StreamingResponse(
@@ -382,7 +382,7 @@ def test_clickhouse_source_retries_only_failed_bounded_chunk(
     discovery_calls = 0
     chunk_calls: dict[str, int] = {}
 
-    def open_request(request, timeout):
+    def open_request(request, _timeout=None, **_kw):
         nonlocal discovery_calls
         sql = request.data.decode("utf-8")
         if "min(candle_at)" in sql:
@@ -453,7 +453,7 @@ def test_clickhouse_source_restarts_partial_chunk_without_duplicate_rows(
         )
     )
 
-    def open_request(request, timeout):
+    def open_request(request, _timeout=None, **_kw):
         nonlocal chunk_calls
         if "min(candle_at)" in request.data.decode("utf-8"):
             return _Response(json.dumps(_instrument_range_row()))
@@ -486,7 +486,7 @@ def test_clickhouse_source_reads_adjacent_time_chunks_without_overlap(
 ) -> None:
     chunk_queries: list[dict[str, list[str]]] = []
 
-    def open_request(request, timeout):
+    def open_request(request, _timeout=None, **_kw):
         if "min(candle_at)" in request.data.decode("utf-8"):
             return _Response(
                 json.dumps(
@@ -523,7 +523,7 @@ def test_clickhouse_source_reads_adjacent_time_chunks_without_overlap(
 def test_clickhouse_source_reports_bounded_server_diagnostic_after_retries(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def open_request(request, timeout):
+    def open_request(request, _timeout=None, **_kw):
         if "min(candle_at)" in request.data.decode("utf-8"):
             return _Response(json.dumps(_instrument_range_row()))
         raise HTTPError(

@@ -454,7 +454,7 @@ def test_reference_runtime_recovers_ambiguous_reset_with_real_store_adapter(
     requests = 0
     inserted_event_ids: set[str] = set()
 
-    def ambiguous_server(request, timeout):
+    def ambiguous_server(request, _timeout=None, **_kw):
         nonlocal requests
         requests += 1
         body = request.data.decode("utf-8")

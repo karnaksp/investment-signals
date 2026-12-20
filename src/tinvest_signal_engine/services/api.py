@@ -614,7 +614,6 @@ def _source_health_response(
         )
         availability = _instrument_signal_availability(
             iid,
-            subscriptions,
             source_status,
             detector=detector,
             detector_error=detector_error,
@@ -688,7 +687,6 @@ def _instrument_source_status(
 
 def _instrument_signal_availability(
     instrument_id: str,
-    subscriptions: dict[str, Any],
     source_status: dict[str, dict[str, Any]],
     *,
     detector: Any,

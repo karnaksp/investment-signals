@@ -90,7 +90,7 @@ def test_build_heatmap_card_attaches_msk_timestamp(monkeypatch: pytest.MonkeyPat
         def load_regime(self):
             return None
 
-    def _fake_hm(prices, *, session_label="MOEX", updated_label=""):
+    def _fake_hm(_prices, *, session_label="MOEX", updated_label=""):
         captured["updated_label"] = updated_label
         tile = HeatmapTile("SBER", "Финансы", 250.0, 0.5)
         return SectorHeatmapData(

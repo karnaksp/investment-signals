@@ -779,9 +779,6 @@ def _handle_callback_query(
     token: str,
     cb_query: dict[str, Any],
     use_case: Any,
-    command_chat_id: str | None,
-    command_thread_id: int | None,
-    accepts_command_topic: Any,
     answer_callback_query: Any,
     edit_message_text: Any,
     send_command_reply: Any,
@@ -1754,7 +1751,7 @@ def _handle_callback_query(
             )
             copilot_resp, market_ctx = use_case.answer_query(desk_query)
             out_html = format_trader_response_html(
-                copilot_resp, market_context=market_ctx, query_text=desk_query.query_text
+                copilot_resp, market_context=market_ctx
             )
             reply_payload: dict[str, Any] = {
                 "chat_id": chat_id,
@@ -1783,7 +1780,7 @@ def run_cli_query(query_text: str, *, ticker: str | None = None) -> None:
     use_case = build_copilot_use_case()
     query = TraderDeskQuery(query_text=query_text, ticker=ticker)
     response, market = use_case.answer_query(query)
-    html_output = format_trader_response_html(response, market_context=market, query_text=query_text)
+    html_output = format_trader_response_html(response, market_context=market)
     print("\n=== КОНСУЛЬТАЦИЯ ТРЕЙДИНГ-ДЕСКА ===")
     print(html_output)
     print("===================================\n")
@@ -1912,9 +1909,6 @@ def run_telegram_listener(
                             token=token,
                             cb_query=cb_query,
                             use_case=use_case,
-                            command_chat_id=command_chat_id,
-                            command_thread_id=command_thread_id,
-                            accepts_command_topic=accepts_command_topic,
                             answer_callback_query=answer_callback_query,
                             edit_message_text=edit_message_text,
                             send_command_reply=send_command_reply,
@@ -3607,7 +3601,7 @@ def run_telegram_listener(
 
                     copilot_resp, market_ctx = use_case.answer_query(desk_query)
                     out_html = format_trader_response_html(
-                        copilot_resp, market_context=market_ctx, query_text=cleaned_text
+                        copilot_resp, market_context=market_ctx
                     )
 
                     # Send reply back

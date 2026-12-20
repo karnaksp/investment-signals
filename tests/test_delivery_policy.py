@@ -255,7 +255,7 @@ def test_instrument_cooldown_suppresses_repeated_delivery(monkeypatch) -> None:
 
 def test_persistent_rate_limit_survives_restart(monkeypatch) -> None:
     def count_since(
-        since: datetime, instrument_id: str | None, signal_type: str | None
+        _since: datetime, instrument_id: str | None, signal_type: str | None
     ) -> int:
         assert instrument_id is None
         assert signal_type is None

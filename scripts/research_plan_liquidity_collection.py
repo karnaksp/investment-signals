@@ -228,8 +228,6 @@ def build_collection_plan(
     schedule_dir: Path | None = None,
     working_directory: Path | None = None,
     status_run_dir: Path = Path("var/research/runs/fe7da78bab3fd474"),
-    status_output_dir: Path = Path("var/research/signal_90_status/current"),
-    audit_output_dir: Path = Path("var/research/goal_90_audit/current"),
     ca_cert: Path | None = None,
     insecure_skip_tls_verify: bool = False,
     now: datetime | None = None,
@@ -578,8 +576,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         signal_triggered_interval_seconds=args.signal_triggered_interval_seconds,
         schedule_dir=args.output_dir,
         status_run_dir=args.status_run_dir,
-        status_output_dir=args.status_output_dir,
-        audit_output_dir=args.audit_output_dir,
         ca_cert=args.ca_cert,
         insecure_skip_tls_verify=args.insecure_skip_tls_verify,
     )

@@ -146,7 +146,7 @@ def test_payload_fingerprint_survives_clickhouse_readback_normalization(
 
 
 def test_clickhouse_transport_error_is_classified(monkeypatch) -> None:
-    def fail(*args, **kwargs):
+    def fail(*_args, **_kwargs):
         raise URLError("offline")
 
     monkeypatch.setattr(clickhouse_detector_observations, "urlopen", fail)

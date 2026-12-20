@@ -558,10 +558,10 @@ def test_internal_runner_stages_full_combination_sources_and_wires_bounded_evide
             )
 
     def fake_build(
-        candles: object,
+        _candles: object,
         *,
-        dataset_fingerprint: str,
         request: object,
+        **_kw: object,
     ) -> object:
         captured.setdefault("requests", []).append(request)
         return report
