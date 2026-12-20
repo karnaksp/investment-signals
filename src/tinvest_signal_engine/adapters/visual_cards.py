@@ -4414,17 +4414,22 @@ def render_signal_stats_png(
     f_kpi_val = _load_font(25, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 32), "Статистика сигналов канала", font=f_title, fill=_INK)
     badge_txt = updated_label or f"{days} дн."
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
     draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, "Статистика сигналов канала", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
     draw.text(
         (40, 86),
-        f"Доставленные в Telegram · Окно {days} дн. · Оценено: {total_n}",
+        _clamp_text(draw, f"Доставленные в Telegram · Окно {days} дн. · Оценено: {total_n}", f_sub, w - 80),
         font=f_sub,
         fill=_MUTED,
     )
@@ -4433,11 +4438,18 @@ def render_signal_stats_png(
     draw = ImageDraw.Draw(img)
 
     # Top inline summary strip inside card
-    sum_metrics = (
-        ("Оценено сигналов", str(total_n), _INK),
-        ("В плюс", f"{overall_wr:.0f}% ({total_pos}/{total_n})", (*_GREEN_DARK, 255) if overall_wr >= 50.0 else _INK),
-        ("Сумма доходности", _fmt_pct_2(cum_pct), (*_GREEN_DARK, 255) if cum_pct > 0 else ((*_RED_DARK, 255) if cum_pct < 0 else _INK)),
-    )
+    if total_n == 0:
+        sum_metrics = (
+            ("Оценено сигналов", "0", _MUTED),
+            ("В плюс", "—", _MUTED),
+            ("Сумма доходности", "—", _MUTED),
+        )
+    else:
+        sum_metrics = (
+            ("Оценено сигналов", str(total_n), _INK),
+            ("В плюс", f"{overall_wr:.0f}% ({total_pos}/{total_n})", (*_GREEN_DARK, 255) if overall_wr >= 50.0 else _INK),
+            ("Сумма доходности", _fmt_pct_2(cum_pct), _sign_fg(cum_pct)),
+        )
     sw_col = (cx1 - cx0 - 56) // 3
     for idx, (ml, mv, mc) in enumerate(sum_metrics):
         mx = cx0 + 28 + idx * sw_col
@@ -4494,7 +4506,7 @@ def render_signal_stats_png(
             draw.text((776, ry_mid - 10), f"{win:.0f}%", font=f_pct, fill=tcol)
             avg_v = float(row.avg_return_pct)
             a_txt = f"ср. {_fmt_pct_2(avg_v)}"
-            a_col = (*_GREEN_DARK, 255) if avg_v > 0 else ((*_RED_DARK, 255) if avg_v < 0 else _MUTED)
+            a_col = _sign_fg(avg_v)
             aw = draw.textlength(a_txt, font=f_avg)
             draw.text((cx1 - 28 - aw, ry_mid - 10), a_txt, font=f_avg, fill=a_col)
 
@@ -4509,13 +4521,13 @@ def render_signal_stats_png(
                 "Лучший тип сигнала",
                 _fmt_pct_2(top_total),
                 f"{signal_type_label_ru(str(top.signal_type))} · в плюс {float(top.win_rate_pct):.0f}% (n={int(top.count)})",
-                (*_GREEN_DARK, 255) if top_total > 0 else (*_RED_DARK, 255),
+                _sign_fg(top_total),
             ),
             (
                 "Топ-сделка периода",
                 f"{best_tr.best_ticker} · {_fmt_pct_2(float(best_tr.best_return_pct))}",
                 f"{signal_type_label_ru(str(best_tr.signal_type))}",
-                (*_GREEN_DARK, 255) if float(best_tr.best_return_pct) > 0 else _INK,
+                _sign_fg(float(best_tr.best_return_pct)),
             ),
         )
     else:
@@ -4553,10 +4565,16 @@ def render_cbr_benchmark_png(
     target_gross = getattr(res, "target_yield_pct", None)
     alpha = getattr(res, "alpha_vs_mmf_pct", None)
     if target_net is not None and target_gross is not None and alpha is not None:
-        a_col = (5, 150, 105, 255) if float(alpha) > 0 else (220, 38, 38, 255)
+        a_v_bar = float(alpha)
+        if abs(a_v_bar) < 0.005:
+            a_col = _MUTED
+        elif a_v_bar > 0:
+            a_col = (5, 150, 105, 255)
+        else:
+            a_col = (220, 38, 38, 255)
         bars.append((
             "Ваша идея (после 13%)",
-            f"До НДФЛ {float(target_gross):.2f}% · Альфа {_fmt_pp_2(float(alpha))}",
+            f"До НДФЛ {float(target_gross):.2f}% · Альфа {_fmt_pp_2(a_v_bar)}",
             float(target_net),
             a_col,
         ))
@@ -4581,17 +4599,27 @@ def render_cbr_benchmark_png(
     f_kpi_val = _load_font(26, bold=True)
     f_kpi_sub = _load_font(15)
 
-    draw.text((40, 32), "Ориентир КС ЦБ РФ и LQDT", font=f_title, fill=_INK)
     badge_txt = updated_label or f"КС {float(res.key_rate_pct):.1f}%"
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
     draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text(
+        (40, 32),
+        _clamp_text(draw, "Ориентир КС ЦБ РФ и LQDT", f_title, max(200.0, px0 - 40 - 18)),
+        font=f_title,
+        fill=_INK,
+    )
 
     draw.text(
         (40, 86),
-        f"Ключевая ставка {float(res.key_rate_pct):.2f}% · Сравнение доходности кэша и порога акций",
+        _clamp_text(
+            draw,
+            f"Ключевая ставка {float(res.key_rate_pct):.2f}% · Сравнение доходности кэша и порога акций",
+            f_sub,
+            w - 80,
+        ),
         font=f_sub,
         fill=_MUTED,
     )
@@ -4627,11 +4655,17 @@ def render_cbr_benchmark_png(
     daily_s = f"~{float(res.daily_rub_per_1m):,.0f} ₽/день после НДФЛ 13%".replace(",", " ")
     if alpha is not None:
         a_v = float(alpha)
+        if a_v >= 0.005:
+            a_sub, a_fg = "Идея обгоняет безрисковый кэш", (*_GREEN_DARK, 255)
+        elif a_v <= -0.005:
+            a_sub, a_fg = "Уступает фонду ликвидности", (*_RED_DARK, 255)
+        else:
+            a_sub, a_fg = "Вровень с фондом ликвидности", _MUTED
         right_kpi = (
             "Альфа идеи к LQDT",
             _fmt_pp_2(a_v),
-            "Идея обгоняет безрисковый кэш" if a_v >= 0.005 else "Уступает фонду ликвидности",
-            (*_GREEN_DARK, 255) if a_v >= 0.005 else ((*_RED_DARK, 255) if a_v <= -0.005 else _MUTED),
+            a_sub,
+            a_fg,
         )
     else:
         right_kpi = (
@@ -4641,7 +4675,8 @@ def render_cbr_benchmark_png(
             (180, 83, 9, 255),
         )
 
-    kpis = (("На 1 000 000 ₽ в LQDT", monthly_s, daily_s, (*_GREEN_DARK, 255)), right_kpi)
+    lqdt_col = (*_GREEN_DARK, 255) if float(res.monthly_rub_per_1m) > 0 else _MUTED
+    kpis = (("На 1 000 000 ₽ в LQDT", monthly_s, daily_s, lqdt_col), right_kpi)
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
         _draw_shadow_card(img, (kx, ky0, kx + kw, ky1), radius=22)
@@ -4706,7 +4741,12 @@ def render_pivot_levels_png(
 
     draw.text(
         (40, 86),
-        f"Текущая цена: {_fmt_p(last_p)} · База: PDH {_fmt_p(pdh)} / PDL {_fmt_p(pdl)}",
+        _clamp_text(
+            draw,
+            f"Текущая цена: {_fmt_p(last_p)} · База: PDH {_fmt_p(pdh)} / PDL {_fmt_p(pdl)}",
+            f_sub,
+            w - 80,
+        ),
         font=f_sub,
         fill=_MUTED,
     )
@@ -4714,10 +4754,16 @@ def render_pivot_levels_png(
     # Top card: visual S2 — R2 horizontal zone strip
     _draw_shadow_card(img, (40, 130, 1040, 266), radius=24)
     d = ImageDraw.Draw(img)
-    d.text((76, 152), "Положение цены в канале S2 — R2", font=f_sec, fill=_INK)
-    zone_short = zone_ru.split("(", maxsplit=1)[0].strip()
-    z_col = (5, 150, 105, 255) if last_p >= pivot else (220, 38, 38, 255)
-    z_bg = (236, 253, 245, 255) if last_p >= pivot else (254, 242, 242, 255)
+    sec_title = "Положение цены в канале S2 — R2"
+    d.text((76, 152), sec_title, font=f_sec, fill=_INK)
+    max_zone_w = max(120.0, 1004 - 76 - d.textlength(sec_title, font=f_sec) - 36)
+    zone_short = _clamp_text(d, zone_ru.split("(", maxsplit=1)[0].strip(), f_pill, max_zone_w)
+    if abs(dist_p) < 0.005:
+        z_bg, z_col = _PILL_BG, (51, 65, 85, 255)
+    elif last_p >= pivot:
+        z_bg, z_col = (236, 253, 245, 255), (5, 150, 105, 255)
+    else:
+        z_bg, z_col = (254, 242, 242, 255), (220, 38, 38, 255)
     zw = int(d.textlength(zone_short, font=f_pill)) + 22
     d.rounded_rectangle([1004 - zw, 148, 1004, 178], radius=10, fill=z_bg)
     d.text((1004 - zw + 11, 153), zone_short, font=f_pill, fill=z_col)
@@ -4801,16 +4847,17 @@ def render_pivot_levels_png(
         d.text((582 - pw_s, ry_mid - 11), px_s, font=f_px, fill=_INK)
 
         d.rounded_rectangle([track_x0, ry_mid - 9, track_x1, ry_mid + 9], radius=6, fill=(241, 245, 249, 255))
-        bar_len = max(6, int((abs(dv) / max_abs) * half_w)) if abs(dv) > 0.01 else 4
-        if dv >= 0:
-            d.rounded_rectangle([zero_x, ry_mid - 9, zero_x + bar_len, ry_mid + 9], radius=5, fill=bar_c)
-        else:
-            d.rounded_rectangle([zero_x - bar_len, ry_mid - 9, zero_x, ry_mid + 9], radius=5, fill=bar_c)
+        if abs(dv) >= 0.005:
+            bar_len = max(6, int((abs(dv) / max_abs) * half_w))
+            if dv > 0:
+                d.rounded_rectangle([zero_x, ry_mid - 9, zero_x + bar_len, ry_mid + 9], radius=5, fill=bar_c)
+            else:
+                d.rounded_rectangle([zero_x - bar_len, ry_mid - 9, zero_x, ry_mid + 9], radius=5, fill=bar_c)
         d.line([(zero_x, ry_mid - 12), (zero_x, ry_mid + 12)], fill=(100, 116, 139, 220), width=2)
 
         v_txt = _fmt_pct_2(dv)
         vw = d.textlength(v_txt, font=f_pct)
-        v_col = (*_GREEN_DARK, 255) if dv >= 0.005 else ((*_RED_DARK, 255) if dv <= -0.005 else _MUTED)
+        v_col = _sign_fg(dv)
         d.text((1012 - vw, ry_mid - 10), v_txt, font=f_pct, fill=v_col)
 
     # Bottom 2 KPI cards
@@ -4829,7 +4876,7 @@ def render_pivot_levels_png(
             "Отклонение от Pivot",
             _fmt_pct_2(dist_p),
             f"Pivot: {_fmt_p(pivot)} · Закрытие пред. сессии: {_fmt_p(pclose)}",
-            (*_GREEN_DARK, 255) if dist_p >= 0.005 else ((*_RED_DARK, 255) if dist_p <= -0.005 else _MUTED),
+            _sign_fg(dist_p),
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
