@@ -164,7 +164,7 @@ def test_premarket_briefing_worker_diversifies_newshub_clusters(monkeypatch) -> 
         def recent_clusters(self, *, limit: int = 80, min_impact: int = 0):
             return tuple(sample)
 
-    monkeypatch.setattr("tinvest_signal_engine.services.market_pulse.build_redis_client", lambda: object())
+    monkeypatch.setattr("tinvest_signal_engine.services.market_pulse.build_redis_client", object)
     monkeypatch.setattr("tinvest_signal_engine.adapters.news_hub.RedisNewsHubStore", _FakeHub)
 
     articles = premarket_briefing_worker._load_overnight_news()
@@ -217,7 +217,7 @@ def test_evening_recap_worker_diversifies_top2_news_titles(monkeypatch) -> None:
         def load_all(self):
             return {}
 
-    monkeypatch.setattr(evening_recap_worker, "build_redis_client", lambda: object())
+    monkeypatch.setattr(evening_recap_worker, "build_redis_client", object)
     monkeypatch.setattr(evening_recap_worker, "_load_dict", lambda _rc, _k: {})
     monkeypatch.setattr(evening_recap_worker, "RedisNewsHubStore", _FakeHub)
     monkeypatch.setattr(evening_recap_worker, "RedisPaperTradingStore", _FakePaper)
