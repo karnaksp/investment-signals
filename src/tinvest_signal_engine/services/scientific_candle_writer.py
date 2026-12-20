@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import tempfile
 from pathlib import Path
 
 from tinvest_signal_engine.adapters.clickhouse_scientific_candles import (
@@ -65,7 +66,7 @@ def main() -> None:
         sink=WorkerHealthFileSink(
             Path(
                 os.getenv("SCIENTIFIC_CANDLE_HEALTH_SNAPSHOT_PATH")
-                or "/tmp/scientific-candle-writer-health.json"
+                or (Path(tempfile.gettempdir()) / "scientific-candle-writer-health.json")
             )
         ),
         stale_after_seconds=int(

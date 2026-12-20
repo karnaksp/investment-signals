@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -548,9 +549,11 @@ class RuntimeSettings:
                 0, int(os.getenv("INGESTOR_ORDERBOOK_MIN_INTERVAL_MS", "0"))
             ),
             ingestor_health_snapshot_path=Path(
-                os.getenv(
-                    "INGESTOR_HEALTH_SNAPSHOT_PATH",
-                    "/tmp/investment-signals/ingestor-health.json",
+                os.getenv("INGESTOR_HEALTH_SNAPSHOT_PATH")
+                or (
+                    Path(tempfile.gettempdir())
+                    / "investment-signals"
+                    / "ingestor-health.json"
                 )
             ),
             ingestor_health_stale_after_seconds=max(

@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, UTC
 import json
 import logging
 import os
+import tempfile
 from pathlib import Path
 
 from tinvest_signal_engine.adapters.postgres_reliability import connect_reliable_processing_store
@@ -77,7 +78,10 @@ def main() -> None:
         display_timezone=calendar.display_timezone)
     use_case = AnnounceSessionBoundaries(calendar=calendar, publisher=publisher)
     health = WorkerHealthTracker(worker_id="session_open_worker", sink=WorkerHealthFileSink(
-        Path(os.getenv("SESSION_OPEN_HEALTH_PATH", "/tmp/session-open-worker.json"))), stale_after_seconds=60)
+        Path(
+            os.getenv("SESSION_OPEN_HEALTH_PATH")
+            or (Path(tempfile.gettempdir()) / "session-open-worker.json")
+        )), stale_after_seconds=60)
     try:
         with graceful_shutdown_event(logger=logger, worker="session_open_worker") as stop:
             while not stop.is_set():

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import tempfile
 from datetime import datetime, UTC
 from decimal import Decimal
 from random import random
@@ -100,7 +101,7 @@ def main() -> None:
         sink=WorkerHealthFileSink(
             Path(
                 os.getenv("SIGNAL_OUTCOME_HEALTH_SNAPSHOT_PATH")
-                or "/tmp/signal-outcome-worker-health.json"
+                or (Path(tempfile.gettempdir()) / "signal-outcome-worker-health.json")
             )
         ),
         stale_after_seconds=_env_int(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import tempfile
 from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
@@ -213,7 +214,7 @@ def main() -> None:
         sink=WorkerHealthFileSink(
             Path(
                 os.getenv("DELIVERY_HEALTH_SNAPSHOT_PATH")
-                or "/tmp/delivery-worker-health.json"
+                or (Path(tempfile.gettempdir()) / "delivery-worker-health.json")
             )
         ),
         stale_after_seconds=int(

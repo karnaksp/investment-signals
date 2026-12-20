@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import tempfile
 from pathlib import Path
 
 from tinvest_signal_engine.adapters.clickhouse_reference_ticks import (
@@ -65,7 +66,7 @@ def main() -> None:
         sink=WorkerHealthFileSink(
             Path(
                 os.getenv("REFERENCE_TICK_HEALTH_SNAPSHOT_PATH")
-                or "/tmp/reference-tick-writer-health.json"
+                or (Path(tempfile.gettempdir()) / "reference-tick-writer-health.json")
             )
         ),
         stale_after_seconds=int(

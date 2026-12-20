@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, UTC
 import logging
 import os
+import tempfile
 from pathlib import Path
 
 from tinvest_signal_engine.adapters.clickhouse_resilience import (
@@ -92,7 +93,7 @@ def main() -> None:
         sink=WorkerHealthFileSink(
             Path(
                 os.getenv("PROSPECTIVE_SCIENTIFIC_HEALTH_SNAPSHOT_PATH")
-                or "/tmp/prospective-scientific-health.json"
+                or (Path(tempfile.gettempdir()) / "prospective-scientific-health.json")
             )
         ),
         stale_after_seconds=_env_int(

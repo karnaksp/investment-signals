@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import tempfile
 from pathlib import Path
 
 from tinvest_signal_engine.adapters.kafka_reliability import (
@@ -112,7 +113,7 @@ def main() -> None:
             sink=WorkerHealthFileSink(
                 Path(
                     os.getenv("DETECTOR_HEALTH_SNAPSHOT_PATH")
-                    or "/tmp/detector-health.json"
+                    or (Path(tempfile.gettempdir()) / "detector-health.json")
                 )
             ),
             stale_after_seconds=int(

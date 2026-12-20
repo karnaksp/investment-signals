@@ -5733,6 +5733,14 @@ def render_compound_growth_png(
     return _to_png_bytes(img)
 
 
+def _fmt_price_delta(val: float, *, ref_price: float) -> str:
+    """Format a price delta (e.g. ATR stop) at the reference price's decimal scale."""
+    if abs(ref_price) >= 10:
+        return f"{val:,.2f}".replace(",", " ")
+    trimmed = f"{val:.4f}".rstrip("0").rstrip(".")
+    return trimmed if "." in trimmed else f"{val:.2f}"
+
+
 def render_ticker_snapshot_png(
     data: object,
     *,
@@ -5884,7 +5892,7 @@ def render_ticker_snapshot_png(
     cards3 = (
         ("Размах PDH–PDL", f"{rng_pct:.2f}%" if has_levels else "—", f"{_fmt_p(float(pdl))} — {_fmt_p(float(pdh))}" if has_levels else "Нет данных", _INK if has_levels else _MUTED),
         ("Пивот (P / S1 / R1)", _fmt_p(pv.pivot) if pv is not None else "—", f"S1 {_fmt_p(pv.s1)} · R1 {_fmt_p(pv.r1)}" if pv is not None else "Нет данных", (29, 78, 216, 255) if pv is not None else _MUTED),
-        ("ATR-стоп (1.5×)", f"±{_fmt_p(atr_stop)}" if has_levels else "—", f"{atr_pct:.2f}% от цены" if has_levels else "Нет данных", (180, 83, 9, 255) if has_levels else _MUTED),
+        ("ATR-стоп (1.5×)", f"±{_fmt_price_delta(atr_stop, ref_price=last_px)}" if has_levels else "—", f"{atr_pct:.2f}% от цены" if has_levels else "Нет данных", (180, 83, 9, 255) if has_levels else _MUTED),
     )
     for i, (cl, cv, cs, vc) in enumerate(cards3):
         kx = 40 + i * (kw3 + gap)
