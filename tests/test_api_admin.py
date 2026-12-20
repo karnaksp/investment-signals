@@ -35,7 +35,7 @@ def client_ok(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setattr(
         api_module,
         "create_postgres_signal_store_with_retry",
-        lambda *args, **kwargs: mock_store,
+        lambda *_args, **_kwargs: mock_store,
     )
     app = api_module.create_app()
     with TestClient(app) as client:
@@ -104,7 +104,7 @@ def test_admin_pipeline_status_reports_delivery_health(
     monkeypatch.setattr(
         api_module,
         "create_postgres_signal_store_with_retry",
-        lambda *a, **k: mock_store,
+        lambda *_a, **_k: mock_store,
     )
 
     app = api_module.create_app()
@@ -250,7 +250,7 @@ def test_admin_pipeline_status_fails_closed_for_worker_heartbeat_defects(
     monkeypatch.setattr(
         api_module,
         "create_postgres_signal_store_with_retry",
-        lambda *a, **k: mock_store,
+        lambda *_a, **_k: mock_store,
     )
 
     app = api_module.create_app()
@@ -288,7 +288,7 @@ def test_ready_degraded_when_ping_fails(
     monkeypatch.setattr(
         api_module,
         "create_postgres_signal_store_with_retry",
-        lambda *a, **k: bad,
+        lambda *_a, **_k: bad,
     )
     app = api_module.create_app()
     with TestClient(app) as client:
@@ -308,7 +308,7 @@ def test_admin_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         api_module,
         "create_postgres_signal_store_with_retry",
-        lambda *a, **k: mock_store,
+        lambda *_a, **_k: mock_store,
     )
     app = api_module.create_app()
     hdrs = {"X-Admin-Token": "test-secret-token"}
@@ -330,7 +330,7 @@ def test_admin_signal_filters_forwarded(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(
         api_module,
         "create_postgres_signal_store_with_retry",
-        lambda *a, **k: mock_store,
+        lambda *_a, **_k: mock_store,
     )
     app = api_module.create_app()
     hdrs = {"X-Admin-Token": "test-secret-token"}
@@ -363,7 +363,7 @@ def test_admin_signal_unlabeled_filter_forwarded(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(
         api_module,
         "create_postgres_signal_store_with_retry",
-        lambda *a, **k: mock_store,
+        lambda *_a, **_k: mock_store,
     )
     app = api_module.create_app()
     with TestClient(app) as client:
@@ -387,7 +387,7 @@ def test_admin_feedback_save_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         api_module,
         "create_postgres_signal_store_with_retry",
-        lambda *a, **k: mock_store,
+        lambda *_a, **_k: mock_store,
     )
     app = api_module.create_app()
     with TestClient(app) as client:
@@ -432,7 +432,7 @@ def test_admin_instruments_merges_configured_universe_with_activity(
     monkeypatch.setattr(
         api_module,
         "create_postgres_signal_store_with_retry",
-        lambda *a, **k: mock_store,
+        lambda *_a, **_k: mock_store,
     )
 
     app = api_module.create_app()
@@ -465,7 +465,7 @@ def test_admin_delivery_and_calibration_endpoints(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(
         api_module,
         "create_postgres_signal_store_with_retry",
-        lambda *a, **k: mock_store,
+        lambda *_a, **_k: mock_store,
     )
     app = api_module.create_app()
     hdrs = {"X-Admin-Token": "test-secret-token"}
@@ -489,7 +489,7 @@ def test_admin_feedback_overview_endpoint(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(
         api_module,
         "create_postgres_signal_store_with_retry",
-        lambda *a, **k: mock_store,
+        lambda *_a, **_k: mock_store,
     )
     app = api_module.create_app()
     with TestClient(app) as client:
@@ -533,12 +533,12 @@ def test_admin_instrument_insights_returns_clickhouse_payload(
     monkeypatch.setattr(
         api_module,
         "create_postgres_signal_store_with_retry",
-        lambda *a, **k: mock_store,
+        lambda *_a, **_k: mock_store,
     )
     monkeypatch.setattr(
         api_module,
         "fetch_instrument_insights",
-        lambda *a, **k: {
+        lambda *_a, **_k: {
             "status": "ok",
             "instrument_id": "SBER_TQBR",
             "volume": {"today": {"turnover_raw": 1000}, "previous_same_time": {"turnover_raw": 800}},
@@ -591,7 +591,7 @@ def test_admin_accuracy_missing_returns_empty_state(
     monkeypatch.setattr(
         api_module,
         "create_postgres_signal_store_with_retry",
-        lambda *a, **k: mock_store,
+        lambda *_a, **_k: mock_store,
     )
     app = api_module.create_app()
     with TestClient(app) as client:
@@ -644,7 +644,7 @@ def test_admin_delivery_simulation_endpoint(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(
         api_module,
         "create_postgres_signal_store_with_retry",
-        lambda *a, **k: mock_store,
+        lambda *_a, **_k: mock_store,
     )
     app = api_module.create_app()
     with TestClient(app) as client:
@@ -701,7 +701,7 @@ def test_admin_delivery_simulation_admin_only_rollout_preset(
     monkeypatch.setattr(
         api_module,
         "create_postgres_signal_store_with_retry",
-        lambda *a, **k: mock_store,
+        lambda *_a, **_k: mock_store,
     )
     app = api_module.create_app()
     with TestClient(app) as client:

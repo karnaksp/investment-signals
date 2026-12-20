@@ -101,7 +101,7 @@ def test_load_obs_slices_30d_cache_when_7d_misses(monkeypatch) -> None:
     monkeypatch.setattr(
         vcs,
         "_fetch_and_cache_channel_perf_observations",
-        lambda **kw: (_ for _ in ()).throw(AssertionError("should not fetch synchronously!")),
+        lambda **_kw: (_ for _ in ()).throw(AssertionError("should not fetch synchronously!")),
     )
 
     out = vcs._load_channel_perf_observations(days=7)

@@ -181,7 +181,7 @@ def test_official_http_reports_are_cached_only_after_validation(tmp_path):
 ])
 def test_missing_file_is_distinct_from_access_or_schema_failure(tmp_path, status, body, expected):
     source = ShfePositionSource(cache_dir=tmp_path, client=httpx.Client(transport=httpx.MockTransport(
-        lambda request: httpx.Response(status, content=body),
+        lambda _request: httpx.Response(status, content=body),
     )))
     if expected is None:
         assert source.load(TODAY) is None

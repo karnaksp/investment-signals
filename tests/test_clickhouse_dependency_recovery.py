@@ -140,7 +140,7 @@ def test_outcome_worker_shutdown_interrupts_clickhouse_backoff() -> None:
 def test_outcome_reader_classifies_clickhouse_500(monkeypatch) -> None:
     monkeypatch.setattr(
         "tinvest_signal_engine.adapters.clickhouse_reference_ticks.urlopen",
-        lambda request, timeout: (_ for _ in ()).throw(
+        lambda request, _timeout=None, **_kw: (_ for _ in ()).throw(
             HTTPError(
                 request.full_url,
                 500,

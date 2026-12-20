@@ -395,12 +395,12 @@ def test_internal_runner_streams_dense_non_jump_model_without_cache_load(
     monkeypatch.setattr(
         replay_api,
         "partitioned_prospective_split",
-        lambda cache: SimpleNamespace(),
+        lambda _cache: SimpleNamespace(),
     )
     monkeypatch.setattr(
         replay_api,
         "iter_independent_prospective_row_partitions",
-        lambda cache, *, request: ((derived_pair,),),
+        lambda _cache, **_kwargs: ((derived_pair,),),
     )
 
     def fingerprint_from_rows(*, rows: object, **_: object) -> str:
@@ -416,7 +416,7 @@ def test_internal_runner_streams_dense_non_jump_model_without_cache_load(
     monkeypatch.setattr(
         replay_api,
         "build_partitioned_prospective_scientific_research",
-        lambda *args, **kwargs: (_ for _ in ()).throw(
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
             AssertionError("dense model must use the external spool")
         ),
     )

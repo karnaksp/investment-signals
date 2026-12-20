@@ -142,7 +142,7 @@ def test_visual_card_service_captions_escape_html(monkeypatch) -> None:
     monkeypatch.setattr(
         vcs,
         "fetch_recent_delivered_signals",
-        lambda limit=6, ticker=None: [
+        lambda *_args, **_kwargs: [
             SimpleNamespace(
                 signal_id="sig-1",
                 ticker="SBER",
@@ -159,7 +159,7 @@ def test_visual_card_service_captions_escape_html(monkeypatch) -> None:
     )
     monkeypatch.setattr(
         "tinvest_signal_engine.adapters.visual_cards.render_recent_signals_png",
-        lambda items, **kw: _PNG_MAGIC,
+        lambda *_args, **_kwargs: _PNG_MAGIC,
     )
     res_sig = vcs.build_recent_signals_card(ticker="<script>&bad>")
     assert res_sig is not None
@@ -176,10 +176,10 @@ def test_visual_card_service_captions_escape_html(monkeypatch) -> None:
         change_pct=1.25,
         change_5m_pct=0.1,
     )
-    monkeypatch.setattr(vcs, "_assemble_ticker_snapshot_data", lambda t: (fake_snap, None))
+    monkeypatch.setattr(vcs, "_assemble_ticker_snapshot_data", lambda _t: (fake_snap, None))
     monkeypatch.setattr(
         "tinvest_signal_engine.adapters.visual_cards.render_ticker_snapshot_png",
-        lambda s, **kw: _PNG_MAGIC,
+        lambda *_args, **_kwargs: _PNG_MAGIC,
     )
     res_snap = vcs.build_ticker_snapshot_card("SBER")
     assert res_snap is not None
@@ -198,14 +198,14 @@ def test_visual_card_service_captions_escape_html(monkeypatch) -> None:
         tp_3r=106.0,
     )
     monkeypatch.setattr(vcs, "build_redis_client", lambda: None)
-    monkeypatch.setattr(vcs, "_resolve_canonical_ticker_price", lambda c, m: ("SBER", 100.0))
+    monkeypatch.setattr(vcs, "_resolve_canonical_ticker_price", lambda _c, _m: ("SBER", 100.0))
     monkeypatch.setattr(
         "tinvest_signal_engine.domain.risk_calculator.compute_position_size",
-        lambda **kw: (fake_plan, ""),
+        lambda **_kw: (fake_plan, ""),
     )
     monkeypatch.setattr(
         "tinvest_signal_engine.adapters.visual_cards.render_position_size_png",
-        lambda p, **kw: _PNG_MAGIC,
+        lambda *_args, **_kwargs: _PNG_MAGIC,
     )
     _, cap_pos, _ = vcs.build_position_size_card("SBER", "98")
     assert "X&lt;Y&gt;&amp;Z" in cap_pos

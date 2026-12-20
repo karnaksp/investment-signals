@@ -1857,7 +1857,7 @@ def test_liquidity_update_preflight_blocks_late_full_window(tmp_path: Path, monk
     monkeypatch.setattr(
         updater,
         "_collection_preflight",
-        lambda args: {
+        lambda _args: {
             "status": "outside_research_session",
             "can_complete_full_window_today": False,
             "reason_code": "not_enough_time_for_full_prior_window",
@@ -1866,7 +1866,7 @@ def test_liquidity_update_preflight_blocks_late_full_window(tmp_path: Path, monk
     monkeypatch.setattr(
         updater,
         "_collect_orderbook",
-        lambda args: (_ for _ in ()).throw(AssertionError("collector must not run")),
+        lambda _args: (_ for _ in ()).throw(AssertionError("collector must not run")),
     )
     args = argparse.Namespace(
         output_dir=tmp_path,

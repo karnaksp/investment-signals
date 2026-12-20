@@ -143,7 +143,7 @@ def test_only_current_minute_gets_published(opening):
 
 
 def prepared(opening):
-    store = SimpleNamespace(persist_session_notification_once=lambda event, alert: SimpleNamespace(replayed=False))
+    store = SimpleNamespace(persist_session_notification_once=lambda _event, _alert: SimpleNamespace(replayed=False))
     saved = []
     def persist(event, alert):
         saved.append((event, alert))

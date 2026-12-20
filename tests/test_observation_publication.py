@@ -64,7 +64,7 @@ def test_clickhouse_sink_maps_0351_columns_and_seals_flags(monkeypatch) -> None:
     monkeypatch.setattr(
         clickhouse_detector_observations,
         "urlopen",
-        lambda request, timeout: requests.append(request) or _Response(),
+        lambda request, _timeout=None, **_kw: requests.append(request) or _Response(),
     )
     sink = ClickHouseDetectorObservationSink(
         base_url="http://clickhouse:8123",
@@ -123,7 +123,7 @@ def test_payload_fingerprint_survives_clickhouse_readback_normalization(
     monkeypatch.setattr(
         clickhouse_detector_observations,
         "urlopen",
-        lambda request, timeout: requests.append(request) or _Response(),
+        lambda request, _timeout=None, **_kw: requests.append(request) or _Response(),
     )
     sink = ClickHouseDetectorObservationSink(
         base_url="http://clickhouse:8123",
@@ -169,7 +169,7 @@ def test_clickhouse_sink_batches_rows_and_retries_ambiguous_timeouts(
     monkeypatch.setattr(
         clickhouse_detector_observations,
         "urlopen",
-        lambda request, timeout: requests.append(request) or _Response(),
+        lambda request, _timeout=None, **_kw: requests.append(request) or _Response(),
     )
     sink = ClickHouseDetectorObservationSink(
         base_url="http://clickhouse:8123",
@@ -192,7 +192,7 @@ def test_clickhouse_sink_batches_rows_and_retries_ambiguous_timeouts(
     monkeypatch.setattr(
         clickhouse_detector_observations,
         "urlopen",
-        lambda *args, **kwargs: (_ for _ in ()).throw(TimeoutError()),
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(TimeoutError()),
     )
     with pytest.raises(ObservationPublicationFailure) as failure:
         sink.persist_many((_observation(), second))

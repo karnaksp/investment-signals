@@ -152,7 +152,7 @@ def test_legacy_adapter_checkpoint_hydrates_restart_from_opaque_payload() -> Non
     settings = RuntimeSettings.from_env()
     first = LegacyDetectionAdapter(
         settings,
-        delivered_count_since=lambda **kwargs: 0,
+        delivered_count_since=lambda **_kwargs: 0,
     )
     event = _event()
     event = replace(
@@ -169,7 +169,7 @@ def test_legacy_adapter_checkpoint_hydrates_restart_from_opaque_payload() -> Non
     assert checkpoint.state_schema_version == "detector-state-v2-zlib"
     restarted = LegacyDetectionAdapter(
         settings,
-        delivered_count_since=lambda **kwargs: 0,
+        delivered_count_since=lambda **_kwargs: 0,
         checkpoints=(checkpoint,),
     )
     restored = restarted._detector._states[event.instrument_id]
@@ -181,7 +181,7 @@ def test_legacy_adapter_still_reads_v1_uncompressed_checkpoint() -> None:
     settings = RuntimeSettings.from_env()
     first = LegacyDetectionAdapter(
         settings,
-        delivered_count_since=lambda **kwargs: 0,
+        delivered_count_since=lambda **_kwargs: 0,
     )
     event = replace(
         _event(),
@@ -203,7 +203,7 @@ def test_legacy_adapter_still_reads_v1_uncompressed_checkpoint() -> None:
 
     restarted = LegacyDetectionAdapter(
         settings,
-        delivered_count_since=lambda **kwargs: 0,
+        delivered_count_since=lambda **_kwargs: 0,
         checkpoints=(v1,),
     )
 
@@ -217,7 +217,7 @@ def test_legacy_adapter_acks_detector_config_on_startup() -> None:
 
     LegacyDetectionAdapter(
         settings,
-        delivered_count_since=lambda **kwargs: 0,
+        delivered_count_since=lambda **_kwargs: 0,
         config_ack_sink=sink,
         detector_instance_id="detector-test-1",
     )
@@ -248,7 +248,7 @@ def test_legacy_adapter_acks_detector_config_after_hot_reload(tmp_path: Path) ->
     sink = _AckSink()
     adapter = LegacyDetectionAdapter(
         settings,
-        delivered_count_since=lambda **kwargs: 0,
+        delivered_count_since=lambda **_kwargs: 0,
         config_ack_sink=sink,
         detector_instance_id="detector-test-2",
     )
@@ -279,7 +279,7 @@ def _reloadable_adapter(tmp_path: Path):
     )
     sink = _AckSink()
     adapter = LegacyDetectionAdapter(
-        settings, delivered_count_since=lambda **kwargs: 0, config_ack_sink=sink,
+        settings, delivered_count_since=lambda **_kwargs: 0, config_ack_sink=sink,
     )
     return adapter, sink, detector_path, overrides_path
 

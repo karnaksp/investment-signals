@@ -1646,7 +1646,7 @@ def test_stage227_228_whatif_uses_shared_channel_perf_observations(monkeypatch) 
         SignalOutcomeObservation(f"s{i}", "SBER", "SBER_TQBR", "price_jump", "long", now, 270.0, 0.8 if i % 4 else -0.2, 300)
         for i in range(16)
     ]
-    monkeypatch.setattr(vcs, "_load_channel_perf_observations", lambda *, days=14: fake_obs)
+    monkeypatch.setattr(vcs, "_load_channel_perf_observations", lambda **_kwargs: fake_obs)
     res = vcs.build_whatif_card(amount_rub=300_000.0, days=14)
     assert res is not None
     png, cap, kb = res

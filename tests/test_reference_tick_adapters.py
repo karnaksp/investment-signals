@@ -146,7 +146,7 @@ def test_clickhouse_store_deduplicates_batch_input_before_idempotent_insert(
     requests = []
     monkeypatch.setattr(
         "tinvest_signal_engine.adapters.clickhouse_reference_ticks.urlopen",
-        lambda request, timeout: requests.append(request) or _Response(),
+        lambda request, _timeout=None, **_kw: requests.append(request) or _Response(),
     )
     store = ClickHouseReferenceTickStore(
         base_url="http://clickhouse:8123",
@@ -193,7 +193,7 @@ def test_clickhouse_store_classifies_transient_failures(
 ) -> None:
     monkeypatch.setattr(
         "tinvest_signal_engine.adapters.clickhouse_reference_ticks.urlopen",
-        lambda request, timeout: (_ for _ in ()).throw(failure),
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(failure),
     )
     store = ClickHouseReferenceTickStore(
         base_url="http://clickhouse:8123",
