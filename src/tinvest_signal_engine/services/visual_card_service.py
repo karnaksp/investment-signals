@@ -318,9 +318,21 @@ def build_market_pulse_card() -> tuple[bytes, str, dict[str, object] | None] | N
     regime = rstore.load_regime()
     quotes = rstore.load_global_quotes()
     by_sym = {q.symbol: q for q in quotes}
+    from tinvest_signal_engine.adapters.visual_cards import _clean_news_headline
+    from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
+
     clusters = RedisNewsHubStore(rc).recent_clusters(limit=25, min_impact=50)
     sentiments = [c.sentiment for c in clusters]
-    top_title = max(clusters, key=lambda c: c.impact_score).title if clusters else ""
+    top_title = (
+        _clean_news_headline(
+            max(
+                clusters,
+                key=lambda c: (_news_relevance_score(c), c.published_at.timestamp()),
+            ).title
+        )
+        if clusters
+        else ""
+    )
     now_msk_dt = datetime.now(tz=timezone.utc) + timedelta(hours=3)
     now_msk = now_msk_dt.strftime("%H:%M МСК")
     is_weekend, basis_note = format_pulse_basis(now_msk_dt)
@@ -676,15 +688,31 @@ def build_recap_card() -> tuple[bytes, str, dict[str, object] | None] | None:
         return None
     prices = _load_dict(rc, "market:moex:prices")
     levels = _load_dict(rc, "market:moex:levels")
-    clusters = RedisNewsHubStore(rc).recent_clusters(limit=10, min_impact=50)
-    news_titles = [c.title for c in sorted(clusters, key=lambda x: x.impact_score, reverse=True)[:2]]
+    from tinvest_signal_engine.adapters.visual_cards import _clean_news_headline
+    from tinvest_signal_engine.domain.news_intelligence import select_diverse_top_news
+    from tinvest_signal_engine.domain.telegram_commands import _news_relevance_score
+
+    clusters = RedisNewsHubStore(rc).recent_clusters(limit=30, min_impact=55)
+    ranked_clusters = sorted(
+        clusters,
+        key=lambda c: (_news_relevance_score(c), c.published_at.timestamp()),
+        reverse=True,
+    )
+    diverse_clusters = select_diverse_top_news(
+        ranked_clusters,
+        limit=2,
+        max_per_lead=1,
+        max_per_category=1,
+    )
+    news_titles = [_clean_news_headline(c.title) for c in diverse_clusters[:2]]
     paper_leader = ""
     try:
         accs = RedisPaperTradingStore(rc).load_all()
         if accs and prices:
             best = max(accs.values(), key=lambda a: a.equity_rub(prices))
-            ret = ((best.equity_rub(prices) - STARTING_CASH_RUB) / STARTING_CASH_RUB) * 100.0
-            paper_leader = f"{best.user_name} ({_fmt_cap_pct(ret)})"
+            if best.trades_closed > 0 or best.positions:
+                ret = ((best.equity_rub(prices) - STARTING_CASH_RUB) / STARTING_CASH_RUB) * 100.0
+                paper_leader = f"{best.user_name} ({_fmt_cap_pct(ret)})"
     except Exception:
         paper_leader = ""
     png, caption = build_evening_recap_payload(
