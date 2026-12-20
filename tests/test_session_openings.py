@@ -330,102 +330,102 @@ def test_session_producer_requires_macro_destination_when_route_enabled(routed_s
     assert session_delivery_target(replace(routed_settings, session_alert_telegram_enabled=False)) == DeliveryTarget(
         "telegram", "-100100:20")
 
-@pytest.mark.parametrize('session', ['tokyo','london','frankfurt','paris','amsterdam','zurich','milan','madrid','stockholm','helsinki','singapore','seoul','taipei','mumbai','jakarta','bangkok','kuala_lumpur','toronto','sao_paulo','mexico','johannesburg','dubai','abu_dhabi','riyadh','istanbul','ice_brent','lme','cme_grains','cme_fx'])
+@pytest.mark.parametrize("session", ["tokyo","london","frankfurt","paris","amsterdam","zurich","milan","madrid","stockholm","helsinki","singapore","seoul","taipei","mumbai","jakarta","bangkok","kuala_lumpur","toronto","sao_paulo","mexico","johannesburg","dubai","abu_dhabi","riyadh","istanbul","ice_brent","lme","cme_grains","cme_fx"])
 def test_each_major_hub_has_both_open_and_close(calendar, session):
-    rows = [e for e in calendar.boundaries(now=moment('2026-11-05T12:00:00+00:00')) if e.session_id==session]
-    assert {'open','close'} <= {e.event_kind for e in rows}, session
+    rows = [e for e in calendar.boundaries(now=moment("2026-11-05T12:00:00+00:00")) if e.session_id==session]
+    assert {"open","close"} <= {e.event_kind for e in rows}, session
 
 
 def test_japan_close_and_lunch_boundaries(calendar):
-    assert find(calendar,'tokyo','2026-11-05','close')[0].event_at == moment('2026-11-05T06:30:00+00:00')
-    assert find(calendar,'tokyo','2026-11-05','break_start')[0].event_at == moment('2026-11-05T02:30:00+00:00')
-    assert find(calendar,'tokyo','2026-11-05','break_end')[0].event_at == moment('2026-11-05T03:30:00+00:00')
+    assert find(calendar,"tokyo","2026-11-05","close")[0].event_at == moment("2026-11-05T06:30:00+00:00")
+    assert find(calendar,"tokyo","2026-11-05","break_start")[0].event_at == moment("2026-11-05T02:30:00+00:00")
+    assert find(calendar,"tokyo","2026-11-05","break_end")[0].event_at == moment("2026-11-05T03:30:00+00:00")
 
 
 def test_europe_closes_at_same_instant_and_groups_into_one_notice(calendar):
-    now=moment('2026-11-05T16:30:00+00:00')
+    now=moment("2026-11-05T16:30:00+00:00")
     groups=[]
     publisher=SimpleNamespace(publish=lambda events, **_: groups.append(events) or True)
     AnnounceSessionBoundaries(calendar=calendar,publisher=publisher).execute(now=now)
-    closes=[g for g in groups if g[0].event_kind=='close']
+    closes=[g for g in groups if g[0].event_kind=="close"]
     assert len(closes)==1
-    assert {'london','frankfurt','paris','amsterdam','zurich','milan','madrid'} <= {e.session_id for e in closes[0]}
-    html=render_session_boundary_html(boundary_payload(closes[0],display_timezone='Europe/Istanbul'))
-    assert 'Закрытие торгов' in html and 'Париж' in html and 'Амстердам' in html
-    assert '19:30' not in html and '17:30' not in html
+    assert {"london","frankfurt","paris","amsterdam","zurich","milan","madrid"} <= {e.session_id for e in closes[0]}
+    html=render_session_boundary_html(boundary_payload(closes[0],display_timezone="Europe/Istanbul"))
+    assert "Закрытие торгов" in html and "Париж" in html and "Амстердам" in html
+    assert "19:30" not in html and "17:30" not in html
     assert len(html)<4096
 
 
 def test_early_us_close_and_sgx_half_day(calendar):
-    assert find(calendar,'us_stocks','2026-11-27','close')[0].event_at == moment('2026-11-27T18:00:00+00:00')
-    assert find(calendar,'singapore','2026-12-24','close')[0].event_at == moment('2026-12-24T04:00:00+00:00')
-    assert not find(calendar,'singapore','2026-12-24','break_start')
+    assert find(calendar,"us_stocks","2026-11-27","close")[0].event_at == moment("2026-11-27T18:00:00+00:00")
+    assert find(calendar,"singapore","2026-12-24","close")[0].event_at == moment("2026-12-24T04:00:00+00:00")
+    assert not find(calendar,"singapore","2026-12-24","break_start")
 
 
 def test_korea_obsolete_lunch_is_removed_and_singapore_lunch_is_present(calendar):
-    assert not find(calendar,'seoul','2026-11-05','break_start')
-    assert not find(calendar,'seoul','2026-11-05','break_end')
-    assert find(calendar,'singapore','2026-11-05','break_start')[0].event_at.hour==4
-    assert find(calendar,'singapore','2026-11-05','break_end')[0].event_at.hour==5
+    assert not find(calendar,"seoul","2026-11-05","break_start")
+    assert not find(calendar,"seoul","2026-11-05","break_end")
+    assert find(calendar,"singapore","2026-11-05","break_start")[0].event_at.hour==4
+    assert find(calendar,"singapore","2026-11-05","break_end")[0].event_at.hour==5
 
 
 def test_friday_shfe_close_is_saturday_and_holiday_tail_is_absent(calendar):
-    assert find(calendar,'shfe_night','2026-11-07','close')[0].event_at==moment('2026-11-06T18:30:00+00:00')
-    assert not find(calendar,'shfe_night','2026-10-01','close')
-    assert find(calendar,'shfe_night_base','2026-11-07','close')[0].event_at==moment('2026-11-06T17:00:00+00:00')
+    assert find(calendar,"shfe_night","2026-11-07","close")[0].event_at==moment("2026-11-06T18:30:00+00:00")
+    assert not find(calendar,"shfe_night","2026-10-01","close")
+    assert find(calendar,"shfe_night_base","2026-11-07","close")[0].event_at==moment("2026-11-06T17:00:00+00:00")
 
 
 def test_moex_holiday_futures_close_differs_from_stocks(calendar):
-    assert find(calendar,'moex','2026-11-04','close')[0].event_at==moment('2026-11-04T16:00:00+00:00')
-    assert find(calendar,'moex_futures','2026-11-04','close')[0].event_at==moment('2026-11-04T20:50:00+00:00')
-    assert not find(calendar,'moex_evening','2026-11-04')
-    assert find(calendar,'moex_evening','2026-11-05','close')[0].event_at==moment('2026-11-05T20:50:00+00:00')
+    assert find(calendar,"moex","2026-11-04","close")[0].event_at==moment("2026-11-04T16:00:00+00:00")
+    assert find(calendar,"moex_futures","2026-11-04","close")[0].event_at==moment("2026-11-04T20:50:00+00:00")
+    assert not find(calendar,"moex_evening","2026-11-04")
+    assert find(calendar,"moex_evening","2026-11-05","close")[0].event_at==moment("2026-11-05T20:50:00+00:00")
 
 
 def test_brent_sunday_open_and_shortened_thanksgiving_close(calendar):
-    assert find(calendar,'ice_brent','2026-11-08')[0].event_at==moment('2026-11-08T23:00:00+00:00')
-    assert not find(calendar,'ice_brent','2026-11-09')  # Already opened Sunday, no fictitious Monday reopen.
-    assert find(calendar,'ice_brent','2026-11-26','close')[0].event_at==moment('2026-11-26T18:30:00+00:00')
-    assert find(calendar,'ice_brent','2026-12-24','close')[0].event_at==moment('2026-12-24T19:00:00+00:00')
+    assert find(calendar,"ice_brent","2026-11-08")[0].event_at==moment("2026-11-08T23:00:00+00:00")
+    assert not find(calendar,"ice_brent","2026-11-09")  # Already opened Sunday, no fictitious Monday reopen.
+    assert find(calendar,"ice_brent","2026-11-26","close")[0].event_at==moment("2026-11-26T18:30:00+00:00")
+    assert find(calendar,"ice_brent","2026-12-24","close")[0].event_at==moment("2026-12-24T19:00:00+00:00")
 
 
 def test_muhurat_special_sunday_and_brazil_new_november_close(calendar):
-    special=find(calendar,'mumbai','2026-11-08')[0]
-    assert special.event_at==moment('2026-11-08T08:50:00+00:00')
-    assert 'Muhurat' in special.note
-    assert not find(calendar,'mumbai','2026-11-10')
-    assert find(calendar,'sao_paulo','2026-11-05','close')[0].event_at==moment('2026-11-05T21:00:00+00:00')
+    special=find(calendar,"mumbai","2026-11-08")[0]
+    assert special.event_at==moment("2026-11-08T08:50:00+00:00")
+    assert "Muhurat" in special.note
+    assert not find(calendar,"mumbai","2026-11-10")
+    assert find(calendar,"sao_paulo","2026-11-05","close")[0].event_at==moment("2026-11-05T21:00:00+00:00")
 
 
 def test_v1_opening_payload_remains_renderable(opening):
-    p={'session_version':'market_sessions_v1','opens_at':opening.event_at.isoformat(),
-       'display_timezone':'Europe/Istanbul','session_id':opening.session_id,'title':opening.title,
-       'timezone_name':opening.timezone_name,'instruments':opening.instruments,'kind':'exchange',
-       'source_url':opening.source_url,'note':''}
-    assert 'Открытие торгов' in render_session_boundary_html(p)
-    task=DeliveryTask('x','s','telegram',{'signal_type':'market_session_open','payload':p,
-                     'source_event_at':opening.event_at.isoformat()},1)
+    p={"session_version":"market_sessions_v1","opens_at":opening.event_at.isoformat(),
+       "display_timezone":"Europe/Istanbul","session_id":opening.session_id,"title":opening.title,
+       "timezone_name":opening.timezone_name,"instruments":opening.instruments,"kind":"exchange",
+       "source_url":opening.source_url,"note":""}
+    assert "Открытие торгов" in render_session_boundary_html(p)
+    task=DeliveryTask("x","s","telegram",{"signal_type":"market_session_open","payload":p,
+                     "source_event_at":opening.event_at.isoformat()},1)
     assert QueuedDeliveryRecoveryAdapter(None,clock=lambda:opening.event_at).evaluate(task).allow_external_delivery
 
 
 def test_closing_payload_cannot_masquerade_as_opening(opening):
-    _,alert=prepared(replace(opening,event_kind='close'))
+    _,alert=prepared(replace(opening,event_kind="close"))
     p=signal_record_to_dict(alert.signal)
-    p['signal_type']='market_session_open'
-    task=DeliveryTask('x','s','telegram',p,1)
-    assert QueuedDeliveryRecoveryAdapter(None,clock=lambda:opening.event_at).evaluate(task).reason_code=='session_boundary_invalid'
+    p["signal_type"]="market_session_open"
+    task=DeliveryTask("x","s","telegram",p,1)
+    assert QueuedDeliveryRecoveryAdapter(None,clock=lambda:opening.event_at).evaluate(task).reason_code=="session_boundary_invalid"
 
 
 def test_all_daily_group_messages_fit_telegram(calendar):
     from collections import defaultdict
     groups=defaultdict(list)
-    for e in calendar.boundaries(now=moment('2026-11-05T12:00:00+00:00')):
+    for e in calendar.boundaries(now=moment("2026-11-05T12:00:00+00:00")):
         groups[(e.event_at,e.event_kind)].append(e)
     assert len(groups)>20
     for events in groups.values():
-        html=render_session_boundary_html(boundary_payload(tuple(events),display_timezone='Europe/Istanbul'))
+        html=render_session_boundary_html(boundary_payload(tuple(events),display_timezone="Europe/Istanbul"))
         assert len(html)<=4096
-        assert all(word not in html for word in ('местное','(Стамбул)','Сталь, резина','Технический перерыв'))
+        assert all(word not in html for word in ("местное","(Стамбул)","Сталь, резина","Технический перерыв"))
 
 
 def test_europe_openings_group_into_single_european_notice(calendar):

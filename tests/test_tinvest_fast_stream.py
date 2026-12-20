@@ -13,7 +13,7 @@ class _FakeRawResponse:
         self._payload_name = payload_name
         setattr(self, payload_name, obj)
 
-    def WhichOneof(self, _name: str) -> str:
+    def WhichOneof(self, _name: str) -> str:  # noqa: N802
         return self._payload_name
 
 

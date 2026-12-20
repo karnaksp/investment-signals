@@ -26,7 +26,7 @@ def test_all_llm_clients_use_explicit_proxy_and_do_not_fall_back(monkeypatch):
             requests.append(("GET", self.path))
             self.send_response(200)
             self.end_headers()
-            self.wfile.write(b'proxied')
+            self.wfile.write(b"proxied")
 
         def do_CONNECT(self):
             requests.append(("CONNECT", self.path))

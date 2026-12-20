@@ -99,5 +99,5 @@ def test_copilot_service_escapes_quiz_curve_and_bet_html() -> None:
     assert "html.escape(cv_tokens[0].upper())" in src
     assert "html.escape(_bargs)" in src
     # Verify /bet not-found forwards thread_id
-    bet_idx = src.index('Не найдена цена для <code>{html.escape(_bargs)}</code>.')
+    bet_idx = src.index("Не найдена цена для <code>{html.escape(_bargs)}</code>.")
     assert "message_thread_id" in src[bet_idx : bet_idx + 260]

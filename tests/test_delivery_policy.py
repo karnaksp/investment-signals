@@ -749,9 +749,9 @@ def test_zero_override_cannot_disable_trading_minimum(monkeypatch, tmp_path):
 def test_futures_turnover_is_converted_once_and_unknown_specification_fails_closed(tmp_path):
     path = tmp_path / "instruments.yaml"
     path.write_text(
-        'instruments:\n- ticker: GDZ6\n  class_code: SPBFUT\n  futures_contract:\n'
-        '    settlement_currency: RUB\n    min_price_increment: 0.1\n'
-        '    min_price_increment_amount: 8.0\n'
+        "instruments:\n- ticker: GDZ6\n  class_code: SPBFUT\n  futures_contract:\n"
+        "    settlement_currency: RUB\n    min_price_increment: 0.1\n"
+        "    min_price_increment_amount: 8.0\n"
     )
     signal = _signal(ticker="GDZ6", class_code="SPBFUT", payload={
         "window_notional": 1_000_000, "estimated_notional": 600_000,

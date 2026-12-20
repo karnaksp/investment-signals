@@ -41,7 +41,7 @@ def _data(security="SiZ6", asset="Si"):
 
 def _page(data):
     raw = {"props": {"pageProps": {"recursiveComponentContentProps": {"dynamic-component-key": {"initData": {"data": data}}}}}}
-    return ('<html><script id="__NEXT_DATA__" type="application/json">'+json.dumps(raw)+'</script></html>').encode()
+    return ('<html><script id="__NEXT_DATA__" type="application/json">'+json.dumps(raw)+"</script></html>").encode()
 
 
 def _parse(data=None, **kw):
