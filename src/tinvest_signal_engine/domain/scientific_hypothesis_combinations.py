@@ -750,7 +750,10 @@ def _evaluate_complete_combination(
         matched = all(
             item.decision is ProspectiveDecision.MATCHED for item in components
         )
-        return _directional_result(matched, primary.expected_direction)
+        return _directional_result(
+            matched=matched,
+            expected_direction=primary.expected_direction,
+        )
     if combination_id is ScientificCombinationId.C2:
         primary = by_hypothesis[ProspectiveHypothesis.JUMP_LOW_ACTIVITY_REVERSAL_V2]
         matched = (
@@ -764,7 +767,10 @@ def _evaluate_complete_combination(
             ].decision
             is ProspectiveDecision.NOT_MATCHED
         )
-        return _directional_result(matched, primary.expected_direction)
+        return _directional_result(
+            matched=matched,
+            expected_direction=primary.expected_direction,
+        )
     if combination_id is ScientificCombinationId.C3:
         reversion = by_hypothesis[ProspectiveHypothesis.MORNING_LOW_VOLUME_REVERSION]
         continuation = by_hypothesis[
@@ -787,7 +793,10 @@ def _evaluate_complete_combination(
                 CombinationReason.REGIME_UNRESOLVED,
                 0,
             )
-        return _directional_result(True, matched[0].expected_direction)
+        return _directional_result(
+            matched=True,
+            expected_direction=matched[0].expected_direction,
+        )
     if combination_id is ScientificCombinationId.C4:
         primary = by_hypothesis[ProspectiveHypothesis.PAIR_RESIDUAL_REVERSION]
         calm_market = (
@@ -795,7 +804,10 @@ def _evaluate_complete_combination(
             is ProspectiveDecision.NOT_MATCHED
         )
         matched = primary.decision is ProspectiveDecision.MATCHED and calm_market
-        return _directional_result(matched, primary.expected_direction)
+        return _directional_result(
+            matched=matched,
+            expected_direction=primary.expected_direction,
+        )
     if combination_id is ScientificCombinationId.C5:
         market = by_hypothesis[
             ProspectiveHypothesis.MARKET_RESIDUAL_REVERSION_V2
@@ -815,13 +827,14 @@ def _evaluate_complete_combination(
                 0,
             )
         return _directional_result(
-            both_matched,
-            market.expected_direction if both_matched else 0,
+            matched=both_matched,
+            expected_direction=market.expected_direction if both_matched else 0,
         )
     raise AssertionError("unregistered scientific combination")
 
 
 def _directional_result(
+    *,
     matched: bool,
     expected_direction: int,
 ) -> tuple[ProspectiveDecision, CombinationReason, int]:

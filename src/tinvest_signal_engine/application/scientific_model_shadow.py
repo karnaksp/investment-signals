@@ -197,7 +197,12 @@ class RunScientificModelShadowComparison:
         )
         completed = self._artifacts.completed_uri(run_id, input_fingerprint)
         if completed is not None:
-            return ShadowPortfolioExecution(run_id, True, completed, None)
+            return ShadowPortfolioExecution(
+                run_id=run_id,
+                reused=True,
+                artifact_uri=completed,
+                result=None,
+            )
 
         grouped: defaultdict[tuple[str, str, int], list[ShadowModelExample]] = (
             defaultdict(list)

@@ -73,38 +73,38 @@ def evaluate_bond_convergence(
 ) -> BondConvergenceDecision:
     """Evaluate a snapshot without market or framework dependencies."""
     if snapshot.currency.lower() != "rub":
-        return BondConvergenceDecision(False, "currency_not_rub")
+        return BondConvergenceDecision(eligible=False, reason="currency_not_rub")
     if snapshot.country_of_risk.upper() != "RU":
-        return BondConvergenceDecision(False, "country_of_risk_not_ru")
+        return BondConvergenceDecision(eligible=False, reason="country_of_risk_not_ru")
     if snapshot.risk_level.lower() not in ALLOWED_RISK_LEVELS:
-        return BondConvergenceDecision(False, "risk_level_not_allowed")
+        return BondConvergenceDecision(eligible=False, reason="risk_level_not_allowed")
     if snapshot.amortization:
-        return BondConvergenceDecision(False, "amortizing_bond")
+        return BondConvergenceDecision(eligible=False, reason="amortizing_bond")
     if snapshot.subordinated:
-        return BondConvergenceDecision(False, "subordinated_bond")
+        return BondConvergenceDecision(eligible=False, reason="subordinated_bond")
     if snapshot.perpetual:
-        return BondConvergenceDecision(False, "perpetual_bond")
+        return BondConvergenceDecision(eligible=False, reason="perpetual_bond")
     if not (
         snapshot.api_trade_available
         and snapshot.buy_available
         and snapshot.sell_available
     ):
-        return BondConvergenceDecision(False, "trading_not_available")
+        return BondConvergenceDecision(eligible=False, reason="trading_not_available")
     if snapshot.sessions_to_maturity != TARGET_TRADING_SESSIONS:
-        return BondConvergenceDecision(False, "outside_target_session")
+        return BondConvergenceDecision(eligible=False, reason="outside_target_session")
     if snapshot.clean_price <= 0:
-        return BondConvergenceDecision(False, "invalid_clean_price")
+        return BondConvergenceDecision(eligible=False, reason="invalid_clean_price")
 
     deviation = PAR_PRICE - snapshot.clean_price
     if abs(deviation) < MINIMUM_DEVIATION_POINTS:
-        return BondConvergenceDecision(False, "deviation_too_small")
+        return BondConvergenceDecision(eligible=False, reason="deviation_too_small")
 
     direction_sign = 1 if deviation > 0 else -1
     direction = "up" if direction_sign > 0 else "down"
     gross_distance_bps = abs(deviation) / snapshot.clean_price * Decimal(10000)
     expected_net_distance_bps = gross_distance_bps - ROUND_TRIP_COST_BPS
     if expected_net_distance_bps <= 0:
-        return BondConvergenceDecision(False, "distance_below_cost")
+        return BondConvergenceDecision(eligible=False, reason="distance_below_cost")
     return BondConvergenceDecision(
         eligible=True,
         reason="eligible",

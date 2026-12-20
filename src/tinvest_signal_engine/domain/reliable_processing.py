@@ -145,10 +145,19 @@ def manual_delivery_retry_decision(
     replaying them cannot heal the cause and may create duplicate notifications.
     """
     if delivery.status != "dead_letter":
-        return ManualDeliveryRetryDecision(False, "delivery_not_dead_letter")
+        return ManualDeliveryRetryDecision(
+            allowed=False,
+            reason_code="delivery_not_dead_letter",
+        )
     if is_transient_delivery_failure(delivery.last_error_code):
-        return ManualDeliveryRetryDecision(True, "transient_failure_retry_allowed")
-    return ManualDeliveryRetryDecision(False, "delivery_failure_not_retryable")
+        return ManualDeliveryRetryDecision(
+            allowed=True,
+            reason_code="transient_failure_retry_allowed",
+        )
+    return ManualDeliveryRetryDecision(
+        allowed=False,
+        reason_code="delivery_failure_not_retryable",
+    )
 
 
 def is_transient_delivery_failure(reason_code: str | None) -> bool:
