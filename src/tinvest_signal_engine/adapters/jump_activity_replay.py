@@ -9,11 +9,13 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
 from collections.abc import Iterable, Mapping, Sequence
 
-from tinvest_signal_engine.application.jump_activity_replay import JumpReplayResult
 from tinvest_signal_engine.domain.jump_activity_replay import CandleBar
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.application.jump_activity_replay import JumpReplayResult
 
 
 class ParquetCandleCacheAdapter:

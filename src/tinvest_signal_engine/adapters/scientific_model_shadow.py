@@ -11,13 +11,9 @@ import importlib.util
 import json
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
 from collections.abc import Mapping, Sequence
 
-from tinvest_signal_engine.application.scientific_model_shadow import (
-    FeatureRow,
-    FittedShadowEstimator,
-)
 from tinvest_signal_engine.domain.scientific_model_shadow import (
     SealedShadowDataset,
     ShadowModelExample,
@@ -26,6 +22,12 @@ from tinvest_signal_engine.domain.scientific_model_shadow import (
     ShadowStudyKind,
     ShadowStudyScope,
 )
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.application.scientific_model_shadow import (
+        FeatureRow,
+        FittedShadowEstimator,
+    )
 
 
 SHADOW_INPUT_SCHEMA = "scientific-model-shadow-input-v1"

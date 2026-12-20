@@ -56,17 +56,20 @@ from tinvest_signal_engine.config import (
     load_secret,
 )
 from tinvest_signal_engine.delivery_policy import DeliveryNotionalThresholds
-from tinvest_signal_engine.domain.morning_retracement_signal import (
-    MorningRetracementRecommendation,
-    MorningRetracementRuntimePolicy,
-    MorningRetracementRuntimeSettings,
-)
 from tinvest_signal_engine.domain.reliable_processing import (
     DeliveryTarget,
     PreparedSignal,
     SignalRecord,
 )
 from tinvest_signal_engine.logging_utils import configure_logging
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.morning_retracement_signal import (
+        MorningRetracementRecommendation,
+        MorningRetracementRuntimePolicy,
+        MorningRetracementRuntimeSettings,
+    )
 
 
 logger = logging.getLogger(__name__)

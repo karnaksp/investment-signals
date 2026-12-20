@@ -8,21 +8,23 @@ from enum import Enum
 from hashlib import sha256
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
 from collections.abc import Mapping
 
 from tinvest_signal_engine.adapters.scientific_model_shadow import (
     ImmutableJsonShadowDatasetSource,
-)
-from tinvest_signal_engine.domain.scientific_model_shadow import (
-    SealedShadowDataset,
-    ShadowModelExample,
 )
 from tinvest_signal_engine.domain.scientific_portfolio_selector import (
     PortfolioAction,
     PortfolioSelectorExample,
     ScientificPortfolioSelectorResult,
 )
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.scientific_model_shadow import (
+        SealedShadowDataset,
+        ShadowModelExample,
+    )
 
 
 PORTFOLIO_REPORT_SCHEMA = "scientific-portfolio-selector-report-v1"

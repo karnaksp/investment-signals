@@ -20,7 +20,7 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
 from collections.abc import Mapping, Sequence
 from zoneinfo import ZoneInfo
 
@@ -39,13 +39,15 @@ from tinvest_signal_engine.application.morning_retracement_research import (  # 
     MorningRetracementExample,
     MorningRetracementResearchPolicy,
 )
-from tinvest_signal_engine.domain.historical_hypothesis_replay import (  # noqa: E402
-    HistoricalCandle,
-)
 from tinvest_signal_engine.domain.morning_retracement import (  # noqa: E402
     TradePolicy,
     simulate_trade,
 )
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.historical_hypothesis_replay import (  # noqa: E402
+        HistoricalCandle,
+    )
 
 
 TARGET_THRESHOLDS = tuple(value / 100 for value in range(50, 100, 2))

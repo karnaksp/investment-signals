@@ -22,8 +22,11 @@ from tinvest_signal_engine.application.channel_performance import (
     GenerateChannelPerformanceReport,
 )
 from tinvest_signal_engine.config import RuntimeSettings
-from tinvest_signal_engine.domain.channel_performance import ChannelPerformanceReport
 from tinvest_signal_engine.logging_utils import configure_logging
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.channel_performance import ChannelPerformanceReport
 
 
 logger = logging.getLogger(__name__)

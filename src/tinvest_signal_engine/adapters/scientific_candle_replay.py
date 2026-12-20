@@ -13,7 +13,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
 from collections.abc import Mapping, Sequence
 
 from tinvest_signal_engine.application.hypothesis_evidence import EvidenceGatePolicy
@@ -21,13 +21,15 @@ from tinvest_signal_engine.application.scientific_candle_evidence import (
     AssessScientificCandleHoldoutEvidence,
     ScientificCandleEvidenceCoverage,
 )
-from tinvest_signal_engine.application.scientific_candle_models import (
-    ScientificCandleResearchReport,
-)
 from tinvest_signal_engine.domain.hypothesis_evidence import EvidenceBundle, EvidenceDecision
 from tinvest_signal_engine.domain.scientific_candle_models import (
     ScientificCandleHypothesis,
 )
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.application.scientific_candle_models import (
+        ScientificCandleResearchReport,
+    )
 
 SCIENTIFIC_CANDLE_EVIDENCE_SCHEMA = "scientific-candle-evidence-v2"
 

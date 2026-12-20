@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import sleep
-from typing import Protocol, TypeVar
+from typing import Protocol, TypeVar, TYPE_CHECKING
 from collections.abc import Callable
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -22,13 +22,15 @@ from tinvest_signal_engine.adapters.http_url_safety import (
     open_http_url,
 )
 
-from tinvest_signal_engine.application.historical_hypothesis_replay import (
-    HistoricalCandleCachePort,
-)
 from tinvest_signal_engine.domain.historical_hypothesis_replay import (
     CandleCacheDescriptor,
     HistoricalCandle,
 )
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.application.historical_hypothesis_replay import (
+        HistoricalCandleCachePort,
+    )
 
 
 INSTRUMENT_RANGES_SQL = """

@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 from statistics import median
 from threading import Lock
-from typing import Any
+from typing import Any, TYPE_CHECKING
 from collections.abc import Mapping, Sequence
 from urllib.parse import urlencode
 from urllib.request import urlopen
@@ -32,7 +32,6 @@ from tinvest_signal_engine.application.morning_retracement_tracking import (
 from tinvest_signal_engine.adapters.clickhouse_prospective_scientific_observations import (
     ClickHouseProspectiveScientificStore,
 )
-from tinvest_signal_engine.config import InstrumentSubscriptionConfig
 from tinvest_signal_engine.domain.historical_hypothesis_replay import (
     HistoricalCandle,
 )
@@ -48,6 +47,9 @@ from tinvest_signal_engine.domain.morning_retracement_signal import (
     MorningRetracementRuntimeSettings,
     MorningRetracementTrackedOutcome,
 )
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.config import InstrumentSubscriptionConfig
 
 
 MOSCOW = ZoneInfo("Europe/Moscow")

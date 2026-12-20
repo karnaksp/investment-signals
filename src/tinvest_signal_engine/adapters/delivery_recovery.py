@@ -5,13 +5,9 @@ from __future__ import annotations
 from datetime import date, datetime, UTC
 from collections.abc import Callable
 
-from tinvest_signal_engine.application.delivery_recovery import (
-    DeliveryRecoveryGuard,
-)
 from tinvest_signal_engine.domain.delivery_recovery import (
     DeliveryFreshnessDecision,
 )
-from tinvest_signal_engine.domain.reliable_processing import DeliveryTask
 from tinvest_signal_engine.domain.daily_positions import (
     REPORT_SIGNAL_TYPE, REPORT_VERSION, daily_report_freshness,
 )
@@ -19,6 +15,13 @@ from tinvest_signal_engine.domain.commodity_positions import DIGEST_VERSION
 from tinvest_signal_engine.domain.asset_positions import ASSET_REPORT_VERSION, asset_report_freshness
 from tinvest_signal_engine.serialization import parse_timestamp
 from tinvest_signal_engine.domain.session_open import SESSION_SIGNAL_TYPES, SESSION_OPEN_VERSION, SESSION_VERSION, session_boundary_freshness
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.reliable_processing import DeliveryTask
+    from tinvest_signal_engine.application.delivery_recovery import (
+        DeliveryRecoveryGuard,
+    )
 
 
 class QueuedDeliveryRecoveryAdapter:

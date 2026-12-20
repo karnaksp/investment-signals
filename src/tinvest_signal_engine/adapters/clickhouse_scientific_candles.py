@@ -16,7 +16,10 @@ from tinvest_signal_engine.adapters.http_url_safety import (
 from tinvest_signal_engine.adapters.clickhouse_resilience import (
     transient_clickhouse_error,
 )
-from tinvest_signal_engine.domain.scientific_candles import ScientificCandle
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.scientific_candles import ScientificCandle
 
 
 INSERT_SQL = """

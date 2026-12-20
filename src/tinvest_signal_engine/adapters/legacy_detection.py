@@ -12,16 +12,12 @@ from hashlib import sha256
 from collections.abc import Callable, Sequence
 from uuid import uuid4
 
-from tinvest_signal_engine.adapters.futures_curve_runtime import FuturesCurveRuntimeAdapter
 
 from tinvest_signal_engine.application.reliable_processing import (
     DetectionBatch,
     DetectorConfigAcknowledgement,
     DetectorConfigAcknowledgementSink,
     DetectorStateCheckpoint,
-)
-from tinvest_signal_engine.application.delivery_recovery import (
-    DeliveryRecoveryGuard,
 )
 from tinvest_signal_engine.config import (
     RuntimeSettings,
@@ -46,6 +42,13 @@ from tinvest_signal_engine.redis_detector_state import flush_detector_to_redis
 from tinvest_signal_engine.serialization import json_dumps_bytes
 from tinvest_signal_engine.signal_enrichment import enrich_signal_for_delivery
 from tinvest_signal_engine.adapters.signal_turnover import normalize_signal_turnover
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.application.delivery_recovery import (
+        DeliveryRecoveryGuard,
+    )
+    from tinvest_signal_engine.adapters.futures_curve_runtime import FuturesCurveRuntimeAdapter
 
 logger = logging.getLogger(__name__)
 _STATE_SCHEMA_VERSION_V1 = "detector-state-v1"

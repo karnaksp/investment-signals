@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import time
 from datetime import datetime
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from psycopg import connect
 from psycopg.rows import dict_row
@@ -21,7 +21,6 @@ from tinvest_signal_engine.application.observation_publication import (
     ObservationPublicationTask,
 )
 from tinvest_signal_engine.application.delivery import DeliveryLeaseLost
-from tinvest_signal_engine.config import RuntimeSettings
 from tinvest_signal_engine.domain.detector_observations import DetectorObservation
 from tinvest_signal_engine.domain.reliable_processing import (
     DeadLetterDelivery,
@@ -32,6 +31,9 @@ from tinvest_signal_engine.domain.reliable_processing import (
     deterministic_outbox_id,
 )
 from tinvest_signal_engine.serialization import json_dumps, parse_timestamp
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.config import RuntimeSettings
 
 
 def _safe_identifier(value: str) -> str:

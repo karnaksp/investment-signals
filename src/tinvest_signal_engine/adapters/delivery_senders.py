@@ -14,7 +14,6 @@ from tinvest_signal_engine.adapters.telegram_http import (
 from tinvest_signal_engine.config import RuntimeSettings, load_secret
 from tinvest_signal_engine.delivery_policy import DeliveryNotionalThresholds
 from tinvest_signal_engine.adapters.signal_turnover import normalize_signal_turnover
-from tinvest_signal_engine.domain.reliable_processing import DeliveryTask
 from tinvest_signal_engine.domain.asset_positions import ASSET_REPORT_VERSION
 from tinvest_signal_engine.domain.daily_positions import REPORT_SIGNAL_TYPE
 from tinvest_signal_engine.domain.session_open import SESSION_SIGNAL_TYPES
@@ -22,6 +21,10 @@ from tinvest_signal_engine.domain.signal_clustering import SignalClusterTracker
 from tinvest_signal_engine.models import TriggerSignal
 from tinvest_signal_engine.sinks import TelegramAlertSink, WebhookAlertSink
 from datetime import UTC
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.reliable_processing import DeliveryTask
 
 
 logger = logging.getLogger(__name__)

@@ -8,7 +8,10 @@ from dataclasses import dataclass
 from tinkoff.invest import InstrumentIdType
 from tinkoff.invest.exceptions import RequestError
 
-from .config import InstrumentSubscriptionConfig
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .config import InstrumentSubscriptionConfig
 
 logger = logging.getLogger(__name__)
 

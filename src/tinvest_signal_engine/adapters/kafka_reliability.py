@@ -6,14 +6,13 @@ import logging
 from hashlib import sha256
 from itertools import pairwise
 from time import monotonic
-from typing import Any
+from typing import Any, TYPE_CHECKING
 from collections.abc import Callable, Sequence
 
 from kafka import KafkaConsumer, KafkaProducer
 from kafka.errors import CommitFailedError, KafkaTimeoutError
 from kafka.structs import OffsetAndMetadata, TopicPartition
 
-from tinvest_signal_engine.application.observability import ReliabilityMetrics
 from tinvest_signal_engine.application.reliable_processing import (
     BrokerEvent,
     ReliableEventProcessor,
@@ -22,7 +21,6 @@ from tinvest_signal_engine.application.worker_health import (
     NoopWorkerHealthReporter,
     WorkerHealthReporter,
 )
-from tinvest_signal_engine.config import RuntimeSettings
 from tinvest_signal_engine.data_quality import (
     log_validation_failure,
     validate_normalized_event_dict,
@@ -45,6 +43,10 @@ from tinvest_signal_engine.serialization import (
     kafka_json_serializer,
     to_plain_data,
 )
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.config import RuntimeSettings
+    from tinvest_signal_engine.application.observability import ReliabilityMetrics
 
 
 logger = logging.getLogger(__name__)

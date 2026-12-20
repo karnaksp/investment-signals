@@ -17,13 +17,16 @@ from tinvest_signal_engine.adapters.http_url_safety import (
 from tinvest_signal_engine.adapters.clickhouse_scientific_candles import (
     ClickHouseScientificCandleStore,
 )
-from tinvest_signal_engine.application.historical_candle_import import (
-    HistoricalDestinationPartition,
-)
 from tinvest_signal_engine.domain.historical_candle_import import (
     PersistedCandleSnapshot,
 )
-from tinvest_signal_engine.domain.scientific_candles import ScientificCandle
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.scientific_candles import ScientificCandle
+    from tinvest_signal_engine.application.historical_candle_import import (
+        HistoricalDestinationPartition,
+    )
 
 
 SELECT_PARTITIONS_SQL = """

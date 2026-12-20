@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import math
 from datetime import datetime
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
-from .models import TriggerSignal
+
+if TYPE_CHECKING:
+    from .models import TriggerSignal
 
 
 _FUTURES_CURVE_TYPES = {

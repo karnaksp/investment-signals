@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 import logging
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
-from .models import TriggerSignal
 from .signal_interpretation import build_signal_interpretation
 from .signal_locale import build_summary_ru, build_telegram_html
 from .signal_quality import compute_signal_quality
@@ -14,6 +13,9 @@ from .terminal_links import (
     t_invest_instrument_url,
     t_invest_terminal_open_chart_url,
 )
+
+if TYPE_CHECKING:
+    from .models import TriggerSignal
 
 logger = logging.getLogger(__name__)
 

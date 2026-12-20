@@ -12,15 +12,17 @@ import json
 import os
 from pathlib import Path
 import warnings
-from typing import Any
+from typing import Any, TYPE_CHECKING
 from collections.abc import Iterable, Mapping, Sequence
 
-from tinvest_signal_engine.application.selective_hypothesis_policy import (
-    FeatureRow,
-    FittedProbabilityEstimator,
-    SelectivePortfolioResult,
-)
 from tinvest_signal_engine.domain.selective_hypothesis_policy import SelectiveModelKind
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.application.selective_hypothesis_policy import (
+        FeatureRow,
+        FittedProbabilityEstimator,
+        SelectivePortfolioResult,
+    )
 
 
 class SklearnLightgbmEstimatorFactory:

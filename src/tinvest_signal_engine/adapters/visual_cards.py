@@ -2433,7 +2433,11 @@ def _ru_plural(n: int, one: str, few: str, many: str) -> str:
     return many
 
 
-def _fmt_curve_price(value: float) -> str:
+def _fmt_curve_price(value: float, *, decimals: int | None = None) -> str:
+    if decimals is not None:
+        if value >= 1000:
+            return f"{value:,.{decimals}f}".replace(",", " ")
+        return f"{value:.{decimals}f}"
     if value >= 1000:
         return f"{value:,.0f}".replace(",", " ")
     if value >= 100:
@@ -2500,6 +2504,14 @@ def render_futures_curve_png(data) -> bytes:
         plot_y0, plot_y1 = 196, 424
         prices = [p.price for p in pts]
         p_min, p_max = min(prices), max(prices)
+        if p_max < 100:
+            pt_dec: int | None = (
+                3
+                if any(abs(p.price * 100.0 - round(p.price * 100.0)) >= 0.05 for p in pts)
+                else 2
+            )
+        else:
+            pt_dec = None
         span = p_max - p_min
         if span <= max(1e-9, p_max * 1e-5):
             pad = max(0.01, p_max * 0.01)
@@ -2561,7 +2573,7 @@ def render_futures_curve_png(data) -> bytes:
             draw.ellipse([x - 10, y - 10, x + 10, y + 10], fill=(*line_rgb, 255))
             draw.ellipse([x - 5, y - 5, x + 5, y + 5], fill=(255, 255, 255, 255))
 
-            p_txt = _fmt_curve_price(p.price)
+            p_txt = _fmt_curve_price(p.price, decimals=pt_dec)
             ptw = draw.textlength(p_txt, font=f_val)
             draw.text((x - ptw / 2, max(cy0 + 18, y - 34)), p_txt, font=f_val, fill=_INK)
 

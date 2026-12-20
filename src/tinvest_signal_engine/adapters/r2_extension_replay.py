@@ -11,11 +11,8 @@ from datetime import UTC, date, datetime
 from enum import Enum
 from hashlib import sha256
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
-from tinvest_signal_engine.application.prospective_portfolio_extensions import (
-    R2ExtensionReport,
-)
 from tinvest_signal_engine.application.r2_extension_evidence import (
     R2_EVIDENCE_POLICY,
     AssessR2ExtensionEvidence,
@@ -35,6 +32,11 @@ from tinvest_signal_engine.domain.prospective_portfolio_extensions import (
 from tinvest_signal_engine.domain.scientific_replay_contract import (
     scientific_replay_definition,
 )
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.application.prospective_portfolio_extensions import (
+        R2ExtensionReport,
+    )
 
 R2_EXTENSION_EVIDENCE_SCHEMA_VERSION = 3
 

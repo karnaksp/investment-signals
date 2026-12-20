@@ -11,7 +11,7 @@ from itertools import pairwise
 import json
 from math import ceil, log, pi
 from statistics import median
-from typing import Literal, Protocol
+from typing import Literal, Protocol, TYPE_CHECKING
 from collections.abc import Iterator, Mapping, Sequence
 
 from tinvest_signal_engine.application.prospective_live_shadow import (
@@ -22,9 +22,6 @@ from tinvest_signal_engine.application.prospective_live_shadow import (
     RelativeVolumeFeatureInput,
     SemivarianceFeatureInput,
     VolatilityJumpFeatureInput,
-)
-from tinvest_signal_engine.domain.prospective_live_shadow import (
-    ProspectiveLiveObservation,
 )
 from tinvest_signal_engine.domain.prospective_scientific_models import (
     HarV2Parameters,
@@ -40,6 +37,11 @@ from tinvest_signal_engine.domain.scientific_candles import (
     ScientificCandle,
     scientific_candle_fingerprint,
 )
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.prospective_live_shadow import (
+        ProspectiveLiveObservation,
+    )
 
 
 _CANDLE_COLUMNS = (

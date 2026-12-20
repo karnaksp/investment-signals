@@ -6,9 +6,12 @@ from datetime import datetime
 import html
 from zoneinfo import ZoneInfo
 
-from .models import TriggerSignal
 from .signal_interpretation import build_signal_interpretation
 from .terminal_links import t_invest_web_terminal_url
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .models import TriggerSignal
 
 _MOSCOW = ZoneInfo("Europe/Moscow")
 _SIGNAL_TYPE_RU: dict[str, str] = {

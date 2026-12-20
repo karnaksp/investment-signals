@@ -10,11 +10,10 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from itertools import pairwise
 from statistics import fmean
-from typing import Any
+from typing import Any, TYPE_CHECKING
 from collections.abc import Iterable, Sequence
 from uuid import uuid4
 
-from .config import DetectorSettings
 from .domain.detector_observations import (
     HISTORY_SAMPLING_POLICY_VERSION,
     DetectorObservation,
@@ -63,6 +62,9 @@ from .domain.signal_identity import deterministic_signal_id
 from .models import NormalizedEvent, TriggerSignal
 from .serialization import quotation_to_float, utc_now
 import contextlib
+
+if TYPE_CHECKING:
+    from .config import DetectorSettings
 
 
 @dataclass

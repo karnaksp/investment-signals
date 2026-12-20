@@ -24,8 +24,11 @@ from zoneinfo import ZoneInfo
 from tinvest_signal_engine.application.observation_publication import (
     ObservationPublicationFailure,
 )
-from tinvest_signal_engine.domain.detector_observations import DetectorObservation
 from tinvest_signal_engine.serialization import parse_timestamp
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.domain.detector_observations import DetectorObservation
 
 _MOSCOW = ZoneInfo("Europe/Moscow")
 _INSERT_SQL = "INSERT INTO detector_observations_v2 FORMAT JSONEachRow\n"

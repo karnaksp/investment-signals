@@ -8,7 +8,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
 from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from tinvest_signal_engine.application.hypothesis_evidence import EvidenceGatePolicy
@@ -20,9 +20,6 @@ from tinvest_signal_engine.application.prospective_scientific_evidence import (
     AssessProspectiveScientificEvidence,
     PreparedProspectiveEvidence,
     ProspectiveEvidenceCoverage,
-)
-from tinvest_signal_engine.application.prospective_scientific_models import (
-    ProspectiveScientificReport,
 )
 from tinvest_signal_engine.domain.hypothesis_evidence import (
     ChronologicalSplit,
@@ -36,6 +33,11 @@ from tinvest_signal_engine.domain.prospective_scientific_models import (
     ProspectiveOutcome,
     ProspectiveScientificPolicy,
 )
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.application.prospective_scientific_models import (
+        ProspectiveScientificReport,
+    )
 
 
 PROSPECTIVE_SCIENTIFIC_EVIDENCE_POLICY = EvidenceGatePolicy(

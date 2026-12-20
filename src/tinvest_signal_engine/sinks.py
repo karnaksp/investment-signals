@@ -7,18 +7,20 @@ import re
 import time
 from contextlib import contextmanager, suppress
 from datetime import datetime
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 import httpx
 from psycopg import OperationalError, connect
 from psycopg.rows import dict_row
 
-from .config import RuntimeSettings
-from .models import TriggerSignal
 from .serialization import json_dumps
 from .signal_enrichment import enrich_signal_for_delivery
 from .signal_locale import format_plain_alert_ru
 from .terminal_links import t_invest_instrument_url, t_invest_terminal_search_url
+
+if TYPE_CHECKING:
+    from .models import TriggerSignal
+    from .config import RuntimeSettings
 
 logger = logging.getLogger(__name__)
 

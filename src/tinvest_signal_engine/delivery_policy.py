@@ -11,15 +11,17 @@ from collections import defaultdict, deque
 from dataclasses import dataclass
 from dataclasses import replace
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, TYPE_CHECKING
 from collections.abc import Callable
 
-from .config import RuntimeSettings
-from .models import TriggerSignal
 from .serialization import utc_now
 from .domain.session_open import SESSION_SIGNAL_TYPES
 from .domain.daily_positions import REPORT_SIGNAL_TYPE
 from .domain.indicators import FIVE_MINUTE_PATTERN_SIGNAL_TYPES
+
+if TYPE_CHECKING:
+    from .models import TriggerSignal
+    from .config import RuntimeSettings
 
 POLICY_VERSION = "delivery_v9"
 DELIVERY_DELIVERED = "delivered"

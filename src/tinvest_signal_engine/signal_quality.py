@@ -8,10 +8,12 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from .domain.indicators import FIVE_MINUTE_PATTERN_SIGNAL_TYPES
-from .models import TriggerSignal
+
+if TYPE_CHECKING:
+    from .models import TriggerSignal
 
 # Насколько «редкие» типы считаем более содержательными (0..1).
 # Ключи совпадают с signal_type из detector_core; устаревшие имена оставлены как алиасы.

@@ -13,14 +13,11 @@ import json
 import os
 from pathlib import Path
 import shutil
-from typing import Any, Self
+from typing import Any, Self, TYPE_CHECKING
 from collections.abc import Iterable, Mapping
 
 import orjson
 
-from tinvest_signal_engine.application.prospective_scientific_models import (
-    ProspectiveScientificReport,
-)
 from tinvest_signal_engine.application.scientific_combination_evidence import (
     ProspectiveScientificPartition,
     ProspectiveScientificPartitionSourceDescriptor,
@@ -41,6 +38,11 @@ from tinvest_signal_engine.domain.prospective_scientific_models import (
     ProspectiveScientificPolicy,
     TargetMetric,
 )
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.application.prospective_scientific_models import (
+        ProspectiveScientificReport,
+    )
 
 
 _SOURCE_SCHEMA = "prospective-scientific-partitions-v1"

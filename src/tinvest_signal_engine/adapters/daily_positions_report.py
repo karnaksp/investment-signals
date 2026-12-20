@@ -8,7 +8,6 @@ import html
 import json
 from uuid import NAMESPACE_URL, uuid5
 
-from tinvest_signal_engine.adapters.postgres_reliability import PostgresReliableProcessingStore
 from tinvest_signal_engine.adapters.commodity_positions_report import context_payload, render_commodity_positions_html
 from tinvest_signal_engine.application.reliable_processing import BrokerEvent
 from tinvest_signal_engine.domain.daily_positions import (
@@ -17,6 +16,10 @@ from tinvest_signal_engine.domain.daily_positions import (
 from tinvest_signal_engine.domain.reliable_processing import DeliveryTarget, PreparedSignal, SignalRecord
 from tinvest_signal_engine.domain.commodity_positions import DIGEST_VERSION, PositionContext
 from tinvest_signal_engine.domain.asset_positions import ASSET_REPORT_VERSION
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tinvest_signal_engine.adapters.postgres_reliability import PostgresReliableProcessingStore
 
 
 def comparison_payload(comparison: DailyPositionComparison, context: PositionContext | None = None) -> dict:
