@@ -7,7 +7,7 @@ import argparse
 import csv
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
 from collections.abc import Mapping, Sequence
@@ -241,7 +241,7 @@ def update_candidate_ledger(
     run_dir: Path | None = None,
     observed_at: str | None = None,
 ) -> dict[str, Any]:
-    observed_at = observed_at or datetime.now(timezone.utc).isoformat()
+    observed_at = observed_at or datetime.now(UTC).isoformat()
     rows = _read_watchlist(watchlist_path)
     ledger = _read_ledger(ledger_path)
     candidates: dict[str, Any] = ledger["candidates"]

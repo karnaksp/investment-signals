@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 import shutil
 import subprocess
 
@@ -39,7 +39,7 @@ def _sample_weekly_report() -> ChannelPerformanceReport:
         instrument_id="SMLT_TQBR",
         signal_type="aggressive_trade_burst",
         direction="long",
-        detected_at=datetime(2026, 12, 16, 10, 15, tzinfo=timezone.utc),
+        detected_at=datetime(2026, 12, 16, 10, 15, tzinfo=UTC),
         entry_price=1120.0,
         best_return_pct=4.12,
         best_horizon_seconds=900,
@@ -50,7 +50,7 @@ def _sample_weekly_report() -> ChannelPerformanceReport:
         instrument_id="NGF7_SPBFUT",
         signal_type="bull_trap_short",
         direction="short",
-        detected_at=datetime(2026, 12, 17, 14, 5, tzinfo=timezone.utc),
+        detected_at=datetime(2026, 12, 17, 14, 5, tzinfo=UTC),
         entry_price=3.72,
         best_return_pct=2.84,
         best_horizon_seconds=300,
@@ -61,7 +61,7 @@ def _sample_weekly_report() -> ChannelPerformanceReport:
         instrument_id="SBER_TQBR",
         signal_type="price_jump",
         direction="long",
-        detected_at=datetime(2026, 12, 18, 11, 20, tzinfo=timezone.utc),
+        detected_at=datetime(2026, 12, 18, 11, 20, tzinfo=UTC),
         entry_price=270.4,
         best_return_pct=-0.35,
         best_horizon_seconds=60,

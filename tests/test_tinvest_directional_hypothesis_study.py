@@ -5,7 +5,7 @@ import io
 import json
 import sys
 import zipfile
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 from pathlib import Path
 
 import pytest
@@ -25,8 +25,8 @@ SPEC.loader.exec_module(study)
 
 
 def test_prepare_candles_keeps_morning_phase_and_excludes_transition() -> None:
-    morning = datetime(2026, 7, 15, 4, 30, tzinfo=timezone.utc)  # 07:30 Moscow
-    transition = datetime(2026, 7, 15, 6, 55, tzinfo=timezone.utc)  # 09:55 Moscow
+    morning = datetime(2026, 7, 15, 4, 30, tzinfo=UTC)  # 07:30 Moscow
+    transition = datetime(2026, 7, 15, 6, 55, tzinfo=UTC)  # 09:55 Moscow
     grouped, quality = study.prepare_candles(
         [
             study.Candle("SBER", morning, 100.0, 101.0, True),
@@ -69,7 +69,7 @@ def test_materiality_scales_with_square_root_of_horizon() -> None:
 
 
 def test_forward_endpoint_never_uses_pre_target_price() -> None:
-    start = datetime(2026, 7, 10, 7, 5, tzinfo=timezone.utc)  # 10:05 MSK
+    start = datetime(2026, 7, 10, 7, 5, tzinfo=UTC)  # 10:05 MSK
     rows = [
         study.Candle("SBER", start + timedelta(minutes=index), 100.0, close, True)
         for index, close in enumerate((100.0, 500.0, 102.0, 104.0))
@@ -81,7 +81,7 @@ def test_forward_endpoint_never_uses_pre_target_price() -> None:
 
 
 def test_missing_target_path_becomes_terminal_inconclusive() -> None:
-    at = datetime(2026, 7, 10, 7, 5, tzinfo=timezone.utc)
+    at = datetime(2026, 7, 10, 7, 5, tzinfo=UTC)
     event = study.DetectedEvent(
         ticker="SBER",
         trading_day=date(2026, 7, 10),

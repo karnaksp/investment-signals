@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Protocol
 from collections.abc import Callable
 
@@ -43,7 +43,7 @@ class WorkerHealthTracker:
         sink: WorkerHealthSink,
         stale_after_seconds: int = 90,
         minimum_write_interval_seconds: float = 15.0,
-        clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         if minimum_write_interval_seconds < 0:
             raise ValueError("worker health write interval must not be negative")
@@ -111,4 +111,4 @@ class WorkerHealthTracker:
         now = self._clock()
         if now.tzinfo is None or now.utcoffset() is None:
             raise ValueError("worker health clock must return an aware timestamp")
-        return now.astimezone(timezone.utc)
+        return now.astimezone(UTC)

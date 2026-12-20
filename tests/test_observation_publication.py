@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from hashlib import sha256
 from urllib.error import URLError
 from urllib.parse import parse_qs, urlparse
@@ -29,7 +29,7 @@ def _observation() -> DetectorObservation:
     return DetectorObservation(
         observation_id="00000000-0000-0000-0000-000000000111",
         source_event_id="event-111",
-        observed_at=datetime(2026, 7, 14, 21, 59, 58, tzinfo=timezone.utc),
+        observed_at=datetime(2026, 7, 14, 21, 59, 58, tzinfo=UTC),
         instrument_id="SBER_TQBR",
         source_event_type="trade",
         signal_type="price_jump",
@@ -240,7 +240,7 @@ class _Metrics:
 
 
 def _worker(queue: _Queue, sink: _Sink, metrics: _Metrics):
-    now = datetime(2026, 7, 14, tzinfo=timezone.utc)
+    now = datetime(2026, 7, 14, tzinfo=UTC)
     return DurableObservationPublisher(
         queue=queue,
         sink=sink,

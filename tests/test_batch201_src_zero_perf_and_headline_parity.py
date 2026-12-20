@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 import shutil
 import subprocess
@@ -23,7 +23,7 @@ def _mk_cluster(cid: str, title: str, category: NewsEventCategory) -> NewsCluste
         cluster_id=cid,
         title=title,
         summary="",
-        published_at=datetime(2026, 12, 20, 2, 0, tzinfo=timezone.utc),
+        published_at=datetime(2026, 12, 20, 2, 0, tzinfo=UTC),
         category=category,
         sentiment="POSITIVE",
         impact_score=88,
@@ -168,7 +168,7 @@ def test_accuracy_rows_and_moex_calendar_refactored_behavior_preserved() -> None
     assert nested == [{"horizon": "300", "type": "b", "n": 3}]
 
     cbr_day = min(CBR_KEY_RATE_DATES)
-    as_of = datetime(cbr_day.year, cbr_day.month, cbr_day.day, 6, 0, tzinfo=timezone.utc)
+    as_of = datetime(cbr_day.year, cbr_day.month, cbr_day.day, 6, 0, tzinfo=UTC)
     client = httpx.Client(transport=httpx.MockTransport(lambda _r: httpx.Response(500)))
     adapter = MoexCalendarAdapter(client=client)
     try:

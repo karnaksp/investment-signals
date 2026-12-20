@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import html
 import logging
 import os
@@ -336,7 +336,7 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
             format_moex_session_html,
         )
 
-        return format_moex_session_html(compute_moex_session_clock(datetime.now(tz=timezone.utc)))
+        return format_moex_session_html(compute_moex_session_clock(datetime.now(tz=UTC)))
     if command == "/cbr":
         from tinvest_signal_engine.domain.cbr_benchmark import (
             DEFAULT_CBR_KEY_RATE_PCT,

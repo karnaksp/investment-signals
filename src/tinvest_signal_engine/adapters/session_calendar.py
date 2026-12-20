@@ -1,6 +1,6 @@
 """Translate exchange schedules into openings, closes and lunch boundaries."""
 
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, UTC
 import logging
 from zoneinfo import ZoneInfo
 
@@ -88,7 +88,7 @@ class ExchangeSessionCalendar:
         def emit(kind, at, note=""):
             if at.astimezone(zone).date() == day:
                 result.append(SessionBoundary(spec["id"], spec["title"], spec["instruments"],
-                    at.astimezone(timezone.utc), spec["timezone"], spec["source_url"],
+                    at.astimezone(UTC), spec["timezone"], spec["source_url"],
                     "fx_center" if mode == "fx_center" else "exchange", note or spec.get("note", ""), kind))
 
         def window(start, end, note=""):

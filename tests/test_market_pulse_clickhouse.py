@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from tinvest_signal_engine.services.market_pulse import ClickHouseMoexStatsAdapter
 
@@ -28,7 +28,7 @@ def test_fetch_latest_prices_uses_fast_path_only_when_enough_instruments() -> No
         return _make_rows("SBER", 65, base_price=300.0)
 
     adapter._query_json = fake_query  # type: ignore[method-assign]
-    now = datetime(2026, 12, 18, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
     result = adapter.fetch_latest_prices(at=now, min_instruments=60)
 
     assert len(calls) == 1
@@ -53,7 +53,7 @@ def test_fetch_latest_prices_merges_fallback_without_overwriting_today() -> None
         ]
 
     adapter._query_json = fake_query  # type: ignore[method-assign]
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     result = adapter.fetch_latest_prices(at=now, min_instruments=60)
 
     assert len(calls) == 2

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 
 from tinvest_signal_engine.adapters.news_hub import (
     RedisNewsHubStore,
@@ -126,7 +126,7 @@ def _make_cluster(cid: str, title: str, ts: datetime, tickers: tuple[str, ...] =
 def test_newshub_bm_reads_br_and_alias_and_merges_within_36h_across_80() -> None:
     rc = _FakeRedis()
     store = RedisNewsHubStore(rc)
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
 
     # Seed Brent cluster under BR and verify BMF7 lookup finds it
     br_c = _make_cluster("br1", "Brent нефть растет на решении ОПЕК+", now, tickers=("BR",))
@@ -195,7 +195,7 @@ def test_wheat_w4_curve_parsing_and_alias() -> None:
 
 def test_compass_and_divergence_html_escape_and_zero_safe() -> None:
     snap = MarketRegimeSnapshot(
-        captured_at=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc),
+        captured_at=datetime(2026, 12, 19, 12, 0, tzinfo=UTC),
         session_phase=MoexSessionPhase.CLOSED,
         equity_regime=EquityRegime.THIN_SESSION,
         fx_contour_regime=FxContourRegime.FX_NEUTRAL,

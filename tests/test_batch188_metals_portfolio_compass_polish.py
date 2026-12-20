@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from io import BytesIO
 from types import SimpleNamespace
 
@@ -143,7 +143,7 @@ def test_market_compass_empty_and_long_guidance_render_cleanly() -> None:
             SimpleNamespace(event_date="2026-12-26", time_msk="19:00", title_ru="Данные по инфляции РФ"),
             SimpleNamespace(event_date="2026-12-27", time_msk="", title_ru="Экспирация серии"),
         ),
-        captured_at=datetime(2026, 12, 20, 2, 12, tzinfo=timezone.utc),
+        captured_at=datetime(2026, 12, 20, 2, 12, tzinfo=UTC),
     )
     quotes = [
         SimpleNamespace(symbol=f"Q{i}", label_ru=f"Инструмент {i}", price=100.0 + i, change_pct=(0.0 if i % 3 == 0 else (None if i % 3 == 1 else 1.25)))

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 from io import BytesIO
 import json
 from pathlib import Path
@@ -21,7 +21,6 @@ from tinvest_signal_engine.domain.historical_hypothesis_replay import (
 )
 
 
-UTC = timezone.utc
 
 
 class _Response:

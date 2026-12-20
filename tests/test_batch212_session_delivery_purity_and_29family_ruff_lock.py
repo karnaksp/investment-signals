@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 import subprocess
 
@@ -42,7 +42,7 @@ def _mock_settings(monkeypatch) -> RuntimeSettings:
 def _base_payload(signal_type: str) -> dict[str, object]:
     return {
         "signal_id": f"b212-{signal_type}",
-        "detected_at": datetime(2026, 12, 20, 4, 0, tzinfo=timezone.utc).isoformat(),
+        "detected_at": datetime(2026, 12, 20, 4, 0, tzinfo=UTC).isoformat(),
         "instrument_id": "BBG004730N88",
         "ticker": "SBER",
         "class_code": "TQBR",

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 import pytest
 
@@ -28,7 +28,7 @@ from tinvest_signal_engine.domain.trading_phases import (
 
 
 def _at_moscow(hour: int, minute: int) -> datetime:
-    return datetime(2026, 7, 15, hour - 3, minute, tzinfo=timezone.utc)
+    return datetime(2026, 7, 15, hour - 3, minute, tzinfo=UTC)
 
 
 def _features(at: datetime, **values: float) -> HypothesisFeatureSet:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import json
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -109,4 +109,4 @@ def _row(candle: ScientificCandle) -> dict[str, object]:
 
 
 def _datetime(value: datetime) -> str:
-    return value.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")
+    return value.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S.%f")

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from email.utils import parsedate_to_datetime
 import json
 import logging
@@ -401,11 +401,11 @@ class MultiSourceNewsPoller:
             desc = (item.findtext("description") or "").strip()
             link = (item.findtext("link") or "").strip()
             pub_raw = (item.findtext("pubDate") or "").strip()
-            pub_dt = datetime.now(tz=timezone.utc)
+            pub_dt = datetime.now(tz=UTC)
             if pub_raw:
                 try:
                     parsed = parsedate_to_datetime(pub_raw)
-                    pub_dt = parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+                    pub_dt = parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
                 except Exception:
                     pass
             cluster = classify_news_item(

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 import json
 import logging
 import os
@@ -67,7 +67,7 @@ def _ch_query(sql: str) -> list[dict[str, Any]]:
 def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
     """Evaluate shadow Russian-market patterns on live market_reference_ticks 5m bars."""
     _, ch_db, _, _ = _clickhouse_config()
-    since = (datetime.now(tz=timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+    since = (datetime.now(tz=UTC) - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
     sql = f"""
     SELECT
         instrument_id,
@@ -115,7 +115,7 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
             fwd_price = float(fwd["c"])
             if price <= 0 or fwd_price <= 0:
                 continue
-            dt = datetime.fromisoformat(str(cur["bar_at"]).replace(" ", "T")).replace(tzinfo=timezone.utc)
+            dt = datetime.fromisoformat(str(cur["bar_at"]).replace(" ", "T")).replace(tzinfo=UTC)
             raw_ret_bps = ((fwd_price - price) / price) * 10_000.0
             for sig in (
                 detect_morning_open_gap_play(
@@ -245,7 +245,7 @@ def run_shadow_promotion_audit(*, days: int = 14) -> dict[str, object]:
             }
         )
     report: dict[str, object] = {
-        "audited_at": datetime.now(tz=timezone.utc).isoformat(),
+        "audited_at": datetime.now(tz=UTC).isoformat(),
         "window_days": days,
         "source": "market_reference_ticks",
         "instruments_scanned": len(by_inst),
@@ -265,7 +265,7 @@ def refresh_pattern_confidence_stats(*, days: int = 14) -> dict[str, dict[str, f
     from tinvest_signal_engine.config import RuntimeSettings
 
     settings = RuntimeSettings.from_env(service_name="channel_performance")
-    since = datetime.now(tz=timezone.utc) - timedelta(days=days)
+    since = datetime.now(tz=UTC) - timedelta(days=days)
     conn = connect(
         host=settings.postgres_host,
         port=settings.postgres_port,
@@ -306,7 +306,7 @@ def refresh_pattern_confidence_stats(*, days: int = 14) -> dict[str, dict[str, f
         inst = str(s["instrument_id"])
         at = s["at"]
         if at.tzinfo is None:
-            at = at.replace(tzinfo=timezone.utc)
+            at = at.replace(tzinfo=UTC)
         payload = s["payload_json"] or {}
         if isinstance(payload, str):
             payload = json.loads(payload)
@@ -383,7 +383,7 @@ def run_stack_health_watchdog() -> dict[str, object]:
     feeds = news_hub.load_feed_health()
     clusters = int(rc.zcard(KEY_CLUSTERS_ZSET) or 0)
     snapshot: dict[str, object] = {
-        "checked_at": datetime.now(tz=timezone.utc).isoformat(),
+        "checked_at": datetime.now(tz=UTC).isoformat(),
         "redis": "ok",
         "regime_fresh": regime is not None,
         "news_clusters": clusters,

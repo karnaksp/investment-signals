@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from types import SimpleNamespace
 
 from tinvest_signal_engine.adapters.visual_cards import _clean_news_headline
@@ -27,7 +27,7 @@ def _mk_cluster(
     sources: tuple[str, ...] = ("Interfax",),
     offset_min: int = 0,
 ) -> NewsCluster:
-    ts = datetime(2026, 12, 20, 2, 0, tzinfo=timezone.utc) - timedelta(minutes=offset_min)
+    ts = datetime(2026, 12, 20, 2, 0, tzinfo=UTC) - timedelta(minutes=offset_min)
     return NewsCluster(
         cluster_id=cid,
         title=title,

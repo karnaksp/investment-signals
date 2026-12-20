@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 from tinvest_signal_engine.adapters.visual_cards import render_ticker_chart_png
 from tinvest_signal_engine.domain.chart_models import IntradayChartSeries, IntradayPoint
@@ -13,7 +13,7 @@ from tinvest_signal_engine.domain.trader_profile import ManualPosition, TraderPr
 
 
 def test_portfolio_radar_flags_sector_concentration_and_anti_tilt() -> None:
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     profile = TraderProfile(
         watchlist=("SBER", "PLZL"),
         risk_rub=15_000.0,
@@ -46,7 +46,7 @@ def test_portfolio_radar_flags_sector_concentration_and_anti_tilt() -> None:
 
 
 def test_portfolio_radar_flags_two_of_three_in_same_sector() -> None:
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     profile = TraderProfile(
         positions=(
             ManualPosition("SBER", "long", 270.0, now.isoformat()),

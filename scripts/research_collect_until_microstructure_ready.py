@@ -7,7 +7,7 @@ import argparse
 import json
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
 from collections.abc import Callable, Mapping, Sequence
@@ -325,7 +325,7 @@ def run_collection_loop(args: argparse.Namespace, *, runner: Runner = _run_json_
         payload = {
             "schema_version": 1,
             "kind": "microstructure_collection_loop",
-            "created_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": datetime.now(UTC).isoformat(),
             "status": "dry_run",
             "iterations": [],
             "recommended_command": command,
@@ -361,7 +361,7 @@ def run_collection_loop(args: argparse.Namespace, *, runner: Runner = _run_json_
     payload = {
         "schema_version": 1,
         "kind": "microstructure_collection_loop",
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": datetime.now(UTC).isoformat(),
         "status": "ready" if should_stop(final_status) else "collect_more_data",
         "iterations": iterations,
         "recommended_command": command,

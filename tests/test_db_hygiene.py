@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from threading import Event
 
 import pytest
@@ -50,7 +50,7 @@ def test_db_hygiene_runs_in_fk_safe_order_with_bounded_batches() -> None:
     use_case = DbHygieneUseCase(
         store=store,
         policy=DbHygienePolicy(batch_size=100, max_batches_per_table=5, batch_pause_seconds=0.05),
-        clock=lambda: datetime(2026, 12, 19, 2, 15, tzinfo=timezone.utc),
+        clock=lambda: datetime(2026, 12, 19, 2, 15, tzinfo=UTC),
         sleeper=sleeps.append,
     )
     report = use_case.run()

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from types import SimpleNamespace
 
 from PIL import Image, ImageDraw
@@ -149,7 +149,7 @@ def test_visual_card_service_captions_escape_html(monkeypatch) -> None:
                 signal_type="liquidity_sweep_long",
                 direction="long",
                 price=298.5,
-                delivered_at=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc),
+                delivered_at=datetime(2026, 12, 19, 12, 0, tzinfo=UTC),
                 confidence=0.85,
                 verdict_ru="Вход",
                 horizon_label="5м",

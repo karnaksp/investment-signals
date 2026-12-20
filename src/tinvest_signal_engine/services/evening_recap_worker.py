@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 import html
 import json
 import logging
@@ -104,14 +104,14 @@ def build_evening_recap_payload(
     now: datetime | None = None,
 ) -> tuple[bytes | None, str]:
     """Pure assembly helper returning (heatmap_png_or_None, caption_html)."""
-    base_utc = now if now is not None else datetime.now(tz=timezone.utc)
+    base_utc = now if now is not None else datetime.now(tz=UTC)
     if base_utc.tzinfo is None:
-        base_utc = base_utc.replace(tzinfo=timezone.utc)
-    msk_now = base_utc.astimezone(timezone.utc) + timedelta(hours=3)
+        base_utc = base_utc.replace(tzinfo=UTC)
+    msk_now = base_utc.astimezone(UTC) + timedelta(hours=3)
     default_recap_day = (msk_now - timedelta(days=1)).date() if msk_now.hour < 10 else msk_now.date()
     if date_label:
         try:
-            ref_day = datetime.strptime(date_label.strip(), "%d.%m.%Y").replace(tzinfo=timezone.utc).date()
+            ref_day = datetime.strptime(date_label.strip(), "%d.%m.%Y").replace(tzinfo=UTC).date()
         except ValueError:
             ref_day = default_recap_day
     else:

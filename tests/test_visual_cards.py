@@ -64,7 +64,7 @@ from tinvest_signal_engine.adapters.visual_cards import (
     render_volatility_card_png,
     render_weekday_stats_png,
 )
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, UTC
 
 from tinvest_signal_engine.domain.chart_models import (
     EquityCurveData,
@@ -659,14 +659,14 @@ def test_render_futures_expiration_png() -> None:
 
 
 def test_render_moex_session_png() -> None:
-    from datetime import datetime, timezone
+    from datetime import datetime
     from tinvest_signal_engine.domain.moex_schedule import compute_moex_session_clock
 
-    wknd = compute_moex_session_clock(datetime(2026, 12, 19, 13, 45, tzinfo=timezone.utc))
+    wknd = compute_moex_session_clock(datetime(2026, 12, 19, 13, 45, tzinfo=UTC))
     png_wknd = render_moex_session_png(wknd, current_minute_msk=16 * 60 + 45)
     assert png_wknd.startswith(PNG_MAGIC) and len(png_wknd) > 5000
 
-    wkdy = compute_moex_session_clock(datetime(2026, 12, 21, 9, 30, tzinfo=timezone.utc))
+    wkdy = compute_moex_session_clock(datetime(2026, 12, 21, 9, 30, tzinfo=UTC))
     png_wkdy = render_moex_session_png(wkdy, current_minute_msk=12 * 60 + 30)
     assert png_wkdy.startswith(PNG_MAGIC) and len(png_wkdy) > 5000
 
@@ -988,10 +988,10 @@ def test_render_recent_signals_png() -> None:
 
 
 def test_render_trade_journal_png() -> None:
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
     from tinvest_signal_engine.domain.trade_journal import build_closed_trade
 
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     trades_win = [
         build_closed_trade(ticker="SBER", side="long", entry_price=270.0, exit_price=276.0, opened_at="", closed_at=now - timedelta(days=5)),
         build_closed_trade(ticker="GAZP", side="short", entry_price=130.0, exit_price=127.0, opened_at="", closed_at=now - timedelta(days=4)),
@@ -1091,7 +1091,7 @@ def test_render_metals_board_png() -> None:
 
 
 def test_render_portfolio_radar_png() -> None:
-    from datetime import datetime, timezone
+    from datetime import datetime
     from tinvest_signal_engine.domain.price_alerts import PriceAlert
     from tinvest_signal_engine.domain.trade_journal import build_closed_trade
     from tinvest_signal_engine.domain.trader_profile import ManualPosition, TraderProfile
@@ -1106,7 +1106,7 @@ def test_render_portfolio_radar_png() -> None:
         ),
     )
     alerts = [PriceAlert("a1", "SBER", "above", 280.0, "c", None, "")]
-    journal = [build_closed_trade(ticker="SBER", side="long", entry_price=260.0, exit_price=268.0, opened_at="", closed_at=datetime.now(tz=timezone.utc))]
+    journal = [build_closed_trade(ticker="SBER", side="long", entry_price=260.0, exit_price=268.0, opened_at="", closed_at=datetime.now(tz=UTC))]
     prices = {"SBER_TQBR": {"last": 270.3}, "VTBR_TQBR": {"last": 82.5}, "YDEX_TQBR": {"last": 3173.5}}
     png = render_portfolio_radar_png(profile=prof, alerts=alerts, journal=journal, moex_prices=prices, updated_label="17:40 МСК")
     assert png.startswith(PNG_MAGIC) and len(png) > 8_000
@@ -1115,7 +1115,7 @@ def test_render_portfolio_radar_png() -> None:
 
 
 def test_render_market_compass_png() -> None:
-    from datetime import datetime, timezone
+    from datetime import datetime
     from types import SimpleNamespace
     from tinvest_signal_engine.domain.market_regime import (
         CalendarEvent,
@@ -1126,7 +1126,7 @@ def test_render_market_compass_png() -> None:
     )
 
     snap = MarketRegimeSnapshot(
-        captured_at=datetime.now(tz=timezone.utc),
+        captured_at=datetime.now(tz=UTC),
         session_phase=MoexSessionPhase.MAIN_ACTIVE,
         equity_regime=EquityRegime.TREND_UP,
         fx_contour_regime=FxContourRegime.FX_NEUTRAL,
@@ -1149,7 +1149,7 @@ def test_render_market_compass_png() -> None:
     assert png.startswith(PNG_MAGIC) and len(png) > 8_000
 
     minimal = MarketRegimeSnapshot(
-        captured_at=datetime.now(tz=timezone.utc),
+        captured_at=datetime.now(tz=UTC),
         session_phase=MoexSessionPhase.CLOSED,
         equity_regime=EquityRegime.RANGE,
         fx_contour_regime=FxContourRegime.FX_NEUTRAL,
@@ -1267,10 +1267,10 @@ def test_render_notes_board_png() -> None:
 
 
 def test_render_news_board_png() -> None:
-    from datetime import datetime, timezone
+    from datetime import datetime
     from tinvest_signal_engine.domain.news_intelligence import NewsCluster, NewsEventCategory
 
-    now = datetime(2026, 12, 19, 15, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 15, 0, tzinfo=UTC)
     clusters = (
         NewsCluster("n1", "Банк России сохранил ключевую ставку на уровне 14%", "", now, NewsEventCategory.CBR_RATE_FX, "NEUTRAL", 94, (), ("Kommersant", "VedomostiFin")),
         NewsCluster("n2", "Лицензия для продажи зарубежных активов Лукойла продлена до 23 января 2027 года", "", now, NewsEventCategory.SANCTIONS_GEO, "POSITIVE", 84, ("LKOH",), ("SmartLab",)),
@@ -1387,11 +1387,11 @@ def test_stage191_sector_taxonomy_and_ticker_names() -> None:
 
 
 def test_stage192_premarket_overnight_news_ranking(monkeypatch) -> None:
-    from datetime import datetime, timezone
+    from datetime import datetime
     from tinvest_signal_engine.domain.news_intelligence import NewsCluster, NewsEventCategory
     from tinvest_signal_engine.services import premarket_briefing_worker as pbw
 
-    now = datetime(2026, 12, 19, 15, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 15, 0, tzinfo=UTC)
     fake_clusters = (
         NewsCluster("low", "Обычная заметка", "", now, NewsEventCategory.GENERAL_MARKET, "NEUTRAL", 32, (), ("TASS",)),
         NewsCluster("high", "Банк России сохранил ключевую ставку на уровне 14%", "", now, NewsEventCategory.CBR_RATE_FX, "POSITIVE", 94, (), ("VedomostiFin",)),
@@ -1484,7 +1484,7 @@ def test_stage204_spread_and_top_spreads_overflow_and_extreme_z() -> None:
 
 
 def test_stage207_208_channel_perf_best_ticker_ru_labels_and_stats_kpi() -> None:
-    from datetime import date, datetime, timezone
+    from datetime import date, datetime
     from tinvest_signal_engine.adapters.visual_cards import render_signal_stats_png
     from tinvest_signal_engine.domain.channel_performance import (
         SignalOutcomeObservation,
@@ -1493,7 +1493,7 @@ def test_stage207_208_channel_perf_best_ticker_ru_labels_and_stats_kpi() -> None
     from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
     from tinvest_signal_engine.domain.signal_stats_view import SignalTypeStatRow
 
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     obs = [
         SignalOutcomeObservation("s1", "SBER", "SBER_TQBR", "price_jump", "long", now, 270.0, 2.5, 300),
         SignalOutcomeObservation("s2", "GAZP", "GAZP_TQBR", "price_jump", "long", now, 130.0, 5.6, 900),
@@ -1521,7 +1521,7 @@ def test_stage207_208_channel_perf_best_ticker_ru_labels_and_stats_kpi() -> None
 
 
 def test_stage215_216_types_ordering_hours_margin_and_14d_calendar() -> None:
-    from datetime import date, datetime, timezone
+    from datetime import date, datetime
     from tinvest_signal_engine.adapters.moex_calendar import (
         MoexCalendarAdapter,
         _first_business_day,
@@ -1557,7 +1557,7 @@ def test_stage215_216_types_ordering_hours_margin_and_14d_calendar() -> None:
 
     cal = MoexCalendarAdapter(tracked_tickers=())
     try:
-        evs = cal.fetch_events(at=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc))
+        evs = cal.fetch_events(at=datetime(2026, 12, 19, 12, 0, tzinfo=UTC))
     finally:
         cal.close()
     titles = {(e.event_date, e.title_ru) for e in evs}
@@ -1589,11 +1589,11 @@ def test_stage223_atr_and_dividend_ruble_decimals() -> None:
 
 
 def test_stage227_228_whatif_uses_shared_channel_perf_observations(monkeypatch) -> None:
-    from datetime import datetime, timezone
+    from datetime import datetime
     from tinvest_signal_engine.domain.channel_performance import SignalOutcomeObservation
     from tinvest_signal_engine.services import visual_card_service as vcs
 
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     fake_obs = [
         SignalOutcomeObservation(f"s{i}", "SBER", "SBER_TQBR", "price_jump", "long", now, 270.0, 0.8 if i % 4 else -0.2, 300)
         for i in range(16)
@@ -1647,7 +1647,7 @@ def test_stage231_obs_swr_cache_behavior(monkeypatch) -> None:
 
 
 def test_stage235_moex_calendar_circuit_breaker_stops_after_first_timeout() -> None:
-    from datetime import datetime, timezone
+    from datetime import datetime
     import httpx
     from tinvest_signal_engine.adapters.moex_calendar import MoexCalendarAdapter
 
@@ -1661,7 +1661,7 @@ def test_stage235_moex_calendar_circuit_breaker_stops_after_first_timeout() -> N
     client = httpx.Client(transport=httpx.MockTransport(_timeout))
     cal = MoexCalendarAdapter(tracked_tickers=("SBER", "GAZP", "LKOH", "ROSN"), client=client)
     try:
-        evs = cal.fetch_events(at=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc))
+        evs = cal.fetch_events(at=datetime(2026, 12, 19, 12, 0, tzinfo=UTC))
     finally:
         cal.close()
         client.close()
@@ -1734,7 +1734,7 @@ def test_stage259_260_curves_overview_priority_and_clean_headline() -> None:
 
 
 def test_stage263_market_compass_weekend_and_guidance_png() -> None:
-    from datetime import datetime, timezone
+    from datetime import datetime
     from tinvest_signal_engine.adapters.visual_cards import render_market_compass_png
     from tinvest_signal_engine.domain.market_regime import (
         CalendarEvent,
@@ -1748,7 +1748,7 @@ def test_stage263_market_compass_weekend_and_guidance_png() -> None:
         CalendarEvent("2026-12-28", "", "TAX", "Пик налогового периода (продажи валюты экспортёрами)", "MEDIUM"),
     )
     snap = build_market_regime_snapshot(
-        at=datetime(2026, 12, 19, 19, 0, tzinfo=timezone.utc),
+        at=datetime(2026, 12, 19, 19, 0, tzinfo=UTC),
         imoex_change_pct=-1.01,
         rub_change_pct=-0.26,
         breadth_advancing_ratio=0.17,

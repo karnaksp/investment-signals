@@ -1,6 +1,6 @@
 """Group independently validated exchange comparisons by commodity."""
 
-from datetime import datetime, time, timezone
+from datetime import datetime, time, UTC
 
 from tinvest_signal_engine.domain.asset_positions import AssetPositionGroup, AssetPositionReport, AssetPositionSection
 from tinvest_signal_engine.domain.commodity_positions import PositionContext
@@ -27,7 +27,7 @@ def build_asset_position_reports(comparison: DailyPositionComparison,
                                               g.spreading, g.previous_spreading) for g in market.groups)
             sections.setdefault(market.commodity, []).append(AssetPositionSection(
                 market.source, market.market_id, "weekly", market.trading_day, market.previous_day,
-                datetime.combine(market.trading_day, time.min, timezone.utc), groups,
+                datetime.combine(market.trading_day, time.min, UTC), groups,
                 market.source_url, market.source_sha256, open_interest=market.open_interest,
                 previous_open_interest=market.previous_open_interest,
             ))

@@ -21,6 +21,7 @@ from tinvest_signal_engine.domain.session_open import SESSION_SIGNAL_TYPES
 from tinvest_signal_engine.domain.signal_clustering import SignalClusterTracker
 from tinvest_signal_engine.models import TriggerSignal
 from tinvest_signal_engine.sinks import TelegramAlertSink, WebhookAlertSink
+from datetime import UTC
 
 
 logger = logging.getLogger(__name__)
@@ -192,7 +193,7 @@ class ConfiguredDeliverySender:
     def _register_signal_lifecycle(self, signal: TriggerSignal, telegram: TelegramAlertSink) -> None:
         """Track delivered directional 5m patterns for +1R / target / stop replies."""
         try:
-            from datetime import datetime, timezone
+            from datetime import datetime
             from tinvest_signal_engine.adapters.redis_signal_lifecycle import RedisSignalLifecycleStore
             from tinvest_signal_engine.domain.indicators import FIVE_MINUTE_PATTERN_SIGNAL_TYPES
             from tinvest_signal_engine.domain.signal_lifecycle import TrackedSignal
@@ -220,7 +221,7 @@ class ConfiguredDeliverySender:
                 chat_id=str(telegram._chat_id),
                 message_id=int(msg_id),
                 message_thread_id=telegram._message_thread_id,
-                opened_at=datetime.now(tz=timezone.utc),
+                opened_at=datetime.now(tz=UTC),
             )
             RedisSignalLifecycleStore(rc).save(tracked)
         except Exception as exc:

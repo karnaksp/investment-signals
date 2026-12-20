@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from pathlib import Path
 
 from tinvest_signal_engine.adapters.signal_turnover import normalize_signal_turnover
@@ -49,7 +49,7 @@ def _bar(
     trade_count: int = 30,
     oi_open: float | None = None,
     oi_close: float | None = None,
-    base: datetime = datetime(2026, 12, 2, 7, 0, tzinfo=timezone.utc),
+    base: datetime = datetime(2026, 12, 2, 7, 0, tzinfo=UTC),
 ) -> FiveMinuteBar:
     return FiveMinuteBar(
         bucket_start=base + timedelta(minutes=5 * idx),
@@ -136,7 +136,7 @@ def test_absorption_pinbar_short_and_long() -> None:
 
 def test_ib_sweep_fade_uses_moscow_10_to_11_initial_balance() -> None:
     # 07:00..07:55 UTC == 10:00..10:55 MSK -> 12 IB bars inside [3650 .. 3662]
-    ib_base = datetime(2026, 12, 2, 7, 0, tzinfo=timezone.utc)
+    ib_base = datetime(2026, 12, 2, 7, 0, tzinfo=UTC)
     bars = [
         _bar(
             i,
@@ -164,7 +164,7 @@ def test_ib_sweep_fade_uses_moscow_10_to_11_initial_balance() -> None:
     assert pat.invalidation_price == 3668.5
 
     # Outside active window (e.g. 18:00 MSK = 15:00 UTC) -> must NOT fire
-    late_base = datetime(2026, 12, 2, 14, 0, tzinfo=timezone.utc)
+    late_base = datetime(2026, 12, 2, 14, 0, tzinfo=UTC)
     late_bars = [
         _bar(i, b.open, b.high, b.low, b.close, volume=b.volume, signed_delta_qty=b.signed_delta_qty, base=late_base)
         for i, b in enumerate(bars)
@@ -250,7 +250,7 @@ def test_detector_end_to_end_stream_oi_squeeze_state_persist_and_enrichment(
         bull_trap_min_bar_trades=2,
     )
     det_a = SignalDetector(cfg)
-    base_ts = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
+    base_ts = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
     seq = 0
 
     def emit_oi(det: SignalDetector, ts: datetime, oi_val: int) -> None:

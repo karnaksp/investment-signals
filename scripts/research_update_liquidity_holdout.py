@@ -20,7 +20,7 @@ import json
 import subprocess
 import sys
 from collections import defaultdict
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 from pathlib import Path
 from typing import Any
 from collections.abc import Mapping, Sequence
@@ -272,7 +272,7 @@ def _write_collection_plan(args: argparse.Namespace, holdout: Mapping[str, Any])
 
 def _collection_preflight(args: argparse.Namespace) -> dict[str, Any]:
     return collection_window_preflight(
-        now=datetime.now(timezone.utc),
+        now=datetime.now(UTC),
         target_hours=args.collection_plan_target_continuous_hours,
         interval_seconds=args.orderbook_interval_seconds,
     )
@@ -289,7 +289,7 @@ def run_update(args: argparse.Namespace) -> dict[str, Any]:
         payload = {
             "schema_version": 1,
             "kind": "liquidity_holdout_update",
-            "created_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": datetime.now(UTC).isoformat(),
             "status": "preflight_only" if args.preflight_only else "preflight_blocked",
             "reason_code": preflight.get("reason_code"),
             "collection_window_preflight": preflight,
@@ -308,7 +308,7 @@ def run_update(args: argparse.Namespace) -> dict[str, Any]:
         payload = {
             "schema_version": 1,
             "kind": "liquidity_holdout_update",
-            "created_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": datetime.now(UTC).isoformat(),
             "status": "waiting_for_data",
             "reason_code": "no_orderbook_snapshots_for_requested_tickers",
             "collection_window_preflight": preflight,
@@ -329,7 +329,7 @@ def run_update(args: argparse.Namespace) -> dict[str, Any]:
     payload = {
         "schema_version": 1,
         "kind": "liquidity_holdout_update",
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": datetime.now(UTC).isoformat(),
         "status": holdout.get("status", "ok") if not args.skip_holdout_run else "ok",
         "collection_window_preflight": preflight,
         "orderbook_collection": collected,

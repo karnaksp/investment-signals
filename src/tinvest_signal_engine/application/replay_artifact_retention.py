@@ -8,7 +8,7 @@ adapter responsibilities.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from enum import Enum
 from collections.abc import Iterable
 
@@ -230,7 +230,7 @@ def plan_replay_artifact_retention(
 def _aware(value: datetime | None, field: str) -> datetime:
     if value is None or value.tzinfo is None or value.utcoffset() is None:
         raise ValueError(f"{field} must be timezone-aware")
-    return value.astimezone(timezone.utc)
+    return value.astimezone(UTC)
 
 
 def _is_sha256(value: str) -> bool:

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 import json
 from pathlib import Path
 import socket
@@ -32,7 +32,6 @@ from tinvest_signal_engine.domain.ingestor_health import (
 from tinvest_signal_engine.services.ingestor import _health_reason_code
 
 
-UTC = timezone.utc
 STARTED_AT = datetime(2026, 7, 24, 7, 0, tzinfo=UTC)
 
 

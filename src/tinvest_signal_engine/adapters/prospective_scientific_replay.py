@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, UTC
 from hashlib import sha256
 import json
 import os
@@ -632,7 +632,7 @@ def _deterministic_generated_at(report: ProspectiveScientificReport) -> str:
     if report.outcomes:
         return max(item.target_at for item in report.outcomes).isoformat()
     return datetime.combine(
-        max(report.split.holdout_days), time.min, tzinfo=timezone.utc
+        max(report.split.holdout_days), time.min, tzinfo=UTC
     ).isoformat()
 
 

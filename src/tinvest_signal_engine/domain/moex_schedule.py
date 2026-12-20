@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone, UTC
 import html
 
 from tinvest_signal_engine.domain.market_regime import MOEX_HOLIDAY_DATES
@@ -74,7 +74,7 @@ def _next_forts_open_label(cur_date: date) -> str:
 
 def compute_moex_session_clock(now_utc: datetime) -> MoexSessionClock:
     """Compute live MOEX/FORTS session phase, next transition event, and countdown."""
-    dt = now_utc if now_utc.tzinfo is not None else now_utc.replace(tzinfo=timezone.utc)
+    dt = now_utc if now_utc.tzinfo is not None else now_utc.replace(tzinfo=UTC)
     msk = dt.astimezone(timezone(timedelta(hours=3)))
     wd = msk.weekday()
     cur_min = msk.hour * 60 + msk.minute

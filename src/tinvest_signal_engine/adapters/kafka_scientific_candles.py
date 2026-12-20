@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import logging
 from random import random
 from threading import Event
@@ -209,4 +209,4 @@ def _timestamp(value: object) -> datetime:
         raise ValueError("timestamp must be a string or datetime")
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("timestamp must be timezone-aware")
-    return parsed.astimezone(timezone.utc)
+    return parsed.astimezone(UTC)

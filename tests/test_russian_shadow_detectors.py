@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import ClassVar
 
 from tinvest_signal_engine.domain.indicators.global_parity import (
@@ -123,7 +123,7 @@ def test_moex_session_patterns() -> None:
     # 10:15 MSK = 07:15 UTC
     gap = detect_morning_open_gap_play(
         ticker="SBER",
-        at=datetime(2026, 12, 16, 7, 15, tzinfo=timezone.utc),
+        at=datetime(2026, 12, 16, 7, 15, tzinfo=UTC),
         prev_main_close=300.0,
         morning_price=303.0,
         open_price=301.8,
@@ -134,7 +134,7 @@ def test_moex_session_patterns() -> None:
     # 21:00 MSK = 18:00 UTC
     eve = detect_evening_thin_dislocation(
         ticker="GAZP",
-        at=datetime(2026, 12, 16, 18, 0, tzinfo=timezone.utc),
+        at=datetime(2026, 12, 16, 18, 0, tzinfo=UTC),
         main_session_vwap=150.0,
         current_price=151.5,
         has_tier1_news=False,
@@ -144,7 +144,7 @@ def test_moex_session_patterns() -> None:
     assert (
         detect_evening_thin_dislocation(
             ticker="GAZP",
-            at=datetime(2026, 12, 16, 18, 0, tzinfo=timezone.utc),
+            at=datetime(2026, 12, 16, 18, 0, tzinfo=UTC),
             main_session_vwap=150.0,
             current_price=151.5,
             has_tier1_news=True,
@@ -155,7 +155,7 @@ def test_moex_session_patterns() -> None:
     # 14:05 MSK = 11:05 UTC
     clr = detect_clearing_trap_rebound(
         ticker="Si",
-        at=datetime(2026, 12, 16, 11, 5, tzinfo=timezone.utc),
+        at=datetime(2026, 12, 16, 11, 5, tzinfo=UTC),
         pre_clearing_price=85000.0,
         sweep_extreme=84650.0,
         rebound_price=85020.0,
@@ -168,7 +168,7 @@ def test_stage176_clearing_momentum_and_morning_gap_continuation() -> None:
     # Wednesday 2026-12-16 14:05 MSK = 11:05 UTC
     cm_long = detect_clearing_momentum_continuation(
         ticker="SBER",
-        at=datetime(2026, 12, 16, 11, 5, tzinfo=timezone.utc),
+        at=datetime(2026, 12, 16, 11, 5, tzinfo=UTC),
         pre_clearing_price=270.0,
         current_price=271.2,
         bar_high=271.4,
@@ -178,7 +178,7 @@ def test_stage176_clearing_momentum_and_morning_gap_continuation() -> None:
 
     cm_short = detect_clearing_momentum_continuation(
         ticker="GAZP",
-        at=datetime(2026, 12, 16, 15, 55, tzinfo=timezone.utc),  # 18:55 MSK
+        at=datetime(2026, 12, 16, 15, 55, tzinfo=UTC),  # 18:55 MSK
         pre_clearing_price=150.0,
         current_price=149.2,
         bar_high=149.9,
@@ -190,7 +190,7 @@ def test_stage176_clearing_momentum_and_morning_gap_continuation() -> None:
     assert (
         detect_clearing_momentum_continuation(
             ticker="SBER",
-            at=datetime(2026, 12, 19, 11, 5, tzinfo=timezone.utc),  # Saturday
+            at=datetime(2026, 12, 19, 11, 5, tzinfo=UTC),  # Saturday
             pre_clearing_price=270.0,
             current_price=272.0,
             bar_high=272.0,
@@ -202,7 +202,7 @@ def test_stage176_clearing_momentum_and_morning_gap_continuation() -> None:
     # Wednesday 10:15 MSK = 07:15 UTC
     mg_long = detect_morning_gap_continuation(
         ticker="LKOH",
-        at=datetime(2026, 12, 16, 7, 15, tzinfo=timezone.utc),
+        at=datetime(2026, 12, 16, 7, 15, tzinfo=UTC),
         prev_main_close=7000.0,
         morning_price=7045.0,
         open_price=7060.0,
@@ -211,7 +211,7 @@ def test_stage176_clearing_momentum_and_morning_gap_continuation() -> None:
 
     mg_short = detect_morning_gap_continuation(
         ticker="VTBR",
-        at=datetime(2026, 12, 16, 7, 15, tzinfo=timezone.utc),
+        at=datetime(2026, 12, 16, 7, 15, tzinfo=UTC),
         prev_main_close=100.0,
         morning_price=99.2,
         open_price=99.0,
@@ -222,7 +222,7 @@ def test_stage176_clearing_momentum_and_morning_gap_continuation() -> None:
     assert (
         detect_morning_gap_continuation(
             ticker="LKOH",
-            at=datetime(2026, 12, 16, 7, 15, tzinfo=timezone.utc),
+            at=datetime(2026, 12, 16, 7, 15, tzinfo=UTC),
             prev_main_close=7000.0,
             morning_price=7045.0,
             open_price=7020.0,
@@ -433,7 +433,7 @@ def test_stage247_evaluate_live_shadow_session_gate_and_cooldown() -> None:
                 label_ru="Золото",
                 price=3750.0,
                 change_pct=-1.8,
-                captured_at=datetime(2026, 12, 16, 9, 0, tzinfo=timezone.utc),
+                captured_at=datetime(2026, 12, 16, 9, 0, tzinfo=UTC),
                 source="test",
             )
             self.data: dict[str, str] = {
@@ -461,18 +461,18 @@ def test_stage247_evaluate_live_shadow_session_gate_and_cooldown() -> None:
 
     rc = _FakeShadowRedis()
     # Saturday evening CLOSED -> suppressed
-    assert se.evaluate_live_shadow_once(rc, now=datetime(2026, 12, 19, 17, 30, tzinfo=timezone.utc)) == 0
+    assert se.evaluate_live_shadow_once(rc, now=datetime(2026, 12, 19, 17, 30, tzinfo=UTC)) == 0
     assert len(rc.events) == 0
 
     # Saturday daytime WEEKEND_THIN -> suppressed
-    assert se.evaluate_live_shadow_once(rc, now=datetime(2026, 12, 19, 9, 0, tzinfo=timezone.utc)) == 0
+    assert se.evaluate_live_shadow_once(rc, now=datetime(2026, 12, 19, 9, 0, tzinfo=UTC)) == 0
     assert len(rc.events) == 0
 
     # Wednesday 12:00 MSK (09:00 UTC) MAIN session -> emits live shadow event
-    emitted = se.evaluate_live_shadow_once(rc, now=datetime(2026, 12, 16, 9, 0, tzinfo=timezone.utc))
+    emitted = se.evaluate_live_shadow_once(rc, now=datetime(2026, 12, 16, 9, 0, tzinfo=UTC))
     assert emitted >= 1
     assert len(rc.events) == emitted
 
     # Immediate repeat 1 minute later -> deduplicated by 30m cooldown
-    assert se.evaluate_live_shadow_once(rc, now=datetime(2026, 12, 16, 9, 1, tzinfo=timezone.utc)) == 0
+    assert se.evaluate_live_shadow_once(rc, now=datetime(2026, 12, 16, 9, 1, tzinfo=UTC)) == 0
     assert len(rc.events) == emitted

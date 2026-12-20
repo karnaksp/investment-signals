@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from tinvest_signal_engine.adapters.redis_llm_budget import InMemoryLlmBudgetStore
 from tinvest_signal_engine.domain.llm_budget import LlmBudgetPolicy, build_llm_cache_key
@@ -222,7 +222,7 @@ def test_llm_budget_enforces_feature_and_total_quotas() -> None:
     )
     store = InMemoryLlmBudgetStore(
         policy=policy,
-        clock=lambda: datetime(2026, 12, 19, 10, 0, tzinfo=timezone.utc),
+        clock=lambda: datetime(2026, 12, 19, 10, 0, tzinfo=UTC),
     )
     assert store.allow(feature="signal_enrichment", estimated_tokens=2000)
     store.record_usage(feature="signal_enrichment", tokens_used=4500)
@@ -293,7 +293,7 @@ def test_stage219_live_newshub_precision_v2() -> None:
 
 
 def test_stage251_252_fuzzy_dedup_and_newshub_precision_v3() -> None:
-    from datetime import datetime, timezone
+    from datetime import datetime
     from tinvest_signal_engine.adapters.news_hub import (
         KEY_CLUSTER_HASH,
         KEY_CLUSTERS_ZSET,
@@ -386,7 +386,7 @@ def test_stage251_252_fuzzy_dedup_and_newshub_precision_v3() -> None:
 
     rc = _FakeNewsRedis()
     store = RedisNewsHubStore(rc)
-    t0 = datetime(2026, 12, 19, 10, 0, tzinfo=timezone.utc)
+    t0 = datetime(2026, 12, 19, 10, 0, tzinfo=UTC)
     c1 = classify_news_item(
         title="США продлили лицензию на продажу зарубежных активов «ЛУКОЙЛа» до 23 января",
         source="Interfax",
@@ -395,7 +395,7 @@ def test_stage251_252_fuzzy_dedup_and_newshub_precision_v3() -> None:
     c2 = classify_news_item(
         title="Лицензия для продажи зарубежных активов Лукойла продлена до 23 января 2027 года — OFAC",
         source="Prime",
-        published_at=datetime(2026, 12, 19, 11, 0, tzinfo=timezone.utc),
+        published_at=datetime(2026, 12, 19, 11, 0, tzinfo=UTC),
     )
     store.upsert_cluster(c1)
     merged = store.upsert_cluster(c2)

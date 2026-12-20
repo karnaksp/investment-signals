@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any, Protocol
 from collections.abc import Callable
 
@@ -154,7 +154,7 @@ class SignalLlmEnrichmentUseCase:
             if relevant_signal_types is not None
             else DEFAULT_RELEVANT_SIGNAL_TYPES
         )
-        self._clock = clock or (lambda: datetime.now(tz=timezone.utc))
+        self._clock = clock or (lambda: datetime.now(tz=UTC))
         self._use_llm_news_gatekeeper = use_llm_news_gatekeeper
         self._budget_store = budget_store
         self._market_regime_provider = market_regime_provider

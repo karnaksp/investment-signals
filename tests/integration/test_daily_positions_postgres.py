@@ -1,7 +1,7 @@
 """Daily reports are atomic/idempotent without contaminating detector state."""
 
 from dataclasses import replace
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 import os
 from pathlib import Path
 import uuid
@@ -45,14 +45,14 @@ def test_daily_report_replay_keeps_one_outbox_and_no_detector_checkpoint(mode):
                 cursor.execute(migration.read_text())
         store = PostgresReliableProcessingStore(connection, signal_table="market_signals")
         previous = PositionSnapshot(
-            date(2026, 10, 29), datetime(2026, 10, 29, 8, tzinfo=timezone.utc),
+            date(2026, 10, 29), datetime(2026, 10, 29, 8, tzinfo=UTC),
             tuple(row for p in ("au", "ag") for row in (
                 PositionTotal(p, "broker_clients", 100, 40, 0, 0),
                 PositionTotal(p, "direct_members", 20, 80, 0, 0),
             )), "https://www.shfe.com.cn/previous", "a" * 64,
         )
         current = PositionSnapshot(
-            date(2026, 10, 30), datetime(2026, 10, 30, 8, tzinfo=timezone.utc),
+            date(2026, 10, 30), datetime(2026, 10, 30, 8, tzinfo=UTC),
             tuple(row for p in ("au", "ag") for row in (
                 PositionTotal(p, "broker_clients", 110, 40, 10, 0),
                 PositionTotal(p, "direct_members", 20, 90, 0, 10),
@@ -68,7 +68,7 @@ def test_daily_report_replay_keeps_one_outbox_and_no_detector_checkpoint(mode):
             from datetime import timedelta
 
             opening = SessionBoundary("china_stocks", "Китай", "Акции",
-                                     datetime(2026, 11, 5, 1, 30, tzinfo=timezone.utc),
+                                     datetime(2026, 11, 5, 1, 30, tzinfo=UTC),
                                      "Asia/Shanghai", "https://english.sse.com.cn/start/trading/schedule/")
             session_publisher = PostgresSessionBoundaryPublisher(store=store, target=DeliveryTarget("telegram", "test"),
                                                             display_timezone="Europe/Istanbul")
@@ -92,19 +92,19 @@ def test_daily_report_replay_keeps_one_outbox_and_no_detector_checkpoint(mode):
                 previous_reported_gross_open_positions=240,
             )
             report = AssetPositionReport("usd_rub", (section,))
-            assert publisher.publish_reports((report,), generated_at=datetime.now(timezone.utc))
+            assert publisher.publish_reports((report,), generated_at=datetime.now(UTC))
             assert not publisher.publish_reports((replace(report, sections=(replace(section, source_sha256="c"*64),)),),
-                                                  generated_at=datetime.now(timezone.utc))
+                                                  generated_at=datetime.now(UTC))
             revised = replace(section, groups=(replace(section.groups[0], longs=111), replace(section.groups[1], longs=19)))
             with pytest.raises(EventReplayConflict):
-                publisher.publish_reports((replace(report, sections=(revised,)),), generated_at=datetime.now(timezone.utc))
+                publisher.publish_reports((replace(report, sections=(revised,)),), generated_at=datetime.now(UTC))
         else:
-            assert publisher.publish(comparison, generated_at=datetime.now(timezone.utc), context=context)
-            assert not publisher.publish(comparison, generated_at=datetime.now(timezone.utc),
+            assert publisher.publish(comparison, generated_at=datetime.now(UTC), context=context)
+            assert not publisher.publish(comparison, generated_at=datetime.now(UTC),
                                          context=PositionContext((), ("ICE",)) if mode != "legacy" else None)
             with pytest.raises(EventReplayConflict):
                 publisher.publish(DailyPositionComparison(replace(current, source_sha256="c" * 64), previous),
-                                  generated_at=datetime.now(timezone.utc), context=context)
+                                  generated_at=datetime.now(UTC), context=context)
         # Tick processing must still require its state checkpoint and roll back
         # its inbox insert when no checkpoint is provided.
         tick = BrokerEvent("missing-checkpoint", "trade", "marketdata.raw", 0, 1, b"x" * 32, {})

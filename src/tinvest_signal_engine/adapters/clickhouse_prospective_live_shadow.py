@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 from decimal import Decimal
 from hashlib import sha256
 from io import BytesIO
@@ -959,7 +959,7 @@ def _observed_at(candle: ScientificCandle) -> datetime:
 
 def _datetime(value: object) -> datetime:
     parsed = datetime.fromisoformat(str(value))
-    return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed
+    return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed
 
 
 def _boolean(value: object) -> bool:
@@ -976,7 +976,7 @@ def _boolean(value: object) -> bool:
 def _aware_utc(value: datetime, name: str) -> datetime:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError(f"{name} must be timezone-aware")
-    return value.astimezone(timezone.utc)
+    return value.astimezone(UTC)
 
 
 def _clickhouse_datetime(value: datetime) -> str:

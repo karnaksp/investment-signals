@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 import html
 from collections.abc import Mapping, Sequence
 
@@ -66,7 +66,7 @@ def build_closed_trade(
         exit_price=exit_price,
         pnl_pct=round(pnl_pct, 3),
         opened_at=opened_at,
-        closed_at=(closed_at or datetime.now(tz=timezone.utc)).isoformat(),
+        closed_at=(closed_at or datetime.now(tz=UTC)).isoformat(),
         note=note[:80],
     )
 
@@ -78,14 +78,14 @@ def detect_anti_tilt_warning(
     streak_threshold: int = 3,
 ) -> str | None:
     """Return soft anti-tilt reminder if user closed >=3 consecutive losing trades today (UTC/MSK)."""
-    ref = now or datetime.now(tz=timezone.utc)
+    ref = now or datetime.now(tz=UTC)
     cutoff = ref - timedelta(hours=18)
     recent: list[ClosedTrade] = []
     for t in trades:
         try:
             dt = datetime.fromisoformat(t.closed_at)
             if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=timezone.utc)
+                dt = dt.replace(tzinfo=UTC)
             if dt >= cutoff:
                 recent.append(t)
         except Exception:
@@ -114,14 +114,14 @@ def compute_journal_stats(
     days: int = 30,
     now: datetime | None = None,
 ) -> dict[str, object]:
-    ref = now or datetime.now(tz=timezone.utc)
+    ref = now or datetime.now(tz=UTC)
     cutoff = ref - timedelta(days=max(1, days))
     filtered: list[ClosedTrade] = []
     for t in trades:
         try:
             dt = datetime.fromisoformat(t.closed_at)
             if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=timezone.utc)
+                dt = dt.replace(tzinfo=UTC)
             if dt >= cutoff:
                 filtered.append(t)
         except Exception:

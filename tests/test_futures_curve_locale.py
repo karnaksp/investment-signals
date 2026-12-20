@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 import pytest
 
@@ -22,7 +22,7 @@ TYPES = {
 def _signal(signal_type: str, **payload: object) -> TriggerSignal:
     return TriggerSignal(
         signal_id="curve-signal",
-        detected_at=datetime(2026, 10, 29, tzinfo=timezone.utc),
+        detected_at=datetime(2026, 10, 29, tzinfo=UTC),
         instrument_id="SiZ6_SPBFUT",
         ticker="SiZ6",
         class_code="SPBFUT",

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from statistics import fmean
 from collections.abc import Sequence
 
@@ -134,10 +134,10 @@ def align_bar_bucket(ts: datetime, bar_seconds: int = 300) -> datetime:
     """Floor a timestamp to a fixed bar boundary in UTC/original timezone."""
 
     step = max(60, int(bar_seconds))
-    aware = ts if ts.tzinfo is not None else ts.replace(tzinfo=timezone.utc)
+    aware = ts if ts.tzinfo is not None else ts.replace(tzinfo=UTC)
     epoch = int(aware.timestamp())
     aligned_epoch = (epoch // step) * step
-    tz = ts.tzinfo or timezone.utc
+    tz = ts.tzinfo or UTC
     return datetime.fromtimestamp(aligned_epoch, tz=tz)
 
 

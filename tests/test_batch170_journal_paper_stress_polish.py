@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import inspect
 from io import BytesIO
 from types import SimpleNamespace
@@ -32,7 +32,7 @@ def test_journal_empty_shows_dashes_and_losing_pf_uses_red_and_antitilt_fits() -
     assert "Ожидание сделок" in j_src
     assert "Закрытых сделок нет" in j_src
 
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_iso = datetime.now(UTC).isoformat()
     trades = [
         ClosedTrade(ticker="SBER", side="long", entry_price=270.0, exit_price=263.25, pnl_pct=-2.5, opened_at=now_iso, closed_at=now_iso),
         ClosedTrade(ticker="GAZP", side="long", entry_price=150.0, exit_price=147.75, pnl_pct=-1.5, opened_at=now_iso, closed_at=now_iso),

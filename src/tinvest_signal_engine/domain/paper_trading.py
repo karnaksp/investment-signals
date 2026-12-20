@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import html
 from collections.abc import Mapping
 
@@ -130,7 +130,7 @@ def open_paper_position(
         side=s,
         entry_price=px,
         notional_rub=alloc,
-        opened_at=(now or datetime.now(tz=timezone.utc)).isoformat(),
+        opened_at=(now or datetime.now(tz=UTC)).isoformat(),
     )
     updated = replace(
         account,

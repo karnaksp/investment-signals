@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, UTC
 
 import pytest
 
@@ -77,7 +77,7 @@ def _examples(
             observed_at = datetime.combine(
                 trading_day,
                 time(10, row_index),
-                tzinfo=timezone.utc,
+                tzinfo=UTC,
             )
             result.append(
                 PortfolioSelectorExample(

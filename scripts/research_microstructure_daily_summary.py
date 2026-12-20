@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
 from collections.abc import Mapping, Sequence
@@ -115,7 +115,7 @@ def build_daily_summary(
     return {
         "schema_version": 1,
         "kind": "microstructure_daily_summary",
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": datetime.now(UTC).isoformat(),
         "status": "ready_for_liquidity_research" if ready else "collect_more_data",
         "ready": ready,
         "preferred_max_age_seconds": preferred_max_age_seconds,

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 import json
 import time
 
@@ -21,7 +21,7 @@ def test_swr_constants_are_24h_ttl_and_10m_fresh() -> None:
 
 
 def test_decode_obs_envelope_filters_by_min_detected_at() -> None:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     recent = (now - timedelta(days=2)).isoformat()
     old = (now - timedelta(days=20)).isoformat()
     raw = json.dumps(
@@ -60,7 +60,7 @@ def test_decode_obs_envelope_filters_by_min_detected_at() -> None:
 
 
 def test_load_obs_slices_30d_cache_when_7d_misses(monkeypatch) -> None:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     env_30 = json.dumps(
         {
             "ts": time.time(),

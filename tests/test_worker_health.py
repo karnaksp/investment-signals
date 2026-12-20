@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from pathlib import Path
 
 from tinvest_signal_engine.adapters.worker_health_file import (
@@ -13,7 +13,7 @@ from tinvest_signal_engine.domain.worker_health import WorkerState
 
 class _Clock:
     def __init__(self) -> None:
-        self.now = datetime(2026, 8, 8, 8, 0, tzinfo=timezone.utc)
+        self.now = datetime(2026, 8, 8, 8, 0, tzinfo=UTC)
 
     def __call__(self) -> datetime:
         return self.now

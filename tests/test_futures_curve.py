@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 import json
 import math
 
@@ -15,7 +15,7 @@ from tinvest_signal_engine.domain.futures_curve import (
 )
 
 
-NOW = datetime(2026, 10, 29, 10, tzinfo=timezone.utc)
+NOW = datetime(2026, 10, 29, 10, tzinfo=UTC)
 
 
 def _contracts(days=(30, 90, 180)):

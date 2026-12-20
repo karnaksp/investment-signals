@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 import pytest
 import yaml
@@ -20,7 +20,7 @@ from tinvest_signal_engine.models import NormalizedEvent, TriggerSignal
 from tinvest_signal_engine.signal_enrichment import enrich_signal_for_delivery
 
 
-NOW = datetime(2026, 10, 29, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 10, 29, 12, tzinfo=UTC)
 TYPES = ("calendar_spread_dislocation", "roll_migration_anomaly", "futures_curve_kink",
          "term_premium_shock", "futures_basis_momentum")
 

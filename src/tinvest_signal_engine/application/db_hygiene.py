@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from typing import Protocol
 from collections.abc import Callable
 
@@ -47,7 +47,7 @@ class DbHygieneUseCase:
     ) -> None:
         self._store = store
         self._policy = DbHygienePolicy() if policy is None else policy
-        self._clock = clock or (lambda: datetime.now(tz=timezone.utc))
+        self._clock = clock or (lambda: datetime.now(tz=UTC))
         self._sleeper = sleeper or (lambda _s: None)
 
     def run(self) -> DbHygieneReport:

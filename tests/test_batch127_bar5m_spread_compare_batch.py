@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.services.market_pulse import ClickHouseMoexStatsAdapter
@@ -39,7 +39,7 @@ def test_multi_5m_uses_bar5m_fast_path_in_single_query() -> None:
             hours=6,
             bucket_minutes=5,
             limit=72,
-            at=datetime(2026, 12, 18, 16, 0, tzinfo=timezone.utc),
+            at=datetime(2026, 12, 18, 16, 0, tzinfo=UTC),
         )
     finally:
         adapter.close()
@@ -70,7 +70,7 @@ def test_multi_5m_falls_back_to_ticks_when_bar5m_raises() -> None:
             hours=6,
             bucket_minutes=5,
             limit=72,
-            at=datetime(2026, 12, 18, 16, 0, tzinfo=timezone.utc),
+            at=datetime(2026, 12, 18, 16, 0, tzinfo=UTC),
         )
     finally:
         adapter.close()

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import ClassVar
 
@@ -48,7 +48,7 @@ class FakeMetrics:
 
 
 def _signal() -> SignalRecord:
-    timestamp = datetime(2026, 7, 1, tzinfo=timezone.utc)
+    timestamp = datetime(2026, 7, 1, tzinfo=UTC)
     return SignalRecord(
         signal_id="00000000-0000-0000-0000-000000000001",
         detected_at=timestamp,
@@ -89,7 +89,7 @@ def _event() -> BrokerEvent:
 
 
 def _observation() -> DetectorObservation:
-    timestamp = datetime(2026, 7, 1, tzinfo=timezone.utc)
+    timestamp = datetime(2026, 7, 1, tzinfo=UTC)
     return DetectorObservation(
         observation_id="00000000-0000-0000-0000-000000000101",
         source_event_id="event-1",
@@ -339,7 +339,7 @@ def _worker(
     *,
     recovery_guard=None,
 ):
-    now = datetime(2026, 7, 1, tzinfo=timezone.utc)
+    now = datetime(2026, 7, 1, tzinfo=UTC)
     return DurableDeliveryWorker(
         queue=queue,
         sender=sender,

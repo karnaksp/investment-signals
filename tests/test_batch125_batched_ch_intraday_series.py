@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from tinvest_signal_engine.services.market_pulse import ClickHouseMoexStatsAdapter
 from tinvest_signal_engine.services.visual_card_service import _fetch_intraday_series_batch
@@ -44,7 +44,7 @@ def test_fetch_intraday_series_multi_single_query_and_chronological_order() -> N
             hours=84,
             bucket_minutes=30,
             limit=140,
-            at=datetime(2026, 12, 18, 16, 0, tzinfo=timezone.utc),
+            at=datetime(2026, 12, 18, 16, 0, tzinfo=UTC),
         )
     finally:
         adapter.close()
@@ -81,7 +81,7 @@ def test_fetch_intraday_series_multi_falls_back_for_short_futures_root() -> None
             hours=24,
             bucket_minutes=15,
             limit=40,
-            at=datetime(2026, 12, 18, 16, 0, tzinfo=timezone.utc),
+            at=datetime(2026, 12, 18, 16, 0, tzinfo=UTC),
         )
     finally:
         adapter.close()

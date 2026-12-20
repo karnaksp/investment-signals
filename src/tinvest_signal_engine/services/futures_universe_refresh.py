@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 
 from tinvest_signal_engine.adapters.futures_universe_yaml import (
@@ -45,7 +45,7 @@ def run_once(*, now: datetime | None = None) -> FuturesRefreshReceipt:
     instruments_path = Path(
         os.getenv("INSTRUMENTS_CONFIG", "conf/instruments.yaml")
     )
-    observed_at = now or datetime.now(timezone.utc)
+    observed_at = now or datetime.now(UTC)
     specs = load_future_watch_specs(watchlist_path)
     receipt = refresh_futures_universe(
         catalog=TInvestFuturesCatalog(

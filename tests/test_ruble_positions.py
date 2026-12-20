@@ -1,6 +1,6 @@
 from copy import deepcopy
 from dataclasses import replace
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 from io import BytesIO
 import json
 
@@ -21,7 +21,7 @@ from tinvest_signal_engine.domain.reliable_processing import DeliveryTarget, Del
 from test_asset_position_cards import _Store
 
 
-NOW = datetime(2026, 10, 31, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 10, 31, 12, tzinfo=UTC)
 
 
 def _data(security="SiZ6", asset="Si"):
@@ -108,9 +108,9 @@ def test_bad_moex_data_cannot_become_a_position_card(corruption):
         _parse(raw)
 
 
-@pytest.mark.parametrize("as_of", [datetime(2026, 10, 30, 20, tzinfo=timezone.utc),
-                                    datetime(2026, 10, 29, tzinfo=timezone.utc),
-                                    datetime(2026, 11, 7, tzinfo=timezone.utc)])
+@pytest.mark.parametrize("as_of", [datetime(2026, 10, 30, 20, tzinfo=UTC),
+                                    datetime(2026, 10, 29, tzinfo=UTC),
+                                    datetime(2026, 11, 7, tzinfo=UTC)])
 def test_unfinished_future_and_stale_reports_are_rejected(as_of):
     with pytest.raises(ValueError, match="completed day"):
         _parse(as_of=as_of)

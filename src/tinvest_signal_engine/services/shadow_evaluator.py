@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 import json
 import logging
 import os
@@ -81,7 +81,7 @@ def refresh_moex_caches_in_redis(rc: Any) -> tuple[dict[str, dict[str, float]], 
     if not (ch_url and ch_pass):
         return prices, levels
 
-    today_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
+    today_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).date()
     adapter = ClickHouseMoexStatsAdapter(
         base_url=ch_url, database=ch_db, username=ch_user, password=ch_pass
     )
@@ -118,7 +118,7 @@ def refresh_moex_caches_in_redis(rc: Any) -> tuple[dict[str, dict[str, float]], 
 
 def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
     """Evaluate shadow Russian-market detectors in-memory and log to bounded Redis ring-buffer."""
-    ts = now or datetime.now(tz=timezone.utc)
+    ts = now or datetime.now(tz=UTC)
     phase = classify_moex_session_phase(ts)
     if phase in (MoexSessionPhase.CLOSED, MoexSessionPhase.WEEKEND_THIN):
         return 0
@@ -241,7 +241,7 @@ def check_signal_lifecycles_once(rc: Any) -> int:
     if not token:
         return 0
 
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     sent = 0
     client = telegram_http_client()
     try:
@@ -442,7 +442,7 @@ def settle_prediction_rounds_once(rc: Any) -> int:
     if not token:
         return 0
 
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     active = []
     settled = 0
     client = telegram_http_client()
@@ -451,7 +451,7 @@ def settle_prediction_rounds_once(rc: Any) -> int:
             try:
                 exp = datetime.fromisoformat(rd.expires_at)
                 if exp.tzinfo is None:
-                    exp = exp.replace(tzinfo=timezone.utc)
+                    exp = exp.replace(tzinfo=UTC)
             except Exception:
                 continue
             if now < exp:

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 import html
 from collections.abc import Sequence
 
@@ -53,7 +53,7 @@ def _pick_front_contract(
     *,
     today: date | None = None,
 ) -> tuple[str | None, float | None]:
-    ref_day = today or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
+    ref_day = today or (datetime.now(tz=UTC) + timedelta(hours=3)).date()
     matches: list[tuple[date, str, float]] = []
     for key, payload in (moex_prices or {}).items():
         if not isinstance(payload, dict):

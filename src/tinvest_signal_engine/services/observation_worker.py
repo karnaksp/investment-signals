@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from pathlib import Path
 
 from tinvest_signal_engine.adapters.clickhouse_detector_observations import (
@@ -78,7 +78,7 @@ def main() -> None:
         queue=queue,
         sink=sink,
         metrics=PrometheusReliabilityMetrics(),
-        clock=lambda: datetime.now(tz=timezone.utc),
+        clock=lambda: datetime.now(tz=UTC),
         lease_seconds=settings.observation_worker_claim_lease_seconds,
         batch_size=settings.observation_worker_batch_size,
         maximum_attempts=settings.observation_worker_max_attempts,
@@ -117,7 +117,7 @@ def main() -> None:
                     result = worker.run_once()
                     monotonic_now = time.monotonic()
                     if monotonic_now >= next_purge_at:
-                        utc_now = datetime.now(tz=timezone.utc)
+                        utc_now = datetime.now(tz=UTC)
                         purged_observations = 0
                         purged_events = 0
                         if should_purge_processed_events(

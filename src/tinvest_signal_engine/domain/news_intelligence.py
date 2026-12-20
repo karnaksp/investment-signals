@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from enum import Enum
 import hashlib
 import re
@@ -731,9 +731,9 @@ def classify_news_item(
     clean_title = " ".join(title.split()).strip()
     clean_summary = " ".join(re.sub(r"<[^>]+>", " ", summary).split())[:260]
     combined = f"{clean_title} {clean_summary}".lower()
-    ts = published_at or datetime.now(tz=timezone.utc)
+    ts = published_at or datetime.now(tz=UTC)
     if ts.tzinfo is None:
-        ts = ts.replace(tzinfo=timezone.utc)
+        ts = ts.replace(tzinfo=UTC)
 
     fp = normalize_headline_fingerprint(clean_title)
     if any(nk in combined for nk in _NOISE_KEYWORDS):

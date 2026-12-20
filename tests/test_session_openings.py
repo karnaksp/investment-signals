@@ -1,7 +1,7 @@
 """Calendar regressions and strict realtime notification boundaries."""
 
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,7 +24,6 @@ from tinvest_signal_engine.services.session_open_worker import session_delivery_
 from tinvest_signal_engine.sinks import TelegramAlertSink
 
 
-UTC = timezone.utc
 ROOT = Path(__file__).resolve().parents[1]
 
 

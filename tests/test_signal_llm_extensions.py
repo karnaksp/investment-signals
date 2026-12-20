@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 import pytest
 
@@ -281,7 +281,7 @@ def test_loss_attribution_post_mortem(llm_service):
 def _sample_signal(**kwargs) -> TriggerSignal:
     defaults = {
         "signal_id": "00000000-0000-4000-8000-000000000001",
-        "detected_at": datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
+        "detected_at": datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC),
         "instrument_id": "inst-1",
         "ticker": "SBER",
         "class_code": "TQBR",

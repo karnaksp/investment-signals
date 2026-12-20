@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Protocol
 from collections.abc import Callable
 from uuid import uuid4
@@ -73,7 +73,7 @@ class ImportHistoricalScientificCandles:
         instrument_ids: dict[str, str],
         batch_size: int = 50_000,
         partition_group_size: int = 50,
-        now: Callable[[], datetime] = lambda: datetime.now(tz=timezone.utc),
+        now: Callable[[], datetime] = lambda: datetime.now(tz=UTC),
     ) -> None:
         if batch_size <= 0:
             raise ValueError("historical import batch_size must be positive")
@@ -281,7 +281,7 @@ def _reconcile(
 ) -> tuple[tuple[ScientificCandle, ...], int]:
     by_time: dict[datetime, PersistedCandleSnapshot] = {}
     for row in persisted:
-        timestamp = row.candle_at.astimezone(timezone.utc)
+        timestamp = row.candle_at.astimezone(UTC)
         current = by_time.get(timestamp)
         if current is not None and current.market_fingerprint != row.market_fingerprint:
             raise HistoricalImportConflict(
@@ -291,7 +291,7 @@ def _reconcile(
     missing: list[ScientificCandle] = []
     existing = 0
     for candle in partition.candles:
-        timestamp = candle.candle_at.astimezone(timezone.utc)
+        timestamp = candle.candle_at.astimezone(UTC)
         row = by_time.get(timestamp)
         if row is None:
             missing.append(candle)
@@ -339,4 +339,4 @@ def _select_persisted(
 def _aware_utc(value: datetime, field: str) -> datetime:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError(f"{field} must be timezone-aware")
-    return value.astimezone(timezone.utc)
+    return value.astimezone(UTC)

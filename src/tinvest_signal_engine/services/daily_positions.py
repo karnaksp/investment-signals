@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import json
 import logging
 import os
@@ -68,7 +68,7 @@ def run_once(
             ))
             publisher = PostgresAssetPositionPublisher(store=store, target=target)
         receipt = CollectDailyPositions(source=source, publisher=publisher, context_sources=context_sources).execute(
-            as_of=as_of or datetime.now(timezone.utc),
+            as_of=as_of or datetime.now(UTC),
         )
         if dry_run and receipt.status == "queued":
             receipt = DailyPositionReceipt("preview", receipt.trading_day, receipt.previous_day)

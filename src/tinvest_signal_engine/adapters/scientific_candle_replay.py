@@ -8,7 +8,7 @@ replay evidence vocabulary, and writes a deterministic local artifact.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from datetime import datetime, time, timezone
+from datetime import datetime, time, UTC
 from hashlib import sha256
 import json
 import os
@@ -306,7 +306,7 @@ def _deterministic_generated_at(report: ScientificCandleResearchReport) -> str:
     if report.outcomes:
         return max(item.target_at for item in report.outcomes).isoformat()
     last_day = max(report.split.holdout_days)
-    return datetime.combine(last_day, time.min, tzinfo=timezone.utc).isoformat()
+    return datetime.combine(last_day, time.min, tzinfo=UTC).isoformat()
 
 
 def _fingerprint(payload: object) -> str:

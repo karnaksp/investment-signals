@@ -19,7 +19,7 @@ import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 from pathlib import Path
 from typing import Any
 from collections.abc import Mapping, Sequence
@@ -258,7 +258,7 @@ def fetch_or_read_key_rate(
     )
     rows = [
         {
-            "day": datetime.strptime(day_text, "%d.%m.%Y").replace(tzinfo=timezone.utc).date().isoformat(),
+            "day": datetime.strptime(day_text, "%d.%m.%Y").replace(tzinfo=UTC).date().isoformat(),
             "key_rate_percent": float(rate_text.replace(",", ".")),
         }
         for day_text, rate_text in pairs
@@ -557,7 +557,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--cache-dir", type=Path, default=Path("var/research/future_basis_convergence/v1"))
     parser.add_argument("--output-dir", type=Path, default=Path("var/research/future_basis_convergence/current"))
     parser.add_argument("--first-expiration", type=date.fromisoformat, default=date(2022, 1, 1))
-    parser.add_argument("--last-expiration", type=date.fromisoformat, default=datetime.now(tz=timezone.utc).date() - timedelta(days=1))
+    parser.add_argument("--last-expiration", type=date.fromisoformat, default=datetime.now(tz=UTC).date() - timedelta(days=1))
     parser.add_argument("--lookback-calendar-days", type=int, default=60)
     parser.add_argument("--days-to-exit", default=",".join(map(str, DEFAULT_DAYS_TO_EXIT)))
     parser.add_argument(
@@ -679,7 +679,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         {
             "schema_version": 1,
             "kind": "future_basis_convergence_research",
-            "as_of": datetime.now(timezone.utc).isoformat(),
+            "as_of": datetime.now(UTC).isoformat(),
             "source": "T-Invest daily exchange candles, completed futures catalog, dividends known at signal time, and Bank of Russia key-rate history",
             "contracts": len(contracts),
             "cached_contracts": cached_contracts,

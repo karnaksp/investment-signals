@@ -1,7 +1,7 @@
 """Realtime Telegram notifications for market opens, closes and breaks."""
 
 import argparse
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 import json
 import logging
 import os
@@ -55,7 +55,7 @@ def main() -> None:
     if args.preview:
         from collections import defaultdict
 
-        now = args.at or datetime.now(timezone.utc)
+        now = args.at or datetime.now(UTC)
         upcoming = {item.session_id + item.event_kind + item.event_at.isoformat(): item
                     for day in (now, now + timedelta(days=1))
                     for item in calendar.boundaries(now=day)
@@ -85,8 +85,8 @@ def main() -> None:
                 try:
                     # Warm the day's calendars before sampling the delivery
                     # timestamp, so cold-start computation cannot backdate alerts.
-                    calendar.boundaries(now=datetime.now(timezone.utc))
-                    queued = use_case.execute(now=datetime.now(timezone.utc))
+                    calendar.boundaries(now=datetime.now(UTC))
+                    queued = use_case.execute(now=datetime.now(UTC))
                     if calendar.unavailable:
                         health.failed("session_calendar_unavailable")
                     else:

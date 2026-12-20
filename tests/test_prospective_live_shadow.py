@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 from math import log
 
 import pytest
@@ -35,7 +35,6 @@ from tinvest_signal_engine.domain.prospective_scientific_models import (
     TargetMetric,
 )
 
-UTC = timezone.utc
 OBSERVED_AT = datetime(2026, 7, 20, 9, 30, tzinfo=UTC)
 HISTORY_AT = OBSERVED_AT - timedelta(days=1)
 DATASET = "sha256:" + "a" * 64

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import json
 import os
 from pathlib import Path
@@ -97,7 +97,7 @@ def _snapshot_from_dict(payload: Mapping[str, object]) -> WorkerHealthSnapshot:
 def _format_timestamp(value: datetime | None) -> str | None:
     if value is None:
         return None
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 def _parse_timestamp(value: object, *, required: bool = False) -> datetime | None:
@@ -110,4 +110,4 @@ def _parse_timestamp(value: object, *, required: bool = False) -> datetime | Non
     parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("worker health timestamp must be timezone-aware")
-    return parsed.astimezone(timezone.utc)
+    return parsed.astimezone(UTC)

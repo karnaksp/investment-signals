@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import logging
 import os
 from pathlib import Path
@@ -111,7 +111,7 @@ def main() -> None:
             health.heartbeat()
             try:
                 result = runtime.outcome_worker.run_once(
-                    now=datetime.now(tz=timezone.utc),
+                    now=datetime.now(tz=UTC),
                     limit=batch_size,
                 )
             except OSError:

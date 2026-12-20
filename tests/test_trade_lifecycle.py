@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 from tinvest_signal_engine.domain.signal_lifecycle import (
     TrackedSignal,
@@ -38,7 +38,7 @@ def test_trade_sizing_computes_rr_and_optional_risk_units() -> None:
 
 
 def test_signal_lifecycle_emits_at_most_two_replies() -> None:
-    t0 = datetime(2026, 12, 19, 10, 0, tzinfo=timezone.utc)
+    t0 = datetime(2026, 12, 19, 10, 0, tzinfo=UTC)
     sig = TrackedSignal(
         signal_id="sig-1",
         ticker="SRZ6",

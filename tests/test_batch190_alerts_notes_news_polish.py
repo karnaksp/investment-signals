@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from io import BytesIO
 from types import SimpleNamespace
 
@@ -134,7 +134,7 @@ def test_news_board_empty_and_unbroken_headline_render_cleanly() -> None:
         category="GENERAL_MARKET",
         tickers=("SBER",),
         sources=("Interfax",),
-        published_at=datetime(2026, 12, 20, 2, 20, tzinfo=timezone.utc),
+        published_at=datetime(2026, 12, 20, 2, 20, tzinfo=UTC),
     )
     unbroken_img = _open_rgba(
         render_news_board_png(
@@ -198,7 +198,7 @@ def test_alerts_notes_news_populated_and_long_badges_render_cleanly() -> None:
         == 1080
     )
 
-    now_utc = datetime(2026, 12, 20, 2, 25, tzinfo=timezone.utc)
+    now_utc = datetime(2026, 12, 20, 2, 25, tzinfo=UTC)
     clusters = [
         SimpleNamespace(
             title="Сбер опубликовал сильную отчётность по РСБУ // прибыль выросла",

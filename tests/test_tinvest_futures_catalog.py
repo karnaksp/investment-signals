@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from types import SimpleNamespace
 
 import pytest
@@ -16,7 +16,7 @@ def _raw(**overrides):
         "name": "USD/RUB-12.26",
         "figi": "figi",
         "uid": "uid",
-        "expiration_date": datetime(2026, 12, 17, tzinfo=timezone.utc),
+        "expiration_date": datetime(2026, 12, 17, tzinfo=UTC),
         "api_trade_available_flag": True,
         "buy_available_flag": True,
         "sell_available_flag": True,

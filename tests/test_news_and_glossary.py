@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from tinvest_signal_engine.domain.news_intelligence import NewsCluster, NewsEventCategory
 from tinvest_signal_engine.domain.telegram_commands import (
@@ -13,7 +13,7 @@ from tinvest_signal_engine.domain.telegram_commands import (
 
 
 def test_news_relevance_boosts_vedomosti_and_smartlab() -> None:
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     for src in ("VedomostiEco", "VedomostiFin", "SmartLab"):
         c_new = NewsCluster("c1", "Новость рынка", "", now, NewsEventCategory.GENERAL_MARKET, "NEUTRAL", 40, (), (src,))
         c_other = NewsCluster("c2", "Новость рынка", "", now, NewsEventCategory.GENERAL_MARKET, "NEUTRAL", 40, (), ("OtherBlog",))
@@ -21,7 +21,7 @@ def test_news_relevance_boosts_vedomosti_and_smartlab() -> None:
 
 
 def test_news_command_filters_and_formats() -> None:
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     clusters = (
         NewsCluster("c1", "Сбербанк отчитался по РСБУ", "", now, NewsEventCategory.EARNINGS_RSBU_IFRS, "POSITIVE", 80, ("SBER",), ("Interfax", "TASS"), url="https://www.interfax.ru/business/123"),
         NewsCluster("c2", "Нефть Brent скорректировалась", "", now, NewsEventCategory.OPEC_ENERGY, "NEGATIVE", 70, ("BR",), ("Prime",)),

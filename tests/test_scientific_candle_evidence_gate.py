@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, UTC
 import json
 from pathlib import Path
 
@@ -23,7 +23,6 @@ from tinvest_signal_engine.domain.scientific_candle_models import (
 )
 
 
-UTC = timezone.utc
 START = date(2026, 1, 1)
 TICKERS = ("SBER", "GAZP")
 

@@ -7,7 +7,7 @@ import argparse
 import json
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
 from collections.abc import Mapping, Sequence
@@ -103,7 +103,7 @@ def run_pipeline(args: argparse.Namespace) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "schema_version": 1,
         "kind": "liquidity_holdout_research_pipeline",
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": datetime.now(UTC).isoformat(),
         "coverage": coverage_result,
         "readiness": readiness_result,
         "selected_orderbook_max_age_seconds": selected_age,

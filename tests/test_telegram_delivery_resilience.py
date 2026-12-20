@@ -3,7 +3,7 @@ from __future__ import annotations
 import http.client
 import socket
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 import httpx
 import pytest
@@ -218,7 +218,7 @@ def test_manual_retry_requeues_one_exact_dead_letter() -> None:
     delivery = _dead_letter("delivery_network_error")
     queue = FakeDeadLetterQueue(delivery)
     use_case = ManualDeliveryRetry(queue=queue)
-    retry_at = datetime(2026, 7, 22, tzinfo=timezone.utc)
+    retry_at = datetime(2026, 7, 22, tzinfo=UTC)
 
     preview = use_case.preview(outbox_id=delivery.outbox_id)
     result = use_case.retry(
@@ -237,7 +237,7 @@ def test_manual_retry_rejects_permanent_failure_without_queue_write() -> None:
 
     result = ManualDeliveryRetry(queue=queue).retry(
         outbox_id=delivery.outbox_id,
-        available_at=datetime(2026, 7, 22, tzinfo=timezone.utc),
+        available_at=datetime(2026, 7, 22, tzinfo=UTC),
     )
 
     assert result.outcome == "ineligible"
@@ -250,7 +250,7 @@ def test_manual_retry_detects_concurrent_state_change() -> None:
 
     result = ManualDeliveryRetry(queue=queue).retry(
         outbox_id=delivery.outbox_id,
-        available_at=datetime(2026, 7, 22, tzinfo=timezone.utc),
+        available_at=datetime(2026, 7, 22, tzinfo=UTC),
     )
 
     assert result.outcome == "conflict"

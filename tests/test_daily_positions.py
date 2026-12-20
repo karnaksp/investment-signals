@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import replace
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 import json
 
 import httpx
@@ -26,7 +26,7 @@ from tinvest_signal_engine.models import TriggerSignal
 from tinvest_signal_engine.signal_enrichment import enrich_signal_for_delivery
 
 
-NOW = datetime(2026, 10, 31, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 10, 31, 12, tzinfo=UTC)
 TODAY = date(2026, 10, 30)
 PREVIOUS = date(2026, 10, 29)
 BROKER = "期货公司会员/境外特殊经纪参与者"
@@ -132,14 +132,14 @@ def test_weekend_uses_last_two_available_sessions():
 
 def test_long_holiday_compares_actual_previous_session_not_previous_calendar_day():
     previous = replace(_snapshot(PREVIOUS), trading_day=date(2026, 9, 30),
-                       published_at=datetime(2026, 9, 30, 8, tzinfo=timezone.utc))
+                       published_at=datetime(2026, 9, 30, 8, tzinfo=UTC))
     current = replace(_snapshot(), trading_day=date(2026, 10, 9),
-                      published_at=datetime(2026, 10, 9, 8, tzinfo=timezone.utc))
+                      published_at=datetime(2026, 10, 9, 8, tzinfo=UTC))
     class Source:
         def load(self, day): return {current.trading_day: current, previous.trading_day: previous}.get(day)
     publisher = _Publisher()
     receipt = CollectDailyPositions(source=Source(), publisher=publisher).execute(
-        as_of=datetime(2026, 10, 9, 12, tzinfo=timezone.utc),
+        as_of=datetime(2026, 10, 9, 12, tzinfo=UTC),
     )
     assert receipt.previous_day == date(2026, 9, 30)
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from io import BytesIO
 
 from PIL import Image
@@ -21,7 +21,7 @@ def _eval(
     side: str = "long",
     recent_news: tuple[tuple[str, str], ...] = (),
 ):
-    clock = compute_moex_session_clock(datetime(2026, 12, 21, 9, 0, tzinfo=timezone.utc))
+    clock = compute_moex_session_clock(datetime(2026, 12, 21, 9, 0, tzinfo=UTC))
     return evaluate_pretrade_checklist(
         ticker=ticker,
         side=side,

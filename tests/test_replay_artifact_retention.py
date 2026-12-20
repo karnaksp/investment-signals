@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 import json
 import os
 from pathlib import Path
@@ -21,7 +21,7 @@ from tinvest_signal_engine.application.replay_artifact_retention import (
 )
 
 
-NOW = datetime(2026, 7, 25, 12, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 7, 25, 12, 0, tzinfo=UTC)
 
 
 def test_active_artifacts_are_preserved_while_terminal_raw_is_removed(

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from dataclasses import replace
 from pathlib import Path
 
@@ -21,7 +21,7 @@ from tinvest_signal_engine.domain.futures_universe import (
 )
 
 
-NOW = datetime(2026, 9, 30, tzinfo=timezone.utc)
+NOW = datetime(2026, 9, 30, tzinfo=UTC)
 
 
 def _contract(

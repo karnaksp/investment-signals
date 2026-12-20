@@ -6,7 +6,7 @@ import json
 import os
 import sys
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from pathlib import Path
 
 import httpx
@@ -40,7 +40,7 @@ def main() -> int:
         password = Path(os.environ["CLICKHOUSE_PASSWORD_FILE"]).read_text().strip()
 
     days = int(os.getenv("SHADOW_BACKTEST_DAYS", "14"))
-    since = (datetime.now(tz=timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+    since = (datetime.now(tz=UTC) - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
     sql = f"""
     SELECT
         instrument_id,
@@ -82,7 +82,7 @@ def main() -> int:
             prev_close = float(prev["c"])
             if price <= 0 or fwd_price <= 0 or prev_close <= 0:
                 continue
-            dt = datetime.fromisoformat(str(cur["bar_at"]).replace(" ", "T")).replace(tzinfo=timezone.utc)
+            dt = datetime.fromisoformat(str(cur["bar_at"]).replace(" ", "T")).replace(tzinfo=UTC)
             raw_ret_bps = ((fwd_price - price) / price) * 10_000.0
             # Evaluate session patterns against 30m forward return
             for sig in (

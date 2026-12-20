@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 import pytest
 
@@ -30,7 +30,7 @@ from tinvest_signal_engine.domain.scientific_hypotheses import (
 )
 
 
-NOW = datetime(2026, 7, 19, tzinfo=timezone.utc)
+NOW = datetime(2026, 7, 19, tzinfo=UTC)
 DATASET = "sha256:dataset"
 COST_MODEL = "costs-v1"
 

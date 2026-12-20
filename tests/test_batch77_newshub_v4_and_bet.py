@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from tinvest_signal_engine.domain.futures_expiration import filter_front_month_forts_prices
 from tinvest_signal_engine.domain.news_intelligence import (
@@ -12,7 +12,7 @@ from tinvest_signal_engine.domain.news_intelligence import (
 
 
 def test_routine_cbr_fx_fixing_is_neutral_and_demoted() -> None:
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     fx_fix = classify_news_item(
         title="ЦБ повысил официальный курс доллара на 19 декабря до 83,4458 рубля",
         source="Finam",
@@ -32,7 +32,7 @@ def test_routine_cbr_fx_fixing_is_neutral_and_demoted() -> None:
 
 
 def test_off_moex_crypto_sanctions_downgraded() -> None:
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     crypto = classify_news_item(
         title="Binance прекратила операции с KuCoin и другими криптосервисами, попавшими под санкции",
         source="Prime",
@@ -44,7 +44,7 @@ def test_off_moex_crypto_sanctions_downgraded() -> None:
 
 
 def test_hawkish_cbr_forecast_is_negative() -> None:
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     hawk = classify_news_item(
         title="Набиуллина предупредила, что в феврале вероятно повышение прогноза ЦБ по ставке",
         source="Interfax",

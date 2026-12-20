@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import csv
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from hashlib import sha256
 from io import StringIO
 import json
@@ -60,7 +60,7 @@ def _pair(rows: list[dict], *, source: str, market_id: str, commodity: str,
         raise ValueError("weekly collection timestamp must be aware")
     if not 1 <= (day - before).days <= 10:
         raise ValueError("weekly comparison has a missing or duplicate reporting period")
-    if not 0 <= (as_of.astimezone(timezone.utc).date() - day).days <= 14:
+    if not 0 <= (as_of.astimezone(UTC).date() - day).days <= 14:
         raise ValueError("weekly report is stale or future dated")
     groups = []
     for category, long_key, short_key, spread_key, dl, ds in _FIELDS:
@@ -124,7 +124,7 @@ def parse_ice_positions(body: bytes, *, as_of: datetime) -> PositionContext:
         data = {aliases.get(key.lower(), key.lower()): value for key, value in row.items()}
         data["report_date_as_yyyy_mm_dd"] = datetime.strptime(
             row["As_of_Date_Form_MM/DD/YYYY"], "%m/%d/%Y",
-        ).replace(tzinfo=timezone.utc).date().isoformat()
+        ).replace(tzinfo=UTC).date().isoformat()
         normalized.append(data)
     year = max((row["report_date_as_yyyy_mm_dd"][:4] for row in normalized), default=str(as_of.year))
     market = _pair(normalized, source="ICE", market_id="B", commodity="brent", as_of=as_of,
@@ -153,7 +153,7 @@ class WeeklyPositionSource:
         )
 
     def load(self, *, as_of: datetime) -> PositionContext:
-        path = self._cache_dir / f"{self.name.lower()}-{as_of.astimezone(timezone.utc):%Y%m%d}.raw"
+        path = self._cache_dir / f"{self.name.lower()}-{as_of.astimezone(UTC):%Y%m%d}.raw"
         try:
             if path.exists():
                 body = path.read_bytes()

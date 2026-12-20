@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 from collections.abc import Callable
 
 from tinvest_signal_engine.application.delivery_recovery import (
@@ -24,7 +24,7 @@ from tinvest_signal_engine.domain.session_open import SESSION_SIGNAL_TYPES, SESS
 class QueuedDeliveryRecoveryAdapter:
     def __init__(self, guard: DeliveryRecoveryGuard, *, clock: Callable[[], datetime] | None = None) -> None:
         self._guard = guard
-        self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._clock = clock or (lambda: datetime.now(UTC))
 
     def evaluate(self, task: DeliveryTask) -> DeliveryFreshnessDecision:
         if task.payload.get("signal_type") in SESSION_SIGNAL_TYPES:

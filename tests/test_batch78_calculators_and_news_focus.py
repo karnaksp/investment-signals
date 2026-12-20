@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from tinvest_signal_engine.adapters.visual_cards import (
     render_metals_board_png,
@@ -32,7 +32,7 @@ def test_resolve_canonical_ticker_price_maps_aliases() -> None:
 
 
 def test_news_board_png_with_impact_weighted_focus_tickers() -> None:
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     clusters = (
         NewsCluster(
             cluster_id="c1",
@@ -81,7 +81,7 @@ def test_news_board_png_with_impact_weighted_focus_tickers() -> None:
 
 
 def test_metals_and_parity_png_render_cleanly_with_flat_values() -> None:
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     quotes = (
         GlobalQuote(symbol="GC=F", label_ru="Золото", price=2650.0, change_pct=-0.001, captured_at=now),
         GlobalQuote(symbol="SI=F", label_ru="Серебро", price=30.5, change_pct=0.0, captured_at=now),

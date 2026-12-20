@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
 
@@ -46,7 +46,7 @@ def main() -> None:
     metrics = PrometheusReliabilityMetrics()
 
     def clock() -> datetime:
-        return datetime.now(tz=timezone.utc)
+        return datetime.now(tz=UTC)
 
     recovery_guard = QueuedDeliveryRecoveryAdapter(
         DeliveryRecoveryGuard(

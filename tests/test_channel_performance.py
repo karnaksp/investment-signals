@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from io import BytesIO
 
 from PIL import Image
@@ -26,7 +26,7 @@ from tinvest_signal_engine.domain.channel_performance import (
 )
 
 
-NOW = datetime(2026, 12, 12, 9, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 12, 9, 0, tzinfo=UTC)
 
 
 def test_resolve_signal_direction_handles_patterns_and_non_directional() -> None:
@@ -54,7 +54,7 @@ def test_compute_best_horizon_return_pct_picks_maximum_across_horizons() -> None
 
 
 def test_extract_price_window_stays_within_moscow_session() -> None:
-    sig_at = datetime(2026, 12, 8, 10, 0, tzinfo=timezone.utc)  # 13:00 MSK
+    sig_at = datetime(2026, 12, 8, 10, 0, tzinfo=UTC)  # 13:00 MSK
     bars = [
         (sig_at - timedelta(minutes=1), 100.0),
         (sig_at + timedelta(minutes=1), 100.5),
@@ -164,7 +164,7 @@ def test_generate_report_falls_back_to_30d_and_renders_png_without_horizons() ->
 
 
 def test_stage211_domain_observation_aggregators() -> None:
-    from datetime import date, datetime, timezone
+    from datetime import date, datetime
     from tinvest_signal_engine.domain.channel_performance import (
         SignalOutcomeObservation,
         aggregate_observations_by_hour,
@@ -176,13 +176,13 @@ def test_stage211_domain_observation_aggregators() -> None:
 
     obs = [
         # 2026-12-16 07:30 UTC == 10:30 MSK (Wednesday, isodow=3)
-        SignalOutcomeObservation("s1", "SBER", "SBER_TQBR", "price_jump", "long", datetime(2026, 12, 16, 7, 30, tzinfo=timezone.utc), 270.0, 2.0, 300),
+        SignalOutcomeObservation("s1", "SBER", "SBER_TQBR", "price_jump", "long", datetime(2026, 12, 16, 7, 30, tzinfo=UTC), 270.0, 2.0, 300),
         # 2026-12-16 07:45 UTC == 10:45 MSK (Wednesday, isodow=3)
-        SignalOutcomeObservation("s2", "SBER", "SBER_TQBR", "price_jump", "long", datetime(2026, 12, 16, 7, 45, tzinfo=timezone.utc), 271.0, -0.5, 300),
+        SignalOutcomeObservation("s2", "SBER", "SBER_TQBR", "price_jump", "long", datetime(2026, 12, 16, 7, 45, tzinfo=UTC), 271.0, -0.5, 300),
         # 2026-12-16 21:30 UTC == 2026-12-17 00:30 MSK (Thursday, isodow=4)
-        SignalOutcomeObservation("s3", "SBER", "SBER_TQBR", "ib_sweep_short", "short", datetime(2026, 12, 16, 21, 30, tzinfo=timezone.utc), 272.0, 4.0, 600),
+        SignalOutcomeObservation("s3", "SBER", "SBER_TQBR", "ib_sweep_short", "short", datetime(2026, 12, 16, 21, 30, tzinfo=UTC), 272.0, 4.0, 600),
         # Only 1 observation for GAZP (filtered when min_signals=2)
-        SignalOutcomeObservation("s4", "GAZP", "GAZP_TQBR", "price_jump", "long", datetime(2026, 12, 17, 10, 0, tzinfo=timezone.utc), 130.0, 1.5, 300),
+        SignalOutcomeObservation("s4", "GAZP", "GAZP_TQBR", "price_jump", "long", datetime(2026, 12, 17, 10, 0, tzinfo=UTC), 130.0, 1.5, 300),
     ]
     rep = build_channel_performance_report(obs, period_start=date(2026, 12, 14), period_end=date(2026, 12, 19))
     assert len(rep.observations) == 4

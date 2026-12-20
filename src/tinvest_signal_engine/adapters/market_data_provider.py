@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import logging
 import os
 from pathlib import Path
@@ -191,7 +191,7 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
             vwap=vwap,
             volume_24h=volume,
             recent_signals_summary=signals,
-            captured_at=datetime.now(tz=timezone.utc),
+            captured_at=datetime.now(tz=UTC),
         )
 
     def get_recent_signals(self, ticker: str, *, limit: int = 5) -> tuple[str, ...]:

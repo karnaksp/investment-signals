@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from tinvest_signal_engine.instruments import InstrumentMetadata
 from tinvest_signal_engine.services.ingestor import _recovery_trade_event
@@ -17,7 +17,7 @@ def test_recovered_trade_is_deterministic_and_cannot_emit_realtime_signal() -> N
         name="Сбер Банк",
     )
     trade = {
-        "time": datetime(2026, 7, 29, 5, 15, tzinfo=timezone.utc),
+        "time": datetime(2026, 7, 29, 5, 15, tzinfo=UTC),
         "price": {"units": 276, "nano": 100_000_000},
         "quantity": 20,
         "direction": "TRADE_DIRECTION_BUY",
@@ -33,7 +33,7 @@ def test_recovered_trade_is_deterministic_and_cannot_emit_realtime_signal() -> N
 
 
 def test_stream_session_guard_forces_exit_when_stop_hangs() -> None:
-    from datetime import datetime, timezone
+    from datetime import datetime
     import threading
     from tinvest_signal_engine.application.ingestor_health import IngestorHealthTracker
     from tinvest_signal_engine.domain.market_schedule import MarketSchedule
@@ -59,7 +59,7 @@ def test_stream_session_guard_forces_exit_when_stop_hangs() -> None:
         signal_start="07:15",
         signal_end="22:45",
     )
-    active_utc = datetime(2026, 12, 14, 10, 0, tzinfo=timezone.utc)  # 13:00 MSK
+    active_utc = datetime(2026, 12, 14, 10, 0, tzinfo=UTC)  # 13:00 MSK
     tracker = IngestorHealthTracker(
         store=MemoryStore(),
         clock=lambda: active_utc,
@@ -84,7 +84,7 @@ def test_stream_session_guard_forces_exit_when_stop_hangs() -> None:
 
 
 def test_stream_session_guard_skips_exit_when_stream_closes_cleanly() -> None:
-    from datetime import datetime, timezone
+    from datetime import datetime
     import threading
     from tinvest_signal_engine.application.ingestor_health import IngestorHealthTracker
     from tinvest_signal_engine.domain.market_schedule import MarketSchedule
@@ -108,7 +108,7 @@ def test_stream_session_guard_skips_exit_when_stream_closes_cleanly() -> None:
         signal_start="07:15",
         signal_end="22:45",
     )
-    active_utc = datetime(2026, 12, 14, 10, 0, tzinfo=timezone.utc)
+    active_utc = datetime(2026, 12, 14, 10, 0, tzinfo=UTC)
     tracker = IngestorHealthTracker(
         store=MemoryStore(),
         clock=lambda: active_utc,

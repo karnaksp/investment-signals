@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import html
 from typing import Any
 
@@ -89,7 +89,7 @@ class TraderDeskQuery:
     message_id: int | None = None
     reply_to_text: str | None = None
     dialogue_history: tuple[DialogueMessage, ...] = ()
-    created_at: datetime = field(default_factory=lambda: datetime.now(tz=timezone.utc))
+    created_at: datetime = field(default_factory=lambda: datetime.now(tz=UTC))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -119,7 +119,7 @@ class MarketContextSnapshot:
     volume_24h: float | None = None
     positions_ratio_summary: str | None = None
     recent_signals_summary: tuple[str, ...] = ()
-    captured_at: datetime = field(default_factory=lambda: datetime.now(tz=timezone.utc))
+    captured_at: datetime = field(default_factory=lambda: datetime.now(tz=UTC))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -173,7 +173,7 @@ class TraderCopilotResponse:
     direct_answer: str = ""
     model_used: str = ""
     tokens_used: int = 0
-    created_at: datetime = field(default_factory=lambda: datetime.now(tz=timezone.utc))
+    created_at: datetime = field(default_factory=lambda: datetime.now(tz=UTC))
 
     def to_dict(self) -> dict[str, Any]:
         return {

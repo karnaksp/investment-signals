@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 from unittest.mock import patch
 
 from tinvest_signal_engine.adapters.moex_calendar import (
@@ -81,13 +81,13 @@ def test_moex_calendar_cache_invalidates_at_msk_midnight() -> None:
     adapter = MoexCalendarAdapter(cache_ttl_seconds=21_600.0)
     try:
         # 2026-12-27 23:55 MSK = 2026-12-27 20:55 UTC
-        before_mid = datetime(2026, 12, 27, 20, 55, tzinfo=timezone.utc)
+        before_mid = datetime(2026, 12, 27, 20, 55, tzinfo=UTC)
         ev1 = adapter.fetch_events(at=before_mid)
         assert any(e.event_date == "2026-12-28" for e in ev1)
         assert adapter._cached_day == date(2026, 12, 27)
 
         # 2026-12-28 00:05 MSK = 2026-12-27 21:05 UTC (only 10m later, inside 6h TTL!)
-        after_mid = datetime(2026, 12, 27, 21, 5, tzinfo=timezone.utc)
+        after_mid = datetime(2026, 12, 27, 21, 5, tzinfo=UTC)
         ev2 = adapter.fetch_events(at=after_mid)
         assert adapter._cached_day == date(2026, 12, 28)
         assert all(e.event_date >= "2026-12-28" for e in ev2)
@@ -98,7 +98,7 @@ def test_moex_calendar_cache_invalidates_at_msk_midnight() -> None:
 def test_moex_calendar_new_year_2026_2027_and_holiday_expiration_shift() -> None:
     adapter = MoexCalendarAdapter(cache_ttl_seconds=0.0)
     try:
-        at = datetime(2026, 12, 25, 9, 0, tzinfo=timezone.utc)
+        at = datetime(2026, 12, 25, 9, 0, tzinfo=UTC)
         evs = adapter.fetch_events(at=at)
         by_date = {(e.event_date, e.category): e for e in evs}
         assert ("2026-12-28", "TAX") in by_date
@@ -130,7 +130,7 @@ def test_moex_calendar_new_year_2026_2027_and_holiday_expiration_shift() -> None
 
 def test_signal_cluster_tracker_normalizes_directions() -> None:
     tracker = SignalClusterTracker(window_seconds=60.0)
-    t0 = datetime(2026, 12, 19, 10, 0, tzinfo=timezone.utc)
+    t0 = datetime(2026, 12, 19, 10, 0, tzinfo=UTC)
 
     assert tracker.observe(ticker="GDH7", direction="вверх", at=t0) is None
     ann_long = tracker.observe(ticker="PLZL", direction="liquidity_sweep_low", at=t0 + timedelta(seconds=15))

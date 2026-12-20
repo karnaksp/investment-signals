@@ -9,7 +9,7 @@ import os
 import tempfile
 import time
 from dataclasses import dataclass, fields
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from hashlib import sha256
 from pathlib import Path
 from collections.abc import Callable
@@ -106,7 +106,7 @@ class FuturesCurveRuntimeAdapter:
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._factory = factory
-        self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._clock = clock or (lambda: datetime.now(UTC))
         self._paths = (instruments_path, policy_path)
         self._engine, self._config = factory()
         self._state_path = state_path
@@ -127,7 +127,7 @@ class FuturesCurveRuntimeAdapter:
             state = json.loads(self._state_path.read_text(encoding="utf-8"))
             # After a stream gap, warm from new quotes and activity. Never join
             # yesterday's observations to today's curve as if nothing happened.
-            age = datetime.now(timezone.utc).timestamp() - self._state_path.stat().st_mtime
+            age = datetime.now(UTC).timestamp() - self._state_path.stat().st_mtime
             if 0 <= age <= 180:
                 self._engine.restore_state(state)
         except (OSError, ValueError, TypeError, KeyError):

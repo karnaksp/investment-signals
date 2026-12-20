@@ -1,7 +1,7 @@
 """One asset's positions, with independent dates for each venue."""
 
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 
 from tinvest_signal_engine.domain.delivery_recovery import DeliveryFreshnessDecision
 
@@ -96,7 +96,7 @@ def asset_report_freshness(*, trading_day: date, previous_day: date, period: str
                            generated_at: datetime, evaluated_at: datetime) -> DeliveryFreshnessDecision:
     if generated_at.utcoffset() is None or evaluated_at.utcoffset() is None:
         raise ValueError("asset report timestamps must be aware")
-    today = evaluated_at.astimezone(timezone.utc).date()
+    today = evaluated_at.astimezone(UTC).date()
     age = (evaluated_at - generated_at).total_seconds()
     maximum_days = {"daily": 7, "weekly": 14}.get(period, -1)
     valid_dates = previous_day < trading_day <= today and (today - trading_day).days <= maximum_days

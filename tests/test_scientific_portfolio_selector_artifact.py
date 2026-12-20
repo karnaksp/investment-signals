@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 import json
 from pathlib import Path
 import subprocess
@@ -36,7 +36,6 @@ from tinvest_signal_engine.domain.scientific_portfolio_selector import (
 )
 
 
-UTC = timezone.utc
 
 
 def _scope(

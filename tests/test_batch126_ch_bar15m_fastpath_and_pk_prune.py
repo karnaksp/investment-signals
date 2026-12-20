@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from tinvest_signal_engine.services.market_pulse import ClickHouseMoexStatsAdapter
 
@@ -34,7 +34,7 @@ def test_multi_30m_uses_bar15m_fast_path_in_single_query() -> None:
             hours=84,
             bucket_minutes=30,
             limit=140,
-            at=datetime(2026, 12, 18, 16, 0, tzinfo=timezone.utc),
+            at=datetime(2026, 12, 18, 16, 0, tzinfo=UTC),
         )
     finally:
         adapter.close()
@@ -63,7 +63,7 @@ def test_multi_1m_skips_preagg_bars_and_prunes_todate_pk() -> None:
             hours=6,
             bucket_minutes=1,
             limit=72,
-            at=datetime(2026, 12, 18, 16, 0, tzinfo=timezone.utc),
+            at=datetime(2026, 12, 18, 16, 0, tzinfo=UTC),
         )
     finally:
         adapter.close()
@@ -91,7 +91,7 @@ def test_multi_15m_falls_back_to_ticks_when_bar15m_fails_or_empty() -> None:
             hours=28,
             bucket_minutes=15,
             limit=96,
-            at=datetime(2026, 12, 18, 16, 0, tzinfo=timezone.utc),
+            at=datetime(2026, 12, 18, 16, 0, tzinfo=UTC),
         )
     finally:
         adapter.close()
@@ -118,7 +118,7 @@ def test_single_fetch_intraday_series_prunes_todate_pk() -> None:
             hours=6,
             bucket_minutes=5,
             limit=72,
-            at=datetime(2026, 12, 18, 16, 0, tzinfo=timezone.utc),
+            at=datetime(2026, 12, 18, 16, 0, tzinfo=UTC),
         )
     finally:
         adapter.close()

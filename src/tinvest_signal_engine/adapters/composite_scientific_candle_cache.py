@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 from hashlib import sha256
 from itertools import pairwise
 import json
@@ -573,7 +573,7 @@ def _deduplicate(
 ) -> tuple[VersionedHistoricalCandle, ...]:
     selected: dict[tuple[str, datetime], VersionedHistoricalCandle] = {}
     for row in rows:
-        key = (row.candle.ticker, row.candle.at.astimezone(timezone.utc))
+        key = (row.candle.ticker, row.candle.at.astimezone(UTC))
         current = selected.get(key)
         if current is None or row.record_version > current.record_version:
             selected[key] = row
@@ -590,7 +590,7 @@ def _deduplicate(
             selected.values(),
             key=lambda item: (
                 item.candle.ticker,
-                item.candle.at.astimezone(timezone.utc),
+                item.candle.at.astimezone(UTC),
             ),
         )
     )
@@ -613,7 +613,7 @@ def _streaming_composite_descriptor(
     for partition in live_partitions:
         for item in partition:
             candle = item.candle
-            candle_day = candle.at.astimezone(timezone.utc).date()
+            candle_day = candle.at.astimezone(UTC).date()
             live_days.add(candle_day)
             live_partition_keys.add((candle.ticker, candle_day))
             live_tickers.add(candle.ticker)
@@ -678,7 +678,7 @@ def _iter_historical_partitions(
     )
     for partition in source:
         causal = tuple(
-            item for item in partition if item.at.astimezone(timezone.utc) <= as_of
+            item for item in partition if item.at.astimezone(UTC) <= as_of
         )
         if causal:
             yield causal
@@ -703,9 +703,9 @@ def _merge_ticker_partition(
     historical: tuple[HistoricalCandle, ...],
     live: tuple[VersionedHistoricalCandle, ...],
 ) -> tuple[HistoricalCandle, ...]:
-    selected = {item.at.astimezone(timezone.utc): item for item in historical}
+    selected = {item.at.astimezone(UTC): item for item in historical}
     selected.update(
-        {item.candle.at.astimezone(timezone.utc): item.candle for item in live}
+        {item.candle.at.astimezone(UTC): item.candle for item in live}
     )
     return tuple(selected[key] for key in sorted(selected))
 
@@ -809,14 +809,14 @@ def _parse_timestamp(value: object, field: str) -> datetime:
     # storage contract, so it restores UTC before handing the value to the
     # strict application/domain boundary.
     if parsed.tzinfo is None or parsed.utcoffset() is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
+        parsed = parsed.replace(tzinfo=UTC)
     return _aware_utc(parsed, field)
 
 
 def _aware_utc(value: datetime, field: str) -> datetime:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError(f"{field} must be timezone-aware")
-    return value.astimezone(timezone.utc)
+    return value.astimezone(UTC)
 
 
 def _timestamp(value: datetime) -> str:

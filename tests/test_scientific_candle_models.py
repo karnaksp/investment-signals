@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, UTC
 from math import exp
 
 import pytest
@@ -31,7 +31,6 @@ from tinvest_signal_engine.domain.scientific_candle_models import (
 )
 
 
-UTC = timezone.utc
 START_DAY = date(2026, 1, 5)
 TICKERS = ("SBER", "GAZP", "LKOH", "ROSN", "NVTK", "MOEX")
 H11_BASKET = ("GAZP", "LKOH", "ROSN", "NVTK", "MOEX")

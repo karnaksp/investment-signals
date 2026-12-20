@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from tinvest_signal_engine.adapters.visual_cards import render_watchlist_board_png
 from tinvest_signal_engine.domain.chart_models import (
@@ -19,7 +19,7 @@ from tinvest_signal_engine.domain.trader_notes import _lookup_note_quote
 
 
 def _sample_quotes() -> list[GlobalQuote]:
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     return [
         GlobalQuote(symbol="GC=F", label_ru="Золото", price=2650.0, change_pct=1.2, captured_at=now),
         GlobalQuote(symbol="SI=F", label_ru="Серебро", price=30.5, change_pct=0.8, captured_at=now),
@@ -57,7 +57,7 @@ def test_compute_global_moex_parity_resolves_brent_and_front_ng() -> None:
 
 
 def test_compute_global_moex_parity_expired_mock_fallback() -> None:
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     quotes = [GlobalQuote(symbol="GC=F", label_ru="Золото", price=2650.0, change_pct=1.0, captured_at=now)]
     prices = {"GDZ6_SPBFUT": {"last": 2640.0, "change_pct": 0.4}}
     rows = compute_global_moex_parity(quotes, prices)

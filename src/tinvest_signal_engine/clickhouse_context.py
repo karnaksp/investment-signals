@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from typing import Any
 
 import httpx
@@ -18,8 +18,8 @@ def _escape_ch_string(value: str) -> str:
 
 
 def _ch_dt(value: datetime) -> str:
-    normalized = value if value.tzinfo else value.replace(tzinfo=timezone.utc)
-    return normalized.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+    normalized = value if value.tzinfo else value.replace(tzinfo=UTC)
+    return normalized.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
 
 
 def _query_json_rows(
@@ -66,10 +66,10 @@ def fetch_raw_events_window(
     inst = _escape_ch_string(instrument_id.strip())
     if not inst:
         return []
-    st = start if start.tzinfo else start.replace(tzinfo=timezone.utc)
-    en = end if end.tzinfo else end.replace(tzinfo=timezone.utc)
-    t0 = st.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-    t1 = en.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    st = start if start.tzinfo else start.replace(tzinfo=UTC)
+    en = end if end.tzinfo else end.replace(tzinfo=UTC)
+    t0 = st.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+    t1 = en.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
     lim = max(1, min(int(limit), 2_000))
     query = (
         "SELECT event_type, source_time, received_at, "

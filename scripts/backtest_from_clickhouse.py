@@ -16,7 +16,7 @@ import argparse
 import json
 import os
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
@@ -85,8 +85,8 @@ def main() -> int:
         print("Set CLICKHOUSE_HTTP_URL or pass --clickhouse-url", file=sys.stderr)
         return 2
 
-    since = (datetime.now(tz=timezone.utc) - timedelta(hours=args.hours)).astimezone(
-        timezone.utc
+    since = (datetime.now(tz=UTC) - timedelta(hours=args.hours)).astimezone(
+        UTC
     )
     rows = _fetch_trades(base, args.instrument, since)
     if not rows:

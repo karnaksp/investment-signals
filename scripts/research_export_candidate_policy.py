@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
 from collections.abc import Mapping, Sequence
@@ -75,7 +75,7 @@ def _exported_rule(candidate_id: str, candidate: Mapping[str, Any]) -> dict[str,
 
 
 def export_candidate_policy(ledger_path: Path, *, generated_at: str | None = None) -> dict[str, Any]:
-    generated_at = generated_at or datetime.now(timezone.utc).isoformat()
+    generated_at = generated_at or datetime.now(UTC).isoformat()
     ledger = _read_ledger(ledger_path)
     candidates = ledger.get("candidates", {})
     rules = [

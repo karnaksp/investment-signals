@@ -1,6 +1,6 @@
 from copy import deepcopy
 from dataclasses import replace
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 from io import BytesIO
 import http.client
 
@@ -91,7 +91,7 @@ def test_daily_updates_queue_two_metals_and_do_not_repeat_seven_unchanged_weekly
     assert len(store.events) == 9
     assert not publisher.publish(comparison, generated_at=NOW + timedelta(hours=1), context=context)
     next_current = replace(comparison.current, trading_day=date(2026, 11, 2),
-                           published_at=datetime(2026, 11, 2, 8, tzinfo=timezone.utc),
+                           published_at=datetime(2026, 11, 2, 8, tzinfo=UTC),
                            totals=tuple(replace(g, long_change=0, short_change=0) for g in comparison.current.totals))
     next_day = DailyPositionComparison(next_current, comparison.current)
     assert publisher.publish(next_day, generated_at=NOW + timedelta(days=2), context=context)

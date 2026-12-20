@@ -13,7 +13,7 @@ from collections import OrderedDict
 from contextlib import asynccontextmanager
 import ctypes
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import gc
 from hashlib import sha256
 import json
@@ -640,7 +640,7 @@ class ReplayJobManager:
                     and existing.get("request") == request_payload
                 ):
                     return _Submission(existing, reused=True)
-            dataset_as_of = datetime.now(timezone.utc)
+            dataset_as_of = datetime.now(UTC)
             dataset_fingerprint = self._runner.dataset_fingerprint(as_of=dataset_as_of)
             run_fingerprint = _fingerprint(
                 {
@@ -923,14 +923,14 @@ class LocalHypothesisPortfolioRunner:
         return CompositeScientificCandleCache(
             historical=LocalCandleCache(self._cache_dir),
             live=self._live_candles,
-            as_of=as_of or datetime.now(timezone.utc),
+            as_of=as_of or datetime.now(UTC),
         )
 
     def dataset_fingerprint(self, *, as_of: datetime | None = None) -> str:
         candle_cache = self._candle_cache(as_of)
         fingerprint = candle_cache.describe().dataset_fingerprint
         if self._live_candles is not None and as_of is not None:
-            cutoff = as_of.astimezone(timezone.utc)
+            cutoff = as_of.astimezone(UTC)
             with self._prepared_cache_lock:
                 self._prepared_caches[cutoff] = candle_cache
                 self._prepared_caches.move_to_end(cutoff)
@@ -944,7 +944,7 @@ class LocalHypothesisPortfolioRunner:
     ) -> HistoricalCandleCachePort:
         if self._live_candles is None or as_of is None:
             return self._candle_cache(as_of)
-        cutoff = as_of.astimezone(timezone.utc)
+        cutoff = as_of.astimezone(UTC)
         with self._prepared_cache_lock:
             prepared = self._prepared_caches.pop(cutoff, None)
         return prepared if prepared is not None else self._candle_cache(cutoff)
@@ -1330,7 +1330,7 @@ class LocalHypothesisPortfolioRunner:
                             else datetime.combine(
                                 max(split.holdout_days),
                                 datetime.min.time(),
-                                tzinfo=timezone.utc,
+                                tzinfo=UTC,
                             ).isoformat()
                         )
                         prepare_replayable = getattr(
@@ -1904,7 +1904,7 @@ def _reclaim_replay_memory() -> None:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _fingerprint(value: object) -> str:

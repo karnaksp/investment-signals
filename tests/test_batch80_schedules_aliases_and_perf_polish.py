@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -237,7 +237,7 @@ def test_channel_performance_zero_safe_pct_and_readonly_fallback(tmp_path: Path)
         instrument_id="BMF7_SPBFUT",
         signal_type="price_jump",
         direction="long",
-        detected_at=datetime(2026, 12, 18, 12, 0, tzinfo=timezone.utc),
+        detected_at=datetime(2026, 12, 18, 12, 0, tzinfo=UTC),
         entry_price=90.0,
         best_return_pct=-0.001,
         best_horizon_seconds=60,

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 
 import pytest
@@ -161,7 +161,7 @@ def test_use_case_skips_irrelevant_signal_type() -> None:
 
 
 def test_use_case_cooldown_per_ticker() -> None:
-    fixed_time = datetime(2026, 11, 12, 10, 0, tzinfo=timezone.utc)
+    fixed_time = datetime(2026, 11, 12, 10, 0, tzinfo=UTC)
     current_time = fixed_time
 
     def clock() -> datetime:
@@ -199,7 +199,7 @@ def test_use_case_cooldown_per_ticker() -> None:
     assert len(analyzer.analyze_signal_calls) == 1
 
     # Second call 5 minutes later: skipped due to cooldown!
-    current_time = datetime(2026, 11, 12, 10, 5, tzinfo=timezone.utc)
+    current_time = datetime(2026, 11, 12, 10, 5, tzinfo=UTC)
     payload2 = service.enrich_payload(
         ticker="SBER",
         signal_type="confirmed_impulse_long",
@@ -294,7 +294,7 @@ def test_rss_news_provider_keyword_matching() -> None:
 def _sample_signal(**kwargs) -> TriggerSignal:
     defaults = {
         "signal_id": "00000000-0000-4000-8000-000000000001",
-        "detected_at": datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
+        "detected_at": datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC),
         "instrument_id": "inst-1",
         "ticker": "SBER",
         "class_code": "TQBR",

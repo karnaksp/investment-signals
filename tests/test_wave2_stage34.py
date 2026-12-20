@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from tinvest_signal_engine.application.breaking_news_alerts import select_breaking_news_alerts
 from tinvest_signal_engine.domain.key_levels import (
@@ -60,7 +60,7 @@ def test_global_moex_parity_and_key_levels() -> None:
 
 
 def test_breaking_news_gatekeeper_respects_precision_and_rate_limit() -> None:
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     cbr = NewsCluster("c1", "ЦБ РФ сохранил ставку 18%", "", now, NewsEventCategory.CBR_RATE_FX, "NEUTRAL", 92, ("IMOEX",), ("CBR",))
     low = NewsCluster("c2", "Новость без импульса", "", now, NewsEventCategory.GENERAL_MARKET, "NEUTRAL", 50, ("SBER",), ("Prime",))
     pos_hit = NewsCluster("c3", "Санкции против золотодобычи", "", now, NewsEventCategory.SANCTIONS_GEO, "NEGATIVE", 78, ("PLZL",), ("Interfax",))
@@ -89,7 +89,7 @@ def test_tqbr_5m_patterns_stay_shadow_only_by_default(monkeypatch) -> None:
     policy = DeliveryPolicy(RuntimeSettings.from_env())
     sig = TriggerSignal(
         signal_id="tqbr-5m-test",
-        detected_at=datetime(2026, 12, 18, 10, 0, tzinfo=timezone.utc),
+        detected_at=datetime(2026, 12, 18, 10, 0, tzinfo=UTC),
         instrument_id="SBER_TQBR",
         ticker="SBER",
         class_code="TQBR",

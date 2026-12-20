@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -136,7 +136,7 @@ def _write_worker_health(
     age_seconds: int = 0,
     stale_after_seconds: int = 30,
 ) -> None:
-    heartbeat_at = datetime.now(timezone.utc) - timedelta(seconds=age_seconds)
+    heartbeat_at = datetime.now(UTC) - timedelta(seconds=age_seconds)
     WorkerHealthFileSink(path).persist(
         WorkerHealthSnapshot(
             schema_version="worker-health-v1",
@@ -231,7 +231,7 @@ def test_admin_pipeline_status_fails_closed_for_worker_heartbeat_defects(
     mock_store.fetch_admin_overview.return_value = {
         "totals": {
             "total": 12,
-            "last_detected_at": datetime.now(timezone.utc).isoformat(),
+            "last_detected_at": datetime.now(UTC).isoformat(),
         }
     }
     mock_store.fetch_admin_delivery_overview.return_value = {
@@ -241,7 +241,7 @@ def test_admin_pipeline_status_fails_closed_for_worker_heartbeat_defects(
             "delivery_rate": 0.25,
         },
         "recent_delivered": [
-            {"detected_at": datetime.now(timezone.utc).isoformat()}
+            {"detected_at": datetime.now(UTC).isoformat()}
         ],
     }
     monkeypatch.setattr(

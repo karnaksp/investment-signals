@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import date
+from datetime import date, UTC
 from functools import lru_cache
 import io
 from pathlib import Path
@@ -3369,7 +3369,7 @@ def render_system_health_png(
     updated_label: str = "",
 ) -> bytes:
     """Render clean light fintech system health & LLM budget PNG (/health)."""
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
     from PIL import Image, ImageDraw
 
     feeds = dict(data.get("feed_health") or {})
@@ -3497,8 +3497,8 @@ def render_system_health_png(
         try:
             wd_dt = datetime.fromisoformat(wd_raw)
             if wd_dt.tzinfo is None:
-                wd_dt = wd_dt.replace(tzinfo=timezone.utc)
-            wd_hhmm = (wd_dt.astimezone(timezone.utc) + timedelta(hours=3)).strftime("%H:%M")
+                wd_dt = wd_dt.replace(tzinfo=UTC)
+            wd_hhmm = (wd_dt.astimezone(UTC) + timedelta(hours=3)).strftime("%H:%M")
             wd_sub = f"Пульс Watchdog: {wd_hhmm} МСК"
         except ValueError:
             wd_sub = "Watchdog: ожидание цикла"
@@ -7976,10 +7976,10 @@ def _select_key_level_keys(
     today: date | None = None,
 ) -> list[str]:
     """Select active front-month FORTS & equity keys chronologically with BR -> BM fallback."""
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
     from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
 
-    ref_day = today or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
+    ref_day = today or (datetime.now(tz=UTC) + timedelta(hours=3)).date()
     defaults = ("MX", "Si", "CR", "GD", "SV", "BR", "NG", "SBER")
     ordered_keys: list[str] = []
     for t in tuple(priority_tickers) + defaults:

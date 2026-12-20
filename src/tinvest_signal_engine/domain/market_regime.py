@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, UTC
 from enum import Enum
 import html
 from zoneinfo import ZoneInfo
@@ -277,7 +277,7 @@ def is_moex_holiday(at: date | datetime | None = None) -> bool:
     if at is None:
         day = datetime.now(tz=_MSK).date()
     elif isinstance(at, datetime):
-        day = (at if at.tzinfo is not None else at.replace(tzinfo=timezone.utc)).astimezone(_MSK).date()
+        day = (at if at.tzinfo is not None else at.replace(tzinfo=UTC)).astimezone(_MSK).date()
     else:
         day = at
     return day in MOEX_HOLIDAY_DATES

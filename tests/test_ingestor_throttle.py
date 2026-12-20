@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 from types import SimpleNamespace
 
@@ -36,7 +36,7 @@ def _event(event_type: str, ts: datetime) -> NormalizedEvent:
 
 def test_orderbook_throttle_limits_per_instrument_publish_rate() -> None:
     settings = _settings(1000)
-    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    start = datetime(2026, 1, 1, tzinfo=UTC)
     last: dict[tuple[str, str], float] = {}
 
     assert _should_publish(_event("orderbook", start), settings, last) is True
@@ -60,7 +60,7 @@ def test_orderbook_throttle_limits_per_instrument_publish_rate() -> None:
 
 def test_orderbook_throttle_does_not_limit_trades() -> None:
     settings = _settings(1000)
-    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    start = datetime(2026, 1, 1, tzinfo=UTC)
     last: dict[tuple[str, str], float] = {}
 
     assert _should_publish(_event("trade", start), settings, last) is True
@@ -76,7 +76,7 @@ def test_orderbook_throttle_does_not_limit_trades() -> None:
 
 def test_raw_orderbook_fast_path_skips_before_normalization() -> None:
     settings = _settings(1000)
-    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    start = datetime(2026, 1, 1, tzinfo=UTC)
     last: dict[tuple[str, str], float] = {}
     msg1 = SimpleNamespace(orderbook=SimpleNamespace(instrument_id="BBG004730N88", time=start))
     msg2 = SimpleNamespace(
@@ -100,7 +100,7 @@ def test_normalize_stream_message_drops_one_sided_orderbook() -> None:
         def resolve(self, **_kw):
             return None
 
-    start = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    start = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     level = {"price": {"units": 100, "nano": 0}, "quantity": 5}
 
     empty_bids = SimpleNamespace(

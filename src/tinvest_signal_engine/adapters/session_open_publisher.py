@@ -1,6 +1,6 @@
 """Persist simultaneous session boundaries as one idempotent Telegram notice."""
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from hashlib import sha256
 import json
 from uuid import NAMESPACE_URL, uuid5
@@ -23,7 +23,7 @@ class PostgresSessionBoundaryPublisher:
         payload = boundary_payload(events, display_timezone=self._timezone)
         from tinvest_signal_engine.adapters.session_open_message import render_session_boundary_html
         render_session_boundary_html(payload)
-        at = events[0].event_at.astimezone(timezone.utc)
+        at = events[0].event_at.astimezone(UTC)
         event_kind = events[0].event_kind
         signal_type = "market_session_" + event_kind
         event_id = str(uuid5(NAMESPACE_URL, f"{SESSION_VERSION}:{event_kind}:{at.isoformat()}"))

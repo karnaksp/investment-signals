@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 from io import BytesIO
 
 from PIL import Image
@@ -133,7 +133,7 @@ def test_channel_performance_card_populated_and_zero_row_renders_cleanly() -> No
         instrument_id="SBER_TQBR",
         signal_type="ib_sweep_long",
         direction="long",
-        detected_at=datetime(2026, 12, 17, 10, 15, tzinfo=timezone.utc),
+        detected_at=datetime(2026, 12, 17, 10, 15, tzinfo=UTC),
         entry_price=270.0,
         best_return_pct=2.45,
         best_horizon_seconds=1800,
@@ -144,7 +144,7 @@ def test_channel_performance_card_populated_and_zero_row_renders_cleanly() -> No
         instrument_id="GAZP_TQBR",
         signal_type="price_jump",
         direction="long",
-        detected_at=datetime(2026, 12, 18, 12, 0, tzinfo=timezone.utc),
+        detected_at=datetime(2026, 12, 18, 12, 0, tzinfo=UTC),
         entry_price=130.0,
         best_return_pct=0.0,
         best_horizon_seconds=300,

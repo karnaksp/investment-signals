@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -94,10 +94,10 @@ def test_apply_watch_command_renames_equities_and_keeps_forts_roots() -> None:
 @pytest.mark.parametrize(
     ("dt_utc", "expected"),
     [
-        (datetime(2026, 12, 19, 6, 30, tzinfo=timezone.utc), True),   # Sat MSK
-        (datetime(2026, 12, 20, 6, 30, tzinfo=timezone.utc), True),   # Sun MSK
-        (datetime(2027, 1, 1, 6, 30, tzinfo=timezone.utc), True),     # New Year holiday
-        (datetime(2026, 12, 21, 6, 30, tzinfo=timezone.utc), False),  # Mon MSK
+        (datetime(2026, 12, 19, 6, 30, tzinfo=UTC), True),   # Sat MSK
+        (datetime(2026, 12, 20, 6, 30, tzinfo=UTC), True),   # Sun MSK
+        (datetime(2027, 1, 1, 6, 30, tzinfo=UTC), True),     # New Year holiday
+        (datetime(2026, 12, 21, 6, 30, tzinfo=UTC), False),  # Mon MSK
     ],
 )
 def test_is_moex_non_trading_day(dt_utc: datetime, expected: bool) -> None:

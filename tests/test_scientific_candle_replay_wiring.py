@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -349,7 +349,7 @@ def test_internal_runner_streams_dense_non_jump_model_without_cache_load(
         def __init__(self, root: object) -> None:
             captured["spool_root"] = root
             self.rows: list[object] = []
-            self.latest_target_at = datetime(2026, 1, 5, tzinfo=timezone.utc)
+            self.latest_target_at = datetime(2026, 1, 5, tzinfo=UTC)
 
         def __enter__(self):
             return self

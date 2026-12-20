@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from uuid import UUID
 
 from tinvest_signal_engine.adapters.postgres_reliability import (
@@ -75,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             result = use_case.retry(
                 outbox_id=args.outbox_id,
-                available_at=datetime.now(tz=timezone.utc),
+                available_at=datetime.now(tz=UTC),
             )
             if result.outcome == "requeued":
                 logger.warning(

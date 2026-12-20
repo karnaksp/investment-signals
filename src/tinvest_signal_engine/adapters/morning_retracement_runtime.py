@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -337,7 +337,7 @@ class ClickHouseMorningRetracementSource(MorningRetracementOutcomeMarketProvider
         as_of: datetime,
         instruments: Sequence[InstrumentSubscriptionConfig],
     ) -> tuple[MorningRetracementMarketSeries, ...]:
-        cutoff = as_of.astimezone(timezone.utc)
+        cutoff = as_of.astimezone(UTC)
         local = cutoff.astimezone(MOSCOW)
         local_minute = local.hour * 60 + local.minute
         if local_minute < _MORNING_START_LOCAL_MINUTE:
@@ -361,7 +361,7 @@ class ClickHouseMorningRetracementSource(MorningRetracementOutcomeMarketProvider
                 minute=_MORNING_MONITOR_UNTIL_LOCAL_MINUTE % 60,
                 second=59,
                 microsecond=999_999,
-            ).astimezone(timezone.utc)
+            ).astimezone(UTC)
         market_cache_key = (
             local.date(),
             effective_local_minute,
@@ -508,7 +508,7 @@ class ClickHouseMorningRetracementSource(MorningRetracementOutcomeMarketProvider
             for row in self._rows(
                 _LATEST_SESSION_CANDLES_SQL,
                 {
-                    "as_of": as_of.astimezone(timezone.utc).strftime(
+                    "as_of": as_of.astimezone(UTC).strftime(
                         "%Y-%m-%d %H:%M:%S.%f"
                     ),
                     "instrument_ids": _array_parameter(instrument_ids),
@@ -693,8 +693,8 @@ class ClickHouseMorningRetracementTrackingStore(
 def _timestamp(value: object) -> datetime:
     parsed = datetime.fromisoformat(str(value).replace(" ", "T"))
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
 
 
 def _target_metric(target_fraction: float) -> str:
@@ -1048,4 +1048,4 @@ def _clickhouse_datetime(value: datetime) -> str:
 
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("ClickHouse timestamps must be timezone-aware")
-    return value.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")
+    return value.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S.%f")

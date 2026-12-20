@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 import pytest
 
@@ -26,7 +26,7 @@ def _mk_cluster(
     sources: tuple[str, ...] = ("Interfax",),
     offset_min: int = 0,
 ) -> NewsCluster:
-    ts = datetime(2026, 12, 20, 2, 0, tzinfo=timezone.utc) - timedelta(minutes=offset_min)
+    ts = datetime(2026, 12, 20, 2, 0, tzinfo=UTC) - timedelta(minutes=offset_min)
     return NewsCluster(
         cluster_id=cid,
         title=title,
@@ -84,7 +84,7 @@ def test_bluechip_corporate_news_still_tags_stocks(
 
 def test_reclassify_stored_cluster_updates_tags_and_preserves_multisource_boost() -> None:
     """Reclassification strips stale VTBR tag, keeps identity/boost, and drops diplomacy noise."""
-    ts = datetime(2026, 12, 19, 10, 0, tzinfo=timezone.utc)
+    ts = datetime(2026, 12, 19, 10, 0, tzinfo=UTC)
     stale_vtbr = NewsCluster(
         cluster_id="cid-vtbr",
         title="Костин назвал факторы, помогающие российской экономике выдерживать санкции",

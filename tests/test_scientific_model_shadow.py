@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -31,7 +31,6 @@ from tinvest_signal_engine.domain.scientific_model_shadow import (
 )
 
 
-UTC = timezone.utc
 
 
 class _Estimator:

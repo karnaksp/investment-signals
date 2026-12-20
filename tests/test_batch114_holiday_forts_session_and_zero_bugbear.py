@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, UTC
 import shutil
 import subprocess
 
@@ -19,15 +19,15 @@ _MSK = timezone(timedelta(hours=3))
 
 def test_forts_weekend_reopen_skips_monday_moex_holidays() -> None:
     # Normal Sunday -> Monday trading day
-    sun_normal = datetime(2026, 12, 20, 0, 30, tzinfo=_MSK).astimezone(timezone.utc)
+    sun_normal = datetime(2026, 12, 20, 0, 30, tzinfo=_MSK).astimezone(UTC)
     assert compute_moex_session_clock(sun_normal).forts_status == "Закрыта до понедельника"
 
     # Sunday before Defender of the Fatherland Day (Mon 2026-02-23)
-    sun_feb = datetime(2026, 2, 22, 12, 0, tzinfo=_MSK).astimezone(timezone.utc)
+    sun_feb = datetime(2026, 2, 22, 12, 0, tzinfo=_MSK).astimezone(UTC)
     assert compute_moex_session_clock(sun_feb).forts_status == "Закрыта до Вт (24.02)"
 
     # Sunday before International Women's Day (Mon 2027-03-08)
-    sun_mar = datetime(2027, 3, 7, 12, 0, tzinfo=_MSK).astimezone(timezone.utc)
+    sun_mar = datetime(2027, 3, 7, 12, 0, tzinfo=_MSK).astimezone(UTC)
     assert compute_moex_session_clock(sun_mar).forts_status == "Закрыта до Вт (09.03)"
 
 

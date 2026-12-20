@@ -19,7 +19,7 @@ import statistics
 from bisect import bisect_left
 from collections import Counter, defaultdict, deque
 from dataclasses import asdict, dataclass
-from datetime import date, datetime, time as datetime_time, timedelta, timezone
+from datetime import date, datetime, time as datetime_time, timedelta, UTC
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
@@ -32,7 +32,6 @@ from tinvest_signal_engine.domain.trading_phases import (
 
 
 MOSCOW = ZoneInfo("Europe/Moscow")
-UTC = timezone.utc
 REGULAR_SESSION_START = datetime_time(10, 5)
 REGULAR_SESSION_END = datetime_time(18, 39)
 ROUND_TRIP_COST_BPS = 10.0

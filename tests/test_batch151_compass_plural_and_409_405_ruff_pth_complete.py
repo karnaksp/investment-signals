@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import inspect
 from pathlib import Path
 import shutil
@@ -35,7 +35,7 @@ def test_market_compass_pluralizes_quote_count_cleanly() -> None:
         breadth_advancing_ratio=0.17,
         trading_guidance_ru="Спокойная сессия",
         calendar_events=(),
-        captured_at=datetime(2026, 12, 20, 0, 5, tzinfo=timezone.utc),
+        captured_at=datetime(2026, 12, 20, 0, 5, tzinfo=UTC),
     )
     quotes = tuple(
         SimpleNamespace(symbol=f"Q{i}", label_ru=f"Индикатор {i}", price=100.0 + i, change_pct=0.25)

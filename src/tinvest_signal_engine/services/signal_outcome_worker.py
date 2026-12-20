@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from decimal import Decimal
 from random import random
 from threading import Event
@@ -134,7 +134,7 @@ def run_worker_loop(
     stop_event: Event,
     metrics: DependencyRecoveryMetrics | None = None,
     backoff: BoundedExponentialBackoff | None = None,
-    now: Callable[[], datetime] = lambda: datetime.now(tz=timezone.utc),
+    now: Callable[[], datetime] = lambda: datetime.now(tz=UTC),
     random_value: Callable[[], float] = random,
     health: WorkerHealthReporter | None = None,
 ) -> None:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from tinvest_signal_engine.adapters.visual_cards import (
     _fmt_pct_1,
@@ -14,7 +14,7 @@ from tinvest_signal_engine.domain.market_regime import GlobalQuote
 
 
 def test_divergence_radar_picks_front_month_ngz6_bmf7_sih7() -> None:
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     quotes = [
         GlobalQuote(symbol="BZ=F", label_ru="Brent", price=90.5, change_pct=-2.07, captured_at=now),
         GlobalQuote(symbol="NG=F", label_ru="Газ HH", price=3.55, change_pct=-1.00, captured_at=now),
@@ -45,7 +45,7 @@ def test_divergence_radar_picks_front_month_ngz6_bmf7_sih7() -> None:
 
 
 def test_divergence_radar_expired_mock_fallback() -> None:
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     quotes = [GlobalQuote(symbol="GC=F", label_ru="Золото", price=2650.0, change_pct=1.2, captured_at=now)]
     prices = {"GDZ6_SPBFUT": {"last": 2640.0, "change_pct": 0.1}}
     snap = scan_market_divergences(quotes, prices)

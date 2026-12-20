@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 import re
 from types import SimpleNamespace
@@ -176,7 +176,7 @@ def test_updated_kpi_cards_smoke_render_cleanly() -> None:
             tickers=("SBER", "GAZP"),
             sentiment="positive",
             importance="high",
-            published_at=datetime(2026, 12, 19, 18, 0, tzinfo=timezone.utc),
+            published_at=datetime(2026, 12, 19, 18, 0, tzinfo=UTC),
         ),
     )
     assert render_news_board_png(news_items, updated_label="00:15 МСК").startswith(_PNG_MAGIC)

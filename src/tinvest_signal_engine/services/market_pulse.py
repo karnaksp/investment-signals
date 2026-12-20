@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Sequence
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone, UTC
 from typing import Any
 
 import httpx
@@ -123,14 +123,14 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
 
     def fetch_stats(self, *, at: datetime) -> dict[str, float | None]:
         if at.tzinfo is None:
-            at = at.replace(tzinfo=timezone.utc)
+            at = at.replace(tzinfo=UTC)
         msk_tz = timezone(timedelta(hours=3))
         msk_now = at.astimezone(msk_tz)
         target_day = _last_moex_trading_day(msk_now.date())
 
         def _query_day(day_obj) -> list[dict[str, Any]]:
             day_str = day_obj.strftime("%Y-%m-%d")
-            day_start_utc = (datetime(day_obj.year, day_obj.month, day_obj.day, tzinfo=msk_tz) - timedelta(hours=1)).astimezone(timezone.utc)
+            day_start_utc = (datetime(day_obj.year, day_obj.month, day_obj.day, tzinfo=msk_tz) - timedelta(hours=1)).astimezone(UTC)
             since = day_start_utc.strftime("%Y-%m-%d %H:%M:%S")
             sql = f"""
             SELECT
@@ -217,16 +217,16 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         lookback_hours: int = 144,
         min_instruments: int = 60,
     ) -> dict[str, dict[str, float]]:
-        now = at or datetime.now(tz=timezone.utc)
+        now = at or datetime.now(tz=UTC)
         if now.tzinfo is None:
-            now = now.replace(tzinfo=timezone.utc)
+            now = now.replace(tzinfo=UTC)
         msk_tz = timezone(timedelta(hours=3))
         msk_now = now.astimezone(msk_tz)
         day_str = msk_now.strftime("%Y-%m-%d")
         day_start_utc = (
             datetime(msk_now.year, msk_now.month, msk_now.day, tzinfo=msk_tz)
             - timedelta(hours=1)
-        ).astimezone(timezone.utc)
+        ).astimezone(UTC)
         since_day = day_start_utc.strftime("%Y-%m-%d %H:%M:%S")
         since_5m = (now - timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M:%S")
 
@@ -289,9 +289,9 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
     def fetch_prev_day_levels(
         self, *, at: datetime | None = None, lookback_days: int = 7
     ) -> dict[str, dict[str, float]]:
-        now = at or datetime.now(tz=timezone.utc)
+        now = at or datetime.now(tz=UTC)
         if now.tzinfo is None:
-            now = now.replace(tzinfo=timezone.utc)
+            now = now.replace(tzinfo=UTC)
         since = (now - timedelta(days=lookback_days)).strftime("%Y-%m-%d %H:%M:%S")
         sql = f"""
         SELECT
@@ -351,9 +351,9 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         clean = _re.sub(r"[^A-Z0-9._-]", "", (ticker or "").upper().split("_")[0])[:16]
         if not clean:
             return "", []
-        now = at or datetime.now(tz=timezone.utc)
+        now = at or datetime.now(tz=UTC)
         if now.tzinfo is None:
-            now = now.replace(tzinfo=timezone.utc)
+            now = now.replace(tzinfo=UTC)
         msk_now = now + timedelta(hours=3)
         msk_date = msk_now.date()
         is_non_trading = msk_date.weekday() >= 5 or is_moex_holiday(msk_date)
@@ -441,9 +441,9 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         ordered = list(dict.fromkeys(tickers))
         if not ordered:
             return {}
-        now = at or datetime.now(tz=timezone.utc)
+        now = at or datetime.now(tz=UTC)
         if now.tzinfo is None:
-            now = now.replace(tzinfo=timezone.utc)
+            now = now.replace(tzinfo=UTC)
         msk_now = now + timedelta(hours=3)
         msk_date = msk_now.date()
         is_non_trading = msk_date.weekday() >= 5 or is_moex_holiday(msk_date)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from tinvest_signal_engine.domain.telegram_callbacks import (
     build_notes_list_keyboard,
@@ -16,7 +16,7 @@ from tinvest_signal_engine.domain.trader_notes import (
 
 
 def test_apply_note_command_lifecycle() -> None:
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     notes, msg_empty = apply_note_command((), "", now=now)
     assert notes == () and "пока нет" in msg_empty
 
@@ -42,7 +42,7 @@ def test_apply_note_command_lifecycle() -> None:
 
 
 def test_notes_enrich_live_ticker_quote() -> None:
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     prices = {"SBER_TQBR": {"last": 270.3, "change_pct": 0.1}}
     notes, _ = apply_note_command((), "SBER тест 275", now=now)
     notes, _ = apply_note_command(notes, "Посмотреть отчёт в понедельник", now=now)

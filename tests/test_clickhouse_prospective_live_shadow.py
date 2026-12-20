@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from decimal import Decimal
 from io import BytesIO
 import json
@@ -74,7 +74,6 @@ from tinvest_signal_engine.services.prospective_live_shadow_worker import (
 )
 
 
-UTC = timezone.utc
 OBSERVED_AT = datetime(2026, 7, 20, 9, 30, tzinfo=UTC)
 RECORDED_AT = OBSERVED_AT + timedelta(seconds=2)
 SHA_A = "sha256:" + "a" * 64

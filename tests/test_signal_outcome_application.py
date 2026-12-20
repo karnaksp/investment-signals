@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from decimal import Decimal
 from uuid import uuid4
 
@@ -113,7 +113,7 @@ class _ReferenceTickReader:
 
 
 def test_evaluate_directional_signal_selects_anchor_without_lookahead() -> None:
-    source_at = datetime(2026, 7, 10, 7, 5, tzinfo=timezone.utc)
+    source_at = datetime(2026, 7, 10, 7, 5, tzinfo=UTC)
     ticks = [
         _tick(event_at=source_at - timedelta(seconds=4), price="100"),
         _tick(event_at=source_at + timedelta(seconds=1), price="500"),
@@ -132,7 +132,7 @@ def test_evaluate_directional_signal_selects_anchor_without_lookahead() -> None:
 
 
 def test_evaluate_directional_signal_selects_forward_only_at_or_after_target() -> None:
-    source_at = datetime(2026, 7, 10, 7, 5, tzinfo=timezone.utc)
+    source_at = datetime(2026, 7, 10, 7, 5, tzinfo=UTC)
     ticks = [
         _tick(event_at=source_at, price="100"),
         _tick(event_at=source_at + timedelta(seconds=299), price="500"),
@@ -150,7 +150,7 @@ def test_evaluate_directional_signal_selects_forward_only_at_or_after_target() -
 
 
 def test_evaluate_directional_signal_filters_other_instruments() -> None:
-    source_at = datetime(2026, 7, 10, 7, 5, tzinfo=timezone.utc)
+    source_at = datetime(2026, 7, 10, 7, 5, tzinfo=UTC)
     ticks = [
         _tick(instrument_id="GAZP", event_at=source_at, price="100"),
         _tick(
@@ -173,7 +173,7 @@ def test_evaluate_directional_signal_filters_other_instruments() -> None:
 
 
 def test_evaluate_directional_signal_returns_inconclusive_without_forward_price() -> None:
-    source_at = datetime(2026, 7, 10, 7, 5, tzinfo=timezone.utc)
+    source_at = datetime(2026, 7, 10, 7, 5, tzinfo=UTC)
     ticks = [
         _tick(event_at=source_at, price="100"),
         _tick(event_at=source_at + timedelta(seconds=331), price="102"),
@@ -191,7 +191,7 @@ def test_evaluate_directional_signal_returns_inconclusive_without_forward_price(
 
 
 def test_directional_signal_outcome_processor_waits_until_horizon_matures() -> None:
-    source_at = datetime(2026, 7, 10, 7, 5, tzinfo=timezone.utc)
+    source_at = datetime(2026, 7, 10, 7, 5, tzinfo=UTC)
     store = _OutcomeStore()
 
     result = DirectionalSignalOutcomeProcessor(store).process(
@@ -211,7 +211,7 @@ def test_directional_signal_outcome_processor_waits_until_horizon_matures() -> N
 
 
 def test_directional_signal_outcome_processor_persists_mature_outcome() -> None:
-    source_at = datetime(2026, 7, 10, 7, 5, tzinfo=timezone.utc)
+    source_at = datetime(2026, 7, 10, 7, 5, tzinfo=UTC)
     store = _OutcomeStore(outcome_id="stored-outcome")
 
     result = DirectionalSignalOutcomeProcessor(store).process(
@@ -231,7 +231,7 @@ def test_directional_signal_outcome_processor_persists_mature_outcome() -> None:
 
 
 def test_directional_signal_outcome_processor_persists_mature_unavailable_outcome() -> None:
-    source_at = datetime(2026, 7, 10, 7, 5, tzinfo=timezone.utc)
+    source_at = datetime(2026, 7, 10, 7, 5, tzinfo=UTC)
     store = _OutcomeStore()
 
     result = DirectionalSignalOutcomeProcessor(store).process(
@@ -248,7 +248,7 @@ def test_directional_signal_outcome_processor_persists_mature_unavailable_outcom
 
 
 def test_directional_signal_outcome_batch_processes_due_candidates() -> None:
-    source_at = datetime(2026, 7, 10, 7, 5, tzinfo=timezone.utc)
+    source_at = datetime(2026, 7, 10, 7, 5, tzinfo=UTC)
     request = _request(source_at)
     candidate_source = _CandidateSource([request])
     tick_reader = _ReferenceTickReader(
@@ -283,7 +283,7 @@ def test_directional_signal_outcome_batch_processes_due_candidates() -> None:
 
 
 def test_directional_signal_outcome_batch_does_not_load_ticks_before_maturity() -> None:
-    source_at = datetime(2026, 7, 10, 7, 5, tzinfo=timezone.utc)
+    source_at = datetime(2026, 7, 10, 7, 5, tzinfo=UTC)
     candidate_source = _CandidateSource([_request(source_at)])
     tick_reader = _ReferenceTickReader(
         [
@@ -309,7 +309,7 @@ def test_directional_signal_outcome_batch_does_not_load_ticks_before_maturity() 
 
 
 def test_directional_signal_outcome_batch_rejects_invalid_clock_and_limit() -> None:
-    source_at = datetime(2026, 7, 10, 7, 5, tzinfo=timezone.utc)
+    source_at = datetime(2026, 7, 10, 7, 5, tzinfo=UTC)
     processor = DirectionalSignalOutcomeBatchProcessor(
         candidates=_CandidateSource([_request(source_at)]),
         ticks=_ReferenceTickReader([]),

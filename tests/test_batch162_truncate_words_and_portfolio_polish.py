@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -38,7 +38,7 @@ def test_truncate_words_drops_dangling_russian_stopwords() -> None:
     assert "добанкр" in longer
     assert "санации" in longer
 
-    clock = compute_moex_session_clock(datetime(2026, 12, 21, 9, 0, tzinfo=timezone.utc))
+    clock = compute_moex_session_clock(datetime(2026, 12, 21, 9, 0, tzinfo=UTC))
     res = evaluate_pretrade_checklist(
         ticker="SMLT",
         side="long",

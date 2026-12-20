@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 import pytest
 
@@ -40,7 +40,7 @@ def _signal(**kwargs) -> TriggerSignal:
     payload.update(kwargs.pop("payload", {}))
     defaults = {
         "signal_id": "00000000-0000-4000-8000-000000000001",
-        "detected_at": datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc),
+        "detected_at": datetime(2026, 1, 1, 12, 0, tzinfo=UTC),
         "instrument_id": "SBER_TQBR",
         "ticker": "SBER",
         "class_code": "TQBR",
@@ -117,7 +117,7 @@ def test_low_quality_spread_is_suppressed_without_context(monkeypatch) -> None:
 
 def test_liquidity_signal_delivered_near_activity_context(monkeypatch) -> None:
     policy = DeliveryPolicy(_settings(monkeypatch, SIGNAL_DELIVERY_MIN_QUALITY="90"))
-    start = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+    start = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
     policy.apply(
         _signal(
             detected_at=start,
@@ -148,7 +148,7 @@ def test_rate_limit_suppresses_excess_delivery(monkeypatch) -> None:
             SIGNAL_DELIVERY_INSTRUMENT_COOLDOWN_SECONDS="0",
         )
     )
-    start = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+    start = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
     first = policy.apply(
         _signal(detected_at=start, payload={"quality_score": 90}, z_score=6.5)
@@ -230,7 +230,7 @@ def test_instrument_cooldown_suppresses_repeated_delivery(monkeypatch) -> None:
             SIGNAL_DELIVERY_INSTRUMENT_COOLDOWN_SECONDS="900",
         )
     )
-    start = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+    start = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
     first = policy.apply(
         _signal(detected_at=start, payload={"quality_score": 90}, z_score=6.5)
@@ -312,7 +312,7 @@ def test_realtime_rollout_signal_is_delivered_without_instrument_cooldown(
             SIGNAL_DELIVERY_MAX_PER_HOUR="10",
         )
     )
-    start = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+    start = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
     policy.apply(
         _signal(
             detected_at=start,
@@ -797,7 +797,7 @@ def test_obi_dynamics_cooldown_bounds_orderbook_spam(monkeypatch, tmp_path):
             SIGNAL_DELIVERY_MAX_PER_HOUR="20",
         )
     )
-    start = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+    start = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
     # First obi_dynamics passes
     first = policy.apply(
@@ -853,7 +853,7 @@ def test_secondary_signals_suppressed_after_primary_impulse(monkeypatch, tmp_pat
             SIGNAL_DELIVERY_MAX_PER_HOUR="20",
         )
     )
-    start = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+    start = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
     # Primary directional impulse delivered
     impulse = policy.apply(

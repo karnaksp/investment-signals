@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from importlib import metadata
 from pathlib import Path
 from typing import Any
@@ -54,7 +54,7 @@ def _source_date_epoch() -> str | None:
     if not raw:
         return None
     try:
-        ts = datetime.fromtimestamp(int(raw), tz=timezone.utc)
+        ts = datetime.fromtimestamp(int(raw), tz=UTC)
     except (TypeError, ValueError, OSError):
         return None
     return ts.isoformat()

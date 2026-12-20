@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, UTC
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -46,7 +46,7 @@ from tinvest_signal_engine.domain.trader_profile import (
 
 def _sample_clock() -> MoexSessionClock:
     return compute_moex_session_clock(
-        datetime(2026, 12, 16, 12, 0, tzinfo=timezone(timedelta(hours=3))).astimezone(timezone.utc)
+        datetime(2026, 12, 16, 12, 0, tzinfo=timezone(timedelta(hours=3))).astimezone(UTC)
     )
 
 
@@ -256,7 +256,7 @@ def test_sector_map_contains_yndx_and_hhru() -> None:
 
 
 def test_portfolio_radar_and_stress_zero_safe_formatting() -> None:
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     profile = TraderProfile(
         positions=(
             ManualPosition(ticker="YNDX", side="long", entry_price=4000.0, opened_at=now.isoformat()),

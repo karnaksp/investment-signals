@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 from decimal import Decimal
 from enum import StrEnum
 from hashlib import sha256
@@ -85,12 +85,12 @@ class HistoricalCandlePartition:
                 raise ValueError("historical partition contains another ticker")
             if candle.trading_day != self.descriptor.key.trading_day:
                 raise ValueError("historical partition contains another trading day")
-            timestamp = candle.candle_at.astimezone(timezone.utc)
+            timestamp = candle.candle_at.astimezone(UTC)
             if timestamp in timestamps:
                 raise ValueError("historical partition contains duplicate timestamps")
             timestamps.add(timestamp)
         ordered = tuple(
-            sorted(self.candles, key=lambda item: item.candle_at.astimezone(timezone.utc))
+            sorted(self.candles, key=lambda item: item.candle_at.astimezone(UTC))
         )
         if ordered != self.candles:
             raise ValueError("historical partition candles must be causally ordered")
@@ -322,7 +322,7 @@ def _aware(value: datetime, field: str) -> None:
 
 def _utc(value: datetime) -> str:
     _aware(value, "timestamp")
-    return value.astimezone(timezone.utc).isoformat(timespec="microseconds")
+    return value.astimezone(UTC).isoformat(timespec="microseconds")
 
 
 def _sha256(value: str, field: str) -> None:

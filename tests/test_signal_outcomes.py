@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from decimal import Decimal
 from uuid import uuid4
 
@@ -128,7 +128,7 @@ def test_directional_outcome_wrapper_scales_volatility_by_horizon() -> None:
 
 
 def test_reference_price_uses_book_midpoint_then_last_then_trade() -> None:
-    at = datetime(2026, 7, 10, 7, 5, tzinfo=timezone.utc)
+    at = datetime(2026, 7, 10, 7, 5, tzinfo=UTC)
 
     assert reference_price(_tick(event_at=at, bid="99", ask="101")) == Decimal(100)
     assert reference_price(
@@ -140,7 +140,7 @@ def test_reference_price_uses_book_midpoint_then_last_then_trade() -> None:
 
 
 def test_directional_outcome_rejects_future_anchor_and_old_anchor() -> None:
-    source_event_at = datetime(2026, 7, 10, 7, 5, tzinfo=timezone.utc)
+    source_event_at = datetime(2026, 7, 10, 7, 5, tzinfo=UTC)
     policy = _policy()
     forward = _tick(event_at=source_event_at + timedelta(seconds=300), bid="101", ask="103")
 
@@ -174,7 +174,7 @@ def test_directional_outcome_rejects_future_anchor_and_old_anchor() -> None:
 
 
 def test_directional_outcome_evaluates_prices_and_contradictions() -> None:
-    source_event_at = datetime(2026, 7, 10, 7, 5, tzinfo=timezone.utc)
+    source_event_at = datetime(2026, 7, 10, 7, 5, tzinfo=UTC)
     policy = _policy(round_trip_cost_bps=Decimal(1), min_move_bps=Decimal(5))
 
     confirmed = evaluate_directional_outcome(
@@ -226,7 +226,7 @@ def test_directional_outcome_rejects_invalid_policy_and_inputs() -> None:
             signal_id="signal-1",
             instrument_id="SBER",
             signal_type="price_jump",
-            source_event_at=datetime(2026, 7, 10, 7, 5, tzinfo=timezone.utc),
+            source_event_at=datetime(2026, 7, 10, 7, 5, tzinfo=UTC),
             expected_direction=0,
             anchor_tick=None,
             forward_tick=None,

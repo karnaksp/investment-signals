@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 import json
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -75,7 +75,7 @@ class PostgresDeliveredSignalSource:
         for row in rows:
             detected_at = row["detected_at"]
             if detected_at.tzinfo is None:
-                detected_at = detected_at.replace(tzinfo=timezone.utc)
+                detected_at = detected_at.replace(tzinfo=UTC)
             payload = row["payload_json"]
             if isinstance(payload, str):
                 payload = json.loads(payload)
@@ -150,8 +150,8 @@ class ClickHouseForwardPriceSource:
         start_at: datetime,
         end_at: datetime,
     ) -> list[tuple[datetime, float]]:
-        start_str = start_at.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-        end_str = end_at.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        start_str = start_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+        end_str = end_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
         query = (
             "SELECT toUnixTimestamp(bucket) AS ts, sum_pv / sum_qty AS price "
             "FROM features_trade_bar_1m "
@@ -188,7 +188,7 @@ class ClickHouseForwardPriceSource:
             item = json.loads(line)
             price = float(item["price"])
             if price > 0:
-                ts = datetime.fromtimestamp(int(item["ts"]), tz=timezone.utc)
+                ts = datetime.fromtimestamp(int(item["ts"]), tz=UTC)
                 bars.append((ts, price))
         return bars
 
@@ -205,7 +205,7 @@ def extract_price_window_from_bars(
     payload_price: float | None = None,
 ) -> ForwardPriceWindow:
     """Extract entry price and forward prices within the same Moscow trading day."""
-    sig_utc = signal_at.astimezone(timezone.utc)
+    sig_utc = signal_at.astimezone(UTC)
     sig_day = sig_utc.astimezone(_MSK).date()
 
     entry_price = payload_price if (payload_price is not None and payload_price > 0) else None

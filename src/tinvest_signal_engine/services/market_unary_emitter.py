@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from uuid import uuid4
 
 from tinkoff.invest import Client
@@ -76,7 +76,7 @@ def _source_time_from_market_values(values: object) -> datetime:
     if latest is None:
         return utc_now()
     if latest.tzinfo is None:
-        return latest.replace(tzinfo=timezone.utc)
+        return latest.replace(tzinfo=UTC)
     return latest
 
 
@@ -93,7 +93,7 @@ def _source_time_from_tech_analysis(ta: object) -> datetime:
     if latest is None:
         return now
     if latest.tzinfo is None:
-        return latest.replace(tzinfo=timezone.utc)
+        return latest.replace(tzinfo=UTC)
     return latest
 
 
@@ -177,7 +177,7 @@ def _emit_tech_analysis(
     batch_id: str,
     raw_topic: str,
 ) -> tuple[int, bool]:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     from_ts = now - timedelta(minutes=settings.market_unary_tech_window_minutes)
     ind = parse_indicator_type(settings.market_unary_tech_indicator)
     ival = parse_indicator_interval(settings.market_unary_tech_interval)

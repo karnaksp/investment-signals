@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, UTC
 
 from tinvest_signal_engine.domain.moex_schedule import (
     compute_moex_session_clock,
@@ -11,7 +11,7 @@ from tinvest_signal_engine.domain.moex_schedule import (
 
 
 def _msk(year: int, month: int, day: int, hour: int, minute: int) -> datetime:
-    return datetime(year, month, day, hour, minute, tzinfo=timezone(timedelta(hours=3))).astimezone(timezone.utc)
+    return datetime(year, month, day, hour, minute, tzinfo=timezone(timedelta(hours=3))).astimezone(UTC)
 
 
 def test_moex_schedule_all_major_windows() -> None:

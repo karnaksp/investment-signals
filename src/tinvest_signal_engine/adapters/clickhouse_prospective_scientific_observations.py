@@ -8,7 +8,7 @@ insert and treats same-fingerprint retries as successful replays.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 from hashlib import sha256
 import json
 from collections.abc import Mapping
@@ -1156,19 +1156,19 @@ def _version_fingerprint(kind: str, version: str) -> str:
 
 
 def _record_version(value: datetime) -> int:
-    utc = value.astimezone(timezone.utc)
+    utc = value.astimezone(UTC)
     return int(utc.timestamp()) * 1_000_000 + utc.microsecond
 
 
 def _clickhouse_datetime(value: datetime) -> str:
-    return value.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")
+    return value.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S.%f")
 
 
 def _datetime(value: object) -> datetime:
     if not isinstance(value, str):
         raise ValueError("ClickHouse timestamp must be a string")
     parsed = datetime.fromisoformat(value)
-    return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed
+    return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed
 
 
 def _array(value: object) -> list[object]:

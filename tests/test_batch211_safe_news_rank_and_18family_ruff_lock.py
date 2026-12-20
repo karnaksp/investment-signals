@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace
@@ -28,13 +28,13 @@ def test_cluster_published_ts_handles_missing_none_invalid_and_aware_dt() -> Non
     assert cluster_published_ts(SimpleNamespace(title="no ts")) == 0.0
     assert cluster_published_ts(SimpleNamespace(published_at=None)) == 0.0
     assert cluster_published_ts(SimpleNamespace(published_at="invalid")) == 0.0
-    dt = datetime(2026, 12, 20, 3, 30, tzinfo=timezone.utc)
+    dt = datetime(2026, 12, 20, 3, 30, tzinfo=UTC)
     assert cluster_published_ts(SimpleNamespace(published_at=dt)) == dt.timestamp()
 
 
 def test_rank_diverse_news_handles_missing_published_at_and_diversifies() -> None:
-    t1 = datetime(2026, 12, 20, 1, 0, tzinfo=timezone.utc)
-    t2 = datetime(2026, 12, 20, 2, 0, tzinfo=timezone.utc)
+    t1 = datetime(2026, 12, 20, 1, 0, tzinfo=UTC)
+    t2 = datetime(2026, 12, 20, 2, 0, tzinfo=UTC)
     clusters = [
         SimpleNamespace(
             title="Газпром увеличил поставки газа в Китай по трубе",

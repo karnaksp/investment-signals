@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 import html
 import random
 from collections.abc import Mapping
@@ -177,7 +177,7 @@ def create_prediction_round(
     duration_minutes: int = 30,
     now: datetime | None = None,
 ) -> PredictionRound:
-    ts = now or datetime.now(tz=timezone.utc)
+    ts = now or datetime.now(tz=UTC)
     return PredictionRound(
         round_id=uuid.uuid4().hex[:6],
         ticker=ticker.upper(),

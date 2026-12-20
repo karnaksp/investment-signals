@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import ast
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 from io import BytesIO
 from pathlib import Path
 
@@ -69,7 +69,7 @@ def test_asset_position_cards_font_cache_and_fast_png_roundtrip() -> None:
         period="daily",
         trading_day=date(2026, 12, 18),
         previous_day=date(2026, 12, 17),
-        source_event_at=datetime(2026, 12, 18, 0, 0, tzinfo=timezone.utc),
+        source_event_at=datetime(2026, 12, 18, 0, 0, tzinfo=UTC),
         groups=(
             AssetPositionGroup("individuals", 1200, 800, 1100, 900),
             AssetPositionGroup("legal_entities", 800, 1200, 900, 1100),

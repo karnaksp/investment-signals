@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import json
 from typing import Any
 
@@ -155,7 +155,7 @@ def _seed_cluster(rc: _FakeRedis, cluster: NewsCluster) -> None:
 def test_get_recent_news_resolves_futures_and_pref_aliases() -> None:
     """Signal enrichment resolves GLH7 -> GD and SBERP -> SBER canonical feeds."""
     rc = _FakeRedis()
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     gold = NewsCluster("g1", "Золото COMEX обновило максимум", "", now, NewsEventCategory.GLOBAL_METALS, "POSITIVE", 80, ("GD",), ("Prime",))
     sber = NewsCluster("s1", "Сбербанк отчитался по РСБУ", "", now, NewsEventCategory.EARNINGS_RSBU_IFRS, "POSITIVE", 82, ("SBER",), ("Interfax",))
     _seed_cluster(rc, gold)
@@ -171,7 +171,7 @@ def test_get_recent_news_resolves_futures_and_pref_aliases() -> None:
 def test_reclassify_buffer_dry_run_reports_changes_without_mutating_redis() -> None:
     """dry_run=True reports exact delta counts and leaves Redis state untouched."""
     rc = _FakeRedis()
-    ts = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    ts = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     stale_vtbr = NewsCluster(
         "c_vtbr",
         "Костин назвал факторы, помогающие российской экономике выдерживать санкции",
@@ -213,7 +213,7 @@ def test_reclassify_buffer_dry_run_reports_changes_without_mutating_redis() -> N
 def test_reclassify_buffer_updates_tickers_and_removes_noise_and_stale_indexes() -> None:
     """Live reclassify strips stale VTBR, drops noise, upgrades MTSS, and is idempotent."""
     rc = _FakeRedis()
-    ts = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    ts = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     stale_vtbr = NewsCluster(
         "c_vtbr",
         "Костин назвал факторы, помогающие российской экономике выдерживать санкции",

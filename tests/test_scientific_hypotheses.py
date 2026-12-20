@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 import json
 from pathlib import Path
 import subprocess
@@ -32,7 +32,7 @@ from tinvest_signal_engine.domain.scientific_hypotheses import (
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "config" / "scientific_hypotheses" / "registry-v1.yaml"
 CLI = ROOT / "scripts" / "validate_scientific_hypothesis_registry.py"
-SEALED_AT = datetime(2026, 1, 1, tzinfo=timezone.utc)
+SEALED_AT = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 class _Sources:

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from tinvest_signal_engine.kafka_proto import (
     confluent_unwrap,
@@ -24,8 +24,8 @@ def test_normalized_event_proto_roundtrip() -> None:
         figi="f",
         uid="u",
         lot=10,
-        source_time=datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc),
-        received_at=datetime(2026, 1, 2, 3, 4, 6, tzinfo=timezone.utc),
+        source_time=datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC),
+        received_at=datetime(2026, 1, 2, 3, 4, 6, tzinfo=UTC),
         payload={"quantity": 1.0, "price": {"units": 100, "nano": 0}},
     )
     raw = normalized_event_to_proto_bytes(ev)
@@ -47,8 +47,8 @@ def test_confluent_wrap_unwrap_roundtrip() -> None:
         figi="",
         uid="",
         lot=1,
-        source_time=datetime(2026, 5, 1, tzinfo=timezone.utc),
-        received_at=datetime(2026, 5, 1, tzinfo=timezone.utc),
+        source_time=datetime(2026, 5, 1, tzinfo=UTC),
+        received_at=datetime(2026, 5, 1, tzinfo=UTC),
         payload={"quantity": 2.0, "price": {"units": 1, "nano": 0}},
     )
     inner = normalized_event_to_proto_bytes(ev)
@@ -64,7 +64,7 @@ def test_confluent_wrap_unwrap_roundtrip() -> None:
 def test_trigger_signal_proto_roundtrip() -> None:
     sig = TriggerSignal(
         signal_id="s1",
-        detected_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        detected_at=datetime(2026, 1, 1, tzinfo=UTC),
         instrument_id="SBER_TQBR",
         ticker="SBER",
         class_code="TQBR",
@@ -79,7 +79,7 @@ def test_trigger_signal_proto_roundtrip() -> None:
         summary="test",
         payload={"k": 1},
         source_event_id="event-1",
-        source_event_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        source_event_at=datetime(2026, 1, 1, tzinfo=UTC),
         signal_schema_version="1.0.0",
         expectation_catalog_version="catalog-1",
         detector_config_version="detector-1",

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import logging
 from pathlib import Path
 import tempfile
@@ -67,7 +67,7 @@ def run_once(
             publisher=publisher,
         )
         report = use_case.execute(
-            as_of=as_of or datetime.now(timezone.utc),
+            as_of=as_of or datetime.now(UTC),
             lookback_days=lookback_days,
             fallback_days=fallback_days,
             send=not dry_run,

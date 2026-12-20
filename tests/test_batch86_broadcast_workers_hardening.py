@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from unittest.mock import patch
 
 from tinvest_signal_engine.domain.market_regime import (
@@ -76,7 +76,7 @@ def test_premarket_zero_safe_redis_fallback_and_html_escape() -> None:
 
 def test_intraday_pulse_survives_yahoo_failure_and_escapes_label() -> None:
     snap = MarketRegimeSnapshot(
-        captured_at=datetime(2026, 12, 21, 7, 15, tzinfo=timezone.utc),
+        captured_at=datetime(2026, 12, 21, 7, 15, tzinfo=UTC),
         session_phase=MoexSessionPhase.MAIN_OPEN,
         equity_regime=EquityRegime.TREND_UP,
         fx_contour_regime=FxContourRegime.FX_NEUTRAL,

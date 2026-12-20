@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import json
 import os
 from pathlib import Path
@@ -52,7 +52,7 @@ class LocalReplayArtifactRetention:
         state_root: str | Path,
         artifact_root: str | Path,
         policy: ReplayRetentionPolicy | None = None,
-        clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._state_root = Path(state_root)
         self._artifact_root = Path(artifact_root)
@@ -468,7 +468,7 @@ class LocalReplayArtifactRetention:
             size_bytes=size,
             modified_at=datetime.fromtimestamp(
                 latest_ns / 1_000_000_000,
-                tz=timezone.utc,
+                tz=UTC,
             ),
         )
 
@@ -539,4 +539,4 @@ def _timestamp(value: object) -> datetime:
     parsed = datetime.fromisoformat(str(value))
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("replay timestamp must be timezone-aware")
-    return parsed.astimezone(timezone.utc)
+    return parsed.astimezone(UTC)

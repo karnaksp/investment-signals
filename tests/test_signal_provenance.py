@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from tinvest_signal_engine.config import DetectorSettings
 from tinvest_signal_engine.detector_core import SignalDetector
@@ -9,7 +9,7 @@ from tinvest_signal_engine.models import NormalizedEvent, TriggerSignal
 
 
 def _event(event_id: str) -> NormalizedEvent:
-    timestamp = datetime(2026, 7, 1, 10, 0, tzinfo=timezone.utc)
+    timestamp = datetime(2026, 7, 1, 10, 0, tzinfo=UTC)
     return NormalizedEvent(
         event_id=event_id,
         event_type="trading_status",

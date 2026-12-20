@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone, UTC
 import json
 from pathlib import Path
 import tracemalloc
@@ -30,7 +30,6 @@ from tinvest_signal_engine.domain.hypothesis_formulas import (
 from tinvest_signal_engine.domain.trading_phases import TradingPhase
 
 
-UTC = timezone.utc
 START_DAY = date(2026, 1, 5)
 
 

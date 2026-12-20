@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -118,8 +118,8 @@ def test_seven_hardened_cards_render_cleanly_with_long_titles() -> None:
             pnl_pct=1.45,
             entry_price=295.0,
             exit_price=299.3,
-            opened_at=datetime(2026, 12, 18, 8, 0, tzinfo=timezone.utc),
-            closed_at=datetime(2026, 12, 18, 12, 0, tzinfo=timezone.utc),
+            opened_at=datetime(2026, 12, 18, 8, 0, tzinfo=UTC),
+            closed_at=datetime(2026, 12, 18, 12, 0, tzinfo=UTC),
         ),
     ]
     assert render_trade_journal_png(trades, days=365, updated_label="23:35 МСК").startswith(_PNG_MAGIC)

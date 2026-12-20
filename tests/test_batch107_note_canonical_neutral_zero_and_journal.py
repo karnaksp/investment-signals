@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from types import SimpleNamespace
 
 from tinvest_signal_engine.adapters.visual_cards import (
@@ -72,7 +72,7 @@ def test_neutral_zero_cards_render_cleanly() -> None:
     )
     assert render_ticker_snapshot_png(snap, updated_label="23:55 МСК").startswith(_PNG_MAGIC)
 
-    now = datetime.now(tz=timezone.utc).isoformat()
+    now = datetime.now(tz=UTC).isoformat()
     trades = [
         ClosedTrade("SBER", "long", 270.0, 270.0, 0.0, now, now),
     ]
@@ -96,7 +96,7 @@ def test_neutral_zero_cards_render_cleanly() -> None:
 
 
 def test_anti_tilt_russian_pluralization() -> None:
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     losses = [
         ClosedTrade("SBER", "long", 270.0, 265.0, -1.85, (now - timedelta(minutes=30)).isoformat(), (now - timedelta(minutes=i)).isoformat())
         for i in range(5, 0, -1)

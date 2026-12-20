@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 import html
 from typing import TypeVar
 
@@ -125,7 +125,7 @@ def resolve_front_month_instrument(
     today: date | None = None,
 ) -> str:
     """Resolve user ticker or alias to an active MOEX instrument_id (rollover-proof)."""
-    ref_day = today or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
+    ref_day = today or (datetime.now(tz=UTC) + timedelta(hours=3)).date()
     raw = str(ticker or "").strip().upper()
     if not raw:
         return ""
@@ -282,7 +282,7 @@ def filter_front_month_forts_prices(
     today: date | None = None,
 ) -> dict[str, _T]:
     """Keep all non-FORTS entries plus only the single nearest active front-month contract per root."""
-    ref_day = today or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
+    ref_day = today or (datetime.now(tz=UTC) + timedelta(hours=3)).date()
     result: dict[str, _T] = {}
     forts_by_root: dict[str, list[tuple[tuple[bool, tuple[int, int], str], str]]] = {}
 
@@ -368,7 +368,7 @@ def _format_days_left(days_left: int) -> str:
 
 def format_futures_expiration_html(today: date | None = None) -> str:
     """Format MOEX FORTS quarterly expiration countdown in Telegram HTML."""
-    ref_day = today or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
+    ref_day = today or (datetime.now(tz=UTC) + timedelta(hours=3)).date()
     items = upcoming_quarterly_expirations(ref_day, count=4)
     lines = ["📅 <b>Экспирация фьючерсов MOEX FORTS</b>"]
 

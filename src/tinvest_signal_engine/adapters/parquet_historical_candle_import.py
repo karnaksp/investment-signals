@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 import json
@@ -162,7 +162,7 @@ class ParquetHistoricalCandleImportSource:
             source_at = at + timedelta(minutes=1)
             source_event_id = (
                 f"backfill-v1:{instrument_id}:"
-                f"{at.astimezone(timezone.utc).isoformat(timespec='microseconds')}"
+                f"{at.astimezone(UTC).isoformat(timespec='microseconds')}"
             )
             has_gap = previous is not None and at - previous > timedelta(minutes=1)
             fingerprint = scientific_candle_fingerprint(
@@ -327,7 +327,7 @@ def _timestamp(value: object) -> datetime:
         raise ValueError("historical candle timestamp is not ISO-8601") from error
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("historical candle timestamp has no explicit timezone")
-    return parsed.astimezone(timezone.utc)
+    return parsed.astimezone(UTC)
 
 
 def _decimal(value: object) -> Decimal:
@@ -374,7 +374,7 @@ def _file_checksum(path: Path) -> str:
 def _aware_utc(value: datetime) -> datetime:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("historical import received_at must be timezone-aware")
-    return value.astimezone(timezone.utc)
+    return value.astimezone(UTC)
 
 
 def _duckdb() -> Any:

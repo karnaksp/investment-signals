@@ -1,7 +1,7 @@
 """Scheduled session boundaries, useful only during the event minute."""
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.domain.delivery_recovery import DeliveryFreshnessDecision
@@ -51,8 +51,8 @@ def session_boundary_freshness(*, event_at: datetime, evaluated_at: datetime) ->
     allowed = 0 <= age < 60 and not (event_at.second or event_at.microsecond)
     return DeliveryFreshnessDecision(
         allowed, "session_boundary_fresh" if allowed else "session_boundary_outside_minute",
-        age, 60, event_at.astimezone(timezone.utc).date().isoformat(),
-        evaluated_at.astimezone(timezone.utc).date().isoformat(),
+        age, 60, event_at.astimezone(UTC).date().isoformat(),
+        evaluated_at.astimezone(UTC).date().isoformat(),
     )
 
 

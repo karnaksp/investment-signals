@@ -1,6 +1,6 @@
 """Public MOEX end-of-day website data, not the delayed intraday FUTOI API."""
 
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, UTC
 import gzip
 from hashlib import sha256
 from html.parser import HTMLParser
@@ -134,7 +134,7 @@ def parse_moex_position_page(body: bytes, *, security_id: str, asset: str,
     # MOEX publishes the sum of BOTH sides. Normalize to single-count OI and
     # retain the published gross total and the reconstruction method explicitly.
     return AssetPositionSection(
-        "MOEX", asset, "daily", day, before, datetime.combine(day, time.min, timezone.utc), groups,
+        "MOEX", asset, "daily", day, before, datetime.combine(day, time.min, UTC), groups,
         source_url, sha256(body).hexdigest(), open_interest=counts["long_fiz"] + counts["long_jur"],
         previous_open_interest=previous["long_fiz"] + previous["long_jur"],
         comparison_method="exchange_reported_daily_change", reported_gross_open_positions=counts["total"],

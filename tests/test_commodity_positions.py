@@ -1,6 +1,6 @@
 from copy import deepcopy
 from dataclasses import replace
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 import csv
 from io import StringIO
 import json
@@ -24,7 +24,7 @@ from tinvest_signal_engine.domain.delivery_recovery import DeliveryFreshnessPoli
 from tinvest_signal_engine.domain.reliable_processing import DeliveryTarget, DeliveryTask
 
 
-NOW = datetime(2026, 10, 31, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 10, 31, 12, tzinfo=UTC)
 
 
 def _cftc_row(code="088691", *, previous=False):
@@ -78,7 +78,7 @@ def _comparison():
             PositionTotal(product, "broker_clients", 100 if old else 110, 40, 0 if old else 10, 0),
             PositionTotal(product, "direct_members", 20, 80 if old else 90, 0, 0 if old else 10),
         ))
-        return PositionSnapshot(day, datetime(day.year, day.month, day.day, 8, tzinfo=timezone.utc),
+        return PositionSnapshot(day, datetime(day.year, day.month, day.day, 8, tzinfo=UTC),
                                 totals, "https://www.shfe.com.cn/report", "a" * 64)
     return DailyPositionComparison(snapshot(date(2026, 10, 30), False), snapshot(date(2026, 10, 29), True))
 
@@ -217,7 +217,7 @@ def test_broken_source_is_unavailable_and_never_cached(tmp_path):
 
 
 def test_ice_year_boundary_reads_previous_annual_file(tmp_path):
-    january = datetime(2027, 1, 6, tzinfo=timezone.utc)
+    january = datetime(2027, 1, 6, tzinfo=UTC)
     current = _ice_body(("01/05/2027",)).decode().splitlines()[:2]
     prior = _ice_body(("12/29/2026", "12/22/2026"))
     calls = []

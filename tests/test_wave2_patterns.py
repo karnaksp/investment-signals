@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from pathlib import Path
 
 from tinvest_signal_engine.adapters.signal_turnover import normalize_signal_turnover
@@ -56,7 +56,7 @@ def _bar(
     volume: float = 120.0,
     signed_delta_qty: float = 0.0,
     trade_count: int = 30,
-    base: datetime = datetime(2026, 12, 4, 7, 0, tzinfo=timezone.utc),
+    base: datetime = datetime(2026, 12, 4, 7, 0, tzinfo=UTC),
 ) -> FiveMinuteBar:
     return FiveMinuteBar(
         bucket_start=base + timedelta(minutes=5 * idx),
@@ -128,7 +128,7 @@ class _StubWave2LlmAnalyzer:
 
 def test_wave2_pdh_pdl_sweep_short_and_long() -> None:
     # Previous day: Dec 3 (PDH = 3680, PDL = 3630)
-    prev_base = datetime(2026, 12, 3, 12, 0, tzinfo=timezone.utc)
+    prev_base = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
     bars = [
         _bar(0, 3640.0, 3655.0, 3630.0, 3650.0, base=prev_base),
         _bar(1, 3650.0, 3670.0, 3648.0, 3665.0, base=prev_base),
@@ -136,7 +136,7 @@ def test_wave2_pdh_pdl_sweep_short_and_long() -> None:
         _bar(3, 3672.0, 3675.0, 3658.0, 3662.0, base=prev_base),
     ]
     # Current day: Dec 4 morning approaching PDH=3680
-    cur_base = datetime(2026, 12, 4, 7, 0, tzinfo=timezone.utc)
+    cur_base = datetime(2026, 12, 4, 7, 0, tzinfo=UTC)
     for i in range(12):
         px = 3666.0 + (i % 3) * 1.5
         bars.append(_bar(i, px, px + 3.0, px - 2.0, px + 1.0, volume=110.0, base=cur_base))
@@ -190,7 +190,7 @@ def test_wave2_pdh_pdl_sweep_short_and_long() -> None:
 
 def test_wave2_us_open_judas_swing_respects_moscow_session_window() -> None:
     # 13:30 MSK == 10:30 UTC; 16:30 MSK == 13:30 UTC.
-    eu_base = datetime(2026, 12, 4, 10, 30, tzinfo=timezone.utc)
+    eu_base = datetime(2026, 12, 4, 10, 30, tzinfo=UTC)
     bars: list[FiveMinuteBar] = []
     # 36 five-minute bars from 13:30 to 16:25 MSK inside [3650 .. 3662]
     for i in range(36):
@@ -213,7 +213,7 @@ def test_wave2_us_open_judas_swing_respects_moscow_session_window() -> None:
     assert pat.sweep_extreme == 3669.0
 
     # Outside US open window (e.g. shifted by +3 hours to 19:35 MSK) -> must return None
-    late_base = datetime(2026, 12, 4, 13, 30, tzinfo=timezone.utc)
+    late_base = datetime(2026, 12, 4, 13, 30, tzinfo=UTC)
     late_bars = [
         _bar(i, b.open, b.high, b.low, b.close, volume=b.volume, signed_delta_qty=b.signed_delta_qty, base=late_base)
         for i, b in enumerate(bars)
@@ -338,7 +338,7 @@ def test_end_to_end_detector_cross_metal_and_pdh_persistence_and_delivery(
     )
     detector = SignalDetector(cfg)
 
-    base_ts = datetime(2026, 12, 4, 8, 0, tzinfo=timezone.utc)
+    base_ts = datetime(2026, 12, 4, 8, 0, tzinfo=UTC)
     for i in range(10):
         t = base_ts + timedelta(minutes=5 * i)
         for idx, (px, d, q) in enumerate([(3650.0, "BUY", 40.0), (3651.0, "SELL", 35.0), (3650.0, "BUY", 30.0)]):

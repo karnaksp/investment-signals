@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 import html
 import logging
 import os
@@ -93,7 +93,7 @@ def build_premarket_context(
     quotes: tuple[GlobalQuote, ...] | None = None,
 ) -> PreMarketBriefingContext:
     """Assemble pre-market briefing strictly from real quotes, calendar, and news."""
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     msk_now = now + timedelta(hours=3)
     date_str = trading_date or msk_now.strftime("%Y-%m-%d")
 

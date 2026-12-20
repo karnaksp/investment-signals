@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import re
 
 from tinvest_signal_engine.domain.atr_stops import (
@@ -260,7 +260,7 @@ def test_zero_token_html_formatters_are_balanced() -> None:
             TickerSnapshotData("SBER", "Сбербанк", "Финансы", 300.0, 1.2, 0.1, 305.0, 295.0, 298.0, True)
         ),
         "session": format_moex_session_html(
-            compute_moex_session_clock(datetime(2026, 12, 19, 12, 30, tzinfo=timezone.utc))
+            compute_moex_session_clock(datetime(2026, 12, 19, 12, 30, tzinfo=UTC))
         ),
         "stats_empty": format_signal_stats_html(()),
         "stats_full": format_signal_stats_html((SignalTypeStatRow("volume_spike", 5, 4, 80.0, 0.5, 1.8, "SBER"),)),
@@ -268,7 +268,7 @@ def test_zero_token_html_formatters_are_balanced() -> None:
         "check_full": format_pretrade_checklist_html(
             evaluate_pretrade_checklist(
                 ticker="SBER", side="long", last_price=300.0, pdh=305.0, pdl=295.0,
-                clock=compute_moex_session_clock(datetime(2026, 12, 16, 9, 0, tzinfo=timezone.utc)),
+                clock=compute_moex_session_clock(datetime(2026, 12, 16, 9, 0, tzinfo=UTC)),
                 risk_rub=10000.0, open_positions=(), sector="Финансы", anti_tilt_warning=None, recent_news=(),
             )
         ),

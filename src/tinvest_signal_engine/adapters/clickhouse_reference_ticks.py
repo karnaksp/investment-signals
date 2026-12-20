@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 from decimal import Decimal
 from collections.abc import Mapping
 from uuid import UUID
@@ -313,7 +313,7 @@ def _json_row(tick: ReferenceTick) -> Mapping[str, object]:
 
 def _clickhouse_datetime(value: datetime) -> str:
     """Serialize an aware instant in ClickHouse's unambiguous UTC text form."""
-    return value.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")
+    return value.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S.%f")
 
 
 class ClickHouseReferenceTickReader:

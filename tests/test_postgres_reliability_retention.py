@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Self
 
 from tinvest_signal_engine.adapters.postgres_reliability import (
@@ -41,7 +41,7 @@ class _Connection:
 def test_processed_event_purge_uses_bounded_physical_row_deletes() -> None:
     connection = _Connection()
     queue = PostgresObservationPublicationQueue(connection)  # type: ignore[arg-type]
-    before = datetime(2026, 8, 1, tzinfo=timezone.utc)
+    before = datetime(2026, 8, 1, tzinfo=UTC)
 
     assert queue.purge_processed_events(before=before, limit=5_000) == 37
 
@@ -61,7 +61,7 @@ def test_processed_event_purge_uses_bounded_physical_row_deletes() -> None:
 def test_published_observation_purge_uses_bounded_retention_index_order() -> None:
     connection = _Connection()
     queue = PostgresObservationPublicationQueue(connection)  # type: ignore[arg-type]
-    before = datetime(2026, 8, 1, tzinfo=timezone.utc)
+    before = datetime(2026, 8, 1, tzinfo=UTC)
 
     assert queue.purge_published(before=before, limit=50_000) == 37
 
@@ -78,15 +78,15 @@ def test_processed_event_purge_runs_only_outside_live_collection() -> None:
     schedule = MarketSchedule()
 
     assert not should_purge_processed_events(
-        now=datetime(2026, 8, 4, 18, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 8, 4, 18, 0, tzinfo=UTC),
         market_schedule=schedule,
     )
     assert should_purge_processed_events(
-        now=datetime(2026, 8, 4, 21, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 8, 4, 21, 0, tzinfo=UTC),
         market_schedule=schedule,
     )
     assert should_purge_processed_events(
         # Saturday noon in Moscow: no live collection to protect.
-        now=datetime(2026, 8, 8, 9, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 8, 8, 9, 0, tzinfo=UTC),
         market_schedule=schedule,
     )

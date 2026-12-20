@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from types import SimpleNamespace
 
 from tinvest_signal_engine.instruments import InstrumentMetadata
@@ -23,7 +23,7 @@ def test_recovered_candle_is_deterministic_and_marked_as_backfill() -> None:
         name="Сбер Банк",
     )
     candle = {
-        "time": datetime(2026, 7, 29, 4, 15, tzinfo=timezone.utc),
+        "time": datetime(2026, 7, 29, 4, 15, tzinfo=UTC),
         "open": {"units": 276, "nano": 0},
         "high": {"units": 277, "nano": 0},
         "low": {"units": 275, "nano": 0},
@@ -41,7 +41,7 @@ def test_recovered_candle_is_deterministic_and_marked_as_backfill() -> None:
 
 
 def test_periodic_candle_recovery_uses_small_overlap_window(monkeypatch) -> None:
-    now = datetime(2026, 7, 30, 12, 34, tzinfo=timezone.utc)
+    now = datetime(2026, 7, 30, 12, 34, tzinfo=UTC)
     requested: list[tuple[datetime, datetime]] = []
 
     class MarketData:

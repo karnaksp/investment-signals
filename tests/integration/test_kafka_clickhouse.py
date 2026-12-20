@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -38,7 +38,7 @@ def test_produced_trade_event_lands_in_clickhouse() -> None:
     ch_base = os.getenv("CLICKHOUSE_HTTP_URL", "http://localhost:38123")
 
     event_id = f"itest-{uuid.uuid4()}"
-    now = datetime.now(tz=timezone.utc).isoformat()
+    now = datetime.now(tz=UTC).isoformat()
     payload = {
         "quantity": 10.0,
         "price": {"units": 100, "nano": 0},

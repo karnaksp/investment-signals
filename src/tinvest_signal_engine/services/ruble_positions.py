@@ -1,7 +1,7 @@
 """Composition root for three daily ruble-pair image reports."""
 
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import json
 import logging
 import os
@@ -52,7 +52,7 @@ def run_once(settings: RuntimeSettings | None = None, *, dry_run: bool = False,
                 "telegram", f"{settings.telegram_chat_id}:{settings.telegram_message_thread_id or ''}",
             ))
         receipt = CollectRublePositions(source=source, publisher=publisher).execute(
-            as_of=as_of or datetime.now(timezone.utc),
+            as_of=as_of or datetime.now(UTC),
         )
         if dry_run and receipt.status == "queued":
             receipt = RublePositionReceipt("preview", receipt.pairs, receipt.unavailable_pairs)

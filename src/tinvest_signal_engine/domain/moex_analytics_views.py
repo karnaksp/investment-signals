@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 import html
 from collections.abc import Mapping
 
@@ -79,7 +79,7 @@ def _find_prefix(
     *,
     today: date | None = None,
 ) -> tuple[str, Mapping[str, float]] | None:
-    ref_day = today or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
+    ref_day = today or (datetime.now(tz=UTC) + timedelta(hours=3)).date()
     p = prefix.upper()
     matches: list[tuple[tuple[int, int], str, Mapping[str, float]]] = []
     for k, rec in prices.items():
@@ -108,7 +108,7 @@ def compute_basis_rows(
     today: date | None = None,
 ) -> list[BasisRow]:
     """Compute live basis between MOEX perpetual/futures and underlying spot/front contracts."""
-    ref_day = today or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
+    ref_day = today or (datetime.now(tz=UTC) + timedelta(hours=3)).date()
     rows: list[BasisRow] = []
 
     # Exact perp vs spot or perp vs front quarterly
@@ -231,7 +231,7 @@ def _sorted_futures_contracts(
     today: date | None = None,
 ) -> list[tuple[str, float]]:
     """Return active SPBFUT contracts for a 2-letter root sorted by expiry."""
-    ref_day = today or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
+    ref_day = today or (datetime.now(tz=UTC) + timedelta(hours=3)).date()
     rp = root.upper()
     found: list[tuple[tuple[int, int], str, float]] = []
     for key, rec in prices.items():

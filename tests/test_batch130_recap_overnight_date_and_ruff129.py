@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import shutil
 import subprocess
 
@@ -31,13 +31,13 @@ _RUFF_129_RULES = (
     ("now_utc", "date_label", "expected_header"),
     [
         # Sunday 01:35 MSK (before 10:00 open) -> Saturday 19.12.2026
-        (datetime(2026, 12, 19, 22, 35, tzinfo=timezone.utc), "", "Итоги выходной сессии · 19.12.2026"),
+        (datetime(2026, 12, 19, 22, 35, tzinfo=UTC), "", "Итоги выходной сессии · 19.12.2026"),
         # Sunday 19:00 MSK -> Sunday 20.12.2026
-        (datetime(2026, 12, 20, 16, 0, tzinfo=timezone.utc), "", "Итоги выходной сессии · 20.12.2026"),
+        (datetime(2026, 12, 20, 16, 0, tzinfo=UTC), "", "Итоги выходной сессии · 20.12.2026"),
         # Monday 07:00 MSK (pre-open) -> Sunday 20.12.2026
-        (datetime(2026, 12, 21, 4, 0, tzinfo=timezone.utc), "", "Итоги выходной сессии · 20.12.2026"),
+        (datetime(2026, 12, 21, 4, 0, tzinfo=UTC), "", "Итоги выходной сессии · 20.12.2026"),
         # Explicit Friday override always wins
-        (datetime(2026, 12, 21, 4, 0, tzinfo=timezone.utc), "18.12.2026", "Итоги основной сессии · 18.12.2026"),
+        (datetime(2026, 12, 21, 4, 0, tzinfo=UTC), "18.12.2026", "Итоги основной сессии · 18.12.2026"),
     ],
 )
 def test_evening_recap_overnight_date_truthfulness(

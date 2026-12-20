@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 import html
 from collections.abc import Mapping
 import uuid
@@ -107,9 +107,9 @@ def apply_note_command(
         return notes, f"Такая заметка уже есть: <code>{html.escape(existing.note_id)}</code>."
     if len(notes) >= MAX_NOTES:
         return notes, f"Достигнут лимит ({MAX_NOTES} заметок). Удалите старые через <code>/note del ID</code>."
-    dt = now or datetime.now(tz=timezone.utc)
+    dt = now or datetime.now(tz=UTC)
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     ts_msk = (dt + timedelta(hours=3)).strftime("%d.%m %H:%M")
     nid = uuid.uuid4().hex[:5]
     note = TraderNote(note_id=nid, text=raw[:MAX_NOTE_LEN], created_at_msk=ts_msk)

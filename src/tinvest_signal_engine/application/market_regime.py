@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Protocol
 from collections.abc import Callable
 
@@ -60,7 +60,7 @@ class MarketRegimeUseCase:
         self._calendar = calendar_provider
         self._stats = intraday_stats
         self._store = store
-        self._clock = clock or (lambda: datetime.now(tz=timezone.utc))
+        self._clock = clock or (lambda: datetime.now(tz=UTC))
 
     def refresh(self) -> MarketRegimeSnapshot:
         now = self._clock()

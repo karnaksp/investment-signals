@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 from itertools import chain
 
 import pytest
@@ -31,7 +31,6 @@ from tinvest_signal_engine.domain.hypothesis_evidence import (
 )
 
 
-UTC = timezone.utc
 START = date(2026, 1, 5)
 
 

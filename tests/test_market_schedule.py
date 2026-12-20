@@ -1,11 +1,10 @@
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 import pytest
 
 from tinvest_signal_engine.domain.market_schedule import MarketSchedule
 
 
-UTC = timezone.utc
 
 
 def _utc(hour: int, minute: int = 0) -> datetime:

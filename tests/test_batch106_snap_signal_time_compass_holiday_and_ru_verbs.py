@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -33,7 +33,7 @@ def test_compass_closed_basis_suffix_ru_holiday_and_weekend() -> None:
 
 def test_render_market_compass_holiday_flat_and_snap_signal_timestamps() -> None:
     snap = MarketRegimeSnapshot(
-        captured_at=datetime(2027, 1, 1, 11, 0, tzinfo=timezone.utc),
+        captured_at=datetime(2027, 1, 1, 11, 0, tzinfo=UTC),
         session_phase=MoexSessionPhase.CLOSED,
         equity_regime=next(iter(EquityRegime)),
         fx_contour_regime=next(iter(FxContourRegime)),

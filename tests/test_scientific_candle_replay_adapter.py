@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 import json
 from pathlib import Path
 
@@ -27,7 +27,6 @@ from tinvest_signal_engine.services.hypothesis_replay_api import (
 )
 
 
-UTC = timezone.utc
 HOLDOUT_DAY = date(2026, 1, 9)
 
 

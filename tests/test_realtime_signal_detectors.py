@@ -1,5 +1,5 @@
 from collections import deque
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 from tinvest_signal_engine.config import DetectorSettings
 from tinvest_signal_engine.detector_core import (
@@ -43,7 +43,7 @@ def test_detector_emits_confirmed_impulse() -> None:
         confirmed_impulse_min_abs_delta_qty=5.0,
     )
     detector = SignalDetector(cfg)
-    now = datetime(2026, 10, 12, 9, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 10, 12, 9, 0, tzinfo=UTC)
     state = detector._states["SiZ6_SPBFUT"]
     state.price_points.append(PricePoint(now - timedelta(seconds=60), 100.0))
     state.signed_trade_points.append(SignedTradePoint(now, 20.0))
@@ -71,7 +71,7 @@ def test_detector_emits_liquidity_vacuum() -> None:
         liquidity_vacuum_min_reference_qty=10.0,
     )
     detector = SignalDetector(cfg)
-    now = datetime(2026, 10, 12, 9, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 10, 12, 9, 0, tzinfo=UTC)
     state = detector._states["SiZ6_SPBFUT"]
     state.spread_history.extend((0.9, 1.0, 1.1))
     state.orderbook_depth_snapshots = deque(
@@ -109,7 +109,7 @@ def test_detector_emits_futures_positioning_from_oi_delta() -> None:
         open_interest_min_price_move_bps=5.0,
     )
     detector = SignalDetector(cfg)
-    now = datetime(2026, 10, 12, 9, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 10, 12, 9, 0, tzinfo=UTC)
     state = detector._states["SiZ6_SPBFUT"]
     state.price_points.extend(
         (

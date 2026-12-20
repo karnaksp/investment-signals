@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 import html
 from collections.abc import Mapping
 
@@ -64,7 +64,7 @@ def scan_moex_volatility(
     today: date | None = None,
 ) -> VolatilityScanSnapshot:
     """Scan live Redis prices & PDH/PDL levels for breakouts, wide ranges, and tight coils."""
-    ref_day = today or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
+    ref_day = today or (datetime.now(tz=UTC) + timedelta(hours=3)).date()
     moex_prices = filter_front_month_forts_prices(moex_prices or {}, today=ref_day)
     moex_levels = filter_front_month_forts_prices(moex_levels or {}, today=ref_day)
     seen: set[str] = set()

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -76,7 +76,7 @@ def test_find_moex_entry_delegates_to_lookup_moex_record() -> None:
 
 
 def test_settle_prediction_rounds_escapes_html_zero_safe_and_drops_stale_zombies() -> None:
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     rd_active_ok = SimpleNamespace(
         ticker="SBER",
         start_price=300.0,

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from tinvest_signal_engine.models import TriggerSignal
 from tinvest_signal_engine.signal_enrichment import enrich_signal_for_delivery
@@ -24,7 +24,7 @@ from tinvest_signal_engine.terminal_links import (
 def _signal(**kwargs) -> TriggerSignal:
     defaults = {
         "signal_id": "00000000-0000-4000-8000-000000000001",
-        "detected_at": datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
+        "detected_at": datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC),
         "instrument_id": "inst-1",
         "ticker": "SBER",
         "class_code": "TQBR",

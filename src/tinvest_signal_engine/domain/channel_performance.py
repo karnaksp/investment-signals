@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone, UTC
 from statistics import median
 from typing import Any
 from collections.abc import Sequence
@@ -355,7 +355,7 @@ def aggregate_observations_by_hour(
     for obs in observations:
         dt = obs.detected_at
         if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
+            dt = dt.replace(tzinfo=UTC)
         hr = dt.astimezone(_MSK_TZ).hour
         buckets.setdefault(hr, []).append(obs.best_return_pct)
     out: list[tuple[int, int, float, float]] = []
@@ -375,7 +375,7 @@ def aggregate_observations_by_weekday(
     for obs in observations:
         dt = obs.detected_at
         if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
+            dt = dt.replace(tzinfo=UTC)
         dow = dt.astimezone(_MSK_TZ).isoweekday()
         buckets.setdefault(dow, []).append(obs.best_return_pct)
     out: list[tuple[int, int, float, float]] = []

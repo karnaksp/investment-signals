@@ -13,7 +13,7 @@ from __future__ import annotations
 import argparse
 import os
 import time
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from uuid import uuid4
 
 from kafka import KafkaProducer
@@ -23,7 +23,7 @@ from tinvest_signal_engine.serialization import kafka_json_serializer
 
 
 def _event(instrument_id: str, ticker: str, class_code: str, alias: str, status: str) -> dict:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     ev = NormalizedEvent(
         event_id=str(uuid4()),
         event_type="trading_status",

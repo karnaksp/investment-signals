@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from collections.abc import Sequence
 
 import httpx
@@ -58,7 +58,7 @@ class YahooGlobalQuotesAdapter(GlobalQuoteProviderPort):
             self._client.close()
 
     def fetch_quotes(self) -> tuple[GlobalQuote, ...]:
-        now = datetime.now(tz=timezone.utc)
+        now = datetime.now(tz=UTC)
         now_mono = time.monotonic()
         results: list[GlobalQuote] = []
         for symbol, label_ru, currency in self._symbols:

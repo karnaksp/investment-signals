@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 import json
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -48,7 +48,7 @@ def test_fetch_stats_walks_past_holiday_weekend() -> None:
         return []
 
     with patch.object(adapter, "_query_json", side_effect=_fake_query):
-        stats = adapter.fetch_stats(at=datetime(2027, 1, 2, 12, 0, tzinfo=timezone.utc))
+        stats = adapter.fetch_stats(at=datetime(2027, 1, 2, 12, 0, tzinfo=UTC))
 
     assert seen_sql and "2026-12-31" in seen_sql[0]
     assert stats["imoex_change_pct"] == pytest.approx(1.0)
@@ -65,11 +65,11 @@ def test_fetch_intraday_series_expands_lookback_on_holiday_and_post_holiday_preo
 
     with patch.object(adapter, "_query_json", side_effect=_capture):
         # Holiday Friday 2027-01-01 12:00 UTC (15:00 MSK) -> 144h lookback (2026-12-26)
-        adapter.fetch_intraday_series("SBER", hours=8, at=datetime(2027, 1, 1, 12, 0, tzinfo=timezone.utc))
+        adapter.fetch_intraday_series("SBER", hours=8, at=datetime(2027, 1, 1, 12, 0, tzinfo=UTC))
         # Monday 2026-12-21 05:00 UTC (08:00 MSK, prev day Sunday) -> 144h lookback
-        adapter.fetch_intraday_series("SBER", hours=8, at=datetime(2026, 12, 21, 5, 0, tzinfo=timezone.utc))
+        adapter.fetch_intraday_series("SBER", hours=8, at=datetime(2026, 12, 21, 5, 0, tzinfo=UTC))
         # Regular Tuesday 2026-12-22 10:00 UTC (13:00 MSK) -> 8h lookback
-        adapter.fetch_intraday_series("SBER", hours=8, at=datetime(2026, 12, 22, 10, 0, tzinfo=timezone.utc))
+        adapter.fetch_intraday_series("SBER", hours=8, at=datetime(2026, 12, 22, 10, 0, tzinfo=UTC))
 
     assert "2026-12-26" in queries[0]
     assert "2026-12-15" in queries[1]
@@ -133,7 +133,7 @@ def test_trader_notes_duplicate_guard_and_zero_safe_pct() -> None:
 
 
 def test_trade_journal_zero_safe_pct() -> None:
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     trade = ClosedTrade(
         ticker="SBER",
         side="long",

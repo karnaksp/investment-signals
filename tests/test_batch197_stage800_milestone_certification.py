@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import ast
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import inspect
 from io import BytesIO
 from pathlib import Path
@@ -97,7 +97,7 @@ def test_stage800_wave3_and_wave4_visual_and_font_cache_upgrades_locked() -> Non
 
 def test_stage800_newshub_diversity_ceo_guards_and_reclassify_locked() -> None:
     """Lock NewsHub diversity, 4-CEO macro guards, official bonus reclassify & store API."""
-    now = datetime(2026, 12, 20, 2, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 20, 2, 0, tzinfo=UTC)
     clusters = [
         NewsCluster("c1", "Набиуллина рассказала о ставке ЦБ", "", now, NewsEventCategory.CBR_RATE_FX, "POSITIVE", 94, (), ("Kommersant",)),
         NewsCluster("c2", "Набиуллина назвала условие снижения ключевой ставки", "", now, NewsEventCategory.CBR_RATE_FX, "POSITIVE", 94, (), ("VedomostiEco",)),

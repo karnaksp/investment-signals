@@ -26,7 +26,7 @@ import time
 import zipfile
 from collections import Counter, defaultdict, deque
 from dataclasses import asdict, dataclass
-from datetime import date, datetime, time as datetime_time, timedelta, timezone
+from datetime import date, datetime, time as datetime_time, timedelta, UTC
 from pathlib import Path
 from collections.abc import Iterable, Sequence
 from zoneinfo import ZoneInfo
@@ -50,7 +50,6 @@ RUSSIAN_TRUSTED_CA_SHA256 = (
     "e1a1602f9b4bbed3628e535b3dfb90da49a0fdf144858ebe7fed7ef0e8b29b3c"
 )
 MOSCOW = ZoneInfo("Europe/Moscow")
-UTC = timezone.utc
 REGULAR_SESSION_START = datetime_time(10, 5)
 REGULAR_SESSION_END = datetime_time(18, 39)
 SECRET_VALUE_PATTERN = re.compile(

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 from tinvest_signal_engine.domain.llm_budget import LlmBudgetSnapshot
 from tinvest_signal_engine.domain.market_regime import (
@@ -35,7 +35,7 @@ def test_signal_clustering_groups_correlated_russian_instruments() -> None:
     assert resolve_correlation_group("SRZ6") == "sber"
 
     tracker = SignalClusterTracker(window_seconds=60.0)
-    t0 = datetime(2026, 12, 18, 10, 0, tzinfo=timezone.utc)
+    t0 = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
     assert tracker.observe(ticker="GDZ6", direction="long", at=t0) is None
     ann = tracker.observe(ticker="PLZL", direction="long", at=t0 + timedelta(seconds=20))
     assert ann is not None
@@ -51,7 +51,7 @@ def test_zero_token_command_parsing_and_formatting() -> None:
     assert parse_zero_token_command("Что со Сбером?") is None
 
     regime = MarketRegimeSnapshot(
-        captured_at=datetime(2026, 12, 18, 10, 0, tzinfo=timezone.utc),
+        captured_at=datetime(2026, 12, 18, 10, 0, tzinfo=UTC),
         session_phase=MoexSessionPhase.MAIN_ACTIVE,
         equity_regime=EquityRegime.TREND_UP,
         fx_contour_regime=FxContourRegime.RUB_WEAKENING,

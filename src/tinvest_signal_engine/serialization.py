@@ -4,24 +4,24 @@ from __future__ import annotations
 
 import enum
 from dataclasses import fields, is_dataclass
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 
 import orjson
 
 
 def utc_now() -> datetime:
-    return datetime.now(tz=timezone.utc)
+    return datetime.now(tz=UTC)
 
 
 def parse_timestamp(value: str | datetime) -> datetime:
     if isinstance(value, datetime):
-        return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+        return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
     text = value.strip()
     if text.endswith("Z"):
         text = text[:-1] + "+00:00"
     parsed = datetime.fromisoformat(text)
-    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=timezone.utc)
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
 
 
 def to_plain_data(value: Any) -> Any:
@@ -30,7 +30,7 @@ def to_plain_data(value: Any) -> Any:
     if isinstance(value, enum.Enum):
         return value.name
     if isinstance(value, datetime):
-        normalized = value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+        normalized = value if value.tzinfo is not None else value.replace(tzinfo=UTC)
         return normalized.isoformat()
     if isinstance(value, (str, int, float, bool)):
         return value
@@ -67,7 +67,7 @@ def quotation_to_float(value: Any) -> float | None:
 
 def _orjson_default(value: Any) -> Any:
     if isinstance(value, datetime):
-        normalized = value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+        normalized = value if value.tzinfo is not None else value.replace(tzinfo=UTC)
         return normalized.isoformat()
     if isinstance(value, enum.Enum):
         return value.name

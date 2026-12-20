@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 import html
 from collections.abc import Sequence
 
@@ -401,8 +401,8 @@ def format_news_command_html(clusters: Sequence[object], *, ticker_filter: str =
         meta_bits = [f"вес {impact}"]
         pub_dt = getattr(c, "published_at", None)
         if isinstance(pub_dt, datetime):
-            dt_u = pub_dt if pub_dt.tzinfo is not None else pub_dt.replace(tzinfo=timezone.utc)
-            meta_bits.append(f"{(dt_u.astimezone(timezone.utc) + timedelta(hours=3)).strftime('%H:%M')} МСК")
+            dt_u = pub_dt if pub_dt.tzinfo is not None else pub_dt.replace(tzinfo=UTC)
+            meta_bits.append(f"{(dt_u.astimezone(UTC) + timedelta(hours=3)).strftime('%H:%M')} МСК")
         if tickers:
             meta_bits.append(tickers)
         if sources:

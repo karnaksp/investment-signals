@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 import html
 import re
 from collections.abc import Sequence
@@ -103,7 +103,7 @@ def parse_forts_contract(key: str, *, ref_date: date | None = None) -> tuple[str
     if not is_spbfut and root not in ROOT_NAMES_RU:
         return None
     month = MONTH_CODE_TO_NUM[month_code]
-    today = ref_date or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
+    today = ref_date or (datetime.now(tz=UTC) + timedelta(hours=3)).date()
     year = 2020 + int(digit_str)
     while year < today.year - 1:
         year += 10
@@ -199,7 +199,7 @@ def build_futures_curves(
     updated_label: str = "",
 ) -> list[FuturesCurveData]:
     """Build term-structure curves for all MOEX FORTS roots with >= 2 live maturities."""
-    ref_day = today or (datetime.now(tz=timezone.utc) + timedelta(hours=3)).date()
+    ref_day = today or (datetime.now(tz=UTC) + timedelta(hours=3)).date()
     grouped: dict[str, dict[str, tuple[date, float]]] = {}
     for key, payload in (moex_prices or {}).items():
         if not isinstance(payload, dict):

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, UTC
 import importlib.util
 from pathlib import Path
 
@@ -87,7 +87,7 @@ def _examples(*, reverse_holdout: bool = False) -> tuple[SelectiveExample, ...]:
         for index, (score, raw_result) in enumerate(((0.9, 10.0), (0.1, -10.0))):
             result = -raw_result if reverse_holdout and day_index >= 40 else raw_result
             observed_at = datetime.combine(
-                trading_day, time(10, index), tzinfo=timezone.utc
+                trading_day, time(10, index), tzinfo=UTC
             )
             examples.append(
                 SelectiveExample(

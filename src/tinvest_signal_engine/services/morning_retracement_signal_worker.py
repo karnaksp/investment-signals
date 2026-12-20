@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from hashlib import sha256
 import json
 import logging
@@ -153,7 +153,7 @@ def main() -> None:
                 "morning-retracement.json",
             )
         ),
-        clock=lambda: datetime.now(tz=timezone.utc),
+        clock=lambda: datetime.now(tz=UTC),
         stale_after_seconds=max(60, round(poll_seconds * 3)),
     )
     logger.info("Starting live morning-retracement recommendation worker")
@@ -162,7 +162,7 @@ def main() -> None:
     try:
         while True:
             cycle_started = time.monotonic()
-            now = datetime.now(tz=timezone.utc)
+            now = datetime.now(tz=UTC)
             if not _morning_session_started(now):
                 health.heartbeat()
                 time.sleep(min(poll_seconds, _seconds_until_next_morning_session(now)))
@@ -429,7 +429,7 @@ def _prepared_signal(
     source_event_id = "sha256:" + sha256(identity.encode("utf-8")).hexdigest()
     signal = SignalRecord(
         signal_id=signal_id,
-        detected_at=datetime.now(tz=timezone.utc),
+        detected_at=datetime.now(tz=UTC),
         instrument_id=series.instrument_id,
         ticker=series.ticker,
         class_code=series.class_code,

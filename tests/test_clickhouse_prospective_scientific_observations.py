@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 import json
 from urllib.parse import parse_qs, urlparse
 
@@ -28,7 +28,6 @@ from tinvest_signal_engine.domain.scientific_candle_models import (
 )
 
 
-UTC = timezone.utc
 OBSERVED_AT = datetime(2026, 7, 20, 9, 15, tzinfo=UTC)
 POLICY = ScientificCandlePolicy()
 SHA_A = "sha256:" + "a" * 64

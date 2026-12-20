@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import json
 import logging
 from typing import Any, Protocol
@@ -42,7 +42,7 @@ class RedisLlmBudgetStore(LlmBudgetStorePort):
     ) -> None:
         self._client = client
         self._policy = LlmBudgetPolicy() if policy is None else policy
-        self._clock = clock or (lambda: datetime.now(tz=timezone.utc))
+        self._clock = clock or (lambda: datetime.now(tz=UTC))
 
     def _hash_key(self) -> str:
         return f"llm:budget:{budget_day_key(self._clock())}"
@@ -125,7 +125,7 @@ class InMemoryLlmBudgetStore(LlmBudgetStorePort):
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._policy = LlmBudgetPolicy() if policy is None else policy
-        self._clock = clock or (lambda: datetime.now(tz=timezone.utc))
+        self._clock = clock or (lambda: datetime.now(tz=UTC))
         self._usage: dict[str, dict[str, int]] = {}
         self._cache: dict[str, dict[str, Any]] = {}
 

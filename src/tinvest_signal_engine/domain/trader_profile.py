@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import html
 from collections.abc import Mapping
 
@@ -272,7 +272,7 @@ def apply_pos_command(
         if entry <= 0:
             return profile, "Цена входа должна быть положительной."
         note = " ".join(tokens[3:])[:80]
-        ts = (now or datetime.now(tz=timezone.utc)).isoformat()
+        ts = (now or datetime.now(tz=UTC)).isoformat()
         others = [
             p for p in profile.positions
             if not (p.ticker == ticker or tickers_refer_to_same_instrument(p.ticker, ticker))

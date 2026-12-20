@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from decimal import Decimal
 import json
 
@@ -12,7 +12,7 @@ from tinvest_signal_engine.application.scientific_candles import (
 )
 
 
-NOW = datetime(2026, 7, 17, 7, 1, tzinfo=timezone.utc)
+NOW = datetime(2026, 7, 17, 7, 1, tzinfo=UTC)
 
 
 def _event(event_type: str = "candle") -> NormalizedCandleEvent:

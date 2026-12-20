@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from io import BytesIO
 from pathlib import Path
 
@@ -17,7 +17,7 @@ from tinvest_signal_engine.domain.trader_profile import ManualPosition, TraderPr
 
 
 def test_portfolio_radar_html_parity_and_ru_label() -> None:
-    now = datetime(2026, 12, 20, 9, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 20, 9, 0, tzinfo=UTC)
     profile = TraderProfile(
         risk_rub=10_000.0,
         watchlist=("SBER",),
@@ -54,7 +54,7 @@ def test_check_gate_detail_autofit_smlt_headline() -> None:
     assert "_fit_font(d, g_detail, 824, bold=False, start_size=16, min_size=13)" in src
 
     headline = "ЦБ считает важным учесть интересы владельцев облигаций при добанкротной санации «Самолета»"
-    clock = compute_moex_session_clock(datetime(2026, 12, 21, 9, 0, tzinfo=timezone.utc))
+    clock = compute_moex_session_clock(datetime(2026, 12, 21, 9, 0, tzinfo=UTC))
     res = evaluate_pretrade_checklist(
         ticker="SMLT",
         side="long",

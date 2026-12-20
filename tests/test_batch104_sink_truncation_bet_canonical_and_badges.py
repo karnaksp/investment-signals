@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 import json
 import re
 from types import SimpleNamespace
@@ -71,7 +71,7 @@ def test_telegram_alert_sink_send_signal_truncates_html_without_fallback() -> No
     huge_html = "<b>Сигнал</b>\n<code>" + ("A" * 4500) + "</code>"
     sig = TriggerSignal(
         signal_id="sig-1",
-        detected_at=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc),
+        detected_at=datetime(2026, 12, 19, 12, 0, tzinfo=UTC),
         instrument_id="SBER_TQBR",
         ticker="SBER",
         class_code="TQBR",
@@ -96,7 +96,7 @@ def test_telegram_alert_sink_send_signal_truncates_html_without_fallback() -> No
 
 
 def test_settle_prediction_rounds_canonical_front_month_and_truncates() -> None:
-    expired_at = (datetime.now(tz=timezone.utc) - timedelta(minutes=5)).isoformat()
+    expired_at = (datetime.now(tz=UTC) - timedelta(minutes=5)).isoformat()
     votes = {f"u{i}": (f"TraderLongHandle_{i:04d}_MOEX", "up") for i in range(220)}
     rd = PredictionRound(
         round_id="r1",
@@ -104,7 +104,7 @@ def test_settle_prediction_rounds_canonical_front_month_and_truncates() -> None:
         start_price=64.0,
         chat_id="999",
         thread_id=7,
-        created_at=(datetime.now(tz=timezone.utc) - timedelta(minutes=35)).isoformat(),
+        created_at=(datetime.now(tz=UTC) - timedelta(minutes=35)).isoformat(),
         expires_at=expired_at,
         votes=votes,
     )

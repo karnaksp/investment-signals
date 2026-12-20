@@ -7,7 +7,7 @@ import argparse
 import csv
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
 from collections.abc import Mapping, Sequence
@@ -95,7 +95,7 @@ def evaluate_candidate_policy(
     run_dir: Path | None = None,
     generated_at: str | None = None,
 ) -> dict[str, Any]:
-    generated_at = generated_at or datetime.now(timezone.utc).isoformat()
+    generated_at = generated_at or datetime.now(UTC).isoformat()
     policy = _read_json(policy_path)
     frontier_rows = _read_frontier(frontier_path)
     frontier = _frontier_by_candidate_id(frontier_rows)

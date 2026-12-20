@@ -6,7 +6,7 @@ import os
 import json
 import uuid
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from hashlib import sha256
 from pathlib import Path
 
@@ -196,7 +196,7 @@ def test_replay_keeps_one_inbox_signal_and_outbox_row() -> None:
             assert cursor.fetchone()[0] == 0
 
         queue = PostgresDeliveryQueue(connection)
-        claim_at = datetime.now(tz=timezone.utc)
+        claim_at = datetime.now(tz=UTC)
         task = queue.claim(
             available_at=claim_at,
             lease_until=claim_at + timedelta(seconds=60),
@@ -406,7 +406,7 @@ def test_replay_keeps_one_inbox_signal_and_outbox_row() -> None:
             assert cursor.fetchone()[0] == 0
 
         observation_queue = PostgresObservationPublicationQueue(connection)
-        publication_time = datetime.now(tz=timezone.utc)
+        publication_time = datetime.now(tz=UTC)
         published_ids: set[str] = set()
         for _ in range(2):
             task = observation_queue.claim(
@@ -432,7 +432,7 @@ def test_replay_keeps_one_inbox_signal_and_outbox_row() -> None:
                 checkpoint=_checkpoint(retry_event),
             ),
         )
-        retry_time = datetime.now(tz=timezone.utc)
+        retry_time = datetime.now(tz=UTC)
         retry_task = observation_queue.claim(
             available_at=retry_time,
             lease_until=retry_time + timedelta(seconds=30),
@@ -464,7 +464,7 @@ def test_replay_keeps_one_inbox_signal_and_outbox_row() -> None:
                 checkpoint=_checkpoint(reclaim_event),
             ),
         )
-        reclaim_time = datetime.now(tz=timezone.utc)
+        reclaim_time = datetime.now(tz=UTC)
         leased = observation_queue.claim(
             available_at=reclaim_time,
             lease_until=reclaim_time + timedelta(seconds=1),
@@ -486,7 +486,7 @@ def test_replay_keeps_one_inbox_signal_and_outbox_row() -> None:
         old_payload = json.dumps(detector_observation_to_dict(_observation(event)))
         old_published_id = str(uuid.uuid4())
         old_dead_letter_id = str(uuid.uuid4())
-        old_time = datetime.now(tz=timezone.utc) - timedelta(days=8)
+        old_time = datetime.now(tz=UTC) - timedelta(days=8)
         with connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -521,7 +521,7 @@ def test_replay_keeps_one_inbox_signal_and_outbox_row() -> None:
             )
         assert (
             observation_queue.purge_published(
-                before=datetime.now(tz=timezone.utc) - timedelta(days=7),
+                before=datetime.now(tz=UTC) - timedelta(days=7),
                 limit=100,
             )
             == 1
@@ -567,7 +567,7 @@ def _checkpoint(event: BrokerEvent) -> DetectorStateCheckpoint:
 
 
 def _signal(event: BrokerEvent) -> SignalRecord:
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     return SignalRecord(
         signal_id=str(uuid.uuid5(uuid.NAMESPACE_URL, event.event_id)),
         detected_at=now,
@@ -596,7 +596,7 @@ def _signal(event: BrokerEvent) -> SignalRecord:
 
 
 def _observation(event: BrokerEvent) -> DetectorObservation:
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     return DetectorObservation(
         observation_id=str(uuid.uuid5(uuid.NAMESPACE_OID, event.event_id)),
         source_event_id=event.event_id,

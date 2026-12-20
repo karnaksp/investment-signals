@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import ast
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import pathlib
 import re
 
@@ -109,7 +109,7 @@ def test_domain_modules_zero_safe_outputs() -> None:
 
 def test_market_compass_png_russian_event_dates() -> None:
     regime = MarketRegimeSnapshot(
-        captured_at=datetime(2026, 12, 19, 19, 0, tzinfo=timezone.utc),
+        captured_at=datetime(2026, 12, 19, 19, 0, tzinfo=UTC),
         session_phase=MoexSessionPhase.CLOSED,
         equity_regime=EquityRegime.THIN_SESSION,
         fx_contour_regime=FxContourRegime.FX_NEUTRAL,

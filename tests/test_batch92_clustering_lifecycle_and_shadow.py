@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 from tinvest_signal_engine.adapters.visual_cards import render_shadow_lab_png
 from tinvest_signal_engine.domain.market_regime import (
@@ -55,7 +55,7 @@ def test_signal_clustering_no_false_collisions_and_expanded_coverage() -> None:
 
     # Normalizes board suffix so BMF7_SPBFUT and BMF7 don't self-follow
     tracker = SignalClusterTracker(window_seconds=60.0)
-    t0 = datetime(2026, 12, 19, 10, 0, tzinfo=timezone.utc)
+    t0 = datetime(2026, 12, 19, 10, 0, tzinfo=UTC)
     assert tracker.observe(ticker="BMF7_SPBFUT", direction="long", at=t0) is None
     assert tracker.observe(ticker="BMF7", direction="long", at=t0 + timedelta(seconds=10)) is None
     ann = tracker.observe(ticker="ROSN", direction="long", at=t0 + timedelta(seconds=20))
@@ -70,7 +70,7 @@ def test_signal_clustering_no_false_collisions_and_expanded_coverage() -> None:
 
 
 def test_signal_lifecycle_zero_safe_formatting() -> None:
-    t0 = datetime(2026, 12, 19, 10, 0, tzinfo=timezone.utc)
+    t0 = datetime(2026, 12, 19, 10, 0, tzinfo=UTC)
     # Target hit with tiny negative rounding (-0.001%)
     sig_t = TrackedSignal(
         signal_id="s1", ticker="SBER", instrument_id="SBER_TQBR", signal_type="sweep",
@@ -131,7 +131,7 @@ def test_telegram_commands_zero_safe_full_shadow_and_glossary() -> None:
     assert "0.00%" in metals
 
     regime = MarketRegimeSnapshot(
-        captured_at=datetime(2026, 12, 19, 10, 0, tzinfo=timezone.utc),
+        captured_at=datetime(2026, 12, 19, 10, 0, tzinfo=UTC),
         session_phase=MoexSessionPhase.MAIN_ACTIVE,
         equity_regime=EquityRegime.TREND_UP,
         fx_contour_regime=FxContourRegime.RUB_WEAKENING,

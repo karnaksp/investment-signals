@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 import pytest
 from kafka.errors import KafkaTimeoutError
@@ -113,7 +113,7 @@ class FakeMetrics:
 
 
 def _valid_event() -> dict[str, object]:
-    timestamp = datetime(2026, 7, 1, tzinfo=timezone.utc).isoformat()
+    timestamp = datetime(2026, 7, 1, tzinfo=UTC).isoformat()
     return {
         "event_id": "event-1",
         "event_type": "trade",

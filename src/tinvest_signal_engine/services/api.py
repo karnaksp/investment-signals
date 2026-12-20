@@ -7,7 +7,7 @@ import io
 import json
 import uuid
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from pathlib import Path
 from typing import Annotated, Any
 from collections.abc import Callable, Iterator
@@ -577,7 +577,7 @@ def _source_health_response(
             "event_count": int(row.get("event_count") or 0),
         }
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     try:
         detector = load_detector_config(
             settings.detector_path,
@@ -773,8 +773,8 @@ def _parse_dt(value: Any) -> datetime | None:
     except (TypeError, ValueError):
         return None
     if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
 
 
 def _accuracy_response_from_path(path: Path) -> dict[str, Any]:
@@ -1022,7 +1022,7 @@ def _simulation_settings(
 
 
 def _row_to_signal(row: dict[str, Any]) -> TriggerSignal:
-    detected_at = _parse_dt(row.get("detected_at")) or datetime.now(timezone.utc)
+    detected_at = _parse_dt(row.get("detected_at")) or datetime.now(UTC)
     return TriggerSignal(
         signal_id=str(row.get("signal_id") or uuid.uuid4()),
         detected_at=detected_at,
@@ -1122,8 +1122,8 @@ def _iso_age_seconds(value: str | None) -> int | None:
     except (TypeError, ValueError):
         return None
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return max(0, int((datetime.now(timezone.utc) - dt).total_seconds()))
+        dt = dt.replace(tzinfo=UTC)
+    return max(0, int((datetime.now(UTC) - dt).total_seconds()))
 
 
 def _redis_ping_status(redis_url: str | None) -> tuple[bool | None, str]:
@@ -1153,7 +1153,7 @@ def _worker_pipeline_check(
     expected_worker_id: str,
     check_id: str,
     label: str,
-    clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> dict[str, Any]:
     base: dict[str, Any] = {"id": check_id, "label": label}
     try:
@@ -1185,7 +1185,7 @@ def _worker_pipeline_check(
             "worker_state": snapshot.state.value,
         }
 
-    now = clock().astimezone(timezone.utc)
+    now = clock().astimezone(UTC)
     raw_age_seconds = (now - snapshot.last_heartbeat_at).total_seconds()
     if raw_age_seconds < -30:
         return {
@@ -2186,7 +2186,7 @@ def create_app() -> FastAPI:
                 status_code=404,
                 detail=f"instrument_id не найден в {settings.instruments_path}: {instrument_id}",
             )
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         from_ts = now - timedelta(minutes=window_minutes)
         try:
             resp = fetch_tech_analysis(

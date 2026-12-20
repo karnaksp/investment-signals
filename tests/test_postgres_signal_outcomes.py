@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from decimal import Decimal
 from uuid import UUID
 
@@ -20,7 +20,7 @@ from tinvest_signal_engine.domain.signal_outcomes import (
 
 
 SIGNAL_ID = "fd56ea27-aeb3-47f1-b038-182f747f5aa2"
-SOURCE_AT = datetime(2026, 7, 10, 7, 5, tzinfo=timezone.utc)
+SOURCE_AT = datetime(2026, 7, 10, 7, 5, tzinfo=UTC)
 
 
 @dataclass
@@ -195,7 +195,7 @@ def test_postgres_candidate_source_emits_price_jump_directional_requests() -> No
         ],
     )
     connection = _Connection(cursor)
-    now = datetime(2026, 7, 10, 7, 11, tzinfo=timezone.utc)
+    now = datetime(2026, 7, 10, 7, 11, tzinfo=UTC)
 
     requests = PostgresDirectionalSignalOutcomeCandidateSource(
         connection,
@@ -252,7 +252,7 @@ def test_postgres_candidate_source_skips_unmappable_payload_rows() -> None:
     requests = PostgresDirectionalSignalOutcomeCandidateSource(
         _Connection(cursor),
         policy=_policy(),
-    ).due(now=datetime(2026, 7, 10, 7, 11, tzinfo=timezone.utc), limit=50)
+    ).due(now=datetime(2026, 7, 10, 7, 11, tzinfo=UTC), limit=50)
 
     assert requests == ()
 

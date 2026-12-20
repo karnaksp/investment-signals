@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from pathlib import Path
 
 from tinvest_signal_engine.adapters.signal_turnover import normalize_signal_turnover
@@ -43,7 +43,7 @@ def _bar(
     volume: float = 100.0,
     signed_delta_qty: float = 0.0,
     trade_count: int = 30,
-    base: datetime = datetime(2026, 11, 27, 7, 0, tzinfo=timezone.utc),
+    base: datetime = datetime(2026, 11, 27, 7, 0, tzinfo=UTC),
 ) -> FiveMinuteBar:
     return FiveMinuteBar(
         bucket_start=base + timedelta(minutes=5 * idx),
@@ -139,7 +139,7 @@ def test_signal_detector_builds_5m_bars_from_trades_persists_state_and_delivers_
         bull_trap_min_bar_trades=2,
     )
     detector_a = SignalDetector(cfg)
-    base_ts = datetime(2026, 11, 27, 7, 0, tzinfo=timezone.utc)
+    base_ts = datetime(2026, 11, 27, 7, 0, tzinfo=UTC)
     seq = 0
 
     def push_bar_as_trades(

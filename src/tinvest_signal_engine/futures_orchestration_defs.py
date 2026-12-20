@@ -17,6 +17,7 @@ from dagster import (
 from tinvest_signal_engine.services.futures_universe_refresh import run_once
 from tinvest_signal_engine.services.daily_positions import run_once as collect_daily_positions
 from tinvest_signal_engine.services.ruble_positions import run_once as collect_ruble_positions
+from datetime import UTC
 
 
 DEFAULT_FUTURES_REFRESH_CRON = "30 1 * * *"
@@ -90,11 +91,11 @@ shfe_daily_positions_schedule = ScheduleDefinition(
 
 def _is_moex_non_trading_day(now_utc=None) -> bool:
     """Return True on MOEX weekends or official Russian exchange holidays (MSK)."""
-    from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+    from datetime import datetime as _dt, timedelta as _td
 
     from tinvest_signal_engine.domain.market_regime import is_moex_holiday
 
-    dt = now_utc or _dt.now(tz=_tz.utc)
+    dt = now_utc or _dt.now(tz=UTC)
     msk_date = (dt + _td(hours=3)).date()
     return msk_date.weekday() >= 5 or is_moex_holiday(msk_date)
 

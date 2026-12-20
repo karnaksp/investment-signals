@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import html
 import re
 from collections.abc import Mapping
@@ -196,7 +196,7 @@ def apply_alert_command(
     if target_price is not None and target_price <= 0:
         return alerts, "Целевая цена должна быть положительной."
 
-    ts = (now or datetime.now(tz=timezone.utc)).isoformat()
+    ts = (now or datetime.now(tz=UTC)).isoformat()
     aid = uuid.uuid4().hex[:6]
     new_alert = PriceAlert(
         alert_id=aid,

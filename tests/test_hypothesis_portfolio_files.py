@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import json
 from pathlib import Path
 
@@ -40,7 +40,7 @@ from tinvest_signal_engine.services.hypothesis_portfolio_runtime import (
 )
 
 
-NOW = datetime(2026, 7, 19, tzinfo=timezone.utc)
+NOW = datetime(2026, 7, 19, tzinfo=UTC)
 RUN_ID = "hypothesis-portfolio-" + "a" * 64
 DATASET = "sha256:dataset"
 COST_MODEL = "costs-v1"

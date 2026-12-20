@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 import shutil
 import subprocess
@@ -46,7 +46,7 @@ def test_iso_z_parsing_equivalence_in_refactored_helpers() -> None:
     ts_z = datetime.fromisoformat("2026-12-20T03:00:00Z")
     ts_off = datetime.fromisoformat("2026-12-20T03:00:00+00:00")
     assert ts_z == ts_off
-    assert ts_z.tzinfo == timezone.utc
+    assert ts_z.tzinfo == UTC
 
     assert _time_ru("2026-12-20T03:00:00Z") == _time_ru("2026-12-20T03:00:00+00:00") == "06:00"
     assert (

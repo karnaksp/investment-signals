@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone, UTC
 import html
 import json
 import os
@@ -195,7 +195,7 @@ def build_ticker_chart_card(
         try:
             dt = datetime.fromisoformat(ts_raw)
             if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=timezone.utc)
+                dt = dt.replace(tzinfo=UTC)
             dt_msk = dt + timedelta(hours=3)
             label = dt_msk.strftime("%H:%M")
             d_str = dt_msk.strftime("%d.%m")
@@ -304,7 +304,7 @@ def build_heatmap_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     if not prices:
         return None
     regime = RedisMarketRegimeStore(rc).load_regime()
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     hm = build_sector_heatmap(
         prices,
         session_label=regime.session_phase.value if regime else "MOEX",
@@ -334,7 +334,7 @@ def build_market_pulse_card() -> tuple[bytes, str, dict[str, object] | None] | N
         if top_ranked
         else ""
     )
-    now_msk_dt = datetime.now(tz=timezone.utc) + timedelta(hours=3)
+    now_msk_dt = datetime.now(tz=UTC) + timedelta(hours=3)
     now_msk = now_msk_dt.strftime("%H:%M МСК")
     is_weekend, basis_note = format_pulse_basis(now_msk_dt)
     pulse = compute_market_pulse_data(
@@ -540,7 +540,7 @@ def build_weekly_scorecard_card(
     pts = int(sc.get("points") or 0)
     streak = int(sc.get("streak") or 0)
 
-    now_msk = datetime.now(tz=timezone.utc) + timedelta(hours=3)
+    now_msk = datetime.now(tz=UTC) + timedelta(hours=3)
     start_msk = now_msk - timedelta(days=7)
     period = f"{start_msk:%d.%m} – {now_msk:%d.%m.%Y}"
     verdict = build_weekly_verdict(
@@ -624,7 +624,7 @@ def build_compare_chart_card(
             try:
                 dt = datetime.fromisoformat(ts_raw)
                 if dt.tzinfo is None:
-                    dt = dt.replace(tzinfo=timezone.utc)
+                    dt = dt.replace(tzinfo=UTC)
                 dt_msk = dt + timedelta(hours=3)
                 label = dt_msk.strftime("%H:%M")
                 d_str = dt_msk.strftime("%d.%m")
@@ -814,7 +814,7 @@ def fetch_recent_delivered_signals(*, limit: int = 5, ticker: str | None = None)
                     if delivered_at is not None:
                         dt = delivered_at
                         if dt.tzinfo is None:
-                            dt = dt.replace(tzinfo=timezone.utc)
+                            dt = dt.replace(tzinfo=UTC)
                         dt_msk = dt.astimezone(timezone(timedelta(hours=3)))
                         ts_lbl = dt_msk.strftime("%d.%m %H:%M МСК")
                     d_obi: float | None = None
@@ -908,7 +908,7 @@ def build_correlation_matrix_card(
                 try:
                     dt = datetime.fromisoformat(ts_raw)
                     if dt.tzinfo is None:
-                        dt = dt.replace(tzinfo=timezone.utc)
+                        dt = dt.replace(tzinfo=UTC)
                     dt_msk = dt + timedelta(hours=3)
                     key = dt_msk.strftime("%d.%m %H:%M")
                     all_dates.append(dt_msk.date())
@@ -960,7 +960,7 @@ def build_sector_bars_card() -> tuple[bytes, str, dict[str, object] | None] | No
     if not prices:
         return None
     regime = RedisMarketRegimeStore(rc).load_regime()
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     data = build_sector_performance(
         prices,
         session_label=regime.session_phase.value if regime else "MOEX",
@@ -1106,7 +1106,7 @@ def build_ticker_snapshot_card(ticker: str) -> tuple[bytes, str, dict[str, objec
     snap, _ = _assemble_ticker_snapshot_data(ticker)
     if snap is None:
         return None
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_ticker_snapshot_png(snap, updated_label=now_msk)
     disp = f" ({html.escape(snap.display_name)})" if snap.display_name else ""
     caption = (
@@ -1153,7 +1153,7 @@ def _fetch_and_cache_channel_perf_observations(
                     publisher=None,
                 )
                 report = use_case.execute(
-                    as_of=datetime.now(timezone.utc),
+                    as_of=datetime.now(UTC),
                     lookback_days=win_days,
                     fallback_days=win_days,
                     send=False,
@@ -1248,7 +1248,7 @@ def _decode_obs_envelope(
     for item in raw_items:
         dt = datetime.fromisoformat(str(item["detected_at"]))
         if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
+            dt = dt.replace(tzinfo=UTC)
         if min_detected_at is not None and dt < min_detected_at:
             continue
         out.append(
@@ -1299,7 +1299,7 @@ def _load_channel_perf_observations(*, days: int = 14) -> list[Any]:
             if win_days < 30:
                 raw_30 = rc.get("stats:channel_perf:obs:30d")
                 if raw_30:
-                    cutoff = datetime.now(timezone.utc) - timedelta(days=win_days)
+                    cutoff = datetime.now(UTC) - timedelta(days=win_days)
                     sliced, _ = _decode_obs_envelope(raw_30, min_detected_at=cutoff)
                     if sliced:
                         _schedule_obs_swr_refresh(win_days)
@@ -1454,7 +1454,7 @@ def _evaluate_pretrade_checklist(
         news_items = [(c.sentiment, clean_news_headline(c.title)) for c in top_matched]  # type: ignore[attr-defined]
     except Exception:
         pass
-    clock = compute_moex_session_clock(datetime.now(tz=timezone.utc))
+    clock = compute_moex_session_clock(datetime.now(tz=UTC))
     res = evaluate_pretrade_checklist(
         ticker=resolved,
         side=side,
@@ -1492,7 +1492,7 @@ def build_pretrade_checklist_card(
     res, resolved, _err, last_px = _evaluate_pretrade_checklist(ticker, side)
     if res is None or not resolved:
         return None
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_pretrade_checklist_png(res, last_price=last_px, updated_label=now_msk)
     side_ru = "ЛОНГ" if res.side == "long" else "ШОРТ"
     caption = (
@@ -1515,7 +1515,7 @@ def build_movers_chart_card() -> tuple[bytes, str, dict[str, object] | None] | N
     if not prices:
         return None
     regime = RedisMarketRegimeStore(rc).load_regime()
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     data = build_movers_chart_data(
         prices,
         top_n=5,
@@ -1544,7 +1544,7 @@ def _assemble_personal_digest_data() -> Any:
     from tinvest_signal_engine.domain.trade_journal import detect_anti_tilt_warning
 
     rc = build_redis_client()
-    clock = compute_moex_session_clock(datetime.now(tz=timezone.utc))
+    clock = compute_moex_session_clock(datetime.now(tz=UTC))
     if rc is None:
         return PersonalDigestData(
             clock_str=clock.now_msk_str,
@@ -1664,7 +1664,7 @@ def build_parity_chart_card() -> tuple[bytes, str, dict[str, object] | None] | N
     prices = _load_dict(rc, "market:moex:prices")
     if not quotes or not prices:
         return None
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     data = build_parity_chart_data(
         quotes,
         prices,
@@ -1753,7 +1753,7 @@ def build_portfolio_stress_card(
     report, err = _compute_portfolio_stress_for_user(user_id=user_id, user_name=user_name)
     if err or report is None:
         return None
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_portfolio_stress_png(report, updated_label=now_msk)
     caption = (
         f"🧪 <b>Стресс-тест · {report.source_label}</b> · "
@@ -1778,7 +1778,7 @@ def build_calendar_card() -> tuple[bytes, str, dict[str, object] | None] | None:
         return None
     regime = RedisMarketRegimeStore(rc).load_regime()
     events = regime.calendar_events if regime else ()
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     data = build_calendar_card_data(
         events,
         session_label=regime.session_phase.value if regime else "MOEX",
@@ -1841,7 +1841,7 @@ def build_spread_chart_card(
             try:
                 dt = datetime.fromisoformat(ts_raw)
                 if dt.tzinfo is None:
-                    dt = dt.replace(tzinfo=timezone.utc)
+                    dt = dt.replace(tzinfo=UTC)
                 dt_msk = dt + timedelta(hours=3)
                 key = dt_msk.strftime("%d.%m %H:%M")
             except Exception:
@@ -1914,7 +1914,7 @@ def build_top_spreads_card() -> tuple[bytes, str, dict[str, object] | None] | No
                 try:
                     dt = datetime.fromisoformat(ts_raw)
                     if dt.tzinfo is None:
-                        dt = dt.replace(tzinfo=timezone.utc)
+                        dt = dt.replace(tzinfo=UTC)
                     key = (dt + timedelta(hours=3)).strftime("%d.%m %H:%M")
                 except Exception:
                     pass
@@ -1924,7 +1924,7 @@ def build_top_spreads_card() -> tuple[bytes, str, dict[str, object] | None] | No
         adapter.close()
 
     pairs_series = [(a, cache.get(a, ()), b, cache.get(b, ())) for a, b in pairs]
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     data = build_top_spreads_data(
         pairs_series,
         session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
@@ -2026,7 +2026,7 @@ def build_hourly_stats_card(*, days: int = 14) -> tuple[bytes, str, dict[str, ob
 
     rc = build_redis_client()
     regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     data = build_hourly_stats_data(
         buckets,
         days=win_days,
@@ -2222,7 +2222,7 @@ def build_weekday_stats_card(*, days: int = 14) -> tuple[bytes, str, dict[str, o
 
     rc = build_redis_client()
     regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     data = build_weekday_stats_data(
         buckets,
         days=win_days,
@@ -2330,7 +2330,7 @@ def build_signal_types_card(*, days: int = 14) -> tuple[bytes, str, dict[str, ob
 
     rc = build_redis_client()
     regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     data = build_signal_types_chart_data(
         items,
         days=win_days,
@@ -2370,7 +2370,7 @@ def build_breadth_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     prices = _load_dict(rc, "market:moex:prices")
     levels = _load_dict(rc, "market:moex:levels")
     regime = RedisMarketRegimeStore(rc).load_regime()
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     data = build_breadth_summary_data(
         prices,
         levels,
@@ -2502,7 +2502,7 @@ def build_futures_curves_overview_with_kb() -> tuple[str, dict[str, object] | No
         return "Redis временно недоступен — повторите через минуту.", None
     prices = _load_dict(rc, "market:moex:prices")
     regime = RedisMarketRegimeStore(rc).load_regime()
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     curves = build_futures_curves(
         prices,
         session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
@@ -2529,7 +2529,7 @@ def build_futures_curves_overview_card() -> tuple[bytes, str, dict[str, object] 
         return None
     prices = _load_dict(rc, "market:moex:prices")
     regime = RedisMarketRegimeStore(rc).load_regime()
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     curves = build_futures_curves(
         prices,
         session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
@@ -2562,7 +2562,7 @@ def build_futures_curve_card(root: str) -> tuple[bytes, str, dict[str, object] |
         return None
     prices = _load_dict(rc, "market:moex:prices")
     regime = RedisMarketRegimeStore(rc).load_regime()
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     curves = build_futures_curves(
         prices,
         session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
@@ -2596,7 +2596,7 @@ def build_fx_contour_card() -> tuple[bytes, str, dict[str, object] | None] | Non
     snap = compute_fx_contour_snapshot(prices, quotes)
     if snap.si_usdrub is None and snap.cross_usdrub_via_cny is None and snap.gold_implied_usdrub is None:
         return None
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     session_lbl = format_session_phase_ru(regime.session_phase.value) if regime else "MOEX"
     png = render_fx_contour_png(snap, session_label=session_lbl, updated_label=now_msk)
     parts = ["<b>Валютный паритет РФ (/fx)</b>"]
@@ -2628,7 +2628,7 @@ def build_basis_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     if not rows:
         return None
     regime = RedisMarketRegimeStore(rc).load_regime()
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     session_lbl = format_session_phase_ru(regime.session_phase.value) if regime else "MOEX"
     png = render_basis_card_png(rows, session_label=session_lbl, updated_label=now_msk)
     top = max(rows, key=lambda r: abs(float(r.basis_bps)))
@@ -2660,7 +2660,7 @@ def build_pairs_card() -> tuple[bytes, str, dict[str, object] | None] | None:
         return None
     ordered = sorted(rows, key=lambda r: abs(float(r.divergence_bps)), reverse=True)
     regime = RedisMarketRegimeStore(rc).load_regime()
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     session_lbl = format_session_phase_ru(regime.session_phase.value) if regime else "MOEX"
     png = render_pairs_card_png(ordered, session_label=session_lbl, updated_label=now_msk)
     top = ordered[0]
@@ -2687,7 +2687,7 @@ def build_volatility_card() -> tuple[bytes, str, dict[str, object] | None] | Non
     if snap.total_scanned == 0:
         return None
     regime = RedisMarketRegimeStore(rc).load_regime()
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     session_lbl = format_session_phase_ru(regime.session_phase.value) if regime else "MOEX"
     png = render_volatility_card_png(snap, session_label=session_lbl, updated_label=now_msk)
     top_tickers = list(dict.fromkeys([
@@ -2717,7 +2717,7 @@ def build_shadow_lab_card() -> tuple[bytes, str, dict[str, object] | None] | Non
     if not dets:
         return None
     regime = RedisMarketRegimeStore(rc).load_regime()
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     session_lbl = format_session_phase_ru(regime.session_phase.value) if regime else "MOEX"
     png = render_shadow_lab_png(payload, session_label=session_lbl, updated_label=now_msk)
     cand_cnt = sum(
@@ -2771,7 +2771,7 @@ def build_system_health_card() -> tuple[bytes, str, dict[str, object] | None] | 
         1 for r in dets
         if str(r.get("gate_status") or "").upper() in {"CANDIDATE", "READY_FOR_REVIEW", "PROMOTE"}
     )
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     data = {
         "session_phase": regime.session_phase.value if regime else "MOEX",
         "llm_used": budget.total_used,
@@ -2820,7 +2820,7 @@ def build_divergence_card() -> tuple[bytes, str, dict[str, object] | None] | Non
     if not moex_prices and not quotes:
         return None
     snap = scan_market_divergences(quotes, moex_prices)
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     session_lbl = format_session_phase_ru(regime.session_phase.value) if regime else "MOEX"
     png = render_divergence_card_png(snap, session_label=session_lbl, updated_label=now_msk)
     all_items = sorted(
@@ -2863,7 +2863,7 @@ def build_breakout_radar_card() -> tuple[bytes, str, dict[str, object] | None] |
         return None
     regime = RedisMarketRegimeStore(rc).load_regime()
     scan = scan_pdh_pdl_breakouts(moex_prices, moex_levels)
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     session_lbl = format_session_phase_ru(regime.session_phase.value) if regime else "MOEX"
     png = render_breakout_radar_png(scan, session_label=session_lbl, updated_label=now_msk)
     total_above = scan.total_above_pdh or len(scan.above_pdh)
@@ -2901,7 +2901,7 @@ def build_top_tickers_card(*, days: int = 14) -> tuple[bytes, str, dict[str, obj
 
     win_days = max(1, min(90, int(days)))
     rows = fetch_top_signal_tickers(days=win_days)
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_top_tickers_png(rows, days=win_days, updated_label=now_msk)
     ordered = sorted(rows, key=lambda r: (r.win_rate_pct, r.avg_return_pct, r.count), reverse=True)
     if ordered:
@@ -2929,7 +2929,7 @@ def build_futures_expiration_card() -> tuple[bytes, str, dict[str, object] | Non
     from tinvest_signal_engine.domain.futures_expiration import upcoming_quarterly_expirations
     from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
 
-    now_msk_dt = datetime.now(tz=timezone.utc) + timedelta(hours=3)
+    now_msk_dt = datetime.now(tz=UTC) + timedelta(hours=3)
     items = upcoming_quarterly_expirations(now_msk_dt.date(), count=4)
     if not items:
         return None
@@ -2954,7 +2954,7 @@ def build_moex_session_card() -> tuple[bytes, str, dict[str, object] | None] | N
     from tinvest_signal_engine.domain.moex_schedule import compute_moex_session_clock
     from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
 
-    now_utc = datetime.now(tz=timezone.utc)
+    now_utc = datetime.now(tz=UTC)
     msk = now_utc.astimezone(timezone(timedelta(hours=3)))
     clock = compute_moex_session_clock(now_utc)
     png = render_moex_session_png(clock, current_minute_msk=msk.hour * 60 + msk.minute)
@@ -2981,7 +2981,7 @@ def build_signal_stats_card(*, days: int = 7) -> tuple[bytes, str, dict[str, obj
 
     win_days = max(1, min(90, int(days)))
     rows = fetch_signal_type_stats(days=win_days)
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_signal_stats_png(rows, days=win_days, updated_label=now_msk)
     total_n = sum(r.count for r in rows)
     total_pos = sum(r.positive_count for r in rows)
@@ -3024,7 +3024,7 @@ def build_cbr_benchmark_card(
 
     rate = DEFAULT_CBR_KEY_RATE_PCT if key_rate_pct is None else float(key_rate_pct)
     res = compute_cbr_benchmark(rate, target_yield_pct=target_yield_pct)
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_cbr_benchmark_png(res, updated_label=now_msk)
     alpha_part = (
         f" · альфа идеи: <b>{_fmt_cap_pp(res.alpha_vs_mmf_pct)}</b>"
@@ -3078,7 +3078,7 @@ def build_pivot_levels_card(ticker: str) -> tuple[bytes, str, dict[str, object] 
         )
     except Exception:
         return None
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_pivot_levels_png(res, updated_label=now_msk)
     caption = (
         f"📐 <b>Уровни Пивот · {html.escape(res.ticker)}</b> · цена <code>{_fmt_price(res.last_price)}</code> · "
@@ -3143,7 +3143,7 @@ def build_atr_stop_plan_card(
         )
     except ValueError:
         return None
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_atr_plan_png(plan, updated_label=now_msk)
     caption = (
         f"🛡 <b>ATR-план стопа · {plan.ticker}</b> · ATR {plan.atr_pct:.2f}% · "
@@ -3180,7 +3180,7 @@ def build_rr_card(
         lbl, entry_val = hit
 
     res = compute_risk_reward(entry_val, stop_val, target_val, label=lbl)
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_rr_card_png(res, updated_label=now_msk)
     dir_ru = "ЛОНГ" if res.direction == "long" else "ШОРТ"
     sfx = f" · {res.label}" if res.label else ""
@@ -3220,7 +3220,7 @@ def build_bond_yield_card(
         coupons_per_year=coupons_per_year,
     )
     lqdt_net = compute_cbr_benchmark().mmf_net_annual_pct
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_bond_yield_png(res, lqdt_net_benchmark_pct=lqdt_net, updated_label=now_msk)
     caption = (
         f"🏛 <b>ОФЗ / Облигация</b> · цена <code>{res.price_pct:.2f}%</code> · "
@@ -3250,7 +3250,7 @@ def build_ru_tax_card(
     from tinvest_signal_engine.domain.telegram_callbacks import build_visual_cross_nav_keyboard
 
     res = compute_ru_investment_tax(gross_profit_rub, loss_offset_rub=loss_offset_rub)
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_ru_tax_png(res, updated_label=now_msk)
     caption = (
         f"🧾 <b>НДФЛ инвестора РФ</b> · налог <b>{_fmt_rub(res.total_tax_rub)}</b> "
@@ -3281,7 +3281,7 @@ def build_compound_growth_card(
     res = compute_compound_growth(start_rub=start_rub, monthly_pct=monthly_pct, months=months)
     if res is None:
         return None
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_compound_growth_png(res, updated_label=now_msk)
     caption = (
         f"📈 <b>Сложный процент ({res.monthly_pct:g}%/мес. · {res.months} мес.)</b> · "
@@ -3330,7 +3330,7 @@ def build_dividend_card(
     if res is None:
         raise ValueError("Проверьте ввод: цена и дивиденд должны быть > 0, дивиденд < цены.")
     lqdt_net = compute_cbr_benchmark().mmf_net_annual_pct
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_dividend_card_png(res, lqdt_net_benchmark_pct=lqdt_net, updated_label=now_msk)
     caption = (
         f"💵 <b>Дивиденды · {res.label}</b> · "
@@ -3370,7 +3370,7 @@ def build_margin_carry_card(
     )
     if res is None:
         return None
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_margin_carry_png(res, updated_label=now_msk)
     caption = (
         f"🏦 <b>Стоимость плеча ({res.leverage:g}× · {res.annual_rate_pct:g}%)</b> · "
@@ -3421,7 +3421,7 @@ def build_kelly_card(
         )
     if res is None:
         return None
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_kelly_card_png(res, updated_label=now_msk)
     caption = (
         f"🎯 <b>Формула Келли ({res.source_label})</b> · "
@@ -3467,7 +3467,7 @@ def build_position_size_card(
     )
     if plan is None:
         raise ValueError(err)
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_position_size_png(plan, updated_label=now_msk)
     side_ru = "ЛОНГ" if plan.side == "long" else "ШОРТ"
     pos_s = f"{plan.position_value_rub:,.0f}".replace(",", " ")
@@ -3515,7 +3515,7 @@ def build_fee_breakdown_card(
     fb = compute_moex_fee_breakdown(label=lbl, entry_price=entry_val, qty=qty, side=side)
     if fb is None:
         raise ValueError("Проверьте ввод: цена и количество должны быть больше нуля.")
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_fee_breakdown_png(fb, updated_label=now_msk)
     side_ru = "ЛОНГ" if fb.side == "long" else "ШОРТ"
     caption = (
@@ -3549,7 +3549,7 @@ def build_trade_pnl_card(
     res = compute_trade_pnl(entry_price=entry_price, exit_price=exit_price, qty=qty, side=side)
     if res is None:
         return None
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_trade_pnl_png(res, updated_label=now_msk)
     side_ru = "ЛОНГ" if res.side == "long" else "ШОРТ"
     dot = "🟢" if res.net_rub >= 0 else "🔴"
@@ -3576,7 +3576,7 @@ def build_avg_entry_card(
     res = compute_average_entry(legs)
     if res is None:
         return None
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_avg_entry_png(res, updated_label=now_msk)
     caption = (
         f"⚖️ <b>Средняя входа:</b> <code>{_fmt_px(res.avg_price)}</code> ({_fmt_cap_pct(res.delta_vs_first_pct)} к 1-й) · "
@@ -3607,7 +3607,7 @@ def build_recent_signals_card(
     items = fetch_recent_delivered_signals(limit=lim, ticker=ticker)
     if not items:
         return None
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     t_flt = (ticker or "").upper().split("_")[0].strip()
     png = render_recent_signals_png(items, ticker_filter=t_flt, updated_label=now_msk)
     flt_note = f" по <b>{html.escape(t_flt)}</b>" if t_flt else ""
@@ -3639,7 +3639,7 @@ def build_trade_journal_card(
     if cnt == 0:
         return None
     warn = detect_anti_tilt_warning(trades)
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_trade_journal_png(trades, days=d_lim, anti_tilt_warning=warn, updated_label=now_msk)
     wr = float(stats.get("win_rate") or 0.0)
     tot = float(stats.get("total_pct") or 0.0)
@@ -3670,7 +3670,7 @@ def build_paper_portfolio_card(
     store = RedisPaperTradingStore(rc)
     all_accs = store.load_all()
     acc = store.get_or_create(user_id, user_name)
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_paper_portfolio_png(acc, moex_prices=moex_prices, all_accounts=all_accs, updated_label=now_msk)
     eq = acc.equity_rub(moex_prices)
     ret_pct = ((eq - STARTING_CASH_RUB) / STARTING_CASH_RUB) * 100.0
@@ -3702,7 +3702,7 @@ def build_watchlist_board_card() -> tuple[bytes, str, dict[str, object] | None] 
         return None
     moex_prices = _load_dict(rc, "market:moex:prices")
     moex_levels = _load_dict(rc, "market:moex:levels")
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_watchlist_board_png(
         profile.watchlist,
         moex_prices=moex_prices,
@@ -3738,7 +3738,7 @@ def build_key_levels_card() -> tuple[bytes, str, dict[str, object] | None] | Non
         return None
     moex_prices = _load_dict(rc, "market:moex:prices")
     profile = RedisTraderProfileStore(rc).load()
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_key_levels_png(
         moex_levels,
         priority_tickers=profile.watchlist,
@@ -3768,7 +3768,7 @@ def build_metals_board_card() -> tuple[bytes, str, dict[str, object] | None] | N
         si_px = compute_fx_contour_snapshot(_load_dict(rc, "market:moex:prices"), quotes).si_usdrub
         if si_px is not None and si_px > 0:
             brent_rub = brent_q.price * si_px
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_metals_board_png(quotes, brent_rub=brent_rub, updated_label=now_msk)
     caption = "🥇 <b>Глобальное сырьё и металлы</b> · ориентиры FORTS"
     return png, caption, build_compass_nav_keyboard("metals")
@@ -3788,7 +3788,7 @@ def build_portfolio_radar_card() -> tuple[bytes, str, dict[str, object] | None] 
     alerts = RedisPriceAlertStore(rc).load()
     journal = RedisTradeJournalStore(rc).load()
     moex_prices = _load_dict(rc, "market:moex:prices")
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_portfolio_radar_png(
         profile=profile,
         alerts=alerts,
@@ -3822,7 +3822,7 @@ def build_market_compass_card() -> tuple[bytes, str, dict[str, object] | None] |
     if regime is None:
         return None
     quotes = rstore.load_global_quotes()
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_market_compass_png(regime, global_quotes=quotes, updated_label=now_msk)
     phase = _PHASE_LABELS_RU.get(regime.session_phase, regime.session_phase.value)
     eq = _EQUITY_LABELS_RU.get(regime.equity_regime, regime.equity_regime.value)
@@ -3842,7 +3842,7 @@ def build_rating_leaderboard_card() -> tuple[bytes, str, dict[str, object] | Non
     scores = RedisMarketGamesStore(rc).load_scores()
     if not scores:
         return None
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_rating_leaderboard_png(scores, updated_label=now_msk)
     caption = "🏆 <b>Рейтинг участников</b> · квиз и прогноз-дуэли"
     kb = build_visual_cross_nav_keyboard([
@@ -3871,7 +3871,7 @@ def build_alerts_board_card() -> tuple[bytes, str, dict[str, object] | None] | N
         return None
     moex_prices = _load_dict(rc, "market:moex:prices")
     moex_levels = _load_dict(rc, "market:moex:levels")
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_alerts_board_png(
         alerts,
         moex_prices=moex_prices,
@@ -3900,7 +3900,7 @@ def build_notes_board_card() -> tuple[bytes, str, dict[str, object] | None] | No
     if not notes:
         return None
     moex_prices = _load_dict(rc, "market:moex:prices")
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_notes_board_png(notes, moex_prices=moex_prices, updated_label=now_msk)
     caption = f"📝 <b>Торговые заметки ({len(notes)}/{MAX_NOTES})</b> · удалить: кнопкой ниже или <code>/note del ID</code>"
     kb = build_notes_list_keyboard(notes) or build_secondary_menu_keyboard()
@@ -3948,7 +3948,7 @@ def build_news_board_card(
     pos_c = sum(1 for c in relevant if str(getattr(c, "sentiment", "")).upper() == "POSITIVE")
     neg_c = sum(1 for c in relevant if str(getattr(c, "sentiment", "")).upper() == "NEGATIVE")
     neu_c = max(0, len(relevant) - pos_c - neg_c)
-    now_msk = (datetime.now(tz=timezone.utc) + timedelta(hours=3)).strftime("%H:%M МСК")
+    now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
 
     png = render_news_board_png(
         relevant,

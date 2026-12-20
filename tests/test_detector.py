@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 import unittest
 from collections import deque
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 from tinvest_signal_engine.config import DetectorSettings
 from tinvest_signal_engine.detector_core import (
@@ -18,7 +18,7 @@ class SignalDetectorTest(unittest.TestCase):
     def test_enrich_signals_with_unary_context(self) -> None:
         cfg = DetectorSettings(attach_unary_context_to_signals=True)
         detector = SignalDetector(cfg)
-        ts = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        ts = datetime(2026, 1, 1, tzinfo=UTC)
         mv = NormalizedEvent(
             event_id="mv1",
             event_type="market_values",
@@ -37,7 +37,7 @@ class SignalDetectorTest(unittest.TestCase):
                 "values": [],
             },
         )
-        self.assertEqual(detector.process(mv), [])
+        assert detector.process(mv) == []
         sig = TriggerSignal(
             signal_id="s1",
             detected_at=ts,
@@ -56,13 +56,13 @@ class SignalDetectorTest(unittest.TestCase):
             payload={},
         )
         out = detector.enrich_signals_with_unary([sig])
-        self.assertIn("unary_context", out[0].payload)
-        self.assertIn("market_values", out[0].payload["unary_context"])
+        assert "unary_context" in out[0].payload
+        assert "market_values" in out[0].payload["unary_context"]
 
     def test_enrich_skipped_when_attach_unary_disabled(self) -> None:
         cfg = DetectorSettings(attach_unary_context_to_signals=False)
         detector = SignalDetector(cfg)
-        ts = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        ts = datetime(2026, 1, 1, tzinfo=UTC)
         detector.process(
             NormalizedEvent(
                 event_id="mv2",
@@ -101,7 +101,7 @@ class SignalDetectorTest(unittest.TestCase):
             payload={},
         )
         out = detector.enrich_signals_with_unary([sig])
-        self.assertNotIn("unary_context", out[0].payload)
+        assert "unary_context" not in out[0].payload
 
     def test_volume_spike_signal_is_emitted(self) -> None:
         detector = SignalDetector(
@@ -114,7 +114,7 @@ class SignalDetectorTest(unittest.TestCase):
                 alert_cooldown_seconds=0,
             )
         )
-        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        start = datetime(2026, 1, 1, tzinfo=UTC)
 
         emitted = []
         for index in range(6):
@@ -139,25 +139,19 @@ class SignalDetectorTest(unittest.TestCase):
         )
 
         signal_types = {signal.signal_type for signal in emitted}
-        self.assertIn("volume_spike", signal_types)
+        assert "volume_spike" in signal_types
         volume = next(
             signal for signal in emitted if signal.signal_type == "volume_spike"
         )
-        self.assertIsNotNone(volume.payload["baseline_volatility_bps"])
-        self.assertEqual(volume.payload["baseline_volatility_horizon_seconds"], 180)
-        self.assertEqual(
-            volume.payload["baseline_volatility_estimator"],
-            "tick_realized_rv",
-        )
-        self.assertEqual(
-            volume.payload["baseline_volatility_estimator_version"],
-            "2.0.0",
-        )
-        self.assertGreater(volume.payload["window_notional"], 0.0)
-        self.assertIn("signed_delta_qty", volume.payload)
-        self.assertIn("delta_ratio", volume.payload)
-        self.assertIn("price_change_bps", volume.payload)
-        self.assertEqual(volume.payload["price_change_bps"], 100.0)
+        assert volume.payload["baseline_volatility_bps"] is not None
+        assert volume.payload["baseline_volatility_horizon_seconds"] == 180
+        assert volume.payload["baseline_volatility_estimator"] == "tick_realized_rv"
+        assert volume.payload["baseline_volatility_estimator_version"] == "2.0.0"
+        assert volume.payload["window_notional"] > 0.0
+        assert "signed_delta_qty" in volume.payload
+        assert "delta_ratio" in volume.payload
+        assert "price_change_bps" in volume.payload
+        assert volume.payload["price_change_bps"] == 100.0
 
     def test_suppressed_window_updates_history_without_consuming_cooldown(self) -> None:
         detector = SignalDetector(
@@ -170,7 +164,7 @@ class SignalDetectorTest(unittest.TestCase):
                 alert_cooldown_seconds=900,
             )
         )
-        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        start = datetime(2026, 1, 1, tzinfo=UTC)
         for index in range(6):
             detector.process(
                 _trade_event(
@@ -190,14 +184,11 @@ class SignalDetectorTest(unittest.TestCase):
             emit_signals=False,
         )
 
-        self.assertEqual(suppressed, [])
-        self.assertEqual(
-            detector._states["SBER_TQBR"].last_alert_at,
-            {},
-        )
+        assert suppressed == []
+        assert detector._states["SBER_TQBR"].last_alert_at == {}
 
     def test_activity_baseline_is_successive_return_volatility(self) -> None:
-        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        start = datetime(2026, 1, 1, tzinfo=UTC)
         ring = deque(
             [
                 (start, 100.0),
@@ -208,14 +199,15 @@ class SignalDetectorTest(unittest.TestCase):
 
         baseline = _realized_volatility_bps(ring)
 
-        self.assertIsNotNone(baseline)
-        self.assertAlmostEqual(
+        assert baseline is not None
+        assert math.isclose(
             baseline,
             math.sqrt(100.0**2 + ((100.0 / 101.0 - 1.0) * 10_000.0) ** 2),
+            abs_tol=1e-7,
         )
 
     def test_lead_lag_signal_carries_expected_follower_direction(self) -> None:
-        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        start = datetime(2026, 1, 1, tzinfo=UTC)
         settings = DetectorSettings(
             lead_lag_enabled=True,
             lead_lag_window_seconds=30,
@@ -250,8 +242,8 @@ class SignalDetectorTest(unittest.TestCase):
 
         signals = detector._maybe_lead_lag(event, settings)
 
-        self.assertEqual(len(signals), 1)
-        self.assertEqual(signals[0].payload["follower_expected_direction"], "long")
+        assert len(signals) == 1
+        assert signals[0].payload["follower_expected_direction"] == "long"
 
     def test_price_jump_payload_includes_signed_move_context(self) -> None:
         detector = SignalDetector(
@@ -266,7 +258,7 @@ class SignalDetectorTest(unittest.TestCase):
                 price_move_absolute_threshold_bps=0.0,
             )
         )
-        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        start = datetime(2026, 1, 1, tzinfo=UTC)
 
         for index in range(6):
             detector.process(
@@ -286,24 +278,15 @@ class SignalDetectorTest(unittest.TestCase):
         )
 
         price_jump = next(s for s in emitted if s.signal_type == "price_jump")
-        self.assertEqual(price_jump.payload["price_direction"], "up")
-        self.assertAlmostEqual(price_jump.payload["price_change_pct"], 2.0)
-        self.assertEqual(price_jump.payload["start_price"], 100.0)
-        self.assertEqual(price_jump.payload["current_price"], 102.0)
-        self.assertIsNotNone(price_jump.payload["baseline_volatility_bps"])
-        self.assertEqual(price_jump.payload["baseline_volatility_horizon_seconds"], 180)
-        self.assertEqual(
-            price_jump.payload["baseline_volatility_observed_until"],
-            (start + timedelta(seconds=35)).isoformat(),
-        )
-        self.assertEqual(
-            price_jump.payload["baseline_volatility_estimator"],
-            "tick_realized_rv",
-        )
-        self.assertEqual(
-            price_jump.payload["baseline_volatility_estimator_version"],
-            "2.0.0",
-        )
+        assert price_jump.payload["price_direction"] == "up"
+        assert math.isclose(price_jump.payload["price_change_pct"], 2.0, abs_tol=1e-7)
+        assert price_jump.payload["start_price"] == 100.0
+        assert price_jump.payload["current_price"] == 102.0
+        assert price_jump.payload["baseline_volatility_bps"] is not None
+        assert price_jump.payload["baseline_volatility_horizon_seconds"] == 180
+        assert price_jump.payload["baseline_volatility_observed_until"] == (start + timedelta(seconds=35)).isoformat()
+        assert price_jump.payload["baseline_volatility_estimator"] == "tick_realized_rv"
+        assert price_jump.payload["baseline_volatility_estimator_version"] == "2.0.0"
 
     def test_min_relative_metric_excursion_blocks_flat_baseline_spike(self) -> None:
         """Высокий z при нулевом std не должен проходить без заметного относит. отклонения."""
@@ -317,7 +300,7 @@ class SignalDetectorTest(unittest.TestCase):
         detector = SignalDetector(cfg)
         state = InstrumentState()
         state.volume_history.extend([100.0, 100.0, 100.0])
-        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        start = datetime(2026, 1, 1, tzinfo=UTC)
         event = _trade_event(ts=start, quantity=1, price=100.0)
         blocked = detector._maybe_emit_from_history(
             event=event,
@@ -332,7 +315,7 @@ class SignalDetectorTest(unittest.TestCase):
             window_seconds=60,
             summary_template="{ticker}",
         )
-        self.assertEqual(blocked, [])
+        assert blocked == []
         passed = detector._maybe_emit_from_history(
             event=event,
             state=state,
@@ -346,12 +329,12 @@ class SignalDetectorTest(unittest.TestCase):
             window_seconds=60,
             summary_template="{ticker}",
         )
-        self.assertEqual(len(passed), 1)
-        self.assertEqual(passed[0].signal_type, "volume_spike")
+        assert len(passed) == 1
+        assert passed[0].signal_type == "volume_spike"
 
     def test_trading_status_change_is_emitted(self) -> None:
         detector = SignalDetector(DetectorSettings(alert_cooldown_seconds=0))
-        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        start = datetime(2026, 1, 1, tzinfo=UTC)
 
         first = detector.process(
             _status_event(start, "SECURITY_TRADING_STATUS_NORMAL_TRADING")
@@ -363,9 +346,9 @@ class SignalDetectorTest(unittest.TestCase):
             )
         )
 
-        self.assertEqual(first, [])
-        self.assertEqual(len(second), 1)
-        self.assertEqual(second[0].signal_type, "trading_status_changed")
+        assert first == []
+        assert len(second) == 1
+        assert second[0].signal_type == "trading_status_changed"
 
     def test_per_instrument_volume_threshold_override(self) -> None:
         base = DetectorSettings(
@@ -387,7 +370,7 @@ class SignalDetectorTest(unittest.TestCase):
             volume_zscore_threshold=99.0,
         )
         detector = SignalDetector(base, {"ALT_TQBR": strict})
-        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        start = datetime(2026, 1, 1, tzinfo=UTC)
 
         for index in range(6):
             detector.process(
@@ -410,11 +393,7 @@ class SignalDetectorTest(unittest.TestCase):
             )
         )
         types = {s.signal_type for s in emitted}
-        self.assertNotIn(
-            "volume_spike",
-            types,
-            "High per-instrument threshold should suppress volume_spike",
-        )
+        assert "volume_spike" not in types, "High per-instrument threshold should suppress volume_spike"
 
     def test_combo_long_signal_is_emitted(self) -> None:
         detector = SignalDetector(
@@ -435,7 +414,7 @@ class SignalDetectorTest(unittest.TestCase):
                 combo_min_score=6,
             )
         )
-        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        start = datetime(2026, 1, 1, tzinfo=UTC)
 
         for sec in (0, 3, 6, 9):
             detector.process(
@@ -480,26 +459,17 @@ class SignalDetectorTest(unittest.TestCase):
                 )
             )
         signal_types = {signal.signal_type for signal in emitted}
-        self.assertIn("microstructure_combo_long", signal_types)
+        assert "microstructure_combo_long" in signal_types
         combo = next(s for s in emitted if s.signal_type == "microstructure_combo_long")
         detail = combo.payload.get("combo_detail")
-        self.assertIsInstance(detail, dict)
-        self.assertIn("points_awarded", detail)
-        self.assertIn("flags", detail)
-        self.assertEqual(detail.get("freshness_seconds"), 30)
-        self.assertGreater(combo.payload["baseline_volatility_bps"], 0)
-        self.assertEqual(
-            combo.payload["baseline_volatility_horizon_seconds"],
-            180,
-        )
-        self.assertEqual(
-            combo.payload["baseline_volatility_estimator"],
-            "tick_realized_rv",
-        )
-        self.assertEqual(
-            combo.payload["baseline_volatility_estimator_version"],
-            "2.0.0",
-        )
+        assert isinstance(detail, dict)
+        assert "points_awarded" in detail
+        assert "flags" in detail
+        assert detail.get("freshness_seconds") == 30
+        assert combo.payload["baseline_volatility_bps"] > 0
+        assert combo.payload["baseline_volatility_horizon_seconds"] == 180
+        assert combo.payload["baseline_volatility_estimator"] == "tick_realized_rv"
+        assert combo.payload["baseline_volatility_estimator_version"] == "2.0.0"
 
     def test_orderbook_spoofing_bid_pull_is_emitted(self) -> None:
         detector = SignalDetector(
@@ -514,7 +484,7 @@ class SignalDetectorTest(unittest.TestCase):
                 alert_cooldown_seconds=0,
             )
         )
-        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        start = datetime(2026, 1, 1, tzinfo=UTC)
         detector.process(
             _orderbook_event(
                 ts=start,
@@ -543,37 +513,28 @@ class SignalDetectorTest(unittest.TestCase):
             )
         )
         types = {s.signal_type for s in emitted}
-        self.assertIn("orderbook_spoofing_bid_pull", types)
+        assert "orderbook_spoofing_bid_pull" in types
 
 
 class AlertStateExportHydrateTest(unittest.TestCase):
     def test_export_roundtrip_and_merge_policy(self) -> None:
         detector = SignalDetector(DetectorSettings(alert_cooldown_seconds=0))
-        start = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        start = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
         detector._states["X_TQBR"].last_alert_at["volume_spike"] = start
         blob = detector.export_alert_state()
-        self.assertEqual(blob["X_TQBR"]["volume_spike"], start.isoformat())
+        assert blob["X_TQBR"]["volume_spike"] == start.isoformat()
 
         fresh = SignalDetector(DetectorSettings(alert_cooldown_seconds=0))
         fresh.hydrate_alert_state(blob)
-        self.assertEqual(
-            fresh._states["X_TQBR"].last_alert_at["volume_spike"],
-            start,
-        )
+        assert fresh._states["X_TQBR"].last_alert_at["volume_spike"] == start
 
         older = {"X_TQBR": {"volume_spike": (start - timedelta(hours=1)).isoformat()}}
         fresh.hydrate_alert_state(older)
-        self.assertEqual(
-            fresh._states["X_TQBR"].last_alert_at["volume_spike"],
-            start,
-        )
+        assert fresh._states["X_TQBR"].last_alert_at["volume_spike"] == start
 
         newer = {"X_TQBR": {"volume_spike": (start + timedelta(hours=1)).isoformat()}}
         fresh.hydrate_alert_state(newer)
-        self.assertEqual(
-            fresh._states["X_TQBR"].last_alert_at["volume_spike"],
-            start + timedelta(hours=1),
-        )
+        assert fresh._states["X_TQBR"].last_alert_at["volume_spike"] == start + timedelta(hours=1)
 
 
 def _trade_event(

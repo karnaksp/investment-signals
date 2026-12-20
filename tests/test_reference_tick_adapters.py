@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from decimal import Decimal
 from io import BytesIO
 from threading import Event
@@ -240,8 +240,8 @@ def test_clickhouse_reader_loads_bounded_reference_ticks(monkeypatch) -> None:
         "tinvest_signal_engine.adapters.clickhouse_reference_ticks.urlopen",
         fake_urlopen,
     )
-    start_at = datetime(2026, 7, 10, 9, 30, tzinfo=timezone.utc)
-    end_at = datetime(2026, 7, 10, 9, 35, tzinfo=timezone.utc)
+    start_at = datetime(2026, 7, 10, 9, 30, tzinfo=UTC)
+    end_at = datetime(2026, 7, 10, 9, 35, tzinfo=UTC)
 
     ticks = ClickHouseReferenceTickReader(
         base_url="http://clickhouse:8123",
@@ -264,8 +264,8 @@ def test_clickhouse_reader_loads_bounded_reference_ticks(monkeypatch) -> None:
     assert ticks == (
         ReferenceTick(
             instrument_id="SBER_TQBR",
-            event_at=datetime(2026, 7, 10, 9, 30, 0, 123456, tzinfo=timezone.utc),
-            received_at=datetime(2026, 7, 10, 9, 30, 0, 223456, tzinfo=timezone.utc),
+            event_at=datetime(2026, 7, 10, 9, 30, 0, 123456, tzinfo=UTC),
+            received_at=datetime(2026, 7, 10, 9, 30, 0, 223456, tzinfo=UTC),
             event_id=UUID(EVENT_ID),
             source_kind="orderbook",
             bid_price=Decimal("312.100000000"),

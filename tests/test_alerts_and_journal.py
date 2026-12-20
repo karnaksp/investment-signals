@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 from tinvest_signal_engine.domain.price_alerts import (
     apply_alert_command,
@@ -44,7 +44,7 @@ def test_price_and_level_alerts_lifecycle() -> None:
 
 
 def test_trade_journal_stats_and_anti_tilt_warning() -> None:
-    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
     t1 = build_closed_trade(ticker="SBER", side="long", entry_price=300, exit_price=309, opened_at=now.isoformat(), closed_at=now - timedelta(hours=3))
     t2 = build_closed_trade(ticker="GAZP", side="short", entry_price=140, exit_price=142.8, opened_at=now.isoformat(), closed_at=now - timedelta(hours=2))
     t3 = build_closed_trade(ticker="GDH7", side="long", entry_price=2800, exit_price=2772, opened_at=now.isoformat(), closed_at=now - timedelta(hours=1))

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from hashlib import sha256
 from pathlib import Path
 import zlib
@@ -22,7 +22,7 @@ from tinvest_signal_engine.models import NormalizedEvent
 
 
 def _event() -> NormalizedEvent:
-    observed_at = datetime(2026, 7, 14, 7, 0, tzinfo=timezone.utc)
+    observed_at = datetime(2026, 7, 14, 7, 0, tzinfo=UTC)
     return NormalizedEvent(
         event_id="event-below-threshold",
         event_type="trade",
@@ -106,7 +106,7 @@ def test_detector_process_exposes_sampled_below_threshold_evaluations() -> None:
         ),
         detector_config_version="detector-v7",
     )
-    start = datetime(2026, 7, 14, 7, 0, tzinfo=timezone.utc)
+    start = datetime(2026, 7, 14, 7, 0, tzinfo=UTC)
 
     for index in range(3):
         event = _event()

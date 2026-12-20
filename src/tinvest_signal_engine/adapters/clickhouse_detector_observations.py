@@ -8,7 +8,7 @@ transport deduplication is deliberately not an evidence-correctness mechanism.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from hashlib import sha256
 from collections.abc import Mapping, Sequence
 from urllib.error import HTTPError, URLError
@@ -204,6 +204,6 @@ def _canonical_utc_timestamp(value: object) -> str:
         raise ValueError("detector observation observed_at must be a timestamp")
     return (
         parse_timestamp(value)
-        .astimezone(timezone.utc)
+        .astimezone(UTC)
         .strftime("%Y-%m-%d %H:%M:%S.%f")
     )

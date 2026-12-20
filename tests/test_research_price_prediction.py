@@ -6,7 +6,7 @@ import importlib.util
 import json
 import plistlib
 import sys
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, UTC
 from pathlib import Path
 
 import pytest
@@ -42,7 +42,7 @@ PATTERN_SPEC.loader.exec_module(patterns)
 
 
 def _candle(index: int, close: float, *, volume: float = 100.0) -> object:
-    at = datetime(2026, 7, 15, 7, 5, tzinfo=timezone.utc) + timedelta(minutes=index)
+    at = datetime(2026, 7, 15, 7, 5, tzinfo=UTC) + timedelta(minutes=index)
     return lib.ResearchCandle(
         ticker="SBER",
         at=at,
@@ -76,7 +76,7 @@ def _event(at: datetime) -> object:
 
 
 def test_replay_includes_events_from_the_morning_phase() -> None:
-    start = datetime(2026, 7, 15, 4, 0, tzinfo=timezone.utc)  # 07:00 Moscow
+    start = datetime(2026, 7, 15, 4, 0, tzinfo=UTC)  # 07:00 Moscow
     candles = [
         lib.ResearchCandle(
             ticker="SBER",
@@ -120,7 +120,7 @@ def test_replay_includes_events_from_the_morning_phase() -> None:
 
 
 def test_replay_signals_adds_event_shape_reversal_features() -> None:
-    start = datetime(2026, 7, 15, 7, 5, tzinfo=timezone.utc)
+    start = datetime(2026, 7, 15, 7, 5, tzinfo=UTC)
     candles = [
         lib.ResearchCandle(
             ticker="SBER",
@@ -161,7 +161,7 @@ def test_replay_signals_adds_event_shape_reversal_features() -> None:
 
 
 def test_pre_signal_aggressor_features_never_include_event_candle() -> None:
-    event_at = datetime(2026, 7, 15, 8, 0, tzinfo=timezone.utc)
+    event_at = datetime(2026, 7, 15, 8, 0, tzinfo=UTC)
     candles = (
         lib.ResearchCandle("SBER", event_at - timedelta(minutes=2), 100, 100, 100, 100, 100, True, 60, 40),
         lib.ResearchCandle("SBER", event_at - timedelta(minutes=1), 100, 100, 100, 100, 100, True, 80, 20),
@@ -176,7 +176,7 @@ def test_pre_signal_aggressor_features_never_include_event_candle() -> None:
 
 
 def test_pre_signal_technical_features_never_include_event_candle() -> None:
-    event_at = datetime(2026, 7, 15, 8, 0, tzinfo=timezone.utc)
+    event_at = datetime(2026, 7, 15, 8, 0, tzinfo=UTC)
     candles = (
         *(
             lib.ResearchCandle(
@@ -209,7 +209,7 @@ def test_share_pair_reversion_uses_only_prior_features() -> None:
         "research_share_pair_reversion_test",
         "research_share_pair_reversion.py",
     )
-    start = datetime(2026, 7, 15, 7, 0, tzinfo=timezone.utc)
+    start = datetime(2026, 7, 15, 7, 0, tzinfo=UTC)
     candles = []
     for index in range(220):
         common_price = 110.0 if 120 <= index < 125 else 100.0
@@ -234,7 +234,7 @@ def test_share_pair_reversion_uses_only_prior_features() -> None:
 
 
 def test_external_market_context_never_uses_event_or_future_candle() -> None:
-    event_at = datetime(2026, 7, 15, 8, 0, tzinfo=timezone.utc)
+    event_at = datetime(2026, 7, 15, 8, 0, tzinfo=UTC)
     context_rows = (
             lib.ResearchCandle("IMOEX", event_at - timedelta(minutes=5), 100, 100, 100, 100, 1),
             lib.ResearchCandle("IMOEX", event_at - timedelta(minutes=1), 101, 101, 101, 101, 1),
@@ -340,7 +340,7 @@ def test_native_signal_cache_normalization_redacts_api_identifiers() -> None:
 
 
 def test_native_signal_features_are_as_of_event_time_only() -> None:
-    event_at = datetime(2026, 7, 18, 7, 30, tzinfo=timezone.utc)
+    event_at = datetime(2026, 7, 18, 7, 30, tzinfo=UTC)
     signal = _event(event_at)
     indexed = lib._native_signals_by_ticker(
         [
@@ -388,8 +388,8 @@ def test_native_signal_features_are_as_of_event_time_only() -> None:
 def test_orderbook_manifest_redacts_secrets() -> None:
     payload = lib.build_orderbook_cache_manifest(
         tickers=("SBER",),
-        start_at=datetime(2026, 7, 1, tzinfo=timezone.utc),
-        end_at=datetime(2026, 7, 1, 1, tzinfo=timezone.utc),
+        start_at=datetime(2026, 7, 1, tzinfo=UTC),
+        end_at=datetime(2026, 7, 1, 1, tzinfo=UTC),
         depth=10,
         row_counts={"SBER/2026-07-01": 3},
         content_fingerprint="abc",
@@ -412,7 +412,7 @@ def test_orderbook_collection_progress_redacts_secrets(tmp_path: Path) -> None:
         cache_dir=tmp_path,
         tickers=("SBER", "GAZP"),
         depth=10,
-        started_at=datetime(2026, 7, 17, 7, 5, tzinfo=timezone.utc),
+        started_at=datetime(2026, 7, 17, 7, 5, tzinfo=UTC),
         sample_index=10,
         samples=20,
         rows_collected=20,
@@ -436,7 +436,7 @@ def test_orderbook_collection_progress_redacts_secrets(tmp_path: Path) -> None:
 def test_orderbook_snapshot_features_are_deterministic() -> None:
     snapshot = lib.orderbook_snapshot_from_levels(
         ticker="SBER",
-        at=datetime(2026, 7, 15, 7, 5, tzinfo=timezone.utc),
+        at=datetime(2026, 7, 15, 7, 5, tzinfo=UTC),
         depth=2,
         bids=[
             {"price": {"units": "99", "nano": 900_000_000}, "quantity": "10"},
@@ -1009,7 +1009,7 @@ def test_liquidity_holdout_update_reads_orderbook_dates(tmp_path: Path) -> None:
         [
             lib.ResearchOrderBookSnapshot(
                 ticker="SBER",
-                at=datetime(2026, 7, 15, 8, 0, tzinfo=timezone.utc),
+                at=datetime(2026, 7, 15, 8, 0, tzinfo=UTC),
                 depth=10,
                 best_bid=100.0,
                 best_ask=100.1,
@@ -1023,7 +1023,7 @@ def test_liquidity_holdout_update_reads_orderbook_dates(tmp_path: Path) -> None:
             ),
             lib.ResearchOrderBookSnapshot(
                 ticker="SBER",
-                at=datetime(2026, 7, 16, 8, 0, tzinfo=timezone.utc),
+                at=datetime(2026, 7, 16, 8, 0, tzinfo=UTC),
                 depth=10,
                 best_bid=101.0,
                 best_ask=101.1,
@@ -1132,7 +1132,7 @@ def test_signal_triggered_orderbook_selection_deduplicates_seen_signals() -> Non
         "research_collect_signal_triggered_orderbooks",
         "research_collect_signal_triggered_orderbooks.py",
     )
-    now = datetime(2026, 7, 16, 15, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 7, 16, 15, 0, tzinfo=UTC)
     fresh = _event(now - timedelta(seconds=60))
     old = _event(now - timedelta(seconds=600))
     seen = {triggered.signal_key(fresh)}
@@ -1154,7 +1154,7 @@ def test_signal_triggered_orderbook_selection_returns_fresh_ticker() -> None:
         "research_collect_signal_triggered_orderbooks",
         "research_collect_signal_triggered_orderbooks.py",
     )
-    now = datetime(2026, 7, 16, 15, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 7, 16, 15, 0, tzinfo=UTC)
     fresh = _event(now - timedelta(seconds=60))
 
     tickers, keys = triggered.select_fresh_signal_tickers(
@@ -1169,7 +1169,7 @@ def test_signal_triggered_orderbook_selection_returns_fresh_ticker() -> None:
 
 
 def test_feature_windows_never_include_future_candles() -> None:
-    signal = _event(datetime(2026, 7, 15, 7, 10, tzinfo=timezone.utc))
+    signal = _event(datetime(2026, 7, 15, 7, 10, tzinfo=UTC))
     rows = [
         _candle(0, 100.0),
         _candle(1, 100.1),
@@ -1191,7 +1191,7 @@ def test_feature_windows_never_include_future_candles() -> None:
 
 
 def test_market_context_features_never_include_future_candles() -> None:
-    signal = _event(datetime(2026, 7, 15, 7, 10, tzinfo=timezone.utc))
+    signal = _event(datetime(2026, 7, 15, 7, 10, tzinfo=UTC))
     sber_rows = [
         lib.ResearchCandle("SBER", signal.source_event_at - timedelta(minutes=5), 100, 100, 100, 100, 100),
         lib.ResearchCandle("SBER", signal.source_event_at - timedelta(minutes=1), 100, 100, 100, 100, 100),
@@ -1218,7 +1218,7 @@ def test_market_context_features_never_include_future_candles() -> None:
 
 
 def test_market_context_index_can_be_limited_to_signal_times() -> None:
-    signal = _event(datetime(2026, 7, 15, 7, 10, tzinfo=timezone.utc))
+    signal = _event(datetime(2026, 7, 15, 7, 10, tzinfo=UTC))
     extra_at = signal.source_event_at + timedelta(minutes=1)
     sber_rows = [
         lib.ResearchCandle("SBER", signal.source_event_at - timedelta(minutes=5), 100, 100, 100, 100, 100),
@@ -1253,7 +1253,7 @@ def test_market_context_index_can_be_limited_to_signal_times() -> None:
 
 
 def test_gap_after_signal_makes_label_unavailable() -> None:
-    signal = _event(datetime(2026, 7, 15, 7, 10, tzinfo=timezone.utc))
+    signal = _event(datetime(2026, 7, 15, 7, 10, tzinfo=UTC))
     rows = [
         lib.ResearchCandle("SBER", signal.source_event_at, 100, 100, 100, 100, 100),
         lib.ResearchCandle(
@@ -1275,7 +1275,7 @@ def test_gap_after_signal_makes_label_unavailable() -> None:
 
 
 def test_triple_barrier_label_is_deterministic() -> None:
-    signal = _event(datetime(2026, 7, 15, 7, 10, tzinfo=timezone.utc))
+    signal = _event(datetime(2026, 7, 15, 7, 10, tzinfo=UTC))
     path = [
         lib.ResearchCandle("SBER", signal.source_event_at + timedelta(minutes=1), 100, 100, 100, 100.05, 100),
         lib.ResearchCandle("SBER", signal.source_event_at + timedelta(minutes=2), 100, 100, 100, 100.20, 100),
@@ -1465,7 +1465,7 @@ def test_orderbook_coverage_by_ticker_day_marks_missing_days() -> None:
             else:
                 price += 0.01
                 volume = 100.0
-            base_at = datetime(2026, 7, 15 + day_offset, 7, 5, tzinfo=timezone.utc)
+            base_at = datetime(2026, 7, 15 + day_offset, 7, 5, tzinfo=UTC)
             candles.append(
                 lib.ResearchCandle(
                     ticker="SBER",
@@ -2349,7 +2349,7 @@ def test_orderbook_coverage_filters_candles_to_snapshot_dates() -> None:
     candles = (
         lib.ResearchCandle(
             ticker="SBER",
-            at=datetime(2026, 7, 15, 8, 0, tzinfo=timezone.utc),
+            at=datetime(2026, 7, 15, 8, 0, tzinfo=UTC),
             open=100.0,
             high=101.0,
             low=99.0,
@@ -2358,7 +2358,7 @@ def test_orderbook_coverage_filters_candles_to_snapshot_dates() -> None:
         ),
         lib.ResearchCandle(
             ticker="SBER",
-            at=datetime(2026, 7, 16, 8, 0, tzinfo=timezone.utc),
+            at=datetime(2026, 7, 16, 8, 0, tzinfo=UTC),
             open=100.0,
             high=101.0,
             low=99.0,
@@ -2369,7 +2369,7 @@ def test_orderbook_coverage_filters_candles_to_snapshot_dates() -> None:
     snapshots = (
         lib.ResearchOrderBookSnapshot(
             ticker="SBER",
-            at=datetime(2026, 7, 16, 8, 0, tzinfo=timezone.utc),
+            at=datetime(2026, 7, 16, 8, 0, tzinfo=UTC),
             depth=10,
             best_bid=100.0,
             best_ask=100.1,
