@@ -7,8 +7,9 @@ import json
 import logging
 import os
 import time
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
 from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
@@ -38,6 +39,9 @@ from tinvest_signal_engine.domain.market_regime import (
 )
 from tinvest_signal_engine.domain.signal_lifecycle import evaluate_tracked_signal
 
+if TYPE_CHECKING:
+    from datetime import date
+
 logger = logging.getLogger(__name__)
 
 KEY_MOEX_PRICES = "market:moex:prices"
@@ -66,6 +70,32 @@ def _load_json_dict(rc: Any, key: str) -> dict[str, Any]:
         return {}
 
 
+def _backfill_missing_prices_from_levels(
+    prices: Mapping[str, dict[str, float]],
+    levels: Mapping[str, Mapping[str, float]],
+    *,
+    today: date,
+) -> dict[str, dict[str, float]]:
+    """Fill active instruments missing from today's fast price tick using 7d levels closes (0 extra DB queries)."""
+    merged: dict[str, dict[str, float]] = dict(prices)
+    for inst, rec in (levels or {}).items():
+        if inst in merged or not isinstance(rec, Mapping):
+            continue
+        if is_expired_quarterly_forts_contract(inst, today=today):
+            continue
+        last_px = float(rec.get("last") or 0.0)
+        if last_px <= 0:
+            continue
+        prev_close = float(rec.get("prev_close") or 0.0)
+        chg = ((last_px - prev_close) / prev_close) * 100.0 if prev_close > 0 else 0.0
+        merged[inst] = {
+            "last": round(last_px, 6),
+            "change_pct": round(chg, 3),
+            "change_5m_pct": 0.0,
+        }
+    return merged
+
+
 def refresh_moex_caches_in_redis(rc: Any) -> tuple[dict[str, dict[str, float]], dict[str, dict[str, float]]]:
     """Fetch latest MOEX prices (every tick) and PDH/PDL levels (TTL 15m) from ClickHouse."""
     from tinvest_signal_engine.config import load_secret
@@ -90,16 +120,6 @@ def refresh_moex_caches_in_redis(rc: Any) -> tuple[dict[str, dict[str, float]], 
         base_url=ch_url, database=ch_db, username=ch_user, password=ch_pass
     )
     try:
-        fresh_prices = adapter.fetch_latest_prices()
-        if fresh_prices:
-            fresh_prices = {
-                k: v
-                for k, v in fresh_prices.items()
-                if not is_expired_quarterly_forts_contract(k, today=today_msk)
-            }
-        if fresh_prices:
-            rc.set(KEY_MOEX_PRICES, json.dumps(fresh_prices, ensure_ascii=False), ex=300)
-            prices = fresh_prices
         try:
             levels_ttl = int(rc.ttl(KEY_MOEX_LEVELS))
         except Exception:
@@ -115,6 +135,19 @@ def refresh_moex_caches_in_redis(rc: Any) -> tuple[dict[str, dict[str, float]], 
             if fresh_levels:
                 rc.set(KEY_MOEX_LEVELS, json.dumps(fresh_levels, ensure_ascii=False), ex=1800)
                 levels = fresh_levels
+        fresh_prices = adapter.fetch_latest_prices()
+        if fresh_prices:
+            fresh_prices = {
+                k: v
+                for k, v in fresh_prices.items()
+                if not is_expired_quarterly_forts_contract(k, today=today_msk)
+            }
+        if fresh_prices:
+            fresh_prices = _backfill_missing_prices_from_levels(
+                fresh_prices, levels, today=today_msk
+            )
+            rc.set(KEY_MOEX_PRICES, json.dumps(fresh_prices, ensure_ascii=False), ex=300)
+            prices = fresh_prices
     finally:
         adapter.close()
     return prices, levels

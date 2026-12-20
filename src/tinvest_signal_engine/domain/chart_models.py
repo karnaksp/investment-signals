@@ -1314,7 +1314,15 @@ def build_breadth_summary_data(
         last_val = last_by_base.get(base)
         if last_val is None or last_val <= 0:
             last_val = _safe_float(payload.get("last"))
-        if pdh is None or pdl is None or last_val is None or pdh <= 0 or pdl <= 0 or last_val <= 0:
+        if (
+            pdh is None
+            or pdl is None
+            or last_val is None
+            or pdh <= 0
+            or pdl <= 0
+            or pdh <= pdl
+            or last_val <= 0
+        ):
             continue
         seen_levels.add(base)
         if last_val > pdh:
