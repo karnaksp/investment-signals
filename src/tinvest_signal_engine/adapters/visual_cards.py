@@ -5457,6 +5457,35 @@ def render_rr_card_png(
     return _to_png_bytes(img)
 
 
+def _lqdt_benchmark_note(*, is_custom: bool, key_rate_pct: float, variant: str = "bond") -> str:
+    """Return truthful subtitle for the LQDT reference row."""
+    if is_custom:
+        return "Пользовательский ориентир LQDT"
+    if variant == "div":
+        return f"Фонд денежного рынка при КС ЦБ {key_rate_pct:g}%"
+    return f"Фонд ликвидности при КС ЦБ {key_rate_pct:g}%"
+
+
+def _format_bond_subtitle(res: object) -> str:
+    """Format clean Russian /bond header subtitle with trimmed coupon and pluralized years."""
+    clean_s = f"{float(res.clean_price_rub):,.0f}".replace(",", " ")
+    coup_v = float(res.annual_coupon_rub)
+    if abs(coup_v - round(coup_v)) < 1e-6:
+        coup_s = f"{round(coup_v):,}".replace(",", " ")
+    else:
+        coup_s = f"{coup_v:,.2f}".replace(",", " ").rstrip("0").rstrip(".")
+    yrs_v = float(res.years_to_maturity)
+    if abs(yrs_v - round(yrs_v)) < 1e-6:
+        yrs_i = round(yrs_v)
+        yrs_s = f"{yrs_i} {_ru_plural(yrs_i, 'год', 'года', 'лет')}"
+    else:
+        yrs_s = f"{yrs_v:g} г."
+    return (
+        f"Цена {float(res.price_pct):.2f}% ({clean_s} ₽) · Купон {coup_s} ₽ "
+        f"({int(res.coupons_per_year)}×/год) · Срок {yrs_s}"
+    )
+
+
 def render_bond_yield_png(
     res: object,
     *,
@@ -5507,11 +5536,7 @@ def render_bond_yield_png(
         fill=_INK,
     )
 
-    clean_s = f"{float(res.clean_price_rub):,.0f}".replace(",", " ")
-    sub_txt = (
-        f"Цена {float(res.price_pct):.2f}% ({clean_s} ₽) · Купон {float(res.annual_coupon_rub):.1f} ₽ "
-        f"({int(res.coupons_per_year)}×/год) · Срок {float(res.years_to_maturity):g} г."
-    )
+    sub_txt = _format_bond_subtitle(res)
     draw.text((40, 86), _clamp_text(draw, sub_txt, f_sub, 1000.0), font=f_sub, fill=_MUTED)
 
     ytm_g = float(res.ytm_gross_pct)
@@ -5529,7 +5554,7 @@ def render_bond_yield_png(
         ("Эффективная YTM (до НДФЛ)", "С учётом реинвестирования купонов", ytm_g, (37, 99, 235, 255)),
         ("Чистая YTM (после 13%)", f"К ориентиру LQDT: {_fmt_pp_2(alpha)}", ytm_n, net_col),
         ("Текущая купонная доходность", "Годовой купон / чистая цена", cur_y, (14, 165, 233, 255)),
-        ("Ориентир LQDT (после 13%)", f"Фонд ликвидности при КС ЦБ {DEFAULT_CBR_KEY_RATE_PCT:g}%", bench, (100, 116, 139, 255)),
+        ("Ориентир LQDT (после 13%)", _lqdt_benchmark_note(is_custom=lqdt_net_benchmark_pct is not None, key_rate_pct=DEFAULT_CBR_KEY_RATE_PCT, variant="bond"), bench, (100, 116, 139, 255)),
     ]
     max_v = max([20.0, *(max(0.0, v) * 1.15 for _, _, v, _ in rows)])
     track_x0, track_x1 = 440, 860
@@ -5559,7 +5584,8 @@ def render_bond_yield_png(
     my0, my1 = 466, 594
     _draw_shadow_card(img, (40, my0, 1040, my1), radius=24)
     d = ImageDraw.Draw(img)
-    d.text((70, my0 + 18), "Денежный итог на 1 бумагу (номинал 1 000 ₽)", font=f_sec, fill=_INK)
+    face_s = f"{float(getattr(res, 'face_value_rub', 1000.0)):,.0f}".replace(",", " ")
+    d.text((70, my0 + 18), f"Денежный итог на 1 бумагу (номинал {face_s} ₽)", font=f_sec, fill=_INK)
     net_rub = float(res.total_net_profit_rub)
     np_txt = _fmt_rub_s0(net_rub)
     np_bg, np_fg = _sign_pill(net_rub, eps=0.5)
@@ -6264,7 +6290,7 @@ def render_dividend_card_png(
     rows = [
         ("Дивдоходность (до НДФЛ)", "Выплата / текущая цена акции", gross_y, (37, 99, 235, 255)),
         ("Чистая доходность (после 13%)", f"К ориентиру LQDT: {_fmt_pp_2(alpha)}", net_y, net_col),
-        ("Ориентир LQDT (после 13%)", f"Фонд денежного рынка при КС ЦБ {DEFAULT_CBR_KEY_RATE_PCT:g}%", bench, (100, 116, 139, 255)),
+        ("Ориентир LQDT (после 13%)", _lqdt_benchmark_note(is_custom=lqdt_net_benchmark_pct is not None, key_rate_pct=DEFAULT_CBR_KEY_RATE_PCT, variant="div"), bench, (100, 116, 139, 255)),
     ]
     max_v = max([18.0, *(v * 1.18 for _, _, v, _ in rows)])
     track_x0, track_x1 = 448, 860
