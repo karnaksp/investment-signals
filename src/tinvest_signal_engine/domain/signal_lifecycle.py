@@ -128,13 +128,15 @@ def evaluate_tracked_signal(
         return closed, LifecycleUpdate("STOPPED_OUT", closed, current_price, round(signed_ret_pct, 2), elapsed_min, msg)
 
     if not tracked.breakeven_notified and risk_dist > 0:
-        one_r_price = tracked.entry_price + risk_dist if is_long else tracked.entry_price - risk_dist
-        reached_1r = current_price >= one_r_price if is_long else current_price <= one_r_price
-        if reached_1r:
+        target_dist = abs(tracked.target_price - tracked.entry_price)
+        be_dist = min(risk_dist, target_dist * 0.65) if target_dist > 0 else risk_dist
+        be_price = tracked.entry_price + be_dist if is_long else tracked.entry_price - be_dist
+        reached_be = current_price >= be_price if is_long else current_price <= be_price
+        if reached_be:
             updated = replace(tracked, breakeven_notified=True)
             msg = (
                 f"🛡 <b>{html.escape(tracked.ticker)}</b>: сценарий в плюсе "
-                f"(<code>{current_price:g}</code>, <b>{_fmt_pct_2(signed_ret_pct)}</b>, &gt;1R за {elapsed_min} мин) — "
+                f"(<code>{current_price:g}</code>, <b>{_fmt_pct_2(signed_ret_pct)}</b> за {elapsed_min} мин) — "
                 "можно перенести стоп в безубыток."
             )
             return updated, LifecycleUpdate("BREAKEVEN", updated, current_price, round(signed_ret_pct, 2), elapsed_min, msg)

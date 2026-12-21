@@ -188,6 +188,8 @@ def _bull_trap_short(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]
     r_lo = _num(p.get("range_low"))
     r_hi = _num(p.get("range_high"))
     peak = _num(p.get("fakeout_peak"))
+    stop = _num(p.get("invalidation_price"), peak)
+    target = _num(p.get("target_price"))
     brk_bps = _num(p.get("breakout_bps"))
     trig_close = _num(p.get("trigger_close"), p.get("last_price"))
     flush_bps = _num(p.get("flush_drop_bps"), signal.metric_value)
@@ -221,7 +223,12 @@ def _bull_trap_short(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]
     flush_meta = f" ({', '.join(flush_details)})" if flush_details else ""
 
     tail = " Пробита и нижняя граница накопления." if broke_low else ""
-    invalidation = f" Отмена шорта выше {_fmt(peak, 4)}." if peak is not None else ""
+    lvl_parts: list[str] = []
+    if target is not None:
+        lvl_parts.append(f"ориентир цели {_fmt(target, 4)}")
+    if stop is not None:
+        lvl_parts.append(f"отмена шорта выше {_fmt(stop, 4)}")
+    invalidation = f" {' · '.join(lvl_parts).capitalize()}." if lvl_parts else ""
     headline = (
         f"{cons_part} → {sweep_part} и резкий слив с закрытием 5m на "
         f"{_fmt(trig_close, 4)}{flush_meta}.{tail}{invalidation}"
@@ -258,6 +265,7 @@ def _bear_trap_long(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]:
     r_lo = _num(p.get("range_low"))
     r_hi = _num(p.get("range_high"))
     spring_low = _num(p.get("spring_low"))
+    stop = _num(p.get("invalidation_price"), spring_low)
     brk_bps = _num(p.get("breakdown_bps"))
     trig_close = _num(p.get("trigger_close"), p.get("last_price"))
     reclaim_bps = _num(p.get("reclaim_rise_bps"), signal.metric_value)
@@ -294,8 +302,8 @@ def _bear_trap_long(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]:
     levels = []
     if target is not None:
         levels.append(f"ориентир цели {_fmt(target, 4)}")
-    if spring_low is not None:
-        levels.append(f"отмена ниже {_fmt(spring_low, 4)}")
+    if stop is not None:
+        levels.append(f"отмена ниже {_fmt(stop, 4)}")
     lvl_str = f" {' · '.join(levels).capitalize()}." if levels else ""
 
     headline = (

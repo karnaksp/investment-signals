@@ -337,6 +337,7 @@ class ConfiguredDeliverySender:
                 select_regime_pattern_stats,
             )
             from tinvest_signal_engine.domain.trade_sizing import (
+                calibrate_short_term_levels,
                 extract_trade_sizing,
                 format_trade_sizing_html,
             )
@@ -436,6 +437,14 @@ class ConfiguredDeliverySender:
                                 f"История 14д: {float(st_info['win_rate_pct']):.0f}% в плюс "
                                 f"(n={int(st_info['n'])}{med_part})"
                             )
+
+            calibrated = calibrate_short_term_levels(
+                signal.payload,
+                ticker=signal.ticker,
+                signal_type=signal.signal_type,
+            )
+            if calibrated.get("levels_calibrated"):
+                signal.payload.update(calibrated)
 
             plan = extract_trade_sizing(
                 signal.payload,
