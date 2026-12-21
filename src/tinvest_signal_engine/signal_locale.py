@@ -75,6 +75,16 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "candle_range_spike": "Широкий диапазон свечи",
     "bond_maturity_convergence": "Схождение облигации к номиналу",
     "morning_retracement_recommendation": "Вероятный утренний возврат цены",
+    "gold_miner_catchup_long": "Догон золотодобытчиков за золотом (лонг)",
+    "gold_miner_catchup_short": "Отыгрыш падения золота в акциях (шорт)",
+    "energy_fx_exporter_catchup_long": "Догон экспортёров за сырьём/валютой (лонг)",
+    "energy_fx_exporter_catchup_short": "Снижение экспортёров за сырьём/валютой (шорт)",
+    "evening_thin_dislocation_short": "Выброс вверх на тонкой вечёрке (шорт)",
+    "evening_thin_dislocation_long": "Пролив вниз на тонкой вечёрке (лонг)",
+    "vwap_trend_pullback_short": "Откат к VWAP в нисходящем тренде (шорт)",
+    "prev_day_dump_open_bounce_long": "Отскок на открытии после пролива (лонг)",
+    "prev_day_pump_open_fade_short": "Откат на открытии после роста (шорт)",
+    "oi_short_squeeze_fade_short": "Выдыхание шорт-сквиза на падении ОИ (шорт)",
 }
 
 

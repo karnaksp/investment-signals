@@ -18,6 +18,19 @@ _FUTURES_CURVE_TYPES = {
     "futures_basis_momentum",
 }
 
+_PROMOTED_SHADOW_TYPES = {
+    "gold_miner_catchup_long",
+    "gold_miner_catchup_short",
+    "energy_fx_exporter_catchup_long",
+    "energy_fx_exporter_catchup_short",
+    "evening_thin_dislocation_short",
+    "evening_thin_dislocation_long",
+    "vwap_trend_pullback_short",
+    "prev_day_dump_open_bounce_long",
+    "prev_day_pump_open_fade_short",
+    "oi_short_squeeze_fade_short",
+}
+
 
 def build_signal_interpretation(signal: TriggerSignal) -> dict[str, Any]:
     """Return a compact human-readable explanation and display facts.
@@ -57,6 +70,8 @@ def build_signal_interpretation(signal: TriggerSignal) -> dict[str, Any]:
         return _fvg_retest(signal, p)
     if st in {"cross_metal_lead_lag_long", "cross_metal_lead_lag_short"}:
         return _cross_metal_lead_lag(signal, p)
+    if st in _PROMOTED_SHADOW_TYPES:
+        return _promoted_shadow_signal(signal, p)
     if st == "bond_maturity_convergence":
         return _bond_maturity_convergence(signal, p)
     if st == "volume_spike":
@@ -982,6 +997,74 @@ def _aggressive_trade_burst(signal: TriggerSignal, p: dict[str, Any]) -> dict[st
         _fact("Оборот", _money(notional, signal), "estimated_notional"),
     ]
     return _pack(signal, headline, facts, direction=direction)
+
+
+def _promoted_shadow_signal(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]:
+    st = signal.signal_type
+    is_long = st.endswith("_long") or str(p.get("direction") or "") == "long"
+    dir_ru = "вверх (лонг)" if is_long else "вниз (шорт)"
+    entry = _num(p.get("trigger_close"), p.get("last_price"))
+    target = _num(p.get("target_price"))
+    stop = _num(p.get("invalidation_price"))
+    notional = _num(p.get("window_notional"))
+    vol_ratio = _num(p.get("volume_ratio"))
+    stop_cmp = "ниже" if is_long else "выше"
+
+    facts: list[dict[str, str]] = [_fact("Направление", dir_ru, "direction")]
+    base_reason = str(p.get("reason_ru") or "").strip()
+    if not base_reason:
+        if st.startswith(("gold_miner_catchup_", "energy_fx_exporter_catchup_")):
+            leader = str(p.get("leader_ticker") or "лидер")
+            l_mv = _num(p.get("leader_move_bps"))
+            lag = _num(p.get("lag_bps"))
+            base_reason = f"Расхождение с лидером {leader} ({_bps(l_mv)}), отставание {_bps(lag)}."
+        elif st.startswith("evening_thin_dislocation_"):
+            vwap = _num(p.get("main_session_vwap"))
+            dev = _num(p.get("deviation_bps"))
+            base_reason = f"Отклонение цены на тонкой вечерней сессии ({_bps(dev)}) от VWAP основной сессии {_fmt(vwap, 4)}."
+        elif st == "vwap_trend_pullback_short":
+            vwap = _num(p.get("session_vwap"))
+            base_reason = f"Откат фьючерса к VWAP {_fmt(vwap, 4)} внутри нисходящего тренда."
+        elif st.startswith("prev_day_"):
+            ret = _num(p.get("prev_day_return_bps"))
+            base_reason = f"Контртрендовая реакция на открытии после движения пред. дня ({_bps(ret)})."
+        elif st == "oi_short_squeeze_fade_short":
+            mv = _num(p.get("price_move_30m_bps"))
+            oi = _num(p.get("oi_change_30m_pct"))
+            base_reason = f"Выдыхание шорт-сквиза: цена {_bps(mv)}, ОИ {_signed_pct(oi)} за 30 мин."
+        else:
+            base_reason = "Статистически подтверждённый паттерн."
+
+    plan_bits: list[str] = []
+    if entry is not None:
+        plan_bits.append(f"вход около {_fmt(entry, 4)}")
+        facts.append(_fact("Ориентир входа", _fmt(entry, 4), "trigger_close"))
+    if target is not None:
+        plan_bits.append(f"цель {_fmt(target, 4)}")
+        facts.append(_fact("Ориентир цели", _fmt(target, 4), "target_price"))
+    if stop is not None:
+        plan_bits.append(f"отмена {stop_cmp} {_fmt(stop, 4)}")
+        facts.append(_fact("Отмена (стоп)", _fmt(stop, 4), "invalidation_price"))
+
+    if p.get("leader_ticker"):
+        facts.append(_fact("Лидер", str(p["leader_ticker"]), "leader_ticker"))
+    if _num(p.get("lag_bps")) is not None:
+        facts.append(_fact("Отставание", _bps(_num(p.get("lag_bps"))), "lag_bps"))
+    if _num(p.get("main_session_vwap")) is not None:
+        facts.append(_fact("VWAP основной сессии", _fmt(_num(p.get("main_session_vwap")), 4), "main_session_vwap"))
+    if _num(p.get("session_vwap")) is not None:
+        facts.append(_fact("VWAP сессии", _fmt(_num(p.get("session_vwap")), 4), "session_vwap"))
+    if _num(p.get("oi_change_30m_pct")) is not None:
+        facts.append(_fact("ΔОИ за 30м", _signed_pct(_num(p.get("oi_change_30m_pct"))), "oi_change_30m_pct"))
+    if vol_ratio is not None and vol_ratio > 0:
+        facts.append(_fact("Объём к норме", f"×{_fmt(vol_ratio, 1)}", "volume_ratio"))
+    if notional is not None and notional > 0:
+        facts.append(_fact("Оборот 5m", _money(notional, signal), "window_notional"))
+
+    headline = base_reason.rstrip(".") + "."
+    if plan_bits:
+        headline += " " + ", ".join(plan_bits).capitalize() + "."
+    return _pack(signal, headline, facts, direction="up" if is_long else "down")
 
 
 def _lead_lag(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]:

@@ -136,6 +136,8 @@ def _serialize_instrument_state(st: Any) -> dict[str, Any] | None:
             st.latest_stream_open_interest is not None,
             st.prev_session_high is not None,
             st.cur_session_high is not None,
+            st.prev_session_close is not None,
+            st.main_vwap_volume > 0,
         ]
     ):
         return None
@@ -189,6 +191,12 @@ def _serialize_instrument_state(st: Any) -> dict[str, Any] | None:
         "cur_session_date_msk": st.cur_session_date_msk,
         "cur_session_high": st.cur_session_high,
         "cur_session_low": st.cur_session_low,
+        "cur_session_open": st.cur_session_open,
+        "cur_session_close": st.cur_session_close,
+        "prev_session_close": st.prev_session_close,
+        "prev_session_return_bps": st.prev_session_return_bps,
+        "main_vwap_notional": st.main_vwap_notional,
+        "main_vwap_volume": st.main_vwap_volume,
         "five_minute_bars": [
             {
                 "bucket_start": b.bucket_start.isoformat(),
@@ -417,6 +425,24 @@ def _deserialize_instrument_state(blob: dict[str, Any]) -> InstrumentState:
     if blob.get("cur_session_low") is not None:
         with contextlib.suppress(TypeError, ValueError):
             st.cur_session_low = float(blob["cur_session_low"])
+    if blob.get("cur_session_open") is not None:
+        with contextlib.suppress(TypeError, ValueError):
+            st.cur_session_open = float(blob["cur_session_open"])
+    if blob.get("cur_session_close") is not None:
+        with contextlib.suppress(TypeError, ValueError):
+            st.cur_session_close = float(blob["cur_session_close"])
+    if blob.get("prev_session_close") is not None:
+        with contextlib.suppress(TypeError, ValueError):
+            st.prev_session_close = float(blob["prev_session_close"])
+    if blob.get("prev_session_return_bps") is not None:
+        with contextlib.suppress(TypeError, ValueError):
+            st.prev_session_return_bps = float(blob["prev_session_return_bps"])
+    if blob.get("main_vwap_notional") is not None:
+        with contextlib.suppress(TypeError, ValueError):
+            st.main_vwap_notional = float(blob["main_vwap_notional"])
+    if blob.get("main_vwap_volume") is not None:
+        with contextlib.suppress(TypeError, ValueError):
+            st.main_vwap_volume = float(blob["main_vwap_volume"])
 
     # Backfill session high/low from stored 5m bars if upgrading from older snapshot
     if st.cur_session_date_msk is None and st.five_minute_bars:

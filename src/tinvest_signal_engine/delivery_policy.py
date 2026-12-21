@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 from .domain.daily_positions import REPORT_SIGNAL_TYPE
 from .domain.indicators import FIVE_MINUTE_PATTERN_SIGNAL_TYPES
 from .domain.session_open import SESSION_SIGNAL_TYPES
+from .domain.shadow_evaluation import resolve_effective_shadow_mode
 from .serialization import utc_now
 
 if TYPE_CHECKING:
@@ -42,7 +43,25 @@ INFORMATIONAL_NOTIFICATION_TYPES = SESSION_SIGNAL_TYPES | _ALWAYS_TYPES | {
 MINIMUM_TRADING_NOTIONAL_RUB = 45_000_000.0
 BULL_TRAP_SHORT_MIN_NOTIONAL_RUB = 6_000_000.0
 FIVE_MINUTE_PATTERN_MIN_NOTIONAL_RUB = BULL_TRAP_SHORT_MIN_NOTIONAL_RUB
-_CALIBRATED_SIGNAL_MIN_FLOOR_RUB: dict[str, float] = dict.fromkeys(FIVE_MINUTE_PATTERN_SIGNAL_TYPES, FIVE_MINUTE_PATTERN_MIN_NOTIONAL_RUB)
+PROMOTED_SHADOW_MIN_NOTIONAL_RUB = 1_000_000.0
+PROMOTED_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
+    {
+        "gold_miner_catchup_long",
+        "gold_miner_catchup_short",
+        "energy_fx_exporter_catchup_long",
+        "energy_fx_exporter_catchup_short",
+        "evening_thin_dislocation_short",
+        "evening_thin_dislocation_long",
+        "vwap_trend_pullback_short",
+        "prev_day_dump_open_bounce_long",
+        "prev_day_pump_open_fade_short",
+        "oi_short_squeeze_fade_short",
+    }
+)
+_CALIBRATED_SIGNAL_MIN_FLOOR_RUB: dict[str, float] = {
+    **dict.fromkeys(FIVE_MINUTE_PATTERN_SIGNAL_TYPES, FIVE_MINUTE_PATTERN_MIN_NOTIONAL_RUB),
+    **dict.fromkeys(PROMOTED_SHADOW_SIGNAL_TYPES, PROMOTED_SHADOW_MIN_NOTIONAL_RUB),
+}
 _COMBO_TYPES = {"microstructure_combo_long", "microstructure_combo_short"}
 _LARGE_TRADE_TYPES = {"large_trade_print"}
 _VALIDATED_LONG_HORIZON_TYPES = {"bond_maturity_convergence"}
@@ -214,6 +233,9 @@ class DeliveryNotionalThresholds:
             )
             if class_override is not None:
                 return max(floor, class_override)
+        if signal_type in PROMOTED_SHADOW_SIGNAL_TYPES:
+            override = self._overrides.get(signal_type)
+            return max(floor, override) if override is not None else floor
         return max(floor, self._overrides.get(signal_type, self._default))
 
     def field_for(self, signal_type: str) -> str:
@@ -254,6 +276,8 @@ class DeliveryPolicy:
         *,
         delivered_count_since: Callable[[datetime, str | None, str | None], int]
         | None = None,
+        shadow_policy_provider: Callable[[], tuple[dict[str, Any], dict[str, str]]]
+        | None = None,
     ):
         self.enabled = bool(settings.signal_delivery_enabled)
         legacy_floor = settings.signal_min_quality_score
@@ -269,6 +293,10 @@ class DeliveryPolicy:
             0, int(settings.signal_delivery_instrument_cooldown_seconds)
         )
         self._delivered_count_since = delivered_count_since
+        self._shadow_policy_provider = shadow_policy_provider
+        self._redis_url = getattr(settings, "redis_url", "") or ""
+        self._shadow_policy_cache: tuple[float, dict[str, Any], dict[str, str]] | None = None
+        self._shadow_policy_ttl_seconds = 60.0
         self._type_rules = _parse_type_rules(settings.signal_delivery_type_rules_json)
         self.notional_thresholds = DeliveryNotionalThresholds(settings)
         self._recent_activity: dict[str, deque[tuple[datetime, str]]] = defaultdict(
@@ -379,24 +407,133 @@ class DeliveryPolicy:
             self._last_status_delivery[(signal.instrument_id, signal.signal_type)] = ts
         return candidate
 
+    def _load_shadow_policy_and_overrides(
+        self,
+    ) -> tuple[dict[str, Any], dict[str, str]]:
+        now_mono = time.monotonic()
+        if (
+            self._shadow_policy_cache is not None
+            and (now_mono - self._shadow_policy_cache[0]) < self._shadow_policy_ttl_seconds
+        ):
+            return self._shadow_policy_cache[1], self._shadow_policy_cache[2]
+        policy_state: dict[str, Any] = {}
+        manual_overrides: dict[str, str] = {}
+        if self._shadow_policy_provider is not None:
+            try:
+                p_raw, o_raw = self._shadow_policy_provider()
+                if isinstance(p_raw, dict):
+                    policy_state = p_raw
+                if isinstance(o_raw, dict):
+                    manual_overrides = {
+                        str(k): str(v).upper() for k, v in o_raw.items()
+                    }
+            except Exception as exc:
+                logger.debug("Shadow policy provider error: %s", type(exc).__name__)
+        elif self._redis_url:
+            try:
+                import redis
+
+                rc = redis.Redis.from_url(
+                    self._redis_url,
+                    socket_timeout=1.5,
+                    socket_connect_timeout=1.5,
+                )
+                try:
+                    raw_p = rc.get("shadow:policy:state")
+                    if raw_p:
+                        txt = raw_p.decode("utf-8") if isinstance(raw_p, (bytes, bytearray)) else str(raw_p)
+                        loaded = json.loads(txt)
+                        if isinstance(loaded, dict):
+                            policy_state = loaded
+                    raw_h = rc.hgetall("shadow:manual:overrides") or {}
+                    if raw_h:
+                        for k, v in raw_h.items():
+                            ks = k.decode("utf-8") if isinstance(k, (bytes, bytearray)) else str(k)
+                            vs = v.decode("utf-8") if isinstance(v, (bytes, bytearray)) else str(v)
+                            if vs.upper() in {"LIVE", "SHADOW", "OFF"}:
+                                manual_overrides[ks] = vs.upper()
+                    else:
+                        raw_o = rc.get("shadow:manual:overrides")
+                        if raw_o:
+                            txt_o = raw_o.decode("utf-8") if isinstance(raw_o, (bytes, bytearray)) else str(raw_o)
+                            loaded_o = json.loads(txt_o)
+                            if isinstance(loaded_o, dict):
+                                manual_overrides = {
+                                    str(k): str(v).upper()
+                                    for k, v in loaded_o.items()
+                                    if str(v).upper() in {"LIVE", "SHADOW", "OFF"}
+                                }
+                finally:
+                    rc.close()
+            except Exception as exc:
+                logger.debug("Shadow policy Redis fetch skipped: %s", type(exc).__name__)
+        self._shadow_policy_cache = (now_mono, policy_state, manual_overrides)
+        return policy_state, manual_overrides
+
     def _candidate_decision(
         self, signal: TriggerSignal, now: datetime
     ) -> DeliveryDecision:
         import os
 
         st = signal.signal_type
-        if (
-            signal.class_code == "TQBR"
-            and st in FIVE_MINUTE_PATTERN_SIGNAL_TYPES
-            and os.getenv("TQBR_FIVE_MINUTE_LIVE_DELIVERY_ENABLED", "false").lower()
-            not in {"1", "true", "yes"}
-        ):
-            return DeliveryDecision(
-                status=DELIVERY_SUPPRESSED,
-                reason="tqbr_5m_shadow_only",
-                rule="tqbr_5m_shadow_guard",
-                channel="admin_only",
+        if st in PROMOTED_SHADOW_SIGNAL_TYPES:
+            policy_state, manual_overrides = self._load_shadow_policy_and_overrides()
+            mode = resolve_effective_shadow_mode(
+                st,
+                policy_state=policy_state,
+                manual_overrides=manual_overrides,
             )
+            if mode != "LIVE":
+                return DeliveryDecision(
+                    status=DELIVERY_SUPPRESSED,
+                    reason="shadow_policy_not_promoted",
+                    rule="shadow_promotion_gate_v1",
+                    channel="admin_only",
+                )
+            if not self.notional_thresholds.allows(
+                st, signal.payload, class_code=signal.class_code
+            ):
+                return DeliveryDecision(
+                    status=DELIVERY_SUPPRESSED,
+                    reason="notional_below_delivery_threshold",
+                    rule=_NOTIONAL_DELIVERY_RULE,
+                )
+            return DeliveryDecision(
+                status=DELIVERY_DELIVERED,
+                reason="shadow_auto_promoted_live",
+                rule="shadow_promotion_gate_v1",
+                delivered_at=now,
+                channel="realtime",
+            )
+
+        tqbr_trap_promoted = False
+        if signal.class_code == "TQBR" and st in FIVE_MINUTE_PATTERN_SIGNAL_TYPES:
+            env_enabled = (
+                os.getenv("TQBR_FIVE_MINUTE_LIVE_DELIVERY_ENABLED", "false").lower()
+                in {"1", "true", "yes"}
+            )
+            if not env_enabled and st in {"bull_trap_short", "bear_trap_long"}:
+                shadow_key = (
+                    "tqbr_bull_trap_short"
+                    if st == "bull_trap_short"
+                    else "tqbr_bear_trap_long"
+                )
+                policy_state, manual_overrides = self._load_shadow_policy_and_overrides()
+                tqbr_trap_promoted = (
+                    resolve_effective_shadow_mode(
+                        shadow_key,
+                        policy_state=policy_state,
+                        manual_overrides=manual_overrides,
+                    )
+                    == "LIVE"
+                )
+            if not env_enabled and not tqbr_trap_promoted:
+                return DeliveryDecision(
+                    status=DELIVERY_SUPPRESSED,
+                    reason="tqbr_5m_shadow_only",
+                    rule="tqbr_5m_shadow_guard",
+                    channel="admin_only",
+                )
         custom = self._custom_decision(signal, now)
         if custom is not None and not custom.should_send:
             return custom
@@ -451,6 +588,7 @@ class DeliveryPolicy:
             if (
                 st in FIVE_MINUTE_PATTERN_SIGNAL_TYPES
                 and signal.class_code.strip().upper() != "SPBFUT"
+                and not (tqbr_trap_promoted and signal.class_code.strip().upper() == "TQBR")
             ):
                 return DeliveryDecision(
                     status=DELIVERY_SUPPRESSED,

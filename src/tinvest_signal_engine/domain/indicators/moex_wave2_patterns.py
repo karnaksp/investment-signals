@@ -61,7 +61,7 @@ def detect_prev_day_open_reversion(
             reference_price=reference_price,
             current_price=current_price,
             metric_bps=round(prev_day_return_bps, 2),
-            reason_ru=f"Фиксация на открытии после вчерашнего роста +{prev_day_return_bps / 100.0:.2f}%",
+            reason_ru=f"Фиксация на открытии после роста пред. дня +{prev_day_return_bps / 100.0:.2f}%",
         )
     if is_futures and prev_day_return_bps <= -min_dump_bps:
         return Wave2ShadowSignal(
@@ -70,7 +70,7 @@ def detect_prev_day_open_reversion(
             reference_price=reference_price,
             current_price=current_price,
             metric_bps=round(prev_day_return_bps, 2),
-            reason_ru=f"Отскок фьючерса на открытии после вчерашнего пролива {prev_day_return_bps / 100.0:.2f}%",
+            reason_ru=f"Отскок фьючерса на открытии после пролива пред. дня {prev_day_return_bps / 100.0:.2f}%",
         )
     return None
 

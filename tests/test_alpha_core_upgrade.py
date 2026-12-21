@@ -51,9 +51,9 @@ def test_shadow_cost_model_and_auto_gates() -> None:
     assert v_neg.gate_status == "DISABLE_NEGATIVE"
     assert v_neg.net_avg_bps == -12.0
 
-    # Stable positive across 5 days after costs -> AUTO_PROMOTED
+    # Stable positive across 5 days after costs (> 15 bps net) -> AUTO_PROMOTED
     pos_obs = [
-        ShadowObservation("good_det", "PLZL", f"2026-12-{10 + (i % 5):02d}", "TREND", 24.0 if i % 4 else 5.0, 10.0)
+        ShadowObservation("good_det", "PLZL", f"2026-12-{10 + (i % 5):02d}", "TREND", 35.0 if i % 4 else 12.0, 10.0)
         for i in range(25)
     ]
     v_pos = evaluate_shadow_detector("good_det", pos_obs)
@@ -184,9 +184,9 @@ def test_shadow_calibration_and_120m_verdict_and_hash_overrides() -> None:
     assert EVENING_DISLOCATION_CAL.equities_only is True
     assert FUTURES_BULL_TRAP_CAL.futures_only is True
 
-    # Strict promotion gates remain unchanged
+    # Strict promotion gates (raised to 15.0 bps net after costs)
     assert AUTO_PROMOTE_MIN_SAMPLES == 20
-    assert AUTO_PROMOTE_MIN_NET_AVG_BPS == 3.0
+    assert AUTO_PROMOTE_MIN_NET_AVG_BPS == 15.0
     assert AUTO_PROMOTE_MIN_WIN_RATE_PCT == 52.0
 
     # Weekday 12:00 MSK (09:00 UTC) is main session; 20:00 MSK (17:00 UTC) and Sunday are not

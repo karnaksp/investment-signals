@@ -7,12 +7,13 @@ import math
 from collections import defaultdict, deque
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from itertools import pairwise
 from statistics import fmean
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from .domain.bond_convergence import (
     HISTORICAL_EVIDENCE,
@@ -60,6 +61,27 @@ from .domain.indicators import (
     detect_us_open_judas_swing,
     moscow_date_str,
 )
+from .domain.indicators.moex_relative_value import (
+    ENERGY_FX_EXPORTER_PAIRS,
+    GOLD_MINER_CATCHUP_PAIRS,
+    detect_energy_fx_exporter_catchup,
+    detect_gold_miner_catchup,
+)
+from .domain.indicators.moex_session_patterns import detect_evening_thin_dislocation
+from .domain.indicators.moex_wave2_patterns import (
+    detect_oi_short_squeeze_fade,
+    detect_prev_day_open_reversion,
+    detect_vwap_trend_pullback_short,
+)
+from .domain.shadow_calibration import (
+    ENERGY_FX_CATCHUP_CAL,
+    EVENING_DISLOCATION_CAL,
+    GOLD_MINER_CATCHUP_CAL,
+    OI_SQUEEZE_FADE_CAL,
+    PREV_DAY_OPEN_REV_CAL,
+    VWAP_PULLBACK_SHORT_CAL,
+    is_main_session_msk,
+)
 from .domain.signal_identity import deterministic_signal_id
 from .models import NormalizedEvent, TriggerSignal
 from .serialization import quotation_to_float, utc_now
@@ -68,6 +90,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
     from .config import DetectorSettings
+
+_MSK = ZoneInfo("Europe/Moscow")
 
 
 @dataclass
@@ -138,6 +162,12 @@ class InstrumentState:
     cur_session_date_msk: str | None = None
     cur_session_high: float | None = None
     cur_session_low: float | None = None
+    cur_session_open: float | None = None
+    cur_session_close: float | None = None
+    prev_session_close: float | None = None
+    prev_session_return_bps: float | None = None
+    main_vwap_notional: float = 0.0
+    main_vwap_volume: float = 0.0
 
 
 class SignalDetector:
@@ -1921,16 +1951,47 @@ class SignalDetector:
             state.cur_session_date_msk = d_str
             state.cur_session_high = bar.high
             state.cur_session_low = bar.low
+            state.cur_session_open = bar.open
+            state.cur_session_close = bar.close
+            state.main_vwap_notional = 0.0
+            state.main_vwap_volume = 0.0
         elif d_str == state.cur_session_date_msk:
             state.cur_session_high = max(state.cur_session_high or bar.high, bar.high)
             state.cur_session_low = min(state.cur_session_low or bar.low, bar.low)
+            if state.cur_session_open is None:
+                state.cur_session_open = bar.open
+            state.cur_session_close = bar.close
         elif d_str > state.cur_session_date_msk:
             state.prev_session_date_msk = state.cur_session_date_msk
             state.prev_session_high = state.cur_session_high
             state.prev_session_low = state.cur_session_low
+            state.prev_session_close = state.cur_session_close
+            if (
+                state.cur_session_open is not None
+                and state.cur_session_close is not None
+                and state.cur_session_open > 0
+            ):
+                state.prev_session_return_bps = (
+                    (state.cur_session_close - state.cur_session_open)
+                    / state.cur_session_open
+                ) * 10_000.0
             state.cur_session_date_msk = d_str
             state.cur_session_high = bar.high
             state.cur_session_low = bar.low
+            state.cur_session_open = bar.open
+            state.cur_session_close = bar.close
+            state.main_vwap_notional = 0.0
+            state.main_vwap_volume = 0.0
+
+        bar_local = bar.bucket_start.astimezone(_MSK)
+        if (
+            bar_local.weekday() < 5
+            and time(10, 0) <= bar_local.time() < time(18, 45)
+            and bar.volume > 0
+        ):
+            typical = (bar.high + bar.low + bar.close) / 3.0
+            state.main_vwap_notional += typical * bar.volume
+            state.main_vwap_volume += bar.volume
 
     def _bull_trap_config(self, cfg: DetectorSettings) -> BullTrapShortConfig:
         return BullTrapShortConfig(
@@ -1980,26 +2041,36 @@ class SignalDetector:
         *,
         source_event_type: str,
     ) -> list[TriggerSignal]:
-        if (
-            cfg.bull_trap_allowed_classes
-            and event.class_code.strip().upper() not in cfg.bull_trap_allowed_classes
-        ):
-            return []
-
         # Order candidates from most specific structural confirmation to broad trap:
         candidates: list[TriggerSignal] = []
+        allow_core_5m = (
+            not cfg.bull_trap_allowed_classes
+            or event.class_code.strip().upper() in cfg.bull_trap_allowed_classes
+        )
+        if allow_core_5m:
+            for builder in (
+                self._candidate_cross_metal_lead_lag,
+                self._candidate_oi_squeeze_breakout,
+                self._candidate_pdh_pdl_sweep,
+                self._candidate_us_judas_swing,
+                self._candidate_ib_sweep_fade,
+                self._candidate_trapped_aggressor,
+                self._candidate_absorption_pinbar,
+                self._candidate_impulse_shelf,
+                self._candidate_fvg_retest,
+                self._candidate_bull_trap_short,
+                self._candidate_bear_trap_long,
+            ):
+                sig = builder(event, state, cfg, source_event_type=source_event_type)
+                if sig is not None:
+                    candidates.append(sig)
+
         for builder in (
-            self._candidate_cross_metal_lead_lag,
-            self._candidate_oi_squeeze_breakout,
-            self._candidate_pdh_pdl_sweep,
-            self._candidate_us_judas_swing,
-            self._candidate_ib_sweep_fade,
-            self._candidate_trapped_aggressor,
-            self._candidate_absorption_pinbar,
-            self._candidate_impulse_shelf,
-            self._candidate_fvg_retest,
-            self._candidate_bull_trap_short,
-            self._candidate_bear_trap_long,
+            self._candidate_cross_asset_catchup,
+            self._candidate_evening_thin_dislocation,
+            self._candidate_vwap_trend_pullback_short,
+            self._candidate_prev_day_open_reversion,
+            self._candidate_oi_short_squeeze_fade,
         ):
             sig = builder(event, state, cfg, source_event_type=source_event_type)
             if sig is not None:
@@ -3184,6 +3255,401 @@ class SignalDetector:
                 "flush_atr_multiple": round(max(2.0, abs(pattern.lag_bps) / 10.0), 2),
             },
         )
+
+    @staticmethod
+    def _latest_orderbook_spread_bps(state: InstrumentState) -> float | None:
+        if not state.orderbook_depth_snapshots:
+            return None
+        snap = state.orderbook_depth_snapshots[-1]
+        if snap.mid <= 0 or snap.best_ask < snap.best_bid:
+            return None
+        return ((snap.best_ask - snap.best_bid) / snap.mid) * 10_000.0
+
+    def _build_promoted_shadow_signal(
+        self,
+        *,
+        event: NormalizedEvent,
+        state: InstrumentState,
+        cfg: DetectorSettings,
+        source_event_type: str,
+        signal_type: str,
+        direction: str,
+        bar: FiveMinuteBar,
+        metric_bps: float,
+        baseline_bps: float,
+        invalidation_price: float,
+        target_price: float,
+        reason_ru: str,
+        extra_payload: dict[str, Any],
+        cooldown_seconds: int,
+        volume_ratio: float = 1.0,
+        window_seconds: int = 300,
+    ) -> TriggerSignal | None:
+        state.last_active_at[signal_type] = event.source_time
+        if not self._is_alert_ready_for(
+            state=state,
+            signal_type=signal_type,
+            now=event.source_time,
+            cooldown_seconds=max(int(cfg.alert_cooldown_seconds), cooldown_seconds),
+        ):
+            return None
+        signed_bps = abs(metric_bps) if direction == "long" else -abs(metric_bps)
+        common = self._common_five_minute_payload(
+            event=event,
+            state=state,
+            cfg=cfg,
+            direction=direction,
+            bar_seconds=max(60, int(cfg.bull_trap_bar_seconds)),
+            trigger_open=bar.open,
+            trigger_high=bar.high,
+            trigger_low=bar.low,
+            trigger_close=bar.close,
+            trigger_volume=bar.volume,
+            trigger_notional=bar.notional,
+            signed_delta_qty=bar.signed_delta_qty,
+            trade_count=bar.trade_count,
+            volume_ratio=volume_ratio,
+            signed_move_bps=signed_bps,
+            invalidation_price=invalidation_price,
+            target_price=target_price,
+        )
+        return TriggerSignal(
+            signal_id=str(uuid4()),
+            detected_at=utc_now(),
+            instrument_id=event.instrument_id,
+            ticker=event.ticker,
+            class_code=event.class_code,
+            alias=event.alias,
+            source_event_type=source_event_type,
+            signal_type=signal_type,
+            severity=2,
+            metric_value=float(abs(metric_bps)),
+            baseline_value=float(max(abs(baseline_bps), 1e-6)),
+            z_score=round(float(abs(metric_bps)) / max(abs(baseline_bps), 1.0), 2),
+            window_seconds=window_seconds,
+            summary=f"{event.ticker} {reason_ru}",
+            payload={
+                **common,
+                "signal_origin": "shadow_promoted",
+                "reason_ru": reason_ru,
+                **extra_payload,
+            },
+        )
+
+    def _candidate_evening_thin_dislocation(
+        self,
+        event: NormalizedEvent,
+        state: InstrumentState,
+        cfg: DetectorSettings,
+        *,
+        source_event_type: str,
+    ) -> TriggerSignal | None:
+        if state.main_vwap_volume <= 0 or not state.five_minute_bars:
+            return None
+        if EVENING_DISLOCATION_CAL.equities_only and event.class_code.strip().upper() != "TQBR":
+            return None
+        sp = self._latest_orderbook_spread_bps(state)
+        if sp is not None and sp > EVENING_DISLOCATION_CAL.max_entry_spread_bps:
+            return None
+        bar = state.five_minute_bars[-1]
+        main_vwap = state.main_vwap_notional / state.main_vwap_volume
+        sig = detect_evening_thin_dislocation(
+            ticker=event.instrument_id,
+            at=bar.bucket_start,
+            main_session_vwap=main_vwap,
+            current_price=bar.close,
+            min_dislocation_bps=EVENING_DISLOCATION_CAL.min_dislocation_bps,
+        )
+        if sig is None:
+            return None
+        is_long = sig.signal_type.endswith("_long")
+        invalidation = bar.low * 0.996 if is_long else bar.high * 1.004
+        return self._build_promoted_shadow_signal(
+            event=event,
+            state=state,
+            cfg=cfg,
+            source_event_type=source_event_type,
+            signal_type=sig.signal_type,
+            direction="long" if is_long else "short",
+            bar=bar,
+            metric_bps=sig.deviation_bps,
+            baseline_bps=EVENING_DISLOCATION_CAL.min_dislocation_bps,
+            invalidation_price=invalidation,
+            target_price=main_vwap,
+            reason_ru=sig.reason_ru,
+            extra_payload={
+                "main_session_vwap": round(main_vwap, 6),
+                "deviation_bps": round(sig.deviation_bps, 2),
+            },
+            cooldown_seconds=14_400,
+        )
+
+    def _candidate_vwap_trend_pullback_short(
+        self,
+        event: NormalizedEvent,
+        state: InstrumentState,
+        cfg: DetectorSettings,
+        *,
+        source_event_type: str,
+    ) -> TriggerSignal | None:
+        if event.class_code.strip().upper() != "SPBFUT":
+            return None
+        if state.main_vwap_volume <= 0 or len(state.five_minute_bars) < 7:
+            return None
+        sp = self._latest_orderbook_spread_bps(state)
+        if sp is not None and sp > VWAP_PULLBACK_SHORT_CAL.max_entry_spread_bps:
+            return None
+        bars = list(state.five_minute_bars)
+        bar = bars[-1]
+        px_30m = bars[-7].close
+        main_vwap = state.main_vwap_notional / state.main_vwap_volume
+        sig = detect_vwap_trend_pullback_short(
+            ticker=event.instrument_id,
+            at=bar.bucket_start,
+            is_futures=True,
+            session_vwap=main_vwap,
+            price_30m_ago=px_30m,
+            current_price=bar.close,
+            bar_falling=(bar.close < bar.open),
+            min_prior_below_vwap_bps=VWAP_PULLBACK_SHORT_CAL.min_prior_below_vwap_bps,
+            max_touch_band_bps=VWAP_PULLBACK_SHORT_CAL.max_touch_band_bps,
+        )
+        if sig is None:
+            return None
+        recent_low = min(b.low for b in bars[-7:])
+        return self._build_promoted_shadow_signal(
+            event=event,
+            state=state,
+            cfg=cfg,
+            source_event_type=source_event_type,
+            signal_type=sig.signal_type,
+            direction="short",
+            bar=bar,
+            metric_bps=sig.metric_bps,
+            baseline_bps=VWAP_PULLBACK_SHORT_CAL.min_prior_below_vwap_bps,
+            invalidation_price=max(bar.high, main_vwap) * 1.003,
+            target_price=min(recent_low, bar.close * 0.995),
+            reason_ru=sig.reason_ru,
+            extra_payload={
+                "session_vwap": round(main_vwap, 6),
+                "price_30m_ago": round(px_30m, 6),
+                "metric_bps": round(sig.metric_bps, 2),
+            },
+            cooldown_seconds=21_600,
+            window_seconds=1800,
+        )
+
+    def _candidate_prev_day_open_reversion(
+        self,
+        event: NormalizedEvent,
+        state: InstrumentState,
+        cfg: DetectorSettings,
+        *,
+        source_event_type: str,
+    ) -> TriggerSignal | None:
+        if (
+            state.prev_session_close is None
+            or state.prev_session_close <= 0
+            or state.prev_session_return_bps is None
+            or not state.five_minute_bars
+        ):
+            return None
+        sp = self._latest_orderbook_spread_bps(state)
+        if sp is not None and sp > PREV_DAY_OPEN_REV_CAL.max_entry_spread_bps:
+            return None
+        bar = state.five_minute_bars[-1]
+        is_fut = event.class_code.strip().upper() == "SPBFUT"
+        sig = detect_prev_day_open_reversion(
+            ticker=event.instrument_id,
+            at=bar.bucket_start,
+            is_futures=is_fut,
+            prev_day_return_bps=state.prev_session_return_bps,
+            current_price=bar.close,
+            reference_price=state.prev_session_close,
+            min_pump_bps=PREV_DAY_OPEN_REV_CAL.min_pump_bps,
+            min_dump_bps=PREV_DAY_OPEN_REV_CAL.min_dump_bps,
+        )
+        if sig is None:
+            return None
+        is_long = sig.signal_type.endswith("_long")
+        invalidation = bar.low * 0.995 if is_long else bar.high * 1.005
+        target = bar.close * 1.006 if is_long else bar.close * 0.994
+        baseline = PREV_DAY_OPEN_REV_CAL.min_dump_bps if is_long else PREV_DAY_OPEN_REV_CAL.min_pump_bps
+        return self._build_promoted_shadow_signal(
+            event=event,
+            state=state,
+            cfg=cfg,
+            source_event_type=source_event_type,
+            signal_type=sig.signal_type,
+            direction="long" if is_long else "short",
+            bar=bar,
+            metric_bps=state.prev_session_return_bps,
+            baseline_bps=baseline,
+            invalidation_price=invalidation,
+            target_price=target,
+            reason_ru=sig.reason_ru,
+            extra_payload={
+                "prev_day_return_bps": round(state.prev_session_return_bps, 2),
+                "prev_session_close": round(state.prev_session_close, 6),
+            },
+            cooldown_seconds=21_600,
+        )
+
+    def _candidate_oi_short_squeeze_fade(
+        self,
+        event: NormalizedEvent,
+        state: InstrumentState,
+        cfg: DetectorSettings,
+        *,
+        source_event_type: str,
+    ) -> TriggerSignal | None:
+        if event.class_code.strip().upper() != "SPBFUT" or len(state.five_minute_bars) < 7:
+            return None
+        sp = self._latest_orderbook_spread_bps(state)
+        if sp is not None and sp > OI_SQUEEZE_FADE_CAL.max_entry_spread_bps:
+            return None
+        bars = list(state.five_minute_bars)
+        old = bars[-7]
+        cur = bars[-1]
+        if (
+            old.close <= 0
+            or cur.close <= 0
+            or old.open_interest_close is None
+            or old.open_interest_close <= 0
+            or cur.open_interest_close is None
+            or cur.open_interest_close <= 0
+        ):
+            return None
+        price_mv_bps = ((cur.close - old.close) / old.close) * 10_000.0
+        oi_chg_pct = (
+            (cur.open_interest_close - old.open_interest_close)
+            / old.open_interest_close
+        ) * 100.0
+        sig = detect_oi_short_squeeze_fade(
+            ticker=event.instrument_id,
+            at=cur.bucket_start,
+            is_futures=True,
+            price_move_30m_bps=price_mv_bps,
+            oi_change_30m_pct=oi_chg_pct,
+            current_price=cur.close,
+            reference_price=old.close,
+            min_price_move_bps=OI_SQUEEZE_FADE_CAL.min_price_move_bps,
+            max_oi_drop_pct=OI_SQUEEZE_FADE_CAL.max_oi_drop_pct,
+        )
+        if sig is None:
+            return None
+        return self._build_promoted_shadow_signal(
+            event=event,
+            state=state,
+            cfg=cfg,
+            source_event_type=source_event_type,
+            signal_type=sig.signal_type,
+            direction="short",
+            bar=cur,
+            metric_bps=price_mv_bps,
+            baseline_bps=OI_SQUEEZE_FADE_CAL.min_price_move_bps,
+            invalidation_price=cur.high * 1.003,
+            target_price=min(old.close, cur.close * 0.996),
+            reason_ru=sig.reason_ru,
+            extra_payload={
+                "price_move_30m_bps": round(price_mv_bps, 2),
+                "oi_change_30m_pct": round(oi_chg_pct, 3),
+            },
+            cooldown_seconds=OI_SQUEEZE_FADE_CAL.cooldown_minutes * 60,
+            window_seconds=1800,
+        )
+
+    def _candidate_cross_asset_catchup(
+        self,
+        event: NormalizedEvent,
+        state: InstrumentState,
+        cfg: DetectorSettings,
+        *,
+        source_event_type: str,
+    ) -> TriggerSignal | None:
+        if not state.five_minute_bars:
+            return None
+        cur = state.five_minute_bars[-1]
+        if not is_main_session_msk(cur.bucket_start):
+            return None
+        sp = self._latest_orderbook_spread_bps(state)
+        for pairs, detector_fn, cal in (
+            (GOLD_MINER_CATCHUP_PAIRS, detect_gold_miner_catchup, GOLD_MINER_CATCHUP_CAL),
+            (ENERGY_FX_EXPORTER_PAIRS, detect_energy_fx_exporter_catchup, ENERGY_FX_CATCHUP_CAL),
+        ):
+            if sp is not None and sp > cal.max_entry_spread_bps:
+                continue
+            need = cal.lookback_bars_5m + 1
+            if len(state.five_minute_bars) < need:
+                continue
+            f_bars = list(state.five_minute_bars)
+            f_old = f_bars[-need]
+            f_cur = f_bars[-1]
+            if f_old.close <= 0 or f_cur.close <= 0:
+                continue
+            f_mv = ((f_cur.close - f_old.close) / f_old.close) * 10_000.0
+            for leader_key, follower_key in pairs:
+                if follower_key != event.instrument_id:
+                    continue
+                leader_state = self._states.get(leader_key)
+                if leader_state is None or len(leader_state.five_minute_bars) < need:
+                    continue
+                l_bars = list(leader_state.five_minute_bars)
+                l_old = l_bars[-need]
+                l_cur = l_bars[-1]
+                if abs((f_cur.bucket_start - l_cur.bucket_start).total_seconds()) > 900:
+                    continue
+                if l_old.close <= 0 or l_cur.close <= 0:
+                    continue
+                l_mv = ((l_cur.close - l_old.close) / l_old.close) * 10_000.0
+                avg_vol = fmean(b.volume for b in l_bars[-cal.lookback_bars_5m :])
+                vol_ratio = (l_cur.volume / avg_vol) if avg_vol > 0 else 1.0
+                sig = detector_fn(
+                    leader_ticker=leader_key,
+                    follower_ticker=follower_key,
+                    leader_move_bps=l_mv,
+                    follower_move_bps=f_mv,
+                    leader_volume_ratio=vol_ratio,
+                    min_leader_move_bps=cal.min_leader_move_bps,
+                    min_volume_ratio=cal.min_volume_ratio,
+                    min_lag_bps=cal.min_lag_bps,
+                )
+                if sig is None:
+                    continue
+                is_long = sig.signal_type.endswith("_long")
+                move_frac = max(0.004, min(0.012, abs(sig.lag_bps) / 10_000.0 * 0.65))
+                target = f_cur.close * (1.0 + move_frac) if is_long else f_cur.close * (1.0 - move_frac)
+                invalidation = f_cur.low * 0.995 if is_long else f_cur.high * 1.005
+                leader_ticker = leader_key.split("_", maxsplit=1)[0]
+                dir_word = "вырос" if l_mv >= 0 else "снизился"
+                reason_ru = (
+                    f"Лидер {leader_ticker} {dir_word} на {abs(l_mv):.0f} б.п., "
+                    f"{event.ticker} отстал на {abs(sig.lag_bps):.0f} б.п. (объём ×{vol_ratio:.1f})"
+                )
+                return self._build_promoted_shadow_signal(
+                    event=event,
+                    state=state,
+                    cfg=cfg,
+                    source_event_type=source_event_type,
+                    signal_type=sig.signal_type,
+                    direction="long" if is_long else "short",
+                    bar=f_cur,
+                    metric_bps=sig.lag_bps,
+                    baseline_bps=cal.min_lag_bps,
+                    invalidation_price=invalidation,
+                    target_price=target,
+                    reason_ru=reason_ru,
+                    extra_payload={
+                        "leader_ticker": leader_ticker,
+                        "leader_move_bps": round(l_mv, 1),
+                        "follower_move_bps": round(f_mv, 1),
+                        "lag_bps": round(sig.lag_bps, 1),
+                    },
+                    cooldown_seconds=cal.cooldown_minutes * 60,
+                    volume_ratio=vol_ratio,
+                    window_seconds=cal.lookback_minutes * 60,
+                )
+        return None
 
     def _process_candle_event(
         self,

@@ -530,6 +530,9 @@ class ConfiguredDeliverySender:
             from tinvest_signal_engine.adapters.redis_signal_lifecycle import (
                 RedisSignalLifecycleStore,
             )
+            from tinvest_signal_engine.delivery_policy import (
+                PROMOTED_SHADOW_SIGNAL_TYPES,
+            )
             from tinvest_signal_engine.domain.indicators import (
                 FIVE_MINUTE_PATTERN_SIGNAL_TYPES,
             )
@@ -592,7 +595,10 @@ class ConfiguredDeliverySender:
                     )
                 )
 
-            if signal.signal_type in FIVE_MINUTE_PATTERN_SIGNAL_TYPES and plan is not None:
+            if (
+                signal.signal_type in FIVE_MINUTE_PATTERN_SIGNAL_TYPES
+                or signal.signal_type in PROMOTED_SHADOW_SIGNAL_TYPES
+            ) and plan is not None:
                 tracked = TrackedSignal(
                     signal_id=str(signal.signal_id),
                     ticker=signal.ticker,
