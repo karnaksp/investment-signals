@@ -33,6 +33,8 @@ from .futures_orchestration_defs import (
     db_hygiene_schedule,
     evening_recap_job,
     evening_recap_schedule,
+    nightly_detector_reload_job,
+    nightly_detector_reload_schedule,
     nightly_futures_universe_schedule,
     personal_morning_briefing_job,
     personal_morning_briefing_schedule,
@@ -240,6 +242,7 @@ defs = Definitions(
         weekly_broker_trade_review_job,
         preopen_gap_predictor_job,
         weekend_impulse_quiz_job,
+        nightly_detector_reload_job,
     ],
     schedules=[
         daily_threshold_schedule,
@@ -262,5 +265,6 @@ defs = Definitions(
         weekly_broker_trade_review_schedule,
         preopen_gap_predictor_schedule,
         weekend_impulse_quiz_schedule,
+        nightly_detector_reload_schedule,
     ],
 )

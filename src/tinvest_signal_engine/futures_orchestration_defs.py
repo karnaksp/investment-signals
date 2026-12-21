@@ -8,6 +8,7 @@ from datetime import UTC
 from dagster import (
     DefaultScheduleStatus,
     Definitions,
+    Field,
     RetryPolicy,
     ScheduleDefinition,
     in_process_executor,
@@ -516,6 +517,40 @@ weekend_impulse_quiz_schedule = ScheduleDefinition(
 )
 
 
+@op(
+    name="nightly_detector_reload_op",
+    tags={"component": "detector-reload"},
+    config_schema={"force": Field(bool, default_value=False, is_required=False)},
+    retry_policy=RetryPolicy(max_retries=1, delay=30),
+)
+def nightly_detector_reload_op(context) -> None:
+    from tinvest_signal_engine.services.detector_reload_service import (
+        request_detector_reload,
+    )
+
+    force = bool(context.op_config.get("force", False))
+    result = request_detector_reload(reason="nightly_schedule", force=force)
+    context.log.info("Nightly detector reload result: %s", result)
+
+
+@job(
+    name="nightly_detector_reload_job",
+    executor_def=in_process_executor,
+    tags={"dagster/max_runtime": "180"},
+)
+def nightly_detector_reload_job() -> None:
+    nightly_detector_reload_op()
+
+
+nightly_detector_reload_schedule = ScheduleDefinition(
+    name="nightly_detector_reload",
+    job=nightly_detector_reload_job,
+    cron_schedule="0 2 * * *",
+    execution_timezone="Europe/Moscow",
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+
+
 defs = Definitions(
     jobs=[
         refresh_liquid_futures_universe_job,
@@ -534,6 +569,7 @@ defs = Definitions(
         weekly_broker_trade_review_job,
         preopen_gap_predictor_job,
         weekend_impulse_quiz_job,
+        nightly_detector_reload_job,
     ],
     schedules=[
         nightly_futures_universe_schedule,
@@ -552,5 +588,6 @@ defs = Definitions(
         weekly_broker_trade_review_schedule,
         preopen_gap_predictor_schedule,
         weekend_impulse_quiz_schedule,
+        nightly_detector_reload_schedule,
     ],
 )
