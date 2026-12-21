@@ -34,6 +34,7 @@ class PersonalDigestData:
     top_news: tuple[tuple[str, str], ...] = ()
     anti_tilt_warning: str | None = None
     breadth_line: str = ""
+    top_news_sources_html: tuple[str, ...] = ()
 
 
 def _lookup_record(ticker: str, mapping: Mapping[str, Mapping[str, float]]) -> Mapping[str, float] | None:
@@ -119,10 +120,16 @@ def format_personal_digest_html(data: PersonalDigestData) -> str:
 
     if data.top_news:
         lines.append("\n<b>Главные новости:</b>")
-        for sent, title in data.top_news[:2]:
+        for idx, (sent, title) in enumerate(data.top_news[:2]):
             s_up = (sent or "").upper()
             dot = "🟢" if s_up == "POSITIVE" else ("🔴" if s_up == "NEGATIVE" else "⚪")
-            lines.append(f"{dot} {html.escape(title[:105])}")
+            src_html = (
+                data.top_news_sources_html[idx]
+                if idx < len(data.top_news_sources_html)
+                else ""
+            )
+            src_suffix = f" <i>({src_html})</i>" if src_html else ""
+            lines.append(f"{dot} {html.escape(title[:105])}{src_suffix}")
 
     if not (data.positions_summary or data.watch_movers or data.nearest_alerts):
         lines.append("\n<i>Настройте /watch, /pos и /alert — они появятся прямо в этом брифинге.</i>")

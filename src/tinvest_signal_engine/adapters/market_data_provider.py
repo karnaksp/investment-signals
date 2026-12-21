@@ -411,6 +411,7 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
                         summary=art.summary,
                         url=art.url,
                         published_at=pub_label,
+                        source_urls=art.source_urls,
                     )
                 )
         except Exception as exc:
@@ -446,6 +447,7 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
                         summary=c.summary,
                         url=c.url,
                         published_at=pub_utc.astimezone(_MSK).strftime("%d.%m.%Y %H:%M МСК"),
+                        source_urls=c.source_urls,
                     )
                 )
         except Exception as exc:

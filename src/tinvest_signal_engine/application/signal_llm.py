@@ -781,7 +781,7 @@ class SignalLlmEnrichmentUseCase:
             # Update cooldown timestamp
             self._last_analysis_at[cache_key] = self._clock().timestamp()
 
-            html_block = format_llm_analysis_html(result)
+            html_block = format_llm_analysis_html(result, news_items=context.news_items)
             plain_block = format_llm_analysis_plain(result)
 
             res = {

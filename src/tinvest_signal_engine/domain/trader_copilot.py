@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -179,6 +180,7 @@ class InternetNewsItem:
     summary: str = ""
     url: str = ""
     published_at: str = ""
+    source_urls: tuple[tuple[str, str], ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -187,6 +189,7 @@ class InternetNewsItem:
             "summary": self.summary,
             "url": self.url,
             "published_at": self.published_at,
+            "source_urls": dict(self.source_urls),
         }
 
 
@@ -207,6 +210,7 @@ class TraderCopilotResponse:
     model_used: str = ""
     tokens_used: int = 0
     created_at: datetime = field(default_factory=lambda: datetime.now(tz=UTC))
+    news_items: tuple[InternetNewsItem, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -284,8 +288,63 @@ def format_trader_response_html(
         lines.extend(f"• {html.escape(rf)}" for rf in response.risk_factors)
 
     if response.news_catalysts:
+        from tinvest_signal_engine.domain.news_intelligence import (
+            format_news_article_sources_html,
+            is_safe_http_url,
+        )
+
         lines.append("")
         lines.append("<b>Источники:</b>")
-        lines.extend(f"• <i>{html.escape(cat)}</i>" for cat in response.news_catalysts[:2])
+        used_item_indices: set[int] = set()
+        linkable_items = [
+            (i, item)
+            for i, item in enumerate(response.news_items)
+            if is_safe_http_url(item.url) or bool(item.source_urls)
+        ]
+        for idx, cat in enumerate(response.news_catalysts[:2]):
+            matched_item: InternetNewsItem | None = None
+            if linkable_items:
+                cat_low = cat.lower()
+                cat_words = set(re.findall(r"[a-zа-яё0-9]{3,}", cat_low))
+                best_score = 0
+                best_i: int | None = None
+                for i, item in linkable_items:
+                    if i in used_item_indices:
+                        continue
+                    title_low = item.title.lower()
+                    if title_low and (title_low in cat_low or cat_low in title_low):
+                        best_score = 100
+                        best_i = i
+                        matched_item = item
+                        break
+                    title_words = set(re.findall(r"[a-zа-яё0-9]{3,}", title_low))
+                    overlap = len(cat_words & title_words)
+                    if overlap > best_score:
+                        best_score = overlap
+                        best_i = i
+                        matched_item = item
+                if matched_item is not None and best_score >= 2 and best_i is not None:
+                    used_item_indices.add(best_i)
+                else:
+                    matched_item = None
+                    unused = [(i, it) for i, it in linkable_items if i not in used_item_indices]
+                    if idx < len(response.news_items):
+                        cand = response.news_items[idx]
+                        if (is_safe_http_url(cand.url) or bool(cand.source_urls)) and idx not in used_item_indices:
+                            matched_item = cand
+                            used_item_indices.add(idx)
+                    if matched_item is None and unused:
+                        best_i, matched_item = unused[0]
+                        used_item_indices.add(best_i)
+            if matched_item is not None:
+                src_links = format_news_article_sources_html(
+                    matched_item,
+                    max_sources=2,
+                    default_label="Ссылка",
+                )
+                if src_links and "<a href=" in src_links:
+                    lines.append(f"• <i>{html.escape(cat)}</i> ({src_links})")
+                    continue
+            lines.append(f"• <i>{html.escape(cat)}</i>")
 
     return "\n".join(lines).strip()

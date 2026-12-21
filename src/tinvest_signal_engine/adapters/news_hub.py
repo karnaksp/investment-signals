@@ -287,6 +287,7 @@ class RedisNewsHubStore(NewsProviderPort):
                         url=c.url,
                         published_at=c.published_at.isoformat(),
                         ticker=clean,
+                        source_urls=c.source_urls,
                     )
                 )
             except Exception as exc:

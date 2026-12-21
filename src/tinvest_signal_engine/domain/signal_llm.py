@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from datetime import datetime
 
 
@@ -21,6 +22,7 @@ class NewsArticle:
     url: str = ""
     ticker: str = ""
     sector: str = ""
+    source_urls: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -95,7 +97,11 @@ class LlmAnalysisResult:
         }
 
 
-def format_llm_analysis_html(result: LlmAnalysisResult) -> str:
+def format_llm_analysis_html(
+    result: LlmAnalysisResult,
+    *,
+    news_items: Sequence[NewsArticle] = (),
+) -> str:
     """Format structured analysis into clean Telegram-compatible HTML without emojis or LLM tags."""
     bias_text = {
         "LONG": "<b>LONG</b>",
@@ -115,11 +121,27 @@ def format_llm_analysis_html(result: LlmAnalysisResult) -> str:
     if result.orderflow_interpretation:
         lines.append(f"• <b>Поток ордеров:</b> {html.escape(result.orderflow_interpretation.strip())}")
 
+    src_suffix = ""
+    if result.has_catalyst and news_items:
+        from tinvest_signal_engine.domain.news_intelligence import (
+            format_news_article_sources_html,
+        )
+
+        unique_links: list[str] = []
+        for item in news_items:
+            link_html = format_news_article_sources_html(item, max_sources=2)
+            if link_html and "<a href=" in link_html and link_html not in unique_links:
+                unique_links.append(link_html)
+            if len(unique_links) >= 2:
+                break
+        if unique_links:
+            src_suffix = f" <i>({', '.join(unique_links)})</i>"
+
     driver_text = result.catalyst_summary.strip() if result.catalyst_summary else ""
     if driver_text:
-        lines.append(f"• <b>Катализатор:</b> {html.escape(driver_text)}")
+        lines.append(f"• <b>Катализатор:</b> {html.escape(driver_text)}{src_suffix}")
     elif result.has_catalyst:
-        lines.append("• <b>Катализатор:</b> Корпоративный новостной фон")
+        lines.append(f"• <b>Катализатор:</b> Корпоративный новостной фон{src_suffix}")
     else:
         lines.append("• <b>Катализатор:</b> Локальный дисбаланс рыночных заявок в стакане")
 

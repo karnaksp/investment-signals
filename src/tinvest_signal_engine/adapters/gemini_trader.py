@@ -528,6 +528,7 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
                                     direct_answer=str(parsed.get("direct_answer") or ""),
                                     model_used=candidate_model,
                                     tokens_used=tokens,
+                                    news_items=tuple(news_items[:5]) if (allow_setup and news_items) else (),
                                 )
                     elif resp.status_code == 503:
                         logger.warning("Gemini model %s busy (503), attempt %d/2", candidate_model, attempt + 1)

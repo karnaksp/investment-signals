@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING
 from tinvest_signal_engine.domain.news_intelligence import (
     NewsCluster,
     NewsEventCategory,
+    _normalize_source_urls,
+    format_news_sources_html,
     has_tier1_source,
 )
 from tinvest_signal_engine.domain.number_format import signed_float
@@ -30,6 +32,9 @@ class NewsFlowAnomaly:
     detected_at: datetime
     move_pct: float = 0.0
     news_count: int = 0
+    sources: tuple[str, ...] = ()
+    url: str = ""
+    source_urls: tuple[tuple[str, str], ...] = ()
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -40,6 +45,9 @@ class NewsFlowAnomaly:
             "detected_at": self.detected_at.isoformat(),
             "move_pct": round(self.move_pct, 3),
             "news_count": self.news_count,
+            "sources": list(self.sources),
+            "url": self.url,
+            "source_urls": dict(self.source_urls),
         }
 
     @classmethod
@@ -50,6 +58,12 @@ class NewsFlowAnomaly:
             dt_utc = dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
         except ValueError:
             dt_utc = datetime.now(tz=UTC)
+        raw_sources = data.get("sources") or ()
+        sources = (
+            tuple(str(s) for s in raw_sources if str(s).strip())
+            if isinstance(raw_sources, (list, tuple))
+            else ()
+        )
         return cls(
             kind=str(data.get("kind") or "SILENT_MOVE"),
             ticker=str(data.get("ticker") or "").upper(),
@@ -58,6 +72,9 @@ class NewsFlowAnomaly:
             detected_at=dt_utc,
             move_pct=float(data.get("move_pct") or 0.0),  # type: ignore[arg-type]
             news_count=int(data.get("news_count") or 0),  # type: ignore[arg-type]
+            sources=sources,
+            url=str(data.get("url") or ""),
+            source_urls=_normalize_source_urls(data.get("source_urls")),
         )
 
 
@@ -153,6 +170,9 @@ def detect_priced_in_news(
                     detected_at=ref_now,
                     move_pct=move,
                     news_count=len(c.sources),
+                    sources=c.sources,
+                    url=c.url,
+                    source_urls=c.source_urls,
                 )
             )
             if len(out) >= 12:
@@ -178,9 +198,17 @@ def format_news_flow_anomalies_html(anomalies: Sequence[NewsFlowAnomaly]) -> str
         )
     if priced_in:
         lines.append("\n<b>Новость без реакции (уже в цене?):</b>")
-        lines.extend(
-            f"• 🧊 <b>{html.escape(a.ticker)}</b> ({signed_float(a.move_pct, 2)}%) — {html.escape(a.title_ru)}\n"
-            f"  <i>{html.escape(a.detail_ru)}</i>"
-            for a in priced_in[:8]
-        )
+        for a in priced_in[:8]:
+            src_html = format_news_sources_html(
+                a.sources,
+                url=a.url,
+                source_urls=a.source_urls,
+                max_sources=2,
+            )
+            src_suffix = f" <i>({src_html})</i>" if src_html else ""
+            lines.append(
+                f"• 🧊 <b>{html.escape(a.ticker)}</b> ({signed_float(a.move_pct, 2)}%) — "
+                f"{html.escape(a.title_ru)}{src_suffix}\n"
+                f"  <i>{html.escape(a.detail_ru)}</i>"
+            )
     return "\n".join(lines)

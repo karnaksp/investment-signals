@@ -587,7 +587,10 @@ def build_recap_card() -> tuple[bytes, str, dict[str, object] | None] | None:
         return None
     prices = _load_dict(rc, "market:moex:prices")
     levels = _load_dict(rc, "market:moex:levels")
-    from tinvest_signal_engine.domain.news_intelligence import clean_news_headline
+    from tinvest_signal_engine.domain.news_intelligence import (
+        clean_news_headline,
+        format_cluster_sources_html,
+    )
     from tinvest_signal_engine.domain.telegram_commands import rank_diverse_news
 
     clusters = RedisNewsHubStore(rc).recent_clusters(limit=30, min_impact=55)
@@ -598,10 +601,12 @@ def build_recap_card() -> tuple[bytes, str, dict[str, object] | None] | None:
         max_per_category=1,
     )
     news_titles = [clean_news_headline(str(getattr(c, "title", ""))) for c in diverse_clusters[:2]]
+    news_sources_html = [format_cluster_sources_html(c, max_sources=2) for c in diverse_clusters[:2]]
     png, caption = build_evening_recap_payload(
         prices=prices,
         levels=levels,
         news_titles=news_titles,
+        news_sources_html=news_sources_html,
         delivered_today=_fetch_today_signal_count(),
     )
     if png is None:
@@ -932,7 +937,12 @@ def _assemble_ticker_snapshot_data(ticker: str):
     from tinvest_signal_engine.domain.telegram_commands import rank_diverse_news
 
     news_items: list[tuple[str, str]] = []
+    news_sources_html: list[str] = []
     try:
+        from tinvest_signal_engine.domain.news_intelligence import (
+            format_cluster_sources_html,
+        )
+
         matched_news = [
             c
             for c in RedisNewsHubStore(rc).recent_clusters(limit=100, min_impact=30)
@@ -946,6 +956,7 @@ def _assemble_ticker_snapshot_data(ticker: str):
             max_per_category=2,
         )
         news_items = [(c.sentiment, clean_news_headline(c.title)) for c in top_matched[:2]]  # type: ignore[attr-defined]
+        news_sources_html = [format_cluster_sources_html(c, max_sources=2) for c in top_matched[:2]]
     except Exception as exc:
         logger.debug("Ticker snapshot news lookup fallback: %s", exc)
 
@@ -971,6 +982,7 @@ def _assemble_ticker_snapshot_data(ticker: str):
         recent_news=tuple(news_items),
         recent_signals=recent_sigs,
         session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
+        recent_news_sources_html=tuple(news_sources_html),
     )
     return snap, resolved
 
@@ -1507,7 +1519,10 @@ def _assemble_personal_digest_data() -> Any:
             watch_items.append((abs(chg), f"<b>{html.escape(wt)}</b> {px_str} ({_fmt_cap_pct(chg)})"))
     watch_items.sort(key=lambda x: x[0], reverse=True)
 
-    from tinvest_signal_engine.domain.news_intelligence import clean_news_headline
+    from tinvest_signal_engine.domain.news_intelligence import (
+        clean_news_headline,
+        format_cluster_sources_html,
+    )
     from tinvest_signal_engine.domain.telegram_commands import rank_diverse_news
 
     diverse_news = rank_diverse_news(
@@ -1517,6 +1532,7 @@ def _assemble_personal_digest_data() -> Any:
         max_per_category=1,
     )
     top_news = tuple((c.sentiment, clean_news_headline(c.title)) for c in diverse_news[:2])  # type: ignore[attr-defined]
+    top_news_sources_html = tuple(format_cluster_sources_html(c, max_sources=2) for c in diverse_news[:2])
     br = build_breadth_summary_data(prices, levels)
     br_line = (
         f"A/D {br.advancing}:{br.declining} · медиана {_fmt_cap_pct(br.median_change_pct)} · "
@@ -1536,6 +1552,7 @@ def _assemble_personal_digest_data() -> Any:
         top_news=top_news,
         anti_tilt_warning=detect_anti_tilt_warning(journal),
         breadth_line=br_line,
+        top_news_sources_html=top_news_sources_html,
     )
 
 
@@ -3652,7 +3669,10 @@ def build_news_board_card(
         RedisNewsHubStore,
     )
     from tinvest_signal_engine.adapters.visual_cards import render_news_board_png
-    from tinvest_signal_engine.domain.news_intelligence import clean_news_headline
+    from tinvest_signal_engine.domain.news_intelligence import (
+        clean_news_headline,
+        format_cluster_sources_html,
+    )
     from tinvest_signal_engine.domain.telegram_callbacks import (
         build_news_tickers_keyboard,
     )
@@ -3702,12 +3722,9 @@ def build_news_board_card(
         raw_t = clean_news_headline(str(getattr(c, "title", "") or ""))
         short_t = (raw_t[:82].rstrip() + "…") if len(raw_t) > 85 else raw_t
         safe_t = _html.escape(short_t)
-        srcs = tuple(getattr(c, "sources", ()) or ())
-        src_lbl = _html.escape(str(srcs[0])) if srcs else "RSS"
-        url = str(getattr(c, "url", "") or "").strip()
-        if url.startswith(("https://", "http://")):
-            safe_u = _html.escape(url, quote=True)
-            line = f'{i}. <a href="{safe_u}">{safe_t}</a> <i>({src_lbl})</i>'
+        src_lbl = format_cluster_sources_html(c, max_sources=2, default_label="RSS")
+        if "<a href=" in src_lbl:
+            line = f"{i}. {safe_t} <i>({src_lbl})</i>"
         else:
             line = f"{i}. <b>{safe_t}</b> <i>({src_lbl})</i>"
         if sum(len(x) + 1 for x in lines) + len(line) <= 980:

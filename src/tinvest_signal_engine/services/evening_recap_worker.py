@@ -8,7 +8,10 @@ import json
 import logging
 import os
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
 from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
@@ -101,6 +104,7 @@ def build_evening_recap_payload(
     paper_leader: str = "",
     date_label: str = "",
     now: datetime | None = None,
+    news_sources_html: Sequence[str] = (),
 ) -> tuple[bytes | None, str]:
     """Pure assembly helper returning (heatmap_png_or_None, caption_html)."""
     base_utc = now if now is not None else datetime.now(tz=UTC)
@@ -157,7 +161,10 @@ def build_evening_recap_payload(
 
     if news_titles:
         lines.append("\n<b>Главное за день:</b>")
-        lines.extend(f"• {html.escape(title[:110])}" for title in news_titles[:2])
+        for idx, title in enumerate(news_titles[:2]):
+            src_html = news_sources_html[idx] if idx < len(news_sources_html) else ""
+            src_suffix = f" <i>({src_html})</i>" if src_html else ""
+            lines.append(f"• {html.escape(title[:110])}{src_suffix}")
 
     del paper_leader
     caption = _join_html_lines_within_limit(lines, limit=1024)
@@ -177,8 +184,12 @@ def run_evening_recap(
     prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
     levels = _load_dict(rc, "market:moex:levels") if rc is not None else {}
     news_titles: list[str] = []
+    news_sources_html: list[str] = []
     if rc is not None:
-        from tinvest_signal_engine.domain.news_intelligence import clean_news_headline
+        from tinvest_signal_engine.domain.news_intelligence import (
+            clean_news_headline,
+            format_cluster_sources_html,
+        )
         from tinvest_signal_engine.domain.telegram_commands import rank_diverse_news
 
         clusters = RedisNewsHubStore(rc).recent_clusters(limit=30, min_impact=55)
@@ -189,12 +200,14 @@ def run_evening_recap(
             max_per_category=1,
         )
         news_titles = [clean_news_headline(str(getattr(c, "title", ""))) for c in diverse_clusters[:2]]
+        news_sources_html = [format_cluster_sources_html(c, max_sources=2) for c in diverse_clusters[:2]]
 
     delivered = _fetch_today_signal_count()
     png, caption = build_evening_recap_payload(
         prices=prices,
         levels=levels,
         news_titles=news_titles,
+        news_sources_html=news_sources_html,
         delivered_today=delivered,
     )
     if not send:

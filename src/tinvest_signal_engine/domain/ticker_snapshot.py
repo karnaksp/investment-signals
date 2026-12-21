@@ -31,6 +31,7 @@ class TickerSnapshotData:
     recent_news: tuple[tuple[str, str], ...] = ()  # (sentiment, title)
     recent_signals: tuple[RecentDeliveredSignal, ...] = ()
     session_label: str = "MOEX"
+    recent_news_sources_html: tuple[str, ...] = ()
 
 
 def _fmt_pct_2(val: float) -> str:
@@ -112,10 +113,16 @@ def format_ticker_snapshot_html(data: TickerSnapshotData) -> str:
     if data.recent_news:
         lines.append("")
         lines.append("<b>Свежие новости:</b>")
-        for sent, headline in data.recent_news[:2]:
+        for idx, (sent, headline) in enumerate(data.recent_news[:2]):
             s_up = (sent or "").upper()
             dot = "🟢" if s_up == "POSITIVE" else ("🔴" if s_up == "NEGATIVE" else "⚪")
-            lines.append(f"{dot} {html.escape(headline[:105])}")
+            src_html = (
+                data.recent_news_sources_html[idx]
+                if idx < len(data.recent_news_sources_html)
+                else ""
+            )
+            src_suffix = f" <i>({src_html})</i>" if src_html else ""
+            lines.append(f"{dot} {html.escape(headline[:105])}{src_suffix}")
 
     if data.recent_signals:
         lines.append("")

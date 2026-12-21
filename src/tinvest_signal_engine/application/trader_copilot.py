@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Protocol
 
 from tinvest_signal_engine.domain.copilot_intent import (
@@ -272,5 +273,7 @@ class TraderCopilotUseCase:
             market_context=market_context,
             news_items=news_items,
         )
+        if response.news_catalysts and not response.news_items and news_items:
+            response = replace(response, news_items=tuple(news_items[:5]))
 
         return response, (market_context if ticker else None)

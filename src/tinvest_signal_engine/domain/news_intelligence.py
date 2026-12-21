@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -13,6 +15,116 @@ from tinvest_signal_engine.domain.signal_llm import LlmAnalysisResult, LlmSignal
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+
+def is_safe_http_url(url: str) -> bool:
+    """Return True only for absolute http(s) URLs safe for Telegram HTML links."""
+    clean = (url or "").strip()
+    return clean.startswith(("https://", "http://"))
+
+
+def format_news_source_link_html(label: str, url: str) -> str:
+    """Format a single news source label as a safe clickable HTML link when URL is valid."""
+    clean_label = (label or "").strip()
+    clean_url = (url or "").strip()
+    if is_safe_http_url(clean_url):
+        return f'<a href="{html.escape(clean_url, quote=True)}">{html.escape(clean_label)}</a>'
+    return html.escape(clean_label)
+
+
+def _normalize_source_urls(raw: object) -> tuple[tuple[str, str], ...]:
+    """Normalize mapping or sequence of (source, url) pairs, keeping only safe http(s) URLs."""
+    pairs: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    items: list[tuple[object, object]] = []
+    if isinstance(raw, Mapping):
+        items = list(raw.items())
+    elif isinstance(raw, (list, tuple)):
+        items.extend(
+            (entry[0], entry[1])
+            for entry in raw
+            if isinstance(entry, (list, tuple)) and len(entry) == 2
+        )
+    for k, v in items:
+        key = str(k or "").strip()
+        val = str(v or "").strip()
+        if not key or key in seen or not is_safe_http_url(val):
+            continue
+        seen.add(key)
+        pairs.append((key, val))
+    return tuple(pairs)
+
+
+def format_news_sources_html(
+    sources: Sequence[str],
+    *,
+    url: str = "",
+    source_urls: Mapping[str, str] | Sequence[tuple[str, str]] = (),
+    max_sources: int | None = None,
+    sep: str = ", ",
+    default_label: str = "",
+) -> str:
+    """Format one or more news sources as clickable Telegram HTML links with safe fallback."""
+    url_map = dict(_normalize_source_urls(source_urls))
+    url_map_low = {k.lower(): v for k, v in url_map.items()}
+    fallback_url = (url or "").strip() if is_safe_http_url(url) else ""
+    clean_sources = [str(s).strip() for s in sources if str(s).strip()]
+    if max_sources is not None:
+        clean_sources = clean_sources[:max_sources]
+    if not clean_sources:
+        return format_news_source_link_html(default_label, fallback_url) if default_label else ""
+    rendered = [
+        format_news_source_link_html(
+            src,
+            url_map.get(src) or url_map_low.get(src.lower()) or fallback_url,
+        )
+        for src in clean_sources
+    ]
+    return sep.join(rendered)
+
+
+def format_cluster_sources_html(
+    cluster: object,
+    *,
+    max_sources: int | None = None,
+    sep: str = ", ",
+    default_label: str = "",
+) -> str:
+    """Duck-typed wrapper formatting a NewsCluster's sources as clickable HTML links."""
+    sources = tuple(getattr(cluster, "sources", ()) or ())
+    url = str(getattr(cluster, "url", "") or "")
+    source_urls = getattr(cluster, "source_urls", ()) or ()
+    return format_news_sources_html(
+        sources,
+        url=url,
+        source_urls=source_urls,
+        max_sources=max_sources,
+        sep=sep,
+        default_label=default_label,
+    )
+
+
+def format_news_article_sources_html(
+    article: object,
+    *,
+    max_sources: int = 2,
+    sep: str = ", ",
+    default_label: str = "",
+) -> str:
+    """Format a NewsArticle or InternetNewsItem's comma-separated sources as clickable HTML links."""
+    raw_source = str(getattr(article, "source", "") or "")
+    sources = [s.strip() for s in raw_source.split(",") if s.strip()]
+    url = str(getattr(article, "url", "") or "")
+    source_urls = getattr(article, "source_urls", ()) or ()
+    effective_default = default_label or ("Источник" if is_safe_http_url(url) else "")
+    return format_news_sources_html(
+        sources,
+        url=url,
+        source_urls=source_urls,
+        max_sources=max_sources,
+        sep=sep,
+        default_label=effective_default,
+    )
 
 
 class NewsEventCategory(StrEnum):
@@ -71,6 +183,7 @@ class NewsCluster:
     tickers: tuple[str, ...]
     sources: tuple[str, ...]
     url: str = ""
+    source_urls: tuple[tuple[str, str], ...] = ()
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -84,10 +197,16 @@ class NewsCluster:
             "tickers": list(self.tickers),
             "sources": list(self.sources),
             "url": self.url,
+            "source_urls": dict(self.source_urls),
         }
 
     @classmethod
     def from_dict(cls, data: dict[str, object]) -> NewsCluster:
+        sources = tuple(str(x) for x in (data.get("sources") or ()))  # type: ignore[union-attr]
+        url = str(data.get("url") or "")
+        parsed_su = _normalize_source_urls(data.get("source_urls"))
+        if not parsed_su and sources and is_safe_http_url(url):
+            parsed_su = ((sources[0], url.strip()),)
         return cls(
             cluster_id=str(data["cluster_id"]),
             title=str(data["title"]),
@@ -97,8 +216,9 @@ class NewsCluster:
             sentiment=str(data.get("sentiment") or "NEUTRAL"),
             impact_score=int(data.get("impact_score") or 0),  # type: ignore[arg-type]
             tickers=tuple(str(x) for x in (data.get("tickers") or ())),  # type: ignore[union-attr]
-            sources=tuple(str(x) for x in (data.get("sources") or ())),  # type: ignore[union-attr]
-            url=str(data.get("url") or ""),
+            sources=sources,
+            url=url,
+            source_urls=parsed_su,
         )
 
 
@@ -791,6 +911,7 @@ def classify_news_item(
         ts = ts.replace(tzinfo=UTC)
 
     fp = normalize_headline_fingerprint(clean_title)
+    init_source_urls = ((source, url.strip()),) if (source and is_safe_http_url(url)) else ()
     if any(nk in combined for nk in _NOISE_KEYWORDS):
         return NewsCluster(
             cluster_id=fp,
@@ -803,6 +924,7 @@ def classify_news_item(
             tickers=(),
             sources=(source,) if source else (),
             url=url,
+            source_urls=init_source_urls,
         )
 
     category = NewsEventCategory.GENERAL_MARKET
@@ -903,6 +1025,7 @@ def classify_news_item(
             tickers=(),
             sources=(source,) if source else (),
             url=url,
+            source_urls=init_source_urls,
         )
 
     if tickers:
@@ -945,6 +1068,7 @@ def classify_news_item(
         tickers=tickers,
         sources=(source,) if source else (),
         url=url,
+        source_urls=init_source_urls,
     )
 
 
@@ -958,6 +1082,14 @@ def merge_news_clusters(existing: NewsCluster, incoming: NewsCluster) -> NewsClu
     for t in incoming.tickers:
         if t not in tickers_list:
             tickers_list.append(t)
+    merged_su: dict[str, str] = dict(_normalize_source_urls(existing.source_urls))
+    if existing.sources and is_safe_http_url(existing.url) and existing.sources[0] not in merged_su:
+        merged_su[existing.sources[0]] = existing.url.strip()
+    for k, v in _normalize_source_urls(incoming.source_urls):
+        if k not in merged_su:
+            merged_su[k] = v
+    if incoming.sources and is_safe_http_url(incoming.url) and incoming.sources[0] not in merged_su:
+        merged_su[incoming.sources[0]] = incoming.url.strip()
     boost = 10 if len(sources_list) >= 2 and len(existing.sources) < 2 else 0
     return NewsCluster(
         cluster_id=existing.cluster_id,
@@ -970,6 +1102,7 @@ def merge_news_clusters(existing: NewsCluster, incoming: NewsCluster) -> NewsClu
         tickers=tuple(tickers_list),
         sources=tuple(sources_list),
         url=existing.url or incoming.url,
+        source_urls=tuple(merged_su.items()),
     )
 
 
@@ -996,6 +1129,7 @@ def reclassify_stored_cluster(cluster: NewsCluster) -> NewsCluster:
         tickers=reclassified.tickers,
         sources=cluster.sources,
         url=cluster.url,
+        source_urls=cluster.source_urls,
     )
 
 

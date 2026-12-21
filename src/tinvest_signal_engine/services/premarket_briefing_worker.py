@@ -63,7 +63,9 @@ def _load_overnight_news() -> tuple[NewsArticle, ...]:
                         title=clean_news_headline(c.title),
                         summary=c.summary,
                         source=", ".join(c.sources),
+                        url=c.url,
                         published_at=c.published_at.isoformat(),
+                        source_urls=c.source_urls,
                     )
                     for c in clusters[:10]
                 )
@@ -187,6 +189,26 @@ def run_premarket_briefing(
         result = llm_service.generate_premarket_briefing(context)
         if result:
             html_content = format_premarket_briefing_html(result)
+            if html_content and isinstance(context.overnight_news, (tuple, list)):
+                from tinvest_signal_engine.domain.news_intelligence import (
+                    clean_news_headline,
+                    format_news_article_sources_html,
+                    is_safe_http_url,
+                )
+
+                src_lines: list[str] = []
+                for n in context.overnight_news:
+                    if not is_safe_http_url(getattr(n, "url", "")):
+                        continue
+                    src_html = format_news_article_sources_html(n, max_sources=2)
+                    if src_html and "<a href=" in src_html:
+                        src_lines.append(
+                            f"• {html.escape(clean_news_headline(n.title)[:110])} <i>({src_html})</i>"
+                        )
+                    if len(src_lines) >= 3:
+                        break
+                if src_lines:
+                    html_content += "\n\n<b>Первоисточники:</b>\n" + "\n".join(src_lines)
         else:
             logger.warning("LLM briefing failed; falling back to deterministic summary")
 
@@ -210,10 +232,14 @@ def run_premarket_briefing(
         if context.overnight_news:
             from tinvest_signal_engine.domain.news_intelligence import (
                 clean_news_headline,
+                format_news_article_sources_html,
             )
 
             lines.append("\n<b>Ночной фон:</b>")
-            lines.extend(f"• {html.escape(clean_news_headline(n.title))}" for n in context.overnight_news[:4])
+            for n in context.overnight_news[:4]:
+                src_html = format_news_article_sources_html(n, max_sources=2)
+                src_suffix = f" <i>({src_html})</i>" if src_html else ""
+                lines.append(f"• {html.escape(clean_news_headline(n.title))}{src_suffix}")
         html_content = "\n".join(lines)
 
     # Append real PDH/PDL key levels from Redis when available (0 LLM tokens)

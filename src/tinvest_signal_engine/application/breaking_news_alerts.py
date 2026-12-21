@@ -11,10 +11,12 @@ from zoneinfo import ZoneInfo
 from tinvest_signal_engine.domain.news_intelligence import (
     NewsCluster,
     NewsEventCategory,
+    format_cluster_sources_html,
     has_tier1_source,
     is_digest_or_reprint,
     news_category_label_ru,
 )
+from tinvest_signal_engine.domain.number_format import signed_float
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -105,11 +107,11 @@ def select_breaking_news_alerts(
         if age_minutes <= impulse_max_age_minutes:
             for t in c.tickers:
                 for k, rec in moex_prices.items():
-                    base = k.split("_")[0]
+                    base = k.split("_", maxsplit=1)[0]
                     if base == t or (len(t) == 2 and base.startswith(t)):
                         chg5 = float(rec.get("change_5m_pct") or 0.0)
                         if abs(chg5) >= 0.5:
-                            moved_note = f"{base} {chg5:+.2f}% за 5 мин"
+                            moved_note = f"{base} {signed_float(chg5, 2)}% за 5 мин"
                             break
                 if moved_note:
                     break
@@ -144,7 +146,7 @@ def select_breaking_news_alerts(
             lines.append(f"• <b>{html.escape(pos_warning)}</b>")
         meta_parts = [f"Опубликовано: {html.escape(pub_msk_str)}"]
         if c.sources:
-            meta_parts.append(f"Источники: {html.escape(', '.join(c.sources[:3]))}")
+            meta_parts.append(f"Источники: {format_cluster_sources_html(c, max_sources=3)}")
         lines.append(f"• <i>{' · '.join(meta_parts)}</i>")
 
         selected.append(

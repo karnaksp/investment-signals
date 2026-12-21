@@ -375,6 +375,7 @@ def format_news_command_html(clusters: Sequence[object], *, ticker_filter: str =
     from tinvest_signal_engine.domain.news_intelligence import (
         clean_news_headline,
         cluster_matches_ticker,
+        format_cluster_sources_html,
     )
 
     tf = (ticker_filter or "").upper().strip()
@@ -415,18 +416,18 @@ def format_news_command_html(clusters: Sequence[object], *, ticker_filter: str =
         url = str(getattr(c, "url", "") or "").strip()
         if url.startswith(("http://", "https://")):
             title = f'<a href="{html.escape(url, quote=True)}">{title}</a>'
-        sources = ", ".join(str(s) for s in (getattr(c, "sources", ()) or ()))
+        src_html = format_cluster_sources_html(c, max_sources=3)
         tickers = ", ".join(str(t) for t in (getattr(c, "tickers", ()) or ()))
-        meta_bits = [f"вес {impact}"]
+        meta_bits = [html.escape(f"вес {impact}")]
         pub_dt = getattr(c, "published_at", None)
         if isinstance(pub_dt, datetime):
             dt_u = pub_dt if pub_dt.tzinfo is not None else pub_dt.replace(tzinfo=UTC)
-            meta_bits.append(f"{(dt_u.astimezone(UTC) + timedelta(hours=3)).strftime('%H:%M')} МСК")
+            meta_bits.append(html.escape(f"{(dt_u.astimezone(UTC) + timedelta(hours=3)).strftime('%H:%M')} МСК"))
         if tickers:
-            meta_bits.append(tickers)
-        if sources:
-            meta_bits.append(sources)
-        lines.append(f"{dot} {title}\n   <i>{html.escape(' · '.join(meta_bits))}</i>")
+            meta_bits.append(html.escape(tickers))
+        if src_html:
+            meta_bits.append(src_html)
+        lines.append(f"{dot} {title}\n   <i>{' · '.join(meta_bits)}</i>")
     if not tf:
         lines.append("\nФильтр по тикеру: <code>/news SBER</code>, <code>/news BR</code>, <code>/news GD</code>")
     return "\n".join(lines)

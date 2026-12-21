@@ -9,7 +9,10 @@ from typing import TYPE_CHECKING
 from tinvest_signal_engine.domain.futures_expiration import (
     third_thursday,
 )
-from tinvest_signal_engine.domain.news_intelligence import expand_news_ticker_tags
+from tinvest_signal_engine.domain.news_intelligence import (
+    expand_news_ticker_tags,
+    format_cluster_sources_html,
+)
 from tinvest_signal_engine.domain.number_format import signed_float
 
 if TYPE_CHECKING:
@@ -63,8 +66,9 @@ def build_personal_news_dm_html(
     cluster: NewsCluster,
 ) -> str:
     sent_icon = "🟢" if cluster.sentiment == "POSITIVE" else ("🔴" if cluster.sentiment == "NEGATIVE" else "📰")
-    src = ", ".join(cluster.sources[:2]) if cluster.sources else "NewsHub"
-    link_part = f'\n• <a href="{html.escape(cluster.url)}">Источник ({html.escape(src)})</a>' if cluster.url else f"\n• Источник: {html.escape(src)}"
+    src_html = format_cluster_sources_html(cluster, max_sources=2, default_label="NewsHub")
+    src_title = "Источники" if len(cluster.sources) > 1 else "Источник"
+    link_part = f"\n• {src_title}: {src_html}"
     return (
         f"<b>🛡 Новость по вашей бумаге · {html.escape(position.ticker)}</b>\n"
         f"{sent_icon} {html.escape(cluster.title[:220])}"
@@ -179,7 +183,9 @@ def build_personal_morning_briefing_html(
         lines.append("\n<b>Новости именно по вашим бумагам:</b>")
         for pt, c in matched_news:
             icon = "🟢" if c.sentiment == "POSITIVE" else ("🔴" if c.sentiment == "NEGATIVE" else "•")
-            lines.append(f"{icon} <b>{html.escape(pt)}</b>: {html.escape(c.title[:160])}")
+            src_html = format_cluster_sources_html(c, max_sources=2, default_label="Источник" if c.url else "")
+            src_suffix = f" <i>({src_html})</i>" if src_html else ""
+            lines.append(f"{icon} <b>{html.escape(pt)}</b>: {html.escape(c.title[:160])}{src_suffix}")
     else:
         lines.append("\n• За ночь значимых новостей по вашим бумагам в 40 лентах не выходило.")
 
