@@ -6,6 +6,8 @@ import html
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from tinvest_signal_engine.domain.number_format import signed_float
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -276,6 +278,6 @@ def format_portfolio_riskmap_html(report: PortfolioRiskMap | None) -> str:
     for s in report.shocks:
         dot = "🟢" if s.pnl_rub > 0 else ("🔴" if s.pnl_rub < 0 else "⚪")
         lines.append(
-            f"{dot} {html.escape(s.label)} → <b>{_fmt_signed_rub(s.pnl_rub)}</b> ({s.pnl_pct:+.2f}%)"
+            f"{dot} {html.escape(s.label)} → <b>{_fmt_signed_rub(s.pnl_rub)}</b> ({signed_float(s.pnl_pct, 2)}%)"
         )
     return "\n".join(lines)

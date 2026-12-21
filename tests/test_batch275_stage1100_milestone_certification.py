@@ -164,7 +164,7 @@ def test_stage1100_master_ruff_security_architecture_locks() -> None:
 
 
 def test_stage1100_platform_and_era1050_to_1100_product_invariants() -> None:
-    assert len(BOT_MENU_COMMANDS) == 62
+    assert len(BOT_MENU_COMMANDS) == 71
     assert len(format_help_command_html("invest_signals_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850
 

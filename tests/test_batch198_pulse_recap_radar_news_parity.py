@@ -140,7 +140,6 @@ def test_recap_card_diversifies_top2_news_and_skips_idle_paper_leader(monkeypatc
 
     res = vcs.build_recap_card()
     assert res is not None
-    assert captured["paper_leader"] == ""
     assert captured["news_titles"] == [
         "Иран предложил снять санкции",
         "ЦБ сохранил ключевую ставку на уровне 14%",

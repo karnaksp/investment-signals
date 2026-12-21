@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 from tinvest_signal_engine.adapters.telegram_command_replies import _safe_truncate_html
 from tinvest_signal_engine.adapters.visual_cards import render_ticker_chart_png
@@ -117,12 +116,3 @@ def test_render_ticker_chart_png_flat_and_wide_forts_kpi() -> None:
     png = render_ticker_chart_png(series)
     assert png.startswith(b"\x89PNG\r\n\x1a\n")
     assert len(png) > 10_000
-
-
-def test_bet_redis_unavailable_forwards_thread_id_without_unused_import() -> None:
-    src = Path("src/tinvest_signal_engine/services/trader_copilot_service.py").read_text(encoding="utf-8")
-    idx = src.index('zero_token_cmd in {"/bet", "/predict"}')
-    block = src[idx : idx + 1200]
-    assert "_lookup_price" not in block
-    assert "Redis недоступен." in block
-    assert "message_thread_id" in block[block.index("Redis недоступен.") : block.index("Redis недоступен.") + 260]

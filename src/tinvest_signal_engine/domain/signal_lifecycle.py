@@ -6,6 +6,8 @@ import html
 from dataclasses import dataclass, replace
 from datetime import datetime
 
+from tinvest_signal_engine.domain.number_format import signed_float
+
 
 @dataclass(frozen=True, slots=True)
 class TrackedSignal:
@@ -278,12 +280,12 @@ def format_signal_followup_for_copilot(record: SignalFollowupRecord) -> str:
         f"Пост-анализ сигнала {record.ticker} ({dir_ru}, {record.signal_type}): статус — {status_ru}.",
         f"Вход: {record.entry_price:g}" + (f", текущая: {record.last_price:g}" if record.last_price else "") + ".",
         f"Режим при входе: {record.entry_regime}.",
-        f"Макс. ход в плюс (MFE): {record.mfe_bps:+.1f} б.п., макс. просадка (MAE): {record.mae_bps:+.1f} б.п.",
+        f"Макс. ход в плюс (MFE): {signed_float(record.mfe_bps, 1)} б.п., макс. просадка (MAE): {signed_float(record.mae_bps, 1)} б.п.",
     ]
     if record.ret_15m_bps is not None:
-        parts.append(f"Результат +15 мин: {record.ret_15m_bps:+.1f} б.п.")
+        parts.append(f"Результат +15 мин: {signed_float(record.ret_15m_bps, 1)} б.п.")
     if record.ret_1h_bps is not None:
-        parts.append(f"Результат +1 час: {record.ret_1h_bps:+.1f} б.п.")
+        parts.append(f"Результат +1 час: {signed_float(record.ret_1h_bps, 1)} б.п.")
     return " ".join(parts)
 
 
@@ -315,12 +317,12 @@ def format_signal_debrief_html(record: SignalFollowupRecord | None, *, ticker: s
         f"• <b>Статус:</b> {status_ru}",
         f"• <b>Вход:</b> <code>{record.entry_price:g}</code>"
         + (f" → <b>сейчас:</b> <code>{record.last_price:g}</code>" if record.last_price else ""),
-        f"• <b>MFE (макс. профит):</b> <b>{mfe_pct:+.2f}%</b> ({record.mfe_bps:+.0f} б.п.)",
-        f"• <b>MAE (макс. просадка):</b> <b>{mae_pct:+.2f}%</b> ({record.mae_bps:+.0f} б.п.)",
+        f"• <b>MFE (макс. профит):</b> <b>{signed_float(mfe_pct, 2)}%</b> ({signed_float(record.mfe_bps, 0)} б.п.)",
+        f"• <b>MAE (макс. просадка):</b> <b>{signed_float(mae_pct, 2)}%</b> ({signed_float(record.mae_bps, 0)} б.п.)",
         f"• <b>ATR-стоп:</b> {stop_txt}",
     ]
     if record.ret_15m_bps is not None:
-        lines.append(f"• <b>+15 мин:</b> {record.ret_15m_bps / 100.0:+.2f}% ({record.ret_15m_bps:+.0f} б.п.)")
+        lines.append(f"• <b>+15 мин:</b> {signed_float(record.ret_15m_bps / 100.0, 2)}% ({signed_float(record.ret_15m_bps, 0)} б.п.)")
     if record.ret_1h_bps is not None:
-        lines.append(f"• <b>+1 час:</b> {record.ret_1h_bps / 100.0:+.2f}% ({record.ret_1h_bps:+.0f} б.п.)")
+        lines.append(f"• <b>+1 час:</b> {signed_float(record.ret_1h_bps / 100.0, 2)}% ({signed_float(record.ret_1h_bps, 0)} б.п.)")
     return "\n".join(lines)

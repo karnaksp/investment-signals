@@ -91,7 +91,7 @@ def test_telegram_menu_and_shadow_and_paper_ru_labels() -> None:
     menu = dict(BOT_MENU_COMMANDS)
     assert "кэри" in menu["curve"]
     assert "carry" not in menu["curve"].lower()
-    assert "80 вопросов" in menu["quiz"]
+    assert "Угадай импульс" in menu["quiz"]
 
     shadow_html = format_shadow_command_html(
         [

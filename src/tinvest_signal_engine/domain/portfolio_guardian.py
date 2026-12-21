@@ -10,6 +10,7 @@ from tinvest_signal_engine.domain.futures_expiration import (
     third_thursday,
 )
 from tinvest_signal_engine.domain.news_intelligence import expand_news_ticker_tags
+from tinvest_signal_engine.domain.number_format import signed_float
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -50,7 +51,7 @@ def build_personal_signal_dm_html(
     px_line = f" (<code>{current_price:g}</code>)" if current_price and current_price > 0 else ""
     return (
         f"<b>🛡 Телохранитель портфеля · {html.escape(position.ticker)}</b>\n"
-        f"• Ваша позиция: <b>{side_ru}</b> ({position.quantity:g} шт., P&L <b>{position.pnl_pct:+.2f}%</b>)\n"
+        f"• Ваша позиция: <b>{side_ru}</b> ({position.quantity:g} шт., P&L <b>{signed_float(position.pnl_pct, 2)}%</b>)\n"
         f"• Сигнал по <b>{html.escape(signal_ticker)}</b>{px_line}: {html.escape(align)}\n"
         f"• {html.escape(signal_headline_ru[:220])}"
     )
@@ -144,13 +145,13 @@ def build_personal_morning_briefing_html(
     held = [p for p in snapshot.positions if p.instrument_type.lower() != "currency"]
     lines = [
         f"<b>🌅 Личный брифинг · {html.escape(trading_date_str)}{greeting}</b>",
-        f"• Позиций в работе: <b>{len(held)}</b> · P&L портфеля: <b>{snapshot.expected_yield_rub:+,.0f} ₽</b>".replace(",", " "),
+        f"• Позиций в работе: <b>{len(held)}</b> · P&L портфеля: <b>{signed_float(snapshot.expected_yield_rub, 0, thousands=True)} ₽</b>".replace(",", " "),
     ]
 
     if global_quotes:
         key_syms = {"BZ=F": "Brent", "GC=F": "Золото", "NG=F": "Газ HH", "BTC-USD": "BTC"}
         q_parts = [
-            f"{key_syms[q.symbol]} {q.change_pct:+.2f}%"
+            f"{key_syms[q.symbol]} {signed_float(q.change_pct, 2)}%"
             for q in global_quotes
             if q.symbol in key_syms and q.change_pct is not None
         ]

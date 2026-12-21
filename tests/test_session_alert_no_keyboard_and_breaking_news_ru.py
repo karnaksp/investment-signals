@@ -187,6 +187,7 @@ def test_breaking_news_uses_russian_category_labels() -> None:
         trader_profile=TraderProfile(),
         already_sent_ids=set(),
         hourly_sent_count=0,
+        now=now,
     )
     assert len(selected) == 1
     msg = selected[0].message_html

@@ -123,7 +123,7 @@ def test_stage650_full_ring_news_parity_on_snap_and_check(monkeypatch: pytest.Mo
 
 
 def test_stage650_platform_invariants_and_architecture() -> None:
-    assert len(BOT_MENU_COMMANDS) == 62
+    assert len(BOT_MENU_COMMANDS) == 71
     assert len(format_help_command_html("ost_ap_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850
 

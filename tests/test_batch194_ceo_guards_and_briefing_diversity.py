@@ -225,7 +225,7 @@ def test_evening_recap_worker_diversifies_top2_news_titles(monkeypatch) -> None:
     monkeypatch.setattr(evening_recap_worker, "build_redis_client", object)
     monkeypatch.setattr(evening_recap_worker, "_load_dict", lambda _rc, _k: {})
     monkeypatch.setattr(evening_recap_worker, "RedisNewsHubStore", _FakeHub)
-    monkeypatch.setattr(evening_recap_worker, "RedisPaperTradingStore", _FakePaper)
+    monkeypatch.setattr(evening_recap_worker, "RedisPaperTradingStore", _FakePaper, raising=False)
     monkeypatch.setattr(evening_recap_worker, "_fetch_today_signal_count", lambda: 0)
 
     captured: dict[str, object] = {}

@@ -24,13 +24,13 @@ from tinvest_signal_engine.domain.telegram_keyboard_policy import (
     should_attach_keyboard,
 )
 
-_GAME_TOKENS = {"paper", "bet", "predict", "quiz", "whatif", "rating"}
+_GAME_TOKENS = {"paper", "bet", "predict", "whatif", "rating"}
 
 
 def test_bot_menu_commands_are_unique_and_game_free() -> None:
     names = [name for name, _ in BOT_MENU_COMMANDS]
     assert len(names) == len(set(names))
-    assert len(names) == 62
+    assert len(names) == 71
     for g in _GAME_TOKENS:
         assert g not in names
         assert f"/{g}" not in ZERO_TOKEN_COMMANDS

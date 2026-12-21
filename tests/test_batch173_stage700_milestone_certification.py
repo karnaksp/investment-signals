@@ -65,7 +65,7 @@ def test_stage700_visual_and_domain_upgrades_locked() -> None:
 
 
 def test_stage700_platform_invariants_and_architecture() -> None:
-    assert len(BOT_MENU_COMMANDS) == 62
+    assert len(BOT_MENU_COMMANDS) == 71
     assert len(format_help_command_html("ost_ap_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850
 

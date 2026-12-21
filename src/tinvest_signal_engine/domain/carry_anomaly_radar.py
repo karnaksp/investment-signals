@@ -14,6 +14,7 @@ from tinvest_signal_engine.domain.futures_expiration import (
     is_expired_quarterly_forts_contract,
     third_thursday,
 )
+from tinvest_signal_engine.domain.number_format import signed_float
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -132,9 +133,9 @@ def detect_carry_anomalies(
         if abs(spread_pct) >= perp_spread_threshold_pct or ann >= rich_contango_apr_pct:
             sev = "HIGH" if abs(spread_pct) >= perp_spread_threshold_pct * 1.5 or ann >= 30.0 else "MEDIUM"
             verdict = (
-                f"Премия срочного {q_sym} к вечному {perp_sym} ({ann:+.1f}% годовых)"
+                f"Премия срочного {q_sym} к вечному {perp_sym} ({signed_float(ann, 1)}% годовых)"
                 if spread_pct >= 0
-                else f"Дисконт срочного {q_sym} к вечному {perp_sym} (бэквордация {ann:+.1f}%)"
+                else f"Дисконт срочного {q_sym} к вечному {perp_sym} (бэквордация {signed_float(ann, 1)}%)"
             )
             anomalies.append(
                 CarryAnomaly(
@@ -171,9 +172,9 @@ def detect_carry_anomalies(
         if ann >= rich_contango_apr_pct or (root in _FINANCIAL_ROOTS and ann <= 0.0):
             sev = "HIGH" if ann >= 30.0 or ann <= -5.0 else "MEDIUM"
             verdict = (
-                f"Перегретое контанго ({ann:+.1f}% год.) — интересен календарный кэри/шорт дальнего"
+                f"Перегретое контанго ({signed_float(ann, 1)}% год.) — интересен календарный кэри/шорт дальнего"
                 if ann > 0
-                else f"Бэквордация фин. фьючерса ({ann:+.1f}% год.) — аномалия ставки/дефицит"
+                else f"Бэквордация фин. фьючерса ({signed_float(ann, 1)}% год.) — аномалия ставки/дефицит"
             )
             anomalies.append(
                 CarryAnomaly(
@@ -210,10 +211,10 @@ def format_carry_anomalies_html(anomalies: Sequence[CarryAnomaly]) -> str:
     ]
     for a in anomalies:
         icon = "🔴" if a.severity == "HIGH" else "🟡"
-        ann_txt = f"{a.annualized_pct:+.1f}% год." if a.annualized_pct is not None else "—"
+        ann_txt = f"{signed_float(a.annualized_pct, 1)}% год." if a.annualized_pct is not None else "—"
         days_txt = f" ({a.days_between} дн.)" if a.days_between else ""
         lines.append(
-            f"{icon} <b>{html.escape(a.pair_label)}</b>: спред <b>{a.spread_pct:+.2f}%</b> · "
+            f"{icon} <b>{html.escape(a.pair_label)}</b>: спред <b>{signed_float(a.spread_pct, 2)}%</b> · "
             f"<b>{ann_txt}</b>{days_txt}\n"
             f"  <i>{html.escape(a.verdict_ru)}</i>"
         )

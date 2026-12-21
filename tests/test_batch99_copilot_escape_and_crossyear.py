@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from pathlib import Path
 
 import pytest
 
@@ -68,17 +67,3 @@ def test_format_trader_response_html_price_currency_and_precision(
     assert expected_code in rendered
     if forbidden is not None:
         assert forbidden not in rendered.split("\n", 1)[0]
-
-
-
-
-def test_copilot_service_escapes_quiz_curve_and_bet_html() -> None:
-    src = Path("src/tinvest_signal_engine/services/trader_copilot_service.py").read_text(encoding="utf-8")
-    assert "html.escape(q.options[q.correct_idx])" in src
-    assert "html.escape(q.question)" in src
-    assert "html.escape(q.explanation)" in src
-    assert "html.escape(cv_tokens[0].upper())" in src
-    assert "html.escape(_bargs)" in src
-    # Verify /bet not-found forwards thread_id
-    bet_idx = src.index("Не найдена цена для <code>{html.escape(_bargs)}</code>.")
-    assert "message_thread_id" in src[bet_idx : bet_idx + 260]

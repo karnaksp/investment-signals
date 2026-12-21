@@ -35,8 +35,8 @@ def test_secondary_worker_can_disable_polling_without_disabling_delivery(monkeyp
     monkeypatch.setattr(delivery_worker, "connect_delivery_queue", queue)
     with pytest.raises(BootstrapFinished):
         delivery_worker.main()
-    assert thread.call_count == int(enabled)
-    assert thread.return_value.start.call_count == int(enabled)
+    assert thread.call_count == 2 * int(enabled)
+    assert thread.return_value.start.call_count == 2 * int(enabled)
     queue.assert_called_once()
 
 

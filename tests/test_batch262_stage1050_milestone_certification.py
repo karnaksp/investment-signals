@@ -220,6 +220,6 @@ def test_stage1050_platform_invariants_and_architecture_locked() -> None:
         )
     ]
     assert len(zero_arg_builders) >= 40
-    assert len(BOT_MENU_COMMANDS) == 62
+    assert len(BOT_MENU_COMMANDS) == 71
     assert len(format_help_command_html("invest_signals_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850

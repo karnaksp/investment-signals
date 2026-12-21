@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from tinvest_signal_engine.domain.number_format import signed_float
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
@@ -143,10 +145,10 @@ def score_pulse_crowd_posts(
 
     if euphoria >= 72 and px_chg is not None and px_chg <= -0.35:
         div = "CONTRARIAN_SHORT"
-        summary = f"Толпа в эйфории ({euphoria}/100), но цена {px_chg:+.2f}% — разгрузка против Пульса"
+        summary = f"Толпа в эйфории ({euphoria}/100), но цена {signed_float(px_chg, 2)}% — разгрузка против Пульса"
     elif euphoria <= 28 and px_chg is not None and px_chg >= 0.35:
         div = "CONTRARIAN_LONG"
-        summary = f"Толпа в панике ({euphoria}/100), но цена {px_chg:+.2f}% — выкуп против Пульса"
+        summary = f"Толпа в панике ({euphoria}/100), но цена {signed_float(px_chg, 2)}% — выкуп против Пульса"
     elif velocity >= 2.5:
         div = "CROWD_HEATED"
         summary = f"Ажиотаж в Пульсе: активность {velocity:.1f}x от средней ({posts_1h} постов/ч)"

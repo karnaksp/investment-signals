@@ -13,6 +13,7 @@ from tinvest_signal_engine.domain.news_intelligence import (
     NewsEventCategory,
     has_tier1_source,
 )
+from tinvest_signal_engine.domain.number_format import signed_float
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -147,7 +148,7 @@ def detect_priced_in_news(
                     title_ru=c.title[:140],
                     detail_ru=(
                         f"Новость ({sent_ru}, {int(age_min)} мин назад), но реакция {t}: "
-                        f"{move:+.2f}% — рынок не верит / уже в цене."
+                        f"{signed_float(move, 2)}% — рынок не верит / уже в цене."
                     ),
                     detected_at=ref_now,
                     move_pct=move,
@@ -172,13 +173,13 @@ def format_news_flow_anomalies_html(anomalies: Sequence[NewsFlowAnomaly]) -> str
     if silent:
         lines.append("\n<b>Движение без новостей (40 лент тихо):</b>")
         lines.extend(
-            f"• 🤫 <b>{html.escape(a.ticker)}</b> ({a.move_pct:+.2f}%) — {html.escape(a.detail_ru)}"
+            f"• 🤫 <b>{html.escape(a.ticker)}</b> ({signed_float(a.move_pct, 2)}%) — {html.escape(a.detail_ru)}"
             for a in silent[:8]
         )
     if priced_in:
         lines.append("\n<b>Новость без реакции (уже в цене?):</b>")
         lines.extend(
-            f"• 🧊 <b>{html.escape(a.ticker)}</b> ({a.move_pct:+.2f}%) — {html.escape(a.title_ru)}\n"
+            f"• 🧊 <b>{html.escape(a.ticker)}</b> ({signed_float(a.move_pct, 2)}%) — {html.escape(a.title_ru)}\n"
             f"  <i>{html.escape(a.detail_ru)}</i>"
             for a in priced_in[:8]
         )

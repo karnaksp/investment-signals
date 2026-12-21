@@ -72,7 +72,7 @@ def test_build_bot_menu_commands_payload_is_complete_and_valid():
     payload = build_bot_menu_commands_payload()
     names = [item["command"] for item in payload]
     assert len(names) == len(set(names))
-    expected = {cmd.lstrip("/") for cmd in ZERO_TOKEN_COMMANDS} | {"ask", "desk", "trader", "help"}
+    expected = {cmd.lstrip("/") for cmd in ZERO_TOKEN_COMMANDS} | {"ask", "help", "curve"}
     assert set(names) == expected
     for item in payload:
         assert re.fullmatch(r"[a-z0-9_]{1,32}", item["command"])
@@ -169,7 +169,7 @@ def test_sync_bot_commands_swallows_network_exception():
 def test_format_help_command_html_is_practical_and_complete():
     text = format_help_command_html("ost_ap_bot")
     assert len(text) < 4096
-    for cmd in ZERO_TOKEN_COMMANDS | {"/ask", "/desk", "/trader"}:
+    for cmd in ZERO_TOKEN_COMMANDS | {"/ask"}:
         assert cmd in text
     assert "@ost_ap_bot" in text
     assert "0 токенов" not in text

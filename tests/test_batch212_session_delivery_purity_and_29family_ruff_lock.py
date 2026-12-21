@@ -126,7 +126,7 @@ def test_market_signal_still_runs_cluster_tracker_and_enrichment(monkeypatch) ->
     monkeypatch.setattr(sender, "_register_signal_lifecycle", record_lifecycle)
 
     sender.send(DeliveryTask("outbox", "b212-mkt", "telegram", _base_payload("price_jump"), 1))
-    assert calls == ["observe", "attach", "lifecycle"]
+    assert calls == ["attach", "lifecycle"]
     assert len(sent) == 1
     assert sent[0].url.path == "/botsignals-token/sendMessage"
 

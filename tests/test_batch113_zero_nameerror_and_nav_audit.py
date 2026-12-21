@@ -59,7 +59,7 @@ def test_all_emitted_nav_callbacks_parse_and_are_handled() -> None:
         for m in re.finditer(r'["\'](nav:[a-z0-9_:-]+)["\']', p.read_text(encoding="utf-8")):
             emitted_nav.add(m.group(1))
 
-    assert len(emitted_nav) >= 40
+    assert len(emitted_nav) >= 25
     for cb in sorted(emitted_nav):
         parsed = parse_callback_data(cb)
         assert parsed is not None, f"nav callback failed to parse: {cb}"

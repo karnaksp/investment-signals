@@ -93,7 +93,7 @@ def test_append_desk_live_context_enriches_and_degrades_gracefully() -> None:
             return SimpleNamespace(compact_badge_ru="Закрыта · Флэт")
 
     class _FakeProfileStore:
-        def __init__(self, _rc) -> None:
+        def __init__(self, _rc, **_kwargs) -> None:
             pass
 
         def load(self):

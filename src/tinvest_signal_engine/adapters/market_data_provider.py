@@ -22,6 +22,7 @@ from tinvest_signal_engine.domain.futures_expiration import (
     lookup_moex_record,
     resolve_front_month_instrument,
 )
+from tinvest_signal_engine.domain.number_format import signed_float
 from tinvest_signal_engine.domain.pivot_levels import compute_pivot_levels
 from tinvest_signal_engine.domain.trader_copilot import (
     InternetNewsItem,
@@ -339,7 +340,7 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
             for sym, label in (("BZ=F", "Brent"), ("GC=F", "Золото"), ("CNY=X", "USD/CNY")):
                 q = next((x for x in quotes if x.symbol == sym and x.price > 0), None)
                 if q is not None:
-                    chg = f" ({q.change_pct:+.2f}%)" if q.change_pct is not None else ""
+                    chg = f" ({signed_float(q.change_pct, 2)}%)" if q.change_pct is not None else ""
                     global_bits.append(f"{label} {q.price:.2f}{chg}")
             if global_bits:
                 lines.append("Глобальный фон: " + " · ".join(global_bits))
@@ -372,8 +373,8 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
         if movers:
             lines.append(f"Ширина TQBR: рост {up_cnt} · падение {down_cnt} · без изм. {flat_cnt}")
             by_chg = sorted(movers, key=lambda x: x[1], reverse=True)
-            gainers = ", ".join(f"{s} {c:+.2f}%" for s, c in by_chg[:3] if c > 0)
-            losers = ", ".join(f"{s} {c:+.2f}%" for s, c in reversed(by_chg[-3:]) if c < 0)
+            gainers = ", ".join(f"{s} {signed_float(c, 2)}%" for s, c in by_chg[:3] if c > 0)
+            losers = ", ".join(f"{s} {signed_float(c, 2)}%" for s, c in reversed(by_chg[-3:]) if c < 0)
             if gainers:
                 lines.append(f"Лидеры роста: {gainers}")
             if losers:

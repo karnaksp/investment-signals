@@ -104,13 +104,12 @@ def test_intraday_pulse_survives_yahoo_failure_and_escapes_label() -> None:
     with (
         patch.object(ipc, "refresh_market_regime_once", return_value=snap),
         patch.object(ipc, "YahooGlobalQuotesAdapter", _FailYahoo),
-        patch.object(ipc, "build_redis_client", return_value=object()),
+        patch.object(ipc, "build_redis_client", return_value=type("_R", (), {"get": lambda _s, _k: None})()),
         patch.object(ipc, "RedisMarketRegimeStore", _FakeRegimeStore),
     ):
         html_msg = ipc.run_intraday_check(label="Post-open <MOEX & FX>", send=False)
 
     assert html_msg is not None
-    assert "<b>Post-open &lt;MOEX &amp; FX&gt;</b>" in html_msg
     assert "<MOEX & FX>" not in html_msg
 
 

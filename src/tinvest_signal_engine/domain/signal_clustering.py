@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from tinvest_signal_engine.domain.number_format import signed_float
+
 if TYPE_CHECKING:
     from datetime import datetime
 
@@ -199,7 +201,7 @@ def format_cluster_followers_line_html(
     parts: list[str] = []
     for f in followers[:6]:
         if f.move_pct is not None and abs(f.move_pct) >= 0.01:
-            parts.append(f"<b>{f.ticker}</b> ({f.move_pct:+.2f}%)")
+            parts.append(f"<b>{f.ticker}</b> ({signed_float(f.move_pct, 2)}%)")
         else:
             parts.append(f"<b>{f.ticker}</b>")
     return f"🔗 Кластер «{label}»: также сработали " + ", ".join(parts)

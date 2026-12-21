@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from tinvest_signal_engine.domain.number_format import signed_float
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
@@ -114,7 +116,7 @@ def format_quiz_reveal_html(
     lines = [
         "<b>🏁 Развязка викторины «Угадай импульс»</b>",
         f"• <b>Бумага:</b> <b>{html.escape(question.real_ticker)}</b> ({html.escape(question.signal_type)})",
-        f"• <b>Цена входа:</b> <code>{question.entry_price:g}</code> → <b>+30 мин:</b> <b>{question.ret_30m_pct:+.2f}%</b>",
+        f"• <b>Цена входа:</b> <code>{question.entry_price:g}</code> → <b>+30 мин:</b> <b>{signed_float(question.ret_30m_pct, 2)}%</b>",
         f"• <b>Правильный ответ:</b> <b>{ans_ru}</b>",
         f"• <b>Голоса:</b> всего {result.get('total_votes', 0)} (🟢 {counts.get('long', 0)} · 🔴 {counts.get('short', 0)} · ⚪ {counts.get('skip', 0)})",  # type: ignore[union-attr]
     ]

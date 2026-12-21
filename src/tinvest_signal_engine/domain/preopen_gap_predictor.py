@@ -6,6 +6,8 @@ import html
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from tinvest_signal_engine.domain.number_format import signed_float
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
@@ -113,7 +115,7 @@ def format_preopen_gaps_html(
         )
         lines.append(
             f"{arrow} <b>{html.escape(f.ticker)}</b> · {html.escape(f.driver_label)} "
-            f"<b>{f.global_move_pct:+.2f}%</b>\n"
+            f"<b>{signed_float(f.global_move_pct, 2)}%</b>\n"
             f"  <i>{html.escape(f.verdict_ru)} · {hist_txt}</i>"
         )
     return "\n".join(lines)

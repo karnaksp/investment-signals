@@ -18,6 +18,7 @@ from tinvest_signal_engine.domain.copilot_intent import (
     classify_copilot_intent,
 )
 from tinvest_signal_engine.domain.moex_schedule import compute_moex_session_clock
+from tinvest_signal_engine.domain.number_format import signed_float
 from tinvest_signal_engine.domain.trader_copilot import (
     InternetNewsItem,
     MarketContextSnapshot,
@@ -268,9 +269,9 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
             if market_context.last_price is not None:
                 m_lines.append(f"Последняя цена сделки: {market_context.last_price:.2f}")
             if market_context.change_pct is not None:
-                m_lines.append(f"Изменение за сессию: {market_context.change_pct:+.2f}%")
+                m_lines.append(f"Изменение за сессию: {signed_float(market_context.change_pct, 2)}%")
             if market_context.change_5m_pct is not None:
-                m_lines.append(f"Импульс за 5 мин: {market_context.change_5m_pct:+.2f}%")
+                m_lines.append(f"Импульс за 5 мин: {signed_float(market_context.change_5m_pct, 2)}%")
             if market_context.bid_price and market_context.ask_price:
                 m_lines.append(f"Лучший Bid: {market_context.bid_price:.2f}, Ask: {market_context.ask_price:.2f}")
             if market_context.spread_bps is not None:

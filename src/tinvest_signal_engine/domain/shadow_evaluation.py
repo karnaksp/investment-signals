@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from tinvest_signal_engine.domain.number_format import signed_float
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -157,7 +159,7 @@ def evaluate_shadow_detector(
 
     if n >= AUTO_DISABLE_MIN_SAMPLES and net_avg < AUTO_DISABLE_MAX_NET_AVG_BPS:
         status = "DISABLE_NEGATIVE"
-        reason = f"Авто-отключён: net {net_avg:+.1f} б.п. после издержек (n={n})"
+        reason = f"Авто-отключён: net {signed_float(net_avg, 1)} б.п. после издержек (n={n})"
     elif (
         n >= AUTO_PROMOTE_MIN_SAMPLES
         and net_avg > AUTO_PROMOTE_MIN_NET_AVG_BPS
@@ -167,7 +169,7 @@ def evaluate_shadow_detector(
     ):
         status = "AUTO_PROMOTED"
         reason = (
-            f"Авто-промоушен в live: net {net_avg:+.1f} б.п., "
+            f"Авто-промоушен в live: net {signed_float(net_avg, 1)} б.п., "
             f"винрейт {net_wr:.0f}%, {active_days} дн. (n={n})"
         )
     else:
@@ -177,7 +179,7 @@ def evaluate_shadow_detector(
         elif active_days < AUTO_PROMOTE_MIN_ACTIVE_DAYS:
             reason = f"Мало торговых дней ({active_days}/{AUTO_PROMOTE_MIN_ACTIVE_DAYS})"
         elif net_avg <= AUTO_PROMOTE_MIN_NET_AVG_BPS:
-            reason = f"Net {net_avg:+.1f} б.п. ниже порога +{AUTO_PROMOTE_MIN_NET_AVG_BPS:.1f}"
+            reason = f"Net {signed_float(net_avg, 1)} б.п. ниже порога +{AUTO_PROMOTE_MIN_NET_AVG_BPS:.1f}"
         elif net_wr < AUTO_PROMOTE_MIN_WIN_RATE_PCT:
             reason = f"Винрейт {net_wr:.0f}% ниже {AUTO_PROMOTE_MIN_WIN_RATE_PCT:.0f}%"
         else:

@@ -115,4 +115,4 @@ def test_multisource_news_poller_closes_owned_client() -> None:
     """Internally created httpx.Client is closed by MultiSourceNewsPoller.close()."""
     poller = MultiSourceNewsPoller(store=RedisNewsHubStore(None), feeds=())
     poller.close()
-    assert poller._client.is_closed
+    assert poller._direct_client.is_closed

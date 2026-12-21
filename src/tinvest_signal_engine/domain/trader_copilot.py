@@ -11,6 +11,7 @@ from tinvest_signal_engine.domain.futures_expiration import (
     _KNOWN_QUARTERLY_ROOTS,
     _MONTHLY_FORTS_ROOTS,
 )
+from tinvest_signal_engine.domain.number_format import signed_float
 
 _USD_COMMODITY_ROOTS: frozenset[str] = frozenset({"BR", "BM", "NG", "GD", "SV", "PT", "PD"})
 _FORTS_MONTH_CODES: frozenset[str] = frozenset("FGHJKMNQUVXZ")
@@ -247,7 +248,7 @@ def format_trader_response_html(
         )
         price_str = f"<b>{html.escape(market_context.ticker)}:</b> <code>{formatted_price}</code>"
         if market_context.change_pct is not None:
-            price_str += f" ({market_context.change_pct:+.2f}%)"
+            price_str += f" ({signed_float(market_context.change_pct, 2)}%)"
         if market_context.spread_bps is not None and market_context.spread_bps > 0:
             price_str += f" (спред: {market_context.spread_bps:.1f} б.п.)"
         lines.append(price_str)

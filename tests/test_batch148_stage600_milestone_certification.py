@@ -59,9 +59,9 @@ def test_stage600_journal_empty_state_visuals() -> None:
 
 def test_stage600_platform_invariants() -> None:
     menu = dict(BOT_MENU_COMMANDS)
-    assert len(BOT_MENU_COMMANDS) == 62
+    assert len(BOT_MENU_COMMANDS) == 71
     assert "кэри" in menu["curve"]
-    assert "80 вопросов" in menu["quiz"]
+    assert "Угадай импульс" in menu["quiz"]
     assert len(format_help_command_html("ost_ap_bot")) < 3950
     assert len(format_glossary_command_html()) < 3850
 

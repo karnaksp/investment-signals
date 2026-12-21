@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
+from tinvest_signal_engine.domain.number_format import signed_float
 from tinvest_signal_engine.domain.trader_profile import ManualPosition, TraderProfile
 
 if TYPE_CHECKING:
@@ -532,7 +533,7 @@ def format_broker_portfolio_for_copilot(
         lines.extend(
             f"  • {pos.ticker or pos.figi} ({pos.side.upper()}): {_fmt_qty(pos.quantity)} шт., "
             f"ср. {_fmt_price(pos.average_price)} → тек. {_fmt_price(pos.current_price)}, "
-            f"стоимость {_fmt_rub(pos.market_value_rub)}, P&L {pos.pnl_pct:+.2f}% ({_fmt_rub_signed(pos.expected_yield_rub)})"
+            f"стоимость {_fmt_rub(pos.market_value_rub)}, P&L {signed_float(pos.pnl_pct, 2)}% ({_fmt_rub_signed(pos.expected_yield_rub)})"
             for pos in sorted(non_cash, key=lambda p: abs(p.market_value_rub), reverse=True)[:20]
         )
         return "\n".join(lines)
@@ -543,7 +544,7 @@ def format_broker_portfolio_for_copilot(
         "Позиции по тикерам:",
     ]
     for pos in non_cash[:20]:
-        lines.append(f"  • {pos.ticker or pos.figi} ({pos.side.upper()}): {pos.pnl_pct:+.2f}%")
+        lines.append(f"  • {pos.ticker or pos.figi} ({pos.side.upper()}): {signed_float(pos.pnl_pct, 2)}%")
     return "\n".join(lines)
 
 
@@ -565,7 +566,7 @@ def format_position_change_dm_html(change: PortfolioPositionChange) -> str:
     )
     pnl_part = ""
     if change.realized_pnl_pct is not None and change.kind in {"REDUCED", "CLOSED"}:
-        pnl_part = f"\n• <b>Результат:</b> <code>{change.realized_pnl_pct:+.2f}%</code>"
+        pnl_part = f"\n• <b>Результат:</b> <code>{signed_float(change.realized_pnl_pct, 2)}%</code>"
     return (
         f"<b>Т-Инвестиции · {action_ru}</b>\n"
         f"• <b>{tkr}</b> ({side_ru}){acc}\n"

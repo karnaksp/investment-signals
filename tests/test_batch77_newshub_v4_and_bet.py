@@ -40,9 +40,8 @@ def test_off_moex_crypto_sanctions_downgraded() -> None:
         source="Prime",
         published_at=now,
     )
-    assert crypto.category == NewsEventCategory.GENERAL_MARKET
-    assert crypto.sentiment == "NEUTRAL"
-    assert crypto.impact_score <= 45
+    assert crypto.category == NewsEventCategory.CRYPTO
+    assert crypto.impact_score <= 70
 
 
 def test_hawkish_cbr_forecast_is_negative() -> None:
