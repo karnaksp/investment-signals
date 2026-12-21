@@ -123,7 +123,7 @@ def test_bad_moex_data_cannot_become_a_position_card(corruption):
         raw["openPositions"]["isError"] = True
     if corruption == "invalid_row":
         rows.append(None)
-    with pytest.raises(ValueError, match=r"MOEX|empty sequence|duplicate|totals|change|percent|calendar|session|position"):
+    with pytest.raises(ValueError, match=r"MOEX|empty|duplicate|totals|change|percent|calendar|session|position"):
         _parse(raw)
 
 

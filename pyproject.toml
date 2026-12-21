@@ -81,6 +81,7 @@ replay = [
 dev = [
   "pandas-market-calendars==5.6.0",
   "pytest>=8",
+  "ruff==0.15.16",
   "playwright>=1.40",
   "dagster>=1.8.0,<2",
   "dagster-webserver>=1.8.0,<2",
