@@ -57,12 +57,14 @@ def test_post_open_and_pre_us_checkpoints_silent_when_quiet() -> None:
     gap_snap = _snap(imoex_chg=1.1, rub_chg=0.1)
     prices_narrow = {f"EQ{i}_TQBR": {"change_pct": 0.4 if i < 3 else -0.3} for i in range(10)}
     cp_gap = evaluate_post_open_checkpoint(gap_snap, moex_prices=prices_narrow)
-    assert cp_gap is not None and cp_gap.classification == "GAP_FILL_RISK"
+    assert cp_gap is not None
+    assert cp_gap.classification == "GAP_FILL_RISK"
 
     # Strong opening gap with broad participation -> TREND_DAY_OPEN
     prices_broad = {f"EQ{i}_TQBR": {"change_pct": 0.8 if i < 8 else -0.2} for i in range(10)}
     cp_trend = evaluate_post_open_checkpoint(gap_snap, moex_prices=prices_broad)
-    assert cp_trend is not None and cp_trend.classification == "TREND_DAY_OPEN"
+    assert cp_trend is not None
+    assert cp_trend.classification == "TREND_DAY_OPEN"
 
     # Pre-US macro event triggers PRE_US_MACRO
     evs = (
@@ -76,7 +78,8 @@ def test_post_open_and_pre_us_checkpoints_silent_when_quiet() -> None:
     )
     q = (GlobalQuote(symbol="BZ=F", label_ru="Brent", price=75.0, change_pct=2.1, source="test"),)
     cp_us = evaluate_pre_us_checkpoint(q_snap, global_quotes=q, calendar_events=evs, today_date_iso="2026-12-23")
-    assert cp_us is not None and cp_us.classification == "PRE_US_MACRO"
+    assert cp_us is not None
+    assert cp_us.classification == "PRE_US_MACRO"
 
 
 def test_calendar_guard_windows_and_corporate_events() -> None:

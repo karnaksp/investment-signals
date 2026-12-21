@@ -29,7 +29,7 @@ class _MemRedis:
     def get(self, key: str):
         return self.data.get(key)
 
-    def set(self, key: str, value: str, ex: int | None = None, nx: bool = False):
+    def set(self, key: str, value: str, ex: int | None = None, *, nx: bool = False):
         del ex
         if nx and key in self.data:
             return False
@@ -91,7 +91,9 @@ def test_redis_signal_cluster_consolidates_within_60s() -> None:
         message_thread_id=10,
         now_ts=1025.0,
     )
-    assert found is not None and found.leader_ticker == "GDH7" and found.message_id == 555
+    assert found is not None
+    assert found.leader_ticker == "GDH7"
+    assert found.message_id == 555
 
     # Expired after 60s
     assert store.find_active_leader(
@@ -141,7 +143,8 @@ def test_regime_pattern_stats_and_auto_dampening() -> None:
     assert bad.dampened is True
     assert bad.notional_multiplier == 1.75
     badge = format_regime_confidence_badge_ru(bad)
-    assert "боковик" in badge and "1.75x" in badge
+    assert "боковик" in badge
+    assert "1.75x" in badge
 
     payload = {
         "trap_short": {
@@ -150,9 +153,11 @@ def test_regime_pattern_stats_and_auto_dampening() -> None:
         }
     }
     picked = select_regime_pattern_stats(payload, signal_type="trap_short", current_regime="RANGE")
-    assert picked is not None and picked.dampened is True
+    assert picked is not None
+    assert picked.dampened is True
     fallback = select_regime_pattern_stats(payload, signal_type="trap_short", current_regime="TREND")
-    assert fallback is not None and fallback.regime == "ALL"
+    assert fallback is not None
+    assert fallback.regime == "ALL"
 
 
 def test_shadow_calibration_and_120m_verdict_and_hash_overrides() -> None:
@@ -253,7 +258,9 @@ def test_live_trap_evaluator_emits_tqbr_and_futures_traps(monkeypatch) -> None:
     rc = _MemRedis()
     ts = datetime(2026, 12, 16, 9, 0, tzinfo=UTC)  # Wed 12:00 MSK
     emitted = shadow_evaluator._evaluate_live_futures_traps(rc, ts=ts)
-    assert captured_sql and "SBER_TQBR" in captured_sql[0] and "_SPBFUT" in captured_sql[0]
+    assert captured_sql
+    assert "SBER_TQBR" in captured_sql[0]
+    assert "_SPBFUT" in captured_sql[0]
     types = {(e["signal_type"], e["ticker"]) for e in emitted}
     assert ("tqbr_bull_trap_short", "SBER") in types
     assert ("futures_bull_trap_short", "SRH7") in types

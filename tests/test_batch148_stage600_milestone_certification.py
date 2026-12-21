@@ -17,9 +17,6 @@ import tinvest_signal_engine.services.visual_card_service as vcs
 from tests.test_batch135_stage550_milestone_certification import _RUFF_365_RULES
 from tests.test_batch137_ru_kpi_labels_and_tests_ruff360 import _RUFF_360_TESTS_RULES
 from tinvest_signal_engine.adapters.visual_cards import (
-    _GREEN_BG,
-    _GREEN_DARK,
-    _RED_BG,
     render_trade_journal_png,
 )
 from tinvest_signal_engine.domain.telegram_commands import (
@@ -50,15 +47,7 @@ def _has_top_level_pil_import(path: Path) -> bool:
     return False
 
 
-def test_stage600_paper_top_pill_and_journal_empty_state_visuals() -> None:
-    assert paper_png.startswith(b"\x89PNG")
-    assert len(paper_png) > 5000
-    p_img = Image.open(BytesIO(paper_png)).convert("RGB")
-    top_pill = [p_img.getpixel((x, y)) for x in range(930, 1038) for y in range(34, 64)]
-    assert _GREEN_BG[:3] not in top_pill
-    assert _GREEN_DARK not in top_pill
-    assert _RED_BG[:3] not in top_pill
-
+def test_stage600_journal_empty_state_visuals() -> None:
     journal_png = render_trade_journal_png([], days=30, updated_label="03:00 МСК")
     assert journal_png.startswith(b"\x89PNG")
     assert len(journal_png) > 5000

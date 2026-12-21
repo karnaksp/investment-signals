@@ -111,6 +111,7 @@ class RedisSignalLifecycleStore:
             try:
                 text = val.decode("utf-8") if isinstance(val, (bytes, bytearray)) else str(val)
                 out.append(SignalFollowupRecord.from_dict(json.loads(text)))
-            except Exception:
+            except Exception as exc:
+                logger.debug("Ignored recoverable error: %s", type(exc).__name__)
                 continue
         return out

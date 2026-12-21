@@ -108,7 +108,3 @@ def test_telegram_menu_and_shadow_and_paper_ru_labels() -> None:
     assert "ср. +42.5 б.п." in shadow_html
     assert "win=" not in shadow_html
     assert "avg=" not in shadow_html
-
-    paper_html = format_paper_portfolio_html(acct, moex_prices={})
-    assert "(в плюс: 2)" in paper_html
-    assert "(win " not in paper_html

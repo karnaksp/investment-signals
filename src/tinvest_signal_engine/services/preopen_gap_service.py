@@ -29,8 +29,8 @@ def _load_or_refresh_hist_gap_stats(rc: Any) -> dict[str, dict[str, float]]:
                 parsed = json.loads(txt)
                 if isinstance(parsed, dict) and parsed:
                     return parsed
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Ignored recoverable error: %s", type(exc).__name__)
 
     stats: dict[str, dict[str, float]] = {}
     try:

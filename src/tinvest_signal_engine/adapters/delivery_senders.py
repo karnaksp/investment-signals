@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 from datetime import UTC
@@ -94,10 +95,8 @@ class ConfiguredDeliverySender:
                                 scaled_payload = dict(signal.payload)
                                 for nt_key in ("notional_rub", "trade_notional_rub", "turnover_rub", "window_notional_rub"):
                                     if nt_key in scaled_payload and scaled_payload[nt_key] is not None:
-                                        try:
+                                        with contextlib.suppress(TypeError, ValueError):
                                             scaled_payload[nt_key] = float(scaled_payload[nt_key]) / damp_mult
-                                        except (TypeError, ValueError):
-                                            pass
                                 if not self._notional_thresholds.allows(
                                     signal.signal_type,
                                     scaled_payload,
@@ -194,16 +193,16 @@ class ConfiguredDeliverySender:
                             return True
                         if mode == "LIVE":
                             return False
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Ignored recoverable error: %s", type(exc).__name__)
         ov_file = _Path("/var/lib/investment-signals-pro/runtime-health/detector-manual-overrides.json")
         if ov_file.is_file():
             try:
                 data = _json.loads(ov_file.read_text(encoding="utf-8"))
                 if isinstance(data, dict) and str(data.get(signal_type) or "").upper() in {"OFF", "SHADOW"}:
                     return True
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Ignored recoverable error: %s", type(exc).__name__)
         return False
 
     def _resolve_signal_move_pct(self, signal: TriggerSignal) -> float | None:
@@ -459,7 +458,9 @@ class ConfiguredDeliverySender:
                 try:
                     from datetime import datetime
 
-                    from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
+                    from tinvest_signal_engine.adapters.news_hub import (
+                        RedisNewsHubStore,
+                    )
                     from tinvest_signal_engine.domain.news_flow_anomaly import (
                         NewsFlowAnomaly,
                         evaluate_silent_move_badge,

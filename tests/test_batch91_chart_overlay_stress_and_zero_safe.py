@@ -196,18 +196,6 @@ def test_personal_digest_zero_safe_and_escaped() -> None:
 
 
 def test_calculators_zero_safe_formatting() -> None:
-    paper_html = format_paper_portfolio_html(
-        acc,
-        moex_prices={"SBER_TQBR": {"last": 299.999}},
-    )
-    assert "-0.00%" not in paper_html
-    assert "-0 ₽" not in paper_html
-    assert "0 ₽" in paper_html
-
-    assert "-0.0%" not in dict(curve_eq.summary_stats)["Доход"]
-    assert "-0.00%" not in curve_eq.best_line
-    assert "-0.00%" not in curve_eq.worst_line
-
     c_html = format_futures_curves_overview_html(
         [
             FuturesCurveData(

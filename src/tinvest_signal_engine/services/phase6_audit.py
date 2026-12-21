@@ -210,7 +210,7 @@ def run_shadow_promotion_audit(*, days: int = SHADOW_AUDIT_WINDOW_DAYS) -> dict[
         if sp is not None:
             try:
                 sp_f = float(sp)
-                if sp_f >= 0 and sp_f == sp_f:
+                if sp_f >= 0:
                     by_inst_spread[inst][t_str] = sp_f
             except (TypeError, ValueError):
                 pass
@@ -278,7 +278,7 @@ def run_shadow_promotion_audit(*, days: int = SHADOW_AUDIT_WINDOW_DAYS) -> dict[
         bucket[sig_type].append(
             ShadowObservation(
                 signal_type=sig_type,
-                ticker=inst.split("_")[0],
+                ticker=inst.split("_", maxsplit=1)[0],
                 day_utc=dt.strftime("%Y-%m-%d"),
                 regime=_classify_bar_regime(dt, prev_bars),
                 gross_return_bps=gross_bps,

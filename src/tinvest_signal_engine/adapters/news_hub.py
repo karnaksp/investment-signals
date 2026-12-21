@@ -423,8 +423,8 @@ class RedisNewsHubStore(NewsProviderPort):
             data = json.loads(text)
             if isinstance(data, dict):
                 return data
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Ignored recoverable error: %s", type(exc).__name__)
         return {"wins": 0, "losses": 0, "solo_first": 0, "lag_sum_sec": 0.0, "lag_count": 0}
 
     def load_speed_stats(self) -> dict[str, dict[str, float]]:
@@ -680,7 +680,7 @@ class MultiSourceNewsPoller:
             if not inserted_raw:
                 continue
             try:
-                iso = datetime.fromisoformat(inserted_raw.replace("Z", "+00:00"))
+                iso = datetime.fromisoformat(inserted_raw)
                 pub_dt = iso.replace(tzinfo=UTC) if iso.tzinfo is None else iso.astimezone(UTC)
             except ValueError:
                 continue
@@ -739,7 +739,7 @@ class MultiSourceNewsPoller:
                 continue
             pub_raw = time_m.group(1).strip()
             try:
-                iso = datetime.fromisoformat(pub_raw.replace("Z", "+00:00"))
+                iso = datetime.fromisoformat(pub_raw)
                 pub_dt = iso.replace(tzinfo=UTC) if iso.tzinfo is None else iso.astimezone(UTC)
             except ValueError:
                 continue
@@ -879,7 +879,7 @@ class MultiSourceNewsPoller:
                 pub_dt = parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
             except (TypeError, ValueError):
                 try:
-                    iso = datetime.fromisoformat(pub_raw.replace("Z", "+00:00"))
+                    iso = datetime.fromisoformat(pub_raw)
                     pub_dt = iso.replace(tzinfo=UTC) if iso.tzinfo is None else iso.astimezone(UTC)
                 except ValueError as exc:
                     logger.debug("Skipping feed item with unparseable date %r: %s", pub_raw, exc)

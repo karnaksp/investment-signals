@@ -115,7 +115,7 @@ class TBankPulseCrowdAdapter:
             if not text or not inserted:
                 continue
             try:
-                iso = datetime.fromisoformat(inserted.replace("Z", "+00:00"))
+                iso = datetime.fromisoformat(inserted)
                 ts = iso.replace(tzinfo=UTC) if iso.tzinfo is None else iso.astimezone(UTC)
             except ValueError:
                 continue
@@ -183,6 +183,7 @@ def load_pulse_crowd_from_redis(rc: Any) -> dict[str, PulseCrowdSnapshot]:
         for k, v in data.items():
             if isinstance(v, Mapping):
                 out[str(k).upper()] = PulseCrowdSnapshot.from_dict(v)
-        return out
     except Exception:
         return {}
+    else:
+        return out

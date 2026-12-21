@@ -111,8 +111,8 @@ def load_active_quiz(rc: Any) -> WeekendQuizQuestion | None:
         parsed = json.loads(_decode_str(raw))
         if isinstance(parsed, dict):
             return WeekendQuizQuestion.from_dict(parsed)
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("Ignored recoverable error: %s", type(exc).__name__)
     return None
 
 
@@ -223,7 +223,7 @@ def check_and_resolve_due_quiz_once(
         return False
     ref_now = now or datetime.now(tz=UTC)
     try:
-        resolve_dt = datetime.fromisoformat(q.resolve_at.replace("Z", "+00:00"))
+        resolve_dt = datetime.fromisoformat(q.resolve_at)
         if resolve_dt.tzinfo is None:
             resolve_dt = resolve_dt.replace(tzinfo=UTC)
     except ValueError:

@@ -88,7 +88,8 @@ def test_fifo_broker_trade_audit_and_signal_alignment() -> None:
     assert audit.with_signal.count == 1
     assert audit.against_signal.count == 1
     html_out = format_broker_trade_audit_html(audit)
-    assert "По сигналам" in html_out and "Против сигналов" in html_out
+    assert "По сигналам" in html_out
+    assert "Против сигналов" in html_out
 
 
 def test_portfolio_guardian_matching_events_and_briefing() -> None:
@@ -123,7 +124,8 @@ def test_portfolio_guardian_matching_events_and_briefing() -> None:
         CalendarEvent(event_date="2026-12-22", time_msk="", category="DIVIDEND", ticker="LKOH", title_ru="Дивотсечка LKOH", importance="HIGH"),
     )
     upcoming = find_portfolio_upcoming_events(snap.positions, events, today_msk=date(2026, 12, 20), horizon_days=3)
-    assert len(upcoming) == 1 and "LKOH" in upcoming[0]
+    assert len(upcoming) == 1
+    assert "LKOH" in upcoming[0]
 
     brief = build_personal_morning_briefing_html(
         user_name="Dmitry",

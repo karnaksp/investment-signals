@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import logging
 import uuid
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -58,6 +59,9 @@ _ADMIN_JS_PATH = Path(__file__).resolve().parent.parent / "static" / "admin_app.
 _ADMIN_CHART_JS_PATH = (
     Path(__file__).resolve().parent.parent / "static" / "vendor" / "chart.umd.min.js"
 )
+
+logger = logging.getLogger(__name__)
+
 
 
 _SIGNAL_TYPE_DEFINITIONS: tuple[dict[str, Any], ...] = (
@@ -2470,8 +2474,8 @@ def create_app() -> FastAPI:
                         "p50_s": round(float(row[1]), 2) if row[1] is not None else None,
                         "p95_s": round(float(row[2]), 2) if row[2] is not None else None,
                     }
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Ignored recoverable error: %s", type(exc).__name__)
         return {
             "status": "ok",
             "regime": regime.to_dict() if regime else None,
@@ -2518,7 +2522,8 @@ def create_app() -> FastAPI:
             try:
                 t = entry.decode("utf-8") if isinstance(entry, (bytes, bytearray)) else str(entry)
                 audit_log.append(_json.loads(t))
-            except Exception:
+            except Exception as exc:
+                logger.debug("Ignored recoverable error: %s", type(exc).__name__)
                 continue
         detectors = []
         for d in data.get("detectors") or []:

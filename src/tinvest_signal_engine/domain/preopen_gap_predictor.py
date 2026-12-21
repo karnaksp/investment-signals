@@ -83,7 +83,7 @@ def build_preopen_gap_forecasts(
             )
 
     strong = [c for c in candidates if abs(c.global_move_pct) >= min_move_pct]
-    chosen = strong if strong else (candidates if always_show_top else [])
+    chosen = strong or (candidates if always_show_top else [])
     chosen.sort(key=lambda c: abs(c.global_move_pct), reverse=True)
     return tuple(chosen[:10])
 

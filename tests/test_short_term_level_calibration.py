@@ -156,5 +156,6 @@ def test_lifecycle_breakeven_triggers_before_conservative_target() -> None:
         opened_at=t0,
     )
     updated, upd = evaluate_tracked_signal(tracked, current_price=12.672, now=t0 + timedelta(minutes=8))
-    assert upd is not None and upd.kind == "BREAKEVEN"
+    assert upd is not None
+    assert upd.kind == "BREAKEVEN"
     assert updated.breakeven_notified is True

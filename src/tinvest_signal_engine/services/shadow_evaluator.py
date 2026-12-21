@@ -193,8 +193,8 @@ def _load_manual_overrides(rc: Any, key: str) -> dict[str, str]:
                     out[ks] = vs.upper()
             if out:
                 return out
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("Ignored recoverable error: %s", type(exc).__name__)
     raw_dict = _load_json_dict(rc, key)
     return {
         str(k): str(v).upper()
@@ -340,7 +340,11 @@ def _evaluate_live_oi_squeeze_fade(
 
     from collections import defaultdict
 
-    from tinvest_signal_engine.services.phase6_audit import _ch_query, _clickhouse_config, _safe_ch_db
+    from tinvest_signal_engine.services.phase6_audit import (
+        _ch_query,
+        _clickhouse_config,
+        _safe_ch_db,
+    )
 
     try:
         _, ch_db, _, _ = _clickhouse_config()

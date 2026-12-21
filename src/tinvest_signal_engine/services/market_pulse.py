@@ -265,7 +265,7 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
                         val = float(raw_val)
                     except (TypeError, ValueError):
                         continue
-                    if val == val and val >= 0:
+                    if val >= 0:
                         if key in {"morning_lo", "orb_lo"} and val > 1e17:
                             continue
                         if key in {"px_30m_ago", "px_60m_ago", "main_vwap", "morning_hi", "morning_lo", "orb_hi", "orb_lo"} and val <= 0:

@@ -75,7 +75,8 @@ def test_english_commodities_metals_fed_and_crypto_classification() -> None:
         published_at=now,
     )
     assert metals.category == NewsEventCategory.GLOBAL_METALS
-    assert "GD" in metals.tickers and "SV" in metals.tickers
+    assert "GD" in metals.tickers
+    assert "SV" in metals.tickers
     assert metals.sentiment == "NEGATIVE"
 
     fed = classify_news_item(
@@ -91,7 +92,8 @@ def test_english_commodities_metals_fed_and_crypto_classification() -> None:
         published_at=now,
     )
     assert btc.category == NewsEventCategory.CRYPTO
-    assert "BTC" in btc.tickers and "ETH" in btc.tickers
+    assert "BTC" in btc.tickers
+    assert "ETH" in btc.tickers
 
     # English digest / prediction clickbait blocked
     assert is_digest_or_reprint("Here’s what happened in crypto today") is True
@@ -263,7 +265,7 @@ def test_telegram_public_parsing_filters_ads_and_keeps_market_flashes() -> None:
         '    <time datetime="2026-12-20T13:45:00+00:00"></time>'
         '  </div>'
         '</div>'
-    ).encode("utf-8")
+    ).encode()
 
     poller = MultiSourceNewsPoller(
         store=store,

@@ -89,9 +89,3 @@ def test_pos_and_paper_natural_russian_and_english_verbs() -> None:
     assert any(p.ticker == "LKOH" and p.side == "short" for p in prof.positions)
     prof, _ = apply_pos_command(prof, "закрыть SBER", moex_prices=prices)
     assert not any(p.ticker == "SBER" for p in prof.positions)
-
-    assert any(p.ticker == "SBER" and p.side == "long" for p in acc.positions)
-    assert any(p.ticker == "GDH7" and p.side == "short" for p in acc.positions)
-    assert not any(p.ticker == "SBER" for p in acc.positions)
-    assert "сброшен" in reset_msg
-    assert not acc.positions

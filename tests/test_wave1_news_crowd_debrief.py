@@ -56,10 +56,10 @@ class _FakePipe:
     def zadd(self, key: str, mapping: dict) -> None:
         self._ops.append(("zadd", (key, mapping)))
 
-    def zremrangebyrank(self, *args) -> None:
+    def zremrangebyrank(self, *_args) -> None:
         return None
 
-    def expire(self, *args) -> None:
+    def expire(self, *_args) -> None:
         return None
 
     def execute(self) -> None:
@@ -107,7 +107,7 @@ class _FakeRedis:
         h = self.hashes.get(key, {})
         return [h.get(f) for f in fields]
 
-    def expire(self, *args) -> None:
+    def expire(self, *_args) -> None:
         return None
 
     def pipeline(self) -> _FakePipe:
@@ -155,7 +155,8 @@ def test_news_speed_tracking_and_leaderboard() -> None:
     assert ranked[1].losses == 1
     assert ranked[1].avg_lag_sec == 180.0
     html_out = format_news_speed_html(ranked)
-    assert "TG_MarketTwits" in html_out and "100%" in html_out
+    assert "TG_MarketTwits" in html_out
+    assert "100%" in html_out
 
 
 def test_news_flow_anomalies_silent_and_priced_in() -> None:
@@ -234,19 +235,29 @@ def test_signal_debrief_mfe_mae_atr_stop_and_callbacks() -> None:
     rec = update_followup_telemetry(rec, current_price=7030.0, now=t0 + timedelta(minutes=5))
     assert rec.atr_stop_hit is False
     rec = update_followup_telemetry(rec, current_price=6940.0, now=t0 + timedelta(minutes=16))
-    assert rec.ret_15m_bps is not None and rec.ret_15m_bps > 0
-    assert rec.mfe_bps > 0 and rec.mae_bps < 0
+    assert rec.ret_15m_bps is not None
+    assert rec.ret_15m_bps > 0
+    assert rec.mfe_bps > 0
+    assert rec.mae_bps < 0
     assert rec.post_status == "WORKED_OUT"
     html_out = format_signal_debrief_html(rec)
-    assert "MFE" in html_out and "MAE" in html_out and "выдержал ✅" in html_out
+    assert "MFE" in html_out
+    assert "MAE" in html_out
+    assert "выдержал ✅" in html_out
 
     kb = build_signal_action_keyboard("LKOH", include_debrief=True)
     assert kb is not None
     flat = [b["callback_data"] for row in kb["inline_keyboard"] for b in row]  # type: ignore[index]
     assert "sig:debrief:LKOH" in flat
     act = parse_callback_data("sig:debrief:LKOH")
-    assert act is not None and act.kind == "sig" and act.action == "debrief" and act.arg1 == "LKOH"
+    assert act is not None
+    assert act.kind == "sig"
+    assert act.action == "debrief"
+    assert act.arg1 == "LKOH"
 
     qkb = build_quiz_vote_keyboard("qz123")
     qact = parse_callback_data(qkb["inline_keyboard"][0][0]["callback_data"])  # type: ignore[index]
-    assert qact is not None and qact.kind == "quiz" and qact.arg1 == "qz123" and qact.arg2 == "long"
+    assert qact is not None
+    assert qact.kind == "quiz"
+    assert qact.arg1 == "qz123"
+    assert qact.arg2 == "long"

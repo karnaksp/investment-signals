@@ -183,8 +183,8 @@ def check_portfolio_guardian_once(
                 try:
                     rc.incr(hourly_key)
                     rc.expire(hourly_key, 7200)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("Ignored recoverable error: %s", type(exc).__name__)
 
         # 2) Once per day after 09:30 MSK: dividend ex-dates & FORTS expirations in <= 3 days
         if (msk_now.hour, msk_now.minute) >= (9, 30):
@@ -245,15 +245,15 @@ def render_broker_trade_audit_for_user(
             RedisSignalLifecycleStore,
         )
 
-        for f in RedisSignalLifecycleStore(rc).list_active_followups():
-            recent_sigs.append(
-                {
-                    "ticker": f.ticker,
-                    "direction": f.direction,
-                    "signal_type": f.signal_type,
-                    "opened_at": f.opened_at,
-                }
-            )
+        recent_sigs.extend(
+            {
+                "ticker": f.ticker,
+                "direction": f.direction,
+                "signal_type": f.signal_type,
+                "opened_at": f.opened_at,
+            }
+            for f in RedisSignalLifecycleStore(rc).list_active_followups()
+        )
     except Exception:
         recent_sigs = []
     trades = reconstruct_closed_trades_fifo(fills, recent_signals=recent_sigs)

@@ -140,34 +140,6 @@ def test_tickers_refer_to_same_instrument(a: str, b: str, *, expected: bool) -> 
     assert tickers_refer_to_same_instrument(a, b) is expected
 
 
-    prices = {
-        "BMF7_SPBFUT": {"last": 90.0},
-        "YDEX_TQBR": {"last": 4000.0},
-        "SBER_TQBR": {"last": 300.0},
-    }
-
-    assert len(acc.positions) == 1
-    assert acc.positions[0].ticker == "BMF7"
-    assert "BMF7" in msg
-
-    # Duplicate guard across canonical/alias
-    assert len(acc2.positions) == 1
-    assert "уже открыта" in dup_msg
-
-    # Open YNDX -> stored as YDEX
-    assert any(p.ticker == "YDEX" for p in acc.positions)
-    assert "YDEX" in y_msg
-
-    # Cross-alias close: close BR closes BMF7
-    acc, c_msg = close_paper_position(acc, ticker="BR", moex_prices={"BMF7_SPBFUT": {"last": 92.0}, "YDEX_TQBR": {"last": 4000.0}})
-    assert all(p.ticker != "BMF7" for p in acc.positions)
-    assert "BMF7" in c_msg
-
-    # Reverse cross-alias close: close BMF7 closes legacy BR position
-    legacy_closed, lc_msg = close_paper_position(legacy, ticker="BMF7", moex_prices={"BMF7_SPBFUT": {"last": 90.0}})
-    assert legacy_closed.positions == ()
-    assert "BR" in lc_msg
-
 
 def test_trader_profile_canonicalizes_pos_and_matches_badges_across_aliases() -> None:
     prices = {

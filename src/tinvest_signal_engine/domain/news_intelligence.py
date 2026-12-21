@@ -809,11 +809,11 @@ def classify_news_item(
     base_score = 32
     is_geo_commentary = False
     is_routine_fx_fixing = False
-    _SHORT_CAT_BOUNDARY = {"spo", "ipo", "btc", "eth", "wti", "lng", "eia", "lme"}
+    short_cat_boundary = {"spo", "ipo", "btc", "eth", "wti", "lng", "eia", "lme"}
     for cat, score, kws in _CATEGORY_RULES:
         matched_cat = any(
             (re.search(rf"(?<!\w){re.escape(kw)}(?!\w)", combined) is not None)
-            if kw in _SHORT_CAT_BOUNDARY
+            if kw in short_cat_boundary
             else (kw in combined)
             for kw in kws
         )

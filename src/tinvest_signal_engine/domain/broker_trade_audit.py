@@ -91,7 +91,7 @@ def _match_signal_alignment(
             continue
         raw_dt = sig.get("detected_at") or sig.get("opened_at") or ""
         try:
-            dt = raw_dt if isinstance(raw_dt, datetime) else datetime.fromisoformat(str(raw_dt).replace("Z", "+00:00"))
+            dt = raw_dt if isinstance(raw_dt, datetime) else datetime.fromisoformat(str(raw_dt))
             sig_utc = dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
         except ValueError:
             continue
@@ -134,7 +134,9 @@ def reconstruct_closed_trades_fifo(
             lot_price = float(lot[1])  # type: ignore[arg-type]
             lot_comm = float(lot[2])  # type: ignore[arg-type]
             lot_dt = lot[3]
-            assert isinstance(lot_dt, datetime)
+            if not isinstance(lot_dt, datetime):
+                q.popleft()
+                continue
 
             matched = min(remaining, lot_qty)
             trade_side = "long" if lot_signed > 0 else "short"

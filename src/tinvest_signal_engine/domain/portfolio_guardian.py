@@ -149,17 +149,17 @@ def build_personal_morning_briefing_html(
 
     if global_quotes:
         key_syms = {"BZ=F": "Brent", "GC=F": "Золото", "NG=F": "Газ HH", "BTC-USD": "BTC"}
-        q_parts = []
-        for q in global_quotes:
-            if q.symbol in key_syms and q.change_pct is not None:
-                q_parts.append(f"{key_syms[q.symbol]} {q.change_pct:+.2f}%")
+        q_parts = [
+            f"{key_syms[q.symbol]} {q.change_pct:+.2f}%"
+            for q in global_quotes
+            if q.symbol in key_syms and q.change_pct is not None
+        ]
         if q_parts:
             lines.append("• <b>Ночной фон:</b> " + " · ".join(q_parts))
 
     if upcoming_events:
         lines.append("\n<b>События на горизонте 3 дней:</b>")
-        for ev in upcoming_events[:5]:
-            lines.append(f"• {ev}")
+        lines.extend(f"• {ev}" for ev in upcoming_events[:5])
 
     matched_news: list[tuple[str, NewsCluster]] = []
     seen_cids: set[str] = set()

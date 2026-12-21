@@ -55,11 +55,11 @@ class _QuizRedis:
         z[member] = z.get(member, 0.0) + amount
         return z[member]
 
-    def zrevrange(self, key: str, start: int, stop: int, withscores: bool = False):
+    def zrevrange(self, key: str, start: int, stop: int, *, withscores: bool = False):
         items = sorted(self.zsets.get(key, {}).items(), key=lambda x: x[1], reverse=True)[start : stop + 1]
         return items if withscores else [k for k, _ in items]
 
-    def expire(self, *args) -> None:
+    def expire(self, *_args) -> None:
         return None
 
 
@@ -76,11 +76,15 @@ def test_preopen_gap_predictor_maps_global_moves_and_history() -> None:
     }
     forecasts = build_preopen_gap_forecasts(quotes, hist_gap_stats=hist, min_move_pct=0.6)
     by_t = {f.ticker: f for f in forecasts}
-    assert "PLZL" in by_t and by_t["PLZL"].verdict_ru == "Чаще закрывают (fade)"
-    assert "LKOH" in by_t and by_t["LKOH"].verdict_ru == "Чаще уходит в тренд"
-    assert "BTC" in by_t and by_t["BTC"].expected_direction == "UP"
+    assert "PLZL" in by_t
+    assert by_t["PLZL"].verdict_ru == "Чаще закрывают (fade)"
+    assert "LKOH" in by_t
+    assert by_t["LKOH"].verdict_ru == "Чаще уходит в тренд"
+    assert "BTC" in by_t
+    assert by_t["BTC"].expected_direction == "UP"
     html_out = format_preopen_gaps_html(forecasts, trading_date_str="2026-12-20")
-    assert "PLZL" in html_out and "BTC" in html_out
+    assert "PLZL" in html_out
+    assert "BTC" in html_out
 
 
 def test_carry_anomaly_radar_detects_perp_basis_and_rich_contango() -> None:

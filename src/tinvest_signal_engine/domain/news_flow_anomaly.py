@@ -45,7 +45,7 @@ class NewsFlowAnomaly:
     def from_dict(cls, data: Mapping[str, object]) -> NewsFlowAnomaly:
         raw_dt = str(data.get("detected_at") or "")
         try:
-            dt = datetime.fromisoformat(raw_dt.replace("Z", "+00:00"))
+            dt = datetime.fromisoformat(raw_dt)
             dt_utc = dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
         except ValueError:
             dt_utc = datetime.now(tz=UTC)
@@ -171,15 +171,15 @@ def format_news_flow_anomalies_html(anomalies: Sequence[NewsFlowAnomaly]) -> str
     lines = ["<b>🕵️ Аномалии «Новости vs Цена» (/anomalies)</b>"]
     if silent:
         lines.append("\n<b>Движение без новостей (40 лент тихо):</b>")
-        for a in silent[:8]:
-            lines.append(
-                f"• 🤫 <b>{html.escape(a.ticker)}</b> ({a.move_pct:+.2f}%) — {html.escape(a.detail_ru)}"
-            )
+        lines.extend(
+            f"• 🤫 <b>{html.escape(a.ticker)}</b> ({a.move_pct:+.2f}%) — {html.escape(a.detail_ru)}"
+            for a in silent[:8]
+        )
     if priced_in:
         lines.append("\n<b>Новость без реакции (уже в цене?):</b>")
-        for a in priced_in[:8]:
-            lines.append(
-                f"• 🧊 <b>{html.escape(a.ticker)}</b> ({a.move_pct:+.2f}%) — {html.escape(a.title_ru)}\n"
-                f"  <i>{html.escape(a.detail_ru)}</i>"
-            )
+        lines.extend(
+            f"• 🧊 <b>{html.escape(a.ticker)}</b> ({a.move_pct:+.2f}%) — {html.escape(a.title_ru)}\n"
+            f"  <i>{html.escape(a.detail_ru)}</i>"
+            for a in priced_in[:8]
+        )
     return "\n".join(lines)

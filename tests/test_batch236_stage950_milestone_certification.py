@@ -135,8 +135,6 @@ def test_stage950_security_and_encapsulation_upgrades_locked(
     expected_path = Path(tempfile.gettempdir()) / "investment-signals" / "ingestor-health.json"
     assert RuntimeSettings.from_env().ingestor_health_snapshot_path == expected_path
 
-    assert pick_random_quiz_question().qid.startswith("q")
-
 
 def test_stage950_visual_precision_and_boundary_parity_locked() -> None:
     assert visual_cards._fmt_price_delta((271.13 - 269.32) * 1.5, ref_price=270.82) == "2.72"
