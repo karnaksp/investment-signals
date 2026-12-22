@@ -162,6 +162,15 @@ def main() -> None:
                     logger.debug("Market regime pulse error: %s", exc)
                 if rc is not None:
                     try:
+                        from tinvest_signal_engine.services.global_venues_service import (
+                            refresh_global_venues_once,
+                        )
+
+                        refresh_global_venues_once(rc)
+                    except Exception as exc:
+                        logger.debug("Global venues pulse error: %s", exc)
+                if rc is not None:
+                    try:
                         from tinvest_signal_engine.services.shadow_evaluator import (
                             check_price_alerts_once,
                             check_signal_lifecycles_once,

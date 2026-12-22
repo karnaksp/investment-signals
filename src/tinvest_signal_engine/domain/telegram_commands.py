@@ -45,6 +45,10 @@ _COMMAND_ALIASES: dict[str, str] = {
     "/detectors": "/catalog",
     "/tinvest": "/connect",
     "/broker": "/connect",
+    "/global": "/divergence",
+    "/venues": "/divergence",
+    "/neo": "/divergence",
+    "/crypto": "/divergence",
 }
 
 BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (

@@ -2734,6 +2734,34 @@ def create_app() -> FastAPI:
             "breadth": breadth_payload,
         }
 
+    @fastapi_app.get("/api/v1/global-venues")
+    def global_venues_endpoint() -> dict[str, Any]:
+        """Multi-venue global quotes (OKX orderbooks/tape/funding + TradingView global/US)."""
+        from tinvest_signal_engine.adapters.redis_global_venues import (
+            RedisGlobalVenueStore,
+        )
+        from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+        rc = build_redis_client()
+        if rc is None:
+            return {
+                "updated_at": "",
+                "venue_counts": {},
+                "quotes": [],
+                "comparisons": [],
+                "signals": [],
+            }
+        store = RedisGlobalVenueStore(rc)
+        quotes = store.load_quotes()
+        snapshot = store.load_snapshot()
+        return {
+            "updated_at": snapshot.updated_at if snapshot is not None else "",
+            "venue_counts": snapshot.venue_counts if snapshot is not None else {},
+            "quotes": [q.to_dict() for q in quotes],
+            "comparisons": [c.to_dict() for c in snapshot.comparisons] if snapshot is not None else [],
+            "signals": [s.to_dict() for s in snapshot.signals] if snapshot is not None else [],
+        }
+
     return fastapi_app
 
 

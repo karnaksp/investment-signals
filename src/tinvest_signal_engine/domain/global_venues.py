@@ -1,0 +1,841 @@
+"""Pure domain models, cross-venue parity engine, and formatters for multi-venue data.
+
+Supports OKX public L2 orderbooks/tape/funding/OI (crypto + 24/7 XAUT gold) and
+TradingView batched global scanner (COMEX/NYMEX/ICE/SHFE China/DAX/HSI/Nikkei,
+Binance/OKX perps, and US NASDAQ/NYSE official close + premarket + postmarket + VWAP).
+"""
+
+from __future__ import annotations
+
+import html
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from tinvest_signal_engine.domain.number_format import signed_float
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+
+def _opt_float(value: object) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        num = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return num
+
+
+def _to_float(value: object, default: float = 0.0) -> float:
+    parsed = _opt_float(value)
+    return default if parsed is None else parsed
+
+
+def _fmt_bps(value: float) -> str:
+    if abs(value) < 0.5:
+        return "0 б.п."
+    return f"{signed_float(value, 0)} б.п."
+
+
+def _fmt_pct(value: float, decimals: int = 2) -> str:
+    threshold = 0.5 * (10 ** (-decimals))
+    if abs(value) < threshold:
+        return f"{0.0:.{decimals}f}%"
+    return f"{signed_float(value, decimals)}%"
+
+
+def _fmt_price(value: float) -> str:
+    if abs(value) >= 1000:
+        return f"{value:,.1f}".replace(",", " ")
+    if abs(value) >= 10:
+        return f"{value:.2f}"
+    if abs(value) >= 1:
+        return f"{value:.3f}"
+    return f"{value:.4f}"
+
+
+@dataclass(frozen=True, slots=True)
+class ExternalOrderbookSummary:
+    bid_price: float
+    ask_price: float
+    spread_bps: float
+    bid_notional_top5: float
+    ask_notional_top5: float
+    obi_top5: float
+    bid_notional_top20: float
+    ask_notional_top20: float
+    obi_top20: float
+
+    def to_dict(self) -> dict[str, float]:
+        return {
+            "bid_price": self.bid_price,
+            "ask_price": self.ask_price,
+            "spread_bps": self.spread_bps,
+            "bid_notional_top5": self.bid_notional_top5,
+            "ask_notional_top5": self.ask_notional_top5,
+            "obi_top5": self.obi_top5,
+            "bid_notional_top20": self.bid_notional_top20,
+            "ask_notional_top20": self.ask_notional_top20,
+            "obi_top20": self.obi_top20,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> ExternalOrderbookSummary:
+        return cls(
+            bid_price=_to_float(data.get("bid_price")),
+            ask_price=_to_float(data.get("ask_price")),
+            spread_bps=_to_float(data.get("spread_bps")),
+            bid_notional_top5=_to_float(data.get("bid_notional_top5")),
+            ask_notional_top5=_to_float(data.get("ask_notional_top5")),
+            obi_top5=_to_float(data.get("obi_top5")),
+            bid_notional_top20=_to_float(data.get("bid_notional_top20")),
+            ask_notional_top20=_to_float(data.get("ask_notional_top20")),
+            obi_top20=_to_float(data.get("obi_top20")),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ExternalTapeSummary:
+    trades_count: int
+    buy_notional: float
+    sell_notional: float
+    net_delta_notional: float
+    buy_ratio_pct: float
+    largest_trade_notional: float
+    window_seconds: float
+
+    def to_dict(self) -> dict[str, int | float]:
+        return {
+            "trades_count": self.trades_count,
+            "buy_notional": self.buy_notional,
+            "sell_notional": self.sell_notional,
+            "net_delta_notional": self.net_delta_notional,
+            "buy_ratio_pct": self.buy_ratio_pct,
+            "largest_trade_notional": self.largest_trade_notional,
+            "window_seconds": self.window_seconds,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> ExternalTapeSummary:
+        return cls(
+            trades_count=int(_to_float(data.get("trades_count"))),
+            buy_notional=_to_float(data.get("buy_notional")),
+            sell_notional=_to_float(data.get("sell_notional")),
+            net_delta_notional=_to_float(data.get("net_delta_notional")),
+            buy_ratio_pct=_to_float(data.get("buy_ratio_pct"), 50.0),
+            largest_trade_notional=_to_float(data.get("largest_trade_notional")),
+            window_seconds=_to_float(data.get("window_seconds")),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ExternalVenueQuote:
+    venue: str
+    symbol: str
+    asset_group: str  # crypto | metals | energy | us_equity | index
+    local_tickers: tuple[str, ...]
+    label_ru: str
+    price: float
+    official_close: float | None = None
+    premarket_price: float | None = None
+    postmarket_price: float | None = None
+    vwap: float | None = None
+    rsi_14: float | None = None
+    change_pct: float | None = None
+    change_1m_pct: float | None = None
+    change_5m_pct: float | None = None
+    volume_24h: float | None = None
+    funding_rate_bps: float | None = None
+    open_interest_usd: float | None = None
+    orderbook: ExternalOrderbookSummary | None = None
+    tape: ExternalTapeSummary | None = None
+    captured_at: str = ""
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "venue": self.venue,
+            "symbol": self.symbol,
+            "asset_group": self.asset_group,
+            "local_tickers": list(self.local_tickers),
+            "label_ru": self.label_ru,
+            "price": self.price,
+            "official_close": self.official_close,
+            "premarket_price": self.premarket_price,
+            "postmarket_price": self.postmarket_price,
+            "vwap": self.vwap,
+            "rsi_14": self.rsi_14,
+            "change_pct": self.change_pct,
+            "change_1m_pct": self.change_1m_pct,
+            "change_5m_pct": self.change_5m_pct,
+            "volume_24h": self.volume_24h,
+            "funding_rate_bps": self.funding_rate_bps,
+            "open_interest_usd": self.open_interest_usd,
+            "orderbook": self.orderbook.to_dict() if self.orderbook is not None else None,
+            "tape": self.tape.to_dict() if self.tape is not None else None,
+            "captured_at": self.captured_at,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> ExternalVenueQuote:
+        raw_tickers = data.get("local_tickers")
+        tickers = (
+            tuple(str(item) for item in raw_tickers if item)
+            if isinstance(raw_tickers, (list, tuple))
+            else ()
+        )
+        raw_ob = data.get("orderbook")
+        raw_tape = data.get("tape")
+        return cls(
+            venue=str(data.get("venue") or ""),
+            symbol=str(data.get("symbol") or ""),
+            asset_group=str(data.get("asset_group") or ""),
+            local_tickers=tickers,
+            label_ru=str(data.get("label_ru") or ""),
+            price=_to_float(data.get("price")),
+            official_close=_opt_float(data.get("official_close")),
+            premarket_price=_opt_float(data.get("premarket_price")),
+            postmarket_price=_opt_float(data.get("postmarket_price")),
+            vwap=_opt_float(data.get("vwap")),
+            rsi_14=_opt_float(data.get("rsi_14")),
+            change_pct=_opt_float(data.get("change_pct")),
+            change_1m_pct=_opt_float(data.get("change_1m_pct")),
+            change_5m_pct=_opt_float(data.get("change_5m_pct")),
+            volume_24h=_opt_float(data.get("volume_24h")),
+            funding_rate_bps=_opt_float(data.get("funding_rate_bps")),
+            open_interest_usd=_opt_float(data.get("open_interest_usd")),
+            orderbook=(
+                ExternalOrderbookSummary.from_dict(raw_ob)
+                if isinstance(raw_ob, Mapping)
+                else None
+            ),
+            tape=(
+                ExternalTapeSummary.from_dict(raw_tape)
+                if isinstance(raw_tape, Mapping)
+                else None
+            ),
+            captured_at=str(data.get("captured_at") or ""),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class CrossVenueComparison:
+    asset_group: str
+    label_ru: str
+    venue: str
+    external_symbol: str
+    local_ticker: str
+    external_price: float
+    local_price: float
+    basis_bps: float | None
+    anchor_price: float | None
+    anchor_label: str
+    obi_top5: float | None
+    tape_buy_ratio_pct: float | None
+    funding_rate_bps: float | None
+    vwap: float | None
+    note_ru: str
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "asset_group": self.asset_group,
+            "label_ru": self.label_ru,
+            "venue": self.venue,
+            "external_symbol": self.external_symbol,
+            "local_ticker": self.local_ticker,
+            "external_price": self.external_price,
+            "local_price": self.local_price,
+            "basis_bps": self.basis_bps,
+            "anchor_price": self.anchor_price,
+            "anchor_label": self.anchor_label,
+            "obi_top5": self.obi_top5,
+            "tape_buy_ratio_pct": self.tape_buy_ratio_pct,
+            "funding_rate_bps": self.funding_rate_bps,
+            "vwap": self.vwap,
+            "note_ru": self.note_ru,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> CrossVenueComparison:
+        return cls(
+            asset_group=str(data.get("asset_group") or ""),
+            label_ru=str(data.get("label_ru") or ""),
+            venue=str(data.get("venue") or ""),
+            external_symbol=str(data.get("external_symbol") or ""),
+            local_ticker=str(data.get("local_ticker") or ""),
+            external_price=_to_float(data.get("external_price")),
+            local_price=_to_float(data.get("local_price")),
+            basis_bps=_opt_float(data.get("basis_bps")),
+            anchor_price=_opt_float(data.get("anchor_price")),
+            anchor_label=str(data.get("anchor_label") or ""),
+            obi_top5=_opt_float(data.get("obi_top5")),
+            tape_buy_ratio_pct=_opt_float(data.get("tape_buy_ratio_pct")),
+            funding_rate_bps=_opt_float(data.get("funding_rate_bps")),
+            vwap=_opt_float(data.get("vwap")),
+            note_ru=str(data.get("note_ru") or ""),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class CrossVenueSignal:
+    signal_type: str
+    ticker: str
+    venue: str
+    external_symbol: str
+    entry_price: float
+    anchor_price: float
+    basis_bps: float
+    reason_ru: str
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "signal_type": self.signal_type,
+            "ticker": self.ticker,
+            "venue": self.venue,
+            "external_symbol": self.external_symbol,
+            "entry_price": self.entry_price,
+            "anchor_price": self.anchor_price,
+            "basis_bps": self.basis_bps,
+            "reason_ru": self.reason_ru,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> CrossVenueSignal:
+        return cls(
+            signal_type=str(data.get("signal_type") or ""),
+            ticker=str(data.get("ticker") or ""),
+            venue=str(data.get("venue") or ""),
+            external_symbol=str(data.get("external_symbol") or ""),
+            entry_price=_to_float(data.get("entry_price")),
+            anchor_price=_to_float(data.get("anchor_price")),
+            basis_bps=_to_float(data.get("basis_bps")),
+            reason_ru=str(data.get("reason_ru") or ""),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class CrossVenueSnapshot:
+    comparisons: tuple[CrossVenueComparison, ...]
+    signals: tuple[CrossVenueSignal, ...]
+    venue_counts: dict[str, int]
+    updated_at: str
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "comparisons": [c.to_dict() for c in self.comparisons],
+            "signals": [s.to_dict() for s in self.signals],
+            "venue_counts": dict(self.venue_counts),
+            "updated_at": self.updated_at,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> CrossVenueSnapshot:
+        raw_comps = data.get("comparisons")
+        raw_sigs = data.get("signals")
+        raw_counts = data.get("venue_counts")
+        return cls(
+            comparisons=(
+                tuple(
+                    CrossVenueComparison.from_dict(x)
+                    for x in raw_comps
+                    if isinstance(x, Mapping)
+                )
+                if isinstance(raw_comps, list)
+                else ()
+            ),
+            signals=(
+                tuple(
+                    CrossVenueSignal.from_dict(x)
+                    for x in raw_sigs
+                    if isinstance(x, Mapping)
+                )
+                if isinstance(raw_sigs, list)
+                else ()
+            ),
+            venue_counts=(
+                {str(k): int(_to_float(v)) for k, v in raw_counts.items()}
+                if isinstance(raw_counts, Mapping)
+                else {}
+            ),
+            updated_at=str(data.get("updated_at") or ""),
+        )
+
+
+_MOEX_FUT_ROOT_ALIASES: dict[str, tuple[str, ...]] = {
+    "BR": ("BM", "BR"),
+    "BM": ("BM", "BR"),
+    "GD": ("GD",),
+    "SV": ("SV",),
+    "NG": ("NG",),
+    "PT": ("PT",),
+    "PD": ("PD",),
+}
+
+
+def lookup_local_price(
+    ticker: str,
+    moex_prices: Mapping[str, Mapping[str, float]],
+) -> tuple[str, float, float | None] | None:
+    """Resolve ``(display_ticker, last_price, change_pct)`` from Redis ``moex_prices``."""
+    target = (ticker or "").strip()
+    if not target or not moex_prices:
+        return None
+    target_u = target.upper()
+
+    for key, rec in moex_prices.items():
+        if not isinstance(rec, Mapping):
+            continue
+        last = _to_float(rec.get("last"))
+        if last <= 0:
+            continue
+        base = key.split("_", maxsplit=1)[0]
+        if base.upper() == target_u:
+            return base, last, _opt_float(rec.get("change_pct"))
+
+    prefixes = _MOEX_FUT_ROOT_ALIASES.get(target_u)
+    if prefixes is not None:
+        best: tuple[str, float, float | None] | None = None
+        for key in sorted(moex_prices):
+            rec = moex_prices.get(key)
+            if not isinstance(rec, Mapping):
+                continue
+            last = _to_float(rec.get("last"))
+            if last <= 0:
+                continue
+            ku = key.upper()
+            if "_SPBFUT" not in ku:
+                continue
+            sym = ku.split("_", maxsplit=1)[0]
+            if (
+                len(sym) == 4
+                and sym[:2] in prefixes
+                and sym[2] in "FGHJKMNQUVXZ"
+                and sym[3].isdigit()
+            ):
+                best = (key.split("_", maxsplit=1)[0], last, _opt_float(rec.get("change_pct")))
+                break
+        if best is not None:
+            return best
+    return None
+
+
+def _is_comparable_usd_scale(local_px: float, ref_px: float) -> bool:
+    if local_px <= 0 or ref_px <= 0:
+        return False
+    ratio = local_px / ref_px
+    return 0.5 <= ratio <= 2.0
+
+
+def compute_cross_venue_snapshot(
+    external_quotes: Sequence[ExternalVenueQuote],
+    moex_prices: Mapping[str, Mapping[str, float]],
+    *,
+    updated_at: str = "",
+) -> CrossVenueSnapshot:
+    """Compute basis comparisons and cross-venue alpha signals across OKX, TV, and MOEX/Neo."""
+    comparisons: list[CrossVenueComparison] = []
+    signals: list[CrossVenueSignal] = []
+    venue_counts: dict[str, int] = {}
+
+    for q in external_quotes:
+        if q.venue:
+            venue_counts[q.venue] = venue_counts.get(q.venue, 0) + 1
+
+    # Index external anchors for multi-venue metal confirmation
+    metal_changes_by_target: dict[str, list[tuple[str, float]]] = {}
+    for q in external_quotes:
+        if q.asset_group in {"metals", "energy"} and q.change_pct is not None:
+            for lt in q.local_tickers:
+                metal_changes_by_target.setdefault(lt.upper(), []).append((q.venue, q.change_pct))
+
+    seen_signal_keys: set[tuple[str, str]] = set()
+
+    def _emit(sig: CrossVenueSignal) -> None:
+        skey = (sig.signal_type, sig.ticker.upper())
+        if skey in seen_signal_keys:
+            return
+        seen_signal_keys.add(skey)
+        signals.append(sig)
+
+    for q in external_quotes:
+        if q.price <= 0:
+            continue
+        is_shfe = q.venue == "SHFE" or q.symbol.upper().startswith("SHFE:")
+        anchor_px: float | None
+        anchor_label: str
+        if q.asset_group == "us_equity":
+            if q.postmarket_price and q.postmarket_price > 0:
+                anchor_px, anchor_label = q.postmarket_price, "US Post"
+            elif q.premarket_price and q.premarket_price > 0:
+                anchor_px, anchor_label = q.premarket_price, "US Pre"
+            elif q.official_close and q.official_close > 0:
+                anchor_px, anchor_label = q.official_close, "US Close"
+            else:
+                anchor_px, anchor_label = q.price, "US Last"
+        elif is_shfe:
+            anchor_px, anchor_label = q.official_close or q.price, "SHFE Китай"
+        else:
+            anchor_px, anchor_label = q.price, q.venue
+
+        obi5 = q.orderbook.obi_top5 if q.orderbook is not None else None
+        buy_pct = q.tape.buy_ratio_pct if q.tape is not None else None
+
+        for lt in q.local_tickers:
+            local_hit = lookup_local_price(lt, moex_prices)
+            if local_hit is None:
+                continue
+            local_sym, local_px, local_chg = local_hit
+
+            basis_bps: float | None = None
+            note_ru = ""
+
+            if not is_shfe and anchor_px is not None and _is_comparable_usd_scale(local_px, anchor_px):
+                basis_bps = round(((local_px - anchor_px) / anchor_px) * 10_000.0, 1)
+                note_ru = f"Базис к {anchor_label}: {_fmt_bps(basis_bps)}"
+            elif q.change_pct is not None and local_chg is not None:
+                gap_pct = q.change_pct - local_chg
+                note_ru = f"Δ% к {anchor_label}: {_fmt_pct(gap_pct)}"
+
+            comparisons.append(
+                CrossVenueComparison(
+                    asset_group=q.asset_group,
+                    label_ru=q.label_ru,
+                    venue=q.venue,
+                    external_symbol=q.symbol,
+                    local_ticker=local_sym,
+                    external_price=q.price,
+                    local_price=local_px,
+                    basis_bps=basis_bps,
+                    anchor_price=anchor_px,
+                    anchor_label=anchor_label,
+                    obi_top5=obi5,
+                    tape_buy_ratio_pct=buy_pct,
+                    funding_rate_bps=q.funding_rate_bps,
+                    vwap=q.vwap,
+                    note_ru=note_ru,
+                )
+            )
+
+            # 1. Crypto OKX Lead-Lag (live orderbook OBI + tape delta vs local Neo/MOEX)
+            if (
+                q.asset_group == "crypto"
+                and q.venue == "OKX"
+                and basis_bps is not None
+                and obi5 is not None
+                and buy_pct is not None
+            ):
+                if (obi5 >= 0.30 and buy_pct >= 62.0 and basis_bps <= -20.0) or (
+                    basis_bps <= -45.0 and obi5 >= 0.15 and buy_pct >= 55.0
+                ):
+                    _emit(
+                        CrossVenueSignal(
+                            signal_type="global_crypto_lead_lag_long",
+                            ticker=local_sym,
+                            venue=q.venue,
+                            external_symbol=q.symbol,
+                            entry_price=local_px,
+                            anchor_price=q.price,
+                            basis_bps=basis_bps,
+                            reason_ru=(
+                                f"OKX {q.symbol}: покупки {buy_pct:.0f}%, OBI {signed_float(obi5, 2)}, "
+                                f"{local_sym} отстаёт на {_fmt_bps(basis_bps)}"
+                            ),
+                        )
+                    )
+                elif (obi5 <= -0.30 and buy_pct <= 38.0 and basis_bps >= 20.0) or (
+                    basis_bps >= 45.0 and obi5 <= -0.15 and buy_pct <= 45.0
+                ):
+                    _emit(
+                        CrossVenueSignal(
+                            signal_type="global_crypto_lead_lag_short",
+                            ticker=local_sym,
+                            venue=q.venue,
+                            external_symbol=q.symbol,
+                            entry_price=local_px,
+                            anchor_price=q.price,
+                            basis_bps=basis_bps,
+                            reason_ru=(
+                                f"OKX {q.symbol}: покупки {buy_pct:.0f}%, OBI {signed_float(obi5, 2)}, "
+                                f"{local_sym} выше мира на {_fmt_bps(basis_bps)}"
+                            ),
+                        )
+                    )
+
+            # 2. US Close / Pre / Post anchor reversion for Neo & SP500F / QQQF
+            if (
+                q.asset_group == "us_equity"
+                and basis_bps is not None
+                and anchor_px is not None
+                and 80.0 <= abs(basis_bps) <= 1200.0
+            ):
+                if basis_bps <= -80.0:
+                    _emit(
+                        CrossVenueSignal(
+                            signal_type="us_close_anchor_reversion_long",
+                            ticker=local_sym,
+                            venue=q.venue,
+                            external_symbol=q.symbol,
+                            entry_price=local_px,
+                            anchor_price=anchor_px,
+                            basis_bps=basis_bps,
+                            reason_ru=(
+                                f"{local_sym} ниже якоря {anchor_label} ({_fmt_price(anchor_px)}) "
+                                f"на {_fmt_bps(basis_bps)} — магнит вверх"
+                            ),
+                        )
+                    )
+                else:
+                    _emit(
+                        CrossVenueSignal(
+                            signal_type="us_close_anchor_reversion_short",
+                            ticker=local_sym,
+                            venue=q.venue,
+                            external_symbol=q.symbol,
+                            entry_price=local_px,
+                            anchor_price=anchor_px,
+                            basis_bps=basis_bps,
+                            reason_ru=(
+                                f"{local_sym} выше якоря {anchor_label} ({_fmt_price(anchor_px)}) "
+                                f"на {_fmt_bps(basis_bps)} — магнит вниз"
+                            ),
+                        )
+                    )
+
+            # 3. Metals / Energy COMEX + SHFE China / OKX XAUT divergence vs MOEX
+            if q.asset_group in {"metals", "energy"}:
+                if (
+                    not is_shfe
+                    and basis_bps is not None
+                    and abs(basis_bps) >= 60.0
+                    and abs(basis_bps) <= 1200.0
+                ):
+                    if basis_bps <= -60.0:
+                        _emit(
+                            CrossVenueSignal(
+                                signal_type="global_metal_anchor_divergence_long",
+                                ticker=local_sym,
+                                venue=q.venue,
+                                external_symbol=q.symbol,
+                                entry_price=local_px,
+                                anchor_price=q.vwap or q.price,
+                                basis_bps=basis_bps,
+                                reason_ru=(
+                                    f"{local_sym} отстаёт от {q.venue} {q.symbol} "
+                                    f"на {_fmt_bps(basis_bps)}"
+                                ),
+                            )
+                        )
+                    else:
+                        _emit(
+                            CrossVenueSignal(
+                                signal_type="global_metal_anchor_divergence_short",
+                                ticker=local_sym,
+                                venue=q.venue,
+                                external_symbol=q.symbol,
+                                entry_price=local_px,
+                                anchor_price=q.vwap or q.price,
+                                basis_bps=basis_bps,
+                                reason_ru=(
+                                    f"{local_sym} выше {q.venue} {q.symbol} "
+                                    f"на {_fmt_bps(basis_bps)}"
+                                ),
+                            )
+                        )
+                elif q.change_pct is not None and local_chg is not None:
+                    peers = metal_changes_by_target.get(lt.upper(), [])
+                    same_dir = [chg for _, chg in peers if chg * q.change_pct > 0]
+                    gap_pct = q.change_pct - local_chg
+                    if len(same_dir) >= 2 and abs(gap_pct) >= 0.65:
+                        gap_bps = round(gap_pct * 100.0, 1)
+                        sig_type = (
+                            "global_metal_anchor_divergence_long"
+                            if gap_pct > 0
+                            else "global_metal_anchor_divergence_short"
+                        )
+                        _emit(
+                            CrossVenueSignal(
+                                signal_type=sig_type,
+                                ticker=local_sym,
+                                venue=q.venue,
+                                external_symbol=q.symbol,
+                                entry_price=local_px,
+                                anchor_price=q.price,
+                                basis_bps=gap_bps,
+                                reason_ru=(
+                                    f"Синхронно {q.venue}/{lt}: мир {_fmt_pct(q.change_pct)} "
+                                    f"vs {local_sym} {_fmt_pct(local_chg)} (Δ {_fmt_pct(gap_pct)})"
+                                ),
+                            )
+                        )
+
+    signals.sort(key=lambda s: abs(s.basis_bps), reverse=True)
+    snap_ts = updated_at or next((q.captured_at for q in external_quotes if q.captured_at), "")
+    return CrossVenueSnapshot(
+        comparisons=tuple(comparisons),
+        signals=tuple(signals),
+        venue_counts=venue_counts,
+        updated_at=snap_ts,
+    )
+
+
+def format_global_venues_html(
+    snapshot: CrossVenueSnapshot,
+    quotes: Sequence[ExternalVenueQuote],
+) -> str:
+    """Render concise Russian Telegram HTML summary for /divergence, /global, /venues, /neo, /crypto."""
+    if not quotes:
+        return ""
+    lines = ["\n<b>🌐 Глобальные площадки (OKX + COMEX/SHFE/США)</b>"]
+    if snapshot.venue_counts:
+        summary = ", ".join(f"{html.escape(k)}: {v}" for k, v in sorted(snapshot.venue_counts.items()))
+        lines.append(f"<i>Потоки: {summary}</i>")
+
+    # 1. Crypto OKX (orderbook + tape + funding) vs MOEX/Neo
+    crypto_rows = [q for q in quotes if q.venue == "OKX" and q.asset_group == "crypto"][:5]
+    if crypto_rows:
+        lines.append("\n<b>Крипто · OKX (стакан + лента + фандинг):</b>")
+        comp_by_ext: dict[str, list[CrossVenueComparison]] = {}
+        for c in snapshot.comparisons:
+            if c.venue == "OKX" and c.asset_group == "crypto":
+                comp_by_ext.setdefault(c.external_symbol, []).append(c)
+        for q in crypto_rows:
+            bits = [f"<b>{_fmt_price(q.price)}</b>"]
+            if q.orderbook is not None:
+                bits.append(f"OBI {signed_float(q.orderbook.obi_top5, 2)}")
+            if q.tape is not None:
+                bits.append(f"покупки {q.tape.buy_ratio_pct:.0f}%")
+            if q.funding_rate_bps is not None:
+                bits.append(f"фунд {_fmt_bps(q.funding_rate_bps)}")
+            loc_bits = [
+                f"{c.local_ticker} {_fmt_bps(c.basis_bps)}"
+                for c in comp_by_ext.get(q.symbol, [])[:2]
+                if c.basis_bps is not None
+            ]
+            tail = f" | MOEX: {', '.join(loc_bits)}" if loc_bits else ""
+            lines.append(f"• <b>{html.escape(q.symbol.replace('-USDT-SWAP', ''))}</b>: {' · '.join(bits)}{html.escape(tail)}")
+
+    # 2. Metals & Energy: COMEX / SHFE China / OKX XAUT 24/7
+    metal_rows = [
+        q
+        for q in quotes
+        if q.asset_group in {"metals", "energy"}
+        and (
+            q.symbol in {"COMEX:GC1!", "COMEX:SI1!", "SHFE:AU1!", "SHFE:AG1!", "TVC:UKOIL", "NYMEX:NG1!", "XAUT-USDT"}
+        )
+    ]
+    if metal_rows:
+        lines.append("\n<b>Металлы и сырьё · COMEX / SHFE Китай / XAUT 24/7:</b>")
+        for q in metal_rows[:7]:
+            chg = f" ({_fmt_pct(q.change_pct)})" if q.change_pct is not None else ""
+            extra_parts: list[str] = []
+            if q.vwap is not None and q.vwap > 0:
+                extra_parts.append(f"VWAP {_fmt_price(q.vwap)}")
+            if q.orderbook is not None:
+                extra_parts.append(f"OBI {signed_float(q.orderbook.obi_top5, 2)}")
+            if q.tape is not None:
+                extra_parts.append(f"покупки {q.tape.buy_ratio_pct:.0f}%")
+            extra = f" · {' · '.join(extra_parts)}" if extra_parts else ""
+            lines.append(f"• <b>{html.escape(q.label_ru)}</b>: {_fmt_price(q.price)}{html.escape(chg)}{html.escape(extra)}")
+
+    # 3. US Close / Pre / Post vs Neo / MOEX
+    us_comps = [c for c in snapshot.comparisons if c.asset_group == "us_equity" and c.basis_bps is not None]
+    us_comps.sort(key=lambda c: abs(c.basis_bps or 0.0), reverse=True)
+    if us_comps:
+        lines.append("\n<b>США (Close / Pre / Post) vs Neo / MOEX (топ расхождений):</b>")
+        for c in us_comps[:6]:
+            anc = _fmt_price(c.anchor_price) if c.anchor_price is not None else _fmt_price(c.external_price)
+            vwap_txt = f" · VWAP {_fmt_price(c.vwap)}" if c.vwap is not None and c.vwap > 0 else ""
+            lines.append(
+                f"• <b>{html.escape(c.local_ticker)}</b>: {_fmt_price(c.local_price)} vs {html.escape(c.anchor_label)} {anc} "
+                f"(Δ <b>{_fmt_bps(c.basis_bps or 0.0)}</b>){html.escape(vwap_txt)}"
+            )
+
+    # 4. Top Signals
+    if snapshot.signals:
+        lines.append("\n<b>🎯 Сигналы возврата к якорю и Lead-Lag:</b>")
+        for s in snapshot.signals[:5]:
+            icon = "🟢" if s.signal_type.endswith("_long") else "🔴"
+            lines.append(f"• {icon} <b>{html.escape(s.ticker)}</b> — {html.escape(s.reason_ru)}")
+
+    return "\n".join(lines)
+
+
+def format_metals_global_anchors_html(quotes: Sequence[ExternalVenueQuote]) -> str:
+    """Compact 3–5 line global anchor block appended to /metals."""
+    selected = [
+        q
+        for q in quotes
+        if q.symbol in {"COMEX:GC1!", "COMEX:SI1!", "SHFE:AU1!", "SHFE:AG1!", "XAUT-USDT"}
+    ]
+    if not selected:
+        return ""
+    lines = ["\n<b>🌏 Внешние якоря (COMEX / SHFE Китай / OKX XAUT 24/7):</b>"]
+    for q in selected:
+        chg = f" ({_fmt_pct(q.change_pct)})" if q.change_pct is not None else ""
+        bits: list[str] = [f"{_fmt_price(q.price)}{chg}"]
+        if q.vwap is not None and q.vwap > 0:
+            bits.append(f"VWAP {_fmt_price(q.vwap)}")
+        if q.orderbook is not None:
+            bits.append(f"OBI {signed_float(q.orderbook.obi_top5, 2)}")
+        if q.tape is not None:
+            bits.append(f"покупки {q.tape.buy_ratio_pct:.0f}%")
+        lines.append(f"• <b>{html.escape(q.label_ru)}</b>: {' · '.join(html.escape(b) for b in bits)}")
+    return "\n".join(lines)
+
+
+def format_global_venue_context_for_copilot(
+    quotes: Sequence[ExternalVenueQuote],
+    moex_prices: Mapping[str, Mapping[str, float]],
+    *,
+    ticker: str = "",
+) -> str:
+    """Compact context string (<= 700 chars) for AI Copilot /ask and signal replies."""
+    if not quotes:
+        return ""
+    target = (ticker or "").strip().upper()
+    matched = (
+        [
+            q
+            for q in quotes
+            if any(lt.upper() == target or target.startswith(lt.upper()) for lt in q.local_tickers)
+            or target in q.symbol.upper()
+        ]
+        if target
+        else []
+    )
+
+    chosen = matched[:4] if matched else [
+        q
+        for q in quotes
+        if q.symbol in {"BTC-USDT-SWAP", "ETH-USDT-SWAP", "XAUT-USDT", "COMEX:GC1!", "SHFE:AU1!", "NASDAQ:NVDA", "AMEX:SPY"}
+    ][:5]
+    if not chosen:
+        return ""
+
+    parts: list[str] = ["Внешние площадки:"]
+    for q in chosen:
+        bits = [f"{q.venue} {q.symbol}={_fmt_price(q.price)}"]
+        if q.change_pct is not None:
+            bits.append(_fmt_pct(q.change_pct))
+        if q.postmarket_price:
+            bits.append(f"Post={_fmt_price(q.postmarket_price)}")
+        elif q.premarket_price:
+            bits.append(f"Pre={_fmt_price(q.premarket_price)}")
+        if q.vwap:
+            bits.append(f"VWAP={_fmt_price(q.vwap)}")
+        if q.orderbook is not None:
+            bits.append(f"OBI={signed_float(q.orderbook.obi_top5, 2)}")
+        if q.tape is not None:
+            bits.append(f"buy={q.tape.buy_ratio_pct:.0f}%")
+        if q.funding_rate_bps is not None:
+            bits.append(f"fund={_fmt_bps(q.funding_rate_bps)}")
+        if q.local_tickers:
+            local_hit = lookup_local_price(q.local_tickers[0], moex_prices)
+            if local_hit is not None and _is_comparable_usd_scale(local_hit[1], q.price) and q.venue != "SHFE":
+                bps = ((local_hit[1] - q.price) / q.price) * 10_000.0
+                bits.append(f"MOEX {local_hit[0]} Δ={_fmt_bps(bps)}")
+        parts.append("• " + " ".join(bits))
+
+    text = "\n".join(parts)
+    return text[:697] + "..." if len(text) > 700 else text

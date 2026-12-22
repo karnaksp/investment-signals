@@ -351,9 +351,21 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
     if command == "/market":
         return render_market_command_html(regime, quotes)
     if command == "/metals":
-        if moex_prices:
-            return format_metals_parity_html(quotes, moex_prices)
-        return format_metals_command_html(quotes)
+        base_html = format_metals_parity_html(quotes, moex_prices) if moex_prices else format_metals_command_html(quotes)
+        try:
+            from tinvest_signal_engine.adapters.redis_global_venues import (
+                RedisGlobalVenueStore,
+            )
+            from tinvest_signal_engine.domain.global_venues import (
+                format_metals_global_anchors_html,
+            )
+
+            extra_metals = format_metals_global_anchors_html(RedisGlobalVenueStore(rc).load_quotes())
+            if extra_metals:
+                return f"{base_html}\n{extra_metals}"
+        except Exception as exc:
+            logger.debug("Metals global anchors skipped: %s", exc)
+        return base_html
     if command == "/rub":
         return format_rub_command_html(regime, quotes, moex_prices=moex_prices)
     if command == "/movers":
@@ -462,7 +474,22 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
             scan_market_divergences,
         )
 
-        return format_divergence_radar_html(scan_market_divergences(quotes, moex_prices))
+        base_div = format_divergence_radar_html(scan_market_divergences(quotes, moex_prices))
+        try:
+            from tinvest_signal_engine.domain.global_venues import (
+                format_global_venues_html,
+            )
+            from tinvest_signal_engine.services.global_venues_service import (
+                load_global_venues_view,
+            )
+
+            v_quotes, v_snap = load_global_venues_view(rc)
+            extra_venues = format_global_venues_html(v_snap, v_quotes)
+            if extra_venues:
+                return f"{base_div}\n{extra_venues}"
+        except Exception as exc:
+            logger.debug("Global venues section skipped in /divergence: %s", exc)
+        return base_div
     if command == "/digest":
         from tinvest_signal_engine.services.visual_card_service import (
             build_personal_digest_html,
@@ -996,6 +1023,20 @@ def _append_desk_live_context(
                 _parts.append(
                     "Портфель Т-Инвестиций пока не подключён (подключить Read-Only ключ в личке: /connect)."
                 )
+            try:
+                from tinvest_signal_engine.adapters.redis_global_venues import (
+                    RedisGlobalVenueStore,
+                )
+                from tinvest_signal_engine.domain.global_venues import (
+                    format_global_venue_context_for_copilot,
+                )
+
+                _v_quotes = RedisGlobalVenueStore(_rc).load_quotes()
+                _v_ctx = format_global_venue_context_for_copilot(_v_quotes, _prices)
+                if _v_ctx:
+                    _parts.append(_v_ctx)
+            except Exception as exc:
+                logger.debug("Global venue copilot context skipped: %s", exc)
 
             _extra = "\n".join(_parts)
             if _extra:

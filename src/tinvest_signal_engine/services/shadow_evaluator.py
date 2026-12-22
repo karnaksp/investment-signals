@@ -713,6 +713,30 @@ def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
     ) != "OFF":
         triggers.extend(_evaluate_live_oi_squeeze_fade(rc, ts=ts))
 
+    try:
+        from tinvest_signal_engine.adapters.redis_global_venues import (
+            RedisGlobalVenueStore,
+        )
+        from tinvest_signal_engine.domain.global_venues import (
+            compute_cross_venue_snapshot,
+        )
+
+        venue_quotes = RedisGlobalVenueStore(rc).load_quotes()
+        if venue_quotes:
+            cv_snap = compute_cross_venue_snapshot(venue_quotes, prices, updated_at=ts.isoformat())
+            triggers.extend(
+                {
+                    "at": ts.isoformat(),
+                    "signal_type": cv_sig.signal_type,
+                    "ticker": cv_sig.ticker,
+                    "entry_price": cv_sig.entry_price,
+                    "detail": cv_sig.reason_ru,
+                }
+                for cv_sig in cv_snap.signals
+            )
+    except Exception as exc:
+        logger.debug("Cross-venue shadow evaluation error: %s", exc)
+
     fresh_triggers: list[dict[str, object]] = []
 
     seen_batch: set[tuple[str, str]] = set()
