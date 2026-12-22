@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import html
+from datetime import UTC
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
 from tinvest_signal_engine.domain.channel_performance import (
@@ -15,7 +17,9 @@ from tinvest_signal_engine.domain.channel_performance import (
 )
 
 if TYPE_CHECKING:
-    from datetime import date
+    from datetime import date, datetime
+
+_MSK = ZoneInfo("Europe/Moscow")
 
 
 _BG = (242, 245, 249)
@@ -55,9 +59,19 @@ def _format_date_ru(day: date) -> str:
 
 
 def _format_period_ru(start: date, end: date) -> str:
+    if start == end:
+        return f"{_format_date_ru(end)} {end.year}"
     if start.year != end.year:
         return f"{_format_date_ru(start)} {start.year} – {_format_date_ru(end)} {end.year}"
     return f"{_format_date_ru(start)} – {_format_date_ru(end)} {end.year}"
+
+
+def _format_signal_stamp_ru(dt: datetime, *, single_day: bool) -> str:
+    if single_day:
+        aware = dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+        dt_msk = aware.astimezone(_MSK)
+        return f"{dt_msk:%H:%M} МСК"
+    return _format_date_ru(dt.date())
 
 
 def _fmt_pct(val: float, decimals: int = 2) -> str:
@@ -306,7 +320,10 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
     f_small = _font(22 * scale, bold=False)
 
     # Header (clean title + period pill, no explanatory subtext)
-    d.text((margin, 38 * scale), "Статистика сигналов за неделю", font=_font(48 * scale, bold=True), fill=_INK)
+    single_day = report.period_start == report.period_end
+    header_title = "Статистика сигналов за день" if single_day else "Статистика сигналов за неделю"
+    hero_label = "ОБЩАЯ ДОХОДНОСТЬ ЗА ДЕНЬ" if single_day else "ОБЩАЯ ДОХОДНОСТЬ ЗА ПЕРИОД"
+    d.text((margin, 38 * scale), header_title, font=_font(48 * scale, bold=True), fill=_INK)
     period_str = _format_period_ru(report.period_start, report.period_end)
     pb = d.textbbox((0, 0), period_str, font=f_pill)
     pw = pb[2] - pb[0] + 34 * scale
@@ -324,7 +341,7 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
 
     positive_total = report.total_return_pct >= 0
     hero_col = _SUBTLE if abs(report.total_return_pct) < 0.005 else (_GREEN_LIGHT if positive_total else _RED_SOFT)
-    d.text((margin + 34 * scale, y + 28 * scale), "ОБЩАЯ ДОХОДНОСТЬ ЗА ПЕРИОД", font=_font(20 * scale, bold=True), fill=_SUBTLE)
+    d.text((margin + 34 * scale, y + 28 * scale), hero_label, font=_font(20 * scale, bold=True), fill=_SUBTLE)
     d.text(
         (margin + 34 * scale, y + 62 * scale),
         _fmt_pct(report.total_return_pct, decimals=2),
@@ -381,7 +398,7 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
 
     best_val = _fmt_pct(report.best_signal.best_return_pct, decimals=2) if report.best_signal else "—"
     best_sub = (
-        f"{report.best_signal.ticker} · {_format_date_ru(report.best_signal.detected_at.date())}"
+        f"{report.best_signal.ticker} · {_format_signal_stamp_ru(report.best_signal.detected_at, single_day=single_day)}"
         if report.best_signal
         else "нет данных"
     )
@@ -460,7 +477,12 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
             )
 
             d.text((margin + 178 * scale, ry + 6 * scale), display_signal_label(item.signal_type), font=f_row, fill=_INK)
-            d.text((margin + 178 * scale, ry + 42 * scale), _format_date_ru(item.detected_at.date()), font=f_small, fill=_MUTED)
+            d.text(
+                (margin + 178 * scale, ry + 42 * scale),
+                _format_signal_stamp_ru(item.detected_at, single_day=single_day),
+                font=f_small,
+                fill=_MUTED,
+            )
 
             # Right value + mini bar
             item_col = (
@@ -532,8 +554,13 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
 
 def render_channel_performance_caption(report: ChannelPerformanceReport) -> str:
     """Build a concise Telegram photo caption within the 1024-char limit."""
+    title = (
+        "Статистика сигналов за день"
+        if report.period_start == report.period_end
+        else "Статистика сигналов за неделю"
+    )
     lines = [
-        f"<b>Статистика сигналов за неделю</b> ({html.escape(_format_period_ru(report.period_start, report.period_end))})",
+        f"<b>{title}</b> ({html.escape(_format_period_ru(report.period_start, report.period_end))})",
         "",
         f"Общая доходность: <b>{_fmt_pct(report.total_return_pct, decimals=2)}</b>",
         f"В плюсе: <b>{report.positive_count} из {report.total_evaluated}</b> ({round(report.win_rate_pct)}%)",

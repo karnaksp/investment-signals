@@ -208,3 +208,70 @@ def test_stage211_domain_observation_aggregators() -> None:
     assert by_tp[1][0] == "Импульс цены"
     assert by_tp[1][1] == 3
     assert by_tp[1][2] == 2
+
+
+def test_single_day_since_override_skips_fallback_and_formats_day_labels() -> None:
+    class FakeSignals:
+        def __init__(self) -> None:
+            self.calls: list[tuple[datetime, datetime]] = []
+
+        def load_delivered_signals(self, *, since: datetime, until: datetime):
+            self.calls.append((since, until))
+            return (
+                DeliveredSignalCandidate(
+                    signal_id="d1",
+                    ticker="NGZ6",
+                    instrument_id="NGZ6_SPBFUT",
+                    signal_type="confirmed_impulse_long",
+                    detected_at=datetime(2026, 12, 22, 6, 2, tzinfo=UTC),
+                    metric_value=18.0,
+                    payload={"direction": "long", "price": 100.0},
+                ),
+            )
+
+    class FakePrices:
+        def load_price_window(self, *, instrument_id: str, signal_at, horizons_seconds, payload_price=None):
+            del instrument_id, signal_at, horizons_seconds
+            return ForwardPriceWindow(entry_price=payload_price, horizon_prices=(100.8, 101.87))
+
+    since_today = datetime(2026, 12, 21, 21, 0, tzinfo=UTC)  # 2026-12-22 00:00 MSK
+    as_of_today = datetime(2026, 12, 22, 16, 15, tzinfo=UTC)  # 2026-12-22 19:15 MSK
+    signals = FakeSignals()
+    report = GenerateChannelPerformanceReport(
+        signal_source=signals,
+        price_source=FakePrices(),
+        publisher=None,
+        min_week_signals=5,
+    ).execute(
+        as_of=as_of_today,
+        lookback_days=1,
+        fallback_days=30,
+        send=False,
+        since_override=since_today,
+    )
+
+    assert len(signals.calls) == 1
+    assert signals.calls[0] == (since_today, as_of_today)
+    assert report.period_start == report.period_end
+    assert report.period_start.isoformat() == "2026-12-22"
+
+    caption = render_channel_performance_caption(report)
+    assert "Статистика сигналов за день" in caption
+    assert "22 дек 2026" in caption
+    assert "22 дек – 22 дек" not in caption
+
+    png = render_channel_performance_png(report)
+    image = Image.open(BytesIO(png))
+    assert image.width == 1080
+    assert image.height > 600
+
+    weekly_caption = render_channel_performance_caption(
+        report.__class__(
+            **{
+                **{f: getattr(report, f) for f in report.__dataclass_fields__},
+                "period_start": datetime(2026, 12, 15, 0, 0, tzinfo=UTC).date(),
+            }
+        )
+    )
+    assert "Статистика сигналов за неделю" in weekly_caption
+

@@ -87,16 +87,23 @@ class GenerateChannelPerformanceReport:
         fallback_days: int = 30,
         send: bool = True,
         type_limit: int = 4,
+        since_override: datetime | None = None,
     ) -> ChannelPerformanceReport:
         if as_of.utcoffset() is None:
             raise ValueError("as_of timestamp must be timezone-aware")
+        if since_override is not None and since_override.utcoffset() is None:
+            raise ValueError("since_override timestamp must be timezone-aware")
 
-        since = as_of - timedelta(days=lookback_days)
-        observations = self._evaluate_window(since=since, until=as_of)
-
-        if len(observations) < self._min_week_signals and fallback_days > lookback_days:
-            since = as_of - timedelta(days=fallback_days)
+        if since_override is not None:
+            since = since_override
             observations = self._evaluate_window(since=since, until=as_of)
+        else:
+            since = as_of - timedelta(days=lookback_days)
+            observations = self._evaluate_window(since=since, until=as_of)
+
+            if len(observations) < self._min_week_signals and fallback_days > lookback_days:
+                since = as_of - timedelta(days=fallback_days)
+                observations = self._evaluate_window(since=since, until=as_of)
 
         report = build_channel_performance_report(
             observations,
