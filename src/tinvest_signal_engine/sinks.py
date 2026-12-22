@@ -1229,7 +1229,7 @@ _NON_TRADABLE_TICKERS = frozenset({"SESSIONS", "SESSION", "MARKET", "ALL", "DAIL
 
 
 def _has_directional_debrief_setup(signal: TriggerSignal) -> bool:
-    """Return True only when a signal carries an explicit long/short direction tracked by debrief."""
+    """Return True only when a signal has an explicit long/short direction and positive entry price."""
     from tinvest_signal_engine.domain.signal_clustering import (
         normalize_cluster_direction,
     )
@@ -1237,12 +1237,24 @@ def _has_directional_debrief_setup(signal: TriggerSignal) -> bool:
 
     p = signal.payload or {}
     plan = extract_trade_sizing(p, signal_type=signal.signal_type)
+    entry_px = plan.entry_price if plan is not None else 0.0
+    if entry_px <= 0:
+        for k in ("price", "last_price", "entry_price", "current_price"):
+            v = p.get(k)
+            if v is not None:
+                try:
+                    fv = float(v)
+                    if fv > 0:
+                        entry_px = fv
+                        break
+                except (TypeError, ValueError):
+                    continue
     dir_norm = (
         plan.direction
         if plan is not None
         else normalize_cluster_direction(str(p.get("direction") or signal.signal_type))
     )
-    return dir_norm in {"long", "short"}
+    return entry_px > 0 and dir_norm in {"long", "short"}
 
 
 def _should_attach_signal_keyboard(

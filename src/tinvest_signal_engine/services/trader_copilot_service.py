@@ -1786,28 +1786,18 @@ def _handle_callback_query(
                 format_signal_debrief_html,
             )
 
-            answer_callback_query(client, token, cb_id, text=f"Разбор полётов {ticker}…")
+            answer_callback_query(client, token, cb_id, text=f"Статус сигнала {ticker}…")
             rc = build_redis_client()
             rec = None
-            used_fallback = False
             if rc is not None:
                 lstore = RedisSignalLifecycleStore(rc)
                 rec = lstore.load_followup_by_message(chat_id, msg_id)
-                if rec is None:
-                    matches = [
-                        r for r in lstore.list_active_followups()
-                        if r.ticker.upper().split("_", maxsplit=1)[0] == ticker.upper().split("_", maxsplit=1)[0]
-                    ]
-                    if matches:
-                        matches.sort(key=lambda r: r.opened_at, reverse=True)
-                        rec = matches[0]
-                        used_fallback = True
             send_command_reply(
                 client,
                 f"https://api.telegram.org/bot{token}/sendMessage",
                 {
                     "chat_id": chat_id,
-                    "text": format_signal_debrief_html(rec, ticker=ticker, is_fallback=used_fallback),
+                    "text": format_signal_debrief_html(rec, ticker=ticker),
                     "parse_mode": "HTML",
                     "disable_web_page_preview": True,
                     "reply_to_message_id": msg_id,

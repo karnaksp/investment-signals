@@ -101,6 +101,10 @@ class RedisSignalLifecycleStore:
         except Exception:
             return None
 
+    def remove_followup_from_index(self, chat_id: str | int, message_id: int) -> None:
+        with contextlib.suppress(Exception):
+            self._client.hdel(KEY_FOLLOWUPS_INDEX, self._followup_key(chat_id, message_id))
+
     def list_active_followups(self) -> list[SignalFollowupRecord]:
         try:
             raw = self._client.hgetall(KEY_FOLLOWUPS_INDEX) or {}

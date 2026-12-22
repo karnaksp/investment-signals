@@ -231,11 +231,14 @@ def update_followup_telemetry(
     *,
     current_price: float,
     now: datetime,
+    max_tracking_hours: float = 4.0,
 ) -> SignalFollowupRecord:
-    """Update MFE, MAE, +15m/+1h checkpoints, and factual post_status."""
+    """Update MFE, MAE, +15m/+1h checkpoints, and first-hit locked post_status inside tracking window."""
     if current_price <= 0 or record.entry_price <= 0:
         return record
     elapsed_min = max(0.0, (now - record.opened_at).total_seconds() / 60.0)
+    if elapsed_min > max_tracking_hours * 60.0:
+        return record
     sign = 1.0 if record.direction == "long" else -1.0
     cur_bps = ((current_price - record.entry_price) / record.entry_price) * 10_000.0 * sign
     mfe = max(record.mfe_bps, cur_bps)
@@ -247,18 +250,27 @@ def update_followup_telemetry(
     if r60 is None and elapsed_min >= 60.0:
         r60 = round(cur_bps, 2)
 
-    stop_hit = record.atr_stop_hit
-    if not stop_hit and record.stop_price is not None and record.stop_price > 0:
-        stop_hit = current_price <= record.stop_price if record.direction == "long" else current_price >= record.stop_price
-
-    if stop_hit:
-        status = "INVALIDATED"
-    elif cur_bps >= 25.0 or mfe >= 45.0:
+    has_stop = record.stop_price is not None and record.stop_price > 0
+    if record.post_status == "WORKED_OUT":
         status = "WORKED_OUT"
-    elif cur_bps <= -35.0 or mae <= -50.0:
+        stop_hit = record.atr_stop_hit
+    elif record.atr_stop_hit or record.post_status == "INVALIDATED":
         status = "INVALIDATED"
+        stop_hit = record.atr_stop_hit
     else:
-        status = "IN_PROGRESS"
+        stop_hit = (
+            (current_price <= record.stop_price if record.direction == "long" else current_price >= record.stop_price)
+            if has_stop
+            else False
+        )
+        if stop_hit:
+            status = "INVALIDATED"
+        elif cur_bps >= 25.0 or mfe >= 45.0:
+            status = "WORKED_OUT"
+        elif not has_stop and (cur_bps <= -35.0 or mae <= -50.0):
+            status = "INVALIDATED"
+        else:
+            status = "IN_PROGRESS"
 
     return replace(
         record,
@@ -298,14 +310,13 @@ def format_signal_debrief_html(
     record: SignalFollowupRecord | None,
     *,
     ticker: str = "",
-    is_fallback: bool = False,
 ) -> str:
-    """Format concise MFE/MAE post-flight debrief card for the inline 🎯 Полёт button."""
+    """Format concise MFE/MAE status card for the inline 📍 Статус button."""
     if record is None:
-        t = f" по <b>{html.escape(ticker.upper())}</b>" if ticker else ""
+        t = f" · {html.escape(ticker.upper())}" if ticker else ""
         return (
-            f"<b>🎯 Разбор полётов{t}</b>\n"
-            "• По этому сигналу телеметрия MFE/MAE пока не накоплена или истёк срок хранения (24ч)."
+            f"<b>📍 Статус сигнала{t}</b>\n"
+            "• По этому сигналу телеметрия пока не накоплена или истёк срок хранения (24ч)."
         )
     status_ru = {
         "WORKED_OUT": "✅ Отработал",
@@ -320,12 +331,7 @@ def format_signal_debrief_html(
     )
     opened_msk = opened_utc.astimezone(_MSK).strftime("%d.%m %H:%M МСК")
     sig_esc = html.escape(record.signal_type)
-    origin_line = (
-        f"• <i>По этому сообщению телеметрии нет — показан последний направленный сигнал "
-        f"(<code>{sig_esc}</code> от {opened_msk})</i>"
-        if is_fallback
-        else f"• <i>Сигнал: <code>{sig_esc}</code> · {opened_msk}</i>"
-    )
+    origin_line = f"• <i>Сигнал: <code>{sig_esc}</code> · {opened_msk}</i>"
     mfe_pct = record.mfe_bps / 100.0
     mae_pct = record.mae_bps / 100.0
     if record.stop_price is not None and record.stop_price > 0:
@@ -336,7 +342,7 @@ def format_signal_debrief_html(
     else:
         stop_txt = "не задан"
     lines = [
-        f"<b>🎯 Разбор полётов · {html.escape(record.ticker)} ({dir_ru})</b>",
+        f"<b>📍 Статус сигнала · {html.escape(record.ticker)} ({dir_ru})</b>",
         origin_line,
         f"• <b>Статус:</b> {status_ru}",
         f"• <b>Вход:</b> <code>{record.entry_price:g}</code>"

@@ -897,8 +897,14 @@ def check_signal_lifecycles_once(rc: Any) -> int:
         return 0
     now = datetime.now(tz=UTC)
 
-    # 1. Refresh +15m/+1h post-signal follow-up telemetry for Copilot replies (0 Telegram calls)
+    # 1. Refresh +15m/+1h post-signal follow-up telemetry (4h freeze window, 24h index retention)
     for rec_item in store.list_active_followups():
+        age_sec = (now - rec_item.opened_at).total_seconds()
+        if age_sec > 86_400.0:
+            store.remove_followup_from_index(rec_item.chat_id, rec_item.message_id)
+            continue
+        if age_sec > 4 * 3600.0:
+            continue
         hit_f = lookup_moex_record(rec_item.instrument_id, prices) or lookup_moex_record(
             rec_item.ticker, prices
         )
@@ -908,7 +914,8 @@ def check_signal_lifecycles_once(rc: Any) -> int:
                 current_price=float(hit_f[1]["last"]),
                 now=now,
             )
-            store.save_followup(upd_f)
+            if upd_f != rec_item:
+                store.save_followup(upd_f)
 
     # 2. Emit threaded +1R / target / stop replies for tracked 5m patterns
     active = store.list_active()

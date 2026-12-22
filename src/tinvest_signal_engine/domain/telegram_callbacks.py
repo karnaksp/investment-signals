@@ -192,7 +192,7 @@ def build_signal_action_keyboard(
         ("atr", _btn("🛡 ATR-стоп", f"sig:atr:{t}")),
     ]
     if include_debrief:
-        row2_items.append(("debrief", _btn("🎯 Полёт", f"sig:debrief:{t}")))
+        row2_items.append(("debrief", _btn("📍 Статус", f"sig:debrief:{t}")))
     row2 = [b for key, b in row2_items if key not in exclude_actions]
     rows = [r for r in (row1, row2) if r]
     if not rows:
