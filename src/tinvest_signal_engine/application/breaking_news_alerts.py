@@ -14,7 +14,6 @@ from tinvest_signal_engine.domain.news_intelligence import (
     format_cluster_sources_html,
     has_tier1_source,
     is_digest_or_reprint,
-    news_category_label_ru,
 )
 from tinvest_signal_engine.domain.number_format import signed_float
 
@@ -134,10 +133,7 @@ def select_breaking_news_alerts(
             continue
 
         pub_msk_str = pub_utc.astimezone(_MSK).strftime("%d.%m %H:%M МСК")
-        lines = [
-            f"<b>Срочная новость · {html.escape(news_category_label_ru(c.category))}</b> ({html.escape(reason)})",
-            html.escape(c.title),
-        ]
+        lines = [f"<b>{html.escape(c.title)}</b>"]
         if c.tickers:
             lines.append("• <b>Инструменты:</b> " + ", ".join(f"<code>{html.escape(t)}</code>" for t in c.tickers[:5]))
         if moved_note:

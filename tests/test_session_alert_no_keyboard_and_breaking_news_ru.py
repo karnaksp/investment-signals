@@ -191,5 +191,7 @@ def test_breaking_news_uses_russian_category_labels() -> None:
     )
     assert len(selected) == 1
     msg = selected[0].message_html
-    assert "Срочная новость · Сделки / SPO" in msg
+    assert msg.startswith("<b>МТС одобрил сделку свыше 30 млрд рублей</b>\n")
+    assert "Срочная новость" not in msg
+    assert "Высокая важность" not in msg
     assert "M_AND_A_SPO" not in msg

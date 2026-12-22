@@ -141,6 +141,8 @@ def test_breaking_news_and_guardian_render_direct_source_links() -> None:
     )
     assert len(alerts) == 1
     msg = alerts[0].message_html
+    assert msg.startswith("<b>ЦБ РФ сохранил ключевую ставку на уровне 18%</b>\n")
+    assert "Срочная новость" not in msg
     assert 'Источники: <a href="https://www.interfax.ru/business/111">Interfax</a>, <a href="https://1prime.ru/20261221/222.html">Prime</a>' in msg
 
     pos = BrokerPosition(
