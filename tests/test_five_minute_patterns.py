@@ -423,7 +423,8 @@ def test_detector_end_to_end_stream_oi_squeeze_state_persist_and_enrichment(
         min_quality_score=0.65,
     )
     enriched = enrich_signal_for_delivery(norm_sig, llm_service=llm_uc)
-    assert "Пробой сжатия на росте ОИ (лонг)" in enriched.payload["telegram_html"]
+    assert "Тип:" not in enriched.payload["telegram_html"]
+    assert "Терминал:" in enriched.payload["telegram_html"]
     assert "ΔOI" in enriched.payload["telegram_html"]
     assert len(captured) == 1
     assert "ΔOI +1700" in captured[0].session_price_context

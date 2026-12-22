@@ -305,7 +305,8 @@ def test_signal_detector_builds_5m_bars_from_trades_persists_state_and_delivers_
     enriched = enrich_signal_for_delivery(normalized, llm_service=llm_uc)
     assert enriched.payload["quality_score"] >= 70
     assert enriched.payload["llm_analysis_status"] == "completed"
-    assert "Ложный пробой вверх со сливом (шорт)" in enriched.payload["telegram_html"]
+    assert "Тип:" not in enriched.payload["telegram_html"]
+    assert "Терминал:" in enriched.payload["telegram_html"]
     assert "SHORT" in enriched.payload["telegram_html"]
     assert len(captured_contexts) == 1
     assert "bull trap short" in captured_contexts[0].session_price_context

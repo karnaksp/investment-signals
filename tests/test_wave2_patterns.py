@@ -486,7 +486,8 @@ def test_end_to_end_detector_cross_metal_and_pdh_persistence_and_delivery(
         assert signal_type_ru(st) != st.replace("_", " ")
 
     enriched = enrich_signal_for_delivery(norm_sig, llm_service=llm_uc)
-    assert "Поводырь Золото→Металл: догон вверх (лонг)" in enriched.payload["telegram_html"]
+    assert "Тип:" not in enriched.payload["telegram_html"]
+    assert "Терминал:" in enriched.payload["telegram_html"]
     assert "Поводырь GDZ6" in str(enriched.payload.get("interpretation_ru", ""))
     assert enriched.payload.get("llm_analysis") is not None
     assert len(stub_llm.contexts) == 1
