@@ -519,6 +519,27 @@ class ConfiguredDeliverySender:
                         signal.payload["crowd_divergence_badge_ru"] = crowd_badge
                 except Exception as exc:
                     logger.debug("Crowd divergence badge skipped: %s", exc)
+
+                try:
+                    from tinvest_signal_engine.adapters.redis_global_venues import (
+                        RedisGlobalVenueStore,
+                    )
+                    from tinvest_signal_engine.domain.global_venues import (
+                        format_signal_global_context_ru,
+                    )
+
+                    gv_store = RedisGlobalVenueStore(rc)
+                    gv_quotes = gv_store.load_quotes()
+                    if gv_quotes:
+                        gv_ctx = format_signal_global_context_ru(
+                            signal.ticker,
+                            gv_quotes,
+                            gv_store.load_snapshot(),
+                        )
+                        if gv_ctx:
+                            signal.payload["global_venue_context_ru"] = gv_ctx
+                except Exception as exc:
+                    logger.debug("Global venue signal context skipped: %s", exc)
         except Exception as exc:
             logger.debug("Trader/sizing enrichment skipped: %s", exc)
 

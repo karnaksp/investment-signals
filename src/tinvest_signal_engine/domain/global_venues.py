@@ -990,7 +990,7 @@ def format_global_venues_html(
             tail = f" | MOEX: {', '.join(loc_bits)}" if loc_bits else ""
             lines.append(f"• <b>{html.escape(q.symbol.replace('-USDT-SWAP', ''))}</b>: {' · '.join(bits)}{html.escape(tail)}")
 
-    # 2. Metals & Energy: COMEX / SHFE China / OKX XAUT 24/7
+    # 2. Metals & Energy: COMEX / SHFE China / OKX XAUT 24/7 + synthetic RUB gold
     metal_rows = [
         q
         for q in quotes
@@ -999,7 +999,8 @@ def format_global_venues_html(
             q.symbol in {"COMEX:GC1!", "COMEX:SI1!", "SHFE:AU1!", "SHFE:AG1!", "TVC:UKOIL", "NYMEX:NG1!", "XAUT-USDT"}
         )
     ]
-    if metal_rows:
+    rub_metal_comps = [c for c in snapshot.comparisons if c.asset_group == "metals_rub" and c.basis_bps is not None]
+    if metal_rows or rub_metal_comps:
         lines.append("\n<b>Металлы и сырьё · COMEX / SHFE Китай / XAUT 24/7:</b>")
         for q in metal_rows[:7]:
             chg = f" ({_fmt_pct(q.change_pct)})" if q.change_pct is not None else ""
@@ -1012,18 +1013,30 @@ def format_global_venues_html(
                 extra_parts.append(f"покупки {q.tape.buy_ratio_pct:.0f}%")
             extra = f" · {' · '.join(extra_parts)}" if extra_parts else ""
             lines.append(f"• <b>{html.escape(q.label_ru)}</b>: {_fmt_price(q.price)}{html.escape(chg)}{html.escape(extra)}")
+        for mc in rub_metal_comps[:3]:
+            z_txt = ""
+            if mc.basis_zscore is not None and mc.median_basis_bps is not None:
+                z_txt = f", норма {_fmt_bps(mc.median_basis_bps)}, Z={signed_float(mc.basis_zscore, 1)}"
+            lines.append(
+                f"• <b>Синтетика {html.escape(mc.local_ticker)}</b>: {_fmt_price(mc.local_price)} ₽ "
+                f"vs {html.escape(mc.external_symbol)} {_fmt_price(mc.external_price)} ₽ "
+                f"(Δ <b>{_fmt_bps(mc.basis_bps or 0.0)}</b>{html.escape(z_txt)})"
+            )
 
     # 3. US Close / Pre / Post vs Neo / MOEX
     us_comps = [c for c in snapshot.comparisons if c.asset_group == "us_equity" and c.basis_bps is not None]
-    us_comps.sort(key=lambda c: abs(c.basis_bps or 0.0), reverse=True)
+    us_comps.sort(key=lambda c: abs(c.basis_zscore if c.basis_zscore is not None else (c.basis_bps or 0.0)), reverse=True)
     if us_comps:
         lines.append("\n<b>США (Close / Pre / Post) vs Neo / MOEX (топ расхождений):</b>")
         for c in us_comps[:6]:
             anc = _fmt_price(c.anchor_price) if c.anchor_price is not None else _fmt_price(c.external_price)
+            norm_txt = ""
+            if c.basis_zscore is not None and c.median_basis_bps is not None:
+                norm_txt = f", норма {_fmt_bps(c.median_basis_bps)}, Z={signed_float(c.basis_zscore, 1)}"
             vwap_txt = f" · VWAP {_fmt_price(c.vwap)}" if c.vwap is not None and c.vwap > 0 else ""
             lines.append(
                 f"• <b>{html.escape(c.local_ticker)}</b>: {_fmt_price(c.local_price)} vs {html.escape(c.anchor_label)} {anc} "
-                f"(Δ <b>{_fmt_bps(c.basis_bps or 0.0)}</b>){html.escape(vwap_txt)}"
+                f"(Δ <b>{_fmt_bps(c.basis_bps or 0.0)}</b>{html.escape(norm_txt)}){html.escape(vwap_txt)}"
             )
 
     # 4. Top Signals
@@ -1122,3 +1135,132 @@ def format_global_venue_context_for_copilot(
 
     text = "\n".join(parts)
     return text[:697] + "..." if len(text) > 700 else text
+
+
+def _normalize_signal_root(ticker: str) -> tuple[str, str]:
+    """Return ``(clean_upper_ticker, canonical_root)`` stripping board suffix and FORTS expiry."""
+    clean = (ticker or "").strip().upper().split("_", maxsplit=1)[0]
+    if not clean:
+        return "", ""
+    if _is_expiring_moex_future(clean):
+        prefix = clean[:2]
+        if prefix == "BM":
+            return clean, "BR"
+        return clean, prefix
+    return clean, clean
+
+
+def format_signal_global_context_ru(
+    ticker: str,
+    quotes: Sequence[ExternalVenueQuote],
+    snapshot: CrossVenueSnapshot | None = None,
+) -> str:
+    """Concise 1-line external venue context (``Мир: ...``) for live Telegram signal cards."""
+    clean, root = _normalize_signal_root(ticker)
+    if not clean:
+        return ""
+    comps = snapshot.comparisons if snapshot is not None else ()
+
+    # 1. Synthetic ruble gold/silver futures (GL*, GLDRUBF, SLVRUBF)
+    if root in {"GL", "GLDRUBF", "SLVRUBF"}:
+        rub_comp = next(
+            (
+                c
+                for c in comps
+                if c.asset_group == "metals_rub"
+                and (c.local_ticker.upper() == clean or c.local_ticker.upper().startswith(root))
+            ),
+            None,
+        )
+        if rub_comp is not None and rub_comp.basis_bps is not None:
+            z_part = ""
+            if rub_comp.basis_zscore is not None and rub_comp.median_basis_bps is not None:
+                z_part = f" (норма {_fmt_bps(rub_comp.median_basis_bps)}, Z={signed_float(rub_comp.basis_zscore, 1)})"
+            return (
+                f"Мир: синтетика {rub_comp.external_symbol} {_fmt_price(rub_comp.external_price)} ₽ · "
+                f"базис {_fmt_bps(rub_comp.basis_bps)}{z_part}"
+            )
+
+    def _matches_local(local_tickers: tuple[str, ...]) -> bool:
+        for lt in local_tickers:
+            lt_u = lt.upper()
+            if lt_u in {clean, root}:
+                return True
+        return False
+
+    # 2. Match OKX crypto first (gives richest orderbook/tape/funding context)
+    okx_crypto = next(
+        (q for q in quotes if q.venue == "OKX" and q.asset_group == "crypto" and _matches_local(q.local_tickers)),
+        None,
+    )
+    if okx_crypto is not None:
+        short_sym = okx_crypto.symbol.replace("-USDT-SWAP", "")
+        bits = [f"OKX {short_sym} {_fmt_price(okx_crypto.price)}"]
+        micro: list[str] = []
+        if okx_crypto.tape is not None:
+            micro.append(f"покупки {okx_crypto.tape.buy_ratio_pct:.0f}%")
+        if okx_crypto.orderbook is not None:
+            micro.append(f"OBI {signed_float(okx_crypto.orderbook.obi_top5, 2)}")
+        if okx_crypto.funding_rate_bps is not None and abs(okx_crypto.funding_rate_bps) >= 0.5:
+            micro.append(f"фунд {_fmt_bps(okx_crypto.funding_rate_bps)}")
+        line = "Мир: " + " ".join(bits)
+        if micro:
+            line += f" ({', '.join(micro)})"
+        comp = next(
+            (
+                c
+                for c in comps
+                if c.venue == "OKX"
+                and c.external_symbol == okx_crypto.symbol
+                and c.local_ticker.upper() == clean
+                and c.basis_bps is not None
+            ),
+            None,
+        )
+        if comp is not None and comp.basis_bps is not None:
+            z_part = ""
+            if comp.basis_zscore is not None and comp.median_basis_bps is not None:
+                z_part = f" (норма {_fmt_bps(comp.median_basis_bps)}, Z={signed_float(comp.basis_zscore, 1)})"
+            line += f" · базис {_fmt_bps(comp.basis_bps)}{z_part}"
+        return line
+
+    # 3. Match US Neo / SP500F / QQQF
+    us_q = next(
+        (q for q in quotes if q.asset_group == "us_equity" and _matches_local(q.local_tickers)),
+        None,
+    )
+    if us_q is not None:
+        sym = us_q.symbol.split(":", maxsplit=1)[-1]
+        comp = next(
+            (c for c in comps if c.external_symbol == us_q.symbol and c.local_ticker.upper() == clean),
+            None,
+        )
+        anc_label = comp.anchor_label if comp is not None else ("US Post" if us_q.postmarket_price else ("US Pre" if us_q.premarket_price else "US Close"))
+        anc_px = comp.anchor_price if (comp is not None and comp.anchor_price) else us_q.price
+        line = f"Мир: {us_q.venue} {sym} {anc_label} {_fmt_price(anc_px)}"
+        if comp is not None and comp.basis_bps is not None:
+            z_part = ""
+            if comp.basis_zscore is not None and comp.median_basis_bps is not None:
+                z_part = f" (норма {_fmt_bps(comp.median_basis_bps)}, Z={signed_float(comp.basis_zscore, 1)})"
+            line += f" · базис {_fmt_bps(comp.basis_bps)}{z_part}"
+        return line
+
+    # 4. Match Metals / Energy (COMEX/ICE/NYMEX + optional SHFE/XAUT)
+    matched_me = [
+        q
+        for q in quotes
+        if q.asset_group in {"metals", "energy"} and _matches_local(q.local_tickers)
+    ]
+    if matched_me:
+        primary = next((q for q in matched_me if q.venue in {"COMEX", "ICE", "NYMEX"}), matched_me[0])
+        chg_part = f" ({_fmt_pct(primary.change_pct)})" if primary.change_pct is not None else ""
+        parts = [f"{primary.venue} {primary.symbol.split(':', maxsplit=1)[-1]} {_fmt_price(primary.price)}{chg_part}"]
+        shfe = next((q for q in matched_me if q.venue == "SHFE" and q.change_pct is not None), None)
+        if shfe is not None and shfe.change_pct is not None:
+            parts.append(f"SHFE {_fmt_pct(shfe.change_pct)}")
+        xaut = next((q for q in matched_me if q.symbol == "XAUT-USDT"), None)
+        if xaut is not None:
+            parts.append(f"XAUT {_fmt_price(xaut.price)}")
+        return "Мир: " + " · ".join(parts)
+
+    return ""

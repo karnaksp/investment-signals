@@ -85,6 +85,30 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "prev_day_dump_open_bounce_long": "Отскок на открытии после пролива (лонг)",
     "prev_day_pump_open_fade_short": "Откат на открытии после роста (шорт)",
     "oi_short_squeeze_fade_short": "Выдыхание шорт-сквиза на падении ОИ (шорт)",
+    "global_crypto_lead_lag_long": "Крипто OKX → MOEX/Neo: догон вверх (лонг)",
+    "global_crypto_lead_lag_short": "Крипто OKX → MOEX/Neo: догон вниз (шорт)",
+    "us_close_anchor_reversion_long": "Возврат Neo к якорю США (лонг)",
+    "us_close_anchor_reversion_short": "Возврат Neo к якорю США (шорт)",
+    "global_metal_anchor_divergence_long": "Расхождение металла Global → MOEX (лонг)",
+    "global_metal_anchor_divergence_short": "Расхождение металла Global → MOEX (шорт)",
+    "neo_basis_zscore_reversion_long": "Отклонение базиса Neo ниже нормы Z-score (лонг)",
+    "neo_basis_zscore_reversion_short": "Отклонение базиса Neo выше нормы Z-score (шорт)",
+    "local_crypto_venue_spread_long": "Тройной спред OKX/Neo/MOEX крипто (лонг)",
+    "local_crypto_venue_spread_short": "Тройной спред OKX/Neo/MOEX крипто (шорт)",
+    "okx_funding_crowding_fade_long": "Разгрузка шортов OKX по фандингу (лонг)",
+    "okx_funding_crowding_fade_short": "Разгрузка лонгов OKX по фандингу (шорт)",
+    "synthetic_rub_metal_parity_long": "Синтетика рублёвого золота/серебра ниже паритета (лонг)",
+    "synthetic_rub_metal_parity_short": "Синтетика рублёвого золота/серебра выше паритета (шорт)",
+    "us_premarket_neo_lead_lag_long": "Премаркет США → Neo: догон вверх (лонг)",
+    "us_premarket_neo_lead_lag_short": "Премаркет США → Neo: догон вниз (шорт)",
+    "us_cash_open_convergence_long": "Открытие США: сведение к VWAP/кэшу (лонг)",
+    "us_cash_open_convergence_short": "Открытие США: сведение к VWAP/кэшу (шорт)",
+    "asia_eu_handover_long": "Эстафета Азия/ЕС → MOEX (лонг)",
+    "asia_eu_handover_short": "Эстафета Азия/ЕС → MOEX (шорт)",
+    "post_clearing_us_catchup_long": "После клиринга: догон за миром (лонг)",
+    "post_clearing_us_catchup_short": "После клиринга: догон за миром (шорт)",
+    "weekend_neo_anchor_fade_long": "Выходной дрейф Neo ниже якоря США (лонг)",
+    "weekend_neo_anchor_fade_short": "Выходной дрейф Neo выше якоря США (шорт)",
 }
 
 
@@ -340,6 +364,9 @@ def build_telegram_html(
     crowd_badge = str(p_meta.get("crowd_divergence_badge_ru") or "").strip()
     if crowd_badge:
         lines.append(f"<b>{html.escape(crowd_badge)}</b>")
+    global_ctx = str(p_meta.get("global_venue_context_ru") or "").strip()
+    if global_ctx:
+        lines.append(f"• {html.escape(global_ctx)}")
     sizing_html = str(p_meta.get("trade_sizing_html") or "").strip()
     if sizing_html:
         lines.append(sizing_html)
@@ -387,6 +414,9 @@ def format_plain_alert_ru(
     crowd_badge = str(p_meta.get("crowd_divergence_badge_ru") or "").strip()
     if crowd_badge:
         lines.append(crowd_badge)
+    global_ctx = str(p_meta.get("global_venue_context_ru") or "").strip()
+    if global_ctx:
+        lines.append(f"• {global_ctx}")
     conf_note = str(p_meta.get("pattern_confidence_ru") or "").strip()
     if conf_note:
         lines.append(conf_note)

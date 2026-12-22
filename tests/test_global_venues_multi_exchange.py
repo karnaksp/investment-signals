@@ -549,3 +549,134 @@ def test_redis_basis_ring_and_okx_fast_fetch() -> None:
     assert fast[0].orderbook is not None
     assert fast[0].tape is not None
     assert fast[0].funding_rate_bps is None
+
+
+def test_signal_card_global_context_and_all_24_russian_labels() -> None:
+    from datetime import UTC, datetime
+
+    from tinvest_signal_engine.domain.global_venues import (
+        format_signal_global_context_ru,
+    )
+    from tinvest_signal_engine.domain.indicators.cross_venue_arbitrage import (
+        ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import (
+        _SIGNAL_TYPE_RU as RECENT_LABELS,
+    )
+    from tinvest_signal_engine.models import TriggerSignal
+    from tinvest_signal_engine.signal_locale import (
+        _SIGNAL_TYPE_RU as LOCALE_LABELS,
+    )
+    from tinvest_signal_engine.signal_locale import (
+        build_telegram_html,
+        format_plain_alert_ru,
+    )
+
+    for st in ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES:
+        assert st in LOCALE_LABELS, f"Missing in signal_locale: {st}"
+        assert st in RECENT_LABELS, f"Missing in recent_signals_view: {st}"
+
+    quotes = (
+        ExternalVenueQuote(
+            venue="OKX",
+            symbol="BTC-USDT-SWAP",
+            asset_group="crypto",
+            local_tickers=("BTCUSDperpA", "BTCUSDF"),
+            label_ru="BTC (OKX)",
+            price=45000.0,
+            orderbook=ExternalOrderbookSummary(45000.0, 45001.0, 0.2, 100.0, 50.0, 0.35, 200.0, 100.0, 0.3),
+            tape=ExternalTapeSummary(40, 700.0, 300.0, 400.0, 70.0, 100.0, 10.0),
+            funding_rate_bps=1.2,
+        ),
+        ExternalVenueQuote(
+            venue="COMEX",
+            symbol="COMEX:GC1!",
+            asset_group="metals",
+            local_tickers=("GD", "PLZL"),
+            label_ru="Золото (COMEX)",
+            price=3606.6,
+            change_pct=-0.5,
+        ),
+        ExternalVenueQuote(
+            venue="SHFE",
+            symbol="SHFE:AU1!",
+            asset_group="metals",
+            local_tickers=("GD", "PLZL"),
+            label_ru="Золото Китай (SHFE)",
+            price=784.2,
+            change_pct=-0.8,
+        ),
+        ExternalVenueQuote(
+            venue="NASDAQ",
+            symbol="NASDAQ:NVDA",
+            asset_group="us_equity",
+            local_tickers=("NVDAperpA",),
+            label_ru="NVIDIA (US)",
+            price=141.09,
+            official_close=141.44,
+            postmarket_price=141.09,
+        ),
+    )
+    snap = compute_cross_venue_snapshot(
+        quotes,
+        {
+            "BTCUSDperpA_SPBDMFUT": {"last": 44874.0},
+            "NVDAperpA_SPBDMFUT": {"last": 134.5},
+            "GLH7_SPBFUT": {"last": 9880.85},
+            "GDH7_SPBFUT": {"last": 3677.8},
+            "SIH7_SPBFUT": {"last": 84070.5},
+        },
+    )
+
+    btc_ctx = format_signal_global_context_ru("BTCUSDperpA", quotes, snap)
+    assert btc_ctx.startswith("Мир: OKX BTC")
+    assert "покупки 70%" in btc_ctx
+    assert "OBI +0.35" in btc_ctx
+    assert "базис -28 б.п." in btc_ctx
+
+    gd_ctx = format_signal_global_context_ru("GDH7_SPBFUT", quotes, snap)
+    assert "COMEX GC1!" in gd_ctx
+    assert "SHFE -0.80%" in gd_ctx
+
+    gl_ctx = format_signal_global_context_ru("GLH7_SPBFUT", quotes, snap)
+    assert "синтетика GDH7*SIH7/31.1" in gl_ctx
+
+    nvda_ctx = format_signal_global_context_ru("NVDAperpA", quotes, snap)
+    assert "NASDAQ NVDA US Post" in nvda_ctx
+
+    # Domestic-only equity has no external venue context
+    assert format_signal_global_context_ru("SBER_TQBR", quotes, snap) == ""
+
+    sig = TriggerSignal(
+        signal_id="sig-gv-1",
+        detected_at=datetime(2026, 12, 22, 8, 30, tzinfo=UTC),
+        instrument_id="inst-btc",
+        ticker="BTCUSDperpA",
+        class_code="SPBDMFUT",
+        alias="BTC",
+        source_event_type="trade",
+        signal_type="global_crypto_lead_lag_long",
+        severity=2,
+        metric_value=44874.0,
+        baseline_value=45000.0,
+        z_score=2.5,
+        window_seconds=60.0,
+        summary="test",
+        payload={"global_venue_context_ru": btc_ctx, "direction": "long"},
+    )
+    html_card = build_telegram_html(
+        sig,
+        {},
+        ticker_terminal_url="https://example.com/term",
+        instrument_page_url="https://example.com/inst",
+    )
+    assert "• Мир: OKX BTC" in html_card
+    plain_card = format_plain_alert_ru(
+        sig,
+        ticker_terminal_url="https://example.com/term",
+        instrument_page_url="https://example.com/inst",
+    )
+    assert "• Мир: OKX BTC" in plain_card
+
+    div_html = format_global_venues_html(snap, quotes)
+    assert "Синтетика GLH7" in div_html
