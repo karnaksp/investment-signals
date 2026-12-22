@@ -78,6 +78,7 @@ from .domain.indicators.moex_wave2_patterns import (
     detect_prev_day_open_reversion,
     detect_vwap_trend_pullback_short,
 )
+from .domain.indicators.wave2_patterns import is_us_session_linked_ticker
 from .domain.market_regime import (
     MoexSessionPhase,
     classify_moex_session_phase,
@@ -2896,7 +2897,9 @@ class SignalDetector:
         *,
         source_event_type: str,
     ) -> TriggerSignal | None:
-        if not cfg.us_judas_swing_enabled:
+        if not cfg.us_judas_swing_enabled or not is_us_session_linked_ticker(
+            event.ticker, event.class_code
+        ):
             return None
         pattern = detect_us_open_judas_swing(
             state.five_minute_bars,

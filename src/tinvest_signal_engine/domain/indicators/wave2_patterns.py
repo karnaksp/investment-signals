@@ -31,6 +31,85 @@ WAVE2_PATTERN_SIGNAL_TYPES: frozenset[str] = frozenset(
     }
 )
 
+# Strictly global/US-session-linked instruments (commodities, FX EUR/USD, US indices, crypto).
+# Explicitly excludes domestic Russian equity futures (SR/GZ/LK/RN/VB/AL/CH/NL/PZ/MN/etc.),
+# IMOEX/RTS (MX/MM/RI), RUB FX (SI/CR/EU), and all TQBR Russian shares.
+US_SESSION_FORTS_ROOTS: frozenset[str] = frozenset(
+    {
+        "GD",
+        "GL",
+        "SV",
+        "PT",
+        "PD",
+        "CE",
+        "CU",
+        "BR",
+        "BM",
+        "NG",
+        "NR",
+        "ED",
+        "NA",
+        "SF",
+        "DJ",
+        "R2",
+        "DX",
+        "BT",
+    }
+)
+
+US_SESSION_EXPLICIT_TICKERS: frozenset[str] = frozenset(
+    {
+        "GLDRUBF",
+        "SLVRUBF",
+        "SP500F",
+        "QQQF",
+        "NASD",
+        "SPYF",
+        "BTCUSDF",
+        "ETHUSDF",
+        "SOLUSDF",
+        "BTCUSDPERPA",
+        "ETHUSDPERPA",
+        "SOLUSDPERPA",
+        "XRPUSDPERPA",
+        "TRXUSDPERPA",
+        "NVDAPERPA",
+        "TSLAPERPA",
+        "AMDPERPA",
+        "AAPLPERPA",
+        "AMZNPERPA",
+        "GOOGLPERPA",
+        "MSTRPERPA",
+        "COINPERPA",
+        "INTCPERPA",
+        "MUPERPA",
+        "NBISPERPA",
+        "HOODPERPA",
+        "NFLXPERPA",
+        "METAPERPA",
+        "MSFTPERPA",
+        "PLTRPERPA",
+    }
+)
+
+
+def is_us_session_linked_ticker(ticker: str, class_code: str = "") -> bool:
+    """Return True only when an instrument genuinely trades in US/global sessions."""
+    clean = (ticker or "").strip().upper().split("_", maxsplit=1)[0]
+    cls = (class_code or "").strip().upper()
+    if not clean or cls == "TQBR":
+        return False
+    if clean in US_SESSION_EXPLICIT_TICKERS:
+        return True
+    if cls == "SPBDMFUT" and clean.endswith("PERPA"):
+        return True
+    return (
+        len(clean) == 4
+        and clean[2] in "FGHJKMNQUVXZ"
+        and clean[3].isdigit()
+        and clean[:2] in US_SESSION_FORTS_ROOTS
+    )
+
 
 def moscow_date_str(bar: FiveMinuteBar) -> str:
     return bar.bucket_start.astimezone(_MOSCOW).date().isoformat()

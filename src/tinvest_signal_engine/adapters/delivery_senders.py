@@ -19,6 +19,9 @@ from tinvest_signal_engine.config import RuntimeSettings, load_secret
 from tinvest_signal_engine.delivery_policy import DeliveryNotionalThresholds
 from tinvest_signal_engine.domain.asset_positions import ASSET_REPORT_VERSION
 from tinvest_signal_engine.domain.daily_positions import REPORT_SIGNAL_TYPE
+from tinvest_signal_engine.domain.indicators.wave2_patterns import (
+    is_us_session_linked_ticker,
+)
 from tinvest_signal_engine.domain.session_open import SESSION_SIGNAL_TYPES
 from tinvest_signal_engine.domain.signal_clustering import SignalClusterTracker
 from tinvest_signal_engine.models import TriggerSignal
@@ -58,6 +61,10 @@ class ConfiguredDeliverySender:
             raise DeliveryFailure("notional_below_delivery_threshold")
         if self._is_detector_muted_in_cockpit(signal.signal_type):
             raise DeliveryFailure("detector_muted_in_cockpit")
+        if signal.signal_type in {"us_judas_long", "us_judas_short"} and not is_us_session_linked_ticker(
+            signal.ticker, signal.class_code
+        ):
+            raise DeliveryFailure("us_session_unlinked_instrument")
         if task.destination_type not in {"webhook", "telegram"}:
             raise DeliveryFailure("unsupported_destination")
         try:

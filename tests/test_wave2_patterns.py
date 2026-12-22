@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+
 from tinvest_signal_engine.adapters.signal_turnover import normalize_signal_turnover
 from tinvest_signal_engine.application.signal_llm import (
     DEFAULT_RELEVANT_SIGNAL_TYPES,
@@ -496,3 +498,114 @@ def test_end_to_end_detector_cross_metal_and_pdh_persistence_and_delivery(
     applied = policy.apply(enriched)
     assert applied.payload["delivery_status"] == "delivered"
     assert applied.payload["delivery_reason"] == "owner_realtime_rollout"
+
+
+def test_us_judas_restricted_to_us_session_linked_instruments(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tinvest_signal_engine.adapters.delivery_senders import ConfiguredDeliverySender
+    from tinvest_signal_engine.application.delivery import DeliveryFailure
+    from tinvest_signal_engine.config import DetectorSettings, RuntimeSettings
+    from tinvest_signal_engine.delivery_policy import DeliveryPolicy
+    from tinvest_signal_engine.detector_core import InstrumentState, SignalDetector
+    from tinvest_signal_engine.domain.indicators.wave2_patterns import (
+        is_us_session_linked_ticker,
+    )
+    from tinvest_signal_engine.domain.reliable_processing import DeliveryTask
+    from tinvest_signal_engine.models import NormalizedEvent, TriggerSignal
+
+    blocked = (
+        ("SRH7", "SPBFUT"),
+        ("GZH7", "SPBFUT"),
+        ("VBH7", "SPBFUT"),
+        ("ALH7", "SPBFUT"),
+        ("MXH7", "SPBFUT"),
+        ("RIH7", "SPBFUT"),
+        ("SIH7", "SPBFUT"),
+        ("CRH7", "SPBFUT"),
+        ("EUH7", "SPBFUT"),
+        ("IMOEXF", "SPBFUT"),
+        ("USDRUBF", "SPBFUT"),
+        ("CNYRUBF", "SPBFUT"),
+        ("SBER", "TQBR"),
+        ("PLZL", "TQBR"),
+        ("LKOH", "TQBR"),
+    )
+    for tkr, cls in blocked:
+        assert is_us_session_linked_ticker(tkr, cls) is False, f"{tkr}_{cls} should be blocked"
+
+    allowed = (
+        ("GDH7", "SPBFUT"),
+        ("SVH7", "SPBFUT"),
+        ("PTH7", "SPBFUT"),
+        ("PDH7", "SPBFUT"),
+        ("BRF7", "SPBFUT"),
+        ("BMF7", "SPBFUT"),
+        ("NGF7", "SPBFUT"),
+        ("EDH7", "SPBFUT"),
+        ("NAH7", "SPBFUT"),
+        ("SFH7", "SPBFUT"),
+        ("GLDRUBF", "SPBFUT"),
+        ("BTCUSDPERPA", "SPBDMFUT"),
+        ("NVDAPERPA", "SPBDMFUT"),
+        ("TSLAPERPA", "SPBDMFUT"),
+    )
+    for tkr, cls in allowed:
+        assert is_us_session_linked_ticker(tkr, cls) is True, f"{tkr}_{cls} should be allowed"
+
+    monkeypatch.setenv("TINVEST_TOKEN", "test-token")
+    monkeypatch.setenv("SIGNAL_DELIVERY_ENABLED", "true")
+    monkeypatch.setenv("SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE", str(Path(__file__).resolve().parents[1] / "conf" / "delivery-notional-policy.json"))
+    settings = RuntimeSettings.from_env()
+    policy = DeliveryPolicy(settings)
+
+    srh7_sig = TriggerSignal(
+        signal_id="usj-srh7",
+        instrument_id="SRH7_SPBFUT",
+        ticker="SRH7",
+        class_code="SPBFUT",
+        alias="sber_fut",
+        source_event_type="trade",
+        signal_type="us_judas_short",
+        detected_at=datetime(2026, 12, 22, 13, 35, tzinfo=UTC),
+        window_seconds=300,
+        metric_value=1.8,
+        baseline_value=1.0,
+        z_score=2.5,
+        severity=2,
+        summary="us judas on sber",
+        payload={"window_notional": 32_940_000.0, "direction": "short"},
+    )
+    decision = policy.apply(srh7_sig)
+    assert decision.payload["delivery_status"] == "suppressed"
+    assert decision.payload["delivery_reason"] == "us_session_unlinked_instrument"
+
+    sender = ConfiguredDeliverySender(settings)
+    task = DeliveryTask(
+        outbox_id=1,
+        signal_id="usj-srh7",
+        destination_type="telegram",
+        payload=srh7_sig.to_dict(),
+        attempt_count=1,
+    )
+    with pytest.raises(DeliveryFailure, match="us_session_unlinked_instrument"):
+        sender.send(task)
+
+    cfg = DetectorSettings(us_judas_swing_enabled=True)
+    det = SignalDetector(cfg)
+    ev = NormalizedEvent(
+        event_id="ev-srh7",
+        event_type="trade",
+        source_time=datetime(2026, 12, 22, 13, 35, tzinfo=UTC),
+        received_at=datetime(2026, 12, 22, 13, 35, tzinfo=UTC),
+        instrument_id="SRH7_SPBFUT",
+        figi="FUTSRH7",
+        uid="uid-srh7",
+        ticker="SRH7",
+        class_code="SPBFUT",
+        alias="sber_fut",
+        lot=1,
+        payload={"price": _quotation(27806.0), "quantity": 10.0, "direction": "SELL"},
+    )
+    st = InstrumentState()
+    assert det._candidate_us_judas_swing(ev, st, cfg, source_event_type="trade") is None  # noqa: SLF001

@@ -17,6 +17,7 @@ from .domain.indicators import FIVE_MINUTE_PATTERN_SIGNAL_TYPES
 from .domain.indicators.cross_venue_arbitrage import (
     ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES,
 )
+from .domain.indicators.wave2_patterns import is_us_session_linked_ticker
 from .domain.session_open import SESSION_SIGNAL_TYPES
 from .domain.shadow_evaluation import resolve_effective_shadow_mode
 from .serialization import utc_now
@@ -385,6 +386,15 @@ class DeliveryPolicy:
                 status=DELIVERY_SUPPRESSED,
                 reason="delivery_disabled",
                 rule="global_disabled",
+            )
+
+        if signal.signal_type in {"us_judas_long", "us_judas_short"} and not is_us_session_linked_ticker(
+            signal.ticker, signal.class_code
+        ):
+            return DeliveryDecision(
+                status=DELIVERY_SUPPRESSED,
+                reason="us_session_unlinked_instrument",
+                rule="session_venue_relevance",
             )
 
         candidate = self._candidate_decision(signal, ts)

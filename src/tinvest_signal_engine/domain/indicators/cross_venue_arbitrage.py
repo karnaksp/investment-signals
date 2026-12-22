@@ -13,6 +13,9 @@ from tinvest_signal_engine.domain.global_venues import (
     compute_cross_venue_snapshot,
     lookup_local_price,
 )
+from tinvest_signal_engine.domain.indicators.wave2_patterns import (
+    is_us_session_linked_ticker,
+)
 from tinvest_signal_engine.domain.number_format import signed_float
 
 if TYPE_CHECKING:
@@ -79,7 +82,7 @@ CROSS_VENUE_LIVE_ONLY_SIGNAL_TYPES: frozenset[str] = frozenset(
 _FORTS_MONTH_CODES = frozenset("FGHJKMNQUVXZ")
 
 CROSS_VENUE_FORTS_ROOTS: frozenset[str] = frozenset(
-    {"GD", "SV", "GL", "BR", "BM", "NG", "PT", "PD", "MX"}
+    {"GD", "SV", "GL", "BR", "BM", "NG", "PT", "PD"}
 )
 
 CROSS_VENUE_LOCAL_TICKERS: frozenset[str] = frozenset(
@@ -482,7 +485,6 @@ def detect_asia_eu_handover(
         "SHFE:AU1!": ("GD",),
         "SHFE:AG1!": ("SV",),
         "TVC:UKOIL": ("BR",),
-        "XETR:DAX": ("MX",),
     }
     out: list[CrossVenueSignal] = []
     for q in quotes:
@@ -534,7 +536,7 @@ def detect_post_clearing_us_catchup(
         return []
     out: list[CrossVenueSignal] = []
     for q in quotes:
-        if q.asset_group not in {"us_equity", "metals", "energy", "crypto", "index"}:
+        if q.asset_group not in {"us_equity", "metals", "energy", "crypto"}:
             continue
         ext_5m = q.change_5m_pct
         if ext_5m is None or abs(ext_5m) < min_ext_5m_pct:
@@ -544,6 +546,8 @@ def detect_post_clearing_us_catchup(
             if hit is None:
                 continue
             local_sym, local_px, _ = hit
+            if not is_us_session_linked_ticker(local_sym):
+                continue
             rec = next(
                 (r for k, r in moex_prices.items() if k.split("_", maxsplit=1)[0].upper() == local_sym.upper()),
                 None,
