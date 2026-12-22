@@ -897,13 +897,16 @@ def check_signal_lifecycles_once(rc: Any) -> int:
         return 0
     now = datetime.now(tz=UTC)
 
-    # 1. Refresh +15m/+1h post-signal follow-up telemetry (4h freeze window, 24h index retention)
+    # 1. Refresh post-signal follow-up telemetry per horizon (INTRADAY: 4h/24h, SWING: 168h/240h)
     for rec_item in store.list_active_followups():
+        is_swing = rec_item.horizon.upper() == "SWING"
+        freeze_sec = 168 * 3600.0 if is_swing else 4 * 3600.0
+        prune_sec = 240 * 3600.0 if is_swing else 86_400.0
         age_sec = (now - rec_item.opened_at).total_seconds()
-        if age_sec > 86_400.0:
+        if age_sec > prune_sec:
             store.remove_followup_from_index(rec_item.chat_id, rec_item.message_id)
             continue
-        if age_sec > 4 * 3600.0:
+        if age_sec > freeze_sec:
             continue
         hit_f = lookup_moex_record(rec_item.instrument_id, prices) or lookup_moex_record(
             rec_item.ticker, prices

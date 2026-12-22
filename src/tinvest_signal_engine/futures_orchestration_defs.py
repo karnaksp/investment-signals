@@ -551,6 +551,65 @@ nightly_detector_reload_schedule = ScheduleDefinition(
 )
 
 
+@op(
+    name="swing_scanner_op",
+    tags={"component": "swing-scanner"},
+    retry_policy=RetryPolicy(max_retries=1, delay=60),
+)
+def swing_scanner_op(context) -> None:
+    from tinvest_signal_engine.services.swing_scanner_service import run_swing_scan_once
+
+    result = run_swing_scan_once(send=True)
+    context.log.info("Swing scanner finished: %s", result)
+
+
+@op(
+    name="swing_weekend_crypto_op",
+    tags={"component": "swing-scanner"},
+    retry_policy=RetryPolicy(max_retries=1, delay=60),
+)
+def swing_weekend_crypto_op(context) -> None:
+    from tinvest_signal_engine.services.swing_scanner_service import run_swing_scan_once
+
+    result = run_swing_scan_once(send=True, weekend_crypto_only=True)
+    context.log.info("Weekend crypto swing scanner finished: %s", result)
+
+
+@job(
+    name="swing_scanner_job",
+    executor_def=in_process_executor,
+    tags={"dagster/max_runtime": "300"},
+)
+def swing_scanner_job() -> None:
+    swing_scanner_op()
+
+
+@job(
+    name="swing_weekend_crypto_job",
+    executor_def=in_process_executor,
+    tags={"dagster/max_runtime": "180"},
+)
+def swing_weekend_crypto_job() -> None:
+    swing_weekend_crypto_op()
+
+
+swing_scanner_schedule = ScheduleDefinition(
+    name="swing_scanner",
+    job=swing_scanner_job,
+    cron_schedule="15 10,14,19,23 * * 1-5",
+    execution_timezone="Europe/Moscow",
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+
+swing_weekend_crypto_schedule = ScheduleDefinition(
+    name="swing_weekend_crypto",
+    job=swing_weekend_crypto_job,
+    cron_schedule="0 12 * * 6,0",
+    execution_timezone="Europe/Moscow",
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+
+
 defs = Definitions(
     jobs=[
         refresh_liquid_futures_universe_job,
@@ -570,6 +629,8 @@ defs = Definitions(
         preopen_gap_predictor_job,
         weekend_impulse_quiz_job,
         nightly_detector_reload_job,
+        swing_scanner_job,
+        swing_weekend_crypto_job,
     ],
     schedules=[
         nightly_futures_universe_schedule,
@@ -589,5 +650,7 @@ defs = Definitions(
         preopen_gap_predictor_schedule,
         weekend_impulse_quiz_schedule,
         nightly_detector_reload_schedule,
+        swing_scanner_schedule,
+        swing_weekend_crypto_schedule,
     ],
 )

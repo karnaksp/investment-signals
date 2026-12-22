@@ -71,9 +71,10 @@ class RedisSignalLifecycleStore:
         try:
             key = self._followup_key(record.chat_id, record.message_id)
             encoded = json.dumps(record.to_dict(), ensure_ascii=False)
-            self._client.set(key, encoded, ex=FOLLOWUP_TTL_SECONDS)
+            ttl = 7 * FOLLOWUP_TTL_SECONDS if record.horizon.upper() == "SWING" else FOLLOWUP_TTL_SECONDS
+            self._client.set(key, encoded, ex=ttl)
             self._client.hset(KEY_FOLLOWUPS_INDEX, key, encoded)
-            self._client.expire(KEY_FOLLOWUPS_INDEX, FOLLOWUP_TTL_SECONDS)
+            self._client.expire(KEY_FOLLOWUPS_INDEX, 7 * FOLLOWUP_TTL_SECONDS)
             all_keys = self._client.hkeys(KEY_FOLLOWUPS_INDEX) or []
             if len(all_keys) > MAX_FOLLOWUPS:
                 items = self.list_active_followups()

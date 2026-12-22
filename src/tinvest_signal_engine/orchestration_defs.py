@@ -57,6 +57,10 @@ from .futures_orchestration_defs import (
     shfe_daily_positions_schedule,
     stack_health_watchdog_job,
     stack_health_watchdog_schedule,
+    swing_scanner_job,
+    swing_scanner_schedule,
+    swing_weekend_crypto_job,
+    swing_weekend_crypto_schedule,
     weekend_impulse_quiz_job,
     weekend_impulse_quiz_schedule,
     weekly_broker_trade_review_job,
@@ -243,6 +247,8 @@ defs = Definitions(
         preopen_gap_predictor_job,
         weekend_impulse_quiz_job,
         nightly_detector_reload_job,
+        swing_scanner_job,
+        swing_weekend_crypto_job,
     ],
     schedules=[
         daily_threshold_schedule,
@@ -266,5 +272,7 @@ defs = Definitions(
         preopen_gap_predictor_schedule,
         weekend_impulse_quiz_schedule,
         nightly_detector_reload_schedule,
+        swing_scanner_schedule,
+        swing_weekend_crypto_schedule,
     ],
 )

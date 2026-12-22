@@ -1,0 +1,588 @@
+"""Multi-horizon SWING scanner across all tracked assets with strict dedicated Telegram topic routing."""
+
+from __future__ import annotations
+
+import contextlib
+import html
+import logging
+import os
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any
+
+import httpx
+
+from tinvest_signal_engine.adapters.redis_signal_lifecycle import (
+    RedisSignalLifecycleStore,
+)
+from tinvest_signal_engine.adapters.redis_swing_store import RedisSwingStore
+from tinvest_signal_engine.domain.indicators.swing_patterns import (
+    DailyBar,
+    detect_swing_daily_sfp_reversal,
+    detect_swing_positioning_crowding_reversal,
+    detect_swing_pullback_trend_continuation,
+    detect_swing_relative_value_parity,
+    detect_swing_volatility_squeeze_breakout,
+)
+from tinvest_signal_engine.domain.signal_horizon import (
+    ActiveSwingState,
+    SwingCandidate,
+    canonical_swing_root,
+    format_swing_signal_html,
+)
+from tinvest_signal_engine.domain.signal_lifecycle import SignalFollowupRecord
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+logger = logging.getLogger(__name__)
+
+KEY_MOEX_PRICES = "market_pulse:moex_prices"
+
+# Relative-value pairs checked at 1D horizon (target, benchmark, label)
+SWING_PAIR_BENCHMARKS: tuple[tuple[str, str, str], ...] = (
+    ("SBERP", "SBER", "SBERP/SBER"),
+    ("TATNP", "TATN", "TATNP/TATN"),
+    ("SNGSP", "SNGS", "SNGSP/SNGS"),
+    ("MTLRP", "MTLR", "MTLRP/MTLR"),
+    ("PLZL", "GLH7", "PLZL/GL"),
+    ("SELG", "GLH7", "SELG/GL"),
+    ("LKOH", "BMF7", "LKOH/Brent"),
+    ("ROSN", "BMF7", "ROSN/Brent"),
+    ("TATN", "BMF7", "TATN/Brent"),
+    ("NVTK", "NGF7", "NVTK/NG"),
+)
+
+# Updated from real 2-year historical backtest once executed (fail-safe: all 5 start enabled in Shadow)
+DEFAULT_APPROVED_SWING_STRATEGIES: frozenset[str] = frozenset(
+    {
+        "swing_volatility_squeeze_breakout_long",
+        "swing_volatility_squeeze_breakout_short",
+        "swing_daily_sfp_reversal_long",
+        "swing_daily_sfp_reversal_short",
+        "swing_pullback_trend_continuation_long",
+        "swing_pullback_trend_continuation_short",
+        "swing_positioning_crowding_reversal_long",
+        "swing_positioning_crowding_reversal_short",
+        "swing_relative_value_parity_long",
+        "swing_relative_value_parity_short",
+    }
+)
+
+
+def _resolve_swing_telegram_target() -> tuple[str | None, str | None, int | None]:
+    """Resolve dedicated SWING topic target; NEVER falls back to TELEGRAM_MESSAGE_THREAD_ID."""
+    from tinvest_signal_engine.config import load_secret
+
+    def _get(name: str) -> str | None:
+        val = (os.getenv(name) or load_secret(name, service_name="delivery_worker") or "").strip()
+        return val or None
+
+    thread_raw = _get("SWING_TELEGRAM_MESSAGE_THREAD_ID")
+    if not thread_raw:
+        return None, None, None
+    try:
+        thread_id = int(thread_raw)
+    except ValueError:
+        return None, None, None
+    token = _get("SWING_TELEGRAM_BOT_TOKEN") or _get("TELEGRAM_BOT_TOKEN")
+    chat_id = _get("SWING_TELEGRAM_CHAT_ID") or _get("TELEGRAM_CHAT_ID")
+    return token, chat_id, thread_id
+
+
+def select_swing_universe(moex_prices: Mapping[str, Mapping[str, Any]]) -> list[tuple[str, str, str]]:
+    """Select active instruments across TQBR, front SPBFUT contract per root, and SPBDMFUT."""
+    stocks: list[tuple[str, str, str]] = []
+    perps: list[tuple[str, str, str]] = []
+    forts_by_root: dict[str, list[tuple[str, str, float]]] = {}
+
+    for inst_id, rec in sorted(moex_prices.items()):
+        if "_" not in inst_id:
+            continue
+        ticker, class_code = inst_id.split("_", maxsplit=1)
+        if class_code == "TQBR":
+            stocks.append((ticker, inst_id, class_code))
+        elif class_code == "SPBDMFUT":
+            perps.append((ticker, inst_id, class_code))
+        elif class_code == "SPBFUT":
+            root = canonical_swing_root(ticker)
+            vol = float((rec or {}).get("volume") or (rec or {}).get("turnover_rub") or 0.0)
+            forts_by_root.setdefault(root, []).append((ticker, inst_id, vol))
+
+    forts: list[tuple[str, str, str]] = []
+    for candidates in forts_by_root.values():
+        candidates.sort(key=lambda row: (row[2], row[0]), reverse=True)
+        # Prefer highest-turnover contract; if all 0, pick earliest lexicographically
+        if all(row[2] <= 0 for row in candidates):
+            candidates.sort(key=lambda row: row[0])
+        best_ticker, best_iid, _ = candidates[0]
+        forts.append((best_ticker, best_iid, "SPBFUT"))
+
+    return [*stocks, *forts, *perps]
+
+
+def fetch_moex_iss_daily_bars(
+    ticker: str,
+    class_code: str,
+    *,
+    days: int = 120,
+    client: httpx.Client | None = None,
+) -> tuple[DailyBar, ...]:
+    """Fetch 1D OHLCV candles from MOEX ISS for TQBR equities or SPBFUT futures."""
+    if class_code == "TQBR":
+        url = (
+            f"https://iss.moex.com/iss/engines/stock/markets/shares/boards/TQBR/"
+            f"securities/{ticker}/candles.json"
+        )
+    elif class_code == "SPBFUT":
+        url = (
+            f"https://iss.moex.com/iss/engines/futures/markets/forts/boards/RFUD/"
+            f"securities/{ticker}/candles.json"
+        )
+    else:
+        return ()
+
+    from_date = (datetime.now(tz=UTC) - timedelta(days=days)).strftime("%Y-%m-%d")
+    params = {"interval": "24", "from": from_date, "iss.meta": "off"}
+    owns_client = client is None
+    http = client or httpx.Client(timeout=8.0, trust_env=False)
+    try:
+        resp = http.get(url, params=params)
+        if resp.status_code != 200:
+            return ()
+        payload = resp.json()
+        candles = payload.get("candles") or {}
+        cols = candles.get("columns") or []
+        rows = candles.get("data") or []
+        if not cols or not rows:
+            return ()
+        idx = {str(c): i for i, c in enumerate(cols)}
+        out: list[DailyBar] = []
+        for row in rows:
+            begin_raw = str(row[idx["begin"]] or "").strip()
+            if not begin_raw:
+                continue
+            dt = datetime.fromisoformat(begin_raw.replace(" ", "T")).replace(tzinfo=UTC)
+            out.append(
+                DailyBar(
+                    ts=dt,
+                    open=float(row[idx["open"]]),
+                    high=float(row[idx["high"]]),
+                    low=float(row[idx["low"]]),
+                    close=float(row[idx["close"]]),
+                    volume=float(row[idx["volume"]] or 0.0),
+                )
+            )
+    except Exception as exc:
+        logger.debug("MOEX ISS 1D fetch failed for %s (%s): %s", ticker, class_code, type(exc).__name__)
+        return ()
+    else:
+        return tuple(out)
+    finally:
+        if owns_client:
+            with contextlib.suppress(Exception):
+                http.close()
+
+
+def fetch_clickhouse_daily_bars(
+    instrument_id: str,
+    *,
+    days: int = 120,
+    timeout_seconds: float = 8.0,
+) -> tuple[DailyBar, ...]:
+    """Roll up 1m candles from ClickHouse scientific_candles_1m into daily OHLCV bars."""
+    from tinvest_signal_engine.config import load_secret
+
+    ch_url = (os.getenv("CLICKHOUSE_HTTP_URL") or "http://clickhouse:8123").strip()
+    ch_user = (os.getenv("CLICKHOUSE_USER") or "investment_signals").strip()
+    ch_db = (os.getenv("CLICKHOUSE_DATABASE") or "signal_engine").strip()
+    ch_pw = os.getenv("CLICKHOUSE_PASSWORD") or load_secret("CLICKHOUSE_PASSWORD", service_name="delivery_worker") or ""
+    if not ch_pw:
+        return ()
+
+    safe_iid = instrument_id.replace("'", "")
+    query = (
+        f"SELECT trading_day, "
+        f"argMin(open_price, candle_at), max(high_price), min(low_price), "
+        f"argMax(close_price, candle_at), sum(volume) "
+        f"FROM {ch_db}.scientific_candles_1m "
+        f"WHERE instrument_id = '{safe_iid}' AND trading_day >= today() - {int(days)} "
+        f"GROUP BY trading_day ORDER BY trading_day ASC FORMAT TabSeparated"
+    )
+    try:
+        resp = httpx.get(
+            ch_url,
+            params={"query": query, "user": ch_user, "password": ch_pw},
+            timeout=timeout_seconds,
+            trust_env=False,
+        )
+        if resp.status_code != 200 or not resp.text.strip():
+            return ()
+        out: list[DailyBar] = []
+        for line in resp.text.strip().splitlines():
+            parts = line.split("\t")
+            if len(parts) != 6:
+                continue
+            dt = datetime.fromisoformat(parts[0]).replace(tzinfo=UTC)
+            out.append(
+                DailyBar(
+                    ts=dt,
+                    open=float(parts[1]),
+                    high=float(parts[2]),
+                    low=float(parts[3]),
+                    close=float(parts[4]),
+                    volume=float(parts[5]),
+                )
+            )
+    except Exception as exc:
+        logger.debug("ClickHouse 1D rollup failed for %s: %s", instrument_id, type(exc).__name__)
+        return ()
+    else:
+        return tuple(out)
+
+
+def fetch_okx_daily_bars(ticker: str, *, limit: int = 120) -> tuple[DailyBar, ...]:
+    """Fallback OKX daily klines for crypto perpetuals when ClickHouse history is short."""
+    upper = ticker.upper()
+    mapping = {
+        "BTCUSDF": "BTC-USDT-SWAP",
+        "BTCUSDPERPA": "BTC-USDT-SWAP",
+        "ETHUSDF": "ETH-USDT-SWAP",
+        "ETHUSDPERPA": "ETH-USDT-SWAP",
+        "SOLUSDF": "SOL-USDT-SWAP",
+        "SOLUSDPERPA": "SOL-USDT-SWAP",
+        "XRPUSDPERPA": "XRP-USDT-SWAP",
+        "TRXUSDPERPA": "TRX-USDT-SWAP",
+    }
+    okx_id = mapping.get(upper)
+    if not okx_id:
+        return ()
+    proxy = (os.getenv("HTTPS_PROXY") or os.getenv("GEMINI_HTTPS_PROXY") or "").strip()
+    try:
+        with httpx.Client(
+            timeout=8.0,
+            proxy=proxy or None,
+            trust_env=False,
+        ) as http:
+            resp = http.get(
+                "https://www.okx.com/api/v5/market/candles",
+                params={"instId": okx_id, "bar": "1D", "limit": str(limit)},
+            )
+        if resp.status_code != 200:
+            return ()
+        rows = (resp.json() or {}).get("data") or []
+        out: list[DailyBar] = []
+        for row in reversed(rows):
+            if not isinstance(row, list) or len(row) < 6:
+                continue
+            dt = datetime.fromtimestamp(int(row[0]) / 1000.0, tz=UTC)
+            out.append(
+                DailyBar(
+                    ts=dt,
+                    open=float(row[1]),
+                    high=float(row[2]),
+                    low=float(row[3]),
+                    close=float(row[4]),
+                    volume=float(row[5]),
+                )
+            )
+    except Exception as exc:
+        logger.debug("OKX 1D fallback failed for %s: %s", ticker, type(exc).__name__)
+        return ()
+    else:
+        return tuple(out)
+
+
+def _load_daily_bars_map(
+    store: RedisSwingStore,
+    universe: Sequence[tuple[str, str, str]],
+    *,
+    days: int = 120,
+    max_workers: int = 6,
+) -> dict[str, tuple[DailyBar, ...]]:
+    bars_map: dict[str, tuple[DailyBar, ...]] = {}
+    missing: list[tuple[str, str, str]] = []
+    for ticker, iid, cls in universe:
+        cached = store.load_cached_bars(iid)
+        if cached and len(cached) >= 20:
+            bars_map[ticker] = cached
+        else:
+            missing.append((ticker, iid, cls))
+
+    if not missing:
+        return bars_map
+
+    def _fetch_one(item: tuple[str, str, str]) -> tuple[str, str, tuple[DailyBar, ...]]:
+        tkr, iid, cls = item
+        if cls in {"TQBR", "SPBFUT"}:
+            return tkr, iid, fetch_moex_iss_daily_bars(tkr, cls, days=days)
+        ch_bars = fetch_clickhouse_daily_bars(iid, days=days)
+        if len(ch_bars) >= 25:
+            return tkr, iid, ch_bars
+        okx_bars = fetch_okx_daily_bars(tkr, limit=days)
+        return tkr, iid, (okx_bars if len(okx_bars) > len(ch_bars) else ch_bars)
+
+    with ThreadPoolExecutor(max_workers=max(1, min(max_workers, len(missing)))) as pool:
+        for tkr, iid, bars in pool.map(_fetch_one, missing):
+            if bars:
+                bars_map[tkr] = bars
+                store.save_cached_bars(iid, bars)
+    return bars_map
+
+
+def _load_positioning_map(rc: Any) -> dict[str, tuple[float, int]]:
+    """Read optional FORTS/ruble retail long% and juridical net sign from Redis (fail-open)."""
+    import json
+
+    out: dict[str, tuple[float, int]] = {}
+    try:
+        raw = rc.get("forts:positioning:latest") or rc.get("ruble:positioning:latest")
+        if not raw:
+            return out
+        data = json.loads(raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw))
+        if isinstance(data, dict):
+            for k, v in data.items():
+                if not isinstance(v, dict):
+                    continue
+                rl = v.get("retail_long_pct") or v.get("fiz_long_pct")
+                jn = v.get("juridical_net") or v.get("yur_net") or 0
+                if rl is not None:
+                    sign = 1 if float(jn) > 0 else (-1 if float(jn) < 0 else 0)
+                    out[str(k).upper()] = (float(rl), sign)
+    except Exception as exc:
+        logger.debug("Positioning map unavailable for swing scan: %s", type(exc).__name__)
+    return out
+
+
+def _send_swing_alert(
+    cand: SwingCandidate,
+    *,
+    token: str,
+    chat_id: str,
+    thread_id: int,
+) -> int | None:
+    from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        build_signal_action_keyboard,
+    )
+
+    payload: dict[str, Any] = {
+        "chat_id": chat_id,
+        "message_thread_id": thread_id,
+        "text": format_swing_signal_html(cand),
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+    }
+    kb = build_signal_action_keyboard(cand.ticker, cand.direction, include_debrief=True)
+    if kb is not None:
+        payload["reply_markup"] = kb
+    client = telegram_http_client()
+    try:
+        resp = client.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json=payload,
+        )
+        if resp.status_code == 200:
+            result = (resp.json() or {}).get("result") or {}
+            mid = result.get("message_id")
+            return int(mid) if mid is not None else None
+        logger.warning("Swing alert Telegram HTTP %s for %s", resp.status_code, cand.ticker)
+    except Exception as exc:
+        logger.warning("Swing alert Telegram send failed for %s: %s", cand.ticker, exc)
+        return None
+    else:
+        return None
+    finally:
+        client.close()
+
+
+def run_swing_scan_once(
+    *,
+    rc: Any | None = None,
+    send: bool = False,
+    weekend_crypto_only: bool = False,
+    min_confluence: int | None = None,
+    max_per_day: int | None = None,
+    approved_strategies: frozenset[str] = DEFAULT_APPROVED_SWING_STRATEGIES,
+) -> dict[str, object]:
+    """Scan all tracked assets on 1D horizon, update Shadow/ActiveSwingState, and send to dedicated SWING topic."""
+    from tinvest_signal_engine.services.market_pulse import build_redis_client
+    from tinvest_signal_engine.services.shadow_evaluator import _load_json_dict
+
+    redis_client = rc if rc is not None else build_redis_client()
+    if redis_client is None:
+        return {"scanned": 0, "candidates": 0, "sent": 0, "topic_configured": False}
+
+    prices = _load_json_dict(redis_client, KEY_MOEX_PRICES)
+    if not prices:
+        return {"scanned": 0, "candidates": 0, "sent": 0, "topic_configured": False}
+
+    universe = select_swing_universe(prices)
+    if weekend_crypto_only:
+        universe = [u for u in universe if u[2] == "SPBDMFUT" or u[0].startswith(("BTC", "ETH", "SOL", "XRP", "TRX"))]
+
+    store = RedisSwingStore(redis_client)
+    bars_map = _load_daily_bars_map(store, universe)
+    pos_map = _load_positioning_map(redis_client)
+    now = datetime.now(tz=UTC)
+    iid_by_ticker = {t: iid for t, iid, _ in universe}
+
+    candidates: list[SwingCandidate] = []
+    for ticker, bars in bars_map.items():
+        if len(bars) < 25:
+            continue
+        iid = iid_by_ticker.get(ticker, ticker)
+        for det in (
+            detect_swing_volatility_squeeze_breakout,
+            detect_swing_daily_sfp_reversal,
+            detect_swing_pullback_trend_continuation,
+        ):
+            c = det(ticker, iid, bars)
+            if c is not None:
+                candidates.append(c)
+        pos_info = pos_map.get(canonical_swing_root(ticker)) or pos_map.get(ticker)
+        if pos_info is not None:
+            cp = detect_swing_positioning_crowding_reversal(
+                ticker,
+                iid,
+                bars,
+                retail_long_pct=pos_info[0],
+                juridical_net_sign=pos_info[1],
+            )
+            if cp is not None:
+                candidates.append(cp)
+
+    for target_t, bench_t, label in SWING_PAIR_BENCHMARKS:
+        t_bars = bars_map.get(target_t)
+        b_bars = bars_map.get(bench_t)
+        if not t_bars or not b_bars:
+            continue
+        crv = detect_swing_relative_value_parity(
+            target_t,
+            iid_by_ticker.get(target_t, target_t),
+            t_bars,
+            b_bars,
+            pair_label=label,
+        )
+        if crv is not None:
+            candidates.append(crv)
+
+    # Sort best setups first: highest confluence, then highest R:R
+    candidates.sort(key=lambda c: (c.confluence_score, c.risk_reward, c.potential_pct), reverse=True)
+
+    for cand in candidates:
+        store.record_shadow_event(cand.to_dict())
+
+    eff_min_conf = min_confluence if min_confluence is not None else int(os.getenv("SWING_MIN_CONFLUENCE") or "2")
+    eff_max_day = max_per_day if max_per_day is not None else int(os.getenv("SWING_MAX_PER_DAY") or "4")
+
+    eligible = [
+        c
+        for c in candidates
+        if c.signal_type in approved_strategies
+        and c.confluence_score >= eff_min_conf
+        and not store.is_on_cooldown(c.ticker, c.signal_type, now=now)
+    ]
+
+    for cand in eligible[:6]:
+        store.save_active_swing(
+            ActiveSwingState(
+                ticker=cand.ticker,
+                root=canonical_swing_root(cand.ticker),
+                signal_type=cand.signal_type,
+                direction=cand.direction,
+                entry_mid=cand.entry_mid,
+                stop_price=cand.stop_price,
+                tp1_price=cand.tp1_price,
+                tp2_price=cand.tp2_price,
+                potential_pct=cand.potential_pct,
+                confluence_score=cand.confluence_score,
+                opened_at=now,
+            )
+        )
+
+    token, chat_id, thread_id = _resolve_swing_telegram_target()
+    topic_configured = bool(token and chat_id and thread_id is not None)
+    sent = 0
+    if send and not topic_configured:
+        logger.info("SWING_TELEGRAM_MESSAGE_THREAD_ID not configured; swing signals stored in Shadow/Redis only")
+    elif send and topic_configured and token is not None and chat_id is not None and thread_id is not None:
+        already_day = store.daily_sent_count(now=now)
+        slots = max(0, eff_max_day - already_day)
+        lstore = RedisSignalLifecycleStore(redis_client)
+        for cand in eligible[:slots]:
+            msg_id = _send_swing_alert(cand, token=token, chat_id=chat_id, thread_id=thread_id)
+            if msg_id is None:
+                continue
+            store.mark_sent(cand.ticker, cand.signal_type, now=now)
+            store.save_active_swing(
+                ActiveSwingState(
+                    ticker=cand.ticker,
+                    root=canonical_swing_root(cand.ticker),
+                    signal_type=cand.signal_type,
+                    direction=cand.direction,
+                    entry_mid=cand.entry_mid,
+                    stop_price=cand.stop_price,
+                    tp1_price=cand.tp1_price,
+                    tp2_price=cand.tp2_price,
+                    potential_pct=cand.potential_pct,
+                    confluence_score=cand.confluence_score,
+                    opened_at=now,
+                    message_id=msg_id,
+                )
+            )
+            lstore.save_followup(
+                SignalFollowupRecord(
+                    signal_id=f"swing:{cand.ticker}:{cand.signal_type}:{int(now.timestamp())}",
+                    ticker=cand.ticker,
+                    instrument_id=cand.instrument_id,
+                    signal_type=cand.signal_type,
+                    direction=cand.direction,
+                    entry_price=cand.entry_mid,
+                    chat_id=chat_id,
+                    message_id=msg_id,
+                    opened_at=now,
+                    entry_regime="SWING",
+                    stop_price=cand.stop_price,
+                    horizon="SWING",
+                    tp1_price=cand.tp1_price,
+                    tp2_price=cand.tp2_price,
+                )
+            )
+            sent += 1
+
+    return {
+        "scanned": len(bars_map),
+        "candidates": len(candidates),
+        "eligible": len(eligible),
+        "sent": sent,
+        "topic_configured": topic_configured,
+        "top_candidates": [c.to_dict() for c in candidates[:8]],
+    }
+
+
+def format_active_swings_summary_html(rc: Any) -> str:
+    """Format active SWING setups for unlisted /swing command and Copilot context."""
+    from tinvest_signal_engine.domain.signal_horizon import SWING_SIGNAL_LABELS_RU
+
+    swings = RedisSwingStore(rc).list_active_swings()
+    _, _, thread_id = _resolve_swing_telegram_target()
+    if not swings:
+        note = (
+            ""
+            if thread_id is not None
+            else "\n• <i>Отдельный топик для свингов пока не задан (<code>SWING_TELEGRAM_MESSAGE_THREAD_ID</code>).</i>"
+        )
+        return f"<b>🧭 Активные свинг-идеи (1–7 дн.)</b>\n• Сейчас нет активных сетапов с потенциалом ≥ 2%.{note}"
+
+    lines = ["<b>🧭 Активные свинг-идеи (1–7 дн.)</b>"]
+    for st in swings[:10]:
+        dir_ru = "ЛОНГ" if st.direction == "long" else "ШОРТ"
+        lbl = SWING_SIGNAL_LABELS_RU.get(st.signal_type, st.signal_type)
+        lines.append(
+            f"• <b>{html.escape(st.ticker)}</b> · {dir_ru} · TP2 <code>{st.tp2_price:g}</code> "
+            f"(+{st.potential_pct:.1f}%) · стоп <code>{st.stop_price:g}</code> · {html.escape(lbl)}"
+        )
+    if thread_id is None:
+        lines.append("• <i>Режим Shadow: задайте <code>SWING_TELEGRAM_MESSAGE_THREAD_ID</code> для авто-доставки в новый топик.</i>")
+    return "\n".join(lines)

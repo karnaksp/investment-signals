@@ -172,6 +172,13 @@ class SignalFollowupRecord:
     updated_at: datetime | None = None
     stop_price: float | None = None
     atr_stop_hit: bool = False
+    horizon: str = "INTRADAY"  # INTRADAY | SWING
+    tp1_price: float | None = None
+    tp1_hit: bool = False
+    tp2_price: float | None = None
+    ret_1d_bps: float | None = None
+    ret_3d_bps: float | None = None
+    ret_5d_bps: float | None = None
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -194,6 +201,13 @@ class SignalFollowupRecord:
             "updated_at": self.updated_at.isoformat() if self.updated_at is not None else None,
             "stop_price": self.stop_price,
             "atr_stop_hit": self.atr_stop_hit,
+            "horizon": self.horizon,
+            "tp1_price": self.tp1_price,
+            "tp1_hit": self.tp1_hit,
+            "tp2_price": self.tp2_price,
+            "ret_1d_bps": self.ret_1d_bps,
+            "ret_3d_bps": self.ret_3d_bps,
+            "ret_5d_bps": self.ret_5d_bps,
         }
 
     @classmethod
@@ -203,6 +217,11 @@ class SignalFollowupRecord:
         r15 = raw.get("ret_15m_bps")
         r60 = raw.get("ret_1h_bps")
         sp = raw.get("stop_price")
+        tp1 = raw.get("tp1_price")
+        tp2 = raw.get("tp2_price")
+        r1d = raw.get("ret_1d_bps")
+        r3d = raw.get("ret_3d_bps")
+        r5d = raw.get("ret_5d_bps")
         return cls(
             signal_id=str(raw["signal_id"]),
             ticker=str(raw["ticker"]),
@@ -223,6 +242,13 @@ class SignalFollowupRecord:
             updated_at=datetime.fromisoformat(str(upd_raw)) if upd_raw else None,
             stop_price=float(sp) if sp is not None else None,  # type: ignore[arg-type]
             atr_stop_hit=bool(raw.get("atr_stop_hit")),
+            horizon=str(raw.get("horizon") or "INTRADAY"),
+            tp1_price=float(tp1) if tp1 is not None else None,  # type: ignore[arg-type]
+            tp1_hit=bool(raw.get("tp1_hit")),
+            tp2_price=float(tp2) if tp2 is not None else None,  # type: ignore[arg-type]
+            ret_1d_bps=float(r1d) if r1d is not None else None,  # type: ignore[arg-type]
+            ret_3d_bps=float(r3d) if r3d is not None else None,  # type: ignore[arg-type]
+            ret_5d_bps=float(r5d) if r5d is not None else None,  # type: ignore[arg-type]
         )
 
 
@@ -233,11 +259,13 @@ def update_followup_telemetry(
     now: datetime,
     max_tracking_hours: float = 4.0,
 ) -> SignalFollowupRecord:
-    """Update MFE, MAE, +15m/+1h checkpoints, and first-hit locked post_status inside tracking window."""
+    """Update MFE, MAE, checkpoints, and first-hit locked post_status per horizon window."""
     if current_price <= 0 or record.entry_price <= 0:
         return record
+    is_swing = record.horizon.upper() == "SWING"
+    effective_hours = 168.0 if is_swing else max_tracking_hours
     elapsed_min = max(0.0, (now - record.opened_at).total_seconds() / 60.0)
-    if elapsed_min > max_tracking_hours * 60.0:
+    if elapsed_min > effective_hours * 60.0:
         return record
     sign = 1.0 if record.direction == "long" else -1.0
     cur_bps = ((current_price - record.entry_price) / record.entry_price) * 10_000.0 * sign
@@ -245,18 +273,49 @@ def update_followup_telemetry(
     mae = min(record.mae_bps, cur_bps)
     r15 = record.ret_15m_bps
     r60 = record.ret_1h_bps
+    r1d = record.ret_1d_bps
+    r3d = record.ret_3d_bps
+    r5d = record.ret_5d_bps
     if r15 is None and elapsed_min >= 15.0:
         r15 = round(cur_bps, 2)
     if r60 is None and elapsed_min >= 60.0:
         r60 = round(cur_bps, 2)
+    if is_swing:
+        if r1d is None and elapsed_min >= 1440.0:
+            r1d = round(cur_bps, 2)
+        if r3d is None and elapsed_min >= 4320.0:
+            r3d = round(cur_bps, 2)
+        if r5d is None and elapsed_min >= 7200.0:
+            r5d = round(cur_bps, 2)
 
     has_stop = record.stop_price is not None and record.stop_price > 0
+    tp1_hit = record.tp1_hit
+    if is_swing and not tp1_hit and record.tp1_price is not None and record.tp1_price > 0:
+        tp1_hit = current_price >= record.tp1_price if record.direction == "long" else current_price <= record.tp1_price
+
     if record.post_status == "WORKED_OUT":
         status = "WORKED_OUT"
         stop_hit = record.atr_stop_hit
     elif record.atr_stop_hit or record.post_status == "INVALIDATED":
         status = "INVALIDATED"
         stop_hit = record.atr_stop_hit
+    elif is_swing:
+        stop_hit = (
+            (current_price <= record.stop_price if record.direction == "long" else current_price >= record.stop_price)
+            if has_stop
+            else False
+        )
+        tp2_hit = (
+            (current_price >= record.tp2_price if record.direction == "long" else current_price <= record.tp2_price)
+            if (record.tp2_price is not None and record.tp2_price > 0)
+            else False
+        )
+        if stop_hit:
+            status = "INVALIDATED"
+        elif tp2_hit:
+            status = "WORKED_OUT"
+        else:
+            status = "IN_PROGRESS"
     else:
         stop_hit = (
             (current_price <= record.stop_price if record.direction == "long" else current_price >= record.stop_price)
@@ -277,11 +336,15 @@ def update_followup_telemetry(
         last_price=current_price,
         ret_15m_bps=r15,
         ret_1h_bps=r60,
+        ret_1d_bps=r1d,
+        ret_3d_bps=r3d,
+        ret_5d_bps=r5d,
         mfe_bps=round(mfe, 2),
         mae_bps=round(mae, 2),
         post_status=status,
         updated_at=now,
         atr_stop_hit=stop_hit,
+        tp1_hit=tp1_hit,
     )
 
 
@@ -341,18 +404,33 @@ def format_signal_debrief_html(
         )
     else:
         stop_txt = "не задан"
+    is_swing = record.horizon.upper() == "SWING"
+    title_prefix = "📍 Статус свинга" if is_swing else "📍 Статус сигнала"
     lines = [
-        f"<b>📍 Статус сигнала · {html.escape(record.ticker)} ({dir_ru})</b>",
+        f"<b>{title_prefix} · {html.escape(record.ticker)} ({dir_ru})</b>",
         origin_line,
         f"• <b>Статус:</b> {status_ru}",
         f"• <b>Вход:</b> <code>{record.entry_price:g}</code>"
         + (f" → <b>сейчас:</b> <code>{record.last_price:g}</code>" if record.last_price else ""),
         f"• <b>MFE (макс. профит):</b> <b>{signed_float(mfe_pct, 2)}%</b> ({signed_float(record.mfe_bps, 0)} б.п.)",
         f"• <b>MAE (макс. просадка):</b> <b>{signed_float(mae_pct, 2)}%</b> ({signed_float(record.mae_bps, 0)} б.п.)",
-        f"• <b>ATR-стоп:</b> {stop_txt}",
+        f"• <b>{'Стоп (1D ATR)' if is_swing else 'ATR-стоп'}:</b> {stop_txt}",
     ]
-    if record.ret_15m_bps is not None:
-        lines.append(f"• <b>+15 мин:</b> {signed_float(record.ret_15m_bps / 100.0, 2)}% ({signed_float(record.ret_15m_bps, 0)} б.п.)")
-    if record.ret_1h_bps is not None:
-        lines.append(f"• <b>+1 час:</b> {signed_float(record.ret_1h_bps / 100.0, 2)}% ({signed_float(record.ret_1h_bps, 0)} б.п.)")
+    if is_swing:
+        if record.tp1_price is not None and record.tp1_price > 0:
+            tp1_state = "взят ✅" if record.tp1_hit else "в ожидании"
+            lines.append(f"• <b>TP1:</b> <code>{record.tp1_price:g}</code> — {tp1_state}")
+        if record.tp2_price is not None and record.tp2_price > 0:
+            lines.append(f"• <b>TP2:</b> <code>{record.tp2_price:g}</code>")
+        if record.ret_1d_bps is not None:
+            lines.append(f"• <b>+1 день:</b> {signed_float(record.ret_1d_bps / 100.0, 2)}% ({signed_float(record.ret_1d_bps, 0)} б.п.)")
+        if record.ret_3d_bps is not None:
+            lines.append(f"• <b>+3 дня:</b> {signed_float(record.ret_3d_bps / 100.0, 2)}% ({signed_float(record.ret_3d_bps, 0)} б.п.)")
+        if record.ret_5d_bps is not None:
+            lines.append(f"• <b>+5 дней:</b> {signed_float(record.ret_5d_bps / 100.0, 2)}% ({signed_float(record.ret_5d_bps, 0)} б.п.)")
+    else:
+        if record.ret_15m_bps is not None:
+            lines.append(f"• <b>+15 мин:</b> {signed_float(record.ret_15m_bps / 100.0, 2)}% ({signed_float(record.ret_15m_bps, 0)} б.п.)")
+        if record.ret_1h_bps is not None:
+            lines.append(f"• <b>+1 час:</b> {signed_float(record.ret_1h_bps / 100.0, 2)}% ({signed_float(record.ret_1h_bps, 0)} б.п.)")
     return "\n".join(lines)

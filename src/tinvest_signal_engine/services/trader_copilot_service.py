@@ -888,6 +888,12 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
         )
 
         return render_preopen_gaps_html(rc)
+    if command == "/swing":
+        from tinvest_signal_engine.services.swing_scanner_service import (
+            format_active_swings_summary_html,
+        )
+
+        return format_active_swings_summary_html(rc)
     if command == "/carry":
         from tinvest_signal_engine.domain.carry_anomaly_radar import (
             CarryAnomaly,
@@ -3052,7 +3058,7 @@ def run_telegram_listener(
                         )
                         continue
 
-                    if zero_token_cmd in {"/riskmap", "/mybrief", "/myjournal", "/crowd", "/anomalies", "/newsspeed", "/gaps", "/carry", "/quiz"}:
+                    if zero_token_cmd in {"/riskmap", "/mybrief", "/myjournal", "/crowd", "/anomalies", "/newsspeed", "/gaps", "/carry", "/quiz", "/swing"}:
                         from tinvest_signal_engine.services.market_pulse import (
                             build_redis_client,
                         )
