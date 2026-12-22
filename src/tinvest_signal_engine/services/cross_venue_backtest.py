@@ -60,8 +60,8 @@ _LOCAL_TINVEST_SPECS: tuple[tuple[str, str, str], ...] = (
     ("GDH7", "SPBFUT", "future"),
     ("SVZ6", "SPBFUT", "future"),
     ("SVH7", "SPBFUT", "future"),
-    ("SIZ6", "SPBFUT", "future"),
-    ("SIH7", "SPBFUT", "future"),
+    ("SiZ6", "SPBFUT", "future"),
+    ("SiH7", "SPBFUT", "future"),
     ("GLZ6", "SPBFUT", "future"),
     ("GLH7", "SPBFUT", "future"),
     ("BMZ6", "SPBFUT", "future"),
@@ -78,6 +78,15 @@ _LOCAL_TINVEST_SPECS: tuple[tuple[str, str, str], ...] = (
     ("PLZL", "TQBR", "share"),
     ("GMKN", "TQBR", "share"),
     ("NVTK", "TQBR", "share"),
+)
+
+_METALS_RUB_TINVEST_SPECS: tuple[tuple[str, str, str], ...] = (
+    ("GDZ6", "SPBFUT", "future"),
+    ("GDH7", "SPBFUT", "future"),
+    ("GLZ6", "SPBFUT", "future"),
+    ("GLH7", "SPBFUT", "future"),
+    ("SiZ6", "SPBFUT", "future"),
+    ("SiH7", "SPBFUT", "future"),
 )
 
 _YAHOO_GLOBAL_TO_TV: dict[str, str] = {
@@ -149,6 +158,7 @@ def run_backtest_job(
     days: int = 55,
     persist: bool = True,
     gate_window_days: int = 21,
+    metals_rub_only: bool = False,
 ) -> dict[str, Any]:
     now_utc = datetime.now(tz=UTC).replace(second=0, microsecond=0)
     start_utc = now_utc - timedelta(days=max(1, min(int(days), 60)))
@@ -158,23 +168,38 @@ def run_backtest_job(
         or ""
     ).strip()
 
-    external_specs, us_symbols, yahoo_symbols = build_external_series_specs()
-    okx_symbols = [inst_id for inst_id, *_ in OKX_FAST_CRYPTO_INSTRUMENTS]
-
-    local_bars = load_tinvest_5m_bars(
-        _LOCAL_TINVEST_SPECS,
-        start_utc=start_utc,
-        end_utc=now_utc,
-        token=token,
-    )
-    yahoo_bars = load_yahoo_5m_bars(
-        yahoo_symbols,
-        include_prepost=True,
-        us_equity_symbols=us_symbols,
-        range_str="60d",
-    )
-    okx_bars = load_okx_5m_bars(okx_symbols, start_utc=start_utc)
-    external_bars = {**yahoo_bars, **okx_bars}
+    if metals_rub_only:
+        local_specs = _METALS_RUB_TINVEST_SPECS
+        local_bars = load_tinvest_5m_bars(
+            local_specs,
+            start_utc=start_utc,
+            end_utc=now_utc,
+            token=token,
+        )
+        external_specs: dict[str, ExternalSeriesSpec] = {}
+        external_bars: dict[str, Any] = {}
+        ch_source = "backtest_metals_rub"
+        redis_key = "shadow:backtest:metals_rub:latest"
+    else:
+        local_specs = _LOCAL_TINVEST_SPECS
+        external_specs, us_symbols, yahoo_symbols = build_external_series_specs()
+        okx_symbols = [inst_id for inst_id, *_ in OKX_FAST_CRYPTO_INSTRUMENTS]
+        local_bars = load_tinvest_5m_bars(
+            local_specs,
+            start_utc=start_utc,
+            end_utc=now_utc,
+            token=token,
+        )
+        yahoo_bars = load_yahoo_5m_bars(
+            yahoo_symbols,
+            include_prepost=True,
+            us_equity_symbols=us_symbols,
+            range_str="60d",
+        )
+        okx_bars = load_okx_5m_bars(okx_symbols, start_utc=start_utc)
+        external_bars = {**yahoo_bars, **okx_bars}
+        ch_source = "backtest"
+        redis_key = "shadow:backtest:cross_venue:latest"
 
     result = run_cross_venue_backtest(
         local_bars=local_bars,
@@ -200,15 +225,16 @@ def run_backtest_job(
             }
             for bo in result.observations
         ]
-        ClickHouseShadowStore().replace_backtest_observations(rows, source="backtest")
+        ClickHouseShadowStore().replace_backtest_observations(rows, source=ch_source)
 
     failed_local = [
         f"{tk}_{cc}".upper()
-        for tk, cc, _ in _LOCAL_TINVEST_SPECS
+        for tk, cc, _ in local_specs
         if f"{tk}_{cc}".upper() not in local_bars
     ]
     output: dict[str, Any] = {
         "run_id": run_id,
+        "source": ch_source,
         "start": start_utc.isoformat(),
         "end": now_utc.isoformat(),
         "coverage": result.coverage,
@@ -220,7 +246,7 @@ def run_backtest_job(
     rc = build_redis_client()
     if rc is not None:
         try:
-            rc.set("shadow:backtest:cross_venue:latest", json.dumps(output, ensure_ascii=False), ex=2_592_000)
+            rc.set(redis_key, json.dumps(output, ensure_ascii=False), ex=2_592_000)
         except Exception as exc:
             logger.debug("Could not cache backtest summary in Redis: %s", exc)
     return output
@@ -231,8 +257,17 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run cross-venue historical backtest.")
     parser.add_argument("--days", type=int, default=55, help="Lookback window in days (max 60).")
     parser.add_argument("--no-persist", action="store_true", help="Do not write observations to ClickHouse.")
+    parser.add_argument(
+        "--metals-rub-only",
+        action="store_true",
+        help="Run fast supplement for synthetic RUB gold parity (GD/GL/Si) only.",
+    )
     args = parser.parse_args(argv)
-    report = run_backtest_job(days=args.days, persist=not args.no_persist)
+    report = run_backtest_job(
+        days=args.days,
+        persist=not args.no_persist,
+        metals_rub_only=args.metals_rub_only,
+    )
     sys.stdout.write(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     return 0
 
