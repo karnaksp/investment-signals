@@ -1,4 +1,4 @@
-"""Pure domain models, classification, and Telegram HTML cards for INTRADAY vs SWING horizons."""
+"""Pure domain models, classification, and Intraday-aligned Telegram HTML cards for SWING horizon."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ class SignalHorizon(StrEnum):
 
 SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
+        # Legacy types kept for backward compatibility of existing Redis records
         "swing_volatility_squeeze_breakout_long",
         "swing_volatility_squeeze_breakout_short",
         "swing_daily_sfp_reversal_long",
@@ -33,6 +34,23 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_positioning_crowding_reversal_short",
         "swing_relative_value_parity_long",
         "swing_relative_value_parity_short",
+        # Modern non-EMA geometric, ICT, Wyckoff, VCP, and RS factor swing patterns
+        "swing_vcp_breakout_long",
+        "swing_vcp_breakout_short",
+        "swing_wyckoff_spring_long",
+        "swing_wyckoff_upthrust_short",
+        "swing_double_bottom_breakout_long",
+        "swing_double_top_breakdown_short",
+        "swing_triangle_breakout_long",
+        "swing_triangle_breakdown_short",
+        "swing_daily_fvg_mss_long",
+        "swing_daily_fvg_mss_short",
+        "swing_failed_breakdown_long",
+        "swing_failed_breakout_short",
+        "swing_nr7_mother_expansion_long",
+        "swing_nr7_mother_expansion_short",
+        "swing_rs_leader_breakout_long",
+        "swing_rs_laggard_breakdown_short",
     }
 )
 
@@ -41,13 +59,31 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_volatility_squeeze_breakout_short": "Сжатие волатильности → пробой вниз",
     "swing_daily_sfp_reversal_long": "Ложный пробой 1D минимума (SFP лонг)",
     "swing_daily_sfp_reversal_short": "Ложный пробой 1D максимума (SFP шорт)",
-    "swing_pullback_trend_continuation_long": "Откат к EMA20 по тренду вверх",
-    "swing_pullback_trend_continuation_short": "Откат к EMA20 по тренду вниз",
+    "swing_pullback_trend_continuation_long": "Откат по тренду вверх",
+    "swing_pullback_trend_continuation_short": "Откат по тренду вниз",
     "swing_positioning_crowding_reversal_long": "Разворот против перевеса шортов толпы",
     "swing_positioning_crowding_reversal_short": "Разворот против перевеса лонгов толпы",
     "swing_relative_value_parity_long": "Догон / схождение спреда (лонг)",
     "swing_relative_value_parity_short": "Перекупленность / схождение спреда (шорт)",
+    "swing_vcp_breakout_long": "VCP Минервини (пробой базы вверх)",
+    "swing_vcp_breakout_short": "VCP распределение (пробой базы вниз)",
+    "swing_wyckoff_spring_long": "Wyckoff Spring (сбор стопов и возврат)",
+    "swing_wyckoff_upthrust_short": "Wyckoff Upthrust (ложный вынос вверх)",
+    "swing_double_bottom_breakout_long": "Фигура «Двойное дно» (пробой шеи вверх)",
+    "swing_double_top_breakdown_short": "Фигура «Двойная вершина» (пробой шеи вниз)",
+    "swing_triangle_breakout_long": "Восходящий треугольник (пробой вверх)",
+    "swing_triangle_breakdown_short": "Нисходящий треугольник (пробой вниз)",
+    "swing_daily_fvg_mss_long": "ICT Daily FVG + BOS (ретест лонг)",
+    "swing_daily_fvg_mss_short": "ICT Daily FVG + BOS (ретест шорт)",
+    "swing_failed_breakdown_long": "Turtle Soup: ложный пробой диапазона вниз",
+    "swing_failed_breakout_short": "Turtle Soup: ложный пробой диапазона вверх",
+    "swing_nr7_mother_expansion_long": "NR7 + внутренний бар (выход вверх)",
+    "swing_nr7_mother_expansion_short": "NR7 + внутренний бар (выход вниз)",
+    "swing_rs_leader_breakout_long": "Лидер силы vs IMOEX (пробой вверх)",
+    "swing_rs_laggard_breakdown_short": "Аутсайдер vs IMOEX (пробой вниз)",
 }
+
+_DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"
 
 
 def classify_signal_horizon(signal_type: str) -> SignalHorizon:
@@ -208,11 +244,18 @@ def format_intraday_swing_alignment_badge(
 def format_swing_signal_html(
     cand: SwingCandidate,
     *,
+    ticker_terminal_url: str = "",
+    instrument_page_url: str = "",
+    web_terminal_url: str = _DEFAULT_WEB_TERMINAL_URL,
     llm_context_ru: str = "",
 ) -> str:
-    """Render an unmistakably distinct multi-day SWING Telegram HTML card."""
-    dir_ru = "ЛОНГ" if cand.direction == "long" else "ШОРТ"
-    label_ru = SWING_SIGNAL_LABELS_RU.get(cand.signal_type, cand.signal_type)
+    """Render a SWING Telegram HTML card matching the exact Intraday (Моментумы) layout."""
+    t_esc = html.escape(cand.ticker)
+    label_ru = html.escape(SWING_SIGNAL_LABELS_RU.get(cand.signal_type, cand.signal_type))
+    term_href = html.escape(ticker_terminal_url or web_terminal_url, quote=True)
+    wterm_href = html.escape(web_terminal_url, quote=True)
+    inv_href = html.escape(instrument_page_url or web_terminal_url, quote=True)
+
     sign = 1.0 if cand.direction == "long" else -1.0
     base = cand.entry_mid if cand.entry_mid > 0 else 1.0
     tp1_pct = ((cand.tp1_price - base) / base) * 100.0 * sign
@@ -220,26 +263,30 @@ def format_swing_signal_html(
     stop_pct = ((cand.stop_price - base) / base) * 100.0 * sign
 
     lines = [
-        f"<b>🧭 СВИНГ · {html.escape(cand.ticker)} · {dir_ru} · {html.escape(cand.holding_window_ru)}</b>",
-        f"• <b>Сетап:</b> {html.escape(label_ru)} · <b>Конфлюэнс:</b> {cand.confluence_score}/5",
-        (
-            f"• <b>Зона входа:</b> <code>{cand.entry_low:g}–{cand.entry_high:g}</code> "
-            f"(ориентир <code>{cand.entry_mid:g}</code>)"
-        ),
-        (
-            f"• <b>TP1 (безубыток):</b> <code>{cand.tp1_price:g}</code> ({signed_float(tp1_pct, 1)}%) "
-            f"· <b>TP2:</b> <code>{cand.tp2_price:g}</code> ({signed_float(tp2_pct, 1)}%)"
-        ),
-        (
-            f"• <b>Стоп (1D ATR):</b> <code>{cand.stop_price:g}</code> ({signed_float(stop_pct, 1)}%) "
-            f"· <b>R:R:</b> 1:{cand.risk_reward:.1f}"
-        ),
+        f'<a href="{term_href}"><b>{t_esc}</b></a>',
+        f"Тип: {label_ru} · Свинг ({html.escape(cand.holding_window_ru)})",
+        f'Терминал: <a href="{wterm_href}">tbank.ru/terminal</a> · <a href="{inv_href}">карточка инструмента</a>',
+        "",
     ]
     if cand.confluence_reasons_ru:
-        drivers = "; ".join(html.escape(r) for r in cand.confluence_reasons_ru[:4])
-        lines.append(f"• <b>Драйверы:</b> {drivers}")
+        thesis = "; ".join(html.escape(r) for r in cand.confluence_reasons_ru[:4])
+        lines.append(f"{thesis}.")
+    lines.extend(
+        (
+            f"Зона входа: <code>{cand.entry_low:g}–{cand.entry_high:g}</code> (ориентир <code>{cand.entry_mid:g}</code>)",
+            (
+                f"TP1 (безубыток): <code>{cand.tp1_price:g}</code> ({signed_float(tp1_pct, 1)}%) "
+                f"· TP2: <code>{cand.tp2_price:g}</code> ({signed_float(tp2_pct, 1)}%)"
+            ),
+            (
+                f"Стоп (1D ATR): <code>{cand.stop_price:g}</code> ({signed_float(stop_pct, 1)}%) "
+                f"· R:R 1:{cand.risk_reward:.1f}"
+            ),
+        )
+    )
     if cand.carry_note_ru:
-        lines.append(f"• <b>Перенос (carry):</b> {html.escape(cand.carry_note_ru)}")
+        lines.append(f"Перенос: {html.escape(cand.carry_note_ru)}")
     if llm_context_ru.strip():
-        lines.append(f"• <b>Контекст:</b> {html.escape(llm_context_ru.strip())}")
+        lines.append("")
+        lines.append(html.escape(llm_context_ru.strip()))
     return "\n".join(lines)

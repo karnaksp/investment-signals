@@ -349,23 +349,41 @@ def update_followup_telemetry(
 
 
 def format_signal_followup_for_copilot(record: SignalFollowupRecord) -> str:
-    """Format factual post-signal telemetry block for Copilot replies."""
+    """Format factual post-signal telemetry block for Copilot replies (INTRADAY and SWING)."""
+    is_swing = record.horizon.upper() == "SWING"
     status_ru = {
         "WORKED_OUT": "отработал в плюс",
         "INVALIDATED": "пошёл против сценария",
         "IN_PROGRESS": "в процессе",
     }.get(record.post_status, record.post_status)
     dir_ru = "ЛОНГ" if record.direction == "long" else "ШОРТ"
+    label = "СВИНГ-сигнала" if is_swing else "сигнала"
     parts = [
-        f"Пост-анализ сигнала {record.ticker} ({dir_ru}, {record.signal_type}): статус — {status_ru}.",
+        f"Пост-анализ {label} {record.ticker} ({dir_ru}, {record.signal_type}): статус — {status_ru}.",
         f"Вход: {record.entry_price:g}" + (f", текущая: {record.last_price:g}" if record.last_price else "") + ".",
         f"Режим при входе: {record.entry_regime}.",
         f"Макс. ход в плюс (MFE): {signed_float(record.mfe_bps, 1)} б.п., макс. просадка (MAE): {signed_float(record.mae_bps, 1)} б.п.",
     ]
-    if record.ret_15m_bps is not None:
-        parts.append(f"Результат +15 мин: {signed_float(record.ret_15m_bps, 1)} б.п.")
-    if record.ret_1h_bps is not None:
-        parts.append(f"Результат +1 час: {signed_float(record.ret_1h_bps, 1)} б.п.")
+    if is_swing:
+        if record.stop_price is not None and record.stop_price > 0:
+            stop_state = "выбило" if record.atr_stop_hit else "выдержал"
+            parts.append(f"Стоп (1D ATR): {record.stop_price:g} ({stop_state}).")
+        if record.tp1_price is not None and record.tp1_price > 0:
+            tp1_state = "взят" if record.tp1_hit else "в ожидании"
+            parts.append(f"TP1: {record.tp1_price:g} ({tp1_state}).")
+        if record.tp2_price is not None and record.tp2_price > 0:
+            parts.append(f"TP2: {record.tp2_price:g}.")
+        if record.ret_1d_bps is not None:
+            parts.append(f"Результат +1 день: {signed_float(record.ret_1d_bps, 1)} б.п.")
+        if record.ret_3d_bps is not None:
+            parts.append(f"Результат +3 дня: {signed_float(record.ret_3d_bps, 1)} б.п.")
+        if record.ret_5d_bps is not None:
+            parts.append(f"Результат +5 дней: {signed_float(record.ret_5d_bps, 1)} б.п.")
+    else:
+        if record.ret_15m_bps is not None:
+            parts.append(f"Результат +15 мин: {signed_float(record.ret_15m_bps, 1)} б.п.")
+        if record.ret_1h_bps is not None:
+            parts.append(f"Результат +1 час: {signed_float(record.ret_1h_bps, 1)} б.п.")
     return " ".join(parts)
 
 

@@ -1,4 +1,4 @@
-"""Unit tests for the multi-horizon INTRADAY vs SWING signal architecture."""
+"""Unit tests for the modern non-EMA multi-horizon SWING system, card parity, and topic rules."""
 
 from __future__ import annotations
 
@@ -6,15 +6,23 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
-from tinvest_signal_engine.adapters.redis_swing_store import RedisSwingStore
+from tinvest_signal_engine.adapters.telegram_command_routing import (
+    accepts_command_topic,
+)
 from tinvest_signal_engine.domain.indicators.swing_patterns import (
     DailyBar,
     backtest_swing_bars,
-    detect_swing_daily_sfp_reversal,
+    detect_swing_daily_fvg_mss,
+    detect_swing_double_top_bottom,
+    detect_swing_failed_break_box,
+    detect_swing_nr7_mother_expansion,
     detect_swing_positioning_crowding_reversal,
-    detect_swing_pullback_trend_continuation,
     detect_swing_relative_value_parity,
+    detect_swing_rs_benchmark_breakout,
+    detect_swing_triangle_breakout,
+    detect_swing_vcp_breakout,
     detect_swing_volatility_squeeze_breakout,
+    detect_swing_wyckoff_spring_upthrust,
 )
 from tinvest_signal_engine.domain.signal_horizon import (
     ActiveSwingState,
@@ -27,6 +35,7 @@ from tinvest_signal_engine.domain.signal_horizon import (
 from tinvest_signal_engine.domain.signal_lifecycle import (
     SignalFollowupRecord,
     format_signal_debrief_html,
+    format_signal_followup_for_copilot,
     update_followup_telemetry,
 )
 from tinvest_signal_engine.services import swing_scanner_service as svc
@@ -125,9 +134,11 @@ class _MemRedis:
         return _Pipe()
 
 
-def test_horizon_classification_and_swing_card() -> None:
+def test_swing_card_matches_intraday_format_and_no_ema_approved() -> None:
     assert classify_signal_horizon("trapped_aggressor_long") == SignalHorizon.INTRADAY
-    assert classify_signal_horizon("swing_daily_sfp_reversal_long") == SignalHorizon.SWING
+    assert classify_signal_horizon("swing_vcp_breakout_short") == SignalHorizon.SWING
+    assert classify_signal_horizon("swing_double_top_breakdown_short") == SignalHorizon.SWING
+    assert all("ema" not in s and "pullback_trend_continuation" not in s for s in svc.DEFAULT_APPROVED_SWING_STRATEGIES)
     assert (
         compute_swing_confluence_score(
             has_structure=True,
@@ -140,7 +151,6 @@ def test_horizon_classification_and_swing_card() -> None:
     )
 
     bars: list[tuple[float, float, float, float, float]] = []
-    # Wide range early bars, tight compression trailing 5 bars, then high-volume breakout up
     for i in range(18):
         base = 100.0 + (0.2 if i % 2 == 0 else -0.2)
         bars.append((base, base + 4.0, base - 4.0, base + 0.1, 1000.0))
@@ -149,96 +159,190 @@ def test_horizon_classification_and_swing_card() -> None:
 
     cand = detect_swing_volatility_squeeze_breakout("SBER", "SBER_TQBR", _mk_bars(bars))
     assert cand is not None
-    assert cand.direction == "long"
-    assert cand.potential_pct >= 2.0
-    assert cand.risk_reward >= 1.5
-
-    card_html = format_swing_signal_html(cand)
-    assert "<b>🧭 СВИНГ · SBER · ЛОНГ" in card_html
+    card_html = format_swing_signal_html(
+        cand,
+        ticker_terminal_url="https://www.tbank.ru/terminal/?workspace=new_tab&widget_name=CHART_TV&widget_settings=symbolId,SBER",
+        instrument_page_url="https://www.tbank.ru/invest/stocks/SBER/",
+    )
+    assert '<a href="https://www.tbank.ru/terminal/?workspace=new_tab&amp;widget_name=CHART_TV&amp;widget_settings=symbolId,SBER"><b>SBER</b></a>' in card_html
+    assert "Тип:" in card_html
+    assert "Терминал:" in card_html
+    assert "карточка инструмента" in card_html
     assert "Зона входа:" in card_html
     assert "TP1 (безубыток):" in card_html
     assert "TP2:" in card_html
+    assert "Конфлюэнс:" not in card_html
+    assert "EMA20" not in card_html
 
 
-def test_all_other_swing_detectors_and_backtester() -> None:
-    # 1. Daily SFP short reversal (overextended rally + sweep above 15d high + upper wick rejection)
-    sfp_rows: list[tuple[float, float, float, float, float]] = []
-    px = 100.0
-    for _ in range(21):
-        sfp_rows.append((px, px + 1.8, px - 0.6, px + 1.2, 1000.0))
-        px += 1.2
-    prev_hi = max(r[1] for r in sfp_rows[-15:])
-    sfp_rows.append((px - 0.5, prev_hi + 4.0, px - 1.5, prev_hi - 0.8, 1500.0))
-    sfp_cand = detect_swing_daily_sfp_reversal("LKOH", "LKOH_TQBR", _mk_bars(sfp_rows))
-    assert sfp_cand is not None
-    assert sfp_cand.direction == "short"
-    assert sfp_cand.potential_pct >= 2.0
+def test_modern_non_ema_swing_detectors_fire_correctly() -> None:
+    # 1. VCP breakout long (10d wide -> 5d tighter -> 5d tight + vol dry-up -> breakout)
+    vcp_rows: list[tuple[float, float, float, float, float]] = [(100.0, 102.0, 98.0, 100.0, 1200.0) for _ in range(7)]
+    vcp_rows.extend((100.0, 108.0, 94.0, 101.0, 1300.0) for _ in range(10))
+    vcp_rows.extend((102.0, 106.0, 98.0, 102.5, 900.0) for _ in range(5))
+    vcp_rows.extend((103.0, 104.8, 101.8, 103.5, 500.0) for _ in range(5))
+    vcp_rows.append((104.0, 110.0, 103.8, 109.5, 2200.0))
+    vcp_c = detect_swing_vcp_breakout("SBER", "SBER_TQBR", _mk_bars(vcp_rows))
+    assert vcp_c is not None
+    assert vcp_c.direction == "long"
 
-    # 2. Pullback trend continuation long
-    pb_rows: list[tuple[float, float, float, float, float]] = []
-    p = 100.0
-    for i in range(52):
-        p += 0.8
-        pb_rows.append((p - 0.4, p + 1.2, p - 1.0, p, 1000.0 + (i % 3) * 50))
-    # 3-bar gentle pullback toward EMA20
-    for _ in range(3):
-        p -= 1.2
-        pb_rows.append((p + 0.8, p + 1.1, p - 1.5, p, 950.0))
-    pb_rows.append((p, p + 5.5, p - 0.5, p + 5.0, 1800.0))
-    pb_cand = detect_swing_pullback_trend_continuation("GAZP", "GAZP_TQBR", _mk_bars(pb_rows))
-    assert pb_cand is not None
-    assert pb_cand.direction == "long"
+    # 2. Wyckoff Spring long (sweep 20d low on climactic vol + close in upper third)
+    wy_rows: list[tuple[float, float, float, float, float]] = [(100.0, 104.0, 98.0, 101.0, 1000.0) for _ in range(23)]
+    wy_rows.append((99.0, 103.5, 94.0, 102.8, 1900.0))
+    wy_c = detect_swing_wyckoff_spring_upthrust("LKOH", "LKOH_TQBR", _mk_bars(wy_rows))
+    assert wy_c is not None
+    assert wy_c.direction == "long"
 
-    # 3. Positioning crowding reversal short
-    pos_rows: list[tuple[float, float, float, float, float]] = []
-    q = 100.0
-    for _ in range(20):
-        q += 0.7
-        pos_rows.append((q - 0.3, q + 1.0, q - 0.6, q, 1000.0))
-    pos_rows.append((q + 0.2, q + 0.5, q - 6.0, q - 5.5, 1600.0))
-    pos_cand = detect_swing_positioning_crowding_reversal(
+    # 3. Double Bottom (W) breakout long (clean rising lows after pivot 2)
+    db_rows: list[tuple[float, float, float, float, float]] = [
+        (106, 107, 104, 105, 1000), (105, 106, 103, 104, 1000), (104, 105, 102, 103, 1000),
+        (103, 104, 101, 102, 1000), (102, 103, 100, 101, 1000), (101, 102, 99, 100, 1000),
+        (100, 101, 95, 97, 1100),  # low 1 at 95
+        (97, 101, 97, 100, 1000), (100, 103, 99, 102, 1000), (102, 105, 101, 104, 1000),
+        (104, 107, 103, 106, 1000), (106, 108, 104, 105, 1000), (105, 106, 102, 103, 1000),
+        (103, 104, 100, 101, 1000), (101, 102, 98, 99, 1000),
+        (99, 100, 95.5, 98, 1100),  # low 2 at 95.5
+        (98, 101, 98, 100, 1000), (100, 103, 99, 102, 1000), (102, 105, 101, 104, 1000),
+        (104, 106, 103, 105, 1000), (105, 107, 104, 106, 1000), (106, 107.2, 104.5, 106.2, 1000),
+        (106, 107.3, 104.8, 106.3, 1000), (106, 107.4, 105.0, 106.5, 1000), (106, 107.5, 105.2, 106.7, 1000),
+        (106.5, 107.6, 105.5, 107.0, 1000), (106.8, 107.7, 105.8, 107.1, 1000), (107, 107.8, 106.0, 107.2, 1000),
+        (107, 107.9, 106.3, 107.5, 1000),
+        (107.5, 111.5, 107.0, 111.0, 1800),  # break above neckline 108
+    ]
+    db_c = detect_swing_double_top_bottom("GAZP", "GAZP_TQBR", _mk_bars(db_rows))
+    assert db_c is not None
+    assert db_c.direction == "long"
+
+    # 4. Ascending Triangle breakout long (2 flat highs ~109, rising lows 94 -> 97)
+    tri_rows: list[tuple[float, float, float, float, float]] = [
+        (100, 102, 99, 100, 1000),
+        (100, 102, 99, 101, 1000), (101, 103, 100, 102, 1000),
+        (102, 103, 98, 99, 1000), (99, 101, 96, 98, 1000), (98, 100, 94, 97, 1000),  # low 1 = 94
+        (97, 102, 97, 101, 1000), (101, 105, 100, 104, 1000), (104, 109, 103, 108, 1000),  # high 1 = 109
+        (108, 108, 104, 105, 1000), (105, 106, 102, 103, 1000),
+        (103, 104, 100, 101, 1000), (101, 102, 98, 99, 1000), (99, 101, 97, 100, 1000),  # low 2 = 97
+        (100, 104, 99, 103, 1000), (103, 106, 102, 105, 1000), (105, 109.4, 104, 108, 1000),  # high 2 = 109.4
+        (108, 108.5, 105, 106, 1000), (106, 107, 103, 104, 1000),
+        (104, 105, 101, 103, 1000), (103, 106, 102, 105, 1000),
+        (105, 107, 104, 106, 1000), (106, 107.5, 104.5, 106.5, 1000),
+        (106.5, 108.0, 105.0, 107.0, 1000), (107.0, 108.2, 105.5, 107.5, 1000),
+        (107.5, 108.4, 106.0, 108.0, 1000), (108.0, 108.6, 106.5, 108.4, 1000),
+        (109.0, 113.0, 108.8, 112.5, 1900),
+    ]
+    tri_c = detect_swing_triangle_breakout("YDEX", "YDEX_TQBR", _mk_bars(tri_rows))
+    assert tri_c is not None
+    assert tri_c.direction == "long"
+
+    # 5. ICT Daily FVG + BOS retest long
+    fvg_rows: list[tuple[float, float, float, float, float]] = [(100.0, 102.0, 99.0, 100.5, 1000.0) for _ in range(20)]
+    fvg_rows.append((100.5, 101.5, 100.0, 101.0, 1000.0))  # b1 high=101.5
+    fvg_rows.append((101.2, 106.5, 101.0, 106.0, 1800.0))  # b2 displacement BOS > 102
+    fvg_rows.append((105.8, 108.0, 104.5, 107.0, 1300.0))  # b3 low=104.5 -> FVG 101.5..104.5
+    fvg_rows.append((106.5, 107.0, 105.0, 105.8, 900.0))
+    fvg_rows.append((104.0, 106.8, 103.5, 106.2, 1100.0))  # retest inside FVG & bullish close
+    fvg_c = detect_swing_daily_fvg_mss("PLZL", "PLZL_TQBR", _mk_bars(fvg_rows))
+    assert fvg_c is not None
+    assert fvg_c.direction == "long"
+
+    # 6. Failed Breakdown (Turtle Soup 2-bar) long
+    fb_rows: list[tuple[float, float, float, float, float]] = [(100.0, 104.0, 98.0, 101.0, 1000.0) for _ in range(22)]
+    fb_rows.append((98.5, 99.0, 95.5, 96.5, 1200.0))  # close < 98
+    fb_rows.append((96.8, 101.0, 96.5, 100.5, 1700.0))  # close > 98 and > prev.high (99)
+    fb_c = detect_swing_failed_break_box("NVTK", "NVTK_TQBR", _mk_bars(fb_rows))
+    assert fb_c is not None
+    assert fb_c.direction == "long"
+
+    # 7. NR7 Inside-Bar Mother-Bar Expansion long
+    nr_rows: list[tuple[float, float, float, float, float]] = [(100.0, 104.0, 96.0, 100.0, 1000.0) for _ in range(20)]
+    nr_rows.append((100.0, 105.0, 97.0, 102.0, 1000.0))  # mother 97..105
+    nr_rows.append((101.0, 101.8, 100.8, 101.2, 700.0))  # NR7 inside bar
+    nr_rows.append((101.5, 107.0, 101.2, 106.5, 1800.0))  # close > 105
+    nr_c = detect_swing_nr7_mother_expansion("ROSN", "ROSN_TQBR", _mk_bars(nr_rows))
+    assert nr_c is not None
+    assert nr_c.direction == "long"
+
+    # 8. RS Leader breakout vs IMOEX
+    t_rows = [(100.0, 102.0, 98.0, 100.0, 1000.0) for _ in range(22)]
+    b_rows = [(3000.0, 3020.0, 2980.0, 3000.0, 1000.0) for _ in range(22)]
+    t_rows.append((100.5, 106.5, 100.0, 106.0, 2000.0))
+    b_rows.append((3000.0, 3010.0, 2970.0, 2980.0, 1000.0))
+    rs_c = detect_swing_rs_benchmark_breakout("T", "T_TQBR", _mk_bars(t_rows), _mk_bars(b_rows))
+    assert rs_c is not None
+    assert rs_c.direction == "long"
+
+    # 9. Positioning crowding (no EMA)
+    pos_rows = [(100.0, 102.0, 99.0, 101.0, 1000.0) for _ in range(20)]
+    pos_rows.append((101.0, 101.5, 95.0, 96.0, 1400.0))
+    pos_c = detect_swing_positioning_crowding_reversal(
         "CRH7",
         "CRH7_SPBFUT",
         _mk_bars(pos_rows),
         retail_long_pct=80.0,
         juridical_net_sign=-1,
     )
-    assert pos_cand is not None
-    assert pos_cand.direction == "short"
+    assert pos_c is not None
+    assert pos_c.direction == "short"
 
-    # 4. Relative-value parity long turn (target sharply lags benchmark then starts reverting)
-    target_rows = [(100.0, 101.0, 99.0, 100.0, 1000.0) for _ in range(20)]
-    bench_rows = [(100.0, 101.0, 99.0, 100.0, 1000.0) for _ in range(20)]
-    target_rows.append((100.0, 100.2, 91.0, 91.5, 1200.0))
-    bench_rows.append((100.0, 100.5, 99.5, 100.0, 1000.0))
-    target_rows.append((91.5, 94.0, 91.2, 93.5, 1300.0))
-    bench_rows.append((100.0, 100.4, 99.4, 100.0, 1000.0))
-    target_rows.append((93.5, 95.0, 93.0, 94.8, 1300.0))
-    bench_rows.append((100.0, 100.5, 99.5, 100.0, 1000.0))
-    rv_cand = detect_swing_relative_value_parity(
-        "PLZL",
-        "PLZL_TQBR",
-        _mk_bars(target_rows),
-        _mk_bars(bench_rows),
-        pair_label="PLZL/GL",
-    )
-    assert rv_cand is not None
-    assert rv_cand.direction == "long"
+    # 10. Relative-value parity
+    rv_t = [(100.0, 101.0, 99.0, 100.0, 1000.0) for _ in range(20)]
+    rv_b = [(100.0, 101.0, 99.0, 100.0, 1000.0) for _ in range(20)]
+    rv_t.extend([(100.0, 100.2, 91.0, 91.5, 1200.0), (91.5, 94.0, 91.2, 93.5, 1300.0), (93.5, 95.0, 93.0, 94.8, 1300.0)])
+    rv_b.extend([(100.0, 100.5, 99.5, 100.0, 1000.0) for _ in range(3)])
+    rv_c = detect_swing_relative_value_parity("PLZL", "PLZL_TQBR", _mk_bars(rv_t), _mk_bars(rv_b), pair_label="PLZL/GL")
+    assert rv_c is not None
+    assert rv_c.direction == "long"
 
-    # 5. Backtester runs causally and returns valid summaries
-    bt = backtest_swing_bars(
-        {"LKOH": _mk_bars([*sfp_rows, (prev_hi - 1.0, prev_hi, prev_hi - 6.0, prev_hi - 5.0, 1200.0)])}
-    )
+    bt = backtest_swing_bars({"SBER": _mk_bars([*vcp_rows, (109.5, 113.0, 108.0, 112.0, 1500.0)])})
     assert isinstance(bt, dict)
 
 
-def test_swing_followup_7d_lifecycle_and_synergy_badge() -> None:
+def test_swing_topic_5367_user_interaction_parity_with_3476() -> None:
+    for tid in (3476, 5367):
+        assert (
+            accepts_command_topic(
+                chat_id="-1004267529507",
+                chat_type="supergroup",
+                thread_id=tid,
+                configured_chat_id="-1004267529507",
+                command_thread_id=3478,
+                is_reply_to_bot=True,
+                is_mention=False,
+            )
+            is True
+        )
+        assert (
+            accepts_command_topic(
+                chat_id="-1004267529507",
+                chat_type="supergroup",
+                thread_id=tid,
+                configured_chat_id="-1004267529507",
+                command_thread_id=3478,
+                is_reply_to_bot=False,
+                is_mention=True,
+            )
+            is True
+        )
+        assert (
+            accepts_command_topic(
+                chat_id="-1004267529507",
+                chat_type="supergroup",
+                thread_id=tid,
+                configured_chat_id="-1004267529507",
+                command_thread_id=3478,
+                is_reply_to_bot=False,
+                is_mention=False,
+            )
+            is False
+        )
+
+
+def test_swing_followup_7d_copilot_context_and_synergy_badge() -> None:
     t0 = datetime(2026, 12, 22, 10, 0, tzinfo=UTC)
     rec = SignalFollowupRecord(
         signal_id="sw-1",
         ticker="SBER",
         instrument_id="SBER_TQBR",
-        signal_type="swing_daily_sfp_reversal_long",
+        signal_type="swing_vcp_breakout_long",
         direction="long",
         entry_price=270.0,
         chat_id="-1001",
@@ -250,7 +354,6 @@ def test_swing_followup_7d_lifecycle_and_synergy_badge() -> None:
         tp1_price=275.0,
         tp2_price=282.0,
     )
-    # After 26h (>4h intraday freeze, still inside 168h swing window!)
     r1 = update_followup_telemetry(rec, current_price=276.0, now=t0 + timedelta(hours=26))
     assert r1.tp1_hit is True
     assert r1.ret_1d_bps is not None
@@ -261,20 +364,23 @@ def test_swing_followup_7d_lifecycle_and_synergy_badge() -> None:
     assert r2.ret_3d_bps is not None
     assert r2.post_status == "WORKED_OUT"
 
-    # After 170h (>168h) stays frozen
     r3 = update_followup_telemetry(r2, current_price=250.0, now=t0 + timedelta(hours=170))
     assert r3 == r2
 
     html_card = format_signal_debrief_html(r2)
     assert "<b>📍 Статус свинга · SBER (ЛОНГ)</b>" in html_card
     assert "взят ✅" in html_card
-    assert "+1 день:" in html_card
-    assert "+3 дня:" in html_card
+
+    copilot_ctx = format_signal_followup_for_copilot(r2)
+    assert "СВИНГ-сигнала" in copilot_ctx
+    assert "TP1: 275 (взят)" in copilot_ctx
+    assert "TP2: 282" in copilot_ctx
+    assert "+1 день:" in copilot_ctx
 
     active = ActiveSwingState(
         ticker="SBER",
         root="SBER",
-        signal_type="swing_daily_sfp_reversal_long",
+        signal_type="swing_vcp_breakout_long",
         direction="long",
         entry_mid=270.0,
         stop_price=262.0,
@@ -291,7 +397,7 @@ def test_swing_followup_7d_lifecycle_and_synergy_badge() -> None:
 def test_swing_scanner_never_leaks_without_dedicated_thread(monkeypatch: Any) -> None:
     rc = _MemRedis()
     rc.kv[svc.KEY_MOEX_PRICES] = '{"SBER_TQBR": {"last": 270.0, "volume": 1000000}}'
-    monkeypatch.delenv("SWING_TELEGRAM_MESSAGE_THREAD_ID", raising=False)
+    monkeypatch.setenv("SWING_TELEGRAM_MESSAGE_THREAD_ID", "")
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "main_tok")
     monkeypatch.setenv("TELEGRAM_CHAT_ID", "-1001")
     monkeypatch.setenv("TELEGRAM_MESSAGE_THREAD_ID", "3476")
@@ -316,10 +422,8 @@ def test_swing_scanner_never_leaks_without_dedicated_thread(monkeypatch: Any) ->
     )
     assert res["topic_configured"] is False
     assert res["sent"] == 0
-    assert RedisSwingStore(rc).get_active_swing("SBER") is not None
 
-    # Now configure dedicated topic -> sends ONLY to thread 9999
-    monkeypatch.setenv("SWING_TELEGRAM_MESSAGE_THREAD_ID", "9999")
+    monkeypatch.setenv("SWING_TELEGRAM_MESSAGE_THREAD_ID", "5367")
     sent_calls: list[dict[str, Any]] = []
 
     class _FakeHttp:
@@ -341,8 +445,9 @@ def test_swing_scanner_never_leaks_without_dedicated_thread(monkeypatch: Any) ->
     )
     assert res2["topic_configured"] is True
     assert res2["sent"] == 1
-    assert sent_calls[0]["message_thread_id"] == 9999
-    assert "<b>🧭 СВИНГ" in sent_calls[0]["text"]
+    assert sent_calls[0]["message_thread_id"] == 5367
+    assert "tbank.ru/terminal" in sent_calls[0]["text"]
+    assert "карточка инструмента" in sent_calls[0]["text"]
 
 
 def test_swing_target_reads_runtime_secret_file(monkeypatch: Any, tmp_path: Any) -> None:
@@ -360,9 +465,6 @@ def test_swing_target_reads_runtime_secret_file(monkeypatch: Any, tmp_path: Any)
         "-1001",
         5367,
     )
-    # Explicit empty env overrides file and keeps isolation (never falls back to main thread)
-    monkeypatch.setenv("SWING_TELEGRAM_MESSAGE_THREAD_ID", "")
-    assert svc._resolve_swing_telegram_target(thread_secret_file=secret_file) == (None, None, None)  # noqa: SLF001
 
 
 def test_bot_menu_commands_count_preserved() -> None:

@@ -20,11 +20,17 @@ from tinvest_signal_engine.adapters.redis_signal_lifecycle import (
 from tinvest_signal_engine.adapters.redis_swing_store import RedisSwingStore
 from tinvest_signal_engine.domain.indicators.swing_patterns import (
     DailyBar,
-    detect_swing_daily_sfp_reversal,
+    detect_swing_daily_fvg_mss,
+    detect_swing_double_top_bottom,
+    detect_swing_failed_break_box,
+    detect_swing_nr7_mother_expansion,
     detect_swing_positioning_crowding_reversal,
-    detect_swing_pullback_trend_continuation,
     detect_swing_relative_value_parity,
+    detect_swing_rs_benchmark_breakout,
+    detect_swing_triangle_breakout,
+    detect_swing_vcp_breakout,
     detect_swing_volatility_squeeze_breakout,
+    detect_swing_wyckoff_spring_upthrust,
 )
 from tinvest_signal_engine.domain.signal_horizon import (
     ActiveSwingState,
@@ -54,12 +60,16 @@ SWING_PAIR_BENCHMARKS: tuple[tuple[str, str, str], ...] = (
     ("NVTK", "NGF7", "NVTK/NG"),
 )
 
-# Strictly calibrated from real 2-year causal backtest (2024-12-22..2026-12-22, 79 assets,
-# fee=12 bps + carry=5.5 bps/day, holding=5d, zero look-ahead). All others remain SHADOW_ONLY.
+# Strictly calibrated to the 5 modern non-EMA strategies proven profitable on the real 2-year
+# causal backtest (2024-12-22..2026-12-22, 79 MOEX/FORTS/OKX assets + 500d IMOEX,
+# fee=12 bps + carry=5.5 bps/day, holding=5d, zero look-ahead). Zero EMA strategies.
 DEFAULT_APPROVED_SWING_STRATEGIES: frozenset[str] = frozenset(
     {
-        "swing_pullback_trend_continuation_short",
+        "swing_vcp_breakout_short",
+        "swing_rs_laggard_breakdown_short",
         "swing_volatility_squeeze_breakout_short",
+        "swing_nr7_mother_expansion_short",
+        "swing_failed_breakout_short",
     }
 )
 
@@ -145,6 +155,11 @@ def fetch_moex_iss_daily_bars(
     elif class_code == "SPBFUT":
         url = (
             f"https://iss.moex.com/iss/engines/futures/markets/forts/boards/RFUD/"
+            f"securities/{ticker}/candles.json"
+        )
+    elif class_code == "SNDX":
+        url = (
+            f"https://iss.moex.com/iss/engines/stock/markets/index/boards/SNDX/"
             f"securities/{ticker}/candles.json"
         )
     else:
@@ -374,11 +389,24 @@ def _send_swing_alert(
     from tinvest_signal_engine.domain.telegram_callbacks import (
         build_signal_action_keyboard,
     )
+    from tinvest_signal_engine.terminal_links import (
+        t_invest_instrument_url,
+        t_invest_terminal_open_chart_url,
+        t_invest_web_terminal_url,
+    )
 
+    class_code = cand.instrument_id.split("_", maxsplit=1)[1] if "_" in cand.instrument_id else "TQBR"
+    term_url = t_invest_terminal_open_chart_url(ticker=cand.ticker, class_code=class_code)
+    inv_url = t_invest_instrument_url(ticker=cand.ticker, class_code=class_code)
     payload: dict[str, Any] = {
         "chat_id": chat_id,
         "message_thread_id": thread_id,
-        "text": format_swing_signal_html(cand),
+        "text": format_swing_signal_html(
+            cand,
+            ticker_terminal_url=term_url,
+            instrument_page_url=inv_url,
+            web_terminal_url=t_invest_web_terminal_url(),
+        ),
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
     }
@@ -432,23 +460,38 @@ def run_swing_scan_once(
 
     store = RedisSwingStore(redis_client)
     bars_map = _load_daily_bars_map(store, universe)
+    imoex_bars = store.load_cached_bars("IMOEX_SNDX")
+    if not imoex_bars or len(imoex_bars) < 22:
+        imoex_bars = fetch_moex_iss_daily_bars("IMOEX", "SNDX", days=120)
+        if imoex_bars:
+            store.save_cached_bars("IMOEX_SNDX", imoex_bars)
     pos_map = _load_positioning_map(redis_client)
     now = datetime.now(tz=UTC)
     iid_by_ticker = {t: iid for t, iid, _ in universe}
 
+    modern_detectors = (
+        detect_swing_volatility_squeeze_breakout,
+        detect_swing_vcp_breakout,
+        detect_swing_wyckoff_spring_upthrust,
+        detect_swing_double_top_bottom,
+        detect_swing_triangle_breakout,
+        detect_swing_daily_fvg_mss,
+        detect_swing_failed_break_box,
+        detect_swing_nr7_mother_expansion,
+    )
     candidates: list[SwingCandidate] = []
     for ticker, bars in bars_map.items():
         if len(bars) < 25:
             continue
         iid = iid_by_ticker.get(ticker, ticker)
-        for det in (
-            detect_swing_volatility_squeeze_breakout,
-            detect_swing_daily_sfp_reversal,
-            detect_swing_pullback_trend_continuation,
-        ):
+        for det in modern_detectors:
             c = det(ticker, iid, bars)
             if c is not None:
                 candidates.append(c)
+        if imoex_bars and len(imoex_bars) >= 22 and iid.endswith("_TQBR"):
+            crs = detect_swing_rs_benchmark_breakout(ticker, iid, bars, imoex_bars)
+            if crs is not None:
+                candidates.append(crs)
         pos_info = pos_map.get(canonical_swing_root(ticker)) or pos_map.get(ticker)
         if pos_info is not None:
             cp = detect_swing_positioning_crowding_reversal(

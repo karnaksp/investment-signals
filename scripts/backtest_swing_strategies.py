@@ -69,9 +69,13 @@ def run_backtest(
                 bars_all[tkr] = bars
                 bars_by_class.setdefault(cls, {})[tkr] = bars
 
+    with httpx.Client(timeout=10.0, trust_env=False, verify=ssl.create_default_context()) as http:
+        imoex_bars = fetch_moex_iss_daily_bars("IMOEX", "SNDX", days=days, client=http)
+
     overall = backtest_swing_bars(
         bars_all,
         pair_benchmarks=SWING_PAIR_BENCHMARKS,
+        benchmark_bars=imoex_bars,
         fee_bps=fee_bps,
         daily_carry_bps=daily_carry_bps,
         holding_days=holding_days,
@@ -81,6 +85,7 @@ def run_backtest(
             k: v.to_dict()
             for k, v in backtest_swing_bars(
                 sub,
+                benchmark_bars=imoex_bars if cls == "TQBR" else (),
                 fee_bps=fee_bps,
                 daily_carry_bps=daily_carry_bps,
                 holding_days=holding_days,
@@ -92,6 +97,7 @@ def run_backtest(
     return {
         "universe_size": len(universe),
         "instruments_with_bars": len(bars_all),
+        "imoex_bars_count": len(imoex_bars),
         "bars_by_class_count": {k: len(v) for k, v in bars_by_class.items()},
         "fee_bps": fee_bps,
         "daily_carry_bps": daily_carry_bps,

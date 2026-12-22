@@ -1,4 +1,4 @@
-"""Pure causal multi-day SWING detectors (1D bars) and zero-look-ahead backtester."""
+"""Pure causal modern non-EMA SWING detectors (1D bars) and zero-look-ahead backtester."""
 
 from __future__ import annotations
 
@@ -73,17 +73,6 @@ def compute_daily_atr(bars: Sequence[DailyBar], period: int = 14) -> float:
     return sum(trs) / len(trs) if trs else 0.0
 
 
-def compute_ema(values: Sequence[float], period: int) -> list[float]:
-    """Compute causal exponential moving average series."""
-    if not values or period <= 0:
-        return []
-    alpha = 2.0 / (period + 1.0)
-    out: list[float] = [float(values[0])]
-    for val in values[1:]:
-        out.append(alpha * float(val) + (1.0 - alpha) * out[-1])
-    return out
-
-
 def compute_rsi(closes: Sequence[float], period: int = 14) -> float:
     """Compute trailing RSI(period) on daily closes."""
     if len(closes) < period + 1 or period <= 0:
@@ -144,6 +133,19 @@ def _default_carry_note(instrument_id: str) -> str:
     if "SPBFUT" in iid:
         return "Без маржинального процента; следите за базисом к споту и экспирацией."
     return "Для лонга с плечом / шорта учитывайте овернайт-комиссию брокера."
+
+
+def _avg_prior_volume(bars: Sequence[DailyBar], window: int = 20) -> float:
+    prior = bars[max(0, len(bars) - window - 1) : -1]
+    vols = [b.volume for b in prior if b.volume > 0]
+    return sum(vols) / len(vols) if vols else 0.0
+
+
+def _bar_close_pos(bar: DailyBar) -> float:
+    rng = bar.high - bar.low
+    if rng <= 0:
+        return 0.5
+    return (bar.close - bar.low) / rng
 
 
 def _build_swing_candidate(
@@ -218,12 +220,6 @@ def _build_swing_candidate(
     )
 
 
-def _avg_prior_volume(bars: Sequence[DailyBar], window: int = 20) -> float:
-    prior = bars[max(0, len(bars) - window - 1) : -1]
-    vols = [b.volume for b in prior if b.volume > 0]
-    return sum(vols) / len(vols) if vols else 0.0
-
-
 def detect_swing_volatility_squeeze_breakout(
     ticker: str,
     instrument_id: str,
@@ -262,8 +258,8 @@ def detect_swing_volatility_squeeze_breakout(
             holding_window_ru="2–5 дн.",
             reasons=(
                 f"Сжатие ATR(5/20)={ratio_txt}",
-                f"Пробой 15д хай {donch_high:g}",
-                f"Объём {vol_ratio:.1f}x к норме",
+                f"пробой 15д максимума {donch_high:g}",
+                f"объём {vol_ratio:.1f}x к норме",
             ),
             has_volume_confirm=True,
         )
@@ -281,150 +277,549 @@ def detect_swing_volatility_squeeze_breakout(
             holding_window_ru="2–5 дн.",
             reasons=(
                 f"Сжатие ATR(5/20)={ratio_txt}",
-                f"Пробой 15д лоу {donch_low:g}",
-                f"Объём {vol_ratio:.1f}x к норме",
+                f"пробой 15д минимума {donch_low:g}",
+                f"объём {vol_ratio:.1f}x к норме",
             ),
             has_volume_confirm=True,
         )
     return None
 
 
-def detect_swing_daily_sfp_reversal(
+def detect_swing_vcp_breakout(
     ticker: str,
     instrument_id: str,
     bars: Sequence[DailyBar],
 ) -> SwingCandidate | None:
-    """Detect daily Swing Failure Pattern (15-bar sweep + close back inside + RSI stretch)."""
-    if len(bars) < 22:
+    """Detect Mark Minervini Volatility Contraction Pattern (VCP) with volume dry-up and breakout."""
+    if len(bars) < 28:
         return None
     last = bars[-1]
-    rng = last.high - last.low
-    if rng <= 0:
-        return None
-    prior = bars[-16:-1]
-    prev_high = max(b.high for b in prior)
-    prev_low = min(b.low for b in prior)
-    closes = [b.close for b in bars]
-    rsi = compute_rsi(closes, period=14)
-    atr14 = compute_daily_atr(bars, period=14)
     avg_vol = _avg_prior_volume(bars, window=20)
-    vol_ok = avg_vol > 0 and last.volume >= 1.1 * avg_vol
+    if avg_vol <= 0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.5:
+        return None
 
-    upper_wick = last.high - max(last.open, last.close)
-    lower_wick = min(last.open, last.close) - last.low
+    r_early = (max(b.high for b in bars[-21:-11]) - min(b.low for b in bars[-21:-11])) / bars[-11].close
+    r_mid = (max(b.high for b in bars[-11:-6]) - min(b.low for b in bars[-11:-6])) / bars[-6].close
+    r_tight = (max(b.high for b in bars[-6:-1]) - min(b.low for b in bars[-6:-1])) / bars[-2].close
+    if not (r_tight < r_mid < r_early and r_tight <= 0.08):
+        return None
 
-    if last.high > prev_high and last.close < prev_high and (upper_wick / rng) >= 0.38 and rsi >= 62.0:
+    dry_vol = sum(b.volume for b in bars[-6:-1]) / 5.0
+    if dry_vol >= 0.85 * avg_vol:
+        return None
+
+    pivot_hi = max(b.high for b in bars[-16:-1])
+    pivot_lo = min(b.low for b in bars[-16:-1])
+    close_pos = _bar_close_pos(last)
+    atr14 = compute_daily_atr(bars, period=14)
+    if last.close > pivot_hi and close_pos >= 0.68:
         return _build_swing_candidate(
             ticker=ticker,
             instrument_id=instrument_id,
-            signal_type="swing_daily_sfp_reversal_short",
-            direction="short",
-            last_bar=last,
-            daily_atr=atr14,
-            stop_atr_mult=1.2,
-            tp1_atr_mult=1.1,
-            tp2_atr_mult=2.4,
-            holding_window_ru="2–5 дн.",
-            reasons=(
-                f"Снятие 15д хай {prev_high:g} и возврат",
-                f"Верхний фитиль {round((upper_wick / rng) * 100)}%",
-                f"RSI(14)={rsi:.0f}",
-            ),
-            has_volume_confirm=vol_ok,
-        )
-    if last.low < prev_low and last.close > prev_low and (lower_wick / rng) >= 0.38 and rsi <= 38.0:
-        return _build_swing_candidate(
-            ticker=ticker,
-            instrument_id=instrument_id,
-            signal_type="swing_daily_sfp_reversal_long",
+            signal_type="swing_vcp_breakout_long",
             direction="long",
             last_bar=last,
             daily_atr=atr14,
-            stop_atr_mult=1.2,
-            tp1_atr_mult=1.1,
-            tp2_atr_mult=2.4,
-            holding_window_ru="2–5 дн.",
+            stop_atr_mult=1.25,
+            tp1_atr_mult=1.2,
+            tp2_atr_mult=2.6,
+            holding_window_ru="3–7 дн.",
             reasons=(
-                f"Снятие 15д лоу {prev_low:g} и возврат",
-                f"Нижний фитиль {round((lower_wick / rng) * 100)}%",
-                f"RSI(14)={rsi:.0f}",
+                f"VCP: сужение базы {r_early * 100:.1f}%→{r_mid * 100:.1f}%→{r_tight * 100:.1f}%",
+                "затухание объёма перед выходом",
+                f"пробой {pivot_hi:g} на объёме {vol_ratio:.1f}x",
             ),
-            has_volume_confirm=vol_ok,
+            has_volume_confirm=True,
+        )
+    if last.close < pivot_lo and close_pos <= 0.32:
+        return _build_swing_candidate(
+            ticker=ticker,
+            instrument_id=instrument_id,
+            signal_type="swing_vcp_breakout_short",
+            direction="short",
+            last_bar=last,
+            daily_atr=atr14,
+            stop_atr_mult=1.25,
+            tp1_atr_mult=1.2,
+            tp2_atr_mult=2.6,
+            holding_window_ru="3–7 дн.",
+            reasons=(
+                f"VCP распределение: {r_early * 100:.1f}%→{r_mid * 100:.1f}%→{r_tight * 100:.1f}%",
+                "сужение диапазона и уход объёма",
+                f"пробой {pivot_lo:g} на объёме {vol_ratio:.1f}x",
+            ),
+            has_volume_confirm=True,
         )
     return None
 
 
-def detect_swing_pullback_trend_continuation(
+def detect_swing_wyckoff_spring_upthrust(
     ticker: str,
     instrument_id: str,
     bars: Sequence[DailyBar],
 ) -> SwingCandidate | None:
-    """Detect EMA20/EMA50 trend pullback continuation on daily closes."""
-    if len(bars) < 55:
+    """Detect Wyckoff Spring (low sweep + structural reclaim) or Upthrust (high sweep + rejection)."""
+    if len(bars) < 24:
         return None
-    closes = [b.close for b in bars]
-    ema20 = compute_ema(closes, 20)
-    ema50 = compute_ema(closes, 50)
+    last = bars[-1]
+    prior = bars[-21:-1]
+    box_high = max(b.high for b in prior)
+    box_low = min(b.low for b in prior)
+    avg_vol = _avg_prior_volume(bars, window=20)
+    if avg_vol <= 0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.4:
+        return None
+    close_pos = _bar_close_pos(last)
     atr14 = compute_daily_atr(bars, period=14)
-    if atr14 <= 0:
+    prev3_high = max(b.high for b in bars[-4:-1])
+    prev3_low = min(b.low for b in bars[-4:-1])
+
+    if last.low < box_low and last.close > box_low and last.close > prev3_low and close_pos >= 0.65:
+        return _build_swing_candidate(
+            ticker=ticker,
+            instrument_id=instrument_id,
+            signal_type="swing_wyckoff_spring_long",
+            direction="long",
+            last_bar=last,
+            daily_atr=atr14,
+            stop_atr_mult=1.2,
+            tp1_atr_mult=1.15,
+            tp2_atr_mult=2.5,
+            holding_window_ru="2–6 дн.",
+            reasons=(
+                f"Wyckoff Spring под 20д минимум {box_low:g}",
+                f"возврат в верхнюю треть свечи на объёме {vol_ratio:.1f}x",
+            ),
+            has_volume_confirm=True,
+        )
+    if last.high > box_high and last.close < box_high and last.close < prev3_high and close_pos <= 0.35:
+        return _build_swing_candidate(
+            ticker=ticker,
+            instrument_id=instrument_id,
+            signal_type="swing_wyckoff_upthrust_short",
+            direction="short",
+            last_bar=last,
+            daily_atr=atr14,
+            stop_atr_mult=1.2,
+            tp1_atr_mult=1.15,
+            tp2_atr_mult=2.5,
+            holding_window_ru="2–6 дн.",
+            reasons=(
+                f"Wyckoff Upthrust над 20д максимум {box_high:g}",
+                f"возврат в нижнюю треть свечи на объёме {vol_ratio:.1f}x",
+            ),
+            has_volume_confirm=True,
+        )
+    return None
+
+
+def _local_pivots(bars: Sequence[DailyBar], *, kind: str) -> list[tuple[int, float]]:
+    pivots: list[tuple[int, float]] = []
+    for idx in range(2, len(bars) - 2):
+        neighbors = (idx - 2, idx - 1, idx + 1, idx + 2)
+        if kind == "high":
+            val = bars[idx].high
+            if all(val >= bars[j].high for j in neighbors) and any(val > bars[j].high for j in neighbors):
+                pivots.append((idx, val))
+        else:
+            val = bars[idx].low
+            if all(val <= bars[j].low for j in neighbors) and any(val < bars[j].low for j in neighbors):
+                pivots.append((idx, val))
+    return pivots
+
+
+def detect_swing_double_top_bottom(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect geometric Double Bottom (W) or Double Top (M) neckline breakout on daily bars."""
+    if len(bars) < 30:
         return None
+    window = bars[-30:-1]
     last = bars[-1]
     prev = bars[-2]
     avg_vol = _avg_prior_volume(bars, window=20)
-    vol_ok = avg_vol > 0 and last.volume >= 1.1 * avg_vol
-    if not vol_ok:
+    vol_ratio = (last.volume / avg_vol) if avg_vol > 0 else 0.0
+    if vol_ratio < 1.25:
+        return None
+    atr14 = compute_daily_atr(bars, period=14)
+
+    # Double Bottom (W)
+    lows = _local_pivots(window, kind="low")
+    if len(lows) >= 2:
+        (i1, l1), (i2, l2) = lows[-2], lows[-1]
+        if 5 <= (i2 - i1) <= 22 and l1 > 0 and abs(l2 - l1) / l1 <= 0.02:
+            neck = max(b.high for b in window[i1 + 1 : i2])
+            depth_pct = ((neck - min(l1, l2)) / min(l1, l2)) * 100.0
+            if depth_pct >= 2.5 and prev.close <= neck and last.close > neck:
+                return _build_swing_candidate(
+                    ticker=ticker,
+                    instrument_id=instrument_id,
+                    signal_type="swing_double_bottom_breakout_long",
+                    direction="long",
+                    last_bar=last,
+                    daily_atr=atr14,
+                    stop_atr_mult=1.3,
+                    tp1_atr_mult=1.2,
+                    tp2_atr_mult=2.5,
+                    holding_window_ru="3–7 дн.",
+                    reasons=(
+                        f"Двойное дно ({l1:g} / {l2:g}), глубина {depth_pct:.1f}%",
+                        f"пробой шеи {neck:g} на объёме {vol_ratio:.1f}x",
+                    ),
+                    has_volume_confirm=True,
+                )
+
+    # Double Top (M)
+    highs = _local_pivots(window, kind="high")
+    if len(highs) >= 2:
+        (i1, h1), (i2, h2) = highs[-2], highs[-1]
+        if 5 <= (i2 - i1) <= 22 and h1 > 0 and abs(h2 - h1) / h1 <= 0.02:
+            neck = min(b.low for b in window[i1 + 1 : i2])
+            depth_pct = ((max(h1, h2) - neck) / max(h1, h2)) * 100.0
+            if depth_pct >= 2.5 and prev.close >= neck and last.close < neck:
+                return _build_swing_candidate(
+                    ticker=ticker,
+                    instrument_id=instrument_id,
+                    signal_type="swing_double_top_breakdown_short",
+                    direction="short",
+                    last_bar=last,
+                    daily_atr=atr14,
+                    stop_atr_mult=1.3,
+                    tp1_atr_mult=1.2,
+                    tp2_atr_mult=2.5,
+                    holding_window_ru="3–7 дн.",
+                    reasons=(
+                        f"Двойная вершина ({h1:g} / {h2:g}), глубина {depth_pct:.1f}%",
+                        f"пробой шеи {neck:g} на объёме {vol_ratio:.1f}x",
+                    ),
+                    has_volume_confirm=True,
+                )
+    return None
+
+
+def detect_swing_triangle_breakout(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Ascending or Descending Triangle breakout across trailing 15–28 daily bars."""
+    if len(bars) < 28:
+        return None
+    window = bars[-26:-1]
+    last = bars[-1]
+    avg_vol = _avg_prior_volume(bars, window=20)
+    vol_ratio = (last.volume / avg_vol) if avg_vol > 0 else 0.0
+    if vol_ratio < 1.35:
+        return None
+    atr14 = compute_daily_atr(bars, period=14)
+    highs = _local_pivots(window, kind="high")
+    lows = _local_pivots(window, kind="low")
+
+    # Ascending triangle: flat resistance (>=2 touches within 1.2%) + rising swing lows
+    if len(highs) >= 2 and len(lows) >= 2:
+        top = max(v for _, v in highs)
+        flat_highs = [v for _, v in highs if top > 0 and abs(top - v) / top <= 0.012]
+        if len(flat_highs) >= 2 and lows[-1][1] > lows[-2][1] * 1.008 and last.close > top and last.close > last.open:
+            return _build_swing_candidate(
+                ticker=ticker,
+                instrument_id=instrument_id,
+                signal_type="swing_triangle_breakout_long",
+                direction="long",
+                last_bar=last,
+                daily_atr=atr14,
+                stop_atr_mult=1.25,
+                tp1_atr_mult=1.2,
+                tp2_atr_mult=2.5,
+                holding_window_ru="3–7 дн.",
+                reasons=(
+                    f"Восходящий треугольник: полка {top:g}, растущие минимумы",
+                    f"пробой вверх на объёме {vol_ratio:.1f}x",
+                ),
+                has_volume_confirm=True,
+            )
+
+        bot = min(v for _, v in lows)
+        flat_lows = [v for _, v in lows if bot > 0 and abs(v - bot) / bot <= 0.012]
+        if len(flat_lows) >= 2 and highs[-1][1] < highs[-2][1] * 0.992 and last.close < bot and last.close < last.open:
+            return _build_swing_candidate(
+                ticker=ticker,
+                instrument_id=instrument_id,
+                signal_type="swing_triangle_breakdown_short",
+                direction="short",
+                last_bar=last,
+                daily_atr=atr14,
+                stop_atr_mult=1.25,
+                tp1_atr_mult=1.2,
+                tp2_atr_mult=2.5,
+                holding_window_ru="3–7 дн.",
+                reasons=(
+                    f"Нисходящий треугольник: поддержка {bot:g}, падающие максимумы",
+                    f"пробой вниз на объёме {vol_ratio:.1f}x",
+                ),
+                has_volume_confirm=True,
+            )
+    return None
+
+
+def detect_swing_daily_fvg_mss(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect ICT Daily Fair Value Gap (FVG) + Break of Structure (BOS) retest."""
+    if len(bars) < 25:
+        return None
+    last = bars[-1]
+    atr14 = compute_daily_atr(bars, period=14)
+    if atr14 <= 0:
         return None
 
-    uptrend = ema20[-1] > ema50[-1] and ema20[-1] > ema20[-6]
-    downtrend = ema20[-1] < ema50[-1] and ema20[-1] < ema20[-6]
-    near_ema20 = any(abs(b.low - ema20[len(bars) - 4 + i]) <= 0.6 * atr14 for i, b in enumerate(bars[-4:-1]))
-    near_ema20_short = any(
-        abs(b.high - ema20[len(bars) - 4 + i]) <= 0.6 * atr14 for i, b in enumerate(bars[-4:-1])
-    )
+    for shift in range(2, 9):
+        mid_idx = len(bars) - 1 - shift
+        if mid_idx < 11:
+            break
+        b1 = bars[mid_idx - 1]
+        b2 = bars[mid_idx]
+        b3 = bars[mid_idx + 1]
+        prior_hi = max(b.high for b in bars[mid_idx - 10 : mid_idx])
+        prior_lo = min(b.low for b in bars[mid_idx - 10 : mid_idx])
 
-    if uptrend and near_ema20 and last.close > ema20[-1] and last.close > prev.high and last.close > last.open:
+        # Bullish FVG + BOS
+        if b3.low > b1.high and b2.close > prior_hi and (b3.low - b1.high) >= 0.25 * atr14:
+            gap_lo, gap_hi = b1.high, b3.low
+            if last.low <= gap_hi and last.close > gap_lo and last.close > last.open:
+                return _build_swing_candidate(
+                    ticker=ticker,
+                    instrument_id=instrument_id,
+                    signal_type="swing_daily_fvg_mss_long",
+                    direction="long",
+                    last_bar=last,
+                    daily_atr=atr14,
+                    stop_atr_mult=1.25,
+                    tp1_atr_mult=1.2,
+                    tp2_atr_mult=2.6,
+                    holding_window_ru="2–6 дн.",
+                    reasons=(
+                        f"Бычий Daily FVG {gap_lo:g}–{gap_hi:g} после BOS {prior_hi:g}",
+                        "ретест зоны имбаланса с выкупом",
+                    ),
+                )
+
+        # Bearish FVG + BOS
+        if b3.high < b1.low and b2.close < prior_lo and (b1.low - b3.high) >= 0.25 * atr14:
+            gap_lo, gap_hi = b3.high, b1.low
+            if last.high >= gap_lo and last.close < gap_hi and last.close < last.open:
+                return _build_swing_candidate(
+                    ticker=ticker,
+                    instrument_id=instrument_id,
+                    signal_type="swing_daily_fvg_mss_short",
+                    direction="short",
+                    last_bar=last,
+                    daily_atr=atr14,
+                    stop_atr_mult=1.25,
+                    tp1_atr_mult=1.2,
+                    tp2_atr_mult=2.6,
+                    holding_window_ru="2–6 дн.",
+                    reasons=(
+                        f"Медвежий Daily FVG {gap_lo:g}–{gap_hi:g} после BOS {prior_lo:g}",
+                        "ретест зоны имбаланса с продажами",
+                    ),
+                )
+    return None
+
+
+def detect_swing_failed_break_box(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect 2-bar Turtle Soup / Failed Breakdown or Failed Breakout (trapped breakout traders)."""
+    if len(bars) < 24:
+        return None
+    box = bars[-22:-2]
+    prev = bars[-2]
+    last = bars[-1]
+    box_high = max(b.high for b in box)
+    box_low = min(b.low for b in box)
+    avg_vol = _avg_prior_volume(bars, window=20)
+    vol_ratio = (last.volume / avg_vol) if avg_vol > 0 else 0.0
+    if vol_ratio < 1.25:
+        return None
+    atr14 = compute_daily_atr(bars, period=14)
+
+    if prev.close < box_low and last.close > box_low and last.close > prev.high:
         return _build_swing_candidate(
             ticker=ticker,
             instrument_id=instrument_id,
-            signal_type="swing_pullback_trend_continuation_long",
+            signal_type="swing_failed_breakdown_long",
+            direction="long",
+            last_bar=last,
+            daily_atr=atr14,
+            stop_atr_mult=1.25,
+            tp1_atr_mult=1.15,
+            tp2_atr_mult=2.4,
+            holding_window_ru="2–5 дн.",
+            reasons=(
+                f"Ложный пробой 20д дна {box_low:g} (запертые шорты)",
+                f"возврат выше макс. пред. дня {prev.high:g} на объёме {vol_ratio:.1f}x",
+            ),
+            has_volume_confirm=True,
+        )
+    if prev.close > box_high and last.close < box_high and last.close < prev.low:
+        return _build_swing_candidate(
+            ticker=ticker,
+            instrument_id=instrument_id,
+            signal_type="swing_failed_breakout_short",
+            direction="short",
+            last_bar=last,
+            daily_atr=atr14,
+            stop_atr_mult=1.25,
+            tp1_atr_mult=1.15,
+            tp2_atr_mult=2.4,
+            holding_window_ru="2–5 дн.",
+            reasons=(
+                f"Ложный пробой 20д верха {box_high:g} (запертые лонги)",
+                f"возврат ниже мин. пред. дня {prev.low:g} на объёме {vol_ratio:.1f}x",
+            ),
+            has_volume_confirm=True,
+        )
+    return None
+
+
+def detect_swing_nr7_mother_expansion(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Toby Crabel NR7 Inside-Bar expanding outside its Mother Bar."""
+    if len(bars) < 22:
+        return None
+    mother = bars[-3]
+    inside = bars[-2]
+    last = bars[-1]
+    if not (inside.high <= mother.high and inside.low >= mother.low):
+        return None
+    inside_rng = inside.high - inside.low
+    nr_ranges = [b.high - b.low for b in bars[-9:-2]]
+    if inside_rng <= 0 or any(inside_rng > r for r in nr_ranges):
+        return None
+    avg_vol = _avg_prior_volume(bars, window=20)
+    vol_ratio = (last.volume / avg_vol) if avg_vol > 0 else 0.0
+    if vol_ratio < 1.3:
+        return None
+    atr14 = compute_daily_atr(bars, period=14)
+
+    if last.close > mother.high:
+        return _build_swing_candidate(
+            ticker=ticker,
+            instrument_id=instrument_id,
+            signal_type="swing_nr7_mother_expansion_long",
+            direction="long",
+            last_bar=last,
+            daily_atr=atr14,
+            stop_atr_mult=1.2,
+            tp1_atr_mult=1.2,
+            tp2_atr_mult=2.5,
+            holding_window_ru="2–5 дн.",
+            reasons=(
+                f"NR7 + внутренний бар внутри диапазона {mother.low:g}–{mother.high:g}",
+                f"выход вверх на объёме {vol_ratio:.1f}x",
+            ),
+            has_volume_confirm=True,
+        )
+    if last.close < mother.low:
+        return _build_swing_candidate(
+            ticker=ticker,
+            instrument_id=instrument_id,
+            signal_type="swing_nr7_mother_expansion_short",
+            direction="short",
+            last_bar=last,
+            daily_atr=atr14,
+            stop_atr_mult=1.2,
+            tp1_atr_mult=1.2,
+            tp2_atr_mult=2.5,
+            holding_window_ru="2–5 дн.",
+            reasons=(
+                f"NR7 + внутренний бар внутри диапазона {mother.low:g}–{mother.high:g}",
+                f"выход вниз на объёме {vol_ratio:.1f}x",
+            ),
+            has_volume_confirm=True,
+        )
+    return None
+
+
+def detect_swing_rs_benchmark_breakout(
+    ticker: str,
+    instrument_id: str,
+    target_bars: Sequence[DailyBar],
+    bench_bars: Sequence[DailyBar],
+    *,
+    bench_label: str = "IMOEX",
+) -> SwingCandidate | None:
+    """Detect Relative-Strength Leader breakout or Laggard breakdown vs IMOEX benchmark."""
+    t_map = {b.ts.date(): b for b in target_bars}
+    b_map = {b.ts.date(): b for b in bench_bars}
+    days = sorted(set(t_map) & set(b_map))
+    if len(days) < 22:
+        return None
+    aligned_t = [t_map[d] for d in days]
+    aligned_b = [b_map[d] for d in days]
+    rs = [t.close / b.close for t, b in zip(aligned_t, aligned_b, strict=True) if b.close > 0]
+    if len(rs) < 22:
+        return None
+    last = aligned_t[-1]
+    prior_15 = aligned_t[-16:-1]
+    avg_vol = _avg_prior_volume(aligned_t, window=20)
+    vol_ratio = (last.volume / avg_vol) if avg_vol > 0 else 0.0
+    if vol_ratio < 1.4:
+        return None
+    atr14 = compute_daily_atr(aligned_t, period=14)
+    prior_rs = rs[-21:-1]
+
+    if rs[-1] > max(prior_rs) and last.close > max(b.high for b in prior_15):
+        return _build_swing_candidate(
+            ticker=ticker,
+            instrument_id=instrument_id,
+            signal_type="swing_rs_leader_breakout_long",
             direction="long",
             last_bar=last,
             daily_atr=atr14,
             stop_atr_mult=1.3,
             tp1_atr_mult=1.2,
-            tp2_atr_mult=2.5,
+            tp2_atr_mult=2.6,
             holding_window_ru="3–7 дн.",
             reasons=(
-                "Тренд EMA20 > EMA50",
-                "Ретест EMA20 и закрытие выше пред. хай",
-                f"Объём {last.volume / avg_vol:.1f}x к норме",
+                f"Новый 20д максимум относительной силы к {bench_label}",
+                f"пробой 15д максимума цены на объёме {vol_ratio:.1f}x",
             ),
             has_volume_confirm=True,
+            global_parity_aligned=True,
         )
-    if (
-        downtrend
-        and near_ema20_short
-        and last.close < ema20[-1]
-        and last.close < prev.low
-        and last.close < last.open
-    ):
+    if rs[-1] < min(prior_rs) and last.close < min(b.low for b in prior_15):
         return _build_swing_candidate(
             ticker=ticker,
             instrument_id=instrument_id,
-            signal_type="swing_pullback_trend_continuation_short",
+            signal_type="swing_rs_laggard_breakdown_short",
             direction="short",
             last_bar=last,
             daily_atr=atr14,
             stop_atr_mult=1.3,
             tp1_atr_mult=1.2,
-            tp2_atr_mult=2.5,
+            tp2_atr_mult=2.6,
             holding_window_ru="3–7 дн.",
             reasons=(
-                "Тренд EMA20 < EMA50",
-                "Ретест EMA20 и закрытие ниже пред. лоу",
-                f"Объём {last.volume / avg_vol:.1f}x к норме",
+                f"Новый 20д минимум относительной силы к {bench_label}",
+                f"пробой 15д минимума цены на объёме {vol_ratio:.1f}x",
             ),
             has_volume_confirm=True,
+            global_parity_aligned=True,
         )
     return None
 
@@ -437,16 +832,15 @@ def detect_swing_positioning_crowding_reversal(
     retail_long_pct: float | None,
     juridical_net_sign: int = 0,
 ) -> SwingCandidate | None:
-    """Detect daily EMA10 break against extreme FORTS/CoT retail crowding."""
+    """Detect 5-day price-structure break against extreme FORTS/CoT retail crowding (no EMA)."""
     if retail_long_pct is None or len(bars) < 20:
         return None
-    closes = [b.close for b in bars]
-    ema10 = compute_ema(closes, 10)
     atr14 = compute_daily_atr(bars, period=14)
     last = bars[-1]
-    prev = bars[-2]
+    prior5_high = max(b.high for b in bars[-6:-1])
+    prior5_low = min(b.low for b in bars[-6:-1])
 
-    if retail_long_pct >= 72.0 and juridical_net_sign <= 0 and prev.close >= ema10[-2] and last.close < ema10[-1]:
+    if retail_long_pct >= 72.0 and juridical_net_sign <= 0 and last.close < prior5_low:
         return _build_swing_candidate(
             ticker=ticker,
             instrument_id=instrument_id,
@@ -460,12 +854,11 @@ def detect_swing_positioning_crowding_reversal(
             holding_window_ru="3–7 дн.",
             reasons=(
                 f"Перекос физиков в лонг ({retail_long_pct:.0f}%)",
-                "Юрлица не поддерживают лонг",
-                "Закрытие ниже EMA10",
+                f"слом 5д минимума {prior5_low:g}",
             ),
             positioning_aligned=True,
         )
-    if retail_long_pct <= 28.0 and juridical_net_sign >= 0 and prev.close <= ema10[-2] and last.close > ema10[-1]:
+    if retail_long_pct <= 28.0 and juridical_net_sign >= 0 and last.close > prior5_high:
         return _build_swing_candidate(
             ticker=ticker,
             instrument_id=instrument_id,
@@ -479,8 +872,7 @@ def detect_swing_positioning_crowding_reversal(
             holding_window_ru="3–7 дн.",
             reasons=(
                 f"Перекос физиков в шорт ({100.0 - retail_long_pct:.0f}%)",
-                "Юрлица не поддерживают шорт",
-                "Закрытие выше EMA10",
+                f"слом 5д максимума {prior5_high:g}",
             ),
             positioning_aligned=True,
         )
@@ -529,7 +921,7 @@ def detect_swing_relative_value_parity(
             holding_window_ru="3–7 дн.",
             reasons=(
                 f"Пара {pair_label}: Z={z_curr:.2f} (разворот с {z_prev:.2f})",
-                "Переоценка относительно бенчмарка",
+                "переоценка относительно бенчмарка",
             ),
             global_parity_aligned=True,
         )
@@ -547,7 +939,7 @@ def detect_swing_relative_value_parity(
             holding_window_ru="3–7 дн.",
             reasons=(
                 f"Пара {pair_label}: Z={z_curr:.2f} (разворот с {z_prev:.2f})",
-                "Недооценка относительно бенчмарка",
+                "недооценка относительно бенчмарка",
             ),
             global_parity_aligned=True,
         )
@@ -579,7 +971,6 @@ def _simulate_swing_trade(
 
         if hit_stop:
             if tp1_hit:
-                # Half locked at TP1, half stopped at breakeven
                 tp1_pct = (abs(cand.tp1_price - entry) / entry) * 100.0
                 gross = 0.5 * tp1_pct
             else:
@@ -611,13 +1002,14 @@ def backtest_swing_bars(
     bars_by_ticker: Mapping[str, Sequence[DailyBar]],
     *,
     pair_benchmarks: Sequence[tuple[str, str, str]] = (),
+    benchmark_bars: Sequence[DailyBar] = (),
     positioning_by_ticker: Mapping[str, tuple[float, int]] | None = None,
     fee_bps: float = 12.0,
     daily_carry_bps: float = 5.5,
     holding_days: int = 5,
     cooldown_bars: int = 4,
 ) -> dict[str, SwingBacktestSummary]:
-    """Run causal zero-look-ahead swing backtest across all daily bar series."""
+    """Run causal zero-look-ahead backtest across all modern non-EMA swing patterns."""
     trades: dict[str, list[tuple[float, bool, float]]] = {}
     last_bar_idx: dict[tuple[str, str], int] = {}
 
@@ -639,21 +1031,32 @@ def backtest_swing_bars(
         trades.setdefault(cand.signal_type, []).append(outcome)
         last_bar_idx[key] = idx
 
+    single_detectors = (
+        detect_swing_volatility_squeeze_breakout,
+        detect_swing_vcp_breakout,
+        detect_swing_wyckoff_spring_upthrust,
+        detect_swing_double_top_bottom,
+        detect_swing_triangle_breakout,
+        detect_swing_daily_fvg_mss,
+        detect_swing_failed_break_box,
+        detect_swing_nr7_mother_expansion,
+    )
+    bench_by_date = {b.ts.date(): b for b in benchmark_bars}
+    sorted_bench_days = sorted(bench_by_date)
+
     for ticker, bars in bars_by_ticker.items():
-        if len(bars) < 25:
+        if len(bars) < 30:
             continue
-        inst_id = ticker
         pos_info = positioning_by_ticker.get(ticker) if positioning_by_ticker else None
-        for idx in range(25, len(bars) - 1):
+        for idx in range(30, len(bars) - 1):
             window = bars[: idx + 1]
-            _record(detect_swing_volatility_squeeze_breakout(ticker, inst_id, window), ticker, idx, bars)
-            _record(detect_swing_daily_sfp_reversal(ticker, inst_id, window), ticker, idx, bars)
-            _record(detect_swing_pullback_trend_continuation(ticker, inst_id, window), ticker, idx, bars)
+            for det in single_detectors:
+                _record(det(ticker, ticker, window), ticker, idx, bars)
             if pos_info is not None:
                 _record(
                     detect_swing_positioning_crowding_reversal(
                         ticker,
-                        inst_id,
+                        ticker,
                         window,
                         retail_long_pct=pos_info[0],
                         juridical_net_sign=pos_info[1],
@@ -662,16 +1065,27 @@ def backtest_swing_bars(
                     idx,
                     bars,
                 )
+            if sorted_bench_days:
+                cutoff = bars[idx].ts.date()
+                b_win = [bench_by_date[d] for d in sorted_bench_days if d <= cutoff]
+                if len(b_win) >= 22:
+                    _record(
+                        detect_swing_rs_benchmark_breakout(ticker, ticker, window, b_win),
+                        ticker,
+                        idx,
+                        bars,
+                    )
 
     for target_t, bench_t, label in pair_benchmarks:
         t_bars = bars_by_ticker.get(target_t)
         b_bars = bars_by_ticker.get(bench_t)
         if not t_bars or not b_bars or len(t_bars) < 25 or len(b_bars) < 25:
             continue
-        bench_by_date = {b.ts.date(): b for b in b_bars}
+        p_bench_by_date = {b.ts.date(): b for b in b_bars}
+        p_days = sorted(p_bench_by_date)
         for idx in range(25, len(t_bars) - 1):
             cutoff = t_bars[idx].ts.date()
-            b_window = [b for d, b in sorted(bench_by_date.items()) if d <= cutoff]
+            b_window = [p_bench_by_date[d] for d in p_days if d <= cutoff]
             if len(b_window) < 25:
                 continue
             cand = detect_swing_relative_value_parity(
