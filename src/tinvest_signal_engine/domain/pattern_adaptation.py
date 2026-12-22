@@ -7,7 +7,13 @@ from dataclasses import dataclass
 DAMPEN_MIN_SAMPLES = 10
 DAMPEN_MAX_WIN_RATE_PCT = 35.0
 DAMPEN_NOTIONAL_MULTIPLIER = 1.75
-MIN_REGIME_SAMPLES = 5
+MIN_REGIME_SAMPLES = 10
+MIN_DISPLAY_SAMPLES = 10
+
+
+def is_directional_pattern_type(signal_type: str) -> bool:
+    """Return True only for explicit directional setups ending in _long or _short."""
+    return (signal_type or "").strip().lower().endswith(("_long", "_short"))
 
 _REGIME_LABELS_RU: dict[str, str] = {
     "TREND": "тренд",
@@ -108,7 +114,9 @@ def select_regime_pattern_stats(
     signal_type: str,
     current_regime: str,
 ) -> RegimePatternStats | None:
-    """Pick (signal_type, current_regime) stats when n>=5, else fall back to ALL."""
+    """Pick (signal_type, current_regime) stats when n>=10, else fall back to ALL (n>=10)."""
+    if not is_directional_pattern_type(signal_type):
+        return None
     if not isinstance(stats_payload, dict):
         return None
     bucket = stats_payload.get(signal_type)
@@ -122,7 +130,7 @@ def select_regime_pattern_stats(
     all_raw = bucket.get("ALL")
     if isinstance(all_raw, dict):
         all_stats = RegimePatternStats.from_dict(all_raw)
-        if all_stats.n >= 3:
+        if all_stats.n >= MIN_DISPLAY_SAMPLES:
             return all_stats
     return None
 
@@ -132,11 +140,11 @@ def format_regime_confidence_badge_ru(stats: RegimePatternStats) -> str:
     med = round(stats.median_minutes)
     med_part = f", медиана {med} мин" if med > 0 else ""
     if stats.regime == "ALL":
-        head = f"📊 История 14д: {stats.win_rate_pct:.0f}% в плюс (n={stats.n}{med_part})"
+        head = f"📊 Статистика: {stats.win_rate_pct:.0f}% в плюс (n={stats.n}{med_part})"
     else:
         reg_ru = _REGIME_LABELS_RU.get(stats.regime, stats.regime)
         head = (
-            f"📊 История 14д ({reg_ru}): {stats.win_rate_pct:.0f}% в плюс "
+            f"📊 Статистика ({reg_ru}): {stats.win_rate_pct:.0f}% в плюс "
             f"(n={stats.n}{med_part})"
         )
     if stats.dampened:

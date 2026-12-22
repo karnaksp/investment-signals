@@ -175,15 +175,15 @@ def test_telegram_alert_has_compact_owner_facing_format() -> None:
 
     assert message == (
         '<a href="https://example.test/chart"><b>ROSN</b></a>\n'
-        "Тип: Всплеск объёма\n"
         'Терминал: <a href="https://www.tbank.ru/terminal/">'
         'tbank.ru/terminal</a> · <a href="https://example.test/instrument">'
-        "карточка инструмента</a>\n\n"
+        "карточка инструмента</a>\n"
         "Объём за 180 с: 157,3 тыс лотов, оборот ≈ 52,92 млн ₽ "
         "(x13,64 к базе).\n"
         "Сильное отклонение и/или редкий паттерн — приоритет просмотра."
     )
     for removed in (
+        "Тип:",
         "(TQBR)",
         "volume_spike",
         "Оценка:",
@@ -194,6 +194,54 @@ def test_telegram_alert_has_compact_owner_facing_format() -> None:
         "Всплеск объёма — ROSN",
     ):
         assert removed not in message
+
+
+def test_aggressive_trade_burst_compact_format_hides_noise_stats() -> None:
+    weak_sig = _signal(
+        ticker="CRH7",
+        class_code="SPBFUT",
+        signal_type="aggressive_trade_burst",
+        payload={
+            "print_count": 50,
+            "window_ms": 500,
+            "direction": "down",
+            "notional_estimate": 190_800_000.0,
+            "pattern_confidence_ru": "📊 Статистика: 100% в плюс (n=4, медиана 5 мин)",
+        },
+    )
+    html_out = build_telegram_html(
+        weak_sig,
+        {
+            "quality_tier": "low",
+            "quality_hint_ru": "Слабый сигнал: возможен рыночный шум, не действовать только по нему.",
+        },
+        ticker_terminal_url="https://example.test/chart",
+        instrument_page_url="https://example.test/instrument",
+    )
+    lines = html_out.splitlines()
+    assert lines[0] == '<a href="https://example.test/chart"><b>CRH7</b></a>'
+    assert lines[1].startswith("Терминал:")
+    assert lines[2].startswith("Пачка агрессивных")
+    assert lines[3] == "Слабый сигнал: возможен рыночный шум, не действовать только по нему."
+    for banned in ("Тип:", "История 14д", "Статистика:", "Старший горизонт:"):
+        assert banned not in html_out
+
+    dir_sig = _signal(
+        ticker="SBER",
+        class_code="TQBR",
+        signal_type="bull_trap_short",
+        payload={
+            "pattern_confidence_ru": "📊 Статистика: 62% в плюс (n=13, медиана 15 мин)",
+        },
+    )
+    dir_html = build_telegram_html(
+        dir_sig,
+        {"quality_tier": "high", "quality_hint_ru": "Сильное отклонение."},
+        ticker_terminal_url="https://example.test/chart",
+        instrument_page_url="https://example.test/instrument",
+    )
+    assert "📊 Статистика: 62% в плюс (n=13, медиана 15 мин)" in dir_html
+    assert "Тип:" not in dir_html
 
 
 def test_plain_telegram_fallback_is_compact_too() -> None:
@@ -212,7 +260,8 @@ def test_plain_telegram_fallback_is_compact_too() -> None:
         instrument_page_url="https://example.test/instrument",
     )
 
-    assert message.startswith("ROSN\nТип: Всплеск объёма\nТерминал:")
+    assert message.startswith("ROSN\nТерминал:")
+    assert "Тип:" not in message
     assert "(TQBR)" not in message
     assert "volume_spike" not in message
     assert "Оценка:" not in message
@@ -258,7 +307,10 @@ def test_telegram_sink_replaces_stale_preformatted_message() -> None:
 
     delivered = str(client.payload["text"])
     assert "СТАРЫЙ МНОГОСЛОВНЫЙ ШАБЛОН" not in delivered
-    assert "Тип: Всплеск объёма" in delivered
+    assert "Тип:" not in delivered
+    assert "Терминал:" in delivered
+    assert "Объём за 60 с:" in delivered
+    assert "Старший горизонт:" not in delivered
     assert "Оценка:" not in delivered
 
 

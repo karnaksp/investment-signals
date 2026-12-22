@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import html
 import logging
 import re
 import time
@@ -1229,43 +1228,6 @@ class WebhookAlertSink:
 _NON_TRADABLE_TICKERS = frozenset({"SESSIONS", "SESSION", "MARKET", "ALL", "DAILY", "REPORT"})
 
 
-def _resolve_intraday_swing_badge_line(signal: TriggerSignal) -> str:
-    """Lookup active SWING direction for an INTRADAY directional signal (fail-open, O(1) Redis read)."""
-    from tinvest_signal_engine.domain.signal_horizon import (
-        SignalHorizon,
-        classify_signal_horizon,
-        format_intraday_swing_alignment_badge,
-    )
-
-    if classify_signal_horizon(signal.signal_type) != SignalHorizon.INTRADAY:
-        return ""
-    if (signal.class_code or "").strip().upper() == "SESSION":
-        return ""
-    from tinvest_signal_engine.domain.signal_clustering import (
-        normalize_cluster_direction,
-    )
-
-    p = signal.payload or {}
-    dir_norm = normalize_cluster_direction(str(p.get("direction") or signal.signal_type))
-    if dir_norm not in {"long", "short"}:
-        return ""
-    try:
-        from tinvest_signal_engine.adapters.redis_swing_store import RedisSwingStore
-        from tinvest_signal_engine.services.market_pulse import build_redis_client
-
-        rc = build_redis_client()
-        if rc is None:
-            return ""
-        badge = format_intraday_swing_alignment_badge(
-            dir_norm,
-            RedisSwingStore(rc).get_active_swing(signal.ticker),
-        )
-    except Exception:
-        return ""
-    else:
-        return f"\n• <b>Старший горизонт:</b> {html.escape(badge)}" if badge else ""
-
-
 def _has_directional_debrief_setup(signal: TriggerSignal) -> bool:
     """Return True only when a signal has an explicit long/short direction and positive entry price."""
     from tinvest_signal_engine.domain.signal_clustering import (
@@ -1414,9 +1376,6 @@ class TelegramAlertSink:
             if isinstance(tg, str) and tg.strip()
             else self._format_plain_fallback(signal)
         )
-        swing_line = _resolve_intraday_swing_badge_line(signal) if self._attach_action_keyboard else ""
-        if swing_line and "Старший горизонт:" not in text:
-            text = text + swing_line
         if len(text) > 4096:
             from tinvest_signal_engine.adapters.telegram_command_replies import (
                 _safe_truncate_html,

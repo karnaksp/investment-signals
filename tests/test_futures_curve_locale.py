@@ -115,6 +115,7 @@ def test_curve_missing_and_nonfinite_metadata_is_rendered_without_crash(signal_t
 def test_curve_telegram_escapes_leg_ticker_and_displays_signal_type() -> None:
     signal = _signal("calendar_spread_dislocation", legs=[{"ticker": "<SiZ6>", "expiration_at": "2026-12-17"}])
     rendered = build_telegram_html(signal, {}, ticker_terminal_url="https://example.com/terminal", instrument_page_url="https://example.com/instrument")
-    assert "Тип: Аномалия календарного спреда" in rendered
+    assert "Тип:" not in rendered
+    assert "Терминал:" in rendered
     assert "&lt;SiZ6&gt; (17.12.2026)" in rendered
     assert "<SiZ6>" not in rendered

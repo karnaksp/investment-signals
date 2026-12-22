@@ -331,7 +331,9 @@ class ConfiguredDeliverySender:
                 RedisTraderProfileStore,
             )
             from tinvest_signal_engine.domain.pattern_adaptation import (
+                MIN_DISPLAY_SAMPLES,
                 format_regime_confidence_badge_ru,
+                is_directional_pattern_type,
                 normalize_market_regime_bucket,
                 select_regime_pattern_stats,
             )
@@ -398,44 +400,45 @@ class ConfiguredDeliverySender:
                 except Exception:
                     cur_regime_bucket = "RANGE"
 
-                raw_reg_stats = rc.get("patterns:stats:regime:v1")
-                chosen_reg_stats = None
-                if raw_reg_stats:
-                    r_text = (
-                        raw_reg_stats.decode("utf-8")
-                        if isinstance(raw_reg_stats, (bytes, bytearray))
-                        else str(raw_reg_stats)
-                    )
-                    chosen_reg_stats = select_regime_pattern_stats(
-                        _json.loads(r_text),
-                        signal_type=signal.signal_type,
-                        current_regime=cur_regime_bucket,
-                    )
-                if chosen_reg_stats is not None:
-                    signal.payload["pattern_confidence_ru"] = format_regime_confidence_badge_ru(
-                        chosen_reg_stats
-                    )
-                    if chosen_reg_stats.dampened:
-                        signal.payload["pattern_dampened"] = True
-                        signal.payload["pattern_notional_multiplier"] = (
-                            chosen_reg_stats.notional_multiplier
+                if is_directional_pattern_type(signal.signal_type):
+                    raw_reg_stats = rc.get("patterns:stats:regime:v1")
+                    chosen_reg_stats = None
+                    if raw_reg_stats:
+                        r_text = (
+                            raw_reg_stats.decode("utf-8")
+                            if isinstance(raw_reg_stats, (bytes, bytearray))
+                            else str(raw_reg_stats)
                         )
-                else:
-                    raw_stats = rc.get("patterns:stats:14d")
-                    if raw_stats:
-                        text = (
-                            raw_stats.decode("utf-8")
-                            if isinstance(raw_stats, (bytes, bytearray))
-                            else str(raw_stats)
+                        chosen_reg_stats = select_regime_pattern_stats(
+                            _json.loads(r_text),
+                            signal_type=signal.signal_type,
+                            current_regime=cur_regime_bucket,
                         )
-                        st_info = (_json.loads(text) or {}).get(signal.signal_type)
-                        if isinstance(st_info, dict) and int(st_info.get("n") or 0) >= 3:
-                            med = round(float(st_info.get("median_minutes") or 0))
-                            med_part = f", медиана {med} мин" if med > 0 else ""
-                            signal.payload["pattern_confidence_ru"] = (
-                                f"История 14д: {float(st_info['win_rate_pct']):.0f}% в плюс "
-                                f"(n={int(st_info['n'])}{med_part})"
+                    if chosen_reg_stats is not None:
+                        signal.payload["pattern_confidence_ru"] = format_regime_confidence_badge_ru(
+                            chosen_reg_stats
+                        )
+                        if chosen_reg_stats.dampened:
+                            signal.payload["pattern_dampened"] = True
+                            signal.payload["pattern_notional_multiplier"] = (
+                                chosen_reg_stats.notional_multiplier
                             )
+                    else:
+                        raw_stats = rc.get("patterns:stats:14d")
+                        if raw_stats:
+                            text = (
+                                raw_stats.decode("utf-8")
+                                if isinstance(raw_stats, (bytes, bytearray))
+                                else str(raw_stats)
+                            )
+                            st_info = (_json.loads(text) or {}).get(signal.signal_type)
+                            if isinstance(st_info, dict) and int(st_info.get("n") or 0) >= MIN_DISPLAY_SAMPLES:
+                                med = round(float(st_info.get("median_minutes") or 0))
+                                med_part = f", медиана {med} мин" if med > 0 else ""
+                                signal.payload["pattern_confidence_ru"] = (
+                                    f"📊 Статистика: {float(st_info['win_rate_pct']):.0f}% в плюс "
+                                    f"(n={int(st_info['n'])}{med_part})"
+                                )
 
             calibrated = calibrate_short_term_levels(
                 signal.payload,

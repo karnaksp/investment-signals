@@ -143,14 +143,21 @@ def test_regime_pattern_stats_and_auto_dampening() -> None:
     assert bad.dampened is True
     assert bad.notional_multiplier == 1.75
     badge = format_regime_confidence_badge_ru(bad)
-    assert "боковик" in badge
+    assert "📊 Статистика (боковик):" in badge
+    assert "История 14д" not in badge
     assert "1.75x" in badge
 
     payload = {
         "trap_short": {
             "ALL": evaluate_pattern_dampening(signal_type="trap_short", regime="ALL", n=20, win_rate_pct=50.0, net_avg_bps=2.0, median_minutes=10.0).to_dict(),
             "RANGE": bad.to_dict(),
-        }
+        },
+        "aggressive_trade_burst": {
+            "ALL": evaluate_pattern_dampening(signal_type="aggressive_trade_burst", regime="ALL", n=25, win_rate_pct=100.0, net_avg_bps=8.0, median_minutes=5.0).to_dict(),
+        },
+        "thin_pattern_short": {
+            "ALL": evaluate_pattern_dampening(signal_type="thin_pattern_short", regime="ALL", n=4, win_rate_pct=100.0, net_avg_bps=12.0, median_minutes=5.0).to_dict(),
+        },
     }
     picked = select_regime_pattern_stats(payload, signal_type="trap_short", current_regime="RANGE")
     assert picked is not None
@@ -158,6 +165,8 @@ def test_regime_pattern_stats_and_auto_dampening() -> None:
     fallback = select_regime_pattern_stats(payload, signal_type="trap_short", current_regime="TREND")
     assert fallback is not None
     assert fallback.regime == "ALL"
+    assert select_regime_pattern_stats(payload, signal_type="aggressive_trade_burst", current_regime="RANGE") is None
+    assert select_regime_pattern_stats(payload, signal_type="thin_pattern_short", current_regime="RANGE") is None
 
 
 def test_shadow_calibration_and_120m_verdict_and_hash_overrides() -> None:

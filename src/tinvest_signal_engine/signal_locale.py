@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
+from .domain.pattern_adaptation import is_directional_pattern_type
 from .signal_interpretation import build_signal_interpretation
 from .terminal_links import t_invest_web_terminal_url
 
@@ -347,13 +348,10 @@ def build_telegram_html(
     # Вложенность <b><a>…</a></b> у Bot API часто даёт 400; допустимо <a><b>…</b></a>.
     lines = [
         f'<a href="{term_href}"><b>{t_esc}</b></a>',
-        f"Тип: {type_ru}",
         f'Терминал: <a href="{wterm}">tbank.ru/terminal</a> · '
         f'<a href="{inv_href}">карточка инструмента</a>',
-        "",
     ]
-    if detail:
-        lines.append(detail)
+    lines.append(detail or type_ru)
     p_meta = signal.payload or {}
     trader_badge = str(p_meta.get("trader_context_badge_ru") or "").strip()
     if trader_badge:
@@ -371,7 +369,8 @@ def build_telegram_html(
     if sizing_html:
         lines.append(sizing_html)
     conf_note = str(p_meta.get("pattern_confidence_ru") or "").strip()
-    if conf_note:
+    quality_tier = str(quality.get("quality_tier") or "").strip().lower()
+    if conf_note and quality_tier != "low" and is_directional_pattern_type(signal.signal_type):
         lines.append(html.escape(conf_note))
     cluster_note = str(p_meta.get("cluster_annotation_ru") or "").strip()
     if cluster_note:
@@ -398,12 +397,9 @@ def format_plain_alert_ru(
     hint = str(payload.get("quality_hint_ru") or "").strip()
     lines = [
         signal.ticker,
-        f"Тип: {signal_type_ru(signal.signal_type)}",
         f"Терминал: {ticker_terminal_url} · карточка инструмента: {instrument_page_url}",
-        "",
+        detail or signal_type_ru(signal.signal_type),
     ]
-    if detail:
-        lines.append(detail)
     p_meta = signal.payload or {}
     trader_badge = str(p_meta.get("trader_context_badge_ru") or "").strip()
     if trader_badge:
@@ -418,7 +414,8 @@ def format_plain_alert_ru(
     if global_ctx:
         lines.append(f"• {global_ctx}")
     conf_note = str(p_meta.get("pattern_confidence_ru") or "").strip()
-    if conf_note:
+    quality_tier = str(payload.get("quality_tier") or "").strip().lower()
+    if conf_note and quality_tier != "low" and is_directional_pattern_type(signal.signal_type):
         lines.append(conf_note)
     cluster_note = str(p_meta.get("cluster_annotation_ru") or "").strip()
     if cluster_note:

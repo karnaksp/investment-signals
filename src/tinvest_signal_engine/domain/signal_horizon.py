@@ -295,9 +295,8 @@ def format_swing_signal_html(
 
     lines = [
         f'<a href="{term_href}"><b>{t_esc}</b></a>',
-        f"Тип: {label_ru} · Свинг ({html.escape(cand.holding_window_ru)})",
         f'Терминал: <a href="{wterm_href}">tbank.ru/terminal</a> · <a href="{inv_href}">карточка инструмента</a>',
-        "",
+        f"{label_ru} · Свинг ({html.escape(cand.holding_window_ru)})",
     ]
     if cand.confluence_reasons_ru:
         thesis = "; ".join(html.escape(r) for r in cand.confluence_reasons_ru[:4])

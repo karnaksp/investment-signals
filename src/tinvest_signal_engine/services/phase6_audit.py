@@ -48,6 +48,7 @@ from tinvest_signal_engine.domain.indicators.moex_wave2_patterns import (
 )
 from tinvest_signal_engine.domain.pattern_adaptation import (
     evaluate_pattern_dampening,
+    is_directional_pattern_type,
     normalize_market_regime_bucket,
 )
 from tinvest_signal_engine.domain.shadow_calibration import (
@@ -1132,10 +1133,12 @@ def refresh_pattern_confidence_stats(*, days: int = 14) -> dict[str, dict[str, f
     by_type_reg_hits: dict[tuple[str, str], list[bool]] = defaultdict(list)
     by_type_reg_mins: dict[tuple[str, str], list[float]] = defaultdict(list)
     by_type_reg_rets: dict[tuple[str, str], list[float]] = defaultdict(list)
-    horizons_sec = (300, 900, 1800, 3600, 14400)
+    fee_bps = 8.0
 
-    for s in sigs[:180]:
+    for s in sigs[:400]:
         st = str(s["signal_type"])
+        if not is_directional_pattern_type(st):
+            continue
         inst = str(s["instrument_id"])
         at = s["at"]
         if at.tzinfo is None:
@@ -1149,12 +1152,7 @@ def refresh_pattern_confidence_stats(*, days: int = 14) -> dict[str, dict[str, f
             reg_bucket = normalize_market_regime_bucket(
                 session_phase="WEEKEND_THIN" if msk.weekday() >= 5 else ("EVENING" if msk.hour >= 19 or msk.hour < 10 else "MAIN"),
             )
-        direction = 1 if st.endswith("_long") else (-1 if st.endswith("_short") else 0)
-        if direction == 0:
-            d_raw = str(payload.get("direction") or "").lower()
-            direction = 1 if d_raw in {"up", "long", "buy", "вверх"} else (-1 if d_raw in {"down", "short", "sell", "вниз"} else 0)
-        if direction == 0:
-            continue
+        direction = 1 if st.endswith("_long") else -1
         safe_inst = _safe_instrument_literal(inst)
         if not safe_inst:
             continue
@@ -1165,16 +1163,20 @@ def refresh_pattern_confidence_stats(*, days: int = 14) -> dict[str, dict[str, f
             pts = _ch_query(
                 f"""
                 SELECT
-                    toUnixTimestamp(event_at) - toUnixTimestamp(toDateTime('{t0}')) AS dt_s,
-                    if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
-                       (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
-                       if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px
+                    intDiv(toUnixTimestamp(event_at) - toUnixTimestamp(toDateTime('{t0}')), 60) * 60 AS dt_s,
+                    argMax(
+                        if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+                           (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
+                           if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))),
+                        event_at
+                    ) AS px
                 FROM {ch_db}.market_reference_ticks
                 WHERE instrument_id = '{safe_inst}'
                   AND event_at >= toDateTime('{t0}')
                   AND event_at <= toDateTime('{t1}')
-                ORDER BY event_at
-                LIMIT 500
+                GROUP BY dt_s
+                ORDER BY dt_s
+                LIMIT 250
                 """
             )
         except Exception as exc:
@@ -1184,26 +1186,24 @@ def refresh_pattern_confidence_stats(*, days: int = 14) -> dict[str, dict[str, f
         if len(valid) < 2:
             continue
         anchor = valid[0][1]
-        best_ret = -1e9
-        best_min = 0.0
-        for h in horizons_sec:
-            cand = next((px for dt_s, px in valid if dt_s >= h), None)
-            if cand is None:
-                continue
-            ret = ((cand - anchor) / anchor) * 100.0 * direction
-            if ret > best_ret:
-                best_ret = ret
-                best_min = h / 60.0
-        if best_ret > -1e8:
-            ret_bps = best_ret * 100.0
-            is_win = best_ret > 0
-            by_type_hits[st].append(is_win)
-            by_type_rets[st].append(ret_bps)
-            by_type_reg_hits[(st, reg_bucket)].append(is_win)
-            by_type_reg_rets[(st, reg_bucket)].append(ret_bps)
-            if is_win:
-                by_type_mins[st].append(best_min)
-                by_type_reg_mins[(st, reg_bucket)].append(best_min)
+        # Evaluate honest fixed +15m net of fee/spread (fall back to +5m only on early session close)
+        eval_pt = next(((dt_s, px) for dt_s, px in valid if dt_s >= 900), None)
+        eval_min = 15.0
+        if eval_pt is None:
+            eval_pt = next(((dt_s, px) for dt_s, px in valid if dt_s >= 300), None)
+            eval_min = 5.0
+        if eval_pt is None:
+            continue
+        raw_ret_bps = ((eval_pt[1] - anchor) / anchor) * 10_000.0 * direction
+        net_bps = raw_ret_bps - fee_bps
+        is_win = net_bps > 0.0
+        by_type_hits[st].append(is_win)
+        by_type_rets[st].append(net_bps)
+        by_type_reg_hits[(st, reg_bucket)].append(is_win)
+        by_type_reg_rets[(st, reg_bucket)].append(net_bps)
+        if is_win:
+            by_type_mins[st].append(eval_min)
+            by_type_reg_mins[(st, reg_bucket)].append(eval_min)
 
     stats: dict[str, dict[str, float | int]] = {}
     regime_stats: dict[str, dict[str, dict[str, float | int | bool | str]]] = {}
