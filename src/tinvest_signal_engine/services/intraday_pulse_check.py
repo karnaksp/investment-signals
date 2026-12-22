@@ -94,11 +94,26 @@ def run_intraday_check(
             calendar_events = ()
 
     if slot == "pre_us":
+        ext_quotes = ()
+        cv_snapshot = None
+        if client is not None:
+            try:
+                from tinvest_signal_engine.adapters.redis_global_venues import (
+                    RedisGlobalVenueStore,
+                )
+
+                gv_store = RedisGlobalVenueStore(client)
+                ext_quotes = gv_store.load_quotes()
+                cv_snapshot = gv_store.load_snapshot()
+            except Exception as exc:
+                logger.debug("Pre-US global venues load skipped: %s", exc)
         cp = evaluate_pre_us_checkpoint(
             snapshot,
             global_quotes=quotes,
             calendar_events=calendar_events,
             today_date_iso=msk_today.isoformat(),
+            external_quotes=ext_quotes,
+            cross_venue_snapshot=cv_snapshot,
         )
     else:
         cp = evaluate_post_open_checkpoint(

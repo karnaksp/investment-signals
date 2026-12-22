@@ -250,8 +250,12 @@ def main() -> None:
                             from tinvest_signal_engine.services.global_venues_service import (
                                 refresh_okx_crypto_fast_once,
                             )
+                            from tinvest_signal_engine.services.shadow_evaluator import (
+                                evaluate_fast_crypto_shadow_once,
+                            )
 
                             refresh_okx_crypto_fast_once(rc)
+                            evaluate_fast_crypto_shadow_once(rc)
                         except Exception as exc:
                             logger.debug("OKX fast crypto tick error: %s", exc)
 

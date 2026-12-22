@@ -18,6 +18,9 @@ from tinvest_signal_engine.adapters.news_hub import KEY_CLUSTERS_ZSET, RedisNews
 from tinvest_signal_engine.adapters.redis_llm_budget import RedisLlmBudgetStore
 from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
 from tinvest_signal_engine.config import load_secret
+from tinvest_signal_engine.domain.indicators.cross_venue_arbitrage import (
+    ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES,
+)
 from tinvest_signal_engine.domain.indicators.moex_relative_value import (
     DUAL_CLASS_PAIRS,
     ENERGY_FX_EXPORTER_PAIRS,
@@ -661,7 +664,10 @@ def run_shadow_promotion_audit(*, days: int = SHADOW_AUDIT_WINDOW_DAYS) -> dict[
             for raw_ev in raw_events:
                 ev = json.loads(raw_ev.decode("utf-8") if isinstance(raw_ev, (bytes, bytearray)) else str(raw_ev))
                 st = str(ev.get("signal_type") or "")
-                if not st.startswith("global_commodity_lead"):
+                if not (
+                    st.startswith("global_commodity_lead")
+                    or st in ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES
+                ):
                     continue
                 tk = str(ev.get("ticker") or "").upper()
                 ep = float(ev.get("entry_price") or 0.0)

@@ -415,20 +415,206 @@ def _evaluate_live_oi_squeeze_fade(
     return out
 
 
-def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
-    """Evaluate calibrated shadow Russian-market detectors with train/serve parity."""
+def _collect_active_tier1_news_tickers(
+    rc: Any,
+    tickers: list[str],
+    *,
+    max_age_hours: int = 12,
+) -> frozenset[str]:
+    if not tickers:
+        return frozenset()
+    active: set[str] = set()
+    try:
+        hub = RedisNewsHubStore(rc)
+        for tk in tickers:
+            arts = hub.get_recent_news(tk, max_age_hours=max_age_hours, limit=2)
+            if any(getattr(a, "importance", "") in {"HIGH", "CRITICAL"} or getattr(a, "tier", 9) == 1 for a in arts):
+                active.add(tk.upper())
+    except Exception as exc:
+        logger.debug("Tier-1 news ticker lookup skipped: %s", exc)
+    return frozenset(active)
+
+
+def _persist_shadow_triggers(
+    rc: Any,
+    triggers: list[dict[str, object]],
+    *,
+    policy_state: dict[str, object],
+    manual_overrides: dict[str, str],
+) -> int:
+    from tinvest_signal_engine.domain.shadow_evaluation import (
+        resolve_effective_shadow_mode,
+    )
+
+    fresh_triggers: list[dict[str, object]] = []
+    seen_batch: set[tuple[str, str]] = set()
+    for t in triggers:
+        st = str(t.get("signal_type") or "")
+        tk = str(t.get("ticker") or "")
+        pair = (st, tk)
+        if not st or not tk or pair in seen_batch:
+            continue
+        mode = resolve_effective_shadow_mode(
+            st,
+            policy_state=policy_state,
+            manual_overrides=manual_overrides,
+        )
+        if mode == "OFF":
+            continue
+        seen_batch.add(pair)
+        if st.startswith("evening_thin_dislocation_"):
+            cd_seconds = 14_400
+        elif st in {
+            "prev_day_pump_open_fade_short",
+            "prev_day_dump_open_bounce_long",
+            "multiday_3d_dump_bounce_long",
+            "vwap_trend_pullback_short",
+            "orb_breakdown_trend_down_short",
+        }:
+            cd_seconds = 21_600
+        else:
+            cd_seconds = SHADOW_LIVE_COOLDOWN_SECONDS
+        cd_key = f"{KEY_SHADOW_COOLDOWN_PREFIX}{st}:{tk}"
+        try:
+            acquired = rc.set(cd_key, "1", nx=True, ex=cd_seconds)
+        except TypeError:
+            if rc.get(cd_key):
+                acquired = False
+            else:
+                rc.set(cd_key, "1", ex=cd_seconds)
+                acquired = True
+        if acquired:
+            t["effective_mode"] = mode
+            fresh_triggers.append(t)
+
+    if fresh_triggers:
+        pipe = rc.pipeline()
+        for t in fresh_triggers[:20]:
+            pipe.lpush(KEY_SHADOW_LIVE_EVENTS, json.dumps(t, ensure_ascii=False))
+        pipe.ltrim(KEY_SHADOW_LIVE_EVENTS, 0, MAX_SHADOW_EVENTS - 1)
+        pipe.expire(KEY_SHADOW_LIVE_EVENTS, 604_800)  # 7d
+        pipe.execute()
+    return len(fresh_triggers)
+
+
+def _evaluate_cross_venue_triggers(
+    rc: Any,
+    prices: dict[str, Any],
+    *,
+    ts: datetime,
+    weekend_only: bool,
+    fast_crypto_only: bool = False,
+) -> list[dict[str, object]]:
+    out: list[dict[str, object]] = []
+    try:
+        from tinvest_signal_engine.adapters.redis_global_venues import (
+            RedisGlobalVenueStore,
+        )
+        from tinvest_signal_engine.domain.global_venues import (
+            compute_cross_venue_snapshot,
+        )
+        from tinvest_signal_engine.domain.indicators.cross_venue_arbitrage import (
+            FAST_CRYPTO_SHADOW_SIGNAL_TYPES,
+            evaluate_cross_venue_arbitrage_signals,
+        )
+
+        gv_store = RedisGlobalVenueStore(rc)
+        venue_quotes = gv_store.load_quotes()
+        if not venue_quotes:
+            return out
+        basis_stats = gv_store.load_basis_stats()
+        cv_snap = compute_cross_venue_snapshot(
+            venue_quotes,
+            prices,
+            basis_stats=basis_stats,
+            updated_at=ts.isoformat(),
+        )
+        for cv_sig in cv_snap.signals:
+            if fast_crypto_only and cv_sig.signal_type not in FAST_CRYPTO_SHADOW_SIGNAL_TYPES:
+                continue
+            if weekend_only and not cv_sig.signal_type.startswith("global_crypto_lead_lag_"):
+                continue
+            out.append(
+                {
+                    "at": ts.isoformat(),
+                    "signal_type": cv_sig.signal_type,
+                    "ticker": cv_sig.ticker,
+                    "entry_price": cv_sig.entry_price,
+                    "detail": cv_sig.reason_ru,
+                }
+            )
+        tier1_news: frozenset[str] = frozenset()
+        if weekend_only and not fast_crypto_only:
+            neo_tickers = sorted(
+                {c.local_ticker for c in cv_snap.comparisons if c.asset_group == "us_equity"}
+            )
+            tier1_news = _collect_active_tier1_news_tickers(rc, neo_tickers)
+        arb_sigs = evaluate_cross_venue_arbitrage_signals(
+            venue_quotes,
+            cv_snap,
+            prices,
+            now_utc=ts,
+            active_tier1_news_tickers=tier1_news,
+            weekend_only=weekend_only,
+        )
+        out.extend(
+            {
+                "at": ts.isoformat(),
+                "signal_type": sig.signal_type,
+                "ticker": sig.ticker,
+                "entry_price": sig.entry_price,
+                "detail": sig.reason_ru,
+            }
+            for sig in arb_sigs
+            if not fast_crypto_only or sig.signal_type in FAST_CRYPTO_SHADOW_SIGNAL_TYPES
+        )
+    except Exception as exc:
+        logger.debug("Cross-venue shadow evaluation error: %s", exc)
+    return out
+
+
+def evaluate_fast_crypto_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
+    """Fast 15s evaluation of 24/7 OKX crypto arbitrage signals only."""
     ts = now or datetime.now(tz=UTC)
-    phase = classify_moex_session_phase(ts)
-    if phase in (MoexSessionPhase.CLOSED, MoexSessionPhase.WEEKEND_THIN):
-        return 0
-    quotes = RedisMarketRegimeStore(rc).load_global_quotes()
     prices = _load_json_dict(rc, KEY_MOEX_PRICES)
-    levels = _load_json_dict(rc, KEY_MOEX_LEVELS)
     if not prices:
         return 0
-
     policy_state = _load_json_dict(rc, "shadow:policy:state")
     manual_overrides = _load_manual_overrides(rc, "shadow:manual:overrides")
+    triggers = _evaluate_cross_venue_triggers(
+        rc,
+        prices,
+        ts=ts,
+        weekend_only=False,
+        fast_crypto_only=True,
+    )
+    return _persist_shadow_triggers(
+        rc,
+        triggers,
+        policy_state=policy_state,
+        manual_overrides=manual_overrides,
+    )
+
+
+def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
+    """Evaluate calibrated shadow Russian-market & cross-venue detectors (24/7 for crypto/weekend Neo)."""
+    ts = now or datetime.now(tz=UTC)
+    phase = classify_moex_session_phase(ts)
+    prices = _load_json_dict(rc, KEY_MOEX_PRICES)
+    if not prices:
+        return 0
+    policy_state = _load_json_dict(rc, "shadow:policy:state")
+    manual_overrides = _load_manual_overrides(rc, "shadow:manual:overrides")
+    if phase in (MoexSessionPhase.CLOSED, MoexSessionPhase.WEEKEND_THIN):
+        weekend_triggers = _evaluate_cross_venue_triggers(rc, prices, ts=ts, weekend_only=True)
+        return _persist_shadow_triggers(
+            rc,
+            weekend_triggers,
+            policy_state=policy_state,
+            manual_overrides=manual_overrides,
+        )
+    quotes = RedisMarketRegimeStore(rc).load_global_quotes()
+    levels = _load_json_dict(rc, KEY_MOEX_LEVELS)
     from tinvest_signal_engine.domain.shadow_evaluation import (
         resolve_effective_shadow_mode,
     )
@@ -713,80 +899,13 @@ def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
     ) != "OFF":
         triggers.extend(_evaluate_live_oi_squeeze_fade(rc, ts=ts))
 
-    try:
-        from tinvest_signal_engine.adapters.redis_global_venues import (
-            RedisGlobalVenueStore,
-        )
-        from tinvest_signal_engine.domain.global_venues import (
-            compute_cross_venue_snapshot,
-        )
-
-        venue_quotes = RedisGlobalVenueStore(rc).load_quotes()
-        if venue_quotes:
-            cv_snap = compute_cross_venue_snapshot(venue_quotes, prices, updated_at=ts.isoformat())
-            triggers.extend(
-                {
-                    "at": ts.isoformat(),
-                    "signal_type": cv_sig.signal_type,
-                    "ticker": cv_sig.ticker,
-                    "entry_price": cv_sig.entry_price,
-                    "detail": cv_sig.reason_ru,
-                }
-                for cv_sig in cv_snap.signals
-            )
-    except Exception as exc:
-        logger.debug("Cross-venue shadow evaluation error: %s", exc)
-
-    fresh_triggers: list[dict[str, object]] = []
-
-    seen_batch: set[tuple[str, str]] = set()
-    for t in triggers:
-        st = str(t.get("signal_type") or "")
-        tk = str(t.get("ticker") or "")
-        pair = (st, tk)
-        if not st or not tk or pair in seen_batch:
-            continue
-        mode = resolve_effective_shadow_mode(
-            st,
-            policy_state=policy_state,
-            manual_overrides=manual_overrides,
-        )
-        if mode == "OFF":
-            continue
-        seen_batch.add(pair)
-        if st.startswith("evening_thin_dislocation_"):
-            cd_seconds = 14_400
-        elif st in {
-            "prev_day_pump_open_fade_short",
-            "prev_day_dump_open_bounce_long",
-            "multiday_3d_dump_bounce_long",
-            "vwap_trend_pullback_short",
-            "orb_breakdown_trend_down_short",
-        }:
-            cd_seconds = 21_600
-        else:
-            cd_seconds = SHADOW_LIVE_COOLDOWN_SECONDS
-        cd_key = f"{KEY_SHADOW_COOLDOWN_PREFIX}{st}:{tk}"
-        try:
-            acquired = rc.set(cd_key, "1", nx=True, ex=cd_seconds)
-        except TypeError:
-            if rc.get(cd_key):
-                acquired = False
-            else:
-                rc.set(cd_key, "1", ex=cd_seconds)
-                acquired = True
-        if acquired:
-            t["effective_mode"] = mode
-            fresh_triggers.append(t)
-
-    if fresh_triggers:
-        pipe = rc.pipeline()
-        for t in fresh_triggers[:20]:
-            pipe.lpush(KEY_SHADOW_LIVE_EVENTS, json.dumps(t, ensure_ascii=False))
-        pipe.ltrim(KEY_SHADOW_LIVE_EVENTS, 0, MAX_SHADOW_EVENTS - 1)
-        pipe.expire(KEY_SHADOW_LIVE_EVENTS, 604_800)  # 7d
-        pipe.execute()
-    return len(fresh_triggers)
+    triggers.extend(_evaluate_cross_venue_triggers(rc, prices, ts=ts, weekend_only=False))
+    return _persist_shadow_triggers(
+        rc,
+        triggers,
+        policy_state=policy_state,
+        manual_overrides=manual_overrides,
+    )
 
 
 def check_signal_lifecycles_once(rc: Any) -> int:

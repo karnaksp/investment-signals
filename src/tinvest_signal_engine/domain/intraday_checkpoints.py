@@ -6,9 +6,15 @@ import html
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from tinvest_signal_engine.domain.number_format import signed_float
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from tinvest_signal_engine.domain.global_venues import (
+        CrossVenueSnapshot,
+        ExternalVenueQuote,
+    )
     from tinvest_signal_engine.domain.market_regime import (
         CalendarEvent,
         GlobalQuote,
@@ -113,8 +119,10 @@ def evaluate_pre_us_checkpoint(
     global_quotes: Sequence[GlobalQuote] = (),
     calendar_events: Sequence[CalendarEvent] = (),
     today_date_iso: str = "",
+    external_quotes: Sequence[ExternalVenueQuote] = (),
+    cross_venue_snapshot: CrossVenueSnapshot | None = None,
 ) -> IntradayCheckpointMessage | None:
-    """16:15 MSK pre-US & evening check: macro calendar, global divergence, FX contour."""
+    """16:15 MSK pre-US & evening check: macro calendar, global divergence, US premarket & Neo basis."""
     evening_events = [
         ev
         for ev in calendar_events
@@ -126,13 +134,41 @@ def evaluate_pre_us_checkpoint(
         for q in global_quotes
         if q.symbol in {"GC=F", "SI=F", "BZ=F", "NG=F", "ES=F"} and q.change_pct is not None and abs(q.change_pct) >= 1.2
     ]
+    premarket_movers: list[tuple[str, float]] = []
+    for eq in external_quotes:
+        if eq.asset_group == "us_equity" and eq.premarket_price and eq.official_close and eq.official_close > 0:
+            pm_pct = ((eq.premarket_price - eq.official_close) / eq.official_close) * 100.0
+            if abs(pm_pct) >= 1.5:
+                premarket_movers.append((eq.symbol.split(":", maxsplit=1)[-1], round(pm_pct, 2)))
+    premarket_movers.sort(key=lambda x: abs(x[1]), reverse=True)
+
+    neo_dislocations: list[str] = []
+    if cross_venue_snapshot is not None:
+        for c in cross_venue_snapshot.comparisons:
+            if c.asset_group != "us_equity" or c.basis_bps is None:
+                continue
+            if c.basis_zscore is not None and abs(c.basis_zscore) >= 2.2:
+                neo_dislocations.append(
+                    f"{c.local_ticker} {signed_float(c.basis_bps, 0)} б.п. (Z={signed_float(c.basis_zscore, 1)})"
+                )
+            elif c.basis_zscore is None and abs(c.basis_bps) >= 150.0:
+                neo_dislocations.append(f"{c.local_ticker} {signed_float(c.basis_bps, 0)} б.п.")
+
     has_macro_flag = bool(
         {"CBR_RATE_DAY", "ROSSTAT_INFLATION_WED", "EXPIRATION_WEEK"} & set(snapshot.calendar_flags)
     )
     is_rub_move = snapshot.rub_change_pct is not None and abs(snapshot.rub_change_pct) >= 0.7
     is_imoex_move = snapshot.imoex_change_pct is not None and abs(snapshot.imoex_change_pct) >= 0.9
 
-    if not (evening_events or cmd_moves or has_macro_flag or is_rub_move or is_imoex_move):
+    if not (
+        evening_events
+        or cmd_moves
+        or has_macro_flag
+        or is_rub_move
+        or is_imoex_move
+        or premarket_movers
+        or neo_dislocations
+    ):
         return None
 
     cls = "PRE_US_MACRO" if (evening_events or has_macro_flag) else "GLOBAL_DIVERGENCE"
@@ -144,6 +180,14 @@ def evaluate_pre_us_checkpoint(
     if cmd_moves:
         parts = [f"{html.escape(lbl)} {_fmt_pct_2(chg)}" for lbl, chg in cmd_moves[:4]]
         lines.append("• <b>Глобальный фон:</b> " + " · ".join(parts))
+    if premarket_movers or neo_dislocations:
+        lines.append("• <b>Премаркет США и базис Neo:</b>")
+        if premarket_movers:
+            pm_txt = " · ".join(f"{html.escape(sym)} {_fmt_pct_2(pct)}" for sym, pct in premarket_movers[:4])
+            lines.append(f"  — Премаркет: {pm_txt}")
+        if neo_dislocations:
+            neo_txt = " · ".join(html.escape(x) for x in neo_dislocations[:4])
+            lines.append(f"  — Базис Neo: {neo_txt}")
     if evening_events:
         lines.append("• <b>События:</b>")
         for ev in evening_events[:4]:
