@@ -28,6 +28,10 @@ class TrackedSignal:
     opened_at: datetime
     status: str = "OPEN"  # OPEN | CLOSED
     breakeven_notified: bool = False
+    dynamic_exit_mode: bool = False
+    peak_return_pct: float = 0.0
+    trailing_stop_pct: float = -0.50
+    early_cancel_checked: bool = False
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -45,6 +49,10 @@ class TrackedSignal:
             "opened_at": self.opened_at.isoformat(),
             "status": self.status,
             "breakeven_notified": self.breakeven_notified,
+            "dynamic_exit_mode": self.dynamic_exit_mode,
+            "peak_return_pct": round(self.peak_return_pct, 4),
+            "trailing_stop_pct": round(self.trailing_stop_pct, 4),
+            "early_cancel_checked": self.early_cancel_checked,
         }
 
     @classmethod
@@ -65,6 +73,10 @@ class TrackedSignal:
             opened_at=datetime.fromisoformat(str(data["opened_at"])),
             status=str(data.get("status") or "OPEN"),
             breakeven_notified=bool(data.get("breakeven_notified")),
+            dynamic_exit_mode=bool(data.get("dynamic_exit_mode")),
+            peak_return_pct=float(data.get("peak_return_pct") or 0.0),  # type: ignore[arg-type]
+            trailing_stop_pct=float(data.get("trailing_stop_pct") if data.get("trailing_stop_pct") is not None else -0.50),  # type: ignore[arg-type]
+            early_cancel_checked=bool(data.get("early_cancel_checked")),
         )
 
 
@@ -111,6 +123,82 @@ def evaluate_tracked_signal(
             return_pct=round(signed_ret_pct, 2),
             elapsed_minutes=elapsed_min,
             reply_html="",  # silent expiry
+        )
+
+    if tracked.dynamic_exit_mode:
+        new_peak = max(tracked.peak_return_pct, signed_ret_pct)
+        new_trail = tracked.trailing_stop_pct
+        if new_peak >= 0.18:
+            new_trail = max(new_trail, 0.08)
+        if new_peak >= 0.35:
+            new_trail = max(new_trail, new_peak - 0.20)
+
+        if signed_ret_pct <= new_trail:
+            closed = replace(
+                tracked,
+                status="CLOSED",
+                peak_return_pct=round(new_peak, 4),
+                trailing_stop_pct=round(new_trail, 4),
+            )
+            if new_trail > 0.085:
+                msg = (
+                    f"✅ <b>{html.escape(tracked.ticker)}</b>: фиксация по трейлингу "
+                    f"(<code>{current_price:g}</code>, <b>{_fmt_pct_2(signed_ret_pct)}</b>, "
+                    f"пик {_fmt_pct_2(new_peak)} за {elapsed_min} мин)."
+                )
+                return closed, LifecycleUpdate("TRAILING_EXIT", closed, current_price, round(signed_ret_pct, 2), elapsed_min, msg)
+            if tracked.breakeven_notified or new_trail >= 0.075:
+                msg = (
+                    f"🛡 <b>{html.escape(tracked.ticker)}</b>: выход в безубыток "
+                    f"(<code>{current_price:g}</code>, <b>0.00%</b> за {elapsed_min} мин)."
+                )
+                return closed, LifecycleUpdate("BREAKEVEN_EXIT", closed, current_price, 0.0, elapsed_min, msg)
+            msg = (
+                f"❌ <b>{html.escape(tracked.ticker)}</b>: защитный стоп "
+                f"(<code>{current_price:g}</code>, {_fmt_pct_2(signed_ret_pct)} за {elapsed_min} мин)."
+            )
+            return closed, LifecycleUpdate("STOPPED_OUT", closed, current_price, round(signed_ret_pct, 2), elapsed_min, msg)
+
+        early_checked = tracked.early_cancel_checked
+        if not early_checked and 270.0 <= elapsed_sec <= 480.0:
+            if new_peak < 0.12 and signed_ret_pct <= -0.15:
+                closed = replace(
+                    tracked,
+                    status="CLOSED",
+                    peak_return_pct=round(new_peak, 4),
+                    trailing_stop_pct=round(new_trail, 4),
+                    early_cancel_checked=True,
+                )
+                msg = (
+                    f"⚠️ <b>{html.escape(tracked.ticker)}</b>: ранняя отмена на 5-й мин "
+                    f"(<code>{current_price:g}</code>, {_fmt_pct_2(signed_ret_pct)}) — импульс не подтвердился."
+                )
+                return closed, LifecycleUpdate("EARLY_CANCEL_5M", closed, current_price, round(signed_ret_pct, 2), elapsed_min, msg)
+            early_checked = True
+
+        if not tracked.breakeven_notified and new_peak >= 0.18:
+            updated = replace(
+                tracked,
+                breakeven_notified=True,
+                peak_return_pct=round(new_peak, 4),
+                trailing_stop_pct=round(new_trail, 4),
+                early_cancel_checked=early_checked,
+            )
+            msg = (
+                f"🛡 <b>{html.escape(tracked.ticker)}</b>: в плюсе "
+                f"<b>{_fmt_pct_2(signed_ret_pct)}</b> за {elapsed_min} мин — "
+                "стоп переведён в безубыток + трейлинг."
+            )
+            return updated, LifecycleUpdate("BREAKEVEN", updated, current_price, round(signed_ret_pct, 2), elapsed_min, msg)
+
+        return (
+            replace(
+                tracked,
+                peak_return_pct=round(new_peak, 4),
+                trailing_stop_pct=round(new_trail, 4),
+                early_cancel_checked=early_checked,
+            ),
+            None,
         )
 
     hit_target = current_price >= tracked.target_price if is_long else current_price <= tracked.target_price

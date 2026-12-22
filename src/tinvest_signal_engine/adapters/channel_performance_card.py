@@ -450,8 +450,8 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
         bs_col = _GREEN_DARK if bs.total_net_return_pct > 0.005 else _MUTED
         d.text(
             (margin + 24 * scale, y + 16 * scale),
-            "По сценарию бота (выход в 0 · -0.08%)",
-            font=_font(21 * scale, bold=True),
+            "По сценарию бота (C5: отм. 5м + BE + трейл · -0.08%)",
+            font=_font(20 * scale, bold=True),
             fill=_MUTED,
         )
         d.text(
@@ -461,10 +461,12 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
             font=_font(24 * scale, bold=True),
             fill=bs_col,
         )
-        left_parts = [f"Тейк: {bs.tp_count}"]
+        left_parts = [f"Профит: {bs.tp_count}"]
         if bs.be_count > 0:
-            left_parts.append(f"В ноль: {bs.be_count}")
-        left_parts.extend([f"Стоп: {bs.stop_count}", f"Время: {bs.time_count}"])
+            left_parts.append(f"BE: {bs.be_count}")
+        if bs.early_cancel_count > 0:
+            left_parts.append(f"Отм.5м: {bs.early_cancel_count}")
+        left_parts.append(f"Стоп: {bs.stop_count}")
         if bs.open_count > 0:
             left_parts.append(f"В работе: {bs.open_count}")
         d.text(
@@ -625,11 +627,12 @@ def render_channel_performance_caption(report: ChannelPerformanceReport) -> str:
     bs = report.bot_scenario
     if bs is not None and bs.total_count > 0:
         be_part = f" / в ноль {bs.be_count}" if bs.be_count > 0 else ""
+        ec_part = f" / отм.5м {bs.early_cancel_count}" if bs.early_cancel_count > 0 else ""
         open_part = f" · в работе {bs.open_count}" if bs.open_count > 0 else ""
         lines.append(
-            f"<i>По сценарию бота ({bs.total_count} закр., чистыми): "
+            f"<i>По сценарию бота C5 ({bs.total_count} закр., чистыми): "
             f"{_fmt_pct(bs.total_net_return_pct, decimals=2)} · "
-            f"тейк {bs.tp_count}{be_part} / стоп {bs.stop_count} / время {bs.time_count}{open_part}</i>"
+            f"профит {bs.tp_count}{be_part}{ec_part} / стоп {bs.stop_count}{open_part}</i>"
         )
     caption = "\n".join(lines)
     return caption[:1024]

@@ -14,7 +14,7 @@ from tinvest_signal_engine.domain.channel_performance import (
     build_channel_performance_report,
     compute_best_horizon_outcome,
     resolve_signal_direction,
-    simulate_bot_scenario_trade,
+    simulate_dynamic_bot_trade,
 )
 
 _MSK = ZoneInfo("Europe/Moscow")
@@ -155,19 +155,16 @@ class GenerateChannelPerformanceReport:
             if outcome is None:
                 continue
             best_pct, best_horizon_seconds = outcome
-            target_px, stop_px = _extract_explicit_bot_levels(candidate.payload)
             bot_outcome: str | None = None
             bot_net_return_pct: float | None = None
-            if target_px is not None and stop_px is not None and window.forward_prices:
+            if window.forward_prices:
                 is_window_closed = (
                     (until - candidate.detected_at).total_seconds() >= max_horizon_s
                     or candidate.detected_at.astimezone(_MSK).date() < until_day
                 )
-                bot_sim = simulate_bot_scenario_trade(
+                bot_sim = simulate_dynamic_bot_trade(
                     direction=direction,
                     entry_price=window.entry_price,
-                    target_price=target_px,
-                    stop_price=stop_px,
                     forward_prices=window.forward_prices,
                     is_window_closed=is_window_closed,
                 )

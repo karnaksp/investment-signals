@@ -943,6 +943,8 @@ def check_signal_lifecycles_once(rc: Any) -> int:
                 tracked, current_price=float(rec["last"]), now=now
             )
             if event is None:
+                if updated != tracked:
+                    store.save(updated)
                 continue
             if event.reply_html:
                 payload: dict[str, Any] = {

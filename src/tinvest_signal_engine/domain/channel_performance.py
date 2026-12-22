@@ -289,6 +289,47 @@ def simulate_bot_scenario_trade(
     return "TIME", gross - fee_pct
 
 
+def simulate_dynamic_bot_trade(
+    *,
+    direction: str,
+    entry_price: float,
+    forward_prices: Sequence[float],
+    is_window_closed: bool = True,
+    fee_pct: float = BOT_SCENARIO_FEE_PCT,
+    early_min: int = 5,
+    early_cut_pct: float = -0.15,
+    early_max_peak_pct: float = 0.12,
+    be_trigger_pct: float = 0.18,
+    trail_trigger_pct: float = 0.35,
+    trail_distance_pct: float = 0.20,
+    sl_pct: float = 0.50,
+) -> tuple[str, float] | None:
+    """Simulate walk-forward C5 dynamic exit: 5m early cancel + BE@+0.18% + trailing runner."""
+    if direction not in {"long", "short"} or entry_price <= 0 or not forward_prices:
+        return None
+    sign = 1.0 if direction == "long" else -1.0
+    best = 0.0
+    cur_sl = -abs(sl_pct)
+    valid_rets = [((p - entry_price) / entry_price) * 100.0 * sign for p in forward_prices if p > 0]
+    if not valid_rets:
+        return None
+    for idx, r in enumerate(valid_rets, start=1):
+        best = max(best, r)
+        if r <= cur_sl:
+            if abs(cur_sl - fee_pct) < 1e-6:
+                return "BE", 0.0
+            return ("TRAIL" if cur_sl > fee_pct else "STOP"), cur_sl - fee_pct
+        if idx == early_min and r <= early_cut_pct and best < early_max_peak_pct:
+            return "EARLY_5M", r - fee_pct
+        if best >= be_trigger_pct:
+            cur_sl = max(cur_sl, fee_pct)
+        if best >= trail_trigger_pct:
+            cur_sl = max(cur_sl, best - trail_distance_pct)
+    if not is_window_closed:
+        return "OPEN", 0.0
+    return "TIME", valid_rets[-1] - fee_pct
+
+
 @dataclass(frozen=True, slots=True)
 class SignalOutcomeObservation:
     signal_id: str
@@ -317,6 +358,7 @@ class BotScenarioSummary:
     avg_loss_pct: float
     worst_stop_pct: float
     be_count: int = 0
+    early_cancel_count: int = 0
 
     @property
     def win_rate_pct(self) -> float:
@@ -462,7 +504,8 @@ def build_channel_performance_report(
     closed_bot = [
         obs
         for obs in observations
-        if obs.bot_outcome in {"TP", "BE", "STOP", "TIME"} and obs.bot_net_return_pct is not None
+        if obs.bot_outcome in {"TP", "TRAIL", "BE", "EARLY_5M", "STOP", "TIME"}
+        and obs.bot_net_return_pct is not None
     ]
     open_bot_count = sum(1 for obs in observations if obs.bot_outcome == "OPEN")
     bot_scenario: BotScenarioSummary | None = None
@@ -473,11 +516,11 @@ def build_channel_performance_report(
         stop_returns = [
             float(obs.bot_net_return_pct or 0.0)
             for obs in closed_bot
-            if obs.bot_outcome == "STOP"
+            if obs.bot_outcome in {"STOP", "EARLY_5M"}
         ]
         bot_scenario = BotScenarioSummary(
             total_count=len(closed_bot),
-            tp_count=sum(1 for obs in closed_bot if obs.bot_outcome == "TP"),
+            tp_count=sum(1 for obs in closed_bot if obs.bot_outcome in {"TP", "TRAIL"}),
             stop_count=sum(1 for obs in closed_bot if obs.bot_outcome == "STOP"),
             time_count=sum(1 for obs in closed_bot if obs.bot_outcome == "TIME"),
             open_count=open_bot_count,
@@ -487,6 +530,7 @@ def build_channel_performance_report(
             avg_loss_pct=(sum(bot_losses) / len(bot_losses)) if bot_losses else 0.0,
             worst_stop_pct=min(stop_returns) if stop_returns else 0.0,
             be_count=sum(1 for obs in closed_bot if obs.bot_outcome == "BE"),
+            early_cancel_count=sum(1 for obs in closed_bot if obs.bot_outcome == "EARLY_5M"),
         )
 
     return ChannelPerformanceReport(

@@ -18,7 +18,11 @@ from tinvest_signal_engine.application.delivery import DeliveryFailure
 from tinvest_signal_engine.config import RuntimeSettings, load_secret
 from tinvest_signal_engine.delivery_policy import DeliveryNotionalThresholds
 from tinvest_signal_engine.domain.asset_positions import ASSET_REPORT_VERSION
+from tinvest_signal_engine.domain.channel_performance import (
+    resolve_signal_direction,
+)
 from tinvest_signal_engine.domain.daily_positions import REPORT_SIGNAL_TYPE
+from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
 from tinvest_signal_engine.domain.indicators.microstructure import (
     compute_confirmed_impulse_levels,
 )
@@ -28,6 +32,9 @@ from tinvest_signal_engine.domain.indicators.wave2_patterns import (
 from tinvest_signal_engine.domain.session_open import SESSION_SIGNAL_TYPES
 from tinvest_signal_engine.domain.shadow_evaluation import (
     is_thin_session_blocked_signal,
+)
+from tinvest_signal_engine.domain.signal_alignment import (
+    evaluate_pre_entry_alignment,
 )
 from tinvest_signal_engine.domain.signal_clustering import SignalClusterTracker
 from tinvest_signal_engine.models import TriggerSignal
@@ -73,6 +80,9 @@ class ConfiguredDeliverySender:
             raise DeliveryFailure("us_session_unlinked_instrument")
         if is_thin_session_blocked_signal(signal.signal_type, signal.detected_at):
             raise DeliveryFailure("thin_session_structural_blocked")
+        align_reason = self._check_pre_entry_alignment(signal)
+        if align_reason is not None:
+            raise DeliveryFailure(f"pre_entry_{align_reason}")
         if task.destination_type not in {"webhook", "telegram"}:
             raise DeliveryFailure("unsupported_destination")
         try:
@@ -584,6 +594,65 @@ class ConfiguredDeliverySender:
         except Exception as exc:
             logger.debug("Trader/sizing enrichment skipped: %s", exc)
 
+    def _check_pre_entry_alignment(self, signal: TriggerSignal) -> str | None:
+        """Gate counter-trend intraday entries opposing 1h momentum or session VWAP (fail-open)."""
+        try:
+            direction = resolve_signal_direction(
+                signal.signal_type, signal.payload, signal.metric_value
+            )
+            if direction not in {"long", "short"}:
+                return None
+            import json as _json
+
+            from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+            rc = build_redis_client()
+            if rc is None:
+                return None
+            raw_prices = rc.get("market:moex:prices")
+            if not raw_prices:
+                return None
+            txt = (
+                raw_prices.decode("utf-8")
+                if isinstance(raw_prices, (bytes, bytearray))
+                else str(raw_prices)
+            )
+            prices = _json.loads(txt)
+            if not isinstance(prices, dict):
+                return None
+            hit = lookup_moex_record(signal.instrument_id, prices) or lookup_moex_record(
+                signal.ticker, prices
+            )
+            if not hit or not isinstance(hit[1], dict):
+                return None
+            rec = hit[1]
+            p = signal.payload or {}
+            entry_px = 0.0
+            for k in ("price", "current_price", "last_price", "entry_price"):
+                v = p.get(k)
+                if isinstance(v, (int, float)) and v > 0:
+                    entry_px = float(v)
+                    break
+            if entry_px <= 0:
+                entry_px = float(rec.get("last") or 0.0)
+            if entry_px <= 0:
+                return None
+            raw_60m = rec.get("px_60m_ago")
+            raw_vwap = rec.get("main_vwap")
+            verdict = evaluate_pre_entry_alignment(
+                signal_type=signal.signal_type,
+                direction=direction,
+                entry_price=entry_px,
+                px_60m_ago=float(raw_60m) if isinstance(raw_60m, (int, float)) and raw_60m > 0 else None,
+                session_vwap=float(raw_vwap) if isinstance(raw_vwap, (int, float)) and raw_vwap > 0 else None,
+                at_utc=signal.detected_at,
+            )
+        except Exception as exc:
+            logger.debug("Pre-entry alignment check skipped (fail-open): %s", exc)
+            return None
+        else:
+            return None if verdict.allowed else verdict.reason
+
     def _register_signal_lifecycle(self, signal: TriggerSignal, telegram: TelegramAlertSink) -> None:
         """Index delivered directional signals for +15m/+1h Copilot follow-up and +1R replies."""
         try:
@@ -591,12 +660,6 @@ class ConfiguredDeliverySender:
 
             from tinvest_signal_engine.adapters.redis_signal_lifecycle import (
                 RedisSignalLifecycleStore,
-            )
-            from tinvest_signal_engine.delivery_policy import (
-                PROMOTED_SHADOW_SIGNAL_TYPES,
-            )
-            from tinvest_signal_engine.domain.indicators import (
-                FIVE_MINUTE_PATTERN_SIGNAL_TYPES,
             )
             from tinvest_signal_engine.domain.signal_clustering import (
                 normalize_cluster_direction,
@@ -657,23 +720,24 @@ class ConfiguredDeliverySender:
                     )
                 )
 
-            if (
-                signal.signal_type in FIVE_MINUTE_PATTERN_SIGNAL_TYPES
-                or signal.signal_type in PROMOTED_SHADOW_SIGNAL_TYPES
-            ) and plan is not None:
+            if entry_px > 0 and dir_norm in {"long", "short"}:
+                sign = 1.0 if dir_norm == "long" else -1.0
+                stop_px = plan.stop_price if plan is not None else round(entry_px * (1.0 - sign * 0.005), 6)
+                target_px = plan.target_price if plan is not None else round(entry_px * (1.0 + sign * 0.008), 6)
                 tracked = TrackedSignal(
                     signal_id=str(signal.signal_id),
                     ticker=signal.ticker,
                     instrument_id=signal.instrument_id,
                     signal_type=signal.signal_type,
-                    direction=plan.direction,
-                    entry_price=plan.entry_price,
-                    stop_price=plan.stop_price,
-                    target_price=plan.target_price,
+                    direction=dir_norm,
+                    entry_price=entry_px,
+                    stop_price=stop_px,
+                    target_price=target_px,
                     chat_id=str(telegram.chat_id),
                     message_id=int(msg_id),
                     message_thread_id=telegram.message_thread_id,
                     opened_at=now_utc,
+                    dynamic_exit_mode=True,
                 )
                 store.save(tracked)
         except Exception as exc:

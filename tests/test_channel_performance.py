@@ -440,27 +440,31 @@ def test_bot_scenario_report_excludes_open_and_sql_strictly_delivered() -> None:
         def load_price_window(self, *, instrument_id: str, signal_at, horizons_seconds, payload_price=None):
             del signal_at, horizons_seconds
             if instrument_id == "NGZ6_SPBFUT":
+                # Drops to -0.6% -> triggers STOP (-0.50 - 0.08 = -0.58%)
                 return ForwardPriceWindow(
                     entry_price=payload_price,
-                    horizon_prices=(99.1, 98.4),
-                    forward_prices=(99.1, 98.4),
+                    horizon_prices=(99.4, 98.4),
+                    forward_prices=(99.4, 98.4),
                 )
             if instrument_id == "SRH7_SPBFUT":
+                # Short rallies to +0.5% then retraces to +0.2% -> TRAIL (+0.30 - 0.08 = +0.22%)
                 return ForwardPriceWindow(
                     entry_price=payload_price,
-                    horizon_prices=(99.4, 99.0),
-                    forward_prices=(99.4, 99.0),
+                    horizon_prices=(99.5, 99.8),
+                    forward_prices=(99.5, 99.8),
                 )
             if instrument_id == "SBER_TQBR":
+                # Still open (only 10m old) -> OPEN
                 return ForwardPriceWindow(
                     entry_price=payload_price,
                     horizon_prices=(100.1,),
                     forward_prices=(100.1,),
                 )
+            # Long hits +0.25% (BE armed at +0.08%) then dips to +0.05% -> BE (0.0%)
             return ForwardPriceWindow(
                 entry_price=payload_price,
-                horizon_prices=(101.2,),
-                forward_prices=(101.2,),
+                horizon_prices=(100.25, 100.05),
+                forward_prices=(100.25, 100.05),
             )
 
     since_today = datetime(2026, 12, 21, 21, 0, tzinfo=UTC)
@@ -474,17 +478,18 @@ def test_bot_scenario_report_excludes_open_and_sql_strictly_delivered() -> None:
     assert report.total_evaluated == 4
     bs = report.bot_scenario
     assert bs is not None
-    assert bs.total_count == 2
+    assert bs.total_count == 3
     assert bs.stop_count == 1
     assert bs.tp_count == 1
+    assert bs.be_count == 1
     assert bs.time_count == 0
     assert bs.open_count == 1
     assert bs.win_count == 1
-    assert bs.total_net_return_pct == pytest.approx((-1.44 - 0.08) + (0.5 - 0.08))
+    assert bs.total_net_return_pct == pytest.approx((-0.50 - 0.08) + (0.30 - 0.08) + 0.0)
 
     caption = render_channel_performance_caption(report)
     assert "Потенциал импульсов (MFE):" in caption
-    assert "По сценарию бота" in caption
+    assert "По сценарию бота C5" in caption
     assert "в работе 1" in caption
     assert "мин" not in caption
 
