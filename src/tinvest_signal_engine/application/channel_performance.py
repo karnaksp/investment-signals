@@ -14,6 +14,7 @@ from tinvest_signal_engine.domain.channel_performance import (
     build_channel_performance_report,
     compute_best_horizon_outcome,
     resolve_signal_direction,
+    simulate_bot_scenario_trade,
 )
 
 _MSK = ZoneInfo("Europe/Moscow")
@@ -35,6 +36,7 @@ class ForwardPriceWindow:
     entry_price: float | None
     horizon_prices: tuple[float, ...]
     horizon_points: tuple[tuple[int, float], ...] = ()
+    forward_prices: tuple[float, ...] = ()
 
 
 class DeliveredSignalSource(Protocol):
@@ -122,6 +124,8 @@ class GenerateChannelPerformanceReport:
         until: datetime,
     ) -> list[SignalOutcomeObservation]:
         candidates = self._signal_source.load_delivered_signals(since=since, until=until)
+        max_horizon_s = max(self._horizons_seconds, default=14400)
+        until_day = until.astimezone(_MSK).date()
         observations: list[SignalOutcomeObservation] = []
         for candidate in candidates:
             direction = resolve_signal_direction(
@@ -151,6 +155,24 @@ class GenerateChannelPerformanceReport:
             if outcome is None:
                 continue
             best_pct, best_horizon_seconds = outcome
+            target_px, stop_px = _extract_explicit_bot_levels(candidate.payload)
+            bot_outcome: str | None = None
+            bot_net_return_pct: float | None = None
+            if target_px is not None and stop_px is not None and window.forward_prices:
+                is_window_closed = (
+                    (until - candidate.detected_at).total_seconds() >= max_horizon_s
+                    or candidate.detected_at.astimezone(_MSK).date() < until_day
+                )
+                bot_sim = simulate_bot_scenario_trade(
+                    direction=direction,
+                    entry_price=window.entry_price,
+                    target_price=target_px,
+                    stop_price=stop_px,
+                    forward_prices=window.forward_prices,
+                    is_window_closed=is_window_closed,
+                )
+                if bot_sim is not None:
+                    bot_outcome, bot_net_return_pct = bot_sim
             observations.append(
                 SignalOutcomeObservation(
                     signal_id=candidate.signal_id,
@@ -162,9 +184,21 @@ class GenerateChannelPerformanceReport:
                     entry_price=window.entry_price,
                     best_return_pct=best_pct,
                     best_horizon_seconds=best_horizon_seconds,
+                    bot_outcome=bot_outcome,
+                    bot_net_return_pct=bot_net_return_pct,
                 )
             )
         return observations
+
+
+def _extract_explicit_bot_levels(payload: dict[str, Any]) -> tuple[float | None, float | None]:
+    raw_tp = payload.get("target_price")
+    raw_sl = payload.get("stop_price")
+    if not isinstance(raw_sl, (int, float)) or raw_sl <= 0:
+        raw_sl = payload.get("invalidation_price")
+    tp = float(raw_tp) if isinstance(raw_tp, (int, float)) and raw_tp > 0 else None
+    sl = float(raw_sl) if isinstance(raw_sl, (int, float)) and raw_sl > 0 else None
+    return tp, sl
 
 
 def _extract_payload_price(payload: dict[str, Any]) -> float | None:

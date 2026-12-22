@@ -23,6 +23,8 @@ EVALUATION_HORIZONS_SECONDS: tuple[int, ...] = (
     14400,
 )
 
+BOT_SCENARIO_FEE_PCT: float = 0.08
+
 SIGNAL_TYPE_LABELS_RU: dict[str, str] = {
     "price_jump": "Импульс цены",
     "aggressive_trade_burst": "Крупные сделки",
@@ -206,6 +208,48 @@ def compute_best_horizon_return_pct(
     return outcome[0] if outcome is not None else None
 
 
+def simulate_bot_scenario_trade(
+    *,
+    direction: str,
+    entry_price: float,
+    target_price: float,
+    stop_price: float,
+    forward_prices: Sequence[float],
+    is_window_closed: bool = True,
+    fee_pct: float = BOT_SCENARIO_FEE_PCT,
+) -> tuple[str, float] | None:
+    """Chronologically simulate explicit bot TP/SL levels net of round-trip fee."""
+    if direction not in {"long", "short"}:
+        return None
+    if entry_price <= 0 or target_price <= 0 or stop_price <= 0 or not forward_prices:
+        return None
+    if direction == "long" and not (stop_price < entry_price < target_price):
+        return None
+    if direction == "short" and not (target_price < entry_price < stop_price):
+        return None
+
+    sign = 1.0 if direction == "long" else -1.0
+    for price in forward_prices:
+        if price <= 0:
+            continue
+        hit_stop = price <= stop_price if direction == "long" else price >= stop_price
+        if hit_stop:
+            gross = (stop_price - entry_price) / entry_price * 100.0 * sign
+            return "STOP", gross - fee_pct
+        hit_tp = price >= target_price if direction == "long" else price <= target_price
+        if hit_tp:
+            gross = (target_price - entry_price) / entry_price * 100.0 * sign
+            return "TP", gross - fee_pct
+
+    if not is_window_closed:
+        return "OPEN", 0.0
+    valid_prices = [p for p in forward_prices if p > 0]
+    if not valid_prices:
+        return None
+    gross = (valid_prices[-1] - entry_price) / entry_price * 100.0 * sign
+    return "TIME", gross - fee_pct
+
+
 @dataclass(frozen=True, slots=True)
 class SignalOutcomeObservation:
     signal_id: str
@@ -217,6 +261,26 @@ class SignalOutcomeObservation:
     entry_price: float
     best_return_pct: float
     best_horizon_seconds: int = 0
+    bot_outcome: str | None = None
+    bot_net_return_pct: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class BotScenarioSummary:
+    total_count: int
+    tp_count: int
+    stop_count: int
+    time_count: int
+    open_count: int
+    win_count: int
+    total_net_return_pct: float
+    avg_win_pct: float
+    avg_loss_pct: float
+    worst_stop_pct: float
+
+    @property
+    def win_rate_pct(self) -> float:
+        return (self.win_count / self.total_count * 100.0) if self.total_count else 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -260,6 +324,7 @@ class ChannelPerformanceReport:
     top_signals: tuple[SignalOutcomeObservation, ...]
     by_type: tuple[SignalTypeSummary, ...]
     observations: tuple[SignalOutcomeObservation, ...] = ()
+    bot_scenario: BotScenarioSummary | None = None
 
     @property
     def win_rate_pct(self) -> float:
@@ -354,6 +419,35 @@ def build_channel_performance_report(
             )
         )
 
+    closed_bot = [
+        obs
+        for obs in observations
+        if obs.bot_outcome in {"TP", "STOP", "TIME"} and obs.bot_net_return_pct is not None
+    ]
+    open_bot_count = sum(1 for obs in observations if obs.bot_outcome == "OPEN")
+    bot_scenario: BotScenarioSummary | None = None
+    if closed_bot or open_bot_count > 0:
+        bot_returns = [float(obs.bot_net_return_pct or 0.0) for obs in closed_bot]
+        bot_wins = [r for r in bot_returns if r > 0]
+        bot_losses = [r for r in bot_returns if r <= 0]
+        stop_returns = [
+            float(obs.bot_net_return_pct or 0.0)
+            for obs in closed_bot
+            if obs.bot_outcome == "STOP"
+        ]
+        bot_scenario = BotScenarioSummary(
+            total_count=len(closed_bot),
+            tp_count=sum(1 for obs in closed_bot if obs.bot_outcome == "TP"),
+            stop_count=sum(1 for obs in closed_bot if obs.bot_outcome == "STOP"),
+            time_count=sum(1 for obs in closed_bot if obs.bot_outcome == "TIME"),
+            open_count=open_bot_count,
+            win_count=len(bot_wins),
+            total_net_return_pct=sum(bot_returns),
+            avg_win_pct=(sum(bot_wins) / len(bot_wins)) if bot_wins else 0.0,
+            avg_loss_pct=(sum(bot_losses) / len(bot_losses)) if bot_losses else 0.0,
+            worst_stop_pct=min(stop_returns) if stop_returns else 0.0,
+        )
+
     return ChannelPerformanceReport(
         period_start=period_start,
         period_end=period_end,
@@ -370,6 +464,7 @@ def build_channel_performance_report(
         top_signals=top_signals,
         by_type=tuple(type_rows[:type_limit]),
         observations=tuple(chronological),
+        bot_scenario=bot_scenario,
     )
 
 

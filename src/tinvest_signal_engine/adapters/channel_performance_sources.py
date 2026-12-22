@@ -49,22 +49,7 @@ class PostgresDeliveredSignalSource:
                   AND source_event_type <> 'historical_candle_replay'
                   AND signal_type NOT LIKE 'market_session_%%'
                   AND signal_type <> 'daily_futures_position_report'
-                  AND (
-                      payload_json->>'delivery_status' = 'delivered'
-                      OR (
-                          payload_json->>'delivery_reason_code' IN (
-                              'delivery_event_age_exceeded',
-                              'delivery_event_time_in_future'
-                          )
-                          AND COALESCE((payload_json->>'quality_score')::int, 0) >= 80
-                      )
-                      OR (
-                          signal_type = 'price_jump'
-                          AND class_code = 'TQBR'
-                          AND COALESCE((payload_json->>'quality_score')::int, 0) >= 90
-                          AND COALESCE((payload_json->>'window_notional')::double precision, 0) >= 10000000
-                      )
-                  )
+                  AND payload_json->>'delivery_status' = 'delivered'
                 ORDER BY detected_at DESC, signal_id DESC
                 """,
                 {"since": since, "until": until},
@@ -239,8 +224,15 @@ def extract_price_window_from_bars(
             p = candidates[-1]
             horizon_prices.append(p)
             horizon_points.append((horizon, p))
+    max_horizon_end = sig_utc + timedelta(seconds=max(horizons_seconds)) if horizons_seconds else sig_utc
+    forward_prices = tuple(
+        price
+        for ts, price in bars
+        if sig_utc < ts <= max_horizon_end and ts.astimezone(_MSK).date() == sig_day and price > 0
+    )
     return ForwardPriceWindow(
         entry_price=entry_price,
         horizon_prices=tuple(horizon_prices),
         horizon_points=tuple(horizon_points),
+        forward_prices=forward_prices,
     )

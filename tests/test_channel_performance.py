@@ -275,3 +275,196 @@ def test_single_day_since_override_skips_fallback_and_formats_day_labels() -> No
     )
     assert "Статистика сигналов за неделю" in weekly_caption
 
+
+def test_simulate_bot_scenario_trade_chronological_first_hit_and_open() -> None:
+    from tinvest_signal_engine.domain.channel_performance import (
+        simulate_bot_scenario_trade,
+    )
+
+    # Stop hits before later rally above target -> STOP locked with fee deducted
+    stop_res = simulate_bot_scenario_trade(
+        direction="long",
+        entry_price=100.0,
+        target_price=101.0,
+        stop_price=99.0,
+        forward_prices=(99.5, 98.9, 102.0),
+    )
+    assert stop_res is not None
+    assert stop_res[0] == "STOP"
+    assert stop_res[1] == pytest.approx(-1.08)
+
+    # Target hits first -> TP locked with fee deducted
+    tp_res = simulate_bot_scenario_trade(
+        direction="short",
+        entry_price=100.0,
+        target_price=99.2,
+        stop_price=100.5,
+        forward_prices=(99.8, 99.1, 101.0),
+    )
+    assert tp_res is not None
+    assert tp_res[0] == "TP"
+    assert tp_res[1] == pytest.approx(0.72)
+
+    # Neither hit while window is still open -> OPEN (no P&L penalty)
+    open_res = simulate_bot_scenario_trade(
+        direction="long",
+        entry_price=100.0,
+        target_price=101.0,
+        stop_price=99.0,
+        forward_prices=(100.2, 100.1),
+        is_window_closed=False,
+    )
+    assert open_res == ("OPEN", 0.0)
+
+    # Neither hit after window closes -> TIME exit net of fee
+    time_res = simulate_bot_scenario_trade(
+        direction="long",
+        entry_price=100.0,
+        target_price=101.0,
+        stop_price=99.0,
+        forward_prices=(100.2, 100.5),
+        is_window_closed=True,
+    )
+    assert time_res is not None
+    assert time_res[0] == "TIME"
+    assert time_res[1] == pytest.approx(0.42)
+
+
+def test_bot_scenario_report_excludes_open_and_sql_strictly_delivered() -> None:
+    from tinvest_signal_engine.adapters.channel_performance_sources import (
+        PostgresDeliveredSignalSource,
+    )
+
+    captured_sql: list[str] = []
+
+    class FakeCursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, sql, params):
+            del params
+            captured_sql.append(sql)
+
+        def fetchall(self):
+            return []
+
+    class FakeConn:
+        def cursor(self, **kwargs):
+            del kwargs
+            return FakeCursor()
+
+    PostgresDeliveredSignalSource(FakeConn()).load_delivered_signals(
+        since=NOW - timedelta(days=1),
+        until=NOW,
+    )
+    assert len(captured_sql) == 1
+    assert "payload_json->>'delivery_status' = 'delivered'" in captured_sql[0]
+    assert "delivery_event_age_exceeded" not in captured_sql[0]
+    assert "window_notional" not in captured_sql[0]
+
+    class FakeSignals:
+        def load_delivered_signals(self, *, since: datetime, until: datetime):
+            del since, until
+            return (
+                # Closed STOP even though later horizon rallies +2%
+                DeliveredSignalCandidate(
+                    signal_id="b1",
+                    ticker="NGZ6",
+                    instrument_id="NGZ6_SPBFUT",
+                    signal_type="bear_trap_long",
+                    detected_at=datetime(2026, 12, 22, 6, 0, tzinfo=UTC),
+                    metric_value=10.0,
+                    payload={"direction": "long", "price": 100.0, "target_price": 100.5, "invalidation_price": 99.2},
+                ),
+                # Closed TP
+                DeliveredSignalCandidate(
+                    signal_id="b2",
+                    ticker="SRH7",
+                    instrument_id="SRH7_SPBFUT",
+                    signal_type="bull_trap_short",
+                    detected_at=datetime(2026, 12, 22, 7, 0, tzinfo=UTC),
+                    metric_value=-10.0,
+                    payload={"direction": "short", "price": 100.0, "target_price": 99.5, "invalidation_price": 100.4},
+                ),
+                # Still open (only 10m old) -> excluded from closed P&L, counted in open_count
+                DeliveredSignalCandidate(
+                    signal_id="b3",
+                    ticker="SBER",
+                    instrument_id="SBER_TQBR",
+                    signal_type="evening_thin_dislocation_short",
+                    detected_at=datetime(2026, 12, 22, 16, 5, tzinfo=UTC),
+                    metric_value=-5.0,
+                    payload={"direction": "short", "price": 100.0, "target_price": 99.0, "invalidation_price": 100.5},
+                ),
+                # No explicit levels -> included in MFE, ignored in bot_scenario
+                DeliveredSignalCandidate(
+                    signal_id="b4",
+                    ticker="MAGN",
+                    instrument_id="MAGN_TQBR",
+                    signal_type="confirmed_impulse_long",
+                    detected_at=datetime(2026, 12, 22, 10, 0, tzinfo=UTC),
+                    metric_value=15.0,
+                    payload={"direction": "long", "price": 100.0},
+                ),
+            )
+
+    class FakePrices:
+        def load_price_window(self, *, instrument_id: str, signal_at, horizons_seconds, payload_price=None):
+            del signal_at, horizons_seconds
+            if instrument_id == "NGZ6_SPBFUT":
+                return ForwardPriceWindow(
+                    entry_price=payload_price,
+                    horizon_prices=(99.1, 102.0),
+                    forward_prices=(99.1, 102.0),
+                )
+            if instrument_id == "SRH7_SPBFUT":
+                return ForwardPriceWindow(
+                    entry_price=payload_price,
+                    horizon_prices=(99.4, 99.0),
+                    forward_prices=(99.4, 99.0),
+                )
+            if instrument_id == "SBER_TQBR":
+                return ForwardPriceWindow(
+                    entry_price=payload_price,
+                    horizon_prices=(100.1,),
+                    forward_prices=(100.1,),
+                )
+            return ForwardPriceWindow(
+                entry_price=payload_price,
+                horizon_prices=(101.2,),
+                forward_prices=(101.2,),
+            )
+
+    since_today = datetime(2026, 12, 21, 21, 0, tzinfo=UTC)
+    as_of_today = datetime(2026, 12, 22, 16, 15, tzinfo=UTC)
+    report = GenerateChannelPerformanceReport(
+        signal_source=FakeSignals(),
+        price_source=FakePrices(),
+        publisher=None,
+    ).execute(as_of=as_of_today, since_override=since_today, send=False)
+
+    assert report.total_evaluated == 4
+    bs = report.bot_scenario
+    assert bs is not None
+    assert bs.total_count == 2
+    assert bs.stop_count == 1
+    assert bs.tp_count == 1
+    assert bs.time_count == 0
+    assert bs.open_count == 1
+    assert bs.win_count == 1
+    assert bs.total_net_return_pct == pytest.approx((-0.8 - 0.08) + (0.5 - 0.08))
+
+    caption = render_channel_performance_caption(report)
+    assert "Потенциал импульсов (MFE):" in caption
+    assert "По сценарию бота" in caption
+    assert "в работе 1" in caption
+    assert "мин" not in caption
+
+    png = render_channel_performance_png(report)
+    image = Image.open(BytesIO(png))
+    assert image.width == 1080
+    assert image.height > 600
+

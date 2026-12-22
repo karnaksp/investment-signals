@@ -322,7 +322,11 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
     # Header (clean title + period pill, no explanatory subtext)
     single_day = report.period_start == report.period_end
     header_title = "Статистика сигналов за день" if single_day else "Статистика сигналов за неделю"
-    hero_label = "ОБЩАЯ ДОХОДНОСТЬ ЗА ДЕНЬ" if single_day else "ОБЩАЯ ДОХОДНОСТЬ ЗА ПЕРИОД"
+    hero_label = (
+        "ПОТЕНЦИАЛ ИМПУЛЬСОВ ЗА ДЕНЬ · MFE"
+        if single_day
+        else "ПОТЕНЦИАЛ ИМПУЛЬСОВ ЗА ПЕРИОД · MFE"
+    )
     d.text((margin, 38 * scale), header_title, font=_font(48 * scale, bold=True), fill=_INK)
     period_str = _format_period_ru(report.period_start, report.period_end)
     pb = d.textbbox((0, 0), period_str, font=f_pill)
@@ -432,7 +436,50 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
         d.text((cx + 22 * scale, y + 58 * scale), val, font=_font(36 * scale, bold=True), fill=col)
         d.text((cx + 22 * scale, y + 112 * scale), sub, font=_font(20 * scale, bold=False), fill=_MUTED)
 
-    y += card_h + 34 * scale
+    bs = report.bot_scenario
+    if bs is not None and bs.total_count > 0:
+        y += card_h + 20 * scale
+        strip_h = 92 * scale
+        d.rounded_rectangle(
+            (margin, y, width - margin, y + strip_h),
+            radius=16 * scale,
+            fill=(248, 250, 252, 255),
+            outline=_BORDER,
+            width=2,
+        )
+        bs_col = _GREEN_DARK if bs.total_net_return_pct > 0.005 else _MUTED
+        d.text(
+            (margin + 24 * scale, y + 16 * scale),
+            "По сценарию бота (закрытые с ур. · -0.08%)",
+            font=_font(21 * scale, bold=True),
+            fill=_MUTED,
+        )
+        d.text(
+            (width - margin - 24 * scale, y + 14 * scale),
+            f"{_fmt_pct(bs.total_net_return_pct, decimals=2)} ({bs.total_count} шт.)",
+            anchor="ra",
+            font=_font(24 * scale, bold=True),
+            fill=bs_col,
+        )
+        left_parts = [f"Тейк: {bs.tp_count}", f"Стоп: {bs.stop_count}", f"Время: {bs.time_count}"]
+        if bs.open_count > 0:
+            left_parts.append(f"В работе: {bs.open_count}")
+        d.text(
+            (margin + 24 * scale, y + 52 * scale),
+            " · ".join(left_parts),
+            font=_font(19 * scale, bold=False),
+            fill=_MUTED,
+        )
+        d.text(
+            (width - margin - 24 * scale, y + 52 * scale),
+            f"В плюсе: {round(bs.win_rate_pct)}% · ср. {_fmt_pct(bs.avg_win_pct, decimals=2)} / {_fmt_pct(bs.avg_loss_pct, decimals=2)}",
+            anchor="ra",
+            font=_font(19 * scale, bold=False),
+            fill=_MUTED,
+        )
+        y += strip_h + 26 * scale
+    else:
+        y += card_h + 34 * scale
 
     # Realization time vs return curve
     if len(report.by_horizon) >= 2:
@@ -562,13 +609,21 @@ def render_channel_performance_caption(report: ChannelPerformanceReport) -> str:
     lines = [
         f"<b>{title}</b> ({html.escape(_format_period_ru(report.period_start, report.period_end))})",
         "",
-        f"Общая доходность: <b>{_fmt_pct(report.total_return_pct, decimals=2)}</b>",
+        f"Потенциал импульсов (MFE): <b>{_fmt_pct(report.total_return_pct, decimals=2)}</b>",
         f"В плюсе: <b>{report.positive_count} из {report.total_evaluated}</b> ({round(report.win_rate_pct)}%)",
     ]
     if report.best_signal is not None:
         lines.append(
             f"Лучший сигнал: <b>{html.escape(report.best_signal.ticker)}</b> "
             f"({_fmt_pct(report.best_signal.best_return_pct, decimals=2)})"
+        )
+    bs = report.bot_scenario
+    if bs is not None and bs.total_count > 0:
+        open_part = f" · в работе {bs.open_count}" if bs.open_count > 0 else ""
+        lines.append(
+            f"<i>По сценарию бота ({bs.total_count} закр., чистыми): "
+            f"{_fmt_pct(bs.total_net_return_pct, decimals=2)} · "
+            f"тейк {bs.tp_count} / стоп {bs.stop_count} / время {bs.time_count}{open_part}</i>"
         )
     caption = "\n".join(lines)
     return caption[:1024]
