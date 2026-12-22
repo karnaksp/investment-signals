@@ -93,3 +93,16 @@ def test_db_hygiene_and_shadow_audit_scheduled_in_orchestration_defs() -> None:
     assert scheds["shadow_promotion_audit"].cron_schedule == "55 23 * * 1-5"
     assert scheds["shadow_promotion_audit"].execution_timezone == "Europe/Moscow"
     assert scheds["shadow_promotion_audit"].default_status is DefaultScheduleStatus.RUNNING
+
+
+def test_daily_channel_performance_dashboard_scheduled_at_23_msk() -> None:
+    for mod in (orchestration_defs, futures_orchestration_defs):
+        jobs = {j.name: j for j in mod.defs.jobs}
+        scheds = {s.name: s for s in mod.defs.schedules}
+        assert "daily_channel_performance_dashboard_job" in jobs
+        assert jobs["daily_channel_performance_dashboard_job"].executor_def is in_process_executor
+        assert "daily_channel_performance_dashboard" in scheds
+        sched = scheds["daily_channel_performance_dashboard"]
+        assert sched.cron_schedule == "0 23 * * *"
+        assert sched.execution_timezone == "Europe/Moscow"
+        assert sched.default_status is DefaultScheduleStatus.RUNNING

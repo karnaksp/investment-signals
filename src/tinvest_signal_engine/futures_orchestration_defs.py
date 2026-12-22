@@ -194,6 +194,43 @@ channel_performance_dashboard_schedule = ScheduleDefinition(
 
 
 @op(
+    name="publish_daily_channel_performance_dashboard",
+    tags={"component": "channel-performance"},
+    retry_policy=RetryPolicy(max_retries=2, delay=60),
+)
+def publish_daily_channel_performance_dashboard_op(context) -> None:
+    from tinvest_signal_engine.services.channel_performance import (
+        run_once as run_channel_performance,
+    )
+
+    report = run_channel_performance(dry_run=False, today_only=True)
+    context.log.info(
+        "Daily channel performance dashboard: evaluated=%s positive=%s total_return_pct=%.2f",
+        report.total_evaluated,
+        report.positive_count,
+        report.total_return_pct,
+    )
+
+
+@job(
+    name="daily_channel_performance_dashboard_job",
+    executor_def=in_process_executor,
+    tags={"dagster/max_runtime": "300"},
+)
+def daily_channel_performance_dashboard_job() -> None:
+    publish_daily_channel_performance_dashboard_op()
+
+
+daily_channel_performance_dashboard_schedule = ScheduleDefinition(
+    name="daily_channel_performance_dashboard",
+    job=daily_channel_performance_dashboard_job,
+    cron_schedule="0 23 * * *",
+    execution_timezone="Europe/Moscow",
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+
+
+@op(
     name="run_db_hygiene",
     tags={"component": "db-hygiene"},
     retry_policy=RetryPolicy(max_retries=1, delay=120),
@@ -618,6 +655,7 @@ defs = Definitions(
         premarket_briefing_job,
         evening_recap_job,
         channel_performance_dashboard_job,
+        daily_channel_performance_dashboard_job,
         db_hygiene_job,
         post_open_check_job,
         pre_us_check_job,
@@ -639,6 +677,7 @@ defs = Definitions(
         premarket_briefing_schedule,
         evening_recap_schedule,
         channel_performance_dashboard_schedule,
+        daily_channel_performance_dashboard_schedule,
         db_hygiene_schedule,
         post_open_check_schedule,
         pre_us_check_schedule,
