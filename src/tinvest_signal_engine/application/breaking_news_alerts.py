@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-import html
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
-from zoneinfo import ZoneInfo
 
+from tinvest_signal_engine.domain.breaking_news_llm import (
+    render_breaking_news_alert_html,
+)
 from tinvest_signal_engine.domain.news_intelligence import (
     NewsCluster,
     NewsEventCategory,
-    format_cluster_sources_html,
     has_tier1_source,
     is_digest_or_reprint,
 )
@@ -21,8 +21,6 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from tinvest_signal_engine.domain.trader_profile import TraderProfile
-
-_MSK = ZoneInfo("Europe/Moscow")
 _DIGEST_RECAP_MARKERS = (
     "итоги недели",
     "недельный обзор",
@@ -132,26 +130,17 @@ def select_breaking_news_alerts(
         else:
             continue
 
-        pub_msk_str = pub_utc.astimezone(_MSK).strftime("%d.%m %H:%M МСК")
-        lines = [f"<b>{html.escape(c.title)}</b>"]
-        if c.tickers:
-            lines.append("• <b>Инструменты:</b> " + ", ".join(f"<code>{html.escape(t)}</code>" for t in c.tickers[:5]))
-        if moved_note:
-            lines.append(f"• <b>Реакция рынка:</b> {html.escape(moved_note)}")
-        if pos_warning:
-            lines.append(f"• <b>{html.escape(pos_warning)}</b>")
-        meta_parts = [f"Опубликовано: {html.escape(pub_msk_str)}"]
-        if c.sources:
-            meta_parts.append(f"Источники: {format_cluster_sources_html(c, max_sources=3)}")
-        lines.append(f"• <i>{' · '.join(meta_parts)}</i>")
-
         selected.append(
             BreakingAlertCandidate(
                 cluster=c,
                 reason_ru=reason,
                 linked_move_note=moved_note,
                 position_warning=pos_warning,
-                message_html="\n".join(lines),
+                message_html=render_breaking_news_alert_html(
+                    cluster=c,
+                    linked_move_note=moved_note,
+                    position_warning=pos_warning,
+                ),
             )
         )
     return tuple(selected)

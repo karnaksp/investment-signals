@@ -1006,8 +1006,136 @@ def _resolve_breaking_news_telegram_target() -> tuple[str | None, str | None, in
     )
 
 
+def _build_breaking_news_market_context(
+    tickers: tuple[str, ...],
+    moex_prices: Mapping[str, Mapping[str, float]],
+) -> tuple[str, ...]:
+    """Build compact live MOEX quote context lines for breaking-news LLM synthesis."""
+    from tinvest_signal_engine.domain.number_format import signed_float
+
+    lines: list[str] = []
+    seen_bases: set[str] = set()
+    for t in tickers[:5]:
+        for key, rec in moex_prices.items():
+            base = key.split("_", maxsplit=1)[0]
+            if base in seen_bases:
+                continue
+            if base != t and not (len(t) == 2 and base.startswith(t)):
+                continue
+            price = rec.get("price") or rec.get("last_price")
+            if price is None:
+                continue
+            parts = [f"{base}: цена {float(price):.2f}"]
+            chg5 = rec.get("change_5m_pct")
+            if chg5 is not None:
+                parts.append(f"5м {signed_float(float(chg5), 2)}%")
+            chg_day = rec.get("change_day_pct") or rec.get("change_pct")
+            if chg_day is not None:
+                parts.append(f"сессия {signed_float(float(chg_day), 2)}%")
+            lines.append(", ".join(parts))
+            seen_bases.add(base)
+            break
+    return tuple(lines)
+
+
+def _enrich_breaking_news_candidate_html(
+    rc: Any,
+    cand: Any,
+    moex_prices: Mapping[str, Mapping[str, float]],
+) -> str:
+    """Synthesize LLM thesis bullets and market impact for one breaking-news alert (fail-open)."""
+    if os.getenv("BREAKING_NEWS_LLM_ENABLED", "true").lower() not in {"1", "true", "yes"}:
+        return str(cand.message_html)
+    from tinvest_signal_engine.config import load_secret
+
+    api_key = (
+        os.getenv("GEMINI_API_KEY")
+        or load_secret("GEMINI_API_KEY", service_name="delivery_worker")
+        or ""
+    ).strip()
+    if not api_key:
+        return str(cand.message_html)
+
+    from tinvest_signal_engine.adapters.gemini_analyzer import GeminiLlmAnalyzer
+    from tinvest_signal_engine.adapters.news_article_fetcher import (
+        fetch_breaking_news_article_texts,
+    )
+    from tinvest_signal_engine.adapters.redis_llm_budget import RedisLlmBudgetStore
+    from tinvest_signal_engine.domain.breaking_news_llm import (
+        BreakingNewsDigestResult,
+        BreakingNewsLlmContext,
+        build_breaking_news_excerpts,
+        render_breaking_news_alert_html,
+    )
+    from tinvest_signal_engine.domain.llm_budget import LlmBudgetPolicy
+
+    daily_limit = int(os.getenv("LLM_DAILY_TOKEN_BUDGET") or "150000")
+    budget_store = RedisLlmBudgetStore(
+        rc,
+        policy=LlmBudgetPolicy(daily_total_tokens=daily_limit),
+    )
+    cluster = cand.cluster
+    cache_key = f"llm:breaking_news:v1:{cluster.cluster_id}:{len(cluster.sources)}"
+    cached = budget_store.get_cached(cache_key)
+    if isinstance(cached, Mapping):
+        cached_digest = BreakingNewsDigestResult.from_cache_dict(cached)
+        if cached_digest is not None:
+            return render_breaking_news_alert_html(
+                cluster=cluster,
+                linked_move_note=cand.linked_move_note,
+                position_warning=cand.position_warning,
+                digest=cached_digest,
+            )
+
+    if not budget_store.allow(feature="breaking_news", estimated_tokens=1100):
+        logger.debug("Breaking news LLM budget exceeded; sending deterministic alert for %s", cluster.cluster_id)
+        return str(cand.message_html)
+
+    excerpts = build_breaking_news_excerpts(cluster)
+    if cluster.source_urls and all(len(e.text) < 240 for e in excerpts):
+        fetched_texts = fetch_breaking_news_article_texts(
+            cluster.source_urls,
+            timeout_seconds=3.5,
+            max_sources=2,
+        )
+        if fetched_texts:
+            excerpts = build_breaking_news_excerpts(cluster, fetched_texts=fetched_texts)
+
+    context = BreakingNewsLlmContext(
+        cluster=cluster,
+        source_excerpts=excerpts,
+        linked_move_note=cand.linked_move_note,
+        position_warning=cand.position_warning,
+        market_context_lines=_build_breaking_news_market_context(cluster.tickers, moex_prices),
+    )
+    model_name = os.getenv("GEMINI_ANALYZER_MODEL") or "gemini-flash-lite-latest"
+    analyzer = GeminiLlmAnalyzer(
+        api_key=api_key,
+        analyzer_model=model_name,
+        timeout_seconds=float(os.getenv("BREAKING_NEWS_LLM_TIMEOUT_SECONDS") or "12.0"),
+    )
+    try:
+        digest = analyzer.synthesize_breaking_news(context)
+    except Exception as exc:
+        logger.warning("Breaking news LLM synthesis failed for %s: %s", cluster.cluster_id, exc)
+        return str(cand.message_html)
+    finally:
+        analyzer.close()
+
+    if digest is None:
+        return str(cand.message_html)
+    budget_store.record_usage(feature="breaking_news", tokens_used=digest.tokens_used or 800)
+    budget_store.set_cached(cache_key, digest.to_cache_dict())
+    return render_breaking_news_alert_html(
+        cluster=cluster,
+        linked_move_note=cand.linked_move_note,
+        position_warning=cand.position_warning,
+        digest=digest,
+    )
+
+
 def dispatch_breaking_news_once(rc: Any) -> int:
-    """Send high-precision verified breaking news alerts (0 LLM tokens, max 3/hour)."""
+    """Send high-precision verified breaking news alerts (max 3/hour, optional LLM digest)."""
     if os.getenv("BREAKING_NEWS_ALERTS_ENABLED", "true").lower() not in {"1", "true", "yes"}:
         return 0
     from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
@@ -1045,7 +1173,7 @@ def dispatch_breaking_news_once(rc: Any) -> int:
     client = telegram_http_client()
     try:
         for cand in candidates:
-            msg_text = cand.message_html
+            msg_text = _enrich_breaking_news_candidate_html(rc, cand, prices)
             if len(msg_text) > 4096:
                 from tinvest_signal_engine.adapters.telegram_command_replies import (
                     _safe_truncate_html,

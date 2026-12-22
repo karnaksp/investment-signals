@@ -169,6 +169,67 @@ def news_category_label_ru(category: NewsEventCategory | str) -> str:
         return "Рынок"
 
 
+def _normalize_source_items(raw: object) -> tuple[tuple[str, str, str], ...]:
+    """Normalize stored per-source (source, title, summary) triples with deduplication and bounds."""
+    items: list[tuple[str, str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    if not isinstance(raw, (list, tuple)):
+        return ()
+    for entry in raw:
+        if isinstance(entry, Mapping):
+            src = str(entry.get("source") or "").strip()[:60]
+            ttl = " ".join(str(entry.get("title") or "").split())[:300]
+            body = " ".join(str(entry.get("summary") or "").split())[:800]
+        elif isinstance(entry, (list, tuple)) and len(entry) >= 2:
+            src = str(entry[0] or "").strip()[:60]
+            ttl = " ".join(str(entry[1] or "").split())[:300]
+            body = " ".join(str(entry[2] or "").split())[:800] if len(entry) >= 3 else ""
+        else:
+            continue
+        if not ttl and not body:
+            continue
+        key = (src.lower(), ttl.lower())
+        if key in seen:
+            continue
+        seen.add(key)
+        items.append((src, ttl, body))
+        if len(items) >= 6:
+            break
+    return tuple(items)
+
+
+def _merge_source_items(
+    existing: NewsCluster,
+    incoming: NewsCluster,
+) -> tuple[tuple[str, str, str], ...]:
+    """Preserve distinct per-source headlines and summaries across a merged NewsCluster."""
+    base_existing = existing.source_items or (
+        ((existing.sources[0] if existing.sources else ""), existing.title, existing.summary),
+    )
+    base_incoming = incoming.source_items or (
+        ((incoming.sources[0] if incoming.sources else ""), incoming.title, incoming.summary),
+    )
+    merged: list[tuple[str, str, str]] = []
+    index_by_key: dict[tuple[str, str], int] = {}
+    for src, ttl, body in (*base_existing, *base_incoming):
+        clean_src = str(src or "").strip()[:60]
+        clean_ttl = " ".join(str(ttl or "").split())[:300]
+        clean_body = " ".join(str(body or "").split())[:800]
+        if not clean_ttl and not clean_body:
+            continue
+        key = (clean_src.lower(), clean_ttl.lower())
+        if key in index_by_key:
+            idx = index_by_key[key]
+            if len(clean_body) > len(merged[idx][2]):
+                merged[idx] = (clean_src, clean_ttl, clean_body)
+            continue
+        if len(merged) >= 6:
+            break
+        index_by_key[key] = len(merged)
+        merged.append((clean_src, clean_ttl, clean_body))
+    return tuple(merged)
+
+
 @dataclass(frozen=True, slots=True)
 class NewsCluster:
     """Deduplicated news cluster stored in bounded Redis ring-buffer."""
@@ -184,9 +245,10 @@ class NewsCluster:
     sources: tuple[str, ...]
     url: str = ""
     source_urls: tuple[tuple[str, str], ...] = ()
+    source_items: tuple[tuple[str, str, str], ...] = ()
 
     def to_dict(self) -> dict[str, object]:
-        return {
+        data: dict[str, object] = {
             "cluster_id": self.cluster_id,
             "title": self.title,
             "summary": self.summary,
@@ -199,6 +261,12 @@ class NewsCluster:
             "url": self.url,
             "source_urls": dict(self.source_urls),
         }
+        if self.source_items:
+            data["source_items"] = [
+                {"source": src, "title": ttl, "summary": body}
+                for src, ttl, body in self.source_items
+            ]
+        return data
 
     @classmethod
     def from_dict(cls, data: dict[str, object]) -> NewsCluster:
@@ -207,6 +275,7 @@ class NewsCluster:
         parsed_su = _normalize_source_urls(data.get("source_urls"))
         if not parsed_su and sources and is_safe_http_url(url):
             parsed_su = ((sources[0], url.strip()),)
+        parsed_items = _normalize_source_items(data.get("source_items"))
         return cls(
             cluster_id=str(data["cluster_id"]),
             title=str(data["title"]),
@@ -219,6 +288,7 @@ class NewsCluster:
             sources=sources,
             url=url,
             source_urls=parsed_su,
+            source_items=parsed_items,
         )
 
 
@@ -606,6 +676,10 @@ _DEDUP_STOPWORDS: frozenset[str] = _STOPWORDS | frozenset(
         "сми", "тасс", "прайм", "ofac", "россии", "россия", "российск",
         "действие", "действия", "сообщил", "заявил", "также", "после",
         "будет", "может",
+        "цена", "цены", "цену", "стоим", "вперв", "начал", "конца", "конец",
+        "сегод", "утром", "вечер", "торга", "торго", "бирже", "долла", "рубле",
+        "январ", "февра", "марта", "апрел", "июня", "июля", "авгус", "сентя",
+        "октяб", "ноябр", "декаб",
     }
 )
 
@@ -637,6 +711,15 @@ def are_similar_headlines(
     tickers_b: Sequence[str] = (),
 ) -> bool:
     """Detect rephrased cross-source duplicates deterministically (0 LLM tokens)."""
+    if tickers_a and tickers_b:
+        exp_a: set[str] = set()
+        for t in tickers_a:
+            exp_a.update(expand_news_ticker_tags(t))
+        exp_b: set[str] = set()
+        for t in tickers_b:
+            exp_b.update(expand_news_ticker_tags(t))
+        if exp_a and exp_b and not (exp_a & exp_b):
+            return False
     ta = headline_token_set(title_a)
     tb = headline_token_set(title_b)
     min_len = min(len(ta), len(tb))
@@ -904,7 +987,9 @@ def classify_news_item(
 ) -> NewsCluster:
     """Deterministically score, tag, and cluster a news item using 0 LLM tokens."""
     clean_title = " ".join(title.split()).strip()
-    clean_summary = " ".join(re.sub(r"<[^>]+>", " ", summary).split())[:260]
+    raw_clean_summary = " ".join(re.sub(r"<[^>]+>", " ", summary).split())
+    clean_summary = raw_clean_summary[:400]
+    item_summary = raw_clean_summary[:800]
     combined = f"{clean_title} {clean_summary}".lower()
     ts = published_at or datetime.now(tz=UTC)
     if ts.tzinfo is None:
@@ -912,6 +997,7 @@ def classify_news_item(
 
     fp = normalize_headline_fingerprint(clean_title)
     init_source_urls = ((source, url.strip()),) if (source and is_safe_http_url(url)) else ()
+    init_source_items = ((source.strip(), clean_title, item_summary),) if (source.strip() or clean_title) else ()
     if any(nk in combined for nk in _NOISE_KEYWORDS):
         return NewsCluster(
             cluster_id=fp,
@@ -1069,6 +1155,7 @@ def classify_news_item(
         sources=(source,) if source else (),
         url=url,
         source_urls=init_source_urls,
+        source_items=init_source_items,
     )
 
 
@@ -1094,7 +1181,7 @@ def merge_news_clusters(existing: NewsCluster, incoming: NewsCluster) -> NewsClu
     return NewsCluster(
         cluster_id=existing.cluster_id,
         title=existing.title if len(existing.title) >= len(incoming.title) else incoming.title,
-        summary=existing.summary or incoming.summary,
+        summary=existing.summary if len(existing.summary) >= len(incoming.summary) else incoming.summary,
         published_at=min(existing.published_at, incoming.published_at),
         category=existing.category if existing.category != NewsEventCategory.GENERAL_MARKET else incoming.category,
         sentiment=existing.sentiment if existing.sentiment != "NEUTRAL" else incoming.sentiment,
@@ -1103,6 +1190,7 @@ def merge_news_clusters(existing: NewsCluster, incoming: NewsCluster) -> NewsClu
         sources=tuple(sources_list),
         url=existing.url or incoming.url,
         source_urls=tuple(merged_su.items()),
+        source_items=_merge_source_items(existing, incoming),
     )
 
 
@@ -1130,6 +1218,7 @@ def reclassify_stored_cluster(cluster: NewsCluster) -> NewsCluster:
         sources=cluster.sources,
         url=cluster.url,
         source_urls=cluster.source_urls,
+        source_items=cluster.source_items,
     )
 
 

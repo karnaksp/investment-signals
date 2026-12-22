@@ -13,6 +13,10 @@ import httpx
 
 from tinvest_signal_engine.adapters.llm_http import create_llm_http_client
 from tinvest_signal_engine.application.signal_llm import LlmAnalyzerPort
+from tinvest_signal_engine.domain.breaking_news_llm import (
+    BreakingNewsDigestResult,
+    BreakingNewsLlmContext,
+)
 from tinvest_signal_engine.domain.signal_llm import (
     AssetPositionAnalysisResult,
     AssetPositionLlmContext,
@@ -743,6 +747,117 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             logger.warning("Gemini dividend gap check error for %s: %s", context.ticker, ex)
             return None
 
+    def synthesize_breaking_news(
+        self,
+        context: BreakingNewsLlmContext,
+    ) -> BreakingNewsDigestResult | None:
+        """Synthesize concise Russian thesis bullets and market impact for a breaking-news cluster."""
+        if not self.enabled or not context.source_excerpts:
+            return None
+
+        sources_block = "\n\n".join(
+            (
+                f"[{exc.source}]\n"
+                + (f"Заголовок: {exc.title}\n" if exc.title else "")
+                + (f"Текст: {exc.text}" if exc.text else "Текст: (доступен только заголовок)")
+            )
+            for exc in context.source_excerpts
+        )
+        meta_lines: list[str] = []
+        if context.cluster.tickers:
+            meta_lines.append("Теги инструментов: " + ", ".join(context.cluster.tickers[:6]))
+        if context.linked_move_note:
+            meta_lines.append(f"Реакция рынка (5м): {context.linked_move_note}")
+        if context.position_warning:
+            meta_lines.append(context.position_warning)
+        if context.market_context_lines:
+            meta_lines.append("Актуальные котировки MOEX:")
+            meta_lines.extend(f"- {ln}" for ln in context.market_context_lines[:5])
+        meta_block = "\n".join(meta_lines) if meta_lines else "Дополнительных рыночных данных нет."
+
+        system_prompt = (
+            "Ты — финансовый редактор и трейдер российского рынка (MOEX: акции, фьючерсы FORTS, сырьё, валюта).\n"
+            "Твоя задача — прочитать все переданные источники новости (в том числе если несколько заметок "
+            "объединены в один кластер), выжать самую суть БЕЗ воды и кратко объяснить, что важно для рынка.\n"
+            "ПРАВИЛА:\n"
+            "1. Используй ТОЛЬКО факты, числа и детали из переданных источников и котировок. НЕ выдумывай цены, "
+            "даты или несуществующие тикеры.\n"
+            "2. Если объединены несколько источников — соедини их уникальные факты и цифры в общих тезисах, "
+            "не теряя ни один значимый угол. Если в кластер попали разные события — прямо упомяни оба кратко.\n"
+            "3. Пиши по-русски, сухо, по делу, языком трейдера. Никаких префиксов вроде 'Срочная новость'.\n"
+            "4. Ответ — строго валидный JSON без Markdown-обёртки."
+        )
+        user_prompt = f"""ИСТОЧНИКИ НОВОСТИ:
+{sources_block}
+
+КОНТЕКСТ РЫНКА:
+{meta_block}
+
+Верни JSON строго со следующими полями:
+- "headline_ru": string (ёмкий фактический заголовок до 120 символов, без префикса "Срочная новость")
+- "bullets_ru": list[string] (2-3 коротких тезиса до 140 символов каждый: конкретные цифры, причины, детали из всех источников, без повторения заголовка слово в слово)
+- "market_impact_ru": string (1-2 коротких предложения: что важно для трейдеров MOEX — какие инструменты/секторы/сырьё под влиянием, вероятное направление или риск, за чем следить)
+- "direction_hint": string ("BULLISH" | "BEARISH" | "MIXED" | "NEUTRAL")
+"""
+        url = f"{GEMINI_API_BASE}/models/{self._analyzer_model}:generateContent"
+        payload: dict[str, Any] = {
+            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "contents": [{"parts": [{"text": user_prompt}]}],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "maxOutputTokens": 450,
+                "temperature": 0.15,
+                "thinkingConfig": {"thinkingBudget": 0},
+            },
+        }
+        try:
+            resp = self._post_with_fallback(url, payload)
+            if resp is None or resp.status_code != 200:
+                logger.warning(
+                    "Gemini breaking-news digest returned HTTP %s",
+                    resp.status_code if resp else "None",
+                )
+                return None
+            data = resp.json()
+            candidates = data.get("candidates") or []
+            if not candidates:
+                return None
+            raw_text = (
+                candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "").strip()
+            )
+            if raw_text.startswith("```"):
+                raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text, flags=re.IGNORECASE).strip()
+            parsed = json.loads(raw_text)
+            if not isinstance(parsed, dict):
+                return None
+            usage = data.get("usageMetadata", {})
+            tokens_used = int(usage.get("totalTokenCount") or 0)
+            model_used = str(resp.extensions.get("gemini_model") or self._analyzer_model)
+            raw_bullets = parsed.get("bullets_ru")
+            bullets = (
+                tuple(str(b).strip()[:180] for b in raw_bullets if str(b).strip())[:3]
+                if isinstance(raw_bullets, (list, tuple))
+                else ()
+            )
+            market_impact = str(parsed.get("market_impact_ru") or "").strip()[:420]
+            if not bullets and not market_impact:
+                return None
+            headline_ru = str(parsed.get("headline_ru") or "").strip()[:160]
+            direction = str(parsed.get("direction_hint") or "NEUTRAL").strip().upper()
+            if direction not in {"BULLISH", "BEARISH", "MIXED", "NEUTRAL"}:
+                direction = "NEUTRAL"
+        except Exception as ex:
+            logger.warning("Gemini breaking-news digest error: %s", ex)
+            return None
+        else:
+            return BreakingNewsDigestResult(
+                headline_ru=headline_ru,
+                bullets_ru=bullets,
+                market_impact_ru=market_impact,
+                direction_hint=direction,
+                model_used=model_used,
+                tokens_used=tokens_used,
+            )
 
     def _post_with_fallback(
         self, url: str, payload: dict[str, Any]

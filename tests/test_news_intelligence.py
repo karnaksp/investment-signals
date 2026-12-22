@@ -301,7 +301,7 @@ def test_stage219_live_newshub_precision_v2() -> None:
 
 
 def test_stage251_252_fuzzy_dedup_and_newshub_precision_v3() -> None:
-    from datetime import datetime
+    from datetime import datetime, timedelta
 
     from tinvest_signal_engine.adapters.news_hub import (
         KEY_CLUSTER_HASH,
@@ -395,7 +395,7 @@ def test_stage251_252_fuzzy_dedup_and_newshub_precision_v3() -> None:
 
     rc = _FakeNewsRedis()
     store = RedisNewsHubStore(rc)
-    t0 = datetime(2026, 12, 19, 10, 0, tzinfo=UTC)
+    t0 = datetime.now(tz=UTC) - timedelta(hours=2)
     c1 = classify_news_item(
         title="США продлили лицензию на продажу зарубежных активов «ЛУКОЙЛа» до 23 января",
         source="Interfax",
@@ -404,7 +404,7 @@ def test_stage251_252_fuzzy_dedup_and_newshub_precision_v3() -> None:
     c2 = classify_news_item(
         title="Лицензия для продажи зарубежных активов Лукойла продлена до 23 января 2027 года — OFAC",
         source="Prime",
-        published_at=datetime(2026, 12, 19, 11, 0, tzinfo=UTC),
+        published_at=t0 + timedelta(hours=1),
     )
     store.upsert_cluster(c1)
     merged = store.upsert_cluster(c2)
