@@ -197,6 +197,12 @@ def _confirmed_impulse(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, An
             "orderbook_confirmed",
         ),
     ]
+    tp = _num(p.get("target_price"))
+    inv = _num(p.get("invalidation_price"))
+    if tp is not None and tp > 0:
+        facts.append(_fact("Цель", _price(tp), "target_price"))
+    if inv is not None and inv > 0:
+        facts.append(_fact("Уровень отмены", _price(inv), "invalidation_price"))
     return _pack(signal, headline, facts, direction=direction)
 
 

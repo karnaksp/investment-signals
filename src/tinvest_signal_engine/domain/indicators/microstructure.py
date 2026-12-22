@@ -77,6 +77,29 @@ def detect_confirmed_impulse(
     )
 
 
+def compute_confirmed_impulse_levels(
+    *,
+    entry_price: float,
+    direction: str,
+    atr_bps: float | None = None,
+) -> tuple[float, float] | None:
+    """Return calibrated pullback-tolerant (target_price, invalidation_price) for confirmed impulse."""
+    if entry_price <= 0 or direction not in {"long", "short"}:
+        return None
+    if atr_bps is not None and atr_bps > 0:
+        tp_bps = max(70.0, min(120.0, float(atr_bps) * 2.0))
+        sl_bps = max(90.0, min(140.0, float(atr_bps) * 3.0))
+    else:
+        tp_bps = 80.0
+        sl_bps = 120.0
+    sign = 1.0 if direction == "long" else -1.0
+    target_price = round(entry_price * (1.0 + sign * tp_bps / 10_000.0), 6)
+    invalidation_price = round(entry_price * (1.0 - sign * sl_bps / 10_000.0), 6)
+    if target_price <= 0 or invalidation_price <= 0:
+        return None
+    return target_price, invalidation_price
+
+
 def detect_liquidity_vacuum(
     *,
     current_bid_qty: float,

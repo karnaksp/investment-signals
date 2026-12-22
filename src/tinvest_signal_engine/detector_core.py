@@ -66,6 +66,7 @@ from .domain.indicators.cross_venue_arbitrage import (
     collect_cross_venue_shadow_signals,
     is_cross_venue_local_ticker,
 )
+from .domain.indicators.microstructure import compute_confirmed_impulse_levels
 from .domain.indicators.moex_relative_value import (
     ENERGY_FX_EXPORTER_PAIRS,
     GOLD_MINER_CATCHUP_PAIRS,
@@ -993,6 +994,18 @@ class SignalDetector:
                 state.last_active_at[signal_type] = event.source_time
                 if self._is_alert_ready(state, signal_type, event.source_time, cfg):
                     state.last_alert_at[signal_type] = event.source_time
+                    raw_atr = volatility_context.get("atr_bps") or price_baseline
+                    atr_bps = float(raw_atr) if isinstance(raw_atr, (int, float)) and raw_atr > 0 else None
+                    imp_levels = compute_confirmed_impulse_levels(
+                        entry_price=float(current_price),
+                        direction=impulse.direction,
+                        atr_bps=atr_bps,
+                    )
+                    level_fields: dict[str, Any] = (
+                        {"target_price": imp_levels[0], "invalidation_price": imp_levels[1]}
+                        if imp_levels is not None
+                        else {}
+                    )
                     signals.append(
                         TriggerSignal(
                             signal_id=str(uuid4()),
@@ -1028,6 +1041,7 @@ class SignalDetector:
                                 "abs_price_change_bps": move_bps,
                                 "price_baseline_bps": price_baseline,
                                 **volatility_context,
+                                **level_fields,
                             },
                         )
                     )

@@ -74,6 +74,7 @@ from tinvest_signal_engine.domain.shadow_evaluation import (
     build_shadow_policy_state,
     classify_bar_regime,
     select_best_horizon_verdict,
+    simulate_shadow_bar_path_bps,
 )
 from tinvest_signal_engine.services.market_pulse import build_redis_client
 
@@ -332,15 +333,26 @@ def run_shadow_promotion_audit(
         *,
         is_long: bool,
         max_entry_spread_bps: float,
+        target_price: float | None = None,
+        stop_price: float | None = None,
     ) -> None:
         for h_bars, h_min in ((6, 30), (12, 60), (24, 120)):
             if idx + h_bars >= len(bars):
                 continue
-            fwd_px = float(bars[idx + h_bars]["c"])
-            if fwd_px <= 0:
+            fwd_bars = [
+                (float(b["h"]), float(b["l"]), float(b["c"]))
+                for b in bars[idx + 1 : idx + h_bars + 1]
+                if float(b["c"]) > 0
+            ]
+            if not fwd_bars:
                 continue
-            raw = ((fwd_px - price) / price) * 10_000.0
-            signed = raw if is_long else -raw
+            signed = simulate_shadow_bar_path_bps(
+                entry_price=price,
+                is_long=is_long,
+                forward_bars=fwd_bars,
+                target_price=target_price,
+                stop_price=stop_price,
+            )
             _add_obs(
                 sig_type,
                 inst,
@@ -445,6 +457,8 @@ def run_shadow_promotion_audit(
                             sig.signal_type, inst, dt, price, bars, i, sp_bps, prev_slice,
                             is_long=sig.signal_type.endswith("_long"),
                             max_entry_spread_bps=EVENING_DISLOCATION_CAL.max_entry_spread_bps,
+                            target_price=getattr(sig, "target_price", None),
+                            stop_price=getattr(sig, "invalidation_price", None),
                         )
 
             # Clearing patterns (1 entry/instrument/clearing window)

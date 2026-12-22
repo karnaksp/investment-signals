@@ -495,7 +495,9 @@ def test_end_to_end_detector_cross_metal_and_pdh_persistence_and_delivery(
     assert len(stub_llm.contexts) == 1
     assert "GDZ6 -> SVZ6" in stub_llm.contexts[0].session_price_context
 
-    applied = policy.apply(enriched)
+    from dataclasses import replace as _replace
+
+    applied = policy.apply(_replace(enriched, detected_at=roll_ts))
     assert applied.payload["delivery_status"] == "delivered"
     assert applied.payload["delivery_reason"] == "owner_realtime_rollout"
 

@@ -433,7 +433,9 @@ def test_detector_end_to_end_stream_oi_squeeze_state_persist_and_enrichment(
     monkeypatch.setenv("SIGNAL_DELIVERY_ENABLED", "true")
     monkeypatch.setenv("SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE", "conf/delivery-notional-policy.json")
     policy = DeliveryPolicy(RuntimeSettings.from_env())
-    assert policy.apply(enriched).payload["delivery_status"] == "delivered"
+    from dataclasses import replace as _replace
+
+    assert policy.apply(_replace(enriched, detected_at=roll_ts)).payload["delivery_status"] == "delivered"
 
     # Verify all 10 pattern signal types are registered in LLM & detectors.yaml
     assert FIVE_MINUTE_PATTERN_SIGNAL_TYPES.issubset(DEFAULT_RELEVANT_SIGNAL_TYPES)

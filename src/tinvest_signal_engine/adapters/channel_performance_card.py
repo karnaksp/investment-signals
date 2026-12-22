@@ -450,7 +450,7 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
         bs_col = _GREEN_DARK if bs.total_net_return_pct > 0.005 else _MUTED
         d.text(
             (margin + 24 * scale, y + 16 * scale),
-            "По сценарию бота (закрытые с ур. · -0.08%)",
+            "По сценарию бота (выход в 0 · -0.08%)",
             font=_font(21 * scale, bold=True),
             fill=_MUTED,
         )
@@ -461,20 +461,25 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
             font=_font(24 * scale, bold=True),
             fill=bs_col,
         )
-        left_parts = [f"Тейк: {bs.tp_count}", f"Стоп: {bs.stop_count}", f"Время: {bs.time_count}"]
+        left_parts = [f"Тейк: {bs.tp_count}"]
+        if bs.be_count > 0:
+            left_parts.append(f"В ноль: {bs.be_count}")
+        left_parts.extend([f"Стоп: {bs.stop_count}", f"Время: {bs.time_count}"])
         if bs.open_count > 0:
             left_parts.append(f"В работе: {bs.open_count}")
         d.text(
             (margin + 24 * scale, y + 52 * scale),
             " · ".join(left_parts),
-            font=_font(19 * scale, bold=False),
+            font=_font(18 * scale, bold=False),
             fill=_MUTED,
         )
+        non_loss = bs.win_count + bs.be_count
+        non_loss_pct = round(non_loss / bs.total_count * 100.0) if bs.total_count else 0
         d.text(
             (width - margin - 24 * scale, y + 52 * scale),
-            f"В плюсе: {round(bs.win_rate_pct)}% · ср. {_fmt_pct(bs.avg_win_pct, decimals=2)} / {_fmt_pct(bs.avg_loss_pct, decimals=2)}",
+            f"Без убытка: {non_loss_pct}% · ср. {_fmt_pct(bs.avg_win_pct, decimals=2)} / {_fmt_pct(bs.avg_loss_pct, decimals=2)}",
             anchor="ra",
-            font=_font(19 * scale, bold=False),
+            font=_font(18 * scale, bold=False),
             fill=_MUTED,
         )
         y += strip_h + 26 * scale
@@ -619,11 +624,12 @@ def render_channel_performance_caption(report: ChannelPerformanceReport) -> str:
         )
     bs = report.bot_scenario
     if bs is not None and bs.total_count > 0:
+        be_part = f" / в ноль {bs.be_count}" if bs.be_count > 0 else ""
         open_part = f" · в работе {bs.open_count}" if bs.open_count > 0 else ""
         lines.append(
             f"<i>По сценарию бота ({bs.total_count} закр., чистыми): "
             f"{_fmt_pct(bs.total_net_return_pct, decimals=2)} · "
-            f"тейк {bs.tp_count} / стоп {bs.stop_count} / время {bs.time_count}{open_part}</i>"
+            f"тейк {bs.tp_count}{be_part} / стоп {bs.stop_count} / время {bs.time_count}{open_part}</i>"
         )
     caption = "\n".join(lines)
     return caption[:1024]

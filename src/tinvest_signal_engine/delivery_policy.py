@@ -19,7 +19,10 @@ from .domain.indicators.cross_venue_arbitrage import (
 )
 from .domain.indicators.wave2_patterns import is_us_session_linked_ticker
 from .domain.session_open import SESSION_SIGNAL_TYPES
-from .domain.shadow_evaluation import resolve_effective_shadow_mode
+from .domain.shadow_evaluation import (
+    is_thin_session_blocked_signal,
+    resolve_effective_shadow_mode,
+)
 from .serialization import utc_now
 
 if TYPE_CHECKING:
@@ -494,6 +497,22 @@ class DeliveryPolicy:
         import os
 
         st = signal.signal_type
+        if is_thin_session_blocked_signal(st, signal.detected_at):
+            return DeliveryDecision(
+                status=DELIVERY_SUPPRESSED,
+                reason="thin_session_structural_blocked",
+                rule="thin_session_structural_guard_v1",
+                channel="admin_only",
+            )
+        if st in _REALTIME_ROLLOUT_TYPES:
+            _, manual_overrides = self._load_shadow_policy_and_overrides()
+            if manual_overrides.get(st) in {"SHADOW", "OFF"}:
+                return DeliveryDecision(
+                    status=DELIVERY_SUPPRESSED,
+                    reason="shadow_manual_override",
+                    rule="cockpit_shadow_override_v1",
+                    channel="admin_only",
+                )
         if st in PROMOTED_SHADOW_SIGNAL_TYPES:
             policy_state, manual_overrides = self._load_shadow_policy_and_overrides()
             mode = resolve_effective_shadow_mode(

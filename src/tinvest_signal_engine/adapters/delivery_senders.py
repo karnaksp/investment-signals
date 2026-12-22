@@ -19,10 +19,16 @@ from tinvest_signal_engine.config import RuntimeSettings, load_secret
 from tinvest_signal_engine.delivery_policy import DeliveryNotionalThresholds
 from tinvest_signal_engine.domain.asset_positions import ASSET_REPORT_VERSION
 from tinvest_signal_engine.domain.daily_positions import REPORT_SIGNAL_TYPE
+from tinvest_signal_engine.domain.indicators.microstructure import (
+    compute_confirmed_impulse_levels,
+)
 from tinvest_signal_engine.domain.indicators.wave2_patterns import (
     is_us_session_linked_ticker,
 )
 from tinvest_signal_engine.domain.session_open import SESSION_SIGNAL_TYPES
+from tinvest_signal_engine.domain.shadow_evaluation import (
+    is_thin_session_blocked_signal,
+)
 from tinvest_signal_engine.domain.signal_clustering import SignalClusterTracker
 from tinvest_signal_engine.models import TriggerSignal
 from tinvest_signal_engine.sinks import TelegramAlertSink, WebhookAlertSink
@@ -65,6 +71,8 @@ class ConfiguredDeliverySender:
             signal.ticker, signal.class_code
         ):
             raise DeliveryFailure("us_session_unlinked_instrument")
+        if is_thin_session_blocked_signal(signal.signal_type, signal.detected_at):
+            raise DeliveryFailure("thin_session_structural_blocked")
         if task.destination_type not in {"webhook", "telegram"}:
             raise DeliveryFailure("unsupported_destination")
         try:
@@ -329,6 +337,29 @@ class ConfiguredDeliverySender:
     def _attach_trader_and_sizing_context(self, signal: TriggerSignal) -> None:
         """Attach R:R sizing, regime-aware pattern confidence/dampening, and trader badges (fail-open)."""
         try:
+            if signal.signal_type in {"confirmed_impulse_long", "confirmed_impulse_short"} and (
+                not signal.payload.get("target_price") or not signal.payload.get("invalidation_price")
+            ):
+                entry_px = (
+                    signal.payload.get("current_price")
+                    or signal.payload.get("price")
+                    or signal.payload.get("last_price")
+                )
+                direction = str(
+                    signal.payload.get("direction")
+                    or ("long" if signal.signal_type.endswith("_long") else "short")
+                )
+                if isinstance(entry_px, (int, float)) and entry_px > 0:
+                    raw_atr = signal.payload.get("atr_bps") or signal.payload.get("price_baseline_bps")
+                    atr_bps = float(raw_atr) if isinstance(raw_atr, (int, float)) and raw_atr > 0 else None
+                    levels = compute_confirmed_impulse_levels(
+                        entry_price=float(entry_px),
+                        direction=direction,
+                        atr_bps=atr_bps,
+                    )
+                    if levels is not None:
+                        signal.payload["target_price"] = levels[0]
+                        signal.payload["invalidation_price"] = levels[1]
             import json as _json
 
             from tinvest_signal_engine.adapters.redis_market_regime import (

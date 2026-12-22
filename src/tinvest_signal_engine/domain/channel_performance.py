@@ -217,6 +217,10 @@ def simulate_bot_scenario_trade(
     forward_prices: Sequence[float],
     is_window_closed: bool = True,
     fee_pct: float = BOT_SCENARIO_FEE_PCT,
+    recovery_mode: bool = True,
+    recovery_bars: int = 45,
+    cap_multiplier: float = 1.8,
+    max_cap_pct: float = 1.5,
 ) -> tuple[str, float] | None:
     """Chronologically simulate explicit bot TP/SL levels net of round-trip fee."""
     if direction not in {"long", "short"}:
@@ -229,17 +233,52 @@ def simulate_bot_scenario_trade(
         return None
 
     sign = 1.0 if direction == "long" else -1.0
-    for price in forward_prices:
-        if price <= 0:
-            continue
-        hit_stop = price <= stop_price if direction == "long" else price >= stop_price
-        if hit_stop:
-            gross = (stop_price - entry_price) / entry_price * 100.0 * sign
-            return "STOP", gross - fee_pct
-        hit_tp = price >= target_price if direction == "long" else price <= target_price
-        if hit_tp:
-            gross = (target_price - entry_price) / entry_price * 100.0 * sign
-            return "TP", gross - fee_pct
+    if not recovery_mode:
+        for price in forward_prices:
+            if price <= 0:
+                continue
+            hit_stop = price <= stop_price if direction == "long" else price >= stop_price
+            if hit_stop:
+                gross = (stop_price - entry_price) / entry_price * 100.0 * sign
+                return "STOP", gross - fee_pct
+            hit_tp = price >= target_price if direction == "long" else price <= target_price
+            if hit_tp:
+                gross = (target_price - entry_price) / entry_price * 100.0 * sign
+                return "TP", gross - fee_pct
+    else:
+        cap_dist = min(
+            entry_price * (max_cap_pct / 100.0),
+            abs(entry_price - stop_price) * cap_multiplier,
+        )
+        cap_price = entry_price - sign * cap_dist
+        be_price = entry_price * (1.0 + sign * fee_pct / 100.0)
+        in_recovery = False
+        rec_age = 0
+        for price in forward_prices:
+            if price <= 0:
+                continue
+            hit_cap = price <= cap_price if direction == "long" else price >= cap_price
+            if hit_cap:
+                gross = (cap_price - entry_price) / entry_price * 100.0 * sign
+                return "STOP", gross - fee_pct
+            if not in_recovery:
+                hit_tp = price >= target_price if direction == "long" else price <= target_price
+                if hit_tp:
+                    gross = (target_price - entry_price) / entry_price * 100.0 * sign
+                    return "TP", gross - fee_pct
+                hit_soft_sl = price <= stop_price if direction == "long" else price >= stop_price
+                if hit_soft_sl:
+                    in_recovery = True
+                    rec_age = 0
+            else:
+                rec_age += 1
+                hit_be = price >= be_price if direction == "long" else price <= be_price
+                if hit_be:
+                    return "BE", 0.0
+                if rec_age >= recovery_bars:
+                    gross = (price - entry_price) / entry_price * 100.0 * sign
+                    net = gross - fee_pct
+                    return ("TIME" if net > 0 else "STOP"), net
 
     if not is_window_closed:
         return "OPEN", 0.0
@@ -277,6 +316,7 @@ class BotScenarioSummary:
     avg_win_pct: float
     avg_loss_pct: float
     worst_stop_pct: float
+    be_count: int = 0
 
     @property
     def win_rate_pct(self) -> float:
@@ -422,14 +462,14 @@ def build_channel_performance_report(
     closed_bot = [
         obs
         for obs in observations
-        if obs.bot_outcome in {"TP", "STOP", "TIME"} and obs.bot_net_return_pct is not None
+        if obs.bot_outcome in {"TP", "BE", "STOP", "TIME"} and obs.bot_net_return_pct is not None
     ]
     open_bot_count = sum(1 for obs in observations if obs.bot_outcome == "OPEN")
     bot_scenario: BotScenarioSummary | None = None
     if closed_bot or open_bot_count > 0:
         bot_returns = [float(obs.bot_net_return_pct or 0.0) for obs in closed_bot]
         bot_wins = [r for r in bot_returns if r > 0]
-        bot_losses = [r for r in bot_returns if r <= 0]
+        bot_losses = [r for r in bot_returns if r < 0]
         stop_returns = [
             float(obs.bot_net_return_pct or 0.0)
             for obs in closed_bot
@@ -446,6 +486,7 @@ def build_channel_performance_report(
             avg_win_pct=(sum(bot_wins) / len(bot_wins)) if bot_wins else 0.0,
             avg_loss_pct=(sum(bot_losses) / len(bot_losses)) if bot_losses else 0.0,
             worst_stop_pct=min(stop_returns) if stop_returns else 0.0,
+            be_count=sum(1 for obs in closed_bot if obs.bot_outcome == "BE"),
         )
 
     return ChannelPerformanceReport(

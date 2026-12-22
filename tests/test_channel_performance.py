@@ -281,17 +281,42 @@ def test_simulate_bot_scenario_trade_chronological_first_hit_and_open() -> None:
         simulate_bot_scenario_trade,
     )
 
-    # Stop hits before later rally above target -> STOP locked with fee deducted
+    # Hard SL mode: stop hits before later rally above target -> STOP locked with fee deducted
     stop_res = simulate_bot_scenario_trade(
         direction="long",
         entry_price=100.0,
         target_price=101.0,
         stop_price=99.0,
         forward_prices=(99.5, 98.9, 102.0),
+        recovery_mode=False,
     )
     assert stop_res is not None
     assert stop_res[0] == "STOP"
     assert stop_res[1] == pytest.approx(-1.08)
+
+    # Smart Recovery mode: soft SL wick recovers to breakeven (entry + 0.08%) -> BE (0.0%)
+    be_res = simulate_bot_scenario_trade(
+        direction="long",
+        entry_price=100.0,
+        target_price=101.0,
+        stop_price=99.0,
+        forward_prices=(99.5, 98.9, 99.6, 100.12),
+        recovery_mode=True,
+    )
+    assert be_res == ("BE", 0.0)
+
+    # Smart Recovery mode: catastrophe cap (-1.5%) still stops out cleanly
+    cap_res = simulate_bot_scenario_trade(
+        direction="long",
+        entry_price=100.0,
+        target_price=101.0,
+        stop_price=99.0,
+        forward_prices=(98.9, 98.3, 102.0),
+        recovery_mode=True,
+    )
+    assert cap_res is not None
+    assert cap_res[0] == "STOP"
+    assert cap_res[1] == pytest.approx(-1.58)
 
     # Target hits first -> TP locked with fee deducted
     tp_res = simulate_bot_scenario_trade(
@@ -417,8 +442,8 @@ def test_bot_scenario_report_excludes_open_and_sql_strictly_delivered() -> None:
             if instrument_id == "NGZ6_SPBFUT":
                 return ForwardPriceWindow(
                     entry_price=payload_price,
-                    horizon_prices=(99.1, 102.0),
-                    forward_prices=(99.1, 102.0),
+                    horizon_prices=(99.1, 98.4),
+                    forward_prices=(99.1, 98.4),
                 )
             if instrument_id == "SRH7_SPBFUT":
                 return ForwardPriceWindow(
@@ -455,7 +480,7 @@ def test_bot_scenario_report_excludes_open_and_sql_strictly_delivered() -> None:
     assert bs.time_count == 0
     assert bs.open_count == 1
     assert bs.win_count == 1
-    assert bs.total_net_return_pct == pytest.approx((-0.8 - 0.08) + (0.5 - 0.08))
+    assert bs.total_net_return_pct == pytest.approx((-1.44 - 0.08) + (0.5 - 0.08))
 
     caption = render_channel_performance_caption(report)
     assert "Потенциал импульсов (MFE):" in caption

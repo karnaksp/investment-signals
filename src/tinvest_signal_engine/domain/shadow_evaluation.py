@@ -20,6 +20,107 @@ AUTO_PROMOTE_MIN_WIN_RATE_PCT = 52.0
 AUTO_PROMOTE_MIN_ACTIVE_DAYS = 3
 MAX_SINGLE_DAY_PNL_SHARE = 0.60
 
+# General intraday 5m structural patterns that perform poorly during thin sessions
+# (07:00-10:00, 19:00-24:00 MSK, and weekends). Thin-market specialist detectors
+# (evening_thin_dislocation_*, morning_open_gap_*, prev_day_*, weekend_neo_*,
+# global/local crypto, okx_funding_*, etc.) are intentionally excluded here.
+MAIN_SESSION_ONLY_STRUCTURAL_SIGNALS: frozenset[str] = frozenset(
+    {
+        "bull_trap_short",
+        "bear_trap_long",
+        "ib_sweep_long",
+        "ib_sweep_short",
+        "impulse_shelf_long",
+        "impulse_shelf_short",
+        "absorption_pinbar_long",
+        "absorption_pinbar_short",
+        "oi_squeeze_breakout_long",
+        "oi_squeeze_breakout_short",
+        "pdh_sweep_short",
+        "pdl_sweep_long",
+        "trapped_aggressor_long",
+        "trapped_aggressor_short",
+        "fvg_retest_long",
+        "fvg_retest_short",
+        "cross_metal_lead_lag_long",
+        "cross_metal_lead_lag_short",
+    }
+)
+
+
+def is_thin_session_blocked_signal(signal_type: str, at_utc: datetime) -> bool:
+    """Return True when a general intraday 5m structural signal fires outside 10:00-19:00 MSK."""
+    if signal_type not in MAIN_SESSION_ONLY_STRUCTURAL_SIGNALS:
+        return False
+    base = at_utc + timedelta(hours=3)
+    if base.weekday() >= 5:
+        return True
+    return base.hour < 10 or base.hour >= 19
+
+
+def simulate_shadow_bar_path_bps(
+    *,
+    entry_price: float,
+    is_long: bool,
+    forward_bars: Sequence[tuple[float, float, float]],
+    target_price: float | None = None,
+    stop_price: float | None = None,
+    default_tp_bps: float = 60.0,
+    default_sl_bps: float = 50.0,
+    cap_multiplier: float = 1.8,
+    max_cap_bps: float = 150.0,
+    recovery_bars: int = 9,
+) -> float:
+    """Simulate chronological (high, low, close) bar path with Smart Recovery cap (gross bps)."""
+    if entry_price <= 0 or not forward_bars:
+        return 0.0
+    sign = 1.0 if is_long else -1.0
+    if target_price is not None and target_price > 0:
+        tp_valid = target_price > entry_price if is_long else target_price < entry_price
+        tp_px = target_price if tp_valid else entry_price * (1.0 + sign * default_tp_bps / 10_000.0)
+    else:
+        tp_px = entry_price * (1.0 + sign * default_tp_bps / 10_000.0)
+    if stop_price is not None and stop_price > 0:
+        sl_valid = stop_price < entry_price if is_long else stop_price > entry_price
+        sl_px = stop_price if sl_valid else entry_price * (1.0 - sign * default_sl_bps / 10_000.0)
+    else:
+        sl_px = entry_price * (1.0 - sign * default_sl_bps / 10_000.0)
+
+    sl_dist = abs(entry_price - sl_px)
+    cap_dist = min(entry_price * (max_cap_bps / 10_000.0), sl_dist * cap_multiplier)
+    cap_px = entry_price - sign * cap_dist
+    in_recovery = False
+    rec_age = 0
+    last_close = entry_price
+
+    for high, low, close in forward_bars:
+        if close <= 0:
+            continue
+        last_close = close
+        eff_high = max(high, close) if high > 0 else close
+        eff_low = min(low, close) if low > 0 else close
+        hit_cap = eff_low <= cap_px if is_long else eff_high >= cap_px
+        if hit_cap:
+            return ((cap_px - entry_price) / entry_price) * 10_000.0 * sign
+        if not in_recovery:
+            hit_tp = eff_high >= tp_px if is_long else eff_low <= tp_px
+            hit_sl = eff_low <= sl_px if is_long else eff_high >= sl_px
+            if hit_sl:
+                in_recovery = True
+                rec_age = 0
+                continue
+            if hit_tp:
+                return ((tp_px - entry_price) / entry_price) * 10_000.0 * sign
+        else:
+            rec_age += 1
+            hit_be = eff_high >= entry_price if is_long else eff_low <= entry_price
+            if hit_be:
+                return 0.0
+            if rec_age >= recovery_bars:
+                return ((close - entry_price) / entry_price) * 10_000.0 * sign
+
+    return ((last_close - entry_price) / entry_price) * 10_000.0 * sign
+
 
 @dataclass(frozen=True, slots=True)
 class ShadowCostModel:
