@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import ssl
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -47,7 +48,7 @@ def run_backtest(
     def _fetch(item: tuple[str, str, str]) -> tuple[str, str, tuple[DailyBar, ...]]:
         tkr, iid, cls = item
         if cls in {"TQBR", "SPBFUT"}:
-            with httpx.Client(timeout=10.0, trust_env=False) as http:
+            with httpx.Client(timeout=10.0, trust_env=False, verify=ssl.create_default_context()) as http:
                 bars = fetch_moex_iss_daily_bars(tkr, cls, days=days, client=http)
             return tkr, cls, bars
         ch_bars = fetch_clickhouse_daily_bars(iid, days=days)

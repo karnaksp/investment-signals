@@ -309,7 +309,11 @@ def test_swing_scanner_never_leaks_without_dedicated_thread(monkeypatch: Any) ->
     rows.append((100.5, 106.0, 100.2, 105.5, 2200.0))
 
     monkeypatch.setattr(svc, "fetch_moex_iss_daily_bars", lambda *_a, **_kw: tuple(_mk_bars(rows)))
-    res = svc.run_swing_scan_once(rc=rc, send=True)
+    res = svc.run_swing_scan_once(
+        rc=rc,
+        send=True,
+        approved_strategies=frozenset({"swing_volatility_squeeze_breakout_long"}),
+    )
     assert res["topic_configured"] is False
     assert res["sent"] == 0
     assert RedisSwingStore(rc).get_active_swing("SBER") is not None
@@ -330,7 +334,11 @@ def test_swing_scanner_never_leaks_without_dedicated_thread(monkeypatch: Any) ->
         "tinvest_signal_engine.adapters.delivery_senders.telegram_http_client",
         _FakeHttp,
     )
-    res2 = svc.run_swing_scan_once(rc=rc, send=True)
+    res2 = svc.run_swing_scan_once(
+        rc=rc,
+        send=True,
+        approved_strategies=frozenset({"swing_volatility_squeeze_breakout_long"}),
+    )
     assert res2["topic_configured"] is True
     assert res2["sent"] == 1
     assert sent_calls[0]["message_thread_id"] == 9999
