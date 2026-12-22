@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import bisect
 import json
 import logging
 import os
@@ -10,7 +11,7 @@ from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from statistics import median
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 
@@ -70,9 +71,13 @@ from tinvest_signal_engine.domain.shadow_evaluation import (
     ShadowCostModel,
     ShadowObservation,
     build_shadow_policy_state,
-    evaluate_shadow_detector,
+    classify_bar_regime,
+    select_best_horizon_verdict,
 )
 from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -134,18 +139,38 @@ def _ch_query(sql: str) -> list[dict[str, Any]]:
 
 def _classify_bar_regime(dt_utc: datetime, prev_bars: list[dict[str, Any]]) -> str:
     """Classify 5m bar context into TREND | RANGE | THIN_SESSION | WEEKEND."""
-    msk = dt_utc + timedelta(hours=3)
-    if msk.weekday() >= 5:
-        return "WEEKEND"
-    hm = msk.hour * 60 + msk.minute
-    if hm < 10 * 60 or hm >= 19 * 60:
-        return "THIN_SESSION"
-    if len(prev_bars) >= 6:
-        p0 = float(prev_bars[0]["c"] or 0.0)
-        p1 = float(prev_bars[-1]["c"] or 0.0)
-        if p0 > 0 and abs((p1 - p0) / p0) >= 0.004:
-            return "TREND"
-    return "RANGE"
+    return classify_bar_regime(dt_utc, [float(b["c"] or 0.0) for b in prev_bars])
+
+
+def merge_backtest_observations(
+    rows: Sequence[Mapping[str, Any]],
+    obs_by_horizon: Mapping[int, dict[str, list[ShadowObservation]]],
+) -> int:
+    """Merge persisted ClickHouse backtest observations into the 30/60/120 audit buckets."""
+    merged = 0
+    for row in rows:
+        st = str(row.get("signal_type") or "")
+        tk = str(row.get("ticker") or "")
+        obs_at = str(row.get("observed_at") or "")
+        if not st or not tk or len(obs_at) < 10:
+            continue
+        h_min = int(row.get("horizon_minutes") or 30)
+        bucket = obs_by_horizon.get(h_min)
+        if bucket is None:
+            continue
+        bucket.setdefault(st, []).append(
+            ShadowObservation(
+                signal_type=st,
+                ticker=tk,
+                day_utc=obs_at[:10],
+                regime=str(row.get("regime") or "RANGE"),
+                gross_return_bps=float(row.get("gross_return_bps") or 0.0),
+                cost_bps=float(row.get("cost_bps") or 0.0),
+                horizon_minutes=h_min,
+            )
+        )
+        merged += 1
+    return merged
 
 
 def _persist_shadow_policy_state(policy: dict[str, object], rc: Any) -> None:
@@ -160,7 +185,11 @@ def _persist_shadow_policy_state(policy: dict[str, object], rc: Any) -> None:
         logger.debug("Could not persist shadow policy file: %s", exc)
 
 
-def run_shadow_promotion_audit(*, days: int = SHADOW_AUDIT_WINDOW_DAYS) -> dict[str, object]:
+def run_shadow_promotion_audit(
+    *,
+    days: int = SHADOW_AUDIT_WINDOW_DAYS,
+    persist: bool = True,
+) -> dict[str, object]:
     """Evaluate shadow Russian-market patterns net of MOEX fees & real half-spreads."""
     _, ch_db, _, _ = _clickhouse_config()
     ch_db = _safe_ch_db(ch_db)
@@ -656,40 +685,85 @@ def run_shadow_promotion_audit(*, days: int = SHADOW_AUDIT_WINDOW_DAYS) -> dict[
                     is_long=True, max_entry_spread_bps=t_cal.max_entry_spread_bps,
                 )
 
-    # 6. Historical live shadow events (global_commodity_lead_moex_lag etc.)
+    # 6. Historical live shadow events (ClickHouse primary, Redis fallback only on error)
+    from tinvest_signal_engine.adapters.clickhouse_shadow_store import (
+        ClickHouseShadowStore,
+    )
+
     rc = build_redis_client()
-    if rc is not None:
+    shadow_store = ClickHouseShadowStore()
+    live_events: list[dict[str, Any]] = []
+    try:
+        live_events = shadow_store.load_live_events(days=days, signal_types=None)
+    except Exception as exc:
+        logger.debug("ClickHouse shadow_live_events load failed, falling back to Redis: %s", exc)
+        if rc is not None:
+            try:
+                raw_events = rc.lrange("shadow:live:events", 0, 499) or []
+                for raw_ev in raw_events:
+                    ev = json.loads(
+                        raw_ev.decode("utf-8") if isinstance(raw_ev, (bytes, bytearray)) else str(raw_ev)
+                    )
+                    if isinstance(ev, dict):
+                        live_events.append(ev)
+            except Exception as r_exc:
+                logger.debug("Skipping Redis shadow:live:events fallback: %s", r_exc)
+
+    sorted_keys: dict[str, list[str]] = {
+        inst: sorted(c_map) for inst, c_map in by_inst_time.items()
+    }
+    seen_live_events: set[tuple[str, str, str]] = set()
+    for ev in live_events:
         try:
-            raw_events = rc.lrange("shadow:live:events", 0, 200) or []
-            for raw_ev in raw_events:
-                ev = json.loads(raw_ev.decode("utf-8") if isinstance(raw_ev, (bytes, bytearray)) else str(raw_ev))
-                st = str(ev.get("signal_type") or "")
-                if not (
-                    st.startswith("global_commodity_lead")
-                    or st in ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES
-                ):
+            st = str(ev.get("signal_type") or "")
+            if not (
+                st.startswith("global_commodity_lead")
+                or st in ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES
+            ):
+                continue
+            tk = str(ev.get("ticker") or "").upper()
+            ep = float(ev.get("entry_price") or 0.0)
+            at_raw = str(ev.get("at") or "")
+            if ep <= 0 or not at_raw:
+                continue
+            dt = datetime.fromisoformat(at_raw.replace(" ", "T"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=UTC)
+            inst_match = next((k for k in sorted_keys if k.startswith(f"{tk}_")), None)
+            if not inst_match:
+                continue
+            dedupe_key = (st, inst_match, dt.strftime("%Y-%m-%d %H:%M"))
+            if dedupe_key in seen_live_events:
+                continue
+            seen_live_events.add(dedupe_key)
+            keys = sorted_keys[inst_match]
+            c_map = by_inst_time[inst_match]
+            is_long = st.endswith("_long")
+            for h_min in (30, 60, 120):
+                t_fwd = dt + timedelta(minutes=h_min)
+                t_fwd_str = t_fwd.strftime("%Y-%m-%d %H:%M:%S")
+                t_max_str = (t_fwd + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
+                idx_fwd = bisect.bisect_left(keys, t_fwd_str)
+                if idx_fwd >= len(keys) or keys[idx_fwd] > t_max_str:
                     continue
-                tk = str(ev.get("ticker") or "").upper()
-                ep = float(ev.get("entry_price") or 0.0)
-                at_raw = str(ev.get("at") or "")
-                if ep <= 0 or not at_raw:
+                fwd_px = c_map[keys[idx_fwd]]
+                if fwd_px <= 0:
                     continue
-                dt = datetime.fromisoformat(at_raw)
-                if dt.tzinfo is None:
-                    dt = dt.replace(tzinfo=UTC)
-                inst_match = next((k for k in by_inst_time if k.startswith(f"{tk}_")), None)
-                if not inst_match:
-                    continue
-                t_fwd_str = (dt + timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M:%S")
-                c_map = by_inst_time[inst_match]
-                fwd_ts = next((t for t in sorted(c_map) if t >= t_fwd_str), None)
-                if not fwd_ts:
-                    continue
-                raw_ret = ((c_map[fwd_ts] - ep) / ep) * 10_000.0
-                signed = raw_ret if st.endswith("_long") else -raw_ret
-                _add_obs(st, inst_match, dt, signed, None, [])
+                raw_ret = ((fwd_px - ep) / ep) * 10_000.0
+                signed = raw_ret if is_long else -raw_ret
+                _add_obs(st, inst_match, dt, signed, None, [], horizon_minutes=h_min)
         except Exception as exc:
-            logger.debug("Skipping shadow:live:events audit merge: %s", exc)
+            logger.debug("Skipping malformed live shadow event: %s", exc)
+
+    # 6b. Merge persisted historical cross-venue backtest observations
+    bt_rows = shadow_store.load_observations(
+        days=days,
+        signal_types=ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES,
+    )
+    backtest_observations_merged = merge_backtest_observations(
+        bt_rows,
+        {30: obs_by_type_30m, 60: obs_by_type_60m, 120: obs_by_type_120m},
+    )
 
     # 7. Wave 2 patterns (open reversion, 3d dump bounce, VWAP pullback, regime ORB, OI squeeze fade)
     mx_open_by_day: dict[str, float] = {}
@@ -968,38 +1042,23 @@ def run_shadow_promotion_audit(*, days: int = SHADOW_AUDIT_WINDOW_DAYS) -> dict[
     except Exception as exc:
         logger.debug("Skipping OI short-squeeze fade audit: %s", exc)
 
-    from dataclasses import replace as _dc_replace
-
     all_sig_types = sorted(set(obs_by_type_30m) | set(obs_by_type_60m) | set(obs_by_type_120m))
-    verdicts = []
-    for sig_type in all_sig_types:
-        v30 = evaluate_shadow_detector(sig_type, obs_by_type_30m.get(sig_type) or ())
-        v60 = evaluate_shadow_detector(sig_type, obs_by_type_60m.get(sig_type) or ())
-        v120 = evaluate_shadow_detector(sig_type, obs_by_type_120m.get(sig_type) or ())
-        # Strictly whole-detector horizon selection (no per-trade peeking)
-        candidates = [(30, v30), (60, v60), (120, v120)]
-        eligible = [(h, v) for h, v in candidates if v.n >= 20]
-        if eligible:
-            best_h, best_v = max(
-                eligible,
-                key=lambda item: (1 if item[1].gate_status == "AUTO_PROMOTED" else 0, item[1].net_avg_bps),
-            )
-        else:
-            best_h, best_v = max(candidates, key=lambda item: (item[1].n, item[1].net_avg_bps))
-        chosen = _dc_replace(
-            best_v,
-            horizon_minutes=best_h,
-            net_avg_30m_bps=v30.net_avg_bps if v30.n else None,
-            net_avg_60m_bps=v60.net_avg_bps if v60.n else None,
-            net_avg_120m_bps=v120.net_avg_bps if v120.n else None,
+    verdicts = [
+        select_best_horizon_verdict(
+            sig_type,
+            obs_by_type_30m.get(sig_type) or (),
+            obs_by_type_60m.get(sig_type) or (),
+            obs_by_type_120m.get(sig_type) or (),
         )
-        verdicts.append(chosen)
+        for sig_type in all_sig_types
+    ]
     audited_at = datetime.now(tz=UTC).isoformat()
     policy = build_shadow_policy_state(verdicts, audited_at=audited_at)
     report: dict[str, object] = {
         "audited_at": audited_at,
         "window_days": days,
         "source": "market_reference_ticks",
+        "backtest_observations_merged": backtest_observations_merged,
         "cost_model": {
             "futures_round_trip_bps": cost_model.futures_round_trip_bps,
             "equity_round_trip_bps": cost_model.equity_round_trip_bps,
@@ -1010,9 +1069,10 @@ def run_shadow_promotion_audit(*, days: int = SHADOW_AUDIT_WINDOW_DAYS) -> dict[
         "disabled_count": len(policy["disabled"]),  # type: ignore[arg-type]
         "detectors": [v.to_dict() for v in verdicts],
     }
-    if rc is not None:
-        rc.set("shadow:audit:latest", json.dumps(report, ensure_ascii=False), ex=172_800)
-    _persist_shadow_policy_state(policy, rc)
+    if persist:
+        if rc is not None:
+            rc.set("shadow:audit:latest", json.dumps(report, ensure_ascii=False), ex=172_800)
+        _persist_shadow_policy_state(policy, rc)
     logger.info(
         "Shadow promotion audit done: %s detectors (promoted=%s disabled=%s) across %s instruments",
         len(verdicts),

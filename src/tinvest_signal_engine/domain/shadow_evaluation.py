@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.number_format import signed_float
@@ -198,6 +199,50 @@ def evaluate_shadow_detector(
         gate_status=status,
         reason_ru=reason,
         by_regime=by_regime,
+    )
+
+
+def classify_bar_regime(dt_utc: datetime, prev_closes: Sequence[float]) -> str:
+    """Classify 5m bar context into TREND | RANGE | THIN_SESSION | WEEKEND."""
+    msk = dt_utc + timedelta(hours=3)
+    if msk.weekday() >= 5:
+        return "WEEKEND"
+    hm = msk.hour * 60 + msk.minute
+    if hm < 10 * 60 or hm >= 19 * 60:
+        return "THIN_SESSION"
+    if len(prev_closes) >= 6:
+        p0 = float(prev_closes[0] or 0.0)
+        p1 = float(prev_closes[-1] or 0.0)
+        if p0 > 0 and abs((p1 - p0) / p0) >= 0.004:
+            return "TREND"
+    return "RANGE"
+
+
+def select_best_horizon_verdict(
+    signal_type: str,
+    obs_30m: Sequence[ShadowObservation],
+    obs_60m: Sequence[ShadowObservation],
+    obs_120m: Sequence[ShadowObservation],
+) -> ShadowDetectorVerdict:
+    """Select the single best whole-detector horizon verdict without per-trade peeking."""
+    v30 = evaluate_shadow_detector(signal_type, obs_30m)
+    v60 = evaluate_shadow_detector(signal_type, obs_60m)
+    v120 = evaluate_shadow_detector(signal_type, obs_120m)
+    candidates = [(30, v30), (60, v60), (120, v120)]
+    eligible = [(h, v) for h, v in candidates if v.n >= AUTO_PROMOTE_MIN_SAMPLES]
+    if eligible:
+        best_h, best_v = max(
+            eligible,
+            key=lambda item: (1 if item[1].gate_status == "AUTO_PROMOTED" else 0, item[1].net_avg_bps),
+        )
+    else:
+        best_h, best_v = max(candidates, key=lambda item: (item[1].n, item[1].net_avg_bps))
+    return replace(
+        best_v,
+        horizon_minutes=best_h,
+        net_avg_30m_bps=v30.net_avg_bps if v30.n else None,
+        net_avg_60m_bps=v60.net_avg_bps if v60.n else None,
+        net_avg_120m_bps=v120.net_avg_bps if v120.n else None,
     )
 
 

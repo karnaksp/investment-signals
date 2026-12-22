@@ -6,9 +6,11 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.global_venues import (
+    BasisHistoryStats,
     CrossVenueComparison,
     CrossVenueSignal,
     ExternalVenueQuote,
+    compute_cross_venue_snapshot,
     lookup_local_price,
 )
 from tinvest_signal_engine.domain.number_format import signed_float
@@ -62,6 +64,73 @@ FAST_CRYPTO_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "okx_funding_crowding_fade_short",
     }
 )
+
+# Live-only types requiring OKX L2 orderbook / trade tape / open interest history
+# (no historical backfill available -> standard live accumulation: n >= 20 across >= 3 days).
+CROSS_VENUE_LIVE_ONLY_SIGNAL_TYPES: frozenset[str] = frozenset(
+    {
+        "global_crypto_lead_lag_long",
+        "global_crypto_lead_lag_short",
+        "okx_funding_crowding_fade_long",
+        "okx_funding_crowding_fade_short",
+    }
+)
+
+_FORTS_MONTH_CODES = frozenset("FGHJKMNQUVXZ")
+
+CROSS_VENUE_FORTS_ROOTS: frozenset[str] = frozenset(
+    {"GD", "SV", "GL", "BR", "BM", "NG", "PT", "PD", "MX"}
+)
+
+CROSS_VENUE_LOCAL_TICKERS: frozenset[str] = frozenset(
+    {
+        "BTCUSDPERPA",
+        "ETHUSDPERPA",
+        "SOLUSDPERPA",
+        "XRPUSDPERPA",
+        "TRXUSDPERPA",
+        "BTCUSDF",
+        "ETHUSDF",
+        "SOLUSDF",
+        "NVDAPERPA",
+        "TSLAPERPA",
+        "AMDPERPA",
+        "AAPLPERPA",
+        "AMZNPERPA",
+        "GOOGLPERPA",
+        "MSTRPERPA",
+        "COINPERPA",
+        "INTCPERPA",
+        "MUPERPA",
+        "NBISPERPA",
+        "HOODPERPA",
+        "NFLXPERPA",
+        "SP500F",
+        "QQQF",
+        "LKOH",
+        "ROSN",
+        "PLZL",
+        "GMKN",
+        "NVTK",
+        "GLDRUBF",
+        "SLVRUBF",
+    }
+)
+
+
+def is_cross_venue_local_ticker(ticker: str) -> bool:
+    """Return True if ``ticker`` participates in cross-venue arbitrage or handover detectors."""
+    clean = (ticker or "").strip().upper().split("_", maxsplit=1)[0]
+    if not clean:
+        return False
+    if clean in CROSS_VENUE_LOCAL_TICKERS:
+        return True
+    return (
+        len(clean) == 4
+        and clean[2] in _FORTS_MONTH_CODES
+        and clean[3].isdigit()
+        and clean[:2] in CROSS_VENUE_FORTS_ROOTS
+    )
 
 _MSK_OFFSET = timedelta(hours=3)
 _CRYPTO_TRIPLE_MAP: tuple[tuple[str, str, str], ...] = (
@@ -597,3 +666,44 @@ def evaluate_cross_venue_arbitrage_signals(
         deduped.append(sig)
     deduped.sort(key=lambda s: abs(s.basis_bps), reverse=True)
     return tuple(deduped)
+
+
+def collect_cross_venue_shadow_signals(
+    quotes: Sequence[ExternalVenueQuote],
+    moex_prices: Mapping[str, Mapping[str, float]],
+    *,
+    now_utc: datetime,
+    basis_stats: Mapping[str, BasisHistoryStats] | None = None,
+    weekend_only: bool = False,
+    active_tier1_news_tickers: frozenset[str] = frozenset(),
+) -> tuple[CrossVenueSignal, ...]:
+    """Single source of truth for shadow, backtest, and detector-1 cross-venue signals."""
+    snap = compute_cross_venue_snapshot(
+        quotes,
+        moex_prices,
+        basis_stats=basis_stats,
+        updated_at=now_utc.isoformat(),
+    )
+    legacy = [
+        sig
+        for sig in snap.signals
+        if not weekend_only or sig.signal_type.startswith("global_crypto_lead_lag_")
+    ]
+    arb = evaluate_cross_venue_arbitrage_signals(
+        quotes,
+        snap,
+        moex_prices,
+        now_utc=now_utc,
+        active_tier1_news_tickers=active_tier1_news_tickers,
+        weekend_only=weekend_only,
+    )
+    seen: set[tuple[str, str]] = set()
+    merged: list[CrossVenueSignal] = []
+    for sig in (*legacy, *arb):
+        key = (sig.signal_type, sig.ticker.upper())
+        if key in seen:
+            continue
+        seen.add(key)
+        merged.append(sig)
+    merged.sort(key=lambda s: abs(s.basis_bps), reverse=True)
+    return tuple(merged)

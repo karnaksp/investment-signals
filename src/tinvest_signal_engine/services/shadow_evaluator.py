@@ -415,26 +415,6 @@ def _evaluate_live_oi_squeeze_fade(
     return out
 
 
-def _collect_active_tier1_news_tickers(
-    rc: Any,
-    tickers: list[str],
-    *,
-    max_age_hours: int = 12,
-) -> frozenset[str]:
-    if not tickers:
-        return frozenset()
-    active: set[str] = set()
-    try:
-        hub = RedisNewsHubStore(rc)
-        for tk in tickers:
-            arts = hub.get_recent_news(tk, max_age_hours=max_age_hours, limit=2)
-            if any(getattr(a, "importance", "") in {"HIGH", "CRITICAL"} or getattr(a, "tier", 9) == 1 for a in arts):
-                active.add(tk.upper())
-    except Exception as exc:
-        logger.debug("Tier-1 news ticker lookup skipped: %s", exc)
-    return frozenset(active)
-
-
 def _persist_shadow_triggers(
     rc: Any,
     triggers: list[dict[str, object]],
@@ -442,6 +422,9 @@ def _persist_shadow_triggers(
     policy_state: dict[str, object],
     manual_overrides: dict[str, str],
 ) -> int:
+    from tinvest_signal_engine.adapters.clickhouse_shadow_store import (
+        ClickHouseShadowStore,
+    )
     from tinvest_signal_engine.domain.shadow_evaluation import (
         resolve_effective_shadow_mode,
     )
@@ -488,12 +471,17 @@ def _persist_shadow_triggers(
             fresh_triggers.append(t)
 
     if fresh_triggers:
+        batch = fresh_triggers[:20]
         pipe = rc.pipeline()
-        for t in fresh_triggers[:20]:
+        for t in batch:
             pipe.lpush(KEY_SHADOW_LIVE_EVENTS, json.dumps(t, ensure_ascii=False))
         pipe.ltrim(KEY_SHADOW_LIVE_EVENTS, 0, MAX_SHADOW_EVENTS - 1)
         pipe.expire(KEY_SHADOW_LIVE_EVENTS, 604_800)  # 7d
         pipe.execute()
+        try:
+            ClickHouseShadowStore().insert_live_events(batch)
+        except Exception as exc:
+            logger.debug("ClickHouse shadow_live_events insert skipped: %s", exc)
     return len(fresh_triggers)
 
 
@@ -515,7 +503,10 @@ def _evaluate_cross_venue_triggers(
         )
         from tinvest_signal_engine.domain.indicators.cross_venue_arbitrage import (
             FAST_CRYPTO_SHADOW_SIGNAL_TYPES,
-            evaluate_cross_venue_arbitrage_signals,
+            collect_cross_venue_shadow_signals,
+        )
+        from tinvest_signal_engine.services.cross_venue_context import (
+            collect_active_tier1_news_tickers,
         )
 
         gv_store = RedisGlobalVenueStore(rc)
@@ -523,39 +514,25 @@ def _evaluate_cross_venue_triggers(
         if not venue_quotes:
             return out
         basis_stats = gv_store.load_basis_stats()
-        cv_snap = compute_cross_venue_snapshot(
-            venue_quotes,
-            prices,
-            basis_stats=basis_stats,
-            updated_at=ts.isoformat(),
-        )
-        for cv_sig in cv_snap.signals:
-            if fast_crypto_only and cv_sig.signal_type not in FAST_CRYPTO_SHADOW_SIGNAL_TYPES:
-                continue
-            if weekend_only and not cv_sig.signal_type.startswith("global_crypto_lead_lag_"):
-                continue
-            out.append(
-                {
-                    "at": ts.isoformat(),
-                    "signal_type": cv_sig.signal_type,
-                    "ticker": cv_sig.ticker,
-                    "entry_price": cv_sig.entry_price,
-                    "detail": cv_sig.reason_ru,
-                }
-            )
         tier1_news: frozenset[str] = frozenset()
         if weekend_only and not fast_crypto_only:
+            cv_snap = compute_cross_venue_snapshot(
+                venue_quotes,
+                prices,
+                basis_stats=basis_stats,
+                updated_at=ts.isoformat(),
+            )
             neo_tickers = sorted(
                 {c.local_ticker for c in cv_snap.comparisons if c.asset_group == "us_equity"}
             )
-            tier1_news = _collect_active_tier1_news_tickers(rc, neo_tickers)
-        arb_sigs = evaluate_cross_venue_arbitrage_signals(
+            tier1_news = collect_active_tier1_news_tickers(rc, neo_tickers)
+        sigs = collect_cross_venue_shadow_signals(
             venue_quotes,
-            cv_snap,
             prices,
             now_utc=ts,
-            active_tier1_news_tickers=tier1_news,
+            basis_stats=basis_stats,
             weekend_only=weekend_only,
+            active_tier1_news_tickers=tier1_news,
         )
         out.extend(
             {
@@ -565,7 +542,7 @@ def _evaluate_cross_venue_triggers(
                 "entry_price": sig.entry_price,
                 "detail": sig.reason_ru,
             }
-            for sig in arb_sigs
+            for sig in sigs
             if not fast_crypto_only or sig.signal_type in FAST_CRYPTO_SHADOW_SIGNAL_TYPES
         )
     except Exception as exc:

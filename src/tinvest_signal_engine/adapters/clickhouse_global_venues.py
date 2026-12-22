@@ -29,7 +29,8 @@ _TABLE_NAME = "global_venue_snapshots_1m"
 _ENSURED_DBS: set[str] = set()
 
 
-def _ch_config() -> tuple[str, str, str, str]:
+def clickhouse_http_config() -> tuple[str, str, str, str]:
+    """Return ``(url, database, username, password)`` for HTTP ClickHouse calls."""
     ch_url = (os.getenv("CLICKHOUSE_HTTP_URL") or "http://clickhouse:8123").strip()
     ch_db = (os.getenv("CLICKHOUSE_DATABASE") or os.getenv("CLICKHOUSE_DB") or "signal_engine").strip()
     if not _SAFE_DB_RE.fullmatch(ch_db):
@@ -43,11 +44,17 @@ def _ch_config() -> tuple[str, str, str, str]:
     return ch_url, ch_db, ch_user, ch_pass
 
 
-def _format_ch_dt(iso_ts: str) -> str:
+_ch_config = clickhouse_http_config
+
+
+def format_ch_datetime(value: str | datetime) -> str:
+    """Format ISO timestamp string or datetime as UTC ClickHouse DateTime64(3) literal."""
     dt: datetime | None = None
-    if iso_ts:
+    if isinstance(value, datetime):
+        dt = value
+    elif value:
         try:
-            dt = datetime.fromisoformat(iso_ts)
+            dt = datetime.fromisoformat(value)
         except ValueError:
             dt = None
     if dt is None:
@@ -57,6 +64,9 @@ def _format_ch_dt(iso_ts: str) -> str:
     else:
         dt = dt.astimezone(UTC)
     return dt.strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+
+
+_format_ch_dt = format_ch_datetime
 
 
 def build_snapshot_rows(
