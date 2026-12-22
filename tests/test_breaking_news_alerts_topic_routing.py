@@ -173,4 +173,6 @@ def test_dispatch_breaking_news_sends_to_alerts_topic_with_12h_window_and_no_but
     assert payload["chat_id"] == "-1004267529507"
     assert payload["message_thread_id"] == 3477
     assert "reply_markup" not in payload
-    assert "ЦБ и ставка" in payload["text"]
+    assert payload["text"].startswith("<b>ЦБ РФ дал жёсткий сигнал по ставке</b>\n")
+    assert "Срочная новость" not in payload["text"]
+    assert "ЦБ и ставка" not in payload["text"]
