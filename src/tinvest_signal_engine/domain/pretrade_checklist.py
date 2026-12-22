@@ -6,7 +6,11 @@ import html
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from tinvest_signal_engine.domain.chart_models import SECTOR_MAP
+from tinvest_signal_engine.domain.chart_models import (
+    SECTOR_MAP,
+    is_neo_or_crypto_instrument,
+    resolve_ticker_industry_ru,
+)
 from tinvest_signal_engine.domain.futures_expiration import (
     tickers_refer_to_same_instrument,
 )
@@ -51,6 +55,8 @@ def _truncate_words(text: str, max_len: int = 85) -> str:
 
 def _classify_position_sector(ticker: str) -> str:
     pt = (ticker or "").upper().split("_", maxsplit=1)[0].strip()
+    if is_neo_or_crypto_instrument(ticker):
+        return resolve_ticker_industry_ru(ticker)
     if pt in SECTOR_MAP:
         return SECTOR_MAP[pt]
     if pt in _FORTS_ROOTS or pt in _PERPETUAL_FORTS:

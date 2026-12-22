@@ -1313,7 +1313,11 @@ def _evaluate_pretrade_checklist(
     from tinvest_signal_engine.adapters.redis_trade_journal import (
         RedisTradeJournalStore,
     )
-    from tinvest_signal_engine.domain.chart_models import SECTOR_MAP
+    from tinvest_signal_engine.domain.chart_models import (
+        SECTOR_MAP,
+        is_neo_or_crypto_instrument,
+        resolve_ticker_industry_ru,
+    )
     from tinvest_signal_engine.domain.moex_schedule import compute_moex_session_clock
     from tinvest_signal_engine.domain.pretrade_checklist import (
         evaluate_pretrade_checklist,
@@ -1345,7 +1349,10 @@ def _evaluate_pretrade_checklist(
         return None, None, f"Не найдена актуальная цена для <code>{html.escape(resolved)}</code>.", 0.0
 
     cls = matched.split("_")[1] if "_" in matched else ""
-    sector = "Фьючерсы" if cls == "SPBFUT" else SECTOR_MAP.get(resolved, "Энергетика и пром.")
+    if is_neo_or_crypto_instrument(matched, cls):
+        sector = resolve_ticker_industry_ru(resolved, cls)
+    else:
+        sector = "Фьючерсы" if cls == "SPBFUT" else SECTOR_MAP.get(resolved, "Энергетика и пром.")
     profile = RedisTraderProfileStore(rc).load()
     warn = detect_anti_tilt_warning(RedisTradeJournalStore(rc).load())
     from tinvest_signal_engine.domain.news_intelligence import cluster_matches_ticker
@@ -1617,6 +1624,7 @@ def _compute_portfolio_stress_for_user(
     from tinvest_signal_engine.adapters.tinvest_token_vault import (
         RedisTInvestBrokerStore,
     )
+    from tinvest_signal_engine.domain.chart_models import is_neo_or_crypto_instrument
     from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
     from tinvest_signal_engine.domain.portfolio_stress import (
         StressPositionInput,
@@ -1640,7 +1648,10 @@ def _compute_portfolio_stress_for_user(
             if mv <= 0:
                 continue
             hit = lookup_moex_record(pos.ticker, prices)
-            sec = "Фьючерсы" if (hit is not None and hit[0].upper().endswith("_SPBFUT")) else _classify_position_sector(pos.ticker)
+            if hit is not None and hit[0].upper().endswith("_SPBFUT") and not is_neo_or_crypto_instrument(hit[0]):
+                sec = "Фьючерсы"
+            else:
+                sec = _classify_position_sector(pos.ticker)
             inputs.append(StressPositionInput(ticker=pos.ticker, side=pos.side, notional_rub=mv, sector=sec))
     else:
         profile = RedisTraderProfileStore(rc).load()
@@ -1649,7 +1660,10 @@ def _compute_portfolio_stress_for_user(
             slot_val = (profile.risk_rub * 20.0) if (profile.risk_rub and profile.risk_rub > 0) else 100_000.0
             for p in profile.positions:
                 hit = lookup_moex_record(p.ticker, prices)
-                sec = "Фьючерсы" if (hit is not None and hit[0].upper().endswith("_SPBFUT")) else _classify_position_sector(p.ticker)
+                if hit is not None and hit[0].upper().endswith("_SPBFUT") and not is_neo_or_crypto_instrument(hit[0]):
+                    sec = "Фьючерсы"
+                else:
+                    sec = _classify_position_sector(p.ticker)
                 inputs.append(StressPositionInput(ticker=p.ticker, side=p.side, notional_rub=slot_val, sector=sec))
 
     return compute_portfolio_stress(inputs, source_label=source_label), None

@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 
 from tinvest_signal_engine.domain.futures_expiration import (
     filter_front_month_forts_prices,
@@ -15,6 +15,53 @@ from tinvest_signal_engine.domain.market_regime import MOEX_HOLIDAY_DATES
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+
+_TVal = TypeVar("_TVal")
+
+_CRYPTO_TICKER_EXACT: frozenset[str] = frozenset({"BTC", "ETH", "SOL", "XRP", "TRX"})
+_CRYPTO_TICKER_PREFIXES: tuple[str, ...] = (
+    "BTCUSD",
+    "ETHUSD",
+    "SOLUSD",
+    "XRPUSD",
+    "TRXUSD",
+    "BTCF",
+    "ETHF",
+    "SOLF",
+    "IBIT",
+    "ETHA",
+)
+
+
+def is_crypto_instrument(inst_or_ticker: str) -> bool:
+    """Return True when the ticker or instrument id refers to a crypto asset/derivative."""
+    ticker = (inst_or_ticker or "").upper().strip().split("_", maxsplit=1)[0].strip()
+    if not ticker:
+        return False
+    return ticker in _CRYPTO_TICKER_EXACT or ticker.startswith(_CRYPTO_TICKER_PREFIXES)
+
+
+def is_neo_or_crypto_instrument(inst_or_ticker: str, class_code: str = "") -> bool:
+    """Return True for SPBDMFUT/PERPA neo-assets and crypto instruments."""
+    raw = (inst_or_ticker or "").upper().strip()
+    parts = raw.split("_", maxsplit=1)
+    ticker = parts[0].strip()
+    embedded_cls = parts[1].strip() if len(parts) > 1 else ""
+    cls = (class_code or embedded_cls).upper().strip()
+    if cls == "SPBDMFUT":
+        return True
+    if ticker.endswith(("PERPA", "PERP")):
+        return True
+    return is_crypto_instrument(ticker)
+
+
+def filter_moex_session_prices(moex_prices: Mapping[str, _TVal]) -> dict[str, _TVal]:
+    """Exclude SPBDMFUT neo-assets and crypto instruments from MOEX session summaries."""
+    return {
+        k: v
+        for k, v in (moex_prices or {}).items()
+        if not is_neo_or_crypto_instrument(str(k))
+    }
 
 _MONTHS_SHORT_RU: tuple[str, ...] = (
     "", "янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек",
@@ -83,16 +130,43 @@ _TICKER_INDUSTRY_RU: dict[str, str] = {
     "POSI": "Кибербезопасность", "ASTR": "IT и технологии", "HEAD": "IT и технологии",
     "HHRU": "IT и технологии", "DATA": "IT и технологии", "DIAS": "IT и технологии",
     "WUSH": "Шеринг и мобильность", "MDMG": "Медицина",
+    # Криптовалюта (SPBDMFUT neo-perps & SPBFUT crypto futures)
+    "BTCUSDPERPA": "Криптовалюта", "ETHUSDPERPA": "Криптовалюта",
+    "SOLUSDPERPA": "Криптовалюта", "XRPUSDPERPA": "Криптовалюта",
+    "TRXUSDPERPA": "Криптовалюта",
+    "BTCUSDF": "Криптовалюта", "ETHUSDF": "Криптовалюта", "SOLUSDF": "Криптовалюта",
+    # ИИ и технологии (SPBDMFUT neo-assets)
+    "ANTPERPA": "ИИ и технологии", "NBISPERPA": "ИИ и технологии",
+    "PLTRPERPA": "ИИ и технологии", "MSFTPERPA": "ИИ и технологии",
+    # Полупроводники и ИИ (SPBDMFUT neo-assets)
+    "NVDAPERPA": "Полупроводники и ИИ", "AMDPERPA": "Полупроводники и ИИ",
+    "INTCPERPA": "Полупроводники и ИИ", "MUPERPA": "Полупроводники и ИИ",
+    # Бигтех США (SPBDMFUT neo-assets)
+    "AAPLPERPA": "Бигтех США", "AMZNPERPA": "Бигтех США",
+    "GOOGLPERPA": "Бигтех США", "METAPERPA": "Бигтех США", "NFLXPERPA": "Бигтех США",
+    # Электромобили и ИИ (SPBDMFUT neo-assets)
+    "TSLAPERPA": "Электромобили и ИИ",
+    # Финтех и крипто США (SPBDMFUT neo-assets)
+    "COINPERPA": "Финтех и крипто США", "MSTRPERPA": "Финтех и крипто США",
+    "HOODPERPA": "Финтех и крипто США",
 }
 
 
 def resolve_ticker_industry_ru(ticker: str, class_code: str = "") -> str:
     """Return granular Russian industry label for single-ticker cards (/snap)."""
-    if (class_code or "").upper().strip() == "SPBFUT":
-        return "Фьючерсы"
-    clean = (ticker or "").upper().split("_", maxsplit=1)[0].strip()
+    raw = (ticker or "").upper().strip()
+    parts = raw.split("_", maxsplit=1)
+    clean = parts[0].strip()
+    embedded_cls = parts[1].strip() if len(parts) > 1 else ""
+    cls = (class_code or embedded_cls).upper().strip()
     if clean in _TICKER_INDUSTRY_RU:
         return _TICKER_INDUSTRY_RU[clean]
+    if is_crypto_instrument(clean):
+        return "Криптовалюта"
+    if cls == "SPBDMFUT" or clean.endswith(("PERPA", "PERP")):
+        return "Неоактивы США"
+    if cls == "SPBFUT":
+        return "Фьючерсы"
     return SECTOR_MAP.get(clean, "Энергетика и пром.")
 
 
@@ -160,6 +234,20 @@ TICKER_NAMES_RU: dict[str, str] = {
     "RNFT": "РуссНефть", "TRNFP": "Транснефть (преф)", "SIBN": "Газпром нефть",
     "BANE": "Башнефть", "ENPG": "Эн+ Груп", "RENI": "Ренессанс Страхование",
     "AFKS": "АФК Система",
+    "BTCUSDPERPA": "Bitcoin (Neo)", "ETHUSDPERPA": "Ethereum (Neo)",
+    "SOLUSDPERPA": "Solana (Neo)", "XRPUSDPERPA": "Ripple (Neo)",
+    "TRXUSDPERPA": "Tron (Neo)",
+    "BTCUSDF": "Bitcoin (вечный фьючерс)", "ETHUSDF": "Ethereum (вечный фьючерс)",
+    "SOLUSDF": "Solana (вечный фьючерс)",
+    "ANTPERPA": "Anthropic (Neo)", "NBISPERPA": "Nebius (Neo)",
+    "PLTRPERPA": "Palantir (Neo)", "MSFTPERPA": "Microsoft (Neo)",
+    "NVDAPERPA": "NVIDIA (Neo)", "AMDPERPA": "AMD (Neo)",
+    "INTCPERPA": "Intel (Neo)", "MUPERPA": "Micron (Neo)",
+    "AAPLPERPA": "Apple (Neo)", "AMZNPERPA": "Amazon (Neo)",
+    "GOOGLPERPA": "Alphabet (Neo)", "METAPERPA": "Meta (Neo)",
+    "NFLXPERPA": "Netflix (Neo)", "TSLAPERPA": "Tesla (Neo)",
+    "COINPERPA": "Coinbase (Neo)", "MSTRPERPA": "Strategy (Neo)",
+    "HOODPERPA": "Robinhood (Neo)",
 }
 
 
@@ -268,7 +356,7 @@ def build_sector_heatmap(
     updated_label: str = "",
 ) -> SectorHeatmapData:
     """Group live market:moex:prices into balanced sectors for mobile PNG rendering."""
-    filtered_prices = filter_front_month_forts_prices(moex_prices)
+    filtered_prices = filter_front_month_forts_prices(filter_moex_session_prices(moex_prices))
     grouped: dict[str, list[HeatmapTile]] = {
         "Финансы": [],
         "Нефтегаз": [],
@@ -417,7 +505,7 @@ def format_sector_detail_html(
         return "<b>Неизвестный сектор.</b>"
     rows: list[tuple[str, float, float, float, str]] = []
     seen: set[str] = set()
-    for inst, rec in sorted(moex_prices.items()):
+    for inst, rec in sorted(filter_moex_session_prices(moex_prices).items()):
         last = float(rec.get("last") or 0.0)
         if last <= 0:
             continue
@@ -454,7 +542,7 @@ def format_sector_detail_html(
 
 def format_movers_command_html(moex_prices: Mapping[str, Mapping[str, float]]) -> str:
     """Format instant /movers screen: top-5 gainers, top-5 losers, top-5 5-minute impulses."""
-    active_prices = filter_front_month_forts_prices(moex_prices)
+    active_prices = filter_front_month_forts_prices(filter_moex_session_prices(moex_prices))
     items: list[tuple[str, float, float, float]] = []
     seen: set[str] = set()
     for inst, rec in sorted(active_prices.items()):
@@ -715,7 +803,7 @@ def build_sector_performance(
     updated_label: str = "",
 ) -> SectorPerformanceData | None:
     """Aggregate live market:moex:prices into sorted sector performance bars."""
-    filtered_prices = filter_front_month_forts_prices(moex_prices)
+    filtered_prices = filter_front_month_forts_prices(filter_moex_session_prices(moex_prices))
     grouped: dict[str, list[tuple[str, float]]] = {}
     seen: set[str] = set()
     for inst, rec in sorted(filtered_prices.items()):
@@ -780,7 +868,7 @@ def build_movers_chart_data(
     session_label: str = "MOEX",
     updated_label: str = "",
 ) -> MoversChartData | None:
-    filtered_prices = filter_front_month_forts_prices(moex_prices)
+    filtered_prices = filter_front_month_forts_prices(filter_moex_session_prices(moex_prices))
     tiles: list[HeatmapTile] = []
     seen: set[str] = set()
     for inst, rec in sorted(filtered_prices.items()):
@@ -1258,8 +1346,8 @@ def build_breadth_summary_data(
 ) -> BreadthSummaryData | None:
     from statistics import median
 
-    moex_prices = filter_front_month_forts_prices(moex_prices or {})
-    moex_levels = filter_front_month_forts_prices(moex_levels or {})
+    moex_prices = filter_front_month_forts_prices(filter_moex_session_prices(moex_prices or {}))
+    moex_levels = filter_front_month_forts_prices(filter_moex_session_prices(moex_levels or {}))
     by_base_price: dict[str, dict[str, object]] = {}
     for key, payload in (moex_prices or {}).items():
         if not isinstance(payload, dict):

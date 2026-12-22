@@ -80,6 +80,29 @@ def _fmt_pct_2(val: float) -> str:
     return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
 
 
+_TRAILING_RU_STOPWORDS = frozenset({
+    "в", "во", "на", "при", "о", "об", "по", "с", "со",
+    "из", "за", "к", "ко", "от", "до", "для", "у",
+    "и", "а", "но", "или", "что", "как", "не", "ни",
+})
+
+
+def _truncate_headline_words(text: str, max_len: int = 110) -> str:
+    """Truncate a news headline cleanly on a word boundary with ellipsis."""
+    cleaned = " ".join((text or "").split())
+    if len(cleaned) <= max_len:
+        return cleaned
+    cut = cleaned[: max_len - 1].rsplit(" ", 1)[0].rstrip(",;:-—")
+    if cut:
+        parts = cut.split()
+        while len(parts) > 1 and parts[-1].lower().strip("«»\"'().,;:-—") in _TRAILING_RU_STOPWORDS:
+            parts.pop()
+        cut = " ".join(parts).rstrip(",;:-—")
+    if not cut:
+        cut = cleaned[: max_len - 1]
+    return f"{cut}…"
+
+
 def _join_html_lines_within_limit(lines: list[str], limit: int = 1024) -> str:
     """Join HTML lines cleanly within Telegram's caption limit without cutting inside tags."""
     out = list(lines)
@@ -164,7 +187,7 @@ def build_evening_recap_payload(
         for idx, title in enumerate(news_titles[:2]):
             src_html = news_sources_html[idx] if idx < len(news_sources_html) else ""
             src_suffix = f" <i>({src_html})</i>" if src_html else ""
-            lines.append(f"• {html.escape(title[:110])}{src_suffix}")
+            lines.append(f"• {html.escape(_truncate_headline_words(title, 110))}{src_suffix}")
 
     del paper_leader
     caption = _join_html_lines_within_limit(lines, limit=1024)
