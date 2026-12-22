@@ -6,6 +6,10 @@ import math
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from .domain.indicators.cross_venue_arbitrage import (
+    ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES,
+)
+
 if TYPE_CHECKING:
     from .models import TriggerSignal
 
@@ -29,7 +33,7 @@ _PROMOTED_SHADOW_TYPES = {
     "prev_day_dump_open_bounce_long",
     "prev_day_pump_open_fade_short",
     "oi_short_squeeze_fade_short",
-}
+} | ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES
 
 
 def build_signal_interpretation(signal: TriggerSignal) -> dict[str, Any]:

@@ -192,3 +192,128 @@ def test_classify_regime_select_best_horizon_and_merge_backtest() -> None:
     assert merged == 1
     assert len(buckets[60]["synthetic_rub_metal_parity_long"]) == 1
     assert buckets[60]["synthetic_rub_metal_parity_long"][0].day_utc == "2026-12-18"
+
+
+def test_detector_cross_venue_bridge_and_delivery_policy() -> None:
+    from tinvest_signal_engine.config import DetectorSettings, RuntimeSettings
+    from tinvest_signal_engine.delivery_policy import (
+        CROSS_VENUE_PROMOTED_MIN_NOTIONAL_RUB,
+        DELIVERY_DELIVERED,
+        DELIVERY_SUPPRESSED,
+        PROMOTED_SHADOW_MIN_NOTIONAL_RUB,
+        DeliveryNotionalThresholds,
+        DeliveryPolicy,
+    )
+    from tinvest_signal_engine.detector_core import SignalDetector
+    from tinvest_signal_engine.domain.indicators import FiveMinuteBar
+    from tinvest_signal_engine.models import NormalizedEvent, TriggerSignal
+    from tinvest_signal_engine.services.cross_venue_context import CrossVenueContext
+
+    provider_calls: list[tuple[datetime, bool]] = []
+
+    def _fake_provider(now_utc: datetime, *, weekend: bool = False) -> CrossVenueContext:
+        provider_calls.append((now_utc, weekend))
+        return CrossVenueContext(
+            quotes=(
+                ExternalVenueQuote(
+                    venue="NASDAQ",
+                    symbol="NASDAQ:NVDA",
+                    asset_group="us_equity",
+                    local_tickers=("NVDAperpA",),
+                    label_ru="NVIDIA (US)",
+                    price=142.8,
+                    official_close=140.0,
+                    premarket_price=142.8,  # +2.0% premarket
+                ),
+            ),
+            basis_stats={},
+            moex_prices={"NVDAPERPA_SPBDMFUT": {"last": 140.28, "change_pct": 0.2}},
+        )
+
+    cfg = DetectorSettings()
+    det = SignalDetector(cfg, cross_venue_context_provider=_fake_provider)
+    ts = datetime(2026, 12, 22, 10, 30, tzinfo=UTC)  # 13:30 MSK Tuesday
+
+    # Domestic equity SBER must NEVER invoke the cross-venue provider
+    sber_st = det.instrument_states["SBER_TQBR"]
+    sber_st.five_minute_bars.append(
+        FiveMinuteBar(ts, 270.0, 271.0, 269.5, 270.5, 100.0, 27_000_000.0, 10.0, 100)
+    )
+    sber_ev = NormalizedEvent(
+        event_id="ev-sber",
+        event_type="trade",
+        source_time=ts,
+        received_at=ts,
+        instrument_id="SBER_TQBR",
+        figi="FIGI-SBER",
+        uid="uid-sber",
+        ticker="SBER",
+        class_code="TQBR",
+        alias="sber",
+        lot=1,
+        payload={},
+    )
+    assert det._candidate_cross_venue_arbitrage(sber_ev, sber_st, cfg, source_event_type="trade") is None  # noqa: SLF001
+    assert provider_calls == []
+
+    # NVDAperpA triggers us_premarket_neo_lead_lag_long via the single source of truth
+    nvda_st = det.instrument_states["NVDAperpA_SPBDMFUT"]
+    nvda_st.five_minute_bars.append(
+        FiveMinuteBar(ts, 140.0, 140.5, 139.9, 140.28, 100.0, 1_500_000.0, 20.0, 30)
+    )
+    nvda_ev = NormalizedEvent(
+        event_id="ev-nvda",
+        event_type="trade",
+        source_time=ts,
+        received_at=ts,
+        instrument_id="NVDAperpA_SPBDMFUT",
+        figi="FIGI-NVDA",
+        uid="uid-nvda",
+        ticker="NVDAperpA",
+        class_code="SPBDMFUT",
+        alias="nvda",
+        lot=1,
+        payload={},
+    )
+    sig = det._candidate_cross_venue_arbitrage(nvda_ev, nvda_st, cfg, source_event_type="trade")  # noqa: SLF001
+    assert sig is not None
+    assert sig.signal_type == "us_premarket_neo_lead_lag_long"
+    assert sig.payload["direction"] == "long"
+    assert sig.payload["signal_origin"] == "shadow_promoted"
+    assert sig.payload["target_price"] > sig.payload["trigger_close"] > sig.payload["invalidation_price"]
+    assert len(provider_calls) == 1
+
+    # Delivery policy floors & dynamic promotion gate
+    settings = RuntimeSettings.from_env()
+    thresholds = DeliveryNotionalThresholds(settings)
+    assert thresholds.minimum_for("neo_basis_zscore_reversion_long", "SPBDMFUT") == CROSS_VENUE_PROMOTED_MIN_NOTIONAL_RUB
+    assert thresholds.minimum_for("gold_miner_catchup_long", "TQBR") == PROMOTED_SHADOW_MIN_NOTIONAL_RUB
+
+    cv_sig = TriggerSignal(
+        signal_id="cv-1",
+        detected_at=ts,
+        instrument_id="NVDAperpA_SPBDMFUT",
+        ticker="NVDAperpA",
+        class_code="SPBDMFUT",
+        alias="nvda",
+        source_event_type="trade",
+        signal_type="us_premarket_neo_lead_lag_long",
+        severity=2,
+        metric_value=180.0,
+        baseline_value=25.0,
+        z_score=7.2,
+        window_seconds=300,
+        summary="cv",
+        payload={"window_notional": 500_000.0, "direction": "long"},
+    )
+    pol_shadow = DeliveryPolicy(
+        settings,
+        shadow_policy_provider=lambda: ({"auto_promoted": [], "disabled": [], "shadow": ["us_premarket_neo_lead_lag_long"]}, {}),
+    )
+    assert pol_shadow.apply(cv_sig).payload["delivery_status"] == DELIVERY_SUPPRESSED
+
+    pol_live = DeliveryPolicy(
+        settings,
+        shadow_policy_provider=lambda: ({"auto_promoted": ["us_premarket_neo_lead_lag_long"], "disabled": [], "shadow": []}, {}),
+    )
+    assert pol_live.apply(cv_sig).payload["delivery_status"] == DELIVERY_DELIVERED

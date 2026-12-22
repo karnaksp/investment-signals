@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import math
+import os
 from collections import defaultdict, deque
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
@@ -61,6 +62,10 @@ from .domain.indicators import (
     detect_us_open_judas_swing,
     moscow_date_str,
 )
+from .domain.indicators.cross_venue_arbitrage import (
+    collect_cross_venue_shadow_signals,
+    is_cross_venue_local_ticker,
+)
 from .domain.indicators.moex_relative_value import (
     ENERGY_FX_EXPORTER_PAIRS,
     GOLD_MINER_CATCHUP_PAIRS,
@@ -72,6 +77,10 @@ from .domain.indicators.moex_wave2_patterns import (
     detect_oi_short_squeeze_fade,
     detect_prev_day_open_reversion,
     detect_vwap_trend_pullback_short,
+)
+from .domain.market_regime import (
+    MoexSessionPhase,
+    classify_moex_session_phase,
 )
 from .domain.shadow_calibration import (
     ENERGY_FX_CATCHUP_CAL,
@@ -87,7 +96,7 @@ from .models import NormalizedEvent, TriggerSignal
 from .serialization import quotation_to_float, utc_now
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Callable, Iterable, Sequence
 
     from .config import DetectorSettings
 
@@ -183,6 +192,7 @@ class SignalDetector:
         detector_config_version: str | None = None,
         delivery_config_version: str | None = None,
         cost_model_version: str | None = None,
+        cross_venue_context_provider: Callable[..., Any] | None = None,
     ):
         self._default_settings = settings
         self._per_instrument = per_instrument or {}
@@ -192,6 +202,8 @@ class SignalDetector:
         self._detector_config_version = detector_config_version
         self._delivery_config_version = delivery_config_version
         self._cost_model_version = cost_model_version
+        self._cross_venue_provider = cross_venue_context_provider
+        self._cross_venue_provider_initialized = cross_venue_context_provider is not None
         self._mid_track: dict[str, deque[tuple[datetime, float]]] = defaultdict(
             lambda: deque(maxlen=4000)
         )
@@ -2071,6 +2083,7 @@ class SignalDetector:
             self._candidate_vwap_trend_pullback_short,
             self._candidate_prev_day_open_reversion,
             self._candidate_oi_short_squeeze_fade,
+            self._candidate_cross_venue_arbitrage,
         ):
             sig = builder(event, state, cfg, source_event_type=source_event_type)
             if sig is not None:
@@ -3650,6 +3663,100 @@ class SignalDetector:
                     window_seconds=cal.lookback_minutes * 60,
                 )
         return None
+
+    def _get_cross_venue_provider(self) -> Callable[..., Any] | None:
+        if not self._cross_venue_provider_initialized:
+            self._cross_venue_provider_initialized = True
+            enabled = os.getenv("CROSS_VENUE_LIVE_DETECTOR_ENABLED", "true").lower() in {
+                "1",
+                "true",
+                "yes",
+            }
+            has_redis_env = any(
+                bool(os.getenv(k)) for k in ("REDIS_URL", "REDIS_URL_FILE", "REDIS_HOST")
+            )
+            if enabled and has_redis_env:
+                with contextlib.suppress(Exception):
+                    from .services.cross_venue_context import (
+                        RedisCrossVenueContextProvider,
+                    )
+
+                    self._cross_venue_provider = RedisCrossVenueContextProvider()
+        return self._cross_venue_provider
+
+    def _candidate_cross_venue_arbitrage(
+        self,
+        event: NormalizedEvent,
+        state: InstrumentState,
+        cfg: DetectorSettings,
+        *,
+        source_event_type: str,
+    ) -> TriggerSignal | None:
+        if not is_cross_venue_local_ticker(event.ticker) or not state.five_minute_bars:
+            return None
+        provider = self._get_cross_venue_provider()
+        if provider is None:
+            return None
+        bar = state.five_minute_bars[-1]
+        if bar.close <= 0:
+            return None
+        try:
+            weekend = classify_moex_session_phase(event.source_time) in (
+                MoexSessionPhase.CLOSED,
+                MoexSessionPhase.WEEKEND_THIN,
+            )
+            ctx = provider(event.source_time, weekend=weekend)
+            if ctx is None or not ctx.quotes:
+                return None
+            base = event.ticker.strip().upper().split("_", maxsplit=1)[0]
+            key = f"{base}_{event.class_code.strip().upper()}"
+            prices = dict(ctx.moex_prices)
+            prices[key] = {**(prices.get(key) or {}), "last": bar.close}
+            sigs = collect_cross_venue_shadow_signals(
+                ctx.quotes,
+                prices,
+                now_utc=event.source_time,
+                basis_stats=ctx.basis_stats,
+                weekend_only=weekend,
+                active_tier1_news_tickers=ctx.tier1_news_tickers,
+            )
+            chosen = next(
+                (s for s in sigs if s.ticker.upper().split("_", maxsplit=1)[0] == base),
+                None,
+            )
+        except Exception:
+            return None
+        if chosen is None:
+            return None
+        is_long = chosen.signal_type.endswith("_long")
+        gap = abs(chosen.basis_bps) / 10_000.0
+        target_frac = min(0.015, max(0.003, 0.6 * gap))
+        stop_frac = min(0.02, max(0.004, 0.5 * gap))
+        target = bar.close * (1.0 + target_frac) if is_long else bar.close * (1.0 - target_frac)
+        invalidation = bar.close * (1.0 - stop_frac) if is_long else bar.close * (1.0 + stop_frac)
+        return self._build_promoted_shadow_signal(
+            event=event,
+            state=state,
+            cfg=cfg,
+            source_event_type=source_event_type,
+            signal_type=chosen.signal_type,
+            direction="long" if is_long else "short",
+            bar=bar,
+            metric_bps=chosen.basis_bps,
+            baseline_bps=25.0,
+            invalidation_price=invalidation,
+            target_price=target,
+            reason_ru=chosen.reason_ru,
+            extra_payload={
+                "cross_venue": True,
+                "external_venue": chosen.venue,
+                "external_symbol": chosen.external_symbol,
+                "anchor_price": chosen.anchor_price,
+                "basis_bps": chosen.basis_bps,
+            },
+            cooldown_seconds=3600,
+            window_seconds=300,
+        )
 
     def _process_candle_event(
         self,

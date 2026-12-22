@@ -14,6 +14,9 @@ from typing import TYPE_CHECKING, Any
 
 from .domain.daily_positions import REPORT_SIGNAL_TYPE
 from .domain.indicators import FIVE_MINUTE_PATTERN_SIGNAL_TYPES
+from .domain.indicators.cross_venue_arbitrage import (
+    ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES,
+)
 from .domain.session_open import SESSION_SIGNAL_TYPES
 from .domain.shadow_evaluation import resolve_effective_shadow_mode
 from .serialization import utc_now
@@ -44,23 +47,28 @@ MINIMUM_TRADING_NOTIONAL_RUB = 45_000_000.0
 BULL_TRAP_SHORT_MIN_NOTIONAL_RUB = 6_000_000.0
 FIVE_MINUTE_PATTERN_MIN_NOTIONAL_RUB = BULL_TRAP_SHORT_MIN_NOTIONAL_RUB
 PROMOTED_SHADOW_MIN_NOTIONAL_RUB = 1_000_000.0
-PROMOTED_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
-    {
-        "gold_miner_catchup_long",
-        "gold_miner_catchup_short",
-        "energy_fx_exporter_catchup_long",
-        "energy_fx_exporter_catchup_short",
-        "evening_thin_dislocation_short",
-        "evening_thin_dislocation_long",
-        "vwap_trend_pullback_short",
-        "prev_day_dump_open_bounce_long",
-        "prev_day_pump_open_fade_short",
-        "oi_short_squeeze_fade_short",
-    }
+CROSS_VENUE_PROMOTED_MIN_NOTIONAL_RUB = 250_000.0
+PROMOTED_SHADOW_SIGNAL_TYPES: frozenset[str] = (
+    frozenset(
+        {
+            "gold_miner_catchup_long",
+            "gold_miner_catchup_short",
+            "energy_fx_exporter_catchup_long",
+            "energy_fx_exporter_catchup_short",
+            "evening_thin_dislocation_short",
+            "evening_thin_dislocation_long",
+            "vwap_trend_pullback_short",
+            "prev_day_dump_open_bounce_long",
+            "prev_day_pump_open_fade_short",
+            "oi_short_squeeze_fade_short",
+        }
+    )
+    | ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES
 )
 _CALIBRATED_SIGNAL_MIN_FLOOR_RUB: dict[str, float] = {
     **dict.fromkeys(FIVE_MINUTE_PATTERN_SIGNAL_TYPES, FIVE_MINUTE_PATTERN_MIN_NOTIONAL_RUB),
     **dict.fromkeys(PROMOTED_SHADOW_SIGNAL_TYPES, PROMOTED_SHADOW_MIN_NOTIONAL_RUB),
+    **dict.fromkeys(ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES, CROSS_VENUE_PROMOTED_MIN_NOTIONAL_RUB),
 }
 _COMBO_TYPES = {"microstructure_combo_long", "microstructure_combo_short"}
 _LARGE_TRADE_TYPES = {"large_trade_print"}
