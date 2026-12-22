@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import html
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.domain.number_format import signed_float
+
+_MSK = ZoneInfo("Europe/Moscow")
 
 
 @dataclass(frozen=True, slots=True)
@@ -244,16 +247,18 @@ def update_followup_telemetry(
     if r60 is None and elapsed_min >= 60.0:
         r60 = round(cur_bps, 2)
 
-    if cur_bps >= 25.0 or mfe >= 45.0:
+    stop_hit = record.atr_stop_hit
+    if not stop_hit and record.stop_price is not None and record.stop_price > 0:
+        stop_hit = current_price <= record.stop_price if record.direction == "long" else current_price >= record.stop_price
+
+    if stop_hit:
+        status = "INVALIDATED"
+    elif cur_bps >= 25.0 or mfe >= 45.0:
         status = "WORKED_OUT"
     elif cur_bps <= -35.0 or mae <= -50.0:
         status = "INVALIDATED"
     else:
         status = "IN_PROGRESS"
-
-    stop_hit = record.atr_stop_hit
-    if not stop_hit and record.stop_price is not None and record.stop_price > 0:
-        stop_hit = current_price <= record.stop_price if record.direction == "long" else current_price >= record.stop_price
 
     return replace(
         record,
@@ -289,7 +294,12 @@ def format_signal_followup_for_copilot(record: SignalFollowupRecord) -> str:
     return " ".join(parts)
 
 
-def format_signal_debrief_html(record: SignalFollowupRecord | None, *, ticker: str = "") -> str:
+def format_signal_debrief_html(
+    record: SignalFollowupRecord | None,
+    *,
+    ticker: str = "",
+    is_fallback: bool = False,
+) -> str:
     """Format concise MFE/MAE post-flight debrief card for the inline 🎯 Полёт button."""
     if record is None:
         t = f" по <b>{html.escape(ticker.upper())}</b>" if ticker else ""
@@ -303,6 +313,19 @@ def format_signal_debrief_html(record: SignalFollowupRecord | None, *, ticker: s
         "IN_PROGRESS": "⏳ В работе",
     }.get(record.post_status, record.post_status)
     dir_ru = "ЛОНГ" if record.direction == "long" else "ШОРТ"
+    opened_utc = (
+        record.opened_at.replace(tzinfo=UTC)
+        if record.opened_at.tzinfo is None
+        else record.opened_at.astimezone(UTC)
+    )
+    opened_msk = opened_utc.astimezone(_MSK).strftime("%d.%m %H:%M МСК")
+    sig_esc = html.escape(record.signal_type)
+    origin_line = (
+        f"• <i>По этому сообщению телеметрии нет — показан последний направленный сигнал "
+        f"(<code>{sig_esc}</code> от {opened_msk})</i>"
+        if is_fallback
+        else f"• <i>Сигнал: <code>{sig_esc}</code> · {opened_msk}</i>"
+    )
     mfe_pct = record.mfe_bps / 100.0
     mae_pct = record.mae_bps / 100.0
     if record.stop_price is not None and record.stop_price > 0:
@@ -314,6 +337,7 @@ def format_signal_debrief_html(record: SignalFollowupRecord | None, *, ticker: s
         stop_txt = "не задан"
     lines = [
         f"<b>🎯 Разбор полётов · {html.escape(record.ticker)} ({dir_ru})</b>",
+        origin_line,
         f"• <b>Статус:</b> {status_ru}",
         f"• <b>Вход:</b> <code>{record.entry_price:g}</code>"
         + (f" → <b>сейчас:</b> <code>{record.last_price:g}</code>" if record.last_price else ""),

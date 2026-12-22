@@ -1228,6 +1228,23 @@ class WebhookAlertSink:
 _NON_TRADABLE_TICKERS = frozenset({"SESSIONS", "SESSION", "MARKET", "ALL", "DAILY", "REPORT"})
 
 
+def _has_directional_debrief_setup(signal: TriggerSignal) -> bool:
+    """Return True only when a signal carries an explicit long/short direction tracked by debrief."""
+    from tinvest_signal_engine.domain.signal_clustering import (
+        normalize_cluster_direction,
+    )
+    from tinvest_signal_engine.domain.trade_sizing import extract_trade_sizing
+
+    p = signal.payload or {}
+    plan = extract_trade_sizing(p, signal_type=signal.signal_type)
+    dir_norm = (
+        plan.direction
+        if plan is not None
+        else normalize_cluster_direction(str(p.get("direction") or signal.signal_type))
+    )
+    return dir_norm in {"long", "short"}
+
+
 def _should_attach_signal_keyboard(
     signal: TriggerSignal,
     *,
@@ -1369,7 +1386,7 @@ class TelegramAlertSink:
             reply_markup = build_signal_action_keyboard(
                 signal.ticker,
                 str(p.get("direction") or signal.signal_type),
-                include_debrief=True,
+                include_debrief=_has_directional_debrief_setup(signal),
             )
             if reply_markup is not None:
                 payload["reply_markup"] = reply_markup
