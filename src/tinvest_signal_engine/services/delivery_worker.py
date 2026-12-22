@@ -240,7 +240,20 @@ def main() -> None:
                     except Exception as exc:
                         logger.debug("NewsHub pulse error: %s", exc)
                     next_news_at = _time.monotonic() + 90.0
-                _time.sleep(60.0)
+                okx_fast_enabled = (
+                    os.getenv("OKX_FAST_LOOP_ENABLED", "true").lower() in {"1", "true", "yes"}
+                )
+                for tick in range(4):
+                    _time.sleep(15.0)
+                    if tick < 3 and okx_fast_enabled and rc is not None:
+                        try:
+                            from tinvest_signal_engine.services.global_venues_service import (
+                                refresh_okx_crypto_fast_once,
+                            )
+
+                            refresh_okx_crypto_fast_once(rc)
+                        except Exception as exc:
+                            logger.debug("OKX fast crypto tick error: %s", exc)
 
         threading.Thread(
             target=_run_market_news_pulse,

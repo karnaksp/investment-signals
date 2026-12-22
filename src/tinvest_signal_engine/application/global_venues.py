@@ -6,6 +6,7 @@ import logging
 from typing import TYPE_CHECKING, Protocol
 
 from tinvest_signal_engine.domain.global_venues import (
+    BasisHistoryStats,
     CrossVenueSnapshot,
     ExternalVenueQuote,
     compute_cross_venue_snapshot,
@@ -44,6 +45,7 @@ class RefreshGlobalVenuesUseCase:
         self,
         *,
         moex_prices: Mapping[str, Mapping[str, float]] | None = None,
+        basis_stats: Mapping[str, BasisHistoryStats] | None = None,
         updated_at: str = "",
     ) -> tuple[tuple[ExternalVenueQuote, ...], CrossVenueSnapshot]:
         collected: list[ExternalVenueQuote] = []
@@ -68,6 +70,7 @@ class RefreshGlobalVenuesUseCase:
         snapshot = compute_cross_venue_snapshot(
             quotes,
             moex_prices or {},
+            basis_stats=basis_stats,
             updated_at=updated_at,
         )
         if quotes:

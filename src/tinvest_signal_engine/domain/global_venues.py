@@ -8,6 +8,7 @@ Binance/OKX perps, and US NASDAQ/NYSE official close + premarket + postmarket + 
 from __future__ import annotations
 
 import html
+import statistics
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -222,6 +223,142 @@ class ExternalVenueQuote:
         )
 
 
+TROY_OUNCE_GRAMS = 31.1034768
+
+
+@dataclass(frozen=True, slots=True)
+class BasisHistoryStats:
+    """Rolling distribution stats of local-vs-external basis (in bps)."""
+
+    local_ticker: str
+    sample_count: int
+    median_bps: float
+    mad_bps: float
+    std_bps: float
+    p10_bps: float
+    p90_bps: float
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "local_ticker": self.local_ticker,
+            "sample_count": self.sample_count,
+            "median_bps": self.median_bps,
+            "mad_bps": self.mad_bps,
+            "std_bps": self.std_bps,
+            "p10_bps": self.p10_bps,
+            "p90_bps": self.p90_bps,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> BasisHistoryStats:
+        return cls(
+            local_ticker=str(data.get("local_ticker") or ""),
+            sample_count=int(_to_float(data.get("sample_count"))),
+            median_bps=_to_float(data.get("median_bps")),
+            mad_bps=_to_float(data.get("mad_bps")),
+            std_bps=_to_float(data.get("std_bps")),
+            p10_bps=_to_float(data.get("p10_bps")),
+            p90_bps=_to_float(data.get("p90_bps")),
+        )
+
+
+def _percentile(sorted_vals: Sequence[float], q: float) -> float:
+    if not sorted_vals:
+        return 0.0
+    if len(sorted_vals) == 1:
+        return sorted_vals[0]
+    pos = (len(sorted_vals) - 1) * q
+    lo = int(pos)
+    hi = min(lo + 1, len(sorted_vals) - 1)
+    frac = pos - lo
+    return sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * frac
+
+
+def compute_basis_history_stats(
+    local_ticker: str,
+    samples: Sequence[float],
+) -> BasisHistoryStats | None:
+    """Compute robust rolling basis statistics from at least 2 numeric samples."""
+    clean = sorted(float(x) for x in samples if x is not None and not isinstance(x, bool))
+    if len(clean) < 2:
+        return None
+    med = float(statistics.median(clean))
+    abs_devs = [abs(x - med) for x in clean]
+    mad = 1.4826 * float(statistics.median(abs_devs))
+    std = float(statistics.stdev(clean))
+    return BasisHistoryStats(
+        local_ticker=local_ticker.strip().upper(),
+        sample_count=len(clean),
+        median_bps=round(med, 2),
+        mad_bps=round(mad, 2),
+        std_bps=round(std, 2),
+        p10_bps=round(_percentile(clean, 0.10), 2),
+        p90_bps=round(_percentile(clean, 0.90), 2),
+    )
+
+
+def compute_basis_zscore(
+    basis_bps: float,
+    stats: BasisHistoryStats | None,
+    *,
+    min_samples: int = 20,
+) -> float | None:
+    """Return robust basis Z-score clamped to [-12, 12], or None on cold-start."""
+    if stats is None or stats.sample_count < min_samples:
+        return None
+    scale = max(stats.mad_bps, stats.std_bps, 10.0)
+    z = (basis_bps - stats.median_bps) / scale
+    return round(max(-12.0, min(12.0, z)), 2)
+
+
+def merge_external_venue_quotes(
+    existing: Sequence[ExternalVenueQuote],
+    fresh: Sequence[ExternalVenueQuote],
+) -> tuple[ExternalVenueQuote, ...]:
+    """Merge fast-tick quotes into existing full snapshot, preserving optional slow fields."""
+    if not fresh:
+        return tuple(existing)
+    existing_by_key = {(q.venue, q.symbol): q for q in existing}
+    merged_fresh: dict[tuple[str, str], ExternalVenueQuote] = {}
+    for fq in fresh:
+        key = (fq.venue, fq.symbol)
+        prev = existing_by_key.get(key)
+        if prev is not None:
+            merged_fresh[key] = ExternalVenueQuote(
+                venue=fq.venue,
+                symbol=fq.symbol,
+                asset_group=fq.asset_group or prev.asset_group,
+                local_tickers=fq.local_tickers or prev.local_tickers,
+                label_ru=fq.label_ru or prev.label_ru,
+                price=fq.price,
+                official_close=fq.official_close if fq.official_close is not None else prev.official_close,
+                premarket_price=fq.premarket_price if fq.premarket_price is not None else prev.premarket_price,
+                postmarket_price=fq.postmarket_price if fq.postmarket_price is not None else prev.postmarket_price,
+                vwap=fq.vwap if fq.vwap is not None else prev.vwap,
+                rsi_14=fq.rsi_14 if fq.rsi_14 is not None else prev.rsi_14,
+                change_pct=fq.change_pct if fq.change_pct is not None else prev.change_pct,
+                change_1m_pct=fq.change_1m_pct if fq.change_1m_pct is not None else prev.change_1m_pct,
+                change_5m_pct=fq.change_5m_pct if fq.change_5m_pct is not None else prev.change_5m_pct,
+                volume_24h=fq.volume_24h if fq.volume_24h is not None else prev.volume_24h,
+                funding_rate_bps=fq.funding_rate_bps if fq.funding_rate_bps is not None else prev.funding_rate_bps,
+                open_interest_usd=fq.open_interest_usd if fq.open_interest_usd is not None else prev.open_interest_usd,
+                orderbook=fq.orderbook if fq.orderbook is not None else prev.orderbook,
+                tape=fq.tape if fq.tape is not None else prev.tape,
+                captured_at=fq.captured_at or prev.captured_at,
+            )
+        else:
+            merged_fresh[key] = fq
+
+    out: list[ExternalVenueQuote] = []
+    seen: set[tuple[str, str]] = set()
+    for eq in existing:
+        key = (eq.venue, eq.symbol)
+        out.append(merged_fresh.get(key, eq))
+        seen.add(key)
+    out.extend(fq for key, fq in merged_fresh.items() if key not in seen)
+    return tuple(out)
+
+
 @dataclass(frozen=True, slots=True)
 class CrossVenueComparison:
     asset_group: str
@@ -239,6 +376,9 @@ class CrossVenueComparison:
     funding_rate_bps: float | None
     vwap: float | None
     note_ru: str
+    median_basis_bps: float | None = None
+    basis_zscore: float | None = None
+    basis_sample_count: int = 0
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -257,6 +397,9 @@ class CrossVenueComparison:
             "funding_rate_bps": self.funding_rate_bps,
             "vwap": self.vwap,
             "note_ru": self.note_ru,
+            "median_basis_bps": self.median_basis_bps,
+            "basis_zscore": self.basis_zscore,
+            "basis_sample_count": self.basis_sample_count,
         }
 
     @classmethod
@@ -277,6 +420,9 @@ class CrossVenueComparison:
             funding_rate_bps=_opt_float(data.get("funding_rate_bps")),
             vwap=_opt_float(data.get("vwap")),
             note_ru=str(data.get("note_ru") or ""),
+            median_basis_bps=_opt_float(data.get("median_basis_bps")),
+            basis_zscore=_opt_float(data.get("basis_zscore")),
+            basis_sample_count=int(_to_float(data.get("basis_sample_count"))),
         )
 
 
@@ -433,16 +579,116 @@ def _is_comparable_usd_scale(local_px: float, ref_px: float) -> bool:
     return 0.5 <= ratio <= 2.0
 
 
+def _compute_synthetic_rub_metal_comparisons(
+    moex_prices: Mapping[str, Mapping[str, float]],
+    stats_map: Mapping[str, BasisHistoryStats],
+) -> list[CrossVenueComparison]:
+    """Compute synthetic RUB/g metal parity comparisons (GL vs GD*Si/1000/31.1, GLDRUBF/SLVRUBF)."""
+    if not moex_prices:
+        return []
+    by_sym: dict[str, float] = {}
+    for key, rec in moex_prices.items():
+        if not isinstance(rec, Mapping):
+            continue
+        px = _to_float(rec.get("last"))
+        if px > 0:
+            sym = key.split("_", maxsplit=1)[0].upper()
+            by_sym[sym] = px
+
+    out: list[CrossVenueComparison] = []
+
+    def _append_parity(local_sym: str, label_ru: str, ext_sym: str, fair_rub: float, local_px: float) -> None:
+        if fair_rub <= 0 or local_px <= 0:
+            return
+        basis_bps = round(((local_px - fair_rub) / fair_rub) * 10_000.0, 1)
+        st = stats_map.get(local_sym.upper())
+        z = compute_basis_zscore(basis_bps, st)
+        med = st.median_bps if st is not None else None
+        cnt = st.sample_count if st is not None else 0
+        note_ru = f"Базис к синтетике {ext_sym}: {_fmt_bps(basis_bps)}"
+        if z is not None and med is not None:
+            note_ru += f" (норма {_fmt_bps(med)}, Z={signed_float(z, 1)})"
+        out.append(
+            CrossVenueComparison(
+                asset_group="metals_rub",
+                label_ru=label_ru,
+                venue="MOEX_SYNTH",
+                external_symbol=ext_sym,
+                local_ticker=local_sym,
+                external_price=round(fair_rub, 2),
+                local_price=local_px,
+                basis_bps=basis_bps,
+                anchor_price=round(fair_rub, 2),
+                anchor_label=ext_sym,
+                obi_top5=None,
+                tape_buy_ratio_pct=None,
+                funding_rate_bps=None,
+                vwap=None,
+                note_ru=note_ru,
+                median_basis_bps=med,
+                basis_zscore=z,
+                basis_sample_count=cnt,
+            )
+        )
+
+    # Same-expiry FORTS triples: GL{exp} vs GD{exp} * (SI{exp} / 1000) / 31.1034768
+    for sym, gl_px in sorted(by_sym.items()):
+        if len(sym) == 4 and sym.startswith("GL") and sym[2] in _MOEX_FUT_MONTH_CODES and sym[3].isdigit():
+            exp = sym[2:]
+            gd_px = by_sym.get(f"GD{exp}")
+            si_px = by_sym.get(f"SI{exp}")
+            if gd_px and si_px:
+                fair_rub = gd_px * (si_px / 1000.0) / TROY_OUNCE_GRAMS
+                _append_parity(
+                    sym,
+                    f"Золото RUB {sym} (синтетика)",
+                    f"GD{exp}*SI{exp}/31.1",
+                    fair_rub,
+                    gl_px,
+                )
+
+    # Optional perpetuals: GLDRUBF / SLVRUBF vs front GD/SV * USDRUBF / 31.1034768
+    usdrubf = by_sym.get("USDRUBF")
+    if usdrubf and usdrubf > 0:
+        gldrubf = by_sym.get("GLDRUBF")
+        if gldrubf:
+            gd_hit = lookup_local_price("GD", moex_prices)
+            if gd_hit is not None:
+                fair_rub = gd_hit[1] * usdrubf / TROY_OUNCE_GRAMS
+                _append_parity(
+                    "GLDRUBF",
+                    "Золото GLDRUBF (синтетика)",
+                    f"{gd_hit[0]}*USDRUBF/31.1",
+                    fair_rub,
+                    gldrubf,
+                )
+        slvrubf = by_sym.get("SLVRUBF")
+        if slvrubf:
+            sv_hit = lookup_local_price("SV", moex_prices)
+            if sv_hit is not None:
+                fair_rub = sv_hit[1] * usdrubf / TROY_OUNCE_GRAMS
+                _append_parity(
+                    "SLVRUBF",
+                    "Серебро SLVRUBF (синтетика)",
+                    f"{sv_hit[0]}*USDRUBF/31.1",
+                    fair_rub,
+                    slvrubf,
+                )
+    return out
+
+
 def compute_cross_venue_snapshot(
     external_quotes: Sequence[ExternalVenueQuote],
     moex_prices: Mapping[str, Mapping[str, float]],
     *,
+    basis_stats: Mapping[str, BasisHistoryStats] | None = None,
     updated_at: str = "",
 ) -> CrossVenueSnapshot:
     """Compute basis comparisons and cross-venue alpha signals across OKX, TV, and MOEX/Neo."""
     comparisons: list[CrossVenueComparison] = []
     signals: list[CrossVenueSignal] = []
     venue_counts: dict[str, int] = {}
+    stats_map = {k.upper(): v for k, v in (basis_stats or {}).items()}
 
     for q in external_quotes:
         if q.venue:
@@ -497,6 +743,9 @@ def compute_cross_venue_snapshot(
             basis_bps: float | None = None
             note_ru = ""
 
+            med_basis: float | None = None
+            z_basis: float | None = None
+            sample_cnt = 0
             if (
                 not is_shfe
                 and not is_expiring_local
@@ -505,6 +754,13 @@ def compute_cross_venue_snapshot(
             ):
                 basis_bps = round(((local_px - anchor_px) / anchor_px) * 10_000.0, 1)
                 note_ru = f"Базис к {anchor_label}: {_fmt_bps(basis_bps)}"
+                st = stats_map.get(local_sym.upper())
+                if st is not None:
+                    med_basis = st.median_bps
+                    sample_cnt = st.sample_count
+                    z_basis = compute_basis_zscore(basis_bps, st)
+                    if z_basis is not None:
+                        note_ru += f" (норма {_fmt_bps(med_basis)}, Z={signed_float(z_basis, 1)})"
             elif q.change_pct is not None and local_chg is not None:
                 gap_pct = q.change_pct - local_chg
                 note_ru = f"Δ% к {anchor_label}: {_fmt_pct(gap_pct)}"
@@ -526,6 +782,9 @@ def compute_cross_venue_snapshot(
                     funding_rate_bps=q.funding_rate_bps,
                     vwap=q.vwap,
                     note_ru=note_ru,
+                    median_basis_bps=med_basis,
+                    basis_zscore=z_basis,
+                    basis_sample_count=sample_cnt,
                 )
             )
 
@@ -684,6 +943,7 @@ def compute_cross_venue_snapshot(
                             )
                         )
 
+    comparisons.extend(_compute_synthetic_rub_metal_comparisons(moex_prices, stats_map))
     signals.sort(key=lambda s: abs(s.basis_bps), reverse=True)
     snap_ts = updated_at or next((q.captured_at for q in external_quotes if q.captured_at), "")
     return CrossVenueSnapshot(

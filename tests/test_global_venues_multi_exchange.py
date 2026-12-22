@@ -317,3 +317,235 @@ def test_use_case_partial_failure_redis_roundtrip_and_aliases() -> None:
     for alias in ("/global", "/venues", "/neo", "/crypto"):
         assert parse_zero_token_command(alias) == "/divergence"
     assert len(BOT_MENU_COMMANDS) == 71
+
+
+def test_basis_history_stats_zscore_merge_and_synthetic_rub_metal() -> None:
+    from tinvest_signal_engine.adapters.clickhouse_global_venues import (
+        ClickHouseGlobalVenueStore,
+        build_snapshot_rows,
+    )
+    from tinvest_signal_engine.adapters.okx_venue_adapter import (
+        OKX_FAST_CRYPTO_INSTRUMENTS,
+    )
+    from tinvest_signal_engine.domain.global_venues import (
+        compute_basis_history_stats,
+        compute_basis_zscore,
+        merge_external_venue_quotes,
+    )
+
+    samples = [-400.0 + (i % 5) * 5.0 for i in range(25)]  # median=-390, tight spread
+    stats = compute_basis_history_stats("NVDAperpA", samples)
+    assert stats is not None
+    assert stats.sample_count == 25
+    assert -395.0 <= stats.median_bps <= -385.0
+    assert compute_basis_zscore(-460.0, stats) is not None
+    assert (compute_basis_zscore(-460.0, stats) or 0.0) < -3.0
+    # Cold-start returns None when sample_count < min_samples
+    small_stats = compute_basis_history_stats("NVDAperpA", [-400.0, -405.0, -395.0])
+    assert compute_basis_zscore(-460.0, small_stats) is None
+
+    # Merge fast crypto tick preserves funding/OI/1m/5m from existing quote
+    existing = (
+        ExternalVenueQuote(
+            venue="OKX",
+            symbol="BTC-USDT-SWAP",
+            asset_group="crypto",
+            local_tickers=("BTCUSDperpA", "BTCUSDF"),
+            label_ru="BTC (OKX)",
+            price=45000.0,
+            change_1m_pct=0.1,
+            change_5m_pct=0.3,
+            funding_rate_bps=1.2,
+            open_interest_usd=1_500_000_000.0,
+            captured_at="2026-12-22T08:00:00+00:00",
+        ),
+        ExternalVenueQuote(
+            venue="NASDAQ",
+            symbol="NASDAQ:NVDA",
+            asset_group="us_equity",
+            local_tickers=("NVDAperpA",),
+            label_ru="NVIDIA (US)",
+            price=141.0,
+            official_close=141.4,
+            postmarket_price=141.0,
+            captured_at="2026-12-22T08:00:00+00:00",
+        ),
+    )
+    fresh = (
+        ExternalVenueQuote(
+            venue="OKX",
+            symbol="BTC-USDT-SWAP",
+            asset_group="crypto",
+            local_tickers=("BTCUSDperpA", "BTCUSDF"),
+            label_ru="BTC (OKX)",
+            price=45120.0,
+            captured_at="2026-12-22T08:00:15+00:00",
+        ),
+    )
+    merged = merge_external_venue_quotes(existing, fresh)
+    assert len(merged) == 2
+    assert merged[0].price == 45120.0
+    assert merged[0].funding_rate_bps == 1.2
+    assert merged[0].open_interest_usd == 1_500_000_000.0
+    assert merged[0].change_5m_pct == 0.3
+    assert merged[1].symbol == "NASDAQ:NVDA"
+    assert len(OKX_FAST_CRYPTO_INSTRUMENTS) == 3
+
+    # Synthetic ruble gold parity (GLH7 vs GDH7 * SIH7 / 1000 / 31.1034768)
+    moex_prices = {
+        "GLH7_SPBFUT": {"last": 9880.85, "change_pct": -1.1},
+        "GDH7_SPBFUT": {"last": 3677.8, "change_pct": -0.5},
+        "SIH7_SPBFUT": {"last": 84070.5, "change_pct": -0.45},
+        "NVDAperpA_SPBDMFUT": {"last": 135.0, "change_pct": -0.2},
+    }
+    snap = compute_cross_venue_snapshot(
+        merged,
+        moex_prices,
+        basis_stats={"NVDAPERPA": stats},
+        updated_at="2026-12-22T08:00:15+00:00",
+    )
+    gl_comp = next(c for c in snap.comparisons if c.local_ticker == "GLH7")
+    assert gl_comp.asset_group == "metals_rub"
+    assert gl_comp.venue == "MOEX_SYNTH"
+    assert gl_comp.basis_bps is not None
+    assert -70.0 < gl_comp.basis_bps < -50.0
+    nvda_comp = next(c for c in snap.comparisons if c.local_ticker == "NVDAperpA")
+    assert nvda_comp.basis_zscore is not None
+    assert "Z=" in nvda_comp.note_ru
+
+    rows = build_snapshot_rows(merged, snap)
+    assert any(r["venue"] == "MOEX_SYNTH" and r["local_ticker"] == "GLH7" for r in rows)
+    assert any(r["venue"] == "OKX" and r["symbol"] == "BTC-USDT-SWAP" for r in rows)
+
+    class _FakeResp:
+        def __init__(self, text: str = "") -> None:
+            self.text = text
+
+        def raise_for_status(self) -> None:
+            return None
+
+    posted: list[str] = []
+
+    def _fake_post(url: str, *, params: dict[str, Any], content: bytes, **kwargs: Any) -> _FakeResp:
+        del url, params, kwargs
+        sql = content.decode("utf-8")
+        posted.append(sql)
+        if sql.startswith("SELECT "):
+            return _FakeResp(json.dumps({"local_ticker": "NVDAPERPA", "vals": samples}) + "\n")
+        return _FakeResp("")
+
+    ch_store = ClickHouseGlobalVenueStore(post_fn=_fake_post)
+    assert ch_store.insert_snapshot(merged, snap) == len(rows)
+    assert any("CREATE TABLE IF NOT EXISTS" in p for p in posted)
+    assert any("INSERT INTO" in p for p in posted)
+    queried = ch_store.query_rolling_basis_stats(lookback_hours=72)
+    assert "NVDAPERPA" in queried
+    assert queried["NVDAPERPA"].sample_count == 25
+
+
+def test_redis_basis_ring_and_okx_fast_fetch() -> None:
+    from tinvest_signal_engine.adapters.okx_venue_adapter import OkxPublicVenueAdapter
+    from tinvest_signal_engine.domain.global_venues import CrossVenueComparison
+
+    class _RingRedis(_FakeRedis):
+        def __init__(self) -> None:
+            super().__init__()
+            self.lists: dict[str, list[str]] = {}
+
+        def pipeline(self) -> Any:
+            return _RingPipe(self)
+
+        def lrange(self, key: str, start: int, end: int) -> list[str]:
+            items = self.lists.get(key, [])
+            return items[start : end + 1] if end >= 0 else items[start:]
+
+    class _RingPipe:
+        def __init__(self, parent: _RingRedis) -> None:
+            self._p = parent
+            self._ops: list[tuple[str, tuple[Any, ...]]] = []
+
+        def lpush(self, key: str, val: str) -> None:
+            self._ops.append(("lpush", (key, val)))
+
+        def ltrim(self, key: str, start: int, end: int) -> None:
+            self._ops.append(("ltrim", (key, start, end)))
+
+        def expire(self, key: str, ttl: int) -> None:
+            self._ops.append(("expire", (key, ttl)))
+
+        def execute(self) -> None:
+            for op, args in self._ops:
+                if op == "lpush":
+                    self._p.lists.setdefault(args[0], []).insert(0, args[1])
+                elif op == "ltrim":
+                    k, s, e = args
+                    self._p.lists[k] = self._p.lists.get(k, [])[s : e + 1]
+
+    rc = _RingRedis()
+    store = RedisGlobalVenueStore(rc)
+    comp = CrossVenueComparison(
+        asset_group="us_equity",
+        label_ru="NVDA",
+        venue="NASDAQ",
+        external_symbol="NASDAQ:NVDA",
+        local_ticker="NVDAperpA",
+        external_price=141.0,
+        local_price=135.0,
+        basis_bps=-425.0,
+        anchor_price=141.0,
+        anchor_label="US Post",
+        obi_top5=None,
+        tape_buy_ratio_pct=None,
+        funding_rate_bps=None,
+        vwap=None,
+        note_ru="",
+    )
+    store.append_basis_samples((comp,))
+    store.append_basis_samples((comp,))
+    ring_stats = store.load_ring_basis_stats(("NVDAperpA",))
+    assert "NVDAPERPA" in ring_stats
+    assert ring_stats["NVDAPERPA"].sample_count == 2
+    store.save_basis_stats(ring_stats)
+    loaded_stats = store.load_basis_stats()
+    assert loaded_stats["NVDAPERPA"].median_bps == -425.0
+
+    class _FakeHttpResp:
+        def __init__(self, payload: dict[str, Any]) -> None:
+            self.status_code = 200
+            self._payload = payload
+
+        def json(self) -> dict[str, Any]:
+            return self._payload
+
+    class _FakeOkxClient:
+        def get(self, url: str, params: dict[str, Any] | None = None) -> _FakeHttpResp:
+            del params
+            if url.endswith("/market/tickers"):
+                return _FakeHttpResp(
+                    {
+                        "code": "0",
+                        "data": [
+                            {"instId": "BTC-USDT-SWAP", "last": "45000", "open24h": "44000", "volCcy24h": "1000"},
+                            {"instId": "ETH-USDT-SWAP", "last": "1450", "open24h": "1440", "volCcy24h": "5000"},
+                            {"instId": "SOL-USDT-SWAP", "last": "57", "open24h": "56", "volCcy24h": "9000"},
+                        ],
+                    }
+                )
+            if url.endswith("/market/books"):
+                return _FakeHttpResp({"code": "0", "data": [{"bids": [["100", "5"]], "asks": [["101", "2"]]}]})
+            if url.endswith("/market/trades"):
+                return _FakeHttpResp(
+                    {"code": "0", "data": [{"px": "100", "sz": "2", "side": "buy", "ts": "1700000001000"}]}
+                )
+            return _FakeHttpResp({"code": "0", "data": []})
+
+        def close(self) -> None:
+            return None
+
+    adapter = OkxPublicVenueAdapter(client=_FakeOkxClient())  # type: ignore[arg-type]
+    fast = adapter.fetch_fast_crypto_quotes()
+    assert len(fast) == 3
+    assert fast[0].symbol == "BTC-USDT-SWAP"
+    assert fast[0].orderbook is not None
+    assert fast[0].tape is not None
+    assert fast[0].funding_rate_bps is None

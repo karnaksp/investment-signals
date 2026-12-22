@@ -31,6 +31,8 @@ OKX_TRACKED_INSTRUMENTS: tuple[tuple[str, str, str, tuple[str, ...], bool], ...]
     ("XAUT-USDT", "metals", "Золото XAUT 24/7 (OKX)", ("GD", "PLZL"), False),
 )
 
+OKX_FAST_CRYPTO_INSTRUMENTS: tuple[tuple[str, str, str, tuple[str, ...], bool], ...] = OKX_TRACKED_INSTRUMENTS[:3]
+
 
 def _safe_float(raw: object, default: float = 0.0) -> float:
     try:
@@ -245,6 +247,49 @@ class OkxPublicVenueAdapter:
                     volume_24h=vol_24h,
                     funding_rate_bps=funding_bps,
                     open_interest_usd=oi_usd,
+                    orderbook=orderbook,
+                    tape=tape,
+                    captured_at=now_iso,
+                )
+            )
+        return tuple(results)
+
+    def fetch_fast_crypto_quotes(self) -> tuple[ExternalVenueQuote, ...]:
+        """Lightweight fast-loop fetch for top 3 crypto pairs (tickers + L2 books + tape only)."""
+        now_iso = datetime.now(tz=UTC).isoformat()
+        swap_tickers = {
+            str(item.get("instId") or ""): item
+            for item in self._get_data("/market/tickers", {"instType": "SWAP"})
+            if isinstance(item, dict)
+        }
+        results: list[ExternalVenueQuote] = []
+        for inst_id, asset_group, label_ru, local_tickers, _is_swap in OKX_FAST_CRYPTO_INSTRUMENTS:
+            tk = swap_tickers.get(inst_id)
+            if not tk:
+                continue
+            last = _safe_float(tk.get("last"))
+            if last <= 0:
+                continue
+            open24 = _safe_float(tk.get("open24h"))
+            change_pct = round(((last - open24) / open24) * 100.0, 2) if open24 > 0 else None
+            vol_24h = _safe_float(tk.get("volCcy24h")) or None
+
+            book_rows = self._get_data("/market/books", {"instId": inst_id, "sz": 20})
+            orderbook = _parse_okx_orderbook(book_rows[0] if book_rows else None)
+
+            trade_rows = self._get_data("/market/trades", {"instId": inst_id, "limit": 100})
+            tape = _parse_okx_tape(trade_rows)
+
+            results.append(
+                ExternalVenueQuote(
+                    venue="OKX",
+                    symbol=inst_id,
+                    asset_group=asset_group,
+                    local_tickers=local_tickers,
+                    label_ru=label_ru,
+                    price=last,
+                    change_pct=change_pct,
+                    volume_24h=vol_24h,
                     orderbook=orderbook,
                     tape=tape,
                     captured_at=now_iso,

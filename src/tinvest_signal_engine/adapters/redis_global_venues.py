@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from tinvest_signal_engine.domain.global_venues import (
+    BasisHistoryStats,
+    CrossVenueComparison,
     CrossVenueSnapshot,
     ExternalVenueQuote,
+    compute_basis_history_stats,
 )
 
 if TYPE_CHECKING:
@@ -18,7 +22,12 @@ logger = logging.getLogger(__name__)
 
 KEY_GLOBAL_VENUES = "market:global:venues:v1"
 KEY_GLOBAL_VENUE_SNAPSHOT = "market:global:venues:snapshot:v1"
+KEY_GLOBAL_BASIS_STATS = "market:global:basis_stats:v1"
+KEY_GLOBAL_BASIS_RING_PREFIX = "market:global:basis_ring:"
 DEFAULT_GLOBAL_VENUES_TTL_SECONDS = 300
+DEFAULT_BASIS_STATS_TTL_SECONDS = 360
+DEFAULT_BASIS_RING_MAX_SAMPLES = 240
+DEFAULT_BASIS_RING_TTL_SECONDS = 259_200
 
 
 class RedisGlobalVenueStore:
@@ -75,3 +84,87 @@ class RedisGlobalVenueStore:
         except Exception as exc:
             logger.debug("Failed loading global venue snapshot: %s", exc)
             return None
+
+    def append_basis_samples(self, comparisons: Sequence[CrossVenueComparison]) -> None:
+        if self._client is None or not comparisons:
+            return
+        seen: set[str] = set()
+        try:
+            pipe = self._client.pipeline()
+            for comp in comparisons:
+                ticker = comp.local_ticker.strip().upper()
+                if not ticker or comp.basis_bps is None or ticker in seen:
+                    continue
+                seen.add(ticker)
+                key = f"{KEY_GLOBAL_BASIS_RING_PREFIX}{ticker}"
+                pipe.lpush(key, str(round(float(comp.basis_bps), 2)))
+                pipe.ltrim(key, 0, DEFAULT_BASIS_RING_MAX_SAMPLES - 1)
+                pipe.expire(key, DEFAULT_BASIS_RING_TTL_SECONDS)
+            if seen:
+                pipe.execute()
+        except Exception as exc:
+            logger.debug("Failed appending basis ring samples: %s", exc)
+
+    def load_ring_basis_stats(self, tickers: Sequence[str]) -> dict[str, BasisHistoryStats]:
+        if self._client is None or not tickers:
+            return {}
+        out: dict[str, BasisHistoryStats] = {}
+        for raw_t in tickers:
+            ticker = raw_t.strip().upper()
+            if not ticker:
+                continue
+            try:
+                raw_vals = self._client.lrange(
+                    f"{KEY_GLOBAL_BASIS_RING_PREFIX}{ticker}",
+                    0,
+                    DEFAULT_BASIS_RING_MAX_SAMPLES - 1,
+                )
+                if not raw_vals:
+                    continue
+                samples: list[float] = []
+                for item in raw_vals:
+                    text = item.decode("utf-8") if isinstance(item, (bytes, bytearray)) else str(item)
+                    samples.append(float(text))
+                st = compute_basis_history_stats(ticker, samples)
+                if st is not None:
+                    out[ticker] = st
+            except Exception as exc:
+                logger.debug("Failed loading basis ring for %s: %s", ticker, exc)
+        return out
+
+    def save_basis_stats(
+        self,
+        stats: Mapping[str, BasisHistoryStats],
+        *,
+        ttl_seconds: int = DEFAULT_BASIS_STATS_TTL_SECONDS,
+    ) -> None:
+        if self._client is None:
+            return
+        try:
+            payload = json.dumps(
+                {k.upper(): v.to_dict() for k, v in stats.items()},
+                ensure_ascii=False,
+            )
+            self._client.set(KEY_GLOBAL_BASIS_STATS, payload, ex=ttl_seconds)
+        except Exception as exc:
+            logger.debug("Failed saving global basis stats: %s", exc)
+
+    def load_basis_stats(self) -> dict[str, BasisHistoryStats]:
+        if self._client is None:
+            return {}
+        try:
+            raw = self._client.get(KEY_GLOBAL_BASIS_STATS)
+            if not raw:
+                return {}
+            text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+            parsed = json.loads(text)
+            if not isinstance(parsed, Mapping):
+                return {}
+            return {
+                str(k).upper(): BasisHistoryStats.from_dict(v)
+                for k, v in parsed.items()
+                if isinstance(v, Mapping)
+            }
+        except Exception as exc:
+            logger.debug("Failed loading global basis stats: %s", exc)
+            return {}
