@@ -320,3 +320,63 @@ def format_swing_signal_html(
         lines.append("")
         lines.append(html.escape(llm_context_ru.strip()))
     return "\n".join(lines)
+
+
+def is_active_swing_realized(
+    active: ActiveSwingState,
+    *,
+    current_price: float,
+    followup_status: str = "",
+) -> str | None:
+    """Return terminal status ('WORKED_OUT' | 'INVALIDATED') if an active SWING finished, else None."""
+    st_norm = (followup_status or "").strip().upper()
+    if st_norm in {"WORKED_OUT", "INVALIDATED"}:
+        return st_norm
+    if current_price <= 0.0:
+        return None
+    if active.direction == "long":
+        if active.tp2_price > 0.0 and current_price >= active.tp2_price:
+            return "WORKED_OUT"
+        if active.stop_price > 0.0 and current_price <= active.stop_price:
+            return "INVALIDATED"
+    elif active.direction == "short":
+        if active.tp2_price > 0.0 and current_price <= active.tp2_price:
+            return "WORKED_OUT"
+        if active.stop_price > 0.0 and current_price >= active.stop_price:
+            return "INVALIDATED"
+    return None
+
+
+def decide_swing_position_action(
+    active: ActiveSwingState | None,
+    candidate: SwingCandidate,
+) -> str:
+    """Decide whether a new SWING candidate should OPEN, SKIP_ACTIVE, or REVERSE an active setup."""
+    if active is None:
+        return "OPEN"
+    if candidate.direction == active.direction:
+        return "SKIP_ACTIVE"
+    if candidate.confluence_score >= active.confluence_score:
+        return "REVERSE"
+    return "SKIP_ACTIVE"
+
+
+def format_swing_reversal_close_html(
+    active: ActiveSwingState,
+    *,
+    new_candidate: SwingCandidate,
+    current_price: float,
+) -> str:
+    """Render concise Russian HTML reply closing an active SWING due to an opposite signal."""
+    t_esc = html.escape(active.ticker)
+    old_ru = "ЛОНГ" if active.direction == "long" else "ШОРТ"
+    new_ru = "ЛОНГ" if new_candidate.direction == "long" else "ШОРТ"
+    sign = 1.0 if active.direction == "long" else -1.0
+    px = current_price if current_price > 0.0 else new_candidate.entry_mid
+    pnl_pct = ((px - active.entry_mid) / active.entry_mid) * 100.0 * sign if active.entry_mid > 0.0 else 0.0
+    return (
+        f"🔁 <b>{t_esc} · {old_ru} закрыт по развороту</b>\n"
+        f"Вход: <code>{active.entry_mid:g}</code> → текущая: <code>{px:g}</code> "
+        f"(<b>{signed_float(pnl_pct, 2)}%</b>)\n"
+        f"Причина: появился встречный SWING ({new_ru}) сопоставимой или большей силы."
+    )

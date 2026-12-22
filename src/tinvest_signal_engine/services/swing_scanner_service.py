@@ -7,6 +7,7 @@ import html
 import logging
 import os
 import ssl
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -39,13 +40,16 @@ from tinvest_signal_engine.domain.signal_horizon import (
     ActiveSwingState,
     SwingCandidate,
     canonical_swing_root,
+    decide_swing_position_action,
+    format_swing_reversal_close_html,
     format_swing_signal_html,
+    is_active_swing_realized,
 )
 from tinvest_signal_engine.domain.signal_lifecycle import SignalFollowupRecord
 from tinvest_signal_engine.services.shadow_evaluator import KEY_MOEX_PRICES
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -483,6 +487,87 @@ def _send_swing_alert(
         client.close()
 
 
+def _send_swing_close_reply(
+    text_html: str,
+    *,
+    token: str,
+    chat_id: str,
+    thread_id: int,
+    reply_to_message_id: int,
+) -> None:
+    from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
+
+    payload: dict[str, Any] = {
+        "chat_id": chat_id,
+        "message_thread_id": thread_id,
+        "reply_to_message_id": reply_to_message_id,
+        "allow_sending_without_reply": True,
+        "text": text_html,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+    }
+    client = telegram_http_client()
+    try:
+        resp = client.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json=payload,
+        )
+        if resp.status_code != 200:
+            logger.warning("Swing reversal close reply HTTP %s", resp.status_code)
+    except Exception as exc:
+        logger.warning("Swing reversal close reply failed: %s", exc)
+    finally:
+        client.close()
+
+
+def _extract_live_price(prices: Mapping[str, Mapping[str, Any]], ticker: str) -> float:
+    target_t = (ticker or "").upper()
+    target_root = canonical_swing_root(target_t)
+    for iid, rec in prices.items():
+        if not isinstance(rec, Mapping):
+            continue
+        t_part = iid.split("_", maxsplit=1)[0].upper()
+        if t_part == target_t or (target_root and canonical_swing_root(t_part) == target_root):
+            for key in ("last", "price", "close", "last_price"):
+                raw = rec.get(key)
+                if raw is None:
+                    continue
+                try:
+                    val = float(raw)
+                except (TypeError, ValueError):
+                    continue
+                if val > 0.0:
+                    return val
+    return 0.0
+
+
+def _reconcile_active_swings(
+    store: RedisSwingStore,
+    lstore: RedisSignalLifecycleStore,
+    prices: Mapping[str, Mapping[str, Any]],
+    *,
+    chat_id: str | None,
+) -> int:
+    """Clear active SWING positions that already hit TP2, stop-loss, or closed in followup."""
+    cleared = 0
+    for active in store.list_active_swings():
+        f_status = ""
+        if chat_id and active.message_id is not None:
+            rec = lstore.load_followup_by_message(chat_id, active.message_id)
+            if rec is not None:
+                f_status = rec.post_status
+        live_px = _extract_live_price(prices, active.ticker)
+        terminal = is_active_swing_realized(
+            active,
+            current_price=live_px,
+            followup_status=f_status,
+        )
+        if terminal is not None:
+            store.delete_active_swing(active.ticker)
+            cleared += 1
+    return cleared
+
+
 def run_swing_scan_once(
     *,
     rc: Any | None = None,
@@ -589,9 +674,12 @@ def run_swing_scan_once(
         store.record_shadow_event(cand.to_dict())
 
     eff_min_conf = min_confluence if min_confluence is not None else int(os.getenv("SWING_MIN_CONFLUENCE") or "3")
-    eff_max_day = max_per_day if max_per_day is not None else int(os.getenv("SWING_MAX_PER_DAY") or "4")
+    token, chat_id, thread_id = _resolve_swing_telegram_target()
+    topic_configured = bool(token and chat_id and thread_id is not None)
+    lstore = RedisSignalLifecycleStore(redis_client)
+    _reconcile_active_swings(store, lstore, prices, chat_id=chat_id)
 
-    eligible = [
+    raw_eligible = [
         c
         for c in candidates
         if is_swing_strategy_approved(
@@ -604,33 +692,66 @@ def run_swing_scan_once(
         and not store.is_on_cooldown(c.ticker, c.signal_type, now=now)
     ]
 
-    for cand in eligible[:6]:
-        store.save_active_swing(
-            ActiveSwingState(
-                ticker=cand.ticker,
-                root=canonical_swing_root(cand.ticker),
-                signal_type=cand.signal_type,
-                direction=cand.direction,
-                entry_mid=cand.entry_mid,
-                stop_price=cand.stop_price,
-                tp1_price=cand.tp1_price,
-                tp2_price=cand.tp2_price,
-                potential_pct=cand.potential_pct,
-                confluence_score=cand.confluence_score,
-                opened_at=now,
-            )
-        )
+    # Deduplicate to at most one strongest candidate per canonical instrument root
+    seen_roots: set[str] = set()
+    eligible: list[SwingCandidate] = []
+    for cand in raw_eligible:
+        root = canonical_swing_root(cand.ticker) or cand.ticker.upper()
+        if root in seen_roots:
+            continue
+        seen_roots.add(root)
+        eligible.append(cand)
 
-    token, chat_id, thread_id = _resolve_swing_telegram_target()
-    topic_configured = bool(token and chat_id and thread_id is not None)
+    if max_per_day is not None:
+        eligible = eligible[: max(0, max_per_day)]
+
     sent = 0
+    skipped_active = 0
+    reversed_count = 0
     if send and not topic_configured:
         logger.info("SWING_TELEGRAM_MESSAGE_THREAD_ID not configured; swing signals stored in Shadow/Redis only")
-    elif send and topic_configured and token is not None and chat_id is not None and thread_id is not None:
-        already_day = store.daily_sent_count(now=now)
-        slots = max(0, eff_max_day - already_day)
-        lstore = RedisSignalLifecycleStore(redis_client)
-        for cand in eligible[:slots]:
+    else:
+        from dataclasses import replace as _dc_replace
+
+        for cand in eligible:
+            active = store.get_active_swing(cand.ticker)
+            action = decide_swing_position_action(active, cand)
+            if action == "SKIP_ACTIVE":
+                skipped_active += 1
+                continue
+            if not (send and topic_configured and token is not None and chat_id is not None and thread_id is not None):
+                if action == "REVERSE":
+                    reversed_count += 1
+                continue
+
+            if action == "REVERSE" and active is not None:
+                close_px = _extract_live_price(prices, active.ticker) or cand.entry_mid
+                if active.message_id is not None:
+                    old_rec = lstore.load_followup_by_message(chat_id, active.message_id)
+                    if old_rec is not None:
+                        closed_rec = _dc_replace(
+                            old_rec,
+                            post_status="INVALIDATED",
+                            last_price=close_px,
+                            updated_at=now,
+                        )
+                        lstore.save_followup(closed_rec)
+                        lstore.remove_followup_from_index(chat_id, active.message_id)
+                    close_html = format_swing_reversal_close_html(
+                        active,
+                        new_candidate=cand,
+                        current_price=close_px,
+                    )
+                    _send_swing_close_reply(
+                        close_html,
+                        token=token,
+                        chat_id=chat_id,
+                        thread_id=thread_id,
+                        reply_to_message_id=active.message_id,
+                    )
+                store.delete_active_swing(active.ticker)
+                reversed_count += 1
+
             msg_id = _send_swing_alert(cand, token=token, chat_id=chat_id, thread_id=thread_id)
             if msg_id is None:
                 continue
@@ -676,6 +797,8 @@ def run_swing_scan_once(
         "candidates": len(candidates),
         "eligible": len(eligible),
         "sent": sent,
+        "skipped_active": skipped_active,
+        "reversed": reversed_count,
         "topic_configured": topic_configured,
         "top_candidates": [c.to_dict() for c in candidates[:8]],
     }

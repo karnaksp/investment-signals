@@ -51,6 +51,15 @@ class RedisSwingStore:
         except Exception as exc:
             logger.debug("Failed saving active swing: %s", exc)
 
+    def delete_active_swing(self, ticker: str) -> None:
+        try:
+            root = canonical_swing_root(ticker)
+            if not root:
+                return
+            self._client.hdel(KEY_SWING_ACTIVE, root)
+        except Exception as exc:
+            logger.debug("Failed deleting active swing: %s", exc)
+
     def get_active_swing(self, ticker: str) -> ActiveSwingState | None:
         root = canonical_swing_root(ticker)
         if not root:

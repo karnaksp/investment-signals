@@ -473,3 +473,207 @@ def test_bot_menu_commands_count_preserved() -> None:
     from tinvest_signal_engine.domain.telegram_commands import BOT_MENU_COMMANDS
 
     assert len(BOT_MENU_COMMANDS) == 71
+
+
+def _squeeze_long_bars() -> list[tuple[float, float, float, float, float]]:
+    rows: list[tuple[float, float, float, float, float]] = []
+    for i in range(18):
+        base = 100.0 + (0.2 if i % 2 == 0 else -0.2)
+        rows.append((base, base + 4.0, base - 4.0, base + 0.1, 1000.0))
+    rows.extend((100.0, 101.2, 99.0, 100.2, 900.0) for _ in range(6))
+    rows.append((100.5, 106.0, 100.2, 105.5, 2200.0))
+    return rows
+
+
+def test_swing_no_daily_cap_and_dry_run_does_not_pollute_active(monkeypatch: Any) -> None:
+    import json
+
+    rc = _MemRedis()
+    tickers = ("T1", "T2", "T3", "T4", "T5", "T6")
+    rc.kv[svc.KEY_MOEX_PRICES] = json.dumps({f"{t}_TQBR": {"last": 105.5, "volume": 1_000_000} for t in tickers})
+    monkeypatch.setenv("SWING_TELEGRAM_MESSAGE_THREAD_ID", "5367")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "main_tok")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "-1001")
+    monkeypatch.setenv("SWING_MAX_PER_DAY", "4")  # must be ignored!
+
+    rows = _squeeze_long_bars()
+    monkeypatch.setattr(svc, "fetch_moex_iss_daily_bars", lambda *_a, **_kw: tuple(_mk_bars(rows)))
+
+    # 1. Dry-run must NOT save ActiveSwingState into Redis
+    dry = svc.run_swing_scan_once(
+        rc=rc,
+        send=False,
+        approved_strategies=frozenset({"swing_volatility_squeeze_breakout_long"}),
+    )
+    assert dry["eligible"] == 6
+    assert dry["sent"] == 0
+    assert svc.RedisSwingStore(rc).list_active_swings() == ()
+
+    # 2. Live send delivers ALL 6 signals (no 4/day cap!)
+    sent_calls: list[dict[str, Any]] = []
+    next_mid = 1000
+
+    class _FakeHttp:
+        def post(self, _url: str, *, json: dict[str, Any]) -> Any:  # noqa: A002
+            nonlocal next_mid
+            next_mid += 1
+            sent_calls.append(json)
+            return SimpleNamespace(status_code=200, json=lambda mid=next_mid: {"ok": True, "result": {"message_id": mid}})
+
+        def close(self) -> None:
+            return None
+
+    monkeypatch.setattr(
+        "tinvest_signal_engine.adapters.delivery_senders.telegram_http_client",
+        _FakeHttp,
+    )
+    live = svc.run_swing_scan_once(
+        rc=rc,
+        send=True,
+        approved_strategies=frozenset({"swing_volatility_squeeze_breakout_long"}),
+    )
+    assert live["sent"] == 6
+    assert len(sent_calls) == 6
+    assert len(svc.RedisSwingStore(rc).list_active_swings()) == 6
+
+
+def test_swing_conflict_blocking_reversal_and_realization_clear(monkeypatch: Any) -> None:
+    from tinvest_signal_engine.adapters.redis_signal_lifecycle import (
+        RedisSignalLifecycleStore,
+    )
+    from tinvest_signal_engine.domain.signal_horizon import (
+        decide_swing_position_action,
+        is_active_swing_realized,
+    )
+
+    rc = _MemRedis()
+    rc.kv[svc.KEY_MOEX_PRICES] = '{"SBER_TQBR": {"last": 105.5, "volume": 1000000}}'
+    monkeypatch.setenv("SWING_TELEGRAM_MESSAGE_THREAD_ID", "5367")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "main_tok")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "-1001")
+
+    rows = _squeeze_long_bars()
+    monkeypatch.setattr(svc, "fetch_moex_iss_daily_bars", lambda *_a, **_kw: tuple(_mk_bars(rows)))
+
+    store = svc.RedisSwingStore(rc)
+    lstore = RedisSignalLifecycleStore(rc)
+    t0 = datetime.now(tz=UTC) - timedelta(hours=2)
+
+    # Active LONG with confluence 3 -> new LONG must be blocked (SKIP_ACTIVE)
+    active_long = ActiveSwingState(
+        ticker="SBER",
+        root="SBER",
+        signal_type="swing_vcp_breakout_long",
+        direction="long",
+        entry_mid=100.0,
+        stop_price=95.0,
+        tp1_price=104.0,
+        tp2_price=110.0,
+        potential_pct=10.0,
+        confluence_score=3,
+        opened_at=t0,
+        message_id=501,
+    )
+    store.save_active_swing(active_long)
+    cand_long = detect_swing_volatility_squeeze_breakout("SBER", "SBER_TQBR", _mk_bars(rows))
+    assert cand_long is not None
+    assert decide_swing_position_action(active_long, cand_long) == "SKIP_ACTIVE"
+
+    sent_calls: list[dict[str, Any]] = []
+
+    class _FakeHttp:
+        def post(self, _url: str, *, json: dict[str, Any]) -> Any:  # noqa: A002
+            sent_calls.append(json)
+            return SimpleNamespace(status_code=200, json=lambda: {"ok": True, "result": {"message_id": 602}})
+
+        def close(self) -> None:
+            return None
+
+    monkeypatch.setattr(
+        "tinvest_signal_engine.adapters.delivery_senders.telegram_http_client",
+        _FakeHttp,
+    )
+    r_same = svc.run_swing_scan_once(
+        rc=rc,
+        send=True,
+        approved_strategies=frozenset({"swing_volatility_squeeze_breakout_long"}),
+    )
+    assert r_same["sent"] == 0
+    assert r_same["skipped_active"] == 1
+    assert sent_calls == []
+
+    # Active SHORT with higher confluence (4) -> weaker LONG (3) must be SKIP_ACTIVE
+    active_strong_short = ActiveSwingState(
+        ticker="SBER",
+        root="SBER",
+        signal_type="swing_vcp_breakout_short",
+        direction="short",
+        entry_mid=108.0,
+        stop_price=113.0,
+        tp1_price=103.0,
+        tp2_price=98.0,
+        potential_pct=9.2,
+        confluence_score=4,
+        opened_at=t0,
+        message_id=502,
+    )
+    store.save_active_swing(active_strong_short)
+    assert decide_swing_position_action(active_strong_short, cand_long) == "SKIP_ACTIVE"
+
+    # Active SHORT with equal confluence (3) -> LONG (3) must REVERSE (close reply + old INVALIDATED + new card)
+    active_eq_short = ActiveSwingState(
+        ticker="SBER",
+        root="SBER",
+        signal_type="swing_vcp_breakout_short",
+        direction="short",
+        entry_mid=107.0,
+        stop_price=112.0,
+        tp1_price=102.0,
+        tp2_price=97.0,
+        potential_pct=9.3,
+        confluence_score=3,
+        opened_at=t0,
+        message_id=503,
+    )
+    store.save_active_swing(active_eq_short)
+    lstore.save_followup(
+        SignalFollowupRecord(
+            signal_id="old-short",
+            ticker="SBER",
+            instrument_id="SBER_TQBR",
+            signal_type="swing_vcp_breakout_short",
+            direction="short",
+            entry_price=107.0,
+            chat_id="-1001",
+            message_id=503,
+            opened_at=t0,
+            horizon="SWING",
+            stop_price=112.0,
+            tp1_price=102.0,
+            tp2_price=97.0,
+        )
+    )
+    r_rev = svc.run_swing_scan_once(
+        rc=rc,
+        send=True,
+        approved_strategies=frozenset({"swing_volatility_squeeze_breakout_long"}),
+    )
+    assert r_rev["reversed"] == 1
+    assert r_rev["sent"] == 1
+    assert len(sent_calls) == 2
+    assert sent_calls[0]["reply_to_message_id"] == 503
+    assert "закрыт по развороту" in sent_calls[0]["text"]
+    old_f = lstore.load_followup_by_message("-1001", 503)
+    assert old_f is not None
+    assert old_f.post_status == "INVALIDATED"
+    new_active = store.get_active_swing("SBER")
+    assert new_active is not None
+    assert new_active.direction == "long"
+    assert new_active.message_id == 602
+
+    # Price hits TP2 on active LONG -> reconciled & cleared so a new signal can open
+    assert is_active_swing_realized(new_active, current_price=new_active.tp2_price + 1.0) == "WORKED_OUT"
+    assert is_active_swing_realized(new_active, current_price=new_active.stop_price - 1.0) == "INVALIDATED"
+    rc.kv[svc.KEY_MOEX_PRICES] = f'{{"SBER_TQBR": {{"last": {new_active.tp2_price + 1.0}, "volume": 1000000}}}}'
+    svc._reconcile_active_swings(store, lstore, {"SBER_TQBR": {"last": new_active.tp2_price + 1.0}}, chat_id="-1001")  # noqa: SLF001
+    assert store.get_active_swing("SBER") is None
