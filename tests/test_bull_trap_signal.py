@@ -315,7 +315,9 @@ def test_signal_detector_builds_5m_bars_from_trades_persists_state_and_delivers_
     monkeypatch.setenv("SIGNAL_DELIVERY_ENABLED", "true")
     monkeypatch.setenv("SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE", "conf/delivery-notional-policy.json")
     policy = DeliveryPolicy(RuntimeSettings.from_env())
-    delivered = policy.apply(enriched)
+    from dataclasses import replace as _replace
+
+    delivered = policy.apply(_replace(enriched, detected_at=roll_tick_time))
     assert delivered.payload["delivery_status"] == "delivered"
 
     # Also verify calibrated 6M RUB floor passes mid-turnover SPBFUT (e.g. 8.6M RUB GLZ6/BMZ6)
@@ -326,6 +328,7 @@ def test_signal_detector_builds_5m_bars_from_trades_persists_state_and_delivers_
                 **sig.__dict__,
                 "ticker": "GLZ6",
                 "instrument_id": "GLZ6_SPBFUT",
+                "detected_at": roll_tick_time,
                 "payload": {**sig.payload, "window_notional": 8_620_000.0, "window_notional_currency": "RUB"},
             }
         ),
@@ -338,6 +341,7 @@ def test_signal_detector_builds_5m_bars_from_trades_persists_state_and_delivers_
             **sig.__dict__,
             "ticker": "BMF7",
             "instrument_id": "BMF7_SPBFUT",
+            "detected_at": roll_tick_time,
             "payload": {**sig.payload, "window_notional": 1_240_000.0, "window_notional_currency": "RUB"},
         }
     )
