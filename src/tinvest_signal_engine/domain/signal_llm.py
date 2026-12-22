@@ -247,22 +247,64 @@ EQUITIES_MAP: dict[str, tuple[str, str]] = {
 }
 
 
+NEO_PERP_MAP: dict[str, tuple[str, str]] = {
+    "BTCUSDPERPA": ("Neo Bitcoin (бессрочный)", "крипто-неоактив"),
+    "ETHUSDPERPA": ("Neo Ethereum (бессрочный)", "крипто-неоактив"),
+    "SOLUSDPERPA": ("Neo Solana (бессрочный)", "крипто-неоактив"),
+    "XRPUSDPERPA": ("Neo Ripple (бессрочный)", "крипто-неоактив"),
+    "TRXUSDPERPA": ("Neo Tron (бессрочный)", "крипто-неоактив"),
+    "NVDAPERPA": ("Neo NVIDIA (бессрочный)", "неоактив США"),
+    "TSLAPERPA": ("Neo Tesla (бессрочный)", "неоактив США"),
+    "AMDPERPA": ("Neo AMD (бессрочный)", "неоактив США"),
+    "AAPLPERPA": ("Neo Apple (бессрочный)", "неоактив США"),
+    "AMZNPERPA": ("Neo Amazon (бессрочный)", "неоактив США"),
+    "GOOGLPERPA": ("Neo Alphabet (бессрочный)", "неоактив США"),
+    "MSTRPERPA": ("Neo Strategy (бессрочный)", "неоактив США"),
+    "COINPERPA": ("Neo Coinbase (бессрочный)", "неоактив США"),
+    "INTCPERPA": ("Neo Intel (бессрочный)", "неоактив США"),
+    "MUPERPA": ("Neo Micron (бессрочный)", "неоактив США"),
+    "NBISPERPA": ("Neo Nebius (бессрочный)", "неоактив США"),
+    "HOODPERPA": ("Neo Robinhood (бессрочный)", "неоактив США"),
+    "NFLXPERPA": ("Neo Netflix (бессрочный)", "неоактив США"),
+    "ANTPERPA": ("Neo Anthropic (бессрочный)", "неоактив США"),
+}
+
+MOEX_PERP_MAP: dict[str, tuple[str, str]] = {
+    "BTCUSDF": ("Вечный фьючерс на индекс Bitcoin (MOEX)", "крипто-дериватив"),
+    "ETHUSDF": ("Вечный фьючерс на индекс Ethereum (MOEX)", "крипто-дериватив"),
+    "SOLUSDF": ("Вечный фьючерс на индекс Solana (MOEX)", "крипто-дериватив"),
+    "XRPUSDF": ("Вечный фьючерс на индекс Ripple (MOEX)", "крипто-дериватив"),
+    "TRXUSDF": ("Вечный фьючерс на индекс Tron (MOEX)", "крипто-дериватив"),
+    "SP500F": ("Вечный фьючерс на SPY ETF / S&P 500 (MOEX)", "дериватив США"),
+    "QQQF": ("Вечный фьючерс на QQQ ETF / Nasdaq 100 (MOEX)", "дериватив США"),
+}
+
+
 def resolve_instrument_info(ticker: str, class_code: str = "") -> tuple[str, str]:
     """Return (human_readable_name, asset_class) for a ticker."""
     raw_t = (ticker or "").upper().strip()
+    cc = (class_code or "").upper().strip()
     if not raw_t:
         return "Неизвестный инструмент", "актив"
+
+    if raw_t in NEO_PERP_MAP:
+        return NEO_PERP_MAP[raw_t]
+    if cc == "SPBDMFUT" or raw_t.endswith("PERPA"):
+        base = raw_t.removesuffix("PERPA") or raw_t
+        return f"Neo {base}", "неоактив"
+    if raw_t in MOEX_PERP_MAP:
+        return MOEX_PERP_MAP[raw_t]
 
     if raw_t in EQUITIES_MAP:
         return EQUITIES_MAP[raw_t]
 
     prefix2 = raw_t[:2]
-    if class_code == "SPBFUT" or (len(raw_t) >= 4 and prefix2 in FUTURES_PREFIX_MAP):
+    if cc == "SPBFUT" or (len(raw_t) >= 4 and prefix2 in FUTURES_PREFIX_MAP):
         if prefix2 in FUTURES_PREFIX_MAP:
             return FUTURES_PREFIX_MAP[prefix2]
         return f"Фьючерс {raw_t}", "дериватив"
 
-    if class_code == "SPBFUT":
+    if cc == "SPBFUT":
         return f"Фьючерс {raw_t}", "дериватив"
     return f"Акции {raw_t}", "акции РФ"
 

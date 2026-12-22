@@ -5,20 +5,25 @@ from __future__ import annotations
 import json
 import logging
 import os
-from datetime import UTC, datetime, timedelta
-from typing import Any
+from datetime import UTC, date, datetime, timedelta
+from typing import TYPE_CHECKING, Any
 
 from tinvest_signal_engine.adapters.global_quotes import YahooGlobalQuotesAdapter
 from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
 from tinvest_signal_engine.domain.market_regime import GlobalQuote, is_moex_holiday
 from tinvest_signal_engine.domain.preopen_gap_predictor import (
+    PREOPEN_GAP_BACKFILL_INSTRUMENTS,
     aggregate_hist_gap_stats,
     build_preopen_gap_forecasts,
+    canonical_gap_root,
     format_preopen_gaps_html,
 )
 
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
 logger = logging.getLogger(__name__)
-KEY_GAP_HIST = "preopen:gap:hist:v2"
+KEY_GAP_HIST = "preopen:gap:hist:v3"
 
 
 def _build_hist_gap_sql(ch_db: str) -> str:
@@ -75,14 +80,19 @@ def _build_hist_gap_sql(ch_db: str) -> str:
             FROM daily_with_1h
         )
         SELECT
-            if(
+            multiIf(
+                cls = 'SPBDMFUT'
+                    OR endsWith(upper(raw_tkr), 'PERPA')
+                    OR endsWith(upper(raw_tkr), 'USDF')
+                    OR upper(raw_tkr) IN ('SP500F', 'QQQF'),
+                upper(raw_tkr),
                 cls = 'SPBFUT',
                 multiIf(
                     startsWith(raw_tkr, 'BM') OR startsWith(raw_tkr, 'BR'), 'BR',
-                    startsWith(raw_tkr, 'IB') OR startsWith(raw_tkr, 'BT'), 'BTC',
+                    startsWith(raw_tkr, 'IB') OR startsWith(raw_tkr, 'BT'), 'BTCUSDF',
                     substring(raw_tkr, 1, 2)
                 ),
-                raw_tkr
+                upper(raw_tkr)
             ) AS tkr,
             count() AS n,
             round(countIf((open_px - prev_close) * (px_1h - open_px) < 0) * 100.0 / count(), 1) AS fill_rate_pct,
@@ -98,7 +108,129 @@ def _build_hist_gap_sql(ch_db: str) -> str:
     """
 
 
-def _load_or_refresh_hist_gap_stats(rc: Any) -> dict[str, dict[str, float]]:
+def _compute_gap_stats_from_hourly_bars(
+    bars: Sequence[tuple[datetime, float, float]],
+) -> dict[str, float] | None:
+    """Compute morning-open gap fill/trend rates from ``(dt_utc, open_px, close_px)`` hourly bars."""
+    by_day: dict[date, list[tuple[datetime, float, float]]] = {}
+    for dt_raw, open_px, close_px in bars:
+        if open_px <= 0 or close_px <= 0:
+            continue
+        dt_utc = dt_raw.replace(tzinfo=UTC) if dt_raw.tzinfo is None else dt_raw.astimezone(UTC)
+        dt_msk = dt_utc + timedelta(hours=3)
+        if dt_msk.weekday() >= 5:
+            continue
+        by_day.setdefault(dt_msk.date(), []).append((dt_utc, open_px, close_px))
+
+    if len(by_day) < 2:
+        return None
+
+    days_sorted = sorted(by_day)
+    daily_rows: list[tuple[date, datetime, float, float, float]] = []
+    for d in days_sorted:
+        day_bars = sorted(by_day[d], key=lambda item: item[0])
+        open_at, open_px, _ = day_bars[0]
+        close_px = day_bars[-1][2]
+        cutoff = open_at + timedelta(minutes=60)
+        within_1h = [item for item in day_bars if item[0] <= cutoff]
+        px_1h = within_1h[-1][2] if within_1h else day_bars[0][2]
+        daily_rows.append((d, open_at, open_px, close_px, px_1h))
+
+    n = 0
+    fills = 0
+    trends = 0
+    for idx in range(1, len(daily_rows)):
+        prev_d, _, _, prev_close, _ = daily_rows[idx - 1]
+        cur_d, open_at, open_px, _, px_1h = daily_rows[idx]
+        day_gap = (cur_d - prev_d).days
+        open_hr_msk = (open_at + timedelta(hours=3)).hour
+        if open_hr_msk > 9 or not (1 <= day_gap <= 5):
+            continue
+        if prev_close <= 0 or px_1h <= 0:
+            continue
+        gap = open_px - prev_close
+        if abs(gap) / prev_close < 0.005:
+            continue
+        n += 1
+        outcome = gap * (px_1h - open_px)
+        if outcome < 0:
+            fills += 1
+        elif outcome > 0:
+            trends += 1
+
+    if n == 0:
+        return None
+    return {
+        "n": float(n),
+        "fill_rate_pct": round(fills * 100.0 / n, 1),
+        "trend_rate_pct": round(trends * 100.0 / n, 1),
+    }
+
+
+def _quotation_to_float(raw: Any) -> float:
+    try:
+        return float(raw.units) + float(raw.nano) / 1_000_000_000.0
+    except (AttributeError, TypeError, ValueError):
+        return 0.0
+
+
+def _backfill_missing_gap_stats_from_tinvest(
+    stats: dict[str, dict[str, float]],
+) -> dict[str, dict[str, float]]:
+    """Backfill 30-day hourly T-Invest candle gap stats for Neo/perpetual tickers with n < 5."""
+    missing = [
+        (ticker, class_code)
+        for ticker, class_code in PREOPEN_GAP_BACKFILL_INSTRUMENTS
+        if float((stats.get(canonical_gap_root(ticker)) or {}).get("n") or 0.0) < 5.0
+    ]
+    if not missing:
+        return stats
+
+    from tinvest_signal_engine.config import load_secret
+
+    token = (
+        os.getenv("TINVEST_TOKEN")
+        or load_secret("TINVEST_TOKEN", service_name="dagster")
+        or ""
+    ).strip()
+    if not token:
+        return stats
+
+    try:
+        from tinkoff.invest import CandleInterval, Client, InstrumentIdType
+
+        now_utc = datetime.now(tz=UTC)
+        from_utc = now_utc - timedelta(days=30)
+        with Client(token) as client:
+            for ticker, class_code in missing:
+                root = canonical_gap_root(ticker)
+                try:
+                    inst = client.instruments.future_by(
+                        id_type=InstrumentIdType.INSTRUMENT_ID_TYPE_TICKER,
+                        class_code=class_code,
+                        id=ticker,
+                    ).instrument
+                    candles = client.market_data.get_candles(
+                        instrument_id=inst.uid,
+                        from_=from_utc,
+                        to=now_utc,
+                        interval=CandleInterval.CANDLE_INTERVAL_HOUR,
+                    ).candles
+                    bars = [
+                        (c.time, _quotation_to_float(c.open), _quotation_to_float(c.close))
+                        for c in candles
+                    ]
+                    computed = _compute_gap_stats_from_hourly_bars(bars)
+                    if computed is not None and computed["n"] > float((stats.get(root) or {}).get("n") or 0.0):
+                        stats[root] = computed
+                except Exception as exc:
+                    logger.debug("T-Invest gap backfill skipped for %s/%s: %s", ticker, class_code, exc)
+    except Exception as exc:
+        logger.debug("T-Invest gap backfill client unavailable: %s", exc)
+    return stats
+
+
+def _load_or_refresh_hist_gap_stats(rc: Any, *, allow_tinvest_backfill: bool = True) -> dict[str, dict[str, float]]:
     if rc is not None:
         try:
             raw = rc.get(KEY_GAP_HIST)
@@ -131,10 +263,17 @@ def _load_or_refresh_hist_gap_stats(rc: Any) -> dict[str, dict[str, float]]:
                     "trend_rate_pct": float(row.get("trend_rate_pct") or 0),
                 }
         stats = aggregate_hist_gap_stats(raw_stats)
-        if rc is not None and stats:
-            rc.set(KEY_GAP_HIST, json.dumps(stats, ensure_ascii=False), ex=86_400)
     except Exception as exc:
         logger.debug("Gap history ClickHouse query skipped: %s", exc)
+
+    if allow_tinvest_backfill:
+        stats = _backfill_missing_gap_stats_from_tinvest(stats)
+
+    if rc is not None and stats:
+        try:
+            rc.set(KEY_GAP_HIST, json.dumps(stats, ensure_ascii=False), ex=86_400)
+        except Exception as exc:
+            logger.debug("Ignored Redis cache set error: %s", type(exc).__name__)
     return stats
 
 

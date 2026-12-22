@@ -22,7 +22,7 @@ def _futures_multipliers(path: Path, _modified_at: int) -> dict[str, float]:
         spec = item.get("futures_contract") or {}
         if not isinstance(spec, dict):
             continue
-        if item.get("class_code") != "SPBFUT" or str(spec.get("settlement_currency")).upper() != "RUB":
+        if item.get("class_code") not in {"SPBFUT", "SPBDMFUT"} or str(spec.get("settlement_currency")).upper() != "RUB":
             continue
         try:
             step = float(spec["min_price_increment"])
@@ -40,7 +40,7 @@ def _futures_multipliers(path: Path, _modified_at: int) -> dict[str, float]:
 def normalize_signal_turnover(signal: TriggerSignal, instruments_path: Path) -> TriggerSignal:
     payload = dict(signal.payload)
     multiplier = 1.0 if signal.class_code == "TQBR" else None
-    if signal.class_code == "SPBFUT":
+    if signal.class_code in {"SPBFUT", "SPBDMFUT"}:
         try:
             multiplier = _futures_multipliers(
                 instruments_path, instruments_path.stat().st_mtime_ns

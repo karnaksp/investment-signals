@@ -20,9 +20,56 @@ _GLOBAL_TO_MOEX_MAP: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("SI=F", "Серебро (COMEX)", ("SV",)),
     ("BZ=F", "Brent (ICE)", ("BR", "LKOH", "ROSN")),
     ("NG=F", "Газ Henry Hub", ("NG", "NVTK")),
-    ("BTC-USD", "Bitcoin (USD)", ("BTC",)),
     ("CNY=X", "USD/CNY", ("CR",)),
+    ("BTC-USD", "Bitcoin (USD)", ("BTCUSDperpA", "BTCUSDF")),
+    ("ETH-USD", "Ethereum (USD)", ("ETHUSDperpA", "ETHUSDF")),
+    ("SOL-USD", "Solana (USD)", ("SOLUSDperpA", "SOLUSDF")),
+    ("XRP-USD", "Ripple (USD)", ("XRPUSDperpA",)),
+    ("TRX-USD", "Tron (USD)", ("TRXUSDperpA",)),
+    ("ES=F", "S&P 500 fut", ("SP500F",)),
+    ("NQ=F", "Nasdaq 100 fut", ("QQQF",)),
+    ("NVDA", "NVIDIA (US)", ("NVDAperpA",)),
+    ("TSLA", "Tesla (US)", ("TSLAperpA",)),
+    ("AMD", "AMD (US)", ("AMDperpA",)),
+    ("AAPL", "Apple (US)", ("AAPLperpA",)),
+    ("AMZN", "Amazon (US)", ("AMZNperpA",)),
+    ("GOOGL", "Alphabet (US)", ("GOOGLperpA",)),
+    ("MSTR", "Strategy (US)", ("MSTRperpA",)),
+    ("COIN", "Coinbase (US)", ("COINperpA",)),
+    ("INTC", "Intel (US)", ("INTCperpA",)),
+    ("MU", "Micron (US)", ("MUperpA",)),
+    ("NBIS", "Nebius (US)", ("NBISperpA",)),
+    ("HOOD", "Robinhood (US)", ("HOODperpA",)),
+    ("NFLX", "Netflix (US)", ("NFLXperpA",)),
 )
+
+PREOPEN_GAP_BACKFILL_INSTRUMENTS: tuple[tuple[str, str], ...] = (
+    ("BTCUSDperpA", "SPBDMFUT"),
+    ("BTCUSDF", "SPBFUT"),
+    ("ETHUSDperpA", "SPBDMFUT"),
+    ("ETHUSDF", "SPBFUT"),
+    ("SOLUSDperpA", "SPBDMFUT"),
+    ("SOLUSDF", "SPBFUT"),
+    ("XRPUSDperpA", "SPBDMFUT"),
+    ("TRXUSDperpA", "SPBDMFUT"),
+    ("SP500F", "SPBFUT"),
+    ("QQQF", "SPBFUT"),
+    ("NVDAperpA", "SPBDMFUT"),
+    ("TSLAperpA", "SPBDMFUT"),
+    ("AMDperpA", "SPBDMFUT"),
+    ("AAPLperpA", "SPBDMFUT"),
+    ("AMZNperpA", "SPBDMFUT"),
+    ("GOOGLperpA", "SPBDMFUT"),
+    ("MSTRperpA", "SPBDMFUT"),
+    ("COINperpA", "SPBDMFUT"),
+    ("INTCperpA", "SPBDMFUT"),
+    ("MUperpA", "SPBDMFUT"),
+    ("NBISperpA", "SPBDMFUT"),
+    ("HOODperpA", "SPBDMFUT"),
+    ("NFLXperpA", "SPBDMFUT"),
+)
+
+_EXACT_PERP_ROOTS: frozenset[str] = frozenset({"SP500F", "QQQF"})
 
 _FUTURES_ROOT_PREFIXES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("BM", "BR"), "BR"),
@@ -30,7 +77,7 @@ _FUTURES_ROOT_PREFIXES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("GD",), "GD"),
     (("SV",), "SV"),
     (("CR",), "CR"),
-    (("IB", "BT"), "BTC"),
+    (("IB", "BT"), "BTCUSDF"),
 )
 
 
@@ -39,8 +86,10 @@ def canonical_gap_root(ticker: str) -> str:
     t = (ticker or "").strip().upper()
     if not t:
         return ""
+    if t.endswith(("PERPA", "USDF")) or t in _EXACT_PERP_ROOTS:
+        return t
     if t == "BTC":
-        return "BTC"
+        return "BTCUSDF"
     for prefixes, root in _FUTURES_ROOT_PREFIXES:
         if t in prefixes:
             return root
@@ -104,7 +153,7 @@ def build_preopen_gap_forecasts(
     min_move_pct: float = 0.6,
     always_show_top: bool = True,
 ) -> tuple[PreopenGapForecast, ...]:
-    """Map overnight global commodity/FX/crypto shifts to expected MOEX morning-open gaps."""
+    """Map overnight global commodity/FX/crypto/US shifts to expected MOEX morning-open gaps."""
     by_sym = {q.symbol: q for q in global_quotes if q.change_pct is not None}
     stats = aggregate_hist_gap_stats(hist_gap_stats)
     candidates: list[PreopenGapForecast] = []
@@ -116,10 +165,9 @@ def build_preopen_gap_forecasts(
         mv = float(q.change_pct)
         if abs(mv) < min_move_pct and not always_show_top:
             continue
-        # For USD/CNY rising means weaker CNY, inverse for CR only marginally; keep direct sign for commodities
         expected_dir = "UP" if mv > 0 else "DOWN"
         for t in tickers:
-            st = stats.get(canonical_gap_root(t)) or stats.get(t) or {}
+            st = stats.get(canonical_gap_root(t)) or stats.get(t.upper()) or {}
             n = int(st.get("n") or 0)
             fill_pct = float(st.get("fill_rate_pct") or 0.0)
             trend_pct = float(st.get("trend_rate_pct") or 0.0)
@@ -150,7 +198,7 @@ def build_preopen_gap_forecasts(
     strong = [c for c in candidates if abs(c.global_move_pct) >= min_move_pct]
     chosen = strong or (candidates if always_show_top else [])
     chosen.sort(key=lambda c: abs(c.global_move_pct), reverse=True)
-    return tuple(chosen[:10])
+    return tuple(chosen[:15])
 
 
 def format_preopen_gaps_html(
@@ -162,11 +210,11 @@ def format_preopen_gaps_html(
     if not forecasts:
         return (
             f"<b>🌅 Предиктор утренних гэпов · {html.escape(trading_date_str)} (/gaps)</b>\n"
-            "• Глобальное сырьё и валюта за ночь без сильных сдвигов — спокойное открытие MOEX."
+            "• Глобальное сырьё, крипто и США за ночь без сильных сдвигов — спокойное открытие MOEX."
         )
     lines = [
         f"<b>🌅 Предиктор утренних гэпов · {html.escape(trading_date_str)} (/gaps)</b>",
-        "<i>Перед открытием утренней сессии MOEX (07:00 МСК) · ночной фон (COMEX/ICE/Крипто) и отработка 1-го часа гэпа:</i>",
+        "<i>Перед открытием утренней сессии MOEX (07:00 МСК) · ночной фон (сырьё / крипто / США) и отработка 1-го часа гэпа:</i>",
         "",
     ]
     for f in forecasts:

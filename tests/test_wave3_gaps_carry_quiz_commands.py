@@ -82,17 +82,26 @@ def test_preopen_gap_predictor_maps_global_moves_and_history() -> None:
     assert by_t["PLZL"].verdict_ru == "Чаще закрывают (fade)"
     assert "LKOH" in by_t
     assert by_t["LKOH"].verdict_ru == "Чаще уходит в тренд"
-    assert "BTC" in by_t
-    assert by_t["BTC"].expected_direction == "UP"
+    assert "BTCUSDperpA" in by_t
+    assert "BTCUSDF" in by_t
+    assert by_t["BTCUSDperpA"].expected_direction == "UP"
+    assert by_t["BTCUSDF"].expected_direction == "UP"
     html_out = format_preopen_gaps_html(forecasts, trading_date_str="2026-12-20")
     assert "PLZL" in html_out
-    assert "BTC" in html_out
+    assert "BTCUSDperpA" in html_out
     assert "утренней сессии MOEX (07:00 МСК)" in html_out
+    assert "сырьё / крипто / США" in html_out
     assert "Нет истории на MOEX (ориентир по фону)" in html_out
     assert "n=0" not in html_out
 
 
 def test_preopen_gap_stats_aggregation_and_sql_hygiene(monkeypatch) -> None:
+    from pathlib import Path
+
+    from tinvest_signal_engine.adapters.signal_turnover import normalize_signal_turnover
+    from tinvest_signal_engine.config import load_instrument_configs
+    from tinvest_signal_engine.domain.signal_llm import resolve_instrument_info
+    from tinvest_signal_engine.models import TriggerSignal
     from tinvest_signal_engine.services import phase6_audit, preopen_gap_service
 
     assert canonical_gap_root("BMF7") == "BR"
@@ -101,7 +110,13 @@ def test_preopen_gap_stats_aggregation_and_sql_hygiene(monkeypatch) -> None:
     assert canonical_gap_root("GDH7") == "GD"
     assert canonical_gap_root("SVH7") == "SV"
     assert canonical_gap_root("CRH7") == "CR"
-    assert canonical_gap_root("IBF7") == "BTC"
+    assert canonical_gap_root("IBF7") == "BTCUSDF"
+    assert canonical_gap_root("BTF7") == "BTCUSDF"
+    assert canonical_gap_root("BTCUSDperpA") == "BTCUSDPERPA"
+    assert canonical_gap_root("NVDAperpA") == "NVDAPERPA"
+    assert canonical_gap_root("BTCUSDF") == "BTCUSDF"
+    assert canonical_gap_root("SP500F") == "SP500F"
+    assert canonical_gap_root("QQQF") == "QQQF"
     assert canonical_gap_root("PLZL") == "PLZL"
 
     agg = aggregate_hist_gap_stats(
@@ -110,17 +125,22 @@ def test_preopen_gap_stats_aggregation_and_sql_hygiene(monkeypatch) -> None:
             "BMG7": {"n": 2, "fill_rate_pct": 100.0, "trend_rate_pct": 0.0},
             "NGZ6": {"n": 3, "fill_rate_pct": 33.3, "trend_rate_pct": 66.7},
             "PLZL": {"n": 10, "fill_rate_pct": 50.0, "trend_rate_pct": 50.0},
+            "BTCUSDperpA": {"n": 7, "fill_rate_pct": 57.1, "trend_rate_pct": 42.9},
         }
     )
     assert agg["BR"] == {"n": 10.0, "fill_rate_pct": 70.0, "trend_rate_pct": 30.0}
     assert agg["NG"]["n"] == 3.0
     assert agg["PLZL"]["n"] == 10.0
+    assert agg["BTCUSDPERPA"]["n"] == 7.0
 
     now = datetime(2026, 12, 22, 3, 45, tzinfo=UTC)
     quotes = (
         GlobalQuote("BZ=F", "Brent (ICE)", 90.4, -2.58, "USD", "yahoo", now),
         GlobalQuote("NG=F", "Газ Henry Hub", 3.2, 2.06, "USD", "yahoo", now),
         GlobalQuote("BTC-USD", "Bitcoin (USD)", 95000.0, -3.63, "USD", "yahoo", now),
+        GlobalQuote("NVDA", "NVIDIA (US)", 141.0, 2.1, "USD", "yahoo", now),
+        GlobalQuote("ES=F", "S&P 500 fut", 6100.0, 1.1, "USD", "yahoo", now),
+        GlobalQuote("NQ=F", "Nasdaq 100 fut", 28000.0, -1.2, "USD", "yahoo", now),
     )
     forecasts = build_preopen_gap_forecasts(
         quotes,
@@ -128,6 +148,7 @@ def test_preopen_gap_stats_aggregation_and_sql_hygiene(monkeypatch) -> None:
             "BMF7": {"n": 8, "fill_rate_pct": 62.5, "trend_rate_pct": 37.5},
             "BMG7": {"n": 2, "fill_rate_pct": 100.0, "trend_rate_pct": 0.0},
             "NGZ6": {"n": 3, "fill_rate_pct": 33.3, "trend_rate_pct": 66.7},
+            "BTCUSDperpA": {"n": 9, "fill_rate_pct": 66.7, "trend_rate_pct": 33.3},
         },
         min_move_pct=0.6,
     )
@@ -136,12 +157,33 @@ def test_preopen_gap_stats_aggregation_and_sql_hygiene(monkeypatch) -> None:
     assert by_t["BR"].verdict_ru == "Чаще закрывают (fade)"
     assert by_t["NG"].hist_samples == 3
     assert by_t["NG"].verdict_ru == "Мало истории (наблюдайте первые 15 мин)"
-    assert by_t["BTC"].hist_samples == 0
-    assert by_t["BTC"].verdict_ru == "Нет истории на MOEX (ориентир по фону)"
+    assert by_t["BTCUSDperpA"].hist_samples == 9
+    assert by_t["BTCUSDperpA"].verdict_ru == "Чаще закрывают (fade)"
+    assert by_t["BTCUSDF"].hist_samples == 0
+    assert by_t["BTCUSDF"].verdict_ru == "Нет истории на MOEX (ориентир по фону)"
+    assert "NVDAperpA" in by_t
+    assert "SP500F" in by_t
+    assert "QQQF" in by_t
+
+    bars = [
+        # Mon 2026-12-14 close 100
+        (datetime(2026, 12, 14, 4, 0, tzinfo=UTC), 100.0, 100.0),
+        (datetime(2026, 12, 14, 19, 0, tzinfo=UTC), 100.0, 100.0),
+        # Tue 2026-12-15 gap up to 102, fades to 101 -> fill
+        (datetime(2026, 12, 15, 4, 0, tzinfo=UTC), 102.0, 101.5),
+        (datetime(2026, 12, 15, 5, 0, tzinfo=UTC), 101.5, 101.0),
+        (datetime(2026, 12, 15, 19, 0, tzinfo=UTC), 101.0, 100.0),
+        # Wed 2026-12-16 gap down to 98, continues to 97 -> trend
+        (datetime(2026, 12, 16, 4, 0, tzinfo=UTC), 98.0, 97.5),
+        (datetime(2026, 12, 16, 5, 0, tzinfo=UTC), 97.5, 97.0),
+    ]
+    computed = preopen_gap_service._compute_gap_stats_from_hourly_bars(bars)  # noqa: SLF001
+    assert computed == {"n": 2.0, "fill_rate_pct": 50.0, "trend_rate_pct": 50.0}
 
     sql = preopen_gap_service._build_hist_gap_sql("signal_engine")  # noqa: SLF001
     assert "features_trade_bar_1m" in sql
     assert "toIntervalMinute(60)" in sql
+    assert "SPBDMFUT" in sql
     assert "FORMAT JSONEachRow" not in sql
 
     seen_sql: list[str] = []
@@ -155,10 +197,47 @@ def test_preopen_gap_stats_aggregation_and_sql_hygiene(monkeypatch) -> None:
 
     monkeypatch.setattr(phase6_audit, "_clickhouse_config", lambda: ("http://ch", "signal_engine", "u", "p"))
     monkeypatch.setattr(phase6_audit, "_ch_query", _fake_query)
-    loaded = preopen_gap_service._load_or_refresh_hist_gap_stats(None)  # noqa: SLF001
+    loaded = preopen_gap_service._load_or_refresh_hist_gap_stats(None, allow_tinvest_backfill=False)  # noqa: SLF001
     assert len(seen_sql) == 1
     assert "FORMAT JSONEachRow" not in seen_sql[0]
     assert loaded["BR"] == {"n": 10.0, "fill_rate_pct": 70.0, "trend_rate_pct": 30.0}
+
+    # Config preserves case for SPBDMFUT & loads all 24 Neo/perp instruments
+    instruments_path = Path("conf/instruments.yaml")
+    configs = load_instrument_configs(instruments_path)
+    by_ticker = {c.ticker: c for c in configs}
+    assert by_ticker["BTCUSDperpA"].class_code == "SPBDMFUT"
+    assert by_ticker["NVDAperpA"].class_code == "SPBDMFUT"
+    assert by_ticker["BTCUSDF"].class_code == "SPBFUT"
+    assert by_ticker["SP500F"].class_code == "SPBFUT"
+    assert by_ticker["QQQF"].class_code == "SPBFUT"
+
+    # Turnover normalization handles SPBDMFUT
+    sig = TriggerSignal(
+        signal_id="neo-1",
+        detected_at=now,
+        instrument_id="NVDAperpA_SPBDMFUT",
+        ticker="NVDAperpA",
+        class_code="SPBDMFUT",
+        alias="neo_nvda",
+        source_event_type="trade",
+        signal_type="volume_spike",
+        severity=1,
+        metric_value=1.0,
+        baseline_value=0.5,
+        z_score=3.0,
+        window_seconds=60,
+        summary="test",
+        payload={"window_notional": 100.0},
+    )
+    norm = normalize_signal_turnover(sig, instruments_path)
+    assert norm.payload["window_notional_currency"] == "RUB"
+    assert abs(norm.payload["window_notional"] - 8249.0) < 0.01
+
+    # Human-readable labels
+    assert "Bitcoin" in resolve_instrument_info("BTCUSDperpA", "SPBDMFUT")[0]
+    assert "NVIDIA" in resolve_instrument_info("NVDAperpA", "SPBDMFUT")[0]
+    assert "S&P 500" in resolve_instrument_info("SP500F", "SPBFUT")[0]
 
 
 def test_carry_anomaly_radar_detects_perp_basis_and_rich_contango() -> None:

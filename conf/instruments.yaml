@@ -318,6 +318,375 @@ instruments:
     alias: seligdar
     subscriptions: *ru_equity_watch_subscriptions
 
+  # --- Neo-активы крипто (SPBDMFUT, бессрочные, регистрозависимые тикеры) ---
+  - ticker: BTCUSDperpA
+    class_code: SPBDMFUT
+    alias: neo_btc
+    futures_contract:
+      chain_id: "neo_btc"
+      basic_asset: "BTCUSDT"
+      expiration_at: "2100-01-01T00:00:00+00:00"
+      basic_asset_size: 0.0001
+      min_price_increment: 0.1
+      min_price_increment_amount: 0.0008308
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: &neo_perp_watch_subscriptions
+      trades: true
+      last_price: true
+      info: false
+      order_book_depth: 10
+      candles: false
+      candle_interval: 1m
+
+  - ticker: ETHUSDperpA
+    class_code: SPBDMFUT
+    alias: neo_eth
+    futures_contract:
+      chain_id: "neo_eth"
+      basic_asset: "ETHUSDT"
+      expiration_at: "2100-01-01T00:00:00+00:00"
+      basic_asset_size: 0.001
+      min_price_increment: 0.01
+      min_price_increment_amount: 0.0008308
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  - ticker: SOLUSDperpA
+    class_code: SPBDMFUT
+    alias: neo_sol
+    futures_contract:
+      chain_id: "neo_sol"
+      basic_asset: "SOLUSDT"
+      expiration_at: "2100-01-01T00:00:00+00:00"
+      basic_asset_size: 0.1
+      min_price_increment: 0.01
+      min_price_increment_amount: 0.08308
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  - ticker: TRXUSDperpA
+    class_code: SPBDMFUT
+    alias: neo_trx
+    futures_contract:
+      chain_id: "neo_trx"
+      basic_asset: "TRXUSDT"
+      expiration_at: "2100-01-01T00:00:00+00:00"
+      basic_asset_size: 10.0
+      min_price_increment: 0.00001
+      min_price_increment_amount: 0.008308
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  - ticker: XRPUSDperpA
+    class_code: SPBDMFUT
+    alias: neo_xrp
+    futures_contract:
+      chain_id: "neo_xrp"
+      basic_asset: "XRPUSDT"
+      expiration_at: "2100-01-01T00:00:00+00:00"
+      basic_asset_size: 10.0
+      min_price_increment: 0.0001
+      min_price_increment_amount: 0.08308
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  # --- Neo-активы: топ-ликвидные альтернативы акциям США (SPBDMFUT) ---
+  - ticker: NVDAperpA
+    class_code: SPBDMFUT
+    alias: neo_nvda
+    futures_contract:
+      chain_id: "neo_nvda"
+      basic_asset: "NVIDIA Corporation"
+      expiration_at: "2100-01-01T00:00:00+00:00"
+      basic_asset_size: 1.0
+      min_price_increment: 0.01
+      min_price_increment_amount: 0.8249
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  - ticker: ANTperpA
+    class_code: SPBDMFUT
+    alias: neo_ant
+    futures_contract:
+      chain_id: "neo_ant"
+      basic_asset: "Anthropic"
+      expiration_at: "2100-01-01T00:00:00+00:00"
+      basic_asset_size: 1.0
+      min_price_increment: 0.01
+      min_price_increment_amount: 0.8249
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  - ticker: NBISperpA
+    class_code: SPBDMFUT
+    alias: neo_nbis
+    futures_contract:
+      chain_id: "neo_nbis"
+      basic_asset: "NBIS"
+      expiration_at: "2100-01-01T00:00:00+00:00"
+      basic_asset_size: 1.0
+      min_price_increment: 0.01
+      min_price_increment_amount: 0.8249
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  - ticker: AMDperpA
+    class_code: SPBDMFUT
+    alias: neo_amd
+    futures_contract:
+      chain_id: "neo_amd"
+      basic_asset: "AMD"
+      expiration_at: "2100-01-01T00:00:00+00:00"
+      basic_asset_size: 1.0
+      min_price_increment: 0.01
+      min_price_increment_amount: 0.8249
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  - ticker: MSTRperpA
+    class_code: SPBDMFUT
+    alias: neo_mstr
+    futures_contract:
+      chain_id: "neo_mstr"
+      basic_asset: "Strategy Inc"
+      expiration_at: "2100-01-01T00:00:00+00:00"
+      basic_asset_size: 1.0
+      min_price_increment: 0.01
+      min_price_increment_amount: 0.8249
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  - ticker: INTCperpA
+    class_code: SPBDMFUT
+    alias: neo_intc
+    futures_contract:
+      chain_id: "neo_intc"
+      basic_asset: "Intel Corporation"
+      expiration_at: "2100-01-01T00:00:00+00:00"
+      basic_asset_size: 1.0
+      min_price_increment: 0.01
+      min_price_increment_amount: 0.8249
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  - ticker: MUperpA
+    class_code: SPBDMFUT
+    alias: neo_mu
+    futures_contract:
+      chain_id: "neo_mu"
+      basic_asset: "Micron Technology, Inc."
+      expiration_at: "2100-01-01T00:00:00+00:00"
+      basic_asset_size: 1.0
+      min_price_increment: 0.01
+      min_price_increment_amount: 0.8249
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  - ticker: HOODperpA
+    class_code: SPBDMFUT
+    alias: neo_hood
+    futures_contract:
+      chain_id: "neo_hood"
+      basic_asset: "HOOD"
+      expiration_at: "2100-01-01T00:00:00+00:00"
+      basic_asset_size: 1.0
+      min_price_increment: 0.01
+      min_price_increment_amount: 0.8249
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  - ticker: TSLAperpA
+    class_code: SPBDMFUT
+    alias: neo_tsla
+    futures_contract:
+      chain_id: "neo_tsla"
+      basic_asset: "TSLA"
+      expiration_at: "2100-01-01T00:00:00+00:00"
+      basic_asset_size: 1.0
+      min_price_increment: 0.01
+      min_price_increment_amount: 0.8249
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  - ticker: COINperpA
+    class_code: SPBDMFUT
+    alias: neo_coin
+    futures_contract:
+      chain_id: "neo_coin"
+      basic_asset: "COIN"
+      expiration_at: "2100-01-01T00:00:00+00:00"
+      basic_asset_size: 1.0
+      min_price_increment: 0.01
+      min_price_increment_amount: 0.8249
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  - ticker: NFLXperpA
+    class_code: SPBDMFUT
+    alias: neo_nflx
+    futures_contract:
+      chain_id: "neo_nflx"
+      basic_asset: "NFLX"
+      expiration_at: "2100-01-01T00:00:00+00:00"
+      basic_asset_size: 1.0
+      min_price_increment: 0.01
+      min_price_increment_amount: 0.8249
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  - ticker: AAPLperpA
+    class_code: SPBDMFUT
+    alias: neo_aapl
+    futures_contract:
+      chain_id: "neo_aapl"
+      basic_asset: "Apple Inc."
+      expiration_at: "2100-01-01T00:00:00+00:00"
+      basic_asset_size: 1.0
+      min_price_increment: 0.01
+      min_price_increment_amount: 0.8249
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  - ticker: GOOGLperpA
+    class_code: SPBDMFUT
+    alias: neo_googl
+    futures_contract:
+      chain_id: "neo_googl"
+      basic_asset: "Alphabet Inc"
+      expiration_at: "2100-01-01T00:00:00+00:00"
+      basic_asset_size: 1.0
+      min_price_increment: 0.01
+      min_price_increment_amount: 0.8249
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  - ticker: AMZNperpA
+    class_code: SPBDMFUT
+    alias: neo_amzn
+    futures_contract:
+      chain_id: "neo_amzn"
+      basic_asset: "Amazon.com, Inc."
+      expiration_at: "2100-01-01T00:00:00+00:00"
+      basic_asset_size: 1.0
+      min_price_increment: 0.01
+      min_price_increment_amount: 0.8249
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  # --- Вечные фьючерсы MOEX: крипто и индексы США (SPBFUT) ---
+  - ticker: BTCUSDF
+    class_code: SPBFUT
+    alias: btc_perp_moex
+    futures_contract:
+      chain_id: "btc_perp_moex"
+      basic_asset: "Индекс МосБиржи Биткоина"
+      expiration_at: "2099-12-31T00:00:00+00:00"
+      basic_asset_size: 0.001
+      min_price_increment: 1.0
+      min_price_increment_amount: 0.08321
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  - ticker: ETHUSDF
+    class_code: SPBFUT
+    alias: eth_perp_moex
+    futures_contract:
+      chain_id: "eth_perp_moex"
+      basic_asset: "Индекс МосБиржи Эфира"
+      expiration_at: "2099-12-31T00:00:00+00:00"
+      basic_asset_size: 0.01
+      min_price_increment: 0.1
+      min_price_increment_amount: 0.08321
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  - ticker: SOLUSDF
+    class_code: SPBFUT
+    alias: sol_perp_moex
+    futures_contract:
+      chain_id: "sol_perp_moex"
+      basic_asset: "Индекс МосБиржи Соланы"
+      expiration_at: "2099-12-31T00:00:00+00:00"
+      basic_asset_size: 1.0
+      min_price_increment: 0.01
+      min_price_increment_amount: 0.83211
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  - ticker: SP500F
+    class_code: SPBFUT
+    alias: sp500_perp_moex
+    futures_contract:
+      chain_id: "sp500_perp_moex"
+      basic_asset: "Фиксинг SPY ETF"
+      expiration_at: "2099-12-31T00:00:00+00:00"
+      basic_asset_size: 1.0
+      min_price_increment: 0.1
+      min_price_increment_amount: 8.32114
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
+  - ticker: QQQF
+    class_code: SPBFUT
+    alias: qqq_perp_moex
+    futures_contract:
+      chain_id: "qqq_perp_moex"
+      basic_asset: "Фиксинг QQQ ETF"
+      expiration_at: "2099-12-31T00:00:00+00:00"
+      basic_asset_size: 1.0
+      min_price_increment: 0.1
+      min_price_increment_amount: 8.32114
+      settlement_currency: "rub"
+      settlement_type: "DELIVERY_TYPE_CASH_SETTLEMENT"
+      maturity_rank: 1
+    subscriptions: *neo_perp_watch_subscriptions
+
   # >>> FUTURES_NEAREST_BEGIN (managed by tinvest-refresh-futures)
   # Generated from conf/futures_universe.yaml; do not edit this block manually.
   - ticker: BMZ6
