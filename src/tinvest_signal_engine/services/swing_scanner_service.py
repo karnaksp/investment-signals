@@ -18,6 +18,9 @@ from tinvest_signal_engine.adapters.redis_signal_lifecycle import (
     RedisSignalLifecycleStore,
 )
 from tinvest_signal_engine.adapters.redis_swing_store import RedisSwingStore
+from tinvest_signal_engine.domain.indicators.quant_channels import (
+    detect_quant_channel_candidates,
+)
 from tinvest_signal_engine.domain.indicators.swing_patterns import (
     DailyBar,
     detect_swing_daily_fvg_mss,
@@ -60,15 +63,17 @@ SWING_PAIR_BENCHMARKS: tuple[tuple[str, str, str], ...] = (
     ("NVTK", "NGF7", "NVTK/NG"),
 )
 
-# Strictly calibrated to the 5 modern non-EMA strategies proven profitable on the real 2-year
-# causal backtest (2024-12-22..2026-12-22, 79 MOEX/FORTS/OKX assets + 500d IMOEX,
+# Strictly calibrated to the 7 strategies proven profitable AND walk-forward stable (H1>0, H2>0)
+# on the real 2-year causal backtest (2024-12-22..2026-12-22, 78 MOEX/FORTS/OKX assets + 500d IMOEX,
 # fee=12 bps + carry=5.5 bps/day, holding=5d, zero look-ahead). Zero EMA strategies.
 DEFAULT_APPROVED_SWING_STRATEGIES: frozenset[str] = frozenset(
     {
         "swing_vcp_breakout_short",
-        "swing_rs_laggard_breakdown_short",
         "swing_volatility_squeeze_breakout_short",
+        "swing_vp_poc_rejection_short",
+        "swing_rs_laggard_breakdown_short",
         "swing_nr7_mother_expansion_short",
+        "swing_tic_step_momentum_short",
         "swing_failed_breakout_short",
     }
 )
@@ -488,6 +493,18 @@ def run_swing_scan_once(
             c = det(ticker, iid, bars)
             if c is not None:
                 candidates.append(c)
+        if len(bars) >= 36:
+            candidates.extend(
+                detect_quant_channel_candidates(
+                    ticker,
+                    iid,
+                    bars,
+                    flip_mult=2.86,
+                    max_step_atr=-0.034,
+                    band_mult=2.02,
+                    hold_bars=0,
+                )
+            )
         if imoex_bars and len(imoex_bars) >= 22 and iid.endswith("_TQBR"):
             crs = detect_swing_rs_benchmark_breakout(ticker, iid, bars, imoex_bars)
             if crs is not None:

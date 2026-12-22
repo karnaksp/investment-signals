@@ -41,6 +41,9 @@ class SwingBacktestSummary:
     median_mfe_pct: float
     profit_factor: float
     approved: bool
+    wf_h1_avg_pct: float = 0.0
+    wf_h2_avg_pct: float = 0.0
+    wf_stable: bool = False
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -52,6 +55,9 @@ class SwingBacktestSummary:
             "median_mfe_pct": round(self.median_mfe_pct, 2),
             "profit_factor": round(self.profit_factor, 2),
             "approved": self.approved,
+            "wf_h1_avg_pct": round(self.wf_h1_avg_pct, 3),
+            "wf_h2_avg_pct": round(self.wf_h2_avg_pct, 3),
+            "wf_stable": self.wf_stable,
         }
 
 
@@ -1009,8 +1015,13 @@ def backtest_swing_bars(
     holding_days: int = 5,
     cooldown_bars: int = 4,
 ) -> dict[str, SwingBacktestSummary]:
-    """Run causal zero-look-ahead backtest across all modern non-EMA swing patterns."""
-    trades: dict[str, list[tuple[float, bool, float]]] = {}
+    """Run causal zero-look-ahead backtest with chronological walk-forward (H1/H2) validation."""
+    from tinvest_signal_engine.domain.indicators.quant_channels import (
+        evaluate_quant_bundle_at,
+        precompute_quant_bundle,
+    )
+
+    trades: dict[str, list[tuple[datetime, float, bool, float]]] = {}
     last_bar_idx: dict[tuple[str, str], int] = {}
 
     def _record(cand: SwingCandidate | None, ticker: str, idx: int, full_bars: Sequence[DailyBar]) -> None:
@@ -1022,13 +1033,13 @@ def backtest_swing_bars(
         future = full_bars[idx + 1 : idx + 1 + holding_days]
         if not future:
             return
-        outcome = _simulate_swing_trade(
+        net, tp1_hit, mfe_pct = _simulate_swing_trade(
             cand,
             future,
             fee_bps=fee_bps,
             daily_carry_bps=daily_carry_bps,
         )
-        trades.setdefault(cand.signal_type, []).append(outcome)
+        trades.setdefault(cand.signal_type, []).append((full_bars[idx].ts, net, tp1_hit, mfe_pct))
         last_bar_idx[key] = idx
 
     single_detectors = (
@@ -1048,10 +1059,14 @@ def backtest_swing_bars(
         if len(bars) < 30:
             continue
         pos_info = positioning_by_ticker.get(ticker) if positioning_by_ticker else None
+        q_bundle = precompute_quant_bundle(bars) if len(bars) >= 36 else None
         for idx in range(30, len(bars) - 1):
             window = bars[: idx + 1]
             for det in single_detectors:
                 _record(det(ticker, ticker, window), ticker, idx, bars)
+            if q_bundle is not None and idx >= 35:
+                for q_cand in evaluate_quant_bundle_at(ticker, ticker, bars, q_bundle, idx):
+                    _record(q_cand, ticker, idx, bars)
             if pos_info is not None:
                 _record(
                     detect_swing_positioning_crowding_reversal(
@@ -1099,16 +1114,23 @@ def backtest_swing_bars(
 
     summaries: dict[str, SwingBacktestSummary] = {}
     for sig_type, rows in sorted(trades.items()):
+        rows.sort(key=lambda r: r[0])
         n = len(rows)
-        nets = [r[0] for r in rows]
+        nets = [r[1] for r in rows]
         wins = [x for x in nets if x > 0]
         losses = [abs(x) for x in nets if x < 0]
-        tp1_hits = sum(1 for r in rows if r[1])
+        tp1_hits = sum(1 for r in rows if r[2])
         win_rate = (len(wins) / n) * 100.0 if n else 0.0
         tp1_rate = (tp1_hits / n) * 100.0 if n else 0.0
         avg_net = sum(nets) / n if n else 0.0
-        med_mfe = float(median([r[2] for r in rows])) if n else 0.0
+        med_mfe = float(median([r[3] for r in rows])) if n else 0.0
         pf = (sum(wins) / sum(losses)) if losses and sum(losses) > 0 else (9.99 if wins else 0.0)
+        mid = n // 2
+        h1_nets = nets[:mid]
+        h2_nets = nets[mid:]
+        wf_h1 = (sum(h1_nets) / len(h1_nets)) if h1_nets else 0.0
+        wf_h2 = (sum(h2_nets) / len(h2_nets)) if h2_nets else 0.0
+        wf_stable = len(h1_nets) >= 5 and len(h2_nets) >= 5 and wf_h1 > 0.0 and wf_h2 > 0.0
         approved = n >= 15 and win_rate >= 52.0 and avg_net > 0.25 and pf >= 1.25
         summaries[sig_type] = SwingBacktestSummary(
             signal_type=sig_type,
@@ -1119,5 +1141,8 @@ def backtest_swing_bars(
             median_mfe_pct=med_mfe,
             profit_factor=pf,
             approved=approved,
+            wf_h1_avg_pct=wf_h1,
+            wf_h2_avg_pct=wf_h2,
+            wf_stable=wf_stable,
         )
     return summaries

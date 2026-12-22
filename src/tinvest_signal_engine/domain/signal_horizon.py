@@ -51,6 +51,22 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_nr7_mother_expansion_short",
         "swing_rs_leader_breakout_long",
         "swing_rs_laggard_breakdown_short",
+        # TradingView / Quant composite Trend Impulse Channels (Zeiierman) & multi-layer setups
+        "swing_tic_flip_long",
+        "swing_tic_flip_short",
+        "swing_tic_retest_long",
+        "swing_tic_retest_short",
+        "swing_tic_step_momentum_long",
+        "swing_tic_step_momentum_short",
+        "swing_avwap_pinch_breakout_long",
+        "swing_avwap_pinch_breakout_short",
+        "swing_squeeze_fire_composite_long",
+        "swing_squeeze_fire_composite_short",
+        "swing_vixfix_panic_reclaim_long",
+        "swing_lorentzian_channel_long",
+        "swing_lorentzian_channel_short",
+        "swing_vp_poc_reclaim_long",
+        "swing_vp_poc_rejection_short",
     }
 )
 
@@ -81,6 +97,21 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_nr7_mother_expansion_short": "NR7 + внутренний бар (выход вниз)",
     "swing_rs_leader_breakout_long": "Лидер силы vs IMOEX (пробой вверх)",
     "swing_rs_laggard_breakdown_short": "Аутсайдер vs IMOEX (пробой вниз)",
+    "swing_tic_flip_long": "Trend Impulse Channel: разворот вверх",
+    "swing_tic_flip_short": "Trend Impulse Channel: разворот вниз",
+    "swing_tic_retest_long": "Ретест полки Trend Impulse Channel (лонг)",
+    "swing_tic_retest_short": "Ретест полки Trend Impulse Channel (шорт)",
+    "swing_tic_step_momentum_long": "Импульсная ступень TIC вверх",
+    "swing_tic_step_momentum_short": "Импульсная ступень TIC вниз",
+    "swing_avwap_pinch_breakout_long": "Пробой узла Anchored VWAP вверх",
+    "swing_avwap_pinch_breakout_short": "Пробой узла Anchored VWAP вниз",
+    "swing_squeeze_fire_composite_long": "TTM Squeeze + канал TIC (лонг)",
+    "swing_squeeze_fire_composite_short": "TTM Squeeze + канал TIC (шорт)",
+    "swing_vixfix_panic_reclaim_long": "Выкуп паники VixFix (разворот в лонг)",
+    "swing_lorentzian_channel_long": "Lorentzian kNN + канал TIC (лонг)",
+    "swing_lorentzian_channel_short": "Lorentzian kNN + канал TIC (шорт)",
+    "swing_vp_poc_reclaim_long": "Возврат выше Volume Profile POC (лонг)",
+    "swing_vp_poc_rejection_short": "Уход под Volume Profile POC (шорт)",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"
