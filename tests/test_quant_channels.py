@@ -144,3 +144,29 @@ def test_quant_signal_types_registered_and_walk_forward_backtest_runs() -> None:
         assert "wf_h1_avg_pct" in payload
         assert "wf_h2_avg_pct" in payload
         assert "wf_stable" in payload
+
+
+def test_per_class_swing_allowlist_isolation_and_override() -> None:
+    from tinvest_signal_engine.services.swing_scanner_service import (
+        DEFAULT_APPROVED_SWING_BY_CLASS,
+        is_swing_strategy_approved,
+    )
+
+    assert is_swing_strategy_approved("swing_tic_step_momentum_long", "BTCUSDPERPA_SPBDMFUT") is True
+    assert is_swing_strategy_approved("swing_tic_step_momentum_long", "SBER_TQBR") is False
+    assert is_swing_strategy_approved("swing_tic_step_momentum_long", "SRH7_SPBFUT") is False
+
+    assert is_swing_strategy_approved("swing_nr7_mother_expansion_long", "SRH7_SPBFUT") is True
+    assert is_swing_strategy_approved("swing_lorentzian_channel_short", "SRH7_SPBFUT") is True
+    assert is_swing_strategy_approved("swing_nr7_mother_expansion_long", "SBER_TQBR") is False
+    assert is_swing_strategy_approved("swing_lorentzian_channel_short", "SBER_TQBR") is False
+
+    assert is_swing_strategy_approved("swing_vp_poc_rejection_short", "SBER_TQBR") is True
+    assert is_swing_strategy_approved("swing_vp_poc_rejection_short", "BTCUSDPERPA_SPBDMFUT") is False
+
+    override = frozenset({"swing_tic_step_momentum_long"})
+    assert is_swing_strategy_approved("swing_tic_step_momentum_long", "SBER_TQBR", approved_strategies=override) is True
+    assert is_swing_strategy_approved("swing_vcp_breakout_short", "SBER_TQBR", approved_strategies=override) is False
+
+    for strategies in DEFAULT_APPROVED_SWING_BY_CLASS.values():
+        assert all("ema" not in s and "pullback_trend_continuation" not in s for s in strategies)

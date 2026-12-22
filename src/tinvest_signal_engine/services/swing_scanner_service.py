@@ -78,6 +78,51 @@ DEFAULT_APPROVED_SWING_STRATEGIES: frozenset[str] = frozenset(
     }
 )
 
+# Per-class allowlist strictly calibrated to APPROVED + WF_STABLE (H1>0, H2>0) inside each class.
+DEFAULT_APPROVED_SWING_BY_CLASS: dict[str, frozenset[str]] = {
+    "TQBR": frozenset(
+        {
+            "swing_vcp_breakout_short",
+            "swing_vp_poc_rejection_short",
+            "swing_volatility_squeeze_breakout_short",
+            "swing_tic_step_momentum_short",
+            "swing_rs_laggard_breakdown_short",
+        }
+    ),
+    "SPBFUT": frozenset(
+        {
+            "swing_triangle_breakdown_short",
+            "swing_nr7_mother_expansion_long",
+            "swing_lorentzian_channel_short",
+            "swing_avwap_pinch_breakout_short",
+            "swing_tic_step_momentum_short",
+            "swing_daily_fvg_mss_short",
+        }
+    ),
+    "SPBDMFUT": frozenset(
+        {
+            "swing_tic_step_momentum_long",
+            "swing_lorentzian_channel_short",
+        }
+    ),
+}
+
+
+def is_swing_strategy_approved(
+    signal_type: str,
+    instrument_id: str,
+    *,
+    approved_strategies: frozenset[str] | None = None,
+    approved_by_class: Mapping[str, frozenset[str]] = DEFAULT_APPROVED_SWING_BY_CLASS,
+) -> bool:
+    """Return True when ``signal_type`` is approved for ``instrument_id``'s asset class."""
+    if approved_strategies is not None:
+        return signal_type in approved_strategies
+    class_code = instrument_id.split("_", maxsplit=1)[1].upper() if "_" in instrument_id else ""
+    if class_code in approved_by_class:
+        return signal_type in approved_by_class[class_code]
+    return signal_type in DEFAULT_APPROVED_SWING_STRATEGIES
+
 
 _DEFAULT_SWING_THREAD_SECRET_FILE = Path(
     "/var/lib/investment-signals-pro/signalctl/runtime-secrets/delivery-worker/swing-telegram-message-thread-id"
@@ -445,7 +490,8 @@ def run_swing_scan_once(
     weekend_crypto_only: bool = False,
     min_confluence: int | None = None,
     max_per_day: int | None = None,
-    approved_strategies: frozenset[str] = DEFAULT_APPROVED_SWING_STRATEGIES,
+    approved_strategies: frozenset[str] | None = None,
+    approved_by_class: Mapping[str, frozenset[str]] = DEFAULT_APPROVED_SWING_BY_CLASS,
 ) -> dict[str, object]:
     """Scan all tracked assets on 1D horizon, update Shadow/ActiveSwingState, and send to dedicated SWING topic."""
     from tinvest_signal_engine.services.market_pulse import build_redis_client
@@ -548,7 +594,12 @@ def run_swing_scan_once(
     eligible = [
         c
         for c in candidates
-        if c.signal_type in approved_strategies
+        if is_swing_strategy_approved(
+            c.signal_type,
+            c.instrument_id,
+            approved_strategies=approved_strategies,
+            approved_by_class=approved_by_class,
+        )
         and c.confluence_score >= eff_min_conf
         and not store.is_on_cooldown(c.ticker, c.signal_type, now=now)
     ]
