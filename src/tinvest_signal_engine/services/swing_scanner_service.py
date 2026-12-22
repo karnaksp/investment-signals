@@ -9,6 +9,7 @@ import os
 import ssl
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import httpx
@@ -63,7 +64,15 @@ DEFAULT_APPROVED_SWING_STRATEGIES: frozenset[str] = frozenset(
 )
 
 
-def _resolve_swing_telegram_target() -> tuple[str | None, str | None, int | None]:
+_DEFAULT_SWING_THREAD_SECRET_FILE = Path(
+    "/var/lib/investment-signals-pro/signalctl/runtime-secrets/delivery-worker/swing-telegram-message-thread-id"
+)
+
+
+def _resolve_swing_telegram_target(
+    *,
+    thread_secret_file: Path = _DEFAULT_SWING_THREAD_SECRET_FILE,
+) -> tuple[str | None, str | None, int | None]:
     """Resolve dedicated SWING topic target; NEVER falls back to TELEGRAM_MESSAGE_THREAD_ID."""
     from tinvest_signal_engine.config import load_secret
 
@@ -72,6 +81,12 @@ def _resolve_swing_telegram_target() -> tuple[str | None, str | None, int | None
         return val or None
 
     thread_raw = _get("SWING_TELEGRAM_MESSAGE_THREAD_ID")
+    if not thread_raw and os.getenv("SWING_TELEGRAM_MESSAGE_THREAD_ID") is None:
+        try:
+            if thread_secret_file.is_file():
+                thread_raw = thread_secret_file.read_text(encoding="utf-8").strip() or None
+        except OSError as exc:
+            logger.debug("Swing thread secret file unreadable: %s", exc)
     if not thread_raw:
         return None, None, None
     try:

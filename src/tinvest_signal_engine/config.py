@@ -48,6 +48,9 @@ _SERVICE_SECRET_NAMES: dict[str, frozenset[str]] = {
             "TELEGRAM_BOT_TOKEN",
             "TELEGRAM_CHAT_ID",
             "TELEGRAM_MESSAGE_THREAD_ID",
+            "SWING_TELEGRAM_BOT_TOKEN",
+            "SWING_TELEGRAM_CHAT_ID",
+            "SWING_TELEGRAM_MESSAGE_THREAD_ID",
         }
     ),
     "channel_performance": frozenset(
@@ -74,6 +77,9 @@ _SERVICE_SECRET_NAMES: dict[str, frozenset[str]] = {
             "SESSION_ALERT_TELEGRAM_BOT_TOKEN",
             "SESSION_ALERT_TELEGRAM_CHAT_ID",
             "SESSION_ALERT_TELEGRAM_MESSAGE_THREAD_ID",
+            "SWING_TELEGRAM_BOT_TOKEN",
+            "SWING_TELEGRAM_CHAT_ID",
+            "SWING_TELEGRAM_MESSAGE_THREAD_ID",
             "TELEGRAM_COMMAND_MESSAGE_THREAD_ID",
             "GEMINI_API_KEY",
             "POSTGRES_PASSWORD",

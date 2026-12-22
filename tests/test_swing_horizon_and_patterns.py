@@ -345,6 +345,26 @@ def test_swing_scanner_never_leaks_without_dedicated_thread(monkeypatch: Any) ->
     assert "<b>🧭 СВИНГ" in sent_calls[0]["text"]
 
 
+def test_swing_target_reads_runtime_secret_file(monkeypatch: Any, tmp_path: Any) -> None:
+    secret_file = tmp_path / "swing-telegram-message-thread-id"
+    secret_file.write_text("5367\n", encoding="utf-8")
+    monkeypatch.delenv("SWING_TELEGRAM_MESSAGE_THREAD_ID", raising=False)
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "main_tok")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "-1001")
+    monkeypatch.setattr(
+        "tinvest_signal_engine.config.load_secret",
+        lambda name, **_kw: {"TELEGRAM_BOT_TOKEN": "main_tok", "TELEGRAM_CHAT_ID": "-1001"}.get(name),
+    )
+    assert svc._resolve_swing_telegram_target(thread_secret_file=secret_file) == (  # noqa: SLF001
+        "main_tok",
+        "-1001",
+        5367,
+    )
+    # Explicit empty env overrides file and keeps isolation (never falls back to main thread)
+    monkeypatch.setenv("SWING_TELEGRAM_MESSAGE_THREAD_ID", "")
+    assert svc._resolve_swing_telegram_target(thread_secret_file=secret_file) == (None, None, None)  # noqa: SLF001
+
+
 def test_bot_menu_commands_count_preserved() -> None:
     from tinvest_signal_engine.domain.telegram_commands import BOT_MENU_COMMANDS
 
