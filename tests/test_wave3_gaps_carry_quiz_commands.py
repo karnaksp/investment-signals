@@ -10,7 +10,9 @@ from tinvest_signal_engine.domain.carry_anomaly_radar import (
 )
 from tinvest_signal_engine.domain.market_regime import GlobalQuote
 from tinvest_signal_engine.domain.preopen_gap_predictor import (
+    aggregate_hist_gap_stats,
     build_preopen_gap_forecasts,
+    canonical_gap_root,
     format_preopen_gaps_html,
 )
 from tinvest_signal_engine.domain.telegram_commands import (
@@ -85,6 +87,78 @@ def test_preopen_gap_predictor_maps_global_moves_and_history() -> None:
     html_out = format_preopen_gaps_html(forecasts, trading_date_str="2026-12-20")
     assert "PLZL" in html_out
     assert "BTC" in html_out
+    assert "утренней сессии MOEX (07:00 МСК)" in html_out
+    assert "Нет истории на MOEX (ориентир по фону)" in html_out
+    assert "n=0" not in html_out
+
+
+def test_preopen_gap_stats_aggregation_and_sql_hygiene(monkeypatch) -> None:
+    from tinvest_signal_engine.services import phase6_audit, preopen_gap_service
+
+    assert canonical_gap_root("BMF7") == "BR"
+    assert canonical_gap_root("BRH7") == "BR"
+    assert canonical_gap_root("NGZ6") == "NG"
+    assert canonical_gap_root("GDH7") == "GD"
+    assert canonical_gap_root("SVH7") == "SV"
+    assert canonical_gap_root("CRH7") == "CR"
+    assert canonical_gap_root("IBF7") == "BTC"
+    assert canonical_gap_root("PLZL") == "PLZL"
+
+    agg = aggregate_hist_gap_stats(
+        {
+            "BMF7": {"n": 8, "fill_rate_pct": 62.5, "trend_rate_pct": 37.5},
+            "BMG7": {"n": 2, "fill_rate_pct": 100.0, "trend_rate_pct": 0.0},
+            "NGZ6": {"n": 3, "fill_rate_pct": 33.3, "trend_rate_pct": 66.7},
+            "PLZL": {"n": 10, "fill_rate_pct": 50.0, "trend_rate_pct": 50.0},
+        }
+    )
+    assert agg["BR"] == {"n": 10.0, "fill_rate_pct": 70.0, "trend_rate_pct": 30.0}
+    assert agg["NG"]["n"] == 3.0
+    assert agg["PLZL"]["n"] == 10.0
+
+    now = datetime(2026, 12, 22, 3, 45, tzinfo=UTC)
+    quotes = (
+        GlobalQuote("BZ=F", "Brent (ICE)", 90.4, -2.58, "USD", "yahoo", now),
+        GlobalQuote("NG=F", "Газ Henry Hub", 3.2, 2.06, "USD", "yahoo", now),
+        GlobalQuote("BTC-USD", "Bitcoin (USD)", 95000.0, -3.63, "USD", "yahoo", now),
+    )
+    forecasts = build_preopen_gap_forecasts(
+        quotes,
+        hist_gap_stats={
+            "BMF7": {"n": 8, "fill_rate_pct": 62.5, "trend_rate_pct": 37.5},
+            "BMG7": {"n": 2, "fill_rate_pct": 100.0, "trend_rate_pct": 0.0},
+            "NGZ6": {"n": 3, "fill_rate_pct": 33.3, "trend_rate_pct": 66.7},
+        },
+        min_move_pct=0.6,
+    )
+    by_t = {f.ticker: f for f in forecasts}
+    assert by_t["BR"].hist_samples == 10
+    assert by_t["BR"].verdict_ru == "Чаще закрывают (fade)"
+    assert by_t["NG"].hist_samples == 3
+    assert by_t["NG"].verdict_ru == "Мало истории (наблюдайте первые 15 мин)"
+    assert by_t["BTC"].hist_samples == 0
+    assert by_t["BTC"].verdict_ru == "Нет истории на MOEX (ориентир по фону)"
+
+    sql = preopen_gap_service._build_hist_gap_sql("signal_engine")  # noqa: SLF001
+    assert "features_trade_bar_1m" in sql
+    assert "toIntervalMinute(60)" in sql
+    assert "FORMAT JSONEachRow" not in sql
+
+    seen_sql: list[str] = []
+
+    def _fake_query(q: str):
+        seen_sql.append(q)
+        return [
+            {"tkr": "BMF7", "n": 8, "fill_rate_pct": 62.5, "trend_rate_pct": 37.5},
+            {"tkr": "BR", "n": 2, "fill_rate_pct": 100.0, "trend_rate_pct": 0.0},
+        ]
+
+    monkeypatch.setattr(phase6_audit, "_clickhouse_config", lambda: ("http://ch", "signal_engine", "u", "p"))
+    monkeypatch.setattr(phase6_audit, "_ch_query", _fake_query)
+    loaded = preopen_gap_service._load_or_refresh_hist_gap_stats(None)  # noqa: SLF001
+    assert len(seen_sql) == 1
+    assert "FORMAT JSONEachRow" not in seen_sql[0]
+    assert loaded["BR"] == {"n": 10.0, "fill_rate_pct": 70.0, "trend_rate_pct": 30.0}
 
 
 def test_carry_anomaly_radar_detects_perp_basis_and_rich_contango() -> None:
@@ -156,3 +230,7 @@ def test_new_commands_and_dagster_schedules_registered() -> None:
     orch_jobs = {j.name for j in orchestration_defs.defs.jobs}  # type: ignore[union-attr]
     assert expected_jobs.issubset(fut_jobs)
     assert expected_jobs.issubset(orch_jobs)
+    for defs in (futures_orchestration_defs.defs, orchestration_defs.defs):
+        scheds = {s.name: s for s in defs.schedules}  # type: ignore[union-attr]
+        assert scheds["preopen_gap_predictor"].cron_schedule == "45 6 * * 1-5"
+        assert scheds["preopen_gap_predictor"].execution_timezone == "Europe/Moscow"

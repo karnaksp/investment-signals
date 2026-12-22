@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import html
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.number_format import signed_float
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Sequence
 
     from tinvest_signal_engine.domain.market_regime import GlobalQuote
 
@@ -22,6 +23,66 @@ _GLOBAL_TO_MOEX_MAP: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("BTC-USD", "Bitcoin (USD)", ("BTC",)),
     ("CNY=X", "USD/CNY", ("CR",)),
 )
+
+_FUTURES_ROOT_PREFIXES: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("BM", "BR"), "BR"),
+    (("NG",), "NG"),
+    (("GD",), "GD"),
+    (("SV",), "SV"),
+    (("CR",), "CR"),
+    (("IB", "BT"), "BTC"),
+)
+
+
+def canonical_gap_root(ticker: str) -> str:
+    """Normalize MOEX futures contract codes and aliases to predictor root tickers."""
+    t = (ticker or "").strip().upper()
+    if not t:
+        return ""
+    if t == "BTC":
+        return "BTC"
+    for prefixes, root in _FUTURES_ROOT_PREFIXES:
+        if t in prefixes:
+            return root
+        if len(t) >= 4 and t[:2] in prefixes and t[2] in "FGHJKMNQUVXZ":
+            return root
+    return t
+
+
+def aggregate_hist_gap_stats(
+    raw_stats: Mapping[str, Mapping[str, float]] | None,
+) -> dict[str, dict[str, float]]:
+    """Collapse per-contract gap stats into canonical roots using sample-weighted averages."""
+    if not raw_stats:
+        return {}
+    buckets: dict[str, list[float]] = {}
+    for raw_tkr, rec in raw_stats.items():
+        if not isinstance(rec, Mapping):
+            continue
+        root = canonical_gap_root(str(raw_tkr))
+        if not root:
+            continue
+        n = float(rec.get("n") or 0.0)
+        if n <= 0:
+            continue
+        fill_pct = float(rec.get("fill_rate_pct") or 0.0)
+        trend_pct = float(rec.get("trend_rate_pct") or 0.0)
+        acc = buckets.get(root)
+        if acc is None:
+            buckets[root] = [n, fill_pct * n, trend_pct * n]
+        else:
+            acc[0] += n
+            acc[1] += fill_pct * n
+            acc[2] += trend_pct * n
+    return {
+        root: {
+            "n": float(round(acc[0])),
+            "fill_rate_pct": round(acc[1] / acc[0], 1),
+            "trend_rate_pct": round(acc[2] / acc[0], 1),
+        }
+        for root, acc in buckets.items()
+        if acc[0] > 0
+    }
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,9 +104,9 @@ def build_preopen_gap_forecasts(
     min_move_pct: float = 0.6,
     always_show_top: bool = True,
 ) -> tuple[PreopenGapForecast, ...]:
-    """Map overnight global commodity/FX/crypto shifts to expected MOEX 10:00 MSK open gaps."""
+    """Map overnight global commodity/FX/crypto shifts to expected MOEX morning-open gaps."""
     by_sym = {q.symbol: q for q in global_quotes if q.change_pct is not None}
-    stats = hist_gap_stats or {}
+    stats = aggregate_hist_gap_stats(hist_gap_stats)
     candidates: list[PreopenGapForecast] = []
 
     for sym, label, tickers in _GLOBAL_TO_MOEX_MAP:
@@ -58,7 +119,7 @@ def build_preopen_gap_forecasts(
         # For USD/CNY rising means weaker CNY, inverse for CR only marginally; keep direct sign for commodities
         expected_dir = "UP" if mv > 0 else "DOWN"
         for t in tickers:
-            st = stats.get(t) or stats.get(t[:2]) or {}
+            st = stats.get(canonical_gap_root(t)) or stats.get(t) or {}
             n = int(st.get("n") or 0)
             fill_pct = float(st.get("fill_rate_pct") or 0.0)
             trend_pct = float(st.get("trend_rate_pct") or 0.0)
@@ -69,8 +130,10 @@ def build_preopen_gap_forecasts(
                     verdict = "Чаще уходит в тренд"
                 else:
                     verdict = "Смешанно (50/50)"
-            else:
+            elif n >= 1:
                 verdict = "Мало истории (наблюдайте первые 15 мин)"
+            else:
+                verdict = "Нет истории на MOEX (ориентир по фону)"
             candidates.append(
                 PreopenGapForecast(
                     ticker=t,
@@ -95,7 +158,7 @@ def format_preopen_gaps_html(
     *,
     trading_date_str: str,
 ) -> str:
-    """Render concise Russian Telegram HTML report for /gaps and 09:45 MSK briefing."""
+    """Render concise Russian Telegram HTML report for /gaps and 06:45 MSK briefing."""
     if not forecasts:
         return (
             f"<b>🌅 Предиктор утренних гэпов · {html.escape(trading_date_str)} (/gaps)</b>\n"
@@ -103,19 +166,23 @@ def format_preopen_gaps_html(
         )
     lines = [
         f"<b>🌅 Предиктор утренних гэпов · {html.escape(trading_date_str)} (/gaps)</b>",
-        "<i>Сравнение ночного фона (COMEX/ICE/Крипто) с историей отработки гэпов MOEX:</i>",
+        "<i>Перед открытием утренней сессии MOEX (07:00 МСК) · ночной фон (COMEX/ICE/Крипто) и отработка 1-го часа гэпа:</i>",
         "",
     ]
     for f in forecasts:
         arrow = "🟢 ↑" if f.expected_direction == "UP" else "🔴 ↓"
-        hist_txt = (
-            f"закрытие {f.hist_fill_rate_pct:.0f}% / тренд {f.hist_trend_rate_pct:.0f}% (n={f.hist_samples})"
-            if f.hist_samples >= 5
-            else f"n={f.hist_samples}"
-        )
+        if f.hist_samples >= 5:
+            detail = (
+                f"{html.escape(f.verdict_ru)} · "
+                f"закрытие {f.hist_fill_rate_pct:.0f}% / тренд {f.hist_trend_rate_pct:.0f}% (n={f.hist_samples})"
+            )
+        elif f.hist_samples >= 1:
+            detail = f"{html.escape(f.verdict_ru)} · n={f.hist_samples}"
+        else:
+            detail = html.escape(f.verdict_ru)
         lines.append(
             f"{arrow} <b>{html.escape(f.ticker)}</b> · {html.escape(f.driver_label)} "
             f"<b>{signed_float(f.global_move_pct, 2)}%</b>\n"
-            f"  <i>{html.escape(f.verdict_ru)} · {hist_txt}</i>"
+            f"  <i>{detail}</i>"
         )
     return "\n".join(lines)

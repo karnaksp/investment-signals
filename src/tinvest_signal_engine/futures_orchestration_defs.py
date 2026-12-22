@@ -483,7 +483,7 @@ def preopen_gap_predictor_job() -> None:
 preopen_gap_predictor_schedule = ScheduleDefinition(
     name="preopen_gap_predictor",
     job=preopen_gap_predictor_job,
-    cron_schedule="45 9 * * 1-5",
+    cron_schedule="45 6 * * 1-5",
     execution_timezone="Europe/Moscow",
     default_status=DefaultScheduleStatus.RUNNING,
 )
