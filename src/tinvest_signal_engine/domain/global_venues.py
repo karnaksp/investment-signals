@@ -12,6 +12,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from tinvest_signal_engine.domain.futures_expiration import (
+    resolve_front_month_instrument,
+)
 from tinvest_signal_engine.domain.number_format import signed_float
 
 if TYPE_CHECKING:
@@ -373,6 +376,15 @@ _MOEX_FUT_ROOT_ALIASES: dict[str, tuple[str, ...]] = {
 }
 
 
+_MOEX_FUT_MONTH_CODES = frozenset("FGHJKMNQUVXZ")
+
+
+def _is_expiring_moex_future(ticker: str) -> bool:
+    """Return True for expiring 4-char FORTS contract codes like ``NGZ6``, ``PDH7``, ``BMF7``."""
+    t = (ticker or "").strip().upper()
+    return len(t) == 4 and t[2] in _MOEX_FUT_MONTH_CODES and t[3].isdigit()
+
+
 def lookup_local_price(
     ticker: str,
     moex_prices: Mapping[str, Mapping[str, float]],
@@ -383,40 +395,34 @@ def lookup_local_price(
         return None
     target_u = target.upper()
 
-    for key, rec in moex_prices.items():
-        if not isinstance(rec, Mapping):
-            continue
-        last = _to_float(rec.get("last"))
-        if last <= 0:
-            continue
+    active_prices = {
+        key: rec
+        for key, rec in moex_prices.items()
+        if isinstance(rec, Mapping) and _to_float(rec.get("last")) > 0
+    }
+    if not active_prices:
+        return None
+
+    for key, rec in active_prices.items():
         base = key.split("_", maxsplit=1)[0]
         if base.upper() == target_u:
-            return base, last, _opt_float(rec.get("change_pct"))
+            return base, _to_float(rec.get("last")), _opt_float(rec.get("change_pct"))
 
-    prefixes = _MOEX_FUT_ROOT_ALIASES.get(target_u)
-    if prefixes is not None:
-        best: tuple[str, float, float | None] | None = None
-        for key in sorted(moex_prices):
-            rec = moex_prices.get(key)
-            if not isinstance(rec, Mapping):
-                continue
-            last = _to_float(rec.get("last"))
-            if last <= 0:
-                continue
+    if target_u in _MOEX_FUT_ROOT_ALIASES:
+        resolved = resolve_front_month_instrument(target_u, available_keys=active_prices.keys())
+        if resolved and resolved in active_prices:
+            rec = active_prices[resolved]
+            return resolved.split("_", maxsplit=1)[0], _to_float(rec.get("last")), _opt_float(rec.get("change_pct"))
+        # Fallback if resolve_front_month_instrument returned a calendar guess not in active_prices
+        prefixes = _MOEX_FUT_ROOT_ALIASES[target_u]
+        for key in sorted(active_prices):
             ku = key.upper()
             if "_SPBFUT" not in ku:
                 continue
             sym = ku.split("_", maxsplit=1)[0]
-            if (
-                len(sym) == 4
-                and sym[:2] in prefixes
-                and sym[2] in "FGHJKMNQUVXZ"
-                and sym[3].isdigit()
-            ):
-                best = (key.split("_", maxsplit=1)[0], last, _opt_float(rec.get("change_pct")))
-                break
-        if best is not None:
-            return best
+            if len(sym) == 4 and sym[:2] in prefixes and sym[2] in _MOEX_FUT_MONTH_CODES and sym[3].isdigit():
+                rec = active_prices[key]
+                return key.split("_", maxsplit=1)[0], _to_float(rec.get("last")), _opt_float(rec.get("change_pct"))
     return None
 
 
@@ -487,10 +493,16 @@ def compute_cross_venue_snapshot(
                 continue
             local_sym, local_px, local_chg = local_hit
 
+            is_expiring_local = _is_expiring_moex_future(local_sym)
             basis_bps: float | None = None
             note_ru = ""
 
-            if not is_shfe and anchor_px is not None and _is_comparable_usd_scale(local_px, anchor_px):
+            if (
+                not is_shfe
+                and not is_expiring_local
+                and anchor_px is not None
+                and _is_comparable_usd_scale(local_px, anchor_px)
+            ):
                 basis_bps = round(((local_px - anchor_px) / anchor_px) * 10_000.0, 1)
                 note_ru = f"Базис к {anchor_label}: {_fmt_bps(basis_bps)}"
             elif q.change_pct is not None and local_chg is not None:
@@ -646,13 +658,16 @@ def compute_cross_venue_snapshot(
                     peers = metal_changes_by_target.get(lt.upper(), [])
                     same_dir = [chg for _, chg in peers if chg * q.change_pct > 0]
                     gap_pct = q.change_pct - local_chg
-                    if len(same_dir) >= 2 and abs(gap_pct) >= 0.65:
+                    confirmed_multi = len(same_dir) >= 2 and abs(gap_pct) >= 0.65
+                    single_strong = not is_shfe and abs(gap_pct) >= 0.85
+                    if confirmed_multi or single_strong:
                         gap_bps = round(gap_pct * 100.0, 1)
                         sig_type = (
                             "global_metal_anchor_divergence_long"
                             if gap_pct > 0
                             else "global_metal_anchor_divergence_short"
                         )
+                        prefix = "Синхронно " if confirmed_multi else ""
                         _emit(
                             CrossVenueSignal(
                                 signal_type=sig_type,
@@ -663,7 +678,7 @@ def compute_cross_venue_snapshot(
                                 anchor_price=q.price,
                                 basis_bps=gap_bps,
                                 reason_ru=(
-                                    f"Синхронно {q.venue}/{lt}: мир {_fmt_pct(q.change_pct)} "
+                                    f"{prefix}{q.venue}/{lt}: мир {_fmt_pct(q.change_pct)} "
                                     f"vs {local_sym} {_fmt_pct(local_chg)} (Δ {_fmt_pct(gap_pct)})"
                                 ),
                             )
@@ -832,9 +847,17 @@ def format_global_venue_context_for_copilot(
             bits.append(f"fund={_fmt_bps(q.funding_rate_bps)}")
         if q.local_tickers:
             local_hit = lookup_local_price(q.local_tickers[0], moex_prices)
-            if local_hit is not None and _is_comparable_usd_scale(local_hit[1], q.price) and q.venue != "SHFE":
+            if (
+                local_hit is not None
+                and not _is_expiring_moex_future(local_hit[0])
+                and _is_comparable_usd_scale(local_hit[1], q.price)
+                and q.venue != "SHFE"
+            ):
                 bps = ((local_hit[1] - q.price) / q.price) * 10_000.0
                 bits.append(f"MOEX {local_hit[0]} Δ={_fmt_bps(bps)}")
+            elif local_hit is not None and local_hit[2] is not None and q.change_pct is not None:
+                gap_pct = q.change_pct - local_hit[2]
+                bits.append(f"MOEX {local_hit[0]} Δ%={_fmt_pct(gap_pct)}")
         parts.append("• " + " ".join(bits))
 
     text = "\n".join(parts)

@@ -226,6 +226,46 @@ def test_cross_venue_signals_shfe_scale_guard_and_formatters() -> None:
     shfe_comp = next(c for c in snap.comparisons if c.venue == "SHFE")
     assert shfe_comp.basis_bps is None
 
+    # Front-month lookup picks chronological nearest contract (NGZ6 over NGF7)
+    # and expiring futures never produce fake cross-month raw-price basis_bps.
+    ng_prices = {
+        "NGF7_SPBFUT": {"last": 3.24, "change_pct": 0.5},
+        "NGZ6_SPBFUT": {"last": 3.55, "change_pct": 0.4},
+        "PDH7_SPBFUT": {"last": 930.0, "change_pct": -1.2},
+    }
+    assert lookup_local_price("NG", ng_prices) == ("NGZ6", 3.55, 0.4)
+    ng_quotes = (
+        ExternalVenueQuote(
+            venue="NYMEX",
+            symbol="NYMEX:NG1!",
+            asset_group="energy",
+            local_tickers=("NG",),
+            label_ru="Газ Henry Hub (NYMEX)",
+            price=3.61,
+            change_pct=3.12,
+            captured_at="2026-12-22T07:50:00+00:00",
+        ),
+        ExternalVenueQuote(
+            venue="NYMEX",
+            symbol="NYMEX:PA1!",
+            asset_group="metals",
+            local_tickers=("PD",),
+            label_ru="Палладий (NYMEX)",
+            price=901.5,
+            change_pct=-1.38,
+            captured_at="2026-12-22T07:50:00+00:00",
+        ),
+    )
+    ng_snap = compute_cross_venue_snapshot(ng_quotes, ng_prices)
+    by_t = {c.local_ticker: c for c in ng_snap.comparisons}
+    assert "NGZ6" in by_t
+    assert "NGF7" not in by_t
+    assert by_t["NGZ6"].basis_bps is None
+    assert by_t["PDH7"].basis_bps is None
+    ng_sigs = {s.ticker: s for s in ng_snap.signals}
+    assert "NGZ6" in ng_sigs
+    assert "PDH7" not in ng_sigs  # -1.38% vs -1.2% is only 0.18% diff, no fake +309 bps basis!
+
     html_out = format_global_venues_html(snap, quotes)
     assert "OKX" in html_out
     assert "SHFE" in html_out
