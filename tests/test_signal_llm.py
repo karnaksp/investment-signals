@@ -83,14 +83,12 @@ def test_domain_formatting() -> None:
     )
 
     html = format_llm_analysis_html(result)
-    assert "LONG" in html
-    assert "BUY_PULLBACK" in html
-    assert "Чистая прибыль выросла на 15%" in html
-    assert "Ниже 270.0" in html
+    assert "• <b>Новость:</b> Чистая прибыль выросла на 15%" in html
+    assert "• <b>Отмена:</b> Ниже 270.0" in html
 
     plain = format_llm_analysis_plain(result)
-    assert "LONG - BUY_PULLBACK" in plain
-    assert "Чистая прибыль выросла на 15%" in plain
+    assert "Новость: Чистая прибыль выросла на 15%" in plain
+    assert "Отмена: Ниже 270.0" in plain
 
 
 def test_use_case_skips_when_disabled() -> None:
@@ -348,10 +346,9 @@ def test_signal_enrichment_integration_with_llm() -> None:
 
     assert "llm_analysis" in enriched.payload
     tg_html = enriched.payload["telegram_html"]
-    assert "Анализ катализатора:" in tg_html
-    assert "LONG" in tg_html
-    assert "BUY_MOMENTUM" in tg_html
+    assert "ЛОНГ · по импульсу" in tg_html
     assert "Рекордные дивиденды 33 руб." in tg_html
+    assert "Анализ катализатора:" not in tg_html
 
 
 def test_asset_position_analysis_formatting() -> None:
@@ -453,11 +450,9 @@ def test_domain_formatting_with_market_context() -> None:
         confidence_score=0.82,
     )
     html = format_llm_analysis_html(result)
-    assert "<b>LONG</b>" in html
-    assert "BUY_MOMENTUM" in html
-    assert "• <b>Конъюнктура:</b>" in html
-    assert "Фьючерс EUR/RUB" in html
-    assert "• <b>Катализатор:</b> Локальный спекулятивный импульс" in html
+    assert "• <b>Фон:</b>" in html
+    assert "EUR/RUB" in html
+    assert "• <b>Новость:</b> Локальный спекулятивный импульс" in html
     assert "• <b>Риск:</b> Ложный пробой" in html
     assert "• <b>Отмена:</b> Пробой ниже 91.10" in html
 
@@ -557,7 +552,7 @@ def test_volume_spike_without_news_still_analyzed_with_market_context() -> None:
     assert ctx.spread_bps == 1.8
 
     html = enriched["llm_analysis_html"]
-    assert "Конъюнктура:" in html
+    assert "• <b>Фон:</b>" in html
     assert "97.34 млн ₽" in html
     assert "Спекулятивный приток" in html
 

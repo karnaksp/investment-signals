@@ -138,9 +138,9 @@ def test_format_llm_analysis_plain_catalyst_branch() -> None:
     without_flag = LlmAnalysisResult(has_catalyst=False, catalyst_summary="Дивиденды Лукойла", **base)
     empty_cat = LlmAnalysisResult(has_catalyst=True, catalyst_summary="", **base)
 
-    assert "Катализатор: Отчёт Сбера" in format_llm_analysis_plain(with_flag)
-    assert "Катализатор: Дивиденды Лукойла" in format_llm_analysis_plain(without_flag)
-    assert "Катализатор:" not in format_llm_analysis_plain(empty_cat)
+    assert "Новость: Отчёт Сбера" in format_llm_analysis_plain(with_flag)
+    assert "Новость: Дивиденды Лукойла" in format_llm_analysis_plain(without_flag)
+    assert "Новость:" not in format_llm_analysis_plain(empty_cat)
 
 
 def test_zero_ruff_66_rule_guard_in_src() -> None:

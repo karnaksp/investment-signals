@@ -179,8 +179,7 @@ def test_telegram_alert_has_compact_owner_facing_format() -> None:
         'tbank.ru/terminal</a> · <a href="https://example.test/instrument">'
         "карточка инструмента</a>\n"
         "Объём за 180 с: 157,3 тыс лотов, оборот ≈ 52,92 млн ₽ "
-        "(x13,64 к базе).\n"
-        "Сильное отклонение и/или редкий паттерн — приоритет просмотра."
+        "(x13,64 к базе)."
     )
     for removed in (
         "Тип:",
@@ -192,8 +191,77 @@ def test_telegram_alert_has_compact_owner_facing_format() -> None:
         "|z|=",
         "шт.",
         "Всплеск объёма — ROSN",
+        "Сильное отклонение",
+        "• Мир:",
     ):
         assert removed not in message
+
+
+def test_variant2_structured_intraday_card_without_world_line() -> None:
+    from tinvest_signal_engine.domain.signal_llm import (
+        LlmAnalysisResult,
+        NewsArticle,
+        format_llm_analysis_html,
+    )
+
+    result = LlmAnalysisResult(
+        has_catalyst=True,
+        catalyst_summary="Золото опустилось ниже $3600 впервые с начала декабря",
+        reaction_type="NEWS_CATALYST",
+        trade_bias="LONG",
+        suggested_action="WATCH_CONFIRMATION",
+        risk_factor="Повышенная внутридневная волатильность; контролируйте стоп и проскальзывание.",
+        invalidation_level="По уровню отмены в карточке сигнала.",
+        market_context_summary=(
+            "Тренд вверх · Основная сессия · Рубль укрепляется — "
+            "Направленный день вверх: приоритет сигналам по тренду."
+        ),
+        orderflow_interpretation="импульс +0.24%, дельта +1424",
+    )
+    news_items = (
+        NewsArticle(
+            title="Золото опустилось ниже $3600 впервые с начала декабря",
+            source="TASS",
+            url="https://tass.ru/ekonomika/28442889",
+        ),
+    )
+    llm_html = format_llm_analysis_html(result, news_items=news_items)
+    sig = _signal(
+        ticker="GDH7",
+        class_code="SPBFUT",
+        signal_type="volume_spike",
+        payload={
+            "window_notional": 1_060_000_000.0,
+            "global_venue_context_ru": "Мир: COMEX GC1! 3 608.6 (-0.75%) · SHFE -0.71% · XAUT 3 603.8",
+            "llm_analysis": result.to_dict(),
+            "llm_analysis_html": llm_html,
+        },
+    )
+    card = build_telegram_html(
+        sig,
+        {"quality_tier": "high", "quality_hint_ru": "Сильное отклонение и/или редкий паттерн — приоритет просмотра."},
+        ticker_terminal_url="https://example.test/gdh7",
+        instrument_page_url="https://example.test/gdh7-inst",
+    )
+    lines = card.splitlines()
+    assert lines[0] == '<a href="https://example.test/gdh7"><b>GDH7</b></a> · <b>ЛОНГ · ждём подтверждения</b>'
+    assert lines[1].startswith("Терминал:")
+    assert "• <b>Поток:</b> импульс +0.24%, дельта +1424" in card
+    assert "• <b>Фон:</b> тренд вверх · основная сессия · рубль укрепляется" in card
+    assert "• <b>Новость:</b> Золото опустилось ниже $3600" in card
+    assert "https://tass.ru/ekonomika/28442889" in card
+    for banned in (
+        "• Мир:",
+        "COMEX",
+        "Анализ катализатора",
+        "WATCH_CONFIRMATION",
+        "LONG",
+        "Сильное отклонение",
+        "Направленный день вверх",
+        "По уровню отмены в карточке сигнала",
+        "Повышенная внутридневная волатильность",
+    ):
+        assert banned not in card
 
 
 def test_aggressive_trade_burst_compact_format_hides_noise_stats() -> None:

@@ -97,29 +97,100 @@ class LlmAnalysisResult:
         }
 
 
+_BIAS_RU_MAP: dict[str, str] = {
+    "LONG": "ЛОНГ",
+    "SHORT": "ШОРТ",
+    "NEUTRAL": "НЕЙТРАЛЬНО",
+    "RANGE": "БОКОВИК",
+}
+
+_ACTION_RU_MAP: dict[str, str] = {
+    "WATCH_CONFIRMATION": "ждём подтверждения",
+    "WAIT_CONFIRMATION": "ждём подтверждения",
+    "WAIT": "ждём подтверждения",
+    "BUY_MOMENTUM": "по импульсу",
+    "SELL_MOMENTUM": "по импульсу",
+    "LONG_MOMENTUM": "по импульсу",
+    "SHORT_MOMENTUM": "по импульсу",
+    "ENTER_LONG": "по импульсу",
+    "ENTER_SHORT": "по импульсу",
+    "FOLLOW_TREND": "по импульсу",
+    "FADE": "контртренд",
+    "FADE_MOVE": "контртренд",
+    "MEAN_REVERT": "контртренд",
+    "COUNTER_TREND": "контртренд",
+    "SKIP": "пропустить",
+    "AVOID": "пропустить",
+    "IGNORE": "пропустить",
+    "NOISE_RISK": "пропустить",
+    "TAKE_PROFIT": "фиксация",
+    "REDUCE": "фиксация",
+}
+
+_FILLER_SUBSTRINGS = (
+    "повышенная внутридневная волатильность; контролируйте стоп и проскальзывание",
+    "по уровню отмены в карточке сигнала",
+    "подтверждённых корпоративных новостей в ленте нет",
+    "локальный дисбаланс рыночных заявок в стакане",
+    "контур moex без критических флагов",
+)
+
+_PRESERVE_UPPER_PREFIXES = ("MOEX", "GLDRUB", "USDRUB", "CNYRUB", "IMOEX", "ЦБ", "РФ", "ФРС", "ОФЗ", "COMEX", "ICE")
+
+
+def format_llm_verdict_ru(trade_bias: str, suggested_action: str = "") -> str:
+    """Translate LLM bias and action codes into concise Russian card header verdict."""
+    bias_key = (trade_bias or "").strip().upper()
+    bias_ru = _BIAS_RU_MAP.get(bias_key, (trade_bias or "").strip())
+    act_raw = (suggested_action or "").strip()
+    act_ru = _ACTION_RU_MAP.get(act_raw.upper(), act_raw)
+    if bias_ru and act_ru:
+        return f"{bias_ru} · {act_ru}"
+    return bias_ru or act_ru
+
+
+def _is_generic_filler(text: str) -> bool:
+    norm = (text or "").strip().lower()
+    if not norm:
+        return True
+    return any(p in norm for p in _FILLER_SUBSTRINGS)
+
+
+def _compact_market_context_ru(raw: str) -> str:
+    """Shorten verbose market regime descriptions to compact factual tags."""
+    text = (raw or "").strip()
+    if not text or _is_generic_filler(text):
+        return ""
+    for sep in (" — ", " - "):
+        if sep in text:
+            text = text.split(sep, maxsplit=1)[0].strip()
+    if not text or _is_generic_filler(text):
+        return ""
+    parts: list[str] = []
+    for seg in text.split("·"):
+        s = seg.strip()
+        if not s:
+            continue
+        if len(s) > 1 and not s.startswith(_PRESERVE_UPPER_PREFIXES) and s[0].isupper() and s[1].islower():
+            s = s[0].lower() + s[1:]
+        parts.append(s)
+    return " · ".join(parts)
+
+
 def format_llm_analysis_html(
     result: LlmAnalysisResult,
     *,
     news_items: Sequence[NewsArticle] = (),
 ) -> str:
-    """Format structured analysis into clean Telegram-compatible HTML without emojis or LLM tags."""
-    bias_text = {
-        "LONG": "<b>LONG</b>",
-        "SHORT": "<b>SHORT</b>",
-        "NEUTRAL": "<b>NEUTRAL</b>",
-        "RANGE": "<b>RANGE</b>",
-    }.get(result.trade_bias.upper(), f"<b>{html.escape(result.trade_bias)}</b>")
+    """Format structured Variant 2 analysis bullets in Russian without filler lines."""
+    lines: list[str] = []
 
-    lines = [
-        f"<b>Анализ катализатора:</b> {bias_text} · <i>{html.escape(result.suggested_action)}</i>"
-    ]
+    if result.orderflow_interpretation and result.orderflow_interpretation.strip():
+        lines.append(f"• <b>Поток:</b> {html.escape(result.orderflow_interpretation.strip())}")
 
-    context_text = result.market_context_summary.strip() if result.market_context_summary else ""
-    if context_text:
-        lines.append(f"• <b>Конъюнктура:</b> {html.escape(context_text)}")
-
-    if result.orderflow_interpretation:
-        lines.append(f"• <b>Поток ордеров:</b> {html.escape(result.orderflow_interpretation.strip())}")
+    compact_ctx = _compact_market_context_ru(result.market_context_summary)
+    if compact_ctx:
+        lines.append(f"• <b>Фон:</b> {html.escape(compact_ctx)}")
 
     src_suffix = ""
     if result.has_catalyst and news_items:
@@ -138,35 +209,39 @@ def format_llm_analysis_html(
             src_suffix = f" <i>({', '.join(unique_links)})</i>"
 
     driver_text = result.catalyst_summary.strip() if result.catalyst_summary else ""
-    if driver_text:
-        lines.append(f"• <b>Катализатор:</b> {html.escape(driver_text)}{src_suffix}")
-    elif result.has_catalyst:
-        lines.append(f"• <b>Катализатор:</b> Корпоративный новостной фон{src_suffix}")
-    else:
-        lines.append("• <b>Катализатор:</b> Локальный дисбаланс рыночных заявок в стакане")
+    if driver_text and not _is_generic_filler(driver_text):
+        lines.append(f"• <b>Новость:</b> {html.escape(driver_text)}{src_suffix}")
+    elif result.has_catalyst and src_suffix:
+        lines.append(f"• <b>Новость:</b> Корпоративный новостной фон{src_suffix}")
 
-    if result.risk_factor:
-        lines.append(f"• <b>Риск:</b> {html.escape(result.risk_factor)}")
+    risk_text = result.risk_factor.strip() if result.risk_factor else ""
+    if risk_text and not _is_generic_filler(risk_text):
+        lines.append(f"• <b>Риск:</b> {html.escape(risk_text)}")
 
-    if result.invalidation_level:
-        lines.append(f"• <b>Отмена:</b> {html.escape(result.invalidation_level)}")
+    inv_text = result.invalidation_level.strip() if result.invalidation_level else ""
+    if inv_text and not _is_generic_filler(inv_text):
+        lines.append(f"• <b>Отмена:</b> {html.escape(inv_text)}")
 
     return "\n".join(lines)
 
 
 def format_llm_analysis_plain(result: LlmAnalysisResult) -> str:
-    """Format structured analysis into plain text for fallback."""
-    lines = [f"[Анализ катализатора: {result.trade_bias} - {result.suggested_action}]"]
-    if result.market_context_summary:
-        lines.append(f"Конъюнктура: {result.market_context_summary}")
-    if result.orderflow_interpretation:
-        lines.append(f"Поток ордеров: {result.orderflow_interpretation}")
-    if result.catalyst_summary:
-        lines.append(f"Катализатор: {result.catalyst_summary}")
-    if result.risk_factor:
-        lines.append(f"Риск: {result.risk_factor}")
-    if result.invalidation_level:
-        lines.append(f"Отмена: {result.invalidation_level}")
+    """Format structured Variant 2 analysis into plain text without filler lines."""
+    lines: list[str] = []
+    if result.orderflow_interpretation and result.orderflow_interpretation.strip():
+        lines.append(f"Поток: {result.orderflow_interpretation.strip()}")
+    compact_ctx = _compact_market_context_ru(result.market_context_summary)
+    if compact_ctx:
+        lines.append(f"Фон: {compact_ctx}")
+    driver_text = result.catalyst_summary.strip() if result.catalyst_summary else ""
+    if driver_text and not _is_generic_filler(driver_text):
+        lines.append(f"Новость: {driver_text}")
+    risk_text = result.risk_factor.strip() if result.risk_factor else ""
+    if risk_text and not _is_generic_filler(risk_text):
+        lines.append(f"Риск: {risk_text}")
+    inv_text = result.invalidation_level.strip() if result.invalidation_level else ""
+    if inv_text and not _is_generic_filler(inv_text):
+        lines.append(f"Отмена: {inv_text}")
     return "\n".join(lines)
 
 

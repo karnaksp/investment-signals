@@ -670,13 +670,13 @@ def test_signal_card_global_context_and_all_24_russian_labels() -> None:
         ticker_terminal_url="https://example.com/term",
         instrument_page_url="https://example.com/inst",
     )
-    assert "• Мир: OKX BTC" in html_card
+    assert "• Мир:" not in html_card
     plain_card = format_plain_alert_ru(
         sig,
         ticker_terminal_url="https://example.com/term",
         instrument_page_url="https://example.com/inst",
     )
-    assert "• Мир: OKX BTC" in plain_card
+    assert "• Мир:" not in plain_card
 
     div_html = format_global_venues_html(snap, quotes)
     assert "Синтетика GLH7" in div_html

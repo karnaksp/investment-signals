@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from .domain.pattern_adaptation import is_directional_pattern_type
+from .domain.signal_llm import format_llm_verdict_ru
 from .signal_interpretation import build_signal_interpretation
 from .terminal_links import t_invest_web_terminal_url
 
@@ -346,13 +347,25 @@ def build_telegram_html(
             "Исследовательская рекомендация: вероятность не гарантирует результат."
         )
     # Вложенность <b><a>…</a></b> у Bot API часто даёт 400; допустимо <a><b>…</b></a>.
+    p_meta = signal.payload or {}
+    llm_meta = p_meta.get("llm_analysis")
+    verdict_ru = ""
+    if isinstance(llm_meta, dict) and llm_meta.get("trade_bias"):
+        verdict_ru = format_llm_verdict_ru(
+            str(llm_meta.get("trade_bias") or ""),
+            str(llm_meta.get("suggested_action") or ""),
+        )
+    header_line = (
+        f'<a href="{term_href}"><b>{t_esc}</b></a> · <b>{html.escape(verdict_ru)}</b>'
+        if verdict_ru
+        else f'<a href="{term_href}"><b>{t_esc}</b></a>'
+    )
     lines = [
-        f'<a href="{term_href}"><b>{t_esc}</b></a>',
+        header_line,
         f'Терминал: <a href="{wterm}">tbank.ru/terminal</a> · '
         f'<a href="{inv_href}">карточка инструмента</a>',
     ]
     lines.append(detail or type_ru)
-    p_meta = signal.payload or {}
     trader_badge = str(p_meta.get("trader_context_badge_ru") or "").strip()
     if trader_badge:
         lines.append(f"<b>{html.escape(trader_badge)}</b>")
@@ -362,9 +375,6 @@ def build_telegram_html(
     crowd_badge = str(p_meta.get("crowd_divergence_badge_ru") or "").strip()
     if crowd_badge:
         lines.append(f"<b>{html.escape(crowd_badge)}</b>")
-    global_ctx = str(p_meta.get("global_venue_context_ru") or "").strip()
-    if global_ctx:
-        lines.append(f"• {html.escape(global_ctx)}")
     sizing_html = str(p_meta.get("trade_sizing_html") or "").strip()
     if sizing_html:
         lines.append(sizing_html)
@@ -375,7 +385,7 @@ def build_telegram_html(
     cluster_note = str(p_meta.get("cluster_annotation_ru") or "").strip()
     if cluster_note:
         lines.append(html.escape(cluster_note))
-    if hint:
+    if hint and quality_tier == "low":
         lines.append(hint)
     llm_html = str((signal.payload or {}).get("llm_analysis_html") or "").strip()
     if llm_html:
@@ -395,12 +405,20 @@ def format_plain_alert_ru(
     interpretation = build_signal_interpretation(signal)
     detail = str(interpretation.get("headline_ru") or "").strip()
     hint = str(payload.get("quality_hint_ru") or "").strip()
+    p_meta = signal.payload or {}
+    llm_meta = p_meta.get("llm_analysis")
+    verdict_ru = ""
+    if isinstance(llm_meta, dict) and llm_meta.get("trade_bias"):
+        verdict_ru = format_llm_verdict_ru(
+            str(llm_meta.get("trade_bias") or ""),
+            str(llm_meta.get("suggested_action") or ""),
+        )
+    header_plain = f"{signal.ticker} · {verdict_ru}" if verdict_ru else signal.ticker
     lines = [
-        signal.ticker,
+        header_plain,
         f"Терминал: {ticker_terminal_url} · карточка инструмента: {instrument_page_url}",
         detail or signal_type_ru(signal.signal_type),
     ]
-    p_meta = signal.payload or {}
     trader_badge = str(p_meta.get("trader_context_badge_ru") or "").strip()
     if trader_badge:
         lines.append(trader_badge)
@@ -410,9 +428,6 @@ def format_plain_alert_ru(
     crowd_badge = str(p_meta.get("crowd_divergence_badge_ru") or "").strip()
     if crowd_badge:
         lines.append(crowd_badge)
-    global_ctx = str(p_meta.get("global_venue_context_ru") or "").strip()
-    if global_ctx:
-        lines.append(f"• {global_ctx}")
     conf_note = str(p_meta.get("pattern_confidence_ru") or "").strip()
     quality_tier = str(payload.get("quality_tier") or "").strip().lower()
     if conf_note and quality_tier != "low" and is_directional_pattern_type(signal.signal_type):
@@ -420,7 +435,7 @@ def format_plain_alert_ru(
     cluster_note = str(p_meta.get("cluster_annotation_ru") or "").strip()
     if cluster_note:
         lines.append(cluster_note)
-    if hint:
+    if hint and quality_tier == "low":
         lines.append(hint)
     llm_plain = str(payload.get("llm_analysis_plain") or "").strip()
     if llm_plain:

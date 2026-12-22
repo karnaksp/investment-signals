@@ -1362,20 +1362,16 @@ def build_deterministic_signal_analysis(
         obi = context.orderbook_imbalance
         flow_parts.append(f"OBI {'0.00' if abs(obi) < 0.005 else f'{obi:+.2f}'}")
 
-    catalyst = (
-        context.news_items[0].title
-        if context.news_items
-        else "Подтверждённых корпоративных новостей в ленте нет (движение по потоку заявок)"
-    )
+    catalyst = context.news_items[0].title if context.news_items else ""
     return LlmAnalysisResult(
         has_catalyst=bool(context.news_items),
         catalyst_summary=catalyst,
         reaction_type="TECHNICAL_FLOW" if not context.news_items else "NEWS_CATALYST",
         trade_bias=bias,
         suggested_action=action,
-        risk_factor="Повышенная внутридневная волатильность; контролируйте стоп и проскальзывание.",
-        invalidation_level="По уровню отмены в карточке сигнала.",
-        market_context_summary=context.market_regime or "Контур MOEX без критических флагов",
+        risk_factor="",
+        invalidation_level="",
+        market_context_summary=context.market_regime or "",
         confidence_score=0.55,
         model_used=f"deterministic:{reason}",
         tokens_used=0,

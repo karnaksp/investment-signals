@@ -396,6 +396,7 @@ def test_enrich_signal_for_delivery_integration(llm_service):
     )
     enriched_jump = enrich_signal_for_delivery(jump_sig, llm_service=llm_service)
     assert "llm_analysis" in enriched_jump.payload
-    assert "Анализ катализатора" in enriched_jump.payload["telegram_html"]
+    assert "ЛОНГ" in enriched_jump.payload["telegram_html"] or "ШОРТ" in enriched_jump.payload["telegram_html"] or "НЕЙТРАЛЬНО" in enriched_jump.payload["telegram_html"]
+    assert "Анализ катализатора" not in enriched_jump.payload["telegram_html"]
 
 
