@@ -50,12 +50,16 @@ def _last_moex_trading_day(day: date) -> date:
 
 
 def _intraday_ticker_variants(clean: str) -> tuple[str, ...]:
-    """Return index-safe ticker variants including mixed-case Si/Eu contracts."""
+    """Return index-safe ticker variants including mixed-case Si/Eu and perpA contracts."""
     out: list[str] = [clean]
     if len(clean) >= 2 and clean[:2] in ("SI", "EU"):
         mixed = f"{clean[0]}{clean[1].lower()}{clean[2:]}"
         if mixed not in out:
             out.append(mixed)
+    if len(clean) > 5 and clean.endswith("PERPA"):
+        perpa = f"{clean[:-5]}perpA"
+        if perpa not in out:
+            out.append(perpa)
     return tuple(out)
 
 
@@ -428,7 +432,7 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         variants = _intraday_ticker_variants(clean)
         exact_ids: list[str] = []
         for v in variants:
-            for eid in (f"{v}_TQBR", f"{v}_SPBFUT", v):
+            for eid in (f"{v}_TQBR", f"{v}_SPBFUT", f"{v}_SPBDMFUT", v):
                 if eid not in exact_ids:
                     exact_ids.append(eid)
         in_list = ", ".join(f"'{eid}'" for eid in exact_ids)
@@ -530,7 +534,7 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
             variants = _intraday_ticker_variants(clean)
             cands: list[str] = []
             for v in variants:
-                for eid in (f"{v}_TQBR", f"{v}_SPBFUT", v):
+                for eid in (f"{v}_TQBR", f"{v}_SPBFUT", f"{v}_SPBDMFUT", v):
                     if eid not in cands:
                         cands.append(eid)
                     if eid not in seen_ids:

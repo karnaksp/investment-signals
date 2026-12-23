@@ -60,7 +60,7 @@ INSTRUMENT_MAP: dict[str, str] = {
 
 
 def _instrument_id_sql_candidates(instrument_id: str) -> tuple[str, ...]:
-    """Return index-safe ClickHouse instrument_id candidates including mixed-case Si/Eu."""
+    """Return index-safe ClickHouse instrument_id candidates including mixed-case Si/Eu and perpA."""
     clean = re.sub(r"[^A-Za-z0-9._-]", "", str(instrument_id or "").strip())
     if not clean:
         return ()
@@ -71,6 +71,13 @@ def _instrument_id_sql_candidates(instrument_id: str) -> tuple[str, ...]:
             mixed = f"{sym[0].upper()}{sym[1].lower()}{sym[2:].upper()}_SPBFUT"
             if mixed not in out:
                 out.append(mixed)
+    if "_" in clean:
+        sym, board = clean.split("_", 1)
+        if len(sym) > 5 and sym.upper().endswith("PERPA"):
+            board_up = board.upper()
+            for cand in (f"{sym[:-5].upper()}perpA_{board_up}", f"{sym.upper()}_{board_up}"):
+                if cand not in out:
+                    out.append(cand)
     return tuple(out)
 
 

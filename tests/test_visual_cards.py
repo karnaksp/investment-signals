@@ -1860,6 +1860,14 @@ def test_stage271_272_mdp_candidates_and_find_moex_entry_aliases() -> None:
 
     assert _instrument_id_sql_candidates("SIH7_SPBFUT") == ("SIH7_SPBFUT", "SiH7_SPBFUT")
     assert _instrument_id_sql_candidates("EUH7_SPBFUT") == ("EUH7_SPBFUT", "EuH7_SPBFUT")
+    assert _instrument_id_sql_candidates("BTCUSDPERPA_SPBDMFUT") == (
+        "BTCUSDPERPA_SPBDMFUT",
+        "BTCUSDperpA_SPBDMFUT",
+    )
+    assert _instrument_id_sql_candidates("BTCUSDperpA_SPBDMFUT") == (
+        "BTCUSDperpA_SPBDMFUT",
+        "BTCUSDPERPA_SPBDMFUT",
+    )
     assert _instrument_id_sql_candidates("SBER_TQBR") == ("SBER_TQBR",)
 
     sample = {
@@ -1877,9 +1885,50 @@ def test_stage271_272_mdp_candidates_and_find_moex_entry_aliases() -> None:
 
 
 def test_stage275_intraday_ticker_variants() -> None:
-    from tinvest_signal_engine.services.market_pulse import _intraday_ticker_variants
+    from tinvest_signal_engine.services.market_pulse import (
+        ClickHouseMoexStatsAdapter,
+        _intraday_ticker_variants,
+    )
 
     assert _intraday_ticker_variants("SIH7") == ("SIH7", "SiH7")
     assert _intraday_ticker_variants("EUH7") == ("EUH7", "EuH7")
     assert _intraday_ticker_variants("SI") == ("SI", "Si")
     assert _intraday_ticker_variants("SBER") == ("SBER",)
+    assert _intraday_ticker_variants("BTCUSDPERPA") == ("BTCUSDPERPA", "BTCUSDperpA")
+    assert _intraday_ticker_variants("NVDAPERPA") == ("NVDAPERPA", "NVDAperpA")
+
+    captured_sql: list[str] = []
+    adapter = ClickHouseMoexStatsAdapter(base_url="http://ch.test:8123")
+    try:
+        def _fake_query(sql: str) -> list[dict[str, object]]:
+            captured_sql.append(sql)
+            return [
+                {
+                    "instrument_id": "BTCUSDperpA_SPBDMFUT",
+                    "bucket_utc": "2026-12-23 12:05:00",
+                    "close_px": 47232.4,
+                    "high_px": 47250.0,
+                    "low_px": 47210.0,
+                    "avg_px": 47230.0,
+                    "spread_bps": 4.2,
+                },
+                {
+                    "instrument_id": "BTCUSDperpA_SPBDMFUT",
+                    "bucket_utc": "2026-12-23 12:00:00",
+                    "close_px": 47180.0,
+                    "high_px": 47200.0,
+                    "low_px": 47150.0,
+                    "avg_px": 47175.0,
+                    "spread_bps": 4.5,
+                },
+            ]
+
+        adapter._query_json = _fake_query  # type: ignore[method-assign]
+        inst_id, rows = adapter.fetch_intraday_series("BTCUSDPERPA", hours=6, bucket_minutes=5, limit=72)
+    finally:
+        adapter.close()
+
+    assert "'BTCUSDperpA_SPBDMFUT'" in captured_sql[0]
+    assert inst_id == "BTCUSDperpA_SPBDMFUT"
+    assert len(rows) == 2
+    assert rows[-1]["close_px"] == 47232.4

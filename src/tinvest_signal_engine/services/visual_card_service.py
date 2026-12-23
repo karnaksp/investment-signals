@@ -152,7 +152,7 @@ def build_ticker_chart_card(
     *,
     timeframe: str = "4h",
 ) -> tuple[bytes, str, dict[str, object] | None] | None:
-    clean = (ticker or "").upper().split("_")[0].strip()
+    clean = (ticker or "").upper().replace("/", "").split("_")[0].strip()
     if not clean:
         return None
     tf = normalize_chart_timeframe(timeframe)
@@ -184,8 +184,16 @@ def build_ticker_chart_card(
         finally:
             adapter.close()
 
-    # Resolve Redis metadata
-    matched_key = inst_id if inst_id in prices else (resolved_inst if resolved_inst in prices else "")
+    # Resolve Redis metadata (case-insensitive for mixed-case ClickHouse IDs like BTCUSDperpA_SPBDMFUT)
+    matched_key = (
+        inst_id
+        if inst_id in prices
+        else (
+            inst_id.upper()
+            if inst_id.upper() in prices
+            else (resolved_inst if resolved_inst in prices else "")
+        )
+    )
     p_rec = prices.get(matched_key, {})
     l_rec = levels.get(matched_key, {})
 
