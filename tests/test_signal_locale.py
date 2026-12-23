@@ -177,7 +177,7 @@ def test_telegram_alert_has_compact_owner_facing_format() -> None:
         '<a href="https://example.test/chart"><b>ROSN</b></a>\n'
         'Терминал: <a href="https://www.tbank.ru/terminal/">'
         'tbank.ru/terminal</a> · <a href="https://example.test/instrument">'
-        "карточка инструмента</a>\n"
+        "карточка инструмента</a>\n\n"
         "Объём за 180 с: 157,3 тыс лотов, оборот ≈ 52,92 млн ₽ "
         "(x13,64 к базе)."
     )
@@ -327,11 +327,13 @@ def test_aggressive_trade_burst_compact_format_hides_noise_stats() -> None:
         ticker_terminal_url="https://example.test/chart",
         instrument_page_url="https://example.test/instrument",
     )
-    lines = html_out.splitlines()
-    assert lines[0] == '<a href="https://example.test/chart"><b>CRH7</b></a>'
-    assert lines[1].startswith("Терминал:")
-    assert lines[2].startswith("Пачка агрессивных")
-    assert lines[3] == "Слабый сигнал: возможен рыночный шум, не действовать только по нему."
+    blocks = html_out.split("\n\n")
+    assert len(blocks) == 3
+    header_lines = blocks[0].splitlines()
+    assert header_lines[0] == '<a href="https://example.test/chart"><b>CRH7</b></a>'
+    assert header_lines[1].startswith("Терминал:")
+    assert blocks[1].startswith("Пачка агрессивных")
+    assert blocks[2] == "Слабый сигнал: возможен рыночный шум, не действовать только по нему."
     for banned in ("Тип:", "История 14д", "Статистика:", "Старший горизонт:"):
         assert banned not in html_out
 

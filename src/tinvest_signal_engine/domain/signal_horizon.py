@@ -9,6 +9,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.number_format import signed_float
+from tinvest_signal_engine.domain.text_utils import format_display_ticker
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -281,7 +282,7 @@ def format_swing_signal_html(
     llm_context_ru: str = "",
 ) -> str:
     """Render a SWING Telegram HTML card matching the exact Intraday (Моментумы) layout."""
-    t_esc = html.escape(cand.ticker)
+    t_esc = html.escape(format_display_ticker(cand.ticker))
     label_ru = html.escape(SWING_SIGNAL_LABELS_RU.get(cand.signal_type, cand.signal_type))
     term_href = html.escape(ticker_terminal_url or web_terminal_url, quote=True)
     wterm_href = html.escape(web_terminal_url, quote=True)
@@ -293,15 +294,15 @@ def format_swing_signal_html(
     tp2_pct = ((cand.tp2_price - base) / base) * 100.0 * sign
     stop_pct = ((cand.stop_price - base) / base) * 100.0 * sign
 
-    lines = [
-        f'<a href="{term_href}"><b>{t_esc}</b></a>',
-        f'Терминал: <a href="{wterm_href}">tbank.ru/terminal</a> · <a href="{inv_href}">карточка инструмента</a>',
-        f"{label_ru} · Свинг ({html.escape(cand.holding_window_ru)})",
-    ]
+    header_block = (
+        f'<a href="{term_href}"><b>{t_esc}</b></a>\n'
+        f'Терминал: <a href="{wterm_href}">tbank.ru/terminal</a> · <a href="{inv_href}">карточка инструмента</a>'
+    )
+    thesis_lines = [f"{label_ru} · Свинг ({html.escape(cand.holding_window_ru)})"]
     if cand.confluence_reasons_ru:
         thesis = "; ".join(html.escape(r) for r in cand.confluence_reasons_ru[:4])
-        lines.append(f"{thesis}.")
-    lines.extend(
+        thesis_lines.append(f"{thesis}.")
+    levels_block = "\n".join(
         (
             f"Зона входа: <code>{cand.entry_low:g}–{cand.entry_high:g}</code> (ориентир <code>{cand.entry_mid:g}</code>)",
             (
@@ -314,12 +315,12 @@ def format_swing_signal_html(
             ),
         )
     )
+    blocks = [header_block, "\n".join(thesis_lines), levels_block]
     if cand.carry_note_ru:
-        lines.append(f"Перенос: {html.escape(cand.carry_note_ru)}")
+        blocks.append(f"Перенос: {html.escape(cand.carry_note_ru)}")
     if llm_context_ru.strip():
-        lines.append("")
-        lines.append(html.escape(llm_context_ru.strip()))
-    return "\n".join(lines)
+        blocks.append(html.escape(llm_context_ru.strip()))
+    return "\n\n".join(blocks)
 
 
 def is_active_swing_realized(
@@ -368,7 +369,7 @@ def format_swing_reversal_close_html(
     current_price: float,
 ) -> str:
     """Render concise Russian HTML reply closing an active SWING due to an opposite signal."""
-    t_esc = html.escape(active.ticker)
+    t_esc = html.escape(format_display_ticker(active.ticker))
     old_ru = "ЛОНГ" if active.direction == "long" else "ШОРТ"
     new_ru = "ЛОНГ" if new_candidate.direction == "long" else "ШОРТ"
     sign = 1.0 if active.direction == "long" else -1.0

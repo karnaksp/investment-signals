@@ -164,11 +164,13 @@ def test_swing_card_matches_intraday_format_and_no_ema_approved() -> None:
         ticker_terminal_url="https://www.tbank.ru/terminal/?workspace=new_tab&widget_name=CHART_TV&widget_settings=symbolId,SBER",
         instrument_page_url="https://www.tbank.ru/invest/stocks/SBER/",
     )
-    lines = card_html.splitlines()
-    assert lines[0] == '<a href="https://www.tbank.ru/terminal/?workspace=new_tab&amp;widget_name=CHART_TV&amp;widget_settings=symbolId,SBER"><b>SBER</b></a>'
+    blocks = card_html.split("\n\n")
+    assert len(blocks) >= 3
+    header_lines = blocks[0].splitlines()
+    assert header_lines[0] == '<a href="https://www.tbank.ru/terminal/?workspace=new_tab&amp;widget_name=CHART_TV&amp;widget_settings=symbolId,SBER"><b>SBER</b></a>'
     assert "Тип:" not in card_html
-    assert lines[1].startswith("Терминал:")
-    assert "· Свинг (" in lines[2]
+    assert header_lines[1].startswith("Терминал:")
+    assert "· Свинг (" in blocks[1]
     assert "карточка инструмента" in card_html
     assert "Зона входа:" in card_html
     assert "TP1 (безубыток):" in card_html

@@ -17,6 +17,7 @@ from tinvest_signal_engine.domain.indicators.wave2_patterns import (
     is_us_session_linked_ticker,
 )
 from tinvest_signal_engine.domain.number_format import signed_float
+from tinvest_signal_engine.domain.text_utils import format_display_ticker
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -191,7 +192,7 @@ def detect_neo_basis_zscore_reversion(
                 anchor_price=c.anchor_price,
                 basis_bps=round(dev, 1),
                 reason_ru=(
-                    f"{c.local_ticker} базис {_fmt_bps(c.basis_bps)} (норма {_fmt_bps(c.median_basis_bps)}, "
+                    f"{format_display_ticker(c.local_ticker)} базис {_fmt_bps(c.basis_bps)} (норма {_fmt_bps(c.median_basis_bps)}, "
                     f"Z={signed_float(c.basis_zscore, 1)}) — {direction_ru} на {_fmt_bps(dev)}"
                 ),
             )
@@ -236,6 +237,10 @@ def detect_local_crypto_venue_spread(
             continue
         is_long = trade_basis < 0
         sig_type = "local_crypto_venue_spread_long" if is_long else "local_crypto_venue_spread_short"
+        disp_neo = format_display_ticker(neo_sym)
+        disp_moex = format_display_ticker(moex_sym)
+        disp_trade = format_display_ticker(trade_sym)
+        disp_peer = format_display_ticker(peer_sym)
         out.append(
             CrossVenueSignal(
                 signal_type=sig_type,
@@ -246,8 +251,8 @@ def detect_local_crypto_venue_spread(
                 anchor_price=oq.price,
                 basis_bps=round(trade_basis, 1),
                 reason_ru=(
-                    f"Тройной спред {neo_sym}/{moex_sym} {_fmt_bps(spread_bps)}; "
-                    f"{trade_sym} от OKX {_fmt_bps(trade_basis)} (дальше чем {peer_sym})"
+                    f"Тройной спред {disp_neo} ↔ {disp_moex} {_fmt_bps(spread_bps)}; "
+                    f"{disp_trade} от OKX {_fmt_bps(trade_basis)} (дальше чем {disp_peer})"
                 ),
             )
         )
@@ -286,7 +291,7 @@ def detect_okx_funding_crowding_fade(
                     basis_bps=c.basis_bps,
                     reason_ru=(
                         f"Перегрев лонгов OKX {c.external_symbol}: фандинг {_fmt_bps(oq.funding_rate_bps)}, "
-                        f"покупки {buy_pct:.0f}%, премия {c.local_ticker} {_fmt_bps(c.basis_bps)}"
+                        f"покупки {buy_pct:.0f}%, премия {format_display_ticker(c.local_ticker)} {_fmt_bps(c.basis_bps)}"
                     ),
                 )
             )
@@ -302,7 +307,7 @@ def detect_okx_funding_crowding_fade(
                     basis_bps=c.basis_bps,
                     reason_ru=(
                         f"Перегрев шортов OKX {c.external_symbol}: фандинг {_fmt_bps(oq.funding_rate_bps)}, "
-                        f"покупки {buy_pct:.0f}%, дисконт {c.local_ticker} {_fmt_bps(c.basis_bps)}"
+                        f"покупки {buy_pct:.0f}%, дисконт {format_display_ticker(c.local_ticker)} {_fmt_bps(c.basis_bps)}"
                     ),
                 )
             )

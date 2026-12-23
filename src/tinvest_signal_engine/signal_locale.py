@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 from .domain.pattern_adaptation import is_directional_pattern_type
 from .domain.signal_llm import format_llm_verdict_ru
+from .domain.text_utils import format_display_ticker, format_display_tickers_in_text
 from .signal_interpretation import build_signal_interpretation
 from .terminal_links import t_invest_web_terminal_url
 
@@ -297,10 +298,11 @@ def build_telegram_html(
     instrument_page_url: str,
 ) -> str:
     """HTML для Telegram: тикер ведёт в веб-терминал, отдельно — карточка инструмента."""
-    t_esc = html.escape(signal.ticker)
+    t_esc = html.escape(format_display_ticker(signal.ticker))
     type_ru = html.escape(signal_type_ru(signal.signal_type))
     interpretation = build_signal_interpretation(signal)
-    detail = html.escape(str(interpretation.get("headline_ru") or "").strip())
+    detail_raw = str(interpretation.get("headline_ru") or "").strip()
+    detail = html.escape(format_display_tickers_in_text(detail_raw))
     hint = html.escape(str(quality.get("quality_hint_ru") or "").strip())
     term_href = html.escape(ticker_terminal_url, quote=True)
     inv_href = html.escape(instrument_page_url, quote=True)
@@ -360,38 +362,40 @@ def build_telegram_html(
         if verdict_ru
         else f'<a href="{term_href}"><b>{t_esc}</b></a>'
     )
-    lines = [
-        header_line,
+    header_block = (
+        f"{header_line}\n"
         f'Терминал: <a href="{wterm}">tbank.ru/terminal</a> · '
-        f'<a href="{inv_href}">карточка инструмента</a>',
-    ]
-    lines.append(detail or type_ru)
-    trader_badge = str(p_meta.get("trader_context_badge_ru") or "").strip()
-    if trader_badge:
-        lines.append(f"<b>{html.escape(trader_badge)}</b>")
-    news_anom = str(p_meta.get("news_anomaly_badge_ru") or "").strip()
-    if news_anom:
-        lines.append(f"<b>{html.escape(news_anom)}</b>")
-    crowd_badge = str(p_meta.get("crowd_divergence_badge_ru") or "").strip()
-    if crowd_badge:
-        lines.append(f"<b>{html.escape(crowd_badge)}</b>")
+        f'<a href="{inv_href}">карточка инструмента</a>'
+    )
+    blocks: list[str] = [header_block, detail or type_ru]
     sizing_html = str(p_meta.get("trade_sizing_html") or "").strip()
     if sizing_html:
-        lines.append(sizing_html)
+        blocks.append(sizing_html)
+    meta_lines: list[str] = []
+    trader_badge = str(p_meta.get("trader_context_badge_ru") or "").strip()
+    if trader_badge:
+        meta_lines.append(f"<b>{html.escape(format_display_tickers_in_text(trader_badge))}</b>")
+    news_anom = str(p_meta.get("news_anomaly_badge_ru") or "").strip()
+    if news_anom:
+        meta_lines.append(f"<b>{html.escape(format_display_tickers_in_text(news_anom))}</b>")
+    crowd_badge = str(p_meta.get("crowd_divergence_badge_ru") or "").strip()
+    if crowd_badge:
+        meta_lines.append(f"<b>{html.escape(format_display_tickers_in_text(crowd_badge))}</b>")
     conf_note = str(p_meta.get("pattern_confidence_ru") or "").strip()
     quality_tier = str(quality.get("quality_tier") or "").strip().lower()
     if conf_note and quality_tier != "low" and is_directional_pattern_type(signal.signal_type):
-        lines.append(html.escape(conf_note))
+        meta_lines.append(html.escape(format_display_tickers_in_text(conf_note)))
     cluster_note = str(p_meta.get("cluster_annotation_ru") or "").strip()
     if cluster_note:
-        lines.append(html.escape(cluster_note))
+        meta_lines.append(html.escape(format_display_tickers_in_text(cluster_note)))
+    if meta_lines:
+        blocks.append("\n".join(meta_lines))
     if hint and quality_tier == "low":
-        lines.append(hint)
+        blocks.append(hint)
     llm_html = str((signal.payload or {}).get("llm_analysis_html") or "").strip()
     if llm_html:
-        lines.append("")
-        lines.append(llm_html)
-    return "\n".join(lines)
+        blocks.append(llm_html)
+    return "\n\n".join(blocks)
 
 
 def format_plain_alert_ru(
@@ -403,7 +407,7 @@ def format_plain_alert_ru(
     """Простой текст без HTML (fallback для Telegram при ошибках разметки)."""
     payload = signal.payload or {}
     interpretation = build_signal_interpretation(signal)
-    detail = str(interpretation.get("headline_ru") or "").strip()
+    detail = format_display_tickers_in_text(str(interpretation.get("headline_ru") or "").strip())
     hint = str(payload.get("quality_hint_ru") or "").strip()
     p_meta = signal.payload or {}
     llm_meta = p_meta.get("llm_analysis")
@@ -413,35 +417,37 @@ def format_plain_alert_ru(
             str(llm_meta.get("trade_bias") or ""),
             str(llm_meta.get("suggested_action") or ""),
         )
-    header_plain = f"{signal.ticker} · {verdict_ru}" if verdict_ru else signal.ticker
-    lines = [
-        header_plain,
-        f"Терминал: {ticker_terminal_url} · карточка инструмента: {instrument_page_url}",
+    disp_ticker = format_display_ticker(signal.ticker)
+    header_plain = f"{disp_ticker} · {verdict_ru}" if verdict_ru else disp_ticker
+    blocks: list[str] = [
+        f"{header_plain}\nТерминал: {ticker_terminal_url} · карточка инструмента: {instrument_page_url}",
         detail or signal_type_ru(signal.signal_type),
     ]
+    meta_lines: list[str] = []
     trader_badge = str(p_meta.get("trader_context_badge_ru") or "").strip()
     if trader_badge:
-        lines.append(trader_badge)
+        meta_lines.append(format_display_tickers_in_text(trader_badge))
     news_anom = str(p_meta.get("news_anomaly_badge_ru") or "").strip()
     if news_anom:
-        lines.append(news_anom)
+        meta_lines.append(format_display_tickers_in_text(news_anom))
     crowd_badge = str(p_meta.get("crowd_divergence_badge_ru") or "").strip()
     if crowd_badge:
-        lines.append(crowd_badge)
+        meta_lines.append(format_display_tickers_in_text(crowd_badge))
     conf_note = str(p_meta.get("pattern_confidence_ru") or "").strip()
     quality_tier = str(payload.get("quality_tier") or "").strip().lower()
     if conf_note and quality_tier != "low" and is_directional_pattern_type(signal.signal_type):
-        lines.append(conf_note)
+        meta_lines.append(format_display_tickers_in_text(conf_note))
     cluster_note = str(p_meta.get("cluster_annotation_ru") or "").strip()
     if cluster_note:
-        lines.append(cluster_note)
+        meta_lines.append(format_display_tickers_in_text(cluster_note))
+    if meta_lines:
+        blocks.append("\n".join(meta_lines))
     if hint and quality_tier == "low":
-        lines.append(hint)
+        blocks.append(hint)
     llm_plain = str(payload.get("llm_analysis_plain") or "").strip()
     if llm_plain:
-        lines.append("")
-        lines.append(llm_plain)
-    return "\n".join(lines)
+        blocks.append(llm_plain)
+    return "\n\n".join(blocks)
 
 
 def _percent_ru(value: object) -> str:
