@@ -415,6 +415,17 @@ def _evaluate_live_oi_squeeze_fade(
     return out
 
 
+def _load_merged_manual_overrides(rc: Any) -> dict[str, str]:
+    """Load and merge ``shadow:manual:overrides`` and ``detector:manual:overrides``."""
+    from tinvest_signal_engine.domain.detector_overrides_control import (
+        merge_manual_overrides,
+    )
+
+    shadow_ov = _load_manual_overrides(rc, "shadow:manual:overrides")
+    live_ov = _load_manual_overrides(rc, "detector:manual:overrides")
+    return merge_manual_overrides(shadow_ov, live_ov)
+
+
 def _persist_shadow_triggers(
     rc: Any,
     triggers: list[dict[str, object]],
@@ -425,10 +436,12 @@ def _persist_shadow_triggers(
     from tinvest_signal_engine.adapters.clickhouse_shadow_store import (
         ClickHouseShadowStore,
     )
-    from tinvest_signal_engine.domain.shadow_evaluation import (
-        resolve_effective_shadow_mode,
+    from tinvest_signal_engine.config import load_detector_rotation_config
+    from tinvest_signal_engine.domain.detector_overrides_control import (
+        resolve_detector_effective_state,
     )
 
+    rotation = load_detector_rotation_config()
     fresh_triggers: list[dict[str, object]] = []
     seen_batch: set[tuple[str, str]] = set()
     for t in triggers:
@@ -437,11 +450,14 @@ def _persist_shadow_triggers(
         pair = (st, tk)
         if not st or not tk or pair in seen_batch:
             continue
-        mode = resolve_effective_shadow_mode(
+        mode = resolve_detector_effective_state(
             st,
             policy_state=policy_state,
-            manual_overrides=manual_overrides,
-        )
+            shadow_overrides=manual_overrides,
+            default_mode="SHADOW",
+            config_shadow_types=rotation.force_shadow_types,
+            config_promote_shadow_types=rotation.promote_shadow_types,
+        ).effective_mode
         if mode == "OFF":
             continue
         seen_batch.add(pair)
@@ -557,7 +573,7 @@ def evaluate_fast_crypto_shadow_once(rc: Any, *, now: datetime | None = None) ->
     if not prices:
         return 0
     policy_state = _load_json_dict(rc, "shadow:policy:state")
-    manual_overrides = _load_manual_overrides(rc, "shadow:manual:overrides")
+    manual_overrides = _load_merged_manual_overrides(rc)
     triggers = _evaluate_cross_venue_triggers(
         rc,
         prices,
@@ -581,7 +597,7 @@ def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
     if not prices:
         return 0
     policy_state = _load_json_dict(rc, "shadow:policy:state")
-    manual_overrides = _load_manual_overrides(rc, "shadow:manual:overrides")
+    manual_overrides = _load_merged_manual_overrides(rc)
     if phase in (MoexSessionPhase.CLOSED, MoexSessionPhase.WEEKEND_THIN):
         weekend_triggers = _evaluate_cross_venue_triggers(rc, prices, ts=ts, weekend_only=True)
         return _persist_shadow_triggers(

@@ -220,36 +220,47 @@ class ConfiguredDeliverySender:
             raise DeliveryFailure("delivery_error") from error
 
     def _is_detector_muted_in_cockpit(self, signal_type: str) -> bool:
-        """Check Redis / runtime-health manual override (OFF or SHADOW mutes Telegram delivery)."""
+        """Check Redis / runtime-health manual overrides (HASH or JSON; OFF/SHADOW mute Telegram)."""
         import json as _json
         from pathlib import Path as _Path
+
+        from tinvest_signal_engine.delivery_policy import _read_redis_override_map
+        from tinvest_signal_engine.domain.detector_overrides_control import (
+            merge_manual_overrides,
+            normalize_override_map,
+        )
 
         try:
             from tinvest_signal_engine.services.market_pulse import build_redis_client
 
             rc = build_redis_client()
             if rc is not None:
-                raw = rc.get("detector:manual:overrides")
-                if raw:
-                    text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
-                    data = _json.loads(text)
-                    if isinstance(data, dict):
-                        mode = str(data.get(signal_type) or "").upper()
-                        if mode in {"OFF", "SHADOW"}:
-                            return True
-                        if mode == "LIVE":
-                            return False
+                live_ov = _read_redis_override_map(rc, "detector:manual:overrides")
+                shadow_ov = _read_redis_override_map(rc, "shadow:manual:overrides")
+                merged = merge_manual_overrides(shadow_ov, live_ov)
+                mode = merged.get(signal_type)
+                if mode in {"OFF", "SHADOW"}:
+                    return True
+                if mode == "LIVE":
+                    return False
         except Exception as exc:
             logger.debug("Ignored recoverable error: %s", type(exc).__name__)
-        ov_file = _Path("/var/lib/investment-signals-pro/runtime-health/detector-manual-overrides.json")
-        if ov_file.is_file():
-            try:
-                data = _json.loads(ov_file.read_text(encoding="utf-8"))
-                if isinstance(data, dict) and str(data.get(signal_type) or "").upper() in {"OFF", "SHADOW"}:
-                    return True
-            except Exception as exc:
-                logger.debug("Ignored recoverable error: %s", type(exc).__name__)
-        return False
+        file_shadow: dict[str, str] = {}
+        file_live: dict[str, str] = {}
+        for target_dict, filename in (
+            (file_live, "detector-manual-overrides.json"),
+            (file_shadow, "shadow-manual-overrides.json"),
+        ):
+            ov_file = _Path("/var/lib/investment-signals-pro/runtime-health") / filename
+            if ov_file.is_file():
+                try:
+                    data = _json.loads(ov_file.read_text(encoding="utf-8"))
+                    if isinstance(data, dict):
+                        target_dict.update(normalize_override_map(data))
+                except Exception as exc:
+                    logger.debug("Ignored recoverable error: %s", type(exc).__name__)
+        merged_file = merge_manual_overrides(file_shadow, file_live)
+        return merged_file.get(signal_type) in {"OFF", "SHADOW"}
 
     def _resolve_signal_move_pct(self, signal: TriggerSignal) -> float | None:
         p = signal.payload or {}

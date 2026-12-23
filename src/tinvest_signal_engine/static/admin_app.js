@@ -1643,9 +1643,29 @@
     `;
   }
 
+  function formatDetectorModeBadge(d) {
+    const mode = d.effective_mode || d.gate_status || "SHADOW";
+    let tag = d.gate_status || "";
+    if (d.is_manual) {
+      tag = `manual${d.override_source ? ": " + d.override_source : ""}`;
+    } else if (d.override_source === "config") {
+      tag = "config";
+    }
+    const quiet = d.quiet_hours_guarded ? ` <span class="muted" title="Подавлен в тихие часы МСК">[тихие ч.]</span>` : "";
+    return `<b>${esc(mode)}</b>${tag ? ` <span class="muted">(${esc(tag)})</span>` : ""}${quiet}`;
+  }
+
   async function pageShadow() {
     showLoading("Shadow Lab");
     const data = await api("/admin/api/shadow-lab");
+    const crit = data.promotion_criteria || {};
+    const ov = data.override_summary || {};
+    const unmatched = Array.isArray(ov.unmatched_override_ids) ? ov.unmatched_override_ids : [];
+    const conflicts = Array.isArray(ov.conflict_ids) ? ov.conflict_ids : [];
+    const liveDetectors = data.live_detectors || data.live_detectors_14d || [];
+    const criteriaText = crit.auto_promote_min_samples != null
+      ? `Авто-промоушен: n≥${crit.auto_promote_min_samples}, net>+${crit.auto_promote_min_net_avg_bps} б.п., WR≥${crit.auto_promote_min_win_rate_pct}%, ≥${crit.auto_promote_min_active_days} дн., доля 1 дня ≤${Math.round(Number(crit.max_single_day_pnl_share || 0) * 100)}%`
+      : "";
     const rows = (data.detectors || []).map((d) => `
       <tr>
         <td><code>${esc(d.signal_type)}</code></td>
@@ -1654,30 +1674,53 @@
         <td>${Number(d.gross_avg_bps || 0) >= 0 ? "+" : ""}${n(d.gross_avg_bps, 1)}</td>
         <td>${n(d.avg_cost_bps, 1)}</td>
         <td><b>${Number(d.net_avg_bps != null ? d.net_avg_bps : d.avg_return_bps || 0) >= 0 ? "+" : ""}${n(d.net_avg_bps != null ? d.net_avg_bps : d.avg_return_bps, 2)}</b></td>
-        <td><b>${esc(d.effective_mode || d.gate_status || "SHADOW")}</b> <span class="muted">(${esc(d.gate_status || "SHADOW")})</span></td>
+        <td>${formatDetectorModeBadge(d)}</td>
         <td>
-          <button data-det="${esc(d.signal_type)}" data-mode="LIVE">LIVE</button>
-          <button data-det="${esc(d.signal_type)}" data-mode="SHADOW">SHADOW</button>
-          <button data-det="${esc(d.signal_type)}" data-mode="OFF">OFF</button>
+          <button data-det="${esc(d.signal_type)}" data-scope="shadow" data-mode="LIVE">LIVE</button>
+          <button data-det="${esc(d.signal_type)}" data-scope="shadow" data-mode="SHADOW">SHADOW</button>
+          <button data-det="${esc(d.signal_type)}" data-scope="shadow" data-mode="OFF">OFF</button>
         </td>
       </tr>`).join("");
+    const liveRows = liveDetectors.map((d) => `
+      <tr>
+        <td><code>${esc(d.signal_type)}</code></td>
+        <td>${esc(d.delivered != null ? d.delivered : d.n != null ? d.n : "-")}</td>
+        <td>${d.win_rate_pct != null ? `${n(d.win_rate_pct, 1)}%` : "-"}</td>
+        <td><b>${d.avg_bps != null ? `${Number(d.avg_bps) >= 0 ? "+" : ""}${n(d.avg_bps, 2)}` : "-"}</b></td>
+        <td>${formatDetectorModeBadge(d)}</td>
+        <td>
+          <button data-det="${esc(d.signal_type)}" data-scope="live" data-mode="LIVE">LIVE</button>
+          <button data-det="${esc(d.signal_type)}" data-scope="live" data-mode="SHADOW">SHADOW</button>
+          <button data-det="${esc(d.signal_type)}" data-scope="live" data-mode="OFF">OFF</button>
+        </td>
+      </tr>`).join("");
+    const ovHint = ov.total_unique_overrides != null
+      ? `${ov.visible_manual_count || 0} в таблицах · ${unmatched.length} вне таблиц · журнал: ${ov.audit_log_count || 0}`
+      : "";
     view().innerHTML = `
       <div class="grid metrics">
         ${miniMetric("Статус", data.status || "-")}
         ${miniMetric("Окно (дней)", data.window_days || "-")}
         ${miniMetric("Обновлено", data.audited_at ? shortTime(data.audited_at) : "-")}
         ${miniMetric("Детекторов", (data.detectors || []).length)}
+        ${miniMetric("Ручные overrides", ov.total_unique_overrides != null ? `${ov.total_unique_overrides}` : "-")}
       </div>
+      ${criteriaText || ovHint ? `<section class="panel"><div class="panel-body muted">${esc([criteriaText, ovHint].filter(Boolean).join(" · "))}${unmatched.length ? `<div>Вне таблиц: <code>${esc(unmatched.join(", "))}</code></div>` : ""}${conflicts.length ? `<div>Конфликты shadow/live: <code>${esc(conflicts.join(", "))}</code></div>` : ""}</div></section>` : ""}
       <section class="panel">
         <div class="panel-head"><h2>Shadow Lab — управление детекторами (net после комиссий и спреда)</h2></div>
         <div class="panel-body">${wrapTable(`<table><thead><tr><th>Детектор</th><th>n</th><th>Win%</th><th>Gross б.п.</th><th>Издержки</th><th>Net б.п.</th><th>Режим</th><th>Управление</th></tr></thead><tbody>${rows || "<tr><td colspan='8' class='muted'>Нет данных</td></tr>"}</tbody></table>`)}</div>
       </section>
+      ${liveDetectors.length ? `<section class="panel">
+        <div class="panel-head"><h2>Боевые детекторы</h2></div>
+        <div class="panel-body"><table><thead><tr><th>Детектор</th><th>Доставки</th><th>Win%</th><th>Avg б.п.</th><th>Режим</th><th>Управление</th></tr></thead><tbody>${liveRows}</tbody></table></div>
+      </section>` : ""}
     `;
     view().querySelectorAll("button[data-det]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         await api("/admin/api/detectors/toggle", {
           method: "POST",
-          body: JSON.stringify({ detector_id: btn.dataset.det, mode: btn.dataset.mode, scope: "shadow" }),
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ detector_id: btn.dataset.det, mode: btn.dataset.mode, scope: btn.dataset.scope || "shadow" }),
         });
         await pageShadow();
       });
