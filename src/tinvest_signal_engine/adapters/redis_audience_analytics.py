@@ -73,6 +73,17 @@ def _bounded_scan_count(client: Any, pattern: str, *, limit: int = MAX_SCAN_KEYS
     return count
 
 
+def _count_connected_broker_users(client: Any) -> int:
+    if hasattr(client, "scard"):
+        try:
+            count = int(client.scard("tinvest:broker:users:v1") or 0)
+            if count > 0:
+                return count
+        except Exception as exc:
+            logger.debug("Broker users scard failed: %s", type(exc).__name__)
+    return _bounded_scan_count(client, "tinvest:broker:u:*")
+
+
 class RedisAudienceAnalyticsStore:
     """Bounded Redis persistence for Telegram audience presence and events."""
 
@@ -162,7 +173,7 @@ class RedisAudienceAnalyticsStore:
             "post_views_channel": str(pv_doc.get("channel") or meta.get("broadcast_channel") or ""),
             "post_views_updated_at": pv_updated_at,
             "post_views": pv_posts,
-            "connected_broker_users": _bounded_scan_count(self._client, "tinvest:token:*"),
+            "connected_broker_users": _count_connected_broker_users(self._client),
             "trader_profiles": _bounded_scan_count(self._client, "trader:profile:*"),
         }
 

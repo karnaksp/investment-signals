@@ -64,6 +64,7 @@ class _FakeRedis:
     def __init__(self) -> None:
         self.kv: dict[str, bytes] = {}
         self.lists: dict[str, list[bytes]] = {}
+        self.sets: dict[str, set[str]] = {}
         self.scan_keys: list[str] = []
 
     def get(self, key: str) -> bytes | None:
@@ -81,6 +82,9 @@ class _FakeRedis:
 
     def pipeline(self) -> _FakePipeline:
         return _FakePipeline(self)
+
+    def scard(self, key: str) -> int:
+        return len(self.sets.get(key, set()))
 
     def scan_iter(self, match: str = "*", count: int = 100):  # noqa: ARG002
         prefix = match.rstrip("*")
@@ -225,9 +229,8 @@ def test_aggregate_audience_dashboard_metrics() -> None:
 
 def test_redis_store_and_collector() -> None:
     rc = _FakeRedis()
+    rc.sets["tinvest:broker:users:v1"] = {"101", "202"}
     rc.scan_keys = [
-        "tinvest:token:1",
-        "tinvest:token:2",
         "trader:profile:1",
     ]
     store = RedisAudienceAnalyticsStore(rc)
