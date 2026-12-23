@@ -2442,7 +2442,22 @@ def create_app() -> FastAPI:
             name: {"status": st, "tier": 1 if name.lower() in TIER1_NEWS_SOURCES else 2}
             for name, st in feeds_raw.items()
         }
-        latency_24h: dict[str, float | int | None] = {"p50_s": None, "p95_s": None, "count": 0}
+        from tinvest_signal_engine.domain.reliable_processing import (
+            summarize_delivery_outbox_counts,
+        )
+
+        latency_24h: dict[str, float | int | None] = {
+            "p50_s": None,
+            "p95_s": None,
+            "count": 0,
+            "delivered_24h": 0,
+            "failed_24h": 0,
+            "failed_transport_24h": 0,
+            "policy_suppressed_24h": 0,
+            "dead_letter_24h": 0,
+            "in_flight_24h": 0,
+            "total_24h": 0,
+        }
         try:
             import psycopg
 
@@ -2469,11 +2484,19 @@ def create_app() -> FastAPI:
                 )
                 row = cur.fetchone()
                 if row and int(row[0] or 0) > 0:
-                    latency_24h = {
-                        "count": int(row[0]),
-                        "p50_s": round(float(row[1]), 2) if row[1] is not None else None,
-                        "p95_s": round(float(row[2]), 2) if row[2] is not None else None,
-                    }
+                    latency_24h["count"] = int(row[0])
+                    latency_24h["p50_s"] = round(float(row[1]), 2) if row[1] is not None else None
+                    latency_24h["p95_s"] = round(float(row[2]), 2) if row[2] is not None else None
+                cur.execute(
+                    """
+                    SELECT status, last_error_code, count(*)
+                    FROM delivery_outbox
+                    WHERE created_at >= now() - interval '24 hours'
+                    GROUP BY status, last_error_code
+                    """
+                )
+                counts = summarize_delivery_outbox_counts(cur.fetchall() or ())
+                latency_24h.update(counts)
         except Exception as exc:
             logger.debug("Ignored recoverable error: %s", type(exc).__name__)
         return {

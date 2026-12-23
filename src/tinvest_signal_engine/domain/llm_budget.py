@@ -11,11 +11,31 @@ if TYPE_CHECKING:
     from datetime import datetime
 
 
+DEFAULT_DAILY_TOKEN_BUDGET = 150_000
+
+
+def resolve_daily_token_budget(
+    raw: str | int | None,
+    *,
+    default: int = DEFAULT_DAILY_TOKEN_BUDGET,
+) -> int:
+    """Parse LLM_DAILY_TOKEN_BUDGET safely without failing on blank or invalid values."""
+    if raw is None:
+        return default
+    if isinstance(raw, bool):
+        return default
+    try:
+        parsed = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return default
+    return parsed if parsed >= 0 else default
+
+
 @dataclass(frozen=True, slots=True)
 class LlmBudgetPolicy:
     """Hard daily token budget split across product categories."""
 
-    daily_total_tokens: int = 150_000
+    daily_total_tokens: int = DEFAULT_DAILY_TOKEN_BUDGET
     quotas_pct: dict[str, int] | None = None
     cache_ttl_seconds: int = 1800
 

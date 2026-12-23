@@ -1255,6 +1255,7 @@ TIER2_NEWS_SOURCES: frozenset[str] = frozenset(
         "forklog",
         "cointelegraph",
         "cryptoslate",
+        "decrypt",
         "investing_crypto_ru",
         "tg_markettwits",
         "tg_cbrstocks",

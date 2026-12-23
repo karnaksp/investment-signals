@@ -1525,8 +1525,43 @@
     };
   }
 
-  function miniMetric(label, value) {
-    return `<div class="metric"><div class="label">${esc(label)}</div><div class="value">${esc(value)}</div></div>`;
+  function miniMetric(label, value, hint) {
+    return `<div class="metric"><div class="label">${esc(label)}</div><div class="value">${esc(value)}</div>${hint ? `<div class="hint">${esc(hint)}</div>` : ""}</div>`;
+  }
+
+  function fmtFixed(value, digits, suffix) {
+    const num = finiteNumberOrNull(value);
+    if (num == null) return "-";
+    const d = digits == null ? 2 : digits;
+    const rounded = Math.abs(num) < Math.pow(10, -(d + 1)) * 5 ? 0 : num;
+    return rounded.toFixed(d) + (suffix || "");
+  }
+
+  function fmtSignedFixed(value, digits, suffix) {
+    const num = finiteNumberOrNull(value);
+    if (num == null) return "-";
+    const d = digits == null ? 2 : digits;
+    if (Math.abs(num) < Math.pow(10, -(d + 1)) * 5) return (0).toFixed(d) + (suffix || "");
+    return (num > 0 ? "+" : "") + num.toFixed(d) + (suffix || "");
+  }
+
+  function fmtLlmBudget(budget) {
+    if (!budget) return "-";
+    const used = finiteNumberOrNull(budget.total_used != null ? budget.total_used : budget.total_tokens);
+    const limit = finiteNumberOrNull(budget.daily_limit);
+    const pctVal = finiteNumberOrNull(budget.utilization_pct);
+    if (used == null && limit == null) return "-";
+    if (limit == null) return `${n(used, 0)}`;
+    const pctText = pctVal != null ? ` (${fmtFixed(pctVal, 1)}%)` : "";
+    return `${n(used, 0)}/${n(limit, 0)}${pctText}`;
+  }
+
+  function wrapTable(innerHtml) {
+    return `<div class="table-wrap">${innerHtml}</div>`;
+  }
+
+  function showLoading(label) {
+    view().innerHTML = `<div class="empty">Загрузка данных${label ? ": " + esc(label) : ""}…</div>`;
   }
 
   function decisionLine(label, value) {
@@ -1538,18 +1573,30 @@
   }
 
   async function pageRadar() {
+    showLoading("Компас рынка");
     const data = await api("/admin/api/radar");
     const r = data.regime;
     const quotes = data.global_quotes || [];
     const news = data.news || [];
+    const speedRowsAll = Array.isArray(data.news_speed_leaderboard) ? data.news_speed_leaderboard : [];
+    const speedShown = speedRowsAll.slice(0, 20);
     const budget = data.llm_budget;
     const feeds = data.feed_health || {};
+    const lat = data.delivery_latency_24h || {};
+    const transportFailed = lat.failed_transport_24h != null ? lat.failed_transport_24h : lat.failed_24h;
+    const latHint = lat.delivered_24h != null
+      ? `Доставлено: ${n(lat.delivered_24h, 0)} · Ошибок: ${n(transportFailed || 0, 0)}${lat.policy_suppressed_24h ? ` · Политика: ${n(lat.policy_suppressed_24h, 0)}` : ""}`
+      : "";
+    const marketSummary = r && (r.imoex_change_pct != null || r.rub_change_pct != null)
+      ? `${fmtSignedFixed(r.imoex_change_pct, 2, "%")} / ${fmtSignedFixed(r.rub_change_pct, 2, "%")}`
+      : "-";
+    const spreadHint = r && r.avg_spread_bps != null ? `Спред ср.: ${fmtFixed(r.avg_spread_bps, 2, " б.п.")}` : "";
     const quoteRows = quotes.map((q) => `
       <tr>
         <td><b>${esc(q.label_ru || q.symbol)}</b></td>
         <td><code>${esc(q.symbol)}</code></td>
-        <td>${n(q.price, 4)}</td>
-        <td>${q.change_pct == null ? "-" : (q.change_pct >= 0 ? "+" : "") + Number(q.change_pct).toFixed(2) + "%"}</td>
+        <td>${n(q.price, finiteNumber(q.price, 0) >= 1 ? 2 : 4)}</td>
+        <td>${q.change_pct == null ? "-" : esc(fmtSignedFixed(q.change_pct, 2, "%"))}</td>
       </tr>`).join("");
     const newsRows = news.map((c) => `
       <tr>
@@ -1559,33 +1606,45 @@
         <td><code>${esc((c.tickers || []).join(", "))}</code></td>
         <td>${esc((c.sources || []).join(", "))}</td>
       </tr>`).join("");
+    const speedTitle = speedRowsAll.length > speedShown.length
+      ? `Рейтинг скорости источников (топ-${speedShown.length} из ${speedRowsAll.length})`
+      : (speedShown.length === 20 ? "Рейтинг скорости источников (топ-20)" : "Рейтинг скорости источников");
+    const speedTableHtml = speedShown.length
+      ? `<section class="panel">
+          <div class="panel-head"><h2>${esc(speedTitle)}</h2></div>
+          <div class="panel-body">${wrapTable(`<table><thead><tr><th>Источник</th><th class="num">Побед</th><th class="num">Дуэлей</th><th class="num">Соло</th><th class="num">Ср. лаг</th><th class="num">% первенства</th></tr></thead><tbody>${speedShown.map((sr) => `<tr><td>${esc(sr.source)}</td><td class="num">${n(sr.wins, 0)}</td><td class="num">${n(sr.duels, 0)}</td><td class="num">${n(sr.solo_first, 0)}</td><td class="num">${esc(fmtFixed(sr.avg_lag_sec, 1, "с"))}</td><td class="num"><b>${esc(fmtFixed(sr.win_rate_pct, 1, "%"))}</b></td></tr>`).join("")}</tbody></table>`)}</div>
+        </section>`
+      : "";
     view().innerHTML = `
       <div class="grid metrics">
         ${miniMetric("Режим акций", r ? r.equity_regime : "-")}
         ${miniMetric("Фаза MOEX", r ? r.session_phase : "-")}
         ${miniMetric("Валюта", r ? r.fx_contour_regime : "-")}
-        ${miniMetric("Задержка 24ч (p50/p95)", data.delivery_latency_24h && data.delivery_latency_24h.p50_s != null ? `${data.delivery_latency_24h.p50_s}s / ${data.delivery_latency_24h.p95_s}s` : "-")}
-        ${miniMetric("LLM бюджет", budget ? `${budget.total_used}/${budget.daily_limit} (${budget.utilization_pct}%)` : "-")}
+        ${miniMetric("IMOEX / RUB", marketSummary, spreadHint)}
+        ${miniMetric("Задержка 24ч (p50/p95)", lat.p50_s != null ? `${fmtFixed(lat.p50_s, 2, "s")} / ${fmtFixed(lat.p95_s, 2, "s")}` : "-", latHint)}
+        ${miniMetric("LLM бюджет", fmtLlmBudget(budget), budget && budget.day_utc ? String(budget.day_utc) : "")}
       </div>
       ${r && r.trading_guidance_ru ? `<section class="panel"><div class="panel-body">${esc(r.trading_guidance_ru)}</div></section>` : ""}
       <div class="detail-grid">
         <section class="panel">
           <div class="panel-head"><h2>Глобальные котировки</h2></div>
-          <div class="panel-body"><table><thead><tr><th>Актив</th><th>Тикер</th><th>Цена</th><th>Δ%</th></tr></thead><tbody>${quoteRows || "<tr><td colspan='4' class='muted'>Нет данных</td></tr>"}</tbody></table></div>
+          <div class="panel-body">${wrapTable(`<table><thead><tr><th>Актив</th><th>Тикер</th><th>Цена</th><th>Δ%</th></tr></thead><tbody>${quoteRows || "<tr><td colspan='4' class='muted'>Нет данных</td></tr>"}</tbody></table>`)}</div>
         </section>
         <section class="panel">
           <div class="panel-head"><h2>Статус лент</h2></div>
           <div class="panel-body"><pre class="json">${esc(JSON.stringify(feeds, null, 2))}</pre></div>
         </section>
       </div>
+      ${speedTableHtml}
       <section class="panel">
         <div class="panel-head"><h2>Кластеры новостей (NewsHub Ring-Buffer)</h2></div>
-        <div class="panel-body"><table><thead><tr><th>Категория</th><th>Impact</th><th>Заголовок</th><th>Тикеры</th><th>Источники</th></tr></thead><tbody>${newsRows || "<tr><td colspan='5' class='muted'>Нет кластеров</td></tr>"}</tbody></table></div>
+        <div class="panel-body">${wrapTable(`<table><thead><tr><th>Категория</th><th>Impact</th><th>Заголовок</th><th>Тикеры</th><th>Источники</th></tr></thead><tbody>${newsRows || "<tr><td colspan='5' class='muted'>Нет кластеров</td></tr>"}</tbody></table>`)}</div>
       </section>
     `;
   }
 
   async function pageShadow() {
+    showLoading("Shadow Lab");
     const data = await api("/admin/api/shadow-lab");
     const rows = (data.detectors || []).map((d) => `
       <tr>
@@ -1611,7 +1670,7 @@
       </div>
       <section class="panel">
         <div class="panel-head"><h2>Shadow Lab — управление детекторами (net после комиссий и спреда)</h2></div>
-        <div class="panel-body"><table><thead><tr><th>Детектор</th><th>n</th><th>Win%</th><th>Gross б.п.</th><th>Издержки</th><th>Net б.п.</th><th>Режим</th><th>Управление</th></tr></thead><tbody>${rows || "<tr><td colspan='8' class='muted'>Нет данных</td></tr>"}</tbody></table></div>
+        <div class="panel-body">${wrapTable(`<table><thead><tr><th>Детектор</th><th>n</th><th>Win%</th><th>Gross б.п.</th><th>Издержки</th><th>Net б.п.</th><th>Режим</th><th>Управление</th></tr></thead><tbody>${rows || "<tr><td colspan='8' class='muted'>Нет данных</td></tr>"}</tbody></table>`)}</div>
       </section>
     `;
     view().querySelectorAll("button[data-det]").forEach((btn) => {
@@ -1626,6 +1685,7 @@
   }
 
   async function pagePulse() {
+    showLoading("Пульс системы");
     const d = await api("/admin/api/pulse");
     const b = d.llm_budget;
     const br = d.breadth;
@@ -1635,7 +1695,7 @@
         <td><code>${esc(it.ticker)}</code></td>
         <td>${esc(it.dir === "up" ? "▲ Вверх" : "▼ Вниз")}</td>
         <td>${esc(it.level)}</td>
-        <td>${it.pct >= 0 ? "+" : ""}${Number(it.pct).toFixed(2)}%</td>
+        <td>${esc(fmtSignedFixed(it.pct, 2, "%"))}</td>
       </tr>
     `).join("");
     view().innerHTML = `
@@ -1643,9 +1703,9 @@
         ${miniMetric("Фаза MOEX", d.session_phase || "-")}
         ${miniMetric("Цены / PDH-PDL", `${d.moex_prices_count || 0} / ${d.moex_levels_count || 0}`)}
         ${miniMetric("Ширина MOEX (A/D)", br ? `▲ ${br.advancing} / ▼ ${br.declining} · ${br.regime_label_ru}` : "-")}
-        ${miniMetric("Медиана / Заметки", br ? `${br.median_change_pct >= 0 ? "+" : ""}${Number(br.median_change_pct).toFixed(2)}% · ${d.notes_count || 0} зам.` : `${d.notes_count || 0} зам.`)}
+        ${miniMetric("Медиана / Заметки", br ? `${fmtSignedFixed(br.median_change_pct, 2, "%")} · ${d.notes_count || 0} зам.` : `${d.notes_count || 0} зам.`)}
         ${miniMetric("Ленты / Кластеры", `${d.feeds_ok || 0}/${d.feeds_total || 0} · ${d.news_clusters_count || 0}`)}
-        ${miniMetric("LLM бюджет", b ? `${b.total_used}/${b.daily_limit} (${b.utilization_pct}%)` : "-")}
+        ${miniMetric("LLM бюджет", fmtLlmBudget(b), b && b.day_utc ? String(b.day_utc) : "")}
         ${miniMetric("Алерты / Позиции", `${d.active_alerts || 0} / ${d.open_positions || 0}`)}
         ${miniMetric("Журнал / Избр.", `${d.journal_trades || 0} / ${d.watchlist_count || 0}`)}
         ${miniMetric("Shadow кандидаты", d.shadow_candidates || 0)}
@@ -1653,7 +1713,7 @@
       </div>
       <section class="panel">
         <div class="panel-head"><h2>Топ пробоев PDH / PDL</h2></div>
-        <div class="panel-body"><table><thead><tr><th>Тикер</th><th>Направление</th><th>Уровень</th><th>Отклонение %</th></tr></thead><tbody>${brRows || "<tr><td colspan='4' class='muted'>Сейчас нет активных пробоев</td></tr>"}</tbody></table></div>
+        <div class="panel-body">${wrapTable(`<table><thead><tr><th>Тикер</th><th>Направление</th><th>Уровень</th><th>Отклонение %</th></tr></thead><tbody>${brRows || "<tr><td colspan='4' class='muted'>Сейчас нет активных пробоев</td></tr>"}</tbody></table>`)}</div>
       </section>
       <section class="panel">
         <div class="panel-head"><h2>Статус новостных лент</h2></div>
@@ -1753,7 +1813,7 @@
         <td><code>${esc(r.name)}</code></td>
         <td style="text-align:right;"><b>${esc(r.count)}</b></td>
       </tr>`).join("");
-    return `<table><thead><tr><th>${esc(colName)}</th><th style="text-align:right;">Событий</th></tr></thead><tbody>${body || `<tr><td colspan="2" class="muted">${esc(emptyText)}</td></tr>`}</tbody></table>`;
+    return wrapTable(`<table><thead><tr><th>${esc(colName)}</th><th style="text-align:right;">Событий</th></tr></thead><tbody>${body || `<tr><td colspan="2" class="muted">${esc(emptyText)}</td></tr>`}</tbody></table>`);
   }
 
   function renderAudienceView(d) {
@@ -1872,32 +1932,32 @@
       <div class="detail-grid">
         <section class="panel">
           <div class="panel-head"><h2>Реакция «тихой» аудитории по топикам (+3м / +10м, 14д)</h2></div>
-          <div class="panel-body"><table><thead><tr><th>Топик</th><th style="text-align:right;">Замер/Всего</th><th style="text-align:right;">Δ +3м</th><th style="text-align:right;">Δ +10м</th><th style="text-align:right;">Пик Δ</th><th style="text-align:right;">В плюс</th></tr></thead><tbody>${topicImpactRows || `<tr><td colspan="6" class="muted">Копим первые замеры после публикаций…</td></tr>`}</tbody></table></div>
+          <div class="panel-body">${wrapTable(`<table><thead><tr><th>Топик</th><th style="text-align:right;">Замер/Всего</th><th style="text-align:right;">Δ +3м</th><th style="text-align:right;">Δ +10м</th><th style="text-align:right;">Пик Δ</th><th style="text-align:right;">В плюс</th></tr></thead><tbody>${topicImpactRows || `<tr><td colspan="6" class="muted">Копим первые замеры после публикаций…</td></tr>`}</tbody></table>`)}</div>
         </section>
         <section class="panel">
           <div class="panel-head"><h2>Реакция по типу поста (+3м / +10м, 14д)</h2></div>
-          <div class="panel-body"><table><thead><tr><th>Тип поста</th><th style="text-align:right;">Замер/Всего</th><th style="text-align:right;">Δ +3м</th><th style="text-align:right;">Δ +10м</th><th style="text-align:right;">Пик Δ</th><th style="text-align:right;">В плюс</th></tr></thead><tbody>${catImpactRows || `<tr><td colspan="6" class="muted">Копим первые замеры после публикаций…</td></tr>`}</tbody></table></div>
+          <div class="panel-body">${wrapTable(`<table><thead><tr><th>Тип поста</th><th style="text-align:right;">Замер/Всего</th><th style="text-align:right;">Δ +3м</th><th style="text-align:right;">Δ +10м</th><th style="text-align:right;">Пик Δ</th><th style="text-align:right;">В плюс</th></tr></thead><tbody>${catImpactRows || `<tr><td colspan="6" class="muted">Копим первые замеры после публикаций…</td></tr>`}</tbody></table>`)}</div>
         </section>
       </div>
       <section class="panel">
         <div class="panel-head"><h2>Последние публикации и всплеск онлайна</h2></div>
-        <div class="panel-body"><table><thead><tr><th>Время</th><th>Топик</th><th>Тип</th><th>Пост</th><th style="text-align:right;">База</th><th style="text-align:right;">Δ +3м</th><th style="text-align:right;">Δ +10м</th><th style="text-align:right;">Пик Δ</th></tr></thead><tbody>${recentImpactRows || `<tr><td colspan="8" class="muted">Замеров после публикаций пока нет — они появятся автоматически через 3–10 мин после следующего поста бота.</td></tr>`}</tbody></table></div>
+        <div class="panel-body">${wrapTable(`<table><thead><tr><th>Время</th><th>Топик</th><th>Тип</th><th>Пост</th><th style="text-align:right;">База</th><th style="text-align:right;">Δ +3м</th><th style="text-align:right;">Δ +10м</th><th style="text-align:right;">Пик Δ</th></tr></thead><tbody>${recentImpactRows || `<tr><td colspan="8" class="muted">Замеров после публикаций пока нет — они появятся автоматически через 3–10 мин после следующего поста бота.</td></tr>`}</tbody></table>`)}</div>
       </section>
       <div class="detail-grid">
         <section class="panel">
           <div class="panel-head"><h2>Активность по топикам (7д)</h2></div>
-          <div class="panel-body"><table><thead><tr><th>Топик</th><th style="text-align:right;">Событий</th><th style="text-align:right;">Уник.</th></tr></thead><tbody>${topicRows || `<tr><td colspan="3" class="muted">Пока нет событий</td></tr>`}</tbody></table></div>
+          <div class="panel-body">${wrapTable(`<table><thead><tr><th>Топик</th><th style="text-align:right;">Событий</th><th style="text-align:right;">Уник.</th></tr></thead><tbody>${topicRows || `<tr><td colspan="3" class="muted">Пока нет событий</td></tr>`}</tbody></table>`)}</div>
         </section>
         <section class="panel">
           <div class="panel-head"><h2>Последние входы / выходы</h2></div>
-          <div class="panel-body"><table><thead><tr><th>Время</th><th>Событие</th><th>Пользователь (hash)</th></tr></thead><tbody>${memRows || `<tr><td colspan="3" class="muted">Пока нет переходов</td></tr>`}</tbody></table></div>
+          <div class="panel-body">${wrapTable(`<table><thead><tr><th>Время</th><th>Событие</th><th>Пользователь (hash)</th></tr></thead><tbody>${memRows || `<tr><td colspan="3" class="muted">Пока нет переходов</td></tr>`}</tbody></table>`)}</div>
         </section>
       </div>
       <section class="panel">
         <div class="panel-head"><h2>Просмотры постов broadcast-канала${chVal ? ` (@${esc(chVal)})` : ""}</h2></div>
         <div class="panel-body">
           ${pv.posts_count ? `<div class="muted" style="margin-bottom:0.5rem;">Постов: ${esc(pv.posts_count)} · Ср.: ${n(pv.avg_views, 1)} · Медиана: ${n(pv.median_views, 1)} · Макс.: ${esc(pv.max_views)} · ERR: ${pv.err_pct != null ? `${n(pv.err_pct, 1)}%` : "-"}</div>` : ""}
-          <table><thead><tr><th>Пост</th><th>Опубликовано</th><th style="text-align:right;">Просмотры</th><th>Превью</th></tr></thead><tbody>${postRows || `<tr><td colspan="4" class="muted">Укажите публичный @broadcast_channel выше и нажмите «Обновить сейчас», чтобы подтянуть просмотры постов.</td></tr>`}</tbody></table>
+          ${wrapTable(`<table><thead><tr><th>Пост</th><th>Опубликовано</th><th style="text-align:right;">Просмотры</th><th>Превью</th></tr></thead><tbody>${postRows || `<tr><td colspan="4" class="muted">Укажите публичный @broadcast_channel выше и нажмите «Обновить сейчас», чтобы подтянуть просмотры постов.</td></tr>`}</tbody></table>`)}
         </div>
       </section>
     `;
@@ -1924,6 +1984,7 @@
   }
 
   async function pageAudience() {
+    showLoading("Аудитория TG");
     const data = await api("/admin/api/audience");
     renderAudienceView(data);
   }

@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import os
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -12,6 +13,7 @@ from tinvest_signal_engine.domain.llm_budget import (
     LlmBudgetPolicy,
     LlmBudgetSnapshot,
     budget_day_key,
+    resolve_daily_token_budget,
 )
 
 if TYPE_CHECKING:
@@ -43,7 +45,15 @@ class RedisLlmBudgetStore(LlmBudgetStorePort):
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._client = client
-        self._policy = LlmBudgetPolicy() if policy is None else policy
+        self._policy = (
+            LlmBudgetPolicy(
+                daily_total_tokens=resolve_daily_token_budget(
+                    os.getenv("LLM_DAILY_TOKEN_BUDGET")
+                )
+            )
+            if policy is None
+            else policy
+        )
         self._clock = clock or (lambda: datetime.now(tz=UTC))
 
     def _hash_key(self) -> str:
@@ -126,7 +136,15 @@ class InMemoryLlmBudgetStore(LlmBudgetStorePort):
         policy: LlmBudgetPolicy | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
-        self._policy = LlmBudgetPolicy() if policy is None else policy
+        self._policy = (
+            LlmBudgetPolicy(
+                daily_total_tokens=resolve_daily_token_budget(
+                    os.getenv("LLM_DAILY_TOKEN_BUDGET")
+                )
+            )
+            if policy is None
+            else policy
+        )
         self._clock = clock or (lambda: datetime.now(tz=UTC))
         self._usage: dict[str, dict[str, int]] = {}
         self._cache: dict[str, dict[str, Any]] = {}
