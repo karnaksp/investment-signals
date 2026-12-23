@@ -102,12 +102,14 @@ def format_news_speed_html(stats: Sequence[NewsSourceSpeedStat]) -> str:
             "• Статистика пока накапливается при склейке одинаковых новостей.\n"
             "• Загляните чуть позже — таблица обновляется автоматически."
         )
+    shown = stats[:15]
+    cap_note = f" (топ-{len(shown)} из {len(stats)})" if len(stats) > len(shown) else ""
     lines = [
-        "<b>⚡ Рейтинг скорости источников (/newsspeed)</b>",
+        f"<b>⚡ Рейтинг скорости источников{cap_note} (/newsspeed)</b>",
         "<i>Кто приносит факт первым при совпадении новостей:</i>",
         "",
     ]
-    for idx, row in enumerate(stats[:15], start=1):
+    for idx, row in enumerate(shown, start=1):
         medal = "🥇" if idx == 1 else ("🥈" if idx == 2 else ("🥉" if idx == 3 else f"{idx}."))
         if row.duels > 0:
             lag_txt = f" · ср. лаг {row.avg_lag_sec / 60.0:.1f} мин" if row.avg_lag_sec >= 60 else f" · ср. лаг {row.avg_lag_sec:.0f}с"

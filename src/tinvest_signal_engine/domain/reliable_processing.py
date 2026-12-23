@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from uuid import UUID, uuid5
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from datetime import datetime
 
 
@@ -21,6 +22,22 @@ _MANUALLY_RETRYABLE_DELIVERY_FAILURES = frozenset(
         "delivery_http_429",
     }
 )
+_POLICY_SUPPRESSED_DELIVERY_REASONS = frozenset(
+    {
+        "session_boundary_outside_minute",
+        "delivery_event_age_exceeded",
+        "delivery_event_crossed_session",
+        "delivery_event_time_unavailable",
+        "delivery_event_time_in_future",
+        "notional_below_delivery_threshold",
+        "detector_muted_in_cockpit",
+        "us_session_unlinked_instrument",
+        "thin_session_structural_blocked",
+        "pattern_dampened_below_threshold",
+        "asset_report_stale_or_invalid",
+    }
+)
+_POLICY_SUPPRESSED_DELIVERY_PREFIXES = ("pre_entry_",)
 
 
 class EventReplayConflict(RuntimeError):
@@ -174,6 +191,73 @@ def is_transient_delivery_failure(reason_code: str | None) -> bool:
         status_code = reason.removeprefix("delivery_http_")
         return status_code.isdigit() and 500 <= int(status_code) <= 599
     return False
+
+
+def is_policy_suppressed_delivery_reason(reason_code: str | None) -> bool:
+    """Return whether a dead-letter reason reflects a delivery policy/freshness gate."""
+    reason = (reason_code or "").strip().lower()
+    if not reason:
+        return False
+    return reason in _POLICY_SUPPRESSED_DELIVERY_REASONS or reason.startswith(
+        _POLICY_SUPPRESSED_DELIVERY_PREFIXES
+    )
+
+
+def classify_delivery_outbox_outcome(
+    status: str | None,
+    last_error_code: str | None,
+) -> str:
+    """Classify a delivery_outbox row without mixing policy drops with transport errors."""
+    norm_status = (status or "").strip().lower()
+    if norm_status == "delivered":
+        return "delivered"
+    if norm_status in {"pending", "delivering"}:
+        return "in_flight"
+    if norm_status == "dead_letter":
+        if is_policy_suppressed_delivery_reason(last_error_code):
+            return "policy_suppressed"
+        return "failed_transport"
+    if norm_status in {"failed", "expired"}:
+        return "failed_transport"
+    return "other"
+
+
+def summarize_delivery_outbox_counts(
+    rows: Iterable[tuple[str | None, str | None, int]],
+) -> dict[str, int]:
+    """Aggregate grouped (status, last_error_code, count) rows into explicit telemetry."""
+    delivered = 0
+    failed_transport = 0
+    policy_suppressed = 0
+    dead_letter = 0
+    in_flight = 0
+    total = 0
+    for status, last_error_code, raw_count in rows:
+        cnt = max(0, int(raw_count or 0))
+        if cnt == 0:
+            continue
+        total += cnt
+        norm_status = (status or "").strip().lower()
+        if norm_status == "dead_letter":
+            dead_letter += cnt
+        bucket = classify_delivery_outbox_outcome(status, last_error_code)
+        if bucket == "delivered":
+            delivered += cnt
+        elif bucket == "policy_suppressed":
+            policy_suppressed += cnt
+        elif bucket == "failed_transport":
+            failed_transport += cnt
+        elif bucket == "in_flight":
+            in_flight += cnt
+    return {
+        "delivered_24h": delivered,
+        "failed_24h": failed_transport,
+        "failed_transport_24h": failed_transport,
+        "policy_suppressed_24h": policy_suppressed,
+        "dead_letter_24h": dead_letter,
+        "in_flight_24h": in_flight,
+        "total_24h": total,
+    }
 
 
 @dataclass(frozen=True)

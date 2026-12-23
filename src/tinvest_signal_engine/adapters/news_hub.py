@@ -78,7 +78,8 @@ DEFAULT_NEWS_FEEDS: tuple[NewsFeedSpec, ...] = (
     # Crypto (via proxy)
     NewsFeedSpec("ForkLog", "https://forklog.com/feed", use_proxy=True),
     NewsFeedSpec("CoinTelegraph", "https://cointelegraph.com/rss", use_proxy=True),
-    NewsFeedSpec("CryptoSlate", "https://cryptoslate.com/feed/", use_proxy=True),
+    # CryptoSlate /feed/ returns HTTP 403 Cloudflare challenge; replaced with verified HTTP 200 RSS feed Decrypt.
+    NewsFeedSpec("Decrypt", "https://decrypt.co/feed", use_proxy=True),
     NewsFeedSpec("Investing_Crypto_RU", "https://ru.investing.com/rss/news_301.rss", use_proxy=True),
     # T-Bank Pulse official news bot (direct JSON API, structured MOEX/FORTS tickers)
     NewsFeedSpec(
