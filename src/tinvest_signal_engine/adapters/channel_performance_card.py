@@ -15,6 +15,7 @@ from tinvest_signal_engine.domain.channel_performance import (
     ChannelPerformanceReport,
     display_signal_label,
 )
+from tinvest_signal_engine.domain.text_utils import truncate_multiline_ellipsis
 
 if TYPE_CHECKING:
     from datetime import date, datetime
@@ -635,7 +636,7 @@ def render_channel_performance_caption(report: ChannelPerformanceReport) -> str:
             f"профит {bs.tp_count}{be_part}{ec_part} / стоп {bs.stop_count}{open_part}</i>"
         )
     caption = "\n".join(lines)
-    return caption[:1024]
+    return truncate_multiline_ellipsis(caption, 1024)
 
 
 class TelegramChannelPerformancePublisher:

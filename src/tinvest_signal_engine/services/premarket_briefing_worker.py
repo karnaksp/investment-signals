@@ -18,6 +18,7 @@ from tinvest_signal_engine.domain.signal_llm import (
     PreMarketBriefingContext,
     format_premarket_briefing_html,
 )
+from tinvest_signal_engine.domain.text_utils import truncate_text_ellipsis
 
 logger = logging.getLogger(__name__)
 
@@ -203,7 +204,7 @@ def run_premarket_briefing(
                     src_html = format_news_article_sources_html(n, max_sources=2)
                     if src_html and "<a href=" in src_html:
                         src_lines.append(
-                            f"• {html.escape(clean_news_headline(n.title)[:110])} <i>({src_html})</i>"
+                            f"• {html.escape(truncate_text_ellipsis(clean_news_headline(n.title), 110))} <i>({src_html})</i>"
                         )
                     if len(src_lines) >= 3:
                         break

@@ -244,7 +244,7 @@ def test_variant2_structured_intraday_card_without_world_line() -> None:
         instrument_page_url="https://example.test/gdh7-inst",
     )
     lines = card.splitlines()
-    assert lines[0] == '<a href="https://example.test/gdh7"><b>GDH7</b></a> · <b>ЛОНГ · ждём подтверждения</b>'
+    assert lines[0] == '<a href="https://example.test/gdh7"><b>GDH7</b></a> · <b>ЛОНГ</b>'
     assert lines[1].startswith("Терминал:")
     assert "• <b>Поток:</b> импульс +0.24%, дельта +1424" in card
     assert "• <b>Фон:</b> тренд вверх · основная сессия · рубль укрепляется" in card
@@ -255,6 +255,7 @@ def test_variant2_structured_intraday_card_without_world_line() -> None:
         "COMEX",
         "Анализ катализатора",
         "WATCH_CONFIRMATION",
+        "ждём подтверждения",
         "LONG",
         "Сильное отклонение",
         "Направленный день вверх",
@@ -262,6 +263,46 @@ def test_variant2_structured_intraday_card_without_world_line() -> None:
         "Повышенная внутридневная волатильность",
     ):
         assert banned not in card
+
+
+def test_neutral_watch_confirmation_omits_wait_suffix() -> None:
+    from tinvest_signal_engine.domain.signal_llm import format_llm_verdict_ru
+    from tinvest_signal_engine.signal_locale import format_plain_alert_ru
+
+    assert format_llm_verdict_ru("NEUTRAL", "WATCH_CONFIRMATION") == "НЕЙТРАЛЬНО"
+    assert format_llm_verdict_ru("LONG", "WAIT_CONFIRMATION") == "ЛОНГ"
+    assert format_llm_verdict_ru("SHORT", "WAIT") == "ШОРТ"
+    assert format_llm_verdict_ru("", "WATCH_CONFIRMATION") == ""
+    assert format_llm_verdict_ru("LONG", "BUY_MOMENTUM") == "ЛОНГ · по импульсу"
+
+    sig = _signal(
+        ticker="CRH7",
+        class_code="SPBFUT",
+        signal_type="volume_spike",
+        payload={
+            "window_notional": 250_000_000.0,
+            "llm_analysis": {
+                "trade_bias": "NEUTRAL",
+                "suggested_action": "WATCH_CONFIRMATION",
+            },
+        },
+    )
+    html_card = build_telegram_html(
+        sig,
+        {"quality_tier": "medium"},
+        ticker_terminal_url="https://example.test/crh7",
+        instrument_page_url="https://example.test/crh7-inst",
+    )
+    assert html_card.splitlines()[0] == '<a href="https://example.test/crh7"><b>CRH7</b></a> · <b>НЕЙТРАЛЬНО</b>'
+    assert "ждём подтверждения" not in html_card
+
+    plain_card = format_plain_alert_ru(
+        sig,
+        ticker_terminal_url="https://example.test/crh7",
+        instrument_page_url="https://example.test/crh7-inst",
+    )
+    assert plain_card.splitlines()[0] == "CRH7 · НЕЙТРАЛЬНО"
+    assert "ждём подтверждения" not in plain_card
 
 
 def test_aggressive_trade_burst_compact_format_hides_noise_stats() -> None:

@@ -12,6 +12,7 @@ from tinvest_signal_engine.domain.futures_expiration import (
     lookup_moex_record,
 )
 from tinvest_signal_engine.domain.market_regime import MOEX_HOLIDAY_DATES
+from tinvest_signal_engine.domain.text_utils import truncate_text_ellipsis
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -472,7 +473,7 @@ def compute_market_pulse_data(
         gold_change_pct=gold_change_pct,
         news_positive=pos_n,
         news_negative=neg_n,
-        top_headline=top_headline[:96],
+        top_headline=truncate_text_ellipsis(top_headline, 96),
         updated_label=updated_label,
         data_basis_note=data_basis_note,
         is_weekend_basis=is_weekend,
@@ -1015,7 +1016,7 @@ def build_calendar_card_data(
             date_str=str(getattr(ev, "event_date", "") or "")[:10],
             time_msk=str(getattr(ev, "time_msk", "") or "")[:5],
             category=str(getattr(ev, "category", "MOEX") or "MOEX").upper(),
-            title_ru=str(getattr(ev, "title_ru", "") or "").strip()[:64],
+            title_ru=truncate_text_ellipsis(str(getattr(ev, "title_ru", "") or ""), 64),
         )
         for ev in list(events)[:max_rows]
     ]

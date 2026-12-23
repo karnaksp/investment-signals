@@ -1335,7 +1335,11 @@ class TelegramAlertSink:
 
                 text = _safe_truncate_html(text, 4096)
             else:
-                text = text[:4096]
+                from tinvest_signal_engine.domain.text_utils import (
+                    truncate_multiline_ellipsis,
+                )
+
+                text = truncate_multiline_ellipsis(text, 4096)
         payload: dict[str, Any] = {
             "chat_id": self._chat_id,
             "text": text,
@@ -1421,10 +1425,14 @@ class TelegramAlertSink:
             if response.status_code == 429:
                 response.raise_for_status()
 
+            from tinvest_signal_engine.domain.text_utils import (
+                truncate_multiline_ellipsis,
+            )
+
             plain = self._format_plain_fallback(signal)
             plain_payload: dict[str, Any] = {
                 "chat_id": self._chat_id,
-                "text": plain[:4096],
+                "text": truncate_multiline_ellipsis(plain, 4096),
                 "disable_web_page_preview": True,
             }
             if self._message_thread_id is not None:
@@ -1457,10 +1465,16 @@ class TelegramAlertSink:
         """Edit an existing Telegram message in-place (used for 60s cluster consolidation)."""
         if self._client is None or not self._bot_token or not self._chat_id or not message_id:
             return False
+        if len(text) > 4096:
+            from tinvest_signal_engine.adapters.telegram_command_replies import (
+                _safe_truncate_html,
+            )
+
+            text = _safe_truncate_html(text, 4096)
         payload: dict[str, Any] = {
             "chat_id": self._chat_id,
             "message_id": int(message_id),
-            "text": text[:4096],
+            "text": text,
             "parse_mode": "HTML",
             "disable_web_page_preview": True,
         }
@@ -1482,9 +1496,15 @@ class TelegramAlertSink:
         """Send a compact 1-line HTML reply (fail-open fallback for cluster updates)."""
         if self._client is None or not self._bot_token or not self._chat_id:
             return False
+        if len(text) > 4096:
+            from tinvest_signal_engine.adapters.telegram_command_replies import (
+                _safe_truncate_html,
+            )
+
+            text = _safe_truncate_html(text, 4096)
         payload: dict[str, Any] = {
             "chat_id": self._chat_id,
-            "text": text[:4096],
+            "text": text,
             "parse_mode": "HTML",
             "disable_web_page_preview": True,
             "reply_to_message_id": int(reply_to_message_id),

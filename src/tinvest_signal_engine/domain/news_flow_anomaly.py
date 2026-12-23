@@ -16,6 +16,7 @@ from tinvest_signal_engine.domain.news_intelligence import (
     has_tier1_source,
 )
 from tinvest_signal_engine.domain.number_format import signed_float
+from tinvest_signal_engine.domain.text_utils import truncate_text_ellipsis
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -162,7 +163,7 @@ def detect_priced_in_news(
                 NewsFlowAnomaly(
                     kind="PRICED_IN",
                     ticker=t,
-                    title_ru=c.title[:140],
+                    title_ru=truncate_text_ellipsis(c.title, 140),
                     detail_ru=(
                         f"Новость ({sent_ru}, {int(age_min)} мин назад), но реакция {t}: "
                         f"{signed_float(move, 2)}% — рынок не верит / уже в цене."

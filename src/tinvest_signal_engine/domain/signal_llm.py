@@ -105,9 +105,9 @@ _BIAS_RU_MAP: dict[str, str] = {
 }
 
 _ACTION_RU_MAP: dict[str, str] = {
-    "WATCH_CONFIRMATION": "ждём подтверждения",
-    "WAIT_CONFIRMATION": "ждём подтверждения",
-    "WAIT": "ждём подтверждения",
+    "WATCH_CONFIRMATION": "",
+    "WAIT_CONFIRMATION": "",
+    "WAIT": "",
     "BUY_MOMENTUM": "по импульсу",
     "SELL_MOMENTUM": "по импульсу",
     "LONG_MOMENTUM": "по импульсу",

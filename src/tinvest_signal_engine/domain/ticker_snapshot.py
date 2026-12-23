@@ -10,6 +10,7 @@ from tinvest_signal_engine.domain.recent_signals_view import (
     RecentDeliveredSignal,
     signal_type_label_ru,
 )
+from tinvest_signal_engine.domain.text_utils import truncate_text_ellipsis
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,7 +123,7 @@ def format_ticker_snapshot_html(data: TickerSnapshotData) -> str:
                 else ""
             )
             src_suffix = f" <i>({src_html})</i>" if src_html else ""
-            lines.append(f"{dot} {html.escape(headline[:105])}{src_suffix}")
+            lines.append(f"{dot} {html.escape(truncate_text_ellipsis(headline, 105))}{src_suffix}")
 
     if data.recent_signals:
         lines.append("")

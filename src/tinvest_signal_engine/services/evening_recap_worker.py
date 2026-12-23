@@ -20,6 +20,7 @@ from tinvest_signal_engine.config import load_secret
 from tinvest_signal_engine.domain.chart_models import build_sector_heatmap
 from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
 from tinvest_signal_engine.domain.market_regime import is_moex_holiday
+from tinvest_signal_engine.domain.text_utils import truncate_text_ellipsis
 from tinvest_signal_engine.services.market_pulse import build_redis_client
 
 logger = logging.getLogger(__name__)
@@ -80,27 +81,9 @@ def _fmt_pct_2(val: float) -> str:
     return "0.00%" if abs(val) < 0.005 else f"{val:+.2f}%"
 
 
-_TRAILING_RU_STOPWORDS = frozenset({
-    "в", "во", "на", "при", "о", "об", "по", "с", "со",
-    "из", "за", "к", "ко", "от", "до", "для", "у",
-    "и", "а", "но", "или", "что", "как", "не", "ни",
-})
-
-
 def _truncate_headline_words(text: str, max_len: int = 110) -> str:
     """Truncate a news headline cleanly on a word boundary with ellipsis."""
-    cleaned = " ".join((text or "").split())
-    if len(cleaned) <= max_len:
-        return cleaned
-    cut = cleaned[: max_len - 1].rsplit(" ", 1)[0].rstrip(",;:-—")
-    if cut:
-        parts = cut.split()
-        while len(parts) > 1 and parts[-1].lower().strip("«»\"'().,;:-—") in _TRAILING_RU_STOPWORDS:
-            parts.pop()
-        cut = " ".join(parts).rstrip(",;:-—")
-    if not cut:
-        cut = cleaned[: max_len - 1]
-    return f"{cut}…"
+    return truncate_text_ellipsis(text, max_len)
 
 
 def _join_html_lines_within_limit(lines: list[str], limit: int = 1024) -> str:
@@ -115,7 +98,7 @@ def _join_html_lines_within_limit(lines: list[str], limit: int = 1024) -> str:
     import re as _re
 
     plain = _re.sub(r"<[^>]+>", "", lines[0])
-    return html.escape(plain[: max(0, limit - 1)])
+    return html.escape(truncate_text_ellipsis(plain, limit))
 
 
 def build_evening_recap_payload(

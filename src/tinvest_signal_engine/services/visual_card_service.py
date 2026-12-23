@@ -34,6 +34,7 @@ from tinvest_signal_engine.domain.telegram_callbacks import (
     build_chart_action_keyboard,
     build_heatmap_sector_keyboard,
 )
+from tinvest_signal_engine.domain.text_utils import truncate_text_ellipsis
 from tinvest_signal_engine.services.market_pulse import (
     ClickHouseMoexStatsAdapter,
     build_redis_client,
@@ -729,7 +730,7 @@ def fetch_recent_delivered_signals(*, limit: int = 5, ticker: str | None = None)
                             direction=inferred_dir,
                             delivered_at_msk=ts_lbl,
                             best_return_pct=outcomes_map.get(str(sid)),
-                            summary=str(summary_ru or "")[:120],
+                            summary=truncate_text_ellipsis(str(summary_ru or ""), 120),
                         )
                     )
                 return out
@@ -3734,7 +3735,7 @@ def build_news_board_card(
     lines = [header]
     for i, c in enumerate(relevant[:5], start=1):
         raw_t = clean_news_headline(str(getattr(c, "title", "") or ""))
-        short_t = (raw_t[:82].rstrip() + "…") if len(raw_t) > 85 else raw_t
+        short_t = truncate_text_ellipsis(raw_t, 85)
         safe_t = _html.escape(short_t)
         src_lbl = format_cluster_sources_html(c, max_sources=2, default_label="RSS")
         if "<a href=" in src_lbl:

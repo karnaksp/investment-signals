@@ -31,6 +31,7 @@ from tinvest_signal_engine.domain.news_intelligence import (
     reclassify_stored_cluster,
 )
 from tinvest_signal_engine.domain.signal_llm import NewsArticle
+from tinvest_signal_engine.domain.text_utils import truncate_text_ellipsis
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -673,7 +674,7 @@ class MultiSourceNewsPoller:
             if not title:
                 raw_text = str(content_obj.get("text") or "").strip()
                 first_line = next((ln.strip() for ln in raw_text.splitlines() if ln.strip()), "")
-                title = first_line[:200]
+                title = truncate_text_ellipsis(first_line, 200)
             if not title:
                 continue
             summary = str(content_obj.get("announce") or content_obj.get("text") or "").strip()
@@ -769,11 +770,11 @@ class MultiSourceNewsPoller:
             if len(full_text) < 20:
                 continue
             first_line = cleaned_lines[0] if cleaned_lines else full_text
-            title = first_line.lstrip(leading_glyphs).strip()[:200]
+            title = truncate_text_ellipsis(first_line.lstrip(leading_glyphs).strip(), 200)
             if not title:
-                title = full_text.lstrip(leading_glyphs).strip()[:200]
+                title = truncate_text_ellipsis(full_text.lstrip(leading_glyphs).strip(), 200)
             rest = " ".join(cleaned_lines[1:]).strip()
-            summary = rest[:300]
+            summary = truncate_text_ellipsis(rest, 300)
             url = f"https://t.me/{post_ref}"
             cluster = classify_news_item(
                 title=title,

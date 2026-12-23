@@ -31,6 +31,7 @@ from tinvest_signal_engine.domain.signal_llm import (
     resolve_benchmark_note,
     resolve_instrument_info,
 )
+from tinvest_signal_engine.domain.text_utils import truncate_text_ellipsis
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -185,7 +186,7 @@ class SignalLlmEnrichmentUseCase:
             RecentSignalSummary(
                 detected_at=now,
                 signal_type=signal_type,
-                summary=headline_ru[:120],
+                summary=truncate_text_ellipsis(headline_ru, 120),
                 last_price=last_price,
                 price_change_bps=price_change_bps,
                 signed_delta_qty=signed_delta_qty,

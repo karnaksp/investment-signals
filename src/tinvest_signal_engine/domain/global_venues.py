@@ -17,6 +17,7 @@ from tinvest_signal_engine.domain.futures_expiration import (
     resolve_front_month_instrument,
 )
 from tinvest_signal_engine.domain.number_format import signed_float
+from tinvest_signal_engine.domain.text_utils import truncate_multiline_ellipsis
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -1134,7 +1135,7 @@ def format_global_venue_context_for_copilot(
         parts.append("• " + " ".join(bits))
 
     text = "\n".join(parts)
-    return text[:697] + "..." if len(text) > 700 else text
+    return truncate_multiline_ellipsis(text, 700)
 
 
 def _normalize_signal_root(ticker: str) -> tuple[str, str]:

@@ -14,6 +14,7 @@ from tinvest_signal_engine.domain.chart_models import (
 from tinvest_signal_engine.domain.futures_expiration import (
     tickers_refer_to_same_instrument,
 )
+from tinvest_signal_engine.domain.text_utils import truncate_text_ellipsis
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -31,26 +32,8 @@ _PERPETUAL_FORTS = frozenset({
 })
 
 
-_TRAILING_RU_STOPWORDS = frozenset({
-    "в", "во", "на", "при", "о", "об", "по", "с", "со",
-    "из", "за", "к", "ко", "от", "до", "для", "у",
-    "и", "а", "но", "или", "что", "как",
-})
-
-
 def _truncate_words(text: str, max_len: int = 85) -> str:
-    cleaned = " ".join((text or "").split())
-    if len(cleaned) <= max_len:
-        return cleaned
-    cut = cleaned[: max_len - 1].rsplit(" ", 1)[0].rstrip(",;:-—")
-    if cut:
-        parts = cut.split()
-        while len(parts) > 1 and parts[-1].lower().strip("«»\"'().,;:-—") in _TRAILING_RU_STOPWORDS:
-            parts.pop()
-        cut = " ".join(parts).rstrip(",;:-—")
-    if not cut:
-        cut = cleaned[: max_len - 1]
-    return f"{cut}…"
+    return truncate_text_ellipsis(text, max_len, ellipsis="…")
 
 
 def _classify_position_sector(ticker: str) -> str:

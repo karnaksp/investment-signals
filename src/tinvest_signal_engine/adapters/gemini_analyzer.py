@@ -33,6 +33,7 @@ from tinvest_signal_engine.domain.signal_llm import (
     RetracementGuardContext,
     RetracementGuardDecision,
 )
+from tinvest_signal_engine.domain.text_utils import truncate_text_ellipsis
 
 logger = logging.getLogger(__name__)
 
@@ -835,14 +836,14 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             model_used = str(resp.extensions.get("gemini_model") or self._analyzer_model)
             raw_bullets = parsed.get("bullets_ru")
             bullets = (
-                tuple(str(b).strip()[:180] for b in raw_bullets if str(b).strip())[:3]
+                tuple(truncate_text_ellipsis(str(b), 180) for b in raw_bullets if str(b).strip())[:3]
                 if isinstance(raw_bullets, (list, tuple))
                 else ()
             )
-            market_impact = str(parsed.get("market_impact_ru") or "").strip()[:420]
+            market_impact = truncate_text_ellipsis(str(parsed.get("market_impact_ru") or ""), 420)
             if not bullets and not market_impact:
                 return None
-            headline_ru = str(parsed.get("headline_ru") or "").strip()[:160]
+            headline_ru = truncate_text_ellipsis(str(parsed.get("headline_ru") or ""), 160)
             direction = str(parsed.get("direction_hint") or "NEUTRAL").strip().upper()
             if direction not in {"BULLISH", "BEARISH", "MIXED", "NEUTRAL"}:
                 direction = "NEUTRAL"

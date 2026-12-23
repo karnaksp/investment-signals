@@ -1510,13 +1510,17 @@ def _handle_callback_query(
         raw_l = rc.get("market:moex:levels")
         prices = _json.loads(raw_p.decode("utf-8") if isinstance(raw_p, (bytes, bytearray)) else str(raw_p)) if raw_p else {}
         levels = _json.loads(raw_l.decode("utf-8") if isinstance(raw_l, (bytes, bytearray)) else str(raw_l)) if raw_l else {}
-        s_html = format_sector_detail_html(prices, levels, action.action)
+        from tinvest_signal_engine.adapters.telegram_command_replies import (
+            _safe_truncate_html,
+        )
+
+        s_html = _safe_truncate_html(format_sector_detail_html(prices, levels, action.action), 4096)
         send_command_reply(
             client,
             f"https://api.telegram.org/bot{token}/sendMessage",
             {
                 "chat_id": chat_id,
-                "text": s_html[:4096],
+                "text": s_html,
                 "parse_mode": "HTML",
                 "disable_web_page_preview": True,
                 **({"message_thread_id": thread_id} if thread_id is not None else {}),

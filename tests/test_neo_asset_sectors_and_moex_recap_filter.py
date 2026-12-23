@@ -159,9 +159,9 @@ def test_recap_truncates_headlines_on_word_boundary() -> None:
     )
     truncated = _truncate_headline_words(headline, 110)
     assert len(truncated) <= 110
-    assert truncated.endswith("…")
-    assert not truncated.endswith("к 2…")
-    assert not truncated.endswith("к…")
+    assert truncated.endswith("...")
+    assert not truncated.endswith("к 2...")
+    assert not truncated.endswith("к...")
 
     _png, caption = build_evening_recap_payload(
         prices={"SBER_TQBR": {"last": 270.0, "change_pct": 1.0}},
@@ -171,5 +171,5 @@ def test_recap_truncates_headlines_on_word_boundary() -> None:
         date_label="22.12.2026",
         now=datetime(2026, 12, 22, 16, 0, tzinfo=UTC),
     )
-    assert "…" in caption
+    assert "..." in caption
     assert "к 2 (" not in caption

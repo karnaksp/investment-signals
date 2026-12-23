@@ -12,6 +12,7 @@ from tinvest_signal_engine.domain.market_regime import (
     MarketRegimeSnapshot,
     format_market_compass_html,
 )
+from tinvest_signal_engine.domain.text_utils import truncate_text_ellipsis
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -415,7 +416,7 @@ def format_news_command_html(clusters: Sequence[object], *, ticker_filter: str =
         sent = str(getattr(c, "sentiment", "NEUTRAL")).upper()
         dot = "🟢" if sent == "POSITIVE" else ("🔴" if sent == "NEGATIVE" else "⚪")
         impact = int(getattr(c, "impact_score", 0) or 0)
-        title_raw = clean_news_headline(str(getattr(c, "title", "")))[:130]
+        title_raw = truncate_text_ellipsis(clean_news_headline(str(getattr(c, "title", ""))), 130)
         title = html.escape(title_raw)
         url = str(getattr(c, "url", "") or "").strip()
         if url.startswith(("http://", "https://")):

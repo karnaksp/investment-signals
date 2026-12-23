@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.domain.number_format import signed_float
+from tinvest_signal_engine.domain.text_utils import truncate_text_ellipsis
 from tinvest_signal_engine.domain.trader_profile import ManualPosition, TraderProfile
 
 if TYPE_CHECKING:
@@ -499,7 +500,7 @@ def format_broker_portfolio_html(
             lines.append(f"<i>…ещё {len(ordered) - 25} позиций</i>")
 
     if snapshot.last_error:
-        lines.append(f"\n<i>Примечание: {html.escape(snapshot.last_error[:180])}</i>")
+        lines.append(f"\n<i>Примечание: {html.escape(truncate_text_ellipsis(snapshot.last_error, 180))}</i>")
     lines.append("\n<i>Спросить деск: <code>/ask что с моим портфелем?</code> · Отключить: <code>/disconnect</code></i>")
     return "\n".join(lines)
 

@@ -14,6 +14,7 @@ from tinvest_signal_engine.domain.news_intelligence import (
     format_cluster_sources_html,
 )
 from tinvest_signal_engine.domain.number_format import signed_float
+from tinvest_signal_engine.domain.text_utils import truncate_text_ellipsis
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -56,7 +57,7 @@ def build_personal_signal_dm_html(
         f"<b>🛡 Телохранитель портфеля · {html.escape(position.ticker)}</b>\n"
         f"• Ваша позиция: <b>{side_ru}</b> ({position.quantity:g} шт., P&L <b>{signed_float(position.pnl_pct, 2)}%</b>)\n"
         f"• Сигнал по <b>{html.escape(signal_ticker)}</b>{px_line}: {html.escape(align)}\n"
-        f"• {html.escape(signal_headline_ru[:220])}"
+        f"• {html.escape(truncate_text_ellipsis(signal_headline_ru, 220))}"
     )
 
 
@@ -71,7 +72,7 @@ def build_personal_news_dm_html(
     link_part = f"\n• {src_title}: {src_html}"
     return (
         f"<b>🛡 Новость по вашей бумаге · {html.escape(position.ticker)}</b>\n"
-        f"{sent_icon} {html.escape(cluster.title[:220])}"
+        f"{sent_icon} {html.escape(truncate_text_ellipsis(cluster.title, 220))}"
         f"{link_part}"
     )
 
@@ -185,7 +186,7 @@ def build_personal_morning_briefing_html(
             icon = "🟢" if c.sentiment == "POSITIVE" else ("🔴" if c.sentiment == "NEGATIVE" else "•")
             src_html = format_cluster_sources_html(c, max_sources=2, default_label="Источник" if c.url else "")
             src_suffix = f" <i>({src_html})</i>" if src_html else ""
-            lines.append(f"{icon} <b>{html.escape(pt)}</b>: {html.escape(c.title[:160])}{src_suffix}")
+            lines.append(f"{icon} <b>{html.escape(pt)}</b>: {html.escape(truncate_text_ellipsis(c.title, 160))}{src_suffix}")
     else:
         lines.append("\n• За ночь значимых новостей по вашим бумагам в 40 лентах не выходило.")
 

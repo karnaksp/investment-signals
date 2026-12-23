@@ -9,6 +9,8 @@ import re
 import time
 from typing import TYPE_CHECKING, Any
 
+from tinvest_signal_engine.domain.text_utils import truncate_multiline_ellipsis
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
 
@@ -118,7 +120,7 @@ def _safe_truncate_html(text: str, limit: int) -> str:
         return text
     if limit <= 0:
         return ""
-    cut_len = max(0, limit - 1)
+    cut_len = max(0, limit - 3)
     for _ in range(16):
         chunk = text[:cut_len]
         # Prefer trimming at a nearby word boundary only if no tag starts after it
@@ -142,16 +144,16 @@ def _safe_truncate_html(text: str, limit: int) -> str:
                         del stack[idx:]
                         break
         closing = "".join(f"</{tag}>" for tag in reversed(stack))
-        ellipsis = "" if chunk.endswith("…") else "…"
+        ellipsis = "" if chunk.endswith(("...", "…")) else "..."
         candidate = f"{chunk}{ellipsis}{closing}"
         if len(candidate) <= limit:
             return candidate
         overflow = len(candidate) - limit
         cut_len = max(0, cut_len - max(overflow, 1))
         if cut_len == 0:
-            return "…"[:limit]
+            return "..."[:limit]
     # Hard fallback preserving limit
-    return text[: max(0, limit - 1)] + "…"
+    return truncate_multiline_ellipsis(text, limit)
 
 
 def _parse_chat_id(chat_id: str | int | None) -> int | None:
@@ -276,7 +278,11 @@ def edit_message_text(
     payload: dict[str, Any] = {
         "chat_id": chat_id,
         "message_id": message_id,
-        "text": _safe_truncate_html(text, 4096) if parse_mode.upper() == "HTML" else text[:4096],
+        "text": (
+            _safe_truncate_html(text, 4096)
+            if parse_mode.upper() == "HTML"
+            else truncate_multiline_ellipsis(text, 4096)
+        ),
         "parse_mode": parse_mode,
         "disable_web_page_preview": True,
     }
@@ -316,7 +322,11 @@ def send_photo_bytes(
 
     data: dict[str, Any] = {"chat_id": str(chat_id)}
     if caption:
-        data["caption"] = _safe_truncate_html(caption, 1024) if parse_mode.upper() == "HTML" else caption[:1024]
+        data["caption"] = (
+            _safe_truncate_html(caption, 1024)
+            if parse_mode.upper() == "HTML"
+            else truncate_multiline_ellipsis(caption, 1024)
+        )
         data["parse_mode"] = parse_mode
     if reply_to_message_id is not None:
         data["reply_to_message_id"] = str(reply_to_message_id)
@@ -383,7 +393,11 @@ def send_document_file(
         return False
     data: dict[str, Any] = {"chat_id": str(chat_id)}
     if caption:
-        data["caption"] = _safe_truncate_html(caption, 1024) if parse_mode.upper() == "HTML" else caption[:1024]
+        data["caption"] = (
+            _safe_truncate_html(caption, 1024)
+            if parse_mode.upper() == "HTML"
+            else truncate_multiline_ellipsis(caption, 1024)
+        )
         data["parse_mode"] = parse_mode
     if reply_to_message_id is not None:
         data["reply_to_message_id"] = str(reply_to_message_id)
@@ -413,7 +427,7 @@ def send_command_reply(
         if str(send_payload.get("parse_mode") or "").upper() == "HTML":
             send_payload["text"] = _safe_truncate_html(raw_text, 4096)
         else:
-            send_payload["text"] = raw_text[:4096]
+            send_payload["text"] = truncate_multiline_ellipsis(raw_text, 4096)
     for attempt in range(3):
         response = client.post(url, json=send_payload)
         if response.status_code != 429 or attempt == 2:

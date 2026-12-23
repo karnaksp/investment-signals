@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
+from tinvest_signal_engine.domain.text_utils import truncate_text_ellipsis
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -129,7 +130,7 @@ def format_personal_digest_html(data: PersonalDigestData) -> str:
                 else ""
             )
             src_suffix = f" <i>({src_html})</i>" if src_html else ""
-            lines.append(f"{dot} {html.escape(title[:105])}{src_suffix}")
+            lines.append(f"{dot} {html.escape(truncate_text_ellipsis(title, 105))}{src_suffix}")
 
     if not (data.positions_summary or data.watch_movers or data.nearest_alerts):
         lines.append("\n<i>Настройте /watch, /pos и /alert — они появятся прямо в этом брифинге.</i>")
