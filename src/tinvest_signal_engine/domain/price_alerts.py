@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import math
 import re
 import uuid
 from dataclasses import dataclass
@@ -110,7 +111,7 @@ def format_alert_list_html(alerts: tuple[PriceAlert, ...]) -> str:
             else f"≤ {a.target_price:g}" if a.condition == "lt" and a.target_price is not None
             else f"пробой {a.condition.upper()}"
         )
-        lines.append(f"• <code>{a.alert_id}</code> · <b>{html.escape(a.ticker)}</b> {cond_txt}")
+        lines.append(f"• <code>{html.escape(a.alert_id)}</code> · <b>{html.escape(a.ticker)}</b> {cond_txt}")
     lines.append("\nУдалить: <code>/alert del ID</code> · Очистить: <code>/alert clear</code>")
     return "\n".join(lines)
 
@@ -141,7 +142,7 @@ def apply_alert_command(
 
     # Parse compact forms: "SBER>305", "SBER > 305", "SBER выше 305", "SBER ≥ 305", "MXH7 pdh"
     m_compact = re.fullmatch(
-        r"([A-Za-z0-9._-]+)\s*(>=|<=|[><≥≤]|выше|ниже|above|below)\s*([0-9]+(?:[.,][0-9]+)?)",
+        r"([A-Za-z0-9._-]{1,24})\s*(>=|<=|[><≥≤]|выше|ниже|above|below)\s*([0-9]+(?:[.,][0-9]+)?)",
         raw,
         re.IGNORECASE,
     )
@@ -196,8 +197,8 @@ def apply_alert_command(
 
     if len(alerts) >= MAX_ALERTS:
         return alerts, f"Достигнут лимит ({MAX_ALERTS} алертов). Удалите старые через <code>/alert del ID</code>."
-    if target_price is not None and target_price <= 0:
-        return alerts, "Целевая цена должна быть положительной."
+    if target_price is not None and (not math.isfinite(target_price) or target_price <= 0):
+        return alerts, "Целевая цена должна быть конечным положительным числом."
 
     ts = (now or datetime.now(tz=UTC)).isoformat()
     aid = uuid.uuid4().hex[:6]

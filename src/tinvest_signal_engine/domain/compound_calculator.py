@@ -65,10 +65,17 @@ def compute_compound_growth(
     if start_rub <= 0 or monthly_pct <= 0 or monthly_pct > 100.0 or months < 1 or months > 120:
         return None
     rate = monthly_pct / 100.0
-    final = start_rub * ((1.0 + rate) ** months)
+    try:
+        final = start_rub * ((1.0 + rate) ** months)
+    except OverflowError:
+        return None
     profit = final - start_rub
+    if not (math.isfinite(final) and math.isfinite(profit)):
+        return None
     total_ret = (profit / start_rub) * 100.0
     net_final = start_rub + profit * (1.0 - max(0.0, ndfl_pct) / 100.0)
+    if not (math.isfinite(total_ret) and math.isfinite(net_final)):
+        return None
 
     checkpoints = sorted({m for m in (3, 6, 12, 24, 36, months) if 1 <= m <= months})
     milestones = tuple(

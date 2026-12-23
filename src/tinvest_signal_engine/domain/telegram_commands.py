@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
     {
         "/menu", "/market", "/metals", "/rub", "/levels", "/calendar",
-        "/chart", "/compare", "/spread", "/corr", "/heatmap", "/sectors", "/breadth", "/pulse", "/basis", "/movers", "/vol", "/divergence",
+        "/chart", "/compare", "/spread", "/corr", "/heatmap", "/sectors", "/breadth", "/pulse", "/basis", "/curve", "/movers", "/vol", "/divergence",
         "/news", "/catalog", "/glossary", "/session", "/digest",
         "/watch", "/connect", "/disconnect", "/pos", "/risk", "/riskcalc", "/rr", "/atr", "/pivot", "/kelly", "/compound", "/fee", "/avg", "/pnl", "/div", "/margin", "/tax", "/bond", "/cbr", "/check", "/stress", "/riskmap", "/mybrief", "/myjournal", "/crowd", "/anomalies", "/newsspeed", "/gaps", "/carry", "/quiz", "/alert", "/note", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/hours", "/weekdays", "/toptickers", "/exp", "/snap",
         "/shadow", "/health",

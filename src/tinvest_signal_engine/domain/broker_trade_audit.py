@@ -110,8 +110,18 @@ def reconstruct_closed_trades_fifo(
     recent_signals: Sequence[Mapping[str, object]] = (),
 ) -> tuple[ReconstructedTrade, ...]:
     """Match executed buy/sell fills via FIFO into closed trades tagged with MSK hour & signal alignment."""
+    import math
+
     ordered = sorted(
-        (f for f in fills if f.quantity > 0 and f.price > 0 and f.side in {"buy", "sell"}),
+        (
+            f
+            for f in fills
+            if math.isfinite(f.quantity)
+            and math.isfinite(f.price)
+            and f.quantity > 0
+            and f.price > 0
+            and f.side in {"buy", "sell"}
+        ),
         key=lambda x: x.executed_at,
     )
     # queue per ticker: [signed_qty, price, comm_per_unit, executed_at]

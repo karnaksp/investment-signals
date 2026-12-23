@@ -87,7 +87,7 @@ def truncate_multiline_ellipsis(text: str, max_len: int, *, ellipsis: str = "...
 
 
 _PAIR_PERPA_RE = re.compile(
-    r"^(BTC|ETH|SOL|XRP|TRX|TON|DOGE|ADA|AVAX|DOT|LINK|LTC|BNB|USD|EUR|CNY|GLD|SLV)(USD|USDT|RUB)PERPA$",
+    r"^([A-Za-z0-9]{2,10})(USD|USDT|RUB)PERPA$",
     re.IGNORECASE,
 )
 _SINGLE_PERPA_RE = re.compile(r"^([A-Za-z0-9]{2,8})PERPA$", re.IGNORECASE)

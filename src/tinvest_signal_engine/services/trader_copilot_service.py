@@ -101,7 +101,11 @@ def _record_message(
         oldest_id = next(iter(_RECENT_MESSAGES))
         _RECENT_MESSAGES.pop(oldest_id, None)
 
-    hist = _CHAT_HISTORY.setdefault(chat_id, [])
+    if len(_CHAT_HISTORY) > 200:
+        oldest_chat = next(iter(_CHAT_HISTORY))
+        _CHAT_HISTORY.pop(oldest_chat, None)
+    hist = _CHAT_HISTORY.pop(chat_id, [])
+    _CHAT_HISTORY[chat_id] = hist
     if msg_id not in hist:
         hist.append(msg_id)
         if len(hist) > 40:
@@ -644,7 +648,7 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
             )
             res_cbr = compute_cbr_benchmark(rate_val, target_yield_pct=target_val)
         except ValueError as exc:
-            return f"⚠️ {exc}\n\n{format_cbr_usage_html()}"
+            return f"⚠️ {html.escape(str(exc))}\n\n{format_cbr_usage_html()}"
         return format_cbr_benchmark_html(res_cbr)
     if command == "/tax":
         from tinvest_signal_engine.domain.ru_tax_calculator import (
@@ -665,7 +669,7 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
             )
             res_tax = compute_ru_investment_tax(gross_val, loss_offset_rub=loss_val)
         except ValueError as exc:
-            return f"⚠️ {exc}\n\n{format_ru_tax_usage_html()}"
+            return f"⚠️ {html.escape(str(exc))}\n\n{format_ru_tax_usage_html()}"
         return format_ru_tax_html(res_tax)
     if command == "/bond":
         from tinvest_signal_engine.domain.bond_calculator import (
@@ -693,7 +697,7 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
                 coupons_per_year=coups_per_year,
             )
         except ValueError as exc:
-            return f"⚠️ {exc}\n\n{format_bond_usage_html()}"
+            return f"⚠️ {html.escape(str(exc))}\n\n{format_bond_usage_html()}"
         return format_bond_yield_html(res_bond)
     if command == "/exp":
         from tinvest_signal_engine.domain.futures_expiration import (
@@ -729,7 +733,7 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
         try:
             res_rr = compute_risk_reward(entry_val, stop_val, target_val, label=lbl)
         except ValueError as exc:
-            return f"⚠️ {exc}\n\n{format_rr_usage_html()}"
+            return f"⚠️ {html.escape(str(exc))}\n\n{format_rr_usage_html()}"
         return format_rr_html(res_rr)
     if command == "/kelly":
         from tinvest_signal_engine.adapters.redis_trade_journal import (
@@ -1292,6 +1296,7 @@ def _handle_callback_query(
     msg = cb_query.get("message") or {}
     chat = msg.get("chat") or {}
     chat_id = chat.get("id")
+    chat_type = str(chat.get("type") or "")
     msg_id = msg.get("message_id")
     thread_id = msg.get("message_thread_id")
     user = cb_query.get("from") or {}
@@ -1457,6 +1462,15 @@ def _handle_callback_query(
                 build_portfolio_radar_card,
             )
 
+            if target == "portfolio" and chat_type != "private":
+                answer_callback_query(
+                    client,
+                    token,
+                    cb_id,
+                    text="Личный портфель доступен только в ЛС с ботом 🔒",
+                    show_alert=True,
+                )
+                return
             answer_callback_query(client, token, cb_id)
             _builders = {
                 "levels": build_key_levels_card,
@@ -1481,6 +1495,15 @@ def _handle_callback_query(
                     text=_render_zero_token_command(f"/{target}", f"/{target}"),
                     reply_markup=None,
                 )
+            return
+        if target in {"watch", "journal", "note", "stress"} and chat_type != "private":
+            answer_callback_query(
+                client,
+                token,
+                cb_id,
+                text="Личные данные доступны только в ЛС с ботом 🔒",
+                show_alert=True,
+            )
             return
         if target == "watch":
             from tinvest_signal_engine.adapters.telegram_command_replies import (
@@ -1827,10 +1850,32 @@ def _handle_callback_query(
 
             _raw_np = rc.get("market:moex:prices")
             _np = _json.loads(_raw_np.decode("utf-8") if isinstance(_raw_np, (bytes, bytearray)) else str(_raw_np)) if _raw_np else {}
-            edit_message_text(
-                client, token, chat_id=chat_id, message_id=int(msg_id),
-                text=format_notes_list_html(rem, moex_prices=_np), reply_markup=build_notes_list_keyboard(rem),
-            )
+            _is_photo_msg = bool(msg.get("photo"))
+            _n_text = format_notes_list_html(rem, moex_prices=_np)
+            _n_kb = build_notes_list_keyboard(rem)
+            if _is_photo_msg:
+                import contextlib as _ctx
+
+                from tinvest_signal_engine.adapters.telegram_command_replies import (
+                    _safe_truncate_html as _trunc_html,
+                )
+
+                with _ctx.suppress(Exception):
+                    client.post(
+                        f"https://api.telegram.org/bot{token}/editMessageCaption",
+                        json={
+                            "chat_id": chat_id,
+                            "message_id": int(msg_id),
+                            "caption": _trunc_html(_n_text, 1024),
+                            "parse_mode": "HTML",
+                            "reply_markup": _n_kb or {"inline_keyboard": []},
+                        },
+                    )
+            else:
+                edit_message_text(
+                    client, token, chat_id=chat_id, message_id=int(msg_id),
+                    text=_n_text, reply_markup=_n_kb,
+                )
         return
 
     if action.kind == "alert" and action.action == "del":
@@ -1855,14 +1900,35 @@ def _handle_callback_query(
         else:
             answer_callback_query(client, token, cb_id, text="Алерт уже удалён")
         if msg_id is not None:
-            edit_message_text(
-                client,
-                token,
-                chat_id=chat_id,
-                message_id=int(msg_id),
-                text=format_alert_list_html(rem),
-                reply_markup=build_alert_list_keyboard(rem),
-            )
+            _a_text = format_alert_list_html(rem)
+            _a_kb = build_alert_list_keyboard(rem)
+            if msg.get("photo"):
+                import contextlib as _ctx
+
+                from tinvest_signal_engine.adapters.telegram_command_replies import (
+                    _safe_truncate_html as _trunc_html,
+                )
+
+                with _ctx.suppress(Exception):
+                    client.post(
+                        f"https://api.telegram.org/bot{token}/editMessageCaption",
+                        json={
+                            "chat_id": chat_id,
+                            "message_id": int(msg_id),
+                            "caption": _trunc_html(_a_text, 1024),
+                            "parse_mode": "HTML",
+                            "reply_markup": _a_kb or {"inline_keyboard": []},
+                        },
+                    )
+            else:
+                edit_message_text(
+                    client,
+                    token,
+                    chat_id=chat_id,
+                    message_id=int(msg_id),
+                    text=_a_text,
+                    reply_markup=_a_kb,
+                )
         return
 
     # Curve root-switcher buttons
@@ -2496,7 +2562,8 @@ def run_telegram_listener(
                             rk = (mrc_chat_id, int(mrc_msg_id))
                             prev_cnt = reaction_totals.get(rk, 0)
                             if len(reaction_totals) > 1000:
-                                reaction_totals.clear()
+                                for _old_rk in list(reaction_totals.keys())[:200]:
+                                    reaction_totals.pop(_old_rk, None)
                             reaction_totals[rk] = total_cnt
                             if prev_cnt > 0 and total_cnt > prev_cnt:
                                 _record_audience_event(
@@ -2625,14 +2692,24 @@ def run_telegram_listener(
 
                     zero_token_cmd = parse_zero_token_command(text)
                     is_direct_chat = chat_type == "private"
-                    is_help_command = any(
-                        text.startswith(cmd)
-                        for cmd in ("/start", "/help", "/commands", "/команды", "помощь", "справка")
-                    )
-                    is_command = any(
-                        text.startswith(cmd)
-                        for cmd in ("/ask", "/trader", "/copilot", "/ai", "/desk", "/анализ", "/вопрос")
-                    )
+                    _first_tok = (text.split(maxsplit=1)[0] if text.strip() else "").lower().split("@", 1)[0]
+                    is_help_command = _first_tok in {
+                        "/start",
+                        "/help",
+                        "/commands",
+                        "/команды",
+                        "помощь",
+                        "справка",
+                    }
+                    is_command = _first_tok in {
+                        "/ask",
+                        "/trader",
+                        "/copilot",
+                        "/ai",
+                        "/desk",
+                        "/анализ",
+                        "/вопрос",
+                    }
 
                     if not (is_direct_chat or is_command or is_mention or is_reply_to_bot or is_help_command or zero_token_cmd):
                         continue
@@ -2684,7 +2761,10 @@ def run_telegram_listener(
                         )
 
                         if zero_token_cmd == "/connect":
-                            looks_like_token = len(_cmd_arg) >= 20 or _cmd_arg.startswith("t.")
+                            looks_like_token = (
+                                not any(ch.isspace() for ch in _cmd_arg)
+                                and (len(_cmd_arg) >= 20 or _cmd_arg.startswith("t."))
+                            )
                             if looks_like_token:
                                 # Always scrub the raw token message immediately from Telegram history
                                 if msg_id is not None:
@@ -2915,7 +2995,7 @@ def run_telegram_listener(
                                     f"https://api.telegram.org/bot{token}/sendMessage",
                                     {
                                         "chat_id": chat_id,
-                                        "text": f"⚠️ {exc}\n\n{format_cbr_usage_html()}",
+                                        "text": f"⚠️ {html.escape(str(exc))}\n\n{format_cbr_usage_html()}",
                                         "parse_mode": "HTML",
                                         "reply_to_message_id": msg_id,
                                         **({"message_thread_id": thread_id} if thread_id is not None else {}),
@@ -2951,7 +3031,7 @@ def run_telegram_listener(
                                     f"https://api.telegram.org/bot{token}/sendMessage",
                                     {
                                         "chat_id": chat_id,
-                                        "text": f"⚠️ {exc}\n\n{format_rr_usage_html()}",
+                                        "text": f"⚠️ {html.escape(str(exc))}\n\n{format_rr_usage_html()}",
                                         "parse_mode": "HTML",
                                         "reply_to_message_id": msg_id,
                                         **({"message_thread_id": thread_id} if thread_id is not None else {}),
@@ -2990,7 +3070,7 @@ def run_telegram_listener(
                                     f"https://api.telegram.org/bot{token}/sendMessage",
                                     {
                                         "chat_id": chat_id,
-                                        "text": f"⚠️ {exc}\n\n{format_bond_usage_html()}",
+                                        "text": f"⚠️ {html.escape(str(exc))}\n\n{format_bond_usage_html()}",
                                         "parse_mode": "HTML",
                                         "reply_to_message_id": msg_id,
                                         **({"message_thread_id": thread_id} if thread_id is not None else {}),
@@ -3026,7 +3106,7 @@ def run_telegram_listener(
                                     f"https://api.telegram.org/bot{token}/sendMessage",
                                     {
                                         "chat_id": chat_id,
-                                        "text": f"⚠️ {exc}\n\n{format_ru_tax_usage_html()}",
+                                        "text": f"⚠️ {html.escape(str(exc))}\n\n{format_ru_tax_usage_html()}",
                                         "parse_mode": "HTML",
                                         "reply_to_message_id": msg_id,
                                         **({"message_thread_id": thread_id} if thread_id is not None else {}),
@@ -3121,7 +3201,7 @@ def run_telegram_listener(
                                     f"https://api.telegram.org/bot{token}/sendMessage",
                                     {
                                         "chat_id": chat_id,
-                                        "text": f"⚠️ {exc}\n\n{format_div_usage_html()}",
+                                        "text": f"⚠️ {html.escape(str(exc))}\n\n{format_div_usage_html()}",
                                         "parse_mode": "HTML",
                                         "reply_to_message_id": msg_id,
                                         **({"message_thread_id": thread_id} if thread_id is not None else {}),
@@ -3225,7 +3305,7 @@ def run_telegram_listener(
                                     f"https://api.telegram.org/bot{token}/sendMessage",
                                     {
                                         "chat_id": chat_id,
-                                        "text": f"⚠️ {exc}",
+                                        "text": f"⚠️ {html.escape(str(exc))}",
                                         "parse_mode": "HTML",
                                         "reply_to_message_id": msg_id,
                                         **({"message_thread_id": thread_id} if thread_id is not None else {}),
@@ -3261,7 +3341,7 @@ def run_telegram_listener(
                                     f"https://api.telegram.org/bot{token}/sendMessage",
                                     {
                                         "chat_id": chat_id,
-                                        "text": f"⚠️ {exc}\n\n{format_fee_usage_html()}",
+                                        "text": f"⚠️ {html.escape(str(exc))}\n\n{format_fee_usage_html()}",
                                         "parse_mode": "HTML",
                                         "reply_to_message_id": msg_id,
                                         **({"message_thread_id": thread_id} if thread_id is not None else {}),
@@ -3876,7 +3956,7 @@ def run_telegram_listener(
                         s_lim = 6
                         s_ticker = ""
                         for tok in s_tokens[:2]:
-                            if tok.isdigit():
+                            if tok.isascii() and tok.isdigit():
                                 s_lim = max(1, min(10, int(tok)))
                             elif not s_ticker:
                                 s_ticker = tok.upper().split("_")[0].strip()
@@ -4304,10 +4384,10 @@ def run_telegram_listener(
                         except Exception as exc:
                             logger.debug("Followup lookup skipped: %s", exc)
 
-                    for cmd in ("/ask", "/trader", "/copilot", "/ai", "/desk", "/анализ", "/вопрос"):
-                        if cleaned_text.startswith(cmd):
-                            cleaned_text = cleaned_text[len(cmd):].strip()
-                            break
+                    _ct_head = (cleaned_text.split(maxsplit=1)[0] if cleaned_text.strip() else "").lower().split("@", 1)[0]
+                    if _ct_head in {"/ask", "/trader", "/copilot", "/ai", "/desk", "/анализ", "/вопрос"}:
+                        _ct_parts = cleaned_text.split(maxsplit=1)
+                        cleaned_text = _ct_parts[1].strip() if len(_ct_parts) > 1 else ""
 
                     if not cleaned_text:
                         if reply_to:

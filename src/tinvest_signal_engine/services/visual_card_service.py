@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import json
 import logging
+import math
 import os
 import threading
 import time
@@ -1723,7 +1724,10 @@ def _compute_portfolio_stress_for_user(
     snap = RedisTInvestBrokerStore(rc).load_snapshot(user_id)
     if snap is not None and snap.positions:
         for pos in snap.positions:
-            mv = abs(float(pos.market_value))
+            raw_mv = float(pos.market_value_rub)
+            if not math.isfinite(raw_mv):
+                continue
+            mv = abs(raw_mv)
             if mv <= 0:
                 continue
             hit = lookup_moex_record(pos.ticker, prices)

@@ -37,6 +37,9 @@ class CallbackAction:
     arg2: str = ""
 
 
+_SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,24}$")
+
+
 def parse_callback_data(raw: str | None) -> CallbackAction | None:
     text = (raw or "").strip()
     if not text or len(text.encode("utf-8")) > 64:
@@ -47,15 +50,23 @@ def parse_callback_data(raw: str | None) -> CallbackAction | None:
         return CallbackAction(kind="nav", action=parts[1])
     if head == "sig":
         if len(parts) == 3 and parts[1] in {"chart", "watch", "ask", "pivot", "atr", "debrief"}:
-            return CallbackAction(kind="sig", action=parts[1], arg1=_clean_ticker(parts[2]))
+            sig_ticker = _clean_ticker(parts[2])
+            if sig_ticker:
+                return CallbackAction(kind="sig", action=parts[1], arg1=sig_ticker)
+            return None
         if len(parts) == 4 and parts[1] == "tf" and parts[2] in {"4h", "1d", "3d", "7d"}:
-            return CallbackAction(kind="sig", action="tf", arg1=parts[2], arg2=_clean_ticker(parts[3]))
+            tf_ticker = _clean_ticker(parts[3])
+            if tf_ticker:
+                return CallbackAction(kind="sig", action="tf", arg1=parts[2], arg2=tf_ticker)
+            return None
         if len(parts) == 4 and parts[1] == "fb" and parts[2] in SIGNAL_FEEDBACK_LABELS:
             fb_ticker = _clean_ticker(parts[3])
             if fb_ticker:
                 return CallbackAction(kind="sig", action="fb", arg1=parts[2], arg2=fb_ticker)
     if head == "quiz" and len(parts) == 4 and parts[1] == "vote" and parts[3] in {"long", "short", "skip"}:
-        return CallbackAction(kind="quiz", action="vote", arg1=parts[2][:24], arg2=parts[3])
+        if _SAFE_ID_RE.fullmatch(parts[2]):
+            return CallbackAction(kind="quiz", action="vote", arg1=parts[2], arg2=parts[3])
+        return None
     if head == "crv" and len(parts) == 2:
         r = _clean_ticker(parts[1])
         if r:
@@ -80,9 +91,13 @@ def parse_callback_data(raw: str | None) -> CallbackAction | None:
         if ta and tb:
             return CallbackAction(kind="spd", action="tf", arg1=parts[2], arg2=f"{ta}:{tb}")
     if head == "alert" and len(parts) == 3 and parts[1] in {"del", "repeat"}:
-        return CallbackAction(kind="alert", action=parts[1], arg1=parts[2][:24])
+        if _SAFE_ID_RE.fullmatch(parts[2]):
+            return CallbackAction(kind="alert", action=parts[1], arg1=parts[2])
+        return None
     if head == "note" and len(parts) == 3 and parts[1] == "del":
-        return CallbackAction(kind="note", action="del", arg1=parts[2][:24])
+        if _SAFE_ID_RE.fullmatch(parts[2]):
+            return CallbackAction(kind="note", action="del", arg1=parts[2])
+        return None
     if head == "plan":
         if len(parts) == 2 and parts[1] == "profile":
             return CallbackAction(kind="plan", action="profile")

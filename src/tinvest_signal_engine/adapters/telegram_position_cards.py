@@ -20,7 +20,11 @@ def send_position_card(
     message_thread_id: int | None,
     payload: dict,
 ) -> None:
-    caption = render_asset_positions_html(payload)
+    from tinvest_signal_engine.adapters.telegram_command_replies import (
+        _safe_truncate_html,
+    )
+
+    caption = _safe_truncate_html(render_asset_positions_html(payload), 1024)
     photo = render_asset_positions_png(payload)
     data = {"chat_id": chat_id, "caption": caption, "parse_mode": "HTML"}
     if message_thread_id is not None:
@@ -72,8 +76,13 @@ def _send_llm_analysis_reply(
             return
 
         commodity_title = ASSET_NAMES.get(payload.get("commodity", ""), "")
-        reply_text = format_position_analysis_html(
-            analysis, commodity_title=commodity_title
+        from tinvest_signal_engine.adapters.telegram_command_replies import (
+            _safe_truncate_html,
+        )
+
+        reply_text = _safe_truncate_html(
+            format_position_analysis_html(analysis, commodity_title=commodity_title),
+            4096,
         )
         reply_data = {
             "chat_id": chat_id,

@@ -55,7 +55,7 @@ def build_personal_signal_dm_html(
     px_line = f" (<code>{current_price:g}</code>)" if current_price and current_price > 0 else ""
     return (
         f"<b>🛡 Телохранитель портфеля · {html.escape(position.ticker)}</b>\n"
-        f"• Ваша позиция: <b>{side_ru}</b> ({position.quantity:g} шт., P&L <b>{signed_float(position.pnl_pct, 2)}%</b>)\n"
+        f"• Ваша позиция: <b>{side_ru}</b> ({position.quantity:g} шт., P&amp;L <b>{signed_float(position.pnl_pct, 2)}%</b>)\n"
         f"• Сигнал по <b>{html.escape(signal_ticker)}</b>{px_line}: {html.escape(align)}\n"
         f"• {html.escape(truncate_text_ellipsis(signal_headline_ru, 220))}"
     )

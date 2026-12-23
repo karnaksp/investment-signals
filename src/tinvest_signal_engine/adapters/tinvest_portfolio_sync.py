@@ -124,9 +124,13 @@ def _send_dm_html(
         "true",
         "yes",
     }
+    from tinvest_signal_engine.adapters.telegram_command_replies import (
+        _safe_truncate_html,
+    )
+
     payload: dict[str, Any] = {
         "chat_id": chat_id,
-        "text": text_html,
+        "text": _safe_truncate_html(text_html, 4096),
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
     }
@@ -367,7 +371,11 @@ def sync_user_portfolio_once(
                         ClosedTrade(
                             ticker=ch.ticker,
                             side=ch.side,
-                            entry_price=ch.price,
+                            entry_price=(
+                                ch.entry_price
+                                if ch.entry_price and ch.entry_price > 0
+                                else ch.price
+                            ),
                             exit_price=ch.price,
                             pnl_pct=float(ch.realized_pnl_pct or 0.0),
                             opened_at=prev_snapshot.synced_at if prev_snapshot else now_iso,

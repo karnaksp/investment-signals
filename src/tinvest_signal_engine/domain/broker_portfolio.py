@@ -204,6 +204,7 @@ class PortfolioPositionChange:
     price: float
     realized_pnl_pct: float | None = None
     account_name: str = ""
+    entry_price: float | None = None
 
 
 def validate_read_only_accounts(
@@ -326,6 +327,7 @@ def diff_broker_portfolios(
                     price=curr.current_price or curr.average_price,
                     realized_pnl_pct=curr.pnl_pct,
                     account_name=curr.account_name,
+                    entry_price=prev.average_price or None,
                 )
             )
 
@@ -343,6 +345,7 @@ def diff_broker_portfolios(
                     price=prev.current_price or prev.average_price,
                     realized_pnl_pct=prev.pnl_pct,
                     account_name=prev.account_name,
+                    entry_price=prev.average_price or None,
                 )
             )
 

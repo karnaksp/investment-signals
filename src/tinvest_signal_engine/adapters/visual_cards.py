@@ -6400,6 +6400,8 @@ def _compound_nice_ticks(
 
     mults = (1.0, 1.5, 2.0, 2.5, 5.0, 10.0)
     raw_step = (hi_raw - lo_raw) / max(1, target_steps - 1)
+    if not math.isfinite(raw_step) or raw_step <= 0:
+        return [0.0, 1.0]
     exp = math.floor(math.log10(raw_step))
     base = 10.0**exp
     idx = 0
