@@ -436,9 +436,11 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
                 if eid not in exact_ids:
                     exact_ids.append(eid)
         in_list = ", ".join(f"'{eid}'" for eid in exact_ids)
-        starts_clause = " OR ".join(f"startsWith(instrument_id, '{v}_')" for v in variants)
-        # Fetch the LATEST active trading buckets (covering main + evening + weekend sessions)
-        sql = f"""
+        lim = max(10, min(360, int(limit)))
+
+        def _build_sql(where_inst: str, *, include_exact_rank: bool) -> str:
+            rank_expr = f"(instrument_id IN ({in_list})) DESC, " if include_exact_rank else ""
+            return f"""
         SELECT
             instrument_id,
             toStartOfInterval(event_at, INTERVAL {bm} MINUTE) AS bucket_utc,
@@ -468,19 +470,30 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
             FROM {self._database}.market_reference_ticks
             WHERE toDate(event_at) >= toDate('{since_date}')
               AND event_at >= toDateTime('{since}')
-              AND (instrument_id IN ({in_list}) OR {starts_clause})
+              AND ({where_inst})
         )
         WHERE px > 0
         GROUP BY instrument_id, bucket_utc
-        ORDER BY (instrument_id IN ({in_list})) DESC,
-                 bucket_utc DESC
-        LIMIT {max(10, min(360, int(limit)))}
+        ORDER BY {rank_expr}bucket_utc DESC
+        LIMIT {lim}
         """
+
+        # Fast primary-key path: exact instrument_id IN (...) avoids full-partition scans
+        rows: list[dict[str, Any]] = []
         try:
-            rows = self._query_json(sql)
+            rows = self._query_json(_build_sql(f"instrument_id IN ({in_list})", include_exact_rank=True))
         except Exception as exc:
-            logger.debug("ClickHouse intraday series failed for %s: %s", clean, exc)
-            return clean, []
+            logger.debug("ClickHouse exact intraday series failed for %s: %s", clean, exc)
+            rows = []
+
+        if not rows and len(clean) <= 3:
+            starts_clause = " OR ".join(f"startsWith(instrument_id, '{v}_')" for v in variants)
+            try:
+                rows = self._query_json(_build_sql(starts_clause, include_exact_rank=False))
+            except Exception as exc:
+                logger.debug("ClickHouse prefix intraday series failed for %s: %s", clean, exc)
+                return clean, []
+
         if not rows:
             return clean, []
         best_inst = str(rows[0]["instrument_id"])
