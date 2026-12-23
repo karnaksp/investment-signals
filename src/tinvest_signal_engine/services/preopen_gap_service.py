@@ -347,6 +347,15 @@ def run_preopen_gap_briefing(*, send: bool = False) -> str | None:
             client = telegram_http_client()
             try:
                 client.post(f"https://api.telegram.org/bot{token}/sendMessage", json=payload)
+                from tinvest_signal_engine.adapters.redis_audience_analytics import (
+                    track_published_topic_post,
+                )
+
+                track_published_topic_post(
+                    thread_id=int(thread_raw) if thread_raw else None,
+                    category="briefing",
+                    label="Предиктор утренних гэпов",
+                )
             finally:
                 client.close()
     return text_html

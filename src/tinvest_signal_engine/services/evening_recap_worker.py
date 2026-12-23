@@ -250,6 +250,15 @@ def run_evening_recap(
             if thread_id is not None:
                 payload["message_thread_id"] = thread_id
             client.post(f"https://api.telegram.org/bot{token}/sendMessage", json=payload)
+        from tinvest_signal_engine.adapters.redis_audience_analytics import (
+            track_published_topic_post,
+        )
+
+        track_published_topic_post(
+            thread_id=thread_id,
+            category="briefing",
+            label="Итоги сессии MOEX",
+        )
     finally:
         client.close()
     return caption

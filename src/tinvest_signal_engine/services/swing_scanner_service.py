@@ -476,7 +476,19 @@ def _send_swing_alert(
         if resp.status_code == 200:
             result = (resp.json() or {}).get("result") or {}
             mid = result.get("message_id")
-            return int(mid) if mid is not None else None
+            msg_int = int(mid) if mid is not None else None
+            from tinvest_signal_engine.adapters.redis_audience_analytics import (
+                track_published_topic_post,
+            )
+
+            track_published_topic_post(
+                thread_id=thread_id,
+                category="swing_signal",
+                label=f"{cand.ticker} · {cand.setup_type}",
+                ticker=cand.ticker,
+                message_id=msg_int,
+            )
+            return msg_int
         logger.warning("Swing alert Telegram HTTP %s for %s", resp.status_code, cand.ticker)
     except Exception as exc:
         logger.warning("Swing alert Telegram send failed for %s: %s", cand.ticker, exc)

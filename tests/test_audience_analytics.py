@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from tinvest_signal_engine.adapters.redis_audience_analytics import (
     KEY_AUDIENCE_EVENTS,
+    KEY_AUDIENCE_POST_IMPACTS,
     KEY_AUDIENCE_POST_VIEWS,
     KEY_AUDIENCE_PRESENCE,
     RedisAudienceAnalyticsStore,
@@ -22,6 +23,7 @@ from tinvest_signal_engine.domain.audience_analytics import (
     AudienceEvent,
     AudiencePresencePoint,
     ChannelPostView,
+    TopicPostImpact,
     aggregate_audience_dashboard,
     hash_telegram_user_id,
     parse_compact_count,
@@ -65,14 +67,38 @@ class _FakeRedis:
         self.kv: dict[str, bytes] = {}
         self.lists: dict[str, list[bytes]] = {}
         self.sets: dict[str, set[str]] = {}
+        self.hashes: dict[str, dict[str, bytes]] = {}
         self.scan_keys: list[str] = []
 
     def get(self, key: str) -> bytes | None:
         return self.kv.get(key)
 
-    def set(self, key: str, value: str) -> bool:
+    def set(self, key: str, value: str, *, ex: int | None = None, nx: bool = False) -> bool:  # noqa: ARG002
+        if nx and key in self.kv:
+            return False
         self.kv[key] = value.encode("utf-8")
         return True
+
+    def hset(self, key: str, field: str, value: str) -> int:
+        bucket = self.hashes.setdefault(key, {})
+        is_new = field not in bucket
+        bucket[field] = value.encode("utf-8")
+        return 1 if is_new else 0
+
+    def hgetall(self, key: str) -> dict[bytes, bytes]:
+        return {k.encode("utf-8"): v for k, v in self.hashes.get(key, {}).items()}
+
+    def hlen(self, key: str) -> int:
+        return len(self.hashes.get(key, {}))
+
+    def hdel(self, key: str, *fields: str) -> int:
+        bucket = self.hashes.get(key, {})
+        removed = 0
+        for f in fields:
+            if f in bucket:
+                del bucket[f]
+                removed += 1
+        return removed
 
     def lrange(self, key: str, start: int, end: int) -> list[bytes]:
         lst = self.lists.get(key, [])
@@ -357,3 +383,84 @@ def test_admin_audience_api_auth_and_refresh(monkeypatch) -> None:
     degraded = client.get("/admin/api/audience", headers={"X-Admin-Token": "test-secret-token"})
     assert degraded.status_code == 200
     assert json.loads(degraded.text)["status"] == "redis_unavailable"
+
+
+def test_topic_post_impact_tracking_and_rollups() -> None:
+    rc = _FakeRedis()
+    store = RedisAudienceAnalyticsStore(rc)
+    t0 = datetime(2026, 12, 23, 10, 0, tzinfo=UTC).timestamp()
+
+    # Baseline presence 2 minutes before publish
+    store.record_presence(AudiencePresencePoint(ts=t0 - 120, members=71, online=28))
+
+    first = store.record_post_published(
+        thread_id=3476,
+        category="intraday_signal",
+        label="SBER · volume_spike",
+        ticker="SBER",
+        post_id="m:3476:100",
+        now_ts=t0,
+        cooldown_seconds=120.0,
+    )
+    assert first is not None
+    assert first.baseline_online == 28
+    assert KEY_AUDIENCE_POST_IMPACTS in rc.hashes
+
+    # Duplicate burst in same topic inside cooldown is coalesced
+    dup = store.record_post_published(
+        thread_id=3476,
+        category="intraday_signal",
+        label="GAZP · volume_spike",
+        ticker="GAZP",
+        post_id="m:3476:101",
+        now_ts=t0 + 30,
+        cooldown_seconds=120.0,
+    )
+    assert dup is None
+
+    # Another topic is tracked independently
+    swing = store.record_post_published(
+        thread_id=5367,
+        category="swing_signal",
+        label="GDH7 · range_break",
+        ticker="GDH7",
+        post_id="m:5367:200",
+        now_ts=t0,
+        cooldown_seconds=120.0,
+    )
+    assert swing is not None
+
+    assert store.has_due_post_impacts(now_ts=t0 + 60) is False
+    assert store.has_due_post_impacts(now_ts=t0 + 200) is True
+
+    # +3m probe
+    upd3 = store.update_due_post_impacts(current_online=34, now_ts=t0 + 200)
+    assert upd3 == 2
+
+    # +10m probe
+    upd10 = store.update_due_post_impacts(current_online=31, now_ts=t0 + 650)
+    assert upd10 == 2
+    assert store.has_due_post_impacts(now_ts=t0 + 700) is False
+
+    impacts = store.load_post_impacts()
+    assert len(impacts) == 2
+    assert impacts[0].delta_3m == 6
+    assert impacts[0].delta_10m == 3
+    assert impacts[0].peak_delta == 6
+    assert TopicPostImpact.from_dict(impacts[0].to_dict()) == impacts[0]
+
+    summary = aggregate_audience_dashboard(
+        presence_points=[AudiencePresencePoint(ts=t0 + 650, members=71, online=31)],
+        events=[],
+        meta={"chat_title": "margincot", "chat_username": "margincot_gg", "chat_type": "supergroup", "is_forum": True},
+        post_impacts=impacts,
+        now_ts=t0 + 700,
+    )
+    assert len(summary.topic_impact_summary) == 2
+    assert summary.topic_impact_summary[0]["posts_measured"] == 1
+    assert summary.topic_impact_summary[0]["avg_delta_3m"] == 6.0
+    assert summary.topic_impact_summary[0]["avg_delta_10m"] == 3.0
+    assert summary.topic_impact_summary[0]["positive_spike_pct"] == 100.0
+    assert len(summary.category_impact_summary) == 2
+    assert len(summary.recent_post_impacts) == 2
+    assert "всплески онлайна" in summary.views_note_ru

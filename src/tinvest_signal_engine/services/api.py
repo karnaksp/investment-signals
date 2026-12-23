@@ -2756,6 +2756,7 @@ def create_app() -> FastAPI:
             post_views=bundle["post_views"],
             post_views_channel=bundle["post_views_channel"],
             post_views_updated_at=bundle["post_views_updated_at"],
+            post_impacts=bundle["post_impacts"],
             connected_broker_users=bundle["connected_broker_users"],
             trader_profiles=bundle["trader_profiles"],
             window_hours=max(1, min(720, int(hours))),
@@ -2847,6 +2848,7 @@ def create_app() -> FastAPI:
             post_views=bundle["post_views"],
             post_views_channel=bundle["post_views_channel"],
             post_views_updated_at=bundle["post_views_updated_at"],
+            post_impacts=bundle["post_impacts"],
             connected_broker_users=bundle["connected_broker_users"],
             trader_profiles=bundle["trader_profiles"],
         )

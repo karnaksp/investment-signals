@@ -19,6 +19,14 @@ TOPIC_LABELS_RU: dict[int, str] = {
     3476: "Интрадей",
     5367: "SWING",
 }
+POST_CATEGORY_LABELS_RU: dict[str, str] = {
+    "intraday_signal": "Интрадей-сигнал",
+    "swing_signal": "Свинг-сигнал",
+    "breaking_news": "Срочная новость",
+    "briefing": "Брифинг / дайджест",
+    "session_alert": "Сессия / старт",
+    "other": "Прочее",
+}
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{3,64}$")
 _PAGE_EXTRA_RE = re.compile(
     r'class=["\'][^"\']*tgme_page_extra[^"\']*["\'][^>]*>(.*?)</div>',
@@ -306,6 +314,79 @@ class ChannelPostView:
 
 
 @dataclass(frozen=True)
+class TopicPostImpact:
+    """Silent-audience reaction (online delta at +3m / +10m) after a post in a topic."""
+
+    post_id: str
+    ts: float
+    thread_id: int | None = None
+    category: str = "other"
+    label: str = ""
+    ticker: str = ""
+    baseline_online: int | None = None
+    online_3m: int | None = None
+    online_10m: int | None = None
+    delta_3m: int | None = None
+    delta_10m: int | None = None
+    peak_delta: int | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        status = "measured" if (self.online_3m is not None or self.online_10m is not None) else "pending"
+        return {
+            "post_id": self.post_id,
+            "ts": round(float(self.ts), 3),
+            "at": datetime.fromtimestamp(float(self.ts), tz=UTC).isoformat(),
+            "thread_id": self.thread_id,
+            "topic_label": _topic_label(self.thread_id),
+            "category": self.category,
+            "category_label": POST_CATEGORY_LABELS_RU.get(self.category, self.category),
+            "label": self.label[:80],
+            "ticker": self.ticker[:24],
+            "baseline_online": self.baseline_online,
+            "online_3m": self.online_3m,
+            "online_10m": self.online_10m,
+            "delta_3m": self.delta_3m,
+            "delta_10m": self.delta_10m,
+            "peak_delta": self.peak_delta,
+            "status": status,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> TopicPostImpact | None:
+        try:
+            post_id = str(data["post_id"]).strip()
+            ts = float(data["ts"])
+        except (KeyError, TypeError, ValueError):
+            return None
+        if not post_id:
+            return None
+
+        def _opt_int(key: str) -> int | None:
+            raw = data.get(key)
+            if raw is None or str(raw).strip() == "":
+                return None
+            try:
+                return int(raw)
+            except (TypeError, ValueError):
+                return None
+
+        return cls(
+            post_id=post_id,
+            ts=ts,
+            thread_id=_opt_int("thread_id"),
+            category=str(data.get("category") or "other").strip().lower(),
+            label=str(data.get("label") or "")[:80],
+            ticker=str(data.get("ticker") or "").upper()[:24],
+            baseline_online=_opt_int("baseline_online"),
+            online_3m=_opt_int("online_3m"),
+            online_10m=_opt_int("online_10m"),
+            delta_3m=_opt_int("delta_3m"),
+            delta_10m=_opt_int("delta_10m"),
+            peak_delta=_opt_int("peak_delta"),
+        )
+
+
+@dataclass(frozen=True)
 class AudienceDashboardSummary:
     """Complete JSON-serializable summary for Admin Cockpit #/audience."""
 
@@ -346,6 +427,9 @@ class AudienceDashboardSummary:
     by_topic: tuple[dict[str, Any], ...] = field(default_factory=tuple)
     recent_membership_events: tuple[dict[str, Any], ...] = field(default_factory=tuple)
     post_views_summary: dict[str, Any] = field(default_factory=dict)
+    topic_impact_summary: tuple[dict[str, Any], ...] = field(default_factory=tuple)
+    category_impact_summary: tuple[dict[str, Any], ...] = field(default_factory=tuple)
+    recent_post_impacts: tuple[dict[str, Any], ...] = field(default_factory=tuple)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -386,6 +470,9 @@ class AudienceDashboardSummary:
             "by_topic": list(self.by_topic),
             "recent_membership_events": list(self.recent_membership_events),
             "post_views_summary": self.post_views_summary,
+            "topic_impact_summary": list(self.topic_impact_summary),
+            "category_impact_summary": list(self.category_impact_summary),
+            "recent_post_impacts": list(self.recent_post_impacts),
         }
 
 
@@ -456,10 +543,43 @@ def _build_views_note(
         False,
         (
             f"Текущий чат — {kind}: Telegram не считает просмотры отдельных сообщений в группах. "
-            "Для «тихих» читателей отслеживается живой онлайн с t.me и динамика участников. "
-            "Чтобы видеть просмотры и ERR%, привяжите ниже публичный broadcast-канал (@username)."
+            "Для «тихих» читателей отслеживаются живой онлайн с t.me, динамика участников "
+            "и всплески онлайна после постов (+3м / +10м) по каждому топику. "
+            "Чтобы видеть точные просмотры и ERR%, при желании привяжите ниже публичный broadcast-канал (@username)."
         ),
     )
+
+
+def _build_impact_rollups(
+    items: Sequence[TopicPostImpact],
+    *,
+    key_fn: Any,
+    extra_fields_fn: Any,
+) -> tuple[dict[str, Any], ...]:
+    grouped: dict[Any, list[TopicPostImpact]] = {}
+    for item in items:
+        grouped.setdefault(key_fn(item), []).append(item)
+    rows: list[dict[str, Any]] = []
+    for key, group in grouped.items():
+        d3 = [x.delta_3m for x in group if x.delta_3m is not None]
+        d10 = [x.delta_10m for x in group if x.delta_10m is not None]
+        peaks = [x.peak_delta for x in group if x.peak_delta is not None]
+        measured = sum(1 for x in group if (x.online_3m is not None or x.online_10m is not None))
+        pos_pct = round(sum(1 for v in peaks if v > 0) / len(peaks) * 100.0, 1) if peaks else None
+        rows.append(
+            {
+                **extra_fields_fn(key),
+                "posts_tracked": len(group),
+                "posts_measured": measured,
+                "avg_delta_3m": round(sum(d3) / len(d3), 1) if d3 else None,
+                "avg_delta_10m": round(sum(d10) / len(d10), 1) if d10 else None,
+                "avg_peak_delta": round(sum(peaks) / len(peaks), 1) if peaks else None,
+                "positive_spike_pct": pos_pct,
+                "max_spike": max(peaks) if peaks else None,
+            }
+        )
+    rows.sort(key=lambda r: (r["posts_tracked"], r["posts_measured"]), reverse=True)
+    return tuple(rows)
 
 
 def aggregate_audience_dashboard(
@@ -470,6 +590,7 @@ def aggregate_audience_dashboard(
     post_views: Sequence[ChannelPostView] = (),
     post_views_channel: str = "",
     post_views_updated_at: float | None = None,
+    post_impacts: Sequence[TopicPostImpact] = (),
     connected_broker_users: int = 0,
     trader_profiles: int = 0,
     now_ts: float | None = None,
@@ -596,6 +717,24 @@ def aggregate_audience_dashboard(
         for tid, cnt in topic_events.most_common(12)
     )
     recent_membership = tuple(reversed(membership_events[-25:]))
+    cutoff_14d = now - 14 * 86_400.0
+    impacts_14d = [p for p in post_impacts if p.ts >= cutoff_14d]
+    topic_impact_summary = _build_impact_rollups(
+        impacts_14d,
+        key_fn=lambda item: item.thread_id,
+        extra_fields_fn=lambda tid: {"thread_id": tid, "label": _topic_label(tid)},
+    )
+    category_impact_summary = _build_impact_rollups(
+        impacts_14d,
+        key_fn=lambda item: item.category,
+        extra_fields_fn=lambda cat: {
+            "category": cat,
+            "label": POST_CATEGORY_LABELS_RU.get(str(cat), str(cat)),
+        },
+    )
+    recent_post_impacts = tuple(
+        item.to_dict() for item in sorted(impacts_14d, key=lambda x: x.ts, reverse=True)[:25]
+    )
     pv_summary = _build_post_views_summary(
         channel=broadcast_channel,
         posts=post_views,
@@ -652,4 +791,7 @@ def aggregate_audience_dashboard(
         by_topic=by_topic,
         recent_membership_events=recent_membership,
         post_views_summary=pv_summary,
+        topic_impact_summary=topic_impact_summary,
+        category_impact_summary=category_impact_summary,
+        recent_post_impacts=recent_post_impacts,
     )

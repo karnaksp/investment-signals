@@ -1770,6 +1770,35 @@
         <td style="text-align:right;">${esc(t.events)}</td>
         <td style="text-align:right;">${esc(t.unique_users)}</td>
       </tr>`).join("");
+    const topicImpactRows = (d.topic_impact_summary || []).map((t) => `
+      <tr>
+        <td><b>${esc(t.label)}</b>${t.thread_id != null ? ` <span class="muted">(#${esc(t.thread_id)})</span>` : ""}</td>
+        <td style="text-align:right;">${esc(t.posts_measured)}/${esc(t.posts_tracked)}</td>
+        <td style="text-align:right;">${t.avg_delta_3m == null ? "-" : (t.avg_delta_3m > 0 ? "+" : "") + n(t.avg_delta_3m, 1)}</td>
+        <td style="text-align:right;">${t.avg_delta_10m == null ? "-" : (t.avg_delta_10m > 0 ? "+" : "") + n(t.avg_delta_10m, 1)}</td>
+        <td style="text-align:right;"><b>${t.avg_peak_delta == null ? "-" : (t.avg_peak_delta > 0 ? "+" : "") + n(t.avg_peak_delta, 1)}</b></td>
+        <td style="text-align:right;">${t.positive_spike_pct == null ? "-" : n(t.positive_spike_pct, 0) + "%"}</td>
+      </tr>`).join("");
+    const catImpactRows = (d.category_impact_summary || []).map((c) => `
+      <tr>
+        <td><b>${esc(c.label)}</b></td>
+        <td style="text-align:right;">${esc(c.posts_measured)}/${esc(c.posts_tracked)}</td>
+        <td style="text-align:right;">${c.avg_delta_3m == null ? "-" : (c.avg_delta_3m > 0 ? "+" : "") + n(c.avg_delta_3m, 1)}</td>
+        <td style="text-align:right;">${c.avg_delta_10m == null ? "-" : (c.avg_delta_10m > 0 ? "+" : "") + n(c.avg_delta_10m, 1)}</td>
+        <td style="text-align:right;"><b>${c.avg_peak_delta == null ? "-" : (c.avg_peak_delta > 0 ? "+" : "") + n(c.avg_peak_delta, 1)}</b></td>
+        <td style="text-align:right;">${c.positive_spike_pct == null ? "-" : n(c.positive_spike_pct, 0) + "%"}</td>
+      </tr>`).join("");
+    const recentImpactRows = (d.recent_post_impacts || []).map((p) => `
+      <tr>
+        <td>${esc(shortTime(p.at))}</td>
+        <td><b>${esc(p.topic_label || "-")}</b></td>
+        <td>${esc(p.category_label || p.category)}</td>
+        <td class="clip">${esc(p.label || p.ticker || "-")}</td>
+        <td style="text-align:right;">${p.baseline_online == null ? "-" : esc(p.baseline_online)}</td>
+        <td style="text-align:right;">${p.delta_3m == null ? (p.status === "pending" ? "…" : "-") : (p.delta_3m > 0 ? "+" : "") + esc(p.delta_3m)}</td>
+        <td style="text-align:right;">${p.delta_10m == null ? (p.status === "pending" ? "…" : "-") : (p.delta_10m > 0 ? "+" : "") + esc(p.delta_10m)}</td>
+        <td style="text-align:right;"><b>${p.peak_delta == null ? "-" : (p.peak_delta > 0 ? "+" : "") + esc(p.peak_delta)}</b></td>
+      </tr>`).join("");
     const memRows = (d.recent_membership_events || []).map((e) => `
       <tr>
         <td>${esc(shortTime(e.at))}</td>
@@ -1840,6 +1869,20 @@
           <div class="panel-body">${renderSimpleCountTable(d.top_tickers, "Тикер", "Пока нет запросов")}</div>
         </section>
       </div>
+      <div class="detail-grid">
+        <section class="panel">
+          <div class="panel-head"><h2>Реакция «тихой» аудитории по топикам (+3м / +10м, 14д)</h2></div>
+          <div class="panel-body"><table><thead><tr><th>Топик</th><th style="text-align:right;">Замер/Всего</th><th style="text-align:right;">Δ +3м</th><th style="text-align:right;">Δ +10м</th><th style="text-align:right;">Пик Δ</th><th style="text-align:right;">В плюс</th></tr></thead><tbody>${topicImpactRows || `<tr><td colspan="6" class="muted">Копим первые замеры после публикаций…</td></tr>`}</tbody></table></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Реакция по типу поста (+3м / +10м, 14д)</h2></div>
+          <div class="panel-body"><table><thead><tr><th>Тип поста</th><th style="text-align:right;">Замер/Всего</th><th style="text-align:right;">Δ +3м</th><th style="text-align:right;">Δ +10м</th><th style="text-align:right;">Пик Δ</th><th style="text-align:right;">В плюс</th></tr></thead><tbody>${catImpactRows || `<tr><td colspan="6" class="muted">Копим первые замеры после публикаций…</td></tr>`}</tbody></table></div>
+        </section>
+      </div>
+      <section class="panel">
+        <div class="panel-head"><h2>Последние публикации и всплеск онлайна</h2></div>
+        <div class="panel-body"><table><thead><tr><th>Время</th><th>Топик</th><th>Тип</th><th>Пост</th><th style="text-align:right;">База</th><th style="text-align:right;">Δ +3м</th><th style="text-align:right;">Δ +10м</th><th style="text-align:right;">Пик Δ</th></tr></thead><tbody>${recentImpactRows || `<tr><td colspan="8" class="muted">Замеров после публикаций пока нет — они появятся автоматически через 3–10 мин после следующего поста бота.</td></tr>`}</tbody></table></div>
+      </section>
       <div class="detail-grid">
         <section class="panel">
           <div class="panel-head"><h2>Активность по топикам (7д)</h2></div>

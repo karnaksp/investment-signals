@@ -1353,6 +1353,16 @@ class TelegramAlertSink:
             json=payload,
         )
         response.raise_for_status()
+        from tinvest_signal_engine.adapters.redis_audience_analytics import (
+            track_published_topic_post,
+        )
+
+        cat = "breaking_news" if ("Источники:" in text or "Опубликовано:" in text) else "briefing"
+        track_published_topic_post(
+            thread_id=self._message_thread_id,
+            category=cat,
+            label=text.strip().splitlines()[0][:60] if text.strip() else cat,
+        )
 
     def send(self, signal: TriggerSignal) -> None:
         if self._client is None or not self._bot_token or not self._chat_id:
@@ -1454,6 +1464,18 @@ class TelegramAlertSink:
             self.last_message_id = None
         self.last_sent_html = str(payload.get("text") or "")
         self.last_reply_markup = payload.get("reply_markup")
+        from tinvest_signal_engine.adapters.redis_audience_analytics import (
+            track_published_topic_post,
+        )
+        from tinvest_signal_engine.domain.session_open import SESSION_SIGNAL_TYPES
+
+        track_published_topic_post(
+            thread_id=self._message_thread_id,
+            category="session_alert" if signal.signal_type in SESSION_SIGNAL_TYPES else "intraday_signal",
+            label=f"{signal.ticker} · {signal.signal_type}",
+            ticker=signal.ticker,
+            message_id=self.last_message_id,
+        )
 
     def edit_message_text(
         self,

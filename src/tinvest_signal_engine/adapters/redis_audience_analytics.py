@@ -13,6 +13,7 @@ from tinvest_signal_engine.domain.audience_analytics import (
     AudienceEvent,
     AudiencePresencePoint,
     ChannelPostView,
+    TopicPostImpact,
     parse_telegram_public_post_views,
     parse_telegram_public_presence,
     sanitize_telegram_username,
@@ -27,10 +28,18 @@ KEY_AUDIENCE_META = "audience:meta:v1"
 KEY_AUDIENCE_PRESENCE = "audience:presence:v1"
 KEY_AUDIENCE_EVENTS = "audience:events:v1"
 KEY_AUDIENCE_POST_VIEWS = "audience:post_views:v1"
+KEY_AUDIENCE_POST_IMPACTS = "audience:post_impacts:v1"
+KEY_AUDIENCE_IMPACT_LOCK_PREFIX = "audience:post_impact:last:"
 
 MAX_PRESENCE_POINTS = 2880  # 30 days at 15-minute cadence
 MAX_EVENTS = 5000
+MAX_POST_IMPACTS = 500
 MAX_SCAN_KEYS = 500
+_BASELINE_MAX_AGE_SECONDS = 1500.0  # 25 minutes
+_IMPACT_3M_MIN = 180.0
+_IMPACT_3M_MAX = 540.0
+_IMPACT_10M_MIN = 600.0
+_IMPACT_10M_MAX = 1500.0
 
 _PUBLIC_HEADERS = {
     "User-Agent": (
@@ -127,6 +136,142 @@ class RedisAudienceAnalyticsStore:
         }
         self._client.set(KEY_AUDIENCE_POST_VIEWS, json.dumps(doc, ensure_ascii=False))
 
+    def load_post_impacts(self) -> list[TopicPostImpact]:
+        if not hasattr(self._client, "hgetall"):
+            return []
+        raw_map = self._client.hgetall(KEY_AUDIENCE_POST_IMPACTS) or {}
+        items: list[TopicPostImpact] = []
+        for raw_val in raw_map.values():
+            try:
+                parsed = json.loads(_decode_str(raw_val))
+            except (TypeError, ValueError):
+                continue
+            if isinstance(parsed, dict):
+                item = TopicPostImpact.from_dict(parsed)
+                if item is not None:
+                    items.append(item)
+        items.sort(key=lambda x: x.ts)
+        return items
+
+    def record_post_published(
+        self,
+        *,
+        thread_id: int | None,
+        category: str,
+        label: str = "",
+        ticker: str = "",
+        post_id: str = "",
+        now_ts: float | None = None,
+        cooldown_seconds: float = 120.0,
+    ) -> TopicPostImpact | None:
+        if not hasattr(self._client, "hset"):
+            return None
+        ts = float(now_ts if now_ts is not None else time.time())
+        lock_key = f"{KEY_AUDIENCE_IMPACT_LOCK_PREFIX}{thread_id if thread_id is not None else 'main'}"
+        if cooldown_seconds > 0:
+            acquired = self._client.set(lock_key, "1", ex=max(1, int(cooldown_seconds)), nx=True)
+            if not acquired:
+                return None
+
+        baseline_online: int | None = None
+        latest_raw = self._client.lrange(KEY_AUDIENCE_PRESENCE, 0, 0) or []
+        if latest_raw:
+            try:
+                latest_obj = json.loads(_decode_str(latest_raw[0]))
+                if isinstance(latest_obj, dict):
+                    pt = AudiencePresencePoint.from_dict(latest_obj)
+                    if pt is not None and pt.online is not None and (ts - pt.ts) <= _BASELINE_MAX_AGE_SECONDS:
+                        baseline_online = pt.online
+            except (TypeError, ValueError):
+                baseline_online = None
+
+        pid = (post_id or f"{thread_id if thread_id is not None else 'main'}:{int(ts)}").strip()
+        impact = TopicPostImpact(
+            post_id=pid,
+            ts=ts,
+            thread_id=int(thread_id) if thread_id is not None else None,
+            category=(category or "other").strip().lower(),
+            label=str(label or "")[:80],
+            ticker=str(ticker or "").upper()[:24],
+            baseline_online=baseline_online,
+        )
+        self._client.hset(
+            KEY_AUDIENCE_POST_IMPACTS,
+            pid,
+            json.dumps(impact.to_dict(), ensure_ascii=False),
+        )
+        if hasattr(self._client, "hlen") and hasattr(self._client, "hdel"):
+            try:
+                total = int(self._client.hlen(KEY_AUDIENCE_POST_IMPACTS) or 0)
+                if total > MAX_POST_IMPACTS:
+                    all_items = self.load_post_impacts()
+                    overflow = all_items[: max(0, len(all_items) - MAX_POST_IMPACTS)]
+                    if overflow:
+                        self._client.hdel(KEY_AUDIENCE_POST_IMPACTS, *[x.post_id for x in overflow])
+            except Exception as exc:
+                logger.debug("Post impact prune failed: %s", type(exc).__name__)
+        return impact
+
+    def has_due_post_impacts(self, now_ts: float | None = None) -> bool:
+        now = float(now_ts if now_ts is not None else time.time())
+        for item in self.load_post_impacts():
+            age = now - item.ts
+            if item.online_3m is None and _IMPACT_3M_MIN <= age <= _IMPACT_3M_MAX:
+                return True
+            if item.online_10m is None and _IMPACT_10M_MIN <= age <= _IMPACT_10M_MAX:
+                return True
+        return False
+
+    def update_due_post_impacts(
+        self,
+        *,
+        current_online: int,
+        now_ts: float | None = None,
+    ) -> int:
+        if not hasattr(self._client, "hset"):
+            return 0
+        now = float(now_ts if now_ts is not None else time.time())
+        online_val = max(0, int(current_online))
+        updated = 0
+        for item in self.load_post_impacts():
+            age = now - item.ts
+            new_o3 = item.online_3m
+            new_o10 = item.online_10m
+            changed = False
+            if new_o3 is None and _IMPACT_3M_MIN <= age <= _IMPACT_3M_MAX:
+                new_o3 = online_val
+                changed = True
+            if new_o10 is None and _IMPACT_10M_MIN <= age <= _IMPACT_10M_MAX:
+                new_o10 = online_val
+                changed = True
+            if not changed:
+                continue
+            d3 = (new_o3 - item.baseline_online) if (new_o3 is not None and item.baseline_online is not None) else None
+            d10 = (new_o10 - item.baseline_online) if (new_o10 is not None and item.baseline_online is not None) else None
+            deltas = [d for d in (d3, d10) if d is not None]
+            peak = max(deltas) if deltas else None
+            new_item = TopicPostImpact(
+                post_id=item.post_id,
+                ts=item.ts,
+                thread_id=item.thread_id,
+                category=item.category,
+                label=item.label,
+                ticker=item.ticker,
+                baseline_online=item.baseline_online,
+                online_3m=new_o3,
+                online_10m=new_o10,
+                delta_3m=d3,
+                delta_10m=d10,
+                peak_delta=peak,
+            )
+            self._client.hset(
+                KEY_AUDIENCE_POST_IMPACTS,
+                new_item.post_id,
+                json.dumps(new_item.to_dict(), ensure_ascii=False),
+            )
+            updated += 1
+        return updated
+
     def load_all(self) -> dict[str, Any]:
         meta = self.load_meta()
 
@@ -173,6 +318,7 @@ class RedisAudienceAnalyticsStore:
             "post_views_channel": str(pv_doc.get("channel") or meta.get("broadcast_channel") or ""),
             "post_views_updated_at": pv_updated_at,
             "post_views": pv_posts,
+            "post_impacts": self.load_post_impacts(),
             "connected_broker_users": _count_connected_broker_users(self._client),
             "trader_profiles": _bounded_scan_count(self._client, "trader:profile:*"),
         }
@@ -284,3 +430,61 @@ def collect_telegram_audience_presence(
     finally:
         if own_client:
             http.close()
+
+
+def scrape_public_online_count(
+    username: str,
+    *,
+    client: httpx.Client | None = None,
+    trust_env: bool = True,
+) -> int | None:
+    """Lightweight single-GET scrape of public t.me/<username> online counter."""
+    safe_user = sanitize_telegram_username(username)
+    if not safe_user:
+        return None
+    own_client = client is None
+    http = client or httpx.Client(timeout=8.0, trust_env=trust_env, follow_redirects=True)
+    try:
+        resp = http.get(
+            f"https://t.me/{safe_user}",
+            headers=_PUBLIC_HEADERS,
+            follow_redirects=True,
+        )
+        if resp.status_code != 200:
+            return None
+        _members, online = parse_telegram_public_presence(resp.text)
+    except Exception as exc:
+        logger.debug("Public online scrape failed: %s", type(exc).__name__)
+        return None
+    else:
+        return online
+    finally:
+        if own_client:
+            http.close()
+
+
+def track_published_topic_post(
+    *,
+    thread_id: int | None,
+    category: str,
+    label: str = "",
+    ticker: str = "",
+    message_id: int | None = None,
+) -> None:
+    """Fail-open hook to schedule +3m/+10m online-spike tracking for an outbound topic post."""
+    try:
+        from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+        rc = build_redis_client()
+        if rc is None:
+            return
+        post_id = f"m:{thread_id if thread_id is not None else 'main'}:{message_id}" if message_id is not None else ""
+        RedisAudienceAnalyticsStore(rc).record_post_published(
+            thread_id=thread_id,
+            category=category,
+            label=label,
+            ticker=ticker,
+            post_id=post_id,
+        )
+    except Exception as exc:
+        logger.debug("Topic post impact tracking skipped: %s", type(exc).__name__)

@@ -207,6 +207,31 @@ def _sync_audience_presence(
         logger.debug("Audience presence sync failed: %s", type(exc).__name__)
 
 
+def _probe_due_post_impacts(*, trust_env: bool) -> None:
+    """Measure +3m / +10m online deltas when outbound topic posts are inside their probe window."""
+    try:
+        from tinvest_signal_engine.adapters.redis_audience_analytics import (
+            RedisAudienceAnalyticsStore,
+            scrape_public_online_count,
+        )
+        from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+        rc = build_redis_client()
+        if rc is None:
+            return
+        store = RedisAudienceAnalyticsStore(rc)
+        if not store.has_due_post_impacts():
+            return
+        username = str(store.load_meta().get("chat_username") or "")
+        if not username:
+            return
+        online = scrape_public_online_count(username, trust_env=trust_env)
+        if online is not None:
+            store.update_due_post_impacts(current_online=online)
+    except Exception as exc:
+        logger.debug("Post impact online probe failed: %s", type(exc).__name__)
+
+
 def _is_chat_member_active(member_obj: dict[str, Any] | None) -> bool:
     if not isinstance(member_obj, dict):
         return False
@@ -2176,6 +2201,7 @@ def run_telegram_listener(
 
     offset = 0
     next_presence_poll_at = 0.0
+    next_impact_probe_at = 0.0
     reaction_totals: dict[tuple[str, int], int] = {}
     client = httpx.Client(timeout=poll_timeout_seconds + 5.0, trust_env=trust_telegram_env)
     set_outgoing_message_observer(_record_outgoing_bot_event)
@@ -2191,6 +2217,10 @@ def run_telegram_listener(
                         trust_env=trust_telegram_env,
                     )
                     next_presence_poll_at = now_mono + 900.0
+                    next_impact_probe_at = now_mono + 60.0
+                elif command_chat_id and now_mono >= next_impact_probe_at:
+                    _probe_due_post_impacts(trust_env=trust_telegram_env)
+                    next_impact_probe_at = now_mono + 60.0
 
                 url = (
                     f"https://api.telegram.org/bot{token}/getUpdates"
