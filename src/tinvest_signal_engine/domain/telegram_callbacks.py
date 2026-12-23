@@ -31,7 +31,7 @@ SIGNAL_FEEDBACK_LABELS: dict[str, str] = dict(SIGNAL_FEEDBACK_ACTIONS)
 
 @dataclass(frozen=True, slots=True)
 class CallbackAction:
-    kind: str  # nav | sig | alert | note | crv | win | news | sec | cmp | spd | quiz
+    kind: str  # nav | sig | alert | note | crv | win | news | sec | cmp | spd | quiz | plan
     action: str
     arg1: str = ""
     arg2: str = ""
@@ -83,6 +83,13 @@ def parse_callback_data(raw: str | None) -> CallbackAction | None:
         return CallbackAction(kind="alert", action=parts[1], arg1=parts[2][:24])
     if head == "note" and len(parts) == 3 and parts[1] == "del":
         return CallbackAction(kind="note", action="del", arg1=parts[2][:24])
+    if head == "plan":
+        if len(parts) == 2 and parts[1] == "profile":
+            return CallbackAction(kind="plan", action="profile")
+        if len(parts) == 3 and parts[1] == "t":
+            t = _clean_ticker(parts[2])
+            if t:
+                return CallbackAction(kind="plan", action="ticker", arg1=t)
     return None
 
 
@@ -441,6 +448,30 @@ def build_pairs_spread_keyboard(
             [_btn(f"📐 {a}/{b}", f"spd:tf:3d:{a}:{b}") for a, b in cleaned]
         ]
     }
+
+
+def build_morning_plan_keyboard(
+    tickers=None,
+) -> dict[str, object]:
+    """Compact 2x2 quick-query keyboard + 1-tap trader profile setup button for 'План дня'."""
+    raw_pool = tuple(tickers) if tickers else ("GDH7", "CRH7", "MXH7", "SiH7")
+    picked: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for raw in raw_pool:
+        label = str(raw or "").strip().split("_", 1)[0]
+        code = _clean_ticker(label)
+        if not code or code in _NON_TRADABLE_TICKERS or code in seen:
+            continue
+        seen.add(code)
+        picked.append((label, code))
+        if len(picked) >= 4:
+            break
+    if not picked:
+        picked = [(t, _clean_ticker(t)) for t in ("GDH7", "CRH7", "MXH7", "SiH7")]
+    ticker_btns = [_btn(f"📊 {label}", f"plan:t:{code}") for label, code in picked]
+    rows = [ticker_btns[i : i + 2] for i in range(0, len(ticker_btns), 2)]
+    rows.append([_btn("⚙️ Настроить профиль", "plan:profile")])
+    return {"inline_keyboard": rows}
 
 
 def build_news_tickers_keyboard(

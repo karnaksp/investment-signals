@@ -6,7 +6,7 @@ import contextlib
 import logging
 import os
 from dataclasses import replace
-from datetime import UTC
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import httpx
@@ -45,6 +45,8 @@ from tinvest_signal_engine.models import TriggerSignal
 from tinvest_signal_engine.sinks import TelegramAlertSink, WebhookAlertSink
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from tinvest_signal_engine.domain.reliable_processing import DeliveryTask
 
 
@@ -52,9 +54,16 @@ logger = logging.getLogger(__name__)
 
 
 class ConfiguredDeliverySender:
-    def __init__(self, settings: RuntimeSettings) -> None:
+    def __init__(
+        self,
+        settings: RuntimeSettings,
+        *,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
         self._notional_thresholds = DeliveryNotionalThresholds(settings)
         self._instruments_path = settings.instruments_path
+        self._quiet_hours = settings.quiet_hours_policy
+        self._clock = clock or (lambda: datetime.now(tz=UTC))
         self._cluster_tracker = SignalClusterTracker(window_seconds=60.0)
         self._webhook = WebhookAlertSink(settings.alert_webhook_url)
         self._signal_feedback_buttons_enabled = bool(
@@ -151,7 +160,28 @@ class ConfiguredDeliverySender:
                                 signal,
                                 payload={**signal.payload, "disable_notification": True},
                             )
-                        telegram.send(signal)
+                        raw_impact = (signal.payload or {}).get("impact_score")
+                        impact_score = (
+                            int(raw_impact)
+                            if isinstance(raw_impact, (int, float))
+                            and not isinstance(raw_impact, bool)
+                            else None
+                        )
+                        raw_prio = (signal.payload or {}).get("priority")
+                        priority_hint = str(raw_prio).strip() if raw_prio is not None else None
+                        disable_notification = bool(
+                            (signal.payload or {}).get("disable_notification") is True
+                            or self._quiet_hours.should_disable_notification(
+                                signal_type=signal.signal_type,
+                                at_utc=self._clock(),
+                                impact_score=impact_score,
+                                priority=priority_hint,
+                            )
+                        )
+                        if disable_notification:
+                            telegram.send(signal, disable_notification=True)
+                        else:
+                            telegram.send(signal)
                         if not is_session_signal:
                             self._register_cluster_leader(signal, telegram)
                             self._register_signal_lifecycle(signal, telegram)

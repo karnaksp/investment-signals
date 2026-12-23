@@ -1274,6 +1274,7 @@ def _handle_callback_query(
     answer_callback_query: Any,
     edit_message_text: Any,
     send_command_reply: Any,
+    bot_username: str = "",
 ) -> None:
     """Handle Telegram inline button callbacks cleanly without blocking or throwing."""
     from tinvest_signal_engine.adapters.redis_trader_profile import (
@@ -1966,6 +1967,81 @@ def _handle_callback_query(
             )
         return
 
+    # 2b. Morning Plan ('План дня') quick-query ticker & profile setup buttons (0 LLM tokens)
+    if action.kind == "plan":
+        if action.action == "ticker" and action.arg1:
+            from tinvest_signal_engine.adapters.telegram_command_replies import (
+                send_photo_bytes,
+            )
+            from tinvest_signal_engine.services.visual_card_service import (
+                build_ticker_chart_card,
+            )
+
+            plan_ticker = action.arg1
+            answer_callback_query(client, token, cb_id, text=f"Строю график {plan_ticker}…")
+            card = build_ticker_chart_card(plan_ticker)
+            if card is not None:
+                png, caption, kb = card
+                send_photo_bytes(
+                    client, token, chat_id=chat_id, png_bytes=png, caption=caption,
+                    reply_to_message_id=msg_id, message_thread_id=thread_id, reply_markup=kb,
+                )
+            else:
+                send_command_reply(
+                    client,
+                    f"https://api.telegram.org/bot{token}/sendMessage",
+                    {
+                        "chat_id": chat_id,
+                        "text": (
+                            f"Нет свежих свечей по <b>{html.escape(plan_ticker)}</b>; "
+                            f"попробуйте <code>/snap {html.escape(plan_ticker)}</code>."
+                        ),
+                        "parse_mode": "HTML",
+                        "disable_web_page_preview": True,
+                        **({"reply_to_message_id": msg_id} if msg_id is not None else {}),
+                        **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                    },
+                )
+            return
+        if action.action == "profile":
+            from tinvest_signal_engine.domain.trader_profile import (
+                TraderProfile,
+                format_profile_setup_html,
+            )
+
+            rc = build_redis_client()
+            prof = RedisTraderProfileStore(rc).load() if rc is not None else TraderProfile()
+            safe_bot = (bot_username or "ost_ap_bot").lstrip("@")
+            answer_callback_query(client, token, cb_id, text="Настройка профиля…")
+            reply_payload: dict[str, Any] = {
+                "chat_id": chat_id,
+                "text": format_profile_setup_html(prof, bot_username=safe_bot),
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+                "reply_markup": {
+                    "inline_keyboard": [
+                        [
+                            {
+                                "text": "🔐 Настроить в ЛС бота",
+                                "url": f"https://t.me/{safe_bot}?start=profile",
+                            }
+                        ]
+                    ]
+                },
+            }
+            if msg_id is not None:
+                reply_payload["reply_to_message_id"] = msg_id
+            if thread_id is not None:
+                reply_payload["message_thread_id"] = thread_id
+            send_command_reply(
+                client,
+                f"https://api.telegram.org/bot{token}/sendMessage",
+                reply_payload,
+            )
+            return
+        answer_callback_query(client, token, cb_id, text="Кнопка устарела")
+        return
+
     # 3. Signal quick-action buttons
     if action.kind == "sig":
         if action.action == "fb" and action.arg1 and action.arg2:
@@ -2438,7 +2514,12 @@ def run_telegram_listener(
                         if not cb_data_raw.startswith("sig:fb:"):
                             cb_parts = cb_data_raw.split(":")
                             cb_label = ":".join(cb_parts[:2]) if len(cb_parts) >= 2 else cb_data_raw
-                            cb_ticker = cb_parts[2].upper() if len(cb_parts) >= 3 and cb_parts[2].isalnum() else ""
+                            cb_ticker = (
+                                cb_parts[2].upper()
+                                if len(cb_parts) >= 3
+                                and re.fullmatch(r"[A-Za-z0-9._-]{1,16}", cb_parts[2])
+                                else ""
+                            )
                             _record_audience_event(
                                 event_type="button",
                                 user_id=cb_uid,
@@ -2459,6 +2540,7 @@ def run_telegram_listener(
                                 answer_callback_query=answer_callback_query,
                                 edit_message_text=edit_message_text,
                                 send_command_reply=send_command_reply,
+                                bot_username=bot_username,
                             )
                         continue
 
@@ -2485,7 +2567,12 @@ def run_telegram_listener(
                         _ev_cmd = _parse_ztc(text)
                         _ev_ticker = extract_ticker_from_text(text) if (_ev_cmd or text.startswith("/")) else None
                         if _ev_cmd or text.startswith("/"):
-                            _cmd_token = _ev_cmd or text.split(maxsplit=1)[0].split("@", 1)[0].lower()
+                            _cmd_parts = text.split(maxsplit=2)
+                            _base_cmd = _cmd_parts[0].split("@", 1)[0].lower()
+                            if _base_cmd == "/start" and len(_cmd_parts) >= 2 and _cmd_parts[1].lower() == "profile":
+                                _cmd_token = "/start:profile"
+                            else:
+                                _cmd_token = _ev_cmd or _base_cmd
                             _record_audience_event(
                                 event_type="command",
                                 user_id=msg_user.get("id"),
@@ -4113,6 +4200,40 @@ def run_telegram_listener(
                             cleaned_text,
                             flags=re.IGNORECASE,
                         ).strip()
+
+                    # Handle /start profile deep-link (0 LLM tokens)
+                    if cleaned_text.lower().split()[:2] == ["/start", "profile"]:
+                        from tinvest_signal_engine.adapters.redis_trader_profile import (
+                            RedisTraderProfileStore as _ProfStore,
+                        )
+                        from tinvest_signal_engine.domain.trader_profile import (
+                            TraderProfile as _TraderProf,
+                        )
+                        from tinvest_signal_engine.domain.trader_profile import (
+                            format_profile_setup_html as _fmt_prof_setup,
+                        )
+                        from tinvest_signal_engine.services.market_pulse import (
+                            build_redis_client as _brc_prof,
+                        )
+
+                        _prof_rc = _brc_prof()
+                        _prof = _ProfStore(_prof_rc).load() if _prof_rc is not None else _TraderProf()
+                        _prof_payload: dict[str, Any] = {
+                            "chat_id": chat_id,
+                            "text": _fmt_prof_setup(_prof, bot_username=bot_username),
+                            "parse_mode": "HTML",
+                            "disable_web_page_preview": True,
+                            "reply_to_message_id": msg_id,
+                        }
+                        if thread_id is not None:
+                            _prof_payload["message_thread_id"] = thread_id
+                        with reply_memory_context(command="/start:profile"):
+                            send_command_reply(
+                                client,
+                                f"https://api.telegram.org/bot{token}/sendMessage",
+                                _prof_payload,
+                            )
+                        continue
 
                     # Handle help / start commands
                     if is_help_command or cleaned_text.lower() in (

@@ -319,3 +319,34 @@ def format_portfolio_context_for_copilot(
                 pos_bits.append(f"{p.ticker} {p.side.upper()} от {p.entry_price:g}")
         parts.append("Открытые позиции трейдера: " + "; ".join(pos_bits))
     return "\n".join(parts)
+
+
+def format_profile_setup_html(
+    profile: TraderProfile,
+    *,
+    bot_username: str = "",
+) -> str:
+    """Zero-token onboarding guide for personalizing watchlist, risk limit, and broker link."""
+    safe_bot = html.escape((bot_username or "ost_ap_bot").lstrip("@"))
+    wl_text = (
+        ", ".join(f"<code>{html.escape(t)}</code>" for t in profile.watchlist[:8])
+        if profile.watchlist
+        else "<i>не задано</i>"
+    )
+    risk_text = (
+        f"<code>{round(profile.risk_rub):,}</code> ₽".replace(",", " ")
+        if profile.risk_rub is not None
+        else "<i>не задан</i>"
+    )
+    return "\n".join(
+        [
+            "<b>⚙️ Настройка профиля трейдера</b>",
+            f"• <b>Избранное:</b> {wl_text}",
+            f"• <b>Риск на сделку:</b> {risk_text}",
+            "",
+            "<b>Быстрый старт (0 LLM-токенов):</b>",
+            "• <code>/watch GDH7 CRH7 MXH7 SiH7</code> — пометить любимые тикеры",
+            "• <code>/risk 10000</code> — расчёт лота под ваш риск в рублях",
+            f"• <code>/connect</code> — Read-Only портфель (<b>только в ЛС</b> @{safe_bot})",
+        ]
+    )

@@ -12,11 +12,17 @@ from tinvest_signal_engine.adapters.global_quotes import YahooGlobalQuotesAdapte
 from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
 from tinvest_signal_engine.domain.market_regime import GlobalQuote, is_moex_holiday
 from tinvest_signal_engine.domain.preopen_gap_predictor import (
+    DEFAULT_MORNING_PLAN_TICKERS,
     PREOPEN_GAP_BACKFILL_INSTRUMENTS,
     aggregate_hist_gap_stats,
     build_preopen_gap_forecasts,
     canonical_gap_root,
+    format_morning_plan_html,
     format_preopen_gaps_html,
+    select_morning_plan_tickers,
+)
+from tinvest_signal_engine.domain.telegram_callbacks import (
+    build_morning_plan_keyboard,
 )
 
 if TYPE_CHECKING:
@@ -316,9 +322,167 @@ def render_preopen_gaps_html(rc: Any) -> str:
     return format_preopen_gaps_html(forecasts, trading_date_str=msk_now.date().isoformat())
 
 
+def is_morning_plan_enabled() -> bool:
+    """Feature/rollback flag for the 09:45 MSK 'План дня' template card."""
+    return os.getenv("MORNING_PLAN_ENABLED", "false").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "y",
+        "on",
+    }
+
+
+def _load_morning_plan_tickers(rc: Any) -> tuple[str, ...]:
+    """Resolve dynamic top tickers from env override or 7d audience_analytics, else fallback."""
+    env_raw = (os.getenv("MORNING_PLAN_TOP_TICKERS") or "").strip()
+    dynamic: list[str] = []
+    if env_raw:
+        dynamic = [part.strip() for part in env_raw.split(",") if part.strip()]
+    elif rc is not None:
+        try:
+            from tinvest_signal_engine.adapters.redis_audience_analytics import (
+                RedisAudienceAnalyticsStore,
+            )
+            from tinvest_signal_engine.domain.audience_analytics import (
+                aggregate_audience_dashboard,
+            )
+
+            data = RedisAudienceAnalyticsStore(rc).load_all()
+            summary = aggregate_audience_dashboard(
+                presence_points=data["presence"],
+                events=data["events"],
+                meta=data["meta"],
+                post_views=data["post_views"],
+                post_views_channel=data["post_views_channel"],
+                post_views_updated_at=data["post_views_updated_at"],
+                post_impacts=data["post_impacts"],
+                connected_broker_users=data["connected_broker_users"],
+                trader_profiles=data["trader_profiles"],
+            )
+            dynamic = [
+                str(row.get("name") or "").strip()
+                for row in summary.top_tickers
+                if row.get("name")
+            ]
+        except Exception as exc:
+            logger.debug("Morning plan dynamic tickers unavailable: %s", type(exc).__name__)
+    return select_morning_plan_tickers(
+        dynamic_tickers=dynamic,
+        fallback_tickers=DEFAULT_MORNING_PLAN_TICKERS,
+        limit=4,
+    )
+
+
+def _resolve_main_telegram_target() -> tuple[str, str, str]:
+    from tinvest_signal_engine.config import load_secret
+
+    token = (
+        os.getenv("TELEGRAM_BOT_TOKEN")
+        or load_secret("TELEGRAM_BOT_TOKEN", service_name="delivery_worker")
+        or ""
+    ).strip()
+    chat_id = (
+        os.getenv("TELEGRAM_CHAT_ID")
+        or load_secret("TELEGRAM_CHAT_ID", service_name="delivery_worker")
+        or ""
+    ).strip()
+    thread_raw = (
+        os.getenv("TELEGRAM_MESSAGE_THREAD_ID")
+        or load_secret("TELEGRAM_MESSAGE_THREAD_ID", service_name="delivery_worker")
+        or ""
+    ).strip()
+    return token, chat_id, thread_raw
+
+
+def run_morning_plan_briefing(
+    *,
+    send: bool = False,
+    now_utc: datetime | None = None,
+) -> str | None:
+    """Publish the zero-token 09:45 MSK 'План дня' template card to the existing Telegram topic."""
+    if not is_morning_plan_enabled():
+        return None
+    from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
+    from tinvest_signal_engine.config import load_quiet_hours_policy_from_env
+    from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+    ref_now = now_utc or datetime.now(tz=UTC)
+    if ref_now.tzinfo is None:
+        ref_now = ref_now.replace(tzinfo=UTC)
+    msk_now = ref_now + timedelta(hours=3)
+    if send and is_moex_holiday(msk_now.date()):
+        return None
+
+    rc = build_redis_client()
+    tickers = _load_morning_plan_tickers(rc)
+    forecasts = ()
+    try:
+        quotes = _load_fresh_global_quotes(rc, max_age_minutes=20)
+        hist = _load_or_refresh_hist_gap_stats(rc, allow_tinvest_backfill=False)
+        forecasts = build_preopen_gap_forecasts(
+            quotes,
+            hist_gap_stats=hist,
+            min_move_pct=0.8,
+            always_show_top=False,
+        )
+    except Exception as exc:
+        logger.debug("Morning plan gap context skipped: %s", type(exc).__name__)
+
+    text_html = format_morning_plan_html(
+        trading_date_str=msk_now.date().isoformat(),
+        tickers=tickers,
+        forecasts=forecasts,
+    )
+    reply_markup = build_morning_plan_keyboard(tickers)
+    if send:
+        token, chat_id, thread_raw = _resolve_main_telegram_target()
+        if token and chat_id:
+            payload: dict[str, Any] = {
+                "chat_id": chat_id,
+                "text": text_html,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+                "reply_markup": reply_markup,
+            }
+            if thread_raw:
+                payload["message_thread_id"] = int(thread_raw)
+            if load_quiet_hours_policy_from_env().should_disable_notification(
+                signal_type="morning_plan",
+                at_utc=ref_now,
+            ):
+                payload["disable_notification"] = True
+            client = telegram_http_client()
+            try:
+                resp = client.post(
+                    f"https://api.telegram.org/bot{token}/sendMessage",
+                    json=payload,
+                )
+                if resp.status_code == 200:
+                    msg_id = None
+                    try:
+                        result_obj = (resp.json() or {}).get("result")
+                        if isinstance(result_obj, dict) and result_obj.get("message_id") is not None:
+                            msg_id = int(result_obj["message_id"])
+                    except Exception:
+                        msg_id = None
+                    from tinvest_signal_engine.adapters.redis_audience_analytics import (
+                        track_published_topic_post,
+                    )
+
+                    track_published_topic_post(
+                        thread_id=int(thread_raw) if thread_raw else None,
+                        category="briefing",
+                        label="План дня",
+                        message_id=msg_id,
+                    )
+            finally:
+                client.close()
+    return text_html
+
+
 def run_preopen_gap_briefing(*, send: bool = False) -> str | None:
     from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
-    from tinvest_signal_engine.config import load_secret
     from tinvest_signal_engine.services.market_pulse import build_redis_client
 
     msk_now = datetime.now(tz=UTC) + timedelta(hours=3)
@@ -331,10 +495,20 @@ def run_preopen_gap_briefing(*, send: bool = False) -> str | None:
     if not forecasts:
         return None
     text_html = format_preopen_gaps_html(forecasts, trading_date_str=msk_now.date().isoformat())
+    attach_plan = (
+        is_morning_plan_enabled()
+        and os.getenv("MORNING_PLAN_ATTACH_TO_GAPS", "false").strip().lower()
+        in {"1", "true", "yes", "y", "on"}
+    )
+    reply_markup: dict[str, Any] | None = None
+    if attach_plan:
+        plan_tickers = _load_morning_plan_tickers(rc)
+        text_html += (
+            "\n\n<i>Быстрый запрос по топ-тикерам и настройка профиля — кнопками ниже.</i>"
+        )
+        reply_markup = build_morning_plan_keyboard(plan_tickers)
     if send:
-        token = (os.getenv("TELEGRAM_BOT_TOKEN") or load_secret("TELEGRAM_BOT_TOKEN", service_name="delivery_worker") or "").strip()
-        chat_id = (os.getenv("TELEGRAM_CHAT_ID") or load_secret("TELEGRAM_CHAT_ID", service_name="delivery_worker") or "").strip()
-        thread_raw = (os.getenv("TELEGRAM_MESSAGE_THREAD_ID") or load_secret("TELEGRAM_MESSAGE_THREAD_ID", service_name="delivery_worker") or "").strip()
+        token, chat_id, thread_raw = _resolve_main_telegram_target()
         if token and chat_id:
             payload: dict[str, Any] = {
                 "chat_id": chat_id,
@@ -344,6 +518,8 @@ def run_preopen_gap_briefing(*, send: bool = False) -> str | None:
             }
             if thread_raw:
                 payload["message_thread_id"] = int(thread_raw)
+            if reply_markup is not None:
+                payload["reply_markup"] = reply_markup
             client = telegram_http_client()
             try:
                 client.post(f"https://api.telegram.org/bot{token}/sendMessage", json=payload)

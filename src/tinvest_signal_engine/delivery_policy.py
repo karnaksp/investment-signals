@@ -312,6 +312,7 @@ class DeliveryPolicy:
         )
         self._delivered_count_since = delivered_count_since
         self._shadow_policy_provider = shadow_policy_provider
+        self._quiet_hours = settings.quiet_hours_policy
         self._redis_url = getattr(settings, "redis_url", "") or ""
         self._force_shadow_types: frozenset[str] = frozenset(
             getattr(settings, "signal_delivery_force_shadow_types", ()) or ()
@@ -373,6 +374,24 @@ class DeliveryPolicy:
         metadata: dict[str, object] | None = None,
     ) -> TriggerSignal:
         notional_field = self.notional_thresholds.field_for(signal.signal_type)
+        raw_impact = signal.payload.get("impact_score")
+        impact_score = (
+            int(raw_impact)
+            if isinstance(raw_impact, (int, float)) and not isinstance(raw_impact, bool)
+            else None
+        )
+        raw_prio = signal.payload.get("priority")
+        priority_hint = str(raw_prio).strip() if raw_prio is not None else None
+        disable_notification = (
+            self._quiet_hours.should_disable_notification(
+                signal_type=signal.signal_type,
+                at_utc=signal.detected_at or utc_now(),
+                impact_score=impact_score,
+                priority=priority_hint,
+            )
+            if decision.should_send
+            else False
+        )
         payload = {
             **signal.payload,
             "delivery_status": decision.status,
@@ -382,6 +401,7 @@ class DeliveryPolicy:
             "delivery_policy_version": POLICY_VERSION,
             "delivery_priority": self._priority(signal, decision),
             "delivery_channel": self._channel(decision),
+            "disable_notification": disable_notification,
             "delivery_explanation_ru": self._explanation_ru(decision),
             "delivery_min_notional_rub": self.notional_thresholds.minimum_for(
                 signal.signal_type, signal.class_code

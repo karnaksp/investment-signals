@@ -13,6 +13,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from tinvest_signal_engine.domain.quiet_hours import (
+    DEFAULT_QUIET_HOURS_END_MSK,
+    DEFAULT_QUIET_HOURS_MIN_BREAKING_IMPACT,
+    DEFAULT_QUIET_HOURS_SOUND_ALLOWLIST,
+    DEFAULT_QUIET_HOURS_START_MSK,
+    QuietHoursPolicy,
+    parse_quiet_hours_allowlist,
+)
 from tinvest_signal_engine.domain.session_open import (
     DEFAULT_KEY_SESSION_IDS,
     SESSION_ALERT_MODES,
@@ -201,6 +209,58 @@ def _env_bool(name: str, *, default: bool = False) -> bool:
 def is_signal_feedback_buttons_enabled(*, default: bool = False) -> bool:
     """Return True when the 1-tap signal feedback button row (H-002) is enabled."""
     return _env_bool("SIGNAL_FEEDBACK_BUTTONS_ENABLED", default=default)
+
+
+def _parse_quiet_hours_int(
+    env: Mapping[str, str],
+    name: str,
+    default: int,
+) -> int:
+    raw = (env.get(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        logger.warning(
+            "Invalid integer for %s=%r; falling back to default %d",
+            name,
+            raw,
+            default,
+        )
+        return default
+
+
+def load_quiet_hours_policy_from_env(
+    environ: Mapping[str, str] | None = None,
+) -> QuietHoursPolicy:
+    """Load night quiet-hours notification settings from environment variables."""
+    env = os.environ if environ is None else environ
+    raw_enabled = env.get("QUIET_HOURS_ENABLED")
+    enabled = (
+        raw_enabled.strip().lower() in {"1", "true", "yes", "y", "on"}
+        if raw_enabled is not None
+        else False
+    )
+    start_hour = _parse_quiet_hours_int(
+        env, "QUIET_HOURS_START_MSK", DEFAULT_QUIET_HOURS_START_MSK
+    )
+    end_hour = _parse_quiet_hours_int(
+        env, "QUIET_HOURS_END_MSK", DEFAULT_QUIET_HOURS_END_MSK
+    )
+    min_impact = _parse_quiet_hours_int(
+        env,
+        "QUIET_HOURS_MIN_BREAKING_IMPACT",
+        DEFAULT_QUIET_HOURS_MIN_BREAKING_IMPACT,
+    )
+    allowlist = parse_quiet_hours_allowlist(env.get("QUIET_HOURS_SOUND_ALLOWLIST"))
+    return QuietHoursPolicy(
+        enabled=enabled,
+        start_hour_msk=start_hour,
+        end_hour_msk=end_hour,
+        sound_allowlist=allowlist,
+        min_breaking_impact_for_sound=min_impact,
+    )
 
 
 def _env_optional_int(name: str) -> int | None:
@@ -525,9 +585,25 @@ class RuntimeSettings:
     signal_delivery_quiet_hours_blocked_types: frozenset[str] = frozenset()
     signal_delivery_quiet_hours_msk_start: int = 0
     signal_delivery_quiet_hours_msk_end: int = 7
+    quiet_hours_enabled: bool = False
+    quiet_hours_start_msk: int = DEFAULT_QUIET_HOURS_START_MSK
+    quiet_hours_end_msk: int = DEFAULT_QUIET_HOURS_END_MSK
+    quiet_hours_sound_allowlist: frozenset[str] = DEFAULT_QUIET_HOURS_SOUND_ALLOWLIST
+    quiet_hours_min_breaking_impact: int = DEFAULT_QUIET_HOURS_MIN_BREAKING_IMPACT
+
+    @property
+    def quiet_hours_policy(self) -> QuietHoursPolicy:
+        return QuietHoursPolicy(
+            enabled=self.quiet_hours_enabled,
+            start_hour_msk=self.quiet_hours_start_msk,
+            end_hour_msk=self.quiet_hours_end_msk,
+            sound_allowlist=self.quiet_hours_sound_allowlist,
+            min_breaking_impact_for_sound=self.quiet_hours_min_breaking_impact,
+        )
 
     @classmethod
     def from_env(cls, *, service_name: str | None = None) -> RuntimeSettings:
+        quiet_hours = load_quiet_hours_policy_from_env()
         instruments_path = Path(
             os.getenv("INSTRUMENTS_CONFIG", "conf/instruments.yaml")
         )
@@ -924,6 +1000,11 @@ class RuntimeSettings:
             session_alert_key_sessions=parse_key_session_ids(
                 os.getenv("SESSION_ALERT_KEY_SESSIONS")
             ),
+            quiet_hours_enabled=quiet_hours.enabled,
+            quiet_hours_start_msk=quiet_hours.start_hour_msk,
+            quiet_hours_end_msk=quiet_hours.end_hour_msk,
+            quiet_hours_sound_allowlist=quiet_hours.sound_allowlist,
+            quiet_hours_min_breaking_impact=quiet_hours.min_breaking_impact_for_sound,
             gemini_analyzer_model=(
                 os.getenv("GEMINI_ANALYZER_MODEL", "gemini-flash-lite-latest").strip()
                 or "gemini-flash-lite-latest"

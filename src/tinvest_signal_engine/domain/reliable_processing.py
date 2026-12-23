@@ -35,6 +35,10 @@ _POLICY_SUPPRESSED_DELIVERY_REASONS = frozenset(
         "thin_session_structural_blocked",
         "pattern_dampened_below_threshold",
         "asset_report_stale_or_invalid",
+        "quiet_hours_msk_blocked",
+        "shadow_manual_override",
+        "config_shadow_override",
+        "shadow_policy_not_promoted",
     }
 )
 _POLICY_SUPPRESSED_DELIVERY_PREFIXES = ("pre_entry_",)
