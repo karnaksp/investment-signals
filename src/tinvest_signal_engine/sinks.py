@@ -1364,7 +1364,12 @@ class TelegramAlertSink:
             label=text.strip().splitlines()[0][:60] if text.strip() else cat,
         )
 
-    def send(self, signal: TriggerSignal) -> None:
+    def send(
+        self,
+        signal: TriggerSignal,
+        *,
+        disable_notification: bool = False,
+    ) -> None:
         if self._client is None or not self._bot_token or not self._chat_id:
             return
         # Формируем представление в момент отправки. Так очередь, созданная старой
@@ -1396,12 +1401,15 @@ class TelegramAlertSink:
             )
 
             text = _safe_truncate_html(text, 4096)
+        silent = bool(disable_notification or (p.get("disable_notification") is True))
         payload: dict[str, Any] = {
             "chat_id": self._chat_id,
             "text": text,
             "parse_mode": "HTML",
             "disable_web_page_preview": True,
         }
+        if silent:
+            payload["disable_notification"] = True
         if self._message_thread_id is not None:
             payload["message_thread_id"] = self._message_thread_id
         if _should_attach_signal_keyboard(signal, attach_enabled=self._attach_action_keyboard):
@@ -1445,6 +1453,8 @@ class TelegramAlertSink:
                 "text": truncate_multiline_ellipsis(plain, 4096),
                 "disable_web_page_preview": True,
             }
+            if silent:
+                plain_payload["disable_notification"] = True
             if self._message_thread_id is not None:
                 plain_payload["message_thread_id"] = self._message_thread_id
             response = self._client.post(

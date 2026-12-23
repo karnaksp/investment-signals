@@ -26,10 +26,18 @@ class PostgresSessionBoundaryPublisher:
                  display_timezone: str) -> None:
         self._store, self._target, self._timezone = store, target, display_timezone
 
-    def publish(self, events: tuple[SessionBoundary, ...], *, generated_at: datetime) -> bool:
+    def publish(
+        self,
+        events: tuple[SessionBoundary, ...],
+        *,
+        generated_at: datetime,
+        disable_notification: bool = False,
+    ) -> bool:
         if not events or not all(event.is_due(generated_at) for event in events):
             return False
         payload = boundary_payload(events, display_timezone=self._timezone)
+        if disable_notification:
+            payload["disable_notification"] = True
         from tinvest_signal_engine.adapters.session_open_message import (
             render_session_boundary_html,
         )
