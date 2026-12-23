@@ -527,6 +527,34 @@ preopen_gap_predictor_schedule = ScheduleDefinition(
 
 
 @op(
+    name="publish_morning_plan",
+    tags={"component": "morning-plan"},
+    retry_policy=RetryPolicy(max_retries=1, delay=60),
+)
+def publish_morning_plan_op(context) -> None:
+    from tinvest_signal_engine.services.preopen_gap_service import (
+        run_morning_plan_briefing,
+    )
+
+    msg = run_morning_plan_briefing(send=True)
+    context.log.info("Morning plan briefing finished: %s chars", len(msg or ""))
+
+
+@job(name="morning_plan_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "120"})
+def morning_plan_job() -> None:
+    publish_morning_plan_op()
+
+
+morning_plan_schedule = ScheduleDefinition(
+    name="morning_plan",
+    job=morning_plan_job,
+    cron_schedule="45 9 * * 1-5",
+    execution_timezone="Europe/Moscow",
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+
+
+@op(
     name="launch_weekend_impulse_quiz",
     tags={"component": "weekend-quiz"},
     retry_policy=RetryPolicy(max_retries=1, delay=60),
@@ -665,6 +693,7 @@ defs = Definitions(
         personal_morning_briefing_job,
         weekly_broker_trade_review_job,
         preopen_gap_predictor_job,
+        morning_plan_job,
         weekend_impulse_quiz_job,
         nightly_detector_reload_job,
         swing_scanner_job,
@@ -687,6 +716,7 @@ defs = Definitions(
         personal_morning_briefing_schedule,
         weekly_broker_trade_review_schedule,
         preopen_gap_predictor_schedule,
+        morning_plan_schedule,
         weekend_impulse_quiz_schedule,
         nightly_detector_reload_schedule,
         swing_scanner_schedule,

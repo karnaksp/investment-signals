@@ -1323,7 +1323,14 @@ class TelegramAlertSink:
     def message_thread_id(self) -> int | None:
         return self._message_thread_id
 
-    def send_message(self, text: str, *, parse_mode: str = "HTML") -> None:
+    def send_message(
+        self,
+        text: str,
+        *,
+        parse_mode: str = "HTML",
+        disable_notification: bool = False,
+        reply_markup: dict[str, Any] | None = None,
+    ) -> None:
         """Прямая отправка произвольного форматированного сообщения в Telegram."""
         if self._client is None or not self._bot_token or not self._chat_id:
             return
@@ -1348,6 +1355,10 @@ class TelegramAlertSink:
         }
         if self._message_thread_id is not None:
             payload["message_thread_id"] = self._message_thread_id
+        if disable_notification:
+            payload["disable_notification"] = True
+        if reply_markup is not None:
+            payload["reply_markup"] = reply_markup
         response = self._client.post(
             f"https://api.telegram.org/bot{self._bot_token}/sendMessage",
             json=payload,
@@ -1364,7 +1375,7 @@ class TelegramAlertSink:
             label=text.strip().splitlines()[0][:60] if text.strip() else cat,
         )
 
-    def send(self, signal: TriggerSignal) -> None:
+    def send(self, signal: TriggerSignal, *, disable_notification: bool = False) -> None:
         if self._client is None or not self._bot_token or not self._chat_id:
             return
         # Формируем представление в момент отправки. Так очередь, созданная старой
@@ -1404,6 +1415,8 @@ class TelegramAlertSink:
         }
         if self._message_thread_id is not None:
             payload["message_thread_id"] = self._message_thread_id
+        if disable_notification:
+            payload["disable_notification"] = True
         if _should_attach_signal_keyboard(signal, attach_enabled=self._attach_action_keyboard):
             from tinvest_signal_engine.domain.telegram_callbacks import (
                 build_signal_action_keyboard,
@@ -1447,6 +1460,8 @@ class TelegramAlertSink:
             }
             if self._message_thread_id is not None:
                 plain_payload["message_thread_id"] = self._message_thread_id
+            if disable_notification:
+                plain_payload["disable_notification"] = True
             response = self._client.post(
                 f"https://api.telegram.org/bot{self._bot_token}/sendMessage",
                 json=plain_payload,

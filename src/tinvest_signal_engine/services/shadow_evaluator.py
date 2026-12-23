@@ -1146,11 +1146,12 @@ def _enrich_breaking_news_candidate_html(
     )
 
 
-def dispatch_breaking_news_once(rc: Any) -> int:
+def dispatch_breaking_news_once(rc: Any, *, now_utc: datetime | None = None) -> int:
     """Send high-precision verified breaking news alerts (max 3/hour, optional LLM digest)."""
     if os.getenv("BREAKING_NEWS_ALERTS_ENABLED", "true").lower() not in {"1", "true", "yes"}:
         return 0
     from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
+    from tinvest_signal_engine.config import load_quiet_hours_policy_from_env
 
     hub = RedisNewsHubStore(rc)
     clusters = hub.recent_clusters(limit=25, min_impact=65, max_age_hours=2.0)
@@ -1165,6 +1166,12 @@ def dispatch_breaking_news_once(rc: Any) -> int:
     }
     hourly_bucket = f"{KEY_BREAKING_HOURLY}:{int(time.time() // 3600)}"
     hourly_count = int(rc.get(hourly_bucket) or 0)
+    ref_now = (
+        datetime.now(tz=UTC)
+        if now_utc is None
+        else (now_utc.replace(tzinfo=UTC) if now_utc.tzinfo is None else now_utc.astimezone(UTC))
+    )
+    quiet_policy = load_quiet_hours_policy_from_env()
 
     candidates = select_breaking_news_alerts(
         clusters,
@@ -1173,6 +1180,7 @@ def dispatch_breaking_news_once(rc: Any) -> int:
         already_sent_ids=already_sent,
         hourly_sent_count=hourly_count,
         max_per_hour=3,
+        now=ref_now,
     )
     if not candidates:
         return 0
@@ -1200,6 +1208,22 @@ def dispatch_breaking_news_once(rc: Any) -> int:
             }
             if thread_id is not None:
                 payload["message_thread_id"] = thread_id
+            prio = (
+                "critical"
+                if cand.position_warning
+                else (
+                    "high"
+                    if cand.cluster.impact_score >= quiet_policy.min_breaking_impact_for_sound
+                    else "medium"
+                )
+            )
+            if quiet_policy.should_disable_notification(
+                signal_type="breaking_news",
+                at_utc=ref_now,
+                impact_score=cand.cluster.impact_score,
+                priority=prio,
+            ):
+                payload["disable_notification"] = True
             try:
                 resp = client.post(
                     f"https://api.telegram.org/bot{token}/sendMessage",

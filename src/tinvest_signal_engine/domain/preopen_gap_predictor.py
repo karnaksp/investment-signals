@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -199,6 +200,71 @@ def build_preopen_gap_forecasts(
     chosen = strong or (candidates if always_show_top else [])
     chosen.sort(key=lambda c: abs(c.global_move_pct), reverse=True)
     return tuple(chosen[:15])
+
+
+DEFAULT_MORNING_PLAN_TICKERS: tuple[str, ...] = ("GDH7", "CRH7", "MXH7", "SiH7")
+_NON_TRADABLE_PLAN_TICKERS: frozenset[str] = frozenset(
+    {"SESSIONS", "SESSION", "MARKET", "ALL", "DAILY", "REPORT"}
+)
+_PLAN_TICKER_RE = re.compile(r"^[A-Za-z0-9._-]{1,16}$")
+
+
+def select_morning_plan_tickers(
+    *,
+    dynamic_tickers: Sequence[str] = (),
+    fallback_tickers: Sequence[str] = DEFAULT_MORNING_PLAN_TICKERS,
+    limit: int = 4,
+) -> tuple[str, ...]:
+    """Pick up to ``limit`` unique tradable tickers, preferring dynamic leaders over fallbacks."""
+    cap = max(1, int(limit))
+    chosen: list[str] = []
+    seen_upper: set[str] = set()
+    for pool in (dynamic_tickers, fallback_tickers):
+        for raw in pool:
+            clean = str(raw or "").strip().split("_", 1)[0]
+            if not clean or not _PLAN_TICKER_RE.match(clean):
+                continue
+            upper = clean.upper()
+            if upper in _NON_TRADABLE_PLAN_TICKERS or upper in seen_upper:
+                continue
+            seen_upper.add(upper)
+            chosen.append(clean)
+            if len(chosen) >= cap:
+                return tuple(chosen)
+    return tuple(chosen)
+
+
+def format_morning_plan_html(
+    *,
+    trading_date_str: str,
+    tickers: Sequence[str],
+    forecasts: Sequence[PreopenGapForecast] = (),
+) -> str:
+    """Render zero-token Russian HTML template for the 09:45 MSK MOEX main-session plan."""
+    ticker_line = ", ".join(f"<code>{html.escape(t)}</code>" for t in tickers)
+    lines = [
+        f"<b>📋 План дня · {html.escape(trading_date_str)}</b>",
+        "<i>Перед открытием основной сессии MOEX (09:45 МСК):</i>",
+        "",
+    ]
+    if forecasts:
+        lines.append("<b>Ориентиры по ночному фону:</b>")
+        for f in forecasts[:4]:
+            arrow = "🟢 ↑" if f.expected_direction == "UP" else "🔴 ↓"
+            lines.append(
+                f"{arrow} <b>{html.escape(f.ticker)}</b> · {html.escape(f.driver_label)} "
+                f"<b>{signed_float(f.global_move_pct, 2)}%</b>"
+            )
+        lines.append("")
+    if ticker_line:
+        lines.append(f"<b>Фокус сессии:</b> {ticker_line}")
+    lines.extend(
+        [
+            "• Нажмите на тикер ниже — мгновенный график и уровни (0 LLM-токенов).",
+            "• Настройте <code>/watch</code> и <code>/risk</code> кнопкой ниже, чтобы видеть личный контекст на сигналах.",
+        ]
+    )
+    return "\n".join(lines)
 
 
 def format_preopen_gaps_html(
