@@ -484,7 +484,7 @@ def _send_swing_alert(
             track_published_topic_post(
                 thread_id=thread_id,
                 category="swing_signal",
-                label=f"{cand.ticker} · {cand.setup_type}",
+                label=f"{cand.ticker} · {cand.signal_type}",
                 ticker=cand.ticker,
                 message_id=msg_int,
             )
