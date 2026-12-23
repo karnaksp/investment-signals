@@ -313,6 +313,39 @@ def _raw_orderbook_should_skip(
 
 
 def normalize_stream_message(message, registry) -> NormalizedEvent | None:
+    from tinvest_signal_engine.adapters.tinvest_fast_stream import FastPlainStreamEvent
+
+    if isinstance(message, FastPlainStreamEvent):
+        field_name = message.field_name
+        plain_value = message.payload
+        if field_name == "orderbook" and (
+            not isinstance(plain_value.get("bids"), list)
+            or not isinstance(plain_value.get("asks"), list)
+            or not plain_value["bids"]
+            or not plain_value["asks"]
+        ):
+            logger.debug(
+                "Skipping incomplete/one-sided orderbook for %s",
+                plain_value.get("figi") or plain_value.get("instrument_uid") or "unknown",
+            )
+            return None
+        metadata = _resolve_metadata(registry, plain_value)
+        source_time = _extract_source_time(plain_value)
+        return NormalizedEvent(
+            event_id=str(uuid4()),
+            event_type=field_name,
+            instrument_id=metadata.instrument_id,
+            ticker=metadata.ticker,
+            class_code=metadata.class_code,
+            alias=metadata.alias,
+            figi=metadata.figi,
+            uid=metadata.uid,
+            lot=int(metadata.lot or 0),
+            source_time=source_time,
+            received_at=utc_now(),
+            payload=plain_value,
+        )
+
     for field_name in PAYLOAD_FIELDS:
         if getattr(message, field_name, None) is None:
             continue
@@ -763,6 +796,7 @@ def main() -> None:
                             market_data_stream,
                             orderbook_min_interval_ms=settings.ingestor_orderbook_min_interval_ms,
                             on_throttled_orderbook=session_guard.observe_market_event,
+                            direct_plain=True,
                         ):
                             monotonic_now = time.monotonic()
                             recovery_interval = (

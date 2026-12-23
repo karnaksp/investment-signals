@@ -12,4 +12,6 @@ def configure_logging(level: str) -> None:
     )
     # httpx INFO logs include full request URLs; Telegram URLs contain bot tokens.
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    # tinkoff.invest.logging emits one INFO line per unary RPC (e.g. GetLastTrades burst on reconnect).
+    logging.getLogger("tinkoff.invest.logging").setLevel(logging.WARNING)
 
