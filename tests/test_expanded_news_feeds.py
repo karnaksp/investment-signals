@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 
 import httpx
 
@@ -102,7 +103,11 @@ def test_english_commodities_metals_fed_and_crypto_classification() -> None:
 
 
 def test_moex_json_atom_parsing_and_legacy_tuple_compat() -> None:
-    now = datetime(2026, 12, 20, 13, 0, tzinfo=UTC)
+    now = datetime.now(tz=UTC)
+    recent_msk = (now + timedelta(hours=3) - timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
+    recent_utc = (now - timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
+    recent_iso = (now - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    recent_rfc = format_datetime(now - timedelta(minutes=20))
     store = _DummyStore()
 
     moex_payload = json.dumps({
@@ -112,33 +117,33 @@ def test_moex_json_atom_parsing_and_legacy_tuple_compat() -> None:
                     107326,
                     "site",
                     "Об изменении мер по противодействию дестабилизации цен для акции SBER с торгового дня 21.12.2026",
-                    "2026-12-20 15:00:00",
-                    "2026-12-20 12:00:00",
+                    recent_msk,
+                    recent_utc,
                 ]
             ]
         }
     }).encode("utf-8")
 
     atom_xml = (
-        b'<?xml version="1.0" encoding="utf-8"?>'
-        b'<feed xmlns="http://www.w3.org/2005/Atom">'
-        b'<entry>'
-        b'<title>Brent crude oil rally lifts energy futures</title>'
-        b'<link href="https://example.com/oil"/>'
-        b'<published>2026-12-20T12:30:00Z</published>'
-        b'<summary>OPEC output cut</summary>'
-        b'</entry>'
-        b'</feed>'
-    )
+        '<?xml version="1.0" encoding="utf-8"?>'
+        '<feed xmlns="http://www.w3.org/2005/Atom">'
+        "<entry>"
+        "<title>Brent crude oil rally lifts energy futures</title>"
+        '<link href="https://example.com/oil"/>'
+        f"<published>{recent_iso}</published>"
+        "<summary>OPEC output cut</summary>"
+        "</entry>"
+        "</feed>"
+    ).encode()
 
     rss_xml = (
-        b'<?xml version="1.0" encoding="utf-8"?>'
-        b'<rss version="2.0"><channel><item>'
-        b'<title>Bitcoin surges on spot ETF inflow</title>'
-        b'<link>https://example.com/btc</link>'
-        b'<pubDate>Sun, 20 Dec 2026 12:40:00 GMT</pubDate>'
-        b'</item></channel></rss>'
-    )
+        '<?xml version="1.0" encoding="utf-8"?>'
+        '<rss version="2.0"><channel><item>'
+        "<title>Bitcoin surges on spot ETF inflow</title>"
+        "<link>https://example.com/btc</link>"
+        f"<pubDate>{recent_rfc}</pubDate>"
+        "</item></channel></rss>"
+    ).encode()
 
     def _handler(request: httpx.Request) -> httpx.Response:
         if "moex" in str(request.url):
@@ -172,14 +177,16 @@ def test_moex_json_atom_parsing_and_legacy_tuple_compat() -> None:
 
 
 def test_tbank_pulse_json_parsing_preserves_structured_tickers() -> None:
-    now = datetime(2026, 12, 20, 13, 0, tzinfo=UTC)
+    now = datetime.now(tz=UTC)
+    ts_item = (now - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%S.079Z")
+    ts_promo = (now - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
     store = _DummyStore()
     payload = json.dumps({
         "payload": {
             "items": [
                 {
                     "id": "abc-123-def",
-                    "inserted": "2026-12-20T10:22:36.079Z",
+                    "inserted": ts_item,
                     "serviceTags": [{"id": "news-article"}],
                     "instruments": [{"ticker": "NGZ6"}, {"ticker": "FFZ6"}, {"ticker": "RU000A107891"}],
                     "content": {
@@ -190,7 +197,7 @@ def test_tbank_pulse_json_parsing_preserves_structured_tickers() -> None:
                 },
                 {
                     "id": "promo-1",
-                    "inserted": "2026-12-20T11:00:00Z",
+                    "inserted": ts_promo,
                     "instruments": [{"ticker": "SBER"}],
                     "content": {
                         "type": "news",
@@ -227,7 +234,11 @@ def test_tbank_pulse_json_parsing_preserves_structured_tickers() -> None:
 
 
 def test_telegram_public_parsing_filters_ads_and_keeps_market_flashes() -> None:
-    now = datetime(2026, 12, 20, 14, 0, tzinfo=UTC)
+    now = datetime.now(tz=UTC)
+    t1 = (now - timedelta(hours=2)).isoformat(timespec="seconds")
+    t2 = (now - timedelta(minutes=90)).isoformat(timespec="seconds")
+    t3 = (now - timedelta(minutes=45)).isoformat(timespec="seconds")
+    t4 = (now - timedelta(minutes=15)).isoformat(timespec="seconds")
     store = _DummyStore()
     html_page = (
         '<div class="tgme_widget_message_wrap js-widget_message_wrap">'
@@ -235,7 +246,7 @@ def test_telegram_public_parsing_filters_ads_and_keeps_market_flashes() -> None:
         '    <div class="tgme_widget_message_text js-message_text">'
         '      Лучший брокер 2026! Открывай счёт прямо сейчас. erid: 2Vtzqx999'
         '    </div>'
-        '    <time datetime="2026-12-20T12:00:00+00:00"></time>'
+        f'    <time datetime="{t1}"></time>'
         '  </div>'
         '</div>'
         '<div class="tgme_widget_message_wrap js-widget_message_wrap">'
@@ -243,7 +254,7 @@ def test_telegram_public_parsing_filters_ads_and_keeps_market_flashes() -> None:
         '    <div class="tgme_widget_message_text js-message_text">'
         '      Всем доброе утро! ☕️'
         '    </div>'
-        '    <time datetime="2026-12-20T12:30:00+00:00"></time>'
+        f'    <time datetime="{t2}"></time>'
         '  </div>'
         '</div>'
         '<div class="tgme_widget_message_wrap js-widget_message_wrap">'
@@ -253,7 +264,7 @@ def test_telegram_public_parsing_filters_ads_and_keeps_market_flashes() -> None:
         '      Подробности по выплате на акцию ожидаются вечером.<br/>'
         '      @markettwits'
         '    </div>'
-        '    <time datetime="2026-12-20T13:15:00+00:00"></time>'
+        f'    <time datetime="{t3}"></time>'
         '  </div>'
         '</div>'
         '<div class="tgme_widget_message_wrap js-widget_message_wrap">'
@@ -262,7 +273,7 @@ def test_telegram_public_parsing_filters_ads_and_keeps_market_flashes() -> None:
         '      🔥 Brent crude oil jumps above $86 amid OPEC output cut headlines<br/>'
         '      Energy futures extend rally.'
         '    </div>'
-        '    <time datetime="2026-12-20T13:45:00+00:00"></time>'
+        f'    <time datetime="{t4}"></time>'
         '  </div>'
         '</div>'
     ).encode()

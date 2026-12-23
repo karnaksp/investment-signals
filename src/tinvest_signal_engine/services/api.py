@@ -2734,6 +2734,124 @@ def create_app() -> FastAPI:
             "breadth": breadth_payload,
         }
 
+    @fastapi_app.get("/admin/api/audience", dependencies=[Depends(require_admin)])
+    def admin_audience(hours: int = 168) -> dict[str, Any]:
+        """Telegram audience presence, engagement, membership, and optional post-views analytics."""
+        from tinvest_signal_engine.adapters.redis_audience_analytics import (
+            RedisAudienceAnalyticsStore,
+        )
+        from tinvest_signal_engine.domain.audience_analytics import (
+            aggregate_audience_dashboard,
+        )
+        from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+        rc = build_redis_client()
+        if rc is None:
+            return {"status": "redis_unavailable"}
+        bundle = RedisAudienceAnalyticsStore(rc).load_all()
+        summary = aggregate_audience_dashboard(
+            presence_points=bundle["presence"],
+            events=bundle["events"],
+            meta=bundle["meta"],
+            post_views=bundle["post_views"],
+            post_views_channel=bundle["post_views_channel"],
+            post_views_updated_at=bundle["post_views_updated_at"],
+            connected_broker_users=bundle["connected_broker_users"],
+            trader_profiles=bundle["trader_profiles"],
+            window_hours=max(1, min(720, int(hours))),
+        )
+        return summary.to_dict()
+
+    @fastapi_app.post("/admin/api/audience/refresh", dependencies=[Depends(require_admin)])
+    def admin_audience_refresh(body: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Trigger an immediate Telegram presence & optional broadcast-channel views refresh."""
+        import os
+
+        from tinvest_signal_engine.adapters.redis_audience_analytics import (
+            RedisAudienceAnalyticsStore,
+            collect_telegram_audience_presence,
+        )
+        from tinvest_signal_engine.config import load_secret
+        from tinvest_signal_engine.domain.audience_analytics import (
+            aggregate_audience_dashboard,
+            sanitize_telegram_username,
+        )
+        from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+        rc = build_redis_client()
+        if rc is None:
+            raise HTTPException(status_code=503, detail="Redis unavailable")
+
+        store = RedisAudienceAnalyticsStore(rc)
+        existing_meta = store.load_meta()
+        payload = body or {}
+        raw_channel = payload.get("broadcast_channel")
+        if raw_channel is not None and str(raw_channel).strip():
+            broadcast_channel = sanitize_telegram_username(str(raw_channel))
+            if not broadcast_channel:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Некорректный username канала (ожидается 3–64 символа: латиница, цифры, _).",
+                )
+        elif raw_channel is not None and str(raw_channel).strip() == "":
+            broadcast_channel = ""
+        else:
+            broadcast_channel = str(existing_meta.get("broadcast_channel") or "")
+
+        bot_token = (
+            os.getenv("TELEGRAM_BOT_TOKEN")
+            or load_secret("TELEGRAM_BOT_TOKEN", service_name="delivery_worker")
+            or ""
+        )
+        chat_id = (
+            os.getenv("TELEGRAM_CHAT_ID")
+            or load_secret("TELEGRAM_CHAT_ID", service_name="delivery_worker")
+            or existing_meta.get("chat_id")
+            or ""
+        )
+        trust_env = os.environ.get("TELEGRAM_DIRECT_EGRESS", "false").lower() not in {
+            "1",
+            "true",
+            "yes",
+        }
+        if (bot_token and chat_id) or broadcast_channel:
+            snap = collect_telegram_audience_presence(
+                bot_token=bot_token,
+                chat_id=chat_id,
+                broadcast_channel=broadcast_channel,
+                trust_env=trust_env,
+            )
+            merged_meta = {**existing_meta, **snap["meta"], "broadcast_channel": broadcast_channel}
+            # Preserve previously discovered chat metadata when API container lacks bot credentials
+            if not bot_token:
+                for key in ("chat_id", "chat_title", "chat_username", "chat_type", "is_forum"):
+                    if not merged_meta.get(key) and existing_meta.get(key) is not None:
+                        merged_meta[key] = existing_meta[key]
+            store.save_meta(merged_meta)
+            if snap["point"] is not None:
+                store.record_presence(snap["point"])
+            if broadcast_channel and snap["post_views"]:
+                store.save_post_views(channel=broadcast_channel, posts=snap["post_views"])
+            elif not broadcast_channel and raw_channel is not None:
+                store.save_post_views(channel="", posts=())
+        elif raw_channel is not None:
+            store.save_meta({**existing_meta, "broadcast_channel": broadcast_channel})
+            if not broadcast_channel:
+                store.save_post_views(channel="", posts=())
+
+        bundle = store.load_all()
+        summary = aggregate_audience_dashboard(
+            presence_points=bundle["presence"],
+            events=bundle["events"],
+            meta=bundle["meta"],
+            post_views=bundle["post_views"],
+            post_views_channel=bundle["post_views_channel"],
+            post_views_updated_at=bundle["post_views_updated_at"],
+            connected_broker_users=bundle["connected_broker_users"],
+            trader_profiles=bundle["trader_profiles"],
+        )
+        return summary.to_dict()
+
     @fastapi_app.get("/api/v1/global-venues")
     def global_venues_endpoint() -> dict[str, Any]:
         """Multi-venue global quotes (OKX orderbooks/tape/funding + TradingView global/US)."""

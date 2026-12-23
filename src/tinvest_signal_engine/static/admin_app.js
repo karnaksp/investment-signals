@@ -26,6 +26,7 @@
     ["radar", "Компас", "RD"],
     ["shadow", "Shadow Lab", "SH"],
     ["pulse", "Пульс", "PL"],
+    ["audience", "Аудитория TG", "TG"],
     ["status", "Status", "ST"],
     ["signals", "Signals", "SG"],
     ["delivery", "Delivery", "DL"],
@@ -1661,6 +1662,229 @@
     `;
   }
 
+  function renderPresenceSvg(series) {
+    const pts = (series || []).filter((p) => p && Number.isFinite(Number(p.members)));
+    if (pts.length === 0) {
+      return `<div class="muted" style="padding:1rem 0;">Пока нет точек — данные собираются каждые 15 мин.</div>`;
+    }
+    const W = 680;
+    const H = 200;
+    const padL = 42;
+    const padR = 42;
+    const padT = 18;
+    const padB = 28;
+    const iw = W - padL - padR;
+    const ih = H - padT - padB;
+    const membersVals = pts.map((p) => Number(p.members));
+    const onlinePts = pts.map((p, i) => ({ i, v: p.online == null ? null : Number(p.online) })).filter((x) => x.v != null && Number.isFinite(x.v));
+    const mMin = Math.min(...membersVals);
+    const mMax = Math.max(...membersVals);
+    const mLo = Math.max(0, mMin - Math.max(1, Math.round((mMax - mMin) * 0.2)));
+    const mHi = Math.max(mLo + 2, mMax + Math.max(1, Math.round((mMax - mMin) * 0.2)));
+    const oVals = onlinePts.map((x) => x.v);
+    const oHi = oVals.length ? Math.max(1, ...oVals) * 1.15 : 10;
+    const xPos = (idx) => (pts.length === 1 ? padL + iw / 2 : padL + (idx / (pts.length - 1)) * iw);
+    const yMem = (v) => padT + ih - ((v - mLo) / (mHi - mLo)) * ih;
+    const yOnl = (v) => padT + ih - (v / oHi) * ih;
+    const memLine = pts.map((p, i) => `${xPos(i).toFixed(1)},${yMem(Number(p.members)).toFixed(1)}`).join(" ");
+    const onlLine = onlinePts.map((x) => `${xPos(x.i).toFixed(1)},${yOnl(x.v).toFixed(1)}`).join(" ");
+    const onlArea = onlinePts.length > 1
+      ? `${xPos(onlinePts[0].i).toFixed(1)},${(padT + ih).toFixed(1)} ${onlLine} ${xPos(onlinePts[onlinePts.length - 1].i).toFixed(1)},${(padT + ih).toFixed(1)}`
+      : "";
+    const gridYs = [0, 0.5, 1].map((f) => padT + ih * f);
+    const firstAt = shortTime(pts[0].at);
+    const lastAt = shortTime(pts[pts.length - 1].at);
+    return `
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;background:#090b0e;border:1px solid var(--border);border-radius:var(--r);">
+        ${gridYs.map((y) => `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#1f2630" stroke-width="1"/>`).join("")}
+        ${onlArea ? `<polygon points="${onlArea}" fill="rgba(53,194,164,0.14)"/>` : ""}
+        <polyline points="${memLine}" fill="none" stroke="var(--accent-2)" stroke-width="2" stroke-dasharray="4,3"/>
+        ${onlinePts.length > 1 ? `<polyline points="${onlLine}" fill="none" stroke="var(--accent)" stroke-width="2.2"/>` : ""}
+        ${onlinePts.length === 1 ? `<circle cx="${xPos(onlinePts[0].i).toFixed(1)}" cy="${yOnl(onlinePts[0].v).toFixed(1)}" r="4" fill="var(--accent)"/>` : ""}
+        ${pts.length === 1 ? `<circle cx="${xPos(0).toFixed(1)}" cy="${yMem(Number(pts[0].members)).toFixed(1)}" r="4" fill="var(--accent-2)"/>` : ""}
+        <text x="${padL - 6}" y="${padT + 4}" fill="var(--accent)" font-size="10" text-anchor="end">${Math.round(oHi)}</text>
+        <text x="${padL - 6}" y="${padT + ih}" fill="var(--muted)" font-size="10" text-anchor="end">0</text>
+        <text x="${W - padR + 6}" y="${padT + 4}" fill="var(--accent-2)" font-size="10">${Math.round(mHi)}</text>
+        <text x="${W - padR + 6}" y="${padT + ih}" fill="var(--muted)" font-size="10">${Math.round(mLo)}</text>
+        <text x="${padL}" y="${H - 8}" fill="var(--muted)" font-size="10">${esc(firstAt)}</text>
+        <text x="${W - padR}" y="${H - 8}" fill="var(--muted)" font-size="10" text-anchor="end">${esc(lastAt)}</text>
+      </svg>
+      <div class="muted" style="display:flex;gap:1rem;margin-top:0.45rem;font-size:0.78rem;">
+        <span><span style="color:var(--accent);">●</span> Онлайн (левая ось)</span>
+        <span><span style="color:var(--accent-2);">┄</span> Участники (правая ось)</span>
+      </div>`;
+  }
+
+  function renderHourlyOnlineSvg(hourly) {
+    const items = hourly || [];
+    const maxVal = Math.max(1, ...items.map((x) => Number(x.avg_online || 0)));
+    const W = 680;
+    const H = 180;
+    const padL = 34;
+    const padR = 12;
+    const padT = 18;
+    const padB = 26;
+    const iw = W - padL - padR;
+    const ih = H - padT - padB;
+    const slot = iw / 24;
+    const bw = Math.max(6, slot - 5);
+    const bars = items.map((item, idx) => {
+      const val = item.avg_online == null ? 0 : Number(item.avg_online);
+      const bh = item.samples > 0 ? Math.max(2, (val / maxVal) * ih) : 1;
+      const x = padL + idx * slot + (slot - bw) / 2;
+      const y = padT + ih - bh;
+      const fill = item.samples > 0 ? "var(--accent)" : "#252c35";
+      const label = idx % 3 === 0 ? `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 8}" fill="var(--muted)" font-size="10" text-anchor="middle">${esc(item.label || String(idx).padStart(2, "0"))}</text>` : "";
+      const title = item.samples > 0 ? `${item.label}:00 МСК · ср. онлайн ${val} (n=${item.samples})` : `${item.label}:00 МСК · нет данных`;
+      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${fill}"><title>${esc(title)}</title></rect>${label}`;
+    }).join("");
+    return `
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;background:#090b0e;border:1px solid var(--border);border-radius:var(--r);">
+        <line x1="${padL}" y1="${padT + ih}" x2="${W - padR}" y2="${padT + ih}" stroke="#252c35" stroke-width="1"/>
+        <text x="${padL - 6}" y="${padT + 4}" fill="var(--muted)" font-size="10" text-anchor="end">${Math.round(maxVal)}</text>
+        <text x="${padL - 6}" y="${padT + ih}" fill="var(--muted)" font-size="10" text-anchor="end">0</text>
+        ${bars}
+      </svg>`;
+  }
+
+  function renderSimpleCountTable(rows, colName, emptyText) {
+    const body = (rows || []).map((r) => `
+      <tr>
+        <td><code>${esc(r.name)}</code></td>
+        <td style="text-align:right;"><b>${esc(r.count)}</b></td>
+      </tr>`).join("");
+    return `<table><thead><tr><th>${esc(colName)}</th><th style="text-align:right;">Событий</th></tr></thead><tbody>${body || `<tr><td colspan="2" class="muted">${esc(emptyText)}</td></tr>`}</tbody></table>`;
+  }
+
+  function renderAudienceView(d) {
+    if (!d || d.status === "redis_unavailable") {
+      view().innerHTML = `<div class="error">Redis недоступен — аналитика аудитории временно не загружается.</div>`;
+      return;
+    }
+    const pv = d.post_views_summary || {};
+    const chVal = pv.channel || "";
+    const bannerColor = d.views_supported ? "rgba(53,194,164,0.45)" : "rgba(245,184,75,0.45)";
+    const topicRows = (d.by_topic || []).map((t) => `
+      <tr>
+        <td><b>${esc(t.label)}</b>${t.thread_id != null ? ` <span class="muted">(#${esc(t.thread_id)})</span>` : ""}</td>
+        <td style="text-align:right;">${esc(t.events)}</td>
+        <td style="text-align:right;">${esc(t.unique_users)}</td>
+      </tr>`).join("");
+    const memRows = (d.recent_membership_events || []).map((e) => `
+      <tr>
+        <td>${esc(shortTime(e.at))}</td>
+        <td>${badge(e.event_type === "join" ? "Вступил" : "Вышел", e.event_type === "join" ? "b-high" : "b-low")}</td>
+        <td><code>${esc(e.user_hash || "-")}</code></td>
+      </tr>`).join("");
+    const postRows = (pv.posts || []).map((p) => {
+      const safeUrl = typeof p.url === "string" && p.url.startsWith("https://t.me/") ? p.url : "";
+      const link = safeUrl ? `<a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer">${esc(p.post_id)}</a>` : esc(p.post_id);
+      return `
+        <tr>
+          <td>${link}</td>
+          <td>${esc(shortTime(p.published_at))}</td>
+          <td style="text-align:right;"><b>${esc(p.views)}</b></td>
+          <td class="clip">${esc(p.preview || "-")}</td>
+        </tr>`;
+    }).join("");
+    const headerTitle = d.chat_title ? `${d.chat_title}${d.chat_username ? ` (@${d.chat_username})` : ""}` : (d.chat_username ? `@${d.chat_username}` : "Telegram-чат");
+    const net24 = Number(d.net_24h || 0);
+    const net7 = Number(d.net_7d || 0);
+    view().innerHTML = `
+      <div class="page-head">
+        <div>
+          <h1 style="margin:0;">Аудитория TG · ${esc(headerTitle)}</h1>
+          <div class="muted" style="margin-top:0.2rem;">Тип: ${esc(d.chat_type || "-")}${d.is_forum ? " (форум с топиками)" : ""} · Обновлено: ${d.updated_at ? esc(shortTime(d.updated_at)) : "-"}</div>
+        </div>
+        <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+          <input id="audChannel" placeholder="@broadcast_channel" value="${esc(chVal)}" style="min-width:190px;" />
+          <button id="audRefreshBtn" class="primary">Обновить сейчас</button>
+        </div>
+      </div>
+      <section class="panel" style="border-color:${bannerColor};">
+        <div class="panel-body">${esc(d.views_note_ru || "")} <span id="audStatus" class="muted"></span></div>
+      </section>
+      <div class="grid metrics">
+        ${miniMetric("Участники", d.members != null ? d.members : "-")}
+        ${miniMetric("Онлайн сейчас", d.online != null ? `${d.online}${d.online_pct != null ? ` (${d.online_pct}%)` : ""}` : "-")}
+        ${miniMetric("Пик / ср. онлайн 24ч", d.peak_online_24h != null ? `${d.peak_online_24h} / ${n(d.avg_online_24h, 1)}` : "-")}
+        ${miniMetric("Δ участников 24ч", `${net24 > 0 ? "+" : ""}${net24} (+${d.joined_24h || 0}/-${d.left_24h || 0})`)}
+        ${miniMetric("Δ участников 7д", `${net7 > 0 ? "+" : ""}${net7} (+${d.joined_7d || 0}/-${d.left_7d || 0})`)}
+        ${miniMetric("DAU / WAU / MAU", `${d.dau || 0} / ${d.wau || 0} / ${d.mau || 0}`)}
+        ${miniMetric("Реакции 24ч / 7д", `${d.reactions_24h || 0} / ${d.reactions_7d || 0}`)}
+        ${miniMetric("Клики / команды / сообщ. 24ч", `${d.buttons_24h || 0} / ${d.commands_24h || 0} / ${d.messages_24h || 0}`)}
+        ${miniMetric("Профили / Брокер-токены", `${d.trader_profiles || 0} / ${d.connected_broker_users || 0}`)}
+        ${miniMetric("Ср. просмотры / ERR%", pv.avg_views != null ? `${n(pv.avg_views, 0)}${pv.err_pct != null ? ` (${n(pv.err_pct, 1)}%)` : ""}` : "Нет канала")}
+      </div>
+      <div class="detail-grid">
+        <section class="panel">
+          <div class="panel-head"><h2>Онлайн и число участников (динамика)</h2></div>
+          <div class="panel-body">${renderPresenceSvg(d.presence_series)}</div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Профиль онлайна по часам (МСК, 30д)</h2></div>
+          <div class="panel-body">${renderHourlyOnlineSvg(d.hourly_online_msk)}</div>
+        </section>
+      </div>
+      <div class="grid grid-3">
+        <section class="panel">
+          <div class="panel-head"><h2>Топ кнопок (7д)</h2></div>
+          <div class="panel-body">${renderSimpleCountTable(d.top_buttons, "Кнопка", "Пока нет кликов")}</div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Топ команд (7д)</h2></div>
+          <div class="panel-body">${renderSimpleCountTable(d.top_commands, "Команда", "Пока нет команд")}</div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Топ тикеров (7д)</h2></div>
+          <div class="panel-body">${renderSimpleCountTable(d.top_tickers, "Тикер", "Пока нет запросов")}</div>
+        </section>
+      </div>
+      <div class="detail-grid">
+        <section class="panel">
+          <div class="panel-head"><h2>Активность по топикам (7д)</h2></div>
+          <div class="panel-body"><table><thead><tr><th>Топик</th><th style="text-align:right;">Событий</th><th style="text-align:right;">Уник.</th></tr></thead><tbody>${topicRows || `<tr><td colspan="3" class="muted">Пока нет событий</td></tr>`}</tbody></table></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Последние входы / выходы</h2></div>
+          <div class="panel-body"><table><thead><tr><th>Время</th><th>Событие</th><th>Пользователь (hash)</th></tr></thead><tbody>${memRows || `<tr><td colspan="3" class="muted">Пока нет переходов</td></tr>`}</tbody></table></div>
+        </section>
+      </div>
+      <section class="panel">
+        <div class="panel-head"><h2>Просмотры постов broadcast-канала${chVal ? ` (@${esc(chVal)})` : ""}</h2></div>
+        <div class="panel-body">
+          ${pv.posts_count ? `<div class="muted" style="margin-bottom:0.5rem;">Постов: ${esc(pv.posts_count)} · Ср.: ${n(pv.avg_views, 1)} · Медиана: ${n(pv.median_views, 1)} · Макс.: ${esc(pv.max_views)} · ERR: ${pv.err_pct != null ? `${n(pv.err_pct, 1)}%` : "-"}</div>` : ""}
+          <table><thead><tr><th>Пост</th><th>Опубликовано</th><th style="text-align:right;">Просмотры</th><th>Превью</th></tr></thead><tbody>${postRows || `<tr><td colspan="4" class="muted">Укажите публичный @broadcast_channel выше и нажмите «Обновить сейчас», чтобы подтянуть просмотры постов.</td></tr>`}</tbody></table>
+        </div>
+      </section>
+    `;
+    const btn = document.getElementById("audRefreshBtn");
+    if (btn) {
+      btn.addEventListener("click", async () => {
+        const chInput = document.getElementById("audChannel");
+        const statusEl = document.getElementById("audStatus");
+        btn.disabled = true;
+        if (statusEl) statusEl.textContent = "· Обновление…";
+        try {
+          const fresh = await api("/admin/api/audience/refresh", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ broadcast_channel: chInput ? chInput.value.trim() : "" }),
+          });
+          renderAudienceView(fresh);
+        } catch (err) {
+          btn.disabled = false;
+          if (statusEl) statusEl.textContent = `· Ошибка: ${err.message || err}`;
+        }
+      });
+    }
+  }
+
+  async function pageAudience() {
+    const data = await api("/admin/api/audience");
+    renderAudienceView(data);
+  }
+
   async function loadCurrent() {
     const r = route();
     const active = r.name === "signal" ? "signals" : r.name === "instrument" ? "instruments" : (
@@ -1676,6 +1900,7 @@
       else if (r.name === "radar") await pageRadar();
       else if (r.name === "shadow") await pageShadow();
       else if (r.name === "pulse") await pagePulse();
+      else if (r.name === "audience") await pageAudience();
       else if (r.name === "status") await pageStatus();
       else if (r.name === "delivery") await pageDelivery();
       else if (r.name === "calibration") await pageCalibration();

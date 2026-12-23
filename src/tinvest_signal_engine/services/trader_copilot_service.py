@@ -124,6 +124,100 @@ def _record_message(
     )
 
 
+def _record_audience_event(
+    *,
+    event_type: str,
+    user_id: int | str | None = None,
+    chat_type: str = "group",
+    thread_id: int | None = None,
+    name: str = "",
+    ticker: str = "",
+    count: int = 1,
+) -> None:
+    """Best-effort anonymized audience engagement tracking in Redis."""
+    try:
+        from tinvest_signal_engine.adapters.redis_audience_analytics import (
+            RedisAudienceAnalyticsStore,
+        )
+        from tinvest_signal_engine.domain.audience_analytics import (
+            AudienceEvent,
+            hash_telegram_user_id,
+        )
+        from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+        rc = build_redis_client()
+        if rc is None:
+            return
+        chat_scope = "private" if chat_type == "private" else "group"
+        tid = int(thread_id) if thread_id is not None else None
+        RedisAudienceAnalyticsStore(rc).record_event(
+            AudienceEvent(
+                ts=time.time(),
+                event_type=event_type,
+                user_hash=hash_telegram_user_id(user_id),
+                chat_scope=chat_scope,
+                thread_id=tid,
+                name=name,
+                ticker=ticker,
+                count=count,
+            )
+        )
+    except Exception as exc:
+        logger.debug("Audience event record failed: %s", type(exc).__name__)
+
+
+def _sync_audience_presence(
+    *,
+    bot_token: str,
+    command_chat_id: str | int | None,
+    trust_env: bool,
+) -> None:
+    """Poll Bot API member count, public t.me online count, and optional channel views."""
+    if not command_chat_id:
+        return
+    try:
+        from tinvest_signal_engine.adapters.redis_audience_analytics import (
+            RedisAudienceAnalyticsStore,
+            collect_telegram_audience_presence,
+        )
+        from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+        rc = build_redis_client()
+        if rc is None:
+            return
+        store = RedisAudienceAnalyticsStore(rc)
+        existing_meta = store.load_meta()
+        broadcast_channel = str(existing_meta.get("broadcast_channel") or "")
+        snap = collect_telegram_audience_presence(
+            bot_token=bot_token,
+            chat_id=command_chat_id,
+            broadcast_channel=broadcast_channel,
+            trust_env=trust_env,
+        )
+        if snap["meta"]:
+            store.save_meta(snap["meta"])
+        if snap["point"] is not None:
+            store.record_presence(snap["point"])
+        if snap["post_views_channel"] and snap["post_views"]:
+            store.save_post_views(
+                channel=snap["post_views_channel"],
+                posts=snap["post_views"],
+            )
+    except Exception as exc:
+        logger.debug("Audience presence sync failed: %s", type(exc).__name__)
+
+
+def _is_chat_member_active(member_obj: dict[str, Any] | None) -> bool:
+    if not isinstance(member_obj, dict):
+        return False
+    status = str(member_obj.get("status") or "").lower()
+    if status in {"creator", "administrator", "member"}:
+        return True
+    if status == "restricted":
+        return bool(member_obj.get("is_member", True))
+    return False
+
+
 def _record_outgoing_bot_event(event: dict[str, Any]) -> None:
     msg_id = event.get("message_id")
     chat_id = event.get("chat_id")
@@ -2081,16 +2175,29 @@ def run_telegram_listener(
         signal.signal(signal.SIGTERM, _sig_handler)
 
     offset = 0
+    next_presence_poll_at = 0.0
+    reaction_totals: dict[tuple[str, int], int] = {}
     client = httpx.Client(timeout=poll_timeout_seconds + 5.0, trust_env=trust_telegram_env)
     set_outgoing_message_observer(_record_outgoing_bot_event)
 
     try:
         while not stop_requested:
             try:
+                now_mono = time.monotonic()
+                if command_chat_id and now_mono >= next_presence_poll_at:
+                    _sync_audience_presence(
+                        bot_token=token,
+                        command_chat_id=command_chat_id,
+                        trust_env=trust_telegram_env,
+                    )
+                    next_presence_poll_at = now_mono + 900.0
+
                 url = (
                     f"https://api.telegram.org/bot{token}/getUpdates"
                     f"?offset={offset}&timeout={poll_timeout_seconds}"
-                    f"&allowed_updates=%5B%22message%22%2C%22callback_query%22%5D"
+                    f"&allowed_updates=%5B%22message%22%2C%22callback_query%22"
+                    f"%2C%22chat_member%22%2C%22message_reaction%22"
+                    f"%2C%22message_reaction_count%22%5D"
                 )
                 resp = client.get(url)
                 if resp.status_code == 409:
@@ -2112,10 +2219,93 @@ def run_telegram_listener(
                     upd_id = upd.get("update_id", 0)
                     offset = max(offset, upd_id + 1)
 
+                    cm_upd = upd.get("chat_member")
+                    if isinstance(cm_upd, dict):
+                        cm_chat = cm_upd.get("chat") or {}
+                        cm_chat_id = str(cm_chat.get("id") or "")
+                        if not command_chat_id or cm_chat_id == str(command_chat_id):
+                            was_active = _is_chat_member_active(cm_upd.get("old_chat_member"))
+                            is_active = _is_chat_member_active(cm_upd.get("new_chat_member"))
+                            cm_user = (cm_upd.get("new_chat_member") or {}).get("user") or cm_upd.get("from") or {}
+                            if not bool(cm_user.get("is_bot")):
+                                if not was_active and is_active:
+                                    _record_audience_event(
+                                        event_type="join",
+                                        user_id=cm_user.get("id"),
+                                        chat_type=str(cm_chat.get("type") or "supergroup"),
+                                        name="member_joined",
+                                    )
+                                elif was_active and not is_active:
+                                    _record_audience_event(
+                                        event_type="leave",
+                                        user_id=cm_user.get("id"),
+                                        chat_type=str(cm_chat.get("type") or "supergroup"),
+                                        name="member_left",
+                                    )
+                        continue
+
+                    mr_upd = upd.get("message_reaction")
+                    if isinstance(mr_upd, dict):
+                        mr_chat = mr_upd.get("chat") or {}
+                        mr_chat_id = str(mr_chat.get("id") or "")
+                        if not command_chat_id or mr_chat_id == str(command_chat_id):
+                            mr_user = mr_upd.get("user") or {}
+                            if not bool(mr_user.get("is_bot")):
+                                old_r = mr_upd.get("old_reaction") or []
+                                new_r = mr_upd.get("new_reaction") or []
+                                delta_r = len(new_r) - len(old_r)
+                                if delta_r > 0:
+                                    _record_audience_event(
+                                        event_type="reaction",
+                                        user_id=mr_user.get("id"),
+                                        chat_type=str(mr_chat.get("type") or "supergroup"),
+                                        name="reaction",
+                                        count=delta_r,
+                                    )
+                        continue
+
+                    mrc_upd = upd.get("message_reaction_count")
+                    if isinstance(mrc_upd, dict):
+                        mrc_chat = mrc_upd.get("chat") or {}
+                        mrc_chat_id = str(mrc_chat.get("id") or "")
+                        mrc_msg_id = mrc_upd.get("message_id")
+                        if mrc_msg_id is not None and (not command_chat_id or mrc_chat_id == str(command_chat_id)):
+                            total_cnt = sum(
+                                int(item.get("total_count") or 0)
+                                for item in (mrc_upd.get("reactions") or [])
+                                if isinstance(item, dict)
+                            )
+                            rk = (mrc_chat_id, int(mrc_msg_id))
+                            prev_cnt = reaction_totals.get(rk, 0)
+                            if len(reaction_totals) > 1000:
+                                reaction_totals.clear()
+                            reaction_totals[rk] = total_cnt
+                            if prev_cnt > 0 and total_cnt > prev_cnt:
+                                _record_audience_event(
+                                    event_type="reaction",
+                                    chat_type=str(mrc_chat.get("type") or "channel"),
+                                    name="reaction_anon",
+                                    count=total_cnt - prev_cnt,
+                                )
+                        continue
+
                     cb_query = upd.get("callback_query")
                     if cb_query:
                         cb_data_raw = str(cb_query.get("data") or "")
                         cb_uid = (cb_query.get("from") or {}).get("id")
+                        cb_msg = cb_query.get("message") or {}
+                        cb_chat = cb_msg.get("chat") or {}
+                        cb_parts = cb_data_raw.split(":")
+                        cb_label = ":".join(cb_parts[:2]) if len(cb_parts) >= 2 else cb_data_raw
+                        cb_ticker = cb_parts[2].upper() if len(cb_parts) >= 3 and cb_parts[2].isalnum() else ""
+                        _record_audience_event(
+                            event_type="button",
+                            user_id=cb_uid,
+                            chat_type=str(cb_chat.get("type") or "group"),
+                            thread_id=cb_msg.get("message_thread_id"),
+                            name=cb_label,
+                            ticker=cb_ticker,
+                        )
                         with (
                             active_user_scope(cb_uid),
                             reply_memory_context(command=f"cb:{cb_data_raw.split(':', 2)[0]}" if cb_data_raw else "cb"),
@@ -2141,6 +2331,37 @@ def run_telegram_listener(
                     chat_type = chat.get("type", "private")
                     msg_id = message.get("message_id")
                     thread_id = message.get("message_thread_id")
+                    msg_user = message.get("from", {}) or {}
+                    if not bool(msg_user.get("is_bot")) and (
+                        chat_type == "private"
+                        or not command_chat_id
+                        or str(chat_id) == str(command_chat_id)
+                    ):
+                        from tinvest_signal_engine.domain.telegram_commands import (
+                            parse_zero_token_command as _parse_ztc,
+                        )
+
+                        _ev_cmd = _parse_ztc(text)
+                        _ev_ticker = extract_ticker_from_text(text) if (_ev_cmd or text.startswith("/")) else None
+                        if _ev_cmd or text.startswith("/"):
+                            _cmd_token = _ev_cmd or text.split(maxsplit=1)[0].split("@", 1)[0].lower()
+                            _record_audience_event(
+                                event_type="command",
+                                user_id=msg_user.get("id"),
+                                chat_type=str(chat_type),
+                                thread_id=thread_id,
+                                name=str(_cmd_token)[:40],
+                                ticker=str(_ev_ticker or ""),
+                            )
+                        else:
+                            _record_audience_event(
+                                event_type="message",
+                                user_id=msg_user.get("id"),
+                                chat_type=str(chat_type),
+                                thread_id=thread_id,
+                                name="text",
+                                ticker=str(extract_ticker_from_text(text) or ""),
+                            )
                     reply_to = message.get("reply_to_message")
                     is_reply_to_bot = bool(
                         reply_to
