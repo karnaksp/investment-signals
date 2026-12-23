@@ -23,6 +23,7 @@ from tinvest_signal_engine.adapters.delivery_recovery import (
 from tinvest_signal_engine.adapters.moex_ruble_positions import (
     PAIRS,
     MoexRublePositionSource,
+    parse_moex_open_option_service_json,
     parse_moex_position_page,
     select_front_contracts,
 )
@@ -249,3 +250,174 @@ def test_stage235_catalog_connect_timeout_returns_unavailable_batch(tmp_path):
         source.close()
     assert batch.reports == ()
     assert batch.unavailable_pairs == ("usd_rub", "cny_rub", "eur_rub")
+
+
+def _oos_rows(date_str: str = "22.12.2026") -> list[dict[str, str]]:
+    return [
+        {
+            "Date": date_str,
+            "JuridicalLong": "2\u00a0826\u00a0302",
+            "JuridicalShort": "3\u00a0917\u00a0332",
+            "PhysicalLong": "1\u00a0231\u00a0283",
+            "PhysicalShort": "140\u00a0253",
+            "Summary": "8\u00a0115\u00a0170",
+        },
+        {
+            "Date": date_str,
+            "JuridicalLong": "-153\u00a0952",
+            "JuridicalShort": "-111\u00a0763",
+            "PhysicalLong": "61\u00a0429",
+            "PhysicalShort": "19\u00a0240",
+            "Summary": "-185\u00a0046",
+        },
+        {
+            "Date": date_str,
+            "JuridicalLong": "-5,17",
+            "JuridicalShort": "-2,77",
+            "PhysicalLong": "5,25",
+            "PhysicalShort": "15,9",
+            "Summary": "-2,23",
+        },
+    ]
+
+
+def test_parse_open_option_service_json_skips_weekend_settlement_rows() -> None:
+    cal = {
+        "2026-12-18": {"is_traded": 1, "reason": "N"},
+        "2026-12-19": {"is_traded": 1, "reason": "W"},
+        "2026-12-20": {"is_traded": 1, "reason": "W"},
+        "2026-12-21": {"is_traded": 1, "reason": "N"},
+        "2026-12-22": {"is_traded": 1, "reason": "N"},
+    }
+    mon_rows = [
+        {
+            "Date": "21.12.2026",
+            "JuridicalLong": "2\u00a0980\u00a0254",
+            "JuridicalShort": "4\u00a0029\u00a0095",
+            "PhysicalLong": "1\u00a0169\u00a0854",
+            "PhysicalShort": "121\u00a0013",
+            "Summary": "8\u00a0300\u00a0216",
+        },
+        {
+            "Date": "21.12.2026",
+            "JuridicalLong": "76\u00a0691",
+            "JuridicalShort": "127\u00a0191",
+            "PhysicalLong": "77\u00a0947",
+            "PhysicalShort": "27\u00a0447",
+            "Summary": "309\u00a0276",
+        },
+        {
+            "Date": "21.12.2026",
+            "JuridicalLong": "2,64",
+            "JuridicalShort": "3,26",
+            "PhysicalLong": "7,14",
+            "PhysicalShort": "29,33",
+            "Summary": "3,87",
+        },
+    ]
+    section = parse_moex_open_option_service_json(
+        json.dumps(mon_rows).encode("utf-8"),
+        asset="Si",
+        calendar=cal,
+        source_url="https://www.moex.com/api/contract/OpenOptionService/2026-12-21/F/Si/json",
+        as_of=datetime(2026, 12, 22, 6, 30, tzinfo=UTC),
+    )
+    assert section.trading_day == date(2026, 12, 21)
+    assert section.previous_day == date(2026, 12, 18)
+    assert section.groups[0].longs == 1_169_854
+    assert section.groups[1].shorts == 4_029_095
+    assert section.open_interest == 1_169_854 + 2_980_254
+    assert section.reported_gross_open_positions == 8_300_216
+
+
+@pytest.mark.parametrize("bad_case", ["mixed_date", "float", "percent", "negative_prev", "future"])
+def test_parse_open_option_service_json_rejects_corrupted_payloads(bad_case: str) -> None:
+    rows = _oos_rows("22.12.2026")
+    as_of = datetime(2026, 12, 23, 8, 30, tzinfo=UTC)
+    if bad_case == "mixed_date":
+        rows[1]["Date"] = "21.12.2026"
+    elif bad_case == "float":
+        rows[0]["PhysicalLong"] = "123.5"
+    elif bad_case == "percent":
+        rows[2]["PhysicalShort"] = "99,9"
+    elif bad_case == "negative_prev":
+        rows[1]["PhysicalShort"] = "200\u00a0000"
+    elif bad_case == "future":
+        as_of = datetime(2026, 12, 22, 10, 0, tzinfo=UTC)
+    with pytest.raises(ValueError, match="MOEX"):
+        parse_moex_open_option_service_json(
+            json.dumps(rows).encode("utf-8"),
+            asset="Si",
+            calendar={},
+            source_url="https://www.moex.com/api/contract/OpenOptionService/2026-12-22/F/Si/json",
+            as_of=as_of,
+        )
+
+
+def test_source_falls_back_to_closed_day_json_when_html_shows_live_today_session(tmp_path) -> None:
+    live_as_of = datetime(2026, 12, 23, 8, 30, tzinfo=UTC)
+    cal = {
+        "2026-12-21": {"is_traded": 1, "reason": "N"},
+        "2026-12-22": {"is_traded": 1, "reason": "N"},
+        "2026-12-23": {"is_traded": 1, "reason": "N"},
+    }
+    catalog = json.dumps(
+        {
+            "securities": {
+                "columns": ["SECID", "ASSETCODE", "LASTTRADEDATE"],
+                "data": [
+                    ["SiH7", "Si", "2027-03-18"],
+                    ["CRH7", "CNY", "2027-03-18"],
+                    ["EuH7", "Eu", "2027-03-18"],
+                ],
+            }
+        }
+    ).encode("utf-8")
+
+    def live_page(security: str, asset: str) -> bytes:
+        base = {"tradedate": "2026-12-23", "asset": asset, "type": "F"}
+        data = {
+            "securityData": {"SECID": security, "ASSETCODE": asset},
+            "openPositionsPeriod": {"tillDateIso": "2026-12-23"},
+            "offDays": cal,
+            "openPositions": {
+                "isError": False,
+                "data": [
+                    {**base, "title": "Кол-во контрактов, шт.", "long_fiz": 110, "short_fiz": 50,
+                     "long_jur": 40, "short_jur": 100, "total": 300},
+                    {**base, "title": "Изменение к пред. торговому дню, шт.", "long_fiz": 10, "short_fiz": 10,
+                     "long_jur": -5, "short_jur": -5, "total": 10},
+                    {**base, "title": "Изменение к пред. торговому дню, %", "long_fiz": 10, "short_fiz": 25,
+                     "long_jur": -11.11, "short_jur": -4.76, "total": 3.45},
+                ],
+            },
+        }
+        return _page(data)
+
+    requested_api_paths: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "iss.moex.com":
+            return httpx.Response(200, content=catalog)
+        if "/api/contract/OpenOptionService/2026-12-22/F/" in request.url.path:
+            requested_api_paths.append(request.url.path)
+            return httpx.Response(200, content=json.dumps(_oos_rows("22.12.2026")).encode("utf-8"))
+        for _, asset, prefix, perpetual, perpetual_asset in PAIRS:
+            if request.url.path.endswith((prefix + "H7").lower()):
+                return httpx.Response(200, content=live_page(prefix + "H7", asset))
+            if request.url.path.endswith(perpetual):
+                return httpx.Response(200, content=live_page(perpetual, perpetual_asset))
+        raise AssertionError(request.url)
+
+    source = MoexRublePositionSource(cache_dir=tmp_path, client=httpx.Client(transport=httpx.MockTransport(respond)))
+    try:
+        batch = source.load(as_of=live_as_of)
+    finally:
+        source.close()
+
+    assert [r.commodity for r in batch.reports] == ["usd_rub", "cny_rub", "eur_rub"]
+    assert batch.unavailable_pairs == ()
+    assert len(requested_api_paths) == 6
+    assert all(s.trading_day == date(2026, 12, 22) for r in batch.reports for s in r.sections)
+    assert all(s.previous_day == date(2026, 12, 21) for r in batch.reports for s in r.sections)
+    assert len(list(tmp_path.glob("*.json.gz"))) == 6

@@ -127,7 +127,7 @@ def ruble_daily_positions_job():
 
 ruble_daily_positions_schedule = ScheduleDefinition(
     name="ruble_daily_positions", job=ruble_daily_positions_job,
-    cron_schedule="30 0,9 * * *", execution_timezone="Europe/Moscow",
+    cron_schedule="30 8 * * 1-5", execution_timezone="Europe/Moscow",
     default_status=DefaultScheduleStatus.RUNNING,
 )
 
