@@ -1171,6 +1171,100 @@ def _append_desk_live_context(
     return base_text
 
 
+_SIGNAL_FEEDBACK_DEDUP_TTL_SECONDS = 86_400
+_SIGNAL_FEEDBACK_COOLDOWN_SECONDS = 3
+
+
+def _handle_signal_feedback_callback(
+    *,
+    rc: Any,
+    client: Any,
+    token: str,
+    cb_id: str,
+    chat_id: int | str,
+    chat_type: str,
+    msg_id: int | str | None,
+    thread_id: int | None,
+    user_id: int | str | None,
+    vote: str,
+    ticker: str,
+    answer_callback_query: Any,
+) -> None:
+    """Handle deterministic 1-tap signal feedback (zero LLM tokens, spam-guarded)."""
+    from tinvest_signal_engine.adapters.redis_audience_analytics import (
+        RedisAudienceAnalyticsStore,
+    )
+    from tinvest_signal_engine.domain.audience_analytics import (
+        AudienceEvent,
+        hash_telegram_user_id,
+    )
+    from tinvest_signal_engine.domain.telegram_callbacks import (
+        SIGNAL_FEEDBACK_LABELS,
+    )
+
+    btn_label = SIGNAL_FEEDBACK_LABELS.get(vote)
+    if not btn_label:
+        answer_callback_query(client, token, cb_id, text="Кнопка устарела")
+        return
+    if rc is None:
+        answer_callback_query(client, token, cb_id, text="Кэш временно недоступен")
+        return
+
+    user_hash = hash_telegram_user_id(user_id)
+    msg_key = f"{int(msg_id)}" if msg_id is not None else f"t:{ticker}"
+    try:
+        if user_hash:
+            dedup_key = f"tg:sig_fb:v1:{chat_id}:{msg_key}:{user_hash}:{vote}"
+            if rc.get(dedup_key):
+                answer_callback_query(
+                    client, token, cb_id, text=f"Уже учтено: {btn_label}", show_alert=False
+                )
+                return
+            cd_key = f"tg:sig_fb:cd:v1:{chat_id}:{msg_key}:{user_hash}"
+            if not rc.set(cd_key, "1", ex=_SIGNAL_FEEDBACK_COOLDOWN_SECONDS, nx=True):
+                answer_callback_query(
+                    client,
+                    token,
+                    cb_id,
+                    text="Слишком часто — подождите пару секунд",
+                    show_alert=False,
+                )
+                return
+            if not rc.set(dedup_key, "1", ex=_SIGNAL_FEEDBACK_DEDUP_TTL_SECONDS, nx=True):
+                answer_callback_query(
+                    client, token, cb_id, text=f"Уже учтено: {btn_label}", show_alert=False
+                )
+                return
+
+        chat_scope = "private" if chat_type == "private" else "group"
+        tid = int(thread_id) if thread_id is not None else None
+        RedisAudienceAnalyticsStore(rc).record_event(
+            AudienceEvent(
+                ts=time.time(),
+                event_type="button",
+                user_hash=user_hash,
+                chat_scope=chat_scope,
+                thread_id=tid,
+                name=f"sig:fb:{vote}",
+                ticker=ticker,
+            )
+        )
+    except Exception as exc:
+        logger.debug("Signal feedback handling failed: %s", type(exc).__name__)
+        answer_callback_query(
+            client, token, cb_id, text="Кэш временно недоступен", show_alert=False
+        )
+        return
+
+    answer_callback_query(
+        client,
+        token,
+        cb_id,
+        text=f"{btn_label} · {ticker} — учтено",
+        show_alert=False,
+    )
+
+
 def _handle_callback_query(
     *,
     client: Any,
@@ -1874,6 +1968,22 @@ def _handle_callback_query(
 
     # 3. Signal quick-action buttons
     if action.kind == "sig":
+        if action.action == "fb" and action.arg1 and action.arg2:
+            _handle_signal_feedback_callback(
+                rc=build_redis_client(),
+                client=client,
+                token=token,
+                cb_id=cb_id,
+                chat_id=chat_id,
+                chat_type=str(chat.get("type") or "group"),
+                msg_id=msg_id,
+                thread_id=thread_id,
+                user_id=user.get("id"),
+                vote=action.arg1,
+                ticker=action.arg2,
+                answer_callback_query=answer_callback_query,
+            )
+            return
         ticker = action.arg1 if action.action != "paper" else action.arg2
         if action.action == "pivot" and ticker:
             from tinvest_signal_engine.adapters.telegram_command_replies import (
@@ -2325,17 +2435,18 @@ def run_telegram_listener(
                         cb_uid = (cb_query.get("from") or {}).get("id")
                         cb_msg = cb_query.get("message") or {}
                         cb_chat = cb_msg.get("chat") or {}
-                        cb_parts = cb_data_raw.split(":")
-                        cb_label = ":".join(cb_parts[:2]) if len(cb_parts) >= 2 else cb_data_raw
-                        cb_ticker = cb_parts[2].upper() if len(cb_parts) >= 3 and cb_parts[2].isalnum() else ""
-                        _record_audience_event(
-                            event_type="button",
-                            user_id=cb_uid,
-                            chat_type=str(cb_chat.get("type") or "group"),
-                            thread_id=cb_msg.get("message_thread_id"),
-                            name=cb_label,
-                            ticker=cb_ticker,
-                        )
+                        if not cb_data_raw.startswith("sig:fb:"):
+                            cb_parts = cb_data_raw.split(":")
+                            cb_label = ":".join(cb_parts[:2]) if len(cb_parts) >= 2 else cb_data_raw
+                            cb_ticker = cb_parts[2].upper() if len(cb_parts) >= 3 and cb_parts[2].isalnum() else ""
+                            _record_audience_event(
+                                event_type="button",
+                                user_id=cb_uid,
+                                chat_type=str(cb_chat.get("type") or "group"),
+                                thread_id=cb_msg.get("message_thread_id"),
+                                name=cb_label,
+                                ticker=cb_ticker,
+                            )
                         with (
                             active_user_scope(cb_uid),
                             reply_memory_context(command=f"cb:{cb_data_raw.split(':', 2)[0]}" if cb_data_raw else "cb"),

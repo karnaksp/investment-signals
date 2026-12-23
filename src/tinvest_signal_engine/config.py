@@ -159,6 +159,11 @@ def _env_bool(name: str, *, default: bool = False) -> bool:
     return raw_value.strip().lower() in {"1", "true", "yes", "y", "on"}
 
 
+def is_signal_feedback_buttons_enabled(*, default: bool = False) -> bool:
+    """Return True when the 1-tap signal feedback button row (H-002) is enabled."""
+    return _env_bool("SIGNAL_FEEDBACK_BUTTONS_ENABLED", default=default)
+
+
 def _env_optional_int(name: str) -> int | None:
     raw_value = os.getenv(name)
     if raw_value is None:
@@ -469,6 +474,7 @@ class RuntimeSettings:
     gemini_min_quality_score: float = 0.65
     gemini_news_rss_urls: str | None = None
     telegram_command_listener_enabled: bool = True
+    signal_feedback_buttons_enabled: bool = False
     session_alert_telegram_enabled: bool = False
     session_alert_telegram_bot_token: str | None = None
     session_alert_telegram_chat_id: str | None = None
@@ -850,6 +856,9 @@ class RuntimeSettings:
             gemini_enabled=_env_bool("GEMINI_ENABLED", default=True),
             telegram_command_listener_enabled=_env_bool(
                 "TELEGRAM_COMMAND_LISTENER_ENABLED", default=True
+            ),
+            signal_feedback_buttons_enabled=is_signal_feedback_buttons_enabled(
+                default=False
             ),
             session_alert_telegram_enabled=_env_bool(
                 "SESSION_ALERT_TELEGRAM_ENABLED", default=False
