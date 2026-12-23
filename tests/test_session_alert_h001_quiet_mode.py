@@ -40,6 +40,18 @@ from tinvest_signal_engine.sinks import TelegramAlertSink
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.fixture(autouse=True)
+def _stub_redis_and_topic_tracker(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "tinvest_signal_engine.adapters.redis_audience_analytics.track_published_topic_post",
+        lambda *_args, **_kwargs: None,
+    )
+    monkeypatch.setattr(
+        "tinvest_signal_engine.services.market_pulse.build_redis_client",
+        lambda: None,
+    )
+
+
 def _boundary(
     session_id: str,
     event_kind: str = "open",
@@ -242,7 +254,7 @@ def test_full_weekday_key_only_reduces_volume_over_60_pct_and_keeps_moex_us() ->
     def collect(mode: str) -> list[tuple[tuple[SessionBoundary, ...], bool]]:
         out: list[tuple[tuple[SessionBoundary, ...], bool]] = []
         publisher = SimpleNamespace(
-            publish=lambda events, *, generated_at, disable_notification=False: (
+            publish=lambda events, *, disable_notification=False, **_kwargs: (
                 out.append((events, disable_notification)) or True
             )
         )
@@ -320,6 +332,7 @@ def test_delivery_sender_forwards_disable_notification_to_telegram_api(
     mode: str,
     events: tuple[SessionBoundary, ...],
     event_kind: str,
+    *,
     expect_silent: bool,
 ) -> None:
     bodies: list[dict[str, Any]] = []
