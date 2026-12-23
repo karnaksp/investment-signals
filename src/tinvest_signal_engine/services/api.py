@@ -2639,26 +2639,35 @@ def create_app() -> FastAPI:
         other_map = _load_manual_overrides(rc, other_key)
         old_mode = merge_manual_overrides(cur_map, other_map).get(cmd.detector_id) or "AUTO"
         cur_map[cmd.detector_id] = cmd.new_mode
-        rc.set(redis_key, _json.dumps(cur_map, ensure_ascii=False))
+        def _redis_key_type(key: str) -> str:
+            try:
+                key_type = rc.type(key)
+                return (
+                    key_type.decode("utf-8")
+                    if isinstance(key_type, (bytes, bytearray))
+                    else str(key_type)
+                )
+            except Exception:
+                return ""
+
+        def _write_override(key: str, payload: dict[str, str], field: str, value: str | None) -> None:
+            if _redis_key_type(key) == "hash":
+                if value is None:
+                    rc.hdel(key, field)
+                else:
+                    rc.hset(key, field, value)
+            else:
+                rc.set(key, _json.dumps(payload, ensure_ascii=False))
+
+        _write_override(redis_key, cur_map, cmd.detector_id, cmd.new_mode)
 
         # Remove duplicate/conflicting entry from the opposite scope to prevent split-brain.
         other_changed = False
         if cmd.detector_id in other_map:
             other_map.pop(cmd.detector_id, None)
             other_changed = True
-            try:
-                key_type = rc.type(other_key)
-                key_type_s = (
-                    key_type.decode("utf-8") if isinstance(key_type, (bytes, bytearray)) else str(key_type)
-                )
-            except Exception:
-                key_type_s = ""
-            if key_type_s == "hash":
-                with contextlib.suppress(Exception):
-                    rc.hdel(other_key, cmd.detector_id)
-            else:
-                with contextlib.suppress(Exception):
-                    rc.set(other_key, _json.dumps(other_map, ensure_ascii=False))
+            with contextlib.suppress(Exception):
+                _write_override(other_key, other_map, cmd.detector_id, None)
 
         ov_dir = _Path("/var/lib/investment-signals-pro/runtime-health")
         ov_files = [

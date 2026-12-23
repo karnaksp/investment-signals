@@ -73,6 +73,7 @@ class _FakeRedis:
         self.hashes: dict[str, dict[bytes, bytes]] = {}
         self.lists: dict[str, list[str]] = {}
         self.expires: dict[str, int] = {}
+        self.calls: list[tuple[Any, ...]] = []
 
     def get(self, key: str) -> bytes | None:
         if key in self.hashes:
@@ -81,6 +82,7 @@ class _FakeRedis:
         return val.encode("utf-8") if val is not None else None
 
     def set(self, key: str, value: str, ex: int | None = None, *, nx: bool = False) -> bool:
+        self.calls.append(("set", key, value))
         if nx and (key in self.strings or key in self.hashes):
             return False
         self.hashes.pop(key, None)
@@ -89,12 +91,23 @@ class _FakeRedis:
             self.expires[key] = ex
         return True
 
+    def hset(self, key: str, field: str, value: str) -> int:
+        self.calls.append(("hset", key, field, value))
+        if key in self.strings:
+            raise RuntimeError("WRONGTYPE Operation against a key holding the wrong kind of value")
+        bucket = self.hashes.setdefault(key, {})
+        raw_k = field.encode("utf-8")
+        is_new = raw_k not in bucket
+        bucket[raw_k] = value.encode("utf-8")
+        return 1 if is_new else 0
+
     def hgetall(self, key: str) -> dict[bytes, bytes]:
         if key in self.strings:
             raise RuntimeError("WRONGTYPE Operation against a key holding the wrong kind of value")
         return dict(self.hashes.get(key) or {})
 
     def hdel(self, key: str, field: str) -> int:
+        self.calls.append(("hdel", key, field))
         bucket = self.hashes.get(key) or {}
         raw_k = field.encode("utf-8")
         if raw_k in bucket:
@@ -379,7 +392,7 @@ def test_delivery_sender_and_shadow_evaluator_merge_hash_and_json_overrides(monk
     saved_events: list[dict[str, object]] = []
     monkeypatch.setattr(
         "tinvest_signal_engine.adapters.clickhouse_shadow_store.ClickHouseShadowStore.insert_live_events",
-        lambda self, batch: saved_events.extend(batch) or len(batch),
+        lambda _self, batch: saved_events.extend(batch) or len(batch),
     )
     count = shadow_evaluator._persist_shadow_triggers(  # noqa: SLF001
         rc,
@@ -520,3 +533,74 @@ def test_admin_shadow_lab_consistency_and_toggle_deduplicates_scopes(monkeypatch
         "legacy_live_only": "OFF",
         "evening_thin_dislocation_short": "LIVE",
     }
+
+
+def test_admin_toggle_detector_preserves_redis_hash_keys(monkeypatch) -> None:
+    rc = _FakeRedis()
+    rc.hashes["shadow:manual:overrides"] = {
+        b"evening_thin_dislocation_short": b"SHADOW",
+        b"legacy_shadow_only": b"SHADOW",
+    }
+    rc.hashes["detector:manual:overrides"] = {
+        b"legacy_live_only": b"OFF",
+    }
+
+    from unittest.mock import MagicMock
+
+    mock_store = MagicMock()
+    mock_store.ping.return_value = True
+    mock_store.close = MagicMock()
+    monkeypatch.setattr(
+        api_module,
+        "create_postgres_signal_store_with_retry",
+        lambda *_args, **_kwargs: mock_store,
+    )
+    monkeypatch.setenv("ADMIN_API_RATE_LIMIT_PER_MINUTE", "0")
+    monkeypatch.setenv("ADMIN_API_TOKEN", "test-token")
+    monkeypatch.setattr("tinvest_signal_engine.services.market_pulse.build_redis_client", lambda: rc)
+
+    app = api_module.create_app()
+    headers = {"X-Admin-Token": "test-token"}
+    with TestClient(app) as client:
+        resp_live = client.post(
+            "/admin/api/detectors/toggle",
+            headers=headers,
+            json={"detector_id": "evening_thin_dislocation_short", "mode": "LIVE", "scope": "live"},
+        )
+        assert resp_live.status_code == 200
+        assert resp_live.json()["entry"]["old_mode"] == "SHADOW"
+        assert resp_live.json()["entry"]["new_mode"] == "LIVE"
+
+        assert ("hset", "detector:manual:overrides", "evening_thin_dislocation_short", "LIVE") in rc.calls
+        assert ("hdel", "shadow:manual:overrides", "evening_thin_dislocation_short") in rc.calls
+        assert not any(call[0] == "set" for call in rc.calls)
+        assert "detector:manual:overrides" not in rc.strings
+        assert "shadow:manual:overrides" not in rc.strings
+        assert rc.hashes["detector:manual:overrides"] == {
+            b"legacy_live_only": b"OFF",
+            b"evening_thin_dislocation_short": b"LIVE",
+        }
+        assert rc.hashes["shadow:manual:overrides"] == {
+            b"legacy_shadow_only": b"SHADOW",
+        }
+
+        rc.calls.clear()
+        resp_shadow = client.post(
+            "/admin/api/detectors/toggle",
+            headers=headers,
+            json={"detector_id": "evening_thin_dislocation_short", "mode": "SHADOW", "scope": "shadow"},
+        )
+        assert resp_shadow.status_code == 200
+        assert resp_shadow.json()["entry"]["old_mode"] == "LIVE"
+        assert resp_shadow.json()["entry"]["new_mode"] == "SHADOW"
+
+        assert ("hset", "shadow:manual:overrides", "evening_thin_dislocation_short", "SHADOW") in rc.calls
+        assert ("hdel", "detector:manual:overrides", "evening_thin_dislocation_short") in rc.calls
+        assert not any(call[0] == "set" for call in rc.calls)
+        assert rc.hashes["shadow:manual:overrides"] == {
+            b"legacy_shadow_only": b"SHADOW",
+            b"evening_thin_dislocation_short": b"SHADOW",
+        }
+        assert rc.hashes["detector:manual:overrides"] == {
+            b"legacy_live_only": b"OFF",
+        }
