@@ -428,7 +428,7 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         since_dt = now - timedelta(hours=lookback_h)
         since = since_dt.strftime("%Y-%m-%d %H:%M:%S")
         since_date = since_dt.strftime("%Y-%m-%d")
-        bm = max(1, min(60, int(bucket_minutes)))
+        bm = max(1, min(240, int(bucket_minutes)))
         variants = _intraday_ticker_variants(clean)
         exact_ids: list[str] = []
         for v in variants:
@@ -442,21 +442,29 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         SELECT
             instrument_id,
             toStartOfInterval(event_at, INTERVAL {bm} MINUTE) AS bucket_utc,
+            argMin(px, event_at) AS open_px,
             argMax(px, event_at) AS close_px,
             max(px) AS high_px,
             min(px) AS low_px,
             avg(px) AS avg_px,
-            avg(spread_bps) AS spread_bps
+            countIf(has_trade = 1) AS trade_count,
+            count() AS tick_count,
+            avg(spread_bps) AS spread_bps,
+            avg(obi_val) AS obi
         FROM (
             SELECT
                 instrument_id,
                 event_at,
+                has_trade,
                 if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
                    (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
                    if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px,
                 if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
                    ((toFloat64(ask_price) - toFloat64(bid_price)) / ((toFloat64(bid_price) + toFloat64(ask_price)) / 2.0)) * 10000.0,
-                   NULL) AS spread_bps
+                   NULL) AS spread_bps,
+                if(has_valid_book = 1 AND (bid_quantity + ask_quantity) > 0,
+                   (toFloat64(bid_quantity) - toFloat64(ask_quantity)) / (toFloat64(bid_quantity) + toFloat64(ask_quantity)),
+                   NULL) AS obi_val
             FROM {self._database}.market_reference_ticks
             WHERE toDate(event_at) >= toDate('{since_date}')
               AND event_at >= toDateTime('{since}')
@@ -466,7 +474,7 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         GROUP BY instrument_id, bucket_utc
         ORDER BY (instrument_id IN ({in_list})) DESC,
                  bucket_utc DESC
-        LIMIT {max(10, min(200, int(limit)))}
+        LIMIT {max(10, min(360, int(limit)))}
         """
         try:
             rows = self._query_json(sql)

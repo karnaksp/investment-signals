@@ -26,9 +26,11 @@ from tinvest_signal_engine.domain.chart_models import (
     IntradayPoint,
     build_sector_heatmap,
     compute_market_pulse_data,
+    format_bar_interval_ru,
     format_pulse_basis,
     format_session_phase_ru,
     resolve_ticker_name_ru,
+    scale_chart_points_for_timeframe,
 )
 from tinvest_signal_engine.domain.telegram_callbacks import (
     build_chart_action_keyboard,
@@ -104,9 +106,34 @@ _TIMEFRAME_SPECS: dict[str, tuple[int, int, int]] = {
 }
 _TF_ALIASES: dict[str, str] = {"4ч": "4h", "1д": "1d", "3д": "3d", "4h": "4h", "1d": "1d", "3d": "3d"}
 
+_TICKER_CHART_TF_SPECS: dict[str, tuple[int, int, int]] = {
+    "1d": (28, 5, 240),
+    "3d": (120, 30, 160),
+    "7d": (240, 60, 200),
+}
+_TICKER_CHART_TF_ALIASES: dict[str, str] = {
+    "1d": "1d",
+    "1д": "1d",
+    "сегодня": "1d",
+    "today": "1d",
+    "4h": "1d",
+    "4ч": "1d",
+    "3d": "3d",
+    "3д": "3d",
+    "7d": "7d",
+    "7д": "7d",
+    "неделя": "7d",
+    "1w": "7d",
+    "1н": "7d",
+}
+
 
 def normalize_chart_timeframe(raw: str | None) -> str:
     return _TF_ALIASES.get((raw or "").strip().lower(), "4h")
+
+
+def normalize_ticker_chart_timeframe(raw: str | None) -> str:
+    return _TICKER_CHART_TF_ALIASES.get((raw or "").strip().lower(), "1d")
 
 
 def _fmt_cap_pct(val: float) -> str:
@@ -150,16 +177,18 @@ def _resolve_canonical_ticker_price(
 def build_ticker_chart_card(
     ticker: str,
     *,
-    timeframe: str = "4h",
+    timeframe: str = "1d",
 ) -> tuple[bytes, str, dict[str, object] | None] | None:
     clean = (ticker or "").upper().replace("/", "").split("_")[0].strip()
     if not clean:
         return None
-    tf = normalize_chart_timeframe(timeframe)
-    hours, bucket_minutes, limit = _TIMEFRAME_SPECS[tf]
+    tf = normalize_ticker_chart_timeframe(timeframe)
+    hours, bucket_minutes, limit = _TICKER_CHART_TF_SPECS[tf]
     rc = build_redis_client()
     if rc is None:
         return None
+    from dataclasses import replace as _replace
+
     from tinvest_signal_engine.domain.futures_expiration import (
         resolve_front_month_instrument,
         tickers_refer_to_same_instrument,
@@ -197,15 +226,22 @@ def build_ticker_chart_card(
     p_rec = prices.get(matched_key, {})
     l_rec = levels.get(matched_key, {})
 
-    points: list[IntradayPoint] = []
-    bucket_dates: list[str] = []
-    cum_px = 0.0
+    raw_points: list[IntradayPoint] = []
     spreads: list[float] = []
-    for idx, r in enumerate(rows, start=1):
+    obis: list[float] = []
+    for r in rows:
         px = float(r.get("close_px") or 0.0)
         if px <= 0:
             continue
-        cum_px += float(r.get("avg_px") or px)
+        open_px = float(r.get("open_px") or px)
+        if open_px <= 0:
+            open_px = px
+        high_px = float(r.get("high_px") or max(open_px, px))
+        low_px = float(r.get("low_px") or min(open_px, px))
+        avg_px = float(r.get("avg_px") or px)
+        trade_cnt = int(r.get("trade_count") or 0)
+        tick_cnt = int(r.get("tick_count") or 0)
+        activity = trade_cnt if trade_cnt > 0 else tick_cnt
         ts_raw = str(r.get("bucket_utc") or "")
         label = ts_raw[11:16]
         d_str = ""
@@ -218,28 +254,57 @@ def build_ticker_chart_card(
             d_str = dt_msk.strftime("%d.%m")
         except Exception as exc:
             logger.debug("Chart bucket timestamp parse fallback: %s", exc)
-        bucket_dates.append(d_str)
-        points.append(
+        raw_points.append(
             IntradayPoint(
                 label=label,
                 price=px,
-                vwap=cum_px / idx,
-                high=float(r.get("high_px") or px),
-                low=float(r.get("low_px") or px),
+                vwap=avg_px if avg_px > 0 else px,
+                high=max(high_px, open_px, px),
+                low=min(low_px if low_px > 0 else min(open_px, px), open_px, px),
+                open_price=open_px,
+                activity=max(0, activity),
+                date_label=d_str,
             )
         )
         sp = r.get("spread_bps")
         if sp is not None and float(sp) > 0:
             spreads.append(float(sp))
+        obi_raw = r.get("obi")
+        if obi_raw is not None:
+            try:
+                obi_val = float(obi_raw)
+                if -1.0 <= obi_val <= 1.0:
+                    obis.append(obi_val)
+            except (TypeError, ValueError):
+                pass
+
+    scaled_pts, eff_bm, tf_badge = scale_chart_points_for_timeframe(
+        raw_points,
+        timeframe=tf,
+        base_bucket_minutes=bucket_minutes,
+    )
+
+    # Recompute cumulative VWAP anchored to the visible timeframe window
+    points_with_vwap: list[IntradayPoint] = []
+    cum_pv = 0.0
+    cum_w = 0.0
+    for p in scaled_pts:
+        w = float(p.activity) if p.activity > 0 else 1.0
+        typ = p.vwap if p.vwap > 0 else ((p.high + p.low + p.price) / 3.0 if p.high > 0 and p.low > 0 else p.price)
+        cum_pv += typ * w
+        cum_w += w
+        points_with_vwap.append(_replace(p, vwap=cum_pv / cum_w if cum_w > 0 else p.price))
+    points = tuple(points_with_vwap)
 
     last_px = float(points[-1].price) if points else float(p_rec.get("last") or 0.0)
     if last_px <= 0:
         return None
     prev_close_val = float(l_rec["prev_close"]) if l_rec.get("prev_close") else None
-    if prev_close_val and prev_close_val > 0:
+    if tf == "1d" and prev_close_val and prev_close_val > 0:
         chg_pct = ((last_px - prev_close_val) / prev_close_val) * 100.0
-    elif len(points) >= 2 and points[0].price > 0:
-        chg_pct = ((points[-1].price - points[0].price) / points[0].price) * 100.0
+    elif len(points) >= 2:
+        base_px = points[0].open_price if points[0].open_price > 0 else points[0].price
+        chg_pct = ((last_px - base_px) / base_px) * 100.0 if base_px > 0 else 0.0
     else:
         chg_pct = float(p_rec.get("change_pct") or 0.0)
 
@@ -248,8 +313,8 @@ def build_ticker_chart_card(
 
     period_label = ""
     if points:
-        d_first = bucket_dates[0] if bucket_dates else ""
-        d_last = bucket_dates[-1] if bucket_dates else ""
+        d_first = points[0].date_label
+        d_last = points[-1].date_label
         if d_first and d_last and d_first != d_last:
             period_label = f"{d_first} {points[0].label}–{d_last} {points[-1].label} МСК"
         elif d_last:
@@ -281,11 +346,12 @@ def build_ticker_chart_card(
             or tickers_refer_to_same_instrument(a.ticker, resolved_ticker)
         )
     )
+    obi_avg = (sum(obis[-6:]) / len(obis[-6:])) if obis else None
 
     series = IntradayChartSeries(
         ticker=resolved_ticker,
         instrument_id=matched_key or clean,
-        points=tuple(points),
+        points=points,
         last_price=last_px,
         change_pct=chg_pct,
         pdh=float(l_rec["pdh"]) if l_rec.get("pdh") else None,
@@ -299,14 +365,18 @@ def build_ticker_chart_card(
         position_entry=pos.entry_price if pos else None,
         position_pnl_pct=pos_pnl,
         alert_prices=alert_prices,
+        timeframe_label=tf_badge,
+        bar_label=format_bar_interval_ru(eff_bm),
+        obi=obi_avg,
     )
     png = render_ticker_chart_png(series)
     caption = f"<b>{html.escape(series.ticker)}</b>"
     if series.display_name:
         caption += f" ({html.escape(series.display_name)})"
     caption += f" · <code>{last_px:g}</code> ({_fmt_cap_pct(chg_pct)})"
-    if period_label:
-        caption += f"\n{html.escape(period_label)}"
+    meta_parts = [p for p in (tf_badge, period_label) if p]
+    if meta_parts:
+        caption += f"\n{html.escape(' · '.join(meta_parts))}"
     if pos_pnl is not None and pos is not None:
         side_ru = "ЛОНГ" if pos.side == "long" else "ШОРТ"
         caption += f" · Позиция {side_ru} {_fmt_cap_pct(pos_pnl)}"

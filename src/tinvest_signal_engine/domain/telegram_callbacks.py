@@ -48,7 +48,7 @@ def parse_callback_data(raw: str | None) -> CallbackAction | None:
     if head == "sig":
         if len(parts) == 3 and parts[1] in {"chart", "watch", "ask", "pivot", "atr", "debrief"}:
             return CallbackAction(kind="sig", action=parts[1], arg1=_clean_ticker(parts[2]))
-        if len(parts) == 4 and parts[1] == "tf" and parts[2] in {"4h", "1d", "3d"}:
+        if len(parts) == 4 and parts[1] == "tf" and parts[2] in {"4h", "1d", "3d", "7d"}:
             return CallbackAction(kind="sig", action="tf", arg1=parts[2], arg2=_clean_ticker(parts[3]))
         if len(parts) == 4 and parts[1] == "fb" and parts[2] in SIGNAL_FEEDBACK_LABELS:
             fb_ticker = _clean_ticker(parts[3])
@@ -262,12 +262,12 @@ def build_curve_roots_keyboard(
     return {"inline_keyboard": rows}
 
 
-def build_chart_action_keyboard(ticker: str, *, active_tf: str = "4h") -> dict[str, object] | None:
+def build_chart_action_keyboard(ticker: str, *, active_tf: str = "1d") -> dict[str, object] | None:
     t = _clean_ticker(ticker)
     if not t:
         return None
-    tf_norm = active_tf if active_tf in {"4h", "1d", "3d"} else "4h"
-    labels = (("4h", "4ч"), ("1d", "1д"), ("3d", "3д"))
+    tf_norm = active_tf if active_tf in {"1d", "3d", "7d"} else "1d"
+    labels = (("1d", "Сегодня"), ("3d", "3 дня"), ("7d", "7 дней"))
     return {
         "inline_keyboard": [
             [

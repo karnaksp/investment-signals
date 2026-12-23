@@ -10,6 +10,7 @@ from PIL import Image
 
 from tinvest_signal_engine.adapters.visual_cards import (
     _BG,
+    _DARK_CHART_BG,
     render_compare_chart_png,
     render_futures_curve_png,
     render_pivot_levels_png,
@@ -33,8 +34,16 @@ from tinvest_signal_engine.domain.pivot_levels import compute_pivot_levels
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
-def _max_bg_column_gap(img_rgb: Image.Image, *, x0: int, x1: int, y0: int, y1: int) -> int:
-    bg = _BG[:3]
+def _max_bg_column_gap(
+    img_rgb: Image.Image,
+    *,
+    x0: int,
+    x1: int,
+    y0: int,
+    y1: int,
+    bg_rgb: tuple[int, int, int] | None = None,
+) -> int:
+    bg = bg_rgb if bg_rgb is not None else _BG[:3]
     px = img_rgb.load()
     assert px is not None
     best = 0
@@ -72,8 +81,8 @@ def test_ticker_chart_mxh7_header_has_clean_pixel_gap() -> None:
     png = render_ticker_chart_png(series)
     assert png.startswith(_PNG_MAGIC)
     img = Image.open(io.BytesIO(png)).convert("RGB")
-    # Region between left headline+pill end and right price start must contain >= 14 pure _BG columns
-    gap = _max_bg_column_gap(img, x0=400, x1=760, y0=36, y1=82)
+    # Region between left headline+pill end and right price start must contain >= 14 pure dark-bg columns
+    gap = _max_bg_column_gap(img, x0=400, x1=820, y0=20, y1=68, bg_rgb=_DARK_CHART_BG[:3])
     assert gap >= 14, f"Header title/pill collides with price! Max pure-bg gap={gap}px"
 
 

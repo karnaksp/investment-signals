@@ -27,7 +27,7 @@ def test_ticker_chart_zero_price_points_no_crash_and_clamps_long_subtitle() -> N
         points=(IntradayPoint(label="10:00", price=0.0), IntradayPoint(label="10:05", price=0.0)),
     )
     img = Image.open(BytesIO(render_ticker_chart_png(series))).convert("RGB")
-    assert img.size == (1080, 670)
+    assert img.size == (1080, 760)
 
 
 def test_compare_chart_zero_spread_muted_and_positive_spread_emerald() -> None:

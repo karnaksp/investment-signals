@@ -311,191 +311,714 @@ def _tile_color(change_pct: float) -> tuple[int, int, int, int]:
     return (226, 232, 240, 255)
 
 
+_DARK_CHART_BG = (10, 15, 30, 255)
+_DARK_CHART_PANE = (16, 24, 43, 255)
+_DARK_CHART_BORDER = (30, 41, 59, 255)
+_DARK_CHART_GRID = (25, 35, 58, 255)
+_DARK_CHART_INK = (248, 250, 252, 255)
+_DARK_CHART_MUTED = (148, 163, 184, 255)
+_DARK_CHART_SUBTLE = (100, 116, 139, 255)
+_DARK_CHART_UP = (16, 185, 129, 255)
+_DARK_CHART_UP_TEXT = (52, 211, 153, 255)
+_DARK_CHART_DN = (244, 63, 94, 255)
+_DARK_CHART_DN_TEXT = (251, 113, 133, 255)
+_DARK_CHART_AMBER = (245, 158, 11, 255)
+_DARK_CHART_CYAN = (56, 189, 248, 255)
+_DARK_CHART_INDIGO = (129, 140, 248, 255)
+
+_CHART_FONT_LINUX_SANS = (
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+)
+_CHART_FONT_LINUX_MONO = (
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+)
+
+
+@lru_cache(maxsize=128)
+def _load_chart_font(size: int, *, bold: bool = False, mono: bool = False):
+    """Cross-platform Cyrillic + ₽ capable sans/mono font loader for 2x dual-pane charts."""
+    from PIL import ImageFont
+
+    linux_pair = _CHART_FONT_LINUX_MONO if mono else _CHART_FONT_LINUX_SANS
+    linux_path = linux_pair[1] if bold else linux_pair[0]
+    if Path(linux_path).is_file():
+        try:
+            return ImageFont.truetype(linux_path, size=size)
+        except Exception as exc:
+            logger.debug("Linux chart font %s unavailable: %s", linux_path, exc)
+
+    mac_path = "/System/Library/Fonts/SFNSMono.ttf" if mono else "/System/Library/Fonts/SFNS.ttf"
+    if Path(mac_path).is_file():
+        try:
+            font = ImageFont.truetype(mac_path, size=size)
+            try:
+                font.set_variation_by_name("Bold" if bold else "Regular")
+            except Exception as exc:
+                logger.debug("SFNS variation fallback: %s", exc)
+        except Exception as exc:
+            logger.debug("macOS chart font %s unavailable: %s", mac_path, exc)
+        else:
+            return font
+
+    return _load_font(size, bold=bold)
+
+
+def _ticker_currency_suffix(instrument_id: str, ticker: str) -> str:
+    inst = (instrument_id or "").upper().strip()
+    if inst.endswith("_TQBR"):
+        return " ₽"
+    if inst.endswith(("_SPBFUT", "_SPBDMFUT")):
+        return ""
+    tk = (ticker or "").upper().strip()
+    if tk in {"IMOEX", "IMOEXF", "RTS", "RTSI"}:
+        return ""
+    return ""
+
+
+def _catmull_rom_pts(points: Sequence[tuple[float, float]], steps: int = 6) -> list[tuple[float, float]]:
+    if len(points) < 3:
+        return list(points)
+    ext = [points[0], *points, points[-1]]
+    out: list[tuple[float, float]] = []
+    for i in range(1, len(ext) - 2):
+        p0, p1, p2, p3 = ext[i - 1], ext[i], ext[i + 1], ext[i + 2]
+        for step_i in range(steps):
+            t = step_i / steps
+            t2 = t * t
+            t3 = t2 * t
+            x = 0.5 * (
+                2 * p1[0]
+                + (-p0[0] + p2[0]) * t
+                + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2
+                + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3
+            )
+            y = 0.5 * (
+                2 * p1[1]
+                + (-p0[1] + p2[1]) * t
+                + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2
+                + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3
+            )
+            out.append((x, y))
+    out.append(points[-1])
+    return out
+
+
+def _draw_dashed_hline_rgba(
+    draw,
+    x0: float,
+    x1: float,
+    y: float,
+    color: tuple[int, int, int, int],
+    *,
+    width: int = 2,
+    dash: int = 10,
+    gap: int = 8,
+) -> None:
+    x = x0
+    while x < x1:
+        xe = min(x + dash, x1)
+        draw.line([(x, y), (xe, y)], fill=color, width=width)
+        x += dash + gap
+
+
+def _draw_chart_right_tag(
+    draw,
+    text: str,
+    x_left: float,
+    y_center: float,
+    *,
+    font,
+    bg: tuple[int, int, int, int],
+    fg: tuple[int, int, int, int],
+    scale: int,
+    width_min: float = 0.0,
+    radius: int = 6,
+) -> None:
+    tb = draw.textbbox((0, 0), text, font=font)
+    tw = tb[2] - tb[0]
+    th = tb[3] - tb[1]
+    pw = max(width_min, tw + 18 * scale)
+    ph = th + 12 * scale
+    draw.rounded_rectangle(
+        (x_left, y_center - ph / 2, x_left + pw, y_center + ph / 2),
+        radius=radius * scale,
+        fill=bg,
+    )
+    draw.text((x_left + pw / 2, y_center), text, anchor="mm", font=font, fill=fg)
+
+
+def _draw_chart_callout(
+    draw,
+    text: str,
+    anchor_x: float,
+    anchor_y: float,
+    *,
+    above: bool,
+    font,
+    bg: tuple[int, int, int, int],
+    fg: tuple[int, int, int, int],
+    border: tuple[int, int, int, int],
+    bounds: tuple[float, float, float, float],
+    scale: int,
+    dot_color: tuple[int, int, int, int],
+) -> None:
+    px0, py0, px1, py1 = bounds
+    tb = draw.textbbox((0, 0), text, font=font)
+    pw = (tb[2] - tb[0]) + 18 * scale
+    ph = (tb[3] - tb[1]) + 8 * scale
+    gap = 10 * scale
+    rx = max(px0 + 4 * scale, min(anchor_x - pw / 2, px1 - pw - 4 * scale))
+    if above:
+        ry = max(py0 + 4 * scale, anchor_y - gap - ph)
+        draw.line([(anchor_x, anchor_y), (anchor_x, ry + ph)], fill=(*dot_color[:3], 185), width=2)
+    else:
+        ry = min(py1 - ph - 4 * scale, anchor_y + gap)
+        draw.line([(anchor_x, anchor_y), (anchor_x, ry)], fill=(*dot_color[:3], 185), width=2)
+    draw.rounded_rectangle((rx, ry, rx + pw, ry + ph), radius=6 * scale, fill=bg, outline=border, width=2)
+    draw.text((rx + pw / 2, ry + ph / 2), text, anchor="mm", font=font, fill=fg)
+    r = 3.5 * scale
+    draw.ellipse((anchor_x - r, anchor_y - r, anchor_x + r, anchor_y + r), fill=dot_color)
+
+
+def _fmt_chart_tick(val: float) -> str:
+    if val >= 10000:
+        return f"{val:,.0f}".replace(",", " ")
+    if val >= 1000:
+        return f"{val:,.1f}".replace(",", " ")
+    if val >= 10:
+        return f"{val:.2f}"
+    return f"{val:.4f}"
+
+
+def _build_chart_xaxis_labels(
+    pts,
+    to_x,
+    scale: int,
+) -> list[tuple[int, str, bool]]:
+    """Return non-overlapping (bar_idx, text, is_date_marker) X-axis labels for 1d/3d/7d charts."""
+    n = len(pts)
+    if n == 0:
+        return []
+    unique_dates = list(dict.fromkeys(p.date_label for p in pts if p.date_label))
+    selected: list[tuple[int, str, bool]] = []
+
+    def _try_add(idx: int, text: str, min_dx: float, *, is_date: bool) -> None:
+        if not text:
+            return
+        xx = to_x(idx)
+        if any(abs(to_x(prev_i) - xx) < min_dx for prev_i, _, _ in selected):
+            return
+        selected.append((idx, text, is_date))
+
+    if len(unique_dates) <= 1:
+        step = max(1, round((n - 1) / 6))
+        idxs = list(range(0, n, step))
+        if idxs[-1] != n - 1:
+            if to_x(n - 1) - to_x(idxs[-1]) >= 62 * scale:
+                idxs.append(n - 1)
+            else:
+                idxs[-1] = n - 1
+        selected.extend((i, pts[i].label, False) for i in idxs)
+        return selected
+
+    if len(unique_dates) <= 3:
+        min_dx = 68 * scale
+        prev_date = ""
+        for i, p in enumerate(pts):
+            if p.date_label and p.date_label != prev_date:
+                _try_add(i, p.date_label, min_dx, is_date=True)
+                prev_date = p.date_label
+        # Fill remaining wide gaps with HH:MM ticks
+        step = max(1, round((n - 1) / 7))
+        for i in range(0, n, step):
+            _try_add(i, pts[i].label, min_dx, is_date=False)
+        _try_add(n - 1, pts[n - 1].label, 58 * scale, is_date=False)
+        selected.sort(key=lambda item: item[0])
+        return selected
+
+    # 4+ days: prefer clean DD.MM markers at day boundaries
+    min_dx = 62 * scale
+    prev_date = ""
+    for i, p in enumerate(pts):
+        if p.date_label and p.date_label != prev_date:
+            _try_add(i, p.date_label, min_dx, is_date=True)
+            prev_date = p.date_label
+    if pts[-1].date_label:
+        _try_add(n - 1, pts[-1].date_label, min_dx, is_date=True)
+    selected.sort(key=lambda item: item[0])
+    return selected
+
+
 def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
-    """Clean, airy 1080x670 light fintech chart with ONE smooth curve and 3 crisp Russian KPI cards."""
+    """Variant D: 2x-supersampled Deep Navy dual-pane trading cockpit (1080x760)."""
     from PIL import Image, ImageDraw
 
-    w, h = 1080, 670
-    img = Image.new("RGBA", (w, h), _BG)
-    draw = ImageDraw.Draw(img)
+    from tinvest_signal_engine.domain.chart_models import (
+        compute_ema_series,
+        compute_rsi_series,
+    )
 
-    f_title = _load_font(40, bold=True)
-    f_pill = _load_font(19, bold=True)
-    f_sub = _load_font(19)
-    f_price = _load_font(42, bold=True)
-    f_badge = _load_font(22, bold=True)
-    f_axis = _load_font(18)
-    f_kpi_lbl = _load_font(18)
-    f_kpi_sub = _load_font(17)
+    s = 2
+    out_w, out_h = 1080, 760
+    w, h = out_w * s, out_h * s
+    img = Image.new("RGB", (w, h), _DARK_CHART_BG[:3])
+    d = ImageDraw.Draw(img, "RGBA")
+    pad = 32 * s
+    hy = 44 * s
 
     chg_val = 0.0 if abs(series.change_pct) < 0.005 else series.change_pct
     if chg_val > 0:
-        line_rgb = _GREEN
-        badge_fg = (*_GREEN_DARK, 255)
-        badge_bg = _GREEN_BG
+        badge_bg = (16, 185, 129, 44)
+        badge_border = (16, 185, 129, 130)
+        badge_fg = _DARK_CHART_UP_TEXT
+        price_guide_col = (16, 185, 129, 160)
+        price_pill_bg = _DARK_CHART_UP
+        price_pill_fg = (5, 20, 15, 255)
     elif chg_val < 0:
-        line_rgb = _RED
-        badge_fg = (*_RED_DARK, 255)
-        badge_bg = _RED_BG
+        badge_bg = (244, 63, 94, 44)
+        badge_border = (244, 63, 94, 130)
+        badge_fg = _DARK_CHART_DN_TEXT
+        price_guide_col = (244, 63, 94, 160)
+        price_pill_bg = _DARK_CHART_DN
+        price_pill_fg = (255, 241, 242, 255)
     else:
-        line_rgb = _MUTED[:3]
-        badge_fg = _MUTED
-        badge_bg = _PILL_BG
+        badge_bg = (51, 65, 85, 160)
+        badge_border = (71, 85, 105, 180)
+        badge_fg = (203, 213, 225, 255)
+        price_guide_col = (148, 163, 184, 150)
+        price_pill_bg = (71, 85, 105, 255)
+        price_pill_fg = _DARK_CHART_INK
 
-    # Right side first so left headline + ticker pill never collide with price
-    chg_str = _fmt_pct_2(chg_val)
-    cw = draw.textlength(chg_str, font=f_badge)
-    pill_x1 = w - 40
-    pill_x0 = pill_x1 - int(cw) - 26
-    price_str = _fmt_price(series.last_price)
-    pw = draw.textlength(price_str, font=f_price)
-    price_x0 = pill_x0 - 16 - pw
-    draw.text((price_x0, 36), price_str, font=f_price, fill=_INK)
-    draw.rounded_rectangle([pill_x0, 42, pill_x1, 84], radius=12, fill=badge_bg)
-    draw.text((pill_x0 + 13, 49), chg_str, font=f_badge, fill=badge_fg)
+    # 1. Header right block FIRST so left headline/pills never collide with price
+    f_chg = _load_chart_font(16 * s, bold=True)
+    f_price = _load_chart_font(29 * s, bold=True)
+    chg_txt = _fmt_pct_2(chg_val)
+    cw = d.textlength(chg_txt, font=f_chg) + 22 * s
+    pill_x0 = w - pad - cw
+    d.rounded_rectangle(
+        (pill_x0, hy - 16 * s, w - pad, hy + 16 * s),
+        radius=8 * s,
+        fill=badge_bg,
+        outline=badge_border,
+        width=2,
+    )
+    d.text((pill_x0 + cw / 2, hy), chg_txt, anchor="mm", font=f_chg, fill=badge_fg)
 
-    # Clean header directly on light canvas (auto-fit into remaining width with >= 24px gap)
-    headline = series.display_name or series.ticker
-    pill_reserve = (int(draw.textlength(series.ticker, font=f_pill)) + 24 + 14) if series.display_name else 0
-    avail_headline = max(120.0, price_x0 - 40 - 24 - pill_reserve)
-    f_title_fit = f_title
-    title_sz = 40
-    for sz in (40, 36, 32, 28):
-        cand = _load_font(sz, bold=True)
-        if draw.textlength(headline, font=cand) <= avail_headline:
-            f_title_fit = cand
-            title_sz = sz
-            break
-    else:
-        f_title_fit = _load_font(28, bold=True)
-        title_sz = 28
-    headline_fit = _clamp_text(draw, headline, f_title_fit, avail_headline)
-    title_y = 34 + (40 - title_sz) // 2
-    draw.text((40, title_y), headline_fit, font=f_title_fit, fill=_INK)
-    hw = draw.textlength(headline_fit, font=f_title_fit)
+    cur_sfx = _ticker_currency_suffix(series.instrument_id, series.ticker)
+    price_txt = f"{_fmt_chart_tick(series.last_price)}{cur_sfx}"
+    price_w = d.textlength(price_txt, font=f_price)
+    price_x0 = pill_x0 - 14 * s - price_w
+    d.text((pill_x0 - 14 * s, hy), price_txt, anchor="rm", font=f_price, fill=_DARK_CHART_INK)
+
+    # 2. Header left block with strict >= 24px (at 1x) pure-bg reserve before price_x0
+    f_pill = _load_chart_font(13 * s, bold=True)
+    tf_badge = series.timeframe_label.strip() or (f"{series.bar_label} OHLC" if series.bar_label else "")
+    extra_pills: list[tuple[str, tuple[int, int, int, int], tuple[int, int, int, int]]] = []
     if series.display_name:
-        tw = draw.textlength(series.ticker, font=f_pill)
-        px0 = int(40 + hw + 14)
-        draw.rounded_rectangle([px0, 44, px0 + tw + 24, 78], radius=12, fill=_PILL_BG)
-        draw.text((px0 + 12, 50), series.ticker, font=f_pill, fill=(51, 65, 85, 255))
+        extra_pills.append((series.ticker, (30, 41, 59, 255), (226, 232, 240, 255)))
+    if tf_badge:
+        extra_pills.append((tf_badge, (14, 116, 144, 52), _DARK_CHART_CYAN))
 
-    phase_ru = format_session_phase_ru(series.session_label)
-    sub_parts = [phase_ru]
+    pills_reserve = sum(d.textlength(t, font=f_pill) + 18 * s + 8 * s for t, _, _ in extra_pills)
+    min_gap = 26 * s
+    avail_title = max(90.0, price_x0 - pad - min_gap - pills_reserve - (10 * s if extra_pills else 0))
+    headline = series.display_name or series.ticker
+    f_title = _load_chart_font(20 * s, bold=True)
+    for sz in (28, 25, 22, 20, 18):
+        cand = _load_chart_font(sz * s, bold=True)
+        if d.textlength(headline, font=cand) <= avail_title:
+            f_title = cand
+            break
+    headline_fit = _clamp_text(d, headline, f_title, avail_title)
+    d.text((pad, hy), headline_fit, anchor="lm", font=f_title, fill=_DARK_CHART_INK)
+
+    tx = pad + d.textlength(headline_fit, font=f_title) + 12 * s
+    for p_txt, p_bg, p_fg in extra_pills:
+        pw = d.textlength(p_txt, font=f_pill) + 18 * s
+        if tx + pw > price_x0 - min_gap:
+            break
+        d.rounded_rectangle((tx, hy - 13 * s, tx + pw, hy + 13 * s), radius=7 * s, fill=p_bg)
+        d.text((tx + pw / 2, hy), p_txt, anchor="mm", font=f_pill, fill=p_fg)
+        tx += pw + 8 * s
+
+    # Optional inline period_label ONLY when generous gap remains before price_x0
+    f_sub = _load_chart_font(13 * s)
+    period_inline = False
     if series.period_label:
-        sub_parts.append(series.period_label)
-    draw.text((40, 90), _clamp_text(draw, " · ".join(sub_parts), f_sub, w - 80), font=f_sub, fill=_MUTED)
+        pl_w = d.textlength(series.period_label, font=f_sub)
+        if tx + 20 * s + pl_w <= price_x0 - 28 * s:
+            dot_col = _DARK_CHART_UP if "закрыт" not in series.session_label.lower() else _DARK_CHART_SUBTLE
+            d.ellipse((tx + 4 * s, hy - 4 * s, tx + 12 * s, hy + 4 * s), fill=dot_col)
+            d.text((tx + 18 * s, hy), series.period_label, anchor="lm", font=f_sub, fill=_DARK_CHART_SUBTLE)
+            period_inline = True
 
-    # Single crisp white chart card (1080 - 80 wide, 374 tall)
-    cx0, cy0, cx1, cy1 = 40, 134, w - 40, 504
-    _draw_shadow_card(img, (cx0, cy0, cx1, cy1), radius=26)
-    draw = ImageDraw.Draw(img)
+    # Panes geometry
+    p1_box = (pad, 84 * s, w - pad, 492 * s)
+    p2_box = (pad, 506 * s, w - pad, 666 * s)
+    d.rounded_rectangle(p1_box, radius=16 * s, fill=_DARK_CHART_PANE, outline=_DARK_CHART_BORDER, width=2)
+    d.rounded_rectangle(p2_box, radius=16 * s, fill=_DARK_CHART_PANE, outline=_DARK_CHART_BORDER, width=2)
 
     pts = [p for p in series.points if p.price > 0]
-    if len(pts) < 2:
+    f_axis = _load_chart_font(13 * s, mono=True)
+    f_tag = _load_chart_font(12 * s, bold=True, mono=True)
+    f_leg = _load_chart_font(12 * s, bold=True)
+
+    # Normalize OHLC bars safely
+    ohlc_bars: list[tuple[float, float, float, float, float, int]] = []
+    prev_c = pts[0].price if pts else series.last_price
+    for p in pts:
+        op = p.open_price if p.open_price > 0 else prev_c
+        cl = p.price
+        hi = max(p.high if p.high > 0 else max(op, cl), op, cl)
+        lo_cand = p.low if p.low > 0 else min(op, cl)
+        lo = min(lo_cand, op, cl)
+        ohlc_bars.append((op, hi, lo, cl, p.vwap, max(0, int(p.activity))))
+        prev_c = cl
+
+    closes = [b[3] for b in ohlc_bars]
+    ema9 = compute_ema_series(closes, 9)
+    rsi14 = compute_rsi_series(closes, 14)
+
+    period_lo = min((b[2] for b in ohlc_bars), default=series.last_price)
+    period_hi = max((b[1] for b in ohlc_bars), default=series.last_price)
+    amp_pct = ((period_hi - period_lo) / period_lo * 100.0) if period_lo > 0 and len(ohlc_bars) >= 2 else 0.0
+    last_vwap = ohlc_bars[-1][4] if ohlc_bars and ohlc_bars[-1][4] > 0 else 0.0
+    bar_lbl = series.bar_label or "OHLC"
+
+    if len(ohlc_bars) < 2:
         msg = "Недостаточно живых сделок — график обновится при торгах"
-        tw = draw.textlength(msg, font=f_sub)
-        draw.text(((w - tw) / 2, (cy0 + cy1) / 2 - 12), msg, font=f_sub, fill=_MUTED)
+        d.text(
+            ((p1_box[0] + p1_box[2]) / 2, (p1_box[1] + p1_box[3]) / 2),
+            msg,
+            anchor="mm",
+            font=_load_chart_font(17 * s),
+            fill=_DARK_CHART_MUTED,
+        )
+        d.text(
+            ((p2_box[0] + p2_box[2]) / 2, (p2_box[1] + p2_box[3]) / 2),
+            "Индикаторы RSI и активность появятся после накопления свечей",
+            anchor="mm",
+            font=_load_chart_font(14 * s),
+            fill=_DARK_CHART_SUBTLE,
+        )
     else:
-        px0, py0, px1, py1 = cx0 + 30, cy0 + 36, cx1 - 118, cy1 - 52
-        # Tightly scale to ACTUAL price points so intraday movement fills the card gracefully
-        vals = [p.price for p in pts]
-        vmin, vmax = min(vals), max(vals)
-        pad = max((vmax - vmin) * 0.16, series.last_price * 0.0008)
-        vmin -= pad
-        vmax += pad
+        px0 = p1_box[0] + 20 * s
+        px1 = p1_box[2] - 102 * s
+        py0 = p1_box[1] + 46 * s
+        py1 = p1_box[3] - 20 * s
+        bx = px1 + 8 * s
+        bw = p1_box[2] - bx - 8 * s
+
+        # Scale Y tightly to actual OHLC bars (+ close reference levels that won't squash chart)
+        raw_span = max(period_hi - period_lo, series.last_price * 0.002)
+        mid_px = (period_hi + period_lo) / 2.0
+        max_lvl_dist = max(raw_span * 1.15, mid_px * 0.025)
+        vmin, vmax = period_lo, period_hi
+        for ref_lvl in (series.prev_close, series.pdh, series.pdl):
+            if ref_lvl is not None and ref_lvl > 0 and abs(ref_lvl - mid_px) <= max_lvl_dist:
+                vmin = min(vmin, ref_lvl)
+                vmax = max(vmax, ref_lvl)
+        pad_v = max((vmax - vmin) * 0.14, series.last_price * 0.0008)
+        vmin -= pad_v
+        vmax += pad_v
         span = max(vmax - vmin, 1e-9)
 
-        def _xy(idx: int, val: float) -> tuple[float, float]:
-            x = px0 + (idx / max(len(pts) - 1, 1)) * (px1 - px0)
-            y = py1 - ((val - vmin) / span) * (py1 - py0)
-            return x, y
+        n = len(ohlc_bars)
+        slot_w = (px1 - px0) / n
 
-        # Only 3 subtle horizontal gridlines + 4 clean right-aligned labels
-        for i in range(4):
-            gy = py0 + (i / 3) * (py1 - py0)
-            gval = vmax - (i / 3) * span
-            draw.line([(px0, gy), (px1, gy)], fill=_GRID, width=2)
-            draw.text((px1 + 14, gy - 10), _clamp_text(draw, _fmt_price(gval), f_axis, cx1 - px1 - 18), font=f_axis, fill=_SUBTLE)
+        def _to_x(i: int) -> float:
+            return px0 + (i + 0.5) * slot_w
 
-        # Optional position/alert lines ONLY when inside natural price window (never squash chart)
-        def _draw_optional_line(val: float | None, label: str, rgb: tuple[int, int, int]) -> None:
+        def _to_y1(val: float) -> float:
+            return py1 - ((val - vmin) / span) * (py1 - py0)
+
+        # Top legend strip inside upper pane
+        leg_items: list[tuple[str, tuple[int, int, int, int], str]] = [
+            (f"{bar_lbl} OHLC" if bar_lbl != "OHLC" else "OHLC", _DARK_CHART_UP, "bar")
+        ]
+        if last_vwap > 0:
+            leg_items.append((f"VWAP {_fmt_chart_tick(last_vwap)}", _DARK_CHART_AMBER, "line"))
+        if ema9:
+            leg_items.append((f"EMA9 {_fmt_chart_tick(ema9[-1])}", _DARK_CHART_CYAN, "line"))
+        if series.pdh is not None and vmin <= series.pdh <= vmax:
+            leg_items.append((f"PDH {_fmt_chart_tick(series.pdh)}", (96, 165, 250, 255), "dash"))
+        if series.prev_close is not None and vmin <= series.prev_close <= vmax and len(leg_items) < 4:
+            leg_items.append((f"Пред. {_fmt_chart_tick(series.prev_close)}", _DARK_CHART_SUBTLE, "dash"))
+
+        cur_lx = p1_box[0] + 20 * s
+        leg_y = p1_box[1] + 22 * s
+        for l_txt, l_col, l_style in leg_items:
+            if l_style == "bar":
+                d.rounded_rectangle((cur_lx, leg_y - 6 * s, cur_lx + 8 * s, leg_y + 6 * s), radius=2 * s, fill=l_col)
+                cur_lx += 14 * s
+            elif l_style == "line":
+                d.line([(cur_lx, leg_y), (cur_lx + 18 * s, leg_y)], fill=l_col, width=3 * s)
+                cur_lx += 24 * s
+            else:
+                d.line([(cur_lx, leg_y), (cur_lx + 8 * s, leg_y)], fill=l_col, width=2 * s)
+                d.line([(cur_lx + 12 * s, leg_y), (cur_lx + 20 * s, leg_y)], fill=l_col, width=2 * s)
+                cur_lx += 26 * s
+            d.text((cur_lx, leg_y), l_txt, anchor="lm", font=f_leg, fill=_DARK_CHART_MUTED)
+            cur_lx += d.textlength(l_txt, font=f_leg) + 20 * s
+
+        # If period didn't fit inline in header, render it cleanly at top-right of upper pane
+        if not period_inline and series.period_label:
+            p_right_avail = px1 - cur_lx - 12 * s
+            if p_right_avail > 110 * s:
+                p_fit = _clamp_text(d, series.period_label, _load_chart_font(12 * s), p_right_avail)
+                d.text((px1, leg_y), p_fit, anchor="rm", font=_load_chart_font(12 * s), fill=_DARK_CHART_SUBTLE)
+
+        # Smart X-axis grid & labels (shared across both panes)
+        x_ticks = _build_chart_xaxis_labels(pts, _to_x, s)
+        for idx, lbl_txt, is_date in x_ticks:
+            xx = _to_x(idx)
+            grid_col = (34, 47, 74, 255) if is_date else (22, 32, 54, 255)
+            d.line([(xx, py0), (xx, py1)], fill=grid_col, width=2)
+            d.line([(xx, p2_box[1] + 22 * s), (xx, p2_box[3] - 30 * s)], fill=grid_col, width=2)
+            t_fill = (203, 213, 225, 255) if is_date else _DARK_CHART_SUBTLE
+            d.text((xx, p2_box[3] - 15 * s), lbl_txt, anchor="mm", font=_load_chart_font(12 * s, bold=is_date, mono=True), fill=t_fill)
+
+        # Horizontal grid
+        for i in range(5):
+            gy = py0 + (i / 4) * (py1 - py0)
+            d.line([(px0, gy), (px1, gy)], fill=_DARK_CHART_GRID, width=2)
+
+        # Compute right-axis tags & blocked Y zones to prevent overlaps
+        last_y = _to_y1(series.last_price)
+        pdh_in = series.pdh is not None and vmin <= series.pdh <= vmax
+        prev_in = series.prev_close is not None and vmin <= series.prev_close <= vmax
+        pdl_in = series.pdl is not None and vmin <= series.pdl <= vmax
+        blocked: list[tuple[float, float]] = [(last_y - 17 * s, last_y + 17 * s)]
+
+        pdh_y = _to_y1(series.pdh) if pdh_in and series.pdh is not None else 0.0
+        prev_y = _to_y1(series.prev_close) if prev_in and series.prev_close is not None else 0.0
+        pdl_y = _to_y1(series.pdl) if pdl_in and series.pdl is not None else 0.0
+
+        pdh_tag_y = pdh_y
+        last_tag_y = max(py0 + 13 * s, min(py1 - 13 * s, last_y))
+        if pdh_in:
+            if abs(pdh_y - last_tag_y) < 30 * s:
+                if pdh_y <= last_tag_y:
+                    pdh_tag_y = max(py0 + 12 * s, last_tag_y - 30 * s)
+                else:
+                    pdh_tag_y = min(py1 - 12 * s, last_tag_y + 30 * s)
+            blocked.append((pdh_tag_y - 14 * s, pdh_tag_y + 14 * s))
+        if prev_in:
+            blocked.append((prev_y - 14 * s, prev_y + 14 * s))
+        blocked.append((last_tag_y - 17 * s, last_tag_y + 17 * s))
+
+        for i in range(5):
+            gy = py0 + (i / 4) * (py1 - py0)
+            gval = vmax - (i / 4) * span
+            if not any(lo <= gy <= hi for lo, hi in blocked):
+                d.text((px1 + 12 * s, gy), _fmt_chart_tick(gval), anchor="lm", font=f_axis, fill=_DARK_CHART_SUBTLE)
+
+        # Horizontal reference lines
+        if pdh_in:
+            _draw_dashed_hline_rgba(d, px0, px1, pdh_y, (96, 165, 250, 145), width=2, dash=12, gap=9)
+        if pdl_in:
+            _draw_dashed_hline_rgba(d, px0, px1, pdl_y, (148, 163, 184, 115), width=2, dash=9, gap=9)
+        if prev_in:
+            _draw_dashed_hline_rgba(d, px0, px1, prev_y, (100, 116, 139, 140), width=2, dash=8, gap=8)
+
+        # Optional position / alert lines when inside natural window
+        def _draw_opt_line(val: float | None, lbl: str, col: tuple[int, int, int, int]) -> None:
             if val is None or not (vmin <= val <= vmax):
                 return
-            _, ly = _xy(0, val)
-            for sx in range(int(px0), int(px1), 16):
-                draw.line([(sx, ly), (min(sx + 9, px1), ly)], fill=(*rgb, 200), width=2)
-            draw.text((px0 + 6, max(py0 + 2, ly - 22)), f"{label} {_fmt_price(val)}", font=_load_font(16, bold=True), fill=(*rgb, 255))
+            ly = _to_y1(val)
+            _draw_dashed_hline_rgba(d, px0, px1, ly, (*col[:3], 195), width=2, dash=10, gap=8)
+            d.text((px0 + 6 * s, max(py0 + 10 * s, ly - 11 * s)), f"{lbl} {_fmt_chart_tick(val)}", anchor="lm", font=_load_chart_font(11 * s, bold=True), fill=col)
 
         if series.position_entry is not None and series.position_side:
             side_ru = "Лонг" if series.position_side.lower() == "long" else "Шорт"
-            _draw_optional_line(series.position_entry, side_ru, _VIOLET)
+            _draw_opt_line(series.position_entry, side_ru, (167, 139, 250, 255))
         for apx in series.alert_prices[:2]:
-            _draw_optional_line(apx, "Алерт", _AMBER)
+            _draw_opt_line(apx, "Алерт", _DARK_CHART_AMBER)
 
-        # Soft gradient + ONE bold smooth price line
-        coords = [_xy(i, p.price) for i, p in enumerate(pts)]
-        img = _draw_area_gradient(img, coords, py1, line_rgb)
-        draw = ImageDraw.Draw(img)
-        draw.line(coords, fill=(*line_rgb, 255), width=4, joint="curve")
+        # Current price horizontal guide
+        if vmin <= series.last_price <= vmax:
+            _draw_dashed_hline_rgba(d, px0, px1, last_y, price_guide_col, width=2, dash=6, gap=7)
 
-        # Clean single endpoint dot
-        lx, ly = coords[-1]
-        draw.ellipse([lx - 10, ly - 10, lx + 10, ly + 10], fill=(*line_rgb, 60))
-        draw.ellipse([lx - 6, ly - 6, lx + 6, ly + 6], fill=(*line_rgb, 255), outline=_CARD, width=2)
+        # Crisp OHLC Candlesticks
+        body_w = max(2.2 * s, min(12 * s, slot_w * 0.62))
+        wick_w = max(1, round(1.25 * s))
+        for i, (op, hi, lo, cl, _, _) in enumerate(ohlc_bars):
+            cx = _to_x(i)
+            col = _DARK_CHART_UP if cl >= op else _DARK_CHART_DN
+            yh, yl = _to_y1(hi), _to_y1(lo)
+            yo, yc = _to_y1(op), _to_y1(cl)
+            d.line([(cx, yh), (cx, yl)], fill=col, width=wick_w)
+            top, bot = min(yo, yc), max(yo, yc)
+            if bot - top < 2 * s:
+                mid_y = (top + bot) / 2.0
+                top, bot = mid_y - s, mid_y + s
+            d.rounded_rectangle(
+                (cx - body_w / 2, top, cx + body_w / 2, bot),
+                radius=max(1, round(1.2 * s)),
+                fill=col,
+            )
 
-        # 5 crisp MSK time labels on X-axis
-        step = max(1, len(pts) // 4)
-        idxs = list(range(0, len(pts), step))
-        if (len(pts) - 1) - idxs[-1] >= max(2, step // 2):
-            idxs.append(len(pts) - 1)
-        for i in idxs:
-            xx, _ = _xy(i, pts[i].price)
-            lbl = pts[i].label
-            lw_t = draw.textlength(lbl, font=f_axis)
-            x_draw = max(px0, min(xx - lw_t / 2, px1 - lw_t))
-            draw.text((x_draw, py1 + 14), lbl, font=f_axis, fill=_SUBTLE)
+        # Smooth VWAP & EMA(9) overlays
+        if all(b[4] > 0 for b in ohlc_bars) and len(ohlc_bars) >= 3:
+            vwap_pts = _catmull_rom_pts([(_to_x(i), _to_y1(b[4])) for i, b in enumerate(ohlc_bars)], steps=5)
+            d.line(vwap_pts, fill=_DARK_CHART_AMBER, width=round(2.3 * s), joint="curve")
+        if len(ema9) >= 3:
+            ema_pts = _catmull_rom_pts([(_to_x(i), _to_y1(v)) for i, v in enumerate(ema9)], steps=5)
+            d.line(ema_pts, fill=_DARK_CHART_CYAN, width=round(1.9 * s), joint="curve")
 
-    # 3 clean white KPI mini-cards below the chart (matching channel_performance_curve.png)
-    avg_window = (
-        sum(p.vwap for p in pts if p.vwap > 0) / max(1, sum(1 for p in pts if p.vwap > 0))
-        if any(p.vwap > 0 for p in pts)
-        else (sum(p.price for p in pts) / len(pts) if pts else series.last_price)
-    )
-    if series.pdl is not None and series.pdh is not None:
-        c1 = ("Пред. сессия", f"{_fmt_price(series.pdl)} – {_fmt_price(series.pdh)}", "мин. – макс. пред. сессии", _INK)
+        # Max / Min callouts
+        hi_i = max(range(n), key=lambda i: ohlc_bars[i][1])
+        lo_i = min(range(n), key=lambda i: ohlc_bars[i][2])
+        f_call = _load_chart_font(12 * s, bold=True, mono=True)
+        _draw_chart_callout(
+            d,
+            f"Макс {_fmt_chart_tick(ohlc_bars[hi_i][1])}",
+            _to_x(hi_i),
+            _to_y1(ohlc_bars[hi_i][1]),
+            above=True,
+            font=f_call,
+            bg=(10, 15, 30, 235),
+            fg=_DARK_CHART_UP_TEXT,
+            border=(16, 185, 129, 160),
+            bounds=(px0, py0, px1, py1),
+            scale=s,
+            dot_color=_DARK_CHART_UP,
+        )
+        _draw_chart_callout(
+            d,
+            f"Мин {_fmt_chart_tick(ohlc_bars[lo_i][2])}",
+            _to_x(lo_i),
+            _to_y1(ohlc_bars[lo_i][2]),
+            above=False,
+            font=f_call,
+            bg=(10, 15, 30, 235),
+            fg=_DARK_CHART_DN_TEXT,
+            border=(244, 63, 94, 160),
+            bounds=(px0, py0, px1, py1),
+            scale=s,
+            dot_color=_DARK_CHART_DN,
+        )
+
+        # Right-axis pills
+        if prev_in and abs(prev_y - last_tag_y) >= 28 * s and (not pdh_in or abs(prev_y - pdh_tag_y) >= 24 * s):
+            _draw_chart_right_tag(
+                d, _fmt_chart_tick(series.prev_close), bx, prev_y,
+                font=f_tag, bg=(51, 65, 85, 255), fg=(226, 232, 240, 255), scale=s, width_min=bw,
+            )
+        if pdh_in:
+            _draw_chart_right_tag(
+                d, f"PDH {_fmt_chart_tick(series.pdh)}", bx, pdh_tag_y,
+                font=_load_chart_font(10 * s, bold=True, mono=True),
+                bg=(30, 64, 175, 225), fg=(219, 234, 254, 255), scale=s, width_min=bw,
+            )
+        _draw_chart_right_tag(
+            d, _fmt_chart_tick(series.last_price), bx, last_tag_y,
+            font=f_tag, bg=price_pill_bg, fg=price_pill_fg, scale=s, width_min=bw,
+        )
+
+        # Lower Sub-Pane: Activity bars (bg) + RSI(14) line (fg)
+        r_y0 = p2_box[1] + 34 * s
+        r_y1 = p2_box[3] - 32 * s
+
+        def _to_y_rsi(v: float) -> float:
+            return r_y1 - (max(10.0, min(90.0, v)) - 10.0) / 80.0 * (r_y1 - r_y0)
+
+        y70, y30 = _to_y_rsi(70.0), _to_y_rsi(30.0)
+        d.rectangle((px0, y70, px1, y30), fill=(99, 102, 241, 28))
+        _draw_dashed_hline_rgba(d, px0, px1, y70, (129, 140, 248, 125), width=2, dash=8, gap=8)
+        _draw_dashed_hline_rgba(d, px0, px1, y30, (129, 140, 248, 125), width=2, dash=8, gap=8)
+
+        max_act = max((b[5] for b in ohlc_bars), default=0)
+        if max_act > 0:
+            bar_w = max(2.2 * s, min(12 * s, slot_w * 0.56))
+            for i, (op, _, _, cl, _, act) in enumerate(ohlc_bars):
+                if act <= 0:
+                    continue
+                cx = _to_x(i)
+                bh = (act / max_act) * (r_y1 - r_y0) * 0.58
+                col = (16, 185, 129, 86) if cl >= op else (244, 63, 94, 86)
+                d.rounded_rectangle((cx - bar_w / 2, r_y1 - bh, cx + bar_w / 2, r_y1), radius=2 * s, fill=col)
+
+        sub_lbl = "Активность сделок  ·  RSI (14)" if max_act > 0 else "RSI (14) · Импульс"
+        d.text((px0 + 2 * s, p2_box[1] + 17 * s), sub_lbl, anchor="lm", font=_load_chart_font(12 * s, bold=True), fill=_DARK_CHART_MUTED)
+
+        if len(rsi14) >= 2:
+            rsi_pts = _catmull_rom_pts([(_to_x(i), _to_y_rsi(v)) for i, v in enumerate(rsi14)], steps=5)
+            d.line(rsi_pts, fill=_DARK_CHART_INDIGO, width=round(2.3 * s), joint="curve")
+            rx_end, ry_end = rsi_pts[-1]
+            d.ellipse((rx_end - 4.5 * s, ry_end - 4.5 * s, rx_end + 4.5 * s, ry_end + 4.5 * s), fill=_DARK_CHART_INDIGO, outline=_DARK_CHART_PANE, width=2 * s)
+            last_rsi = rsi14[-1]
+            rsi_pill_y = _to_y_rsi(last_rsi)
+            if abs(y70 - rsi_pill_y) > 18 * s:
+                d.text((px1 + 12 * s, y70), "70", anchor="lm", font=f_axis, fill=_DARK_CHART_SUBTLE)
+            if abs(y30 - rsi_pill_y) > 18 * s:
+                d.text((px1 + 12 * s, y30), "30", anchor="lm", font=f_axis, fill=_DARK_CHART_SUBTLE)
+            _draw_chart_right_tag(
+                d, f"RSI {last_rsi:.0f}", bx, rsi_pill_y,
+                font=f_tag, bg=(79, 70, 229, 255), fg=(255, 255, 255, 255), scale=s, width_min=bw,
+            )
+
+    # 3. Sleek 1-row 5-column footer bar
+    fb = (pad, 682 * s, w - pad, 740 * s)
+    d.rounded_rectangle(fb, radius=14 * s, fill=_DARK_CHART_PANE, outline=_DARK_CHART_BORDER, width=2)
+
+    m1 = ("ДИАПАЗОН", f"{_fmt_chart_tick(period_lo)} – {_fmt_chart_tick(period_hi)}", _DARK_CHART_INK)
+    if last_vwap > 0:
+        vdev = ((series.last_price - last_vwap) / last_vwap) * 100.0
+        vcol = _DARK_CHART_MUTED if abs(vdev) < 0.005 else (_DARK_CHART_UP_TEXT if vdev > 0 else _DARK_CHART_DN_TEXT)
+        m2 = ("К VWAP", _fmt_pct_2(vdev), vcol)
     else:
-        c1 = ("Минимум окна", _fmt_price(min(p.price for p in pts)) if pts else _fmt_price(series.last_price), "за текущий период", _INK)
-
-    c2 = ("Средняя цена", _fmt_price(avg_window), "за показанный период", _INK)
+        m2 = ("АМПЛИТУДА", f"{amp_pct:.2f}%", _DARK_CHART_INK)
 
     if series.position_pnl_pct is not None and series.position_side:
-        side_ru = "лонг" if series.position_side.lower() == "long" else "шорт"
-        if abs(series.position_pnl_pct) < 0.005:
-            pcol = _MUTED
-        elif series.position_pnl_pct > 0:
-            pcol = (*_GREEN_DARK, 255)
-        else:
-            pcol = (*_RED_DARK, 255)
-        ent = _fmt_price(series.position_entry) if series.position_entry else "—"
-        c3 = ("Ваша позиция", _fmt_pct_2(series.position_pnl_pct), f"{side_ru} от {ent}", pcol)
-    elif series.spread_bps is not None and series.spread_bps > 0:
-        c3 = ("Спред в стакане", f"{series.spread_bps:.1f} б.п.", "покупка / продажа", _INK)
+        pcol = _DARK_CHART_MUTED if abs(series.position_pnl_pct) < 0.005 else (_DARK_CHART_UP_TEXT if series.position_pnl_pct > 0 else _DARK_CHART_DN_TEXT)
+        side_lbl = "ЛОНГ" if series.position_side.lower() == "long" else "ШОРТ"
+        m3 = (f"ПОЗИЦИЯ ({side_lbl})", _fmt_pct_2(series.position_pnl_pct), pcol)
+    elif series.pdh is not None and series.pdh > 0 and series.last_price > 0:
+        dist_pdh = ((series.pdh - series.last_price) / series.last_price) * 100.0
+        m3 = ("ДО PDH", f"{_fmt_chart_tick(series.pdh)} ({_fmt_pct_2(dist_pdh)})", _DARK_CHART_CYAN)
     else:
-        c3 = ("Максимум окна", _fmt_price(max(p.price for p in pts)) if pts else _fmt_price(series.last_price), "за текущий период", _INK)
+        m3 = ("АМПЛИТУДА", f"{amp_pct:.2f}%", _DARK_CHART_INK)
 
-    gap = 20
-    cw = (w - 80 - gap * 2) // 3
-    ky0, ky1 = 528, 636
-    f_kpi_val = _load_font(29, bold=True)
-    for idx, (lbl, val, sub, vcol) in enumerate((c1, c2, c3)):
-        kx0 = 40 + idx * (cw + gap)
-        _draw_shadow_card(img, (kx0, ky0, kx0 + cw, ky1), radius=20)
-        d = ImageDraw.Draw(img)
-        d.text((kx0 + 22, ky0 + 18), _clamp_text(d, lbl, f_kpi_lbl, cw - 44), font=f_kpi_lbl, fill=_MUTED)
-        _draw_kpi_val(d, kx0 + 22, ky0 + 46, val, cw - 44, vcol, base_font=f_kpi_val)
-        d.text((kx0 + 22, ky0 + 82), _clamp_text(d, sub, f_kpi_sub, cw - 44), font=f_kpi_sub, fill=_SUBTLE)
+    if series.spread_bps is not None and series.spread_bps > 0:
+        m4 = ("СПРЕД", f"{series.spread_bps:.1f} б.п.", _DARK_CHART_INK)
+    elif series.prev_close is not None and series.prev_close > 0:
+        m4 = ("ПРЕД. ЗАКР.", _fmt_chart_tick(series.prev_close), _DARK_CHART_MUTED)
+    else:
+        m4 = ("АМПЛИТУДА", f"{amp_pct:.2f}%", _DARK_CHART_INK)
 
-    return _to_png_bytes(img)
+    if series.obi is not None:
+        buy_pct = max(0, min(100, round((series.obi + 1.0) * 50.0)))
+        ocol = _DARK_CHART_MUTED if abs(series.obi) < 0.02 else (_DARK_CHART_UP_TEXT if series.obi > 0 else _DARK_CHART_DN_TEXT)
+        m5 = ("СТАКАН (OBI)", f"{_fmt_num_2(series.obi)} · {buy_pct}%", ocol)
+    elif series.pdl is not None and series.pdl > 0 and series.last_price > 0:
+        dist_pdl = ((series.pdl - series.last_price) / series.last_price) * 100.0
+        m5 = ("ДО PDL", f"{_fmt_chart_tick(series.pdl)} ({_fmt_pct_2(dist_pdl)})", _DARK_CHART_MUTED)
+    else:
+        m5 = ("СВЕЧЕЙ", f"{len(ohlc_bars)} ({bar_lbl})" if ohlc_bars else "—", _DARK_CHART_MUTED)
+
+    metrics = (m1, m2, m3, m4, m5)
+    seg_w = (fb[2] - fb[0]) / len(metrics)
+    f_flbl = _load_chart_font(10 * s, bold=True)
+    for i, (lbl, val, vcol) in enumerate(metrics):
+        sx = fb[0] + i * seg_w
+        if i > 0:
+            d.line([(sx, fb[1] + 12 * s), (sx, fb[3] - 12 * s)], fill=_DARK_CHART_BORDER, width=2)
+        d.text((sx + seg_w / 2, fb[1] + 19 * s), lbl, anchor="mm", font=f_flbl, fill=_DARK_CHART_SUBTLE)
+        max_vw = seg_w - 16 * s
+        f_fval = _load_chart_font(11 * s, bold=True)
+        for sz in (15, 14, 13, 12, 11):
+            cand = _load_chart_font(sz * s, bold=True)
+            if d.textlength(val, font=cand) <= max_vw:
+                f_fval = cand
+                break
+        val_fit = _clamp_text(d, val, f_fval, max_vw)
+        d.text((sx + seg_w / 2, fb[1] + 39 * s), val_fit, anchor="mm", font=f_fval, fill=vcol)
+
+    final = img.resize((out_w, out_h), Image.Resampling.LANCZOS)
+    return _to_png_bytes(final)
 
 
 def render_moex_heatmap_png(heatmap: SectorHeatmapData) -> bytes:

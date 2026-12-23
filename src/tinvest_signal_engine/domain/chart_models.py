@@ -275,6 +275,9 @@ class IntradayPoint:
     vwap: float = 0.0
     high: float = 0.0
     low: float = 0.0
+    open_price: float = 0.0
+    activity: int = 0
+    date_label: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -295,6 +298,184 @@ class IntradayChartSeries:
     position_entry: float | None = None
     position_pnl_pct: float | None = None
     alert_prices: tuple[float, ...] = ()
+    timeframe_label: str = ""
+    bar_label: str = ""
+    obi: float | None = None
+
+
+def format_bar_interval_ru(minutes: int) -> str:
+    """Format bar interval in compact Russian ('5м', '15м', '30м', '1ч', '2ч', '4ч')."""
+    m = max(1, int(minutes))
+    if m >= 60 and m % 60 == 0:
+        return f"{m // 60}ч"
+    return f"{m}м"
+
+
+def compute_ema_series(values: Sequence[float], period: int = 9) -> tuple[float, ...]:
+    """Compute standard exponential moving average seeded with the first value."""
+    if not values:
+        return ()
+    p = max(1, int(period))
+    k = 2.0 / (p + 1.0)
+    ema = float(values[0])
+    out: list[float] = [ema]
+    for v in values[1:]:
+        fv = float(v)
+        ema = fv * k + ema * (1.0 - k)
+        out.append(ema)
+    return tuple(out)
+
+
+def compute_rsi_series(values: Sequence[float], period: int = 14) -> tuple[float, ...]:
+    """Compute Wilder RSI series with graceful expanding-window fallback for short inputs."""
+    n = len(values)
+    if n < 2:
+        return ()
+    p = max(2, int(period))
+    gains = [0.0] * n
+    losses = [0.0] * n
+    for i in range(1, n):
+        delta = float(values[i]) - float(values[i - 1])
+        if delta > 0.0:
+            gains[i] = delta
+        elif delta < 0.0:
+            losses[i] = -delta
+
+    rsi = [50.0] * n
+    if n <= p:
+        cum_g = 0.0
+        cum_l = 0.0
+        for i in range(1, n):
+            cum_g += gains[i]
+            cum_l += losses[i]
+            if cum_l <= 1e-12:
+                rsi[i] = 100.0 if cum_g > 1e-12 else 50.0
+            else:
+                rs = cum_g / cum_l
+                rsi[i] = 100.0 - (100.0 / (1.0 + rs))
+        return tuple(rsi)
+
+    avg_g = sum(gains[1 : p + 1]) / p
+    avg_l = sum(losses[1 : p + 1]) / p
+    for i in range(p, n):
+        if i > p:
+            avg_g = (avg_g * (p - 1) + gains[i]) / p
+            avg_l = (avg_l * (p - 1) + losses[i]) / p
+        if avg_l <= 1e-12:
+            rsi[i] = 100.0 if avg_g > 1e-12 else 50.0
+        else:
+            rs = avg_g / avg_l
+            rsi[i] = 100.0 - (100.0 / (1.0 + rs))
+
+    first_val = rsi[p]
+    for i in range(1, p):
+        t = i / p
+        rsi[i] = 50.0 + (first_val - 50.0) * t
+    return tuple(rsi)
+
+
+def resample_intraday_points(points: Sequence[IntradayPoint], factor: int) -> tuple[IntradayPoint, ...]:
+    """Aggregate consecutive OHLCV IntradayPoint bars by an integer factor."""
+    clean = [p for p in points if p.price > 0]
+    f = max(1, int(factor))
+    if f <= 1 or len(clean) <= 1:
+        return tuple(clean)
+    out: list[IntradayPoint] = []
+    for i in range(0, len(clean), f):
+        chunk = clean[i : i + f]
+        first = chunk[0]
+        last = chunk[-1]
+        op = first.open_price if first.open_price > 0 else first.price
+        cl = last.price
+        high_vals = [p.high if p.high > 0 else p.price for p in chunk]
+        high_vals.extend((op, cl))
+        hi = max(high_vals)
+        pos_lows = [p.low for p in chunk if p.low > 0] + [p.price for p in chunk if p.price > 0] + [op, cl]
+        lo = min(pos_lows) if pos_lows else min(op, cl)
+        act = sum(max(0, int(p.activity)) for p in chunk)
+        vwap_num = 0.0
+        vwap_den = 0.0
+        last_pos_vwap = 0.0
+        for p in chunk:
+            if p.vwap > 0:
+                w = float(p.activity) if p.activity > 0 else 1.0
+                vwap_num += p.vwap * w
+                vwap_den += w
+                last_pos_vwap = p.vwap
+        vwap = (vwap_num / vwap_den) if vwap_den > 0 else last_pos_vwap
+        out.append(
+            IntradayPoint(
+                label=first.label,
+                price=cl,
+                vwap=vwap,
+                high=hi,
+                low=lo,
+                open_price=op,
+                activity=act,
+                date_label=first.date_label,
+            )
+        )
+    return tuple(out)
+
+
+def scale_chart_points_for_timeframe(
+    points: Sequence[IntradayPoint],
+    *,
+    timeframe: str,
+    base_bucket_minutes: int,
+) -> tuple[tuple[IntradayPoint, ...], int, str]:
+    """Slice points to the requested chart timeframe and adaptively scale bar interval."""
+    clean = [p for p in points if p.price > 0]
+    tf = (timeframe or "1d").strip().lower()
+    if tf not in {"1d", "3d", "7d"}:
+        tf = "1d"
+    bm = max(1, int(base_bucket_minutes))
+    if not clean:
+        prefix = {"1d": "Сегодня", "3d": "3 дня", "7d": "7 дней"}[tf]
+        return (), bm, f"{prefix} · {format_bar_interval_ru(bm)}"
+
+    ordered_dates = list(dict.fromkeys(p.date_label for p in clean if p.date_label))
+    if tf == "1d":
+        if ordered_dates:
+            latest_date = ordered_dates[-1]
+            day_pts = [p for p in clean if p.date_label == latest_date]
+            selected = day_pts if len(day_pts) >= 12 else clean[-min(len(clean), 48) :]
+        else:
+            selected = clean[-min(len(clean), 72) :]
+        if len(selected) > 144:
+            factor = 6
+        elif len(selected) > 72:
+            factor = 3
+        else:
+            factor = 1
+        title = "Сегодня"
+    elif tf == "3d":
+        if ordered_dates:
+            keep_dates = set(ordered_dates[-3:])
+            d_pts = [p for p in clean if p.date_label in keep_dates]
+            selected = d_pts if len(d_pts) >= 12 else clean[-min(len(clean), 72) :]
+        else:
+            selected = clean[-min(len(clean), 96) :]
+        factor = 2 if len(selected) > 84 else 1
+        title = "3 дня"
+    else:
+        if ordered_dates:
+            keep_dates = set(ordered_dates[-7:])
+            d_pts = [p for p in clean if p.date_label in keep_dates]
+            selected = d_pts if len(d_pts) >= 12 else clean[-min(len(clean), 140) :]
+        else:
+            selected = clean[-min(len(clean), 168) :]
+        if len(selected) > 150:
+            factor = 4
+        elif len(selected) > 90:
+            factor = 2
+        else:
+            factor = 1
+        title = "7 дней"
+
+    scaled = resample_intraday_points(selected, factor)
+    eff_bm = bm * factor
+    return scaled, eff_bm, f"{title} · {format_bar_interval_ru(eff_bm)}"
 
 
 @dataclass(frozen=True, slots=True)

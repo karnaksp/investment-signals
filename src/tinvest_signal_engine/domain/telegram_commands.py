@@ -58,7 +58,7 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("digest", "Сводный брифинг: рынок, позиции, алерты, новости"),
     ("pulse", "Пульс и настроение рынка MOEX (0–100)"),
     ("session", "Расписание MOEX/FORTS и таймер до клиринга"),
-    ("chart", "График тикера (/chart SBER 4h|1d|3d)"),
+    ("chart", "График тикера (/chart SBER 1d|3d|7d)"),
     ("compare", "Сравнение 2 тикеров (/compare SBER GAZP)"),
     ("spread", "Пары обычка/преф и Z-Score (/spread SBER SBERP)"),
     ("corr", "Матрица корреляций (/corr SBER GAZP LKOH)"),

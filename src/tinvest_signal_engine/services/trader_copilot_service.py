@@ -2162,7 +2162,8 @@ def _handle_callback_query(
 
             tf_code = action.arg1
             tf_ticker = action.arg2
-            answer_callback_query(client, token, cb_id, text=f"График {tf_ticker} ({tf_code})…")
+            tf_ru = {"1d": "Сегодня", "3d": "3 дня", "7d": "7 дней", "4h": "Сегодня"}.get(tf_code, tf_code)
+            answer_callback_query(client, token, cb_id, text=f"График {tf_ticker} ({tf_ru})…")
             card = build_ticker_chart_card(tf_ticker, timeframe=tf_code)
             if card is not None:
                 png, caption, kb = card
@@ -3428,14 +3429,14 @@ def run_telegram_listener(
                         elif zero_token_cmd == "/chart":
                             c_tokens = text.split()[1:]
                             chart_ticker = c_tokens[0].strip().upper() if c_tokens else ""
-                            chart_tf = c_tokens[1].strip() if len(c_tokens) >= 2 else "4h"
+                            chart_tf = c_tokens[1].strip() if len(c_tokens) >= 2 else "1d"
                             if not chart_ticker:
                                 send_command_reply(
                                     client,
                                     f"https://api.telegram.org/bot{token}/sendMessage",
                                     {
                                         "chat_id": chat_id,
-                                        "text": "Укажите тикер. Пример: <code>/chart SBER</code> или <code>/chart SBER 1d</code> (4h / 1d / 3d)",
+                                        "text": "Укажите тикер. Пример: <code>/chart SBER</code> или <code>/chart SBER 3d</code> (1d / 3d / 7d)",
                                         "parse_mode": "HTML",
                                         "reply_to_message_id": msg_id,
                                         **({"message_thread_id": thread_id} if thread_id is not None else {}),
