@@ -5,8 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from pathlib import Path
-from types import SimpleNamespace
-from typing import Any
+from typing import Any, Self
 
 import pytest
 from fastapi.testclient import TestClient
@@ -74,7 +73,7 @@ class _FakeRedisHashClient:
         (None, False),
     ],
 )
-def test_is_policy_suppressed_delivery_reason(reason: str | None, expected: bool) -> None:
+def test_is_policy_suppressed_delivery_reason(reason: str | None, *, expected: bool) -> None:
     assert is_policy_suppressed_delivery_reason(reason) is expected
 
 
@@ -223,10 +222,10 @@ def test_admin_radar_exposes_split_delivery_counts_and_llm_budget_fields(
         def __init__(self) -> None:
             self._calls = 0
 
-        def __enter__(self) -> _FakeCursor:
+        def __enter__(self) -> Self:
             return self
 
-        def __exit__(self, *_args: Any) -> None:
+        def __exit__(self, *_args: object) -> None:
             return None
 
         def execute(self, _sql: str) -> None:
@@ -245,10 +244,10 @@ def test_admin_radar_exposes_split_delivery_counts_and_llm_budget_fields(
             ]
 
     class _FakeConn:
-        def __enter__(self) -> _FakeConn:
+        def __enter__(self) -> Self:
             return self
 
-        def __exit__(self, *_args: Any) -> None:
+        def __exit__(self, *_args: object) -> None:
             return None
 
         def cursor(self) -> _FakeCursor:
