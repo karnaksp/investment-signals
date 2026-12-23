@@ -1712,7 +1712,7 @@
       </section>
       ${liveDetectors.length ? `<section class="panel">
         <div class="panel-head"><h2>Боевые детекторы</h2></div>
-        <div class="panel-body"><table><thead><tr><th>Детектор</th><th>Доставки</th><th>Win%</th><th>Avg б.п.</th><th>Режим</th><th>Управление</th></tr></thead><tbody>${liveRows}</tbody></table></div>
+        <div class="panel-body">${wrapTable(`<table><thead><tr><th>Детектор</th><th>Доставки</th><th>Win%</th><th>Avg б.п.</th><th>Режим</th><th>Управление</th></tr></thead><tbody>${liveRows}</tbody></table>`)}</div>
       </section>` : ""}
     `;
     view().querySelectorAll("button[data-det]").forEach((btn) => {
