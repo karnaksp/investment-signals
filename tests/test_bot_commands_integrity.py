@@ -338,6 +338,7 @@ def test_all_inline_keyboards_round_trip_valid_callbacks() -> None:
         build_secondary_menu_keyboard(),
         build_compass_nav_keyboard("market"),
         build_signal_action_keyboard("SBER", "long"),
+        build_signal_action_keyboard("SBER", "long", include_feedback=True),
         build_chart_action_keyboard("SBER", active_tf="1d"),
         build_compare_action_keyboard("SBER", "GAZP", active_tf="3d"),
         build_heatmap_sector_keyboard(),

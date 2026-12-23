@@ -1287,11 +1287,13 @@ class TelegramAlertSink:
         message_thread_id: int | None = None,
         client: Any | None = None,
         attach_action_keyboard: bool = True,
+        attach_feedback_buttons: bool = False,
     ):
         self._bot_token = bot_token
         self._chat_id = chat_id
         self._message_thread_id = message_thread_id
         self._attach_action_keyboard = bool(attach_action_keyboard)
+        self._attach_feedback_buttons = bool(attach_feedback_buttons)
         self._client = (
             (client or httpx.Client(timeout=10.0, trust_env=False)) if self.enabled else None
         )
@@ -1302,6 +1304,10 @@ class TelegramAlertSink:
     @property
     def attach_action_keyboard(self) -> bool:
         return self._attach_action_keyboard
+
+    @property
+    def attach_feedback_buttons(self) -> bool:
+        return self._attach_feedback_buttons
 
     @property
     def enabled(self) -> bool:
@@ -1413,6 +1419,7 @@ class TelegramAlertSink:
                 signal.ticker,
                 str(p.get("direction") or signal.signal_type),
                 include_debrief=_has_directional_debrief_setup(signal),
+                include_feedback=self._attach_feedback_buttons,
             )
             if reply_markup is not None:
                 payload["reply_markup"] = reply_markup

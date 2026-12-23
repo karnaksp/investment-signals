@@ -53,10 +53,14 @@ class ConfiguredDeliverySender:
         self._instruments_path = settings.instruments_path
         self._cluster_tracker = SignalClusterTracker(window_seconds=60.0)
         self._webhook = WebhookAlertSink(settings.alert_webhook_url)
+        self._signal_feedback_buttons_enabled = bool(
+            settings.signal_feedback_buttons_enabled
+        )
         self._telegram = TelegramAlertSink(
             bot_token=settings.telegram_bot_token,
             chat_id=settings.telegram_chat_id,
             message_thread_id=settings.telegram_message_thread_id,
+            attach_feedback_buttons=self._signal_feedback_buttons_enabled,
         )
         self._session_alert_telegram_enabled = settings.session_alert_telegram_enabled
         self._session_telegram = TelegramAlertSink(
@@ -64,6 +68,7 @@ class ConfiguredDeliverySender:
             chat_id=settings.session_alert_telegram_chat_id,
             message_thread_id=settings.session_alert_telegram_message_thread_id,
             attach_action_keyboard=False,
+            attach_feedback_buttons=False,
         )
 
     def send(self, task: DeliveryTask) -> None:
@@ -778,6 +783,9 @@ class ConfiguredDeliverySender:
             message_thread_id=message_thread_id,
             client=telegram_http_client(),
             attach_action_keyboard=not session_alert,
+            attach_feedback_buttons=(
+                False if session_alert else self._signal_feedback_buttons_enabled
+            ),
         )
 
     def close(self) -> None:

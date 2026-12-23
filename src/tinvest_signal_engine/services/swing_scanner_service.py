@@ -438,8 +438,10 @@ def _send_swing_alert(
     token: str,
     chat_id: str,
     thread_id: int,
+    attach_feedback_buttons: bool | None = None,
 ) -> int | None:
     from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
+    from tinvest_signal_engine.config import is_signal_feedback_buttons_enabled
     from tinvest_signal_engine.domain.telegram_callbacks import (
         build_signal_action_keyboard,
     )
@@ -464,7 +466,17 @@ def _send_swing_alert(
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
     }
-    kb = build_signal_action_keyboard(cand.ticker, cand.direction, include_debrief=True)
+    use_feedback = (
+        is_signal_feedback_buttons_enabled()
+        if attach_feedback_buttons is None
+        else bool(attach_feedback_buttons)
+    )
+    kb = build_signal_action_keyboard(
+        cand.ticker,
+        cand.direction,
+        include_debrief=True,
+        include_feedback=use_feedback,
+    )
     if kb is not None:
         payload["reply_markup"] = kb
     client = telegram_http_client()

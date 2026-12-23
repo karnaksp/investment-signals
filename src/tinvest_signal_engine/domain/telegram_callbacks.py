@@ -21,6 +21,14 @@ def _clip_cb(data: str) -> str:
     return raw[:64].decode("utf-8", errors="ignore")
 
 
+SIGNAL_FEEDBACK_ACTIONS: tuple[tuple[str, str], ...] = (
+    ("take", "👍 Взял"),
+    ("watch", "👀 Слежу"),
+    ("noise", "👎 Шум"),
+)
+SIGNAL_FEEDBACK_LABELS: dict[str, str] = dict(SIGNAL_FEEDBACK_ACTIONS)
+
+
 @dataclass(frozen=True, slots=True)
 class CallbackAction:
     kind: str  # nav | sig | alert | note | crv | win | news | sec | cmp | spd | quiz
@@ -42,6 +50,10 @@ def parse_callback_data(raw: str | None) -> CallbackAction | None:
             return CallbackAction(kind="sig", action=parts[1], arg1=_clean_ticker(parts[2]))
         if len(parts) == 4 and parts[1] == "tf" and parts[2] in {"4h", "1d", "3d"}:
             return CallbackAction(kind="sig", action="tf", arg1=parts[2], arg2=_clean_ticker(parts[3]))
+        if len(parts) == 4 and parts[1] == "fb" and parts[2] in SIGNAL_FEEDBACK_LABELS:
+            fb_ticker = _clean_ticker(parts[3])
+            if fb_ticker:
+                return CallbackAction(kind="sig", action="fb", arg1=parts[2], arg2=fb_ticker)
     if head == "quiz" and len(parts) == 4 and parts[1] == "vote" and parts[3] in {"long", "short", "skip"}:
         return CallbackAction(kind="quiz", action="vote", arg1=parts[2][:24], arg2=parts[3])
     if head == "crv" and len(parts) == 2:
@@ -172,6 +184,7 @@ def build_signal_action_keyboard(
     *,
     exclude_actions: frozenset[str] = frozenset(),
     include_debrief: bool = False,
+    include_feedback: bool = False,
 ) -> dict[str, object] | None:
     """Compact action buttons for a live trading signal or per-ticker tool (no Paper, no duplicates)."""
     del direction
@@ -195,6 +208,10 @@ def build_signal_action_keyboard(
         row2_items.append(("debrief", _btn("📍 Статус", f"sig:debrief:{t}")))
     row2 = [b for key, b in row2_items if key not in exclude_actions]
     rows = [r for r in (row1, row2) if r]
+    if include_feedback:
+        rows.append(
+            [_btn(label, f"sig:fb:{code}:{t}") for code, label in SIGNAL_FEEDBACK_ACTIONS]
+        )
     if not rows:
         return None
     return {"inline_keyboard": rows}
