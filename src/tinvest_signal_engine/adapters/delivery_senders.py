@@ -756,8 +756,10 @@ class ConfiguredDeliverySender:
                     v = p.get(k)
                     if v is not None:
                         try:
+                            import math as _math
+
                             fv = float(v)
-                            if fv > 0:
+                            if _math.isfinite(fv) and fv > 0:
                                 entry_px = fv
                                 break
                         except (TypeError, ValueError):

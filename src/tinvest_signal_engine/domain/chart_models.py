@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, TypeVar
@@ -32,6 +33,8 @@ _CRYPTO_TICKER_PREFIXES: tuple[str, ...] = (
     "IBIT",
     "ETHA",
 )
+_GLOBAL_INDEX_PERPS: frozenset[str] = frozenset({"SP500F", "QQQF"})
+_QUARTERLY_CRYPTO_RE = re.compile(r"^(?:IB|BT)[FGHJKMNQUVXZ]\d$")
 
 
 def is_crypto_instrument(inst_or_ticker: str) -> bool:
@@ -39,11 +42,15 @@ def is_crypto_instrument(inst_or_ticker: str) -> bool:
     ticker = (inst_or_ticker or "").upper().strip().split("_", maxsplit=1)[0].strip()
     if not ticker:
         return False
-    return ticker in _CRYPTO_TICKER_EXACT or ticker.startswith(_CRYPTO_TICKER_PREFIXES)
+    return (
+        ticker in _CRYPTO_TICKER_EXACT
+        or ticker.startswith(_CRYPTO_TICKER_PREFIXES)
+        or bool(_QUARTERLY_CRYPTO_RE.fullmatch(ticker))
+    )
 
 
 def is_neo_or_crypto_instrument(inst_or_ticker: str, class_code: str = "") -> bool:
-    """Return True for SPBDMFUT/PERPA neo-assets and crypto instruments."""
+    """Return True for SPBDMFUT/PERPA neo-assets, US index perps, and crypto instruments."""
     raw = (inst_or_ticker or "").upper().strip()
     parts = raw.split("_", maxsplit=1)
     ticker = parts[0].strip()
@@ -51,7 +58,7 @@ def is_neo_or_crypto_instrument(inst_or_ticker: str, class_code: str = "") -> bo
     cls = (class_code or embedded_cls).upper().strip()
     if cls == "SPBDMFUT":
         return True
-    if ticker.endswith(("PERPA", "PERP")):
+    if ticker.endswith(("PERPA", "PERP")) or ticker in _GLOBAL_INDEX_PERPS:
         return True
     return is_crypto_instrument(ticker)
 

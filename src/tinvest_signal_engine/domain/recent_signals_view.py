@@ -138,6 +138,8 @@ INFORMATIONAL_SIGNAL_TYPES: frozenset[str] = frozenset(
         "market_session_break_start",
         "market_session_break_end",
         "daily_futures_position_report",
+        "premarket_briefing",
+        "morning_plan",
     }
 )
 

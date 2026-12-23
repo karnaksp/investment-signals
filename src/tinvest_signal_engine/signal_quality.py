@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING, Any
 
 from .domain.indicators import FIVE_MINUTE_PATTERN_SIGNAL_TYPES
@@ -177,8 +178,9 @@ def compute_signal_quality(signal: TriggerSignal) -> dict[str, Any]:
             and signal.payload.get("curve_strong") is True):
         # A curve's level/baseline ratio can be near one even during a large
         # relative-value shock. Rank the validated anomaly, not the curve level.
-        z = abs(float(signal.z_score))
-        score = min(95, 75 + int(max(0, z - 4.5) * 3))
+        raw_z = abs(float(signal.z_score))
+        z = raw_z if math.isfinite(raw_z) else 0.0
+        score = min(95, 75 + int(min(20.0, max(0.0, z - 4.5) * 3.0)))
         return {
             "quality_score": score,
             "quality_tier": "high",
@@ -187,13 +189,20 @@ def compute_signal_quality(signal: TriggerSignal) -> dict[str, Any]:
             "quality_factors": {"method": "futures_curve_strength_v1", "abs_z": z},
         }
 
-    z = abs(float(signal.z_score))
+    raw_z = abs(float(signal.z_score))
+    z = raw_z if math.isfinite(raw_z) else 0.0
     # Нормализация |z|: типичный «сильный» хвост от 3 до ~8
-    z_norm = max(0.0, min(1.0, (z - 1.5) / 5.5))
+    z_raw_norm = (z - 1.5) / 5.5
+    z_norm = max(0.0, min(1.0, z_raw_norm)) if math.isfinite(z_raw_norm) else 0.0
 
-    base = abs(float(signal.baseline_value)) + 1e-12
-    mag = abs(float(signal.metric_value)) / base
-    mag_norm = max(0.0, min(1.0, (mag - 1.0) / 4.0))
+    raw_base = abs(float(signal.baseline_value))
+    raw_metric = abs(float(signal.metric_value))
+    if math.isfinite(raw_base) and math.isfinite(raw_metric):
+        mag = raw_metric / (raw_base + 1e-12)
+        mag_raw_norm = (mag - 1.0) / 4.0
+        mag_norm = max(0.0, min(1.0, mag_raw_norm)) if math.isfinite(mag_raw_norm) else 0.0
+    else:
+        mag_norm = 0.0
 
     sev = int(signal.severity)
     sev_norm = max(1, min(3, sev)) / 3.0

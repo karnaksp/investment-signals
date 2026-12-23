@@ -748,15 +748,29 @@ def run_swing_scan_once(
                     reversed_count += 1
                 continue
 
+            msg_id = _send_swing_alert(cand, token=token, chat_id=chat_id, thread_id=thread_id)
+            if msg_id is None:
+                continue
+
             if action == "REVERSE" and active is not None:
                 close_px = _extract_live_price(prices, active.ticker) or cand.entry_mid
                 if active.message_id is not None:
                     old_rec = lstore.load_followup_by_message(chat_id, active.message_id)
                     if old_rec is not None:
+                        sign = 1.0 if active.direction == "LONG" else -1.0
+                        signed_ret_bps = (
+                            ((close_px - active.entry_mid) / active.entry_mid) * 10_000.0 * sign
+                            if active.entry_mid > 0
+                            else 0.0
+                        )
+                        new_mfe = max(float(getattr(old_rec, "mfe_bps", 0.0) or 0.0), signed_ret_bps)
+                        new_mae = min(float(getattr(old_rec, "mae_bps", 0.0) or 0.0), signed_ret_bps)
                         closed_rec = _dc_replace(
                             old_rec,
                             post_status="INVALIDATED",
                             last_price=close_px,
+                            mfe_bps=new_mfe,
+                            mae_bps=new_mae,
                             updated_at=now,
                         )
                         lstore.save_followup(closed_rec)
@@ -775,10 +789,6 @@ def run_swing_scan_once(
                     )
                 store.delete_active_swing(active.ticker)
                 reversed_count += 1
-
-            msg_id = _send_swing_alert(cand, token=token, chat_id=chat_id, thread_id=thread_id)
-            if msg_id is None:
-                continue
             store.mark_sent(cand.ticker, cand.signal_type, now=now)
             store.save_active_swing(
                 ActiveSwingState(

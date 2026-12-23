@@ -19,8 +19,13 @@ if TYPE_CHECKING:
 
 def is_safe_http_url(url: str) -> bool:
     """Return True only for absolute http(s) URLs safe for Telegram HTML links."""
+    from urllib.parse import urlparse
+
     clean = (url or "").strip()
-    return clean.startswith(("https://", "http://"))
+    if not clean or any(ord(ch) < 32 or ch.isspace() for ch in clean):
+        return False
+    parsed = urlparse(clean)
+    return parsed.scheme in {"http", "https"} and bool(parsed.hostname) and not parsed.username
 
 
 def format_news_source_link_html(label: str, url: str) -> str:
@@ -76,9 +81,9 @@ def format_news_sources_html(
     rendered = [
         format_news_source_link_html(
             src,
-            url_map.get(src) or url_map_low.get(src.lower()) or fallback_url,
+            url_map.get(src) or url_map_low.get(src.lower()) or (fallback_url if idx == 0 else ""),
         )
-        for src in clean_sources
+        for idx, src in enumerate(clean_sources)
     ]
     return sep.join(rendered)
 
@@ -987,7 +992,7 @@ def classify_news_item(
 ) -> NewsCluster:
     """Deterministically score, tag, and cluster a news item using 0 LLM tokens."""
     clean_title = " ".join(title.split()).strip()
-    raw_clean_summary = " ".join(re.sub(r"<[^>]+>", " ", summary).split())
+    raw_clean_summary = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", summary)).split())
     clean_summary = raw_clean_summary[:400]
     item_summary = raw_clean_summary[:800]
     combined = f"{clean_title} {clean_summary}".lower()

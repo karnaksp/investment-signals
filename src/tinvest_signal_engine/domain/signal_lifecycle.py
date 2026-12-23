@@ -148,11 +148,12 @@ def evaluate_tracked_signal(
                 )
                 return closed, LifecycleUpdate("TRAILING_EXIT", closed, current_price, round(signed_ret_pct, 2), elapsed_min, msg)
             if tracked.breakeven_notified or new_trail >= 0.075:
+                actual_ret = round(signed_ret_pct, 2)
                 msg = (
                     f"🛡 <b>{html.escape(tracked.ticker)}</b>: выход в безубыток "
-                    f"(<code>{current_price:g}</code>, <b>0.00%</b> за {elapsed_min} мин)."
+                    f"(<code>{current_price:g}</code>, <b>{_fmt_pct_2(signed_ret_pct)}</b> за {elapsed_min} мин)."
                 )
-                return closed, LifecycleUpdate("BREAKEVEN_EXIT", closed, current_price, 0.0, elapsed_min, msg)
+                return closed, LifecycleUpdate("BREAKEVEN_EXIT", closed, current_price, actual_ret, elapsed_min, msg)
             msg = (
                 f"❌ <b>{html.escape(tracked.ticker)}</b>: защитный стоп "
                 f"(<code>{current_price:g}</code>, {_fmt_pct_2(signed_ret_pct)} за {elapsed_min} мин)."

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import re
 import time
 from contextlib import contextmanager, suppress
@@ -1244,7 +1245,7 @@ def _has_directional_debrief_setup(signal: TriggerSignal) -> bool:
             if v is not None:
                 try:
                     fv = float(v)
-                    if fv > 0:
+                    if math.isfinite(fv) and fv > 0:
                         entry_px = fv
                         break
                 except (TypeError, ValueError):

@@ -663,8 +663,8 @@ def test_swing_conflict_blocking_reversal_and_realization_clear(monkeypatch: Any
     assert r_rev["reversed"] == 1
     assert r_rev["sent"] == 1
     assert len(sent_calls) == 2
-    assert sent_calls[0]["reply_to_message_id"] == 503
-    assert "закрыт по развороту" in sent_calls[0]["text"]
+    assert sent_calls[1]["reply_to_message_id"] == 503
+    assert "закрыт по развороту" in sent_calls[1]["text"]
     old_f = lstore.load_followup_by_message("-1001", 503)
     assert old_f is not None
     assert old_f.post_status == "INVALIDATED"

@@ -806,7 +806,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             "contents": [{"parts": [{"text": user_prompt}]}],
             "generationConfig": {
                 "responseMimeType": "application/json",
-                "maxOutputTokens": 450,
+                "maxOutputTokens": 900,
                 "temperature": 0.15,
                 "thinkingConfig": {"thinkingBudget": 0},
             },

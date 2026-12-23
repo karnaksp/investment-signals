@@ -112,10 +112,14 @@ class YahooGlobalQuotesAdapter(GlobalQuoteProviderPort):
             if not chart_result:
                 return None
             meta = chart_result[0].get("meta") or {}
+            import math
+
             price = meta.get("regularMarketPrice")
-            if price is None or float(price) <= 0:
+            if price is None:
                 return None
             price_f = float(price)
+            if not math.isfinite(price_f) or price_f <= 0:
+                return None
             prev = meta.get("chartPreviousClose") or meta.get("previousClose")
             # Prefer last non-null prior close from daily closes series when available
             closes = (
@@ -123,11 +127,20 @@ class YahooGlobalQuotesAdapter(GlobalQuoteProviderPort):
                 .get("close")
                 or []
             )
-            valid_closes = [float(c) for c in closes if c is not None and float(c) > 0]
+            valid_closes = [
+                float(c)
+                for c in closes
+                if c is not None and not isinstance(c, bool) and math.isfinite(float(c)) and float(c) > 0
+            ]
+            prev_f = (
+                float(prev)
+                if prev is not None and not isinstance(prev, bool) and math.isfinite(float(prev)) and float(prev) > 0
+                else None
+            )
             ref_close = (
                 valid_closes[-2]
                 if len(valid_closes) >= 2
-                else (float(prev) if prev and float(prev) > 0 else None)
+                else prev_f
             )
             change_pct = (
                 ((price_f - ref_close) / ref_close) * 100.0

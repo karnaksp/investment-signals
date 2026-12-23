@@ -626,7 +626,7 @@ class SignalLlmEnrichmentUseCase:
                 elif signal_type in {"pdl_sweep_long", "pdh_sweep_short"}:
                     swept = _to_float(payload.get("swept_level"))
                     sw_ext = _to_float(payload.get("sweep_extreme"))
-                    lvl_label = "минимума вчерашней сессии (PDL)" if signal_type == "pdl_sweep_long" else "максимума вчерашней сессии (PDH)"
+                    lvl_label = "минимума предыдущей сессии (PDL)" if signal_type == "pdl_sweep_long" else "максимума предыдущей сессии (PDH)"
                     if swept is not None and sw_ext is not None and trig_c is not None:
                         session_price_context = (
                             f"Паттерн 5m первого за день снятия ликвидности за уровнем {lvl_label} {swept:g}: "

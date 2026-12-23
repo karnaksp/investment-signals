@@ -1120,7 +1120,7 @@ def _enrich_breaking_news_candidate_html(
         return str(cand.message_html)
 
     excerpts = build_breaking_news_excerpts(cluster)
-    if cluster.source_urls and all(len(e.text) < 240 for e in excerpts):
+    if cluster.source_urls and any(len(e.text) < 240 for e in excerpts):
         fetched_texts = fetch_breaking_news_article_texts(
             cluster.source_urls,
             timeout_seconds=3.5,

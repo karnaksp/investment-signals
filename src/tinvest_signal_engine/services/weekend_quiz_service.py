@@ -218,6 +218,8 @@ def check_and_resolve_due_quiz_once(
     telegram_token: str,
     now: datetime | None = None,
 ) -> bool:
+    if rc is None:
+        return False
     q = load_active_quiz(rc)
     if q is None or q.status != "OPEN":
         return False
@@ -236,13 +238,9 @@ def check_and_resolve_due_quiz_once(
     votes = {_decode_str(k): _decode_str(v) for k, v in votes_raw.items()}
     names = {_decode_str(k): _decode_str(v) for k, v in names_raw.items()}
     result = score_quiz_votes(q, votes, names)
-    for uid, uname in result["winners"]:  # type: ignore[attr-defined]
-        rc.zincrby(KEY_QUIZ_LEADERBOARD, 1, uid)
-        rc.hset(KEY_QUIZ_USER_NAMES, uid, uname)
     leaderboard = load_quiz_leaderboard(rc, limit=5)
 
     resolved = WeekendQuizQuestion(**{**q.to_dict(), "status": "RESOLVED"})  # type: ignore[arg-type]
-    rc.set(KEY_QUIZ_ACTIVE, json.dumps(resolved.to_dict(), ensure_ascii=False), ex=86_400)
 
     if telegram_token and q.chat_id:
         from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
@@ -259,9 +257,17 @@ def check_and_resolve_due_quiz_once(
             payload["reply_to_message_id"] = q.message_id
         client = telegram_http_client()
         try:
-            client.post(f"https://api.telegram.org/bot{telegram_token}/sendMessage", json=payload)
+            resp = client.post(f"https://api.telegram.org/bot{telegram_token}/sendMessage", json=payload)
+            if resp.status_code != 200:
+                logger.warning("Quiz reveal sendMessage returned HTTP %s; will retry", resp.status_code)
+                return False
         finally:
             client.close()
+
+    for uid, uname in result["winners"]:  # type: ignore[attr-defined]
+        rc.zincrby(KEY_QUIZ_LEADERBOARD, 1, uid)
+        rc.hset(KEY_QUIZ_USER_NAMES, uid, uname)
+    rc.set(KEY_QUIZ_ACTIVE, json.dumps(resolved.to_dict(), ensure_ascii=False), ex=86_400)
     return True
 
 

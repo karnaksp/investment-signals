@@ -35,10 +35,15 @@ OKX_FAST_CRYPTO_INSTRUMENTS: tuple[tuple[str, str, str, tuple[str, ...], bool], 
 
 
 def _safe_float(raw: object, default: float = 0.0) -> float:
+    import math
+
+    if isinstance(raw, bool):
+        return default
     try:
-        return float(raw)  # type: ignore[arg-type]
+        val = float(raw)  # type: ignore[arg-type]
     except (TypeError, ValueError):
         return default
+    return val if math.isfinite(val) else default
 
 
 def _parse_okx_orderbook(book_data: dict[str, Any] | None) -> ExternalOrderbookSummary | None:
@@ -111,7 +116,8 @@ def _parse_okx_tape(trades_raw: Sequence[dict[str, Any]] | None) -> ExternalTape
             continue
         count += 1
         largest = max(largest, notional)
-        ts_val = int(_safe_float(row.get("ts")))
+        ts_raw = _safe_float(row.get("ts"))
+        ts_val = int(ts_raw) if ts_raw > 0 else 0
         if ts_val > 0:
             ts_list.append(ts_val)
 

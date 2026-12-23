@@ -81,12 +81,15 @@ TV_AMERICA_COLUMNS: tuple[str, ...] = (
 
 
 def _opt_num(raw: object) -> float | None:
+    import math
+
     if raw is None or isinstance(raw, bool):
         return None
     try:
-        return float(raw)  # type: ignore[arg-type]
+        val = float(raw)  # type: ignore[arg-type]
     except (TypeError, ValueError):
         return None
+    return val if math.isfinite(val) else None
 
 
 def _parse_tv_scan_rows(

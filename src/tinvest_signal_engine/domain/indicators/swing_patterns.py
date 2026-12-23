@@ -307,6 +307,8 @@ def detect_swing_vcp_breakout(
     if vol_ratio < 1.5:
         return None
 
+    if min(bars[-11].close, bars[-6].close, bars[-2].close) <= 0:
+        return None
     r_early = (max(b.high for b in bars[-21:-11]) - min(b.low for b in bars[-21:-11])) / bars[-11].close
     r_mid = (max(b.high for b in bars[-11:-6]) - min(b.low for b in bars[-11:-6])) / bars[-6].close
     r_tight = (max(b.high for b in bars[-6:-1]) - min(b.low for b in bars[-6:-1])) / bars[-2].close

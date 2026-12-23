@@ -65,14 +65,16 @@ def run_intraday_check(
         return None
 
     snapshot = refresh_market_regime_once()
-    quotes_adapter = YahooGlobalQuotesAdapter()
-    try:
-        quotes = quotes_adapter.fetch_quotes()
-    except Exception as exc:
-        logger.debug("Yahoo quotes failed in intraday check: %s", exc)
-        quotes = ()
-    finally:
-        quotes_adapter.close()
+    quotes = RedisMarketRegimeStore(client).load_global_quotes() if client is not None else ()
+    if not quotes:
+        quotes_adapter = YahooGlobalQuotesAdapter()
+        try:
+            quotes = quotes_adapter.fetch_quotes()
+        except Exception as exc:
+            logger.debug("Yahoo quotes failed in intraday check: %s", exc)
+            quotes = ()
+        finally:
+            quotes_adapter.close()
 
     moex_prices: dict[str, dict[str, float]] = {}
     calendar_events = ()

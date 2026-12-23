@@ -44,8 +44,8 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "cross_metal_lead_lag_short": "Поводырь Золото→Металл: догон вниз (шорт)",
     "us_judas_long": "Ложный вынос на открытии США (лонг)",
     "us_judas_short": "Ложный вынос на открытии США (шорт)",
-    "pdl_sweep_long": "Снятие стопов за минимумом вчерашнего дня (лонг)",
-    "pdh_sweep_short": "Снятие стопов за максимумом вчерашнего дня (шорт)",
+    "pdl_sweep_long": "Снятие стопов за минимумом предыдущего дня (лонг)",
+    "pdh_sweep_short": "Снятие стопов за максимумом предыдущего дня (шорт)",
     "trapped_aggressor_long": "Запертый продавец на низах: поглощение (лонг)",
     "trapped_aggressor_short": "Запертый покупатель на хаях: поглощение (шорт)",
     "fvg_retest_long": "Ретест имбаланса FVG по тренду (лонг)",
@@ -203,10 +203,8 @@ def build_plain_explanation_ru(signal: TriggerSignal) -> str:
             f"Индикатор OBI (дисбаланс верхних уровней) резко изменился за ~{win} с "
             f"(|z|≈{z:.1f}): быстрый сдвиг давления в стакане."
         )
-    if st == "orderbook_spoofing_bid_pull":
-        side = "бида"
-    elif st == "orderbook_spoofing_ask_pull":
-        side = "аска"
+    if st in {"orderbook_spoofing_bid_pull", "orderbook_spoofing_ask_pull"}:
+        side = "бида" if st == "orderbook_spoofing_bid_pull" else "аска"
         return (
             f"Крупная «стена» на стороне {side} заметно истончилась за короткое время "
             "при относительно малом движении mid — типичный признак спуфинга/снятия ликвидности "

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -113,10 +114,12 @@ def aggregate_hist_gap_stats(
         if not root:
             continue
         n = float(rec.get("n") or 0.0)
-        if n <= 0:
+        if not math.isfinite(n) or n <= 0:
             continue
         fill_pct = float(rec.get("fill_rate_pct") or 0.0)
         trend_pct = float(rec.get("trend_rate_pct") or 0.0)
+        if not (math.isfinite(fill_pct) and math.isfinite(trend_pct)):
+            continue
         acc = buckets.get(root)
         if acc is None:
             buckets[root] = [n, fill_pct * n, trend_pct * n]
@@ -164,7 +167,11 @@ def build_preopen_gap_forecasts(
         if q is None or q.change_pct is None:
             continue
         mv = float(q.change_pct)
+        if not math.isfinite(mv):
+            continue
         if abs(mv) < min_move_pct and not always_show_top:
+            continue
+        if mv == 0.0:
             continue
         expected_dir = "UP" if mv > 0 else "DOWN"
         for t in tickers:

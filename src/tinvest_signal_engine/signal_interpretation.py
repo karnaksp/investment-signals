@@ -530,7 +530,7 @@ def _pdh_pdl_sweep(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]:
     stop = _num(p.get("invalidation_price"), sweep_ext)
     target = _num(p.get("target_price"))
 
-    lvl_name = "вчерашнего минимума PDL" if is_long else "вчерашнего максимума PDH"
+    lvl_name = "минимума предыдущего дня PDL" if is_long else "максимума предыдущего дня PDH"
     act_ru = "возврат в лонг" if is_long else "возврат в шорт"
     stop_cmp = "ниже" if is_long else "выше"
     headline = (
@@ -544,7 +544,7 @@ def _pdh_pdl_sweep(signal: TriggerSignal, p: dict[str, Any]) -> dict[str, Any]:
         _fact("Направление", "вверх от PDL (лонг)" if is_long else "вниз от PDH (шорт)", "direction"),
         _fact("Уровень PDL / PDH", _fmt(swept, 4) if swept is not None else None, "swept_level"),
         _fact(
-            "Диапазон вчерашнего дня",
+            "Диапазон предыдущего дня",
             f"{_fmt(pdl, 4)} .. {_fmt(pdh, 4)}" if pdl is not None and pdh is not None else None,
             "prev_day_range",
         ),

@@ -81,7 +81,8 @@ def is_thin_session_blocked_signal(signal_type: str, at_utc: datetime) -> bool:
     """Return True when a general intraday 5m structural signal fires outside 10:00-19:00 MSK."""
     if signal_type not in MAIN_SESSION_ONLY_STRUCTURAL_SIGNALS:
         return False
-    base = at_utc + timedelta(hours=3)
+    ref = at_utc.replace(tzinfo=UTC) if at_utc.tzinfo is None else at_utc.astimezone(UTC)
+    base = ref + timedelta(hours=3)
     if base.weekday() >= 5:
         return True
     return base.hour < 10 or base.hour >= 19

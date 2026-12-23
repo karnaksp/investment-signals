@@ -58,9 +58,15 @@ def _fetch_today_signal_count() -> int:
                 cur.execute(
                     """
                     SELECT count(*)
-                    FROM delivery_outbox
-                    WHERE status = 'delivered'
-                      AND delivered_at >= date_trunc('day', now() AT TIME ZONE 'Europe/Moscow') AT TIME ZONE 'Europe/Moscow'
+                    FROM delivery_outbox d
+                    JOIN market_signals ms ON ms.signal_id = d.signal_id
+                    WHERE d.status = 'delivered'
+                      AND d.delivered_at >= date_trunc('day', now() AT TIME ZONE 'Europe/Moscow') AT TIME ZONE 'Europe/Moscow'
+                      AND ms.signal_type NOT IN ('daily_futures_position_report', 'premarket_briefing', 'morning_plan')
+                      AND ms.signal_type NOT LIKE 'market_session_%'
+                      AND COALESCE(ms.class_code, '') <> 'SPBDMFUT'
+                      AND UPPER(COALESCE(ms.ticker, '')) NOT LIKE '%PERPA'
+                      AND UPPER(COALESCE(ms.ticker, '')) NOT IN ('SP500F', 'QQQF', 'BTCUSDF', 'ETHUSDF', 'SOLUSDF')
                     """
                 )
                 row = cur.fetchone()
@@ -193,12 +199,21 @@ def run_evening_recap(
     news_sources_html: list[str] = []
     if rc is not None:
         from tinvest_signal_engine.domain.news_intelligence import (
+            NewsEventCategory,
             clean_news_headline,
             format_cluster_sources_html,
         )
         from tinvest_signal_engine.domain.telegram_commands import rank_diverse_news
 
-        clusters = RedisNewsHubStore(rc).recent_clusters(limit=30, min_impact=55)
+        clusters = [
+            c
+            for c in RedisNewsHubStore(rc).recent_clusters(
+                limit=30,
+                min_impact=55,
+                max_age_hours=18.0,
+            )
+            if c.category != NewsEventCategory.CRYPTO
+        ]
         diverse_clusters = rank_diverse_news(
             clusters,
             limit=2,
@@ -231,6 +246,7 @@ def run_evening_recap(
 
     client = telegram_http_client()
     try:
+        sent_ok = True
         if png is not None:
             send_photo_bytes(
                 client,
@@ -249,16 +265,18 @@ def run_evening_recap(
             }
             if thread_id is not None:
                 payload["message_thread_id"] = thread_id
-            client.post(f"https://api.telegram.org/bot{token}/sendMessage", json=payload)
-        from tinvest_signal_engine.adapters.redis_audience_analytics import (
-            track_published_topic_post,
-        )
+            resp = client.post(f"https://api.telegram.org/bot{token}/sendMessage", json=payload)
+            sent_ok = resp.status_code == 200
+        if sent_ok:
+            from tinvest_signal_engine.adapters.redis_audience_analytics import (
+                track_published_topic_post,
+            )
 
-        track_published_topic_post(
-            thread_id=thread_id,
-            category="briefing",
-            label="Итоги сессии MOEX",
-        )
+            track_published_topic_post(
+                thread_id=thread_id,
+                category="briefing",
+                label="Итоги сессии MOEX",
+            )
     finally:
         client.close()
     return caption

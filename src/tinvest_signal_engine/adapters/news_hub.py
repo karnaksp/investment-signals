@@ -200,33 +200,42 @@ class RedisNewsHubStore(NewsProviderPort):
         min_impact: int = 0,
         max_age_hours: float | None = DEFAULT_NEWS_MAX_AGE_HOURS,
     ) -> tuple[NewsCluster, ...]:
-        ids = self._client.zrevrange(KEY_CLUSTERS_ZSET, 0, max(limit * 2, 40) - 1) or []
-        if not ids:
-            return ()
-        raw_values = self._client.hmget(KEY_CLUSTER_HASH, ids) or []
         now_utc = datetime.now(tz=UTC)
         out: list[NewsCluster] = []
-        for raw in raw_values:
-            if not raw:
-                continue
-            try:
-                text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
-                cluster = NewsCluster.from_dict(json.loads(text))
-                if max_age_hours is not None:
-                    pub_utc = (
-                        cluster.published_at.replace(tzinfo=UTC)
-                        if cluster.published_at.tzinfo is None
-                        else cluster.published_at.astimezone(UTC)
-                    )
-                    if (now_utc - pub_utc).total_seconds() > max_age_hours * 3600.0:
-                        continue
-                if cluster.impact_score >= min_impact:
-                    out.append(cluster)
-                    if len(out) >= limit:
-                        break
-            except Exception as exc:
-                logger.debug("Skipping malformed stored news cluster: %s", exc)
-                continue
+        batch_size = max(limit * 2, 60)
+        offset = 0
+        max_scan = max(batch_size, 400)
+        while offset < max_scan and len(out) < limit:
+            ids = self._client.zrevrange(KEY_CLUSTERS_ZSET, offset, offset + batch_size - 1) or []
+            if not ids:
+                break
+            raw_values = self._client.hmget(KEY_CLUSTER_HASH, ids) or []
+            too_old = False
+            for raw in raw_values:
+                if not raw:
+                    continue
+                try:
+                    text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+                    cluster = NewsCluster.from_dict(json.loads(text))
+                    if max_age_hours is not None:
+                        pub_utc = (
+                            cluster.published_at.replace(tzinfo=UTC)
+                            if cluster.published_at.tzinfo is None
+                            else cluster.published_at.astimezone(UTC)
+                        )
+                        if (now_utc - pub_utc).total_seconds() > max_age_hours * 3600.0:
+                            too_old = True
+                            continue
+                    if cluster.impact_score >= min_impact:
+                        out.append(cluster)
+                        if len(out) >= limit:
+                            break
+                except Exception as exc:
+                    logger.debug("Skipping malformed stored news cluster: %s", exc)
+                    continue
+            if len(ids) < batch_size or too_old:
+                break
+            offset += batch_size
         return tuple(out)
 
     def get_recent_news(
@@ -460,6 +469,26 @@ class RedisNewsHubStore(NewsProviderPort):
             return {}
 
 
+_TG_DIV_TOKEN_RE = re.compile(r"<(/?)div\b[^>]*>", re.IGNORECASE)
+
+
+def _extract_tg_message_inner_html(block: str) -> str:
+    """Extract inner HTML of ``tgme_widget_message_text`` tracking nested ``<div>`` tags."""
+    open_m = re.search(r'<div class="tgme_widget_message_text[^"]*"[^>]*>', block)
+    if not open_m:
+        return ""
+    start = open_m.end()
+    depth = 1
+    for tok in _TG_DIV_TOKEN_RE.finditer(block, start):
+        if tok.group(1):
+            depth -= 1
+            if depth == 0:
+                return block[start : tok.start()]
+        else:
+            depth += 1
+    return block[start:]
+
+
 class MultiSourceNewsPoller:
     """Polls verified RU & global RSS/Atom/JSON feeds with dual routing and circuit breakers."""
 
@@ -579,10 +608,6 @@ class MultiSourceNewsPoller:
                 health[name] = f"err:HTTP{resp.status_code}"
                 continue
             try:
-                if resp.headers.get("ETag"):
-                    self._etags[name] = resp.headers["ETag"]
-                if resp.headers.get("Last-Modified"):
-                    self._last_modified[name] = resp.headers["Last-Modified"]
                 if spec.kind == "moex_json":
                     clusters = self._parse_moex_json(name, resp.content)
                 elif spec.kind == "tbank_pulse_json":
@@ -591,10 +616,11 @@ class MultiSourceNewsPoller:
                     clusters = self._parse_telegram_public(name, resp.content)
                 else:
                     clusters = self._parse_feed(name, resp.content)
-                for cluster in clusters:
-                    merged = self._store.upsert_cluster(cluster)
-                    if merged.impact_score >= 80:
-                        high_impact.append(merged)
+                # Update HTTP cache validators ONLY after parsing succeeds.
+                if resp.headers.get("ETag"):
+                    self._etags[name] = resp.headers["ETag"]
+                if resp.headers.get("Last-Modified"):
+                    self._last_modified[name] = resp.headers["Last-Modified"]
                 self._failures.pop(name, None)
                 self._skip_until.pop(name, None)
                 health[name] = f"ok:{len(clusters)}"
@@ -605,6 +631,15 @@ class MultiSourceNewsPoller:
                 self._skip_until[name] = now_mono + delay
                 health[name] = f"err:{type(exc).__name__}"
                 logger.debug("News feed %s error: %s", name, exc)
+                continue
+            for cluster in clusters:
+                try:
+                    merged = self._store.upsert_cluster(cluster)
+                    if merged.impact_score >= 80:
+                        high_impact.append(merged)
+                except Exception as exc:
+                    logger.warning("NewsHub store upsert failed for %s: %s", name, type(exc).__name__)
+                    break
 
         self._store.save_feed_health(health)
         return tuple(high_impact)
@@ -619,6 +654,8 @@ class MultiSourceNewsPoller:
         try:
             payload = json.loads(content.decode("utf-8"))
         except Exception:
+            return []
+        if not isinstance(payload, dict):
             return []
         rows = (payload.get("sitenews") or {}).get("data") or []
         ref_now = now or datetime.now(tz=UTC)
@@ -661,6 +698,8 @@ class MultiSourceNewsPoller:
         try:
             payload = json.loads(content.decode("utf-8"))
         except Exception:
+            return []
+        if not isinstance(payload, dict):
             return []
         items = (payload.get("payload") or {}).get("items") or []
         ref_now = now or datetime.now(tz=UTC)
@@ -750,14 +789,10 @@ class MultiSourceNewsPoller:
                 continue
             if (ref_now - pub_dt).total_seconds() > self._max_age_hours * 3600.0:
                 continue
-            text_m = re.search(
-                r'<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>',
-                block,
-                flags=re.DOTALL,
-            )
-            if not text_m:
+            msg_html = _extract_tg_message_inner_html(block)
+            if not msg_html:
                 continue
-            msg_html = re.sub(r"<br\s*/?>", "\n", text_m.group(1), flags=re.IGNORECASE)
+            msg_html = re.sub(r"<br\s*/?>", "\n", msg_html, flags=re.IGNORECASE)
             msg_text = html.unescape(re.sub(r"<[^>]+>", " ", msg_html))
             cleaned_lines: list[str] = []
             for raw_line in msg_text.splitlines():
