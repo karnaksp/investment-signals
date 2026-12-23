@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import io
 import json
@@ -2492,10 +2493,18 @@ def create_app() -> FastAPI:
         """Latest Shadow Lab evaluation summary, effective modes, overrides, and audit log."""
         import json as _json
 
+        from tinvest_signal_engine.config import load_detector_rotation_config
+        from tinvest_signal_engine.domain.detector_overrides_control import (
+            build_override_summary,
+            resolve_detector_effective_state,
+        )
         from tinvest_signal_engine.domain.shadow_evaluation import (
-            resolve_effective_shadow_mode,
+            shadow_promotion_criteria_dict,
         )
         from tinvest_signal_engine.services.market_pulse import build_redis_client
+        from tinvest_signal_engine.services.shadow_evaluator import (
+            _load_manual_overrides,
+        )
 
         rc = build_redis_client()
         if rc is None:
@@ -2514,8 +2523,9 @@ def create_app() -> FastAPI:
 
         data = _load_obj("shadow:audit:latest")
         policy = _load_obj("shadow:policy:state")
-        shadow_ov = _load_obj("shadow:manual:overrides")
-        live_ov = _load_obj("detector:manual:overrides")
+        shadow_ov = _load_manual_overrides(rc, "shadow:manual:overrides")
+        live_ov = _load_manual_overrides(rc, "detector:manual:overrides")
+        rotation = load_detector_rotation_config()
         audit_raw = rc.lrange("cockpit:detector:audit", 0, 29) or []
         audit_log = []
         for entry in audit_raw:
@@ -2525,26 +2535,70 @@ def create_app() -> FastAPI:
             except Exception as exc:
                 logger.debug("Ignored recoverable error: %s", type(exc).__name__)
                 continue
-        detectors = []
-        for d in data.get("detectors") or []:
-            st = str(d.get("signal_type") or "")
-            detectors.append(
-                {
-                    **d,
-                    "scope": "shadow",
-                    "effective_mode": resolve_effective_shadow_mode(
-                        st,
-                        policy_state=policy,
-                        manual_overrides={str(k): str(v).upper() for k, v in shadow_ov.items()},
-                    ),
-                }
+
+        def _enrich_row(row: dict[str, Any], *, scope: str, default_mode: str) -> dict[str, Any]:
+            st = str(row.get("signal_type") or "")
+            resolved = resolve_detector_effective_state(
+                st,
+                policy_state=policy,
+                shadow_overrides=shadow_ov,
+                live_overrides=live_ov,
+                default_mode=default_mode,
+                config_shadow_types=rotation.force_shadow_types,
+                config_promote_shadow_types=rotation.promote_shadow_types,
             )
+            return {
+                **row,
+                "scope": scope,
+                "effective_mode": resolved.effective_mode,
+                "manual_override": resolved.manual_override,
+                "override_source": resolved.override_source,
+                "is_manual": resolved.is_manual,
+                "mode_reason_code": resolved.reason_code,
+                "quiet_hours_guarded": st in rotation.quiet_hours_blocked_types,
+            }
+
+        detectors = [
+            _enrich_row(d, scope="shadow", default_mode="SHADOW")
+            for d in (data.get("detectors") or [])
+            if isinstance(d, dict)
+        ]
+        extra_live_fields: dict[str, Any] = {}
+        visible_ids = {str(d.get("signal_type") or "") for d in detectors if d.get("signal_type")}
+        for live_key in ("live_detectors", "live_detectors_14d"):
+            raw_live = data.get(live_key)
+            if isinstance(raw_live, list):
+                enriched_live = [
+                    _enrich_row(d, scope="live", default_mode="LIVE")
+                    for d in raw_live
+                    if isinstance(d, dict)
+                ]
+                extra_live_fields[live_key] = enriched_live
+                visible_ids.update(
+                    str(d.get("signal_type") or "") for d in enriched_live if d.get("signal_type")
+                )
+
+        ov_summary = build_override_summary(
+            shadow_ov,
+            live_ov,
+            visible_detector_ids=visible_ids,
+        )
+        ov_summary["audit_log_count"] = len(audit_log)
         return {
             "status": "ok" if data else "empty",
             **data,
+            **extra_live_fields,
             "detectors": detectors,
             "policy_state": policy,
-            "manual_overrides": {"shadow": shadow_ov, "live": live_ov},
+            "promotion_criteria": shadow_promotion_criteria_dict(),
+            "rotation_config": rotation.to_dict(),
+            "manual_overrides": {
+                "shadow": shadow_ov,
+                "live": live_ov,
+                "merged": ov_summary["merged"],
+                "sources": ov_summary["sources"],
+            },
+            "override_summary": ov_summary,
             "audit": audit_log,
         }
 
@@ -2557,9 +2611,13 @@ def create_app() -> FastAPI:
 
         from tinvest_signal_engine.domain.detector_overrides_control import (
             DetectorToggleAuditEntry,
+            merge_manual_overrides,
             validate_detector_toggle,
         )
         from tinvest_signal_engine.services.market_pulse import build_redis_client
+        from tinvest_signal_engine.services.shadow_evaluator import (
+            _load_manual_overrides,
+        )
 
         try:
             cmd = validate_detector_toggle(
@@ -2576,28 +2634,54 @@ def create_app() -> FastAPI:
         if rc is None:
             raise HTTPException(status_code=503, detail="Redis unavailable")
         redis_key = "shadow:manual:overrides" if cmd.scope == "shadow" else "detector:manual:overrides"
-        raw = rc.get(redis_key)
-        cur_map: dict[str, str] = {}
-        if raw:
-            try:
-                cur_map = _json.loads(raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw))
-            except Exception:
-                cur_map = {}
-        old_mode = str(cur_map.get(cmd.detector_id) or "AUTO")
+        other_key = "detector:manual:overrides" if cmd.scope == "shadow" else "shadow:manual:overrides"
+        cur_map = _load_manual_overrides(rc, redis_key)
+        other_map = _load_manual_overrides(rc, other_key)
+        old_mode = merge_manual_overrides(cur_map, other_map).get(cmd.detector_id) or "AUTO"
         cur_map[cmd.detector_id] = cmd.new_mode
         rc.set(redis_key, _json.dumps(cur_map, ensure_ascii=False))
 
-        ov_file = _Path(
-            "/var/lib/investment-signals-pro/runtime-health/"
-            + ("shadow-manual-overrides.json" if cmd.scope == "shadow" else "detector-manual-overrides.json")
-        )
-        try:
-            ov_file.parent.mkdir(parents=True, exist_ok=True)
-            tmp = ov_file.with_suffix(".tmp")
-            tmp.write_text(_json.dumps(cur_map, ensure_ascii=False, indent=2), encoding="utf-8")
-            tmp.replace(ov_file)
-        except OSError:
-            pass
+        # Remove duplicate/conflicting entry from the opposite scope to prevent split-brain.
+        other_changed = False
+        if cmd.detector_id in other_map:
+            other_map.pop(cmd.detector_id, None)
+            other_changed = True
+            try:
+                key_type = rc.type(other_key)
+                key_type_s = (
+                    key_type.decode("utf-8") if isinstance(key_type, (bytes, bytearray)) else str(key_type)
+                )
+            except Exception:
+                key_type_s = ""
+            if key_type_s == "hash":
+                with contextlib.suppress(Exception):
+                    rc.hdel(other_key, cmd.detector_id)
+            else:
+                with contextlib.suppress(Exception):
+                    rc.set(other_key, _json.dumps(other_map, ensure_ascii=False))
+
+        ov_dir = _Path("/var/lib/investment-signals-pro/runtime-health")
+        ov_files = [
+            (
+                ov_dir / ("shadow-manual-overrides.json" if cmd.scope == "shadow" else "detector-manual-overrides.json"),
+                cur_map,
+            )
+        ]
+        if other_changed:
+            ov_files.append(
+                (
+                    ov_dir / ("detector-manual-overrides.json" if cmd.scope == "shadow" else "shadow-manual-overrides.json"),
+                    other_map,
+                )
+            )
+        for ov_file, payload_map in ov_files:
+            try:
+                ov_file.parent.mkdir(parents=True, exist_ok=True)
+                tmp = ov_file.with_suffix(".tmp")
+                tmp.write_text(_json.dumps(payload_map, ensure_ascii=False, indent=2), encoding="utf-8")
+                tmp.replace(ov_file)
+            except OSError:
+                pass
 
         entry = DetectorToggleAuditEntry(
             detector_id=cmd.detector_id,

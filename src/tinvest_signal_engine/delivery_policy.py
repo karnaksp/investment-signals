@@ -13,6 +13,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .domain.daily_positions import REPORT_SIGNAL_TYPE
+from .domain.detector_overrides_control import (
+    merge_manual_overrides,
+    normalize_override_map,
+    resolve_detector_effective_state,
+)
 from .domain.indicators import FIVE_MINUTE_PATTERN_SIGNAL_TYPES
 from .domain.indicators.cross_venue_arbitrage import (
     ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES,
@@ -20,6 +25,7 @@ from .domain.indicators.cross_venue_arbitrage import (
 from .domain.indicators.wave2_patterns import is_us_session_linked_ticker
 from .domain.session_open import SESSION_SIGNAL_TYPES
 from .domain.shadow_evaluation import (
+    is_quiet_hours_msk,
     is_thin_session_blocked_signal,
     resolve_effective_shadow_mode,
 )
@@ -307,6 +313,21 @@ class DeliveryPolicy:
         self._delivered_count_since = delivered_count_since
         self._shadow_policy_provider = shadow_policy_provider
         self._redis_url = getattr(settings, "redis_url", "") or ""
+        self._force_shadow_types: frozenset[str] = frozenset(
+            getattr(settings, "signal_delivery_force_shadow_types", ()) or ()
+        )
+        self._promote_shadow_types: frozenset[str] = frozenset(
+            getattr(settings, "signal_delivery_promote_shadow_types", ()) or ()
+        )
+        self._quiet_hours_blocked_types: frozenset[str] = frozenset(
+            getattr(settings, "signal_delivery_quiet_hours_blocked_types", ()) or ()
+        )
+        self._quiet_hours_msk_start: int = int(
+            getattr(settings, "signal_delivery_quiet_hours_msk_start", 0)
+        )
+        self._quiet_hours_msk_end: int = int(
+            getattr(settings, "signal_delivery_quiet_hours_msk_end", 7)
+        )
         self._shadow_policy_cache: tuple[float, dict[str, Any], dict[str, str]] | None = None
         self._shadow_policy_ttl_seconds = 60.0
         self._type_rules = _parse_type_rules(settings.signal_delivery_type_rules_json)
@@ -404,6 +425,18 @@ class DeliveryPolicy:
         if not candidate.should_send:
             return candidate
 
+        if signal.signal_type in self._quiet_hours_blocked_types and is_quiet_hours_msk(
+            ts,
+            start_hour_msk=self._quiet_hours_msk_start,
+            end_hour_msk=self._quiet_hours_msk_end,
+        ):
+            return DeliveryDecision(
+                status=DELIVERY_SUPPRESSED,
+                reason="quiet_hours_msk_blocked",
+                rule="quiet_hours_msk_guard_v1",
+                channel="admin_only",
+            )
+
         cooled = self._instrument_cooldown_decision(signal, ts)
         if cooled is not None:
             return cooled
@@ -466,24 +499,9 @@ class DeliveryPolicy:
                         loaded = json.loads(txt)
                         if isinstance(loaded, dict):
                             policy_state = loaded
-                    raw_h = rc.hgetall("shadow:manual:overrides") or {}
-                    if raw_h:
-                        for k, v in raw_h.items():
-                            ks = k.decode("utf-8") if isinstance(k, (bytes, bytearray)) else str(k)
-                            vs = v.decode("utf-8") if isinstance(v, (bytes, bytearray)) else str(v)
-                            if vs.upper() in {"LIVE", "SHADOW", "OFF"}:
-                                manual_overrides[ks] = vs.upper()
-                    else:
-                        raw_o = rc.get("shadow:manual:overrides")
-                        if raw_o:
-                            txt_o = raw_o.decode("utf-8") if isinstance(raw_o, (bytes, bytearray)) else str(raw_o)
-                            loaded_o = json.loads(txt_o)
-                            if isinstance(loaded_o, dict):
-                                manual_overrides = {
-                                    str(k): str(v).upper()
-                                    for k, v in loaded_o.items()
-                                    if str(v).upper() in {"LIVE", "SHADOW", "OFF"}
-                                }
+                    shadow_ov = _read_redis_override_map(rc, "shadow:manual:overrides")
+                    live_ov = _read_redis_override_map(rc, "detector:manual:overrides")
+                    manual_overrides = merge_manual_overrides(shadow_ov, live_ov)
                 finally:
                     rc.close()
             except Exception as exc:
@@ -506,25 +524,41 @@ class DeliveryPolicy:
             )
         if st in _REALTIME_ROLLOUT_TYPES:
             _, manual_overrides = self._load_shadow_policy_and_overrides()
-            if manual_overrides.get(st) in {"SHADOW", "OFF"}:
+            resolved_live = resolve_detector_effective_state(
+                st,
+                shadow_overrides=manual_overrides,
+                default_mode="LIVE",
+                config_shadow_types=self._force_shadow_types,
+            )
+            if resolved_live.effective_mode in {"SHADOW", "OFF"}:
+                is_manual = resolved_live.is_manual
                 return DeliveryDecision(
                     status=DELIVERY_SUPPRESSED,
-                    reason="shadow_manual_override",
-                    rule="cockpit_shadow_override_v1",
+                    reason="shadow_manual_override" if is_manual else "config_shadow_override",
+                    rule="cockpit_shadow_override_v1" if is_manual else "detector_rotation_shadow_v1",
                     channel="admin_only",
                 )
         if st in PROMOTED_SHADOW_SIGNAL_TYPES:
             policy_state, manual_overrides = self._load_shadow_policy_and_overrides()
-            mode = resolve_effective_shadow_mode(
+            resolved_shadow = resolve_detector_effective_state(
                 st,
                 policy_state=policy_state,
-                manual_overrides=manual_overrides,
+                shadow_overrides=manual_overrides,
+                default_mode="SHADOW",
+                config_shadow_types=self._force_shadow_types,
+                config_promote_shadow_types=self._promote_shadow_types,
             )
-            if mode != "LIVE":
+            if resolved_shadow.effective_mode != "LIVE":
+                if resolved_shadow.reason_code == "config_shadow_override":
+                    reason, rule = "config_shadow_override", "detector_rotation_shadow_v1"
+                elif resolved_shadow.is_manual:
+                    reason, rule = "shadow_manual_override", "cockpit_shadow_override_v1"
+                else:
+                    reason, rule = "shadow_policy_not_promoted", "shadow_promotion_gate_v1"
                 return DeliveryDecision(
                     status=DELIVERY_SUPPRESSED,
-                    reason="shadow_policy_not_promoted",
-                    rule="shadow_promotion_gate_v1",
+                    reason=reason,
+                    rule=rule,
                     channel="admin_only",
                 )
             if not self.notional_thresholds.allows(
@@ -537,11 +571,24 @@ class DeliveryPolicy:
                 )
             return DeliveryDecision(
                 status=DELIVERY_DELIVERED,
-                reason="shadow_auto_promoted_live",
-                rule="shadow_promotion_gate_v1",
+                reason=resolved_shadow.reason_code
+                if resolved_shadow.reason_code in {"shadow_auto_promoted_live", "shadow_config_promoted_live"}
+                else "shadow_auto_promoted_live",
+                rule="detector_rotation_promote_v1"
+                if resolved_shadow.reason_code == "shadow_config_promoted_live"
+                else "shadow_promotion_gate_v1",
                 delivered_at=now,
                 channel="realtime",
             )
+        if st not in _ALWAYS_TYPES and st not in INFORMATIONAL_NOTIFICATION_TYPES and st in self._force_shadow_types:
+            _, manual_overrides = self._load_shadow_policy_and_overrides()
+            if manual_overrides.get(st) != "LIVE":
+                return DeliveryDecision(
+                    status=DELIVERY_SUPPRESSED,
+                    reason="config_shadow_override",
+                    rule="detector_rotation_shadow_v1",
+                    channel="admin_only",
+                )
 
         tqbr_trap_promoted = False
         if signal.class_code == "TQBR" and st in FIVE_MINUTE_PATTERN_SIGNAL_TYPES:
@@ -982,6 +1029,28 @@ class DeliveryPolicy:
         )
 
 
+def _read_redis_override_map(rc: Any, key: str) -> dict[str, str]:
+    """Read manual overrides from Redis supporting both HASH and JSON string formats."""
+    try:
+        raw_hash = rc.hgetall(key)
+        if isinstance(raw_hash, dict) and raw_hash:
+            normalized = normalize_override_map(raw_hash)
+            if normalized:
+                return normalized
+    except Exception as exc:
+        logger.debug("Redis hgetall skipped for %s: %s", key, type(exc).__name__)
+    try:
+        raw_str = rc.get(key)
+        if raw_str:
+            txt = raw_str.decode("utf-8") if isinstance(raw_str, (bytes, bytearray)) else str(raw_str)
+            loaded = json.loads(txt)
+            if isinstance(loaded, dict):
+                return normalize_override_map(loaded)
+    except Exception as exc:
+        logger.debug("Redis get skipped for %s: %s", key, type(exc).__name__)
+    return {}
+
+
 def _parse_type_rules(raw: str) -> dict[str, Any]:
     text = (raw or "").strip()
     if not text:
@@ -1108,4 +1177,10 @@ _REASON_RU: dict[str, str] = {
     "delivery_event_crossed_session": "Событие относится к предыдущей торговой сессии и сохранено только для локальной статистики.",
     "delivery_event_time_unavailable": "Время исходного события неизвестно, поэтому внешнее уведомление безопасно подавлено.",
     "delivery_event_time_in_future": "Время исходного события расходится с часами сервиса; внешнее уведомление безопасно подавлено.",
+    "shadow_manual_override": "Детектор переведён в SHADOW/OFF ручным override в Cockpit; сигнал сохранён без отправки в Telegram.",
+    "config_shadow_override": "Детектор переведён в SHADOW конфигурационным флагом ротации; сигнал сохранён без отправки в Telegram.",
+    "shadow_policy_not_promoted": "Shadow-детектор не прошёл автоматический промоушен в LIVE (ожидает net-критерии или апрув).",
+    "shadow_auto_promoted_live": "Shadow-детектор прошёл net-оценку после издержек и автоматически переведён в LIVE.",
+    "shadow_config_promoted_live": "Shadow-детектор включён в LIVE конфигурационным флагом ротации (не заблокирован auto-disable).",
+    "quiet_hours_msk_blocked": "Сигнал сохранён, но подавлен правилом тихих часов МСК (00–07 МСК по умолчанию).",
 }

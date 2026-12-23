@@ -12,6 +12,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from .domain.detector_overrides_control import (
+    DetectorRotationConfig,
+    parse_quiet_hour,
+    parse_signal_type_csv,
+)
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -150,6 +156,29 @@ def _read_yaml(path: Path) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ValueError(f"Expected mapping in {path}")
     return data
+
+
+def load_detector_rotation_config() -> DetectorRotationConfig:
+    """Read non-secret detector rotation and quiet-hours env flags without loading secrets."""
+    return DetectorRotationConfig(
+        force_shadow_types=parse_signal_type_csv(
+            os.getenv("SIGNAL_DELIVERY_FORCE_SHADOW_TYPES", "")
+        ),
+        promote_shadow_types=parse_signal_type_csv(
+            os.getenv("SIGNAL_DELIVERY_PROMOTE_SHADOW_TYPES", "")
+        ),
+        quiet_hours_blocked_types=parse_signal_type_csv(
+            os.getenv("SIGNAL_DELIVERY_QUIET_HOURS_BLOCKED_TYPES", "")
+        ),
+        quiet_hours_msk_start=parse_quiet_hour(
+            os.getenv("SIGNAL_DELIVERY_QUIET_HOURS_MSK_START"),
+            0,
+        ),
+        quiet_hours_msk_end=parse_quiet_hour(
+            os.getenv("SIGNAL_DELIVERY_QUIET_HOURS_MSK_END"),
+            7,
+        ),
+    )
 
 
 def _env_bool(name: str, *, default: bool = False) -> bool:
@@ -473,6 +502,11 @@ class RuntimeSettings:
     session_alert_telegram_bot_token: str | None = None
     session_alert_telegram_chat_id: str | None = None
     session_alert_telegram_message_thread_id: int | None = None
+    signal_delivery_force_shadow_types: frozenset[str] = frozenset()
+    signal_delivery_promote_shadow_types: frozenset[str] = frozenset()
+    signal_delivery_quiet_hours_blocked_types: frozenset[str] = frozenset()
+    signal_delivery_quiet_hours_msk_start: int = 0
+    signal_delivery_quiet_hours_msk_end: int = 7
 
     @classmethod
     def from_env(cls, *, service_name: str | None = None) -> RuntimeSettings:
@@ -883,6 +917,11 @@ class RuntimeSettings:
             gemini_news_rss_urls=(
                 (os.getenv("GEMINI_NEWS_RSS_URLS") or "").strip() or None
             ),
+            signal_delivery_force_shadow_types=load_detector_rotation_config().force_shadow_types,
+            signal_delivery_promote_shadow_types=load_detector_rotation_config().promote_shadow_types,
+            signal_delivery_quiet_hours_blocked_types=load_detector_rotation_config().quiet_hours_blocked_types,
+            signal_delivery_quiet_hours_msk_start=load_detector_rotation_config().quiet_hours_msk_start,
+            signal_delivery_quiet_hours_msk_end=load_detector_rotation_config().quiet_hours_msk_end,
         )
 
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.number_format import signed_float
@@ -46,6 +46,35 @@ MAIN_SESSION_ONLY_STRUCTURAL_SIGNALS: frozenset[str] = frozenset(
         "cross_metal_lead_lag_short",
     }
 )
+
+
+def shadow_promotion_criteria_dict() -> dict[str, float | int]:
+    """Single source of truth for Shadow Lab auto-promotion and auto-disable gates."""
+    return {
+        "auto_promote_min_samples": AUTO_PROMOTE_MIN_SAMPLES,
+        "auto_promote_min_net_avg_bps": AUTO_PROMOTE_MIN_NET_AVG_BPS,
+        "auto_promote_min_win_rate_pct": AUTO_PROMOTE_MIN_WIN_RATE_PCT,
+        "auto_promote_min_active_days": AUTO_PROMOTE_MIN_ACTIVE_DAYS,
+        "max_single_day_pnl_share": MAX_SINGLE_DAY_PNL_SHARE,
+        "auto_disable_min_samples": AUTO_DISABLE_MIN_SAMPLES,
+        "auto_disable_max_net_avg_bps": AUTO_DISABLE_MAX_NET_AVG_BPS,
+    }
+
+
+def is_quiet_hours_msk(
+    at_utc: datetime,
+    *,
+    start_hour_msk: int = 0,
+    end_hour_msk: int = 7,
+) -> bool:
+    """Return True when ``at_utc`` falls inside the configured MSK quiet-hours window."""
+    if start_hour_msk == end_hour_msk:
+        return False
+    ref = at_utc.replace(tzinfo=UTC) if at_utc.tzinfo is None else at_utc.astimezone(UTC)
+    hour_msk = (ref + timedelta(hours=3)).hour
+    if start_hour_msk < end_hour_msk:
+        return start_hour_msk <= hour_msk < end_hour_msk
+    return hour_msk >= start_hour_msk or hour_msk < end_hour_msk
 
 
 def is_thin_session_blocked_signal(signal_type: str, at_utc: datetime) -> bool:
