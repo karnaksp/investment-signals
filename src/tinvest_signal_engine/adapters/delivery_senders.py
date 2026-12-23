@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+from dataclasses import replace
 from datetime import UTC
 from typing import TYPE_CHECKING
 
@@ -29,7 +30,10 @@ from tinvest_signal_engine.domain.indicators.microstructure import (
 from tinvest_signal_engine.domain.indicators.wave2_patterns import (
     is_us_session_linked_ticker,
 )
-from tinvest_signal_engine.domain.session_open import SESSION_SIGNAL_TYPES
+from tinvest_signal_engine.domain.session_open import (
+    SESSION_SIGNAL_TYPES,
+    should_silence_session_payload,
+)
 from tinvest_signal_engine.domain.shadow_evaluation import (
     is_thin_session_blocked_signal,
 )
@@ -63,6 +67,8 @@ class ConfiguredDeliverySender:
             attach_feedback_buttons=self._signal_feedback_buttons_enabled,
         )
         self._session_alert_telegram_enabled = settings.session_alert_telegram_enabled
+        self._session_alert_mode = settings.session_alert_mode
+        self._session_alert_key_sessions = settings.session_alert_key_sessions
         self._session_telegram = TelegramAlertSink(
             bot_token=settings.session_alert_telegram_bot_token,
             chat_id=settings.session_alert_telegram_chat_id,
@@ -135,6 +141,16 @@ class ConfiguredDeliverySender:
                                     raise DeliveryFailure("pattern_dampened_below_threshold")
                             if self._try_consolidate_into_active_cluster(signal, telegram):
                                 return
+                        elif should_silence_session_payload(
+                            signal.signal_type,
+                            signal.payload,
+                            mode=self._session_alert_mode,
+                            key_session_ids=self._session_alert_key_sessions,
+                        ):
+                            signal = replace(
+                                signal,
+                                payload={**signal.payload, "disable_notification": True},
+                            )
                         telegram.send(signal)
                         if not is_session_signal:
                             self._register_cluster_leader(signal, telegram)

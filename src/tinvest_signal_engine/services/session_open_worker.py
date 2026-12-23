@@ -24,6 +24,11 @@ from tinvest_signal_engine.application.session_open import AnnounceSessionBounda
 from tinvest_signal_engine.application.worker_health import WorkerHealthTracker
 from tinvest_signal_engine.config import RuntimeSettings
 from tinvest_signal_engine.domain.reliable_processing import DeliveryTarget
+from tinvest_signal_engine.domain.session_open import (
+    filter_session_boundaries_for_mode,
+    normalize_session_alert_mode,
+    parse_key_session_ids,
+)
 from tinvest_signal_engine.logging_utils import configure_logging
 from tinvest_signal_engine.services.graceful_shutdown import graceful_shutdown_event
 
@@ -70,10 +75,30 @@ def main() -> None:
         groups = defaultdict(list)
         for item in upcoming.values():
             groups[(item.event_at, item.event_kind)].append(item)
+        alert_mode = normalize_session_alert_mode(os.getenv("SESSION_ALERT_MODE"))
+        key_session_ids = parse_key_session_ids(os.getenv("SESSION_ALERT_KEY_SESSIONS"))
+        loud_count = silent_count = suppressed_count = 0
         for (at, _), events in sorted(groups.items()):
-            print(at.isoformat(), render_session_boundary_html(
-                boundary_payload(tuple(sorted(events, key=lambda e: e.session_id)),
-                                 display_timezone=calendar.display_timezone)), "\n")
+            selected, disable_notification = filter_session_boundaries_for_mode(
+                tuple(sorted(events, key=lambda e: e.session_id)),
+                mode=alert_mode,
+                key_session_ids=key_session_ids,
+            )
+            if not selected:
+                suppressed_count += 1
+                continue
+            if disable_notification:
+                silent_count += 1
+                tag = "[SILENT]"
+            else:
+                loud_count += 1
+                tag = "[LOUD]"
+            print(tag, at.isoformat(), render_session_boundary_html(
+                boundary_payload(selected, display_timezone=calendar.display_timezone)), "\n")
+        print(
+            f"Summary (mode={alert_mode}): total={len(groups)} "
+            f"loud={loud_count} silent={silent_count} suppressed={suppressed_count}"
+        )
         if calendar.unavailable:
             raise RuntimeError("Some session calendars are unavailable")
         return
@@ -82,7 +107,12 @@ def main() -> None:
     store = connect_reliable_processing_store(settings)
     publisher = PostgresSessionBoundaryPublisher(store=store, target=target,
         display_timezone=calendar.display_timezone)
-    use_case = AnnounceSessionBoundaries(calendar=calendar, publisher=publisher)
+    use_case = AnnounceSessionBoundaries(
+        calendar=calendar,
+        publisher=publisher,
+        alert_mode=settings.session_alert_mode,
+        key_session_ids=settings.session_alert_key_sessions,
+    )
     health = WorkerHealthTracker(worker_id="session_open_worker", sink=WorkerHealthFileSink(
         Path(
             os.getenv("SESSION_OPEN_HEALTH_PATH")

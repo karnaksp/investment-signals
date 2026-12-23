@@ -6,14 +6,24 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from tinvest_signal_engine.domain.session_open import (
+    DEFAULT_KEY_SESSION_IDS,
+    SESSION_ALERT_MODES,
+    normalize_session_alert_mode,
+    parse_key_session_ids,
+)
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+logger = logging.getLogger(__name__)
 
 
 _SERVICE_SECRET_NAMES: dict[str, frozenset[str]] = {
@@ -479,6 +489,8 @@ class RuntimeSettings:
     session_alert_telegram_bot_token: str | None = None
     session_alert_telegram_chat_id: str | None = None
     session_alert_telegram_message_thread_id: int | None = None
+    session_alert_mode: str = "all"
+    session_alert_key_sessions: frozenset[str] = DEFAULT_KEY_SESSION_IDS
 
     @classmethod
     def from_env(cls, *, service_name: str | None = None) -> RuntimeSettings:
@@ -872,6 +884,12 @@ class RuntimeSettings:
             session_alert_telegram_message_thread_id=_secret_optional_int(
                 "SESSION_ALERT_TELEGRAM_MESSAGE_THREAD_ID", service_name=service_name
             ),
+            session_alert_mode=_parse_session_alert_mode(
+                os.getenv("SESSION_ALERT_MODE")
+            ),
+            session_alert_key_sessions=parse_key_session_ids(
+                os.getenv("SESSION_ALERT_KEY_SESSIONS")
+            ),
             gemini_analyzer_model=(
                 os.getenv("GEMINI_ANALYZER_MODEL", "gemini-flash-lite-latest").strip()
                 or "gemini-flash-lite-latest"
@@ -893,6 +911,17 @@ class RuntimeSettings:
                 (os.getenv("GEMINI_NEWS_RSS_URLS") or "").strip() or None
             ),
         )
+
+
+def _parse_session_alert_mode(raw: str | None) -> str:
+    stripped = (raw or "").strip()
+    mode = normalize_session_alert_mode(stripped)
+    if stripped and stripped.lower() not in SESSION_ALERT_MODES:
+        logger.warning(
+            "Unknown SESSION_ALERT_MODE=%r; falling back to 'all'",
+            stripped,
+        )
+    return mode
 
 
 def _parse_class_tuple(raw: Any, default: tuple[str, ...] = ("SPBFUT",)) -> tuple[str, ...]:
