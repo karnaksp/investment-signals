@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import html
+import math
 import re
 import statistics
 from collections import Counter
@@ -103,8 +104,11 @@ def parse_compact_count(raw: str | None) -> int | None:
 
     normalized = cleaned.replace(",", ".")
     try:
-        return round(float(normalized) * multiplier)
-    except ValueError:
+        val = float(normalized) * multiplier
+        if not math.isfinite(val):
+            return None
+        return round(val)
+    except (ValueError, OverflowError):
         return None
 
 

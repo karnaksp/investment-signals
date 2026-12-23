@@ -7,6 +7,7 @@ import csv
 import io
 import json
 import logging
+import os
 import uuid
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -1264,8 +1265,10 @@ def require_admin(
             status_code=503,
             detail="Админ API отключён: задайте переменную окружения ADMIN_API_TOKEN.",
         )
+    import hmac as _hmac
+
     provided = (token or x_admin_token or "").strip()
-    if provided != expected:
+    if not _hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8")):
         raise HTTPException(
             status_code=401,
             detail=(
@@ -2304,11 +2307,16 @@ def create_app() -> FastAPI:
             raise HTTPException(
                 status_code=400, detail="signal_id должен быть UUID"
             ) from exc
-        fastapi_app.state.signal_store.upsert_admin_feedback(
-            signal_id=body.signal_id.strip(),
-            label=body.label,
-            note=body.note,
-        )
+        try:
+            fastapi_app.state.signal_store.upsert_admin_feedback(
+                signal_id=body.signal_id.strip(),
+                label=body.label,
+                note=body.note,
+            )
+        except Exception as exc:
+            if "ForeignKeyViolation" in type(exc).__name__ or "foreign key" in str(exc).lower():
+                raise HTTPException(status_code=404, detail="Сигнал не найден") from exc
+            raise
         return {"status": "ok"}
 
     @fastapi_app.get(
@@ -2354,19 +2362,23 @@ def create_app() -> FastAPI:
                     p = r.get("payload")
                     if not isinstance(p, dict):
                         p = {}
+                    def _csv_safe(val: object) -> str:
+                        s = str(val if val is not None else "")
+                        return f"'{s}" if s.startswith(("=", "+", "-", "@", "\t", "\r")) else s
+
                     yield [
-                        r.get("signal_id", ""),
-                        r.get("detected_at", ""),
-                        r.get("instrument_id", ""),
-                        r.get("ticker", ""),
-                        r.get("signal_type", ""),
-                        str(r.get("severity", "")),
-                        str(r.get("z_score", "")),
-                        str(r.get("quality_score") or p.get("quality_score") or ""),
-                        r.get("delivery_status") or "",
-                        r.get("delivery_reason") or "",
-                        (r.get("summary") or "").replace("\r", " ").replace("\n", " "),
-                        r.get("admin_feedback_label") or "",
+                        _csv_safe(r.get("signal_id", "")),
+                        _csv_safe(r.get("detected_at", "")),
+                        _csv_safe(r.get("instrument_id", "")),
+                        _csv_safe(r.get("ticker", "")),
+                        _csv_safe(r.get("signal_type", "")),
+                        _csv_safe(r.get("severity", "")),
+                        _csv_safe(r.get("z_score", "")),
+                        _csv_safe(r.get("quality_score") or p.get("quality_score") or ""),
+                        _csv_safe(r.get("delivery_status") or ""),
+                        _csv_safe(r.get("delivery_reason") or ""),
+                        _csv_safe((r.get("summary") or "").replace("\r", " ").replace("\n", " ")),
+                        _csv_safe(r.get("admin_feedback_label") or ""),
                     ]
                 offset += len(items)
                 if offset >= total:
@@ -2663,24 +2675,33 @@ def create_app() -> FastAPI:
         old_mode = merge_manual_overrides(cur_map, other_map).get(cmd.detector_id) or "AUTO"
         cur_map[cmd.detector_id] = cmd.new_mode
         def _redis_key_type(key: str) -> str:
-            try:
-                key_type = rc.type(key)
-                return (
-                    key_type.decode("utf-8")
-                    if isinstance(key_type, (bytes, bytearray))
-                    else str(key_type)
-                )
-            except Exception:
-                return ""
+            key_type = rc.type(key)
+            return (
+                key_type.decode("utf-8")
+                if isinstance(key_type, (bytes, bytearray))
+                else str(key_type)
+            )
 
         def _write_override(key: str, payload: dict[str, str], field: str, value: str | None) -> None:
-            if _redis_key_type(key) == "hash":
+            try:
+                ktype = _redis_key_type(key)
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Не удалось проверить тип ключа overrides в Redis",
+                ) from exc
+            if ktype == "hash":
                 if value is None:
                     rc.hdel(key, field)
                 else:
                     rc.hset(key, field, value)
-            else:
+            elif ktype in {"none", "string"}:
                 rc.set(key, _json.dumps(payload, ensure_ascii=False))
+            else:
+                raise HTTPException(
+                    status_code=503,
+                    detail=f"Неожиданный тип ключа overrides в Redis: {ktype}",
+                )
 
         _write_override(redis_key, cur_map, cmd.detector_id, cmd.new_mode)
 
@@ -2708,10 +2729,23 @@ def create_app() -> FastAPI:
             )
         for ov_file, payload_map in ov_files:
             try:
+                import tempfile as _tmpfile
+
                 ov_file.parent.mkdir(parents=True, exist_ok=True)
-                tmp = ov_file.with_suffix(".tmp")
-                tmp.write_text(_json.dumps(payload_map, ensure_ascii=False, indent=2), encoding="utf-8")
-                tmp.replace(ov_file)
+                fd, tmp_name = _tmpfile.mkstemp(
+                    prefix=f".{ov_file.name}.",
+                    suffix=".tmp",
+                    dir=str(ov_file.parent),
+                )
+                tmp_path = _Path(tmp_name)
+                try:
+                    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                        fh.write(_json.dumps(payload_map, ensure_ascii=False, indent=2))
+                    tmp_path.replace(ov_file)
+                except Exception:
+                    with contextlib.suppress(OSError):
+                        tmp_path.unlink()
+                    raise
             except OSError:
                 pass
 

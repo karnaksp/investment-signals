@@ -148,9 +148,19 @@
     return badge(value, cls);
   }
 
+  function safeHttpUrl(raw) {
+    if (!raw || typeof raw !== "string") return "";
+    try {
+      const u = new URL(raw, window.location.origin);
+      return u.protocol === "https:" || u.protocol === "http:" ? u.href : "";
+    } catch (_e) {
+      return "";
+    }
+  }
+
   function qualityBadge(score) {
-    if (score == null || score === "") return badge("q -", "b-unknown");
-    const q = Number(score);
+    const q = finiteNumberOrNull(score);
+    if (q == null) return badge("q -", "b-unknown");
     const cls = q >= 72 ? "b-high" : q >= 48 ? "b-medium" : "b-low";
     return badge("q " + Math.round(q), cls);
   }
@@ -179,9 +189,9 @@
 
   function signalScore(row) {
     const p = row.payload || {};
-    const q = Number(p.quality_score || 0);
+    const q = finiteNumber(p.quality_score, 0);
     const delivered = (row.delivery_status || p.delivery_status) === "delivered" ? 100 : 0;
-    return delivered + q + Number(row.severity || 0) * 8 + Math.abs(Number(row.z_score || 0));
+    return delivered + q + finiteNumber(row.severity, 0) * 8 + Math.abs(finiteNumber(row.z_score, 0));
   }
 
   function humanLine(row) {
@@ -619,13 +629,20 @@
 
   function barList(rows) {
     if (!rows.length) return `<div class="empty">Нет данных</div>`;
-    return `<div class="bar">${rows.map(([label, value, max]) => `
+    return `<div class="bar">${rows.map(([label, value, max]) => {
+      const val = Number(value);
+      const den = Number(max);
+      const pctWidth = Number.isFinite(val) && Number.isFinite(den) && den > 0
+        ? Math.max(2, Math.min(100, (val / den) * 100))
+        : 0;
+      return `
       <div class="bar-row">
         <div class="clip">${esc(label)}</div>
-        <div class="bar-track"><div class="bar-fill" style="width:${Math.max(2, Math.min(100, (Number(value) / Number(max || 1)) * 100))}%"></div></div>
-        <div class="num">${n(value, 0)}</div>
+        <div class="bar-track"><div class="bar-fill" style="width:${pctWidth}%"></div></div>
+        <div class="num">${Number.isFinite(val) ? n(val, 0) : "-"}</div>
       </div>
-    `).join("")}</div>`;
+    `;
+    }).join("")}</div>`;
   }
 
   function tickerTable(rows, limit) {
@@ -727,19 +744,46 @@
       limit: "",
     });
     view().innerHTML = `
-      ${pageHead("Signals", "Плотная таблица всех сохранённых сигналов.", `<a href="${exportUrl}" target="_blank">Export CSV</a>`)}
+      ${pageHead("Signals", "Плотная таблица всех сохранённых сигналов.", `<button id="exportCsvBtn" type="button" data-url="${esc(exportUrl)}">Export CSV</button>`)}
       <section class="panel">
         ${filtersHtml()}
         ${table(signalHeaders(), (data.items || []).map(signalRow), "Нет сигналов под фильтрами")}
         <div class="pager">
           <button id="prevPage">Prev</button>
-          <span class="mono">${n(state.offset + 1, 0)}-${n(Math.min(state.offset + 50, data.total || 0), 0)} / ${n(data.total, 0)}</span>
+          <span class="mono">${Number(data.total || 0) === 0 ? "0-0 / 0" : `${n(state.offset + 1, 0)}-${n(Math.min(state.offset + 50, data.total || 0), 0)} / ${n(data.total, 0)}`}</span>
           <button id="nextPage">Next</button>
         </div>
       </section>
     `;
     bindFilters();
     bindQuickFeedback(() => pageSignals());
+    const exportBtn = document.getElementById("exportCsvBtn");
+    if (exportBtn) {
+      exportBtn.onclick = async () => {
+        exportBtn.disabled = true;
+        try {
+          const res = await fetch(exportBtn.dataset.url, {
+            headers: { "X-Admin-Token": state.token },
+          });
+          if (!res.ok) {
+            throw new Error(`Export failed: HTTP ${res.status}`);
+          }
+          const blob = await res.blob();
+          const objUrl = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = objUrl;
+          a.download = "signals_export.csv";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(objUrl);
+        } catch (err) {
+          showError(err);
+        } finally {
+          exportBtn.disabled = false;
+        }
+      };
+    }
     document.getElementById("prevPage").onclick = () => {
       state.offset = Math.max(0, state.offset - 50);
       pageSignals().catch(showError);
@@ -1472,8 +1516,8 @@
               ${miniMetric("Metric", n(row.metric_value, 4))}
             </div>
             <div class="row">
-              ${p.terminal_url ? `<a class="badge" href="${esc(p.terminal_url)}" target="_blank">Terminal</a>` : ""}
-              ${p.instrument_page_url ? `<a class="badge" href="${esc(p.instrument_page_url)}" target="_blank">Instrument</a>` : ""}
+              ${safeHttpUrl(p.terminal_url) ? `<a class="badge" href="${esc(safeHttpUrl(p.terminal_url))}" target="_blank" rel="noopener noreferrer">Terminal</a>` : ""}
+              ${safeHttpUrl(p.instrument_page_url) ? `<a class="badge" href="${esc(safeHttpUrl(p.instrument_page_url))}" target="_blank" rel="noopener noreferrer">Instrument</a>` : ""}
             </div>
           </div>
         </section>
@@ -1511,17 +1555,25 @@
         </section>
       </div>
     `;
-    document.getElementById("saveFeedback").onclick = async () => {
-      await api("/admin/api/feedback", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          signal_id: row.signal_id,
-          label: document.getElementById("fbLabel").value,
-          note: document.getElementById("fbNote").value,
-        }),
-      });
-      await pageSignal(id);
+    const saveBtn = document.getElementById("saveFeedback");
+    saveBtn.onclick = async () => {
+      saveBtn.disabled = true;
+      try {
+        await api("/admin/api/feedback", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            signal_id: row.signal_id,
+            label: document.getElementById("fbLabel").value,
+            note: document.getElementById("fbNote").value,
+          }),
+        });
+        await pageSignal(id);
+      } catch (err) {
+        showError(err);
+      } finally {
+        saveBtn.disabled = false;
+      }
     };
   }
 
@@ -1670,10 +1722,10 @@
       <tr>
         <td><code>${esc(d.signal_type)}</code></td>
         <td>${esc(d.n)}</td>
-        <td>${n(d.net_win_rate_pct != null ? d.net_win_rate_pct : d.positive_rate_pct, 1)}%</td>
-        <td>${Number(d.gross_avg_bps || 0) >= 0 ? "+" : ""}${n(d.gross_avg_bps, 1)}</td>
-        <td>${n(d.avg_cost_bps, 1)}</td>
-        <td><b>${Number(d.net_avg_bps != null ? d.net_avg_bps : d.avg_return_bps || 0) >= 0 ? "+" : ""}${n(d.net_avg_bps != null ? d.net_avg_bps : d.avg_return_bps, 2)}</b></td>
+        <td>${esc(fmtFixed(d.net_win_rate_pct != null ? d.net_win_rate_pct : d.positive_rate_pct, 1, "%"))}</td>
+        <td>${esc(fmtSignedFixed(d.gross_avg_bps, 1))}</td>
+        <td>${esc(fmtFixed(d.avg_cost_bps, 1))}</td>
+        <td><b>${esc(fmtSignedFixed(d.net_avg_bps != null ? d.net_avg_bps : d.avg_return_bps, 2))}</b></td>
         <td>${formatDetectorModeBadge(d)}</td>
         <td>
           <button data-det="${esc(d.signal_type)}" data-scope="shadow" data-mode="LIVE">LIVE</button>
@@ -1685,8 +1737,8 @@
       <tr>
         <td><code>${esc(d.signal_type)}</code></td>
         <td>${esc(d.delivered != null ? d.delivered : d.n != null ? d.n : "-")}</td>
-        <td>${d.win_rate_pct != null ? `${n(d.win_rate_pct, 1)}%` : "-"}</td>
-        <td><b>${d.avg_bps != null ? `${Number(d.avg_bps) >= 0 ? "+" : ""}${n(d.avg_bps, 2)}` : "-"}</b></td>
+        <td>${d.win_rate_pct != null ? esc(fmtFixed(d.win_rate_pct, 1, "%")) : "-"}</td>
+        <td><b>${d.avg_bps != null ? esc(fmtSignedFixed(d.avg_bps, 2)) : "-"}</b></td>
         <td>${formatDetectorModeBadge(d)}</td>
         <td>
           <button data-det="${esc(d.signal_type)}" data-scope="live" data-mode="LIVE">LIVE</button>
@@ -1717,12 +1769,18 @@
     `;
     view().querySelectorAll("button[data-det]").forEach((btn) => {
       btn.addEventListener("click", async () => {
-        await api("/admin/api/detectors/toggle", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ detector_id: btn.dataset.det, mode: btn.dataset.mode, scope: btn.dataset.scope || "shadow" }),
-        });
-        await pageShadow();
+        btn.disabled = true;
+        try {
+          await api("/admin/api/detectors/toggle", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ detector_id: btn.dataset.det, mode: btn.dataset.mode, scope: btn.dataset.scope || "shadow" }),
+          });
+          await pageShadow();
+        } catch (err) {
+          btn.disabled = false;
+          alert("Ошибка переключения: " + (err && err.message ? err.message : String(err)));
+        }
       });
     });
   }
@@ -2028,7 +2086,8 @@
 
   async function pageAudience() {
     showLoading("Аудитория TG");
-    const data = await api("/admin/api/audience");
+    const hours = Math.max(1, Math.round(Number(state.minutes || 10080) / 60));
+    const data = await api("/admin/api/audience" + params({ hours }));
     renderAudienceView(data);
   }
 

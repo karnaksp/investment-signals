@@ -41,7 +41,10 @@ def _write_private_file(path: Path, data: bytes) -> None:
     tmp = path.with_name(f".{path.name}.tmp.{secrets.token_hex(4)}")
     fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
-        os.write(fd, data)
+        view = memoryview(data)
+        written = 0
+        while written < len(view):
+            written += os.write(fd, view[written:])
     finally:
         os.close(fd)
     with contextlib.suppress(OSError):
@@ -75,11 +78,25 @@ class TokenVault:
             decoded = base64.urlsafe_b64decode(raw.encode("ascii"))
             if len(decoded) >= 32:
                 return decoded
+            raise RuntimeError(f"Existing vault key file is corrupted or too short: {path}")
         fresh = secrets.token_bytes(32)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        encoded = base64.urlsafe_b64encode(fresh)
         try:
-            _write_private_file(path, base64.urlsafe_b64encode(fresh))
-        except OSError as exc:
-            logger.warning("Could not persist vault key file %s: %s", path, type(exc).__name__)
+            fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            raw = path.read_text(encoding="utf-8").strip()
+            decoded = base64.urlsafe_b64decode(raw.encode("ascii"))
+            if len(decoded) >= 32:
+                return decoded
+            raise RuntimeError(f"Existing vault key file is corrupted or too short: {path}") from None
+        try:
+            view = memoryview(encoded)
+            written = 0
+            while written < len(view):
+                written += os.write(fd, view[written:])
+        finally:
+            os.close(fd)
         return fresh
 
     def _keystream(self, nonce: bytes, length: int) -> bytes:
