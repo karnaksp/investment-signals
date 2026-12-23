@@ -14,7 +14,9 @@ _ALLOWED_HTTP_SCHEMES = frozenset({"http", "https"})
 
 def validate_http_url(url: str) -> str:
     """Allow only explicit ``http`` or ``https`` URLs with a non-empty hostname."""
-    if not url or any(ord(ch) < 32 or ch.isspace() for ch in url):
+    if not url:
+        raise ValueError(f"Unsupported URL scheme or missing host for HTTP adapter: {url!r}")
+    if any(ord(ch) < 32 or ch.isspace() for ch in url):
         raise ValueError(f"Invalid control/whitespace characters in HTTP URL: {url!r}")
     parsed = urlsplit(url)
     if parsed.scheme.lower() not in _ALLOWED_HTTP_SCHEMES or not parsed.hostname:

@@ -137,10 +137,10 @@ def test_clickhouse_shadow_store_ddl_insert_replace_and_error() -> None:
         source="backtest",
     )
     assert ins == 1
-    assert calls[0][0].get("mutations_sync") == "1"
-    assert "DELETE WHERE source = 'backtest'" in calls[0][1]
-    assert "INSERT INTO" in calls[1][1]
-    assert "shadow_observations" in calls[1][1]
+    assert "INSERT INTO" in calls[0][1]
+    assert "shadow_observations" in calls[0][1]
+    assert calls[1][0].get("mutations_sync") == "1"
+    assert "DELETE WHERE source = 'backtest' AND run_id !=" in calls[1][1]
 
     loaded = store.load_live_events(days=21, signal_types=("synthetic_rub_metal_parity_long",))
     assert len(loaded) == 1

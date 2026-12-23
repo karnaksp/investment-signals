@@ -211,8 +211,14 @@ def test_evening_recap_worker_diversifies_top2_news_titles(monkeypatch) -> None:
         def __init__(self, _rc) -> None:
             pass
 
-        def recent_clusters(self, *, limit: int = 30, min_impact: int = 55):
-            del limit, min_impact
+        def recent_clusters(
+            self,
+            *,
+            limit: int = 30,
+            min_impact: int = 55,
+            max_age_hours: float = 18.0,
+        ):
+            del limit, min_impact, max_age_hours
             return sample
 
     class _FakePaper:
