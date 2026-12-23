@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import tempfile
 from dataclasses import dataclass
@@ -23,6 +24,8 @@ from tinvest_signal_engine.domain.quiet_hours import (
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+logger = logging.getLogger(__name__)
 
 
 _SERVICE_SECRET_NAMES: dict[str, frozenset[str]] = {
@@ -168,6 +171,26 @@ def _env_bool(name: str, *, default: bool = False) -> bool:
     return raw_value.strip().lower() in {"1", "true", "yes", "y", "on"}
 
 
+def _parse_quiet_hours_int(
+    env: Mapping[str, str],
+    name: str,
+    default: int,
+) -> int:
+    raw = (env.get(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        logger.warning(
+            "Invalid integer for %s=%r; falling back to default %d",
+            name,
+            raw,
+            default,
+        )
+        return default
+
+
 def load_quiet_hours_policy_from_env(
     environ: Mapping[str, str] | None = None,
 ) -> QuietHoursPolicy:
@@ -179,15 +202,16 @@ def load_quiet_hours_policy_from_env(
         if raw_enabled is not None
         else False
     )
-    raw_start = (env.get("QUIET_HOURS_START_MSK") or "").strip()
-    raw_end = (env.get("QUIET_HOURS_END_MSK") or "").strip()
-    raw_min_impact = (env.get("QUIET_HOURS_MIN_BREAKING_IMPACT") or "").strip()
-    start_hour = int(raw_start) if raw_start else DEFAULT_QUIET_HOURS_START_MSK
-    end_hour = int(raw_end) if raw_end else DEFAULT_QUIET_HOURS_END_MSK
-    min_impact = (
-        int(raw_min_impact)
-        if raw_min_impact
-        else DEFAULT_QUIET_HOURS_MIN_BREAKING_IMPACT
+    start_hour = _parse_quiet_hours_int(
+        env, "QUIET_HOURS_START_MSK", DEFAULT_QUIET_HOURS_START_MSK
+    )
+    end_hour = _parse_quiet_hours_int(
+        env, "QUIET_HOURS_END_MSK", DEFAULT_QUIET_HOURS_END_MSK
+    )
+    min_impact = _parse_quiet_hours_int(
+        env,
+        "QUIET_HOURS_MIN_BREAKING_IMPACT",
+        DEFAULT_QUIET_HOURS_MIN_BREAKING_IMPACT,
     )
     allowlist = parse_quiet_hours_allowlist(env.get("QUIET_HOURS_SOUND_ALLOWLIST"))
     return QuietHoursPolicy(

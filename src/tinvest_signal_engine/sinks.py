@@ -1382,6 +1382,10 @@ class TelegramAlertSink:
         # версией детектора, не протащит в Telegram устаревший многословный шаблон.
         signal = enrich_signal_for_delivery(signal)
         p = signal.payload or {}
+        effective_silent = bool(
+            disable_notification
+            or (isinstance(p, dict) and p.get("disable_notification") is True)
+        )
         has_llm = bool(
             p.get("llm_analysis_html")
             or p.get("position_analysis_html")
@@ -1415,7 +1419,7 @@ class TelegramAlertSink:
         }
         if self._message_thread_id is not None:
             payload["message_thread_id"] = self._message_thread_id
-        if disable_notification:
+        if effective_silent:
             payload["disable_notification"] = True
         if _should_attach_signal_keyboard(signal, attach_enabled=self._attach_action_keyboard):
             from tinvest_signal_engine.domain.telegram_callbacks import (
@@ -1460,7 +1464,7 @@ class TelegramAlertSink:
             }
             if self._message_thread_id is not None:
                 plain_payload["message_thread_id"] = self._message_thread_id
-            if disable_notification:
+            if effective_silent:
                 plain_payload["disable_notification"] = True
             response = self._client.post(
                 f"https://api.telegram.org/bot{self._bot_token}/sendMessage",

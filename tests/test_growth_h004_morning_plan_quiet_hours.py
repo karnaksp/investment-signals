@@ -220,7 +220,7 @@ def test_quiet_hours_policy_boundaries_wraparound_and_validation() -> None:
     assert policy.is_quiet_time(datetime(2026, 12, 24, 4, 59, tzinfo=UTC)) is True
     assert policy.is_quiet_time(datetime(2026, 12, 24, 5, 0, tzinfo=UTC)) is False
     # Naive datetime is treated as UTC (22:30 UTC == 01:30 MSK)
-    assert policy.is_quiet_time(datetime(2026, 12, 23, 22, 30)) is True
+    assert policy.is_quiet_time(datetime(2026, 12, 23, 22, 30, tzinfo=UTC).replace(tzinfo=None)) is True
 
     # Wrap-around window 23:00..08:00 MSK
     wrap = QuietHoursPolicy(enabled=True, start_hour_msk=23, end_hour_msk=8)
@@ -304,7 +304,33 @@ def test_load_quiet_hours_policy_from_env_defaults_and_overrides() -> None:
     assert custom.min_breaking_impact_for_sound == 80
 
 
+def test_load_quiet_hours_policy_from_env_invalid_ints_fallback_with_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level("WARNING", logger="tinvest_signal_engine.config"):
+        pol = load_quiet_hours_policy_from_env(
+            {
+                "QUIET_HOURS_ENABLED": "true",
+                "QUIET_HOURS_START_MSK": "abc",
+                "QUIET_HOURS_END_MSK": "7.5",
+                "QUIET_HOURS_MIN_BREAKING_IMPACT": "high",
+            }
+        )
+    assert pol.enabled is True
+    assert pol.start_hour_msk == 0
+    assert pol.end_hour_msk == 8
+    assert pol.min_breaking_impact_for_sound == 85
+    messages = [rec.getMessage() for rec in caplog.records]
+    assert any("QUIET_HOURS_START_MSK" in msg for msg in messages)
+    assert any("QUIET_HOURS_END_MSK" in msg for msg in messages)
+    assert any("QUIET_HOURS_MIN_BREAKING_IMPACT" in msg for msg in messages)
+
+
 def test_delivery_policy_sender_and_sink_apply_quiet_hours(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "tinvest_signal_engine.adapters.redis_audience_analytics.track_published_topic_post",
+        lambda **_kw: None,
+    )
     night_utc = datetime(2026, 12, 23, 22, 15, tzinfo=UTC)  # 01:15 MSK
     day_utc = datetime(2026, 12, 24, 7, 15, tzinfo=UTC)  # 10:15 MSK
 
@@ -331,13 +357,20 @@ def test_delivery_policy_sender_and_sink_apply_quiet_hours(monkeypatch: pytest.M
     assert http_ok.calls[0][1]["disable_notification"] is True
     sink.send(_signal(detected_at=day_utc), disable_notification=False)
     assert "disable_notification" not in http_ok.calls[1][1]
+    # Payload flag from DeliveryPolicy.apply() triggers silent mode without explicit kwarg
+    sink.send(_signal(detected_at=day_utc, payload={"disable_notification": True}))
+    assert http_ok.calls[2][1]["disable_notification"] is True
+    sink.send(_signal(detected_at=day_utc, payload={"disable_notification": False}))
+    assert "disable_notification" not in http_ok.calls[3][1]
+    sink.send(_signal(detected_at=day_utc, payload={"disable_notification": "true"}))
+    assert "disable_notification" not in http_ok.calls[4][1]
     sink.send_message(
         "<b>План</b>",
         disable_notification=True,
         reply_markup=build_morning_plan_keyboard(),
     )
-    assert http_ok.calls[2][1]["disable_notification"] is True
-    assert "reply_markup" in http_ok.calls[2][1]
+    assert http_ok.calls[5][1]["disable_notification"] is True
+    assert "reply_markup" in http_ok.calls[5][1]
 
     http_fb = _RecordingHttp([_FakeResponse(500, {"ok": False}), _FakeResponse(200)])
     sink_fb = TelegramAlertSink(bot_token="tok", chat_id="-1001", client=http_fb)
@@ -345,6 +378,13 @@ def test_delivery_policy_sender_and_sink_apply_quiet_hours(monkeypatch: pytest.M
     assert len(http_fb.calls) == 2
     assert http_fb.calls[0][1]["disable_notification"] is True
     assert http_fb.calls[1][1]["disable_notification"] is True
+
+    http_fb_payload = _RecordingHttp([_FakeResponse(500, {"ok": False}), _FakeResponse(200)])
+    sink_fb_payload = TelegramAlertSink(bot_token="tok", chat_id="-1001", client=http_fb_payload)
+    sink_fb_payload.send(_signal(detected_at=day_utc, payload={"disable_notification": True}))
+    assert len(http_fb_payload.calls) == 2
+    assert http_fb_payload.calls[0][1]["disable_notification"] is True
+    assert http_fb_payload.calls[1][1]["disable_notification"] is True
 
     # ConfiguredDeliverySender evaluates quiet hours at send clock
     sender_http = _RecordingHttp()
@@ -567,14 +607,14 @@ def test_run_morning_plan_briefing_flag_holiday_dynamic_tickers_and_gap_attach(
     monkeypatch.setattr(
         preopen_gap_service,
         "_load_fresh_global_quotes",
-        lambda _rc, max_age_minutes=20: (
+        lambda _rc, **_kw: (
             GlobalQuote("BZ=F", "Brent (ICE)", 85.0, 1.5, "USD", "yahoo", weekday_utc),
         ),
     )
     monkeypatch.setattr(
         preopen_gap_service,
         "_load_or_refresh_hist_gap_stats",
-        lambda _rc, allow_tinvest_backfill=True: {},
+        lambda _rc, **_kw: {},
     )
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "tok")
     monkeypatch.setenv("TELEGRAM_CHAT_ID", "-1004267529507")
