@@ -429,7 +429,13 @@ class TInvestRealtimePortfolioManager:
                 for uid in sorted(connected):
                     if uid not in tasks:
                         tasks[uid] = asyncio.create_task(self._run_user_stream(uid))
-                await asyncio.sleep(self._reconcile_seconds)
+                if stop_event is None:
+                    await asyncio.sleep(self._reconcile_seconds)
+                else:
+                    await asyncio.to_thread(
+                        stop_event.wait,
+                        max(0.5, float(self._reconcile_seconds)),
+                    )
         finally:
             for t in tasks.values():
                 t.cancel()

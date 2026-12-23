@@ -194,20 +194,26 @@ def _draw_equity_sparkline(base, box: tuple[int, int, int, int], values: tuple[f
     line_col = _GREEN_LIGHT if positive else _RED_SOFT
     fill_col = (16, 185, 129, 45) if positive else (239, 68, 68, 45)
 
-    overlay = Image.new("RGBA", base.size, (0, 0, 0, 0))
-    od = ImageDraw.Draw(overlay)
-    poly = [(pts[0][0], y1), *pts, (pts[-1][0], y1)]
-    od.polygon(poly, fill=fill_col)
+    pad_o = 12
+    ox0 = max(0, x0 - pad_o)
+    oy0 = max(0, y0 - pad_o)
+    ox1 = min(base.size[0], x1 + pad_o)
+    oy1 = min(base.size[1], y1 + pad_o)
+    local_pts = [(px - ox0, py - oy0) for px, py in pts]
+    with Image.new("RGBA", (max(1, ox1 - ox0), max(1, oy1 - oy0)), (0, 0, 0, 0)) as overlay:
+        od = ImageDraw.Draw(overlay)
+        poly = [(local_pts[0][0], y1 - oy0), *local_pts, (local_pts[-1][0], y1 - oy0)]
+        od.polygon(poly, fill=fill_col)
 
-    # Zero baseline if curve crosses 0
-    if vmin < 0 < vmax:
-        zero_y = y1 - ((0.0 - vmin) / span) * (h - 16) - 8
-        od.line((x0, zero_y, x1, zero_y), fill=(148, 163, 184, 70), width=2)
+        # Zero baseline if curve crosses 0
+        if vmin < 0 < vmax:
+            zero_y = y1 - ((0.0 - vmin) / span) * (h - 16) - 8 - oy0
+            od.line((x0 - ox0, zero_y, x1 - ox0, zero_y), fill=(148, 163, 184, 70), width=2)
 
-    od.line(pts, fill=(*line_col, 255), width=6, joint="curve")
-    last_x, last_y = pts[-1]
-    od.ellipse((last_x - 10, last_y - 10, last_x + 10, last_y + 10), fill=(*line_col, 255))
-    base.alpha_composite(overlay)
+        od.line(local_pts, fill=(*line_col, 255), width=6, joint="curve")
+        last_x, last_y = local_pts[-1]
+        od.ellipse((last_x - 10, last_y - 10, last_x + 10, last_y + 10), fill=(*line_col, 255))
+        base.alpha_composite(overlay, dest=(ox0, oy0))
 
 
 def _catmull_rom_spline(points: list[tuple[float, float]], steps: int = 18) -> list[tuple[float, float]]:
@@ -272,12 +278,18 @@ def _draw_horizon_distribution_card(canvas, box: tuple[int, int, int, int], buck
         pts.append((px, py))
 
     smooth = _catmull_rom_spline(pts, steps=20)
-    overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    od = ImageDraw.Draw(overlay)
-    poly = [(smooth[0][0], zero_y), *smooth, (smooth[-1][0], zero_y)]
-    od.polygon(poly, fill=(16, 185, 129, 36))
-    od.line(smooth, fill=(*_GREEN, 255), width=6, joint="curve")
-    canvas.alpha_composite(overlay)
+    ox0 = max(0, x0)
+    oy0 = max(0, y0)
+    ox1 = min(canvas.size[0], x1)
+    oy1 = min(canvas.size[1], y1)
+    local_smooth = [(px - ox0, py - oy0) for px, py in smooth]
+    local_zero_y = zero_y - oy0
+    with Image.new("RGBA", (max(1, ox1 - ox0), max(1, oy1 - oy0)), (0, 0, 0, 0)) as overlay:
+        od = ImageDraw.Draw(overlay)
+        poly = [(local_smooth[0][0], local_zero_y), *local_smooth, (local_smooth[-1][0], local_zero_y)]
+        od.polygon(poly, fill=(16, 185, 129, 36))
+        od.line(local_smooth, fill=(*_GREEN, 255), width=6, joint="curve")
+        canvas.alpha_composite(overlay, dest=(ox0, oy0))
 
     d = ImageDraw.Draw(canvas)
     f_val = _font(21 * scale, bold=True)
@@ -599,12 +611,16 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
             )
         y += s_box_h + 24 * scale
 
-    final_h = y + 20 * scale
-    cropped = canvas.crop((0, 0, width, final_h)).convert("RGB")
-    downscaled = cropped.resize((1080, final_h // scale), Image.Resampling.LANCZOS)
-    output = BytesIO()
-    downscaled.save(output, "PNG", compress_level=3)
-    return output.getvalue()
+    final_h = min(h_max, y + 20 * scale)
+    with (
+        canvas.crop((0, 0, width, final_h)).convert("RGB") as cropped,
+        cropped.resize((1080, max(1, final_h // scale)), Image.Resampling.LANCZOS) as downscaled,
+    ):
+        output = BytesIO()
+        downscaled.save(output, "PNG", compress_level=3)
+        result = output.getvalue()
+    canvas.close()
+    return result
 
 
 def render_channel_performance_caption(report: ChannelPerformanceReport) -> str:

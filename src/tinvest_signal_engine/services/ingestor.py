@@ -869,11 +869,25 @@ def main() -> None:
                                 else normalized.to_dict()
                             )
                             try:
-                                kafka_producer.send(
+                                future = kafka_producer.send(
                                     settings.kafka_raw_topic,
                                     key=normalized.instrument_id,
                                     value=out_val,
                                 )
+                                add_errback = getattr(future, "add_errback", None)
+                                if callable(add_errback):
+                                    add_errback(
+                                        lambda exc, iid=normalized.instrument_id: (
+                                            logger.warning(
+                                                "Async Kafka publish failed for %s: %s",
+                                                iid,
+                                                exc,
+                                            ),
+                                            health.failed(
+                                                reason_code="ingestor_kafka_publish_failed"
+                                            ),
+                                        )
+                                    )
                             except Exception as exc:
                                 raise _KafkaPublishError from exc
                             health.publish_succeeded(

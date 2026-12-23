@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import logging
 import math
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
-from tinkoff.invest import Client
+from tinkoff.invest import CandleInterval, Client
 from tinkoff.invest.constants import INVEST_GRPC_API_SANDBOX
 from tinkoff.invest.exceptions import RequestError
 from tinvest_signal_engine.domain.futures_universe import (
@@ -93,22 +94,38 @@ class TInvestFuturesCatalog:
             }
             inspect_uids: set[str] = set()
             for spec in specs:
-                matching = sorted(
+                cutoff = now + timedelta(days=spec.roll_before_expiry_days)
+                eligible = sorted(
                     (
                         item
                         for item in base_by_uid.values()
-                        if item.expiration_at > now
+                        if item.expiration_at > cutoff
                         and matches_watch_spec(item, spec)
                         and item.api_trade_available
+                        and item.buy_available
+                        and item.sell_available
                     ),
                     key=lambda item: (item.expiration_at, item.ticker),
                 )
                 inspect_uids.update(
                     item.uid
-                    for item in matching[
+                    for item in eligible[
                         : max(1, spec.max_candidates, spec.chain_depth + 1)
                     ]
                 )
+                if spec.include_expiring_contract:
+                    expiring = sorted(
+                        (
+                            item
+                            for item in base_by_uid.values()
+                            if now < item.expiration_at <= cutoff
+                            and matches_watch_spec(item, spec)
+                            and item.api_trade_available
+                        ),
+                        key=lambda item: (item.expiration_at, item.ticker),
+                    )
+                    if expiring:
+                        inspect_uids.add(expiring[0].uid)
 
             result: list[FutureContract] = []
             for uid, contract in base_by_uid.items():
@@ -129,6 +146,12 @@ class TInvestFuturesCatalog:
                             uid,
                             exc,
                         )
+                    if bid_lots == 0 and ask_lots == 0:
+                        bid_lots, ask_lots = self._recent_candle_liquidity_fallback(
+                            client=client,
+                            contract=contract,
+                            now=now,
+                        )
                 result.append(
                     FutureContract(
                         **{
@@ -139,3 +162,35 @@ class TInvestFuturesCatalog:
                     )
                 )
             return tuple(result)
+
+    @staticmethod
+    def _recent_candle_liquidity_fallback(
+        *,
+        client: Any,
+        contract: FutureContract,
+        now: datetime,
+    ) -> tuple[int, int]:
+        """Use recent completed daily candles when live order book is empty (closed session)."""
+        try:
+            candles = client.market_data.get_candles(
+                figi=contract.figi,
+                from_=now - timedelta(days=7),
+                to=now,
+                interval=CandleInterval.CANDLE_INTERVAL_DAY,
+            ).candles
+        except RequestError as exc:
+            logger.debug(
+                "Candle liquidity fallback unavailable for %s: %s",
+                contract.ticker,
+                exc,
+            )
+            return 0, 0
+        recent_vol = max((int(getattr(c, "volume", 0) or 0) for c in candles), default=0)
+        if recent_vol > 0:
+            logger.info(
+                "Using candle liquidity fallback for %s (max daily vol=%d)",
+                contract.ticker,
+                recent_vol,
+            )
+            return 1, 1
+        return 0, 0

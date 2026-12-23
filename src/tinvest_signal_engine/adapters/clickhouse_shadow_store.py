@@ -113,7 +113,7 @@ class ClickHouseShadowStore:
                 resp.raise_for_status()
             _ENSURED_DBS.add(cache_key)
         except Exception as exc:
-            logger.debug("ClickHouse shadow ensure_tables failed: %s", exc)
+            logger.warning("ClickHouse shadow ensure_tables failed: %s", exc)
             return False
         else:
             return True
@@ -147,7 +147,7 @@ class ClickHouseShadowStore:
             )
             resp.raise_for_status()
         except Exception as exc:
-            logger.debug("ClickHouse insert_live_events failed: %s", exc)
+            logger.warning("ClickHouse insert_live_events failed: %s", exc)
             return 0
         else:
             return len(rows)
@@ -186,22 +186,26 @@ class ClickHouseShadowStore:
         *,
         source: str = "backtest",
     ) -> int:
+        import uuid
+
         safe_source = _SAFE_TOKEN_RE.sub("", source) or "backtest"
         if not self.ensure_tables():
             raise RuntimeError("ClickHouse shadow tables unavailable")
         ch_url, ch_db, ch_user, ch_pass = clickhouse_http_config()
-        del_sql = f"ALTER TABLE {ch_db}.{_OBS_TABLE} DELETE WHERE source = '{safe_source}'"
-        del_resp = self._post(
-            del_sql.encode("utf-8"),
-            ch_url=ch_url,
-            ch_db=ch_db,
-            ch_user=ch_user,
-            ch_pass=ch_pass,
-            extra_params={"mutations_sync": "1"},
-        )
-        del_resp.raise_for_status()
         if not rows:
+            del_sql = f"ALTER TABLE {ch_db}.{_OBS_TABLE} DELETE WHERE source = '{safe_source}'"
+            del_resp = self._post(
+                del_sql.encode("utf-8"),
+                ch_url=ch_url,
+                ch_db=ch_db,
+                ch_user=ch_user,
+                ch_pass=ch_pass,
+                extra_params={"mutations_sync": "1"},
+            )
+            del_resp.raise_for_status()
             return 0
+        # Atomic swap: insert new batch under a fresh run_id BEFORE deleting old rows.
+        batch_run_id = _SAFE_TOKEN_RE.sub("", f"rep_{uuid.uuid4().hex[:12]}")
         payload_rows = [
             {
                 "observed_at": format_ch_datetime(str(r.get("observed_at") or "")),
@@ -212,7 +216,7 @@ class ClickHouseShadowStore:
                 "cost_bps": float(r.get("cost_bps") or 0.0),  # type: ignore[arg-type]
                 "regime": str(r.get("regime") or "RANGE"),
                 "source": safe_source,
-                "run_id": str(r.get("run_id") or ""),
+                "run_id": batch_run_id,
             }
             for r in rows
         ]
@@ -231,6 +235,19 @@ class ClickHouseShadowStore:
             )
             resp.raise_for_status()
             inserted += len(chunk)
+        del_sql = (
+            f"ALTER TABLE {ch_db}.{_OBS_TABLE} "
+            f"DELETE WHERE source = '{safe_source}' AND run_id != '{batch_run_id}'"
+        )
+        del_resp = self._post(
+            del_sql.encode("utf-8"),
+            ch_url=ch_url,
+            ch_db=ch_db,
+            ch_user=ch_user,
+            ch_pass=ch_pass,
+            extra_params={"mutations_sync": "1"},
+        )
+        del_resp.raise_for_status()
         return inserted
 
     def load_observations(
@@ -260,7 +277,7 @@ class ClickHouseShadowStore:
             resp.raise_for_status()
             rows = [json.loads(line) for line in resp.text.splitlines() if line.strip()]
         except Exception as exc:
-            logger.debug("ClickHouse load_observations failed: %s", exc)
+            logger.warning("ClickHouse load_observations failed: %s", exc)
             return []
         else:
             return rows

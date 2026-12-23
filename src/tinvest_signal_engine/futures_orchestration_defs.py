@@ -24,7 +24,7 @@ from tinvest_signal_engine.services.ruble_positions import (
     run_once as collect_ruble_positions,
 )
 
-DEFAULT_FUTURES_REFRESH_CRON = "30 1 * * *"
+DEFAULT_FUTURES_REFRESH_CRON = "15 10 * * 1-5"
 
 
 @op(
@@ -106,9 +106,18 @@ def _is_moex_non_trading_day(now_utc=None) -> bool:
 
 
 @op(name="collect_ruble_daily_positions", tags={"component": "ruble-positions"},
-    retry_policy=RetryPolicy(max_retries=2, delay=60))
+    retry_policy=RetryPolicy(max_retries=3, delay=120))
 def collect_ruble_daily_positions_op(context):
-    receipt = collect_ruble_positions()
+    from tinvest_signal_engine.domain.reliable_processing import EventReplayConflict
+
+    try:
+        receipt = collect_ruble_positions()
+    except EventReplayConflict as error:
+        context.log.warning(
+            "Ruble daily positions already queued for this day with updated source content; skipping duplicate publish: %s",
+            error,
+        )
+        return
     context.log.info("Ruble positions: %s, pairs=%s, unavailable=%s", receipt.status, receipt.pairs, receipt.unavailable_pairs)
     if receipt.unavailable_pairs:
         if _is_moex_non_trading_day():
@@ -127,7 +136,7 @@ def ruble_daily_positions_job():
 
 ruble_daily_positions_schedule = ScheduleDefinition(
     name="ruble_daily_positions", job=ruble_daily_positions_job,
-    cron_schedule="30 8 * * 1-5", execution_timezone="Europe/Moscow",
+    cron_schedule="30 8,10 * * 1-5", execution_timezone="Europe/Moscow",
     default_status=DefaultScheduleStatus.RUNNING,
 )
 

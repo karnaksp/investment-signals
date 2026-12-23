@@ -156,15 +156,28 @@ def _resolve_previous_trading_day(calendar: dict, day: date) -> date:
     return before
 
 
+def _parse_iso_date_or_none(value: object) -> date | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
 def select_front_contracts(body: bytes, *, today: date) -> dict[str, str]:
     raw = json.loads(body)["securities"]
     rows = [dict(zip(raw["columns"], row, strict=False)) for row in raw["data"]]
     result = {}
     for _, asset, prefix, _, _ in PAIRS:
-        candidates = [row for row in rows if row.get("ASSETCODE") == asset
-                      and re.fullmatch(re.escape(prefix) + r"[FGHJKMNQUVXZ]\d{1,2}", str(row.get("SECID", "")))
-                      and isinstance(row.get("LASTTRADEDATE"), str)
-                      and date.fromisoformat(row["LASTTRADEDATE"]) >= today]
+        candidates = [
+            row
+            for row in rows
+            if row.get("ASSETCODE") == asset
+            and re.fullmatch(re.escape(prefix) + r"[FGHJKMNQUVXZ]\d{1,2}", str(row.get("SECID", "")))
+            and (ltd := _parse_iso_date_or_none(row.get("LASTTRADEDATE"))) is not None
+            and ltd >= today
+        ]
         if candidates:
             result[asset] = min(candidates, key=lambda row: (row["LASTTRADEDATE"], row["SECID"]))["SECID"]
     return result
@@ -258,9 +271,10 @@ def parse_moex_open_option_service_json(
     if min(*counts.values(), *previous.values()) < 0:
         raise ValueError("MOEX changes imply negative positions")
     for norm, raw_k in _OOS_KEY_MAP:
-        published = _parse_ru_float(percentages[raw_k])
-        if previous[norm] and abs(published - deltas[norm] / previous[norm] * 100) > 0.015:
-            raise ValueError("MOEX percentage change disagrees with integer positions")
+        if previous[norm]:
+            published = _parse_ru_float(percentages[raw_k])
+            if abs(published - deltas[norm] / previous[norm] * 100) > 0.015:
+                raise ValueError("MOEX percentage change disagrees with integer positions")
     groups = tuple(
         AssetPositionGroup(
             category,

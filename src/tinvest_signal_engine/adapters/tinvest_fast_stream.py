@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -289,49 +290,55 @@ def iter_market_data_fast(
         request_iterator=conv_req_fn(req_gen_fn()),
         metadata=metadata,
     )
-    for response in raw_stream:
-        try:
-            payload_name = response.WhichOneof("payload")
-        except Exception:
-            yield _grpc_helpers.protobuf_to_dataclass(response, MarketDataResponse)
-            continue
-
-        if direct_plain and payload_name in _CONTROL_ONE_OFS:
-            continue
-
-        if payload_name == "orderbook" and min_interval_s > 0:
-            ob = response.orderbook
-            if (
-                hasattr(ob, "bids")
-                and hasattr(ob, "asks")
-                and (len(ob.bids) == 0 or len(ob.asks) == 0)
-            ):
-                skipped += 1
-                if on_throttled_orderbook is not None:
-                    on_throttled_orderbook()
+    try:
+        for response in raw_stream:
+            try:
+                payload_name = response.WhichOneof("payload")
+            except Exception:
+                yield _grpc_helpers.protobuf_to_dataclass(response, MarketDataResponse)
                 continue
-            ob_id = getattr(ob, "instrument_uid", "") or getattr(ob, "figi", "")
-            ev_ts = _proto_orderbook_timestamp_s(ob)
-            if ob_id and ev_ts is not None:
-                prev = last_ob_ts.get(ob_id)
-                if prev is not None and (ev_ts - prev) < min_interval_s:
+
+            if direct_plain and payload_name in _CONTROL_ONE_OFS:
+                continue
+
+            if payload_name == "orderbook" and min_interval_s > 0:
+                ob = response.orderbook
+                if (
+                    hasattr(ob, "bids")
+                    and hasattr(ob, "asks")
+                    and (len(ob.bids) == 0 or len(ob.asks) == 0)
+                ):
                     skipped += 1
                     if on_throttled_orderbook is not None:
                         on_throttled_orderbook()
                     continue
-                last_ob_ts[ob_id] = ev_ts
+                ob_id = getattr(ob, "instrument_uid", "") or getattr(ob, "figi", "")
+                ev_ts = _proto_orderbook_timestamp_s(ob)
+                if ob_id and ev_ts is not None:
+                    prev = last_ob_ts.get(ob_id)
+                    if prev is not None and (ev_ts - prev) < min_interval_s:
+                        skipped += 1
+                        if on_throttled_orderbook is not None:
+                            on_throttled_orderbook()
+                        continue
+                    last_ob_ts[ob_id] = ev_ts
 
-        if direct_plain and payload_name in _PAYLOAD_ONE_OFS:
-            fast_event = _pb_to_plain_event(
-                payload_name,
-                getattr(response, payload_name, None),
-                enums=enums,
-            )
-            if fast_event is not None:
-                yield fast_event
-                continue
+            if direct_plain and payload_name in _PAYLOAD_ONE_OFS:
+                fast_event = _pb_to_plain_event(
+                    payload_name,
+                    getattr(response, payload_name, None),
+                    enums=enums,
+                )
+                if fast_event is not None:
+                    yield fast_event
+                    continue
 
-        yield _grpc_helpers.protobuf_to_dataclass(response, MarketDataResponse)
+            yield _grpc_helpers.protobuf_to_dataclass(response, MarketDataResponse)
+    finally:
+        cancel = getattr(raw_stream, "cancel", None)
+        if callable(cancel):
+            with contextlib.suppress(Exception):
+                cancel()
 
     if skipped:
         logger.debug("Fast stream skipped %d throttled raw orderbook protobufs", skipped)

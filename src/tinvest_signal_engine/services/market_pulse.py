@@ -6,6 +6,7 @@ import contextlib
 import logging
 import os
 import re
+import threading
 from datetime import UTC, date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
@@ -660,13 +661,34 @@ class NullMoexStatsAdapter(MoexIntradayStatsPort):
         return {}
 
 
+_REDIS_CLIENT_CACHE: dict[tuple[str, str, int], tuple[Any, float]] = {}
+_REDIS_CACHE_LOCK = threading.Lock()
+
+
+def close_cached_redis_clients() -> None:
+    """Close and evict cached Redis clients (called during graceful shutdown)."""
+    with _REDIS_CACHE_LOCK:
+        items = list(_REDIS_CLIENT_CACHE.values())
+        _REDIS_CLIENT_CACHE.clear()
+    for client, _ in items:
+        with contextlib.suppress(Exception):
+            client.close()
+
+
 def build_redis_client() -> Any | None:
     try:
         import redis  # type: ignore[import-not-found]
     except Exception:
         return None
+    import time as _time
+
     host = (os.getenv("REDIS_HOST") or "redis").strip()
-    port = int(os.getenv("REDIS_PORT") or "6379")
+    raw_port = (os.getenv("REDIS_PORT") or "6379").strip()
+    try:
+        port = int(raw_port)
+    except ValueError:
+        logger.warning("Invalid REDIS_PORT=%r; falling back to 6379", raw_port)
+        port = 6379
     url = (os.getenv("REDIS_URL") or "").strip()
     if not url:
         url_file = (os.getenv("REDIS_URL_FILE") or "").strip()
@@ -676,6 +698,26 @@ def build_redis_client() -> Any | None:
                 url = Path(url_file).read_text(encoding="utf-8").strip()
             except Exception:
                 url = ""
+    cache_key = (url, host, port)
+    now_mono = _time.monotonic()
+    with _REDIS_CACHE_LOCK:
+        cached = _REDIS_CLIENT_CACHE.get(cache_key)
+    if cached is not None:
+        cached_client, last_ping = cached
+        if now_mono - last_ping < 30.0:
+            return cached_client
+        try:
+            cached_client.ping()
+        except Exception as exc:
+            logger.debug("Cached Redis client ping failed; reconnecting: %s", exc)
+            with _REDIS_CACHE_LOCK:
+                _REDIS_CLIENT_CACHE.pop(cache_key, None)
+            with contextlib.suppress(Exception):
+                cached_client.close()
+        else:
+            with _REDIS_CACHE_LOCK:
+                _REDIS_CLIENT_CACHE[cache_key] = (cached_client, now_mono)
+            return cached_client
     try:
         if url:
             client = redis.from_url(url, socket_connect_timeout=2.0, socket_timeout=2.0)
@@ -685,8 +727,9 @@ def build_redis_client() -> Any | None:
     except Exception as exc:
         logger.debug("Redis unavailable for market pulse: %s", exc)
         return None
-    else:
-        return client
+    with _REDIS_CACHE_LOCK:
+        _REDIS_CLIENT_CACHE[cache_key] = (client, now_mono)
+    return client
 
 
 def build_market_regime_store() -> MarketRegimeStorePort:

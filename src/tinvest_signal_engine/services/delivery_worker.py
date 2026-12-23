@@ -83,6 +83,10 @@ def main() -> None:
     )
     set_global_llm_service(llm_service)
 
+    import threading
+
+    bg_stop_event = threading.Event()
+
     # Start Trade Desk Copilot Telegram listener in background daemon thread
     if (
         settings.telegram_command_listener_enabled
@@ -90,15 +94,17 @@ def main() -> None:
         and settings.gemini_enabled
         and settings.gemini_api_key
     ):
-        import threading
-
         from tinvest_signal_engine.services.trader_copilot_service import (
             run_telegram_listener,
         )
 
         def _start_copilot() -> None:
             try:
-                run_telegram_listener(bot_token=settings.telegram_bot_token)
+                run_telegram_listener(
+                    bot_token=settings.telegram_bot_token,
+                    poll_timeout_seconds=8,
+                    stop_event=bg_stop_event,
+                )
             except Exception as ex:
                 logger.warning("Trade Desk Copilot listener exited: %s", ex)
 
@@ -136,15 +142,16 @@ def main() -> None:
             next_crowd_at = 0.0
             next_guardian_at = 0.0
             poller: MultiSourceNewsPoller | None = None
-            while True:
+            while not bg_stop_event.is_set():
                 if rc is not None:
                     try:
                         rc.ping()
                     except Exception:
-                        with contextlib.suppress(Exception):
-                            rc.close()
                         rc = None
-                        poller = None
+                        if poller is not None:
+                            with contextlib.suppress(Exception):
+                                poller.close()
+                            poller = None
                 if rc is None:
                     rc = build_redis_client()
                 if rc is not None:
@@ -244,7 +251,8 @@ def main() -> None:
                     os.getenv("OKX_FAST_LOOP_ENABLED", "true").lower() in {"1", "true", "yes"}
                 )
                 for tick in range(4):
-                    _time.sleep(15.0)
+                    if bg_stop_event.wait(15.0):
+                        break
                     if tick < 3 and okx_fast_enabled and rc is not None:
                         try:
                             from tinvest_signal_engine.services.global_venues_service import (
@@ -346,10 +354,17 @@ def main() -> None:
                 if result.outcome == "idle":
                     stop_event.wait(settings.delivery_worker_poll_seconds)
     finally:
+        bg_stop_event.set()
         if tinvest_stream_stop is not None:
             tinvest_stream_stop.set()
         sender.close()
         queue.close()
+        with contextlib.suppress(Exception):
+            from tinvest_signal_engine.services.market_pulse import (
+                close_cached_redis_clients,
+            )
+
+            close_cached_redis_clients()
 
 
 if __name__ == "__main__":

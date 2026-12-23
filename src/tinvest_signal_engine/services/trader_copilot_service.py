@@ -2298,6 +2298,7 @@ def run_telegram_listener(
     *,
     bot_token: str | None = None,
     poll_timeout_seconds: int = 20,
+    stop_event: Any | None = None,
 ) -> None:
     from tinvest_signal_engine.adapters.telegram_command_replies import (
         answer_callback_query,
@@ -2325,7 +2326,7 @@ def run_telegram_listener(
     token = (
         bot_token
         or os.getenv("TELEGRAM_BOT_TOKEN")
-        or load_secret("TELEGRAM_BOT_TOKEN", service_name="delivery-worker")
+        or load_secret("TELEGRAM_BOT_TOKEN", service_name="delivery_worker")
     )
     if not token:
         token_file = os.getenv("TELEGRAM_BOT_TOKEN_FILE")
@@ -2394,7 +2395,7 @@ def run_telegram_listener(
     set_outgoing_message_observer(_record_outgoing_bot_event)
 
     try:
-        while not stop_requested:
+        while not stop_requested and (stop_event is None or not stop_event.is_set()):
             try:
                 now_mono = time.monotonic()
                 if command_chat_id and now_mono >= next_presence_poll_at:

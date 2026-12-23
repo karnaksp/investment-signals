@@ -44,7 +44,7 @@ def run_once(settings: RuntimeSettings) -> BondConvergenceScanReceipt:
             ),
         )
         receipt = use_case.execute()
-        producer.flush()
+        producer.flush(timeout=30)
         return receipt
     finally:
         producer.close()

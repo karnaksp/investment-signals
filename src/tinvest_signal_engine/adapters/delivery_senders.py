@@ -277,11 +277,17 @@ class ConfiguredDeliverySender:
             logger.debug("Ignored recoverable error: %s", type(exc).__name__)
         file_shadow: dict[str, str] = {}
         file_live: dict[str, str] = {}
+        ov_dir_raw = (os.getenv("DELIVERY_HEALTH_SNAPSHOT_PATH") or "").strip()
+        ov_dir = (
+            _Path(ov_dir_raw).parent
+            if ov_dir_raw
+            else _Path("/var/lib/investment-signals-pro/runtime-health")
+        )
         for target_dict, filename in (
             (file_live, "detector-manual-overrides.json"),
             (file_shadow, "shadow-manual-overrides.json"),
         ):
-            ov_file = _Path("/var/lib/investment-signals-pro/runtime-health") / filename
+            ov_file = ov_dir / filename
             if ov_file.is_file():
                 try:
                     data = _json.loads(ov_file.read_text(encoding="utf-8"))
