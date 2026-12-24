@@ -412,8 +412,8 @@ def select_breaking_news_alerts(
     moex_prices: Mapping[str, Mapping[str, float]],
     trader_profile: TraderProfile,
     already_sent_ids: set[str],
-    hourly_sent_count: int,
-    max_per_hour: int = 3,
+    hourly_sent_count: int = 0,
+    max_per_hour: int | None = None,
     now: datetime | None = None,
     max_age_minutes: int = 30,
     impulse_max_age_minutes: int = 30,
@@ -424,19 +424,25 @@ def select_breaking_news_alerts(
     """Prefilter fresh first-source news candidates (all sources allowed) for the binary LLM gate.
 
     Combines:
-    - First-source fast delivery (no source-tier or 2nd-source corroboration wait);
+    - First-source fast delivery (no source-tier, corroboration wait, or artificial hourly cap);
     - Event x Surprise deterministic prefilter (rejects routine coupons, FX fixing, digests);
     - Market validation (MOEX 5m impulse + news-flow anomalies);
     - Portfolio & watchlist-aware score thresholds;
     - Cross-cluster anti-duplicate guard against recent sent alerts.
     """
-    remaining_slots = max(0, max_per_hour - hourly_sent_count)
-    if remaining_slots == 0:
-        return ()
+    if max_per_hour is not None and max_per_hour > 0:
+        remaining_slots: int | None = max(0, max_per_hour - hourly_sent_count)
+        if remaining_slots == 0:
+            return ()
+    else:
+        remaining_slots = None
 
-    # Default strictly to remaining_slots so older callers without an LLM gate
-    # can never burst more than max_per_hour alerts in a single tick.
-    candidate_cap = max_candidates if max_candidates is not None else remaining_slots
+    if max_candidates is not None:
+        candidate_cap: int | None = max_candidates
+    elif remaining_slots is not None:
+        candidate_cap = remaining_slots
+    else:
+        candidate_cap = 12
     ref_now = (
         datetime.now(tz=UTC)
         if now is None
@@ -447,7 +453,7 @@ def select_breaking_news_alerts(
     watch_tickers = {t.upper() for t in getattr(trader_profile, "watchlist", ())}
 
     for c in sorted(clusters, key=lambda x: x.impact_score, reverse=True):
-        if len(selected) >= candidate_cap:
+        if candidate_cap is not None and len(selected) >= candidate_cap:
             break
         if c.cluster_id in already_sent_ids or c.category == NewsEventCategory.NOISE:
             continue

@@ -1950,17 +1950,17 @@ def _enrich_breaking_news_candidate_html(
     )
     from tinvest_signal_engine.domain.llm_budget import LlmBudgetPolicy
 
-    daily_limit = int(os.getenv("LLM_DAILY_TOKEN_BUDGET") or "150000")
-    bn_quota_pct = int(os.getenv("BREAKING_NEWS_LLM_QUOTA_PCT") or "30")
+    daily_limit = int(os.getenv("LLM_DAILY_TOKEN_BUDGET") or "200000")
+    bn_quota_pct = int(os.getenv("BREAKING_NEWS_LLM_QUOTA_PCT") or "45")
     budget_store = RedisLlmBudgetStore(
         rc,
         policy=LlmBudgetPolicy(
             daily_total_tokens=daily_limit,
             quotas_pct={
-                "signal_enrichment": 40,
-                "briefings": 15,
+                "signal_enrichment": 38,
+                "briefings": 10,
                 "breaking_news": bn_quota_pct,
-                "copilot": 15,
+                "copilot": 7,
             },
         ),
     )
@@ -2126,7 +2126,8 @@ def dispatch_breaking_news_once(rc: Any, *, now_utc: datetime | None = None) -> 
     from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
     from tinvest_signal_engine.config import load_quiet_hours_policy_from_env
 
-    max_per_hour = int(os.getenv("BREAKING_NEWS_MAX_PER_HOUR") or "3")
+    raw_max_per_hour = int(os.getenv("BREAKING_NEWS_MAX_PER_HOUR") or "0")
+    max_per_hour: int | None = raw_max_per_hour if raw_max_per_hour > 0 else None
     max_age_minutes = int(os.getenv("BREAKING_NEWS_MAX_AGE_MINUTES") or "30")
     hub = RedisNewsHubStore(rc)
     clusters = hub.recent_clusters(limit=30, min_impact=55, max_age_hours=1.0)
@@ -2141,7 +2142,9 @@ def dispatch_breaking_news_once(rc: Any, *, now_utc: datetime | None = None) -> 
     }
     hourly_bucket = f"{KEY_BREAKING_HOURLY}:{int(time.time() // 3600)}"
     hourly_count = int(rc.get(hourly_bucket) or 0)
-    remaining_slots = max(0, max_per_hour - hourly_count)
+    remaining_slots: int | None = (
+        max(0, max_per_hour - hourly_count) if max_per_hour is not None else None
+    )
     if remaining_slots == 0:
         return 0
 
@@ -2166,7 +2169,7 @@ def dispatch_breaking_news_once(rc: Any, *, now_utc: datetime | None = None) -> 
         impulse_max_age_minutes=max_age_minutes,
         recent_sent_signatures=recent_sigs,
         flow_anomalies=flow_anomalies,
-        max_candidates=max(remaining_slots * 3, 6),
+        max_candidates=max(remaining_slots * 3, 6) if remaining_slots is not None else 12,
     )
     if not candidates:
         return 0
@@ -2179,7 +2182,7 @@ def dispatch_breaking_news_once(rc: Any, *, now_utc: datetime | None = None) -> 
     client = telegram_http_client()
     try:
         for cand in candidates:
-            if sent >= remaining_slots:
+            if remaining_slots is not None and sent >= remaining_slots:
                 break
             if is_duplicate_of_recent_breaking(cand.cluster, recent_sigs, now=ref_now):
                 rc.sadd(KEY_BREAKING_SENT_SET, cand.cluster.cluster_id)
