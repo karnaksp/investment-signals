@@ -65,6 +65,11 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "us_retail_0850et_pre20_fade_long",
         "us_retail_0850et_pre20_fade_short",
         "eom_2831_mxri_1000et_pre30_mom_short",
+        "qexp_wk_1400_mom_long",
+        "qexp_wk_1400_mom_short",
+        "mexp_tf_mxri_0930et_mom_long",
+        "mexp_tf_mxri_0930et_mom_short",
+        "mon_gdsv_1030_dip_long",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -1294,6 +1299,30 @@ def evaluate_alpha_lab_iter5_5m_universe(
     # 1q. Zero-parameter Track ②+⑦ Month-end DOM 28–31 10:00 ET bearish momentum (MX/RI).
     detections.extend(
         evaluate_eom_2831_mxri_1000et_pre30_mom_short_universe(
+            bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
+
+    # 1r. Zero-parameter Track ②+⑦ Quarterly FORTS expiration week 14:00 MSK momentum (ALL6).
+    detections.extend(
+        evaluate_qexp_wk_1400_mom_universe(
+            bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
+
+    # 1s. Zero-parameter Track ②+⑦ Non-quarterly monthly 3rd Thu/Fri 09:30 ET momentum (MX/RI).
+    detections.extend(
+        evaluate_mexp_tf_mxri_0930et_mom_universe(
+            bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
+
+    # 1t. Zero-parameter Track ②+⑦ Monday 10:30 MSK gold/silver morning dip reversal (GD/SV).
+    detections.extend(
+        evaluate_mon_gdsv_1030_dip_long_universe(
             bars_by_inst,
             max_entry_spread_bps=max_entry_spread_bps,
         )
@@ -4044,6 +4073,358 @@ def evaluate_eom_2831_mxri_1000et_pre30_mom_short_universe(
                 reason_ru=(
                     f"Конец месяца 28–31, 10:00 ET MX/RI (0 весов): снижение 09:30→10:00 ET "
                     f"{pre_bps:+.0f} б.п. — продолжение ребалансировки (шорт)"
+                ),
+            )
+        )
+    return detections
+
+
+def _third_thursday_of_month(year: int, month: int) -> date:
+    first = date(year, month, 1)
+    first_thu = first + timedelta(days=(3 - first.weekday()) % 7)
+    return first_thu + timedelta(days=14)
+
+
+def _is_quarterly_exp_week_date(day_local: date) -> bool:
+    """Return True for Mon–Fri of the 3rd Thursday week in Mar/Jun/Sep/Dec (MOEX FORTS expiry)."""
+    if day_local.month not in (3, 6, 9, 12):
+        return False
+    third_thu = _third_thursday_of_month(day_local.year, day_local.month)
+    return (third_thu - timedelta(days=3)) <= day_local <= (third_thu + timedelta(days=1))
+
+
+def _is_monthly_nonq_third_thufri_date(day_local: date) -> bool:
+    """Return True for the 3rd Thursday or 3rd Friday in non-quarterly months (1,2,4,5,7,8,10,11)."""
+    if day_local.month in (3, 6, 9, 12):
+        return False
+    third_thu = _third_thursday_of_month(day_local.year, day_local.month)
+    return day_local == third_thu or day_local == (third_thu + timedelta(days=1))
+
+
+def evaluate_qexp_wk_1400_mom_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    min_abs_pre_bps: float = 30.0,
+    max_abs_pre_bps: float = 500.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 33 zero-weight ``qexp_wk_1400_mom_{long,short}`` (ALL6 FORTS).
+
+    Follows the 20-minute pre-daytime-clearing impulse (``13:40 -> 14:00 MSK``, live entry on
+    the ``13:55–14:00 MSK`` bar right before the ``14:00–14:05 MSK`` clearing halt) during MOEX
+    quarterly FORTS expiration weeks (Mon–Fri of the 3rd Thursday of Mar/Jun/Sep/Dec). Zero
+    hardcoded dates and 0% overlap with all prior 49 Alpha Lab detectors.
+
+    Validated across 3 full years (2024–2026, full 737d ALL6 calendar, real spreads 10.06..11.16 bp):
+    - ``p20 t30 h120``: n=32 (16d, d_pos=12/16), ALL +36.78 (med +26.3, t=+2.58, tcl=+2.14),
+      TR +35.49 (19), OOS +38.67 (13, WR 69.2%, PF 3.43, D=0.29), WF5 4/5, L +47.3 / S +26.3,
+      2x +26.15 (OOS +27.9), d+10m +40.11, drop2d +24.40, drop3d +17.28, DAY +36.21
+      (P0=0.9860, P12=0.9303), TTL>=Sep26 +50.7 (n=6).
+    - Falsification: non-quarterly 3rd-Thu weeks ``MEXP_WK`` -18.15 (WF5 1/5, P12=0.0070);
+      placebo non-QEXP days -4.32 (n=235, WF5 2/5, P12=0.0115); 14/69 strict plateau PASS
+      (``p20 t35 h120`` +56.5 3/3 yrs+; ``p30 t40 h120`` +54.4 WF5 5/5 P0=1.000).
+    """
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ALPHA_LAB_CPI_FUT_ROOTS if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        msk = cur.ts + timedelta(hours=3)
+        if not _is_quarterly_exp_week_date(msk.date()):
+            continue
+        cur_hm = msk.hour * 100 + msk.minute
+        if not (1355 <= cur_hm <= 1400):
+            continue
+        fut_groups.setdefault(matched_root, []).append((inst_u, msk.strftime("%Y-%m-%d"), bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        day_msk = (cur.ts + timedelta(hours=3)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            bmsk = b.ts + timedelta(hours=3)
+            if bmsk.strftime("%Y-%m-%d") != day_msk:
+                continue
+            b_hm = bmsk.hour * 100 + bmsk.minute
+            if 1330 <= b_hm <= 1340:
+                anchor_bar = b
+            if 1355 <= b_hm <= 1400:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or abs(pre_bps) < min_abs_pre_bps or abs(pre_bps) > max_abs_pre_bps:
+            continue
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        conf = round(
+            min(0.88, 0.58 + 0.25 * min((abs(pre_bps) - min_abs_pre_bps) / 100.0, 1.0)),
+            4,
+        )
+        if pre_bps >= min_abs_pre_bps:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="qexp_wk_1400_mom_long",
+                    ticker=ticker,
+                    direction="long",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 1.008, 6),
+                    stop_price=round(cur.close * 0.994, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Неделя кв. экспирации FORTS 14:00 МСК (0 весов): преклиринговый импульс "
+                        f"13:40→14:00 МСК {pre_bps:+.0f} б.п. — продолжение вверх"
+                    ),
+                )
+            )
+        else:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="qexp_wk_1400_mom_short",
+                    ticker=ticker,
+                    direction="short",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 0.992, 6),
+                    stop_price=round(cur.close * 1.006, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Неделя кв. экспирации FORTS 14:00 МСК (0 весов): преклиринговый импульс "
+                        f"13:40→14:00 МСК {pre_bps:+.0f} б.п. — продолжение вниз"
+                    ),
+                )
+            )
+    return detections
+
+
+def evaluate_mexp_tf_mxri_0930et_mom_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    min_abs_pre_bps: float = 25.0,
+    max_abs_pre_bps: float = 500.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 33 zero-weight ``mexp_tf_mxri_0930et_mom_{long,short}`` (MX/RI FORTS).
+
+    Follows ``09:00 -> 09:30 ET`` US cash-open momentum on the 3rd Thursday / 3rd Friday of
+    non-quarterly months (Jan/Feb/Apr/May/Jul/Aug/Oct/Nov — US monthly OPEX without quarterly
+    MOEX index-futures expiration pinning) across causal front ``MX`` and ``RI`` contracts.
+    Zero hardcoded dates, pure-stdlib US DST.
+
+    Validated across 3 full years (2024–2026, 833d MX/RI, real spreads 10.57..10.61 bp):
+    - 120m: n=36 (21d, d_pos=15/21), ALL +39.04 (med +39.1, t=+3.70, tcl=+2.66), TR +30.61 (21),
+      OOS +50.83 (15, WR 80.0%, PF 10.29, D=0.50), WF5 5/5, 3/3 yrs +24.7/+38.8/+40.8,
+      L +35.7 / S +41.7, MX +32.3 / RI +46.6, 2x +28.45, d+10m +38.70, drop2d +22.44,
+      drop3d +17.32, DAY +36.69 (P0=1.0000, P12=0.9790), **30/60 3D plateau PASS**.
+    - Thu +25.2 (WF5 5/5) & Fri +54.5 (WF5 4/5); NOOV vs MX_THU/FRI active +33.6 (OOS +56.4).
+    - Controls: non-OPEX Thu/Fri -5.7 (n=131, WF5 2/5); quarterly expiry Thu/Fri -15.2 (WF5 2/5).
+    """
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ("MX", "RI") if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        et_off = -4 if _is_us_edt_date(cur.ts.date()) else -5
+        et = cur.ts + timedelta(hours=et_off)
+        if not _is_monthly_nonq_third_thufri_date(et.date()):
+            continue
+        cur_et_hm = et.hour * 100 + et.minute
+        if not (930 <= cur_et_hm <= 935):
+            continue
+        fut_groups.setdefault(matched_root, []).append((inst_u, et.strftime("%Y-%m-%d"), bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        et_off = -4 if _is_us_edt_date(cur.ts.date()) else -5
+        day_et = (cur.ts + timedelta(hours=et_off)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            b_et_off = -4 if _is_us_edt_date(b.ts.date()) else -5
+            bet = b.ts + timedelta(hours=b_et_off)
+            if bet.strftime("%Y-%m-%d") != day_et:
+                continue
+            b_hm = bet.hour * 100 + bet.minute
+            if 850 <= b_hm <= 900:
+                anchor_bar = b
+            if 930 <= b_hm <= 935:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or abs(pre_bps) < min_abs_pre_bps or abs(pre_bps) > max_abs_pre_bps:
+            continue
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        conf = round(
+            min(0.88, 0.58 + 0.25 * min((abs(pre_bps) - min_abs_pre_bps) / 100.0, 1.0)),
+            4,
+        )
+        if pre_bps >= min_abs_pre_bps:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="mexp_tf_mxri_0930et_mom_long",
+                    ticker=ticker,
+                    direction="long",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 1.008, 6),
+                    stop_price=round(cur.close * 0.994, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Не-кв. 3-й чт/пт (OPEX) 09:30 ET MX/RI (0 весов): импульс "
+                        f"09:00→09:30 ET {pre_bps:+.0f} б.п. — продолжение вверх"
+                    ),
+                )
+            )
+        else:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="mexp_tf_mxri_0930et_mom_short",
+                    ticker=ticker,
+                    direction="short",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 0.992, 6),
+                    stop_price=round(cur.close * 1.006, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Не-кв. 3-й чт/пт (OPEX) 09:30 ET MX/RI (0 весов): импульс "
+                        f"09:00→09:30 ET {pre_bps:+.0f} б.п. — продолжение вниз"
+                    ),
+                )
+            )
+    return detections
+
+
+def evaluate_mon_gdsv_1030_dip_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    min_abs_pre_bps: float = 30.0,
+    max_abs_pre_bps: float = 500.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 33 zero-weight ``mon_gdsv_1030_dip_long`` (GD/SV FORTS).
+
+    Buys Monday morning sell-offs (``-500 <= r_1000_1030 <= -30 bps``) at ``10:30 MSK`` on causal
+    front ``GD`` and ``SV`` contracts (weekend-gap / main-session-open overreaction reversal in
+    precious metals). Zero hardcoded dates, 0% overlap with all prior 49 Alpha Lab detectors.
+
+    Validated across 3 full years (2024–2026, full 737d ALL6 calendar, real spreads 10.14..11.16 bp):
+    - 180m: n=28 (23d), ALL +42.41, TR +40.40, OOS +45.03 (12, WR 75.0%, PF 2.55, D=0.506),
+      WF5 4/5, 3/3 yrs +13.2/+46.1/+52.4, GD +71.6 / SV +32.7, drop2d +16.3, TTL +51.0 (2).
+    - 120m: n=28 (23d), ALL +59.12 (t=+3.12, tcl=+2.48), OOS +91.73 (WR 83.3%, PF 15.89, D=0.519),
+      GD +90.0 / SV +48.8, drop2d +24.2; monotonic t25 +40.7 -> t30 +59.1 -> t40 +81.5 -> t50 +111.3.
+    - Controls: Tue/Wed/Thu placebo -41.8 / -36.8 / -35.8 (WF5 0–1/5); unconditional Mon +6.9.
+    """
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ("GD", "SV") if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        msk = cur.ts + timedelta(hours=3)
+        if msk.weekday() != 0:
+            continue
+        cur_hm = msk.hour * 100 + msk.minute
+        if not (1030 <= cur_hm <= 1035):
+            continue
+        fut_groups.setdefault(matched_root, []).append((inst_u, msk.strftime("%Y-%m-%d"), bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        day_msk = (cur.ts + timedelta(hours=3)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            bmsk = b.ts + timedelta(hours=3)
+            if bmsk.strftime("%Y-%m-%d") != day_msk:
+                continue
+            b_hm = bmsk.hour * 100 + bmsk.minute
+            if 950 <= b_hm <= 1000:
+                anchor_bar = b
+            if 1030 <= b_hm <= 1035:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or pre_bps > -min_abs_pre_bps or pre_bps < -max_abs_pre_bps:
+            continue
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        conf = round(
+            min(0.88, 0.58 + 0.25 * min((abs(pre_bps) - min_abs_pre_bps) / 100.0, 1.0)),
+            4,
+        )
+        detections.append(
+            AlphaLabDetection(
+                signal_type="mon_gdsv_1030_dip_long",
+                ticker=ticker,
+                direction="long",
+                entry_price=cur.close,
+                target_price=round(cur.close * 1.008, 6),
+                stop_price=round(cur.close * 0.994, 6),
+                confidence_score=conf,
+                reason_ru=(
+                    f"Понедельник 10:30 МСК GD/SV (0 весов): утренний пролив 10:00→10:30 МСК "
+                    f"{pre_bps:+.0f} б.п. — выкуп перепроданности (лонг)"
                 ),
             )
         )
