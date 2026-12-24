@@ -63,11 +63,6 @@ def parse_callback_data(raw: str | None) -> CallbackAction | None:
             if tf_ticker:
                 return CallbackAction(kind="sig", action="tf", arg1=parts[2], arg2=tf_ticker)
             return None
-        if len(parts) == 4 and parts[1] == "gtf" and parts[2] in {"1d", "3d", "7d"}:
-            tf_ticker = _clean_ticker(parts[3])
-            if tf_ticker:
-                return CallbackAction(kind="sig", action="gtf", arg1=parts[2], arg2=tf_ticker)
-            return None
         if len(parts) == 4 and parts[1] == "fb" and parts[2] in SIGNAL_FEEDBACK_LABELS:
             fb_ticker = _clean_ticker(parts[3])
             if fb_ticker:
@@ -286,41 +281,25 @@ def build_curve_roots_keyboard(
     return {"inline_keyboard": rows}
 
 
-def build_chart_action_keyboard(
-    ticker: str,
-    *,
-    active_tf: str = "1d",
-    mode: str = "moex",
-    supports_global: bool = False,
-) -> dict[str, object] | None:
+def build_chart_action_keyboard(ticker: str, *, active_tf: str = "1d") -> dict[str, object] | None:
     t = _clean_ticker(ticker)
     if not t:
         return None
     tf_norm = active_tf if active_tf in {"1d", "3d", "7d"} else "1d"
-    mode_norm = "global" if (supports_global and mode == "global") else "moex"
-    tf_prefix = "sig:gtf" if mode_norm == "global" else "sig:tf"
     labels = (("1d", "Сегодня"), ("3d", "3 дня"), ("7d", "7 дней"))
-    rows: list[list[dict[str, str]]] = [
-        [
-            _btn(f"• {lbl}" if code == tf_norm else lbl, f"{tf_prefix}:{code}:{t}")
-            for code, lbl in labels
-        ]
-    ]
-    if supports_global:
-        rows.append(
+    return {
+        "inline_keyboard": [
             [
-                _btn("• 🇷🇺 MOEX" if mode_norm == "moex" else "🇷🇺 MOEX", f"sig:tf:{tf_norm}:{t}"),
-                _btn("• 🌍 Глобал → MOEX" if mode_norm == "global" else "🌍 Глобал → MOEX", f"sig:gtf:{tf_norm}:{t}"),
-            ]
-        )
-    rows.append(
-        [
-            _btn("🔄 Обновить", f"{tf_prefix}:{tf_norm}:{t}"),
-            _btn("★ Избр.", f"sig:watch:{t}"),
-            _btn("🔍 Разбор", f"sig:ask:{t}"),
+                _btn(f"• {lbl}" if code == tf_norm else lbl, f"sig:tf:{code}:{t}")
+                for code, lbl in labels
+            ],
+            [
+                _btn("🔄 Обновить", f"sig:tf:{tf_norm}:{t}"),
+                _btn("★ Избр.", f"sig:watch:{t}"),
+                _btn("🔍 Разбор", f"sig:ask:{t}"),
+            ],
         ]
-    )
-    return {"inline_keyboard": rows}
+    }
 
 
 def build_heatmap_sector_keyboard() -> dict[str, object]:

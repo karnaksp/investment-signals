@@ -199,26 +199,17 @@ def test_tv_global_meta_parses_all_six_spot_feeds() -> None:
 
 
 def test_chart_global_callbacks_and_keyboard() -> None:
-    act = parse_callback_data("sig:gtf:3d:GDH7")
-    assert act is not None
-    assert (act.kind, act.action, act.arg1, act.arg2) == ("sig", "gtf", "3d", "GDH7")
-
+    assert parse_callback_data("sig:gtf:3d:GDH7") is None
     assert parse_callback_data("sig:gtf:4h:GDH7") is None
 
-    kb_comm_global = build_chart_action_keyboard("GDH7", active_tf="3d", mode="global", supports_global=True)
-    assert kb_comm_global is not None
-    rows = kb_comm_global["inline_keyboard"]
-    assert len(rows) == 3
-    assert rows[0][1]["callback_data"] == "sig:gtf:3d:GDH7"
+    kb_comm = build_chart_action_keyboard("GDH7", active_tf="3d")
+    assert kb_comm is not None
+    rows = kb_comm["inline_keyboard"]
+    assert len(rows) == 2
+    assert rows[0][1]["callback_data"] == "sig:tf:3d:GDH7"
+    assert rows[0][1]["text"] == "• 3 дня"
     assert rows[1][0]["callback_data"] == "sig:tf:3d:GDH7"
-    assert rows[1][1]["callback_data"] == "sig:gtf:3d:GDH7"
-    assert rows[1][1]["text"].startswith("• ")
-    assert rows[2][0]["callback_data"] == "sig:gtf:3d:GDH7"
-
-    kb_stock = build_chart_action_keyboard("SBER", active_tf="1d", mode="global", supports_global=False)
-    assert kb_stock is not None
-    assert len(kb_stock["inline_keyboard"]) == 2
-    assert kb_stock["inline_keyboard"][0][0]["callback_data"] == "sig:tf:1d:SBER"
+    assert all("Глобал" not in btn["text"] and "MOEX" not in btn["text"] for row in rows for btn in row)
 
 
 def test_render_chart_png_global_and_moex_parity_variants() -> None:
