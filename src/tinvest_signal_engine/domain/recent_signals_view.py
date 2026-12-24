@@ -90,6 +90,8 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "cbr_presser_1600_mom_short": "Пресс-конференция ЦБ РФ 16:00 МСК: импульс (шорт)",
     "cpi_0830et_pre60_fade_long": "CPI США 08:30 ET: откат предрелиза 60м (лонг)",
     "cpi_0830et_pre60_fade_short": "CPI США 08:30 ET: откат предрелиза 60м (шорт)",
+    "uk_cpi_0700uk_pre30_fade_long": "CPI Великобритании 07:00 UK: откат предрелиза 30м (лонг)",
+    "uk_cpi_0700uk_pre30_fade_short": "CPI Великобритании 07:00 UK: откат предрелиза 30м (шорт)",
     "okx_moex_basis_z_mr_long": "Кросс-биржа OKX↔MOEX: дисконт базиса Z≤-2.5 (лонг)",
     "okx_moex_basis_z_mr_short": "Кросс-биржа OKX↔MOEX: премия базиса Z≥+2.5 (шорт)",
     "okx_moex_fast_basis_rsj_long": "OKX↔MOEX быстрый базис 12ч × RSJ≤0 (лонг)",

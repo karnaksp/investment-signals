@@ -43,6 +43,8 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "cbr_presser_1600_mom_short",
         "cpi_0830et_pre60_fade_long",
         "cpi_0830et_pre60_fade_short",
+        "uk_cpi_0700uk_pre30_fade_long",
+        "uk_cpi_0700uk_pre30_fade_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -1114,8 +1116,9 @@ def evaluate_alpha_lab_iter5_5m_universe(
     max_entry_spread_bps: float = 15.0,
     cbr_key_rate_dates: frozenset[str] | None = None,
     cpi_release_dates: frozenset[str] | None = None,
+    uk_cpi_release_dates: frozenset[str] | None = None,
 ) -> list[AlphaLabDetection]:
-    """Evaluate stateless 5m Alpha Lab detectors (incl. CBR & US CPI macro calendars when supplied)."""
+    """Evaluate stateless 5m Alpha Lab detectors (incl. CBR, US CPI & UK CPI calendars when supplied)."""
     detections: list[AlphaLabDetection] = []
     # 1. Zero-parameter Track ①+②+④ stateless crossing rule on CORE-25 TQBR (no market grid needed).
     for inst in sorted(bars_by_inst):
@@ -1157,6 +1160,16 @@ def evaluate_alpha_lab_iter5_5m_universe(
             evaluate_cpi_0830et_pre60_fade_universe(
                 bars_by_inst,
                 cpi_release_dates=cpi_release_dates,
+                max_entry_spread_bps=max_entry_spread_bps,
+            )
+        )
+
+    # 1i. Zero-parameter Track ②+⑦ ONS UK CPI 07:00 London pre-release 30m drift fade (ALL6 FORTS).
+    if uk_cpi_release_dates:
+        detections.extend(
+            evaluate_uk_cpi_0700uk_pre30_fade_universe(
+                bars_by_inst,
+                uk_cpi_release_dates=uk_cpi_release_dates,
                 max_entry_spread_bps=max_entry_spread_bps,
             )
         )
@@ -2507,6 +2520,143 @@ def evaluate_cpi_0830et_pre60_fade_universe(
     return detections
 
 
+def _is_uk_bst_date(day_utc: date) -> bool:
+    """Return True when ``day_utc`` falls inside UK British Summer Time (no tzdata needed).
+
+    Follows the EU/UK rule: last Sunday of March through the day before the last Sunday of October.
+    """
+    mar_last_sun = 31 - (date(day_utc.year, 3, 31).weekday() + 1) % 7
+    oct_last_sun = 31 - (date(day_utc.year, 10, 31).weekday() + 1) % 7
+    return date(day_utc.year, 3, mar_last_sun) <= day_utc < date(day_utc.year, 10, oct_last_sun)
+
+
+def evaluate_uk_cpi_0700uk_pre30_fade_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    uk_cpi_release_dates: frozenset[str],
+    max_entry_spread_bps: float = 15.0,
+    min_abs_pre_bps: float = 15.0,
+    max_abs_pre_bps: float = 500.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 23 zero-weight ``uk_cpi_0700uk_pre30_fade_{long,short}`` (ALL6 FORTS).
+
+    Fades the pre-release 30-minute drift (``06:30 -> 07:00 UK`` = ``08:30->09:00 BST`` or
+    ``09:30->10:00 GMT`` MSK) at the exact ONS UK CPI release timestamp (``07:00 London``)
+    across front ``GD``, ``SV``, ``MX``, ``RI``, ``Si``, ``CR`` contracts. Zero hardcoded dates
+    in ``domain/`` (dates supplied via ``MacroEventCalendar``).
+
+    Validated across 3 full years (2024–2026, 36 exact ``ons.gov.uk`` dates):
+    - ALL6 ``p30 t15 h120`` (real spreads 10.06..11.16 bp): n=32 (13d), ALL +22.4 (med +33.8,
+      t=+2.74, tcl=+1.85), TR +21.6, OOS +23.6 (WR 69.2%, PF 4.31, D=0.48), WF5 5/5, m=10/13,
+      24:+36.4/25:+11.3/26:+26.9, BST +25.7/GMT +20.4, EX-JUL +17.7, d+10m +11.7,
+      2x_cost (~21 bp) +11.8/OOS +13.0 PASS, LOTO min +15.5, LODO min +17.7, drop2d +13.4,
+      day-avg +21.28 (wr=76.9%, P(>0)=0.9614, P(>+12)=0.8066), blind 2024–2025 +16.7 (WR 64.3%).
+    - Release-clock spike (t20): 06:40 -11.6 -> 06:50 +25.0 -> 07:00 +31.6 -> 07:10 +5.9 -> 07:20 -20.0.
+    - True placebo (40 random non-CPI Wednesdays at 07:00 UK): -22.5 (t=-2.17, OOS -24.9, WR 21.4%, PF 0.12).
+    """
+    if not uk_cpi_release_dates:
+        return []
+
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ALPHA_LAB_CPI_FUT_ROOTS if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        uk_off = 1 if _is_uk_bst_date(cur.ts.date()) else 0
+        uk = cur.ts + timedelta(hours=uk_off)
+        day_uk = uk.strftime("%Y-%m-%d")
+        if day_uk not in uk_cpi_release_dates:
+            continue
+        cur_uk_hm = uk.hour * 100 + uk.minute
+        if not (700 <= cur_uk_hm <= 705):
+            continue
+        fut_groups.setdefault(matched_root, []).append((inst_u, day_uk, bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        uk_off = 1 if _is_uk_bst_date(cur.ts.date()) else 0
+        day_uk = (cur.ts + timedelta(hours=uk_off)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            b_uk_off = 1 if _is_uk_bst_date(b.ts.date()) else 0
+            buk = b.ts + timedelta(hours=b_uk_off)
+            if buk.strftime("%Y-%m-%d") != day_uk:
+                continue
+            b_hm = buk.hour * 100 + buk.minute
+            if 620 <= b_hm <= 630:
+                anchor_bar = b
+            if 700 <= b_hm <= 705:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None:
+            continue
+        if anchor_bar.close <= 0.0:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or abs(pre_bps) < min_abs_pre_bps or abs(pre_bps) > max_abs_pre_bps:
+            continue
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        conf = round(
+            min(0.86, 0.58 + 0.25 * min((abs(pre_bps) - min_abs_pre_bps) / 80.0, 1.0)),
+            4,
+        )
+        # Fade the pre-UK-CPI 30m drift (positive pre_bps -> short, negative pre_bps -> long).
+        if pre_bps < 0.0:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="uk_cpi_0700uk_pre30_fade_long",
+                    ticker=ticker,
+                    direction="long",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 1.006, 6),
+                    stop_price=round(cur.close * 0.995, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"CPI Великобритании 07:00 UK (0 весов, ALL6): предрелизный дрифт 30м "
+                        f"{pre_bps:+.0f} б.п. — контртрендовый откат вверх"
+                    ),
+                )
+            )
+        else:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="uk_cpi_0700uk_pre30_fade_short",
+                    ticker=ticker,
+                    direction="short",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 0.994, 6),
+                    stop_price=round(cur.close * 1.005, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"CPI Великобритании 07:00 UK (0 весов, ALL6): предрелизный дрифт 30м "
+                        f"{pre_bps:+.0f} б.п. — контртрендовый откат вниз"
+                    ),
+                )
+            )
+    return detections
+
+
 @dataclass(frozen=True, slots=True)
 class OkxMoexFastBasisState:
     """Fast 12h (72 × 10m) OKX↔MOEX basis baseline paired with trailing 2h MOEX RSJ_12."""
@@ -2592,6 +2742,7 @@ def evaluate_okx_moex_fast_basis_rsj(
     now_utc: datetime,
     spread_bps: float | None = None,
     okx_ret_1h_bps: float | None = None,
+    okx_oi_usd_chg_4h_pct: float | None = None,
     min_abs_z: float = 2.5,
     min_abs_dev_bps: float = 18.0,
     max_abs_bps: float = 500.0,
@@ -2656,8 +2807,24 @@ def evaluate_okx_moex_fast_basis_rsj(
     sizing_note = ""
     conf_adj = 0.0
     if okx_ret_1h_bps is not None:
-        # Iter 21 s_or1h sizing (0 extra SQL, h=120m n=88: +45.7->+55.8, Δ=+10.1, P=0.9786, WF3 3/3, 3/3 coins, 4/4 mo).
-        if direction_sign * okx_ret_1h_bps > 0.0:
+        or1h_ok = direction_sign * okx_ret_1h_bps > 0.0
+        # Iter 23 verified 2x2 (OKX Δ1ч + OKX OI USD 4ч <= 0 deleveraging unwind):
+        # 115d (corr=+0.61..+0.77 with OKX oiUsd): 30m Δ=+7.2 (P=0.993, WF3 3/3, m=4/4),
+        # 60m Δ=+8.9 (P=0.975, WF3 3/3, m=4/4), 120m Δ=+13.0 (P=0.980, WF3 3/3, hi=+116.4 vs lo=+8.3).
+        # Direct 30d OKX: 30m +6.4 (WF3 3/3), 60m +10.4 (P=0.913), 120m +15.7 (P=0.986, WF3 3/3, m=2/2).
+        if okx_oi_usd_chg_4h_pct is not None and math.isfinite(okx_oi_usd_chg_4h_pct):
+            oi_ok = float(okx_oi_usd_chg_4h_pct) <= 0.0
+            if or1h_ok and oi_ok:
+                sizing_note = f", увер. повыш. 1.6x (OKX Δ1ч+OI4ч={okx_oi_usd_chg_4h_pct:+.1f}%)"
+                conf_adj = 0.12
+            elif (not or1h_ok) and (not oi_ok):
+                sizing_note = f", увер. пониж. 0.4x (OKX Δ1ч+OI4ч={okx_oi_usd_chg_4h_pct:+.1f}%)"
+                conf_adj = -0.12
+            else:
+                sizing_note = f", увер. норм. 1.0x (OKX Δ1ч/OI4ч={okx_oi_usd_chg_4h_pct:+.1f}%)"
+                conf_adj = 0.0
+        # Iter 21 s_or1h fallback sizing (0 extra SQL, h=120m n=88: +45.7->+55.8, Δ=+10.1, P=0.9786).
+        elif or1h_ok:
             sizing_note = ", увер. повыш. 1.4x (OKX Δ1ч)"
             conf_adj = 0.06
         else:
@@ -2918,6 +3085,7 @@ def evaluate_okx_moex_basis_jump_mr(
     spread_bps: float | None = None,
     okx_ret_1h_bps: float | None = None,
     okx_lsr_chg_4h_pct: float | None = None,
+    okx_oi_usd_chg_4h_pct: float | None = None,
     min_abs_jump_bps: float = 25.0,
     max_abs_jump_bps: float = 300.0,
     max_abs_bps: float = 500.0,
@@ -2996,17 +3164,32 @@ def evaluate_okx_moex_basis_jump_mr(
     #   4/4 mo, 3/3 coins), 30m +1.80 (P=0.902, WF3 3/3), 120m +3.49 (P=0.939, WF3 3/3).
     base_conf = min(0.88, 0.56 + 0.004 * min(abs(jump_bps) - min_abs_jump_bps, 80.0))
     or1h_ok = dir_sign * okx_ret_1h_bps >= 0.0
-    if okx_lsr_chg_4h_pct is not None and math.isfinite(okx_lsr_chg_4h_pct):
-        lsr_ok = dir_sign * float(okx_lsr_chg_4h_pct) <= 0.0
+    has_lsr = okx_lsr_chg_4h_pct is not None and math.isfinite(okx_lsr_chg_4h_pct)
+    has_oi = okx_oi_usd_chg_4h_pct is not None and math.isfinite(okx_oi_usd_chg_4h_pct)
+    if has_lsr and has_oi:
+        # Iter 23 verified 3-way (OKX Δ1ч + LSR4ч + OI USD 4ч <= 0 deleveraging unwind):
+        # 115d: 30m Δ=+4.4 (P=0.999, WF3 3/3), 60m Δ=+5.5 (P=0.998, BCΔ=+1.6 P=0.974, WF3 3/3),
+        # 120m Δ=+6.1 (P=0.991, c=3/3, s=2/2). Direct 30d OKX beats 2x2 on 3/3 horizons
+        # (30m P=0.910 WF3 3/3, 60m WF3 3/3, 120m P=0.969 WF3 3/3 m=2/2 s=2/2).
+        lsr_val = float(okx_lsr_chg_4h_pct)  # type: ignore[arg-type]
+        oi_val = float(okx_oi_usd_chg_4h_pct)  # type: ignore[arg-type]
+        score = int(or1h_ok) + int(dir_sign * lsr_val <= 0.0) + int(oi_val <= 0.0)
+        mult_map = {3: ("1.6x", "повыш.", 0.14), 2: ("1.2x", "ум. повыш.", 0.06), 1: ("0.8x", "ум. пониж.", -0.06), 0: ("0.4x", "пониж.", -0.14)}
+        mult_lbl, adj_lbl, delta_c = mult_map[score]
+        conf = round(max(0.28, min(0.95, base_conf + delta_c)), 4)
+        or1h_note = f", увер. {adj_lbl} {mult_lbl} (OKX Δ1ч+LSR4ч={lsr_val:+.1f}%+OI4ч={oi_val:+.1f}%)"
+    elif has_lsr:
+        lsr_val = float(okx_lsr_chg_4h_pct)  # type: ignore[arg-type]
+        lsr_ok = dir_sign * lsr_val <= 0.0
         if or1h_ok and lsr_ok:
             conf = round(min(0.95, base_conf + 0.14), 4)
-            or1h_note = f", увер. повыш. 1.6x (OKX Δ1ч+LSR4ч={okx_lsr_chg_4h_pct:+.1f}%)"
+            or1h_note = f", увер. повыш. 1.6x (OKX Δ1ч+LSR4ч={lsr_val:+.1f}%)"
         elif (not or1h_ok) and (not lsr_ok):
             conf = round(max(0.28, base_conf - 0.14), 4)
-            or1h_note = f", увер. пониж. 0.4x (OKX Δ1ч+LSR4ч={okx_lsr_chg_4h_pct:+.1f}%)"
+            or1h_note = f", увер. пониж. 0.4x (OKX Δ1ч+LSR4ч={lsr_val:+.1f}%)"
         else:
             conf = round(base_conf, 4)
-            or1h_note = f", увер. норм. 1.0x (OKX Δ1ч/LSR4ч={okx_lsr_chg_4h_pct:+.1f}%)"
+            or1h_note = f", увер. норм. 1.0x (OKX Δ1ч/LSR4ч={lsr_val:+.1f}%)"
     elif or1h_ok:
         conf = round(min(0.95, base_conf + 0.08), 4)
         or1h_note = ", увер. повыш. 1.4x (OKX Δ1ч сонаправл.)"

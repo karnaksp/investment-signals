@@ -445,6 +445,7 @@ def _evaluate_live_alpha_lab_patterns(
                 flow_by_inst,
                 cbr_key_rate_dates=macro_cal.cbr_key_rate_dates,
                 cpi_release_dates=macro_cal.cpi_release_dates,
+                uk_cpi_release_dates=macro_cal.uk_cpi_release_dates,
             )
         )
     except Exception as exc:
@@ -636,6 +637,8 @@ def _persist_shadow_triggers(
             "cbr_presser_1600_mom_short",
             "cpi_0830et_pre60_fade_long",
             "cpi_0830et_pre60_fade_short",
+            "uk_cpi_0700uk_pre30_fade_long",
+            "uk_cpi_0700uk_pre30_fade_short",
         }:
             cd_seconds = 21_600
         else:
@@ -990,21 +993,36 @@ _DEFAULT_MACRO_CALENDAR_JSON = json.dumps(
             "2027-11-10",
             "2027-12-10",
         ],
+        "uk_cpi_release_dates": [
+            "2026-12-16",
+            "2027-01-20",
+            "2027-02-17",
+            "2027-03-24",
+            "2027-04-21",
+            "2027-06-16",
+            "2027-07-21",
+            "2027-08-18",
+            "2027-09-15",
+            "2027-10-20",
+            "2027-11-17",
+            "2027-12-15",
+        ],
     }
 )
 
 
 def _load_macro_event_calendar(rc: Any) -> MacroEventCalendar:
-    """Load macro calendar from env/Redis, defaulting to official 2026–2027 cbr.ru & BLS schedules."""
+    """Load macro calendar from env/Redis, defaulting to official 2026–2027 cbr.ru, BLS & ONS schedules."""
     defaults = parse_macro_calendar_payload(_DEFAULT_MACRO_CALENDAR_JSON)
     raw_env = os.getenv("MACRO_CALENDAR_JSON")
     if raw_env:
         try:
             cal = parse_macro_calendar_payload(raw_env)
-            if cal.cbr_key_rate_dates or cal.cpi_release_dates:
+            if cal.cbr_key_rate_dates or cal.cpi_release_dates or cal.uk_cpi_release_dates:
                 return MacroEventCalendar(
                     cbr_key_rate_dates=cal.cbr_key_rate_dates or defaults.cbr_key_rate_dates,
                     cpi_release_dates=cal.cpi_release_dates or defaults.cpi_release_dates,
+                    uk_cpi_release_dates=cal.uk_cpi_release_dates or defaults.uk_cpi_release_dates,
                 )
         except Exception as exc:
             logger.debug("Invalid MACRO_CALENDAR_JSON env skipped: %s", exc)
@@ -1013,10 +1031,11 @@ def _load_macro_event_calendar(rc: Any) -> MacroEventCalendar:
         if raw_redis:
             text = raw_redis.decode("utf-8") if isinstance(raw_redis, bytes) else str(raw_redis)
             cal = parse_macro_calendar_payload(text)
-            if cal.cbr_key_rate_dates or cal.cpi_release_dates:
+            if cal.cbr_key_rate_dates or cal.cpi_release_dates or cal.uk_cpi_release_dates:
                 return MacroEventCalendar(
                     cbr_key_rate_dates=cal.cbr_key_rate_dates or defaults.cbr_key_rate_dates,
                     cpi_release_dates=cal.cpi_release_dates or defaults.cpi_release_dates,
+                    uk_cpi_release_dates=cal.uk_cpi_release_dates or defaults.uk_cpi_release_dates,
                 )
     except Exception as exc:
         logger.debug("Redis macro calendar read skipped: %s", exc)
@@ -1139,6 +1158,68 @@ def _fetch_okx_lsr_chg_4h_pct(okx_symbol: str, rc: Any) -> float | None:
     return chg_pct
 
 
+def _fetch_okx_oi_usd_chg_4h_pct(okx_symbol: str, rc: Any) -> float | None:
+    """On-demand 4h log-change (%) of OKX 1H open interest (USD) via rubik v5 API."""
+    inst_id = okx_symbol.strip().upper()
+    if not inst_id:
+        return None
+    cache_key = f"shadow:alpha_lab:okx_oi_usd_c4h:{inst_id}"
+    try:
+        cached = rc.get(cache_key)
+        if cached is not None:
+            text = cached.decode("utf-8") if isinstance(cached, bytes) else str(cached)
+            val = float(text)
+            if math.isfinite(val):
+                return val
+    except Exception as exc:
+        logger.debug("OKX OI4h cache read skipped: %s", exc)
+    try:
+        import httpx
+
+        resp = httpx.get(
+            "https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-history",
+            params={"instId": inst_id, "period": "1H", "limit": 12},
+            timeout=5.0,
+            headers={"User-Agent": "Mozilla/5.0"},
+            trust_env=False,
+        )
+        if resp.status_code != 200:
+            return None
+        payload = resp.json()
+        if str(payload.get("code")) != "0":
+            return None
+        rows = payload.get("data") or []
+        now_ms = int(time.time() * 1000)
+        # Drop still-forming 1H bar; row format is [ts_open_ms, oi_contracts, oi_ccy, oi_usd].
+        closed = sorted(
+            (
+                (int(r[0]), float(r[3]))
+                for r in rows
+                if len(r) >= 4 and int(r[0]) + 3_600_000 <= now_ms and float(r[3]) > 0.0
+            ),
+            key=lambda x: x[0],
+            reverse=True,
+        )
+        if len(closed) < 5:
+            return None
+        ts_now, oi_now = closed[0]
+        target_ms = ts_now - 4 * 3_600 * 1000
+        ts_prev, oi_prev = min(closed[1:], key=lambda x: abs(x[0] - target_ms))
+        if abs(ts_prev - target_ms) > 600_000 or oi_prev <= 0.0:
+            return None
+        chg_pct = round(math.log(oi_now / oi_prev) * 100.0, 4)
+        if not math.isfinite(chg_pct):
+            return None
+    except Exception as exc:
+        logger.debug("OKX rubik OI4h fetch skipped for %s: %s", inst_id, exc)
+        return None
+    try:
+        rc.set(cache_key, str(chg_pct), ex=180)
+    except Exception as exc:
+        logger.debug("OKX OI4h cache write skipped: %s", exc)
+    return chg_pct
+
+
 def _evaluate_live_okx_moex_basis_z(
     rc: Any,
     prices: dict[str, Any],
@@ -1237,6 +1318,21 @@ def _evaluate_live_okx_moex_basis_z(
                 okx_ret_1h_bps=okx_r1h,
             )
             if det_fast is not None:
+                # On-demand enrichment with live OKX 4h USD open-interest contraction (Iter 23).
+                oi_c4h = _fetch_okx_oi_usd_chg_4h_pct(okx_sym, rc)
+                if oi_c4h is not None:
+                    det_fast_enriched = evaluate_okx_moex_fast_basis_rsj(
+                        local_ticker=local_tk,
+                        moex_price=moex_px,
+                        okx_price=okx_px,
+                        state=fast_states.get(local_tk),
+                        now_utc=ts,
+                        spread_bps=sp_val,
+                        okx_ret_1h_bps=okx_r1h,
+                        okx_oi_usd_chg_4h_pct=oi_c4h,
+                    )
+                    if det_fast_enriched is not None:
+                        det_fast = det_fast_enriched
                 out.append(
                     {
                         "at": ts.isoformat(),
@@ -1259,9 +1355,10 @@ def _evaluate_live_okx_moex_basis_z(
                 okx_ret_1h_bps=okx_r1h,
             )
             if det_jump is not None:
-                # On-demand 0ms-overhead enrichment with live OKX 4h L/S account ratio change (Iter 22).
+                # On-demand enrichment with live OKX 4h L/S ratio (Iter 22) & USD OI 4h (Iter 23).
                 lsr_c4h = _fetch_okx_lsr_chg_4h_pct(okx_sym, rc)
-                if lsr_c4h is not None:
+                oi_c4h = _fetch_okx_oi_usd_chg_4h_pct(okx_sym, rc)
+                if lsr_c4h is not None or oi_c4h is not None:
                     det_jump_enriched = evaluate_okx_moex_basis_jump_mr(
                         local_ticker=local_tk,
                         moex_price=moex_px,
@@ -1273,6 +1370,7 @@ def _evaluate_live_okx_moex_basis_z(
                         spread_bps=sp_val,
                         okx_ret_1h_bps=okx_r1h,
                         okx_lsr_chg_4h_pct=lsr_c4h,
+                        okx_oi_usd_chg_4h_pct=oi_c4h,
                     )
                     if det_jump_enriched is not None:
                         det_jump = det_jump_enriched

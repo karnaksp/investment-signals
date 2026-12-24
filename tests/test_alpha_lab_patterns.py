@@ -22,9 +22,11 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     AlphaLabCandle,
     FrozenLogisticModel,
     OkxMoexBasisBaseline,
+    OkxMoexFastBasisState,
     TradeBar5m,
     _compute_bpq_semibetas_series,
     _compute_day_cusum_last,
+    _is_uk_bst_date,
     _is_us_edt_date,
     compute_moex_10m_rsj_last,
     compute_okx_moex_basis_baseline,
@@ -43,6 +45,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_okx_moex_basis_z_reversion,
     evaluate_okx_moex_fast_basis_rsj,
     evaluate_okx_moex_multicoin_basis_mr,
+    evaluate_uk_cpi_0700uk_pre30_fade_universe,
     evaluate_vwap_pm_rsj_pullback,
     evaluate_vwap_res_flow_universe,
     is_alpha_lab_moex33_instrument,
@@ -222,6 +225,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "cbr_presser_1600_mom_short",
             "cpi_0830et_pre60_fade_long",
             "cpi_0830et_pre60_fade_short",
+            "uk_cpi_0700uk_pre30_fade_long",
+            "uk_cpi_0700uk_pre30_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -1796,3 +1801,175 @@ def test_okx_moex_basis_jump_mr_lsr_2x2_sizing() -> None:
     assert d_s_lo is not None
     assert "0.4x (OKX Δ1ч+LSR4ч=-6.2%)" in d_s_lo.reason_ru
     assert d_s_hi.confidence_score > d_s_lo.confidence_score
+
+
+def test_uk_cpi_0700uk_pre30_fade_bst_gmt_and_guards() -> None:
+    """Verify Iteration 23 zero-weight ONS UK CPI 07:00 UK pre30 fade detector."""
+    assert _is_uk_bst_date(date(2026, 7, 22)) is True
+    assert _is_uk_bst_date(date(2026, 12, 16)) is False
+    assert _is_uk_bst_date(date(2026, 3, 28)) is False
+    assert _is_uk_bst_date(date(2026, 3, 29)) is True
+    assert _is_uk_bst_date(date(2026, 10, 24)) is True
+    assert _is_uk_bst_date(date(2026, 10, 25)) is False
+
+    cal = parse_macro_calendar_payload(
+        {"uk_cpi_release_dates": ["2026-07-22", "2026-12-16"]}
+    )
+    assert cal.is_uk_cpi_release_day("2026-07-22") is True
+    assert cal.is_uk_cpi_release_day("2026-07-23") is False
+
+    def _make_uk_bars(
+        *,
+        day_uk: str = "2026-12-16",
+        bst: bool = False,
+        pre_mult: float = 1.003,
+        spread_bps: float | None = 1.5,
+        end_uk_hm: tuple[int, int] = (7, 0),
+        include_0700: bool = True,
+    ) -> list[TradeBar5m]:
+        yr, mo, da = (int(x) for x in day_uk.split("-"))
+        uk_off = 1 if bst else 0
+        bars: list[TradeBar5m] = []
+        end_m = end_uk_hm[0] * 60 + end_uk_hm[1]
+        for mins in range(6 * 60 + 20, end_m + 1, 5):
+            if not include_0700 and mins == 7 * 60:
+                continue
+            ts = datetime(yr, mo, da, mins // 60, mins % 60, tzinfo=UTC) - timedelta(hours=uk_off)
+            px = 100.0 if mins <= 6 * 60 + 30 else 100.0 * pre_mult
+            bars.append(
+                TradeBar5m(ts=ts, close=px, sum_qty=50.0, sum_pv=50.0 * px, n_trades=10, spread_bps=spread_bps)
+            )
+        return bars
+
+    # GMT (winter): 07:00 UK = 07:00 UTC = 10:00 MSK; +30bp pre-drift -> SHORT fade
+    uni_gmt = {
+        "GDH7_SPBFUT": _make_uk_bars(day_uk="2026-12-16", bst=False, pre_mult=1.003),
+        "SVH7_SPBFUT": _make_uk_bars(day_uk="2026-12-16", bst=False, pre_mult=0.997),
+        "SiH7_SPBFUT": _make_uk_bars(day_uk="2026-12-16", bst=False, pre_mult=1.003),
+    }
+    dets_gmt = evaluate_uk_cpi_0700uk_pre30_fade_universe(
+        uni_gmt, uk_cpi_release_dates=cal.uk_cpi_release_dates
+    )
+    by_tk = {d.ticker: d for d in dets_gmt}
+    assert set(by_tk) == {"GDH7", "SVH7", "SIH7"}
+    assert by_tk["GDH7"].signal_type == "uk_cpi_0700uk_pre30_fade_short"
+    assert by_tk["SVH7"].signal_type == "uk_cpi_0700uk_pre30_fade_long"
+
+    # BST (summer): 07:00 UK = 06:00 UTC = 09:00 MSK
+    dets_bst = evaluate_uk_cpi_0700uk_pre30_fade_universe(
+        {"MXU6_SPBFUT": _make_uk_bars(day_uk="2026-07-22", bst=True, pre_mult=0.997)},
+        uk_cpi_release_dates=cal.uk_cpi_release_dates,
+    )
+    assert len(dets_bst) == 1
+    assert dets_bst[0].signal_type == "uk_cpi_0700uk_pre30_fade_long"
+
+    # Guards: non-release day, duplicate 07:05 bar, small/large move, wide spread
+    assert evaluate_uk_cpi_0700uk_pre30_fade_universe(
+        {"GDH7_SPBFUT": _make_uk_bars(day_uk="2026-12-17", bst=False)},
+        uk_cpi_release_dates=cal.uk_cpi_release_dates,
+    ) == []
+    assert evaluate_uk_cpi_0700uk_pre30_fade_universe(
+        {"GDH7_SPBFUT": _make_uk_bars(end_uk_hm=(7, 5), include_0700=True)},
+        uk_cpi_release_dates=cal.uk_cpi_release_dates,
+    ) == []
+    assert len(
+        evaluate_uk_cpi_0700uk_pre30_fade_universe(
+            {"GDH7_SPBFUT": _make_uk_bars(end_uk_hm=(7, 5), include_0700=False)},
+            uk_cpi_release_dates=cal.uk_cpi_release_dates,
+        )
+    ) == 1
+    assert evaluate_uk_cpi_0700uk_pre30_fade_universe(
+        {"GDH7_SPBFUT": _make_uk_bars(pre_mult=1.0005)},
+        uk_cpi_release_dates=cal.uk_cpi_release_dates,
+    ) == []
+    assert evaluate_uk_cpi_0700uk_pre30_fade_universe(
+        {"GDH7_SPBFUT": _make_uk_bars(pre_mult=1.06)},
+        uk_cpi_release_dates=cal.uk_cpi_release_dates,
+    ) == []
+    assert evaluate_uk_cpi_0700uk_pre30_fade_universe(
+        {"GDH7_SPBFUT": _make_uk_bars(spread_bps=18.0)},
+        uk_cpi_release_dates=cal.uk_cpi_release_dates,
+    ) == []
+
+    # Integration through evaluate_alpha_lab_iter5_5m_universe + catalog + Russian labels
+    int_types = {
+        d.signal_type
+        for d in evaluate_alpha_lab_iter5_5m_universe(
+            uni_gmt, uk_cpi_release_dates=cal.uk_cpi_release_dates
+        )
+    }
+    assert {"uk_cpi_0700uk_pre30_fade_long", "uk_cpi_0700uk_pre30_fade_short"} <= int_types
+    for st in ("uk_cpi_0700uk_pre30_fade_long", "uk_cpi_0700uk_pre30_fade_short"):
+        assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert signal_type_label_ru(st) != st
+        assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+
+
+def test_okx_moex_fast_basis_and_jump_mr_oi4h_sizing() -> None:
+    """Verify Iteration 23 OI USD 4h sizing on FAST72 (2x2) & JUMP_MR (3-way) + fallbacks."""
+    bl = compute_okx_moex_basis_baseline("ETHUSDF", [10.0 if i % 2 == 0 else -10.0 for i in range(144)])
+    assert bl is not None
+    now_utc = datetime(2026, 12, 23, 12, 2, tzinfo=UTC)
+    prev_ts = (int(now_utc.timestamp()) // 600) * 600 - 600
+
+    # JUMP_MR 3-way (or1h + lsr_c4h + oi_usd_c4h <= 0): 1.6 / 1.2 / 0.8 / 0.4
+    px_l = 100.0 * math.exp(-25.0 / 10_000.0)
+    d3 = evaluate_okx_moex_basis_jump_mr(
+        local_ticker="ETHUSDF", moex_price=px_l, okx_price=100.0, baseline=bl,
+        prev_basis_bps=5.0, prev_basis_ts=prev_ts, now_utc=now_utc,
+        spread_bps=2.5, okx_ret_1h_bps=30.0, okx_lsr_chg_4h_pct=-4.0, okx_oi_usd_chg_4h_pct=-2.5,
+    )
+    d2 = evaluate_okx_moex_basis_jump_mr(
+        local_ticker="ETHUSDF", moex_price=px_l, okx_price=100.0, baseline=bl,
+        prev_basis_bps=5.0, prev_basis_ts=prev_ts, now_utc=now_utc,
+        spread_bps=2.5, okx_ret_1h_bps=30.0, okx_lsr_chg_4h_pct=-4.0, okx_oi_usd_chg_4h_pct=2.5,
+    )
+    d1 = evaluate_okx_moex_basis_jump_mr(
+        local_ticker="ETHUSDF", moex_price=px_l, okx_price=100.0, baseline=bl,
+        prev_basis_bps=5.0, prev_basis_ts=prev_ts, now_utc=now_utc,
+        spread_bps=2.5, okx_ret_1h_bps=30.0, okx_lsr_chg_4h_pct=4.0, okx_oi_usd_chg_4h_pct=2.5,
+    )
+    d0 = evaluate_okx_moex_basis_jump_mr(
+        local_ticker="ETHUSDF", moex_price=px_l, okx_price=100.0, baseline=bl,
+        prev_basis_bps=5.0, prev_basis_ts=prev_ts, now_utc=now_utc,
+        spread_bps=2.5, okx_ret_1h_bps=-30.0, okx_lsr_chg_4h_pct=4.0, okx_oi_usd_chg_4h_pct=2.5,
+    )
+    assert d3 is not None
+    assert "1.6x (OKX Δ1ч+LSR4ч=-4.0%+OI4ч=-2.5%)" in d3.reason_ru
+    assert d2 is not None
+    assert "1.2x (OKX Δ1ч+LSR4ч=-4.0%+OI4ч=+2.5%)" in d2.reason_ru
+    assert d1 is not None
+    assert "0.8x (OKX Δ1ч+LSR4ч=+4.0%+OI4ч=+2.5%)" in d1.reason_ru
+    assert d0 is not None
+    assert "0.4x (OKX Δ1ч+LSR4ч=+4.0%+OI4ч=+2.5%)" in d0.reason_ru
+    assert d3.confidence_score > d2.confidence_score > d1.confidence_score > d0.confidence_score
+
+    # FAST72 2x2 (or1h + oi_usd_c4h <= 0): 1.6 / 1.0 / 0.4 + fallback 1.4 / 0.6
+    fs = OkxMoexFastBasisState(
+        local_ticker="ETHUSDF", mean_bps=0.0, std_bps=8.0, sample_count=72, moex_rsj_12=-0.3
+    )
+    f_fb = evaluate_okx_moex_fast_basis_rsj(
+        local_ticker="ETHUSDF", moex_price=px_l, okx_price=100.0, state=fs,
+        now_utc=now_utc, spread_bps=2.5, okx_ret_1h_bps=30.0, okx_oi_usd_chg_4h_pct=None,
+    )
+    f_hi = evaluate_okx_moex_fast_basis_rsj(
+        local_ticker="ETHUSDF", moex_price=px_l, okx_price=100.0, state=fs,
+        now_utc=now_utc, spread_bps=2.5, okx_ret_1h_bps=30.0, okx_oi_usd_chg_4h_pct=-3.2,
+    )
+    f_mid = evaluate_okx_moex_fast_basis_rsj(
+        local_ticker="ETHUSDF", moex_price=px_l, okx_price=100.0, state=fs,
+        now_utc=now_utc, spread_bps=2.5, okx_ret_1h_bps=30.0, okx_oi_usd_chg_4h_pct=3.2,
+    )
+    f_lo = evaluate_okx_moex_fast_basis_rsj(
+        local_ticker="ETHUSDF", moex_price=px_l, okx_price=100.0, state=fs,
+        now_utc=now_utc, spread_bps=2.5, okx_ret_1h_bps=-30.0, okx_oi_usd_chg_4h_pct=3.2,
+    )
+    assert f_fb is not None
+    assert "1.4x (OKX Δ1ч)" in f_fb.reason_ru
+    assert f_hi is not None
+    assert "1.6x (OKX Δ1ч+OI4ч=-3.2%)" in f_hi.reason_ru
+    assert f_mid is not None
+    assert "1.0x (OKX Δ1ч/OI4ч=+3.2%)" in f_mid.reason_ru
+    assert f_lo is not None
+    assert "0.4x (OKX Δ1ч+OI4ч=+3.2%)" in f_lo.reason_ru
+    assert f_hi.confidence_score > f_mid.confidence_score > f_lo.confidence_score
