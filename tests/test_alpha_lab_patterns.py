@@ -27,6 +27,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     compute_okx_moex_basis_baseline,
     evaluate_alpha_lab_instrument_bars,
     evaluate_alpha_lab_iter5_5m_universe,
+    evaluate_gap_id_ov10_fade_short_universe,
     evaluate_gap_sbn_fade_universe,
     evaluate_okx_moex_basis_z_reversion,
     evaluate_vwap_pm_rsj_pullback,
@@ -196,6 +197,7 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "vwap_pm_rsj_pullback_short",
             "gap_sbn_fade_long",
             "gap_sbn_fade_short",
+            "gap_id_ov10_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
         }
@@ -753,3 +755,81 @@ def test_gap_sbn_fade_triggers_once_and_guards_bounds() -> None:
 
     # Also confirm evaluate_alpha_lab_iter5_5m_universe surfaces gap_sbn_fade without duplicate wiring.
     assert "gap_sbn_fade_long" in {d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(uni_long)}
+
+
+def test_gap_id_ov10_fade_short_triggers_once_and_guards_bounds() -> None:
+    # +150 bps overnight gap with 10 prior days of (id - ov) <= -80 bps fires short at 11:30 MSK (08:30 UTC).
+    uni_short = _make_gap_sbn_universe(
+        gap_mult=1.015,
+        target_drop_mult=0.995,
+        today_last_hm=(8, 30),
+        prior_days=11,
+        prior_id_mult=1.001,
+        prior_ov_mult=1.012,
+    )
+    dets = evaluate_gap_id_ov10_fade_short_universe(uni_short)
+    assert [d.signal_type for d in dets] == ["gap_id_ov10_fade_short"]
+    assert dets[0].ticker == "SBER"
+    assert dets[0].direction == "short"
+    assert "LPS 10д" in dets[0].reason_ru
+
+    # Positive/mild id-ov10 (> -80 bps) is blocked.
+    uni_pos_idov = _make_gap_sbn_universe(
+        gap_mult=1.015,
+        target_drop_mult=0.995,
+        today_last_hm=(8, 30),
+        prior_days=11,
+        prior_id_mult=1.005,
+        prior_ov_mult=0.998,
+    )
+    assert evaluate_gap_id_ov10_fade_short_universe(uni_pos_idov) == []
+
+    # Negative gap is omitted (short-only after OOS gate).
+    uni_neg_gap = _make_gap_sbn_universe(
+        gap_mult=0.985,
+        target_drop_mult=0.995,
+        today_last_hm=(8, 30),
+        prior_days=11,
+        prior_id_mult=1.001,
+        prior_ov_mult=1.012,
+    )
+    assert evaluate_gap_id_ov10_fade_short_universe(uni_neg_gap) == []
+
+    # Insufficient history (< 10 prior id-ov pairs -> need >= 11 prior days) is blocked.
+    uni_short_hist = _make_gap_sbn_universe(
+        gap_mult=1.015,
+        target_drop_mult=0.995,
+        today_last_hm=(8, 30),
+        prior_days=10,
+        prior_id_mult=1.001,
+        prior_ov_mult=1.012,
+    )
+    assert evaluate_gap_id_ov10_fade_short_universe(uni_short_hist) == []
+
+    # Once-per-day guard: 11:35 MSK (08:35 UTC) does NOT re-fire when 11:30 already existed.
+    uni_dup = _make_gap_sbn_universe(
+        gap_mult=1.015,
+        target_drop_mult=0.995,
+        today_last_hm=(8, 35),
+        prior_days=11,
+        prior_id_mult=1.001,
+        prior_ov_mult=1.012,
+    )
+    assert evaluate_gap_id_ov10_fade_short_universe(uni_dup) == []
+
+    # Small gap (< 80 bps), ex-div jump (> 500 bps), and non-CORE-25 instruments are blocked.
+    for kw in ({"gap_mult": 1.005}, {"gap_mult": 1.06}, {"gap_mult": 1.015, "target_inst": "OZON_TQBR"}):
+        u_bad = _make_gap_sbn_universe(
+            target_drop_mult=0.995,
+            today_last_hm=(8, 30),
+            prior_days=11,
+            prior_id_mult=1.001,
+            prior_ov_mult=1.012,
+            **kw,
+        )
+        assert evaluate_gap_id_ov10_fade_short_universe(u_bad) == []
+
+    # Also confirm evaluate_alpha_lab_iter5_5m_universe surfaces gap_id_ov10_fade_short cleanly.
+    assert "gap_id_ov10_fade_short" in {
+        d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(uni_short)
+    }

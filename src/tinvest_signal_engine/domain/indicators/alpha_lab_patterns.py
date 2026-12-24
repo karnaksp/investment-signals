@@ -31,6 +31,7 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "vwap_pm_rsj_pullback_short",
         "gap_sbn_fade_long",
         "gap_sbn_fade_short",
+        "gap_id_ov10_fade_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
     }
@@ -1119,6 +1120,13 @@ def evaluate_alpha_lab_iter5_5m_universe(
             max_entry_spread_bps=max_entry_spread_bps,
         )
     )
+    # 1c. Zero-parameter Track ②+④ once-per-day 11:30 MSK gap-up fade × 10d LPS Tug-of-War (short-only).
+    detections.extend(
+        evaluate_gap_id_ov10_fade_short_universe(
+            bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
 
     for inst in sorted(bars_by_inst):
         if not is_alpha_lab_moex33_instrument(inst):
@@ -1334,6 +1342,30 @@ def evaluate_alpha_lab_iter5_5m_universe(
     return detections
 
 
+def _compute_prior_id_ov_mean(
+    main_by_day: dict[str, list[tuple[int, int, TradeBar5m]]],
+    today_key: str,
+    lookback_days: int,
+) -> float | None:
+    """Return strictly causal trailing ``lookback_days`` mean ``(intraday - overnight)`` in bps."""
+    if lookback_days <= 0:
+        return None
+    prior_all = [dk for dk in sorted(main_by_day) if dk < today_key and len(main_by_day[dk]) >= 2]
+    id_ov_vals: list[float] = []
+    for p_idx in range(1, len(prior_all)):
+        prev_c_d = main_by_day[prior_all[p_idx - 1]][-1][2].close
+        cur_d_bars = main_by_day[prior_all[p_idx]]
+        op_d = cur_d_bars[0][2].close
+        cp_d = cur_d_bars[-1][2].close
+        if prev_c_d > 0.0 and op_d > 0.0 and cp_d > 0.0:
+            id_d = (cp_d - op_d) / op_d * 10_000.0
+            ov_d = (op_d - prev_c_d) / prev_c_d * 10_000.0
+            id_ov_vals.append(id_d - ov_d)
+    if len(id_ov_vals) < lookback_days:
+        return None
+    return sum(id_ov_vals[-lookback_days:]) / lookback_days
+
+
 def _evaluate_gap_sbn_fade_with_grid(
     bars_by_inst: dict[str, Sequence[TradeBar5m]],
     grid_ctx: tuple[dict[datetime, int], list[float], list[int], dict[str, dict[int, float]]],
@@ -1422,21 +1454,8 @@ def _evaluate_gap_sbn_fade_with_grid(
         # Lou–Polk–Skouras (2019) Tug-of-War: trailing k prior days mean (id_d - ov_d) must oppose gap.
         id_ov_mean: float | None = None
         if tug_of_war_days > 0:
-            prior_all = [dk for dk in sorted(main_by_day) if dk < today_key and len(main_by_day[dk]) >= 2]
-            id_ov_vals: list[float] = []
-            for p_idx in range(1, len(prior_all)):
-                prev_c_d = main_by_day[prior_all[p_idx - 1]][-1][2].close
-                cur_d_bars = main_by_day[prior_all[p_idx]]
-                op_d = cur_d_bars[0][2].close
-                cp_d = cur_d_bars[-1][2].close
-                if prev_c_d > 0.0 and op_d > 0.0 and cp_d > 0.0:
-                    id_d = (cp_d - op_d) / op_d * 10_000.0
-                    ov_d = (op_d - prev_c_d) / prev_c_d * 10_000.0
-                    id_ov_vals.append(id_d - ov_d)
-            if len(id_ov_vals) < tug_of_war_days:
-                continue
-            id_ov_mean = sum(id_ov_vals[-tug_of_war_days:]) / tug_of_war_days
-            if id_ov_mean * gap_bps >= 0.0:
+            id_ov_mean = _compute_prior_id_ov_mean(main_by_day, today_key, tug_of_war_days)
+            if id_ov_mean is None or id_ov_mean * gap_bps >= 0.0:
                 continue
 
         core_rmap = core_ret_by_inst.get(inst)
@@ -1519,6 +1538,120 @@ def evaluate_gap_sbn_fade_universe(
     return _evaluate_gap_sbn_fade_with_grid(
         bars_by_inst, grid_ctx, max_entry_spread_bps=max_entry_spread_bps
     )
+
+
+def evaluate_gap_id_ov10_fade_short_universe(
+    bars_by_inst: dict[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    min_gap_bps: float = 80.0,
+    max_gap_bps: float = 500.0,
+    lookback_days: int = 10,
+    max_id_ov_bps: float = -80.0,
+    min_prev_main_bars: int = 40,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 14 zero-parameter ``gap_id_ov10_fade_short`` across CORE-25 TQBR.
+
+    Fires once per day on the first closed 5m bar in 11:30–11:35 MSK (08:30–08:35 UTC) when:
+    - overnight gap up (prev 18:45 MSK close -> first today 10:00+ MSK close) lies in
+      ``[min_gap_bps, max_gap_bps]`` (500 bps cap filters ex-div/corporate-action jumps);
+    - trailing ``lookback_days`` (default 10) Lou–Polk–Skouras (2019) mean ``(intraday - overnight)``
+      return is ``<= max_id_ov_bps`` (default ``-80 bps``: overnight rallies systematically fail
+      intraday).
+    Validated on 10.5m CORE-25 (SC204d + FTB131d, VWAP+300s, zero trainable weights):
+    - n=98 (55d), ALL +43.6 bps (t=+2.12), TR +42.1, OOS +45.8 (WR 67.5%, PF 4.38, D=0.22),
+      WF5 5/5, 10/10 mo + net AND 10/10 mo + market-adjusted excess (EXC_g +27.0, EXC_n +13.0),
+      2x cost +29.6, LOTO min +39.9, d5/d10/d15 +37.2/+28.1/+26.3, MIC35d +15.7 (n=7),
+      SC +58.0 (48) / FTB +45.8 (40), TTL >=Sep 1 +45.5 (39, WR 66.7%).
+    - 12/12 k in {7,10,15} x thr in {50,65,80,100} PASS; 8/8 slots 11:00–11:45 MSK PASS;
+      vs SAME control (id_ov_10 >= +80): -20.6 ALL / -43.5 OOS (WR 21.7%).
+    - 78.6% orthogonal to ``gap_sbn_fade`` v2 (21/98 overlap); ``long`` side omitted (OOS -15.0).
+    """
+    detections: list[AlphaLabDetection] = []
+    for inst in sorted(bars_by_inst):
+        if inst not in ALPHA_LAB_CORE_25_TQBR:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < min_prev_main_bars + 2:
+            continue
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        msk = cur.ts + timedelta(hours=3)
+        if msk.weekday() >= 5:
+            continue
+        cur_hm = msk.hour * 100 + msk.minute
+        if not (1130 <= cur_hm <= 1135):
+            continue
+        today_key = msk.strftime("%Y-%m-%d")
+
+        main_by_day: dict[str, list[tuple[int, int, TradeBar5m]]] = {}
+        for idx, b in enumerate(bars):
+            bm = b.ts + timedelta(hours=3)
+            b_hm = bm.hour * 100 + bm.minute
+            if 1000 <= b_hm <= 1845:
+                dk = bm.strftime("%Y-%m-%d")
+                main_by_day.setdefault(dk, []).append((idx, b_hm, b))
+
+        today_main = main_by_day.get(today_key)
+        if not today_main or len(today_main) < 2:
+            continue
+        first_trigger_hm = next((hm for _, hm, _ in today_main if 1130 <= hm <= 1135), None)
+        if first_trigger_hm is None or today_main[-1][2].ts != cur.ts:
+            continue
+        earlier_triggers = sum(1 for _, hm, _ in today_main if 1130 <= hm <= 1135)
+        if earlier_triggers != 1:
+            continue
+
+        prev_days = [
+            dk for dk in sorted(main_by_day) if dk < today_key and len(main_by_day[dk]) >= min_prev_main_bars
+        ]
+        if not prev_days:
+            continue
+        prev_close = main_by_day[prev_days[-1]][-1][2].close
+        open_close = today_main[0][2].close
+        if prev_close <= 0.0 or open_close <= 0.0:
+            continue
+        gap_bps = ((open_close - prev_close) / prev_close) * 10_000.0
+        if not (min_gap_bps <= gap_bps <= max_gap_bps):
+            continue
+
+        id_ov_mean = _compute_prior_id_ov_mean(main_by_day, today_key, lookback_days)
+        if id_ov_mean is None or id_ov_mean > max_id_ov_bps:
+            continue
+
+        ticker = inst.split("_", maxsplit=1)[0]
+        conf = round(
+            min(
+                0.78,
+                0.58
+                + 0.12 * min((abs(id_ov_mean) - abs(max_id_ov_bps)) / 120.0, 1.0)
+                + 0.08 * min((gap_bps - min_gap_bps) / (max_gap_bps - min_gap_bps), 1.0),
+            ),
+            4,
+        )
+        detections.append(
+            AlphaLabDetection(
+                signal_type="gap_id_ov10_fade_short",
+                ticker=ticker,
+                direction="short",
+                entry_price=cur.close,
+                target_price=round(cur.close * 0.994, 6),
+                stop_price=round(cur.close * 1.005, 6),
+                confidence_score=conf,
+                reason_ru=(
+                    f"Гэп-фейд × LPS {lookback_days}д (11:30 МСК, 0 весов): гэп {gap_bps:+.0f} б.п., "
+                    f"id-ov{lookback_days}={id_ov_mean:+.0f} б.п. (≤{max_id_ov_bps:.0f})"
+                ),
+            )
+        )
+    return detections
 
 
 @dataclass(frozen=True, slots=True)

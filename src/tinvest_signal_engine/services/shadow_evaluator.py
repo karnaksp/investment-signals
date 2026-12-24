@@ -598,6 +598,7 @@ def _persist_shadow_triggers(
             "orb_breakdown_trend_down_short",
             "gap_sbn_fade_long",
             "gap_sbn_fade_short",
+            "gap_id_ov10_fade_short",
         }:
             cd_seconds = 21_600
         else:

@@ -79,6 +79,7 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "vwap_pm_rsj_pullback_short": "Пробой VWAP + откат по RSJ 15:30–16:30 (шорт)",
     "gap_sbn_fade_long": "Фейд утреннего гэпа вниз × BPQ β_N × LPS 10:45 (лонг)",
     "gap_sbn_fade_short": "Фейд утреннего гэпа вверх × BPQ β_N × LPS 10:45 (шорт)",
+    "gap_id_ov10_fade_short": "Фейд утреннего гэпа вверх × LPS 10д 11:30 (шорт)",
     "okx_moex_basis_z_mr_long": "Кросс-биржа OKX↔MOEX: дисконт базиса Z≤-2.5 (лонг)",
     "okx_moex_basis_z_mr_short": "Кросс-биржа OKX↔MOEX: премия базиса Z≥+2.5 (шорт)",
     "global_crypto_lead_lag_long": "Крипто OKX → MOEX/Neo: догон вверх (лонг)",
