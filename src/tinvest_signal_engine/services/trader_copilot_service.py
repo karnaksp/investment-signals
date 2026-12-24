@@ -1119,7 +1119,7 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
         "/pulse", "/recap", "/heatmap", "/sectors", "/breadth", "/movers", "/vol",
         "/basis", "/divergence", "/corr", "/spread", "/stats", "/hours", "/weekdays",
         "/toptickers", "/chart", "/compare", "/check", "/atr", "/pivot", "/snap",
-        "/curve", "/digest",
+        "/curve", "/digest", "/alert", "/note", "/week",
     }:
         return (
             f"<b>{html.escape(command)}</b>\n"
