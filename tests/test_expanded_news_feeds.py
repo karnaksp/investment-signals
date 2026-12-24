@@ -37,11 +37,11 @@ class _DummyStore(RedisNewsHubStore):
 
 
 def test_default_news_feeds_inventory_and_tier_coverage() -> None:
-    assert len(DEFAULT_NEWS_FEEDS) == 40
+    assert len(DEFAULT_NEWS_FEEDS) == 49
     names = [f.name for f in DEFAULT_NEWS_FEEDS]
     urls = [f.url for f in DEFAULT_NEWS_FEEDS]
-    assert len(set(names)) == 40
-    assert len(set(urls)) == 40
+    assert len(set(names)) == 49
+    assert len(set(urls)) == 49
     allowed_kinds = {"rss", "moex_json", "tbank_pulse_json", "telegram_public"}
     for f in DEFAULT_NEWS_FEEDS:
         assert isinstance(f, NewsFeedSpec)
@@ -300,3 +300,74 @@ def test_telegram_public_parsing_filters_ads_and_keeps_market_flashes() -> None:
 
     poller.poll_once()
     assert store.health == {"TG_MarketTwits": "ok:2"}
+
+
+def test_us_equities_and_precious_metals_expansion_and_ticker_mapping() -> None:
+    from tinvest_signal_engine.adapters.news_article_fetcher import _ALLOWED_PROXY_DOMAINS
+    from tinvest_signal_engine.domain.news_intelligence import (
+        cluster_matches_ticker,
+        expand_news_ticker_tags,
+    )
+
+    by_name = {f.name: f for f in DEFAULT_NEWS_FEEDS}
+    expected_new = {
+        "TG_Oninvest",
+        "CNBC_Tech",
+        "CNBC_TopNews",
+        "Yahoo_US_Equities",
+        "Investing_Stocks_EN",
+        "Investing_Stocks_RU",
+        "Yahoo_Metals",
+        "GoldSeek",
+        "SilverSeek",
+    }
+    assert expected_new <= set(by_name)
+    assert by_name["TG_Oninvest"].kind == "telegram_public"
+    assert by_name["TG_Oninvest"].use_proxy is True
+    assert "finance.yahoo.com" in _ALLOWED_PROXY_DOMAINS
+    assert "goldseek.com" in _ALLOWED_PROXY_DOMAINS
+    assert "silverseek.com" in _ALLOWED_PROXY_DOMAINS
+
+    now = datetime(2026, 12, 24, 10, 0, tzinfo=UTC)
+
+    nvda = classify_news_item(
+        title="Nvidia surges after new AI chip export deal; AMD and Intel react",
+        source="Yahoo_US_Equities",
+        published_at=now,
+    )
+    assert {"NVDA", "AMD", "INTC"} <= set(nvda.tickers)
+    assert cluster_matches_ticker(nvda.tickers, "NVDAperpA")
+    assert cluster_matches_ticker(nvda.tickers, "AMDperpA")
+    assert cluster_matches_ticker(nvda.tickers, "INTCperpA")
+
+    ru_us = classify_news_item(
+        title="Акции Небиус (NBIS), Нетфликс и Тесла выросли на премаркете США",
+        source="TG_Oninvest",
+        published_at=now,
+    )
+    assert {"NBIS", "NFLX", "TSLA"} <= set(ru_us.tickers)
+    assert cluster_matches_ticker(ru_us.tickers, "NBISperpA")
+    assert cluster_matches_ticker(ru_us.tickers, "NFLXperpA")
+    assert cluster_matches_ticker(ru_us.tickers, "TSLAperpA")
+
+    # Word-boundary guard: "intelligence" must NOT tag Intel (INTC)
+    no_intel = classify_news_item(
+        title="Artificial intelligence regulation talks resume in Brussels",
+        source="CNBC_Tech",
+        published_at=now,
+    )
+    assert "INTC" not in no_intel.tickers
+
+    # Precious metals: gold, silver, platinum, palladium + synonym expansion
+    pm = classify_news_item(
+        title="Spot gold, silver price, platinum and palladium rally on supply deficit",
+        source="Yahoo_Metals",
+        published_at=now,
+    )
+    assert pm.category == NewsEventCategory.GLOBAL_METALS
+    assert {"GD", "SV", "PT", "PD"} <= set(pm.tickers)
+    assert "GD" in expand_news_ticker_tags("GOLD")
+    assert "SV" in expand_news_ticker_tags("SILVER")
+    assert "PT" in expand_news_ticker_tags("PLATINUM")
+    assert "PD" in expand_news_ticker_tags("PALLADIUM")
+    assert "NVDA" in expand_news_ticker_tags("NVDAperpA")

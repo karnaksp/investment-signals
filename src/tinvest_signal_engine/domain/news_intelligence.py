@@ -321,10 +321,10 @@ ENTITY_TICKER_KEYWORDS: dict[str, tuple[str, ...]] = {
     "MAGN": ("ммк", "magn", "российскую сталь", "российской стали", "сталь и алюминий", "пошлину на сталь"),
     "RUAL": ("русал", "rual", "алюминий", "aluminum", "aluminium"),
     "OZON": ("ozon", "озон"),
-    "GD": ("золот", "xau", "gold", "comex", "bullion", "gold futures", "gold price"),
-    "SV": ("серебр", "xag", "silver", "silver futures", "silver price"),
-    "PT": ("платин", "platinum"),
-    "PD": ("паллади", "palladium"),
+    "GD": ("золот", "xau", "gold", "comex", "bullion", "gold futures", "gold price", "spot gold"),
+    "SV": ("серебр", "xag", "silver", "silver futures", "silver price", "spot silver"),
+    "PT": ("платин", "platinum", "xpt", "platinum price"),
+    "PD": ("паллади", "palladium", "xpd", "palladium price"),
     "BR": ("brent", "нефт", "опек", "opec", "ормузск", "crude oil", "oil price", "wti", "strait of hormuz", "oil output"),
     "NG": ("henry hub", "природн газ", "природный газ", "природного газа", "природному газу", "природным газом", "nymex", "eia", "цены на газ", "цен на газ", "газ в европ", "ttf", "natural gas", "lng", "natgas"),
     "BTC": ("bitcoin", "биткоин", "биткоина", "биткоину", "btc", "spot bitcoin etf"),
@@ -373,6 +373,22 @@ ENTITY_TICKER_KEYWORDS: dict[str, tuple[str, ...]] = {
     "RENI": ("ренессанс страхован", "reni"),
     "EUTR": ("евротранс", "eutr"),
     "NKHP": ("нкхп", "новороссийский комбинат хлебопродуктов", "nkhp"),
+    # US equities traded via MOEX perpetual futures (NVDAperpA, AMDperpA, etc.)
+    "NVDA": ("nvidia", "нвидиа", "нвидия", "nvda", "nvdaperpa"),
+    "AMD": ("advanced micro devices", "amd", "amdperpa"),
+    "NFLX": ("netflix", "нетфликс", "nflx", "nflxperpa"),
+    "INTC": ("intel", "интел", "intc", "intcperpa"),
+    "NBIS": ("nebius", "небиус", "nbis", "nbisperpa"),
+    "TSLA": ("tesla", "тесла", "tsla", "tslaperpa"),
+    "AAPL": ("apple", "эппл", "aapl", "aaplperpa"),
+    "AMZN": ("amazon", "амазон", "amzn", "amznperpa"),
+    "GOOGL": ("alphabet", "google", "гугл", "googl", "googlperpa"),
+    "MSTR": ("microstrategy", "strategy inc", "mstr", "mstrperpa"),
+    "COIN": ("coinbase", "коинбейс", "coinperpa"),
+    "MU": ("micron technology", "micron", "микрон", "muperpa"),
+    "HOOD": ("robinhood", "робингуд", "hoodperpa"),
+    "MSFT": ("microsoft", "майкрософт", "msft"),
+    "META": ("meta platforms", "facebook", "zuckerberg", "цукерберг"),
 }
 
 _CATEGORY_RULES: tuple[tuple[NewsEventCategory, int, tuple[str, ...]], ...] = (
@@ -463,10 +479,10 @@ _FINANCIAL_DOMAIN_ANCHORS: tuple[str, ...] = (
 
 _GOLD_MARKET_ANCHORS: tuple[str, ...] = (
     "унци", "comex", "котировк", "цен", "фьючерс", "слитк", "добыч",
-    "полюс", "бирж", "резерв", "цб", "xau", "селигдар", "югк", "металл",
+    "полюс", "бирж", "резерв", "цб", "xau", "xag", "xpt", "xpd", "селигдар", "югк", "металл",
     "gold", "silver", "copper", "platinum", "palladium", "nickel",
     "aluminum", "aluminium", "gallium", "bullion", "ounce", "futures",
-    "price", "lme", "shfe", "metal", "mining",
+    "price", "lme", "shfe", "metal", "mining", "mine",
 )
 
 _SMLT_DEVELOPER_ANCHORS: tuple[str, ...] = (
@@ -866,6 +882,8 @@ _EXACT_BOUNDARY_KEYWORDS: frozenset[str] = frozenset(
         "sgzh", "rnft", "akrn", "enpg", "reni", "eutr",
         "магнит", "магнита", "магниту", "магнитом", "магните",
         "btc", "eth", "xrp", "wti", "lng", "fed", "ecb",
+        "xpt", "xpd", "nvda", "amd", "nflx", "intc", "intel", "интел",
+        "nbis", "tsla", "aapl", "amzn", "googl", "mstr", "msft", "micron", "микрон",
     }
 )
 
@@ -901,8 +919,17 @@ _NEWS_TAG_SYNONYMS: dict[str, tuple[str, ...]] = {
     "GLD": ("GD", "GL"),
     "SV": ("SV",),
     "SILVER": ("SV",),
+    "SILV": ("SV",),
+    "XAG": ("SV",),
+    "SLV": ("SV",),
     "PT": ("PT",),
+    "PLT": ("PT",),
+    "PLATINUM": ("PT",),
+    "XPT": ("PT",),
     "PD": ("PD",),
+    "PLD": ("PD",),
+    "PALLADIUM": ("PD",),
+    "XPD": ("PD",),
     "NG": ("NG",),
     "GAS": ("NG",),
     "MX": ("IMOEX", "MOEX"),
@@ -947,6 +974,16 @@ def expand_news_ticker_tags(ticker: str) -> frozenset[str]:
     if not clean:
         return frozenset()
     tags: set[str] = {clean}
+    if clean.endswith("PERPA") and len(clean) > 5:
+        base = clean[:-5]
+        tags.add(base)
+        tags.update(_NEWS_TAG_SYNONYMS.get(base, ()))
+        if base.endswith("USD") and len(base) > 3:
+            tags.add(base[:-3])
+    elif clean.endswith("PERP") and len(clean) > 4:
+        base = clean[:-4]
+        tags.add(base)
+        tags.update(_NEWS_TAG_SYNONYMS.get(base, ()))
     if len(clean) == 4 and clean[2] in _FORTS_MONTH_CODES and clean[3].isdigit():
         root = clean[:2]
         tags.add(root)
@@ -1241,6 +1278,8 @@ TIER1_NEWS_SOURCES: frozenset[str] = frozenset(
         "ria",
         "fed",
         "cnbc_energy",
+        "cnbc_tech",
+        "cnbc_topnews",
         "tbank_pulse_news",
     }
 )
@@ -1257,6 +1296,12 @@ TIER2_NEWS_SOURCES: frozenset[str] = frozenset(
         "investing_comm_ru",
         "investing_comm_en",
         "investing_macro_ru",
+        "yahoo_us_equities",
+        "yahoo_metals",
+        "investing_stocks_en",
+        "investing_stocks_ru",
+        "goldseek",
+        "silverseek",
         "forklog",
         "cointelegraph",
         "cryptoslate",
@@ -1276,6 +1321,7 @@ TIER2_NEWS_SOURCES: frozenset[str] = frozenset(
         "tg_oilcapital",
         "tg_decenter",
         "tg_cryptohd",
+        "tg_oninvest",
     }
 )
 _DIGEST_REPRINT_MARKERS: tuple[str, ...] = (

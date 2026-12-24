@@ -286,7 +286,7 @@ def test_admin_radar_exposes_split_delivery_counts_and_llm_budget_fields(
 
 def test_cryptoslate_replaced_by_decrypt_and_parses_rss() -> None:
     names = {f.name for f in DEFAULT_NEWS_FEEDS}
-    assert len(DEFAULT_NEWS_FEEDS) == 40
+    assert len(DEFAULT_NEWS_FEEDS) == 49
     assert "CryptoSlate" not in names
     assert "Decrypt" in names
     decrypt = next(f for f in DEFAULT_NEWS_FEEDS if f.name == "Decrypt")

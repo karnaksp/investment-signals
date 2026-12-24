@@ -75,6 +75,24 @@ DEFAULT_NEWS_FEEDS: tuple[NewsFeedSpec, ...] = (
     NewsFeedSpec("Investing_Comm_RU", "https://ru.investing.com/rss/news_11.rss", use_proxy=True),
     NewsFeedSpec("Investing_Comm_EN", "https://www.investing.com/rss/news_11.rss", use_proxy=True),
     NewsFeedSpec("Investing_Macro_RU", "https://ru.investing.com/rss/news_14.rss", use_proxy=True),
+    # US equities & tech (MOEX US stock perpetuals: NVDAperpA, AMDperpA, NFLXperpA, INTCperpA, NBISperpA, TSLAperpA, etc.)
+    NewsFeedSpec("CNBC_Tech", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=19854910", use_proxy=True),
+    NewsFeedSpec("CNBC_TopNews", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114", use_proxy=True),
+    NewsFeedSpec(
+        "Yahoo_US_Equities",
+        "https://feeds.finance.yahoo.com/rss/2.0/headline?s=NVDA,AMD,NFLX,INTC,NBIS,TSLA,AAPL,AMZN,GOOGL,MSTR,COIN,MU,HOOD&region=US&lang=en-US",
+        use_proxy=True,
+    ),
+    NewsFeedSpec("Investing_Stocks_EN", "https://www.investing.com/rss/news_25.rss", use_proxy=True),
+    NewsFeedSpec("Investing_Stocks_RU", "https://ru.investing.com/rss/news_25.rss", use_proxy=True),
+    # Precious metals (gold, silver, platinum, palladium — verified HTTP 200 via proxy)
+    NewsFeedSpec(
+        "Yahoo_Metals",
+        "https://feeds.finance.yahoo.com/rss/2.0/headline?s=GC=F,SI=F,PL=F,PA=F,GLD,SLV&region=US&lang=en-US",
+        use_proxy=True,
+    ),
+    NewsFeedSpec("GoldSeek", "https://goldseek.com/rss.xml", use_proxy=True),
+    NewsFeedSpec("SilverSeek", "https://silverseek.com/rss.xml", use_proxy=True),
     # Crypto (via proxy)
     NewsFeedSpec("ForkLog", "https://forklog.com/feed", use_proxy=True),
     NewsFeedSpec("CoinTelegraph", "https://cointelegraph.com/rss", use_proxy=True),
@@ -104,6 +122,7 @@ DEFAULT_NEWS_FEEDS: tuple[NewsFeedSpec, ...] = (
     NewsFeedSpec("TG_OilCapital", "https://t.me/s/oil_capital", use_proxy=True, kind="telegram_public"),
     NewsFeedSpec("TG_DeCenter", "https://t.me/s/DeCenter", use_proxy=True, kind="telegram_public"),
     NewsFeedSpec("TG_CryptoHD", "https://t.me/s/crypto_hd", use_proxy=True, kind="telegram_public"),
+    NewsFeedSpec("TG_Oninvest", "https://t.me/s/oninvest_media", use_proxy=True, kind="telegram_public"),
 )
 
 KEY_CLUSTERS_ZSET = "news:clusters:zset"

@@ -49,6 +49,9 @@ _ALLOWED_PROXY_DOMAINS: frozenset[str] = frozenset(
         "cointelegraph.com",
         "cryptoslate.com",
         "decrypt.co",
+        "finance.yahoo.com",
+        "goldseek.com",
+        "silverseek.com",
     }
 )
 _ALL_ALLOWED_DOMAINS: frozenset[str] = _ALLOWED_DIRECT_DOMAINS | _ALLOWED_PROXY_DOMAINS

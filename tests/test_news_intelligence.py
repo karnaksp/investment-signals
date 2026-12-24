@@ -110,7 +110,7 @@ def test_stage159_nabiullina_lifestyle_filtered_and_9_feeds_configured() -> None
     assert macro.impact_score >= 70
 
     names = {feed.name for feed in DEFAULT_NEWS_FEEDS}
-    assert len(DEFAULT_NEWS_FEEDS) == 40
+    assert len(DEFAULT_NEWS_FEEDS) == 49
     assert {"VedomostiEco", "VedomostiFin", "SmartLab"} <= names
 
 
