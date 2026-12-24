@@ -8,7 +8,7 @@ import math
 import time
 from collections import defaultdict, deque
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -91,20 +91,31 @@ _ACTIVITY_CONTEXT_TYPES = {
 }
 _MOMENTUM_TYPES = {"volume_spike", "trade_rate_spike", "price_jump"}
 _LIQUIDITY_TYPES = {"spread_widening", "orderbook_imbalance"}
+_NOISE_SUPPRESSED_ADMIN_ONLY_TYPES = {
+    "obi_dynamics",
+    "orderbook_imbalance",
+    "spread_widening",
+    "liquidity_vacuum",
+}
 _REALTIME_ROLLOUT_TYPES = {
     "confirmed_impulse_long",
     "confirmed_impulse_short",
     *FIVE_MINUTE_PATTERN_SIGNAL_TYPES,
-    "liquidity_vacuum",
     "futures_positioning",
     "open_interest_spike",
-    "obi_dynamics",
     "aggressive_trade_burst",
 }
 _EXPERIMENTAL_ADMIN_ONLY_TYPES = {
     "candle_range_spike",
     "lead_lag_divergence",
 }
+
+
+def _is_main_session_msk(at_utc: datetime) -> bool:
+    """Return True during active MOEX weekday session (10:00-19:00 MSK)."""
+    ref = at_utc.replace(tzinfo=UTC) if at_utc.tzinfo is None else at_utc.astimezone(UTC)
+    msk = ref + timedelta(hours=3)
+    return msk.weekday() < 5 and 10 <= msk.hour < 19
 
 
 @dataclass(frozen=True)
@@ -340,6 +351,7 @@ class DeliveryPolicy:
         self._recent_curve_deliveries: deque[datetime] = deque()
         self._last_instrument_delivery: dict[str, datetime] = {}
         self._last_obi_delivery: dict[str, datetime] = {}
+        self._last_futures_positioning_delivery: dict[str, datetime] = {}
         self._last_primary_delivery: dict[str, datetime] = {}
         self._last_status_delivery: dict[tuple[str, str], datetime] = {}
 
@@ -477,6 +489,8 @@ class DeliveryPolicy:
             self._last_primary_delivery[signal.instrument_id] = ts
         if signal.signal_type == "obi_dynamics":
             self._last_obi_delivery[signal.instrument_id] = ts
+        if signal.signal_type == "futures_positioning":
+            self._last_futures_positioning_delivery[signal.instrument_id] = ts
         if signal.signal_type in _ALWAYS_TYPES:
             self._last_status_delivery[(signal.instrument_id, signal.signal_type)] = ts
         return candidate
@@ -685,6 +699,14 @@ class DeliveryPolicy:
         if custom is not None:
             return custom
 
+        if st in _NOISE_SUPPRESSED_ADMIN_ONLY_TYPES:
+            return DeliveryDecision(
+                status=DELIVERY_SUPPRESSED,
+                reason="orderbook_noise_admin_only",
+                rule="nondirectional_noise_gate_v1",
+                channel="admin_only",
+            )
+
         quality = _quality(signal)
         abs_z = abs(float(signal.z_score))
 
@@ -700,6 +722,16 @@ class DeliveryPolicy:
                     rule="bull_trap_spbfut_only",
                     channel="admin_only",
                 )
+            if st == "futures_positioning":
+                abs_px = abs(_payload_number(signal, "price_change_bps"))
+                min_move = 40.0 if (signal.ticker or "").upper().startswith("NG") else 25.0
+                if abs_z < 6.5 or abs_px < min_move:
+                    return DeliveryDecision(
+                        status=DELIVERY_SUPPRESSED,
+                        reason="futures_positioning_below_materiality",
+                        rule="futures_positioning_materiality_v1",
+                        channel="admin_only",
+                    )
             return DeliveryDecision(
                 status=DELIVERY_DELIVERED,
                 reason="owner_realtime_rollout",
@@ -794,19 +826,62 @@ class DeliveryPolicy:
                     rule="price_extreme_or_activity_confirmed",
                 )
 
-            if quality >= self.min_quality and abs_z >= 6.0:
+            abs_px = abs(_payload_number(signal, "price_change_bps"))
+            if st == "trade_rate_spike":
+                if not _is_main_session_msk(signal.detected_at):
+                    return DeliveryDecision(
+                        status=DELIVERY_SUPPRESSED,
+                        reason="trade_rate_thin_session",
+                        rule="trade_rate_main_session_only",
+                        channel="admin_only",
+                    )
+                if quality >= self.min_quality and abs_z >= 7.5 and abs_px >= 25.0:
+                    return DeliveryDecision(
+                        status=DELIVERY_DELIVERED,
+                        reason="momentum_quality_and_z",
+                        rule="momentum_quality_and_z",
+                        delivered_at=now,
+                    )
+                if abs_z >= 10.0 and abs_px >= 20.0:
+                    return DeliveryDecision(
+                        status=DELIVERY_DELIVERED,
+                        reason="momentum_extreme_z",
+                        rule="momentum_quality_and_z",
+                        delivered_at=now,
+                    )
+                if (quality >= self.min_quality and abs_z >= 7.5) or abs_z >= 10.0:
+                    return DeliveryDecision(
+                        status=DELIVERY_SUPPRESSED,
+                        reason="activity_without_price_move",
+                        rule="activity_price_materiality_v1",
+                        channel="admin_only",
+                    )
+                return DeliveryDecision(
+                    status=DELIVERY_SUPPRESSED,
+                    reason="momentum_below_quality_and_z",
+                    rule="momentum_quality_and_z",
+                )
+
+            if quality >= self.min_quality and abs_z >= 7.0 and abs_px >= 25.0:
                 return DeliveryDecision(
                     status=DELIVERY_DELIVERED,
                     reason="momentum_quality_and_z",
                     rule="momentum_quality_and_z",
                     delivered_at=now,
                 )
-            if abs_z >= 10.0:
+            if abs_z >= 10.0 and abs_px >= 20.0:
                 return DeliveryDecision(
                     status=DELIVERY_DELIVERED,
                     reason="momentum_extreme_z",
                     rule="momentum_quality_and_z",
                     delivered_at=now,
+                )
+            if (quality >= self.min_quality and abs_z >= 7.0) or abs_z >= 10.0:
+                return DeliveryDecision(
+                    status=DELIVERY_SUPPRESSED,
+                    reason="activity_without_price_move",
+                    rule="activity_price_materiality_v1",
+                    channel="admin_only",
                 )
             return DeliveryDecision(
                 status=DELIVERY_SUPPRESSED,
@@ -931,6 +1006,18 @@ class DeliveryPolicy:
                     status=DELIVERY_SUPPRESSED,
                     reason="instrument_cooldown",
                     rule="secondary_after_impulse_cooldown",
+                )
+
+        # Moderate boundary 3: rate-limit futures_positioning per instrument (15m)
+        if signal.signal_type == "futures_positioning":
+            fp_cooldown = max(900, self.instrument_cooldown)
+            since_fp = now - timedelta(seconds=fp_cooldown)
+            last_fp = self._last_futures_positioning_delivery.get(signal.instrument_id)
+            if last_fp is not None and last_fp >= since_fp:
+                return DeliveryDecision(
+                    status=DELIVERY_SUPPRESSED,
+                    reason="instrument_cooldown",
+                    rule="futures_positioning_instrument_cooldown",
                 )
 
         if (
@@ -1203,4 +1290,8 @@ _REASON_RU: dict[str, str] = {
     "shadow_auto_promoted_live": "Shadow-детектор прошёл net-оценку после издержек и автоматически переведён в LIVE.",
     "shadow_config_promoted_live": "Shadow-детектор включён в LIVE конфигурационным флагом ротации (не заблокирован auto-disable).",
     "quiet_hours_msk_blocked": "Сигнал сохранён, но подавлен правилом тихих часов МСК (00–07 МСК по умолчанию).",
+    "orderbook_noise_admin_only": "Стаканный/спредовый сигнал переведён в admin-only после 30-дневного аудита шума.",
+    "activity_without_price_move": "Всплеск активности/объёма прошёл без достаточного движения цены (|ΔP| ниже порога материальности).",
+    "trade_rate_thin_session": "Всплеск темпа сделок вне основной сессии (10:00–19:00 МСК) сохранён без отправки в Telegram.",
+    "futures_positioning_below_materiality": "Сигнал futures_positioning не прошёл порог |z| ≥ 6.5 и минимального хода цены (25 б.п., для NG — 40 б.п.).",
 }

@@ -52,10 +52,10 @@ def _signal(*, source_event_at: datetime) -> TriggerSignal:
         severity=2,
         metric_value=100.0,
         baseline_value=10.0,
-        z_score=6.5,
+        z_score=7.5,
         window_seconds=60,
         summary="volume",
-        payload={"quality_score": 95, "window_notional": 45_000_001.0},
+        payload={"quality_score": 95, "window_notional": 45_000_001.0, "price_change_bps": 30.0},
         source_event_id="event-1",
         source_event_at=source_event_at,
     )
@@ -139,16 +139,16 @@ def test_forced_stale_suppression_does_not_create_fresh_activity_context() -> No
     fresh_liquidity = replace(
         fresh_liquidity,
         signal_id="00000000-0000-4000-8000-000000000002",
-        source_event_type="orderbook",
-        signal_type="orderbook_imbalance",
-        z_score=8.0,
-        payload={"quality_score": 90, "window_notional": 45_000_001.0},
+        source_event_type="trade",
+        signal_type="price_jump",
+        z_score=6.2,
+        payload={"quality_score": 80, "window_notional": 45_000_001.0},
     )
 
     governed = adapter._govern_delivery(fresh_liquidity)
 
     assert governed.payload["delivery_status"] == "suppressed"
-    assert governed.payload["delivery_reason_code"] == "liquidity_without_context"
+    assert governed.payload["delivery_reason_code"] == "price_without_confirmation"
 
 
 @pytest.mark.parametrize(

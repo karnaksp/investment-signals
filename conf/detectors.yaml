@@ -52,8 +52,8 @@ detector:
   signal_orderbook_inconsistent: false
   # z-score по абсолютному изменению open_interest (фьючерсы).
   # Сигнал дополнительно классифицирует price+OI режим: набор/закрытие позиций.
-  open_interest_zscore_threshold: 5.0
-  open_interest_min_price_move_bps: 10.0
+  open_interest_zscore_threshold: 6.5
+  open_interest_min_price_move_bps: 25.0
   # z-score по (high−low)/open в bps на закрытых свечах; 0 = выключено (нужны candles в instruments).
   candle_range_zscore_threshold: 0
   # Сигнал market_access_changed при смене limit_order_available / market_order_available.
@@ -63,15 +63,15 @@ detector:
 
   # --- Пороги z-score по типам сигналов ---
   # Чем выше — тем реже срабатывание (нужен более «редкий» выброс относительно базы).
-  volume_zscore_threshold: 4.5
-  trade_count_zscore_threshold: 4.5
+  volume_zscore_threshold: 6.5
+  trade_count_zscore_threshold: 6.5
   price_return_zscore_threshold: 4.0
-  spread_zscore_threshold: 3.5
-  imbalance_zscore_threshold: 3.5
+  spread_zscore_threshold: 8.0
+  imbalance_zscore_threshold: 5.5
 
   # Дополнительный порог по модулю имбаланса (0..1): ниже этого абсолютного
   # отклонения от 50/50 не считаем «аномальным» даже при высоком z-score.
-  imbalance_absolute_threshold: 0.65
+  imbalance_absolute_threshold: 0.80
 
   # Минимальное движение цены в окне price_window (в базисных пунктах, bps).
   # 0 = фильтр выключен. Ненулевое значение можно задавать вручную или подставлять
@@ -121,8 +121,8 @@ detector:
   # он отсекает слабые микроструктурные колебания до delivery policy.
   order_book_depth_levels: 5
   obi_dynamics_enabled: true
-  obi_delta_absolute_threshold: 0.75
-  obi_delta_zscore_threshold: 5.0
+  obi_delta_absolute_threshold: 0.95
+  obi_delta_zscore_threshold: 7.0
 
   trade_burst_enabled: true
   trade_burst_window_ms: 500
@@ -138,8 +138,8 @@ detector:
   # Одновременное расширение спреда и исчезновение суммарной глубины L5.
   liquidity_vacuum_enabled: true
   liquidity_vacuum_lookback_seconds: 60
-  liquidity_vacuum_min_depth_drop_ratio: 0.60
-  liquidity_vacuum_min_spread_zscore: 4.0
+  liquidity_vacuum_min_depth_drop_ratio: 0.75
+  liquidity_vacuum_min_spread_zscore: 8.0
   liquidity_vacuum_min_reference_qty: 100.0
 
   # 5-минутное накопление -> ложный пробой вверх -> резкий слив под диапазон (шорт, SPBFUT).

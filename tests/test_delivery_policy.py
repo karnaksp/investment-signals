@@ -39,6 +39,7 @@ def _signal(**kwargs) -> TriggerSignal:
     payload = {
         "quality_score": 70,
         "window_notional": 45_000_001.0,
+        "price_change_bps": 30.0,
     }
     payload.update(kwargs.pop("payload", {}))
     defaults = {
@@ -112,7 +113,7 @@ def test_low_quality_spread_is_suppressed_without_context(monkeypatch) -> None:
     out = policy.apply(sig)
 
     assert out.payload["delivery_status"] == "suppressed"
-    assert out.payload["delivery_reason"] == "liquidity_without_context"
+    assert out.payload["delivery_reason"] == "orderbook_noise_admin_only"
     assert out.payload["delivery_priority"] in {"low", "medium"}
     assert out.payload["delivery_channel"] == "admin_only"
     assert out.payload["delivery_explanation_ru"]
@@ -139,8 +140,9 @@ def test_liquidity_signal_delivered_near_activity_context(monkeypatch) -> None:
         )
     )
 
-    assert out.payload["delivery_status"] == "delivered"
-    assert out.payload["delivery_reason"] == "liquidity_near_activity"
+    assert out.payload["delivery_status"] == "suppressed"
+    assert out.payload["delivery_reason"] == "orderbook_noise_admin_only"
+    assert out.payload["delivery_channel"] == "admin_only"
 
 
 def test_rate_limit_suppresses_excess_delivery(monkeypatch) -> None:
@@ -154,14 +156,14 @@ def test_rate_limit_suppresses_excess_delivery(monkeypatch) -> None:
     start = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
     first = policy.apply(
-        _signal(detected_at=start, payload={"quality_score": 90}, z_score=6.5)
+        _signal(detected_at=start, payload={"quality_score": 90}, z_score=7.5)
     )
     second = policy.apply(
         _signal(
             signal_id="00000000-0000-4000-8000-000000000002",
             detected_at=start + timedelta(minutes=10),
             payload={"quality_score": 90},
-            z_score=6.5,
+            z_score=7.5,
             instrument_id="GAZP_TQBR",
             ticker="GAZP",
             alias="gazp",
@@ -222,7 +224,7 @@ def test_liquidity_high_quality_without_context_is_suppressed(monkeypatch) -> No
     )
 
     assert out.payload["delivery_status"] == "suppressed"
-    assert out.payload["delivery_reason"] == "liquidity_without_context"
+    assert out.payload["delivery_reason"] == "orderbook_noise_admin_only"
 
 
 def test_instrument_cooldown_suppresses_repeated_delivery(monkeypatch) -> None:
@@ -236,7 +238,7 @@ def test_instrument_cooldown_suppresses_repeated_delivery(monkeypatch) -> None:
     start = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
     first = policy.apply(
-        _signal(detected_at=start, payload={"quality_score": 90}, z_score=6.5)
+        _signal(detected_at=start, payload={"quality_score": 90}, z_score=7.5)
     )
     second = policy.apply(
         _signal(
@@ -270,7 +272,7 @@ def test_persistent_rate_limit_survives_restart(monkeypatch) -> None:
         delivered_count_since=count_since,
     )
 
-    out = policy.apply(_signal(payload={"quality_score": 90}, z_score=6.5))
+    out = policy.apply(_signal(payload={"quality_score": 90}, z_score=7.5))
 
     assert out.payload["delivery_status"] == "suppressed"
     assert out.payload["delivery_reason"] == "rate_limit_per_hour"
@@ -302,7 +304,7 @@ def test_realtime_rollout_signal_is_delivered_without_instrument_cooldown(
         json.dumps(
             {
                 "default_min_notional_rub": 40_000_000,
-                "signal_min_notional_rub": {"liquidity_vacuum": 0},
+                "signal_min_notional_rub": {"confirmed_impulse_long": 0},
             }
         ),
         encoding="utf-8",
@@ -327,8 +329,8 @@ def test_realtime_rollout_signal_is_delivered_without_instrument_cooldown(
     out = policy.apply(
         _signal(
             detected_at=start + timedelta(seconds=10),
-            signal_type="liquidity_vacuum",
-            source_event_type="orderbook",
+            signal_type="confirmed_impulse_long",
+            source_event_type="trade",
             payload={"quality_score": 10},
             z_score=2.5,
         )
@@ -407,7 +409,7 @@ def test_custom_rule_can_force_admin_only(monkeypatch) -> None:
 
 @pytest.mark.parametrize(
     "window_notional",
-    [None, float("nan"), 499_999_999.0],
+    [None, float("nan"), 99_999_999.0],
 )
 def test_volume_spike_below_notional_floor_is_not_delivered(
     monkeypatch,
@@ -419,7 +421,7 @@ def test_volume_spike_below_notional_floor_is_not_delivered(
             SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE="conf/delivery-notional-policy.json",
         )
     )
-    payload = {"quality_score": 99, "window_notional": window_notional}
+    payload = {"quality_score": 99, "window_notional": window_notional, "price_change_bps": 30.0}
 
     out = policy.apply(_signal(payload=payload, z_score=20.0))
 
@@ -428,7 +430,7 @@ def test_volume_spike_below_notional_floor_is_not_delivered(
     assert (
         out.payload["delivery_rule"] == "signal_notional_gte_configured_threshold"
     )
-    assert out.payload["delivery_min_notional_rub"] == 500_000_000.0
+    assert out.payload["delivery_min_notional_rub"] == 100_000_000.0
     assert out.payload["delivery_notional_field"] == "window_notional"
 
 
@@ -442,7 +444,7 @@ def test_volume_spike_at_notional_floor_can_be_delivered(monkeypatch) -> None:
 
     out = policy.apply(
         _signal(
-            payload={"quality_score": 99, "window_notional": 500_000_000.0},
+            payload={"quality_score": 99, "window_notional": 100_000_000.0, "price_change_bps": 30.0},
             z_score=20.0,
         )
     )
@@ -461,7 +463,7 @@ def test_volume_spike_above_notional_floor_can_be_delivered(monkeypatch) -> None
 
     out = policy.apply(
         _signal(
-            payload={"quality_score": 99, "window_notional": 500_000_000.01},
+            payload={"quality_score": 99, "window_notional": 100_000_000.01, "price_change_bps": 30.0},
             z_score=20.0,
         )
     )
@@ -593,7 +595,7 @@ def test_volume_spike_notional_floor_cannot_be_bypassed_by_custom_rule(
 
     out = policy.apply(
         _signal(
-            payload={"quality_score": 99, "window_notional": 499_999_999.0},
+            payload={"quality_score": 99, "window_notional": 99_999_999.0},
             z_score=20.0,
         )
     )
@@ -798,6 +800,9 @@ def test_obi_dynamics_cooldown_bounds_orderbook_spam(monkeypatch, tmp_path):
             SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE=str(policy_path),
             SIGNAL_DELIVERY_INSTRUMENT_COOLDOWN_SECONDS="300",
             SIGNAL_DELIVERY_MAX_PER_HOUR="20",
+            SIGNAL_DELIVERY_TYPE_RULES_JSON=json.dumps(
+                {"obi_dynamics": {"min_abs_z": 5.0}}
+            ),
         )
     )
     start = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
@@ -878,13 +883,13 @@ def test_secondary_signals_suppressed_after_primary_impulse(monkeypatch, tmp_pat
             signal_type="trade_rate_spike",
             source_event_type="trade",
             payload={"quality_score": 95, "window_notional": 60_000_000},
-            z_score=7.0,
+            z_score=8.0,
         )
     )
     assert rate_spike.payload["delivery_status"] == "suppressed"
     assert rate_spike.payload["delivery_reason"] == "instrument_cooldown"
 
-    # Secondary obi_dynamics 20s later is suppressed
+    # Secondary obi_dynamics 20s later is suppressed (admin-only noise gate)
     obi = policy.apply(
         _signal(
             signal_id="00000000-0000-4000-8000-000000000003",
@@ -896,5 +901,5 @@ def test_secondary_signals_suppressed_after_primary_impulse(monkeypatch, tmp_pat
         )
     )
     assert obi.payload["delivery_status"] == "suppressed"
-    assert obi.payload["delivery_reason"] == "instrument_cooldown"
+    assert obi.payload["delivery_reason"] == "orderbook_noise_admin_only"
 

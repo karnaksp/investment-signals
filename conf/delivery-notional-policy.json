@@ -33,7 +33,7 @@
     "liquidity_vacuum": 45000000,
     "obi_dynamics": 45000000,
     "open_interest_spike": 45000000,
-    "volume_spike": 500000000
+    "volume_spike": 100000000
   },
   "class_signal_min_notional_rub": {
     "SPBFUT": {
