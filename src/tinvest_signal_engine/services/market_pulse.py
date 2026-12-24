@@ -317,6 +317,63 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
             HAVING last_px > 0
             """
 
+        def _build_latest_day_fallback_sql(where_clause: str) -> str:
+            return f"""
+            SELECT
+                instrument_id,
+                argMax(d_first_px, d) AS first_px,
+                argMax(d_last_px, d) AS last_px,
+                argMax(d_px_5m_ago, d) AS px_5m_ago,
+                argMax(d_px_30m_ago, d) AS px_30m_ago,
+                argMax(d_px_60m_ago, d) AS px_60m_ago,
+                argMax(d_ticks_5m, d) AS ticks_5m,
+                argMax(d_ticks_60m, d) AS ticks_60m,
+                argMax(d_spread_bps, d) AS spread_bps,
+                argMax(d_main_vwap, d) AS main_vwap,
+                argMax(d_morning_hi, d) AS morning_hi,
+                argMax(d_morning_lo, d) AS morning_lo,
+                argMax(d_orb_hi, d) AS orb_hi,
+                argMax(d_orb_lo, d) AS orb_lo,
+                argMax(d_orb_ticks, d) AS orb_ticks
+            FROM (
+                SELECT
+                    instrument_id,
+                    toDate(event_at, 'Europe/Moscow') AS d,
+                    argMin(px, event_at) AS d_first_px,
+                    argMax(px, event_at) AS d_last_px,
+                    argMinIf(px, event_at, event_at >= toDateTime('{since_5m}')) AS d_px_5m_ago,
+                    argMinIf(px, event_at, event_at >= toDateTime('{since_30m}')) AS d_px_30m_ago,
+                    argMinIf(px, event_at, event_at >= toDateTime('{since_60m}')) AS d_px_60m_ago,
+                    countIf(event_at >= toDateTime('{since_5m}')) AS d_ticks_5m,
+                    countIf(event_at >= toDateTime('{since_60m}')) AS d_ticks_60m,
+                    avgIf(spread_bps, spread_bps >= 0 AND spread_bps <= 200 AND event_at >= toDateTime('{since_5m}')) AS d_spread_bps,
+                    avgIf(px, toHour(toTimezone(event_at, 'Europe/Moscow')) >= 10 AND (toHour(toTimezone(event_at, 'Europe/Moscow')) < 18 OR (toHour(toTimezone(event_at, 'Europe/Moscow')) = 18 AND toMinute(toTimezone(event_at, 'Europe/Moscow')) <= 45))) AS d_main_vwap,
+                    maxIf(px, toHour(toTimezone(event_at, 'Europe/Moscow')) >= 7 AND toHour(toTimezone(event_at, 'Europe/Moscow')) < 10) AS d_morning_hi,
+                    minIf(px, toHour(toTimezone(event_at, 'Europe/Moscow')) >= 7 AND toHour(toTimezone(event_at, 'Europe/Moscow')) < 10) AS d_morning_lo,
+                    maxIf(px, toHour(toTimezone(event_at, 'Europe/Moscow')) = 10 AND toMinute(toTimezone(event_at, 'Europe/Moscow')) < 30) AS d_orb_hi,
+                    minIf(px, toHour(toTimezone(event_at, 'Europe/Moscow')) = 10 AND toMinute(toTimezone(event_at, 'Europe/Moscow')) < 30) AS d_orb_lo,
+                    countIf(toHour(toTimezone(event_at, 'Europe/Moscow')) = 10 AND toMinute(toTimezone(event_at, 'Europe/Moscow')) < 30) AS d_orb_ticks
+                FROM (
+                    SELECT
+                        instrument_id,
+                        event_at,
+                        if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+                           (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
+                           if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px,
+                        if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+                           ((toFloat64(ask_price) - toFloat64(bid_price)) / ((toFloat64(bid_price) + toFloat64(ask_price)) / 2.0)) * 10000.0,
+                           -1.0) AS spread_bps
+                    FROM {self._database}.market_reference_ticks
+                    WHERE {where_clause}
+                )
+                WHERE px > 0
+                GROUP BY instrument_id, d
+                HAVING d_last_px > 0
+            )
+            GROUP BY instrument_id
+            HAVING last_px > 0
+            """
+
         out: dict[str, dict[str, float]] = {}
         try:
             fast_sql = _build_sql(
@@ -326,7 +383,7 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
             _parse_rows(self._query_json(fast_sql), out, overwrite=True)
             if len(out) < min_instruments:
                 since_fallback = (now - timedelta(hours=lookback_hours)).strftime("%Y-%m-%d %H:%M:%S")
-                fallback_sql = _build_sql(f"event_at >= toDateTime('{since_fallback}')")
+                fallback_sql = _build_latest_day_fallback_sql(f"event_at >= toDateTime('{since_fallback}')")
                 _parse_rows(self._query_json(fallback_sql), out, overwrite=False)
         except Exception as exc:
             logger.debug("ClickHouse latest prices unavailable: %s", exc)
@@ -371,12 +428,20 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         by_inst: dict[str, list[dict[str, Any]]] = {}
         for row in rows:
             by_inst.setdefault(str(row["instrument_id"]).upper(), []).append(row)
+        msk_today = now.astimezone(timezone(timedelta(hours=3))).strftime("%Y-%m-%d")
         levels: dict[str, dict[str, float]] = {}
         for inst, days in by_inst.items():
             if not days:
                 continue
             last_rec = days[-1]
-            prev_rec = days[-2] if len(days) >= 2 else days[-1]
+            last_day_str = str(last_rec.get("d") or "")[:10]
+            if last_day_str and last_day_str < msk_today:
+                # Off-hours before today's session opens: the last completed session IS PDH/PDL.
+                prev_rec = last_rec
+                completed = days
+            else:
+                prev_rec = days[-2] if len(days) >= 2 else days[-1]
+                completed = days[:-1] if len(days) >= 2 else []
             entry: dict[str, float] = {
                 "pdh": round(float(prev_rec["hi"]), 6),
                 "pdl": round(float(prev_rec["lo"]), 6),
@@ -387,8 +452,7 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
             p_cl = float(prev_rec.get("main_cl") or prev_rec.get("cl") or 0.0)
             if p_op > 0 and p_cl > 0:
                 entry["prev_day_ret_bps"] = round(((p_cl - p_op) / p_op) * 10_000.0, 2)
-            # Completed trading days (exclude today/last_rec)
-            completed = days[:-1] if len(days) >= 2 else []
+            # Completed trading days (exclude live today only when today's ticks exist)
             if len(completed) >= 4:
                 c_end = float(completed[-1].get("main_cl") or completed[-1].get("cl") or 0.0)
                 c_old = float(completed[-4].get("main_cl") or completed[-4].get("cl") or 0.0)
@@ -422,10 +486,12 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
             (msk_date - timedelta(days=1)).weekday() >= 5
             or is_moex_holiday(msk_date - timedelta(days=1))
         )
-        lookback_h = max(
-            hours,
-            144 if (is_non_trading or (prev_non_trading and msk_now.hour < 10)) else hours,
-        )
+        if is_non_trading or (prev_non_trading and msk_now.hour < 10):
+            lookback_h = max(hours, 144)
+        elif msk_now.hour < 10:
+            lookback_h = max(hours, 36)
+        else:
+            lookback_h = hours
         since_dt = now - timedelta(hours=lookback_h)
         since = since_dt.strftime("%Y-%m-%d %H:%M:%S")
         since_date = since_dt.strftime("%Y-%m-%d")
@@ -533,10 +599,12 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
             (msk_date - timedelta(days=1)).weekday() >= 5
             or is_moex_holiday(msk_date - timedelta(days=1))
         )
-        lookback_h = max(
-            hours,
-            144 if (is_non_trading or (prev_non_trading and msk_now.hour < 10)) else hours,
-        )
+        if is_non_trading or (prev_non_trading and msk_now.hour < 10):
+            lookback_h = max(hours, 144)
+        elif msk_now.hour < 10:
+            lookback_h = max(hours, 36)
+        else:
+            lookback_h = hours
         since_dt = now - timedelta(hours=lookback_h)
         since = since_dt.strftime("%Y-%m-%d %H:%M:%S")
         since_date = since_dt.strftime("%Y-%m-%d")

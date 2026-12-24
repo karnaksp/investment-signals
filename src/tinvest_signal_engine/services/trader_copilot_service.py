@@ -1065,6 +1065,55 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
             news_count=news_count,
             regime=regime,
         )
+    if command == "/session":
+        from tinvest_signal_engine.domain.moex_schedule import (
+            compute_moex_session_clock,
+            format_moex_session_html,
+        )
+
+        return format_moex_session_html(compute_moex_session_clock(datetime.now(tz=UTC)))
+    if command == "/exp":
+        from tinvest_signal_engine.domain.futures_expiration import (
+            format_futures_expiration_html,
+        )
+
+        return format_futures_expiration_html()
+    if command == "/signals":
+        from tinvest_signal_engine.domain.recent_signals_view import (
+            format_recent_signals_html,
+        )
+        from tinvest_signal_engine.services.visual_card_service import (
+            fetch_recent_delivered_signals,
+        )
+
+        t_arg = args.split()[0] if args.strip() else None
+        items = fetch_recent_delivered_signals(limit=6, ticker=t_arg)
+        return format_recent_signals_html(items, ticker_filter=t_arg or "")
+    if command in {"/riskmap", "/mybrief", "/myjournal", "/stress", "/connect", "/disconnect", "/pos"}:
+        _dm_labels = {
+            "/riskmap": "Карта рисков портфеля",
+            "/mybrief": "Личный утренний брифинг",
+            "/myjournal": "Авто-дневник сделок Т-Инвестиций",
+            "/stress": "Стресс-тест портфеля",
+            "/connect": "Подключение Read-Only ключа Т-Инвестиций",
+            "/disconnect": "Отключение ключа Т-Инвестиций",
+            "/pos": "Открытые позиции и P&amp;L",
+        }
+        return (
+            f"<b>🔒 {_dm_labels[command]}</b>\n"
+            f"• Личные данные портфеля доступны только в личных сообщениях (ЛС) с ботом.\n"
+            f"• Напишите <code>{command}</code> в ЛС."
+        )
+    if command in {
+        "/pulse", "/recap", "/heatmap", "/sectors", "/breadth", "/movers", "/vol",
+        "/basis", "/divergence", "/corr", "/spread", "/stats", "/hours", "/weekdays",
+        "/toptickers", "/chart", "/compare", "/check", "/atr", "/pivot", "/snap",
+        "/curve", "/digest",
+    }:
+        return (
+            f"<b>{html.escape(command)}</b>\n"
+            "• Визуальная карточка формируется из свежих данных рынка; повторите команду через минуту."
+        )
     return "Неизвестная команда."
 
 
@@ -2693,6 +2742,8 @@ def run_telegram_listener(
                     zero_token_cmd = parse_zero_token_command(text)
                     is_direct_chat = chat_type == "private"
                     _first_tok = (text.split(maxsplit=1)[0] if text.strip() else "").lower().split("@", 1)[0]
+                    if zero_token_cmd is None and _first_tok == "/swing":
+                        zero_token_cmd = "/swing"
                     is_help_command = _first_tok in {
                         "/start",
                         "/help",

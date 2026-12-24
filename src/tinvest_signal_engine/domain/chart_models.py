@@ -80,18 +80,26 @@ _WEEKDAY_GEN_RU: tuple[str, ...] = (
 
 
 def format_pulse_basis(now_msk: datetime) -> tuple[bool, str]:
-    """Return (is_closed_basis, Russian basis note) for /pulse weekday vs weekend/holiday clarity."""
+    """Return (is_closed_basis, Russian basis note) for /pulse weekday vs off-hours/weekend clarity."""
     today = now_msk.date()
     is_holiday = today in MOEX_HOLIDAY_DATES
     is_weekend = today.weekday() in {5, 6}
-    if is_weekend or is_holiday:
+    is_weekday_night = (not is_weekend and not is_holiday) and (
+        now_msk.hour < 6 or (now_msk.hour == 6 and now_msk.minute < 50)
+    )
+    if is_weekend or is_holiday or is_weekday_night:
         prev = today - timedelta(days=1)
         for _ in range(14):
             if prev.weekday() not in {5, 6} and prev not in MOEX_HOLIDAY_DATES:
                 break
             prev -= timedelta(days=1)
         wd_gen = _WEEKDAY_GEN_RU[prev.weekday()]
-        suffix = "праздник MOEX (биржа закрыта)" if is_holiday else "мировые рынки и FORTS закрыты"
+        if is_holiday:
+            suffix = "праздник MOEX (биржа закрыта)"
+        elif is_weekend:
+            suffix = "мировые рынки и FORTS закрыты"
+        else:
+            suffix = "ночной перерыв (биржа закрыта до 06:50 МСК)"
         return True, f"По итогам {wd_gen}, {prev.day} {_MONTHS_SHORT_RU[prev.month]} · {suffix}"
     return False, f"Текущий день · {now_msk.day} {_MONTHS_SHORT_RU[now_msk.month]}, {now_msk:%H:%M} МСК"
 

@@ -263,7 +263,7 @@ def format_health_command_html(
         lines.append(f"• <b>Обновление режима:</b> <code>{regime.captured_at.strftime('%H:%M:%S UTC')}</code>")
     if budget is not None:
         lines.append(
-            f"• <b>LLM бюджет ({budget.day_utc}):</b> "
+            f"• <b>LLM бюджет ({budget.day_utc} UTC, сброс 03:00 МСК):</b> "
             f"<code>{budget.total_used:,} / {budget.daily_limit:,}</code> токенов ({budget.utilization_pct:.1f}%)"
         )
     lines.append(f"• <b>Новости в ring-buffer:</b> <code>{news_count}</code> кластеров")
@@ -295,7 +295,7 @@ def format_help_command_html(bot_username: str) -> str:
         "• <code>/metals</code> · <code>/rub</code> · <code>/basis</code> · <code>/curve</code> · <code>/divergence</code> · <code>/exp</code> — сырьё, FX, базис, кривые\n"
         "• <code>/news SBER</code> · <code>/calendar</code> · <code>/glossary</code> — новости, календарь, словарь\n\n"
         "<b>Сигналы и аналитика</b>\n"
-        "• <code>/signals SBER 5</code> · <code>/catalog</code> — последние сигналы и гид по типам\n"
+        "• <code>/signals SBER 5</code> · <code>/swing</code> · <code>/catalog</code> — интрадей, свинг и гид\n"
         "• <code>/stats 14</code> · <code>/hours 14</code> · <code>/weekdays 14</code> · <code>/toptickers</code> · <code>/recap</code> · <code>/snap SBER</code>\n"
         "• <code>/crowd</code> · <code>/anomalies</code> · <code>/newsspeed</code> · <code>/gaps</code> · <code>/carry</code> — толпа Пульса, аномалии, скорость новостей, гэпы, кэри\n"
         "• <code>/quiz</code> — викторина «Угадай импульс» по выходным\n\n"

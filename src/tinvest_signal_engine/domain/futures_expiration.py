@@ -120,6 +120,81 @@ def _contract_expiry_key(sym: str, *, ref_day: date) -> tuple[int, int]:
     return (year, _MONTH_ORDER[s[2]])
 
 
+_RUSSIAN_TICKER_ALIASES: dict[str, str] = {
+    "СБЕР": "SBER",
+    "СБЕРБАНК": "SBER",
+    "СБЕРПРЕФ": "SBERP",
+    "ГАЗПРОМ": "GAZP",
+    "ЛУКОЙЛ": "LKOH",
+    "РОСНЕФТЬ": "ROSN",
+    "ЯНДЕКС": "YDEX",
+    "ТБАНК": "T",
+    "ТИНЬКОФФ": "T",
+    "ПОЛЮС": "PLZL",
+    "НОРНИКЕЛЬ": "GMKN",
+    "ГМК": "GMKN",
+    "ВТБ": "VTBR",
+    "ОЗОН": "OZON",
+    "НОВАТЭК": "NVTK",
+    "ТАТНЕФТЬ": "TATN",
+    "СУРГУТ": "SNGS",
+    "СУРГУТНЕФТЕГАЗ": "SNGS",
+    "МАГНИТ": "MGNT",
+    "СЕВЕРСТАЛЬ": "CHMF",
+    "НЛМК": "NLMK",
+    "МТС": "MTSS",
+    "АЭРОФЛОТ": "AFLT",
+    "АЛРОСА": "ALRS",
+    "ФОСАГРО": "PHOR",
+    "МЕЧЕЛ": "MTLR",
+    "ПИК": "PIKK",
+    "САМОЛЕТ": "SMLT",
+    "САМОЛЁТ": "SMLT",
+    "ЗОЛОТО": "GD",
+    "СЕРЕБРО": "SV",
+    "ПЛАТИНА": "PT",
+    "ПАЛЛАДИЙ": "PD",
+    "НЕФТЬ": "BM",
+    "БРЕНТ": "BM",
+    "ГАЗ": "NG",
+    "ПШЕНИЦА": "W4",
+    "ДОЛЛАР": "SI",
+    "БАКС": "SI",
+    "СИШКА": "SI",
+    "ЮАНЬ": "CR",
+    "ЕВРО": "EU",
+    "ИНДЕКС": "MX",
+    "ММВБ": "MX",
+    "МОСБИРЖА": "MX",
+    "РТС": "RI",
+    "НАСДАК": "NA",
+    "БИТКОИН": "BTCUSDPERPA",
+    "БИТОК": "BTCUSDPERPA",
+    "BTC": "BTCUSDPERPA",
+    "ЭФИР": "ETHUSDPERPA",
+    "ЭФИРИУМ": "ETHUSDPERPA",
+    "ETH": "ETHUSDPERPA",
+    "СОЛАНА": "SOLUSDPERPA",
+    "SOL": "SOLUSDPERPA",
+}
+
+
+def normalize_user_ticker_query(raw: str | None) -> str:
+    """Normalize user-entered Russian/Latin ticker names into canonical MOEX codes."""
+    text = str(raw or "").strip().upper()
+    if not text:
+        return ""
+    text = text.lstrip("$#").replace("Ё", "Е")
+    if "_" in text:
+        return text
+    if text in _RUSSIAN_TICKER_ALIASES:
+        return _RUSSIAN_TICKER_ALIASES[text]
+    compact = text.replace("-", "").replace(" ", "")
+    if compact in _RUSSIAN_TICKER_ALIASES:
+        return _RUSSIAN_TICKER_ALIASES[compact]
+    return _TICKER_RESOLVE_ALIASES.get(text, text)
+
+
 def resolve_front_month_instrument(
     ticker: str,
     *,
@@ -133,7 +208,7 @@ def resolve_front_month_instrument(
         return ""
     if "_" in raw:
         return raw
-    target = _TICKER_RESOLVE_ALIASES.get(raw, raw)
+    target = normalize_user_ticker_query(raw)
     keys = tuple(str(k) for k in available_keys)
     if keys:
         candidates = (
@@ -214,7 +289,7 @@ def lookup_moex_record(
     raw = str(ticker or "").strip()
     if not raw or not mapping:
         return None
-    t = raw.upper()
+    t = normalize_user_ticker_query(raw)
     for key in (raw, t, f"{t}_TQBR", f"{t}_SPBFUT"):
         if key in mapping:
             return key, mapping[key]
