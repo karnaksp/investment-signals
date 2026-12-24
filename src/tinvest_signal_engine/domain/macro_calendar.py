@@ -36,6 +36,8 @@ class MacroEventCalendar:
     cbr_key_rate_dates: frozenset[str] = frozenset()
     cpi_release_dates: frozenset[str] = frozenset()
     uk_cpi_release_dates: frozenset[str] = frozenset()
+    us_empire_release_dates: frozenset[str] = frozenset()
+    us_nfp_release_dates: frozenset[str] = frozenset()
 
     def is_cbr_key_rate_day(self, day_msk: str) -> bool:
         """Return True when ``day_msk`` (``YYYY-MM-DD``) is a scheduled CBR rate Friday."""
@@ -48,6 +50,14 @@ class MacroEventCalendar:
     def is_uk_cpi_release_day(self, day_uk: str) -> bool:
         """Return True when ``day_uk`` (``YYYY-MM-DD``) is a scheduled UK ONS CPI release day."""
         return day_uk.strip() in self.uk_cpi_release_dates
+
+    def is_us_empire_release_day(self, day_et: str) -> bool:
+        """Return True when ``day_et`` (``YYYY-MM-DD``) is a NY Fed Empire State Mfg release day."""
+        return day_et.strip() in self.us_empire_release_dates
+
+    def is_us_nfp_release_day(self, day_et: str) -> bool:
+        """Return True when ``day_et`` (``YYYY-MM-DD``) is a US BLS NFP release day."""
+        return day_et.strip() in self.us_nfp_release_dates
 
 
 def parse_macro_calendar_payload(payload: str | Mapping[str, Any] | None) -> MacroEventCalendar:
@@ -70,10 +80,18 @@ def parse_macro_calendar_payload(payload: str | Mapping[str, Any] | None) -> Mac
     cbr_raw = data.get("cbr_key_rate_dates")
     cpi_raw = data.get("cpi_release_dates")
     uk_cpi_raw = data.get("uk_cpi_release_dates")
+    emp_raw = data.get("us_empire_release_dates")
+    nfp_raw = data.get("us_nfp_release_dates")
     return MacroEventCalendar(
         cbr_key_rate_dates=_normalize_date_set(cbr_raw if isinstance(cbr_raw, (list, tuple, set, frozenset)) else None),
         cpi_release_dates=_normalize_date_set(cpi_raw if isinstance(cpi_raw, (list, tuple, set, frozenset)) else None),
         uk_cpi_release_dates=_normalize_date_set(
             uk_cpi_raw if isinstance(uk_cpi_raw, (list, tuple, set, frozenset)) else None
+        ),
+        us_empire_release_dates=_normalize_date_set(
+            emp_raw if isinstance(emp_raw, (list, tuple, set, frozenset)) else None
+        ),
+        us_nfp_release_dates=_normalize_date_set(
+            nfp_raw if isinstance(nfp_raw, (list, tuple, set, frozenset)) else None
         ),
     )

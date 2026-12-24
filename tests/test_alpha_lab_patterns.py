@@ -36,6 +36,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_alpha_lab_iter5_5m_universe,
     evaluate_cbr_presser_1600_mom_universe,
     evaluate_cpi_0830et_pre60_fade_universe,
+    evaluate_empire_0830et_pre30_fade_universe,
     evaluate_eve_cont_morn_fade_universe,
     evaluate_gap_id_ov10_fade_short_universe,
     evaluate_gap_sbn_fade_universe,
@@ -43,6 +44,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_mx_ri_fri_1730_mom_universe,
     evaluate_mx_ri_monthend_1700_mom_universe,
     evaluate_mx_thu_1630_mom_universe,
+    evaluate_nfp_gdsv_1700_mom_universe,
     evaluate_ng_thu_1730_mom_universe,
     evaluate_okx_moex_basis_jump_mr,
     evaluate_okx_moex_basis_z_reversion,
@@ -237,6 +239,10 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "cpi_0830et_pre60_fade_short",
             "uk_cpi_0700uk_pre30_fade_long",
             "uk_cpi_0700uk_pre30_fade_short",
+            "empire_0830et_pre30_fade_long",
+            "empire_0830et_pre30_fade_short",
+            "nfp_gdsv_1700_mom_long",
+            "nfp_gdsv_1700_mom_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -2227,4 +2233,109 @@ def test_okx_moex_evening_cutoff_blocks_post_2255_msk() -> None:
     moex_mc = 100.0 * math.exp(20.0 / 10_000.0)
     assert evaluate_okx_moex_multicoin_basis_mr(local_ticker="BTCUSDF", moex_price=moex_mc, okx_price=100.0, baseline=bl, peer_z_scores={"ETHUSDF": 1.8}, now_utc=ok_utc, spread_bps=1.5, okx_ret_1h_bps=-40.0) is not None
     assert evaluate_okx_moex_multicoin_basis_mr(local_ticker="BTCUSDF", moex_price=moex_mc, okx_price=100.0, baseline=bl, peer_z_scores={"ETHUSDF": 1.8}, now_utc=late_utc, spread_bps=1.5, okx_ret_1h_bps=-40.0) is None
+
+
+def test_empire_0830et_pre30_fade_universe_and_guards() -> None:
+    """Verify Iter 28 empire_0830et_pre30_fade_{long,short} DST, calendar, overlap & catalog."""
+    assert "empire_0830et_pre30_fade_long" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert "empire_0830et_pre30_fade_short" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert SIGNAL_PLAYBOOKS["empire_0830et_pre30_fade_long"][0] == GROUP_SHADOW
+    assert "Empire State Mfg" in signal_type_label_ru("empire_0830et_pre30_fade_short")
+
+    def _mk(
+        *,
+        day_utc: tuple[int, int, int] = (2027, 1, 15),
+        hour_anchor: int = 13,
+        pre_mult: float = 0.996,
+        spread_bps: float | None = 1.5,
+        prev_day_vol: float = 800.0,
+        extra_after_trigger: bool = False,
+    ) -> list[TradeBar5m]:
+        y, m, d = day_utc
+        bars = [
+            TradeBar5m(ts=datetime(y, m, d - 1, 13, 0, tzinfo=UTC), close=100.0, sum_qty=prev_day_vol, sum_pv=prev_day_vol * 100.0, n_trades=20, spread_bps=spread_bps),
+            TradeBar5m(ts=datetime(y, m, d, hour_anchor, 0, tzinfo=UTC), close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=15, spread_bps=spread_bps),
+            TradeBar5m(ts=datetime(y, m, d, hour_anchor, 30, tzinfo=UTC), close=100.0 * pre_mult, sum_qty=100.0, sum_pv=10000.0 * pre_mult, n_trades=15, spread_bps=spread_bps),
+        ]
+        if extra_after_trigger:
+            bars.append(
+                TradeBar5m(ts=datetime(y, m, d, hour_anchor, 35, tzinfo=UTC), close=100.0 * pre_mult, sum_qty=100.0, sum_pv=10000.0 * pre_mult, n_trades=15, spread_bps=spread_bps)
+            )
+        return bars
+
+    emp_cal = frozenset({"2027-01-15", "2027-07-15"})
+    uni = {
+        "MXH7_SPBFUT": _mk(pre_mult=0.996, prev_day_vol=900.0),
+        "MXM7_SPBFUT": _mk(pre_mult=1.004, prev_day_vol=100.0),
+        "SVH7_SPBFUT": _mk(pre_mult=1.004, prev_day_vol=850.0),
+        "SIH7_SPBFUT": _mk(pre_mult=0.996, prev_day_vol=9999.0),
+    }
+    dets = evaluate_empire_0830et_pre30_fade_universe(uni, us_empire_release_dates=emp_cal)
+    assert [(d.signal_type, d.ticker, d.direction) for d in dets] == [
+        ("empire_0830et_pre30_fade_long", "MXH7", "long"),
+        ("empire_0830et_pre30_fade_short", "SVH7", "short"),
+    ]
+    assert "empire_0830et_pre30_fade_long" in {
+        d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(uni, us_empire_release_dates=emp_cal)
+    }
+
+    dets_edt = evaluate_empire_0830et_pre30_fade_universe(
+        {"GDH7_SPBFUT": _mk(day_utc=(2027, 7, 15), hour_anchor=12, pre_mult=1.003)},
+        us_empire_release_dates=emp_cal,
+    )
+    assert [(d.signal_type, d.ticker) for d in dets_edt] == [("empire_0830et_pre30_fade_short", "GDH7")]
+
+    assert evaluate_empire_0830et_pre30_fade_universe(uni, us_empire_release_dates=emp_cal, uk_cpi_release_dates=frozenset({"2027-01-15"})) == []
+    assert evaluate_empire_0830et_pre30_fade_universe(uni, us_empire_release_dates=frozenset({"2027-01-14"})) == []
+    assert evaluate_empire_0830et_pre30_fade_universe({"MXH7_SPBFUT": _mk(pre_mult=1.001)}, us_empire_release_dates=emp_cal) == []
+    assert evaluate_empire_0830et_pre30_fade_universe({"MXH7_SPBFUT": _mk(pre_mult=1.06)}, us_empire_release_dates=emp_cal) == []
+    assert evaluate_empire_0830et_pre30_fade_universe({"MXH7_SPBFUT": _mk(extra_after_trigger=True)}, us_empire_release_dates=emp_cal) == []
+    assert evaluate_empire_0830et_pre30_fade_universe({"MXH7_SPBFUT": _mk(spread_bps=20.0)}, us_empire_release_dates=emp_cal) == []
+
+
+def test_nfp_gdsv_1700_mom_universe_and_guards() -> None:
+    """Verify Iter 28 nfp_gdsv_1700_mom_{long,short} calendar gate, front selection & catalog."""
+    assert "nfp_gdsv_1700_mom_long" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert "nfp_gdsv_1700_mom_short" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert SIGNAL_PLAYBOOKS["nfp_gdsv_1700_mom_long"][0] == GROUP_SHADOW
+    assert "NFP США" in signal_type_label_ru("nfp_gdsv_1700_mom_short")
+
+    def _mk(
+        *,
+        pre_mult: float = 1.006,
+        spread_bps: float | None = 1.5,
+        prev_day_vol: float = 800.0,
+        extra_after_trigger: bool = False,
+    ) -> list[TradeBar5m]:
+        bars = [
+            TradeBar5m(ts=datetime(2027, 1, 7, 13, 0, tzinfo=UTC), close=100.0, sum_qty=prev_day_vol, sum_pv=prev_day_vol * 100.0, n_trades=20, spread_bps=spread_bps),
+            TradeBar5m(ts=datetime(2027, 1, 8, 13, 0, tzinfo=UTC), close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=15, spread_bps=spread_bps),
+            TradeBar5m(ts=datetime(2027, 1, 8, 14, 0, tzinfo=UTC), close=100.0 * pre_mult, sum_qty=100.0, sum_pv=10000.0 * pre_mult, n_trades=15, spread_bps=spread_bps),
+        ]
+        if extra_after_trigger:
+            bars.append(
+                TradeBar5m(ts=datetime(2027, 1, 8, 14, 5, tzinfo=UTC), close=100.0 * pre_mult, sum_qty=100.0, sum_pv=10000.0 * pre_mult, n_trades=15, spread_bps=spread_bps)
+            )
+        return bars
+
+    nfp_cal = frozenset({"2027-01-08"})
+    uni = {
+        "GDH7_SPBFUT": _mk(pre_mult=1.006, prev_day_vol=900.0),
+        "GDM7_SPBFUT": _mk(pre_mult=0.994, prev_day_vol=100.0),
+        "SVH7_SPBFUT": _mk(pre_mult=0.994, prev_day_vol=850.0),
+        "MXH7_SPBFUT": _mk(pre_mult=1.006, prev_day_vol=9999.0),
+    }
+    dets = evaluate_nfp_gdsv_1700_mom_universe(uni, us_nfp_release_dates=nfp_cal)
+    assert [(d.signal_type, d.ticker, d.direction) for d in dets] == [
+        ("nfp_gdsv_1700_mom_long", "GDH7", "long"),
+        ("nfp_gdsv_1700_mom_short", "SVH7", "short"),
+    ]
+    assert "nfp_gdsv_1700_mom_long" in {
+        d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(uni, us_nfp_release_dates=nfp_cal)
+    }
+    assert evaluate_nfp_gdsv_1700_mom_universe(uni, us_nfp_release_dates=frozenset({"2027-01-15"})) == []
+    assert evaluate_nfp_gdsv_1700_mom_universe({"GDH7_SPBFUT": _mk(pre_mult=1.003)}, us_nfp_release_dates=nfp_cal) == []
+    assert evaluate_nfp_gdsv_1700_mom_universe({"GDH7_SPBFUT": _mk(pre_mult=1.07)}, us_nfp_release_dates=nfp_cal) == []
+    assert evaluate_nfp_gdsv_1700_mom_universe({"GDH7_SPBFUT": _mk(extra_after_trigger=True)}, us_nfp_release_dates=nfp_cal) == []
+    assert evaluate_nfp_gdsv_1700_mom_universe({"GDH7_SPBFUT": _mk(spread_bps=20.0)}, us_nfp_release_dates=nfp_cal) == []
 

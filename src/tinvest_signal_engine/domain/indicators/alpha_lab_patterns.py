@@ -52,6 +52,10 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "cpi_0830et_pre60_fade_short",
         "uk_cpi_0700uk_pre30_fade_long",
         "uk_cpi_0700uk_pre30_fade_short",
+        "empire_0830et_pre30_fade_long",
+        "empire_0830et_pre30_fade_short",
+        "nfp_gdsv_1700_mom_long",
+        "nfp_gdsv_1700_mom_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -1124,8 +1128,10 @@ def evaluate_alpha_lab_iter5_5m_universe(
     cbr_key_rate_dates: frozenset[str] | None = None,
     cpi_release_dates: frozenset[str] | None = None,
     uk_cpi_release_dates: frozenset[str] | None = None,
+    us_empire_release_dates: frozenset[str] | None = None,
+    us_nfp_release_dates: frozenset[str] | None = None,
 ) -> list[AlphaLabDetection]:
-    """Evaluate stateless 5m Alpha Lab detectors (incl. CBR, US CPI & UK CPI calendars when supplied)."""
+    """Evaluate stateless 5m Alpha Lab detectors (incl. CBR, US/UK CPI, Empire & NFP calendars)."""
     detections: list[AlphaLabDetection] = []
     # 1. Zero-parameter Track ①+②+④ stateless crossing rule on CORE-25 TQBR (no market grid needed).
     for inst in sorted(bars_by_inst):
@@ -1202,6 +1208,27 @@ def evaluate_alpha_lab_iter5_5m_universe(
             evaluate_uk_cpi_0700uk_pre30_fade_universe(
                 bars_by_inst,
                 uk_cpi_release_dates=uk_cpi_release_dates,
+                max_entry_spread_bps=max_entry_spread_bps,
+            )
+        )
+
+    # 1j. Zero-parameter Track ②+⑦ NY Fed Empire State Mfg 08:30 ET pre-release 30m fade (MX/RI/GD/SV).
+    if us_empire_release_dates:
+        detections.extend(
+            evaluate_empire_0830et_pre30_fade_universe(
+                bars_by_inst,
+                us_empire_release_dates=us_empire_release_dates,
+                uk_cpi_release_dates=uk_cpi_release_dates or frozenset(),
+                max_entry_spread_bps=max_entry_spread_bps,
+            )
+        )
+
+    # 1k. Zero-parameter Track ②+⑦ US BLS NFP 16:00→17:00 MSK post-release drift continuation (GD/SV).
+    if us_nfp_release_dates:
+        detections.extend(
+            evaluate_nfp_gdsv_1700_mom_universe(
+                bars_by_inst,
+                us_nfp_release_dates=us_nfp_release_dates,
                 max_entry_spread_bps=max_entry_spread_bps,
             )
         )
@@ -3001,6 +3028,258 @@ def evaluate_cpi_0830et_pre60_fade_universe(
                     reason_ru=(
                         f"CPI США 08:30 ET (0 весов, ALL6): предрелизный дрифт 60м "
                         f"{pre_bps:+.0f} б.п. — контртрендовый откат вниз"
+                    ),
+                )
+            )
+    return detections
+
+
+# Iteration 28 Track ②+⑦: liquid FORTS roots for NY Fed Empire State Mfg & BLS NFP post-drift.
+ALPHA_LAB_EMPIRE_FUT_ROOTS: frozenset[str] = frozenset({"GD", "SV", "MX", "RI"})
+ALPHA_LAB_NFP_METALS_ROOTS: frozenset[str] = frozenset({"GD", "SV"})
+
+
+def evaluate_empire_0830et_pre30_fade_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    us_empire_release_dates: frozenset[str],
+    uk_cpi_release_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 15.0,
+    min_abs_pre_bps: float = 20.0,
+    max_abs_pre_bps: float = 500.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 28 zero-weight ``empire_0830et_pre30_fade_{long,short}`` (NOFX4 FORTS).
+
+    Fades the pre-release 30-minute drift (``08:00 -> 08:30 ET`` = ``15:00->15:30 EDT`` or
+    ``16:00->16:30 EST`` MSK) at the NY Fed Empire State Manufacturing Survey release (``08:30 ET``)
+    across causal front ``MX``, ``RI``, ``GD``, and ``SV`` contracts (zero hardcoded dates in
+    ``domain/``, supplied via ``MacroEventCalendar``). Skips dates colliding with ONS UK CPI.
+
+    Validated across 3 full years (2024–2026, 36 NY Fed dates, 0 US CPI overlap, ex-UK-CPI):
+    - NOFX4 ``p30 t20 h120`` (real spreads 10.14..11.16 bp): n=47 (29d), ALL +22.4 (med +34.5,
+      t=+2.59, tcl=+2.02), TR +23.1, OOS +21.2 (WR 68.4%, PF 2.17, D=0.32), WF5 4/5, m=22/29
+      (75.9%), 24:+15.7 / 25:+26.9 / 26:+23.7, EDT +23.1 / EST +19.4, EX-JUL +21.1, d+10m +22.8,
+      2x cost +11.85 (WF5 4/5), drop2d +14.42, LODO_min +18.86, LOTO_min +18.43,
+      DAY +23.54 (P>0=0.980, P>+12=0.844), 4/4 roots positive (MX +37.7, SV +23.5, RI +14.7,
+      GD +12.3); pure ex-Philly ex-UK-CPI PASS (+16.2, OOS +16.4, WF5 4/5).
+    - Non-macro 08:30 ET placebos: -13.7 / -14.5 / +0.1; CONT control: -35.9 (WF5 0/5).
+    """
+    if not us_empire_release_dates:
+        return []
+
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ALPHA_LAB_EMPIRE_FUT_ROOTS if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        et_off = -4 if _is_us_edt_date(cur.ts.date()) else -5
+        et = cur.ts + timedelta(hours=et_off)
+        day_et = et.strftime("%Y-%m-%d")
+        if day_et not in us_empire_release_dates or day_et in uk_cpi_release_dates:
+            continue
+        cur_et_hm = et.hour * 100 + et.minute
+        if not (830 <= cur_et_hm <= 835):
+            continue
+        fut_groups.setdefault(matched_root, []).append((inst_u, day_et, bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        et_off = -4 if _is_us_edt_date(cur.ts.date()) else -5
+        day_et = (cur.ts + timedelta(hours=et_off)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            b_et_off = -4 if _is_us_edt_date(b.ts.date()) else -5
+            bet = b.ts + timedelta(hours=b_et_off)
+            if bet.strftime("%Y-%m-%d") != day_et:
+                continue
+            b_hm = bet.hour * 100 + bet.minute
+            if 750 <= b_hm <= 800:
+                anchor_bar = b
+            if 830 <= b_hm <= 835:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or abs(pre_bps) < min_abs_pre_bps or abs(pre_bps) > max_abs_pre_bps:
+            continue
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        conf = round(
+            min(0.86, 0.58 + 0.25 * min((abs(pre_bps) - min_abs_pre_bps) / 100.0, 1.0)),
+            4,
+        )
+        if pre_bps < 0.0:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="empire_0830et_pre30_fade_long",
+                    ticker=ticker,
+                    direction="long",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 1.006, 6),
+                    stop_price=round(cur.close * 0.995, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Empire State Mfg 08:30 ET (0 весов, NOFX4): предрелизный дрифт 30м "
+                        f"{pre_bps:+.0f} б.п. — контртрендовый откат вверх"
+                    ),
+                )
+            )
+        else:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="empire_0830et_pre30_fade_short",
+                    ticker=ticker,
+                    direction="short",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 0.994, 6),
+                    stop_price=round(cur.close * 1.005, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Empire State Mfg 08:30 ET (0 весов, NOFX4): предрелизный дрифт 30м "
+                        f"{pre_bps:+.0f} б.п. — контртрендовый откат вниз"
+                    ),
+                )
+            )
+    return detections
+
+
+def evaluate_nfp_gdsv_1700_mom_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    us_nfp_release_dates: frozenset[str],
+    max_entry_spread_bps: float = 15.0,
+    min_abs_pre_bps: float = 40.0,
+    max_abs_pre_bps: float = 600.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 28 zero-weight ``nfp_gdsv_1700_mom_{long,short}`` (GD/SV FORTS).
+
+    Continues the ``16:00 -> 17:00 MSK`` post-release precious-metals drift on official US BLS
+    Employment Situation (NFP) release days across causal front ``GD`` and ``SV`` contracts
+    (zero hardcoded dates in ``domain/``, supplied via ``MacroEventCalendar``).
+
+    Validated across 3 full years (2024–2026, 35 BLS NFP dates excl. shutdown-delayed 2025-10-03):
+    - 90m (18:30 MSK): n=29 (21d), ALL +31.8 (t=+2.05, tcl=+2.40), TR +30.1, OOS +34.0
+      (WR 75.0%, PF 2.62, D=0.27), WF5 5/5, 24:+32.9 / 25:+19.8 / 26:+33.9, EDT +30.2 / EST +36.0,
+      EX-JUL +45.4, d+10m +40.9, d+20m +28.5, 2x cost +21.3 (WF5 5/5), drop2d +30.9,
+      LODO_min +25.4, DAY +46.42 (P>0=0.9926, P>+12=0.9638); 5/5 clock neighbors PASS.
+    - Native 60m (18:00 MSK): ALL +22.6 (tcl=+1.75), TR +24.2, OOS +20.4 (WR 66.7%, PF 2.27),
+      WF5 5/5, 3/3 yrs +22.1/+29.5/+20.2, DAY +32.76 (P>+12=0.873).
+    - Controls: FADE -41.7 (WF5 0/5); non-NFP Fridays +7.6 (d20=-4.2, drop2d=-1.5).
+    - Honest caveat: SV drives the 3-yr t40 average (SV +51.4 vs GD -1.2; at t30 GD +5.2 / t50 +21.5;
+      TTL Sep–Dec 2026 GD 3/3 positive); strictly SHADOW (live guard 0/5).
+    """
+    if not us_nfp_release_dates:
+        return []
+
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ALPHA_LAB_NFP_METALS_ROOTS if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        msk = cur.ts + timedelta(hours=3)
+        day_msk = msk.strftime("%Y-%m-%d")
+        if day_msk not in us_nfp_release_dates:
+            continue
+        cur_hm = msk.hour * 100 + msk.minute
+        if not (1700 <= cur_hm <= 1705):
+            continue
+        fut_groups.setdefault(matched_root, []).append((inst_u, day_msk, bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        day_msk = (cur.ts + timedelta(hours=3)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            bm = b.ts + timedelta(hours=3)
+            if bm.strftime("%Y-%m-%d") != day_msk:
+                continue
+            b_hm = bm.hour * 100 + bm.minute
+            if 1550 <= b_hm <= 1600:
+                anchor_bar = b
+            if 1700 <= b_hm <= 1705:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or abs(pre_bps) < min_abs_pre_bps or abs(pre_bps) > max_abs_pre_bps:
+            continue
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        conf = round(
+            min(0.86, 0.58 + 0.25 * min((abs(pre_bps) - min_abs_pre_bps) / 140.0, 1.0)),
+            4,
+        )
+        if pre_bps > 0.0:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="nfp_gdsv_1700_mom_long",
+                    ticker=ticker,
+                    direction="long",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 1.008, 6),
+                    stop_price=round(cur.close * 0.994, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"NFP США {root} 17:00 МСК (0 весов): пост-релизный импульс "
+                        f"16:00→17:00 {pre_bps:+.0f} б.п. — продолжение в металлах"
+                    ),
+                )
+            )
+        else:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="nfp_gdsv_1700_mom_short",
+                    ticker=ticker,
+                    direction="short",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 0.992, 6),
+                    stop_price=round(cur.close * 1.006, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"NFP США {root} 17:00 МСК (0 весов): пост-релизный импульс "
+                        f"16:00→17:00 {pre_bps:+.0f} б.п. — продолжение в металлах"
                     ),
                 )
             )

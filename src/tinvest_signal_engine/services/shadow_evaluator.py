@@ -450,6 +450,8 @@ def _evaluate_live_alpha_lab_patterns(
                 cbr_key_rate_dates=macro_cal.cbr_key_rate_dates,
                 cpi_release_dates=macro_cal.cpi_release_dates,
                 uk_cpi_release_dates=macro_cal.uk_cpi_release_dates,
+                us_empire_release_dates=macro_cal.us_empire_release_dates,
+                us_nfp_release_dates=macro_cal.us_nfp_release_dates,
             )
         )
     except Exception as exc:
@@ -639,6 +641,10 @@ def _persist_shadow_triggers(
             "mx_ri_fri_1730_mom_short",
             "mx_ri_monthend_1700_mom_long",
             "mx_ri_monthend_1700_mom_short",
+            "empire_0830et_pre30_fade_long",
+            "empire_0830et_pre30_fade_short",
+            "nfp_gdsv_1700_mom_long",
+            "nfp_gdsv_1700_mom_short",
             "ng_thu_1730_mom_long",
             "ng_thu_1730_mom_short",
             "mx_thu_1630_mom_long",
@@ -1018,22 +1024,60 @@ _DEFAULT_MACRO_CALENDAR_JSON = json.dumps(
             "2027-11-17",
             "2027-12-15",
         ],
+        "us_empire_release_dates": [
+            "2026-12-15",
+            "2027-01-15",
+            "2027-02-16",
+            "2027-03-15",
+            "2027-04-15",
+            "2027-05-17",
+            "2027-06-15",
+            "2027-07-15",
+            "2027-08-16",
+            "2027-09-15",
+            "2027-10-15",
+            "2027-11-15",
+            "2027-12-15",
+        ],
+        "us_nfp_release_dates": [
+            "2026-12-04",
+            "2027-01-08",
+            "2027-02-05",
+            "2027-03-05",
+            "2027-04-02",
+            "2027-05-07",
+            "2027-06-04",
+            "2027-07-02",
+            "2027-08-06",
+            "2027-09-03",
+            "2027-10-08",
+            "2027-11-05",
+            "2027-12-03",
+        ],
     }
 )
 
 
 def _load_macro_event_calendar(rc: Any) -> MacroEventCalendar:
-    """Load macro calendar from env/Redis, defaulting to official 2026–2027 cbr.ru, BLS & ONS schedules."""
+    """Load macro calendar from env/Redis, defaulting to official 2026–2027 cbr.ru, BLS, NY Fed & ONS schedules."""
     defaults = parse_macro_calendar_payload(_DEFAULT_MACRO_CALENDAR_JSON)
     raw_env = os.getenv("MACRO_CALENDAR_JSON")
     if raw_env:
         try:
             cal = parse_macro_calendar_payload(raw_env)
-            if cal.cbr_key_rate_dates or cal.cpi_release_dates or cal.uk_cpi_release_dates:
+            if (
+                cal.cbr_key_rate_dates
+                or cal.cpi_release_dates
+                or cal.uk_cpi_release_dates
+                or cal.us_empire_release_dates
+                or cal.us_nfp_release_dates
+            ):
                 return MacroEventCalendar(
                     cbr_key_rate_dates=cal.cbr_key_rate_dates or defaults.cbr_key_rate_dates,
                     cpi_release_dates=cal.cpi_release_dates or defaults.cpi_release_dates,
                     uk_cpi_release_dates=cal.uk_cpi_release_dates or defaults.uk_cpi_release_dates,
+                    us_empire_release_dates=cal.us_empire_release_dates or defaults.us_empire_release_dates,
+                    us_nfp_release_dates=cal.us_nfp_release_dates or defaults.us_nfp_release_dates,
                 )
         except Exception as exc:
             logger.debug("Invalid MACRO_CALENDAR_JSON env skipped: %s", exc)
@@ -1042,11 +1086,19 @@ def _load_macro_event_calendar(rc: Any) -> MacroEventCalendar:
         if raw_redis:
             text = raw_redis.decode("utf-8") if isinstance(raw_redis, bytes) else str(raw_redis)
             cal = parse_macro_calendar_payload(text)
-            if cal.cbr_key_rate_dates or cal.cpi_release_dates or cal.uk_cpi_release_dates:
+            if (
+                cal.cbr_key_rate_dates
+                or cal.cpi_release_dates
+                or cal.uk_cpi_release_dates
+                or cal.us_empire_release_dates
+                or cal.us_nfp_release_dates
+            ):
                 return MacroEventCalendar(
                     cbr_key_rate_dates=cal.cbr_key_rate_dates or defaults.cbr_key_rate_dates,
                     cpi_release_dates=cal.cpi_release_dates or defaults.cpi_release_dates,
                     uk_cpi_release_dates=cal.uk_cpi_release_dates or defaults.uk_cpi_release_dates,
+                    us_empire_release_dates=cal.us_empire_release_dates or defaults.us_empire_release_dates,
+                    us_nfp_release_dates=cal.us_nfp_release_dates or defaults.us_nfp_release_dates,
                 )
     except Exception as exc:
         logger.debug("Redis macro calendar read skipped: %s", exc)
