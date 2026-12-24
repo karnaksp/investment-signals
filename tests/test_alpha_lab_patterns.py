@@ -24,12 +24,16 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     TradeBar5m,
     _compute_bpq_semibetas_series,
     _compute_day_cusum_last,
+    compute_moex_10m_rsj_last,
     compute_okx_moex_basis_baseline,
+    compute_okx_moex_fast_basis_state,
     evaluate_alpha_lab_instrument_bars,
     evaluate_alpha_lab_iter5_5m_universe,
+    evaluate_eve_cont_morn_fade_universe,
     evaluate_gap_id_ov10_fade_short_universe,
     evaluate_gap_sbn_fade_universe,
     evaluate_okx_moex_basis_z_reversion,
+    evaluate_okx_moex_fast_basis_rsj,
     evaluate_vwap_pm_rsj_pullback,
     evaluate_vwap_res_flow_universe,
     is_alpha_lab_moex33_instrument,
@@ -198,8 +202,12 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "gap_sbn_fade_long",
             "gap_sbn_fade_short",
             "gap_id_ov10_fade_short",
+            "eve_cont_morn_fade_long",
+            "eve_cont_morn_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
+            "okx_moex_fast_basis_rsj_long",
+            "okx_moex_fast_basis_rsj_short",
         }
     )
     assert expected == ALPHA_LAB_SHADOW_SIGNAL_TYPES
@@ -833,3 +841,151 @@ def test_gap_id_ov10_fade_short_triggers_once_and_guards_bounds() -> None:
     assert "gap_id_ov10_fade_short" in {
         d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(uni_short)
     }
+
+
+def _make_eve_morn_universe(
+    *,
+    eve_mult: float = 1.015,
+    morn_mult: float = 0.992,
+    eve_bars: int = 12,
+    eve_end_hour_utc: int = 19,
+    today_last_hm_utc: tuple[int, int] = (7, 10),
+    target_inst: str = "SBER_TQBR",
+    spread_bps: float | None = 3.0,
+) -> dict[str, list[TradeBar5m]]:
+    # Day 1: 2026-12-22 (Tue); Day 2: 2026-12-23 (Wed)
+    bars: list[TradeBar5m] = []
+    # Prev day main session (10:00..18:45 MSK = 07:00..15:45 UTC)
+    for m in range(12):
+        ts = datetime(2026, 12, 22, 15, 0, tzinfo=UTC) + timedelta(minutes=5 * m)
+        if ts.hour * 100 + ts.minute <= 1545:
+            bars.append(TradeBar5m(ts=ts, close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=20, spread_bps=spread_bps))
+    # Prev day evening session (19:00..23:00 MSK = 16:00..20:00 UTC)
+    eve_px = 100.0 * eve_mult
+    start_eve = datetime(2026, 12, 22, eve_end_hour_utc, 0, tzinfo=UTC) - timedelta(minutes=5 * (eve_bars - 1))
+    for k in range(eve_bars):
+        ts = start_eve + timedelta(minutes=5 * k)
+        px = 100.0 + (eve_px - 100.0) * ((k + 1) / eve_bars)
+        bars.append(TradeBar5m(ts=ts, close=px, sum_qty=50.0, sum_pv=50.0 * px, n_trades=10, spread_bps=spread_bps))
+    # Today morning 07:00 MSK (04:00 UTC) -> open 10:00 MSK (07:00 UTC) -> trigger bar
+    morn_px = eve_px
+    open10_px = morn_px * morn_mult
+    bars.append(TradeBar5m(ts=datetime(2026, 12, 23, 4, 0, tzinfo=UTC), close=morn_px, sum_qty=10.0, sum_pv=10.0 * morn_px, n_trades=5, spread_bps=spread_bps))
+    bars.append(TradeBar5m(ts=datetime(2026, 12, 23, 7, 0, tzinfo=UTC), close=open10_px, sum_qty=100.0, sum_pv=100.0 * open10_px, n_trades=30, spread_bps=spread_bps))
+    end_h, end_m = today_last_hm_utc
+    if (end_h, end_m) >= (7, 10):
+        bars.append(TradeBar5m(ts=datetime(2026, 12, 23, 7, 10, tzinfo=UTC), close=open10_px, sum_qty=100.0, sum_pv=100.0 * open10_px, n_trades=30, spread_bps=spread_bps))
+    if (end_h, end_m) > (7, 10):
+        bars.append(TradeBar5m(ts=datetime(2026, 12, 23, end_h, end_m, tzinfo=UTC), close=open10_px, sum_qty=100.0, sum_pv=100.0 * open10_px, n_trades=30, spread_bps=spread_bps))
+    return {target_inst: bars}
+
+
+def test_eve_cont_morn_fade_both_sides_once_per_day_and_guards() -> None:
+    uni_l = _make_eve_morn_universe(eve_mult=1.015, morn_mult=0.992)
+    dets_l = evaluate_eve_cont_morn_fade_universe(uni_l)
+    assert [d.signal_type for d in dets_l] == ["eve_cont_morn_fade_long"]
+    assert dets_l[0].direction == "long"
+
+    uni_s = _make_eve_morn_universe(eve_mult=0.985, morn_mult=1.008)
+    dets_s = evaluate_eve_cont_morn_fade_universe(uni_s)
+    assert [d.signal_type for d in dets_s] == ["eve_cont_morn_fade_short"]
+    assert dets_s[0].direction == "short"
+
+    # SAME-sign control (eve and morning same direction) is blocked.
+    assert evaluate_eve_cont_morn_fade_universe(_make_eve_morn_universe(eve_mult=1.015, morn_mult=1.008)) == []
+    assert evaluate_eve_cont_morn_fade_universe(_make_eve_morn_universe(eve_mult=0.985, morn_mult=0.992)) == []
+
+    # Once-per-day guard: 10:15 MSK does NOT re-fire when 10:10 MSK existed.
+    assert evaluate_eve_cont_morn_fade_universe(_make_eve_morn_universe(today_last_hm_utc=(7, 15))) == []
+
+    # Too few evening bars, small move, extreme cap (>500 bp), wide spread, or non-CORE-25 blocked.
+    assert evaluate_eve_cont_morn_fade_universe(_make_eve_morn_universe(eve_bars=8)) == []
+    assert evaluate_eve_cont_morn_fade_universe(_make_eve_morn_universe(eve_mult=1.005)) == []
+    assert evaluate_eve_cont_morn_fade_universe(_make_eve_morn_universe(morn_mult=0.997)) == []
+    assert evaluate_eve_cont_morn_fade_universe(_make_eve_morn_universe(eve_mult=1.06)) == []
+    assert evaluate_eve_cont_morn_fade_universe(_make_eve_morn_universe(spread_bps=20.0)) == []
+    assert evaluate_eve_cont_morn_fade_universe(_make_eve_morn_universe(target_inst="OZON_TQBR")) == []
+
+    # Verify late bars after 23:00 MSK (20:00 UTC) are ignored to match live CH cutoff.
+    uni_late = _make_eve_morn_universe(eve_mult=1.015, morn_mult=0.992, eve_end_hour_utc=20)
+    uni_late["SBER_TQBR"].append(
+        TradeBar5m(ts=datetime(2026, 12, 22, 20, 50, tzinfo=UTC), close=90.0, sum_qty=5.0, sum_pv=450.0, n_trades=2, spread_bps=3.0)
+    )
+    uni_late["SBER_TQBR"].sort(key=lambda b: b.ts)
+    assert [d.signal_type for d in evaluate_eve_cont_morn_fade_universe(uni_late)] == ["eve_cont_morn_fade_long"]
+
+
+def test_okx_moex_fast_basis_rsj_gating_and_parity() -> None:
+    # 72 balanced alternating samples around 0 bps -> std ~ 10 bps
+    basis_hist = [10.0 if i % 2 == 0 else -10.0 for i in range(72)]
+    base_ts = 1_766_400_000  # aligned 10m epoch
+    # Downward MOEX prices -> negative RSJ_12 (supports LONG exhaustion bounce, blocks SHORT fade)
+    down_pts = [(base_ts + 600 * i, 100.0 * (0.999 ** i)) for i in range(13)]
+    up_pts = [(base_ts + 600 * i, 100.0 * (1.001 ** i)) for i in range(13)]
+    rsj_down = compute_moex_10m_rsj_last(down_pts)
+    rsj_up = compute_moex_10m_rsj_last(up_pts)
+    assert rsj_down is not None
+    assert rsj_down == pytest.approx(-1.0)
+    assert rsj_up is not None
+    assert rsj_up == pytest.approx(1.0)
+
+    # Gap in timestamps yields 0 return for that step; all-gapped returns None.
+    gapped = [(base_ts + 1200 * i, 100.0 + i) for i in range(13)]
+    assert compute_moex_10m_rsj_last(gapped) is None
+
+    st_down = compute_okx_moex_fast_basis_state("ETHUSDF", basis_hist, down_pts)
+    st_up = compute_okx_moex_fast_basis_state("ETHUSDF", basis_hist, up_pts)
+    now_utc = datetime(2026, 12, 23, 12, 0, tzinfo=UTC)  # Wed 15:00 MSK
+
+    # Discount (-30 bps, Z=-3.0) with negative RSJ_12 fires LONG; blocked when RSJ_12 > 0.
+    det_l = evaluate_okx_moex_fast_basis_rsj(
+        local_ticker="ETHUSDF",
+        moex_price=99.7,
+        okx_price=100.0,
+        state=st_down,
+        now_utc=now_utc,
+        spread_bps=2.5,
+        okx_ret_1h_bps=40.0,
+    )
+    assert det_l is not None
+    assert det_l.signal_type == "okx_moex_fast_basis_rsj_long"
+    assert evaluate_okx_moex_fast_basis_rsj(
+        local_ticker="ETHUSDF",
+        moex_price=99.7,
+        okx_price=100.0,
+        state=st_up,
+        now_utc=now_utc,
+        spread_bps=2.5,
+        okx_ret_1h_bps=40.0,
+    ) is None
+
+    # Premium (+30 bps, Z=+3.0) with positive RSJ_12 fires SHORT; blocked when calm guard fails.
+    det_s = evaluate_okx_moex_fast_basis_rsj(
+        local_ticker="ETHUSDF",
+        moex_price=100.3,
+        okx_price=100.0,
+        state=st_up,
+        now_utc=now_utc,
+        spread_bps=2.5,
+        okx_ret_1h_bps=-50.0,
+    )
+    assert det_s is not None
+    assert det_s.signal_type == "okx_moex_fast_basis_rsj_short"
+    assert evaluate_okx_moex_fast_basis_rsj(
+        local_ticker="ETHUSDF",
+        moex_price=100.3,
+        okx_price=100.0,
+        state=st_up,
+        now_utc=now_utc,
+        spread_bps=2.5,
+        okx_ret_1h_bps=150.0,
+    ) is None
+    assert evaluate_okx_moex_fast_basis_rsj(
+        local_ticker="ETHUSDF",
+        moex_price=100.3,
+        okx_price=100.0,
+        state=st_down,
+        now_utc=now_utc,
+        spread_bps=2.5,
+        okx_ret_1h_bps=-50.0,
+    ) is None

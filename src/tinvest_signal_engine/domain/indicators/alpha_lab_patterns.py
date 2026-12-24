@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from itertools import pairwise
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -32,8 +33,12 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "gap_sbn_fade_long",
         "gap_sbn_fade_short",
         "gap_id_ov10_fade_short",
+        "eve_cont_morn_fade_long",
+        "eve_cont_morn_fade_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
+        "okx_moex_fast_basis_rsj_long",
+        "okx_moex_fast_basis_rsj_short",
     }
 )
 
@@ -1127,6 +1132,13 @@ def evaluate_alpha_lab_iter5_5m_universe(
             max_entry_spread_bps=max_entry_spread_bps,
         )
     )
+    # 1d. Zero-parameter Track ②+④ once-per-day 10:10 MSK evening continuation vs thin 07:00–10:00 morning fade.
+    detections.extend(
+        evaluate_eve_cont_morn_fade_universe(
+            bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
 
     for inst in sorted(bars_by_inst):
         if not is_alpha_lab_moex33_instrument(inst):
@@ -1652,6 +1664,339 @@ def evaluate_gap_id_ov10_fade_short_universe(
             )
         )
     return detections
+
+
+def evaluate_eve_cont_morn_fade_universe(
+    bars_by_inst: dict[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    min_eve_bps: float = 80.0,
+    max_eve_bps: float = 500.0,
+    min_morn_bps: float = 50.0,
+    max_morn_bps: float = 500.0,
+    min_eve_bars: int = 10,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 15 zero-parameter ``eve_cont_morn_fade_{long,short}`` across CORE-25 TQBR.
+
+    Uses the unified live ClickHouse ``features_trade_bar_5m`` cutoff (evening bars with
+    window-end ``19:00..23:00 MSK``, matching live ``22:55`` bucket-start cutoff).
+    Fires once per day on the first closed 5m bar in ``10:10..10:15 MSK`` (``07:10..07:15 UTC``)
+    when:
+    - previous trading day's evening return ``18:45 MSK -> 23:00 MSK`` has magnitude in
+      ``[min_eve_bps, max_eve_bps]`` (with ``>= min_eve_bars`` evening bars);
+    - today's thin morning-session return ``07:00..07:30 MSK -> 10:00..10:10 MSK`` opposes the
+      evening move (``eve_bps * morn_bps < 0``) with magnitude in ``[min_morn_bps, max_morn_bps]``.
+    Direction follows the evening session (reversion of the thin morning overshoot).
+
+    Validated on 10.5m CORE-25 (SC204d + FTB131d, VWAP+300s, unified ``<=23:00 MSK``, 0 weights):
+    - n=170 (57d), ALL +53.0 bps (t=+2.34), TR +35.6, OOS +72.6 (WR 70.0%, PF 4.01, D=0.26),
+      WF5 5/5, 9/10 mo +, 2x +39.0, LOTO +45.4, EXC_g +29.2, SC +57.0 (145) / FTB +30.0 (25),
+      d5/d10/d15 +42.7/+38.9/+43.4, TTL >=Sep 1 (120m) +32.1 (WR 75.0%, n=24).
+    - EX-JULY: n=101, ALL +28.9, OOS +48.2 (WR 75.6%, PF 3.99, WF5 5/5, m=8/9, 2x +14.9).
+    - 12/12 2D plateau PASS (both FULL & EX-JULY); 7/7 slots 10:00–10:30 MSK PASS;
+      LONG +37.3 (OOS +57.2, EX-J +19.2 PASS) & SHORT +73.9 (OOS +108.6, WR 85.3%);
+      SAME_CTRL (eve*morn>0): -18.6 ALL / -32.3 OOS (WR 28.6%, WF5 1/5).
+    - 94.7% orthogonal to ``gap_sbn_fade`` v2 + ``gap_id_ov10_fade_short`` (9/170 overlap).
+    """
+    detections: list[AlphaLabDetection] = []
+    for inst in sorted(bars_by_inst):
+        if inst not in ALPHA_LAB_CORE_25_TQBR:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < min_eve_bars + 4:
+            continue
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        msk = cur.ts + timedelta(hours=3)
+        if msk.weekday() >= 5:
+            continue
+        cur_hm = msk.hour * 100 + msk.minute
+        if not (1010 <= cur_hm <= 1015):
+            continue
+        today_key = msk.strftime("%Y-%m-%d")
+
+        main_by_day: dict[str, list[TradeBar5m]] = {}
+        eve_by_day: dict[str, list[TradeBar5m]] = {}
+        morn_open_by_day: dict[str, TradeBar5m] = {}
+        main_open_by_day: dict[str, TradeBar5m] = {}
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        all_days: set[str] = set()
+        for b in bars:
+            bm = b.ts + timedelta(hours=3)
+            dk = bm.strftime("%Y-%m-%d")
+            b_hm = bm.hour * 100 + bm.minute
+            all_days.add(dk)
+            if 1000 <= b_hm <= 1845:
+                main_by_day.setdefault(dk, []).append(b)
+            if 1900 <= b_hm <= 2300:
+                eve_by_day.setdefault(dk, []).append(b)
+            if 700 <= b_hm <= 730 and dk not in morn_open_by_day:
+                morn_open_by_day[dk] = b
+            if 1000 <= b_hm <= 1010 and dk not in main_open_by_day:
+                main_open_by_day[dk] = b
+            if dk == today_key and 1010 <= b_hm <= 1015:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+
+        if today_triggers != 1 or first_trigger_ts != cur.ts:
+            continue
+        prev_days = [dk for dk in sorted(all_days) if dk < today_key]
+        if not prev_days:
+            continue
+        prev_key = prev_days[-1]
+        prev_main = main_by_day.get(prev_key)
+        prev_eve = eve_by_day.get(prev_key)
+        morn_bar = morn_open_by_day.get(today_key)
+        open10_bar = main_open_by_day.get(today_key)
+        if (
+            not prev_main
+            or len(prev_main) < 2
+            or not prev_eve
+            or len(prev_eve) < min_eve_bars
+            or morn_bar is None
+            or open10_bar is None
+        ):
+            continue
+        prev_main_c = prev_main[-1].close
+        prev_eve_c = prev_eve[-1].close
+        if prev_main_c <= 0.0 or prev_eve_c <= 0.0 or morn_bar.close <= 0.0 or open10_bar.close <= 0.0:
+            continue
+        eve_bps = ((prev_eve_c - prev_main_c) / prev_main_c) * 10_000.0
+        morn_bps = ((open10_bar.close - morn_bar.close) / morn_bar.close) * 10_000.0
+        if not (min_eve_bps <= abs(eve_bps) <= max_eve_bps):
+            continue
+        if not (min_morn_bps <= abs(morn_bps) <= max_morn_bps):
+            continue
+        if eve_bps * morn_bps >= 0.0:
+            continue
+
+        ticker = inst.split("_", maxsplit=1)[0]
+        conf = round(
+            min(
+                0.80,
+                0.58
+                + 0.12 * min((abs(eve_bps) - min_eve_bps) / (max_eve_bps - min_eve_bps), 1.0)
+                + 0.10 * min((abs(morn_bps) - min_morn_bps) / (max_morn_bps - min_morn_bps), 1.0),
+            ),
+            4,
+        )
+        if eve_bps > 0.0:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="eve_cont_morn_fade_long",
+                    ticker=ticker,
+                    direction="long",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 1.006, 6),
+                    stop_price=round(cur.close * 0.995, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Продолжение вечера против утреннего отката (10:10 МСК, 0 весов): "
+                        f"вечер {eve_bps:+.0f} б.п., утро 07–10 {morn_bps:+.0f} б.п."
+                    ),
+                )
+            )
+        else:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="eve_cont_morn_fade_short",
+                    ticker=ticker,
+                    direction="short",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 0.994, 6),
+                    stop_price=round(cur.close * 1.005, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Продолжение вечера против утреннего отскока (10:10 МСК, 0 весов): "
+                        f"вечер {eve_bps:+.0f} б.п., утро 07–10 {morn_bps:+.0f} б.п."
+                    ),
+                )
+            )
+    return detections
+
+
+@dataclass(frozen=True, slots=True)
+class OkxMoexFastBasisState:
+    """Fast 12h (72 × 10m) OKX↔MOEX basis baseline paired with trailing 2h MOEX RSJ_12."""
+
+    local_ticker: str
+    mean_bps: float
+    std_bps: float
+    sample_count: int
+    moex_rsj_12: float | None = None
+
+
+def compute_moex_10m_rsj_last(
+    bucket_prices_10m: Sequence[tuple[int, float]],
+    *,
+    window: int = 12,
+    bucket_step_seconds: int = 600,
+) -> float | None:
+    """Compute causal MOEX 10m Relative Signed Jump (RSJ) over the last ``window`` returns.
+
+    Matches ``iter15_round3_verify.py``: only consecutive 10m buckets spaced exactly
+    ``bucket_step_seconds`` apart contribute non-zero log returns.
+    """
+    ordered = sorted(
+        (int(ts), float(px))
+        for ts, px in bucket_prices_10m
+        if math.isfinite(px) and float(px) > 0.0
+    )
+    if len(ordered) < window + 1:
+        return None
+    tail = ordered[-(window + 1) :]
+    rets: list[float] = []
+    for (t0, p0), (t1, p1) in pairwise(tail):
+        if t1 - t0 == bucket_step_seconds and p0 > 0.0 and p1 > 0.0:
+            rets.append(math.log(p1 / p0))
+        else:
+            rets.append(0.0)
+    rv = sum(r * r for r in rets)
+    if rv <= 1e-10:
+        return None
+    rv_pos = sum(r * r for r in rets if r > 0.0)
+    rv_neg = sum(r * r for r in rets if r < 0.0)
+    return round((rv_pos - rv_neg) / rv, 6)
+
+
+def compute_okx_moex_fast_basis_state(
+    local_ticker: str,
+    basis_samples_bps: Sequence[float],
+    moex_bucket_prices_10m: Sequence[tuple[int, float]],
+    *,
+    max_abs_bps: float = 500.0,
+    window: int = 72,
+    min_samples: int = 48,
+    rsj_window: int = 12,
+) -> OkxMoexFastBasisState | None:
+    """Compute 12h (72 × 10m) OKX↔MOEX basis baseline + trailing 2h MOEX RSJ_12."""
+    bl = compute_okx_moex_basis_baseline(
+        local_ticker,
+        basis_samples_bps,
+        max_abs_bps=max_abs_bps,
+        window=window,
+        min_samples=min_samples,
+    )
+    if bl is None:
+        return None
+    rsj_val = compute_moex_10m_rsj_last(moex_bucket_prices_10m, window=rsj_window)
+    return OkxMoexFastBasisState(
+        local_ticker=bl.local_ticker,
+        mean_bps=bl.mean_bps,
+        std_bps=bl.std_bps,
+        sample_count=bl.sample_count,
+        moex_rsj_12=rsj_val,
+    )
+
+
+def evaluate_okx_moex_fast_basis_rsj(
+    *,
+    local_ticker: str,
+    moex_price: float,
+    okx_price: float,
+    state: OkxMoexFastBasisState | None,
+    now_utc: datetime,
+    spread_bps: float | None = None,
+    okx_ret_1h_bps: float | None = None,
+    min_abs_z: float = 2.5,
+    min_abs_dev_bps: float = 18.0,
+    max_abs_bps: float = 500.0,
+    max_entry_spread_bps: float = 10.0,
+    max_abs_okx_ret_1h_bps: float = 120.0,
+) -> AlphaLabDetection | None:
+    """Evaluate Iteration 15 fast 12h OKX↔MOEX basis Z-score MR gated by MOEX ``s_RSJ_12 <= 0``.
+
+    Zero extra ClickHouse queries (reuses the same 10m OKX-aligned history with 72-bucket window
+    and trailing 2h MOEX 10m RSJ). Validated on 94d 10m MOEX ISS vs OKX USDT-SWAP (+1s aligned,
+    2h cooldown, weekday 07:10–23:30 MSK, ``|OKX Δ1h| <= 120 bp``, 24/24 plateau cells PASS):
+    - 30m:  n=87, ALL +36.1 (t=+4.85), OOS +35.4 (WR 77.1%, PF 6.37, WF3 3/3, 4/4 mo,
+            2x +26.1, LOTO +18.7, NOOV±2h +34.5 n=33; BTC +5.0, ETH +22.2, SOL +98.4).
+    - 60m:  n=89, ALL +28.7 (t=+2.63), OOS +37.2 (WR 73.0%, PF 3.06, WF3 3/3, 4/4 mo,
+            2x +18.7, LOTO +23.4, NOOV±2h +27.1 n=34).
+    - 120m: n=84, ALL +45.3 (t=+3.16), OOS +36.7 (WR 61.8%, PF 2.14, WF3 3/3, 3/4 mo,
+            2x +35.3, LOTO +23.1, NOOV±2h +51.8 n=20).
+    - Both sides PASS (30m LONG +40.7 / OOS +48.8, SHORT +30.7 / OOS +19.6).
+    """
+    if state is None or not math.isfinite(state.std_bps) or state.std_bps < 1e-6:
+        return None
+    if state.moex_rsj_12 is None or not math.isfinite(state.moex_rsj_12):
+        return None
+    if not (
+        math.isfinite(moex_price)
+        and math.isfinite(okx_price)
+        and moex_price > 0.0
+        and okx_price > 0.0
+    ):
+        return None
+    if spread_bps is not None and (not math.isfinite(spread_bps) or spread_bps > max_entry_spread_bps):
+        return None
+    if okx_ret_1h_bps is not None and (
+        not math.isfinite(okx_ret_1h_bps) or abs(okx_ret_1h_bps) > max_abs_okx_ret_1h_bps
+    ):
+        return None
+
+    msk = now_utc + timedelta(hours=3)
+    if msk.weekday() >= 5:
+        return None
+    hm_msk = msk.hour * 60 + msk.minute
+    if not (7 * 60 + 10 <= hm_msk <= 23 * 60 + 30):
+        return None
+
+    basis_bps = math.log(moex_price / okx_price) * 10_000.0
+    if not math.isfinite(basis_bps) or abs(basis_bps) > max_abs_bps:
+        return None
+    dev_bps = basis_bps - state.mean_bps
+    z_val = dev_bps / state.std_bps
+    if abs(z_val) < min_abs_z or abs(dev_bps) < min_abs_dev_bps:
+        return None
+    direction_sign = 1.0 if z_val <= -min_abs_z else -1.0
+    # Bollerslev-Li-Zhao (2020) exhaustion gate: signed RSJ_12 must be <= 0.
+    if direction_sign * state.moex_rsj_12 > 0.0:
+        return None
+
+    calm_note = (
+        f", OKX Δ1ч={okx_ret_1h_bps:+.0f} б.п."
+        if okx_ret_1h_bps is not None
+        else ""
+    )
+    ticker = local_ticker.strip().upper().split("_", maxsplit=1)[0]
+    conf = round(min(0.95, 0.55 + 0.09 * min(abs(z_val), 4.5)), 4)
+    if direction_sign > 0.0:
+        return AlphaLabDetection(
+            signal_type="okx_moex_fast_basis_rsj_long",
+            ticker=ticker,
+            direction="long",
+            entry_price=moex_price,
+            target_price=round(moex_price * 1.004, 6),
+            stop_price=round(moex_price * 0.995, 6),
+            confidence_score=conf,
+            reason_ru=(
+                f"OKX↔MOEX быстрый базис 12ч {basis_bps:+.0f} б.п. (норма {state.mean_bps:+.0f}±{state.std_bps:.0f}, "
+                f"Z={z_val:+.2f}, RSJ12={state.moex_rsj_12:+.2f}{calm_note}) — дисконт, возврат вверх"
+            ),
+        )
+    return AlphaLabDetection(
+        signal_type="okx_moex_fast_basis_rsj_short",
+        ticker=ticker,
+        direction="short",
+        entry_price=moex_price,
+        target_price=round(moex_price * 0.996, 6),
+        stop_price=round(moex_price * 1.005, 6),
+        confidence_score=conf,
+        reason_ru=(
+            f"OKX↔MOEX быстрый базис 12ч {basis_bps:+.0f} б.п. (норма {state.mean_bps:+.0f}±{state.std_bps:.0f}, "
+            f"Z={z_val:+.2f}, RSJ12={state.moex_rsj_12:+.2f}{calm_note}) — премия, возврат вниз"
+        ),
+    )
 
 
 @dataclass(frozen=True, slots=True)

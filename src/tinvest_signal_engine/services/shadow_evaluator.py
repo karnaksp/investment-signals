@@ -27,10 +27,13 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     ALPHA_LAB_OKX_CRYPTO_PAIRS,
     ALPHA_LAB_SHADOW_SIGNAL_TYPES,
     OkxMoexBasisBaseline,
+    OkxMoexFastBasisState,
     TradeBar5m,
     compute_okx_moex_basis_baseline,
+    compute_okx_moex_fast_basis_state,
     evaluate_alpha_lab_iter5_5m_universe,
     evaluate_okx_moex_basis_z_reversion,
+    evaluate_okx_moex_fast_basis_rsj,
     is_alpha_lab_moex33_instrument,
 )
 from tinvest_signal_engine.domain.indicators.global_parity import (
@@ -578,7 +581,12 @@ def _persist_shadow_triggers(
         seen_batch.add(pair)
         if st.startswith("evening_thin_dislocation_"):
             cd_seconds = 14_400
-        elif st in {"okx_moex_basis_z_mr_long", "okx_moex_basis_z_mr_short"}:
+        elif st in {
+            "okx_moex_basis_z_mr_long",
+            "okx_moex_basis_z_mr_short",
+            "okx_moex_fast_basis_rsj_long",
+            "okx_moex_fast_basis_rsj_short",
+        }:
             cd_seconds = 7_200
         elif st in {
             "vwap_pm_rsj_pullback_long",
@@ -599,6 +607,8 @@ def _persist_shadow_triggers(
             "gap_sbn_fade_long",
             "gap_sbn_fade_short",
             "gap_id_ov10_fade_short",
+            "eve_cont_morn_fade_long",
+            "eve_cont_morn_fade_short",
         }:
             cd_seconds = 21_600
         else:
@@ -696,28 +706,40 @@ def _evaluate_cross_venue_triggers(
     return out
 
 
-def _load_okx_moex_basis_baselines(
+def _load_okx_moex_basis_states(
     rc: Any,
     *,
     ts: datetime,
-) -> dict[str, OkxMoexBasisBaseline]:
-    """Load 24h (144 × 10m bucket) OKX-only log-basis baselines, cached in Redis for 5m."""
-    cache_key = "shadow:alpha_lab:okx_basis_baselines"
+) -> tuple[dict[str, OkxMoexBasisBaseline], dict[str, OkxMoexFastBasisState]]:
+    """Load 24h OKX-only log-basis baselines and 12h fast+RSJ12 states, cached in Redis for 5m."""
+    cache_key = "shadow:alpha_lab:okx_basis_baselines:v2"
     try:
         raw_cached = rc.get(cache_key)
         if raw_cached:
             parsed = json.loads(raw_cached.decode("utf-8") if isinstance(raw_cached, bytes) else str(raw_cached))
-            if isinstance(parsed, dict):
-                return {
+            if isinstance(parsed, dict) and isinstance(parsed.get("slow"), dict) and isinstance(parsed.get("fast"), dict):
+                slow_c = {
                     str(tk).upper(): OkxMoexBasisBaseline(
                         local_ticker=str(tk).upper(),
                         mean_bps=float(val["mean_bps"]),
                         std_bps=float(val["std_bps"]),
                         sample_count=int(val["sample_count"]),
                     )
-                    for tk, val in parsed.items()
+                    for tk, val in parsed["slow"].items()
                     if isinstance(val, dict)
                 }
+                fast_c = {
+                    str(tk).upper(): OkxMoexFastBasisState(
+                        local_ticker=str(tk).upper(),
+                        mean_bps=float(val["mean_bps"]),
+                        std_bps=float(val["std_bps"]),
+                        sample_count=int(val["sample_count"]),
+                        moex_rsj_12=(float(val["moex_rsj_12"]) if val.get("moex_rsj_12") is not None else None),
+                    )
+                    for tk, val in parsed["fast"].items()
+                    if isinstance(val, dict)
+                }
+                return slow_c, fast_c
     except Exception as exc:
         logger.debug("OKX-MOEX basis baseline cache read skipped: %s", exc)
 
@@ -736,8 +758,9 @@ def _load_okx_moex_basis_baselines(
         sql = f"""
         SELECT
             local_ticker,
-            toStartOfInterval(captured_at, INTERVAL 10 MINUTE) AS b10,
-            argMax(log(local_price / external_price) * 10000.0, captured_at) AS b_bps
+            toUnixTimestamp(toStartOfInterval(captured_at, INTERVAL 10 MINUTE)) AS b10_ts,
+            argMax(log(local_price / external_price) * 10000.0, captured_at) AS b_bps,
+            argMax(local_price, captured_at) AS moex_px
         FROM {ch_db}.global_venue_snapshots_1m
         WHERE captured_at >= toDateTime('{since}')
           AND venue = 'OKX'
@@ -745,38 +768,64 @@ def _load_okx_moex_basis_baselines(
           AND external_price > 0
           AND local_price > 0
           AND abs(log(local_price / external_price) * 10000.0) <= 500.0
-        GROUP BY local_ticker, b10
-        ORDER BY local_ticker, b10
+        GROUP BY local_ticker, b10_ts
+        ORDER BY local_ticker, b10_ts
         """
         rows = _ch_query(sql)
     except Exception as exc:
         logger.debug("OKX-MOEX basis baseline ClickHouse query failed: %s", exc)
-        return {}
+        return {}, {}
 
     samples: dict[str, list[float]] = defaultdict(list)
+    moex_pts: dict[str, list[tuple[int, float]]] = defaultdict(list)
     for r in rows:
         try:
             tk = str(r["local_ticker"]).strip().upper()
             samples[tk].append(float(r["b_bps"]))
+            b10_ts = int(r["b10_ts"])
+            moex_px = float(r["moex_px"])
+            if moex_px > 0.0:
+                moex_pts[tk].append((b10_ts, moex_px))
         except Exception as exc:
             logger.debug("Skipping malformed OKX-MOEX basis row: %s", exc)
 
     baselines: dict[str, OkxMoexBasisBaseline] = {}
-    serializable: dict[str, dict[str, float | int]] = {}
+    fast_states: dict[str, OkxMoexFastBasisState] = {}
+    ser_slow: dict[str, dict[str, float | int]] = {}
+    ser_fast: dict[str, dict[str, float | int | None]] = {}
     for tk, vals in samples.items():
         bl = compute_okx_moex_basis_baseline(tk, vals)
         if bl is not None:
             baselines[tk] = bl
-            serializable[tk] = {
+            ser_slow[tk] = {
                 "mean_bps": bl.mean_bps,
                 "std_bps": bl.std_bps,
                 "sample_count": bl.sample_count,
             }
-    if serializable:
+        fs = compute_okx_moex_fast_basis_state(tk, vals, moex_pts.get(tk, ()))
+        if fs is not None:
+            fast_states[tk] = fs
+            ser_fast[tk] = {
+                "mean_bps": fs.mean_bps,
+                "std_bps": fs.std_bps,
+                "sample_count": fs.sample_count,
+                "moex_rsj_12": fs.moex_rsj_12,
+            }
+    if ser_slow or ser_fast:
         try:
-            rc.set(cache_key, json.dumps(serializable), ex=300)
+            rc.set(cache_key, json.dumps({"slow": ser_slow, "fast": ser_fast}), ex=300)
         except Exception as exc:
             logger.debug("OKX-MOEX basis baseline cache write skipped: %s", exc)
+    return baselines, fast_states
+
+
+def _load_okx_moex_basis_baselines(
+    rc: Any,
+    *,
+    ts: datetime,
+) -> dict[str, OkxMoexBasisBaseline]:
+    """Backward-compatible wrapper returning the 24h OKX-only log-basis baselines."""
+    baselines, _ = _load_okx_moex_basis_states(rc, ts=ts)
     return baselines
 
 
@@ -868,8 +917,8 @@ def _evaluate_live_okx_moex_basis_z(
         }
         if not okx_px_map:
             return out
-        baselines = _load_okx_moex_basis_baselines(rc, ts=ts)
-        if not baselines:
+        baselines, fast_states = _load_okx_moex_basis_states(rc, ts=ts)
+        if not baselines and not fast_states:
             return out
         ref_1h = _load_okx_moex_ref_1h_prices(rc, ts=ts)
         for local_tk, okx_sym in ALPHA_LAB_OKX_CRYPTO_PAIRS:
@@ -904,6 +953,25 @@ def _evaluate_live_okx_moex_basis_z(
                         "ticker": det.ticker,
                         "entry_price": det.entry_price,
                         "detail": det.reason_ru,
+                    }
+                )
+            det_fast = evaluate_okx_moex_fast_basis_rsj(
+                local_ticker=local_tk,
+                moex_price=moex_px,
+                okx_price=okx_px,
+                state=fast_states.get(local_tk),
+                now_utc=ts,
+                spread_bps=sp_val,
+                okx_ret_1h_bps=okx_r1h,
+            )
+            if det_fast is not None:
+                out.append(
+                    {
+                        "at": ts.isoformat(),
+                        "signal_type": det_fast.signal_type,
+                        "ticker": det_fast.ticker,
+                        "entry_price": det_fast.entry_price,
+                        "detail": det_fast.reason_ru,
                     }
                 )
     except Exception as exc:
