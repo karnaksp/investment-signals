@@ -92,6 +92,8 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "empire_0830et_pre30_fade_short": "Empire State Mfg 08:30 ET: откат предрелизного роста (шорт)",
     "nfp_gdsv_1700_mom_long": "NFP США GD/SV 17:00 МСК: пост-релизный импульс (лонг)",
     "nfp_gdsv_1700_mom_short": "NFP США GD/SV 17:00 МСК: пост-релизный импульс (шорт)",
+    "boc_1010et_pre40_fade_long": "Ставка Банка Канады 10:10 ET: откат перед пресс-конф. (лонг)",
+    "boc_1010et_pre40_fade_short": "Ставка Банка Канады 10:10 ET: откат перед пресс-конф. (шорт)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",

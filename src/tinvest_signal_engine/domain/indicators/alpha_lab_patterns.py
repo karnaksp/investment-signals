@@ -56,6 +56,8 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "empire_0830et_pre30_fade_short",
         "nfp_gdsv_1700_mom_long",
         "nfp_gdsv_1700_mom_short",
+        "boc_1010et_pre40_fade_long",
+        "boc_1010et_pre40_fade_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -1130,8 +1132,9 @@ def evaluate_alpha_lab_iter5_5m_universe(
     uk_cpi_release_dates: frozenset[str] | None = None,
     us_empire_release_dates: frozenset[str] | None = None,
     us_nfp_release_dates: frozenset[str] | None = None,
+    boc_rate_decision_dates: frozenset[str] | None = None,
 ) -> list[AlphaLabDetection]:
-    """Evaluate stateless 5m Alpha Lab detectors (incl. CBR, US/UK CPI, Empire & NFP calendars)."""
+    """Evaluate stateless 5m Alpha Lab detectors (incl. CBR, US/UK CPI, Empire, NFP & BoC calendars)."""
     detections: list[AlphaLabDetection] = []
     # 1. Zero-parameter Track ①+②+④ stateless crossing rule on CORE-25 TQBR (no market grid needed).
     for inst in sorted(bars_by_inst):
@@ -1229,6 +1232,16 @@ def evaluate_alpha_lab_iter5_5m_universe(
             evaluate_nfp_gdsv_1700_mom_universe(
                 bars_by_inst,
                 us_nfp_release_dates=us_nfp_release_dates,
+                max_entry_spread_bps=max_entry_spread_bps,
+            )
+        )
+
+    # 1l. Zero-parameter Track ②+⑦ Bank of Canada 10:10 ET pre-presser 40m fade (ALL6 FORTS).
+    if boc_rate_decision_dates:
+        detections.extend(
+            evaluate_boc_1010et_pre40_fade_universe(
+                bars_by_inst,
+                boc_rate_decision_dates=boc_rate_decision_dates,
                 max_entry_spread_bps=max_entry_spread_bps,
             )
         )
@@ -3280,6 +3293,135 @@ def evaluate_nfp_gdsv_1700_mom_universe(
                     reason_ru=(
                         f"NFP США {root} 17:00 МСК (0 весов): пост-релизный импульс "
                         f"16:00→17:00 {pre_bps:+.0f} б.п. — продолжение в металлах"
+                    ),
+                )
+            )
+    return detections
+
+
+def evaluate_boc_1010et_pre40_fade_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    boc_rate_decision_dates: frozenset[str],
+    max_entry_spread_bps: float = 15.0,
+    min_abs_pre_bps: float = 40.0,
+    max_abs_pre_bps: float = 500.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 29 zero-weight ``boc_1010et_pre40_fade_{long,short}`` (ALL6 FORTS).
+
+    Fades the ``09:30 -> 10:10 ET`` move (25 min after the ``09:45 ET`` Bank of Canada policy rate
+    release and 20 min before the ``10:30 ET`` press conference) across causal front ``GD``, ``SV``,
+    ``MX``, ``RI``, ``Si``, and ``CR`` contracts (zero hardcoded dates in ``domain/``, supplied via
+    ``MacroEventCalendar``).
+
+    Validated across 3 full years (2024–2026, 24 official ``bankofcanada.ca`` dates, real spreads
+    10.06..11.16 bp, 37/40 3D plateau cells positive):
+    - Native 120m (12:10 ET): n=30 (16d), ALL +22.6 (med +16.2, t=+2.45, tcl=+1.93), TR +6.6,
+      OOS +46.7 (WR 83.3%, PF 8.26, D=0.24), WF5 5/5, m=11/16, EDT +29.5 / EST +14.8,
+      2x cost +12.1 (OOS +36.2), d+10m +20.4, drop2d +15.0, LODO_min +18.8, LOTO 5/5+ (EX_SV +9.9),
+      EX_ACTIVE +23.4, DAY +25.49 (P>0=0.978, P>+12=0.852), TTL>=Sep2026 +30.9 (n=5, 4/5+).
+    - 150m (12:40 ET): ALL +23.4 (t=+2.91, tcl=+2.39, TR +12.9, OOS +39.0, WF5 5/5, 3/3 yrs
+      +8.0/+13.4/+44.4, 2x +12.9 WF5 4/5, EX_SV +13.6 WF5 4/5, DAY +28.49 P>+12=0.924).
+    - 180m (13:10 ET): ALL +26.4 (t=+3.03, tcl=+2.26, 3/3 yrs +17.8/+11.8/+46.2, DAY +28.45).
+    - Placebo non-BoC Wednesdays (n=33): p40 t40 FADE -30.8 (OOS -67.0, WR 26.7%, P>+12=0.037)
+      vs BoC +22.6 (+53.4 bp spread); CONT control in BoC days: -43.8 bp.
+    - Honest caveats: 16 days, 2024 soft at 120m (-1.4 vs +8.0 at 150m / +17.8 at 180m), SV=14/30;
+      strictly SHADOW (live guard 0/5).
+    """
+    if not boc_rate_decision_dates:
+        return []
+
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ALPHA_LAB_CPI_FUT_ROOTS if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        et_off = -4 if _is_us_edt_date(cur.ts.date()) else -5
+        et = cur.ts + timedelta(hours=et_off)
+        day_et = et.strftime("%Y-%m-%d")
+        if day_et not in boc_rate_decision_dates:
+            continue
+        cur_et_hm = et.hour * 100 + et.minute
+        if not (1010 <= cur_et_hm <= 1015):
+            continue
+        fut_groups.setdefault(matched_root, []).append((inst_u, day_et, bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        et_off = -4 if _is_us_edt_date(cur.ts.date()) else -5
+        day_et = (cur.ts + timedelta(hours=et_off)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            b_et_off = -4 if _is_us_edt_date(b.ts.date()) else -5
+            bet = b.ts + timedelta(hours=b_et_off)
+            if bet.strftime("%Y-%m-%d") != day_et:
+                continue
+            b_hm = bet.hour * 100 + bet.minute
+            if 920 <= b_hm <= 930:
+                anchor_bar = b
+            if 1010 <= b_hm <= 1015:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or abs(pre_bps) < min_abs_pre_bps or abs(pre_bps) > max_abs_pre_bps:
+            continue
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        conf = round(
+            min(0.86, 0.58 + 0.25 * min((abs(pre_bps) - min_abs_pre_bps) / 100.0, 1.0)),
+            4,
+        )
+        if pre_bps < 0.0:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="boc_1010et_pre40_fade_long",
+                    ticker=ticker,
+                    direction="long",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 1.006, 6),
+                    stop_price=round(cur.close * 0.995, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Ставка Банка Канады 10:10 ET (0 весов, ALL6): импульс 09:30→10:10 ET "
+                        f"{pre_bps:+.0f} б.п. — контртрендовый откат вверх перед пресс-конференцией"
+                    ),
+                )
+            )
+        else:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="boc_1010et_pre40_fade_short",
+                    ticker=ticker,
+                    direction="short",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 0.994, 6),
+                    stop_price=round(cur.close * 1.005, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Ставка Банка Канады 10:10 ET (0 весов, ALL6): импульс 09:30→10:10 ET "
+                        f"{pre_bps:+.0f} б.п. — контртрендовый откат вниз перед пресс-конференцией"
                     ),
                 )
             )

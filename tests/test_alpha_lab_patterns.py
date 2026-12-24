@@ -34,6 +34,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     compute_okx_rsj_48,
     evaluate_alpha_lab_instrument_bars,
     evaluate_alpha_lab_iter5_5m_universe,
+    evaluate_boc_1010et_pre40_fade_universe,
     evaluate_cbr_presser_1600_mom_universe,
     evaluate_cpi_0830et_pre60_fade_universe,
     evaluate_empire_0830et_pre30_fade_universe,
@@ -243,6 +244,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "empire_0830et_pre30_fade_short",
             "nfp_gdsv_1700_mom_long",
             "nfp_gdsv_1700_mom_short",
+            "boc_1010et_pre40_fade_long",
+            "boc_1010et_pre40_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -2338,4 +2341,66 @@ def test_nfp_gdsv_1700_mom_universe_and_guards() -> None:
     assert evaluate_nfp_gdsv_1700_mom_universe({"GDH7_SPBFUT": _mk(pre_mult=1.07)}, us_nfp_release_dates=nfp_cal) == []
     assert evaluate_nfp_gdsv_1700_mom_universe({"GDH7_SPBFUT": _mk(extra_after_trigger=True)}, us_nfp_release_dates=nfp_cal) == []
     assert evaluate_nfp_gdsv_1700_mom_universe({"GDH7_SPBFUT": _mk(spread_bps=20.0)}, us_nfp_release_dates=nfp_cal) == []
+
+
+def test_boc_1010et_pre40_fade_universe_and_guards() -> None:
+    """Verify Iter 29 boc_1010et_pre40_fade_{long,short} DST, calendar, front selection & catalog."""
+    assert "boc_1010et_pre40_fade_long" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert "boc_1010et_pre40_fade_short" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert SIGNAL_PLAYBOOKS["boc_1010et_pre40_fade_long"][0] == GROUP_SHADOW
+    assert "Банка Канады" in signal_type_label_ru("boc_1010et_pre40_fade_short")
+
+    def _mk(
+        *,
+        day_utc: tuple[int, int, int] = (2027, 1, 27),
+        hour_anchor: int = 14,
+        min_anchor: int = 30,
+        hour_trig: int = 15,
+        min_trig: int = 10,
+        pre_mult: float = 0.994,
+        spread_bps: float | None = 1.5,
+        prev_day_vol: float = 800.0,
+        extra_after_trigger: bool = False,
+    ) -> list[TradeBar5m]:
+        y, m, d = day_utc
+        bars = [
+            TradeBar5m(ts=datetime(y, m, d - 1, hour_anchor, min_anchor, tzinfo=UTC), close=100.0, sum_qty=prev_day_vol, sum_pv=prev_day_vol * 100.0, n_trades=20, spread_bps=spread_bps),
+            TradeBar5m(ts=datetime(y, m, d, hour_anchor, min_anchor, tzinfo=UTC), close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=15, spread_bps=spread_bps),
+            TradeBar5m(ts=datetime(y, m, d, hour_trig, min_trig, tzinfo=UTC), close=100.0 * pre_mult, sum_qty=100.0, sum_pv=10000.0 * pre_mult, n_trades=15, spread_bps=spread_bps),
+        ]
+        if extra_after_trigger:
+            bars.append(
+                TradeBar5m(ts=datetime(y, m, d, hour_trig, min_trig + 5, tzinfo=UTC), close=100.0 * pre_mult, sum_qty=100.0, sum_pv=10000.0 * pre_mult, n_trades=15, spread_bps=spread_bps)
+            )
+        return bars
+
+    boc_cal = frozenset({"2027-01-27", "2027-07-21"})
+    uni = {
+        "GDH7_SPBFUT": _mk(pre_mult=0.994, prev_day_vol=900.0),
+        "GDM7_SPBFUT": _mk(pre_mult=1.006, prev_day_vol=100.0),
+        "SVH7_SPBFUT": _mk(pre_mult=1.006, prev_day_vol=850.0),
+        "NGH7_SPBFUT": _mk(pre_mult=0.994, prev_day_vol=9999.0),
+    }
+    dets = evaluate_boc_1010et_pre40_fade_universe(uni, boc_rate_decision_dates=boc_cal)
+    assert [(d.signal_type, d.ticker, d.direction) for d in dets] == [
+        ("boc_1010et_pre40_fade_long", "GDH7", "long"),
+        ("boc_1010et_pre40_fade_short", "SVH7", "short"),
+    ]
+    assert "boc_1010et_pre40_fade_long" in {
+        d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(uni, boc_rate_decision_dates=boc_cal)
+    }
+
+    # EDT check: 2027-07-21 -> 09:30 EDT = 13:30 UTC, 10:10 EDT = 14:10 UTC
+    dets_edt = evaluate_boc_1010et_pre40_fade_universe(
+        {"MXU7_SPBFUT": _mk(day_utc=(2027, 7, 21), hour_anchor=13, hour_trig=14, pre_mult=1.005)},
+        boc_rate_decision_dates=boc_cal,
+    )
+    assert [(d.signal_type, d.ticker) for d in dets_edt] == [("boc_1010et_pre40_fade_short", "MXU7")]
+
+    assert evaluate_boc_1010et_pre40_fade_universe(uni, boc_rate_decision_dates=frozenset({"2027-01-28"})) == []
+    assert evaluate_boc_1010et_pre40_fade_universe({"GDH7_SPBFUT": _mk(pre_mult=1.002)}, boc_rate_decision_dates=boc_cal) == []
+    assert evaluate_boc_1010et_pre40_fade_universe({"GDH7_SPBFUT": _mk(pre_mult=1.06)}, boc_rate_decision_dates=boc_cal) == []
+    assert evaluate_boc_1010et_pre40_fade_universe({"GDH7_SPBFUT": _mk(extra_after_trigger=True)}, boc_rate_decision_dates=boc_cal) == []
+    assert evaluate_boc_1010et_pre40_fade_universe({"GDH7_SPBFUT": _mk(spread_bps=20.0)}, boc_rate_decision_dates=boc_cal) == []
+
 
