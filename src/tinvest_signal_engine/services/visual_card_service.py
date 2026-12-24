@@ -257,22 +257,28 @@ def _build_global_commodity_chart_card(
     lookback_hours = {"1d": 36, "3d": 96, "7d": 192}.get(tf, 36)
     ch_store = ClickHouseGlobalVenueStore()
     live_bars: list[tuple[int, float, float, float, float, float]] = []
-    # Query primary spot venue first, then fall back to existing history until spot accumulates
-    for v_name, sym_name in spec.fallback_ch_sources:
+    # Query primary spot venue first, then fall back to deeper history until spot accumulates
+    primary_tail: list[tuple[int, float, float, float, float, float]] = []
+    for idx, (v_name, sym_name) in enumerate(spec.fallback_ch_sources):
         cand = ch_store.query_symbol_ohlc_bars(
             v_name,
             sym_name,
             hours=lookback_hours,
             bucket_minutes=base_bm,
         )
-        if cand:
-            if not live_bars:
-                live_bars = cand
-            elif cand[-1][0] > live_bars[-1][0]:
-                # Keep longer history aligned softly by preferring the longest series with fresh tail
-                live_bars = cand
-            if len(live_bars) >= 12:
-                break
+        if not cand:
+            continue
+        if idx == 0:
+            primary_tail = cand
+        if not live_bars or (len(cand) > len(live_bars) and cand[-1][0] >= live_bars[-1][0] - 600):
+            live_bars = cand
+        if len(live_bars) >= 12:
+            break
+    if primary_tail and live_bars and primary_tail is not live_bars:
+        tail_cutoff = live_bars[-1][0]
+        extra = [b for b in primary_tail if b[0] > tail_cutoff]
+        if extra:
+            live_bars = live_bars + extra
 
     live_quote_px = parity.spot_price if parity is not None else None
     live_quote_ts = parity.captured_at if parity is not None else None
