@@ -105,4 +105,4 @@ def test_daily_channel_performance_dashboard_scheduled_at_23_msk() -> None:
         sched = scheds["daily_channel_performance_dashboard"]
         assert sched.cron_schedule == "0 23 * * *"
         assert sched.execution_timezone == "Europe/Moscow"
-        assert sched.default_status is DefaultScheduleStatus.STOPPED
+        assert sched.default_status is DefaultScheduleStatus.RUNNING

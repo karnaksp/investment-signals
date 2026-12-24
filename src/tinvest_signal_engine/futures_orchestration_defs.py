@@ -235,7 +235,7 @@ daily_channel_performance_dashboard_schedule = ScheduleDefinition(
     job=daily_channel_performance_dashboard_job,
     cron_schedule="0 23 * * *",
     execution_timezone="Europe/Moscow",
-    default_status=DefaultScheduleStatus.STOPPED,
+    default_status=DefaultScheduleStatus.RUNNING,
 )
 
 
