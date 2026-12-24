@@ -96,9 +96,11 @@ def test_45m_impulse_causality_gate_and_fresh_timestamp_display() -> None:
         already_sent_ids=set(),
         hourly_sent_count=0,
         now=now,
+        max_age_minutes=120,
+        impulse_max_age_minutes=45,
     )
     by_id = {c.cluster.cluster_id: c for c in selected}
-    assert "mid-90m" not in by_id
+    assert by_id["mid-90m"].linked_move_note == ""
     assert "cbr-90m" in by_id
     assert by_id["cbr-90m"].linked_move_note == ""
     assert "Опубликовано: 20.12 10:20 МСК" in by_id["cbr-90m"].message_html

@@ -101,7 +101,7 @@ def test_dispatch_breaking_news_sends_to_alerts_topic_with_12h_window_and_no_but
         cluster_id="c-fresh",
         title="ЦБ РФ дал жёсткий сигнал по ставке",
         summary="",
-        published_at=datetime.now(tz=UTC) - timedelta(hours=1),
+        published_at=datetime.now(tz=UTC) - timedelta(minutes=10),
         category=NewsEventCategory.CBR_RATE_FX,
         sentiment="NEGATIVE",
         impact_score=92,
@@ -166,7 +166,7 @@ def test_dispatch_breaking_news_sends_to_alerts_topic_with_12h_window_and_no_but
 
     sent = se.dispatch_breaking_news_once(_FakeRedis())
     assert sent == 1
-    assert seen_max_age == [2.0]
+    assert seen_max_age == [1.0]
     assert len(seen_calls) == 1
     url, payload = seen_calls[0]
     assert "/botmacro_tok/sendMessage" in url

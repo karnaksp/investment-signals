@@ -7,6 +7,8 @@ import json
 import logging
 import re
 import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from typing import Any
 
 import httpx
@@ -121,6 +123,99 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
         except Exception as ex:
             logger.warning("Gemini gatekeeper error for %s: %s", ticker, ex)
             return False
+
+    def is_breaking_news_publishable(
+        self,
+        *,
+        title: str,
+        summary: str = "",
+        category: str = "",
+        tickers: tuple[str, ...] = (),
+        linked_move_note: str = "",
+        flow_note: str = "",
+        position_warning: str = "",
+        watchlist_hit: str = "",
+        source_url: str = "",
+        today_msk_str: str = "",
+    ) -> bool | None:
+        """Fast binary YES/NO gatekeeper using Flash-Lite (free-tier / 1-2 output tokens).
+
+        Returns True (publish), False (veto/keep in ticker history only), or None (API error).
+        """
+        if not self.enabled or not title.strip():
+            return None
+
+        today_str = today_msk_str or datetime.now(tz=ZoneInfo("Europe/Moscow")).strftime("%d.%m.%Y")
+        ctx_parts: list[str] = [f"Сегодня: {today_str} МСК"]
+        if category:
+            ctx_parts.append(f"Категория: {category}")
+        if tickers:
+            ctx_parts.append("Тикеры: " + ", ".join(tickers[:6]))
+        if linked_move_note:
+            ctx_parts.append(f"Импульс 5м: {linked_move_note}")
+        if flow_note:
+            ctx_parts.append(f"Поток: {flow_note}")
+        if position_warning:
+            ctx_parts.append(position_warning)
+        elif watchlist_hit:
+            ctx_parts.append(f"В вотчлисте: {watchlist_hit}")
+        if source_url:
+            ctx_parts.append(f"URL: {source_url[:100]}")
+        ctx_line = " | ".join(ctx_parts)
+        clean_summary = " ".join((summary or "").split())[:260]
+
+        prompt = (
+            "Ты строгий бинарный фильтр срочных рыночных новостей для трейдера MOEX (акции, фьючерсы, валюта, сырьё, крипто).\n"
+            "Ответь строго ОДНИМ словом: ДА или НЕТ.\n"
+            "Отвечай ДА только если это НОВЫЙ, происходящий СЕЙЧАС (сегодня/вчера) рыночный факт/решение/шок, способный сдвинуть цену или ожидания: "
+            "решение по ставке, дивиденды (рекомендация/отмена/сюрприз), SPO/IPO/допэмиссия/байбэк/делистинг, санкции, M&A, "
+            "авария/остановка производства, дефолт/техдефолт, сильный сюрприз в отчётности/гайденсе, либо подтверждённый ценовой импульс.\n"
+            "Отвечай НЕТ если это: ретроспектива, итоги прошлых месяцев или года, пересказ старых событий (произошедших недели/месяцы назад), "
+            "радио/ТВ-передача, подкаст, плановая выплата купонов/погашение облигаций, ежедневный курс ЦБ, "
+            "мнения/прогнозы аналитиков, обзоры/дайджесты, общие заявления/обсуждения без решения, мелкий PR или нерыночная новость.\n"
+            f"Контекст: {ctx_line}\n"
+            f"Заголовок: {title.strip()}\n"
+            + (f"Кратко: {clean_summary}\n" if clean_summary and clean_summary != title.strip() else "")
+            + "Ответ:"
+        )
+
+        url = f"{GEMINI_API_BASE}/models/{self._gatekeeper_model}:generateContent"
+        payload = {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {
+                "maxOutputTokens": 6,
+                "temperature": 0.0,
+            },
+        }
+
+        try:
+            resp = self._post_with_fallback(url, payload)
+            if resp is None or resp.status_code != 200:
+                logger.warning(
+                    "Gemini breaking-news gate returned HTTP %s",
+                    resp.status_code if resp else "None",
+                )
+                return None
+
+            data = resp.json()
+            candidates = data.get("candidates") or []
+            if not candidates:
+                return None
+
+            parts = candidates[0].get("content", {}).get("parts", [])
+            text = "".join(
+                str(p.get("text") or "") for p in parts if not p.get("thought")
+            ).strip().upper()
+            clean_ans = re.sub(r"^[^А-ЯЁA-Z]+", "", text)
+            if clean_ans.startswith(("ДА", "YES")):
+                return True
+            if clean_ans.startswith(("НЕТ", "NO")):
+                return False
+            logger.warning("Gemini breaking-news gate unexpected answer: %r", text)
+            return None
+        except Exception as ex:
+            logger.warning("Gemini breaking-news gate error: %s", ex)
+            return None
 
     def analyze_signal(
         self, context: LlmSignalContext
@@ -764,7 +859,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             )
             for exc in context.source_excerpts
         )
-        meta_lines: list[str] = []
+        meta_lines: list[str] = [f"Текущая дата: {datetime.now(tz=ZoneInfo('Europe/Moscow')).strftime('%d.%m.%Y')} МСК"]
         if context.cluster.tickers:
             meta_lines.append("Теги инструментов: " + ", ".join(context.cluster.tickers[:6]))
         if context.linked_move_note:
@@ -786,6 +881,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             "2. Если объединены несколько источников — соедини их уникальные факты и цифры в общих тезисах, "
             "не теряя ни один значимый угол. Если в кластер попали разные события — прямо упомяни оба кратко.\n"
             "3. Пиши по-русски, сухо, по делу, языком трейдера. Никаких префиксов вроде 'Срочная новость'.\n"
+            "3а. НЕ выдавай исторические факты, обзоры или события прошлых месяцев за происходящие сегодня — сохраняй реальную дату и контекст события.\n"
             "4. Ответ — строго валидный JSON без Markdown-обёртки."
         )
         user_prompt = f"""ИСТОЧНИКИ НОВОСТИ:

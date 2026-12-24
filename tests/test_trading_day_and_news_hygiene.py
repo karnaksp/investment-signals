@@ -123,7 +123,7 @@ def test_news_tier_gate_and_origin_timestamp_preservation() -> None:
     merged = merge_news_clusters(c_old, c_new)
     assert merged.published_at == older
 
-    # Tier-2 solo MUST be rejected even with high impact & fresh move
+    # First-source policy: Tier-2 solo with high impact & fresh move is admitted to the binary LLM gate
     t2_solo = NewsCluster("t2", "Экстренная новость по Сберу", "", now - timedelta(minutes=10), NewsEventCategory.EARNINGS_RSBU_IFRS, "POSITIVE", 90, ("SBER",), ("Finam",))
     res_t2 = select_breaking_news_alerts(
         [t2_solo],
@@ -133,7 +133,20 @@ def test_news_tier_gate_and_origin_timestamp_preservation() -> None:
         hourly_sent_count=0,
         now=now,
     )
-    assert res_t2 == ()
+    assert len(res_t2) == 1
+
+    # Hashtag-only stub and retrospective recaps are rejected at 0-token prefilter
+    stub = NewsCluster("t_stub", "🛢 🇪🇺 #газ #европа", "", now - timedelta(minutes=5), NewsEventCategory.OPEC_ENERGY, "NEUTRAL", 80, ("GAZP",), ("TG_MarketTwits",))
+    retro = NewsCluster("t_retro", "Новый лидер Ирана: итоги марта 2026-го", "Чем запомнился март 2026", now - timedelta(minutes=5), NewsEventCategory.OPEC_ENERGY, "NEUTRAL", 85, ("BR",), ("RBC",), url="https://www.rbc.ru/radio/24/12/2026/123")
+    res_noise = select_breaking_news_alerts(
+        [stub, retro],
+        moex_prices={},
+        trader_profile=TraderProfile(),
+        already_sent_ids=set(),
+        hourly_sent_count=0,
+        now=now,
+    )
+    assert res_noise == ()
 
     # Tier-1 fresh corroborated passes cleanly
     t1_ok = NewsCluster("t1", "ЦБ обновил прогноз по инфляции и ставке", "", now - timedelta(minutes=10), NewsEventCategory.CBR_RATE_FX, "NEGATIVE", 90, ("IMOEX",), ("CBR", "Interfax"))

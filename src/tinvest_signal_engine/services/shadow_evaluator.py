@@ -19,6 +19,8 @@ from tinvest_signal_engine.adapters.redis_signal_lifecycle import (
 )
 from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
 from tinvest_signal_engine.application.breaking_news_alerts import (
+    is_duplicate_of_recent_breaking,
+    passes_deterministic_fallback,
     select_breaking_news_alerts,
 )
 from tinvest_signal_engine.domain.futures_expiration import (
@@ -100,6 +102,8 @@ KEY_SHADOW_COOLDOWN_PREFIX = "shadow:live:cd:"
 SHADOW_LIVE_COOLDOWN_SECONDS = 3600
 KEY_BREAKING_SENT_SET = "news:breaking:sent_ids"
 KEY_BREAKING_HOURLY = "news:breaking:hourly"
+KEY_BREAKING_RECENT_SIGS = "news:breaking:recent_sigs"
+KEY_BREAKING_GATE_PREFIX = "llm:breaking_gate:v1:"
 MAX_SHADOW_EVENTS = 500
 
 
@@ -2011,15 +2015,112 @@ def _enrich_breaking_news_candidate_html(
     )
 
 
+def _load_recent_breaking_sigs(rc: Any) -> list[dict[str, Any]]:
+    raw = rc.get(KEY_BREAKING_RECENT_SIGS)
+    if not raw:
+        return []
+    try:
+        text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+        items = json.loads(text)
+    except Exception:
+        return []
+    if not isinstance(items, list):
+        return []
+    cutoff = time.time() - 90 * 60
+    return [
+        it for it in items
+        if isinstance(it, dict) and float(it.get("ts") or 0.0) >= cutoff
+    ]
+
+
+def _save_recent_breaking_sigs(rc: Any, sigs: list[dict[str, Any]]) -> None:
+    try:
+        rc.set(KEY_BREAKING_RECENT_SIGS, json.dumps(sigs[-30:], ensure_ascii=False), ex=7200)
+    except Exception:
+        pass
+
+
+def _load_news_flow_anomalies(rc: Any) -> list[dict[str, Any]]:
+    raw = rc.get("news:anomalies:v1")
+    if not raw:
+        return []
+    try:
+        text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+        items = json.loads(text)
+        return [it for it in items if isinstance(it, dict)] if isinstance(items, list) else []
+    except Exception:
+        return []
+
+
+def _check_breaking_news_llm_gate(rc: Any, cand: Any) -> bool | None:
+    """Run cached date-aware binary YES/NO Flash-Lite gatekeeper for a breaking-news candidate."""
+    if os.getenv("BREAKING_NEWS_GATE_ENABLED", "true").lower() not in {"1", "true", "yes"}:
+        return True
+    cluster = cand.cluster
+    cache_key = f"{KEY_BREAKING_GATE_PREFIX}{cluster.cluster_id}"
+    cached = rc.get(cache_key)
+    if cached is not None:
+        val = cached.decode("utf-8") if isinstance(cached, (bytes, bytearray)) else str(cached)
+        if val == "1":
+            return True
+        if val == "0":
+            return False
+
+    from tinvest_signal_engine.config import load_secret
+
+    api_key = (
+        os.getenv("GEMINI_API_KEY")
+        or load_secret("GEMINI_API_KEY", service_name="delivery_worker")
+        or ""
+    ).strip()
+    if not api_key:
+        return None
+
+    from tinvest_signal_engine.adapters.gemini_analyzer import GeminiLlmAnalyzer
+
+    gate_model = os.getenv("BREAKING_NEWS_GATE_MODEL") or "gemini-flash-lite-latest"
+    analyzer = GeminiLlmAnalyzer(
+        api_key=api_key,
+        gatekeeper_model=gate_model,
+        timeout_seconds=float(os.getenv("BREAKING_NEWS_GATE_TIMEOUT_SECONDS") or "8.0"),
+    )
+    try:
+        verdict = analyzer.is_breaking_news_publishable(
+            title=cluster.title,
+            summary=cluster.summary,
+            category=str(cluster.category),
+            tickers=tuple(cluster.tickers),
+            linked_move_note=cand.linked_move_note,
+            flow_note=cand.flow_note,
+            position_warning=cand.position_warning,
+            watchlist_hit=cand.watchlist_hit,
+            source_url=cluster.url,
+        )
+    except Exception as exc:
+        logger.warning("Breaking news binary LLM gate failed for %s: %s", cluster.cluster_id, exc)
+        return None
+    finally:
+        analyzer.close()
+
+    if verdict is not None:
+        try:
+            rc.set(cache_key, "1" if verdict else "0", ex=86_400)
+        except Exception:
+            pass
+    return verdict
+
+
 def dispatch_breaking_news_once(rc: Any, *, now_utc: datetime | None = None) -> int:
-    """Send high-precision verified breaking news alerts (max 3/hour, optional LLM digest)."""
+    """Send fast first-source breaking news alerts gated by combined rules + binary YES/NO LLM."""
     if os.getenv("BREAKING_NEWS_ALERTS_ENABLED", "true").lower() not in {"1", "true", "yes"}:
         return 0
     from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
     from tinvest_signal_engine.config import load_quiet_hours_policy_from_env
 
+    max_per_hour = int(os.getenv("BREAKING_NEWS_MAX_PER_HOUR") or "3")
+    max_age_minutes = int(os.getenv("BREAKING_NEWS_MAX_AGE_MINUTES") or "30")
     hub = RedisNewsHubStore(rc)
-    clusters = hub.recent_clusters(limit=25, min_impact=65, max_age_hours=2.0)
+    clusters = hub.recent_clusters(limit=30, min_impact=55, max_age_hours=1.0)
     if not clusters:
         return 0
     prices = _load_json_dict(rc, KEY_MOEX_PRICES)
@@ -2031,12 +2132,18 @@ def dispatch_breaking_news_once(rc: Any, *, now_utc: datetime | None = None) -> 
     }
     hourly_bucket = f"{KEY_BREAKING_HOURLY}:{int(time.time() // 3600)}"
     hourly_count = int(rc.get(hourly_bucket) or 0)
+    remaining_slots = max(0, max_per_hour - hourly_count)
+    if remaining_slots == 0:
+        return 0
+
     ref_now = (
         datetime.now(tz=UTC)
         if now_utc is None
         else (now_utc.replace(tzinfo=UTC) if now_utc.tzinfo is None else now_utc.astimezone(UTC))
     )
     quiet_policy = load_quiet_hours_policy_from_env()
+    recent_sigs = _load_recent_breaking_sigs(rc)
+    flow_anomalies = _load_news_flow_anomalies(rc)
 
     candidates = select_breaking_news_alerts(
         clusters,
@@ -2044,8 +2151,12 @@ def dispatch_breaking_news_once(rc: Any, *, now_utc: datetime | None = None) -> 
         trader_profile=profile,
         already_sent_ids=already_sent,
         hourly_sent_count=hourly_count,
-        max_per_hour=3,
+        max_per_hour=max_per_hour,
         now=ref_now,
+        max_age_minutes=max_age_minutes,
+        impulse_max_age_minutes=max_age_minutes,
+        recent_sent_signatures=recent_sigs,
+        flow_anomalies=flow_anomalies,
     )
     if not candidates:
         return 0
@@ -2058,6 +2169,26 @@ def dispatch_breaking_news_once(rc: Any, *, now_utc: datetime | None = None) -> 
     client = telegram_http_client()
     try:
         for cand in candidates:
+            if sent >= remaining_slots:
+                break
+            if is_duplicate_of_recent_breaking(cand.cluster, recent_sigs, now=ref_now):
+                rc.sadd(KEY_BREAKING_SENT_SET, cand.cluster.cluster_id)
+                rc.expire(KEY_BREAKING_SENT_SET, 86_400)
+                continue
+
+            verdict = _check_breaking_news_llm_gate(rc, cand)
+            if verdict is False:
+                logger.info(
+                    "Breaking news vetoed by binary LLM gate (kept in ticker history): %s (%s)",
+                    cand.cluster.cluster_id,
+                    cand.cluster.title[:80],
+                )
+                rc.sadd(KEY_BREAKING_SENT_SET, cand.cluster.cluster_id)
+                rc.expire(KEY_BREAKING_SENT_SET, 86_400)
+                continue
+            if verdict is None and not passes_deterministic_fallback(cand):
+                continue
+
             msg_text = _enrich_breaking_news_candidate_html(rc, cand, prices)
             if len(msg_text) > 4096:
                 from tinvest_signal_engine.adapters.telegram_command_replies import (
@@ -2097,6 +2228,16 @@ def dispatch_breaking_news_once(rc: Any, *, now_utc: datetime | None = None) -> 
                 if resp.status_code == 200:
                     rc.sadd(KEY_BREAKING_SENT_SET, cand.cluster.cluster_id)
                     rc.expire(KEY_BREAKING_SENT_SET, 86_400)
+                    recent_sigs.append(
+                        {
+                            "cluster_id": cand.cluster.cluster_id,
+                            "title": cand.cluster.title,
+                            "tickers": list(cand.cluster.tickers),
+                            "category": str(cand.cluster.category),
+                            "ts": time.time(),
+                        }
+                    )
+                    _save_recent_breaking_sigs(rc, recent_sigs)
                     rc.incr(hourly_bucket)
                     rc.expire(hourly_bucket, 7200)
                     sent += 1
@@ -2105,7 +2246,6 @@ def dispatch_breaking_news_once(rc: Any, *, now_utc: datetime | None = None) -> 
     finally:
         client.close()
     return sent
-
 
 def check_price_alerts_once(rc: Any) -> int:
     """Evaluate active /alert price and PDH/PDL triggers against Redis prices (0 DB load)."""
