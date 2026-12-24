@@ -2501,12 +2501,14 @@ def run_telegram_listener(
     # Identify bot username
     bot_username = "ost_ap_bot"
     bot_id: int | None = None
+    from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
+
     trust_telegram_env = os.environ.get("TELEGRAM_DIRECT_EGRESS", "false").lower() not in {
         "1",
         "true",
         "yes",
     }
-    with httpx.Client(timeout=10.0, trust_env=trust_telegram_env) as http_client:
+    with telegram_http_client(timeout=10.0) as http_client:
         try:
             me_resp = http_client.get(f"https://api.telegram.org/bot{token}/getMe")
             if me_resp.status_code == 200:
@@ -2545,7 +2547,7 @@ def run_telegram_listener(
     next_presence_poll_at = 0.0
     next_impact_probe_at = 0.0
     reaction_totals: dict[tuple[str, int], int] = {}
-    client = httpx.Client(timeout=poll_timeout_seconds + 5.0, trust_env=trust_telegram_env)
+    client = telegram_http_client(timeout=poll_timeout_seconds + 5.0)
     set_outgoing_message_observer(_record_outgoing_bot_event)
 
     try:

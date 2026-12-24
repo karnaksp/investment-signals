@@ -859,11 +859,112 @@ class ConfiguredDeliverySender:
         self._session_telegram.close()
 
 
-def telegram_http_client() -> httpx.Client | TelegramMultiAddressHttpClient:
-    """Use the operator's HTTPS proxy when direct Telegram egress is blocked."""
+class ResilientTelegramProxyClient:
+    """HTTPS proxy client for Telegram API with transport retries and instant proxy failover."""
+
+    def __init__(
+        self,
+        *,
+        primary_proxy: str,
+        fallback_proxy: str | None = None,
+        timeout: float = 10.0,
+    ) -> None:
+        self._timeout = timeout
+        self._primary_proxy = primary_proxy
+        self._fallback_proxy = (
+            fallback_proxy
+            if fallback_proxy and fallback_proxy.strip() != primary_proxy.strip()
+            else None
+        )
+        self._primary = httpx.Client(
+            timeout=timeout,
+            trust_env=False,
+            transport=httpx.HTTPTransport(proxy=primary_proxy, retries=2),
+        )
+        self._fallback = (
+            httpx.Client(
+                timeout=timeout,
+                trust_env=False,
+                transport=httpx.HTTPTransport(proxy=self._fallback_proxy, retries=2),
+            )
+            if self._fallback_proxy
+            else None
+        )
+
+    def _reset_primary(self) -> None:
+        with contextlib.suppress(Exception):
+            self._primary.close()
+        self._primary = httpx.Client(
+            timeout=self._timeout,
+            trust_env=False,
+            transport=httpx.HTTPTransport(proxy=self._primary_proxy, retries=2),
+        )
+
+    def request(self, method: str, url: str, **kwargs: object) -> httpx.Response:
+        try:
+            return self._primary.request(method, url, **kwargs)  # type: ignore[arg-type]
+        except (
+            httpx.ConnectError,
+            httpx.RemoteProtocolError,
+            httpx.ProxyError,
+            httpx.TimeoutException,
+        ) as primary_exc:
+            self._reset_primary()
+            if self._fallback is not None:
+                try:
+                    return self._fallback.request(method, url, **kwargs)  # type: ignore[arg-type]
+                except Exception:
+                    raise primary_exc from None
+            return self._primary.request(method, url, **kwargs)  # type: ignore[arg-type]
+
+    def get(self, url: str, **kwargs: object) -> httpx.Response:
+        return self.request("GET", url, **kwargs)
+
+    def post(self, url: str, **kwargs: object) -> httpx.Response:
+        return self.request("POST", url, **kwargs)
+
+    def close(self) -> None:
+        with contextlib.suppress(Exception):
+            self._primary.close()
+        if self._fallback is not None:
+            with contextlib.suppress(Exception):
+                self._fallback.close()
+
+    def __enter__(self) -> ResilientTelegramProxyClient:
+        return self
+
+    def __exit__(self, *_args: object) -> None:
+        self.close()
+
+
+def telegram_http_client(
+    *, timeout: float = 10.0
+) -> httpx.Client | TelegramMultiAddressHttpClient | ResilientTelegramProxyClient:
+    """Use the operator's HTTPS proxy with automatic retry and failover to secondary egress."""
     if os.environ.get("TELEGRAM_DIRECT_EGRESS", "false").lower() in {"1", "true", "yes"}:
         # The system HTTPS transport also supports VPN synthetic DNS addresses.
-        return httpx.Client(timeout=10.0, trust_env=False)
-    if os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy"):
-        return httpx.Client(timeout=10.0, trust_env=True)
+        return httpx.Client(timeout=timeout, trust_env=False)
+    primary = (
+        os.environ.get("TELEGRAM_HTTPS_PROXY")
+        or os.environ.get("HTTPS_PROXY")
+        or os.environ.get("https_proxy")
+        or ""
+    ).strip()
+    fallback = (
+        os.environ.get("TELEGRAM_FALLBACK_HTTPS_PROXY")
+        or os.environ.get("GEMINI_HTTPS_PROXY")
+        or ""
+    ).strip()
+    if primary:
+        return ResilientTelegramProxyClient(
+            primary_proxy=primary,
+            fallback_proxy=fallback or None,
+            timeout=timeout,
+        )
+    if fallback:
+        return ResilientTelegramProxyClient(
+            primary_proxy=fallback,
+            fallback_proxy=None,
+            timeout=timeout,
+        )
     return TelegramMultiAddressHttpClient()
