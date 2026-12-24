@@ -89,7 +89,10 @@ class ConfiguredDeliverySender:
     def send(self, task: DeliveryTask) -> None:
         signal = normalize_signal_turnover(TriggerSignal.from_dict(task.payload), self._instruments_path)
         if not self._notional_thresholds.allows(
-            signal.signal_type, signal.payload, class_code=signal.class_code
+            signal.signal_type,
+            signal.payload,
+            class_code=signal.class_code,
+            ticker=signal.ticker,
         ):
             raise DeliveryFailure("notional_below_delivery_threshold")
         if self._is_detector_muted_in_cockpit(signal.signal_type):
@@ -146,6 +149,7 @@ class ConfiguredDeliverySender:
                                     signal.signal_type,
                                     scaled_payload,
                                     class_code=signal.class_code,
+                                    ticker=signal.ticker,
                                 ):
                                     raise DeliveryFailure("pattern_dampened_below_threshold")
                             if self._try_consolidate_into_active_cluster(signal, telegram):

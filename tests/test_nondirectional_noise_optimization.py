@@ -204,3 +204,96 @@ def test_futures_positioning_enforces_ng_threshold_z_and_cooldown(monkeypatch) -
     )
     assert ng_dup.payload["delivery_status"] == "suppressed"
     assert ng_dup.payload["delivery_reason"] == "instrument_cooldown"
+
+
+def test_global_futures_materiality_thresholds_vs_domestic(monkeypatch) -> None:
+    policy = _policy(monkeypatch, SIGNAL_DELIVERY_INSTRUMENT_COOLDOWN_SECONDS="300")
+    t0 = datetime(2026, 12, 24, 10, 0, tzinfo=UTC)  # Thu 13:00 MSK
+
+    # GDH7 / NAH7 futures_positioning: 12 bps floor & 40M notional
+    for idx, ticker in enumerate(("GDH7", "NAH7")):
+        ok = policy.apply(
+            _sig(
+                "futures_positioning",
+                signal_id=f"00000000-0000-4000-8000-00000000030{idx}",
+                ticker=ticker,
+                class_code="SPBFUT",
+                z_score=7.0,
+                detected_at=t0,
+                payload={"price_change_bps": 14.0, "window_notional": 42_000_000.0},
+            )
+        )
+        assert ok.payload["delivery_status"] == "delivered", ticker
+
+        weak = policy.apply(
+            _sig(
+                "futures_positioning",
+                signal_id=f"00000000-0000-4000-8000-00000000031{idx}",
+                ticker=ticker,
+                class_code="SPBFUT",
+                z_score=7.0,
+                detected_at=t0,
+                payload={"price_change_bps": 10.0, "window_notional": 42_000_000.0},
+            )
+        )
+        assert weak.payload["delivery_status"] == "suppressed", ticker
+        assert weak.payload["delivery_reason"] == "futures_positioning_below_materiality"
+
+    # Domestic MXH7 futures_positioning still requires >= 25 bps and >= 100M RUB
+    mx_weak = policy.apply(
+        _sig(
+            "futures_positioning",
+            signal_id="00000000-0000-4000-8000-000000000320",
+            ticker="MXH7",
+            class_code="SPBFUT",
+            z_score=7.0,
+            detected_at=t0,
+            payload={"price_change_bps": 20.0, "window_notional": 120_000_000.0},
+        )
+    )
+    assert mx_weak.payload["delivery_reason"] == "futures_positioning_below_materiality"
+
+    # Global futures volume_spike / trade_rate_spike: 15 bps normal, 12 bps extreme
+    t1 = t0 + timedelta(minutes=10)
+    for idx, (ticker, st) in enumerate(
+        (("GDH7", "volume_spike"), ("NAH7", "trade_rate_spike"), ("SP500F", "volume_spike"))
+    ):
+        ok = policy.apply(
+            _sig(
+                st,
+                signal_id=f"00000000-0000-4000-8000-00000000033{idx}",
+                ticker=ticker,
+                class_code="SPBFUT",
+                z_score=7.5,
+                detected_at=t1,
+                payload={"price_change_bps": 16.0, "window_notional": 45_000_000.0},
+            )
+        )
+        assert ok.payload["delivery_status"] == "delivered", (ticker, st)
+
+        flat = policy.apply(
+            _sig(
+                st,
+                signal_id=f"00000000-0000-4000-8000-00000000034{idx}",
+                ticker=ticker,
+                class_code="SPBFUT",
+                z_score=7.5,
+                detected_at=t1,
+                payload={"price_change_bps": 8.0, "window_notional": 45_000_000.0},
+            )
+        )
+        assert flat.payload["delivery_reason"] == "activity_without_price_move", (ticker, st)
+
+    # Domestic SBER volume_spike still requires >= 25 bps and >= 100M RUB
+    sber_flat = policy.apply(
+        _sig(
+            "volume_spike",
+            signal_id="00000000-0000-4000-8000-000000000350",
+            ticker="SBER",
+            class_code="TQBR",
+            z_score=7.5,
+            detected_at=t0,
+            payload={"price_change_bps": 16.0, "window_notional": 120_000_000.0},
+        )
+    )
+    assert sber_flat.payload["delivery_reason"] == "activity_without_price_move"

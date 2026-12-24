@@ -93,6 +93,11 @@ US_SESSION_EXPLICIT_TICKERS: frozenset[str] = frozenset(
 )
 
 
+GLOBAL_FUTURE_EXTRA_FORTS_ROOTS: frozenset[str] = frozenset(
+    {"W4", "CC", "KC", "SB", "OJ", "N2", "HS", "ET"}
+)
+
+
 def is_us_session_linked_ticker(ticker: str, class_code: str = "") -> bool:
     """Return True only when an instrument genuinely trades in US/global sessions."""
     clean = (ticker or "").strip().upper().split("_", maxsplit=1)[0]
@@ -108,6 +113,22 @@ def is_us_session_linked_ticker(ticker: str, class_code: str = "") -> bool:
         and clean[2] in "FGHJKMNQUVXZ"
         and clean[3].isdigit()
         and clean[:2] in US_SESSION_FORTS_ROOTS
+    )
+
+
+def is_global_future_ticker(ticker: str, class_code: str = "") -> bool:
+    """Return True for global/international futures and US/crypto perpetuals."""
+    clean = (ticker or "").strip().upper().split("_", maxsplit=1)[0]
+    cls = (class_code or "").strip().upper()
+    if not clean or cls == "TQBR":
+        return False
+    if is_us_session_linked_ticker(clean, cls):
+        return True
+    return (
+        len(clean) == 4
+        and clean[2] in "FGHJKMNQUVXZ"
+        and clean[3].isdigit()
+        and clean[:2] in GLOBAL_FUTURE_EXTRA_FORTS_ROOTS
     )
 
 

@@ -714,7 +714,7 @@ def test_bull_trap_short_enforces_100m_turnover_floor(monkeypatch, amount):
         SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE="conf/delivery-notional-policy.json",
     ))
     signal = _signal(
-        ticker="GLZ6",
+        ticker="MXH7",
         class_code="SPBFUT",
         signal_type="bull_trap_short",
         payload={"quality_score": 82, "window_notional": amount},
@@ -728,7 +728,7 @@ def test_bull_trap_short_delivers_spbfut_at_100m_floor(monkeypatch):
         SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE="conf/delivery-notional-policy.json",
     ))
     signal = _signal(
-        ticker="GLZ6",
+        ticker="MXH7",
         class_code="SPBFUT",
         signal_type="bull_trap_short",
         payload={"quality_score": 82, "window_notional": 100_000_000},
@@ -951,4 +951,264 @@ def test_secondary_signals_suppressed_after_primary_impulse(monkeypatch, tmp_pat
     )
     assert obi.payload["delivery_status"] == "suppressed"
     assert obi.payload["delivery_reason"] == "orderbook_noise_admin_only"
+
+
+@pytest.mark.parametrize(
+    ("ticker", "class_code"),
+    [
+        ("GDH7", "SPBFUT"),
+        ("GLH7", "SPBFUT"),
+        ("SVH7", "SPBFUT"),
+        ("PTH7", "SPBFUT"),
+        ("PDH7", "SPBFUT"),
+        ("NAH7", "SPBFUT"),
+        ("SFH7", "SPBFUT"),
+        ("SP500F", "SPBFUT"),
+        ("QQQF", "SPBFUT"),
+        ("BMF7", "SPBFUT"),
+        ("NGZ6", "SPBFUT"),
+        ("W4F7", "SPBFUT"),
+        ("BTCUSDF", "SPBFUT"),
+        ("NVDAperpA", "SPBDMFUT"),
+    ],
+)
+def test_is_global_future_ticker_positive(ticker: str, class_code: str) -> None:
+    from tinvest_signal_engine.domain.indicators.wave2_patterns import (
+        is_global_future_ticker,
+    )
+
+    assert is_global_future_ticker(ticker, class_code) is True
+
+
+@pytest.mark.parametrize(
+    ("ticker", "class_code"),
+    [
+        ("SBER", "TQBR"),
+        ("PLZL", "TQBR"),
+        ("MXH7", "SPBFUT"),
+        ("RIH7", "SPBFUT"),
+        ("SiH7", "SPBFUT"),
+        ("CRH7", "SPBFUT"),
+        ("EuH7", "SPBFUT"),
+        ("SRH7", "SPBFUT"),
+        ("GZH7", "SPBFUT"),
+    ],
+)
+def test_is_global_future_ticker_negative(ticker: str, class_code: str) -> None:
+    from tinvest_signal_engine.domain.indicators.wave2_patterns import (
+        is_global_future_ticker,
+    )
+
+    assert is_global_future_ticker(ticker, class_code) is False
+
+
+def test_global_futures_notional_tiers_and_domestic_100m_preserved(monkeypatch):
+    policy = DeliveryPolicy(
+        _settings(
+            monkeypatch,
+            SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE="conf/delivery-notional-policy.json",
+        )
+    )
+    thresholds = policy.notional_thresholds
+
+    # 5m patterns on global futures: 40M RUB floor
+    for ticker, signal_type in (
+        ("SVH7", "bull_trap_short"),
+        ("NAH7", "cross_metal_lead_lag_long"),
+        ("SP500F", "us_judas_long"),
+        ("BMF7", "fvg_retest_long"),
+        ("GLZ6", "bull_trap_short"),
+    ):
+        assert thresholds.minimum_for(signal_type, "SPBFUT", ticker=ticker) == 40_000_000.0
+        ok = policy.apply(
+            _signal(
+                instrument_id=f"{ticker}_SPBFUT",
+                ticker=ticker,
+                class_code="SPBFUT",
+                signal_type=signal_type,
+                payload={"quality_score": 85, "window_notional": 40_000_000.0},
+            )
+        )
+        assert ok.payload["delivery_status"] == "delivered", (ticker, signal_type)
+        low = policy.apply(
+            _signal(
+                instrument_id=f"{ticker}_SPBFUT",
+                ticker=ticker,
+                class_code="SPBFUT",
+                signal_type=signal_type,
+                payload={"quality_score": 85, "window_notional": 39_900_000.0},
+            )
+        )
+        assert low.payload["delivery_reason"] == "notional_below_delivery_threshold", (ticker, signal_type)
+
+    # Standard signals on global futures: 40M RUB floor
+    for ticker, class_code, signal_type, field in (
+        ("GDH7", "SPBFUT", "futures_positioning", "window_notional"),
+        ("NAH7", "SPBFUT", "confirmed_impulse_long", "window_notional"),
+        ("SP500F", "SPBFUT", "volume_spike", "window_notional"),
+        ("PTH7", "SPBFUT", "trade_rate_spike", "window_notional"),
+        ("PDH7", "SPBFUT", "aggressive_trade_burst", "estimated_notional"),
+        ("BMF7", "SPBFUT", "futures_positioning", "window_notional"),
+        ("NVDAperpA", "SPBDMFUT", "confirmed_impulse_long", "window_notional"),
+    ):
+        assert thresholds.minimum_for(signal_type, class_code, ticker=ticker) == 40_000_000.0
+        assert thresholds.allows(
+            signal_type, {field: 40_000_000.0}, class_code=class_code, ticker=ticker
+        )
+        assert not thresholds.allows(
+            signal_type, {field: 39_900_000.0}, class_code=class_code, ticker=ticker
+        )
+
+    # Domestic futures and shares stay at 100M RUB
+    for ticker, class_code, signal_type in (
+        ("CRH7", "SPBFUT", "aggressive_trade_burst"),
+        ("MXH7", "SPBFUT", "futures_positioning"),
+        ("SBER", "TQBR", "volume_spike"),
+    ):
+        assert thresholds.minimum_for(signal_type, class_code, ticker=ticker) == 100_000_000.0
+        assert not thresholds.allows(
+            signal_type,
+            {"window_notional": 99_900_000.0, "estimated_notional": 67_890_000.0},
+            class_code=class_code,
+            ticker=ticker,
+        )
+
+    # Promoted shadow signals on global futures keep 250K RUB floor
+    assert thresholds.minimum_for("local_crypto_venue_spread_short", "SPBDMFUT", ticker="ETHUSDperpA") == 250_000.0
+    assert thresholds.minimum_for("us_premarket_neo_lead_lag_short", "SPBDMFUT", ticker="NVDAperpA") == 250_000.0
+
+
+def test_zero_override_cannot_disable_global_futures_minimum(monkeypatch, tmp_path):
+    path = tmp_path / "policy.json"
+    path.write_text(
+        json.dumps(
+            {
+                "default_min_notional_rub": 0,
+                "global_futures_min_notional_rub": 0,
+                "global_futures_signal_min_notional_rub": {
+                    "futures_positioning": 0,
+                    "bull_trap_short": 0,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    thresholds = DeliveryNotionalThresholds(
+        _settings(monkeypatch, SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE=str(path))
+    )
+    assert not thresholds.allows(
+        "futures_positioning", {"window_notional": 39_999_999.0}, class_code="SPBFUT", ticker="GDH7"
+    )
+    assert thresholds.allows(
+        "futures_positioning", {"window_notional": 40_000_000.0}, class_code="SPBFUT", ticker="GDH7"
+    )
+    assert not thresholds.allows(
+        "bull_trap_short", {"window_notional": 39_999_999.0}, class_code="SPBFUT", ticker="SVH7"
+    )
+    assert thresholds.allows(
+        "bull_trap_short", {"window_notional": 40_000_000.0}, class_code="SPBFUT", ticker="SVH7"
+    )
+
+
+def test_configured_sender_respects_global_futures_and_domestic_notional_tiers(monkeypatch):
+    settings = _settings(
+        monkeypatch,
+        SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE="conf/delivery-notional-policy.json",
+    )
+    sender = ConfiguredDeliverySender(settings)
+    sent: list[str] = []
+
+    class _FakeSink:
+        enabled = True
+
+        def send(self, sig, **_kwargs):
+            sent.append(sig.ticker)
+
+        def close(self):
+            return None
+
+    monkeypatch.setattr(sender, "_current_telegram_sink", lambda **_kwargs: _FakeSink())
+    monkeypatch.setattr(sender, "_is_detector_muted_in_cockpit", lambda _st: False)
+    monkeypatch.setattr(sender, "_check_pre_entry_alignment", lambda _sig: None)
+    monkeypatch.setattr(sender, "_attach_trader_and_sizing_context", lambda _sig: None)
+    monkeypatch.setattr(sender, "_try_consolidate_into_active_cluster", lambda _sig, _tg: False)
+    try:
+        # Global future NAH7 futures_positioning at 42M RUB passes sender gate
+        nah7_ok = _signal(
+            signal_id="00000000-0000-4000-8000-000000000201",
+            instrument_id="NAH7_SPBFUT",
+            ticker="NAH7",
+            class_code="SPBFUT",
+            signal_type="futures_positioning",
+            z_score=7.0,
+            payload={
+                "window_notional": 42_000_000.0,
+                "window_notional_currency": "RUB",
+                "price_change_bps": 15.0,
+            },
+        )
+        sender.send(
+            DeliveryTask(
+                "00000000-0000-4000-8000-000000000211",
+                nah7_ok.signal_id,
+                "telegram",
+                nah7_ok.to_dict(),
+                1,
+                None,
+            )
+        )
+        assert sent == ["NAH7"]
+
+        # Global future NAH7 at 35M RUB rejected
+        nah7_low = _signal(
+            signal_id="00000000-0000-4000-8000-000000000202",
+            instrument_id="NAH7_SPBFUT",
+            ticker="NAH7",
+            class_code="SPBFUT",
+            signal_type="futures_positioning",
+            z_score=7.0,
+            payload={
+                "window_notional": 35_000_000.0,
+                "window_notional_currency": "RUB",
+                "price_change_bps": 15.0,
+            },
+        )
+        with pytest.raises(DeliveryFailure, match="notional_below_delivery_threshold"):
+            sender.send(
+                DeliveryTask(
+                    "00000000-0000-4000-8000-000000000212",
+                    nah7_low.signal_id,
+                    "telegram",
+                    nah7_low.to_dict(),
+                    1,
+                    None,
+                )
+            )
+
+        # Domestic CRH7 at 67M RUB still rejected
+        crh7_low = _signal(
+            signal_id="00000000-0000-4000-8000-000000000203",
+            instrument_id="CRH7_SPBFUT",
+            ticker="CRH7",
+            class_code="SPBFUT",
+            signal_type="aggressive_trade_burst",
+            z_score=7.0,
+            payload={
+                "estimated_notional": 67_000_000.0,
+                "estimated_notional_currency": "RUB",
+            },
+        )
+        with pytest.raises(DeliveryFailure, match="notional_below_delivery_threshold"):
+            sender.send(
+                DeliveryTask(
+                    "00000000-0000-4000-8000-000000000213",
+                    crh7_low.signal_id,
+                    "telegram",
+                    crh7_low.to_dict(),
+                    1,
+                    None,
+                )
+            )
+    finally:
+        sender.close()
 

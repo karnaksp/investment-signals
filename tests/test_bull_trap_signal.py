@@ -320,14 +320,14 @@ def test_signal_detector_builds_5m_bars_from_trades_persists_state_and_delivers_
     delivered = policy.apply(_replace(enriched, detected_at=roll_tick_time))
     assert delivered.payload["delivery_status"] == "delivered"
 
-    # Also verify calibrated 100M RUB floor passes SPBFUT at >= 100M RUB
-    # and suppresses below 100M RUB (e.g. 67.89M RUB)
+    # Also verify calibrated 100M RUB floor passes domestic SPBFUT at >= 100M RUB
+    # and suppresses domestic SPBFUT below 100M RUB (e.g. 67.89M RUB)
     mid_cap_sig = normalize_signal_turnover(
         sig.__class__(
             **{
                 **sig.__dict__,
-                "ticker": "GLZ6",
-                "instrument_id": "GLZ6_SPBFUT",
+                "ticker": "MXH7",
+                "instrument_id": "MXH7_SPBFUT",
                 "detected_at": roll_tick_time,
                 "payload": {**sig.payload, "window_notional": 100_000_000.0, "window_notional_currency": "RUB"},
             }
@@ -336,18 +336,43 @@ def test_signal_detector_builds_5m_bars_from_trades_persists_state_and_delivers_
     )
     assert policy.apply(mid_cap_sig).payload["delivery_status"] == "delivered"
 
-    thin_back_month_sig = sig.__class__(
+    domestic_below_floor_sig = sig.__class__(
+        **{
+            **sig.__dict__,
+            "ticker": "MXH7",
+            "instrument_id": "MXH7_SPBFUT",
+            "detected_at": roll_tick_time,
+            "payload": {**sig.payload, "window_notional": 67_890_000.0, "window_notional_currency": "RUB"},
+        }
+    )
+    suppressed = policy.apply(domestic_below_floor_sig)
+    assert suppressed.payload["delivery_status"] == "suppressed"
+    assert suppressed.payload["delivery_reason"] == "notional_below_delivery_threshold"
+
+    # Global futures 5m pattern passes at >= 40M RUB and is suppressed below 40M RUB
+    global_sig = sig.__class__(
         **{
             **sig.__dict__,
             "ticker": "BMF7",
             "instrument_id": "BMF7_SPBFUT",
             "detected_at": roll_tick_time,
-            "payload": {**sig.payload, "window_notional": 67_890_000.0, "window_notional_currency": "RUB"},
+            "payload": {**sig.payload, "window_notional": 40_000_000.0, "window_notional_currency": "RUB"},
         }
     )
-    suppressed = policy.apply(thin_back_month_sig)
-    assert suppressed.payload["delivery_status"] == "suppressed"
-    assert suppressed.payload["delivery_reason"] == "notional_below_delivery_threshold"
+    assert policy.apply(global_sig).payload["delivery_status"] == "delivered"
+
+    global_low_sig = sig.__class__(
+        **{
+            **sig.__dict__,
+            "ticker": "BMF7",
+            "instrument_id": "BMF7_SPBFUT",
+            "detected_at": roll_tick_time,
+            "payload": {**sig.payload, "window_notional": 39_000_000.0, "window_notional_currency": "RUB"},
+        }
+    )
+    global_suppressed = policy.apply(global_low_sig)
+    assert global_suppressed.payload["delivery_status"] == "suppressed"
+    assert global_suppressed.payload["delivery_reason"] == "notional_below_delivery_threshold"
 
     # Also verify conf/detectors.yaml loads bull_trap_enabled=True cleanly
     loaded = load_detector_config(Path("conf/detectors.yaml"))

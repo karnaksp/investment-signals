@@ -22,7 +22,10 @@ from .domain.indicators import FIVE_MINUTE_PATTERN_SIGNAL_TYPES
 from .domain.indicators.cross_venue_arbitrage import (
     ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES,
 )
-from .domain.indicators.wave2_patterns import is_us_session_linked_ticker
+from .domain.indicators.wave2_patterns import (
+    is_global_future_ticker,
+    is_us_session_linked_ticker,
+)
 from .domain.session_open import SESSION_SIGNAL_TYPES
 from .domain.shadow_evaluation import (
     is_quiet_hours_msk,
@@ -54,6 +57,8 @@ INFORMATIONAL_NOTIFICATION_TYPES = SESSION_SIGNAL_TYPES | _ALWAYS_TYPES | {
     REPORT_SIGNAL_TYPE, "premarket_briefing",
 }
 MINIMUM_TRADING_NOTIONAL_RUB = 100_000_000.0
+GLOBAL_FUTURES_MIN_NOTIONAL_RUB = 40_000_000.0
+GLOBAL_FUTURES_FIVE_MINUTE_PATTERN_MIN_NOTIONAL_RUB = 40_000_000.0
 BULL_TRAP_SHORT_MIN_NOTIONAL_RUB = 100_000_000.0
 FIVE_MINUTE_PATTERN_MIN_NOTIONAL_RUB = BULL_TRAP_SHORT_MIN_NOTIONAL_RUB
 PROMOTED_SHADOW_MIN_NOTIONAL_RUB = 1_000_000.0
@@ -111,6 +116,11 @@ _EXPERIMENTAL_ADMIN_ONLY_TYPES = {
 }
 
 
+def _is_natural_gas_ticker(ticker: str | None) -> bool:
+    clean = (ticker or "").strip().upper()
+    return clean.startswith(("NG", "NR"))
+
+
 def _is_main_session_msk(at_utc: datetime) -> bool:
     """Return True during active MOEX weekday session (10:00-19:00 MSK)."""
     ref = at_utc.replace(tzinfo=UTC) if at_utc.tzinfo is None else at_utc.astimezone(UTC)
@@ -150,6 +160,8 @@ class DeliveryNotionalThresholds:
         self._overrides: dict[str, float] = {}
         self._class_overrides: dict[tuple[str, str], float] = {}
         self._notional_fields: dict[str, str] = {}
+        self._global_futures_default: float = GLOBAL_FUTURES_MIN_NOTIONAL_RUB
+        self._global_futures_overrides: dict[str, float] = {}
         self._path = Path(settings.signal_delivery_notional_policy_path)
         self._reload_interval = max(0.0, float(settings.config_reload_interval_seconds))
         self._last_poll = 0.0
@@ -169,6 +181,8 @@ class DeliveryNotionalThresholds:
                 self._overrides = {}
                 self._class_overrides = {}
                 self._notional_fields = {}
+                self._global_futures_default = GLOBAL_FUTURES_MIN_NOTIONAL_RUB
+                self._global_futures_overrides = {}
                 self._loaded_mtime_ns = None
             return
         except OSError:
@@ -178,7 +192,14 @@ class DeliveryNotionalThresholds:
             return
         def _parse_policy_document(
             raw: object,
-        ) -> tuple[float, dict[str, float], dict[tuple[str, str], float], dict[str, str]]:
+        ) -> tuple[
+            float,
+            dict[str, float],
+            dict[tuple[str, str], float],
+            dict[str, str],
+            float,
+            dict[str, float],
+        ]:
             if not isinstance(raw, dict):
                 raise ValueError("delivery notional policy must be an object")
             default = _nonnegative_finite_number(
@@ -234,11 +255,49 @@ class DeliveryNotionalThresholds:
                         f"signal_notional_field.{signal_type} must be non-empty"
                     )
                 notional_fields[normalized_signal_type] = normalized_field_name
-            return default, overrides, class_overrides, notional_fields
+            global_default_raw = raw.get("global_futures_min_notional_rub")
+            if global_default_raw is None:
+                global_futures_default = GLOBAL_FUTURES_MIN_NOTIONAL_RUB
+            else:
+                global_futures_default = _nonnegative_finite_number(
+                    global_default_raw,
+                    field="global_futures_min_notional_rub",
+                )
+            global_overrides_raw = raw.get("global_futures_signal_min_notional_rub")
+            if global_overrides_raw is None:
+                global_futures_overrides: dict[str, float] = {}
+            elif not isinstance(global_overrides_raw, dict):
+                raise ValueError(
+                    "global_futures_signal_min_notional_rub must be an object"
+                )
+            else:
+                global_futures_overrides = {
+                    str(signal_type).strip(): _nonnegative_finite_number(
+                        value,
+                        field=f"global_futures_signal_min_notional_rub.{signal_type}",
+                    )
+                    for signal_type, value in global_overrides_raw.items()
+                    if str(signal_type).strip()
+                }
+            return (
+                default,
+                overrides,
+                class_overrides,
+                notional_fields,
+                global_futures_default,
+                global_futures_overrides,
+            )
 
         try:
             raw = json.loads(self._path.read_text(encoding="utf-8"))
-            default, overrides, class_overrides, notional_fields = _parse_policy_document(raw)
+            (
+                default,
+                overrides,
+                class_overrides,
+                notional_fields,
+                global_futures_default,
+                global_futures_overrides,
+            ) = _parse_policy_document(raw)
         except (OSError, ValueError, TypeError, json.JSONDecodeError):
             logger.exception("Ignored invalid delivery notional policy")
             return
@@ -246,12 +305,37 @@ class DeliveryNotionalThresholds:
         self._overrides = overrides
         self._class_overrides = class_overrides
         self._notional_fields = notional_fields
+        self._global_futures_default = global_futures_default
+        self._global_futures_overrides = global_futures_overrides
         self._loaded_mtime_ns = mtime_ns
 
-    def minimum_for(self, signal_type: str, class_code: str | None = None) -> float:
+    def minimum_for(
+        self,
+        signal_type: str,
+        class_code: str | None = None,
+        *,
+        ticker: str | None = None,
+    ) -> float:
         self.refresh()
         if signal_type in INFORMATIONAL_NOTIFICATION_TYPES:
             return 0.0
+        if signal_type in PROMOTED_SHADOW_SIGNAL_TYPES:
+            floor = _CALIBRATED_SIGNAL_MIN_FLOOR_RUB.get(
+                signal_type, PROMOTED_SHADOW_MIN_NOTIONAL_RUB
+            )
+            override = self._overrides.get(signal_type)
+            return max(floor, override) if override is not None else floor
+        if ticker and is_global_future_ticker(ticker, class_code or ""):
+            global_floor = (
+                GLOBAL_FUTURES_FIVE_MINUTE_PATTERN_MIN_NOTIONAL_RUB
+                if signal_type in FIVE_MINUTE_PATTERN_SIGNAL_TYPES
+                else GLOBAL_FUTURES_MIN_NOTIONAL_RUB
+            )
+            if signal_type in self._global_futures_overrides:
+                return max(global_floor, self._global_futures_overrides[signal_type])
+            if signal_type in FIVE_MINUTE_PATTERN_SIGNAL_TYPES:
+                return global_floor
+            return max(global_floor, self._global_futures_default)
         floor = _CALIBRATED_SIGNAL_MIN_FLOOR_RUB.get(
             signal_type, MINIMUM_TRADING_NOTIONAL_RUB
         )
@@ -262,9 +346,6 @@ class DeliveryNotionalThresholds:
             )
             if class_override is not None:
                 return max(floor, class_override)
-        if signal_type in PROMOTED_SHADOW_SIGNAL_TYPES:
-            override = self._overrides.get(signal_type)
-            return max(floor, override) if override is not None else floor
         return max(floor, self._overrides.get(signal_type, self._default))
 
     def field_for(self, signal_type: str) -> str:
@@ -282,8 +363,9 @@ class DeliveryNotionalThresholds:
         payload_or_notional: object,
         *,
         class_code: str | None = None,
+        ticker: str | None = None,
     ) -> bool:
-        minimum = self.minimum_for(signal_type, class_code)
+        minimum = self.minimum_for(signal_type, class_code, ticker=ticker)
         if minimum <= 0.0:
             return True
         observed = _finite_number_or_nan(
@@ -416,7 +498,7 @@ class DeliveryPolicy:
             "disable_notification": disable_notification,
             "delivery_explanation_ru": self._explanation_ru(decision),
             "delivery_min_notional_rub": self.notional_thresholds.minimum_for(
-                signal.signal_type, signal.class_code
+                signal.signal_type, signal.class_code, ticker=signal.ticker
             ),
             "delivery_notional_field": notional_field,
             "delivery_observed_notional_rub": _finite_number_or_none(
@@ -596,7 +678,7 @@ class DeliveryPolicy:
                     channel="admin_only",
                 )
             if not self.notional_thresholds.allows(
-                st, signal.payload, class_code=signal.class_code
+                st, signal.payload, class_code=signal.class_code, ticker=signal.ticker
             ):
                 return DeliveryDecision(
                     status=DELIVERY_SUPPRESSED,
@@ -682,7 +764,7 @@ class DeliveryPolicy:
                         rule="futures_curve_max_6_per_hour", channel="admin_only",
                     )
         if not self.notional_thresholds.allows(
-            st, signal.payload, class_code=signal.class_code
+            st, signal.payload, class_code=signal.class_code, ticker=signal.ticker
         ):
             return DeliveryDecision(
                 status=DELIVERY_SUPPRESSED,
@@ -724,7 +806,12 @@ class DeliveryPolicy:
                 )
             if st == "futures_positioning":
                 abs_px = abs(_payload_number(signal, "price_change_bps"))
-                min_move = 40.0 if (signal.ticker or "").upper().startswith("NG") else 25.0
+                if _is_natural_gas_ticker(signal.ticker):
+                    min_move = 40.0
+                elif is_global_future_ticker(signal.ticker, signal.class_code):
+                    min_move = 12.0
+                else:
+                    min_move = 25.0
                 if abs_z < 6.5 or abs_px < min_move:
                     return DeliveryDecision(
                         status=DELIVERY_SUPPRESSED,
@@ -827,6 +914,12 @@ class DeliveryPolicy:
                 )
 
             abs_px = abs(_payload_number(signal, "price_change_bps"))
+            is_non_ng_global_future = (
+                is_global_future_ticker(signal.ticker, signal.class_code)
+                and not _is_natural_gas_ticker(signal.ticker)
+            )
+            normal_min_bps = 15.0 if is_non_ng_global_future else 25.0
+            extreme_min_bps = 12.0 if is_non_ng_global_future else 20.0
             if st == "trade_rate_spike":
                 if not _is_main_session_msk(signal.detected_at):
                     return DeliveryDecision(
@@ -835,14 +928,14 @@ class DeliveryPolicy:
                         rule="trade_rate_main_session_only",
                         channel="admin_only",
                     )
-                if quality >= self.min_quality and abs_z >= 7.5 and abs_px >= 25.0:
+                if quality >= self.min_quality and abs_z >= 7.5 and abs_px >= normal_min_bps:
                     return DeliveryDecision(
                         status=DELIVERY_DELIVERED,
                         reason="momentum_quality_and_z",
                         rule="momentum_quality_and_z",
                         delivered_at=now,
                     )
-                if abs_z >= 10.0 and abs_px >= 20.0:
+                if abs_z >= 10.0 and abs_px >= extreme_min_bps:
                     return DeliveryDecision(
                         status=DELIVERY_DELIVERED,
                         reason="momentum_extreme_z",
@@ -862,14 +955,14 @@ class DeliveryPolicy:
                     rule="momentum_quality_and_z",
                 )
 
-            if quality >= self.min_quality and abs_z >= 7.0 and abs_px >= 25.0:
+            if quality >= self.min_quality and abs_z >= 7.0 and abs_px >= normal_min_bps:
                 return DeliveryDecision(
                     status=DELIVERY_DELIVERED,
                     reason="momentum_quality_and_z",
                     rule="momentum_quality_and_z",
                     delivered_at=now,
                 )
-            if abs_z >= 10.0 and abs_px >= 20.0:
+            if abs_z >= 10.0 and abs_px >= extreme_min_bps:
                 return DeliveryDecision(
                     status=DELIVERY_DELIVERED,
                     reason="momentum_extreme_z",
@@ -1293,5 +1386,5 @@ _REASON_RU: dict[str, str] = {
     "orderbook_noise_admin_only": "Стаканный/спредовый сигнал переведён в admin-only после 30-дневного аудита шума.",
     "activity_without_price_move": "Всплеск активности/объёма прошёл без достаточного движения цены (|ΔP| ниже порога материальности).",
     "trade_rate_thin_session": "Всплеск темпа сделок вне основной сессии (10:00–19:00 МСК) сохранён без отправки в Telegram.",
-    "futures_positioning_below_materiality": "Сигнал futures_positioning не прошёл порог |z| ≥ 6.5 и минимального хода цены (25 б.п., для NG — 40 б.п.).",
+    "futures_positioning_below_materiality": "Сигнал futures_positioning не прошёл порог |z| ≥ 6.5 и минимального хода цены (25 б.п., глобальные фьючерсы — 12 б.п., NG — 40 б.п.).",
 }
