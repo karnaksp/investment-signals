@@ -132,8 +132,10 @@ def test_news_tier_gate_and_origin_timestamp_preservation() -> None:
         already_sent_ids=set(),
         hourly_sent_count=0,
         now=now,
+        flow_anomalies=[{"ticker": "SBER", "kind": "SILENT_MOVE", "move_pct": 1.1, "detected_at": now.isoformat()}],
     )
     assert len(res_t2) == 1
+    assert "Аномальный ход SBER" in res_t2[0].flow_note
 
     # Hashtag-only stub, 3-word stub, clickbait blog, and retrospective recaps are rejected at 0-token prefilter
     stub = NewsCluster("t_stub", "🛢 🇪🇺 #газ #европа", "", now - timedelta(minutes=5), NewsEventCategory.OPEC_ENERGY, "NEUTRAL", 80, ("GAZP",), ("TG_MarketTwits",))

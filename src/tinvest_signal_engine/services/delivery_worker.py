@@ -245,7 +245,7 @@ def main() -> None:
 
                                 dispatch_breaking_news_once(rc)
                     except Exception as exc:
-                        logger.debug("NewsHub pulse error: %s", exc)
+                        logger.warning("NewsHub pulse error: %s", exc)
                     next_news_at = _time.monotonic() + 90.0
                 okx_fast_enabled = (
                     os.getenv("OKX_FAST_LOOP_ENABLED", "true").lower() in {"1", "true", "yes"}

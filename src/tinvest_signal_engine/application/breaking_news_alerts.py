@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
@@ -20,7 +21,7 @@ from tinvest_signal_engine.domain.news_intelligence import (
 from tinvest_signal_engine.domain.number_format import signed_float
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Sequence
 
     from tinvest_signal_engine.domain.trader_profile import TraderProfile
 
