@@ -779,13 +779,78 @@ def _load_okx_moex_basis_baselines(
     return baselines
 
 
+def _load_okx_moex_ref_1h_prices(
+    rc: Any,
+    *,
+    ts: datetime,
+) -> dict[str, float]:
+    """Load causal OKX reference prices ~1h earlier ([ts-70m, ts-50m]), cached in Redis for 2m."""
+    cache_key = "shadow:alpha_lab:okx_ref_1h"
+    try:
+        raw_cached = rc.get(cache_key)
+        if raw_cached:
+            parsed = json.loads(raw_cached.decode("utf-8") if isinstance(raw_cached, bytes) else str(raw_cached))
+            if isinstance(parsed, dict):
+                return {
+                    str(tk).upper(): float(val)
+                    for tk, val in parsed.items()
+                    if float(val) > 0.0
+                }
+    except Exception as exc:
+        logger.debug("OKX 1h reference cache read skipped: %s", exc)
+
+    from tinvest_signal_engine.services.phase6_audit import (
+        _ch_query,
+        _clickhouse_config,
+        _safe_ch_db,
+    )
+
+    try:
+        _, ch_db, _, _ = _clickhouse_config()
+        ch_db = _safe_ch_db(ch_db)
+        lo = (ts - timedelta(minutes=70)).strftime("%Y-%m-%d %H:%M:%S")
+        hi = (ts - timedelta(minutes=50)).strftime("%Y-%m-%d %H:%M:%S")
+        sql = f"""
+        SELECT
+            local_ticker,
+            argMax(external_price, captured_at) AS ref_px
+        FROM {ch_db}.global_venue_snapshots_1m
+        WHERE captured_at >= toDateTime('{lo}')
+          AND captured_at <= toDateTime('{hi}')
+          AND venue = 'OKX'
+          AND local_ticker IN ('BTCUSDF', 'ETHUSDF', 'SOLUSDF')
+          AND external_price > 0
+        GROUP BY local_ticker
+        """
+        rows = _ch_query(sql)
+    except Exception as exc:
+        logger.debug("OKX 1h reference ClickHouse query failed: %s", exc)
+        return {}
+
+    ref_map: dict[str, float] = {}
+    for r in rows:
+        try:
+            tk = str(r["local_ticker"]).strip().upper()
+            px = float(r["ref_px"])
+            if px > 0.0:
+                ref_map[tk] = px
+        except Exception as exc:
+            logger.debug("Skipping malformed OKX 1h ref row: %s", exc)
+    if ref_map:
+        try:
+            rc.set(cache_key, json.dumps(ref_map), ex=120)
+        except Exception as exc:
+            logger.debug("OKX 1h reference cache write skipped: %s", exc)
+    return ref_map
+
+
 def _evaluate_live_okx_moex_basis_z(
     rc: Any,
     prices: dict[str, Any],
     *,
     ts: datetime,
 ) -> list[dict[str, object]]:
-    """Fast 15s evaluation of Iteration 4 Track 8 OKX↔MOEX basis Z-score mean-reversion."""
+    """Fast 15s evaluation of Track 8 OKX↔MOEX basis Z-score mean-reversion with calm guard."""
     out: list[dict[str, object]] = []
     try:
         from tinvest_signal_engine.adapters.redis_global_venues import (
@@ -805,6 +870,7 @@ def _evaluate_live_okx_moex_basis_z(
         baselines = _load_okx_moex_basis_baselines(rc, ts=ts)
         if not baselines:
             return out
+        ref_1h = _load_okx_moex_ref_1h_prices(rc, ts=ts)
         for local_tk, okx_sym in ALPHA_LAB_OKX_CRYPTO_PAIRS:
             okx_px = okx_px_map.get(okx_sym)
             hit = lookup_moex_record(local_tk, prices)
@@ -814,6 +880,12 @@ def _evaluate_live_okx_moex_basis_z(
             moex_px = float(rec.get("last") or 0.0)
             sp_raw = rec.get("spread_bps")
             sp_val = float(sp_raw) if sp_raw is not None else None
+            ref_px = ref_1h.get(local_tk)
+            okx_r1h = (
+                ((okx_px - ref_px) / ref_px) * 10_000.0
+                if (ref_px is not None and ref_px > 0.0)
+                else None
+            )
             det = evaluate_okx_moex_basis_z_reversion(
                 local_ticker=local_tk,
                 moex_price=moex_px,
@@ -821,6 +893,7 @@ def _evaluate_live_okx_moex_basis_z(
                 baseline=baselines.get(local_tk),
                 now_utc=ts,
                 spread_bps=sp_val,
+                okx_ret_1h_bps=okx_r1h,
             )
             if det is not None:
                 out.append(

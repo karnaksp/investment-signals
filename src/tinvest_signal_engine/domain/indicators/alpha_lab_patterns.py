@@ -1544,17 +1544,22 @@ def evaluate_okx_moex_basis_z_reversion(
     baseline: OkxMoexBasisBaseline | None,
     now_utc: datetime,
     spread_bps: float | None = None,
+    okx_ret_1h_bps: float | None = None,
     min_abs_z: float = 2.5,
     min_abs_dev_bps: float = 18.0,
     max_abs_bps: float = 500.0,
     max_entry_spread_bps: float = 10.0,
+    max_abs_okx_ret_1h_bps: float = 120.0,
 ) -> AlphaLabDetection | None:
-    """Evaluate Iteration 4 Track 8 OKX↔MOEX crypto basis Z-score mean-reversion (SHADOW-only).
+    """Evaluate Track 8 OKX↔MOEX crypto basis Z-score mean-reversion (SHADOW-only).
 
     Verified on 94d 10m MOEX ISS vs OKX USDT-SWAP (``BTCUSDF``, ``ETHUSDF``, ``SOLUSDF``;
-    lag-0 corr 0.70–0.91, 2h cooldown, weekday 07:10–23:30 MSK, ``min_abs_dev_bps=18.0``):
-    - Long  (``z <= -2.5``): 60m OOS +33.5 bps (WR 63.6%, PF 2.52), 120m OOS +48.3 bps (WF3 3/3 +).
-    - Short (``z >= +2.5``): 60m OOS +26.0 bps (WR 68.4%, PF 2.28), 120m OOS +29.5 bps (WF3 3/3 +).
+    +1s aligned, lag-0 corr 0.70–0.91, 2h cooldown, weekday 07:10–23:30 MSK,
+    ``min_abs_dev_bps=18.0``, Iteration 12 calm guard ``|okx_ret_1h_bps| <= 120.0``):
+    - Removed shock trades (``|okx_ret_1h_bps| > 120``, n=27): ALL -3.4, OOS -26.5 bps (WF3 1/3).
+    - Long  (``z <= -2.5``): n=69, ALL +43.1, OOS +49.1 bps (WR 57.1%, PF 2.26, WF3 3/3, 4/4 mo).
+    - Short (``z >= +2.5``): n=74, ALL +42.0, OOS +37.8 bps (WR 63.3%, PF 3.07, WF3 3/3, 4/4 mo).
+    - Combined: n=143, ALL +42.5 (t=+4.25), OOS +31.3 bps (WR 56.9%, PF 2.01, D=0.23, 2x +32.5).
     """
     if baseline is None or not math.isfinite(baseline.std_bps) or baseline.std_bps < 1e-6:
         return None
@@ -1566,6 +1571,10 @@ def evaluate_okx_moex_basis_z_reversion(
     ):
         return None
     if spread_bps is not None and (not math.isfinite(spread_bps) or spread_bps > max_entry_spread_bps):
+        return None
+    if okx_ret_1h_bps is not None and (
+        not math.isfinite(okx_ret_1h_bps) or abs(okx_ret_1h_bps) > max_abs_okx_ret_1h_bps
+    ):
         return None
 
     msk = now_utc + timedelta(hours=3)
@@ -1583,6 +1592,11 @@ def evaluate_okx_moex_basis_z_reversion(
     if abs(z_val) < min_abs_z or abs(dev_bps) < min_abs_dev_bps:
         return None
 
+    calm_note = (
+        f", OKX Δ1ч={okx_ret_1h_bps:+.0f} б.п."
+        if okx_ret_1h_bps is not None
+        else ""
+    )
     ticker = local_ticker.strip().upper().split("_", maxsplit=1)[0]
     conf = round(min(0.95, 0.50 + 0.10 * min(abs(z_val), 4.5)), 4)
     if z_val <= -min_abs_z:
@@ -1596,7 +1610,7 @@ def evaluate_okx_moex_basis_z_reversion(
             confidence_score=conf,
             reason_ru=(
                 f"OKX↔MOEX базис {basis_bps:+.0f} б.п. (норма 24ч {baseline.mean_bps:+.0f}±{baseline.std_bps:.0f}, "
-                f"Z={z_val:+.2f}, откл. {dev_bps:+.0f} б.п.) — дисконт, возврат вверх"
+                f"Z={z_val:+.2f}, откл. {dev_bps:+.0f} б.п.{calm_note}) — дисконт, возврат вверх"
             ),
         )
     return AlphaLabDetection(
@@ -1609,6 +1623,6 @@ def evaluate_okx_moex_basis_z_reversion(
         confidence_score=conf,
         reason_ru=(
             f"OKX↔MOEX базис {basis_bps:+.0f} б.п. (норма 24ч {baseline.mean_bps:+.0f}±{baseline.std_bps:.0f}, "
-            f"Z={z_val:+.2f}, откл. {dev_bps:+.0f} б.п.) — премия, возврат вниз"
+            f"Z={z_val:+.2f}, откл. {dev_bps:+.0f} б.п.{calm_note}) — премия, возврат вниз"
         ),
     )

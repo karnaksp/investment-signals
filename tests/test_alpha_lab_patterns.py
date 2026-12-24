@@ -443,6 +443,31 @@ def test_evaluate_okx_moex_basis_z_reversion_gates_and_signals() -> None:
         )
         is None
     )
+    # Iteration 12 calm guard: |okx_ret_1h_bps| <= 120.0 passes; >120 or non-finite blocked
+    det_calm = evaluate_okx_moex_basis_z_reversion(
+        local_ticker="BTCUSDF",
+        moex_price=100_000.0 * math.exp(45.0 / 10_000.0),
+        okx_price=100_000.0,
+        baseline=bl,
+        now_utc=ts_ok,
+        spread_bps=1.5,
+        okx_ret_1h_bps=119.5,
+    )
+    assert det_calm is not None
+    assert "OKX Δ1ч=+120 б.п." in det_calm.reason_ru
+    for bad_r1h in (120.5, -125.0, float("nan"), float("inf")):
+        assert (
+            evaluate_okx_moex_basis_z_reversion(
+                local_ticker="BTCUSDF",
+                moex_price=100_000.0 * math.exp(45.0 / 10_000.0),
+                okx_price=100_000.0,
+                baseline=bl,
+                now_utc=ts_ok,
+                spread_bps=1.5,
+                okx_ret_1h_bps=bad_r1h,
+            )
+            is None
+        )
 
 
 def _build_pm_rsj_bars(
