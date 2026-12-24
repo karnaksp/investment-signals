@@ -322,7 +322,7 @@ def test_delivery_policy_h003_rotation_keeps_impulse_long_and_guards_quiet_hours
             detected_at=night_ts,
             ticker="BTCUSDperpA",
             class_code="SPBDMFUT",
-            notional=100_000_000.0,
+            notional=500_000.0,
         )
     )
     assert gc_night.payload["delivery_status"] == DELIVERY_SUPPRESSED
@@ -335,7 +335,7 @@ def test_delivery_policy_h003_rotation_keeps_impulse_long_and_guards_quiet_hours
             detected_at=day_ts,
             ticker="BTCUSDperpA",
             class_code="SPBDMFUT",
-            notional=100_000_000.0,
+            notional=500_000.0,
         )
     )
     assert gc_day.payload["delivery_status"] == DELIVERY_DELIVERED

@@ -775,14 +775,15 @@ def test_crh7_aggressive_trade_burst_67_89m_suppressed_and_all_trading_types_100
         ("aggressive_trade_burst", "SPBFUT"),
         ("aggressive_trade_burst", "TQBR"),
         ("bull_trap_short", "SPBFUT"),
-        ("gold_miner_catchup_long", "TQBR"),
-        ("local_crypto_venue_spread_short", "SPBDMFUT"),
         ("confirmed_impulse_long", "SPBFUT"),
         ("futures_positioning", "SPBFUT"),
         ("price_jump", "TQBR"),
         ("volume_spike", "SPBFUT"),
     ):
         assert thresholds.minimum_for(st, cls) == 100_000_000.0, f"{st}/{cls}"
+    assert thresholds.minimum_for("gold_miner_catchup_long", "TQBR") == 1_000_000.0
+    assert thresholds.minimum_for("evening_thin_dislocation_short", "SPBFUT") == 1_000_000.0
+    assert thresholds.minimum_for("local_crypto_venue_spread_short", "SPBDMFUT") == 250_000.0
     assert thresholds.minimum_for("market_session_open", "SPBFUT") == 0.0
 
 

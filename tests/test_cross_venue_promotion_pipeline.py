@@ -304,7 +304,7 @@ def test_detector_cross_venue_bridge_and_delivery_policy() -> None:
         z_score=7.2,
         window_seconds=300,
         summary="cv",
-        payload={"window_notional": 100_000_000.0, "direction": "long"},
+        payload={"window_notional": 500_000.0, "direction": "long"},
     )
     pol_shadow = DeliveryPolicy(
         settings,
