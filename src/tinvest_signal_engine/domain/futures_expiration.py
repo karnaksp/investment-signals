@@ -437,6 +437,90 @@ def upcoming_quarterly_expirations(
     return tuple(items)
 
 
+def _first_business_day_local(year: int, month: int) -> date:
+    from tinvest_signal_engine.domain.market_regime import MOEX_HOLIDAY_DATES
+
+    d = date(year, month, 1)
+    while d.weekday() >= 5 or d in MOEX_HOLIDAY_DATES:
+        d += timedelta(days=1)
+    return d
+
+
+def _last_weekday_before_month_end(year: int, month: int, day_hint: int = 28) -> date:
+    from tinvest_signal_engine.domain.market_regime import MOEX_HOLIDAY_DATES
+
+    d = date(year, month, min(28, day_hint))
+    while d.weekday() >= 5 or d in MOEX_HOLIDAY_DATES:
+        d -= timedelta(days=1)
+    return d
+
+
+def upcoming_monthly_expirations(
+    today: date,
+    *,
+    count: int = 3,
+) -> tuple[FuturesExpirationItem, ...]:
+    """Return upcoming monthly commodity FORTS expirations (Brent BR/BM, Gas NG)."""
+    if count <= 0:
+        return ()
+    month_names = (
+        "", "Янв", "Фев", "Мар", "Апр", "Май", "Июн",
+        "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек",
+    )
+    items: list[FuturesExpirationItem] = []
+    for offset in range(6):
+        m = today.month + offset
+        y = today.year + (m - 1) // 12
+        m = (m - 1) % 12 + 1
+        code = f"{_NUM_TO_MONTH_CODE[m]}{str(y)[-1]}"
+        # Brent (BM/BR): 1st business day of delivery month
+        b_exp = _first_business_day_local(y, m)
+        if b_exp >= today:
+            days = (b_exp - today).days
+            items.append(
+                FuturesExpirationItem(
+                    quarter_code=f"BM{code}",
+                    month_code=_NUM_TO_MONTH_CODE[m],
+                    month_name_ru=f"Brent · {month_names[m]}",
+                    expiration_date=b_exp,
+                    days_left=days,
+                    is_rollover_window=(0 <= days <= 7),
+                    examples=(f"BM{code}", f"BR{code}"),
+                )
+            )
+        # Natural Gas (NG): last weekday around 28th of contract month
+        ng_exp = _last_weekday_before_month_end(y, m, day_hint=28)
+        if ng_exp >= today:
+            days = (ng_exp - today).days
+            items.append(
+                FuturesExpirationItem(
+                    quarter_code=f"NG{code}",
+                    month_code=_NUM_TO_MONTH_CODE[m],
+                    month_name_ru=f"Газ NG · {month_names[m]}",
+                    expiration_date=ng_exp,
+                    days_left=days,
+                    is_rollover_window=(0 <= days <= 7),
+                    examples=(f"NG{code}",),
+                )
+            )
+    items.sort(key=lambda it: (it.expiration_date, it.quarter_code))
+    return tuple(items[:count])
+
+
+def upcoming_all_expirations(
+    today: date,
+    *,
+    count: int = 6,
+) -> tuple[FuturesExpirationItem, ...]:
+    """Merge upcoming monthly commodity and quarterly FORTS expirations chronologically."""
+    merged = [
+        *upcoming_monthly_expirations(today, count=4),
+        *upcoming_quarterly_expirations(today, count=4),
+    ]
+    merged.sort(key=lambda it: (it.expiration_date, it.quarter_code))
+    return tuple(merged[: max(1, count)])
+
+
 def _format_days_left(days_left: int) -> str:
     if days_left <= 0:
         return "сегодня!"

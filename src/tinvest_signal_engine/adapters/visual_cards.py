@@ -4777,10 +4777,10 @@ def render_futures_expiration_png(
     *,
     updated_label: str = "",
 ) -> bytes:
-    """Render clean light fintech quarterly expiration calendar PNG for /exp."""
+    """Render clean light fintech monthly + quarterly expiration calendar PNG for /exp."""
     from PIL import Image, ImageDraw
 
-    rows = list(items or ())[:4]
+    rows = list(items or ())[:6]
     row_h = 84
     cx0, cy0, cx1 = 40, 130, 1040
     cy1 = max(320, cy0 + 28 + max(1, len(rows)) * row_h + 24)
@@ -4821,7 +4821,7 @@ def render_futures_expiration_png(
         (40, 86),
         _clamp_text(
             draw,
-            "Квартальные серии MOEX · 3-й четверг: H март · M июнь · U сентябрь · Z декабрь",
+            "Ближайшие серии MOEX · месячные (BR/BM, NG) и квартальные (H/M/U/Z)",
             f_sub,
             w - 80,
         ),
@@ -4852,18 +4852,19 @@ def render_futures_expiration_png(
             else:
                 c_bg, c_fg, bar_c = _PILL_BG, (51, 65, 85, 255), (148, 163, 184, 255)
 
-            draw.rounded_rectangle([cx0 + 28, ry_mid - 22, cx0 + 96, ry_mid + 22], radius=14, fill=c_bg)
-            cw = draw.textlength(str(it.quarter_code), font=f_code)
-            draw.text((cx0 + 28 + (68 - cw) / 2, ry_mid - 12), str(it.quarter_code), font=f_code, fill=c_fg)
+            badge_code = str(it.quarter_code)
+            draw.rounded_rectangle([cx0 + 28, ry_mid - 22, cx0 + 104, ry_mid + 22], radius=14, fill=c_bg)
+            cw = draw.textlength(badge_code, font=f_code)
+            draw.text((cx0 + 28 + (76 - cw) / 2, ry_mid - 12), badge_code, font=f_code, fill=c_fg)
 
             m_title = f"{it.month_name_ru} {it.expiration_date.year}"
-            draw.text((cx0 + 114, ry_mid - 23), m_title, font=f_lbl, fill=_INK)
+            draw.text((cx0 + 120, ry_mid - 23), m_title, font=f_lbl, fill=_INK)
             mtw = draw.textlength(m_title, font=f_lbl)
             d_str = it.expiration_date.strftime("%d.%m.%Y")
-            draw.text((cx0 + 114 + mtw + 12, ry_mid - 19), d_str, font=f_date, fill=_MUTED)
+            draw.text((cx0 + 120 + mtw + 12, ry_mid - 19), d_str, font=f_date, fill=_MUTED)
 
             ex_str = " · ".join(str(x) for x in (it.examples or ()))
-            draw.text((cx0 + 114, ry_mid + 7), _clamp_text(draw, ex_str, f_ex, 390.0), font=f_ex, fill=_SUBTLE)
+            draw.text((cx0 + 120, ry_mid + 7), _clamp_text(draw, ex_str, f_ex, 390.0), font=f_ex, fill=_SUBTLE)
 
             # Countdown progress bar (longer = further out)
             draw.rounded_rectangle([track_x0, ry_mid - 9, track_x1, ry_mid + 9], radius=7, fill=(241, 245, 249, 255))
@@ -4903,7 +4904,7 @@ def render_futures_expiration_png(
 
     kpis = (
         ("Ближайшая экспирация", l_val, l_sub, l_col),
-        ("Сырьевые контракты", "BR · BM · NG ежемесячно", "Экспирация в конце месяца · См. /curve", _INK),
+        ("Сырьевые контракты", "BR · BM · NG ежемесячно", "BR/BM начало мес. · NG конец мес. · См. /curve", _INK),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)

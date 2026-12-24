@@ -2597,14 +2597,19 @@ def build_futures_curve_card(root: str) -> tuple[bytes, str, dict[str, object] |
     from tinvest_signal_engine.domain.futures_curve_view import (
         build_futures_curves,
         format_carry_vs_cbr_ru,
+        is_cbr_benchmark_curve_root,
         normalize_curve_root,
         resolve_futures_curve,
+    )
+    from tinvest_signal_engine.domain.futures_expiration import (
+        normalize_user_ticker_query,
     )
     from tinvest_signal_engine.domain.telegram_callbacks import (
         build_curve_roots_keyboard,
     )
 
-    target_root = normalize_curve_root(root)
+    norm_in = normalize_user_ticker_query(root)
+    target_root = normalize_curve_root(norm_in)
     if not target_root:
         return None
     rc = build_redis_client()
@@ -2618,15 +2623,19 @@ def build_futures_curve_card(root: str) -> tuple[bytes, str, dict[str, object] |
         session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
         updated_label=now_msk,
     )
-    match = resolve_futures_curve(curves, root)
+    match = resolve_futures_curve(curves, norm_in)
     if match is None:
         return None
     png = render_futures_curve_png(match)
     kb = build_curve_roots_keyboard([c.root for c in curves], active_root=match.root)
+    if is_cbr_benchmark_curve_root(match.root):
+        tail = f"кэри {_fmt_cap_pct_1(match.implied_annual_carry_pct)}/год ({format_carry_vs_cbr_ru(match.implied_annual_carry_pct)})"
+    else:
+        tail = f"годовой наклон {_fmt_cap_pct_1(match.implied_annual_carry_pct)}/год · {html.escape(match.interpretation_ru)}"
     caption = (
         f"<b>Кривая {match.title_ru}</b> · {match.structure_label_ru} · "
         f"{match.points[0].contract}→{match.points[-1].contract}: {_fmt_cap_pct(match.total_curve_pct)} · "
-        f"кэри {_fmt_cap_pct_1(match.implied_annual_carry_pct)}/год ({format_carry_vs_cbr_ru(match.implied_annual_carry_pct)})"
+        f"{tail}"
     )
     return png, caption, kb
 
@@ -2937,16 +2946,16 @@ def build_top_tickers_card(*, days: int = 14) -> tuple[bytes, str, dict[str, obj
 
 
 def build_futures_expiration_card() -> tuple[bytes, str, dict[str, object] | None] | None:
-    """Build light fintech quarterly expiration calendar PNG for /exp (0 DB load)."""
+    """Build light fintech monthly + quarterly expiration calendar PNG for /exp (0 DB load)."""
     from tinvest_signal_engine.adapters.visual_cards import (
         render_futures_expiration_png,
     )
     from tinvest_signal_engine.domain.futures_expiration import (
-        upcoming_quarterly_expirations,
+        upcoming_all_expirations,
     )
 
     now_msk_dt = datetime.now(tz=UTC) + timedelta(hours=3)
-    items = upcoming_quarterly_expirations(now_msk_dt.date(), count=4)
+    items = upcoming_all_expirations(now_msk_dt.date(), count=6)
     if not items:
         return None
     png = render_futures_expiration_png(items, updated_label=now_msk_dt.strftime("%H:%M МСК"))

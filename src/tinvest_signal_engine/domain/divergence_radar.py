@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import html
+import math
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
+from tinvest_signal_engine.domain.futures_expiration import (
+    is_expired_quarterly_forts_contract,
+    lookup_moex_record,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -49,10 +54,13 @@ _ORD_PREF_PAIRS: tuple[tuple[str, str], ...] = (
 
 
 def _find_moex_change(ticker_prefix: str, moex_prices: Mapping[str, Mapping[str, float]]) -> tuple[str, float] | None:
+    today_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).date()
     active_prices = {
         k: v
         for k, v in (moex_prices or {}).items()
-        if v and float(v.get("last") or 0.0) > 0
+        if v
+        and float(v.get("last") or 0.0) > 0
+        and not is_expired_quarterly_forts_contract(k, today=today_msk)
     }
     if not active_prices:
         return None
@@ -81,7 +89,9 @@ def scan_market_divergences(
         sym = str(getattr(q, "symbol", "") or "").upper()
         chg = getattr(q, "change_pct", None)
         if sym and chg is not None:
-            by_sym[sym] = float(chg)
+            fv = float(chg)
+            if math.isfinite(fv):
+                by_sym[sym] = fv
 
     # 1. Global commodities vs MOEX futures/equities
     gm_items: list[DivergenceItem] = []
