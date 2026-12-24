@@ -23,6 +23,12 @@ from tinvest_signal_engine.domain.futures_expiration import (
     is_expired_quarterly_forts_contract,
     lookup_moex_record,
 )
+from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+    ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+    AlphaLabCandle,
+    evaluate_alpha_lab_instrument_bars,
+    resample_candles_to_10m,
+)
 from tinvest_signal_engine.domain.indicators.global_parity import (
     detect_global_commodity_lead_moex_lag,
 )
@@ -316,6 +322,109 @@ def _evaluate_live_futures_traps(
                 "entry_price": c_px,
                 "detail": f"Ложный пробой лоя 1ч ({p_lo:g}) на объёме x{float(cur['v'])/avg_v:.1f}",
             })
+    return out
+
+
+def _evaluate_live_alpha_lab_patterns(
+    rc: Any,
+    *,
+    ts: datetime,
+) -> list[dict[str, object]]:
+    """Throttled 5m ClickHouse query evaluating Alpha Pattern Lab detectors on 10m bars (SHADOW-only)."""
+    if not is_main_session_msk(ts):
+        return []
+    cd_key = "shadow:alpha_lab:last_check"
+    try:
+        if not rc.set(cd_key, "1", nx=True, ex=300):
+            return []
+    except TypeError:
+        if rc.get(cd_key):
+            return []
+        rc.set(cd_key, "1", ex=300)
+    except Exception:
+        return []
+
+    from collections import defaultdict
+
+    from tinvest_signal_engine.services.phase6_audit import (
+        _ch_query,
+        _clickhouse_config,
+        _safe_ch_db,
+    )
+
+    try:
+        _, ch_db, _, _ = _clickhouse_config()
+        ch_db = _safe_ch_db(ch_db)
+        since = (ts - timedelta(hours=10)).strftime("%Y-%m-%d %H:%M:%S")
+        sql = f"""
+        SELECT
+            instrument_id,
+            toStartOfInterval(event_at, INTERVAL 10 MINUTE) AS bar_at,
+            argMin(px, event_at) AS o,
+            max(px) AS h,
+            min(px) AS l,
+            argMax(px, event_at) AS c,
+            avgIf(spread_bps, spread_bps >= 0 AND spread_bps <= 200) AS sp,
+            count() AS v
+        FROM (
+            SELECT
+                instrument_id,
+                event_at,
+                if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+                   (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
+                   if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px,
+                if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+                   ((toFloat64(ask_price) - toFloat64(bid_price)) / ((toFloat64(bid_price) + toFloat64(ask_price)) / 2.0)) * 10000.0,
+                   -1.0) AS spread_bps
+            FROM {ch_db}.market_reference_ticks
+            WHERE event_at >= toDateTime('{since}')
+              AND (endsWith(instrument_id, '_SPBFUT') OR endsWith(instrument_id, '_TQBR'))
+        )
+        WHERE px > 0
+        GROUP BY instrument_id, bar_at
+        ORDER BY instrument_id, bar_at
+        """
+        rows = _ch_query(sql)
+    except Exception as exc:
+        logger.debug("Live Alpha Pattern Lab query failed: %s", exc)
+        return []
+
+    by_inst: dict[str, list[AlphaLabCandle]] = defaultdict(list)
+    for r in rows:
+        try:
+            dt_raw = str(r["bar_at"]).replace(" ", "T")
+            dt_b = datetime.fromisoformat(dt_raw)
+            if dt_b.tzinfo is None:
+                dt_b = dt_b.replace(tzinfo=UTC)
+            sp_raw = r.get("sp")
+            sp_val = float(sp_raw) if sp_raw is not None and float(sp_raw) >= 0 else None
+            by_inst[str(r["instrument_id"]).upper()].append(
+                AlphaLabCandle(
+                    ts=dt_b + timedelta(minutes=10),
+                    open=float(r["o"]),
+                    high=float(r["h"]),
+                    low=float(r["l"]),
+                    close=float(r["c"]),
+                    volume=float(r["v"]),
+                    spread_bps=sp_val,
+                )
+            )
+        except Exception as exc:
+            logger.debug("Skipping malformed Alpha Lab bar: %s", exc)
+
+    out: list[dict[str, object]] = []
+    for inst, bars in by_inst.items():
+        bars_10m = bars if len(bars) >= 43 else resample_candles_to_10m(bars)
+        out.extend(
+            {
+                "at": ts.isoformat(),
+                "signal_type": det.signal_type,
+                "ticker": det.ticker,
+                "entry_price": det.entry_price,
+                "detail": det.reason_ru,
+            }
+            for det in evaluate_alpha_lab_instrument_bars(inst, bars_10m)
+        )
     return out
 
 
@@ -884,6 +993,12 @@ def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
                         "entry_price": last,
                         "detail": sig_orb.reason_ru,
                     })
+
+    if in_main and any(
+        resolve_effective_shadow_mode(st, policy_state=policy_state, manual_overrides=manual_overrides) != "OFF"
+        for st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    ):
+        triggers.extend(_evaluate_live_alpha_lab_patterns(rc, ts=ts))
 
     if in_main and resolve_effective_shadow_mode(
         "oi_short_squeeze_fade_short",

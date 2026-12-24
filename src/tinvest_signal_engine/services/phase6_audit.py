@@ -19,6 +19,10 @@ from tinvest_signal_engine.adapters.news_hub import KEY_CLUSTERS_ZSET, RedisNews
 from tinvest_signal_engine.adapters.redis_llm_budget import RedisLlmBudgetStore
 from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
 from tinvest_signal_engine.config import load_secret
+from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+    ALPHA_LAB_MIN_PROSPECTIVE_LIVE_OBS,
+    ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+)
 from tinvest_signal_engine.domain.indicators.cross_venue_arbitrage import (
     ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES,
 )
@@ -728,12 +732,14 @@ def run_shadow_promotion_audit(
         inst: sorted(c_map) for inst, c_map in by_inst_time.items()
     }
     seen_live_events: set[tuple[str, str, str]] = set()
+    prospective_live_counts: dict[str, int] = defaultdict(int)
     for ev in live_events:
         try:
             st = str(ev.get("signal_type") or "")
             if not (
                 st.startswith("global_commodity_lead")
                 or st in ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES
+                or st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
             ):
                 continue
             tk = str(ev.get("ticker") or "").upper()
@@ -754,6 +760,7 @@ def run_shadow_promotion_audit(
             keys = sorted_keys[inst_match]
             c_map = by_inst_time[inst_match]
             is_long = st.endswith("_long")
+            resolved_any = False
             for h_min in (30, 60, 120):
                 t_fwd = dt + timedelta(minutes=h_min)
                 t_fwd_str = t_fwd.strftime("%Y-%m-%d %H:%M:%S")
@@ -767,13 +774,17 @@ def run_shadow_promotion_audit(
                 raw_ret = ((fwd_px - ep) / ep) * 10_000.0
                 signed = raw_ret if is_long else -raw_ret
                 _add_obs(st, inst_match, dt, signed, None, [], horizon_minutes=h_min)
+                resolved_any = True
+            if resolved_any:
+                prospective_live_counts[st] += 1
         except Exception as exc:
             logger.debug("Skipping malformed live shadow event: %s", exc)
 
-    # 6b. Merge persisted historical cross-venue backtest observations
+    # 6b. Merge persisted historical cross-venue and Alpha Lab backtest observations
+    bt_types = ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES | ALPHA_LAB_SHADOW_SIGNAL_TYPES
     bt_rows = shadow_store.load_observations(
-        days=days,
-        signal_types=ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES,
+        days=max(days, 120),
+        signal_types=bt_types,
     )
     backtest_observations_merged = merge_backtest_observations(
         bt_rows,
@@ -1058,7 +1069,7 @@ def run_shadow_promotion_audit(
         logger.debug("Skipping OI short-squeeze fade audit: %s", exc)
 
     all_sig_types = sorted(set(obs_by_type_30m) | set(obs_by_type_60m) | set(obs_by_type_120m))
-    verdicts = [
+    raw_verdicts = [
         select_best_horizon_verdict(
             sig_type,
             obs_by_type_30m.get(sig_type) or (),
@@ -1067,6 +1078,23 @@ def run_shadow_promotion_audit(
         )
         for sig_type in all_sig_types
     ]
+    from dataclasses import replace as _dc_replace
+
+    verdicts = []
+    for raw_v in raw_verdicts:
+        verdict = raw_v
+        if verdict.signal_type in ALPHA_LAB_SHADOW_SIGNAL_TYPES and verdict.gate_status == "AUTO_PROMOTED":
+            live_n = prospective_live_counts.get(verdict.signal_type, 0)
+            if live_n < ALPHA_LAB_MIN_PROSPECTIVE_LIVE_OBS:
+                verdict = _dc_replace(
+                    verdict,
+                    gate_status="SHADOW",
+                    reason_ru=(
+                        f"Shadow-проверка в онлайне (live {live_n}/{ALPHA_LAB_MIN_PROSPECTIVE_LIVE_OBS}; "
+                        f"история net {verdict.net_avg_bps:+.1f} б.п., n={verdict.n})"
+                    ),
+                )
+        verdicts.append(verdict)
     audited_at = datetime.now(tz=UTC).isoformat()
     policy = build_shadow_policy_state(verdicts, audited_at=audited_at)
     report: dict[str, object] = {
