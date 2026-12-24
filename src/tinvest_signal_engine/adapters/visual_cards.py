@@ -704,13 +704,24 @@ def _render_ticker_chart_pro_png(series: IntradayChartSeries, of) -> bytes:
     def _to_y_px(v: float) -> float:
         return py1 - (v - p_lo) / (p_hi - p_lo) * (py1 - py0)
 
-    # Grid & right-axis ticks
+    # Precompute collision-free Pane 1 right-axis pills so subtle grid ticks skip colliding lines
+    f_tag = _load_chart_font(10 * s, bold=True, mono=True)
+    p1_tags: list[tuple[float, str, tuple[int, int, int, int], tuple[int, int, int, int]]] = [
+        (_to_y_px(series.last_price), _fmt_chart_tick(series.last_price), price_pill_bg, price_pill_fg),
+        (_to_y_px(of.vwap[-1]), f"VWAP {_fmt_chart_tick(of.vwap[-1])}", _DARK_CHART_AMBER, _DARK_CHART_BG),
+    ]
+    if p_lo <= of.poc_price <= p_hi:
+        p1_tags.append((_to_y_px(of.poc_price), f"POC {_fmt_chart_tick(of.poc_price)}", (180, 120, 20, 255), _DARK_CHART_INK))
+    resolved_p1_tags = _resolve_vertical_tags(p1_tags, py0 + 10 * s, py1 - 10 * s, 23 * s)
+
+    # Grid & right-axis ticks (skip tick text if within 16px of any right pill)
     f_ax = _load_chart_font(10 * s, mono=True)
     for gi in range(5):
         gval = p_lo + (p_hi - p_lo) * gi / 4.0
         gy = _to_y_px(gval)
         d.line(((px0, gy), (px1, gy)), fill=_DARK_CHART_GRID, width=1)
-        d.text((px1 + 10 * s, gy), _fmt_chart_tick(gval), anchor="lm", font=f_ax, fill=_DARK_CHART_SUBTLE)
+        if not any(abs(gy - ty) < 17 * s for ty, _, _, _ in resolved_p1_tags):
+            d.text((px1 + 10 * s, gy), _fmt_chart_tick(gval), anchor="lm", font=f_ax, fill=_DARK_CHART_SUBTLE)
 
     # VPVR Buy/Sell profile anchored at px1
     tot_bins = [of.vp_buy_bins[i] + of.vp_sell_bins[i] for i in range(len(of.vp_buy_bins))]
@@ -732,13 +743,12 @@ def _render_ticker_chart_pro_png(series: IntradayChartSeries, of) -> bytes:
         d.rectangle((px1 - blen, yt, px1 - buy_len, yb), fill=(244, 63, 94, alpha))
         d.rectangle((px1 - buy_len, yt, px1, yb), fill=(16, 185, 129, alpha))
 
-    # VAH / VAL dashed subtle lines
+    # VAH / VAL dashed subtle lines (labels drawn after candles with dark pill backdrop)
     f_va = _load_chart_font(9 * s, mono=True)
-    for va_px, va_lbl in ((of.vah_price, "VAH"), (of.val_price, "VAL")):
+    for va_px, _va_lbl in ((of.vah_price, "VAH"), (of.val_price, "VAL")):
         if p_lo <= va_px <= p_hi:
             vy = _to_y_px(va_px)
             _draw_dashed_hline_rgba(d, px0, px1, vy, (148, 163, 184, 58), width=1, dash=4, gap=6)
-            d.text((px0 + 4 * s, vy - 7 * s), f"{va_lbl} {_fmt_chart_tick(va_px)}", anchor="lm", font=f_va, fill=(148, 163, 184, 150))
 
     # VWAP ±1σ band
     upper = [(_to_x(i), _to_y_px(of.vwap[i] + of.vwap_sd1[i])) for i in range(n)]
@@ -784,13 +794,29 @@ def _render_ticker_chart_pro_png(series: IntradayChartSeries, of) -> bytes:
         vwap_pts = [(_to_x(i), _to_y_px(of.vwap[i])) for i in range(n)]
         d.line(vwap_pts, fill=_DARK_CHART_AMBER, width=round(2.3 * s), joint="curve")
 
-    # Variant 3 absorption & delta-spike markers with dark pill backdrops
+    # Draw VAH / VAL labels cleanly ON TOP of candles with dark pill backdrop
+    for va_px, va_lbl in ((of.vah_price, "VAH"), (of.val_price, "VAL")):
+        if p_lo <= va_px <= p_hi:
+            vy = _to_y_px(va_px) - 9 * s
+            vt = f"{va_lbl} {_fmt_chart_tick(va_px)}"
+            vw_t = d.textlength(vt, font=f_va) + 8 * s
+            d.rounded_rectangle((px0 + 2 * s, vy - 7 * s, px0 + 2 * s + vw_t, vy + 7 * s), radius=3 * s, fill=(16, 24, 43, 215))
+            d.text((px0 + 6 * s, vy), vt, anchor="lm", font=f_va, fill=(148, 163, 184, 210))
+
+    # Variant 3 absorption & delta-spike markers with dark pill backdrops & collision filtering
     f_mk = _load_chart_font(9 * s, bold=True, mono=True)
+    placed_top_x: list[float] = []
+    placed_bot_x: list[float] = []
     for idx, kind, lbl in of.absorption_markers:
         if not (0 <= idx < n):
             continue
         p = pts[idx]
         cx = _to_x(idx)
+        is_top = kind in {"sell_abs", "spike_dn"}
+        placed_list = placed_top_x if is_top else placed_bot_x
+        if any(abs(cx - px_prev) < 42 * s for px_prev in placed_list):
+            continue
+        placed_list.append(cx)
         hi = max(p.high if p.high > 0 else p.price, p.open_price if p.open_price > 0 else p.price, p.price)
         lo = min(p.low if p.low > 0 else p.price, p.open_price if p.open_price > 0 else p.price, p.price)
         sz = 5.5 * s
@@ -857,14 +883,7 @@ def _render_ticker_chart_pro_png(series: IntradayChartSeries, of) -> bytes:
         d.text((px1, leg_y), f"Пред. {_fmt_chart_tick(series.prev_close)}", anchor="rm", font=_load_chart_font(10 * s, mono=True), fill=_DARK_CHART_SUBTLE)
 
     # Collision-free right axis pills for Pane 1
-    f_tag = _load_chart_font(10 * s, bold=True, mono=True)
-    p1_tags: list[tuple[float, str, tuple[int, int, int, int], tuple[int, int, int, int]]] = [
-        (_to_y_px(series.last_price), _fmt_chart_tick(series.last_price), price_pill_bg, price_pill_fg),
-        (_to_y_px(of.vwap[-1]), f"VWAP {_fmt_chart_tick(of.vwap[-1])}", _DARK_CHART_AMBER, _DARK_CHART_BG),
-    ]
-    if p_lo <= of.poc_price <= p_hi:
-        p1_tags.append((_to_y_px(of.poc_price), f"POC {_fmt_chart_tick(of.poc_price)}", (180, 120, 20, 255), _DARK_CHART_INK))
-    for ty, ttxt, tbg, tfg in _resolve_vertical_tags(p1_tags, py0 + 10 * s, py1 - 10 * s, 23 * s):
+    for ty, ttxt, tbg, tfg in resolved_p1_tags:
         _draw_chart_right_tag(d, ttxt, px1 + 8 * s, ty, font=f_tag, bg=tbg, fg=tfg, scale=s, width_min=92 * s)
 
     # Pane 2: Bipolar Delta + CVD
