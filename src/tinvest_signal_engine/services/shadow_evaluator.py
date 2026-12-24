@@ -1951,9 +1951,18 @@ def _enrich_breaking_news_candidate_html(
     from tinvest_signal_engine.domain.llm_budget import LlmBudgetPolicy
 
     daily_limit = int(os.getenv("LLM_DAILY_TOKEN_BUDGET") or "150000")
+    bn_quota_pct = int(os.getenv("BREAKING_NEWS_LLM_QUOTA_PCT") or "30")
     budget_store = RedisLlmBudgetStore(
         rc,
-        policy=LlmBudgetPolicy(daily_total_tokens=daily_limit),
+        policy=LlmBudgetPolicy(
+            daily_total_tokens=daily_limit,
+            quotas_pct={
+                "signal_enrichment": 40,
+                "briefings": 15,
+                "breaking_news": bn_quota_pct,
+                "copilot": 15,
+            },
+        ),
     )
     cluster = cand.cluster
     cache_key = f"llm:breaking_news:v1:{cluster.cluster_id}:{len(cluster.sources)}"
@@ -2157,6 +2166,7 @@ def dispatch_breaking_news_once(rc: Any, *, now_utc: datetime | None = None) -> 
         impulse_max_age_minutes=max_age_minutes,
         recent_sent_signatures=recent_sigs,
         flow_anomalies=flow_anomalies,
+        max_candidates=max(remaining_slots * 3, 6),
     )
     if not candidates:
         return 0

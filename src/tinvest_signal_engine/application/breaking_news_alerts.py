@@ -88,6 +88,8 @@ _NON_BREAKING_URL_SEGMENTS = (
     "/cards/",
     "/opinions/",
     "/interview/",
+    "fool.com/",
+    "247wallst.com/",
 )
 
 _MONTH_HEADER_RECAP_RE = re.compile(
@@ -155,6 +157,14 @@ _SPECULATION_ONLY_MARKERS = (
     "по итогам 2026 г. достигнет",
     "по итогам года достигнет",
     "целевая цена",
+    "should you buy",
+    "answer might surprise you",
+    "no-brainer buy",
+    "is it a buy",
+    "stocks to buy",
+    "призвал обсудить",
+    "оценили перспективы",
+    "планируем посвятить",
 )
 
 _HARD_TRIGGER_CATEGORIES = frozenset(
@@ -197,14 +207,14 @@ _WORD_RE = re.compile(r"[a-zA-Zа-яА-ЯёЁ]{2,}")
 
 
 def _is_hashtag_or_stub_headline(title: str, summary: str = "") -> bool:
-    """Return True when title is just emoji/hashtags (e.g. '🛢 🇪🇺 #газ #европа') without substance."""
+    """Return True when title is just emoji/hashtags or a 1-3 word stub without substance."""
     no_tags = re.sub(r"#\S+", " ", title or "")
     words = _WORD_RE.findall(no_tags)
-    if len(words) >= 3:
+    if len(words) >= 4:
         return False
-    # Allow only if summary actually adds a real headline/sentence
+    # Allow short titles only if summary actually adds a real headline/sentence
     sum_no_tags = re.sub(r"#\S+", " ", summary or "")
-    return len(_WORD_RE.findall(sum_no_tags)) < 6
+    return len(_WORD_RE.findall(sum_no_tags)) < 8
 
 
 def _is_non_breaking_media_url(cluster: NewsCluster) -> bool:
@@ -424,7 +434,9 @@ def select_breaking_news_alerts(
     if remaining_slots == 0:
         return ()
 
-    candidate_cap = max_candidates if max_candidates is not None else max(remaining_slots * 3, 6)
+    # Default strictly to remaining_slots so older callers without an LLM gate
+    # can never burst more than max_per_hour alerts in a single tick.
+    candidate_cap = max_candidates if max_candidates is not None else remaining_slots
     ref_now = (
         datetime.now(tz=UTC)
         if now is None

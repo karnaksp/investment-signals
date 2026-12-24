@@ -135,11 +135,13 @@ def test_news_tier_gate_and_origin_timestamp_preservation() -> None:
     )
     assert len(res_t2) == 1
 
-    # Hashtag-only stub and retrospective recaps are rejected at 0-token prefilter
+    # Hashtag-only stub, 3-word stub, clickbait blog, and retrospective recaps are rejected at 0-token prefilter
     stub = NewsCluster("t_stub", "🛢 🇪🇺 #газ #европа", "", now - timedelta(minutes=5), NewsEventCategory.OPEC_ENERGY, "NEUTRAL", 80, ("GAZP",), ("TG_MarketTwits",))
+    stub3 = NewsCluster("t_stub3", "🔎Аэрофлот Отчет МСФО", "", now - timedelta(minutes=5), NewsEventCategory.EARNINGS_RSBU_IFRS, "NEUTRAL", 85, ("AFLT",), ("TG_NewSmartLab",))
+    clickbait = NewsCluster("t_cb", "Should You Buy Ether While It's Down 70%? The Answer Might Surprise You.", "", now - timedelta(minutes=5), NewsEventCategory.CRYPTO, "NEUTRAL", 80, ("ETH",), ("Yahoo_US_Equities",), url="https://www.fool.com/investing/2026/12/24/should-you-buy-ether/")
     retro = NewsCluster("t_retro", "Новый лидер Ирана: итоги марта 2026-го", "Чем запомнился март 2026", now - timedelta(minutes=5), NewsEventCategory.OPEC_ENERGY, "NEUTRAL", 85, ("BR",), ("RBC",), url="https://www.rbc.ru/radio/24/12/2026/123")
     res_noise = select_breaking_news_alerts(
-        [stub, retro],
+        [stub, stub3, clickbait, retro],
         moex_prices={},
         trader_profile=TraderProfile(),
         already_sent_ids=set(),
