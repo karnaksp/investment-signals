@@ -39,6 +39,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_cpi_0830et_pre60_fade_universe,
     evaluate_empire_0830et_pre30_fade_universe,
     evaluate_eom_2831_0830et_pre60_mom_short_universe,
+    evaluate_eom_2831_nomet4_0830et_pre30_mom_long_universe,
     evaluate_eve_cont_morn_fade_universe,
     evaluate_gap_id_ov10_fade_short_universe,
     evaluate_gap_sbn_fade_universe,
@@ -52,6 +53,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_okx_moex_basis_z_reversion,
     evaluate_okx_moex_fast_basis_rsj,
     evaluate_okx_moex_multicoin_basis_mr,
+    evaluate_ppi_gdsv_0840et_pre20_fade_universe,
     evaluate_uk_cpi_0700uk_pre30_fade_universe,
     evaluate_vwap_pm_rsj_pullback,
     evaluate_vwap_res_flow_universe,
@@ -248,6 +250,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "boc_1010et_pre40_fade_long",
             "boc_1010et_pre40_fade_short",
             "eom_2831_0830et_pre60_mom_short",
+            "eom_2831_nomet4_0830et_pre30_mom_long",
+            "ppi_gdsv_0840et_pre20_fade_long",
+            "ppi_gdsv_0840et_pre20_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -2464,5 +2469,136 @@ def test_eom_2831_0830et_pre60_mom_short_universe_and_guards() -> None:
     assert evaluate_eom_2831_0830et_pre60_mom_short_universe({"GDH7_SPBFUT": _mk(pre_mult=0.94)}) == []
     assert evaluate_eom_2831_0830et_pre60_mom_short_universe({"GDH7_SPBFUT": _mk(extra_after_trigger=True)}) == []
     assert evaluate_eom_2831_0830et_pre60_mom_short_universe({"GDH7_SPBFUT": _mk(spread_bps=20.0)}) == []
+
+
+def test_eom_2831_nomet4_0830et_pre30_mom_long_universe_and_guards() -> None:
+    """Verify Iter 31 eom_2831_nomet4_0830et_pre30_mom_long NOMET4 filter, DST, direction & catalog."""
+    st = "eom_2831_nomet4_0830et_pre30_mom_long"
+    assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+    assert "MX/RI/Si/CR" in signal_type_label_ru(st)
+
+    def _mk(
+        *,
+        day_utc: tuple[int, int, int] = (2026, 12, 29),
+        hour_anchor: int = 13,
+        min_anchor: int = 0,
+        hour_trig: int = 13,
+        min_trig: int = 30,
+        pre_mult: float = 1.005,
+        spread_bps: float | None = 1.5,
+        prev_day_vol: float = 800.0,
+        extra_after_trigger: bool = False,
+    ) -> list[TradeBar5m]:
+        y, m, d = day_utc
+        bars = [
+            TradeBar5m(ts=datetime(y, m, d - 1, hour_anchor, min_anchor, tzinfo=UTC), close=100.0, sum_qty=prev_day_vol, sum_pv=prev_day_vol * 100.0, n_trades=20, spread_bps=spread_bps),
+            TradeBar5m(ts=datetime(y, m, d, hour_anchor, min_anchor, tzinfo=UTC), close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=15, spread_bps=spread_bps),
+            TradeBar5m(ts=datetime(y, m, d, hour_trig, min_trig, tzinfo=UTC), close=100.0 * pre_mult, sum_qty=100.0, sum_pv=10000.0 * pre_mult, n_trades=15, spread_bps=spread_bps),
+        ]
+        if extra_after_trigger:
+            bars.append(
+                TradeBar5m(ts=datetime(y, m, d, hour_trig, min_trig + 5, tzinfo=UTC), close=100.0 * pre_mult, sum_qty=100.0, sum_pv=10000.0 * pre_mult, n_trades=15, spread_bps=spread_bps)
+            )
+        return bars
+
+    # EST: 2026-12-29 (Tue) -> 08:00 EST = 13:00 UTC, 08:30 EST = 13:30 UTC (16:30 MSK)
+    uni = {
+        "MXH7_SPBFUT": _mk(pre_mult=1.005, prev_day_vol=900.0),
+        "MXM7_SPBFUT": _mk(pre_mult=1.005, prev_day_vol=100.0),
+        "SiH7_SPBFUT": _mk(pre_mult=1.004, prev_day_vol=700.0),
+        "RIH7_SPBFUT": _mk(pre_mult=0.994, prev_day_vol=850.0),
+        "GDH7_SPBFUT": _mk(pre_mult=1.005, prev_day_vol=9999.0),
+        "SVH7_SPBFUT": _mk(pre_mult=1.005, prev_day_vol=9999.0),
+    }
+    dets = evaluate_eom_2831_nomet4_0830et_pre30_mom_long_universe(uni)
+    assert [(d.signal_type, d.ticker, d.direction) for d in dets] == [
+        (st, "MXH7", "long"),
+        (st, "SIH7", "long"),
+    ]
+    assert st in {d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(uni)}
+
+    # EDT: 2027-06-29 (Tue) -> 08:00 EDT = 12:00 UTC, 08:30 EDT = 12:30 UTC (15:30 MSK)
+    dets_edt = evaluate_eom_2831_nomet4_0830et_pre30_mom_long_universe(
+        {"CRU7_SPBFUT": _mk(day_utc=(2027, 6, 29), hour_anchor=12, hour_trig=12, min_trig=30, pre_mult=1.004)}
+    )
+    assert [(d.signal_type, d.ticker) for d in dets_edt] == [(st, "CRU7")]
+
+    # Blocked: DOM 27, weekend, weak move, extreme move, duplicate bar, wide spread
+    assert evaluate_eom_2831_nomet4_0830et_pre30_mom_long_universe({"MXH7_SPBFUT": _mk(day_utc=(2026, 12, 27))}) == []
+    assert evaluate_eom_2831_nomet4_0830et_pre30_mom_long_universe({"MXH7_SPBFUT": _mk(day_utc=(2027, 2, 28))}) == []
+    assert evaluate_eom_2831_nomet4_0830et_pre30_mom_long_universe({"MXH7_SPBFUT": _mk(pre_mult=1.002)}) == []
+    assert evaluate_eom_2831_nomet4_0830et_pre30_mom_long_universe({"MXH7_SPBFUT": _mk(pre_mult=1.06)}) == []
+    assert evaluate_eom_2831_nomet4_0830et_pre30_mom_long_universe({"MXH7_SPBFUT": _mk(extra_after_trigger=True)}) == []
+    assert evaluate_eom_2831_nomet4_0830et_pre30_mom_long_universe({"MXH7_SPBFUT": _mk(spread_bps=20.0)}) == []
+
+
+def test_ppi_gdsv_0840et_pre20_fade_universe_and_guards() -> None:
+    """Verify Iter 31 ppi_gdsv_0840et_pre20_fade calendar parsing, DST, FADE polarity & guards."""
+    from tinvest_signal_engine.domain.macro_calendar import parse_macro_calendar_payload
+
+    for st in ("ppi_gdsv_0840et_pre20_fade_long", "ppi_gdsv_0840et_pre20_fade_short"):
+        assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+        assert "PPI США GD/SV 08:40 ET" in signal_type_label_ru(st)
+
+    cal = parse_macro_calendar_payload('{"us_ppi_release_dates": ["2027-01-14", "2027-07-15", "bad"]}')
+    assert cal.is_us_ppi_release_day("2027-01-14")
+    assert cal.is_us_ppi_release_day("2027-07-15")
+    assert not cal.is_us_ppi_release_day("2027-01-15")
+
+    def _mk(
+        *,
+        day_utc: tuple[int, int, int] = (2027, 1, 14),
+        hour_anchor: int = 13,
+        min_anchor: int = 20,
+        hour_trig: int = 13,
+        min_trig: int = 40,
+        pre_mult: float = 0.996,
+        spread_bps: float | None = 1.5,
+        prev_day_vol: float = 800.0,
+        extra_after_trigger: bool = False,
+    ) -> list[TradeBar5m]:
+        y, m, d = day_utc
+        bars = [
+            TradeBar5m(ts=datetime(y, m, d - 1, hour_anchor, min_anchor, tzinfo=UTC), close=100.0, sum_qty=prev_day_vol, sum_pv=prev_day_vol * 100.0, n_trades=20, spread_bps=spread_bps),
+            TradeBar5m(ts=datetime(y, m, d, hour_anchor, min_anchor, tzinfo=UTC), close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=15, spread_bps=spread_bps),
+            TradeBar5m(ts=datetime(y, m, d, hour_trig, min_trig, tzinfo=UTC), close=100.0 * pre_mult, sum_qty=100.0, sum_pv=10000.0 * pre_mult, n_trades=15, spread_bps=spread_bps),
+        ]
+        if extra_after_trigger:
+            bars.append(
+                TradeBar5m(ts=datetime(y, m, d, hour_trig, min_trig + 5, tzinfo=UTC), close=100.0 * pre_mult, sum_qty=100.0, sum_pv=10000.0 * pre_mult, n_trades=15, spread_bps=spread_bps)
+            )
+        return bars
+
+    # EST: 2027-01-14 -> 08:20 EST = 13:20 UTC, 08:40 EST = 13:40 UTC (16:40 MSK)
+    uni = {
+        "GDH7_SPBFUT": _mk(pre_mult=0.996, prev_day_vol=900.0),
+        "GDM7_SPBFUT": _mk(pre_mult=0.996, prev_day_vol=100.0),
+        "SVH7_SPBFUT": _mk(pre_mult=1.004, prev_day_vol=850.0),
+        "MXH7_SPBFUT": _mk(pre_mult=0.996, prev_day_vol=9999.0),
+    }
+    dets = evaluate_ppi_gdsv_0840et_pre20_fade_universe(uni, us_ppi_release_dates=cal.us_ppi_release_dates)
+    assert [(d.signal_type, d.ticker, d.direction) for d in dets] == [
+        ("ppi_gdsv_0840et_pre20_fade_long", "GDH7", "long"),
+        ("ppi_gdsv_0840et_pre20_fade_short", "SVH7", "short"),
+    ]
+    assert {"ppi_gdsv_0840et_pre20_fade_long", "ppi_gdsv_0840et_pre20_fade_short"}.issubset(
+        {d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(uni, us_ppi_release_dates=cal.us_ppi_release_dates)}
+    )
+
+    # EDT: 2027-07-15 -> 08:20 EDT = 12:20 UTC, 08:40 EDT = 12:40 UTC (15:40 MSK)
+    dets_edt = evaluate_ppi_gdsv_0840et_pre20_fade_universe(
+        {"GDU7_SPBFUT": _mk(day_utc=(2027, 7, 15), hour_anchor=12, hour_trig=12, pre_mult=1.004)},
+        us_ppi_release_dates=cal.us_ppi_release_dates,
+    )
+    assert [(d.signal_type, d.ticker) for d in dets_edt] == [("ppi_gdsv_0840et_pre20_fade_short", "GDU7")]
+
+    # Blocked: non-PPI date, weak move, extreme move, duplicate bar, wide spread
+    assert evaluate_ppi_gdsv_0840et_pre20_fade_universe(uni, us_ppi_release_dates=frozenset({"2027-01-15"})) == []
+    assert evaluate_ppi_gdsv_0840et_pre20_fade_universe({"GDH7_SPBFUT": _mk(pre_mult=1.001)}, us_ppi_release_dates=cal.us_ppi_release_dates) == []
+    assert evaluate_ppi_gdsv_0840et_pre20_fade_universe({"GDH7_SPBFUT": _mk(pre_mult=1.06)}, us_ppi_release_dates=cal.us_ppi_release_dates) == []
+    assert evaluate_ppi_gdsv_0840et_pre20_fade_universe({"GDH7_SPBFUT": _mk(extra_after_trigger=True)}, us_ppi_release_dates=cal.us_ppi_release_dates) == []
+    assert evaluate_ppi_gdsv_0840et_pre20_fade_universe({"GDH7_SPBFUT": _mk(spread_bps=20.0)}, us_ppi_release_dates=cal.us_ppi_release_dates) == []
 
 

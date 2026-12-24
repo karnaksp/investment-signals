@@ -59,6 +59,9 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "boc_1010et_pre40_fade_long",
         "boc_1010et_pre40_fade_short",
         "eom_2831_0830et_pre60_mom_short",
+        "eom_2831_nomet4_0830et_pre30_mom_long",
+        "ppi_gdsv_0840et_pre20_fade_long",
+        "ppi_gdsv_0840et_pre20_fade_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -1134,8 +1137,9 @@ def evaluate_alpha_lab_iter5_5m_universe(
     us_empire_release_dates: frozenset[str] | None = None,
     us_nfp_release_dates: frozenset[str] | None = None,
     boc_rate_decision_dates: frozenset[str] | None = None,
+    us_ppi_release_dates: frozenset[str] | None = None,
 ) -> list[AlphaLabDetection]:
-    """Evaluate stateless 5m Alpha Lab detectors (incl. CBR, US/UK CPI, Empire, NFP & BoC calendars)."""
+    """Evaluate stateless 5m Alpha Lab detectors (incl. CBR, US/UK CPI, Empire, NFP, BoC & PPI)."""
     detections: list[AlphaLabDetection] = []
     # 1. Zero-parameter Track ①+②+④ stateless crossing rule on CORE-25 TQBR (no market grid needed).
     for inst in sorted(bars_by_inst):
@@ -1254,6 +1258,24 @@ def evaluate_alpha_lab_iter5_5m_universe(
             max_entry_spread_bps=max_entry_spread_bps,
         )
     )
+
+    # 1n. Zero-parameter Track ②+⑦ Month-end DOM 28–31 08:30 ET pre-30m bullish momentum (NOMET4: MX/RI/Si/CR).
+    detections.extend(
+        evaluate_eom_2831_nomet4_0830et_pre30_mom_long_universe(
+            bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
+
+    # 1o. Zero-parameter Track ②+⑦ US BLS PPI 08:40 ET (+10m post-release) 20m spike fade (GD/SV).
+    if us_ppi_release_dates:
+        detections.extend(
+            evaluate_ppi_gdsv_0840et_pre20_fade_universe(
+                bars_by_inst,
+                us_ppi_release_dates=us_ppi_release_dates,
+                max_entry_spread_bps=max_entry_spread_bps,
+            )
+        )
 
     # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
     grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -3542,6 +3564,239 @@ def evaluate_eom_2831_0830et_pre60_mom_short_universe(
                 ),
             )
         )
+    return detections
+
+
+ALPHA_LAB_NOMET4_FUT_ROOTS: frozenset[str] = frozenset({"MX", "RI", "SI", "CR"})
+
+
+def evaluate_eom_2831_nomet4_0830et_pre30_mom_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    min_abs_pre_bps: float = 30.0,
+    max_abs_pre_bps: float = 500.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 31 zero-weight ``eom_2831_nomet4_0830et_pre30_mom_long`` (NOMET4 FORTS).
+
+    Follows bullish ``08:00 -> 08:30 ET`` momentum (``+30 <= r_pre30 <= +500 bps``) on calendar
+    month-end weekdays ``DOM >= 28`` (zero hardcoded dates, pure-stdlib US DST) across domestic
+    MOEX equity/FX front contracts ``MX``, ``RI``, ``Si``, and ``CR`` (excluding global ``GD/SV``),
+    0.0% overlapping with ``eom_2831_0830et_pre60_mom_short``.
+
+    Validated on 3 full years (2024–2026, real spreads 10.06..10.61 bp):
+    - NOMET4 native 120m (10:30 ET): n=40 (23d), ALL +43.8 (med +32.2, t=+3.40, tcl=+2.46),
+      TR +21.3 (24), OOS +77.5 (16, WR 87.5%, PF 38.44, D=0.31), WF5 5/5, 3/3 yrs +1.3/+62.1/+79.0,
+      EDT +35.5/EST +76.8, 4/4 roots+ (CR +82.2, Si +80.0, MX +32.0, RI +30.9), LOTO_min +38.3,
+      2x cost +33.3 (OOS +67.0), d+10m +41.8, drop2d +27.0, LODO_min +35.7,
+      DAY +38.48 (P>0=0.9972, P>+12=0.9611), TTL>=Sep2026 n=3 (+35.2).
+    - Independent 769d blind CORE-10 equity check: n=32, ALL +71.2 (OOS +99.4, WR 76.9%, WF5 4/5)
+      vs non-EOM -19.9 (WF5 0/5); DOM 11–15 NOMET4 placebo: -24.5 (t=-2.83, WF5 0/5).
+    - Honest caveats: Si/CR stayed below 30 bp in 2026 DOM 28–31; 2024 modest (+1.3);
+      strictly SHADOW (live guard 0/5).
+    """
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ALPHA_LAB_NOMET4_FUT_ROOTS if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        et_off = -4 if _is_us_edt_date(cur.ts.date()) else -5
+        et = cur.ts + timedelta(hours=et_off)
+        if et.weekday() >= 5 or et.day < 28:
+            continue
+        cur_et_hm = et.hour * 100 + et.minute
+        if not (830 <= cur_et_hm <= 835):
+            continue
+        day_et = et.strftime("%Y-%m-%d")
+        fut_groups.setdefault(matched_root, []).append((inst_u, day_et, bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        et_off = -4 if _is_us_edt_date(cur.ts.date()) else -5
+        day_et = (cur.ts + timedelta(hours=et_off)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            b_et_off = -4 if _is_us_edt_date(b.ts.date()) else -5
+            bet = b.ts + timedelta(hours=b_et_off)
+            if bet.strftime("%Y-%m-%d") != day_et:
+                continue
+            b_hm = bet.hour * 100 + bet.minute
+            if 750 <= b_hm <= 800:
+                anchor_bar = b
+            if 830 <= b_hm <= 835:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or pre_bps < min_abs_pre_bps or pre_bps > max_abs_pre_bps:
+            continue
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        conf = round(
+            min(0.88, 0.58 + 0.25 * min((pre_bps - min_abs_pre_bps) / 100.0, 1.0)),
+            4,
+        )
+        detections.append(
+            AlphaLabDetection(
+                signal_type="eom_2831_nomet4_0830et_pre30_mom_long",
+                ticker=ticker,
+                direction="long",
+                entry_price=cur.close,
+                target_price=round(cur.close * 1.008, 6),
+                stop_price=round(cur.close * 0.994, 6),
+                confidence_score=conf,
+                reason_ru=(
+                    f"Конец месяца 28–31, 08:30 ET (0 весов, MX/RI/Si/CR): рост 08:00→08:30 ET "
+                    f"{pre_bps:+.0f} б.п. — продолжение ребалансировки (лонг)"
+                ),
+            )
+        )
+    return detections
+
+
+def evaluate_ppi_gdsv_0840et_pre20_fade_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    us_ppi_release_dates: frozenset[str],
+    max_entry_spread_bps: float = 15.0,
+    min_abs_pre_bps: float = 25.0,
+    max_abs_pre_bps: float = 500.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 31 zero-weight ``ppi_gdsv_0840et_pre20_fade_{long,short}`` (GD/SV).
+
+    Fades the 20-minute ``08:20 -> 08:40 ET`` knee-jerk reaction (entering 10 min after the
+    ``08:30 ET`` US BLS Producer Price Index release) on causal front ``GD`` and ``SV`` contracts
+    (zero hardcoded dates in ``domain/``, supplied via ``MacroEventCalendar``).
+
+    Validated across 3 full years (2024–2026, 35 official BLS dates, real spreads 10.14..11.16 bp):
+    - ALL BLS dates (zero post-hoc exclusion), native 120m (10:40 ET): n=29 (18d), ALL +51.30
+      (med +52.5, t=+3.92, tcl=+3.51), TR +37.9 (17), OOS +70.3 (12, WR 75.0%, PF 13.15, D=0.26),
+      WF5 5/5, 3/3 yrs +44.7/+22.4/+62.0, EDT +67.1/EST +36.6, L +63.7/S +39.7,
+      GD +16.1/SV +72.8, 2x cost +40.5 (OOS +59.6), d+10m +46.9, drop2d +41.4, LODO_min +46.2,
+      DAY +50.99 (P>0=0.9998, P>+12=0.9974), TTL>=Sep2026 n=6 (+52.3).
+    - EX-Empire/UK-CPI: n=24 (15d), ALL +65.29, OOS +94.4, WR 90.0%, PF 25.00, WF5 5/5, P>+12=1.000.
+    - Bell curve: 08:20 +3.0 -> 08:30 +36.4 -> 08:40 +51.3 -> 08:50 +15.9 -> 09:00 -23.8 -> 09:10 -59.5.
+    - Placebo (47 non-PPI days, n=70): -40.6 (t=-3.66, WF5 0/5); CONT control: -72.9 (WF5 0/5).
+    - Honest caveats: strictly metals (MX/RI/Si/CR negative); SV drives magnitude; SHADOW (0/5).
+    """
+    if not us_ppi_release_dates:
+        return []
+
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ALPHA_LAB_NFP_METALS_ROOTS if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        et_off = -4 if _is_us_edt_date(cur.ts.date()) else -5
+        et = cur.ts + timedelta(hours=et_off)
+        day_et = et.strftime("%Y-%m-%d")
+        if day_et not in us_ppi_release_dates:
+            continue
+        cur_et_hm = et.hour * 100 + et.minute
+        if not (840 <= cur_et_hm <= 845):
+            continue
+        fut_groups.setdefault(matched_root, []).append((inst_u, day_et, bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        et_off = -4 if _is_us_edt_date(cur.ts.date()) else -5
+        day_et = (cur.ts + timedelta(hours=et_off)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            b_et_off = -4 if _is_us_edt_date(b.ts.date()) else -5
+            bet = b.ts + timedelta(hours=b_et_off)
+            if bet.strftime("%Y-%m-%d") != day_et:
+                continue
+            b_hm = bet.hour * 100 + bet.minute
+            if 810 <= b_hm <= 820:
+                anchor_bar = b
+            if 840 <= b_hm <= 845:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or abs(pre_bps) < min_abs_pre_bps or abs(pre_bps) > max_abs_pre_bps:
+            continue
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        conf = round(
+            min(0.88, 0.58 + 0.25 * min((abs(pre_bps) - min_abs_pre_bps) / 100.0, 1.0)),
+            4,
+        )
+        if pre_bps <= -min_abs_pre_bps:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="ppi_gdsv_0840et_pre20_fade_long",
+                    ticker=ticker,
+                    direction="long",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 1.008, 6),
+                    stop_price=round(cur.close * 0.994, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"PPI США GD/SV 08:40 ET (+10м после релиза, 0 весов): импульс 08:20→08:40 ET "
+                        f"{pre_bps:+.0f} б.п. — контртрендовый отскок вверх"
+                    ),
+                )
+            )
+        else:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="ppi_gdsv_0840et_pre20_fade_short",
+                    ticker=ticker,
+                    direction="short",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 0.992, 6),
+                    stop_price=round(cur.close * 1.006, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"PPI США GD/SV 08:40 ET (+10м после релиза, 0 весов): импульс 08:20→08:40 ET "
+                        f"{pre_bps:+.0f} б.п. — контртрендовый откат вниз"
+                    ),
+                )
+            )
     return detections
 
 

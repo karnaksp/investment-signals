@@ -453,6 +453,7 @@ def _evaluate_live_alpha_lab_patterns(
                 us_empire_release_dates=macro_cal.us_empire_release_dates,
                 us_nfp_release_dates=macro_cal.us_nfp_release_dates,
                 boc_rate_decision_dates=macro_cal.boc_rate_decision_dates,
+                us_ppi_release_dates=macro_cal.us_ppi_release_dates,
             )
         )
     except Exception as exc:
@@ -649,6 +650,9 @@ def _persist_shadow_triggers(
             "boc_1010et_pre40_fade_long",
             "boc_1010et_pre40_fade_short",
             "eom_2831_0830et_pre60_mom_short",
+            "eom_2831_nomet4_0830et_pre30_mom_long",
+            "ppi_gdsv_0840et_pre20_fade_long",
+            "ppi_gdsv_0840et_pre20_fade_short",
             "ng_thu_1730_mom_long",
             "ng_thu_1730_mom_short",
             "mx_thu_1630_mom_long",
@@ -1069,6 +1073,21 @@ _DEFAULT_MACRO_CALENDAR_JSON = json.dumps(
             "2027-10-27",
             "2027-12-08",
         ],
+        "us_ppi_release_dates": [
+            "2026-12-15",
+            "2027-01-14",
+            "2027-02-12",
+            "2027-03-12",
+            "2027-04-14",
+            "2027-05-13",
+            "2027-06-11",
+            "2027-07-15",
+            "2027-08-10",
+            "2027-09-10",
+            "2027-10-15",
+            "2027-11-12",
+            "2027-12-15",
+        ],
     }
 )
 
@@ -1087,6 +1106,7 @@ def _load_macro_event_calendar(rc: Any) -> MacroEventCalendar:
                 or cal.us_empire_release_dates
                 or cal.us_nfp_release_dates
                 or cal.boc_rate_decision_dates
+                or cal.us_ppi_release_dates
             ):
                 return MacroEventCalendar(
                     cbr_key_rate_dates=cal.cbr_key_rate_dates or defaults.cbr_key_rate_dates,
@@ -1095,6 +1115,7 @@ def _load_macro_event_calendar(rc: Any) -> MacroEventCalendar:
                     us_empire_release_dates=cal.us_empire_release_dates or defaults.us_empire_release_dates,
                     us_nfp_release_dates=cal.us_nfp_release_dates or defaults.us_nfp_release_dates,
                     boc_rate_decision_dates=cal.boc_rate_decision_dates or defaults.boc_rate_decision_dates,
+                    us_ppi_release_dates=cal.us_ppi_release_dates or defaults.us_ppi_release_dates,
                 )
         except Exception as exc:
             logger.debug("Invalid MACRO_CALENDAR_JSON env skipped: %s", exc)
@@ -1110,6 +1131,7 @@ def _load_macro_event_calendar(rc: Any) -> MacroEventCalendar:
                 or cal.us_empire_release_dates
                 or cal.us_nfp_release_dates
                 or cal.boc_rate_decision_dates
+                or cal.us_ppi_release_dates
             ):
                 return MacroEventCalendar(
                     cbr_key_rate_dates=cal.cbr_key_rate_dates or defaults.cbr_key_rate_dates,
@@ -1118,6 +1140,7 @@ def _load_macro_event_calendar(rc: Any) -> MacroEventCalendar:
                     us_empire_release_dates=cal.us_empire_release_dates or defaults.us_empire_release_dates,
                     us_nfp_release_dates=cal.us_nfp_release_dates or defaults.us_nfp_release_dates,
                     boc_rate_decision_dates=cal.boc_rate_decision_dates or defaults.boc_rate_decision_dates,
+                    us_ppi_release_dates=cal.us_ppi_release_dates or defaults.us_ppi_release_dates,
                 )
     except Exception as exc:
         logger.debug("Redis macro calendar read skipped: %s", exc)
