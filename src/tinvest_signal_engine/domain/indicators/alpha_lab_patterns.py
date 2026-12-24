@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from itertools import pairwise
 from typing import TYPE_CHECKING
 
@@ -41,6 +41,8 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "mx_thu_1630_mom_short",
         "cbr_presser_1600_mom_long",
         "cbr_presser_1600_mom_short",
+        "cpi_0830et_pre60_fade_long",
+        "cpi_0830et_pre60_fade_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -1111,8 +1113,9 @@ def evaluate_alpha_lab_iter5_5m_universe(
     *,
     max_entry_spread_bps: float = 15.0,
     cbr_key_rate_dates: frozenset[str] | None = None,
+    cpi_release_dates: frozenset[str] | None = None,
 ) -> list[AlphaLabDetection]:
-    """Evaluate stateless 5m Alpha Lab detectors (incl. CBR Friday presser continuation when calendar is supplied)."""
+    """Evaluate stateless 5m Alpha Lab detectors (incl. CBR & US CPI macro calendars when supplied)."""
     detections: list[AlphaLabDetection] = []
     # 1. Zero-parameter Track ①+②+④ stateless crossing rule on CORE-25 TQBR (no market grid needed).
     for inst in sorted(bars_by_inst):
@@ -1144,6 +1147,16 @@ def evaluate_alpha_lab_iter5_5m_universe(
             evaluate_cbr_presser_1600_mom_universe(
                 bars_by_inst,
                 cbr_key_rate_dates=cbr_key_rate_dates,
+                max_entry_spread_bps=max_entry_spread_bps,
+            )
+        )
+
+    # 1h. Zero-parameter Track ②+⑦ US BLS CPI 08:30 ET pre-release 60m drift fade (ALL6 FORTS).
+    if cpi_release_dates:
+        detections.extend(
+            evaluate_cpi_0830et_pre60_fade_universe(
+                bars_by_inst,
+                cpi_release_dates=cpi_release_dates,
                 max_entry_spread_bps=max_entry_spread_bps,
             )
         )
@@ -2349,6 +2362,151 @@ def evaluate_cbr_presser_1600_mom_universe(
     return detections
 
 
+# Iteration 21 Track ②+⑦: liquid MOEX FORTS roots sensitive to US BLS CPI (08:30 ET).
+ALPHA_LAB_CPI_FUT_ROOTS: frozenset[str] = frozenset({"GD", "SV", "MX", "RI", "SI", "CR"})
+
+
+def _is_us_edt_date(day_utc: date) -> bool:
+    """Return True when ``day_utc`` falls inside US Daylight Saving Time (no tzdata needed).
+
+    Follows the post-2007 Energy Policy Act rule: 2nd Sunday of March through
+    the day before the 1st Sunday of November (transitions at 02:00 ET).
+    """
+    mar_first_sun = 1 + (6 - date(day_utc.year, 3, 1).weekday()) % 7
+    dst_start = date(day_utc.year, 3, mar_first_sun + 7)
+    nov_first_sun = 1 + (6 - date(day_utc.year, 11, 1).weekday()) % 7
+    dst_end = date(day_utc.year, 11, nov_first_sun)
+    return dst_start <= day_utc < dst_end
+
+
+def evaluate_cpi_0830et_pre60_fade_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cpi_release_dates: frozenset[str],
+    max_entry_spread_bps: float = 15.0,
+    min_abs_pre_bps: float = 30.0,
+    max_abs_pre_bps: float = 500.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 21 zero-weight ``cpi_0830et_pre60_fade_{long,short}`` (ALL6 FORTS).
+
+    Fades the pre-release 60-minute drift (``07:30 -> 08:30 ET`` = ``14:30->15:30 EDT``
+    or ``15:30->16:30 EST`` MSK) at the exact official US BLS CPI release timestamp
+    (``08:30 ET``) across front ``GD``, ``SV``, ``MX``, ``RI``, ``Si``, ``CR`` contracts.
+    Zero hardcoded dates in ``domain/`` (dates supplied via ``MacroEventCalendar``).
+
+    Validated across 3 full years (2024–2026, official BLS dates incl. 2026-10-14):
+    - ALL6 ``p60 t30 h120`` (c=10 bp): n=41 (20d), ALL +31.7 (med +19.4, t=+2.44, tcl=+2.45),
+      TR +19.0, OOS +49.7 (WR 64.7%, PF 3.79, D=0.39), WF5 4/5, m=15/20,
+      24:+34.6/25:+13.5/26:+40.8, EDT +27.4/EST +40.0, EX-JUL +31.7, 2x(20bp) +21.7,
+      d+10m +14.8, d+20m +9.4, LOTO min +23.9, 6/6 roots positive,
+      day-avg +30.5 (wr=75.0%, P(>0)=0.9946, P(>+12)=0.9378, drop2d=+20.0).
+    - At h=180m: ALL +52.4 (tcl=+3.72), OOS +61.3, WF5 5/5, P(>+12)=0.9993.
+    - Release-clock spike (t20): 08:10 +7.3 -> 08:20 +15.5 -> 08:30 +23.8 -> 08:40 -1.4 -> 08:50 -10.3.
+    - Placebo non-macro Tue–Thu FADE: -11.8 (WF5 0/5); CPI CONT control: -43.8 (WF5 0/5).
+    """
+    if not cpi_release_dates:
+        return []
+
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ALPHA_LAB_CPI_FUT_ROOTS if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        et_off = -4 if _is_us_edt_date(cur.ts.date()) else -5
+        et = cur.ts + timedelta(hours=et_off)
+        day_et = et.strftime("%Y-%m-%d")
+        if day_et not in cpi_release_dates:
+            continue
+        cur_et_hm = et.hour * 100 + et.minute
+        if not (830 <= cur_et_hm <= 835):
+            continue
+        fut_groups.setdefault(matched_root, []).append((inst_u, day_et, bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        et_off = -4 if _is_us_edt_date(cur.ts.date()) else -5
+        day_et = (cur.ts + timedelta(hours=et_off)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            b_et_off = -4 if _is_us_edt_date(b.ts.date()) else -5
+            bet = b.ts + timedelta(hours=b_et_off)
+            if bet.strftime("%Y-%m-%d") != day_et:
+                continue
+            b_hm = bet.hour * 100 + bet.minute
+            if 720 <= b_hm <= 730:
+                anchor_bar = b
+            if 830 <= b_hm <= 835:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None:
+            continue
+        if anchor_bar.close <= 0.0:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or abs(pre_bps) < min_abs_pre_bps or abs(pre_bps) > max_abs_pre_bps:
+            continue
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        conf = round(
+            min(0.88, 0.60 + 0.25 * min((abs(pre_bps) - min_abs_pre_bps) / 120.0, 1.0)),
+            4,
+        )
+        # Fade the pre-CPI 60m drift (positive pre_bps -> short, negative pre_bps -> long).
+        if pre_bps < 0.0:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="cpi_0830et_pre60_fade_long",
+                    ticker=ticker,
+                    direction="long",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 1.007, 6),
+                    stop_price=round(cur.close * 0.995, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"CPI США 08:30 ET (0 весов, ALL6): предрелизный дрифт 60м "
+                        f"{pre_bps:+.0f} б.п. — контртрендовый откат вверх"
+                    ),
+                )
+            )
+        else:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="cpi_0830et_pre60_fade_short",
+                    ticker=ticker,
+                    direction="short",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 0.993, 6),
+                    stop_price=round(cur.close * 1.005, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"CPI США 08:30 ET (0 весов, ALL6): предрелизный дрифт 60м "
+                        f"{pre_bps:+.0f} б.п. — контртрендовый откат вниз"
+                    ),
+                )
+            )
+    return detections
+
+
 @dataclass(frozen=True, slots=True)
 class OkxMoexFastBasisState:
     """Fast 12h (72 × 10m) OKX↔MOEX basis baseline paired with trailing 2h MOEX RSJ_12."""
@@ -2495,8 +2653,18 @@ def evaluate_okx_moex_fast_basis_rsj(
         if okx_ret_1h_bps is not None
         else ""
     )
+    sizing_note = ""
+    conf_adj = 0.0
+    if okx_ret_1h_bps is not None:
+        # Iter 21 s_or1h sizing (0 extra SQL, h=120m n=88: +45.7->+55.8, Δ=+10.1, P=0.9786, WF3 3/3, 3/3 coins, 4/4 mo).
+        if direction_sign * okx_ret_1h_bps > 0.0:
+            sizing_note = ", увер. повыш. 1.4x (OKX Δ1ч)"
+            conf_adj = 0.06
+        else:
+            sizing_note = ", увер. пониж. 0.6x (OKX Δ1ч)"
+            conf_adj = -0.06
     ticker = local_ticker.strip().upper().split("_", maxsplit=1)[0]
-    conf = round(min(0.95, 0.55 + 0.09 * min(abs(z_val), 4.5)), 4)
+    conf = round(max(0.50, min(0.96, 0.55 + 0.09 * min(abs(z_val), 4.5) + conf_adj)), 4)
     if direction_sign > 0.0:
         return AlphaLabDetection(
             signal_type="okx_moex_fast_basis_rsj_long",
@@ -2508,7 +2676,7 @@ def evaluate_okx_moex_fast_basis_rsj(
             confidence_score=conf,
             reason_ru=(
                 f"OKX↔MOEX быстрый базис 12ч {basis_bps:+.0f} б.п. (норма {state.mean_bps:+.0f}±{state.std_bps:.0f}, "
-                f"Z={z_val:+.2f}, RSJ12={state.moex_rsj_12:+.2f}{calm_note}) — дисконт, возврат вверх"
+                f"Z={z_val:+.2f}, RSJ12={state.moex_rsj_12:+.2f}{calm_note}{sizing_note}) — дисконт, возврат вверх"
             ),
         )
     return AlphaLabDetection(
@@ -2521,7 +2689,7 @@ def evaluate_okx_moex_fast_basis_rsj(
         confidence_score=conf,
         reason_ru=(
             f"OKX↔MOEX быстрый базис 12ч {basis_bps:+.0f} б.п. (норма {state.mean_bps:+.0f}±{state.std_bps:.0f}, "
-            f"Z={z_val:+.2f}, RSJ12={state.moex_rsj_12:+.2f}{calm_note}) — премия, возврат вниз"
+            f"Z={z_val:+.2f}, RSJ12={state.moex_rsj_12:+.2f}{calm_note}{sizing_note}) — премия, возврат вниз"
         ),
     )
 

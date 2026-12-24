@@ -63,7 +63,10 @@ from tinvest_signal_engine.domain.indicators.moex_wave2_patterns import (
     detect_vwap_trend_pullback_short,
 )
 from tinvest_signal_engine.domain.key_levels import compute_global_moex_parity
-from tinvest_signal_engine.domain.macro_calendar import parse_macro_calendar_payload
+from tinvest_signal_engine.domain.macro_calendar import (
+    MacroEventCalendar,
+    parse_macro_calendar_payload,
+)
 from tinvest_signal_engine.domain.market_regime import (
     MoexSessionPhase,
     classify_moex_session_phase,
@@ -428,8 +431,8 @@ def _evaluate_live_alpha_lab_patterns(
         # Note: ml_vwap_res_flow_{long,short} retired in Iteration 8 after live-parity & crossing rejection.
         # Active stateless 5m detectors (vwap_pm_rsj_pullback v3, ml_vwap_regime_rsj k=12,
         # ml_cusum_regime_rsj p>=0.475, ml_zkf_sb_rsj ZKF_CROSS 2.0 k=6).
-        # Official cbr.ru key-rate meeting Fridays (2026-2027); overridable via MACRO_CALENDAR_JSON or Redis.
-        cbr_dates = _load_cbr_key_rate_dates(rc)
+        # Official cbr.ru key-rate Fridays & US BLS CPI dates (2026-2027); overridable via MACRO_CALENDAR_JSON or Redis.
+        macro_cal = _load_macro_event_calendar(rc)
         out.extend(
             {
                 "at": ts.isoformat(),
@@ -440,7 +443,8 @@ def _evaluate_live_alpha_lab_patterns(
             }
             for det in evaluate_alpha_lab_iter5_5m_universe(
                 flow_by_inst,
-                cbr_key_rate_dates=cbr_dates,
+                cbr_key_rate_dates=macro_cal.cbr_key_rate_dates,
+                cpi_release_dates=macro_cal.cpi_release_dates,
             )
         )
     except Exception as exc:
@@ -630,6 +634,8 @@ def _persist_shadow_triggers(
             "mx_thu_1630_mom_short",
             "cbr_presser_1600_mom_long",
             "cbr_presser_1600_mom_short",
+            "cpi_0830et_pre60_fade_long",
+            "cpi_0830et_pre60_fade_short",
         }:
             cd_seconds = 21_600
         else:
@@ -968,19 +974,38 @@ _DEFAULT_MACRO_CALENDAR_JSON = json.dumps(
             "2027-09-10",
             "2027-10-22",
             "2027-12-17",
-        ]
+        ],
+        "cpi_release_dates": [
+            "2026-12-10",
+            "2027-01-13",
+            "2027-02-11",
+            "2027-03-10",
+            "2027-04-13",
+            "2027-05-12",
+            "2027-06-10",
+            "2027-07-14",
+            "2027-08-11",
+            "2027-09-14",
+            "2027-10-14",
+            "2027-11-10",
+            "2027-12-10",
+        ],
     }
 )
 
 
-def _load_cbr_key_rate_dates(rc: Any) -> frozenset[str]:
-    """Load CBR key-rate Fridays from env/Redis, defaulting to official 2026–2027 cbr.ru dates."""
+def _load_macro_event_calendar(rc: Any) -> MacroEventCalendar:
+    """Load macro calendar from env/Redis, defaulting to official 2026–2027 cbr.ru & BLS schedules."""
+    defaults = parse_macro_calendar_payload(_DEFAULT_MACRO_CALENDAR_JSON)
     raw_env = os.getenv("MACRO_CALENDAR_JSON")
     if raw_env:
         try:
             cal = parse_macro_calendar_payload(raw_env)
-            if cal.cbr_key_rate_dates:
-                return cal.cbr_key_rate_dates
+            if cal.cbr_key_rate_dates or cal.cpi_release_dates:
+                return MacroEventCalendar(
+                    cbr_key_rate_dates=cal.cbr_key_rate_dates or defaults.cbr_key_rate_dates,
+                    cpi_release_dates=cal.cpi_release_dates or defaults.cpi_release_dates,
+                )
         except Exception as exc:
             logger.debug("Invalid MACRO_CALENDAR_JSON env skipped: %s", exc)
     try:
@@ -988,11 +1013,19 @@ def _load_cbr_key_rate_dates(rc: Any) -> frozenset[str]:
         if raw_redis:
             text = raw_redis.decode("utf-8") if isinstance(raw_redis, bytes) else str(raw_redis)
             cal = parse_macro_calendar_payload(text)
-            if cal.cbr_key_rate_dates:
-                return cal.cbr_key_rate_dates
+            if cal.cbr_key_rate_dates or cal.cpi_release_dates:
+                return MacroEventCalendar(
+                    cbr_key_rate_dates=cal.cbr_key_rate_dates or defaults.cbr_key_rate_dates,
+                    cpi_release_dates=cal.cpi_release_dates or defaults.cpi_release_dates,
+                )
     except Exception as exc:
         logger.debug("Redis macro calendar read skipped: %s", exc)
-    return parse_macro_calendar_payload(_DEFAULT_MACRO_CALENDAR_JSON).cbr_key_rate_dates
+    return defaults
+
+
+def _load_cbr_key_rate_dates(rc: Any) -> frozenset[str]:
+    """Backward-compatible helper returning scheduled CBR key-rate Fridays."""
+    return _load_macro_event_calendar(rc).cbr_key_rate_dates
 
 
 def _fetch_okx_rolling_tbr_60m(okx_symbol: str, rc: Any) -> float | None:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import MagicMock
 
 import pytest
@@ -25,6 +25,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     TradeBar5m,
     _compute_bpq_semibetas_series,
     _compute_day_cusum_last,
+    _is_us_edt_date,
     compute_moex_10m_rsj_last,
     compute_okx_moex_basis_baseline,
     compute_okx_moex_fast_basis_state,
@@ -32,6 +33,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_alpha_lab_instrument_bars,
     evaluate_alpha_lab_iter5_5m_universe,
     evaluate_cbr_presser_1600_mom_universe,
+    evaluate_cpi_0830et_pre60_fade_universe,
     evaluate_eve_cont_morn_fade_universe,
     evaluate_gap_id_ov10_fade_short_universe,
     evaluate_gap_sbn_fade_universe,
@@ -218,6 +220,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "mx_thu_1630_mom_short",
             "cbr_presser_1600_mom_long",
             "cbr_presser_1600_mom_short",
+            "cpi_0830et_pre60_fade_long",
+            "cpi_0830et_pre60_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -967,6 +971,19 @@ def test_okx_moex_fast_basis_rsj_gating_and_parity() -> None:
     )
     assert det_l is not None
     assert det_l.signal_type == "okx_moex_fast_basis_rsj_long"
+    assert "1.4x (OKX Δ1ч)" in det_l.reason_ru
+    det_l_opp = evaluate_okx_moex_fast_basis_rsj(
+        local_ticker="ETHUSDF",
+        moex_price=99.7,
+        okx_price=100.0,
+        state=st_down,
+        now_utc=now_utc,
+        spread_bps=2.5,
+        okx_ret_1h_bps=-40.0,
+    )
+    assert det_l_opp is not None
+    assert "0.6x (OKX Δ1ч)" in det_l_opp.reason_ru
+    assert det_l.confidence_score > det_l_opp.confidence_score
     assert evaluate_okx_moex_fast_basis_rsj(
         local_ticker="ETHUSDF",
         moex_price=99.7,
@@ -1581,6 +1598,136 @@ def test_macro_calendar_and_cbr_presser_1600_mom() -> None:
     int_types = {d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(uni, cbr_key_rate_dates=cal.cbr_key_rate_dates)}
     assert {"cbr_presser_1600_mom_long", "cbr_presser_1600_mom_short"} <= int_types
     for st in ("cbr_presser_1600_mom_long", "cbr_presser_1600_mom_short"):
+        assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert signal_type_label_ru(st) != st
+        assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+
+
+def _make_cpi_bars(
+    *,
+    day_et: str = "2027-01-13",
+    is_edt: bool = False,
+    pre_mult: float = 1.006,
+    end_et_hm: tuple[int, int] = (8, 30),
+    include_0830: bool = True,
+    spread_bps: float | None = 1.2,
+    prior_day_qty: float = 10000.0,
+) -> list[TradeBar5m]:
+    y, m, d = (int(x) for x in day_et.split("-"))
+    et_to_utc = 4 if is_edt else 5
+    prior_day = datetime(y, m, d, 12, 0, tzinfo=UTC) - timedelta(days=1)
+    bars: list[TradeBar5m] = [
+        TradeBar5m(
+            ts=prior_day,
+            close=100.0,
+            sum_pv=100.0 * prior_day_qty,
+            sum_qty=prior_day_qty,
+            n_trades=100,
+            spread_bps=spread_bps,
+        ),
+        TradeBar5m(
+            ts=datetime(y, m, d, 7 + et_to_utc, 30, tzinfo=UTC),
+            close=100.0,
+            sum_pv=100_000.0,
+            sum_qty=1000.0,
+            n_trades=50,
+            spread_bps=spread_bps,
+        ),
+    ]
+    if include_0830 and end_et_hm != (8, 30):
+        bars.append(
+            TradeBar5m(
+                ts=datetime(y, m, d, 8 + et_to_utc, 30, tzinfo=UTC),
+                close=100.0 * pre_mult,
+                sum_pv=100_000.0 * pre_mult,
+                sum_qty=1000.0,
+                n_trades=50,
+                spread_bps=spread_bps,
+            )
+        )
+    eh, em = end_et_hm
+    bars.append(
+        TradeBar5m(
+            ts=datetime(y, m, d, eh + et_to_utc, em, tzinfo=UTC),
+            close=100.0 * pre_mult,
+            sum_pv=100_000.0 * pre_mult,
+            sum_qty=1000.0,
+            n_trades=50,
+            spread_bps=spread_bps,
+        )
+    )
+    return bars
+
+
+def test_us_edt_and_cpi_0830et_pre60_fade() -> None:
+    """Verify pure-stdlib US DST transitions and ALL6 CPI 08:30 ET pre60 fade detector."""
+    # 2026: Mar 8 .. Nov 1; 2027: Mar 14 .. Nov 7
+    assert not _is_us_edt_date(date(2026, 3, 7))
+    assert _is_us_edt_date(date(2026, 3, 8))
+    assert _is_us_edt_date(date(2026, 10, 31))
+    assert not _is_us_edt_date(date(2026, 11, 1))
+    assert not _is_us_edt_date(date(2027, 3, 13))
+    assert _is_us_edt_date(date(2027, 3, 14))
+    assert _is_us_edt_date(date(2027, 11, 6))
+    assert not _is_us_edt_date(date(2027, 11, 7))
+
+    cal_est = parse_macro_calendar_payload('{"cpi_release_dates": ["2027-01-13"]}')
+    uni_est = {
+        "GDH7_SPBFUT": _make_cpi_bars(pre_mult=1.006, prior_day_qty=20000.0),
+        "GDM7_SPBFUT": _make_cpi_bars(pre_mult=0.990, prior_day_qty=5000.0),
+        "SVH7_SPBFUT": _make_cpi_bars(pre_mult=0.994, prior_day_qty=15000.0),
+        "SiH7_SPBFUT": _make_cpi_bars(pre_mult=1.005, prior_day_qty=12000.0),
+        # Non-ALL6 contracts MUST be ignored
+        "NGF7_SPBFUT": _make_cpi_bars(pre_mult=1.015),
+        "SBER_TQBR": _make_cpi_bars(pre_mult=1.015),
+    }
+    dets_est = evaluate_cpi_0830et_pre60_fade_universe(uni_est, cpi_release_dates=cal_est.cpi_release_dates)
+    got_est = {(d.signal_type, d.ticker) for d in dets_est}
+    assert got_est == {
+        ("cpi_0830et_pre60_fade_short", "GDH7"),
+        ("cpi_0830et_pre60_fade_long", "SVH7"),
+        ("cpi_0830et_pre60_fade_short", "SIH7"),
+    }
+
+    # EDT release (2027-04-13 08:30 EDT = 12:30 UTC = 15:30 MSK)
+    cal_edt = parse_macro_calendar_payload('{"cpi_release_dates": ["2027-04-13"]}')
+    dets_edt = evaluate_cpi_0830et_pre60_fade_universe(
+        {"MXM7_SPBFUT": _make_cpi_bars(day_et="2027-04-13", is_edt=True, pre_mult=0.995)},
+        cpi_release_dates=cal_edt.cpi_release_dates,
+    )
+    assert len(dets_edt) == 1
+    assert dets_edt[0].signal_type == "cpi_0830et_pre60_fade_long"
+
+    # Guards: non-CPI day, empty calendar, duplicate 08:35, small move, extreme cap, wide spread
+    assert evaluate_cpi_0830et_pre60_fade_universe(uni_est, cpi_release_dates=frozenset({"2027-01-14"})) == []
+    assert evaluate_cpi_0830et_pre60_fade_universe(uni_est, cpi_release_dates=frozenset()) == []
+    assert evaluate_cpi_0830et_pre60_fade_universe(
+        {"GDH7_SPBFUT": _make_cpi_bars(end_et_hm=(8, 35), include_0830=True)},
+        cpi_release_dates=cal_est.cpi_release_dates,
+    ) == []
+    assert len(
+        evaluate_cpi_0830et_pre60_fade_universe(
+            {"GDH7_SPBFUT": _make_cpi_bars(end_et_hm=(8, 35), include_0830=False)},
+            cpi_release_dates=cal_est.cpi_release_dates,
+        )
+    ) == 1
+    assert evaluate_cpi_0830et_pre60_fade_universe(
+        {"GDH7_SPBFUT": _make_cpi_bars(pre_mult=1.001)}, cpi_release_dates=cal_est.cpi_release_dates
+    ) == []
+    assert evaluate_cpi_0830et_pre60_fade_universe(
+        {"GDH7_SPBFUT": _make_cpi_bars(pre_mult=1.07)}, cpi_release_dates=cal_est.cpi_release_dates
+    ) == []
+    assert evaluate_cpi_0830et_pre60_fade_universe(
+        {"GDH7_SPBFUT": _make_cpi_bars(spread_bps=18.0)}, cpi_release_dates=cal_est.cpi_release_dates
+    ) == []
+
+    # Integration through evaluate_alpha_lab_iter5_5m_universe + catalog + labels
+    int_types = {
+        d.signal_type
+        for d in evaluate_alpha_lab_iter5_5m_universe(uni_est, cpi_release_dates=cal_est.cpi_release_dates)
+    }
+    assert {"cpi_0830et_pre60_fade_long", "cpi_0830et_pre60_fade_short"} <= int_types
+    for st in ("cpi_0830et_pre60_fade_long", "cpi_0830et_pre60_fade_short"):
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(st) != st
         assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
