@@ -40,6 +40,7 @@ class MacroEventCalendar:
     us_nfp_release_dates: frozenset[str] = frozenset()
     boc_rate_decision_dates: frozenset[str] = frozenset()
     us_ppi_release_dates: frozenset[str] = frozenset()
+    us_retail_release_dates: frozenset[str] = frozenset()
 
     def is_cbr_key_rate_day(self, day_msk: str) -> bool:
         """Return True when ``day_msk`` (``YYYY-MM-DD``) is a scheduled CBR rate Friday."""
@@ -69,6 +70,10 @@ class MacroEventCalendar:
         """Return True when ``day_et`` (``YYYY-MM-DD``) is a US BLS PPI release day."""
         return day_et.strip() in self.us_ppi_release_dates
 
+    def is_us_retail_release_day(self, day_et: str) -> bool:
+        """Return True when ``day_et`` (``YYYY-MM-DD``) is a US Census Retail Sales release day."""
+        return day_et.strip() in self.us_retail_release_dates
+
 
 def parse_macro_calendar_payload(payload: str | Mapping[str, Any] | None) -> MacroEventCalendar:
     """Parse JSON string or mapping into a validated :class:`MacroEventCalendar`."""
@@ -94,6 +99,7 @@ def parse_macro_calendar_payload(payload: str | Mapping[str, Any] | None) -> Mac
     nfp_raw = data.get("us_nfp_release_dates")
     boc_raw = data.get("boc_rate_decision_dates")
     ppi_raw = data.get("us_ppi_release_dates")
+    retail_raw = data.get("us_retail_release_dates")
     return MacroEventCalendar(
         cbr_key_rate_dates=_normalize_date_set(cbr_raw if isinstance(cbr_raw, (list, tuple, set, frozenset)) else None),
         cpi_release_dates=_normalize_date_set(cpi_raw if isinstance(cpi_raw, (list, tuple, set, frozenset)) else None),
@@ -111,5 +117,8 @@ def parse_macro_calendar_payload(payload: str | Mapping[str, Any] | None) -> Mac
         ),
         us_ppi_release_dates=_normalize_date_set(
             ppi_raw if isinstance(ppi_raw, (list, tuple, set, frozenset)) else None
+        ),
+        us_retail_release_dates=_normalize_date_set(
+            retail_raw if isinstance(retail_raw, (list, tuple, set, frozenset)) else None
         ),
     )

@@ -62,6 +62,9 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "eom_2831_nomet4_0830et_pre30_mom_long",
         "ppi_gdsv_0840et_pre20_fade_long",
         "ppi_gdsv_0840et_pre20_fade_short",
+        "us_retail_0850et_pre20_fade_long",
+        "us_retail_0850et_pre20_fade_short",
+        "eom_2831_mxri_1000et_pre30_mom_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -1138,8 +1141,9 @@ def evaluate_alpha_lab_iter5_5m_universe(
     us_nfp_release_dates: frozenset[str] | None = None,
     boc_rate_decision_dates: frozenset[str] | None = None,
     us_ppi_release_dates: frozenset[str] | None = None,
+    us_retail_release_dates: frozenset[str] | None = None,
 ) -> list[AlphaLabDetection]:
-    """Evaluate stateless 5m Alpha Lab detectors (incl. CBR, US/UK CPI, Empire, NFP, BoC & PPI)."""
+    """Evaluate stateless 5m Alpha Lab detectors (incl. CBR, US/UK CPI, Empire, NFP, BoC, PPI & Retail)."""
     detections: list[AlphaLabDetection] = []
     # 1. Zero-parameter Track ①+②+④ stateless crossing rule on CORE-25 TQBR (no market grid needed).
     for inst in sorted(bars_by_inst):
@@ -1276,6 +1280,24 @@ def evaluate_alpha_lab_iter5_5m_universe(
                 max_entry_spread_bps=max_entry_spread_bps,
             )
         )
+
+    # 1p. Zero-parameter Track ②+⑦ US Census Retail Sales 08:50 ET (+20m post-release) impulse fade (ALL6).
+    if us_retail_release_dates:
+        detections.extend(
+            evaluate_us_retail_0850et_pre20_fade_universe(
+                bars_by_inst,
+                us_retail_release_dates=us_retail_release_dates,
+                max_entry_spread_bps=max_entry_spread_bps,
+            )
+        )
+
+    # 1q. Zero-parameter Track ②+⑦ Month-end DOM 28–31 10:00 ET bearish momentum (MX/RI).
+    detections.extend(
+        evaluate_eom_2831_mxri_1000et_pre30_mom_short_universe(
+            bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
 
     # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
     grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -3797,6 +3819,234 @@ def evaluate_ppi_gdsv_0840et_pre20_fade_universe(
                     ),
                 )
             )
+    return detections
+
+
+def evaluate_us_retail_0850et_pre20_fade_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    us_retail_release_dates: frozenset[str],
+    max_entry_spread_bps: float = 15.0,
+    min_abs_pre_bps: float = 25.0,
+    max_abs_pre_bps: float = 500.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 32 zero-weight ``us_retail_0850et_pre20_fade_{long,short}`` (ALL6 FORTS).
+
+    Fades the initial 20-minute ``08:30 -> 08:50 ET`` post-release impulse after the US Census
+    Advance Monthly Retail Sales report (``08:30 ET``) on causal front ``GD/SV/MX/RI/Si/CR``
+    contracts (zero hardcoded dates in ``domain/``, supplied via ``MacroEventCalendar``).
+
+    Validated across 3 full years (2024–2026, 37 official census.gov dates, real spreads 10.06..11.16 bp):
+    - ALL Retail dates, native 120m (10:50 ET): n=38 (24d, d_pos=19/24), ALL +21.00 (t=+2.09, tcl=+2.43),
+      TR +19.10 (22), OOS +23.70 (16, WR 56.2%, PF 2.47, D=0.23), WF5 5/5, 3/3 yrs +19.0/+31.4/+15.7,
+      EDT +20.5/EST +22.0, L +30.2/S +9.6, 2x +10.3 (OOS +12.9), EXJ +18.1, d+10m +16.0/d+20m +18.9,
+      drop2d +15.7/drop3d +12.6, LODO_min +18.1, LOTO_min +9.9, DAY +26.38 (P>0=0.9890, P>+12=0.9094),
+      TTL>=Sep2026 n=3 (+73.3, 3/3+).
+    - Pure Retail excl. ALL active macro (CPI/PPI/UK CPI/Empire/NFP/BoC): t20 n=28 (15d) ALL +25.5
+      OOS +27.8 WF5 5/5 LOTO_min +19.9; t25 n=22 (12d) ALL +22.4 OOS +26.4 WF5 4/5 3/3 yrs+.
+    - Placebo non-macro DOM 01–15 at 08:50 ET (n=133, 78d): -14.80 (WF5 1/5, P>0=0.0108).
+    - Honest caveats: SV drives largest amplitude (NOSV t25: ALL +9.9, OOS +23.2); strictly SHADOW (0/5).
+    """
+    if not us_retail_release_dates:
+        return []
+
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ALPHA_LAB_CPI_FUT_ROOTS if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        et_off = -4 if _is_us_edt_date(cur.ts.date()) else -5
+        et = cur.ts + timedelta(hours=et_off)
+        day_et = et.strftime("%Y-%m-%d")
+        if day_et not in us_retail_release_dates:
+            continue
+        cur_et_hm = et.hour * 100 + et.minute
+        if not (850 <= cur_et_hm <= 855):
+            continue
+        fut_groups.setdefault(matched_root, []).append((inst_u, day_et, bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        et_off = -4 if _is_us_edt_date(cur.ts.date()) else -5
+        day_et = (cur.ts + timedelta(hours=et_off)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            b_et_off = -4 if _is_us_edt_date(b.ts.date()) else -5
+            bet = b.ts + timedelta(hours=b_et_off)
+            if bet.strftime("%Y-%m-%d") != day_et:
+                continue
+            b_hm = bet.hour * 100 + bet.minute
+            if 820 <= b_hm <= 830:
+                anchor_bar = b
+            if 850 <= b_hm <= 855:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or abs(pre_bps) < min_abs_pre_bps or abs(pre_bps) > max_abs_pre_bps:
+            continue
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        conf = round(
+            min(0.88, 0.58 + 0.25 * min((abs(pre_bps) - min_abs_pre_bps) / 100.0, 1.0)),
+            4,
+        )
+        if pre_bps <= -min_abs_pre_bps:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="us_retail_0850et_pre20_fade_long",
+                    ticker=ticker,
+                    direction="long",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 1.008, 6),
+                    stop_price=round(cur.close * 0.994, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Retail Sales США 08:50 ET (+20м после релиза, 0 весов): импульс 08:30→08:50 ET "
+                        f"{pre_bps:+.0f} б.п. — контртрендовый отскок вверх"
+                    ),
+                )
+            )
+        else:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="us_retail_0850et_pre20_fade_short",
+                    ticker=ticker,
+                    direction="short",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 0.992, 6),
+                    stop_price=round(cur.close * 1.006, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Retail Sales США 08:50 ET (+20м после релиза, 0 весов): импульс 08:30→08:50 ET "
+                        f"{pre_bps:+.0f} б.п. — контртрендовый откат вниз"
+                    ),
+                )
+            )
+    return detections
+
+
+def evaluate_eom_2831_mxri_1000et_pre30_mom_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    min_abs_pre_bps: float = 25.0,
+    max_abs_pre_bps: float = 500.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 32 zero-weight ``eom_2831_mxri_1000et_pre30_mom_short`` (MX/RI FORTS).
+
+    Follows bearish ``09:30 -> 10:00 ET`` momentum (``-500 <= r_pre30 <= -25 bps``) on calendar
+    month-end weekdays ``DOM >= 28`` (zero hardcoded dates, pure-stdlib US DST) across causal
+    front ``MX`` and ``RI`` contracts (US cash-open +30m institutional rebalancing / Dash-for-Cash).
+
+    Validated across 3 full years (2024–2026, 833d unbiased calendar, real spreads 10.57..10.61 bp):
+    - 180m (13:00 ET): n=31 (23d), ALL +31.80 (t=+2.91, tcl=+2.30), TR +31.20, OOS +32.60
+      (WR 61.5%, PF 7.75, D=0.23), WF5 4/5, 3/3 yrs +53.8/+26.8/+32.8, EDT +31.9/EST +29.5,
+      2x +21.2 (OOS +22.0), EXJ +32.3, d+10m +35.2, drop2d +18.5, LODO_min +24.2,
+      LOTO_min +19.0 (MX +51.9, RI +19.0), DAY +29.33 (P>0=0.9952, P>+12=0.9258), TTL +67.3 (1).
+    - 120m (12:00 ET, native phase6_audit): n=31, ALL +19.70, OOS +38.10 (WR 84.6%, PF 10.84, D=0.33).
+    - Strictly disjoint from active EOM 08:30 ET & ME 17:00 MSK (n=14, 11d): 180m ALL +60.0 WF5 5/5!
+    - Non-EOM placebo (n=150, 105d, t30): -18.1 (WF5 1/5, t=-2.97); CORE-10 D28-31 +8.3 vs -10.9 non-EOM.
+    - Honest caveats: 60m weak (+3.8); 120m TR +6.4; strictly SHADOW (0/5).
+    """
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ALPHA_LAB_CBR_FUT_ROOTS if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        et_off = -4 if _is_us_edt_date(cur.ts.date()) else -5
+        et = cur.ts + timedelta(hours=et_off)
+        if et.weekday() >= 5 or et.day < 28:
+            continue
+        cur_et_hm = et.hour * 100 + et.minute
+        if not (1000 <= cur_et_hm <= 1005):
+            continue
+        day_et = et.strftime("%Y-%m-%d")
+        fut_groups.setdefault(matched_root, []).append((inst_u, day_et, bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        et_off = -4 if _is_us_edt_date(cur.ts.date()) else -5
+        day_et = (cur.ts + timedelta(hours=et_off)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            b_et_off = -4 if _is_us_edt_date(b.ts.date()) else -5
+            bet = b.ts + timedelta(hours=b_et_off)
+            if bet.strftime("%Y-%m-%d") != day_et:
+                continue
+            b_hm = bet.hour * 100 + bet.minute
+            if 920 <= b_hm <= 930:
+                anchor_bar = b
+            if 1000 <= b_hm <= 1005:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or pre_bps > -min_abs_pre_bps or pre_bps < -max_abs_pre_bps:
+            continue
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        conf = round(
+            min(0.88, 0.58 + 0.25 * min((abs(pre_bps) - min_abs_pre_bps) / 100.0, 1.0)),
+            4,
+        )
+        detections.append(
+            AlphaLabDetection(
+                signal_type="eom_2831_mxri_1000et_pre30_mom_short",
+                ticker=ticker,
+                direction="short",
+                entry_price=cur.close,
+                target_price=round(cur.close * 0.992, 6),
+                stop_price=round(cur.close * 1.006, 6),
+                confidence_score=conf,
+                reason_ru=(
+                    f"Конец месяца 28–31, 10:00 ET MX/RI (0 весов): снижение 09:30→10:00 ET "
+                    f"{pre_bps:+.0f} б.п. — продолжение ребалансировки (шорт)"
+                ),
+            )
+        )
     return detections
 
 
