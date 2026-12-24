@@ -552,6 +552,8 @@ def test_morning_plan_domain_keyboard_and_profile_html() -> None:
     assert "BR" in text
     assert "<code>/watch</code>" in text
     assert "`" not in text
+    assert "0 LLM-токенов" not in text
+    assert "0 токенов" not in text
     assert len(text) < 4096
 
     kb = build_morning_plan_keyboard(("GDH7", "CRH7", "MXH7", "SiH7"))
@@ -572,6 +574,8 @@ def test_morning_plan_domain_keyboard_and_profile_html() -> None:
     assert "GDH7" in prof_html
     assert "10 000" in prof_html
     assert "/connect" in prof_html
+    assert "0 LLM-токенов" not in prof_html
+    assert "0 токенов" not in prof_html
 
 
 def test_run_morning_plan_briefing_flag_holiday_dynamic_tickers_and_gap_attach(

@@ -346,7 +346,7 @@ def format_profile_setup_html(
             f"• <b>Избранное:</b> {wl_text}",
             f"• <b>Риск на сделку:</b> {risk_text}",
             "",
-            "<b>Быстрый старт (0 LLM-токенов):</b>",
+            "<b>Быстрый старт:</b>",
             "• <code>/watch GDH7 CRH7 MXH7 SiH7</code> — пометить любимые тикеры",
             "• <code>/risk 10000</code> — расчёт лота под ваш риск в рублях",
             f"• <code>/connect</code> — Read-Only портфель (<b>только в ЛС</b> @{safe_bot})",

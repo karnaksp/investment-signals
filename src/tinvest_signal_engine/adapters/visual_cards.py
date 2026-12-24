@@ -4170,7 +4170,7 @@ def render_system_health_png(
     fw = max(12, int((bx1 - bx0) * (util_pct / 100.0))) if used > 0 else 0
     if fw > 0:
         draw.rounded_rectangle([bx0, 210, bx0 + fw, 244], radius=12, fill=bar_col)
-    rem_txt = f"Остаток на сегодня: {remaining:,} токенов · Команды меню и графики: 0 токенов".replace(",", " ")
+    rem_txt = f"Остаток на сегодня: {remaining:,} токенов".replace(",", " ")
     draw.text((bx0, 260), rem_txt, font=f_note, fill=_SUBTLE)
 
     # Divider
