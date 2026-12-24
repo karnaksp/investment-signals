@@ -37,6 +37,8 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "eve_cont_morn_fade_short",
         "mx_eve_cont_morn_fade_long",
         "mx_eve_cont_morn_fade_short",
+        "mx_ri_fri_1730_mom_long",
+        "mx_ri_fri_1730_mom_short",
         "ng_thu_1730_mom_long",
         "ng_thu_1730_mom_short",
         "mx_thu_1630_mom_long",
@@ -1150,6 +1152,15 @@ def evaluate_alpha_lab_iter5_5m_universe(
     detections.extend(
         evaluate_mx_eve_cont_morn_fade_universe(
             bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
+
+    # 1f3. Zero-parameter Track ②+⑦ non-CBR Friday 17:00→17:30 MSK MX+RI continuation (0% overlap w/ CBR presser).
+    detections.extend(
+        evaluate_mx_ri_fri_1730_mom_universe(
+            bars_by_inst,
+            cbr_key_rate_dates=cbr_key_rate_dates or frozenset(),
             max_entry_spread_bps=max_entry_spread_bps,
         )
     )
@@ -2393,6 +2404,137 @@ def evaluate_mx_eve_cont_morn_fade_universe(
             ),
         )
     ]
+
+
+def evaluate_mx_ri_fri_1730_mom_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 15.0,
+    min_abs_pre_bps: float = 40.0,
+    max_abs_pre_bps: float = 500.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 26 zero-parameter ``mx_ri_fri_1730_mom_{long,short}`` on front MX/RI FORTS.
+
+    Captures Friday 17:00 -> 17:30 MSK (30m) institutional closing momentum continuation on the
+    causal front ``MX*_SPBFUT`` and ``RI*_SPBFUT`` contracts, strictly excluding CBR key-rate
+    decision Fridays (``cbr_key_rate_dates``) so overlap with ``cbr_presser_1600_mom`` is 0%.
+    Fires once per non-CBR Friday on the first closed 5m bar in ``17:30..17:35 MSK`` when
+    ``min_abs_pre_bps <= |r_1700_1730| <= max_abs_pre_bps``.
+
+    Validated over 3 FULL calendar years (2024-01..2026-12; real spreads MXH7 1.12 bp / RIH7 1.22 bp
+    -> ShadowCostModel 10.57..10.61 bps round-trip + half-spread):
+    - EX-CBR 30m (18:00 MSK, primary gate): n=38 (24d), ALL +17.0 bps (med +14.0, t=+2.40, tcl=+1.85),
+      TR +8.3, OOS +28.9 (WR 81.2%, PF 5.71, D=0.39), WF5 4/5, 2024 +1.9 / 2025 +10.7 / 2026 +28.9,
+      EDT +21.3 / EST +8.7, EX-JUL +11.1, d+10m +24.0, DAY +15.24 (P(>0)=0.9748);
+      MX +16.0 (OOS +31.8 WR 83.3%) / RI +17.5 (OOS +27.1 WR 80.0%); 5/18 plateau PASS (t=30..45).
+    - EX-CBR 60m (18:30 MSK): n=38, ALL +24.5, TR +26.1, OOS +22.3 (WR 56.2%, PF 2.34), WF5 4/5,
+      2x cost +13.9 (D=0.63 > 0.55 on 60m only).
+    - All Fridays 60m (incl. CBR): n=47 (30d), ALL +27.0 (t=+3.06, tcl=+2.21), OOS +29.6 (WR 57.9%,
+      PF 3.00, D=0.46), WF5 5/5, 2x +16.4, LODO min +19.8, DAY +23.39 (P(>0)=0.9933).
+    - Controls (17:00->17:30->18:30 t=40): Mon-Thu placebo -1.9 (n=158, WF5 2/5), FADE -48.1 (WF5 0/5),
+      OOU Si/CR/GD/SV -10.4 (WF5 0/5), US Open 09:30 ET +15.1 (2026 -1.8); independent CORE-10 stocks
+      confirm Friday uniqueness (FRI +7.2 OOS +13.7 WF5 4/5 vs Mon-Thu -11.8..+0.1).
+    - Honest caveats: small EX-CBR day count (24d), softer LONG (+7.3) vs SHORT (+24.8), EX-CBR 30m 2x
+      is +6.4 bp and drop_top2d is +7.7 bp; stays strictly in SHADOW (live guard 0/5).
+    """
+    by_root: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {"MX": [], "RI": []}
+    for inst in sorted(bars_by_inst):
+        matched_root = next((rt for rt in ("MX", "RI") if _is_cbr_forts_root(inst, rt)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        msk = cur.ts + timedelta(hours=3)
+        if msk.weekday() != 4:  # Friday only
+            continue
+        cur_hm = msk.hour * 100 + msk.minute
+        if not (1730 <= cur_hm <= 1735):
+            continue
+        today_key = msk.strftime("%Y-%m-%d")
+        if today_key in cbr_key_rate_dates:
+            continue
+        by_root[matched_root].append((inst.strip().upper(), today_key, bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in ("MX", "RI"):
+        picked = _select_front_forts_contract(by_root[root])
+        if picked is None:
+            continue
+        best_inst, best_bars = picked
+        cur = best_bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        today_key = (cur.ts + timedelta(hours=3)).strftime("%Y-%m-%d")
+
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in best_bars:
+            bm = b.ts + timedelta(hours=3)
+            if bm.strftime("%Y-%m-%d") != today_key:
+                continue
+            b_hm = bm.hour * 100 + bm.minute
+            if 1650 <= b_hm <= 1700:
+                anchor_bar = b
+            if 1730 <= b_hm <= 1735:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or abs(pre_bps) < min_abs_pre_bps or abs(pre_bps) > max_abs_pre_bps:
+            continue
+
+        ticker = best_inst.split("_", maxsplit=1)[0]
+        conf = round(
+            min(0.84, 0.58 + 0.24 * min((abs(pre_bps) - min_abs_pre_bps) / 140.0, 1.0)),
+            4,
+        )
+        if pre_bps > 0.0:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="mx_ri_fri_1730_mom_long",
+                    ticker=ticker,
+                    direction="long",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 1.005, 6),
+                    stop_price=round(cur.close * 0.995, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"{root} пятница 17:30 МСК (0 весов, не-ЦБ): импульс 17:00→17:30 "
+                        f"{pre_bps:+.0f} б.п. — продолжение к закрытию"
+                    ),
+                )
+            )
+        else:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="mx_ri_fri_1730_mom_short",
+                    ticker=ticker,
+                    direction="short",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 0.995, 6),
+                    stop_price=round(cur.close * 1.005, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"{root} пятница 17:30 МСК (0 весов, не-ЦБ): импульс 17:00→17:30 "
+                        f"{pre_bps:+.0f} б.п. — продолжение к закрытию"
+                    ),
+                )
+            )
+    return detections
 
 
 ALPHA_LAB_CBR_EQ6_TQBR: frozenset[str] = frozenset(

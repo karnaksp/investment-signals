@@ -40,6 +40,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_gap_id_ov10_fade_short_universe,
     evaluate_gap_sbn_fade_universe,
     evaluate_mx_eve_cont_morn_fade_universe,
+    evaluate_mx_ri_fri_1730_mom_universe,
     evaluate_mx_thu_1630_mom_universe,
     evaluate_ng_thu_1730_mom_universe,
     evaluate_okx_moex_basis_jump_mr,
@@ -221,6 +222,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "eve_cont_morn_fade_short",
             "mx_eve_cont_morn_fade_long",
             "mx_eve_cont_morn_fade_short",
+            "mx_ri_fri_1730_mom_long",
+            "mx_ri_fri_1730_mom_short",
             "ng_thu_1730_mom_long",
             "ng_thu_1730_mom_short",
             "mx_thu_1630_mom_long",
@@ -2079,4 +2082,74 @@ def test_mx_eve_cont_morn_fade_universe_and_guards() -> None:
     bars_late.append(TradeBar5m(ts=datetime(2026, 12, 22, 20, 50, tzinfo=UTC), close=90.0, sum_qty=5.0, sum_pv=450.0, n_trades=2, spread_bps=2.0))
     bars_late.sort(key=lambda b: b.ts)
     assert [d.signal_type for d in evaluate_mx_eve_cont_morn_fade_universe({"MXH7_SPBFUT": bars_late})] == ["mx_eve_cont_morn_fade_long"]
+
+
+def _make_mx_ri_fri_1730_bars(
+    *,
+    day_utc: tuple[int, int, int] = (2026, 12, 25),  # Friday (non-CBR)
+    pre_mult: float = 1.006,
+    trigger_hm_utc: tuple[int, int] = (14, 30),  # 17:30 MSK
+    spread_bps: float | None = 1.5,
+    prev_day_vol: float = 500.0,
+    extra_after_trigger: bool = False,
+) -> list[TradeBar5m]:
+    y, m, d = day_utc
+    bars = [
+        TradeBar5m(ts=datetime(y, m, d - 1, 14, 0, tzinfo=UTC), close=100.0, sum_qty=prev_day_vol, sum_pv=prev_day_vol * 100.0, n_trades=20, spread_bps=spread_bps),
+        TradeBar5m(ts=datetime(y, m, d, 14, 0, tzinfo=UTC), close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=15, spread_bps=spread_bps),
+        TradeBar5m(
+            ts=datetime(y, m, d, trigger_hm_utc[0], trigger_hm_utc[1], tzinfo=UTC),
+            close=100.0 * pre_mult,
+            sum_qty=100.0,
+            sum_pv=100.0 * 100.0 * pre_mult,
+            n_trades=15,
+            spread_bps=spread_bps,
+        ),
+    ]
+    if extra_after_trigger:
+        bars.append(
+            TradeBar5m(
+                ts=datetime(y, m, d, 14, 35, tzinfo=UTC),
+                close=100.0 * pre_mult,
+                sum_qty=100.0,
+                sum_pv=100.0 * 100.0 * pre_mult,
+                n_trades=15,
+                spread_bps=spread_bps,
+            )
+        )
+    return bars
+
+
+def test_mx_ri_fri_1730_mom_universe_and_guards() -> None:
+    """Verify Iter 26 mx_ri_fri_1730_mom_{long,short} EX-CBR Friday gates and catalog."""
+    assert "mx_ri_fri_1730_mom_long" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert "mx_ri_fri_1730_mom_short" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert SIGNAL_PLAYBOOKS["mx_ri_fri_1730_mom_long"][0] == GROUP_SHADOW
+    assert "пятница 17:30 МСК" in signal_type_label_ru("mx_ri_fri_1730_mom_short")
+
+    # Both MX and RI front contracts fire on a non-CBR Friday (2026-12-25); far contract ignored.
+    uni_l = {
+        "MXH7_SPBFUT": _make_mx_ri_fri_1730_bars(pre_mult=1.006, prev_day_vol=900.0),
+        "MXM7_SPBFUT": _make_mx_ri_fri_1730_bars(pre_mult=0.994, prev_day_vol=100.0),
+        "RIH7_SPBFUT": _make_mx_ri_fri_1730_bars(pre_mult=0.994, prev_day_vol=800.0),
+        "SIH7_SPBFUT": _make_mx_ri_fri_1730_bars(pre_mult=1.006, prev_day_vol=9999.0),
+    }
+    dets = evaluate_mx_ri_fri_1730_mom_universe(uni_l, cbr_key_rate_dates=frozenset({"2026-12-18"}))
+    assert [(d.signal_type, d.ticker, d.direction) for d in dets] == [
+        ("mx_ri_fri_1730_mom_long", "MXH7", "long"),
+        ("mx_ri_fri_1730_mom_short", "RIH7", "short"),
+    ]
+    assert "mx_ri_fri_1730_mom_long" in {
+        d.signal_type
+        for d in evaluate_alpha_lab_iter5_5m_universe(uni_l, cbr_key_rate_dates=frozenset({"2026-12-18"}))
+    }
+
+    # CBR Friday veto (0% overlap with cbr_presser_1600_mom).
+    assert evaluate_mx_ri_fri_1730_mom_universe(uni_l, cbr_key_rate_dates=frozenset({"2026-12-25"})) == []
+    # Thursday veto, small move (<40 bp), extreme cap (>500 bp), once-per-day, wide spread.
+    assert evaluate_mx_ri_fri_1730_mom_universe({"MXH7_SPBFUT": _make_mx_ri_fri_1730_bars(day_utc=(2026, 12, 24))}) == []
+    assert evaluate_mx_ri_fri_1730_mom_universe({"MXH7_SPBFUT": _make_mx_ri_fri_1730_bars(pre_mult=1.003)}) == []
+    assert evaluate_mx_ri_fri_1730_mom_universe({"MXH7_SPBFUT": _make_mx_ri_fri_1730_bars(pre_mult=1.06)}) == []
+    assert evaluate_mx_ri_fri_1730_mom_universe({"MXH7_SPBFUT": _make_mx_ri_fri_1730_bars(extra_after_trigger=True)}) == []
+    assert evaluate_mx_ri_fri_1730_mom_universe({"MXH7_SPBFUT": _make_mx_ri_fri_1730_bars(spread_bps=20.0)}) == []
 
