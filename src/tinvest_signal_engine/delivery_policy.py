@@ -53,11 +53,11 @@ _ALWAYS_TYPES = {"trading_status_changed", "market_access_changed"}
 INFORMATIONAL_NOTIFICATION_TYPES = SESSION_SIGNAL_TYPES | _ALWAYS_TYPES | {
     REPORT_SIGNAL_TYPE, "premarket_briefing",
 }
-MINIMUM_TRADING_NOTIONAL_RUB = 45_000_000.0
-BULL_TRAP_SHORT_MIN_NOTIONAL_RUB = 6_000_000.0
+MINIMUM_TRADING_NOTIONAL_RUB = 100_000_000.0
+BULL_TRAP_SHORT_MIN_NOTIONAL_RUB = 100_000_000.0
 FIVE_MINUTE_PATTERN_MIN_NOTIONAL_RUB = BULL_TRAP_SHORT_MIN_NOTIONAL_RUB
-PROMOTED_SHADOW_MIN_NOTIONAL_RUB = 1_000_000.0
-CROSS_VENUE_PROMOTED_MIN_NOTIONAL_RUB = 250_000.0
+PROMOTED_SHADOW_MIN_NOTIONAL_RUB = 100_000_000.0
+CROSS_VENUE_PROMOTED_MIN_NOTIONAL_RUB = 100_000_000.0
 PROMOTED_SHADOW_SIGNAL_TYPES: frozenset[str] = (
     frozenset(
         {
@@ -135,7 +135,7 @@ class DeliveryNotionalThresholds:
     """Hot-reloaded external-delivery turnover thresholds.
 
     Thresholds may be specialized by market class and may read a signal-specific
-    payload field. Trading signals always require at least 45 million rubles.
+    payload field. Trading signals always require at least 100 million rubles.
     Invalid runtime files never replace the last known-good policy.
     """
 

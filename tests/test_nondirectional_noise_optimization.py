@@ -85,7 +85,7 @@ def test_orderbook_noise_can_still_be_explicitly_promoted_via_type_rules(monkeyp
         monkeypatch,
         SIGNAL_DELIVERY_TYPE_RULES_JSON=json.dumps({"obi_dynamics": {"min_abs_z": 8.0}}),
     )
-    out = policy.apply(_sig("obi_dynamics", z_score=9.0, payload={"window_notional": 60_000_000.0}))
+    out = policy.apply(_sig("obi_dynamics", z_score=9.0, payload={"window_notional": 120_000_000.0}))
     assert out.payload["delivery_status"] == "delivered"
     assert out.payload["delivery_reason"] == "type_rule_abs_z"
 
@@ -116,14 +116,14 @@ def test_trade_rate_spike_filters_thin_sessions_and_flat_tape(monkeypatch) -> No
 
     # Flat tape inside main session
     flat = policy.apply(
-        _sig("trade_rate_spike", z_score=8.5, payload={"price_change_bps": 8.0, "window_notional": 80_000_000.0})
+        _sig("trade_rate_spike", z_score=8.5, payload={"price_change_bps": 8.0, "window_notional": 120_000_000.0})
     )
     assert flat.payload["delivery_status"] == "suppressed"
     assert flat.payload["delivery_reason"] == "activity_without_price_move"
 
     # Material main-session spike passes
     good = policy.apply(
-        _sig("trade_rate_spike", z_score=8.0, payload={"price_change_bps": -28.0, "window_notional": 50_000_000.0})
+        _sig("trade_rate_spike", z_score=8.0, payload={"price_change_bps": -28.0, "window_notional": 120_000_000.0})
     )
     assert good.payload["delivery_status"] == "delivered"
     assert good.payload["delivery_reason"] == "momentum_quality_and_z"
@@ -157,7 +157,7 @@ def test_futures_positioning_enforces_ng_threshold_z_and_cooldown(monkeypatch) -
             class_code="SPBFUT",
             z_score=5.8,
             detected_at=t0,
-            payload={"price_change_bps": 30.0, "window_notional": 60_000_000.0},
+            payload={"price_change_bps": 30.0, "window_notional": 120_000_000.0},
         )
     )
     assert low_z.payload["delivery_status"] == "suppressed"
@@ -171,7 +171,7 @@ def test_futures_positioning_enforces_ng_threshold_z_and_cooldown(monkeypatch) -
             class_code="SPBFUT",
             z_score=7.0,
             detected_at=t0,
-            payload={"price_change_bps": 32.0, "window_notional": 60_000_000.0},
+            payload={"price_change_bps": 32.0, "window_notional": 120_000_000.0},
         )
     )
     assert ng_weak.payload["delivery_status"] == "suppressed"
@@ -185,7 +185,7 @@ def test_futures_positioning_enforces_ng_threshold_z_and_cooldown(monkeypatch) -
             class_code="SPBFUT",
             z_score=7.0,
             detected_at=t0,
-            payload={"price_change_bps": 44.0, "window_notional": 60_000_000.0},
+            payload={"price_change_bps": 44.0, "window_notional": 120_000_000.0},
         )
     )
     assert ng_ok.payload["delivery_status"] == "delivered"
@@ -199,7 +199,7 @@ def test_futures_positioning_enforces_ng_threshold_z_and_cooldown(monkeypatch) -
             class_code="SPBFUT",
             z_score=8.0,
             detected_at=t0 + timedelta(minutes=5),
-            payload={"price_change_bps": 50.0, "window_notional": 60_000_000.0},
+            payload={"price_change_bps": 50.0, "window_notional": 120_000_000.0},
         )
     )
     assert ng_dup.payload["delivery_status"] == "suppressed"

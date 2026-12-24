@@ -124,7 +124,7 @@ def _signal(kind=TYPES[0], **overrides):
     payload = {
         "curve_strong": True, "curve_version": "futures_curve_v1", "evidence_status": "experimental",
         "baseline_points": 120, "persistence_seconds": 30, "quote_age_seconds": 1,
-        "quote_skew_seconds": 1, "window_notional": 45_000_000, "window_notional_currency": "RUB", "legs": legs,
+        "quote_skew_seconds": 1, "window_notional": 100_000_000, "window_notional_currency": "RUB", "legs": legs,
     }
     payload.update(overrides)
     return TriggerSignal(

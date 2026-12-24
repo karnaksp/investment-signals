@@ -55,7 +55,7 @@ def _signal(*, source_event_at: datetime) -> TriggerSignal:
         z_score=7.5,
         window_seconds=60,
         summary="volume",
-        payload={"quality_score": 95, "window_notional": 45_000_001.0, "price_change_bps": 30.0},
+        payload={"quality_score": 95, "window_notional": 100_000_001.0, "price_change_bps": 30.0},
         source_event_id="event-1",
         source_event_at=source_event_at,
     )
@@ -142,7 +142,7 @@ def test_forced_stale_suppression_does_not_create_fresh_activity_context() -> No
         source_event_type="trade",
         signal_type="price_jump",
         z_score=6.2,
-        payload={"quality_score": 80, "window_notional": 45_000_001.0},
+        payload={"quality_score": 80, "window_notional": 100_000_001.0},
     )
 
     governed = adapter._govern_delivery(fresh_liquidity)

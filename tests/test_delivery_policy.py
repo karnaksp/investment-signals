@@ -38,7 +38,7 @@ def _settings(monkeypatch, **env: str) -> RuntimeSettings:
 def _signal(**kwargs) -> TriggerSignal:
     payload = {
         "quality_score": 70,
-        "window_notional": 45_000_001.0,
+        "window_notional": 100_000_001.0,
         "price_change_bps": 30.0,
     }
     payload.update(kwargs.pop("payload", {}))
@@ -496,7 +496,7 @@ def test_tqbr_aggressive_trade_burst_below_turnover_floor_is_suppressed(
 
     assert out.payload["delivery_status"] == "suppressed"
     assert out.payload["delivery_reason"] == "notional_below_delivery_threshold"
-    assert out.payload["delivery_min_notional_rub"] == 45_000_000.0
+    assert out.payload["delivery_min_notional_rub"] == 100_000_000.0
     assert out.payload["delivery_notional_field"] == "estimated_notional"
     assert out.payload["delivery_observed_notional_rub"] == 19_999_999.0
 
@@ -514,15 +514,15 @@ def test_tqbr_aggressive_trade_burst_at_turnover_floor_is_realtime(
     out = policy.apply(
         _signal(
             signal_type="aggressive_trade_burst",
-            payload={"quality_score": 1, "estimated_notional": 45_000_000.0},
+            payload={"quality_score": 1, "estimated_notional": 100_000_000.0},
             z_score=0.0,
         )
     )
 
     assert out.payload["delivery_status"] == "delivered"
     assert out.payload["delivery_reason"] == "owner_realtime_rollout"
-    assert out.payload["delivery_min_notional_rub"] == 45_000_000.0
-    assert out.payload["delivery_observed_notional_rub"] == 45_000_000.0
+    assert out.payload["delivery_min_notional_rub"] == 100_000_000.0
+    assert out.payload["delivery_observed_notional_rub"] == 100_000_000.0
 
 
 def test_spbfut_aggressive_trade_burst_below_turnover_floor_is_suppressed(
@@ -548,7 +548,7 @@ def test_spbfut_aggressive_trade_burst_below_turnover_floor_is_suppressed(
 
     assert out.payload["delivery_status"] == "suppressed"
     assert out.payload["delivery_reason"] == "notional_below_delivery_threshold"
-    assert out.payload["delivery_min_notional_rub"] == 45_000_000.0
+    assert out.payload["delivery_min_notional_rub"] == 100_000_000.0
     assert out.payload["delivery_notional_field"] == "estimated_notional"
     assert out.payload["delivery_observed_notional_rub"] == 19_999_999.0
 
@@ -569,14 +569,14 @@ def test_spbfut_aggressive_trade_burst_at_turnover_floor_is_realtime(
             ticker="SiZ6",
             class_code="SPBFUT",
             signal_type="aggressive_trade_burst",
-            payload={"quality_score": 1, "estimated_notional": 45_000_000.0},
+            payload={"quality_score": 1, "estimated_notional": 100_000_000.0},
             z_score=0.0,
         )
     )
 
     assert out.payload["delivery_status"] == "delivered"
     assert out.payload["delivery_reason"] == "owner_realtime_rollout"
-    assert out.payload["delivery_min_notional_rub"] == 45_000_000.0
+    assert out.payload["delivery_min_notional_rub"] == 100_000_000.0
     assert out.payload["delivery_notional_field"] == "estimated_notional"
 
 
@@ -657,7 +657,7 @@ def test_notional_threshold_file_is_hot_reloaded(monkeypatch, tmp_path) -> None:
     policy_path.write_text(
         json.dumps(
             {
-                "default_min_notional_rub": 50_000_000,
+                "default_min_notional_rub": 150_000_000,
                 "signal_min_notional_rub": {},
             }
         ),
@@ -672,7 +672,7 @@ def test_notional_threshold_file_is_hot_reloaded(monkeypatch, tmp_path) -> None:
     )
     signal = _signal(
         signal_type="trade_rate_spike",
-        payload={"quality_score": 99, "window_notional": 45_000_000},
+        payload={"quality_score": 99, "window_notional": 120_000_000},
         z_score=20.0,
     )
 
@@ -681,8 +681,8 @@ def test_notional_threshold_file_is_hot_reloaded(monkeypatch, tmp_path) -> None:
     policy_path.write_text(
         json.dumps(
             {
-                "default_min_notional_rub": 50_000_000,
-                "signal_min_notional_rub": {"trade_rate_spike": 44_000_000},
+                "default_min_notional_rub": 150_000_000,
+                "signal_min_notional_rub": {"trade_rate_spike": 110_000_000},
             }
         ),
         encoding="utf-8",
@@ -695,7 +695,7 @@ def test_notional_threshold_file_is_hot_reloaded(monkeypatch, tmp_path) -> None:
     "obi_dynamics", "confirmed_impulse_long", "confirmed_impulse_short",
     "liquidity_vacuum", "futures_positioning", "aggressive_trade_burst",
 ])
-@pytest.mark.parametrize("amount", [None, 0, 44_999_999.99, float("nan"), float("inf")])
+@pytest.mark.parametrize("amount", [None, 0, 99_999_999.99, float("nan"), float("inf")])
 def test_rollout_signals_cannot_bypass_mandatory_turnover(monkeypatch, kind, amount):
     policy = DeliveryPolicy(_settings(
         monkeypatch,
@@ -707,8 +707,8 @@ def test_rollout_signals_cannot_bypass_mandatory_turnover(monkeypatch, kind, amo
     assert policy.apply(signal).payload["delivery_reason"] == "notional_below_delivery_threshold"
 
 
-@pytest.mark.parametrize("amount", [None, 0, 5_999_999.99, float("nan"), float("inf")])
-def test_bull_trap_short_enforces_calibrated_6m_turnover_floor(monkeypatch, amount):
+@pytest.mark.parametrize("amount", [None, 0, 67_890_000.0, 99_999_999.99, float("nan"), float("inf")])
+def test_bull_trap_short_enforces_100m_turnover_floor(monkeypatch, amount):
     policy = DeliveryPolicy(_settings(
         monkeypatch,
         SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE="conf/delivery-notional-policy.json",
@@ -722,7 +722,7 @@ def test_bull_trap_short_enforces_calibrated_6m_turnover_floor(monkeypatch, amou
     assert policy.apply(signal).payload["delivery_reason"] == "notional_below_delivery_threshold"
 
 
-def test_bull_trap_short_delivers_mid_notional_spbfut_above_6m(monkeypatch):
+def test_bull_trap_short_delivers_spbfut_at_100m_floor(monkeypatch):
     policy = DeliveryPolicy(_settings(
         monkeypatch,
         SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE="conf/delivery-notional-policy.json",
@@ -731,11 +731,59 @@ def test_bull_trap_short_delivers_mid_notional_spbfut_above_6m(monkeypatch):
         ticker="GLZ6",
         class_code="SPBFUT",
         signal_type="bull_trap_short",
-        payload={"quality_score": 82, "window_notional": 8_620_000},
+        payload={"quality_score": 82, "window_notional": 100_000_000},
     )
     applied = policy.apply(signal)
     assert applied.payload["delivery_status"] == "delivered"
-    assert applied.payload["delivery_min_notional_rub"] == 6_000_000.0
+    assert applied.payload["delivery_min_notional_rub"] == 100_000_000.0
+
+
+def test_crh7_aggressive_trade_burst_67_89m_suppressed_and_all_trading_types_100m(monkeypatch):
+    policy = DeliveryPolicy(_settings(
+        monkeypatch,
+        SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE="conf/delivery-notional-policy.json",
+    ))
+    suppressed = policy.apply(
+        _signal(
+            instrument_id="CRH7_SPBFUT",
+            ticker="CRH7",
+            class_code="SPBFUT",
+            signal_type="aggressive_trade_burst",
+            payload={"quality_score": 95, "estimated_notional": 67_890_000.0},
+            z_score=0.0,
+        )
+    )
+    assert suppressed.payload["delivery_status"] == "suppressed"
+    assert suppressed.payload["delivery_reason"] == "notional_below_delivery_threshold"
+    assert suppressed.payload["delivery_min_notional_rub"] == 100_000_000.0
+    assert suppressed.payload["delivery_observed_notional_rub"] == 67_890_000.0
+
+    delivered = policy.apply(
+        _signal(
+            instrument_id="CRH7_SPBFUT",
+            ticker="CRH7",
+            class_code="SPBFUT",
+            signal_type="aggressive_trade_burst",
+            payload={"quality_score": 95, "estimated_notional": 100_000_000.0},
+            z_score=0.0,
+        )
+    )
+    assert delivered.payload["delivery_status"] == "delivered"
+
+    thresholds = policy.notional_thresholds
+    for st, cls in (
+        ("aggressive_trade_burst", "SPBFUT"),
+        ("aggressive_trade_burst", "TQBR"),
+        ("bull_trap_short", "SPBFUT"),
+        ("gold_miner_catchup_long", "TQBR"),
+        ("local_crypto_venue_spread_short", "SPBDMFUT"),
+        ("confirmed_impulse_long", "SPBFUT"),
+        ("futures_positioning", "SPBFUT"),
+        ("price_jump", "TQBR"),
+        ("volume_spike", "SPBFUT"),
+    ):
+        assert thresholds.minimum_for(st, cls) == 100_000_000.0, f"{st}/{cls}"
+    assert thresholds.minimum_for("market_session_open", "SPBFUT") == 0.0
 
 
 def test_zero_override_cannot_disable_trading_minimum(monkeypatch, tmp_path):
@@ -747,8 +795,8 @@ def test_zero_override_cannot_disable_trading_minimum(monkeypatch, tmp_path):
     thresholds = DeliveryNotionalThresholds(_settings(
         monkeypatch, SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE=str(path),
     ))
-    assert not thresholds.allows("obi_dynamics", {"window_notional": 44_999_999})
-    assert thresholds.allows("obi_dynamics", {"window_notional": 45_000_000})
+    assert not thresholds.allows("obi_dynamics", {"window_notional": 99_999_999})
+    assert thresholds.allows("obi_dynamics", {"window_notional": 100_000_000})
 
 
 def test_futures_turnover_is_converted_once_and_unknown_specification_fails_closed(tmp_path):
@@ -791,7 +839,7 @@ def test_queued_signal_below_floor_is_rejected_before_external_delivery(monkeypa
 def test_obi_dynamics_cooldown_bounds_orderbook_spam(monkeypatch, tmp_path):
     policy_path = tmp_path / "delivery-notional-policy.json"
     policy_path.write_text(
-        json.dumps({"default_min_notional_rub": 45_000_000}),
+        json.dumps({"default_min_notional_rub": 100_000_000}),
         encoding="utf-8",
     )
     policy = DeliveryPolicy(
@@ -813,7 +861,7 @@ def test_obi_dynamics_cooldown_bounds_orderbook_spam(monkeypatch, tmp_path):
             detected_at=start,
             signal_type="obi_dynamics",
             source_event_type="orderbook",
-            payload={"quality_score": 90, "window_notional": 50_000_000},
+            payload={"quality_score": 90, "window_notional": 120_000_000},
             z_score=6.0,
         )
     )
@@ -826,7 +874,7 @@ def test_obi_dynamics_cooldown_bounds_orderbook_spam(monkeypatch, tmp_path):
             detected_at=start + timedelta(seconds=30),
             signal_type="obi_dynamics",
             source_event_type="orderbook",
-            payload={"quality_score": 90, "window_notional": 50_000_000},
+            payload={"quality_score": 90, "window_notional": 120_000_000},
             z_score=6.0,
         )
     )
@@ -840,7 +888,7 @@ def test_obi_dynamics_cooldown_bounds_orderbook_spam(monkeypatch, tmp_path):
             detected_at=start + timedelta(seconds=350),
             signal_type="obi_dynamics",
             source_event_type="orderbook",
-            payload={"quality_score": 90, "window_notional": 50_000_000},
+            payload={"quality_score": 90, "window_notional": 120_000_000},
             z_score=6.0,
         )
     )
@@ -850,7 +898,7 @@ def test_obi_dynamics_cooldown_bounds_orderbook_spam(monkeypatch, tmp_path):
 def test_secondary_signals_suppressed_after_primary_impulse(monkeypatch, tmp_path):
     policy_path = tmp_path / "delivery-notional-policy.json"
     policy_path.write_text(
-        json.dumps({"default_min_notional_rub": 45_000_000}),
+        json.dumps({"default_min_notional_rub": 100_000_000}),
         encoding="utf-8",
     )
     policy = DeliveryPolicy(
@@ -869,7 +917,7 @@ def test_secondary_signals_suppressed_after_primary_impulse(monkeypatch, tmp_pat
             detected_at=start,
             signal_type="confirmed_impulse_long",
             source_event_type="trade",
-            payload={"quality_score": 95, "window_notional": 60_000_000},
+            payload={"quality_score": 95, "window_notional": 120_000_000},
             z_score=7.0,
         )
     )
@@ -882,7 +930,7 @@ def test_secondary_signals_suppressed_after_primary_impulse(monkeypatch, tmp_pat
             detected_at=start + timedelta(seconds=10),
             signal_type="trade_rate_spike",
             source_event_type="trade",
-            payload={"quality_score": 95, "window_notional": 60_000_000},
+            payload={"quality_score": 95, "window_notional": 120_000_000},
             z_score=8.0,
         )
     )
@@ -896,7 +944,7 @@ def test_secondary_signals_suppressed_after_primary_impulse(monkeypatch, tmp_pat
             detected_at=start + timedelta(seconds=20),
             signal_type="obi_dynamics",
             source_event_type="orderbook",
-            payload={"quality_score": 90, "window_notional": 60_000_000},
+            payload={"quality_score": 90, "window_notional": 120_000_000},
             z_score=6.0,
         )
     )

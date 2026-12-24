@@ -172,7 +172,7 @@ def _signal(
 ) -> TriggerSignal:
     base_payload: dict[str, Any] = {
         "quality_score": 85,
-        "window_notional": 50_000_000.0,
+        "window_notional": 100_000_000.0,
         "telegram_html": "<b>Signal</b>",
     }
     if payload:

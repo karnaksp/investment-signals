@@ -320,8 +320,8 @@ def test_signal_detector_builds_5m_bars_from_trades_persists_state_and_delivers_
     delivered = policy.apply(_replace(enriched, detected_at=roll_tick_time))
     assert delivered.payload["delivery_status"] == "delivered"
 
-    # Also verify calibrated 6M RUB floor passes mid-turnover SPBFUT (e.g. 8.6M RUB GLZ6/BMZ6)
-    # and suppresses thin back-month (< 6M RUB, e.g. 1.2M RUB BMF7)
+    # Also verify calibrated 100M RUB floor passes SPBFUT at >= 100M RUB
+    # and suppresses below 100M RUB (e.g. 67.89M RUB)
     mid_cap_sig = normalize_signal_turnover(
         sig.__class__(
             **{
@@ -329,7 +329,7 @@ def test_signal_detector_builds_5m_bars_from_trades_persists_state_and_delivers_
                 "ticker": "GLZ6",
                 "instrument_id": "GLZ6_SPBFUT",
                 "detected_at": roll_tick_time,
-                "payload": {**sig.payload, "window_notional": 8_620_000.0, "window_notional_currency": "RUB"},
+                "payload": {**sig.payload, "window_notional": 100_000_000.0, "window_notional_currency": "RUB"},
             }
         ),
         instruments_file,
@@ -342,7 +342,7 @@ def test_signal_detector_builds_5m_bars_from_trades_persists_state_and_delivers_
             "ticker": "BMF7",
             "instrument_id": "BMF7_SPBFUT",
             "detected_at": roll_tick_time,
-            "payload": {**sig.payload, "window_notional": 1_240_000.0, "window_notional_currency": "RUB"},
+            "payload": {**sig.payload, "window_notional": 67_890_000.0, "window_notional_currency": "RUB"},
         }
     )
     suppressed = policy.apply(thin_back_month_sig)

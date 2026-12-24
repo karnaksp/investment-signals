@@ -484,7 +484,7 @@ def test_end_to_end_detector_cross_metal_and_pdh_persistence_and_delivery(
     thresholds = DeliveryNotionalThresholds(runtime_settings)
 
     for st in WAVE2_PATTERN_SIGNAL_TYPES:
-        assert thresholds.minimum_for(st, "SPBFUT") == 6_000_000.0
+        assert thresholds.minimum_for(st, "SPBFUT") == 100_000_000.0
         assert signal_type_ru(st) != st.replace("_", " ")
 
     enriched = enrich_signal_for_delivery(norm_sig, llm_service=llm_uc)
@@ -497,7 +497,13 @@ def test_end_to_end_detector_cross_metal_and_pdh_persistence_and_delivery(
 
     from dataclasses import replace as _replace
 
-    applied = policy.apply(_replace(enriched, detected_at=roll_ts))
+    applied = policy.apply(
+        _replace(
+            enriched,
+            detected_at=roll_ts,
+            payload={**enriched.payload, "window_notional": 100_000_000.0},
+        )
+    )
     assert applied.payload["delivery_status"] == "delivered"
     assert applied.payload["delivery_reason"] == "owner_realtime_rollout"
 
@@ -576,7 +582,7 @@ def test_us_judas_restricted_to_us_session_linked_instruments(
         z_score=2.5,
         severity=2,
         summary="us judas on sber",
-        payload={"window_notional": 32_940_000.0, "direction": "short"},
+        payload={"window_notional": 100_000_000.0, "direction": "short"},
     )
     decision = policy.apply(srh7_sig)
     assert decision.payload["delivery_status"] == "suppressed"

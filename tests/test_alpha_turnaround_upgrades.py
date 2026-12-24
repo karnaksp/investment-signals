@@ -95,7 +95,7 @@ def test_compute_confirmed_impulse_levels_long_and_short() -> None:
 
 def test_delivery_policy_honors_shadow_override_and_thin_session_guard(monkeypatch) -> None:
     monkeypatch.setenv("SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE", "conf/delivery-notional-policy.json")
-    monkeypatch.setenv("SIGNAL_DELIVERY_DEFAULT_MIN_NOTIONAL_RUB", "45000000")
+    monkeypatch.setenv("SIGNAL_DELIVERY_DEFAULT_MIN_NOTIONAL_RUB", "100000000")
     settings = RuntimeSettings.from_env(service_name="delivery_worker")
     policy = DeliveryPolicy(
         settings,
@@ -118,7 +118,7 @@ def test_delivery_policy_honors_shadow_override_and_thin_session_guard(monkeypat
         z_score=3.0,
         window_seconds=300,
         summary="test",
-        payload={"quality_score": 90, "window_notional": 10_000_000},
+        payload={"quality_score": 90, "window_notional": 100_000_000},
     )
     assert policy.apply(sig_bear).payload["delivery_reason"] == "shadow_manual_override"
 
@@ -138,7 +138,7 @@ def test_delivery_policy_honors_shadow_override_and_thin_session_guard(monkeypat
         z_score=3.0,
         window_seconds=300,
         summary="test",
-        payload={"quality_score": 90, "window_notional": 10_000_000},
+        payload={"quality_score": 90, "window_notional": 100_000_000},
     )
     assert policy.apply(sig_bull_eve).payload["delivery_reason"] == "thin_session_structural_blocked"
 
@@ -157,6 +157,6 @@ def test_delivery_policy_honors_shadow_override_and_thin_session_guard(monkeypat
         z_score=3.0,
         window_seconds=300,
         summary="test",
-        payload={"quality_score": 90, "window_notional": 10_000_000},
+        payload={"quality_score": 90, "window_notional": 100_000_000},
     )
     assert policy.apply(sig_bull_main).payload["delivery_status"] == "delivered"
