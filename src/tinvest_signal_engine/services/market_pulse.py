@@ -574,6 +574,91 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         filtered.reverse()
         return best_inst, filtered
 
+    def fetch_orderflow_bars(
+        self,
+        instrument_id: str,
+        *,
+        hours: int = 24,
+        bucket_minutes: int = 15,
+        limit: int = 180,
+        at: datetime | None = None,
+    ) -> dict[str, dict[str, float]]:
+        """Fetch bucketed real Buy/Sell volume, PV sum, and Open Interest from market_raw_events."""
+        safe_inst = (instrument_id or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,32}", safe_inst):
+            return {}
+        now = at or datetime.now(tz=UTC)
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=UTC)
+        msk_now = now + timedelta(hours=3)
+        msk_date = msk_now.date()
+        is_non_trading = msk_date.weekday() >= 5 or is_moex_holiday(msk_date)
+        prev_non_trading = (
+            (msk_date - timedelta(days=1)).weekday() >= 5
+            or is_moex_holiday(msk_date - timedelta(days=1))
+        )
+        if is_non_trading or (prev_non_trading and msk_now.hour < 10):
+            lookback_h = max(hours, 144)
+        elif msk_now.hour < 10:
+            lookback_h = max(hours, 36)
+        else:
+            lookback_h = hours
+        # market_raw_events has a 7-day TTL
+        lookback_h = min(max(1, int(lookback_h)), 168)
+        since_dt = now - timedelta(hours=lookback_h)
+        since = since_dt.strftime("%Y-%m-%d %H:%M:%S")
+        since_date = since_dt.strftime("%Y-%m-%d")
+        bm = max(1, min(240, int(bucket_minutes)))
+        lim = max(10, min(360, int(limit)))
+        sql = f"""
+        SELECT
+            toStartOfInterval(source_time, INTERVAL {bm} MINUTE) AS bucket_utc,
+            sumIf(
+                JSONExtractFloat(payload_json, 'quantity'),
+                event_type = 'trade' AND position(payload_json, 'BUY') > 0
+            ) AS buy_qty,
+            sumIf(
+                JSONExtractFloat(payload_json, 'quantity'),
+                event_type = 'trade' AND position(payload_json, 'SELL') > 0
+            ) AS sell_qty,
+            sumIf(
+                (JSONExtractFloat(payload_json, 'price', 'units') + JSONExtractFloat(payload_json, 'price', 'nano') / 1e9)
+                * JSONExtractFloat(payload_json, 'quantity'),
+                event_type = 'trade'
+            ) AS sum_pv,
+            argMaxIf(
+                JSONExtractFloat(payload_json, 'open_interest'),
+                source_time,
+                event_type = 'open_interest' AND JSONExtractFloat(payload_json, 'open_interest') > 0
+            ) AS oi
+        FROM {self._database}.market_raw_events
+        WHERE event_type IN ('trade', 'open_interest')
+          AND toDate(source_time) >= toDate('{since_date}')
+          AND instrument_id = '{safe_inst}'
+          AND source_time >= toDateTime('{since}')
+        GROUP BY bucket_utc
+        HAVING (buy_qty + sell_qty) > 0 OR oi > 0
+        ORDER BY bucket_utc DESC
+        LIMIT {lim}
+        """
+        try:
+            rows = self._query_json(sql)
+        except Exception as exc:
+            logger.debug("ClickHouse orderflow bars failed for %s: %s", safe_inst, exc)
+            return {}
+        out: dict[str, dict[str, float]] = {}
+        for r in rows:
+            bkey = str(r.get("bucket_utc") or "")[:19]
+            if not bkey:
+                continue
+            out[bkey] = {
+                "buy_qty": float(r.get("buy_qty") or 0.0),
+                "sell_qty": float(r.get("sell_qty") or 0.0),
+                "sum_pv": float(r.get("sum_pv") or 0.0),
+                "oi": float(r.get("oi") or 0.0),
+            }
+        return out
+
     def fetch_intraday_series_multi(
         self,
         tickers: Sequence[str],

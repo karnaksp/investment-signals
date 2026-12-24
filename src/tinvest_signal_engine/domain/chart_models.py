@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import html
+import math
 import re
+import statistics
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, TypeVar
@@ -293,6 +295,214 @@ class IntradayPoint:
     open_price: float = 0.0
     activity: int = 0
     date_label: str = ""
+    buy_volume: float = 0.0
+    sell_volume: float = 0.0
+    open_interest: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class OrderflowChartMetrics:
+    """Exact order-flow, VWAP ±1σ, VPVR (POC / VA 70%), OI, and absorption metrics."""
+
+    deltas: tuple[float, ...]
+    cvd: tuple[float, ...]
+    vwap: tuple[float, ...]
+    vwap_sd1: tuple[float, ...]
+    oi_values: tuple[float | None, ...]
+    delta_oi: tuple[float, ...]
+    has_oi: bool
+    total_buy: float
+    total_sell: float
+    buy_pct: float
+    vp_lo: float
+    vp_step: float
+    vp_buy_bins: tuple[float, ...]
+    vp_sell_bins: tuple[float, ...]
+    vp_va_indices: frozenset[int]
+    poc_price: float
+    vah_price: float
+    val_price: float
+    absorption_markers: tuple[tuple[int, str, str], ...]
+
+
+def _fmt_compact_delta(val: float) -> str:
+    sign = "+" if val > 0 else ("-" if val < 0 else "")
+    av = abs(val)
+    if av >= 1_000_000:
+        return f"{sign}{av / 1_000_000:.1f}M"
+    if av >= 10_000:
+        return f"{sign}{av / 1_000:.0f}K"
+    if av >= 1_000:
+        return f"{sign}{av / 1_000:.1f}K"
+    return f"{sign}{round(av)}"
+
+
+def compute_orderflow_chart_metrics(
+    points: Sequence[IntradayPoint],
+    *,
+    num_bins: int = 24,
+) -> OrderflowChartMetrics | None:
+    """Compute exact Delta/CVD, O(n) VWAP ±1σ, VPVR POC/VA70, OI/ΔOI, and absorption markers."""
+    n = len(points)
+    if n < 4:
+        return None
+    vols = [max(0.0, float(p.buy_volume)) + max(0.0, float(p.sell_volume)) for p in points]
+    total_vol = sum(vols)
+    if total_vol <= 0.0:
+        return None
+
+    total_buy = sum(max(0.0, float(p.buy_volume)) for p in points)
+    total_sell = sum(max(0.0, float(p.sell_volume)) for p in points)
+    buy_pct = (total_buy / total_vol) * 100.0
+
+    deltas: list[float] = []
+    cvd: list[float] = []
+    vwap_list: list[float] = []
+    sd1_list: list[float] = []
+    cum_d = 0.0
+    cum_v = 0.0
+    cum_pv = 0.0
+    cum_pv2 = 0.0
+
+    for p, v in zip(points, vols, strict=False):
+        bv = max(0.0, float(p.buy_volume))
+        sv = max(0.0, float(p.sell_volume))
+        d = bv - sv
+        cum_d += d
+        deltas.append(d)
+        cvd.append(cum_d)
+
+        hi = p.high if p.high > 0 else p.price
+        lo = p.low if p.low > 0 else p.price
+        tp = (hi + lo + p.price) / 3.0 if (hi > 0 and lo > 0) else p.price
+        bar_px = p.vwap if p.vwap > 0 else tp
+        w = v if v > 0 else (float(p.activity) if p.activity > 0 else 1.0)
+        cum_v += w
+        cum_pv += bar_px * w
+        cum_pv2 += (bar_px * bar_px) * w
+        vw = cum_pv / cum_v
+        var = max(0.0, (cum_pv2 / cum_v) - (vw * vw))
+        vwap_list.append(vw)
+        sd1_list.append(math.sqrt(var))
+
+    # Forward-fill positive Open Interest
+    raw_oi = [p.open_interest if (p.open_interest is not None and p.open_interest > 0) else None for p in points]
+    has_oi = sum(1 for v in raw_oi if v is not None) >= 2
+    oi_filled: list[float | None] = []
+    last_oi: float | None = None
+    for v in raw_oi:
+        if v is not None:
+            last_oi = float(v)
+        oi_filled.append(last_oi)
+    delta_oi: list[float] = []
+    for i, cur in enumerate(oi_filled):
+        prev = oi_filled[i - 1] if i > 0 else None
+        if cur is not None and prev is not None:
+            delta_oi.append(cur - prev)
+        else:
+            delta_oi.append(0.0)
+
+    # Volume Profile (VPVR)
+    pos_lows = [p.low if p.low > 0 else p.price for p in points if p.price > 0]
+    pos_highs = [p.high if p.high > 0 else p.price for p in points if p.price > 0]
+    vp_lo = min(pos_lows)
+    vp_hi = max(pos_highs)
+    nbins = max(8, min(40, int(num_bins)))
+    vp_step = (vp_hi - vp_lo) / nbins if vp_hi > vp_lo else max(vp_hi * 0.001, 1e-4)
+    buy_bins = [0.0] * nbins
+    sell_bins = [0.0] * nbins
+
+    for p in points:
+        bv = max(0.0, float(p.buy_volume))
+        sv = max(0.0, float(p.sell_volume))
+        if bv + sv <= 0:
+            continue
+        p_l = p.low if p.low > 0 else p.price
+        p_h = p.high if p.high > 0 else p.price
+        if p_h < p_l:
+            p_l, p_h = p_h, p_l
+        span = p_h - p_l
+        if span <= 1e-9:
+            bi = min(nbins - 1, max(0, int((p_l - vp_lo) / vp_step)))
+            buy_bins[bi] += bv
+            sell_bins[bi] += sv
+            continue
+        for bi in range(nbins):
+            b0 = vp_lo + bi * vp_step
+            b1 = b0 + vp_step
+            ov = min(p_h, b1) - max(p_l, b0)
+            if ov > 0:
+                frac = ov / span
+                buy_bins[bi] += bv * frac
+                sell_bins[bi] += sv * frac
+
+    tot_bins = [buy_bins[i] + sell_bins[i] for i in range(nbins)]
+    poc_idx = max(range(nbins), key=lambda i: tot_bins[i])
+    poc_price = vp_lo + (poc_idx + 0.5) * vp_step
+
+    tot_vp = sum(tot_bins)
+    va_set: set[int] = {poc_idx}
+    va_vol = tot_bins[poc_idx]
+    li, ri = poc_idx - 1, poc_idx + 1
+    while va_vol < tot_vp * 0.70 and (li >= 0 or ri < nbins):
+        lv = tot_bins[li] if li >= 0 else -1.0
+        rv = tot_bins[ri] if ri < nbins else -1.0
+        if lv >= rv:
+            va_set.add(li)
+            va_vol += max(0.0, lv)
+            li -= 1
+        else:
+            va_set.add(ri)
+            va_vol += max(0.0, rv)
+            ri += 1
+    val_price = vp_lo + min(va_set) * vp_step
+    vah_price = vp_lo + (max(va_set) + 1) * vp_step
+
+    # Absorption & delta-spike markers (capped to top 6 to avoid clutter)
+    med_vol = statistics.median(vols)
+    abs_deltas = [abs(d) for d in deltas if abs(d) > 0]
+    med_abs_d = statistics.median(abs_deltas) if abs_deltas else 0.0
+    spike_thr = max(2.8 * med_abs_d, 1e-6)
+    raw_markers: list[tuple[int, float, int, str, str]] = []  # (priority, abs_d, idx, kind, lbl)
+    for i, p in enumerate(points):
+        v = vols[i]
+        d = deltas[i]
+        if v < med_vol or v <= 0:
+            continue
+        op = p.open_price if p.open_price > 0 else p.price
+        cl = p.price
+        if cl >= op and d < -0.10 * v:
+            raw_markers.append((2, abs(d), i, "buy_abs", _fmt_compact_delta(d)))
+        elif cl <= op and d > 0.10 * v:
+            raw_markers.append((2, abs(d), i, "sell_abs", _fmt_compact_delta(d)))
+        elif med_abs_d > 0 and abs(d) >= spike_thr:
+            kind = "spike_up" if d > 0 else "spike_dn"
+            raw_markers.append((1, abs(d), i, kind, _fmt_compact_delta(d)))
+    raw_markers.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    top_markers = sorted(raw_markers[:6], key=lambda item: item[2])
+    absorption_markers = tuple((idx, kind, lbl) for _, _, idx, kind, lbl in top_markers)
+
+    return OrderflowChartMetrics(
+        deltas=tuple(deltas),
+        cvd=tuple(cvd),
+        vwap=tuple(vwap_list),
+        vwap_sd1=tuple(sd1_list),
+        oi_values=tuple(oi_filled),
+        delta_oi=tuple(delta_oi),
+        has_oi=has_oi,
+        total_buy=total_buy,
+        total_sell=total_sell,
+        buy_pct=buy_pct,
+        vp_lo=vp_lo,
+        vp_step=vp_step,
+        vp_buy_bins=tuple(buy_bins),
+        vp_sell_bins=tuple(sell_bins),
+        vp_va_indices=frozenset(va_set),
+        poc_price=poc_price,
+        vah_price=vah_price,
+        val_price=val_price,
+        absorption_markers=absorption_markers,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -408,12 +618,18 @@ def resample_intraday_points(points: Sequence[IntradayPoint], factor: int) -> tu
         pos_lows = [p.low for p in chunk if p.low > 0] + [p.price for p in chunk if p.price > 0] + [op, cl]
         lo = min(pos_lows) if pos_lows else min(op, cl)
         act = sum(max(0, int(p.activity)) for p in chunk)
+        buy_v = sum(max(0.0, float(p.buy_volume)) for p in chunk)
+        sell_v = sum(max(0.0, float(p.sell_volume)) for p in chunk)
+        last_oi: float | None = None
         vwap_num = 0.0
         vwap_den = 0.0
         last_pos_vwap = 0.0
         for p in chunk:
+            if p.open_interest is not None and p.open_interest > 0:
+                last_oi = float(p.open_interest)
             if p.vwap > 0:
-                w = float(p.activity) if p.activity > 0 else 1.0
+                pv_w = max(0.0, float(p.buy_volume)) + max(0.0, float(p.sell_volume))
+                w = pv_w if pv_w > 0 else (float(p.activity) if p.activity > 0 else 1.0)
                 vwap_num += p.vwap * w
                 vwap_den += w
                 last_pos_vwap = p.vwap
@@ -428,6 +644,9 @@ def resample_intraday_points(points: Sequence[IntradayPoint], factor: int) -> tu
                 open_price=op,
                 activity=act,
                 date_label=first.date_label,
+                buy_volume=buy_v,
+                sell_volume=sell_v,
+                open_interest=last_oi,
             )
         )
     return tuple(out)

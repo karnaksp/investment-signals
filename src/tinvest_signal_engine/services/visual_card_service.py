@@ -175,6 +175,46 @@ def _resolve_canonical_ticker_price(
     return key.split("_")[0].upper(), px
 
 
+def _load_or_fetch_orderflow_bars(
+    rc: Any,
+    adapter: Any,
+    inst_id: str,
+    *,
+    tf: str,
+    hours: int,
+    bucket_minutes: int,
+    limit: int,
+) -> dict[str, dict[str, float]]:
+    """Fetch orderflow bars (Buy/Sell vol, PV, OI) with a 60s Redis cache and safe fallback."""
+    cache_key = f"chart:orderflow:v1:{inst_id}:{tf}:{bucket_minutes}"
+    if rc is not None:
+        try:
+            raw = rc.get(cache_key)
+            if raw:
+                txt = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+                parsed = json.loads(txt)
+                if isinstance(parsed, dict) and parsed:
+                    return parsed
+        except Exception as exc:
+            logger.debug("Orderflow Redis cache read skipped: %s", type(exc).__name__)
+    fetch_fn = getattr(adapter, "fetch_orderflow_bars", None)
+    if not callable(fetch_fn):
+        return {}
+    try:
+        data = fetch_fn(inst_id, hours=hours, bucket_minutes=bucket_minutes, limit=limit)
+    except Exception as exc:
+        logger.debug("Orderflow fetch skipped for %s: %s", inst_id, exc)
+        return {}
+    if not isinstance(data, dict) or not data:
+        return {}
+    if rc is not None:
+        try:
+            rc.set(cache_key, json.dumps(data, ensure_ascii=False), ex=60)
+        except Exception as exc:
+            logger.debug("Orderflow Redis cache write skipped: %s", type(exc).__name__)
+    return data
+
+
 def build_ticker_chart_card(
     ticker: str,
     *,
@@ -207,12 +247,23 @@ def build_ticker_chart_card(
 
     inst_id = ""
     rows: list[dict[str, Any]] = []
+    of_map: dict[str, dict[str, float]] = {}
     adapter = _build_ch_adapter()
     if adapter is not None:
         try:
             inst_id, rows = adapter.fetch_intraday_series(
                 query_ticker, hours=hours, bucket_minutes=bucket_minutes, limit=limit
             )
+            if inst_id and rows:
+                of_map = _load_or_fetch_orderflow_bars(
+                    rc,
+                    adapter,
+                    inst_id,
+                    tf=tf,
+                    hours=hours,
+                    bucket_minutes=bucket_minutes,
+                    limit=limit,
+                )
         finally:
             adapter.close()
 
@@ -246,6 +297,12 @@ def build_ticker_chart_card(
         tick_cnt = int(r.get("tick_count") or 0)
         activity = trade_cnt if trade_cnt > 0 else tick_cnt
         ts_raw = str(r.get("bucket_utc") or "")
+        of_rec = of_map.get(ts_raw[:19]) if of_map else None
+        buy_vol = float(of_rec.get("buy_qty") or 0.0) if isinstance(of_rec, dict) else 0.0
+        sell_vol = float(of_rec.get("sell_qty") or 0.0) if isinstance(of_rec, dict) else 0.0
+        sum_pv = float(of_rec.get("sum_pv") or 0.0) if isinstance(of_rec, dict) else 0.0
+        oi_raw = float(of_rec.get("oi") or 0.0) if isinstance(of_rec, dict) else 0.0
+        bar_vwap = (sum_pv / (buy_vol + sell_vol)) if (buy_vol + sell_vol > 0 and sum_pv > 0) else (avg_px if avg_px > 0 else px)
         label = ts_raw[11:16]
         d_str = ""
         try:
@@ -261,12 +318,15 @@ def build_ticker_chart_card(
             IntradayPoint(
                 label=label,
                 price=px,
-                vwap=avg_px if avg_px > 0 else px,
+                vwap=bar_vwap,
                 high=max(high_px, open_px, px),
                 low=min(low_px if low_px > 0 else min(open_px, px), open_px, px),
                 open_price=open_px,
                 activity=max(0, activity),
                 date_label=d_str,
+                buy_volume=buy_vol,
+                sell_volume=sell_vol,
+                open_interest=(oi_raw if oi_raw > 0 else None),
             )
         )
         sp = r.get("spread_bps")
@@ -292,7 +352,8 @@ def build_ticker_chart_card(
     cum_pv = 0.0
     cum_w = 0.0
     for p in scaled_pts:
-        w = float(p.activity) if p.activity > 0 else 1.0
+        pv_w = p.buy_volume + p.sell_volume
+        w = pv_w if pv_w > 0 else (float(p.activity) if p.activity > 0 else 1.0)
         typ = p.vwap if p.vwap > 0 else ((p.high + p.low + p.price) / 3.0 if p.high > 0 and p.low > 0 else p.price)
         cum_pv += typ * w
         cum_w += w

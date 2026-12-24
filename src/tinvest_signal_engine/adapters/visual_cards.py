@@ -551,8 +551,488 @@ def _build_chart_xaxis_labels(
     return selected
 
 
+def _resolve_vertical_tags(
+    tags: list[tuple[float, str, tuple[int, int, int, int], tuple[int, int, int, int]]],
+    min_y: float,
+    max_y: float,
+    min_gap: float,
+) -> list[tuple[float, str, tuple[int, int, int, int], tuple[int, int, int, int]]]:
+    """Push right-axis tags apart minimally so adjacent pills never overlap."""
+    ordered = sorted(tags, key=lambda item: item[0])
+    ys = [item[0] for item in ordered]
+    for i in range(1, len(ys)):
+        if ys[i] - ys[i - 1] < min_gap:
+            ys[i] = ys[i - 1] + min_gap
+    if ys and ys[-1] > max_y:
+        ys[-1] = max_y
+        for i in range(len(ys) - 2, -1, -1):
+            if ys[i + 1] - ys[i] < min_gap:
+                ys[i] = ys[i + 1] - min_gap
+    if ys and ys[0] < min_y:
+        ys[0] = min_y
+        for i in range(1, len(ys)):
+            if ys[i] - ys[i - 1] < min_gap:
+                ys[i] = ys[i - 1] + min_gap
+    return [(ys[i], ordered[i][1], ordered[i][2], ordered[i][3]) for i in range(len(ordered))]
+
+
+def _fmt_pro_delta(val: float) -> str:
+    sign = "+" if val > 0 else ("-" if val < 0 else "")
+    av = abs(val)
+    if av >= 1_000_000:
+        return f"{sign}{av / 1_000_000:.2f}M"
+    if av >= 10_000:
+        return f"{sign}{av / 1_000:.1f}K"
+    return f"{sign}{round(av):,}".replace(",", " ")
+
+
+def _render_ticker_chart_pro_png(series: IntradayChartSeries, of) -> bytes:
+    """Variant 2 + Variant 3 hybrid: 3-pane Pro Cockpit (1080x940, 2x supersampled)."""
+    from PIL import Image, ImageDraw
+
+    from tinvest_signal_engine.domain.chart_models import compute_rsi_series
+
+    s = 2
+    out_w, out_h = 1080, 940
+    w, h = out_w * s, out_h * s
+    img = Image.new("RGB", (w, h), _DARK_CHART_BG[:3])
+    d = ImageDraw.Draw(img, "RGBA")
+    pad = 28 * s
+    hy = 42 * s
+
+    chg_val = 0.0 if abs(series.change_pct) < 0.005 else series.change_pct
+    if chg_val > 0:
+        badge_bg = (16, 185, 129, 44)
+        badge_border = (16, 185, 129, 130)
+        badge_fg = _DARK_CHART_UP_TEXT
+        price_pill_bg = _DARK_CHART_UP
+        price_pill_fg = (5, 20, 15, 255)
+    elif chg_val < 0:
+        badge_bg = (244, 63, 94, 44)
+        badge_border = (244, 63, 94, 130)
+        badge_fg = _DARK_CHART_DN_TEXT
+        price_pill_bg = _DARK_CHART_DN
+        price_pill_fg = (255, 241, 242, 255)
+    else:
+        badge_bg = (51, 65, 85, 160)
+        badge_border = (71, 85, 105, 180)
+        badge_fg = (203, 213, 225, 255)
+        price_pill_bg = (71, 85, 105, 255)
+        price_pill_fg = _DARK_CHART_INK
+
+    amber_text = (252, 211, 77, 255)
+    cyan_text = (125, 211, 252, 255)
+    indigo_text = (165, 180, 252, 255)
+
+    # 1. Header right block FIRST
+    f_chg = _load_chart_font(15 * s, bold=True)
+    f_price = _load_chart_font(27 * s, bold=True)
+    chg_txt = _fmt_pct_2(chg_val)
+    cw = d.textlength(chg_txt, font=f_chg) + 22 * s
+    pill_x0 = w - pad - cw
+    d.rounded_rectangle((pill_x0, hy - 15 * s, w - pad, hy + 15 * s), radius=8 * s, fill=badge_bg, outline=badge_border, width=2)
+    d.text((pill_x0 + cw / 2, hy), chg_txt, anchor="mm", font=f_chg, fill=badge_fg)
+
+    cur_sfx = _ticker_currency_suffix(series.instrument_id, series.ticker)
+    price_txt = f"{_fmt_chart_tick(series.last_price)}{cur_sfx}"
+    price_w = d.textlength(price_txt, font=f_price)
+    price_x0 = pill_x0 - 14 * s - price_w
+    d.text((pill_x0 - 14 * s, hy), price_txt, anchor="rm", font=f_price, fill=_DARK_CHART_INK)
+
+    # 2. Header left block
+    f_pill = _load_chart_font(12 * s, bold=True)
+    tf_badge = series.timeframe_label.strip() or (f"{series.bar_label} OHLC" if series.bar_label else "")
+    extra_pills: list[tuple[str, tuple[int, int, int, int], tuple[int, int, int, int]]] = []
+    if series.display_name:
+        extra_pills.append((series.ticker, (30, 41, 59, 255), (226, 232, 240, 255)))
+    if tf_badge:
+        extra_pills.append((tf_badge, (14, 116, 144, 52), _DARK_CHART_CYAN))
+    extra_w = sum(d.textlength(pt, font=f_pill) + 18 * s + 8 * s for pt, _, _ in extra_pills)
+    headline = f"{series.ticker} · {series.display_name}" if series.display_name else series.ticker
+    f_title = _load_chart_font(23 * s, bold=True)
+    max_head_w = max(120 * s, price_x0 - 24 * s - pad - extra_w)
+    headline_fit = _clamp_text(d, headline, f_title, max_head_w)
+    d.text((pad, hy - 2 * s), headline_fit, anchor="lm", font=f_title, fill=_DARK_CHART_INK)
+    tx = pad + d.textlength(headline_fit, font=f_title) + 12 * s
+    for pt, pbg, pfg in extra_pills:
+        pw_p = d.textlength(pt, font=f_pill) + 18 * s
+        if tx + pw_p <= price_x0 - 18 * s:
+            d.rounded_rectangle((tx, hy - 13 * s, tx + pw_p, hy + 11 * s), radius=7 * s, fill=pbg)
+            d.text((tx + pw_p / 2, hy - 1 * s), pt, anchor="mm", font=f_pill, fill=pfg)
+            tx += pw_p + 8 * s
+
+    sub_parts = [p for p in (series.session_label, series.period_label) if p]
+    if sub_parts:
+        dot_col = _DARK_CHART_UP if "закрыт" not in series.session_label.lower() else _DARK_CHART_SUBTLE
+        d.ellipse((pad, hy + 18 * s, pad + 7 * s, hy + 25 * s), fill=dot_col)
+        d.text((pad + 13 * s, hy + 21 * s), " · ".join(sub_parts), anchor="lm", font=_load_chart_font(11 * s), fill=_DARK_CHART_SUBTLE)
+
+    # 3. Three panes
+    p1_box = (pad, 78 * s, w - pad, 492 * s)
+    p2_box = (pad, 504 * s, w - pad, 672 * s)
+    p3_box = (pad, 684 * s, w - pad, 858 * s)
+    d.rounded_rectangle(p1_box, radius=16 * s, fill=_DARK_CHART_PANE, outline=_DARK_CHART_BORDER, width=2)
+    d.rounded_rectangle(p2_box, radius=16 * s, fill=_DARK_CHART_PANE, outline=_DARK_CHART_BORDER, width=2)
+    d.rounded_rectangle(p3_box, radius=16 * s, fill=_DARK_CHART_PANE, outline=_DARK_CHART_BORDER, width=2)
+
+    pts = series.points
+    n = len(pts)
+    axis_w = 108 * s
+    px0 = p1_box[0] + 18 * s
+    px1 = p1_box[2] - axis_w
+    vp_w = 128 * s
+    plot_right = px1 - vp_w - 10 * s
+    slot_w = (plot_right - px0) / max(1, n)
+
+    def _to_x(i: int) -> float:
+        return px0 + (i + 0.5) * slot_w
+
+    # Pane 1 bounds (include candles & VWAP ±1σ, plus close reference lines)
+    py0 = p1_box[1] + 44 * s
+    py1 = p1_box[3] - 18 * s
+    p_lo = min(p.low if p.low > 0 else p.price for p in pts)
+    p_hi = max(p.high if p.high > 0 else p.price for p in pts)
+    for vw, sd in zip(of.vwap, of.vwap_sd1, strict=False):
+        p_lo = min(p_lo, vw - sd)
+        p_hi = max(p_hi, vw + sd)
+    if p_hi <= p_lo:
+        p_hi = p_lo + max(abs(p_lo) * 0.005, 0.01)
+    pad_v = (p_hi - p_lo) * 0.11
+    p_lo -= pad_v
+    p_hi += pad_v
+
+    def _to_y_px(v: float) -> float:
+        return py1 - (v - p_lo) / (p_hi - p_lo) * (py1 - py0)
+
+    # Grid & right-axis ticks
+    f_ax = _load_chart_font(10 * s, mono=True)
+    for gi in range(5):
+        gval = p_lo + (p_hi - p_lo) * gi / 4.0
+        gy = _to_y_px(gval)
+        d.line(((px0, gy), (px1, gy)), fill=_DARK_CHART_GRID, width=1)
+        d.text((px1 + 10 * s, gy), _fmt_chart_tick(gval), anchor="lm", font=f_ax, fill=_DARK_CHART_SUBTLE)
+
+    # VPVR Buy/Sell profile anchored at px1
+    tot_bins = [of.vp_buy_bins[i] + of.vp_sell_bins[i] for i in range(len(of.vp_buy_bins))]
+    max_b = max(tot_bins) if tot_bins else 1.0
+    if max_b <= 0:
+        max_b = 1.0
+    for bi, btot in enumerate(tot_bins):
+        if btot <= 0:
+            continue
+        b_lo = of.vp_lo + bi * of.vp_step
+        b_hi = b_lo + of.vp_step
+        yt = _to_y_px(b_hi) + 1 * s
+        yb = _to_y_px(b_lo) - 1 * s
+        if yb <= yt:
+            yb = yt + 2 * s
+        blen = max(2 * s, (btot / max_b) * vp_w)
+        buy_len = blen * (of.vp_buy_bins[bi] / btot)
+        alpha = 92 if bi in of.vp_va_indices else 36
+        d.rectangle((px1 - blen, yt, px1 - buy_len, yb), fill=(244, 63, 94, alpha))
+        d.rectangle((px1 - buy_len, yt, px1, yb), fill=(16, 185, 129, alpha))
+
+    # VAH / VAL dashed subtle lines
+    f_va = _load_chart_font(9 * s, mono=True)
+    for va_px, va_lbl in ((of.vah_price, "VAH"), (of.val_price, "VAL")):
+        if p_lo <= va_px <= p_hi:
+            vy = _to_y_px(va_px)
+            _draw_dashed_hline_rgba(d, px0, px1, vy, (148, 163, 184, 58), width=1, dash=4, gap=6)
+            d.text((px0 + 4 * s, vy - 7 * s), f"{va_lbl} {_fmt_chart_tick(va_px)}", anchor="lm", font=f_va, fill=(148, 163, 184, 150))
+
+    # VWAP ±1σ band
+    upper = [(_to_x(i), _to_y_px(of.vwap[i] + of.vwap_sd1[i])) for i in range(n)]
+    lower = [(_to_x(i), _to_y_px(of.vwap[i] - of.vwap_sd1[i])) for i in range(n)]
+    if len(upper) >= 2:
+        d.polygon([*upper, *reversed(lower)], fill=(245, 158, 11, 24))
+        d.line(upper, fill=(245, 158, 11, 88), width=2)
+        d.line(lower, fill=(245, 158, 11, 88), width=2)
+
+    # Optional contextual levels (PDH/PDL/Alert/Position) when inside visible bounds
+    for opt_px, opt_lbl, opt_col in (
+        (series.pdh, "PDH", _DARK_CHART_CYAN),
+        (series.pdl, "PDL", _DARK_CHART_CYAN),
+        (series.position_entry, "Вход", _DARK_CHART_UP_TEXT),
+        *((apx, "Алерт", _DARK_CHART_AMBER) for apx in series.alert_prices[:2]),
+    ):
+        if opt_px is not None and opt_px > 0 and p_lo <= opt_px <= p_hi:
+            oy = _to_y_px(opt_px)
+            _draw_dashed_hline_rgba(d, px0, plot_right, oy, (*opt_col[:3], 130), width=1, dash=6, gap=6)
+            d.text((px0 + 4 * s, oy - 7 * s), f"{opt_lbl} {_fmt_chart_tick(opt_px)}", anchor="lm", font=f_va, fill=(*opt_col[:3], 195))
+
+    # POC dashed amber line
+    if p_lo <= of.poc_price <= p_hi:
+        _draw_dashed_hline_rgba(d, px0, px1, _to_y_px(of.poc_price), (251, 191, 36, 195), width=2, dash=8, gap=6)
+
+    # OHLC candlesticks
+    cw = max(2.5 * s, min(14 * s, slot_w * 0.58))
+    for i, p in enumerate(pts):
+        cx = _to_x(i)
+        op = p.open_price if p.open_price > 0 else p.price
+        hi = max(p.high if p.high > 0 else p.price, op, p.price)
+        lo = min(p.low if p.low > 0 else p.price, op, p.price)
+        col = _DARK_CHART_UP if p.price >= op else _DARK_CHART_DN
+        d.line(((cx, _to_y_px(hi)), (cx, _to_y_px(lo))), fill=col, width=max(1, round(1.6 * s)))
+        yt = _to_y_px(max(op, p.price))
+        yb = _to_y_px(min(op, p.price))
+        if yb - yt < 2.0 * s:
+            yb = yt + 2.0 * s
+        d.rounded_rectangle((cx - cw / 2, yt, cx + cw / 2, yb), radius=1.4 * s, fill=col)
+
+    # VWAP line
+    if n >= 2:
+        vwap_pts = [(_to_x(i), _to_y_px(of.vwap[i])) for i in range(n)]
+        d.line(vwap_pts, fill=_DARK_CHART_AMBER, width=round(2.3 * s), joint="curve")
+
+    # Variant 3 absorption & delta-spike markers with dark pill backdrops
+    f_mk = _load_chart_font(9 * s, bold=True, mono=True)
+    for idx, kind, lbl in of.absorption_markers:
+        if not (0 <= idx < n):
+            continue
+        p = pts[idx]
+        cx = _to_x(idx)
+        hi = max(p.high if p.high > 0 else p.price, p.open_price if p.open_price > 0 else p.price, p.price)
+        lo = min(p.low if p.low > 0 else p.price, p.open_price if p.open_price > 0 else p.price, p.price)
+        sz = 5.5 * s
+        tw = d.textlength(lbl, font=f_mk)
+        pw_m = tw + 10 * s
+        ph_m = 14 * s
+        if kind == "buy_abs":
+            my = min(py1 - 24 * s, _to_y_px(lo) + 12 * s)
+            d.polygon(((cx, my - sz), (cx - sz * 0.85, my), (cx, my + sz), (cx + sz * 0.85, my)), fill=_DARK_CHART_CYAN, outline=_DARK_CHART_BG)
+            ly = min(py1 - 7 * s, my + 16 * s)
+            d.rounded_rectangle((cx - pw_m / 2, ly - ph_m / 2, cx + pw_m / 2, ly + ph_m / 2), radius=4 * s, fill=(10, 15, 30, 220))
+            d.text((cx, ly), lbl, anchor="mm", font=f_mk, fill=cyan_text)
+        elif kind == "sell_abs":
+            my = max(py0 + 24 * s, _to_y_px(hi) - 12 * s)
+            d.polygon(((cx, my - sz), (cx - sz * 0.85, my), (cx, my + sz), (cx + sz * 0.85, my)), fill=_DARK_CHART_AMBER, outline=_DARK_CHART_BG)
+            ly = max(py0 + 7 * s, my - 16 * s)
+            d.rounded_rectangle((cx - pw_m / 2, ly - ph_m / 2, cx + pw_m / 2, ly + ph_m / 2), radius=4 * s, fill=(10, 15, 30, 220))
+            d.text((cx, ly), lbl, anchor="mm", font=f_mk, fill=amber_text)
+        elif kind == "spike_up":
+            my = min(py1 - 24 * s, _to_y_px(lo) + 13 * s)
+            d.polygon(((cx, my - sz), (cx - sz * 0.85, my + sz * 0.7), (cx + sz * 0.85, my + sz * 0.7)), fill=_DARK_CHART_UP, outline=_DARK_CHART_BG)
+            ly = min(py1 - 7 * s, my + 18 * s)
+            d.rounded_rectangle((cx - pw_m / 2, ly - ph_m / 2, cx + pw_m / 2, ly + ph_m / 2), radius=4 * s, fill=(10, 15, 30, 220))
+            d.text((cx, ly), lbl, anchor="mm", font=f_mk, fill=_DARK_CHART_UP_TEXT)
+        else:
+            my = max(py0 + 24 * s, _to_y_px(hi) - 13 * s)
+            d.polygon(((cx, my + sz), (cx - sz * 0.85, my - sz * 0.7), (cx + sz * 0.85, my - sz * 0.7)), fill=_DARK_CHART_DN, outline=_DARK_CHART_BG)
+            ly = max(py0 + 7 * s, my - 18 * s)
+            d.rounded_rectangle((cx - pw_m / 2, ly - ph_m / 2, cx + pw_m / 2, ly + ph_m / 2), radius=4 * s, fill=(10, 15, 30, 220))
+            d.text((cx, ly), lbl, anchor="mm", font=f_mk, fill=_DARK_CHART_DN_TEXT)
+
+    # Pane 1 legend
+    leg_y = p1_box[1] + 20 * s
+    f_leg = _load_chart_font(11 * s, bold=True)
+    bar_lbl = series.bar_label or "OHLC"
+    leg_items = [
+        (f"{bar_lbl} OHLC" if bar_lbl != "OHLC" else "OHLC", _DARK_CHART_UP, "bar"),
+        (f"VWAP {_fmt_chart_tick(of.vwap[-1])}", _DARK_CHART_AMBER, "line"),
+        ("±1σ", (245, 158, 11, 150), "band"),
+        (f"POC {_fmt_chart_tick(of.poc_price)}", amber_text, "dash"),
+        ("VPVR Buy/Sell", _DARK_CHART_UP_TEXT, "bar"),
+        ("Поглощение", cyan_text, "diamond"),
+    ]
+    lx = px0
+    for l_txt, l_col, l_kind in leg_items:
+        if l_kind == "line":
+            d.line(((lx, leg_y), (lx + 14 * s, leg_y)), fill=l_col, width=3)
+            lx += 19 * s
+        elif l_kind == "dash":
+            _draw_dashed_hline_rgba(d, lx, lx + 14 * s, leg_y, l_col, width=2, dash=4, gap=3)
+            lx += 19 * s
+        elif l_kind == "band":
+            d.rectangle((lx, leg_y - 4 * s, lx + 14 * s, leg_y + 4 * s), fill=(245, 158, 11, 70), outline=l_col)
+            lx += 19 * s
+        elif l_kind == "diamond":
+            d.polygon(((lx + 5 * s, leg_y - 5 * s), (lx, leg_y), (lx + 5 * s, leg_y + 5 * s), (lx + 10 * s, leg_y)), fill=_DARK_CHART_CYAN)
+            lx += 15 * s
+        else:
+            d.rounded_rectangle((lx, leg_y - 5 * s, lx + 8 * s, leg_y + 5 * s), radius=2 * s, fill=l_col)
+            lx += 13 * s
+        d.text((lx, leg_y), l_txt, anchor="lm", font=f_leg, fill=_DARK_CHART_MUTED)
+        lx += d.textlength(l_txt, font=f_leg) + 14 * s
+    if series.prev_close is not None and series.prev_close > 0:
+        d.text((px1, leg_y), f"Пред. {_fmt_chart_tick(series.prev_close)}", anchor="rm", font=_load_chart_font(10 * s, mono=True), fill=_DARK_CHART_SUBTLE)
+
+    # Collision-free right axis pills for Pane 1
+    f_tag = _load_chart_font(10 * s, bold=True, mono=True)
+    p1_tags: list[tuple[float, str, tuple[int, int, int, int], tuple[int, int, int, int]]] = [
+        (_to_y_px(series.last_price), _fmt_chart_tick(series.last_price), price_pill_bg, price_pill_fg),
+        (_to_y_px(of.vwap[-1]), f"VWAP {_fmt_chart_tick(of.vwap[-1])}", _DARK_CHART_AMBER, _DARK_CHART_BG),
+    ]
+    if p_lo <= of.poc_price <= p_hi:
+        p1_tags.append((_to_y_px(of.poc_price), f"POC {_fmt_chart_tick(of.poc_price)}", (180, 120, 20, 255), _DARK_CHART_INK))
+    for ty, ttxt, tbg, tfg in _resolve_vertical_tags(p1_tags, py0 + 10 * s, py1 - 10 * s, 23 * s):
+        _draw_chart_right_tag(d, ttxt, px1 + 8 * s, ty, font=f_tag, bg=tbg, fg=tfg, scale=s, width_min=92 * s)
+
+    # Pane 2: Bipolar Delta + CVD
+    d_y0 = p2_box[1] + 34 * s
+    d_y1 = p2_box[3] - 14 * s
+    max_d = max((abs(v) for v in of.deltas), default=1.0) * 1.15 or 1.0
+    cvd_lo = min(0.0, min(of.cvd))
+    cvd_hi = max(0.0, max(of.cvd))
+    cvd_pad = (cvd_hi - cvd_lo) * 0.16 or 1.0
+    cvd_lo -= cvd_pad
+    cvd_hi += cvd_pad
+
+    def _to_y_delta(v: float) -> float:
+        return d_y1 - ((v + max_d) / (2.0 * max_d)) * (d_y1 - d_y0)
+
+    def _to_y_cvd(v: float) -> float:
+        return d_y1 - ((v - cvd_lo) / (cvd_hi - cvd_lo)) * (d_y1 - d_y0)
+
+    yz = _to_y_delta(0.0)
+    _draw_dashed_hline_rgba(d, px0, px1, yz, (100, 116, 139, 115), width=1, dash=6, gap=6)
+    d_bw = max(2.2 * s, min(13 * s, slot_w * 0.56))
+    for i, dv in enumerate(of.deltas):
+        cx = _to_x(i)
+        col = (16, 185, 129, 140) if dv >= 0 else (244, 63, 94, 140)
+        yt = min(yz, _to_y_delta(dv))
+        yb = max(yz, _to_y_delta(dv))
+        if yb - yt < 1.8 * s:
+            yb = yt + 1.8 * s
+        d.rounded_rectangle((cx - d_bw / 2, yt, cx + d_bw / 2, yb), radius=1.5 * s, fill=col)
+
+    if len(of.cvd) >= 2:
+        cvd_pts = [(_to_x(i), _to_y_cvd(v)) for i, v in enumerate(of.cvd)]
+        d.line(cvd_pts, fill=_DARK_CHART_CYAN, width=round(2.3 * s), joint="curve")
+        ex, ey = cvd_pts[-1]
+        d.ellipse((ex - 4 * s, ey - 4 * s, ex + 4 * s, ey + 4 * s), fill=_DARK_CHART_CYAN, outline=_DARK_CHART_PANE, width=2)
+        _draw_chart_right_tag(d, f"CVD {_fmt_pro_delta(of.cvd[-1])}", px1 + 8 * s, ey, font=f_tag, bg=(14, 116, 144, 255), fg=_DARK_CHART_INK, scale=s, width_min=92 * s)
+
+    d.text((px0, p2_box[1] + 17 * s), "Дельта (Buy − Sell)  ·  CVD", anchor="lm", font=_load_chart_font(11 * s, bold=True), fill=_DARK_CHART_MUTED)
+    d.text((px1, p2_box[1] + 17 * s), f"Покупки {of.buy_pct:.0f}% / Продажи {100.0 - of.buy_pct:.0f}%", anchor="rm", font=_load_chart_font(10 * s, mono=True), fill=_DARK_CHART_SUBTLE)
+
+    # Pane 3: OI + ΔOI (futures) OR RSI(14) + Volume (stocks)
+    p3_y0 = p3_box[1] + 34 * s
+    p3_y1 = p3_box[3] - 28 * s
+    rsi_vals: tuple[float, ...] = ()
+    if of.has_oi:
+        valid_oi = [v for v in of.oi_values if v is not None and v > 0]
+        olo, ohi = min(valid_oi), max(valid_oi)
+        opad = (ohi - olo) * 0.16 or max(ohi * 0.005, 1.0)
+        olo -= opad
+        ohi += opad
+        ymid = (p3_y0 + p3_y1) / 2.0
+        _draw_dashed_hline_rgba(d, px0, px1, ymid, _DARK_CHART_GRID, width=1, dash=5, gap=5)
+        max_doi = max((abs(v) for v in of.delta_oi), default=1.0) * 1.3 or 1.0
+        o_bw = max(2.2 * s, min(12 * s, slot_w * 0.50))
+        for i, dv in enumerate(of.delta_oi):
+            if i == 0 or dv == 0:
+                continue
+            cx = _to_x(i)
+            bh = (abs(dv) / max_doi) * (p3_y1 - p3_y0) * 0.42
+            col = (16, 185, 129, 100) if dv > 0 else (245, 158, 11, 100)
+            yt = ymid - bh if dv > 0 else ymid
+            yb = ymid if dv > 0 else ymid + bh
+            d.rounded_rectangle((cx - o_bw / 2, yt, cx + o_bw / 2, yb), radius=1.5 * s, fill=col)
+
+        oi_pts = [
+            (_to_x(i), p3_y1 - ((float(v) - olo) / (ohi - olo)) * (p3_y1 - p3_y0))
+            for i, v in enumerate(of.oi_values)
+            if v is not None and v > 0
+        ]
+        if len(oi_pts) >= 2:
+            d.line(oi_pts, fill=_DARK_CHART_INDIGO, width=round(2.3 * s), joint="curve")
+            ox_e, oy_e = oi_pts[-1]
+            d.ellipse((ox_e - 4 * s, oy_e - 4 * s, ox_e + 4 * s, oy_e + 4 * s), fill=_DARK_CHART_INDIGO, outline=_DARK_CHART_PANE, width=2)
+            last_oi_v = valid_oi[-1]
+            oi_lbl = f"OI {last_oi_v / 1_000_000:.2f}M" if last_oi_v >= 1_000_000 else f"OI {last_oi_v / 1_000:.1f}K"
+            _draw_chart_right_tag(d, oi_lbl, px1 + 8 * s, oy_e, font=f_tag, bg=(79, 70, 229, 255), fg=_DARK_CHART_INK, scale=s, width_min=92 * s)
+        d.text((px0, p3_box[1] + 17 * s), "Открытый интерес (OI)  ·  ΔOI: набор / сброс позиций", anchor="lm", font=_load_chart_font(11 * s, bold=True), fill=_DARK_CHART_MUTED)
+    else:
+        closes = [p.price for p in pts]
+        rsi_vals = compute_rsi_series(closes, period=14)
+        vols = [max(0.0, p.buy_volume) + max(0.0, p.sell_volume) for p in pts]
+        max_v = max(vols, default=1.0) or 1.0
+        v_bw = max(2.2 * s, min(12 * s, slot_w * 0.56))
+        for i, p in enumerate(pts):
+            if vols[i] <= 0:
+                continue
+            cx = _to_x(i)
+            bh = (vols[i] / max_v) * (p3_y1 - p3_y0) * 0.55
+            op = p.open_price if p.open_price > 0 else p.price
+            col = (16, 185, 129, 88) if p.price >= op else (244, 63, 94, 88)
+            d.rounded_rectangle((cx - v_bw / 2, p3_y1 - bh, cx + v_bw / 2, p3_y1), radius=1.5 * s, fill=col)
+
+        def _to_y_rsi(v: float) -> float:
+            return p3_y1 - (max(10.0, min(90.0, v)) - 10.0) / 80.0 * (p3_y1 - p3_y0)
+
+        y70, y30 = _to_y_rsi(70.0), _to_y_rsi(30.0)
+        d.rectangle((px0, y70, px1, y30), fill=(99, 102, 241, 26))
+        _draw_dashed_hline_rgba(d, px0, px1, y70, (129, 140, 248, 120), width=1, dash=7, gap=7)
+        _draw_dashed_hline_rgba(d, px0, px1, y30, (129, 140, 248, 120), width=1, dash=7, gap=7)
+        if len(rsi_vals) >= 2:
+            r_pts = [(_to_x(i), _to_y_rsi(v)) for i, v in enumerate(rsi_vals)]
+            d.line(r_pts, fill=_DARK_CHART_INDIGO, width=round(2.3 * s), joint="curve")
+            rx_e, ry_e = r_pts[-1]
+            d.ellipse((rx_e - 4 * s, ry_e - 4 * s, rx_e + 4 * s, ry_e + 4 * s), fill=_DARK_CHART_INDIGO, outline=_DARK_CHART_PANE, width=2)
+            _draw_chart_right_tag(d, f"RSI {rsi_vals[-1]:.0f}", px1 + 8 * s, ry_e, font=f_tag, bg=(79, 70, 229, 255), fg=_DARK_CHART_INK, scale=s, width_min=92 * s)
+        d.text((px0, p3_box[1] + 17 * s), "RSI (14)  ·  Объём сделок", anchor="lm", font=_load_chart_font(11 * s, bold=True), fill=_DARK_CHART_MUTED)
+
+    # Bottom time/date axis labels on Pane 3
+    f_time = _load_chart_font(10 * s, mono=True)
+    x_ticks = _build_chart_xaxis_labels(pts, _to_x, s)
+    for ti, t_lbl, is_date in x_ticks:
+        d.text((_to_x(ti), p3_box[3] - 12 * s), t_lbl, anchor="mm", font=f_time, fill=(203, 213, 225, 255) if is_date else _DARK_CHART_SUBTLE)
+
+    # 4. Sleek 5-column footer bar
+    fb = (pad, 870 * s, w - pad, 928 * s)
+    d.rounded_rectangle(fb, radius=14 * s, fill=_DARK_CHART_PANE, outline=_DARK_CHART_BORDER, width=2)
+
+    m1 = ("CVD СЕССИИ", f"{_fmt_pro_delta(of.cvd[-1])} ({of.buy_pct:.0f}% buy)", cyan_text)
+    if of.has_oi:
+        valid_oi = [v for v in of.oi_values if v is not None and v > 0]
+        doi_tot = valid_oi[-1] - valid_oi[0]
+        m2_lbl = "набор" if doi_tot > 0 else ("сброс" if doi_tot < 0 else "ровно")
+        m2 = ("ΔOI", f"{_fmt_pro_delta(doi_tot)} ({m2_lbl})", _DARK_CHART_UP_TEXT if doi_tot > 0 else amber_text)
+    elif rsi_vals:
+        r_last = rsi_vals[-1]
+        r_col = _DARK_CHART_DN_TEXT if r_last >= 70 else (_DARK_CHART_UP_TEXT if r_last <= 30 else indigo_text)
+        m2 = ("RSI (14)", f"{r_last:.0f}", r_col)
+    else:
+        m2 = ("ПОГЛОЩЕНИЙ", f"{len(of.absorption_markers)}", cyan_text)
+
+    m3 = ("POC (VA 70%)", _fmt_chart_tick(of.poc_price), amber_text)
+
+    if series.position_pnl_pct is not None and series.position_side:
+        pcol = _DARK_CHART_MUTED if abs(series.position_pnl_pct) < 0.005 else (_DARK_CHART_UP_TEXT if series.position_pnl_pct > 0 else _DARK_CHART_DN_TEXT)
+        side_lbl = "ЛОНГ" if series.position_side.lower() == "long" else "ШОРТ"
+        m4 = (f"ПОЗИЦИЯ ({side_lbl})", _fmt_pct_2(series.position_pnl_pct), pcol)
+    else:
+        vdev = ((series.last_price - of.vwap[-1]) / of.vwap[-1]) * 100.0 if of.vwap[-1] > 0 else 0.0
+        vcol = _DARK_CHART_MUTED if abs(vdev) < 0.005 else (_DARK_CHART_UP_TEXT if vdev > 0 else _DARK_CHART_DN_TEXT)
+        m4 = ("К VWAP", _fmt_pct_2(vdev), vcol)
+
+    period_lo = min(p.low if p.low > 0 else p.price for p in pts)
+    period_hi = max(p.high if p.high > 0 else p.price for p in pts)
+    m5 = ("ДИАПАЗОН", f"{_fmt_chart_tick(period_lo)} – {_fmt_chart_tick(period_hi)}", _DARK_CHART_INK)
+
+    f_fl = _load_chart_font(10 * s, bold=True)
+    f_fv = _load_chart_font(13 * s, bold=True, mono=True)
+    cols = (m1, m2, m3, m4, m5)
+    col_w = (fb[2] - fb[0]) / len(cols)
+    for ci, (flbl, fval, fcol) in enumerate(cols):
+        cx = fb[0] + col_w * ci + 16 * s
+        if ci > 0:
+            d.line(((fb[0] + col_w * ci, fb[1] + 12 * s), (fb[0] + col_w * ci, fb[3] - 12 * s)), fill=_DARK_CHART_GRID, width=1)
+        d.text((cx, fb[1] + 19 * s), flbl, anchor="lm", font=f_fl, fill=_DARK_CHART_SUBTLE)
+        d.text((cx, fb[1] + 40 * s), _clamp_text(d, fval, f_fv, col_w - 24 * s), anchor="lm", font=f_fv, fill=fcol)
+
+    out = img.resize((out_w, out_h), Image.Resampling.LANCZOS)
+    return _to_png_bytes(out)
+
+
 def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
-    """Variant D: 2x-supersampled Deep Navy dual-pane trading cockpit (1080x760)."""
+    """Variant D: 3-pane Pro Cockpit when order-flow is available, else 2-pane (1080x760)."""
+    from tinvest_signal_engine.domain.chart_models import compute_orderflow_chart_metrics
+
+    of_metrics = compute_orderflow_chart_metrics(series.points)
+    if of_metrics is not None:
+        return _render_ticker_chart_pro_png(series, of_metrics)
+
     from PIL import Image, ImageDraw
 
     from tinvest_signal_engine.domain.chart_models import (
