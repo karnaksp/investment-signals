@@ -471,12 +471,20 @@ def test_vwap_pm_rsj_pullback_long_short_and_guards() -> None:
     assert det_s.signal_type == "vwap_pm_rsj_pullback_short"
     assert det_s.direction == "short"
 
-    # Guard checks: non-CORE25, positive RSJ, morning session, weekend, wide spread
+    # Guard checks: non-CORE25, positive RSJ, pre-15:30 toxic zone, sub-60bp |vd|, morning, weekend, wide spread
     assert evaluate_vwap_pm_rsj_pullback("EUTR_TQBR", _build_pm_rsj_bars(sign=1.0)) is None
     assert evaluate_vwap_pm_rsj_pullback("SBER_TQBR", _build_pm_rsj_bars(sign=1.0, adverse_pullback=False)) is None
+    assert evaluate_vwap_pm_rsj_pullback("SBER_TQBR", _build_pm_rsj_bars(sign=1.0, end_hour_utc=12, end_min_utc=25)) is None
     assert evaluate_vwap_pm_rsj_pullback("SBER_TQBR", _build_pm_rsj_bars(sign=1.0, end_hour_utc=10)) is None
     assert evaluate_vwap_pm_rsj_pullback("SBER_TQBR", _build_pm_rsj_bars(sign=1.0, day_offset=-2)) is None
     assert evaluate_vwap_pm_rsj_pullback("SBER_TQBR", _build_pm_rsj_bars(sign=1.0, spread_bps=25.0)) is None
+    # Sub-60 bps |vd| (e.g. +50 bps) must be filtered out after Iteration 6 live-parity upgrade
+    mild_bars = _build_pm_rsj_bars(sign=1.0)
+    mild_bars = [
+        replace(b, close=100.0 + (b.close - 100.0) * 0.5, sum_pv=(100.0 + (b.close - 100.0) * 0.5) * b.sum_qty)
+        for b in mild_bars
+    ]
+    assert evaluate_vwap_pm_rsj_pullback("SBER_TQBR", mild_bars) is None
 
 
 def test_evaluate_alpha_lab_iter5_5m_universe_emits_regime_rsj_and_pm_pullback() -> None:

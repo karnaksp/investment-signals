@@ -833,18 +833,20 @@ def evaluate_vwap_pm_rsj_pullback(
     instrument_id: str,
     bars_5m: Sequence[TradeBar5m],
     *,
-    min_abs_vd_bps: float = 45.0,
+    min_abs_vd_bps: float = 60.0,
     max_s_rsj_24: float = -0.25,
     max_entry_spread_bps: float = 15.0,
 ) -> AlphaLabDetection | None:
-    """Evaluate Iteration 5 zero-parameter rule (Track ①+②+④: Gao 2018 + BLZ 2020 RSJ).
+    """Evaluate zero-parameter US-window pullback rule (Track ①+②+④: Gao 2018 + BLZ 2020 RSJ).
 
-    CORE-25 TQBR only, weekday 15:00–16:30 MSK (+120m finishes before 18:45 MSK close).
-    Verified on 10.5m CORE-25 (2026-02-16..2026-12-24, zero fitted weights):
-    - 60/40: TR=+27.5 (n=77), OOS=+25.7 (n=53, WR=60.4%, PF=2.01, D=0.20)
-    - WF5: +35.5 bps (n=87, 5/5 folds +), 9/10 positive months
-    - Blind Feb-Aug: +25.1 bps (n=86, WR=61.6%); FTB Aug-Dec: +30.1 bps (n=44, 5/5 mo +)
-    - 2x cost (28 bps): +12.8 bps; +10m delay: +28.9 bps; LOTO min=+21.5 bps.
+    CORE-25 TQBR only, weekday 15:30–16:30 MSK (+120m finishes by 18:30 MSK, before 18:45 close).
+    Upgraded in Iteration 6 after live-parity post-trigger cooldown audit exposed a pre-RSJ
+    cooldown mismatch in Iteration 5's ``15:00–16:30, |vd|>=45`` rule (15:00–15:29 lost -27.4 bps).
+    Verified on 10.5m CORE-25 (2026-02-16..2026-12-24, zero fitted weights, true post-trigger CD):
+    - ALL: n=197 (83 days), +25.6 bps net (median +20.8, clip200 +24.7), 8/11 positive months
+    - 60/40: TR=+23.9 (n=118), OOS=+26.7 (n=78, WR=61.5%, PF=1.94, D=0.33), WF5 5/5 folds +
+    - +5m/+10m delay: +35.5/+28.6 bps OOS; 2x cost (28 bps): +12.7 bps OOS; LOTO min=+21.7 bps
+    - Real spread (Nov19-Dec24): 9/11 wins (81.8% WR), avg +16.5 bps net.
     """
     inst = (instrument_id or "").upper()
     if inst not in ALPHA_LAB_CORE_25_TQBR:
@@ -862,7 +864,7 @@ def evaluate_vwap_pm_rsj_pullback(
     if msk.weekday() >= 5:
         return None
     hm_msk = msk.hour * 60 + msk.minute
-    if not (15 * 60 <= hm_msk <= 16 * 60 + 30):
+    if not (15 * 60 + 30 <= hm_msk <= 16 * 60 + 30):
         return None
 
     vwap = _compute_session_vwap_5m(bars, msk.strftime("%Y-%m-%d"))

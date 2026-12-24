@@ -364,6 +364,9 @@ def _evaluate_live_alpha_lab_patterns(
         _, ch_db, _, _ = _clickhouse_config()
         ch_db = _safe_ch_db(ch_db)
         since = (ts - timedelta(hours=72)).strftime("%Y-%m-%d %H:%M:%S")
+        now_10m_floor = ts.replace(minute=(ts.minute // 10) * 10, second=0, microsecond=0).strftime(
+            "%Y-%m-%d %H:%M:%S"
+        )
         sql = f"""
         SELECT
             instrument_id,
@@ -386,6 +389,7 @@ def _evaluate_live_alpha_lab_patterns(
                    -1.0) AS spread_bps
             FROM {ch_db}.market_reference_ticks
             WHERE event_at >= toDateTime('{since}')
+              AND event_at < toDateTime('{now_10m_floor}')
               AND (
                   match(instrument_id, '^(AFLT|ALRS|CHMF|FEES|GAZP|GMKN|LKOH|MAGN|MGNT|MOEX|MTSS|NLMK|NVTK|OZON|PLZL|ROSN|RUAL|SBER|SBERP|SNGS|SNGSP|TATN|TATNP|T|VTBR|YDEX)_TQBR$')
                   OR match(instrument_id, '^(BM|CR|EU|Eu|GD|GL|GZ|MX|NG|PD|PT|RI|SR|SV|Si)[A-Z][0-9]_SPBFUT$')
@@ -443,6 +447,9 @@ def _evaluate_live_alpha_lab_patterns(
     # Iteration 3 symmetric Kalman-residual + trade-flow model on features_trade_bar_5m (MOEX-33).
     try:
         since_flow = (ts - timedelta(days=21)).strftime("%Y-%m-%d %H:%M:%S")
+        now_5m_floor = ts.replace(minute=(ts.minute // 5) * 5, second=0, microsecond=0).strftime(
+            "%Y-%m-%d %H:%M:%S"
+        )
         sql_flow = f"""
         SELECT
             instrument_id,
@@ -452,6 +459,7 @@ def _evaluate_live_alpha_lab_patterns(
             sum(n_trades) AS nt
         FROM {ch_db}.features_trade_bar_5m
         WHERE bucket >= toDateTime('{since_flow}')
+          AND bucket < toDateTime('{now_5m_floor}')
           AND (
               match(instrument_id, '^(AFLT|ALRS|CHMF|FEES|GAZP|GMKN|LKOH|MAGN|MGNT|MOEX|MTSS|NLMK|NVTK|OZON|PLZL|ROSN|RUAL|SBER|SBERP|SNGS|SNGSP|TATN|TATNP|T|VTBR|YDEX)_TQBR$')
               OR match(instrument_id, '^(BM|CR|EU|Eu|GD|GL|GZ|MX|NG|PD|PT|RI|SR|SV|Si)[A-Z][0-9]_SPBFUT$')
