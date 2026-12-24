@@ -58,6 +58,7 @@ from tinvest_signal_engine.domain.shadow_evaluation import (
     select_best_horizon_verdict,
 )
 from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+from tinvest_signal_engine.services.shadow_evaluator import _DEFAULT_MACRO_CALENDAR_JSON
 
 
 def _make_series(
@@ -1973,3 +1974,42 @@ def test_okx_moex_fast_basis_and_jump_mr_oi4h_sizing() -> None:
     assert f_lo is not None
     assert "0.4x (OKX Δ1ч+OI4ч=+3.2%)" in f_lo.reason_ru
     assert f_hi.confidence_score > f_mid.confidence_score > f_lo.confidence_score
+
+
+def test_okx_moex_multicoin_oi4h_and_uk_cpi_april2027_date() -> None:
+    """Verify Iter 24 MULTICOIN OI USD 4h sizing (1.4x/0.6x) and ONS 2027-05-19."""
+    cal = parse_macro_calendar_payload(_DEFAULT_MACRO_CALENDAR_JSON)
+    assert "2027-05-19" in cal.uk_cpi_release_dates
+    assert "2027-06-16" in cal.uk_cpi_release_dates
+    assert len(cal.uk_cpi_release_dates) == 13
+
+    bl = compute_okx_moex_basis_baseline("ETHUSDF", [10.0 if i % 2 == 0 else -10.0 for i in range(144)])
+    assert bl is not None
+    now_utc = datetime(2026, 12, 23, 12, 2, tzinfo=UTC)
+    px_l = 100.0 * math.exp(-20.0 / 10_000.0)
+    peers = {"BTCUSDF": -1.8}
+
+    m_fb = evaluate_okx_moex_multicoin_basis_mr(
+        local_ticker="ETHUSDF", moex_price=px_l, okx_price=100.0, baseline=bl,
+        peer_z_scores=peers, now_utc=now_utc, spread_bps=2.5, okx_ret_1h_bps=20.0,
+        okx_oi_usd_chg_4h_pct=None,
+    )
+    m_hi = evaluate_okx_moex_multicoin_basis_mr(
+        local_ticker="ETHUSDF", moex_price=px_l, okx_price=100.0, baseline=bl,
+        peer_z_scores=peers, now_utc=now_utc, spread_bps=2.5, okx_ret_1h_bps=20.0,
+        okx_oi_usd_chg_4h_pct=-2.3,
+    )
+    m_lo = evaluate_okx_moex_multicoin_basis_mr(
+        local_ticker="ETHUSDF", moex_price=px_l, okx_price=100.0, baseline=bl,
+        peer_z_scores=peers, now_utc=now_utc, spread_bps=2.5, okx_ret_1h_bps=20.0,
+        okx_oi_usd_chg_4h_pct=2.3,
+    )
+    assert m_fb is not None
+    assert m_hi is not None
+    assert m_lo is not None
+    assert m_fb.signal_type == "okx_moex_multicoin_basis_mr_long"
+    assert "OI4ч" not in m_fb.reason_ru
+    assert "увер. повыш. 1.4x (OI4ч=-2.3%)" in m_hi.reason_ru
+    assert "увер. пониж. 0.6x (OI4ч=+2.3%)" in m_lo.reason_ru
+    assert m_hi.confidence_score > m_fb.confidence_score > m_lo.confidence_score
+

@@ -1003,6 +1003,7 @@ _DEFAULT_MACRO_CALENDAR_JSON = json.dumps(
             "2027-02-17",
             "2027-03-24",
             "2027-04-21",
+            "2027-05-19",
             "2027-06-16",
             "2027-07-21",
             "2027-08-18",
@@ -1398,6 +1399,22 @@ def _evaluate_live_okx_moex_basis_z(
                 okx_ret_1h_bps=okx_r1h,
             )
             if det_mc is not None:
+                # On-demand enrichment with cached OKX 4h USD open-interest contraction (Iter 24).
+                oi_c4h = _fetch_okx_oi_usd_chg_4h_pct(okx_sym, rc)
+                if oi_c4h is not None:
+                    det_mc_enriched = evaluate_okx_moex_multicoin_basis_mr(
+                        local_ticker=local_tk,
+                        moex_price=moex_px,
+                        okx_price=okx_px,
+                        baseline=baselines.get(local_tk),
+                        peer_z_scores=live_z_map,
+                        now_utc=ts,
+                        spread_bps=sp_val,
+                        okx_ret_1h_bps=okx_r1h,
+                        okx_oi_usd_chg_4h_pct=oi_c4h,
+                    )
+                    if det_mc_enriched is not None:
+                        det_mc = det_mc_enriched
                 out.append(
                     {
                         "at": ts.isoformat(),

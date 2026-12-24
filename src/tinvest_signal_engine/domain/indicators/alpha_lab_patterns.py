@@ -3235,6 +3235,7 @@ def evaluate_okx_moex_multicoin_basis_mr(
     now_utc: datetime,
     spread_bps: float | None = None,
     okx_ret_1h_bps: float | None = None,
+    okx_oi_usd_chg_4h_pct: float | None = None,
     min_abs_z: float = 1.8,
     min_abs_dev_bps: float = 12.0,
     min_peer_z: float = 1.5,
@@ -3303,7 +3304,23 @@ def evaluate_okx_moex_multicoin_basis_mr(
         return None
 
     peer_tk, peer_z = max(matching_peers, key=lambda kv: abs(kv[1]))
-    conf = round(min(0.90, 0.54 + 0.08 * min(abs(peer_z) - min_peer_z + abs(z_val) - min_abs_z, 3.5)), 4)
+    base_conf = min(0.90, 0.54 + 0.08 * min(abs(peer_z) - min_peer_z + abs(z_val) - min_abs_z, 3.5))
+    # Iteration 24 verified universal deleveraging regime (OI USD 4h <= 0, 1.4x/0.6x):
+    # - 115d Binance (corr=+0.61..+0.77 w/ OKX): 60m n=67 +34.1 vs -6.4 (Δ=+7.8, P=0.984,
+    #   WF3=[3.5,7.2,12.5] 3/3, m=3/4, c=3/3, s=2/2, d10=+5.3/-32.1); 30m Δ=+5.1 (P=0.957,
+    #   m=3/3, c=3/3, s=2/2); 120m Δ=+4.9 (P=0.846); broad lag plateau 2h..8h (+4.2..+7.8).
+    # - Note: works mainly via EBΔ (+7.4 @ 60m) filtering crowded squeezes (LONG -32.4 -> +13.8).
+    if okx_oi_usd_chg_4h_pct is not None and math.isfinite(okx_oi_usd_chg_4h_pct):
+        oi_val = float(okx_oi_usd_chg_4h_pct)
+        if oi_val <= 0.0:
+            conf = round(min(0.95, base_conf + 0.08), 4)
+            oi_note = f", увер. повыш. 1.4x (OI4ч={oi_val:+.1f}%)"
+        else:
+            conf = round(max(0.35, base_conf - 0.08), 4)
+            oi_note = f", увер. пониж. 0.6x (OI4ч={oi_val:+.1f}%)"
+    else:
+        conf = round(base_conf, 4)
+        oi_note = ""
     if dir_sign > 0.0:
         return AlphaLabDetection(
             signal_type="okx_moex_multicoin_basis_mr_long",
@@ -3315,7 +3332,7 @@ def evaluate_okx_moex_multicoin_basis_mr(
             confidence_score=conf,
             reason_ru=(
                 f"OKX↔MOEX синхронный дисконт {basis_bps:+.0f} б.п. (Z={z_val:+.2f}, откл. {dev_bps:+.0f} б.п., "
-                f"пара {peer_tk} Z={peer_z:+.2f}, OKX Δ1ч={okx_ret_1h_bps:+.0f} б.п.) — системный возврат вверх"
+                f"пара {peer_tk} Z={peer_z:+.2f}, OKX Δ1ч={okx_ret_1h_bps:+.0f} б.п.{oi_note}) — системный возврат вверх"
             ),
         )
     return AlphaLabDetection(
@@ -3328,6 +3345,6 @@ def evaluate_okx_moex_multicoin_basis_mr(
         confidence_score=conf,
         reason_ru=(
             f"OKX↔MOEX синхронная премия {basis_bps:+.0f} б.п. (Z={z_val:+.2f}, откл. {dev_bps:+.0f} б.п., "
-            f"пара {peer_tk} Z={peer_z:+.2f}, OKX Δ1ч={okx_ret_1h_bps:+.0f} б.п.) — системный возврат вниз"
+            f"пара {peer_tk} Z={peer_z:+.2f}, OKX Δ1ч={okx_ret_1h_bps:+.0f} б.п.{oi_note}) — системный возврат вниз"
         ),
     )
