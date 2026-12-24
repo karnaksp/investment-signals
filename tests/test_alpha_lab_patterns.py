@@ -637,8 +637,11 @@ def _make_gap_sbn_universe(
     today_last_hm: tuple[int, int] = (7, 45),
     include_1045: bool = True,
     target_inst: str = "SBER_TQBR",
+    prior_days: int = 6,
+    prior_id_mult: float = 1.005,
+    prior_ov_mult: float = 0.998,
 ) -> dict[str, list[TradeBar5m]]:
-    """Build synthetic CORE-25 5m trade-bar universe covering prev main session + today 10:00..10:45 MSK."""
+    """Build synthetic CORE-25 5m trade-bar universe covering prior sessions + today 10:00..10:45 MSK."""
     core_14 = sorted(
         {
             "AFLT_TQBR", "ALRS_TQBR", "CHMF_TQBR", "FEES_TQBR", "GAZP_TQBR",
@@ -648,20 +651,45 @@ def _make_gap_sbn_universe(
     )
     if target_inst not in core_14:
         core_14.append(target_inst)
-    prev_day_start = datetime(2026, 12, 21, 7, 0, tzinfo=UTC)  # Mon 10:00 MSK
+    day_starts = [
+        datetime(2026, 12, 22, 7, 0, tzinfo=UTC) - timedelta(days=offset)
+        for offset in range(prior_days, 0, -1)
+    ]
     today_start = datetime(2026, 12, 22, 7, 0, tzinfo=UTC)  # Tue 10:00 MSK
     out: dict[str, list[TradeBar5m]] = {}
     for inst in core_14:
         bars: list[TradeBar5m] = []
         px = 100.0
-        for step in range(106):  # 10:00..18:45 MSK
-            ts = prev_day_start + timedelta(minutes=5 * step)
-            # Alternating market returns (-0.5% / +0.5%); target amplifies downside so beta_N > 1.0.
-            if step % 2 == 1:
-                px *= target_drop_mult if inst == target_inst else 0.995
-            else:
-                px *= 1.005
-            bars.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=100.0 * px, n_trades=10))
+        for d_idx, d_start in enumerate(day_starts):
+            is_last_prev = d_idx == len(day_starts) - 1
+            if inst == target_inst and d_idx > 0:
+                px *= prior_ov_mult
+            if not is_last_prev:
+                # Lightweight 2-bar prior day for deterministic Lou-Polk-Skouras (id - ov) history.
+                bars.append(TradeBar5m(ts=d_start, close=px, sum_qty=100.0, sum_pv=100.0 * px, n_trades=10))
+                end_px = px * prior_id_mult if inst == target_inst else px
+                bars.append(
+                    TradeBar5m(
+                        ts=d_start + timedelta(minutes=5 * 105),
+                        close=end_px,
+                        sum_qty=100.0,
+                        sum_pv=100.0 * end_px,
+                        n_trades=10,
+                    )
+                )
+                px = end_px
+                continue
+            for step in range(106):  # 10:00..18:45 MSK
+                ts = d_start + timedelta(minutes=5 * step)
+                # Alternating market returns (-0.5% / +0.5%); target amplifies downside so beta_N > 1.0.
+                if step % 2 == 1:
+                    px *= target_drop_mult if inst == target_inst else 0.995
+                elif inst == target_inst and target_drop_mult < 1.0:
+                    # Keep the last prev day's intraday drift near flat so prior_id_mult/prior_ov_mult control id-ov5.
+                    px *= 1.0 / target_drop_mult
+                else:
+                    px *= 1.005
+                bars.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=100.0 * px, n_trades=10))
         prev_end = px
         end_min = today_last_hm[0] * 60 + today_last_hm[1]
         for mins in range(7 * 60, end_min + 1, 5):
@@ -675,18 +703,37 @@ def _make_gap_sbn_universe(
 
 
 def test_gap_sbn_fade_triggers_once_and_guards_bounds() -> None:
-    # -150 bps overnight gap with high prior-day beta_N fires gap_sbn_fade_long at 10:45 MSK (07:45 UTC).
-    uni_long = _make_gap_sbn_universe(gap_mult=0.985, target_drop_mult=0.99)
+    # -150 bps overnight gap with high prior-day beta_N AND positive 5d (id - ov) fires long at 10:45 MSK.
+    uni_long = _make_gap_sbn_universe(
+        gap_mult=0.985, target_drop_mult=0.99, prior_id_mult=1.005, prior_ov_mult=0.998
+    )
     dets_l = evaluate_gap_sbn_fade_universe(uni_long)
     assert [d.signal_type for d in dets_l] == ["gap_sbn_fade_long"]
     assert dets_l[0].ticker == "SBER"
     assert dets_l[0].direction == "long"
+    assert "LPS id-ov5=" in dets_l[0].reason_ru
 
-    # +150 bps gap fires gap_sbn_fade_short.
-    uni_short = _make_gap_sbn_universe(gap_mult=1.015, target_drop_mult=0.99)
+    # +150 bps gap with negative 5d (id - ov) fires gap_sbn_fade_short.
+    uni_short = _make_gap_sbn_universe(
+        gap_mult=1.015, target_drop_mult=0.99, prior_id_mult=1.002, prior_ov_mult=1.010
+    )
     dets_s = evaluate_gap_sbn_fade_universe(uni_short)
     assert [d.signal_type for d in dets_s] == ["gap_sbn_fade_short"]
     assert dets_s[0].direction == "short"
+
+    # Lou-Polk-Skouras Tug-of-War guard: (id - ov) SAME sign as gap is blocked.
+    uni_same_sign_l = _make_gap_sbn_universe(
+        gap_mult=0.985, target_drop_mult=0.99, prior_id_mult=1.002, prior_ov_mult=1.010
+    )
+    assert evaluate_gap_sbn_fade_universe(uni_same_sign_l) == []
+    uni_same_sign_s = _make_gap_sbn_universe(
+        gap_mult=1.015, target_drop_mult=0.99, prior_id_mult=1.005, prior_ov_mult=0.998
+    )
+    assert evaluate_gap_sbn_fade_universe(uni_same_sign_s) == []
+
+    # Insufficient history for 5 prior (id - ov) pairs is safely blocked.
+    uni_short_hist = _make_gap_sbn_universe(gap_mult=0.985, target_drop_mult=0.99, prior_days=4)
+    assert evaluate_gap_sbn_fade_universe(uni_short_hist) == []
 
     # Once-per-day guard: 10:50 MSK (07:50 UTC) does NOT re-fire when 10:45 already existed.
     uni_dup = _make_gap_sbn_universe(gap_mult=0.985, target_drop_mult=0.99, today_last_hm=(7, 50))

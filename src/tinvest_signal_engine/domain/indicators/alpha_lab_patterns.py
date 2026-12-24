@@ -1343,17 +1343,24 @@ def _evaluate_gap_sbn_fade_with_grid(
     max_abs_gap_bps: float = 500.0,
     min_prev_sb_n: float = 0.8,
     min_prev_main_bars: int = 40,
+    tug_of_war_days: int = 5,
 ) -> list[AlphaLabDetection]:
-    """Evaluate Iteration 9 zero-parameter ``gap_sbn_fade_{long,short}`` across CORE-25 TQBR.
+    """Evaluate Iteration 9→13 zero-parameter ``gap_sbn_fade_{long,short}`` across CORE-25 TQBR.
 
     Fires once per day on the first closed 5m bar in 10:45–10:50 MSK (07:45–07:50 UTC) when:
     - overnight close-to-open-bar gap (prev 18:45 MSK main close -> first today 10:00+ MSK close)
       lies in ``[min_abs_gap_bps, max_abs_gap_bps]`` (500 bps cap filters ex-div jumps);
     - previous main session (10:00–18:45 MSK, ``>=40`` bars) realized BPQ (2022) downside
-      semibeta ``beta^N`` against the leave-one-out CORE-25 factor is ``>= min_prev_sb_n``.
-    Validated on 10.5m CORE-25 (SC204d + FTB131d): n=199 (89d), ALL +16.9 bps (med +20.9,
-    t=+1.75), TR +14.8 (118), OOS +22.3 (79, WR 69.6%, PF 2.30, D=0.29), WF5 5/5, 7/11 mo +,
-    d5/d10 +11.2/+13.5, 2x cost +2.9, real sp +31.7 (n=12, WR 91.7%), LOTO min +14.0.
+      semibeta ``beta^N`` against the leave-one-out CORE-25 factor is ``>= min_prev_sb_n``;
+    - Iteration 13 Lou–Polk–Skouras (2019) Tug-of-War filter: trailing ``tug_of_war_days``
+      (default 5) mean ``(intraday - overnight)`` return opposes the overnight gap
+      (``id_ov_5 * gap_bps < 0``).
+    Validated on 10.5m CORE-25 (SC204d + FTB131d, VWAP+300s):
+    - v2 (``id_ov_5 * gap < 0``): n=104 (56d), ALL +34.8 bps (med +37.0, t=+3.03), TR +30.6 (62),
+      OOS +40.9 (42, WR 81.0%, PF 4.25, D=0.26), WF5 5/5, 10/11 mo +, d5/d10/d15 +29.4/+27.1/+27.7,
+      2x cost +20.8, MIC35d real sp +30.6 (n=8, sp=5.50bp, WR 87.5%), LOTO min +32.0,
+      SC +36.8 (47) / FTB +34.1 (55), LONG +39.9 (39) / SHORT +31.7 (65).
+    - Removed half (``id_ov_5 * gap >= 0``, n=98): ALL +0.2 bps (t=+0.01, 2x -13.5, SC -3.3).
     """
     gmap, tot_r, tot_cnt, core_ret_by_inst = grid_ctx
     detections: list[AlphaLabDetection] = []
@@ -1412,6 +1419,26 @@ def _evaluate_gap_sbn_fade_with_grid(
         if not (min_abs_gap_bps <= abs(gap_bps) <= max_abs_gap_bps):
             continue
 
+        # Lou–Polk–Skouras (2019) Tug-of-War: trailing k prior days mean (id_d - ov_d) must oppose gap.
+        id_ov_mean: float | None = None
+        if tug_of_war_days > 0:
+            prior_all = [dk for dk in sorted(main_by_day) if dk < today_key and len(main_by_day[dk]) >= 2]
+            id_ov_vals: list[float] = []
+            for p_idx in range(1, len(prior_all)):
+                prev_c_d = main_by_day[prior_all[p_idx - 1]][-1][2].close
+                cur_d_bars = main_by_day[prior_all[p_idx]]
+                op_d = cur_d_bars[0][2].close
+                cp_d = cur_d_bars[-1][2].close
+                if prev_c_d > 0.0 and op_d > 0.0 and cp_d > 0.0:
+                    id_d = (cp_d - op_d) / op_d * 10_000.0
+                    ov_d = (op_d - prev_c_d) / prev_c_d * 10_000.0
+                    id_ov_vals.append(id_d - ov_d)
+            if len(id_ov_vals) < tug_of_war_days:
+                continue
+            id_ov_mean = sum(id_ov_vals[-tug_of_war_days:]) / tug_of_war_days
+            if id_ov_mean * gap_bps >= 0.0:
+                continue
+
         core_rmap = core_ret_by_inst.get(inst)
         num_n = 0.0
         den_f2 = 0.0
@@ -1461,6 +1488,7 @@ def _evaluate_gap_sbn_fade_with_grid(
             ),
             4,
         )
+        lps_note = f", LPS id-ov{tug_of_war_days}={id_ov_mean:+.0f} б.п." if id_ov_mean is not None else ""
         detections.append(
             AlphaLabDetection(
                 signal_type=sig_type,
@@ -1471,8 +1499,8 @@ def _evaluate_gap_sbn_fade_with_grid(
                 stop_price=round(cur.close * sl_mult, 6),
                 confidence_score=conf,
                 reason_ru=(
-                    f"Гэп-фейд × BPQ β_N (10:45 МСК, 0 весов): гэп {gap_bps:+.0f} б.п., "
-                    f"вчерашняя β_N={prev_sb_n:.2f} (≥{min_prev_sb_n:.1f})"
+                    f"Гэп-фейд × BPQ β_N × LPS (10:45 МСК, 0 весов): гэп {gap_bps:+.0f} б.п., "
+                    f"вчерашняя β_N={prev_sb_n:.2f} (≥{min_prev_sb_n:.1f}){lps_note}"
                 ),
             )
         )
