@@ -455,6 +455,7 @@ def _evaluate_live_alpha_lab_patterns(
                 boc_rate_decision_dates=macro_cal.boc_rate_decision_dates,
                 us_ppi_release_dates=macro_cal.us_ppi_release_dates,
                 us_retail_release_dates=macro_cal.us_retail_release_dates,
+                ecb_accounts_release_dates=macro_cal.ecb_accounts_release_dates,
             )
         )
     except Exception as exc:
@@ -1104,6 +1105,9 @@ _DEFAULT_MACRO_CALENDAR_JSON = json.dumps(
             "2027-11-16",
             "2027-12-15",
         ],
+        "ecb_accounts_release_dates": [
+            "2027-01-21",
+        ],
     }
 )
 
@@ -1124,6 +1128,7 @@ def _load_macro_event_calendar(rc: Any) -> MacroEventCalendar:
                 or cal.boc_rate_decision_dates
                 or cal.us_ppi_release_dates
                 or cal.us_retail_release_dates
+                or cal.ecb_accounts_release_dates
             ):
                 return MacroEventCalendar(
                     cbr_key_rate_dates=cal.cbr_key_rate_dates or defaults.cbr_key_rate_dates,
@@ -1134,6 +1139,7 @@ def _load_macro_event_calendar(rc: Any) -> MacroEventCalendar:
                     boc_rate_decision_dates=cal.boc_rate_decision_dates or defaults.boc_rate_decision_dates,
                     us_ppi_release_dates=cal.us_ppi_release_dates or defaults.us_ppi_release_dates,
                     us_retail_release_dates=cal.us_retail_release_dates or defaults.us_retail_release_dates,
+                    ecb_accounts_release_dates=cal.ecb_accounts_release_dates or defaults.ecb_accounts_release_dates,
                 )
         except Exception as exc:
             logger.debug("Invalid MACRO_CALENDAR_JSON env skipped: %s", exc)
@@ -1151,6 +1157,7 @@ def _load_macro_event_calendar(rc: Any) -> MacroEventCalendar:
                 or cal.boc_rate_decision_dates
                 or cal.us_ppi_release_dates
                 or cal.us_retail_release_dates
+                or cal.ecb_accounts_release_dates
             ):
                 return MacroEventCalendar(
                     cbr_key_rate_dates=cal.cbr_key_rate_dates or defaults.cbr_key_rate_dates,
@@ -1161,6 +1168,7 @@ def _load_macro_event_calendar(rc: Any) -> MacroEventCalendar:
                     boc_rate_decision_dates=cal.boc_rate_decision_dates or defaults.boc_rate_decision_dates,
                     us_ppi_release_dates=cal.us_ppi_release_dates or defaults.us_ppi_release_dates,
                     us_retail_release_dates=cal.us_retail_release_dates or defaults.us_retail_release_dates,
+                    ecb_accounts_release_dates=cal.ecb_accounts_release_dates or defaults.ecb_accounts_release_dates,
                 )
     except Exception as exc:
         logger.debug("Redis macro calendar read skipped: %s", exc)

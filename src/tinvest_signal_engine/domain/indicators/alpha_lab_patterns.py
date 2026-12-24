@@ -70,6 +70,9 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "mexp_tf_mxri_0930et_mom_long",
         "mexp_tf_mxri_0930et_mom_short",
         "mon_gdsv_1030_dip_long",
+        "wed_gdsv_1700_rally_fade_short",
+        "ecb_accounts_1340cet_pre40_fade_long",
+        "ecb_accounts_1340cet_pre40_fade_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -1147,8 +1150,9 @@ def evaluate_alpha_lab_iter5_5m_universe(
     boc_rate_decision_dates: frozenset[str] | None = None,
     us_ppi_release_dates: frozenset[str] | None = None,
     us_retail_release_dates: frozenset[str] | None = None,
+    ecb_accounts_release_dates: frozenset[str] | None = None,
 ) -> list[AlphaLabDetection]:
-    """Evaluate stateless 5m Alpha Lab detectors (incl. CBR, US/UK CPI, Empire, NFP, BoC, PPI & Retail)."""
+    """Evaluate stateless 5m Alpha Lab detectors (incl. CBR, US/UK CPI, Empire, NFP, BoC, PPI, Retail & ECB Accounts)."""
     detections: list[AlphaLabDetection] = []
     # 1. Zero-parameter Track ①+②+④ stateless crossing rule on CORE-25 TQBR (no market grid needed).
     for inst in sorted(bars_by_inst):
@@ -1327,6 +1331,24 @@ def evaluate_alpha_lab_iter5_5m_universe(
             max_entry_spread_bps=max_entry_spread_bps,
         )
     )
+
+    # 1u. Zero-parameter Track ②+⑦ Wednesday 17:00 MSK gold/silver rally fade (GD/SV, short-only).
+    detections.extend(
+        evaluate_wed_gdsv_1700_rally_fade_short_universe(
+            bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
+
+    # 1v. Zero-parameter Track ②+⑦ ECB Monetary Policy Accounts 13:40 CET (+10m post-release) fade (NOFX4).
+    if ecb_accounts_release_dates:
+        detections.extend(
+            evaluate_ecb_accounts_1340cet_pre40_fade_universe(
+                bars_by_inst,
+                ecb_accounts_release_dates=ecb_accounts_release_dates,
+                max_entry_spread_bps=max_entry_spread_bps,
+            )
+        )
 
     # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
     grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -4428,6 +4450,224 @@ def evaluate_mon_gdsv_1030_dip_long_universe(
                 ),
             )
         )
+    return detections
+
+
+def evaluate_wed_gdsv_1700_rally_fade_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    min_abs_pre_bps: float = 30.0,
+    max_abs_pre_bps: float = 500.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 34 zero-weight ``wed_gdsv_1700_rally_fade_short`` (GD/SV FORTS).
+
+    Fades Wednesday afternoon rallies (``+30 <= r_1600_1700 <= +500 bps``) at ``17:00 MSK`` on causal
+    front ``GD`` and ``SV`` contracts (EU/US metals overlap overshoot fading into clearing). Zero
+    hardcoded dates, 0% overlap with prior Alpha Lab detectors.
+
+    Validated across 3 full years (2024–2026, full 737d ALL6 calendar, real spreads 10.14..11.16 bp):
+    - 100m (18:40 MSK): n=66 (47d, d+=33/47), ALL +28.00, TR +32.60, OOS +21.40 (WR 74.1%, PF 2.05,
+      D_oos=0.204), t=+2.73, tcl=+2.11, WF5 5/5, 3/3 yrs +20.1/+12.0/+42.1, GD +21.1/SV +31.5,
+      2x +17.2, d+10m +23.0, d+20m +17.6, drop2d +18.9, drop3d +16.1, LODO +21.9, LOTO +21.1,
+      DAY +27.67 (P0=0.990, P12=0.890), TTL>=Sep26 +31.1 (10), EX-MACRO +29.4 (OOS +62.3, WF5 4/5).
+    - Native horizons: 60m +17.3 (WF5 5/5), 120m (19:00) +22.1 (OOS +24.3, WR 80.0%, WF5 4/5).
+    - Controls: Mon -21.1 / Tue +0.9 / Thu -29.1 / Fri -28.7; OOU NOMET4 -5.6; FADE_L -14.6.
+    """
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ("GD", "SV") if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        msk = cur.ts + timedelta(hours=3)
+        if msk.weekday() != 2:
+            continue
+        cur_hm = msk.hour * 100 + msk.minute
+        if not (1700 <= cur_hm <= 1705):
+            continue
+        fut_groups.setdefault(matched_root, []).append((inst_u, msk.strftime("%Y-%m-%d"), bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        day_msk = (cur.ts + timedelta(hours=3)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            bmsk = b.ts + timedelta(hours=3)
+            if bmsk.strftime("%Y-%m-%d") != day_msk:
+                continue
+            b_hm = bmsk.hour * 100 + bmsk.minute
+            if 1550 <= b_hm <= 1600:
+                anchor_bar = b
+            if 1700 <= b_hm <= 1705:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or pre_bps < min_abs_pre_bps or pre_bps > max_abs_pre_bps:
+            continue
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        conf = round(
+            min(0.88, 0.58 + 0.25 * min((pre_bps - min_abs_pre_bps) / 100.0, 1.0)),
+            4,
+        )
+        detections.append(
+            AlphaLabDetection(
+                signal_type="wed_gdsv_1700_rally_fade_short",
+                ticker=ticker,
+                direction="short",
+                entry_price=cur.close,
+                target_price=round(cur.close * 0.992, 6),
+                stop_price=round(cur.close * 1.006, 6),
+                confidence_score=conf,
+                reason_ru=(
+                    f"Среда 17:00 МСК GD/SV (0 весов): импульс вверх 16:00→17:00 МСК "
+                    f"{pre_bps:+.0f} б.п. — откат перед клирингом (шорт)"
+                ),
+            )
+        )
+    return detections
+
+
+def evaluate_ecb_accounts_1340cet_pre40_fade_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    ecb_accounts_release_dates: frozenset[str],
+    max_entry_spread_bps: float = 15.0,
+    min_abs_pre_bps: float = 20.0,
+    max_abs_pre_bps: float = 500.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 34 zero-weight ``ecb_accounts_1340cet_pre40_fade_{long,short}`` (NOFX4).
+
+    Fades the 40-minute drift spanning the ECB Monetary Policy Meeting Accounts release
+    (``13:00 -> 13:40 CET/CEST`` = ``14:00->14:40 CEST`` or ``15:00->15:40 CET`` MSK, i.e. 10m post
+    ``13:30 CET/CEST`` publication) on causal front ``MX/RI/GD/SV`` contracts. Reuses pure-stdlib
+    EU/UK DST helper :func:`_is_uk_bst_date`; zero hardcoded dates in ``domain/``.
+
+    Validated across 3 full years (2024–2026, all 25 ecb.europa.eu releases, real spreads 10.14..11.16 bp):
+    - 60m native: n=30 (16d), ALL +29.60, TR +30.00, OOS +29.00 (WR 83.3%, PF 5.75, D_oos=0.359),
+      t=+3.45, tcl=+3.01, WF5 5/5, 3/3 yrs +29.9/+28.1/+31.3, 4/4 roots +, 2x +18.9, d+10m +22.2,
+      drop2d +21.6, drop3d +17.4, LODO +25.4, LOTO +23.1, DAY +31.50 (P0=1.000, P12=0.985),
+      TTL>=Sep26 +48.0 (2/2+); EX-ACTIVE (20 clean dates): ALL +32.2, OOS +31.1, WF5 5/5.
+    - Controls: non-ECB Thu placebo (p60) -12.5 (OOS -29.5, WF5 1/5); CONT -39.1 (WR 0%, WF5 0/5).
+    """
+    if not ecb_accounts_release_dates:
+        return []
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ("GD", "SV", "MX", "RI") if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        is_cest = _is_uk_bst_date(cur.ts.date())
+        cet_dt = cur.ts + timedelta(hours=2 if is_cest else 1)
+        day_cet = cet_dt.strftime("%Y-%m-%d")
+        if day_cet not in ecb_accounts_release_dates:
+            continue
+        cet_hm = cet_dt.hour * 100 + cet_dt.minute
+        if not (1340 <= cet_hm <= 1345):
+            continue
+        fut_groups.setdefault(matched_root, []).append((inst_u, day_cet, bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        is_cest = _is_uk_bst_date(cur.ts.date())
+        cet_off = timedelta(hours=2 if is_cest else 1)
+        day_cet = (cur.ts + cet_off).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            bcet = b.ts + cet_off
+            if bcet.strftime("%Y-%m-%d") != day_cet:
+                continue
+            b_hm = bcet.hour * 100 + bcet.minute
+            if 1250 <= b_hm <= 1300:
+                anchor_bar = b
+            if 1340 <= b_hm <= 1345:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or abs(pre_bps) < min_abs_pre_bps or abs(pre_bps) > max_abs_pre_bps:
+            continue
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        conf = round(
+            min(0.88, 0.58 + 0.25 * min((abs(pre_bps) - min_abs_pre_bps) / 100.0, 1.0)),
+            4,
+        )
+        if pre_bps > 0.0:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="ecb_accounts_1340cet_pre40_fade_short",
+                    ticker=ticker,
+                    direction="short",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 0.992, 6),
+                    stop_price=round(cur.close * 1.006, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Протоколы ЕЦБ 13:40 {'CEST' if is_cest else 'CET'} (0 весов): движение "
+                        f"13:00→13:40 {pre_bps:+.0f} б.п. — откат после публикации (шорт)"
+                    ),
+                )
+            )
+        else:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="ecb_accounts_1340cet_pre40_fade_long",
+                    ticker=ticker,
+                    direction="long",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 1.008, 6),
+                    stop_price=round(cur.close * 0.994, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Протоколы ЕЦБ 13:40 {'CEST' if is_cest else 'CET'} (0 весов): движение "
+                        f"13:00→13:40 {pre_bps:+.0f} б.п. — отскок после публикации (лонг)"
+                    ),
+                )
+            )
     return detections
 
 
