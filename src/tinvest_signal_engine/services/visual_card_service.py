@@ -275,6 +275,17 @@ def _build_global_commodity_chart_card(
         if len(live_bars) >= 12:
             break
     if primary_tail and live_bars and primary_tail is not live_bars:
+        # Align fallback history scale (e.g. OKX XAUT) to primary live spot (e.g. OANDA XAUUSD)
+        # so the splice into the 0-delay live quote has no artificial venue spread jump.
+        p_ts, p_ref = primary_tail[-1][0], primary_tail[-1][4]
+        fb_near = min(live_bars, key=lambda b: abs(b[0] - p_ts))
+        if fb_near[4] > 0 and p_ref > 0:
+            ratio = p_ref / fb_near[4]
+            if 0.95 <= ratio <= 1.05 and abs(ratio - 1.0) > 1e-6:
+                live_bars = [
+                    (ts, o * ratio, h * ratio, lo * ratio, c * ratio, v)
+                    for ts, o, h, lo, c, v in live_bars
+                ]
         tail_cutoff = live_bars[-1][0]
         extra = [b for b in primary_tail if b[0] > tail_cutoff]
         if extra:
