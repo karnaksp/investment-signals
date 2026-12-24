@@ -39,6 +39,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_eve_cont_morn_fade_universe,
     evaluate_gap_id_ov10_fade_short_universe,
     evaluate_gap_sbn_fade_universe,
+    evaluate_mx_eve_cont_morn_fade_universe,
     evaluate_mx_thu_1630_mom_universe,
     evaluate_ng_thu_1730_mom_universe,
     evaluate_okx_moex_basis_jump_mr,
@@ -218,6 +219,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "gap_id_ov10_fade_short",
             "eve_cont_morn_fade_long",
             "eve_cont_morn_fade_short",
+            "mx_eve_cont_morn_fade_long",
+            "mx_eve_cont_morn_fade_short",
             "ng_thu_1730_mom_long",
             "ng_thu_1730_mom_short",
             "mx_thu_1630_mom_long",
@@ -2012,4 +2015,68 @@ def test_okx_moex_multicoin_oi4h_and_uk_cpi_april2027_date() -> None:
     assert "увер. повыш. 1.4x (OI4ч=-2.3%)" in m_hi.reason_ru
     assert "увер. пониж. 0.6x (OI4ч=+2.3%)" in m_lo.reason_ru
     assert m_hi.confidence_score > m_fb.confidence_score > m_lo.confidence_score
+
+
+def _make_mx_eve_morn_bars(
+    *,
+    eve_mult: float = 1.008,
+    morn_mult: float = 0.995,
+    trigger_hm_utc: tuple[int, int] = (7, 10),
+    spread_bps: float | None = 2.0,
+    prev_day_vol: float = 500.0,
+    extra_after_trigger: bool = False,
+) -> list[TradeBar5m]:
+    bars = [
+        TradeBar5m(ts=datetime(2026, 12, 22, 15, 45, tzinfo=UTC), close=100.0, sum_qty=prev_day_vol, sum_pv=prev_day_vol * 100.0, n_trades=20, spread_bps=spread_bps),
+        TradeBar5m(ts=datetime(2026, 12, 22, 19, 55, tzinfo=UTC), close=100.0 * eve_mult, sum_qty=100.0, sum_pv=100.0 * 100.0 * eve_mult, n_trades=15, spread_bps=spread_bps),
+        TradeBar5m(ts=datetime(2026, 12, 23, 6, 0, tzinfo=UTC), close=100.0 * eve_mult, sum_qty=30.0, sum_pv=30.0 * 100.0 * eve_mult, n_trades=10, spread_bps=spread_bps),
+        TradeBar5m(ts=datetime(2026, 12, 23, 7, 0, tzinfo=UTC), close=100.0 * eve_mult * morn_mult, sum_qty=50.0, sum_pv=50.0 * 100.0 * eve_mult * morn_mult, n_trades=12, spread_bps=spread_bps),
+        TradeBar5m(ts=datetime(2026, 12, 23, trigger_hm_utc[0], trigger_hm_utc[1], tzinfo=UTC), close=100.0 * eve_mult * morn_mult, sum_qty=50.0, sum_pv=50.0 * 100.0 * eve_mult * morn_mult, n_trades=12, spread_bps=spread_bps),
+    ]
+    if extra_after_trigger:
+        bars.append(
+            TradeBar5m(ts=datetime(2026, 12, 23, 7, 15, tzinfo=UTC), close=100.0 * eve_mult * morn_mult, sum_qty=50.0, sum_pv=50.0 * 100.0 * eve_mult * morn_mult, n_trades=12, spread_bps=spread_bps)
+        )
+    return bars
+
+
+def test_mx_eve_cont_morn_fade_universe_and_guards() -> None:
+    """Verify Iter 25 mx_eve_cont_morn_fade_{long,short} gates, front selection, and catalog."""
+    assert "mx_eve_cont_morn_fade_long" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert "mx_eve_cont_morn_fade_short" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert SIGNAL_PLAYBOOKS["mx_eve_cont_morn_fade_long"][0] == GROUP_SHADOW
+    assert "MX 10:10 МСК" in signal_type_label_ru("mx_eve_cont_morn_fade_long")
+
+    # Both sides + front contract selection (MXH7 beats MXM7 by prior-day volume).
+    uni_l = {
+        "MXH7_SPBFUT": _make_mx_eve_morn_bars(eve_mult=1.008, morn_mult=0.995, prev_day_vol=900.0),
+        "MXM7_SPBFUT": _make_mx_eve_morn_bars(eve_mult=0.992, morn_mult=1.005, prev_day_vol=100.0),
+        "RIH7_SPBFUT": _make_mx_eve_morn_bars(eve_mult=1.008, morn_mult=0.995, prev_day_vol=9999.0),
+    }
+    dets_l = evaluate_mx_eve_cont_morn_fade_universe(uni_l)
+    assert [d.signal_type for d in dets_l] == ["mx_eve_cont_morn_fade_long"]
+    assert dets_l[0].ticker == "MXH7"
+    assert dets_l[0].direction == "long"
+
+    # Full universe dispatcher also picks up MXH7.
+    assert "mx_eve_cont_morn_fade_long" in {d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(uni_l)}
+
+    dets_s = evaluate_mx_eve_cont_morn_fade_universe({"MXH7_SPBFUT": _make_mx_eve_morn_bars(eve_mult=0.992, morn_mult=1.005)})
+    assert [d.signal_type for d in dets_s] == ["mx_eve_cont_morn_fade_short"]
+    assert dets_s[0].direction == "short"
+
+    # SAME-sign veto, small moves, extreme cap, once-per-day, wide spread, and non-MX veto.
+    assert evaluate_mx_eve_cont_morn_fade_universe({"MXH7_SPBFUT": _make_mx_eve_morn_bars(eve_mult=1.008, morn_mult=1.005)}) == []
+    assert evaluate_mx_eve_cont_morn_fade_universe({"MXH7_SPBFUT": _make_mx_eve_morn_bars(eve_mult=1.002, morn_mult=0.995)}) == []
+    assert evaluate_mx_eve_cont_morn_fade_universe({"MXH7_SPBFUT": _make_mx_eve_morn_bars(eve_mult=1.008, morn_mult=0.998)}) == []
+    assert evaluate_mx_eve_cont_morn_fade_universe({"MXH7_SPBFUT": _make_mx_eve_morn_bars(eve_mult=1.06, morn_mult=0.995)}) == []
+    assert evaluate_mx_eve_cont_morn_fade_universe({"MXH7_SPBFUT": _make_mx_eve_morn_bars(extra_after_trigger=True)}) == []
+    assert evaluate_mx_eve_cont_morn_fade_universe({"MXH7_SPBFUT": _make_mx_eve_morn_bars(spread_bps=20.0)}) == []
+    assert evaluate_mx_eve_cont_morn_fade_universe({"RIH7_SPBFUT": _make_mx_eve_morn_bars()}) == []
+
+    # Post-23:00 MSK late bars ignored to match live ClickHouse cutoff.
+    bars_late = _make_mx_eve_morn_bars(eve_mult=1.008, morn_mult=0.995)
+    bars_late.append(TradeBar5m(ts=datetime(2026, 12, 22, 20, 50, tzinfo=UTC), close=90.0, sum_qty=5.0, sum_pv=450.0, n_trades=2, spread_bps=2.0))
+    bars_late.sort(key=lambda b: b.ts)
+    assert [d.signal_type for d in evaluate_mx_eve_cont_morn_fade_universe({"MXH7_SPBFUT": bars_late})] == ["mx_eve_cont_morn_fade_long"]
 

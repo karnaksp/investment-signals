@@ -633,6 +633,8 @@ def _persist_shadow_triggers(
             "gap_id_ov10_fade_short",
             "eve_cont_morn_fade_long",
             "eve_cont_morn_fade_short",
+            "mx_eve_cont_morn_fade_long",
+            "mx_eve_cont_morn_fade_short",
             "ng_thu_1730_mom_long",
             "ng_thu_1730_mom_short",
             "mx_thu_1630_mom_long",

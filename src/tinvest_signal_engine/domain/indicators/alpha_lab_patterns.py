@@ -35,6 +35,8 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "gap_id_ov10_fade_short",
         "eve_cont_morn_fade_long",
         "eve_cont_morn_fade_short",
+        "mx_eve_cont_morn_fade_long",
+        "mx_eve_cont_morn_fade_short",
         "ng_thu_1730_mom_long",
         "ng_thu_1730_mom_short",
         "mx_thu_1630_mom_long",
@@ -1144,6 +1146,14 @@ def evaluate_alpha_lab_iter5_5m_universe(
         )
     )
 
+    # 1f2. Zero-parameter Track ②+④+⑦ once-per-day 10:10 MSK MX evening continuation vs 09:00–10:00 morning fade.
+    detections.extend(
+        evaluate_mx_eve_cont_morn_fade_universe(
+            bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
+
     # 1g. Zero-parameter Track ②+⑦ CBR key-rate Friday Governor press-conference continuation (15:00→16:00 MSK).
     if cbr_key_rate_dates:
         detections.extend(
@@ -2196,6 +2206,190 @@ def evaluate_mx_thu_1630_mom_universe(
             reason_ru=(
                 f"MX четверг 16:30 МСК (0 весов): импульс 15:30→16:30 {pre_bps:+.0f} б.п. "
                 f"(подтвержд. на CORE-25/GZ)"
+            ),
+        )
+    ]
+
+
+def evaluate_mx_eve_cont_morn_fade_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    min_abs_eve_bps: float = 40.0,
+    min_abs_morn_bps: float = 30.0,
+    max_abs_move_bps: float = 500.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 25 zero-parameter ``mx_eve_cont_morn_fade_{long,short}`` on front MX FORTS.
+
+    Captures continuation of the prior evening session (``18:40/18:45 -> 22:55/23:00 MSK``,
+    ``40 <= |r_eve| <= 500 bps``) when the thin pre-open morning session (``09:00 -> 10:00 MSK``,
+    ``30 <= |r_morn| <= 500 bps``) pushes in the opposite direction (``r_eve * r_morn < 0``).
+    Fires once per day on the first closed 5m bar in ``10:10..10:15 MSK`` (``07:10..07:15 UTC``)
+    for the single causally selected front ``MX*_SPBFUT`` contract.
+
+    Validated over 3 calendar years (2024–2026, 540 days with exact 09:00/10:00/10:10/12:10 bars,
+    real CH live spread MXH7 p50=1.12 bps -> 10.57 bps cost):
+    - 120m: n=34 (34d), ALL +20.6 (med +19.0, t=+1.56), TR +25.5, OOS +13.6 (WR 71.4%, PF 1.79,
+      D=0.22), WF5 5/5, 2024 +117.2(1) / 2025 +18.4(21) / 2026 +16.4(12), EX-JUL +20.2,
+      d+10m +33.7, d+20m +16.3, 2x cost +10.1 (WF5 5/5), MaxDD 131.4 bp,
+      LONG +19.0 (OOS +37.2, WR 75.0%) / SHORT +22.4 (OOS +10.8, WF5 4/5).
+    - 180m: n=34, ALL +29.9 (t=+2.05, WF5 5/5); 20/20 2D plateau cells ALL > 0 (17/20 WF5 >= 4/5).
+    - Controls: SAME -15.1..-35.4 (WF5 0–1/5), PURE_EVE -7.7, PURE_M900 +6.3,
+      non-equity OOU Si/CR/GD/SV -14.2..-16.1 (WF5 0–1/5); RI alone 0/20 PASS.
+    - 0% intraday overlap with ``mx_thu_1630_mom`` (10:10–12:10 vs 16:30–18:30 MSK).
+    """
+    candidates: list[tuple[str, str, list[TradeBar5m]]] = []
+    for inst in sorted(bars_by_inst):
+        if not _is_mx_forts_contract(inst):
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 4:
+            continue
+        cur = bars[-1]
+        msk = cur.ts + timedelta(hours=3)
+        if msk.weekday() >= 5:
+            continue
+        cur_hm = msk.hour * 100 + msk.minute
+        if not (1010 <= cur_hm <= 1015):
+            continue
+        candidates.append((inst.strip().upper(), msk.strftime("%Y-%m-%d"), bars))
+
+    if not candidates:
+        return []
+
+    best_inst: str | None = None
+    best_bars: list[TradeBar5m] | None = None
+    best_score: tuple[int, float] = (-1, -1.0)
+    for inst_u, today_key, bars in candidates:
+        vol_by_day: dict[str, float] = {}
+        today_prior_vol = 0.0
+        cur_ts = bars[-1].ts
+        for b in bars:
+            bm = b.ts + timedelta(hours=3)
+            dk = bm.strftime("%Y-%m-%d")
+            if dk < today_key:
+                vol_by_day[dk] = vol_by_day.get(dk, 0.0) + b.sum_qty
+            elif dk == today_key and b.ts < cur_ts:
+                today_prior_vol += b.sum_qty
+        prior_days = sorted(dk for dk, v in vol_by_day.items() if v > 0.0)
+        score = (1, vol_by_day[prior_days[-1]]) if prior_days else (0, today_prior_vol)
+        if score > best_score:
+            best_score = score
+            best_inst = inst_u
+            best_bars = bars
+
+    if best_inst is None or best_bars is None:
+        return []
+
+    cur = best_bars[-1]
+    if cur.spread_bps is not None and (
+        not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+    ):
+        return []
+    today_date = (cur.ts + timedelta(hours=3)).date()
+    today_key = today_date.isoformat()
+
+    prev_days = sorted(
+        {
+            (b.ts + timedelta(hours=3)).date()
+            for b in best_bars
+            if (b.ts + timedelta(hours=3)).date() < today_date
+        }
+    )
+    if not prev_days:
+        return []
+    prev_date = prev_days[-1]
+    if (today_date - prev_date).days > 4:
+        return []
+    prev_key = prev_date.isoformat()
+
+    eve_start: TradeBar5m | None = None
+    eve_end: TradeBar5m | None = None
+    morn_start: TradeBar5m | None = None
+    morn_end_pre: TradeBar5m | None = None
+    morn_end_post: TradeBar5m | None = None
+    today_triggers = 0
+    first_trigger_ts: datetime | None = None
+    for b in best_bars:
+        bm = b.ts + timedelta(hours=3)
+        dk = bm.strftime("%Y-%m-%d")
+        hm = bm.hour * 100 + bm.minute
+        if dk == prev_key:
+            if 1835 <= hm <= 1850:
+                eve_start = b
+            if 2245 <= hm <= 2300:
+                eve_end = b
+        elif dk == today_key:
+            if 900 <= hm <= 910 and morn_start is None:
+                morn_start = b
+            if 955 <= hm <= 1000:
+                morn_end_pre = b
+            elif 1000 < hm <= 1005 and morn_end_post is None:
+                morn_end_post = b
+            if 1010 <= hm <= 1015:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+
+    morn_end = morn_end_pre or morn_end_post
+    if (
+        today_triggers != 1
+        or first_trigger_ts != cur.ts
+        or eve_start is None
+        or eve_end is None
+        or morn_start is None
+        or morn_end is None
+    ):
+        return []
+    if min(eve_start.close, eve_end.close, morn_start.close, morn_end.close) <= 0.0:
+        return []
+
+    eve_bps = (eve_end.close / eve_start.close - 1.0) * 10_000.0
+    morn_bps = (morn_end.close / morn_start.close - 1.0) * 10_000.0
+    if not (math.isfinite(eve_bps) and math.isfinite(morn_bps)):
+        return []
+    if not (min_abs_eve_bps <= abs(eve_bps) <= max_abs_move_bps):
+        return []
+    if not (min_abs_morn_bps <= abs(morn_bps) <= max_abs_move_bps):
+        return []
+    if eve_bps * morn_bps >= 0.0:
+        return []
+
+    ticker = best_inst.split("_", maxsplit=1)[0]
+    strength = min((abs(eve_bps) - min_abs_eve_bps) / 120.0, 1.0)
+    conf = round(min(0.86, 0.60 + 0.24 * max(0.0, strength)), 4)
+    if eve_bps > 0.0:
+        return [
+            AlphaLabDetection(
+                signal_type="mx_eve_cont_morn_fade_long",
+                ticker=ticker,
+                direction="long",
+                entry_price=cur.close,
+                target_price=round(cur.close * 1.006, 6),
+                stop_price=round(cur.close * 0.995, 6),
+                confidence_score=conf,
+                reason_ru=(
+                    f"MX 10:10 МСК (0 весов): вечер {eve_bps:+.0f} б.п. против утра 09:00→10:00 "
+                    f"{morn_bps:+.0f} б.п. — продолжение вверх"
+                ),
+            )
+        ]
+    return [
+        AlphaLabDetection(
+            signal_type="mx_eve_cont_morn_fade_short",
+            ticker=ticker,
+            direction="short",
+            entry_price=cur.close,
+            target_price=round(cur.close * 0.994, 6),
+            stop_price=round(cur.close * 1.005, 6),
+            confidence_score=conf,
+            reason_ru=(
+                f"MX 10:10 МСК (0 весов): вечер {eve_bps:+.0f} б.п. против утра 09:00→10:00 "
+                f"{morn_bps:+.0f} б.п. — продолжение вниз"
             ),
         )
     ]
