@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from tinvest_signal_engine.domain.chart_models import filter_moex_session_prices
 from tinvest_signal_engine.domain.futures_expiration import (
     filter_front_month_forts_prices,
     is_expired_quarterly_forts_contract,
@@ -68,8 +69,8 @@ def scan_moex_volatility(
 ) -> VolatilityScanSnapshot:
     """Scan live Redis prices & PDH/PDL levels for breakouts, wide ranges, and tight coils."""
     ref_day = today or (datetime.now(tz=UTC) + timedelta(hours=3)).date()
-    moex_prices = filter_front_month_forts_prices(moex_prices or {}, today=ref_day)
-    moex_levels = filter_front_month_forts_prices(moex_levels or {}, today=ref_day)
+    moex_prices = filter_front_month_forts_prices(filter_moex_session_prices(moex_prices or {}), today=ref_day)
+    moex_levels = filter_front_month_forts_prices(filter_moex_session_prices(moex_levels or {}), today=ref_day)
     seen: set[str] = set()
     up: list[BreakoutItem] = []
     down: list[BreakoutItem] = []

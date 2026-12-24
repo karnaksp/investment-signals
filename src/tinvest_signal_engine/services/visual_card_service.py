@@ -180,7 +180,15 @@ def build_ticker_chart_card(
     *,
     timeframe: str = "1d",
 ) -> tuple[bytes, str, dict[str, object] | None] | None:
-    clean = (ticker or "").upper().replace("/", "").split("_")[0].strip()
+    from dataclasses import replace as _replace
+
+    from tinvest_signal_engine.domain.futures_expiration import (
+        normalize_user_ticker_query,
+        resolve_front_month_instrument,
+        tickers_refer_to_same_instrument,
+    )
+
+    clean = normalize_user_ticker_query((ticker or "").replace("/", "").split("_")[0].strip())
     if not clean:
         return None
     tf = normalize_ticker_chart_timeframe(timeframe)
@@ -188,12 +196,6 @@ def build_ticker_chart_card(
     rc = build_redis_client()
     if rc is None:
         return None
-    from dataclasses import replace as _replace
-
-    from tinvest_signal_engine.domain.futures_expiration import (
-        resolve_front_month_instrument,
-        tickers_refer_to_same_instrument,
-    )
 
     prices = _load_dict(rc, "market:moex:prices")
     levels = _load_dict(rc, "market:moex:levels")
@@ -561,12 +563,15 @@ def build_compare_chart_card(
     """Build normalized dual-ticker light fintech comparison PNG (/compare A B)."""
     from tinvest_signal_engine.adapters.visual_cards import render_compare_chart_png
     from tinvest_signal_engine.domain.chart_models import build_compare_chart_data
+    from tinvest_signal_engine.domain.futures_expiration import (
+        normalize_user_ticker_query,
+        resolve_front_month_instrument,
+    )
     from tinvest_signal_engine.domain.telegram_callbacks import (
         build_compare_action_keyboard,
     )
-
-    ta = (ticker_a or "").upper().split("_")[0].strip()
-    tb = (ticker_b or "").upper().split("_")[0].strip()
+    ta = normalize_user_ticker_query((ticker_a or "").split("_")[0].strip())
+    tb = normalize_user_ticker_query((ticker_b or "").split("_")[0].strip())
     if not ta or not tb:
         return None
     tf = normalize_chart_timeframe(timeframe)
@@ -574,9 +579,6 @@ def build_compare_chart_card(
     rc = build_redis_client()
     regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
     prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
-    from tinvest_signal_engine.domain.futures_expiration import (
-        resolve_front_month_instrument,
-    )
     qa = resolve_front_month_instrument(ta, available_keys=prices).split("_")[0] or ta
     qb = resolve_front_month_instrument(tb, available_keys=prices).split("_")[0] or tb
     adapter = _build_ch_adapter()
@@ -837,11 +839,15 @@ def build_correlation_matrix_card(
         render_correlation_matrix_png,
     )
     from tinvest_signal_engine.domain.chart_models import build_correlation_matrix
+    from tinvest_signal_engine.domain.futures_expiration import (
+        normalize_user_ticker_query,
+        resolve_front_month_instrument,
+    )
 
     default_anchors = ("SBER", "GAZP", "LKOH", "GMKN", "PLZL", "YDEX")
     cleaned: list[str] = []
     for raw in tickers:
-        t = (raw or "").upper().split("_")[0].strip()
+        t = normalize_user_ticker_query((raw or "").split("_")[0].strip())
         if t and t not in cleaned:
             cleaned.append(t)
         if len(cleaned) >= 6:
@@ -852,9 +858,6 @@ def build_correlation_matrix_card(
     rc = build_redis_client()
     regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
     prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
-    from tinvest_signal_engine.domain.futures_expiration import (
-        resolve_front_month_instrument,
-    )
     resolved_list: list[str] = []
     for t in cleaned:
         qt = resolve_front_month_instrument(t, available_keys=prices).split("_")[0] or t
@@ -1818,12 +1821,15 @@ def build_spread_chart_card(
     """Build 1080x670 pairs-trading ratio A/B and z-score chart PNG (/spread A B)."""
     from tinvest_signal_engine.adapters.visual_cards import render_spread_chart_png
     from tinvest_signal_engine.domain.chart_models import build_spread_chart_data
+    from tinvest_signal_engine.domain.futures_expiration import (
+        normalize_user_ticker_query,
+        resolve_front_month_instrument,
+    )
     from tinvest_signal_engine.domain.telegram_callbacks import (
         build_spread_action_keyboard,
     )
-
-    ta = (ticker_a or "").upper().split("_")[0].strip()
-    tb = (ticker_b or "").upper().split("_")[0].strip()
+    ta = normalize_user_ticker_query((ticker_a or "").split("_")[0].strip())
+    tb = normalize_user_ticker_query((ticker_b or "").split("_")[0].strip())
     if not ta or not tb:
         return None
     tf = "1d" if (timeframe or "").strip().lower() in {"1d", "1д"} else "3d"
@@ -1831,9 +1837,6 @@ def build_spread_chart_card(
     rc = build_redis_client()
     regime = RedisMarketRegimeStore(rc).load_regime() if rc is not None else None
     prices = _load_dict(rc, "market:moex:prices") if rc is not None else {}
-    from tinvest_signal_engine.domain.futures_expiration import (
-        resolve_front_month_instrument,
-    )
     qa = resolve_front_month_instrument(ta, available_keys=prices).split("_")[0] or ta
     qb = resolve_front_month_instrument(tb, available_keys=prices).split("_")[0] or tb
     adapter = _build_ch_adapter()

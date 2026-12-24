@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 from dataclasses import dataclass
 
+from tinvest_signal_engine.domain.chart_models import filter_moex_session_prices
 from tinvest_signal_engine.domain.futures_expiration import (
     filter_front_month_forts_prices,
 )
@@ -48,8 +49,8 @@ def scan_pdh_pdl_breakouts(
     top_n: int = 5,
 ) -> BreakoutRadarScan:
     """Scan MOEX instruments for PDH/PDL breakouts and tight approaches."""
-    moex_prices = filter_front_month_forts_prices(moex_prices or {})
-    moex_levels = filter_front_month_forts_prices(moex_levels or {})
+    moex_prices = filter_front_month_forts_prices(filter_moex_session_prices(moex_prices or {}))
+    moex_levels = filter_front_month_forts_prices(filter_moex_session_prices(moex_levels or {}))
     price_by_base: dict[str, dict[str, object]] = {}
     for key, payload in (moex_prices or {}).items():
         if not isinstance(payload, dict):
@@ -71,7 +72,7 @@ def scan_pdh_pdl_breakouts(
             continue
         pdh = _to_float(lvl.get("pdh"))
         pdl = _to_float(lvl.get("pdl"))
-        if pdh is None or pdl is None or pdh <= 0 or pdl <= 0:
+        if pdh is None or pdl is None or pdh <= 0 or pdl <= 0 or pdh <= pdl:
             continue
         p_row = price_by_base.get(base)
         last = _to_float((p_row or {}).get("last"))
