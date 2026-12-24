@@ -377,13 +377,16 @@ def rank_diverse_news(
 
 def format_news_command_html(clusters: Sequence[object], *, ticker_filter: str = "") -> str:
     """Format verified financial news digest from NewsHub clusters (0 LLM tokens)."""
+    from tinvest_signal_engine.domain.futures_expiration import (
+        normalize_user_ticker_query,
+    )
     from tinvest_signal_engine.domain.news_intelligence import (
         clean_news_headline,
         cluster_matches_ticker,
         format_cluster_sources_html,
     )
 
-    tf = (ticker_filter or "").upper().strip()
+    tf = normalize_user_ticker_query(ticker_filter)
     filtered = []
     for c in clusters:
         tickers = tuple(getattr(c, "tickers", ()) or ())

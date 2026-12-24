@@ -106,7 +106,7 @@ def format_news_speed_html(stats: Sequence[NewsSourceSpeedStat]) -> str:
     cap_note = f" (топ-{len(shown)} из {len(stats)})" if len(stats) > len(shown) else ""
     lines = [
         f"<b>⚡ Рейтинг скорости источников{cap_note} (/newsspeed)</b>",
-        "<i>Кто приносит факт первым при совпадении новостей:</i>",
+        "<i>Кто приносит факт первым при совпадении новостей (подтверждённые дубли из 40 лент):</i>",
         "",
     ]
     for idx, row in enumerate(shown, start=1):

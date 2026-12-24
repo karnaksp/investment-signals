@@ -1440,7 +1440,12 @@ def build_weekday_stats_data(
         return None
     non_empty = [b for b in ordered if b.count > 0]
     pool = [b for b in non_empty if b.count >= 5] or non_empty
-    best = max(pool, key=lambda b: (b.win_rate_pct, b.avg_return_pct))
+    moex_best_pool = (
+        [b for b in non_empty if 1 <= b.isodow <= 5 and b.count >= 5]
+        or [b for b in non_empty if 1 <= b.isodow <= 5 and b.count >= 3]
+        or pool
+    )
+    best = max(moex_best_pool, key=lambda b: (b.win_rate_pct, b.avg_return_pct))
     weakest = min(pool, key=lambda b: (b.win_rate_pct, b.avg_return_pct))
     return WeekdayStatsChartData(
         buckets=tuple(ordered),

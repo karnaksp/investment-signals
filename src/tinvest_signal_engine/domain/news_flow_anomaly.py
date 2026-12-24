@@ -183,13 +183,19 @@ def detect_priced_in_news(
 
 def format_news_flow_anomalies_html(anomalies: Sequence[NewsFlowAnomaly]) -> str:
     """Format Russian Telegram HTML view for /anomalies."""
-    if not anomalies:
+    from tinvest_signal_engine.domain.chart_models import is_neo_or_crypto_instrument
+
+    silent = [
+        a
+        for a in anomalies
+        if a.kind == "SILENT_MOVE" and not is_neo_or_crypto_instrument(a.ticker)
+    ]
+    priced_in = [a for a in anomalies if a.kind == "PRICED_IN"]
+    if not silent and not priced_in:
         return (
             "<b>🕵️ Аномалии «Новости vs Цена» (/anomalies)</b>\n"
             "• Сейчас нет резких движений без новостей или громких новостей без реакции."
         )
-    silent = [a for a in anomalies if a.kind == "SILENT_MOVE"]
-    priced_in = [a for a in anomalies if a.kind == "PRICED_IN"]
     lines = ["<b>🕵️ Аномалии «Новости vs Цена» (/anomalies)</b>"]
     if silent:
         lines.append("\n<b>Движение без новостей (40 лент тихо):</b>")

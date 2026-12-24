@@ -970,10 +970,12 @@ def _assemble_ticker_snapshot_data(ticker: str):
     if rc is None:
         return None, "Redis временно недоступен."
     from tinvest_signal_engine.domain.futures_expiration import (
+        normalize_user_ticker_query,
         resolve_front_month_instrument,
         tickers_refer_to_same_instrument,
     )
 
+    clean = normalize_user_ticker_query(clean)
     prices = _load_dict(rc, "market:moex:prices")
     levels = _load_dict(rc, "market:moex:levels")
     cand = resolve_front_month_instrument(clean, available_keys=prices)
@@ -2844,7 +2846,7 @@ def build_system_health_card() -> tuple[bytes, str, dict[str, object] | None] | 
     feeds_ok = sum(1 for v in feeds.values() if str(v).startswith("ok"))
     cache_lbl = f"Кэш 30д: {stats_ttl / 3600:.1f}ч" if stats_ttl > 0 else "Кэш 30д: холод."
     caption = (
-        f"<b>Состояние системы</b> · LLM: {budget.utilization_pct:.1f}% · "
+        f"<b>Состояние системы</b> · LLM (UTC): {budget.total_used:,}/{budget.daily_limit:,} ({budget.utilization_pct:.1f}%) · "
         f"Ленты: {feeds_ok}/{len(feeds)} OK · Shadow: {cand_cnt} канд. · {cache_lbl}"
     )
 
@@ -2920,17 +2922,22 @@ def build_top_tickers_card(*, days: int = 14) -> tuple[bytes, str, dict[str, obj
         build_signals_quick_keyboard,
         build_stats_window_keyboard,
     )
+    from tinvest_signal_engine.domain.text_utils import format_display_ticker
 
     win_days = max(1, min(90, int(days)))
     rows = fetch_top_signal_tickers(days=win_days)
     now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_top_tickers_png(rows, days=win_days, updated_label=now_msk)
-    ordered = sorted(rows, key=lambda r: (r.win_rate_pct, r.avg_return_pct, r.count), reverse=True)
+    ordered = sorted(
+        rows,
+        key=lambda r: (r.count >= 3, r.win_rate_pct, r.avg_return_pct, r.count),
+        reverse=True,
+    )
     if ordered:
         top = ordered[0]
         caption = (
             f"🏆 <b>Лучшие тикеры по сигналам ({win_days} дн.)</b> · "
-            f"лидер: <code>{html.escape(top.ticker)}</code> ({top.win_rate_pct:.0f}% в плюс, n={top.count})"
+            f"лидер: <code>{html.escape(format_display_ticker(top.ticker))}</code> ({top.win_rate_pct:.0f}% в плюс, n={top.count})"
         )
     else:
         caption = f"🏆 <b>Лучшие тикеры по сигналам ({win_days} дн.)</b> · недостаточно данных"
@@ -3524,6 +3531,9 @@ def build_avg_entry_card(
     return png, caption, None
 
 
+_RECENT_SIGNALS_CARD_CACHE: dict[tuple[int, str], tuple[float, tuple[bytes, str, dict[str, object] | None]]] = {}
+
+
 def build_recent_signals_card(
     *,
     limit: int = 6,
@@ -3531,21 +3541,31 @@ def build_recent_signals_card(
 ) -> tuple[bytes, str, dict[str, object] | None] | None:
     """Build light fintech live delivered signal tape PNG card (/signals)."""
     from tinvest_signal_engine.adapters.visual_cards import render_recent_signals_png
+    from tinvest_signal_engine.domain.futures_expiration import (
+        normalize_user_ticker_query,
+    )
     from tinvest_signal_engine.domain.telegram_callbacks import (
         build_signals_quick_keyboard,
     )
 
     lim = max(1, min(8, int(limit)))
-    items = fetch_recent_delivered_signals(limit=lim, ticker=ticker)
+    t_flt = normalize_user_ticker_query((ticker or "").split("_")[0].strip())
+    cache_key = (lim, t_flt)
+    now_mono = time.monotonic()
+    cached = _RECENT_SIGNALS_CARD_CACHE.get(cache_key)
+    if cached is not None and (now_mono - cached[0]) <= 45.0:
+        return cached[1]
+    items = fetch_recent_delivered_signals(limit=lim, ticker=t_flt or None)
     if not items:
         return None
     now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
-    t_flt = (ticker or "").upper().split("_")[0].strip()
     png = render_recent_signals_png(items, ticker_filter=t_flt, updated_label=now_msk)
     flt_note = f" по <b>{html.escape(t_flt)}</b>" if t_flt else ""
     caption = f"📡 <b>Лента сигналов</b>{flt_note} · последние {len(items)}"
     kb = build_signals_quick_keyboard([it.ticker for it in items])
-    return png, caption, kb
+    res = (png, caption, kb)
+    _RECENT_SIGNALS_CARD_CACHE[cache_key] = (now_mono, res)
+    return res
 
 
 def build_trade_journal_card(

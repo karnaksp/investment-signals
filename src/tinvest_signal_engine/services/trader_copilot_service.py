@@ -62,6 +62,7 @@ def _resolve_ticker_price_for_cmd(
 _RECENT_MESSAGES: dict[int, dict[str, Any]] = {}
 _CHAT_HISTORY: dict[int | str, list[int]] = {}
 _COPILOT_MEMORY_HOLDER: list[RedisCopilotMemoryStore | None] = [None]
+_CATALOG_HTML_CACHE: list[Any] = [0.0, ""]
 
 
 def _get_copilot_memory() -> RedisCopilotMemoryStore:
@@ -443,8 +444,15 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
             format_signal_catalog_html,
         )
 
+        now_mono = time.monotonic()
+        if not args and _CATALOG_HTML_CACHE[1] and (now_mono - _CATALOG_HTML_CACHE[0]) <= 60.0:
+            return _CATALOG_HTML_CACHE[1]
         catalog_entries = _get_shared_signal_catalog_provider().get_active_catalog()
-        return format_signal_catalog_html(catalog_entries, filter_query=args)
+        rendered = format_signal_catalog_html(catalog_entries, filter_query=args)
+        if not args:
+            _CATALOG_HTML_CACHE[0] = now_mono
+            _CATALOG_HTML_CACHE[1] = rendered
+        return rendered
 
     rc = build_redis_client()
     if rc is None:
@@ -977,9 +985,12 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
         from tinvest_signal_engine.adapters.tbank_pulse_crowd import (
             load_pulse_crowd_from_redis,
         )
+        from tinvest_signal_engine.domain.futures_expiration import (
+            normalize_user_ticker_query,
+        )
         from tinvest_signal_engine.domain.pulse_crowd import format_pulse_crowd_html
 
-        t_filter = args.split()[0] if args.strip() else ""
+        t_filter = normalize_user_ticker_query(args.split()[0]) if args.strip() else ""
         return format_pulse_crowd_html(list(load_pulse_crowd_from_redis(rc).values()), ticker_filter=t_filter)
     if command == "/anomalies":
         from tinvest_signal_engine.domain.news_flow_anomaly import (

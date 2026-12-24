@@ -1354,7 +1354,17 @@ def refresh_news_flow_anomalies_once(rc: Any) -> int:
             txt = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
             loaded = json.loads(txt)
             if isinstance(loaded, list):
-                existing_silent = [x for x in loaded if isinstance(x, dict) and x.get("kind") == "SILENT_MOVE"][:20]
+                from tinvest_signal_engine.domain.chart_models import (
+                    is_neo_or_crypto_instrument,
+                )
+
+                existing_silent = [
+                    x
+                    for x in loaded
+                    if isinstance(x, dict)
+                    and x.get("kind") == "SILENT_MOVE"
+                    and not is_neo_or_crypto_instrument(str(x.get("ticker") or ""))
+                ][:20]
     except Exception:
         existing_silent = []
 

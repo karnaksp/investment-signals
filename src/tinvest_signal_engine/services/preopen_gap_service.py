@@ -275,9 +275,10 @@ def _load_or_refresh_hist_gap_stats(rc: Any, *, allow_tinvest_backfill: bool = T
     if allow_tinvest_backfill:
         stats = _backfill_missing_gap_stats_from_tinvest(stats)
 
-    if rc is not None and stats:
+    if rc is not None:
         try:
-            rc.set(KEY_GAP_HIST, json.dumps(stats, ensure_ascii=False), ex=86_400)
+            ttl = 86_400 if (stats and allow_tinvest_backfill) else (86_400 if stats else 900)
+            rc.set(KEY_GAP_HIST, json.dumps(stats, ensure_ascii=False), ex=ttl)
         except Exception as exc:
             logger.debug("Ignored Redis cache set error: %s", type(exc).__name__)
     return stats
@@ -317,7 +318,7 @@ def _load_fresh_global_quotes(rc: Any, *, max_age_minutes: int = 20) -> tuple[Gl
 def render_preopen_gaps_html(rc: Any) -> str:
     msk_now = datetime.now(tz=UTC) + timedelta(hours=3)
     quotes = _load_fresh_global_quotes(rc, max_age_minutes=20)
-    hist = _load_or_refresh_hist_gap_stats(rc)
+    hist = _load_or_refresh_hist_gap_stats(rc, allow_tinvest_backfill=False)
     forecasts = build_preopen_gap_forecasts(quotes, hist_gap_stats=hist, min_move_pct=0.6, always_show_top=True)
     return format_preopen_gaps_html(forecasts, trading_date_str=msk_now.date().isoformat())
 
