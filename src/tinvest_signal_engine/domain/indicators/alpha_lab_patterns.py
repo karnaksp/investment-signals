@@ -23,10 +23,18 @@ ALPHA_LAB_MIN_PROSPECTIVE_LIVE_OBS = 5
 ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "ml_vwap_momentum_long",
-        "ml_meta_vwap_fade_short",
         "ml_vwap_res_flow_long",
         "ml_vwap_res_flow_short",
+        "okx_moex_basis_z_mr_long",
+        "okx_moex_basis_z_mr_short",
     }
+)
+
+# Iteration 4 Track 8 pairs: MOEX perpetual crypto futures vs OKX USDT-SWAP.
+ALPHA_LAB_OKX_CRYPTO_PAIRS: tuple[tuple[str, str], ...] = (
+    ("BTCUSDF", "BTC-USDT-SWAP"),
+    ("ETHUSDF", "ETH-USDT-SWAP"),
+    ("SOLUSDF", "SOL-USDT-SWAP"),
 )
 
 # Minimum number of 10m bars required so all causal features match training lookbacks.
@@ -198,54 +206,9 @@ ML_VWAP_MOMENTUM_LONG_MODEL = FrozenLogisticModel(
     prob_threshold=0.52,
 )
 
-# Iteration 1 frozen model #2 (complementary short exhaustion model, l2=12, p>=0.50;
-# Train IMOEX +12.83%: n=23, 120m net=+2.59 bps, PF=1.09, days=16;
-# OOS IMOEX -11.44%: n=13, 30m +1.45 bps (WR 53.8%), 60m +13.00 bps (WR 61.5%, PF 2.64),
-# 120m +14.94 bps (WR 76.9%, PF 1.72, DAY 0.32)).
-ML_META_VWAP_FADE_SHORT_MODEL = FrozenLogisticModel(
-    feature_names=(
-        "signed_vwap_dist_bps",
-        "signed_ret_30m_bps",
-        "signed_ret_120m_bps",
-        "signed_ibs_centered",
-        "log_vol_ratio",
-        "ker_12",
-        "signed_skew_18",
-        "rel_range_atr",
-    ),
-    means=(
-        -85.543003,
-        -47.867895,
-        -95.274287,
-        0.222448,
-        0.911756,
-        0.424611,
-        -0.342852,
-        1.478236,
-    ),
-    stds=(
-        30.197874,
-        46.848724,
-        68.723132,
-        0.280167,
-        0.611691,
-        0.207677,
-        0.832918,
-        1.153508,
-    ),
-    weights=(
-        -0.029647,
-        -0.146128,
-        0.106284,
-        -0.034046,
-        -0.119624,
-        0.013094,
-        -0.015169,
-        -0.024557,
-    ),
-    intercept=-0.300507,
-    prob_threshold=0.50,
-)
+# Iteration 1 frozen model #2 (ml_meta_vwap_fade_short) was RETIRED in Iteration 4:
+# 10.5-month re-audit showed negative net edge on both long datasets
+# (ftb131d_moex33: -15.58 bps, n=218, 0/5 pos months; sc204d_presep: -32.75 bps, n=575, 1/8).
 
 # Iteration 3 frozen symmetric model #3 (Track ③+④+⑤: Kalman market-factor residual ×
 # trade-count/trade-size z-score × downside semivariance × VWAP breakout, l2=40.0, p>=0.46;
@@ -479,36 +442,7 @@ def evaluate_alpha_lab_instrument_bars(
                 )
             )
 
-    # 2. ML Meta-Model #2: Exhausted Low-Volume Rally Fade (Short, 10:00-18:10 MSK)
-    # Matches trainer sign convention (sign = -1.0) in scripts/alpha_pattern_lab_runner.py.
-    feats_short = (
-        -vd,
-        -r3,
-        -r12,
-        -(0.5 - ibs),
-        log_vr,
-        ker_12,
-        -sk_18,
-        clamped_rel_rng,
-    )
-    prob_short = ML_META_VWAP_FADE_SHORT_MODEL.predict_proba(feats_short)
-    if prob_short >= ML_META_VWAP_FADE_SHORT_MODEL.prob_threshold:
-        detections.append(
-            AlphaLabDetection(
-                signal_type="ml_meta_vwap_fade_short",
-                ticker=ticker,
-                direction="short",
-                entry_price=cur.close,
-                target_price=round(cur.close * 0.994, 6),
-                stop_price=round(cur.close * 1.005, 6),
-                confidence_score=round(prob_short, 4),
-                reason_ru=(
-                    f"ML-модель (p={prob_short:.2f}): выдыхание роста +{vd:.0f} б.п. над VWAP "
-                    f"(объём x{vol_ratio:.1f}, 30м {r3:+.0f} / 2ч {r12:+.0f} б.п.)"
-                ),
-            )
-        )
-
+    # Note: ml_meta_vwap_fade_short was retired in Iteration 4 after 10.5m negative re-audit.
     return detections
 
 
@@ -756,3 +690,124 @@ def evaluate_vwap_res_flow_universe(
                 )
             )
     return detections
+
+
+@dataclass(frozen=True, slots=True)
+class OkxMoexBasisBaseline:
+    """Rolling 24h (144 × 10m bucket) OKX↔MOEX log-basis mean/std baseline."""
+
+    local_ticker: str
+    mean_bps: float
+    std_bps: float
+    sample_count: int
+
+
+def compute_okx_moex_basis_baseline(
+    local_ticker: str,
+    basis_samples_bps: Sequence[float],
+    *,
+    max_abs_bps: float = 500.0,
+    window: int = 144,
+    min_samples: int = 48,
+) -> OkxMoexBasisBaseline | None:
+    """Compute causal rolling mean/std of OKX↔MOEX basis in bps, filtering extreme outliers."""
+    clean = [
+        float(v)
+        for v in basis_samples_bps
+        if math.isfinite(v) and abs(float(v)) <= max_abs_bps
+    ]
+    if len(clean) < min_samples:
+        return None
+    seg = clean[-window:] if window > 0 else clean
+    n = len(seg)
+    if n < min_samples:
+        return None
+    mu = sum(seg) / n
+    var = sum((v - mu) ** 2 for v in seg) / n
+    sd = math.sqrt(var)
+    if not math.isfinite(sd) or sd < 1e-6:
+        return None
+    return OkxMoexBasisBaseline(
+        local_ticker=local_ticker.strip().upper(),
+        mean_bps=round(mu, 4),
+        std_bps=round(sd, 4),
+        sample_count=n,
+    )
+
+
+def evaluate_okx_moex_basis_z_reversion(
+    *,
+    local_ticker: str,
+    moex_price: float,
+    okx_price: float,
+    baseline: OkxMoexBasisBaseline | None,
+    now_utc: datetime,
+    spread_bps: float | None = None,
+    min_abs_z: float = 2.5,
+    min_abs_dev_bps: float = 18.0,
+    max_abs_bps: float = 500.0,
+    max_entry_spread_bps: float = 10.0,
+) -> AlphaLabDetection | None:
+    """Evaluate Iteration 4 Track 8 OKX↔MOEX crypto basis Z-score mean-reversion (SHADOW-only).
+
+    Verified on 94d 10m MOEX ISS vs OKX USDT-SWAP (``BTCUSDF``, ``ETHUSDF``, ``SOLUSDF``;
+    lag-0 corr 0.70–0.91, 2h cooldown, weekday 07:10–23:30 MSK, ``min_abs_dev_bps=18.0``):
+    - Long  (``z <= -2.5``): 60m OOS +33.5 bps (WR 63.6%, PF 2.52), 120m OOS +48.3 bps (WF3 3/3 +).
+    - Short (``z >= +2.5``): 60m OOS +26.0 bps (WR 68.4%, PF 2.28), 120m OOS +29.5 bps (WF3 3/3 +).
+    """
+    if baseline is None or not math.isfinite(baseline.std_bps) or baseline.std_bps < 1e-6:
+        return None
+    if not (
+        math.isfinite(moex_price)
+        and math.isfinite(okx_price)
+        and moex_price > 0.0
+        and okx_price > 0.0
+    ):
+        return None
+    if spread_bps is not None and (not math.isfinite(spread_bps) or spread_bps > max_entry_spread_bps):
+        return None
+
+    msk = now_utc + timedelta(hours=3)
+    if msk.weekday() >= 5:
+        return None
+    hm_msk = msk.hour * 60 + msk.minute
+    if not (7 * 60 + 10 <= hm_msk <= 23 * 60 + 30):
+        return None
+
+    basis_bps = math.log(moex_price / okx_price) * 10_000.0
+    if not math.isfinite(basis_bps) or abs(basis_bps) > max_abs_bps:
+        return None
+    dev_bps = basis_bps - baseline.mean_bps
+    z_val = dev_bps / baseline.std_bps
+    if abs(z_val) < min_abs_z or abs(dev_bps) < min_abs_dev_bps:
+        return None
+
+    ticker = local_ticker.strip().upper().split("_", maxsplit=1)[0]
+    conf = round(min(0.95, 0.50 + 0.10 * min(abs(z_val), 4.5)), 4)
+    if z_val <= -min_abs_z:
+        return AlphaLabDetection(
+            signal_type="okx_moex_basis_z_mr_long",
+            ticker=ticker,
+            direction="long",
+            entry_price=moex_price,
+            target_price=round(moex_price * 1.005, 6),
+            stop_price=round(moex_price * 0.994, 6),
+            confidence_score=conf,
+            reason_ru=(
+                f"OKX↔MOEX базис {basis_bps:+.0f} б.п. (норма 24ч {baseline.mean_bps:+.0f}±{baseline.std_bps:.0f}, "
+                f"Z={z_val:+.2f}, откл. {dev_bps:+.0f} б.п.) — дисконт, возврат вверх"
+            ),
+        )
+    return AlphaLabDetection(
+        signal_type="okx_moex_basis_z_mr_short",
+        ticker=ticker,
+        direction="short",
+        entry_price=moex_price,
+        target_price=round(moex_price * 0.995, 6),
+        stop_price=round(moex_price * 1.006, 6),
+        confidence_score=conf,
+        reason_ru=(
+            f"OKX↔MOEX базис {basis_bps:+.0f} б.п. (норма 24ч {baseline.mean_bps:+.0f}±{baseline.std_bps:.0f}, "
+            f"Z={z_val:+.2f}, откл. {dev_bps:+.0f} б.п.) — премия, возврат вниз"
+        ),
+    )

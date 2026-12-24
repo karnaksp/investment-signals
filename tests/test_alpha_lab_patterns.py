@@ -14,13 +14,14 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     ALPHA_LAB_MIN_BARS_5M_FLOW,
     ALPHA_LAB_MIN_PROSPECTIVE_LIVE_OBS,
     ALPHA_LAB_SHADOW_SIGNAL_TYPES,
-    ML_META_VWAP_FADE_SHORT_MODEL,
     ML_VWAP_MOMENTUM_LONG_MODEL,
     ML_VWAP_RES_FLOW_MODEL,
     AlphaLabCandle,
     FrozenLogisticModel,
     TradeBar5m,
+    compute_okx_moex_basis_baseline,
     evaluate_alpha_lab_instrument_bars,
+    evaluate_okx_moex_basis_z_reversion,
     evaluate_vwap_res_flow_universe,
     is_alpha_lab_moex33_instrument,
     resample_candles_to_10m,
@@ -77,7 +78,7 @@ def _make_series(
 
 
 def test_frozen_logistic_models_numerical_stability() -> None:
-    for model in (ML_VWAP_MOMENTUM_LONG_MODEL, ML_META_VWAP_FADE_SHORT_MODEL, ML_VWAP_RES_FLOW_MODEL):
+    for model in (ML_VWAP_MOMENTUM_LONG_MODEL, ML_VWAP_RES_FLOW_MODEL):
         p_pos = model.predict_proba([1e9] * len(model.weights))
         p_neg = model.predict_proba([-1e9] * len(model.weights))
         p_nan = model.predict_proba([math.nan] * len(model.weights))
@@ -134,8 +135,7 @@ def test_dual_ml_models_fire_with_exact_training_semantics() -> None:
     long_dets = evaluate_alpha_lab_instrument_bars("SBER_TQBR", tweaked_long)
     assert any(d.signal_type == "ml_vwap_momentum_long" and d.direction == "long" for d in long_dets)
 
-    # Low-volume stalled rally far above VWAP should trigger complementary short fade
-    # (14:20 UTC = 17:20 MSK, inside fade window 10:00-18:10 but outside long 10:10-16:30)
+    # Retired ml_meta_vwap_fade_short must no longer be emitted even on low-volume rallies
     bars_short = _make_series(n=45, base_px=100.0, last_close=101.8, last_vol=15.0, hour_utc=14, minute_utc=20)
     tweaked_short: list[AlphaLabCandle] = []
     for idx, b in enumerate(bars_short):
@@ -150,8 +150,7 @@ def test_dual_ml_models_fire_with_exact_training_semantics() -> None:
         else:
             tweaked_short.append(replace(b, open=101.9, high=101.95, low=101.7, close=101.8, volume=15.0))
     short_dets = evaluate_alpha_lab_instrument_bars("SBER_TQBR", tweaked_short)
-    assert all(d.signal_type != "ml_vwap_momentum_long" for d in short_dets)
-    assert any(d.signal_type == "ml_meta_vwap_fade_short" and d.direction == "short" for d in short_dets)
+    assert short_dets == []
 
 
 def test_resample_candles_to_10m_filters_bad_prices() -> None:
@@ -175,12 +174,16 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
     expected = frozenset(
         {
             "ml_vwap_momentum_long",
-            "ml_meta_vwap_fade_short",
             "ml_vwap_res_flow_long",
             "ml_vwap_res_flow_short",
+            "okx_moex_basis_z_mr_long",
+            "okx_moex_basis_z_mr_short",
         }
     )
     assert expected == ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert "ml_meta_vwap_fade_short" not in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert "ml_meta_vwap_fade_short" not in SIGNAL_PLAYBOOKS
+    assert "архив" in signal_type_label_ru("ml_meta_vwap_fade_short")
     for st in ALPHA_LAB_SHADOW_SIGNAL_TYPES:
         lbl = signal_type_label_ru(st)
         assert lbl != st.replace("_", " ").capitalize()
@@ -303,3 +306,106 @@ def test_shadow_evaluator_skips_alpha_lab_when_throttled() -> None:
     rc.set.return_value = False
     ts = datetime(2026, 12, 22, 10, 30, tzinfo=UTC)
     assert _evaluate_live_alpha_lab_patterns(rc, ts=ts) == []
+
+
+def test_compute_okx_moex_basis_baseline_filters_outliers_and_enforces_window() -> None:
+    # Too few samples -> None
+    assert compute_okx_moex_basis_baseline("BTCUSDF", [10.0] * 30) is None
+    # Extreme outliers (> 500 bps) dropped cleanly; window=144 keeps latest 144 samples
+    samples = [100.0] * 50 + [999.0, -800.0] + [10.0 if i % 2 == 0 else 20.0 for i in range(144)]
+    bl = compute_okx_moex_basis_baseline("BTCUSDF", samples)
+    assert bl is not None
+    assert bl.local_ticker == "BTCUSDF"
+    assert bl.sample_count == 144
+    assert bl.mean_bps == pytest.approx(15.0)
+    assert bl.std_bps == pytest.approx(5.0)
+
+
+def test_evaluate_okx_moex_basis_z_reversion_gates_and_signals() -> None:
+    samples = [10.0 if i % 2 == 0 else 20.0 for i in range(144)]  # mean=15, std=5
+    bl = compute_okx_moex_basis_baseline("BTCUSDF", samples)
+    assert bl is not None
+    ts_ok = datetime(2026, 12, 22, 10, 30, tzinfo=UTC)  # Tuesday 13:30 MSK
+    ts_weekend = datetime(2026, 12, 20, 10, 30, tzinfo=UTC)  # Sunday
+    ts_night = datetime(2026, 12, 22, 2, 0, tzinfo=UTC)  # 05:00 MSK
+
+    # Short: basis ~ +45 bps (dev +30 bps, z=+6.0)
+    det_s = evaluate_okx_moex_basis_z_reversion(
+        local_ticker="BTCUSDF",
+        moex_price=100_000.0 * math.exp(45.0 / 10_000.0),
+        okx_price=100_000.0,
+        baseline=bl,
+        now_utc=ts_ok,
+        spread_bps=1.5,
+    )
+    assert det_s is not None
+    assert det_s.signal_type == "okx_moex_basis_z_mr_short"
+    assert det_s.direction == "short"
+
+    # Long: basis ~ -15 bps (dev -30 bps, z=-6.0)
+    det_l = evaluate_okx_moex_basis_z_reversion(
+        local_ticker="ETHUSDF",
+        moex_price=3_000.0 * math.exp(-15.0 / 10_000.0),
+        okx_price=3_000.0,
+        baseline=bl,
+        now_utc=ts_ok,
+        spread_bps=2.7,
+    )
+    assert det_l is not None
+    assert det_l.signal_type == "okx_moex_basis_z_mr_long"
+    assert det_l.direction == "long"
+
+    # Blocked by min_abs_dev_bps=18.0 (dev=+15 bps -> z=+3.0 >= 2.5, but 15 < 18)
+    assert (
+        evaluate_okx_moex_basis_z_reversion(
+            local_ticker="BTCUSDF",
+            moex_price=100_000.0 * math.exp(30.0 / 10_000.0),
+            okx_price=100_000.0,
+            baseline=bl,
+            now_utc=ts_ok,
+            spread_bps=1.5,
+        )
+        is None
+    )
+    # Blocked by wide spread, weekend, off-hours, and outlier (>500 bps)
+    assert (
+        evaluate_okx_moex_basis_z_reversion(
+            local_ticker="BTCUSDF",
+            moex_price=100_000.0 * math.exp(45.0 / 10_000.0),
+            okx_price=100_000.0,
+            baseline=bl,
+            now_utc=ts_ok,
+            spread_bps=15.0,
+        )
+        is None
+    )
+    assert (
+        evaluate_okx_moex_basis_z_reversion(
+            local_ticker="BTCUSDF",
+            moex_price=100_000.0 * math.exp(45.0 / 10_000.0),
+            okx_price=100_000.0,
+            baseline=bl,
+            now_utc=ts_weekend,
+        )
+        is None
+    )
+    assert (
+        evaluate_okx_moex_basis_z_reversion(
+            local_ticker="BTCUSDF",
+            moex_price=100_000.0 * math.exp(45.0 / 10_000.0),
+            okx_price=100_000.0,
+            baseline=bl,
+            now_utc=ts_night,
+        )
+        is None
+    )
+    assert (
+        evaluate_okx_moex_basis_z_reversion(
+            local_ticker="BTCUSDF",
+            moex_price=100_000.0 * math.exp(600.0 / 10_000.0),
+            okx_price=100_000.0,
+            baseline=bl,
+            now_utc=ts_ok,
+        )
+        is None
+    )

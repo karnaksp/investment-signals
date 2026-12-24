@@ -24,10 +24,14 @@ from tinvest_signal_engine.domain.futures_expiration import (
     lookup_moex_record,
 )
 from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+    ALPHA_LAB_OKX_CRYPTO_PAIRS,
     ALPHA_LAB_SHADOW_SIGNAL_TYPES,
     AlphaLabCandle,
+    OkxMoexBasisBaseline,
     TradeBar5m,
+    compute_okx_moex_basis_baseline,
     evaluate_alpha_lab_instrument_bars,
+    evaluate_okx_moex_basis_z_reversion,
     evaluate_vwap_res_flow_universe,
     is_alpha_lab_moex33_instrument,
     resample_candles_to_10m,
@@ -358,7 +362,7 @@ def _evaluate_live_alpha_lab_patterns(
     try:
         _, ch_db, _, _ = _clickhouse_config()
         ch_db = _safe_ch_db(ch_db)
-        since = (ts - timedelta(hours=10)).strftime("%Y-%m-%d %H:%M:%S")
+        since = (ts - timedelta(hours=72)).strftime("%Y-%m-%d %H:%M:%S")
         sql = f"""
         SELECT
             instrument_id,
@@ -381,7 +385,10 @@ def _evaluate_live_alpha_lab_patterns(
                    -1.0) AS spread_bps
             FROM {ch_db}.market_reference_ticks
             WHERE event_at >= toDateTime('{since}')
-              AND (endsWith(instrument_id, '_SPBFUT') OR endsWith(instrument_id, '_TQBR'))
+              AND (
+                  match(instrument_id, '^(AFLT|ALRS|CHMF|FEES|GAZP|GMKN|LKOH|MAGN|MGNT|MOEX|MTSS|NLMK|NVTK|OZON|PLZL|ROSN|RUAL|SBER|SBERP|SNGS|SNGSP|TATN|TATNP|T|VTBR|YDEX)_TQBR$')
+                  OR match(instrument_id, '^(BM|CR|EU|Eu|GD|GL|GZ|MX|NG|PD|PT|RI|SR|SV|Si)[A-Z][0-9]_SPBFUT$')
+              )
         )
         WHERE px > 0
         GROUP BY instrument_id, bar_at
@@ -637,6 +644,8 @@ def _persist_shadow_triggers(
         seen_batch.add(pair)
         if st.startswith("evening_thin_dislocation_"):
             cd_seconds = 14_400
+        elif st in {"okx_moex_basis_z_mr_long", "okx_moex_basis_z_mr_short"}:
+            cd_seconds = 7_200
         elif st in {
             "prev_day_pump_open_fade_short",
             "prev_day_dump_open_bounce_long",
@@ -740,6 +749,148 @@ def _evaluate_cross_venue_triggers(
     return out
 
 
+def _load_okx_moex_basis_baselines(
+    rc: Any,
+    *,
+    ts: datetime,
+) -> dict[str, OkxMoexBasisBaseline]:
+    """Load 24h (144 × 10m bucket) OKX-only log-basis baselines, cached in Redis for 5m."""
+    cache_key = "shadow:alpha_lab:okx_basis_baselines"
+    try:
+        raw_cached = rc.get(cache_key)
+        if raw_cached:
+            parsed = json.loads(raw_cached.decode("utf-8") if isinstance(raw_cached, bytes) else str(raw_cached))
+            if isinstance(parsed, dict):
+                return {
+                    str(tk).upper(): OkxMoexBasisBaseline(
+                        local_ticker=str(tk).upper(),
+                        mean_bps=float(val["mean_bps"]),
+                        std_bps=float(val["std_bps"]),
+                        sample_count=int(val["sample_count"]),
+                    )
+                    for tk, val in parsed.items()
+                    if isinstance(val, dict)
+                }
+    except Exception as exc:
+        logger.debug("OKX-MOEX basis baseline cache read skipped: %s", exc)
+
+    from collections import defaultdict
+
+    from tinvest_signal_engine.services.phase6_audit import (
+        _ch_query,
+        _clickhouse_config,
+        _safe_ch_db,
+    )
+
+    try:
+        _, ch_db, _, _ = _clickhouse_config()
+        ch_db = _safe_ch_db(ch_db)
+        since = (ts - timedelta(hours=72)).strftime("%Y-%m-%d %H:%M:%S")
+        sql = f"""
+        SELECT
+            local_ticker,
+            toStartOfInterval(captured_at, INTERVAL 10 MINUTE) AS b10,
+            argMax(log(local_price / external_price) * 10000.0, captured_at) AS b_bps
+        FROM {ch_db}.global_venue_snapshots_1m
+        WHERE captured_at >= toDateTime('{since}')
+          AND venue = 'OKX'
+          AND local_ticker IN ('BTCUSDF', 'ETHUSDF', 'SOLUSDF')
+          AND external_price > 0
+          AND local_price > 0
+          AND abs(log(local_price / external_price) * 10000.0) <= 500.0
+        GROUP BY local_ticker, b10
+        ORDER BY local_ticker, b10
+        """
+        rows = _ch_query(sql)
+    except Exception as exc:
+        logger.debug("OKX-MOEX basis baseline ClickHouse query failed: %s", exc)
+        return {}
+
+    samples: dict[str, list[float]] = defaultdict(list)
+    for r in rows:
+        try:
+            tk = str(r["local_ticker"]).strip().upper()
+            samples[tk].append(float(r["b_bps"]))
+        except Exception as exc:
+            logger.debug("Skipping malformed OKX-MOEX basis row: %s", exc)
+
+    baselines: dict[str, OkxMoexBasisBaseline] = {}
+    serializable: dict[str, dict[str, float | int]] = {}
+    for tk, vals in samples.items():
+        bl = compute_okx_moex_basis_baseline(tk, vals)
+        if bl is not None:
+            baselines[tk] = bl
+            serializable[tk] = {
+                "mean_bps": bl.mean_bps,
+                "std_bps": bl.std_bps,
+                "sample_count": bl.sample_count,
+            }
+    if serializable:
+        try:
+            rc.set(cache_key, json.dumps(serializable), ex=300)
+        except Exception as exc:
+            logger.debug("OKX-MOEX basis baseline cache write skipped: %s", exc)
+    return baselines
+
+
+def _evaluate_live_okx_moex_basis_z(
+    rc: Any,
+    prices: dict[str, Any],
+    *,
+    ts: datetime,
+) -> list[dict[str, object]]:
+    """Fast 15s evaluation of Iteration 4 Track 8 OKX↔MOEX basis Z-score mean-reversion."""
+    out: list[dict[str, object]] = []
+    try:
+        from tinvest_signal_engine.adapters.redis_global_venues import (
+            RedisGlobalVenueStore,
+        )
+
+        venue_quotes = RedisGlobalVenueStore(rc).load_quotes()
+        if not venue_quotes:
+            return out
+        okx_px_map = {
+            q.symbol.strip().upper(): float(q.price)
+            for q in venue_quotes
+            if q.venue == "OKX" and q.price > 0
+        }
+        if not okx_px_map:
+            return out
+        baselines = _load_okx_moex_basis_baselines(rc, ts=ts)
+        if not baselines:
+            return out
+        for local_tk, okx_sym in ALPHA_LAB_OKX_CRYPTO_PAIRS:
+            okx_px = okx_px_map.get(okx_sym)
+            hit = lookup_moex_record(local_tk, prices)
+            if okx_px is None or hit is None:
+                continue
+            rec = hit[1]
+            moex_px = float(rec.get("last") or 0.0)
+            sp_raw = rec.get("spread_bps")
+            sp_val = float(sp_raw) if sp_raw is not None else None
+            det = evaluate_okx_moex_basis_z_reversion(
+                local_ticker=local_tk,
+                moex_price=moex_px,
+                okx_price=okx_px,
+                baseline=baselines.get(local_tk),
+                now_utc=ts,
+                spread_bps=sp_val,
+            )
+            if det is not None:
+                out.append(
+                    {
+                        "at": ts.isoformat(),
+                        "signal_type": det.signal_type,
+                        "ticker": det.ticker,
+                        "entry_price": det.entry_price,
+                        "detail": det.reason_ru,
+                    }
+                )
+    except Exception as exc:
+        logger.debug("Live OKX-MOEX basis Z evaluation error: %s", exc)
+    return out
+
+
 def evaluate_fast_crypto_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
     """Fast 15s evaluation of 24/7 OKX crypto arbitrage signals only."""
     ts = now or datetime.now(tz=UTC)
@@ -755,6 +906,7 @@ def evaluate_fast_crypto_shadow_once(rc: Any, *, now: datetime | None = None) ->
         weekend_only=False,
         fast_crypto_only=True,
     )
+    triggers.extend(_evaluate_live_okx_moex_basis_z(rc, prices, ts=ts))
     return _persist_shadow_triggers(
         rc,
         triggers,
