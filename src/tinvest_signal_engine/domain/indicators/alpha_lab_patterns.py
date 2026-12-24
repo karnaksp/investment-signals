@@ -30,6 +30,8 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "ml_zkf_sb_rsj_short",
         "vwap_pm_rsj_pullback_long",
         "vwap_pm_rsj_pullback_short",
+        "gap_sbn_fade_long",
+        "gap_sbn_fade_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
     }
@@ -1094,7 +1096,7 @@ def evaluate_alpha_lab_iter5_5m_universe(
     *,
     max_entry_spread_bps: float = 15.0,
 ) -> list[AlphaLabDetection]:
-    """Evaluate stateless 5m Alpha Lab detectors (``vwap_pm_rsj_pullback`` v3, ``ml_vwap_regime_rsj`` k=12, ``ml_cusum_regime_rsj`` p>=0.475, ``ml_zkf_sb_rsj``)."""
+    """Evaluate stateless 5m Alpha Lab detectors (``vwap_pm_rsj_pullback`` v3, ``ml_vwap_regime_rsj`` k=12, ``ml_cusum_regime_rsj`` p>=0.475, ``ml_zkf_sb_rsj``, ``gap_sbn_fade``)."""
     detections: list[AlphaLabDetection] = []
     # 1. Zero-parameter Track ①+②+④ stateless crossing rule on CORE-25 TQBR (no market grid needed).
     for inst in sorted(bars_by_inst):
@@ -1109,6 +1111,15 @@ def evaluate_alpha_lab_iter5_5m_universe(
     if grid_ctx is None:
         return detections
     gmap, tot_r, tot_cnt, core_ret_by_inst = grid_ctx
+
+    # 1b. Zero-parameter Track ②+③+④ once-per-day overnight gap fade × prior-day BPQ downside semibeta.
+    detections.extend(
+        _evaluate_gap_sbn_fade_with_grid(
+            bars_by_inst,
+            grid_ctx,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
 
     for inst in sorted(bars_by_inst):
         if not is_alpha_lab_moex33_instrument(inst):
@@ -1323,6 +1334,165 @@ def evaluate_alpha_lab_iter5_5m_universe(
                     )
                 )
     return detections
+
+
+def _evaluate_gap_sbn_fade_with_grid(
+    bars_by_inst: dict[str, Sequence[TradeBar5m]],
+    grid_ctx: tuple[dict[datetime, int], list[float], list[int], dict[str, dict[int, float]]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    min_abs_gap_bps: float = 80.0,
+    max_abs_gap_bps: float = 500.0,
+    min_prev_sb_n: float = 0.8,
+    min_prev_main_bars: int = 40,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 9 zero-parameter ``gap_sbn_fade_{long,short}`` across CORE-25 TQBR.
+
+    Fires once per day on the first closed 5m bar in 10:45–10:50 MSK (07:45–07:50 UTC) when:
+    - overnight close-to-open-bar gap (prev 18:45 MSK main close -> first today 10:00+ MSK close)
+      lies in ``[min_abs_gap_bps, max_abs_gap_bps]`` (500 bps cap filters ex-div jumps);
+    - previous main session (10:00–18:45 MSK, ``>=40`` bars) realized BPQ (2022) downside
+      semibeta ``beta^N`` against the leave-one-out CORE-25 factor is ``>= min_prev_sb_n``.
+    Validated on 10.5m CORE-25 (SC204d + FTB131d): n=199 (89d), ALL +16.9 bps (med +20.9,
+    t=+1.75), TR +14.8 (118), OOS +22.3 (79, WR 69.6%, PF 2.30, D=0.29), WF5 5/5, 7/11 mo +,
+    d5/d10 +11.2/+13.5, 2x cost +2.9, real sp +31.7 (n=12, WR 91.7%), LOTO min +14.0.
+    """
+    gmap, tot_r, tot_cnt, core_ret_by_inst = grid_ctx
+    detections: list[AlphaLabDetection] = []
+    for inst in sorted(bars_by_inst):
+        if inst not in ALPHA_LAB_CORE_25_TQBR:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < min_prev_main_bars + 2:
+            continue
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        msk = cur.ts + timedelta(hours=3)
+        if msk.weekday() >= 5:
+            continue
+        cur_hm = msk.hour * 100 + msk.minute
+        if not (1045 <= cur_hm <= 1050):
+            continue
+        today_key = msk.strftime("%Y-%m-%d")
+
+        main_by_day: dict[str, list[tuple[int, int, TradeBar5m]]] = {}
+        for idx, b in enumerate(bars):
+            bm = b.ts + timedelta(hours=3)
+            b_hm = bm.hour * 100 + bm.minute
+            if 1000 <= b_hm <= 1845:
+                dk = bm.strftime("%Y-%m-%d")
+                main_by_day.setdefault(dk, []).append((idx, b_hm, b))
+
+        today_main = main_by_day.get(today_key)
+        if not today_main or len(today_main) < 2:
+            continue
+        first_trigger_hm = next((hm for _, hm, _ in today_main if 1045 <= hm <= 1050), None)
+        if first_trigger_hm is None or today_main[-1][2].ts != cur.ts:
+            continue
+        earlier_triggers = sum(1 for _, hm, _ in today_main if 1045 <= hm <= 1050)
+        if earlier_triggers != 1:
+            continue
+
+        prev_days = [
+            dk for dk in sorted(main_by_day) if dk < today_key and len(main_by_day[dk]) >= min_prev_main_bars
+        ]
+        if not prev_days:
+            continue
+        prev_main = main_by_day[prev_days[-1]]
+        prev_close = prev_main[-1][2].close
+        open_close = today_main[0][2].close
+        if prev_close <= 0.0 or open_close <= 0.0:
+            continue
+        gap_bps = ((open_close - prev_close) / prev_close) * 10_000.0
+        if not (min_abs_gap_bps <= abs(gap_bps) <= max_abs_gap_bps):
+            continue
+
+        core_rmap = core_ret_by_inst.get(inst)
+        num_n = 0.0
+        den_f2 = 0.0
+        for idx, _, b in prev_main:
+            if idx <= 0:
+                continue
+            prev_b_close = bars[idx - 1].close
+            if prev_b_close <= 0.0:
+                continue
+            r_i = math.log(b.close / prev_b_close)
+            if r_i > 0.08:
+                r_i = 0.08
+            elif r_i < -0.08:
+                r_i = -0.08
+            gi = gmap.get(b.ts)
+            if gi is None or tot_cnt[gi] <= 0:
+                continue
+            if core_rmap is not None:
+                own_r = core_rmap.get(gi, 0.0)
+                cnt = tot_cnt[gi] - (1 if gi in core_rmap else 0)
+                if cnt <= 0:
+                    continue
+                f_i = (tot_r[gi] - own_r) / cnt
+            else:
+                f_i = tot_r[gi] / tot_cnt[gi]
+            den_f2 += f_i * f_i
+            if r_i < 0.0 and f_i < 0.0:
+                num_n += r_i * f_i
+        if den_f2 <= 1e-9:
+            continue
+        prev_sb_n = min(max(num_n / den_f2, 0.0), 5.0)
+        if prev_sb_n < min_prev_sb_n:
+            continue
+
+        is_long = gap_bps < 0.0
+        ticker = inst.split("_", maxsplit=1)[0]
+        sig_type = "gap_sbn_fade_long" if is_long else "gap_sbn_fade_short"
+        direction = "long" if is_long else "short"
+        tp_mult = 1.006 if is_long else 0.994
+        sl_mult = 0.995 if is_long else 1.005
+        conf = round(
+            min(
+                0.75,
+                0.55
+                + 0.15 * min(prev_sb_n - min_prev_sb_n, 1.0)
+                + 0.05 * min((abs(gap_bps) - min_abs_gap_bps) / (max_abs_gap_bps - min_abs_gap_bps), 1.0),
+            ),
+            4,
+        )
+        detections.append(
+            AlphaLabDetection(
+                signal_type=sig_type,
+                ticker=ticker,
+                direction=direction,
+                entry_price=cur.close,
+                target_price=round(cur.close * tp_mult, 6),
+                stop_price=round(cur.close * sl_mult, 6),
+                confidence_score=conf,
+                reason_ru=(
+                    f"Гэп-фейд × BPQ β_N (10:45 МСК, 0 весов): гэп {gap_bps:+.0f} б.п., "
+                    f"вчерашняя β_N={prev_sb_n:.2f} (≥{min_prev_sb_n:.1f})"
+                ),
+            )
+        )
+    return detections
+
+
+def evaluate_gap_sbn_fade_universe(
+    bars_by_inst: dict[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+) -> list[AlphaLabDetection]:
+    """Standalone wrapper evaluating ``gap_sbn_fade_{long,short}`` with CORE-25 LOO grid."""
+    grid_ctx = _build_loo_market_grid(bars_by_inst)
+    if grid_ctx is None:
+        return []
+    return _evaluate_gap_sbn_fade_with_grid(
+        bars_by_inst, grid_ctx, max_entry_spread_bps=max_entry_spread_bps
+    )
 
 
 @dataclass(frozen=True, slots=True)

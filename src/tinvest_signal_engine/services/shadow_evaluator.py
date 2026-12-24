@@ -597,6 +597,8 @@ def _persist_shadow_triggers(
             "multiday_3d_dump_bounce_long",
             "vwap_trend_pullback_short",
             "orb_breakdown_trend_down_short",
+            "gap_sbn_fade_long",
+            "gap_sbn_fade_short",
         }:
             cd_seconds = 21_600
         else:

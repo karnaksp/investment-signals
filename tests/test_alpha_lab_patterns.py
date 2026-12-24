@@ -27,6 +27,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     compute_okx_moex_basis_baseline,
     evaluate_alpha_lab_instrument_bars,
     evaluate_alpha_lab_iter5_5m_universe,
+    evaluate_gap_sbn_fade_universe,
     evaluate_okx_moex_basis_z_reversion,
     evaluate_vwap_pm_rsj_pullback,
     evaluate_vwap_res_flow_universe,
@@ -194,6 +195,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "ml_zkf_sb_rsj_short",
             "vwap_pm_rsj_pullback_long",
             "vwap_pm_rsj_pullback_short",
+            "gap_sbn_fade_long",
+            "gap_sbn_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
         }
@@ -598,3 +601,81 @@ def test_ml_zkf_sb_rsj_model_matches_numpy_reference() -> None:
     actual = ML_ZKF_SEMIBETA_MODEL.predict_proba(sample)
     assert abs(actual - expected) < 1e-12
     assert actual >= ML_ZKF_SEMIBETA_MODEL.prob_threshold
+
+
+def _make_gap_sbn_universe(
+    *,
+    gap_mult: float,
+    target_drop_mult: float = 0.99,
+    today_last_hm: tuple[int, int] = (7, 45),
+    include_1045: bool = True,
+    target_inst: str = "SBER_TQBR",
+) -> dict[str, list[TradeBar5m]]:
+    """Build synthetic CORE-25 5m trade-bar universe covering prev main session + today 10:00..10:45 MSK."""
+    core_14 = sorted(
+        {
+            "AFLT_TQBR", "ALRS_TQBR", "CHMF_TQBR", "FEES_TQBR", "GAZP_TQBR",
+            "GMKN_TQBR", "LKOH_TQBR", "MAGN_TQBR", "MGNT_TQBR", "MOEX_TQBR",
+            "MTSS_TQBR", "NLMK_TQBR", "NVTK_TQBR", "PLZL_TQBR", "SBER_TQBR",
+        }
+    )
+    if target_inst not in core_14:
+        core_14.append(target_inst)
+    prev_day_start = datetime(2026, 12, 21, 7, 0, tzinfo=UTC)  # Mon 10:00 MSK
+    today_start = datetime(2026, 12, 22, 7, 0, tzinfo=UTC)  # Tue 10:00 MSK
+    out: dict[str, list[TradeBar5m]] = {}
+    for inst in core_14:
+        bars: list[TradeBar5m] = []
+        px = 100.0
+        for step in range(106):  # 10:00..18:45 MSK
+            ts = prev_day_start + timedelta(minutes=5 * step)
+            # Alternating market returns (-0.5% / +0.5%); target amplifies downside so beta_N > 1.0.
+            if step % 2 == 1:
+                px *= target_drop_mult if inst == target_inst else 0.995
+            else:
+                px *= 1.005
+            bars.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=100.0 * px, n_trades=10))
+        prev_end = px
+        end_min = today_last_hm[0] * 60 + today_last_hm[1]
+        for mins in range(7 * 60, end_min + 1, 5):
+            if not include_1045 and mins == 7 * 60 + 45:
+                continue
+            ts = today_start + timedelta(minutes=mins - 7 * 60)
+            tpx = (prev_end * gap_mult) if inst == target_inst else prev_end
+            bars.append(TradeBar5m(ts=ts, close=tpx, sum_qty=100.0, sum_pv=100.0 * tpx, n_trades=10))
+        out[inst] = bars
+    return out
+
+
+def test_gap_sbn_fade_triggers_once_and_guards_bounds() -> None:
+    # -150 bps overnight gap with high prior-day beta_N fires gap_sbn_fade_long at 10:45 MSK (07:45 UTC).
+    uni_long = _make_gap_sbn_universe(gap_mult=0.985, target_drop_mult=0.99)
+    dets_l = evaluate_gap_sbn_fade_universe(uni_long)
+    assert [d.signal_type for d in dets_l] == ["gap_sbn_fade_long"]
+    assert dets_l[0].ticker == "SBER"
+    assert dets_l[0].direction == "long"
+
+    # +150 bps gap fires gap_sbn_fade_short.
+    uni_short = _make_gap_sbn_universe(gap_mult=1.015, target_drop_mult=0.99)
+    dets_s = evaluate_gap_sbn_fade_universe(uni_short)
+    assert [d.signal_type for d in dets_s] == ["gap_sbn_fade_short"]
+    assert dets_s[0].direction == "short"
+
+    # Once-per-day guard: 10:50 MSK (07:50 UTC) does NOT re-fire when 10:45 already existed.
+    uni_dup = _make_gap_sbn_universe(gap_mult=0.985, target_drop_mult=0.99, today_last_hm=(7, 50))
+    assert evaluate_gap_sbn_fade_universe(uni_dup) == []
+
+    # Small gap (<80 bps) and ex-div jump (>500 bps) are blocked.
+    assert evaluate_gap_sbn_fade_universe(_make_gap_sbn_universe(gap_mult=0.995)) == []
+    assert evaluate_gap_sbn_fade_universe(_make_gap_sbn_universe(gap_mult=0.92)) == []
+
+    # Low prior-day downside semibeta (beta_N = 0.0) is blocked.
+    uni_low_sbn = _make_gap_sbn_universe(gap_mult=0.985, target_drop_mult=1.0)
+    assert evaluate_gap_sbn_fade_universe(uni_low_sbn) == []
+
+    # Non-CORE-25 instrument is excluded.
+    uni_oth = _make_gap_sbn_universe(gap_mult=0.985, target_drop_mult=0.99, target_inst="OZON_TQBR")
+    assert evaluate_gap_sbn_fade_universe(uni_oth) == []
+
+    # Also confirm evaluate_alpha_lab_iter5_5m_universe surfaces gap_sbn_fade without duplicate wiring.
+    assert "gap_sbn_fade_long" in {d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(uni_long)}
