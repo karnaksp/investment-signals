@@ -637,6 +637,8 @@ def _persist_shadow_triggers(
             "mx_eve_cont_morn_fade_short",
             "mx_ri_fri_1730_mom_long",
             "mx_ri_fri_1730_mom_short",
+            "mx_ri_monthend_1700_mom_long",
+            "mx_ri_monthend_1700_mom_short",
             "ng_thu_1730_mom_long",
             "ng_thu_1730_mom_short",
             "mx_thu_1630_mom_long",
@@ -1274,6 +1276,10 @@ def _evaluate_live_okx_moex_basis_z(
             if okx_px is None or hit is None:
                 continue
             rec = hit[1]
+            # Iter 27 stale-quote guard: block frozen MOEX ticks (e.g. post-23:00 MSK feed stop).
+            t5_raw = rec.get("ticks_5m")
+            if t5_raw is not None and float(t5_raw or 0.0) <= 0.0:
+                continue
             moex_px = float(rec.get("last") or 0.0)
             sp_raw = rec.get("spread_bps")
             sp_val = float(sp_raw) if sp_raw is not None else None

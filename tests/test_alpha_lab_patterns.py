@@ -41,6 +41,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_gap_sbn_fade_universe,
     evaluate_mx_eve_cont_morn_fade_universe,
     evaluate_mx_ri_fri_1730_mom_universe,
+    evaluate_mx_ri_monthend_1700_mom_universe,
     evaluate_mx_thu_1630_mom_universe,
     evaluate_ng_thu_1730_mom_universe,
     evaluate_okx_moex_basis_jump_mr,
@@ -224,6 +225,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "mx_eve_cont_morn_fade_short",
             "mx_ri_fri_1730_mom_long",
             "mx_ri_fri_1730_mom_short",
+            "mx_ri_monthend_1700_mom_long",
+            "mx_ri_monthend_1700_mom_short",
             "ng_thu_1730_mom_long",
             "ng_thu_1730_mom_short",
             "mx_thu_1630_mom_long",
@@ -2152,4 +2155,76 @@ def test_mx_ri_fri_1730_mom_universe_and_guards() -> None:
     assert evaluate_mx_ri_fri_1730_mom_universe({"MXH7_SPBFUT": _make_mx_ri_fri_1730_bars(pre_mult=1.06)}) == []
     assert evaluate_mx_ri_fri_1730_mom_universe({"MXH7_SPBFUT": _make_mx_ri_fri_1730_bars(extra_after_trigger=True)}) == []
     assert evaluate_mx_ri_fri_1730_mom_universe({"MXH7_SPBFUT": _make_mx_ri_fri_1730_bars(spread_bps=20.0)}) == []
+
+
+def test_mx_ri_monthend_1700_mom_universe_and_guards() -> None:
+    """Verify Iter 27 mx_ri_monthend_1700_mom_{long,short} calendar gate, parity, and catalog."""
+    assert "mx_ri_monthend_1700_mom_long" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert "mx_ri_monthend_1700_mom_short" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert SIGNAL_PLAYBOOKS["mx_ri_monthend_1700_mom_long"][0] == GROUP_SHADOW
+    assert "конец месяца 17:00 МСК" in signal_type_label_ru("mx_ri_monthend_1700_mom_short")
+
+    def _mk(
+        *,
+        day_utc: tuple[int, int, int] = (2026, 12, 28),  # Mon, 4th-to-last weekday of Dec 2026
+        pre_mult: float = 1.007,
+        spread_bps: float | None = 1.5,
+        prev_day_vol: float = 800.0,
+        extra_after_trigger: bool = False,
+    ) -> list[TradeBar5m]:
+        y, m, d = day_utc
+        bars = [
+            TradeBar5m(ts=datetime(y, m, d - 1, 13, 0, tzinfo=UTC), close=100.0, sum_qty=prev_day_vol, sum_pv=prev_day_vol * 100.0, n_trades=20, spread_bps=spread_bps),
+            TradeBar5m(ts=datetime(y, m, d, 13, 0, tzinfo=UTC), close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=15, spread_bps=spread_bps),
+            TradeBar5m(ts=datetime(y, m, d, 14, 0, tzinfo=UTC), close=100.0 * pre_mult, sum_qty=100.0, sum_pv=10000.0 * pre_mult, n_trades=15, spread_bps=spread_bps),
+        ]
+        if extra_after_trigger:
+            bars.append(
+                TradeBar5m(ts=datetime(y, m, d, 14, 5, tzinfo=UTC), close=100.0 * pre_mult, sum_qty=100.0, sum_pv=10000.0 * pre_mult, n_trades=15, spread_bps=spread_bps)
+            )
+        return bars
+
+    uni = {
+        "MXH7_SPBFUT": _mk(pre_mult=1.007, prev_day_vol=900.0),
+        "MXM7_SPBFUT": _mk(pre_mult=0.993, prev_day_vol=100.0),
+        "RIH7_SPBFUT": _mk(pre_mult=0.993, prev_day_vol=850.0),
+        "SIH7_SPBFUT": _mk(pre_mult=1.007, prev_day_vol=9999.0),
+    }
+    dets = evaluate_mx_ri_monthend_1700_mom_universe(uni)
+    assert [(d.signal_type, d.ticker, d.direction) for d in dets] == [
+        ("mx_ri_monthend_1700_mom_long", "MXH7", "long"),
+        ("mx_ri_monthend_1700_mom_short", "RIH7", "short"),
+    ]
+    assert "mx_ri_monthend_1700_mom_long" in {
+        d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(uni)
+    }
+
+    # Mid-month / Friday Dec 25 (5th-to-last weekday) veto, small move (<50 bp), >500 bp cap, once-per-day, wide spread.
+    assert evaluate_mx_ri_monthend_1700_mom_universe({"MXH7_SPBFUT": _mk(day_utc=(2026, 12, 25))}) == []
+    assert evaluate_mx_ri_monthend_1700_mom_universe({"MXH7_SPBFUT": _mk(day_utc=(2026, 12, 15))}) == []
+    assert evaluate_mx_ri_monthend_1700_mom_universe({"MXH7_SPBFUT": _mk(pre_mult=1.004)}) == []
+    assert evaluate_mx_ri_monthend_1700_mom_universe({"MXH7_SPBFUT": _mk(pre_mult=1.06)}) == []
+    assert evaluate_mx_ri_monthend_1700_mom_universe({"MXH7_SPBFUT": _mk(extra_after_trigger=True)}) == []
+    assert evaluate_mx_ri_monthend_1700_mom_universe({"MXH7_SPBFUT": _mk(spread_bps=20.0)}) == []
+
+
+def test_okx_moex_evening_cutoff_blocks_post_2255_msk() -> None:
+    """Verify Iter 27 cutoff blocks post-22:55 MSK frozen-quote phantom signals across all 4 crypto detectors."""
+    bl = OkxMoexBasisBaseline(local_ticker="BTCUSDF", mean_bps=0.0, std_bps=10.0, sample_count=144, okx_rsj_48=0.5)
+    st = OkxMoexFastBasisState(local_ticker="BTCUSDF", mean_bps=0.0, std_bps=10.0, sample_count=72, moex_rsj_12=0.5)
+    ok_utc = datetime(2026, 12, 24, 19, 50, tzinfo=UTC)  # 22:50 MSK (live)
+    late_utc = datetime(2026, 12, 24, 20, 1, tzinfo=UTC)  # 23:01 MSK (MOEX feed stopped at 19:59:59Z)
+    moex_hi = 100.0 * math.exp(30.0 / 10_000.0)
+    prev_ok = (int(ok_utc.timestamp()) // 600) * 600 - 600
+    prev_late = (int(late_utc.timestamp()) // 600) * 600 - 600
+
+    assert evaluate_okx_moex_basis_z_reversion(local_ticker="BTCUSDF", moex_price=moex_hi, okx_price=100.0, baseline=bl, now_utc=ok_utc, spread_bps=1.5, okx_ret_1h_bps=-40.0) is not None
+    assert evaluate_okx_moex_basis_z_reversion(local_ticker="BTCUSDF", moex_price=moex_hi, okx_price=100.0, baseline=bl, now_utc=late_utc, spread_bps=1.5, okx_ret_1h_bps=-40.0) is None
+    assert evaluate_okx_moex_fast_basis_rsj(local_ticker="BTCUSDF", moex_price=moex_hi, okx_price=100.0, state=st, now_utc=ok_utc, spread_bps=1.5, okx_ret_1h_bps=-40.0) is not None
+    assert evaluate_okx_moex_fast_basis_rsj(local_ticker="BTCUSDF", moex_price=moex_hi, okx_price=100.0, state=st, now_utc=late_utc, spread_bps=1.5, okx_ret_1h_bps=-40.0) is None
+    assert evaluate_okx_moex_basis_jump_mr(local_ticker="ETHUSDF", moex_price=moex_hi, okx_price=100.0, baseline=bl, prev_basis_bps=0.0, prev_basis_ts=prev_ok, now_utc=ok_utc, spread_bps=2.0, okx_ret_1h_bps=-40.0) is not None
+    assert evaluate_okx_moex_basis_jump_mr(local_ticker="ETHUSDF", moex_price=moex_hi, okx_price=100.0, baseline=bl, prev_basis_bps=0.0, prev_basis_ts=prev_late, now_utc=late_utc, spread_bps=2.0, okx_ret_1h_bps=-40.0) is None
+    moex_mc = 100.0 * math.exp(20.0 / 10_000.0)
+    assert evaluate_okx_moex_multicoin_basis_mr(local_ticker="BTCUSDF", moex_price=moex_mc, okx_price=100.0, baseline=bl, peer_z_scores={"ETHUSDF": 1.8}, now_utc=ok_utc, spread_bps=1.5, okx_ret_1h_bps=-40.0) is not None
+    assert evaluate_okx_moex_multicoin_basis_mr(local_ticker="BTCUSDF", moex_price=moex_mc, okx_price=100.0, baseline=bl, peer_z_scores={"ETHUSDF": 1.8}, now_utc=late_utc, spread_bps=1.5, okx_ret_1h_bps=-40.0) is None
 

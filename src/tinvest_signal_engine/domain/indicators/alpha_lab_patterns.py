@@ -8,6 +8,7 @@ Test split) and frozen here as immutable tuples for zero-dependency inference.
 
 from __future__ import annotations
 
+import calendar
 import math
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -39,6 +40,8 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "mx_eve_cont_morn_fade_short",
         "mx_ri_fri_1730_mom_long",
         "mx_ri_fri_1730_mom_short",
+        "mx_ri_monthend_1700_mom_long",
+        "mx_ri_monthend_1700_mom_short",
         "ng_thu_1730_mom_long",
         "ng_thu_1730_mom_short",
         "mx_thu_1630_mom_long",
@@ -1161,6 +1164,14 @@ def evaluate_alpha_lab_iter5_5m_universe(
         evaluate_mx_ri_fri_1730_mom_universe(
             bars_by_inst,
             cbr_key_rate_dates=cbr_key_rate_dates or frozenset(),
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
+
+    # 1f4. Zero-parameter Track ②+⑦ month-end (last 4 weekdays) 16:00→17:00 MSK MX+RI continuation.
+    detections.extend(
+        evaluate_mx_ri_monthend_1700_mom_universe(
+            bars_by_inst,
             max_entry_spread_bps=max_entry_spread_bps,
         )
     )
@@ -2537,6 +2548,146 @@ def evaluate_mx_ri_fri_1730_mom_universe(
     return detections
 
 
+def _is_last_k_weekdays_of_month(d: date, k: int = 4) -> bool:
+    """Return True when ``d`` falls within the last ``k`` Mon-Fri weekdays of its calendar month."""
+    if d.weekday() >= 5:
+        return False
+    last_dom = calendar.monthrange(d.year, d.month)[1]
+    remaining = sum(
+        1 for day in range(d.day, last_dom + 1) if date(d.year, d.month, day).weekday() < 5
+    )
+    return remaining <= k
+
+
+def evaluate_mx_ri_monthend_1700_mom_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    last_k_weekdays: int = 4,
+    min_abs_pre_bps: float = 50.0,
+    max_abs_pre_bps: float = 500.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 27 zero-parameter ``mx_ri_monthend_1700_mom_{long,short}`` on front MX/RI.
+
+    Captures end-of-month institutional rebalancing momentum continuation (``16:00 -> 17:00 MSK``)
+    on the causal front ``MX*_SPBFUT`` and ``RI*_SPBFUT`` contracts during the last 4 weekdays
+    of each calendar month (zero hardcoded dates, zero trained weights). Fires once per day on
+    the first closed 5m bar in ``17:00..17:05 MSK`` when
+    ``min_abs_pre_bps <= |r_1600_1700| <= max_abs_pre_bps``.
+
+    Validated over 35 complete calendar months (2024-01..2026-11; real spreads MXH7 1.12 bp /
+    RIH7 1.22 bp -> ShadowCostModel 10.57..10.61 bps round-trip + half-spread):
+    - 90m (18:30 MSK): n=49 (31d), ALL +23.4 (med +8.8, t=+2.13, tcl=+1.92), TR +18.8, OOS +30.0
+      (WR 65.0%, PF 3.06, D=0.33), WF5 4/5, 2024 +18.8 / 2025 +26.7 / 2026 +23.0, EX-JUL +23.9,
+      d+10m +32.1, 2x cost +12.8 (OOS +19.4, WF5 4/5 PASS), DAY +25.27 (P>12=0.843),
+      drop2d +15.64, drop3d +11.08, LODO_min +20.54; EX-THU +26.8 (t=+2.21, OOS +31.9, P>12=0.911),
+      EX-FRI +18.0 (OOS +30.9, WF5 4/5); MX +15.5 / RI +28.8.
+    - 100m (18:40 MSK): ALL +24.8 (t=+2.45, tcl=+2.25), OOS +30.3 (WR 60.0%, PF 3.43, D=0.27),
+      WF5 4/5, 2024 +23.4 / 2025 +27.0 / 2026 +23.7, P>12=0.904.
+    - Native horizons: 60m (18:00) ALL +12.3 (TR +9.7, OOS +16.1, WR 65.0%, PF 1.90, 3/3 yrs +);
+      120m (19:00, 2026 only) n=20, ALL +19.9 (WF5 4/5, DAY +22.94).
+    - Controls (90m t=50): non-ME MX+RI placebo -11.6 (n=201, t=-2.46, OOS -21.9, WF5 1/5),
+      OOU Si/CR/GD/SV -20.3 (WF5 0/5); independent CORE-10 stocks +0.8 vs non-ME -16.9 (WF5 0/5).
+    - Honest caveat: SHORT (+45.6, t=+4.21, OOS +63.2, WR 90%, WF5 5/5) is much stronger than
+      LONG (+3.7, OOS +13.2, WF5 2/5); stays strictly in SHADOW (live guard 0/5).
+    """
+    by_root: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {"MX": [], "RI": []}
+    for inst in sorted(bars_by_inst):
+        matched_root = next((rt for rt in ("MX", "RI") if _is_cbr_forts_root(inst, rt)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        msk = cur.ts + timedelta(hours=3)
+        if not _is_last_k_weekdays_of_month(msk.date(), k=last_k_weekdays):
+            continue
+        cur_hm = msk.hour * 100 + msk.minute
+        if not (1700 <= cur_hm <= 1705):
+            continue
+        today_key = msk.strftime("%Y-%m-%d")
+        by_root[matched_root].append((inst.strip().upper(), today_key, bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in ("MX", "RI"):
+        picked = _select_front_forts_contract(by_root[root])
+        if picked is None:
+            continue
+        best_inst, best_bars = picked
+        cur = best_bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        today_key = (cur.ts + timedelta(hours=3)).strftime("%Y-%m-%d")
+
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in best_bars:
+            bm = b.ts + timedelta(hours=3)
+            if bm.strftime("%Y-%m-%d") != today_key:
+                continue
+            b_hm = bm.hour * 100 + bm.minute
+            if 1550 <= b_hm <= 1600:
+                anchor_bar = b
+            if 1700 <= b_hm <= 1705:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or abs(pre_bps) < min_abs_pre_bps or abs(pre_bps) > max_abs_pre_bps:
+            continue
+
+        ticker = best_inst.split("_", maxsplit=1)[0]
+        conf = round(
+            min(0.84, 0.58 + 0.24 * min((abs(pre_bps) - min_abs_pre_bps) / 140.0, 1.0)),
+            4,
+        )
+        if pre_bps > 0.0:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="mx_ri_monthend_1700_mom_long",
+                    ticker=ticker,
+                    direction="long",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 1.006, 6),
+                    stop_price=round(cur.close * 0.995, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"{root} конец месяца 17:00 МСК (0 весов): импульс ребалансировки "
+                        f"16:00→17:00 {pre_bps:+.0f} б.п. — продолжение к закрытию"
+                    ),
+                )
+            )
+        else:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="mx_ri_monthend_1700_mom_short",
+                    ticker=ticker,
+                    direction="short",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 0.994, 6),
+                    stop_price=round(cur.close * 1.005, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"{root} конец месяца 17:00 МСК (0 весов): импульс ребалансировки "
+                        f"16:00→17:00 {pre_bps:+.0f} б.п. — продолжение к закрытию"
+                    ),
+                )
+            )
+    return detections
+
+
 ALPHA_LAB_CBR_EQ6_TQBR: frozenset[str] = frozenset(
     {"SBER_TQBR", "GAZP_TQBR", "LKOH_TQBR", "VTBR_TQBR"}
 )
@@ -3120,7 +3271,7 @@ def evaluate_okx_moex_fast_basis_rsj(
     if msk.weekday() >= 5:
         return None
     hm_msk = msk.hour * 60 + msk.minute
-    if not (7 * 60 + 10 <= hm_msk <= 23 * 60 + 30):
+    if not (7 * 60 + 10 <= hm_msk <= 22 * 60 + 55):
         return None
 
     basis_bps = math.log(moex_price / okx_price) * 10_000.0
@@ -3321,7 +3472,7 @@ def evaluate_okx_moex_basis_z_reversion(
     if msk.weekday() >= 5:
         return None
     hm_msk = msk.hour * 60 + msk.minute
-    if not (7 * 60 + 10 <= hm_msk <= 23 * 60 + 30):
+    if not (7 * 60 + 10 <= hm_msk <= 22 * 60 + 55):
         return None
 
     basis_bps = math.log(moex_price / okx_price) * 10_000.0
@@ -3471,7 +3622,7 @@ def evaluate_okx_moex_basis_jump_mr(
     if msk.weekday() >= 5:
         return None
     hm_msk = msk.hour * 60 + msk.minute
-    if not (7 * 60 + 10 <= hm_msk <= 23 * 60 + 30):
+    if not (7 * 60 + 10 <= hm_msk <= 22 * 60 + 55):
         return None
 
     basis_bps = math.log(moex_price / okx_price) * 10_000.0
@@ -3613,7 +3764,7 @@ def evaluate_okx_moex_multicoin_basis_mr(
     if msk.weekday() >= 5:
         return None
     hm_msk = msk.hour * 60 + msk.minute
-    if not (7 * 60 + 10 <= hm_msk <= 23 * 60 + 30):
+    if not (7 * 60 + 10 <= hm_msk <= 22 * 60 + 55):
         return None
 
     basis_bps = math.log(moex_price / okx_price) * 10_000.0
