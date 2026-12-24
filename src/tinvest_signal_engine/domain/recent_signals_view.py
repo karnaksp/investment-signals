@@ -82,6 +82,8 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "gap_id_ov10_fade_short": "Фейд утреннего гэпа вверх × LPS 10д 11:30 (шорт)",
     "eve_cont_morn_fade_long": "Продолжение вечера против утреннего отката 10:10 (лонг)",
     "eve_cont_morn_fade_short": "Продолжение вечера против утреннего отскока 10:10 (шорт)",
+    "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
+    "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "okx_moex_basis_z_mr_long": "Кросс-биржа OKX↔MOEX: дисконт базиса Z≤-2.5 (лонг)",
     "okx_moex_basis_z_mr_short": "Кросс-биржа OKX↔MOEX: премия базиса Z≥+2.5 (шорт)",
     "okx_moex_fast_basis_rsj_long": "OKX↔MOEX быстрый базис 12ч × RSJ≤0 (лонг)",
