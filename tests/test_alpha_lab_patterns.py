@@ -10,13 +10,19 @@ from unittest.mock import MagicMock
 import pytest
 
 from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+    ALPHA_LAB_CORE_25_TQBR,
+    ALPHA_LAB_MIN_BARS_5M_FLOW,
     ALPHA_LAB_MIN_PROSPECTIVE_LIVE_OBS,
     ALPHA_LAB_SHADOW_SIGNAL_TYPES,
     ML_META_VWAP_FADE_SHORT_MODEL,
     ML_VWAP_MOMENTUM_LONG_MODEL,
+    ML_VWAP_RES_FLOW_MODEL,
     AlphaLabCandle,
     FrozenLogisticModel,
+    TradeBar5m,
     evaluate_alpha_lab_instrument_bars,
+    evaluate_vwap_res_flow_universe,
+    is_alpha_lab_moex33_instrument,
     resample_candles_to_10m,
 )
 from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
@@ -71,7 +77,7 @@ def _make_series(
 
 
 def test_frozen_logistic_models_numerical_stability() -> None:
-    for model in (ML_VWAP_MOMENTUM_LONG_MODEL, ML_META_VWAP_FADE_SHORT_MODEL):
+    for model in (ML_VWAP_MOMENTUM_LONG_MODEL, ML_META_VWAP_FADE_SHORT_MODEL, ML_VWAP_RES_FLOW_MODEL):
         p_pos = model.predict_proba([1e9] * len(model.weights))
         p_neg = model.predict_proba([-1e9] * len(model.weights))
         p_nan = model.predict_proba([math.nan] * len(model.weights))
@@ -166,13 +172,104 @@ def test_resample_candles_to_10m_filters_bad_prices() -> None:
 
 
 def test_alpha_lab_labels_and_playbooks_registered() -> None:
-    expected = frozenset({"ml_vwap_momentum_long", "ml_meta_vwap_fade_short"})
+    expected = frozenset(
+        {
+            "ml_vwap_momentum_long",
+            "ml_meta_vwap_fade_short",
+            "ml_vwap_res_flow_long",
+            "ml_vwap_res_flow_short",
+        }
+    )
     assert expected == ALPHA_LAB_SHADOW_SIGNAL_TYPES
     for st in ALPHA_LAB_SHADOW_SIGNAL_TYPES:
         lbl = signal_type_label_ru(st)
         assert lbl != st.replace("_", " ").capitalize()
         assert st in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+
+
+def test_is_alpha_lab_moex33_instrument_filtering() -> None:
+    assert is_alpha_lab_moex33_instrument("SBER_TQBR")
+    assert is_alpha_lab_moex33_instrument("SBERP_TQBR")
+    assert is_alpha_lab_moex33_instrument("OZON_TQBR")
+    assert is_alpha_lab_moex33_instrument("MXH7_SPBFUT")
+    assert is_alpha_lab_moex33_instrument("SiZ6_SPBFUT")
+    assert is_alpha_lab_moex33_instrument("GZZ6_SPBFUT")
+    assert not is_alpha_lab_moex33_instrument("WUSH_TQBR")
+    assert not is_alpha_lab_moex33_instrument("EUTR_TQBR")
+    assert not is_alpha_lab_moex33_instrument("UNKNOWN_SPBFUT")
+
+
+def _build_flow_fixture(*, market_sign: float) -> dict[str, list[TradeBar5m]]:
+    # Build 140 closed 5m bars ending at 2026-12-22 10:30 UTC (13:30 MSK, Tuesday).
+    n = max(ALPHA_LAB_MIN_BARS_5M_FLOW + 15, 140)
+    end_ts = datetime(2026, 12, 22, 10, 30, tzinfo=UTC)
+    times = [end_ts - timedelta(minutes=5 * (n - 1 - k)) for k in range(n)]
+    target_inst = "NVTK_TQBR" if market_sign > 0 else "MAGN_TQBR"
+    bars_by_inst: dict[str, list[TradeBar5m]] = {}
+    for inst in sorted(ALPHA_LAB_CORE_25_TQBR):
+        series: list[TradeBar5m] = []
+        for k, t in enumerate(times):
+            if inst == target_inst:
+                # Lags a strong broader-market move (negative Kalman residual for long,
+                # positive for short), then breaks ~85 bps from session VWAP on heavy volume.
+                if k < n - 30:
+                    px = 100.0 + 0.02 * ((k % 3) - 1)
+                    qty = 100.0 + 120.0 * (k % 3)
+                    nt = 10 + 12 * (k % 3)
+                elif k < n - 6:
+                    px = 100.0 + market_sign * 0.005 * (k - (n - 30))
+                    qty = 100.0 + 120.0 * (k % 3)
+                    nt = 10 + 12 * (k % 3)
+                elif k < n - 1:
+                    px = 100.0 + market_sign * (0.12 + 0.14 * (k - (n - 6)))
+                    qty = 150.0
+                    nt = 15
+                else:
+                    px = 100.0 + market_sign * 0.85
+                    qty = 2200.0
+                    nt = 18
+            else:
+                # Broad market surges sharply in the last 10 bars so target_inst has fresh negative residual.
+                if k < n - 10:
+                    px = 100.0 + 0.01 * ((k % 3) - 1)
+                else:
+                    px = 100.0 + market_sign * 0.30 * (k - (n - 10))
+                qty = 100.0
+                nt = 10
+            series.append(
+                TradeBar5m(
+                    ts=t,
+                    close=px,
+                    sum_qty=qty,
+                    sum_pv=px * qty,
+                    n_trades=nt,
+                    spread_bps=3.0,
+                )
+            )
+        bars_by_inst[inst] = series
+    return bars_by_inst
+
+
+def test_evaluate_vwap_res_flow_universe_emits_long_and_short() -> None:
+    long_fixture = _build_flow_fixture(market_sign=1.0)
+    peers = sorted(long_fixture)
+    # Too few core peers returns empty cleanly
+    assert evaluate_vwap_res_flow_universe({k: long_fixture[k] for k in peers[:5]}) == []
+
+    long_dets = evaluate_vwap_res_flow_universe(long_fixture)
+    assert any(d.signal_type == "ml_vwap_res_flow_long" and d.ticker == "NVTK" for d in long_dets)
+
+    short_fixture = _build_flow_fixture(market_sign=-1.0)
+    short_dets = evaluate_vwap_res_flow_universe(short_fixture)
+    assert any(d.signal_type == "ml_vwap_res_flow_short" and d.ticker == "MAGN" for d in short_dets)
+
+    for d in long_dets + short_dets:
+        assert d.signal_type in {"ml_vwap_res_flow_long", "ml_vwap_res_flow_short"}
+        assert 0.46 <= d.confidence_score < 1.0
+        assert d.entry_price > 0
+        assert d.target_price is not None
+        assert d.stop_price is not None
 
 
 def test_prospective_guard_keeps_alpha_lab_in_shadow_until_live_samples() -> None:

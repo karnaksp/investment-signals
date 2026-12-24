@@ -24,11 +24,63 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "ml_vwap_momentum_long",
         "ml_meta_vwap_fade_short",
+        "ml_vwap_res_flow_long",
+        "ml_vwap_res_flow_short",
     }
 )
 
 # Minimum number of 10m bars required so all causal features match training lookbacks.
 ALPHA_LAB_MIN_BARS_10M = 43
+
+# Minimum number of 5m trade bars required for Iteration 3 Kalman-residual + flow features.
+ALPHA_LAB_MIN_BARS_5M_FLOW = 125
+
+# Core 25 TQBR blue-chips forming the leave-one-out equal-weight market factor.
+ALPHA_LAB_CORE_25_TQBR: frozenset[str] = frozenset(
+    {
+        "AFLT_TQBR", "ALRS_TQBR", "CHMF_TQBR", "FEES_TQBR", "GAZP_TQBR",
+        "GMKN_TQBR", "LKOH_TQBR", "MAGN_TQBR", "MGNT_TQBR", "MOEX_TQBR",
+        "MTSS_TQBR", "NLMK_TQBR", "NVTK_TQBR", "PLZL_TQBR", "ROSN_TQBR",
+        "RUAL_TQBR", "SBERP_TQBR", "SBER_TQBR", "SNGSP_TQBR", "SNGS_TQBR",
+        "TATNP_TQBR", "TATN_TQBR", "T_TQBR", "VTBR_TQBR", "YDEX_TQBR",
+    }
+)
+
+_MOEX_33_TQBR_ROOTS: frozenset[str] = frozenset(
+    {
+        "ALRS", "CHMF", "GAZP", "GMKN", "LKOH", "MAGN", "MOEX", "NLMK", "NVTK",
+        "OZON", "PLZL", "ROSN", "SBER", "SNGS", "TATN", "T", "VTBR", "YDEX",
+    }
+)
+
+_MOEX_33_FUT_ROOTS: frozenset[str] = frozenset(
+    {"BM", "CR", "EU", "GD", "GL", "GZ", "MX", "NG", "PD", "PT", "RI", "SR", "SV", "SI"}
+)
+
+
+def is_alpha_lab_moex33_instrument(instrument_id: str) -> bool:
+    """Return True when ``instrument_id`` belongs to the liquid MOEX-33 research pool."""
+    u = (instrument_id or "").upper()
+    if u in ALPHA_LAB_CORE_25_TQBR:
+        return True
+    head = u.split("_", maxsplit=1)[0]
+    if u.endswith("_TQBR"):
+        return head in _MOEX_33_TQBR_ROOTS
+    if u.endswith("_SPBFUT") and len(head) >= 4 and head[-1].isdigit():
+        return head[:-2] in _MOEX_33_FUT_ROOTS
+    return False
+
+
+@dataclass(frozen=True, slots=True)
+class TradeBar5m:
+    """Closed 5-minute trade bar aggregated from ``features_trade_bar_5m`` (UTC close)."""
+
+    ts: datetime
+    close: float
+    sum_qty: float
+    sum_pv: float
+    n_trades: int
+    spread_bps: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,6 +245,58 @@ ML_META_VWAP_FADE_SHORT_MODEL = FrozenLogisticModel(
     ),
     intercept=-0.300507,
     prob_threshold=0.50,
+)
+
+# Iteration 3 frozen symmetric model #3 (Track ③+④+⑤: Kalman market-factor residual ×
+# trade-count/trade-size z-score × downside semivariance × VWAP breakout, l2=40.0, p>=0.46;
+# Trained on MOEX-33 FTB5M 60% split (2026-08-18..2026-11-04): n=63, net=+3.78 bps, WR=52.4%;
+# Validated OOS 60/40 (2h embargo): n=53, 120m net=+19.92 bps, WR=54.7%, PF=2.13, D=0.31;
+# Real spread (sp_avg): n=41, +18.83 bps net, WR=56.1%, PF=2.01;
+# 3-fold expanding purged WF: n=56, +26.47 bps net, WR=55.4%, PF=2.14, D=0.28, 3/3 folds +;
+# TQBR +19.9 bps (n=43), SPBFUT +19.8 bps (n=10), leave-one-ticker-out min=+15.70 bps).
+ML_VWAP_RES_FLOW_MODEL = FrozenLogisticModel(
+    feature_names=(
+        "s_vd",
+        "nt_z",
+        "ats_z",
+        "rv_neg_z",
+        "s_zkf",
+        "s_r30",
+        "s_r120",
+        "log_vr",
+    ),
+    means=(
+        84.960346,
+        0.855823,
+        0.604868,
+        0.377787,
+        1.106172,
+        55.335747,
+        101.347215,
+        0.979043,
+    ),
+    stds=(
+        29.056636,
+        1.081986,
+        1.083241,
+        1.393823,
+        1.658654,
+        48.064317,
+        74.930444,
+        0.684367,
+    ),
+    weights=(
+        -0.010528,
+        -0.046799,
+        -0.039416,
+        0.029438,
+        -0.166937,
+        0.045215,
+        0.019662,
+        0.120551,
+    ),
+    intercept=-0.443104,
+    prob_threshold=0.46,
 )
 
 
@@ -405,4 +509,250 @@ def evaluate_alpha_lab_instrument_bars(
             )
         )
 
+    return detections
+
+
+def _kalman_pair_residuals_py(
+    y: Sequence[float],
+    x: Sequence[float],
+    *,
+    q: float = 1e-5,
+    r: float = 5e-4,
+) -> list[float]:
+    """Strictly causal pure-stdlib 2D Kalman filter for log(Y) = beta*log(X) + alpha + eps."""
+    n = len(y)
+    if n == 0 or n != len(x):
+        return []
+    b_hat = 1.0
+    a_hat = y[0] - x[0]
+    p00, p01, p11 = 1.0, 0.0, 1.0
+    res: list[float] = []
+    for t in range(n):
+        xt = x[t]
+        p00 += q
+        p11 += q
+        err = y[t] - (b_hat * xt + a_hat)
+        res.append(err)
+        # S = H P H^T + r, where H = [xt, 1]
+        ph0 = p00 * xt + p01
+        ph1 = p01 * xt + p11
+        s_val = xt * ph0 + ph1 + r
+        if s_val <= 1e-18:
+            continue
+        k0 = ph0 / s_val
+        k1 = ph1 / s_val
+        b_hat += k0 * err
+        a_hat += k1 * err
+        # P <- (I - K H) P (kept symmetric)
+        np00 = p00 - k0 * ph0
+        np01 = p01 - k0 * ph1
+        np11 = p11 - k1 * ph1
+        p00, p01, p11 = np00, np01, np11
+    return res
+
+
+def _rolling_z_last(values: Sequence[float], window: int) -> float:
+    """Strictly causal z-score of ``values[-1]`` relative to the prior ``window`` elements."""
+    n = len(values)
+    if n <= window or window <= 1:
+        return 0.0
+    seg = values[n - 1 - window : n - 1]
+    mu = sum(seg) / window
+    var = sum((v - mu) ** 2 for v in seg) / window
+    sd = math.sqrt(var)
+    if sd <= 1e-9:
+        return 0.0
+    z = (values[-1] - mu) / sd
+    if z > 6.0:
+        return 6.0
+    if z < -6.0:
+        return -6.0
+    return z
+
+
+def evaluate_vwap_res_flow_universe(
+    bars_by_inst: dict[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 3 symmetric ``ml_vwap_res_flow_{long,short}`` across the MOEX-33 pool.
+
+    Uses pure stdlib leave-one-out 24-stock equal-weight market factor + 2D Kalman
+    beta residuals + causal trade-count/size/semivariance z-scores on the latest
+    closed 5m bar per instrument.
+    """
+    # Build synchronized LOO market return grid from available CORE_25_TQBR stocks.
+    core_present = sorted(inst for inst in ALPHA_LAB_CORE_25_TQBR if inst in bars_by_inst and len(bars_by_inst[inst]) >= 20)
+    if len(core_present) < 12:
+        return []
+
+    ts_counts: dict[datetime, int] = {}
+    for inst in core_present:
+        for b in bars_by_inst[inst]:
+            if math.isfinite(b.close) and b.close > 0:
+                ts_counts[b.ts] = ts_counts.get(b.ts, 0) + 1
+    min_peers = max(8, min(18, int(len(core_present) * 0.7)))
+    grid = sorted(t for t, c in ts_counts.items() if c >= min_peers)
+    if len(grid) < 60:
+        return []
+    gmap = {t: idx for idx, t in enumerate(grid)}
+    n_grid = len(grid)
+
+    tot_r = [0.0] * n_grid
+    tot_cnt = [0] * n_grid
+    core_ret_by_inst: dict[str, dict[int, float]] = {}
+
+    for inst in core_present:
+        prev_lp: float | None = None
+        inst_rmap: dict[int, float] = {}
+        for b in bars_by_inst[inst]:
+            if not (math.isfinite(b.close) and b.close > 0):
+                continue
+            gi = gmap.get(b.ts)
+            if gi is None:
+                continue
+            lp = math.log(b.close)
+            if prev_lp is not None:
+                r = lp - prev_lp
+                if abs(r) < 0.08 and r != 0.0:
+                    inst_rmap[gi] = r
+                    tot_r[gi] += r
+                    tot_cnt[gi] += 1
+            prev_lp = lp
+        core_ret_by_inst[inst] = inst_rmap
+
+    detections: list[AlphaLabDetection] = []
+    for inst in sorted(bars_by_inst):
+        if not is_alpha_lab_moex33_instrument(inst):
+            continue
+        raw = bars_by_inst[inst]
+        if len(raw) < ALPHA_LAB_MIN_BARS_5M_FLOW:
+            continue
+        bars = [
+            b for b in raw
+            if math.isfinite(b.close) and b.close > 0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0
+        ]
+        n = len(bars)
+        if n < ALPHA_LAB_MIN_BARS_5M_FLOW:
+            continue
+        cur = bars[-1]
+        if cur.spread_bps is not None and cur.spread_bps > max_entry_spread_bps:
+            continue
+        msk = cur.ts + timedelta(hours=3)
+        if msk.weekday() >= 5:
+            continue
+        hm_msk = msk.hour * 60 + msk.minute
+        if not (10 * 60 + 20 <= hm_msk <= 16 * 60 + 30):
+            continue
+
+        day_msk = msk.strftime("%Y-%m-%d")
+        cpv = 0.0
+        cq = 0.0
+        for b in bars:
+            b_msk = b.ts + timedelta(hours=3)
+            if b_msk.strftime("%Y-%m-%d") != day_msk:
+                continue
+            b_hm = b_msk.hour * 60 + b_msk.minute
+            if 10 * 60 <= b_hm <= 18 * 60 + 45:
+                cpv += max(b.sum_pv, 0.0)
+                cq += max(b.sum_qty, 0.0)
+        vwap = (cpv / cq) if cq > 0 else cur.close
+        if vwap <= 0:
+            continue
+        vd = ((cur.close - vwap) / vwap) * 10_000.0
+        if abs(vd) < 60.0:
+            continue
+
+        log_c = [math.log(b.close) for b in bars]
+        rets = [0.0] * n
+        for k in range(1, n):
+            r = log_c[k] - log_c[k - 1]
+            if r > 0.08:
+                r = 0.08
+            elif r < -0.08:
+                r = -0.08
+            rets[k] = r
+
+        # Leave-one-out market factor cumulative log path aligned to instrument bars
+        core_rmap = core_ret_by_inst.get(inst)
+        mkt_lp: list[float] = []
+        cum_m = 0.0
+        for b in bars:
+            gi = gmap.get(b.ts)
+            if gi is not None and tot_cnt[gi] > 0:
+                if core_rmap is not None:
+                    own_r = core_rmap.get(gi, 0.0)
+                    cnt = tot_cnt[gi] - (1 if gi in core_rmap else 0)
+                    if cnt > 0:
+                        cum_m += (tot_r[gi] - own_r) / cnt
+                else:
+                    cum_m += tot_r[gi] / tot_cnt[gi]
+            mkt_lp.append(cum_m)
+
+        res_kf = _kalman_pair_residuals_py(log_c, mkt_lp, q=1e-5, r=5e-4)
+        z_kf = _rolling_z_last(res_kf, 48)
+
+        # Rolling downside semivariance (12 bars = 1h), z-scored over prior 72 bars
+        r_neg2 = [r * r if r < 0.0 else 0.0 for r in rets]
+        cs_neg = 0.0
+        rv_neg_12 = [0.0] * n
+        for k in range(n):
+            cs_neg += r_neg2[k]
+            if k >= 12:
+                cs_neg -= r_neg2[k - 12]
+                rv_neg_12[k] = math.sqrt(cs_neg) if cs_neg > 0.0 else 0.0
+        rv_neg_z = _rolling_z_last(rv_neg_12, 72)
+
+        log_ats = [
+            math.log1p(max(b.sum_qty / max(b.n_trades, 1), 0.0)) if b.n_trades > 0 else 0.0
+            for b in bars
+        ]
+        log_nt = [math.log1p(max(b.n_trades, 0)) for b in bars]
+        ats_z = _rolling_z_last(log_ats, 72)
+        nt_z = _rolling_z_last(log_nt, 72)
+
+        vol_base = _mean([b.sum_qty for b in bars[-37:-1]])
+        vol_ratio = (cur.sum_qty / vol_base) if vol_base > 1e-12 else 1.0
+        log_vr = math.log1p(max(vol_ratio, 0.0))
+
+        c_30 = bars[-7].close
+        c_120 = bars[-25].close
+        r30 = ((cur.close - c_30) / c_30) * 10_000.0
+        r120 = ((cur.close - c_120) / c_120) * 10_000.0
+
+        is_long = vd >= 60.0
+        sgn = 1.0 if is_long else -1.0
+        feats = (
+            sgn * vd,
+            nt_z,
+            ats_z,
+            rv_neg_z,
+            sgn * z_kf,
+            sgn * r30,
+            sgn * r120,
+            log_vr,
+        )
+        prob = ML_VWAP_RES_FLOW_MODEL.predict_proba(feats)
+        if prob >= ML_VWAP_RES_FLOW_MODEL.prob_threshold:
+            ticker = inst.upper().split("_", maxsplit=1)[0]
+            sig_type = "ml_vwap_res_flow_long" if is_long else "ml_vwap_res_flow_short"
+            direction = "long" if is_long else "short"
+            tp_mult = 1.006 if is_long else 0.994
+            sl_mult = 0.995 if is_long else 1.005
+            detections.append(
+                AlphaLabDetection(
+                    signal_type=sig_type,
+                    ticker=ticker,
+                    direction=direction,
+                    entry_price=cur.close,
+                    target_price=round(cur.close * tp_mult, 6),
+                    stop_price=round(cur.close * sl_mult, 6),
+                    confidence_score=round(prob, 4),
+                    reason_ru=(
+                        f"ML-модель (p={prob:.2f}): VWAP {vd:+.0f} б.п., "
+                        f"Kalman z={z_kf:+.2f}, объём x{vol_ratio:.1f}, "
+                        f"nt_z={nt_z:+.1f}, ats_z={ats_z:+.1f}"
+                    ),
+                )
+            )
     return detections

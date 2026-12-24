@@ -67,6 +67,8 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "oi_short_squeeze_fade_short": "Выдыхание шорт-сквиза на падении ОИ (шорт)",
     "ml_vwap_momentum_long": "ML: накопление над VWAP (лонг)",
     "ml_meta_vwap_fade_short": "ML: выдыхание роста над VWAP (шорт)",
+    "ml_vwap_res_flow_long": "ML: VWAP-пробой + Kalman-резидуал и поток (лонг)",
+    "ml_vwap_res_flow_short": "ML: VWAP-пробой + Kalman-резидуал и поток (шорт)",
     "global_crypto_lead_lag_long": "Крипто OKX → MOEX/Neo: догон вверх (лонг)",
     "global_crypto_lead_lag_short": "Крипто OKX → MOEX/Neo: догон вниз (шорт)",
     "us_close_anchor_reversion_long": "Возврат Neo к якорю США (лонг)",

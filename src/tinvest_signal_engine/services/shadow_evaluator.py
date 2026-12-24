@@ -26,7 +26,10 @@ from tinvest_signal_engine.domain.futures_expiration import (
 from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     ALPHA_LAB_SHADOW_SIGNAL_TYPES,
     AlphaLabCandle,
+    TradeBar5m,
     evaluate_alpha_lab_instrument_bars,
+    evaluate_vwap_res_flow_universe,
+    is_alpha_lab_moex33_instrument,
     resample_candles_to_10m,
 )
 from tinvest_signal_engine.domain.indicators.global_parity import (
@@ -414,6 +417,9 @@ def _evaluate_live_alpha_lab_patterns(
 
     out: list[dict[str, object]] = []
     for inst, bars in by_inst.items():
+        # Restrict Iteration 1 VWAP models to the liquid MOEX-33 universe (Iter 3 re-audit fix).
+        if not is_alpha_lab_moex33_instrument(inst):
+            continue
         bars_10m = bars if len(bars) >= 43 else resample_candles_to_10m(bars)
         out.extend(
             {
@@ -425,6 +431,65 @@ def _evaluate_live_alpha_lab_patterns(
             }
             for det in evaluate_alpha_lab_instrument_bars(inst, bars_10m)
         )
+
+    # Iteration 3 symmetric Kalman-residual + trade-flow model on features_trade_bar_5m (MOEX-33).
+    try:
+        since_flow = (ts - timedelta(days=21)).strftime("%Y-%m-%d %H:%M:%S")
+        sql_flow = f"""
+        SELECT
+            instrument_id,
+            toString(bucket) AS b5,
+            sum(sum_pv) AS pv,
+            sum(sum_qty) AS qty,
+            sum(n_trades) AS nt
+        FROM {ch_db}.features_trade_bar_5m
+        WHERE bucket >= toDateTime('{since_flow}')
+          AND (
+              match(instrument_id, '^(AFLT|ALRS|CHMF|FEES|GAZP|GMKN|LKOH|MAGN|MGNT|MOEX|MTSS|NLMK|NVTK|OZON|PLZL|ROSN|RUAL|SBER|SBERP|SNGS|SNGSP|TATN|TATNP|T|VTBR|YDEX)_TQBR$')
+              OR match(instrument_id, '^(BM|CR|EU|Eu|GD|GL|GZ|MX|NG|PD|PT|RI|SR|SV|Si)[A-Z][0-9]_SPBFUT$')
+          )
+        GROUP BY instrument_id, bucket
+        HAVING qty > 0 AND pv > 0
+        ORDER BY instrument_id, bucket
+        """
+        flow_rows = _ch_query(sql_flow)
+        flow_by_inst: dict[str, list[TradeBar5m]] = defaultdict(list)
+        for r in flow_rows:
+            try:
+                inst = str(r["instrument_id"]).upper()
+                if not is_alpha_lab_moex33_instrument(inst):
+                    continue
+                dt_raw = str(r["b5"]).replace(" ", "T")
+                dt_b = datetime.fromisoformat(dt_raw)
+                if dt_b.tzinfo is None:
+                    dt_b = dt_b.replace(tzinfo=UTC)
+                qty = float(r["qty"])
+                pv = float(r["pv"])
+                if qty <= 0 or pv <= 0:
+                    continue
+                flow_by_inst[inst].append(
+                    TradeBar5m(
+                        ts=dt_b + timedelta(minutes=5),
+                        close=pv / qty,
+                        sum_qty=qty,
+                        sum_pv=pv,
+                        n_trades=int(r["nt"]),
+                    )
+                )
+            except Exception as exc:
+                logger.debug("Skipping malformed features_trade_bar_5m row: %s", exc)
+        out.extend(
+            {
+                "at": ts.isoformat(),
+                "signal_type": det.signal_type,
+                "ticker": det.ticker,
+                "entry_price": det.entry_price,
+                "detail": det.reason_ru,
+            }
+            for det in evaluate_vwap_res_flow_universe(flow_by_inst)
+        )
+    except Exception as exc:
+        logger.debug("Live Alpha Pattern Lab flow query failed: %s", exc)
     return out
 
 
