@@ -10517,3 +10517,364 @@ def render_news_board_png(
         d.text((kx + 24, ky0 + 70), _clamp_text(d, ksub, f_kpi_sub, kw - 48), font=f_kpi_sub, fill=_SUBTLE)
 
     return _to_png_bytes(img)
+
+
+def _draw_gap_pill(
+    d,
+    x: int,
+    y: int,
+    text: str,
+    font,
+    *,
+    bg: tuple[int, int, int, int],
+    fg: tuple[int, int, int, int],
+    border: tuple[int, int, int, int] | None = None,
+    pad_x: int = 10,
+    height: int = 24,
+    radius: int = 8,
+    scale: int = 2,
+    align_right: bool = False,
+) -> int:
+    tw = d.textlength(text, font=font)
+    pw = int(tw + pad_x * 2 * scale)
+    ph = height * scale
+    x0 = x - pw if align_right else x
+    y0 = y - ph // 2
+    d.rounded_rectangle(
+        (x0, y0, x0 + pw, y0 + ph),
+        radius=radius * scale,
+        fill=bg,
+        outline=border,
+        width=max(1, scale) if border else 0,
+    )
+    d.text((x0 + pw / 2, y), text, anchor="mm", font=font, fill=fg)
+    return pw
+
+
+def _draw_gap_triangle(
+    d,
+    cx: float,
+    cy: float,
+    size: float,
+    *,
+    up: bool,
+    fill: tuple[int, int, int, int],
+) -> None:
+    if up:
+        pts = [
+            (cx, cy - size * 0.6),
+            (cx - size * 0.72, cy + size * 0.55),
+            (cx + size * 0.72, cy + size * 0.55),
+        ]
+    else:
+        pts = [
+            (cx, cy + size * 0.6),
+            (cx - size * 0.72, cy - size * 0.55),
+            (cx + size * 0.72, cy - size * 0.55),
+        ]
+    d.polygon(pts, fill=fill)
+
+
+def _gap_eff_pct(f: object) -> float:
+    val = getattr(f, "expected_gap_pct", None)
+    return float(val) if val is not None else float(getattr(f, "global_move_pct", 0.0) or 0.0)
+
+
+def _gap_fmt_signed(val: float, *, proxy: bool = False, decimals: int = 1) -> str:
+    sign = "+" if val > 0 else ("-" if val < 0 else "")
+    prefix = "~" if proxy else ""
+    return f"{prefix}{sign}{abs(val):.{decimals}f}%"
+
+
+def render_preopen_gaps_png(
+    forecasts: Sequence[object],
+    *,
+    trading_date_str: str,
+    tape: Sequence[object] = (),
+    session_label: str = "07:00 МСК",
+    timestamp_label: str = "",
+) -> bytes:
+    """Render Variant B two-wing ('ГЭП ВВЕРХ | ГЭП ВНИЗ') MOEX morning gap PNG card."""
+    import math
+
+    from PIL import Image, ImageDraw
+
+    from tinvest_signal_engine.domain.preopen_gap_predictor import (
+        format_gap_price,
+        format_trading_date_ru,
+        select_preopen_card_rows,
+    )
+
+    up_rows, dn_rows = select_preopen_card_rows(forecasts, max_per_wing=9)  # type: ignore[arg-type]
+    all_shown = (*up_rows, *dn_rows)
+    max_abs = max((abs(_gap_eff_pct(r)) for r in all_shown), default=10.0)
+    scale_max = max(10.0, max_abs)
+
+    s = 2
+    w_log = 1200
+    pad_log = 34
+    card_h_log = 68
+    card_gap_log = 8
+    max_rows = max(len(up_rows), len(dn_rows), 4)
+    has_tape = bool(tape)
+    wy0_log = 148 if has_tape else 104
+    wing_header_log = 62
+    wing_pad_bot_log = 16
+    h_log = wy0_log + wing_header_log + max_rows * (card_h_log + card_gap_log) + wing_pad_bot_log + 52
+    h_log = max(h_log, 680 if has_tape else 640)
+
+    w = w_log * s
+    h = h_log * s
+    pad = pad_log * s
+
+    pane_alt = (19, 29, 53, 255)
+    pane_sub = (23, 34, 58, 255)
+    border_soft = (38, 52, 76, 255)
+    up_bg = (16, 185, 129, 36)
+    up_brd = (16, 185, 129, 95)
+    dn_bg = (244, 63, 94, 36)
+    dn_brd = (244, 63, 94, 95)
+    amber_text = (252, 211, 77, 255)
+    amber_bg = (245, 158, 11, 34)
+    amber_brd = (245, 158, 11, 90)
+    cyan_text = (125, 211, 252, 255)
+    cyan_bg = (56, 189, 248, 30)
+    cyan_brd = (56, 189, 248, 85)
+    slate_bg = (51, 65, 85, 95)
+    slate_brd = (71, 85, 105, 110)
+    ink_soft = (226, 232, 240, 255)
+
+    img = Image.new("RGB", (w, h), _DARK_CHART_BG[:3])
+    d = ImageDraw.Draw(img, "RGBA")
+
+    f_title = _load_chart_font(25 * s, bold=True)
+    f_sub = _load_chart_font(12 * s)
+    f_pill = _load_chart_font(12 * s, bold=True)
+    f_tape_hdr = _load_chart_font(10 * s, bold=True)
+    f_tape_lbl = _load_chart_font(11 * s)
+    f_tape_val = _load_chart_font(11 * s, bold=True, mono=True)
+    f_wh = _load_chart_font(14 * s, bold=True)
+    f_tkr = _load_chart_font(14 * s, bold=True)
+    f_drv = _load_chart_font(11 * s)
+    f_pct = _load_chart_font(13 * s, bold=True, mono=True)
+    f_prev = _load_chart_font(11 * s, mono=True)
+    f_open = _load_chart_font(13 * s, bold=True, mono=True)
+    f_chip = _load_chart_font(10 * s, bold=True)
+    f_note = _load_chart_font(10 * s)
+    f_focus_h = _load_chart_font(11 * s, bold=True)
+    f_focus_m = _load_chart_font(11 * s, bold=True, mono=True)
+    f_foot = _load_chart_font(10 * s)
+    f_foot_b = _load_chart_font(10 * s, bold=True)
+
+    # 1. Header
+    y_top = 34 * s
+    date_ru = format_trading_date_ru(trading_date_str)
+    d.rounded_rectangle((pad, 24 * s, pad + 4 * s, 68 * s), radius=2 * s, fill=_DARK_CHART_CYAN)
+    d.text((pad + 16 * s, y_top), f"Утренние гэпы MOEX · {date_ru}", anchor="lm", font=f_title, fill=_DARK_CHART_INK)
+    d.text(
+        (pad + 16 * s, y_top + 25 * s),
+        "Два крыла: сила сдвига и расчётная цена открытия относительно закрытия MOEX",
+        anchor="lm",
+        font=f_sub,
+        fill=_DARK_CHART_MUTED,
+    )
+
+    rx = w - pad
+    right_tag = timestamp_label.strip() or "/gaps"
+    pw_r = _draw_gap_pill(d, rx, y_top + 4 * s, right_tag, f_pill, bg=slate_bg, fg=_DARK_CHART_MUTED, border=slate_brd, pad_x=11, height=28, radius=9, scale=s, align_right=True)
+    rx -= pw_r + 8 * s
+    _draw_gap_pill(d, rx, y_top + 4 * s, session_label, f_pill, bg=cyan_bg, fg=cyan_text, border=cyan_brd, pad_x=11, height=28, radius=9, scale=s, align_right=True)
+    d.line(((pad, 84 * s), (w - pad, 84 * s)), fill=_DARK_CHART_BORDER, width=2)
+
+    # 2. Overnight global tape strip
+    if has_tape:
+        tape_y = 114 * s
+        d.text((pad, tape_y), "НОЧНОЙ ФОН:", anchor="lm", font=f_tape_hdr, fill=_DARK_CHART_SUBTLE)
+        tx = pad + int(d.textlength("НОЧНОЙ ФОН:", font=f_tape_hdr)) + 14 * s
+        max_tx = w - pad
+        for item in tape:
+            i_lbl = str(getattr(item, "label", "") or "")
+            i_chg = float(getattr(item, "change_pct", 0.0) or 0.0)
+            i_val = _gap_fmt_signed(i_chg, decimals=1)
+            ntw = d.textlength(i_lbl, font=f_tape_lbl)
+            vtw = d.textlength(i_val, font=f_tape_val)
+            pill_w = int(ntw + vtw + 26 * s)
+            if tx + pill_w > max_tx:
+                break
+            is_up = i_chg >= 0
+            bg = up_bg if is_up else dn_bg
+            brd = up_brd if is_up else dn_brd
+            vcol = _DARK_CHART_UP_TEXT if is_up else _DARK_CHART_DN_TEXT
+            ph = 30 * s
+            d.rounded_rectangle((tx, tape_y - ph // 2, tx + pill_w, tape_y + ph // 2), radius=9 * s, fill=bg, outline=brd, width=1)
+            d.text((tx + 10 * s, tape_y), i_lbl, anchor="lm", font=f_tape_lbl, fill=ink_soft)
+            d.text((tx + pill_w - 10 * s, tape_y), i_val, anchor="rm", font=f_tape_val, fill=vcol)
+            tx += pill_w + 10 * s
+
+    # 3. Two side-by-side wings
+    wing_gap = 20 * s
+    wing_w = (w - pad * 2 - wing_gap) // 2
+    wy0 = wy0_log * s
+    wy1 = h - 46 * s
+
+    def _draw_wing(wx0: int, title: str, rows: Sequence[object], *, is_up_wing: bool) -> None:
+        wx1 = wx0 + wing_w
+        acc = _DARK_CHART_UP if is_up_wing else _DARK_CHART_DN
+        acc_text = _DARK_CHART_UP_TEXT if is_up_wing else _DARK_CHART_DN_TEXT
+        acc_bg = up_bg if is_up_wing else dn_bg
+        acc_brd = up_brd if is_up_wing else dn_brd
+
+        d.rounded_rectangle((wx0, wy0, wx1, wy1), radius=16 * s, fill=_DARK_CHART_PANE, outline=_DARK_CHART_BORDER, width=2)
+        d.rounded_rectangle((wx0 + 2, wy0 + 2, wx1 - 2, wy0 + 8 * s), radius=4 * s, fill=acc)
+
+        hy = wy0 + 30 * s
+        _draw_gap_triangle(d, wx0 + 26 * s, hy, 7 * s, up=is_up_wing, fill=acc_text)
+        d.text((wx0 + 40 * s, hy), title, anchor="lm", font=f_wh, fill=acc_text)
+        _draw_gap_pill(
+            d, wx1 - 18 * s, hy,
+            f"{len(rows)} инстр.",
+            f_chip, bg=acc_bg, fg=acc_text, border=acc_brd, pad_x=9, height=22, radius=7, scale=s, align_right=True,
+        )
+        d.line(((wx0 + 14 * s, wy0 + 50 * s), (wx1 - 14 * s, wy0 + 50 * s)), fill=_DARK_CHART_BORDER, width=1)
+
+        cx0 = wx0 + 14 * s
+        cx1 = wx1 - 14 * s
+        card_h = card_h_log * s
+        card_gap = card_gap_log * s
+        cy_start = wy0 + wing_header_log * s
+
+        if not rows:
+            empty_msg = "Сильных гэпов вверх не ожидается" if is_up_wing else "Сильных гэпов вниз не ожидается"
+            d.text(((cx0 + cx1) / 2, (cy_start + wy1) / 2 - 20 * s), empty_msg, anchor="mm", font=f_sub, fill=_DARK_CHART_SUBTLE)
+        else:
+            for idx, row in enumerate(rows):
+                ry0 = cy_start + idx * (card_h + card_gap)
+                ry1 = ry0 + card_h
+                d.rounded_rectangle((cx0, ry0, cx1, ry1), radius=11 * s, fill=pane_alt, outline=_DARK_CHART_GRID, width=1)
+
+                r_tkr = str(getattr(row, "display_ticker", "") or getattr(row, "ticker", ""))
+                r_drv = str(getattr(row, "driver_label", "") or "")
+                r_mode = str(getattr(row, "pricing_mode", "driver") or "driver")
+                is_proxy = r_mode == "equity_proxy"
+                r_gap = _gap_eff_pct(row)
+                r_prev = getattr(row, "prev_close", None)
+                r_open = getattr(row, "est_open", None)
+                r_unit = str(getattr(row, "price_unit", "") or "")
+                r_n = int(getattr(row, "hist_samples", 0) or 0)
+                r_fill = float(getattr(row, "hist_fill_rate_pct", 0.0) or 0.0)
+                r_trend = float(getattr(row, "hist_trend_rate_pct", 0.0) or 0.0)
+
+                r1_y = ry0 + 20 * s
+                pct_txt = _gap_fmt_signed(r_gap, proxy=is_proxy, decimals=1)
+                pw_pct = _draw_gap_pill(
+                    d, cx1 - 12 * s, r1_y, pct_txt, f_pct,
+                    bg=acc_bg, fg=acc_text, border=acc_brd, pad_x=9, height=24, radius=7, scale=s, align_right=True,
+                )
+
+                d.text((cx0 + 14 * s, r1_y), r_tkr, anchor="lm", font=f_tkr, fill=_DARK_CHART_INK)
+                tw = d.textlength(r_tkr, font=f_tkr)
+                drv_x = cx0 + 20 * s + tw
+                max_drv_w = (cx1 - 12 * s - pw_pct - 10 * s) - drv_x
+                if max_drv_w > 30 * s and r_drv:
+                    drv_clamped = _clamp_text(d, f"· {r_drv}", f_drv, max_drv_w)
+                    d.text((drv_x, r1_y), drv_clamped, anchor="lm", font=f_drv, fill=_DARK_CHART_MUTED)
+
+                # Nonlinear sqrt strength bar
+                by = ry0 + 36 * s
+                bx0 = cx0 + 14 * s
+                bx1 = cx1 - 14 * s
+                d.rounded_rectangle((bx0, by, bx1, by + 4 * s), radius=2 * s, fill=_DARK_CHART_GRID)
+                frac = math.sqrt(min(abs(r_gap), scale_max) / scale_max)
+                fw = max(10 * s, int((bx1 - bx0) * frac))
+                d.rounded_rectangle((bx0, by, min(bx1, bx0 + fw), by + 4 * s), radius=2 * s, fill=acc)
+
+                # Bottom line: Price target + 1h stat chip
+                r2_y = ry0 + 53 * s
+                if r_n >= 5:
+                    if r_fill >= 58.0:
+                        st_txt, st_fg, st_bg, st_brd = f"Закр. {r_fill:.0f}% · n={r_n}", amber_text, amber_bg, amber_brd
+                    elif r_trend >= 58.0:
+                        st_txt, st_fg, st_bg, st_brd = f"Тренд {r_trend:.0f}% · n={r_n}", cyan_text, cyan_bg, cyan_brd
+                    else:
+                        st_txt, st_fg, st_bg, st_brd = f"50/50 · n={r_n}", ink_soft, slate_bg, slate_brd
+                    st_w = _draw_gap_pill(d, cx1 - 12 * s, r2_y, st_txt, f_chip, bg=st_bg, fg=st_fg, border=st_brd, pad_x=8, height=20, radius=6, scale=s, align_right=True)
+                else:
+                    st_txt = f"мало истории (n={r_n})" if r_n >= 1 else "нет истории"
+                    d.text((cx1 - 12 * s, r2_y), st_txt, anchor="rm", font=f_note, fill=_DARK_CHART_SUBTLE)
+                    st_w = int(d.textlength(st_txt, font=f_note))
+
+                px_max_w = (cx1 - 12 * s - st_w - 12 * s) - (cx0 + 14 * s)
+                if r_prev is not None and r_open is not None and float(r_prev) > 0 and float(r_open) > 0:
+                    prev_lbl = f"{format_gap_price(float(r_prev))} → "
+                    open_prefix = "~" if is_proxy else ""
+                    open_lbl = f"{open_prefix}{format_gap_price(float(r_open), r_unit)}"
+                    if d.textlength(prev_lbl + open_lbl, font=f_open) <= px_max_w + 18 * s:
+                        d.text((cx0 + 14 * s, r2_y), prev_lbl, anchor="lm", font=f_prev, fill=_DARK_CHART_SUBTLE)
+                        pw_prev = d.textlength(prev_lbl, font=f_prev)
+                        d.text((cx0 + 14 * s + pw_prev, r2_y), open_lbl, anchor="lm", font=f_open, fill=amber_text if is_proxy else _DARK_CHART_INK)
+                    else:
+                        d.text((cx0 + 14 * s, r2_y), _clamp_text(d, open_lbl, f_open, px_max_w), anchor="lm", font=f_open, fill=amber_text if is_proxy else _DARK_CHART_INK)
+                else:
+                    fallback_lbl = f"фон {_gap_fmt_signed(float(getattr(row, 'global_move_pct', 0.0) or 0.0), decimals=1)}"
+                    d.text((cx0 + 14 * s, r2_y), _clamp_text(d, fallback_lbl, f_note, px_max_w), anchor="lm", font=f_note, fill=_DARK_CHART_MUTED)
+
+        # Callout box inside the shorter wing when spare room allows
+        shorter_side = (is_up_wing and len(up_rows) < len(dn_rows)) or (not is_up_wing and len(dn_rows) < len(up_rows))
+        if shorter_side:
+            used_bottom = cy_start + len(rows) * (card_h + card_gap) + 6 * s
+            box_y1 = wy1 - 16 * s
+            spare = box_y1 - used_bottom
+            if spare >= 150 * s:
+                max_bullets = 3 if spare >= 200 * s else 2
+                d.rounded_rectangle((cx0, used_bottom, cx1, box_y1), radius=12 * s, fill=pane_sub, outline=border_soft, width=1)
+                d.rounded_rectangle((cx0 + 12 * s, used_bottom + 14 * s, cx0 + 16 * s, used_bottom + 34 * s), radius=2 * s, fill=_DARK_CHART_AMBER)
+                d.text((cx0 + 26 * s, used_bottom + 24 * s), "ГЛАВНЫЙ ФОКУС НА ОТКРЫТИИ", anchor="lm", font=f_focus_h, fill=amber_text)
+                focus_pool = sorted(
+                    all_shown,
+                    key=lambda r: (1 if int(getattr(r, "hist_samples", 0) or 0) >= 5 else 0, abs(_gap_eff_pct(r))),
+                    reverse=True,
+                )[:max_bullets]
+                by = used_bottom + 58 * s
+                for fr in focus_pool:
+                    ftkr = str(getattr(fr, "display_ticker", "") or getattr(fr, "ticker", ""))
+                    f_proxy = str(getattr(fr, "pricing_mode", "") or "") == "equity_proxy"
+                    fgap = _gap_eff_pct(fr)
+                    f_col = amber_text if f_proxy else (_DARK_CHART_UP_TEXT if fgap >= 0 else _DARK_CHART_DN_TEXT)
+                    foc_prev = getattr(fr, "prev_close", None)
+                    foc_open = getattr(fr, "est_open", None)
+                    f_unit = str(getattr(fr, "price_unit", "") or "")
+                    f_n = int(getattr(fr, "hist_samples", 0) or 0)
+                    f_fill = float(getattr(fr, "hist_fill_rate_pct", 0.0) or 0.0)
+                    f_trend = float(getattr(fr, "hist_trend_rate_pct", 0.0) or 0.0)
+                    d.text((cx0 + 18 * s, by), f"{ftkr:<10} {_gap_fmt_signed(fgap, proxy=f_proxy, decimals=1):>6}", anchor="lm", font=f_focus_m, fill=f_col)
+                    if foc_prev is not None and foc_open is not None and float(foc_prev) > 0:
+                        px_s = f"{format_gap_price(float(foc_prev))} → {'~' if f_proxy else ''}{format_gap_price(float(foc_open), f_unit)}"
+                        d.text((cx1 - 16 * s, by), px_s, anchor="rm", font=f_focus_m, fill=_DARK_CHART_INK)
+                    if f_n >= 5:
+                        if f_fill >= 58.0:
+                            desc = f"в {f_fill:.0f}% случаев возврат за 1 ч (n={f_n})"
+                        elif f_trend >= 58.0:
+                            desc = f"в {f_trend:.0f}% случаев продолжение тренда (n={f_n})"
+                        else:
+                            desc = f"смешанная отработка 1-го часа (n={f_n})"
+                    else:
+                        desc = f"ориентир по фону · мало истории (n={f_n})" if f_n >= 1 else "ориентир по фону · нет истории"
+                    d.text((cx0 + 18 * s, by + 19 * s), _clamp_text(d, desc, f_note, (cx1 - cx0) - 34 * s), anchor="lm", font=f_note, fill=_DARK_CHART_MUTED)
+                    by += 44 * s
+
+    _draw_wing(pad, "ОЖИДАЕТСЯ ГЭП ВВЕРХ", up_rows, is_up_wing=True)
+    _draw_wing(pad + wing_w + wing_gap, "ОЖИДАЕТСЯ ГЭП ВНИЗ", dn_rows, is_up_wing=False)
+
+    # 4. Footer legend
+    fy = h - 22 * s
+    d.text(
+        (pad, fy),
+        "Белая цена — прямой паритет  ·  Янтарная (~) — прокси для акций РФ  ·  США/крипто: остаточный гэп к MOEX",
+        anchor="lm",
+        font=f_foot,
+        fill=_DARK_CHART_SUBTLE,
+    )
+    d.text((w - pad, fy), "Предиктор утренних гэпов", anchor="rm", font=f_foot_b, fill=cyan_text)
+
+    out = img.resize((w_log, h_log), Image.Resampling.LANCZOS)
+    return _to_png_bytes(out)

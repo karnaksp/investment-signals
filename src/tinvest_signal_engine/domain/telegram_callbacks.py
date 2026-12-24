@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 _TICKER_RE = re.compile(r"^[A-Z0-9._-]{1,16}$")
 
@@ -487,6 +491,29 @@ def build_morning_plan_keyboard(
     rows = [ticker_btns[i : i + 2] for i in range(0, len(ticker_btns), 2)]
     rows.append([_btn("⚙️ Настроить профиль", "plan:profile")])
     return {"inline_keyboard": rows}
+
+
+def build_gaps_action_keyboard(
+    tickers: Sequence[str],
+) -> dict[str, object] | None:
+    """Quick-chart buttons (up to 4 unique top tickers) below the /gaps Variant B card."""
+    picked: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for raw in tickers or ():
+        label = str(raw or "").strip().split("_", 1)[0]
+        code = _clean_ticker(label)
+        if not code or code in _NON_TRADABLE_TICKERS or code in seen:
+            continue
+        seen.add(code)
+        picked.append((label, code))
+        if len(picked) >= 4:
+            break
+    if not picked:
+        return None
+    btns = [_btn(f"📊 {label}", f"sig:chart:{code}") for label, code in picked]
+    if len(btns) <= 2:
+        return {"inline_keyboard": [btns]}
+    return {"inline_keyboard": [btns[i : i + 2] for i in range(0, len(btns), 2)]}
 
 
 def build_news_tickers_keyboard(

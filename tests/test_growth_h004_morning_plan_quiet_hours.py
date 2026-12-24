@@ -76,8 +76,16 @@ class _RecordingHttp:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self._responses = list(responses or [])
 
-    def post(self, url: str, *, json: dict[str, Any]) -> _FakeResponse:  # noqa: A002
-        self.calls.append((url, json))
+    def post(
+        self,
+        url: str,
+        *,
+        json: dict[str, Any] | None = None,  # noqa: A002
+        data: dict[str, Any] | None = None,
+        files: dict[str, Any] | None = None,
+    ) -> _FakeResponse:
+        del files
+        self.calls.append((url, json if json is not None else (data or {})))
         if self._responses:
             return self._responses.pop(0)
         return _FakeResponse()
@@ -649,14 +657,17 @@ def test_run_morning_plan_briefing_flag_holiday_dynamic_tickers_and_gap_attach(
     assert preopen_gap_service.run_morning_plan_briefing(send=True, now_utc=holiday_utc) is None
     assert len(http.calls) == 1
 
-    # Gap briefing optionally attaches keyboard when MORNING_PLAN_ATTACH_TO_GAPS=true
+    # Gap briefing sends Variant B PNG and attaches keyboard when MORNING_PLAN_ATTACH_TO_GAPS=true
     monkeypatch.setenv("MORNING_PLAN_ATTACH_TO_GAPS", "true")
     monkeypatch.setenv("MORNING_PLAN_TOP_TICKERS", "GDH7,CRH7,MXH7,SiH7")
     monkeypatch.setattr(preopen_gap_service, "is_moex_holiday", lambda _d: False)
+    monkeypatch.setattr(preopen_gap_service, "_load_moex_prev_closes", lambda _rc, **_kw: {})
     gap_html = preopen_gap_service.run_preopen_gap_briefing(send=True)
     assert gap_html is not None
-    assert "reply_markup" in http.calls[1][1]
-    gap_btns = [btn["callback_data"] for row in http.calls[1][1]["reply_markup"]["inline_keyboard"] for btn in row]
+    assert http.calls[1][0].endswith("/sendPhoto")
+    raw_gap_markup = http.calls[1][1]["reply_markup"]
+    gap_markup = json.loads(raw_gap_markup) if isinstance(raw_gap_markup, str) else raw_gap_markup
+    gap_btns = [btn["callback_data"] for row in gap_markup["inline_keyboard"] for btn in row]
     assert gap_btns == ["plan:t:GDH7", "plan:t:CRH7", "plan:t:MXH7", "plan:t:SIH7", "plan:profile"]
 
 

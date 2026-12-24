@@ -3741,6 +3741,35 @@ def run_telegram_listener(
                             )
 
                             ext_html, ext_kb = render_quiz_status_html(rc_ext)
+                        elif zero_token_cmd == "/gaps":
+                            from tinvest_signal_engine.adapters.telegram_command_replies import (
+                                send_photo_bytes,
+                            )
+                            from tinvest_signal_engine.services.preopen_gap_service import (
+                                build_preopen_gaps_card,
+                                render_preopen_gaps_html,
+                            )
+
+                            try:
+                                gaps_card = build_preopen_gaps_card(rc_ext)
+                            except Exception as exc:
+                                logger.warning("Interactive /gaps PNG render failed: %s", type(exc).__name__)
+                                gaps_card = None
+                            if gaps_card is not None:
+                                g_png, g_cap, g_kb, _ = gaps_card
+                                g_resp = send_photo_bytes(
+                                    client,
+                                    token,
+                                    chat_id=chat_id,
+                                    png_bytes=g_png,
+                                    caption=g_cap,
+                                    reply_to_message_id=msg_id,
+                                    message_thread_id=thread_id,
+                                    reply_markup=g_kb,
+                                )
+                                if g_resp is not None and g_resp.status_code == 200:
+                                    continue
+                            ext_html = render_preopen_gaps_html(rc_ext)
                         else:
                             ext_html = _render_zero_token_command(zero_token_cmd, text)
                         ext_payload: dict[str, Any] = {

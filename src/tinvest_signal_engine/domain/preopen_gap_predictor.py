@@ -138,6 +138,60 @@ def aggregate_hist_gap_stats(
     }
 
 
+_COMMODITY_USD_ROOTS: frozenset[str] = frozenset({"NG", "BR", "GD", "SV"})
+_INDEX_ROOTS: frozenset[str] = frozenset({"SP500F", "QQQF"})
+_EQUITY_PROXY_BETAS: dict[str, float] = {
+    "NVTK": 0.10,
+    "LKOH": 0.32,
+    "ROSN": 0.33,
+    "PLZL": 0.60,
+    "UGLD": 0.55,
+}
+_EQUITY_PROXY_MAX_ABS_PCT = 4.5
+_OVERNIGHT_TAPE_SPEC: tuple[tuple[str, str], ...] = (
+    ("NG=F", "Газ HH"),
+    ("BZ=F", "Brent"),
+    ("SI=F", "Серебро"),
+    ("GC=F", "Золото"),
+    ("NVDA", "NVDA"),
+    ("BTC-USD", "BTC"),
+    ("SOL-USD", "SOL"),
+    ("ES=F", "S&P 500"),
+    ("CNY=X", "CNY"),
+)
+_CRYPTO_DRIVERS: frozenset[str] = frozenset(
+    {"Bitcoin (USD)", "Ethereum (USD)", "Solana (USD)", "Ripple (USD)", "Tron (USD)"}
+)
+_RU_MONTHS_SHORT: tuple[str, ...] = (
+    "",
+    "янв",
+    "фев",
+    "мар",
+    "апр",
+    "май",
+    "июн",
+    "июл",
+    "авг",
+    "сен",
+    "окт",
+    "ноя",
+    "дек",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class MoexCloseRef:
+    ticker: str
+    prev_close: float
+    class_code: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class OvernightTapeItem:
+    label: str
+    change_pct: float
+
+
 @dataclass(frozen=True, slots=True)
 class PreopenGapForecast:
     ticker: str
@@ -148,12 +202,81 @@ class PreopenGapForecast:
     hist_fill_rate_pct: float
     hist_trend_rate_pct: float
     verdict_ru: str
+    display_ticker: str = ""
+    prev_close: float | None = None
+    est_open: float | None = None
+    expected_gap_pct: float | None = None
+    price_unit: str = ""
+    pricing_mode: str = "driver"  # "parity_spot" | "parity_move" | "equity_proxy" | "driver"
+    category: str = "commodity"  # "commodity" | "equity" | "us_crypto"
+
+
+def _effective_gap_pct(forecast: PreopenGapForecast) -> float:
+    return (
+        float(forecast.expected_gap_pct)
+        if forecast.expected_gap_pct is not None
+        else float(forecast.global_move_pct)
+    )
+
+
+def format_gap_price(price: float, unit: str = "") -> str:
+    """Compact locale-clean price formatter matching Variant D typography."""
+    if not math.isfinite(price) or price <= 0:
+        return "—"
+    abs_p = abs(price)
+    if abs_p >= 1000:
+        txt = f"{price:,.0f}".replace(",", " ")
+    elif abs_p >= 200:
+        txt = f"{price:.1f}"
+    elif abs_p >= 1:
+        txt = f"{price:.2f}"
+    else:
+        txt = f"{price:.4f}"
+    return f"{txt} {unit}".strip() if unit else txt
+
+
+def format_trading_date_ru(trading_date_str: str) -> str:
+    """Format YYYY-MM-DD as '24 дек 2026', falling back to raw string."""
+    parts = (trading_date_str or "").strip().split("-")
+    if len(parts) == 3:
+        try:
+            year = int(parts[0])
+            month = int(parts[1])
+            day = int(parts[2])
+        except ValueError:
+            return trading_date_str
+        if 1 <= month <= 12 and 1 <= day <= 31:
+            return f"{day} {_RU_MONTHS_SHORT[month]} {year}"
+    return trading_date_str
+
+
+def build_overnight_tape(
+    global_quotes: Sequence[GlobalQuote],
+    *,
+    limit: int = 7,
+) -> tuple[OvernightTapeItem, ...]:
+    """Select compact overnight global driver pills for the top strip of the /gaps card."""
+    by_sym = {q.symbol: q for q in global_quotes if q.change_pct is not None}
+    items: list[OvernightTapeItem] = []
+    cap = max(1, int(limit))
+    for sym, label in _OVERNIGHT_TAPE_SPEC:
+        q = by_sym.get(sym)
+        if q is None or q.change_pct is None:
+            continue
+        mv = float(q.change_pct)
+        if not math.isfinite(mv) or abs(mv) < 0.05:
+            continue
+        items.append(OvernightTapeItem(label=label, change_pct=round(mv, 2)))
+        if len(items) >= cap:
+            break
+    return tuple(items)
 
 
 def build_preopen_gap_forecasts(
     global_quotes: Sequence[GlobalQuote],
     *,
     hist_gap_stats: Mapping[str, Mapping[str, float]] | None = None,
+    moex_closes: Mapping[str, MoexCloseRef] | None = None,
     min_move_pct: float = 0.6,
     always_show_top: bool = True,
 ) -> tuple[PreopenGapForecast, ...]:
@@ -173,9 +296,10 @@ def build_preopen_gap_forecasts(
             continue
         if mv == 0.0:
             continue
-        expected_dir = "UP" if mv > 0 else "DOWN"
         for t in tickers:
-            st = stats.get(canonical_gap_root(t)) or stats.get(t.upper()) or {}
+            t_upper = t.upper()
+            root = canonical_gap_root(t)
+            st = stats.get(root) or stats.get(t_upper) or {}
             n = int(st.get("n") or 0)
             fill_pct = float(st.get("fill_rate_pct") or 0.0)
             trend_pct = float(st.get("trend_rate_pct") or 0.0)
@@ -190,6 +314,72 @@ def build_preopen_gap_forecasts(
                 verdict = "Мало истории (наблюдайте первые 15 мин)"
             else:
                 verdict = "Нет истории на MOEX (ориентир по фону)"
+
+            expected_dir = "UP" if mv > 0 else "DOWN"
+            display_tkr = t
+            prev_close: float | None = None
+            est_open: float | None = None
+            expected_gap_pct: float | None = None
+            price_unit = ""
+            pricing_mode = "driver"
+            category = "commodity"
+
+            if t_upper in _EQUITY_PROXY_BETAS:
+                category = "equity"
+                pricing_mode = "equity_proxy"
+                price_unit = "₽"
+            elif t_upper.endswith(("PERPA", "USDF")):
+                category = "us_crypto"
+                pricing_mode = "parity_spot"
+                price_unit = "$"
+            elif t_upper in _INDEX_ROOTS:
+                category = "us_crypto"
+                pricing_mode = "parity_move"
+            elif t_upper in _COMMODITY_USD_ROOTS:
+                category = "commodity"
+                pricing_mode = "parity_move"
+                price_unit = "$"
+            elif t_upper == "CR":
+                category = "commodity"
+                pricing_mode = "parity_move"
+                price_unit = "₽"
+
+            if moex_closes is not None:
+                ref = moex_closes.get(root) or moex_closes.get(t_upper)
+                if ref is not None and ref.ticker:
+                    display_tkr = ref.ticker
+                has_ref_px = ref is not None and math.isfinite(ref.prev_close) and ref.prev_close > 0
+                if pricing_mode == "equity_proxy":
+                    beta = _EQUITY_PROXY_BETAS[t_upper]
+                    eff_gap = max(-_EQUITY_PROXY_MAX_ABS_PCT, min(_EQUITY_PROXY_MAX_ABS_PCT, mv * beta))
+                    expected_gap_pct = round(eff_gap, 2)
+                    expected_dir = "UP" if eff_gap >= 0 else "DOWN"
+                    if has_ref_px and ref is not None:
+                        prev_close = float(ref.prev_close)
+                        est_open = prev_close * (1.0 + eff_gap / 100.0)
+                elif pricing_mode == "parity_spot":
+                    spot_px = float(q.price) if q.price is not None else 0.0
+                    valid_spot = (
+                        has_ref_px
+                        and ref is not None
+                        and math.isfinite(spot_px)
+                        and spot_px > 0
+                        and 0.5 <= (spot_px / ref.prev_close) <= 2.0
+                    )
+                    if valid_spot and ref is not None:
+                        prev_close = float(ref.prev_close)
+                        est_open = spot_px
+                        expected_gap_pct = round((est_open - prev_close) / prev_close * 100.0, 2)
+                        expected_dir = "UP" if expected_gap_pct >= 0 else "DOWN"
+                    elif has_ref_px and ref is not None:
+                        prev_close = float(ref.prev_close)
+                        est_open = prev_close * (1.0 + mv / 100.0)
+                        expected_gap_pct = round(mv, 2)
+                elif has_ref_px and ref is not None:
+                    prev_close = float(ref.prev_close)
+                    est_open = prev_close * (1.0 + mv / 100.0)
+                    expected_gap_pct = round(mv, 2)
+
             candidates.append(
                 PreopenGapForecast(
                     ticker=t,
@@ -200,13 +390,89 @@ def build_preopen_gap_forecasts(
                     hist_fill_rate_pct=round(fill_pct, 1),
                     hist_trend_rate_pct=round(trend_pct, 1),
                     verdict_ru=verdict,
+                    display_ticker=display_tkr,
+                    prev_close=prev_close,
+                    est_open=est_open,
+                    expected_gap_pct=expected_gap_pct,
+                    price_unit=price_unit,
+                    pricing_mode=pricing_mode,
+                    category=category,
                 )
             )
 
-    strong = [c for c in candidates if abs(c.global_move_pct) >= min_move_pct]
-    chosen = strong or (candidates if always_show_top else [])
-    chosen.sort(key=lambda c: abs(c.global_move_pct), reverse=True)
+    if moex_closes is None:
+        strong = [c for c in candidates if abs(c.global_move_pct) >= min_move_pct]
+        chosen = strong or (candidates if always_show_top else [])
+        chosen.sort(key=lambda c: abs(c.global_move_pct), reverse=True)
+    else:
+        strong = [
+            c
+            for c in candidates
+            if abs(_effective_gap_pct(c)) >= min_move_pct or abs(c.global_move_pct) >= min_move_pct
+        ]
+        chosen = strong or (candidates if always_show_top else [])
+        chosen.sort(key=lambda c: abs(_effective_gap_pct(c)), reverse=True)
     return tuple(chosen[:15])
+
+
+def select_preopen_card_rows(
+    forecasts: Sequence[PreopenGapForecast],
+    *,
+    max_per_wing: int = 9,
+) -> tuple[tuple[PreopenGapForecast, ...], tuple[PreopenGapForecast, ...]]:
+    """Deduplicate crypto vehicle pairs and split forecasts into UP/DOWN wings."""
+    deduped: list[PreopenGapForecast] = []
+    seen_crypto_drivers: set[str] = set()
+    for f in forecasts:
+        if f.driver_label in _CRYPTO_DRIVERS:
+            if f.driver_label in seen_crypto_drivers:
+                continue
+            seen_crypto_drivers.add(f.driver_label)
+        deduped.append(f)
+
+    cap = max(1, int(max_per_wing))
+    up_rows = sorted(
+        (f for f in deduped if f.expected_direction == "UP"),
+        key=lambda f: abs(_effective_gap_pct(f)),
+        reverse=True,
+    )[:cap]
+    dn_rows = sorted(
+        (f for f in deduped if f.expected_direction != "UP"),
+        key=lambda f: abs(_effective_gap_pct(f)),
+        reverse=True,
+    )[:cap]
+    return tuple(up_rows), tuple(dn_rows)
+
+
+def format_preopen_gaps_caption(
+    forecasts: Sequence[PreopenGapForecast],
+    *,
+    trading_date_str: str,
+) -> str:
+    """Compact Telegram HTML caption (<=350 chars) accompanying the /gaps Variant B PNG card."""
+    title = f"<b>🌅 Утренние гэпы MOEX · {html.escape(format_trading_date_ru(trading_date_str))}</b>"
+    if not forecasts:
+        return f"{title}\nСпокойное открытие без сильных сдвигов глобального фона."
+    up_rows, dn_rows = select_preopen_card_rows(forecasts, max_per_wing=12)
+    lines = [
+        title,
+        f"Вверх: <b>{len(up_rows)}</b> · Вниз: <b>{len(dn_rows)}</b> · К открытию 07:00 МСК",
+    ]
+    top_pool = sorted((*up_rows, *dn_rows), key=lambda f: abs(_effective_gap_pct(f)), reverse=True)
+    if top_pool:
+        top = top_pool[0]
+        eff = _effective_gap_pct(top)
+        prefix = "~" if top.pricing_mode == "equity_proxy" else ""
+        tkr = html.escape(top.display_ticker or top.ticker)
+        px_part = ""
+        if top.prev_close is not None and top.est_open is not None:
+            open_prefix = "~" if top.pricing_mode == "equity_proxy" else ""
+            px_part = (
+                f" ({format_gap_price(top.prev_close)} → "
+                f"{open_prefix}{format_gap_price(top.est_open, top.price_unit)})"
+            )
+        lines.append(f"Макс. импульс: <b>{tkr} {prefix}{signed_float(eff, 1)}%</b>{html.escape(px_part)}")
+    return "\n".join(lines)[:350]
 
 
 DEFAULT_MORNING_PLAN_TICKERS: tuple[str, ...] = ("GDH7", "CRH7", "MXH7", "SiH7")

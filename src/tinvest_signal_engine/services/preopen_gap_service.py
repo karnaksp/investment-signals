@@ -10,18 +10,26 @@ from typing import TYPE_CHECKING, Any
 
 from tinvest_signal_engine.adapters.global_quotes import YahooGlobalQuotesAdapter
 from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
+from tinvest_signal_engine.domain.futures_expiration import (
+    is_expired_quarterly_forts_contract,
+)
 from tinvest_signal_engine.domain.market_regime import GlobalQuote, is_moex_holiday
 from tinvest_signal_engine.domain.preopen_gap_predictor import (
     DEFAULT_MORNING_PLAN_TICKERS,
     PREOPEN_GAP_BACKFILL_INSTRUMENTS,
+    MoexCloseRef,
+    PreopenGapForecast,
     aggregate_hist_gap_stats,
+    build_overnight_tape,
     build_preopen_gap_forecasts,
     canonical_gap_root,
     format_morning_plan_html,
+    format_preopen_gaps_caption,
     format_preopen_gaps_html,
     select_morning_plan_tickers,
 )
 from tinvest_signal_engine.domain.telegram_callbacks import (
+    build_gaps_action_keyboard,
     build_morning_plan_keyboard,
 )
 
@@ -30,6 +38,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 KEY_GAP_HIST = "preopen:gap:hist:v3"
+KEY_GAP_MOEX_CLOSES = "preopen:gap:moex_closes:v1"
 
 
 def _build_hist_gap_sql(ch_db: str) -> str:
@@ -315,12 +324,163 @@ def _load_fresh_global_quotes(rc: Any, *, max_age_minutes: int = 20) -> tuple[Gl
     return fresh or cached
 
 
+def _build_moex_closes_sql(ch_db: str) -> str:
+    """Build ClickHouse SQL (without trailing FORMAT) for latest MOEX prev-day close prices."""
+    return f"""
+        SELECT
+            instrument_id,
+            splitByChar('_', instrument_id)[1] AS raw_tkr,
+            splitByChar('_', instrument_id)[2] AS cls,
+            argMaxIf(
+                sum_pv / sum_qty,
+                bucket,
+                toDate(bucket + toIntervalHour(3)) < toDate(now() + toIntervalHour(3))
+            ) AS prev_day_close,
+            argMax(sum_pv / sum_qty, bucket) AS last_px,
+            sum(sum_pv) AS vol_5d
+        FROM {ch_db}.features_trade_bar_1m
+        WHERE bucket >= now() - INTERVAL 7 DAY
+          AND sum_qty > 0
+          AND sum_pv > 0
+        GROUP BY instrument_id
+        ORDER BY vol_5d DESC
+    """
+
+
+def _load_moex_prev_closes(
+    rc: Any,
+    *,
+    today_msk: date | None = None,
+) -> dict[str, MoexCloseRef]:
+    """Load active MOEX previous-day closes per canonical gap root (Redis-cached 10m)."""
+    if rc is not None:
+        try:
+            raw = rc.get(KEY_GAP_MOEX_CLOSES)
+            if raw:
+                txt = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+                parsed = json.loads(txt)
+                if isinstance(parsed, dict) and parsed:
+                    out_cached: dict[str, MoexCloseRef] = {}
+                    for k, rec in parsed.items():
+                        if not isinstance(rec, dict):
+                            continue
+                        px = float(rec.get("prev_close") or 0.0)
+                        tkr = str(rec.get("ticker") or "").strip()
+                        if px > 0 and tkr:
+                            out_cached[str(k).upper()] = MoexCloseRef(
+                                ticker=tkr,
+                                prev_close=px,
+                                class_code=str(rec.get("class_code") or "").strip(),
+                            )
+                    if out_cached:
+                        return out_cached
+        except Exception as exc:
+            logger.debug("Ignored MOEX closes Redis cache error: %s", type(exc).__name__)
+
+    ref_day = today_msk or (datetime.now(tz=UTC) + timedelta(hours=3)).date()
+    closes: dict[str, MoexCloseRef] = {}
+    try:
+        from tinvest_signal_engine.services.phase6_audit import (
+            _ch_query,
+            _clickhouse_config,
+            _safe_ch_db,
+        )
+
+        _, ch_db, _, _ = _clickhouse_config()
+        ch_db = _safe_ch_db(ch_db)
+        rows = _ch_query(_build_moex_closes_sql(ch_db))
+        best_vol: dict[str, float] = {}
+        for row in rows:
+            inst_id = str(row.get("instrument_id") or "").strip()
+            raw_tkr = str(row.get("raw_tkr") or "").strip()
+            cls = str(row.get("cls") or "").strip()
+            if not raw_tkr:
+                continue
+            if cls.upper() == "SPBFUT" and is_expired_quarterly_forts_contract(inst_id, today=ref_day):
+                continue
+            root = canonical_gap_root(raw_tkr)
+            if not root:
+                continue
+            prev_px = float(row.get("prev_day_close") or 0.0)
+            last_px = float(row.get("last_px") or 0.0)
+            chosen_px = prev_px if prev_px > 0 else last_px
+            if chosen_px <= 0:
+                continue
+            vol = float(row.get("vol_5d") or 0.0)
+            if root not in closes or vol > best_vol.get(root, -1.0):
+                closes[root] = MoexCloseRef(ticker=raw_tkr, prev_close=chosen_px, class_code=cls)
+                best_vol[root] = vol
+    except Exception as exc:
+        logger.debug("MOEX closes ClickHouse query skipped: %s", exc)
+        return {}
+
+    if rc is not None and closes:
+        try:
+            payload = {
+                k: {"ticker": v.ticker, "prev_close": v.prev_close, "class_code": v.class_code}
+                for k, v in closes.items()
+            }
+            rc.set(KEY_GAP_MOEX_CLOSES, json.dumps(payload, ensure_ascii=False), ex=600)
+        except Exception as exc:
+            logger.debug("Ignored MOEX closes Redis set error: %s", type(exc).__name__)
+    return closes
+
+
 def render_preopen_gaps_html(rc: Any) -> str:
     msk_now = datetime.now(tz=UTC) + timedelta(hours=3)
     quotes = _load_fresh_global_quotes(rc, max_age_minutes=20)
     hist = _load_or_refresh_hist_gap_stats(rc, allow_tinvest_backfill=False)
-    forecasts = build_preopen_gap_forecasts(quotes, hist_gap_stats=hist, min_move_pct=0.6, always_show_top=True)
+    moex_closes = _load_moex_prev_closes(rc, today_msk=msk_now.date())
+    forecasts = build_preopen_gap_forecasts(
+        quotes,
+        hist_gap_stats=hist,
+        moex_closes=moex_closes or None,
+        min_move_pct=0.6,
+        always_show_top=True,
+    )
     return format_preopen_gaps_html(forecasts, trading_date_str=msk_now.date().isoformat())
+
+
+def build_preopen_gaps_card(
+    rc: Any,
+    *,
+    min_move_pct: float = 0.6,
+    always_show_top: bool = True,
+    allow_tinvest_backfill: bool = False,
+    now_utc: datetime | None = None,
+) -> tuple[bytes, str, dict[str, Any] | None, tuple[PreopenGapForecast, ...]] | None:
+    """Build Variant B PNG card, HTML caption, and quick-chart inline keyboard for /gaps."""
+    from tinvest_signal_engine.adapters.visual_cards import render_preopen_gaps_png
+
+    ref_now = now_utc or datetime.now(tz=UTC)
+    if ref_now.tzinfo is None:
+        ref_now = ref_now.replace(tzinfo=UTC)
+    msk_now = ref_now + timedelta(hours=3)
+
+    quotes = _load_fresh_global_quotes(rc, max_age_minutes=20)
+    hist = _load_or_refresh_hist_gap_stats(rc, allow_tinvest_backfill=allow_tinvest_backfill)
+    moex_closes = _load_moex_prev_closes(rc, today_msk=msk_now.date())
+    forecasts = build_preopen_gap_forecasts(
+        quotes,
+        hist_gap_stats=hist,
+        moex_closes=moex_closes or None,
+        min_move_pct=min_move_pct,
+        always_show_top=always_show_top,
+    )
+    if not forecasts:
+        return None
+    tape = build_overnight_tape(quotes, limit=7)
+    date_str = msk_now.date().isoformat()
+    png_bytes = render_preopen_gaps_png(
+        forecasts,
+        trading_date_str=date_str,
+        tape=tape,
+        session_label="07:00 МСК",
+        timestamp_label=msk_now.strftime("%H:%M"),
+    )
+    caption_html = format_preopen_gaps_caption(forecasts, trading_date_str=date_str)
+    kb = build_gaps_action_keyboard([f.display_ticker or f.ticker for f in forecasts])
+    return png_bytes, caption_html, kb, forecasts
 
 
 def is_morning_plan_enabled() -> bool:
@@ -484,6 +644,8 @@ def run_morning_plan_briefing(
 
 def run_preopen_gap_briefing(*, send: bool = False) -> str | None:
     from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
+    from tinvest_signal_engine.adapters.telegram_command_replies import send_photo_bytes
+    from tinvest_signal_engine.adapters.visual_cards import render_preopen_gaps_png
     from tinvest_signal_engine.services.market_pulse import build_redis_client
 
     msk_now = datetime.now(tz=UTC) + timedelta(hours=3)
@@ -492,47 +654,101 @@ def run_preopen_gap_briefing(*, send: bool = False) -> str | None:
     rc = build_redis_client()
     quotes = _load_fresh_global_quotes(rc, max_age_minutes=20)
     hist = _load_or_refresh_hist_gap_stats(rc)
-    forecasts = build_preopen_gap_forecasts(quotes, hist_gap_stats=hist, min_move_pct=0.8, always_show_top=False)
+    moex_closes = _load_moex_prev_closes(rc, today_msk=msk_now.date())
+    forecasts = build_preopen_gap_forecasts(
+        quotes,
+        hist_gap_stats=hist,
+        moex_closes=moex_closes or None,
+        min_move_pct=0.8,
+        always_show_top=False,
+    )
     if not forecasts:
         return None
-    text_html = format_preopen_gaps_html(forecasts, trading_date_str=msk_now.date().isoformat())
+    date_str = msk_now.date().isoformat()
+    text_html = format_preopen_gaps_html(forecasts, trading_date_str=date_str)
     attach_plan = (
         is_morning_plan_enabled()
         and os.getenv("MORNING_PLAN_ATTACH_TO_GAPS", "false").strip().lower()
         in {"1", "true", "yes", "y", "on"}
     )
-    reply_markup: dict[str, Any] | None = None
     if attach_plan:
         plan_tickers = _load_morning_plan_tickers(rc)
         text_html += (
             "\n\n<i>Быстрый запрос по топ-тикерам и настройка профиля — кнопками ниже.</i>"
         )
-        reply_markup = build_morning_plan_keyboard(plan_tickers)
+        reply_markup: dict[str, Any] | None = build_morning_plan_keyboard(plan_tickers)
+    else:
+        reply_markup = build_gaps_action_keyboard([f.display_ticker or f.ticker for f in forecasts])
+
     if send:
         token, chat_id, thread_raw = _resolve_main_telegram_target()
         if token and chat_id:
-            payload: dict[str, Any] = {
-                "chat_id": chat_id,
-                "text": text_html,
-                "parse_mode": "HTML",
-                "disable_web_page_preview": True,
-            }
-            if thread_raw:
-                payload["message_thread_id"] = int(thread_raw)
-            if reply_markup is not None:
-                payload["reply_markup"] = reply_markup
+            thread_id = int(thread_raw) if thread_raw else None
             client = telegram_http_client()
             try:
-                resp = client.post(f"https://api.telegram.org/bot{token}/sendMessage", json=payload)
-                if resp.status_code == 200:
+                sent_ok = False
+                msg_id: int | None = None
+                try:
+                    tape = build_overnight_tape(quotes, limit=7)
+                    png_bytes = render_preopen_gaps_png(
+                        forecasts,
+                        trading_date_str=date_str,
+                        tape=tape,
+                        session_label="07:00 МСК",
+                        timestamp_label=msk_now.strftime("%H:%M"),
+                    )
+                    caption_html = format_preopen_gaps_caption(forecasts, trading_date_str=date_str)
+                    photo_resp = send_photo_bytes(
+                        client,
+                        token,
+                        chat_id=chat_id,
+                        png_bytes=png_bytes,
+                        caption=caption_html,
+                        message_thread_id=thread_id,
+                        reply_markup=reply_markup,
+                    )
+                    if photo_resp is not None and photo_resp.status_code == 200:
+                        sent_ok = True
+                        try:
+                            res_obj = (photo_resp.json() or {}).get("result")
+                            if isinstance(res_obj, dict) and res_obj.get("message_id") is not None:
+                                msg_id = int(res_obj["message_id"])
+                        except Exception:
+                            msg_id = None
+                except Exception as exc:
+                    logger.warning("Pre-open gaps PNG render/send failed, falling back to text: %s", type(exc).__name__)
+
+                if not sent_ok:
+                    payload: dict[str, Any] = {
+                        "chat_id": chat_id,
+                        "text": text_html,
+                        "parse_mode": "HTML",
+                        "disable_web_page_preview": True,
+                    }
+                    if thread_id is not None:
+                        payload["message_thread_id"] = thread_id
+                    if reply_markup is not None:
+                        payload["reply_markup"] = reply_markup
+                    resp = client.post(f"https://api.telegram.org/bot{token}/sendMessage", json=payload)
+                    if resp.status_code == 200:
+                        sent_ok = True
+                        try:
+                            res_obj = (resp.json() or {}).get("result")
+                            if isinstance(res_obj, dict) and res_obj.get("message_id") is not None:
+                                msg_id = int(res_obj["message_id"])
+                        except Exception:
+                            msg_id = None
+
+                if sent_ok:
                     from tinvest_signal_engine.adapters.redis_audience_analytics import (
                         track_published_topic_post,
                     )
 
                     track_published_topic_post(
-                        thread_id=int(thread_raw) if thread_raw else None,
+                        thread_id=thread_id,
                         category="briefing",
                         label="Предиктор утренних гэпов",
+                        message_id=msg_id,
                     )
             finally:
                 client.close()
