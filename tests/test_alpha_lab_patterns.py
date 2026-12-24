@@ -32,6 +32,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_eve_cont_morn_fade_universe,
     evaluate_gap_id_ov10_fade_short_universe,
     evaluate_gap_sbn_fade_universe,
+    evaluate_okx_moex_basis_jump_mr,
     evaluate_okx_moex_basis_z_reversion,
     evaluate_okx_moex_fast_basis_rsj,
     evaluate_vwap_pm_rsj_pullback,
@@ -208,6 +209,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
             "okx_moex_fast_basis_rsj_short",
+            "okx_moex_basis_jump_mr_long",
+            "okx_moex_basis_jump_mr_short",
         }
     )
     assert expected == ALPHA_LAB_SHADOW_SIGNAL_TYPES
@@ -988,4 +991,139 @@ def test_okx_moex_fast_basis_rsj_gating_and_parity() -> None:
         now_utc=now_utc,
         spread_bps=2.5,
         okx_ret_1h_bps=-50.0,
+    ) is None
+
+
+def test_okx_moex_basis_jump_mr_gates_and_parity() -> None:
+    bl = compute_okx_moex_basis_baseline("SOLUSDF", [10.0 if i % 2 == 0 else -10.0 for i in range(144)])
+    assert bl is not None
+    # Aligned Wed 15:00 MSK -> cur_bucket = 12:00 UTC, prev_bucket = 11:50 UTC
+    now_utc = datetime(2026, 12, 23, 12, 2, tzinfo=UTC)
+    prev_ts = (int(now_utc.timestamp()) // 600) * 600 - 600
+
+    # Short: jump +30 bps from prev=-5 to cur=+25 (away from mean=0 -> above mean)
+    det_s = evaluate_okx_moex_basis_jump_mr(
+        local_ticker="SOLUSDF",
+        moex_price=100.0 * math.exp(25.0 / 10_000.0),
+        okx_price=100.0,
+        baseline=bl,
+        prev_basis_bps=-5.0,
+        prev_basis_ts=prev_ts,
+        now_utc=now_utc,
+        spread_bps=3.0,
+        okx_ret_1h_bps=40.0,
+    )
+    assert det_s is not None
+    assert det_s.signal_type == "okx_moex_basis_jump_mr_short"
+    assert det_s.direction == "short"
+
+    # Long: jump -30 bps from prev=+5 to cur=-25 (away from mean=0 -> below mean)
+    det_l = evaluate_okx_moex_basis_jump_mr(
+        local_ticker="ETHUSDF",
+        moex_price=100.0 * math.exp(-25.0 / 10_000.0),
+        okx_price=100.0,
+        baseline=bl,
+        prev_basis_bps=5.0,
+        prev_basis_ts=prev_ts,
+        now_utc=now_utc,
+        spread_bps=2.5,
+        okx_ret_1h_bps=-40.0,
+    )
+    assert det_l is not None
+    assert det_l.signal_type == "okx_moex_basis_jump_mr_long"
+    assert det_l.direction == "long"
+
+    # Blocked: jump TOWARD mean (prev=+40 -> cur=+10, jump=-30 bps, dev=+10 > 0)
+    assert evaluate_okx_moex_basis_jump_mr(
+        local_ticker="ETHUSDF",
+        moex_price=100.0 * math.exp(10.0 / 10_000.0),
+        okx_price=100.0,
+        baseline=bl,
+        prev_basis_bps=40.0,
+        prev_basis_ts=prev_ts,
+        now_utc=now_utc,
+        spread_bps=2.5,
+        okx_ret_1h_bps=-40.0,
+    ) is None
+
+    # Blocked: stale/gapped prev_basis_ts (1200s earlier != 600s)
+    assert evaluate_okx_moex_basis_jump_mr(
+        local_ticker="SOLUSDF",
+        moex_price=100.0 * math.exp(25.0 / 10_000.0),
+        okx_price=100.0,
+        baseline=bl,
+        prev_basis_bps=-5.0,
+        prev_basis_ts=prev_ts - 600,
+        now_utc=now_utc,
+        spread_bps=3.0,
+        okx_ret_1h_bps=40.0,
+    ) is None
+
+    # Blocked: missing/shock OKX 1h ret, small jump, huge jump (>300), wide spread, weekend, night
+    assert evaluate_okx_moex_basis_jump_mr(
+        local_ticker="SOLUSDF",
+        moex_price=100.0 * math.exp(25.0 / 10_000.0),
+        okx_price=100.0,
+        baseline=bl,
+        prev_basis_bps=-5.0,
+        prev_basis_ts=prev_ts,
+        now_utc=now_utc,
+        spread_bps=3.0,
+        okx_ret_1h_bps=None,
+    ) is None
+    assert evaluate_okx_moex_basis_jump_mr(
+        local_ticker="SOLUSDF",
+        moex_price=100.0 * math.exp(25.0 / 10_000.0),
+        okx_price=100.0,
+        baseline=bl,
+        prev_basis_bps=-5.0,
+        prev_basis_ts=prev_ts,
+        now_utc=now_utc,
+        spread_bps=3.0,
+        okx_ret_1h_bps=150.0,
+    ) is None
+    assert evaluate_okx_moex_basis_jump_mr(
+        local_ticker="SOLUSDF",
+        moex_price=100.0 * math.exp(15.0 / 10_000.0),
+        okx_price=100.0,
+        baseline=bl,
+        prev_basis_bps=-5.0,
+        prev_basis_ts=prev_ts,
+        now_utc=now_utc,
+        spread_bps=3.0,
+        okx_ret_1h_bps=20.0,
+    ) is None
+    assert evaluate_okx_moex_basis_jump_mr(
+        local_ticker="SOLUSDF",
+        moex_price=100.0 * math.exp(320.0 / 10_000.0),
+        okx_price=100.0,
+        baseline=bl,
+        prev_basis_bps=0.0,
+        prev_basis_ts=prev_ts,
+        now_utc=now_utc,
+        spread_bps=3.0,
+        okx_ret_1h_bps=20.0,
+    ) is None
+    assert evaluate_okx_moex_basis_jump_mr(
+        local_ticker="SOLUSDF",
+        moex_price=100.0 * math.exp(25.0 / 10_000.0),
+        okx_price=100.0,
+        baseline=bl,
+        prev_basis_bps=-5.0,
+        prev_basis_ts=prev_ts,
+        now_utc=now_utc,
+        spread_bps=12.0,
+        okx_ret_1h_bps=20.0,
+    ) is None
+    sat_utc = datetime(2026, 12, 26, 12, 2, tzinfo=UTC)
+    assert evaluate_okx_moex_basis_jump_mr(
+        local_ticker="SOLUSDF",
+        moex_price=100.0 * math.exp(25.0 / 10_000.0),
+        okx_price=100.0,
+        baseline=bl,
+        prev_basis_bps=-5.0,
+        prev_basis_ts=(int(sat_utc.timestamp()) // 600) * 600 - 600,
+        now_utc=sat_utc,
+        spread_bps=3.0,
+        okx_ret_1h_bps=20.0,
     ) is None

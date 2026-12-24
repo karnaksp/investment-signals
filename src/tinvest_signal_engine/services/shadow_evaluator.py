@@ -32,6 +32,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     compute_okx_moex_basis_baseline,
     compute_okx_moex_fast_basis_state,
     evaluate_alpha_lab_iter5_5m_universe,
+    evaluate_okx_moex_basis_jump_mr,
     evaluate_okx_moex_basis_z_reversion,
     evaluate_okx_moex_fast_basis_rsj,
     is_alpha_lab_moex33_instrument,
@@ -586,6 +587,8 @@ def _persist_shadow_triggers(
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
             "okx_moex_fast_basis_rsj_short",
+            "okx_moex_basis_jump_mr_long",
+            "okx_moex_basis_jump_mr_short",
         }:
             cd_seconds = 7_200
         elif st in {
@@ -712,7 +715,7 @@ def _load_okx_moex_basis_states(
     ts: datetime,
 ) -> tuple[dict[str, OkxMoexBasisBaseline], dict[str, OkxMoexFastBasisState]]:
     """Load 24h OKX-only log-basis baselines and 12h fast+RSJ12 states, cached in Redis for 5m."""
-    cache_key = "shadow:alpha_lab:okx_basis_baselines:v2"
+    cache_key = "shadow:alpha_lab:okx_basis_baselines:v3"
     try:
         raw_cached = rc.get(cache_key)
         if raw_cached:
@@ -735,6 +738,8 @@ def _load_okx_moex_basis_states(
                         std_bps=float(val["std_bps"]),
                         sample_count=int(val["sample_count"]),
                         moex_rsj_12=(float(val["moex_rsj_12"]) if val.get("moex_rsj_12") is not None else None),
+                        prev_basis_bps=(float(val["prev_basis_bps"]) if val.get("prev_basis_bps") is not None else None),
+                        prev_basis_ts=(int(val["prev_basis_ts"]) if val.get("prev_basis_ts") is not None else None),
                     )
                     for tk, val in parsed["fast"].items()
                     if isinstance(val, dict)
@@ -778,17 +783,21 @@ def _load_okx_moex_basis_states(
 
     samples: dict[str, list[float]] = defaultdict(list)
     moex_pts: dict[str, list[tuple[int, float]]] = defaultdict(list)
+    basis_pts: dict[str, list[tuple[int, float]]] = defaultdict(list)
     for r in rows:
         try:
             tk = str(r["local_ticker"]).strip().upper()
-            samples[tk].append(float(r["b_bps"]))
+            b_val = float(r["b_bps"])
+            samples[tk].append(b_val)
             b10_ts = int(r["b10_ts"])
+            basis_pts[tk].append((b10_ts, b_val))
             moex_px = float(r["moex_px"])
             if moex_px > 0.0:
                 moex_pts[tk].append((b10_ts, moex_px))
         except Exception as exc:
             logger.debug("Skipping malformed OKX-MOEX basis row: %s", exc)
 
+    cur_bucket_ts = (int(ts.timestamp()) // 600) * 600
     baselines: dict[str, OkxMoexBasisBaseline] = {}
     fast_states: dict[str, OkxMoexFastBasisState] = {}
     ser_slow: dict[str, dict[str, float | int]] = {}
@@ -802,14 +811,32 @@ def _load_okx_moex_basis_states(
                 "std_bps": bl.std_bps,
                 "sample_count": bl.sample_count,
             }
+        prev_b_bps: float | None = None
+        prev_b_ts: int | None = None
+        for b_ts, b_v in reversed(basis_pts.get(tk, ())):
+            if b_ts < cur_bucket_ts:
+                prev_b_ts = b_ts
+                prev_b_bps = round(b_v, 4)
+                break
         fs = compute_okx_moex_fast_basis_state(tk, vals, moex_pts.get(tk, ()))
         if fs is not None:
+            fs = OkxMoexFastBasisState(
+                local_ticker=fs.local_ticker,
+                mean_bps=fs.mean_bps,
+                std_bps=fs.std_bps,
+                sample_count=fs.sample_count,
+                moex_rsj_12=fs.moex_rsj_12,
+                prev_basis_bps=prev_b_bps,
+                prev_basis_ts=prev_b_ts,
+            )
             fast_states[tk] = fs
             ser_fast[tk] = {
                 "mean_bps": fs.mean_bps,
                 "std_bps": fs.std_bps,
                 "sample_count": fs.sample_count,
                 "moex_rsj_12": fs.moex_rsj_12,
+                "prev_basis_bps": prev_b_bps,
+                "prev_basis_ts": prev_b_ts,
             }
     if ser_slow or ser_fast:
         try:
@@ -972,6 +999,28 @@ def _evaluate_live_okx_moex_basis_z(
                         "ticker": det_fast.ticker,
                         "entry_price": det_fast.entry_price,
                         "detail": det_fast.reason_ru,
+                    }
+                )
+            fs_cur = fast_states.get(local_tk)
+            det_jump = evaluate_okx_moex_basis_jump_mr(
+                local_ticker=local_tk,
+                moex_price=moex_px,
+                okx_price=okx_px,
+                baseline=baselines.get(local_tk),
+                prev_basis_bps=fs_cur.prev_basis_bps if fs_cur is not None else None,
+                prev_basis_ts=fs_cur.prev_basis_ts if fs_cur is not None else None,
+                now_utc=ts,
+                spread_bps=sp_val,
+                okx_ret_1h_bps=okx_r1h,
+            )
+            if det_jump is not None:
+                out.append(
+                    {
+                        "at": ts.isoformat(),
+                        "signal_type": det_jump.signal_type,
+                        "ticker": det_jump.ticker,
+                        "entry_price": det_jump.entry_price,
+                        "detail": det_jump.reason_ru,
                     }
                 )
     except Exception as exc:

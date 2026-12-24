@@ -39,6 +39,8 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
         "okx_moex_fast_basis_rsj_short",
+        "okx_moex_basis_jump_mr_long",
+        "okx_moex_basis_jump_mr_short",
     }
 )
 
@@ -1833,6 +1835,8 @@ class OkxMoexFastBasisState:
     std_bps: float
     sample_count: int
     moex_rsj_12: float | None = None
+    prev_basis_bps: float | None = None
+    prev_basis_ts: int | None = None
 
 
 def compute_moex_10m_rsj_last(
@@ -2130,5 +2134,110 @@ def evaluate_okx_moex_basis_z_reversion(
         reason_ru=(
             f"OKX↔MOEX базис {basis_bps:+.0f} б.п. (норма 24ч {baseline.mean_bps:+.0f}±{baseline.std_bps:.0f}, "
             f"Z={z_val:+.2f}, откл. {dev_bps:+.0f} б.п.{calm_note}) — премия, возврат вниз"
+        ),
+    )
+
+
+def evaluate_okx_moex_basis_jump_mr(
+    *,
+    local_ticker: str,
+    moex_price: float,
+    okx_price: float,
+    baseline: OkxMoexBasisBaseline | None,
+    prev_basis_bps: float | None,
+    prev_basis_ts: int | None,
+    now_utc: datetime,
+    spread_bps: float | None = None,
+    okx_ret_1h_bps: float | None = None,
+    min_abs_jump_bps: float = 25.0,
+    max_abs_jump_bps: float = 300.0,
+    max_abs_bps: float = 500.0,
+    max_entry_spread_bps: float = 10.0,
+    max_abs_okx_ret_1h_bps: float = 120.0,
+    bucket_step_seconds: int = 600,
+) -> AlphaLabDetection | None:
+    """Evaluate Iteration 16 zero-weight ``okx_moex_basis_jump_mr_{long,short}`` (SHADOW-only).
+
+    Fades abrupt 10-minute cross-venue basis jumps away from the 24h causal mean ``mu_144``
+    during calm OKX regimes (Kitron & Wengrowicz 2026 short-horizon shock reversion, no Z-score,
+    0 extra ClickHouse queries). Requires ``prev_basis_ts`` to equal the immediately preceding
+    completed 10m bucket (strict gap guard).
+
+    Validated on 94d 10m MOEX ISS vs OKX USDT-SWAP (+1s aligned, 2h cooldown, 07:10–23:30 MSK):
+    - 60m BOTH: n=255, ALL +22.5 (t=+4.10), TR +22.6, OOS +22.5 (WR 64.7%, PF 2.03, D=0.19),
+      WF3 3/3 [23.7, 11.8, 26.6], 4/4 mo +, 2x +12.5, LOTO(noSOL) +15.9,
+      pure basis convergence BC +24.7 (every month +13.8..+26.0) vs OKX beta EB +7.8.
+    - 30m BOTH: n=243, ALL +14.8 (t=+2.83), OOS +18.7 (WR 59.2%, PF 2.01, WF3 3/3, 4/4 mo,
+      OOS LONG +19.0 / SHORT +18.4, BC +23.1).
+    - 120m BOTH: n=238, ALL +13.8, OOS +21.4 (WR 56.2%, PF 1.65, BC +21.0).
+    - Strict NOOV±2h vs UNION(PRIOR144, FAST72): 58.4% orthogonal (n=149),
+      ALL +16.5, OOS +16.4 (WR 56.7%, PF 1.75, WF3 3/3, BC +21.5).
+    - 11/24 strict 2D plateau cells PASS* (WF3=3/3 & BC>=18 bps); d+10m=-13.9 bps -> 15s cycle.
+    """
+    if baseline is None or not math.isfinite(baseline.mean_bps):
+        return None
+    if prev_basis_bps is None or prev_basis_ts is None or not math.isfinite(prev_basis_bps):
+        return None
+    if not (
+        math.isfinite(moex_price)
+        and math.isfinite(okx_price)
+        and moex_price > 0.0
+        and okx_price > 0.0
+    ):
+        return None
+    if spread_bps is not None and (not math.isfinite(spread_bps) or spread_bps > max_entry_spread_bps):
+        return None
+    if okx_ret_1h_bps is None or not math.isfinite(okx_ret_1h_bps) or abs(okx_ret_1h_bps) > max_abs_okx_ret_1h_bps:
+        return None
+
+    cur_bucket_ts = (int(now_utc.timestamp()) // bucket_step_seconds) * bucket_step_seconds
+    if cur_bucket_ts - int(prev_basis_ts) != bucket_step_seconds:
+        return None
+
+    msk = now_utc + timedelta(hours=3)
+    if msk.weekday() >= 5:
+        return None
+    hm_msk = msk.hour * 60 + msk.minute
+    if not (7 * 60 + 10 <= hm_msk <= 23 * 60 + 30):
+        return None
+
+    basis_bps = math.log(moex_price / okx_price) * 10_000.0
+    if not math.isfinite(basis_bps) or abs(basis_bps) > max_abs_bps:
+        return None
+    jump_bps = basis_bps - float(prev_basis_bps)
+    if abs(jump_bps) < min_abs_jump_bps or abs(jump_bps) > max_abs_jump_bps:
+        return None
+    dev_bps = basis_bps - baseline.mean_bps
+    # Require the 10m shock to push the basis AWAY from the 24h mean.
+    if not ((jump_bps > 0.0 and dev_bps > 0.0) or (jump_bps < 0.0 and dev_bps < 0.0)):
+        return None
+
+    ticker = local_ticker.strip().upper().split("_", maxsplit=1)[0]
+    conf = round(min(0.88, 0.56 + 0.004 * min(abs(jump_bps) - min_abs_jump_bps, 80.0)), 4)
+    if jump_bps < 0.0:
+        return AlphaLabDetection(
+            signal_type="okx_moex_basis_jump_mr_long",
+            ticker=ticker,
+            direction="long",
+            entry_price=moex_price,
+            target_price=round(moex_price * 1.004, 6),
+            stop_price=round(moex_price * 0.995, 6),
+            confidence_score=conf,
+            reason_ru=(
+                f"OKX↔MOEX скачок базиса 10м {jump_bps:+.0f} б.п. (базис {basis_bps:+.0f}, "
+                f"норма 24ч {baseline.mean_bps:+.0f}, OKX Δ1ч={okx_ret_1h_bps:+.0f} б.п.) — вынос вниз, возврат вверх"
+            ),
+        )
+    return AlphaLabDetection(
+        signal_type="okx_moex_basis_jump_mr_short",
+        ticker=ticker,
+        direction="short",
+        entry_price=moex_price,
+        target_price=round(moex_price * 0.996, 6),
+        stop_price=round(moex_price * 1.005, 6),
+        confidence_score=conf,
+        reason_ru=(
+            f"OKX↔MOEX скачок базиса 10м {jump_bps:+.0f} б.п. (базис {basis_bps:+.0f}, "
+            f"норма 24ч {baseline.mean_bps:+.0f}, OKX Δ1ч={okx_ret_1h_bps:+.0f} б.п.) — вынос вверх, возврат вниз"
         ),
     )

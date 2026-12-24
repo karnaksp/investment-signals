@@ -86,6 +86,8 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "okx_moex_basis_z_mr_short": "Кросс-биржа OKX↔MOEX: премия базиса Z≥+2.5 (шорт)",
     "okx_moex_fast_basis_rsj_long": "OKX↔MOEX быстрый базис 12ч × RSJ≤0 (лонг)",
     "okx_moex_fast_basis_rsj_short": "OKX↔MOEX быстрый базис 12ч × RSJ≤0 (шорт)",
+    "okx_moex_basis_jump_mr_long": "OKX↔MOEX скачок базиса 10м от нормы (лонг)",
+    "okx_moex_basis_jump_mr_short": "OKX↔MOEX скачок базиса 10м от нормы (шорт)",
     "global_crypto_lead_lag_long": "Крипто OKX → MOEX/Neo: догон вверх (лонг)",
     "global_crypto_lead_lag_short": "Крипто OKX → MOEX/Neo: догон вниз (шорт)",
     "us_close_anchor_reversion_long": "Возврат Neo к якорю США (лонг)",
