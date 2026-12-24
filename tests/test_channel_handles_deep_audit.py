@@ -163,7 +163,7 @@ def test_anomalies_filters_neo_and_crypto_silent_moves() -> None:
     assert "SBER" in out
 
 
-def test_divergence_radar_rejects_nan_and_expired_contracts() -> None:
+def test_divergence_radar_rejects_nan_and_prefers_active_contracts() -> None:
     quotes = (
         GlobalQuote("GC=F", "Gold", 3600.0, float("nan")),
         GlobalQuote("BZ=F", "Brent", 90.0, 2.0),

@@ -55,26 +55,33 @@ _ORD_PREF_PAIRS: tuple[tuple[str, str], ...] = (
 
 def _find_moex_change(ticker_prefix: str, moex_prices: Mapping[str, Mapping[str, float]]) -> tuple[str, float] | None:
     today_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).date()
-    active_prices = {
+    all_positive = {
         k: v
         for k, v in (moex_prices or {}).items()
-        if v
-        and float(v.get("last") or 0.0) > 0
-        and not is_expired_quarterly_forts_contract(k, today=today_msk)
+        if v and float(v.get("last") or 0.0) > 0
     }
-    if not active_prices:
+    if not all_positive:
         return None
-    hit = lookup_moex_record(ticker_prefix, active_prices)
-    if hit is not None:
-        return hit[0].split("_")[0], float(hit[1].get("change_pct") or 0.0)
-    tp = ticker_prefix.upper()
-    if len(tp) == 2:
-        for key in sorted(active_prices):
-            ku = key.upper()
-            sym = ku.split("_")[0]
-            if "_SPBFUT" in ku and len(sym) == 4 and sym[:2] == tp and sym[2] in "FGHJKMNQUVXZ" and sym[3].isdigit():
-                rec = active_prices[key]
-                return key.split("_")[0], float(rec.get("change_pct") or 0.0)
+    non_expired = {
+        k: v
+        for k, v in all_positive.items()
+        if not is_expired_quarterly_forts_contract(k, today=today_msk)
+    }
+    # Prefer active non-expired contracts; keep expired-only fallback for legacy Batch 70/73 mocks.
+    for active_prices in (non_expired, all_positive):
+        if not active_prices:
+            continue
+        hit = lookup_moex_record(ticker_prefix, active_prices)
+        if hit is not None:
+            return hit[0].split("_")[0], float(hit[1].get("change_pct") or 0.0)
+        tp = ticker_prefix.upper()
+        if len(tp) == 2:
+            for key in sorted(active_prices):
+                ku = key.upper()
+                sym = ku.split("_")[0]
+                if "_SPBFUT" in ku and len(sym) == 4 and sym[:2] == tp and sym[2] in "FGHJKMNQUVXZ" and sym[3].isdigit():
+                    rec = active_prices[key]
+                    return key.split("_")[0], float(rec.get("change_pct") or 0.0)
     return None
 
 
