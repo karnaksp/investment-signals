@@ -1938,6 +1938,34 @@ def _handle_callback_query(
                 )
         return
 
+    if action.kind == "alert" and action.action == "repeat":
+        from tinvest_signal_engine.adapters.redis_price_alerts import (
+            RedisPriceAlertStore,
+        )
+
+        rc = build_redis_client()
+        if rc is None:
+            answer_callback_query(client, token, cb_id, text="Кэш недоступен")
+            return
+        cur = RedisPriceAlertStore(rc).load()
+        found = next((a for a in cur if a.alert_id == action.arg1), None)
+        if found is not None:
+            answer_callback_query(
+                client,
+                token,
+                cb_id,
+                text=f"Алерт {found.ticker} уже активен",
+            )
+        else:
+            answer_callback_query(
+                client,
+                token,
+                cb_id,
+                text="Создайте новый алерт: /alert TICKER > ЦЕНА",
+                show_alert=True,
+            )
+        return
+
     if action.kind == "alert" and action.action == "del":
         from tinvest_signal_engine.adapters.redis_price_alerts import (
             RedisPriceAlertStore,
@@ -3623,6 +3651,19 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd == "/stress":
+                        if not is_direct_chat:
+                            send_command_reply(
+                                client,
+                                f"https://api.telegram.org/bot{token}/sendMessage",
+                                {
+                                    "chat_id": chat_id,
+                                    "text": "<b>🔒 Стресс-тест портфеля</b>\nЛичные позиции доступны только в ЛС с ботом.",
+                                    "parse_mode": "HTML",
+                                    "reply_to_message_id": msg_id,
+                                    **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                },
+                            )
+                            continue
                         from tinvest_signal_engine.adapters.telegram_command_replies import (
                             send_photo_bytes,
                         )
@@ -3656,6 +3697,19 @@ def run_telegram_listener(
                         continue
 
                     if zero_token_cmd in {"/riskmap", "/mybrief", "/myjournal", "/crowd", "/anomalies", "/newsspeed", "/gaps", "/carry", "/quiz", "/swing"}:
+                        if zero_token_cmd in {"/riskmap", "/mybrief", "/myjournal"} and not is_direct_chat:
+                            send_command_reply(
+                                client,
+                                f"https://api.telegram.org/bot{token}/sendMessage",
+                                {
+                                    "chat_id": chat_id,
+                                    "text": "<b>🔒 Личные данные портфеля</b>\nКоманда доступна только в ЛС с ботом.",
+                                    "parse_mode": "HTML",
+                                    "reply_to_message_id": msg_id,
+                                    **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                                },
+                            )
+                            continue
                         from tinvest_signal_engine.services.market_pulse import (
                             build_redis_client,
                         )
@@ -3710,6 +3764,9 @@ def run_telegram_listener(
                         from tinvest_signal_engine.adapters.telegram_command_replies import (
                             send_photo_bytes,
                         )
+                        from tinvest_signal_engine.domain.futures_expiration import (
+                            normalize_user_ticker_query,
+                        )
                         from tinvest_signal_engine.domain.telegram_callbacks import (
                             build_signal_action_keyboard,
                         )
@@ -3719,8 +3776,9 @@ def run_telegram_listener(
                         )
 
                         ck_tokens = text.split()[1:]
-                        ck_ticker = ck_tokens[0].strip().upper() if ck_tokens else ""
-                        ck_side = ck_tokens[1].strip().lower() if len(ck_tokens) >= 2 else "long"
+                        ck_ticker = normalize_user_ticker_query(ck_tokens[0]) if ck_tokens else ""
+                        ck_side_raw = ck_tokens[1].strip().lower() if len(ck_tokens) >= 2 else "long"
+                        ck_side = "short" if ck_side_raw in {"short", "шорт", "продажа", "sell", "ш"} else "long"
                         if ck_ticker:
                             ck_card = build_pretrade_checklist_card(ck_ticker, ck_side)
                             if ck_card is not None:

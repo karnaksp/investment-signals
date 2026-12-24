@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.futures_expiration import (
     lookup_moex_record,
+    normalize_user_ticker_query,
     tickers_refer_to_same_instrument,
 )
 
@@ -135,7 +136,8 @@ def apply_watch_command(profile: TraderProfile, args: str) -> tuple[TraderProfil
         return replace(profile, watchlist=()), "Избранное очищено."
     deduped: list[str] = []
     for raw_tok in tokens:
-        tok = _EQUITY_RENAME_ALIASES.get(raw_tok, raw_tok)
+        norm = normalize_user_ticker_query(raw_tok)
+        tok = _EQUITY_RENAME_ALIASES.get(norm, norm)
         if any(existing == tok or tickers_refer_to_same_instrument(existing, tok) for existing in deduped):
             continue
         deduped.append(tok)

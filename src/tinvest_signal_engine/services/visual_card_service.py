@@ -1481,11 +1481,15 @@ def _evaluate_pretrade_checklist(
 
 def build_pretrade_checklist_html(ticker: str, side: str = "long") -> tuple[str, str | None]:
     """Assemble live 6-gate automated pre-trade discipline checklist HTML (/check <TICKER> [long|short])."""
+    from tinvest_signal_engine.domain.futures_expiration import (
+        normalize_user_ticker_query,
+    )
     from tinvest_signal_engine.domain.pretrade_checklist import (
         format_pretrade_checklist_html,
     )
 
-    res, resolved, err_html, _ = _evaluate_pretrade_checklist(ticker, side)
+    norm_side = "short" if (side or "").strip().lower() in {"short", "шорт", "продажа", "sell", "ш"} else "long"
+    res, resolved, err_html, _ = _evaluate_pretrade_checklist(normalize_user_ticker_query(ticker), norm_side)
     if res is None:
         return err_html or "Данные недоступны.", None
     return format_pretrade_checklist_html(res), resolved
@@ -1499,11 +1503,15 @@ def build_pretrade_checklist_card(
     from tinvest_signal_engine.adapters.visual_cards import (
         render_pretrade_checklist_png,
     )
+    from tinvest_signal_engine.domain.futures_expiration import (
+        normalize_user_ticker_query,
+    )
     from tinvest_signal_engine.domain.telegram_callbacks import (
         build_signal_action_keyboard,
     )
 
-    res, resolved, _err, last_px = _evaluate_pretrade_checklist(ticker, side)
+    norm_side = "short" if (side or "").strip().lower() in {"short", "шорт", "продажа", "sell", "ш"} else "long"
+    res, resolved, _err, last_px = _evaluate_pretrade_checklist(normalize_user_ticker_query(ticker), norm_side)
     if res is None or not resolved:
         return None
     now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
@@ -2444,8 +2452,11 @@ def build_atr_stop_plan_html(ticker: str, *, multiplier: float = 1.5) -> tuple[s
         compute_atr_stop_plan,
         format_atr_plan_html,
     )
+    from tinvest_signal_engine.domain.futures_expiration import (
+        normalize_user_ticker_query,
+    )
 
-    clean = (ticker or "").upper().split("_")[0].strip()
+    clean = normalize_user_ticker_query((ticker or "").split("_")[0].strip())
     if not clean:
         return "Укажите тикер MOEX. Пример: <code>/atr SBER 1.5</code>", ""
     rc = build_redis_client()
@@ -2468,7 +2479,7 @@ def build_atr_stop_plan_html(ticker: str, *, multiplier: float = 1.5) -> tuple[s
             except (TypeError, ValueError):
                 pass
     if last_price <= 0:
-        return f"Не найдена актуальная цена для <code>{clean}</code>.", ""
+        return f"Не найдена актуальная цена для <code>{html.escape(clean)}</code>.", ""
 
     ranges: list[float] = []
     source_note = "по диапазону PDH–PDL пред. сессии"
@@ -2498,12 +2509,15 @@ def build_atr_stop_plan_html(ticker: str, *, multiplier: float = 1.5) -> tuple[s
 
 def build_pivot_levels_html(ticker: str) -> tuple[str, str]:
     """Compute classic floor Pivot levels HTML for a MOEX ticker from Redis."""
+    from tinvest_signal_engine.domain.futures_expiration import (
+        normalize_user_ticker_query,
+    )
     from tinvest_signal_engine.domain.pivot_levels import (
         compute_pivot_levels,
         format_pivot_levels_html,
     )
 
-    clean = (ticker or "").upper().split("_")[0].strip()
+    clean = normalize_user_ticker_query((ticker or "").split("_")[0].strip())
     if not clean:
         return "Укажите тикер MOEX. Пример: <code>/pivot SBER</code>", ""
     rc = build_redis_client()
@@ -2514,7 +2528,7 @@ def build_pivot_levels_html(ticker: str) -> tuple[str, str]:
     resolved_p, p_row = _find_moex_entry(prices, clean)
     resolved_l, l_row = _find_moex_entry(levels, clean)
     if not l_row:
-        return f"Нет уровней PDH/PDL для <code>{clean}</code>.", ""
+        return f"Нет уровней PDH/PDL для <code>{html.escape(clean)}</code>.", ""
     resolved = resolved_l or resolved_p or clean
     try:
         pdh = float(l_row["pdh"])

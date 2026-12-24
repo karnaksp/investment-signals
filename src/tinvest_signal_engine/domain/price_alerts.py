@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.futures_expiration import (
     lookup_moex_record,
+    normalize_user_ticker_query,
     tickers_refer_to_same_instrument,
 )
 
@@ -140,9 +141,9 @@ def apply_alert_command(
             return alerts, f"Алерт <code>{html.escape(tid)}</code> не найден."
         return rem, f"Алерт <code>{html.escape(tid)}</code> удалён."
 
-    # Parse compact forms: "SBER>305", "SBER > 305", "SBER выше 305", "SBER ≥ 305", "MXH7 pdh"
+    # Parse compact forms: "SBER>305", "сбер > 305", "SBER выше 305", "SBER ≥ 305", "MXH7 pdh"
     m_compact = re.fullmatch(
-        r"([A-Za-z0-9._-]{1,24})\s*(>=|<=|[><≥≤]|выше|ниже|above|below)\s*([0-9]+(?:[.,][0-9]+)?)",
+        r"([A-Za-zА-Яа-яЁё0-9._-]{1,24})\s*(>=|<=|[><≥≤]|выше|ниже|above|below)\s*([0-9]+(?:[.,][0-9]+)?)",
         raw,
         re.IGNORECASE,
     )
@@ -150,12 +151,12 @@ def apply_alert_command(
     condition = ""
     target_price: float | None = None
     if m_compact:
-        ticker = m_compact.group(1).upper()
+        ticker = normalize_user_ticker_query(m_compact.group(1))
         op = m_compact.group(2).lower()
         condition = "gt" if (">" in op or op in {"≥", "выше", "above"}) else "lt"
         target_price = float(m_compact.group(3).replace(",", "."))
     elif len(tokens) >= 2 and tokens[1].lower() in {"pdh", "pdl"}:
-        ticker = tokens[0].upper()
+        ticker = normalize_user_ticker_query(tokens[0])
         condition = tokens[1].lower()
     else:
         return (
