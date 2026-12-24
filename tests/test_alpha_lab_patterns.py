@@ -38,6 +38,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_cbr_presser_1600_mom_universe,
     evaluate_cpi_0830et_pre60_fade_universe,
     evaluate_empire_0830et_pre30_fade_universe,
+    evaluate_eom_2831_0830et_pre60_mom_short_universe,
     evaluate_eve_cont_morn_fade_universe,
     evaluate_gap_id_ov10_fade_short_universe,
     evaluate_gap_sbn_fade_universe,
@@ -246,6 +247,7 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "nfp_gdsv_1700_mom_short",
             "boc_1010et_pre40_fade_long",
             "boc_1010et_pre40_fade_short",
+            "eom_2831_0830et_pre60_mom_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -2402,5 +2404,65 @@ def test_boc_1010et_pre40_fade_universe_and_guards() -> None:
     assert evaluate_boc_1010et_pre40_fade_universe({"GDH7_SPBFUT": _mk(pre_mult=1.06)}, boc_rate_decision_dates=boc_cal) == []
     assert evaluate_boc_1010et_pre40_fade_universe({"GDH7_SPBFUT": _mk(extra_after_trigger=True)}, boc_rate_decision_dates=boc_cal) == []
     assert evaluate_boc_1010et_pre40_fade_universe({"GDH7_SPBFUT": _mk(spread_bps=20.0)}, boc_rate_decision_dates=boc_cal) == []
+
+
+def test_eom_2831_0830et_pre60_mom_short_universe_and_guards() -> None:
+    """Verify Iter 30 eom_2831_0830et_pre60_mom_short DOM, DST, direction, front selection & catalog."""
+    assert "eom_2831_0830et_pre60_mom_short" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert SIGNAL_PLAYBOOKS["eom_2831_0830et_pre60_mom_short"][0] == GROUP_SHADOW
+    assert "Конец месяца 28–31" in signal_type_label_ru("eom_2831_0830et_pre60_mom_short")
+
+    def _mk(
+        *,
+        day_utc: tuple[int, int, int] = (2026, 12, 29),
+        hour_anchor: int = 12,
+        min_anchor: int = 30,
+        hour_trig: int = 13,
+        min_trig: int = 30,
+        pre_mult: float = 0.994,
+        spread_bps: float | None = 1.5,
+        prev_day_vol: float = 800.0,
+        extra_after_trigger: bool = False,
+    ) -> list[TradeBar5m]:
+        y, m, d = day_utc
+        bars = [
+            TradeBar5m(ts=datetime(y, m, d - 1, hour_anchor, min_anchor, tzinfo=UTC), close=100.0, sum_qty=prev_day_vol, sum_pv=prev_day_vol * 100.0, n_trades=20, spread_bps=spread_bps),
+            TradeBar5m(ts=datetime(y, m, d, hour_anchor, min_anchor, tzinfo=UTC), close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=15, spread_bps=spread_bps),
+            TradeBar5m(ts=datetime(y, m, d, hour_trig, min_trig, tzinfo=UTC), close=100.0 * pre_mult, sum_qty=100.0, sum_pv=10000.0 * pre_mult, n_trades=15, spread_bps=spread_bps),
+        ]
+        if extra_after_trigger:
+            bars.append(
+                TradeBar5m(ts=datetime(y, m, d, hour_trig, min_trig + 5, tzinfo=UTC), close=100.0 * pre_mult, sum_qty=100.0, sum_pv=10000.0 * pre_mult, n_trades=15, spread_bps=spread_bps)
+            )
+        return bars
+
+    # EST: 2026-12-29 (Tue) -> 07:30 EST = 12:30 UTC, 08:30 EST = 13:30 UTC (16:30 MSK)
+    uni = {
+        "GDH7_SPBFUT": _mk(pre_mult=0.994, prev_day_vol=900.0),
+        "GDM7_SPBFUT": _mk(pre_mult=0.994, prev_day_vol=100.0),
+        "SVH7_SPBFUT": _mk(pre_mult=1.006, prev_day_vol=850.0),
+        "NGH7_SPBFUT": _mk(pre_mult=0.994, prev_day_vol=9999.0),
+    }
+    dets = evaluate_eom_2831_0830et_pre60_mom_short_universe(uni)
+    assert [(d.signal_type, d.ticker, d.direction) for d in dets] == [
+        ("eom_2831_0830et_pre60_mom_short", "GDH7", "short"),
+    ]
+    assert "eom_2831_0830et_pre60_mom_short" in {
+        d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(uni)
+    }
+
+    # EDT: 2027-06-29 (Tue) -> 07:30 EDT = 11:30 UTC, 08:30 EDT = 12:30 UTC (15:30 MSK)
+    dets_edt = evaluate_eom_2831_0830et_pre60_mom_short_universe(
+        {"MXU7_SPBFUT": _mk(day_utc=(2027, 6, 29), hour_anchor=11, hour_trig=12, pre_mult=0.995)}
+    )
+    assert [(d.signal_type, d.ticker) for d in dets_edt] == [("eom_2831_0830et_pre60_mom_short", "MXU7")]
+
+    # Blocked: DOM 27, weekend, weak move, extreme move, duplicate bar after trigger, wide spread
+    assert evaluate_eom_2831_0830et_pre60_mom_short_universe({"GDH7_SPBFUT": _mk(day_utc=(2026, 12, 27))}) == []
+    assert evaluate_eom_2831_0830et_pre60_mom_short_universe({"GDH7_SPBFUT": _mk(day_utc=(2027, 2, 28))}) == []
+    assert evaluate_eom_2831_0830et_pre60_mom_short_universe({"GDH7_SPBFUT": _mk(pre_mult=0.998)}) == []
+    assert evaluate_eom_2831_0830et_pre60_mom_short_universe({"GDH7_SPBFUT": _mk(pre_mult=0.94)}) == []
+    assert evaluate_eom_2831_0830et_pre60_mom_short_universe({"GDH7_SPBFUT": _mk(extra_after_trigger=True)}) == []
+    assert evaluate_eom_2831_0830et_pre60_mom_short_universe({"GDH7_SPBFUT": _mk(spread_bps=20.0)}) == []
 
 

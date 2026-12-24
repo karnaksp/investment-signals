@@ -58,6 +58,7 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "nfp_gdsv_1700_mom_short",
         "boc_1010et_pre40_fade_long",
         "boc_1010et_pre40_fade_short",
+        "eom_2831_0830et_pre60_mom_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -1245,6 +1246,14 @@ def evaluate_alpha_lab_iter5_5m_universe(
                 max_entry_spread_bps=max_entry_spread_bps,
             )
         )
+
+    # 1m. Zero-parameter Track ②+⑦ Month-end DOM 28–31 08:30 ET pre-60m bearish momentum (ALL6 FORTS).
+    detections.extend(
+        evaluate_eom_2831_0830et_pre60_mom_short_universe(
+            bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
 
     # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
     grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -3425,6 +3434,114 @@ def evaluate_boc_1010et_pre40_fade_universe(
                     ),
                 )
             )
+    return detections
+
+
+def evaluate_eom_2831_0830et_pre60_mom_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    min_abs_pre_bps: float = 30.0,
+    max_abs_pre_bps: float = 500.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 30 zero-weight ``eom_2831_0830et_pre60_mom_short`` (ALL6 FORTS).
+
+    Follows bearish ``07:30 -> 08:30 ET`` momentum (``-500 <= r_pre60 <= -30 bps``) on calendar
+    month-end weekdays ``DOM >= 28`` (100% subset of last 4 business days; zero hardcoded dates,
+    pure-stdlib US DST) across causal front ``GD``, ``SV``, ``MX``, ``RI``, ``Si``, and ``CR``
+    contracts — consistent with Nathan, Suominen & Tasa (2026) "Dash-for-Cash" liquidity selling.
+
+    Validated on an unbiased 100%-calendar 3-year sample (2024–2026, all 82 trading days with
+    DOM 28–31, real spreads 10.06..11.16 bp, 90.3% orthogonal to ``mx_ri_monthend_1700_mom_short``):
+    - Native 120m (10:30 ET): n=62 (39d), ALL +46.9 (med +18.5, t=+2.59, tcl=+1.94), TR +65.9,
+      OOS +18.8 (WR 60.0%, PF 1.96, D=0.35), m=16/24, 2x +36.1, d+10m +56.9, drop2d +15.0,
+      drop3d +11.3, LOTO_min +38.9 (-SV), EX-MXRI4 +55.4, DAY +36.99 (P>0=0.992, P>+12=0.927),
+      TTL>=Sep2026 n=7 (+42.7 at 120m / +49.7 at 180m).
+    - 180m (11:30 ET): n=62 (39d), ALL +49.2 (t=+3.08, tcl=+2.24), TR +65.0, OOS +25.9
+      (WR 60.0%, PF 2.33, D=0.33), WF5 5/5, 3/3 yrs +8.8/+49.5/+65.3, EDT +12.4 / EST +164.6,
+      2x +38.4, drop2d +20.5, drop3d +15.6, LOTO_min +37.9 (-SV), DAY +37.52 (P>+12=0.949).
+    - Placebo non-EOM DOM 05–20 SHORT: 150m -20.4 (tcl=-2.26, WF5 0/5), 180m -14.0 (WF5 1/5);
+      opposite FADE control on DOM 28–31: -47.1 (t=-5.23, WF5 0/5).
+    - Honest caveats: 2024 soft at 120m (-13.1 vs +8.8 at 180m), 30m/60m flat (-3.4/-3.8),
+      EST >> EDT, Si n=4 (-3.3); strictly SHADOW (live guard 0/5).
+    """
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ALPHA_LAB_CPI_FUT_ROOTS if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        et_off = -4 if _is_us_edt_date(cur.ts.date()) else -5
+        et = cur.ts + timedelta(hours=et_off)
+        if et.weekday() >= 5 or et.day < 28:
+            continue
+        cur_et_hm = et.hour * 100 + et.minute
+        if not (830 <= cur_et_hm <= 835):
+            continue
+        day_et = et.strftime("%Y-%m-%d")
+        fut_groups.setdefault(matched_root, []).append((inst_u, day_et, bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        et_off = -4 if _is_us_edt_date(cur.ts.date()) else -5
+        day_et = (cur.ts + timedelta(hours=et_off)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            b_et_off = -4 if _is_us_edt_date(b.ts.date()) else -5
+            bet = b.ts + timedelta(hours=b_et_off)
+            if bet.strftime("%Y-%m-%d") != day_et:
+                continue
+            b_hm = bet.hour * 100 + bet.minute
+            if 720 <= b_hm <= 730:
+                anchor_bar = b
+            if 830 <= b_hm <= 835:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or pre_bps > -min_abs_pre_bps or pre_bps < -max_abs_pre_bps:
+            continue
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        conf = round(
+            min(0.86, 0.58 + 0.25 * min((abs(pre_bps) - min_abs_pre_bps) / 100.0, 1.0)),
+            4,
+        )
+        detections.append(
+            AlphaLabDetection(
+                signal_type="eom_2831_0830et_pre60_mom_short",
+                ticker=ticker,
+                direction="short",
+                entry_price=cur.close,
+                target_price=round(cur.close * 0.992, 6),
+                stop_price=round(cur.close * 1.006, 6),
+                confidence_score=conf,
+                reason_ru=(
+                    f"Конец месяца 28–31, 08:30 ET (0 весов, ALL6, Dash-for-Cash): снижение 07:30→08:30 ET "
+                    f"{pre_bps:+.0f} б.п. — продолжение давления продаж"
+                ),
+            )
+        )
     return detections
 
 

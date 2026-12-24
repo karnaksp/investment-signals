@@ -648,6 +648,7 @@ def _persist_shadow_triggers(
             "nfp_gdsv_1700_mom_short",
             "boc_1010et_pre40_fade_long",
             "boc_1010et_pre40_fade_short",
+            "eom_2831_0830et_pre60_mom_short",
             "ng_thu_1730_mom_long",
             "ng_thu_1730_mom_short",
             "mx_thu_1630_mom_long",
