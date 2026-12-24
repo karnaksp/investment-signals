@@ -19,6 +19,7 @@ def send_position_card(
     chat_id: str,
     message_thread_id: int | None,
     payload: dict,
+    disable_notification: bool = False,
 ) -> None:
     from tinvest_signal_engine.adapters.telegram_command_replies import (
         _safe_truncate_html,
@@ -29,6 +30,8 @@ def send_position_card(
     data = {"chat_id": chat_id, "caption": caption, "parse_mode": "HTML"}
     if message_thread_id is not None:
         data["message_thread_id"] = str(message_thread_id)
+    if disable_notification:
+        data["disable_notification"] = "true"
     response = client.post(
         f"https://api.telegram.org/bot{bot_token}/sendPhoto",
         data=data,
@@ -47,6 +50,7 @@ def send_position_card(
         message_thread_id=message_thread_id,
         photo_message_id=body.get("result", {}).get("message_id"),
         payload=payload,
+        disable_notification=disable_notification,
     )
 
 
@@ -58,6 +62,7 @@ def _send_llm_analysis_reply(
     message_thread_id: int | None,
     photo_message_id: int | None,
     payload: dict,
+    disable_notification: bool = False,
 ) -> None:
     try:
         from tinvest_signal_engine.adapters.signal_llm_factory import (
@@ -93,6 +98,8 @@ def _send_llm_analysis_reply(
             reply_data["reply_to_message_id"] = str(photo_message_id)
         if message_thread_id is not None:
             reply_data["message_thread_id"] = str(message_thread_id)
+        if disable_notification:
+            reply_data["disable_notification"] = "true"
 
         for attempt in range(3):
             resp = client.post(

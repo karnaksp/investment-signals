@@ -63,6 +63,9 @@ class ConfiguredDeliverySender:
         self._notional_thresholds = DeliveryNotionalThresholds(settings)
         self._instruments_path = settings.instruments_path
         self._quiet_hours = settings.quiet_hours_policy
+        self._force_shadow_types: frozenset[str] = frozenset(
+            getattr(settings, "signal_delivery_force_shadow_types", ()) or ()
+        )
         self._clock = clock or (lambda: datetime.now(tz=UTC))
         self._cluster_tracker = SignalClusterTracker(window_seconds=60.0)
         self._webhook = WebhookAlertSink(settings.alert_webhook_url)
@@ -97,6 +100,13 @@ class ConfiguredDeliverySender:
             raise DeliveryFailure("notional_below_delivery_threshold")
         if self._is_detector_muted_in_cockpit(signal.signal_type):
             raise DeliveryFailure("detector_muted_in_cockpit")
+        if (
+            signal.signal_type not in SESSION_SIGNAL_TYPES
+            and signal.signal_type != REPORT_SIGNAL_TYPE
+            and signal.signal_type in self._force_shadow_types
+            and self._resolve_cockpit_manual_override(signal.signal_type) != "LIVE"
+        ):
+            raise DeliveryFailure("config_shadow_override")
         if signal.signal_type in {"us_judas_long", "us_judas_short"} and not is_us_session_linked_ticker(
             signal.ticker, signal.class_code
         ):
@@ -120,6 +130,8 @@ class ConfiguredDeliverySender:
                 return
             if task.destination_type == "telegram":
                 is_session_signal = signal.signal_type in SESSION_SIGNAL_TYPES
+                is_report_signal = signal.signal_type == REPORT_SIGNAL_TYPE
+                is_informational = is_session_signal or is_report_signal
                 if self._session_alert_telegram_enabled and is_session_signal:
                     telegram = self._current_telegram_sink(session_alert=True)
                 else:
@@ -127,16 +139,47 @@ class ConfiguredDeliverySender:
                 try:
                     if not telegram.enabled:
                         raise DeliveryFailure("telegram_not_configured")
-                    if (signal.signal_type == REPORT_SIGNAL_TYPE
+                    if is_session_signal and should_silence_session_payload(
+                        signal.signal_type,
+                        signal.payload,
+                        mode=self._session_alert_mode,
+                        key_session_ids=self._session_alert_key_sessions,
+                    ):
+                        signal = replace(
+                            signal,
+                            payload={**signal.payload, "disable_notification": True},
+                        )
+                    raw_impact = (signal.payload or {}).get("impact_score")
+                    impact_score = (
+                        int(raw_impact)
+                        if isinstance(raw_impact, (int, float))
+                        and not isinstance(raw_impact, bool)
+                        else None
+                    )
+                    raw_prio = (signal.payload or {}).get("priority")
+                    priority_hint = str(raw_prio).strip() if raw_prio is not None else None
+                    disable_notification = bool(
+                        (signal.payload or {}).get("disable_notification") is True
+                        or self._quiet_hours.should_disable_notification(
+                            signal_type=signal.signal_type,
+                            at_utc=self._clock(),
+                            impact_score=impact_score,
+                            priority=priority_hint,
+                        )
+                    )
+                    if (is_report_signal
                             and signal.payload.get("daily_report_version") == ASSET_REPORT_VERSION):
                         from tinvest_signal_engine.adapters.telegram_position_cards import (
                             send_position_card,
                         )
+                        extra_card_kwargs = (
+                            {"disable_notification": True} if disable_notification else {}
+                        )
                         send_position_card(client=telegram.client, bot_token=telegram.bot_token,
                                            chat_id=telegram.chat_id, message_thread_id=telegram.message_thread_id,
-                                           payload=signal.payload)
+                                           payload=signal.payload, **extra_card_kwargs)
                     else:
-                        if not is_session_signal:
+                        if not is_informational:
                             self._attach_trader_and_sizing_context(signal)
                             damp_mult = float(signal.payload.get("pattern_notional_multiplier") or 1.0)
                             if damp_mult > 1.01:
@@ -153,40 +196,13 @@ class ConfiguredDeliverySender:
                                 ):
                                     raise DeliveryFailure("pattern_dampened_below_threshold")
                             if self._try_consolidate_into_active_cluster(signal, telegram):
+                                task.payload["disable_notification"] = disable_notification
                                 return
-                        elif should_silence_session_payload(
-                            signal.signal_type,
-                            signal.payload,
-                            mode=self._session_alert_mode,
-                            key_session_ids=self._session_alert_key_sessions,
-                        ):
-                            signal = replace(
-                                signal,
-                                payload={**signal.payload, "disable_notification": True},
-                            )
-                        raw_impact = (signal.payload or {}).get("impact_score")
-                        impact_score = (
-                            int(raw_impact)
-                            if isinstance(raw_impact, (int, float))
-                            and not isinstance(raw_impact, bool)
-                            else None
-                        )
-                        raw_prio = (signal.payload or {}).get("priority")
-                        priority_hint = str(raw_prio).strip() if raw_prio is not None else None
-                        disable_notification = bool(
-                            (signal.payload or {}).get("disable_notification") is True
-                            or self._quiet_hours.should_disable_notification(
-                                signal_type=signal.signal_type,
-                                at_utc=self._clock(),
-                                impact_score=impact_score,
-                                priority=priority_hint,
-                            )
-                        )
                         if disable_notification:
                             telegram.send(signal, disable_notification=True)
                         else:
                             telegram.send(signal)
-                        if not is_session_signal:
+                        if not is_informational:
                             self._register_cluster_leader(signal, telegram)
                             self._register_signal_lifecycle(signal, telegram)
                             try:
@@ -206,6 +222,7 @@ class ConfiguredDeliverySender:
                                     )
                             except Exception as exc:
                                 logger.debug("Portfolio guardian signal DM skipped: %s", exc)
+                    task.payload["disable_notification"] = disable_notification
                 finally:
                     telegram.close()
                 return
@@ -253,8 +270,8 @@ class ConfiguredDeliverySender:
             )
             raise DeliveryFailure("delivery_error") from error
 
-    def _is_detector_muted_in_cockpit(self, signal_type: str) -> bool:
-        """Check Redis / runtime-health manual overrides (HASH or JSON; OFF/SHADOW mute Telegram)."""
+    def _resolve_cockpit_manual_override(self, signal_type: str) -> str | None:
+        """Resolve Redis / runtime-health manual override (OFF/SHADOW/LIVE) or None."""
         import json as _json
         from pathlib import Path as _Path
 
@@ -273,10 +290,8 @@ class ConfiguredDeliverySender:
                 shadow_ov = _read_redis_override_map(rc, "shadow:manual:overrides")
                 merged = merge_manual_overrides(shadow_ov, live_ov)
                 mode = merged.get(signal_type)
-                if mode in {"OFF", "SHADOW"}:
-                    return True
-                if mode == "LIVE":
-                    return False
+                if mode in {"OFF", "SHADOW", "LIVE"}:
+                    return mode
         except Exception as exc:
             logger.debug("Ignored recoverable error: %s", type(exc).__name__)
         file_shadow: dict[str, str] = {}
@@ -300,7 +315,12 @@ class ConfiguredDeliverySender:
                 except Exception as exc:
                     logger.debug("Ignored recoverable error: %s", type(exc).__name__)
         merged_file = merge_manual_overrides(file_shadow, file_live)
-        return merged_file.get(signal_type) in {"OFF", "SHADOW"}
+        mode_file = merged_file.get(signal_type)
+        return mode_file if mode_file in {"OFF", "SHADOW", "LIVE"} else None
+
+    def _is_detector_muted_in_cockpit(self, signal_type: str) -> bool:
+        """Check Redis / runtime-health manual overrides (HASH or JSON; OFF/SHADOW mute Telegram)."""
+        return self._resolve_cockpit_manual_override(signal_type) in {"OFF", "SHADOW"}
 
     def _resolve_signal_move_pct(self, signal: TriggerSignal) -> float | None:
         p = signal.payload or {}

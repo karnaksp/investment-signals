@@ -45,10 +45,11 @@ def enrich_signal_for_delivery(
         )
     if signal.signal_type == "daily_futures_position_report":
         from .adapters.daily_positions_report import render_daily_positions_html
+        from .domain.commodity_positions import DIGEST_VERSION
 
         p = dict(signal.payload or {})
         tg_html = render_daily_positions_html(p)
-        if llm_service is not False:
+        if llm_service is not False and p.get("daily_report_version") != DIGEST_VERSION:
             effective_llm = llm_service
             if effective_llm is None:
                 from .adapters.signal_llm_factory import get_global_llm_service

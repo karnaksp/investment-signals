@@ -2019,7 +2019,7 @@
       <div class="grid grid-3">
         <section class="panel">
           <div class="panel-head"><h2>Топ кнопок (7д)</h2></div>
-          <div class="panel-body">${renderSimpleCountTable(d.top_buttons, "Кнопка", "Пока нет кликов")}</div>
+          <div class="panel-body">${d.feedback_buttons?.window_7d ? `<div class="muted" style="font-size:12px;margin-bottom:8px;">Фидбек 7д: 👍 Взял ${n(d.feedback_buttons.window_7d.take || 0, 0)} · 👀 Слежу ${n(d.feedback_buttons.window_7d.watch || 0, 0)} · 👎 Шум ${n(d.feedback_buttons.window_7d.noise || 0, 0)} (уник. ${n(d.feedback_buttons.window_7d.unique_users || 0, 0)})</div>` : ""}${renderSimpleCountTable(d.top_buttons, "Кнопка", "Пока нет кликов")}</div>
         </section>
         <section class="panel">
           <div class="panel-head"><h2>Топ команд (7д)</h2></div>

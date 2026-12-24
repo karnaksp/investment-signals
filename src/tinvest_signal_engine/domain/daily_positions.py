@@ -16,6 +16,12 @@ PRODUCTS = ("au", "ag")
 CATEGORIES = ("broker_clients", "direct_members")
 REPORT_VERSION = "shfe_daily_v1"
 REPORT_SIGNAL_TYPE = "daily_futures_position_report"
+DAILY_POSITION_REPORT_MODES = frozenset({"cards", "digest"})
+
+
+def normalize_daily_position_report_mode(raw: str | None) -> str:
+    candidate = (raw or "").strip().lower()
+    return candidate if candidate in DAILY_POSITION_REPORT_MODES else "cards"
 
 
 @dataclass(frozen=True)

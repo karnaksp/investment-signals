@@ -730,17 +730,32 @@ class PostgresDeliveryQueue:
         *,
         delivered_at: datetime,
     ) -> None:
+        silent_flag = task.payload.get("disable_notification")
         with self._connection.cursor() as cursor:
-            cursor.execute(
-                """
-                UPDATE delivery_outbox
-                SET status = 'delivered', delivered_at = %s,
-                    last_error_code = NULL
-                WHERE outbox_id = %s AND status = 'delivering'
-                  AND attempt_count = %s
-                """,
-                (delivered_at, task.outbox_id, task.attempt_count),
-            )
+            if isinstance(silent_flag, bool):
+                cursor.execute(
+                    """
+                    UPDATE delivery_outbox
+                    SET status = 'delivered',
+                        delivered_at = %s,
+                        last_error_code = NULL,
+                        payload_json = jsonb_set(payload_json, '{disable_notification}', to_jsonb(%s::boolean), true)
+                    WHERE outbox_id = %s AND status = 'delivering'
+                      AND attempt_count = %s
+                    """,
+                    (delivered_at, silent_flag, task.outbox_id, task.attempt_count),
+                )
+            else:
+                cursor.execute(
+                    """
+                    UPDATE delivery_outbox
+                    SET status = 'delivered', delivered_at = %s,
+                        last_error_code = NULL
+                    WHERE outbox_id = %s AND status = 'delivering'
+                      AND attempt_count = %s
+                    """,
+                    (delivered_at, task.outbox_id, task.attempt_count),
+                )
             if cursor.rowcount != 1:
                 raise DeliveryLeaseLost("delivery claim was lost before completion")
 

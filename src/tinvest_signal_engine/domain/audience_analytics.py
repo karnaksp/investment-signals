@@ -55,6 +55,12 @@ _TEXT_RE = re.compile(
 _TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
 _ENGAGEMENT_TYPES = frozenset({"button", "command", "message", "reaction"})
+SIGNAL_FEEDBACK_BUTTON_KEYS: tuple[tuple[str, str], ...] = (
+    ("take", "sig:fb:take"),
+    ("watch", "sig:fb:watch"),
+    ("noise", "sig:fb:noise"),
+)
+_FEEDBACK_BUTTON_NAMES = frozenset(name for _, name in SIGNAL_FEEDBACK_BUTTON_KEYS)
 
 
 def hash_telegram_user_id(user_id: int | str | None) -> str:
@@ -426,6 +432,7 @@ class AudienceDashboardSummary:
     presence_series: tuple[dict[str, Any], ...] = field(default_factory=tuple)
     hourly_online_msk: tuple[dict[str, Any], ...] = field(default_factory=tuple)
     top_buttons: tuple[dict[str, Any], ...] = field(default_factory=tuple)
+    feedback_buttons: dict[str, Any] = field(default_factory=dict)
     top_commands: tuple[dict[str, Any], ...] = field(default_factory=tuple)
     top_tickers: tuple[dict[str, Any], ...] = field(default_factory=tuple)
     by_topic: tuple[dict[str, Any], ...] = field(default_factory=tuple)
@@ -469,6 +476,7 @@ class AudienceDashboardSummary:
             "presence_series": list(self.presence_series),
             "hourly_online_msk": list(self.hourly_online_msk),
             "top_buttons": list(self.top_buttons),
+            "feedback_buttons": self.feedback_buttons,
             "top_commands": list(self.top_commands),
             "top_tickers": list(self.top_tickers),
             "by_topic": list(self.by_topic),
@@ -657,6 +665,9 @@ def aggregate_audience_dashboard(
     wau_users: set[str] = set()
     mau_users: set[str] = set()
     btn_counts: Counter[str] = Counter()
+    fb_counts_7d: Counter[str] = Counter()
+    fb_counts_24h: Counter[str] = Counter()
+    fb_users_7d: set[str] = set()
     cmd_counts: Counter[str] = Counter()
     ticker_counts: Counter[str] = Counter()
     topic_events: Counter[int | None] = Counter()
@@ -692,6 +703,10 @@ def aggregate_audience_dashboard(
                 reactions_7d += ev.count
             elif ev.event_type == "button" and ev.name:
                 btn_counts[ev.name] += ev.count
+                if ev.name in _FEEDBACK_BUTTON_NAMES:
+                    fb_counts_7d[ev.name] += ev.count
+                    if ev.user_hash:
+                        fb_users_7d.add(ev.user_hash)
             elif ev.event_type == "command" and ev.name:
                 cmd_counts[ev.name] += ev.count
             if ev.ticker:
@@ -706,11 +721,28 @@ def aggregate_audience_dashboard(
                 reactions_24h += ev.count
             elif ev.event_type == "button":
                 buttons_24h += ev.count
+                if ev.name in _FEEDBACK_BUTTON_NAMES:
+                    fb_counts_24h[ev.name] += ev.count
             elif ev.event_type == "command":
                 commands_24h += ev.count
             elif ev.event_type == "message":
                 messages_24h += ev.count
 
+    feedback_buttons: dict[str, Any] = {
+        "window_7d": {
+            "take": fb_counts_7d["sig:fb:take"],
+            "watch": fb_counts_7d["sig:fb:watch"],
+            "noise": fb_counts_7d["sig:fb:noise"],
+            "total": sum(fb_counts_7d.values()),
+            "unique_users": len(fb_users_7d),
+        },
+        "window_24h": {
+            "take": fb_counts_24h["sig:fb:take"],
+            "watch": fb_counts_24h["sig:fb:watch"],
+            "noise": fb_counts_24h["sig:fb:noise"],
+            "total": sum(fb_counts_24h.values()),
+        },
+    }
     by_topic = tuple(
         {
             "thread_id": tid,
@@ -790,6 +822,7 @@ def aggregate_audience_dashboard(
         presence_series=presence_series,
         hourly_online_msk=hourly_online_msk,
         top_buttons=_top_counter_rows(btn_counts, limit=10),
+        feedback_buttons=feedback_buttons,
         top_commands=_top_counter_rows(cmd_counts, limit=10),
         top_tickers=_top_counter_rows(ticker_counts, limit=10),
         by_topic=by_topic,

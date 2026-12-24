@@ -17,6 +17,11 @@ from tinvest_signal_engine.adapters.asset_position_cards import (
 from tinvest_signal_engine.adapters.asset_position_publisher import (
     PostgresAssetPositionPublisher,
 )
+from tinvest_signal_engine.adapters.daily_positions_report import (
+    PostgresDailyPositionPublisher,
+    comparison_payload,
+    render_daily_positions_html,
+)
 from tinvest_signal_engine.adapters.postgres_reliability import (
     connect_reliable_processing_store,
 )
@@ -30,6 +35,9 @@ from tinvest_signal_engine.application.daily_positions import (
     DailyPositionReceipt,
 )
 from tinvest_signal_engine.config import RuntimeSettings
+from tinvest_signal_engine.domain.daily_positions import (
+    normalize_daily_position_report_mode,
+)
 from tinvest_signal_engine.domain.reliable_processing import DeliveryTarget
 from tinvest_signal_engine.logging_utils import configure_logging
 
@@ -37,8 +45,14 @@ logger = logging.getLogger(__name__)
 
 
 class _PreviewPublisher:
+    def __init__(self, *, mode: str = "cards") -> None:
+        self._mode = mode
+
     def publish(self, comparison, *, generated_at: datetime, context=None) -> bool:
         del generated_at
+        if self._mode == "digest":
+            print(render_daily_positions_html(comparison_payload(comparison, context)))
+            return True
         for report in build_asset_position_reports(comparison, context):
             payload = asset_report_payload(report)
             print(render_asset_positions_html(payload))
@@ -65,9 +79,10 @@ def run_once(
     context_sources = tuple(WeeklyPositionSource(name, cache_dir=Path(os.getenv(
         "COMMODITY_POSITION_CONTEXT_CACHE_DIR", "var/shfe-daily-positions/context",
     ))) for name in ("CFTC", "ICE"))
+    mode = normalize_daily_position_report_mode(os.getenv("DAILY_POSITIONS_REPORT_MODE"))
     try:
         if dry_run:
-            publisher = _PreviewPublisher()
+            publisher = _PreviewPublisher(mode=mode)
         else:
             settings = settings or RuntimeSettings.from_env(service_name="dagster")
             # Only the delivery worker owns the bot credential. The producer
@@ -78,14 +93,19 @@ def run_once(
             target = DeliveryTarget("telegram", (
                 f"{settings.telegram_chat_id}:{settings.telegram_message_thread_id or ''}"
             ))
-            publisher = PostgresAssetPositionPublisher(store=store, target=target)
+            publisher_cls = (
+                PostgresDailyPositionPublisher
+                if mode == "digest"
+                else PostgresAssetPositionPublisher
+            )
+            publisher = publisher_cls(store=store, target=target)
         receipt = CollectDailyPositions(source=source, publisher=publisher, context_sources=context_sources).execute(
             as_of=as_of or datetime.now(UTC),
         )
         if dry_run and receipt.status == "queued":
             receipt = DailyPositionReceipt("preview", receipt.trading_day, receipt.previous_day)
-        logger.info("SHFE daily positions: status=%s date=%s previous=%s",
-                    receipt.status, receipt.trading_day, receipt.previous_day)
+        logger.info("SHFE daily positions: mode=%s status=%s date=%s previous=%s",
+                    mode, receipt.status, receipt.trading_day, receipt.previous_day)
         return receipt
     finally:
         source.close()
