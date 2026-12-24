@@ -18,9 +18,11 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     ML_VWAP_MOMENTUM_LONG_MODEL,
     ML_VWAP_REGIME_RSJ_MODEL,
     ML_VWAP_RES_FLOW_MODEL,
+    ML_ZKF_SEMIBETA_MODEL,
     AlphaLabCandle,
     FrozenLogisticModel,
     TradeBar5m,
+    _compute_bpq_semibetas_series,
     _compute_day_cusum_last,
     compute_okx_moex_basis_baseline,
     evaluate_alpha_lab_instrument_bars,
@@ -88,6 +90,7 @@ def test_frozen_logistic_models_numerical_stability() -> None:
         ML_VWAP_RES_FLOW_MODEL,
         ML_VWAP_REGIME_RSJ_MODEL,
         ML_CUSUM_REGIME_RSJ_MODEL,
+        ML_ZKF_SEMIBETA_MODEL,
     ):
         p_pos = model.predict_proba([1e9] * len(model.weights))
         p_neg = model.predict_proba([-1e9] * len(model.weights))
@@ -183,12 +186,12 @@ def test_resample_candles_to_10m_filters_bad_prices() -> None:
 def test_alpha_lab_labels_and_playbooks_registered() -> None:
     expected = frozenset(
         {
-            "ml_vwap_res_flow_long",
-            "ml_vwap_res_flow_short",
             "ml_vwap_regime_rsj_long",
             "ml_vwap_regime_rsj_short",
             "ml_cusum_regime_rsj_long",
             "ml_cusum_regime_rsj_short",
+            "ml_zkf_sb_rsj_long",
+            "ml_zkf_sb_rsj_short",
             "vwap_pm_rsj_pullback_long",
             "vwap_pm_rsj_pullback_short",
             "okx_moex_basis_z_mr_long",
@@ -202,6 +205,14 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
     assert "ml_vwap_momentum_long" not in ALPHA_LAB_SHADOW_SIGNAL_TYPES
     assert "ml_vwap_momentum_long" not in SIGNAL_PLAYBOOKS
     assert "архив" in signal_type_label_ru("ml_vwap_momentum_long")
+    assert "ml_vwap_res_flow_long" not in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert "ml_vwap_res_flow_short" not in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert "ml_vwap_res_flow_long" not in SIGNAL_PLAYBOOKS
+    assert "ml_vwap_res_flow_short" not in SIGNAL_PLAYBOOKS
+    assert "архив" in signal_type_label_ru("ml_vwap_res_flow_long")
+    assert "архив" in signal_type_label_ru("ml_vwap_res_flow_short")
+    assert ML_CUSUM_REGIME_RSJ_MODEL.prob_threshold == 0.475
+    assert ML_ZKF_SEMIBETA_MODEL.prob_threshold == 0.52
     for st in ALPHA_LAB_SHADOW_SIGNAL_TYPES:
         lbl = signal_type_label_ru(st)
         assert lbl != st.replace("_", " ").capitalize()
@@ -555,3 +566,35 @@ def test_evaluate_alpha_lab_iter5_5m_universe_emits_regime_rsj_k12_and_cusum() -
         for k in range(1, len(c_bars))
     ]
     assert _compute_day_cusum_last(c_bars, c_rets, vol_mult=0.8, min_rv_bps=30.0) == 1
+
+
+def test_bpq_semibetas_exact_decomposition() -> None:
+    rets = [-0.01, 0.02, 0.01, -0.02]
+    f_mkt = [-0.01, 0.01, -0.01, 0.01]
+    sb_n, sb_mm, sb_asym, sb_disc = _compute_bpq_semibetas_series(rets, f_mkt, window=4)
+    den = sum(f * f for f in f_mkt)  # 4e-4
+    exp_n = (0.01 * 0.01) / den  # 0.25
+    exp_p = (0.02 * 0.01) / den  # 0.50
+    exp_mp = (0.01 * 0.01) / den  # 0.25
+    exp_mm = (0.02 * 0.01) / den  # 0.50
+    assert sb_n[-1] == pytest.approx(exp_n)
+    assert sb_mm[-1] == pytest.approx(exp_mm)
+    assert sb_asym[-1] == pytest.approx(exp_n - exp_p)
+    assert sb_disc[-1] == pytest.approx(exp_mp - exp_mm)
+
+
+def test_ml_zkf_sb_rsj_model_matches_numpy_reference() -> None:
+    sample = (0.0, 0.0, -4.5, 0.8, 0.3, -0.2, 0.9, 0.35, 3.0, 0.0)
+    z = ML_ZKF_SEMIBETA_MODEL.intercept
+    for x, m, s, w in zip(
+        sample,
+        ML_ZKF_SEMIBETA_MODEL.means,
+        ML_ZKF_SEMIBETA_MODEL.stds,
+        ML_ZKF_SEMIBETA_MODEL.weights,
+        strict=True,
+    ):
+        z += max(-5.0, min(5.0, (x - m) / s)) * w
+    expected = 1.0 / (1.0 + math.exp(-max(-30.0, min(30.0, z))))
+    actual = ML_ZKF_SEMIBETA_MODEL.predict_proba(sample)
+    assert abs(actual - expected) < 1e-12
+    assert actual >= ML_ZKF_SEMIBETA_MODEL.prob_threshold

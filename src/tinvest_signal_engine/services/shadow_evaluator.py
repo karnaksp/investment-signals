@@ -31,7 +31,6 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     compute_okx_moex_basis_baseline,
     evaluate_alpha_lab_iter5_5m_universe,
     evaluate_okx_moex_basis_z_reversion,
-    evaluate_vwap_res_flow_universe,
     is_alpha_lab_moex33_instrument,
 )
 from tinvest_signal_engine.domain.indicators.global_parity import (
@@ -368,7 +367,8 @@ def _evaluate_live_alpha_lab_patterns(
     # Note: Iteration 1 ml_vwap_momentum_long (10m) was retired in Iteration 7 after post-CD audit;
     # only 5m features_trade_bar_5m query is required for active Alpha Lab detectors.
     try:
-        since_flow = (ts - timedelta(days=21)).strftime("%Y-%m-%d %H:%M:%S")
+        # 35d window shrinks 2D Kalman z_kf init drift 3x (0.61% -> 0.20%, p95=0.094) vs 21d.
+        since_flow = (ts - timedelta(days=35)).strftime("%Y-%m-%d %H:%M:%S")
         now_5m_floor = ts.replace(minute=(ts.minute // 5) * 5, second=0, microsecond=0).strftime(
             "%Y-%m-%d %H:%M:%S"
         )
@@ -416,17 +416,9 @@ def _evaluate_live_alpha_lab_patterns(
                 )
             except Exception as exc:
                 logger.debug("Skipping malformed features_trade_bar_5m row: %s", exc)
-        out.extend(
-            {
-                "at": ts.isoformat(),
-                "signal_type": det.signal_type,
-                "ticker": det.ticker,
-                "entry_price": det.entry_price,
-                "detail": det.reason_ru,
-            }
-            for det in evaluate_vwap_res_flow_universe(flow_by_inst)
-        )
-        # Iteration 5 Track ①+②+④+⑤ (zero-param Gao+BLZ RSJ pullback + nonlinear regime interaction L2).
+        # Note: ml_vwap_res_flow_{long,short} retired in Iteration 8 after live-parity & crossing rejection.
+        # Active stateless 5m detectors (vwap_pm_rsj_pullback v3, ml_vwap_regime_rsj k=12,
+        # ml_cusum_regime_rsj p>=0.475, ml_zkf_sb_rsj ZKF_CROSS 2.0 k=6).
         out.extend(
             {
                 "at": ts.isoformat(),
@@ -595,6 +587,8 @@ def _persist_shadow_triggers(
             "ml_vwap_regime_rsj_short",
             "ml_cusum_regime_rsj_long",
             "ml_cusum_regime_rsj_short",
+            "ml_zkf_sb_rsj_long",
+            "ml_zkf_sb_rsj_short",
         }:
             cd_seconds = 5_400
         elif st in {

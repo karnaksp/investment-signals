@@ -22,12 +22,12 @@ ALPHA_LAB_MIN_PROSPECTIVE_LIVE_OBS = 5
 
 ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
-        "ml_vwap_res_flow_long",
-        "ml_vwap_res_flow_short",
         "ml_vwap_regime_rsj_long",
         "ml_vwap_regime_rsj_short",
         "ml_cusum_regime_rsj_long",
         "ml_cusum_regime_rsj_short",
+        "ml_zkf_sb_rsj_long",
+        "ml_zkf_sb_rsj_short",
         "vwap_pm_rsj_pullback_long",
         "vwap_pm_rsj_pullback_short",
         "okx_moex_basis_z_mr_long",
@@ -223,6 +223,10 @@ ML_VWAP_MOMENTUM_LONG_MODEL = FrozenLogisticModel(
 # Real spread (sp_avg): n=41, +18.83 bps net, WR=56.1%, PF=2.01;
 # 3-fold expanding purged WF: n=56, +26.47 bps net, WR=55.4%, PF=2.14, D=0.28, 3/3 folds +;
 # TQBR +19.9 bps (n=43), SPBFUT +19.8 bps (n=10), leave-one-ticker-out min=+15.70 bps).
+# Iteration 3 frozen model (ml_vwap_res_flow_{long,short}) was RETIRED in Iteration 8:
+# Live-parity all-bar post-cd and stateless crossing audits failed across every trigger
+# (post-cd 3600s: n=313, ALL=+0.3, TR=-4.1, WF3=1/3; VD_CROSS k=1/12: ALL=-1.3/-1.8;
+# CUSUM 0.8: ALL=-0.4; refit CUSUM 0.8: WF3=-96.9, 0/3).
 ML_VWAP_RES_FLOW_MODEL = FrozenLogisticModel(
     feature_names=(
         "s_vd",
@@ -389,7 +393,76 @@ ML_CUSUM_REGIME_RSJ_MODEL = FrozenLogisticModel(
         -0.113027,
     ),
     intercept=-0.470651,
-    prob_threshold=0.48,
+    prob_threshold=0.475,
+)
+
+# Iteration 8 frozen symmetric model #6 (Track ③+④+⑤: non-VWAP, non-CUSUM stateless
+# Kalman residual mean-reversion ZKF_CROSS(2.0, k=6) + Bollerslev-Patton-Quaedvlieg (2022)
+# realized semibetas (beta_N, beta_P, beta_M+, beta_M-, W=48) + RSJ-24 + flow; l2=250, p>=0.52.
+# MOEX-33 front-only 5m trade bars (zero overlap with active families: 0.0% pm_rsj_v3,
+# 0.6% ml_vwap_regime_rsj_k12, 0.0% ml_cusum_regime_rsj).
+# Trained strictly on 60% purged split (2026-08-18..2026-11-02T12:35Z): n=94, +16.3 bps (WR=70.2%);
+# Validated OOS 60/40 (2h embargo): n=62, 120m net=+19.6 bps (WR=58.1%, PF=2.01, D=0.29);
+# ALL: n=157 (53d, 43 tk), +17.0 bps (med=+14.6, clip200=+16.2, cluster_t=+2.17);
+# WF3: frozen 3/3 (+3.4, +22.4, +16.4), refit 3/3 (+6.2: +0.8, +6.7, +9.1); 5/5 pos months;
+# +5m/+10m: +14.2/+15.8 bps (OOS +23.1/+28.6); 2x cost: +4.1 bps (OOS +7.1);
+# real sp_avg: +25.7 bps (n=41, WR=65.9%); LOTO min=+13.9 bps (31/43 tickers +);
+# L: 109 (+6.2) / S: 48 (+41.5), 9/9 month x side cells +;
+# CORE-25: 109 (+10.8) / OTH_TQBR: 1 (+110.3) / SPBFUT: 45 (+27.4).
+# Caveats: (1) 8f OHLCV subset did not generalize blind backward to Feb-Aug SC204d
+# (-23.4..-33.5 bps; t=0.52 n=17 -25.1 bps); (2) Kalman init drift 35d vs 131d is 0.20%
+# (79/39,146 bars, p95=0.094). Remains strictly SHADOW-gated until >=5 live obs resolve.
+ML_ZKF_SEMIBETA_MODEL = FrozenLogisticModel(
+    feature_names=(
+        "nt_z",
+        "ats_z",
+        "s_zkf",
+        "log_vr",
+        "rv_comp",
+        "s_rsj_24",
+        "s_sb_asym_48",
+        "s_sb_disc_48",
+        "sb_n_z_48",
+        "sb_mm_z_48",
+    ),
+    means=(
+        1.123912,
+        0.872307,
+        -2.725614,
+        1.258313,
+        0.056728,
+        -0.206545,
+        0.062214,
+        -0.008969,
+        0.12828,
+        -0.066473,
+    ),
+    stds=(
+        1.079291,
+        1.058986,
+        0.901697,
+        0.765788,
+        0.35795,
+        0.415574,
+        0.418447,
+        0.096769,
+        1.431636,
+        1.566057,
+    ),
+    weights=(
+        -0.009642,
+        -0.02094,
+        -0.058685,
+        -0.011608,
+        0.017275,
+        0.004032,
+        0.059677,
+        0.096026,
+        0.085182,
+        0.001021,
+    ),
+    intercept=-0.273151,
+    prob_threshold=0.52,
 )
 
 
@@ -516,23 +589,84 @@ def _kalman_pair_residuals_py(
     return res
 
 
-def _rolling_z_last(values: Sequence[float], window: int) -> float:
-    """Strictly causal z-score of ``values[-1]`` relative to the prior ``window`` elements."""
-    n = len(values)
-    if n <= window or window <= 1:
+def _rolling_z_at(values: Sequence[float], idx: int, window: int) -> float:
+    """Strictly causal z-score of ``values[idx]`` relative to ``values[idx - window : idx]``."""
+    if idx < window or idx >= len(values) or window <= 1:
         return 0.0
-    seg = values[n - 1 - window : n - 1]
+    seg = values[idx - window : idx]
     mu = sum(seg) / window
     var = sum((v - mu) ** 2 for v in seg) / window
     sd = math.sqrt(var)
     if sd <= 1e-9:
         return 0.0
-    z = (values[-1] - mu) / sd
+    z = (values[idx] - mu) / sd
     if z > 6.0:
         return 6.0
     if z < -6.0:
         return -6.0
     return z
+
+
+def _rolling_z_last(values: Sequence[float], window: int) -> float:
+    """Strictly causal z-score of ``values[-1]`` relative to the prior ``window`` elements."""
+    return _rolling_z_at(values, len(values) - 1, window)
+
+
+def _compute_bpq_semibetas_series(
+    rets: Sequence[float],
+    f_mkt: Sequence[float],
+    window: int = 48,
+) -> tuple[list[float], list[float], list[float], list[float]]:
+    """Compute causal BPQ (2022) realized semibeta series (beta_N, beta_M-, asym, disc)."""
+    n = len(rets)
+    sb_n = [0.5] * n
+    sb_mm = [0.0] * n
+    sb_asym = [0.0] * n
+    sb_disc = [0.0] * n
+    if n < window or n != len(f_mkt) or window <= 0:
+        return sb_n, sb_mm, sb_asym, sb_disc
+    cn_s = cp_s = cmp_s = cmm_s = f2_s = 0.0
+    cn_arr = [0.0] * n
+    cp_arr = [0.0] * n
+    cmp_arr = [0.0] * n
+    cmm_arr = [0.0] * n
+    f2_arr = [0.0] * n
+    for k in range(n):
+        rk = rets[k]
+        fk = f_mkt[k]
+        rf = rk * fk
+        f2k = fk * fk
+        if rk < 0.0 and fk < 0.0:
+            cn_arr[k] = rf
+        elif rk > 0.0 and fk > 0.0:
+            cp_arr[k] = rf
+        elif rk > 0.0 and fk < 0.0:
+            cmp_arr[k] = -rf
+        elif rk < 0.0 and fk > 0.0:
+            cmm_arr[k] = -rf
+        f2_arr[k] = f2k
+        cn_s += cn_arr[k]
+        cp_s += cp_arr[k]
+        cmp_s += cmp_arr[k]
+        cmm_s += cmm_arr[k]
+        f2_s += f2k
+        if k >= window:
+            j = k - window
+            cn_s -= cn_arr[j]
+            cp_s -= cp_arr[j]
+            cmp_s -= cmp_arr[j]
+            cmm_s -= cmm_arr[j]
+            f2_s -= f2_arr[j]
+        if k >= window - 1 and f2_s > 1e-9:
+            bn = min(max(cn_s / f2_s, 0.0), 5.0)
+            bp = min(max(cp_s / f2_s, 0.0), 5.0)
+            bmp = min(max(cmp_s / f2_s, 0.0), 5.0)
+            bmm = min(max(cmm_s / f2_s, 0.0), 5.0)
+            sb_n[k] = bn
+            sb_mm[k] = bmm
+            sb_asym[k] = bn - bp
+            sb_disc[k] = bmp - bmm
+    return sb_n, sb_mm, sb_asym, sb_disc
 
 
 def evaluate_vwap_res_flow_universe(
@@ -960,7 +1094,7 @@ def evaluate_alpha_lab_iter5_5m_universe(
     *,
     max_entry_spread_bps: float = 15.0,
 ) -> list[AlphaLabDetection]:
-    """Evaluate stateless 5m Alpha Lab detectors (``vwap_pm_rsj_pullback`` v3, ``ml_vwap_regime_rsj`` k=12, ``ml_cusum_regime_rsj``)."""
+    """Evaluate stateless 5m Alpha Lab detectors (``vwap_pm_rsj_pullback`` v3, ``ml_vwap_regime_rsj`` k=12, ``ml_cusum_regime_rsj`` p>=0.475, ``ml_zkf_sb_rsj``)."""
     detections: list[AlphaLabDetection] = []
     # 1. Zero-parameter Track ①+②+④ stateless crossing rule on CORE-25 TQBR (no market grid needed).
     for inst in sorted(bars_by_inst):
@@ -1013,26 +1147,36 @@ def evaluate_alpha_lab_iter5_5m_universe(
             rets[k] = r
 
         cusum_sgn = _compute_day_cusum_last(bars, rets, vol_mult=0.8, min_rv_bps=30.0)
-        if not vd_cross_k12 and cusum_sgn == 0:
-            continue
 
         core_rmap = core_ret_by_inst.get(inst)
         mkt_lp: list[float] = []
+        f_mkt = [0.0] * n
         cum_m = 0.0
-        for b in bars:
+        for idx, b in enumerate(bars):
             gi = gmap.get(b.ts)
             if gi is not None and tot_cnt[gi] > 0:
                 if core_rmap is not None:
                     own_r = core_rmap.get(gi, 0.0)
                     cnt = tot_cnt[gi] - (1 if gi in core_rmap else 0)
                     if cnt > 0:
-                        cum_m += (tot_r[gi] - own_r) / cnt
+                        step_r = (tot_r[gi] - own_r) / cnt
+                        f_mkt[idx] = step_r
+                        cum_m += step_r
                 else:
-                    cum_m += tot_r[gi] / tot_cnt[gi]
+                    step_r = tot_r[gi] / tot_cnt[gi]
+                    f_mkt[idx] = step_r
+                    cum_m += step_r
             mkt_lp.append(cum_m)
 
         res_kf = _kalman_pair_residuals_py(log_c, mkt_lp, q=1e-5, r=5e-4)
         z_kf = _rolling_z_last(res_kf, 48)
+        zkf_cross = (
+            abs(z_kf) >= 2.0
+            and n >= 55
+            and all(abs(_rolling_z_at(res_kf, n - 1 - j, 48)) < 2.0 for j in range(1, 7))
+        )
+        if not vd_cross_k12 and cusum_sgn == 0 and not zkf_cross:
+            continue
 
         log_ats = [
             math.log1p(max(b.sum_qty / max(b.n_trades, 1), 0.0)) if b.n_trades > 0 else 0.0
@@ -1131,6 +1275,50 @@ def evaluate_alpha_lab_iter5_5m_universe(
                         reason_ru=(
                             f"ML-CUSUM (p={prob_c:.2f}, m=0.8): rv_comp={rv_comp:+.2f}, "
                             f"s_RSJ_24={s_rsj_24_c:+.2f}, Kalman z={z_kf:+.2f}, ats_z={ats_z:+.1f}"
+                        ),
+                    )
+                )
+
+        if zkf_cross:
+            is_long_z = z_kf < 0.0
+            sgn_z = 1.0 if is_long_z else -1.0
+            sb_n_s, sb_mm_s, sb_asym_s, sb_disc_s = _compute_bpq_semibetas_series(rets, f_mkt, window=48)
+            sb_n_z_48 = _rolling_z_last(sb_n_s, 72)
+            sb_mm_z_48 = _rolling_z_last(sb_mm_s, 72)
+            s_rsj_24_z = sgn_z * _compute_rsj_last(rets, 24)
+            s_sb_asym_z = sgn_z * sb_asym_s[-1]
+            s_sb_disc_z = sgn_z * sb_disc_s[-1]
+            feats_z = (
+                nt_z,
+                ats_z,
+                sgn_z * z_kf,
+                log_vr,
+                rv_comp,
+                s_rsj_24_z,
+                s_sb_asym_z,
+                s_sb_disc_z,
+                sb_n_z_48,
+                sb_mm_z_48,
+            )
+            prob_z = ML_ZKF_SEMIBETA_MODEL.predict_proba(feats_z)
+            if prob_z >= ML_ZKF_SEMIBETA_MODEL.prob_threshold:
+                sig_type_z = "ml_zkf_sb_rsj_long" if is_long_z else "ml_zkf_sb_rsj_short"
+                direction_z = "long" if is_long_z else "short"
+                tp_mult_z = 1.006 if is_long_z else 0.994
+                sl_mult_z = 0.995 if is_long_z else 1.005
+                detections.append(
+                    AlphaLabDetection(
+                        signal_type=sig_type_z,
+                        ticker=ticker,
+                        direction=direction_z,
+                        entry_price=cur.close,
+                        target_price=round(cur.close * tp_mult_z, 6),
+                        stop_price=round(cur.close * sl_mult_z, 6),
+                        confidence_score=round(prob_z, 4),
+                        reason_ru=(
+                            f"ML-Kalman+BPQ (p={prob_z:.2f}, |z_kf|≥2.0 k=6): z_kf={z_kf:+.2f}, "
+                            f"β_disc={s_sb_disc_z:+.2f}, β_asym={s_sb_asym_z:+.2f}, "
+                            f"β_N_z={sb_n_z_48:+.1f}"
                         ),
                     )
                 )
