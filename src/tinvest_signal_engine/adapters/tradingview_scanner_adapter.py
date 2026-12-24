@@ -17,12 +17,20 @@ TV_GLOBAL_SCAN_URL = "https://scanner.tradingview.com/global/scan"
 TV_AMERICA_SCAN_URL = "https://scanner.tradingview.com/america/scan"
 
 TV_GLOBAL_META: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
+    # 0-delay real-time global spot feeds (prioritized ahead of 10m-delayed COMEX/NYMEX)
+    "OANDA:XAUUSD": ("OANDA", "metals", "Золото спот (OANDA)", ("GD", "PLZL")),
+    "OANDA:XAGUSD": ("OANDA", "metals", "Серебро спот (OANDA)", ("SV",)),
+    "TVC:PLATINUM": ("TVC", "metals", "Платина спот (TVC)", ("PT",)),
+    "TVC:PALLADIUM": ("TVC", "metals", "Палладий спот (TVC)", ("PD", "GMKN")),
+    "OANDA:XCUUSD": ("OANDA", "metals", "Медь спот (OANDA)", ("GMKN",)),
+    "TVC:UKOIL": ("ICE", "energy", "Brent (ICE)", ("BR", "LKOH", "ROSN")),
+    "OANDA:NATGASUSD": ("OANDA", "energy", "Газ спот (OANDA)", ("NG", "NVTK")),
+    # Reference futures (COMEX/NYMEX/SHFE)
     "COMEX:GC1!": ("COMEX", "metals", "Золото (COMEX)", ("GD", "PLZL")),
     "COMEX:SI1!": ("COMEX", "metals", "Серебро (COMEX)", ("SV",)),
     "NYMEX:PL1!": ("NYMEX", "metals", "Платина (NYMEX)", ("PT",)),
     "NYMEX:PA1!": ("NYMEX", "metals", "Палладий (NYMEX)", ("PD", "GMKN")),
     "COMEX:HG1!": ("COMEX", "metals", "Медь (COMEX)", ("GMKN",)),
-    "TVC:UKOIL": ("ICE", "energy", "Brent (ICE)", ("BR", "LKOH", "ROSN")),
     "NYMEX:NG1!": ("NYMEX", "energy", "Газ Henry Hub (NYMEX)", ("NG", "NVTK")),
     "SHFE:AU1!": ("SHFE", "metals", "Золото Китай (SHFE)", ("GD", "PLZL")),
     "SHFE:AG1!": ("SHFE", "metals", "Серебро Китай (SHFE)", ("SV",)),

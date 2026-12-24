@@ -991,19 +991,27 @@ def format_global_venues_html(
             tail = f" | MOEX: {', '.join(loc_bits)}" if loc_bits else ""
             lines.append(f"• <b>{html.escape(q.symbol.replace('-USDT-SWAP', ''))}</b>: {' · '.join(bits)}{html.escape(tail)}")
 
-    # 2. Metals & Energy: COMEX / SHFE China / OKX XAUT 24/7 + synthetic RUB gold
-    metal_rows = [
-        q
-        for q in quotes
-        if q.asset_group in {"metals", "energy"}
-        and (
-            q.symbol in {"COMEX:GC1!", "COMEX:SI1!", "SHFE:AU1!", "SHFE:AG1!", "TVC:UKOIL", "NYMEX:NG1!", "XAUT-USDT"}
-        )
-    ]
+    # 2. Metals & Energy: Real-time spot (OANDA/TVC) + COMEX / SHFE China / OKX XAUT 24/7 + synthetic RUB gold
+    metal_symbols = (
+        "OANDA:XAUUSD",
+        "OANDA:XAGUSD",
+        "TVC:PLATINUM",
+        "TVC:PALLADIUM",
+        "TVC:UKOIL",
+        "OANDA:NATGASUSD",
+        "COMEX:GC1!",
+        "COMEX:SI1!",
+        "SHFE:AU1!",
+        "SHFE:AG1!",
+        "NYMEX:NG1!",
+        "XAUT-USDT",
+    )
+    metal_by_sym = {q.symbol: q for q in quotes if q.asset_group in {"metals", "energy"} and q.symbol in metal_symbols}
+    metal_rows = [metal_by_sym[s] for s in metal_symbols if s in metal_by_sym]
     rub_metal_comps = [c for c in snapshot.comparisons if c.asset_group == "metals_rub" and c.basis_bps is not None]
     if metal_rows or rub_metal_comps:
-        lines.append("\n<b>Металлы и сырьё · COMEX / SHFE Китай / XAUT 24/7:</b>")
-        for q in metal_rows[:7]:
+        lines.append("\n<b>Металлы и сырьё · Спот реалтайм (OANDA/TVC) / COMEX / SHFE / XAUT:</b>")
+        for q in metal_rows[:9]:
             chg = f" ({_fmt_pct(q.change_pct)})" if q.change_pct is not None else ""
             extra_parts: list[str] = []
             if q.vwap is not None and q.vwap > 0:
@@ -1051,15 +1059,23 @@ def format_global_venues_html(
 
 
 def format_metals_global_anchors_html(quotes: Sequence[ExternalVenueQuote]) -> str:
-    """Compact 3–5 line global anchor block appended to /metals."""
-    selected = [
-        q
-        for q in quotes
-        if q.symbol in {"COMEX:GC1!", "COMEX:SI1!", "SHFE:AU1!", "SHFE:AG1!", "XAUT-USDT"}
-    ]
+    """Compact global anchor block appended to /metals (real-time OANDA/TVC spot first)."""
+    order = (
+        "OANDA:XAUUSD",
+        "OANDA:XAGUSD",
+        "TVC:PLATINUM",
+        "TVC:PALLADIUM",
+        "COMEX:GC1!",
+        "COMEX:SI1!",
+        "SHFE:AU1!",
+        "SHFE:AG1!",
+        "XAUT-USDT",
+    )
+    by_sym = {q.symbol: q for q in quotes if q.symbol in order}
+    selected = [by_sym[s] for s in order if s in by_sym][:7]
     if not selected:
         return ""
-    lines = ["\n<b>🌏 Внешние якоря (COMEX / SHFE Китай / OKX XAUT 24/7):</b>"]
+    lines = ["\n<b>🌏 Внешние якоря (спот реалтайм OANDA/TVC · COMEX · SHFE · XAUT):</b>"]
     for q in selected:
         chg = f" ({_fmt_pct(q.change_pct)})" if q.change_pct is not None else ""
         bits: list[str] = [f"{_fmt_price(q.price)}{chg}"]
@@ -1093,11 +1109,15 @@ def format_global_venue_context_for_copilot(
         if target
         else []
     )
+    if matched:
+        # Prioritize 0-delay spot venues (OANDA/TVC/ICE) over 10m-delayed COMEX/NYMEX
+        _prio = {"OANDA": 0, "TVC": 0, "ICE": 0, "OKX": 1, "NASDAQ": 1, "AMEX": 1, "SHFE": 2}
+        matched.sort(key=lambda q: _prio.get(q.venue, 3))
 
     chosen = matched[:4] if matched else [
         q
         for q in quotes
-        if q.symbol in {"BTC-USDT-SWAP", "ETH-USDT-SWAP", "XAUT-USDT", "COMEX:GC1!", "SHFE:AU1!", "NASDAQ:NVDA", "AMEX:SPY"}
+        if q.symbol in {"BTC-USDT-SWAP", "ETH-USDT-SWAP", "OANDA:XAUUSD", "XAUT-USDT", "TVC:UKOIL", "COMEX:GC1!", "SHFE:AU1!", "NASDAQ:NVDA", "AMEX:SPY"}
     ][:5]
     if not chosen:
         return ""

@@ -2306,7 +2306,7 @@ def _handle_callback_query(
                     },
                 )
             return
-        if action.action == "tf" and action.arg2:
+        if action.action in {"tf", "gtf"} and action.arg2:
             from tinvest_signal_engine.adapters.telegram_command_replies import (
                 send_photo_bytes,
             )
@@ -2316,9 +2316,11 @@ def _handle_callback_query(
 
             tf_code = action.arg1
             tf_ticker = action.arg2
+            chart_mode = "global" if action.action == "gtf" else "moex"
             tf_ru = {"1d": "Сегодня", "3d": "3 дня", "7d": "7 дней", "4h": "Сегодня"}.get(tf_code, tf_code)
-            answer_callback_query(client, token, cb_id, text=f"График {tf_ticker} ({tf_ru})…")
-            card = build_ticker_chart_card(tf_ticker, timeframe=tf_code)
+            ack_prefix = "Глобал → MOEX" if chart_mode == "global" else "График"
+            answer_callback_query(client, token, cb_id, text=f"{ack_prefix} {tf_ticker} ({tf_ru})…")
+            card = build_ticker_chart_card(tf_ticker, timeframe=tf_code, mode=chart_mode)
             if card is not None:
                 png, caption, kb = card
                 send_photo_bytes(

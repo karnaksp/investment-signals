@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _SAFE_DB_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_SAFE_SYMBOL_RE = re.compile(r"^[A-Za-z0-9:._!-]{1,40}$")
 _TABLE_NAME = "global_venue_snapshots_1m"
 _ENSURED_DBS: set[str] = set()
 
@@ -267,3 +268,57 @@ class ClickHouseGlobalVenueStore:
             return {}
         else:
             return stats
+
+    def query_symbol_ohlc_bars(
+        self,
+        venue: str,
+        symbol: str,
+        *,
+        hours: int = 24,
+        bucket_minutes: int = 5,
+    ) -> list[tuple[int, float, float, float, float, float]]:
+        """Query OHLC bars for one ``(venue, symbol)`` using the primary-key prefix."""
+        clean_venue = (venue or "").strip()
+        clean_symbol = (symbol or "").strip()
+        if not _SAFE_SYMBOL_RE.fullmatch(clean_venue) or not _SAFE_SYMBOL_RE.fullmatch(clean_symbol):
+            return []
+        safe_hours = max(1, min(int(hours), 240))
+        safe_bm = max(1, min(int(bucket_minutes), 120))
+        try:
+            if not self.ensure_table():
+                return []
+            ch_url, ch_db, ch_user, ch_pass = _ch_config()
+            sql = (
+                "SELECT "
+                f"toUnixTimestamp(toStartOfInterval(captured_at, INTERVAL {safe_bm} MINUTE)) AS ts_sec, "
+                "argMin(external_price, captured_at) AS open_px, "
+                "max(external_price) AS high_px, "
+                "min(external_price) AS low_px, "
+                "argMax(external_price, captured_at) AS close_px "
+                f"FROM {ch_db}.{_TABLE_NAME} "
+                f"WHERE venue = '{clean_venue}' AND symbol = '{clean_symbol}' "
+                f"AND captured_at >= now() - INTERVAL {safe_hours} HOUR "
+                "AND external_price > 0 "
+                "GROUP BY ts_sec "
+                "ORDER BY ts_sec ASC "
+                "FORMAT JSONEachRow"
+            )
+            resp = self._post(sql.encode("utf-8"), ch_url=ch_url, ch_db=ch_db, ch_user=ch_user, ch_pass=ch_pass)
+            resp.raise_for_status()
+            bars: list[tuple[int, float, float, float, float, float]] = []
+            for line in resp.text.splitlines():
+                if not line.strip():
+                    continue
+                rec = json.loads(line)
+                ts_sec = int(rec.get("ts_sec") or 0)
+                o = float(rec.get("open_px") or 0.0)
+                h = float(rec.get("high_px") or 0.0)
+                lo = float(rec.get("low_px") or 0.0)
+                c = float(rec.get("close_px") or 0.0)
+                if ts_sec > 0 and c > 0:
+                    bars.append((ts_sec, o if o > 0 else c, h if h > 0 else c, lo if lo > 0 else c, c, 0.0))
+        except Exception as exc:
+            logger.debug("ClickHouse query_symbol_ohlc_bars(%s, %s) failed: %s", clean_venue, clean_symbol, exc)
+            return []
+        else:
+            return bars

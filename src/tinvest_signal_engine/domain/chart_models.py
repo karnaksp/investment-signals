@@ -526,6 +526,8 @@ class IntradayChartSeries:
     timeframe_label: str = ""
     bar_label: str = ""
     obi: float | None = None
+    source_badge: str = ""
+    global_parity_note: str = ""
 
 
 def format_bar_interval_ru(minutes: int) -> str:

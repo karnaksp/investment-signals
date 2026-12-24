@@ -215,23 +215,187 @@ def _load_or_fetch_orderflow_bars(
     return data
 
 
+def _build_global_commodity_chart_card(
+    *,
+    rc: Any,
+    resolved_ticker: str,
+    matched_key: str,
+    tf: str,
+    p_rec: dict[str, Any],
+    l_rec: dict[str, Any],
+    profile: Any,
+    spec: Any,
+    quotes: tuple[Any, ...],
+    basis_stats: dict[str, Any],
+) -> tuple[bytes, str, dict[str, object] | None] | None:
+    """Build a 2-pane Global Spot -> MOEX spliced chart card for commodity futures."""
+    from tinvest_signal_engine.adapters.clickhouse_global_venues import (
+        ClickHouseGlobalVenueStore,
+    )
+    from tinvest_signal_engine.adapters.global_commodity_bars import (
+        fetch_yahoo_commodity_bars,
+    )
+    from tinvest_signal_engine.adapters.redis_price_alerts import RedisPriceAlertStore
+    from tinvest_signal_engine.domain.futures_expiration import (
+        tickers_refer_to_same_instrument,
+    )
+    from tinvest_signal_engine.domain.global_commodity_parity import (
+        compute_global_parity_snapshot,
+        format_global_parity_short_ru,
+        splice_and_translate_global_bars,
+    )
+
+    moex_last = float(p_rec.get("last") or 0.0)
+    parity = compute_global_parity_snapshot(
+        resolved_ticker,
+        quotes,
+        local_price=moex_last,
+        basis_stats=basis_stats,
+    )
+
+    yh_bars, base_bm = fetch_yahoo_commodity_bars(spec.yahoo_symbol, timeframe=tf, rc=rc)
+    lookback_hours = {"1d": 36, "3d": 96, "7d": 192}.get(tf, 36)
+    ch_store = ClickHouseGlobalVenueStore()
+    live_bars: list[tuple[int, float, float, float, float, float]] = []
+    # Query primary spot venue first, then fall back to existing history until spot accumulates
+    for v_name, sym_name in spec.fallback_ch_sources:
+        cand = ch_store.query_symbol_ohlc_bars(
+            v_name,
+            sym_name,
+            hours=lookback_hours,
+            bucket_minutes=base_bm,
+        )
+        if cand:
+            if not live_bars:
+                live_bars = cand
+            elif cand[-1][0] > live_bars[-1][0]:
+                # Keep longer history aligned softly by preferring the longest series with fresh tail
+                live_bars = cand
+            if len(live_bars) >= 12:
+                break
+
+    live_quote_px = parity.spot_price if parity is not None else None
+    live_quote_ts = parity.captured_at if parity is not None else None
+    factor = parity.parity_factor if parity is not None else 1.0
+    points, eff_bm, tf_badge = splice_and_translate_global_bars(
+        yh_bars,
+        live_bars,
+        live_quote_price=live_quote_px,
+        live_quote_captured_at=live_quote_ts,
+        parity_factor=factor,
+        timeframe=tf,
+        base_bucket_minutes=base_bm,
+    )
+    if len(points) < 2:
+        return None
+
+    last_px = float(points[-1].price)
+    prev_close_val = float(l_rec["prev_close"]) if l_rec.get("prev_close") else None
+    if tf == "1d" and prev_close_val and prev_close_val > 0 and parity is not None:
+        chg_pct = ((last_px - prev_close_val) / prev_close_val) * 100.0
+    else:
+        base_px = points[0].open_price if points[0].open_price > 0 else points[0].price
+        chg_pct = ((last_px - base_px) / base_px) * 100.0 if base_px > 0 else 0.0
+    if abs(chg_pct) < 0.005:
+        chg_pct = 0.0
+
+    d_first, d_last = points[0].date_label, points[-1].date_label
+    if d_first and d_last and d_first != d_last:
+        period_label = f"{d_first} {points[0].label}–{d_last} {points[-1].label} МСК"
+    elif d_last:
+        period_label = f"{d_last}, {points[0].label}–{points[-1].label} МСК"
+    else:
+        period_label = f"{points[0].label}–{points[-1].label} МСК"
+
+    pos = next(
+        (
+            p for p in profile.positions
+            if p.ticker == resolved_ticker or tickers_refer_to_same_instrument(p.ticker, resolved_ticker)
+        ),
+        None,
+    )
+    pos_pnl = None
+    if pos is not None and pos.entry_price > 0 and moex_last > 0:
+        pos_pnl = ((moex_last - pos.entry_price) / pos.entry_price) * 100.0 * (1.0 if pos.side == "long" else -1.0)
+
+    alert_prices = tuple(
+        float(a.target_price)
+        for a in RedisPriceAlertStore(rc).load()
+        if a.target_price is not None
+        and (a.ticker == resolved_ticker or tickers_refer_to_same_instrument(a.ticker, resolved_ticker))
+    )
+
+    source_badge = "Глобал → MOEX" if parity is not None else "Глобал USD"
+    parity_note = format_global_parity_short_ru(parity) if parity is not None else ""
+    sess_lbl = f"{parity.spot_venue} (0 задержки) → MOEX" if parity is not None else "Мировые котировки (USD)"
+
+    series = IntradayChartSeries(
+        ticker=resolved_ticker,
+        instrument_id=matched_key or resolved_ticker,
+        points=points,
+        last_price=last_px,
+        change_pct=chg_pct,
+        pdh=float(l_rec["pdh"]) if (parity is not None and l_rec.get("pdh")) else None,
+        pdl=float(l_rec["pdl"]) if (parity is not None and l_rec.get("pdl")) else None,
+        prev_close=prev_close_val if parity is not None else None,
+        spread_bps=None,
+        session_label=sess_lbl,
+        period_label=period_label,
+        display_name=resolve_ticker_name_ru(resolved_ticker),
+        position_side=pos.side if (parity is not None and pos) else None,
+        position_entry=pos.entry_price if (parity is not None and pos) else None,
+        position_pnl_pct=pos_pnl if parity is not None else None,
+        alert_prices=alert_prices if parity is not None else (),
+        timeframe_label=tf_badge,
+        bar_label=format_bar_interval_ru(eff_bm),
+        obi=None,
+        source_badge=source_badge,
+        global_parity_note=parity_note,
+    )
+    png = render_ticker_chart_png(series)
+    caption = f"<b>{html.escape(series.ticker)}</b>"
+    if series.display_name:
+        caption += f" ({html.escape(series.display_name)})"
+    caption += f" · 🌍 <b>{html.escape(source_badge)}</b>"
+    if parity is not None:
+        caption += f"\n≈ <code>{last_px:g}</code> ({_fmt_cap_pct(chg_pct)}) · {html.escape(parity_note)}"
+    else:
+        caption += f"\n<code>{last_px:g}</code> ({_fmt_cap_pct(chg_pct)})"
+    meta_parts = [p for p in (tf_badge, period_label) if p]
+    if meta_parts:
+        caption += f"\n{html.escape(' · '.join(meta_parts))}"
+    return (
+        png,
+        caption,
+        build_chart_action_keyboard(series.ticker, active_tf=tf, mode="global", supports_global=True),
+    )
+
+
 def build_ticker_chart_card(
     ticker: str,
     *,
     timeframe: str = "1d",
+    mode: str = "moex",
 ) -> tuple[bytes, str, dict[str, object] | None] | None:
     from dataclasses import replace as _replace
 
+    from tinvest_signal_engine.adapters.redis_global_venues import RedisGlobalVenueStore
     from tinvest_signal_engine.domain.futures_expiration import (
         normalize_user_ticker_query,
         resolve_front_month_instrument,
         tickers_refer_to_same_instrument,
+    )
+    from tinvest_signal_engine.domain.global_commodity_parity import (
+        compute_global_parity_snapshot,
+        format_global_parity_short_ru,
+        resolve_global_commodity_spec,
     )
 
     clean = normalize_user_ticker_query((ticker or "").replace("/", "").split("_")[0].strip())
     if not clean:
         return None
     tf = normalize_ticker_chart_timeframe(timeframe)
+    req_mode = "global" if (mode or "").strip().lower() == "global" else "moex"
     hours, bucket_minutes, limit = _TICKER_CHART_TF_SPECS[tf]
     rc = build_redis_client()
     if rc is None:
@@ -244,6 +408,27 @@ def build_ticker_chart_card(
 
     resolved_inst = resolve_front_month_instrument(clean, available_keys=prices)
     query_ticker = resolved_inst.split("_")[0] if resolved_inst else clean
+
+    gv_store = RedisGlobalVenueStore(rc)
+    gv_quotes = gv_store.load_quotes()
+    gv_basis_stats = gv_store.load_basis_stats()
+    commodity_spec = resolve_global_commodity_spec(query_ticker)
+    if req_mode == "global" and commodity_spec is not None:
+        g_key = resolved_inst if resolved_inst in prices else query_ticker
+        g_card = _build_global_commodity_chart_card(
+            rc=rc,
+            resolved_ticker=query_ticker,
+            matched_key=g_key,
+            tf=tf,
+            p_rec=prices.get(g_key, {}),
+            l_rec=levels.get(g_key, {}),
+            profile=profile,
+            spec=commodity_spec,
+            quotes=gv_quotes,
+            basis_stats=gv_basis_stats,
+        )
+        if g_card is not None:
+            return g_card
 
     inst_id = ""
     rows: list[dict[str, Any]] = []
@@ -411,6 +596,17 @@ def build_ticker_chart_card(
         )
     )
     obi_avg = (sum(obis[-6:]) / len(obis[-6:])) if obis else None
+    parity = (
+        compute_global_parity_snapshot(
+            resolved_ticker,
+            gv_quotes,
+            local_price=last_px,
+            basis_stats=gv_basis_stats,
+        )
+        if commodity_spec is not None
+        else None
+    )
+    parity_note = format_global_parity_short_ru(parity) if parity is not None else ""
 
     series = IntradayChartSeries(
         ticker=resolved_ticker,
@@ -432,6 +628,7 @@ def build_ticker_chart_card(
         timeframe_label=tf_badge,
         bar_label=format_bar_interval_ru(eff_bm),
         obi=obi_avg,
+        global_parity_note=parity_note,
     )
     png = render_ticker_chart_png(series)
     caption = f"<b>{html.escape(series.ticker)}</b>"
@@ -441,10 +638,21 @@ def build_ticker_chart_card(
     meta_parts = [p for p in (tf_badge, period_label) if p]
     if meta_parts:
         caption += f"\n{html.escape(' · '.join(meta_parts))}"
+    if parity is not None:
+        caption += f"\n🌍 {html.escape(parity_note)}"
     if pos_pnl is not None and pos is not None:
         side_ru = "ЛОНГ" if pos.side == "long" else "ШОРТ"
         caption += f" · Позиция {side_ru} {_fmt_cap_pct(pos_pnl)}"
-    return png, caption, build_chart_action_keyboard(series.ticker, active_tf=tf)
+    return (
+        png,
+        caption,
+        build_chart_action_keyboard(
+            series.ticker,
+            active_tf=tf,
+            mode="moex",
+            supports_global=(commodity_spec is not None),
+        ),
+    )
 
 
 def build_heatmap_card() -> tuple[bytes, str, dict[str, object] | None] | None:

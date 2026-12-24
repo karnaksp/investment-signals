@@ -647,6 +647,8 @@ def _render_ticker_chart_pro_png(series: IntradayChartSeries, of) -> bytes:
         extra_pills.append((series.ticker, (30, 41, 59, 255), (226, 232, 240, 255)))
     if tf_badge:
         extra_pills.append((tf_badge, (14, 116, 144, 52), _DARK_CHART_CYAN))
+    if series.source_badge:
+        extra_pills.append((series.source_badge, (16, 185, 129, 46), _DARK_CHART_UP_TEXT))
     extra_w = sum(d.textlength(pt, font=f_pill) + 18 * s + 8 * s for pt, _, _ in extra_pills)
     headline = f"{series.ticker} · {series.display_name}" if series.display_name else series.ticker
     f_title = _load_chart_font(23 * s, bold=True)
@@ -662,10 +664,14 @@ def _render_ticker_chart_pro_png(series: IntradayChartSeries, of) -> bytes:
             tx += pw_p + 8 * s
 
     sub_parts = [p for p in (series.session_label, series.period_label) if p]
+    if series.global_parity_note:
+        sub_parts.append(f"Мир: {series.global_parity_note}")
     if sub_parts:
         dot_col = _DARK_CHART_UP if "закрыт" not in series.session_label.lower() else _DARK_CHART_SUBTLE
         d.ellipse((pad, hy + 18 * s, pad + 7 * s, hy + 25 * s), fill=dot_col)
-        d.text((pad + 13 * s, hy + 21 * s), " · ".join(sub_parts), anchor="lm", font=_load_chart_font(11 * s), fill=_DARK_CHART_SUBTLE)
+        f_sub_pro = _load_chart_font(11 * s)
+        sub_fit = _clamp_text(d, " · ".join(sub_parts), f_sub_pro, max(180 * s, w - 2 * pad - 18 * s))
+        d.text((pad + 13 * s, hy + 21 * s), sub_fit, anchor="lm", font=f_sub_pro, fill=_DARK_CHART_SUBTLE)
 
     # 3. Three panes
     p1_box = (pad, 78 * s, w - pad, 492 * s)
@@ -1119,6 +1125,8 @@ def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
         extra_pills.append((series.ticker, (30, 41, 59, 255), (226, 232, 240, 255)))
     if tf_badge:
         extra_pills.append((tf_badge, (14, 116, 144, 52), _DARK_CHART_CYAN))
+    if series.source_badge:
+        extra_pills.append((series.source_badge, (16, 185, 129, 46), _DARK_CHART_UP_TEXT))
 
     pills_reserve = sum(d.textlength(t, font=f_pill) + 18 * s + 8 * s for t, _, _ in extra_pills)
     min_gap = 26 * s
@@ -1145,13 +1153,20 @@ def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
     # Optional inline period_label ONLY when generous gap remains before price_x0
     f_sub = _load_chart_font(13 * s)
     period_inline = False
-    if series.period_label:
+    if series.period_label and not series.global_parity_note:
         pl_w = d.textlength(series.period_label, font=f_sub)
         if tx + 20 * s + pl_w <= price_x0 - 28 * s:
             dot_col = _DARK_CHART_UP if "закрыт" not in series.session_label.lower() else _DARK_CHART_SUBTLE
             d.ellipse((tx + 4 * s, hy - 4 * s, tx + 12 * s, hy + 4 * s), fill=dot_col)
             d.text((tx + 18 * s, hy), series.period_label, anchor="lm", font=f_sub, fill=_DARK_CHART_SUBTLE)
             period_inline = True
+
+    if series.global_parity_note:
+        sub_bits = [p for p in (series.session_label, series.period_label, series.global_parity_note) if p]
+        sub_txt = _clamp_text(d, " · ".join(sub_bits), _load_chart_font(11 * s), max(180 * s, w - 2 * pad - 18 * s))
+        d.ellipse((pad, hy + 21 * s, pad + 7 * s, hy + 28 * s), fill=_DARK_CHART_UP)
+        d.text((pad + 13 * s, hy + 24 * s), sub_txt, anchor="lm", font=_load_chart_font(11 * s), fill=_DARK_CHART_SUBTLE)
+        period_inline = True
 
     # Panes geometry
     p1_box = (pad, 84 * s, w - pad, 492 * s)
@@ -1440,7 +1455,10 @@ def render_ticker_chart_png(series: IntradayChartSeries) -> bytes:
                 col = (16, 185, 129, 86) if cl >= op else (244, 63, 94, 86)
                 d.rounded_rectangle((cx - bar_w / 2, r_y1 - bh, cx + bar_w / 2, r_y1), radius=2 * s, fill=col)
 
-        sub_lbl = "Активность сделок  ·  RSI (14)" if max_act > 0 else "RSI (14) · Импульс"
+        if series.source_badge:
+            sub_lbl = "Глобальный объём  ·  RSI (14)" if max_act > 0 else "RSI (14) · Глобальный импульс"
+        else:
+            sub_lbl = "Активность сделок  ·  RSI (14)" if max_act > 0 else "RSI (14) · Импульс"
         d.text((px0 + 2 * s, p2_box[1] + 17 * s), sub_lbl, anchor="lm", font=_load_chart_font(12 * s, bold=True), fill=_DARK_CHART_MUTED)
 
         if len(rsi14) >= 2:
