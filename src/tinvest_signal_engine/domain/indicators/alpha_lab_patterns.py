@@ -22,11 +22,12 @@ ALPHA_LAB_MIN_PROSPECTIVE_LIVE_OBS = 5
 
 ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
-        "ml_vwap_momentum_long",
         "ml_vwap_res_flow_long",
         "ml_vwap_res_flow_short",
         "ml_vwap_regime_rsj_long",
         "ml_vwap_regime_rsj_short",
+        "ml_cusum_regime_rsj_long",
+        "ml_cusum_regime_rsj_short",
         "vwap_pm_rsj_pullback_long",
         "vwap_pm_rsj_pullback_short",
         "okx_moex_basis_z_mr_long",
@@ -158,9 +159,10 @@ class FrozenLogisticModel:
         return 1.0 / (1.0 + math.exp(-z))
 
 
-# Iteration 1 frozen model #1 (trained strictly on 2026-09-03..2026-11-09, IMOEX +12.83%;
-# validated OOS on 2026-11-09..2026-12-24, IMOEX -11.44%: n=83, 120m net=+21.11 bps,
-# WR=61.4% (63.3% at p>=0.52), PF=1.94..2.05, positive in 4/4 calendar months across 26 tickers).
+# Iteration 1 frozen model #1 (ml_vwap_momentum_long) was RETIRED in Iteration 7:
+# ALL-BAR post-trigger CD audit failed on all 3 datasets including original iss112d_m33
+# (OOS +9.4 bps REJ) and 10.5m CORE-25 (-6.9 bps ALL, WF 1/5, 3/11 positive months).
+# Model weights retained only for offline archival parity tests if needed.
 ML_VWAP_MOMENTUM_LONG_MODEL = FrozenLogisticModel(
     feature_names=(
         "vwap_dist_bps",
@@ -325,6 +327,71 @@ ML_VWAP_REGIME_RSJ_MODEL = FrozenLogisticModel(
     prob_threshold=0.48,
 )
 
+# Iteration 7 frozen symmetric model #5 (Track ④+⑤: Lopez de Prado day-anchored Symmetric
+# CUSUM vol_mult=0.8 + regime/RSJ/Kalman/flow L2 logistic model, reg10_no_tod, l2=150, p>=0.48;
+# MOEX-33 front-only 5m trade bars, 100% stateless live==backtest parity, 0/124,403 slice mismatches).
+# Trained strictly on 60% purged split: n=30, net=+22.1 bps (WR=53.3%);
+# Validated OOS 60/40 (2h embargo): n=21, 120m net=+54.9 bps (WR=85.7%, PF=8.10, D=0.31);
+# ALL: n=53 (23d, 27 tk), +38.7 bps (med=+35.8, clip200=+38.7, cluster_t=+2.21);
+# 3-fold expanding purged WF: +34.9 bps (3/3 folds +); +5m/+10m: +35.1/+33.1 bps;
+# 2x cost: +25.8 bps (OOS +42.2); real sp_avg: +52.6 bps (n=8); LOTO min=+33.5 bps;
+# L: n=23 (+40.9) / S: n=30 (+37.0) | TQBR: n=38 (+38.8) / SPBFUT: n=15 (+38.3);
+# Overlap: 4% vs vwap_pm_rsj_pullback, 6% vs ml_vwap_regime_rsj.
+# Caveat: 8f OHLCV subset (without nt_z/ats_z) did not pass blind WF5 on Feb-Aug SC204d
+# (-6.2..-16.9 bps), so model remains strictly SHADOW-gated until >=5 live observations resolve.
+ML_CUSUM_REGIME_RSJ_MODEL = FrozenLogisticModel(
+    feature_names=(
+        "nt_z",
+        "ats_z",
+        "s_zkf",
+        "log_vr",
+        "ker_12",
+        "rv_comp",
+        "s_rsj_12",
+        "s_zkf_x_ker12",
+        "log_vr_x_neg_rv_comp",
+        "s_rsj_24",
+    ),
+    means=(
+        1.35378,
+        1.05002,
+        1.784545,
+        1.381615,
+        0.490677,
+        0.160463,
+        0.649084,
+        0.956124,
+        -0.3266,
+        0.44363,
+    ),
+    stds=(
+        0.998201,
+        1.020515,
+        1.727143,
+        0.780179,
+        0.194956,
+        0.337214,
+        0.271968,
+        1.079919,
+        0.608387,
+        0.30417,
+    ),
+    weights=(
+        0.002564,
+        0.056516,
+        -0.074821,
+        0.014393,
+        0.032815,
+        0.091037,
+        0.045044,
+        -0.031045,
+        -0.015743,
+        -0.113027,
+    ),
+    intercept=-0.470651,
+    prob_threshold=0.48,
+)
+
 
 def _mean(values: Sequence[float]) -> float:
     return (sum(values) / len(values)) if values else 0.0
@@ -405,108 +472,9 @@ def evaluate_alpha_lab_instrument_bars(
     *,
     max_entry_spread_bps: float = 15.0,
 ) -> list[AlphaLabDetection]:
-    """Evaluate validated Alpha Pattern Lab detectors on the latest closed 10m bar (zero lookahead)."""
-    if not instrument_id or len(bars_10m) < ALPHA_LAB_MIN_BARS_10M:
-        return []
-    cur = bars_10m[-1]
-    if not (
-        math.isfinite(cur.open)
-        and math.isfinite(cur.high)
-        and math.isfinite(cur.low)
-        and math.isfinite(cur.close)
-        and min(cur.open, cur.high, cur.low, cur.close) > 0
-    ):
-        return []
-    if cur.spread_bps is not None and cur.spread_bps > max_entry_spread_bps:
-        return []
-
-    msk = cur.ts + timedelta(hours=3)
-    if msk.weekday() >= 5:
-        return []
-    hm_msk = msk.hour * 60 + msk.minute
-    if not (10 * 60 <= hm_msk <= 18 * 60 + 10):
-        return []
-
-    closes = [b.close for b in bars_10m]
-    if any(not math.isfinite(c) or c <= 0 for c in closes[-25:]):
-        return []
-
-    i = len(bars_10m) - 1
-    vwap = _compute_session_vwap(bars_10m, msk.strftime("%Y-%m-%d"))
-    if vwap <= 0:
-        return []
-    vd = ((cur.close - vwap) / vwap) * 10_000.0
-    if vd < 60.0:
-        return []
-
-    # True range & volume baselines strictly over prior 18 closed bars (indices i-18..i-1)
-    trs: list[float] = []
-    rets: list[float] = []
-    vols: list[float] = []
-    for k in range(i - 18, i):
-        bk = bars_10m[k]
-        prev_c = bars_10m[k - 1].close
-        hi = max(bk.high, bk.open, bk.close)
-        lo = min(bk.low, bk.open, bk.close)
-        trs.append(max(hi - lo, abs(hi - prev_c), abs(lo - prev_c)))
-        rets.append(((bk.close - prev_c) / prev_c) if prev_c > 0 else 0.0)
-        vols.append(max(bk.volume, 0.0))
-
-    atr_18 = _mean(trs)
-    vol_base = _mean(vols)
-    vol_ratio = (max(cur.volume, 0.0) / vol_base) if vol_base > 1e-12 else 1.0
-    hi_cur = max(cur.high, cur.open, cur.close)
-    lo_cur = min(cur.low, cur.open, cur.close)
-    rng = hi_cur - lo_cur
-    ibs = ((cur.close - lo_cur) / rng) if rng > 1e-12 else 0.5
-    rel_rng = (rng / atr_18) if atr_18 > 1e-12 else 1.0
-
-    r3 = ((cur.close - closes[i - 3]) / closes[i - 3]) * 10_000.0
-    r12 = ((cur.close - closes[i - 12]) / closes[i - 12]) * 10_000.0
-    r24 = ((cur.close - closes[i - 24]) / closes[i - 24]) * 10_000.0
-
-    abs_path = sum(abs(closes[k] - closes[k - 1]) for k in range(i - 11, i + 1))
-    ker_12 = (abs(cur.close - closes[i - 12]) / abs_path) if abs_path > 1e-12 else 0.0
-    sk_18 = _skewness(rets)
-    log_vr = math.log1p(max(vol_ratio, 0.0))
-    clamped_rel_rng = min(rel_rng, 5.0)
-
-    ticker = instrument_id.upper().split("_", maxsplit=1)[0]
-    detections: list[AlphaLabDetection] = []
-
-    # 1. ML Meta-Model #1: Institutional VWAP Accumulation Pause (Long, 10:10-16:30 MSK)
-    if 10 * 60 + 10 <= hm_msk <= 16 * 60 + 30:
-        feats_long = (
-            vd,
-            r3,
-            r12,
-            r24,
-            ibs - 0.5,
-            log_vr,
-            ker_12,
-            sk_18,
-            clamped_rel_rng,
-        )
-        prob_long = ML_VWAP_MOMENTUM_LONG_MODEL.predict_proba(feats_long)
-        if prob_long >= ML_VWAP_MOMENTUM_LONG_MODEL.prob_threshold:
-            detections.append(
-                AlphaLabDetection(
-                    signal_type="ml_vwap_momentum_long",
-                    ticker=ticker,
-                    direction="long",
-                    entry_price=cur.close,
-                    target_price=round(cur.close * 1.006, 6),
-                    stop_price=round(cur.close * 0.995, 6),
-                    confidence_score=round(prob_long, 4),
-                    reason_ru=(
-                        f"ML-модель (p={prob_long:.2f}): удержание +{vd:.0f} б.п. над VWAP "
-                        f"на объёме x{vol_ratio:.1f} и паузе 30м ({r3:+.0f} б.п.)"
-                    ),
-                )
-            )
-
-    # Note: ml_meta_vwap_fade_short was retired in Iteration 4 after 10.5m negative re-audit.
-    return detections
+    """Retired Iteration 1 10m evaluator (kept for backwards compatibility; returns empty list)."""
+    _ = (instrument_id, bars_10m, max_entry_spread_bps)
+    return []
 
 
 def _kalman_pair_residuals_py(
@@ -829,6 +797,82 @@ def _build_loo_market_grid(
     return gmap, tot_r, tot_cnt, core_ret_by_inst
 
 
+def _compute_session_vds_today(bars: Sequence[TradeBar5m], day_msk: str) -> list[float]:
+    """Return causal main-session VWAP distances (bps) for each bar on ``day_msk``."""
+    cpv = 0.0
+    cq = 0.0
+    vds: list[float] = []
+    for b in bars:
+        b_msk = b.ts + timedelta(hours=3)
+        if b_msk.strftime("%Y-%m-%d") != day_msk:
+            continue
+        b_hm = b_msk.hour * 60 + b_msk.minute
+        if 10 * 60 <= b_hm <= 18 * 60 + 45:
+            cpv += max(b.sum_pv, 0.0)
+            cq += max(b.sum_qty, 0.0)
+            vw = (cpv / cq) if cq > 0.0 else b.close
+            vds.append(((b.close - vw) / vw) * 10_000.0 if vw > 0.0 else 0.0)
+    return vds
+
+
+def _is_fresh_vd_crossing(
+    vds: Sequence[float],
+    threshold_bps: float,
+    lookback_bars: int,
+) -> bool:
+    """Return True iff the latest bar crosses ``|vd| >= threshold_bps`` after ``lookback_bars`` calm bars."""
+    if not vds or abs(vds[-1]) < threshold_bps:
+        return False
+    if lookback_bars <= 0:
+        return True
+    prev = vds[max(0, len(vds) - 1 - lookback_bars) : -1]
+    return all(abs(v) < threshold_bps for v in prev)
+
+
+def _compute_day_cusum_last(
+    bars: Sequence[TradeBar5m],
+    rets: Sequence[float],
+    *,
+    vol_mult: float = 0.8,
+    min_rv_bps: float = 30.0,
+) -> int:
+    """Day-anchored Lopez de Prado Symmetric CUSUM trigger on ``bars[-1]`` (+1/-1/0)."""
+    n = len(bars)
+    if n < 72 or n != len(rets):
+        return 0
+    s_pos = 0.0
+    s_neg = 0.0
+    cur_day = ""
+    rv2_sum = 0.0
+    last_hit = 0
+    for k in range(n):
+        r = rets[k]
+        rv2_sum += r * r
+        if k >= 72:
+            pr = rets[k - 72]
+            rv2_sum -= pr * pr
+            rv2_sum = max(rv2_sum, 0.0)
+        day_k = (bars[k].ts + timedelta(hours=3)).strftime("%Y-%m-%d")
+        if day_k != cur_day:
+            cur_day = day_k
+            s_pos = 0.0
+            s_neg = 0.0
+        rv_bps = math.sqrt(rv2_sum) * 10_000.0 if k >= 71 else 0.0
+        thr = vol_mult * max(rv_bps, min_rv_bps)
+        r_bps = r * 10_000.0
+        s_pos = max(0.0, s_pos + r_bps)
+        s_neg = min(0.0, s_neg + r_bps)
+        if s_pos >= thr:
+            last_hit = 1
+            s_pos = 0.0
+        elif s_neg <= -thr:
+            last_hit = -1
+            s_neg = 0.0
+        else:
+            last_hit = 0
+    return last_hit
+
+
 def evaluate_vwap_pm_rsj_pullback(
     instrument_id: str,
     bars_5m: Sequence[TradeBar5m],
@@ -836,17 +880,18 @@ def evaluate_vwap_pm_rsj_pullback(
     min_abs_vd_bps: float = 60.0,
     max_s_rsj_24: float = -0.25,
     max_entry_spread_bps: float = 15.0,
+    crossing_lookback_bars: int = 1,
 ) -> AlphaLabDetection | None:
-    """Evaluate zero-parameter US-window pullback rule (Track ①+②+④: Gao 2018 + BLZ 2020 RSJ).
+    """Evaluate zero-parameter US-window crossing pullback rule (Track ①+②+④: Gao 2018 + BLZ 2020 RSJ).
 
     CORE-25 TQBR only, weekday 15:30–16:30 MSK (+120m finishes by 18:30 MSK, before 18:45 close).
-    Upgraded in Iteration 6 after live-parity post-trigger cooldown audit exposed a pre-RSJ
-    cooldown mismatch in Iteration 5's ``15:00–16:30, |vd|>=45`` rule (15:00–15:29 lost -27.4 bps).
-    Verified on 10.5m CORE-25 (2026-02-16..2026-12-24, zero fitted weights, true post-trigger CD):
-    - ALL: n=197 (83 days), +25.6 bps net (median +20.8, clip200 +24.7), 8/11 positive months
-    - 60/40: TR=+23.9 (n=118), OOS=+26.7 (n=78, WR=61.5%, PF=1.94, D=0.33), WF5 5/5 folds +
-    - +5m/+10m delay: +35.5/+28.6 bps OOS; 2x cost (28 bps): +12.7 bps OOS; LOTO min=+21.7 bps
-    - Real spread (Nov19-Dec24): 9/11 wins (81.8% WR), avg +16.5 bps net.
+    Upgraded in Iteration 7 to stateless ``VD_CROSS_FRESH(60, k=1)`` crossing trigger
+    (``|vd[t]| >= 60`` AND ``|vd[t-1]| < 60`` on same day -> 100% live == backtest parity).
+    Verified on 10.5m CORE-25 (2026-02-16..2026-12-24, zero fitted weights, 5/5 |vd|=50..70 PASS):
+    - ALL: n=121 (55d, 22 tk), +39.3 bps net (med +31.9, clip200 +35.3, t=+2.11), 8/10 mo +
+    - 60/40: TR=+49.6 (n=71, WR=70.4%), OOS=+20.6 (n=48, WR=66.7%, PF=1.72, D=0.19), WF5 4/5
+    - L: +32.0 (n=44), S: +43.5 (n=77); h60: +20.6; +5m/+10m: +35.2/+34.5; 2x: +25.3; LOTO +35.5
+    - Real spread (Nov19-Dec24): 5/5 wins (100% WR), avg +39.4 bps net; Sep-Dec TTL: +9.5 (S +16.9).
     """
     inst = (instrument_id or "").upper()
     if inst not in ALPHA_LAB_CORE_25_TQBR:
@@ -867,12 +912,10 @@ def evaluate_vwap_pm_rsj_pullback(
     if not (15 * 60 + 30 <= hm_msk <= 16 * 60 + 30):
         return None
 
-    vwap = _compute_session_vwap_5m(bars, msk.strftime("%Y-%m-%d"))
-    if vwap <= 0.0:
+    vds = _compute_session_vds_today(bars, msk.strftime("%Y-%m-%d"))
+    if not _is_fresh_vd_crossing(vds, min_abs_vd_bps, crossing_lookback_bars):
         return None
-    vd = ((cur.close - vwap) / vwap) * 10_000.0
-    if abs(vd) < min_abs_vd_bps:
-        return None
+    vd = vds[-1]
 
     log_c = [math.log(b.close) for b in bars[-25:]]
     rets: list[float] = []
@@ -906,7 +949,7 @@ def evaluate_vwap_pm_rsj_pullback(
         stop_price=round(cur.close * sl_mult, 6),
         confidence_score=conf,
         reason_ru=(
-            f"Окно США {msk.strftime('%H:%M')} МСК (Gao+RSJ): VWAP {vd:+.0f} б.п., "
+            f"Окно США {msk.strftime('%H:%M')} МСК (Gao+RSJ, пробой VWAP): {vd:+.0f} б.п., "
             f"s_RSJ_24={s_rsj_24:+.2f} (откат против тренда перед закрытием)"
         ),
     )
@@ -917,9 +960,9 @@ def evaluate_alpha_lab_iter5_5m_universe(
     *,
     max_entry_spread_bps: float = 15.0,
 ) -> list[AlphaLabDetection]:
-    """Evaluate Iteration 5 5m detectors (``vwap_pm_rsj_pullback`` + ``ml_vwap_regime_rsj``)."""
+    """Evaluate stateless 5m Alpha Lab detectors (``vwap_pm_rsj_pullback`` v3, ``ml_vwap_regime_rsj`` k=12, ``ml_cusum_regime_rsj``)."""
     detections: list[AlphaLabDetection] = []
-    # 1. Zero-parameter Track ①+②+④ rule on CORE-25 TQBR (no market grid needed).
+    # 1. Zero-parameter Track ①+②+④ stateless crossing rule on CORE-25 TQBR (no market grid needed).
     for inst in sorted(bars_by_inst):
         det_pm = evaluate_vwap_pm_rsj_pullback(
             inst, bars_by_inst[inst], max_entry_spread_bps=max_entry_spread_bps
@@ -927,7 +970,7 @@ def evaluate_alpha_lab_iter5_5m_universe(
         if det_pm is not None:
             detections.append(det_pm)
 
-    # 2. Nonlinear interaction L2 model on MOEX-33 (requires LOO CORE-25 market grid).
+    # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
     grid_ctx = _build_loo_market_grid(bars_by_inst)
     if grid_ctx is None:
         return detections
@@ -953,12 +996,11 @@ def evaluate_alpha_lab_iter5_5m_universe(
         if not (10 * 60 + 20 <= hm_msk <= 16 * 60 + 30):
             continue
 
-        vwap = _compute_session_vwap_5m(bars, msk.strftime("%Y-%m-%d"))
-        if vwap <= 0.0:
-            continue
-        vd = ((cur.close - vwap) / vwap) * 10_000.0
-        if abs(vd) < 60.0:
-            continue
+        day_msk = msk.strftime("%Y-%m-%d")
+        vds = _compute_session_vds_today(bars, day_msk)
+        vd = vds[-1] if vds else 0.0
+        # Stateless 1h hysteresis crossing gate for ml_vwap_regime_rsj (k=12 -> 100% live==backtest parity).
+        vd_cross_k12 = _is_fresh_vd_crossing(vds, 60.0, 12)
 
         log_c = [math.log(b.close) for b in bars]
         rets = [0.0] * n
@@ -969,6 +1011,10 @@ def evaluate_alpha_lab_iter5_5m_universe(
             elif r < -0.08:
                 r = -0.08
             rets[k] = r
+
+        cusum_sgn = _compute_day_cusum_last(bars, rets, vol_mult=0.8, min_rv_bps=30.0)
+        if not vd_cross_k12 and cusum_sgn == 0:
+            continue
 
         core_rmap = core_ret_by_inst.get(inst)
         mkt_lp: list[float] = []
@@ -1008,43 +1054,86 @@ def evaluate_alpha_lab_iter5_5m_universe(
         rv_comp = math.log(rv12 / rv72_1h) if (rv12 > 1e-8 and rv72_1h > 1e-8) else 0.0
 
         rsj_12 = _compute_rsj_last(rets, 12)
-        is_long = vd >= 60.0
-        sgn = 1.0 if is_long else -1.0
-        s_zkf = sgn * z_kf
-        s_rsj_12 = sgn * rsj_12
-        feats = (
-            nt_z,
-            ats_z,
-            s_zkf,
-            log_vr,
-            ker_12,
-            rv_comp,
-            s_rsj_12,
-            s_zkf * ker_12,
-            log_vr * (-rv_comp),
-        )
-        prob = ML_VWAP_REGIME_RSJ_MODEL.predict_proba(feats)
-        if prob >= ML_VWAP_REGIME_RSJ_MODEL.prob_threshold:
-            ticker = inst.upper().split("_", maxsplit=1)[0]
-            sig_type = "ml_vwap_regime_rsj_long" if is_long else "ml_vwap_regime_rsj_short"
-            direction = "long" if is_long else "short"
-            tp_mult = 1.006 if is_long else 0.994
-            sl_mult = 0.995 if is_long else 1.005
-            detections.append(
-                AlphaLabDetection(
-                    signal_type=sig_type,
-                    ticker=ticker,
-                    direction=direction,
-                    entry_price=cur.close,
-                    target_price=round(cur.close * tp_mult, 6),
-                    stop_price=round(cur.close * sl_mult, 6),
-                    confidence_score=round(prob, 4),
-                    reason_ru=(
-                        f"ML-режим (p={prob:.2f}): VWAP {vd:+.0f} б.п., KER={ker_12:.2f}, "
-                        f"rv_comp={rv_comp:+.2f}, s_RSJ_12={s_rsj_12:+.2f}, Kalman z={z_kf:+.2f}"
-                    ),
-                )
+        ticker = inst.upper().split("_", maxsplit=1)[0]
+
+        if vd_cross_k12:
+            is_long = vd >= 60.0
+            sgn = 1.0 if is_long else -1.0
+            s_zkf = sgn * z_kf
+            s_rsj_12 = sgn * rsj_12
+            feats = (
+                nt_z,
+                ats_z,
+                s_zkf,
+                log_vr,
+                ker_12,
+                rv_comp,
+                s_rsj_12,
+                s_zkf * ker_12,
+                log_vr * (-rv_comp),
             )
+            prob = ML_VWAP_REGIME_RSJ_MODEL.predict_proba(feats)
+            if prob >= ML_VWAP_REGIME_RSJ_MODEL.prob_threshold:
+                sig_type = "ml_vwap_regime_rsj_long" if is_long else "ml_vwap_regime_rsj_short"
+                direction = "long" if is_long else "short"
+                tp_mult = 1.006 if is_long else 0.994
+                sl_mult = 0.995 if is_long else 1.005
+                detections.append(
+                    AlphaLabDetection(
+                        signal_type=sig_type,
+                        ticker=ticker,
+                        direction=direction,
+                        entry_price=cur.close,
+                        target_price=round(cur.close * tp_mult, 6),
+                        stop_price=round(cur.close * sl_mult, 6),
+                        confidence_score=round(prob, 4),
+                        reason_ru=(
+                            f"ML-режим (p={prob:.2f}, пробой VWAP 1ч): {vd:+.0f} б.п., "
+                            f"KER={ker_12:.2f}, rv_comp={rv_comp:+.2f}, "
+                            f"s_RSJ_12={s_rsj_12:+.2f}, Kalman z={z_kf:+.2f}"
+                        ),
+                    )
+                )
+
+        if cusum_sgn != 0:
+            is_long_c = cusum_sgn > 0
+            sgn_c = 1.0 if is_long_c else -1.0
+            s_zkf_c = sgn_c * z_kf
+            s_rsj_12_c = sgn_c * rsj_12
+            s_rsj_24_c = sgn_c * _compute_rsj_last(rets, 24)
+            feats_c = (
+                nt_z,
+                ats_z,
+                s_zkf_c,
+                log_vr,
+                ker_12,
+                rv_comp,
+                s_rsj_12_c,
+                s_zkf_c * ker_12,
+                log_vr * (-rv_comp),
+                s_rsj_24_c,
+            )
+            prob_c = ML_CUSUM_REGIME_RSJ_MODEL.predict_proba(feats_c)
+            if prob_c >= ML_CUSUM_REGIME_RSJ_MODEL.prob_threshold:
+                sig_type_c = "ml_cusum_regime_rsj_long" if is_long_c else "ml_cusum_regime_rsj_short"
+                direction_c = "long" if is_long_c else "short"
+                tp_mult_c = 1.006 if is_long_c else 0.994
+                sl_mult_c = 0.995 if is_long_c else 1.005
+                detections.append(
+                    AlphaLabDetection(
+                        signal_type=sig_type_c,
+                        ticker=ticker,
+                        direction=direction_c,
+                        entry_price=cur.close,
+                        target_price=round(cur.close * tp_mult_c, 6),
+                        stop_price=round(cur.close * sl_mult_c, 6),
+                        confidence_score=round(prob_c, 4),
+                        reason_ru=(
+                            f"ML-CUSUM (p={prob_c:.2f}, m=0.8): rv_comp={rv_comp:+.2f}, "
+                            f"s_RSJ_24={s_rsj_24_c:+.2f}, Kalman z={z_kf:+.2f}, ats_z={ats_z:+.1f}"
+                        ),
+                    )
+                )
     return detections
 
 

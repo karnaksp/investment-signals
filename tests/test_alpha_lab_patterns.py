@@ -14,12 +14,14 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     ALPHA_LAB_MIN_BARS_5M_FLOW,
     ALPHA_LAB_MIN_PROSPECTIVE_LIVE_OBS,
     ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+    ML_CUSUM_REGIME_RSJ_MODEL,
     ML_VWAP_MOMENTUM_LONG_MODEL,
     ML_VWAP_REGIME_RSJ_MODEL,
     ML_VWAP_RES_FLOW_MODEL,
     AlphaLabCandle,
     FrozenLogisticModel,
     TradeBar5m,
+    _compute_day_cusum_last,
     compute_okx_moex_basis_baseline,
     evaluate_alpha_lab_instrument_bars,
     evaluate_alpha_lab_iter5_5m_universe,
@@ -81,7 +83,12 @@ def _make_series(
 
 
 def test_frozen_logistic_models_numerical_stability() -> None:
-    for model in (ML_VWAP_MOMENTUM_LONG_MODEL, ML_VWAP_RES_FLOW_MODEL, ML_VWAP_REGIME_RSJ_MODEL):
+    for model in (
+        ML_VWAP_MOMENTUM_LONG_MODEL,
+        ML_VWAP_RES_FLOW_MODEL,
+        ML_VWAP_REGIME_RSJ_MODEL,
+        ML_CUSUM_REGIME_RSJ_MODEL,
+    ):
         p_pos = model.predict_proba([1e9] * len(model.weights))
         p_neg = model.predict_proba([-1e9] * len(model.weights))
         p_nan = model.predict_proba([math.nan] * len(model.weights))
@@ -136,7 +143,7 @@ def test_dual_ml_models_fire_with_exact_training_semantics() -> None:
         else:
             tweaked_long.append(replace(b, open=101.08, high=101.18, low=100.98, close=101.02, volume=1800.0))
     long_dets = evaluate_alpha_lab_instrument_bars("SBER_TQBR", tweaked_long)
-    assert any(d.signal_type == "ml_vwap_momentum_long" and d.direction == "long" for d in long_dets)
+    assert long_dets == []  # Retired in Iteration 7 after post-CD 10.5m negative audit
 
     # Retired ml_meta_vwap_fade_short must no longer be emitted even on low-volume rallies
     bars_short = _make_series(n=45, base_px=100.0, last_close=101.8, last_vol=15.0, hour_utc=14, minute_utc=20)
@@ -176,11 +183,12 @@ def test_resample_candles_to_10m_filters_bad_prices() -> None:
 def test_alpha_lab_labels_and_playbooks_registered() -> None:
     expected = frozenset(
         {
-            "ml_vwap_momentum_long",
             "ml_vwap_res_flow_long",
             "ml_vwap_res_flow_short",
             "ml_vwap_regime_rsj_long",
             "ml_vwap_regime_rsj_short",
+            "ml_cusum_regime_rsj_long",
+            "ml_cusum_regime_rsj_short",
             "vwap_pm_rsj_pullback_long",
             "vwap_pm_rsj_pullback_short",
             "okx_moex_basis_z_mr_long",
@@ -191,6 +199,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
     assert "ml_meta_vwap_fade_short" not in ALPHA_LAB_SHADOW_SIGNAL_TYPES
     assert "ml_meta_vwap_fade_short" not in SIGNAL_PLAYBOOKS
     assert "архив" in signal_type_label_ru("ml_meta_vwap_fade_short")
+    assert "ml_vwap_momentum_long" not in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert "ml_vwap_momentum_long" not in SIGNAL_PLAYBOOKS
+    assert "архив" in signal_type_label_ru("ml_vwap_momentum_long")
     for st in ALPHA_LAB_SHADOW_SIGNAL_TYPES:
         lbl = signal_type_label_ru(st)
         assert lbl != st.replace("_", " ").capitalize()
@@ -285,7 +296,7 @@ def test_evaluate_vwap_res_flow_universe_emits_long_and_short() -> None:
 def test_prospective_guard_keeps_alpha_lab_in_shadow_until_live_samples() -> None:
     obs = [
         ShadowObservation(
-            signal_type="ml_vwap_momentum_long",
+            signal_type="ml_cusum_regime_rsj_long",
             ticker="SBER",
             day_utc=f"2026-12-{10 + (k % 10):02d}",
             regime="TREND",
@@ -295,7 +306,7 @@ def test_prospective_guard_keeps_alpha_lab_in_shadow_until_live_samples() -> Non
         )
         for k in range(30)
     ]
-    v = select_best_horizon_verdict("ml_vwap_momentum_long", obs, obs, obs)
+    v = select_best_horizon_verdict("ml_cusum_regime_rsj_long", obs, obs, obs)
     assert v.gate_status == "AUTO_PROMOTED"
 
     live_n = 2
@@ -426,6 +437,7 @@ def _build_pm_rsj_bars(
     day_offset: int = 0,
     spread_bps: float | None = 3.0,
     adverse_pullback: bool = True,
+    stale_above_threshold: bool = False,
 ) -> list[TradeBar5m]:
     # 2026-12-22 is Tuesday; 26 closed 5m bars ending at 15:30 MSK.
     end_ts = datetime(2026, 12, 22, end_hour_utc, end_min_utc, tzinfo=UTC) + timedelta(days=day_offset)
@@ -437,15 +449,18 @@ def _build_pm_rsj_bars(
         if k == 0:
             px, qty = anchor_px, 5000.0
         elif k == 1:
-            px, qty = anchor_px + sign * 1.4, 50.0
-        elif adverse_pullback:
-            # Gradual pullback against ``sign`` with several negative steps and tiny rebounds -> s_RSJ_24 < -0.25.
+            px, qty = anchor_px + sign * (1.4 if stale_above_threshold else 1.22), 50.0
+        elif adverse_pullback and k < 25:
+            # Gradual pullback from +122 bps to ~+58 bps at k=24 -> fresh crossing at k=25!
             step = -0.04 if (k % 3 != 0) else 0.01
             px = bars[-1].close + sign * step
             qty = 30.0
+        elif adverse_pullback and k == 25:
+            px = anchor_px + sign * 0.76
+            qty = 80.0
         else:
             # Pure smooth trend in favor of ``sign`` -> s_RSJ_24 > 0 (must not fire).
-            px = bars[-1].close + sign * 0.03
+            px = (bars[-1].close + sign * 0.03) if k < 25 else (anchor_px + sign * 0.76)
             qty = 30.0
         bars.append(
             TradeBar5m(
@@ -471,14 +486,16 @@ def test_vwap_pm_rsj_pullback_long_short_and_guards() -> None:
     assert det_s.signal_type == "vwap_pm_rsj_pullback_short"
     assert det_s.direction == "short"
 
-    # Guard checks: non-CORE25, positive RSJ, pre-15:30 toxic zone, sub-60bp |vd|, morning, weekend, wide spread
+    # Guard checks: stale bar already above 60 bps (Iteration 7 k=1 crossing!), non-CORE25,
+    # positive RSJ, pre-15:30 toxic zone, sub-60bp |vd|, morning, weekend, wide spread
+    assert evaluate_vwap_pm_rsj_pullback("SBER_TQBR", _build_pm_rsj_bars(sign=1.0, stale_above_threshold=True)) is None
     assert evaluate_vwap_pm_rsj_pullback("EUTR_TQBR", _build_pm_rsj_bars(sign=1.0)) is None
     assert evaluate_vwap_pm_rsj_pullback("SBER_TQBR", _build_pm_rsj_bars(sign=1.0, adverse_pullback=False)) is None
     assert evaluate_vwap_pm_rsj_pullback("SBER_TQBR", _build_pm_rsj_bars(sign=1.0, end_hour_utc=12, end_min_utc=25)) is None
     assert evaluate_vwap_pm_rsj_pullback("SBER_TQBR", _build_pm_rsj_bars(sign=1.0, end_hour_utc=10)) is None
     assert evaluate_vwap_pm_rsj_pullback("SBER_TQBR", _build_pm_rsj_bars(sign=1.0, day_offset=-2)) is None
     assert evaluate_vwap_pm_rsj_pullback("SBER_TQBR", _build_pm_rsj_bars(sign=1.0, spread_bps=25.0)) is None
-    # Sub-60 bps |vd| (e.g. +50 bps) must be filtered out after Iteration 6 live-parity upgrade
+    # Sub-60 bps |vd| (e.g. +50 bps) must be filtered out after Iteration 6/7 upgrade
     mild_bars = _build_pm_rsj_bars(sign=1.0)
     mild_bars = [
         replace(b, close=100.0 + (b.close - 100.0) * 0.5, sum_pv=(100.0 + (b.close - 100.0) * 0.5) * b.sum_qty)
@@ -487,8 +504,10 @@ def test_vwap_pm_rsj_pullback_long_short_and_guards() -> None:
     assert evaluate_vwap_pm_rsj_pullback("SBER_TQBR", mild_bars) is None
 
 
-def test_evaluate_alpha_lab_iter5_5m_universe_emits_regime_rsj_and_pm_pullback() -> None:
-    # Reuse CORE-25 universe fixture where target has fresh VWAP breakout + adverse RSJ_12 + clean KER + high volume.
+def test_evaluate_alpha_lab_iter5_5m_universe_emits_regime_rsj_k12_and_cusum() -> None:
+    # Build CORE-25 universe ending at 2026-12-22 12:30 UTC (15:30 MSK, Tuesday):
+    # - NVTK_TQBR stays inside |vd| < 60 bps for the prior 12 bars, then crosses +120 bps on the last bar
+    #   with high volume and calm trade count -> triggers ml_vwap_regime_rsj_long (k=12) AND cusum check.
     n = max(ALPHA_LAB_MIN_BARS_5M_FLOW + 15, 140)
     end_ts = datetime(2026, 12, 22, 12, 30, tzinfo=UTC)  # 15:30 MSK
     times = [end_ts - timedelta(minutes=5 * (n - 1 - k)) for k in range(n)]
@@ -502,11 +521,9 @@ def test_evaluate_alpha_lab_iter5_5m_universe_emits_regime_rsj_and_pm_pullback()
                     qty, nt = 100.0 + 80.0 * (k % 3), 15 + 10 * (k % 3)
                 elif k == n - 30:
                     px, qty, nt = 100.0, 5000.0, 80
-                elif k == n - 13:
-                    px, qty, nt = 101.6, 100.0, 15
                 elif k < n - 1:
-                    # Gradual adverse pullback inside strong breakout -> s_RSJ_12 < 0, calm nt_z
-                    px = series[-1].close + (-0.06 if k % 3 != 0 else 0.02)
+                    # Keep |vd| strictly below 60 bps during 12-bar hysteresis window with negative RSJ drift
+                    px = 100.40 + (-0.05 if k % 3 != 0 else 0.02)
                     qty, nt = 100.0, 10
                 else:
                     px, qty, nt = 101.2, 2500.0, 12
@@ -521,3 +538,20 @@ def test_evaluate_alpha_lab_iter5_5m_universe_emits_regime_rsj_and_pm_pullback()
     assert "ml_vwap_regime_rsj_long" in st_set
     assert all(0.0 < d.confidence_score < 1.0 for d in dets)
     assert all(d.signal_type in ALPHA_LAB_SHADOW_SIGNAL_TYPES for d in dets)
+
+    # Confirm staleness guard: if bar[-2] was already >=60 bps, ml_vwap_regime_rsj_long MUST NOT fire.
+    stale_map = dict(bars_by_inst)
+    nvtk = list(stale_map["NVTK_TQBR"])
+    nvtk[-2] = replace(nvtk[-2], close=100.9, sum_pv=100.9 * nvtk[-2].sum_qty)
+    stale_map["NVTK_TQBR"] = nvtk
+    stale_dets = evaluate_alpha_lab_iter5_5m_universe(stale_map)
+    assert "ml_vwap_regime_rsj_long" not in {d.signal_type for d in stale_dets}
+
+    # Verify day-anchored CUSUM helper produces exact +1 trigger on sharp breakout bar.
+    c_bars = list(bars_by_inst["NVTK_TQBR"])
+    c_bars[-1] = replace(c_bars[-1], close=103.5, sum_pv=103.5 * c_bars[-1].sum_qty)
+    c_rets = [0.0] + [
+        max(-0.08, min(0.08, math.log(c_bars[k].close / c_bars[k - 1].close)))
+        for k in range(1, len(c_bars))
+    ]
+    assert _compute_day_cusum_last(c_bars, c_rets, vol_mult=0.8, min_rv_bps=30.0) == 1

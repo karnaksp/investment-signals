@@ -26,16 +26,13 @@ from tinvest_signal_engine.domain.futures_expiration import (
 from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     ALPHA_LAB_OKX_CRYPTO_PAIRS,
     ALPHA_LAB_SHADOW_SIGNAL_TYPES,
-    AlphaLabCandle,
     OkxMoexBasisBaseline,
     TradeBar5m,
     compute_okx_moex_basis_baseline,
-    evaluate_alpha_lab_instrument_bars,
     evaluate_alpha_lab_iter5_5m_universe,
     evaluate_okx_moex_basis_z_reversion,
     evaluate_vwap_res_flow_universe,
     is_alpha_lab_moex33_instrument,
-    resample_candles_to_10m,
 )
 from tinvest_signal_engine.domain.indicators.global_parity import (
     detect_global_commodity_lead_moex_lag,
@@ -363,88 +360,13 @@ def _evaluate_live_alpha_lab_patterns(
     try:
         _, ch_db, _, _ = _clickhouse_config()
         ch_db = _safe_ch_db(ch_db)
-        since = (ts - timedelta(hours=72)).strftime("%Y-%m-%d %H:%M:%S")
-        now_10m_floor = ts.replace(minute=(ts.minute // 10) * 10, second=0, microsecond=0).strftime(
-            "%Y-%m-%d %H:%M:%S"
-        )
-        sql = f"""
-        SELECT
-            instrument_id,
-            toStartOfInterval(event_at, INTERVAL 10 MINUTE) AS bar_at,
-            argMin(px, event_at) AS o,
-            max(px) AS h,
-            min(px) AS l,
-            argMax(px, event_at) AS c,
-            avgIf(spread_bps, spread_bps >= 0 AND spread_bps <= 200) AS sp,
-            count() AS v
-        FROM (
-            SELECT
-                instrument_id,
-                event_at,
-                if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
-                   (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
-                   if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px,
-                if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
-                   ((toFloat64(ask_price) - toFloat64(bid_price)) / ((toFloat64(bid_price) + toFloat64(ask_price)) / 2.0)) * 10000.0,
-                   -1.0) AS spread_bps
-            FROM {ch_db}.market_reference_ticks
-            WHERE event_at >= toDateTime('{since}')
-              AND event_at < toDateTime('{now_10m_floor}')
-              AND (
-                  match(instrument_id, '^(AFLT|ALRS|CHMF|FEES|GAZP|GMKN|LKOH|MAGN|MGNT|MOEX|MTSS|NLMK|NVTK|OZON|PLZL|ROSN|RUAL|SBER|SBERP|SNGS|SNGSP|TATN|TATNP|T|VTBR|YDEX)_TQBR$')
-                  OR match(instrument_id, '^(BM|CR|EU|Eu|GD|GL|GZ|MX|NG|PD|PT|RI|SR|SV|Si)[A-Z][0-9]_SPBFUT$')
-              )
-        )
-        WHERE px > 0
-        GROUP BY instrument_id, bar_at
-        ORDER BY instrument_id, bar_at
-        """
-        rows = _ch_query(sql)
     except Exception as exc:
-        logger.debug("Live Alpha Pattern Lab query failed: %s", exc)
+        logger.debug("Live Alpha Pattern Lab ClickHouse config failed: %s", exc)
         return []
 
-    by_inst: dict[str, list[AlphaLabCandle]] = defaultdict(list)
-    for r in rows:
-        try:
-            dt_raw = str(r["bar_at"]).replace(" ", "T")
-            dt_b = datetime.fromisoformat(dt_raw)
-            if dt_b.tzinfo is None:
-                dt_b = dt_b.replace(tzinfo=UTC)
-            sp_raw = r.get("sp")
-            sp_val = float(sp_raw) if sp_raw is not None and float(sp_raw) >= 0 else None
-            by_inst[str(r["instrument_id"]).upper()].append(
-                AlphaLabCandle(
-                    ts=dt_b + timedelta(minutes=10),
-                    open=float(r["o"]),
-                    high=float(r["h"]),
-                    low=float(r["l"]),
-                    close=float(r["c"]),
-                    volume=float(r["v"]),
-                    spread_bps=sp_val,
-                )
-            )
-        except Exception as exc:
-            logger.debug("Skipping malformed Alpha Lab bar: %s", exc)
-
     out: list[dict[str, object]] = []
-    for inst, bars in by_inst.items():
-        # Restrict Iteration 1 VWAP models to the liquid MOEX-33 universe (Iter 3 re-audit fix).
-        if not is_alpha_lab_moex33_instrument(inst):
-            continue
-        bars_10m = bars if len(bars) >= 43 else resample_candles_to_10m(bars)
-        out.extend(
-            {
-                "at": ts.isoformat(),
-                "signal_type": det.signal_type,
-                "ticker": det.ticker,
-                "entry_price": det.entry_price,
-                "detail": det.reason_ru,
-            }
-            for det in evaluate_alpha_lab_instrument_bars(inst, bars_10m)
-        )
-
-    # Iteration 3 symmetric Kalman-residual + trade-flow model on features_trade_bar_5m (MOEX-33).
+    # Note: Iteration 1 ml_vwap_momentum_long (10m) was retired in Iteration 7 after post-CD audit;
+    # only 5m features_trade_bar_5m query is required for active Alpha Lab detectors.
     try:
         since_flow = (ts - timedelta(days=21)).strftime("%Y-%m-%d %H:%M:%S")
         now_5m_floor = ts.replace(minute=(ts.minute // 5) * 5, second=0, microsecond=0).strftime(
@@ -671,6 +593,8 @@ def _persist_shadow_triggers(
             "vwap_pm_rsj_pullback_short",
             "ml_vwap_regime_rsj_long",
             "ml_vwap_regime_rsj_short",
+            "ml_cusum_regime_rsj_long",
+            "ml_cusum_regime_rsj_short",
         }:
             cd_seconds = 5_400
         elif st in {
