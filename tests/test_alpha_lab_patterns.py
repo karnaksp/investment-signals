@@ -31,6 +31,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     compute_okx_rsj_48,
     evaluate_alpha_lab_instrument_bars,
     evaluate_alpha_lab_iter5_5m_universe,
+    evaluate_cbr_presser_1600_mom_universe,
     evaluate_eve_cont_morn_fade_universe,
     evaluate_gap_id_ov10_fade_short_universe,
     evaluate_gap_sbn_fade_universe,
@@ -45,6 +46,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     is_alpha_lab_moex33_instrument,
     resample_candles_to_10m,
 )
+from tinvest_signal_engine.domain.macro_calendar import parse_macro_calendar_payload
 from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
 from tinvest_signal_engine.domain.shadow_evaluation import (
     ShadowObservation,
@@ -214,6 +216,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "ng_thu_1730_mom_short",
             "mx_thu_1630_mom_long",
             "mx_thu_1630_mom_short",
+            "cbr_presser_1600_mom_long",
+            "cbr_presser_1600_mom_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -1437,3 +1441,146 @@ def test_okx_moex_basis_jump_mr_or1h_confidence_sizing() -> None:
     assert "1.4x" in det_hi.reason_ru
     assert "0.6x" in det_lo.reason_ru
     assert det_hi.confidence_score > det_lo.confidence_score
+
+
+def test_okx_moex_basis_z_2x2_rsj48_tbr60_sizing() -> None:
+    """Verify 2x2 (RSJ48<=0) x (TBR60 aligned>=0) sizing annotations (1.6x/1.0x/0.4x) and fallback."""
+    now_utc = datetime(2026, 12, 24, 12, 2, tzinfo=UTC)
+    moex_disc = 100.0 * math.exp(-30.0 / 10_000.0)
+    bl_best = OkxMoexBasisBaseline(
+        local_ticker="BTCUSDF", mean_bps=0.0, std_bps=10.0, sample_count=144, okx_rsj_48=-0.30, okx_tbr_60m=0.56
+    )
+    bl_mid = OkxMoexBasisBaseline(
+        local_ticker="BTCUSDF", mean_bps=0.0, std_bps=10.0, sample_count=144, okx_rsj_48=-0.30, okx_tbr_60m=0.44
+    )
+    bl_worst = OkxMoexBasisBaseline(
+        local_ticker="BTCUSDF", mean_bps=0.0, std_bps=10.0, sample_count=144, okx_rsj_48=0.30, okx_tbr_60m=0.44
+    )
+    bl_tbr_only = OkxMoexBasisBaseline(
+        local_ticker="BTCUSDF", mean_bps=0.0, std_bps=10.0, sample_count=144, okx_rsj_48=None, okx_tbr_60m=0.56
+    )
+    d_best = evaluate_okx_moex_basis_z_reversion(
+        local_ticker="BTCUSDF", moex_price=moex_disc, okx_price=100.0,
+        baseline=bl_best, now_utc=now_utc, spread_bps=2.0, okx_ret_1h_bps=25.0,
+    )
+    d_mid = evaluate_okx_moex_basis_z_reversion(
+        local_ticker="BTCUSDF", moex_price=moex_disc, okx_price=100.0,
+        baseline=bl_mid, now_utc=now_utc, spread_bps=2.0, okx_ret_1h_bps=25.0,
+    )
+    d_worst = evaluate_okx_moex_basis_z_reversion(
+        local_ticker="BTCUSDF", moex_price=moex_disc, okx_price=100.0,
+        baseline=bl_worst, now_utc=now_utc, spread_bps=2.0, okx_ret_1h_bps=25.0,
+    )
+    d_to = evaluate_okx_moex_basis_z_reversion(
+        local_ticker="BTCUSDF", moex_price=moex_disc, okx_price=100.0,
+        baseline=bl_tbr_only, now_utc=now_utc, spread_bps=2.0, okx_ret_1h_bps=25.0,
+    )
+    assert d_best is not None
+    assert d_mid is not None
+    assert d_worst is not None
+    assert d_to is not None
+    assert "1.6x" in d_best.reason_ru
+    assert "TBR60=56.0%" in d_best.reason_ru
+    assert "1.0x" in d_mid.reason_ru
+    assert "0.4x" in d_worst.reason_ru
+    assert "1.4x" in d_to.reason_ru
+    assert d_best.confidence_score > d_mid.confidence_score > d_worst.confidence_score
+
+
+def _make_cbr_fri_bars(
+    *,
+    day_utc: tuple[int, int, int] = (2026, 12, 18),
+    pre_mult: float = 1.008,
+    end_hm_msk: tuple[int, int] = (16, 0),
+    include_1600: bool = True,
+    prior_day_qty: float = 12000.0,
+    spread_bps: float = 2.0,
+) -> list[TradeBar5m]:
+    y, m, d = day_utc
+    prev_day = datetime(y, m, d, 12, 0, tzinfo=UTC) - timedelta(days=1)
+    # 15:00 MSK = 12:00 UTC, 16:00 MSK = 13:00 UTC
+    bars = [
+        TradeBar5m(ts=prev_day, close=2800.0, sum_qty=prior_day_qty, sum_pv=2800.0 * prior_day_qty, n_trades=200),
+        TradeBar5m(ts=datetime(y, m, d, 12, 0, tzinfo=UTC), close=2800.0, sum_qty=100.0, sum_pv=280000.0, n_trades=20),
+    ]
+    end_min = end_hm_msk[0] * 60 + end_hm_msk[1]
+    if include_1600 and end_min > 16 * 60:
+        bars.append(
+            TradeBar5m(
+                ts=datetime(y, m, d, 13, 0, tzinfo=UTC),
+                close=2800.0 * pre_mult,
+                sum_qty=100.0,
+                sum_pv=280000.0 * pre_mult,
+                n_trades=20,
+                spread_bps=spread_bps,
+            )
+        )
+    end_utc_min = end_min - 180
+    bars.append(
+        TradeBar5m(
+            ts=datetime(y, m, d, end_utc_min // 60, end_utc_min % 60, tzinfo=UTC),
+            close=2800.0 * pre_mult,
+            sum_qty=100.0,
+            sum_pv=280000.0 * pre_mult,
+            n_trades=20,
+            spread_bps=spread_bps,
+        )
+    )
+    return bars
+
+
+def test_macro_calendar_and_cbr_presser_1600_mom() -> None:
+    """Verify MacroEventCalendar parsing and CBR presser EQ6 detector + placebos/guards."""
+    cal = parse_macro_calendar_payload('{"cbr_key_rate_dates": ["2026-12-18", "bad"], "cpi_release_dates": ["2027-01-13"]}')
+    assert cal.is_cbr_key_rate_day("2026-12-18")
+    assert not cal.is_cbr_key_rate_day("bad")
+    assert cal.is_cpi_release_day("2027-01-13")
+
+    uni = {
+        "MXH7_SPBFUT": _make_cbr_fri_bars(pre_mult=1.009, prior_day_qty=20000.0),
+        "MXM7_SPBFUT": _make_cbr_fri_bars(pre_mult=0.990, prior_day_qty=5000.0),
+        "RIH7_SPBFUT": _make_cbr_fri_bars(pre_mult=0.992, prior_day_qty=15000.0),
+        "SBER_TQBR": _make_cbr_fri_bars(pre_mult=1.007),
+        # Global/FX placebos MUST be ignored
+        "GDH7_SPBFUT": _make_cbr_fri_bars(pre_mult=1.020),
+        "SIH7_SPBFUT": _make_cbr_fri_bars(pre_mult=0.980),
+        "OZON_TQBR": _make_cbr_fri_bars(pre_mult=1.020),
+    }
+    dets = evaluate_cbr_presser_1600_mom_universe(uni, cbr_key_rate_dates=cal.cbr_key_rate_dates)
+    got = {(d.signal_type, d.ticker) for d in dets}
+    assert got == {
+        ("cbr_presser_1600_mom_long", "MXH7"),
+        ("cbr_presser_1600_mom_short", "RIH7"),
+        ("cbr_presser_1600_mom_long", "SBER"),
+    }
+
+    # Non-CBR Friday (2026-12-25) & empty calendar blocked
+    assert evaluate_cbr_presser_1600_mom_universe(uni, cbr_key_rate_dates=frozenset({"2026-12-25"})) == []
+    assert evaluate_cbr_presser_1600_mom_universe(uni, cbr_key_rate_dates=frozenset()) == []
+    # Duplicate 16:05 MSK blocked when 16:00 existed; allowed if 16:00 missing
+    assert evaluate_cbr_presser_1600_mom_universe(
+        {"SBER_TQBR": _make_cbr_fri_bars(end_hm_msk=(16, 5), include_1600=True)},
+        cbr_key_rate_dates=cal.cbr_key_rate_dates,
+    ) == []
+    assert len(evaluate_cbr_presser_1600_mom_universe(
+        {"SBER_TQBR": _make_cbr_fri_bars(end_hm_msk=(16, 5), include_1600=False)},
+        cbr_key_rate_dates=cal.cbr_key_rate_dates,
+    )) == 1
+    # Small move / extreme cap / wide spread blocked
+    assert evaluate_cbr_presser_1600_mom_universe(
+        {"SBER_TQBR": _make_cbr_fri_bars(pre_mult=1.001)}, cbr_key_rate_dates=cal.cbr_key_rate_dates
+    ) == []
+    assert evaluate_cbr_presser_1600_mom_universe(
+        {"SBER_TQBR": _make_cbr_fri_bars(pre_mult=1.15)}, cbr_key_rate_dates=cal.cbr_key_rate_dates
+    ) == []
+    assert evaluate_cbr_presser_1600_mom_universe(
+        {"SBER_TQBR": _make_cbr_fri_bars(spread_bps=18.0)}, cbr_key_rate_dates=cal.cbr_key_rate_dates
+    ) == []
+
+    # Integration through evaluate_alpha_lab_iter5_5m_universe
+    int_types = {d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(uni, cbr_key_rate_dates=cal.cbr_key_rate_dates)}
+    assert {"cbr_presser_1600_mom_long", "cbr_presser_1600_mom_short"} <= int_types
+    for st in ("cbr_presser_1600_mom_long", "cbr_presser_1600_mom_short"):
+        assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert signal_type_label_ru(st) != st
+        assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW

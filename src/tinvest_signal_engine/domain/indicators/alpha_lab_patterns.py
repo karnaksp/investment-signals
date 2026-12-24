@@ -39,6 +39,8 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "ng_thu_1730_mom_short",
         "mx_thu_1630_mom_long",
         "mx_thu_1630_mom_short",
+        "cbr_presser_1600_mom_long",
+        "cbr_presser_1600_mom_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -1108,8 +1110,9 @@ def evaluate_alpha_lab_iter5_5m_universe(
     bars_by_inst: dict[str, Sequence[TradeBar5m]],
     *,
     max_entry_spread_bps: float = 15.0,
+    cbr_key_rate_dates: frozenset[str] | None = None,
 ) -> list[AlphaLabDetection]:
-    """Evaluate stateless 5m Alpha Lab detectors (``vwap_pm_rsj_pullback`` v3, ``ml_vwap_regime_rsj`` k=12, ``ml_cusum_regime_rsj`` p>=0.475, ``ml_zkf_sb_rsj_short``, ``gap_sbn_fade``)."""
+    """Evaluate stateless 5m Alpha Lab detectors (incl. CBR Friday presser continuation when calendar is supplied)."""
     detections: list[AlphaLabDetection] = []
     # 1. Zero-parameter Track ①+②+④ stateless crossing rule on CORE-25 TQBR (no market grid needed).
     for inst in sorted(bars_by_inst):
@@ -1134,6 +1137,16 @@ def evaluate_alpha_lab_iter5_5m_universe(
             max_entry_spread_bps=max_entry_spread_bps,
         )
     )
+
+    # 1g. Zero-parameter Track ②+⑦ CBR key-rate Friday Governor press-conference continuation (15:00→16:00 MSK).
+    if cbr_key_rate_dates:
+        detections.extend(
+            evaluate_cbr_presser_1600_mom_universe(
+                bars_by_inst,
+                cbr_key_rate_dates=cbr_key_rate_dates,
+                max_entry_spread_bps=max_entry_spread_bps,
+            )
+        )
 
     # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
     grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -2162,6 +2175,180 @@ def evaluate_mx_thu_1630_mom_universe(
     ]
 
 
+ALPHA_LAB_CBR_EQ6_TQBR: frozenset[str] = frozenset(
+    {"SBER_TQBR", "GAZP_TQBR", "LKOH_TQBR", "VTBR_TQBR"}
+)
+ALPHA_LAB_CBR_FUT_ROOTS: frozenset[str] = frozenset({"MX", "RI"})
+
+
+def _is_cbr_forts_root(inst: str, root: str) -> bool:
+    u = (inst or "").strip().upper()
+    if not u.endswith("_SPBFUT"):
+        return False
+    head = u.split("_", maxsplit=1)[0]
+    return len(head) == len(root) + 2 and head.startswith(root) and head[-2] in "HMUZ" and head[-1].isdigit()
+
+
+def _select_front_forts_contract(
+    candidates: Sequence[tuple[str, str, list[TradeBar5m]]],
+) -> tuple[str, list[TradeBar5m]] | None:
+    best_inst: str | None = None
+    best_bars: list[TradeBar5m] | None = None
+    best_score: tuple[int, float] = (-1, -1.0)
+    for inst_u, today_key, bars in candidates:
+        vol_by_day: dict[str, float] = {}
+        today_prior_vol = 0.0
+        cur_ts = bars[-1].ts
+        for b in bars:
+            bm = b.ts + timedelta(hours=3)
+            dk = bm.strftime("%Y-%m-%d")
+            if dk < today_key:
+                vol_by_day[dk] = vol_by_day.get(dk, 0.0) + b.sum_qty
+            elif dk == today_key and b.ts < cur_ts:
+                today_prior_vol += b.sum_qty
+        prior_days = sorted(dk for dk, v in vol_by_day.items() if v > 0.0)
+        score = (1, vol_by_day[prior_days[-1]]) if prior_days else (0, today_prior_vol)
+        if score > best_score:
+            best_score = score
+            best_inst = inst_u
+            best_bars = bars
+    if best_inst is None or best_bars is None:
+        return None
+    return best_inst, best_bars
+
+
+def evaluate_cbr_presser_1600_mom_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str],
+    max_entry_spread_bps: float = 15.0,
+    min_abs_pre_bps: float = 30.0,
+    max_abs_pre_bps: float = 1000.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 20 zero-weight ``cbr_presser_1600_mom_{long,short}`` (EQ6).
+
+    Captures the Bank of Russia key-rate Friday Governor press-conference (15:00 MSK)
+    continuation drift from ``15:00 -> 16:00 MSK`` into ``16:00 -> 18:00 MSK`` across
+    domestic rate-sensitive equity index futures (front ``MX``/``RI``) and blue chips
+    (``SBER``, ``GAZP``, ``LKOH``, ``VTBR``). Zero hardcoded dates in ``domain/``.
+
+    Validated across 3 full years (2024–2026, all 24 official cbr.ru dates):
+    - EQ6 (c=10.6–14 bp): n=85 (20d), ALL +51.1 (med +47.4, tcl=+3.25), TR +67.3,
+      OOS +26.9 (WR 58.8%, PF 3.31, D=0.55), WF5 4/5, 24:+94.7/25:+40.5/26:+30.6,
+      day-avg +44.2 (P(>0)=0.9998, P(>+12)=0.9944, drop_top2d=+32.7),
+      2x cost +38.3, d+10m +40.2, d+20m +36.7, EX-JUL +45.7, LOTO min=+48.9.
+    - Placebos: non-CBR Friday MX+RI -26.8 (WF5 0/5), GD -10.0 (IC=+0.042),
+      Si -9.7 (IC=-0.024), CR +7.8 (IC=+0.104).
+    """
+    if not cbr_key_rate_dates:
+        return []
+
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    eq_targets: list[tuple[str, str, list[TradeBar5m]]] = []
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ALPHA_LAB_CBR_FUT_ROOTS if _is_cbr_forts_root(inst_u, r)), None)
+        is_eq = inst_u in ALPHA_LAB_CBR_EQ6_TQBR
+        if matched_root is None and not is_eq:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        msk = cur.ts + timedelta(hours=3)
+        if msk.weekday() != 4:  # Friday only
+            continue
+        today_key = msk.strftime("%Y-%m-%d")
+        if today_key not in cbr_key_rate_dates:
+            continue
+        cur_hm = msk.hour * 100 + msk.minute
+        if not (1600 <= cur_hm <= 1605):
+            continue
+        if matched_root is not None:
+            fut_groups.setdefault(matched_root, []).append((inst_u, today_key, bars))
+        else:
+            eq_targets.append((inst_u, today_key, bars))
+
+    selected: list[tuple[str, str, list[TradeBar5m]]] = list(eq_targets)
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is not None:
+            p_inst, p_bars = picked
+            p_day = (p_bars[-1].ts + timedelta(hours=3)).strftime("%Y-%m-%d")
+            selected.append((p_inst, p_day, p_bars))
+
+    detections: list[AlphaLabDetection] = []
+    for inst_u, today_key, bars in selected:
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            bm = b.ts + timedelta(hours=3)
+            if bm.strftime("%Y-%m-%d") != today_key:
+                continue
+            b_hm = bm.hour * 100 + bm.minute
+            if 1450 <= b_hm <= 1500:
+                anchor_bar = b
+            if 1600 <= b_hm <= 1605:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None:
+            continue
+        if anchor_bar.close <= 0.0:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or abs(pre_bps) < min_abs_pre_bps or abs(pre_bps) > max_abs_pre_bps:
+            continue
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        conf = round(
+            min(0.88, 0.60 + 0.25 * min((abs(pre_bps) - min_abs_pre_bps) / 180.0, 1.0)),
+            4,
+        )
+        if pre_bps > 0.0:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="cbr_presser_1600_mom_long",
+                    ticker=ticker,
+                    direction="long",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 1.008, 6),
+                    stop_price=round(cur.close * 0.994, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Пресс-конференция ЦБ РФ 16:00 МСК (0 весов): "
+                        f"импульс 15:00→16:00 {pre_bps:+.0f} б.п., продолжение до 18:00"
+                    ),
+                )
+            )
+        else:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="cbr_presser_1600_mom_short",
+                    ticker=ticker,
+                    direction="short",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 0.992, 6),
+                    stop_price=round(cur.close * 1.006, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Пресс-конференция ЦБ РФ 16:00 МСК (0 весов): "
+                        f"импульс 15:00→16:00 {pre_bps:+.0f} б.п., продолжение до 18:00"
+                    ),
+                )
+            )
+    return detections
+
+
 @dataclass(frozen=True, slots=True)
 class OkxMoexFastBasisState:
     """Fast 12h (72 × 10m) OKX↔MOEX basis baseline paired with trailing 2h MOEX RSJ_12."""
@@ -2348,6 +2535,7 @@ class OkxMoexBasisBaseline:
     std_bps: float
     sample_count: int
     okx_rsj_48: float | None = None
+    okx_tbr_60m: float | None = None
 
 
 def compute_okx_rsj_48(
@@ -2479,17 +2667,45 @@ def evaluate_okx_moex_basis_z_reversion(
         else ""
     )
     dir_sign = 1.0 if z_val <= -min_abs_z else -1.0
-    # Iteration 17 verified zero-weight confidence/sizing annotation from OKX RSJ_48
-    # (9/9 across 30/60/120m x BTC/ETH/SOL, 4/4 mo beats uniform, bootstrap P(avg>unif)=0.963).
+    # Iteration 17 + 20 verified zero-weight confidence/sizing annotation:
+    # 2x2 (OKX RSJ_48 <= 0) x (rolling 60m taker buy ratio aligned >= 0): 1.6x/1.0x/0.4x
+    # (120m: n=130, BEST +94.4 WR 91.9% vs WRST +10.4; +40.2->+54.8 Δ=+14.5 P=0.9984,
+    #  WF3 3/3, 3/3 coins, 2/2 sides, noSOL P=0.987, EX-DEC P=0.994;
+    #  60m: +22.9->+32.5 P=0.9986; 30m: +27.4->+35.0 P=0.9966).
+    # Falls back cleanly to Iteration 17 RSJ_48 1.4x/0.6x if okx_tbr_60m is unavailable.
     rsj_note = ""
     conf = min(0.95, 0.50 + 0.10 * min(abs(z_val), 4.5))
-    if baseline.okx_rsj_48 is not None and math.isfinite(baseline.okx_rsj_48):
-        s_orsj = dir_sign * baseline.okx_rsj_48
+    has_rsj = baseline.okx_rsj_48 is not None and math.isfinite(baseline.okx_rsj_48)
+    has_tbr = baseline.okx_tbr_60m is not None and math.isfinite(baseline.okx_tbr_60m)
+    if has_rsj and has_tbr:
+        rsj_val = float(baseline.okx_rsj_48)  # type: ignore[arg-type]
+        tbr_val = float(baseline.okx_tbr_60m)  # type: ignore[arg-type]
+        r_ok = dir_sign * rsj_val <= 0.0
+        t_ok = dir_sign * (tbr_val - 0.5) >= 0.0
+        if r_ok and t_ok:
+            rsj_note = f", увер. повыш. 1.6x (RSJ48={rsj_val:+.2f}, TBR60={tbr_val * 100:.1f}%)"
+            conf = min(0.98, conf + 0.12)
+        elif (not r_ok) and (not t_ok):
+            rsj_note = f", увер. пониж. 0.4x (RSJ48={rsj_val:+.2f}, TBR60={tbr_val * 100:.1f}%)"
+            conf = max(0.30, conf - 0.12)
+        else:
+            rsj_note = f", увер. норм. 1.0x (RSJ48={rsj_val:+.2f}, TBR60={tbr_val * 100:.1f}%)"
+    elif has_rsj:
+        rsj_val = float(baseline.okx_rsj_48)  # type: ignore[arg-type]
+        s_orsj = dir_sign * rsj_val
         if s_orsj <= 0.0:
-            rsj_note = f", увер. повыш. 1.4x (RSJ48={baseline.okx_rsj_48:+.2f})"
+            rsj_note = f", увер. повыш. 1.4x (RSJ48={rsj_val:+.2f})"
             conf = min(0.97, conf + 0.08)
         else:
-            rsj_note = f", увер. пониж. 0.6x (RSJ48={baseline.okx_rsj_48:+.2f})"
+            rsj_note = f", увер. пониж. 0.6x (RSJ48={rsj_val:+.2f})"
+            conf = max(0.35, conf - 0.08)
+    elif has_tbr:
+        tbr_val = float(baseline.okx_tbr_60m)  # type: ignore[arg-type]
+        if dir_sign * (tbr_val - 0.5) >= 0.0:
+            rsj_note = f", увер. повыш. 1.4x (TBR60={tbr_val * 100:.1f}%)"
+            conf = min(0.97, conf + 0.08)
+        else:
+            rsj_note = f", увер. пониж. 0.6x (TBR60={tbr_val * 100:.1f}%)"
             conf = max(0.35, conf - 0.08)
     conf = round(conf, 4)
     ticker = local_ticker.strip().upper().split("_", maxsplit=1)[0]

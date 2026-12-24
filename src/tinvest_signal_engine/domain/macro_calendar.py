@@ -1,0 +1,70 @@
+"""Pure-stdlib macro event calendar value objects (zero hardcoded schedules in ``domain/``).
+
+External date schedules (Bank of Russia key-rate Fridays, US BLS CPI releases, etc.)
+MUST be supplied by the application/service composition layer via environment JSON,
+Redis, or a future read-only calendar adapter.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping
+
+_ISO_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _normalize_date_set(values: Iterable[object] | None) -> frozenset[str]:
+    if not values:
+        return frozenset()
+    out: set[str] = set()
+    for item in values:
+        text = str(item).strip()
+        if _ISO_DAY_RE.fullmatch(text):
+            out.add(text)
+    return frozenset(out)
+
+
+@dataclass(frozen=True, slots=True)
+class MacroEventCalendar:
+    """Immutable schedule of macro event dates (ISO ``YYYY-MM-DD``)."""
+
+    cbr_key_rate_dates: frozenset[str] = frozenset()
+    cpi_release_dates: frozenset[str] = frozenset()
+
+    def is_cbr_key_rate_day(self, day_msk: str) -> bool:
+        """Return True when ``day_msk`` (``YYYY-MM-DD``) is a scheduled CBR rate Friday."""
+        return day_msk.strip() in self.cbr_key_rate_dates
+
+    def is_cpi_release_day(self, day_et: str) -> bool:
+        """Return True when ``day_et`` (``YYYY-MM-DD``) is a scheduled US CPI release day."""
+        return day_et.strip() in self.cpi_release_dates
+
+
+def parse_macro_calendar_payload(payload: str | Mapping[str, Any] | None) -> MacroEventCalendar:
+    """Parse JSON string or mapping into a validated :class:`MacroEventCalendar`."""
+    if payload is None:
+        return MacroEventCalendar()
+    data: Mapping[str, Any]
+    if isinstance(payload, str):
+        stripped = payload.strip()
+        if not stripped:
+            return MacroEventCalendar()
+        parsed = json.loads(stripped)
+        if not isinstance(parsed, dict):
+            return MacroEventCalendar()
+        data = parsed
+    elif isinstance(payload, dict):
+        data = payload
+    else:
+        return MacroEventCalendar()
+    cbr_raw = data.get("cbr_key_rate_dates")
+    cpi_raw = data.get("cpi_release_dates")
+    return MacroEventCalendar(
+        cbr_key_rate_dates=_normalize_date_set(cbr_raw if isinstance(cbr_raw, (list, tuple, set, frozenset)) else None),
+        cpi_release_dates=_normalize_date_set(cpi_raw if isinstance(cpi_raw, (list, tuple, set, frozenset)) else None),
+    )

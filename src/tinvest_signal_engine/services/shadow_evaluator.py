@@ -8,6 +8,7 @@ import math
 import os
 import time
 from collections.abc import Mapping
+from dataclasses import replace as dc_replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -62,6 +63,7 @@ from tinvest_signal_engine.domain.indicators.moex_wave2_patterns import (
     detect_vwap_trend_pullback_short,
 )
 from tinvest_signal_engine.domain.key_levels import compute_global_moex_parity
+from tinvest_signal_engine.domain.macro_calendar import parse_macro_calendar_payload
 from tinvest_signal_engine.domain.market_regime import (
     MoexSessionPhase,
     classify_moex_session_phase,
@@ -426,6 +428,8 @@ def _evaluate_live_alpha_lab_patterns(
         # Note: ml_vwap_res_flow_{long,short} retired in Iteration 8 after live-parity & crossing rejection.
         # Active stateless 5m detectors (vwap_pm_rsj_pullback v3, ml_vwap_regime_rsj k=12,
         # ml_cusum_regime_rsj p>=0.475, ml_zkf_sb_rsj ZKF_CROSS 2.0 k=6).
+        # Official cbr.ru key-rate meeting Fridays (2026-2027); overridable via MACRO_CALENDAR_JSON or Redis.
+        cbr_dates = _load_cbr_key_rate_dates(rc)
         out.extend(
             {
                 "at": ts.isoformat(),
@@ -434,7 +438,10 @@ def _evaluate_live_alpha_lab_patterns(
                 "entry_price": det.entry_price,
                 "detail": det.reason_ru,
             }
-            for det in evaluate_alpha_lab_iter5_5m_universe(flow_by_inst)
+            for det in evaluate_alpha_lab_iter5_5m_universe(
+                flow_by_inst,
+                cbr_key_rate_dates=cbr_dates,
+            )
         )
     except Exception as exc:
         logger.debug("Live Alpha Pattern Lab flow query failed: %s", exc)
@@ -621,6 +628,8 @@ def _persist_shadow_triggers(
             "ng_thu_1730_mom_short",
             "mx_thu_1630_mom_long",
             "mx_thu_1630_mom_short",
+            "cbr_presser_1600_mom_long",
+            "cbr_presser_1600_mom_short",
         }:
             cd_seconds = 21_600
         else:
@@ -947,6 +956,94 @@ def _load_okx_moex_ref_1h_prices(
     return ref_map
 
 
+_DEFAULT_MACRO_CALENDAR_JSON = json.dumps(
+    {
+        "cbr_key_rate_dates": [
+            "2026-12-18",
+            "2027-02-12",
+            "2027-03-19",
+            "2027-04-30",
+            "2027-06-11",
+            "2027-07-30",
+            "2027-09-10",
+            "2027-10-22",
+            "2027-12-17",
+        ]
+    }
+)
+
+
+def _load_cbr_key_rate_dates(rc: Any) -> frozenset[str]:
+    """Load CBR key-rate Fridays from env/Redis, defaulting to official 2026–2027 cbr.ru dates."""
+    raw_env = os.getenv("MACRO_CALENDAR_JSON")
+    if raw_env:
+        try:
+            cal = parse_macro_calendar_payload(raw_env)
+            if cal.cbr_key_rate_dates:
+                return cal.cbr_key_rate_dates
+        except Exception as exc:
+            logger.debug("Invalid MACRO_CALENDAR_JSON env skipped: %s", exc)
+    try:
+        raw_redis = rc.get("macro:calendar:events:v1")
+        if raw_redis:
+            text = raw_redis.decode("utf-8") if isinstance(raw_redis, bytes) else str(raw_redis)
+            cal = parse_macro_calendar_payload(text)
+            if cal.cbr_key_rate_dates:
+                return cal.cbr_key_rate_dates
+    except Exception as exc:
+        logger.debug("Redis macro calendar read skipped: %s", exc)
+    return parse_macro_calendar_payload(_DEFAULT_MACRO_CALENDAR_JSON).cbr_key_rate_dates
+
+
+def _fetch_okx_rolling_tbr_60m(okx_symbol: str, rc: Any) -> float | None:
+    """On-demand rolling 60m (12 closed 5m bars) OKX taker buy ratio via rubik v5 API."""
+    cache_key = f"shadow:alpha_lab:okx_tbr60:{okx_symbol.strip().upper()}"
+    try:
+        cached = rc.get(cache_key)
+        if cached is not None:
+            text = cached.decode("utf-8") if isinstance(cached, bytes) else str(cached)
+            val = float(text)
+            if math.isfinite(val) and 0.0 <= val <= 1.0:
+                return val
+    except Exception as exc:
+        logger.debug("OKX TBR60 cache read skipped: %s", exc)
+    try:
+        import httpx
+
+        resp = httpx.get(
+            "https://www.okx.com/api/v5/rubik/stat/taker-volume-contract",
+            params={"instId": okx_symbol.strip().upper(), "period": "5m", "limit": 15},
+            timeout=5.0,
+            headers={"User-Agent": "Mozilla/5.0"},
+            trust_env=False,
+        )
+        if resp.status_code != 200:
+            return None
+        payload = resp.json()
+        if str(payload.get("code")) != "0":
+            return None
+        rows = payload.get("data") or []
+        now_ms = int(time.time() * 1000)
+        # Drop still-forming bar; row format is [ts_open_ms, sell_vol, buy_vol].
+        closed = [r for r in rows if len(r) >= 3 and int(r[0]) + 300_000 <= now_ms][:12]
+        if len(closed) < 10:
+            return None
+        sell_vol = sum(float(r[1]) for r in closed)
+        buy_vol = sum(float(r[2]) for r in closed)
+        tot = sell_vol + buy_vol
+        if tot <= 0.0:
+            return None
+        tbr = round(buy_vol / tot, 6)
+    except Exception as exc:
+        logger.debug("OKX rubik TBR60 fetch skipped for %s: %s", okx_symbol, exc)
+        return None
+    try:
+        rc.set(cache_key, str(tbr), ex=180)
+    except Exception as exc:
+        logger.debug("OKX TBR60 cache write skipped: %s", exc)
+    return tbr
+
+
 def _evaluate_live_okx_moex_basis_z(
     rc: Any,
     prices: dict[str, Any],
@@ -1001,16 +1098,31 @@ def _evaluate_live_okx_moex_basis_z(
                 if (ref_px is not None and ref_px > 0.0)
                 else None
             )
+            bl_this = baselines.get(local_tk)
             det = evaluate_okx_moex_basis_z_reversion(
                 local_ticker=local_tk,
                 moex_price=moex_px,
                 okx_price=okx_px,
-                baseline=baselines.get(local_tk),
+                baseline=bl_this,
                 now_utc=ts,
                 spread_bps=sp_val,
                 okx_ret_1h_bps=okx_r1h,
             )
-            if det is not None:
+            if det is not None and bl_this is not None:
+                # On-demand 0ms-overhead enrichment with live OKX rolling 60m taker buy ratio (Iter 20).
+                tbr_60m = _fetch_okx_rolling_tbr_60m(okx_sym, rc)
+                if tbr_60m is not None:
+                    det_enriched = evaluate_okx_moex_basis_z_reversion(
+                        local_ticker=local_tk,
+                        moex_price=moex_px,
+                        okx_price=okx_px,
+                        baseline=dc_replace(bl_this, okx_tbr_60m=tbr_60m),
+                        now_utc=ts,
+                        spread_bps=sp_val,
+                        okx_ret_1h_bps=okx_r1h,
+                    )
+                    if det_enriched is not None:
+                        det = det_enriched
                 out.append(
                     {
                         "at": ts.isoformat(),
