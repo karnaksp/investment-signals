@@ -25,6 +25,10 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "ml_vwap_momentum_long",
         "ml_vwap_res_flow_long",
         "ml_vwap_res_flow_short",
+        "ml_vwap_regime_rsj_long",
+        "ml_vwap_regime_rsj_short",
+        "vwap_pm_rsj_pullback_long",
+        "vwap_pm_rsj_pullback_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
     }
@@ -260,6 +264,65 @@ ML_VWAP_RES_FLOW_MODEL = FrozenLogisticModel(
     ),
     intercept=-0.443104,
     prob_threshold=0.46,
+)
+
+# Iteration 5 frozen symmetric nonlinear interaction L2 model #4 (Track ①+③+④+⑤:
+# compact_regime_no_tod_9f, l2=80.0, p>=0.48, MOEX-33 front-only 5m trade bars;
+# Trained strictly on 2026-08-18..2026-11-03T11:10Z: n=54, net=+28.5 bps;
+# Validated OOS 60/40 (2h embargo): n=31, 120m net=+25.1 bps, WR=54.8%, PF=2.28, D=0.32;
+# Real spread (sp_avg): n=21, +34.3 bps net, WR=52.4%, PF=2.52;
+# +5m/+10m delay: +27.9/+32.1 bps; 2x cost: +11.4 bps (PF=1.43);
+# 3-fold expanding purged WF: n=36, +30.5 bps net, 3/3 folds +; 5/5 positive months;
+# LOTO (17 tickers) min=+9.01 bps; overlap with ml_vwap_res_flow ~23-31%).
+# Caveat: 7f OHLCV subset did not generalize blind to Feb-Aug SC204d (-12.9 bps at p>=0.48);
+# remains strictly SHADOW-gated until >=5 prospective live observations resolve.
+ML_VWAP_REGIME_RSJ_MODEL = FrozenLogisticModel(
+    feature_names=(
+        "nt_z",
+        "ats_z",
+        "s_zkf",
+        "log_vr",
+        "ker_12",
+        "rv_comp",
+        "s_rsj_12",
+        "s_zkf_x_ker_12",
+        "log_vr_x_neg_rv_comp",
+    ),
+    means=(
+        1.025368,
+        0.798569,
+        1.363246,
+        1.140255,
+        0.436323,
+        0.026583,
+        0.562432,
+        0.74547,
+        -0.175874,
+    ),
+    stds=(
+        1.109537,
+        1.106448,
+        1.777712,
+        0.759164,
+        0.216788,
+        0.414581,
+        0.352205,
+        1.051321,
+        0.578312,
+    ),
+    weights=(
+        -0.068201,
+        0.026803,
+        -0.027199,
+        0.111435,
+        0.125464,
+        0.0107,
+        -0.208193,
+        -0.082823,
+        -0.106036,
+    ),
+    intercept=-0.490569,
+    prob_threshold=0.48,
 )
 
 
@@ -686,6 +749,297 @@ def evaluate_vwap_res_flow_universe(
                         f"ML-модель (p={prob:.2f}): VWAP {vd:+.0f} б.п., "
                         f"Kalman z={z_kf:+.2f}, объём x{vol_ratio:.1f}, "
                         f"nt_z={nt_z:+.1f}, ats_z={ats_z:+.1f}"
+                    ),
+                )
+            )
+    return detections
+
+
+def _compute_rsj_last(rets: Sequence[float], window: int) -> float:
+    """Relative Signed Jump Variation (Bollerslev-Li-Zhao 2020) over trailing ``window`` bars."""
+    if len(rets) < window or window <= 0:
+        return 0.0
+    rp = 0.0
+    rn = 0.0
+    for r in rets[-window:]:
+        if r > 0.0:
+            rp += r * r
+        elif r < 0.0:
+            rn += r * r
+    tot = rp + rn
+    return ((rp - rn) / tot) if tot > 1e-12 else 0.0
+
+
+def _compute_session_vwap_5m(bars: Sequence[TradeBar5m], day_msk: str) -> float:
+    """Compute causal MOEX main-session VWAP for ``day_msk`` from closed 5m trade bars."""
+    cpv = 0.0
+    cq = 0.0
+    for b in bars:
+        b_msk = b.ts + timedelta(hours=3)
+        if b_msk.strftime("%Y-%m-%d") != day_msk:
+            continue
+        b_hm = b_msk.hour * 60 + b_msk.minute
+        if 10 * 60 <= b_hm <= 18 * 60 + 45:
+            cpv += max(b.sum_pv, 0.0)
+            cq += max(b.sum_qty, 0.0)
+    return (cpv / cq) if cq > 0.0 else bars[-1].close
+
+
+def _build_loo_market_grid(
+    bars_by_inst: dict[str, Sequence[TradeBar5m]],
+) -> tuple[dict[datetime, int], list[float], list[int], dict[str, dict[int, float]]] | None:
+    """Build synchronized leave-one-out CORE-25 equal-weight market return grid."""
+    core_present = sorted(
+        inst for inst in ALPHA_LAB_CORE_25_TQBR if inst in bars_by_inst and len(bars_by_inst[inst]) >= 20
+    )
+    if len(core_present) < 12:
+        return None
+    ts_counts: dict[datetime, int] = {}
+    for inst in core_present:
+        for b in bars_by_inst[inst]:
+            if math.isfinite(b.close) and b.close > 0:
+                ts_counts[b.ts] = ts_counts.get(b.ts, 0) + 1
+    min_peers = max(8, min(18, int(len(core_present) * 0.7)))
+    grid = sorted(t for t, c in ts_counts.items() if c >= min_peers)
+    if len(grid) < 60:
+        return None
+    gmap = {t: idx for idx, t in enumerate(grid)}
+    n_grid = len(grid)
+    tot_r = [0.0] * n_grid
+    tot_cnt = [0] * n_grid
+    core_ret_by_inst: dict[str, dict[int, float]] = {}
+    for inst in core_present:
+        prev_lp: float | None = None
+        inst_rmap: dict[int, float] = {}
+        for b in bars_by_inst[inst]:
+            if not (math.isfinite(b.close) and b.close > 0):
+                continue
+            gi = gmap.get(b.ts)
+            if gi is None:
+                continue
+            lp = math.log(b.close)
+            if prev_lp is not None:
+                r = lp - prev_lp
+                if abs(r) < 0.08 and r != 0.0:
+                    inst_rmap[gi] = r
+                    tot_r[gi] += r
+                    tot_cnt[gi] += 1
+            prev_lp = lp
+        core_ret_by_inst[inst] = inst_rmap
+    return gmap, tot_r, tot_cnt, core_ret_by_inst
+
+
+def evaluate_vwap_pm_rsj_pullback(
+    instrument_id: str,
+    bars_5m: Sequence[TradeBar5m],
+    *,
+    min_abs_vd_bps: float = 45.0,
+    max_s_rsj_24: float = -0.25,
+    max_entry_spread_bps: float = 15.0,
+) -> AlphaLabDetection | None:
+    """Evaluate Iteration 5 zero-parameter rule (Track ①+②+④: Gao 2018 + BLZ 2020 RSJ).
+
+    CORE-25 TQBR only, weekday 15:00–16:30 MSK (+120m finishes before 18:45 MSK close).
+    Verified on 10.5m CORE-25 (2026-02-16..2026-12-24, zero fitted weights):
+    - 60/40: TR=+27.5 (n=77), OOS=+25.7 (n=53, WR=60.4%, PF=2.01, D=0.20)
+    - WF5: +35.5 bps (n=87, 5/5 folds +), 9/10 positive months
+    - Blind Feb-Aug: +25.1 bps (n=86, WR=61.6%); FTB Aug-Dec: +30.1 bps (n=44, 5/5 mo +)
+    - 2x cost (28 bps): +12.8 bps; +10m delay: +28.9 bps; LOTO min=+21.5 bps.
+    """
+    inst = (instrument_id or "").upper()
+    if inst not in ALPHA_LAB_CORE_25_TQBR:
+        return None
+    bars = [
+        b for b in bars_5m
+        if math.isfinite(b.close) and b.close > 0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0
+    ]
+    if len(bars) < 26:
+        return None
+    cur = bars[-1]
+    if cur.spread_bps is not None and (not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps):
+        return None
+    msk = cur.ts + timedelta(hours=3)
+    if msk.weekday() >= 5:
+        return None
+    hm_msk = msk.hour * 60 + msk.minute
+    if not (15 * 60 <= hm_msk <= 16 * 60 + 30):
+        return None
+
+    vwap = _compute_session_vwap_5m(bars, msk.strftime("%Y-%m-%d"))
+    if vwap <= 0.0:
+        return None
+    vd = ((cur.close - vwap) / vwap) * 10_000.0
+    if abs(vd) < min_abs_vd_bps:
+        return None
+
+    log_c = [math.log(b.close) for b in bars[-25:]]
+    rets: list[float] = []
+    for k in range(1, len(log_c)):
+        r = log_c[k] - log_c[k - 1]
+        if r > 0.08:
+            r = 0.08
+        elif r < -0.08:
+            r = -0.08
+        rets.append(r)
+
+    rsj_24 = _compute_rsj_last(rets, 24)
+    is_long = vd >= min_abs_vd_bps
+    sgn = 1.0 if is_long else -1.0
+    s_rsj_24 = sgn * rsj_24
+    if s_rsj_24 > max_s_rsj_24:
+        return None
+
+    ticker = inst.split("_", maxsplit=1)[0]
+    conf = round(min(0.95, 0.55 + 0.35 * min(abs(s_rsj_24), 1.0)), 4)
+    sig_type = "vwap_pm_rsj_pullback_long" if is_long else "vwap_pm_rsj_pullback_short"
+    direction = "long" if is_long else "short"
+    tp_mult = 1.006 if is_long else 0.994
+    sl_mult = 0.995 if is_long else 1.005
+    return AlphaLabDetection(
+        signal_type=sig_type,
+        ticker=ticker,
+        direction=direction,
+        entry_price=cur.close,
+        target_price=round(cur.close * tp_mult, 6),
+        stop_price=round(cur.close * sl_mult, 6),
+        confidence_score=conf,
+        reason_ru=(
+            f"Окно США {msk.strftime('%H:%M')} МСК (Gao+RSJ): VWAP {vd:+.0f} б.п., "
+            f"s_RSJ_24={s_rsj_24:+.2f} (откат против тренда перед закрытием)"
+        ),
+    )
+
+
+def evaluate_alpha_lab_iter5_5m_universe(
+    bars_by_inst: dict[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 5 5m detectors (``vwap_pm_rsj_pullback`` + ``ml_vwap_regime_rsj``)."""
+    detections: list[AlphaLabDetection] = []
+    # 1. Zero-parameter Track ①+②+④ rule on CORE-25 TQBR (no market grid needed).
+    for inst in sorted(bars_by_inst):
+        det_pm = evaluate_vwap_pm_rsj_pullback(
+            inst, bars_by_inst[inst], max_entry_spread_bps=max_entry_spread_bps
+        )
+        if det_pm is not None:
+            detections.append(det_pm)
+
+    # 2. Nonlinear interaction L2 model on MOEX-33 (requires LOO CORE-25 market grid).
+    grid_ctx = _build_loo_market_grid(bars_by_inst)
+    if grid_ctx is None:
+        return detections
+    gmap, tot_r, tot_cnt, core_ret_by_inst = grid_ctx
+
+    for inst in sorted(bars_by_inst):
+        if not is_alpha_lab_moex33_instrument(inst):
+            continue
+        bars = [
+            b for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0
+        ]
+        n = len(bars)
+        if n < ALPHA_LAB_MIN_BARS_5M_FLOW:
+            continue
+        cur = bars[-1]
+        if cur.spread_bps is not None and (not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps):
+            continue
+        msk = cur.ts + timedelta(hours=3)
+        if msk.weekday() >= 5:
+            continue
+        hm_msk = msk.hour * 60 + msk.minute
+        if not (10 * 60 + 20 <= hm_msk <= 16 * 60 + 30):
+            continue
+
+        vwap = _compute_session_vwap_5m(bars, msk.strftime("%Y-%m-%d"))
+        if vwap <= 0.0:
+            continue
+        vd = ((cur.close - vwap) / vwap) * 10_000.0
+        if abs(vd) < 60.0:
+            continue
+
+        log_c = [math.log(b.close) for b in bars]
+        rets = [0.0] * n
+        for k in range(1, n):
+            r = log_c[k] - log_c[k - 1]
+            if r > 0.08:
+                r = 0.08
+            elif r < -0.08:
+                r = -0.08
+            rets[k] = r
+
+        core_rmap = core_ret_by_inst.get(inst)
+        mkt_lp: list[float] = []
+        cum_m = 0.0
+        for b in bars:
+            gi = gmap.get(b.ts)
+            if gi is not None and tot_cnt[gi] > 0:
+                if core_rmap is not None:
+                    own_r = core_rmap.get(gi, 0.0)
+                    cnt = tot_cnt[gi] - (1 if gi in core_rmap else 0)
+                    if cnt > 0:
+                        cum_m += (tot_r[gi] - own_r) / cnt
+                else:
+                    cum_m += tot_r[gi] / tot_cnt[gi]
+            mkt_lp.append(cum_m)
+
+        res_kf = _kalman_pair_residuals_py(log_c, mkt_lp, q=1e-5, r=5e-4)
+        z_kf = _rolling_z_last(res_kf, 48)
+
+        log_ats = [
+            math.log1p(max(b.sum_qty / max(b.n_trades, 1), 0.0)) if b.n_trades > 0 else 0.0
+            for b in bars
+        ]
+        log_nt = [math.log1p(max(b.n_trades, 0)) for b in bars]
+        ats_z = _rolling_z_last(log_ats, 72)
+        nt_z = _rolling_z_last(log_nt, 72)
+
+        vol_base = _mean([b.sum_qty for b in bars[-37:-1]])
+        vol_ratio = (cur.sum_qty / vol_base) if vol_base > 1e-12 else 1.0
+        log_vr = math.log1p(min(max(vol_ratio, 0.0), 50.0))
+
+        path12 = sum(abs(bars[k].close - bars[k - 1].close) for k in range(n - 12, n))
+        ker_12 = (abs(cur.close - bars[n - 13].close) / path12) if path12 > 1e-12 else 0.0
+
+        rv12 = math.sqrt(sum(r * r for r in rets[-12:]))
+        rv72_1h = math.sqrt(sum(r * r for r in rets[-72:])) / math.sqrt(6.0)
+        rv_comp = math.log(rv12 / rv72_1h) if (rv12 > 1e-8 and rv72_1h > 1e-8) else 0.0
+
+        rsj_12 = _compute_rsj_last(rets, 12)
+        is_long = vd >= 60.0
+        sgn = 1.0 if is_long else -1.0
+        s_zkf = sgn * z_kf
+        s_rsj_12 = sgn * rsj_12
+        feats = (
+            nt_z,
+            ats_z,
+            s_zkf,
+            log_vr,
+            ker_12,
+            rv_comp,
+            s_rsj_12,
+            s_zkf * ker_12,
+            log_vr * (-rv_comp),
+        )
+        prob = ML_VWAP_REGIME_RSJ_MODEL.predict_proba(feats)
+        if prob >= ML_VWAP_REGIME_RSJ_MODEL.prob_threshold:
+            ticker = inst.upper().split("_", maxsplit=1)[0]
+            sig_type = "ml_vwap_regime_rsj_long" if is_long else "ml_vwap_regime_rsj_short"
+            direction = "long" if is_long else "short"
+            tp_mult = 1.006 if is_long else 0.994
+            sl_mult = 0.995 if is_long else 1.005
+            detections.append(
+                AlphaLabDetection(
+                    signal_type=sig_type,
+                    ticker=ticker,
+                    direction=direction,
+                    entry_price=cur.close,
+                    target_price=round(cur.close * tp_mult, 6),
+                    stop_price=round(cur.close * sl_mult, 6),
+                    confidence_score=round(prob, 4),
+                    reason_ru=(
+                        f"ML-режим (p={prob:.2f}): VWAP {vd:+.0f} б.п., KER={ker_12:.2f}, "
+                        f"rv_comp={rv_comp:+.2f}, s_RSJ_12={s_rsj_12:+.2f}, Kalman z={z_kf:+.2f}"
                     ),
                 )
             )

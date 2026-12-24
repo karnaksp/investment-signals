@@ -31,6 +31,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     TradeBar5m,
     compute_okx_moex_basis_baseline,
     evaluate_alpha_lab_instrument_bars,
+    evaluate_alpha_lab_iter5_5m_universe,
     evaluate_okx_moex_basis_z_reversion,
     evaluate_vwap_res_flow_universe,
     is_alpha_lab_moex33_instrument,
@@ -495,6 +496,17 @@ def _evaluate_live_alpha_lab_patterns(
             }
             for det in evaluate_vwap_res_flow_universe(flow_by_inst)
         )
+        # Iteration 5 Track ①+②+④+⑤ (zero-param Gao+BLZ RSJ pullback + nonlinear regime interaction L2).
+        out.extend(
+            {
+                "at": ts.isoformat(),
+                "signal_type": det.signal_type,
+                "ticker": det.ticker,
+                "entry_price": det.entry_price,
+                "detail": det.reason_ru,
+            }
+            for det in evaluate_alpha_lab_iter5_5m_universe(flow_by_inst)
+        )
     except Exception as exc:
         logger.debug("Live Alpha Pattern Lab flow query failed: %s", exc)
     return out
@@ -646,6 +658,13 @@ def _persist_shadow_triggers(
             cd_seconds = 14_400
         elif st in {"okx_moex_basis_z_mr_long", "okx_moex_basis_z_mr_short"}:
             cd_seconds = 7_200
+        elif st in {
+            "vwap_pm_rsj_pullback_long",
+            "vwap_pm_rsj_pullback_short",
+            "ml_vwap_regime_rsj_long",
+            "ml_vwap_regime_rsj_short",
+        }:
+            cd_seconds = 5_400
         elif st in {
             "prev_day_pump_open_fade_short",
             "prev_day_dump_open_bounce_long",

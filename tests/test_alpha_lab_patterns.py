@@ -15,13 +15,16 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     ALPHA_LAB_MIN_PROSPECTIVE_LIVE_OBS,
     ALPHA_LAB_SHADOW_SIGNAL_TYPES,
     ML_VWAP_MOMENTUM_LONG_MODEL,
+    ML_VWAP_REGIME_RSJ_MODEL,
     ML_VWAP_RES_FLOW_MODEL,
     AlphaLabCandle,
     FrozenLogisticModel,
     TradeBar5m,
     compute_okx_moex_basis_baseline,
     evaluate_alpha_lab_instrument_bars,
+    evaluate_alpha_lab_iter5_5m_universe,
     evaluate_okx_moex_basis_z_reversion,
+    evaluate_vwap_pm_rsj_pullback,
     evaluate_vwap_res_flow_universe,
     is_alpha_lab_moex33_instrument,
     resample_candles_to_10m,
@@ -78,7 +81,7 @@ def _make_series(
 
 
 def test_frozen_logistic_models_numerical_stability() -> None:
-    for model in (ML_VWAP_MOMENTUM_LONG_MODEL, ML_VWAP_RES_FLOW_MODEL):
+    for model in (ML_VWAP_MOMENTUM_LONG_MODEL, ML_VWAP_RES_FLOW_MODEL, ML_VWAP_REGIME_RSJ_MODEL):
         p_pos = model.predict_proba([1e9] * len(model.weights))
         p_neg = model.predict_proba([-1e9] * len(model.weights))
         p_nan = model.predict_proba([math.nan] * len(model.weights))
@@ -176,6 +179,10 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "ml_vwap_momentum_long",
             "ml_vwap_res_flow_long",
             "ml_vwap_res_flow_short",
+            "ml_vwap_regime_rsj_long",
+            "ml_vwap_regime_rsj_short",
+            "vwap_pm_rsj_pullback_long",
+            "vwap_pm_rsj_pullback_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
         }
@@ -409,3 +416,100 @@ def test_evaluate_okx_moex_basis_z_reversion_gates_and_signals() -> None:
         )
         is None
     )
+
+
+def _build_pm_rsj_bars(
+    *,
+    sign: float,
+    end_hour_utc: int = 12,  # 15:30 MSK
+    end_min_utc: int = 30,
+    day_offset: int = 0,
+    spread_bps: float | None = 3.0,
+    adverse_pullback: bool = True,
+) -> list[TradeBar5m]:
+    # 2026-12-22 is Tuesday; 26 closed 5m bars ending at 15:30 MSK.
+    end_ts = datetime(2026, 12, 22, end_hour_utc, end_min_utc, tzinfo=UTC) + timedelta(days=day_offset)
+    bars: list[TradeBar5m] = []
+    # Opening anchor at 100.0 with heavy volume so session VWAP stays close to 100.0.
+    anchor_px = 100.0
+    for k in range(26):
+        t = end_ts - timedelta(minutes=5 * (25 - k))
+        if k == 0:
+            px, qty = anchor_px, 5000.0
+        elif k == 1:
+            px, qty = anchor_px + sign * 1.4, 50.0
+        elif adverse_pullback:
+            # Gradual pullback against ``sign`` with several negative steps and tiny rebounds -> s_RSJ_24 < -0.25.
+            step = -0.04 if (k % 3 != 0) else 0.01
+            px = bars[-1].close + sign * step
+            qty = 30.0
+        else:
+            # Pure smooth trend in favor of ``sign`` -> s_RSJ_24 > 0 (must not fire).
+            px = bars[-1].close + sign * 0.03
+            qty = 30.0
+        bars.append(
+            TradeBar5m(
+                ts=t,
+                close=px,
+                sum_qty=qty,
+                sum_pv=px * qty,
+                n_trades=20,
+                spread_bps=spread_bps,
+            )
+        )
+    return bars
+
+
+def test_vwap_pm_rsj_pullback_long_short_and_guards() -> None:
+    det_l = evaluate_vwap_pm_rsj_pullback("SBER_TQBR", _build_pm_rsj_bars(sign=1.0))
+    assert det_l is not None
+    assert det_l.signal_type == "vwap_pm_rsj_pullback_long"
+    assert det_l.direction == "long"
+
+    det_s = evaluate_vwap_pm_rsj_pullback("GAZP_TQBR", _build_pm_rsj_bars(sign=-1.0))
+    assert det_s is not None
+    assert det_s.signal_type == "vwap_pm_rsj_pullback_short"
+    assert det_s.direction == "short"
+
+    # Guard checks: non-CORE25, positive RSJ, morning session, weekend, wide spread
+    assert evaluate_vwap_pm_rsj_pullback("EUTR_TQBR", _build_pm_rsj_bars(sign=1.0)) is None
+    assert evaluate_vwap_pm_rsj_pullback("SBER_TQBR", _build_pm_rsj_bars(sign=1.0, adverse_pullback=False)) is None
+    assert evaluate_vwap_pm_rsj_pullback("SBER_TQBR", _build_pm_rsj_bars(sign=1.0, end_hour_utc=10)) is None
+    assert evaluate_vwap_pm_rsj_pullback("SBER_TQBR", _build_pm_rsj_bars(sign=1.0, day_offset=-2)) is None
+    assert evaluate_vwap_pm_rsj_pullback("SBER_TQBR", _build_pm_rsj_bars(sign=1.0, spread_bps=25.0)) is None
+
+
+def test_evaluate_alpha_lab_iter5_5m_universe_emits_regime_rsj_and_pm_pullback() -> None:
+    # Reuse CORE-25 universe fixture where target has fresh VWAP breakout + adverse RSJ_12 + clean KER + high volume.
+    n = max(ALPHA_LAB_MIN_BARS_5M_FLOW + 15, 140)
+    end_ts = datetime(2026, 12, 22, 12, 30, tzinfo=UTC)  # 15:30 MSK
+    times = [end_ts - timedelta(minutes=5 * (n - 1 - k)) for k in range(n)]
+    bars_by_inst: dict[str, list[TradeBar5m]] = {}
+    for inst in sorted(ALPHA_LAB_CORE_25_TQBR):
+        series: list[TradeBar5m] = []
+        for k, t in enumerate(times):
+            if inst == "NVTK_TQBR":
+                if k < n - 30:
+                    px = 100.0 + 0.02 * ((k % 3) - 1)
+                    qty, nt = 100.0 + 80.0 * (k % 3), 15 + 10 * (k % 3)
+                elif k == n - 30:
+                    px, qty, nt = 100.0, 5000.0, 80
+                elif k == n - 13:
+                    px, qty, nt = 101.6, 100.0, 15
+                elif k < n - 1:
+                    # Gradual adverse pullback inside strong breakout -> s_RSJ_12 < 0, calm nt_z
+                    px = series[-1].close + (-0.06 if k % 3 != 0 else 0.02)
+                    qty, nt = 100.0, 10
+                else:
+                    px, qty, nt = 101.2, 2500.0, 12
+            else:
+                px = 100.0 + 0.01 * ((k % 3) - 1) if k < n - 10 else 100.0 + 0.25 * (k - (n - 10))
+                qty, nt = 100.0, 10
+            series.append(TradeBar5m(ts=t, close=px, sum_qty=qty, sum_pv=px * qty, n_trades=nt, spread_bps=3.0))
+        bars_by_inst[inst] = series
+
+    dets = evaluate_alpha_lab_iter5_5m_universe(bars_by_inst)
+    st_set = {d.signal_type for d in dets}
+    assert "ml_vwap_regime_rsj_long" in st_set
+    assert all(0.0 < d.confidence_score < 1.0 for d in dets)
+    assert all(d.signal_type in ALPHA_LAB_SHADOW_SIGNAL_TYPES for d in dets)
