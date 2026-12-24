@@ -129,14 +129,18 @@ def _clickhouse_config() -> tuple[str, str, str, str]:
     return ch_url, ch_db, ch_user, ch_pass
 
 
-def _ch_query(sql: str) -> list[dict[str, Any]]:
+CH_QUERY_TIMEOUT_SECONDS = 30.0
+CH_AUDIT_QUERY_TIMEOUT_SECONDS = 180.0
+
+
+def _ch_query(sql: str, *, timeout: float = CH_QUERY_TIMEOUT_SECONDS) -> list[dict[str, Any]]:
     ch_url, ch_db, ch_user, ch_pass = _clickhouse_config()
     resp = httpx.post(
         ch_url.rstrip("/"),
         params={"database": ch_db},
         content=f"{sql} FORMAT JSONEachRow".encode(),
         auth=(ch_user, ch_pass),
-        timeout=30.0,
+        timeout=timeout,
         trust_env=False,
     )
     resp.raise_for_status()
@@ -228,7 +232,7 @@ def run_shadow_promotion_audit(
     GROUP BY instrument_id, bar_at
     ORDER BY instrument_id, bar_at
     """
-    rows = _ch_query(sql)
+    rows = _ch_query(sql, timeout=CH_AUDIT_QUERY_TIMEOUT_SECONDS)
     by_inst: dict[str, list[dict[str, Any]]] = defaultdict(list)
     by_inst_time: dict[str, dict[str, float]] = defaultdict(dict)
     by_inst_vol: dict[str, dict[str, float]] = defaultdict(dict)
@@ -1008,7 +1012,7 @@ def run_shadow_promotion_audit(
         HAVING px > 0
         ORDER BY instrument_id, ts
         """
-        oi_rows = _ch_query(oi_sql)
+        oi_rows = _ch_query(oi_sql, timeout=CH_AUDIT_QUERY_TIMEOUT_SECONDS)
         oi_by_inst: dict[str, list[tuple[int, float, float]]] = defaultdict(list)
         last_oi_val: dict[str, float] = {}
         for r in oi_rows:
