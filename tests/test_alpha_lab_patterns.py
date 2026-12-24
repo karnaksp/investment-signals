@@ -21,12 +21,14 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     ML_ZKF_SEMIBETA_MODEL,
     AlphaLabCandle,
     FrozenLogisticModel,
+    OkxMoexBasisBaseline,
     TradeBar5m,
     _compute_bpq_semibetas_series,
     _compute_day_cusum_last,
     compute_moex_10m_rsj_last,
     compute_okx_moex_basis_baseline,
     compute_okx_moex_fast_basis_state,
+    compute_okx_rsj_48,
     evaluate_alpha_lab_instrument_bars,
     evaluate_alpha_lab_iter5_5m_universe,
     evaluate_eve_cont_morn_fade_universe,
@@ -35,6 +37,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_okx_moex_basis_jump_mr,
     evaluate_okx_moex_basis_z_reversion,
     evaluate_okx_moex_fast_basis_rsj,
+    evaluate_okx_moex_multicoin_basis_mr,
     evaluate_vwap_pm_rsj_pullback,
     evaluate_vwap_res_flow_universe,
     is_alpha_lab_moex33_instrument,
@@ -211,6 +214,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "okx_moex_fast_basis_rsj_short",
             "okx_moex_basis_jump_mr_long",
             "okx_moex_basis_jump_mr_short",
+            "okx_moex_multicoin_basis_mr_long",
+            "okx_moex_multicoin_basis_mr_short",
         }
     )
     assert expected == ALPHA_LAB_SHADOW_SIGNAL_TYPES
@@ -1127,3 +1132,86 @@ def test_okx_moex_basis_jump_mr_gates_and_parity() -> None:
         spread_bps=3.0,
         okx_ret_1h_bps=20.0,
     ) is None
+
+
+def test_okx_rsj_48_and_basis_z_confidence_sizing() -> None:
+    """Verify compute_okx_rsj_48 gap guard and zero-drop 1.4x/0.6x confidence annotation."""
+    base_ts = 1_798_000_200
+    neg_pts = [(base_ts + i * 600, 100.0 * (1.002 if i % 2 == 0 else 0.996)) for i in range(20)]
+    rsj_neg = compute_okx_rsj_48(neg_pts)
+    assert rsj_neg is not None
+    assert rsj_neg < 0.0
+
+    gapped = [(base_ts + i * 1200, 100.0 + i) for i in range(20)]
+    assert compute_okx_rsj_48(gapped) is None
+
+    now_utc = datetime(2026, 12, 24, 12, 2, tzinfo=UTC)
+    bl_hi = OkxMoexBasisBaseline(local_ticker="BTCUSDF", mean_bps=0.0, std_bps=10.0, sample_count=144, okx_rsj_48=-0.35)
+    bl_lo = OkxMoexBasisBaseline(local_ticker="BTCUSDF", mean_bps=0.0, std_bps=10.0, sample_count=144, okx_rsj_48=0.35)
+    moex_disc = 100.0 * math.exp(-30.0 / 10_000.0)
+    det_hi = evaluate_okx_moex_basis_z_reversion(
+        local_ticker="BTCUSDF", moex_price=moex_disc, okx_price=100.0,
+        baseline=bl_hi, now_utc=now_utc, spread_bps=2.0, okx_ret_1h_bps=25.0,
+    )
+    det_lo = evaluate_okx_moex_basis_z_reversion(
+        local_ticker="BTCUSDF", moex_price=moex_disc, okx_price=100.0,
+        baseline=bl_lo, now_utc=now_utc, spread_bps=2.0, okx_ret_1h_bps=25.0,
+    )
+    assert det_hi is not None
+    assert det_lo is not None
+    assert det_hi.signal_type == "okx_moex_basis_z_mr_long"
+    assert det_lo.signal_type == "okx_moex_basis_z_mr_long"
+    assert "1.4x" in det_hi.reason_ru
+    assert "0.6x" in det_lo.reason_ru
+    assert det_hi.confidence_score > det_lo.confidence_score
+
+
+def test_okx_moex_multicoin_basis_mr_guards_and_catalog() -> None:
+    """Verify synchronized >=2-coin basis dislocation detector disjoint from PRIOR144."""
+    now_utc = datetime(2026, 12, 24, 12, 2, tzinfo=UTC)
+    bl = OkxMoexBasisBaseline(local_ticker="BTCUSDF", mean_bps=0.0, std_bps=7.0, sample_count=144)
+    moex_disc = 100.0 * math.exp(-14.0 / 10_000.0)
+    det_l = evaluate_okx_moex_multicoin_basis_mr(
+        local_ticker="BTCUSDF", moex_price=moex_disc, okx_price=100.0, baseline=bl,
+        peer_z_scores={"BTCUSDF": -2.0, "ETHUSDF": -1.7, "SOLUSDF": -0.2},
+        now_utc=now_utc, spread_bps=2.0, okx_ret_1h_bps=30.0,
+    )
+    assert det_l is not None
+    assert det_l.signal_type == "okx_moex_multicoin_basis_mr_long"
+    assert "ETHUSDF" in det_l.reason_ru
+
+    moex_prem = 100.0 * math.exp(14.0 / 10_000.0)
+    det_s = evaluate_okx_moex_multicoin_basis_mr(
+        local_ticker="BTCUSDF", moex_price=moex_prem, okx_price=100.0, baseline=bl,
+        peer_z_scores={"BTCUSDF": 2.0, "SOLUSDF": 1.8},
+        now_utc=now_utc, spread_bps=2.0, okx_ret_1h_bps=-25.0,
+    )
+    assert det_s is not None
+    assert det_s.signal_type == "okx_moex_multicoin_basis_mr_short"
+    assert "SOLUSDF" in det_s.reason_ru
+
+    assert evaluate_okx_moex_multicoin_basis_mr(
+        local_ticker="BTCUSDF", moex_price=moex_disc, okx_price=100.0, baseline=bl,
+        peer_z_scores={"BTCUSDF": -2.0, "ETHUSDF": -1.1, "SOLUSDF": 2.0},
+        now_utc=now_utc, spread_bps=2.0, okx_ret_1h_bps=30.0,
+    ) is None
+    assert evaluate_okx_moex_multicoin_basis_mr(
+        local_ticker="BTCUSDF", moex_price=100.0 * math.exp(-22.0 / 10_000.0), okx_price=100.0, baseline=bl,
+        peer_z_scores={"BTCUSDF": -3.1, "ETHUSDF": -2.0},
+        now_utc=now_utc, spread_bps=2.0, okx_ret_1h_bps=30.0,
+    ) is None
+    assert evaluate_okx_moex_multicoin_basis_mr(
+        local_ticker="BTCUSDF", moex_price=moex_disc, okx_price=100.0, baseline=bl,
+        peer_z_scores={"BTCUSDF": -2.0, "ETHUSDF": -1.7},
+        now_utc=now_utc, spread_bps=2.0, okx_ret_1h_bps=150.0,
+    ) is None
+    assert evaluate_okx_moex_multicoin_basis_mr(
+        local_ticker="BTCUSDF", moex_price=moex_disc, okx_price=100.0, baseline=bl,
+        peer_z_scores={"BTCUSDF": -2.0, "ETHUSDF": -1.7},
+        now_utc=now_utc, spread_bps=2.0, okx_ret_1h_bps=None,
+    ) is None
+
+    for st in ("okx_moex_multicoin_basis_mr_long", "okx_moex_multicoin_basis_mr_short"):
+        assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert signal_type_label_ru(st) != st
+        assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW

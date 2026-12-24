@@ -88,6 +88,8 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "okx_moex_fast_basis_rsj_short": "OKX↔MOEX быстрый базис 12ч × RSJ≤0 (шорт)",
     "okx_moex_basis_jump_mr_long": "OKX↔MOEX скачок базиса 10м от нормы (лонг)",
     "okx_moex_basis_jump_mr_short": "OKX↔MOEX скачок базиса 10м от нормы (шорт)",
+    "okx_moex_multicoin_basis_mr_long": "OKX↔MOEX синхронный базис ≥2 монет (лонг)",
+    "okx_moex_multicoin_basis_mr_short": "OKX↔MOEX синхронный базис ≥2 монет (шорт)",
     "global_crypto_lead_lag_long": "Крипто OKX → MOEX/Neo: догон вверх (лонг)",
     "global_crypto_lead_lag_short": "Крипто OKX → MOEX/Neo: догон вниз (шорт)",
     "us_close_anchor_reversion_long": "Возврат Neo к якорю США (лонг)",

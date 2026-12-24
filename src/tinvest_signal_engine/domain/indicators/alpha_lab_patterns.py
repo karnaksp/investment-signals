@@ -15,7 +15,7 @@ from itertools import pairwise
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
 # Minimum resolved prospective live shadow events required before phase6_audit
 # may allow any Alpha Pattern Lab detector to transition from SHADOW -> AUTO_PROMOTED.
@@ -41,6 +41,8 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "okx_moex_fast_basis_rsj_short",
         "okx_moex_basis_jump_mr_long",
         "okx_moex_basis_jump_mr_short",
+        "okx_moex_multicoin_basis_mr_long",
+        "okx_moex_multicoin_basis_mr_short",
     }
 )
 
@@ -2011,6 +2013,41 @@ class OkxMoexBasisBaseline:
     mean_bps: float
     std_bps: float
     sample_count: int
+    okx_rsj_48: float | None = None
+
+
+def compute_okx_rsj_48(
+    okx_price_points_10m: Sequence[tuple[int, float]],
+    *,
+    window: int = 48,
+    step_seconds: int = 600,
+    min_returns: int = 12,
+) -> float | None:
+    """Compute causal trailing OKX 10m Relative Signed Jump (``RSJ_48``, BLZ 2020).
+
+    Uses only consecutive 10m buckets (``t - prev_t == step_seconds``). Returns
+    ``None`` when fewer than ``min_returns`` contiguous log returns are available.
+    """
+    pts = sorted(
+        (int(ts), float(px))
+        for ts, px in okx_price_points_10m
+        if math.isfinite(px) and float(px) > 0.0
+    )
+    rets: list[float] = []
+    for (t0, p0), (t1, p1) in pairwise(pts):
+        if t1 - t0 == step_seconds and p0 > 0.0 and p1 > 0.0:
+            r = math.log(p1 / p0)
+            if math.isfinite(r):
+                rets.append(r)
+    if len(rets) < min_returns:
+        return None
+    seg = rets[-window:] if window > 0 else rets
+    pos = sum(r * r for r in seg if r > 0.0)
+    neg = sum(r * r for r in seg if r < 0.0)
+    tot = pos + neg
+    if tot <= 1e-12:
+        return 0.0
+    return round((pos - neg) / tot, 6)
 
 
 def compute_okx_moex_basis_baseline(
@@ -2107,8 +2144,21 @@ def evaluate_okx_moex_basis_z_reversion(
         if okx_ret_1h_bps is not None
         else ""
     )
+    dir_sign = 1.0 if z_val <= -min_abs_z else -1.0
+    # Iteration 17 verified zero-weight confidence/sizing annotation from OKX RSJ_48
+    # (9/9 across 30/60/120m x BTC/ETH/SOL, 4/4 mo beats uniform, bootstrap P(avg>unif)=0.963).
+    rsj_note = ""
+    conf = min(0.95, 0.50 + 0.10 * min(abs(z_val), 4.5))
+    if baseline.okx_rsj_48 is not None and math.isfinite(baseline.okx_rsj_48):
+        s_orsj = dir_sign * baseline.okx_rsj_48
+        if s_orsj <= 0.0:
+            rsj_note = f", увер. повыш. 1.4x (RSJ48={baseline.okx_rsj_48:+.2f})"
+            conf = min(0.97, conf + 0.08)
+        else:
+            rsj_note = f", увер. пониж. 0.6x (RSJ48={baseline.okx_rsj_48:+.2f})"
+            conf = max(0.35, conf - 0.08)
+    conf = round(conf, 4)
     ticker = local_ticker.strip().upper().split("_", maxsplit=1)[0]
-    conf = round(min(0.95, 0.50 + 0.10 * min(abs(z_val), 4.5)), 4)
     if z_val <= -min_abs_z:
         return AlphaLabDetection(
             signal_type="okx_moex_basis_z_mr_long",
@@ -2120,7 +2170,7 @@ def evaluate_okx_moex_basis_z_reversion(
             confidence_score=conf,
             reason_ru=(
                 f"OKX↔MOEX базис {basis_bps:+.0f} б.п. (норма 24ч {baseline.mean_bps:+.0f}±{baseline.std_bps:.0f}, "
-                f"Z={z_val:+.2f}, откл. {dev_bps:+.0f} б.п.{calm_note}) — дисконт, возврат вверх"
+                f"Z={z_val:+.2f}, откл. {dev_bps:+.0f} б.п.{calm_note}{rsj_note}) — дисконт, возврат вверх"
             ),
         )
     return AlphaLabDetection(
@@ -2133,7 +2183,7 @@ def evaluate_okx_moex_basis_z_reversion(
         confidence_score=conf,
         reason_ru=(
             f"OKX↔MOEX базис {basis_bps:+.0f} б.п. (норма 24ч {baseline.mean_bps:+.0f}±{baseline.std_bps:.0f}, "
-            f"Z={z_val:+.2f}, откл. {dev_bps:+.0f} б.п.{calm_note}) — премия, возврат вниз"
+            f"Z={z_val:+.2f}, откл. {dev_bps:+.0f} б.п.{calm_note}{rsj_note}) — премия, возврат вниз"
         ),
     )
 
@@ -2239,5 +2289,113 @@ def evaluate_okx_moex_basis_jump_mr(
         reason_ru=(
             f"OKX↔MOEX скачок базиса 10м {jump_bps:+.0f} б.п. (базис {basis_bps:+.0f}, "
             f"норма 24ч {baseline.mean_bps:+.0f}, OKX Δ1ч={okx_ret_1h_bps:+.0f} б.п.) — вынос вверх, возврат вниз"
+        ),
+    )
+
+
+def evaluate_okx_moex_multicoin_basis_mr(
+    *,
+    local_ticker: str,
+    moex_price: float,
+    okx_price: float,
+    baseline: OkxMoexBasisBaseline | None,
+    peer_z_scores: Mapping[str, float],
+    now_utc: datetime,
+    spread_bps: float | None = None,
+    okx_ret_1h_bps: float | None = None,
+    min_abs_z: float = 1.8,
+    min_abs_dev_bps: float = 12.0,
+    min_peer_z: float = 1.5,
+    prior_core_min_z: float = 2.5,
+    prior_core_min_dev_bps: float = 18.0,
+    max_abs_bps: float = 500.0,
+    max_entry_spread_bps: float = 10.0,
+    max_abs_okx_ret_1h_bps: float = 120.0,
+) -> AlphaLabDetection | None:
+    """Evaluate Iteration 17 zero-weight ``okx_moex_multicoin_basis_mr_{long,short}`` (SHADOW-only).
+
+    Detects systemic MOEX crypto-venue dislocations where at least two of
+    ``{BTCUSDF, ETHUSDF, SOLUSDF}`` stretch in the same direction relative to OKX
+    (``|z_self| >= 1.8``, ``|dev_self| >= 12 bps``, peer ``same-dir z >= 1.5``) while
+    strictly excluding the ``PRIOR144`` core band (``|z| >= 2.5 and |dev| >= 18 bps``).
+
+    Validated on 94d 10m MOEX ISS vs OKX USDT-SWAP (+1s aligned, 2h cooldown, 07:10–23:30 MSK):
+    - 120m (excl. PRIOR144): n=77, ALL +31.0 (t=+2.94), TR +35.5, OOS +27.3 (WR 58.1%, PF 2.18,
+      D=0.21, WF3 3/3, 2x +21.0, d+10m +9.0), pure BC +24.0 across 3/3 active months (10..12)
+      and both sides (L BC +25.5, S BC +22.8), noSOL +25.6 (OOS +23.9), BTC +30.3 / ETH +22.1 / SOL +60.5.
+    - Mechanism control (same band, single-coin ``z_other < 1.2``): ALL +12.4, TR -6.4, WF3 2/3.
+    - 2D plateau (z_self 1.6..2.2 x z_other 1.2..2.0, 120m): 15/16 PASS with WF3=3/3.
+    """
+    if baseline is None or not math.isfinite(baseline.std_bps) or baseline.std_bps < 1e-6:
+        return None
+    if not (
+        math.isfinite(moex_price)
+        and math.isfinite(okx_price)
+        and moex_price > 0.0
+        and okx_price > 0.0
+    ):
+        return None
+    if spread_bps is not None and (not math.isfinite(spread_bps) or spread_bps > max_entry_spread_bps):
+        return None
+    if okx_ret_1h_bps is None or not math.isfinite(okx_ret_1h_bps) or abs(okx_ret_1h_bps) > max_abs_okx_ret_1h_bps:
+        return None
+
+    msk = now_utc + timedelta(hours=3)
+    if msk.weekday() >= 5:
+        return None
+    hm_msk = msk.hour * 60 + msk.minute
+    if not (7 * 60 + 10 <= hm_msk <= 23 * 60 + 30):
+        return None
+
+    basis_bps = math.log(moex_price / okx_price) * 10_000.0
+    if not math.isfinite(basis_bps) or abs(basis_bps) > max_abs_bps:
+        return None
+    dev_bps = basis_bps - baseline.mean_bps
+    z_val = dev_bps / baseline.std_bps
+    if abs(z_val) < min_abs_z or abs(dev_bps) < min_abs_dev_bps:
+        return None
+    # Disjoint from active PRIOR144 core signal region.
+    if abs(z_val) >= prior_core_min_z and abs(dev_bps) >= prior_core_min_dev_bps:
+        return None
+
+    ticker = local_ticker.strip().upper().split("_", maxsplit=1)[0]
+    dir_sign = 1.0 if z_val < 0.0 else -1.0
+    matching_peers = [
+        (peer_tk.strip().upper(), float(pz))
+        for peer_tk, pz in sorted(peer_z_scores.items())
+        if peer_tk.strip().upper() != ticker
+        and math.isfinite(pz)
+        and (-dir_sign * float(pz)) >= min_peer_z
+    ]
+    if not matching_peers:
+        return None
+
+    peer_tk, peer_z = max(matching_peers, key=lambda kv: abs(kv[1]))
+    conf = round(min(0.90, 0.54 + 0.08 * min(abs(peer_z) - min_peer_z + abs(z_val) - min_abs_z, 3.5)), 4)
+    if dir_sign > 0.0:
+        return AlphaLabDetection(
+            signal_type="okx_moex_multicoin_basis_mr_long",
+            ticker=ticker,
+            direction="long",
+            entry_price=moex_price,
+            target_price=round(moex_price * 1.005, 6),
+            stop_price=round(moex_price * 0.994, 6),
+            confidence_score=conf,
+            reason_ru=(
+                f"OKX↔MOEX синхронный дисконт {basis_bps:+.0f} б.п. (Z={z_val:+.2f}, откл. {dev_bps:+.0f} б.п., "
+                f"пара {peer_tk} Z={peer_z:+.2f}, OKX Δ1ч={okx_ret_1h_bps:+.0f} б.п.) — системный возврат вверх"
+            ),
+        )
+    return AlphaLabDetection(
+        signal_type="okx_moex_multicoin_basis_mr_short",
+        ticker=ticker,
+        direction="short",
+        entry_price=moex_price,
+        target_price=round(moex_price * 0.995, 6),
+        stop_price=round(moex_price * 1.006, 6),
+        confidence_score=conf,
+        reason_ru=(
+            f"OKX↔MOEX синхронная премия {basis_bps:+.0f} б.п. (Z={z_val:+.2f}, откл. {dev_bps:+.0f} б.п., "
+            f"пара {peer_tk} Z={peer_z:+.2f}, OKX Δ1ч={okx_ret_1h_bps:+.0f} б.п.) — системный возврат вниз"
         ),
     )
