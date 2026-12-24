@@ -1731,3 +1731,68 @@ def test_us_edt_and_cpi_0830et_pre60_fade() -> None:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(st) != st
         assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+
+
+def test_okx_moex_basis_jump_mr_lsr_2x2_sizing() -> None:
+    """Verify Iteration 22 2x2 (OKX Δ1ч + L/S account ratio 4h) sizing grid & fallback."""
+    bl = compute_okx_moex_basis_baseline("ETHUSDF", [10.0 if i % 2 == 0 else -10.0 for i in range(144)])
+    assert bl is not None
+    now_utc = datetime(2026, 12, 23, 12, 2, tzinfo=UTC)
+    prev_ts = (int(now_utc.timestamp()) // 600) * 600 - 600
+
+    # LONG (jump -30 bps): or1h>=0 & lsr_c4h<=0 -> 1.6x; mixed -> 1.0x; both bad -> 0.4x; None -> 1.4x/0.6x
+    px_l = 100.0 * math.exp(-25.0 / 10_000.0)
+    d_l_fb = evaluate_okx_moex_basis_jump_mr(
+        local_ticker="ETHUSDF", moex_price=px_l, okx_price=100.0, baseline=bl,
+        prev_basis_bps=5.0, prev_basis_ts=prev_ts, now_utc=now_utc,
+        spread_bps=2.5, okx_ret_1h_bps=30.0, okx_lsr_chg_4h_pct=None,
+    )
+    d_l_hi = evaluate_okx_moex_basis_jump_mr(
+        local_ticker="ETHUSDF", moex_price=px_l, okx_price=100.0, baseline=bl,
+        prev_basis_bps=5.0, prev_basis_ts=prev_ts, now_utc=now_utc,
+        spread_bps=2.5, okx_ret_1h_bps=30.0, okx_lsr_chg_4h_pct=-4.5,
+    )
+    d_l_mid = evaluate_okx_moex_basis_jump_mr(
+        local_ticker="ETHUSDF", moex_price=px_l, okx_price=100.0, baseline=bl,
+        prev_basis_bps=5.0, prev_basis_ts=prev_ts, now_utc=now_utc,
+        spread_bps=2.5, okx_ret_1h_bps=30.0, okx_lsr_chg_4h_pct=4.5,
+    )
+    d_l_lo = evaluate_okx_moex_basis_jump_mr(
+        local_ticker="ETHUSDF", moex_price=px_l, okx_price=100.0, baseline=bl,
+        prev_basis_bps=5.0, prev_basis_ts=prev_ts, now_utc=now_utc,
+        spread_bps=2.5, okx_ret_1h_bps=-30.0, okx_lsr_chg_4h_pct=4.5,
+    )
+    d_l_nan = evaluate_okx_moex_basis_jump_mr(
+        local_ticker="ETHUSDF", moex_price=px_l, okx_price=100.0, baseline=bl,
+        prev_basis_bps=5.0, prev_basis_ts=prev_ts, now_utc=now_utc,
+        spread_bps=2.5, okx_ret_1h_bps=30.0, okx_lsr_chg_4h_pct=float("nan"),
+    )
+    assert d_l_fb is not None
+    assert "1.4x (OKX Δ1ч сонаправл.)" in d_l_fb.reason_ru
+    assert d_l_nan is not None
+    assert "1.4x (OKX Δ1ч сонаправл.)" in d_l_nan.reason_ru
+    assert d_l_hi is not None
+    assert "1.6x (OKX Δ1ч+LSR4ч=-4.5%)" in d_l_hi.reason_ru
+    assert d_l_mid is not None
+    assert "1.0x (OKX Δ1ч/LSR4ч=+4.5%)" in d_l_mid.reason_ru
+    assert d_l_lo is not None
+    assert "0.4x (OKX Δ1ч+LSR4ч=+4.5%)" in d_l_lo.reason_ru
+    assert d_l_hi.confidence_score > d_l_mid.confidence_score > d_l_lo.confidence_score
+
+    # SHORT (jump +30 bps): or1h<=0 & lsr_c4h>=0 -> 1.6x; both bad -> 0.4x
+    px_s = 100.0 * math.exp(25.0 / 10_000.0)
+    d_s_hi = evaluate_okx_moex_basis_jump_mr(
+        local_ticker="SOLUSDF", moex_price=px_s, okx_price=100.0, baseline=bl,
+        prev_basis_bps=-5.0, prev_basis_ts=prev_ts, now_utc=now_utc,
+        spread_bps=3.0, okx_ret_1h_bps=-40.0, okx_lsr_chg_4h_pct=6.2,
+    )
+    d_s_lo = evaluate_okx_moex_basis_jump_mr(
+        local_ticker="SOLUSDF", moex_price=px_s, okx_price=100.0, baseline=bl,
+        prev_basis_bps=-5.0, prev_basis_ts=prev_ts, now_utc=now_utc,
+        spread_bps=3.0, okx_ret_1h_bps=40.0, okx_lsr_chg_4h_pct=-6.2,
+    )
+    assert d_s_hi is not None
+    assert "1.6x (OKX Δ1ч+LSR4ч=+6.2%)" in d_s_hi.reason_ru
+    assert d_s_lo is not None
+    assert "0.4x (OKX Δ1ч+LSR4ч=-6.2%)" in d_s_lo.reason_ru
+    assert d_s_hi.confidence_score > d_s_lo.confidence_score

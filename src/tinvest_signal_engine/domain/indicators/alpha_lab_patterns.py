@@ -2917,6 +2917,7 @@ def evaluate_okx_moex_basis_jump_mr(
     now_utc: datetime,
     spread_bps: float | None = None,
     okx_ret_1h_bps: float | None = None,
+    okx_lsr_chg_4h_pct: float | None = None,
     min_abs_jump_bps: float = 25.0,
     max_abs_jump_bps: float = 300.0,
     max_abs_bps: float = 500.0,
@@ -2985,8 +2986,28 @@ def evaluate_okx_moex_basis_jump_mr(
     # Iteration 19 verified zero-weight confidence/sizing annotation from OKX Δ1ч alignment
     # (s_or1h = dir_sign * okx_ret_1h_bps >= 0: exact live-parity 60m n=244 +21.8->+25.7,
     # Δ=+3.9, P=0.9515, SR 0.246->0.282, WF3Δ=[+5.8,+3.0,+3.1] 3/3, 3/3 coins, 2/2 sides).
+    # Iteration 22 verified orthogonal 2nd axis: OKX/Binance global L/S account ratio 4h log-change
+    # (s_lsr_c4h = dir_sign * okx_lsr_chg_4h_pct <= 0 — contrarian uncrowded positioning!):
+    # 115d Binance 5m metrics (corr=+0.86..+0.94 with OKX rubik 5m, 86.8% trigger sign agree on 30d):
+    # - 2x2 (1.6x/1.0x/0.4x) vs uniform (60m n=261): +21.7->+28.3 (Δ=+6.6, P=0.998, BCΔ=+1.8 P=0.958,
+    #   WF3=[+10.0,+4.9,+4.7] 3/3, 4/4 mo, 3/3 coins, 2/2 sides, d10=+7.9/-18.7;
+    #   BOTH_HI=+44.7 WR=74.6%, MID=+21.1, BOTH_LO=+2.3).
+    # - Strictly incremental over active s_or1h: 60m +3.17 (P=0.968, WF3=[+4.3,+2.1,+3.1] 3/3,
+    #   4/4 mo, 3/3 coins), 30m +1.80 (P=0.902, WF3 3/3), 120m +3.49 (P=0.939, WF3 3/3).
     base_conf = min(0.88, 0.56 + 0.004 * min(abs(jump_bps) - min_abs_jump_bps, 80.0))
-    if dir_sign * okx_ret_1h_bps >= 0.0:
+    or1h_ok = dir_sign * okx_ret_1h_bps >= 0.0
+    if okx_lsr_chg_4h_pct is not None and math.isfinite(okx_lsr_chg_4h_pct):
+        lsr_ok = dir_sign * float(okx_lsr_chg_4h_pct) <= 0.0
+        if or1h_ok and lsr_ok:
+            conf = round(min(0.95, base_conf + 0.14), 4)
+            or1h_note = f", увер. повыш. 1.6x (OKX Δ1ч+LSR4ч={okx_lsr_chg_4h_pct:+.1f}%)"
+        elif (not or1h_ok) and (not lsr_ok):
+            conf = round(max(0.28, base_conf - 0.14), 4)
+            or1h_note = f", увер. пониж. 0.4x (OKX Δ1ч+LSR4ч={okx_lsr_chg_4h_pct:+.1f}%)"
+        else:
+            conf = round(base_conf, 4)
+            or1h_note = f", увер. норм. 1.0x (OKX Δ1ч/LSR4ч={okx_lsr_chg_4h_pct:+.1f}%)"
+    elif or1h_ok:
         conf = round(min(0.95, base_conf + 0.08), 4)
         or1h_note = ", увер. повыш. 1.4x (OKX Δ1ч сонаправл.)"
     else:

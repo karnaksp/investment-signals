@@ -1077,6 +1077,68 @@ def _fetch_okx_rolling_tbr_60m(okx_symbol: str, rc: Any) -> float | None:
     return tbr
 
 
+def _fetch_okx_lsr_chg_4h_pct(okx_symbol: str, rc: Any) -> float | None:
+    """On-demand 4h log-change (%) of OKX global 5m long/short account ratio via rubik v5 API."""
+    ccy = okx_symbol.strip().upper().split("-", maxsplit=1)[0]
+    if not ccy:
+        return None
+    cache_key = f"shadow:alpha_lab:okx_lsr_c4h:{ccy}"
+    try:
+        cached = rc.get(cache_key)
+        if cached is not None:
+            text = cached.decode("utf-8") if isinstance(cached, bytes) else str(cached)
+            val = float(text)
+            if math.isfinite(val):
+                return val
+    except Exception as exc:
+        logger.debug("OKX LSR4h cache read skipped: %s", exc)
+    try:
+        import httpx
+
+        resp = httpx.get(
+            "https://www.okx.com/api/v5/rubik/stat/contracts/long-short-account-ratio",
+            params={"ccy": ccy, "period": "5m"},
+            timeout=5.0,
+            headers={"User-Agent": "Mozilla/5.0"},
+            trust_env=False,
+        )
+        if resp.status_code != 200:
+            return None
+        payload = resp.json()
+        if str(payload.get("code")) != "0":
+            return None
+        rows = payload.get("data") or []
+        now_ms = int(time.time() * 1000)
+        # Drop still-forming bar; row format is [ts_ms, long_short_ratio].
+        closed = sorted(
+            (
+                (int(r[0]), float(r[1]))
+                for r in rows
+                if len(r) >= 2 and int(r[0]) + 300_000 <= now_ms and float(r[1]) > 0.0
+            ),
+            key=lambda x: x[0],
+            reverse=True,
+        )
+        if len(closed) < 40:
+            return None
+        ts_now, lsr_now = closed[0]
+        target_ms = ts_now - 4 * 3600 * 1000
+        ts_prev, lsr_prev = min(closed[1:], key=lambda x: abs(x[0] - target_ms))
+        if abs(ts_prev - target_ms) > 600_000 or lsr_prev <= 0.0:
+            return None
+        chg_pct = round(math.log(lsr_now / lsr_prev) * 100.0, 4)
+        if not math.isfinite(chg_pct):
+            return None
+    except Exception as exc:
+        logger.debug("OKX rubik LSR4h fetch skipped for %s: %s", ccy, exc)
+        return None
+    try:
+        rc.set(cache_key, str(chg_pct), ex=180)
+    except Exception as exc:
+        logger.debug("OKX LSR4h cache write skipped: %s", exc)
+    return chg_pct
+
+
 def _evaluate_live_okx_moex_basis_z(
     rc: Any,
     prices: dict[str, Any],
@@ -1197,6 +1259,23 @@ def _evaluate_live_okx_moex_basis_z(
                 okx_ret_1h_bps=okx_r1h,
             )
             if det_jump is not None:
+                # On-demand 0ms-overhead enrichment with live OKX 4h L/S account ratio change (Iter 22).
+                lsr_c4h = _fetch_okx_lsr_chg_4h_pct(okx_sym, rc)
+                if lsr_c4h is not None:
+                    det_jump_enriched = evaluate_okx_moex_basis_jump_mr(
+                        local_ticker=local_tk,
+                        moex_price=moex_px,
+                        okx_price=okx_px,
+                        baseline=baselines.get(local_tk),
+                        prev_basis_bps=fs_cur.prev_basis_bps if fs_cur is not None else None,
+                        prev_basis_ts=fs_cur.prev_basis_ts if fs_cur is not None else None,
+                        now_utc=ts,
+                        spread_bps=sp_val,
+                        okx_ret_1h_bps=okx_r1h,
+                        okx_lsr_chg_4h_pct=lsr_c4h,
+                    )
+                    if det_jump_enriched is not None:
+                        det_jump = det_jump_enriched
                 out.append(
                     {
                         "at": ts.isoformat(),
