@@ -633,7 +633,8 @@ def test_admin_delivery_simulation_endpoint(monkeypatch: pytest.MonkeyPatch) -> 
                 "summary": "x",
                 "payload": {
                     "quality_score": 95,
-                    "window_notional": 45_000_001.0,
+                    "window_notional": 100_000_001.0,
+                    "price_change_bps": 30.0,
                 },
                 "delivery_status": "unknown",
                 "delivery_reason": "unknown",
