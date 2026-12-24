@@ -619,6 +619,8 @@ def _persist_shadow_triggers(
             "eve_cont_morn_fade_short",
             "ng_thu_1730_mom_long",
             "ng_thu_1730_mom_short",
+            "mx_thu_1630_mom_long",
+            "mx_thu_1630_mom_short",
         }:
             cd_seconds = 21_600
         else:

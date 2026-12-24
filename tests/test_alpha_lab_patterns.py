@@ -34,6 +34,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_eve_cont_morn_fade_universe,
     evaluate_gap_id_ov10_fade_short_universe,
     evaluate_gap_sbn_fade_universe,
+    evaluate_mx_thu_1630_mom_universe,
     evaluate_ng_thu_1730_mom_universe,
     evaluate_okx_moex_basis_jump_mr,
     evaluate_okx_moex_basis_z_reversion,
@@ -211,6 +212,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "eve_cont_morn_fade_short",
             "ng_thu_1730_mom_long",
             "ng_thu_1730_mom_short",
+            "mx_thu_1630_mom_long",
+            "mx_thu_1630_mom_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -1310,3 +1313,127 @@ def test_ng_thu_1730_mom_front_selection_and_guards() -> None:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(st) != st
         assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+
+
+def _make_mx_thu_bars(
+    *,
+    day_utc: tuple[int, int, int] = (2026, 12, 24),  # Thursday
+    end_hm_msk: tuple[int, int] = (16, 30),
+    pre_mult: float = 1.008,
+    prior_day_qty: float = 5000.0,
+    spread_bps: float | None = 1.2,
+    include_1630: bool = True,
+) -> list[TradeBar5m]:
+    y, m, d = day_utc
+    prev_day = datetime(y, m, d, 12, 0, tzinfo=UTC) - timedelta(days=1)
+    bars = [
+        TradeBar5m(
+            ts=prev_day,
+            close=2800.0,
+            sum_qty=prior_day_qty,
+            sum_pv=2800.0 * prior_day_qty,
+            n_trades=200,
+        )
+    ]
+    # MSK = UTC+3 => 15:30 MSK = 12:30 UTC, 16:30 MSK = 13:30 UTC
+    bars.append(
+        TradeBar5m(
+            ts=datetime(y, m, d, 12, 30, tzinfo=UTC),
+            close=2800.0,
+            sum_qty=100.0,
+            sum_pv=280000.0,
+            n_trades=20,
+        )
+    )
+    end_min = end_hm_msk[0] * 60 + end_hm_msk[1]
+    if include_1630 and end_min > 16 * 60 + 30:
+        bars.append(
+            TradeBar5m(
+                ts=datetime(y, m, d, 13, 30, tzinfo=UTC),
+                close=2800.0 * pre_mult,
+                sum_qty=100.0,
+                sum_pv=280000.0 * pre_mult,
+                n_trades=20,
+                spread_bps=spread_bps,
+            )
+        )
+    end_utc_min = end_min - 180
+    end_ts = datetime(y, m, d, end_utc_min // 60, end_utc_min % 60, tzinfo=UTC)
+    bars.append(
+        TradeBar5m(
+            ts=end_ts,
+            close=2800.0 * pre_mult,
+            sum_qty=100.0,
+            sum_pv=280000.0 * pre_mult,
+            n_trades=20,
+            spread_bps=spread_bps,
+        )
+    )
+    return bars
+
+
+def test_mx_thu_1630_mom_front_selection_and_guards() -> None:
+    """Verify MX Thursday 16:30 MSK momentum drift, front-contract selection, and guards."""
+    uni_l = {
+        "MXH7_SPBFUT": _make_mx_thu_bars(pre_mult=1.008, prior_day_qty=15000.0),
+        "MXM7_SPBFUT": _make_mx_thu_bars(pre_mult=0.990, prior_day_qty=4000.0),
+        "RIH7_SPBFUT": _make_mx_thu_bars(pre_mult=1.020, prior_day_qty=99000.0),
+    }
+    dets_l = evaluate_mx_thu_1630_mom_universe(uni_l)
+    assert len(dets_l) == 1
+    assert dets_l[0].signal_type == "mx_thu_1630_mom_long"
+    assert dets_l[0].ticker == "MXH7"
+    assert dets_l[0].direction == "long"
+
+    uni_s = {"MXH7_SPBFUT": _make_mx_thu_bars(pre_mult=0.992, prior_day_qty=8000.0)}
+    dets_s = evaluate_mx_thu_1630_mom_universe(uni_s)
+    assert len(dets_s) == 1
+    assert dets_s[0].signal_type == "mx_thu_1630_mom_short"
+    assert dets_s[0].ticker == "MXH7"
+    assert dets_s[0].direction == "short"
+
+    # Non-Thursday (Wed 2026-12-23, Fri 2026-12-25) blocked
+    assert evaluate_mx_thu_1630_mom_universe({"MXH7_SPBFUT": _make_mx_thu_bars(day_utc=(2026, 12, 23))}) == []
+    assert evaluate_mx_thu_1630_mom_universe({"MXH7_SPBFUT": _make_mx_thu_bars(day_utc=(2026, 12, 25))}) == []
+    # Duplicate 16:35 MSK blocked when 16:30 existed; allowed if 16:30 bar was absent
+    assert evaluate_mx_thu_1630_mom_universe({"MXH7_SPBFUT": _make_mx_thu_bars(end_hm_msk=(16, 35), include_1630=True)}) == []
+    assert len(evaluate_mx_thu_1630_mom_universe({"MXH7_SPBFUT": _make_mx_thu_bars(end_hm_msk=(16, 35), include_1630=False)})) == 1
+    # Too early, small move, extreme move, wide spread blocked
+    assert evaluate_mx_thu_1630_mom_universe({"MXH7_SPBFUT": _make_mx_thu_bars(end_hm_msk=(16, 25))}) == []
+    assert evaluate_mx_thu_1630_mom_universe({"MXH7_SPBFUT": _make_mx_thu_bars(pre_mult=1.001)}) == []
+    assert evaluate_mx_thu_1630_mom_universe({"MXH7_SPBFUT": _make_mx_thu_bars(pre_mult=1.08)}) == []
+    assert evaluate_mx_thu_1630_mom_universe({"MXH7_SPBFUT": _make_mx_thu_bars(spread_bps=18.0)}) == []
+
+    # Integration through evaluate_alpha_lab_iter5_5m_universe
+    assert "mx_thu_1630_mom_long" in {d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(uni_l)}
+
+    for st in ("mx_thu_1630_mom_long", "mx_thu_1630_mom_short"):
+        assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert signal_type_label_ru(st) != st
+        assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+
+
+def test_okx_moex_basis_jump_mr_or1h_confidence_sizing() -> None:
+    """Verify OKX Δ1ч alignment annotates confidence/sizing (1.4x/0.6x) on JUMP_MR."""
+    now_utc = datetime(2026, 12, 24, 12, 2, tzinfo=UTC)
+    prev_ts = (int(now_utc.timestamp()) // 600) * 600 - 600
+    bl = OkxMoexBasisBaseline(local_ticker="ETHUSDF", mean_bps=0.0, std_bps=10.0, sample_count=144)
+    moex_jump_up = 100.0 * math.exp(40.0 / 10_000.0)
+    # Short MOEX: negative OKX Δ1ч aligns with trade (+1.4x), positive opposes (0.6x).
+    det_hi = evaluate_okx_moex_basis_jump_mr(
+        local_ticker="ETHUSDF", moex_price=moex_jump_up, okx_price=100.0,
+        baseline=bl, prev_basis_bps=5.0, prev_basis_ts=prev_ts,
+        now_utc=now_utc, spread_bps=2.0, okx_ret_1h_bps=-35.0,
+    )
+    det_lo = evaluate_okx_moex_basis_jump_mr(
+        local_ticker="ETHUSDF", moex_price=moex_jump_up, okx_price=100.0,
+        baseline=bl, prev_basis_bps=5.0, prev_basis_ts=prev_ts,
+        now_utc=now_utc, spread_bps=2.0, okx_ret_1h_bps=35.0,
+    )
+    assert det_hi is not None
+    assert det_lo is not None
+    assert det_hi.signal_type == "okx_moex_basis_jump_mr_short"
+    assert det_lo.signal_type == "okx_moex_basis_jump_mr_short"
+    assert "1.4x" in det_hi.reason_ru
+    assert "0.6x" in det_lo.reason_ru
+    assert det_hi.confidence_score > det_lo.confidence_score

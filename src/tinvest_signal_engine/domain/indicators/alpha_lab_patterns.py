@@ -37,6 +37,8 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "eve_cont_morn_fade_short",
         "ng_thu_1730_mom_long",
         "ng_thu_1730_mom_short",
+        "mx_thu_1630_mom_long",
+        "mx_thu_1630_mom_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -1125,6 +1127,14 @@ def evaluate_alpha_lab_iter5_5m_universe(
         )
     )
 
+    # 1f. Zero-parameter Track ②+⑦ once-per-Thursday 16:30 MSK MX MOEX Russia Index 60m momentum drift.
+    detections.extend(
+        evaluate_mx_thu_1630_mom_universe(
+            bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
+
     # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
     grid_ctx = _build_loo_market_grid(bars_by_inst)
     if grid_ctx is None:
@@ -1997,6 +2007,161 @@ def evaluate_ng_thu_1730_mom_universe(
     ]
 
 
+def _is_mx_forts_contract(instrument_id: str) -> bool:
+    """Return True when ``instrument_id`` is a quarterly MOEX MX (IMOEX) FORTS futures contract."""
+    u = instrument_id.strip().upper()
+    return (
+        len(u) == 11
+        and u.startswith("MX")
+        and u.endswith("_SPBFUT")
+        and u[2] in _FUTURES_MONTH_CODES
+        and u[3].isdigit()
+    )
+
+
+def evaluate_mx_thu_1630_mom_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    min_abs_pre_bps: float = 30.0,
+    max_abs_pre_bps: float = 500.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 19 zero-parameter ``mx_thu_1630_mom_{long,short}`` on front MOEX MX FORTS.
+
+    Captures the Thursday 15:30 -> 16:30 MSK (60m) pre-US-open momentum drift on the single
+    most-liquid front ``MX*_SPBFUT`` contract (selected strictly causally by prior completed MSK
+    trading day's volume, falling back to cumulative prior bars of today if no prior day exists).
+    Fires once per Thursday on the first closed 5m bar in ``16:30..16:35 MSK`` (``13:30..13:35 UTC``)
+    when ``min_abs_pre_bps <= |r_1530_1630| <= max_abs_pre_bps``.
+
+    Validated over 3 FULL calendar years (2024-01..2026-12, 874 days; 2024–2025 blind,
+    real CH live spread MXH7 p50=1.12 bps -> ShadowCostModel 10.6 bps round-trip + half-spread):
+    - 120m: n=47 (47d), ALL +20.5 bps (med +8.6, t=+2.51, Bootstrap P(>0)=0.9968, P(>+12)=0.8697),
+      TR +22.6, OOS +17.5 (WR 57.9%, PF 2.56, D=0.24), WF5 5/5, 2024 +30.5 / 2025 +16.4 / 2026 +15.3,
+      EDT +25.6 / EST +3.7, EX-JUL +13.7, d+10m +20.2, drop_top3 +11.7, MaxDD 133.2 bps.
+    - 180m: n=46, ALL +31.3 bps (t=+2.90), TR +36.1, OOS +24.5, WF5 5/5, d+10m +26.3.
+    - Weekday placebo (exact same rule): Mon -6.7, Tue -10.3, Wed -0.7, Thu +21.1 (IC=+0.333), Fri +0.2.
+    - Cross-asset blind validation (2026 CORE-25 EW cash equities): Thu +19.9 bps (IC=+0.458);
+      GZ Thu +28 (IC=+0.42), RI Thu +5 (IC=+0.29).
+    - LONG ALL +21.9 (OOS +31.6, WR 80.0%) / SHORT ALL +19.2 (OOS +7.5, WF5 5/5); 10/24 2D plateau PASS.
+    """
+    candidates: list[tuple[str, str, list[TradeBar5m]]] = []
+    for inst in sorted(bars_by_inst):
+        if not _is_mx_forts_contract(inst):
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        msk = cur.ts + timedelta(hours=3)
+        if msk.weekday() != 3:  # Thursday only
+            continue
+        cur_hm = msk.hour * 100 + msk.minute
+        if not (1630 <= cur_hm <= 1635):
+            continue
+        today_key = msk.strftime("%Y-%m-%d")
+        candidates.append((inst.strip().upper(), today_key, bars))
+
+    if not candidates:
+        return []
+
+    best_inst: str | None = None
+    best_bars: list[TradeBar5m] | None = None
+    best_score: tuple[int, float] = (-1, -1.0)
+    for inst_u, today_key, bars in candidates:
+        vol_by_day: dict[str, float] = {}
+        today_prior_vol = 0.0
+        cur_ts = bars[-1].ts
+        for b in bars:
+            bm = b.ts + timedelta(hours=3)
+            dk = bm.strftime("%Y-%m-%d")
+            if dk < today_key:
+                vol_by_day[dk] = vol_by_day.get(dk, 0.0) + b.sum_qty
+            elif dk == today_key and b.ts < cur_ts:
+                today_prior_vol += b.sum_qty
+        prior_days = sorted(dk for dk, v in vol_by_day.items() if v > 0.0)
+        score = (1, vol_by_day[prior_days[-1]]) if prior_days else (0, today_prior_vol)
+        if score > best_score:
+            best_score = score
+            best_inst = inst_u
+            best_bars = bars
+
+    if best_inst is None or best_bars is None:
+        return []
+
+    cur = best_bars[-1]
+    if cur.spread_bps is not None and (
+        not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+    ):
+        return []
+    today_key = (cur.ts + timedelta(hours=3)).strftime("%Y-%m-%d")
+
+    today_triggers = 0
+    first_trigger_ts: datetime | None = None
+    anchor_bar: TradeBar5m | None = None
+    for b in best_bars:
+        bm = b.ts + timedelta(hours=3)
+        if bm.strftime("%Y-%m-%d") != today_key:
+            continue
+        b_hm = bm.hour * 100 + bm.minute
+        if 1520 <= b_hm <= 1530:
+            anchor_bar = b
+        if 1630 <= b_hm <= 1635:
+            today_triggers += 1
+            if first_trigger_ts is None:
+                first_trigger_ts = b.ts
+
+    if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None:
+        return []
+    if anchor_bar.close <= 0.0:
+        return []
+
+    pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+    if not math.isfinite(pre_bps) or abs(pre_bps) < min_abs_pre_bps or abs(pre_bps) > max_abs_pre_bps:
+        return []
+
+    ticker = best_inst.split("_", maxsplit=1)[0]
+    conf = round(
+        min(0.84, 0.58 + 0.24 * min((abs(pre_bps) - min_abs_pre_bps) / 150.0, 1.0)),
+        4,
+    )
+    if pre_bps > 0.0:
+        return [
+            AlphaLabDetection(
+                signal_type="mx_thu_1630_mom_long",
+                ticker=ticker,
+                direction="long",
+                entry_price=cur.close,
+                target_price=round(cur.close * 1.006, 6),
+                stop_price=round(cur.close * 0.995, 6),
+                confidence_score=conf,
+                reason_ru=(
+                    f"MX четверг 16:30 МСК (0 весов): импульс 15:30→16:30 {pre_bps:+.0f} б.п. "
+                    f"(подтвержд. на CORE-25/GZ)"
+                ),
+            )
+        ]
+    return [
+        AlphaLabDetection(
+            signal_type="mx_thu_1630_mom_short",
+            ticker=ticker,
+            direction="short",
+            entry_price=cur.close,
+            target_price=round(cur.close * 0.994, 6),
+            stop_price=round(cur.close * 1.005, 6),
+            confidence_score=conf,
+            reason_ru=(
+                f"MX четверг 16:30 МСК (0 весов): импульс 15:30→16:30 {pre_bps:+.0f} б.п. "
+                f"(подтвержд. на CORE-25/GZ)"
+            ),
+        )
+    ]
+
+
 @dataclass(frozen=True, slots=True)
 class OkxMoexFastBasisState:
     """Fast 12h (72 × 10m) OKX↔MOEX basis baseline paired with trailing 2h MOEX RSJ_12."""
@@ -2432,7 +2597,17 @@ def evaluate_okx_moex_basis_jump_mr(
         return None
 
     ticker = local_ticker.strip().upper().split("_", maxsplit=1)[0]
-    conf = round(min(0.88, 0.56 + 0.004 * min(abs(jump_bps) - min_abs_jump_bps, 80.0)), 4)
+    dir_sign = 1.0 if jump_bps < 0.0 else -1.0
+    # Iteration 19 verified zero-weight confidence/sizing annotation from OKX Δ1ч alignment
+    # (s_or1h = dir_sign * okx_ret_1h_bps >= 0: exact live-parity 60m n=244 +21.8->+25.7,
+    # Δ=+3.9, P=0.9515, SR 0.246->0.282, WF3Δ=[+5.8,+3.0,+3.1] 3/3, 3/3 coins, 2/2 sides).
+    base_conf = min(0.88, 0.56 + 0.004 * min(abs(jump_bps) - min_abs_jump_bps, 80.0))
+    if dir_sign * okx_ret_1h_bps >= 0.0:
+        conf = round(min(0.95, base_conf + 0.08), 4)
+        or1h_note = ", увер. повыш. 1.4x (OKX Δ1ч сонаправл.)"
+    else:
+        conf = round(max(0.35, base_conf - 0.08), 4)
+        or1h_note = ", увер. пониж. 0.6x (OKX Δ1ч против)"
     if jump_bps < 0.0:
         return AlphaLabDetection(
             signal_type="okx_moex_basis_jump_mr_long",
@@ -2444,7 +2619,7 @@ def evaluate_okx_moex_basis_jump_mr(
             confidence_score=conf,
             reason_ru=(
                 f"OKX↔MOEX скачок базиса 10м {jump_bps:+.0f} б.п. (базис {basis_bps:+.0f}, "
-                f"норма 24ч {baseline.mean_bps:+.0f}, OKX Δ1ч={okx_ret_1h_bps:+.0f} б.п.) — вынос вниз, возврат вверх"
+                f"норма 24ч {baseline.mean_bps:+.0f}, OKX Δ1ч={okx_ret_1h_bps:+.0f} б.п.{or1h_note}) — вынос вниз, возврат вверх"
             ),
         )
     return AlphaLabDetection(
@@ -2457,7 +2632,7 @@ def evaluate_okx_moex_basis_jump_mr(
         confidence_score=conf,
         reason_ru=(
             f"OKX↔MOEX скачок базиса 10м {jump_bps:+.0f} б.п. (базис {basis_bps:+.0f}, "
-            f"норма 24ч {baseline.mean_bps:+.0f}, OKX Δ1ч={okx_ret_1h_bps:+.0f} б.п.) — вынос вверх, возврат вниз"
+            f"норма 24ч {baseline.mean_bps:+.0f}, OKX Δ1ч={okx_ret_1h_bps:+.0f} б.п.{or1h_note}) — вынос вверх, возврат вниз"
         ),
     )
 

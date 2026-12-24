@@ -84,6 +84,8 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "eve_cont_morn_fade_short": "Продолжение вечера против утреннего отскока 10:10 (шорт)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
+    "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",
+    "mx_thu_1630_mom_short": "MX четверг 16:30 МСК: импульс пред-США (шорт)",
     "okx_moex_basis_z_mr_long": "Кросс-биржа OKX↔MOEX: дисконт базиса Z≤-2.5 (лонг)",
     "okx_moex_basis_z_mr_short": "Кросс-биржа OKX↔MOEX: премия базиса Z≥+2.5 (шорт)",
     "okx_moex_fast_basis_rsj_long": "OKX↔MOEX быстрый базис 12ч × RSJ≤0 (лонг)",
