@@ -191,7 +191,6 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "ml_vwap_regime_rsj_short",
             "ml_cusum_regime_rsj_long",
             "ml_cusum_regime_rsj_short",
-            "ml_zkf_sb_rsj_long",
             "ml_zkf_sb_rsj_short",
             "vwap_pm_rsj_pullback_long",
             "vwap_pm_rsj_pullback_short",
@@ -208,6 +207,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
     assert "ml_vwap_momentum_long" not in ALPHA_LAB_SHADOW_SIGNAL_TYPES
     assert "ml_vwap_momentum_long" not in SIGNAL_PLAYBOOKS
     assert "архив" in signal_type_label_ru("ml_vwap_momentum_long")
+    assert "ml_zkf_sb_rsj_long" not in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert "ml_zkf_sb_rsj_long" not in SIGNAL_PLAYBOOKS
+    assert "архив" in signal_type_label_ru("ml_zkf_sb_rsj_long")
     assert "ml_vwap_res_flow_long" not in ALPHA_LAB_SHADOW_SIGNAL_TYPES
     assert "ml_vwap_res_flow_short" not in ALPHA_LAB_SHADOW_SIGNAL_TYPES
     assert "ml_vwap_res_flow_long" not in SIGNAL_PLAYBOOKS

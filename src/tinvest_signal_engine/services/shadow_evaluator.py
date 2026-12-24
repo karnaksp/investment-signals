@@ -587,7 +587,6 @@ def _persist_shadow_triggers(
             "ml_vwap_regime_rsj_short",
             "ml_cusum_regime_rsj_long",
             "ml_cusum_regime_rsj_short",
-            "ml_zkf_sb_rsj_long",
             "ml_zkf_sb_rsj_short",
         }:
             cd_seconds = 5_400

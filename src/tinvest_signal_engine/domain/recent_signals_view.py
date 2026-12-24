@@ -73,7 +73,7 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "ml_vwap_regime_rsj_short": "ML: пробой VWAP (1ч) + KER/сжатие/RSJ (шорт)",
     "ml_cusum_regime_rsj_long": "ML: CUSUM-импульс + режим/RSJ (лонг)",
     "ml_cusum_regime_rsj_short": "ML: CUSUM-импульс + режим/RSJ (шорт)",
-    "ml_zkf_sb_rsj_long": "ML: возврат Kalman-резидуала + семибеты BPQ (лонг)",
+    "ml_zkf_sb_rsj_long": "ML: возврат Kalman-резидуала + семибеты BPQ (лонг, архив)",
     "ml_zkf_sb_rsj_short": "ML: возврат Kalman-резидуала + семибеты BPQ (шорт)",
     "vwap_pm_rsj_pullback_long": "Пробой VWAP + откат по RSJ 15:30–16:30 (лонг)",
     "vwap_pm_rsj_pullback_short": "Пробой VWAP + откат по RSJ 15:30–16:30 (шорт)",

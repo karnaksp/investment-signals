@@ -26,7 +26,6 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "ml_vwap_regime_rsj_short",
         "ml_cusum_regime_rsj_long",
         "ml_cusum_regime_rsj_short",
-        "ml_zkf_sb_rsj_long",
         "ml_zkf_sb_rsj_short",
         "vwap_pm_rsj_pullback_long",
         "vwap_pm_rsj_pullback_short",
@@ -1096,7 +1095,7 @@ def evaluate_alpha_lab_iter5_5m_universe(
     *,
     max_entry_spread_bps: float = 15.0,
 ) -> list[AlphaLabDetection]:
-    """Evaluate stateless 5m Alpha Lab detectors (``vwap_pm_rsj_pullback`` v3, ``ml_vwap_regime_rsj`` k=12, ``ml_cusum_regime_rsj`` p>=0.475, ``ml_zkf_sb_rsj``, ``gap_sbn_fade``)."""
+    """Evaluate stateless 5m Alpha Lab detectors (``vwap_pm_rsj_pullback`` v3, ``ml_vwap_regime_rsj`` k=12, ``ml_cusum_regime_rsj`` p>=0.475, ``ml_zkf_sb_rsj_short``, ``gap_sbn_fade``)."""
     detections: list[AlphaLabDetection] = []
     # 1. Zero-parameter Track ①+②+④ stateless crossing rule on CORE-25 TQBR (no market grid needed).
     for inst in sorted(bars_by_inst):
@@ -1290,9 +1289,12 @@ def evaluate_alpha_lab_iter5_5m_universe(
                     )
                 )
 
-        if zkf_cross:
-            is_long_z = z_kf < 0.0
-            sgn_z = 1.0 if is_long_z else -1.0
+        # ml_zkf_sb_rsj_long RETIRED in Iteration 11: live VWAP parity showed
+        # ALL -20.2..-22.4 bps (n=168..178), OOS -8.6..-17.6, real sp -22.7..-24.8,
+        # 6/6 top tickers negative, and blind SC204d -25.1 bps (failed all Iter 10 filters).
+        # SHORT retained: live VWAP ALL +29.1..+33.0, OOS +40.4..+54.4, WR 72-79%, PF 3.5-5.9.
+        if zkf_cross and z_kf > 0.0:
+            sgn_z = -1.0
             sb_n_s, sb_mm_s, sb_asym_s, sb_disc_s = _compute_bpq_semibetas_series(rets, f_mkt, window=48)
             sb_n_z_48 = _rolling_z_last(sb_n_s, 72)
             sb_mm_z_48 = _rolling_z_last(sb_mm_s, 72)
@@ -1313,21 +1315,17 @@ def evaluate_alpha_lab_iter5_5m_universe(
             )
             prob_z = ML_ZKF_SEMIBETA_MODEL.predict_proba(feats_z)
             if prob_z >= ML_ZKF_SEMIBETA_MODEL.prob_threshold:
-                sig_type_z = "ml_zkf_sb_rsj_long" if is_long_z else "ml_zkf_sb_rsj_short"
-                direction_z = "long" if is_long_z else "short"
-                tp_mult_z = 1.006 if is_long_z else 0.994
-                sl_mult_z = 0.995 if is_long_z else 1.005
                 detections.append(
                     AlphaLabDetection(
-                        signal_type=sig_type_z,
+                        signal_type="ml_zkf_sb_rsj_short",
                         ticker=ticker,
-                        direction=direction_z,
+                        direction="short",
                         entry_price=cur.close,
-                        target_price=round(cur.close * tp_mult_z, 6),
-                        stop_price=round(cur.close * sl_mult_z, 6),
+                        target_price=round(cur.close * 0.994, 6),
+                        stop_price=round(cur.close * 1.005, 6),
                         confidence_score=round(prob_z, 4),
                         reason_ru=(
-                            f"ML-Kalman+BPQ (p={prob_z:.2f}, |z_kf|≥2.0 k=6): z_kf={z_kf:+.2f}, "
+                            f"ML-Kalman+BPQ (p={prob_z:.2f}, z_kf≥+2.0 k=6): z_kf={z_kf:+.2f}, "
                             f"β_disc={s_sb_disc_z:+.2f}, β_asym={s_sb_asym_z:+.2f}, "
                             f"β_N_z={sb_n_z_48:+.1f}"
                         ),
