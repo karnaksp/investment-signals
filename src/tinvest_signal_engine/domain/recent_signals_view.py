@@ -139,6 +139,8 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "morn_rv45_mxri_1600_cont_long": "Утренняя RV≥45% 16:00 МСК MX/RI: импульс вверх (лонг)",
     "morn_rv45_mxri_1600_cont_short": "Утренняя RV≥45% 16:00 МСК MX/RI: импульс вниз (шорт)",
     "idio_pid150_eq_1500_cont_long": "Идиосинкрат. импульс 15:00 МСК CORE-25 (лонг)",
+    "er1d_hi28_nofx4_1630_cont_short": "Трендовый ER≥0.28 16:30 МСК NOFX4: пробой вниз (шорт)",
+    "beta_pidiom100_eq_1500_cont_long": "Бета-резидуал отскок 15:00 МСК CORE-25 (лонг)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",
