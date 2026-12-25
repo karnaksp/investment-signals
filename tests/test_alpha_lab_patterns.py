@@ -316,6 +316,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "rv3_130_nofx4_1430_fade_short",
             "rv5_120_sicr_1030_fade_short",
             "idio_rvrk80_eq_1600_fade_long",
+            "rv3_110_mxri_1230_fade_short",
+            "brbm_wed_1620_fade_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -5499,3 +5501,81 @@ def test_idio_rvrk80_eq_1600_fade_long_cap2_and_guards() -> None:
     uni_dup = dict(uni)
     uni_dup["MTSS_TQBR"] = _mk_eq_rk(high_rv=True, pre_mult=0.960, extra_trig=True)
     assert [d.ticker for d in evaluate_idio_rvrk80_eq_1600_fade_long_universe(uni_dup)] == ["MGNT", "MOEX"]
+
+
+def test_rv3_110_mxri_1230_fade_short_and_guards() -> None:
+    """Validate RV3/RV20>=1.10 MX/RI 12:30 MSK fade short and dispersion sizing metadata (Iter 52)."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        evaluate_rv3_110_mxri_1230_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import SIGNAL_PLAYBOOKS
+
+    st = "rv3_110_mxri_1230_fade_short"
+    assert st in SIGNAL_PLAYBOOKS
+    assert signal_type_label_ru(st) != st
+
+    uni = {
+        "MXH7_SPBFUT": _mk_fut_rv_bars(high_last_days=3, pre_start_hm=(10, 25), trig_hm=(12, 25), pre_mult=1.010),
+        "RIH7_SPBFUT": _mk_fut_rv_bars(high_last_days=3, pre_start_hm=(10, 25), trig_hm=(12, 25), pre_mult=0.990),
+        "GDH7_SPBFUT": _mk_fut_rv_bars(high_last_days=3, pre_start_hm=(10, 25), trig_hm=(12, 25), pre_mult=1.015),
+    }
+    hits = evaluate_rv3_110_mxri_1230_fade_short_universe(uni)
+    assert [(d.signal_type, d.ticker, d.direction) for d in hits] == [(st, "MXH7", "short")]
+    assert "size=1.0x" in hits[0].reason_ru
+    assert evaluate_rv3_110_mxri_1230_fade_short_universe({
+        "MXH7_SPBFUT": _mk_fut_rv_bars(high_last_days=0, pre_start_hm=(10, 25), trig_hm=(12, 25), pre_mult=1.010),
+    }) == []
+    assert evaluate_rv3_110_mxri_1230_fade_short_universe({
+        "MXH7_SPBFUT": _mk_fut_rv_bars(high_last_days=3, pre_start_hm=(10, 25), trig_hm=(12, 25), pre_mult=1.010, spread_bps=20.0),
+    }) == []
+    assert evaluate_rv3_110_mxri_1230_fade_short_universe({
+        "MXH7_SPBFUT": _mk_fut_rv_bars(high_last_days=3, pre_start_hm=(10, 25), trig_hm=(12, 25), pre_mult=1.010, extra_trig=True),
+    }) == []
+
+
+def test_brbm_wed_1620_fade_long_and_guards() -> None:
+    """Validate BR/BM Wednesday 16:20 MSK pre-EIA dip fade long (Iter 52)."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        evaluate_brbm_wed_1620_fade_long_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import SIGNAL_PLAYBOOKS
+
+    st = "brbm_wed_1620_fade_long"
+    assert st in SIGNAL_PLAYBOOKS
+    assert signal_type_label_ru(st) != st
+
+    def _mk_brent_bars(
+        *,
+        d_day: date,
+        pre_mult: float = 0.990,
+        spread_bps: float = 2.0,
+        extra_trig: bool = False,
+    ) -> list[TradeBar5m]:
+        ts_anc = datetime(d_day.year, d_day.month, d_day.day, 15, 15, tzinfo=UTC) - timedelta(hours=3)
+        bars = [TradeBar5m(ts=ts_anc, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=spread_bps)]
+        if extra_trig:
+            ts_dup = datetime(d_day.year, d_day.month, d_day.day, 16, 15, tzinfo=UTC) - timedelta(hours=3)
+            bars.append(TradeBar5m(ts=ts_dup, close=99.5, sum_qty=50.0, sum_pv=4975.0, n_trades=5, spread_bps=spread_bps))
+        ts_cur = datetime(d_day.year, d_day.month, d_day.day, 16, 20 if extra_trig else 15, tzinfo=UTC) - timedelta(hours=3)
+        c_end = 100.0 * pre_mult
+        bars.append(TradeBar5m(ts=ts_cur, close=c_end, sum_qty=50.0, sum_pv=c_end * 50.0, n_trades=5, spread_bps=spread_bps))
+        return bars
+
+    wed = date(2026, 12, 23)
+    thu = date(2026, 12, 24)
+    uni = {
+        "BRG7_SPBFUT": _mk_brent_bars(d_day=wed, pre_mult=0.990),
+        "BMG7_SPBFUT": _mk_brent_bars(d_day=wed, pre_mult=0.992),
+        "NGF7_SPBFUT": _mk_brent_bars(d_day=wed, pre_mult=0.985),
+    }
+    hits = evaluate_brbm_wed_1620_fade_long_universe(uni)
+    assert [(d.signal_type, d.ticker, d.direction) for d in hits] == [
+        (st, "BMG7", "long"),
+        (st, "BRG7", "long"),
+    ]
+    assert evaluate_brbm_wed_1620_fade_long_universe({"BRG7_SPBFUT": _mk_brent_bars(d_day=thu, pre_mult=0.990)}) == []
+    assert evaluate_brbm_wed_1620_fade_long_universe({"BRG7_SPBFUT": _mk_brent_bars(d_day=wed, pre_mult=1.010)}) == []
+    assert evaluate_brbm_wed_1620_fade_long_universe({"BRG7_SPBFUT": _mk_brent_bars(d_day=wed, pre_mult=0.990, spread_bps=20.0)}) == []
+    assert evaluate_brbm_wed_1620_fade_long_universe({"BRG7_SPBFUT": _mk_brent_bars(d_day=wed, pre_mult=0.990, extra_trig=True)}) == []

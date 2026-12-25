@@ -150,6 +150,8 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "rv3_130_nofx4_1430_fade_short": "RV3/RV20≥1.30 пост-клиринг 14:30 МСК NOFX4 (шорт)",
     "rv5_120_sicr_1030_fade_short": "FX RV5/RV20≥1.20 утро 10:30 МСК Si/CR (шорт)",
     "idio_rvrk80_eq_1600_fade_long": "Идиосинкрат. пролив (RV-rank≥0.80) 16:00 МСК CORE-25 (лонг)",
+    "rv3_110_mxri_1230_fade_short": "RV3/RV20≥1.10 полуденный откат 12:30 МСК MX/RI (шорт)",
+    "brbm_wed_1620_fade_long": "BR/BM среда 16:20 МСК: выкуп пролива пред-EIA (лонг)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",
