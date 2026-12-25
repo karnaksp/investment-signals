@@ -19,6 +19,14 @@ from tinvest_signal_engine.adapters.redis_signal_lifecycle import (
     RedisSignalLifecycleStore,
 )
 from tinvest_signal_engine.adapters.redis_swing_store import RedisSwingStore
+from tinvest_signal_engine.adapters.tinvest_shortable import (
+    ensure_tinvest_shortable_snapshot,
+)
+from tinvest_signal_engine.domain.short_availability import (
+    ShortabilitySnapshot,
+    is_directional_short_signal,
+    is_short_allowed_for_instrument,
+)
 from tinvest_signal_engine.domain.indicators.quant_channels import (
     detect_quant_channel_candidates,
 )
@@ -601,6 +609,7 @@ def run_swing_scan_once(
     max_per_day: int | None = None,
     approved_strategies: frozenset[str] | None = None,
     approved_by_class: Mapping[str, frozenset[str]] = DEFAULT_APPROVED_SWING_BY_CLASS,
+    shortability_snapshot: ShortabilitySnapshot | None = None,
 ) -> dict[str, object]:
     """Scan all tracked assets on 1D horizon, update Shadow/ActiveSwingState, and send to dedicated SWING topic."""
     from tinvest_signal_engine.services.market_pulse import build_redis_client
@@ -628,6 +637,12 @@ def run_swing_scan_once(
     pos_map = _load_positioning_map(redis_client)
     now = datetime.now(tz=UTC)
     iid_by_ticker = {t: iid for t, iid, _ in universe}
+    class_code_by_ticker = {t: cc for t, _, cc in universe}
+    eff_shortability = (
+        shortability_snapshot
+        if shortability_snapshot is not None
+        else ensure_tinvest_shortable_snapshot(redis_client)
+    )
 
     modern_detectors = (
         detect_swing_volatility_squeeze_breakout,
@@ -703,18 +718,36 @@ def run_swing_scan_once(
     lstore = RedisSignalLifecycleStore(redis_client)
     _reconcile_active_swings(store, lstore, prices, chat_id=chat_id)
 
-    raw_eligible = [
-        c
-        for c in candidates
-        if is_swing_strategy_approved(
+    skipped_unshortable = 0
+    raw_eligible: list[SwingCandidate] = []
+    for c in candidates:
+        if not is_swing_strategy_approved(
             c.signal_type,
             c.instrument_id,
             approved_strategies=approved_strategies,
             approved_by_class=approved_by_class,
-        )
-        and c.confluence_score >= eff_min_conf
-        and not store.is_on_cooldown(c.ticker, c.signal_type, now=now)
-    ]
+        ):
+            continue
+        if c.confluence_score < eff_min_conf:
+            continue
+        if store.is_on_cooldown(c.ticker, c.signal_type, now=now):
+            continue
+        if is_directional_short_signal(c.signal_type, direction=c.direction) and not (
+            is_short_allowed_for_instrument(
+                c.ticker,
+                class_code_by_ticker.get(c.ticker),
+                snapshot=eff_shortability,
+                instrument_id=c.instrument_id,
+            )
+        ):
+            skipped_unshortable += 1
+            logger.info(
+                "Skipping unshortable TQBR SWING SHORT candidate ticker=%s signal_type=%s",
+                c.ticker,
+                c.signal_type,
+            )
+            continue
+        raw_eligible.append(c)
 
     # Deduplicate to at most one strongest candidate per canonical instrument root
     seen_roots: set[str] = set()
@@ -832,6 +865,7 @@ def run_swing_scan_once(
         "eligible": len(eligible),
         "sent": sent,
         "skipped_active": skipped_active,
+        "skipped_unshortable": skipped_unshortable,
         "reversed": reversed_count,
         "topic_configured": topic_configured,
         "top_candidates": [c.to_dict() for c in candidates[:8]],

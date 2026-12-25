@@ -39,6 +39,7 @@ _POLICY_SUPPRESSED_DELIVERY_REASONS = frozenset(
         "shadow_manual_override",
         "config_shadow_override",
         "shadow_policy_not_promoted",
+        "short_not_available_in_tinvest",
     }
 )
 _POLICY_SUPPRESSED_DELIVERY_PREFIXES = ("pre_entry_",)

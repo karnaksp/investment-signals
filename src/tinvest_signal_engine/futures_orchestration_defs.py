@@ -605,6 +605,23 @@ def nightly_detector_reload_op(context) -> None:
     force = bool(context.op_config.get("force", False))
     result = request_detector_reload(reason="nightly_schedule", force=force)
     context.log.info("Nightly detector reload result: %s", result)
+    try:
+        from tinvest_signal_engine.adapters.tinvest_shortable import (
+            ensure_tinvest_shortable_snapshot,
+        )
+        from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+        snap = ensure_tinvest_shortable_snapshot(build_redis_client(), force_refresh=True)
+        if snap is not None:
+            context.log.info(
+                "Refreshed T-Invest TQBR shortability cache: shortable=%d unshortable=%d",
+                len(snap.shortable_tickers),
+                len(snap.unshortable_tickers),
+            )
+        else:
+            context.log.warning("T-Invest TQBR shortability refresh returned no data")
+    except Exception as exc:
+        context.log.warning("T-Invest TQBR shortability refresh failed: %s", exc)
 
 
 @job(

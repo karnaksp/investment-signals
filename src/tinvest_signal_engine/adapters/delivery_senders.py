@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+import time
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
@@ -37,6 +38,12 @@ from tinvest_signal_engine.domain.session_open import (
 from tinvest_signal_engine.domain.shadow_evaluation import (
     is_thin_session_blocked_signal,
 )
+from tinvest_signal_engine.domain.short_availability import (
+    ShortabilitySnapshot,
+    extract_class_code,
+    is_directional_short_signal,
+    is_short_allowed_for_instrument,
+)
 from tinvest_signal_engine.domain.signal_alignment import (
     evaluate_pre_entry_alignment,
 )
@@ -68,6 +75,7 @@ class ConfiguredDeliverySender:
         )
         self._clock = clock or (lambda: datetime.now(tz=UTC))
         self._cluster_tracker = SignalClusterTracker(window_seconds=60.0)
+        self._shortability_cache: tuple[float, ShortabilitySnapshot | None] = (-120.0, None)
         self._webhook = WebhookAlertSink(settings.alert_webhook_url)
         self._signal_feedback_buttons_enabled = bool(
             settings.signal_feedback_buttons_enabled
@@ -113,6 +121,8 @@ class ConfiguredDeliverySender:
             raise DeliveryFailure("us_session_unlinked_instrument")
         if is_thin_session_blocked_signal(signal.signal_type, signal.detected_at):
             raise DeliveryFailure("thin_session_structural_blocked")
+        if self._is_short_blocked_by_tinvest(signal):
+            raise DeliveryFailure("short_not_available_in_tinvest")
         align_reason = self._check_pre_entry_alignment(signal)
         if align_reason is not None:
             raise DeliveryFailure(f"pre_entry_{align_reason}")
@@ -269,6 +279,36 @@ class ConfiguredDeliverySender:
                 type(error).__name__,
             )
             raise DeliveryFailure("delivery_error") from error
+
+    def _is_short_blocked_by_tinvest(self, signal: TriggerSignal) -> bool:
+        """Check Redis-cached T-Invest short_enabled_flag for directional TQBR SHORT signals."""
+        if not is_directional_short_signal(signal.signal_type, signal.payload):
+            return False
+        if extract_class_code(signal.class_code, signal.instrument_id) != "TQBR":
+            return False
+        now_mono = time.monotonic()
+        cached_at, snap = self._shortability_cache
+        if (now_mono - cached_at) >= 60.0:
+            try:
+                from tinvest_signal_engine.adapters.tinvest_shortable import (
+                    RedisTInvestShortableStore,
+                )
+                from tinvest_signal_engine.services.market_pulse import (
+                    build_redis_client,
+                )
+
+                rc = build_redis_client()
+                snap = RedisTInvestShortableStore(rc).load() if rc is not None else None
+            except Exception as exc:
+                logger.debug("TQBR shortability cache read skipped: %s", type(exc).__name__)
+                snap = None
+            self._shortability_cache = (now_mono, snap)
+        return not is_short_allowed_for_instrument(
+            signal.ticker,
+            signal.class_code,
+            snapshot=snap,
+            instrument_id=signal.instrument_id,
+        )
 
     def _resolve_cockpit_manual_override(self, signal_type: str) -> str | None:
         """Resolve Redis / runtime-health manual override (OFF/SHADOW/LIVE) or None."""
