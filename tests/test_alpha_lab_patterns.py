@@ -34,6 +34,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     compute_okx_rsj_48,
     evaluate_alpha_lab_instrument_bars,
     evaluate_alpha_lab_iter5_5m_universe,
+    evaluate_amih130_idio150_eq_1800_fade_long_universe,
     evaluate_boc_1010et_pre40_fade_universe,
     evaluate_bpv_j25_1100_nofx4_fade_universe,
     evaluate_brbm_1800_prng75_mom_long_universe,
@@ -77,6 +78,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_per18_idio120_eq_1600_fade_short_universe,
     evaluate_ppi_gdsv_0840et_pre20_fade_universe,
     evaluate_qexp_wk_1400_mom_universe,
+    evaluate_r3d100_gdsv_1500_mom_universe,
     evaluate_rngc45_mxri_1330_fade_universe,
     evaluate_rsj_pos20_gdsv_1600_fade_universe,
     evaluate_rsj_pos20_sicr_1100_fade_short_universe,
@@ -378,6 +380,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "brbm_1800_prng75_mom_long",
             "pclv20_idio150_eq_1700_fade_long",
             "amih130_idio150_eq_1800_fade_long",
+            "r3d100_gdsv_1500_mom_long",
+            "r3d100_gdsv_1500_mom_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7295,7 +7299,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 135
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 137
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -7559,3 +7563,115 @@ def test_iter65_amihud_eq1800_and_br18_eq17_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
+
+
+def test_iter66_r3d100_gdsv_1500_and_sizing() -> None:
+    """Verify Iter 66 GD/SV 15:00 r3d>=100 mom and pullback_d/idio_10_16 zero-drop sizing."""
+    # 1. r3d100_gdsv_1500_mom_{long,short}
+    def _mk_gdsv15(*, prev_3d_bp: float, pre_bp: float, inst: str = "SVH7_SPBFUT") -> dict[str, list[TradeBar5m]]:
+        d1, d2, d3, cur_d = date(2026, 12, 22), date(2026, 12, 23), date(2026, 12, 24), date(2026, 12, 25)
+        c3 = 100.0 * (1.0 + prev_3d_bp / 10_000.0)
+        bs: list[TradeBar5m] = []
+        for dd, px in ((d1, 100.0), (d2, 100.2), (d3, c3)):
+            for step in range(14):
+                tot_m = 600 + step * 30
+                ts = datetime(dd.year, dd.month, dd.day, tot_m // 60, tot_m % 60, tzinfo=UTC) - timedelta(hours=3)
+                bs.append(TradeBar5m(ts=ts, close=px, sum_qty=50.0, sum_pv=px * 50.0, n_trades=5, spread_bps=2.0))
+        t1430 = datetime(cur_d.year, cur_d.month, cur_d.day, 14, 25, tzinfo=UTC) - timedelta(hours=3)
+        t1445 = datetime(cur_d.year, cur_d.month, cur_d.day, 14, 40, tzinfo=UTC) - timedelta(hours=3)
+        t1500 = datetime(cur_d.year, cur_d.month, cur_d.day, 14, 55, tzinfo=UTC) - timedelta(hours=3)
+        p1500 = 100.0 * (1.0 + pre_bp / 10_000.0)
+        bs.append(TradeBar5m(ts=t1430, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=2.0))
+        bs.append(TradeBar5m(ts=t1445, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=2.0))
+        bs.append(TradeBar5m(ts=t1500, close=p1500, sum_qty=50.0, sum_pv=p1500 * 50.0, n_trades=5, spread_bps=2.0))
+        return {inst: bs}
+
+    hit_l = evaluate_r3d100_gdsv_1500_mom_universe(_mk_gdsv15(prev_3d_bp=150.0, pre_bp=65.0))
+    assert len(hit_l) == 1
+    assert hit_l[0].signal_type == "r3d100_gdsv_1500_mom_long"
+    assert hit_l[0].direction == "long"
+
+    hit_s = evaluate_r3d100_gdsv_1500_mom_universe(_mk_gdsv15(prev_3d_bp=150.0, pre_bp=-65.0, inst="GDH7_SPBFUT"))
+    assert len(hit_s) == 1
+    assert hit_s[0].signal_type == "r3d100_gdsv_1500_mom_short"
+    assert hit_s[0].direction == "short"
+
+    assert evaluate_r3d100_gdsv_1500_mom_universe(_mk_gdsv15(prev_3d_bp=50.0, pre_bp=65.0)) == []
+    assert evaluate_r3d100_gdsv_1500_mom_universe(_mk_gdsv15(prev_3d_bp=150.0, pre_bp=20.0)) == []
+
+    for st_name in ("r3d100_gdsv_1500_mom_long", "r3d100_gdsv_1500_mom_short"):
+        assert st_name in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert st_name in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[st_name][0] == GROUP_SHADOW
+        assert signal_type_label_ru(st_name) != st_name
+
+    # 2. rsk60_brbm_1600_fade pullback_d <= 0.50 sizing (1.4x vs 0.6x)
+    def _mk_rsk60_pb(*, deep_pullback: bool) -> dict[str, list[TradeBar5m]]:
+        cur_d = date(2026, 12, 25)
+        # Positive rsk_am with 15->16 drop (-50 bp -> fade LONG).
+        # deep_pullback=False: stays near low (pullback_d <= 0.50 -> 1.4x).
+        # deep_pullback=True: rallies high mid-session then ends near 101 -> pullback_d > 0.50 -> 0.6x.
+        if deep_pullback:
+            pts_10m = [100.0, 100.0, 100.0, 100.0, 102.0, 101.6, 101.6, 101.6, 101.6, 101.6, 101.6, 101.6, 101.6, 101.6, 101.6, 101.6, 101.6, 101.6, 101.6, 101.6, 101.6, 101.6, 101.6, 101.6, 101.6, 101.6, 101.6, 101.6, 101.6, 101.6, 101.6, 101.5, 101.4, 101.3, 101.2, 101.1]
+        else:
+            pts_10m = [100.0, 100.0, 100.0, 100.0, 102.0, 101.5, 101.3, 101.1, 100.9, 100.7, 100.5, 100.3, 100.1, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 99.9, 99.8, 99.7, 99.6, 99.5]
+        bs: list[TradeBar5m] = []
+        for idx, px in enumerate(pts_10m):
+            tot_m = 600 + idx * 10
+            ts = datetime(cur_d.year, cur_d.month, cur_d.day, tot_m // 60, tot_m % 60, tzinfo=UTC) - timedelta(hours=3)
+            if idx == len(pts_10m) - 1:
+                ts = datetime(cur_d.year, cur_d.month, cur_d.day, 15, 55, tzinfo=UTC) - timedelta(hours=3)
+            bs.append(TradeBar5m(ts=ts, close=px, sum_qty=50.0, sum_pv=px * 50.0, n_trades=5, spread_bps=2.0))
+        return {"BRF7_SPBFUT": bs}
+
+    rsk_hi = evaluate_rsk60_brbm_1600_fade_universe(_mk_rsk60_pb(deep_pullback=False))
+    rsk_lo = evaluate_rsk60_brbm_1600_fade_universe(_mk_rsk60_pb(deep_pullback=True))
+    assert len(rsk_hi) == 1
+    assert "size=1.4x" in rsk_hi[0].reason_ru
+    assert len(rsk_lo) == 1
+    assert "size=0.6x" in rsk_lo[0].reason_ru
+    assert rsk_hi[0].confidence_score > rsk_lo[0].confidence_score
+
+    # 3. amih130_idio150_eq_1800_fade_long idio_10_16 <= +25 bp sizing (1.4x vs 0.6x)
+    def _mk_amih_idio(*, strong_morning: bool) -> dict[str, list[TradeBar5m]]:
+        cur_d = date(2026, 12, 25)
+        tickers = sorted(t.split("_")[0] for t in ALPHA_LAB_CORE_25_TQBR)[:15]
+        hist_dates: list[date] = []
+        cursor = cur_d - timedelta(days=1)
+        while len(hist_dates) < 21:
+            if cursor.weekday() < 5:
+                hist_dates.append(cursor)
+            cursor -= timedelta(days=1)
+        hist_dates.reverse()
+        out: dict[str, list[TradeBar5m]] = {}
+        for idx, tk in enumerate(tickers):
+            bs: list[TradeBar5m] = []
+            for hd in hist_dates:
+                for hr in range(10, 19):
+                    px = 100.0 if hr < 18 else 101.0
+                    ts_h = hr - 1 if hr > 10 else 10
+                    ts_m = 55 if hr > 10 else 0
+                    ts = datetime(hd.year, hd.month, hd.day, ts_h, ts_m, tzinfo=UTC) - timedelta(hours=3)
+                    bs.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=2.0))
+            p16 = 101.5 if (idx == 0 and strong_morning) else 100.0
+            p18 = p16 * (1.0 - 0.03) if idx == 0 else 100.0
+            for hr in range(10, 18):
+                px = p16 if (idx == 0 and hr == 16) else 100.0
+                if idx == 0 and hr == 17:
+                    px = p16
+                ts_h = hr - 1 if hr > 10 else 10
+                ts_m = 55 if hr > 10 else 0
+                ts = datetime(cur_d.year, cur_d.month, cur_d.day, ts_h, ts_m, tzinfo=UTC) - timedelta(hours=3)
+                bs.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=2.0))
+            t18 = datetime(cur_d.year, cur_d.month, cur_d.day, 17, 55, tzinfo=UTC) - timedelta(hours=3)
+            bs.append(TradeBar5m(ts=t18, close=p18, sum_qty=100.0, sum_pv=p18 * 100.0, n_trades=10, spread_bps=2.0))
+            out[f"{tk}_TQBR"] = bs
+        return out
+
+    am_hi = evaluate_amih130_idio150_eq_1800_fade_long_universe(_mk_amih_idio(strong_morning=False))
+    am_lo = evaluate_amih130_idio150_eq_1800_fade_long_universe(_mk_amih_idio(strong_morning=True))
+    assert len(am_hi) == 1
+    assert "size=1.4x" in am_hi[0].reason_ru
+    assert len(am_lo) == 1
+    assert "size=0.6x" in am_lo[0].reason_ru
+    assert am_hi[0].confidence_score > am_lo[0].confidence_score
