@@ -8363,9 +8363,9 @@ def test_iter72_ri_lag150_brbm_prng125_eq1300_and_zero_drop_sizing() -> None:
                 if idx == len(wds_20) - 1 and step == 14:
                     px = 100.0 + (amp if last_close_high else -amp)
                 bs.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=2.0))
-        t11 = datetime(day_cur.year, day_cur.month, day_cur.day, 10, 55, tzinfo=UTC) - timedelta(hours=3)
+        t12 = datetime(day_cur.year, day_cur.month, day_cur.day, 11, 55, tzinfo=UTC) - timedelta(hours=3)
         t13 = datetime(day_cur.year, day_cur.month, day_cur.day, 12, 55, tzinfo=UTC) - timedelta(hours=3)
-        bs.append(TradeBar5m(ts=t11, close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=10, spread_bps=2.0))
+        bs.append(TradeBar5m(ts=t12, close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=10, spread_bps=2.0))
         bs.append(TradeBar5m(ts=t13, close=98.4, sum_qty=100.0, sum_pv=9840.0, n_trades=10, spread_bps=2.0))
         return {"SBER_TQBR": bs}
 
@@ -8430,3 +8430,110 @@ def test_iter72_ri_lag150_brbm_prng125_eq1300_and_zero_drop_sizing() -> None:
     assert len(e_hi) == 1 and "size=1.4x" in e_hi[0].reason_ru
     assert len(e_lo) == 1 and "size=0.6x" in e_lo[0].reason_ru
     assert e_hi[0].confidence_score > e_lo[0].confidence_score
+
+
+def test_iter73_zero_drop_sizing_and_eq1300_bar1200_parity() -> None:
+    """Verify Iteration 73 CH-parity zero-drop sizing (1.4x/0.6x/1.0x) and EQ1300 12:00->13:00 anchor."""
+    day_cur = date(2026, 12, 24)  # Thursday
+    prev_5 = [date(2026, 12, 17), date(2026, 12, 18), date(2026, 12, 21), date(2026, 12, 22), date(2026, 12, 23)]
+
+    def _mk_fut_bundle(
+        *,
+        br_days: list[tuple[date, float]],
+        ri_days: list[tuple[date, float]],
+        gd_days: list[tuple[date, float]] | None,
+        s_hm: tuple[int, int],
+        e_hm: tuple[int, int],
+        move_bps: float,
+    ) -> dict[str, list[TradeBar5m]]:
+        out: dict[str, list[TradeBar5m]] = {}
+        for inst, seq in [("BRF7_SPBFUT", br_days), ("RIH7_SPBFUT", ri_days)] + (
+            [("GDH7_SPBFUT", gd_days)] if gd_days is not None else []
+        ):
+            bs: list[TradeBar5m] = []
+            for dd, px in seq:
+                for step in range(14):
+                    tot_m = 600 + step * 30
+                    ts = datetime(dd.year, dd.month, dd.day, tot_m // 60, tot_m % 60, tzinfo=UTC) - timedelta(hours=3)
+                    bs.append(TradeBar5m(ts=ts, close=px, sum_qty=50.0, sum_pv=px * 50.0, n_trades=5, spread_bps=2.0))
+            out[inst] = bs
+        br_end = br_days[-1][1]
+        ts_s = datetime(day_cur.year, day_cur.month, day_cur.day, s_hm[0], s_hm[1], tzinfo=UTC) - timedelta(hours=3)
+        ts_e = datetime(day_cur.year, day_cur.month, day_cur.day, e_hm[0], e_hm[1], tzinfo=UTC) - timedelta(hours=3)
+        p_e = br_end * (1.0 + move_bps / 10_000.0)
+        out["BRF7_SPBFUT"].append(TradeBar5m(ts=ts_s, close=br_end, sum_qty=50.0, sum_pv=br_end * 50.0, n_trades=5, spread_bps=2.0))
+        out["BRF7_SPBFUT"].append(TradeBar5m(ts=ts_e, close=p_e, sum_qty=50.0, sum_pv=p_e * 50.0, n_trades=5, spread_bps=2.0))
+        out["RIH7_SPBFUT"].append(TradeBar5m(ts=ts_e, close=ri_days[-1][1], sum_qty=50.0, sum_pv=ri_days[-1][1] * 50.0, n_trades=5, spread_bps=2.0))
+        return out
+
+    # 1. ri_lag150_brbm_1630_fade_long: r1d <= -50 bps (1.4x) vs > -50 bps (0.6x)
+    ri_up = [(dd, 101_000.0 if i == 4 else 100_000.0) for i, dd in enumerate(prev_5)]
+    br_dn_r1d = [(dd, 69.0 if i == 4 else 70.0) for i, dd in enumerate(prev_5)]  # r1d = -142.9 bps <= -50
+    br_up_r1d = [(dd, 68.5 if i == 3 else (69.0 if i == 4 else 70.0)) for i, dd in enumerate(prev_5)]  # r1d = +73 bps > -50
+    h16_hi = evaluate_ri_lag150_brbm_1630_fade_long_universe(
+        _mk_fut_bundle(br_days=br_dn_r1d, ri_days=ri_up, gd_days=None, s_hm=(15, 55), e_hm=(16, 25), move_bps=-70.0)
+    )
+    h16_lo = evaluate_ri_lag150_brbm_1630_fade_long_universe(
+        _mk_fut_bundle(br_days=br_up_r1d, ri_days=ri_up, gd_days=None, s_hm=(15, 55), e_hm=(16, 25), move_bps=-70.0)
+    )
+    assert len(h16_hi) == 1 and "size=1.4x" in h16_hi[0].reason_ru
+    assert len(h16_lo) == 1 and "size=0.6x" in h16_lo[0].reason_ru
+    assert h16_hi[0].confidence_score > h16_lo[0].confidence_score
+
+    # 2. ri_lag150_brbm_1030_mom_short: gd_xd5 >= 450 bps (1.4x), < 450 (0.6x), missing GD (1.0x fallback)
+    gd_hi = [(dd, 2_700.0 if i == 4 else 2_600.0) for i, dd in enumerate(prev_5)]  # r5d=+384.6, gd_xd5=+527.5 >= 450
+    gd_lo = [(dd, 2_610.0 if i == 4 else 2_600.0) for i, dd in enumerate(prev_5)]  # r5d=+38.5, gd_xd5=+181.3 < 450
+    h10_hi = evaluate_ri_lag150_brbm_1030_mom_short_universe(
+        _mk_fut_bundle(br_days=br_dn_r1d, ri_days=ri_up, gd_days=gd_hi, s_hm=(9, 55), e_hm=(10, 25), move_bps=-55.0)
+    )
+    h10_lo = evaluate_ri_lag150_brbm_1030_mom_short_universe(
+        _mk_fut_bundle(br_days=br_dn_r1d, ri_days=ri_up, gd_days=gd_lo, s_hm=(9, 55), e_hm=(10, 25), move_bps=-55.0)
+    )
+    h10_na = evaluate_ri_lag150_brbm_1030_mom_short_universe(
+        _mk_fut_bundle(br_days=br_dn_r1d, ri_days=ri_up, gd_days=None, s_hm=(9, 55), e_hm=(10, 25), move_bps=-55.0)
+    )
+    assert len(h10_hi) == 1 and "size=1.4x" in h10_hi[0].reason_ru
+    assert len(h10_lo) == 1 and "size=0.6x" in h10_lo[0].reason_ru
+    assert len(h10_na) == 1 and "size=" not in h10_na[0].reason_ru
+    assert h10_hi[0].confidence_score > h10_na[0].confidence_score > h10_lo[0].confidence_score
+
+    # 3. prng125_pclv75_eq_1300_fade_long: bar_1200 anchor enforced + ret_3d <= 0 (1.4x) vs > 0 (0.6x)
+    wds_20 = [date(2026, 11, 23) + timedelta(days=k) for k in range(32) if (date(2026, 11, 23) + timedelta(days=k)).weekday() < 5]
+    wds_20 = [d for d in wds_20 if d < day_cur][-20:]
+
+    def _mk_eq13_sz(
+        *,
+        ret3d_shift: float,
+        only_1100: bool = False,
+        flat_1200: bool = False,
+    ) -> dict[str, list[TradeBar5m]]:
+        bs: list[TradeBar5m] = []
+        for idx, dd in enumerate(wds_20):
+            amp = 1.5 if idx == len(wds_20) - 1 else 0.5
+            base = 100.0 + (ret3d_shift if idx == len(wds_20) - 4 else 0.0)
+            for step in range(16):
+                tot_m = 600 + step * 30
+                ts = datetime(dd.year, dd.month, dd.day, tot_m // 60, tot_m % 60, tzinfo=UTC) - timedelta(hours=3)
+                px = base + (amp if (step // 2) % 2 == 0 else -amp)
+                if idx == len(wds_20) - 1 and step == 14:
+                    px = base + amp
+                bs.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=2.0))
+        t11 = datetime(day_cur.year, day_cur.month, day_cur.day, 10, 55, tzinfo=UTC) - timedelta(hours=3)
+        t12 = datetime(day_cur.year, day_cur.month, day_cur.day, 11, 55, tzinfo=UTC) - timedelta(hours=3)
+        t13 = datetime(day_cur.year, day_cur.month, day_cur.day, 12, 55, tzinfo=UTC) - timedelta(hours=3)
+        if only_1100:
+            bs.append(TradeBar5m(ts=t11, close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=10, spread_bps=2.0))
+        else:
+            bs.append(TradeBar5m(ts=t11, close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=10, spread_bps=2.0))
+            bs.append(TradeBar5m(ts=t12, close=(98.5 if flat_1200 else 100.0), sum_qty=100.0, sum_pv=10000.0, n_trades=10, spread_bps=2.0))
+        bs.append(TradeBar5m(ts=t13, close=98.4, sum_qty=100.0, sum_pv=9840.0, n_trades=10, spread_bps=2.0))
+        return {"SBER_TQBR": bs}
+
+    # Must NOT fire on 11:00->13:00 alone or when 12:00->13:00 is flat!
+    assert evaluate_prng125_pclv75_eq_1300_fade_long_universe(_mk_eq13_sz(ret3d_shift=2.0, only_1100=True)) == []
+    assert evaluate_prng125_pclv75_eq_1300_fade_long_universe(_mk_eq13_sz(ret3d_shift=2.0, flat_1200=True)) == []
+    e13_hi = evaluate_prng125_pclv75_eq_1300_fade_long_universe(_mk_eq13_sz(ret3d_shift=4.0))  # close[-1]<close[-4] -> ret_3d<0
+    e13_lo = evaluate_prng125_pclv75_eq_1300_fade_long_universe(_mk_eq13_sz(ret3d_shift=-4.0))  # close[-1]>close[-4] -> ret_3d>0
+    assert len(e13_hi) == 1 and "size=1.4x" in e13_hi[0].reason_ru and "12:00→13:00" in e13_hi[0].reason_ru
+    assert len(e13_lo) == 1 and "size=0.6x" in e13_lo[0].reason_ru
+    assert e13_hi[0].confidence_score > e13_lo[0].confidence_score

@@ -15403,6 +15403,34 @@ def evaluate_pclv75_gapdn40_eq_1200_fade_long_universe(
     return [det for _, det in candidates[:max_per_day]]
 
 
+def _compute_causal_ret_1d_bps(
+    bars: Sequence[TradeBar5m],
+    day_msk: str,
+    *,
+    min_prev_bars_per_day: int = 12,
+) -> float | None:
+    """Compute strictly causal 1-session close-to-close return (``close[-1]/close[-2]-1``, bps)."""
+    prev_b10_by_day: dict[str, dict[int, float]] = {}
+    for b in bars:
+        bmsk = b.ts + timedelta(hours=3)
+        if bmsk.weekday() >= 5:
+            continue
+        d_iso = bmsk.strftime("%Y-%m-%d")
+        b_end_m = bmsk.hour * 60 + bmsk.minute + 5
+        if d_iso < day_msk and 600 <= b_end_m <= 1125 and math.isfinite(b.close) and b.close > 0.0:
+            prev_b10_by_day.setdefault(d_iso, {})[((b_end_m + 9) // 10) * 10] = float(b.close)
+    close_hist: list[float] = []
+    for d_iso in sorted(prev_b10_by_day):
+        d_map = prev_b10_by_day[d_iso]
+        if len(d_map) < min_prev_bars_per_day:
+            continue
+        close_hist.append(d_map[max(d_map)])
+    if len(close_hist) < 2 or close_hist[-2] <= 0.0:
+        return None
+    val = (close_hist[-1] / close_hist[-2] - 1.0) * 10_000.0
+    return val if math.isfinite(val) else None
+
+
 def evaluate_ri_lag150_brbm_1630_fade_long_universe(
     bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
     *,
@@ -15515,6 +15543,18 @@ def evaluate_ri_lag150_brbm_1630_fade_long_universe(
             ),
             4,
         )
+        # Iter 73 zero-drop CH-parity sizing: prior-day close-to-close selloff r1d <= -50 bps -> 1.4x,
+        # > -50 bps -> 0.6x, fallback 1.0x when <2 prior days (20/15, Δ=+15.24, P=0.9976, WF3=3/3,
+        # 3/3 yrs+, d10=+19.1, TTL=+7.8(10), CH n=59 corr=+0.6926 Acc=84.7%).
+        r1_root = _compute_causal_ret_1d_bps(bars, day_msk, min_prev_bars_per_day=min_prev_bars_per_day)
+        size_note = ""
+        if r1_root is not None:
+            if r1_root <= -50.0:
+                conf = round(min(0.95, conf + 0.05), 4)
+                size_note = f", r1d={r1_root:+.0f}бп≤-50 (size=1.4x)"
+            else:
+                conf = round(max(0.55, conf - 0.04), 4)
+                size_note = f", r1d={r1_root:+.0f}бп>-50 (size=0.6x)"
         detections.append(
             AlphaLabDetection(
                 signal_type="ri_lag150_brbm_1630_fade_long",
@@ -15527,7 +15567,7 @@ def evaluate_ri_lag150_brbm_1630_fade_long_universe(
                 reason_ru=(
                     f"Выкуп {root} 16:30 МСК после 5д отставания от RI "
                     f"(r5d_diff={xd5:+.0f}бп≤{max_ri_r5d_diff_bps:.0f}, "
-                    f"16:00→16:30={pre_bps:+.0f}бп, не-ЦБ, 0 весов/дат) — отскок вверх (лонг, 120м до 18:30)"
+                    f"16:00→16:30={pre_bps:+.0f}бп, не-ЦБ, 0 весов/дат{size_note}) — отскок вверх (лонг, 120м до 18:30)"
                 ),
             )
         )
@@ -15563,6 +15603,7 @@ def evaluate_ri_lag150_brbm_1030_mom_short_universe(
     """
     fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
     ri_groups: list[tuple[str, str, list[TradeBar5m]]] = []
+    gd_groups: list[tuple[str, str, list[TradeBar5m]]] = []
     for inst in sorted(bars_by_inst):
         inst_u = inst.strip().upper()
         bars = [
@@ -15582,6 +15623,9 @@ def evaluate_ri_lag150_brbm_1030_mom_short_universe(
         if _is_cbr_forts_root(inst_u, "RI"):
             ri_groups.append((inst_u, day_msk, bars))
             continue
+        if _is_cbr_forts_root(inst_u, "GD"):
+            gd_groups.append((inst_u, day_msk, bars))
+            continue
         matched_root = next((r for r in ("BR", "BM") if _is_monthly_forts_root(inst_u, r)), None)
         if matched_root is None:
             continue
@@ -15596,6 +15640,8 @@ def evaluate_ri_lag150_brbm_1030_mom_short_universe(
     if ri_picked is None:
         return []
     _, ri_bars = ri_picked
+    gd_picked = _select_front_forts_contract(gd_groups) if gd_groups else None
+    gd_bars = gd_picked[1] if gd_picked is not None else None
 
     detections: list[AlphaLabDetection] = []
     for root in sorted(fut_groups):
@@ -15645,6 +15691,20 @@ def evaluate_ri_lag150_brbm_1030_mom_short_universe(
             ),
             4,
         )
+        # Iter 73 zero-drop CH-parity sizing: gold 5d outperformance vs oil (r5d[GD]-r5d[root]) >= 450 bps
+        # -> 1.4x, < 450 bps -> 0.6x, fallback 1.0x when GD history unavailable (21/10, Δ=+17.06, P=0.9862,
+        # flat plateau 350..550, WF3=3/3, 3/3 yrs+, d10=+17.5, TTL=+24.7(9), CH n=52 corr=+0.7623 Acc=84.6%).
+        size_note = ""
+        if gd_bars is not None:
+            r5_gd = _compute_causal_ret_5d_bps(gd_bars, day_msk, min_prev_bars_per_day=min_prev_bars_per_day)
+            if r5_gd is not None and math.isfinite(r5_gd):
+                gd_xd5 = r5_gd - r5_root
+                if gd_xd5 >= 450.0:
+                    conf = round(min(0.95, conf + 0.05), 4)
+                    size_note = f", gd_xd5={gd_xd5:+.0f}бп≥450 (size=1.4x)"
+                else:
+                    conf = round(max(0.55, conf - 0.04), 4)
+                    size_note = f", gd_xd5={gd_xd5:+.0f}бп<450 (size=0.6x)"
         detections.append(
             AlphaLabDetection(
                 signal_type="ri_lag150_brbm_1030_mom_short",
@@ -15657,7 +15717,7 @@ def evaluate_ri_lag150_brbm_1030_mom_short_universe(
                 reason_ru=(
                     f"Импульс вниз {root} 10:30 МСК при 5д отставании от RI "
                     f"(r5d_diff={xd5:+.0f}бп≤{max_ri_r5d_diff_bps:.0f}, "
-                    f"10:00→10:30={pre_bps:+.0f}бп, не-ЦБ, 0 весов/дат) — продолжение вниз (шорт, 120м до 12:30)"
+                    f"10:00→10:30={pre_bps:+.0f}бп, не-ЦБ, 0 весов/дат{size_note}) — продолжение вниз (шорт, 120м до 12:30)"
                 ),
             )
         )
@@ -15682,8 +15742,14 @@ def evaluate_prng125_pclv75_eq_1300_fade_long_universe(
 
     Buys top-``max_per_day`` CORE-25 equities at ``13:00..13:05 MSK`` on non-CBR weekdays when
     prior-day range expanded (``prev_rng_cl >= 1.25`` vs trailing 20d median), prior close sat in
-    the top 25% of its hourly range (``prev_clv >= 0.75``), and ``11:00->13:00 MSK`` fell in
+    the top 25% of its hourly range (``prev_clv >= 0.75``), and ``12:00->13:00 MSK`` fell in
     ``[-600, -100] bps``. Hold ``120m -> 15:00 MSK``.
+
+    Iter 73 parity fix: anchor aligned to ``bar_1200`` (``12:00->13:00 MSK``, matching the exact
+    validated ``b12->b13`` 1m backtest ``n=40 ALL=+36.90`` vs drifted ``11:00->13:00`` ``n=58 +18.59``),
+    plus zero-drop sizing on causal 3-day close-to-close return ``ret_3d <= 0.0 bps`` (``1.4x``/``0.6x``,
+    fallback ``1.0x``; ``14/26 hi=+103.5 lo=+1.1 Δ=+14.21 P=0.9960 d10=+18.6 WF3=3/3 3/3 yrs+``,
+    CH ``n=1500 corr=+0.9725 Prec=95.3% Rec=94.9% Acc=94.9%``).
 
     Validated on full 2024-2026 CORE-20 MOEX ISS 1h & 100% real 1m TQBR (``miss_1m=0``, 14 bps cost):
     - ``CAP-2/d EX-EQ``: ``n=40 (27d) ALL=+36.90 med=+27.1 TR=+43.54 OOS=+26.96 WR=62.5% PF=2.96``
@@ -15725,7 +15791,7 @@ def evaluate_prng125_pclv75_eq_1300_fade_long_universe(
             continue
         today_triggers = 0
         first_trigger_ts: datetime | None = None
-        bar_1100: TradeBar5m | None = None
+        bar_1200: TradeBar5m | None = None
         prev_hrs_by_day: dict[str, dict[int, float]] = {}
         for b in bars:
             bmsk = b.ts + timedelta(hours=3)
@@ -15734,8 +15800,8 @@ def evaluate_prng125_pclv75_eq_1300_fade_long_universe(
             d_iso = bmsk.strftime("%Y-%m-%d")
             b_end_m = bmsk.hour * 60 + bmsk.minute + 5
             if d_iso == day_msk:
-                if 650 <= b_end_m <= 665:
-                    bar_1100 = b
+                if 710 <= b_end_m <= 725:
+                    bar_1200 = b
                 if 780 <= b_end_m <= 785:
                     today_triggers += 1
                     if first_trigger_ts is None:
@@ -15744,14 +15810,14 @@ def evaluate_prng125_pclv75_eq_1300_fade_long_universe(
                 for hr in range(10, 19):
                     if hr * 60 - 10 <= b_end_m <= hr * 60 + 5:
                         prev_hrs_by_day.setdefault(d_iso, {})[hr] = float(b.close)
-        if today_triggers != 1 or first_trigger_ts != cur.ts or bar_1100 is None or not prev_hrs_by_day:
+        if today_triggers != 1 or first_trigger_ts != cur.ts or bar_1200 is None or not prev_hrs_by_day:
             continue
         last_prev = max(prev_hrs_by_day)
         pts = [prev_hrs_by_day[last_prev][hr] for hr in sorted(prev_hrs_by_day[last_prev]) if 10 <= hr <= 18]
         if len(pts) < min_prev_hours:
             continue
         hi, lo = max(pts), min(pts)
-        if hi - lo <= 1e-12 or bar_1100.close <= 0.0:
+        if hi - lo <= 1e-12 or bar_1200.close <= 0.0:
             continue
         prev_clv = (pts[-1] - lo) / (hi - lo)
         if not math.isfinite(prev_clv) or prev_clv < min_prev_clv:
@@ -15765,7 +15831,7 @@ def evaluate_prng125_pclv75_eq_1300_fade_long_universe(
         )
         if prev_rng_cl is None or prev_rng_cl < min_prev_rng_cl:
             continue
-        drop_bps = (cur.close / bar_1100.close - 1.0) * 10_000.0
+        drop_bps = (cur.close / bar_1200.close - 1.0) * 10_000.0
         if not math.isfinite(drop_bps) or not (-max_drop_bps <= drop_bps <= -min_drop_bps):
             continue
         ticker = inst_u.split("_", maxsplit=1)[0]
@@ -15778,6 +15844,24 @@ def evaluate_prng125_pclv75_eq_1300_fade_long_universe(
             ),
             4,
         )
+        valid_closes: list[float] = []
+        for d_iso in sorted(prev_hrs_by_day):
+            d_pts = [prev_hrs_by_day[d_iso][hr] for hr in sorted(prev_hrs_by_day[d_iso]) if 10 <= hr <= 18]
+            if len(d_pts) >= min_prev_hours and d_pts[-1] > 0.0:
+                valid_closes.append(d_pts[-1])
+        ret_3d_bps: float | None = None
+        if len(valid_closes) >= 4 and valid_closes[-4] > 0.0:
+            val_r3d = (valid_closes[-1] / valid_closes[-4] - 1.0) * 10_000.0
+            if math.isfinite(val_r3d):
+                ret_3d_bps = val_r3d
+        size_note = ""
+        if ret_3d_bps is not None:
+            if ret_3d_bps <= 0.0:
+                conf = round(min(0.95, conf + 0.05), 4)
+                size_note = f", r3d={ret_3d_bps:+.0f}бп≤0 (size=1.4x)"
+            else:
+                conf = round(max(0.55, conf - 0.04), 4)
+                size_note = f", r3d={ret_3d_bps:+.0f}бп>0 (size=0.6x)"
         candidates.append(
             (
                 abs(drop_bps),
@@ -15793,7 +15877,7 @@ def evaluate_prng125_pclv75_eq_1300_fade_long_universe(
                         f"Выкуп CORE-25 13:00 МСК после широкого сильного пред. дня "
                         f"(prev_rng={prev_rng_cl:.2f}≥{min_prev_rng_cl:.2f}, "
                         f"prev_CLV={prev_clv:.2f}≥{min_prev_clv:.2f}, "
-                        f"11:00→13:00={drop_bps:+.0f}бп, не-ЦБ, 0 весов/дат) — отскок вверх (лонг, 120м до 15:00)"
+                        f"12:00→13:00={drop_bps:+.0f}бп, не-ЦБ, 0 весов/дат{size_note}) — отскок вверх (лонг, 120м до 15:00)"
                     ),
                 ),
             )
