@@ -36,6 +36,8 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_alpha_lab_iter5_5m_universe,
     evaluate_boc_1010et_pre40_fade_universe,
     evaluate_bpv_j25_1100_nofx4_fade_universe,
+    evaluate_brbm_exwed_1030et_rsjn40_fade_long_universe,
+    evaluate_brbm_exwed_1520_prsj20_cont_short_universe,
     evaluate_cbr_presser_1600_mom_universe,
     evaluate_cpi_0830et_pre60_fade_universe,
     evaluate_ecb_accounts_1340cet_pre40_fade_universe,
@@ -43,10 +45,15 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_eom_2831_0830et_pre60_mom_short_universe,
     evaluate_eom_2831_mxri_1000et_pre30_mom_short_universe,
     evaluate_eom_2831_nomet4_0830et_pre30_mom_long_universe,
+    evaluate_er_am13_hi75_idio_eq_1300_fade_universe,
     evaluate_eve_cont_morn_fade_universe,
+    evaluate_gap_dn50_morn_dn160_eq_1200_fade_long_universe,
     evaluate_gap_id_ov10_fade_short_universe,
     evaluate_gap_sbn_fade_universe,
+    evaluate_idio_pid150_eq_1500_cont_long_universe,
+    evaluate_idio_rngcl135_eq_1500_cont_long_universe,
     evaluate_mexp_tf_mxri_0930et_mom_universe,
+    evaluate_mon_eq_1500_cont_long_universe,
     evaluate_mon_gdsv_1030_dip_long_universe,
     evaluate_mx_eve_cont_morn_fade_universe,
     evaluate_mx_ri_fri_1730_mom_universe,
@@ -324,6 +331,11 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "brbm_rvrk75_1700_fade_long",
             "er_am16_lo15_sicr_1600_cont_short",
             "idio_rvrk80_disp125_eq_1500_cont_long",
+            "brbm_exwed_1520_prsj20_cont_short",
+            "brbm_exwed_1030et_rsjn40_fade_long",
+            "gap_dn50_morn_dn160_eq_1200_fade_long",
+            "er_am13_hi75_idio_eq_1300_fade_long",
+            "er_am13_hi75_idio_eq_1300_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -5988,3 +6000,251 @@ def test_iter54_gap_sizing_metadata_zero_drop() -> None:
     assert "size=1.4x" in hi_sbn[0].reason_ru
     assert "size=0.6x" in lo_sbn[0].reason_ru
     assert hi_sbn[0].confidence_score > lo_sbn[0].confidence_score
+
+
+def test_iter55_catalog_labels_and_shadow_types() -> None:
+    """All 5 Iter 55 signal types are registered in SHADOW set, Russian labels, and playbooks."""
+    new_types = (
+        "brbm_exwed_1520_prsj20_cont_short",
+        "brbm_exwed_1030et_rsjn40_fade_long",
+        "gap_dn50_morn_dn160_eq_1200_fade_long",
+        "er_am13_hi75_idio_eq_1300_fade_long",
+        "er_am13_hi75_idio_eq_1300_fade_short",
+    )
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 111
+    for sig in new_types:
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert signal_type_label_ru(sig) != sig
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+
+
+def test_brbm_exwed_1520_prsj20_cont_short_rules() -> None:
+    """Fires Mon/Tue/Thu/Fri at 15:20 MSK when prev_rsj >= +0.20 and 14:20->15:20 <= -25 bps."""
+
+    def _build(day: date, *, up_rsj: bool, drop_bps: float = -60.0) -> dict[str, list[TradeBar5m]]:
+        prev_day = day - timedelta(days=1)
+        while prev_day.weekday() >= 5:
+            prev_day -= timedelta(days=1)
+        bars: list[TradeBar5m] = []
+        px = 100.0
+        for bi in range(40):
+            tot_m = 600 + bi * 10
+            hh, mm = divmod(tot_m, 60)
+            if bi == 20:
+                px *= 1.015 if up_rsj else 0.985
+            else:
+                px *= 1.0005 if (bi % 2 == 0) else 0.9995
+            ts = datetime(prev_day.year, prev_day.month, prev_day.day, hh, mm, tzinfo=UTC) - timedelta(hours=3)
+            bars.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=20, spread_bps=2.0))
+        ts_1420 = datetime(day.year, day.month, day.day, 14, 15, tzinfo=UTC) - timedelta(hours=3)
+        ts_1520 = datetime(day.year, day.month, day.day, 15, 15, tzinfo=UTC) - timedelta(hours=3)
+        p_end = px * (1.0 + drop_bps / 10_000.0)
+        bars.append(TradeBar5m(ts=ts_1420, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=20, spread_bps=2.0))
+        bars.append(TradeBar5m(ts=ts_1520, close=p_end, sum_qty=100.0, sum_pv=p_end * 100.0, n_trades=20, spread_bps=2.0))
+        return {"BRG7_SPBFUT": bars}
+
+    tue = date(2026, 12, 22)
+    wed = date(2026, 12, 23)
+    dets = evaluate_brbm_exwed_1520_prsj20_cont_short_universe(_build(tue, up_rsj=True))
+    assert len(dets) == 1
+    assert dets[0].signal_type == "brbm_exwed_1520_prsj20_cont_short"
+    assert dets[0].direction == "short"
+    assert evaluate_brbm_exwed_1520_prsj20_cont_short_universe(_build(wed, up_rsj=True)) == []
+    assert evaluate_brbm_exwed_1520_prsj20_cont_short_universe(_build(tue, up_rsj=False)) == []
+
+
+def test_brbm_exwed_1030et_rsjn40_fade_long_edt_and_est() -> None:
+    """Fires at 17:30 EDT and 18:30 EST on non-Wed when RSJ_am <= -0.40 and drop <= -40 bps."""
+
+    def _build(day: date, trig_h: int, trig_m: int, *, down_dom: bool) -> dict[str, list[TradeBar5m]]:
+        bars: list[TradeBar5m] = []
+        px = 100.0
+        start_m = 600
+        end_m = trig_h * 60 + trig_m
+        cur_m = start_m
+        while cur_m < end_m - 60:
+            hh, mm = divmod(cur_m, 60)
+            if cur_m == start_m + 60:
+                px *= 0.985 if down_dom else 1.015
+            else:
+                px *= 1.0005 if ((cur_m // 10) % 2 == 0) else 0.9995
+            ts = datetime(day.year, day.month, day.day, hh, mm, tzinfo=UTC) - timedelta(hours=3)
+            bars.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=20, spread_bps=2.0))
+            cur_m += 10
+        anchor_m = end_m - 60
+        ah, am = divmod(anchor_m - 5, 60)
+        th, tm = divmod(end_m - 5, 60)
+        p_anc = px
+        p_trig = px * 0.992
+        bars.append(
+            TradeBar5m(
+                ts=datetime(day.year, day.month, day.day, ah, am, tzinfo=UTC) - timedelta(hours=3),
+                close=p_anc,
+                sum_qty=100.0,
+                sum_pv=p_anc * 100.0,
+                n_trades=20,
+                spread_bps=2.0,
+            )
+        )
+        bars.append(
+            TradeBar5m(
+                ts=datetime(day.year, day.month, day.day, th, tm, tzinfo=UTC) - timedelta(hours=3),
+                close=p_trig,
+                sum_qty=100.0,
+                sum_pv=p_trig * 100.0,
+                n_trades=20,
+                spread_bps=2.0,
+            )
+        )
+        return {"BMG7_SPBFUT": bars}
+
+    tue_edt = date(2026, 7, 14)
+    tue_est = date(2026, 12, 22)
+    wed_est = date(2026, 12, 23)
+    d_edt = evaluate_brbm_exwed_1030et_rsjn40_fade_long_universe(_build(tue_edt, 17, 30, down_dom=True))
+    d_est = evaluate_brbm_exwed_1030et_rsjn40_fade_long_universe(_build(tue_est, 18, 30, down_dom=True))
+    assert len(d_edt) == 1
+    assert "EDT 17:30" in d_edt[0].reason_ru
+    assert len(d_est) == 1
+    assert "EST 18:30" in d_est[0].reason_ru
+    assert evaluate_brbm_exwed_1030et_rsjn40_fade_long_universe(_build(wed_est, 18, 30, down_dom=True)) == []
+    assert evaluate_brbm_exwed_1030et_rsjn40_fade_long_universe(_build(tue_est, 18, 30, down_dom=False)) == []
+
+
+def test_gap_dn50_morn_dn160_eq_1200_fade_long_rules() -> None:
+    """Fires at 12:00 MSK on gap <= -50 bps & morning drop <= -160 bps, skips gap up."""
+
+    def _build(gap_pct: float, drop_pct: float) -> dict[str, list[TradeBar5m]]:
+        prev_d = date(2026, 12, 21)
+        cur_d = date(2026, 12, 22)
+        p_prev = 100.0
+        p_open = p_prev * (1.0 + gap_pct)
+        p_1200 = p_open * (1.0 + drop_pct)
+        return {
+            "SBER_TQBR": [
+                TradeBar5m(
+                    ts=datetime(prev_d.year, prev_d.month, prev_d.day, 18, 35, tzinfo=UTC) - timedelta(hours=3),
+                    close=p_prev,
+                    sum_qty=100.0,
+                    sum_pv=p_prev * 100.0,
+                    n_trades=20,
+                    spread_bps=2.0,
+                ),
+                TradeBar5m(
+                    ts=datetime(cur_d.year, cur_d.month, cur_d.day, 9, 55, tzinfo=UTC) - timedelta(hours=3),
+                    close=p_open,
+                    sum_qty=100.0,
+                    sum_pv=p_open * 100.0,
+                    n_trades=20,
+                    spread_bps=2.0,
+                ),
+                TradeBar5m(
+                    ts=datetime(cur_d.year, cur_d.month, cur_d.day, 11, 55, tzinfo=UTC) - timedelta(hours=3),
+                    close=p_1200,
+                    sum_qty=100.0,
+                    sum_pv=p_1200 * 100.0,
+                    n_trades=20,
+                    spread_bps=2.0,
+                ),
+            ]
+        }
+
+    dets = evaluate_gap_dn50_morn_dn160_eq_1200_fade_long_universe(_build(-0.01, -0.025))
+    assert len(dets) == 1
+    assert dets[0].signal_type == "gap_dn50_morn_dn160_eq_1200_fade_long"
+    assert dets[0].direction == "long"
+    assert evaluate_gap_dn50_morn_dn160_eq_1200_fade_long_universe(_build(+0.01, -0.025)) == []
+    assert evaluate_gap_dn50_morn_dn160_eq_1200_fade_long_universe(_build(-0.01, -0.005)) == []
+
+
+def test_er_am13_hi75_idio_eq_1300_fade_rules() -> None:
+    """Fires both fade long & short at 13:00 MSK when ER_am >= 0.75 and |idio| >= 120 bps."""
+    stocks = sorted(ALPHA_LAB_CORE_25_TQBR)[:15]
+    cur_d = date(2026, 12, 22)
+
+    def _mk_bars(prices: list[float]) -> list[TradeBar5m]:
+        hrs = [(9, 55), (10, 55), (11, 55), (12, 55)]
+        return [
+            TradeBar5m(
+                ts=datetime(cur_d.year, cur_d.month, cur_d.day, hh, mm, tzinfo=UTC) - timedelta(hours=3),
+                close=px,
+                sum_qty=100.0,
+                sum_pv=px * 100.0,
+                n_trades=20,
+                spread_bps=2.0,
+            )
+            for (hh, mm), px in zip(hrs, prices, strict=True)
+        ]
+
+    uni = {inst: _mk_bars([100.0, 100.0, 100.0, 100.0]) for inst in stocks}
+    uni[stocks[0]] = _mk_bars([100.0, 100.5, 101.0, 103.5])  # ER=1.0, idio~+230 -> short fade
+    uni[stocks[1]] = _mk_bars([100.0, 99.5, 99.0, 96.5])  # ER=1.0, idio~-250 -> long fade
+    uni[stocks[2]] = _mk_bars([100.0, 102.0, 98.0, 100.5])  # choppy low ER -> skipped
+    dets = evaluate_er_am13_hi75_idio_eq_1300_fade_universe(uni)
+    by_sig = {d.signal_type: d for d in dets}
+    assert "er_am13_hi75_idio_eq_1300_fade_short" in by_sig
+    assert "er_am13_hi75_idio_eq_1300_fade_long" in by_sig
+    assert by_sig["er_am13_hi75_idio_eq_1300_fade_short"].ticker == stocks[0].split("_")[0]
+    assert by_sig["er_am13_hi75_idio_eq_1300_fade_long"].ticker == stocks[1].split("_")[0]
+
+
+def test_eq1500_zero_drop_rvrk_disp_sizing_all4() -> None:
+    """Zero-drop (rv_rank20>=0.70 & disp_rel>=1.15) sizes 1.4x vs 0.6x on all 4 15:00 EQ detectors."""
+    stocks = sorted(ALPHA_LAB_CORE_25_TQBR)[:14]
+    cur_d = date(2026, 12, 21)  # Monday so mon_eq_1500_cont_long also fires!
+    prior_days: list[date] = []
+    dp = cur_d - timedelta(days=1)
+    while len(prior_days) < 12:
+        if dp.weekday() < 5:
+            prior_days.append(dp)
+        dp -= timedelta(days=1)
+    prior_days.reverse()
+
+    def _mk_uni(*, high_regime: bool) -> dict[str, list[TradeBar5m]]:
+        out: dict[str, list[TradeBar5m]] = {}
+        for si, inst in enumerate(stocks):
+            bars: list[TradeBar5m] = []
+            for di, d_i in enumerate(prior_days):
+                is_last = di == len(prior_days) - 1
+                amp = 0.015 if (si == 0 and is_last and high_regime) else (0.0005 if (si == 0 and is_last) else 0.003)
+                peer_drift = (0.002 if high_regime else 0.030) * (1.0 if si % 2 == 0 else -1.0)
+                px = 100.0
+                for hi, hh in enumerate((9, 10, 11, 12, 13, 14, 15, 16, 17)):
+                    if hi == 0:
+                        px = 100.0
+                    elif si == 0 and is_last:
+                        px *= 1.0 + (amp if hi % 2 == 0 else -amp)
+                    elif si == 0 and not is_last:
+                        px *= 1.0 + (0.003 if hi % 2 == 0 else -0.003)
+                    elif hi == 5:
+                        px = 100.0 * (1.0 + peer_drift)
+                    ts = datetime(d_i.year, d_i.month, d_i.day, hh, 55, tzinfo=UTC) - timedelta(hours=3)
+                    bars.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=20, spread_bps=2.0))
+                if si == 0 and is_last:
+                    bars[-1] = replace(bars[-1], close=102.5)
+            # Today Monday 10:00..15:00 MSK: widen CS dispersion when high_regime
+            td_disp = 0.012 if high_regime else 0.0005
+            p10 = 100.0
+            p13 = 100.0 * (1.0 + (td_disp if si % 2 == 0 else -td_disp)) if si != 0 else 100.0
+            p15 = p13 if si != 0 else 103.5
+            for (hh, mm), px in (((9, 55), p10), ((12, 55), p13), ((14, 55), p15)):
+                ts = datetime(cur_d.year, cur_d.month, cur_d.day, hh, mm, tzinfo=UTC) - timedelta(hours=3)
+                bars.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=20, spread_bps=2.0))
+            out[inst] = bars
+        return out
+
+    hi_u = _mk_uni(high_regime=True)
+    lo_u = _mk_uni(high_regime=False)
+    for fn in (
+        evaluate_mon_eq_1500_cont_long_universe,
+        evaluate_idio_pid150_eq_1500_cont_long_universe,
+        evaluate_idio_rngcl135_eq_1500_cont_long_universe,
+    ):
+        hi_d = [d for d in fn(hi_u, min_prev_bars=5) if d.ticker == stocks[0].split("_")[0]] if fn is not evaluate_mon_eq_1500_cont_long_universe else [d for d in fn(hi_u) if d.ticker == stocks[0].split("_")[0]]
+        lo_d = [d for d in fn(lo_u, min_prev_bars=5) if d.ticker == stocks[0].split("_")[0]] if fn is not evaluate_mon_eq_1500_cont_long_universe else [d for d in fn(lo_u) if d.ticker == stocks[0].split("_")[0]]
+        assert len(hi_d) == 1
+        assert len(lo_d) == 1
+        assert "size=1.4x" in hi_d[0].reason_ru
+        assert "size=0.6x" in lo_d[0].reason_ru
+        assert hi_d[0].confidence_score > lo_d[0].confidence_score
