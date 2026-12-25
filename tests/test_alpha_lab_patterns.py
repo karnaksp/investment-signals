@@ -296,6 +296,7 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "nr4_mxri_1630_cont_short",
             "ml_gap_fade_core3_short",
             "bpv_j_lo05_gdsv_1600_fade_short",
+            "rk35_rsjneg_mxri_1630_cont_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -4394,3 +4395,104 @@ def test_iter43_ml_gap_fade_core3_and_bpv_j_lo05_gdsv() -> None:
     assert evaluate_bpv_j_lo05_gdsv_1600_fade_short_universe({"SVH7_SPBFUT": _mk_gdsv_bars(pre_mult=1.002)}) == []
     assert evaluate_bpv_j_lo05_gdsv_1600_fade_short_universe({"SVH7_SPBFUT": _mk_gdsv_bars(extra_trig=True)}) == []
     assert evaluate_bpv_j_lo05_gdsv_1600_fade_short_universe({"SVH7_SPBFUT": _mk_gdsv_bars(spread_bps=20.0)}) == []
+
+
+def test_iter44_rk35_rsjneg_mxri_1630_cont_long() -> None:
+    """Iter 44: Track ①+④ RK<=3.5 & RSJ<0 16:30 MSK MX/RI continuation long."""
+    from datetime import UTC, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        TradeBar5m,
+        evaluate_rk35_rsjneg_mxri_1630_cont_long_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import (
+        GROUP_SHADOW,
+        SIGNAL_PLAYBOOKS,
+    )
+
+    st = "rk35_rsjneg_mxri_1630_cont_long"
+    assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert signal_type_label_ru(st) != st
+    assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+
+    def _mk_mxri_bars(
+        *,
+        tail_spike: bool = False,
+        positive_rsj: bool = False,
+        pre_mult: float = 1.006,
+        spread_bps: float | None = 4.0,
+        extra_trig: bool = False,
+    ) -> list[TradeBar5m]:
+        bars: list[TradeBar5m] = []
+        px = 100.0
+        prev_day = datetime(2026, 12, 21, 7, 0, tzinfo=UTC)
+        for k in range(52):
+            if tail_spike:
+                step = -0.025 if k == 25 else 0.0005 * (1.0 if k % 2 == 0 else -1.0)
+            elif positive_rsj:
+                step = 0.003 if k % 3 != 0 else -0.0015
+            else:
+                step = -0.003 if k % 3 != 0 else 0.0015
+            px *= 1.0 + step
+            bars.append(
+                TradeBar5m(
+                    ts=prev_day + timedelta(minutes=k * 10),
+                    close=px,
+                    sum_qty=100.0,
+                    sum_pv=px * 100.0,
+                    n_trades=5,
+                )
+            )
+        # Today 2026-12-22 (Tue): 15:30 MSK (12:25 UTC bucket end 12:30) -> 16:30 MSK (13:25 UTC end 13:30)
+        bars.append(
+            TradeBar5m(
+                ts=datetime(2026, 12, 22, 12, 25, tzinfo=UTC),
+                close=100.0,
+                sum_qty=100.0,
+                sum_pv=10000.0,
+                n_trades=5,
+            )
+        )
+        if extra_trig:
+            bars.append(
+                TradeBar5m(
+                    ts=datetime(2026, 12, 22, 13, 25, tzinfo=UTC),
+                    close=100.0 * pre_mult,
+                    sum_qty=100.0,
+                    sum_pv=100.0 * pre_mult * 100.0,
+                    n_trades=5,
+                )
+            )
+            t_ts = datetime(2026, 12, 22, 13, 30, tzinfo=UTC)
+        else:
+            t_ts = datetime(2026, 12, 22, 13, 25, tzinfo=UTC)
+        bars.append(
+            TradeBar5m(
+                ts=t_ts,
+                close=100.0 * pre_mult,
+                sum_qty=100.0,
+                sum_pv=100.0 * pre_mult * 100.0,
+                n_trades=5,
+                spread_bps=spread_bps,
+            )
+        )
+        return bars
+
+    hits = evaluate_rk35_rsjneg_mxri_1630_cont_long_universe(
+        {
+            "MXH7_SPBFUT": _mk_mxri_bars(),
+            "RIH7_SPBFUT": _mk_mxri_bars(),
+            "GDH7_SPBFUT": _mk_mxri_bars(),
+        }
+    )
+    assert len(hits) == 2
+    assert {d.ticker for d in hits} == {"MXH7", "RIH7"}
+    assert all(d.signal_type == st and d.direction == "long" for d in hits)
+
+    assert evaluate_rk35_rsjneg_mxri_1630_cont_long_universe({"MXH7_SPBFUT": _mk_mxri_bars(tail_spike=True)}) == []
+    assert evaluate_rk35_rsjneg_mxri_1630_cont_long_universe({"MXH7_SPBFUT": _mk_mxri_bars(positive_rsj=True)}) == []
+    assert evaluate_rk35_rsjneg_mxri_1630_cont_long_universe({"MXH7_SPBFUT": _mk_mxri_bars(pre_mult=1.002)}) == []
+    assert evaluate_rk35_rsjneg_mxri_1630_cont_long_universe({"MXH7_SPBFUT": _mk_mxri_bars(pre_mult=0.994)}) == []
+    assert evaluate_rk35_rsjneg_mxri_1630_cont_long_universe({"MXH7_SPBFUT": _mk_mxri_bars(extra_trig=True)}) == []
+    assert evaluate_rk35_rsjneg_mxri_1630_cont_long_universe({"MXH7_SPBFUT": _mk_mxri_bars(spread_bps=20.0)}) == []

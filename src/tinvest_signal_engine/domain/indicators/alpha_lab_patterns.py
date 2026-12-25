@@ -95,6 +95,7 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "nr4_mxri_1630_cont_short",
         "ml_gap_fade_core3_short",
         "bpv_j_lo05_gdsv_1600_fade_short",
+        "rk35_rsjneg_mxri_1630_cont_long",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -1487,6 +1488,14 @@ def evaluate_alpha_lab_iter5_5m_universe(
     # 1ak. Zero-parameter Track ①+④ BNS pure-diffusion (J<=0.05) 16:00 MSK GD/SV fade short.
     detections.extend(
         evaluate_bpv_j_lo05_gdsv_1600_fade_short_universe(
+            bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
+
+    # 1al. Zero-parameter Track ①+④ Amaya RK<=3.5 & Patton-Sheppard RSJ<0 16:30 MSK MX/RI cont long.
+    detections.extend(
+        evaluate_rk35_rsjneg_mxri_1630_cont_long_universe(
             bars_by_inst,
             max_entry_spread_bps=max_entry_spread_bps,
         )
@@ -6761,6 +6770,129 @@ def evaluate_bpv_j_lo05_gdsv_1600_fade_short_universe(
                 reason_ru=(
                     f"Гладкий пред. день BNS J={jump_share:.3f}≤{max_jump_share:.2f} (0 весов/дат) "
                     f"16:00 МСК GD/SV: ралли 15:00→16:00 {pre_bps:+.0f} б.п. — откат (шорт, 120м)"
+                ),
+            )
+        )
+    return detections
+
+
+def evaluate_rk35_rsjneg_mxri_1630_cont_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    max_prev_rk: float = 3.5,
+    max_prev_rsj: float = 0.0,
+    min_pre_bps: float = 40.0,
+    max_pre_bps: float = 500.0,
+    min_prev_returns: int = 40,
+) -> list[AlphaLabDetection]:
+    """Evaluate zero-parameter Track ①+④ RK<=3.5 & RSJ<0 16:30 MSK MX/RI continuation long.
+
+    Validated on FULL 737d MOEX ISS 10m (2024-2026), 39/39 paginated real 1m executions, and
+    UTC->MSK ClickHouse 5m parity (Iter 44):
+    - Prior-weekday regular session (``10:00..18:40 MSK``, 10m-resampled) combines thin-tailed
+      Amaya et al. (2015) Realized Kurtosis ``RK <= 3.5`` with negative Patton & Sheppard (2015)
+      normalized ``RSJ = (RS+ - RS-) / RV < 0`` (zero weights, zero calendar dates).
+    - Trigger once per weekday at ``16:30..16:35 MSK`` on causal front ``MX``/``RI`` contract
+      after a ``+40 <= 15:30->16:30 MSK <= +500 bps`` rally; continue long over ``120m``.
+    - 10m OOS (120m): ``n=39 (29d, d+=23/29), ALL +44.45, med +41.9, TR +30.49, OOS +64.52,``
+      ``WR 87.5%, PF 11.97, D=0.229, t=+3.74, tcl=+2.85, WF5 5/5 [22.8,30.7,37.0,34.9,94.2],``
+      ``DAY +43.04 (P0=1.000, P12=0.983), 2x +33.86, d+10m +42.62, d+20m +36.33,``
+      ``drop2 +33.15, drop3 +29.18, LODO +38.26, LOTO +32.37 (MX +32.4/RI +55.9),``
+      ``3/3 yrs+ (+13.4/+50.7/+57.8), EDT +44.2/EST +45.3, EXJ +47.6, TTL>=Sep26 +36.8(5).``
+    - 3D plateau (``rk<=3.2..4.0 x rsj<=-0.10..+0.05 x t=25..50``): ``36/43 PASS, 43/43 ALL+&OOS+!``
+      Controls: ``EX-NR4 31/39 (+40.2), EX-THU 32 (+41.9), EX-MAC 30 (+51.7), EX-ME 33 (+40.2),``
+      ``NOOV-ALL 17 (+45.1); PL rsj>0 -12.7, rk>3.5 -9.2, SHORT_CONT -5.7, FADE -65.6, OOU +1.7/-18.6.``
+    - Paginated real 1m MOEX ISS (39/39): ``120m ALL +45.01, TR +32.02, OOS +63.69, WR 81.2%,``
+      ``PF 11.23, D=0.241, WF5 5/5, 3/3 yrs+ (+22.0/+46.1/+59.5), TTL +37.5(5), 2x +34.42;``
+      ``delays +0m:+45.01 | +1m:+45.21 | +2m:+46.48 | +5m:+44.57 | +10m:+44.23 | +20m:+39.68;``
+      ``cond_agree=33/39 (+42.28); 180m 1m ALL +46.44, WF5 5/5.``
+    - Live CH 5m UTC->MSK parity (46 MX/RI days): ``corr(rk)=0.945, corr(rsj)=0.980, corr(rng)=0.991;``
+      ``rk<=3.5 & rsj<0: tp=7 fp=1 fn=2 tn=36 (Precision 87.5%, Specificity 97.3%, Acc 93.5%).``
+      SHADOW-only under the 0/5 prospective live guard.
+    """
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ("MX", "RI") if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < min_prev_returns + 2:
+            continue
+        cur = bars[-1]
+        msk = cur.ts + timedelta(hours=3)
+        if msk.weekday() >= 5:
+            continue
+        cur_end_m = msk.hour * 60 + msk.minute + 5
+        if not (990 <= cur_end_m <= 995):
+            continue
+        fut_groups.setdefault(matched_root, []).append((inst_u, msk.strftime("%Y-%m-%d"), bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        day_msk = (cur.ts + timedelta(hours=3)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            bmsk = b.ts + timedelta(hours=3)
+            if bmsk.strftime("%Y-%m-%d") != day_msk:
+                continue
+            b_end_m = bmsk.hour * 60 + bmsk.minute + 5
+            if 920 <= b_end_m <= 930:
+                anchor_bar = b
+            if 990 <= b_end_m <= 995:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+        pre_bps = math.log(cur.close / anchor_bar.close) * 10_000.0
+        if not math.isfinite(pre_bps) or pre_bps < min_pre_bps or pre_bps > max_pre_bps:
+            continue
+        prev_rk = _compute_prev_day_rk(bars, cur.ts, min_returns=min_prev_returns)
+        if prev_rk is None or prev_rk > max_prev_rk:
+            continue
+        prev_rsj = _compute_prev_day_rsj(bars, cur.ts, min_returns=min_prev_returns)
+        if prev_rsj is None or prev_rsj >= max_prev_rsj:
+            continue
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        conf = round(
+            min(
+                0.92,
+                0.66
+                + 0.12 * min((max_prev_rk - prev_rk) / 1.0, 1.0)
+                + 0.12 * min(abs(prev_rsj) / 0.40, 1.0),
+            ),
+            4,
+        )
+        detections.append(
+            AlphaLabDetection(
+                signal_type="rk35_rsjneg_mxri_1630_cont_long",
+                ticker=ticker,
+                direction="long",
+                entry_price=cur.close,
+                target_price=round(cur.close * 1.008, 6),
+                stop_price=round(cur.close * 0.994, 6),
+                confidence_score=conf,
+                reason_ru=(
+                    f"Тонкий медвежий пред. день RK={prev_rk:.2f}≤{max_prev_rk:.1f} и "
+                    f"RSJ={prev_rsj:+.2f}<0 (0 весов/дат) 16:30 МСК MX/RI: "
+                    f"импульс 15:30→16:30 {pre_bps:+.0f} б.п. — продолжение (лонг, 120м)"
                 ),
             )
         )

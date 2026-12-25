@@ -130,6 +130,7 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "nr4_mxri_1630_cont_short": "Сжатие NR4 16:30 МСК MX/RI: продолжение снижения (шорт)",
     "ml_gap_fade_core3_short": "ML GAP-fade CORE-25 10:45 МСК: откат (шорт)",
     "bpv_j_lo05_gdsv_1600_fade_short": "Гладкий день BNS J≤0.05 16:00 МСК GD/SV: откат (шорт)",
+    "rk35_rsjneg_mxri_1630_cont_long": "Тонкий RK≤3.5 × RSJ<0 16:30 МСК MX/RI: импульс (лонг)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",
