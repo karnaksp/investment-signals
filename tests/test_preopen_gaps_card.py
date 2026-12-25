@@ -326,3 +326,45 @@ def test_preopen_moex_closes_sql_uses_exact_cutoff_for_night_sessions() -> None:
     )
     assert "bucket < toDateTime('2026-12-25 03:55:00')" in sql
     assert "maxIf(bucket, bucket < toDateTime('2026-12-25 03:55:00')) AS last_tick_at" in sql
+
+
+def test_overnight_tape_mirrors_card_forecasts_and_uses_cny_rub() -> None:
+    now = datetime(2026, 12, 25, 3, 45, tzinfo=UTC)
+    quotes = (
+        GlobalQuote("CNYRUB=X", "CNY/RUB", 12.25, 0.25, "RUB", "yahoo", now),
+        GlobalQuote("NVDA", "NVIDIA (US)", 140.86, 0.18, "USD", "yahoo", now),
+        GlobalQuote("BTC-USD", "Bitcoin (USD)", 49900.0, 2.15, "USD", "yahoo", now),
+        GlobalQuote("SOL-USD", "Solana (USD)", 61.5, 2.76, "USD", "yahoo", now),
+    )
+    closes = {
+        "CR": MoexCloseRef(ticker="CRH7", prev_close=12.10, class_code="SPBFUT"),
+        "NVDAPERPA": MoexCloseRef(ticker="NVDAperpA", prev_close=140.5, class_code="SPBDMFUT"),
+        "BTCUSDPERPA": MoexCloseRef(ticker="BTCUSDperpA", prev_close=48380.0, class_code="SPBDMFUT"),
+        "SOLUSDPERPA": MoexCloseRef(ticker="SOLUSDperpA", prev_close=59.87, class_code="SPBDMFUT"),
+    }
+    ov = {"CR": 0.25, "NVDAPERPA": 0.18, "BTCUSDPERPA": 2.15, "SOLUSDPERPA": 2.76}
+    forecasts = build_preopen_gap_forecasts(
+        quotes,
+        moex_closes=closes,
+        overnight_moves=ov,
+        min_move_pct=0.8,
+        always_show_top=False,
+    )
+    tape = build_overnight_tape(quotes, overnight_moves_by_symbol=ov, forecasts=forecasts)
+    # Neither orphan NVDA (+0.18%) nor CNY/RUB (+0.25%) may appear in the header strip.
+    assert [(t.label, t.change_pct) for t in tape] == [("SOL", 2.76), ("BTC", 2.15)]
+
+    # When CNYRUB=X does exceed threshold, driver_label & pill use explicit CNY/RUB (not CNY or USD/CNY).
+    ov_big_fx = {"CR": 1.4, "BTCUSDPERPA": 2.15}
+    fc_fx = build_preopen_gap_forecasts(
+        quotes,
+        moex_closes=closes,
+        overnight_moves=ov_big_fx,
+        min_move_pct=0.8,
+        always_show_top=False,
+    )
+    by_t = {f.ticker: f for f in fc_fx}
+    assert by_t["CR"].driver_label == "CNY/RUB"
+    assert by_t["CR"].expected_gap_pct == pytest.approx(1.4)
+    tape_fx = build_overnight_tape(quotes, forecasts=fc_fx)
+    assert [(t.label, t.change_pct) for t in tape_fx] == [("BTC", 2.15), ("CNY/RUB", 1.4)]

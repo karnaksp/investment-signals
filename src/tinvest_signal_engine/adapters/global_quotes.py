@@ -49,6 +49,7 @@ DEFAULT_GLOBAL_SYMBOLS: tuple[tuple[str, str, str], ...] = (
     ("^HSI", "Hang Seng", "HKD"),
     ("^N225", "Nikkei 225", "JPY"),
     ("CNY=X", "USD/CNY", "CNY"),
+    ("CNYRUB=X", "CNY/RUB", "RUB"),
 )
 
 

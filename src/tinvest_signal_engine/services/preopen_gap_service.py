@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 KEY_GAP_HIST = "preopen:gap:hist:v3"
 KEY_GAP_MOEX_CLOSES = "preopen:gap:moex_closes:v2"
-KEY_GAP_OVERNIGHT_MOVES = "preopen:gap:overnight_moves:v1"
+KEY_GAP_OVERNIGHT_MOVES = "preopen:gap:overnight_moves:v2"
 
 GLOBAL_TO_SPOT_VENUE_SYMBOLS: dict[str, tuple[str, ...]] = {
     "GC=F": ("OANDA:XAUUSD", "XAUT-USDT", "COMEX:GC1!"),
@@ -689,6 +689,7 @@ def build_preopen_gaps_card(
         quotes,
         limit=7,
         overnight_moves_by_symbol=ov_by_sym or None,
+        forecasts=forecasts,
     )
     date_str = msk_now.date().isoformat()
     png_bytes = render_preopen_gaps_png(
@@ -930,6 +931,7 @@ def run_preopen_gap_briefing(*, send: bool = False) -> str | None:
                         quotes,
                         limit=7,
                         overnight_moves_by_symbol=ov_by_sym or None,
+                        forecasts=forecasts,
                     )
                     png_bytes = render_preopen_gaps_png(
                         forecasts,

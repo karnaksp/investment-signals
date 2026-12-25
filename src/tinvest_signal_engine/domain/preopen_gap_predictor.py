@@ -23,7 +23,7 @@ _GLOBAL_TO_MOEX_MAP: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("SI=F", "Серебро (COMEX)", ("SV",)),
     ("BZ=F", "Brent (ICE)", ("BR", "LKOH", "ROSN")),
     ("NG=F", "Газ Henry Hub", ("NG", "NVTK")),
-    ("CNY=X", "USD/CNY", ("CR",)),
+    ("CNYRUB=X", "CNY/RUB", ("CR",)),
     ("BTC-USD", "Bitcoin (USD)", ("BTCUSDperpA", "BTCUSDF")),
     ("ETH-USD", "Ethereum (USD)", ("ETHUSDperpA", "ETHUSDF")),
     ("SOL-USD", "Solana (USD)", ("SOLUSDperpA", "SOLUSDF")),
@@ -158,8 +158,35 @@ _OVERNIGHT_TAPE_SPEC: tuple[tuple[str, str], ...] = (
     ("BTC-USD", "BTC"),
     ("SOL-USD", "SOL"),
     ("ES=F", "S&P 500"),
-    ("CNY=X", "CNY"),
+    ("CNYRUB=X", "CNY/RUB"),
 )
+_DRIVER_SHORT_LABELS: dict[str, str] = {
+    "Золото (COMEX)": "Золото",
+    "Серебро (COMEX)": "Серебро",
+    "Brent (ICE)": "Brent",
+    "Газ Henry Hub": "Газ HH",
+    "CNY/RUB": "CNY/RUB",
+    "Bitcoin (USD)": "BTC",
+    "Ethereum (USD)": "ETH",
+    "Solana (USD)": "SOL",
+    "Ripple (USD)": "XRP",
+    "Tron (USD)": "TRX",
+    "S&P 500 fut": "S&P 500",
+    "Nasdaq 100 fut": "Nasdaq",
+    "NVIDIA (US)": "NVDA",
+    "Tesla (US)": "TSLA",
+    "AMD (US)": "AMD",
+    "Apple (US)": "AAPL",
+    "Amazon (US)": "AMZN",
+    "Alphabet (US)": "GOOGL",
+    "Strategy (US)": "MSTR",
+    "Coinbase (US)": "COIN",
+    "Intel (US)": "INTC",
+    "Micron (US)": "MU",
+    "Nebius (US)": "NBIS",
+    "Robinhood (US)": "HOOD",
+    "Netflix (US)": "NFLX",
+}
 _CRYPTO_DRIVERS: frozenset[str] = frozenset(
     {"Bitcoin (USD)", "Ethereum (USD)", "Solana (USD)", "Ripple (USD)", "Tron (USD)"}
 )
@@ -310,11 +337,38 @@ def build_overnight_tape(
     *,
     limit: int = 7,
     overnight_moves_by_symbol: Mapping[str, float] | None = None,
+    forecasts: Sequence[PreopenGapForecast] | None = None,
 ) -> tuple[OvernightTapeItem, ...]:
-    """Select compact overnight global driver pills for the top strip of the /gaps card."""
-    by_sym = {q.symbol: q for q in global_quotes if q.change_pct is not None}
-    items: list[OvernightTapeItem] = []
+    """Select compact overnight global driver pills for the top strip of the /gaps card.
+
+    When ``forecasts`` is provided, pills mirror strictly the drivers shown in the card
+    wings (deduplicated, strongest move first) so nothing appears orphaned in the header.
+    """
     cap = max(1, int(limit))
+    if forecasts is not None:
+        up_rows, dn_rows = select_preopen_card_rows(forecasts, max_per_wing=9)
+        ranked = sorted(
+            (*up_rows, *dn_rows),
+            key=lambda f: abs(float(f.global_move_pct)),
+            reverse=True,
+        )
+        items: list[OvernightTapeItem] = []
+        seen_labels: set[str] = set()
+        for f in ranked:
+            mv = float(f.global_move_pct)
+            if not math.isfinite(mv) or abs(mv) < 0.05:
+                continue
+            pill_lbl = _DRIVER_SHORT_LABELS.get(f.driver_label, f.driver_label)
+            if pill_lbl in seen_labels:
+                continue
+            seen_labels.add(pill_lbl)
+            items.append(OvernightTapeItem(label=pill_lbl, change_pct=round(mv, 2)))
+            if len(items) >= cap:
+                break
+        return tuple(items)
+
+    by_sym = {q.symbol: q for q in global_quotes if q.change_pct is not None}
+    items = []
     for sym, label in _OVERNIGHT_TAPE_SPEC:
         mv: float | None = None
         if overnight_moves_by_symbol is not None:
