@@ -32,6 +32,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     compute_okx_moex_basis_baseline,
     compute_okx_moex_fast_basis_state,
     compute_okx_rsj_48,
+    evaluate_air_hibeta_sysup_pr1ddn_eq_1500_cont_long_universe,
     evaluate_air_lobeta_sysup_eq_1100_fade_short_universe,
     evaluate_all8_br75_brbm_1530_cont_long_universe,
     evaluate_alpha_lab_instrument_bars,
@@ -427,6 +428,7 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "f_rsj_med_n10_mxri_1130_fade_short",
             "all8_br75_brbm_1530_cont_long",
             "air_lobeta_sysup_eq_1100_fade_short",
+            "air_hibeta_sysup_pr1ddn_eq_1500_cont_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7355,7 +7357,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 160
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 161
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -9082,3 +9084,103 @@ def test_iter77_all8_br75_brbm1530_air_lobeta_eq1100_and_2x2_sizing() -> None:
         _mk_air_uni(ew_up=True, spike_low_beta=True),
         cbr_key_rate_dates=frozenset({day_cur.isoformat()}),
     ) == []
+
+
+def test_iter78_air_hibeta_1500_and_zero_drop_sizings() -> None:
+    """Verify Iter 78 high-beta AIR 15:00 cont long + ALL6 breadth & RSJ-med zero-drop sizings."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        _compute_all6_intraday_breadth,
+        _compute_all6_prev_day_rsj_median,
+    )
+
+    day_cur = date(2026, 12, 23)  # Wednesday
+    prev_wds = [
+        date(2026, 11, 20) + timedelta(days=k)
+        for k in range(40)
+        if (date(2026, 11, 20) + timedelta(days=k)).weekday() < 5
+    ]
+    prev_wds = [d for d in prev_wds if d < day_cur][-18:]
+    syms14 = [
+        "SBER", "SBERP", "GAZP", "LKOH", "ROSN", "NVTK", "GMKN",
+        "PLZL", "TATN", "TATNP", "SNGS", "MTSS", "MGNT", "IRAO",
+    ]
+
+    # 1. air_hibeta_sysup_pr1ddn_eq_1500_cont_long
+    assert "air_hibeta_sysup_pr1ddn_eq_1500_cont_long" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert "air_hibeta_sysup_pr1ddn_eq_1500_cont_long" in SIGNAL_PLAYBOOKS
+    assert SIGNAL_PLAYBOOKS["air_hibeta_sysup_pr1ddn_eq_1500_cont_long"][0] == GROUP_SHADOW
+    assert signal_type_label_ru("air_hibeta_sysup_pr1ddn_eq_1500_cont_long") != "air_hibeta_sysup_pr1ddn_eq_1500_cont_long"
+
+    def _mk_air15(*, ew_up: bool = True, spike_hi_beta: bool = True, prev_red: bool = True) -> dict[str, list[TradeBar5m]]:
+        out: dict[str, list[TradeBar5m]] = {}
+        for si, sym in enumerate(syms14):
+            bs: list[TradeBar5m] = []
+            sym_beta = 1.6 if sym == "GAZP" else (0.3 if sym == "PLZL" else 1.0)
+            for di, dd in enumerate(prev_wds):
+                is_last = di == len(prev_wds) - 1
+                mkt = -0.015 if (is_last and prev_red) else (0.015 if di % 2 == 0 else -0.015)
+                if is_last and not prev_red:
+                    mkt = 0.015
+                p_o = 100.0
+                p_c = 100.0 * (1.0 + sym_beta * mkt + (0.0004 if si % 3 == 0 else -0.0004))
+                # 6 bars across 10:00..18:00 MSK (UTC 07:00..14:55)
+                for h_i in range(6):
+                    frac = h_i / 5.0
+                    px = p_o + (p_c - p_o) * frac
+                    ts = datetime(dd.year, dd.month, dd.day, 7 + h_i if h_i < 5 else 14, 0 if h_i < 5 else 55, tzinfo=UTC)
+                    bs.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=2.0))
+            t10 = datetime(day_cur.year, day_cur.month, day_cur.day, 7, 0, tzinfo=UTC)
+            t15 = datetime(day_cur.year, day_cur.month, day_cur.day, 11, 55, tzinfo=UTC)
+            base_mv = 100.4 if ew_up else 100.0
+            if spike_hi_beta and sym == "GAZP":
+                p15 = 102.5
+            elif (not spike_hi_beta) and sym == "PLZL":
+                p15 = 102.5
+            else:
+                p15 = base_mv
+            bs.append(TradeBar5m(ts=t10, close=100.0, sum_qty=100.0, sum_pv=10_000.0, n_trades=10, spread_bps=2.0))
+            bs.append(TradeBar5m(ts=t15, close=p15, sum_qty=100.0, sum_pv=p15 * 100.0, n_trades=10, spread_bps=2.0))
+            out[f"{sym}_TQBR"] = bs
+        return out
+
+    h15 = evaluate_air_hibeta_sysup_pr1ddn_eq_1500_cont_long_universe(_mk_air15())
+    assert len(h15) == 1
+    assert h15[0].signal_type == "air_hibeta_sysup_pr1ddn_eq_1500_cont_long"
+    assert h15[0].ticker == "GAZP"
+    assert h15[0].direction == "long"
+    assert evaluate_air_hibeta_sysup_pr1ddn_eq_1500_cont_long_universe(_mk_air15(ew_up=False)) == []
+    assert evaluate_air_hibeta_sysup_pr1ddn_eq_1500_cont_long_universe(_mk_air15(spike_hi_beta=False)) == []
+    assert evaluate_air_hibeta_sysup_pr1ddn_eq_1500_cont_long_universe(_mk_air15(prev_red=False)) == []
+    assert evaluate_air_hibeta_sysup_pr1ddn_eq_1500_cont_long_universe(
+        _mk_air15(),
+        cbr_key_rate_dates=frozenset({day_cur.isoformat()}),
+    ) == []
+
+    # 2. ALL6 breadth helper (4/6 down => up_frac=0.333 <= 0.40) + ALL6 RSJ median helper
+    d_prev = date(2026, 12, 22)
+    f_uni: dict[str, list[TradeBar5m]] = {}
+    for idx, inst in enumerate(("GDH7_SPBFUT", "SVH7_SPBFUT", "MXH7_SPBFUT", "RIH7_SPBFUT", "SiH7_SPBFUT", "CRH7_SPBFUT")):
+        bars_f: list[TradeBar5m] = []
+        px = 100.0
+        for step in range(46):
+            # Downward jumps (negative RSJ!)
+            px *= 0.996 if step % 3 == 0 else 1.0018
+            hh = 7 + (step * 10) // 60
+            mm = (step * 10) % 60
+            ts = datetime(d_prev.year, d_prev.month, d_prev.day, hh, mm, tzinfo=UTC)
+            bars_f.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=1.0))
+        p_end = 101.0 if idx < 2 else 99.0
+        bars_f.append(TradeBar5m(ts=datetime(day_cur.year, day_cur.month, day_cur.day, 6, 55, tzinfo=UTC), close=100.0, sum_qty=100.0, sum_pv=10_000.0, n_trades=10, spread_bps=1.0))
+        bars_f.append(TradeBar5m(ts=datetime(day_cur.year, day_cur.month, day_cur.day, 7, 55, tzinfo=UTC), close=p_end, sum_qty=100.0, sum_pv=p_end * 100.0, n_trades=10, spread_bps=1.0))
+        f_uni[inst] = bars_f
+    br6 = _compute_all6_intraday_breadth(f_uni, day_cur.isoformat(), 660, min_roots=5)
+    assert br6 is not None
+    assert abs(br6 - (2.0 / 6.0)) < 1e-6
+    rsj6 = _compute_all6_prev_day_rsj_median(
+        f_uni,
+        datetime(day_cur.year, day_cur.month, day_cur.day, 7, 55, tzinfo=UTC),
+        min_roots=5,
+        min_returns=40,
+    )
+    assert rsj6 is not None
+    assert rsj6 <= -0.10
