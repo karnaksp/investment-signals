@@ -37,6 +37,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_amih130_idio150_eq_1800_fade_long_universe,
     evaluate_boc_1010et_pre40_fade_universe,
     evaluate_bpv_j25_1100_nofx4_fade_universe,
+    evaluate_br_xd150_sicr_1630_mom_universe,
     evaluate_brbm_1800_prng75_mom_long_universe,
     evaluate_brbm_exwed_1030et_rsjn40_fade_long_universe,
     evaluate_brbm_exwed_1520_prsj20_cont_short_universe,
@@ -79,6 +80,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_okx_moex_multicoin_basis_mr,
     evaluate_opex_fri_1030_nomet4_fade_universe,
     evaluate_pclv20_idio150_eq_1700_fade_long_universe,
+    evaluate_pclv75_gapdn40_eq_1200_fade_long_universe,
     evaluate_pclv80_idio140_eq_1800_fade_short_universe,
     evaluate_per18_idio120_eq_1600_fade_short_universe,
     evaluate_ppi_gdsv_0840et_pre20_fade_universe,
@@ -396,6 +398,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "mxri_1130_rvrk70_prng120_fade_long",
             "mxri_1130_rvrk70_prng120_fade_short",
             "cr_lag100_mxri_1630_mom_long",
+            "br_xd150_sicr_1630_mom_long",
+            "br_xd150_sicr_1630_mom_short",
+            "pclv75_gapdn40_eq_1200_fade_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7315,7 +7320,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 146
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 149
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -8134,3 +8139,157 @@ def test_iter70_mxri1130_crlag1630_and_wed_si_xd3_sizing() -> None:
     assert len(w_lo) == 1 and "si_size=0.6x" in w_lo[0].reason_ru
     assert len(w_na) == 1 and "si_size=" not in w_na[0].reason_ru
     assert w_hi[0].confidence_score > w_na[0].confidence_score > w_lo[0].confidence_score
+
+
+def test_iter71_br_xd150_sicr1630_pclv75_eq1200_and_3_sizing_tags() -> None:
+    """Verify Iter 71 br_xd150_sicr_1630_mom, pclv75_gapdn40_eq_1200_fade_long, and 3 sizing tags."""
+    # 1. br_xd150_sicr_1630_mom_{long,short}
+    day_cur = date(2026, 12, 23)
+    prev_wds = [date(2026, 12, 18), date(2026, 12, 21), date(2026, 12, 22)]
+
+    def _mk_br_xd(*, fx_end: float, br_end: float, move_bps: float) -> dict[str, list[TradeBar5m]]:
+        bs_si: list[TradeBar5m] = []
+        bs_br: list[TradeBar5m] = []
+        for idx, dd in enumerate(prev_wds):
+            p_si = fx_end if idx == 2 else 100.0
+            p_br = br_end if idx == 2 else 70.0
+            for step in range(14):
+                tot_m = 600 + step * 30
+                ts = datetime(dd.year, dd.month, dd.day, tot_m // 60, tot_m % 60, tzinfo=UTC) - timedelta(hours=3)
+                bs_si.append(TradeBar5m(ts=ts, close=p_si, sum_qty=50.0, sum_pv=p_si * 50.0, n_trades=5, spread_bps=2.0))
+                bs_br.append(TradeBar5m(ts=ts, close=p_br, sum_qty=50.0, sum_pv=p_br * 50.0, n_trades=5, spread_bps=2.0))
+        t1530 = datetime(day_cur.year, day_cur.month, day_cur.day, 15, 25, tzinfo=UTC) - timedelta(hours=3)
+        t1630 = datetime(day_cur.year, day_cur.month, day_cur.day, 16, 25, tzinfo=UTC) - timedelta(hours=3)
+        p_end = 100.0 * (1.0 + move_bps / 10_000.0)
+        bs_si.append(TradeBar5m(ts=t1530, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=2.0))
+        bs_si.append(TradeBar5m(ts=t1630, close=p_end, sum_qty=50.0, sum_pv=p_end * 50.0, n_trades=5, spread_bps=2.0))
+        bs_br.append(TradeBar5m(ts=t1630, close=70.0, sum_qty=50.0, sum_pv=3500.0, n_trades=5, spread_bps=2.0))
+        return {"SiH7_SPBFUT": bs_si, "BRF7_SPBFUT": bs_br}
+
+    det_l = evaluate_br_xd150_sicr_1630_mom_universe(_mk_br_xd(fx_end=102.0, br_end=70.0, move_bps=65.0))
+    det_s = evaluate_br_xd150_sicr_1630_mom_universe(_mk_br_xd(fx_end=98.0, br_end=70.0, move_bps=-65.0))
+    assert len(det_l) == 1 and det_l[0].signal_type == "br_xd150_sicr_1630_mom_long"
+    assert len(det_s) == 1 and det_s[0].signal_type == "br_xd150_sicr_1630_mom_short"
+    assert "br_xd150_sicr_1630_mom_long" in {
+        x.signal_type for x in evaluate_alpha_lab_iter5_5m_universe(_mk_br_xd(fx_end=102.0, br_end=70.0, move_bps=65.0))
+    }
+    # Wrong sign of spread or tiny move -> empty
+    assert evaluate_br_xd150_sicr_1630_mom_universe(_mk_br_xd(fx_end=98.0, br_end=70.0, move_bps=65.0)) == []
+    assert evaluate_br_xd150_sicr_1630_mom_universe(_mk_br_xd(fx_end=102.0, br_end=70.0, move_bps=25.0)) == []
+
+    # 2. pclv75_gapdn40_eq_1200_fade_long
+    def _mk_eq12(*, prev_close: float, open10: float, c12: float) -> dict[str, list[TradeBar5m]]:
+        bs: list[TradeBar5m] = []
+        pd = date(2026, 12, 22)
+        for hr, px in [(10, 99.0), (12, 100.0), (14, 101.0), (16, 102.0), (18, prev_close)]:
+            ts = datetime(pd.year, pd.month, pd.day, hr, 0, tzinfo=UTC) - timedelta(hours=3)
+            bs.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=2.0))
+        t10 = datetime(day_cur.year, day_cur.month, day_cur.day, 10, 0, tzinfo=UTC) - timedelta(hours=3)
+        t12 = datetime(day_cur.year, day_cur.month, day_cur.day, 11, 55, tzinfo=UTC) - timedelta(hours=3)
+        bs.append(TradeBar5m(ts=t10, close=open10, sum_qty=100.0, sum_pv=open10 * 100.0, n_trades=10, spread_bps=2.0))
+        bs.append(TradeBar5m(ts=t12, close=c12, sum_qty=100.0, sum_pv=c12 * 100.0, n_trades=10, spread_bps=2.0))
+        return {"SBER_TQBR": bs}
+
+    e_hit = evaluate_pclv75_gapdn40_eq_1200_fade_long_universe(_mk_eq12(prev_close=103.0, open10=102.4, c12=101.0))
+    assert len(e_hit) == 1 and e_hit[0].signal_type == "pclv75_gapdn40_eq_1200_fade_long"
+    assert "pclv75_gapdn40_eq_1200_fade_long" in {
+        x.signal_type for x in evaluate_alpha_lab_iter5_5m_universe(_mk_eq12(prev_close=103.0, open10=102.4, c12=101.0))
+    }
+    # Weak prev_clv or shallow gap -> empty
+    assert evaluate_pclv75_gapdn40_eq_1200_fade_long_universe(_mk_eq12(prev_close=99.5, open10=98.9, c12=97.5)) == []
+    assert evaluate_pclv75_gapdn40_eq_1200_fade_long_universe(_mk_eq12(prev_close=103.0, open10=102.9, c12=101.5)) == []
+
+    # 3. Zero-drop sizing on mxri_1130 (si_xd3_d <= 250)
+    wds_22 = [date(2026, 11, 23) + timedelta(days=k) for k in range(32) if (date(2026, 11, 23) + timedelta(days=k)).weekday() < 5]
+    wds_22 = [d for d in wds_22 if d < day_cur][-22:]
+
+    def _mk_mx1130_si(*, si_end: float, include_si: bool = True) -> dict[str, list[TradeBar5m]]:
+        bs_mx: list[TradeBar5m] = []
+        bs_si: list[TradeBar5m] = []
+        for idx, dd in enumerate(wds_22):
+            amp = 1.6 if idx == len(wds_22) - 1 else (0.25 if idx % 2 == 0 else 0.15)
+            base_p = 100.0 + (2.0 if idx == len(wds_22) - 1 else 0.0)
+            p_si = si_end if idx == len(wds_22) - 1 else 100.0
+            for step in range(16):
+                tot_m = 600 + step * 30
+                ts = datetime(dd.year, dd.month, dd.day, tot_m // 60, tot_m % 60, tzinfo=UTC) - timedelta(hours=3)
+                p_mx = base_p + (amp if step % 2 == 0 else -amp)
+                bs_mx.append(TradeBar5m(ts=ts, close=p_mx, sum_qty=50.0, sum_pv=p_mx * 50.0, n_trades=5, spread_bps=2.0))
+                bs_si.append(TradeBar5m(ts=ts, close=p_si, sum_qty=50.0, sum_pv=p_si * 50.0, n_trades=5, spread_bps=2.0))
+        t1100 = datetime(day_cur.year, day_cur.month, day_cur.day, 10, 55, tzinfo=UTC) - timedelta(hours=3)
+        t1130 = datetime(day_cur.year, day_cur.month, day_cur.day, 11, 25, tzinfo=UTC) - timedelta(hours=3)
+        bs_mx.append(TradeBar5m(ts=t1100, close=102.0, sum_qty=50.0, sum_pv=5100.0, n_trades=5, spread_bps=2.0))
+        bs_mx.append(TradeBar5m(ts=t1130, close=102.8, sum_qty=50.0, sum_pv=5140.0, n_trades=5, spread_bps=2.0))
+        out = {"MXH7_SPBFUT": bs_mx}
+        if include_si:
+            bs_si.append(TradeBar5m(ts=t1130, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=2.0))
+            out["SiH7_SPBFUT"] = bs_si
+        return out
+
+    m_hi = evaluate_mxri_1130_rvrk70_prng120_fade_universe(_mk_mx1130_si(si_end=101.0))
+    m_lo = evaluate_mxri_1130_rvrk70_prng120_fade_universe(_mk_mx1130_si(si_end=96.0))
+    m_na = evaluate_mxri_1130_rvrk70_prng120_fade_universe(_mk_mx1130_si(si_end=101.0, include_si=False))
+    assert len(m_hi) == 1 and "size=1.4x" in m_hi[0].reason_ru
+    assert len(m_lo) == 1 and "size=0.6x" in m_lo[0].reason_ru
+    assert len(m_na) == 1 and "size=" not in m_na[0].reason_ru
+    assert m_hi[0].confidence_score > m_na[0].confidence_score > m_lo[0].confidence_score
+
+    # 4. Zero-drop sizing on cr_lag100_mxri_1630_mom_long (ret_3d_z20 >= -1.75)
+    def _mk_cr_z(*, last_drop: float) -> dict[str, list[TradeBar5m]]:
+        bs_mx: list[TradeBar5m] = []
+        bs_cr: list[TradeBar5m] = []
+        for idx, dd in enumerate(wds_22):
+            p_mx = 100.0 + (0.2 if idx % 2 == 0 else -0.2)
+            if idx == len(wds_22) - 1:
+                p_mx = 100.0 + last_drop
+            p_cr = 102.0 if idx == len(wds_22) - 1 else 100.0
+            for step in range(14):
+                tot_m = 600 + step * 30
+                ts = datetime(dd.year, dd.month, dd.day, tot_m // 60, tot_m % 60, tzinfo=UTC) - timedelta(hours=3)
+                bs_mx.append(TradeBar5m(ts=ts, close=p_mx, sum_qty=50.0, sum_pv=p_mx * 50.0, n_trades=5, spread_bps=2.0))
+                bs_cr.append(TradeBar5m(ts=ts, close=p_cr, sum_qty=50.0, sum_pv=p_cr * 50.0, n_trades=5, spread_bps=2.0))
+        t1530 = datetime(day_cur.year, day_cur.month, day_cur.day, 15, 25, tzinfo=UTC) - timedelta(hours=3)
+        t1630 = datetime(day_cur.year, day_cur.month, day_cur.day, 16, 25, tzinfo=UTC) - timedelta(hours=3)
+        bs_mx.append(TradeBar5m(ts=t1530, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=2.0))
+        bs_mx.append(TradeBar5m(ts=t1630, close=100.7, sum_qty=50.0, sum_pv=5035.0, n_trades=5, spread_bps=2.0))
+        bs_cr.append(TradeBar5m(ts=t1630, close=102.0, sum_qty=50.0, sum_pv=5100.0, n_trades=5, spread_bps=2.0))
+        return {"MXH7_SPBFUT": bs_mx, "CRH7_SPBFUT": bs_cr}
+
+    c_hi = evaluate_cr_lag100_mxri_1630_mom_long_universe(_mk_cr_z(last_drop=-0.1))
+    c_lo = evaluate_cr_lag100_mxri_1630_mom_long_universe(_mk_cr_z(last_drop=-3.0))
+    assert len(c_hi) == 1 and "size=1.4x" in c_hi[0].reason_ru
+    assert len(c_lo) == 1 and "size=0.6x" in c_lo[0].reason_ru
+    assert c_hi[0].confidence_score > c_lo[0].confidence_score
+
+    # 5. Zero-drop sizing on mx_ri_fri_1730_mom (si_xd3_d >= +300)
+    fri_d = date(2026, 12, 11)  # non-CBR Friday
+    fri_prev = [date(2026, 12, 8), date(2026, 12, 9), date(2026, 12, 10)]
+
+    def _mk_fri_si(*, mx_end: float, si_end: float, include_si: bool = True) -> dict[str, list[TradeBar5m]]:
+        bs_mx: list[TradeBar5m] = []
+        bs_si: list[TradeBar5m] = []
+        for idx, dd in enumerate(fri_prev):
+            p_mx = mx_end if idx == 2 else 100.0
+            p_si = si_end if idx == 2 else 100.0
+            for step in range(14):
+                tot_m = 600 + step * 30
+                ts = datetime(dd.year, dd.month, dd.day, tot_m // 60, tot_m % 60, tzinfo=UTC) - timedelta(hours=3)
+                bs_mx.append(TradeBar5m(ts=ts, close=p_mx, sum_qty=50.0, sum_pv=p_mx * 50.0, n_trades=5, spread_bps=2.0))
+                bs_si.append(TradeBar5m(ts=ts, close=p_si, sum_qty=50.0, sum_pv=p_si * 50.0, n_trades=5, spread_bps=2.0))
+        t1700 = datetime(fri_d.year, fri_d.month, fri_d.day, 17, 0, tzinfo=UTC) - timedelta(hours=3)
+        t1730 = datetime(fri_d.year, fri_d.month, fri_d.day, 17, 30, tzinfo=UTC) - timedelta(hours=3)
+        bs_mx.append(TradeBar5m(ts=t1700, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=2.0))
+        bs_mx.append(TradeBar5m(ts=t1730, close=100.6, sum_qty=50.0, sum_pv=5030.0, n_trades=5, spread_bps=2.0))
+        out = {"MXH7_SPBFUT": bs_mx}
+        if include_si:
+            bs_si.append(TradeBar5m(ts=t1730, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=2.0))
+            out["SiH7_SPBFUT"] = bs_si
+        return out
+
+    f_hi = evaluate_mx_ri_fri_1730_mom_universe(_mk_fri_si(mx_end=104.0, si_end=100.0))
+    f_lo = evaluate_mx_ri_fri_1730_mom_universe(_mk_fri_si(mx_end=100.5, si_end=100.0))
+    f_na = evaluate_mx_ri_fri_1730_mom_universe(_mk_fri_si(mx_end=104.0, si_end=100.0, include_si=False))
+    assert len(f_hi) == 1 and "size=1.4x" in f_hi[0].reason_ru
+    assert len(f_lo) == 1 and "size=0.6x" in f_lo[0].reason_ru
+    assert len(f_na) == 1 and "size=" not in f_na[0].reason_ru
+    assert f_hi[0].confidence_score > f_na[0].confidence_score > f_lo[0].confidence_score
