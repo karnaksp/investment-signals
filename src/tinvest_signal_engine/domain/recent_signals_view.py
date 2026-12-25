@@ -256,6 +256,8 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "hsicr12_gdsv_1740_rawdn80_cont_short": "GD/SV 17:40 потенциал Ходжа Si−CR≤-0.12 RAW≤-80 импульс (шорт)",
     "hgmetfx30_eq_1300_resup100_fade_short": "Акции 13:00 разрыв Ходж−клин металлы−FX≥+0.30 AIR≥+100 откат (шорт)",
     "hgsicr25_nomx5_1330_resdn45_fade_long": "NOMX5 13:30 разрыв Ходж−клин Si−CR≤-0.25 AIR≤-45 откат (лонг)",
+    "efposd28_hb115_eq_1600_resup60to100_cont_long": "Акции 16:00 E↔F позиция в диапазоне≥+0.28 бета≥1.15 AIR∈[+60,+100) импульс (лонг)",
+    "fhgeqfxc2_20_nofx4_1630_resdn80_cont_short": "NOFX4 16:30 сдвиг 2ч Ходж−клин EQ−FX≥+0.20 AIR≤-80 импульс (шорт)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",
