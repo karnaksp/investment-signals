@@ -239,6 +239,20 @@ class PostgresReliableProcessingStore:
             raise ValueError("session persistence requires a versioned session opening")
         return self._persist_once(event, DetectionBatch(signals=(alert,)), require_checkpoint=False)
 
+    def persist_bridged_shadow_signal_once(
+        self, event: BrokerEvent, prepared: PreparedSignal
+    ) -> StoredEvent:
+        """LIVE Shadow/Alpha Lab signals share the durable outbox without detector checkpoints."""
+        from tinvest_signal_engine.domain.shadow_live_bridge import (
+            SHADOW_BRIDGE_EVENT_TYPE,
+        )
+
+        if event.event_type != SHADOW_BRIDGE_EVENT_TYPE:
+            raise ValueError("bridged shadow persistence requires shadow_live_bridge event_type")
+        return self._persist_once(
+            event, DetectionBatch(signals=(prepared,)), require_checkpoint=False
+        )
+
     def _persist_once(
         self, event: BrokerEvent, batch: DetectionBatch, *, require_checkpoint: bool,
     ) -> StoredEvent:

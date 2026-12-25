@@ -32,6 +32,7 @@ from .domain.shadow_evaluation import (
     is_thin_session_blocked_signal,
     resolve_effective_shadow_mode,
 )
+from .domain.shadow_live_bridge import SHADOW_EVALUATOR_ONLY_SIGNAL_TYPES
 from .serialization import utc_now
 
 if TYPE_CHECKING:
@@ -79,6 +80,7 @@ PROMOTED_SHADOW_SIGNAL_TYPES: frozenset[str] = (
         }
     )
     | ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES
+    | SHADOW_EVALUATOR_ONLY_SIGNAL_TYPES
 )
 _CALIBRATED_SIGNAL_MIN_FLOOR_RUB: dict[str, float] = {
     **dict.fromkeys(FIVE_MINUTE_PATTERN_SIGNAL_TYPES, FIVE_MINUTE_PATTERN_MIN_NOTIONAL_RUB),

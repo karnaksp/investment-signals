@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 from .domain.indicators.cross_venue_arbitrage import (
     ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES,
 )
+from .domain.shadow_live_bridge import SHADOW_EVALUATOR_ONLY_SIGNAL_TYPES
 
 if TYPE_CHECKING:
     from .models import TriggerSignal
@@ -33,7 +34,7 @@ _PROMOTED_SHADOW_TYPES = {
     "prev_day_dump_open_bounce_long",
     "prev_day_pump_open_fade_short",
     "oi_short_squeeze_fade_short",
-} | ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES
+} | ALL_CROSS_VENUE_SHADOW_SIGNAL_TYPES | SHADOW_EVALUATOR_ONLY_SIGNAL_TYPES
 
 
 def build_signal_interpretation(signal: TriggerSignal) -> dict[str, Any]:
@@ -74,7 +75,7 @@ def build_signal_interpretation(signal: TriggerSignal) -> dict[str, Any]:
         return _fvg_retest(signal, p)
     if st in {"cross_metal_lead_lag_long", "cross_metal_lead_lag_short"}:
         return _cross_metal_lead_lag(signal, p)
-    if st in _PROMOTED_SHADOW_TYPES:
+    if st in _PROMOTED_SHADOW_TYPES or p.get("signal_origin") == "shadow_promoted":
         return _promoted_shadow_signal(signal, p)
     if st == "bond_maturity_convergence":
         return _bond_maturity_convergence(signal, p)

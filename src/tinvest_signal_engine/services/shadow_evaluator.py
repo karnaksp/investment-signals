@@ -694,7 +694,165 @@ def _persist_shadow_triggers(
             ClickHouseShadowStore().insert_live_events(batch)
         except Exception as exc:
             logger.debug("ClickHouse shadow_live_events insert skipped: %s", exc)
+        from tinvest_signal_engine.domain.shadow_live_bridge import (
+            is_shadow_bridge_eligible,
+        )
+
+        live_bridged = [
+            t
+            for t in batch
+            if str(t.get("effective_mode") or "").upper() == "LIVE"
+            and is_shadow_bridge_eligible(str(t.get("signal_type") or ""))
+        ]
+        if live_bridged:
+            try:
+                _enqueue_live_shadow_signals_to_delivery(rc, live_bridged)
+            except Exception as exc:
+                logger.warning("Shadow LIVE delivery bridge error: %s", exc)
     return len(fresh_triggers)
+
+
+def _enqueue_live_shadow_signals_to_delivery(
+    rc: Any,
+    live_triggers: list[dict[str, object]],
+) -> int:
+    """Persist eligible LIVE Shadow/Alpha Lab triggers into the standard PostgreSQL delivery outbox."""
+    if os.getenv("SHADOW_LIVE_DELIVERY_BRIDGE_ENABLED", "true").lower() not in {"1", "true", "yes"}:
+        return 0
+    if not (os.getenv("POSTGRES_HOST") or os.getenv("POSTGRES_DSN")):
+        return 0
+
+    import math as _math
+    from hashlib import sha256 as _sha256
+
+    from tinvest_signal_engine.adapters.postgres_reliability import (
+        connect_reliable_processing_store,
+    )
+    from tinvest_signal_engine.application.reliable_processing import BrokerEvent
+    from tinvest_signal_engine.config import RuntimeSettings
+    from tinvest_signal_engine.domain.reliable_processing import (
+        DeliveryTarget,
+        PreparedSignal,
+        SignalRecord,
+    )
+    from tinvest_signal_engine.domain.shadow_live_bridge import (
+        SHADOW_BRIDGE_EVENT_TYPE,
+        SHADOW_BRIDGE_TOPIC,
+        SHADOW_BRIDGE_VERSION,
+        build_bridged_shadow_signal_payload,
+        build_shadow_bridge_event_id,
+        build_shadow_bridge_offset_id,
+        build_shadow_bridge_signal_id,
+        is_shadow_bridge_eligible,
+        resolve_shadow_instrument_identity,
+    )
+    from tinvest_signal_engine.serialization import json_dumps
+
+    settings = RuntimeSettings.from_env(service_name="delivery_worker")
+    targets: list[DeliveryTarget] = []
+    if settings.telegram_bot_token and settings.telegram_chat_id:
+        thread_part = str(settings.telegram_message_thread_id or "")
+        targets.append(DeliveryTarget("telegram", f"{settings.telegram_chat_id}:{thread_part}"))
+    if settings.alert_webhook_url:
+        targets.append(DeliveryTarget("webhook", settings.alert_webhook_url))
+    if not targets:
+        return 0
+
+    moex_prices = _load_json_dict(rc, KEY_MOEX_PRICES)
+    store = connect_reliable_processing_store(settings)
+    enqueued = 0
+    try:
+        for t in live_triggers:
+            st = str(t.get("signal_type") or "").strip()
+            raw_tkr = str(t.get("ticker") or "").strip()
+            if not st or not raw_tkr or not is_shadow_bridge_eligible(st):
+                continue
+            raw_px = t.get("entry_price")
+            try:
+                entry_px = float(raw_px) if raw_px is not None else 0.0
+            except (TypeError, ValueError):
+                entry_px = 0.0
+            if not _math.isfinite(entry_px) or entry_px <= 0:
+                continue
+            raw_at = str(t.get("at") or "")
+            try:
+                detected_at = datetime.fromisoformat(raw_at) if raw_at else datetime.now(tz=UTC)
+            except ValueError:
+                detected_at = datetime.now(tz=UTC)
+            if detected_at.tzinfo is None:
+                detected_at = detected_at.replace(tzinfo=UTC)
+
+            clean_tkr, class_code, instrument_id = resolve_shadow_instrument_identity(
+                raw_tkr, moex_prices
+            )
+            detail = str(t.get("detail") or "").strip()
+            payload = build_bridged_shadow_signal_payload(
+                signal_type=st,
+                ticker=clean_tkr,
+                entry_price=entry_px,
+                detail=detail,
+                detected_at=detected_at,
+                class_code=class_code,
+            )
+            event_id = build_shadow_bridge_event_id(
+                signal_type=st,
+                ticker=clean_tkr,
+                detected_at=detected_at,
+            )
+            event_payload: dict[str, object] = {
+                "instrument_id": instrument_id,
+                "source_time": detected_at.isoformat(),
+                "signal_type": st,
+                "ticker": clean_tkr,
+                "entry_price": entry_px,
+            }
+            broker_event = BrokerEvent(
+                event_id=event_id,
+                event_type=SHADOW_BRIDGE_EVENT_TYPE,
+                topic=SHADOW_BRIDGE_TOPIC,
+                partition_id=0,
+                offset_id=build_shadow_bridge_offset_id(event_id),
+                payload_sha256=_sha256(json_dumps(event_payload).encode("utf-8")).digest(),
+                payload=event_payload,
+            )
+            sig = SignalRecord(
+                signal_id=build_shadow_bridge_signal_id(event_id),
+                detected_at=detected_at,
+                instrument_id=instrument_id,
+                ticker=clean_tkr,
+                class_code=class_code,
+                alias=clean_tkr,
+                source_event_type=SHADOW_BRIDGE_EVENT_TYPE,
+                signal_type=st,
+                severity=2,
+                metric_value=entry_px,
+                baseline_value=entry_px,
+                z_score=0.0,
+                window_seconds=300,
+                summary=f"{clean_tkr} {detail}".strip()[:500],
+                payload=payload,
+                source_event_id=event_id,
+                source_event_at=detected_at,
+                signal_schema_version="v1",
+                expectation_catalog_version=SHADOW_BRIDGE_VERSION,
+                detector_config_version=SHADOW_BRIDGE_VERSION,
+                delivery_config_version=SHADOW_BRIDGE_VERSION,
+                cost_model_version=SHADOW_BRIDGE_VERSION,
+                provenance_status="complete",
+            )
+            prepared = PreparedSignal(signal=sig, delivery_targets=tuple(targets))
+            stored = store.persist_bridged_shadow_signal_once(broker_event, prepared)
+            if not stored.replayed:
+                enqueued += 1
+                logger.info(
+                    "Bridged LIVE shadow signal into delivery outbox: %s %s (entry=%s)",
+                    st,
+                    clean_tkr,
+                    entry_px,
+                )
+    finally:
+        store.close()
+    return enqueued
 
 
 def _evaluate_cross_venue_triggers(
