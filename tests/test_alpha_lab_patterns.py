@@ -117,6 +117,15 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     _compute_all6_hv25_pos_minus_froot_pos_chg,
     _compute_e_oil_minus_froot_norm_chg,
     _compute_e_sec_hv60_pos_minus_froot_pos,
+    _compute_all6_lv25_minus_froot_open_asym,
+    _compute_all6_met_minus_fx_ers,
+    _compute_all6_mxri_minus_met_val_pos,
+    _compute_all6_si_cr_scasym,
+    _compute_core25_hv60_minus_lv60_cur_vs_val,
+    _compute_e_sec_minus_froot_open_asym,
+    evaluate_flvfcroa30_mxri_1700_airdn45_fade_long_universe,
+    evaluate_fmxrimetval30_hb115_eq_1700_resup100_cont_long_universe,
+    evaluate_fsicr_sc25_mxri_1700_rawdn45_cont_short_universe,
     evaluate_efposd28_hb115_eq_1600_resup60to100_cont_long_universe,
     evaluate_emetgdsvc1_20_mxri_1400_rawdn45_cont_short_universe,
     evaluate_emoil25_hb115_sup_eq_1800_resup100_fade_short_universe,
@@ -569,6 +578,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "fhv25frip_c1_p25_nofx4_1530_rawdn80_cont_short",
             "eoilfgdc1_n20_eq_1400_resup100_fade_short",
             "efoilhvfhvc2_p20_lb85_eq_1400_resdn100_cont_short",
+            "fmxrimetval30_hb115_eq_1700_resup100_cont_long",
+            "fsicr_sc25_mxri_1700_rawdn45_cont_short",
+            "flvfcroa30_mxri_1700_airdn45_fade_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7502,7 +7514,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 227
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 230
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -13282,6 +13294,155 @@ def test_iter103_detectors_and_rsj_sizing() -> None:
     b3_ri["RIH7_SPBFUT"] = [_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 8, 55, 99.0), _bar(day_cur, 10, 55, 101.5)]
     oil_ri_p = _compute_e_sec_hv60_pos_minus_froot_pos(b3_ri, day_cur.isoformat(), 840, _ALPHA_LAB_E_OIL_TQBR, target_root="RI")
     assert oil_ri_p is not None and oil_ri_p == pytest.approx(0.0)
+
+
+def test_iter104_detectors_and_sizings() -> None:
+    """Verify Iter 104 EMPTY CORE-25 17:00 TPO, MX/RI 17:00 SC_ASYM & OPEN_ASYM + 209/211/214/216 sizings."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_CORE_25_TQBR,
+        _ALPHA_LAB_E_MET_TQBR,
+        _ALPHA_LAB_E_OIL_TQBR,
+    )
+
+    def _bar(d: date, hr_utc: int, mn_utc: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr_utc, mn_utc, tzinfo=UTC),
+            close=px, sum_qty=qty, sum_pv=px * qty, n_trades=10, spread_bps=2.0,
+        )
+
+    day_cur = date(2026, 12, 23)  # Wednesday
+    wds = [date(2026, 10, 1) + timedelta(days=k) for k in range(90) if (date(2026, 10, 1) + timedelta(days=k)).weekday() < 5]
+    hist_40 = [d for d in wds if d < day_cur][-40:]
+    eq_all = sorted(ALPHA_LAB_CORE_25_TQBR)
+
+    # 1. fmxrimetval30_hb115_eq_1700_resup100_cont_long (TPO VAL_POS F_MXRI-F_MET >= +0.30, HB115, 13->17 RES >= +100)
+    b1: dict[str, list[TradeBar5m]] = {}
+    for rt in ("MX", "RI"):
+        # Spends most of 10:00..17:00 near session high -> VAL_POS > 0
+        b1[f"{rt}H7_SPBFUT"] = [
+            _bar(day_cur, 6, 55, 100.0),   # 10:00
+            _bar(day_cur, 7, 5, 101.0),    # 10:10
+            _bar(day_cur, 9, 55, 101.0),   # 13:00
+            _bar(day_cur, 11, 55, 101.0),  # 15:00
+            _bar(day_cur, 13, 55, 101.0),  # 17:00
+        ]
+    for rt in ("GD", "SV"):
+        # Spends most of 10:00..17:00 near session low -> VAL_POS < 0
+        b1[f"{rt}H7_SPBFUT"] = [
+            _bar(day_cur, 6, 55, 100.0),
+            _bar(day_cur, 7, 5, 99.0),
+            _bar(day_cur, 9, 55, 99.0),
+            _bar(day_cur, 11, 55, 99.0),
+            _bar(day_cur, 13, 55, 99.0),
+        ]
+    for idx, sym in enumerate(eq_all):
+        bs: list[TradeBar5m] = []
+        beta_amp = 0.030 if idx == 0 else 0.010
+        for di, dd in enumerate(hist_40):
+            s = 1.0 if di % 2 == 0 else -1.0
+            bs.append(_bar(dd, 6, 55, 100.0))
+            bs.append(_bar(dd, 14, 55, 100.0 * (1.0 + beta_amp * s)))
+        # 13:00=09:55, 17:00=13:55 UTC
+        bs.append(_bar(day_cur, 6, 55, 100.0))
+        bs.append(_bar(day_cur, 9, 55, 100.0))
+        bs.append(_bar(day_cur, 13, 55, 102.0 if idx == 0 else 100.0))
+        b1[sym] = bs
+    val_d = _compute_all6_mxri_minus_met_val_pos(b1, day_cur.isoformat(), 1020)
+    assert val_d is not None and val_d >= 0.30
+    hits1 = evaluate_fmxrimetval30_hb115_eq_1700_resup100_cont_long_universe(b1)
+    assert len(hits1) == 1
+    assert hits1[0].signal_type == "fmxrimetval30_hb115_eq_1700_resup100_cont_long"
+    assert hits1[0].direction == "long"
+
+    # 2. fsicr_sc25_mxri_1700_rawdn45_cont_short (F_si_cr_scasym >= +0.25, 15->17 RAW <= -45)
+    b2: dict[str, list[TradeBar5m]] = {
+        "SIH7_SPBFUT": [
+            _bar(day_cur, 6, 55, 100.0),
+            _bar(day_cur, 7, 5, 101.0),
+            _bar(day_cur, 7, 15, 102.0),
+            _bar(day_cur, 7, 25, 103.0),
+            _bar(day_cur, 13, 55, 104.0),
+        ],
+        "CRH7_SPBFUT": [
+            _bar(day_cur, 6, 55, 100.0),
+            _bar(day_cur, 7, 5, 101.0),
+            _bar(day_cur, 7, 15, 102.0),
+            _bar(day_cur, 7, 25, 103.0),
+            _bar(day_cur, 13, 55, 104.0),
+        ],
+        "MXH7_SPBFUT": [_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 11, 55, 100.0), _bar(day_cur, 13, 55, 99.0)],
+        "RIH7_SPBFUT": [_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 11, 55, 100.0), _bar(day_cur, 13, 55, 98.8)],
+    }
+    sc = _compute_all6_si_cr_scasym(b2, day_cur.isoformat(), 1020)
+    assert sc is not None and sc == pytest.approx(1.0)
+    hits2 = evaluate_fsicr_sc25_mxri_1700_rawdn45_cont_short_universe(b2)
+    assert len(hits2) == 2
+    assert all(h.signal_type == "fsicr_sc25_mxri_1700_rawdn45_cont_short" and h.direction == "short" for h in hits2)
+
+    # 3. flvfcroa30_mxri_1700_airdn45_fade_long (F_lv25_oa - F_CR_oa >= +0.30, 15->17 AIR <= -45)
+    amps_f = {"SV": 0.030, "MX": 0.025, "GD": 0.015, "RI": 0.012, "SI": 0.004, "CR": 0.003}
+    b3: dict[str, list[TradeBar5m]] = {}
+    for rt, amp in amps_f.items():
+        bs_f: list[TradeBar5m] = []
+        for di, dd in enumerate(hist_40):
+            s = amp if di % 2 == 0 else -amp
+            bs_f.append(_bar(dd, 6, 55, 100.0))
+            bs_f.append(_bar(dd, 14, 55, 100.0 * (1.0 + s)))
+            bs_f.append(_bar(dd, 15, 35, 100.0 * (1.0 + s)))
+        if rt == "SI":
+            # low RV root moving UP -> oa = +1.0
+            bs_f.extend([_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 5, 101.0), _bar(day_cur, 7, 15, 102.0), _bar(day_cur, 11, 55, 102.0), _bar(day_cur, 13, 55, 102.0)])
+        elif rt == "CR":
+            # low RV root moving DOWN -> oa = -1.0 (so avg(SI, CR) - CR = 0 - (-1) = +1.0!)
+            bs_f.extend([_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 5, 99.0), _bar(day_cur, 7, 15, 98.0), _bar(day_cur, 11, 55, 98.0), _bar(day_cur, 13, 55, 98.0)])
+        elif rt == "MX":
+            bs_f.extend([_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 5, 100.5), _bar(day_cur, 7, 15, 100.2), _bar(day_cur, 11, 55, 100.0), _bar(day_cur, 13, 55, 98.5)])
+        else:
+            bs_f.extend([_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 5, 100.1), _bar(day_cur, 7, 15, 100.2), _bar(day_cur, 11, 55, 100.0), _bar(day_cur, 13, 55, 100.0)])
+        b3[f"{rt}H7_SPBFUT"] = bs_f
+    oa_d = _compute_all6_lv25_minus_froot_open_asym(b3, day_cur.isoformat(), 1020, target_root="CR", min_hist_days=15)
+    assert oa_d is not None and oa_d == pytest.approx(1.0)
+    hits3 = evaluate_flvfcroa30_mxri_1700_airdn45_fade_long_universe(b3)
+    assert any(h.signal_type == "flvfcroa30_mxri_1700_airdn45_fade_long" and h.direction == "long" for h in hits3)
+
+    # 4. Sizing helper sanity: F_MET-FX ERs, E_OIL-F_SI oa, E_MET-F_GD oa, E_hv60-lv60 CVV
+    b_ers: dict[str, list[TradeBar5m]] = {}
+    for rt in ("GD", "SV", "SI", "CR"):
+        seq = (100.0, 100.5, 101.0, 101.5) if rt in ("GD", "SV") else (100.0, 99.5, 99.0, 98.5)
+        b_ers[f"{rt}H7_SPBFUT"] = [_bar(day_cur, 6, 55, seq[0]), _bar(day_cur, 7, 5, seq[1]), _bar(day_cur, 7, 15, seq[2]), _bar(day_cur, 7, 25, seq[3])]
+    ers_v = _compute_all6_met_minus_fx_ers(b_ers, day_cur.isoformat(), 630)
+    assert ers_v is not None and ers_v == pytest.approx(2.0)
+
+    b_oa: dict[str, list[TradeBar5m]] = {
+        "SIH7_SPBFUT": [_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 5, 101.0), _bar(day_cur, 7, 15, 102.0), _bar(day_cur, 7, 25, 102.0)],
+        "GDH7_SPBFUT": [_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 5, 99.0), _bar(day_cur, 7, 15, 98.0), _bar(day_cur, 7, 25, 98.0)],
+    }
+    for sym in sorted(_ALPHA_LAB_E_OIL_TQBR):
+        b_oa[sym] = [_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 5, 99.0), _bar(day_cur, 7, 15, 98.0), _bar(day_cur, 7, 25, 98.0)]
+    for sym in sorted(_ALPHA_LAB_E_MET_TQBR):
+        b_oa[sym] = [_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 5, 101.0), _bar(day_cur, 7, 15, 102.0), _bar(day_cur, 7, 25, 102.0)]
+    oil_si_oa = _compute_e_sec_minus_froot_open_asym(b_oa, day_cur.isoformat(), 630, _ALPHA_LAB_E_OIL_TQBR, target_root="SI", min_members=3)
+    met_gd_oa = _compute_e_sec_minus_froot_open_asym(b_oa, day_cur.isoformat(), 630, _ALPHA_LAB_E_MET_TQBR, target_root="GD", min_members=3)
+    assert oil_si_oa is not None and oil_si_oa == pytest.approx(-2.0)
+    assert met_gd_oa is not None and met_gd_oa == pytest.approx(2.0)
+
+    b_cvv: dict[str, list[TradeBar5m]] = {}
+    for idx, sym in enumerate(eq_all):
+        bs_c: list[TradeBar5m] = []
+        amp = 0.030 if idx >= len(eq_all) - 8 else 0.005
+        for di, dd in enumerate(hist_40):
+            s = 1.0 if di % 2 == 0 else -1.0
+            bs_c.append(_bar(dd, 6, 55, 100.0))
+            bs_c.append(_bar(dd, 14, 55, 100.0 * (1.0 + amp * s)))
+        if idx >= len(eq_all) - 8:
+            # High-RV: lingers low then breaks high -> pos=+1, val<0 -> cvv>0
+            bs_c.extend([_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 5, 99.0), _bar(day_cur, 7, 15, 99.0), _bar(day_cur, 7, 25, 101.0)])
+        else:
+            # Low-RV: lingers high then drops low -> pos=-1, val>0 -> cvv<0
+            bs_c.extend([_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 5, 101.0), _bar(day_cur, 7, 15, 101.0), _bar(day_cur, 7, 25, 99.0)])
+        b_cvv[sym] = bs_c
+    cvv_v = _compute_core25_hv60_minus_lv60_cur_vs_val(b_cvv, day_cur.isoformat(), 630)
+    assert cvv_v is not None and cvv_v > 0.30
 
 
 
