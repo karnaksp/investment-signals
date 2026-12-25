@@ -311,6 +311,7 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "idio_rngcl135_eq_1600_fade_short",
             "mxri_am13_clv80_1600_cont_long",
             "idio_rngcl135_eq_1500_cont_long",
+            "idio_rv130_eq_1700_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -5268,3 +5269,68 @@ def test_idio_rngcl135_eq_1500_cont_long_cap2_and_guards() -> None:
     uni_dup = dict(uni)
     uni_dup["MTSS_TQBR"] = _mk_eq_rng(wide_prev=True, pre_mult=1.040, extra_trig=True)
     assert [d.ticker for d in evaluate_idio_rngcl135_eq_1500_cont_long_universe(uni_dup)] == ["MGNT", "MOEX"]
+
+
+def test_idio_rv130_eq_1700_fade_short_cap2_and_guards() -> None:
+    """Validate CORE-25 close-only prev_rv1h_rel>=1.30 & idio 14->17>=+150 bp fade short CAP-2 (Iter 50)."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        evaluate_idio_rv130_eq_1700_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import SIGNAL_PLAYBOOKS
+
+    st = "idio_rv130_eq_1700_fade_short"
+    assert st in SIGNAL_PLAYBOOKS
+    assert signal_type_label_ru(st) != st
+
+    def _mk_eq_rv(
+        *,
+        high_rv: bool = True,
+        pre_mult: float = 1.030,
+        spread_bps: float = 2.0,
+        extra_trig: bool = False,
+    ) -> list[TradeBar5m]:
+        bars: list[TradeBar5m] = []
+        days = [date(2026, 12, d) for d in (15, 16, 17, 18, 21, 22, 23)]
+        for di, d_prev in enumerate(days):
+            step = 0.012 if (high_rv and di == len(days) - 1) else 0.003
+            for hh in range(10, 19):
+                ts_utc = datetime(d_prev.year, d_prev.month, d_prev.day, hh, 55, tzinfo=UTC) - timedelta(hours=3)
+                p_c = 100.0 * (1.0 + step * (1.0 if hh % 2 == 0 else -1.0))
+                bars.append(TradeBar5m(ts=ts_utc, close=p_c, sum_qty=100.0, sum_pv=p_c * 100.0, n_trades=10, spread_bps=spread_bps))
+        d_trig = date(2026, 12, 24)
+        ts_anc = datetime(d_trig.year, d_trig.month, d_trig.day, 13, 55, tzinfo=UTC) - timedelta(hours=3)
+        bars.append(TradeBar5m(ts=ts_anc, close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=10, spread_bps=spread_bps))
+        if extra_trig:
+            ts_dup = datetime(d_trig.year, d_trig.month, d_trig.day, 16, 55, tzinfo=UTC) - timedelta(hours=3)
+            bars.append(TradeBar5m(ts=ts_dup, close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=10, spread_bps=spread_bps))
+        ts_cur = datetime(d_trig.year, d_trig.month, d_trig.day, 17 if extra_trig else 16, 0 if extra_trig else 55, tzinfo=UTC) - timedelta(hours=3)
+        c_end = 100.0 * pre_mult
+        bars.append(TradeBar5m(ts=ts_cur, close=c_end, sum_qty=100.0, sum_pv=c_end * 100.0, n_trades=10, spread_bps=spread_bps))
+        return bars
+
+    core_names = ["SBER", "GAZP", "LKOH", "GMKN", "NVTK", "PLZL", "ROSN", "TATN", "VTBR", "ALRS", "MGNT", "MOEX", "MTSS"]
+    uni: dict[str, list[TradeBar5m]] = {f"{sym}_TQBR": _mk_eq_rv(high_rv=False, pre_mult=1.000) for sym in core_names[:10]}
+    uni["MGNT_TQBR"] = _mk_eq_rv(high_rv=True, pre_mult=1.032)
+    uni["MOEX_TQBR"] = _mk_eq_rv(high_rv=True, pre_mult=1.028)
+    uni["MTSS_TQBR"] = _mk_eq_rv(high_rv=True, pre_mult=1.040)
+    uni["NONCORE_TQBR"] = _mk_eq_rv(high_rv=True, pre_mult=1.055)
+    hits = evaluate_idio_rv130_eq_1700_fade_short_universe(uni)
+    assert [d.ticker for d in hits] == ["MTSS", "MGNT"]
+    for d in hits:
+        assert d.signal_type == st
+        assert d.direction == "short"
+
+    assert evaluate_idio_rv130_eq_1700_fade_short_universe(dict(list(uni.items())[:8])) == []
+    uni_low_rv = dict(uni)
+    uni_low_rv["MTSS_TQBR"] = _mk_eq_rv(high_rv=False, pre_mult=1.040)
+    assert [d.ticker for d in evaluate_idio_rv130_eq_1700_fade_short_universe(uni_low_rv)] == ["MGNT", "MOEX"]
+    uni_neg = dict(uni)
+    uni_neg["MTSS_TQBR"] = _mk_eq_rv(high_rv=True, pre_mult=0.960)
+    assert [d.ticker for d in evaluate_idio_rv130_eq_1700_fade_short_universe(uni_neg)] == ["MGNT", "MOEX"]
+    uni_sp = dict(uni)
+    uni_sp["MTSS_TQBR"] = _mk_eq_rv(high_rv=True, pre_mult=1.040, spread_bps=20.0)
+    assert [d.ticker for d in evaluate_idio_rv130_eq_1700_fade_short_universe(uni_sp)] == ["MGNT", "MOEX"]
+    uni_dup = dict(uni)
+    uni_dup["MTSS_TQBR"] = _mk_eq_rv(high_rv=True, pre_mult=1.040, extra_trig=True)
+    assert [d.ticker for d in evaluate_idio_rv130_eq_1700_fade_short_universe(uni_dup)] == ["MGNT", "MOEX"]
