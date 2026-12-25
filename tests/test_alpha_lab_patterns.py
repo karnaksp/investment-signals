@@ -26,7 +26,10 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     TradeBar5m,
     _compute_all6_eq_vs_fx_bp,
     _compute_all6_hodge_phi_diff,
+    _compute_all6_hodge_price_gap,
     _compute_all6_met_vs_fx_norm,
+    _compute_all6_pair_norm,
+    _compute_all6_pos_in_rng_med,
     _compute_all6_return_diff_bps,
     _compute_bpq_semibetas_series,
     _compute_day_cusum_last,
@@ -81,6 +84,9 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_fpew50_sysdn_eq_1800_resup100_fade_short_universe,
     evaluate_fprsj_lo10_nofx4_1730_resdn80_cont_short_universe,
     evaluate_fsicr30_all6_1730_rawdn80_cont_short_universe,
+    evaluate_hgmetfx30_eq_1300_resup100_fade_short_universe,
+    evaluate_hgsicr25_nomx5_1330_resdn45_fade_long_universe,
+    evaluate_hsicr12_gdsv_1740_rawdn80_cont_short_universe,
     evaluate_disp80_gdsv_1400_fade_universe,
     evaluate_disp85_eq_1100_fade_short_universe,
     evaluate_disp85_idio120_eq_1400_fade_universe,
@@ -497,6 +503,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "fmetfx_n30_mxri_1700_resdn45_fade_long",
             "fsicr30_all6_1730_rawdn80_cont_short",
             "fhmxri10_hb115_sysdn_eq_1700_resup60to100_fade_short",
+            "hsicr12_gdsv_1740_rawdn80_cont_short",
+            "hgmetfx30_eq_1300_resup100_fade_short",
+            "hgsicr25_nomx5_1330_resdn45_fade_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7430,7 +7439,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 201
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 204
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -11969,5 +11978,132 @@ def test_iter94_wedges_hodge_detectors_and_catalog() -> None:
     }
     efx = _compute_all6_eq_vs_fx_bp(b_efx, day_cur.isoformat(), 1080)
     assert efx is not None and abs(efx - (-150.0)) < 1e-6
+
+
+def test_iter95_hodge_gap_detectors_and_sizings() -> None:
+    new_sigs = (
+        "hsicr12_gdsv_1740_rawdn80_cont_short",
+        "hgmetfx30_eq_1300_resup100_fade_short",
+        "hgsicr25_nomx5_1330_resdn45_fade_long",
+    )
+    for sig in new_sigs:
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert signal_type_label_ru(sig) != sig
+
+    def _bar(dd: date, hu: int, mu: int, px: float) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(dd.year, dd.month, dd.day, hu, mu, tzinfo=UTC),
+            close=px,
+            sum_qty=100.0,
+            sum_pv=px * 100.0,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    eq_syms = sorted(ALPHA_LAB_CORE_25_TQBR)[:15]
+    hist_days = []
+    d_ptr = date(2026, 11, 2)
+    while len(hist_days) < 20:
+        if d_ptr.weekday() < 5:
+            hist_days.append(d_ptr)
+        d_ptr += timedelta(days=1)
+    while d_ptr.weekday() >= 5:
+        d_ptr += timedelta(days=1)
+    day_cur = d_ptr
+
+    # 1. Pure-stdlib helpers: pair_norm & pos_in_rng_med
+    b_p: dict[str, list[TradeBar5m]] = {
+        "GDH7_SPBFUT": [_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 25, 100.5), _bar(day_cur, 7, 55, 100.8), _bar(day_cur, 8, 25, 101.0)],
+        "SVH7_SPBFUT": [_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 25, 100.1), _bar(day_cur, 7, 55, 100.0), _bar(day_cur, 8, 25, 100.0)],
+        "MXH7_SPBFUT": [_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 25, 100.2), _bar(day_cur, 7, 55, 100.4), _bar(day_cur, 8, 25, 100.6)],
+        "RIH7_SPBFUT": [_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 25, 100.1), _bar(day_cur, 7, 55, 100.3), _bar(day_cur, 8, 25, 100.5)],
+    }
+    pn = _compute_all6_pair_norm(b_p, day_cur.isoformat(), 690, root_a="GD", root_b="SV")
+    assert pn is not None and pn > 0.70
+    pos_m = _compute_all6_pos_in_rng_med(b_p, day_cur.isoformat(), 690)
+    assert pos_m is not None and pos_m > 0.80
+
+    # 2. hsicr12_gdsv_1740_rawdn80_cont_short (Hodge Si-CR <= -0.12)
+    b1: dict[str, list[TradeBar5m]] = {}
+    for rt in ("CR", "GD", "MX", "RI", "SV", "SI"):
+        inst = f"{rt}H7_SPBFUT"
+        if rt == "CR":
+            pts = [(6, 55, 100.0), (8, 55, 102.0), (10, 55, 102.0), (12, 55, 102.0), (14, 35, 102.0)]
+        elif rt == "SI":
+            pts = [(6, 55, 100.0), (8, 55, 100.0), (10, 55, 100.0), (12, 55, 100.0), (14, 35, 102.0)]
+        elif rt == "GD":
+            pts = [(6, 55, 100.0), (8, 55, 99.6), (10, 55, 99.4), (12, 55, 99.2), (14, 35, 99.0)]
+        elif rt == "SV":
+            pts = [(6, 55, 100.0), (8, 55, 100.1), (10, 55, 100.2), (12, 55, 100.1), (14, 35, 100.3)]
+        elif rt == "MX":
+            pts = [(6, 55, 100.0), (8, 55, 100.2), (10, 55, 99.9), (12, 55, 100.3), (14, 35, 100.0)]
+        else:
+            pts = [(6, 55, 100.0), (8, 55, 99.9), (10, 55, 100.2), (12, 55, 99.8), (14, 35, 100.1)]
+        b1[inst] = [_bar(day_cur, hu, mu, px) for hu, mu, px in pts]
+    h_sicr = _compute_all6_hodge_phi_diff(b1, day_cur.isoformat(), 1060, roots_a=("SI",), roots_b=("CR",))
+    assert h_sicr is not None and h_sicr <= -0.12
+    hits1 = evaluate_hsicr12_gdsv_1740_rawdn80_cont_short_universe(b1)
+    assert len(hits1) == 1
+    assert hits1[0].signal_type == "hsicr12_gdsv_1740_rawdn80_cont_short"
+    assert hits1[0].direction == "short"
+    assert hits1[0].ticker == "GDH7"
+
+    # 3. hgmetfx30_eq_1300_resup100_fade_short (Hodge-vs-Price Met-FX gap >= +0.30)
+    b2: dict[str, list[TradeBar5m]] = {}
+    lead_sym = eq_syms[0]
+    for sym in eq_syms:
+        bs = []
+        for di, dd in enumerate(hist_days):
+            mkt = 0.005 if di % 2 == 0 else -0.005
+            bs.append(_bar(dd, 7, 0, 100.0))
+            bs.append(_bar(dd, 11, 55, 100.0 * (1.0 + mkt)))
+            bs.append(_bar(dd, 14, 55, 100.0 * (1.0 + mkt)))
+        bs.append(_bar(day_cur, 8, 55, 100.0))  # 12:00 MSK
+        bs.append(_bar(day_cur, 9, 55, 101.5 if sym == lead_sym else 100.0))  # 13:00 MSK
+        b2[sym] = bs
+    for rt in ("CR", "GD", "MX", "RI", "SV", "SI"):
+        inst = f"{rt}H7_SPBFUT"
+        if rt in ("GD", "SV"):
+            pts = [(6, 55, 100.0), (7, 55, 102.0), (8, 55, 102.0), (9, 25, 102.0), (9, 55, 100.0)]
+        elif rt in ("SI", "CR"):
+            pts = [(6, 55, 100.0), (7, 55, 100.0), (8, 55, 100.0), (9, 25, 100.0), (9, 55, 102.0)]
+        elif rt == "MX":
+            pts = [(6, 55, 100.0), (7, 55, 100.5), (8, 55, 100.2), (9, 25, 100.6), (9, 55, 100.3)]
+        else:
+            pts = [(6, 55, 100.0), (7, 55, 99.8), (8, 55, 100.3), (9, 25, 99.9), (9, 55, 100.2)]
+        b2[inst] = [_bar(day_cur, hu, mu, px) for hu, mu, px in pts]
+    hg_mf = _compute_all6_hodge_price_gap(b2, day_cur.isoformat(), 780, roots_a=("GD", "SV"), roots_b=("SI", "CR"))
+    assert hg_mf is not None and hg_mf >= 0.30
+    hits2 = evaluate_hgmetfx30_eq_1300_resup100_fade_short_universe(b2)
+    assert [x.ticker for x in hits2] == [lead_sym.split("_")[0]]
+    assert hits2[0].signal_type == "hgmetfx30_eq_1300_resup100_fade_short"
+    assert hits2[0].direction == "short"
+
+    # 4. hgsicr25_nomx5_1330_resdn45_fade_long (Hodge-vs-Price Si-CR gap <= -0.25)
+    b3: dict[str, list[TradeBar5m]] = {}
+    for rt in ("CR", "GD", "MX", "RI", "SV", "SI"):
+        inst = f"{rt}H7_SPBFUT"
+        for di, dd in enumerate(hist_days):
+            mkt = 0.005 if di % 2 == 0 else -0.005
+            b3.setdefault(inst, []).append(_bar(dd, 6, 55, 100.0))
+            b3[inst].append(_bar(dd, 15, 35, 100.0 * (1.0 + mkt)))
+        if rt == "CR":
+            pts = [(6, 55, 100.0), (7, 55, 102.0), (8, 55, 102.0), (9, 25, 102.0), (10, 25, 100.0)]
+        elif rt == "SI":
+            pts = [(6, 55, 100.0), (7, 55, 100.0), (8, 55, 100.0), (9, 25, 100.0), (10, 25, 102.0)]
+        elif rt == "RI":
+            pts = [(6, 55, 100.0), (7, 55, 100.1), (8, 55, 99.8), (9, 25, 99.6), (10, 25, 99.0)]
+        else:
+            pts = [(6, 55, 100.0), (7, 55, 100.1), (8, 55, 100.2), (9, 25, 100.0), (10, 25, 100.2)]
+        b3.setdefault(inst, []).extend(_bar(day_cur, hu, mu, px) for hu, mu, px in pts)
+    hg_sc = _compute_all6_hodge_price_gap(b3, day_cur.isoformat(), 810, roots_a=("SI",), roots_b=("CR",))
+    assert hg_sc is not None and hg_sc <= -0.25
+    hits3 = evaluate_hgsicr25_nomx5_1330_resdn45_fade_long_universe(b3)
+    assert len(hits3) == 1
+    assert hits3[0].signal_type == "hgsicr25_nomx5_1330_resdn45_fade_long"
+    assert hits3[0].direction == "long"
+    assert hits3[0].ticker == "RIH7"
 
 
