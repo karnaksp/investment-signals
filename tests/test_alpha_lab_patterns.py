@@ -294,6 +294,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "prev_r_gt150_mxri_1130_fade_short",
             "nr4_mxri_1630_cont_long",
             "nr4_mxri_1630_cont_short",
+            "ml_gap_fade_core3_short",
+            "bpv_j_lo05_gdsv_1600_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -4238,3 +4240,157 @@ def test_prev_r_gt150_and_nr4_mxri_detectors() -> None:
         )
         == []
     )
+
+
+def test_iter43_ml_gap_fade_core3_and_bpv_j_lo05_gdsv() -> None:
+    """Iter 43: Track ⑤ CORE-25 ML GAP fade (CAP-3/day) and Track ①+④ BNS J<=0.05 GD/SV fade."""
+    from datetime import UTC, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ML_GAP_FADE_CORE3_MODEL,
+        TradeBar5m,
+        evaluate_bpv_j_lo05_gdsv_1600_fade_short_universe,
+        evaluate_ml_gap_fade_core3_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import (
+        GROUP_SHADOW,
+        SIGNAL_PLAYBOOKS,
+    )
+
+    new_types = (
+        "ml_gap_fade_core3_short",
+        "bpv_j_lo05_gdsv_1600_fade_short",
+    )
+    for st in new_types:
+        assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert signal_type_label_ru(st) != st
+        assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+
+    # 1) Build CORE-25 universe with 6 prior weekdays (last day wide -> prev_rng_rat > 1.5)
+    #    and 10:45 MSK (07:45 UTC) gap-up (+250 bp) + morning pullback (-60 bp) -> high p -> SHORT
+    def _mk_core_bars(
+        *,
+        gap_mult: float = 1.025,
+        morn_mult: float = 0.994,
+        last_amp: float = 0.020,
+        spread_bps: float | None = 5.0,
+        extra_trig: bool = False,
+    ) -> list[TradeBar5m]:
+        days = [
+            datetime(2026, 12, d, tzinfo=UTC)
+            for d in (14, 15, 16, 17, 18, 21)
+        ]
+        bars: list[TradeBar5m] = []
+        base = 100.0
+        for di, dt0 in enumerate(days):
+            amp = last_amp if di == len(days) - 1 else 0.004
+            for k in range(44):
+                ts = dt0 + timedelta(hours=7, minutes=k * 10)
+                px = base * (1.0 + amp * (1.0 if k % 2 == 0 else -1.0) * 0.5)
+                if di == len(days) - 1 and k == 43:
+                    px = base
+                bars.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=5))
+        # Today: 2026-12-22 (Tue) 07:00 UTC (10:00 MSK) open -> 07:45 UTC (10:45 MSK) trigger
+        t0 = datetime(2026, 12, 22, 7, 0, tzinfo=UTC)
+        trig_px = base * gap_mult
+        open_px = trig_px / morn_mult
+        bars.append(TradeBar5m(ts=t0, close=open_px, sum_qty=100.0, sum_pv=open_px * 100.0, n_trades=5))
+        if extra_trig:
+            bars.append(
+                TradeBar5m(
+                    ts=datetime(2026, 12, 22, 7, 45, tzinfo=UTC),
+                    close=trig_px,
+                    sum_qty=100.0,
+                    sum_pv=trig_px * 100.0,
+                    n_trades=5,
+                )
+            )
+            trig_ts = datetime(2026, 12, 22, 7, 50, tzinfo=UTC)
+        else:
+            trig_ts = datetime(2026, 12, 22, 7, 45, tzinfo=UTC)
+        bars.append(
+            TradeBar5m(
+                ts=trig_ts,
+                close=trig_px,
+                sum_qty=100.0,
+                sum_pv=trig_px * 100.0,
+                n_trades=5,
+                spread_bps=spread_bps,
+            )
+        )
+        return bars
+
+    # 5 stocks gapping up together -> breadth = 1.0, CAP-3/day keeps top 3 only!
+    uni_up = {
+        tk: _mk_core_bars(gap_mult=1.025, morn_mult=0.990)
+        for tk in ("SBER_TQBR", "GAZP_TQBR", "LKOH_TQBR", "VTBR_TQBR", "ROSN_TQBR")
+    }
+    uni_up["NOTCORE_TQBR"] = _mk_core_bars(gap_mult=1.030, morn_mult=0.985)
+    res_s = evaluate_ml_gap_fade_core3_short_universe(uni_up)
+    assert len(res_s) == 3
+    assert all(d.signal_type == "ml_gap_fade_core3_short" and d.direction == "short" for d in res_s)
+
+    # Gap down must NOT emit retired long signal
+    uni_dn = {
+        tk: _mk_core_bars(gap_mult=0.975, morn_mult=1.010)
+        for tk in ("SBER_TQBR", "GAZP_TQBR", "LKOH_TQBR")
+    }
+    assert evaluate_ml_gap_fade_core3_short_universe(uni_dn) == []
+    assert "ml_gap_fade_core3_long" not in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+
+    # Negatives: model prob below threshold (narrow prev + adverse morn + low breadth), small gap, dup trigger, wide spread
+    assert ML_GAP_FADE_CORE3_MODEL.predict_proba((0.5, -150.0, 0.2)) < ML_GAP_FADE_CORE3_MODEL.prob_threshold
+    assert evaluate_ml_gap_fade_core3_short_universe({"SBER_TQBR": _mk_core_bars(gap_mult=1.003)}) == []
+    assert evaluate_ml_gap_fade_core3_short_universe({"SBER_TQBR": _mk_core_bars(extra_trig=True)}) == []
+    assert evaluate_ml_gap_fade_core3_short_universe({"SBER_TQBR": _mk_core_bars(spread_bps=30.0)}) == []
+
+    # 2) BNS pure-diffusion (J<=0.05) 16:00 MSK GD/SV fade short
+    def _mk_gdsv_bars(
+        *,
+        jump_day: bool = False,
+        pre_mult: float = 1.006,
+        spread_bps: float | None = 5.0,
+        extra_trig: bool = False,
+    ) -> list[TradeBar5m]:
+        bars: list[TradeBar5m] = []
+        # Previous weekday: 2026-12-21 (Mon), 52 x 10m bars (07:00..15:30 UTC = 10:00..18:30 MSK)
+        px = 100.0
+        prev_day = datetime(2026, 12, 21, 7, 0, tzinfo=UTC)
+        for k in range(52):
+            if jump_day:
+                step = 0.030 if k == 25 else 0.0005 * (1.0 if k % 2 == 0 else -1.0)
+            else:
+                step = 0.002 * (1.0 if k % 2 == 0 else -1.0)
+            px *= 1.0 + step
+            bars.append(TradeBar5m(ts=prev_day + timedelta(minutes=k * 10), close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=5))
+        # Today: 2026-12-22 (Tue), 15:00 MSK (11:55 UTC bucket end 12:00) -> 16:00 MSK (12:55 UTC bucket end 13:00)
+        bars.append(TradeBar5m(ts=datetime(2026, 12, 22, 11, 55, tzinfo=UTC), close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=5))
+        if extra_trig:
+            bars.append(TradeBar5m(ts=datetime(2026, 12, 22, 12, 55, tzinfo=UTC), close=100.0 * pre_mult, sum_qty=100.0, sum_pv=100.0 * pre_mult * 100.0, n_trades=5))
+            t_ts = datetime(2026, 12, 22, 13, 0, tzinfo=UTC)
+        else:
+            t_ts = datetime(2026, 12, 22, 12, 55, tzinfo=UTC)
+        bars.append(
+            TradeBar5m(
+                ts=t_ts,
+                close=100.0 * pre_mult,
+                sum_qty=100.0,
+                sum_pv=100.0 * pre_mult * 100.0,
+                n_trades=5,
+                spread_bps=spread_bps,
+            )
+        )
+        return bars
+
+    b_hit = evaluate_bpv_j_lo05_gdsv_1600_fade_short_universe(
+        {"GDH7_SPBFUT": _mk_gdsv_bars(jump_day=False, pre_mult=1.006), "MXH7_SPBFUT": _mk_gdsv_bars(jump_day=False, pre_mult=1.006)}
+    )
+    assert len(b_hit) == 1
+    assert b_hit[0].signal_type == "bpv_j_lo05_gdsv_1600_fade_short"
+    assert b_hit[0].direction == "short"
+    assert evaluate_bpv_j_lo05_gdsv_1600_fade_short_universe({"SVH7_SPBFUT": _mk_gdsv_bars(jump_day=True)}) == []
+    assert evaluate_bpv_j_lo05_gdsv_1600_fade_short_universe({"SVH7_SPBFUT": _mk_gdsv_bars(pre_mult=0.994)}) == []
+    assert evaluate_bpv_j_lo05_gdsv_1600_fade_short_universe({"SVH7_SPBFUT": _mk_gdsv_bars(pre_mult=1.002)}) == []
+    assert evaluate_bpv_j_lo05_gdsv_1600_fade_short_universe({"SVH7_SPBFUT": _mk_gdsv_bars(extra_trig=True)}) == []
+    assert evaluate_bpv_j_lo05_gdsv_1600_fade_short_universe({"SVH7_SPBFUT": _mk_gdsv_bars(spread_bps=20.0)}) == []

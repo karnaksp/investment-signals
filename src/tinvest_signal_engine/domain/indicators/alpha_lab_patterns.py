@@ -93,6 +93,8 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "prev_r_gt150_mxri_1130_fade_short",
         "nr4_mxri_1630_cont_long",
         "nr4_mxri_1630_cont_short",
+        "ml_gap_fade_core3_short",
+        "bpv_j_lo05_gdsv_1600_fade_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -1469,6 +1471,22 @@ def evaluate_alpha_lab_iter5_5m_universe(
     # 1ai. Zero-parameter Track ①+⑦ Crabel NR4 compression 16:30 MSK MX/RI cont long/short.
     detections.extend(
         evaluate_nr4_mxri_1630_cont_universe(
+            bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
+
+    # 1aj. Track ⑤ CORE-25 10.5m 3-feature L2 meta-labeler for 10:45 MSK gap-up fade short (CAP-3/day).
+    detections.extend(
+        evaluate_ml_gap_fade_core3_short_universe(
+            bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
+
+    # 1ak. Zero-parameter Track ①+④ BNS pure-diffusion (J<=0.05) 16:00 MSK GD/SV fade short.
+    detections.extend(
+        evaluate_bpv_j_lo05_gdsv_1600_fade_short_universe(
             bars_by_inst,
             max_entry_spread_bps=max_entry_spread_bps,
         )
@@ -6479,6 +6497,273 @@ def evaluate_nr4_mxri_1630_cont_universe(
                     ),
                 )
             )
+    return detections
+
+
+# Iteration 43 frozen Track ⑤ meta-labeler (López de Prado 2018) on CORE-25 10.5m GAP fade.
+# Trained strictly on first 60% chronological split (n=1162, lam=150, q=0.85) with zero bias
+# features: (prev_rng_ratio, signed_morn_ret_bps, same_dir_breadth).
+ML_GAP_FADE_CORE3_MODEL = FrozenLogisticModel(
+    feature_names=("prev_rng_rat", "s_morn_ret", "same_dir_breadth"),
+    means=(1.264618, -43.617869, 0.758417),
+    stds=(0.761755, 75.011381, 0.217470),
+    weights=(0.079056, 0.103685, 0.116427),
+    intercept=-0.194209,
+    prob_threshold=0.484691,
+)
+
+
+def evaluate_ml_gap_fade_core3_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 20.0,
+    min_abs_gap_bps: float = 80.0,
+    max_abs_gap_bps: float = 500.0,
+    min_prev_main_bars: int = 40,
+    min_hist_days: int = 5,
+    max_signals_per_day: int = 3,
+    model: FrozenLogisticModel = ML_GAP_FADE_CORE3_MODEL,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 43 Track ⑤ 3-feature L2 meta-labeler for CORE-25 10:45 MSK gap-up fade short.
+
+    Uses ``ML_GAP_FADE_CORE3_MODEL`` (pure-stdlib L2-IRLS, zero direction weights, ``CAP-3/day``)
+    over the ``10:45..10:50 MSK`` CORE-25 ``+80 <= gap_close <= +500 bps`` gap-up fade pool
+    (long side withheld before deploy after TTL audit revealed ``2026-09..12 n=27 -32.06 bp, WR 40.7%``
+    driven solely by Aug +127.5):
+    - Features: (1) ``prev_rng_rat`` = prior weekday log range / 20d median range,
+      (2) ``s_morn_ret`` = fade-signed morning return ``-(10:00->10:45 MSK)`` (bps),
+      (3) ``same_dir_breadth`` = share of present CORE-25 stocks gapping up together.
+    - 10.5m CORE-25 ClickHouse 5m (222 weekdays ``2026-02-16..12-24``, 14 bps TQBR cost, h=120m):
+      ``SHORT CAP-3/day: ALL n=90 (40d) +22.74 (WR 65.6%, WF5 4/5); TR (<=Aug14) n=47 +0.15 (WR 51.1%);``
+      ``OOS (>=Aug15) n=43 (18d) +47.44 (WR 81.4%, WF5 5/5); TTL (>=Sep01) n=33 (14d) +32.77``
+      ``(WR 75.8%, WF5 5/5, 6 straight positive months Jul..Dec 2026: +16.9/+79.5/+43.1/+20.5/+48.0/+27.0)``.
+    - Full 2-sided uncapped meta-model diagnostics: ``ALL n=335 +23.94, OOS n=160 +32.97 (PF 2.84),``
+      ``blind SC->FTB n=157 +33.99 (PF 2.92), NOOV (excl. GAP_SBN/IDOV10) OOS +24.48 (134),``
+      ``12/12 lam x q plateau PASS, OPP -51.94.``
+      Caveats: 10.5m window (not 3yr), weak at ``30m/60m``; native ``120m`` SHADOW-only under 0/5 live guard.
+    """
+    candidates_raw: list[tuple[str, TradeBar5m, float, float, float]] = []
+    day_gaps: dict[str, float] = {}
+    today_key: str | None = None
+
+    for inst in sorted(bars_by_inst):
+        if inst not in ALPHA_LAB_CORE_25_TQBR:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < min_prev_main_bars + 2:
+            continue
+        cur = bars[-1]
+        msk = cur.ts + timedelta(hours=3)
+        if msk.weekday() >= 5:
+            continue
+        cur_hm = msk.hour * 100 + msk.minute
+        if not (1045 <= cur_hm <= 1050):
+            continue
+        inst_day = msk.strftime("%Y-%m-%d")
+        if today_key is None:
+            today_key = inst_day
+        elif inst_day != today_key:
+            continue
+
+        main_by_day: dict[str, list[tuple[int, TradeBar5m]]] = {}
+        for b in bars:
+            bm = b.ts + timedelta(hours=3)
+            if bm.weekday() >= 5:
+                continue
+            b_hm = bm.hour * 100 + bm.minute
+            if 1000 <= b_hm <= 1845:
+                main_by_day.setdefault(bm.strftime("%Y-%m-%d"), []).append((b_hm, b))
+        today_main = main_by_day.get(inst_day)
+        if not today_main or today_main[-1][1].ts != cur.ts:
+            continue
+        if sum(1 for hm, _ in today_main if 1045 <= hm <= 1050) != 1:
+            continue
+
+        valid_prev_days = [
+            dk for dk in sorted(main_by_day) if dk < inst_day and len(main_by_day[dk]) >= min_prev_main_bars
+        ]
+        if len(valid_prev_days) < min_hist_days:
+            continue
+        prev_main = main_by_day[valid_prev_days[-1]]
+        prev_close = prev_main[-1][1].close
+        if prev_close <= 0.0:
+            continue
+        gap_bps = (cur.close / prev_close - 1.0) * 10_000.0
+        if not math.isfinite(gap_bps):
+            continue
+        day_gaps[inst] = gap_bps
+
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        if not (min_abs_gap_bps <= gap_bps <= max_abs_gap_bps):
+            continue
+
+        ranges_bps: list[float] = []
+        for dk in valid_prev_days[-20:]:
+            closes = [b.close for _, b in main_by_day[dk] if b.close > 0.0]
+            hi, lo = max(closes), min(closes)
+            if hi > 0.0 and lo > 0.0:
+                ranges_bps.append(max(10.0, math.log(hi / lo) * 10_000.0))
+        if len(ranges_bps) < min_hist_days:
+            continue
+        med_rng = statistics.median(ranges_bps[:-1]) if len(ranges_bps) >= 6 else statistics.median(ranges_bps)
+        prev_rng_rat = ranges_bps[-1] / max(med_rng, 10.0)
+        morn_open = today_main[0][1].close
+        morn_ret = (cur.close / morn_open - 1.0) * 10_000.0 if morn_open > 0.0 else 0.0
+        candidates_raw.append((inst, cur, gap_bps, prev_rng_rat, morn_ret))
+
+    if not candidates_raw or not day_gaps:
+        return []
+
+    scored: list[tuple[float, AlphaLabDetection]] = []
+    n_gaps = len(day_gaps)
+    for inst, cur, gap_bps, prev_rng_rat, morn_ret in candidates_raw:
+        same_dir_breadth = sum(1 for g in day_gaps.values() if g > 0.0) / n_gaps
+        s_morn_ret = -morn_ret
+        prob = model.predict_proba((prev_rng_rat, s_morn_ret, same_dir_breadth))
+        if prob < model.prob_threshold:
+            continue
+        ticker = inst.split("_", maxsplit=1)[0]
+        conf = round(min(0.92, max(0.55, prob + 0.12)), 4)
+        det = AlphaLabDetection(
+            signal_type="ml_gap_fade_core3_short",
+            ticker=ticker,
+            direction="short",
+            entry_price=cur.close,
+            target_price=round(cur.close * 0.992, 6),
+            stop_price=round(cur.close * 1.006, 6),
+            confidence_score=conf,
+            reason_ru=(
+                f"ML GAP-fade CORE-25 (p={prob:.3f}≥{model.prob_threshold:.3f}, "
+                f"гэп {gap_bps:+.0f} б.п., rng={prev_rng_rat:.2f}x, утро {morn_ret:+.0f} б.п., "
+                f"ширина {same_dir_breadth:.0%}) — откат (шорт, 120м)"
+            ),
+        )
+        scored.append((prob, det))
+
+    scored.sort(key=lambda item: (-item[0], item[1].ticker))
+    return [det for _, det in scored[:max_signals_per_day]]
+
+
+def evaluate_bpv_j_lo05_gdsv_1600_fade_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    max_jump_share: float = 0.05,
+    min_pre_bps: float = 40.0,
+    max_pre_bps: float = 500.0,
+    min_prev_returns: int = 40,
+) -> list[AlphaLabDetection]:
+    """Evaluate zero-parameter Track ①+④ BNS pure-diffusion (J<=0.05) 16:00 MSK GD/SV fade short.
+
+    Validated on FULL 737d MOEX ISS 10m (2024-2026), 88/88 paginated real 1m executions, and
+    UTC->MSK ClickHouse 5m parity (Iter 43):
+    - Prior-weekday regular session (``10:00..18:40 MSK``, 10m-resampled) BNS (2004) Bipower
+      Variation jump share ``J = max(0, RV - BV) / RV <= 0.05`` (pure continuous diffusion).
+    - Trigger once per weekday at ``16:00..16:05 MSK`` on causal front ``GD``/``SV`` contract
+      after a ``+40 <= 15:00->16:00 MSK <= +500 bps`` rally; fade short over ``120m``.
+    - 10m OOS (120m): ``n=88 (80d, d+=46/80), ALL +31.95, med +29.9, TR +22.6, OOS +45.42,``
+      ``WR 69.4%, PF 3.15, D=0.174, t=+2.88, tcl=+2.15, WF5 5/5, 3/3 yrs+ (+27.1/+24.0/+40.7),``
+      ``2x +21.08, d+10m +21.68, d+20m +18.94, drop2 +22.92, drop3 +19.88, LODO +27.50,``
+      ``LOTO +21.72, DAY +24.83 (P0=0.9893, P12=0.8597), 5/5 weekdays+, GD +21.7/SV +36.0,``
+      ``TTL>=Sep26 n=17 +42.4, EX-MAC +31.95, OPP -41.3, PL +2.5, OOU -12.0, 52/60 pos (27/60 PASS).``
+    - Paginated real 1m MOEX ISS (88/88): ``120m ALL +28.93, TR +21.8, OOS +39.16, WR 63.9%,``
+      ``WF5 5/5, 2x +18.2, TTL +46.0(17), 3/3 yrs+ (+21.4/+26.4/+35.9); delays +0m:+28.93 ->``
+      ``+1m:+28.53 -> +2m:+26.25 -> +5m:+23.03 -> +10m:+18.84; 60m ALL +15.80, WF5 4/5.``
+    - Strict ``NOOV`` (excl. both ``rk1_lo35_gdsv_1600`` & ``rsj_pos20_gdsv_1600``):
+      ``10m n=40 (37d) ALL +20.13, TR +17.1, OOS +24.68, WR 68.8%, PF 2.18, WF5 4/5, 3/3 yrs+;``
+      ``paginated 1m h=120m n=40 +14.30``.
+    - Live CH 5m UTC->MSK parity (GDSV): ``CLOSE agree=83/118 (70.3%, prec 72.6%, rec 71.4%,``
+      ``corr=+0.663)``, ``VWAP agree=73/118 (61.9%, prec 62.2%, rec 73.0%)``.
+      Caveat: ``48/88`` overlaps ``rk1_1600``/``rsj_pos20_1600``; SHADOW-only under 0/5 live guard.
+    """
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ("GD", "SV") if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < min_prev_returns + 2:
+            continue
+        cur = bars[-1]
+        msk = cur.ts + timedelta(hours=3)
+        if msk.weekday() >= 5:
+            continue
+        cur_end_m = msk.hour * 60 + msk.minute + 5
+        if not (960 <= cur_end_m <= 965):
+            continue
+        fut_groups.setdefault(matched_root, []).append((inst_u, msk.strftime("%Y-%m-%d"), bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        day_msk = (cur.ts + timedelta(hours=3)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            bmsk = b.ts + timedelta(hours=3)
+            if bmsk.strftime("%Y-%m-%d") != day_msk:
+                continue
+            b_end_m = bmsk.hour * 60 + bmsk.minute + 5
+            if 890 <= b_end_m <= 900:
+                anchor_bar = b
+            if 960 <= b_end_m <= 965:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+        pre_bps = math.log(cur.close / anchor_bar.close) * 10_000.0
+        if not math.isfinite(pre_bps) or pre_bps < min_pre_bps or pre_bps > max_pre_bps:
+            continue
+        jump_share = _compute_prev_day_bpv_jump_share(bars, cur.ts, min_returns=min_prev_returns)
+        if jump_share is None or jump_share > max_jump_share:
+            continue
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        conf = round(
+            min(
+                0.90,
+                0.62
+                + 0.14 * min((max_jump_share - jump_share) / max(max_jump_share, 0.01), 1.0)
+                + 0.12 * min((pre_bps - min_pre_bps) / 100.0, 1.0),
+            ),
+            4,
+        )
+        detections.append(
+            AlphaLabDetection(
+                signal_type="bpv_j_lo05_gdsv_1600_fade_short",
+                ticker=ticker,
+                direction="short",
+                entry_price=cur.close,
+                target_price=round(cur.close * 0.992, 6),
+                stop_price=round(cur.close * 1.006, 6),
+                confidence_score=conf,
+                reason_ru=(
+                    f"Гладкий пред. день BNS J={jump_share:.3f}≤{max_jump_share:.2f} (0 весов/дат) "
+                    f"16:00 МСК GD/SV: ралли 15:00→16:00 {pre_bps:+.0f} б.п. — откат (шорт, 120м)"
+                ),
+            )
+        )
     return detections
 
 
