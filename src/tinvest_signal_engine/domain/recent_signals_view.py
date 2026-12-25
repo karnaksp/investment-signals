@@ -156,6 +156,8 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "rv3_110_rvacc130_mxri_1130_fade_short": "RV3/RV20≥1.10 и RV-ускорение 11:30 МСК MX/RI (шорт)",
     "rsjam_n45_all6_1500_fade_short": "RSJ_am≤-0.45 откат отскока 15:00 МСК ALL6 (шорт)",
     "brbm_rvrk75_1700_fade_long": "BR/BM RV-rank≥0.75 выкуп пролива 17:00 МСК (лонг)",
+    "er_am16_lo15_sicr_1600_cont_short": "Si/CR 16:00 пила-утро ER≤0.15 пробой вниз (шорт)",
+    "idio_rvrk80_disp125_eq_1500_cont_long": "CORE-25 15:00 RV-ранг≥0.80 & дисп≥1.25 идио-импульс (лонг)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",

@@ -322,6 +322,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "rv3_110_rvacc130_mxri_1130_fade_short",
             "rsjam_n45_all6_1500_fade_short",
             "brbm_rvrk75_1700_fade_long",
+            "er_am16_lo15_sicr_1600_cont_short",
+            "idio_rvrk80_disp125_eq_1500_cont_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -5758,3 +5760,231 @@ def test_iter53_rv3_sizing_metadata_zero_drop() -> None:
     })
     assert len(mx_lo) == 1
     assert "size=0.6x" in mx_lo[0].reason_ru
+
+
+def test_er_am16_lo15_sicr_1600_cont_short_and_guards() -> None:
+    """Validate choppy-AM ER(10->16)<=0.15 Si/CR 16:00 MSK breakdown cont short (Iter 54)."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        evaluate_alpha_lab_iter5_5m_universe,
+        evaluate_er_am16_lo15_sicr_1600_cont_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import (
+        signal_type_label_ru,
+    )
+    from tinvest_signal_engine.domain.signal_catalog import (
+        GROUP_SHADOW,
+        SIGNAL_PLAYBOOKS,
+    )
+
+    st = "er_am16_lo15_sicr_1600_cont_short"
+    assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+    assert "ER≤0.15" in signal_type_label_ru(st)
+
+    def _mk_sicr(
+        *,
+        choppy: bool = True,
+        pre_mult: float = 0.995,
+        trig_hm_msk: tuple[int, int] = (15, 55),  # ends at 16:00 MSK
+        spread_bps: float = 1.5,
+        extra_trig: bool = False,
+    ) -> list[TradeBar5m]:
+        d_trig = date(2026, 12, 24)
+        bars: list[TradeBar5m] = []
+        # Alternating flat path gives ER << 0.15; monotone drift gives ER == 1.0
+        for idx in range(34):
+            tot_m = 600 + idx * 10  # 10:00..15:30 MSK
+            hh, mm = divmod(tot_m - 5, 60)
+            ts_utc = datetime(d_trig.year, d_trig.month, d_trig.day, hh, mm, tzinfo=UTC) - timedelta(hours=3)
+            px = (100.0 + (0.4 if idx % 2 == 0 else -0.4)) if choppy else (100.0 - 0.1 * idx)
+            bars.append(TradeBar5m(ts=ts_utc, close=px, sum_qty=50.0, sum_pv=px * 50.0, n_trades=10, spread_bps=spread_bps))
+        anchor_px = bars[-1].close
+        trig_px = anchor_px * pre_mult
+        if extra_trig:
+            ts_dup = datetime(d_trig.year, d_trig.month, d_trig.day, 15, 55, tzinfo=UTC) - timedelta(hours=3)
+            bars.append(TradeBar5m(ts=ts_dup, close=trig_px, sum_qty=50.0, sum_pv=trig_px * 50.0, n_trades=10, spread_bps=spread_bps))
+            ts_cur = datetime(d_trig.year, d_trig.month, d_trig.day, 16, 0, tzinfo=UTC) - timedelta(hours=3)
+        else:
+            ts_cur = datetime(d_trig.year, d_trig.month, d_trig.day, trig_hm_msk[0], trig_hm_msk[1], tzinfo=UTC) - timedelta(hours=3)
+        bars.append(TradeBar5m(ts=ts_cur, close=trig_px, sum_qty=50.0, sum_pv=trig_px * 50.0, n_trades=10, spread_bps=spread_bps))
+        return bars
+
+    uni = {
+        "SiH7_SPBFUT": _mk_sicr(choppy=True, pre_mult=0.995),
+        "CRH7_SPBFUT": _mk_sicr(choppy=True, pre_mult=0.996),
+        "MXH7_SPBFUT": _mk_sicr(choppy=True, pre_mult=0.995),  # excluded root
+    }
+    hits = evaluate_er_am16_lo15_sicr_1600_cont_short_universe(uni)
+    assert [(d.signal_type, d.ticker, d.direction) for d in hits] == [
+        (st, "CRH7", "short"),
+        (st, "SIH7", "short"),
+    ]
+    assert st in {d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(uni)}
+    assert evaluate_er_am16_lo15_sicr_1600_cont_short_universe({"SiH7_SPBFUT": _mk_sicr(choppy=False)}) == []
+    assert evaluate_er_am16_lo15_sicr_1600_cont_short_universe({"SiH7_SPBFUT": _mk_sicr(pre_mult=1.005)}) == []
+    assert evaluate_er_am16_lo15_sicr_1600_cont_short_universe({"SiH7_SPBFUT": _mk_sicr(trig_hm_msk=(15, 45))}) == []
+    assert evaluate_er_am16_lo15_sicr_1600_cont_short_universe({"SiH7_SPBFUT": _mk_sicr(trig_hm_msk=(16, 5))}) == []
+    assert evaluate_er_am16_lo15_sicr_1600_cont_short_universe({"SiH7_SPBFUT": _mk_sicr(spread_bps=20.0)}) == []
+    assert evaluate_er_am16_lo15_sicr_1600_cont_short_universe({"SiH7_SPBFUT": _mk_sicr(extra_trig=True)}) == []
+
+
+def test_idio_rvrk80_disp125_eq_1500_cont_long_and_guards() -> None:
+    """Validate CORE-25 15:00 rv_rank20>=0.80 & disp_rel>=1.25 idio long & CAP-2/day (Iter 54)."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_CORE_25_TQBR,
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        evaluate_idio_rvrk80_disp125_eq_1500_cont_long_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import (
+        signal_type_label_ru,
+    )
+    from tinvest_signal_engine.domain.signal_catalog import (
+        GROUP_SHADOW,
+        SIGNAL_PLAYBOOKS,
+    )
+
+    st = "idio_rvrk80_disp125_eq_1500_cont_long"
+    assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+    assert "RV-ранг≥0.80" in signal_type_label_ru(st)
+
+    stocks = sorted(ALPHA_LAB_CORE_25_TQBR)[:14]
+    prior_days = [date(2026, 12, d) for d in (9, 10, 11, 14, 15, 16, 17, 18, 21, 22, 23)]
+    d_trig = date(2026, 12, 24)
+
+    def _build_uni(*, high_disp: bool = True, high_rv_rank: bool = True, idio_bps: float = 180.0) -> dict[str, list[TradeBar5m]]:
+        out: dict[str, list[TradeBar5m]] = {}
+        for si, inst in enumerate(stocks):
+            bars: list[TradeBar5m] = []
+            for di, dp in enumerate(prior_days):
+                is_last_prior = di == len(prior_days) - 1
+                # High volatility on last prior day for first 3 stocks when high_rv_rank=True
+                if si < 3 and is_last_prior and high_rv_rank:
+                    amp = 0.030
+                elif si < 3 and not high_rv_rank:
+                    amp = 0.001 if is_last_prior else 0.015 + 0.001 * di
+                else:
+                    amp = 0.015 - 0.0005 * di
+                # Prior-day 10:00->15:00 cross-sectional dispersion (~250 bps)
+                drift = 0.025 if si % 2 == 0 else -0.025
+                for hr in (10, 11, 12, 13, 14, 15, 16):
+                    ts_utc = datetime(dp.year, dp.month, dp.day, hr - 1, 55, tzinfo=UTC) - timedelta(hours=3)
+                    px = 100.0 * (1.0 + amp * (1.0 if hr % 2 == 0 else -1.0) + (drift if hr >= 14 else 0.0))
+                    bars.append(TradeBar5m(ts=ts_utc, close=px, sum_qty=50.0, sum_pv=px * 50.0, n_trades=10, spread_bps=1.5))
+            # Trigger day: 10:00 close, 13:00 close, 15:00 close
+            t_1000 = datetime(d_trig.year, d_trig.month, d_trig.day, 9, 55, tzinfo=UTC) - timedelta(hours=3)
+            t_1300 = datetime(d_trig.year, d_trig.month, d_trig.day, 12, 55, tzinfo=UTC) - timedelta(hours=3)
+            t_1500 = datetime(d_trig.year, d_trig.month, d_trig.day, 14, 55, tzinfo=UTC) - timedelta(hours=3)
+            # Wide 10:00->15:00 spread (~450 bps -> disp_rel >> 1.25) vs flat (~10 bps -> disp_rel << 1.25)
+            base_1500 = 100.0 * (1.0 + (0.045 if si % 2 == 0 else -0.045)) if high_disp else 100.0
+            if si < 3:
+                # 3 strong idio movers -> verify CAP-2/day keeps top 2!
+                boost = (idio_bps + 20.0 * (2 - si)) / 10_000.0
+                px_1500 = 100.0 * (1.0 + boost)
+            else:
+                px_1500 = base_1500
+            bars.append(TradeBar5m(ts=t_1000, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=10, spread_bps=1.5))
+            bars.append(TradeBar5m(ts=t_1300, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=10, spread_bps=1.5))
+            bars.append(TradeBar5m(ts=t_1500, close=px_1500, sum_qty=50.0, sum_pv=px_1500 * 50.0, n_trades=10, spread_bps=1.5))
+            out[inst] = bars
+        return out
+
+    hits = evaluate_idio_rvrk80_disp125_eq_1500_cont_long_universe(_build_uni(high_disp=True, high_rv_rank=True, idio_bps=500.0))
+    assert len(hits) == 2  # CAP-2/day enforced
+    assert all(d.signal_type == st and d.direction == "long" for d in hits)
+    assert [d.ticker for d in hits] == [stocks[0].split("_")[0], stocks[1].split("_")[0]]
+    assert evaluate_idio_rvrk80_disp125_eq_1500_cont_long_universe(_build_uni(high_disp=False, high_rv_rank=True)) == []
+    assert evaluate_idio_rvrk80_disp125_eq_1500_cont_long_universe(_build_uni(high_disp=True, high_rv_rank=False)) == []
+    assert evaluate_idio_rvrk80_disp125_eq_1500_cont_long_universe(_build_uni(high_disp=True, high_rv_rank=True, idio_bps=40.0)) == []
+
+
+def test_iter54_gap_sizing_metadata_zero_drop() -> None:
+    """Validate zero-drop raw rsj24<=0 and prev_id>0 sizing tags on GAP_SBN_V2 & GAP_IDOV10_S (Iter 54)."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_CORE_25_TQBR,
+        evaluate_gap_id_ov10_fade_short_universe,
+        evaluate_gap_sbn_fade_universe,
+    )
+
+    stocks = sorted(ALPHA_LAB_CORE_25_TQBR)[:13]
+    prior_days = [date(2026, 12, d) for d in (9, 10, 11, 14, 15, 16, 17, 18, 21, 22, 23)]
+    d_trig = date(2026, 12, 24)
+
+    def _mk_idov_uni(*, prev_id_up: bool) -> dict[str, list[TradeBar5m]]:
+        out: dict[str, list[TradeBar5m]] = {}
+        bars: list[TradeBar5m] = []
+        # Build 11 prior weekdays where overnight rally > intraday -> id_ov_10 <= -80 bps
+        cur_px = 100.0
+        for di, dp in enumerate(prior_days):
+            is_last = di == len(prior_days) - 1
+            open_px = cur_px * 1.020  # +200 bp overnight gap
+            close_px = open_px * 1.005 if is_last and prev_id_up else open_px * 0.995
+            for bi in range(42):
+                tot_m = 600 + bi * 10
+                hh, mm = divmod(tot_m, 60)
+                if tot_m > 1120:
+                    break
+                frac = bi / 41.0
+                px = open_px + (close_px - open_px) * frac
+                ts_utc = datetime(dp.year, dp.month, dp.day, hh, mm, tzinfo=UTC) - timedelta(hours=3)
+                bars.append(TradeBar5m(ts=ts_utc, close=px, sum_qty=50.0, sum_pv=px * 50.0, n_trades=10, spread_bps=1.5))
+            cur_px = close_px
+        # Today gap up +150 bps from prev close -> short fade at 11:30 MSK
+        t_open = datetime(d_trig.year, d_trig.month, d_trig.day, 10, 0, tzinfo=UTC) - timedelta(hours=3)
+        t_trig = datetime(d_trig.year, d_trig.month, d_trig.day, 11, 30, tzinfo=UTC) - timedelta(hours=3)
+        g_px = cur_px * 1.015
+        bars.append(TradeBar5m(ts=t_open, close=g_px, sum_qty=50.0, sum_pv=g_px * 50.0, n_trades=10, spread_bps=1.5))
+        bars.append(TradeBar5m(ts=t_trig, close=g_px, sum_qty=50.0, sum_pv=g_px * 50.0, n_trades=10, spread_bps=1.5))
+        out[stocks[0]] = bars
+        return out
+
+    hi_id = evaluate_gap_id_ov10_fade_short_universe(_mk_idov_uni(prev_id_up=True))
+    lo_id = evaluate_gap_id_ov10_fade_short_universe(_mk_idov_uni(prev_id_up=False))
+    assert len(hi_id) == 1
+    assert len(lo_id) == 1
+    assert "size=1.4x" in hi_id[0].reason_ru
+    assert "size=0.6x" in lo_id[0].reason_ru
+    assert hi_id[0].confidence_score > lo_id[0].confidence_score
+
+    # GAP_SBN_V2 raw rsj24<=0 -> size=1.4x vs rsj24>0 -> size=0.6x (zero-drop!)
+    def _mk_sbn_uni(*, down_dom_rsj: bool) -> dict[str, list[TradeBar5m]]:
+        out: dict[str, list[TradeBar5m]] = {}
+        for si, inst in enumerate(stocks):
+            bars: list[TradeBar5m] = []
+            cur_px = 100.0
+            for di, dp in enumerate(prior_days[-6:]):
+                is_last = di == 5
+                # Overnight gap up, intraday down -> id_ov_5 < 0 opposes gap_up (+150 bp)
+                open_px = cur_px * 1.015
+                close_px = open_px * 0.990
+                for bi in range(42):
+                    tot_m = 600 + bi * 10
+                    if tot_m > 1120:
+                        break
+                    hh, mm = divmod(tot_m, 60)
+                    # Build synchronous downside-dominated beta_N >= 0.80 across market & target stock!
+                    step = -0.012 if bi % 2 == 0 else 0.002
+                    if is_last and si == 0 and bi == 30:
+                        step = -0.030 if down_dom_rsj else 0.055
+                    cur_px = (open_px if bi == 0 else cur_px) * (1.0 + step)
+                    if bi == 41 and not is_last:
+                        cur_px = close_px
+                    ts_utc = datetime(dp.year, dp.month, dp.day, hh, mm, tzinfo=UTC) - timedelta(hours=3)
+                    bars.append(TradeBar5m(ts=ts_utc, close=cur_px, sum_qty=50.0, sum_pv=cur_px * 50.0, n_trades=10, spread_bps=1.5))
+            # Gap up +150 bps at 10:00, trigger at 10:45 MSK
+            g_px = cur_px * 1.015
+            t_open = datetime(d_trig.year, d_trig.month, d_trig.day, 10, 0, tzinfo=UTC) - timedelta(hours=3)
+            t_trig = datetime(d_trig.year, d_trig.month, d_trig.day, 10, 45, tzinfo=UTC) - timedelta(hours=3)
+            bars.append(TradeBar5m(ts=t_open, close=g_px, sum_qty=50.0, sum_pv=g_px * 50.0, n_trades=10, spread_bps=1.5))
+            bars.append(TradeBar5m(ts=t_trig, close=g_px, sum_qty=50.0, sum_pv=g_px * 50.0, n_trades=10, spread_bps=1.5))
+            out[inst] = bars
+        return out
+
+    hi_sbn = [d for d in evaluate_gap_sbn_fade_universe(_mk_sbn_uni(down_dom_rsj=True)) if d.ticker == stocks[0].split("_")[0]]
+    lo_sbn = [d for d in evaluate_gap_sbn_fade_universe(_mk_sbn_uni(down_dom_rsj=False)) if d.ticker == stocks[0].split("_")[0]]
+    assert len(hi_sbn) == 1
+    assert len(lo_sbn) == 1
+    assert "size=1.4x" in hi_sbn[0].reason_ru
+    assert "size=0.6x" in lo_sbn[0].reason_ru
+    assert hi_sbn[0].confidence_score > lo_sbn[0].confidence_score
