@@ -282,6 +282,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "rsj_pos20_gdsv_1600_fade_long",
             "rsj_pos20_gdsv_1600_fade_short",
             "rsj_pos20_sicr_1100_fade_short",
+            "rk1_lo35_gdsv_1600_fade_short",
+            "rsj5_neg12_nofx4_1100_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -3370,3 +3372,188 @@ def test_iter37_rsj_pos20_gdsv_1600_fade_and_sicr_1100_short() -> None:
 
 
 
+
+
+def test_iter38_rk1_lo35_gdsv_1600_short_and_rsj5_nofx4_1100_short() -> None:
+    """Verify Amaya (2015) RK_1d<=3.5 GD/SV 16:00 short and 5-day RSJ_5d<=-0.12 NOFX4 11:00 short."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        evaluate_rk1_lo35_gdsv_1600_fade_short_universe,
+        evaluate_rsj5_neg12_nofx4_1100_fade_short_universe,
+    )
+
+    st_rk = "rk1_lo35_gdsv_1600_fade_short"
+    st_r5 = "rsj5_neg12_nofx4_1100_fade_short"
+    assert {st_rk, st_r5}.issubset(ALPHA_LAB_SHADOW_SIGNAL_TYPES)
+
+    def _mk_days(
+        *,
+        n_weekdays: int = 5,
+        step_fn=None,
+        entry_hm_utc: tuple[int, int] = (12, 55),
+        anchor_hm_utc: tuple[int, int] = (11, 55),
+        pre_mult: float = 1.005,
+        prev_day_vol: float = 500.0,
+        spread_bps: float = 1.0,
+        n_prev_steps: int = 52,
+        include_weekend: bool = False,
+        extra_bar: bool = False,
+        cur_day_utc: tuple[int, int, int] = (2026, 12, 28),
+    ) -> list[TradeBar5m]:
+        bars: list[TradeBar5m] = []
+        # Collect n_weekdays strictly prior to cur_day_utc
+        prev_days: list[datetime] = []
+        probe = datetime(*cur_day_utc, 6, 55, tzinfo=UTC) - timedelta(days=1)
+        while len(prev_days) < n_weekdays:
+            if (probe + timedelta(hours=3)).weekday() < 5:
+                prev_days.append(probe)
+            probe -= timedelta(days=1)
+        prev_days.reverse()
+
+        for d_idx, day_start in enumerate(prev_days):
+            px = 100.0
+            for i in range(n_prev_steps + 1):
+                if i > 0:
+                    r = step_fn(d_idx, i) if step_fn else (0.003 if i % 2 == 0 else -0.003)
+                    px *= math.exp(r)
+                q = prev_day_vol / max(1, n_prev_steps + 1)
+                bars.append(
+                    TradeBar5m(
+                        ts=day_start + timedelta(minutes=10 * i),
+                        close=px,
+                        sum_qty=q,
+                        sum_pv=q * px,
+                        n_trades=20,
+                        spread_bps=spread_bps,
+                    )
+                )
+        if include_weekend:
+            sun_start = datetime(2026, 12, 27, 6, 55, tzinfo=UTC)
+            for i in range(53):
+                # Huge kurtosis & positive RSJ on Sunday must be ignored!
+                spx = 100.0 * math.exp(0.05 if i == 20 else 0.0005)
+                bars.append(
+                    TradeBar5m(
+                        ts=sun_start + timedelta(minutes=10 * i),
+                        close=spx,
+                        sum_qty=5.0,
+                        sum_pv=5.0 * spx,
+                        n_trades=5,
+                        spread_bps=spread_bps,
+                    )
+                )
+        cur_day = datetime(*cur_day_utc, anchor_hm_utc[0], anchor_hm_utc[1], tzinfo=UTC)
+        cur_entry = datetime(*cur_day_utc, entry_hm_utc[0], entry_hm_utc[1], tzinfo=UTC)
+        bars.append(
+            TradeBar5m(ts=cur_day, close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=40, spread_bps=spread_bps)
+        )
+        bars.append(
+            TradeBar5m(
+                ts=cur_entry,
+                close=100.0 * pre_mult,
+                sum_qty=100.0,
+                sum_pv=10000.0 * pre_mult,
+                n_trades=40,
+                spread_bps=spread_bps,
+            )
+        )
+        if extra_bar:
+            bars.append(
+                TradeBar5m(
+                    ts=cur_entry + timedelta(minutes=5),
+                    close=100.0 * pre_mult,
+                    sum_qty=100.0,
+                    sum_pv=10000.0 * pre_mult,
+                    n_trades=40,
+                    spread_bps=spread_bps,
+                )
+            )
+        return bars
+
+    # 1) rk1_lo35_gdsv_1600_fade_short: smooth alternating returns give RK = 1.0 <= 3.5!
+    rk_uni = {
+        "GDH7_SPBFUT": _mk_days(n_weekdays=1, prev_day_vol=900.0, include_weekend=True),
+        "GDM7_SPBFUT": _mk_days(n_weekdays=1, prev_day_vol=100.0),
+        "SVH7_SPBFUT": _mk_days(n_weekdays=1, pre_mult=0.995),  # short-only skips dip
+        "MXH7_SPBFUT": _mk_days(n_weekdays=1, prev_day_vol=9999.0),  # wrong root
+    }
+    rk_dets = evaluate_rk1_lo35_gdsv_1600_fade_short_universe(rk_uni)
+    assert [(d.signal_type, d.ticker, d.direction) for d in rk_dets] == [(st_rk, "GDH7", "short")]
+    assert st_rk in {d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(rk_uni)}
+    # High kurtosis spike (RK >> 3.5) must reject
+    assert (
+        evaluate_rk1_lo35_gdsv_1600_fade_short_universe(
+            {"GDH7_SPBFUT": _mk_days(n_weekdays=1, step_fn=lambda _d, i: 0.04 if i == 20 else 0.001)}
+        )
+        == []
+    )
+    assert evaluate_rk1_lo35_gdsv_1600_fade_short_universe({"GDH7_SPBFUT": _mk_days(n_weekdays=1, pre_mult=1.002)}) == []
+    assert evaluate_rk1_lo35_gdsv_1600_fade_short_universe({"GDH7_SPBFUT": _mk_days(n_weekdays=1, pre_mult=1.06)}) == []
+    assert evaluate_rk1_lo35_gdsv_1600_fade_short_universe({"GDH7_SPBFUT": _mk_days(n_weekdays=1, n_prev_steps=30)}) == []
+    assert evaluate_rk1_lo35_gdsv_1600_fade_short_universe({"GDH7_SPBFUT": _mk_days(n_weekdays=1, extra_bar=True)}) == []
+    assert evaluate_rk1_lo35_gdsv_1600_fade_short_universe({"GDH7_SPBFUT": _mk_days(n_weekdays=1, spread_bps=20.0)}) == []
+    assert (
+        evaluate_rk1_lo35_gdsv_1600_fade_short_universe(
+            {"GDH7_SPBFUT": _mk_days(n_weekdays=1, cur_day_utc=(2026, 12, 27))}
+        )
+        == []
+    )
+
+    # 2) rsj5_neg12_nofx4_1100_fade_short: negative 5-day RSJ across NOFX4 at 11:00 MSK (08:00 UTC)
+    def neg_fn(_d: int, i: int) -> float:
+        return -0.005 if i % 2 == 0 else 0.002
+
+    def pos_fn(_d: int, i: int) -> float:
+        return 0.005 if i % 2 == 0 else -0.002
+    r5_uni = {
+        "MXH7_SPBFUT": _mk_days(
+            n_weekdays=5, step_fn=neg_fn, anchor_hm_utc=(6, 55), entry_hm_utc=(7, 55), include_weekend=True, prev_day_vol=900.0
+        ),
+        "MXM7_SPBFUT": _mk_days(
+            n_weekdays=5, step_fn=neg_fn, anchor_hm_utc=(6, 55), entry_hm_utc=(7, 55), prev_day_vol=100.0
+        ),
+        "RIH7_SPBFUT": _mk_days(
+            n_weekdays=5, step_fn=neg_fn, anchor_hm_utc=(6, 55), entry_hm_utc=(7, 55), pre_mult=0.995
+        ),  # short-only skips dip
+        "SiH7_SPBFUT": _mk_days(
+            n_weekdays=5, step_fn=neg_fn, anchor_hm_utc=(6, 55), entry_hm_utc=(7, 55), prev_day_vol=9999.0
+        ),  # FX root excluded
+    }
+    r5_dets = evaluate_rsj5_neg12_nofx4_1100_fade_short_universe(r5_uni)
+    assert [(d.signal_type, d.ticker, d.direction) for d in r5_dets] == [(st_r5, "MXH7", "short")]
+    assert st_r5 in {d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(r5_uni)}
+    assert (
+        evaluate_rsj5_neg12_nofx4_1100_fade_short_universe(
+            {"MXH7_SPBFUT": _mk_days(n_weekdays=5, step_fn=pos_fn, anchor_hm_utc=(6, 55), entry_hm_utc=(7, 55))}
+        )
+        == []
+    )
+    assert (
+        evaluate_rsj5_neg12_nofx4_1100_fade_short_universe(
+            {"MXH7_SPBFUT": _mk_days(n_weekdays=4, step_fn=neg_fn, anchor_hm_utc=(6, 55), entry_hm_utc=(7, 55))}
+        )
+        == []
+    )
+    assert (
+        evaluate_rsj5_neg12_nofx4_1100_fade_short_universe(
+            {"MXH7_SPBFUT": _mk_days(n_weekdays=5, step_fn=neg_fn, anchor_hm_utc=(6, 55), entry_hm_utc=(7, 55), pre_mult=1.003)}
+        )
+        == []
+    )
+    assert (
+        evaluate_rsj5_neg12_nofx4_1100_fade_short_universe(
+            {"MXH7_SPBFUT": _mk_days(n_weekdays=5, step_fn=neg_fn, anchor_hm_utc=(6, 55), entry_hm_utc=(7, 55), extra_bar=True)}
+        )
+        == []
+    )
+    assert (
+        evaluate_rsj5_neg12_nofx4_1100_fade_short_universe(
+            {"MXH7_SPBFUT": _mk_days(n_weekdays=5, step_fn=neg_fn, anchor_hm_utc=(6, 55), entry_hm_utc=(7, 55), spread_bps=20.0)}
+        )
+        == []
+    )
+    assert (
+        evaluate_rsj5_neg12_nofx4_1100_fade_short_universe(
+            {"MXH7_SPBFUT": _mk_days(n_weekdays=5, step_fn=neg_fn, anchor_hm_utc=(6, 55), entry_hm_utc=(7, 55), cur_day_utc=(2026, 12, 27))}
+        )
+        == []
+    )
