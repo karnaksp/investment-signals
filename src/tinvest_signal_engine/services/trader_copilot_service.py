@@ -588,7 +588,21 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
                 st_days = max(1, min(90, int(args.split()[0])))
             except ValueError:
                 st_days = 7
-        return format_signal_stats_html(fetch_signal_type_stats(days=st_days), days=st_days)
+        base_html = format_signal_stats_html(fetch_signal_type_stats(days=st_days), days=st_days)
+        try:
+            from tinvest_signal_engine.adapters.clickhouse_swing_store import (
+                ClickHouseSwingStore,
+            )
+            from tinvest_signal_engine.domain.swing_lifecycle import (
+                format_swing_stats_block_html,
+            )
+
+            sw_summary = ClickHouseSwingStore().fetch_summary(days=st_days)
+            if sw_summary.open_count > 0 or sw_summary.closed_count > 0:
+                return f"{base_html}\n\n{format_swing_stats_block_html(sw_summary)}"
+        except Exception as exc:
+            logger.debug("SWING stats block skipped in /stats: %s", exc)
+        return base_html
     if command == "/risk":
         updated, msg = apply_risk_command(profile, args)
         if updated != profile:

@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
+from tinvest_signal_engine.adapters.clickhouse_swing_store import ClickHouseSwingStore
 from tinvest_signal_engine.adapters.redis_signal_lifecycle import (
     RedisSignalLifecycleStore,
 )
@@ -51,9 +52,13 @@ from tinvest_signal_engine.domain.signal_horizon import (
     decide_swing_position_action,
     format_swing_reversal_close_html,
     format_swing_signal_html,
-    is_active_swing_realized,
 )
 from tinvest_signal_engine.domain.signal_lifecycle import SignalFollowupRecord
+from tinvest_signal_engine.domain.swing_lifecycle import (
+    build_swing_outcome_from_state,
+    evaluate_active_swing,
+    format_swing_stats_block_html,
+)
 from tinvest_signal_engine.services.shadow_evaluator import KEY_MOEX_PRICES
 
 if TYPE_CHECKING:
@@ -573,31 +578,118 @@ def _extract_live_price(prices: Mapping[str, Mapping[str, Any]], ticker: str) ->
     return 0.0
 
 
+def advance_swing_lifecycles_once(
+    rc: Any,
+    *,
+    prices: Mapping[str, Mapping[str, Any]] | None = None,
+    send_replies: bool = True,
+    ch_store: ClickHouseSwingStore | None = None,
+    now: datetime | None = None,
+) -> int:
+    """Advance active SWING setups: emit TP1/TP2/trailing/breakeven/stop/7d replies and persist outcomes."""
+    from dataclasses import replace as _dc_replace
+
+    from tinvest_signal_engine.services.shadow_evaluator import _load_json_dict
+
+    if rc is None:
+        return 0
+    store = RedisSwingStore(rc)
+    active_list = store.list_active_swings()
+    if not active_list:
+        return 0
+    price_map = prices if prices is not None else _load_json_dict(rc, KEY_MOEX_PRICES)
+    if not price_map:
+        return 0
+    ref_now = now or datetime.now(tz=UTC)
+    lstore = RedisSignalLifecycleStore(rc)
+    token, chat_id, thread_id = _resolve_swing_telegram_target()
+    ch = ch_store if ch_store is not None else ClickHouseSwingStore()
+    emitted = 0
+
+    for active in active_list:
+        live_px = _extract_live_price(price_map, active.ticker)
+        if live_px <= 0.0:
+            continue
+        updated, event = evaluate_active_swing(active, current_price=live_px, now=ref_now)
+        if event is None:
+            if (
+                abs(updated.mfe_pct - active.mfe_pct) >= 0.05
+                or abs(updated.mae_pct - active.mae_pct) >= 0.05
+                or updated.trailing_stop_price != active.trailing_stop_price
+                or (active.peak_price <= 0.0 and updated.peak_price > 0.0)
+            ):
+                store.save_active_swing(updated)
+            continue
+
+        if (
+            send_replies
+            and event.reply_html
+            and active.message_id is not None
+            and token
+            and chat_id
+            and thread_id is not None
+        ):
+            _send_swing_close_reply(
+                event.reply_html,
+                token=token,
+                chat_id=chat_id,
+                thread_id=thread_id,
+                reply_to_message_id=active.message_id,
+            )
+
+        if chat_id and active.message_id is not None:
+            rec = lstore.load_followup_by_message(chat_id, active.message_id)
+            if rec is not None:
+                upd_rec = _dc_replace(
+                    rec,
+                    post_status=event.followup_status,
+                    last_price=event.current_price,
+                    mfe_bps=max(float(getattr(rec, "mfe_bps", 0.0) or 0.0), event.mfe_pct * 100.0),
+                    mae_bps=min(float(getattr(rec, "mae_bps", 0.0) or 0.0), event.mae_pct * 100.0),
+                    updated_at=ref_now,
+                )
+                lstore.save_followup(upd_rec)
+                if event.is_terminal:
+                    lstore.remove_followup_from_index(chat_id, active.message_id)
+
+        try:
+            outcome = build_swing_outcome_from_state(
+                event.state,
+                status=event.kind,
+                now=ref_now,
+                exit_price=event.current_price if event.is_terminal else 0.0,
+                realized_return_pct=event.return_pct if event.is_terminal else 0.0,
+                holding_hours=event.holding_hours,
+            )
+            ch.upsert_outcome(outcome)
+        except Exception as exc:
+            logger.debug("ClickHouse swing outcome upsert skipped for %s: %s", active.ticker, exc)
+
+        if event.is_terminal:
+            store.delete_active_swing(active.ticker)
+        else:
+            store.save_active_swing(event.state)
+        emitted += 1
+    return emitted
+
+
 def _reconcile_active_swings(
     store: RedisSwingStore,
     lstore: RedisSignalLifecycleStore,
     prices: Mapping[str, Mapping[str, Any]],
     *,
     chat_id: str | None,
+    send_replies: bool = True,
+    ch_store: ClickHouseSwingStore | None = None,
 ) -> int:
-    """Clear active SWING positions that already hit TP2, stop-loss, or closed in followup."""
-    cleared = 0
-    for active in store.list_active_swings():
-        f_status = ""
-        if chat_id and active.message_id is not None:
-            rec = lstore.load_followup_by_message(chat_id, active.message_id)
-            if rec is not None:
-                f_status = rec.post_status
-        live_px = _extract_live_price(prices, active.ticker)
-        terminal = is_active_swing_realized(
-            active,
-            current_price=live_px,
-            followup_status=f_status,
-        )
-        if terminal is not None:
-            store.delete_active_swing(active.ticker)
-            cleared += 1
-    return cleared
+    """Reconcile active SWING positions via the full lifecycle state machine."""
+    del lstore, chat_id
+    return advance_swing_lifecycles_once(
+        store._client,
+        prices=prices,
+        send_replies=send_replies,
+        ch_store=ch_store,
+    )
 
 
 def run_swing_scan_once(
@@ -716,7 +808,15 @@ def run_swing_scan_once(
     token, chat_id, thread_id = _resolve_swing_telegram_target()
     topic_configured = bool(token and chat_id and thread_id is not None)
     lstore = RedisSignalLifecycleStore(redis_client)
-    _reconcile_active_swings(store, lstore, prices, chat_id=chat_id)
+    ch_store = ClickHouseSwingStore()
+    _reconcile_active_swings(
+        store,
+        lstore,
+        prices,
+        chat_id=chat_id,
+        send_replies=send and topic_configured,
+        ch_store=ch_store,
+    )
 
     skipped_unshortable = 0
     raw_eligible: list[SwingCandidate] = []
@@ -787,15 +887,33 @@ def run_swing_scan_once(
 
             if action == "REVERSE" and active is not None:
                 close_px = _extract_live_price(prices, active.ticker) or cand.entry_mid
+                sign = 1.0 if active.direction == "long" else -1.0
+                signed_ret_pct = (
+                    ((close_px - active.entry_mid) / active.entry_mid) * 100.0 * sign
+                    if active.entry_mid > 0
+                    else 0.0
+                )
+                rev_state = _dc_replace(
+                    active,
+                    mfe_pct=max(float(active.mfe_pct), signed_ret_pct),
+                    mae_pct=min(float(active.mae_pct), signed_ret_pct),
+                )
+                try:
+                    ch_store.upsert_outcome(
+                        build_swing_outcome_from_state(
+                            rev_state,
+                            status="REVERSED",
+                            now=now,
+                            exit_price=close_px,
+                            realized_return_pct=signed_ret_pct,
+                        )
+                    )
+                except Exception as exc:
+                    logger.debug("ClickHouse swing REVERSED upsert skipped: %s", exc)
                 if active.message_id is not None:
                     old_rec = lstore.load_followup_by_message(chat_id, active.message_id)
                     if old_rec is not None:
-                        sign = 1.0 if active.direction == "LONG" else -1.0
-                        signed_ret_bps = (
-                            ((close_px - active.entry_mid) / active.entry_mid) * 10_000.0 * sign
-                            if active.entry_mid > 0
-                            else 0.0
-                        )
+                        signed_ret_bps = signed_ret_pct * 100.0
                         new_mfe = max(float(getattr(old_rec, "mfe_bps", 0.0) or 0.0), signed_ret_bps)
                         new_mae = min(float(getattr(old_rec, "mae_bps", 0.0) or 0.0), signed_ret_bps)
                         closed_rec = _dc_replace(
@@ -823,25 +941,34 @@ def run_swing_scan_once(
                 store.delete_active_swing(active.ticker)
                 reversed_count += 1
             store.mark_sent(cand.ticker, cand.signal_type, now=now)
-            store.save_active_swing(
-                ActiveSwingState(
-                    ticker=cand.ticker,
-                    root=canonical_swing_root(cand.ticker),
-                    signal_type=cand.signal_type,
-                    direction=cand.direction,
-                    entry_mid=cand.entry_mid,
-                    stop_price=cand.stop_price,
-                    tp1_price=cand.tp1_price,
-                    tp2_price=cand.tp2_price,
-                    potential_pct=cand.potential_pct,
-                    confluence_score=cand.confluence_score,
-                    opened_at=now,
-                    message_id=msg_id,
-                )
+            sig_id = f"swing:{cand.ticker}:{cand.signal_type}:{int(now.timestamp())}"
+            new_state = ActiveSwingState(
+                ticker=cand.ticker,
+                root=canonical_swing_root(cand.ticker),
+                signal_type=cand.signal_type,
+                direction=cand.direction,
+                entry_mid=cand.entry_mid,
+                stop_price=cand.stop_price,
+                tp1_price=cand.tp1_price,
+                tp2_price=cand.tp2_price,
+                potential_pct=cand.potential_pct,
+                confluence_score=cand.confluence_score,
+                opened_at=now,
+                message_id=msg_id,
+                signal_id=sig_id,
+                instrument_id=cand.instrument_id,
+                peak_price=cand.entry_mid,
             )
+            store.save_active_swing(new_state)
+            try:
+                ch_store.upsert_outcome(
+                    build_swing_outcome_from_state(new_state, status="OPEN", now=now)
+                )
+            except Exception as exc:
+                logger.debug("ClickHouse swing OPEN upsert skipped: %s", exc)
             lstore.save_followup(
                 SignalFollowupRecord(
-                    signal_id=f"swing:{cand.ticker}:{cand.signal_type}:{int(now.timestamp())}",
+                    signal_id=sig_id,
                     ticker=cand.ticker,
                     instrument_id=cand.instrument_id,
                     signal_type=cand.signal_type,
@@ -872,28 +999,62 @@ def run_swing_scan_once(
     }
 
 
-def format_active_swings_summary_html(rc: Any) -> str:
-    """Format active SWING setups for unlisted /swing command and Copilot context."""
+def format_active_swings_summary_html(
+    rc: Any,
+    *,
+    ch_store: ClickHouseSwingStore | None = None,
+) -> str:
+    """Format active SWING setups with live PnL and durable 30d scorecard for /swing."""
+    from tinvest_signal_engine.domain.number_format import signed_float
     from tinvest_signal_engine.domain.signal_horizon import SWING_SIGNAL_LABELS_RU
+    from tinvest_signal_engine.services.shadow_evaluator import _load_json_dict
 
     swings = RedisSwingStore(rc).list_active_swings()
+    prices = _load_json_dict(rc, KEY_MOEX_PRICES) if rc is not None else {}
     _, _, thread_id = _resolve_swing_telegram_target()
+    sections: list[str] = []
     if not swings:
         note = (
             ""
             if thread_id is not None
             else "\n• <i>Отдельный топик для свингов пока не задан (<code>SWING_TELEGRAM_MESSAGE_THREAD_ID</code>).</i>"
         )
-        return f"<b>🧭 Активные свинг-идеи (1–7 дн.)</b>\n• Сейчас нет активных сетапов с потенциалом ≥ 2%.{note}"
-
-    lines = ["<b>🧭 Активные свинг-идеи (1–7 дн.)</b>"]
-    for st in swings[:10]:
-        dir_ru = "ЛОНГ" if st.direction == "long" else "ШОРТ"
-        lbl = SWING_SIGNAL_LABELS_RU.get(st.signal_type, st.signal_type)
-        lines.append(
-            f"• <b>{html.escape(st.ticker)}</b> · {dir_ru} · TP2 <code>{st.tp2_price:g}</code> "
-            f"(+{st.potential_pct:.1f}%) · стоп <code>{st.stop_price:g}</code> · {html.escape(lbl)}"
+        sections.append(
+            f"<b>🧭 Активные свинг-идеи (1–7 дн.)</b>\n• Сейчас нет активных сетапов с потенциалом ≥ 2%.{note}"
         )
-    if thread_id is None:
-        lines.append("• <i>Режим Shadow: задайте <code>SWING_TELEGRAM_MESSAGE_THREAD_ID</code> для авто-доставки в новый топик.</i>")
-    return "\n".join(lines)
+    else:
+        lines = ["<b>🧭 Активные свинг-идеи (1–7 дн.)</b>"]
+        for st in swings[:12]:
+            dir_ru = "ЛОНГ" if st.direction == "long" else "ШОРТ"
+            lbl = SWING_SIGNAL_LABELS_RU.get(st.signal_type, st.signal_type)
+            live_px = _extract_live_price(prices, st.ticker)
+            pnl_part = ""
+            if live_px > 0.0 and st.entry_mid > 0.0:
+                sign = 1.0 if st.direction == "long" else -1.0
+                ret_pct = ((live_px - st.entry_mid) / st.entry_mid) * 100.0 * sign
+                pnl_part = f" · сейчас <code>{live_px:g}</code> (<b>{signed_float(ret_pct, 2)}%</b>)"
+            be_badge = " · 🛡 Б/У" if st.tp1_notified else ""
+            eff_stop = (
+                st.trailing_stop_price
+                if (st.tp1_notified and st.trailing_stop_price > 0.0)
+                else st.stop_price
+            )
+            lines.append(
+                f"• <b>{html.escape(st.ticker)}</b> · {dir_ru}{be_badge}{pnl_part} · "
+                f"TP2 <code>{st.tp2_price:g}</code> · стоп <code>{eff_stop:g}</code> · {html.escape(lbl)}"
+            )
+        if thread_id is None:
+            lines.append(
+                "• <i>Режим Shadow: задайте <code>SWING_TELEGRAM_MESSAGE_THREAD_ID</code> для авто-доставки в новый топик.</i>"
+            )
+        sections.append("\n".join(lines))
+
+    try:
+        store_ch = ch_store if ch_store is not None else ClickHouseSwingStore()
+        summary = store_ch.fetch_summary(days=30)
+        if summary.open_count > 0 or summary.closed_count > 0:
+            sections.append(format_swing_stats_block_html(summary))
+    except Exception as exc:
+        logger.debug("SWING stats summary skipped in /swing: %s", exc)
+
+    return "\n\n".join(sections)

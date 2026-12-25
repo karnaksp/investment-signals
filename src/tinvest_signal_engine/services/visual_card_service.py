@@ -3143,6 +3143,21 @@ def build_signal_stats_card(*, days: int = 7) -> tuple[bytes, str, dict[str, obj
         )
     else:
         caption = f"📊 <b>Статистика сигналов ({win_days} дн.)</b> · оценённых доставок пока нет"
+    try:
+        from tinvest_signal_engine.adapters.clickhouse_swing_store import (
+            ClickHouseSwingStore,
+        )
+        from tinvest_signal_engine.domain.swing_lifecycle import (
+            format_swing_stats_caption_line,
+        )
+
+        sw_line = format_swing_stats_caption_line(
+            ClickHouseSwingStore().fetch_summary(days=win_days)
+        )
+        if sw_line:
+            caption = f"{caption}\n{sw_line}"
+    except Exception as exc:
+        logger.debug("SWING stats caption skipped in /stats card: %s", exc)
     kb = build_stats_window_keyboard("st", active_days=win_days)
     return png, caption, kb
 

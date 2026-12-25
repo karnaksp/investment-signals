@@ -602,7 +602,10 @@ def test_swing_conflict_blocking_reversal_and_realization_clear(monkeypatch: Any
     )
     assert r_same["sent"] == 0
     assert r_same["skipped_active"] == 1
-    assert sent_calls == []
+    assert len(sent_calls) == 1
+    assert sent_calls[0]["reply_to_message_id"] == 501
+    assert "TP1" in sent_calls[0]["text"]
+    sent_calls.clear()
 
     # Active SHORT with higher confluence (4) -> weaker LONG (3) must be SKIP_ACTIVE
     active_strong_short = ActiveSwingState(

@@ -183,7 +183,7 @@ class SwingCandidate:
 
 @dataclass(frozen=True, slots=True)
 class ActiveSwingState:
-    """Compact active swing state cached in Redis for Intraday↔Swing synergy badges."""
+    """Compact active swing state cached in Redis for Intraday↔Swing synergy badges and lifecycle."""
 
     ticker: str
     root: str
@@ -197,6 +197,19 @@ class ActiveSwingState:
     confluence_score: int
     opened_at: datetime
     message_id: int | None = None
+    signal_id: str = ""
+    instrument_id: str = ""
+    tp1_notified: bool = False
+    trailing_stop_price: float = 0.0
+    peak_price: float = 0.0
+    mfe_pct: float = 0.0
+    mae_pct: float = 0.0
+
+    @property
+    def canonical_signal_id(self) -> str:
+        if self.signal_id:
+            return self.signal_id
+        return f"swing:{self.ticker}:{self.signal_type}:{int(self.opened_at.timestamp())}"
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -212,6 +225,13 @@ class ActiveSwingState:
             "confluence_score": self.confluence_score,
             "opened_at": self.opened_at.isoformat(),
             "message_id": self.message_id,
+            "signal_id": self.canonical_signal_id,
+            "instrument_id": self.instrument_id,
+            "tp1_notified": self.tp1_notified,
+            "trailing_stop_price": round(self.trailing_stop_price, 6),
+            "peak_price": round(self.peak_price, 6),
+            "mfe_pct": round(self.mfe_pct, 4),
+            "mae_pct": round(self.mae_pct, 4),
         }
 
     @classmethod
@@ -221,12 +241,16 @@ class ActiveSwingState:
         opened = datetime.fromisoformat(opened_raw) if opened_raw else datetime.now(tz=UTC)
         if opened.tzinfo is None:
             opened = opened.replace(tzinfo=UTC)
+        ticker = str(data.get("ticker") or "")
+        signal_type = str(data.get("signal_type") or "")
+        entry_mid = float(data.get("entry_mid") or 0.0)  # type: ignore[arg-type]
+        raw_peak = float(data.get("peak_price") or 0.0)  # type: ignore[arg-type]
         return cls(
-            ticker=str(data.get("ticker") or ""),
-            root=str(data.get("root") or canonical_swing_root(str(data.get("ticker") or ""))),
-            signal_type=str(data.get("signal_type") or ""),
+            ticker=ticker,
+            root=str(data.get("root") or canonical_swing_root(ticker)),
+            signal_type=signal_type,
             direction=str(data.get("direction") or "long"),
-            entry_mid=float(data.get("entry_mid") or 0.0),  # type: ignore[arg-type]
+            entry_mid=entry_mid,
             stop_price=float(data.get("stop_price") or 0.0),  # type: ignore[arg-type]
             tp1_price=float(data.get("tp1_price") or 0.0),  # type: ignore[arg-type]
             tp2_price=float(data.get("tp2_price") or 0.0),  # type: ignore[arg-type]
@@ -234,6 +258,13 @@ class ActiveSwingState:
             confluence_score=int(data.get("confluence_score") or 0),  # type: ignore[arg-type]
             opened_at=opened,
             message_id=int(raw_mid) if raw_mid is not None else None,  # type: ignore[arg-type]
+            signal_id=str(data.get("signal_id") or ""),
+            instrument_id=str(data.get("instrument_id") or ""),
+            tp1_notified=bool(data.get("tp1_notified")),
+            trailing_stop_price=float(data.get("trailing_stop_price") or 0.0),  # type: ignore[arg-type]
+            peak_price=raw_peak if raw_peak > 0.0 else entry_mid,
+            mfe_pct=float(data.get("mfe_pct") or 0.0),  # type: ignore[arg-type]
+            mae_pct=float(data.get("mae_pct") or 0.0),  # type: ignore[arg-type]
         )
 
 

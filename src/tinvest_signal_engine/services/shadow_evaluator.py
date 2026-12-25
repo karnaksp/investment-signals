@@ -2097,56 +2097,62 @@ def check_signal_lifecycles_once(rc: Any) -> int:
                 store.save_followup(upd_f)
 
     # 2. Emit threaded +1R / target / stop replies for tracked 5m patterns
-    active = store.list_active()
-    if not active:
-        return 0
-
-    token = os.getenv("TELEGRAM_BOT_TOKEN") or load_secret("TELEGRAM_BOT_TOKEN", service_name="delivery_worker")
-    if not token:
-        return 0
-
     sent = 0
-    client = telegram_http_client()
-    try:
-        for tracked in active:
-            hit = lookup_moex_record(tracked.instrument_id, prices) or lookup_moex_record(
-                tracked.ticker, prices
-            )
-            rec = hit[1] if hit else None
-            if not rec or float(rec.get("last") or 0.0) <= 0:
-                continue
-            updated, event = evaluate_tracked_signal(
-                tracked, current_price=float(rec["last"]), now=now
-            )
-            if event is None:
-                if updated != tracked:
-                    store.save(updated)
-                continue
-            if event.reply_html:
-                payload: dict[str, Any] = {
-                    "chat_id": tracked.chat_id,
-                    "text": event.reply_html,
-                    "parse_mode": "HTML",
-                    "disable_web_page_preview": True,
-                    "reply_to_message_id": tracked.message_id,
-                }
-                if tracked.message_thread_id is not None:
-                    payload["message_thread_id"] = tracked.message_thread_id
-                try:
-                    resp = client.post(
-                        f"https://api.telegram.org/bot{token}/sendMessage",
-                        json=payload,
+    active = store.list_active()
+    if active:
+        token = os.getenv("TELEGRAM_BOT_TOKEN") or load_secret("TELEGRAM_BOT_TOKEN", service_name="delivery_worker")
+        if token:
+            client = telegram_http_client()
+            try:
+                for tracked in active:
+                    hit = lookup_moex_record(tracked.instrument_id, prices) or lookup_moex_record(
+                        tracked.ticker, prices
                     )
-                    if resp.status_code == 200:
-                        sent += 1
-                except Exception as exc:
-                    logger.debug("Lifecycle reply failed: %s", exc)
-            if updated.status == "CLOSED":
-                store.remove(tracked.signal_id)
-            else:
-                store.save(updated)
-    finally:
-        client.close()
+                    rec = hit[1] if hit else None
+                    if not rec or float(rec.get("last") or 0.0) <= 0:
+                        continue
+                    updated, event = evaluate_tracked_signal(
+                        tracked, current_price=float(rec["last"]), now=now
+                    )
+                    if event is None:
+                        if updated != tracked:
+                            store.save(updated)
+                        continue
+                    if event.reply_html:
+                        payload: dict[str, Any] = {
+                            "chat_id": tracked.chat_id,
+                            "text": event.reply_html,
+                            "parse_mode": "HTML",
+                            "disable_web_page_preview": True,
+                            "reply_to_message_id": tracked.message_id,
+                        }
+                        if tracked.message_thread_id is not None:
+                            payload["message_thread_id"] = tracked.message_thread_id
+                        try:
+                            resp = client.post(
+                                f"https://api.telegram.org/bot{token}/sendMessage",
+                                json=payload,
+                            )
+                            if resp.status_code == 200:
+                                sent += 1
+                        except Exception as exc:
+                            logger.debug("Lifecycle reply failed: %s", exc)
+                    if updated.status == "CLOSED":
+                        store.remove(tracked.signal_id)
+                    else:
+                        store.save(updated)
+            finally:
+                client.close()
+
+    # 3. Advance active SWING setups (TP1 breakeven/trailing, TP2, stop, 7d expiry + ClickHouse outcomes)
+    try:
+        from tinvest_signal_engine.services.swing_scanner_service import (
+            advance_swing_lifecycles_once,
+        )
+
+        sent += advance_swing_lifecycles_once(rc, prices=prices, send_replies=True, now=now)
+    except Exception as exc:
+        logger.warning("SWING lifecycle check failed: %s", exc)
     return sent
 
 
