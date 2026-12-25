@@ -290,6 +290,10 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "wide7_mxri_1405_cont_long",
             "wide7_mxri_1405_cont_short",
             "wide150_nofx4_1405_cont_short",
+            "prev_r_gt150_mxri_1130_fade_long",
+            "prev_r_gt150_mxri_1130_fade_short",
+            "nr4_mxri_1630_cont_long",
+            "nr4_mxri_1630_cont_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -4038,6 +4042,199 @@ def test_iter41_wide7_and_wide150_1405_post_clearing_detectors() -> None:
     assert (
         evaluate_wide150_nofx4_1405_cont_short_universe(
             {"SVH7_SPBFUT": _mk_history(n_weekdays=14, last_amp=0.004, cur_am_amp=0.012, pre_mult=0.994)}
+        )
+        == []
+    )
+
+
+def test_prev_r_gt150_and_nr4_mxri_detectors() -> None:
+    """Iter 42: expanded prior day (>=1.5x med20) 11:30 fade & Crabel NR4 16:30 cont."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        evaluate_nr4_mxri_1630_cont_universe,
+        evaluate_prev_r_gt150_mxri_1130_fade_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import _SIGNAL_TYPE_RU
+    from tinvest_signal_engine.domain.signal_catalog import (
+        GROUP_SHADOW,
+        SIGNAL_PLAYBOOKS,
+    )
+
+    new_types = (
+        "prev_r_gt150_mxri_1130_fade_long",
+        "prev_r_gt150_mxri_1130_fade_short",
+        "nr4_mxri_1630_cont_long",
+        "nr4_mxri_1630_cont_short",
+    )
+    for st in new_types:
+        assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert st in _SIGNAL_TYPE_RU
+        assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+
+    def _mk_bars(
+        *,
+        amps: list[float],
+        anchor_utc: tuple[int, int],
+        trig_utc: tuple[int, int],
+        pre_mult: float,
+        spread_bps: float = 3.0,
+        extra_trig: bool = False,
+    ) -> list[TradeBar5m]:
+        # Build consecutive weekdays ending on Tuesday 2026-12-22
+        base = date(2026, 12, 22)
+        days: list[date] = []
+        cursor = base - timedelta(days=1)
+        while len(days) < len(amps):
+            if cursor.weekday() < 5:
+                days.append(cursor)
+            cursor -= timedelta(days=1)
+        days.reverse()
+
+        bars: list[TradeBar5m] = []
+        for wd, amp in zip(days, amps, strict=True):
+            start = datetime(wd.year, wd.month, wd.day, 6, 55, tzinfo=UTC)  # 10:00 MSK end
+            for k in range(18):
+                px = 100.0 * (1.0 + amp) if k == 4 else (100.0 * (1.0 - amp) if k == 10 else 100.0)
+                bars.append(
+                    TradeBar5m(
+                        ts=start + timedelta(minutes=10 * k),
+                        close=px,
+                        sum_qty=10.0,
+                        sum_pv=10.0 * px,
+                        n_trades=10,
+                        spread_bps=spread_bps,
+                    )
+                )
+        bars.append(
+            TradeBar5m(
+                ts=datetime(base.year, base.month, base.day, anchor_utc[0], anchor_utc[1], tzinfo=UTC),
+                close=100.0,
+                sum_qty=20.0,
+                sum_pv=2000.0,
+                n_trades=20,
+                spread_bps=spread_bps,
+            )
+        )
+        bars.append(
+            TradeBar5m(
+                ts=datetime(base.year, base.month, base.day, trig_utc[0], trig_utc[1], tzinfo=UTC),
+                close=100.0 * pre_mult,
+                sum_qty=30.0,
+                sum_pv=30.0 * 100.0 * pre_mult,
+                n_trades=30,
+                spread_bps=spread_bps,
+            )
+        )
+        if extra_trig:
+            bars.append(
+                TradeBar5m(
+                    ts=datetime(base.year, base.month, base.day, trig_utc[0], trig_utc[1] + 5, tzinfo=UTC),
+                    close=100.0 * pre_mult,
+                    sum_qty=30.0,
+                    sum_pv=30.0 * 100.0 * pre_mult,
+                    n_trades=30,
+                    spread_bps=spread_bps,
+                )
+            )
+        return bars
+
+    # prev_r_gt150: 15 calm prior days + 1 expanded day (2.0x+) -> fade long on drop, fade short on rally
+    amps_exp = [0.005] * 15 + [0.012]
+    p_long = evaluate_prev_r_gt150_mxri_1130_fade_universe(
+        {
+            "MXH7_SPBFUT": _mk_bars(amps=amps_exp, anchor_utc=(7, 25), trig_utc=(8, 25), pre_mult=0.994),
+            "GDH7_SPBFUT": _mk_bars(amps=amps_exp, anchor_utc=(7, 25), trig_utc=(8, 25), pre_mult=0.994),
+        }
+    )
+    assert len(p_long) == 1
+    assert p_long[0].signal_type == "prev_r_gt150_mxri_1130_fade_long"
+    assert p_long[0].direction == "long"
+
+    p_short = evaluate_prev_r_gt150_mxri_1130_fade_universe(
+        {"RIH7_SPBFUT": _mk_bars(amps=amps_exp, anchor_utc=(7, 25), trig_utc=(8, 25), pre_mult=1.006)}
+    )
+    assert len(p_short) == 1
+    assert p_short[0].signal_type == "prev_r_gt150_mxri_1130_fade_short"
+    assert p_short[0].direction == "short"
+
+    # prev_r_gt150 negatives: calm last day, small move (<40bp), duplicate trigger, wide spread, <15 days
+    assert (
+        evaluate_prev_r_gt150_mxri_1130_fade_universe(
+            {"MXH7_SPBFUT": _mk_bars(amps=[0.005] * 16, anchor_utc=(7, 25), trig_utc=(8, 25), pre_mult=0.994)}
+        )
+        == []
+    )
+    assert (
+        evaluate_prev_r_gt150_mxri_1130_fade_universe(
+            {"MXH7_SPBFUT": _mk_bars(amps=amps_exp, anchor_utc=(7, 25), trig_utc=(8, 25), pre_mult=0.998)}
+        )
+        == []
+    )
+    assert (
+        evaluate_prev_r_gt150_mxri_1130_fade_universe(
+            {"MXH7_SPBFUT": _mk_bars(amps=amps_exp, anchor_utc=(7, 25), trig_utc=(8, 25), pre_mult=0.994, extra_trig=True)}
+        )
+        == []
+    )
+    assert (
+        evaluate_prev_r_gt150_mxri_1130_fade_universe(
+            {"MXH7_SPBFUT": _mk_bars(amps=amps_exp, anchor_utc=(7, 25), trig_utc=(8, 25), pre_mult=0.994, spread_bps=20.0)}
+        )
+        == []
+    )
+    assert (
+        evaluate_prev_r_gt150_mxri_1130_fade_universe(
+            {"MXH7_SPBFUT": _mk_bars(amps=[0.005] * 13 + [0.012], anchor_utc=(7, 25), trig_utc=(8, 25), pre_mult=0.994)}
+        )
+        == []
+    )
+
+    # NR4: last day strictly narrowest of 4 -> cont long on rally, cont short on drop; excludes non-MX/RI
+    amps_nr4 = [0.012, 0.010, 0.009, 0.004]
+    n_long = evaluate_nr4_mxri_1630_cont_universe(
+        {
+            "MXH7_SPBFUT": _mk_bars(amps=amps_nr4, anchor_utc=(12, 25), trig_utc=(13, 25), pre_mult=1.006),
+            "SVH7_SPBFUT": _mk_bars(amps=amps_nr4, anchor_utc=(12, 25), trig_utc=(13, 25), pre_mult=1.006),
+        }
+    )
+    assert len(n_long) == 1
+    assert n_long[0].signal_type == "nr4_mxri_1630_cont_long"
+    assert n_long[0].direction == "long"
+
+    n_short = evaluate_nr4_mxri_1630_cont_universe(
+        {"RIH7_SPBFUT": _mk_bars(amps=amps_nr4, anchor_utc=(12, 25), trig_utc=(13, 25), pre_mult=0.994)}
+    )
+    assert len(n_short) == 1
+    assert n_short[0].signal_type == "nr4_mxri_1630_cont_short"
+    assert n_short[0].direction == "short"
+
+    # NR4 negatives: wide last day, small move (<40bp), duplicate trigger, wide spread, <4 days
+    assert (
+        evaluate_nr4_mxri_1630_cont_universe(
+            {"MXH7_SPBFUT": _mk_bars(amps=[0.004, 0.005, 0.006, 0.012], anchor_utc=(12, 25), trig_utc=(13, 25), pre_mult=1.006)}
+        )
+        == []
+    )
+    assert (
+        evaluate_nr4_mxri_1630_cont_universe(
+            {"MXH7_SPBFUT": _mk_bars(amps=amps_nr4, anchor_utc=(12, 25), trig_utc=(13, 25), pre_mult=1.002)}
+        )
+        == []
+    )
+    assert (
+        evaluate_nr4_mxri_1630_cont_universe(
+            {"MXH7_SPBFUT": _mk_bars(amps=amps_nr4, anchor_utc=(12, 25), trig_utc=(13, 25), pre_mult=1.006, extra_trig=True)}
+        )
+        == []
+    )
+    assert (
+        evaluate_nr4_mxri_1630_cont_universe(
+            {"MXH7_SPBFUT": _mk_bars(amps=amps_nr4, anchor_utc=(12, 25), trig_utc=(13, 25), pre_mult=1.006, spread_bps=20.0)}
+        )
+        == []
+    )
+    assert (
+        evaluate_nr4_mxri_1630_cont_universe(
+            {"MXH7_SPBFUT": _mk_bars(amps=[0.010, 0.009, 0.004], anchor_utc=(12, 25), trig_utc=(13, 25), pre_mult=1.006)}
         )
         == []
     )
