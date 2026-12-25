@@ -16,6 +16,8 @@ from tinvest_signal_engine.domain.global_venues import (
     compute_cross_venue_snapshot,
 )
 from tinvest_signal_engine.domain.indicators.cross_venue_arbitrage import (
+    FROZEN_REF_GUARD_SIGNAL_TYPES,
+    build_cross_venue_ref_signature,
     collect_cross_venue_shadow_signals,
 )
 from tinvest_signal_engine.domain.market_regime import (
@@ -27,6 +29,12 @@ from tinvest_signal_engine.domain.shadow_evaluation import (
     ShadowObservation,
     classify_bar_regime,
     select_best_horizon_verdict,
+)
+from tinvest_signal_engine.domain.us_market_calendar import (
+    US_PREMARKET_OPEN_MINUTES_ET,
+    US_REGULAR_OPEN_MINUTES_ET,
+    us_extended_close_minutes_et,
+    us_regular_close_minutes_et,
 )
 
 if TYPE_CHECKING:
@@ -90,15 +98,17 @@ class CrossVenueBacktestResult:
 
 def classify_us_equity_session(ts_utc: datetime) -> str:
     """Classify a UTC timestamp into US equity session: pre | regular | post | closed."""
-    ny = ts_utc.astimezone(_NY_TZ)
-    if ny.weekday() >= 5:
+    ny = _ensure_utc(ts_utc).astimezone(_NY_TZ)
+    reg_close = us_regular_close_minutes_et(ny.date())
+    ext_close = us_extended_close_minutes_et(ny.date())
+    if reg_close is None or ext_close is None:
         return "closed"
     hm = ny.hour * 60 + ny.minute
-    if 4 * 60 <= hm < 9 * 60 + 30:
+    if US_PREMARKET_OPEN_MINUTES_ET <= hm < US_REGULAR_OPEN_MINUTES_ET:
         return "pre"
-    if 9 * 60 + 30 <= hm < 16 * 60:
+    if US_REGULAR_OPEN_MINUTES_ET <= hm < reg_close:
         return "regular"
-    if 16 * 60 <= hm < 20 * 60:
+    if reg_close <= hm < ext_close:
         return "post"
     return "closed"
 
@@ -145,6 +155,9 @@ def _build_us_equity_quote(
     cur_reg_date = state.get("cur_reg_date")
     pre_px: float | None = state.get("pre_px")
     post_px: float | None = state.get("post_px")
+    reg_ts: datetime | None = state.get("reg_ts")
+    pre_ts: datetime | None = state.get("pre_ts")
+    post_ts: datetime | None = state.get("post_ts")
     while cur_ptr <= idx:
         b = bars[cur_ptr]
         if b.close > 0:
@@ -155,13 +168,19 @@ def _build_us_equity_quote(
                     prev_reg_close = official_close
                 cur_reg_date = ny_date
                 official_close = b.close
+                reg_ts = b.available_at
                 pre_px = None
+                pre_ts = None
                 post_px = None
+                post_ts = None
             elif sess == "post":
                 post_px = b.close
+                post_ts = b.available_at
             elif sess == "pre":
                 pre_px = b.close
+                pre_ts = b.available_at
                 post_px = None
+                post_ts = None
         cur_ptr += 1
     state["ptr"] = cur_ptr
     state["official_close"] = official_close
@@ -169,6 +188,9 @@ def _build_us_equity_quote(
     state["cur_reg_date"] = cur_reg_date
     state["pre_px"] = pre_px
     state["post_px"] = post_px
+    state["reg_ts"] = reg_ts
+    state["pre_ts"] = pre_ts
+    state["post_ts"] = post_ts
 
     if official_close is None or official_close <= 0:
         return None
@@ -190,6 +212,9 @@ def _build_us_equity_quote(
         change_pct=round(chg_pct, 3) if chg_pct is not None else None,
         change_5m_pct=round(chg_5m, 3),
         captured_at=t.isoformat(),
+        premarket_time=pre_ts.isoformat() if pre_ts is not None else "",
+        postmarket_time=post_ts.isoformat() if post_ts is not None else "",
+        regular_time=reg_ts.isoformat() if reg_ts is not None else "",
     )
 
 
@@ -358,6 +383,7 @@ def run_cross_venue_backtest(
     basis_rings: dict[str, deque[tuple[datetime, float]]] = {}
     basis_cache: dict[str, BasisHistoryStats] = {}
     last_trigger_at: dict[tuple[str, str], datetime] = {}
+    last_cross_venue_ref: dict[tuple[str, str], tuple[str, str, float]] = {}
 
     triggers: list[BacktestTrigger] = []
     observations: list[BacktestObservation] = []
@@ -409,6 +435,13 @@ def run_cross_venue_backtest(
                 prev_at = last_trigger_at.get(cd_key)
                 if prev_at is not None and (t - prev_at).total_seconds() < cooldown_seconds:
                     continue
+                ref_sig: tuple[str, str, float] | None = None
+                if sig.signal_type in FROZEN_REF_GUARD_SIGNAL_TYPES:
+                    ref_sig = build_cross_venue_ref_signature(
+                        sig.external_symbol, sig.anchor_price, t
+                    )
+                    if last_cross_venue_ref.get(cd_key) == ref_sig:
+                        continue
                 local_key = base_to_key.get(tk_u)
                 if not local_key or local_key not in moex_prices:
                     continue
@@ -416,6 +449,8 @@ def run_cross_venue_backtest(
                 if entry_px <= 0:
                     continue
                 last_trigger_at[cd_key] = t
+                if ref_sig is not None:
+                    last_cross_venue_ref[cd_key] = ref_sig
                 triggers.append(
                     BacktestTrigger(
                         at=t,

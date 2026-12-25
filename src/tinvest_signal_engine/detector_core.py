@@ -63,6 +63,8 @@ from .domain.indicators import (
     moscow_date_str,
 )
 from .domain.indicators.cross_venue_arbitrage import (
+    FROZEN_REF_GUARD_SIGNAL_TYPES,
+    build_cross_venue_ref_signature,
     collect_cross_venue_shadow_signals,
     is_cross_venue_local_ticker,
 )
@@ -211,6 +213,7 @@ class SignalDetector:
         )
         # Последние unary-снимки по instrument_id (не сериализуем в Redis).
         self._unary_context: dict[str, dict[str, Any]] = {}
+        self._last_cross_venue_ref: dict[tuple[str, str], tuple[str, str, float]] = {}
         self._pending_observations: list[DetectorObservation] = []
 
     @property
@@ -3745,13 +3748,20 @@ class SignalDetector:
             return None
         if chosen is None:
             return None
+        ref_sig: tuple[str, str, float] | None = None
+        if chosen.signal_type in FROZEN_REF_GUARD_SIGNAL_TYPES:
+            ref_sig = build_cross_venue_ref_signature(
+                chosen.external_symbol, chosen.anchor_price, event.source_time
+            )
+            if self._last_cross_venue_ref.get((chosen.signal_type, base)) == ref_sig:
+                return None
         is_long = chosen.signal_type.endswith("_long")
         gap = abs(chosen.basis_bps) / 10_000.0
         target_frac = min(0.015, max(0.003, 0.6 * gap))
         stop_frac = min(0.02, max(0.004, 0.5 * gap))
         target = bar.close * (1.0 + target_frac) if is_long else bar.close * (1.0 - target_frac)
         invalidation = bar.close * (1.0 - stop_frac) if is_long else bar.close * (1.0 + stop_frac)
-        return self._build_promoted_shadow_signal(
+        sig = self._build_promoted_shadow_signal(
             event=event,
             state=state,
             cfg=cfg,
@@ -3774,6 +3784,9 @@ class SignalDetector:
             cooldown_seconds=3600,
             window_seconds=300,
         )
+        if sig is not None and ref_sig is not None:
+            self._last_cross_venue_ref[(chosen.signal_type, base)] = ref_sig
+        return sig
 
     def _process_candle_event(
         self,

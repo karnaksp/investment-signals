@@ -18,6 +18,9 @@ from tinvest_signal_engine.domain.futures_expiration import (
 )
 from tinvest_signal_engine.domain.number_format import signed_float
 from tinvest_signal_engine.domain.text_utils import truncate_multiline_ellipsis
+from tinvest_signal_engine.domain.us_market_calendar import (
+    is_premarket_older_than_regular,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -157,6 +160,12 @@ class ExternalVenueQuote:
     orderbook: ExternalOrderbookSummary | None = None
     tape: ExternalTapeSummary | None = None
     captured_at: str = ""
+    premarket_time: str = ""
+    postmarket_time: str = ""
+    regular_time: str = ""
+    premarket_volume: float | None = None
+    premarket_change_pct: float | None = None
+    update_mode: str = ""
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -180,6 +189,12 @@ class ExternalVenueQuote:
             "orderbook": self.orderbook.to_dict() if self.orderbook is not None else None,
             "tape": self.tape.to_dict() if self.tape is not None else None,
             "captured_at": self.captured_at,
+            "premarket_time": self.premarket_time,
+            "postmarket_time": self.postmarket_time,
+            "regular_time": self.regular_time,
+            "premarket_volume": self.premarket_volume,
+            "premarket_change_pct": self.premarket_change_pct,
+            "update_mode": self.update_mode,
         }
 
     @classmethod
@@ -221,6 +236,12 @@ class ExternalVenueQuote:
                 else None
             ),
             captured_at=str(data.get("captured_at") or ""),
+            premarket_time=str(data.get("premarket_time") or ""),
+            postmarket_time=str(data.get("postmarket_time") or ""),
+            regular_time=str(data.get("regular_time") or ""),
+            premarket_volume=_opt_float(data.get("premarket_volume")),
+            premarket_change_pct=_opt_float(data.get("premarket_change_pct")),
+            update_mode=str(data.get("update_mode") or ""),
         )
 
 
@@ -346,6 +367,16 @@ def merge_external_venue_quotes(
                 orderbook=fq.orderbook if fq.orderbook is not None else prev.orderbook,
                 tape=fq.tape if fq.tape is not None else prev.tape,
                 captured_at=fq.captured_at or prev.captured_at,
+                premarket_time=fq.premarket_time or prev.premarket_time,
+                postmarket_time=fq.postmarket_time or prev.postmarket_time,
+                regular_time=fq.regular_time or prev.regular_time,
+                premarket_volume=fq.premarket_volume if fq.premarket_volume is not None else prev.premarket_volume,
+                premarket_change_pct=(
+                    fq.premarket_change_pct
+                    if fq.premarket_change_pct is not None
+                    else prev.premarket_change_pct
+                ),
+                update_mode=fq.update_mode or prev.update_mode,
             )
         else:
             merged_fresh[key] = fq
@@ -720,7 +751,11 @@ def compute_cross_venue_snapshot(
         if q.asset_group == "us_equity":
             if q.postmarket_price and q.postmarket_price > 0:
                 anchor_px, anchor_label = q.postmarket_price, "US Post"
-            elif q.premarket_price and q.premarket_price > 0:
+            elif (
+                q.premarket_price
+                and q.premarket_price > 0
+                and not is_premarket_older_than_regular(q)
+            ):
                 anchor_px, anchor_label = q.premarket_price, "US Pre"
             elif q.official_close and q.official_close > 0:
                 anchor_px, anchor_label = q.official_close, "US Close"

@@ -194,6 +194,10 @@ def test_session_handover_windows_and_weekend_neo_suppression() -> None:
         premarket_price=142.8,  # +2.0% premarket
         vwap=142.5,
         change_5m_pct=0.65,
+        premarket_time="2026-12-22T09:00:00+00:00",  # 04:00 EST active premarket
+        regular_time="2026-12-21T14:30:00+00:00",
+        premarket_volume=150_000.0,
+        captured_at="2026-12-22T10:29:30+00:00",
     )
     shfe_q = ExternalVenueQuote(
         venue="SHFE",
@@ -221,6 +225,9 @@ def test_session_handover_windows_and_weekend_neo_suppression() -> None:
 
     # 16:40 MSK (13:40 UTC, Tuesday) -> US cash open convergence fires
     t_open = datetime(2026, 12, 22, 13, 40, tzinfo=UTC)
+    nvda_open_q = ExternalVenueQuote(
+        **{**nvda_q.to_dict(), "captured_at": "2026-12-22T13:39:30+00:00"}  # type: ignore[arg-type]
+    )
     open_comp = CrossVenueComparison(
         asset_group="us_equity",
         label_ru="NVIDIA (US)",
@@ -238,13 +245,16 @@ def test_session_handover_windows_and_weekend_neo_suppression() -> None:
         vwap=142.5,
         note_ru="",
     )
-    assert detect_us_cash_open_convergence((nvda_q,), (open_comp,), now_utc=t_open)[0].signal_type == "us_cash_open_convergence_long"
-    assert detect_us_cash_open_convergence((nvda_q,), (open_comp,), now_utc=t_pre) == []
+    assert detect_us_cash_open_convergence((nvda_open_q,), (open_comp,), now_utc=t_open)[0].signal_type == "us_cash_open_convergence_long"
+    assert detect_us_cash_open_convergence((nvda_open_q,), (open_comp,), now_utc=t_pre) == []
 
     # 19:02 MSK (16:02 UTC, Tuesday) -> post-clearing catchup fires
     t_clr = datetime(2026, 12, 22, 16, 2, tzinfo=UTC)
-    assert detect_post_clearing_us_catchup((nvda_q,), moex_prices, now_utc=t_clr)[0].signal_type == "post_clearing_us_catchup_long"
-    assert detect_post_clearing_us_catchup((nvda_q,), moex_prices, now_utc=t_pre) == []
+    nvda_clr_q = ExternalVenueQuote(
+        **{**nvda_q.to_dict(), "regular_time": "2026-12-22T14:30:00+00:00", "captured_at": "2026-12-22T16:01:30+00:00"}  # type: ignore[arg-type]
+    )
+    assert detect_post_clearing_us_catchup((nvda_clr_q,), moex_prices, now_utc=t_clr)[0].signal_type == "post_clearing_us_catchup_long"
+    assert detect_post_clearing_us_catchup((nvda_clr_q,), moex_prices, now_utc=t_pre) == []
 
     # Saturday 14:00 MSK (11:00 UTC) -> weekend Neo fade fires, suppressed by Tier-1 news
     t_wk = datetime(2026, 12, 26, 11, 0, tzinfo=UTC)
@@ -336,6 +346,10 @@ def test_weekend_shadow_evaluator_fast_crypto_and_pre_us_checkpoint() -> None:
             official_close=140.0,
             premarket_price=143.0,
             postmarket_price=141.0,
+            premarket_time="2026-12-22T09:00:00+00:00",
+            regular_time="2026-12-21T14:30:00+00:00",
+            premarket_volume=200_000.0,
+            captured_at="2026-12-22T13:14:30+00:00",
         ),
     )
     store.save_quotes(quotes)

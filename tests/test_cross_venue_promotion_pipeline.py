@@ -224,6 +224,10 @@ def test_detector_cross_venue_bridge_and_delivery_policy() -> None:
                     price=142.8,
                     official_close=140.0,
                     premarket_price=142.8,  # +2.0% premarket
+                    premarket_time="2026-12-22T09:00:00+00:00",
+                    regular_time="2026-12-21T14:30:00+00:00",
+                    premarket_volume=100_000.0,
+                    captured_at="2026-12-22T10:29:30+00:00",
                 ),
             ),
             basis_stats={},

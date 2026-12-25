@@ -18,6 +18,14 @@ from tinvest_signal_engine.domain.indicators.wave2_patterns import (
 )
 from tinvest_signal_engine.domain.number_format import signed_float
 from tinvest_signal_engine.domain.text_utils import format_display_ticker
+from tinvest_signal_engine.domain.us_market_calendar import (
+    NY_TZ,
+    is_us_extended_session_open,
+    is_us_market_trading_day,
+    is_us_premarket_quote_fresh,
+    is_us_premarket_session_open,
+    is_us_session_quote_fresh,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -79,6 +87,30 @@ CROSS_VENUE_LIVE_ONLY_SIGNAL_TYPES: frozenset[str] = frozenset(
         "okx_funding_crowding_fade_short",
     }
 )
+
+# US session-bound signals that must not re-fire after cooldown on an unchanged anchor quote.
+FROZEN_REF_GUARD_SIGNAL_TYPES: frozenset[str] = frozenset(
+    {
+        "us_premarket_neo_lead_lag_long",
+        "us_premarket_neo_lead_lag_short",
+        "us_cash_open_convergence_long",
+        "us_cash_open_convergence_short",
+        "post_clearing_us_catchup_long",
+        "post_clearing_us_catchup_short",
+    }
+)
+
+
+def build_cross_venue_ref_signature(
+    external_symbol: str,
+    anchor_price: float,
+    now_utc: datetime,
+) -> tuple[str, str, float]:
+    """Build per-NY-day signature identifying an external reference quote value."""
+    dt = now_utc if now_utc.tzinfo is not None else now_utc.replace(tzinfo=UTC)
+    ny_day = dt.astimezone(NY_TZ).date().isoformat()
+    return (ny_day, (external_symbol or "").strip().upper(), round(float(anchor_price), 6))
+
 
 _FORTS_MONTH_CODES = frozenset("FGHJKMNQUVXZ")
 
@@ -374,14 +406,17 @@ def detect_us_premarket_neo_lead_lag(
     min_gap_bps: float = 70.0,
     flat_drift_bps: float = 120.0,
 ) -> list[CrossVenueSignal]:
-    """Mon–Fri 11:00–16:25 MSK: US premarket move vs lagging Neo, or Neo drift on flat premarket."""
-    msk = _to_msk(now_utc)
-    hm = msk.hour * 60 + msk.minute
-    if msk.weekday() >= 5 or not (11 * 60 <= hm <= 16 * 60 + 25):
+    """US trading days 04:00–09:30 ET: fresh US premarket move vs lagging Neo, or Neo drift."""
+    if not is_us_premarket_session_open(now_utc):
         return []
     out: list[CrossVenueSignal] = []
     for q in quotes:
-        if q.asset_group != "us_equity" or not q.premarket_price or not q.official_close or q.official_close <= 0:
+        if (
+            q.asset_group != "us_equity"
+            or not is_us_premarket_quote_fresh(q, now_utc)
+            or q.premarket_price is None
+            or q.official_close is None
+        ):
             continue
         pre_mv_pct = ((q.premarket_price - q.official_close) / q.official_close) * 100.0
         for lt in q.local_tickers:
@@ -439,16 +474,24 @@ def detect_us_cash_open_convergence(
     now_utc: datetime,
     min_basis_bps: float = 65.0,
 ) -> list[CrossVenueSignal]:
-    """Mon–Fri 16:25–17:05 MSK: convergence to US cash tape / VWAP on open."""
+    """US trading days 16:25–17:05 MSK: convergence to US cash tape / VWAP on open."""
     msk = _to_msk(now_utc)
     hm = msk.hour * 60 + msk.minute
-    if msk.weekday() >= 5 or not (16 * 60 + 25 <= hm <= 17 * 60 + 5):
+    if (
+        msk.weekday() >= 5
+        or not is_us_market_trading_day(now_utc)
+        or not (16 * 60 + 25 <= hm <= 17 * 60 + 5)
+    ):
         return []
-    del quotes
+    quotes_by_sym = {q.symbol: q for q in quotes}
     out: list[CrossVenueSignal] = []
     for c in comparisons:
         if c.asset_group not in {"us_equity", "metals", "energy"} or c.basis_bps is None:
             continue
+        if c.asset_group == "us_equity":
+            ext_q = quotes_by_sym.get(c.external_symbol)
+            if ext_q is not None and not is_us_session_quote_fresh(ext_q, now_utc):
+                continue
         if abs(c.basis_bps) < min_basis_bps or abs(c.basis_bps) > 1200.0:
             continue
         if c.basis_sample_count >= 20 and c.basis_zscore is not None and abs(c.basis_zscore) < 1.8:
@@ -542,6 +585,11 @@ def detect_post_clearing_us_catchup(
     out: list[CrossVenueSignal] = []
     for q in quotes:
         if q.asset_group not in {"us_equity", "metals", "energy", "crypto"}:
+            continue
+        if q.asset_group == "us_equity" and (
+            not is_us_extended_session_open(now_utc)
+            or not is_us_session_quote_fresh(q, now_utc)
+        ):
             continue
         ext_5m = q.change_5m_pct
         if ext_5m is None or abs(ext_5m) < min_ext_5m_pct:

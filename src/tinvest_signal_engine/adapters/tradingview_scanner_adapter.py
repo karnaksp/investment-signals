@@ -85,6 +85,12 @@ TV_AMERICA_COLUMNS: tuple[str, ...] = (
     "RSI",
     "change|1",
     "change|5",
+    "premarket_time",
+    "postmarket_time",
+    "time",
+    "premarket_volume",
+    "premarket_change",
+    "update_mode",
 )
 
 
@@ -98,6 +104,16 @@ def _opt_num(raw: object) -> float | None:
     except (TypeError, ValueError):
         return None
     return val if math.isfinite(val) else None
+
+
+def _opt_epoch_iso(raw: object) -> str:
+    ts = _opt_num(raw)
+    if ts is None or ts <= 0:
+        return ""
+    try:
+        return datetime.fromtimestamp(int(ts), tz=UTC).isoformat()
+    except (OSError, OverflowError, ValueError):
+        return ""
 
 
 def _parse_tv_scan_rows(
@@ -137,6 +153,13 @@ def _parse_tv_scan_rows(
             rsi = _opt_num(vals[6] if len(vals) > 6 else None)
             chg1 = _opt_num(vals[7] if len(vals) > 7 else None)
             chg5 = _opt_num(vals[8] if len(vals) > 8 else None)
+            pre_time = _opt_epoch_iso(vals[9] if len(vals) > 9 else None)
+            post_time = _opt_epoch_iso(vals[10] if len(vals) > 10 else None)
+            reg_time = _opt_epoch_iso(vals[11] if len(vals) > 11 else None)
+            pre_vol = _opt_num(vals[12] if len(vals) > 12 else None)
+            pre_chg = _opt_num(vals[13] if len(vals) > 13 else None)
+            raw_mode = vals[14] if len(vals) > 14 else None
+            update_mode = raw_mode.strip() if isinstance(raw_mode, str) else ""
             official_close = close_px
             live_px = post_px if (post_px and post_px > 0) else (pre_px if (pre_px and pre_px > 0) else close_px)
         else:
@@ -148,6 +171,12 @@ def _parse_tv_scan_rows(
             chg5 = _opt_num(vals[6] if len(vals) > 6 else None)
             pre_px = None
             post_px = None
+            pre_time = ""
+            post_time = ""
+            reg_time = ""
+            pre_vol = None
+            pre_chg = None
+            update_mode = ""
             official_close = close_px
             live_px = close_px
 
@@ -169,6 +198,12 @@ def _parse_tv_scan_rows(
                 change_5m_pct=round(chg5, 3) if chg5 is not None else None,
                 volume_24h=volume if (volume and volume > 0) else None,
                 captured_at=captured_at,
+                premarket_time=pre_time,
+                postmarket_time=post_time,
+                regular_time=reg_time,
+                premarket_volume=pre_vol if (pre_vol is not None and pre_vol >= 0) else None,
+                premarket_change_pct=round(pre_chg, 3) if pre_chg is not None else None,
+                update_mode=update_mode,
             )
         )
     return parsed

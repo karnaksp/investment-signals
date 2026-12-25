@@ -598,6 +598,10 @@ def _persist_shadow_triggers(
     from tinvest_signal_engine.domain.detector_overrides_control import (
         resolve_detector_effective_state,
     )
+    from tinvest_signal_engine.domain.indicators.cross_venue_arbitrage import (
+        FROZEN_REF_GUARD_SIGNAL_TYPES,
+        build_cross_venue_ref_signature,
+    )
 
     rotation = load_detector_rotation_config()
     fresh_triggers: list[dict[str, object]] = []
@@ -684,6 +688,29 @@ def _persist_shadow_triggers(
         else:
             cd_seconds = SHADOW_LIVE_COOLDOWN_SECONDS
         cd_key = f"{KEY_SHADOW_COOLDOWN_PREFIX}{st}:{tk}"
+        ref_key: str | None = None
+        ref_val: str | None = None
+        if st in FROZEN_REF_GUARD_SIGNAL_TYPES and t.get("anchor_price") is not None:
+            raw_at = str(t.get("at") or "")
+            try:
+                ref_dt = datetime.fromisoformat(raw_at) if raw_at else datetime.now(tz=UTC)
+            except ValueError:
+                ref_dt = datetime.now(tz=UTC)
+            ny_day, ext_sym, anc_px = build_cross_venue_ref_signature(
+                str(t.get("external_symbol") or ""),
+                float(t["anchor_price"]),  # type: ignore[arg-type]
+                ref_dt,
+            )
+            ref_key = f"shadow:live:last_ref:{st}:{tk}"
+            ref_val = f"{ny_day}:{ext_sym}:{anc_px}"
+            prev_raw = rc.get(ref_key)
+            prev_val = (
+                prev_raw.decode("utf-8")
+                if isinstance(prev_raw, (bytes, bytearray))
+                else (str(prev_raw) if prev_raw is not None else None)
+            )
+            if prev_val == ref_val:
+                continue
         try:
             acquired = rc.set(cd_key, "1", nx=True, ex=cd_seconds)
         except TypeError:
@@ -693,6 +720,8 @@ def _persist_shadow_triggers(
                 rc.set(cd_key, "1", ex=cd_seconds)
                 acquired = True
         if acquired:
+            if ref_key is not None and ref_val is not None:
+                rc.set(ref_key, ref_val, ex=86_400)
             t["effective_mode"] = mode
             fresh_triggers.append(t)
 
@@ -1052,6 +1081,8 @@ def _evaluate_cross_venue_triggers(
                 "ticker": sig.ticker,
                 "entry_price": sig.entry_price,
                 "detail": sig.reason_ru,
+                "external_symbol": sig.external_symbol,
+                "anchor_price": sig.anchor_price,
             }
             for sig in sigs
             if not fast_crypto_only or sig.signal_type in FAST_CRYPTO_SHADOW_SIGNAL_TYPES
