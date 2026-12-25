@@ -41,7 +41,7 @@ def test_corr_tile_style_five_tier_ramp() -> None:
     ) == 10
     assert none_bg == zero_bg
     assert pos_mid_bg != pos_strong_bg
-    assert pos_mid_fg == (15, 23, 42, 255)
+    assert pos_mid_fg == (248, 250, 252, 255)
     assert pos_strong_fg == (255, 255, 255, 255)
     assert pos_max_fg == (255, 255, 255, 255)
     assert neg_strong_fg == (255, 255, 255, 255)

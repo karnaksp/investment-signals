@@ -23,7 +23,7 @@ def _blue_text_pixels(img: Image.Image, box: tuple[int, int, int, int]) -> int:
         1
         for x in range(x0, x1)
         for y in range(y0, y1)
-        if (px := img.getpixel((x, y)))[2] > 165 and px[2] - px[0] > 70 and px[1] < 135
+        if (px := img.getpixel((x, y)))[2] > 180 and px[1] > 140 and px[2] - px[0] > 70
     )
 
 
@@ -75,11 +75,11 @@ def test_portfolio_radar_empty_pill_contrast_zero_kpis_and_ru_label() -> None:
     pill_box = (840, 32, 1040, 66)
     pill_bg_px = sum(
         1 for x in range(pill_box[0], pill_box[2]) for y in range(pill_box[1], pill_box[3])
-        if img_empty.getpixel((x, y)) == (226, 232, 240)
+        if img_empty.getpixel((x, y)) == (30, 41, 59)
     )
     blue_pill_px = sum(
         1 for x in range(pill_box[0], pill_box[2]) for y in range(pill_box[1], pill_box[3])
-        if img_empty.getpixel((x, y)) == (239, 246, 255)
+        if img_empty.getpixel((x, y)) == (18, 42, 68)
     )
     assert pill_bg_px >= 500
     assert blue_pill_px == 0

@@ -471,7 +471,22 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
 
     regime_store = RedisMarketRegimeStore(rc)
     regime = regime_store.load_regime()
-    quotes = regime_store.load_global_quotes()
+    raw_quotes = regime_store.load_global_quotes()
+    try:
+        from tinvest_signal_engine.adapters.redis_global_venues import (
+            RedisGlobalVenueStore,
+        )
+        from tinvest_signal_engine.domain.market_regime import (
+            apply_commodity_spot_overlay,
+        )
+
+        quotes = apply_commodity_spot_overlay(
+            raw_quotes,
+            RedisGlobalVenueStore(rc).load_quotes(),
+            now=datetime.now(tz=UTC),
+        )
+    except Exception:
+        quotes = raw_quotes
     moex_prices = _load_dict("market:moex:prices")
     moex_levels = _load_dict("market:moex:levels")
     profile_store = RedisTraderProfileStore(rc)

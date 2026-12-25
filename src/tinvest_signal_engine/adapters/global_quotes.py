@@ -11,7 +11,10 @@ from typing import TYPE_CHECKING
 import httpx
 
 from tinvest_signal_engine.application.market_regime import GlobalQuoteProviderPort
-from tinvest_signal_engine.domain.market_regime import GlobalQuote
+from tinvest_signal_engine.domain.market_regime import (
+    GlobalQuote,
+    is_global_quote_market_closed,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -143,10 +146,24 @@ class YahooGlobalQuotesAdapter(GlobalQuoteProviderPort):
                 if len(valid_closes) >= 2
                 else prev_f
             )
+            rt_raw = meta.get("regularMarketTime")
+            market_time: datetime | None = None
+            if rt_raw is not None and not isinstance(rt_raw, bool):
+                rt_val = float(rt_raw)
+                if math.isfinite(rt_val) and rt_val > 0:
+                    market_time = datetime.fromtimestamp(int(rt_val), tz=UTC)
+            exch_tz = str(meta.get("exchangeTimezoneName") or "").strip() or None
+            market_closed = is_global_quote_market_closed(
+                symbol, market_time, now, exchange_tz=exch_tz
+            )
             change_pct = (
-                ((price_f - ref_close) / ref_close) * 100.0
-                if ref_close and ref_close > 0
-                else None
+                None
+                if market_closed
+                else (
+                    ((price_f - ref_close) / ref_close) * 100.0
+                    if ref_close and ref_close > 0
+                    else None
+                )
             )
             return GlobalQuote(
                 symbol=symbol,
@@ -156,6 +173,8 @@ class YahooGlobalQuotesAdapter(GlobalQuoteProviderPort):
                 currency=currency,
                 source="yahoo",
                 captured_at=now,
+                market_time=market_time,
+                market_closed=market_closed,
             )
         except Exception as exc:
             logger.debug("Global quote fetch failed for %s: %s", symbol, exc)

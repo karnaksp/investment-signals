@@ -73,10 +73,10 @@ def test_stage1150_era1100_to_1150_calculators_and_visual_helpers_lock() -> None
         compute_cbr_benchmark(math.nan)
 
     # Era-1100..1150 visual helper contracts.
-    assert _side_header_pill(is_long=True)[0] == (209, 250, 229, 255)
-    assert _side_header_pill(is_long=False)[0] == (254, 226, 226, 255)
-    assert _canvas_sign_pill(5.0)[0] == (209, 250, 229, 255)
-    assert _canvas_sign_pill(-5.0)[0] == (254, 226, 226, 255)
+    assert _side_header_pill(is_long=True)[0] == (16, 62, 54, 255)
+    assert _side_header_pill(is_long=False)[0] == (76, 24, 42, 255)
+    assert _canvas_sign_pill(5.0)[0] == (16, 62, 54, 255)
+    assert _canvas_sign_pill(-5.0)[0] == (76, 24, 42, 255)
     assert _canvas_sign_pill(0.0)[0] == _PILL_BG
     assert _avg_entry_leg_layout(344, 234, 2) == (385, 76)
     assert _fmt_rub_compact_ru(500_000.0) == "500 тыс."

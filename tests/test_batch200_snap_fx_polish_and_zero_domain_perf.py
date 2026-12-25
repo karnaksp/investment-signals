@@ -91,9 +91,9 @@ def test_fx_contour_has_clean_horizontal_gap_before_bar() -> None:
         for y in range(ry_mid - 15, ry_mid + 16):
             for x in range(408, 425):
                 px = img.getpixel((x, y))
-                if px != (255, 255, 255):
+                if px != (16, 24, 43):
                     non_white.append((x, y, px))
-    assert not non_white, f"Expected pure white corridor x in [408, 424], found {non_white[:5]}"
+    assert not non_white, f"Expected pure card-pane corridor x in [408, 424], found {non_white[:5]}"
 
 
 def test_domain_layer_has_zero_ruff_perf_warnings() -> None:

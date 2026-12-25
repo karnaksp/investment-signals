@@ -1358,6 +1358,8 @@ def build_parity_chart_data(
     for q in global_quotes:
         sym = str(getattr(q, "symbol", "") or "").upper()
         chg = getattr(q, "change_pct", None)
+        if getattr(q, "market_closed", False):
+            continue
         if sym and chg is not None:
             by_sym[sym] = float(chg)
 

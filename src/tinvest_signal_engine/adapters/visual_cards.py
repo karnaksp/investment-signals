@@ -1,4 +1,4 @@
-"""Mobile-first PNG card renderer matching the clean light fintech style of channel_performance_card."""
+"""Mobile-first PNG card renderer using the unified Dark Pro Cockpit palette."""
 
 from __future__ import annotations
 
@@ -20,26 +20,26 @@ from tinvest_signal_engine.domain.chart_models import (
 
 logger = logging.getLogger(__name__)
 
-# Unified light fintech palette (matches the approved weekly channel_performance_card)
-_BG = (242, 245, 249, 255)
-_CARD = (255, 255, 255, 255)
-_BORDER = (226, 232, 240, 255)
-_GRID = (238, 242, 246, 255)
-_PILL_BG = (226, 232, 240, 255)
-_INK = (15, 23, 42, 255)
-_MUTED = (100, 116, 139, 255)
-_SUBTLE = (148, 163, 184, 255)
+# Unified Dark Pro Cockpit palette (matches render_ticker_chart_png and render_preopen_gaps_png)
+_BG = (10, 15, 30, 255)
+_CARD = (16, 24, 43, 255)
+_BORDER = (30, 41, 59, 255)
+_GRID = (25, 35, 58, 255)
+_PILL_BG = (30, 41, 59, 255)
+_INK = (248, 250, 252, 255)
+_MUTED = (148, 163, 184, 255)
+_SUBTLE = (114, 132, 158, 255)
 
 _GREEN = (16, 185, 129)
-_GREEN_DARK = (5, 150, 105)
-_GREEN_BG = (236, 253, 245, 255)
+_GREEN_DARK = (52, 211, 153)
+_GREEN_BG = (14, 52, 46, 255)
 
-_RED = (220, 38, 38)
-_RED_DARK = (185, 28, 28)
-_RED_BG = (254, 242, 242, 255)
+_RED = (244, 63, 94)
+_RED_DARK = (251, 113, 133)
+_RED_BG = (64, 22, 36, 255)
 
-_AMBER = (217, 119, 6)
-_VIOLET = (124, 58, 237)
+_AMBER = (251, 191, 36)
+_VIOLET = (167, 139, 250)
 
 _FONT_REG_PATHS = (
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -119,12 +119,12 @@ def _sign_pill(
 def _canvas_sign_pill(
     val: float, eps: float = 0.005
 ) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int]]:
-    """Return high-contrast -100 pill colors for #F2F5F9 canvas headers, slate on zero."""
+    """Return high-contrast dark-cockpit pill colors for #0A0F1E canvas headers, slate on zero."""
     if abs(val) < eps:
         return _PILL_BG, _MUTED
     if val > 0:
-        return (209, 250, 229, 255), (*_GREEN_DARK, 255)
-    return (254, 226, 226, 255), (*_RED_DARK, 255)
+        return (16, 62, 54, 255), (*_GREEN_DARK, 255)
+    return (76, 24, 42, 255), (*_RED_DARK, 255)
 
 
 def _session_phase_pill(
@@ -133,14 +133,14 @@ def _session_phase_pill(
     """Return semantic (bg, fg) RGBA pair for MOEX session-phase header pills."""
     low = (phase_ru or "").lower()
     if "праздник" in low:
-        return (254, 242, 242, 255), (*_RED_DARK, 255)
+        return (64, 22, 36, 255), (*_RED_DARK, 255)
     if "закрыт" in low or "off" in low:
         return _PILL_BG, _MUTED
     if "основн" in low:
-        return (236, 253, 245, 255), (*_GREEN_DARK, 255)
+        return (14, 52, 46, 255), (*_GREEN_DARK, 255)
     if any(k in low for k in ("утрен", "вечер", "выходн", "клиринг", "аукцион", "тонк", "премаркет")):
-        return (255, 251, 235, 255), (180, 83, 9, 255)
-    return (239, 246, 255, 255), (29, 78, 216, 255)
+        return (56, 42, 18, 255), (252, 211, 77, 255)
+    return (18, 42, 68, 255), (56, 189, 248, 255)
 
 
 def _fmt_pp_2(val: float) -> str:
@@ -207,7 +207,7 @@ def _draw_shadow_card(
     radius: int = 24,
     fill=_CARD,
     outline=_BORDER,
-    shadow_alpha: int = 22,
+    shadow_alpha: int = 44,
 ) -> None:
     """Draw a rounded card with a soft Gaussian drop shadow."""
     from PIL import ImageDraw
@@ -215,7 +215,7 @@ def _draw_shadow_card(
     x0, y0, x1, y1 = box
     pad = 32
     mask = _cached_shadow_mask(max(1, x1 - x0), max(1, y1 - y0), int(radius), int(shadow_alpha), pad)
-    base.paste((15, 23, 42, 255), (x0 - pad, y0 - pad), mask)
+    base.paste((2, 6, 16, 255), (x0 - pad, y0 - pad), mask)
     draw = ImageDraw.Draw(base)
     draw.rounded_rectangle(box, radius=radius, fill=fill, outline=outline, width=2)
 
@@ -308,7 +308,7 @@ def _tile_color(change_pct: float) -> tuple[int, int, int, int]:
         return (220, 38, 38, 255)
     if change_pct <= -0.05:
         return (248, 113, 113, 255)
-    return (226, 232, 240, 255)
+    return (30, 41, 59, 255)
 
 
 _DARK_CHART_BG = (10, 15, 30, 255)
@@ -1645,7 +1645,8 @@ def render_market_pulse_png(pulse: MarketPulseCardData) -> bytes:
 
     mood_rgb = _RED if pulse.score <= 35 else (_AMBER if pulse.score <= 58 else _GREEN)
 
-    # Header directly on light canvas
+    # Header directly on dark cockpit canvas
+    draw.rounded_rectangle((24, 34, 28, 76), radius=2, fill=_DARK_CHART_CYAN)
     draw.text((40, 32), "Пульс рынка MOEX", font=f_title, fill=_INK)
     sub = f"{format_session_phase_ru(pulse.session_label)}  ·  {pulse.updated_label}".strip(" ·")
     draw.text((40, 82), sub, font=f_sub, fill=_MUTED)
@@ -1653,8 +1654,8 @@ def render_market_pulse_png(pulse: MarketPulseCardData) -> bytes:
     if pulse.is_weekend_basis and pulse.data_basis_note:
         f_note = _load_font(17, bold=True)
         nw = draw.textlength(pulse.data_basis_note, font=f_note)
-        draw.rounded_rectangle([40, 114, 40 + int(nw) + 28, 148], radius=10, fill=(254, 243, 199, 255), outline=(245, 158, 11, 255), width=1)
-        draw.text((54, 121), pulse.data_basis_note, font=f_note, fill=(180, 83, 9, 255))
+        draw.rounded_rectangle([40, 114, 40 + int(nw) + 28, 148], radius=10, fill=(66, 48, 20, 255), outline=(245, 158, 11, 255), width=1)
+        draw.text((54, 121), pulse.data_basis_note, font=f_note, fill=(252, 211, 77, 255))
 
     # Dark slate gradient hero card (exact visual signature of channel_performance_curve.png)
     hy0 = 126 + extra_y
@@ -1666,7 +1667,7 @@ def render_market_pulse_png(pulse: MarketPulseCardData) -> bytes:
     draw.text((74, hy0 + 46), sc_str, font=f_score, fill=(*mood_rgb, 255))
     sw = draw.textlength(sc_str, font=f_score)
     of_str = "/ 100"
-    draw.text((74 + sw + 8, hy0 + 82), of_str, font=_load_font(26, bold=True), fill=(100, 116, 139, 255))
+    draw.text((74 + sw + 8, hy0 + 82), of_str, font=_load_font(26, bold=True), fill=(148, 163, 184, 255))
     of_w = draw.textlength(of_str, font=_load_font(26, bold=True))
     draw.text((74 + sw + of_w + 34, hy0 + 50), pulse.mood_label, font=f_mood, fill=(255, 255, 255, 255))
     draw.text((74 + sw + of_w + 34, hy0 + 92), pulse.persona_title, font=f_hero_sub, fill=(148, 163, 184, 255))
@@ -1710,7 +1711,7 @@ def render_market_pulse_png(pulse: MarketPulseCardData) -> bytes:
     news_line = f"Тон новостей: {pos_s} позитив · {neg_s} негатив"
     draw.text((66, fy0 + 58), news_line, font=f_small, fill=_MUTED)
     if pulse.top_headline:
-        draw.text((66, fy0 + 88), _clamp_text(draw, f"«{pulse.top_headline}»", f_small, w - 132), font=f_small, fill=(37, 99, 235, 255))
+        draw.text((66, fy0 + 88), _clamp_text(draw, f"«{pulse.top_headline}»", f_small, w - 132), font=f_small, fill=(56, 189, 248, 255))
 
     return _to_png_bytes(img)
 
@@ -1958,7 +1959,7 @@ def render_compare_chart_png(data) -> bytes:
         # End-point dots
         for coords, rgb in ((coords_b, col_b), (coords_a, col_a)):
             ex, ey = coords[-1]
-            draw.ellipse([ex - 7, ey - 7, ex + 7, ey + 7], fill=(255, 255, 255, 255), outline=(*rgb, 255), width=3)
+            draw.ellipse([ex - 7, ey - 7, ex + 7, ey + 7], fill=_CARD, outline=(*rgb, 255), width=3)
 
         # Bottom time labels (start, mid, end)
         if data.labels:
@@ -2017,26 +2018,26 @@ def render_compare_chart_png(data) -> bytes:
 
 def _corr_tile_style(val: float | None, *, is_diag: bool) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int]]:
     if is_diag:
-        return (226, 232, 240, 255), (71, 85, 105, 255)
+        return (38, 52, 76, 255), (176, 190, 210, 255)
     if val is None:
-        return (241, 245, 249, 255), (148, 163, 184, 255)
+        return (28, 39, 64, 255), (148, 163, 184, 255)
     if val >= 0.75:
         return (5, 150, 105, 255), (255, 255, 255, 255)
     if val >= 0.55:
         return (16, 185, 129, 255), (255, 255, 255, 255)
     if val >= 0.35:
-        return (110, 231, 183, 255), (15, 23, 42, 255)
+        return (16, 108, 82, 255), (248, 250, 252, 255)
     if val >= 0.15:
-        return (209, 250, 229, 255), (6, 95, 70, 255)
+        return (16, 62, 54, 255), (52, 211, 153, 255)
     if val <= -0.75:
-        return (185, 28, 28, 255), (255, 255, 255, 255)
+        return (190, 18, 60, 255), (255, 255, 255, 255)
     if val <= -0.50:
-        return (220, 38, 38, 255), (255, 255, 255, 255)
+        return (244, 63, 94, 255), (255, 255, 255, 255)
     if val <= -0.35:
-        return (252, 165, 165, 255), (15, 23, 42, 255)
+        return (138, 36, 56, 255), (248, 250, 252, 255)
     if val <= -0.15:
-        return (254, 226, 226, 255), (153, 27, 27, 255)
-    return (241, 245, 249, 255), (71, 85, 105, 255)
+        return (76, 24, 42, 255), (251, 113, 133, 255)
+    return (28, 39, 64, 255), (176, 190, 210, 255)
 
 
 def render_correlation_matrix_png(data) -> bytes:
@@ -2387,7 +2388,7 @@ def render_movers_chart_png(data) -> bytes:
             # Clean subtle progress bar underneath
             by0 = int(ry + 36)
             by1 = by0 + 14
-            d.rounded_rectangle([x0 + 28, by0, x0 + cw - 28, by1], radius=7, fill=(241, 245, 249, 255) if is_zero else bar_bg)
+            d.rounded_rectangle([x0 + 28, by0, x0 + cw - 28, by1], radius=7, fill=(28, 39, 64, 255) if is_zero else bar_bg)
             if not is_zero:
                 frac = min(1.0, abs(it.change_pct) / max_abs)
                 fw = max(14, int(frac * bar_max_w))
@@ -2450,6 +2451,7 @@ def render_parity_chart_png(data) -> bytes:
     sp_bg, sp_fg = _session_phase_pill(phase_ru)
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=sp_bg)
     draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=sp_fg)
+    draw.rounded_rectangle((24, 34, 28, 76), radius=2, fill=_DARK_CHART_CYAN)
     draw.text((40, 32), _clamp_text(draw, "Паритет Global vs MOEX", f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
 
     sub_parts = ["Сырьё и металлы: сравнение дневного хода"]
@@ -2522,7 +2524,12 @@ def render_parity_chart_png(data) -> bytes:
             draw.text((plot_x1 + 20, cy - 20), lag_lbl, font=f_val, fill=lag_col)
             draw.text((plot_x1 + 20, cy + 4), f"{_fmt_pct_2(it.global_pct)} / {_fmt_pct_2(it.moex_pct)}", font=f_meta, fill=_MUTED)
     else:
-        msg = _clamp_text(draw, "Данные глобального паритета обновляются", f_sub, w - 132)
+        empty_txt = (
+            "Мировые площадки закрыты — паритет обновится при открытии"
+            if data.updated_label
+            else "Данные глобального паритета обновляются"
+        )
+        msg = _clamp_text(draw, empty_txt, f_sub, w - 132)
         tw = draw.textlength(msg, font=f_sub)
         draw.text(((w - tw) / 2, (cy0 + cy1) / 2 - 12), msg, font=f_sub, fill=_MUTED)
 
@@ -2560,20 +2567,20 @@ def render_parity_chart_png(data) -> bytes:
 def _calendar_cat_style(cat: str) -> tuple[str, tuple[int, int, int, int], tuple[int, int, int, int]]:
     c = (cat or "").upper()
     if "HOLIDAY" in c or "ПРАЗДН" in c or "ВЫХОДН" in c:
-        return "Выходной", (254, 226, 226, 255), (185, 28, 28, 255)
+        return "Выходной", (76, 24, 42, 255), (251, 113, 133, 255)
     if "CBR" in c or "ЦБ" in c or "RATE" in c:
-        return "ЦБ РФ", (237, 233, 254, 255), (109, 40, 217, 255)
+        return "ЦБ РФ", (44, 28, 72, 255), (167, 139, 250, 255)
     if "ROSSTAT" in c or "INFL" in c or "CPI" in c:
-        return "Росстат", (224, 242, 254, 255), (3, 105, 161, 255)
+        return "Росстат", (16, 48, 72, 255), (56, 189, 248, 255)
     if "MACRO" in c:
-        return "Макро", (219, 234, 254, 255), (29, 78, 216, 255)
+        return "Макро", (20, 48, 78, 255), (56, 189, 248, 255)
     if "TAX" in c or "НАЛОГ" in c:
-        return "Налог", (236, 253, 245, 255), (5, 150, 105, 255)
+        return "Налог", (14, 52, 46, 255), (52, 211, 153, 255)
     if "EXP" in c or "ЭКСПИР" in c:
-        return "FORTS", (254, 243, 199, 255), (180, 83, 9, 255)
+        return "FORTS", (66, 48, 20, 255), (252, 211, 77, 255)
     if "DIV" in c or "ДИВ" in c:
-        return "Дивиденд", (204, 251, 241, 255), (15, 118, 110, 255)
-    return "Событие", (241, 245, 249, 255), (71, 85, 105, 255)
+        return "Дивиденд", (14, 54, 56, 255), (45, 212, 191, 255)
+    return "Событие", (28, 39, 64, 255), (176, 190, 210, 255)
 
 
 def render_calendar_card_png(data) -> bytes:
@@ -2686,7 +2693,7 @@ def render_spread_chart_png(data) -> bytes:
     elif abs_z >= 2.0:
         z_col, z_bg = (*_RED_DARK, 255), _RED_BG
     elif abs_z >= 1.0:
-        z_col, z_bg = (*_AMBER, 255), (254, 243, 199, 255)
+        z_col, z_bg = (*_AMBER, 255), (66, 48, 20, 255)
     else:
         z_col, z_bg = (*_GREEN_DARK, 255), _GREEN_BG
 
@@ -2762,7 +2769,7 @@ def render_spread_chart_png(data) -> bytes:
         coords = [_xy(i, ratios[i]) for i in range(n)]
         draw.line(coords, fill=(*col_blue, 255), width=4, joint="curve")
         ex, ey = coords[-1]
-        draw.ellipse([ex - 7, ey - 7, ex + 7, ey + 7], fill=(255, 255, 255, 255), outline=(*col_blue, 255), width=3)
+        draw.ellipse([ex - 7, ey - 7, ex + 7, ey + 7], fill=_CARD, outline=(*col_blue, 255), width=3)
 
         if data.labels:
             for ti in sorted({0, n // 2, n - 1}):
@@ -2861,9 +2868,9 @@ def render_top_spreads_png(data) -> bytes:
             if tick_z == 0:
                 col = (148, 163, 184, 220)
             elif abs(tick_z) == 1:
-                col = (238, 242, 246, 255)
+                col = (25, 35, 58, 255)
             else:
-                col = (226, 232, 240, 220)
+                col = (38, 52, 76, 220)
             tx = zero_x + (tick_z / max_z) * half_span
             draw.line([(tx, cy0 + 26), (tx, cy1 - 32)], fill=col, width=2)
             lbl = f"{tick_z:+d}σ" if tick_z != 0 else "0σ"
@@ -2883,7 +2890,7 @@ def render_top_spreads_png(data) -> bytes:
                 txt_col = _MUTED
                 z_disp = "0.00"
             else:
-                bar_col = (220, 38, 38, 255) if az >= 2.0 else ((217, 119, 6, 255) if az >= 1.0 else (*_GREEN, 255))
+                bar_col = (244, 63, 94, 255) if az >= 2.0 else ((251, 191, 36, 255) if az >= 1.0 else (*_GREEN, 255))
                 txt_col = (*(_RED_DARK if az >= 2.0 else (_AMBER if az >= 1.0 else _GREEN_DARK)), 255)
                 blen = max(6.0, (min(az, max_z) / max_z) * half_span)
                 bx0 = zero_x if it.z_score >= 0 else zero_x - blen
@@ -2922,7 +2929,7 @@ def _weak_bucket_style(
     if bucket is None:
         return default_label, _MUTED
     if float(bucket.win_rate_pct) >= 55.0 and float(bucket.avg_return_pct) >= 0.0:
-        return mild_label, (180, 83, 9, 255)
+        return mild_label, (252, 211, 77, 255)
     return default_label, (*_RED_DARK, 255)
 
 
@@ -2993,8 +3000,8 @@ def render_hourly_stats_png(data) -> bytes:
                 col = (*_GREEN, 255)
                 tcol = (*_GREEN_DARK, 255)
             elif b.win_rate_pct >= 25.0:
-                col = (217, 119, 6, 255)
-                tcol = (180, 83, 9, 255)
+                col = (251, 191, 36, 255)
+                tcol = (252, 211, 77, 255)
             else:
                 col = (239, 68, 68, 255)
                 tcol = (*_RED_DARK, 255)
@@ -3078,7 +3085,7 @@ def render_weekday_stats_png(data) -> bytes:
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(203, 213, 225, 255))
     draw.text((40, 32), _clamp_text(draw, "Сигналы по дням недели", f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
 
     phase_ru = format_session_phase_ru(data.session_label)
@@ -3105,7 +3112,7 @@ def render_weekday_stats_png(data) -> bytes:
         draw.text((cx0 + 16, y_50 - 9), "50%", font=f_cnt, fill=_SUBTLE)
 
         # Baseline
-        draw.line([(plot_x0, plot_y1), (plot_x1, plot_y1)], fill=(226, 232, 240, 255), width=2)
+        draw.line([(plot_x0, plot_y1), (plot_x1, plot_y1)], fill=(38, 52, 76, 255), width=2)
 
         n = len(buckets)
         slot_w = plot_w / max(n, 1)
@@ -3117,7 +3124,7 @@ def render_weekday_stats_png(data) -> bytes:
             bx1 = int(bx_mid + bar_w / 2)
 
             if b.count <= 0:
-                col = (226, 232, 240, 255)
+                col = (38, 52, 76, 255)
                 tcol = _SUBTLE
                 by0 = plot_y1 - 8
                 pct_txt = "—"
@@ -3125,16 +3132,16 @@ def render_weekday_stats_png(data) -> bytes:
                 bh = max(10.0, (min(y_cap, max(0.0, b.win_rate_pct)) / y_cap) * plot_h)
                 by0 = int(plot_y1 - bh)
                 if b.win_rate_pct >= 55.0:
-                    col = (5, 150, 105, 255)
+                    col = (52, 211, 153, 255)
                     tcol = (*_GREEN_DARK, 255)
                 elif b.win_rate_pct >= 45.0:
-                    col = (37, 99, 235, 255)
-                    tcol = (29, 78, 216, 255)
+                    col = (56, 189, 248, 255)
+                    tcol = (56, 189, 248, 255)
                 elif b.win_rate_pct >= 35.0:
-                    col = (217, 119, 6, 255)
-                    tcol = (180, 83, 9, 255)
+                    col = (251, 191, 36, 255)
+                    tcol = (252, 211, 77, 255)
                 else:
-                    col = (220, 38, 38, 255)
+                    col = (244, 63, 94, 255)
                     tcol = (*_RED_DARK, 255)
                 pct_txt = f"{b.win_rate_pct:.0f}%"
 
@@ -3146,12 +3153,12 @@ def render_weekday_stats_png(data) -> bytes:
             draw.rounded_rectangle(
                 [bx_mid - pw_t / 2 - 4, ty - 1, bx_mid + pw_t / 2 + 4, ty + 20],
                 radius=5,
-                fill=(255, 255, 255, 255),
+                fill=_CARD,
             )
             draw.text((bx_mid - pw_t / 2, ty), pct_txt, font=f_pct, fill=tcol)
 
             # Day label, count, and avg return below axis
-            day_col = (180, 83, 9, 255) if b.isodow in (6, 7) else _INK
+            day_col = (252, 211, 77, 255) if b.isodow in (6, 7) else _INK
             dw = draw.textlength(b.label_ru, font=f_day)
             draw.text((bx_mid - dw / 2, plot_y1 + 10), b.label_ru, font=f_day, fill=day_col)
 
@@ -3283,7 +3290,7 @@ def render_signal_types_png(data) -> bytes:
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(203, 213, 225, 255))
     draw.text((40, 32), _clamp_text(draw, "Эффективность типов сигналов", f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
 
     phase_ru = format_session_phase_ru(data.session_label)
@@ -3305,11 +3312,11 @@ def render_signal_types_png(data) -> bytes:
             by0 = ry_mid - bar_h // 2
             by1 = by0 + bar_h
             if i > 0:
-                draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(241, 245, 249, 255), width=1)
+                draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(28, 39, 64, 255), width=1)
             short_lbl = _clamp_text(draw, it.label_ru, f_lbl, 356.0)
             draw.text((cx0 + 32, ry_mid - 20), short_lbl, font=f_lbl, fill=_INK)
             draw.text((cx0 + 32, ry_mid + 4), f"n={it.count}", font=f_cnt, fill=_SUBTLE)
-            draw.rounded_rectangle([track_x0, by0, track_x1, by1], radius=8, fill=(241, 245, 249, 255))
+            draw.rounded_rectangle([track_x0, by0, track_x1, by1], radius=8, fill=(28, 39, 64, 255))
 
         # Vertical dashed 50% benchmark drawn behind colored fill bars
         guide_y0 = cy0 + 28
@@ -3328,16 +3335,16 @@ def render_signal_types_png(data) -> bytes:
 
             wr = max(0.0, min(100.0, float(it.win_rate_pct)))
             if wr >= 55.0:
-                col = (5, 150, 105, 255)
+                col = (52, 211, 153, 255)
                 tcol = (*_GREEN_DARK, 255)
             elif wr >= 45.0:
-                col = (37, 99, 235, 255)
-                tcol = (29, 78, 216, 255)
+                col = (56, 189, 248, 255)
+                tcol = (56, 189, 248, 255)
             elif wr >= 35.0:
-                col = (217, 119, 6, 255)
-                tcol = (180, 83, 9, 255)
+                col = (251, 191, 36, 255)
+                tcol = (252, 211, 77, 255)
             else:
-                col = (220, 38, 38, 255)
+                col = (244, 63, 94, 255)
                 tcol = (*_RED_DARK, 255)
 
             fill_w = max(8, int((wr / 100.0) * track_w)) if wr > 0 else 0
@@ -3367,7 +3374,7 @@ def render_signal_types_png(data) -> bytes:
             "Общая выборка",
             f"{data.overall_win_rate_pct:.1f}% в плюс" if data.total_signals > 0 else "—",
             f"{data.total_signals} {_ru_plural(data.total_signals, 'оценка', 'оценки', 'оценок')} · {len(items)} {_ru_plural(len(items), 'активный тип', 'активных типа', 'активных типов')} за {data.days} дн.",
-            (29, 78, 216, 255) if data.total_signals > 0 else _MUTED,
+            (56, 189, 248, 255) if data.total_signals > 0 else _MUTED,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -3394,7 +3401,7 @@ def _draw_segmented_bar(
     """Draw a clean rounded horizontal 3-segment bar skipping zero-value segments."""
     non_zero = [(val, col) for val, col in segments if val > 0]
     if not non_zero:
-        draw.rounded_rectangle([x0, y0, x1, y1], radius=12, fill=(226, 232, 240, 255))
+        draw.rounded_rectangle([x0, y0, x1, y1], radius=12, fill=(38, 52, 76, 255))
         return
     total_w = x1 - x0
     total_v = sum(val for val, _ in non_zero)
@@ -3434,7 +3441,7 @@ def render_breadth_card_png(data) -> bytes:
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(203, 213, 225, 255))
     draw.text((40, 32), _clamp_text(draw, "Ширина рынка MOEX", f_title, max(200.0, px0 - 40 - 18)), font=f_title, fill=_INK)
 
     phase_ru = format_session_phase_ru(data.session_label)
@@ -3446,10 +3453,10 @@ def render_breadth_card_png(data) -> bytes:
     draw = ImageDraw.Draw(img)
 
     bx0, bx1 = 76, 1004
-    em = (5, 150, 105, 255)
-    bl = (37, 99, 235, 255)
+    em = (52, 211, 153, 255)
+    bl = (56, 189, 248, 255)
     sl = (203, 213, 225, 255)
-    rd = (220, 38, 38, 255)
+    rd = (244, 63, 94, 255)
 
     # Section 1: Advance / Flat / Decline
     draw.text((bx0, 166), "Рост / Боковик / Падение", font=f_sec, fill=_INK)
@@ -3481,7 +3488,7 @@ def render_breadth_card_png(data) -> bytes:
         draw.text((lx + 22, 267), txt, font=f_leg, fill=txt_c)
 
     # Divider
-    draw.line([(bx0, 322), (bx1, 322)], fill=(226, 232, 240, 255), width=2)
+    draw.line([(bx0, 322), (bx1, 322)], fill=(38, 52, 76, 255), width=2)
 
     # Section 2: PDH / Inside / PDL
     draw.text((bx0, 348), "Позиция к уровням пред. сессии (PDH / PDL)", font=f_sec, fill=_INK)
@@ -3504,7 +3511,7 @@ def render_breadth_card_png(data) -> bytes:
         (
             bl if data.inside_range > 0 else sl,
             f"В диапазоне: {data.inside_range} ({data.inside_range / lv_tot * 100.0:.0f}%)",
-            (29, 78, 216, 255) if data.inside_range > 0 else _MUTED,
+            (56, 189, 248, 255) if data.inside_range > 0 else _MUTED,
         ),
         (
             rd if data.below_pdl > 0 else sl,
@@ -3598,7 +3605,7 @@ def render_futures_curve_png(data) -> bytes:
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(203, 213, 225, 255))
     draw.text(
         (40, 34 if is_long_title else 32),
         _clamp_text(draw, title_txt, f_title, max(200.0, px0 - 40 - 18)),
@@ -3652,7 +3659,7 @@ def render_futures_curve_png(data) -> bytes:
         for g_idx in range(3):
             gy = int(plot_y0 + (plot_y1 - plot_y0) * (g_idx / 2.0))
             g_val = hi_y - (hi_y - lo_y) * (g_idx / 2.0)
-            draw.line([(160, gy), (998, gy)], fill=(226, 232, 240, 255), width=2)
+            draw.line([(160, gy), (998, gy)], fill=(38, 52, 76, 255), width=2)
             glbl = _fmt_curve_price(g_val)
             gw = draw.textlength(glbl, font=f_axis)
             draw.text((148 - gw, gy - 8), glbl, font=f_axis, fill=_SUBTLE)
@@ -3688,8 +3695,8 @@ def render_futures_curve_png(data) -> bytes:
                 draw.rounded_rectangle(
                     [mx - sw / 2 - 8, my - 10, mx + sw / 2 + 8, my + 12],
                     radius=10,
-                    fill=(248, 250, 252, 255),
-                    outline=(226, 232, 240, 255),
+                    fill=(22, 33, 56, 255),
+                    outline=(38, 52, 76, 255),
                     width=1,
                 )
                 sp_c = _sign_fg(sp)
@@ -3729,7 +3736,7 @@ def render_futures_curve_png(data) -> bytes:
     elif data.structure_label_ru == "Бэквордация":
         mode_col = (*_RED_DARK, 255)
     else:
-        mode_col = (29, 78, 216, 255)
+        mode_col = (56, 189, 248, 255)
     carry_val = float(data.implied_annual_carry_pct)
     carry_col = _MUTED if (not pts or abs(carry_val) < 0.05) else _INK
     if pts:
@@ -3775,7 +3782,7 @@ def _fx_contour_anchor_rows(
             f"Прямой FORTS ({snap.si_contract or 'Si'})",
             "Базовый ориентир",
             float(snap.si_usdrub),
-            (37, 99, 235, 255),
+            (56, 189, 248, 255),
         ))
     else:
         anchors.append((
@@ -3790,7 +3797,7 @@ def _fx_contour_anchor_rows(
         cross_vs_si = cross_vs_si_spread_pct(snap.spread_si_vs_cny_pct)
         cny_lbl = f"Кросс юаня (CR × {snap.global_usdcny:.4f})" if snap.global_usdcny else "Кросс юаня (CR × CNY)"
         sp_txt = f"{_fmt_pct_2(cross_vs_si)} к Si" if cross_vs_si is not None else ""
-        c_col = (5, 150, 105, 255) if (cross_vs_si is not None and abs(cross_vs_si) <= 0.8) else (217, 119, 6, 255)
+        c_col = (52, 211, 153, 255) if (cross_vs_si is not None and abs(cross_vs_si) <= 0.8) else (251, 191, 36, 255)
         anchors.append((cny_lbl, sp_txt, float(snap.cross_usdrub_via_cny), c_col))
     else:
         anchors.append((
@@ -3802,11 +3809,11 @@ def _fx_contour_anchor_rows(
     if snap.gold_implied_usdrub is not None:
         sp_g = f"{_fmt_pct_2(snap.spread_gold_vs_si_pct)} к Si" if snap.spread_gold_vs_si_pct is not None else ""
         if snap.spread_gold_vs_si_pct is not None and snap.spread_gold_vs_si_pct > 1.0:
-            g_col = (217, 119, 6, 255)
+            g_col = (251, 191, 36, 255)
         elif snap.spread_gold_vs_si_pct is not None and snap.spread_gold_vs_si_pct < -1.0:
-            g_col = (220, 38, 38, 255)
+            g_col = (244, 63, 94, 255)
         else:
-            g_col = (5, 150, 105, 255)
+            g_col = (52, 211, 153, 255)
         anchors.append((
             f"Золотой курс ({snap.gl_contract or 'GL'} / COMEX)",
             sp_g,
@@ -3852,7 +3859,8 @@ def render_fx_contour_png(
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(203, 213, 225, 255))
+    draw.rounded_rectangle((24, 34, 28, 76), radius=2, fill=_DARK_CHART_CYAN)
     draw.text(
         (40, 32),
         _clamp_text(draw, "Валютный паритет РФ · USD/RUB", f_title, max(200.0, px0 - 40 - 18)),
@@ -3888,12 +3896,12 @@ def render_fx_contour_png(
         for i, (lbl, note, val, col) in enumerate(anchors):
             ry_mid = cy0 + 82 + i * row_step
             if i > 0:
-                draw.line([(cx0 + 32, ry_mid - 43), (cx1 - 32, ry_mid - 43)], fill=(241, 245, 249, 255), width=2)
+                draw.line([(cx0 + 32, ry_mid - 43), (cx1 - 32, ry_mid - 43)], fill=(28, 39, 64, 255), width=2)
             draw.text((cx0 + 34, ry_mid - 22), _clamp_text(draw, lbl, f_lbl, 330), font=f_lbl, fill=_INK if val is not None else _MUTED)
             if note:
                 draw.text((cx0 + 34, ry_mid + 6), _clamp_text(draw, note, f_note, 330), font=f_note, fill=_MUTED if val is not None else _SUBTLE)
 
-            draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=10, fill=(241, 245, 249, 255))
+            draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=10, fill=(28, 39, 64, 255))
             if val is not None:
                 ratio = max(0.08, min(1.0, (val - lo) / (hi - lo)))
                 fw = max(14, int(track_w * ratio))
@@ -3924,14 +3932,14 @@ def render_fx_contour_png(
     if pills:
         px = cx0 + 34
         py = cy1 - 66
-        draw.line([(cx0 + 32, py - 18), (cx1 - 32, py - 18)], fill=(226, 232, 240, 255), width=2)
+        draw.line([(cx0 + 32, py - 18), (cx1 - 32, py - 18)], fill=(38, 52, 76, 255), width=2)
         for ptxt in pills:
             ptw = draw.textlength(ptxt, font=f_chip)
             pw_box = int(ptw) + 28
             if px + pw_box > cx1 - 24:
                 break
             draw.rounded_rectangle([px, py, px + pw_box, py + 36], radius=12, fill=_PILL_BG)
-            draw.text((px + 14, py + 9), ptxt, font=f_chip, fill=(51, 65, 85, 255))
+            draw.text((px + 14, py + 9), ptxt, font=f_chip, fill=(203, 213, 225, 255))
             px += pw_box + 14
 
     # Bottom 2 KPI cards
@@ -3949,13 +3957,13 @@ def render_fx_contour_png(
     elif abs(snap.spread_si_vs_cny_pct) <= 0.8:
         cny_col = (*_GREEN_DARK, 255)
     else:
-        cny_col = (180, 83, 9, 255)
+        cny_col = (252, 211, 77, 255)
 
     g_sp_txt = _fmt_pct_2(snap.spread_gold_vs_si_pct) if snap.spread_gold_vs_si_pct is not None else "—"
     if snap.spread_gold_vs_si_pct is None:
         g_col = _MUTED
     elif snap.spread_gold_vs_si_pct > 1.0:
-        g_col = (180, 83, 9, 255)
+        g_col = (252, 211, 77, 255)
     elif snap.spread_gold_vs_si_pct < -1.0:
         g_col = (*_RED_DARK, 255)
     else:
@@ -4012,7 +4020,7 @@ def render_basis_card_png(
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(203, 213, 225, 255))
     draw.text(
         (40, 32),
         _clamp_text(draw, "Базис фьючерсов MOEX", f_title, max(200.0, px0 - 40 - 18)),
@@ -4049,7 +4057,7 @@ def render_basis_card_png(
             by0 = ry_mid - bar_h // 2
             by1 = by0 + bar_h
             if i > 0:
-                draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(241, 245, 249, 255), width=1)
+                draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(28, 39, 64, 255), width=1)
 
             short_lbl = _clamp_text(draw, str(r.label), f_lbl, 340.0)
             draw.text((cx0 + 32, ry_mid - 20), short_lbl, font=f_lbl, fill=_INK)
@@ -4057,17 +4065,17 @@ def render_basis_card_png(
             draw.text((cx0 + 32, ry_mid + 4), _clamp_text(draw, sub_line, f_cnt, 340.0), font=f_cnt, fill=_SUBTLE)
 
             # Track
-            draw.rounded_rectangle([track_x0, by0, track_x1, by1], radius=8, fill=(241, 245, 249, 255))
+            draw.rounded_rectangle([track_x0, by0, track_x1, by1], radius=8, fill=(28, 39, 64, 255))
 
             bps = float(r.basis_bps)
             bar_len = int((abs(bps) / max_abs) * half_w)
             if bps > 0 and bar_len >= 1:
                 bw = max(6, bar_len)
-                draw.rounded_rectangle([x_mid, by0, min(track_x1, x_mid + bw), by1], radius=6, fill=(5, 150, 105, 255))
+                draw.rounded_rectangle([x_mid, by0, min(track_x1, x_mid + bw), by1], radius=6, fill=(52, 211, 153, 255))
                 tcol = (*_GREEN_DARK, 255)
             elif bps < 0 and bar_len >= 1:
                 bw = max(6, bar_len)
-                draw.rounded_rectangle([max(track_x0, x_mid - bw), by0, x_mid, by1], radius=6, fill=(220, 38, 38, 255))
+                draw.rounded_rectangle([max(track_x0, x_mid - bw), by0, x_mid, by1], radius=6, fill=(244, 63, 94, 255))
                 tcol = (*_RED_DARK, 255)
             else:
                 tcol = _MUTED
@@ -4168,7 +4176,7 @@ def render_pairs_card_png(
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(203, 213, 225, 255))
     draw.text(
         (40, 32),
         _clamp_text(draw, "Спреды обычка / преф MOEX", f_title, max(200.0, px0 - 40 - 18)),
@@ -4204,24 +4212,24 @@ def render_pairs_card_png(
             by0 = ry_mid - bar_h // 2
             by1 = by0 + bar_h
             if i > 0:
-                draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(241, 245, 249, 255), width=1)
+                draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(28, 39, 64, 255), width=1)
 
             title_lbl = f"{r.common_ticker} / {r.pref_ticker} · {r.pair_label}"
             draw.text((cx0 + 32, ry_mid - 20), _clamp_text(draw, title_lbl, f_lbl, 344.0), font=f_lbl, fill=_INK)
             sub_txt = f"коэф. {r.ratio:.4f} · {_fmt_pct_2(r.common_chg_pct)} / {_fmt_pct_2(r.pref_chg_pct)}"
             draw.text((cx0 + 32, ry_mid + 5), _clamp_text(draw, sub_txt, f_cnt, 344.0), font=f_cnt, fill=_SUBTLE)
 
-            draw.rounded_rectangle([track_x0, by0, track_x1, by1], radius=8, fill=(241, 245, 249, 255))
+            draw.rounded_rectangle([track_x0, by0, track_x1, by1], radius=8, fill=(28, 39, 64, 255))
 
             bps = float(r.divergence_bps)
             bar_len = int((abs(bps) / max_abs) * half_w)
             if bps > 0 and bar_len >= 1:
                 bw = max(6, bar_len)
-                draw.rounded_rectangle([x_mid, by0, min(track_x1, x_mid + bw), by1], radius=6, fill=(5, 150, 105, 255))
+                draw.rounded_rectangle([x_mid, by0, min(track_x1, x_mid + bw), by1], radius=6, fill=(52, 211, 153, 255))
                 tcol = (*_GREEN_DARK, 255)
             elif bps < 0 and bar_len >= 1:
                 bw = max(6, bar_len)
-                draw.rounded_rectangle([max(track_x0, x_mid - bw), by0, x_mid, by1], radius=6, fill=(220, 38, 38, 255))
+                draw.rounded_rectangle([max(track_x0, x_mid - bw), by0, x_mid, by1], radius=6, fill=(244, 63, 94, 255))
                 tcol = (*_RED_DARK, 255)
             else:
                 tcol = _MUTED
@@ -4243,9 +4251,9 @@ def render_pairs_card_png(
     if not widest:
         w_col = _MUTED
     elif abs(float(widest.divergence_bps)) >= 40.0:
-        w_col = (180, 83, 9, 255)
+        w_col = (252, 211, 77, 255)
     else:
-        w_col = (29, 78, 216, 255)
+        w_col = (56, 189, 248, 255)
     kpis = (
         (
             "Макс. расхождение",
@@ -4300,7 +4308,7 @@ def render_volatility_card_png(
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(203, 213, 225, 255))
     draw.text(
         (40, 32),
         _clamp_text(draw, "Волатильность и сжатие MOEX", f_title, max(200.0, px0 - 40 - 18)),
@@ -4325,14 +4333,14 @@ def render_volatility_card_png(
     max_coil = max(max_coil, 1.5)
 
     panels = (
-        (40, 531, "Самые волатильные", widest, max_wide, (217, 119, 6, 255), (180, 83, 9, 255)),
-        (549, 1040, "Сжатие (пружина)", coils, max_coil, (37, 99, 235, 255), (29, 78, 216, 255)),
+        (40, 531, "Самые волатильные", widest, max_wide, (251, 191, 36, 255), (252, 211, 77, 255)),
+        (549, 1040, "Сжатие (пружина)", coils, max_coil, (56, 189, 248, 255), (56, 189, 248, 255)),
     )
     for lx, rx, title_txt, rows_list, scale_max, bar_col, txt_col in panels:
         _draw_shadow_card(img, (lx, 130, rx, 514), radius=24)
         d = ImageDraw.Draw(img)
         d.text((lx + 24, 154), title_txt, font=f_sec, fill=_INK)
-        d.line([(lx + 24, 192), (rx - 24, 192)], fill=(226, 232, 240, 255), width=2)
+        d.line([(lx + 24, 192), (rx - 24, 192)], fill=(38, 52, 76, 255), width=2)
 
         if not rows_list:
             empty_msg = "Недостаточно данных"
@@ -4343,10 +4351,10 @@ def render_volatility_card_png(
         for idx, item in enumerate(rows_list):
             ry = 224 + idx * 56
             if idx > 0:
-                d.line([(lx + 24, ry - 12), (rx - 24, ry - 12)], fill=(241, 245, 249, 255), width=1)
+                d.line([(lx + 24, ry - 12), (rx - 24, ry - 12)], fill=(28, 39, 64, 255), width=1)
             d.text((lx + 24, ry + 2), _clamp_text(d, str(item.ticker), f_tkr, 92.0), font=f_tkr, fill=_INK)
             tx0, tx1 = lx + 122, lx + 350
-            d.rounded_rectangle([tx0, ry + 4, tx1, ry + 24], radius=7, fill=(241, 245, 249, 255))
+            d.rounded_rectangle([tx0, ry + 4, tx1, ry + 24], radius=7, fill=(28, 39, 64, 255))
             ratio = max(0.08, min(1.0, float(item.range_pct) / scale_max))
             fw = max(10, int((tx1 - tx0) * ratio))
             d.rounded_rectangle([tx0, ry + 4, tx0 + fw, ry + 24], radius=7, fill=bar_col)
@@ -4378,7 +4386,7 @@ def render_volatility_card_png(
             "Топ размах и пружина",
             f"{widest[0].ticker} {widest[0].range_pct:.2f}%" if widest else "—",
             f"Узкая пружина: {coils[0].ticker} ({coils[0].range_pct:.2f}%)" if coils else "ожидание котировок",
-            (180, 83, 9, 255) if widest else _MUTED,
+            (252, 211, 77, 255) if widest else _MUTED,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -4486,7 +4494,7 @@ def render_shadow_lab_png(
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(203, 213, 225, 255))
     draw.text(
         (40, 32),
         _clamp_text(draw, "Shadow Lab · Детекторы РФ", f_title, max(200.0, px0 - 40 - 18)),
@@ -4515,14 +4523,14 @@ def render_shadow_lab_png(
         for i, row in enumerate(items):
             ry_mid = cy0 + 44 + i * row_h + row_h // 2
             if i > 0:
-                draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(241, 245, 249, 255), width=1)
+                draw.line([(cx0 + 28, cy0 + 44 + i * row_h), (cx1 - 28, cy0 + 44 + i * row_h)], fill=(28, 39, 64, 255), width=1)
             st_name = str(row.get("signal_type") or "")
             lbl_ru = _SHADOW_DETECTOR_LABELS_RU.get(st_name, st_name.replace("_", " ").capitalize())
             n_val = int(row.get("n") or 0)
             avg_bps = float(row.get("avg_return_bps") or 0.0)
             draw.text((cx0 + 32, ry_mid - 20), _clamp_text(draw, lbl_ru, f_lbl, 336.0), font=f_lbl, fill=_INK)
             draw.text((cx0 + 32, ry_mid + 4), f"n={n_val} · ср. {_fmt_bps_1(avg_bps)} б.п.", font=f_cnt, fill=_SUBTLE)
-            draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(241, 245, 249, 255))
+            draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(28, 39, 64, 255))
 
         # Dashed 50% benchmark behind solid fill bars
         for dy in range(cy0 + 30, cy1 - 22, 14):
@@ -4535,13 +4543,13 @@ def render_shadow_lab_png(
             ry_mid = cy0 + 44 + i * row_h + row_h // 2
             win = max(0.0, min(100.0, float(row.get("positive_rate_pct") or 0.0)))
             if win >= 50.0:
-                col = (5, 150, 105, 255)
+                col = (52, 211, 153, 255)
                 tcol = (*_GREEN_DARK, 255)
             elif win >= 35.0:
-                col = (217, 119, 6, 255)
-                tcol = (180, 83, 9, 255)
+                col = (251, 191, 36, 255)
+                tcol = (252, 211, 77, 255)
             else:
-                col = (220, 38, 38, 255)
+                col = (244, 63, 94, 255)
                 tcol = (*_RED_DARK, 255)
 
             fw = max(8, int((win / 100.0) * track_w)) if win > 0 else 0
@@ -4552,11 +4560,11 @@ def render_shadow_lab_png(
 
             gate = str(row.get("gate_status") or "SHADOW").upper()
             if gate in {"CANDIDATE", "READY_FOR_REVIEW", "PROMOTE"}:
-                p_txt, p_bg, p_fg = "КАНДИДАТ", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+                p_txt, p_bg, p_fg = "КАНДИДАТ", (14, 52, 46, 255), (*_GREEN_DARK, 255)
             elif gate in {"REJECTED", "FAIL"}:
-                p_txt, p_bg, p_fg = "ОТКЛОНЁН", (254, 242, 242, 255), (*_RED_DARK, 255)
+                p_txt, p_bg, p_fg = "ОТКЛОНЁН", (64, 22, 36, 255), (*_RED_DARK, 255)
             else:
-                p_txt, p_bg, p_fg = "ТЕСТ", (255, 251, 235, 255), (180, 83, 9, 255)
+                p_txt, p_bg, p_fg = "ТЕСТ", (56, 42, 18, 255), (252, 211, 77, 255)
             stw = draw.textlength(p_txt, font=f_badge)
             bx0 = 842
             bx1 = bx0 + int(stw) + 22
@@ -4651,7 +4659,7 @@ def render_system_health_png(
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(203, 213, 225, 255))
     draw.text(
         (40, 32),
         _clamp_text(draw, "Состояние системы", f_title, max(200.0, px0 - 40 - 18)),
@@ -4676,14 +4684,14 @@ def render_system_health_png(
     limit = max(1, int(data.get("llm_limit") or 150000))
     remaining = max(0, limit - used)
     util_pct = min(100.0, (used / limit) * 100.0)
-    bar_col = (5, 150, 105, 255) if util_pct < 70.0 else ((217, 119, 6, 255) if util_pct < 90.0 else (220, 38, 38, 255))
+    bar_col = (52, 211, 153, 255) if util_pct < 70.0 else ((251, 191, 36, 255) if util_pct < 90.0 else (244, 63, 94, 255))
 
     draw.text((bx0, 166), "Дневной бюджет LLM", font=f_sec, fill=_INK)
     b_txt = f"{used:,} / {limit:,} ({util_pct:.1f}%)".replace(",", " ")
     bw_t = draw.textlength(b_txt, font=f_sec_r)
     draw.text((bx1 - bw_t, 168), b_txt, font=f_sec_r, fill=_MUTED)
 
-    draw.rounded_rectangle([bx0, 210, bx1, 244], radius=12, fill=(241, 245, 249, 255))
+    draw.rounded_rectangle([bx0, 210, bx1, 244], radius=12, fill=(28, 39, 64, 255))
     fw = max(12, int((bx1 - bx0) * (util_pct / 100.0))) if used > 0 else 0
     if fw > 0:
         draw.rounded_rectangle([bx0, 210, bx0 + fw, 244], radius=12, fill=bar_col)
@@ -4691,7 +4699,7 @@ def render_system_health_png(
     draw.text((bx0, 260), rem_txt, font=f_note, fill=_SUBTLE)
 
     # Divider
-    draw.line([(bx0, 304), (bx1, 304)], fill=(226, 232, 240, 255), width=2)
+    draw.line([(bx0, 304), (bx1, 304)], fill=(38, 52, 76, 255), width=2)
 
     # Section 2: News Feeds dynamic 3xN grid (up to 12 feeds)
     feeds_ok = sum(1 for v in feeds.values() if str(v).startswith("ok"))
@@ -4712,13 +4720,13 @@ def render_system_health_png(
             is_ok = fv_s.startswith("ok")
             is_backoff = fv_s == "backoff"
             if is_ok:
-                p_bg, dot_c, txt_c = (236, 253, 245, 255), (5, 150, 105, 255), (*_GREEN_DARK, 255)
+                p_bg, dot_c, txt_c = (14, 52, 46, 255), (52, 211, 153, 255), (*_GREEN_DARK, 255)
                 status_lbl = "кэш" if fv_s == "ok_304" else (fv_s.split(":", 1)[1] if ":" in fv_s else "OK")
             elif is_backoff:
-                p_bg, dot_c, txt_c = (255, 251, 235, 255), (217, 119, 6, 255), (180, 83, 9, 255)
+                p_bg, dot_c, txt_c = (56, 42, 18, 255), (251, 191, 36, 255), (252, 211, 77, 255)
                 status_lbl = "пауза"
             else:
-                p_bg, dot_c, txt_c = (254, 242, 242, 255), (220, 38, 38, 255), (*_RED_DARK, 255)
+                p_bg, dot_c, txt_c = (64, 22, 36, 255), (244, 63, 94, 255), (*_RED_DARK, 255)
                 status_lbl = "ERR"
             draw.rounded_rectangle([px, py, px + pill_w, py + pill_h], radius=14, fill=p_bg)
             draw.ellipse([px + 18, py + 18, px + 32, py + 32], fill=dot_c)
@@ -4754,14 +4762,14 @@ def render_system_health_png(
             wd_sub = "Watchdog: ожидание цикла"
 
     cache_val = f"Тёплый ({stats_ttl / 3600:.1f} ч)" if stats_ttl > 0 else "Холодный"
-    cache_col = (*_GREEN_DARK, 255) if stats_ttl > 0 else (180, 83, 9, 255)
+    cache_col = (*_GREEN_DARK, 255) if stats_ttl > 0 else (252, 211, 77, 255)
     moex_val = (
         f"{active_cnt} актив. · {levels_cnt} ур."
         if "active_prices_count" in data and active_cnt > 0
         else f"{prices_cnt} цен · {levels_cnt} ур."
     )
 
-    moex_col = _MUTED if (prices_cnt == 0 and active_cnt == 0 and levels_cnt == 0) else (29, 78, 216, 255)
+    moex_col = _MUTED if (prices_cnt == 0 and active_cnt == 0 and levels_cnt == 0) else (56, 189, 248, 255)
     shadow_col = (*_GREEN_DARK, 255) if cand_cnt > 0 else (_MUTED if det_cnt == 0 else _INK)
     kpis = (
         (
@@ -4843,7 +4851,8 @@ def render_divergence_card_png(
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(203, 213, 225, 255))
+    draw.rounded_rectangle((24, 34, 28, 76), radius=2, fill=_DARK_CHART_CYAN)
     draw.text(
         (40, 32),
         _clamp_text(draw, "Радар расхождений MOEX", f_title, max(200.0, px0 - 40 - 18)),
@@ -4885,16 +4894,16 @@ def render_divergence_card_png(
         draw.text((zero_x - zw / 2, cy0 + 12), z_lbl, font=f_axis, fill=_SUBTLE)
 
         cat_styles = {
-            "global_moex": ("Мир/MOEX", (239, 246, 255, 255), (29, 78, 216, 255)),
-            "fx_exporter": ("Валюта", (255, 251, 235, 255), (180, 83, 9, 255)),
-            "ord_pref": ("Обыч/Преф", (245, 243, 255, 255), (109, 40, 217, 255)),
+            "global_moex": ("Мир/MOEX", (18, 42, 68, 255), (56, 189, 248, 255)),
+            "fx_exporter": ("Валюта", (56, 42, 18, 255), (252, 211, 77, 255)),
+            "ord_pref": ("Обыч/Преф", (40, 26, 66, 255), (167, 139, 250, 255)),
         }
 
         for i, it in enumerate(all_items):
             ry_top = cy0 + 48 + i * row_h
             ry_mid = ry_top + row_h // 2
             if i > 0:
-                draw.line([(cx0 + 28, ry_top), (cx1 - 28, ry_top)], fill=(241, 245, 249, 255), width=1)
+                draw.line([(cx0 + 28, ry_top), (cx1 - 28, ry_top)], fill=(28, 39, 64, 255), width=1)
 
             cat_txt, cat_bg, cat_fg = cat_styles.get(str(it.category), ("Рынок", _PILL_BG, _INK))
             cw = int(draw.textlength(cat_txt, font=f_cat)) + 16
@@ -4910,14 +4919,14 @@ def render_divergence_card_png(
             draw.text((bx0, ry_mid + 6), _clamp_text(draw, sub_line, f_hint, 464.0), font=f_hint, fill=_SUBTLE)
 
             # Subtle horizontal track + diverging bar
-            draw.rounded_rectangle([track_x0, ry_mid - 11, track_x1, ry_mid + 11], radius=7, fill=(241, 245, 249, 255))
+            draw.rounded_rectangle([track_x0, ry_mid - 11, track_x1, ry_mid + 11], radius=7, fill=(28, 39, 64, 255))
             gap_v = float(it.gap_pct)
             if abs(gap_v) < 0.005:
                 val_col = _MUTED
             else:
                 bar_len = max(8, int((abs(gap_v) / max_abs) * half_w))
                 if gap_v > 0:
-                    draw.rounded_rectangle([zero_x, ry_mid - 11, zero_x + bar_len, ry_mid + 11], radius=6, fill=(5, 150, 105, 255))
+                    draw.rounded_rectangle([zero_x, ry_mid - 11, zero_x + bar_len, ry_mid + 11], radius=6, fill=(52, 211, 153, 255))
                     val_col = (*_GREEN_DARK, 255)
                 else:
                     draw.rounded_rectangle([zero_x - bar_len, ry_mid - 11, zero_x, ry_mid + 11], radius=6, fill=(220, 38, 38, 255))
@@ -4948,7 +4957,7 @@ def render_divergence_card_png(
             "Разбивка по контурам",
             f"{total_found} {_ru_plural(total_found, 'пара', 'пары', 'пар')}",
             f"Мир: {len(global_items)} · Валюта: {len(fx_items)} · Префы: {len(op_items)}",
-            (29, 78, 216, 255) if total_found > 0 else _MUTED,
+            (56, 189, 248, 255) if total_found > 0 else _MUTED,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -5013,7 +5022,7 @@ def render_breakout_radar_png(
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(203, 213, 225, 255))
     draw.text(
         (40, 32),
         _clamp_text(draw, "Радар пробоев PDH / PDL", f_title, max(200.0, px0 - 40 - 18)),
@@ -5036,8 +5045,8 @@ def render_breakout_radar_png(
     col_w = 490
     gap = 20
     cols = (
-        (40, "Пробой PDH вверх", above, total_above, (5, 150, 105, 255), (236, 253, 245, 255), (*_GREEN_DARK, 255), "PDH"),
-        (40 + col_w + gap, "Пробой PDL вниз", below, total_below, (220, 38, 38, 255), (254, 242, 242, 255), (*_RED_DARK, 255), "PDL"),
+        (40, "Пробой PDH вверх", above, total_above, (52, 211, 153, 255), (14, 52, 46, 255), (*_GREEN_DARK, 255), "PDH"),
+        (40 + col_w + gap, "Пробой PDL вниз", below, total_below, (244, 63, 94, 255), (64, 22, 36, 255), (*_RED_DARK, 255), "PDL"),
     )
     max_diff = max([
         0.5,
@@ -5056,7 +5065,7 @@ def render_breakout_radar_png(
         d.rounded_rectangle([cx1 - 24 - cw, top_y0 + 17, cx1 - 24, top_y0 + 44], radius=10, fill=c_bg)
         tw_c = d.textlength(c_txt, font=f_cnt)
         d.text((cx1 - 24 - cw + (cw - tw_c) / 2, top_y0 + 22), c_txt, font=f_cnt, fill=c_fg)
-        d.line([(cx0 + 24, top_y0 + 56), (cx1 - 24, top_y0 + 56)], fill=(241, 245, 249, 255), width=2)
+        d.line([(cx0 + 24, top_y0 + 56), (cx1 - 24, top_y0 + 56)], fill=(28, 39, 64, 255), width=2)
 
         if not items:
             msg = "Нет активных пробоев"
@@ -5068,13 +5077,13 @@ def render_breakout_radar_png(
             ry = top_y0 + 62 + i * row_h
             ry_mid = ry + row_h // 2
             if i > 0:
-                d.line([(cx0 + 24, ry), (cx1 - 24, ry)], fill=(241, 245, 249, 255), width=1)
+                d.line([(cx0 + 24, ry), (cx1 - 24, ry)], fill=(28, 39, 64, 255), width=1)
             d.text((cx0 + 24, ry_mid - 20), _clamp_text(d, str(it.ticker), f_tkr, 140.0), font=f_tkr, fill=_INK)
             meta = f"{_fmt_p(float(it.last_price))} · {lvl_tag} {_fmt_p(float(it.level_price))}"
             d.text((cx0 + 24, ry_mid + 4), _clamp_text(d, meta, f_meta, 245.0), font=f_meta, fill=_SUBTLE)
 
             tx0, tx1 = cx0 + 268, cx0 + 378
-            d.rounded_rectangle([tx0, ry_mid - 6, tx1, ry_mid + 6], radius=6, fill=(241, 245, 249, 255))
+            d.rounded_rectangle([tx0, ry_mid - 6, tx1, ry_mid + 6], radius=6, fill=(28, 39, 64, 255))
             diff_v = float(it.diff_pct)
             if abs(diff_v) >= 0.005:
                 fw = max(6, int((abs(diff_v) / max_diff) * (tx1 - tx0)))
@@ -5093,8 +5102,8 @@ def render_breakout_radar_png(
     d.text((64, near_y0 + 18), "Вплотную к уровню (< 0.4%)", font=f_sec, fill=_INK)
     n_badge = f"{total_near}"
     nw = max(32, int(d.textlength(n_badge, font=f_cnt)) + 20)
-    n_bg = (255, 251, 235, 255) if total_near > 0 else _PILL_BG
-    n_fg = (180, 83, 9, 255) if total_near > 0 else _MUTED
+    n_bg = (56, 42, 18, 255) if total_near > 0 else _PILL_BG
+    n_fg = (252, 211, 77, 255) if total_near > 0 else _MUTED
     d.rounded_rectangle([1016 - nw, near_y0 + 17, 1016, near_y0 + 44], radius=10, fill=n_bg)
     tnw = d.textlength(n_badge, font=f_cnt)
     d.text((1016 - nw + (nw - tnw) / 2, near_y0 + 22), n_badge, font=f_cnt, fill=n_fg)
@@ -5110,9 +5119,9 @@ def render_breakout_radar_png(
         for i, it in enumerate(near):
             px = 64 + i * (chip_w + chip_gap)
             is_pdh = str(it.level_name).upper() == "PDH"
-            bg_c = (248, 250, 252, 255)
-            border_c = (226, 232, 240, 255)
-            lvl_bg = (236, 253, 245, 255) if is_pdh else (254, 242, 242, 255)
+            bg_c = (22, 33, 56, 255)
+            border_c = (38, 52, 76, 255)
+            lvl_bg = (14, 52, 46, 255) if is_pdh else (64, 22, 36, 255)
             lvl_fg = (*_GREEN_DARK, 255) if is_pdh else (*_RED_DARK, 255)
             d.rounded_rectangle([px, chip_y0, px + chip_w, chip_y1], radius=14, fill=bg_c, outline=border_c, width=1)
             d.text((px + 14, chip_y0 + 12), _clamp_text(d, str(it.ticker), f_chip_tkr, chip_w - 78), font=f_chip_tkr, fill=_INK)
@@ -5121,7 +5130,7 @@ def render_breakout_radar_png(
             d.rounded_rectangle([px + chip_w - 12 - lbw, chip_y0 + 12, px + chip_w - 12, chip_y0 + 32], radius=7, fill=lvl_bg)
             d.text((px + chip_w - 12 - lbw + 7, chip_y0 + 15), lbl_s, font=f_chip_b, fill=lvl_fg)
             near_v = float(it.diff_pct)
-            near_fg = _MUTED if abs(near_v) < 0.005 else (180, 83, 9, 255)
+            near_fg = _MUTED if abs(near_v) < 0.005 else (252, 211, 77, 255)
             d.text((px + 14, chip_y0 + 40), _fmt_pct_2(near_v), font=f_chip_v, fill=near_fg)
 
     return _to_png_bytes(img)
@@ -5170,7 +5179,7 @@ def render_top_tickers_png(
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(203, 213, 225, 255))
     draw.text(
         (40, 32),
         _clamp_text(draw, "Лучшие тикеры по сигналам", f_title, max(200.0, px0 - 40 - 18)),
@@ -5200,15 +5209,15 @@ def render_top_tickers_png(
 
         # Pass 1: dividers, rank badges, labels, light tracks
         medal_styles = (
-            ("#1", (254, 243, 199, 255), (180, 83, 9, 255)),
-            ("#2", (226, 232, 240, 255), (51, 65, 85, 255)),
-            ("#3", (255, 237, 213, 255), (154, 52, 18, 255)),
+            ("#1", (66, 48, 20, 255), (252, 211, 77, 255)),
+            ("#2", (38, 52, 76, 255), (203, 213, 225, 255)),
+            ("#3", (72, 42, 20, 255), (154, 52, 18, 255)),
         )
         for i, row in enumerate(items):
             ry_top = cy0 + 44 + i * row_h
             ry_mid = ry_top + row_h // 2
             if i > 0:
-                draw.line([(cx0 + 28, ry_top), (cx1 - 28, ry_top)], fill=(241, 245, 249, 255), width=1)
+                draw.line([(cx0 + 28, ry_top), (cx1 - 28, ry_top)], fill=(28, 39, 64, 255), width=1)
             if i < 3:
                 r_txt, r_bg, r_fg = medal_styles[i]
                 draw.rounded_rectangle([cx0 + 28, ry_mid - 14, cx0 + 68, ry_mid + 14], radius=9, fill=r_bg)
@@ -5222,7 +5231,7 @@ def render_top_tickers_png(
             draw.text((cx0 + 82, ry_mid - 20), _clamp_text(draw, str(row.ticker), f_lbl, 220.0), font=f_lbl, fill=_INK)
             sub_txt = f"n={int(row.count)} · лучший {_fmt_pct_2(float(row.best_return_pct))}"
             draw.text((cx0 + 82, ry_mid + 4), _clamp_text(draw, sub_txt, f_cnt, 230.0), font=f_cnt, fill=_SUBTLE)
-            draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(241, 245, 249, 255))
+            draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(28, 39, 64, 255))
 
         # Dashed 50% vertical line behind solid bars
         for dy in range(cy0 + 32, cy1 - 20, 14):
@@ -5235,11 +5244,11 @@ def render_top_tickers_png(
             ry_mid = cy0 + 44 + i * row_h + row_h // 2
             win = max(0.0, min(100.0, float(row.win_rate_pct)))
             if win >= 50.0:
-                col, tcol = (5, 150, 105, 255), (*_GREEN_DARK, 255)
+                col, tcol = (52, 211, 153, 255), (*_GREEN_DARK, 255)
             elif win >= 35.0:
-                col, tcol = (217, 119, 6, 255), (180, 83, 9, 255)
+                col, tcol = (251, 191, 36, 255), (252, 211, 77, 255)
             else:
-                col, tcol = (220, 38, 38, 255), (*_RED_DARK, 255)
+                col, tcol = (244, 63, 94, 255), (*_RED_DARK, 255)
             fw = max(8, int((win / 100.0) * track_w)) if win > 0 else 0
             if fw > 0:
                 draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x0 + fw, ry_mid + bar_h // 2], radius=8, fill=col)
@@ -5326,7 +5335,7 @@ def render_futures_expiration_png(
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(203, 213, 225, 255))
     draw.text(
         (40, 32),
         _clamp_text(draw, "Экспирация фьючерсов FORTS", f_title, max(200.0, px0 - 40 - 18)),
@@ -5358,16 +5367,16 @@ def render_futures_expiration_png(
             ry_top = cy0 + 28 + i * row_h
             ry_mid = ry_top + row_h // 2
             if i > 0:
-                draw.line([(cx0 + 28, ry_top), (cx1 - 28, ry_top)], fill=(241, 245, 249, 255), width=1)
+                draw.line([(cx0 + 28, ry_top), (cx1 - 28, ry_top)], fill=(28, 39, 64, 255), width=1)
 
             is_roll = bool(it.is_rollover_window)
             is_first = (i == 0)
             if is_roll:
-                c_bg, c_fg, bar_c = (255, 251, 235, 255), (180, 83, 9, 255), (217, 119, 6, 255)
+                c_bg, c_fg, bar_c = (56, 42, 18, 255), (252, 211, 77, 255), (251, 191, 36, 255)
             elif is_first:
-                c_bg, c_fg, bar_c = (239, 246, 255, 255), (29, 78, 216, 255), (37, 99, 235, 255)
+                c_bg, c_fg, bar_c = (18, 42, 68, 255), (56, 189, 248, 255), (56, 189, 248, 255)
             else:
-                c_bg, c_fg, bar_c = _PILL_BG, (51, 65, 85, 255), (148, 163, 184, 255)
+                c_bg, c_fg, bar_c = _PILL_BG, (203, 213, 225, 255), (148, 163, 184, 255)
 
             badge_code = str(it.quarter_code)
             draw.rounded_rectangle([cx0 + 28, ry_mid - 22, cx0 + 104, ry_mid + 22], radius=14, fill=c_bg)
@@ -5384,7 +5393,7 @@ def render_futures_expiration_png(
             draw.text((cx0 + 120, ry_mid + 7), _clamp_text(draw, ex_str, f_ex, 390.0), font=f_ex, fill=_SUBTLE)
 
             # Countdown progress bar (longer = further out)
-            draw.rounded_rectangle([track_x0, ry_mid - 9, track_x1, ry_mid + 9], radius=7, fill=(241, 245, 249, 255))
+            draw.rounded_rectangle([track_x0, ry_mid - 9, track_x1, ry_mid + 9], radius=7, fill=(28, 39, 64, 255))
             d_left = max(0, int(it.days_left))
             fw = max(12, int((d_left / max_days) * track_w)) if d_left > 0 else 12
             draw.rounded_rectangle([track_x0, ry_mid - 9, track_x0 + fw, ry_mid + 9], radius=7, fill=bar_c)
@@ -5392,13 +5401,13 @@ def render_futures_expiration_png(
             cnt_txt = "Сегодня!" if d_left <= 0 else f"{d_left} {_ru_plural(d_left, 'день', 'дня', 'дней')}"
             tw = draw.textlength(cnt_txt, font=f_days)
             if is_roll:
-                draw.text((cx1 - 28 - tw, ry_mid - 22), cnt_txt, font=f_days, fill=(180, 83, 9, 255))
+                draw.text((cx1 - 28 - tw, ry_mid - 22), cnt_txt, font=f_days, fill=(252, 211, 77, 255))
                 r_lbl = "ПЕРЕКЛАДКА"
                 rw = int(draw.textlength(r_lbl, font=f_badge)) + 16
-                draw.rounded_rectangle([cx1 - 28 - rw, ry_mid + 4, cx1 - 28, ry_mid + 24], radius=7, fill=(255, 251, 235, 255))
-                draw.text((cx1 - 28 - rw + 8, ry_mid + 8), r_lbl, font=f_badge, fill=(180, 83, 9, 255))
+                draw.rounded_rectangle([cx1 - 28 - rw, ry_mid + 4, cx1 - 28, ry_mid + 24], radius=7, fill=(56, 42, 18, 255))
+                draw.text((cx1 - 28 - rw + 8, ry_mid + 8), r_lbl, font=f_badge, fill=(252, 211, 77, 255))
             else:
-                draw.text((cx1 - 28 - tw, ry_mid - 11), cnt_txt, font=f_days, fill=(29, 78, 216, 255) if is_first else _INK)
+                draw.text((cx1 - 28 - tw, ry_mid - 11), cnt_txt, font=f_days, fill=(56, 189, 248, 255) if is_first else _INK)
     else:
         empty_msg = "Календарь экспирации обновляется"
         ew = draw.textlength(empty_msg, font=f_sub)
@@ -5415,7 +5424,7 @@ def render_futures_expiration_png(
             if first.is_rollover_window
             else f"Осталось {int(first.days_left)} {_ru_plural(int(first.days_left), 'день', 'дня', 'дней')}"
         )
-        l_col = (180, 83, 9, 255) if first.is_rollover_window else (29, 78, 216, 255)
+        l_col = (252, 211, 77, 255) if first.is_rollover_window else (56, 189, 248, 255)
     else:
         l_val, l_sub, l_col = "—", "Нет данных", _MUTED
 
@@ -5477,15 +5486,15 @@ def render_moex_session_png(
 
     if is_holiday:
         badge_txt = "ПРАЗДНИК"
-        b_bg = (254, 226, 226, 255)
-        b_fg = (185, 28, 28, 255)
+        b_bg = (76, 24, 42, 255)
+        b_fg = (251, 113, 133, 255)
     elif is_weekend:
         badge_txt = "ВЫХОДНОЙ"
-        b_bg = (254, 243, 199, 255)
-        b_fg = (180, 83, 9, 255)
+        b_bg = (66, 48, 20, 255)
+        b_fg = (252, 211, 77, 255)
     else:
         badge_txt = "БУДНИЙ ДЕНЬ"
-        b_bg = (209, 250, 229, 255)
+        b_bg = (16, 62, 54, 255)
         b_fg = (*_GREEN_DARK, 255)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
@@ -5513,13 +5522,13 @@ def render_moex_session_png(
     draw.text((76, 154), "Таймлайн торгов (МСК)", font=f_sec, fill=_INK)
     pin_txt = f"Сейчас · {hh:02d}:{mm:02d}"
     ptw = draw.textlength(pin_txt, font=f_pill)
-    draw.rounded_rectangle([1004 - int(ptw) - 24, 152, 1004, 182], radius=11, fill=(239, 246, 255, 255))
-    draw.text((1004 - int(ptw) - 12, 158), pin_txt, font=f_pill, fill=(29, 78, 216, 255))
+    draw.rounded_rectangle([1004 - int(ptw) - 24, 152, 1004, 182], radius=11, fill=(18, 42, 68, 255))
+    draw.text((1004 - int(ptw) - 12, 158), pin_txt, font=f_pill, fill=(56, 189, 248, 255))
 
     bx0, bx1 = 76, 1004
     by0, by1 = 202, 238
     bw = bx1 - bx0
-    draw.rounded_rectangle([bx0, by0, bx1, by1], radius=12, fill=(241, 245, 249, 255))
+    draw.rounded_rectangle([bx0, by0, bx1, by1], radius=12, fill=(28, 39, 64, 255))
 
     def _mx(m: int) -> int:
         return bx0 + int((m / 1440.0) * bw)
@@ -5528,13 +5537,13 @@ def render_moex_session_png(
         segments = []
         ticks = ((0, "00:00"), (360, "06:00"), (720, "12:00"), (1080, "18:00"), (1440, "24:00"))
         legend = (
-            ((241, 245, 249, 255), "Биржа закрыта — официальный праздник"),
+            ((28, 39, 64, 255), "Биржа закрыта — официальный праздник"),
         )
     elif is_weekend:
         segments = [(590, 1140, (245, 158, 11, 255))]
         ticks = ((0, "00:00"), (590, "09:50"), (870, "14:30"), (1140, "19:00"), (1440, "24:00"))
         legend = (
-            ((241, 245, 249, 255), "Закрыто"),
+            ((28, 39, 64, 255), "Закрыто"),
             ((245, 158, 11, 255), "Выходная TQBR (±3%, тонкий стакан)"),
         )
     else:
@@ -5573,8 +5582,8 @@ def render_moex_session_png(
 
     # Live current-time vertical pin
     x_now = _mx(cur_min)
-    draw.line([(x_now, by0 - 10), (x_now, by1 + 6)], fill=(29, 78, 216, 255), width=4)
-    draw.ellipse([x_now - 8, by0 - 16, x_now + 8, by0], fill=(29, 78, 216, 255), outline=(255, 255, 255, 255), width=2)
+    draw.line([(x_now, by0 - 10), (x_now, by1 + 6)], fill=(56, 189, 248, 255), width=4)
+    draw.ellipse([x_now - 8, by0 - 16, x_now + 8, by0], fill=(56, 189, 248, 255), outline=(255, 255, 255, 255), width=2)
 
     # Legend dots
     lx_cur = 76
@@ -5596,11 +5605,11 @@ def render_moex_session_png(
         is_closed = "Закрыт" in val_txt or "Ночной" in val_txt or "пауза" in val_txt
         is_thin = "Выходная" in val_txt or "Вечерняя" in val_txt
         if is_closed:
-            st_lbl, st_bg, st_fg = "ЗАКРЫТА", _PILL_BG, (100, 116, 139, 255)
+            st_lbl, st_bg, st_fg = "ЗАКРЫТА", _PILL_BG, (148, 163, 184, 255)
         elif is_thin:
-            st_lbl, st_bg, st_fg = "ТОНКИЙ СТАКАН", (255, 251, 235, 255), (180, 83, 9, 255)
+            st_lbl, st_bg, st_fg = "ТОНКИЙ СТАКАН", (56, 42, 18, 255), (252, 211, 77, 255)
         else:
-            st_lbl, st_bg, st_fg = "ОТКРЫТА", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+            st_lbl, st_bg, st_fg = "ОТКРЫТА", (14, 52, 46, 255), (*_GREEN_DARK, 255)
         d.text((kx + 28, mid_y0 + 24), label, font=f_card_lbl, fill=_MUTED)
         sw = int(d.textlength(st_lbl, font=f_pill)) + 22
         d.rounded_rectangle([kx + kw - 24 - sw, mid_y0 + 20, kx + kw - 24, mid_y0 + 48], radius=10, fill=st_bg)
@@ -5624,7 +5633,7 @@ def render_moex_session_png(
     if cd_val == "—":
         cd_bg, cd_lfg, cd_vfg = _PILL_BG, _MUTED, _MUTED
     else:
-        cd_bg, cd_lfg, cd_vfg = (239, 246, 255, 255), (59, 130, 246, 255), (29, 78, 216, 255)
+        cd_bg, cd_lfg, cd_vfg = (18, 42, 68, 255), (59, 130, 246, 255), (56, 189, 248, 255)
     d.rounded_rectangle([cd_x0, cd_y0, cd_x1, cd_y1], radius=18, fill=cd_bg)
     cd_lbl = "До события"
     clw = d.textlength(cd_lbl, font=f_cd_lbl)
@@ -5685,7 +5694,7 @@ def render_signal_stats_png(
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(203, 213, 225, 255))
     draw.text(
         (40, 32),
         _clamp_text(draw, "Статистика сигналов канала", f_title, max(200.0, px0 - 40 - 18)),
@@ -5722,9 +5731,9 @@ def render_signal_stats_png(
         draw.text((mx, cy0 + 18), ml, font=f_sum_lbl, fill=_SUBTLE)
         draw.text((mx, cy0 + 38), mv, font=f_sum_val, fill=mc)
         if idx > 0:
-            draw.line([(mx - 18, cy0 + 20), (mx - 18, cy0 + 66)], fill=(226, 232, 240, 255), width=1)
+            draw.line([(mx - 18, cy0 + 20), (mx - 18, cy0 + 66)], fill=(38, 52, 76, 255), width=1)
     div_y = cy0 + strip_h + 6
-    draw.line([(cx0 + 28, div_y), (cx1 - 28, div_y)], fill=(226, 232, 240, 255), width=2)
+    draw.line([(cx0 + 28, div_y), (cx1 - 28, div_y)], fill=(38, 52, 76, 255), width=2)
 
     if not items:
         msg = "Оценённых доставленных сигналов за период пока нет"
@@ -5747,7 +5756,7 @@ def render_signal_stats_png(
             ry_top = body_y0 + i * row_h
             ry_mid = ry_top + row_h // 2
             if i > 0:
-                draw.line([(cx0 + 28, ry_top), (cx1 - 28, ry_top)], fill=(241, 245, 249, 255), width=1)
+                draw.line([(cx0 + 28, ry_top), (cx1 - 28, ry_top)], fill=(28, 39, 64, 255), width=1)
 
             lbl_ru = signal_type_label_ru(str(row.signal_type))
             draw.text((cx0 + 28, ry_mid - 21), _clamp_text(draw, lbl_ru, f_lbl, 386.0), font=f_lbl, fill=_INK)
@@ -5757,14 +5766,14 @@ def render_signal_stats_png(
             )
             draw.text((cx0 + 28, ry_mid + 5), _clamp_text(draw, sub_txt, f_cnt, 386.0), font=f_cnt, fill=_SUBTLE)
 
-            draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(241, 245, 249, 255))
+            draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(28, 39, 64, 255))
             win = max(0.0, min(100.0, float(row.win_rate_pct)))
             if win >= 50.0:
-                col, tcol = (5, 150, 105, 255), (*_GREEN_DARK, 255)
+                col, tcol = (52, 211, 153, 255), (*_GREEN_DARK, 255)
             elif win >= 35.0:
-                col, tcol = (217, 119, 6, 255), (180, 83, 9, 255)
+                col, tcol = (251, 191, 36, 255), (252, 211, 77, 255)
             else:
-                col, tcol = (220, 38, 38, 255), (*_RED_DARK, 255)
+                col, tcol = (244, 63, 94, 255), (*_RED_DARK, 255)
             fw = max(8, int((win / 100.0) * track_w)) if win > 0 else 0
             if fw > 0:
                 draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x0 + fw, ry_mid + bar_h // 2], radius=8, fill=col)
@@ -5822,10 +5831,10 @@ def render_cbr_benchmark_png(
     from PIL import Image, ImageDraw
 
     bars: list[tuple[str, str, float, tuple[int, int, int, int]]] = [
-        ("Ключевая ставка ЦБ РФ", "Официальный ориентир рынка РФ", float(res.key_rate_pct), (37, 99, 235, 255)),
+        ("Ключевая ставка ЦБ РФ", "Официальный ориентир рынка РФ", float(res.key_rate_pct), (56, 189, 248, 255)),
         ("LQDT / TMON (до НДФЛ)", "Фонд денежного рынка", float(res.mmf_gross_pct), (14, 165, 233, 255)),
-        ("LQDT / TMON (после 13%)", f"{float(res.mmf_net_monthly_pct):.2f}% в месяц чистыми", float(res.mmf_net_annual_pct), (5, 150, 105, 255)),
-        ("Порог акций (+5% премия)", f"{float(res.equity_hurdle_monthly_pct):.2f}% в месяц", float(res.equity_hurdle_annual_pct), (217, 119, 6, 255)),
+        ("LQDT / TMON (после 13%)", f"{float(res.mmf_net_monthly_pct):.2f}% в месяц чистыми", float(res.mmf_net_annual_pct), (52, 211, 153, 255)),
+        ("Порог акций (+5% премия)", f"{float(res.equity_hurdle_monthly_pct):.2f}% в месяц", float(res.equity_hurdle_annual_pct), (251, 191, 36, 255)),
     ]
     target_net = getattr(res, "target_net_pct", None)
     target_gross = getattr(res, "target_yield_pct", None)
@@ -5835,9 +5844,9 @@ def render_cbr_benchmark_png(
         if abs(a_v_bar) < 0.005:
             a_col = _MUTED
         elif a_v_bar > 0:
-            a_col = (5, 150, 105, 255)
+            a_col = (52, 211, 153, 255)
         else:
-            a_col = (220, 38, 38, 255)
+            a_col = (244, 63, 94, 255)
         bars.append((
             "Ваша идея (после 13%)",
             f"До НДФЛ {float(target_gross):.2f}% · Альфа {_fmt_pp_2(a_v_bar)}",
@@ -5870,7 +5879,7 @@ def render_cbr_benchmark_png(
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((px0 + 14, 44), badge_txt, font=f_pill, fill=(203, 213, 225, 255))
     draw.text(
         (40, 32),
         _clamp_text(draw, "Ориентир КС ЦБ РФ и LQDT", f_title, max(200.0, px0 - 40 - 18)),
@@ -5902,11 +5911,11 @@ def render_cbr_benchmark_png(
         ry_top = cy0 + 28 + i * row_h
         ry_mid = ry_top + row_h // 2
         if i > 0:
-            draw.line([(cx0 + 28, ry_top), (cx1 - 28, ry_top)], fill=(241, 245, 249, 255), width=1)
+            draw.line([(cx0 + 28, ry_top), (cx1 - 28, ry_top)], fill=(28, 39, 64, 255), width=1)
         draw.text((cx0 + 30, ry_mid - 21), _clamp_text(draw, lbl, f_lbl, 340.0), font=f_lbl, fill=_INK)
         draw.text((cx0 + 30, ry_mid + 5), _clamp_text(draw, note, f_note, 340.0), font=f_note, fill=_SUBTLE)
 
-        draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(241, 245, 249, 255))
+        draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(28, 39, 64, 255))
         fw = max(10, int((max(0.0, val) / max_v) * track_w)) if val > 0 else 0
         if fw > 0:
             draw.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x0 + fw, ry_mid + bar_h // 2], radius=8, fill=col)
@@ -5938,7 +5947,7 @@ def render_cbr_benchmark_png(
             "Порог входа в акции",
             f"{float(res.equity_hurdle_annual_pct):.2f}% / год",
             f"~{float(res.equity_hurdle_monthly_pct):.2f}%/мес. · /cbr {float(res.key_rate_pct):g} 24 для сравнения",
-            (180, 83, 9, 255),
+            (252, 211, 77, 255),
         )
 
     lqdt_col = (*_GREEN_DARK, 255) if float(res.monthly_rub_per_1m) > 0 else _MUTED
@@ -5964,14 +5973,14 @@ def _pivot_zone_pill_style(
 ) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int]]:
     """Harmonize /pivot top zone badge colors with the S2-R2 strip bands."""
     if abs(dist_p) < 0.005:
-        return _PILL_BG, (51, 65, 85, 255)
+        return _PILL_BG, (203, 213, 225, 255)
     if last_p >= r1:
-        return (254, 242, 242, 255), (*_RED_DARK, 255)
+        return (64, 22, 36, 255), (*_RED_DARK, 255)
     if last_p >= pivot:
-        return (255, 251, 235, 255), (180, 83, 9, 255)
+        return (56, 42, 18, 255), (252, 211, 77, 255)
     if last_p >= s1:
-        return (236, 253, 245, 255), (*_GREEN_DARK, 255)
-    return (240, 253, 250, 255), (15, 118, 110, 255)
+        return (14, 52, 46, 255), (*_GREEN_DARK, 255)
+    return (14, 50, 52, 255), (45, 212, 191, 255)
 
 
 def render_pivot_levels_png(
@@ -6017,7 +6026,7 @@ def render_pivot_levels_png(
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=(203, 213, 225, 255))
     draw.text(
         (40, 32),
         _clamp_text(draw, f"Уровни Пивот · {ticker}", f_title, max(200.0, px0 - 40 - 18)),
@@ -6059,22 +6068,22 @@ def render_pivot_levels_png(
 
     # Colored zone bands matching the 5 ladder rows below (S2 teal -> S1 green -> R1 amber -> R2 red)
     band_stops = [
-        (s2, s1, (204, 251, 241, 255)),
-        (s1, pivot, (220, 252, 231, 255)),
-        (pivot, r1, (254, 243, 199, 255)),
-        (r1, r2, (254, 226, 226, 255)),
+        (s2, s1, (14, 54, 56, 255)),
+        (s1, pivot, (16, 62, 54, 255)),
+        (pivot, r1, (66, 48, 20, 255)),
+        (r1, r2, (76, 24, 42, 255)),
     ]
-    d.rounded_rectangle([bx0, by0, bx1, by1], radius=10, fill=(241, 245, 249, 255))
+    d.rounded_rectangle([bx0, by0, bx1, by1], radius=10, fill=(28, 39, 64, 255))
     for v0, v1, col in band_stops:
         sx0, sx1 = _px_x(v0), _px_x(v1)
         if sx1 > sx0:
             d.rounded_rectangle([sx0, by0, sx1, by1], radius=6, fill=col)
 
     for tag, lv, tc in (
-        ("S2", s2, (15, 118, 110, 255)),
+        ("S2", s2, (45, 212, 191, 255)),
         ("S1", s1, (*_GREEN_DARK, 255)),
-        ("P", pivot, (29, 78, 216, 255)),
-        ("R1", r1, (180, 83, 9, 255)),
+        ("P", pivot, (56, 189, 248, 255)),
+        ("R1", r1, (252, 211, 77, 255)),
         ("R2", r2, (*_RED_DARK, 255)),
     ):
         tx = _px_x(lv)
@@ -6085,8 +6094,8 @@ def render_pivot_levels_png(
 
     # Current price pin
     x_now = _px_x(last_p)
-    d.line([(x_now, by0 - 8), (x_now, by1 + 4)], fill=(37, 99, 235, 255), width=4)
-    d.ellipse([x_now - 8, by0 - 15, x_now + 8, by0 + 1], fill=(37, 99, 235, 255), outline=(255, 255, 255, 255), width=2)
+    d.line([(x_now, by0 - 8), (x_now, by1 + 4)], fill=(56, 189, 248, 255), width=4)
+    d.ellipse([x_now - 8, by0 - 15, x_now + 8, by0 + 1], fill=(56, 189, 248, 255), outline=(255, 255, 255, 255), width=2)
 
     # Main 5-row price ladder card
     cy0, cy1 = 288, 628
@@ -6094,11 +6103,11 @@ def render_pivot_levels_png(
     d = ImageDraw.Draw(img)
 
     ladder = [
-        ("R2", "Сопротивление 2", r2, (254, 242, 242, 255), (*_RED_DARK, 255), (220, 38, 38, 255)),
-        ("R1", "Сопротивление 1", r1, (255, 251, 235, 255), (180, 83, 9, 255), (217, 119, 6, 255)),
-        ("P", "Точка баланса (Pivot)", pivot, (239, 246, 255, 255), (29, 78, 216, 255), (37, 99, 235, 255)),
-        ("S1", "Поддержка 1", s1, (236, 253, 245, 255), (*_GREEN_DARK, 255), (5, 150, 105, 255)),
-        ("S2", "Поддержка 2", s2, (240, 253, 250, 255), (15, 118, 110, 255), (13, 148, 136, 255)),
+        ("R2", "Сопротивление 2", r2, (64, 22, 36, 255), (*_RED_DARK, 255), (244, 63, 94, 255)),
+        ("R1", "Сопротивление 1", r1, (56, 42, 18, 255), (252, 211, 77, 255), (251, 191, 36, 255)),
+        ("P", "Точка баланса (Pivot)", pivot, (18, 42, 68, 255), (56, 189, 248, 255), (56, 189, 248, 255)),
+        ("S1", "Поддержка 1", s1, (14, 52, 46, 255), (*_GREEN_DARK, 255), (52, 211, 153, 255)),
+        ("S2", "Поддержка 2", s2, (14, 50, 52, 255), (45, 212, 191, 255), (13, 148, 136, 255)),
     ]
     dists = [((lv - last_p) / last_p) * 100.0 if last_p > 0 else 0.0 for _, _, lv, *_ in ladder]
     max_abs = max([0.5, *(abs(dv) for dv in dists)])
@@ -6117,7 +6126,7 @@ def render_pivot_levels_png(
         ry_top = cy0 + 22 + i * row_h
         ry_mid = ry_top + row_h // 2
         if i > 0:
-            d.line([(68, ry_top), (1012, ry_top)], fill=(241, 245, 249, 255), width=1)
+            d.line([(68, ry_top), (1012, ry_top)], fill=(28, 39, 64, 255), width=1)
         d.rounded_rectangle([68, ry_mid - 16, 120, ry_mid + 16], radius=10, fill=bg_c)
         cw = d.textlength(code, font=f_code)
         d.text((68 + (52 - cw) / 2, ry_mid - 9), code, font=f_code, fill=fg_c)
@@ -6127,7 +6136,7 @@ def render_pivot_levels_png(
         pw_s = d.textlength(px_s, font=f_px)
         d.text((582 - pw_s, ry_mid - 11), px_s, font=f_px, fill=_INK)
 
-        d.rounded_rectangle([track_x0, ry_mid - 9, track_x1, ry_mid + 9], radius=6, fill=(241, 245, 249, 255))
+        d.rounded_rectangle([track_x0, ry_mid - 9, track_x1, ry_mid + 9], radius=6, fill=(28, 39, 64, 255))
         if abs(dv) >= 0.005:
             bar_len = max(6, int((abs(dv) / max_abs) * half_w))
             if dv > 0:
@@ -6218,7 +6227,7 @@ def render_atr_plan_png(
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 47), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((px0 + 14, 47), badge_txt, font=f_pill, fill=(203, 213, 225, 255))
     draw.text(
         (40, 32),
         _clamp_text(draw, f"ATR-план стопа · {ticker}", f_title, max(200.0, px0 - 40 - 18)),
@@ -6244,7 +6253,7 @@ def render_atr_plan_png(
             40,
             "ПЛАН ДЛЯ ЛОНГА",
             "ЛОНГ",
-            (236, 253, 245, 255),
+            (14, 52, 46, 255),
             (*_GREEN_DARK, 255),
             [
                 ("Вход (текущая)", last_p, "0.00%", _MUTED),
@@ -6257,7 +6266,7 @@ def render_atr_plan_png(
             40 + col_w + gap,
             "ПЛАН ДЛЯ ШОРТА",
             "ШОРТ",
-            (254, 242, 242, 255),
+            (64, 22, 36, 255),
             (*_RED_DARK, 255),
             [
                 ("Вход (текущая)", last_p, "0.00%", _MUTED),
@@ -6282,26 +6291,26 @@ def render_atr_plan_png(
         rw = rx1 - rx0
         seg1 = rx0 + rw // 4          # -1R -> Entry
         seg2 = seg1 + (rw * 2) // 4   # Entry -> +2R
-        d.rounded_rectangle([rx0, ry0, seg1 - 2, ry1], radius=7, fill=(254, 202, 202, 255))
-        d.rounded_rectangle([seg1 + 2, ry0, seg2 - 2, ry1], radius=7, fill=(167, 243, 208, 255))
+        d.rounded_rectangle([rx0, ry0, seg1 - 2, ry1], radius=7, fill=(92, 28, 48, 255))
+        d.rounded_rectangle([seg1 + 2, ry0, seg2 - 2, ry1], radius=7, fill=(20, 83, 68, 255))
         d.rounded_rectangle([seg2 + 2, ry0, rx1, ry1], radius=7, fill=(52, 211, 153, 255))
-        d.line([(seg1, ry0 - 5), (seg1, ry1 + 5)], fill=(37, 99, 235, 255), width=3)
+        d.line([(seg1, ry0 - 5), (seg1, ry1 + 5)], fill=(56, 189, 248, 255), width=3)
         for lbl_r, x_c, col_r in (
             ("-1R Стоп", (rx0 + seg1) / 2, (*_RED_DARK, 255)),
             ("+2R Цель 1", (seg1 + seg2) / 2, (*_GREEN_DARK, 255)),
-            ("+3R", (seg2 + rx1) / 2, (6, 95, 70, 255)),
+            ("+3R", (seg2 + rx1) / 2, (52, 211, 153, 255)),
         ):
             tw_r = d.textlength(lbl_r, font=f_rul)
             d.text((x_c - tw_r / 2, ry0 + 8), lbl_r, font=f_rul, fill=col_r)
 
-        d.line([(cx0 + 24, top_y0 + 124), (cx1 - 24, top_y0 + 124)], fill=(226, 232, 240, 255), width=2)
+        d.line([(cx0 + 24, top_y0 + 124), (cx1 - 24, top_y0 + 124)], fill=(38, 52, 76, 255), width=2)
 
         row_h = 68
         for i, (r_lbl, r_px, r_pct, r_col) in enumerate(rows):
             ry = top_y0 + 132 + i * row_h
             ry_mid = ry + row_h // 2
             if i > 0:
-                d.line([(cx0 + 24, ry), (cx1 - 24, ry)], fill=(241, 245, 249, 255), width=1)
+                d.line([(cx0 + 24, ry), (cx1 - 24, ry)], fill=(28, 39, 64, 255), width=1)
             d.ellipse([cx0 + 24, ry_mid - 5, cx0 + 34, ry_mid + 5], fill=r_col)
             d.text((cx0 + 46, ry_mid - 10), r_lbl, font=f_lbl, fill=_MUTED)
 
@@ -6319,7 +6328,7 @@ def render_atr_plan_png(
             f"Дистанция стопа ({mult:g}×)",
             f"{_fmt_p(stop_abs)} ({stop_pct:.2f}%)",
             "Соотношение риск / прибыль: 1:2 и 1:3",
-            (29, 78, 216, 255) if stop_abs > 0 else _MUTED,
+            (56, 189, 248, 255) if stop_abs > 0 else _MUTED,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -6341,8 +6350,8 @@ def _side_header_pill(
 ) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int]]:
     """Return high-contrast -100 header pill (bg, fg) for LONG/SHORT badges on #F2F5F9 canvas."""
     if is_long:
-        return (209, 250, 229, 255), (*_GREEN_DARK, 255)
-    return (254, 226, 226, 255), (*_RED_DARK, 255)
+        return (16, 62, 54, 255), (*_GREEN_DARK, 255)
+    return (76, 24, 42, 255), (*_RED_DARK, 255)
 
 
 def render_rr_card_png(
@@ -6427,8 +6436,8 @@ def render_rr_card_png(
     d.text((76, 152), sec_title, font=f_sec, fill=_INK)
     max_q_w = max(120.0, 1004 - 76 - d.textlength(sec_title, font=f_sec) - 36)
     q_short = _clamp_text(d, quality.split("(", maxsplit=1)[0].strip(), f_pill, max_q_w)
-    q_col = (*_GREEN_DARK, 255) if rr_ratio >= 2.0 else ((29, 78, 216, 255) if rr_ratio >= 1.5 else (*_RED_DARK, 255))
-    q_bg = (236, 253, 245, 255) if rr_ratio >= 2.0 else ((239, 246, 255, 255) if rr_ratio >= 1.5 else (254, 242, 242, 255))
+    q_col = (*_GREEN_DARK, 255) if rr_ratio >= 2.0 else ((56, 189, 248, 255) if rr_ratio >= 1.5 else (*_RED_DARK, 255))
+    q_bg = (14, 52, 46, 255) if rr_ratio >= 2.0 else ((18, 42, 68, 255) if rr_ratio >= 1.5 else (64, 22, 36, 255))
     qw = int(d.textlength(q_short, font=f_pill)) + 22
     d.rounded_rectangle([1004 - qw, 148, 1004, 178], radius=10, fill=q_bg)
     d.text((1004 - qw + 11, 153), q_short, font=f_pill, fill=q_col)
@@ -6438,9 +6447,9 @@ def render_rr_card_png(
     risk_frac = max(0.18, min(0.72, 1.0 / (1.0 + rr_ratio)))
     x_entry = bx0 + int(total_w * risk_frac)
 
-    d.rounded_rectangle([bx0, by0, x_entry - 3, by1], radius=9, fill=(254, 202, 202, 255))
-    d.rounded_rectangle([x_entry + 3, by0, bx1, by1], radius=9, fill=(167, 243, 208, 255))
-    d.line([(x_entry, by0 - 6), (x_entry, by1 + 6)], fill=(37, 99, 235, 255), width=4)
+    d.rounded_rectangle([bx0, by0, x_entry - 3, by1], radius=9, fill=(92, 28, 48, 255))
+    d.rounded_rectangle([x_entry + 3, by0, bx1, by1], radius=9, fill=(20, 83, 68, 255))
+    d.line([(x_entry, by0 - 6), (x_entry, by1 + 6)], fill=(56, 189, 248, 255), width=4)
 
     r_lbl = f"-1R Риск ({_fmt_pct_2(-risk_pct)})"
     rw_l = d.textlength(r_lbl, font=f_bar)
@@ -6454,18 +6463,18 @@ def render_rr_card_png(
     p_lbl = f"+{rr_ratio:.2f}R Цель ({_fmt_pct_2(reward_pct)})"
     pw_l = d.textlength(p_lbl, font=f_bar)
     if pw_l < (bx1 - x_entry - 12):
-        d.text(((x_entry + bx1 - pw_l) / 2, by0 + 10), p_lbl, font=f_bar, fill=(6, 95, 70, 255))
+        d.text(((x_entry + bx1 - pw_l) / 2, by0 + 10), p_lbl, font=f_bar, fill=(52, 211, 153, 255))
     else:
         p_short = f"+{rr_ratio:.2f}R"
         pws = d.textlength(p_short, font=f_bar)
-        d.text(((x_entry + bx1 - pws) / 2, by0 + 10), p_short, font=f_bar, fill=(6, 95, 70, 255))
+        d.text(((x_entry + bx1 - pws) / 2, by0 + 10), p_short, font=f_bar, fill=(52, 211, 153, 255))
 
     stop_tick = f"Стоп {_fmt_p(stop)}"
     ent_tick = f"Вход {_fmt_p(entry)}"
     tgt_tick = f"Цель {_fmt_p(target)}"
     d.text((bx0, by1 + 12), stop_tick, font=f_tick, fill=(*_RED_DARK, 255))
     etw = d.textlength(ent_tick, font=f_tick)
-    d.text((max(bx0 + 150, min(bx1 - 150 - etw, x_entry - etw / 2)), by1 + 12), ent_tick, font=f_tick, fill=(29, 78, 216, 255))
+    d.text((max(bx0 + 150, min(bx1 - 150 - etw, x_entry - etw / 2)), by1 + 12), ent_tick, font=f_tick, fill=(56, 189, 248, 255))
     ttw = d.textlength(tgt_tick, font=f_tick)
     d.text((bx1 - ttw, by1 + 12), tgt_tick, font=f_tick, fill=(*_GREEN_DARK, 255))
 
@@ -6475,7 +6484,7 @@ def render_rr_card_png(
     d = ImageDraw.Draw(img)
     d.text((76, cy0 + 22), "Матожидание на сделку (в R) при разном винрейте", font=f_sec, fill=_INK)
     d.text((76, cy0 + 50), "Положительное EV > 0R даёт системное преимущество на дистанции", font=f_sec_sub, fill=_SUBTLE)
-    d.line([(76, cy0 + 80), (1004, cy0 + 80)], fill=(226, 232, 240, 255), width=2)
+    d.line([(76, cy0 + 80), (1004, cy0 + 80)], fill=(38, 52, 76, 255), width=2)
 
     ev_rows = [("40% побед", ev40), ("50% побед", ev50), ("60% побед", ev60)]
     max_ev = max([1.0, *(abs(v) for _, v in ev_rows)])
@@ -6494,18 +6503,18 @@ def render_rr_card_png(
         ry_top = cy0 + 100 + i * row_h
         ry_mid = ry_top + row_h // 2
         if i > 0:
-            d.line([(76, ry_top), (1004, ry_top)], fill=(241, 245, 249, 255), width=1)
+            d.line([(76, ry_top), (1004, ry_top)], fill=(28, 39, 64, 255), width=1)
         d.text((76, ry_mid - 11), r_name, font=f_lbl, fill=_INK)
-        d.rounded_rectangle([track_x0, ry_mid - 11, track_x1, ry_mid + 11], radius=7, fill=(241, 245, 249, 255))
+        d.rounded_rectangle([track_x0, ry_mid - 11, track_x1, ry_mid + 11], radius=7, fill=(28, 39, 64, 255))
         if abs(ev_v) < 0.005:
             v_col = _MUTED
         elif ev_v > 0:
             bar_len = max(6, int((abs(ev_v) / max_ev) * half_w))
-            d.rounded_rectangle([zero_x, ry_mid - 11, zero_x + bar_len, ry_mid + 11], radius=6, fill=(5, 150, 105, 255))
+            d.rounded_rectangle([zero_x, ry_mid - 11, zero_x + bar_len, ry_mid + 11], radius=6, fill=(52, 211, 153, 255))
             v_col = (*_GREEN_DARK, 255)
         else:
             bar_len = max(6, int((abs(ev_v) / max_ev) * half_w))
-            d.rounded_rectangle([zero_x - bar_len, ry_mid - 11, zero_x, ry_mid + 11], radius=6, fill=(220, 38, 38, 255))
+            d.rounded_rectangle([zero_x - bar_len, ry_mid - 11, zero_x, ry_mid + 11], radius=6, fill=(244, 63, 94, 255))
             v_col = (*_RED_DARK, 255)
         d.line([(zero_x, ry_mid - 14), (zero_x, ry_mid + 14)], fill=(100, 116, 139, 220), width=2)
         vt = _fmt_r_2(ev_v)
@@ -6528,7 +6537,7 @@ def render_rr_card_png(
             "Безубыточный винрейт",
             f"{be_wr:.1f}%",
             f"Риск {_fmt_pts(risk_abs)} ({risk_pct:.2f}%) · Потенциал {_fmt_pts(reward_abs)} ({reward_pct:.2f}%)",
-            (29, 78, 216, 255),
+            (56, 189, 248, 255),
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -6619,7 +6628,7 @@ def render_bond_yield_png(
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=(203, 213, 225, 255))
     draw.text(
         (40, 32),
         _clamp_text(draw, "Доходность облигации / ОФЗ", f_title, max(200.0, px0 - 40 - 18)),
@@ -6640,12 +6649,12 @@ def render_bond_yield_png(
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
     d = ImageDraw.Draw(img)
 
-    net_col = (*_RED_DARK, 255) if ytm_n <= -0.005 else ((5, 150, 105, 255) if ytm_n >= bench else (217, 119, 6, 255))
+    net_col = (*_RED_DARK, 255) if ytm_n <= -0.005 else ((52, 211, 153, 255) if ytm_n >= bench else (251, 191, 36, 255))
     rows = [
-        ("Эффективная YTM (до НДФЛ)", "С учётом реинвестирования купонов", ytm_g, (37, 99, 235, 255)),
+        ("Эффективная YTM (до НДФЛ)", "С учётом реинвестирования купонов", ytm_g, (56, 189, 248, 255)),
         ("Чистая YTM (после 13%)", f"К ориентиру LQDT: {_fmt_pp_2(alpha)}", ytm_n, net_col),
         ("Текущая купонная доходность", "Годовой купон / чистая цена", cur_y, (14, 165, 233, 255)),
-        ("Ориентир LQDT (после 13%)", _lqdt_benchmark_note(is_custom=_is_custom_lqdt_benchmark(bench, default_bench), key_rate_pct=DEFAULT_CBR_KEY_RATE_PCT, variant="bond"), bench, (100, 116, 139, 255)),
+        ("Ориентир LQDT (после 13%)", _lqdt_benchmark_note(is_custom=_is_custom_lqdt_benchmark(bench, default_bench), key_rate_pct=DEFAULT_CBR_KEY_RATE_PCT, variant="bond"), bench, (148, 163, 184, 255)),
     ]
     max_v = max([20.0, *(max(0.0, v) * 1.15 for _, _, v, _ in rows)])
     track_x0, track_x1 = 440, 860
@@ -6657,11 +6666,11 @@ def render_bond_yield_png(
         ry_top = cy0 + 24 + i * row_h
         ry_mid = ry_top + row_h // 2
         if i > 0:
-            d.line([(68, ry_top), (1012, ry_top)], fill=(241, 245, 249, 255), width=1)
+            d.line([(68, ry_top), (1012, ry_top)], fill=(28, 39, 64, 255), width=1)
         d.text((70, ry_mid - 20), _clamp_text(d, lbl, f_lbl, 352.0), font=f_lbl, fill=_INK)
         d.text((70, ry_mid + 5), _clamp_text(d, note, f_note, 352.0), font=f_note, fill=_SUBTLE)
 
-        d.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(241, 245, 249, 255))
+        d.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(28, 39, 64, 255))
         if val > 0:
             fw = max(10, int((val / max_v) * track_w))
             d.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x0 + fw, ry_mid + bar_h // 2], radius=8, fill=col)
@@ -6684,11 +6693,11 @@ def render_bond_yield_png(
     d.rounded_rectangle([1012 - npw, my0 + 15, 1012, my0 + 43], radius=10, fill=np_bg)
     d.text((1012 - npw + 11, my0 + 20), np_txt, font=f_pill, fill=np_fg)
 
-    d.line([(70, my0 + 54), (1012, my0 + 54)], fill=(226, 232, 240, 255), width=1)
+    d.line([(70, my0 + 54), (1012, my0 + 54)], fill=(38, 52, 76, 255), width=1)
     cap_g = float(res.capital_gain_rub)
     coup_rub = float(res.total_coupons_rub)
     coup_txt = "0.00 ₽" if abs(coup_rub) < 0.005 else f"{coup_rub:,.2f} ₽".replace(",", " ")
-    cap_col = _MUTED if abs(cap_g) < 0.5 else ((29, 78, 216, 255) if cap_g > 0 else (*_RED_DARK, 255))
+    cap_col = _MUTED if abs(cap_g) < 0.5 else ((56, 189, 248, 255) if cap_g > 0 else (*_RED_DARK, 255))
     cf_cols = (
         ("Все купоны (до НДФЛ)", coup_txt, _INK if coup_rub > 0 else _MUTED),
         ("Дисконт / премия к номиналу", _fmt_rub_s2(cap_g), cap_col),
@@ -6698,7 +6707,7 @@ def render_bond_yield_png(
     for idx, (cl, cv, cc) in enumerate(cf_cols):
         cx = 70 + idx * cw3
         if idx > 0:
-            d.line([(cx - 16, my0 + 66), (cx - 16, my0 + 114)], fill=(226, 232, 240, 255), width=1)
+            d.line([(cx - 16, my0 + 66), (cx - 16, my0 + 114)], fill=(38, 52, 76, 255), width=1)
         d.text((cx, my0 + 66), cl, font=f_cf_lbl, fill=_SUBTLE)
         d.text((cx, my0 + 88), cv, font=f_cf_val, fill=cc)
 
@@ -6707,7 +6716,7 @@ def render_bond_yield_png(
     kw = (w - 80 - gap) // 2
     ytm_n_txt = "0.00%" if abs(ytm_n) < 0.005 else f"{ytm_n:.2f}%"
     ytm_g_txt = "0.00%" if abs(ytm_g) < 0.005 else f"{ytm_g:.2f}%"
-    ytm_g_col = (*_RED_DARK, 255) if ytm_g <= -0.005 else (_MUTED if abs(ytm_g) < 0.005 else (29, 78, 216, 255))
+    ytm_g_col = (*_RED_DARK, 255) if ytm_g <= -0.005 else (_MUTED if abs(ytm_g) < 0.005 else (56, 189, 248, 255))
     kpis = (
         ("Чистая YTM (после 13%)", ytm_n_txt, f"К ориентиру LQDT: {_fmt_pp_2(alpha)}", net_col),
         ("Доходность до налога", ytm_g_txt, "Без учёта НКД и комиссий брокера", ytm_g_col),
@@ -6763,9 +6772,9 @@ def render_ru_tax_png(
     if gross <= 0:
         b_bg, b_fg = _PILL_BG, _MUTED
     elif t15 > 0:
-        b_bg, b_fg = (254, 243, 199, 255), (180, 83, 9, 255)
+        b_bg, b_fg = (66, 48, 20, 255), (252, 211, 77, 255)
     else:
-        b_bg, b_fg = (209, 250, 229, 255), (*_GREEN_DARK, 255)
+        b_bg, b_fg = (16, 62, 54, 255), (*_GREEN_DARK, 255)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
@@ -6798,16 +6807,16 @@ def render_ru_tax_png(
     d = ImageDraw.Draw(img)
     d.text((76, 152), "Структура годовой прибыли", font=f_sec, fill=_INK)
     if saved >= 0.5:
-        rp_txt, rp_bg, rp_fg = f"Экономия {_fmt_r(saved)}", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+        rp_txt, rp_bg, rp_fg = f"Экономия {_fmt_r(saved)}", (14, 52, 46, 255), (*_GREEN_DARK, 255)
     else:
-        rp_txt, rp_bg, rp_fg = f"База {_fmt_r(base)}", _PILL_BG, (51, 65, 85, 255)
+        rp_txt, rp_bg, rp_fg = f"База {_fmt_r(base)}", _PILL_BG, (203, 213, 225, 255)
     rpw = int(d.textlength(rp_txt, font=f_pill)) + 22
     d.rounded_rectangle([1004 - rpw, 148, 1004, 178], radius=10, fill=rp_bg)
     d.text((1004 - rpw + 11, 153), rp_txt, font=f_pill, fill=rp_fg)
 
     bx0, bx1, by0, by1 = 76, 1004, 196, 232
     tw = bx1 - bx0
-    d.rounded_rectangle([bx0, by0, bx1, by1], radius=10, fill=(241, 245, 249, 255))
+    d.rounded_rectangle([bx0, by0, bx1, by1], radius=10, fill=(28, 39, 64, 255))
     denom = max(1.0, gross)
     segs = [
         ("Чистая прибыль", max(0.0, net_p), (16, 185, 129, 255)),
@@ -6843,7 +6852,7 @@ def render_ru_tax_png(
         rows.append(("Сальдируемый убыток", f"-{_fmt_r(loss_off)}", (*_GREEN_DARK, 255)))
     rows.extend([
         ("Налоговая база", _fmt_r(base), _INK),
-        ("Ставка 13% (до 2 400 000 ₽)", _fmt_r(t13), (180, 83, 9, 255) if t13 > 0 else _MUTED),
+        ("Ставка 13% (до 2 400 000 ₽)", _fmt_r(t13), (252, 211, 77, 255) if t13 > 0 else _MUTED),
         ("Ставка 15% (свыше 2 400 000 ₽)", _fmt_r(t15), (*_RED_DARK, 255) if t15 > 0 else _MUTED),
     ])
     row_h = (cy1 - cy0 - 36) // len(rows)
@@ -6851,7 +6860,7 @@ def render_ru_tax_png(
         ry = cy0 + 18 + i * row_h
         ry_mid = ry + row_h // 2
         if i > 0:
-            d.line([(76, ry), (1004, ry)], fill=(241, 245, 249, 255), width=1)
+            d.line([(76, ry), (1004, ry)], fill=(28, 39, 64, 255), width=1)
         d.text((76, ry_mid - 10), r_lbl, font=f_lbl, fill=_MUTED)
         vw = d.textlength(r_val, font=f_val)
         d.text((1004 - vw, ry_mid - 11), r_val, font=f_val, fill=r_col)
@@ -6867,7 +6876,7 @@ def render_ru_tax_png(
     if t15 > 0:
         tax_kpi_col = (*_RED_DARK, 255)
     elif total_t > 0:
-        tax_kpi_col = (180, 83, 9, 255)
+        tax_kpi_col = (252, 211, 77, 255)
     elif saved > 0:
         tax_kpi_col = (*_GREEN_DARK, 255)
     else:
@@ -7043,7 +7052,7 @@ def render_compound_growth_png(
     d = ImageDraw.Draw(img)
     for gv in y_ticks:
         gy = _cy(gv)
-        d.line([(px0, gy), (px1, gy)], fill=(241, 245, 249, 255), width=1)
+        d.line([(px0, gy), (px1, gy)], fill=(28, 39, 64, 255), width=1)
         gl = _fmt_rub_compact_ru(gv)
         glw = d.textlength(gl, font=f_axis)
         d.text((px0 - 14 - glw, gy - 8), gl, font=f_axis, fill=_SUBTLE)
@@ -7064,7 +7073,7 @@ def render_compound_growth_png(
     img.alpha_composite(overlay)
 
     d = ImageDraw.Draw(img)
-    d.line(pts, fill=(5, 150, 105, 255), width=5)
+    d.line(pts, fill=(52, 211, 153, 255), width=5)
 
     # Checkpoint dots, value callouts & x-axis labels
     d.text((px0 - 6, py1 + 12), "0м", font=f_axis, fill=_SUBTLE)
@@ -7075,7 +7084,7 @@ def render_compound_growth_png(
         mx = _cx(mm)
         val_rub = float(ms.capital_rub)
         my = _cy(val_rub)
-        d.ellipse([mx - 7, my - 7, mx + 7, my + 7], fill=(5, 150, 105, 255), outline=(255, 255, 255, 255), width=2)
+        d.ellipse([mx - 7, my - 7, mx + 7, my + 7], fill=(52, 211, 153, 255), outline=(255, 255, 255, 255), width=2)
         v_lbl = _fmt_rub_compact_ru(val_rub)
         v_lw = d.textlength(v_lbl, font=f_ms_p)
         vx0 = max(float(px0), min(float(px1) - v_lw, mx - v_lw / 2))
@@ -7099,7 +7108,7 @@ def render_compound_growth_png(
         for i, ms in enumerate(ms_show):
             cx = 64 + i * col_w
             if i > 0:
-                d.line([(cx - 12, my0 + 18), (cx - 12, my1 - 18)], fill=(226, 232, 240, 255), width=1)
+                d.line([(cx - 12, my0 + 18), (cx - 12, my1 - 18)], fill=(38, 52, 76, 255), width=1)
             d.text((cx, my0 + 15), f"{int(ms.month)} мес.", font=f_ms_m, fill=_SUBTLE)
             d.text((cx, my0 + 36), _clamp_text(d, _fmt_r(float(ms.capital_rub)), f_ms_v, col_w - 20), font=f_ms_v, fill=_INK)
             d.text((cx, my0 + 62), _clamp_text(d, f"+{_fmt_r(float(ms.profit_rub))}", f_ms_p, col_w - 20), font=f_ms_p, fill=(*_GREEN_DARK, 255))
@@ -7109,7 +7118,7 @@ def render_compound_growth_png(
     kw = (w - 80 - gap) // 2
     kpis = (
         ("Итоговый капитал", _fmt_r(final_rub), f"Прибыль до налога: +{_fmt_r(total_profit)} (+{total_ret:.1f}%)", (*_GREEN_DARK, 255)),
-        ("После НДФЛ 13%", _fmt_r(net_rub), f"Чистый прирост: +{_fmt_r(net_rub - start_rub)}", (29, 78, 216, 255)),
+        ("После НДФЛ 13%", _fmt_r(net_rub), f"Чистый прирост: +{_fmt_r(net_rub - start_rub)}", (56, 189, 248, 255)),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
@@ -7182,13 +7191,13 @@ def render_ticker_snapshot_png(
     if updated_label:
         pw = int(draw.textlength(updated_label, font=f_pill)) + 24
         draw.rounded_rectangle([px_r - pw, 38, px_r, 72], radius=12, fill=_PILL_BG)
-        draw.text((px_r - pw + 12, 46), updated_label, font=f_pill, fill=(51, 65, 85, 255))
+        draw.text((px_r - pw + 12, 46), updated_label, font=f_pill, fill=(203, 213, 225, 255))
         px_r -= pw + 10
     if in_wl:
         wl_t = "★ ИЗБРАННОЕ"
         wlw = int(draw.textlength(wl_t, font=f_pill)) + 22
-        draw.rounded_rectangle([px_r - wlw, 38, px_r, 72], radius=12, fill=(254, 243, 199, 255))
-        draw.text((px_r - wlw + 11, 46), wl_t, font=f_pill, fill=(180, 83, 9, 255))
+        draw.rounded_rectangle([px_r - wlw, 38, px_r, 72], radius=12, fill=(66, 48, 20, 255))
+        draw.text((px_r - wlw + 11, 46), wl_t, font=f_pill, fill=(252, 211, 77, 255))
         px_r -= wlw + 10
 
     title_str = f"{ticker} · {disp}" if disp else ticker
@@ -7234,12 +7243,12 @@ def render_ticker_snapshot_png(
 
         bx0, bx1, by0, by1 = 76, 1004, 266, 294
         if last_px > pdh_f:
-            status_tag, st_bg, st_fg = f"Пробой PDH ({_fmt_pct_2(((last_px - pdh_f) / pdh_f) * 100.0)})", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+            status_tag, st_bg, st_fg = f"Пробой PDH ({_fmt_pct_2(((last_px - pdh_f) / pdh_f) * 100.0)})", (14, 52, 46, 255), (*_GREEN_DARK, 255)
         elif last_px < pdl_f:
-            status_tag, st_bg, st_fg = f"Пробой PDL ({_fmt_pct_2(((last_px - pdl_f) / pdl_f) * 100.0)})", (254, 242, 242, 255), (*_RED_DARK, 255)
+            status_tag, st_bg, st_fg = f"Пробой PDL ({_fmt_pct_2(((last_px - pdl_f) / pdl_f) * 100.0)})", (64, 22, 36, 255), (*_RED_DARK, 255)
         else:
             pos_pct = ((last_px - pdl_f) / (pdh_f - pdl_f)) * 100.0
-            status_tag, st_bg, st_fg = f"В диапазоне ({pos_pct:.0f}% от PDL)", (239, 246, 255, 255), (29, 78, 216, 255)
+            status_tag, st_bg, st_fg = f"В диапазоне ({pos_pct:.0f}% от PDL)", (18, 42, 68, 255), (56, 189, 248, 255)
         max_st_w = max(120.0, 1004 - (cx_p + cw + 12 + c5w) - 36)
         status_tag = _clamp_text(d, status_tag, f_pill, max_st_w)
         stw = int(d.textlength(status_tag, font=f_pill)) + 24
@@ -7252,9 +7261,9 @@ def render_ticker_snapshot_png(
         def _rx(v: float) -> int:
             return bx0 + int(((v - lo) / span) * (bx1 - bx0))
 
-        d.rounded_rectangle([bx0, by0, bx1, by1], radius=11, fill=(241, 245, 249, 255))
+        d.rounded_rectangle([bx0, by0, bx1, by1], radius=11, fill=(28, 39, 64, 255))
         sx0, sx1 = _rx(pdl_f), _rx(pdh_f)
-        d.rounded_rectangle([sx0, by0, max(sx0 + 12, sx1), by1], radius=10, fill=(219, 234, 254, 255))
+        d.rounded_rectangle([sx0, by0, max(sx0 + 12, sx1), by1], radius=10, fill=(20, 48, 78, 255))
 
         d.text((sx0, by1 + 12), f"PDL {_fmt_p(pdl_f)}", font=f_tick, fill=(*_GREEN_DARK, 255))
         pdh_lbl = f"PDH {_fmt_p(pdh_f)}"
@@ -7268,8 +7277,8 @@ def render_ticker_snapshot_png(
             d.text((max(bx0 + 130, min(bx1 - 130 - plw2, px_p - plw2 / 2)), by1 + 12), p_lbl, font=f_tick, fill=_MUTED)
 
         x_now = _rx(last_px)
-        d.line([(x_now, by0 - 8), (x_now, by1)], fill=(37, 99, 235, 255), width=4)
-        d.ellipse([x_now - 8, by0 - 15, x_now + 8, by0 + 1], fill=(37, 99, 235, 255), outline=(255, 255, 255, 255), width=2)
+        d.line([(x_now, by0 - 8), (x_now, by1)], fill=(56, 189, 248, 255), width=4)
+        d.ellipse([x_now - 8, by0 - 15, x_now + 8, by0 + 1], fill=(56, 189, 248, 255), outline=(255, 255, 255, 255), width=2)
     else:
         empty_lvl = "Уровни PDH / PDL пред. сессии для инструмента не найдены"
         elw = d.textlength(empty_lvl, font=f_empty)
@@ -7281,8 +7290,8 @@ def render_ticker_snapshot_png(
     kw3 = (w - 80 - 2 * gap) // 3
     cards3 = (
         ("Размах PDH–PDL", f"{rng_pct:.2f}%" if has_levels else "—", f"{_fmt_p(float(pdl))} — {_fmt_p(float(pdh))}" if has_levels else "Нет данных", _INK if has_levels else _MUTED),
-        ("Пивот (P / S1 / R1)", _fmt_p(pv.pivot) if pv is not None else "—", f"S1 {_fmt_p(pv.s1)} · R1 {_fmt_p(pv.r1)}" if pv is not None else "Нет данных", (29, 78, 216, 255) if pv is not None else _MUTED),
-        ("ATR-стоп (1.5×)", f"±{_fmt_price_delta(atr_stop, ref_price=last_px)}" if has_levels else "—", f"{atr_pct:.2f}% от цены" if has_levels else "Нет данных", (180, 83, 9, 255) if has_levels else _MUTED),
+        ("Пивот (P / S1 / R1)", _fmt_p(pv.pivot) if pv is not None else "—", f"S1 {_fmt_p(pv.s1)} · R1 {_fmt_p(pv.r1)}" if pv is not None else "Нет данных", (56, 189, 248, 255) if pv is not None else _MUTED),
+        ("ATR-стоп (1.5×)", f"±{_fmt_price_delta(atr_stop, ref_price=last_px)}" if has_levels else "—", f"{atr_pct:.2f}% от цены" if has_levels else "Нет данных", (252, 211, 77, 255) if has_levels else _MUTED),
     )
     for i, (cl, cv, cs, vc) in enumerate(cards3):
         kx = 40 + i * (kw3 + gap)
@@ -7296,12 +7305,12 @@ def render_ticker_snapshot_png(
     by_c0, by_c1 = 528, 728
     _draw_shadow_card(img, (40, by_c0, 1040, by_c1), radius=24)
     d = ImageDraw.Draw(img)
-    d.line([(530, by_c0 + 24), (530, by_c1 - 24)], fill=(226, 232, 240, 255), width=2)
+    d.line([(530, by_c0 + 24), (530, by_c1 - 24)], fill=(38, 52, 76, 255), width=2)
 
     d.text((68, by_c0 + 20), "Ваш контур", font=f_sec, fill=_INK)
     p_lines: list[tuple[tuple[int, int, int, int], str]] = []
     if in_wl:
-        p_lines.append(((217, 119, 6, 255), "В списке избранного (/watch)"))
+        p_lines.append(((251, 191, 36, 255), "В списке избранного (/watch)"))
     pos_side = getattr(data, "position_side", None)
     pos_entry = getattr(data, "position_entry", None)
     pos_pnl = getattr(data, "position_pnl_pct", None)
@@ -7317,7 +7326,7 @@ def render_ticker_snapshot_png(
         p_lines.append((p_col, f"Позиция: {s_ru} от {_fmt_p(float(pos_entry))}{p_str}"))
     alerts = tuple(getattr(data, "alert_summaries", ()) or ())
     if alerts:
-        p_lines.append(((37, 99, 235, 255), "Алерты: " + ", ".join(str(a) for a in alerts[:3])))
+        p_lines.append(((56, 189, 248, 255), "Алерты: " + ", ".join(str(a) for a in alerts[:3])))
     if not p_lines:
         d.text((68, by_c0 + 68), "Нет открытых позиций и алертов", font=f_empty, fill=_MUTED)
         d.text((68, by_c0 + 98), "Кнопки ниже: график, пивот, ATR, paper", font=f_empty, fill=_SUBTLE)
@@ -7331,14 +7340,14 @@ def render_ticker_snapshot_png(
     ctx_lines: list[tuple[tuple[int, int, int, int], str]] = []
     for sent, headline in (getattr(data, "recent_news", ()) or ())[:2]:
         su = str(sent or "").upper()
-        dc = (5, 150, 105, 255) if su == "POSITIVE" else ((220, 38, 38, 255) if su == "NEGATIVE" else (148, 163, 184, 255))
+        dc = (52, 211, 153, 255) if su == "POSITIVE" else ((244, 63, 94, 255) if su == "NEGATIVE" else (148, 163, 184, 255))
         ctx_lines.append((dc, str(headline)))
     for sig in (getattr(data, "recent_signals", ()) or ())[:2]:
         lbl = signal_type_label_ru(str(sig.signal_type))
         ts = str(getattr(sig, "delivered_at_msk", "") or "").strip()
         ret = f" ({_fmt_pct_2(float(sig.best_return_pct))})" if getattr(sig, "best_return_pct", None) is not None else ""
         prefix = f"{ts} · " if ts else "Сигнал: "
-        ctx_lines.append(((37, 99, 235, 255), f"{prefix}{lbl}{ret}"))
+        ctx_lines.append(((56, 189, 248, 255), f"{prefix}{lbl}{ret}"))
     if not ctx_lines:
         d.text((558, by_c0 + 68), "Свежих новостей и сигналов пока нет", font=f_empty, fill=_MUTED)
         d.text((558, by_c0 + 98), "Проверьте ленту: /news " + ticker, font=f_empty, fill=_SUBTLE)
@@ -7426,7 +7435,7 @@ def render_dividend_card_png(
     px1 = w - 40
     px0 = px1 - int(pw) - 28
     draw.rounded_rectangle([px0, 38, px1, 74], radius=14, fill=_PILL_BG)
-    draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=(51, 65, 85, 255))
+    draw.text((px0 + 14, 46), badge_txt, font=f_pill, fill=(203, 213, 225, 255))
     draw.text(
         (40, 32),
         _clamp_text(draw, f"Дивиденды · {label}", f_title, max(200.0, px0 - 40 - 18)),
@@ -7446,11 +7455,11 @@ def render_dividend_card_png(
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
     d = ImageDraw.Draw(img)
 
-    net_col = (5, 150, 105, 255) if net_y >= bench else (217, 119, 6, 255)
+    net_col = (52, 211, 153, 255) if net_y >= bench else (251, 191, 36, 255)
     rows = [
-        ("Дивдоходность (до НДФЛ)", "Выплата / текущая цена акции", gross_y, (37, 99, 235, 255)),
+        ("Дивдоходность (до НДФЛ)", "Выплата / текущая цена акции", gross_y, (56, 189, 248, 255)),
         ("Чистая доходность (после 13%)", f"К ориентиру LQDT: {_fmt_pp_2(alpha)}", net_y, net_col),
-        ("Ориентир LQDT (после 13%)", _lqdt_benchmark_note(is_custom=_is_custom_lqdt_benchmark(bench, default_bench), key_rate_pct=DEFAULT_CBR_KEY_RATE_PCT, variant="div"), bench, (100, 116, 139, 255)),
+        ("Ориентир LQDT (после 13%)", _lqdt_benchmark_note(is_custom=_is_custom_lqdt_benchmark(bench, default_bench), key_rate_pct=DEFAULT_CBR_KEY_RATE_PCT, variant="div"), bench, (148, 163, 184, 255)),
     ]
     max_v = max([18.0, *(v * 1.18 for _, _, v, _ in rows)])
     track_x0, track_x1 = 448, 860
@@ -7461,10 +7470,10 @@ def render_dividend_card_png(
         ry_top = cy0 + 22 + i * row_h
         ry_mid = ry_top + row_h // 2
         if i > 0:
-            d.line([(68, ry_top), (1012, ry_top)], fill=(241, 245, 249, 255), width=1)
+            d.line([(68, ry_top), (1012, ry_top)], fill=(28, 39, 64, 255), width=1)
         d.text((70, ry_mid - 20), _clamp_text(d, lbl, f_lbl, 360.0), font=f_lbl, fill=_INK)
         d.text((70, ry_mid + 5), _clamp_text(d, note, f_note, 360.0), font=f_note, fill=_SUBTLE)
-        d.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(241, 245, 249, 255))
+        d.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(28, 39, 64, 255))
         if val > 0:
             fw = max(10, int((val / max_v) * track_w))
             d.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x0 + fw, ry_mid + bar_h // 2], radius=8, fill=col)
@@ -7480,20 +7489,20 @@ def render_dividend_card_png(
     d.text((70, gy0 + 20), "Ожидаемый дивидендный гэп", font=f_sec, fill=_INK)
     rec_t = f"Закрытие гэпа: +{rec_pct:.2f}%"
     rw_p = int(d.textlength(rec_t, font=f_pill)) + 24
-    d.rounded_rectangle([1012 - rw_p, gy0 + 17, 1012, gy0 + 47], radius=10, fill=(239, 246, 255, 255))
-    d.text((1012 - rw_p + 12, gy0 + 22), rec_t, font=f_pill, fill=(29, 78, 216, 255))
+    d.rounded_rectangle([1012 - rw_p, gy0 + 17, 1012, gy0 + 47], radius=10, fill=(18, 42, 68, 255))
+    d.text((1012 - rw_p + 12, gy0 + 22), rec_t, font=f_pill, fill=(56, 189, 248, 255))
 
     box_w = 276
     box_gap = 57
     box_y0, box_y1 = gy0 + 68, gy1 - 24
     steps = (
-        ("Цена до отсечки", f"{_fmt_p(px)} ₽", (248, 250, 252, 255), _INK),
-        ("Чистый дивиденд", f"{_fmt_p(net_div)} ₽", (254, 242, 242, 255), (*_RED_DARK, 255)),
-        ("Ожид. после гэпа", f"{_fmt_p(gap_px)} ₽", (236, 253, 245, 255), (*_GREEN_DARK, 255)),
+        ("Цена до отсечки", f"{_fmt_p(px)} ₽", (22, 33, 56, 255), _INK),
+        ("Чистый дивиденд", f"{_fmt_p(net_div)} ₽", (64, 22, 36, 255), (*_RED_DARK, 255)),
+        ("Ожид. после гэпа", f"{_fmt_p(gap_px)} ₽", (14, 52, 46, 255), (*_GREEN_DARK, 255)),
     )
     for i, (bl, bv, bbg, bfg) in enumerate(steps):
         bx = 70 + i * (box_w + box_gap)
-        d.rounded_rectangle([bx, box_y0, bx + box_w, box_y1], radius=14, fill=bbg, outline=(226, 232, 240, 255), width=1)
+        d.rounded_rectangle([bx, box_y0, bx + box_w, box_y1], radius=14, fill=bbg, outline=(38, 52, 76, 255), width=1)
         d.text((bx + 20, box_y0 + 16), bl, font=f_box_l, fill=_MUTED)
         d.text((bx + 20, box_y0 + 42), _clamp_text(d, bv, f_box_v, box_w - 40), font=f_box_v, fill=bfg)
         if i < 2:
@@ -7516,7 +7525,7 @@ def render_dividend_card_png(
             "Сравнение с LQDT",
             _fmt_pp_2(alpha),
             f"Пакет: /div {label} {div_r:g} 100",
-            (*_GREEN_DARK, 255) if alpha >= 0.005 else ((180, 83, 9, 255) if alpha <= -0.005 else _MUTED),
+            (*_GREEN_DARK, 255) if alpha >= 0.005 else ((252, 211, 77, 255) if alpha <= -0.005 else _MUTED),
         )
     kpis = (
         ("Чистый дивиденд на акцию", f"{_fmt_p(net_div)} ₽", f"Удержано НДФЛ: {_fmt_p(div_r - net_div)} ₽ ({ndfl:.0f}%)", (*_GREEN_DARK, 255) if net_div > 0 else _MUTED),
@@ -7582,11 +7591,11 @@ def render_margin_carry_png(
 
     badge_txt = f"Плечо {lev:g}×"
     if lev >= 4:
-        b_bg, b_fg = (254, 226, 226, 255), (*_RED_DARK, 255)
+        b_bg, b_fg = (76, 24, 42, 255), (*_RED_DARK, 255)
     elif lev >= 3:
-        b_bg, b_fg = (254, 243, 199, 255), (180, 83, 9, 255)
+        b_bg, b_fg = (66, 48, 20, 255), (252, 211, 77, 255)
     else:
-        b_bg, b_fg = (219, 234, 254, 255), (29, 78, 216, 255)
+        b_bg, b_fg = (20, 48, 78, 255), (56, 189, 248, 255)
     pw = draw.textlength(badge_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
@@ -7620,16 +7629,16 @@ def render_margin_carry_png(
     d.text((76, 152), "Структура позиции: свои и заёмные", font=f_sec, fill=_INK)
     zp = f"Заём {bor_pct:.0f}%"
     zpw = int(d.textlength(zp, font=f_pill)) + 22
-    d.rounded_rectangle([1004 - zpw, 148, 1004, 178], radius=10, fill=(255, 251, 235, 255))
-    d.text((1004 - zpw + 11, 153), zp, font=f_pill, fill=(180, 83, 9, 255))
+    d.rounded_rectangle([1004 - zpw, 148, 1004, 178], radius=10, fill=(56, 42, 18, 255))
+    d.text((1004 - zpw + 11, 153), zp, font=f_pill, fill=(252, 211, 77, 255))
 
     bx0, bx1, by0, by1 = 76, 1004, 198, 234
     tw = bx1 - bx0
     x_split = bx0 + max(18, int((own_pct / 100.0) * tw))
-    d.rounded_rectangle([bx0, by0, x_split - 2, by1], radius=8, fill=(37, 99, 235, 255))
+    d.rounded_rectangle([bx0, by0, x_split - 2, by1], radius=8, fill=(56, 189, 248, 255))
     d.rounded_rectangle([x_split + 2, by0, bx1, by1], radius=8, fill=(245, 158, 11, 255))
 
-    d.ellipse([bx0, 249, bx0 + 11, 260], fill=(37, 99, 235, 255))
+    d.ellipse([bx0, 249, bx0 + 11, 260], fill=(56, 189, 248, 255))
     own_s = f"Свои: {_fmt_r(own)} ({own_pct:.0f}%)"
     d.text((bx0 + 17, 245), own_s, font=f_leg, fill=_MUTED)
     bx_leg = bx0 + int(d.textlength(own_s, font=f_leg)) + 48
@@ -7644,13 +7653,13 @@ def render_margin_carry_png(
     drag_t = f"Нагрузка: {drag:.3f}%/день на свои"
     dw = d.textlength(drag_t, font=f_leg)
     d.text((1004 - dw, cy0 + 24), drag_t, font=f_leg, fill=_SUBTLE)
-    d.line([(76, cy0 + 56), (1004, cy0 + 56)], fill=(226, 232, 240, 255), width=1)
+    d.line([(76, cy0 + 56), (1004, cy0 + 56)], fill=(38, 52, 76, 255), width=1)
 
     c_rows = [
         ("В день", daily, (245, 158, 11, 255)),
-        ("В неделю (7 дн.)", weekly, (217, 119, 6, 255)),
+        ("В неделю (7 дн.)", weekly, (251, 191, 36, 255)),
         ("В месяц (30 дн.)", monthly, (234, 88, 12, 255)),
-        ("В год (365 дн.)", yearly, (220, 38, 38, 255)),
+        ("В год (365 дн.)", yearly, (244, 63, 94, 255)),
     ]
     max_c = max([1.0, yearly])
     track_x0, track_x1 = 340, 810
@@ -7659,9 +7668,9 @@ def render_margin_carry_png(
         ry_top = cy0 + 62 + i * row_h
         ry_mid = ry_top + row_h // 2
         if i > 0:
-            d.line([(76, ry_top), (1004, ry_top)], fill=(241, 245, 249, 255), width=1)
+            d.line([(76, ry_top), (1004, ry_top)], fill=(28, 39, 64, 255), width=1)
         d.text((76, ry_mid - 10), rl, font=f_lbl, fill=_INK)
-        d.rounded_rectangle([track_x0, ry_mid - 10, track_x1, ry_mid + 10], radius=7, fill=(241, 245, 249, 255))
+        d.rounded_rectangle([track_x0, ry_mid - 10, track_x1, ry_mid + 10], radius=7, fill=(28, 39, 64, 255))
         fw = max(10, int(_margin_carry_bar_frac(rv, max_c) * (track_x1 - track_x0))) if rv > 0 else 0
         if fw > 0:
             d.rounded_rectangle([track_x0, ry_mid - 10, track_x0 + fw, ry_mid + 10], radius=7, fill=rc_col)
@@ -7672,10 +7681,10 @@ def render_margin_carry_png(
     ky0, ky1 = 616, 730
     gap = 18
     kw = (w - 80 - gap) // 2
-    mc_col = (*_RED_DARK, 255) if mc_drop < 20.0 else (180, 83, 9, 255)
+    mc_col = (*_RED_DARK, 255) if mc_drop < 20.0 else (252, 211, 77, 255)
     mc_sub = "Критическое плечо — маржин-колл сразу" if mc_drop < 0.05 else "Падение позиции до критической маржи"
     m_sub = "Без платы за перенос (ставка 0%)" if rate <= 0 else f"{_fmt_r(daily)}/день · {drag * 30.0:.2f}%/мес. на свои"
-    m_col = (180, 83, 9, 255) if monthly > 0 else _MUTED
+    m_col = (252, 211, 77, 255) if monthly > 0 else _MUTED
     kpis = (
         ("Ориентир маржин-колла (25%)", "0.0%" if mc_drop < 0.05 else f"-{mc_drop:.1f}%", mc_sub, mc_col),
         ("Плата за 30 дней", _fmt_r(monthly), m_sub, m_col),
@@ -7759,9 +7768,9 @@ def render_kelly_card_png(
     d = ImageDraw.Draw(img)
 
     rows = [
-        ("Полный Келли", "Теоретический максимум — высокая просадка", max(0.0, full_k), (217, 119, 6, 255) if full_k > 0 else (220, 38, 38, 255)),
-        ("1/2 Келли (рекоменд.)", "Оптимальный баланс роста и риска (до 25%)", half_k, (5, 150, 105, 255)),
-        ("1/4 Келли (консерв.)", "Сдержанный рабочий риск на сделку (до 15%)", qtr_k, (37, 99, 235, 255)),
+        ("Полный Келли", "Теоретический максимум — высокая просадка", max(0.0, full_k), (251, 191, 36, 255) if full_k > 0 else (244, 63, 94, 255)),
+        ("1/2 Келли (рекоменд.)", "Оптимальный баланс роста и риска (до 25%)", half_k, (52, 211, 153, 255)),
+        ("1/4 Келли (консерв.)", "Сдержанный рабочий риск на сделку (до 15%)", qtr_k, (56, 189, 248, 255)),
     ]
     max_k = max([25.0, max(0.0, full_k) * 1.15])
     track_x0, track_x1 = 436, 860
@@ -7781,11 +7790,11 @@ def render_kelly_card_png(
         ry_top = cy0 + 26 + i * row_h
         ry_mid = ry_top + row_h // 2
         if i > 0:
-            d.line([(72, ry_top), (1008, ry_top)], fill=(241, 245, 249, 255), width=1)
+            d.line([(72, ry_top), (1008, ry_top)], fill=(28, 39, 64, 255), width=1)
         d.text((74, ry_mid - 22), lbl, font=f_lbl, fill=_INK)
         d.text((74, ry_mid + 6), _clamp_text(d, note, f_note, 344.0), font=f_note, fill=_SUBTLE)
 
-        d.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(241, 245, 249, 255))
+        d.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x1, ry_mid + bar_h // 2], radius=8, fill=(28, 39, 64, 255))
         if val > 0:
             fw = max(10, int((val / max_k) * track_w))
             d.rounded_rectangle([track_x0, ry_mid - bar_h // 2, track_x0 + fw, ry_mid + bar_h // 2], radius=8, fill=col)
@@ -7800,7 +7809,7 @@ def render_kelly_card_png(
     vy0, vy1 = 498, 594
     _draw_shadow_card(img, (40, vy0, 1040, vy1), radius=22)
     d = ImageDraw.Draw(img)
-    v_dot = (5, 150, 105, 255) if ev >= 0.005 else ((220, 38, 38, 255) if ev <= -0.005 else _MUTED)
+    v_dot = (52, 211, 153, 255) if ev >= 0.005 else ((244, 63, 94, 255) if ev <= -0.005 else _MUTED)
     d.ellipse([72, vy0 + 22, 84, vy0 + 34], fill=v_dot)
     d.text((94, vy0 + 18), "Вывод по системе", font=f_sec, fill=_MUTED)
     fv = _fit_font(d, verdict, 932.0, bold=True, start_size=18, min_size=14)
@@ -7908,40 +7917,40 @@ def render_position_size_png(
     d.text((76, 152), "Карта уровней сделки", font=f_sec, fill=_INK)
     qt = f"Объём ~{qty_s} шт."
     qtw = int(d.textlength(qt, font=f_pill)) + 22
-    d.rounded_rectangle([1004 - qtw, 148, 1004, 178], radius=10, fill=(239, 246, 255, 255))
-    d.text((1004 - qtw + 11, 153), qt, font=f_pill, fill=(29, 78, 216, 255))
+    d.rounded_rectangle([1004 - qtw, 148, 1004, 178], radius=10, fill=(18, 42, 68, 255))
+    d.text((1004 - qtw + 11, 153), qt, font=f_pill, fill=(56, 189, 248, 255))
 
     rx0, rx1, ry0, ry1 = 76, 1004, 200, 234
     rw = rx1 - rx0
     seg1 = rx0 + rw // 4          # -1R -> Entry
     seg2 = seg1 + (rw * 2) // 4   # Entry -> +2R
-    d.rounded_rectangle([rx0, ry0, seg1 - 3, ry1], radius=8, fill=(254, 202, 202, 255))
-    d.rounded_rectangle([seg1 + 3, ry0, seg2 - 3, ry1], radius=8, fill=(167, 243, 208, 255))
+    d.rounded_rectangle([rx0, ry0, seg1 - 3, ry1], radius=8, fill=(92, 28, 48, 255))
+    d.rounded_rectangle([seg1 + 3, ry0, seg2 - 3, ry1], radius=8, fill=(20, 83, 68, 255))
     d.rounded_rectangle([seg2 + 3, ry0, rx1, ry1], radius=8, fill=(52, 211, 153, 255))
-    d.line([(seg1, ry0 - 6), (seg1, ry1 + 6)], fill=(37, 99, 235, 255), width=4)
+    d.line([(seg1, ry0 - 6), (seg1, ry1 + 6)], fill=(56, 189, 248, 255), width=4)
 
     for lbl_r, x_c, col_r in (
         ("-1R Стоп", (rx0 + seg1) / 2, (*_RED_DARK, 255)),
         ("+2R Цель 1", (seg1 + seg2) / 2, (*_GREEN_DARK, 255)),
-        ("+3R Цель 2", (seg2 + rx1) / 2, (6, 95, 70, 255)),
+        ("+3R Цель 2", (seg2 + rx1) / 2, (52, 211, 153, 255)),
     ):
         tw_r = d.textlength(lbl_r, font=f_rul)
         d.text((x_c - tw_r / 2, ry0 + 10), lbl_r, font=f_rul, fill=col_r)
 
     d.text((rx0, ry1 + 12), f"Стоп {_fmt_p(stop)}", font=f_tick, fill=(*_RED_DARK, 255))
     ew = d.textlength(f"Вход {_fmt_p(entry)}", font=f_tick)
-    d.text((seg1 - ew / 2, ry1 + 12), f"Вход {_fmt_p(entry)}", font=f_tick, fill=(29, 78, 216, 255))
+    d.text((seg1 - ew / 2, ry1 + 12), f"Вход {_fmt_p(entry)}", font=f_tick, fill=(56, 189, 248, 255))
     t2w = d.textlength(f"2R {_fmt_p(tp2)}", font=f_tick)
     d.text((seg2 - t2w / 2, ry1 + 12), f"2R {_fmt_p(tp2)}", font=f_tick, fill=(*_GREEN_DARK, 255))
     t3w = d.textlength(f"3R {_fmt_p(tp3)}", font=f_tick)
-    d.text((rx1 - t3w, ry1 + 12), f"3R {_fmt_p(tp3)}", font=f_tick, fill=(6, 95, 70, 255))
+    d.text((rx1 - t3w, ry1 + 12), f"3R {_fmt_p(tp3)}", font=f_tick, fill=(52, 211, 153, 255))
 
     # Middle 4-row position breakdown card
     cy0, cy1 = 308, 594
     _draw_shadow_card(img, (40, cy0, 1040, cy1), radius=26)
     d = ImageDraw.Draw(img)
     rows = (
-        ("Объём позиции (номинал)", _fmt_r(pos_val), (29, 78, 216, 255)),
+        ("Объём позиции (номинал)", _fmt_r(pos_val), (56, 189, 248, 255)),
         ("Количество бумаг / контрактов", f"~{qty_s} шт.", _INK),
         ("Цель 1 (+2R · прибыль +2× риск)", f"{_fmt_p(tp2)} (+{_fmt_r(risk_rub * 2.0)})", (*_GREEN_DARK, 255)),
         ("Цель 2 (+3R · прибыль +3× риск)", f"{_fmt_p(tp3)} (+{_fmt_r(risk_rub * 3.0)})", (4, 120, 87, 255)),
@@ -7951,7 +7960,7 @@ def render_position_size_png(
         ry = cy0 + 16 + i * row_h
         ry_mid = ry + row_h // 2
         if i > 0:
-            d.line([(76, ry), (1004, ry)], fill=(241, 245, 249, 255), width=1)
+            d.line([(76, ry), (1004, ry)], fill=(28, 39, 64, 255), width=1)
         d.text((76, ry_mid - 10), rl, font=f_lbl, fill=_MUTED)
         vw = d.textlength(rv, font=f_val)
         d.text((1004 - vw, ry_mid - 11), rv, font=f_val, fill=rc)
@@ -7962,7 +7971,7 @@ def render_position_size_png(
     r_sub = "По умолчанию · задайте свой в /risk" if used_def else f"Дистанция до стопа: {stop_pct:.2f}%"
     kpis = (
         ("Риск на сделку", _fmt_r(risk_rub), r_sub, (*_RED_DARK, 255)),
-        ("Рекомендуемый объём", _fmt_r(pos_val), f"~{qty_s} шт. по цене {_fmt_p(entry)}", (29, 78, 216, 255)),
+        ("Рекомендуемый объём", _fmt_r(pos_val), f"~{qty_s} шт. по цене {_fmt_p(entry)}", (56, 189, 248, 255)),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
@@ -8056,9 +8065,9 @@ def render_fee_breakdown_png(
     d.text((76, cy0 + 22), "Чистая прибыль по сценариям движения", font=f_sec, fill=_INK)
     be_t = f"Безубыток: {_fmt_p(be_px)}"
     bw_p = int(d.textlength(be_t, font=f_pill)) + 22
-    d.rounded_rectangle([1004 - bw_p, cy0 + 19, 1004, cy0 + 49], radius=10, fill=(239, 246, 255, 255))
-    d.text((1004 - bw_p + 11, cy0 + 24), be_t, font=f_pill, fill=(29, 78, 216, 255))
-    d.line([(76, cy0 + 66), (1004, cy0 + 66)], fill=(226, 232, 240, 255), width=2)
+    d.rounded_rectangle([1004 - bw_p, cy0 + 19, 1004, cy0 + 49], radius=10, fill=(18, 42, 68, 255))
+    d.text((1004 - bw_p + 11, cy0 + 24), be_t, font=f_pill, fill=(56, 189, 248, 255))
+    d.line([(76, cy0 + 66), (1004, cy0 + 66)], fill=(38, 52, 76, 255), width=2)
 
     max_abs = max([1.0, *(abs(float(r.net_rub)) for r in scenarios)])
     track_x0, track_x1 = 480, 836
@@ -8067,9 +8076,9 @@ def render_fee_breakdown_png(
         ry_top = cy0 + 78 + i * row_h
         ry_mid = ry_top + row_h // 2
         if i > 0:
-            d.line([(76, ry_top), (1004, ry_top)], fill=(241, 245, 249, 255), width=1)
+            d.line([(76, ry_top), (1004, ry_top)], fill=(28, 39, 64, 255), width=1)
         mv_s = f"+{float(r.move_pct):.1f}%" if is_long else f"-{float(r.move_pct):.1f}%"
-        mv_bg = (236, 253, 245, 255) if is_long else (254, 242, 242, 255)
+        mv_bg = (14, 52, 46, 255) if is_long else (64, 22, 36, 255)
         mv_fg = (*_GREEN_DARK, 255) if is_long else (*_RED_DARK, 255)
         mvw = int(d.textlength(mv_s, font=f_mv)) + 18
         d.rounded_rectangle([76, ry_mid - 26, 76 + mvw, ry_mid - 2], radius=8, fill=mv_bg)
@@ -8080,11 +8089,11 @@ def render_fee_breakdown_png(
         sub_s = f"Грязн. {_fmt_r(float(r.gross_rub))} · Ком. {_fmt_r(float(r.commission_rub))} · НДФЛ {_fmt_r(float(r.tax_rub))}"
         d.text((76, ry_mid + 8), _clamp_text(d, sub_s, f_note, 388.0), font=f_note, fill=_SUBTLE)
 
-        d.rounded_rectangle([track_x0, ry_mid - 11, track_x1, ry_mid + 11], radius=8, fill=(241, 245, 249, 255))
+        d.rounded_rectangle([track_x0, ry_mid - 11, track_x1, ry_mid + 11], radius=8, fill=(28, 39, 64, 255))
         net_v = float(r.net_rub)
         if abs(net_v) >= 0.5:
             fw = max(10, int((abs(net_v) / max_abs) * (track_x1 - track_x0)))
-            bar_col = (5, 150, 105, 255) if net_v > 0 else (239, 68, 68, 255)
+            bar_col = (52, 211, 153, 255) if net_v > 0 else (239, 68, 68, 255)
             d.rounded_rectangle([track_x0, ry_mid - 11, track_x0 + fw, ry_mid + 11], radius=8, fill=bar_col)
 
         vt = "0 ₽" if abs(net_v) < 0.5 else (f"+{_fmt_r(net_v)}" if net_v > 0 else _fmt_r(net_v))
@@ -8096,8 +8105,8 @@ def render_fee_breakdown_png(
     kw = (w - 80 - gap) // 2
     rt_delta = comm_side * 2 if is_long else -comm_side * 2
     kpis = (
-        ("Комиссия за круг", _fmt_r(rt_fee), f"{comm_side:.2f}% вход + {comm_side:.2f}% выход", (180, 83, 9, 255) if rt_fee >= 0.5 else _MUTED),
-        ("Точка безубытка", _fmt_p(be_px), f"От входа {_fmt_p(entry)} ({_fmt_pct_2(rt_delta)})", (29, 78, 216, 255)),
+        ("Комиссия за круг", _fmt_r(rt_fee), f"{comm_side:.2f}% вход + {comm_side:.2f}% выход", (252, 211, 77, 255) if rt_fee >= 0.5 else _MUTED),
+        ("Точка безубытка", _fmt_p(be_px), f"От входа {_fmt_p(entry)} ({_fmt_pct_2(rt_delta)})", (56, 189, 248, 255)),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
@@ -8212,13 +8221,13 @@ def render_trade_pnl_png(
     by0, by1 = 162, 258
     mv_bg, mv_fg = _sign_pill(mv_pct)
     boxes = (
-        ("Цена входа", f"{_fmt_p(e_px)} ₽", (248, 250, 252, 255), _INK),
-        ("Цена выхода", f"{_fmt_p(x_px)} ₽", (239, 246, 255, 255), (29, 78, 216, 255)),
+        ("Цена входа", f"{_fmt_p(e_px)} ₽", (22, 33, 56, 255), _INK),
+        ("Цена выхода", f"{_fmt_p(x_px)} ₽", (18, 42, 68, 255), (56, 189, 248, 255)),
         ("Движение", _fmt_pct_2(mv_pct), mv_bg, mv_fg),
     )
     for i, (bl, bv, bbg, bfg) in enumerate(boxes):
         bx = 70 + i * (box_w + box_gap)
-        d.rounded_rectangle([bx, by0, bx + box_w, by1], radius=16, fill=bbg, outline=(226, 232, 240, 255), width=1)
+        d.rounded_rectangle([bx, by0, bx + box_w, by1], radius=16, fill=bbg, outline=(38, 52, 76, 255), width=1)
         d.text((bx + 22, by0 + 18), bl, font=f_box_l, fill=_MUTED)
         _draw_kpi_val(d, bx + 22, by0 + 46, bv, box_w - 44, bfg, base_font=f_box_v)
         if i < 2:
@@ -8232,12 +8241,12 @@ def render_trade_pnl_png(
     g_str = "0 ₽" if abs(gross) < 0.5 else (f"+{_fmt_r(gross)}" if gross > 0 else f"-{_fmt_r(abs(gross))}")
     n_str = "0 ₽" if abs(net) < 0.5 else (f"+{_fmt_r(net)}" if net > 0 else f"-{_fmt_r(abs(net))}")
     comm_s = f"-{_fmt_r(comm)}" if comm >= 0.5 else "0 ₽"
-    comm_c = (180, 83, 9, 255) if comm >= 0.5 else _MUTED
+    comm_c = (252, 211, 77, 255) if comm >= 0.5 else _MUTED
     tax_s = f"-{_fmt_r(tax)}" if tax >= 0.5 else "0 ₽"
     tax_c = (*_RED_DARK, 255) if tax >= 0.5 else _MUTED
-    cost_c = (180, 83, 9, 255) if (comm + tax) >= 0.5 else _MUTED
-    gross_bar_col = (16, 185, 129, 255) if gross > 0 else ((220, 38, 38, 255) if gross < 0 else (148, 163, 184, 255))
-    net_bar_col = (5, 150, 105, 255) if net > 0 else ((185, 28, 28, 255) if net < 0 else (148, 163, 184, 255))
+    cost_c = (252, 211, 77, 255) if (comm + tax) >= 0.5 else _MUTED
+    gross_bar_col = (16, 185, 129, 255) if gross > 0 else ((244, 63, 94, 255) if gross < 0 else (148, 163, 184, 255))
+    net_bar_col = (52, 211, 153, 255) if net > 0 else ((251, 113, 133, 255) if net < 0 else (148, 163, 184, 255))
     rows = (
         ("Результат до расходов (грязными)", g_str, _sign_fg(gross, eps=0.5), False, gross, gross_bar_col),
         ("Комиссия брокера (0.08% круг)", comm_s, comm_c, False, comm, (245, 158, 11, 255)),
@@ -8252,9 +8261,9 @@ def render_trade_pnl_png(
         ry = cy0 + 17 + i * row_h
         ry_mid = ry + row_h // 2
         if i > 0:
-            d.line([(76, ry), (1004, ry)], fill=(226, 232, 240, 255) if is_bold else (241, 245, 249, 255), width=2 if is_bold else 1)
+            d.line([(76, ry), (1004, ry)], fill=(38, 52, 76, 255) if is_bold else (28, 39, 64, 255), width=2 if is_bold else 1)
         d.text((76, ry_mid - 11), rl, font=f_lbl_b if is_bold else f_lbl, fill=_INK if is_bold else _MUTED)
-        d.rounded_rectangle([bar_x0, ry_mid - 7, bar_x1, ry_mid + 7], radius=5, fill=(241, 245, 249, 255))
+        d.rounded_rectangle([bar_x0, ry_mid - 7, bar_x1, ry_mid + 7], radius=5, fill=(28, 39, 64, 255))
         frac = _pnl_waterfall_bar_frac(raw_amt, max_abs)
         if frac > 0.0:
             fill_w = max(10, int(frac * bar_w))
@@ -8356,9 +8365,9 @@ def render_avg_entry_png(
 
     pill_txt = f"{legs_count} {_ru_plural(legs_count, 'набор', 'набора', 'наборов')}"
     if delta_pct <= -0.005:
-        p_bg, p_fg = (209, 250, 229, 255), (*_GREEN_DARK, 255)
+        p_bg, p_fg = (16, 62, 54, 255), (*_GREEN_DARK, 255)
     elif delta_pct >= 0.005:
-        p_bg, p_fg = (254, 243, 199, 255), (180, 83, 9, 255)
+        p_bg, p_fg = (66, 48, 20, 255), (252, 211, 77, 255)
     else:
         p_bg, p_fg = _PILL_BG, _MUTED
     pw = draw.textlength(pill_txt, font=f_pill)
@@ -8391,20 +8400,20 @@ def render_avg_entry_png(
     box_w, box_gap = 286, 41
     by0, by1 = 140, 242
     if delta_pct <= -0.005:
-        avg_bg, avg_fg = (236, 253, 245, 255), (*_GREEN_DARK, 255)
+        avg_bg, avg_fg = (14, 52, 46, 255), (*_GREEN_DARK, 255)
     elif delta_pct >= 0.005:
-        avg_bg, avg_fg = (255, 251, 235, 255), (180, 83, 9, 255)
+        avg_bg, avg_fg = (56, 42, 18, 255), (252, 211, 77, 255)
     else:
-        avg_bg, avg_fg = (248, 250, 252, 255), _MUTED
-    be_bg, be_fg = ((239, 246, 255, 255), (29, 78, 216, 255)) if breakeven > 0 else (_PILL_BG, _MUTED)
+        avg_bg, avg_fg = (22, 33, 56, 255), _MUTED
+    be_bg, be_fg = ((18, 42, 68, 255), (56, 189, 248, 255)) if breakeven > 0 else (_PILL_BG, _MUTED)
     boxes = (
-        ("Первая покупка", f"{_fmt_p(first_px)} ₽", "Стартовая цена входа", (248, 250, 252, 255), _INK),
+        ("Первая покупка", f"{_fmt_p(first_px)} ₽", "Стартовая цена входа", (22, 33, 56, 255), _INK),
         ("Средняя входа", f"{_fmt_p(avg_px)} ₽", f"{_fmt_pct_2(delta_pct)} к 1-й покупке", avg_bg, avg_fg),
         ("Безубыток (лонг)", f"{_fmt_p(breakeven)} ₽", "+0.08% комиссия кругом", be_bg, be_fg),
     )
     for i, (bl, bv, bs, bbg, bfg) in enumerate(boxes):
         bx = 70 + i * (box_w + box_gap)
-        d.rounded_rectangle([bx, by0, bx + box_w, by1], radius=16, fill=bbg, outline=(226, 232, 240, 255), width=1)
+        d.rounded_rectangle([bx, by0, bx + box_w, by1], radius=16, fill=bbg, outline=(38, 52, 76, 255), width=1)
         d.text((bx + 20, by0 + 14), bl, font=f_box_l, fill=_MUTED)
         _draw_kpi_val(d, bx + 20, by0 + 38, bv, box_w - 40, bfg, base_font=f_box_v)
         d.text((bx + 20, by0 + 73), _clamp_text(d, bs, f_box_s, box_w - 40), font=f_box_s, fill=_SUBTLE)
@@ -8440,15 +8449,15 @@ def render_avg_entry_png(
             ry = start_y + i * row_h
             ry_mid = ry + row_h // 2
             if i > 0:
-                d.line([(72, ry), (1004, ry)], fill=(241, 245, 249, 255), width=1)
+                d.line([(72, ry), (1004, ry)], fill=(28, 39, 64, 255), width=1)
             d.text((72, ry_mid - 10), f"Набор #{i + 1}", font=f_lbl, fill=_INK)
             pq_txt = f"{_fmt_p(lp_f)} × {_fmt_q(lq_f)} шт."
             d.text((196, ry_mid - 9), _clamp_text(d, pq_txt, f_meta, 228), font=f_meta, fill=_MUTED)
 
-            d.rounded_rectangle([bar_x0, ry_mid - 9, bar_x1, ry_mid + 9], radius=6, fill=(226, 232, 240, 255))
+            d.rounded_rectangle([bar_x0, ry_mid - 9, bar_x1, ry_mid + 9], radius=6, fill=(38, 52, 76, 255))
             fill_w = max(10, int((l_cost / max_leg_cost) * bar_w))
             bar_col = (
-                (37, 99, 235, 255)
+                (56, 189, 248, 255)
                 if i == 0
                 else (
                     (148, 163, 184, 255)
@@ -8477,7 +8486,7 @@ def render_avg_entry_png(
             "Общий объём позиции",
             _fmt_r(total_cost),
             f"{_fmt_q(total_qty)} шт. · {legs_count} {_ru_plural(legs_count, 'набор', 'набора', 'наборов')}",
-            (29, 78, 216, 255) if total_cost > 0 else _MUTED,
+            (56, 189, 248, 255) if total_cost > 0 else _MUTED,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -8522,11 +8531,11 @@ def render_pretrade_checklist_png(
     if not gates:
         ov_bg, ov_fg, ov_accent = _PILL_BG, _MUTED, (148, 163, 184, 255)
     elif not has_fail and score >= 5:
-        ov_bg, ov_fg, ov_accent = (236, 253, 245, 255), (*_GREEN_DARK, 255), (16, 185, 129, 255)
+        ov_bg, ov_fg, ov_accent = (14, 52, 46, 255), (*_GREEN_DARK, 255), (16, 185, 129, 255)
     elif not has_fail and score >= 3:
-        ov_bg, ov_fg, ov_accent = (255, 251, 235, 255), (180, 83, 9, 255), (245, 158, 11, 255)
+        ov_bg, ov_fg, ov_accent = (56, 42, 18, 255), (252, 211, 77, 255), (245, 158, 11, 255)
     else:
-        ov_bg, ov_fg, ov_accent = (254, 242, 242, 255), (*_RED_DARK, 255), (239, 68, 68, 255)
+        ov_bg, ov_fg, ov_accent = (64, 22, 36, 255), (*_RED_DARK, 255), (239, 68, 68, 255)
 
     w, h = 1080, 800
     img = Image.new("RGBA", (w, h), _BG)
@@ -8573,28 +8582,28 @@ def render_pretrade_checklist_png(
 
     row_h = (cy1 - cy0 - 28) // max(1, len(gates))
     status_styles = {
-        "pass": ("OK", (236, 253, 245, 255), (*_GREEN_DARK, 255)),
-        "warn": ("РИСК", (255, 251, 235, 255), (180, 83, 9, 255)),
-        "fail": ("СТОП", (254, 242, 242, 255), (*_RED_DARK, 255)),
+        "pass": ("OK", (14, 52, 46, 255), (*_GREEN_DARK, 255)),
+        "warn": ("РИСК", (56, 42, 18, 255), (252, 211, 77, 255)),
+        "fail": ("СТОП", (64, 22, 36, 255), (*_RED_DARK, 255)),
     }
     if gates:
         for i, g in enumerate(gates):
             ry = cy0 + 14 + i * row_h
             ry_mid = ry + row_h // 2
             if i > 0:
-                d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
-            st_lbl, st_bg, st_fg = status_styles.get(str(getattr(g, "status", "warn")), ("РИСК", (255, 251, 235, 255), (180, 83, 9, 255)))
+                d.line([(68, ry), (1012, ry)], fill=(28, 39, 64, 255), width=1)
+            st_lbl, st_bg, st_fg = status_styles.get(str(getattr(g, "status", "warn")), ("РИСК", (56, 42, 18, 255), (252, 211, 77, 255)))
             d.rounded_rectangle([68, ry_mid - 17, 164, ry_mid + 17], radius=10, fill=st_bg)
             sw = d.textlength(st_lbl, font=f_status)
             d.text((68 + (96 - sw) / 2, ry_mid - 9), st_lbl, font=f_status, fill=st_fg)
 
             g_title = str(getattr(g, "title", ""))
             g_detail = str(getattr(g, "detail", ""))
-            det_col: tuple[int, int, int, int] = (71, 85, 105, 255)
+            det_col: tuple[int, int, int, int] = (176, 190, 210, 255)
             if g_detail.startswith("Поддержка фона:"):
                 det_col = (*_GREEN_DARK, 255)
             elif g_detail.startswith("Конфликтная новость:"):
-                det_col = (180, 83, 9, 255)
+                det_col = (252, 211, 77, 255)
             d.text((184, ry_mid - 23), _clamp_text(d, g_title, f_lbl_b, 824), font=f_lbl_b, fill=_INK)
             f_d = _fit_font(d, g_detail, 824, bold=False, start_size=16, min_size=13)
             y_off = max(0, (16 - getattr(f_d, "size", 16)) // 2)
@@ -8687,8 +8696,8 @@ def render_portfolio_stress_png(
     pw = draw.textlength(source_lbl, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(219, 234, 254, 255))
-    draw.text((px0 + 14, 40), source_lbl, font=f_pill, fill=(29, 78, 216, 255))
+    draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=(20, 48, 78, 255))
+    draw.text((px0 + 14, 40), source_lbl, font=f_pill, fill=(56, 189, 248, 255))
     draw.text(
         (40, 28),
         _clamp_text(draw, "Стресс-тест портфеля MOEX", f_title, max(200.0, px0 - 40 - 18)),
@@ -8712,8 +8721,8 @@ def render_portfolio_stress_png(
     kw = (w - 80 - gap * 2) // 3
     kpis = (
         ("Общая экспозиция", _fmt_r(total_exp), "Суммарный объём позиций", _INK if total_exp > 0 else _MUTED),
-        ("Баланс Лонг / Шорт", f"{_fmt_r(long_exp)[:-2]} / {_fmt_r(short_exp)[:-2]}", "Экспозиция в ₽", (29, 78, 216, 255) if total_exp > 0 else _MUTED),
-        ("Главный риск", top_ticker, f"{top_share:.0f}% объёма портфеля", (180, 83, 9, 255) if top_share > 0 else _MUTED),
+        ("Баланс Лонг / Шорт", f"{_fmt_r(long_exp)[:-2]} / {_fmt_r(short_exp)[:-2]}", "Экспозиция в ₽", (56, 189, 248, 255) if total_exp > 0 else _MUTED),
+        ("Главный риск", top_ticker, f"{top_share:.0f}% объёма портфеля", (252, 211, 77, 255) if top_share > 0 else _MUTED),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)
@@ -8739,7 +8748,7 @@ def render_portfolio_stress_png(
     bar_bot = cy1 - 24
     max_abs = max([1.0, *(abs(float(getattr(s, "pnl_rub", 0.0))) for s in scenarios)])
 
-    d.line([(x_zero, bar_top - 10), (x_zero, bar_bot)], fill=(203, 213, 225, 255), width=2)
+    d.line([(x_zero, bar_top - 10), (x_zero, bar_bot)], fill=(51, 65, 85, 255), width=2)
     z_lbl = "0 ₽"
     zw = d.textlength(z_lbl, font=f_time)
     d.text((x_zero - zw / 2, bar_top - 28), z_lbl, font=f_time, fill=_SUBTLE)
@@ -8753,7 +8762,7 @@ def render_portfolio_stress_png(
         ry = bar_top + i * row_h
         ry_mid = ry + row_h // 2
         if i > 0:
-            d.line([(72, ry), (1008, ry)], fill=(241, 245, 249, 255), width=1)
+            d.line([(72, ry), (1008, ry)], fill=(28, 39, 64, 255), width=1)
 
         sh_bg, sh_fg = _sign_pill(sh_pct, eps=0.5)
         sh_txt = f"MOEX {_fmt_pct_0(sh_pct)}"
@@ -8793,7 +8802,7 @@ def render_portfolio_stress_png(
             nmw = d.textlength(neutral_msg, font=f_sub)
             d.text(((w - nmw) / 2, ty0 + 46), neutral_msg, font=f_sub, fill=_MUTED)
         else:
-            d.line([(540, ty0 + 22), (540, ty1 - 22)], fill=(226, 232, 240, 255), width=1)
+            d.line([(540, ty0 + 22), (540, ty1 - 22)], fill=(38, 52, 76, 255), width=1)
             d.text((74, ty0 + 20), f"Худший сценарий (MOEX {_fmt_pct_0(float(worst.shock_pct))})", font=f_kpi_lbl, fill=_MUTED)
             _draw_kpi_val(d, 74, ty0 + 50, f"{_fmt_rs(w_rub)}  ({_fmt_pct_2(float(worst.pnl_pct))})", 446, _sign_fg(w_rub, eps=0.5), base_font=f_kpi_val)
             d.text((574, ty0 + 20), f"Лучший сценарий (MOEX {_fmt_pct_0(float(best.shock_pct))})", font=f_kpi_lbl, fill=_MUTED)
@@ -8848,8 +8857,8 @@ def render_recent_signals_png(
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    s_pbg = (219, 234, 254, 255) if n_rows > 0 else _PILL_BG
-    s_pfg = (29, 78, 216, 255) if n_rows > 0 else _MUTED
+    s_pbg = (20, 48, 78, 255) if n_rows > 0 else _PILL_BG
+    s_pfg = (56, 189, 248, 255) if n_rows > 0 else _MUTED
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=s_pbg)
     draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=s_pfg)
     draw.text(
@@ -8883,15 +8892,15 @@ def render_recent_signals_png(
             ry = cy0 + 14 + i * row_h
             ry_mid = ry + row_h // 2
             if i > 0:
-                d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
+                d.line([(68, ry), (1012, ry)], fill=(28, 39, 64, 255), width=1)
 
             direction = str(getattr(it, "direction", "") or "").lower().strip()
             if direction == "long":
-                d_lbl, d_bg, d_fg = "ЛОНГ", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+                d_lbl, d_bg, d_fg = "ЛОНГ", (14, 52, 46, 255), (*_GREEN_DARK, 255)
             elif direction == "short":
-                d_lbl, d_bg, d_fg = "ШОРТ", (254, 242, 242, 255), (*_RED_DARK, 255)
+                d_lbl, d_bg, d_fg = "ШОРТ", (64, 22, 36, 255), (*_RED_DARK, 255)
             else:
-                d_lbl, d_bg, d_fg = "ИНФО", (239, 246, 255, 255), (29, 78, 216, 255)
+                d_lbl, d_bg, d_fg = "ИНФО", (18, 42, 68, 255), (56, 189, 248, 255)
             d.rounded_rectangle([68, ry_mid - 16, 156, ry_mid + 16], radius=10, fill=d_bg)
             dw = d.textlength(d_lbl, font=f_dir)
             d.text((68 + (88 - dw) / 2, ry_mid - 8), d_lbl, font=f_dir, fill=d_fg)
@@ -8903,7 +8912,7 @@ def render_recent_signals_png(
             tw = d.textlength(tkr, font=f_tkr)
             if ts_str:
                 d.text((174 + tw + 12, ry_mid - 19), ts_str, font=f_ts, fill=_SUBTLE)
-            d.text((174, ry_mid + 5), _clamp_text(d, sig_lbl, f_type, 620), font=f_type, fill=(71, 85, 105, 255))
+            d.text((174, ry_mid + 5), _clamp_text(d, sig_lbl, f_type, 620), font=f_type, fill=(176, 190, 210, 255))
 
             ret = getattr(it, "best_return_pct", None)
             if ret is not None:
@@ -8941,7 +8950,7 @@ def render_recent_signals_png(
     kw = (w - 80 - gap) // 2
     bal_sub = f"Всего в ленте: {n_rows} · инфо: {n_info}" if n_info > 0 else f"Всего в ленте: {n_rows}"
     kpis = (
-        ("Баланс направлений", f"{n_long} лонг / {n_short} шорт", bal_sub, (29, 78, 216, 255) if n_rows > 0 else _MUTED),
+        ("Баланс направлений", f"{n_long} лонг / {n_short} шорт", bal_sub, (56, 189, 248, 255) if n_rows > 0 else _MUTED),
         ("Лучший исход в ленте", top_val, top_sub, top_col),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -9019,10 +9028,10 @@ def render_trade_journal_png(
     gap = 16
     kw = (w - 80 - gap * 3) // 4
     pf_str = ">99" if pf >= 99 else f"{pf:.2f}"
-    pf_col = (*_GREEN_DARK, 255) if pf >= 1.5 else ((29, 78, 216, 255) if pf >= 1.0 else (*_RED_DARK, 255))
+    pf_col = (*_GREEN_DARK, 255) if pf >= 1.5 else ((56, 189, 248, 255) if pf >= 1.0 else (*_RED_DARK, 255))
     kpis = (
         ("Сделок", f"{cnt}", "Закрытых сделок нет" if cnt == 0 else f"Плюс {n_wins} / Минус {n_losses}", _MUTED if cnt == 0 else _INK),
-        ("Точность", "—" if cnt == 0 else f"{win_rate:.0f}%", "Доля прибыльных", _MUTED if cnt == 0 else ((*_GREEN_DARK, 255) if win_rate >= 50 else (180, 83, 9, 255))),
+        ("Точность", "—" if cnt == 0 else f"{win_rate:.0f}%", "Доля прибыльных", _MUTED if cnt == 0 else ((*_GREEN_DARK, 255) if win_rate >= 50 else (252, 211, 77, 255))),
         ("Профит-фактор", "—" if cnt == 0 else pf_str, "Отношение плюс/минус", _MUTED if cnt == 0 else pf_col),
         ("Средний плюс", "—" if cnt == 0 else _fmt_pct_2(avg_win), "Ожидание сделок" if cnt == 0 else f"Минус: {_fmt_pct_2(avg_loss)}", _MUTED if cnt == 0 else _sign_fg(avg_win)),
     )
@@ -9062,7 +9071,7 @@ def render_trade_journal_png(
     for frac in (0.0, 0.5, 1.0):
         gv = lo + (hi - lo) * frac
         gy = _to_y(gv)
-        d.line([(px0_p, gy), (px1_p, gy)], fill=(241, 245, 249, 255), width=1)
+        d.line([(px0_p, gy), (px1_p, gy)], fill=(28, 39, 64, 255), width=1)
         glbl = _fmt_pct_1(gv)
         glw = d.textlength(glbl, font=f_axis)
         d.text((px0_p - glw - 10, gy - 7), glbl, font=f_axis, fill=_SUBTLE)
@@ -9106,7 +9115,7 @@ def render_trade_journal_png(
         emw = d.textlength(empty_msg, font=f_sub)
         d.text(((w - emw) / 2, by0 + 46), empty_msg, font=f_sub, fill=_MUTED)
     else:
-        d.line([(540, by0 + 20), (540, by1 - 20)], fill=(226, 232, 240, 255), width=1)
+        d.line([(540, by0 + 20), (540, by1 - 20)], fill=(38, 52, 76, 255), width=1)
         if best is not None:
             b_side = "ЛОНГ" if str(getattr(best, "side", "long")) == "long" else "ШОРТ"
             b_pnl = float(getattr(best, "pnl_pct", 0.0))
@@ -9126,7 +9135,7 @@ def render_trade_journal_png(
         _draw_shadow_card(img, (40, wy0, 1040, wy1), radius=20)
         ov = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         od = ImageDraw.Draw(ov)
-        od.rounded_rectangle([40, wy0, 1040, wy1], radius=20, fill=(254, 242, 242, 220))
+        od.rounded_rectangle([40, wy0, 1040, wy1], radius=20, fill=(64, 22, 36, 220))
         od.rounded_rectangle([40, wy0, 50, wy1], radius=6, fill=(239, 68, 68, 255))
         img.alpha_composite(ov)
         d = ImageDraw.Draw(img)
@@ -9161,7 +9170,7 @@ def _watchlist_kpi_cards(
                 "Уровни PDH / PDL",
                 f"Пробоев: {n_brk}",
                 "Добавьте тикеры через /watch",
-                (29, 78, 216, 255) if n_brk > 0 else _MUTED,
+                (56, 189, 248, 255) if n_brk > 0 else _MUTED,
             ),
         )
     left_lbl = "Лидер роста" if best[2] >= 0.005 else "Лучшая бумага"
@@ -9242,8 +9251,8 @@ def render_watchlist_board_png(
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    w_pbg = (219, 234, 254, 255) if n_rows > 0 else _PILL_BG
-    w_pfg = (29, 78, 216, 255) if n_rows > 0 else _MUTED
+    w_pbg = (20, 48, 78, 255) if n_rows > 0 else _PILL_BG
+    w_pfg = (56, 189, 248, 255) if n_rows > 0 else _MUTED
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=w_pbg)
     draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=w_pfg)
     draw.text(
@@ -9277,18 +9286,18 @@ def render_watchlist_board_png(
             ry = cy0 + 14 + i * row_h
             ry_mid = ry + row_h // 2
             if i > 0:
-                d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
+                d.line([(68, ry), (1012, ry)], fill=(28, 39, 64, 255), width=1)
             d.text((72, ry_mid - 11), _clamp_text(d, tu, f_tkr, 138.0), font=f_tkr, fill=_INK)
             if last is None:
                 d.text((220, ry_mid - 9), "ожидание котировки", font=f_meta, fill=_SUBTLE)
                 continue
-            d.text((220, ry_mid - 11), _fmt_p(last), font=f_px, fill=(51, 65, 85, 255))
+            d.text((220, ry_mid - 11), _fmt_p(last), font=f_px, fill=(203, 213, 225, 255))
             if abs(chg5) >= 0.05:
                 m5_col = (*_GREEN_DARK, 255) if chg5 > 0 else (*_RED_DARK, 255)
                 d.text((390, ry_mid - 8), f"5м {_fmt_pct_2(chg5)}", font=f_meta, fill=m5_col)
             if tag:
                 is_hi = tag == "Выше PDH"
-                t_bg = (236, 253, 245, 255) if is_hi else (254, 242, 242, 255)
+                t_bg = (14, 52, 46, 255) if is_hi else (64, 22, 36, 255)
                 t_fg = (*_GREEN_DARK, 255) if is_hi else (*_RED_DARK, 255)
                 cw = d.textlength(tag, font=f_chip)
                 d.rounded_rectangle([570, ry_mid - 14, 570 + int(cw) + 22, ry_mid + 14], radius=9, fill=t_bg)
@@ -9402,8 +9411,8 @@ def render_key_levels_png(
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    l_pbg = (239, 246, 255, 255) if n_rows > 0 else _PILL_BG
-    l_pfg = (29, 78, 216, 255) if n_rows > 0 else _MUTED
+    l_pbg = (18, 42, 68, 255) if n_rows > 0 else _PILL_BG
+    l_pfg = (56, 189, 248, 255) if n_rows > 0 else _MUTED
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=l_pbg)
     draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=l_pfg)
     draw.text(
@@ -9441,13 +9450,13 @@ def render_key_levels_png(
             ry = cy0 + 14 + i * row_h
             ry_mid = ry + row_h // 2
             if i > 0:
-                d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
+                d.line([(68, ry), (1012, ry)], fill=(28, 39, 64, 255), width=1)
 
             d.text((70, ry_mid - 20), _clamp_text(d, tkr, f_tkr, 234.0), font=f_tkr, fill=_INK)
-            d.text((70, ry_mid + 5), _clamp_text(d, _fmt_p(last), f_px, 234.0), font=f_px, fill=(71, 85, 105, 255))
+            d.text((70, ry_mid + 5), _clamp_text(d, _fmt_p(last), f_px, 234.0), font=f_px, fill=(176, 190, 210, 255))
 
-            d.rounded_rectangle([tr_x0, ry_mid + 4, tr_x1, ry_mid + 12], radius=4, fill=(226, 232, 240, 255))
-            d.rounded_rectangle([in_x0, ry_mid + 2, in_x1, ry_mid + 14], radius=5, fill=(219, 234, 254, 255))
+            d.rounded_rectangle([tr_x0, ry_mid + 4, tr_x1, ry_mid + 12], radius=4, fill=(38, 52, 76, 255))
+            d.rounded_rectangle([in_x0, ry_mid + 2, in_x1, ry_mid + 14], radius=5, fill=(20, 48, 78, 255))
             d.line([(in_x0, ry_mid - 4), (in_x0, ry_mid + 18)], fill=(148, 163, 184, 255), width=2)
             d.line([(in_x1, ry_mid - 4), (in_x1, ry_mid + 18)], fill=(148, 163, 184, 255), width=2)
 
@@ -9463,13 +9472,13 @@ def render_key_levels_png(
                 frac = min(1.0, (last - pdh) / (span * 0.5))
                 mx = in_x1 + 10 + frac * (tr_x1 - in_x1 - 18)
                 m_col = (16, 185, 129, 255)
-                s_txt, s_bg, s_fg = "Выше PDH", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+                s_txt, s_bg, s_fg = "Выше PDH", (14, 52, 46, 255), (*_GREEN_DARK, 255)
             elif last < pdl:
                 below_t.append(tkr)
                 frac = min(1.0, (pdl - last) / (span * 0.5))
                 mx = in_x0 - 10 - frac * (in_x0 - tr_x0 - 18)
                 m_col = (239, 68, 68, 255)
-                s_txt, s_bg, s_fg = "Ниже PDL", (254, 242, 242, 255), (*_RED_DARK, 255)
+                s_txt, s_bg, s_fg = "Ниже PDL", (64, 22, 36, 255), (*_RED_DARK, 255)
             elif abs(pdh - pdl) < 1e-9:
                 mx = (in_x0 + in_x1) / 2
                 m_col = (148, 163, 184, 255)
@@ -9477,8 +9486,8 @@ def render_key_levels_png(
             else:
                 pct = ((last - pdl) / span) * 100.0
                 mx = in_x0 + (pct / 100.0) * (in_x1 - in_x0)
-                m_col = (37, 99, 235, 255)
-                s_txt, s_bg, s_fg = f"{pct:.0f}% диап.", (239, 246, 255, 255), (29, 78, 216, 255)
+                m_col = (56, 189, 248, 255)
+                s_txt, s_bg, s_fg = f"{pct:.0f}% диап.", (18, 42, 68, 255), (56, 189, 248, 255)
 
             d.ellipse([mx - 8, ry_mid, mx + 8, ry_mid + 16], fill=m_col, outline=(255, 255, 255, 255), width=2)
 
@@ -9557,10 +9566,11 @@ def render_metals_board_png(
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    m_pbg = (255, 251, 235, 255) if n_rows > 0 else _PILL_BG
-    m_pfg = (180, 83, 9, 255) if n_rows > 0 else _MUTED
+    m_pbg = (56, 42, 18, 255) if n_rows > 0 else _PILL_BG
+    m_pfg = (252, 211, 77, 255) if n_rows > 0 else _MUTED
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=m_pbg)
     draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=m_pfg)
+    draw.rounded_rectangle((24, 30, 28, 72), radius=2, fill=_DARK_CHART_CYAN)
     draw.text(
         (40, 28),
         _clamp_text(draw, "Глобальное сырьё и металлы", f_title, max(200.0, px0 - 40 - 18)),
@@ -9596,42 +9606,48 @@ def render_metals_board_png(
             lbl = str(getattr(q, "label_ru", sym))
             px = float(getattr(q, "price", 0.0))
             chg = getattr(q, "change_pct", None)
+            is_closed = bool(getattr(q, "market_closed", False))
+            q_src = str(getattr(q, "source", "") or "")
             chg_f = float(chg) if chg is not None else 0.0
             ry = cy0 + 14 + i * row_h
             ry_mid = ry + row_h // 2
             if i > 0:
-                d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
+                d.line([(68, ry), (1012, ry)], fill=(28, 39, 64, 255), width=1)
 
             is_en = sym in energy_syms
-            c_lbl, c_bg, c_fg = ("Энергия", (239, 246, 255, 255), (29, 78, 216, 255)) if is_en else ("Металл", (255, 251, 235, 255), (180, 83, 9, 255))
+            c_lbl, c_bg, c_fg = ("Энергия", (18, 42, 68, 255), (56, 189, 248, 255)) if is_en else ("Металл", (56, 42, 18, 255), (252, 211, 77, 255))
             d.rounded_rectangle([68, ry_mid - 13, 152, ry_mid + 13], radius=8, fill=c_bg)
             clw = d.textlength(c_lbl, font=f_cat)
             d.text((68 + (84 - clw) / 2, ry_mid - 7), c_lbl, font=f_cat, fill=c_fg)
 
             d.text((168, ry_mid - 18), _clamp_text(d, lbl, f_lbl, 290), font=f_lbl, fill=_INK)
-            d.text((168, ry_mid + 6), sym, font=f_sym, fill=_SUBTLE)
+            sym_sub = "спот · USD" if q_src == "spot" else sym
+            d.text((168, ry_mid + 6), sym_sub, font=f_sym, fill=_SUBTLE)
 
             px_txt = f"{px:,.2f}".replace(",", " ")
             pxw = d.textlength(px_txt, font=f_px)
-            d.text((600 - pxw, ry_mid - 10), px_txt, font=f_px, fill=(51, 65, 85, 255))
+            d.text((600 - pxw, ry_mid - 10), px_txt, font=f_px, fill=(203, 213, 225, 255))
 
-            d.line([(x_zero, ry_mid - 13), (x_zero, ry_mid + 13)], fill=(203, 213, 225, 255), width=1)
-            if chg is not None and abs(chg_f) >= 0.01:
+            d.line([(x_zero, ry_mid - 13), (x_zero, ry_mid + 13)], fill=(51, 65, 85, 255), width=1)
+            if chg is not None and not is_closed and abs(chg_f) >= 0.01:
                 bw = max(6, int((abs(chg_f) / max_abs) * half_w))
                 if chg_f > 0:
                     d.rounded_rectangle([x_zero + 2, ry_mid - 7, x_zero + 2 + bw, ry_mid + 7], radius=4, fill=(16, 185, 129, 255))
                 else:
                     d.rounded_rectangle([x_zero - 2 - bw, ry_mid - 7, x_zero - 2, ry_mid + 7], radius=4, fill=(239, 68, 68, 255))
 
-            if chg is not None:
+            if chg is not None and not is_closed:
                 r_txt = _fmt_pct_2(chg_f)
                 r_bg, r_fg = _sign_pill(chg_f, eps=0.05)
+                r_outline = None
+            elif is_closed:
+                r_txt, r_bg, r_fg, r_outline = "закрыт", _PILL_BG, _MUTED, (51, 65, 85, 255)
             else:
-                r_txt, r_bg, r_fg = "—", _PILL_BG, _MUTED
+                r_txt, r_bg, r_fg, r_outline = "—", _PILL_BG, _MUTED, None
             rw = d.textlength(r_txt, font=f_chg)
             rx1 = 1012
             rx0 = rx1 - max(106, int(rw) + 26)
-            d.rounded_rectangle([rx0, ry_mid - 16, rx1, ry_mid + 16], radius=10, fill=r_bg)
+            d.rounded_rectangle([rx0, ry_mid - 16, rx1, ry_mid + 16], radius=10, fill=r_bg, outline=r_outline, width=1)
             d.text((rx0 + (rx1 - rx0 - rw) / 2, ry_mid - 8), r_txt, font=f_chg, fill=r_fg)
 
     gc_q = by_sym.get("GC=F")
@@ -9640,14 +9656,14 @@ def render_metals_board_png(
         ratio = float(gc_q.price) / float(si_q.price)
         au_val = f"{ratio:.1f}×"
         au_sub = "серебро дёшево к золоту" if ratio >= 80.0 else ("серебро дорого к золоту" if ratio <= 65.0 else "историческая норма")
-        au_col = (180, 83, 9, 255)
+        au_col = (252, 211, 77, 255)
     else:
         au_val, au_sub, au_col = "—", "ожидание GC=F и SI=F", _MUTED
 
     if brent_rub is not None and brent_rub > 0:
         br_val = f"{brent_rub:,.0f} ₽".replace(",", " ")
         br_sub = "Ориентир бюджета РФ ~6 700 ₽/барр."
-        br_col = (*_GREEN_DARK, 255) if brent_rub >= 6700 else (29, 78, 216, 255)
+        br_col = (*_GREEN_DARK, 255) if brent_rub >= 6700 else (56, 189, 248, 255)
     else:
         br_val, br_sub, br_col = "—", "ожидание Si и BZ=F", _MUTED
 
@@ -9741,8 +9757,8 @@ def render_portfolio_radar_png(
     f_time = _load_font(13)
 
     r_pill = f"Риск {round(float(risk_rub)):,} ₽".replace(",", " ") if risk_rub is not None else "Риск не задан"
-    rp_bg = (239, 246, 255, 255) if risk_rub is not None else _PILL_BG
-    rp_fg = (29, 78, 216, 255) if risk_rub is not None else _MUTED
+    rp_bg = (18, 42, 68, 255) if risk_rub is not None else _PILL_BG
+    rp_fg = (56, 189, 248, 255) if risk_rub is not None else _MUTED
     pw = draw.textlength(r_pill, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
@@ -9776,7 +9792,7 @@ def render_portfolio_radar_png(
     j_col = _sign_fg(j_tot) if j_cnt > 0 else _MUTED
     kpis = (
         ("Открытых позиций", f"{len(all_pos)}", f"Избранное: {len(wl)} {_ru_plural(len(wl), 'бумага', 'бумаги', 'бумаг')}", _INK if len(all_pos) > 0 else _MUTED),
-        ("Активных алертов", f"{len(alerts)}", "Ценовые уровни /alert", (29, 78, 216, 255) if len(alerts) > 0 else _MUTED),
+        ("Активных алертов", f"{len(alerts)}", "Ценовые уровни /alert", (56, 189, 248, 255) if len(alerts) > 0 else _MUTED),
         ("Дневник (30 дн.)", j_val, j_sub, j_col),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -9804,11 +9820,11 @@ def render_portfolio_radar_png(
             ry = cy0 + 56 + i * row_h
             ry_mid = ry + row_h // 2
             if i > 0:
-                d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
+                d.line([(68, ry), (1012, ry)], fill=(28, 39, 64, 255), width=1)
             side = str(getattr(p, "side", "long")).lower()
             is_l = side == "long"
             d_lbl = "ЛОНГ" if is_l else "ШОРТ"
-            d_bg = (236, 253, 245, 255) if is_l else (254, 242, 242, 255)
+            d_bg = (14, 52, 46, 255) if is_l else (64, 22, 36, 255)
             d_fg = (*_GREEN_DARK, 255) if is_l else (*_RED_DARK, 255)
             d.rounded_rectangle([68, ry_mid - 15, 152, ry_mid + 15], radius=9, fill=d_bg)
             dw = d.textlength(d_lbl, font=f_dir)
@@ -9828,7 +9844,7 @@ def render_portfolio_radar_png(
 
             last = _lookup_price(tkr, moex_prices)
             route = f"Вход {epx:g} → {last:g}" if last else f"Вход {epx:g}"
-            d.text((170, ry_mid + 5), _clamp_text(d, route, f_meta, 700.0), font=f_meta, fill=(71, 85, 105, 255))
+            d.text((170, ry_mid + 5), _clamp_text(d, route, f_meta, 700.0), font=f_meta, fill=(176, 190, 210, 255))
 
             if last is not None and epx > 0:
                 pnl = ((last - epx) / epx) * 100.0 * (1.0 if is_l else -1.0)
@@ -9846,9 +9862,9 @@ def render_portfolio_radar_png(
         _draw_shadow_card(img, (40, wy0, 1040, wy1), radius=20)
         ov = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         od = ImageDraw.Draw(ov)
-        bg_c = (254, 242, 242, 220) if warn_is_tilt else (255, 251, 235, 225)
+        bg_c = (64, 22, 36, 220) if warn_is_tilt else (56, 42, 18, 225)
         ac_c = (239, 68, 68, 255) if warn_is_tilt else (245, 158, 11, 255)
-        tx_c = (*_RED_DARK, 255) if warn_is_tilt else (180, 83, 9, 255)
+        tx_c = (*_RED_DARK, 255) if warn_is_tilt else (252, 211, 77, 255)
         od.rounded_rectangle([40, wy0, 1040, wy1], radius=20, fill=bg_c)
         od.rounded_rectangle([40, wy0, 50, wy1], radius=6, fill=ac_c)
         img.alpha_composite(ov)
@@ -9937,6 +9953,7 @@ def render_market_compass_png(
     sp_bg, sp_fg = _session_phase_pill(phase_ru)
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=sp_bg)
     draw.text((px0 + 14, 40), p_txt, font=f_pill, fill=sp_fg)
+    draw.rounded_rectangle((24, 30, 28, 72), radius=2, fill=_DARK_CHART_CYAN)
     draw.text(
         (40, 28),
         _clamp_text(draw, "Компас рынка · MOEX", f_title, max(200.0, px0 - 40 - 18)),
@@ -9983,7 +10000,7 @@ def render_market_compass_png(
     if breadth is not None:
         br_f = float(breadth)
         br_val = f"{br_f * 100:.0f}%"
-        br_col = (*_GREEN_DARK, 255) if br_f >= 0.55 else ((*_RED_DARK, 255) if br_f <= 0.45 else (29, 78, 216, 255))
+        br_col = (*_GREEN_DARK, 255) if br_f >= 0.55 else ((*_RED_DARK, 255) if br_f <= 0.45 else (56, 189, 248, 255))
     else:
         br_val, br_col = "—", _MUTED
 
@@ -10014,7 +10031,7 @@ def render_market_compass_png(
         mw = d.textlength(msg, font=f_sub)
         d.text(((w - mw) / 2, (cy0 + cy1) / 2 + 4), msg, font=f_sub, fill=_MUTED)
     else:
-        d.line([(540, cy0 + 62), (540, cy1 - 22)], fill=(226, 232, 240, 255), width=1)
+        d.line([(540, cy0 + 62), (540, cy1 - 22)], fill=(38, 52, 76, 255), width=1)
         row_h = (cy1 - cy0 - 78) // 4
         for idx, q in enumerate(quotes):
             col = idx % 2
@@ -10024,23 +10041,27 @@ def render_market_compass_png(
             ry = cy0 + 60 + row * row_h
             ry_mid = ry + row_h // 2
             if row > 0:
-                d.line([(x0, ry), (x1, ry)], fill=(241, 245, 249, 255), width=1)
+                d.line([(x0, ry), (x1, ry)], fill=(28, 39, 64, 255), width=1)
 
             q_lbl = str(getattr(q, "label_ru", getattr(q, "symbol", "")))
             q_px = float(getattr(q, "price", 0.0))
             q_chg = getattr(q, "change_pct", None)
+            q_closed = bool(getattr(q, "market_closed", False))
             d.text((x0, ry_mid - 19), _clamp_text(d, q_lbl, f_qlbl, 315), font=f_qlbl, fill=_INK)
-            d.text((x0, ry_mid + 4), f"{q_px:,.2f}".replace(",", " "), font=f_qpx, fill=(71, 85, 105, 255))
+            d.text((x0, ry_mid + 4), f"{q_px:,.2f}".replace(",", " "), font=f_qpx, fill=(176, 190, 210, 255))
 
-            if q_chg is not None:
+            if q_chg is not None and not q_closed:
                 cf = float(q_chg)
                 c_txt = _fmt_pct_2(cf)
                 c_bg, c_fg = _sign_pill(cf, eps=0.05)
+                c_outline = None
+            elif q_closed:
+                c_txt, c_bg, c_fg, c_outline = "закрыт", _PILL_BG, _MUTED, (51, 65, 85, 255)
             else:
-                c_txt, c_bg, c_fg = "—", _PILL_BG, _MUTED
+                c_txt, c_bg, c_fg, c_outline = "—", _PILL_BG, _MUTED, None
             cw = d.textlength(c_txt, font=f_qchg)
-            bx0 = x1 - max(82, int(cw) + 20)
-            d.rounded_rectangle([bx0, ry_mid - 14, x1, ry_mid + 14], radius=8, fill=c_bg)
+            bx0 = x1 - max(88, int(cw) + 22)
+            d.rounded_rectangle([bx0, ry_mid - 14, x1, ry_mid + 14], radius=8, fill=c_bg, outline=c_outline, width=1)
             d.text((bx0 + (x1 - bx0 - cw) / 2, ry_mid - 8), c_txt, font=f_qchg, fill=c_fg)
 
     # Bottom Dual Strip (y=570..780)
@@ -10069,7 +10090,7 @@ def render_market_compass_png(
     if len(all_lines) > 5 and lines:
         lines[4] = _clamp_text(d, f"{lines[4]} …", f_body, 435)
     for li, ln in enumerate(lines):
-        d.text((68, by0 + 56 + li * 26), _clamp_text(d, ln, f_body, 435), font=f_body, fill=(51, 65, 85, 255))
+        d.text((68, by0 + 56 + li * 26), _clamp_text(d, ln, f_body, 435), font=f_body, fill=(203, 213, 225, 255))
 
     # Right: upcoming events
     d.text((577, by0 + 20), "Ближайшие события", font=f_sec, fill=_INK)
@@ -10079,13 +10100,13 @@ def render_market_compass_png(
         for ei, ev in enumerate(events):
             ey = by0 + 58 + ei * 48
             if ei > 0:
-                d.line([(577, ey - 6), (1012, ey - 6)], fill=(241, 245, 249, 255), width=1)
+                d.line([(577, ey - 6), (1012, ey - 6)], fill=(28, 39, 64, 255), width=1)
             raw_d = str(getattr(ev, "event_date", ""))
             d_parts = raw_d.split("-")
             d_ru = f"{d_parts[2]}.{d_parts[1]}" if len(d_parts) == 3 else raw_d
             t_msk = str(getattr(ev, "time_msk", "")).strip()
             dt_lbl = f"{d_ru} {t_msk} МСК" if t_msk else d_ru
-            d.text((577, ey), _clamp_text(d, dt_lbl, f_ev_t, 442), font=f_ev_t, fill=(29, 78, 216, 255))
+            d.text((577, ey), _clamp_text(d, dt_lbl, f_ev_t, 442), font=f_ev_t, fill=(56, 189, 248, 255))
             d.text((577, ey + 18), _clamp_text(d, str(getattr(ev, "title_ru", "")), f_ev_l, 442), font=f_ev_l, fill=_INK)
 
     return _to_png_bytes(img)
@@ -10152,8 +10173,8 @@ def render_futures_curves_overview_png(
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    c_pbg = (239, 246, 255, 255) if total_cnt > 0 else _PILL_BG
-    c_pfg = (29, 78, 216, 255) if total_cnt > 0 else _MUTED
+    c_pbg = (18, 42, 68, 255) if total_cnt > 0 else _PILL_BG
+    c_pfg = (56, 189, 248, 255) if total_cnt > 0 else _MUTED
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=c_pbg)
     draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=c_pfg)
     uw = 0.0
@@ -10189,7 +10210,7 @@ def render_futures_curves_overview_png(
             ry = cy0 + 14 + i * row_h
             ry_mid = ry + row_h // 2
             if i > 0:
-                d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
+                d.line([(68, ry), (1012, ry)], fill=(28, 39, 64, 255), width=1)
 
             root = str(getattr(c, "root", "")).upper()
             title = str(getattr(c, "title_ru", root))
@@ -10200,24 +10221,24 @@ def render_futures_curves_overview_png(
             carry = float(getattr(c, "implied_annual_carry_pct", 0.0))
             spread = float(getattr(c, "total_curve_pct", 0.0))
 
-            d.rounded_rectangle([68, ry_mid - 16, 126, ry_mid + 16], radius=9, fill=(239, 246, 255, 255))
+            d.rounded_rectangle([68, ry_mid - 16, 126, ry_mid + 16], radius=9, fill=(18, 42, 68, 255))
             rw_r = d.textlength(root, font=f_root)
-            d.text((68 + (58 - rw_r) / 2, ry_mid - 9), root, font=f_root, fill=(29, 78, 216, 255))
+            d.text((68 + (58 - rw_r) / 2, ry_mid - 9), root, font=f_root, fill=(56, 189, 248, 255))
 
             d.text((140, ry_mid - 19), _clamp_text(d, title, f_name, 266), font=f_name, fill=_INK)
             d.text((140, ry_mid + 5), _clamp_text(d, span_txt, f_meta, 266), font=f_meta, fill=_SUBTLE)
 
             if "контанго" in struct_low:
-                s_lbl, s_bg, s_fg = "Контанго", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+                s_lbl, s_bg, s_fg = "Контанго", (14, 52, 46, 255), (*_GREEN_DARK, 255)
             elif "бэкворд" in struct_low:
-                s_lbl, s_bg, s_fg = "Бэквордация", (255, 251, 235, 255), (180, 83, 9, 255)
+                s_lbl, s_bg, s_fg = "Бэквордация", (56, 42, 18, 255), (252, 211, 77, 255)
             else:
                 s_lbl, s_bg, s_fg = "Флэт", _PILL_BG, _MUTED
             d.rounded_rectangle([420, ry_mid - 14, 566, ry_mid + 14], radius=9, fill=s_bg)
             sw = d.textlength(s_lbl, font=f_st)
             d.text((420 + (146 - sw) / 2, ry_mid - 8), s_lbl, font=f_st, fill=s_fg)
 
-            d.line([(x_zero, ry_mid - 13), (x_zero, ry_mid + 13)], fill=(203, 213, 225, 255), width=1)
+            d.line([(x_zero, ry_mid - 13), (x_zero, ry_mid + 13)], fill=(51, 65, 85, 255), width=1)
             if abs(carry) < 0.05:
                 v_col = _MUTED
             elif carry > 0:
@@ -10227,7 +10248,7 @@ def render_futures_curves_overview_png(
             else:
                 bw = max(6, int(_curve_overview_bar_frac(carry, max_abs) * half_w))
                 d.rounded_rectangle([x_zero - 2 - bw, ry_mid - 7, x_zero - 2, ry_mid + 7], radius=4, fill=(245, 158, 11, 255))
-                v_col = (180, 83, 9, 255)
+                v_col = (252, 211, 77, 255)
 
             c_txt = f"{_fmt_pct_1(carry)}/г"
             sp_txt = f"спред {_fmt_pct_2(spread)}"
@@ -10241,7 +10262,7 @@ def render_futures_curves_overview_png(
         tc = float(getattr(top, "implied_annual_carry_pct", 0.0))
         l_val = f"{str(getattr(top, 'root', '')).upper()} {_fmt_pct_1(tc)}/г"
         l_sub = str(getattr(top, "title_ru", ""))
-        l_col = _MUTED if abs(tc) < 0.05 else ((*_GREEN_DARK, 255) if tc > 0 else (180, 83, 9, 255))
+        l_col = _MUTED if abs(tc) < 0.05 else ((*_GREEN_DARK, 255) if tc > 0 else (252, 211, 77, 255))
     else:
         l_val, l_sub, l_col = "—", "Ожидание котировок FORTS", _MUTED
 
@@ -10256,7 +10277,7 @@ def render_futures_curves_overview_png(
             "Режим кривых FORTS",
             regime_summary,
             "Нажмите на тикер ниже для графика кривой" if total_cnt > 0 else "Котировки FORTS обновляются автоматически",
-            (29, 78, 216, 255) if total_cnt > 0 else _MUTED,
+            (56, 189, 248, 255) if total_cnt > 0 else _MUTED,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -10322,6 +10343,7 @@ def render_personal_digest_png(
     sp_bg, sp_fg = _session_phase_pill(phase_ru)
     draw.rounded_rectangle([px0, 32, px1, 64], radius=13, fill=sp_bg)
     draw.text((px0 + 13, 40), p_txt, font=f_pill, fill=sp_fg)
+    draw.rounded_rectangle((24, 30, 28, 72), radius=2, fill=_DARK_CHART_CYAN)
     cw_t = 0.0
     if clock_str:
         cw_t = draw.textlength(clock_str, font=f_time)
@@ -10338,7 +10360,7 @@ def render_personal_digest_png(
     if pulse_score is not None:
         ps_i = int(pulse_score)
         p_val = f"{ps_i}/100"
-        p_col = (*_GREEN_DARK, 255) if ps_i >= 60 else ((*_RED_DARK, 255) if ps_i <= 40 else (29, 78, 216, 255))
+        p_col = (*_GREEN_DARK, 255) if ps_i >= 60 else ((*_RED_DARK, 255) if ps_i <= 40 else (56, 189, 248, 255))
     else:
         p_val, p_col = "—", _MUTED
 
@@ -10349,7 +10371,7 @@ def render_personal_digest_png(
     else:
         br_main, br_sub = (breadth_line or "—"), "Ширина рынка MOEX"
 
-    focus_col = (29, 78, 216, 255) if (positions or alerts) else _MUTED
+    focus_col = (56, 189, 248, 255) if (positions or alerts) else _MUTED
     kpis = (
         ("Пульс MOEX", p_val, pulse_mood or "Оценка фона", p_col),
         ("Ширина рынка", br_main, br_sub, _INK if breadth_line else _MUTED),
@@ -10400,7 +10422,7 @@ def render_personal_digest_png(
         for i, ps in enumerate(positions):
             _draw_digest_metric_row(lx, 503, cy0 + 86 + i * 40, ps)
 
-    d.line([(lx, 462), (503, 462)], fill=(226, 232, 240, 255), width=1)
+    d.line([(lx, 462), (503, 462)], fill=(38, 52, 76, 255), width=1)
     d.text((lx, 482), "БЛИЖАЙШИЕ АЛЕРТЫ", font=f_ssec, fill=_SUBTLE)
     if not alerts:
         d.text((lx, 518), "Алертов нет (/alert SBER > 280)", font=f_row, fill=_MUTED)
@@ -10412,11 +10434,11 @@ def render_personal_digest_png(
             is_trig = bool(getattr(al, "triggered", False))
             dist = float(getattr(al, "distance_pct", 0.0))
             if is_trig:
-                d_txt, a_bg, a_fg = "СРАБОТАЛ", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+                d_txt, a_bg, a_fg = "СРАБОТАЛ", (14, 52, 46, 255), (*_GREEN_DARK, 255)
             elif dist <= 1.0:
-                d_txt, a_bg, a_fg = f"ост. {dist:.2f}%", (255, 251, 235, 255), (180, 83, 9, 255)
+                d_txt, a_bg, a_fg = f"ост. {dist:.2f}%", (56, 42, 18, 255), (252, 211, 77, 255)
             else:
-                d_txt, a_bg, a_fg = f"ост. {dist:.2f}%", (239, 246, 255, 255), (29, 78, 216, 255)
+                d_txt, a_bg, a_fg = f"ост. {dist:.2f}%", (18, 42, 68, 255), (56, 189, 248, 255)
             dw = d.textlength(d_txt, font=f_chip)
             dx0 = 503 - max(96, int(dw) + 22)
             d.rounded_rectangle([dx0, ay, 503, ay + 30], radius=9, fill=a_bg)
@@ -10432,7 +10454,7 @@ def render_personal_digest_png(
         for i, wm in enumerate(watch_movers):
             _draw_digest_metric_row(rx, 1012, cy0 + 86 + i * 40, wm)
 
-    d.line([(rx, 462), (1012, 462)], fill=(226, 232, 240, 255), width=1)
+    d.line([(rx, 462), (1012, 462)], fill=(38, 52, 76, 255), width=1)
     d.text((rx, 482), "ГЛАВНЫЕ НОВОСТИ", font=f_ssec, fill=_SUBTLE)
     if not top_news:
         d.text((rx, 518), "Высокоимпактных новостей пока нет", font=f_row, fill=_MUTED)
@@ -10441,9 +10463,9 @@ def render_personal_digest_png(
             ny = 516 + i * 94
             s_up = str(sent or "").upper()
             if s_up == "POSITIVE":
-                s_sym, s_bg, s_fg = "+", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+                s_sym, s_bg, s_fg = "+", (14, 52, 46, 255), (*_GREEN_DARK, 255)
             elif s_up == "NEGATIVE":
-                s_sym, s_bg, s_fg = "−", (254, 242, 242, 255), (*_RED_DARK, 255)
+                s_sym, s_bg, s_fg = "−", (64, 22, 36, 255), (*_RED_DARK, 255)
             else:
                 s_sym, s_bg, s_fg = "•", _PILL_BG, _MUTED
             d.rounded_rectangle([rx, ny + 2, rx + 30, ny + 32], radius=8, fill=s_bg)
@@ -10467,14 +10489,14 @@ def render_personal_digest_png(
                 w_lines.append(cur)
             for li, ln in enumerate(w_lines):
                 txt_ln = _clamp_text(d, ln, f_news, 390)
-                d.text((rx + 42, ny + li * 23), txt_ln, font=f_news, fill=(30, 41, 59, 255))
+                d.text((rx + 42, ny + li * 23), txt_ln, font=f_news, fill=_INK)
 
     if warn_clean:
         wy0, wy1 = 740, 812
         _draw_shadow_card(img, (40, wy0, 1040, wy1), radius=20)
         ov = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         od = ImageDraw.Draw(ov)
-        od.rounded_rectangle([40, wy0, 1040, wy1], radius=20, fill=(254, 242, 242, 220))
+        od.rounded_rectangle([40, wy0, 1040, wy1], radius=20, fill=(64, 22, 36, 220))
         od.rounded_rectangle([40, wy0, 50, wy1], radius=6, fill=(239, 68, 68, 255))
         img.alpha_composite(ov)
         d = ImageDraw.Draw(img)
@@ -10544,8 +10566,8 @@ def render_alerts_board_png(
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    a_pbg = (239, 246, 255, 255) if len(alerts) > 0 else _PILL_BG
-    a_pfg = (29, 78, 216, 255) if len(alerts) > 0 else _MUTED
+    a_pbg = (18, 42, 68, 255) if len(alerts) > 0 else _PILL_BG
+    a_pfg = (56, 189, 248, 255) if len(alerts) > 0 else _MUTED
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=a_pbg)
     draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=a_pfg)
     uw = 0.0
@@ -10572,18 +10594,18 @@ def render_alerts_board_png(
             ry = cy0 + 14 + i * row_h
             ry_mid = ry + row_h // 2
             if i > 0:
-                d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
+                d.line([(68, ry), (1012, ry)], fill=(28, 39, 64, 255), width=1)
 
             cond = str(getattr(a, "condition", "")).lower()
             tp = getattr(a, "target_price", None)
             if cond == "gt" and tp is not None:
-                c_txt, c_bg, c_fg = f"≥ {float(tp):g}", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+                c_txt, c_bg, c_fg = f"≥ {float(tp):g}", (14, 52, 46, 255), (*_GREEN_DARK, 255)
             elif cond == "lt" and tp is not None:
-                c_txt, c_bg, c_fg = f"≤ {float(tp):g}", (254, 242, 242, 255), (*_RED_DARK, 255)
+                c_txt, c_bg, c_fg = f"≤ {float(tp):g}", (64, 22, 36, 255), (*_RED_DARK, 255)
             elif cond == "pdh":
-                c_txt, c_bg, c_fg = "Пробой PDH", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+                c_txt, c_bg, c_fg = "Пробой PDH", (14, 52, 46, 255), (*_GREEN_DARK, 255)
             else:
-                c_txt, c_bg, c_fg = "Пробой PDL", (254, 242, 242, 255), (*_RED_DARK, 255)
+                c_txt, c_bg, c_fg = "Пробой PDL", (64, 22, 36, 255), (*_RED_DARK, 255)
             d.rounded_rectangle([68, ry_mid - 16, 182, ry_mid + 16], radius=10, fill=c_bg)
             c_clamped = _clamp_text(d, c_txt, f_cond, 104.0)
             cw_c = d.textlength(c_clamped, font=f_cond)
@@ -10604,23 +10626,23 @@ def render_alerts_board_png(
                 route = f"Сейчас {cur_px:g} · ожидание уровня"
             else:
                 route = "Ожидание котировки"
-            d.text((198, ry_mid + 5), _clamp_text(d, route, f_meta, 322), font=f_meta, fill=(71, 85, 105, 255))
+            d.text((198, ry_mid + 5), _clamp_text(d, route, f_meta, 322), font=f_meta, fill=(176, 190, 210, 255))
 
             has_dist = dist_pct < 9000.0
             if trig or (has_dist and dist_pct <= 1.0):
                 n_hot += 1
-            d.rounded_rectangle([bar_x0, ry_mid - 8, bar_x1, ry_mid + 8], radius=6, fill=(226, 232, 240, 255))
+            d.rounded_rectangle([bar_x0, ry_mid - 8, bar_x1, ry_mid + 8], radius=6, fill=(38, 52, 76, 255))
             if trig:
                 d.rounded_rectangle([bar_x0, ry_mid - 8, bar_x1, ry_mid + 8], radius=6, fill=(16, 185, 129, 255))
-                s_txt, s_bg, s_fg = "СРАБОТАЛ", (236, 253, 245, 255), (*_GREEN_DARK, 255)
+                s_txt, s_bg, s_fg = "СРАБОТАЛ", (14, 52, 46, 255), (*_GREEN_DARK, 255)
             elif has_dist:
                 prox = max(0.06, min(1.0, 1.0 - dist_pct / 5.0))
                 fill_w = max(12, int(prox * bar_w))
-                b_col = (245, 158, 11, 255) if dist_pct <= 1.0 else (37, 99, 235, 255)
+                b_col = (245, 158, 11, 255) if dist_pct <= 1.0 else (56, 189, 248, 255)
                 d.rounded_rectangle([bar_x0, ry_mid - 8, bar_x0 + fill_w, ry_mid + 8], radius=6, fill=b_col)
                 s_txt = f"ост. {dist_pct:.2f}%"
-                s_bg = (255, 251, 235, 255) if dist_pct <= 1.0 else (239, 246, 255, 255)
-                s_fg = (180, 83, 9, 255) if dist_pct <= 1.0 else (29, 78, 216, 255)
+                s_bg = (56, 42, 18, 255) if dist_pct <= 1.0 else (18, 42, 68, 255)
+                s_fg = (252, 211, 77, 255) if dist_pct <= 1.0 else (56, 189, 248, 255)
             else:
                 s_txt, s_bg, s_fg = "—", _PILL_BG, _MUTED
 
@@ -10638,7 +10660,7 @@ def render_alerts_board_png(
             l_val, l_col = f"{top_tkr} · Сработал", (*_GREEN_DARK, 255)
         elif top_dist < 9000.0:
             l_val = f"{top_tkr} · ост. {top_dist:.2f}%"
-            l_col = (180, 83, 9, 255) if top_dist <= 1.0 else (29, 78, 216, 255)
+            l_col = (252, 211, 77, 255) if top_dist <= 1.0 else (56, 189, 248, 255)
         else:
             l_val, l_col = top_tkr, _MUTED
         l_sub = (
@@ -10657,7 +10679,7 @@ def render_alerts_board_png(
             "Покрытие алертов",
             f"{len(alerts)} из {MAX_ALERTS}",
             f"В пределах 1%: {n_hot} · Удалить: кнопки ниже" if len(alerts) > 0 else "Добавьте первый уровень через /alert",
-            (29, 78, 216, 255) if len(alerts) > 0 else _MUTED,
+            (56, 189, 248, 255) if len(alerts) > 0 else _MUTED,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -10709,8 +10731,8 @@ def render_notes_board_png(
     pw = draw.textlength(cnt_txt, font=f_pill)
     px1 = w - 40
     px0 = px1 - int(pw) - 28
-    n_pbg = (239, 246, 255, 255) if len(notes) > 0 else _PILL_BG
-    n_pfg = (29, 78, 216, 255) if len(notes) > 0 else _MUTED
+    n_pbg = (18, 42, 68, 255) if len(notes) > 0 else _PILL_BG
+    n_pfg = (56, 189, 248, 255) if len(notes) > 0 else _MUTED
     draw.rounded_rectangle([px0, 32, px1, 66], radius=14, fill=n_pbg)
     draw.text((px0 + 14, 39), cnt_txt, font=f_pill, fill=n_pfg)
     uw = 0.0
@@ -10735,7 +10757,7 @@ def render_notes_board_png(
             ry = cy0 + 14 + i * row_h
             ry_mid = ry + row_h // 2
             if i > 0:
-                d.line([(68, ry), (1012, ry)], fill=(241, 245, 249, 255), width=1)
+                d.line([(68, ry), (1012, ry)], fill=(28, 39, 64, 255), width=1)
 
             nid = f"#{getattr(n, 'note_id', '')!s}"
             ts_str = str(getattr(n, "created_at_msk", "") or "")
@@ -10744,7 +10766,7 @@ def render_notes_board_png(
             d.rounded_rectangle([68, ry_mid - 24, 146, ry_mid - 2], radius=7, fill=_PILL_BG)
             nid_c = _clamp_text(d, nid, f_id, 68)
             idw = d.textlength(nid_c, font=f_id)
-            d.text((68 + (78 - idw) / 2, ry_mid - 20), nid_c, font=f_id, fill=(71, 85, 105, 255))
+            d.text((68 + (78 - idw) / 2, ry_mid - 20), nid_c, font=f_id, fill=(176, 190, 210, 255))
 
             q = _lookup_note_quote(ntext, moex_prices)
             if q is not None:
@@ -10780,7 +10802,7 @@ def render_notes_board_png(
             "С живой котировкой",
             f"{n_tagged} шт.",
             "Начинайте с тикера: /note SBER тест 275",
-            (29, 78, 216, 255) if n_tagged > 0 else _MUTED,
+            (56, 189, 248, 255) if n_tagged > 0 else _MUTED,
         ),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
@@ -10795,16 +10817,16 @@ def render_notes_board_png(
 
 
 _NEWS_CAT_RU: dict[str, tuple[str, tuple[int, int, int, int], tuple[int, int, int, int]]] = {
-    "CBR_RATE_FX": ("ЦБ и ставка", (239, 246, 255, 255), (29, 78, 216, 255)),
-    "SANCTIONS_GEO": ("Санкции / Гео", (254, 242, 242, 255), (185, 28, 28, 255)),
-    "DIVIDENDS": ("Дивиденды", (236, 253, 245, 255), (5, 150, 105, 255)),
-    "EARNINGS_RSBU_IFRS": ("Отчётность", (236, 253, 245, 255), (4, 120, 87, 255)),
-    "OPEC_ENERGY": ("Нефть и газ", (255, 247, 237, 255), (194, 65, 12, 255)),
-    "GLOBAL_METALS": ("Металлы", (254, 249, 195, 255), (161, 98, 7, 255)),
-    "TAX_REGULATION": ("Налоги / Рег.", (245, 243, 255, 255), (109, 40, 217, 255)),
-    "M_AND_A_SPO": ("Сделки / SPO", (239, 246, 255, 255), (30, 64, 175, 255)),
-    "ACCIDENT_OUTAGE": ("Инциденты", (254, 242, 242, 255), (185, 28, 28, 255)),
-    "GENERAL_MARKET": ("Рынок", _PILL_BG, (71, 85, 105, 255)),
+    "CBR_RATE_FX": ("ЦБ и ставка", (18, 42, 68, 255), (56, 189, 248, 255)),
+    "SANCTIONS_GEO": ("Санкции / Гео", (64, 22, 36, 255), (251, 113, 133, 255)),
+    "DIVIDENDS": ("Дивиденды", (14, 52, 46, 255), (52, 211, 153, 255)),
+    "EARNINGS_RSBU_IFRS": ("Отчётность", (14, 52, 46, 255), (4, 120, 87, 255)),
+    "OPEC_ENERGY": ("Нефть и газ", (62, 38, 20, 255), (194, 65, 12, 255)),
+    "GLOBAL_METALS": ("Металлы", (66, 48, 20, 255), (161, 98, 7, 255)),
+    "TAX_REGULATION": ("Налоги / Рег.", (40, 26, 66, 255), (167, 139, 250, 255)),
+    "M_AND_A_SPO": ("Сделки / SPO", (18, 42, 68, 255), (30, 64, 175, 255)),
+    "ACCIDENT_OUTAGE": ("Инциденты", (64, 22, 36, 255), (251, 113, 133, 255)),
+    "GENERAL_MARKET": ("Рынок", _PILL_BG, (176, 190, 210, 255)),
 }
 
 
@@ -10902,7 +10924,7 @@ def render_news_board_png(
     d.text((px0 + (px1 - px0 - lw) / 2, py0 + 10), lbl_sent, font=f_sent_lbl, fill=_SUBTLE)
     sent_items = (
         (f"+{pos_count}", _GREEN_BG if pos_count > 0 else _PILL_BG, (*_GREEN_DARK, 255) if pos_count > 0 else _MUTED),
-        (f"={neu_count}", _PILL_BG, (71, 85, 105, 255) if neu_count > 0 else _MUTED),
+        (f"={neu_count}", _PILL_BG, (176, 190, 210, 255) if neu_count > 0 else _MUTED),
         (f"-{neg_count}", _RED_BG if neg_count > 0 else _PILL_BG, (*_RED_DARK, 255) if neg_count > 0 else _MUTED),
     )
     bx_start = px0 + 16
@@ -10955,9 +10977,9 @@ def render_news_board_png(
             if imp >= 80:
                 ib, ifg = _RED_BG, (*_RED_DARK, 255)
             elif imp >= 65:
-                ib, ifg = (255, 247, 237, 255), (194, 65, 12, 255)
+                ib, ifg = (62, 38, 20, 255), (194, 65, 12, 255)
             else:
-                ib, ifg = _PILL_BG, (71, 85, 105, 255)
+                ib, ifg = _PILL_BG, (176, 190, 210, 255)
             iw = d.textlength(imp_txt, font=f_imp)
             ix1 = 1016
             ix0 = ix1 - max(82, int(iw) + 24)
@@ -10977,7 +10999,7 @@ def render_news_board_png(
             cat_val = str(getattr(cat_obj, "value", cat_obj) or "GENERAL_MARKET")
             cat_lbl, cat_bg, cat_fg = _NEWS_CAT_RU.get(
                 cat_val,
-                ("Рынок", _PILL_BG, (71, 85, 105, 255)),
+                ("Рынок", _PILL_BG, (176, 190, 210, 255)),
             )
             cw = d.textlength(cat_lbl, font=f_chip)
             cx0 = 68
@@ -10993,8 +11015,8 @@ def render_news_board_png(
                 tx1 = tx + int(tw) + 18
                 if tx1 > 680:
                     break
-                d.rounded_rectangle([tx, my, tx1, my + 24], radius=8, fill=(239, 246, 255, 255))
-                d.text((tx + 9, my + 4), tk_s, font=f_chip, fill=(29, 78, 216, 255))
+                d.rounded_rectangle([tx, my, tx1, my + 24], radius=8, fill=(18, 42, 68, 255))
+                d.text((tx + 9, my + 4), tk_s, font=f_chip, fill=(56, 189, 248, 255))
                 tx = tx1 + 6
 
             # Right-aligned source + Moscow time
@@ -11023,7 +11045,7 @@ def render_news_board_png(
     kw = (w - 80 - gap) // 2
     kpis = (
         ("Кластеров в ленте", f"{n_total} шт.", "Кликабельные ссылки — в подписи ниже", _INK if n_total > 0 else _MUTED),
-        ("Топ-тикеры в фокусе", top_tickers, "Нажмите тикер на кнопках ниже", (29, 78, 216, 255) if tc else _MUTED),
+        ("Топ-тикеры в фокусе", top_tickers, "Нажмите тикер на кнопках ниже", (56, 189, 248, 255) if tc else _MUTED),
     )
     for i, (klbl, kval, ksub, vcol) in enumerate(kpis):
         kx = 40 + i * (kw + gap)

@@ -120,8 +120,8 @@ def test_stage900_runtime_hygiene_and_visual_upgrades_locked() -> None:
     vc_src = (_ROOT / "src/tinvest_signal_engine/adapters/visual_cards.py").read_text(encoding="utf-8")
     assert "− Чистый дивиденд" not in vc_src
     assert "_fmt_pts" in vc_src
-    assert "(204, 251, 241, 255)" in vc_src
-    assert "(254, 226, 226, 255)" in vc_src
+    assert "(14, 54, 56, 255)" in vc_src
+    assert "(76, 24, 42, 255)" in vc_src
 
 
 def test_stage900_str_enum_modernization_locked() -> None:

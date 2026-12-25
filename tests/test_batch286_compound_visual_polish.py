@@ -19,12 +19,12 @@ from tinvest_signal_engine.domain.compound_calculator import compute_compound_gr
 
 def test_canvas_sign_pill_returns_100_tones_and_neutral_zero() -> None:
     pos_bg, pos_fg = _canvas_sign_pill(12.5)
-    assert pos_bg == (209, 250, 229, 255)
-    assert pos_fg == (5, 150, 105, 255)
+    assert pos_bg == (16, 62, 54, 255)
+    assert pos_fg == (52, 211, 153, 255)
 
     neg_bg, neg_fg = _canvas_sign_pill(-3.2)
-    assert neg_bg == (254, 226, 226, 255)
-    assert neg_fg == (185, 28, 28, 255)
+    assert neg_bg == (76, 24, 42, 255)
+    assert neg_fg == (251, 113, 133, 255)
 
     z_bg, _z_fg = _canvas_sign_pill(0.0, eps=0.05)
     assert z_bg == _PILL_BG
@@ -65,16 +65,16 @@ def test_render_compound_growth_png_header_pill_and_margins() -> None:
     img = Image.open(io.BytesIO(render_compound_growth_png(res, updated_label="10:25 МСК"))).convert("RGB")
     assert img.size == (1080, 760)
     # Crisp emerald-100 header badge on #F2F5F9 canvas
-    assert img.getpixel((1020, 44)) == (209, 250, 229)
+    assert img.getpixel((1020, 44)) == (16, 62, 54)
     left_strip = img.crop((0, 150, 4, 460))
-    assert all(p == (242, 245, 249) for p in left_strip.getdata())
+    assert all(p == (10, 15, 30) for p in left_strip.getdata())
 
     res_big = compute_compound_growth(start_rub=10_000_000.0, monthly_pct=10.0, months=60)
     assert res_big is not None
     img_big = Image.open(io.BytesIO(render_compound_growth_png(res_big))).convert("RGB")
     assert img_big.size == (1080, 760)
     left_strip_big = img_big.crop((0, 150, 4, 460))
-    assert all(p == (242, 245, 249) for p in left_strip_big.getdata())
+    assert all(p == (10, 15, 30) for p in left_strip_big.getdata())
 
     res_zero = SimpleNamespace(
         start_rub=100_000.0,
@@ -87,4 +87,4 @@ def test_render_compound_growth_png_header_pill_and_margins() -> None:
         milestones=(),
     )
     img_zero = Image.open(io.BytesIO(render_compound_growth_png(res_zero))).convert("RGB")
-    assert img_zero.getpixel((1020, 44)) == (226, 232, 240)
+    assert img_zero.getpixel((1020, 44)) == (30, 41, 59)

@@ -76,8 +76,8 @@ def test_render_avg_entry_png_keeps_header_pill_100_and_top_box_50() -> None:
 
     # Header pill near top-right on #F2F5F9 canvas keeps crisp emerald-100 fill.
     header_pill_rgb = img.getpixel((1030, 38))
-    assert header_pill_rgb == (209, 250, 229)
+    assert header_pill_rgb == (16, 62, 54)
 
     # Middle KPI box inside the white top card uses soft emerald-50 fill.
     mid_box_rgb = img.getpixel((420, 150))
-    assert mid_box_rgb == (236, 253, 245)
+    assert mid_box_rgb == (14, 52, 46)

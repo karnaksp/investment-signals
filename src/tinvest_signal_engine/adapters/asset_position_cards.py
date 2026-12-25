@@ -22,7 +22,9 @@ _GROUPS = {"broker_clients": "Через брокеров", "direct_members": "�
            "managed_money": "Фонды", "producers_merchants": "Производители и торговцы",
            "individuals": "Физические лица", "legal_entities": "Юридические лица"}
 _VENUES = {"SHFE": "Китай · SHFE", "CFTC": "США · CFTC", "ICE": "Лондон · ICE"}
-_INK, _MUTED, _LONG, _SHORT = "#182D3D", "#556371", "#16804A", "#C83D3D"
+_INK, _MUTED, _LONG, _SHORT = "#F8FAFC", "#94A3B8", "#34D399", "#FB7185"
+_BG_DARK, _PANE_DARK, _BORDER_DARK, _TRACK_DARK = "#0A0F1E", "#10182B", "#1E293B", "#19233A"
+_CYAN_ACCENT = "#38BDF8"
 
 
 def asset_report_payload(report: AssetPositionReport) -> dict:
@@ -132,7 +134,7 @@ def render_asset_positions_png(payload: dict) -> bytes:
     width, margin = 1080, 64
     sections = payload["sections"]
     height = 300 + len(sections) * 480 + (80 if payload["unavailable_sources"] else 0)
-    image = Image.new("RGB", (width, height), "#FAFAF7")
+    image = Image.new("RGB", (width, height), _BG_DARK)
     draw = ImageDraw.Draw(image)
     title, heading, body, small = (
         _font(68, bold=True),
@@ -140,12 +142,16 @@ def render_asset_positions_png(payload: dict) -> bytes:
         _font(37),
         _font(32),
     )
+    draw.rounded_rectangle((margin - 20, 52, margin - 12, 118), radius=4, fill=_CYAN_ACCENT)
     draw.text((margin, 45), ASSET_NAMES[payload["commodity"]], font=title, fill=_INK)
     subtitle = "Лонг валюты = шорт рубля" if payload["source_exchange"] == "MOEX" else "Кто держит лонги и шорты"
     draw.text((margin, 130), subtitle, font=body, fill=_MUTED)
     y = 220
     for section in sections:
         cadence = "за день" if section["period"] == "daily" else "за неделю · с задержкой"
+        card_top = y - 18
+        card_bot = y + 118 + len(_display_groups(section)) * 170 + 10
+        draw.rounded_rectangle((margin - 24, card_top, width - margin + 24, card_bot), radius=24, fill=_PANE_DARK, outline=_BORDER_DARK, width=2)
         draw.text((margin, y), _venue(section) + " · " + cadence, font=heading, fill=_INK)
         draw.text((margin, y + 57), _dates(section), font=small, fill=_MUTED)
         y += 118
@@ -153,7 +159,7 @@ def render_asset_positions_png(payload: dict) -> bytes:
             draw.text((margin, y), _GROUPS[group["category"]], font=body, fill=_INK)
             total = group["longs"] + group["shorts"]
             bar_y = y + 84
-            draw.rounded_rectangle((margin, bar_y, width - margin, bar_y + 20), radius=6, fill="#E0E4E6")
+            draw.rounded_rectangle((margin, bar_y, width - margin, bar_y + 20), radius=6, fill=_TRACK_DARK)
             if total:
                 boundary = margin + round((width - 2 * margin) * group["longs"] / total)
                 if boundary > margin:

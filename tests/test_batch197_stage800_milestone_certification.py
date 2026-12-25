@@ -51,12 +51,12 @@ def _has_top_level_pil_import(path: Path) -> bool:
     return False
 
 
-def _count_bright_accent_pixels(img: Image.Image) -> int:
+def _count_bright_accent_pixels(img: Image.Image, *, x0: int = 0) -> int:
     """Count saturated green, red, blue, or amber accent pixels across an image."""
     px = img.load()
     count = 0
     for y in range(img.height):
-        for x in range(img.width):
+        for x in range(x0, img.width):
             r, g, b, _ = px[x, y]
             if max(r, g, b) - min(r, g, b) >= 45:
                 count += 1
@@ -90,7 +90,7 @@ def test_stage800_wave3_and_wave4_visual_and_font_cache_upgrades_locked() -> Non
         assert rendered.startswith(b"\x89PNG")
         img = Image.open(BytesIO(rendered)).convert("RGBA")
         assert img.width == 1080
-        assert _count_bright_accent_pixels(img) == 0
+        assert _count_bright_accent_pixels(img, x0=36) == 0
 
 
 def test_stage800_newshub_diversity_ceo_guards_and_reclassify_locked() -> None:

@@ -27,7 +27,7 @@ def test_weak_bucket_style_uses_amber_when_strong_and_red_when_weak_or_negative(
         SimpleNamespace(win_rate_pct=68.0, avg_return_pct=0.52),
         default_label="Слабый день (осторожно)",
         mild_label="Сдержанный день",
-    ) == ("Сдержанный день", (180, 83, 9, 255))
+    ) == ("Сдержанный день", (252, 211, 77, 255))
 
     assert _weak_bucket_style(
         SimpleNamespace(win_rate_pct=60.0, avg_return_pct=-0.14),

@@ -23,20 +23,20 @@ if TYPE_CHECKING:
 _MSK = ZoneInfo("Europe/Moscow")
 
 
-_BG = (242, 245, 249)
-_CARD = (255, 255, 255)
-_BORDER = (226, 232, 240)
-_INK = (15, 23, 42)
-_MUTED = (100, 116, 139)
-_SUBTLE = (148, 163, 184)
+_BG = (10, 15, 30)
+_CARD = (16, 24, 43)
+_BORDER = (30, 41, 59)
+_INK = (248, 250, 252)
+_MUTED = (148, 163, 184)
+_SUBTLE = (114, 132, 158)
 _GREEN = (16, 185, 129)
-_GREEN_DARK = (5, 150, 105)
+_GREEN_DARK = (52, 211, 153)
 _GREEN_LIGHT = (52, 211, 153)
-_RED = (239, 68, 68)
-_RED_SOFT = (248, 113, 113)
-_ACCENT = (37, 99, 235)
-_PILL_BG = (241, 245, 249)
-_BAR_TRACK = (226, 232, 240)
+_RED = (251, 113, 133)
+_RED_SOFT = (251, 113, 133)
+_ACCENT = (56, 189, 248)
+_PILL_BG = (30, 41, 59)
+_BAR_TRACK = (25, 35, 58)
 
 _MONTHS_RU = (
     "",
@@ -136,7 +136,7 @@ def _draw_shadow_card(base, box: tuple[int, int, int, int], radius: int, fill=_C
     x0, y0, x1, y1 = box
     pad = 36
     mask = _cached_shadow_mask(max(1, x1 - x0), max(1, y1 - y0), int(radius), int(shadow_alpha), pad)
-    base.paste((15, 23, 42, 255), (x0 - pad, y0 - pad), mask)
+    base.paste((2, 6, 16, 255), (x0 - pad, y0 - pad), mask)
     draw = ImageDraw.Draw(base)
     draw.rounded_rectangle(box, radius=radius, fill=fill, outline=outline, width=2)
 
@@ -267,8 +267,8 @@ def _draw_horizon_distribution_card(canvas, box: tuple[int, int, int, int], buck
     # Subtle horizontal grid lines
     for frac in (0.25, 0.5, 0.75, 1.0):
         gy = plot_y1 - frac * plot_h
-        d.line((plot_x0, gy, plot_x1, gy), fill=(241, 245, 249, 255), width=2)
-    d.line((plot_x0, zero_y, plot_x1, zero_y), fill=(203, 213, 225, 255), width=2)
+        d.line((plot_x0, gy, plot_x1, gy), fill=(25, 35, 58, 255), width=2)
+    d.line((plot_x0, zero_y, plot_x1, zero_y), fill=(51, 65, 85, 255), width=2)
 
     n = len(buckets)
     pts: list[tuple[float, float]] = []
@@ -347,7 +347,7 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
     ph = pb[3] - pb[1] + 18 * scale
     px0 = margin
     py0 = 104 * scale
-    d.rounded_rectangle((px0, py0, px0 + pw, py0 + ph), radius=ph // 2, fill=(226, 232, 240, 255))
+    d.rounded_rectangle((px0, py0, px0 + pw, py0 + ph), radius=ph // 2, fill=_PILL_BG)
     d.text((px0 + pw // 2, py0 + ph // 2 - 2 * scale), period_str, anchor="mm", font=f_pill, fill=_INK)
 
     # Dark Hero Card
@@ -456,7 +456,7 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
         d.rounded_rectangle(
             (margin, y, width - margin, y + strip_h),
             radius=16 * scale,
-            fill=(248, 250, 252, 255),
+            fill=(22, 33, 56, 255),
             outline=_BORDER,
             width=2,
         )
@@ -523,7 +523,7 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
         for idx, item in enumerate(report.top_signals):
             ry = y + 16 * scale + idx * t_row_h
             if idx > 0:
-                d.line((margin + 26 * scale, ry - 8 * scale, width - margin - 26 * scale, ry - 8 * scale), fill=(241, 245, 249), width=2)
+                d.line((margin + 26 * scale, ry - 8 * scale, width - margin - 26 * scale, ry - 8 * scale), fill=(28, 39, 64), width=2)
 
             # Ticker pill
             t_pill_w = 132 * scale
@@ -586,7 +586,7 @@ def render_channel_performance_png(report: ChannelPerformanceReport) -> bytes:
         for idx, row in enumerate(report.by_type):
             ry = y + 16 * scale + idx * s_row_h
             if idx > 0:
-                d.line((margin + 26 * scale, ry - 8 * scale, width - margin - 26 * scale, ry - 8 * scale), fill=(241, 245, 249), width=2)
+                d.line((margin + 26 * scale, ry - 8 * scale, width - margin - 26 * scale, ry - 8 * scale), fill=(28, 39, 64), width=2)
             d.text((margin + 28 * scale, ry + 6 * scale), row.label, font=f_row_b, fill=_INK)
             d.text(
                 (margin + 28 * scale, ry + 44 * scale),

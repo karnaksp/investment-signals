@@ -62,7 +62,9 @@ def evaluate_post_open_checkpoint(
     cmd_moves = [
         (q.label_ru, q.change_pct)
         for q in global_quotes
-        if q.symbol in {"GC=F", "SI=F", "BZ=F", "NG=F"} and q.change_pct is not None
+        if q.symbol in {"GC=F", "SI=F", "BZ=F", "NG=F"}
+        and not getattr(q, "market_closed", False)
+        and q.change_pct is not None
     ]
     strongest_cmd = max(cmd_moves, key=lambda x: abs(x[1]), default=None)
     has_macro_flag = bool(
@@ -132,7 +134,10 @@ def evaluate_pre_us_checkpoint(
     cmd_moves = [
         (q.label_ru, q.change_pct)
         for q in global_quotes
-        if q.symbol in {"GC=F", "SI=F", "BZ=F", "NG=F", "ES=F"} and q.change_pct is not None and abs(q.change_pct) >= 1.2
+        if q.symbol in {"GC=F", "SI=F", "BZ=F", "NG=F", "ES=F"}
+        and not getattr(q, "market_closed", False)
+        and q.change_pct is not None
+        and abs(q.change_pct) >= 1.2
     ]
     premarket_movers: list[tuple[str, float]] = []
     for eq in external_quotes:

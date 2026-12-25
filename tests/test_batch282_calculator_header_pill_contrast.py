@@ -14,8 +14,8 @@ from tinvest_signal_engine.domain.trade_math import compute_trade_pnl
 
 
 def test_side_header_pill_contrast_and_kwonly() -> None:
-    assert _side_header_pill(is_long=True)[0] == (209, 250, 229, 255)
-    assert _side_header_pill(is_long=False)[0] == (254, 226, 226, 255)
+    assert _side_header_pill(is_long=True)[0] == (16, 62, 54, 255)
+    assert _side_header_pill(is_long=False)[0] == (76, 24, 42, 255)
 
     bad_args = (True,)
     with pytest.raises(TypeError):

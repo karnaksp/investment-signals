@@ -51,13 +51,13 @@ def _count_non_white_pixels(
     x1: int,
     y1: int,
 ) -> int:
-    """Count pixels darker than pure card white inside a rectangle."""
+    """Count pixels visibly brighter than the dark card pane (#10182B) inside a rectangle."""
     px = img.load()
     count = 0
     for y in range(max(0, y0), min(img.height, y1)):
         for x in range(max(0, x0), min(img.width, x1)):
             r, g, b, _ = px[x, y]
-            if r < 235 or g < 235 or b < 235:
+            if r > 45 or g > 55 or b > 75:
                 count += 1
     return count
 
@@ -70,7 +70,7 @@ def test_pairs_card_empty_hides_zero_axis_and_mutes_kpis() -> None:
     assert img.height >= 450
     px = img.load()
     axis_dark_pixels = sum(
-        1 for y in range(165, 195) if px[629, y][0] < 200 and px[629, y][1] < 200
+        1 for y in range(165, 195) if px[629, y][:3] != (16, 24, 43) and px[629, y][0] > 45
     )
     assert axis_dark_pixels == 0
     assert _count_non_white_pixels(img, 240, 215, 840, 275) > 150
@@ -102,7 +102,7 @@ def test_shadow_lab_empty_and_zero_bps_render_cleanly() -> None:
     assert empty_img.height >= 450
     px = empty_img.load()
     dash_pixels = sum(
-        1 for y in range(165, 195) if px[588, y][0] < 200 and px[588, y][1] < 200
+        1 for y in range(165, 195) if px[588, y][:3] != (16, 24, 43) and px[588, y][0] > 45
     )
     assert dash_pixels == 0
     assert _count_non_white_pixels(empty_img, 240, 215, 840, 275) > 150

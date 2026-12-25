@@ -45,13 +45,13 @@ def _count_non_white_pixels(
     x1: int,
     y1: int,
 ) -> int:
-    """Count pixels darker than pure card white inside a rectangle."""
+    """Count pixels visibly brighter than the dark card pane (#10182B) inside a rectangle."""
     px = img.load()
     count = 0
     for y in range(max(0, y0), min(img.height, y1)):
         for x in range(max(0, x0), min(img.width, x1)):
             r, g, b, _ = px[x, y]
-            if r < 235 or g < 235 or b < 235:
+            if r > 45 or g > 55 or b > 75:
                 count += 1
     return count
 
@@ -116,7 +116,7 @@ def test_personal_digest_empty_and_unbroken_headline_render_cleanly() -> None:
     long_img = _open_rgba(render_personal_digest_png(long_data, updated_label="05:12 МСК"))
     assert long_img.size == (1080, 840)
     px = long_img.load()
-    assert px[1028, 540][:3] == (255, 255, 255)
+    assert px[1028, 540][:3] == (16, 24, 43)
     # Exact 0.00% position pill stays neutral slate.
     assert _count_bright_accent_pixels(long_img, 400, 328, 503, 358) == 0
 

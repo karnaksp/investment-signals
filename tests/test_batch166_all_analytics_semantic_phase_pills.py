@@ -30,18 +30,18 @@ def _count_rgb(img: Image.Image, box: tuple[int, int, int, int], rgb: tuple[int,
 def test_zero_static_phase_ru_header_pills_remain() -> None:
     root = Path(__file__).resolve().parents[1]
     src = (root / "src/tinvest_signal_engine/adapters/visual_cards.py").read_text(encoding="utf-8")
-    assert "draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=(51, 65, 85, 255))" not in src
-    assert "draw.text((px0 + 14, 46), phase_ru, font=f_pill, fill=(51, 65, 85, 255))" not in src
+    assert "draw.text((px0 + 14, 44), phase_ru, font=f_pill, fill=(203, 213, 225, 255))" not in src
+    assert "draw.text((px0 + 14, 46), phase_ru, font=f_pill, fill=(203, 213, 225, 255))" not in src
     assert src.count("_session_phase_pill(") >= 10
 
 
 def test_core_analytics_cards_render_semantic_session_pills() -> None:
     pill_box = (740, 38, 1040, 74)
     cases = (
-        ("MAIN_ACTIVE", (236, 253, 245)),
-        ("EVENING_SESSION", (255, 251, 235)),
+        ("MAIN_ACTIVE", (14, 52, 46)),
+        ("EVENING_SESSION", (56, 42, 18)),
         ("CLOSED", _PILL_BG[:3]),
-        ("HOLIDAY", (254, 242, 242)),
+        ("HOLIDAY", (64, 22, 36)),
     )
     for sess, expected_rgb in cases:
         s_data = SectorPerformanceData(

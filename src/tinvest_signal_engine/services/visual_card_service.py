@@ -13,6 +13,7 @@ from datetime import UTC, date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
 from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
+from tinvest_signal_engine.adapters.redis_global_venues import RedisGlobalVenueStore
 from tinvest_signal_engine.adapters.redis_market_regime import RedisMarketRegimeStore
 from tinvest_signal_engine.adapters.redis_trader_profile import RedisTraderProfileStore
 from tinvest_signal_engine.adapters.visual_cards import (
@@ -59,6 +60,17 @@ def _load_dict(rc: Any, key: str) -> dict[str, Any]:
         return data if isinstance(data, dict) else {}
     except Exception:
         return {}
+
+
+def _load_clean_global_quotes(rc: Any) -> tuple[Any, ...]:
+    """Load global quotes with rollover-free commodity spot overlay and closed-market sanitization."""
+    from tinvest_signal_engine.domain.market_regime import apply_commodity_spot_overlay
+
+    quotes = RedisMarketRegimeStore(rc).load_global_quotes()
+    if not quotes:
+        return ()
+    venue_quotes = RedisGlobalVenueStore(rc).load_quotes()
+    return apply_commodity_spot_overlay(quotes, venue_quotes, now=datetime.now(tz=UTC))
 
 
 def _build_ch_adapter() -> ClickHouseMoexStatsAdapter | None:
@@ -497,7 +509,7 @@ def build_market_pulse_card() -> tuple[bytes, str, dict[str, object] | None] | N
         return None
     rstore = RedisMarketRegimeStore(rc)
     regime = rstore.load_regime()
-    quotes = rstore.load_global_quotes()
+    quotes = _load_clean_global_quotes(rc)
     by_sym = {q.symbol: q for q in quotes}
     from tinvest_signal_engine.domain.news_intelligence import clean_news_headline
     from tinvest_signal_engine.domain.telegram_commands import rank_diverse_news
@@ -1665,7 +1677,7 @@ def _assemble_personal_digest_data() -> Any:
         )
     rstore = RedisMarketRegimeStore(rc)
     regime = rstore.load_regime()
-    quotes = rstore.load_global_quotes()
+    quotes = _load_clean_global_quotes(rc)
     by_sym = {q.symbol: q for q in quotes}
     prices = _load_dict(rc, "market:moex:prices")
     levels = _load_dict(rc, "market:moex:levels")
@@ -1763,25 +1775,41 @@ def build_personal_digest_card() -> tuple[bytes, str, dict[str, object] | None] 
 def build_parity_chart_card() -> tuple[bytes, str, dict[str, object] | None] | None:
     """Build 1080x680 paired Global vs MOEX parity chart PNG (/parity)."""
     from tinvest_signal_engine.adapters.visual_cards import render_parity_chart_png
-    from tinvest_signal_engine.domain.chart_models import build_parity_chart_data
+    from tinvest_signal_engine.domain.chart_models import (
+        ParityChartData,
+        build_parity_chart_data,
+    )
 
     rc = build_redis_client()
     if rc is None:
         return None
     rstore = RedisMarketRegimeStore(rc)
     regime = rstore.load_regime()
-    quotes = rstore.load_global_quotes()
+    quotes = _load_clean_global_quotes(rc)
     prices = _load_dict(rc, "market:moex:prices")
     if not quotes or not prices:
         return None
     now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
+    session_lbl = regime.session_phase.value if regime else "MOEX"
     data = build_parity_chart_data(
         quotes,
         prices,
-        session_label=regime.session_phase.value if regime else "MOEX",
+        session_label=session_lbl,
         updated_label=now_msk,
     )
     if data is None:
+        if any(bool(getattr(q, "market_closed", False)) for q in quotes):
+            empty_data = ParityChartData(
+                items=(),
+                session_label=session_lbl,
+                updated_label=now_msk,
+            )
+            png = render_parity_chart_png(empty_data)
+            caption = (
+                "<b>Паритет Global vs MOEX</b> · "
+                "Мировые площадки закрыты — ориентиры обновятся с открытием торгов"
+            )
+            return png, caption, None
         return None
     png = render_parity_chart_png(data)
     top = data.items[0]
@@ -2752,7 +2780,7 @@ def build_fx_contour_card() -> tuple[bytes, str, dict[str, object] | None] | Non
         return None
     prices = _load_dict(rc, "market:moex:prices")
     rstore = RedisMarketRegimeStore(rc)
-    quotes = rstore.load_global_quotes()
+    quotes = _load_clean_global_quotes(rc)
     regime = rstore.load_regime()
     snap = compute_fx_contour_snapshot(prices, quotes)
     if snap.si_usdrub is None and snap.cross_usdrub_via_cny is None and snap.gold_implied_usdrub is None:
@@ -2963,7 +2991,7 @@ def build_divergence_card() -> tuple[bytes, str, dict[str, object] | None] | Non
         return None
     regime_store = RedisMarketRegimeStore(rc)
     regime = regime_store.load_regime()
-    quotes = regime_store.load_global_quotes()
+    quotes = _load_clean_global_quotes(rc)
     moex_prices = _load_dict(rc, "market:moex:prices")
     if not moex_prices and not quotes:
         return None
@@ -3763,7 +3791,7 @@ def build_metals_board_card() -> tuple[bytes, str, dict[str, object] | None] | N
     rc = build_redis_client()
     if rc is None:
         return None
-    quotes = RedisMarketRegimeStore(rc).load_global_quotes()
+    quotes = _load_clean_global_quotes(rc)
     metal_symbols = {"GC=F", "SI=F", "PL=F", "PA=F", "HG=F", "BZ=F", "NG=F"}
     if not any(q.symbol in metal_symbols for q in quotes):
         return None
@@ -3825,7 +3853,7 @@ def build_market_compass_card() -> tuple[bytes, str, dict[str, object] | None] |
     regime = rstore.load_regime()
     if regime is None:
         return None
-    quotes = rstore.load_global_quotes()
+    quotes = _load_clean_global_quotes(rc)
     now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_market_compass_png(regime, global_quotes=quotes, updated_label=now_msk)
     phase = _PHASE_LABELS_RU.get(regime.session_phase, regime.session_phase.value)

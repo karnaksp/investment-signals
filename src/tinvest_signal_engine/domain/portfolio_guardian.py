@@ -158,7 +158,9 @@ def build_personal_morning_briefing_html(
         q_parts = [
             f"{key_syms[q.symbol]} {signed_float(q.change_pct, 2)}%"
             for q in global_quotes
-            if q.symbol in key_syms and q.change_pct is not None
+            if q.symbol in key_syms
+            and not getattr(q, "market_closed", False)
+            and q.change_pct is not None
         ]
         if q_parts:
             lines.append("• <b>Ночной фон:</b> " + " · ".join(q_parts))

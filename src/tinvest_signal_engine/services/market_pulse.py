@@ -14,11 +14,13 @@ import httpx
 
 from tinvest_signal_engine.adapters.global_quotes import YahooGlobalQuotesAdapter
 from tinvest_signal_engine.adapters.moex_calendar import MoexCalendarAdapter
+from tinvest_signal_engine.adapters.redis_global_venues import RedisGlobalVenueStore
 from tinvest_signal_engine.adapters.redis_market_regime import (
     InMemoryMarketRegimeStore,
     RedisMarketRegimeStore,
 )
 from tinvest_signal_engine.application.market_regime import (
+    GlobalQuoteProviderPort,
     MarketRegimeStorePort,
     MarketRegimeUseCase,
     MoexIntradayStatsPort,
@@ -27,7 +29,9 @@ from tinvest_signal_engine.domain.futures_expiration import (
     is_expired_quarterly_forts_contract,
 )
 from tinvest_signal_engine.domain.market_regime import (
+    GlobalQuote,
     MarketRegimeSnapshot,
+    apply_commodity_spot_overlay,
     is_moex_holiday,
 )
 from tinvest_signal_engine.domain.moex_analytics_views import (
@@ -892,6 +896,24 @@ def build_market_regime_store() -> MarketRegimeStorePort:
     return InMemoryMarketRegimeStore()
 
 
+class SpotOverlayGlobalQuotesAdapter(GlobalQuoteProviderPort):
+    """Wraps a base global quote provider with rollover-free commodity spot quotes from Redis."""
+
+    def __init__(
+        self,
+        base: GlobalQuoteProviderPort,
+        *,
+        venue_store: RedisGlobalVenueStore | None = None,
+    ) -> None:
+        self._base = base
+        self._venue_store = venue_store
+
+    def fetch_quotes(self) -> tuple[GlobalQuote, ...]:
+        quotes = self._base.fetch_quotes()
+        venue_quotes = self._venue_store.load_quotes() if self._venue_store is not None else ()
+        return apply_commodity_spot_overlay(quotes, venue_quotes, now=datetime.now(tz=UTC))
+
+
 def refresh_market_regime_once(*, tracked_tickers: tuple[str, ...] = ("SBER", "GAZP", "LKOH", "ROSN", "NVTK", "PLZL", "GMKN", "T", "YDEX", "VTBR")) -> MarketRegimeSnapshot:
     from tinvest_signal_engine.config import load_secret
 
@@ -915,9 +937,14 @@ def refresh_market_regime_once(*, tracked_tickers: tuple[str, ...] = ("SBER", "G
     else:
         stats_adapter = NullMoexStatsAdapter()
 
-    quotes_adapter = YahooGlobalQuotesAdapter()
+    base_quotes_adapter = YahooGlobalQuotesAdapter()
+    redis_client = build_redis_client()
+    venue_store = RedisGlobalVenueStore(redis_client) if redis_client is not None else None
+    quotes_adapter = SpotOverlayGlobalQuotesAdapter(base_quotes_adapter, venue_store=venue_store)
     calendar_adapter = MoexCalendarAdapter(tracked_tickers=tracked_tickers)
-    store = build_market_regime_store()
+    store: MarketRegimeStorePort = (
+        RedisMarketRegimeStore(redis_client) if redis_client is not None else InMemoryMarketRegimeStore()
+    )
     try:
         uc = MarketRegimeUseCase(
             quote_provider=quotes_adapter,
@@ -927,7 +954,7 @@ def refresh_market_regime_once(*, tracked_tickers: tuple[str, ...] = ("SBER", "G
         )
         return uc.refresh()
     finally:
-        quotes_adapter.close()
+        base_quotes_adapter.close()
         calendar_adapter.close()
         if isinstance(stats_adapter, ClickHouseMoexStatsAdapter):
             stats_adapter.close()

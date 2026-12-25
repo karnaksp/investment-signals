@@ -46,8 +46,8 @@ def test_tax_png_full_loss_offset_draws_emerald_full_bar_and_zero_tax_kpi() -> N
 def test_tax_png_zero_profit_uses_neutral_pill_and_muted_kpis() -> None:
     res = compute_ru_investment_tax(0.0, loss_offset_rub=0.0)
     img = _open_rgb(render_ru_tax_png(res))
-    # Top-right pill background matches _PILL_BG (226, 232, 240)
-    assert img.getpixel((1030, 56)) == (226, 232, 240)
+    # Top-right pill background matches _PILL_BG (30, 41, 59)
+    assert img.getpixel((1030, 56)) == (30, 41, 59)
     # Left bottom KPI value area has no emerald or warm-amber ink
     kpi_crop = img.crop((60, 658, 220, 698))
     vivid_pixels = [
@@ -65,8 +65,8 @@ def test_margin_png_extreme_leverage_and_zero_rate_semantics() -> None:
     assert res.monthly_cost_rub == 0.0
 
     img = _open_rgb(render_margin_carry_png(res))
-    # Top-right leverage pill is crisp red-100 (254, 226, 226) for >=4x
-    assert img.getpixel((1030, 56)) == (254, 226, 226)
+    # Top-right leverage pill is crisp red-100 (76, 24, 42) for >=4x
+    assert img.getpixel((1030, 56)) == (76, 24, 42)
     # Zero-rate right bottom KPI value area ("0 ₽") has no warm-amber pixels
     kpi_crop = img.crop((570, 658, 760, 698))
     amber_pixels = [
@@ -83,8 +83,8 @@ def test_margin_png_normal_leverage_preserves_blue_and_amber_tiers() -> None:
 
     img_2x = _open_rgb(render_margin_carry_png(res_2x))
     img_3x = _open_rgb(render_margin_carry_png(res_3x))
-    assert img_2x.getpixel((1030, 56)) == (219, 234, 254)
-    assert img_3x.getpixel((1030, 56)) == (254, 243, 199)
+    assert img_2x.getpixel((1030, 56)) == (20, 48, 78)
+    assert img_3x.getpixel((1030, 56)) == (66, 48, 20)
 
 
 def test_bond_png_zero_coupon_and_negative_ytm_render_cleanly() -> None:

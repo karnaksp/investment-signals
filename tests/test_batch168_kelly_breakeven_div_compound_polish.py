@@ -41,8 +41,8 @@ def test_kelly_png_breakeven_uses_neutral_pill_dot_and_kpi() -> None:
     assert be is not None
     img = _open_rgb(render_kelly_card_png(be))
 
-    # Top-right EV pill is neutral _PILL_BG (226, 232, 240)
-    assert img.getpixel((1030, 56)) == (226, 232, 240)
+    # Top-right EV pill is neutral _PILL_BG (30, 41, 59)
+    assert img.getpixel((1030, 56)) == (30, 41, 59)
     # Middle verdict dot at (78, 526) is neutral slate (not red/green)
     dr, dg, db = img.getpixel((78, 526))
     assert abs(dr - dg) < 25
@@ -72,6 +72,6 @@ def test_compound_png_billion_scale_horizon_renders_cleanly() -> None:
     assert res.final_rub > 3_000_000_000.0
     assert res.total_return_pct > 30_000.0
     img = _open_rgb(render_compound_growth_png(res))
-    # Leftmost 4px margin stays clean canvas _BG (242, 245, 249) across y-axis labels
+    # Leftmost 4px margin stays clean canvas _BG (10, 15, 30) across y-axis labels
     left_strip = img.crop((0, 150, 4, 460))
-    assert all(p == (242, 245, 249) for p in left_strip.getdata())
+    assert all(p == (10, 15, 30) for p in left_strip.getdata())

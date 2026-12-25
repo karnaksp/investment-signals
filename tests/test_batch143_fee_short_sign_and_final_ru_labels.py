@@ -80,8 +80,8 @@ def test_fee_breakdown_png_renders_distinct_short_vs_long_badges() -> None:
         for y in range(230, 560)
     ]
 
-    soft_red = (254, 242, 242)
-    soft_green = (236, 253, 245)
+    soft_red = (64, 22, 36)
+    soft_green = (14, 52, 46)
     assert soft_red in short_pixels
     assert soft_green not in short_pixels
     assert soft_green in long_pixels

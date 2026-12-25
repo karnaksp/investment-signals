@@ -21,9 +21,9 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 def test_to_png_bytes_bit_exact_round_trip() -> None:
     from PIL import Image, ImageDraw
 
-    img = Image.new("RGBA", (240, 140), (242, 245, 249, 255))
+    img = Image.new("RGBA", (240, 140), (10, 15, 30, 255))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle((20, 20, 220, 120), radius=18, fill=(255, 255, 255, 255), outline=(226, 232, 240, 255), width=2)
+    d.rounded_rectangle((20, 20, 220, 120), radius=18, fill=(16, 24, 43, 255), outline=(30, 41, 59, 255), width=2)
     d.ellipse((60, 45, 110, 95), fill=(16, 185, 129, 255))
 
     png = _to_png_bytes(img)
@@ -36,22 +36,22 @@ def test_cached_shadow_mask_reuses_and_clips_safely() -> None:
     from PIL import Image
 
     _cached_shadow_mask.cache_clear()
-    base = Image.new("RGBA", (600, 300), (242, 245, 249, 255))
+    base = Image.new("RGBA", (600, 300), (10, 15, 30, 255))
     _draw_shadow_card(base, (40, 40, 240, 160), radius=20, shadow_alpha=22)
     _draw_shadow_card(base, (280, 40, 480, 160), radius=20, shadow_alpha=22)
     info = _cached_shadow_mask.cache_info()
     assert info.hits >= 1
-    assert base.getpixel((100, 100)) == (255, 255, 255, 255)
+    assert base.getpixel((100, 100)) == (16, 24, 43, 255)
 
     # Edge clip where x0 - pad < 0 and y0 - pad < 0 must not raise
     _draw_shadow_card(base, (8, 8, 120, 80), radius=14, shadow_alpha=22)
-    assert base.getpixel((60, 40)) == (255, 255, 255, 255)
+    assert base.getpixel((60, 40)) == (16, 24, 43, 255)
 
 
 def test_draw_hero_card_opaque_with_ambient_glow() -> None:
     from PIL import Image
 
-    base = Image.new("RGBA", (1080, 300), (242, 245, 249, 255))
+    base = Image.new("RGBA", (1080, 300), (10, 15, 30, 255))
     _draw_hero_card(base, (40, 40, 1040, 260), radius=26, glow_rgb=(16, 185, 129))
     left_px = base.getpixel((120, 150))
     right_px = base.getpixel((860, 95))

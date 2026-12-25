@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import html
-from dataclasses import dataclass, field
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time
 from enum import StrEnum
 from zoneinfo import ZoneInfo
@@ -51,6 +53,8 @@ class GlobalQuote:
     currency: str = "USD"
     source: str = "yahoo"
     captured_at: datetime | None = None
+    market_time: datetime | None = None
+    market_closed: bool = False
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -61,22 +65,124 @@ class GlobalQuote:
             "currency": self.currency,
             "source": self.source,
             "captured_at": self.captured_at.isoformat() if self.captured_at else None,
+            "market_time": self.market_time.isoformat() if self.market_time else None,
+            "market_closed": self.market_closed,
         }
 
     @classmethod
     def from_dict(cls, data: dict[str, object]) -> GlobalQuote:
         raw_ts = data.get("captured_at")
         captured = datetime.fromisoformat(str(raw_ts)) if raw_ts else None
+        raw_mt = data.get("market_time")
+        market_time = datetime.fromisoformat(str(raw_mt)) if raw_mt else None
         raw_chg = data.get("change_pct")
+        market_closed = bool(data.get("market_closed", False))
+        change_pct = float(raw_chg) if (raw_chg is not None and not market_closed) else None
         return cls(
             symbol=str(data["symbol"]),
             label_ru=str(data.get("label_ru") or data["symbol"]),
             price=float(data["price"]),  # type: ignore[arg-type]
-            change_pct=float(raw_chg) if raw_chg is not None else None,  # type: ignore[arg-type]
+            change_pct=change_pct,
             currency=str(data.get("currency") or "USD"),
             source=str(data.get("source") or "yahoo"),
             captured_at=captured,
+            market_time=market_time,
+            market_closed=market_closed,
         )
+
+
+COMMODITY_SPOT_OVERLAY_MAP: dict[str, tuple[str, str]] = {
+    "GC=F": ("OANDA:XAUUSD", "Золото (спот)"),
+    "SI=F": ("OANDA:XAGUSD", "Серебро (спот)"),
+    "PL=F": ("TVC:PLATINUM", "Платина (спот)"),
+    "PA=F": ("TVC:PALLADIUM", "Палладий (спот)"),
+    "HG=F": ("OANDA:XCUUSD", "Медь (спот)"),
+    "BZ=F": ("TVC:UKOIL", "Brent (спот)"),
+    "NG=F": ("OANDA:NATGASUSD", "Газ Henry Hub (спот)"),
+}
+
+
+def is_global_quote_market_closed(
+    symbol: str,
+    market_time: datetime | None,
+    now: datetime,
+    *,
+    exchange_tz: str | None = None,
+) -> bool:
+    """Return True when a global benchmark has stopped trading (holiday/weekend/off-session)."""
+    if market_time is None:
+        return False
+    mt_utc = market_time.replace(tzinfo=UTC) if market_time.tzinfo is None else market_time.astimezone(UTC)
+    now_utc = now.replace(tzinfo=UTC) if now.tzinfo is None else now.astimezone(UTC)
+    age_h = (now_utc - mt_utc).total_seconds() / 3600.0
+    sym = (symbol or "").upper()
+    if sym.endswith("-USD"):
+        return age_h > 6.0
+    if sym.endswith(("=F", "=X")):
+        return age_h > 2.5
+    try:
+        tz = ZoneInfo(exchange_tz) if exchange_tz else UTC
+    except Exception:
+        tz = UTC
+    return now_utc.astimezone(tz).date() != mt_utc.astimezone(tz).date() and age_h > 2.5
+
+
+def apply_commodity_spot_overlay(
+    quotes: Sequence[GlobalQuote],
+    venue_quotes: Sequence[object],
+    *,
+    now: datetime | None = None,
+) -> tuple[GlobalQuote, ...]:
+    """Overlay rollover-free spot prices from global venue cache while honoring closed-market state."""
+    by_sym: dict[str, object] = {}
+    for vq in venue_quotes or ():
+        vsym = str(getattr(vq, "symbol", "") or "").upper()
+        if vsym:
+            by_sym[vsym] = vq
+
+    out: list[GlobalQuote] = []
+    for q in quotes:
+        closed = bool(q.market_closed)
+        if not closed and now is not None and q.market_time is not None:
+            sym_u = q.symbol.upper()
+            if sym_u.endswith(("=F", "=X", "-USD")):
+                closed = is_global_quote_market_closed(sym_u, q.market_time, now)
+        chg: float | None = None if closed else q.change_pct
+        base_q = replace(q, market_closed=closed, change_pct=chg)
+
+        spot_spec = COMMODITY_SPOT_OVERLAY_MAP.get(q.symbol.upper())
+        if spot_spec is not None:
+            spot_sym, spot_label = spot_spec
+            vq = by_sym.get(spot_sym.upper())
+            if vq is not None:
+                raw_px = getattr(vq, "price", None)
+                try:
+                    spot_px = float(raw_px) if raw_px is not None else 0.0
+                except (TypeError, ValueError):
+                    spot_px = 0.0
+                if math.isfinite(spot_px) and spot_px > 0.0:
+                    spot_chg: float | None
+                    if closed:
+                        spot_chg = None
+                    else:
+                        raw_vchg = getattr(vq, "change_pct", None)
+                        try:
+                            vchg = float(raw_vchg) if raw_vchg is not None else None
+                        except (TypeError, ValueError):
+                            vchg = None
+                        spot_chg = vchg if (vchg is not None and math.isfinite(vchg)) else chg
+                    out.append(
+                        replace(
+                            base_q,
+                            label_ru=spot_label,
+                            price=spot_px,
+                            change_pct=spot_chg,
+                            source="spot",
+                        )
+                    )
+                    continue
+        out.append(base_q)
+    return tuple(out)
 
 
 @dataclass(frozen=True, slots=True)
@@ -514,7 +620,12 @@ def format_market_compass_html(
         lines.append("")
         lines.append("<b>Глобальный фон:</b>")
         for q in global_quotes[:8]:
-            chg = f" ({_fmt_pct_2(q.change_pct)})" if q.change_pct is not None else ""
+            if q.change_pct is not None and not q.market_closed:
+                chg = f" ({_fmt_pct_2(q.change_pct)})"
+            elif q.market_closed:
+                chg = " · <i>закрыт</i>"
+            else:
+                chg = ""
             lines.append(f"• {html.escape(q.label_ru)}: <code>{q.price:.2f}</code>{chg}")
     if snapshot.calendar_events:
         lines.append("")

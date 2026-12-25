@@ -87,7 +87,7 @@ def test_render_sector_bars_png_expanded_680_canvas_and_clean_row_spacing() -> N
     for i in range(5):
         mid_y = int(cy0 + 26 + (i + 1) * row_h)
         found_white = any(
-            all(img.getpixel((x, y)) == (255, 255, 255) for x in range(68, 250))
+            all(img.getpixel((x, y)) == (16, 24, 43) for x in range(68, 250))
             for y in range(mid_y - 6, mid_y + 7)
         )
         assert found_white, f"No white breathing row found near y={mid_y} between sector rows {i} and {i + 1}"

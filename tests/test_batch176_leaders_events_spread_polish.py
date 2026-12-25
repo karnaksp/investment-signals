@@ -56,7 +56,7 @@ def test_calendar_date_pill_contrast_and_long_phase_clamp() -> None:
         ),
     )
     img = Image.open(BytesIO(render_calendar_card_png(cal))).convert("RGB")
-    assert img.getpixel((74, 185)) == (226, 232, 240)
+    assert img.getpixel((74, 185)) == (30, 41, 59)
 
     cal_e = CalendarCardData(session_label="CLOSED", updated_label="04:35 МСК", rows=())
     img_e = Image.open(BytesIO(render_calendar_card_png(cal_e))).convert("RGB")
@@ -80,6 +80,6 @@ def test_spread_empty_chart_and_zero_zscore_neutral_pill() -> None:
     )
     img = Image.open(BytesIO(render_spread_chart_png(sp))).convert("RGB")
     assert img.size == (1080, 670)
-    # Top-right z-score pill background matches _PILL_BG (226, 232, 240)
-    assert img.getpixel((1030, 56)) == (226, 232, 240)
+    # Top-right z-score pill background matches _PILL_BG (30, 41, 59)
+    assert img.getpixel((1030, 56)) == (30, 41, 59)
     assert "Недостаточно общих свечей для графика спреда" in inspect.getsource(render_spread_chart_png)

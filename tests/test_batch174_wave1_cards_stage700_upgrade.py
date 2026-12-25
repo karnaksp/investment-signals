@@ -34,8 +34,8 @@ def test_recap_heatmap_uses_semantic_session_pill_and_clamps_long_footer() -> No
     )
     img = Image.open(BytesIO(render_moex_heatmap_png(hm))).convert("RGB")
     assert img.size[0] == 1080
-    # Top-right semantic MAIN_ACTIVE pill is soft emerald (236, 253, 245)
-    assert img.getpixel((1030, 56)) == (236, 253, 245)
+    # Top-right semantic MAIN_ACTIVE pill is soft emerald (14, 52, 46)
+    assert img.getpixel((1030, 56)) == (14, 52, 46)
     # Rightmost 8px edge of footer card has no emerald/red text overflow
     right_edge = img.crop((1032, img.size[1] - 110, 1040, img.size[1] - 32))
     bad = [p for p in right_edge.getdata() if (p[1] > p[0] + 40) or (p[0] > p[1] + 40)]

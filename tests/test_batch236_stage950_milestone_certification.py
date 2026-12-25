@@ -144,7 +144,7 @@ def test_stage950_visual_precision_and_boundary_parity_locked() -> None:
         SimpleNamespace(win_rate_pct=68.0, avg_return_pct=0.52),
         default_label="Слабый день (осторожно)",
         mild_label="Сдержанный день",
-    ) == ("Сдержанный день", (180, 83, 9, 255))
+    ) == ("Сдержанный день", (252, 211, 77, 255))
 
     vc_path = _ROOT / "src/tinvest_signal_engine/adapters/visual_cards.py"
     comma_lines = [

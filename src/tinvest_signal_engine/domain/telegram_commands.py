@@ -160,7 +160,12 @@ def format_metals_command_html(quotes: Sequence[GlobalQuote]) -> str:
         if q is None:
             continue
         found = True
-        chg = f" ({_fmt_pct_2(q.change_pct)})" if q.change_pct is not None else ""
+        if q.change_pct is not None and not getattr(q, "market_closed", False):
+            chg = f" ({_fmt_pct_2(q.change_pct)})"
+        elif getattr(q, "market_closed", False):
+            chg = " · <i>закрыт</i>"
+        else:
+            chg = ""
         lines.append(f"• {html.escape(q.label_ru)}: <code>{q.price:.2f}</code>{chg}")
     if not found:
         lines.append("• Котировки обновляются; повторите запрос через минуту.")
@@ -184,7 +189,12 @@ def format_rub_command_html(
             lines.append("• <b>Фактор:</b> день заседания ЦБ РФ по ставке")
     cny = next((q for q in quotes if q.symbol == "CNY=X"), None)
     if cny is not None:
-        chg = f" ({_fmt_pct_2(cny.change_pct)})" if cny.change_pct is not None else ""
+        if cny.change_pct is not None and not getattr(cny, "market_closed", False):
+            chg = f" ({_fmt_pct_2(cny.change_pct)})"
+        elif getattr(cny, "market_closed", False):
+            chg = " · <i>закрыт</i>"
+        else:
+            chg = ""
         lines.append(f"• <b>USD/CNY (global):</b> <code>{cny.price:.4f}</code>{chg}")
     if moex_prices:
         brent_q = next((q for q in quotes if q.symbol == "BZ=F" and q.price > 0), None)

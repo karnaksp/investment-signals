@@ -22,11 +22,11 @@ def test_pivot_zone_pill_style_matches_strip_bands() -> None:
     below_s1 = _pivot_zone_pill_style(269.00, s1=269.53, pivot=270.33, r1=271.34, dist_p=-0.49)
 
     assert len({at_pivot, above_r1, p_to_r1, s1_to_p, below_s1}) == 5
-    assert at_pivot == (_PILL_BG, (51, 65, 85, 255))
-    assert p_to_r1 == ((255, 251, 235, 255), (180, 83, 9, 255))
-    assert above_r1[0] == (254, 242, 242, 255)
-    assert s1_to_p[0] == (236, 253, 245, 255)
-    assert below_s1 == ((240, 253, 250, 255), (15, 118, 110, 255))
+    assert at_pivot == (_PILL_BG, (203, 213, 225, 255))
+    assert p_to_r1 == ((56, 42, 18, 255), (252, 211, 77, 255))
+    assert above_r1[0] == (64, 22, 36, 255)
+    assert s1_to_p[0] == (14, 52, 46, 255)
+    assert below_s1 == ((14, 50, 52, 255), (45, 212, 191, 255))
 
 
 def test_visual_cards_no_latin_ok_badge_left() -> None:

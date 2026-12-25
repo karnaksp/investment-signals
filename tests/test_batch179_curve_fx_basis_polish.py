@@ -53,13 +53,13 @@ def _count_non_white_pixels(
     x1: int,
     y1: int,
 ) -> int:
-    """Count pixels darker than pure card white inside a rectangle."""
+    """Count pixels visibly brighter than the dark card pane (#10182B) inside a rectangle."""
     px = img.load()
     count = 0
     for y in range(max(0, y0), min(img.height, y1)):
         for x in range(max(0, x0), min(img.width, x1)):
             r, g, b, _ = px[x, y]
-            if r < 235 or g < 235 or b < 235:
+            if r > 45 or g > 55 or b > 75:
                 count += 1
     return count
 
@@ -122,7 +122,7 @@ def test_basis_card_empty_hides_zero_axis_and_mutes_kpis() -> None:
     # Zero axis at x = (434 + 824) // 2 = 629 must not be drawn near the top of the card.
     px = img.load()
     axis_dark_pixels = sum(
-        1 for y in range(165, 195) if px[629, y][0] < 200 and px[629, y][1] < 200
+        1 for y in range(165, 195) if px[629, y][:3] != (16, 24, 43) and px[629, y][0] > 45
     )
     assert axis_dark_pixels == 0
     # Card center must show fallback message.
@@ -176,7 +176,7 @@ def test_curve_fx_basis_long_badge_and_populated_render_cleanly() -> None:
     assert fx_img.size == (1080, 680)
     # Right edge margin around secondary quote chips remains clean card white.
     px = fx_img.load()
-    assert px[1025, 466][:3] == (255, 255, 255)
+    assert px[1025, 466][:3] == (16, 24, 43)
 
     basis_rows = [
         BasisRow("Si vs USDRUBF", "SiH7", 95400.0, "USDRUBF", 94200.0, 127.0, "контанго"),

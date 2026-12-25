@@ -28,12 +28,12 @@ def _count_rgb(img: Image.Image, box: tuple[int, int, int, int], rgb: tuple[int,
 def test_session_phase_pill_semantic_colors() -> None:
     assert _session_phase_pill("Биржа закрыта") == (_PILL_BG, _MUTED)
     assert _session_phase_pill("Закрыта (до 09:50 МСК)") == (_PILL_BG, _MUTED)
-    assert _session_phase_pill("Основная сессия MOEX") == ((236, 253, 245, 255), (*_GREEN_DARK, 255))
-    assert _session_phase_pill("Вечерняя сессия MOEX") == ((255, 251, 235, 255), (180, 83, 9, 255))
-    assert _session_phase_pill("Выходная сессия MOEX (±3%)") == ((255, 251, 235, 255), (180, 83, 9, 255))
-    assert _session_phase_pill("Дневной клиринг FORTS") == ((255, 251, 235, 255), (180, 83, 9, 255))
-    assert _session_phase_pill("Праздник — MOEX закрыта") == ((254, 242, 242, 255), (*_RED_DARK, 255))
-    assert _session_phase_pill("MOEX") == ((239, 246, 255, 255), (29, 78, 216, 255))
+    assert _session_phase_pill("Основная сессия MOEX") == ((14, 52, 46, 255), (*_GREEN_DARK, 255))
+    assert _session_phase_pill("Вечерняя сессия MOEX") == ((56, 42, 18, 255), (252, 211, 77, 255))
+    assert _session_phase_pill("Выходная сессия MOEX (±3%)") == ((56, 42, 18, 255), (252, 211, 77, 255))
+    assert _session_phase_pill("Дневной клиринг FORTS") == ((56, 42, 18, 255), (252, 211, 77, 255))
+    assert _session_phase_pill("Праздник — MOEX закрыта") == ((64, 22, 36, 255), (*_RED_DARK, 255))
+    assert _session_phase_pill("MOEX") == ((18, 42, 68, 255), (56, 189, 248, 255))
 
 
 def test_digest_and_compass_render_semantic_session_phase_pills() -> None:
@@ -54,7 +54,7 @@ def test_digest_and_compass_render_semantic_session_phase_pills() -> None:
         )
     ).convert("RGB")
     assert _count_rgb(d_closed, pill_box, _PILL_BG[:3]) >= 500
-    assert _count_rgb(d_closed, pill_box, (239, 246, 255)) == 0
+    assert _count_rgb(d_closed, pill_box, (18, 42, 68)) == 0
 
     d_main = Image.open(
         BytesIO(
@@ -70,7 +70,7 @@ def test_digest_and_compass_render_semantic_session_phase_pills() -> None:
             )
         )
     ).convert("RGB")
-    assert _count_rgb(d_main, pill_box, (236, 253, 245)) >= 500
+    assert _count_rgb(d_main, pill_box, (14, 52, 46)) >= 500
 
     snap_closed = SimpleNamespace(
         session_phase=MoexSessionPhase.CLOSED,
@@ -86,7 +86,7 @@ def test_digest_and_compass_render_semantic_session_phase_pills() -> None:
         BytesIO(render_market_compass_png(snap_closed, global_quotes=(), updated_label="04:00 МСК"))
     ).convert("RGB")
     assert _count_rgb(c_closed, pill_box, _PILL_BG[:3]) >= 500
-    assert _count_rgb(c_closed, pill_box, (239, 246, 255)) == 0
+    assert _count_rgb(c_closed, pill_box, (18, 42, 68)) == 0
 
     snap_main = SimpleNamespace(
         session_phase=MoexSessionPhase.MAIN_ACTIVE,
@@ -101,4 +101,4 @@ def test_digest_and_compass_render_semantic_session_phase_pills() -> None:
     c_main = Image.open(
         BytesIO(render_market_compass_png(snap_main, global_quotes=(), updated_label="12:00 МСК"))
     ).convert("RGB")
-    assert _count_rgb(c_main, pill_box, (236, 253, 245)) >= 500
+    assert _count_rgb(c_main, pill_box, (14, 52, 46)) >= 500

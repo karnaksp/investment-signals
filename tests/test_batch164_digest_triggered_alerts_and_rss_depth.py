@@ -69,9 +69,9 @@ def test_digest_png_semantic_alert_pills() -> None:
     assert png.startswith(b"\x89PNG")
     img = Image.open(BytesIO(png)).convert("RGB")
     box = [img.getpixel((x, y)) for x in range(350, 505) for y in range(510, 670)]
-    assert (236, 253, 245) in box  # emerald СРАБОТАЛ
-    assert (255, 251, 235) in box  # amber hot <=1%
-    assert (239, 246, 255) in box  # blue distant >1%
+    assert (14, 52, 46) in box  # emerald СРАБОТАЛ
+    assert (56, 42, 18) in box  # amber hot <=1%
+    assert (18, 42, 68) in box  # blue distant >1%
 
 
 def test_news_hub_tass_scans_60_items_and_skips_sports() -> None:

@@ -206,7 +206,7 @@ def test_stage1100_platform_and_era1050_to_1100_product_invariants() -> None:
         pivot=270.33,
         r1=271.34,
         dist_p=0.0,
-    ) == (_PILL_BG, (51, 65, 85, 255))
+    ) == (_PILL_BG, (203, 213, 225, 255))
 
     sunday_clock = compute_moex_session_clock(datetime(2026, 12, 20, 8, 0, tzinfo=UTC))
     sber = evaluate_pretrade_checklist(

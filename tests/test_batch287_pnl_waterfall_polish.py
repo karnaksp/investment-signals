@@ -40,7 +40,7 @@ def test_render_trade_pnl_png_waterfall_bars_and_zero_tax_empty_track() -> None:
     assert win is not None
     img_win = Image.open(io.BytesIO(render_trade_pnl_png(win, updated_label="10:30 МСК"))).convert("RGB")
     assert img_win.size == (1080, 760)
-    assert img_win.getpixel((1030, 44)) == (209, 250, 229)
+    assert img_win.getpixel((1030, 44)) == (16, 62, 54)
 
     # Row centers inside cy0=312..cy1=594 (row_h=62, start y=329):
     # row 0: y_mid=360 (gross green), row 1: y_mid=422 (comm amber),
@@ -48,7 +48,7 @@ def test_render_trade_pnl_png_waterfall_bars_and_zero_tax_empty_track() -> None:
     assert img_win.getpixel((520, 360)) == (16, 185, 129)
     assert img_win.getpixel((505, 422)) == (245, 158, 11)
     assert img_win.getpixel((520, 484)) == (239, 68, 68)
-    assert img_win.getpixel((520, 546)) == (5, 150, 105)
+    assert img_win.getpixel((520, 546)) == (52, 211, 153)
 
     loss = compute_trade_pnl(entry_price=310.0, exit_price=300.0, qty=100.0, side="long")
     assert loss is not None
@@ -67,4 +67,4 @@ def test_render_trade_pnl_png_waterfall_bars_and_zero_tax_empty_track() -> None:
     short_win = compute_trade_pnl(entry_price=325.0, exit_price=310.0, qty=100.0, side="short")
     assert short_win is not None
     img_short = Image.open(io.BytesIO(render_trade_pnl_png(short_win, updated_label="10:30 МСК"))).convert("RGB")
-    assert img_short.getpixel((1030, 44)) == (254, 226, 226)
+    assert img_short.getpixel((1030, 44)) == (76, 24, 42)

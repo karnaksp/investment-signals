@@ -50,7 +50,7 @@ def test_signal_types_empty_hides_guide_and_shows_muted_dash_kpis() -> None:
     vivid = [
         p
         for p in kpi_strip.getdata()
-        if (p[1] > p[0] + 40) or (p[0] > p[1] + 40) or (p[2] > p[0] + 40)
+        if (p[1] > p[0] + 45) or (p[0] > p[1] + 45) or (p[2] > p[0] + 55)
     ]
     assert not vivid
 
@@ -82,6 +82,6 @@ def test_breadth_zero_median_and_zero_strong_moves_use_muted_slate() -> None:
     bad = [
         p
         for p in kpi_vals.getdata()
-        if (p[1] > p[0] + 40) or (p[0] > p[1] + 40) or (p[0] < 40 and p[1] < 40 and p[2] < 50)
+        if (p[1] > p[0] + 45) or (p[0] > p[1] + 45) or (p[2] > p[0] + 55)
     ]
     assert not bad

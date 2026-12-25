@@ -86,15 +86,16 @@ def compute_global_moex_parity(
         m_price = mm[1] if mm else None
         m_chg = mm[2] if mm else None
         lag_bps = None
-        if gq.change_pct is not None and m_chg is not None:
-            lag_bps = round((gq.change_pct - m_chg) * 100.0, 0)
+        g_chg = None if getattr(gq, "market_closed", False) else gq.change_pct
+        if g_chg is not None and m_chg is not None:
+            lag_bps = round((g_chg - m_chg) * 100.0, 0)
         rows.append(
             ParityRow(
                 label_ru=label,
                 global_symbol=g_sym,
                 moex_ticker=m_ticker,
                 global_price=gq.price,
-                global_change_pct=gq.change_pct,
+                global_change_pct=g_chg,
                 moex_price=m_price,
                 moex_change_pct=m_chg,
                 lag_bps=lag_bps,
@@ -120,12 +121,19 @@ def format_metals_parity_html(
     moex_prices: Mapping[str, Mapping[str, float]],
 ) -> str:
     rows = compute_global_moex_parity(global_quotes, moex_prices)
+    by_sym = {q.symbol: q for q in global_quotes}
     lines = ["<b>Паритет сырья и металлов · Global vs MOEX</b>"]
     if not rows:
         lines.append("• Котировки обновляются; повторите запрос через минуту.")
         return "\n".join(lines)
     for r in rows:
-        g_chg = _fmt_pct(r.global_change_pct, decimals=2) if r.global_change_pct is not None else "—"
+        gq = by_sym.get(r.global_symbol)
+        if r.global_change_pct is not None:
+            g_chg = _fmt_pct(r.global_change_pct, decimals=2)
+        elif gq is not None and getattr(gq, "market_closed", False):
+            g_chg = "закрыт"
+        else:
+            g_chg = "—"
         if r.moex_price is not None:
             m_chg = _fmt_pct(r.moex_change_pct, decimals=2) if r.moex_change_pct is not None else "—"
             lag = f" | лаг <b>{_fmt_bps_0(r.lag_bps)}</b>" if r.lag_bps is not None else ""
@@ -139,7 +147,6 @@ def format_metals_parity_html(
             )
 
     # Russian macro cross-ratios: ruble Brent barrel & Gold/Silver ratio
-    by_sym = {q.symbol: q for q in global_quotes}
     macro_lines: list[str] = []
     brent_q = by_sym.get("BZ=F")
     brent_usd = float(brent_q.price) if (brent_q is not None and brent_q.price > 0) else None

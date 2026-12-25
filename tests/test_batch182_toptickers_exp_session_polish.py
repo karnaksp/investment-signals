@@ -49,13 +49,13 @@ def _count_non_white_pixels(
     x1: int,
     y1: int,
 ) -> int:
-    """Count pixels darker than pure card white inside a rectangle."""
+    """Count pixels visibly brighter than the dark card pane (#10182B) inside a rectangle."""
     px = img.load()
     count = 0
     for y in range(max(0, y0), min(img.height, y1)):
         for x in range(max(0, x0), min(img.width, x1)):
             r, g, b, _ = px[x, y]
-            if r < 235 or g < 235 or b < 235:
+            if r > 45 or g > 55 or b > 75:
                 count += 1
     return count
 
@@ -117,7 +117,7 @@ def test_moex_session_empty_countdown_and_long_countdown_render_cleanly() -> Non
     long_img = _open_rgba(render_moex_session_png(long_clock, current_minute_msk=690))
     assert long_img.size == (1080, 680)
     px = long_img.load()
-    assert px[1025, 570][:3] == (255, 255, 255)
+    assert px[1025, 570][:3] == (16, 24, 43)
 
 
 def test_breakout_near_chip_zero_diff_is_neutral_and_populated_cards_render() -> None:
