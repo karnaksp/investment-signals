@@ -61,6 +61,8 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_opex_fri_1030_nomet4_fade_universe,
     evaluate_ppi_gdsv_0840et_pre20_fade_universe,
     evaluate_qexp_wk_1400_mom_universe,
+    evaluate_rsj_pos20_gdsv_1600_fade_universe,
+    evaluate_rsj_pos20_sicr_1100_fade_short_universe,
     evaluate_uk_cpi_0700uk_pre30_fade_universe,
     evaluate_us_retail_0850et_pre20_fade_universe,
     evaluate_vwap_pm_rsj_pullback,
@@ -277,6 +279,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "opex_fri_1030_nomet4_fade_short",
             "bpv_j25_1100_nofx4_fade_long",
             "bpv_j25_1100_nofx4_fade_short",
+            "rsj_pos20_gdsv_1600_fade_long",
+            "rsj_pos20_gdsv_1600_fade_short",
+            "rsj_pos20_sicr_1100_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -3238,6 +3243,130 @@ def test_iter35_mon_gdsv_and_qexp_wk_2x2_sizing_annotations() -> None:
     assert len(dq_lo) == 1
     assert "0.4x" in dq_lo[0].reason_ru
     assert dq_hi[0].confidence_score > dq_lo[0].confidence_score
+
+
+def test_iter37_rsj_pos20_gdsv_1600_fade_and_sicr_1100_short() -> None:
+    """Verify Patton & Sheppard (2015) RSJ>=+0.20 GD/SV 16:00 fade and Si/CR 11:00 short."""
+    st_gd_l = "rsj_pos20_gdsv_1600_fade_long"
+    st_gd_s = "rsj_pos20_gdsv_1600_fade_short"
+    st_fx_s = "rsj_pos20_sicr_1100_fade_short"
+    assert {st_gd_l, st_gd_s, st_fx_s}.issubset(ALPHA_LAB_SHADOW_SIGNAL_TYPES)
+
+    def _mk_bars(
+        *,
+        pos_rsj_day: bool = True,
+        entry_hm_utc: tuple[int, int] = (12, 55),
+        anchor_hm_utc: tuple[int, int] = (11, 55),
+        pre_mult: float = 1.004,
+        prev_day_vol: float = 500.0,
+        spread_bps: float = 1.0,
+        n_prev_steps: int = 52,
+        include_weekend: bool = False,
+        extra_bar: bool = False,
+        cur_day_utc: tuple[int, int, int] = (2026, 12, 28),
+    ) -> list[TradeBar5m]:
+        bars: list[TradeBar5m] = []
+        prev_start = datetime(2026, 12, 25, 6, 55, tzinfo=UTC)
+        px = 100.0
+        for i in range(n_prev_steps + 1):
+            if i > 0:
+                r = (0.005 if i % 2 == 0 else -0.002) if pos_rsj_day else (0.002 if i % 2 == 0 else -0.005)
+                px *= math.exp(r)
+            q = prev_day_vol / max(1, n_prev_steps + 1)
+            bars.append(
+                TradeBar5m(
+                    ts=prev_start + timedelta(minutes=10 * i),
+                    close=px,
+                    sum_qty=q,
+                    sum_pv=q * px,
+                    n_trades=20,
+                    spread_bps=spread_bps,
+                )
+            )
+        if include_weekend:
+            sun_start = datetime(2026, 12, 27, 6, 55, tzinfo=UTC)
+            for i in range(53):
+                spx = 100.0 * math.exp(-0.005 if i % 2 == 0 else 0.001)
+                bars.append(
+                    TradeBar5m(
+                        ts=sun_start + timedelta(minutes=10 * i),
+                        close=spx,
+                        sum_qty=10.0,
+                        sum_pv=10.0 * spx,
+                        n_trades=5,
+                        spread_bps=spread_bps,
+                    )
+                )
+        y, m, d = cur_day_utc
+        ah, am = anchor_hm_utc
+        eh, em = entry_hm_utc
+        bars.append(
+            TradeBar5m(
+                ts=datetime(y, m, d, ah, am, tzinfo=UTC),
+                close=100.0,
+                sum_qty=100.0,
+                sum_pv=10000.0,
+                n_trades=15,
+                spread_bps=spread_bps,
+            )
+        )
+        bars.append(
+            TradeBar5m(
+                ts=datetime(y, m, d, eh, em, tzinfo=UTC),
+                close=100.0 * pre_mult,
+                sum_qty=100.0,
+                sum_pv=10000.0 * pre_mult,
+                n_trades=15,
+                spread_bps=spread_bps,
+            )
+        )
+        if extra_bar:
+            bars.append(
+                TradeBar5m(
+                    ts=datetime(y, m, d, eh, em, tzinfo=UTC) + timedelta(minutes=5),
+                    close=100.0 * pre_mult,
+                    sum_qty=100.0,
+                    sum_pv=10000.0 * pre_mult,
+                    n_trades=15,
+                    spread_bps=spread_bps,
+                )
+            )
+        return bars
+
+    gd_uni = {
+        "GDH7_SPBFUT": _mk_bars(pre_mult=1.004, include_weekend=True, prev_day_vol=900.0),
+        "GDM7_SPBFUT": _mk_bars(pre_mult=1.004, prev_day_vol=100.0),
+        "SVH7_SPBFUT": _mk_bars(pre_mult=0.996),
+        "MXH7_SPBFUT": _mk_bars(pre_mult=1.004, prev_day_vol=9999.0),
+    }
+    gd_dets = evaluate_rsj_pos20_gdsv_1600_fade_universe(gd_uni)
+    assert [(d.signal_type, d.ticker, d.direction) for d in gd_dets] == [
+        (st_gd_s, "GDH7", "short"),
+        (st_gd_l, "SVH7", "long"),
+    ]
+    assert {st_gd_l, st_gd_s}.issubset({d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(gd_uni)})
+    assert evaluate_rsj_pos20_gdsv_1600_fade_universe({"GDH7_SPBFUT": _mk_bars(pos_rsj_day=False)}) == []
+    assert evaluate_rsj_pos20_gdsv_1600_fade_universe({"GDH7_SPBFUT": _mk_bars(pre_mult=1.002)}) == []
+    assert evaluate_rsj_pos20_gdsv_1600_fade_universe({"GDH7_SPBFUT": _mk_bars(pre_mult=1.06)}) == []
+    assert evaluate_rsj_pos20_gdsv_1600_fade_universe({"GDH7_SPBFUT": _mk_bars(n_prev_steps=30)}) == []
+    assert evaluate_rsj_pos20_gdsv_1600_fade_universe({"GDH7_SPBFUT": _mk_bars(extra_bar=True)}) == []
+    assert evaluate_rsj_pos20_gdsv_1600_fade_universe({"GDH7_SPBFUT": _mk_bars(spread_bps=20.0)}) == []
+    assert evaluate_rsj_pos20_gdsv_1600_fade_universe({"GDH7_SPBFUT": _mk_bars(cur_day_utc=(2026, 12, 27))}) == []
+
+    fx_uni = {
+        "SiH7_SPBFUT": _mk_bars(anchor_hm_utc=(6, 55), entry_hm_utc=(7, 55), pre_mult=1.004, include_weekend=True, prev_day_vol=900.0),
+        "SiM7_SPBFUT": _mk_bars(anchor_hm_utc=(6, 55), entry_hm_utc=(7, 55), pre_mult=1.004, prev_day_vol=100.0),
+        "CRH7_SPBFUT": _mk_bars(anchor_hm_utc=(6, 55), entry_hm_utc=(7, 55), pre_mult=0.996),  # short-only skips dip
+        "RIH7_SPBFUT": _mk_bars(anchor_hm_utc=(6, 55), entry_hm_utc=(7, 55), pre_mult=1.004, prev_day_vol=9999.0),
+    }
+    fx_dets = evaluate_rsj_pos20_sicr_1100_fade_short_universe(fx_uni)
+    assert [(d.signal_type, d.ticker, d.direction) for d in fx_dets] == [(st_fx_s, "SIH7", "short")]
+    assert st_fx_s in {d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(fx_uni)}
+    assert evaluate_rsj_pos20_sicr_1100_fade_short_universe({"SiH7_SPBFUT": _mk_bars(anchor_hm_utc=(6, 55), entry_hm_utc=(7, 55), pos_rsj_day=False)}) == []
+    assert evaluate_rsj_pos20_sicr_1100_fade_short_universe({"SiH7_SPBFUT": _mk_bars(anchor_hm_utc=(6, 55), entry_hm_utc=(7, 55), pre_mult=1.002)}) == []
+    assert evaluate_rsj_pos20_sicr_1100_fade_short_universe({"SiH7_SPBFUT": _mk_bars(anchor_hm_utc=(6, 55), entry_hm_utc=(7, 55), extra_bar=True)}) == []
+    assert evaluate_rsj_pos20_sicr_1100_fade_short_universe({"SiH7_SPBFUT": _mk_bars(anchor_hm_utc=(6, 55), entry_hm_utc=(7, 55), spread_bps=20.0)}) == []
+    assert evaluate_rsj_pos20_sicr_1100_fade_short_universe({"SiH7_SPBFUT": _mk_bars(anchor_hm_utc=(6, 55), entry_hm_utc=(7, 55), cur_day_utc=(2026, 12, 27))}) == []
 
 
 
