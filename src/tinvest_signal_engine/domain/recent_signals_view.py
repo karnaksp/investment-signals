@@ -186,6 +186,7 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "per18_idio120_eq_1600_fade_short": "CORE-25 16:00 prev-ER≤0.18 откат идио-ралли 14→16 (шорт)",
     "brbm_1800_prng75_mom_long": "BR/BM 18:00 узкий пред. день≤0.75 импульс 16→18 (лонг)",
     "pclv20_idio150_eq_1700_fade_long": "CORE-25 17:00 prev-CLV≤0.20 выкуп идио-пролива 12→17 (лонг)",
+    "amih130_idio150_eq_1800_fade_long": "CORE-25 18:00 Amihud≥1.30x выкуп идио-пролива 16→18 (лонг)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",
