@@ -99,11 +99,14 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_fsicr30_all6_1730_rawdn80_cont_short_universe,
     evaluate_edommxri25_gdsv_1600_rawup45_fade_short_universe,
     evaluate_ebnkmet30_lb85_eq_1200_resdn100_fade_long_universe,
+    evaluate_ehv60c2_n20_sysdn_eq_1600_resup60to100_fade_short_universe,
+    evaluate_ehv60p30_sysdn_eq_1300_resdn100_fade_long_universe,
     evaluate_efposd28_hb115_eq_1600_resup60to100_cont_long_universe,
     evaluate_emetgdsvc1_20_mxri_1400_rawdn45_cont_short_universe,
     evaluate_emoil25_hb115_sup_eq_1800_resup100_fade_short_universe,
     evaluate_eoildom25_sysdn_eq_1800_resdn100_fade_long_universe,
     evaluate_fhgeqfxc2_20_nofx4_1630_resdn80_cont_short_universe,
+    evaluate_fhv25p30_nofx4_1100_resdn45_fade_long_universe,
     evaluate_fmfp_c1_hi30_sup_eq_1800_resup100_fade_short_universe,
     evaluate_hgmetfx30_eq_1300_resup100_fade_short_universe,
     evaluate_hgsicr25_nomx5_1330_resdn45_fade_long_universe,
@@ -535,6 +538,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "ebnkmet30_lb85_eq_1200_resdn100_fade_long",
             "fmfp_c1_hi30_sup_eq_1800_resup100_fade_short",
             "emoil25_hb115_sup_eq_1800_resup100_fade_short",
+            "fhv25p30_nofx4_1100_resdn45_fade_long",
+            "ehv60c2_n20_sysdn_eq_1600_resup60to100_fade_short",
+            "ehv60p30_sysdn_eq_1300_resdn100_fade_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7468,7 +7474,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 212
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 215
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -12552,6 +12558,142 @@ def test_iter98_ebnkmet_fmfp_emoil_and_sizings() -> None:
         ]
     bp = _compute_e_bank_pos(b4, day_cur.isoformat(), 1080)
     assert bp is not None and bp <= -0.50
+
+
+def test_iter99_detectors_and_sizing_helpers() -> None:
+    """Iter 99: causal RV25/RV60 pos & return spreads (FORTS 11:00, CORE-25 16:00/13:00) + sizing helpers."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_CORE_25_TQBR,
+        _compute_all6_hv25_minus_lv25_norm,
+        _compute_all6_hv_minus_lv_pos_diff,
+        _compute_all6_met_minus_fx_pos,
+        _compute_e_hv60_minus_lv60_norm_chg,
+        _compute_e_hv60_pos_minus_lv60_pos,
+    )
+
+    def _bar(d: date, hr_utc: int, mn_utc: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr_utc, mn_utc, tzinfo=UTC),
+            close=px, sum_qty=qty, sum_pv=px * qty, n_trades=10, spread_bps=2.0,
+        )
+
+    day_cur = date(2026, 12, 23)  # Wednesday
+    wds = [date(2026, 10, 1) + timedelta(days=k) for k in range(90) if (date(2026, 10, 1) + timedelta(days=k)).weekday() < 5]
+    hist_40 = [d for d in wds if d < day_cur][-40:]
+
+    # 1. fhv25p30_nofx4_1100_resdn45_fade_long (SV, MX high vol pos=+1; SI, CR low vol pos=-1; RI drops AIR <= -45)
+    b1: dict[str, list[TradeBar5m]] = {}
+    amps_f = {"SV": 0.030, "MX": 0.025, "GD": 0.015, "RI": 0.012, "SI": 0.004, "CR": 0.003}
+    for rt, amp in amps_f.items():
+        bs1: list[TradeBar5m] = []
+        for di, dd in enumerate(hist_40):
+            s = amp if di % 2 == 0 else -amp
+            bs1.append(_bar(dd, 6, 55, 100.0))  # 10:00
+            bs1.append(_bar(dd, 14, 55, 100.0 * (1.0 + s)))  # 18:00
+            bs1.append(_bar(dd, 15, 35, 100.0 * (1.0 + s)))  # 18:40 (all6_causal_betas close)
+        # 10:00..11:00 MSK = 07:00..08:00 UTC (end minute = hr+3, mn+5)
+        if rt in ("SV", "MX"):
+            bs1.extend([_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 15, 99.6), _bar(day_cur, 7, 35, 100.2), _bar(day_cur, 7, 55, 100.5)])
+        elif rt in ("SI", "CR"):
+            bs1.extend([_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 15, 100.4), _bar(day_cur, 7, 35, 99.8), _bar(day_cur, 7, 55, 99.5)])
+        elif rt == "RI":
+            bs1.extend([_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 15, 99.8), _bar(day_cur, 7, 35, 99.2), _bar(day_cur, 7, 55, 98.8)])
+        else:
+            bs1.extend([_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 15, 100.0), _bar(day_cur, 7, 35, 100.1), _bar(day_cur, 7, 55, 100.0)])
+        b1[f"{rt}H7_SPBFUT"] = bs1
+    hv_p_f = _compute_all6_hv_minus_lv_pos_diff(b1, day_cur.isoformat(), 660, window_days=25, min_hist_days=15)
+    assert hv_p_f is not None and hv_p_f >= 0.30
+    hv_n_f = _compute_all6_hv25_minus_lv25_norm(b1, day_cur.isoformat(), 660)
+    assert hv_n_f is not None and hv_n_f > 0.0
+    hits1 = evaluate_fhv25p30_nofx4_1100_resdn45_fade_long_universe(b1)
+    assert len(hits1) >= 1
+    assert all(h.signal_type == "fhv25p30_nofx4_1100_resdn45_fade_long" for h in hits1)
+    assert all(h.direction == "long" for h in hits1)
+
+    # 2. ehv60c2_n20_sysdn_eq_1600_resup60to100_fade_short (Δ2h E_hv60-E_lv60 <= -0.20, EW <= -20, RES in [60, 100))
+    eq_syms = sorted(ALPHA_LAB_CORE_25_TQBR)[:15]
+    hv_syms = set(eq_syms[:5])
+    lv_syms = set(eq_syms[-5:])
+    b2: dict[str, list[TradeBar5m]] = {}
+    for idx, sym in enumerate(eq_syms):
+        amp = 0.025 if sym in hv_syms else (0.004 if sym in lv_syms else 0.012)
+        bs2: list[TradeBar5m] = []
+        for di, dd in enumerate(hist_40):
+            s = amp if di % 2 == 0 else -amp
+            bs2.append(_bar(dd, 6, 55, 100.0))
+            bs2.append(_bar(dd, 14, 55, 100.0 * (1.0 + s)))
+        # 10:00, 13:00, 14:00 (HV up, LV down -> +), 16:00 (HV down, LV up -> -)
+        if sym in hv_syms:
+            bs2.extend([
+                _bar(day_cur, 6, 55, 100.0), _bar(day_cur, 9, 55, 100.0),
+                _bar(day_cur, 10, 55, 101.0), _bar(day_cur, 12, 55, 99.0),
+            ])
+        elif sym in lv_syms:
+            bs2.extend([
+                _bar(day_cur, 6, 55, 100.0), _bar(day_cur, 9, 55, 100.0),
+                _bar(day_cur, 10, 55, 99.0), _bar(day_cur, 12, 55, 100.2),
+            ])
+        else:
+            px16 = 100.4 if idx == 6 else 99.5
+            bs2.extend([
+                _bar(day_cur, 6, 55, 100.0), _bar(day_cur, 9, 55, 100.0),
+                _bar(day_cur, 10, 55, 99.8), _bar(day_cur, 12, 55, px16),
+            ])
+        b2[sym] = bs2
+    c2 = _compute_e_hv60_minus_lv60_norm_chg(b2, day_cur.isoformat(), 960, lag_minutes=120)
+    assert c2 is not None and c2 <= -0.20
+    hits2 = evaluate_ehv60c2_n20_sysdn_eq_1600_resup60to100_fade_short_universe(b2)
+    assert len(hits2) >= 1
+    assert all(h.signal_type == "ehv60c2_n20_sysdn_eq_1600_resup60to100_fade_short" for h in hits2)
+    assert all(h.direction == "short" for h in hits2)
+
+    # 3. ehv60p30_sysdn_eq_1300_resdn100_fade_long (E_hv60_pos - E_lv60_pos <= -0.30, EW(11->13) <= -20, RES <= -100)
+    b3: dict[str, list[TradeBar5m]] = {}
+    for idx, sym in enumerate(eq_syms):
+        amp = 0.025 if sym in hv_syms else (0.004 if sym in lv_syms else 0.012)
+        bs3: list[TradeBar5m] = []
+        for di, dd in enumerate(hist_40):
+            s = amp if di % 2 == 0 else -amp
+            bs3.append(_bar(dd, 6, 55, 100.0))
+            bs3.append(_bar(dd, 14, 55, 100.0 * (1.0 + s)))
+        if sym in hv_syms:
+            px13 = 98.0 if idx == 0 else 99.2
+            bs3.extend([
+                _bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 55, 100.5),
+                _bar(day_cur, 8, 55, 100.0), _bar(day_cur, 9, 55, px13),
+            ])
+        elif sym in lv_syms:
+            bs3.extend([
+                _bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 55, 99.5),
+                _bar(day_cur, 8, 55, 100.0), _bar(day_cur, 9, 55, 100.2),
+            ])
+        else:
+            bs3.extend([
+                _bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 55, 100.0),
+                _bar(day_cur, 8, 55, 99.9), _bar(day_cur, 9, 55, 99.5),
+            ])
+        b3[sym] = bs3
+    hv_p_e = _compute_e_hv60_pos_minus_lv60_pos(b3, day_cur.isoformat(), 780)
+    assert hv_p_e is not None and hv_p_e <= -0.30
+    hits3 = evaluate_ehv60p30_sysdn_eq_1300_resdn100_fade_long_universe(b3)
+    assert len(hits3) >= 1
+    assert all(h.signal_type == "ehv60p30_sysdn_eq_1300_resdn100_fade_long" for h in hits3)
+    assert all(h.direction == "long" for h in hits3)
+
+    # 4. Sizing helper sanity check (198 3-way F_met_minus_fx_pos >= +0.35)
+    b4: dict[str, list[TradeBar5m]] = {}
+    for rt in ("GD", "SV"):
+        b4[f"{rt}H7_SPBFUT"] = [
+            _bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 55, 99.0),
+            _bar(day_cur, 9, 55, 100.0), _bar(day_cur, 10, 55, 101.0),
+        ]
+    for rt in ("SI", "CR"):
+        b4[f"{rt}H7_SPBFUT"] = [
+            _bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 55, 101.0),
+            _bar(day_cur, 9, 55, 100.0), _bar(day_cur, 10, 55, 99.0),
+        ]
+    mf_pos = _compute_all6_met_minus_fx_pos(b4, day_cur.isoformat(), 840)
+    assert mf_pos is not None and mf_pos >= 0.35
 
 
 
