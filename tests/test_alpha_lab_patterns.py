@@ -471,6 +471,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "ef_ov_mxri_gap_dn25_hb115_eq_1800_fade_short",
             "ef_am_disp_dn25_hb115_sysdn_eq_1200_fade_long",
             "ef_ov_sh_adj_dn50_eq_1800_resup120_fade_short",
+            "e_or60_clv65_gdsv_1630_resup45_fade_short",
+            "cs_skew_chg50_hb115_eq_1400_resup100_fade_short",
+            "fm9_br34_sysup_eq_1600_resup60to100_cont_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7404,7 +7407,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 182
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 185
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -10859,4 +10862,165 @@ def test_iter87_detector_and_ch_parity_sizings() -> None:
         630,
     )
     assert mfx is not None and abs(mfx - (-60.0)) < 1e-4
+
+
+def test_iter88_or60_clv_skew_chg_m9_breadth_and_sizing() -> None:
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_CORE_25_TQBR,
+        _compute_all6_am_rskew_median,
+        _compute_all6_m9_breadth,
+        _compute_core25_am_cs_rkurt,
+        _compute_core25_am_cs_skew_chg,
+        _compute_core25_or60_clv_median,
+        _cs_moors_kurtosis,
+        _cs_skewness,
+        evaluate_cs_skew_chg50_hb115_eq_1400_resup100_fade_short_universe,
+        evaluate_e_or60_clv65_gdsv_1630_resup45_fade_short_universe,
+        evaluate_fm9_br34_sysup_eq_1600_resup60to100_cont_long_universe,
+    )
+
+    new_sigs = (
+        "e_or60_clv65_gdsv_1630_resup45_fade_short",
+        "cs_skew_chg50_hb115_eq_1400_resup100_fade_short",
+        "fm9_br34_sysup_eq_1600_resup60to100_cont_long",
+    )
+    for st in new_sigs:
+        assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert st in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+        assert signal_type_label_ru(st) != st
+    assert "ml_zkf_sb_rsj_long" not in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+
+    # Pure moment helper sanity
+    assert _cs_skewness([0.0] * 11) is None
+    sk_pos = _cs_skewness([0.0] * 14 + [10.0, 20.0])
+    assert sk_pos is not None and sk_pos > 1.0
+    rk_heavy = _cs_moors_kurtosis([-50.0, -40.0, -2.0, -1.0, -0.5, 0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 2.0, 40.0, 50.0])
+    assert rk_heavy is not None and rk_heavy > 1.5
+
+    # Build 18 historical weekdays + cur weekday
+    day_cur = date(2026, 12, 23)
+    hist_days: list[date] = []
+    d = day_cur - timedelta(days=1)
+    while len(hist_days) < 18:
+        if d.weekday() < 5:
+            hist_days.append(d)
+        d -= timedelta(days=1)
+    hist_days.reverse()
+
+    roots = ("CRH7_SPBFUT", "GDH7_SPBFUT", "MXH7_SPBFUT", "RIH7_SPBFUT", "SVH7_SPBFUT", "SiH7_SPBFUT")
+    eq_syms = sorted(ALPHA_LAB_CORE_25_TQBR)[:15]
+    leader = eq_syms[0]
+
+    def _bar(dd: date, h_utc: int, m_utc: int, px: float, sp: float = 1.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(dd.year, dd.month, dd.day, h_utc, m_utc, tzinfo=UTC),
+            close=px,
+            sum_qty=100.0,
+            sum_pv=px * 100.0,
+            n_trades=10,
+            spread_bps=sp,
+        )
+
+    # 1. E_or60_clv_med >= 0.65 -> GD/SV 16:30 MSK fade short
+    b_1630: dict[str, list[TradeBar5m]] = {}
+    for si, sym in enumerate(eq_syms):
+        # 10:00..11:00 MSK = 07:00..08:00 UTC, bars end at 07:05..07:55 UTC (em 605..660)
+        b_1630[sym] = [
+            _bar(day_cur, 7, 5, 100.0),
+            _bar(day_cur, 7, 20, 100.3),
+            _bar(day_cur, 7, 35, 100.6),
+            _bar(day_cur, 7, 50, 100.9 + 0.01 * (si % 2)),
+        ]
+    for ri, inst in enumerate(roots):
+        rt = inst[:2].upper()
+        bs: list[TradeBar5m] = []
+        for di, dd in enumerate(hist_days):
+            mv = 0.004 if (di % 2 == 0) else -0.004
+            bs.append(_bar(dd, 6, 55, 100.0))  # 10:00 MSK
+            bs.append(_bar(dd, 15, 35, 100.0 * (1.0 + mv * (1.0 + 0.05 * ri))))  # 18:40 MSK
+        bs.append(_bar(day_cur, 10, 55, 100.0))  # 14:00 MSK
+        # GD jumps +100 bps, others flat -> RES >> +45 bps
+        bs.append(_bar(day_cur, 13, 25, 101.0 if rt == "GD" else 100.0))  # 16:30 MSK
+        b_1630[inst] = bs
+    clv = _compute_core25_or60_clv_median(b_1630, day_cur.isoformat())
+    assert clv is not None and clv >= 0.99
+    h1630 = evaluate_e_or60_clv65_gdsv_1630_resup45_fade_short_universe(b_1630)
+    assert [x.ticker for x in h1630] == ["GDH7"]
+    assert h1630[0].signal_type == "e_or60_clv65_gdsv_1630_resup45_fade_short"
+    assert h1630[0].direction == "short"
+    assert evaluate_e_or60_clv65_gdsv_1630_resup45_fade_short_universe(
+        b_1630, cbr_key_rate_dates=frozenset({day_cur.isoformat()})
+    ) == []
+
+    # 2. cs_skew_chg >= +0.50 -> CORE-25 14:00 MSK high-beta fade short
+    b_1400: dict[str, list[TradeBar5m]] = {}
+    for si, sym in enumerate(eq_syms):
+        bs = []
+        for di, dd in enumerate(hist_days):
+            amp = 0.005 + 0.001 * (di % 5)
+            mkt = amp if di % 2 == 0 else -amp
+            beta_m = 1.4 if sym == leader else 0.9
+            p_c = 100.0 * (1.0 + mkt * beta_m)
+            # Last hist day: symmetric (skew ~ 0)
+            if di == len(hist_days) - 1:
+                p_c = 100.0 + (0.2 if si % 2 == 0 else -0.2)
+            bs.append(_bar(dd, 7, 0, 100.0))
+            bs.append(_bar(dd, 14, 55, p_c))
+        # Today: leader shoots up strongly creating positive cross-sectional skew > +1.0
+        bs.append(_bar(day_cur, 7, 0, 100.0))
+        bs.append(_bar(day_cur, 8, 55, 100.0))  # 12:00 MSK
+        bs.append(_bar(day_cur, 10, 55, 102.0 if sym == leader else 100.0))  # 14:00 MSK
+        b_1400[sym] = bs
+    skc = _compute_core25_am_cs_skew_chg(b_1400, day_cur.isoformat(), 840)
+    assert skc is not None and skc >= 0.50
+    h1400 = evaluate_cs_skew_chg50_hb115_eq_1400_resup100_fade_short_universe(b_1400)
+    assert len(h1400) == 1
+    assert h1400[0].signal_type == "cs_skew_chg50_hb115_eq_1400_resup100_fade_short"
+    assert h1400[0].ticker == leader.split("_")[0]
+    assert h1400[0].direction == "short"
+    rk_v = _compute_core25_am_cs_rkurt(b_1400, day_cur.isoformat(), 840)
+    assert rk_v is None or rk_v >= 0.0
+
+    # 3. F_m9_breadth <= 0.34 -> CORE-25 16:00 MSK B60_100 cont long
+    b_1600: dict[str, list[TradeBar5m]] = {}
+    for si, sym in enumerate(eq_syms):
+        bs = []
+        for di, dd in enumerate(hist_days):
+            amp = 0.005 + 0.001 * (di % 5)
+            mkt = amp if di % 2 == 0 else -amp
+            bs.append(_bar(dd, 7, 0, 100.0))
+            bs.append(_bar(dd, 14, 55, 100.0 * (1.0 + mkt * (1.0 + 0.02 * si))))
+        # Today 13:00 MSK = 09:55 UTC, 16:00 MSK = 12:55 UTC (em=960)
+        bs.append(_bar(day_cur, 9, 55, 100.0))
+        # EW ~ +35 bps, leader +120 bps -> RES ~ +85 bps in [+60, +100)
+        bs.append(_bar(day_cur, 12, 55, 101.2 if sym == leader else 100.3))
+        b_1600[sym] = bs
+    for ri, inst in enumerate(roots):
+        # 5/6 roots down on 09:00->10:00 MSK (06:00->07:00 UTC) -> breadth = 1/6 <= 0.34
+        b_1600[inst] = [
+            _bar(day_cur, 6, 0, 100.0),
+            _bar(day_cur, 6, 55, 100.3 if ri == 0 else 99.6),
+        ]
+    m9b = _compute_all6_m9_breadth(b_1600, day_cur.isoformat())
+    assert m9b is not None and abs(m9b - (1.0 / 6.0)) < 1e-6
+    h1600 = evaluate_fm9_br34_sysup_eq_1600_resup60to100_cont_long_universe(b_1600)
+    assert len(h1600) == 1
+    assert h1600[0].signal_type == "fm9_br34_sysup_eq_1600_resup60to100_cont_long"
+    assert h1600[0].ticker == leader.split("_")[0]
+    assert h1600[0].direction == "long"
+
+    # 4. ALL6 intraday realized skewness helper sanity
+    b_rsk: dict[str, list[TradeBar5m]] = {}
+    for inst in roots:
+        bs = []
+        pxs = [100.0, 99.8, 99.7, 99.6, 99.5, 99.4, 98.4, 98.3]
+        for k, px_v in enumerate(pxs):
+            mm = k * 10
+            bs.append(_bar(day_cur, 7 + mm // 60, mm % 60, px_v))
+        b_rsk[inst] = bs
+    rsk_med = _compute_all6_am_rskew_median(b_rsk, day_cur.isoformat(), 690)
+    assert rsk_med is not None and rsk_med < -0.5
 
