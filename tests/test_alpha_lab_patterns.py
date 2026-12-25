@@ -33,6 +33,9 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     _compute_all6_pair_norm,
     _compute_all6_pos_in_rng_med,
     _compute_all6_return_diff_bps,
+    _compute_e_dom_minus_mxri_norm,
+    _compute_e_met_minus_gdsv_norm_chg1h,
+    _compute_e_oil_minus_dom_norm,
     _compute_all6_sector_norm,
     _compute_bpq_semibetas_series,
     _compute_day_cusum_last,
@@ -89,7 +92,10 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_fpew50_sysdn_eq_1800_resup100_fade_short_universe,
     evaluate_fprsj_lo10_nofx4_1730_resdn80_cont_short_universe,
     evaluate_fsicr30_all6_1730_rawdn80_cont_short_universe,
+    evaluate_edommxri25_gdsv_1600_rawup45_fade_short_universe,
     evaluate_efposd28_hb115_eq_1600_resup60to100_cont_long_universe,
+    evaluate_emetgdsvc1_20_mxri_1400_rawdn45_cont_short_universe,
+    evaluate_eoildom25_sysdn_eq_1800_resdn100_fade_long_universe,
     evaluate_fhgeqfxc2_20_nofx4_1630_resdn80_cont_short_universe,
     evaluate_hgmetfx30_eq_1300_resup100_fade_short_universe,
     evaluate_hgsicr25_nomx5_1330_resdn45_fade_long_universe,
@@ -515,6 +521,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "hgsicr25_nomx5_1330_resdn45_fade_long",
             "efposd28_hb115_eq_1600_resup60to100_cont_long",
             "fhgeqfxc2_20_nofx4_1630_resdn80_cont_short",
+            "eoildom25_sysdn_eq_1800_resdn100_fade_long",
+            "emetgdsvc1_20_mxri_1400_rawdn45_cont_short",
+            "edommxri25_gdsv_1600_rawup45_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7448,7 +7457,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 206
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 209
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -12231,5 +12240,154 @@ def test_iter96_ef_pos_and_hgap_c2_detectors_and_sizings() -> None:
     assert len(hits2) >= 1
     assert all(h.signal_type == "fhgeqfxc2_20_nofx4_1630_resdn80_cont_short" for h in hits2)
     assert all(h.direction == "short" for h in hits2)
+
+
+def test_iter97_sector_wedges_and_sizings() -> None:
+    new_sigs = (
+        "eoildom25_sysdn_eq_1800_resdn100_fade_long",
+        "emetgdsvc1_20_mxri_1400_rawdn45_cont_short",
+        "edommxri25_gdsv_1600_rawup45_fade_short",
+    )
+    for sig in new_sigs:
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert signal_type_label_ru(sig) != sig
+
+    def _bar(dd: date, hu: int, mu: int, px: float) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(dd.year, dd.month, dd.day, hu, mu, tzinfo=UTC),
+            close=px,
+            sum_qty=100.0,
+            sum_pv=px * 100.0,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    eq_syms = sorted(ALPHA_LAB_CORE_25_TQBR)
+    hist_days: list[date] = []
+    d_ptr = date(2026, 11, 2)
+    while len(hist_days) < 20:
+        if d_ptr.weekday() < 5:
+            hist_days.append(d_ptr)
+        d_ptr += timedelta(days=1)
+    while d_ptr.weekday() >= 5:
+        d_ptr += timedelta(days=1)
+    day_cur = d_ptr
+
+    # 1. eoildom25_sysdn_eq_1800_resdn100_fade_long (E_OIL=-100bp, E_DOM=+100bp -> oil_dom < -0.25)
+    oil_set = {"GAZP_TQBR", "LKOH_TQBR", "NVTK_TQBR", "ROSN_TQBR", "SNGS_TQBR", "TATN_TQBR", "TATNP_TQBR"}
+    dom_set = {"AFLT_TQBR", "IRAO_TQBR", "MGNT_TQBR", "MTSS_TQBR"}
+    b1: dict[str, list[TradeBar5m]] = {}
+    for sym in eq_syms:
+        bs: list[TradeBar5m] = []
+        for di, dd in enumerate(hist_days):
+            mkt = 0.005 if di % 2 == 0 else -0.005
+            bs.append(_bar(dd, 7, 0, 100.0))
+            bs.append(_bar(dd, 11, 55, 100.0 * (1.0 + mkt)))
+            bs.append(_bar(dd, 14, 55, 100.0 * (1.0 + mkt)))
+        bs.append(_bar(day_cur, 6, 55, 100.0))  # 10:00 MSK
+        if sym == "LKOH_TQBR":
+            bs.append(_bar(day_cur, 10, 55, 100.0))  # 14:00 MSK
+            bs.append(_bar(day_cur, 14, 55, 98.0))  # 18:00 MSK (-200bp, big negative residual)
+        elif sym in oil_set:
+            bs.append(_bar(day_cur, 10, 55, 99.6))
+            bs.append(_bar(day_cur, 14, 55, 99.1))
+        elif sym in dom_set:
+            bs.append(_bar(day_cur, 10, 55, 101.2))
+            bs.append(_bar(day_cur, 14, 55, 100.9))
+        else:
+            bs.append(_bar(day_cur, 10, 55, 100.0))
+            bs.append(_bar(day_cur, 14, 55, 99.6))
+        b1[sym] = bs
+    oil_dom = _compute_e_oil_minus_dom_norm(b1, day_cur.isoformat(), 1080)
+    assert oil_dom is not None and oil_dom <= -0.25
+    hits1 = evaluate_eoildom25_sysdn_eq_1800_resdn100_fade_long_universe(b1)
+    assert len(hits1) >= 1
+    assert all(h.signal_type == "eoildom25_sysdn_eq_1800_resdn100_fade_long" for h in hits1)
+    assert all(h.direction == "long" for h in hits1)
+
+    # 2. emetgdsvc1_20_mxri_1400_rawdn45_cont_short (Δ1h E_MET-(GD+SV)/2 <= -0.20)
+    met_set = {"ALRS_TQBR", "CHMF_TQBR", "GMKN_TQBR", "NLMK_TQBR", "PLZL_TQBR"}
+    b2: dict[str, list[TradeBar5m]] = {}
+    for sym in met_set:
+        b2[sym] = [
+            _bar(day_cur, 6, 55, 100.0),   # 10:00 MSK
+            _bar(day_cur, 9, 55, 101.0),   # 13:00 MSK (+100bp)
+            _bar(day_cur, 10, 55, 99.0),   # 14:00 MSK (-100bp)
+        ]
+    for rt in ("GD", "SV"):
+        b2[f"{rt}H7_SPBFUT"] = [
+            _bar(day_cur, 6, 55, 100.0),
+            _bar(day_cur, 9, 55, 100.0),
+            _bar(day_cur, 10, 55, 100.2),
+        ]
+    for rt in ("MX", "RI"):
+        b2[f"{rt}H7_SPBFUT"] = [
+            _bar(day_cur, 6, 55, 100.0),
+            _bar(day_cur, 9, 55, 99.8),
+            _bar(day_cur, 10, 55, 99.2),   # -80bp raw
+        ]
+    chg1h = _compute_e_met_minus_gdsv_norm_chg1h(b2, day_cur.isoformat(), 840)
+    assert chg1h is not None and chg1h <= -0.20
+    hits2 = evaluate_emetgdsvc1_20_mxri_1400_rawdn45_cont_short_universe(b2)
+    assert len(hits2) == 2
+    assert all(h.signal_type == "emetgdsvc1_20_mxri_1400_rawdn45_cont_short" for h in hits2)
+    assert all(h.direction == "short" for h in hits2)
+
+    # 3. edommxri25_gdsv_1600_rawup45_fade_short (E_DOM-(MX+RI)/2 <= -0.25)
+    b3: dict[str, list[TradeBar5m]] = {}
+    for sym in dom_set:
+        b3[sym] = [_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 12, 55, 99.5)]
+    for rt in ("MX", "RI"):
+        b3[f"{rt}H7_SPBFUT"] = [_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 12, 55, 101.0)]
+    for rt in ("GD", "SV"):
+        b3[f"{rt}H7_SPBFUT"] = [
+            _bar(day_cur, 6, 55, 100.0),
+            _bar(day_cur, 9, 55, 100.0),   # 13:00 MSK
+            _bar(day_cur, 12, 55, 100.8),  # 16:00 MSK (+80bp raw)
+        ]
+    dm = _compute_e_dom_minus_mxri_norm(b3, day_cur.isoformat(), 960)
+    assert dm is not None and dm <= -0.25
+    hits3 = evaluate_edommxri25_gdsv_1600_rawup45_fade_short_universe(b3)
+    assert len(hits3) == 2
+    assert all(h.signal_type == "edommxri25_gdsv_1600_rawup45_fade_short" for h in hits3)
+    assert all(h.direction == "short" for h in hits3)
+
+    # 4. Zero-drop sizing annotation check for 195 (gd_sv_n <= -0.30 -> size=1.4x)
+    b4: dict[str, list[TradeBar5m]] = {}
+    eq_sub = sorted(ALPHA_LAB_CORE_25_TQBR)[:15]
+    hi_sym = eq_sub[0]
+    for sym in eq_sub:
+        bs4 = []
+        for di, dd in enumerate(hist_days):
+            mkt = 0.005 if di % 2 == 0 else -0.005
+            sret = 0.007 if sym == hi_sym else mkt
+            bs4.append(_bar(dd, 7, 0, 100.0))
+            bs4.append(_bar(dd, 11, 55, 100.0 * (1.0 + (sret if di % 2 == 0 else -sret))))
+            bs4.append(_bar(dd, 14, 55, 100.0 * (1.0 + (sret if di % 2 == 0 else -sret))))
+        bs4.extend([
+            _bar(day_cur, 6, 55, 100.0),
+            _bar(day_cur, 7, 55, 100.1),
+            _bar(day_cur, 8, 55, 100.2),
+            _bar(day_cur, 9, 55, 100.4),
+            _bar(day_cur, 12, 55, 101.2 if sym == hi_sym else 100.4),
+        ])
+        b4[sym] = bs4
+    for rt in ("CR", "MX", "RI", "SI"):
+        b4[f"{rt}H7_SPBFUT"] = [
+            _bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 55, 100.5),
+            _bar(day_cur, 8, 55, 100.4), _bar(day_cur, 9, 55, 100.1), _bar(day_cur, 12, 55, 99.6),
+        ]
+    b4["GDH7_SPBFUT"] = [
+        _bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 55, 100.5),
+        _bar(day_cur, 8, 55, 100.4), _bar(day_cur, 9, 55, 100.1), _bar(day_cur, 12, 55, 98.8),
+    ]
+    b4["SVH7_SPBFUT"] = [
+        _bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 55, 100.5),
+        _bar(day_cur, 8, 55, 100.4), _bar(day_cur, 9, 55, 100.1), _bar(day_cur, 12, 55, 100.2),
+    ]
+    h195 = evaluate_efposd28_hb115_eq_1600_resup60to100_cont_long_universe(b4)
+    assert len(h195) == 1 and "size=1.4x" in h195[0].reason_ru
 
 
