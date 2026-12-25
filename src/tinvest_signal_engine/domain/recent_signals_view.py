@@ -222,6 +222,7 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "fair6_rvr125_nofx4_1500_resup80_cont_long": "NOFX4 15:00 RV_ratio≥1.25 ALL6 AIR≥+80бп импульс (лонг)",
     "eq_air_hibeta_sysup_mktrv40_1600_cont_long": "Акции 16:00 спокойный рынок mktRV≤0.40 бета≥1.15 AIR импульс (лонг)",
     "eq_air_allb_sysup_mktrv65_1300_fade_short": "Акции 13:00 волат. рынок mktRV≥0.65 AIR≥+100бп возврат (шорт)",
+    "fair6_mktrvr115_mxri_1100_resdn45to80_fade_long": "MX/RI 11:00 MKTRVR≥1.15 ALL6 AIR∈(-80,-45]бп выкуп (лонг)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",

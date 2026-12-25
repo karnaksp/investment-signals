@@ -59,6 +59,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_eq_air_lobeta_rvrk70_1100_fade_long_universe,
     evaluate_fair6_ew_mxri_1100_resdn80_fade_long_universe,
     evaluate_fair6_ew_rsjlo10_nofx4_1530_resdn80_cont_short_universe,
+    evaluate_fair6_mktrvr115_mxri_1100_resdn45to80_fade_long_universe,
     evaluate_fair6_rvr125_nofx4_1500_resup80_cont_long_universe,
     evaluate_fair6_rvrk70_mxri_1300_resup45_fade_short_universe,
     evaluate_fair6_sysup_mxri_1500_resup80_cont_long_universe,
@@ -447,6 +448,7 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "fair6_rvr125_nofx4_1500_resup80_cont_long",
             "eq_air_hibeta_sysup_mktrv40_1600_cont_long",
             "eq_air_allb_sysup_mktrv65_1300_fade_short",
+            "fair6_mktrvr115_mxri_1100_resdn45to80_fade_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7375,7 +7377,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 170
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 171
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -9592,3 +9594,173 @@ def test_iter81_rvr125_nofx4_and_eq_mktrv_air_patterns() -> None:
     assert evaluate_eq_air_allb_sysup_mktrv65_1300_fade_short_universe(
         e13, cbr_key_rate_dates=frozenset({day_cur.isoformat()})
     ) == []
+
+
+def test_iter82_mktrvr115_disjoint_and_zero_drop_sizings() -> None:
+    """Verify Iteration 82 disjoint MKTRVR>=1.15 MX/RI 11:00 rule & 3 zero-drop sizings."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        evaluate_air_lobeta_sysup_eq_1100_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import _SIGNAL_TYPE_RU
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    st_new = "fair6_mktrvr115_mxri_1100_resdn45to80_fade_long"
+    assert st_new in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert st_new in _SIGNAL_TYPE_RU
+    assert st_new in SIGNAL_PLAYBOOKS
+    assert SIGNAL_PLAYBOOKS[st_new][0] == GROUP_SHADOW
+    assert "ml_zkf_sb_rsj_long" not in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+
+    day_cur = date(2026, 12, 28)  # Monday
+    prev_wds: list[date] = []
+    d = day_cur - timedelta(days=1)
+    while len(prev_wds) < 20:
+        if d.weekday() < 5:
+            prev_wds.append(d)
+        d -= timedelta(days=1)
+    prev_wds.reverse()
+
+    def _mk_forts_all6(
+        *,
+        ri_ent: float = 99.4,
+        ew_ent: float = 100.0,
+        high_mkt_rv_last: bool = True,
+        last_day_ret: float = -0.012,
+        last_day_neg_rsj: bool = False,
+        entry_utc_h: int = 7,
+        entry_utc_m: int = 55,
+    ) -> dict[str, list[TradeBar5m]]:
+        out: dict[str, list[TradeBar5m]] = {}
+        roots = ("GDH7_SPBFUT", "SVH7_SPBFUT", "MXH7_SPBFUT", "RIH7_SPBFUT", "SiH7_SPBFUT", "CRH7_SPBFUT")
+        for ri, inst in enumerate(roots):
+            bs: list[TradeBar5m] = []
+            for di, dd in enumerate(prev_wds):
+                is_last = di == len(prev_wds) - 1
+                base_mv = last_day_ret if is_last else (0.012 if di % 2 == 0 else -0.012)
+                p_o = 100.0
+                p_c = 100.0 * (1.0 + base_mv * (1.2 if ri in (1, 2, 3) else 0.9))
+                bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, 7, 0, tzinfo=UTC), close=p_o, sum_qty=100.0, sum_pv=p_o * 100.0, n_trades=10, spread_bps=1.0))
+                if last_day_neg_rsj and is_last:
+                    px = p_o
+                    for step in range(1, 45):
+                        px *= 1.001 if step % 3 == 0 else 0.999
+                        hh = 7 + (step * 10) // 60
+                        mm = (step * 10) % 60
+                        if hh < 15:
+                            bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, hh, mm, tzinfo=UTC), close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=1.0))
+                else:
+                    amp = (0.012 if high_mkt_rv_last else 0.001) if is_last else 0.003
+                    for step in range(1, 18):
+                        px = p_o * (1.0 + (amp if step % 2 == 0 else -amp))
+                        hh = 7 + (step * 10) // 60
+                        mm = (step * 10) % 60
+                        bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, hh, mm, tzinfo=UTC), close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=1.0))
+                bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, 15, 35, tzinfo=UTC), close=p_c, sum_qty=100.0, sum_pv=p_c * 100.0, n_trades=10, spread_bps=1.0))
+            p_ent = ri_ent if inst == "RIH7_SPBFUT" else ew_ent
+            bs.append(TradeBar5m(ts=datetime(day_cur.year, day_cur.month, day_cur.day, 6, 55, tzinfo=UTC), close=100.0, sum_qty=100.0, sum_pv=10_000.0, n_trades=10, spread_bps=1.0))
+            bs.append(TradeBar5m(ts=datetime(day_cur.year, day_cur.month, day_cur.day, entry_utc_h, entry_utc_m, tzinfo=UTC), close=p_ent, sum_qty=100.0, sum_pv=p_ent * 100.0, n_trades=10, spread_bps=1.0))
+            out[inst] = bs
+        return out
+
+    # 1. Disjoint fair6_mktrvr115_mxri_1100_resdn45to80_fade_long (-80 < RES <= -45)
+    f_ok = _mk_forts_all6(ri_ent=99.4, ew_ent=100.0, high_mkt_rv_last=True)
+    hits = evaluate_fair6_mktrvr115_mxri_1100_resdn45to80_fade_long_universe(f_ok)
+    assert len(hits) == 1
+    assert hits[0].signal_type == st_new
+    assert hits[0].ticker == "RIH7"
+    assert hits[0].direction == "long"
+    # Strictly disjoint: RES <= -80 must NOT fire here
+    assert evaluate_fair6_mktrvr115_mxri_1100_resdn45to80_fade_long_universe(
+        _mk_forts_all6(ri_ent=98.9, ew_ent=100.0, high_mkt_rv_last=True)
+    ) == []
+    # Low market RV ratio must NOT fire
+    assert evaluate_fair6_mktrvr115_mxri_1100_resdn45to80_fade_long_universe(
+        _mk_forts_all6(ri_ent=99.4, ew_ent=100.0, high_mkt_rv_last=False)
+    ) == []
+    # CBR date suppressed
+    assert evaluate_fair6_mktrvr115_mxri_1100_resdn45to80_fade_long_universe(
+        f_ok, cbr_key_rate_dates=frozenset({day_cur.isoformat()})
+    ) == []
+
+    # 2. Helper to build 14 CORE-25 equities
+    syms14 = [
+        "SBER", "SBERP", "GAZP", "LKOH", "ROSN", "NVTK", "GMKN",
+        "PLZL", "TATN", "TATNP", "SNGS", "MTSS", "MGNT", "IRAO",
+    ]
+
+    def _mk_eq(
+        *,
+        entry_utc_h: int,
+        entry_utc_m: int,
+        leader_sym: str,
+        leader_px: float,
+        base_px: float,
+        last_mkt_ret: float,
+        hist_amp: float = 0.015,
+    ) -> dict[str, list[TradeBar5m]]:
+        out: dict[str, list[TradeBar5m]] = {}
+        for si, sym in enumerate(syms14):
+            bs: list[TradeBar5m] = []
+            sym_beta = 1.6 if sym == "GAZP" else (0.4 if sym == "PLZL" else 1.0)
+            for di, dd in enumerate(prev_wds):
+                is_last = di == len(prev_wds) - 1
+                mkt = last_mkt_ret if is_last else (hist_amp if di % 2 == 0 else -hist_amp)
+                p_o = 100.0
+                p_c = 100.0 * (1.0 + sym_beta * mkt + (0.0002 if si % 3 == 0 else -0.0002))
+                for hh, mm, px in ((7, 0, p_o), (9, 0, p_o * 1.001), (11, 0, p_o), (12, 0, p_o * 0.999), (13, 0, p_c), (14, 55, p_c)):
+                    bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, hh, mm, tzinfo=UTC), close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=2.0))
+            p_ent = leader_px if sym == leader_sym else base_px
+            bs.append(TradeBar5m(ts=datetime(day_cur.year, day_cur.month, day_cur.day, 7, 0, tzinfo=UTC), close=100.0, sum_qty=100.0, sum_pv=10_000.0, n_trades=10, spread_bps=2.0))
+            bs.append(TradeBar5m(ts=datetime(day_cur.year, day_cur.month, day_cur.day, entry_utc_h, entry_utc_m, tzinfo=UTC), close=p_ent, sum_qty=100.0, sum_pv=p_ent * 100.0, n_trades=10, spread_bps=2.0))
+            out[f"{sym}_TQBR"] = bs
+        return out
+
+    # 2a. Sizing #1: air_lobeta_sysup_eq_1100_fade_short × FORTS_prevEW<=-50 (1.4x / 0.6x / fallback 1.0x)
+    eq11_s = _mk_eq(entry_utc_h=7, entry_utc_m=55, leader_sym="PLZL", leader_px=102.5, base_px=100.4, last_mkt_ret=0.01)
+    r_fb = evaluate_air_lobeta_sysup_eq_1100_fade_short_universe(eq11_s)
+    r_hi = evaluate_air_lobeta_sysup_eq_1100_fade_short_universe({**eq11_s, **_mk_forts_all6(last_day_ret=-0.012)})
+    r_lo = evaluate_air_lobeta_sysup_eq_1100_fade_short_universe({**eq11_s, **_mk_forts_all6(last_day_ret=0.012)})
+    assert len(r_fb) == len(r_hi) == len(r_lo) == 1
+    assert "size=" not in r_fb[0].reason_ru
+    assert "size=1.4x" in r_hi[0].reason_ru
+    assert "size=0.6x" in r_lo[0].reason_ru
+    assert r_hi[0].confidence_score > r_fb[0].confidence_score > r_lo[0].confidence_score
+
+    # 2b. Sizing #2: eq_air_hibeta_sysup_frsjlo10_1600_cont_long × EQ_prevEW<=-50 (1.4x / 0.6x, zero drops)
+    f_rsj = _mk_forts_all6(last_day_ret=0.0, last_day_neg_rsj=True, entry_utc_h=12, entry_utc_m=55)
+    # Build deterministic negative-RSJ 10m bars (36x -0.001, 1x +0.0005? ensure sum_down > sum_up)
+    for inst, bs in f_rsj.items():
+        clean = [b for b in bs if (b.ts + timedelta(hours=3)).strftime("%Y-%m-%d") != prev_wds[-1].isoformat()]
+        dd = prev_wds[-1]
+        px = 100.0
+        for step in range(44):
+            tot_m = 420 + step * 10
+            hh, mm = tot_m // 60, tot_m % 60
+            # Alternating small ups & big drops -> strongly negative RSJ <= -0.10
+            px *= 1.0005 if step % 2 == 0 else 0.9975
+            clean.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, hh, mm, tzinfo=UTC), close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=1.0))
+        f_rsj[inst] = sorted(clean, key=lambda b: b.ts)
+    eq16_hi = _mk_eq(entry_utc_h=12, entry_utc_m=55, leader_sym="GAZP", leader_px=102.5, base_px=100.4, last_mkt_ret=-0.015)
+    eq16_lo = _mk_eq(entry_utc_h=12, entry_utc_m=55, leader_sym="GAZP", leader_px=102.5, base_px=100.4, last_mkt_ret=0.015)
+    h16_hi = evaluate_eq_air_hibeta_sysup_frsjlo10_1600_cont_long_universe({**eq16_hi, **f_rsj})
+    h16_lo = evaluate_eq_air_hibeta_sysup_frsjlo10_1600_cont_long_universe({**eq16_lo, **f_rsj})
+    assert len(h16_hi) == len(h16_lo) == 1
+    assert "size=1.4x" in h16_hi[0].reason_ru
+    assert "size=0.6x" in h16_lo[0].reason_ru
+    assert h16_hi[0].confidence_score > h16_lo[0].confidence_score
+
+    # 2c. Sizing #3: eq_air_lobeta_rvrk70_1100_fade_long × mkt_RV_rank20>=0.65 (1.4x / 0.6x, zero drops)
+    eq11_hi = _mk_eq(entry_utc_h=7, entry_utc_m=55, leader_sym="PLZL", leader_px=98.0, base_px=100.0, last_mkt_ret=0.045)
+    eq11_lo = _mk_eq(entry_utc_h=7, entry_utc_m=55, leader_sym="PLZL", leader_px=98.0, base_px=100.0, last_mkt_ret=0.0005)
+    # Force PLZL alone to have high rv_rk20 >= 0.70 in eq11_lo so it triggers while market mkt_RV < 0.65
+    plzl_bs = [b for b in eq11_lo["PLZL_TQBR"] if (b.ts + timedelta(hours=3)).strftime("%Y-%m-%d") != prev_wds[-1].isoformat()]
+    dd = prev_wds[-1]
+    for hh, mm, px in ((7, 0, 100.0), (9, 0, 100.5), (11, 0, 101.0), (12, 0, 102.0), (13, 0, 104.5), (14, 55, 104.5)):
+        plzl_bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, hh, mm, tzinfo=UTC), close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=2.0))
+    eq11_lo["PLZL_TQBR"] = sorted(plzl_bs, key=lambda b: b.ts)
+    l11_hi = evaluate_eq_air_lobeta_rvrk70_1100_fade_long_universe(eq11_hi)
+    l11_lo = evaluate_eq_air_lobeta_rvrk70_1100_fade_long_universe(eq11_lo)
+    assert len(l11_hi) == len(l11_lo) == 1
+    assert "size=1.4x" in l11_hi[0].reason_ru
+    assert "size=0.6x" in l11_lo[0].reason_ru
+    assert l11_hi[0].confidence_score > l11_lo[0].confidence_score
