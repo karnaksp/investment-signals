@@ -72,6 +72,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_okx_moex_multicoin_basis_mr,
     evaluate_opex_fri_1030_nomet4_fade_universe,
     evaluate_pclv80_idio140_eq_1800_fade_short_universe,
+    evaluate_per18_idio120_eq_1600_fade_short_universe,
     evaluate_ppi_gdsv_0840et_pre20_fade_universe,
     evaluate_qexp_wk_1400_mom_universe,
     evaluate_rngc45_mxri_1330_fade_universe,
@@ -371,6 +372,7 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "rsk60_brbm_1600_fade_short",
             "rngc45_mxri_1330_fade_long",
             "rngc45_mxri_1330_fade_short",
+            "per18_idio120_eq_1600_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7217,3 +7219,75 @@ def test_iter62_brbm_rsk60_mxri_rngc45_and_eq_sizing() -> None:
         assert st in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
         assert signal_type_label_ru(st) != st
+
+
+def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
+    cur_d = date(2026, 12, 23)
+    prev_d = date(2026, 12, 22)
+
+    # 1. rngc45_mxri_1330_fade zero-drop rsj_am_dir >= 0.25 sizing
+    def _mk_mxri_rsj(*, hi_rsj: bool) -> dict[str, list[TradeBar5m]]:
+        bs: list[TradeBar5m] = []
+        for step in range(25):
+            hm = 600 + step * 10
+            px = 100.0 * (1.04 if step % 2 == 0 else 0.96)
+            ts = datetime(prev_d.year, prev_d.month, prev_d.day, (hm - 5) // 60, (hm - 5) % 60, tzinfo=UTC) - timedelta(hours=3)
+            bs.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=2.0))
+        seq = [100.0, 100.05, 100.04, 100.09, 100.08, 100.35, 100.34, 100.35] if hi_rsj else [
+            101.50, 101.40, 101.42, 101.30, 101.32, 100.00, 100.01, 100.00,
+        ]
+        for step, px in enumerate(seq):
+            hm = 600 + step * 10
+            ts = datetime(cur_d.year, cur_d.month, cur_d.day, (hm - 5) // 60, (hm - 5) % 60, tzinfo=UTC) - timedelta(hours=3)
+            bs.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=2.0))
+        t1130 = datetime(cur_d.year, cur_d.month, cur_d.day, 11, 25, tzinfo=UTC) - timedelta(hours=3)
+        t1330 = datetime(cur_d.year, cur_d.month, cur_d.day, 13, 25, tzinfo=UTC) - timedelta(hours=3)
+        bs.append(TradeBar5m(ts=t1130, close=100.0, sum_qty=100.0, sum_pv=10_000.0, n_trades=10, spread_bps=2.0))
+        bs.append(TradeBar5m(ts=t1330, close=100.8, sum_qty=100.0, sum_pv=10_080.0, n_trades=10, spread_bps=2.0))
+        return {"MXH7_SPBFUT": bs}
+
+    rsj_hi = evaluate_rngc45_mxri_1330_fade_universe(_mk_mxri_rsj(hi_rsj=True))
+    rsj_lo = evaluate_rngc45_mxri_1330_fade_universe(_mk_mxri_rsj(hi_rsj=False))
+    assert len(rsj_hi) == 1
+    assert "size=1.4x" in rsj_hi[0].reason_ru
+    assert len(rsj_lo) == 1
+    assert "size=0.6x" in rsj_lo[0].reason_ru
+    assert rsj_hi[0].confidence_score > rsj_lo[0].confidence_score
+
+    # 2. per18_idio120_eq_1600_fade_short
+    tickers = [
+        "SBER", "SBERP", "GAZP", "LKOH", "GMKN", "NVTK",
+        "ROSN", "TATN", "TATNP", "PLZL", "YDEX", "T", "MGNT", "CHMF",
+    ]
+
+    def _mk_eq16_per(*, choppy_prev: bool) -> dict[str, list[TradeBar5m]]:
+        out: dict[str, list[TradeBar5m]] = {}
+        for idx, tk in enumerate(tickers):
+            bs: list[TradeBar5m] = []
+            for hr in range(10, 19):
+                px = (100.0 + (1.0 if hr % 2 == 0 else -1.0)) if choppy_prev else (100.0 + (hr - 10) * 0.5)
+                ts_h = hr - 1 if hr > 10 else 10
+                ts_m = 55 if hr > 10 else 0
+                ts = datetime(prev_d.year, prev_d.month, prev_d.day, ts_h, ts_m, tzinfo=UTC) - timedelta(hours=3)
+                bs.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=2.0))
+            mv = 300.0 if idx == 0 else (210.0 if idx == 1 else (180.0 if idx == 2 else 0.0))
+            p16 = 100.0 * (1.0 + mv / 10_000.0)
+            t14 = datetime(cur_d.year, cur_d.month, cur_d.day, 13, 55, tzinfo=UTC) - timedelta(hours=3)
+            t16 = datetime(cur_d.year, cur_d.month, cur_d.day, 15, 55, tzinfo=UTC) - timedelta(hours=3)
+            bs.append(TradeBar5m(ts=t14, close=100.0, sum_qty=100.0, sum_pv=10_000.0, n_trades=10, spread_bps=2.0))
+            bs.append(TradeBar5m(ts=t16, close=p16, sum_qty=100.0, sum_pv=p16 * 100.0, n_trades=10, spread_bps=2.0))
+            out[f"{tk}_TQBR"] = bs
+        return out
+
+    hit = evaluate_per18_idio120_eq_1600_fade_short_universe(_mk_eq16_per(choppy_prev=True))
+    assert len(hit) == 2
+    assert [d.ticker for d in hit] == ["SBER", "SBERP"]
+    assert all(d.signal_type == "per18_idio120_eq_1600_fade_short" and d.direction == "short" for d in hit)
+    assert evaluate_per18_idio120_eq_1600_fade_short_universe(_mk_eq16_per(choppy_prev=False)) == []
+
+    st = "per18_idio120_eq_1600_fade_short"
+    assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert st in SIGNAL_PLAYBOOKS
+    assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+    assert signal_type_label_ru(st) != st
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 132
