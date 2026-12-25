@@ -297,6 +297,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "ml_gap_fade_core3_short",
             "bpv_j_lo05_gdsv_1600_fade_short",
             "rk35_rsjneg_mxri_1630_cont_long",
+            "w135_rk50_sicr_1630_cont_long",
+            "w135_rk50_sicr_1630_cont_short",
+            "mon_eq_1500_cont_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -4496,3 +4499,200 @@ def test_iter44_rk35_rsjneg_mxri_1630_cont_long() -> None:
     assert evaluate_rk35_rsjneg_mxri_1630_cont_long_universe({"MXH7_SPBFUT": _mk_mxri_bars(pre_mult=0.994)}) == []
     assert evaluate_rk35_rsjneg_mxri_1630_cont_long_universe({"MXH7_SPBFUT": _mk_mxri_bars(extra_trig=True)}) == []
     assert evaluate_rk35_rsjneg_mxri_1630_cont_long_universe({"MXH7_SPBFUT": _mk_mxri_bars(spread_bps=20.0)}) == []
+
+
+def test_w135_rk50_sicr_1630_cont_positive_and_guards() -> None:
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        evaluate_w135_rk50_sicr_1630_cont_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import (
+        GROUP_SHADOW,
+        SIGNAL_PLAYBOOKS,
+    )
+
+    for st in ("w135_rk50_sicr_1630_cont_long", "w135_rk50_sicr_1630_cont_short"):
+        assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert signal_type_label_ru(st) != st
+        assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+
+    def _mk_sicr_bars(
+        *,
+        wide_prev: bool = True,
+        fat_tail: bool = True,
+        pre_mult: float = 1.004,
+        spread_bps: float | None = 3.0,
+        extra_trig: bool = False,
+    ) -> list[TradeBar5m]:
+        bars: list[TradeBar5m] = []
+        # 16 prior weekdays: 15 calm days + 1 wide/fat-tail yesterday (2026-12-21 Mon)
+        # Anchor: 2026-11-30..2026-12-21 (skip weekends)
+        d = date(2026, 11, 30)
+        days: list[date] = []
+        while len(days) < 16:
+            if d.weekday() < 5:
+                days.append(d)
+            d += timedelta(days=1)
+        for idx, wd in enumerate(days):
+            start_utc = datetime(wd.year, wd.month, wd.day, 7, 5, tzinfo=UTC)
+            is_last = idx == len(days) - 1
+            px = 100.0
+            for k in range(52):
+                if is_last and wide_prev and fat_tail:
+                    step = 0.030 if k == 25 else (-0.020 if k == 26 else 0.0002 * (1.0 if k % 2 == 0 else -1.0))
+                elif is_last and wide_prev and not fat_tail:
+                    step = 0.0010 if k < 26 else -0.0010
+                elif is_last and not wide_prev and fat_tail:
+                    step = 0.004 if k == 25 else (-0.004 if k == 26 else 0.00005 * (1.0 if k % 2 == 0 else -1.0))
+                else:
+                    step = 0.0005 if k < 26 else -0.0005
+                px *= 1.0 + step
+                bars.append(
+                    TradeBar5m(
+                        ts=start_utc + timedelta(minutes=k * 10),
+                        close=px,
+                        sum_qty=100.0,
+                        sum_pv=px * 100.0,
+                        n_trades=5,
+                    )
+                )
+        # Today 2026-12-22 (Tue): 15:30 MSK (12:25 UTC) -> 16:30 MSK (13:25 UTC)
+        tday = days[-1] + timedelta(days=1)
+        while tday.weekday() >= 5:
+            tday += timedelta(days=1)
+        bars.append(
+            TradeBar5m(
+                ts=datetime(tday.year, tday.month, tday.day, 12, 25, tzinfo=UTC),
+                close=100.0,
+                sum_qty=100.0,
+                sum_pv=10000.0,
+                n_trades=5,
+            )
+        )
+        if extra_trig:
+            bars.append(
+                TradeBar5m(
+                    ts=datetime(tday.year, tday.month, tday.day, 13, 25, tzinfo=UTC),
+                    close=100.0 * pre_mult,
+                    sum_qty=100.0,
+                    sum_pv=100.0 * pre_mult * 100.0,
+                    n_trades=5,
+                )
+            )
+            t_ts = datetime(tday.year, tday.month, tday.day, 13, 30, tzinfo=UTC)
+        else:
+            t_ts = datetime(tday.year, tday.month, tday.day, 13, 25, tzinfo=UTC)
+        bars.append(
+            TradeBar5m(
+                ts=t_ts,
+                close=100.0 * pre_mult,
+                sum_qty=100.0,
+                sum_pv=100.0 * pre_mult * 100.0,
+                n_trades=5,
+                spread_bps=spread_bps,
+            )
+        )
+        return bars
+
+    hits_l = evaluate_w135_rk50_sicr_1630_cont_universe(
+        {
+            "SIH7_SPBFUT": _mk_sicr_bars(pre_mult=1.004),
+            "CRH7_SPBFUT": _mk_sicr_bars(pre_mult=1.004),
+            "MXH7_SPBFUT": _mk_sicr_bars(pre_mult=1.004),
+        }
+    )
+    assert len(hits_l) == 2
+    assert {d.ticker for d in hits_l} == {"SIH7", "CRH7"}
+    assert all(d.signal_type == "w135_rk50_sicr_1630_cont_long" and d.direction == "long" for d in hits_l)
+
+    hits_s = evaluate_w135_rk50_sicr_1630_cont_universe({"SiH7_SPBFUT": _mk_sicr_bars(pre_mult=0.996)})
+    assert len(hits_s) == 1
+    assert hits_s[0].signal_type == "w135_rk50_sicr_1630_cont_short"
+    assert hits_s[0].direction == "short"
+
+    assert evaluate_w135_rk50_sicr_1630_cont_universe({"CRH7_SPBFUT": _mk_sicr_bars(wide_prev=False)}) == []
+    assert evaluate_w135_rk50_sicr_1630_cont_universe({"CRH7_SPBFUT": _mk_sicr_bars(fat_tail=False)}) == []
+    assert evaluate_w135_rk50_sicr_1630_cont_universe({"CRH7_SPBFUT": _mk_sicr_bars(pre_mult=1.001)}) == []
+    assert evaluate_w135_rk50_sicr_1630_cont_universe({"CRH7_SPBFUT": _mk_sicr_bars(extra_trig=True)}) == []
+    assert evaluate_w135_rk50_sicr_1630_cont_universe({"CRH7_SPBFUT": _mk_sicr_bars(spread_bps=20.0)}) == []
+
+
+def test_mon_eq_1500_cont_long_cap3_and_guards() -> None:
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        evaluate_mon_eq_1500_cont_long_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import (
+        GROUP_SHADOW,
+        SIGNAL_PLAYBOOKS,
+    )
+
+    st = "mon_eq_1500_cont_long"
+    assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert signal_type_label_ru(st) != st
+    assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+
+    def _mk_eq_bars(
+        day: date,
+        pre_mult: float,
+        *,
+        spread_bps: float | None = 4.0,
+        extra_trig: bool = False,
+    ) -> list[TradeBar5m]:
+        bars = [
+            TradeBar5m(
+                ts=datetime(day.year, day.month, day.day, 9, 55, tzinfo=UTC),
+                close=100.0,
+                sum_qty=100.0,
+                sum_pv=10000.0,
+                n_trades=5,
+            )
+        ]
+        if extra_trig:
+            bars.append(
+                TradeBar5m(
+                    ts=datetime(day.year, day.month, day.day, 11, 55, tzinfo=UTC),
+                    close=100.0 * pre_mult,
+                    sum_qty=100.0,
+                    sum_pv=100.0 * pre_mult * 100.0,
+                    n_trades=5,
+                )
+            )
+            t_ts = datetime(day.year, day.month, day.day, 12, 0, tzinfo=UTC)
+        else:
+            t_ts = datetime(day.year, day.month, day.day, 11, 55, tzinfo=UTC)
+        bars.append(
+            TradeBar5m(
+                ts=t_ts,
+                close=100.0 * pre_mult,
+                sum_qty=100.0,
+                sum_pv=100.0 * pre_mult * 100.0,
+                n_trades=5,
+                spread_bps=spread_bps,
+            )
+        )
+        return bars
+
+    mon = date(2026, 12, 21)
+    tue = date(2026, 12, 22)
+    hits = evaluate_mon_eq_1500_cont_long_universe(
+        {
+            "SBER_TQBR": _mk_eq_bars(mon, 1.020),
+            "GAZP_TQBR": _mk_eq_bars(mon, 1.035),
+            "LKOH_TQBR": _mk_eq_bars(mon, 1.025),
+            "VTBR_TQBR": _mk_eq_bars(mon, 1.030),
+            "NONCORE_TQBR": _mk_eq_bars(mon, 1.045),
+        }
+    )
+    assert [d.ticker for d in hits] == ["GAZP", "VTBR", "LKOH"]
+    assert all(d.signal_type == st and d.direction == "long" for d in hits)
+
+    assert evaluate_mon_eq_1500_cont_long_universe({"SBER_TQBR": _mk_eq_bars(tue, 1.030)}) == []
+    assert evaluate_mon_eq_1500_cont_long_universe({"SBER_TQBR": _mk_eq_bars(mon, 1.010)}) == []
+    assert evaluate_mon_eq_1500_cont_long_universe({"SBER_TQBR": _mk_eq_bars(mon, 0.970)}) == []
+    assert evaluate_mon_eq_1500_cont_long_universe({"SBER_TQBR": _mk_eq_bars(mon, 1.030, extra_trig=True)}) == []
+    assert evaluate_mon_eq_1500_cont_long_universe({"SBER_TQBR": _mk_eq_bars(mon, 1.030, spread_bps=20.0)}) == []
