@@ -248,6 +248,8 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "fib_up25_efcoh15_hb115_eq_1400_resdn100_cont_short": "Акции 14:00 F_ib≥+0.25 EF_coh≥+0.15 бета≥1.15 AIR≤-100 импульс (шорт)",
     "efwk_lo20_nofx4_1130_resup45to80_fade_short": "NOFX4 11:30 расхождение теней E−F≤-0.20 AIR∈[+45,+80) откат (шорт)",
     "fib_dn25_efcurv_lo08_eq_1800_resup100_fade_short": "Акции 18:00 F_ib≤-0.25 EF_curve≤-0.08 AIR≥+100 откат (шорт)",
+    "fgdsi_hi20_mxri_1410_resup80_fade_short": "MX/RI 14:10 площадь Леви GD→Si≥+0.20 AIR≥+80 откат (шорт)",
+    "fmxri_hi25_lb85_eq_1800_resup100_fade_short": "Акции 18:00 бета≤0.85 площадь Леви MX→RI≥+0.25 AIR≥+100 откат (шорт)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",
