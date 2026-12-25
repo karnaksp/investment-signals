@@ -287,6 +287,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "rqa5_pos35_mxri_1600_cont_long",
             "rkshk_hi150_nofx4_1130_fade_short",
             "drsj_pos25_mxri_1600_cont_long",
+            "wide7_mxri_1405_cont_long",
+            "wide7_mxri_1405_cont_short",
+            "wide150_nofx4_1405_cont_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -3857,3 +3860,184 @@ def test_iter40_drsj_mxri_1600_long_and_sicr_sizing() -> None:
     assert si_hi[0].confidence_score > si_lo[0].confidence_score + 0.14
     assert "1.4x" in si_hi[0].reason_ru
     assert "0.6x" in si_lo[0].reason_ru
+
+
+def test_iter41_wide7_and_wide150_1405_post_clearing_detectors() -> None:
+    """Verify Iteration 41 wide7 MX/RI and wide150 NOFX4 14:05 MSK post-clearing detectors."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        evaluate_wide7_mxri_1405_cont_universe,
+        evaluate_wide150_nofx4_1405_cont_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import _SIGNAL_TYPE_RU
+    from tinvest_signal_engine.domain.signal_catalog import (
+        GROUP_SHADOW,
+        SIGNAL_PLAYBOOKS,
+    )
+
+    new_types = (
+        "wide7_mxri_1405_cont_long",
+        "wide7_mxri_1405_cont_short",
+        "wide150_nofx4_1405_cont_short",
+    )
+    for st in new_types:
+        assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert st in _SIGNAL_TYPE_RU
+        assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+
+    def _mk_history(
+        *,
+        n_weekdays: int,
+        last_amp: float = 0.020,
+        cur_am_amp: float = 0.005,
+        pre_mult: float = 1.005,
+        spread_bps: float = 2.0,
+        include_pre_close: bool = True,
+        extra_post_bar: bool = False,
+        cur_end_hm_utc: tuple[int, int] = (11, 0),
+    ) -> list[TradeBar5m]:
+        # Build consecutive weekdays ending on Monday 2026-12-28 (current trigger day).
+        base = date(2026, 12, 28)
+        wds: list[date] = []
+        d = base - timedelta(days=1)
+        while len(wds) < n_weekdays:
+            if d.weekday() < 5:
+                wds.append(d)
+            d -= timedelta(days=1)
+        wds.reverse()
+
+        bars: list[TradeBar5m] = []
+        for idx, wd in enumerate(wds):
+            amp = last_amp if idx == len(wds) - 1 else 0.004
+            # 10m-resampled bar-end slots from 10:00 MSK (06:55 UTC) to 13:50 MSK (10:45 UTC) + afternoon to 18:30 MSK
+            start_dt = datetime(wd.year, wd.month, wd.day, 6, 55, tzinfo=UTC)
+            for k in range(24):  # 10:00..13:50 MSK (24 x 10m bars)
+                px = 100.0 * (1.0 + amp) if k == 5 else (100.0 * (1.0 - amp) if k == 10 else 100.0)
+                bars.append(
+                    TradeBar5m(
+                        ts=start_dt + timedelta(minutes=10 * k),
+                        close=px,
+                        sum_qty=10.0,
+                        sum_pv=10.0 * px,
+                        n_trades=10,
+                        spread_bps=spread_bps,
+                    )
+                )
+        # Current day morning bars 10:00..13:50 MSK
+        cur_start = datetime(base.year, base.month, base.day, 6, 55, tzinfo=UTC)
+        for k in range(24):
+            if k == 21:  # 13:30 MSK anchor slot (10:25 UTC)
+                px = 100.0
+            elif k == 5:
+                px = 100.0 * (1.0 + cur_am_amp)
+            elif k == 10:
+                px = 100.0 * (1.0 - cur_am_amp)
+            else:
+                px = 100.0
+            bars.append(
+                TradeBar5m(
+                    ts=cur_start + timedelta(minutes=10 * k),
+                    close=px,
+                    sum_qty=10.0,
+                    sum_pv=10.0 * px,
+                    n_trades=10,
+                    spread_bps=spread_bps,
+                )
+            )
+        if include_pre_close:
+            # 14:00 MSK bar close (10:55 UTC)
+            bars.append(
+                TradeBar5m(
+                    ts=datetime(base.year, base.month, base.day, 10, 55, tzinfo=UTC),
+                    close=100.0 * pre_mult,
+                    sum_qty=20.0,
+                    sum_pv=20.0 * 100.0 * pre_mult,
+                    n_trades=20,
+                    spread_bps=spread_bps,
+                )
+            )
+        # Post-clearing trigger bar (default 14:05 MSK end = 11:00 UTC)
+        bars.append(
+            TradeBar5m(
+                ts=datetime(base.year, base.month, base.day, cur_end_hm_utc[0], cur_end_hm_utc[1], tzinfo=UTC),
+                close=100.0 * pre_mult,
+                sum_qty=30.0,
+                sum_pv=30.0 * 100.0 * pre_mult,
+                n_trades=30,
+                spread_bps=spread_bps,
+            )
+        )
+        if extra_post_bar:
+            bars.append(
+                TradeBar5m(
+                    ts=datetime(base.year, base.month, base.day, 11, 5, tzinfo=UTC),
+                    close=100.0 * pre_mult,
+                    sum_qty=30.0,
+                    sum_pv=30.0 * 100.0 * pre_mult,
+                    n_trades=30,
+                    spread_bps=spread_bps,
+                )
+            )
+        return bars
+
+    # wide7 positive (long & short) + excludes FX/metals
+    w7_long = evaluate_wide7_mxri_1405_cont_universe(
+        {
+            "MXH7_SPBFUT": _mk_history(n_weekdays=7, last_amp=0.025, pre_mult=1.005),
+            "GDH7_SPBFUT": _mk_history(n_weekdays=7, last_amp=0.025, pre_mult=1.005),
+        }
+    )
+    assert len(w7_long) == 1
+    assert w7_long[0].signal_type == "wide7_mxri_1405_cont_long"
+    assert w7_long[0].direction == "long"
+
+    w7_short = evaluate_wide7_mxri_1405_cont_universe(
+        {"RIH7_SPBFUT": _mk_history(n_weekdays=7, last_amp=0.025, pre_mult=0.995)}
+    )
+    assert len(w7_short) == 1
+    assert w7_short[0].signal_type == "wide7_mxri_1405_cont_short"
+    assert w7_short[0].direction == "short"
+
+    # wide7 negative: narrow prior day, insufficient move (<25bp), duplicate bar, wide spread, <7 days
+    assert evaluate_wide7_mxri_1405_cont_universe({"MXH7_SPBFUT": _mk_history(n_weekdays=7, last_amp=0.002)}) == []
+    assert evaluate_wide7_mxri_1405_cont_universe({"MXH7_SPBFUT": _mk_history(n_weekdays=7, pre_mult=1.001)}) == []
+    assert evaluate_wide7_mxri_1405_cont_universe({"MXH7_SPBFUT": _mk_history(n_weekdays=7, extra_post_bar=True)}) == []
+    assert evaluate_wide7_mxri_1405_cont_universe({"MXH7_SPBFUT": _mk_history(n_weekdays=7, spread_bps=20.0)}) == []
+    assert evaluate_wide7_mxri_1405_cont_universe({"MXH7_SPBFUT": _mk_history(n_weekdays=6)}) == []
+
+    # wide150 positive (NOFX4 short) + excludes FX (Si/CR)
+    w150 = evaluate_wide150_nofx4_1405_cont_short_universe(
+        {
+            "SVH7_SPBFUT": _mk_history(n_weekdays=16, last_amp=0.004, cur_am_amp=0.012, pre_mult=0.994),
+            "SiH7_SPBFUT": _mk_history(n_weekdays=16, last_amp=0.004, cur_am_amp=0.012, pre_mult=0.994),
+        }
+    )
+    assert len(w150) == 1
+    assert w150[0].signal_type == "wide150_nofx4_1405_cont_short"
+    assert w150[0].direction == "short"
+    assert "wide150" in w150[0].reason_ru
+
+    # wide150 negative: calm morning coil, rally instead of drop, small drop (<40bp), <15 days
+    assert (
+        evaluate_wide150_nofx4_1405_cont_short_universe(
+            {"SVH7_SPBFUT": _mk_history(n_weekdays=16, last_amp=0.004, cur_am_amp=0.004, pre_mult=0.994)}
+        )
+        == []
+    )
+    assert (
+        evaluate_wide150_nofx4_1405_cont_short_universe(
+            {"SVH7_SPBFUT": _mk_history(n_weekdays=16, last_amp=0.004, cur_am_amp=0.012, pre_mult=1.006)}
+        )
+        == []
+    )
+    assert (
+        evaluate_wide150_nofx4_1405_cont_short_universe(
+            {"SVH7_SPBFUT": _mk_history(n_weekdays=16, last_amp=0.004, cur_am_amp=0.012, pre_mult=0.998)}
+        )
+        == []
+    )
+    assert (
+        evaluate_wide150_nofx4_1405_cont_short_universe(
+            {"SVH7_SPBFUT": _mk_history(n_weekdays=14, last_amp=0.004, cur_am_amp=0.012, pre_mult=0.994)}
+        )
+        == []
+    )
