@@ -35,6 +35,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_alpha_lab_instrument_bars,
     evaluate_alpha_lab_iter5_5m_universe,
     evaluate_boc_1010et_pre40_fade_universe,
+    evaluate_bpv_j25_1100_nofx4_fade_universe,
     evaluate_cbr_presser_1600_mom_universe,
     evaluate_cpi_0830et_pre60_fade_universe,
     evaluate_ecb_accounts_1340cet_pre40_fade_universe,
@@ -274,6 +275,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "ecb_accounts_1340cet_pre40_fade_short",
             "opex_fri_1030_nomet4_fade_long",
             "opex_fri_1030_nomet4_fade_short",
+            "bpv_j25_1100_nofx4_fade_long",
+            "bpv_j25_1100_nofx4_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -3062,6 +3065,128 @@ def test_opex_fri_1030_nomet4_fade_universe_and_guards() -> None:
     assert evaluate_opex_fri_1030_nomet4_fade_universe({"MXH7_SPBFUT": _mk(pre_mult=1.06)}) == []
     assert evaluate_opex_fri_1030_nomet4_fade_universe({"MXH7_SPBFUT": _mk(extra_bar=True)}) == []
     assert evaluate_opex_fri_1030_nomet4_fade_universe({"MXH7_SPBFUT": _mk(spread_bps=20.0)}) == []
+
+
+def test_bpv_j25_1100_nofx4_fade_universe_and_guards() -> None:
+    """Verify Iter 36 bpv_j25_1100_nofx4_fade_{long,short} BNS jump-share detector."""
+    st_l = "bpv_j25_1100_nofx4_fade_long"
+    st_s = "bpv_j25_1100_nofx4_fade_short"
+    assert {st_l, st_s}.issubset(ALPHA_LAB_SHADOW_SIGNAL_TYPES)
+    assert SIGNAL_PLAYBOOKS[st_l][0] == GROUP_SHADOW
+    assert SIGNAL_PLAYBOOKS[st_s][0] == GROUP_SHADOW
+    assert "BPV jump-режим" in signal_type_label_ru(st_l)
+    assert "BPV jump-режим" in signal_type_label_ru(st_s)
+
+    def _mk_bars(
+        *,
+        jump_day: bool = True,
+        pre_mult: float = 1.006,
+        spread_bps: float | None = 1.5,
+        prev_day_vol: float = 800.0,
+        n_prev_steps: int = 52,
+        include_weekend: bool = False,
+        extra_bar: bool = False,
+        cur_day_utc: tuple[int, int, int] = (2026, 12, 28),  # Monday
+    ) -> list[TradeBar5m]:
+        bars: list[TradeBar5m] = []
+        # Previous Friday (2026-12-25) 10m bars from 10:00..18:40 MSK (06:55..15:35 UTC bucket starts)
+        prev_start = datetime(2026, 12, 25, 6, 55, tzinfo=UTC)
+        px = 100.0
+        for i in range(n_prev_steps + 1):
+            if i > 0:
+                if jump_day:
+                    # Two large isolated jumps create high RV - BV (J_share >> 0.25)
+                    r = 0.015 if i in (10, 30) else (0.0005 if i % 2 == 0 else -0.0005)
+                else:
+                    # Smooth alternating diffusion yields BV >= RV (J_share == 0.0)
+                    r = 0.002 if i % 2 == 0 else -0.002
+                px *= math.exp(r)
+            q = prev_day_vol / max(1, n_prev_steps + 1)
+            bars.append(
+                TradeBar5m(
+                    ts=prev_start + timedelta(minutes=10 * i),
+                    close=px,
+                    sum_qty=q,
+                    sum_pv=q * px,
+                    n_trades=20,
+                    spread_bps=spread_bps,
+                )
+            )
+        if include_weekend:
+            # Thin Sunday (2026-12-27) smooth bars MUST be ignored by prev_day selector.
+            sun_start = datetime(2026, 12, 27, 6, 55, tzinfo=UTC)
+            for i in range(53):
+                spx = 100.0 * math.exp(0.001 * (1 if i % 2 == 0 else -1))
+                bars.append(
+                    TradeBar5m(
+                        ts=sun_start + timedelta(minutes=10 * i),
+                        close=spx,
+                        sum_qty=10.0,
+                        sum_pv=10.0 * spx,
+                        n_trades=5,
+                        spread_bps=spread_bps,
+                    )
+                )
+        y, m, d = cur_day_utc
+        # Anchor bar closing at 10:00 MSK (bucket start 06:55 UTC) and trigger closing at 11:00 MSK (07:55 UTC).
+        bars.append(
+            TradeBar5m(
+                ts=datetime(y, m, d, 6, 55, tzinfo=UTC),
+                close=100.0,
+                sum_qty=100.0,
+                sum_pv=10000.0,
+                n_trades=15,
+                spread_bps=spread_bps,
+            )
+        )
+        bars.append(
+            TradeBar5m(
+                ts=datetime(y, m, d, 7, 55, tzinfo=UTC),
+                close=100.0 * pre_mult,
+                sum_qty=100.0,
+                sum_pv=10000.0 * pre_mult,
+                n_trades=15,
+                spread_bps=spread_bps,
+            )
+        )
+        if extra_bar:
+            bars.append(
+                TradeBar5m(
+                    ts=datetime(y, m, d, 8, 0, tzinfo=UTC),
+                    close=100.0 * pre_mult,
+                    sum_qty=100.0,
+                    sum_pv=10000.0 * pre_mult,
+                    n_trades=15,
+                    spread_bps=spread_bps,
+                )
+            )
+        return bars
+
+    uni = {
+        "GDH7_SPBFUT": _mk_bars(pre_mult=1.006, include_weekend=True),
+        "MXH7_SPBFUT": _mk_bars(pre_mult=0.994, prev_day_vol=900.0),
+        "MXM7_SPBFUT": _mk_bars(pre_mult=0.994, prev_day_vol=100.0),
+        "RIH7_SPBFUT": _mk_bars(pre_mult=1.006),
+        "SVH7_SPBFUT": _mk_bars(pre_mult=0.994),
+        "SiH7_SPBFUT": _mk_bars(pre_mult=1.006, prev_day_vol=9999.0),  # FX excluded (NOFX4)
+        "CRH7_SPBFUT": _mk_bars(pre_mult=0.994, prev_day_vol=9999.0),
+    }
+    dets = evaluate_bpv_j25_1100_nofx4_fade_universe(uni)
+    assert [(d.signal_type, d.ticker, d.direction) for d in dets] == [
+        (st_s, "GDH7", "short"),
+        (st_l, "MXH7", "long"),
+        (st_s, "RIH7", "short"),
+        (st_l, "SVH7", "long"),
+    ]
+    assert {st_l, st_s}.issubset({d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(uni)})
+    # Guards: smooth diffusion day, weak move, extreme move, sparse prior day, duplicate bar, wide spread, weekend
+    assert evaluate_bpv_j25_1100_nofx4_fade_universe({"RIH7_SPBFUT": _mk_bars(jump_day=False)}) == []
+    assert evaluate_bpv_j25_1100_nofx4_fade_universe({"RIH7_SPBFUT": _mk_bars(pre_mult=1.003)}) == []
+    assert evaluate_bpv_j25_1100_nofx4_fade_universe({"RIH7_SPBFUT": _mk_bars(pre_mult=1.06)}) == []
+    assert evaluate_bpv_j25_1100_nofx4_fade_universe({"RIH7_SPBFUT": _mk_bars(n_prev_steps=30)}) == []
+    assert evaluate_bpv_j25_1100_nofx4_fade_universe({"RIH7_SPBFUT": _mk_bars(extra_bar=True)}) == []
+    assert evaluate_bpv_j25_1100_nofx4_fade_universe({"RIH7_SPBFUT": _mk_bars(spread_bps=20.0)}) == []
+    assert evaluate_bpv_j25_1100_nofx4_fade_universe({"RIH7_SPBFUT": _mk_bars(cur_day_utc=(2026, 12, 27))}) == []
 
 
 def test_iter35_mon_gdsv_and_qexp_wk_2x2_sizing_annotations() -> None:

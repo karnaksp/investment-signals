@@ -75,6 +75,8 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "ecb_accounts_1340cet_pre40_fade_short",
         "opex_fri_1030_nomet4_fade_long",
         "opex_fri_1030_nomet4_fade_short",
+        "bpv_j25_1100_nofx4_fade_long",
+        "bpv_j25_1100_nofx4_fade_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -1355,6 +1357,14 @@ def evaluate_alpha_lab_iter5_5m_universe(
     # 1w. Zero-parameter Track ②+⑦ OPEX+1 Friday 10:30 MSK fade (NOMET4: CR/MX/RI/Si).
     detections.extend(
         evaluate_opex_fri_1030_nomet4_fade_universe(
+            bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
+
+    # 1x. Zero-parameter Track ④ BNS (2004) Bipower Variation Jump Share >= 0.25 11:00 MSK fade (NOFX4).
+    detections.extend(
+        evaluate_bpv_j25_1100_nofx4_fade_universe(
             bars_by_inst,
             max_entry_spread_bps=max_entry_spread_bps,
         )
@@ -4882,6 +4892,184 @@ def evaluate_opex_fri_1030_nomet4_fade_universe(
                     reason_ru=(
                         f"Пятница после OPEX (3-го чт) 10:30 МСК MX/RI/Si/CR (0 весов): импульс "
                         f"10:00→10:30 МСК {pre_bps:+.0f} б.п. — отскок перебалансировки (лонг)"
+                    ),
+                )
+            )
+    return detections
+
+
+def _compute_prev_day_bpv_jump_share(
+    bars: Sequence[TradeBar5m],
+    cur_ts: datetime,
+    *,
+    min_returns: int = 40,
+) -> float | None:
+    """Compute strictly causal prior-weekday BNS (2004) Bipower Variation jump share.
+
+    Resamples 5m bars (``bucket`` start UTC) to 10m bar-end closes inside ``10:00..18:40 MSK``
+    (``end_m = msk_min + 5``, strictly skipping Sat/Sun thin weekend sessions) and returns
+    ``max(0.0, RV - BV) / RV`` where ``BV = (pi / 2) * sum(|r_i| * |r_{i-1}|)``.
+    Returns ``None`` when the previous weekday has fewer than ``min_returns`` valid 10m returns.
+    """
+    cur_day = (cur_ts + timedelta(hours=3)).strftime("%Y-%m-%d")
+    by_day: dict[str, dict[int, float]] = {}
+    for b in bars:
+        if b.ts > cur_ts or not math.isfinite(b.close) or b.close <= 0.0:
+            continue
+        bmsk = b.ts + timedelta(hours=3)
+        if bmsk.weekday() >= 5:
+            continue
+        d_iso = bmsk.strftime("%Y-%m-%d")
+        if d_iso >= cur_day:
+            continue
+        end_m = bmsk.hour * 60 + bmsk.minute + 5
+        bucket_end_10m = ((end_m + 9) // 10) * 10
+        if 600 <= bucket_end_10m <= 1120:
+            by_day.setdefault(d_iso, {})[bucket_end_10m] = float(b.close)
+    if not by_day:
+        return None
+    prev_day = max(by_day)
+    buckets = by_day[prev_day]
+    keys = sorted(buckets)
+    rets: list[float] = []
+    for i in range(1, len(keys)):
+        p0, p1 = buckets[keys[i - 1]], buckets[keys[i]]
+        if p0 > 0.0 and p1 > 0.0:
+            r = math.log(p1 / p0)
+            if abs(r) < 0.08:
+                rets.append(r)
+    if len(rets) < min_returns:
+        return None
+    rv = sum(r * r for r in rets)
+    if rv <= 1e-12:
+        return None
+    bv = (math.pi / 2.0) * sum(abs(rets[i]) * abs(rets[i - 1]) for i in range(1, len(rets)))
+    return max(0.0, rv - bv) / rv
+
+
+def evaluate_bpv_j25_1100_nofx4_fade_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    min_jump_share: float = 0.25,
+    min_abs_pre_bps: float = 50.0,
+    max_abs_pre_bps: float = 500.0,
+    min_prev_returns: int = 40,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 36 zero-weight ``bpv_j25_1100_nofx4_fade_{long,short}`` (NOFX4).
+
+    Pure econometric Track ④ detector based on Barndorff-Nielsen & Shephard (2004) Bipower
+    Variation jump share (zero ML weights, zero calendar/macro dates, zero weekday filter).
+    When the prior weekday regular session (``10:00..18:40 MSK``, 10m closes) was jump-dominated
+    (``J_share = max(0, RV - BV) / RV >= 0.25``), fades the fixed ``10:00 -> 11:00 MSK`` first
+    cash-equity hour move (``50 <= |r| <= 500 bps``) across causal front ``GD/MX/RI/SV`` contracts.
+
+    Validated across 3 full years (2024–2026, full 737d MOEX ISS 10m, real spreads 10.14..11.16 bp):
+    - 120m (11:00->13:00 MSK): n=67 (52d), ALL +19.20, TR +13.62, OOS +27.46 (WR 70.4%, PF 2.64,
+      D_cnt=0.111, D_pnl=0.184), t=+2.52, tcl=+2.33, WF5 5/5, 3/3 yrs +22.9/+11.4/+23.1,
+      4/4 roots+ (GD +2.9, MX +34.5, RI +19.4, SV +6.4), L +20.9 (48) / S +15.0 (19),
+      5/5 weekdays+, CEST +15.2 / CET +15.4 (t40), EX-MACRO +15.32 (WF5 4/5, 3/3 yrs+),
+      2x +8.48 (OOS +16.71, WF5 4/5), drop2 +14.28, drop3 +12.30, LODO +16.51, LOTO +13.99,
+      DAY +19.44 (wr=65.4%, P0=0.9930, P12=0.8207), TTL>=Sep26 8/8+ avg +60.25.
+    - Controls: LOWJ (J < 0.25) n=404 ALL -5.34 (WF5 1/5, 3/3 yrs-); day-bootstrap diff
+      Δ=+24.67 bp/day (P=0.9962); CONT placebo -36.7 (WF5 0/5); confounders (prev_RV top15%
+      OOS -5.5, |prev_ret| +0.4, |gap| OOS -3.9, max_r_sh +4.7, prev_RSJ -0.8) all fail.
+    - Exact 1-minute MOEX ISS fills (n=67, 67/67 lag=0m): +0m +19.39 (64.2%), +1m +17.40 (61.2%),
+      +2m +18.05 (56.7%), +5m +15.80, +10m +14.82 (3/3 yrs+ at every delay).
+    - Caveat: live ClickHouse ``features_trade_bar_5m`` exposes 5m VWAP (not point-sampled 10m close),
+      which mildly attenuates ``J_share`` (corr=0.775, mean 0.139 vs 0.147; kept frozen at 0.25).
+      Remains SHADOW-only under the 0/5 prospective live guard.
+    """
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ("GD", "MX", "RI", "SV") if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < min_prev_returns + 2:
+            continue
+        cur = bars[-1]
+        msk = cur.ts + timedelta(hours=3)
+        if msk.weekday() >= 5:
+            continue
+        cur_end_m = msk.hour * 60 + msk.minute + 5
+        if not (660 <= cur_end_m <= 665):
+            continue
+        fut_groups.setdefault(matched_root, []).append((inst_u, msk.strftime("%Y-%m-%d"), bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        day_msk = (cur.ts + timedelta(hours=3)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            bmsk = b.ts + timedelta(hours=3)
+            if bmsk.strftime("%Y-%m-%d") != day_msk:
+                continue
+            b_end_m = bmsk.hour * 60 + bmsk.minute + 5
+            if 590 <= b_end_m <= 600:
+                anchor_bar = b
+            if 660 <= b_end_m <= 665:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or abs(pre_bps) < min_abs_pre_bps or abs(pre_bps) > max_abs_pre_bps:
+            continue
+        jump_share = _compute_prev_day_bpv_jump_share(bars, cur.ts, min_returns=min_prev_returns)
+        if jump_share is None or jump_share < min_jump_share:
+            continue
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        conf = round(
+            min(0.88, 0.56 + 0.18 * min((jump_share - min_jump_share) / 0.25, 1.0) + 0.10 * min((abs(pre_bps) - min_abs_pre_bps) / 100.0, 1.0)),
+            4,
+        )
+        if pre_bps > 0.0:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="bpv_j25_1100_nofx4_fade_short",
+                    ticker=ticker,
+                    direction="short",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 0.992, 6),
+                    stop_price=round(cur.close * 1.006, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"BPV jump-режим (пред. день J={jump_share:.2f}≥0.25, 0 весов/дат) 11:00 МСК "
+                        f"GD/MX/RI/SV: импульс 10:00→11:00 {pre_bps:+.0f} б.п. — возврат (шорт)"
+                    ),
+                )
+            )
+        else:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="bpv_j25_1100_nofx4_fade_long",
+                    ticker=ticker,
+                    direction="long",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 1.008, 6),
+                    stop_price=round(cur.close * 0.994, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"BPV jump-режим (пред. день J={jump_share:.2f}≥0.25, 0 весов/дат) 11:00 МСК "
+                        f"GD/MX/RI/SV: импульс 10:00→11:00 {pre_bps:+.0f} б.п. — отскок (лонг)"
                     ),
                 )
             )

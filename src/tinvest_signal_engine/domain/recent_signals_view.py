@@ -111,6 +111,8 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "ecb_accounts_1340cet_pre40_fade_short": "Протоколы ЕЦБ 13:40 CET: откат после публикации (шорт)",
     "opex_fri_1030_nomet4_fade_long": "Пятница после OPEX 10:30 МСК MX/RI/Si/CR: отскок (лонг)",
     "opex_fri_1030_nomet4_fade_short": "Пятница после OPEX 10:30 МСК MX/RI/Si/CR: откат (шорт)",
+    "bpv_j25_1100_nofx4_fade_long": "BPV jump-режим 11:00 МСК GD/MX/RI/SV: отскок часа (лонг)",
+    "bpv_j25_1100_nofx4_fade_short": "BPV jump-режим 11:00 МСК GD/MX/RI/SV: откат часа (шорт)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",
