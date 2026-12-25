@@ -32,6 +32,8 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     compute_okx_moex_basis_baseline,
     compute_okx_moex_fast_basis_state,
     compute_okx_rsj_48,
+    evaluate_air_lobeta_sysup_eq_1100_fade_short_universe,
+    evaluate_all8_br75_brbm_1530_cont_long_universe,
     evaluate_alpha_lab_instrument_bars,
     evaluate_alpha_lab_iter5_5m_universe,
     evaluate_amih130_idio150_eq_1800_fade_long_universe,
@@ -423,6 +425,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "cs_rsk_iqr_lo80_eq_1500_fade_long",
             "eq_rsj_iqr_lo80_mxri_1600_cont_long",
             "f_rsj_med_n10_mxri_1130_fade_short",
+            "all8_br75_brbm_1530_cont_long",
+            "air_lobeta_sysup_eq_1100_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7351,7 +7355,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 158
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 160
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -8972,7 +8976,109 @@ def test_iter76_eq_rsj_mxri1600_f_rsj_mxri1130_and_zero_drop_sizing() -> None:
     assert len(rv_hi) == 1
     assert len(rv_lo) == 1
     assert len(rv_fb) == 1
-    assert "size=1.4x" in rv_hi[0].reason_ru
-    assert "size=0.6x" in rv_lo[0].reason_ru
+    assert "size=1.6x" in rv_hi[0].reason_ru
+    assert "size=0.4x" in rv_lo[0].reason_ru
     assert "cs_rsj_iqr=" not in rv_fb[0].reason_ru
     assert rv_hi[0].confidence_score > rv_lo[0].confidence_score
+
+
+def test_iter77_all8_br75_brbm1530_air_lobeta_eq1100_and_2x2_sizing() -> None:
+    """Verify Iteration 77 ALL8 breadth BR/BM 15:30, low-beta AIR CORE-25 11:00 & 2x2 BBK26 sizing."""
+    new_types = ("all8_br75_brbm_1530_cont_long", "air_lobeta_sysup_eq_1100_fade_short")
+    for st in new_types:
+        assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert st in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+        label = signal_type_label_ru(st)
+        assert label
+        assert label != st
+
+    day_cur = date(2026, 12, 24)  # Thursday
+
+    # 1. all8_br75_brbm_1530_cont_long (6/8 positive breadth >= 0.75 vs 2/8 negative control)
+    def _mk_all8_1530(*, risk_on: bool, spread_bps: float = 2.0) -> dict[str, list[TradeBar5m]]:
+        roots = ("GDH7", "SVH7", "MXH7", "RIH7", "SiH7", "CRH7", "BRF7", "BMF7")
+        out: dict[str, list[TradeBar5m]] = {}
+        t10 = datetime(day_cur.year, day_cur.month, day_cur.day, 7, 0, tzinfo=UTC)
+        t14 = datetime(day_cur.year, day_cur.month, day_cur.day, 10, 55, tzinfo=UTC)
+        t1530 = datetime(day_cur.year, day_cur.month, day_cur.day, 12, 25, tzinfo=UTC)
+        for idx, sec in enumerate(roots):
+            is_up = (idx < 6 or sec in ("BRF7", "BMF7")) if risk_on else (sec in ("BRF7", "BMF7"))
+            p10 = 100.0
+            p14 = 100.0
+            if sec in ("BRF7", "BMF7"):
+                p1530 = 100.8
+            else:
+                p1530 = 100.5 if is_up else 99.5
+            bs = []
+            for k in range(6):
+                tk = t10 + timedelta(minutes=k * 10)
+                bs.append(TradeBar5m(ts=tk, close=p10, sum_qty=50.0, sum_pv=p10 * 50.0, n_trades=5, spread_bps=2.0))
+            bs.append(TradeBar5m(ts=t14, close=p14, sum_qty=50.0, sum_pv=p14 * 50.0, n_trades=5, spread_bps=2.0))
+            bs.append(TradeBar5m(ts=t1530, close=p1530, sum_qty=50.0, sum_pv=p1530 * 50.0, n_trades=5, spread_bps=spread_bps))
+            out[f"{sec}_SPBFUT"] = bs
+        return out
+
+    f_hit = evaluate_all8_br75_brbm_1530_cont_long_universe(_mk_all8_1530(risk_on=True))
+    assert len(f_hit) == 2
+    assert {d.ticker for d in f_hit} == {"BMF7", "BRF7"}
+    assert all(d.signal_type == "all8_br75_brbm_1530_cont_long" for d in f_hit)
+    assert all(d.direction == "long" for d in f_hit)
+    assert evaluate_all8_br75_brbm_1530_cont_long_universe(_mk_all8_1530(risk_on=False)) == []
+    assert evaluate_all8_br75_brbm_1530_cont_long_universe(_mk_all8_1530(risk_on=True, spread_bps=20.0)) == []
+    assert evaluate_all8_br75_brbm_1530_cont_long_universe(
+        _mk_all8_1530(risk_on=True),
+        cbr_key_rate_dates=frozenset({day_cur.isoformat()}),
+    ) == []
+
+    # 2. air_lobeta_sysup_eq_1100_fade_short (low-beta <=0.85 triggers, high-beta & flat EW rejected)
+    prev_wds = [
+        date(2026, 11, 20) + timedelta(days=k)
+        for k in range(40)
+        if (date(2026, 11, 20) + timedelta(days=k)).weekday() < 5
+    ]
+    prev_wds = [d for d in prev_wds if d < day_cur][-18:]
+    syms14 = [
+        "SBER", "SBERP", "GAZP", "LKOH", "ROSN", "NVTK", "GMKN",
+        "PLZL", "TATN", "TATNP", "SNGS", "MTSS", "MGNT", "IRAO",
+    ]
+
+    def _mk_air_uni(*, ew_up: bool = True, spike_low_beta: bool = True) -> dict[str, list[TradeBar5m]]:
+        out: dict[str, list[TradeBar5m]] = {}
+        for si, sym in enumerate(syms14):
+            bs: list[TradeBar5m] = []
+            # Low beta (~0.3 -> clamped 0.3) for PLZL, high beta (~1.6) for GAZP, ~1.0 for others
+            sym_beta = 0.3 if sym == "PLZL" else (1.6 if sym == "GAZP" else 1.0)
+            for di, dd in enumerate(prev_wds):
+                mkt = 0.015 if di % 2 == 0 else -0.015
+                t_o = datetime(dd.year, dd.month, dd.day, 7, 0, tzinfo=UTC)
+                t_c = datetime(dd.year, dd.month, dd.day, 14, 55, tzinfo=UTC)
+                p_o = 100.0
+                p_c = 100.0 * (1.0 + sym_beta * mkt + (0.0005 if si % 3 == 0 else -0.0005))
+                bs.append(TradeBar5m(ts=t_o, close=p_o, sum_qty=100.0, sum_pv=p_o * 100.0, n_trades=10, spread_bps=2.0))
+                bs.append(TradeBar5m(ts=t_c, close=p_c, sum_qty=100.0, sum_pv=p_c * 100.0, n_trades=10, spread_bps=2.0))
+            t10 = datetime(day_cur.year, day_cur.month, day_cur.day, 7, 0, tzinfo=UTC)
+            t11 = datetime(day_cur.year, day_cur.month, day_cur.day, 7, 55, tzinfo=UTC)
+            base_mv = 100.4 if ew_up else 100.0
+            if spike_low_beta and sym == "PLZL":
+                p11 = 102.2
+            elif (not spike_low_beta) and sym == "GAZP":
+                p11 = 102.2
+            else:
+                p11 = base_mv
+            bs.append(TradeBar5m(ts=t10, close=100.0, sum_qty=100.0, sum_pv=10_000.0, n_trades=10, spread_bps=2.0))
+            bs.append(TradeBar5m(ts=t11, close=p11, sum_qty=100.0, sum_pv=p11 * 100.0, n_trades=10, spread_bps=2.0))
+            out[f"{sym}_TQBR"] = bs
+        return out
+
+    a_hit = evaluate_air_lobeta_sysup_eq_1100_fade_short_universe(_mk_air_uni(ew_up=True, spike_low_beta=True))
+    assert len(a_hit) == 1
+    assert a_hit[0].signal_type == "air_lobeta_sysup_eq_1100_fade_short"
+    assert a_hit[0].ticker == "PLZL"
+    assert a_hit[0].direction == "short"
+    assert evaluate_air_lobeta_sysup_eq_1100_fade_short_universe(_mk_air_uni(ew_up=True, spike_low_beta=False)) == []
+    assert evaluate_air_lobeta_sysup_eq_1100_fade_short_universe(_mk_air_uni(ew_up=False, spike_low_beta=True)) == []
+    assert evaluate_air_lobeta_sysup_eq_1100_fade_short_universe(
+        _mk_air_uni(ew_up=True, spike_low_beta=True),
+        cbr_key_rate_dates=frozenset({day_cur.isoformat()}),
+    ) == []
