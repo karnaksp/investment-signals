@@ -24,6 +24,10 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     OkxMoexBasisBaseline,
     OkxMoexFastBasisState,
     TradeBar5m,
+    _compute_all6_eq_vs_fx_bp,
+    _compute_all6_hodge_phi_diff,
+    _compute_all6_met_vs_fx_norm,
+    _compute_all6_return_diff_bps,
     _compute_bpq_semibetas_series,
     _compute_day_cusum_last,
     _is_uk_bst_date,
@@ -70,10 +74,13 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_fair6_rvrk70_mxri_1300_resup45_fade_short_universe,
     evaluate_fair6_sysup_mxri_1500_resup80_cont_long_universe,
     evaluate_forts_prewew50_sicr_1530_resdn45_cont_short_universe,
+    evaluate_fhmxri10_hb115_sysdn_eq_1700_resup60to100_fade_short_universe,
+    evaluate_fmetfx_n30_mxri_1700_resdn45_fade_long_universe,
     evaluate_fpew50_all6_1030_resup45_fade_short_universe,
     evaluate_fpew50_mxri_1400_resdn45_cont_short_universe,
     evaluate_fpew50_sysdn_eq_1800_resup100_fade_short_universe,
     evaluate_fprsj_lo10_nofx4_1730_resdn80_cont_short_universe,
+    evaluate_fsicr30_all6_1730_rawdn80_cont_short_universe,
     evaluate_disp80_gdsv_1400_fade_universe,
     evaluate_disp85_eq_1100_fade_short_universe,
     evaluate_disp85_idio120_eq_1400_fade_universe,
@@ -487,6 +494,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "fib_dn25_efcurv_lo08_eq_1800_resup100_fade_short",
             "fgdsi_hi20_mxri_1410_resup80_fade_short",
             "fmxri_hi25_lb85_eq_1800_resup100_fade_short",
+            "fmetfx_n30_mxri_1700_resdn45_fade_long",
+            "fsicr30_all6_1730_rawdn80_cont_short",
+            "fhmxri10_hb115_sysdn_eq_1700_resup60to100_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7420,7 +7430,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 198
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 201
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -11661,7 +11671,7 @@ def test_iter92_efwk_1130_fib_efcurv_1800_and_4_sizing_tags() -> None:
     fmm = _compute_all6_am_med_mean_gap_bps(b_s2, day_cur.isoformat(), 1080)
     assert fmm is not None and fmm <= -8.0
     hs2 = evaluate_ewick_lo20_hb115_eq_1800_resup100_fade_short_universe(b_s2)
-    assert len(hs2) == 1 and "f_mm_size=1.4x" in hs2[0].reason_ru
+    assert len(hs2) == 1 and "f_mm=-16.7≤-8 & F_eq_fx=-50≤-50 (size=1.6x)" in hs2[0].reason_ru
 
     # 3d. eib_dn25_mm_lo10_allb_sysdn_eq_1800 sizing: mx_si_levy_size=1.4x when Levy>=+0.25
     b_s3: dict[str, list[TradeBar5m]] = {}
@@ -11836,5 +11846,128 @@ def test_iter93_levy_area_detectors_and_sizing_helpers() -> None:
         ]
     ac1 = _compute_core25_cross_ac1_med(b_ac, day_cur.isoformat(), 1080)
     assert ac1 is not None and ac1 < -0.5
+
+
+def test_iter94_wedges_hodge_detectors_and_catalog() -> None:
+    new_sigs = (
+        "fmetfx_n30_mxri_1700_resdn45_fade_long",
+        "fsicr30_all6_1730_rawdn80_cont_short",
+        "fhmxri10_hb115_sysdn_eq_1700_resup60to100_fade_short",
+    )
+    for sig in new_sigs:
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert signal_type_label_ru(sig) != sig
+
+    def _bar(dd: date, hu: int, mu: int, px: float) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(dd.year, dd.month, dd.day, hu, mu, tzinfo=UTC),
+            close=px,
+            sum_qty=100.0,
+            sum_pv=px * 100.0,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    eq_syms = sorted(ALPHA_LAB_CORE_25_TQBR)[:15]
+    hist_days = []
+    d_ptr = date(2026, 11, 2)
+    while len(hist_days) < 20:
+        if d_ptr.weekday() < 5:
+            hist_days.append(d_ptr)
+        d_ptr += timedelta(days=1)
+    while d_ptr.weekday() >= 5:
+        d_ptr += timedelta(days=1)
+    day_cur = d_ptr
+
+    # 1. F_met_vs_fx_norm >= +0.30 -> MX/RI 17:00 B45U fade long
+    b1: dict[str, list[TradeBar5m]] = {}
+    for rt in ("CR", "GD", "MX", "RI", "SV", "SI"):
+        inst = f"{rt}H7_SPBFUT"
+        bs = []
+        for di, dd in enumerate(hist_days):
+            mkt = 0.005 if di % 2 == 0 else -0.005
+            bs.append(_bar(dd, 6, 55, 100.0))
+            bs.append(_bar(dd, 15, 35, 100.0 * (1.0 + mkt)))
+        if rt in ("GD", "SV"):
+            pts = [(6, 55, 100.0), (11, 55, 101.0), (13, 55, 101.5)]
+        elif rt in ("SI", "CR"):
+            pts = [(6, 55, 100.0), (11, 55, 100.0), (13, 55, 99.5)]
+        elif rt == "MX":
+            pts = [(6, 55, 100.0), (11, 55, 101.0), (13, 55, 99.5)]
+        else:
+            pts = [(6, 55, 100.0), (11, 55, 100.0), (13, 55, 100.0)]
+        for hu, mu, px in pts:
+            bs.append(_bar(day_cur, hu, mu, px))
+        b1[inst] = bs
+    mfn = _compute_all6_met_vs_fx_norm(b1, day_cur.isoformat(), 1020)
+    assert mfn is not None and mfn >= 0.45
+    h1 = evaluate_fmetfx_n30_mxri_1700_resdn45_fade_long_universe(b1)
+    assert len(h1) == 1
+    assert h1[0].signal_type == "fmetfx_n30_mxri_1700_resdn45_fade_long"
+    assert h1[0].direction == "long"
+    assert h1[0].ticker == "MXH7"
+
+    # 2. F_si_minus_cr_bp >= +30 -> ALL6 17:30 RAW B80U cont short
+    b2: dict[str, list[TradeBar5m]] = {}
+    for rt in ("CR", "GD", "MX", "RI", "SV", "SI"):
+        inst = f"{rt}H7_SPBFUT"
+        p_end = 99.0 if rt == "MX" else (100.5 if rt == "SI" else 100.0)
+        b2[inst] = [_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 14, 25, p_end)]
+    sicr = _compute_all6_return_diff_bps(b2, day_cur.isoformat(), 1050, root_a="SI", root_b="CR")
+    assert sicr is not None and abs(sicr - 50.0) < 1e-6
+    h2 = evaluate_fsicr30_all6_1730_rawdn80_cont_short_universe(b2)
+    assert len(h2) == 1
+    assert h2[0].signal_type == "fsicr30_all6_1730_rawdn80_cont_short"
+    assert h2[0].direction == "short"
+    assert h2[0].ticker == "MXH7"
+
+    # 3. Hodge-Helmholtz MX-RI >= +0.10 -> CORE-25 17:00 HB115 SYSDN B60_100 fade short
+    b3: dict[str, list[TradeBar5m]] = {}
+    hb_sym = eq_syms[0]
+    for sym in eq_syms:
+        bs = []
+        for di, dd in enumerate(hist_days):
+            mkt = 0.005 if di % 2 == 0 else -0.005
+            sr = 1.5 * mkt if sym == hb_sym else mkt
+            bs.append(_bar(dd, 7, 0, 100.0))
+            bs.append(_bar(dd, 11, 55, 100.0 * (1.0 + sr)))
+            bs.append(_bar(dd, 14, 55, 100.0 * (1.0 + sr)))
+        bs.append(_bar(day_cur, 9, 55, 100.0))  # 13:00 MSK
+        # EW ~ -0.35% (-35 bps <= -20); hb_sym=+0.25% -> res ~ +25 - 1.5*(-35) = +77.5 in [60,100)
+        bs.append(_bar(day_cur, 13, 55, 100.25 if sym == hb_sym else 99.60))  # 17:00 MSK
+        b3[sym] = bs
+    for rt in ("CR", "GD", "MX", "RI", "SV", "SI"):
+        inst = f"{rt}H7_SPBFUT"
+        if rt == "MX":
+            pts = [(6, 55, 100.0), (8, 55, 102.0), (10, 55, 102.0), (12, 55, 102.0), (13, 55, 102.0)]
+        elif rt == "RI":
+            pts = [(6, 55, 100.0), (8, 55, 100.0), (10, 55, 100.0), (12, 55, 100.0), (13, 55, 102.0)]
+        elif rt == "GD":
+            pts = [(6, 55, 100.0), (8, 55, 100.4), (10, 55, 100.2), (12, 55, 100.6), (13, 55, 100.4)]
+        elif rt == "SV":
+            pts = [(6, 55, 100.0), (8, 55, 100.1), (10, 55, 100.5), (12, 55, 100.2), (13, 55, 100.3)]
+        elif rt == "SI":
+            pts = [(6, 55, 100.0), (8, 55, 99.8), (10, 55, 100.2), (12, 55, 99.7), (13, 55, 100.1)]
+        else:
+            pts = [(6, 55, 100.0), (8, 55, 99.9), (10, 55, 100.1), (12, 55, 99.8), (13, 55, 100.2)]
+        b3[inst] = [_bar(day_cur, hu, mu, px) for hu, mu, px in pts]
+    hdiff = _compute_all6_hodge_phi_diff(b3, day_cur.isoformat(), 1020, roots_a=("MX",), roots_b=("RI",))
+    assert hdiff is not None and hdiff >= 0.15
+    h3 = evaluate_fhmxri10_hb115_sysdn_eq_1700_resup60to100_fade_short_universe(b3)
+    assert [x.ticker for x in h3] == [hb_sym.split("_")[0]]
+    assert h3[0].signal_type == "fhmxri10_hb115_sysdn_eq_1700_resup60to100_fade_short"
+    assert h3[0].direction == "short"
+
+    # 4. Direct unit test for _compute_all6_eq_vs_fx_bp
+    b_efx: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 14, 55, 99.0)],
+        "RIH7_SPBFUT": [_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 14, 55, 99.0)],
+        "SIH7_SPBFUT": [_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 14, 55, 100.5)],
+        "CRH7_SPBFUT": [_bar(day_cur, 6, 55, 100.0), _bar(day_cur, 14, 55, 100.5)],
+    }
+    efx = _compute_all6_eq_vs_fx_bp(b_efx, day_cur.isoformat(), 1080)
+    assert efx is not None and abs(efx - (-150.0)) < 1e-6
 
 
