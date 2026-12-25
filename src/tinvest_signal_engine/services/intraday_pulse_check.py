@@ -12,6 +12,9 @@ from tinvest_signal_engine.domain.market_regime import (
     MarketRegimeSnapshot,
     is_moex_holiday,
 )
+from tinvest_signal_engine.domain.us_market_calendar import (
+    is_us_market_trading_day,
+)
 from tinvest_signal_engine.services.market_pulse import (
     build_redis_client,
     refresh_market_regime_once,
@@ -59,6 +62,9 @@ def run_intraday_check(
 
     client = build_redis_client()
     msk_today = today_msk or (datetime.now(tz=UTC) + timedelta(hours=3)).date()
+    if slot == "pre_us" and not ignore_holiday and not is_us_market_trading_day(msk_today):
+        logger.info("Intraday pre-US check skipped: US markets closed (%s, %s)", label, msk_today.isoformat())
+        return None
     idem_key = f"checkpoint:sent:{msk_today.isoformat()}:{slot}"
     if send and client is not None and client.get(idem_key):
         logger.info("Intraday checkpoint %s already sent today; skipping duplicate", idem_key)

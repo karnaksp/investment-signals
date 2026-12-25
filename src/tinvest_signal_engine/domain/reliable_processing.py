@@ -40,6 +40,7 @@ _POLICY_SUPPRESSED_DELIVERY_REASONS = frozenset(
         "config_shadow_override",
         "shadow_policy_not_promoted",
         "short_not_available_in_tinvest",
+        "us_market_holiday_blocked",
     }
 )
 _POLICY_SUPPRESSED_DELIVERY_PREFIXES = ("pre_entry_",)

@@ -8,6 +8,8 @@ from statistics import fmean
 from typing import TYPE_CHECKING, Literal
 from zoneinfo import ZoneInfo
 
+from tinvest_signal_engine.domain.us_market_calendar import is_us_market_trading_day
+
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
     from datetime import date
@@ -435,6 +437,8 @@ def detect_us_open_judas_swing(
     if trig_range <= 0:
         return None
 
+    if not is_us_market_trading_day(trig.bucket_start):
+        return None
     trig_msk = trig.bucket_start.astimezone(_MOSCOW)
     trig_mins = trig_msk.hour * 60 + trig_msk.minute
     if not (config.us_open_mins_msk <= trig_mins <= config.us_active_end_mins_msk):

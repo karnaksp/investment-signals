@@ -10,6 +10,8 @@ from datetime import UTC, date, datetime, time
 from enum import StrEnum
 from zoneinfo import ZoneInfo
 
+from tinvest_signal_engine.domain.us_market_calendar import is_us_market_trading_day
+
 _MSK = ZoneInfo("Europe/Moscow")
 
 
@@ -414,7 +416,7 @@ def classify_moex_session_phase(at: datetime) -> MoexSessionPhase:
     if time(14, 5) <= t < time(16, 25):
         return MoexSessionPhase.MAIN_ACTIVE
     if time(16, 25) <= t < time(17, 15):
-        return MoexSessionPhase.US_OPEN
+        return MoexSessionPhase.US_OPEN if is_us_market_trading_day(local) else MoexSessionPhase.MAIN_ACTIVE
     if time(17, 15) <= t < time(18, 40):
         return MoexSessionPhase.MAIN_ACTIVE
     if time(18, 40) <= t < time(18, 50):

@@ -7,6 +7,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.number_format import signed_float
+from tinvest_signal_engine.domain.us_market_calendar import (
+    is_us_market_trading_day,
+    is_us_premarket_quote_fresh,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -124,7 +128,9 @@ def evaluate_pre_us_checkpoint(
     external_quotes: Sequence[ExternalVenueQuote] = (),
     cross_venue_snapshot: CrossVenueSnapshot | None = None,
 ) -> IntradayCheckpointMessage | None:
-    """16:15 MSK pre-US & evening check: macro calendar, global divergence, US premarket & Neo basis."""
+    """16:15 MSK pre-US & evening check: silent when US markets are closed (holidays/weekends)."""
+    if not is_us_market_trading_day(snapshot.captured_at):
+        return None
     evening_events = [
         ev
         for ev in calendar_events
@@ -141,7 +147,12 @@ def evaluate_pre_us_checkpoint(
     ]
     premarket_movers: list[tuple[str, float]] = []
     for eq in external_quotes:
-        if eq.asset_group == "us_equity" and eq.premarket_price and eq.official_close and eq.official_close > 0:
+        if (
+            eq.asset_group == "us_equity"
+            and is_us_premarket_quote_fresh(eq, snapshot.captured_at)
+            and eq.premarket_price is not None
+            and eq.official_close is not None
+        ):
             pm_pct = ((eq.premarket_price - eq.official_close) / eq.official_close) * 100.0
             if abs(pm_pct) >= 1.5:
                 premarket_movers.append((eq.symbol.split(":", maxsplit=1)[-1], round(pm_pct, 2)))

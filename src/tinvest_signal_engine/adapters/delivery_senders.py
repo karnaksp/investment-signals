@@ -48,6 +48,7 @@ from tinvest_signal_engine.domain.signal_alignment import (
     evaluate_pre_entry_alignment,
 )
 from tinvest_signal_engine.domain.signal_clustering import SignalClusterTracker
+from tinvest_signal_engine.domain.us_market_calendar import is_us_market_trading_day
 from tinvest_signal_engine.models import TriggerSignal
 from tinvest_signal_engine.sinks import TelegramAlertSink, WebhookAlertSink
 
@@ -58,6 +59,29 @@ if TYPE_CHECKING:
 
 
 logger = logging.getLogger(__name__)
+
+_US_TRADING_DAY_REQUIRED_SIGNALS: frozenset[str] = frozenset(
+    {
+        "us_judas_long",
+        "us_judas_short",
+        "us_premarket_neo_lead_lag_long",
+        "us_premarket_neo_lead_lag_short",
+        "post_clearing_us_catchup_long",
+        "post_clearing_us_catchup_short",
+    }
+)
+
+
+def _is_us_stocks_only_session_alert(signal: TriggerSignal) -> bool:
+    if signal.signal_type not in SESSION_SIGNAL_TYPES:
+        return False
+    payload = signal.payload or {}
+    raw_events = payload.get("events")
+    if isinstance(raw_events, list) and raw_events:
+        sids = [str(r.get("session_id") or "").strip().lower() for r in raw_events if isinstance(r, dict)]
+        return bool(sids) and all(sid == "us_stocks" for sid in sids)
+    raw_sid = str(payload.get("session_id") or "").strip().lower()
+    return raw_sid == "us_stocks"
 
 
 class ConfiguredDeliverySender:
@@ -120,6 +144,12 @@ class ConfiguredDeliverySender:
             signal.ticker, signal.class_code
         ):
             raise DeliveryFailure("us_session_unlinked_instrument")
+        if signal.signal_type in _US_TRADING_DAY_REQUIRED_SIGNALS and not is_us_market_trading_day(
+            signal.detected_at
+        ):
+            raise DeliveryFailure("us_market_holiday_blocked")
+        if _is_us_stocks_only_session_alert(signal) and not is_us_market_trading_day(signal.detected_at):
+            raise DeliveryFailure("us_market_holiday_blocked")
         if is_thin_session_blocked_signal(signal.signal_type, signal.detected_at):
             raise DeliveryFailure("thin_session_structural_blocked")
         if self._is_short_blocked_by_tinvest(signal):
