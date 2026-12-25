@@ -34,8 +34,13 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     _compute_all6_pos_in_rng_med,
     _compute_all6_return_diff_bps,
     _compute_e_dom_minus_mxri_norm,
+    _compute_e_bank_minus_met_norm,
+    _compute_e_bank_pos,
     _compute_e_met_minus_gdsv_norm_chg1h,
+    _compute_e_met_minus_oil_norm,
     _compute_e_oil_minus_dom_norm,
+    _compute_all6_met_minus_fx_pos_chg1h,
+    _compute_all6_mxri_minus_fx_pos,
     _compute_all6_sector_norm,
     _compute_bpq_semibetas_series,
     _compute_day_cusum_last,
@@ -93,10 +98,13 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_fprsj_lo10_nofx4_1730_resdn80_cont_short_universe,
     evaluate_fsicr30_all6_1730_rawdn80_cont_short_universe,
     evaluate_edommxri25_gdsv_1600_rawup45_fade_short_universe,
+    evaluate_ebnkmet30_lb85_eq_1200_resdn100_fade_long_universe,
     evaluate_efposd28_hb115_eq_1600_resup60to100_cont_long_universe,
     evaluate_emetgdsvc1_20_mxri_1400_rawdn45_cont_short_universe,
+    evaluate_emoil25_hb115_sup_eq_1800_resup100_fade_short_universe,
     evaluate_eoildom25_sysdn_eq_1800_resdn100_fade_long_universe,
     evaluate_fhgeqfxc2_20_nofx4_1630_resdn80_cont_short_universe,
+    evaluate_fmfp_c1_hi30_sup_eq_1800_resup100_fade_short_universe,
     evaluate_hgmetfx30_eq_1300_resup100_fade_short_universe,
     evaluate_hgsicr25_nomx5_1330_resdn45_fade_long_universe,
     evaluate_hsicr12_gdsv_1740_rawdn80_cont_short_universe,
@@ -524,6 +532,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "eoildom25_sysdn_eq_1800_resdn100_fade_long",
             "emetgdsvc1_20_mxri_1400_rawdn45_cont_short",
             "edommxri25_gdsv_1600_rawup45_fade_short",
+            "ebnkmet30_lb85_eq_1200_resdn100_fade_long",
+            "fmfp_c1_hi30_sup_eq_1800_resup100_fade_short",
+            "emoil25_hb115_sup_eq_1800_resup100_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7457,7 +7468,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 209
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 212
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -12389,5 +12400,158 @@ def test_iter97_sector_wedges_and_sizings() -> None:
     ]
     h195 = evaluate_efposd28_hb115_eq_1600_resup60to100_cont_long_universe(b4)
     assert len(h195) == 1 and "size=1.4x" in h195[0].reason_ru
+
+
+def test_iter98_ebnkmet_fmfp_emoil_and_sizings() -> None:
+    new_sigs = (
+        "ebnkmet30_lb85_eq_1200_resdn100_fade_long",
+        "fmfp_c1_hi30_sup_eq_1800_resup100_fade_short",
+        "emoil25_hb115_sup_eq_1800_resup100_fade_short",
+    )
+    for sig in new_sigs:
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert signal_type_label_ru(sig) != sig
+
+    def _bar(dd: date, hu: int, mu: int, px: float) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(dd.year, dd.month, dd.day, hu, mu, tzinfo=UTC),
+            close=px,
+            sum_qty=100.0,
+            sum_pv=px * 100.0,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    eq_syms = sorted(ALPHA_LAB_CORE_25_TQBR)
+    hist_days: list[date] = []
+    d_ptr = date(2026, 11, 2)
+    while len(hist_days) < 20:
+        if d_ptr.weekday() < 5:
+            hist_days.append(d_ptr)
+        d_ptr += timedelta(days=1)
+    while d_ptr.weekday() >= 5:
+        d_ptr += timedelta(days=1)
+    day_cur = d_ptr
+
+    bank_set = {"MOEX_TQBR", "SBER_TQBR", "SBERP_TQBR", "VTBR_TQBR"}
+    met_set = {"ALRS_TQBR", "CHMF_TQBR", "GMKN_TQBR", "NLMK_TQBR", "PLZL_TQBR"}
+    oil_set = {"GAZP_TQBR", "LKOH_TQBR", "NVTK_TQBR", "ROSN_TQBR", "SNGS_TQBR", "TATN_TQBR", "TATNP_TQBR"}
+
+    # 1. ebnkmet30_lb85_eq_1200_resdn100_fade_long (E_BANK=-100bp, E_MET=+100bp -> bnk_met < -0.30, beta<=0.85)
+    b1: dict[str, list[TradeBar5m]] = {}
+    lb_sym = "MTSS_TQBR"
+    for sym in eq_syms:
+        bs: list[TradeBar5m] = []
+        for di, dd in enumerate(hist_days):
+            mkt = 0.005 if di % 2 == 0 else -0.005
+            sret = 0.5 * mkt if sym == lb_sym else mkt
+            bs.append(_bar(dd, 7, 0, 100.0))
+            bs.append(_bar(dd, 11, 55, 100.0 * (1.0 + sret)))
+            bs.append(_bar(dd, 14, 55, 100.0 * (1.0 + sret)))
+        bs.append(_bar(day_cur, 6, 55, 100.0))  # 10:00 MSK
+        if sym == lb_sym:
+            bs.append(_bar(day_cur, 8, 55, 98.2))  # 12:00 MSK (-180bp residual)
+        elif sym in bank_set:
+            bs.append(_bar(day_cur, 8, 55, 99.0))
+        elif sym in met_set:
+            bs.append(_bar(day_cur, 8, 55, 101.0))
+        else:
+            bs.append(_bar(day_cur, 8, 55, 100.0))
+        b1[sym] = bs
+    bnk_met = _compute_e_bank_minus_met_norm(b1, day_cur.isoformat(), 720)
+    assert bnk_met is not None and bnk_met <= -0.30
+    hits1 = evaluate_ebnkmet30_lb85_eq_1200_resdn100_fade_long_universe(b1)
+    assert len(hits1) >= 1
+    assert all(h.signal_type == "ebnkmet30_lb85_eq_1200_resdn100_fade_long" for h in hits1)
+    assert all(h.direction == "long" for h in hits1)
+
+    # 2. fmfp_c1_hi30_sup_eq_1800_resup100_fade_short (Δ1h F_met_pos - F_fx_pos >= +0.30)
+    b2: dict[str, list[TradeBar5m]] = {}
+    for sym in eq_syms:
+        bs2: list[TradeBar5m] = []
+        for di, dd in enumerate(hist_days):
+            mkt = 0.005 if di % 2 == 0 else -0.005
+            bs2.append(_bar(dd, 7, 0, 100.0))
+            bs2.append(_bar(dd, 11, 55, 100.0 * (1.0 + mkt)))
+            bs2.append(_bar(dd, 14, 55, 100.0 * (1.0 + mkt)))
+        bs2.append(_bar(day_cur, 11, 55, 100.0))  # 15:00 MSK
+        bs2.append(_bar(day_cur, 14, 55, 102.0 if sym == "SBER_TQBR" else 100.4))  # 18:00 MSK
+        b2[sym] = bs2
+    for rt in ("GD", "SV"):
+        b2[f"{rt}H7_SPBFUT"] = [
+            _bar(day_cur, 6, 55, 100.0),   # 10:00
+            _bar(day_cur, 8, 55, 101.0),   # 12:00
+            _bar(day_cur, 10, 55, 99.0),   # 14:00
+            _bar(day_cur, 13, 55, 99.0),   # 17:00 (pos=-1.0)
+            _bar(day_cur, 14, 55, 101.0),  # 18:00 (pos=+1.0)
+        ]
+    for rt in ("SI", "CR"):
+        b2[f"{rt}H7_SPBFUT"] = [
+            _bar(day_cur, 6, 55, 100.0),
+            _bar(day_cur, 8, 55, 99.0),
+            _bar(day_cur, 10, 55, 101.0),
+            _bar(day_cur, 13, 55, 101.0),  # 17:00 (pos=+1.0)
+            _bar(day_cur, 14, 55, 99.0),   # 18:00 (pos=-1.0)
+        ]
+    fmfp = _compute_all6_met_minus_fx_pos_chg1h(b2, day_cur.isoformat(), 1080)
+    assert fmfp is not None and fmfp >= 0.30
+    hits2 = evaluate_fmfp_c1_hi30_sup_eq_1800_resup100_fade_short_universe(b2)
+    assert len(hits2) >= 1
+    assert all(h.signal_type == "fmfp_c1_hi30_sup_eq_1800_resup100_fade_short" for h in hits2)
+    assert all(h.direction == "short" for h in hits2)
+
+    # 3. emoil25_hb115_sup_eq_1800_resup100_fade_short (E_MET-E_OIL >= +0.25, beta >= 1.15)
+    b3: dict[str, list[TradeBar5m]] = {}
+    hb_sym = "SBER_TQBR"
+    for sym in eq_syms:
+        bs3: list[TradeBar5m] = []
+        for di, dd in enumerate(hist_days):
+            mkt = 0.005 if di % 2 == 0 else -0.005
+            sret = 1.4 * mkt if sym == hb_sym else mkt
+            bs3.append(_bar(dd, 7, 0, 100.0))
+            bs3.append(_bar(dd, 11, 55, 100.0 * (1.0 + sret)))
+            bs3.append(_bar(dd, 14, 55, 100.0 * (1.0 + sret)))
+        bs3.append(_bar(day_cur, 6, 55, 100.0))  # 10:00
+        bs3.append(_bar(day_cur, 10, 55, 100.0))  # 14:00
+        if sym == hb_sym:
+            bs3.append(_bar(day_cur, 14, 55, 102.2))  # 18:00 (+220bp -> residual > +100bp)
+        elif sym in met_set:
+            bs3.append(_bar(day_cur, 14, 55, 101.0))
+        elif sym in oil_set:
+            bs3.append(_bar(day_cur, 14, 55, 99.0))
+        else:
+            bs3.append(_bar(day_cur, 14, 55, 100.5))
+        b3[sym] = bs3
+    met_oil = _compute_e_met_minus_oil_norm(b3, day_cur.isoformat(), 1080)
+    assert met_oil is not None and met_oil >= 0.25
+    hits3 = evaluate_emoil25_hb115_sup_eq_1800_resup100_fade_short_universe(b3)
+    assert len(hits3) >= 1
+    assert all(h.signal_type == "emoil25_hb115_sup_eq_1800_resup100_fade_short" for h in hits3)
+    assert all(h.direction == "short" for h in hits3)
+
+    # 4. Sizing helper sanity checks (193 F_mxri_minus_fx_pos, 188 E_bank_pos)
+    b4: dict[str, list[TradeBar5m]] = {}
+    for rt in ("MX", "RI"):
+        b4[f"{rt}H7_SPBFUT"] = [
+            _bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 55, 99.0),
+            _bar(day_cur, 8, 55, 100.0), _bar(day_cur, 9, 55, 101.0),
+        ]
+    for rt in ("SI", "CR"):
+        b4[f"{rt}H7_SPBFUT"] = [
+            _bar(day_cur, 6, 55, 100.0), _bar(day_cur, 7, 55, 101.0),
+            _bar(day_cur, 8, 55, 100.0), _bar(day_cur, 9, 55, 99.0),
+        ]
+    mf_pos = _compute_all6_mxri_minus_fx_pos(b4, day_cur.isoformat(), 780)
+    assert mf_pos is not None and mf_pos >= 0.35
+    for sym in bank_set:
+        b4[sym] = [
+            _bar(day_cur, 6, 55, 100.0), _bar(day_cur, 8, 55, 101.0),
+            _bar(day_cur, 11, 55, 99.5), _bar(day_cur, 14, 55, 99.0),
+        ]
+    bp = _compute_e_bank_pos(b4, day_cur.isoformat(), 1080)
+    assert bp is not None and bp <= -0.50
+
 
 
