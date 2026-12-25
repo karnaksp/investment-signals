@@ -7,6 +7,7 @@ import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.number_format import signed_float
@@ -184,6 +185,60 @@ class MoexCloseRef:
     ticker: str
     prev_close: float
     class_code: str = ""
+    last_tick_at: datetime | None = None
+
+
+def compute_overnight_spot_move_pct(
+    series: Sequence[tuple[datetime, float]],
+    *,
+    anchor_utc: datetime,
+    eval_utc: datetime,
+    max_anchor_lookback_hours: float = 24.0,
+) -> tuple[float | None, float | None]:
+    """Compute spot % move strictly between MOEX's last tick and ``eval_utc``.
+
+    Returns ``(move_pct, latest_spot_price)``.
+    - If no valid spot point exists within ``max_anchor_lookback_hours`` before
+      ``anchor_utc + 5m``, returns ``(None, None)``.
+    - If the external market had NO trades after ``anchor_utc`` (e.g. holiday),
+      returns ``(0.0, anchor_px)`` instead of reusing stale prior-day moves.
+    """
+    if not series:
+        return None, None
+    anc = anchor_utc.replace(tzinfo=UTC) if anchor_utc.tzinfo is None else anchor_utc.astimezone(UTC)
+    ev = eval_utc.replace(tzinfo=UTC) if eval_utc.tzinfo is None else eval_utc.astimezone(UTC)
+    lo_bound = anc - timedelta(hours=max(1.0, float(max_anchor_lookback_hours)))
+    hi_anchor = anc + timedelta(minutes=5)
+
+    clean: list[tuple[datetime, float]] = []
+    for ts_raw, px_raw in series:
+        try:
+            px = float(px_raw)
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(px) or px <= 0:
+            continue
+        ts_utc = ts_raw.replace(tzinfo=UTC) if ts_raw.tzinfo is None else ts_raw.astimezone(UTC)
+        clean.append((ts_utc, px))
+    if not clean:
+        return None, None
+    clean.sort(key=lambda item: item[0])
+
+    anchor_pts = [pt for pt in clean if lo_bound <= pt[0] <= hi_anchor]
+    if not anchor_pts:
+        return None, None
+    anchor_px = anchor_pts[-1][1]
+    if anchor_px <= 0:
+        return None, None
+
+    after_pts = [pt for pt in clean if anc < pt[0] <= ev]
+    if not after_pts:
+        return 0.0, anchor_px
+    last_px = after_pts[-1][1]
+    pct = ((last_px - anchor_px) / anchor_px) * 100.0
+    if not math.isfinite(pct):
+        return None, None
+    return round(pct, 2), last_px
 
 
 @dataclass(frozen=True, slots=True)
@@ -254,16 +309,25 @@ def build_overnight_tape(
     global_quotes: Sequence[GlobalQuote],
     *,
     limit: int = 7,
+    overnight_moves_by_symbol: Mapping[str, float] | None = None,
 ) -> tuple[OvernightTapeItem, ...]:
     """Select compact overnight global driver pills for the top strip of the /gaps card."""
     by_sym = {q.symbol: q for q in global_quotes if q.change_pct is not None}
     items: list[OvernightTapeItem] = []
     cap = max(1, int(limit))
     for sym, label in _OVERNIGHT_TAPE_SPEC:
-        q = by_sym.get(sym)
-        if q is None or q.change_pct is None:
-            continue
-        mv = float(q.change_pct)
+        mv: float | None = None
+        if overnight_moves_by_symbol is not None:
+            raw_mv = overnight_moves_by_symbol.get(sym)
+            if raw_mv is not None:
+                mv = float(raw_mv)
+        if mv is None:
+            q = by_sym.get(sym)
+            if q is None or q.change_pct is None:
+                continue
+            if overnight_moves_by_symbol is not None:
+                continue
+            mv = float(q.change_pct)
         if not math.isfinite(mv) or abs(mv) < 0.05:
             continue
         items.append(OvernightTapeItem(label=label, change_pct=round(mv, 2)))
@@ -277,6 +341,7 @@ def build_preopen_gap_forecasts(
     *,
     hist_gap_stats: Mapping[str, Mapping[str, float]] | None = None,
     moex_closes: Mapping[str, MoexCloseRef] | None = None,
+    overnight_moves: Mapping[str, float] | None = None,
     min_move_pct: float = 0.6,
     always_show_top: bool = True,
 ) -> tuple[PreopenGapForecast, ...]:
@@ -287,18 +352,35 @@ def build_preopen_gap_forecasts(
 
     for sym, label, tickers in _GLOBAL_TO_MOEX_MAP:
         q = by_sym.get(sym)
-        if q is None or q.change_pct is None:
+        if q is None and (overnight_moves is None or sym not in overnight_moves):
             continue
-        mv = float(q.change_pct)
-        if not math.isfinite(mv):
-            continue
-        if abs(mv) < min_move_pct and not always_show_top:
-            continue
-        if mv == 0.0:
-            continue
+        base_mv: float | None = float(q.change_pct) if (q is not None and q.change_pct is not None) else None
         for t in tickers:
             t_upper = t.upper()
             root = canonical_gap_root(t)
+            use_overnight_delta = False
+            mv: float | None = None
+            if overnight_moves is not None:
+                if t_upper in overnight_moves:
+                    mv = float(overnight_moves[t_upper])
+                    use_overnight_delta = True
+                elif root in overnight_moves:
+                    mv = float(overnight_moves[root])
+                    use_overnight_delta = True
+                elif sym in overnight_moves:
+                    mv = float(overnight_moves[sym])
+                    use_overnight_delta = True
+            if mv is None:
+                if overnight_moves is not None:
+                    # When overnight spot mode is active, do NOT fall back to stale 24h Yahoo change_pct.
+                    continue
+                mv = base_mv
+            if mv is None or not math.isfinite(mv):
+                continue
+            if abs(mv) < min_move_pct and not always_show_top:
+                continue
+            if mv == 0.0:
+                continue
             st = stats.get(root) or stats.get(t_upper) or {}
             n = int(st.get("n") or 0)
             fill_pct = float(st.get("fill_rate_pct") or 0.0)
@@ -330,7 +412,7 @@ def build_preopen_gap_forecasts(
                 price_unit = "₽"
             elif t_upper.endswith(("PERPA", "USDF")):
                 category = "us_crypto"
-                pricing_mode = "parity_spot"
+                pricing_mode = "parity_move" if use_overnight_delta else "parity_spot"
                 price_unit = "$"
             elif t_upper in _INDEX_ROOTS:
                 category = "us_crypto"
@@ -357,7 +439,7 @@ def build_preopen_gap_forecasts(
                     if has_ref_px and ref is not None:
                         prev_close = float(ref.prev_close)
                         est_open = prev_close * (1.0 + eff_gap / 100.0)
-                elif pricing_mode == "parity_spot":
+                elif pricing_mode == "parity_spot" and q is not None:
                     spot_px = float(q.price) if q.price is not None else 0.0
                     valid_spot = (
                         has_ref_px

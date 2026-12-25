@@ -15,6 +15,7 @@ from tinvest_signal_engine.domain.futures_expiration import (
 )
 from tinvest_signal_engine.domain.market_regime import GlobalQuote, is_moex_holiday
 from tinvest_signal_engine.domain.preopen_gap_predictor import (
+    _GLOBAL_TO_MOEX_MAP,
     DEFAULT_MORNING_PLAN_TICKERS,
     PREOPEN_GAP_BACKFILL_INSTRUMENTS,
     MoexCloseRef,
@@ -23,6 +24,7 @@ from tinvest_signal_engine.domain.preopen_gap_predictor import (
     build_overnight_tape,
     build_preopen_gap_forecasts,
     canonical_gap_root,
+    compute_overnight_spot_move_pct,
     format_morning_plan_html,
     format_preopen_gaps_caption,
     format_preopen_gaps_html,
@@ -38,7 +40,58 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 KEY_GAP_HIST = "preopen:gap:hist:v3"
-KEY_GAP_MOEX_CLOSES = "preopen:gap:moex_closes:v1"
+KEY_GAP_MOEX_CLOSES = "preopen:gap:moex_closes:v2"
+KEY_GAP_OVERNIGHT_MOVES = "preopen:gap:overnight_moves:v1"
+
+GLOBAL_TO_SPOT_VENUE_SYMBOLS: dict[str, tuple[str, ...]] = {
+    "GC=F": ("OANDA:XAUUSD", "XAUT-USDT", "COMEX:GC1!"),
+    "SI=F": ("OANDA:XAGUSD", "COMEX:SI1!"),
+    "BZ=F": ("TVC:UKOIL",),
+    "NG=F": ("OANDA:NATGASUSD", "NYMEX:NG1!"),
+    "BTC-USD": ("BTC-USDT-SWAP", "BINANCE:BTCUSDT.P", "OKX:BTCUSDT.P"),
+    "ETH-USD": ("ETH-USDT-SWAP", "BINANCE:ETHUSDT.P"),
+    "SOL-USD": ("SOL-USDT-SWAP", "BINANCE:SOLUSDT.P"),
+    "XRP-USD": ("XRP-USDT-SWAP", "BINANCE:XRPUSDT.P"),
+    "TRX-USD": ("TRX-USDT-SWAP", "BINANCE:TRXUSDT.P"),
+    "ES=F": ("CME_MINI:ES1!",),
+    "NQ=F": ("CME_MINI:NQ1!",),
+    "NVDA": ("NASDAQ:NVDA",),
+    "TSLA": ("NASDAQ:TSLA",),
+    "AMD": ("NASDAQ:AMD",),
+    "AAPL": ("NASDAQ:AAPL",),
+    "AMZN": ("NASDAQ:AMZN",),
+    "GOOGL": ("NASDAQ:GOOGL",),
+    "MSTR": ("NASDAQ:MSTR",),
+    "COIN": ("NASDAQ:COIN",),
+    "INTC": ("NASDAQ:INTC",),
+    "MU": ("NASDAQ:MU",),
+    "NBIS": ("NASDAQ:NBIS",),
+    "HOOD": ("NASDAQ:HOOD",),
+    "NFLX": ("NASDAQ:NFLX",),
+}
+
+
+def _preopen_cutoff_utc(today_msk: date) -> datetime:
+    """Return 06:55 MSK on ``today_msk`` in UTC (captures night sessions past midnight)."""
+    return datetime(today_msk.year, today_msk.month, today_msk.day, 3, 55, tzinfo=UTC)
+
+
+def _preopen_eval_cap_utc(today_msk: date, eval_utc: datetime) -> datetime:
+    """Cap overnight evaluation at 07:00 MSK on ``today_msk`` so daytime /gaps stays stable."""
+    open_utc = datetime(today_msk.year, today_msk.month, today_msk.day, 4, 0, tzinfo=UTC)
+    ref = eval_utc.replace(tzinfo=UTC) if eval_utc.tzinfo is None else eval_utc.astimezone(UTC)
+    return min(ref, open_utc)
+
+
+def _parse_ch_datetime_utc(raw: object) -> datetime | None:
+    text = str(raw or "").strip()
+    if not text or text.startswith(("1970-01-01", "0000-00-00")):
+        return None
+    try:
+        dt = datetime.fromisoformat(text)
+        return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
+    except ValueError:
+        return None
 
 
 def _build_hist_gap_sql(ch_db: str) -> str:
@@ -324,19 +377,22 @@ def _load_fresh_global_quotes(rc: Any, *, max_age_minutes: int = 20) -> tuple[Gl
     return fresh or cached
 
 
-def _build_moex_closes_sql(ch_db: str) -> str:
-    """Build ClickHouse SQL (without trailing FORMAT) for latest MOEX prev-day close prices."""
+def _build_moex_closes_sql(ch_db: str, *, cutoff_utc_str: str | None = None) -> str:
+    """Build ClickHouse SQL (without trailing FORMAT) for latest MOEX last tick before morning open."""
+    cond = (
+        f"bucket < toDateTime('{cutoff_utc_str}')"
+        if cutoff_utc_str
+        else "toDate(bucket + toIntervalHour(3)) < toDate(now() + toIntervalHour(3))"
+    )
     return f"""
         SELECT
             instrument_id,
             splitByChar('_', instrument_id)[1] AS raw_tkr,
             splitByChar('_', instrument_id)[2] AS cls,
-            argMaxIf(
-                sum_pv / sum_qty,
-                bucket,
-                toDate(bucket + toIntervalHour(3)) < toDate(now() + toIntervalHour(3))
-            ) AS prev_day_close,
+            argMaxIf(sum_pv / sum_qty, bucket, {cond}) AS prev_day_close,
+            maxIf(bucket, {cond}) AS last_tick_at,
             argMax(sum_pv / sum_qty, bucket) AS last_px,
+            max(bucket) AS max_tick_at,
             sum(sum_pv) AS vol_5d
         FROM {ch_db}.features_trade_bar_1m
         WHERE bucket >= now() - INTERVAL 7 DAY
@@ -352,7 +408,7 @@ def _load_moex_prev_closes(
     *,
     today_msk: date | None = None,
 ) -> dict[str, MoexCloseRef]:
-    """Load active MOEX previous-day closes per canonical gap root (Redis-cached 10m)."""
+    """Load active MOEX last-tick closes (including night sessions) per canonical root."""
     if rc is not None:
         try:
             raw = rc.get(KEY_GAP_MOEX_CLOSES)
@@ -371,6 +427,7 @@ def _load_moex_prev_closes(
                                 ticker=tkr,
                                 prev_close=px,
                                 class_code=str(rec.get("class_code") or "").strip(),
+                                last_tick_at=_parse_ch_datetime_utc(rec.get("last_tick_at")),
                             )
                     if out_cached:
                         return out_cached
@@ -378,6 +435,7 @@ def _load_moex_prev_closes(
             logger.debug("Ignored MOEX closes Redis cache error: %s", type(exc).__name__)
 
     ref_day = today_msk or (datetime.now(tz=UTC) + timedelta(hours=3)).date()
+    cutoff_utc_str = _preopen_cutoff_utc(ref_day).strftime("%Y-%m-%d %H:%M:%S")
     closes: dict[str, MoexCloseRef] = {}
     try:
         from tinvest_signal_engine.services.phase6_audit import (
@@ -388,7 +446,7 @@ def _load_moex_prev_closes(
 
         _, ch_db, _, _ = _clickhouse_config()
         ch_db = _safe_ch_db(ch_db)
-        rows = _ch_query(_build_moex_closes_sql(ch_db))
+        rows = _ch_query(_build_moex_closes_sql(ch_db, cutoff_utc_str=cutoff_utc_str))
         best_vol: dict[str, float] = {}
         for row in rows:
             inst_id = str(row.get("instrument_id") or "").strip()
@@ -406,9 +464,19 @@ def _load_moex_prev_closes(
             chosen_px = prev_px if prev_px > 0 else last_px
             if chosen_px <= 0:
                 continue
+            tick_at = (
+                _parse_ch_datetime_utc(row.get("last_tick_at"))
+                if prev_px > 0
+                else _parse_ch_datetime_utc(row.get("max_tick_at"))
+            )
             vol = float(row.get("vol_5d") or 0.0)
             if root not in closes or vol > best_vol.get(root, -1.0):
-                closes[root] = MoexCloseRef(ticker=raw_tkr, prev_close=chosen_px, class_code=cls)
+                closes[root] = MoexCloseRef(
+                    ticker=raw_tkr,
+                    prev_close=chosen_px,
+                    class_code=cls,
+                    last_tick_at=tick_at,
+                )
                 best_vol[root] = vol
     except Exception as exc:
         logger.debug("MOEX closes ClickHouse query skipped: %s", exc)
@@ -417,7 +485,12 @@ def _load_moex_prev_closes(
     if rc is not None and closes:
         try:
             payload = {
-                k: {"ticker": v.ticker, "prev_close": v.prev_close, "class_code": v.class_code}
+                k: {
+                    "ticker": v.ticker,
+                    "prev_close": v.prev_close,
+                    "class_code": v.class_code,
+                    "last_tick_at": v.last_tick_at.isoformat() if v.last_tick_at else None,
+                }
                 for k, v in closes.items()
             }
             rc.set(KEY_GAP_MOEX_CLOSES, json.dumps(payload, ensure_ascii=False), ex=600)
@@ -426,15 +499,151 @@ def _load_moex_prev_closes(
     return closes
 
 
+def _default_anchor_utc(today_msk: date) -> datetime:
+    """Fallback anchor: previous weekday 23:50 MSK (20:50 UTC) when last_tick_at is absent."""
+    d = today_msk - timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return datetime(d.year, d.month, d.day, 20, 50, tzinfo=UTC)
+
+
+def _load_overnight_spot_moves(
+    rc: Any,
+    *,
+    moex_closes: dict[str, MoexCloseRef],
+    eval_utc: datetime,
+    today_msk: date,
+) -> tuple[dict[str, float], dict[str, float]]:
+    """Compute overnight spot % moves from each instrument's exact last MOEX tick to 07:00 MSK."""
+    cache_key = f"{KEY_GAP_OVERNIGHT_MOVES}:{today_msk.isoformat()}"
+    if rc is not None:
+        try:
+            raw = rc.get(cache_key)
+            if raw:
+                txt = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+                parsed = json.loads(txt)
+                if (
+                    isinstance(parsed, dict)
+                    and isinstance(parsed.get("by_ticker"), dict)
+                    and isinstance(parsed.get("by_symbol"), dict)
+                ):
+                    return (
+                        {str(k): float(v) for k, v in parsed["by_ticker"].items()},
+                        {str(k): float(v) for k, v in parsed["by_symbol"].items()},
+                    )
+        except Exception as exc:
+            logger.debug("Ignored overnight moves cache read: %s", type(exc).__name__)
+
+    eval_cap = _preopen_eval_cap_utc(today_msk, eval_utc)
+    fallback_anchor = _default_anchor_utc(today_msk)
+
+    ch_series: dict[str, list[tuple[datetime, float]]] = {}
+    all_ch_syms = sorted({s for syms in GLOBAL_TO_SPOT_VENUE_SYMBOLS.values() for s in syms})
+    try:
+        from tinvest_signal_engine.services.phase6_audit import (
+            _ch_query,
+            _clickhouse_config,
+            _safe_ch_db,
+        )
+
+        _, ch_db, _, _ = _clickhouse_config()
+        ch_db = _safe_ch_db(ch_db)
+        in_list = ", ".join(f"'{s}'" for s in all_ch_syms)
+        sql = (
+            "SELECT symbol, toStartOfFiveMinute(captured_at) AS bar_at, "
+            "argMax(external_price, captured_at) AS px "
+            f"FROM {ch_db}.global_venue_snapshots_1m "
+            "WHERE captured_at >= now() - INTERVAL 48 HOUR "
+            f"AND external_price > 0 AND symbol IN ({in_list}) "
+            "GROUP BY symbol, bar_at ORDER BY symbol, bar_at"
+        )
+        for row in _ch_query(sql):
+            sym = str(row.get("symbol") or "").strip()
+            dt = _parse_ch_datetime_utc(row.get("bar_at"))
+            px = float(row.get("px") or 0.0)
+            if sym and dt is not None and px > 0:
+                ch_series.setdefault(sym, []).append((dt, px))
+    except Exception as exc:
+        logger.debug("Overnight ClickHouse spot series skipped: %s", exc)
+
+    # Identify global driver symbols missing ClickHouse spot history (e.g. CNY=X)
+    yahoo_fallback_syms: list[str] = []
+    for sym, _label, _tickers in _GLOBAL_TO_MOEX_MAP:
+        spot_candidates = GLOBAL_TO_SPOT_VENUE_SYMBOLS.get(sym, ())
+        if not any(ch_series.get(c) for c in spot_candidates):
+            yahoo_fallback_syms.append(sym)
+
+    yahoo_series: dict[str, tuple[tuple[datetime, float], ...]] = {}
+    if yahoo_fallback_syms:
+        adapter = YahooGlobalQuotesAdapter()
+        try:
+            yahoo_series = adapter.fetch_intraday_15m_series(yahoo_fallback_syms, range_str="5d")
+        except Exception as exc:
+            logger.debug("Yahoo 15m fallback skipped: %s", exc)
+        finally:
+            adapter.close()
+
+    by_ticker: dict[str, float] = {}
+    by_symbol: dict[str, float] = {}
+    for sym, _label, tickers in _GLOBAL_TO_MOEX_MAP:
+        chosen_series: list[tuple[datetime, float]] | tuple[tuple[datetime, float], ...] | None = None
+        for cand_sym in GLOBAL_TO_SPOT_VENUE_SYMBOLS.get(sym, ()):
+            s = ch_series.get(cand_sym)
+            if s:
+                chosen_series = s
+                break
+        if not chosen_series:
+            chosen_series = yahoo_series.get(sym)
+        if not chosen_series:
+            continue
+
+        primary_mv: float | None = None
+        for t in tickers:
+            t_up = t.upper()
+            root = canonical_gap_root(t)
+            ref = moex_closes.get(root) or moex_closes.get(t_up)
+            anchor = ref.last_tick_at if (ref is not None and ref.last_tick_at is not None) else fallback_anchor
+            mv_pct, _spot_px = compute_overnight_spot_move_pct(
+                chosen_series,
+                anchor_utc=anchor,
+                eval_utc=eval_cap,
+            )
+            if mv_pct is not None:
+                by_ticker[t_up] = mv_pct
+                if primary_mv is None:
+                    primary_mv = mv_pct
+        if primary_mv is not None:
+            by_symbol[sym] = primary_mv
+
+    if rc is not None and (by_ticker or by_symbol):
+        try:
+            rc.set(
+                cache_key,
+                json.dumps({"by_ticker": by_ticker, "by_symbol": by_symbol}, ensure_ascii=False),
+                ex=300,
+            )
+        except Exception as exc:
+            logger.debug("Ignored overnight moves cache set: %s", type(exc).__name__)
+    return by_ticker, by_symbol
+
+
 def render_preopen_gaps_html(rc: Any) -> str:
-    msk_now = datetime.now(tz=UTC) + timedelta(hours=3)
+    now_utc = datetime.now(tz=UTC)
+    msk_now = now_utc + timedelta(hours=3)
     quotes = _load_fresh_global_quotes(rc, max_age_minutes=20)
     hist = _load_or_refresh_hist_gap_stats(rc, allow_tinvest_backfill=False)
     moex_closes = _load_moex_prev_closes(rc, today_msk=msk_now.date())
+    ov_by_tkr, _ov_by_sym = _load_overnight_spot_moves(
+        rc,
+        moex_closes=moex_closes,
+        eval_utc=now_utc,
+        today_msk=msk_now.date(),
+    )
     forecasts = build_preopen_gap_forecasts(
         quotes,
         hist_gap_stats=hist,
         moex_closes=moex_closes or None,
+        overnight_moves=ov_by_tkr or None,
         min_move_pct=0.6,
         always_show_top=True,
     )
@@ -460,16 +669,27 @@ def build_preopen_gaps_card(
     quotes = _load_fresh_global_quotes(rc, max_age_minutes=20)
     hist = _load_or_refresh_hist_gap_stats(rc, allow_tinvest_backfill=allow_tinvest_backfill)
     moex_closes = _load_moex_prev_closes(rc, today_msk=msk_now.date())
+    ov_by_tkr, ov_by_sym = _load_overnight_spot_moves(
+        rc,
+        moex_closes=moex_closes,
+        eval_utc=ref_now,
+        today_msk=msk_now.date(),
+    )
     forecasts = build_preopen_gap_forecasts(
         quotes,
         hist_gap_stats=hist,
         moex_closes=moex_closes or None,
+        overnight_moves=ov_by_tkr or None,
         min_move_pct=min_move_pct,
         always_show_top=always_show_top,
     )
     if not forecasts:
         return None
-    tape = build_overnight_tape(quotes, limit=7)
+    tape = build_overnight_tape(
+        quotes,
+        limit=7,
+        overnight_moves_by_symbol=ov_by_sym or None,
+    )
     date_str = msk_now.date().isoformat()
     png_bytes = render_preopen_gaps_png(
         forecasts,
@@ -581,9 +801,18 @@ def run_morning_plan_briefing(
     try:
         quotes = _load_fresh_global_quotes(rc, max_age_minutes=20)
         hist = _load_or_refresh_hist_gap_stats(rc, allow_tinvest_backfill=False)
+        moex_closes = _load_moex_prev_closes(rc, today_msk=msk_now.date())
+        ov_by_tkr, _ov_by_sym = _load_overnight_spot_moves(
+            rc,
+            moex_closes=moex_closes,
+            eval_utc=ref_now,
+            today_msk=msk_now.date(),
+        )
         forecasts = build_preopen_gap_forecasts(
             quotes,
             hist_gap_stats=hist,
+            moex_closes=moex_closes or None,
+            overnight_moves=ov_by_tkr or None,
             min_move_pct=0.8,
             always_show_top=False,
         )
@@ -648,17 +877,25 @@ def run_preopen_gap_briefing(*, send: bool = False) -> str | None:
     from tinvest_signal_engine.adapters.visual_cards import render_preopen_gaps_png
     from tinvest_signal_engine.services.market_pulse import build_redis_client
 
-    msk_now = datetime.now(tz=UTC) + timedelta(hours=3)
+    now_utc = datetime.now(tz=UTC)
+    msk_now = now_utc + timedelta(hours=3)
     if send and is_moex_holiday(msk_now.date()):
         return None
     rc = build_redis_client()
     quotes = _load_fresh_global_quotes(rc, max_age_minutes=20)
     hist = _load_or_refresh_hist_gap_stats(rc)
     moex_closes = _load_moex_prev_closes(rc, today_msk=msk_now.date())
+    ov_by_tkr, ov_by_sym = _load_overnight_spot_moves(
+        rc,
+        moex_closes=moex_closes,
+        eval_utc=now_utc,
+        today_msk=msk_now.date(),
+    )
     forecasts = build_preopen_gap_forecasts(
         quotes,
         hist_gap_stats=hist,
         moex_closes=moex_closes or None,
+        overnight_moves=ov_by_tkr or None,
         min_move_pct=0.8,
         always_show_top=False,
     )
@@ -689,7 +926,11 @@ def run_preopen_gap_briefing(*, send: bool = False) -> str | None:
                 sent_ok = False
                 msg_id: int | None = None
                 try:
-                    tape = build_overnight_tape(quotes, limit=7)
+                    tape = build_overnight_tape(
+                        quotes,
+                        limit=7,
+                        overnight_moves_by_symbol=ov_by_sym or None,
+                    )
                     png_bytes = render_preopen_gaps_png(
                         forecasts,
                         trading_date_str=date_str,

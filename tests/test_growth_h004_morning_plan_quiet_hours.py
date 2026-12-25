@@ -662,6 +662,7 @@ def test_run_morning_plan_briefing_flag_holiday_dynamic_tickers_and_gap_attach(
     monkeypatch.setenv("MORNING_PLAN_TOP_TICKERS", "GDH7,CRH7,MXH7,SiH7")
     monkeypatch.setattr(preopen_gap_service, "is_moex_holiday", lambda _d: False)
     monkeypatch.setattr(preopen_gap_service, "_load_moex_prev_closes", lambda _rc, **_kw: {})
+    monkeypatch.setattr(preopen_gap_service, "_load_overnight_spot_moves", lambda _rc, **_kw: ({}, {}))
     gap_html = preopen_gap_service.run_preopen_gap_briefing(send=True)
     assert gap_html is not None
     assert http.calls[1][0].endswith("/sendPhoto")

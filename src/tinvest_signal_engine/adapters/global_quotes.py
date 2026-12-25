@@ -159,3 +159,46 @@ class YahooGlobalQuotesAdapter(GlobalQuoteProviderPort):
         except Exception as exc:
             logger.debug("Global quote fetch failed for %s: %s", symbol, exc)
             return None
+
+    def fetch_intraday_15m_series(
+        self,
+        symbols: Sequence[str],
+        *,
+        range_str: str = "5d",
+    ) -> dict[str, tuple[tuple[datetime, float], ...]]:
+        """Fetch intraday 15m close series (including pre/post) for overnight delta calculation."""
+        import math
+
+        out: dict[str, tuple[tuple[datetime, float], ...]] = {}
+        for symbol in symbols:
+            url = (
+                f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
+                f"?interval=15m&range={range_str}&includePrePost=true"
+            )
+            try:
+                resp = self._client.get(url)
+                if resp.status_code != 200:
+                    continue
+                payload = resp.json()
+                chart_result = (payload.get("chart") or {}).get("result") or []
+                if not chart_result:
+                    continue
+                ts_list = chart_result[0].get("timestamp") or []
+                closes = (
+                    ((chart_result[0].get("indicators") or {}).get("quote") or [{}])[0]
+                    .get("close")
+                    or []
+                )
+                pts: list[tuple[datetime, float]] = []
+                for ts_raw, cl_raw in zip(ts_list, closes, strict=False):
+                    if cl_raw is None or isinstance(cl_raw, bool):
+                        continue
+                    px = float(cl_raw)
+                    if not math.isfinite(px) or px <= 0:
+                        continue
+                    pts.append((datetime.fromtimestamp(int(ts_raw), tz=UTC), px))
+                if pts:
+                    out[symbol] = tuple(pts)
+            except Exception as exc:
+                logger.debug("Yahoo 15m series fetch failed for %s: %s", symbol, exc)
+        return out

@@ -16,6 +16,7 @@ from tinvest_signal_engine.domain.preopen_gap_predictor import (
     MoexCloseRef,
     build_overnight_tape,
     build_preopen_gap_forecasts,
+    compute_overnight_spot_move_pct,
     format_preopen_gaps_caption,
     format_trading_date_ru,
     select_preopen_card_rows,
@@ -197,6 +198,7 @@ def test_service_card_and_briefing_photo_fallback(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(preopen_gap_service, "_load_fresh_global_quotes", lambda _rc, **_kw: quotes)
     monkeypatch.setattr(preopen_gap_service, "_load_or_refresh_hist_gap_stats", lambda _rc, **_kw: {})
     monkeypatch.setattr(preopen_gap_service, "_load_moex_prev_closes", lambda _rc, **_kw: closes)
+    monkeypatch.setattr(preopen_gap_service, "_load_overnight_spot_moves", lambda _rc, **_kw: ({}, {}))
     monkeypatch.setattr(preopen_gap_service, "is_moex_holiday", lambda _d: False)
     monkeypatch.setattr(
         "tinvest_signal_engine.adapters.redis_audience_analytics.track_published_topic_post",
@@ -228,3 +230,99 @@ def test_service_card_and_briefing_photo_fallback(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr("tinvest_signal_engine.adapters.delivery_senders.telegram_http_client", lambda: http_fb)
     assert preopen_gap_service.run_preopen_gap_briefing(send=True) is not None
     assert [url.rsplit("/", 1)[-1] for url, _ in http_fb.calls] == ["sendPhoto", "sendMessage"]
+
+
+def test_overnight_spot_move_holiday_and_night_session() -> None:
+    # 1. Closed Western market (Christmas): last bar at 18:00 UTC before MOEX close 20:50 UTC -> 0.0%
+    dec24_18 = datetime(2026, 12, 24, 18, 0, tzinfo=UTC)
+    moex_close = datetime(2026, 12, 24, 20, 50, tzinfo=UTC)
+    eval_open = datetime(2026, 12, 25, 3, 45, tzinfo=UTC)
+    closed_series = (
+        (datetime(2026, 12, 23, 18, 0, tzinfo=UTC), 3.54),
+        (dec24_18, 3.12),
+    )
+    pct_closed, px_closed = compute_overnight_spot_move_pct(
+        closed_series, anchor_utc=moex_close, eval_utc=eval_open
+    )
+    assert pct_closed == 0.0
+    assert px_closed == pytest.approx(3.12)
+
+    # 2. MOEX night session (last tick 01:45 MSK = 22:45 UTC): anchors from 22:45 UTC, NOT 20:50 UTC
+    crypto_series = (
+        (datetime(2026, 12, 24, 20, 45, tzinfo=UTC), 48000.0),
+        (datetime(2026, 12, 24, 22, 45, tzinfo=UTC), 49000.0),
+        (datetime(2026, 12, 25, 3, 45, tzinfo=UTC), 49980.0),
+    )
+    night_anchor = datetime(2026, 12, 24, 22, 45, tzinfo=UTC)
+    pct_night, px_night = compute_overnight_spot_move_pct(
+        crypto_series, anchor_utc=night_anchor, eval_utc=eval_open
+    )
+    assert pct_night == pytest.approx(2.0, abs=0.01)
+    assert px_night == pytest.approx(49980.0)
+
+
+def test_rollover_immune_and_neo_basis_isolated_with_overnight_moves() -> None:
+    now = datetime(2026, 12, 25, 3, 45, tzinfo=UTC)
+    # Stale 24h Yahoo quotes carry massive rollover (-11.8%) and daily moves (+7.3%),
+    # while true overnight spot moves show NG=0%, MSTR=0%, BTC=+2.8%.
+    quotes = (
+        GlobalQuote("NG=F", "Газ Henry Hub", 3.125, -11.8, "USD", "yahoo", now),
+        GlobalQuote("BZ=F", "Brent (ICE)", 88.22, -2.68, "USD", "yahoo", now),
+        GlobalQuote("MSTR", "Strategy (US)", 65.90, 7.31, "USD", "yahoo", now),
+        GlobalQuote("BTC-USD", "Bitcoin (USD)", 49900.0, 0.85, "USD", "yahoo", now),
+    )
+    closes = {
+        "NG": MoexCloseRef(ticker="NGZ6", prev_close=3.40, class_code="SPBFUT"),
+        "BR": MoexCloseRef(ticker="BMF7", prev_close=90.57, class_code="SPBFUT"),
+        "MSTRPERPA": MoexCloseRef(ticker="MSTRperpA", prev_close=64.57, class_code="SPBDMFUT"),
+        "BTCUSDPERPA": MoexCloseRef(ticker="BTCUSDperpA", prev_close=48300.0, class_code="SPBDMFUT"),
+    }
+    ov_by_tkr = {
+        "NG": 0.0,
+        "NVTK": 0.0,
+        "BR": 0.0,
+        "LKOH": 0.0,
+        "ROSN": 0.0,
+        "MSTRPERPA": 0.0,
+        "BTCUSDPERPA": 2.8,
+    }
+    forecasts = build_preopen_gap_forecasts(
+        quotes,
+        moex_closes=closes,
+        overnight_moves=ov_by_tkr,
+        min_move_pct=0.6,
+        always_show_top=False,
+    )
+    assert [f.ticker for f in forecasts] == ["BTCUSDperpA"]
+    btc = forecasts[0]
+    assert btc.pricing_mode == "parity_move"
+    assert btc.expected_gap_pct == pytest.approx(2.8)
+    assert btc.est_open == pytest.approx(48300.0 * 1.028)
+
+    # Commodity spot overnight +1.5% applies cleanly to NGZ6's own close (3.40 -> 3.451), ignoring 3.125 curve spread
+    ng_fc = build_preopen_gap_forecasts(
+        quotes,
+        moex_closes=closes,
+        overnight_moves={"NG": 1.5, "NVTK": 1.5},
+        min_move_pct=0.6,
+        always_show_top=False,
+    )
+    by_t = {f.ticker: f for f in ng_fc}
+    assert by_t["NG"].expected_gap_pct == pytest.approx(1.5)
+    assert by_t["NG"].est_open == pytest.approx(3.40 * 1.015)
+
+    # Tape omits closed 0.0% markets and displays real overnight BTC move
+    tape = build_overnight_tape(
+        quotes,
+        overnight_moves_by_symbol={"NG=F": 0.0, "BZ=F": 0.0, "BTC-USD": 2.8},
+    )
+    assert [(t.label, t.change_pct) for t in tape] == [("BTC", 2.8)]
+
+
+def test_preopen_moex_closes_sql_uses_exact_cutoff_for_night_sessions() -> None:
+    sql = preopen_gap_service._build_moex_closes_sql(  # noqa: SLF001
+        "signal_engine",
+        cutoff_utc_str="2026-12-25 03:55:00",
+    )
+    assert "bucket < toDateTime('2026-12-25 03:55:00')" in sql
+    assert "maxIf(bucket, bucket < toDateTime('2026-12-25 03:55:00')) AS last_tick_at" in sql
