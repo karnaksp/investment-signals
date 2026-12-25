@@ -120,6 +120,7 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "rsj5_neg12_nofx4_1100_fade_short": "RSJ-5д режим 11:00 МСК GD/MX/RI/SV: откат роста (шорт)",
     "rqa5_pos35_mxri_1600_cont_long": "RQA-5д режим 16:00 МСК MX/RI: продолжение роста (лонг)",
     "rkshk_hi150_nofx4_1130_fade_short": "RK-шок режим 11:30 МСК GD/MX/RI/SV: откат роста (шорт)",
+    "drsj_pos25_mxri_1600_cont_long": "Сдвиг RSJ 16:00 МСК MX/RI: продолжение роста (лонг)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",

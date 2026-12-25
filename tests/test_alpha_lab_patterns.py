@@ -286,6 +286,7 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "rsj5_neg12_nofx4_1100_fade_short",
             "rqa5_pos35_mxri_1600_cont_long",
             "rkshk_hi150_nofx4_1130_fade_short",
+            "drsj_pos25_mxri_1600_cont_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -3727,3 +3728,132 @@ def test_iter39_rqa5_mxri_1600_long_rkshk_nofx4_1130_short_and_sizing() -> None:
     assert rp_hi_sz[0].confidence_score > rp_lo_sz[0].confidence_score + 0.14
     assert "1.4x" in rp_hi_sz[0].reason_ru
     assert "0.6x" in rp_lo_sz[0].reason_ru
+
+
+def test_iter40_drsj_mxri_1600_long_and_sicr_sizing() -> None:
+    """Verify dRSJ>=+0.25 MX/RI 16:00 long and rsj_pos20_sicr_1100_fade_short 1.4x/0.6x sizing."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        evaluate_drsj_pos25_mxri_1600_cont_long_universe,
+        evaluate_rsj_pos20_sicr_1100_fade_short_universe,
+    )
+
+    st_drsj = "drsj_pos25_mxri_1600_cont_long"
+    assert st_drsj in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+
+    def _mk_days(
+        *,
+        n_weekdays: int = 5,
+        step_fn,
+        anchor_hm_utc: tuple[int, int] = (11, 55),
+        entry_hm_utc: tuple[int, int] = (12, 55),
+        pre_mult: float = 1.004,
+        prev_day_vol: float = 500.0,
+        spread_bps: float = 1.0,
+        include_weekend: bool = False,
+        cur_day_utc: tuple[int, int, int] = (2026, 12, 28),
+    ) -> list[TradeBar5m]:
+        bars: list[TradeBar5m] = []
+        prev_days: list[datetime] = []
+        probe = datetime(*cur_day_utc, 6, 55, tzinfo=UTC) - timedelta(days=1)
+        while len(prev_days) < n_weekdays:
+            if (probe + timedelta(hours=3)).weekday() < 5:
+                prev_days.append(probe)
+            probe -= timedelta(days=1)
+        prev_days.reverse()
+
+        for d_idx, day_start in enumerate(prev_days):
+            px = 100.0
+            for i in range(53):
+                if i > 0:
+                    px *= math.exp(step_fn(d_idx, i))
+                q = prev_day_vol / 53.0
+                bars.append(
+                    TradeBar5m(
+                        ts=day_start + timedelta(minutes=10 * i),
+                        close=px,
+                        sum_qty=q,
+                        sum_pv=q * px,
+                        n_trades=20,
+                        spread_bps=spread_bps,
+                    )
+                )
+        if include_weekend:
+            sun_start = datetime(2026, 12, 27, 6, 55, tzinfo=UTC)
+            for i in range(53):
+                spx = 100.0 * math.exp(-0.02 if i % 2 == 0 else 0.001)
+                bars.append(
+                    TradeBar5m(
+                        ts=sun_start + timedelta(minutes=10 * i),
+                        close=spx,
+                        sum_qty=10.0,
+                        sum_pv=10.0 * spx,
+                        n_trades=10,
+                        spread_bps=spread_bps,
+                    )
+                )
+        t_anchor = datetime(*cur_day_utc, anchor_hm_utc[0], anchor_hm_utc[1], tzinfo=UTC)
+        t_entry = datetime(*cur_day_utc, entry_hm_utc[0], entry_hm_utc[1], tzinfo=UTC)
+        bars.append(
+            TradeBar5m(ts=t_anchor, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=25, spread_bps=spread_bps)
+        )
+        bars.append(
+            TradeBar5m(
+                ts=t_entry,
+                close=100.0 * pre_mult,
+                sum_qty=50.0,
+                sum_pv=5000.0 * pre_mult,
+                n_trades=25,
+                spread_bps=spread_bps,
+            )
+        )
+        return bars
+
+    # Prior 4 days strongly negative RSJ (~-0.7), most recent day strongly positive RSJ (~+0.7) -> dRSJ >> +0.25
+    def rsj_jump(d_idx: int, i: int) -> float:
+        if d_idx == 4:
+            return 0.005 if i % 2 == 0 else -0.002
+        return -0.005 if i % 2 == 0 else 0.002
+
+    # Flat RSJ across all 5 days -> dRSJ ~ 0
+    def rsj_flat(_d: int, i: int) -> float:
+        return 0.005 if i % 2 == 0 else -0.002
+
+    det = evaluate_drsj_pos25_mxri_1600_cont_long_universe(
+        {
+            "MXH7_SPBFUT": _mk_days(step_fn=rsj_jump, include_weekend=True),
+            "GDH7_SPBFUT": _mk_days(step_fn=rsj_jump),
+            "SiH7_SPBFUT": _mk_days(step_fn=rsj_jump),
+        }
+    )
+    assert len(det) == 1
+    assert det[0].signal_type == st_drsj
+    assert det[0].ticker == "MXH7"
+    assert det[0].direction == "long"
+    assert "dRSJ=" in det[0].reason_ru
+
+    # Negative: flat dRSJ, insufficient pre-move (<30 bps), too few weekdays (<5)
+    assert evaluate_drsj_pos25_mxri_1600_cont_long_universe({"MXH7_SPBFUT": _mk_days(step_fn=rsj_flat)}) == []
+    assert (
+        evaluate_drsj_pos25_mxri_1600_cont_long_universe({"MXH7_SPBFUT": _mk_days(step_fn=rsj_jump, pre_mult=1.002)})
+        == []
+    )
+    assert (
+        evaluate_drsj_pos25_mxri_1600_cont_long_universe({"MXH7_SPBFUT": _mk_days(n_weekdays=4, step_fn=rsj_jump)})
+        == []
+    )
+
+    # Zero-drop 1.4x/0.6x sizing on rsj_pos20_sicr_1100_fade_short (|pre_bps| >= 50 vs < 50)
+    def rsj_pos(_d: int, i: int) -> float:
+        return 0.004 if i % 2 == 0 else -0.002
+
+    si_hi = evaluate_rsj_pos20_sicr_1100_fade_short_universe(
+        {"SiH7_SPBFUT": _mk_days(n_weekdays=1, step_fn=rsj_pos, anchor_hm_utc=(6, 55), entry_hm_utc=(7, 55), pre_mult=1.006)}
+    )
+    si_lo = evaluate_rsj_pos20_sicr_1100_fade_short_universe(
+        {"SiH7_SPBFUT": _mk_days(n_weekdays=1, step_fn=rsj_pos, anchor_hm_utc=(6, 55), entry_hm_utc=(7, 55), pre_mult=1.004)}
+    )
+    assert len(si_hi) == 1
+    assert len(si_lo) == 1
+    assert si_hi[0].confidence_score > si_lo[0].confidence_score + 0.14
+    assert "1.4x" in si_hi[0].reason_ru
+    assert "0.6x" in si_lo[0].reason_ru
