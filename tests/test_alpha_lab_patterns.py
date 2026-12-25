@@ -318,6 +318,10 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "idio_rvrk80_eq_1600_fade_long",
             "rv3_110_mxri_1230_fade_short",
             "brbm_wed_1620_fade_long",
+            "rv3_110_rvacc130_mxri_1130_fade_long",
+            "rv3_110_rvacc130_mxri_1130_fade_short",
+            "rsjam_n45_all6_1500_fade_short",
+            "brbm_rvrk75_1700_fade_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -5579,3 +5583,178 @@ def test_brbm_wed_1620_fade_long_and_guards() -> None:
     assert evaluate_brbm_wed_1620_fade_long_universe({"BRG7_SPBFUT": _mk_brent_bars(d_day=wed, pre_mult=1.010)}) == []
     assert evaluate_brbm_wed_1620_fade_long_universe({"BRG7_SPBFUT": _mk_brent_bars(d_day=wed, pre_mult=0.990, spread_bps=20.0)}) == []
     assert evaluate_brbm_wed_1620_fade_long_universe({"BRG7_SPBFUT": _mk_brent_bars(d_day=wed, pre_mult=0.990, extra_trig=True)}) == []
+
+
+def test_rv3_110_rvacc130_mxri_1130_fade_and_guards() -> None:
+    """Validate RV3/RV20>=1.10 & intraday RV-accel>=1.30 MX/RI 11:30 MSK fade (Iter 53)."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        evaluate_rv3_110_rvacc130_mxri_1130_fade_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import SIGNAL_PLAYBOOKS
+
+    for st in ("rv3_110_rvacc130_mxri_1130_fade_long", "rv3_110_rvacc130_mxri_1130_fade_short"):
+        assert st in SIGNAL_PLAYBOOKS
+        assert signal_type_label_ru(st) != st
+
+    def _mk_acc_bars(*, high_last_days: int = 3, accel: bool = True, pre_mult: float = 1.008, spread_bps: float = 1.5, extra_trig: bool = False) -> list[TradeBar5m]:
+        bars = _mk_fut_rv_bars(high_last_days=high_last_days, pre_start_hm=(10, 25), trig_hm=(11, 25), pre_mult=pre_mult, spread_bps=spread_bps, extra_trig=extra_trig)
+        # Drop the final trigger day bars and rebuild with full 10:00..11:30 MSK 10m profile
+        prior = [b for b in bars if (b.ts + timedelta(hours=3)).date() < date(2026, 12, 24)]
+        d_trig = date(2026, 12, 24)
+        # 10:00..10:40 calm (10:05..10:45 end), 10:45..11:25 high/low volatility
+        seq = (
+            [(10, 0, 100.0), (10, 10, 100.05), (10, 20, 100.0), (10, 30, 100.04), (10, 40, 100.0), (10, 50, 100.5), (11, 0, 99.6), (11, 10, 100.7), (11, 20, 99.7)]
+            if accel
+            else [(10, 0, 100.0), (10, 10, 101.2), (10, 20, 99.1), (10, 30, 101.1), (10, 40, 100.0), (10, 50, 100.05), (11, 0, 100.02), (11, 10, 100.04), (11, 20, 100.0)]
+        )
+        for hh, mm, px in seq:
+            ts_utc = datetime(d_trig.year, d_trig.month, d_trig.day, hh, mm, tzinfo=UTC) - timedelta(hours=3)
+            prior.append(TradeBar5m(ts=ts_utc, close=px, sum_qty=50.0, sum_pv=px * 50.0, n_trades=5, spread_bps=spread_bps))
+        if extra_trig:
+            ts_dup = datetime(d_trig.year, d_trig.month, d_trig.day, 11, 25, tzinfo=UTC) - timedelta(hours=3)
+            prior.append(TradeBar5m(ts=ts_dup, close=100.0 * pre_mult, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=spread_bps))
+            ts_cur = datetime(d_trig.year, d_trig.month, d_trig.day, 11, 30, tzinfo=UTC) - timedelta(hours=3)
+        else:
+            ts_cur = datetime(d_trig.year, d_trig.month, d_trig.day, 11, 25, tzinfo=UTC) - timedelta(hours=3)
+        c_end = 100.0 * pre_mult
+        prior.append(TradeBar5m(ts=ts_cur, close=c_end, sum_qty=50.0, sum_pv=c_end * 50.0, n_trades=5, spread_bps=spread_bps))
+        return prior
+
+    uni = {
+        "MXH7_SPBFUT": _mk_acc_bars(pre_mult=1.008),
+        "RIH7_SPBFUT": _mk_acc_bars(pre_mult=0.992),
+        "GDH7_SPBFUT": _mk_acc_bars(pre_mult=1.010),
+    }
+    hits = evaluate_rv3_110_rvacc130_mxri_1130_fade_universe(uni)
+    assert [(d.signal_type, d.ticker, d.direction) for d in hits] == [
+        ("rv3_110_rvacc130_mxri_1130_fade_short", "MXH7", "short"),
+        ("rv3_110_rvacc130_mxri_1130_fade_long", "RIH7", "long"),
+    ]
+    assert evaluate_rv3_110_rvacc130_mxri_1130_fade_universe({"MXH7_SPBFUT": _mk_acc_bars(accel=False)}) == []
+    assert evaluate_rv3_110_rvacc130_mxri_1130_fade_universe({"MXH7_SPBFUT": _mk_acc_bars(high_last_days=0)}) == []
+    assert evaluate_rv3_110_rvacc130_mxri_1130_fade_universe({"MXH7_SPBFUT": _mk_acc_bars(spread_bps=20.0)}) == []
+    assert evaluate_rv3_110_rvacc130_mxri_1130_fade_universe({"MXH7_SPBFUT": _mk_acc_bars(extra_trig=True)}) == []
+
+
+def test_rsjam_n45_all6_1500_fade_short_and_guards() -> None:
+    """Validate intraday RSJ_am<=-0.45 ALL6 15:00 MSK fade short (Iter 53)."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        evaluate_rsjam_n45_all6_1500_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import SIGNAL_PLAYBOOKS
+
+    st = "rsjam_n45_all6_1500_fade_short"
+    assert st in SIGNAL_PLAYBOOKS
+    assert signal_type_label_ru(st) != st
+
+    def _mk_rsj_day(*, down_dom: bool = True, pre_mult: float = 1.006, spread_bps: float = 1.5, extra_trig: bool = False) -> list[TradeBar5m]:
+        d_trig = date(2026, 12, 24)
+        # Sharp down move dominates squared returns -> RSJ_am < -0.45 (vs upside-dominated control)
+        pts = (
+            [(10, 0, 100.0), (11, 0, 99.0), (12, 0, 98.0), (13, 0, 98.2), (13, 55, 98.2)]
+            if down_dom
+            else [(10, 0, 98.0), (11, 0, 99.0), (12, 0, 100.0), (13, 0, 99.8), (13, 55, 99.8)]
+        )
+        bars: list[TradeBar5m] = []
+        base_px = pts[-1][2]
+        for hh, mm, px in pts:
+            ts_utc = datetime(d_trig.year, d_trig.month, d_trig.day, hh, mm, tzinfo=UTC) - timedelta(hours=3)
+            bars.append(TradeBar5m(ts=ts_utc, close=px, sum_qty=50.0, sum_pv=px * 50.0, n_trades=5, spread_bps=spread_bps))
+        if extra_trig:
+            ts_dup = datetime(d_trig.year, d_trig.month, d_trig.day, 14, 55, tzinfo=UTC) - timedelta(hours=3)
+            bars.append(TradeBar5m(ts=ts_dup, close=base_px * pre_mult, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=spread_bps))
+            ts_cur = datetime(d_trig.year, d_trig.month, d_trig.day, 15, 0, tzinfo=UTC) - timedelta(hours=3)
+        else:
+            ts_cur = datetime(d_trig.year, d_trig.month, d_trig.day, 14, 55, tzinfo=UTC) - timedelta(hours=3)
+        c_end = base_px * pre_mult
+        bars.append(TradeBar5m(ts=ts_cur, close=c_end, sum_qty=50.0, sum_pv=c_end * 50.0, n_trades=5, spread_bps=spread_bps))
+        return bars
+
+    hits = evaluate_rsjam_n45_all6_1500_fade_short_universe({
+        "RIH7_SPBFUT": _mk_rsj_day(down_dom=True, pre_mult=1.006),
+        "SVH7_SPBFUT": _mk_rsj_day(down_dom=True, pre_mult=0.994),
+        "BRG7_SPBFUT": _mk_rsj_day(down_dom=True, pre_mult=1.006),
+    })
+    assert [(d.signal_type, d.ticker, d.direction) for d in hits] == [(st, "RIH7", "short")]
+    assert evaluate_rsjam_n45_all6_1500_fade_short_universe({"RIH7_SPBFUT": _mk_rsj_day(down_dom=False)}) == []
+    assert evaluate_rsjam_n45_all6_1500_fade_short_universe({"RIH7_SPBFUT": _mk_rsj_day(spread_bps=20.0)}) == []
+    assert evaluate_rsjam_n45_all6_1500_fade_short_universe({"RIH7_SPBFUT": _mk_rsj_day(extra_trig=True)}) == []
+
+
+def test_brbm_rvrk75_1700_fade_long_and_guards() -> None:
+    """Validate BR/BM RV-rank20>=0.75 17:00 MSK dip fade long (Iter 53)."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        evaluate_brbm_rvrk75_1700_fade_long_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import SIGNAL_PLAYBOOKS
+
+    st = "brbm_rvrk75_1700_fade_long"
+    assert st in SIGNAL_PLAYBOOKS
+    assert signal_type_label_ru(st) != st
+
+    def _mk_oil_rk(*, high_last: bool = True, pre_mult: float = 0.990, spread_bps: float = 2.0, extra_trig: bool = False) -> list[TradeBar5m]:
+        bars: list[TradeBar5m] = []
+        prior_days = [date(2026, 12, d) for d in (2, 3, 4, 7, 8, 9, 10, 11, 14, 15, 16, 17, 18, 21, 22, 23)]
+        for di, dp in enumerate(prior_days):
+            step = 0.020 if (high_last and di == len(prior_days) - 1) else (0.002 + 0.0005 * di if not high_last and di < len(prior_days) - 1 else 0.003)
+            for slot in range(18):
+                tot_m = 600 + slot * 10
+                hh, mm = divmod(tot_m - 5, 60)
+                ts_utc = datetime(dp.year, dp.month, dp.day, hh, mm, tzinfo=UTC) - timedelta(hours=3)
+                p_c = 100.0 * (1.0 + step * (1.0 if slot % 2 == 0 else -1.0))
+                bars.append(TradeBar5m(ts=ts_utc, close=p_c, sum_qty=50.0, sum_pv=p_c * 50.0, n_trades=5, spread_bps=spread_bps))
+        d_trig = date(2026, 12, 24)
+        ts_anc = datetime(d_trig.year, d_trig.month, d_trig.day, 14, 55, tzinfo=UTC) - timedelta(hours=3)
+        bars.append(TradeBar5m(ts=ts_anc, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=spread_bps))
+        if extra_trig:
+            ts_dup = datetime(d_trig.year, d_trig.month, d_trig.day, 16, 55, tzinfo=UTC) - timedelta(hours=3)
+            bars.append(TradeBar5m(ts=ts_dup, close=99.2, sum_qty=50.0, sum_pv=4960.0, n_trades=5, spread_bps=spread_bps))
+            ts_cur = datetime(d_trig.year, d_trig.month, d_trig.day, 17, 0, tzinfo=UTC) - timedelta(hours=3)
+        else:
+            ts_cur = datetime(d_trig.year, d_trig.month, d_trig.day, 16, 55, tzinfo=UTC) - timedelta(hours=3)
+        c_end = 100.0 * pre_mult
+        bars.append(TradeBar5m(ts=ts_cur, close=c_end, sum_qty=50.0, sum_pv=c_end * 50.0, n_trades=5, spread_bps=spread_bps))
+        return bars
+
+    hits = evaluate_brbm_rvrk75_1700_fade_long_universe({
+        "BRG7_SPBFUT": _mk_oil_rk(high_last=True, pre_mult=0.990),
+        "BMG7_SPBFUT": _mk_oil_rk(high_last=True, pre_mult=0.992),
+        "NGF7_SPBFUT": _mk_oil_rk(high_last=True, pre_mult=0.985),
+    })
+    assert [(d.signal_type, d.ticker, d.direction) for d in hits] == [
+        (st, "BMG7", "long"),
+        (st, "BRG7", "long"),
+    ]
+    assert evaluate_brbm_rvrk75_1700_fade_long_universe({"BRG7_SPBFUT": _mk_oil_rk(high_last=False)}) == []
+    assert evaluate_brbm_rvrk75_1700_fade_long_universe({"BRG7_SPBFUT": _mk_oil_rk(pre_mult=1.010)}) == []
+    assert evaluate_brbm_rvrk75_1700_fade_long_universe({"BRG7_SPBFUT": _mk_oil_rk(spread_bps=20.0)}) == []
+    assert evaluate_brbm_rvrk75_1700_fade_long_universe({"BRG7_SPBFUT": _mk_oil_rk(extra_trig=True)}) == []
+
+
+def test_iter53_rv3_sizing_metadata_zero_drop() -> None:
+    """Validate zero-drop RV3/RV20 sizing metadata on Si/CR 10:30 and MX Thu 16:30 (Iter 53)."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        evaluate_mx_thu_1630_mom_universe,
+        evaluate_rv5_120_sicr_1030_fade_short_universe,
+    )
+
+    si_hi = evaluate_rv5_120_sicr_1030_fade_short_universe({
+        "SiH7_SPBFUT": _mk_fut_rv_bars(high_last_days=3, pre_start_hm=(9, 55), trig_hm=(10, 25), pre_mult=1.006),
+    })
+    assert len(si_hi) == 1
+    assert "size=1.4x" in si_hi[0].reason_ru
+
+    mx_hi = evaluate_mx_thu_1630_mom_universe({
+        "MXH7_SPBFUT": _mk_fut_rv_bars(high_last_days=3, pre_start_hm=(15, 30), trig_hm=(16, 30), pre_mult=1.006),
+    })
+    assert len(mx_hi) == 1
+    assert "size=1.4x" in mx_hi[0].reason_ru
+
+    mx_lo = evaluate_mx_thu_1630_mom_universe({
+        "MXH7_SPBFUT": _mk_fut_rv_bars(high_last_days=0, pre_start_hm=(15, 30), trig_hm=(16, 30), pre_mult=1.006),
+    })
+    assert len(mx_lo) == 1
+    assert "size=0.6x" in mx_lo[0].reason_ru

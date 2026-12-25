@@ -117,6 +117,10 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "idio_rvrk80_eq_1600_fade_long",
         "rv3_110_mxri_1230_fade_short",
         "brbm_wed_1620_fade_long",
+        "rv3_110_rvacc130_mxri_1130_fade_long",
+        "rv3_110_rvacc130_mxri_1130_fade_short",
+        "rsjam_n45_all6_1500_fade_short",
+        "brbm_rvrk75_1700_fade_long",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -1659,6 +1663,30 @@ def evaluate_alpha_lab_iter5_5m_universe(
         )
     )
 
+    # 1bd. Zero-parameter Track ①+④+⑦ RV3/RV20>=1.10 & intraday RV-accel>=1.30 MX/RI 11:30 MSK fade.
+    detections.extend(
+        evaluate_rv3_110_rvacc130_mxri_1130_fade_universe(
+            bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
+
+    # 1be. Zero-parameter Track ①+④+⑦ intraday downside semivariance RSJ_am<=-0.45 ALL6 15:00 MSK fade short.
+    detections.extend(
+        evaluate_rsjam_n45_all6_1500_fade_short_universe(
+            bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
+
+    # 1bf. Zero-parameter Track ①+②+⑦ BR/BM RV-rank20>=0.75 17:00 MSK dip fade long.
+    detections.extend(
+        evaluate_brbm_rvrk75_1700_fade_long_universe(
+            bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
+
     # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
     grid_ctx = _build_loo_market_grid(bars_by_inst)
     if grid_ctx is None:
@@ -2648,9 +2676,20 @@ def evaluate_mx_thu_1630_mom_universe(
     if not math.isfinite(pre_bps) or abs(pre_bps) < min_abs_pre_bps or abs(pre_bps) > max_abs_pre_bps:
         return []
 
+    rv3_ratio = _compute_prev_rv_k_20_ratio(best_bars, today_key, short_days=3, min_hist_days=15)
+    if rv3_ratio is None:
+        size_tag = "rv3=n/a (size=1.0x)"
+        conf_bonus = 0.0
+    elif rv3_ratio >= 1.07:
+        size_tag = f"rv3={rv3_ratio:.2f}x≥1.07x (size=1.4x)"
+        conf_bonus = 0.06
+    else:
+        size_tag = f"rv3={rv3_ratio:.2f}x<1.07x (size=0.6x)"
+        conf_bonus = 0.0
+
     ticker = best_inst.split("_", maxsplit=1)[0]
     conf = round(
-        min(0.84, 0.58 + 0.24 * min((abs(pre_bps) - min_abs_pre_bps) / 150.0, 1.0)),
+        min(0.90, 0.58 + 0.24 * min((abs(pre_bps) - min_abs_pre_bps) / 150.0, 1.0) + conf_bonus),
         4,
     )
     if pre_bps > 0.0:
@@ -2664,8 +2703,8 @@ def evaluate_mx_thu_1630_mom_universe(
                 stop_price=round(cur.close * 0.995, 6),
                 confidence_score=conf,
                 reason_ru=(
-                    f"MX четверг 16:30 МСК (0 весов): импульс 15:30→16:30 {pre_bps:+.0f} б.п. "
-                    f"(подтвержд. на CORE-25/GZ)"
+                    f"MX четверг 16:30 МСК (0 весов): импульс 15:30→16:30 {pre_bps:+.0f} б.п., "
+                    f"{size_tag} (подтвержд. на CORE-25/GZ)"
                 ),
             )
         ]
@@ -2679,8 +2718,8 @@ def evaluate_mx_thu_1630_mom_universe(
             stop_price=round(cur.close * 1.005, 6),
             confidence_score=conf,
             reason_ru=(
-                f"MX четверг 16:30 МСК (0 весов): импульс 15:30→16:30 {pre_bps:+.0f} б.п. "
-                f"(подтвержд. на CORE-25/GZ)"
+                f"MX четверг 16:30 МСК (0 весов): импульс 15:30→16:30 {pre_bps:+.0f} б.п., "
+                f"{size_tag} (подтвержд. на CORE-25/GZ)"
             ),
         )
     ]
@@ -8717,12 +8756,28 @@ def evaluate_rv5_120_sicr_1030_fade_short_universe(
         )
         if rv_ratio is None or rv_ratio < min_rv_ratio:
             continue
+        rv3_ratio = _compute_prev_rv_k_20_ratio(
+            bars,
+            day_msk,
+            short_days=3,
+            min_hist_days=min_hist_days,
+        )
+        if rv3_ratio is None:
+            size_tag = "rv3=n/a (size=1.0x)"
+            size_bonus = 0.0
+        elif rv3_ratio >= 1.30:
+            size_tag = f"rv3={rv3_ratio:.2f}x≥1.30x (size=1.4x)"
+            size_bonus = 0.05
+        else:
+            size_tag = f"rv3={rv3_ratio:.2f}x<1.30x (size=0.6x)"
+            size_bonus = 0.0
         conf = round(
             min(
-                0.93,
+                0.95,
                 0.68
                 + 0.13 * min((pre_bps - min_pre_bps) / 80.0, 1.0)
-                + 0.10 * min((rv_ratio - min_rv_ratio) / 0.50, 1.0),
+                + 0.10 * min((rv_ratio - min_rv_ratio) / 0.50, 1.0)
+                + size_bonus,
             ),
             4,
         )
@@ -8738,8 +8793,8 @@ def evaluate_rv5_120_sicr_1030_fade_short_universe(
                 confidence_score=conf,
                 reason_ru=(
                     f"Повышенная FX-волатильность RV5/RV20={rv_ratio:.2f}x (≥{min_rv_ratio:.2f}x, "
-                    f"0 весов/дат) {root} 10:30 МСК: утренний вынос 10:00→10:30 {pre_bps:+.0f} б.п. — "
-                    f"возврат (шорт, 120м)"
+                    f"0 весов/дат) {root} 10:30 МСК: утренний вынос 10:00→10:30 {pre_bps:+.0f} б.п., "
+                    f"{size_tag} — возврат (шорт, 120м)"
                 ),
             )
         )
@@ -9185,6 +9240,416 @@ def evaluate_brbm_wed_1620_fade_long_universe(
                 reason_ru=(
                     f"Средовой выкуп нефти {root} 16:20 МСК (пред-EIA, 0 весов/дат): "
                     f"снижение 15:20→16:20 {pre_bps:+.0f} б.п. — возврат вверх (лонг, 120м/150м)"
+                ),
+            )
+        )
+    return detections
+
+
+def _compute_intraday_rv_rsj_10m(
+    bars: Sequence[TradeBar5m],
+    day_msk: str,
+    start_end_m: int,
+    cutoff_end_m: int,
+) -> tuple[float, float] | None:
+    """Compute strictly causal 10m-sampled ``(RV_bps, RSJ)`` within ``[start_end_m, cutoff_end_m]`` MSK."""
+    pmap: dict[int, float] = {}
+    for b in bars:
+        bmsk = b.ts + timedelta(hours=3)
+        if bmsk.strftime("%Y-%m-%d") != day_msk:
+            continue
+        b_end_m = bmsk.hour * 60 + bmsk.minute + 5
+        if start_end_m <= b_end_m <= cutoff_end_m and math.isfinite(b.close) and b.close > 0.0:
+            pmap[b_end_m // 10] = float(b.close)
+    if len(pmap) < 4:
+        return None
+    pxs = [pmap[k] for k in sorted(pmap)]
+    rp = 0.0
+    rn = 0.0
+    for idx in range(1, len(pxs)):
+        lr = math.log(pxs[idx] / pxs[idx - 1])
+        if lr > 0.0:
+            rp += lr * lr
+        elif lr < 0.0:
+            rn += lr * lr
+    tot = rp + rn
+    if tot <= 1e-12:
+        return None
+    return math.sqrt(tot) * 10_000.0, (rp - rn) / tot
+
+
+def _compute_prev_rv_rank20_10m(
+    bars: Sequence[TradeBar5m],
+    day_msk: str,
+    *,
+    long_days: int = 20,
+    min_hist_days: int = 15,
+    min_10m_points: int = 15,
+) -> float | None:
+    """Compute strictly causal trailing 20-day percentile rank of prior weekday 10m-close RV."""
+    by_day_10m: dict[str, dict[int, float]] = {}
+    for b in bars:
+        bmsk = b.ts + timedelta(hours=3)
+        if bmsk.weekday() >= 5:
+            continue
+        d_iso = bmsk.strftime("%Y-%m-%d")
+        if d_iso >= day_msk:
+            continue
+        b_end_m = bmsk.hour * 60 + bmsk.minute + 5
+        if 600 <= b_end_m <= 1120 and math.isfinite(b.close) and b.close > 0.0:
+            by_day_10m.setdefault(d_iso, {})[b_end_m // 10] = float(b.close)
+    rvs: list[float] = []
+    for d_iso in sorted(by_day_10m):
+        pmap = by_day_10m[d_iso]
+        if len(pmap) < min_10m_points:
+            continue
+        pxs = [pmap[k] for k in sorted(pmap)]
+        rv_sq = 0.0
+        for idx in range(1, len(pxs)):
+            lr = math.log(pxs[idx] / pxs[idx - 1])
+            rv_sq += lr * lr
+        rvs.append(math.sqrt(rv_sq) * 10_000.0)
+    if len(rvs) < min_hist_days:
+        return None
+    tail = rvs[-long_days:]
+    prev_rv = tail[-1]
+    return sum(1 for x in tail if x <= prev_rv) / len(tail)
+
+
+def evaluate_rv3_110_rvacc130_mxri_1130_fade_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    min_rv_ratio: float = 1.10,
+    min_rv_accel: float = 1.30,
+    min_abs_pre_bps: float = 25.0,
+    max_abs_pre_bps: float = 500.0,
+    min_hist_days: int = 15,
+) -> list[AlphaLabDetection]:
+    """Evaluate zero-parameter Track ①+④+⑦ RV3/RV20>=1.10 & intraday RV-accel>=1.30 MX/RI 11:30 MSK fade.
+
+    Validated on FULL 737d MOEX ISS 10m (2024-2026) and 51/51 paginated real 1m executions (Iter 53):
+    - Causal front ``MX/RI`` with ``RV_3d/RV_20d >= 1.10`` and strictly causal morning acceleration
+      ``RV(10:45..11:30 MSK) / RV(10:00..10:45 MSK) >= 1.30`` (10m-close sampled).
+    - Trigger once per weekday at ``11:30..11:35 MSK`` when ``25 <= |10:30->11:30 MSK| <= 500 bps``;
+      fade over ``120m`` (``13:30``) / ``150m`` (``14:00``).
+    - 10m 737d: ``n=51 (43d) ALL +26.9 TR +28.2 OOS +25.1 WR 66.7% PF 2.68 D=0.138 WF5 5/5``
+      ``2x +16.3 TTL +24.6(3) 3/3 yrs+; PL_INV -10.8 (0/5), OPP_CONT -48.1 (0/5), NOOV vs 12:30 n=32 +18.1 (5/5).``
+    - Paginated real 1m (47/51 cond_ag): ``d+0m ALL +34.6 TR +41.1 OOS +24.9 WR 63.2% PF 2.80``
+      ``WF5 5/5 P0=0.997 P12=0.936 2x +24.0 TTL +29.7(3) 3/3 yrs+ (+7.9/+71.9/+25.5) MX+24.7/RI+45.8;``
+      ``d+1m +37.0 (5/5), d+10m +29.8 (WR 73.7%), d+20m +27.7 (5/5); h=150m d+10m +36.3 (PF 3.26, 5/5).``
+      Caveat: CH 5m->10m ``rv_acc@1130`` corr=+0.56 (Acc 76.8%); strictly SHADOW 0/5.
+    """
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ("MX", "RI") if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        msk = cur.ts + timedelta(hours=3)
+        if msk.weekday() >= 5:
+            continue
+        cur_end_m = msk.hour * 60 + msk.minute + 5
+        if not (690 <= cur_end_m <= 695):
+            continue
+        fut_groups.setdefault(matched_root, []).append((inst_u, msk.strftime("%Y-%m-%d"), bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        day_msk = (cur.ts + timedelta(hours=3)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            bmsk = b.ts + timedelta(hours=3)
+            if bmsk.strftime("%Y-%m-%d") != day_msk:
+                continue
+            b_end_m = bmsk.hour * 60 + bmsk.minute + 5
+            if 620 <= b_end_m <= 635:
+                anchor_bar = b
+            if 690 <= b_end_m <= 695:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or not (min_abs_pre_bps <= abs(pre_bps) <= max_abs_pre_bps):
+            continue
+        rv_ratio = _compute_prev_rv_k_20_ratio(bars, day_msk, short_days=3, min_hist_days=min_hist_days)
+        if rv_ratio is None or rv_ratio < min_rv_ratio:
+            continue
+        s1 = _compute_intraday_rv_rsj_10m(bars, day_msk, 600, 645)
+        s2 = _compute_intraday_rv_rsj_10m(bars, day_msk, 645, 695)
+        if s1 is None or s2 is None or s1[0] <= 2.0:
+            continue
+        rv_acc = s2[0] / s1[0]
+        if rv_acc < min_rv_accel:
+            continue
+        is_long = pre_bps < 0.0
+        conf = round(
+            min(
+                0.93,
+                0.68
+                + 0.11 * min((abs(pre_bps) - min_abs_pre_bps) / 100.0, 1.0)
+                + 0.08 * min((rv_acc - min_rv_accel) / 0.80, 1.0)
+                + 0.06 * min((rv_ratio - min_rv_ratio) / 0.50, 1.0),
+            ),
+            4,
+        )
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        detections.append(
+            AlphaLabDetection(
+                signal_type=(
+                    "rv3_110_rvacc130_mxri_1130_fade_long"
+                    if is_long
+                    else "rv3_110_rvacc130_mxri_1130_fade_short"
+                ),
+                ticker=ticker,
+                direction="long" if is_long else "short",
+                entry_price=cur.close,
+                target_price=round(cur.close * (1.008 if is_long else 0.992), 6),
+                stop_price=round(cur.close * (0.994 if is_long else 1.006), 6),
+                confidence_score=conf,
+                reason_ru=(
+                    f"Ускорение утренней волатильности {root} 11:30 МСК (0 весов/дат): "
+                    f"RV3/RV20={rv_ratio:.2f}x, RV_acc={rv_acc:.2f}x≥{min_rv_accel:.2f}x, "
+                    f"ход 10:30→11:30 {pre_bps:+.0f} б.п. — возврат ({'лонг' if is_long else 'шорт'}, 120м/150м)"
+                ),
+            )
+        )
+    return detections
+
+
+def evaluate_rsjam_n45_all6_1500_fade_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    max_rsj_am: float = -0.45,
+    min_pre_bps: float = 25.0,
+    max_pre_bps: float = 500.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate zero-parameter Track ①+④+⑦ intraday RSJ_am<=-0.45 ALL6 15:00 MSK fade short.
+
+    Validated on FULL 737d MOEX ISS 10m (2024-2026) and 35/35 paginated real 1m executions (Iter 53):
+    - Causal front ``ALL6 = MX/RI/GD/SV/Si/CR`` with strictly causal 10m-close intraday semivariance
+      asymmetry ``RSJ_am(10:00..15:00 MSK) <= -0.45`` (downside-dominated session).
+    - Trigger once per weekday at ``15:00..15:05 MSK`` when ``+25 <= 14:00->15:00 MSK <= +500 bps``;
+      fade short over ``120m`` (``17:00 MSK``).
+    - 10m 737d: ``n=35 (30d) ALL +40.4 TR +51.3 OOS +24.1 WR 64.3% PF 3.72 D=0.294 WF5 5/5``
+      ``2x +29.8 TTL +25.2(5) 3/3 yrs+ (+34.8/+41.1/+41.1) 6/6 roots+;``
+      ``PL_INV -10.7 (1/5), OPP_CONT -24.6 (0/5), NOOV vs 12:30/14:30 n=28 +22.5 (5/5).``
+    - Paginated real 1m (35/35 all_10m): ``ALL +41.6 TR +52.4 OOS +25.5 WR 71.4% PF 3.78 WF5 5/5``
+      ``P0=0.981 P12=0.893 2x +31.0 TTL +29.4(5) 3/3 yrs+ 6/6 roots+;``
+      ``cond_ag n=28: d+0m +43.9 → d+10m +42.4 (WR 83.3%, PF 12.00) → d+20m +45.7 (WR 91.7%, PF 19.50).``
+    - CH 5m->10m parity: ``n=348 corr=+0.8333 Rec=87.2% Acc=91.7%``. Strictly SHADOW 0/5.
+    """
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ("MX", "RI", "GD", "SV", "SI", "CR") if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        msk = cur.ts + timedelta(hours=3)
+        if msk.weekday() >= 5:
+            continue
+        cur_end_m = msk.hour * 60 + msk.minute + 5
+        if not (900 <= cur_end_m <= 905):
+            continue
+        fut_groups.setdefault(matched_root, []).append((inst_u, msk.strftime("%Y-%m-%d"), bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        day_msk = (cur.ts + timedelta(hours=3)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            bmsk = b.ts + timedelta(hours=3)
+            if bmsk.strftime("%Y-%m-%d") != day_msk:
+                continue
+            b_end_m = bmsk.hour * 60 + bmsk.minute + 5
+            if 830 <= b_end_m <= 845:
+                anchor_bar = b
+            if 900 <= b_end_m <= 905:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or not (min_pre_bps <= pre_bps <= max_pre_bps):
+            continue
+        s_am = _compute_intraday_rv_rsj_10m(bars, day_msk, 600, 905)
+        if s_am is None or s_am[1] > max_rsj_am:
+            continue
+        rsj_am = s_am[1]
+        conf = round(
+            min(
+                0.93,
+                0.69
+                + 0.12 * min((pre_bps - min_pre_bps) / 80.0, 1.0)
+                + 0.10 * min((max_rsj_am - rsj_am) / 0.35, 1.0),
+            ),
+            4,
+        )
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        detections.append(
+            AlphaLabDetection(
+                signal_type="rsjam_n45_all6_1500_fade_short",
+                ticker=ticker,
+                direction="short",
+                entry_price=cur.close,
+                target_price=round(cur.close * 0.992, 6),
+                stop_price=round(cur.close * 1.006, 6),
+                confidence_score=conf,
+                reason_ru=(
+                    f"Нисходящая асимметрия дня {root} 15:00 МСК (0 весов/дат): "
+                    f"RSJ_am={rsj_am:+.2f}≤{max_rsj_am:+.2f}, отскок 14:00→15:00 +{pre_bps:.0f} б.п. — "
+                    f"возврат (шорт, 120м)"
+                ),
+            )
+        )
+    return detections
+
+
+def evaluate_brbm_rvrk75_1700_fade_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    min_rv_rank: float = 0.75,
+    min_pre_bps: float = 60.0,
+    max_pre_bps: float = 800.0,
+    min_hist_days: int = 15,
+) -> list[AlphaLabDetection]:
+    """Evaluate zero-parameter Track ①+②+⑦ BR/BM RV-rank20>=0.75 17:00 MSK dip fade long.
+
+    Validated on full 2024-2026 MOEX ISS 10m (BR 791d / BM 518d, +273/273 backfilled BM days)
+    and 67/68 paginated real 1m executions (Iter 53):
+    - Causal front monthly Brent contract ``BR/BM`` with prior-day 10m-close ``rv_rank20 >= 0.75``
+      on any weekday at ``17:00..17:05 MSK`` when ``-800 <= 15:00->17:00 MSK <= -60 bps``;
+      fade long over ``90m`` (``18:30 MSK``, pre-clearing) / ``60m`` (``18:00 MSK``).
+    - 10m (h=90m): ``n=68 (54d) ALL +34.6 TR +39.9 OOS +27.1 WR 57.1% PF 2.09 D=0.160 WF5 5/5``
+      ``t=+2.95 DAY +33.5 (P0=0.990, P12=0.938) 2x +23.1 d2 +27.0 TTL +66.3(14)``
+      ``3/3 yrs+ (+21.7/+34.9/+38.2) BM+31.2/BR+36.6 5/5 DOW+ (Mon+32/Tue+57/Wed+29/Thu+19/Fri+49).``
+    - Paginated real 1m (56/68 cond_ag): ``h=90m d+0m ALL +35.0 TR +43.5 OOS +22.8 PF 2.01``
+      ``WF5 4/5 P0=0.975 P12=0.913 2x +23.5 TTL +68.6(11) 3/3 yrs+ BM+30.2/BR+37.1;``
+      ``h=60m d+0m +22.9, d+10m +21.6 (WR 73.9%, PF 2.87, TTL +62.4).``
+    - 3D plateau 28/80 PASS; overlap vs ``brbm_wed_1620_fade_long`` = 9/68 (13.2%, EX-WED +36.3 WF5 5/5).
+    - CH 5m->10m parity: ``n=32 corr=+0.8154 Rec=83.3% Acc=84.4%``. Strictly SHADOW 0/5.
+    """
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ("BR", "BM") if _is_monthly_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        msk = cur.ts + timedelta(hours=3)
+        if msk.weekday() >= 5:
+            continue
+        cur_end_m = msk.hour * 60 + msk.minute + 5
+        if not (1020 <= cur_end_m <= 1025):
+            continue
+        fut_groups.setdefault(matched_root, []).append((inst_u, msk.strftime("%Y-%m-%d"), bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        day_msk = (cur.ts + timedelta(hours=3)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            bmsk = b.ts + timedelta(hours=3)
+            if bmsk.strftime("%Y-%m-%d") != day_msk:
+                continue
+            b_end_m = bmsk.hour * 60 + bmsk.minute + 5
+            if 890 <= b_end_m <= 905:
+                anchor_bar = b
+            if 1020 <= b_end_m <= 1025:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or not (-max_pre_bps <= pre_bps <= -min_pre_bps):
+            continue
+        rv_rank = _compute_prev_rv_rank20_10m(bars, day_msk, min_hist_days=min_hist_days)
+        if rv_rank is None or rv_rank < min_rv_rank:
+            continue
+        conf = round(
+            min(
+                0.93,
+                0.69
+                + 0.14 * min((abs(pre_bps) - min_pre_bps) / 140.0, 1.0)
+                + 0.08 * min((rv_rank - min_rv_rank) / 0.25, 1.0),
+            ),
+            4,
+        )
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        detections.append(
+            AlphaLabDetection(
+                signal_type="brbm_rvrk75_1700_fade_long",
+                ticker=ticker,
+                direction="long",
+                entry_price=cur.close,
+                target_price=round(cur.close * 1.010, 6),
+                stop_price=round(cur.close * 0.992, 6),
+                confidence_score=conf,
+                reason_ru=(
+                    f"Выкуп пролива нефти {root} 17:00 МСК (RV-rank20={rv_rank:.2f}≥{min_rv_rank:.2f}, "
+                    f"0 весов/дат): падение 15:00→17:00 {pre_bps:+.0f} б.п. — возврат вверх (лонг, 60м/90м)"
                 ),
             )
         )
