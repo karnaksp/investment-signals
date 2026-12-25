@@ -126,6 +126,8 @@ def build_bridged_shadow_signal_payload(
     detail: str,
     detected_at: datetime,
     class_code: str,
+    window_notional: float | None = None,
+    window_notional_currency: str = "price_units",
 ) -> dict[str, object]:
     """Build standard delivery-ready payload with calibrated stop/target levels."""
     if not math.isfinite(entry_price) or entry_price <= 0:
@@ -153,6 +155,10 @@ def build_bridged_shadow_signal_payload(
         "delivery_channel": "realtime",
         "bridged_at": detected_at.isoformat(),
     }
+    if window_notional is not None and math.isfinite(window_notional) and window_notional > 0.0:
+        curr = (window_notional_currency or "price_units").strip()
+        payload["window_notional"] = float(window_notional)
+        payload["window_notional_currency"] = curr if curr else "price_units"
     return calibrate_short_term_levels(
         payload,
         ticker=ticker,

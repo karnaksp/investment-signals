@@ -436,28 +436,42 @@ def _evaluate_live_alpha_lab_patterns(
         # Active stateless 5m detectors (vwap_pm_rsj_pullback v3, ml_vwap_regime_rsj k=12,
         # ml_cusum_regime_rsj p>=0.475, ml_zkf_sb_rsj ZKF_CROSS 2.0 k=6).
         # Official cbr.ru key-rate Fridays & US BLS CPI dates (2026-2027); overridable via MACRO_CALENDAR_JSON or Redis.
+        latest_pv_by_ticker: dict[str, tuple[datetime, float]] = {}
+        for inst_key, inst_bars in flow_by_inst.items():
+            if not inst_bars:
+                continue
+            last_bar = inst_bars[-1]
+            if not (math.isfinite(last_bar.sum_pv) and last_bar.sum_pv > 0.0):
+                continue
+            tkr_key = inst_key.split("_", 1)[0].upper()
+            prev = latest_pv_by_ticker.get(tkr_key)
+            if prev is None or (last_bar.ts, last_bar.sum_pv) > prev:
+                latest_pv_by_ticker[tkr_key] = (last_bar.ts, float(last_bar.sum_pv))
         macro_cal = _load_macro_event_calendar(rc)
-        out.extend(
-            {
+        for det in evaluate_alpha_lab_iter5_5m_universe(
+            flow_by_inst,
+            cbr_key_rate_dates=macro_cal.cbr_key_rate_dates,
+            cpi_release_dates=macro_cal.cpi_release_dates,
+            uk_cpi_release_dates=macro_cal.uk_cpi_release_dates,
+            us_empire_release_dates=macro_cal.us_empire_release_dates,
+            us_nfp_release_dates=macro_cal.us_nfp_release_dates,
+            boc_rate_decision_dates=macro_cal.boc_rate_decision_dates,
+            us_ppi_release_dates=macro_cal.us_ppi_release_dates,
+            us_retail_release_dates=macro_cal.us_retail_release_dates,
+            ecb_accounts_release_dates=macro_cal.ecb_accounts_release_dates,
+        ):
+            item: dict[str, object] = {
                 "at": ts.isoformat(),
                 "signal_type": det.signal_type,
                 "ticker": det.ticker,
                 "entry_price": det.entry_price,
                 "detail": det.reason_ru,
             }
-            for det in evaluate_alpha_lab_iter5_5m_universe(
-                flow_by_inst,
-                cbr_key_rate_dates=macro_cal.cbr_key_rate_dates,
-                cpi_release_dates=macro_cal.cpi_release_dates,
-                uk_cpi_release_dates=macro_cal.uk_cpi_release_dates,
-                us_empire_release_dates=macro_cal.us_empire_release_dates,
-                us_nfp_release_dates=macro_cal.us_nfp_release_dates,
-                boc_rate_decision_dates=macro_cal.boc_rate_decision_dates,
-                us_ppi_release_dates=macro_cal.us_ppi_release_dates,
-                us_retail_release_dates=macro_cal.us_retail_release_dates,
-                ecb_accounts_release_dates=macro_cal.ecb_accounts_release_dates,
-            )
-        )
+            pv_hit = latest_pv_by_ticker.get(str(det.ticker or "").split("_", 1)[0].upper())
+            if pv_hit is not None and math.isfinite(pv_hit[1]) and pv_hit[1] > 0.0:
+                item["window_notional"] = pv_hit[1]
+                item["window_notional_currency"] = "price_units"
+            out.append(item)
     except Exception as exc:
         logger.debug("Live Alpha Pattern Lab flow query failed: %s", exc)
     return out
@@ -712,6 +726,77 @@ def _persist_shadow_triggers(
     return len(fresh_triggers)
 
 
+def _load_recent_5m_notional_price_units(
+    instrument_ids: list[str] | tuple[str, ...],
+) -> dict[str, float]:
+    """Batch-fetch real 5m turnover (``sum_pv`` in ``price_units``) from ClickHouse."""
+    import re as _re
+
+    safe_ids: list[str] = []
+    seen: set[str] = set()
+    for raw_inst in instrument_ids:
+        inst = str(raw_inst or "").strip()
+        if not _re.fullmatch(r"[A-Za-z0-9_.-]{2,40}", inst):
+            continue
+        inst_u = inst.upper()
+        if inst_u not in seen:
+            seen.add(inst_u)
+            safe_ids.append(inst_u)
+    if not safe_ids:
+        return {}
+
+    from tinvest_signal_engine.services.phase6_audit import (
+        _ch_query,
+        _clickhouse_config,
+        _safe_ch_db,
+    )
+
+    try:
+        _, ch_db, _, _ = _clickhouse_config()
+        ch_db = _safe_ch_db(ch_db)
+        in_clause = ", ".join(f"'{inst_u}'" for inst_u in safe_ids)
+        sql = f"""
+        SELECT
+            inst_u,
+            maxIf(bar_pv, bucket >= now() - INTERVAL 10 MINUTE) AS recent_10m_max_pv,
+            argMax(bar_pv, bucket) AS latest_30m_pv
+        FROM (
+            SELECT
+                upper(instrument_id) AS inst_u,
+                bucket,
+                sum(sum_pv) AS bar_pv,
+                sum(sum_qty) AS bar_qty
+            FROM {ch_db}.features_trade_bar_5m
+            WHERE upper(instrument_id) IN ({in_clause})
+              AND bucket >= now() - INTERVAL 30 MINUTE
+            GROUP BY inst_u, bucket
+            HAVING bar_qty > 0 AND bar_pv > 0
+        )
+        GROUP BY inst_u
+        """
+        rows = _ch_query(sql)
+    except Exception as exc:
+        logger.debug("Shadow bridge ClickHouse 5m turnover lookup skipped: %s", exc)
+        return {}
+
+    out: dict[str, float] = {}
+    for row in rows:
+        try:
+            row_inst = str(row.get("inst_u") or "").strip().upper()
+            recent_pv = float(row.get("recent_10m_max_pv") or 0.0)
+            latest_pv = float(row.get("latest_30m_pv") or 0.0)
+            chosen = (
+                recent_pv
+                if math.isfinite(recent_pv) and recent_pv > 0.0
+                else latest_pv
+            )
+            if row_inst and math.isfinite(chosen) and chosen > 0.0:
+                out[row_inst] = chosen
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
 def _enqueue_live_shadow_signals_to_delivery(
     rc: Any,
     live_triggers: list[dict[str, object]],
@@ -759,33 +844,87 @@ def _enqueue_live_shadow_signals_to_delivery(
         return 0
 
     moex_prices = _load_json_dict(rc, KEY_MOEX_PRICES)
+    prepared_items: list[
+        tuple[str, str, str, str, float, datetime, str, float | None, str]
+    ] = []
+    missing_inst_ids: list[str] = []
+    for t in live_triggers:
+        st = str(t.get("signal_type") or "").strip()
+        raw_tkr = str(t.get("ticker") or "").strip()
+        if not st or not raw_tkr or not is_shadow_bridge_eligible(st):
+            continue
+        raw_px = t.get("entry_price")
+        try:
+            entry_px = float(raw_px) if raw_px is not None else 0.0
+        except (TypeError, ValueError):
+            entry_px = 0.0
+        if not _math.isfinite(entry_px) or entry_px <= 0:
+            continue
+        raw_at = str(t.get("at") or "")
+        try:
+            detected_at = datetime.fromisoformat(raw_at) if raw_at else datetime.now(tz=UTC)
+        except ValueError:
+            detected_at = datetime.now(tz=UTC)
+        if detected_at.tzinfo is None:
+            detected_at = detected_at.replace(tzinfo=UTC)
+
+        clean_tkr, class_code, instrument_id = resolve_shadow_instrument_identity(
+            raw_tkr, moex_prices
+        )
+        detail = str(t.get("detail") or "").strip()
+        raw_notional = t.get("window_notional")
+        trig_notional: float | None = None
+        if raw_notional is not None:
+            try:
+                parsed_notional = float(raw_notional)
+                if _math.isfinite(parsed_notional) and parsed_notional > 0.0:
+                    trig_notional = parsed_notional
+            except (TypeError, ValueError):
+                trig_notional = None
+        trig_currency = str(t.get("window_notional_currency") or "price_units").strip() or "price_units"
+        if trig_notional is None:
+            missing_inst_ids.append(instrument_id)
+        prepared_items.append(
+            (
+                st,
+                clean_tkr,
+                class_code,
+                instrument_id,
+                entry_px,
+                detected_at,
+                detail,
+                trig_notional,
+                trig_currency,
+            )
+        )
+    if not prepared_items:
+        return 0
+
+    ch_notional_by_inst = (
+        _load_recent_5m_notional_price_units(missing_inst_ids)
+        if missing_inst_ids
+        else {}
+    )
     store = connect_reliable_processing_store(settings)
     enqueued = 0
     try:
-        for t in live_triggers:
-            st = str(t.get("signal_type") or "").strip()
-            raw_tkr = str(t.get("ticker") or "").strip()
-            if not st or not raw_tkr or not is_shadow_bridge_eligible(st):
-                continue
-            raw_px = t.get("entry_price")
-            try:
-                entry_px = float(raw_px) if raw_px is not None else 0.0
-            except (TypeError, ValueError):
-                entry_px = 0.0
-            if not _math.isfinite(entry_px) or entry_px <= 0:
-                continue
-            raw_at = str(t.get("at") or "")
-            try:
-                detected_at = datetime.fromisoformat(raw_at) if raw_at else datetime.now(tz=UTC)
-            except ValueError:
-                detected_at = datetime.now(tz=UTC)
-            if detected_at.tzinfo is None:
-                detected_at = detected_at.replace(tzinfo=UTC)
-
-            clean_tkr, class_code, instrument_id = resolve_shadow_instrument_identity(
-                raw_tkr, moex_prices
-            )
-            detail = str(t.get("detail") or "").strip()
+        for (
+            st,
+            clean_tkr,
+            class_code,
+            instrument_id,
+            entry_px,
+            detected_at,
+            detail,
+            trig_notional,
+            trig_currency,
+        ) in prepared_items:
+            if trig_notional is not None:
+                eff_notional: float | None = trig_notional
+                eff_currency = trig_currency
+            else:
+                eff_notional = ch_notional_by_inst.get(instrument_id.upper())
+                eff_currency = "price_units"
             payload = build_bridged_shadow_signal_payload(
                 signal_type=st,
                 ticker=clean_tkr,
@@ -793,6 +932,8 @@ def _enqueue_live_shadow_signals_to_delivery(
                 detail=detail,
                 detected_at=detected_at,
                 class_code=class_code,
+                window_notional=eff_notional,
+                window_notional_currency=eff_currency,
             )
             event_id = build_shadow_bridge_event_id(
                 signal_type=st,

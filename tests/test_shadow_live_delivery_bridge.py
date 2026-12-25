@@ -227,3 +227,247 @@ def test_persist_shadow_triggers_bridges_only_eligible_live_triggers(
     )
     assert n == 3
     assert [t["signal_type"] for t in bridged] == ["futures_bull_trap_short"]
+
+
+def test_build_bridged_payload_preserves_real_notional_and_omits_invalid() -> None:
+    dt = datetime(2026, 12, 25, 12, 16, 45, tzinfo=UTC)
+    ok = build_bridged_shadow_signal_payload(
+        signal_type="okx_moex_basis_jump_mr_short",
+        ticker="SOLUSDF",
+        entry_price=62.45,
+        detail="OKX-MOEX скачок базиса",
+        detected_at=dt,
+        class_code="SPBFUT",
+        window_notional=17_500.55,
+        window_notional_currency="price_units",
+    )
+    assert ok["window_notional"] == pytest.approx(17_500.55)
+    assert ok["window_notional_currency"] == "price_units"
+
+    for bad_val in (None, 0.0, -50.0, float("nan"), float("inf")):
+        missing = build_bridged_shadow_signal_payload(
+            signal_type="okx_moex_basis_jump_mr_short",
+            ticker="SOLUSDF",
+            entry_price=62.45,
+            detail="OKX-MOEX скачок базиса",
+            detected_at=dt,
+            class_code="SPBFUT",
+            window_notional=bad_val,
+        )
+        assert "window_notional" not in missing
+        assert "window_notional_currency" not in missing
+
+
+def test_configured_delivery_sender_passes_real_normalized_notional_and_blocks_illiquid(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Any,
+) -> None:
+    from tinvest_signal_engine.adapters.delivery_senders import ConfiguredDeliverySender
+    from tinvest_signal_engine.application.delivery import DeliveryFailure
+    from tinvest_signal_engine.domain.reliable_processing import DeliveryTask
+
+    instruments_yaml = tmp_path / "instruments.yaml"
+    instruments_yaml.write_text(
+        """
+instruments:
+  - ticker: SOLUSDF
+    class_code: SPBFUT
+    futures_contract:
+      min_price_increment: 0.01
+      min_price_increment_amount: 0.83211
+      settlement_currency: rub
+  - ticker: SBER
+    class_code: TQBR
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("SIGNAL_DELIVERY_ENABLED", "true")
+    monkeypatch.setenv("INSTRUMENTS_CONFIG", str(instruments_yaml))
+    monkeypatch.delenv("SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE", raising=False)
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "123456")
+    monkeypatch.setattr(
+        "tinvest_signal_engine.services.market_pulse.build_redis_client",
+        lambda: None,
+    )
+    settings = RuntimeSettings.from_env(service_name="delivery_worker")
+    sender = ConfiguredDeliverySender(settings)
+    sent_signals: list[TriggerSignal] = []
+
+    class _FakeTelegram:
+        enabled = True
+        chat_id = "123456"
+        message_thread_id = None
+
+        def send(self, signal: TriggerSignal, **_kwargs: Any) -> int:
+            sent_signals.append(signal)
+            return 101
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(sender, "_current_telegram_sink", lambda **_kw: _FakeTelegram())
+    monkeypatch.setattr(
+        sender,
+        "_resolve_cockpit_manual_override",
+        lambda _st: "LIVE",
+    )
+    monkeypatch.setattr(sender, "_is_short_blocked_by_tinvest", lambda _sig: False)
+    monkeypatch.setattr(sender, "_check_pre_entry_alignment", lambda _sig: None)
+
+    dt = datetime(2026, 12, 25, 12, 16, 45, tzinfo=UTC)
+
+    def _make_task(
+        *,
+        signal_type: str,
+        ticker: str,
+        class_code: str,
+        entry_price: float,
+        window_notional: float,
+        currency: str,
+    ) -> DeliveryTask:
+        payload = build_bridged_shadow_signal_payload(
+            signal_type=signal_type,
+            ticker=ticker,
+            entry_price=entry_price,
+            detail="Реальный оборот 5m",
+            detected_at=dt,
+            class_code=class_code,
+            window_notional=window_notional,
+            window_notional_currency=currency,
+        )
+        sig_dict: dict[str, object] = {
+            "signal_id": "00000000-0000-0000-0000-000000000010",
+            "detected_at": dt.isoformat(),
+            "instrument_id": f"{ticker}_{class_code}",
+            "ticker": ticker,
+            "class_code": class_code,
+            "alias": ticker,
+            "source_event_type": "shadow_live_bridge",
+            "signal_type": signal_type,
+            "severity": 2,
+            "metric_value": entry_price,
+            "baseline_value": entry_price,
+            "z_score": 0.0,
+            "window_seconds": 300,
+            "summary": f"{ticker} Реальный оборот 5m",
+            "payload": payload,
+        }
+        return DeliveryTask(
+            outbox_id="00000000-0000-0000-0000-000000000020",
+            signal_id="00000000-0000-0000-0000-000000000010",
+            destination_type="telegram",
+            payload=sig_dict,
+            attempt_count=1,
+        )
+
+    # 1. Real SPBFUT SOLUSDF sum_pv=17500.55 -> 1,456,238 RUB (>= 1,000,000 RUB) passes!
+    sender.send(
+        _make_task(
+            signal_type="okx_moex_basis_jump_mr_short",
+            ticker="SOLUSDF",
+            class_code="SPBFUT",
+            entry_price=62.45,
+            window_notional=17_500.55,
+            currency="price_units",
+        )
+    )
+    # 2. Real TQBR SBER sum_pv=12,000,000 RUB passes!
+    sender.send(
+        _make_task(
+            signal_type="beta_pidiom100_eq_1500_cont_long",
+            ticker="SBER",
+            class_code="TQBR",
+            entry_price=277.8,
+            window_notional=12_000_000.0,
+            currency="price_units",
+        )
+    )
+    assert len(sent_signals) == 2
+    sol_sig, sber_sig = sent_signals
+    assert sol_sig.payload["window_notional_currency"] == "RUB"
+    assert sol_sig.payload["window_notional"] == pytest.approx(17_500.55 * (0.83211 / 0.01))
+    assert sol_sig.payload["window_notional"] >= 1_000_000.0
+    assert "Оборот 5m" in str(build_signal_interpretation(sol_sig))
+    assert sber_sig.payload["window_notional_currency"] == "RUB"
+    assert sber_sig.payload["window_notional"] == pytest.approx(12_000_000.0)
+    assert "Оборот 5m" in str(build_signal_interpretation(sber_sig))
+
+    # 3. Genuinely illiquid SOLUSDF sum_pv=100.0 -> 8,321 RUB (< 1,000,000 RUB) is rejected!
+    with pytest.raises(DeliveryFailure, match="notional_below_delivery_threshold"):
+        sender.send(
+            _make_task(
+                signal_type="okx_moex_basis_jump_mr_short",
+                ticker="SOLUSDF",
+                class_code="SPBFUT",
+                entry_price=62.45,
+                window_notional=100.0,
+                currency="price_units",
+            )
+        )
+
+
+def test_enqueue_live_shadow_signals_fetches_missing_5m_notional(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SHADOW_LIVE_DELIVERY_BRIDGE_ENABLED", "true")
+    monkeypatch.setenv("POSTGRES_HOST", "postgres")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "123456")
+
+    fetched_ids: list[str] = []
+    persisted: list[Any] = []
+
+    class _FakeStore:
+        def persist_bridged_shadow_signal_once(self, _ev: Any, prepared: Any) -> Any:
+            persisted.append(prepared)
+            return type("Stored", (), {"replayed": False})()
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(
+        "tinvest_signal_engine.adapters.postgres_reliability.connect_reliable_processing_store",
+        lambda _settings: _FakeStore(),
+    )
+    monkeypatch.setattr(
+        se,
+        "_load_json_dict",
+        lambda _rc, _k: {"SOLUSDF_SPBFUT": {"last": 62.45}, "SBER_TQBR": {"last": 277.8}},
+    )
+
+    def _fake_ch_lookup(inst_ids: Any) -> dict[str, float]:
+        fetched_ids.extend(inst_ids)
+        return {"SOLUSDF_SPBFUT": 17_500.55}
+
+    monkeypatch.setattr(se, "_load_recent_5m_notional_price_units", _fake_ch_lookup)
+
+    now_iso = datetime(2026, 12, 25, 12, 16, 45, tzinfo=UTC).isoformat()
+    enqueued = se._enqueue_live_shadow_signals_to_delivery(
+        object(),
+        [
+            {
+                "at": now_iso,
+                "signal_type": "okx_moex_basis_jump_mr_short",
+                "ticker": "SOLUSDF",
+                "entry_price": 62.45,
+                "detail": "missing notional -> CH lookup",
+            },
+            {
+                "at": now_iso,
+                "signal_type": "beta_pidiom100_eq_1500_cont_long",
+                "ticker": "SBER",
+                "entry_price": 277.8,
+                "detail": "already has notional",
+                "window_notional": 12_000_000.0,
+                "window_notional_currency": "price_units",
+            },
+        ],
+    )
+    assert enqueued == 2
+    assert fetched_ids == ["SOLUSDF_SPBFUT"]
+    by_tk = {p.signal.ticker: p.signal.payload for p in persisted}
+    assert by_tk["SOLUSDF"]["window_notional"] == pytest.approx(17_500.55)
+    assert by_tk["SOLUSDF"]["window_notional_currency"] == "price_units"
+    assert by_tk["SBER"]["window_notional"] == pytest.approx(12_000_000.0)
+    assert by_tk["SBER"]["window_notional_currency"] == "price_units"
