@@ -474,6 +474,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "e_or60_clv65_gdsv_1630_resup45_fade_short",
             "cs_skew_chg50_hb115_eq_1400_resup100_fade_short",
             "fm9_br34_sysup_eq_1600_resup60to100_cont_long",
+            "e_or60_clv_chg_dn20_sicr_1600_resup45_fade_short",
+            "e_or60_clv_chg_up20_all6_1630_resdn80_cont_short",
+            "ecoh65_hb115_sysup_eq_1500_resup60to100_cont_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7407,7 +7410,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 185
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 188
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -11023,4 +11026,151 @@ def test_iter88_or60_clv_skew_chg_m9_breadth_and_sizing() -> None:
         b_rsk[inst] = bs
     rsk_med = _compute_all6_am_rskew_median(b_rsk, day_cur.isoformat(), 690)
     assert rsk_med is not None and rsk_med < -0.5
+
+
+def test_iter89_clv_chg_coherence_and_iqr_sizing() -> None:
+    """Iter 89: ΔOR60_CLV 16:00 Si/CR & 16:30 ALL6, coherence 15:00 CORE-25, IQR_rel sizing."""
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_CORE_25_TQBR,
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _compute_core25_am_coherence,
+        _compute_core25_am_cs_iqr_rel,
+        _compute_core25_or60_clv_chg,
+        evaluate_e_or60_clv_chg_dn20_sicr_1600_resup45_fade_short_universe,
+        evaluate_e_or60_clv_chg_up20_all6_1630_resdn80_cont_short_universe,
+        evaluate_ecoh65_hb115_sysup_eq_1500_resup60to100_cont_long_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    new_sigs = (
+        "e_or60_clv_chg_dn20_sicr_1600_resup45_fade_short",
+        "e_or60_clv_chg_up20_all6_1630_resdn80_cont_short",
+        "ecoh65_hb115_sysup_eq_1500_resup60to100_cont_long",
+    )
+    for st in new_sigs:
+        assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert st in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+        assert signal_type_label_ru(st) != st
+    assert "ml_zkf_sb_rsj_long" not in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+
+    day_cur = date(2026, 12, 23)
+    hist_days: list[date] = []
+    d = day_cur - timedelta(days=1)
+    while len(hist_days) < 18:
+        if d.weekday() < 5:
+            hist_days.append(d)
+        d -= timedelta(days=1)
+    hist_days.reverse()
+
+    roots = ("CRH7_SPBFUT", "GDH7_SPBFUT", "MXH7_SPBFUT", "RIH7_SPBFUT", "SVH7_SPBFUT", "SiH7_SPBFUT")
+    eq_syms = sorted(ALPHA_LAB_CORE_25_TQBR)[:15]
+    leader = eq_syms[0]
+
+    def _bar(dd: date, h_utc: int, m_utc: int, px: float, sp: float = 1.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(dd.year, dd.month, dd.day, h_utc, m_utc, tzinfo=UTC),
+            close=px,
+            sum_qty=100.0,
+            sum_pv=px * 100.0,
+            n_trades=10,
+            spread_bps=sp,
+        )
+
+    # 1. ΔCLV <= -0.20 -> Si/CR 16:00 MSK fade short
+    b_sicr: dict[str, list[TradeBar5m]] = {}
+    prev_d = hist_days[-1]
+    for sym in eq_syms:
+        bs = [_bar(prev_d, 7 + k // 12, (k * 5) % 60, 100.0 + k * 0.1) for k in range(12)]  # prev CLV ~ 1.0
+        bs.extend(
+            [
+                _bar(day_cur, 7, 5, 101.0),
+                _bar(day_cur, 7, 20, 100.6),
+                _bar(day_cur, 7, 35, 100.3),
+                _bar(day_cur, 7, 50, 100.0),  # OR60 CLV = 0.0 -> ΔCLV = -1.0 <= -0.20
+            ]
+        )
+        b_sicr[sym] = bs
+    for ri, inst in enumerate(roots):
+        rt = inst[:2].upper()
+        bs = []
+        for di, dd in enumerate(hist_days):
+            mv = 0.004 if (di % 2 == 0) else -0.004
+            bs.append(_bar(dd, 6, 55, 100.0))
+            bs.append(_bar(dd, 15, 35, 100.0 * (1.0 + mv * (1.0 + 0.05 * ri))))
+        bs.append(_bar(day_cur, 9, 55, 100.0))  # 13:00 MSK
+        bs.append(_bar(day_cur, 12, 55, 101.0 if rt == "SI" else 100.0))  # 16:00 MSK
+        b_sicr[inst] = bs
+    dc_lo = _compute_core25_or60_clv_chg(b_sicr, day_cur.isoformat())
+    assert dc_lo is not None and dc_lo <= -0.90
+    h_sicr = evaluate_e_or60_clv_chg_dn20_sicr_1600_resup45_fade_short_universe(b_sicr)
+    assert [x.ticker for x in h_sicr] == ["SIH7"]
+    assert h_sicr[0].signal_type == "e_or60_clv_chg_dn20_sicr_1600_resup45_fade_short"
+    assert h_sicr[0].direction == "short"
+    assert (
+        evaluate_e_or60_clv_chg_dn20_sicr_1600_resup45_fade_short_universe(
+            b_sicr, cbr_key_rate_dates=frozenset({day_cur.isoformat()})
+        )
+        == []
+    )
+
+    # 2. ΔCLV >= +0.20 -> ALL6 16:30 MSK cont short
+    b_1630: dict[str, list[TradeBar5m]] = {}
+    for sym in eq_syms:
+        bs = [_bar(prev_d, 7 + k // 12, (k * 5) % 60, 101.2 - k * 0.1) for k in range(12)]  # prev CLV ~ 0.0
+        bs.extend(
+            [
+                _bar(day_cur, 7, 5, 100.0),
+                _bar(day_cur, 7, 20, 100.4),
+                _bar(day_cur, 7, 35, 100.7),
+                _bar(day_cur, 7, 50, 101.0),  # OR60 CLV = 1.0 -> ΔCLV = +1.0 >= +0.20
+            ]
+        )
+        b_1630[sym] = bs
+    for ri, inst in enumerate(roots):
+        rt = inst[:2].upper()
+        bs = []
+        for di, dd in enumerate(hist_days):
+            mv = 0.004 if (di % 2 == 0) else -0.004
+            bs.append(_bar(dd, 6, 55, 100.0))
+            bs.append(_bar(dd, 15, 35, 100.0 * (1.0 + mv * (1.0 + 0.05 * ri))))
+        bs.append(_bar(day_cur, 10, 55, 100.0))  # 14:00 MSK
+        bs.append(_bar(day_cur, 13, 25, 98.8 if rt == "MX" else 100.0))  # 16:30 MSK
+        b_1630[inst] = bs
+    dc_hi = _compute_core25_or60_clv_chg(b_1630, day_cur.isoformat())
+    assert dc_hi is not None and dc_hi >= 0.90
+    h_1630 = evaluate_e_or60_clv_chg_up20_all6_1630_resdn80_cont_short_universe(b_1630)
+    assert [x.ticker for x in h_1630] == ["MXH7"]
+    assert h_1630[0].signal_type == "e_or60_clv_chg_up20_all6_1630_resdn80_cont_short"
+    assert h_1630[0].direction == "short"
+
+    # 3. E_am_coherence >= 0.65 -> CORE-25 15:00 MSK high-beta cont long + IQR_rel sizing helper
+    b_coh: dict[str, list[TradeBar5m]] = {}
+    for si, sym in enumerate(eq_syms):
+        bs = []
+        for di, dd in enumerate(hist_days):
+            amp = 0.005 + 0.001 * (di % 5)
+            mkt = amp if di % 2 == 0 else -amp
+            beta_m = 1.4 if sym == leader else 0.9
+            bs.append(_bar(dd, 7, 0, 100.0))  # 10:05 MSK end
+            bs.append(_bar(dd, 11, 55, 100.0 * (1.0 + mkt * (1.0 + 0.04 * (si % 5)))))  # 15:00 MSK
+            bs.append(_bar(dd, 14, 55, 100.0 * (1.0 + mkt * beta_m)))  # 18:00 MSK
+        bs.append(_bar(day_cur, 7, 0, 100.0))  # 10:00 anchor
+        # 14/15 positive -> coherence = |2*14/15 - 1| = 0.867 >= 0.65; EW ~ +35 bps; leader +125 -> RES ~ +76
+        px_15 = 101.25 if sym == leader else (99.95 if si == 1 else 100.32)
+        bs.append(_bar(day_cur, 11, 55, px_15))  # 15:00 MSK
+        b_coh[sym] = bs
+    coh = _compute_core25_am_coherence(b_coh, day_cur.isoformat(), 900)
+    assert coh is not None and coh >= 0.80
+    iqr_r = _compute_core25_am_cs_iqr_rel(b_coh, day_cur.isoformat(), 900)
+    assert iqr_r is not None and iqr_r >= 0.0
+    h_coh = evaluate_ecoh65_hb115_sysup_eq_1500_resup60to100_cont_long_universe(b_coh)
+    assert len(h_coh) == 1
+    assert h_coh[0].signal_type == "ecoh65_hb115_sysup_eq_1500_resup60to100_cont_long"
+    assert h_coh[0].ticker == leader.split("_")[0]
+    assert h_coh[0].direction == "long"
 
