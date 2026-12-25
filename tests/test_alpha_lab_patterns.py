@@ -58,17 +58,20 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_eom_2831_0830et_pre60_mom_short_universe,
     evaluate_eom_2831_mxri_1000et_pre30_mom_short_universe,
     evaluate_eom_2831_nomet4_0830et_pre30_mom_long_universe,
+    evaluate_eq_rsj_iqr_lo80_mxri_1600_cont_long_universe,
     evaluate_er_am11_hi50_sicr_1100_fade_universe,
     evaluate_er_am12_lo15_gdsv_1600_fade_short_universe,
     evaluate_er_am13_hi75_idio_eq_1300_fade_universe,
     evaluate_er_am16_lo15_sicr_1600_cont_short_universe,
     evaluate_eve_cont_morn_fade_universe,
+    evaluate_f_rsj_med_n10_mxri_1130_fade_short_universe,
     evaluate_fxxd100_gdsv_1330_fade_universe,
     evaluate_gap_dn50_morn_dn160_eq_1200_fade_long_universe,
     evaluate_gap_id_ov10_fade_short_universe,
     evaluate_gap_sbn_fade_universe,
     evaluate_idio_pid150_eq_1500_cont_long_universe,
     evaluate_idio_rngcl135_eq_1500_cont_long_universe,
+    evaluate_idio_rvrk80_eq_1600_fade_long_universe,
     evaluate_mexp_tf_mxri_0930et_mom_universe,
     evaluate_mon_eq_1500_cont_long_universe,
     evaluate_mon_gdsv_1030_dip_long_universe,
@@ -418,6 +421,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "r1d100_gapdn40_eq_1500_fade_long",
             "cs_rsj_iqr_lo80_eq_1200_fade_long",
             "cs_rsk_iqr_lo80_eq_1500_fade_long",
+            "eq_rsj_iqr_lo80_mxri_1600_cont_long",
+            "f_rsj_med_n10_mxri_1130_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -3837,14 +3842,23 @@ def test_iter39_rqa5_mxri_1600_long_rkshk_nofx4_1130_short_and_sizing() -> None:
         == []
     )
 
-    # Zero-drop 1.4x/0.6x sizing checks on rk1_lo35_gdsv_1600_fade_short & rsj_pos20_gdsv_1600_fade
-    rk_hi_sz = evaluate_rk1_lo35_gdsv_1600_fade_short_universe({"GDH7_SPBFUT": _mk_days(n_weekdays=1, step_fn=shk_lo, pre_mult=1.006)})
-    rk_lo_sz = evaluate_rk1_lo35_gdsv_1600_fade_short_universe({"GDH7_SPBFUT": _mk_days(n_weekdays=1, step_fn=shk_lo, pre_mult=1.004)})
-    assert len(rk_hi_sz) == 1
-    assert len(rk_lo_sz) == 1
-    assert rk_hi_sz[0].confidence_score > rk_lo_sz[0].confidence_score + 0.14
-    assert "1.4x" in rk_hi_sz[0].reason_ru
-    assert "0.6x" in rk_lo_sz[0].reason_ru
+    # Zero-drop 2x2 (1.6x/1.0x/0.4x) sizing check on rk1_lo35_gdsv_1600_fade_short (Iter 76)
+    # and 1.4x/0.6x check on rsj_pos20_gdsv_1600_fade
+    rk_sv_hi = evaluate_rk1_lo35_gdsv_1600_fade_short_universe({"SVH7_SPBFUT": _mk_days(n_weekdays=1, step_fn=shk_lo, pre_mult=1.006)})
+    rk_sv_lo = evaluate_rk1_lo35_gdsv_1600_fade_short_universe({"SVH7_SPBFUT": _mk_days(n_weekdays=1, step_fn=shk_lo, pre_mult=1.004)})
+    rk_gd_hi = evaluate_rk1_lo35_gdsv_1600_fade_short_universe({"GDH7_SPBFUT": _mk_days(n_weekdays=1, step_fn=shk_lo, pre_mult=1.006)})
+    rk_gd_lo = evaluate_rk1_lo35_gdsv_1600_fade_short_universe({"GDH7_SPBFUT": _mk_days(n_weekdays=1, step_fn=shk_lo, pre_mult=1.004)})
+    assert len(rk_sv_hi) == 1
+    assert len(rk_sv_lo) == 1
+    assert len(rk_gd_hi) == 1
+    assert len(rk_gd_lo) == 1
+    assert "1.6x" in rk_sv_hi[0].reason_ru
+    assert "1.0x" in rk_sv_lo[0].reason_ru
+    assert "1.0x" in rk_gd_hi[0].reason_ru
+    assert "0.4x" in rk_gd_lo[0].reason_ru
+    assert rk_sv_hi[0].confidence_score > rk_sv_lo[0].confidence_score
+    assert rk_gd_hi[0].confidence_score > rk_gd_lo[0].confidence_score
+    assert rk_sv_hi[0].confidence_score > rk_gd_lo[0].confidence_score + 0.20
 
     def rsj_smooth(_d: int, i: int) -> float:
         return 0.004 if i % 2 == 0 else -0.002
@@ -7337,7 +7351,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 156
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 158
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -8810,3 +8824,155 @@ def test_iter75_cs_iqr_disp_eq1200_eq1500_and_er_am12_sv_sizing() -> None:
     assert len(er_gd) == 1
     assert "size=0.6x" in er_gd[0].reason_ru
     assert er_sv[0].confidence_score > er_gd[0].confidence_score
+
+
+def test_iter76_eq_rsj_mxri1600_f_rsj_mxri1130_and_zero_drop_sizing() -> None:
+    """Verify Iteration 76 cross-market CS-RSJ MX/RI 16:00, ALL8 RSJ-med MX/RI 11:30 & zero-drop sizings."""
+    new_types = ("eq_rsj_iqr_lo80_mxri_1600_cont_long", "f_rsj_med_n10_mxri_1130_fade_short")
+    for st in new_types:
+        assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert st in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+        label = signal_type_label_ru(st)
+        assert label
+        assert label != st
+
+    day_cur = date(2026, 12, 24)  # Thursday
+    all_wds = [
+        date(2026, 11, 20) + timedelta(days=k)
+        for k in range(40)
+        if (date(2026, 11, 20) + timedelta(days=k)).weekday() < 5
+    ]
+    prev_wds = [d for d in all_wds if d < day_cur][-20:]
+    syms14 = [
+        "SBER", "SBERP", "GAZP", "LKOH", "ROSN", "NVTK", "GMKN",
+        "PLZL", "TATN", "TATNP", "SNGS", "MTSS", "MGNT", "IRAO",
+    ]
+
+    def _mk_core_days(n_days: int, *, compressed_last: bool, high_last: bool = False) -> dict[str, list[TradeBar5m]]:
+        out: dict[str, list[TradeBar5m]] = {}
+        use_wds = prev_wds[-n_days:] if n_days > 0 else []
+        for si, sym in enumerate(syms14):
+            bs: list[TradeBar5m] = []
+            for di, dd in enumerate(use_wds):
+                if di == len(use_wds) - 1 and compressed_last:
+                    skew_dir = 0.02
+                elif di == len(use_wds) - 1 and high_last:
+                    skew_dir = 2.5 if si % 2 == 0 else -2.5
+                else:
+                    skew_dir = 1.2 if si % 2 == 0 else -1.2
+                for step in range(8):
+                    hh = 11 + step
+                    ts = datetime(dd.year, dd.month, dd.day, hh - 1, 55, tzinfo=UTC) - timedelta(hours=3)
+                    if step == 3:
+                        px = 100.0 * (1.0 + skew_dir * 0.015)
+                    elif step == 4:
+                        px = 100.0 * (1.0 - skew_dir * 0.004)
+                    else:
+                        px = 100.0 + (0.15 if (step + si) % 2 == 0 else -0.15)
+                    bs.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=2.0))
+            out[f"{sym}_TQBR"] = bs
+        return out
+
+    # 1. eq_rsj_iqr_lo80_mxri_1600_cont_long
+    def _add_mxri_1600(uni: dict[str, list[TradeBar5m]], pre_mult: float = 1.006) -> dict[str, list[TradeBar5m]]:
+        merged = dict(uni)
+        t15 = datetime(day_cur.year, day_cur.month, day_cur.day, 14, 55, tzinfo=UTC) - timedelta(hours=3)
+        t16 = datetime(day_cur.year, day_cur.month, day_cur.day, 15, 55, tzinfo=UTC) - timedelta(hours=3)
+        merged["MXH7_SPBFUT"] = [
+            TradeBar5m(ts=t15, close=3000.0, sum_qty=50.0, sum_pv=150_000.0, n_trades=5, spread_bps=2.0),
+            TradeBar5m(ts=t16, close=3000.0 * pre_mult, sum_qty=50.0, sum_pv=150_000.0 * pre_mult, n_trades=5, spread_bps=2.0),
+        ]
+        merged["RIH7_SPBFUT"] = [
+            TradeBar5m(ts=t15, close=100_000.0, sum_qty=50.0, sum_pv=5_000_000.0, n_trades=5, spread_bps=2.0),
+            TradeBar5m(ts=t16, close=100_000.0 * pre_mult, sum_qty=50.0, sum_pv=5_000_000.0 * pre_mult, n_trades=5, spread_bps=2.0),
+        ]
+        return merged
+
+    f1_hit = evaluate_eq_rsj_iqr_lo80_mxri_1600_cont_long_universe(
+        _add_mxri_1600(_mk_core_days(20, compressed_last=True))
+    )
+    assert len(f1_hit) == 2
+    assert [d.ticker for d in f1_hit] == ["MXH7", "RIH7"]
+    assert all(d.signal_type == "eq_rsj_iqr_lo80_mxri_1600_cont_long" for d in f1_hit)
+    assert all(d.direction == "long" for d in f1_hit)
+    assert evaluate_eq_rsj_iqr_lo80_mxri_1600_cont_long_universe(
+        _add_mxri_1600(_mk_core_days(20, compressed_last=False, high_last=True))
+    ) == []
+    assert evaluate_eq_rsj_iqr_lo80_mxri_1600_cont_long_universe(
+        _add_mxri_1600(_mk_core_days(20, compressed_last=True)),
+        cbr_key_rate_dates=frozenset({day_cur.isoformat()}),
+    ) == []
+
+    # 2. f_rsj_med_n10_mxri_1130_fade_short (ALL8: 6 quarterly + 2 monthly)
+    prev_d = prev_wds[-1]
+    all8_secs = (
+        "GDH7_SPBFUT", "SVH7_SPBFUT", "MXH7_SPBFUT", "RIH7_SPBFUT",
+        "SiH7_SPBFUT", "CRH7_SPBFUT", "BRF7_SPBFUT", "BMF7_SPBFUT",
+    )
+
+    def _mk_all8_1130(*, neg_rsj: bool) -> dict[str, list[TradeBar5m]]:
+        out: dict[str, list[TradeBar5m]] = {}
+        for sec in all8_secs:
+            bs: list[TradeBar5m] = []
+            px = 1000.0
+            for k in range(50):
+                tot_m = 595 + k * 10
+                ts = datetime(prev_d.year, prev_d.month, prev_d.day, tot_m // 60, tot_m % 60, tzinfo=UTC) - timedelta(hours=3)
+                if neg_rsj:
+                    step_r = -0.004 if k % 2 == 0 else 0.002
+                else:
+                    step_r = 0.004 if k % 2 == 0 else -0.002
+                px *= 1.0 + step_r
+                bs.append(TradeBar5m(ts=ts, close=px, sum_qty=50.0, sum_pv=px * 50.0, n_trades=5, spread_bps=2.0))
+            if sec in ("MXH7_SPBFUT", "RIH7_SPBFUT"):
+                t11 = datetime(day_cur.year, day_cur.month, day_cur.day, 10, 55, tzinfo=UTC) - timedelta(hours=3)
+                t1130 = datetime(day_cur.year, day_cur.month, day_cur.day, 11, 25, tzinfo=UTC) - timedelta(hours=3)
+                bs.append(TradeBar5m(ts=t11, close=px, sum_qty=50.0, sum_pv=px * 50.0, n_trades=5, spread_bps=2.0))
+                bs.append(TradeBar5m(ts=t1130, close=px * 1.006, sum_qty=50.0, sum_pv=px * 50.3, n_trades=5, spread_bps=2.0))
+            out[sec] = bs
+        return out
+
+    f5_hit = evaluate_f_rsj_med_n10_mxri_1130_fade_short_universe(_mk_all8_1130(neg_rsj=True))
+    assert len(f5_hit) == 2
+    assert [d.ticker for d in f5_hit] == ["MXH7", "RIH7"]
+    assert all(d.signal_type == "f_rsj_med_n10_mxri_1130_fade_short" for d in f5_hit)
+    assert all(d.direction == "short" for d in f5_hit)
+    assert evaluate_f_rsj_med_n10_mxri_1130_fade_short_universe(_mk_all8_1130(neg_rsj=False)) == []
+    assert evaluate_f_rsj_med_n10_mxri_1130_fade_short_universe(
+        _mk_all8_1130(neg_rsj=True),
+        cbr_key_rate_dates=frozenset({day_cur.isoformat()}),
+    ) == []
+
+    # 3. idio_rvrk80_eq_1600_fade_long zero-drop CS-RSJ sizing (1.4x / 0.6x / fallback 1.0x)
+    def _mk_rvrk_uni(n_days: int, *, compressed_last: bool, high_last: bool = False) -> dict[str, list[TradeBar5m]]:
+        uni = _mk_core_days(n_days, compressed_last=compressed_last, high_last=high_last)
+        # Ensure SBER has highest prior-day RV so rv_rank20 >= 0.80 and idio drop <= -150 bps
+        sber_bs: list[TradeBar5m] = []
+        use_wds = prev_wds[-n_days:]
+        for di, dd in enumerate(use_wds):
+            amp = 0.04 if di == len(use_wds) - 1 else 0.005
+            for step in range(8):
+                hh = 11 + step
+                ts = datetime(dd.year, dd.month, dd.day, hh - 1, 55, tzinfo=UTC) - timedelta(hours=3)
+                px = 100.0 * (1.0 + (amp if step % 2 == 0 else -amp))
+                sber_bs.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=2.0))
+        uni["SBER_TQBR"] = sber_bs
+        t13 = datetime(day_cur.year, day_cur.month, day_cur.day, 12, 55, tzinfo=UTC) - timedelta(hours=3)
+        t16 = datetime(day_cur.year, day_cur.month, day_cur.day, 15, 55, tzinfo=UTC) - timedelta(hours=3)
+        for sym, bs in uni.items():
+            px16 = 97.0 if sym == "SBER_TQBR" else 100.0
+            bs.append(TradeBar5m(ts=t13, close=100.0, sum_qty=100.0, sum_pv=10_000.0, n_trades=10, spread_bps=2.0))
+            bs.append(TradeBar5m(ts=t16, close=px16, sum_qty=100.0, sum_pv=px16 * 100.0, n_trades=10, spread_bps=2.0))
+        return uni
+
+    rv_hi = evaluate_idio_rvrk80_eq_1600_fade_long_universe(_mk_rvrk_uni(20, compressed_last=True))
+    rv_lo = evaluate_idio_rvrk80_eq_1600_fade_long_universe(_mk_rvrk_uni(20, compressed_last=False, high_last=True))
+    rv_fb = evaluate_idio_rvrk80_eq_1600_fade_long_universe(_mk_rvrk_uni(12, compressed_last=True))
+    assert len(rv_hi) == 1
+    assert len(rv_lo) == 1
+    assert len(rv_fb) == 1
+    assert "size=1.4x" in rv_hi[0].reason_ru
+    assert "size=0.6x" in rv_lo[0].reason_ru
+    assert "cs_rsj_iqr=" not in rv_fb[0].reason_ru
+    assert rv_hi[0].confidence_score > rv_lo[0].confidence_score

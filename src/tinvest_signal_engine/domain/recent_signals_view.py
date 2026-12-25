@@ -208,6 +208,8 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "r1d100_gapdn40_eq_1500_fade_long": "Акции 15:00 r1d≤-100бп & гэп≤-40бп выкуп (лонг)",
     "cs_rsj_iqr_lo80_eq_1200_fade_long": "Акции 12:00 сжатие дисперсии RSJ≤0.80 выкуп (лонг)",
     "cs_rsk_iqr_lo80_eq_1500_fade_long": "Акции 15:00 сжатие дисперсии RSK≤0.80 idio выкуп (лонг)",
+    "eq_rsj_iqr_lo80_mxri_1600_cont_long": "MX/RI 16:00 сжатие EQ RSJ≤0.80 импульс (лонг)",
+    "f_rsj_med_n10_mxri_1130_fade_short": "MX/RI 11:30 медиана FORTS RSJ≤-0.10 возврат (шорт)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",
