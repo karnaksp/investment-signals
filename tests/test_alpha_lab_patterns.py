@@ -470,6 +470,7 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "fprsj_lo10_nofx4_1730_resdn80_cont_short",
             "ef_ov_mxri_gap_dn25_hb115_eq_1800_fade_short",
             "ef_am_disp_dn25_hb115_sysdn_eq_1200_fade_long",
+            "ef_ov_sh_adj_dn50_eq_1800_resup120_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7403,7 +7404,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 181
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 182
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -10688,8 +10689,8 @@ def test_iter86_detectors_and_non_prewew_sizings() -> None:
         )
     )
     assert len(s157_hi) == len(s157_lo) == 1
-    assert "E_disp_rel=" in s157_hi[0].reason_ru and "size=1.4x" in s157_hi[0].reason_ru
-    assert "E_disp_rel=" in s157_lo[0].reason_ru and "size=0.6x" in s157_lo[0].reason_ru
+    assert "E_disp_rel=" in s157_hi[0].reason_ru and "F_met_gap=" in s157_hi[0].reason_ru and "size=1.0x" in s157_hi[0].reason_ru
+    assert "E_disp_rel=" in s157_lo[0].reason_ru and "F_met_gap=" in s157_lo[0].reason_ru and "size=0.4x" in s157_lo[0].reason_ru
     assert s157_hi[0].confidence_score > s157_lo[0].confidence_score
 
     # 6. Sizing helper check: FORTS ALL6 am_disp_rel at 16:00 MSK (used by eq_rsj_iqr_lo80_mxri_1600_cont_long)
@@ -10715,3 +10716,147 @@ def test_iter86_detectors_and_non_prewew_sizings() -> None:
     )
     assert f_disp_lo is not None and f_disp_lo <= 0.80
     assert f_disp_hi is not None and f_disp_hi > 0.80
+
+
+def test_iter87_detector_and_ch_parity_sizings() -> None:
+    """Iteration 87: verify ef_ov_sh_adj_dn50_eq_1800_resup120_fade_short + 9 CH-parity zero-drop sizings."""
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_CORE_25_TQBR,
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        _compute_all6_am_br_rel,
+        _compute_all6_am_met_fx_div_bps,
+        _compute_core25_am_br_rel,
+        _compute_ef_ov_sh_adj_bps,
+        _compute_same_contract_forts_gaps_bps,
+        evaluate_ef_ov_sh_adj_dn50_eq_1800_resup120_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import _SIGNAL_TYPE_RU
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    sig = "ef_ov_sh_adj_dn50_eq_1800_resup120_fade_short"
+    assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in _SIGNAL_TYPE_RU
+    assert sig in SIGNAL_PLAYBOOKS
+    assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+
+    day_cur = date(2026, 12, 22)
+    hist_days: list[date] = []
+    d = day_cur - timedelta(days=1)
+    while len(hist_days) < 20:
+        if d.weekday() < 5:
+            hist_days.append(d)
+        d -= timedelta(days=1)
+    hist_days.reverse()
+
+    roots = ("CRH7_SPBFUT", "GDH7_SPBFUT", "MXH7_SPBFUT", "RIH7_SPBFUT", "SVH7_SPBFUT", "SiH7_SPBFUT")
+    eq_syms = sorted(ALPHA_LAB_CORE_25_TQBR)[:15]
+    leader_sym = eq_syms[0]
+
+    def _mk_bars(
+        *,
+        eq_gap_bps: float = 0.0,
+        mxri_gap_bps: float = 0.0,
+        fx_gap_bps: float = 0.0,
+        met_gap_bps: float = 0.0,
+        eq_anchor_h_utc: int = 12,
+        eq_anchor_m_utc: int = 0,
+        eq_entry_h_utc: int = 14,
+        eq_entry_m_utc: int = 55,
+        eq_ew_ent: float = 100.0,
+        eq_leader_ent: float = 101.8,
+        eq_am_up_frac: float = 0.5,
+        f_am_up_frac: float = 0.5,
+        f_met_am_bps: float = 0.0,
+        f_fx_am_bps: float = 0.0,
+    ) -> dict[str, list[TradeBar5m]]:
+        out: dict[str, list[TradeBar5m]] = {}
+        for si, sym in enumerate(eq_syms):
+            bs: list[TradeBar5m] = []
+            for di, dd in enumerate(hist_days):
+                is_last = di == len(hist_days) - 1
+                amp = 0.005 + 0.001 * (di % 5)
+                mkt = amp if di % 2 == 0 else -amp
+                p_o = 100.0
+                # Alternate historical breadth around ~0.5
+                step = 0.004 if ((di + si) % 2 == 0) else -0.004
+                p_c = 100.0 if is_last else 100.0 * (1.0 + mkt * (1.0 + 0.1 * (si % 3)))
+                bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, 7, 0, tzinfo=UTC), close=p_o, sum_qty=100.0, sum_pv=p_o * 100.0, n_trades=10, spread_bps=2.0))
+                bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, 8, 55, tzinfo=UTC), close=p_o * (1.0 + step), sum_qty=100.0, sum_pv=p_o * (1.0 + step) * 100.0, n_trades=10, spread_bps=2.0))
+                bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, 13, 55, tzinfo=UTC), close=p_o * (1.0 + step), sum_qty=100.0, sum_pv=p_o * (1.0 + step) * 100.0, n_trades=10, spread_bps=2.0))
+                bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, 14, 55, tzinfo=UTC), close=p_c, sum_qty=100.0, sum_pv=p_c * 100.0, n_trades=10, spread_bps=2.0))
+            p_open = 100.0 * (1.0 + eq_gap_bps / 10_000.0)
+            p_anc = 100.0
+            p_ent = eq_leader_ent if sym == leader_sym else eq_ew_ent
+            up_cnt = round(eq_am_up_frac * len(eq_syms))
+            p_am = p_open * (1.005 if si < up_cnt else 0.995)
+            bs.append(TradeBar5m(ts=datetime(day_cur.year, day_cur.month, day_cur.day, 7, 0, tzinfo=UTC), close=p_open, sum_qty=100.0, sum_pv=p_open * 100.0, n_trades=10, spread_bps=2.0))
+            if (eq_anchor_h_utc, eq_anchor_m_utc) != (7, 0):
+                bs.append(TradeBar5m(ts=datetime(day_cur.year, day_cur.month, day_cur.day, eq_anchor_h_utc, eq_anchor_m_utc, tzinfo=UTC), close=p_anc, sum_qty=100.0, sum_pv=p_anc * 100.0, n_trades=10, spread_bps=2.0))
+            bs.append(TradeBar5m(ts=datetime(day_cur.year, day_cur.month, day_cur.day, eq_entry_h_utc, eq_entry_m_utc, tzinfo=UTC), close=(p_am if abs(eq_leader_ent - 100.0) < 1e-6 else p_ent), sum_qty=100.0, sum_pv=p_ent * 100.0, n_trades=10, spread_bps=2.0))
+            out[sym] = bs
+
+        for ri, inst in enumerate(roots):
+            rt = inst[:2].upper()
+            bs_f: list[TradeBar5m] = []
+            for di, dd in enumerate(hist_days):
+                step_f = 0.004 if ((di + ri) % 2 == 0) else -0.004
+                bs_f.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, 6, 55, tzinfo=UTC), close=100.0, sum_qty=100.0, sum_pv=10_000.0, n_trades=10, spread_bps=1.0))
+                bs_f.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, 7, 25, tzinfo=UTC), close=100.0 * (1.0 + step_f), sum_qty=100.0, sum_pv=10_000.0, n_trades=10, spread_bps=1.0))
+                bs_f.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, 15, 35, tzinfo=UTC), close=100.0, sum_qty=100.0, sum_pv=10_000.0, n_trades=10, spread_bps=1.0))
+            gap_bp = mxri_gap_bps if rt in ("MX", "RI") else (fx_gap_bps if rt in ("SI", "CR") else met_gap_bps)
+            p10 = 100.0 * (1.0 + gap_bp / 10_000.0)
+            up_f = round(f_am_up_frac * len(roots))
+            am_mv = (f_met_am_bps if rt in ("GD", "SV") else (f_fx_am_bps if rt in ("SI", "CR") else 0.0)) / 10_000.0
+            if f_met_am_bps == 0.0 and f_fx_am_bps == 0.0:
+                am_mv = 0.005 if ri < up_f else -0.005
+            bs_f.append(TradeBar5m(ts=datetime(day_cur.year, day_cur.month, day_cur.day, 6, 55, tzinfo=UTC), close=p10, sum_qty=100.0, sum_pv=p10 * 100.0, n_trades=10, spread_bps=1.0))
+            bs_f.append(TradeBar5m(ts=datetime(day_cur.year, day_cur.month, day_cur.day, 7, 25, tzinfo=UTC), close=p10 * (1.0 + am_mv), sum_qty=100.0, sum_pv=p10 * 100.0, n_trades=10, spread_bps=1.0))
+            out[inst] = bs_f
+        return out
+
+    # 1. Helper parity checks
+    b_sh = _mk_bars(eq_gap_bps=-40.0, mxri_gap_bps=10.0, fx_gap_bps=-30.0, met_gap_bps=-30.0)
+    fg = _compute_same_contract_forts_gaps_bps(b_sh, day_cur.isoformat())
+    assert abs(fg["F_fx_gap_sc"] - (-30.0)) < 1e-6
+    assert abs(fg["F_met_gap_sc"] - (-30.0)) < 1e-6
+    assert abs(fg["F_mxri_gap_sc"] - 10.0) < 1e-6
+    assert abs(fg["F_gap_sh_risk"] - (-40.0)) < 1e-6
+    ef_sh = _compute_ef_ov_sh_adj_bps(b_sh, day_cur.isoformat())
+    assert ef_sh is not None and abs(ef_sh - (-80.0)) < 1e-6
+
+    # 2. New detector fires at EF_ov_sh_adj <= -50 & RES >= +120, suppressed otherwise
+    hits = evaluate_ef_ov_sh_adj_dn50_eq_1800_resup120_fade_short_universe(b_sh)
+    assert len(hits) == 1
+    assert hits[0].signal_type == sig
+    assert hits[0].ticker == leader_sym.split("_")[0]
+    assert hits[0].direction == "short"
+    assert evaluate_ef_ov_sh_adj_dn50_eq_1800_resup120_fade_short_universe(
+        b_sh, cbr_key_rate_dates=frozenset({day_cur.isoformat()})
+    ) == []
+    assert evaluate_ef_ov_sh_adj_dn50_eq_1800_resup120_fade_short_universe(
+        _mk_bars(eq_gap_bps=20.0, mxri_gap_bps=0.0, fx_gap_bps=20.0, met_gap_bps=20.0)
+    ) == []
+    assert evaluate_ef_ov_sh_adj_dn50_eq_1800_resup120_fade_short_universe(
+        _mk_bars(eq_gap_bps=-40.0, mxri_gap_bps=10.0, fx_gap_bps=-30.0, met_gap_bps=-30.0, eq_leader_ent=100.5)
+    ) == []
+
+    # 3. Relative breadth & metals-minus-FX helpers
+    b_hi = _mk_bars(eq_am_up_frac=0.95, f_am_up_frac=1.0, eq_leader_ent=100.0, eq_entry_h_utc=13, eq_entry_m_utc=55)
+    b_lo = _mk_bars(eq_am_up_frac=0.05, f_am_up_frac=0.0, eq_leader_ent=100.0, eq_entry_h_utc=13, eq_entry_m_utc=55)
+    eb_hi = _compute_core25_am_br_rel(b_hi, day_cur.isoformat(), 1020)
+    eb_lo = _compute_core25_am_br_rel(b_lo, day_cur.isoformat(), 1020)
+    assert eb_hi is not None and eb_hi >= 0.15
+    assert eb_lo is not None and eb_lo <= -0.15
+    fb_hi = _compute_all6_am_br_rel(b_hi, day_cur.isoformat(), 630, min_roots=5)
+    fb_lo = _compute_all6_am_br_rel(b_lo, day_cur.isoformat(), 630, min_roots=5)
+    assert fb_hi is not None and fb_hi >= 0.15
+    assert fb_lo is not None and fb_lo <= -0.15
+    mfx = _compute_all6_am_met_fx_div_bps(
+        _mk_bars(f_met_am_bps=-30.0, f_fx_am_bps=30.0),
+        day_cur.isoformat(),
+        630,
+    )
+    assert mfx is not None and abs(mfx - (-60.0)) < 1e-4
+

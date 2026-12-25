@@ -233,6 +233,7 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "fprsj_lo10_nofx4_1730_resdn80_cont_short": "NOFX4 17:30 после ALL6 RSJ_med≤-0.10 AIR≤-80бп импульс (шорт)",
     "ef_ov_mxri_gap_dn25_hb115_eq_1800_fade_short": "Акции 18:00 спред гэпа E−MXRI≤-25бп бета≥1.15 AIR откат (шорт)",
     "ef_am_disp_dn25_hb115_sysdn_eq_1200_fade_long": "Акции 12:00 дисперсия E−F≤-0.25 EW≤-20 бета≥1.15 AIR выкуп (лонг)",
+    "ef_ov_sh_adj_dn50_eq_1800_resup120_fade_short": "Акции 18:00 safe-haven спред гэпа≤-50 RES≥+120 откат (шорт)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",
