@@ -477,6 +477,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "e_or60_clv_chg_dn20_sicr_1600_resup45_fade_short",
             "e_or60_clv_chg_up20_all6_1630_resdn80_cont_short",
             "ecoh65_hb115_sysup_eq_1500_resup60to100_cont_long",
+            "ecurv_hi08_gdsv_1600_resdn45to80_cont_short",
+            "eib_dn25_mm_lo10_allb_sysdn_eq_1800_resup60to100_fade_short",
+            "eib_up25_mm_lo10_allb_sysup_eq_1600_resup60to100_cont_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7410,7 +7413,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 188
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 191
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -11173,4 +11176,147 @@ def test_iter89_clv_chg_coherence_and_iqr_sizing() -> None:
     assert h_coh[0].signal_type == "ecoh65_hb115_sysup_eq_1500_resup60to100_cont_long"
     assert h_coh[0].ticker == leader.split("_")[0]
     assert h_coh[0].direction == "long"
+
+
+def test_iter90_curve_convexity_ib_pos_med_mean_and_ef_coh_sizing() -> None:
+    """Iter 90: verify E_am_curve_dev_med, E_ib_pos_med, E_am_med_mean_gap, EF_coh_diff & 3 detectors."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_CORE_25_TQBR,
+        _compute_all6_am_coherence,
+        _compute_core25_am_curve_dev_med,
+        _compute_core25_ib_pos_and_med_mean_gap,
+        evaluate_ecurv_hi08_gdsv_1600_resdn45to80_cont_short_universe,
+        evaluate_eib_dn25_mm_lo10_allb_sysdn_eq_1800_resup60to100_fade_short_universe,
+        evaluate_eib_up25_mm_lo10_allb_sysup_eq_1600_resup60to100_cont_long_universe,
+        evaluate_idio_pid150_eq_1500_cont_long_universe,
+    )
+
+    def _bar(day: date, hr_utc: int, mn_utc: int, px: float) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(day.year, day.month, day.day, hr_utc, mn_utc, tzinfo=UTC),
+            close=px,
+            sum_qty=100.0,
+            sum_pv=px * 100.0,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    eq_syms = sorted(ALPHA_LAB_CORE_25_TQBR)[:15]
+    hist_days = []
+    d_ptr = date(2026, 11, 2)
+    while len(hist_days) < 20:
+        if d_ptr.weekday() < 5:
+            hist_days.append(d_ptr)
+        d_ptr += timedelta(days=1)
+    while d_ptr.weekday() >= 5:
+        d_ptr += timedelta(days=1)
+    day_cur = d_ptr
+
+    # 1. Convex equity path (early surge then flat) -> E_am_curve_dev_med >= +0.08 -> GD/SV 16:00 short
+    b_curv: dict[str, list[TradeBar5m]] = {}
+    for sym in eq_syms:
+        bs = []
+        # 12 bars from 10:05 to 15:55 MSK (07:05..12:55 UTC), front-loaded arch above chord
+        for k in range(12):
+            tot_m = 7 * 60 + k * 30
+            hr, mn = divmod(tot_m, 60)
+            px = 100.0 if k == 0 else (101.0 if k < 6 else (100.5 if k < 10 else 100.1))
+            bs.append(_bar(day_cur, hr, mn, px))
+        b_curv[sym] = bs
+    curv = _compute_core25_am_curve_dev_med(b_curv, day_cur.isoformat(), 960)
+    assert curv is not None and curv >= 0.08
+    for ri, rt in enumerate(("CR", "GD", "MX", "RI", "SV", "SI")):
+        inst = f"{rt}H7_SPBFUT"
+        bs = []
+        for di, dd in enumerate(hist_days):
+            mv = 0.004 if di % 2 == 0 else -0.004
+            bs.append(_bar(dd, 7, 0, 100.0))
+            bs.append(_bar(dd, 12, 55, 100.0 * (1.0 + mv * (1.0 + 0.05 * ri))))
+            bs.append(_bar(dd, 15, 35, 100.0 * (1.0 + mv * (1.0 + 0.05 * ri))))
+        bs.append(_bar(day_cur, 7, 0, 100.0))  # 10:00 MSK
+        # GD drops -60 bps (in (-80, -45]), others flat -> EW = -10, RES(GD) ~ -50 bps
+        bs.append(_bar(day_cur, 12, 55, 99.40 if rt == "GD" else 100.0))
+        b_curv[inst] = bs
+    f_coh = _compute_all6_am_coherence(b_curv, day_cur.isoformat(), 960)
+    assert f_coh is not None and f_coh >= 0.0
+    h_f2 = evaluate_ecurv_hi08_gdsv_1600_resdn45to80_cont_short_universe(b_curv)
+    assert [x.ticker for x in h_f2] == ["GDH7"]
+    assert h_f2[0].signal_type == "ecurv_hi08_gdsv_1600_resdn45to80_cont_short"
+    assert h_f2[0].direction == "short"
+
+    # 2. E_ib_pos_med <= -0.25 & E_am_med_mean_gap <= -10 -> CORE-25 18:00 B60_100 fade short
+    b_e2: dict[str, list[TradeBar5m]] = {}
+    target_sym = eq_syms[0]
+    for si, sym in enumerate(eq_syms):
+        bs = []
+        for di, dd in enumerate(hist_days):
+            mkt = 0.005 if di % 2 == 0 else -0.005
+            bs.append(_bar(dd, 7, 0, 100.0))
+            bs.append(_bar(dd, 11, 55, 100.0 * (1.0 + mkt)))
+            bs.append(_bar(dd, 14, 55, 100.0 * (1.0 + mkt * (1.0 + 0.03 * (si % 3)))))
+        # OR60 10:00..11:00 MSK (07:00..07:45 UTC) range [99.8, 100.2], mid=100.0, rng=0.4
+        for m_off, px in ((0, 99.8), (15, 100.2), (30, 100.0), (45, 99.9)):
+            bs.append(_bar(day_cur, 7, m_off, px))
+        # 15:00 MSK (11:55 UTC)
+        bs.append(_bar(day_cur, 11, 55, 100.0))
+        # 18:00 MSK (14:55 UTC): most at 99.5 (ib=-1.25 <= -0.25), 2 outliers jump up to 101.6
+        if sym == target_sym:
+            px_18 = 100.55
+        elif si in (1, 2):
+            px_18 = 101.60
+        else:
+            px_18 = 99.40
+        bs.append(_bar(day_cur, 14, 55, px_18))
+        b_e2[sym] = bs
+    ib_p, mm_g = _compute_core25_ib_pos_and_med_mean_gap(b_e2, day_cur.isoformat(), 1080)
+    assert ib_p is not None and ib_p <= -0.25
+    assert mm_g is not None and mm_g <= -10.0
+    h_e2 = evaluate_eib_dn25_mm_lo10_allb_sysdn_eq_1800_resup60to100_fade_short_universe(b_e2)
+    assert any(x.signal_type == "eib_dn25_mm_lo10_allb_sysdn_eq_1800_resup60to100_fade_short" for x in h_e2)
+    assert all(x.direction == "short" for x in h_e2)
+
+    # 3. E_ib_pos_med >= +0.25 & E_am_med_mean_gap <= -10 -> CORE-25 16:00 B60_100 cont long
+    b_e3: dict[str, list[TradeBar5m]] = {}
+    for si, sym in enumerate(eq_syms):
+        bs = []
+        for di, dd in enumerate(hist_days):
+            mkt = 0.005 if di % 2 == 0 else -0.005
+            bs.append(_bar(dd, 7, 0, 100.0))
+            bs.append(_bar(dd, 11, 55, 100.0 * (1.0 + mkt)))
+            bs.append(_bar(dd, 14, 55, 100.0 * (1.0 + mkt * (1.0 + 0.03 * (si % 3)))))
+        for m_off, px in ((0, 99.8), (15, 100.2), (30, 100.0), (45, 100.1)):
+            bs.append(_bar(day_cur, 7, m_off, px))
+        bs.append(_bar(day_cur, 9, 55, 100.0))  # 13:00 MSK
+        if sym == target_sym:
+            px_16 = 101.25
+        elif si in (1, 2):
+            px_16 = 102.50
+        else:
+            px_16 = 100.15
+        bs.append(_bar(day_cur, 12, 55, px_16))  # 16:00 MSK
+        b_e3[sym] = bs
+    ib3, mm3 = _compute_core25_ib_pos_and_med_mean_gap(b_e3, day_cur.isoformat(), 960)
+    assert ib3 is not None and ib3 >= 0.25
+    assert mm3 is not None and mm3 <= -10.0
+    h_e3 = evaluate_eib_up25_mm_lo10_allb_sysup_eq_1600_resup60to100_cont_long_universe(b_e3)
+    assert any(x.signal_type == "eib_up25_mm_lo10_allb_sysup_eq_1600_resup60to100_cont_long" for x in h_e3)
+    assert all(x.direction == "long" for x in h_e3)
+
+    # 4. Smoke test idio_pid150 EF_coh_diff 2x2 sizing path (zero-drop fallback + tag)
+    b_pid: dict[str, list[TradeBar5m]] = {}
+    prev_d = hist_days[-1]
+    for si, sym in enumerate(eq_syms):
+        bs = []
+        # Previous day: 45+ bars 10:00..18:40 MSK with +2.0% gain on target_sym
+        for k in range(48):
+            tot_m = 7 * 60 + k * 10
+            hr, mn = divmod(tot_m, 60)
+            px = 100.0 + (2.0 * (k / 47.0) if sym == target_sym else 0.0)
+            bs.append(_bar(prev_d, hr, mn, px))
+        bs.append(_bar(day_cur, 9, 55, 100.0))  # 13:00 MSK
+        bs.append(_bar(day_cur, 11, 55, 102.0 if sym == target_sym else 100.0))  # 15:00 MSK
+        b_pid[sym] = bs
+    h_pid = evaluate_idio_pid150_eq_1500_cont_long_universe(b_pid)
+    assert len(h_pid) == 1
+    assert h_pid[0].signal_type == "idio_pid150_eq_1500_cont_long"
 
