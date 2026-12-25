@@ -143,6 +143,8 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "beta_pidiom100_eq_1500_cont_long": "Бета-резидуал отскок 15:00 МСК CORE-25 (лонг)",
     "er_am12_lo15_gdsv_1600_fade_short": "Утренний флэт ER≤0.15 16:00 МСК GD/SV: возврат (шорт)",
     "idio_rngcl135_eq_1600_fade_short": "Идиосинкрат. вынос (rng≥1.35x) 16:00 МСК CORE-25 (шорт)",
+    "mxri_am13_clv80_1600_cont_long": "Утреннее накопление CLV≥0.80 16:00 МСК MX/RI (лонг)",
+    "idio_rngcl135_eq_1500_cont_long": "Идиосинкрат. пробой (rng≥1.35x) 15:00 МСК CORE-25 (лонг)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",
