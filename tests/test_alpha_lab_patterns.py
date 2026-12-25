@@ -483,6 +483,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "fewer_lo30_hb115_sysup_eq_1500_resup60to100_cont_long",
             "ewick_lo20_hb115_eq_1800_resup100_fade_short",
             "fib_up25_efcoh15_hb115_eq_1400_resdn100_cont_short",
+            "efwk_lo20_nofx4_1130_resup45to80_fade_short",
+            "fib_dn25_efcurv_lo08_eq_1800_resup100_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7416,7 +7418,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 194
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 196
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -11464,5 +11466,250 @@ def test_iter91_fewer_ewick_fib_efcoh_and_rvrk80_fib_sizing() -> None:
     h4 = evaluate_idio_rvrk80_eq_1600_fade_long_universe(b4)
     assert len(h4) == 1
     assert "f_ib_size=1.4x" in h4[0].reason_ru
+
+
+def test_iter92_efwk_1130_fib_efcurv_1800_and_4_sizing_tags() -> None:
+    """Iter 92: verify 2 new detectors (NOFX4 11:30, CORE-25 18:00), Levy area, and 4 zero-drop sizing tags."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_CORE_25_TQBR,
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        _compute_all6_am_curve_dev_med,
+        _compute_all6_am_med_mean_gap_bps,
+        _compute_all6_am_wick_asym,
+        _compute_all6_ib_brk_frac,
+        _compute_all6_pair_levy_area,
+        evaluate_e_or60_clv_chg_dn20_sicr_1600_resup45_fade_short_universe,
+        evaluate_efwk_lo20_nofx4_1130_resup45to80_fade_short_universe,
+        evaluate_eib_dn25_mm_lo10_allb_sysdn_eq_1800_resup60to100_fade_short_universe,
+        evaluate_ewick_lo20_hb115_eq_1800_resup100_fade_short_universe,
+        evaluate_fib_dn25_efcurv_lo08_eq_1800_resup100_fade_short_universe,
+        evaluate_fib_up25_efcoh15_hb115_eq_1400_resdn100_cont_short_universe,
+    )
+
+    assert "efwk_lo20_nofx4_1130_resup45to80_fade_short" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert "fib_dn25_efcurv_lo08_eq_1800_resup100_fade_short" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+
+    def _bar(day: date, hr_utc: int, mn_utc: int, px: float) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(day.year, day.month, day.day, hr_utc, mn_utc, tzinfo=UTC),
+            close=px,
+            sum_qty=100.0,
+            sum_pv=px * 100.0,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    eq_syms = sorted(ALPHA_LAB_CORE_25_TQBR)[:15]
+    hist_days = []
+    d_ptr = date(2026, 11, 2)
+    while len(hist_days) < 20:
+        if d_ptr.weekday() < 5:
+            hist_days.append(d_ptr)
+        d_ptr += timedelta(days=1)
+    while d_ptr.weekday() >= 5:
+        d_ptr += timedelta(days=1)
+    day_cur = d_ptr
+    prev_day = hist_days[-1]
+
+    # 1. EF_wick_diff <= -0.20 -> NOFX4 11:30 B45_80 fade short
+    b1: dict[str, list[TradeBar5m]] = {}
+    for sym in eq_syms:
+        # Equity OR60 lower-wick dip (open=100, low=98, close=100 -> wick_asym = -1.0)
+        b1[sym] = [
+            _bar(day_cur, 7, 0, 100.0),
+            _bar(day_cur, 7, 15, 98.0),
+            _bar(day_cur, 7, 25, 99.0),
+            _bar(day_cur, 7, 35, 99.5),
+            _bar(day_cur, 7, 45, 99.8),
+            _bar(day_cur, 7, 55, 100.0),
+        ]
+    for rt in ("CR", "GD", "MX", "RI", "SV", "SI"):
+        inst = f"{rt}H7_SPBFUT"
+        bs = []
+        for di, dd in enumerate(hist_days):
+            mkt = 0.005 if di % 2 == 0 else -0.005
+            bs.append(_bar(dd, 6, 55, 100.0))
+            bs.append(_bar(dd, 15, 35, 100.0 * (1.0 + mkt)))
+        # Upper-wick rejection on FORTS (open=100, high=102, close=100 -> wick_asym = +1.0)
+        # => EF_wick_diff = -1.0 - 1.0 = -2.0 <= -0.20
+        # 10:30 (07:25 UTC) -> 11:30 (08:25 UTC): GD +60 bps, others 0 -> EW=+10, RES_GD ~ +50..+60 in [45,80)
+        bs.extend([
+            _bar(day_cur, 6, 55, 100.0),
+            _bar(day_cur, 7, 10, 102.0),
+            _bar(day_cur, 7, 25, 100.0),
+            _bar(day_cur, 8, 0, 100.2),
+            _bar(day_cur, 8, 25, 100.60 if rt == "GD" else 100.0),
+        ])
+        b1[inst] = bs
+    fw = _compute_all6_am_wick_asym(b1, day_cur.isoformat(), 690)
+    assert fw is not None and fw > 0.5
+    h1 = evaluate_efwk_lo20_nofx4_1130_resup45to80_fade_short_universe(b1)
+    assert len(h1) == 1
+    assert h1[0].signal_type == "efwk_lo20_nofx4_1130_resup45to80_fade_short"
+    assert h1[0].direction == "short"
+    assert h1[0].ticker == "GDH7"
+
+    # 2. F_ib_pos_med <= -0.25 & EF_curve_diff <= -0.08 -> CORE-25 18:00 B100U fade short
+    b2: dict[str, list[TradeBar5m]] = {}
+    hi_sym = eq_syms[0]
+    for sym in eq_syms:
+        bs = []
+        for di, dd in enumerate(hist_days):
+            mkt = 0.005 if di % 2 == 0 else -0.005
+            bs.append(_bar(dd, 7, 0, 100.0))
+            bs.append(_bar(dd, 11, 55, 100.0 * (1.0 + mkt)))
+            bs.append(_bar(dd, 14, 55, 100.0 * (1.0 + mkt)))
+        # Concave (dip below chord) equity path -> E_curve < 0
+        for h_u, m_u, px in (
+            (7, 5, 100.0), (8, 0, 99.0), (9, 0, 98.5), (10, 0, 98.5),
+            (10, 55, 99.0), (12, 0, 99.2), (13, 0, 99.6),
+        ):
+            bs.append(_bar(day_cur, h_u, m_u, px))
+        bs.append(_bar(day_cur, 14, 55, 102.0 if sym == hi_sym else 100.0))  # 18:00 MSK
+        b2[sym] = bs
+    for rt in ("CR", "GD", "MX", "RI", "SV", "SI"):
+        inst = f"{rt}H7_SPBFUT"
+        # Convex (above chord) FORTS path + weak close below OR60 (F_ib <= -0.25) -> EF_curve <= -0.08
+        b2[inst] = [
+            _bar(day_cur, 6, 55, 100.0),  # 10:00 MSK
+            _bar(day_cur, 7, 15, 100.2),
+            _bar(day_cur, 7, 35, 100.8),
+            _bar(day_cur, 7, 55, 100.4),
+            _bar(day_cur, 9, 55, 101.2),
+            _bar(day_cur, 11, 55, 101.4),
+            _bar(day_cur, 13, 55, 100.8),
+            _bar(day_cur, 14, 55, 99.6),  # below OR60 low 100.0
+        ]
+    fc = _compute_all6_am_curve_dev_med(b2, day_cur.isoformat(), 1080)
+    assert fc is not None and fc > 0.0
+    h2 = evaluate_fib_dn25_efcurv_lo08_eq_1800_resup100_fade_short_universe(b2)
+    assert [x.ticker for x in h2] == [hi_sym.split("_")[0]]
+    assert h2[0].signal_type == "fib_dn25_efcurv_lo08_eq_1800_resup100_fade_short"
+    assert h2[0].direction == "short"
+
+    # 3. Direct unit checks for new sizing helpers + live sizing notes
+    # 3a. Levy area MX leads SI up -> positive area
+    b_la: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [
+            _bar(day_cur, 6, 55, 100.0),
+            _bar(day_cur, 7, 55, 102.0),
+            _bar(day_cur, 9, 55, 102.0),
+            _bar(day_cur, 11, 55, 102.0),
+            _bar(day_cur, 14, 55, 102.0),
+        ],
+        "SIH7_SPBFUT": [
+            _bar(day_cur, 6, 55, 100.0),
+            _bar(day_cur, 7, 55, 100.0),
+            _bar(day_cur, 9, 55, 100.5),
+            _bar(day_cur, 11, 55, 101.5),
+            _bar(day_cur, 14, 55, 102.0),
+        ],
+    }
+    la_v = _compute_all6_pair_levy_area(b_la, day_cur.isoformat(), 1080, root_x="MX", root_y="SI")
+    assert la_v is not None and la_v >= 0.25
+
+    # 3b. e_or60_clv_chg_dn20_sicr_1600 sizing: f_ib_size=1.4x when F_ib@1600 <= -0.25
+    b_s1: dict[str, list[TradeBar5m]] = {}
+    for sym in eq_syms:
+        prev_bs = [_bar(prev_day, 7 + k // 2, (k % 2) * 30, 100.0 + 0.15 * k) for k in range(12)]
+        prev_bs[-1] = _bar(prev_day, 14, 55, 102.0)  # high prev CLV = 1.0
+        b_s1[sym] = prev_bs + [
+            _bar(day_cur, 7, 0, 100.0),
+            _bar(day_cur, 7, 15, 102.0),
+            _bar(day_cur, 7, 30, 101.0),
+            _bar(day_cur, 7, 50, 100.1),  # low OR60 CLV ~ 0.05 -> ΔCLV <= -0.20
+        ]
+    for rt in ("CR", "GD", "MX", "RI", "SV", "SI"):
+        bs = []
+        for di, dd in enumerate(hist_days):
+            mkt = 0.005 if di % 2 == 0 else -0.005
+            bs.append(_bar(dd, 6, 55, 100.0))
+            bs.append(_bar(dd, 15, 35, 100.0 * (1.0 + mkt)))
+        bs.extend([
+            _bar(day_cur, 7, 0, 99.8),
+            _bar(day_cur, 7, 25, 100.4),
+            _bar(day_cur, 7, 55, 100.0),
+            _bar(day_cur, 9, 55, 100.0),  # 13:00 MSK
+            _bar(day_cur, 12, 55, 100.6 if rt == "SI" else 99.4),  # Si RES>=45, median F_ib <= -0.25
+        ])
+        b_s1[f"{rt}H7_SPBFUT"] = bs
+    hs1 = evaluate_e_or60_clv_chg_dn20_sicr_1600_resup45_fade_short_universe(b_s1)
+    assert len(hs1) == 1 and "f_ib_size=1.4x" in hs1[0].reason_ru
+
+    # 3c. ewick_lo20_hb115_eq_1800 sizing: f_mm_size=1.4x when F_am_med_mean_gap@1800 <= -8.0
+    b_s2: dict[str, list[TradeBar5m]] = {}
+    for sym in eq_syms:
+        bs = []
+        for di, dd in enumerate(hist_days):
+            mkt = 0.005 if di % 2 == 0 else -0.005
+            mult = 1.35 if sym == hi_sym else 0.97
+            bs.append(_bar(dd, 7, 0, 100.0))
+            bs.append(_bar(dd, 11, 55, 100.0 * (1.0 + mkt * mult)))
+            bs.append(_bar(dd, 14, 55, 100.0 * (1.0 + mkt * mult)))
+        for h_u, m_u, px in ((7, 0, 100.0), (8, 0, 99.0), (9, 0, 98.0), (10, 0, 99.2), (10, 55, 100.0), (12, 55, 100.1)):
+            bs.append(_bar(day_cur, h_u, m_u, px))
+        bs.append(_bar(day_cur, 14, 55, 102.0 if sym == hi_sym else 100.1))  # 18:00 MSK
+        b_s2[sym] = bs
+    for ri, rt in enumerate(("CR", "GD", "MX", "RI", "SV", "SI")):
+        # 5 roots at 0 bps, 1 outlier at +100 bps -> median=0, mean=+16.7 -> med-mean=-16.7 <= -8.0
+        b_s2[f"{rt}H7_SPBFUT"] = [
+            _bar(day_cur, 6, 55, 100.0),
+            _bar(day_cur, 14, 55, 101.0 if ri == 0 else 100.0),
+        ]
+    fmm = _compute_all6_am_med_mean_gap_bps(b_s2, day_cur.isoformat(), 1080)
+    assert fmm is not None and fmm <= -8.0
+    hs2 = evaluate_ewick_lo20_hb115_eq_1800_resup100_fade_short_universe(b_s2)
+    assert len(hs2) == 1 and "f_mm_size=1.4x" in hs2[0].reason_ru
+
+    # 3d. eib_dn25_mm_lo10_allb_sysdn_eq_1800 sizing: mx_si_levy_size=1.4x when Levy>=+0.25
+    b_s3: dict[str, list[TradeBar5m]] = {}
+    for si, sym in enumerate(eq_syms):
+        bs = []
+        for di, dd in enumerate(hist_days):
+            mkt = 0.005 if di % 2 == 0 else -0.005
+            bs.append(_bar(dd, 7, 0, 100.0))
+            bs.append(_bar(dd, 11, 55, 100.0 * (1.0 + mkt)))
+            bs.append(_bar(dd, 14, 55, 100.0 * (1.0 + mkt)))
+        # Open=100, OR60=[99,101], 15:00=99.9, 18:00: 12 at 99.40 (-60bp), 2 at 101.0 (+100bp), 1 at 100.40 (+40bp)
+        # => EW(15->18) ~ -22bp <= -20, med-mean ~ -28bp <= -10, IB_med = -0.55 <= -0.25, RES_0 ~ +72 in [60,100)
+        p18 = 100.40 if si == 0 else (101.0 if si in (1, 2) else 99.40)
+        bs.extend([
+            _bar(day_cur, 7, 0, 100.0),
+            _bar(day_cur, 7, 20, 101.0),
+            _bar(day_cur, 7, 35, 100.0),
+            _bar(day_cur, 7, 45, 99.0),
+            _bar(day_cur, 11, 55, 99.9),
+            _bar(day_cur, 14, 55, p18),
+        ])
+        b_s3[sym] = bs
+    b_s3.update(b_la)
+    hs3 = evaluate_eib_dn25_mm_lo10_allb_sysdn_eq_1800_resup60to100_fade_short_universe(b_s3)
+    assert len(hs3) == 1 and "mx_si_levy_size=1.4x" in hs3[0].reason_ru
+
+    # 3e. fib_up25_efcoh15_hb115_eq_1400 sizing: f_ib_brk_size=1.4x when F_ib_brk_frac@1400 >= 0.65
+    b_s4: dict[str, list[TradeBar5m]] = {}
+    for sym in eq_syms:
+        bs = []
+        for di, dd in enumerate(hist_days):
+            mkt = 0.005 if di % 2 == 0 else -0.005
+            mult = 1.35 if sym == hi_sym else 0.97
+            bs.append(_bar(dd, 7, 0, 100.0))
+            bs.append(_bar(dd, 11, 55, 100.0 * (1.0 + mkt * mult)))
+            bs.append(_bar(dd, 14, 55, 100.0 * (1.0 + mkt * mult)))
+        bs.append(_bar(day_cur, 7, 0, 100.0))
+        bs.append(_bar(day_cur, 10, 55, 98.40 if sym == hi_sym else 100.30))
+        b_s4[sym] = bs
+    for ri, rt in enumerate(("CR", "GD", "MX", "RI", "SV", "SI")):
+        p14 = 100.60 if ri < 3 else 99.70  # all 6 break OR60 [99.8, 100.2] -> brk_frac=1.0 >= 0.65
+        b_s4[f"{rt}H7_SPBFUT"] = [
+            _bar(day_cur, 7, 0, 99.8),
+            _bar(day_cur, 7, 20, 100.2),
+            _bar(day_cur, 7, 45, 100.0),
+            _bar(day_cur, 10, 55, p14),
+        ]
+    bf = _compute_all6_ib_brk_frac(b_s4, day_cur.isoformat(), 840)
+    assert bf is not None and bf >= 0.65
+    hs4 = evaluate_fib_up25_efcoh15_hb115_eq_1400_resdn100_cont_short_universe(b_s4)
+    assert len(hs4) == 1 and "f_ib_brk_size=1.4x" in hs4[0].reason_ru
 
 
