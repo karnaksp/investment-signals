@@ -204,6 +204,8 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "ri_lag150_brbm_1630_fade_long": "BR/BM 16:30 отставание от RI 5д≤-150бп выкуп (лонг)",
     "ri_lag150_brbm_1030_mom_short": "BR/BM 10:30 отставание от RI 5д≤-150бп импульс (шорт)",
     "prng125_pclv75_eq_1300_fade_long": "Акции 13:00 rng≥1.25 & prev_CLV≥0.75 выкуп (лонг)",
+    "cr_lag100_brbm_1100_mom_short": "BR/BM 11:00 отставание от CR 3д≤-100бп импульс (шорт)",
+    "r1d100_gapdn40_eq_1500_fade_long": "Акции 15:00 r1d≤-100бп & гэп≤-40бп выкуп (лонг)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",
