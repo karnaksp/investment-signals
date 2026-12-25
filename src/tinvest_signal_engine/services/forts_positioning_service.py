@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace as _dc_replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -12,11 +13,13 @@ from tinvest_signal_engine.adapters.moex_forts_positioning import (
     fetch_moex_forts_positioning,
 )
 from tinvest_signal_engine.domain.moex_forts_positioning import (
+    FORTS_ZSCORE_WINDOW_DAYS,
     FortsPositioningSnapshot,
     covered_oi_tickers_hint,
     format_oi_overview_html,
     format_oi_ticker_html,
     resolve_positioning_for_ticker,
+    resolve_positioning_zscores_for_ticker,
 )
 
 logger = logging.getLogger(__name__)
@@ -35,16 +38,19 @@ def refresh_forts_positioning_once(
     snapshot = fetch_moex_forts_positioning(target_date=target_date)
     if snapshot is None:
         return None
+    try:
+        ch = ch_store if ch_store is not None else ClickHouseFortsPositioningStore()
+        ch.upsert_snapshot(snapshot)
+        stats_map = ch.load_rolling_zscores(window=FORTS_ZSCORE_WINDOW_DAYS)
+        if stats_map:
+            snapshot = _dc_replace(snapshot, stats_60d=tuple(stats_map.values()))
+    except Exception as exc:
+        logger.warning("Failed saving FORTS positioning / Z-scores with ClickHouse: %s", exc)
     if redis_client is not None:
         try:
             RedisFortsPositioningStore(redis_client).save(snapshot)
         except Exception as exc:
             logger.warning("Failed saving FORTS positioning to Redis: %s", exc)
-    try:
-        ch = ch_store if ch_store is not None else ClickHouseFortsPositioningStore()
-        ch.upsert_snapshot(snapshot)
-    except Exception as exc:
-        logger.warning("Failed saving FORTS positioning to ClickHouse: %s", exc)
     return snapshot
 
 
@@ -85,7 +91,8 @@ def build_oi_card_or_html(
                 None,
             )
         kb = build_signal_action_keyboard(clean)
-        return None, format_oi_ticker_html(pos, requested_ticker=clean), kb
+        z_scores = resolve_positioning_zscores_for_ticker(snapshot, clean)
+        return None, format_oi_ticker_html(pos, requested_ticker=clean, z_scores=z_scores), kb
 
     now_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).strftime("%H:%M МСК")
     png = render_forts_positioning_png(snapshot, updated_label=f"обновлено {now_msk}")

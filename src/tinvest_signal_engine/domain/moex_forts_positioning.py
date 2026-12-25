@@ -3,12 +3,22 @@
 from __future__ import annotations
 
 import html
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+    ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+)
+from tinvest_signal_engine.domain.number_format import signed_float
 from tinvest_signal_engine.domain.signal_horizon import canonical_swing_root
 from tinvest_signal_engine.domain.text_utils import format_display_ticker
+
+# Statistically validated (2y causal SWING & Alpha Lab 30-120m walk-forward) constants.
+FORTS_ZSCORE_WINDOW_DAYS = 60
+FORTS_JUR_NET_ZSCORE_THRESHOLD = 1.0
+FORTS_INTRADAY_OPPOSED_NOTIONAL_MULT = 1.30
 
 
 @dataclass(frozen=True, slots=True)
@@ -191,12 +201,188 @@ class FortsAssetPosition:
 
 
 @dataclass(frozen=True, slots=True)
+class FortsPositioningZScores:
+    """Strictly causal rolling baseline & z-scores relative to each asset's own history."""
+
+    canonical_key: str
+    trade_date: str
+    window_days: int
+    n_history: int
+    juridical_net_mean: float
+    juridical_net_std: float
+    juridical_net_zscore: float | None
+    retail_long_pct_zscore: float | None = None
+    delta_jur_net_zscore: float | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "canonical_key": self.canonical_key,
+            "trade_date": self.trade_date,
+            "window_days": self.window_days,
+            "n_history": self.n_history,
+            "juridical_net_mean": round(self.juridical_net_mean, 2),
+            "juridical_net_std": round(self.juridical_net_std, 2),
+            "juridical_net_zscore": (
+                round(self.juridical_net_zscore, 4)
+                if self.juridical_net_zscore is not None
+                else None
+            ),
+            "retail_long_pct_zscore": (
+                round(self.retail_long_pct_zscore, 4)
+                if self.retail_long_pct_zscore is not None
+                else None
+            ),
+            "delta_jur_net_zscore": (
+                round(self.delta_jur_net_zscore, 4)
+                if self.delta_jur_net_zscore is not None
+                else None
+            ),
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, object]) -> FortsPositioningZScores:
+        def _opt_float(key: str) -> float | None:
+            raw = data.get(key)
+            if raw is None or raw == "":
+                return None
+            try:
+                val = float(raw)  # type: ignore[arg-type]
+            except (TypeError, ValueError):
+                return None
+            return val if math.isfinite(val) else None
+
+        return cls(
+            canonical_key=str(data.get("canonical_key") or ""),
+            trade_date=str(data.get("trade_date") or ""),
+            window_days=int(data.get("window_days") or FORTS_ZSCORE_WINDOW_DAYS),  # type: ignore[arg-type]
+            n_history=int(data.get("n_history") or 0),  # type: ignore[arg-type]
+            juridical_net_mean=float(data.get("juridical_net_mean") or 0.0),  # type: ignore[arg-type]
+            juridical_net_std=float(data.get("juridical_net_std") or 0.0),  # type: ignore[arg-type]
+            juridical_net_zscore=_opt_float("juridical_net_zscore"),
+            retail_long_pct_zscore=_opt_float("retail_long_pct_zscore"),
+            delta_jur_net_zscore=_opt_float("delta_jur_net_zscore"),
+        )
+
+
+def _causal_mean_std_z(prior: Sequence[float], current: float) -> tuple[float, float, float | None]:
+    if not prior:
+        return 0.0, 0.0, None
+    mean = sum(prior) / len(prior)
+    var = sum((x - mean) ** 2 for x in prior) / len(prior)
+    std = math.sqrt(var)
+    if std <= 1e-9:
+        return mean, std, None
+    return mean, std, (current - mean) / std
+
+
+def compute_rolling_positioning_zscores(
+    canonical_key: str,
+    history: Sequence[tuple[str, int, float, int]],
+    *,
+    window: int = FORTS_ZSCORE_WINDOW_DAYS,
+) -> FortsPositioningZScores | None:
+    """Compute strictly causal rolling z-scores for the latest row using ONLY prior ``window`` sessions.
+
+    Each element of ``history`` is ``(trade_date_iso, juridical_net, retail_long_pct, delta_jur_net)``.
+    """
+    if window <= 1 or len(history) < window + 1:
+        return None
+    ordered = sorted(history, key=lambda r: r[0])
+    prior = ordered[-(window + 1) : -1]
+    latest_date, latest_jn, latest_rl, latest_djn = ordered[-1]
+    jn_mean, jn_std, jn_z = _causal_mean_std_z([float(r[1]) for r in prior], float(latest_jn))
+    _, _, rl_z = _causal_mean_std_z([float(r[2]) for r in prior], float(latest_rl))
+    _, _, djn_z = _causal_mean_std_z([float(r[3]) for r in prior], float(latest_djn))
+    return FortsPositioningZScores(
+        canonical_key=canonical_key,
+        trade_date=latest_date,
+        window_days=window,
+        n_history=len(ordered),
+        juridical_net_mean=jn_mean,
+        juridical_net_std=jn_std,
+        juridical_net_zscore=jn_z,
+        retail_long_pct_zscore=rl_z,
+        delta_jur_net_zscore=djn_z,
+    )
+
+
+def _direction_sign(direction: str) -> int:
+    d_norm = str(direction or "").strip().lower()
+    if d_norm in {"long", "buy", "up"}:
+        return 1
+    if d_norm in {"short", "sell", "down"}:
+        return -1
+    return 0
+
+
+def evaluate_swing_positioning_adjustment(
+    z_scores: FortsPositioningZScores | None,
+    direction: str,
+    *,
+    threshold: float = FORTS_JUR_NET_ZSCORE_THRESHOLD,
+) -> tuple[int, bool, str]:
+    """Return ``(confluence_delta, positioning_aligned, reason_ru)`` from 60d juridical_net Z-score.
+
+    Calibrated on 2y zero-look-ahead SWING audit (t-1 join):
+    - ``Z_60 * dir >= +1.0``: ``+1`` (positioning_aligned=True)
+    - ``Z_60 * dir <= -1.0``: ``-1`` (soft penalty against institutional positioning)
+    """
+    if z_scores is None or z_scores.juridical_net_zscore is None:
+        return 0, False, ""
+    sgn = _direction_sign(direction)
+    if sgn == 0:
+        return 0, False, ""
+    z_val = z_scores.juridical_net_zscore
+    aligned_z = z_val * sgn
+    if aligned_z >= threshold:
+        return 1, True, f"Позиция юрлиц MOEX по направлению (Z₆₀ юр. нетто {signed_float(z_val, 2)})"
+    if aligned_z <= -threshold:
+        return -1, False, f"Против 60д позиции юрлиц MOEX (Z₆₀ юр. нетто {signed_float(z_val, 2)})"
+    return 0, False, ""
+
+
+def is_positioning_dampener_eligible_signal(signal_type: str) -> bool:
+    """Restrict soft 1.30x notional dampening to the 30-120m alpha-lab cohort validated in H1/H2."""
+    st = (signal_type or "").strip()
+    return st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+
+
+def evaluate_intraday_positioning_multiplier(
+    z_scores: FortsPositioningZScores | None,
+    direction: str,
+    *,
+    signal_type: str = "",
+    threshold: float = FORTS_JUR_NET_ZSCORE_THRESHOLD,
+    opposed_mult: float = FORTS_INTRADAY_OPPOSED_NOTIONAL_MULT,
+) -> tuple[float, str]:
+    """Return ``(notional_multiplier, note_ru)`` for opposed 60d juridical positioning.
+
+    Applies ONLY to validated alpha-lab 30-120m strategies; core 5-15m detectors stay badge-only.
+    """
+    if not is_positioning_dampener_eligible_signal(signal_type):
+        return 1.0, ""
+    if z_scores is None or z_scores.juridical_net_zscore is None:
+        return 1.0, ""
+    sgn = _direction_sign(direction)
+    if sgn == 0:
+        return 1.0, ""
+    z_val = z_scores.juridical_net_zscore
+    if (z_val * sgn) <= -threshold:
+        return (
+            opposed_mult,
+            f"против 60д позиции юрлиц (Z₆₀ {signed_float(z_val, 2)})",
+        )
+    return 1.0, ""
+
+
+@dataclass(frozen=True, slots=True)
 class FortsPositioningSnapshot:
     """Full daily snapshot of MOEX FORTS positioning across RU stocks, indices, commodities & FX."""
 
     trade_date: str
     updated_at: datetime
     items: tuple[FortsAssetPosition, ...]
+    stats_60d: tuple[FortsPositioningZScores, ...] = ()
 
 
 def format_compact_contracts(value: int, *, signed: bool = True) -> str:
@@ -212,13 +398,14 @@ def format_compact_contracts(value: int, *, signed: bool = True) -> str:
 
 def build_redis_positioning_payload(snapshot: FortsPositioningSnapshot) -> dict[str, object]:
     """Build Redis JSON dict compatible with existing swing _load_positioning_map plus full _meta."""
-    payload: dict[str, object] = {
-        "_meta": {
-            "trade_date": snapshot.trade_date,
-            "updated_at": snapshot.updated_at.astimezone(UTC).isoformat(),
-            "items": [item.to_dict() for item in snapshot.items],
-        }
+    meta: dict[str, object] = {
+        "trade_date": snapshot.trade_date,
+        "updated_at": snapshot.updated_at.astimezone(UTC).isoformat(),
+        "items": [item.to_dict() for item in snapshot.items],
     }
+    if snapshot.stats_60d:
+        meta["stats_60d"] = {s.canonical_key.upper(): s.to_dict() for s in snapshot.stats_60d}
+    payload: dict[str, object] = {"_meta": meta}
     for item in snapshot.items:
         entry = item.to_dict()
         payload[item.canonical_key.upper()] = entry
@@ -248,6 +435,12 @@ def parse_redis_positioning_payload(raw_dict: Mapping[str, object] | None) -> Fo
     )
     if not items:
         return None
+    stats_list: list[FortsPositioningZScores] = []
+    raw_stats = meta.get("stats_60d")
+    if isinstance(raw_stats, Mapping):
+        for val in raw_stats.values():
+            if isinstance(val, Mapping) and val.get("canonical_key"):
+                stats_list.append(FortsPositioningZScores.from_dict(val))
     updated_raw = str(meta.get("updated_at") or "")
     try:
         updated_dt = datetime.fromisoformat(updated_raw) if updated_raw else datetime.now(tz=UTC)
@@ -259,7 +452,25 @@ def parse_redis_positioning_payload(raw_dict: Mapping[str, object] | None) -> Fo
         trade_date=str(meta.get("trade_date") or items[0].trade_date),
         updated_at=updated_dt,
         items=items,
+        stats_60d=tuple(stats_list),
     )
+
+
+def resolve_positioning_zscores_for_ticker(
+    snapshot: FortsPositioningSnapshot | None,
+    ticker: str,
+) -> FortsPositioningZScores | None:
+    """Resolve 60d causal positioning Z-scores for a spot equity, future, perpetual, or root."""
+    if snapshot is None or not snapshot.stats_60d or not ticker:
+        return None
+    pos = resolve_positioning_for_ticker(snapshot, ticker)
+    if pos is None:
+        return None
+    ck = pos.canonical_key.upper()
+    for s in snapshot.stats_60d:
+        if s.canonical_key.upper() == ck:
+            return s
+    return None
 
 
 def resolve_positioning_for_ticker(
@@ -298,27 +509,44 @@ def format_positioning_badge_ru(
     *,
     signal_direction: str = "",
     requested_ticker: str = "",
+    z_scores: FortsPositioningZScores | None = None,
 ) -> str:
-    """Concise Russian badge attached to intraday/SWING alerts only when crowding or shift is notable."""
-    if not pos.is_notable_crowding:
+    """Concise Russian badge attached to intraday/SWING alerts when crowding or Z₆₀ shift is notable."""
+    has_z_signal = (
+        z_scores is not None
+        and z_scores.juridical_net_zscore is not None
+        and abs(z_scores.juridical_net_zscore) >= FORTS_JUR_NET_ZSCORE_THRESHOLD
+    )
+    if not pos.is_notable_crowding and not has_z_signal:
         return ""
     jur_dir = "лонг" if pos.juridical_net > 0 else ("шорт" if pos.juridical_net < 0 else "нейтр.")
     jur_str = f"юр нетто {jur_dir} {format_compact_contracts(pos.juridical_net)}"
+    z_part = ""
+    if z_scores is not None and z_scores.juridical_net_zscore is not None:
+        z_part = f", Z₆₀ {signed_float(z_scores.juridical_net_zscore, 1)}"
     delta_str = f", Δюр {format_compact_contracts(pos.delta_jur_net)}" if pos.delta_jur_net != 0 else ""
     align = ""
-    d_norm = str(signal_direction or "").strip().lower()
-    if d_norm in {"long", "buy"} and pos.juridical_net > 0 and pos.retail_long_pct <= 45.0:
-        align = " · по юрлицам"
-    elif d_norm in {"short", "sell"} and pos.juridical_net < 0 and pos.retail_long_pct >= 55.0:
-        align = " · по юрлицам"
-    elif d_norm in {"long", "buy"} and pos.retail_long_pct >= 75.0:
-        align = " · против перевеса толпы"
-    elif d_norm in {"short", "sell"} and pos.retail_long_pct <= 25.0:
-        align = " · против перевеса толпы"
+    sgn = _direction_sign(signal_direction)
+    if z_scores is not None and z_scores.juridical_net_zscore is not None and sgn != 0:
+        az = z_scores.juridical_net_zscore * sgn
+        if az >= FORTS_JUR_NET_ZSCORE_THRESHOLD:
+            align = " · по юрлицам (Z₆₀)"
+        elif az <= -FORTS_JUR_NET_ZSCORE_THRESHOLD:
+            align = " · ⚠️ против юрлиц (Z₆₀)"
+    else:
+        d_norm = str(signal_direction or "").strip().lower()
+        if d_norm in {"long", "buy"} and pos.juridical_net > 0 and pos.retail_long_pct <= 45.0:
+            align = " · по юрлицам"
+        elif d_norm in {"short", "sell"} and pos.juridical_net < 0 and pos.retail_long_pct >= 55.0:
+            align = " · по юрлицам"
+        elif d_norm in {"long", "buy"} and pos.retail_long_pct >= 75.0:
+            align = " · против перевеса толпы"
+        elif d_norm in {"short", "sell"} and pos.retail_long_pct <= 25.0:
+            align = " · против перевеса толпы"
     src_lbl = _proxy_tag(pos, requested_ticker)
     return (
         f"👥 MOEX ({src_lbl}): физ {pos.retail_long_pct:.0f}% лонг · "
-        f"{jur_str}{delta_str}{align}"
+        f"{jur_str}{z_part}{delta_str}{align}"
     )
 
 
@@ -358,7 +586,12 @@ def format_oi_overview_html(snapshot: FortsPositioningSnapshot) -> str:
     return "\n".join(lines)
 
 
-def format_oi_ticker_html(pos: FortsAssetPosition, *, requested_ticker: str = "") -> str:
+def format_oi_ticker_html(
+    pos: FortsAssetPosition,
+    *,
+    requested_ticker: str = "",
+    z_scores: FortsPositioningZScores | None = None,
+) -> str:
     """Detailed Russian HTML card for /oi <TICKER>."""
     req = html.escape(format_display_ticker(requested_ticker or pos.canonical_key))
     name_esc = html.escape(pos.display_name_ru)
@@ -396,6 +629,21 @@ def format_oi_ticker_html(pos: FortsAssetPosition, *, requested_ticker: str = ""
         lines.append(
             f"• <b>Участники (физ/юр):</b> физ {pos.fiz_long_num} Л / {pos.fiz_short_num} Ш · "
             f"юр {pos.jur_long_num} Л / {pos.jur_short_num} Ш"
+        )
+    if z_scores is not None and z_scores.juridical_net_zscore is not None:
+        lines.append(
+            f"• <b>Норма {z_scores.window_days}д (кэри-поправка):</b> "
+            f"Z юр. нетто <b>{signed_float(z_scores.juridical_net_zscore, 2)}</b>"
+            + (
+                f" · Z физ. лонг {signed_float(z_scores.retail_long_pct_zscore, 2)}"
+                if z_scores.retail_long_pct_zscore is not None
+                else ""
+            )
+            + (
+                f" · Z Δюр {signed_float(z_scores.delta_jur_net_zscore, 2)}"
+                if z_scores.delta_jur_net_zscore is not None
+                else ""
+            )
         )
     if pos.retail_long_pct >= 70.0 and pos.juridical_net < 0:
         lines.append("• <i>Сильный перекос толпы в лонг против шорта юрлиц.</i>")

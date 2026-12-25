@@ -16,16 +16,24 @@ from tinvest_signal_engine.adapters.moex_forts_positioning import (
     parse_open_option_rows,
 )
 from tinvest_signal_engine.adapters.visual_cards import render_forts_positioning_png
+from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+    ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+)
 from tinvest_signal_engine.domain.moex_forts_positioning import (
     FortsAssetPosition,
     FortsPositioningSnapshot,
+    FortsPositioningZScores,
     build_redis_positioning_payload,
+    compute_rolling_positioning_zscores,
+    evaluate_intraday_positioning_multiplier,
+    evaluate_swing_positioning_adjustment,
     format_oi_overview_html,
     format_oi_ticker_html,
     format_positioning_badge_ru,
     format_positioning_snap_line_ru,
     parse_redis_positioning_payload,
     resolve_positioning_for_ticker,
+    resolve_positioning_zscores_for_ticker,
 )
 from tinvest_signal_engine.domain.telegram_commands import (
     ZERO_TOKEN_COMMANDS,
@@ -256,3 +264,104 @@ def test_render_forts_positioning_dark_png_and_ui_wiring() -> None:
         ticker_terminal_url="https://www.tbank.ru/terminal/",
         instrument_page_url="https://www.tbank.ru/invest/stocks/SBER/",
     )
+
+
+def test_causal_rolling_zscores_and_validated_rules(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Build 60 prior sessions alternating -100 / +100 around 0 (mean=0, std=100), plus latest = +200 -> Z=+2.0
+    hist = [
+        (f"2026-09-{(i // 20) + 1:02d}T{i:02d}", -100 if i % 2 == 0 else 100, 50.0 if i % 2 == 0 else 54.0, -10 if i % 2 == 0 else 10)
+        for i in range(60)
+    ]
+    assert compute_rolling_positioning_zscores("MIX", hist, window=60) is None
+    hist_plus = [*hist, ("2026-12-24", 200, 56.0, 30)]
+    z = compute_rolling_positioning_zscores("MIX", hist_plus, window=60)
+    assert z is not None
+    assert z.juridical_net_mean == pytest.approx(0.0, abs=1e-6)
+    assert z.juridical_net_std == pytest.approx(100.0, abs=1e-6)
+    assert z.juridical_net_zscore == pytest.approx(2.0, abs=1e-6)
+    assert z.retail_long_pct_zscore == pytest.approx(2.0, abs=1e-6)
+    assert z.delta_jur_net_zscore == pytest.approx(3.0, abs=1e-6)
+
+    # Zero-std baseline returns None for Z instead of ZeroDivisionError
+    flat = [(f"2026-10-{i:02d}", 10, 50.0, 0) for i in range(1, 63)]
+    z_flat = compute_rolling_positioning_zscores("SBER", flat, window=60)
+    assert z_flat is not None
+    assert z_flat.juridical_net_zscore is None
+    assert evaluate_swing_positioning_adjustment(z_flat, "long") == (0, False, "")
+
+    # SWING +1 / -1 rule on Z_60
+    delta_l, aligned_l, reason_l = evaluate_swing_positioning_adjustment(z, "long")
+    assert delta_l == 1
+    assert aligned_l is True
+    assert "Z₆₀" in reason_l
+    delta_s, aligned_s, reason_s = evaluate_swing_positioning_adjustment(z, "short")
+    assert delta_s == -1
+    assert aligned_s is False
+    assert "Против" in reason_s
+    z_neu = FortsPositioningZScores("MIX", "2026-12-24", 60, 61, 0.0, 100.0, 0.5)
+    assert evaluate_swing_positioning_adjustment(z_neu, "long") == (0, False, "")
+
+    # Intraday 1.30x multiplier applies ONLY to validated Alpha Lab cohort when opposed
+    sample_alpha = next(iter(ALPHA_LAB_SHADOW_SIGNAL_TYPES))
+    mult_op, note_op = evaluate_intraday_positioning_multiplier(z, "short", signal_type=sample_alpha)
+    assert mult_op == pytest.approx(1.30)
+    assert "против" in note_op
+    assert evaluate_intraday_positioning_multiplier(z, "long", signal_type=sample_alpha) == (1.0, "")
+    assert evaluate_intraday_positioning_multiplier(z, "short", signal_type="confirmed_impulse_short") == (1.0, "")
+    assert evaluate_intraday_positioning_multiplier(z, "short", signal_type="price_jump") == (1.0, "")
+
+    # Redis roundtrip preserves stats_60d and resolves via alias/root
+    snap = FortsPositioningSnapshot(
+        trade_date="2026-12-24",
+        updated_at=datetime(2026, 12, 25, 6, 0, tzinfo=UTC),
+        items=_sample_snapshot().items,
+        stats_60d=(z,),
+    )
+    parsed = parse_redis_positioning_payload(build_redis_positioning_payload(snap))
+    assert parsed is not None
+    resolved_z = resolve_positioning_zscores_for_ticker(parsed, "MXH7")
+    assert resolved_z is not None
+    assert resolved_z.juridical_net_zscore == pytest.approx(2.0)
+    assert resolve_positioning_zscores_for_ticker(parsed, "SBER") is None
+
+    # Badge renders Z_60 even when retail_long_pct is neutral (50%)
+    neutral_pos = FortsAssetPosition(
+        canonical_key="MIX",
+        display_name_ru="Индекс МосБиржи",
+        category="index",
+        source_assets=("MIX",),
+        trade_date="2026-12-24",
+        fiz_long=50_000,
+        fiz_short=50_000,
+        jur_long=50_000,
+        jur_short=50_000,
+        total_oi=200_000,
+    )
+    badge = format_positioning_badge_ru(neutral_pos, signal_direction="short", z_scores=z)
+    assert "Z₆₀ +2.0" in badge
+    assert "против юрлиц" in badge
+    card = format_oi_ticker_html(neutral_pos, requested_ticker="MXH7", z_scores=z)
+    assert "кэри-поправка" in card
+    assert "+2.00" in card
+
+    # ClickHouse load_rolling_zscores uses argMax (no FINAL)
+    monkeypatch.setenv("CLICKHOUSE_HTTP_URL", "http://ch.local:8123")
+    monkeypatch.setenv("CLICKHOUSE_DATABASE", "signal_engine")
+    monkeypatch.setenv("CLICKHOUSE_USERNAME", "u")
+    monkeypatch.setenv("CLICKHOUSE_PASSWORD", "p")
+    seen_sql: list[str] = []
+    tsv_lines = [
+        f"2026-09-{i:02d}\tSBER\t{-100 if i % 2 == 0 else 100}\t50.0\t0" for i in range(1, 31)
+    ] + [
+        f"2026-10-{i:02d}\tSBER\t{-100 if i % 2 == 0 else 100}\t50.0\t0" for i in range(1, 31)
+    ] + ["2026-11-01\tSBER\t250\t52.0\t50"]
+
+    def _fake_post(url: str, *, content: bytes, **_kw: Any) -> httpx.Response:
+        seen_sql.append(content.decode("utf-8"))
+        return httpx.Response(200, text="\n".join(tsv_lines), request=httpx.Request("POST", url))
+
+    ch = ClickHouseFortsPositioningStore(post_fn=_fake_post)
+    out = ch.load_rolling_zscores(window=60)
+    assert "FINAL" not in seen_sql[0].upper()
+    assert "argMax(juridical_net, updated_at)" in seen_sql[0]
+    assert out["SBER"].juridical_net_zscore == pytest.approx(2.5, abs=1e-6)

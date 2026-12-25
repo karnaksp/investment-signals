@@ -546,8 +546,10 @@ class ConfiguredDeliverySender:
                             RedisFortsPositioningStore,
                         )
                         from tinvest_signal_engine.domain.moex_forts_positioning import (
+                            evaluate_intraday_positioning_multiplier,
                             format_positioning_badge_ru,
                             resolve_positioning_for_ticker,
+                            resolve_positioning_zscores_for_ticker,
                         )
 
                         now_m = time.monotonic()
@@ -556,6 +558,7 @@ class ConfiguredDeliverySender:
                             p_snap = RedisFortsPositioningStore(rc).load()
                             self._forts_pos_cache = (now_m, p_snap)
                         f_pos = resolve_positioning_for_ticker(p_snap, signal.ticker)  # type: ignore[arg-type]
+                        f_z = resolve_positioning_zscores_for_ticker(p_snap, signal.ticker)  # type: ignore[arg-type]
                         if f_pos is not None:
                             sig_dir = str(
                                 signal.payload.get("direction")
@@ -565,9 +568,20 @@ class ConfiguredDeliverySender:
                                 f_pos,
                                 signal_direction=sig_dir,
                                 requested_ticker=signal.ticker,
+                                z_scores=f_z,
                             )
                             if pos_badge:
                                 signal.payload["moex_positioning_badge_ru"] = pos_badge
+                            pos_mult, _pos_note = evaluate_intraday_positioning_multiplier(
+                                f_z,
+                                sig_dir,
+                                signal_type=signal.signal_type,
+                            )
+                            if pos_mult > 1.01:
+                                cur_p_mult = float(signal.payload.get("pattern_notional_multiplier") or 1.0)
+                                if pos_mult > cur_p_mult:
+                                    signal.payload["pattern_notional_multiplier"] = pos_mult
+                                signal.payload["moex_positioning_dampened"] = True
                 except Exception as exc:
                     logger.debug("MOEX FORTS positioning badge skipped: %s", type(exc).__name__)
                 from tinvest_signal_engine.adapters.redis_trade_journal import (
@@ -631,8 +645,10 @@ class ConfiguredDeliverySender:
                         )
                         if chosen_reg_stats.dampened:
                             signal.payload["pattern_dampened"] = True
-                            signal.payload["pattern_notional_multiplier"] = (
-                                chosen_reg_stats.notional_multiplier
+                            cur_r_mult = float(signal.payload.get("pattern_notional_multiplier") or 1.0)
+                            signal.payload["pattern_notional_multiplier"] = max(
+                                cur_r_mult,
+                                chosen_reg_stats.notional_multiplier,
                             )
                     else:
                         raw_stats = rc.get("patterns:stats:14d")

@@ -729,6 +729,15 @@ def run_swing_scan_once(
         if imoex_bars:
             store.save_cached_bars("IMOEX_SNDX", imoex_bars)
     pos_map = _load_positioning_map(redis_client)
+    forts_pos_snap = None
+    try:
+        from tinvest_signal_engine.adapters.moex_forts_positioning import (
+            RedisFortsPositioningStore,
+        )
+
+        forts_pos_snap = RedisFortsPositioningStore(redis_client).load()
+    except Exception as exc:
+        logger.debug("FORTS positioning snapshot unavailable for swing scan: %s", type(exc).__name__)
     now = datetime.now(tz=UTC)
     iid_by_ticker = {t: iid for t, iid, _ in universe}
     class_code_by_ticker = {t: cc for t, _, cc in universe}
@@ -800,6 +809,37 @@ def run_swing_scan_once(
         if crv is not None:
             candidates.append(crv)
 
+    # Apply validated causal 60d juridical_net Z-score adjustment (+1 aligned / -1 opposed)
+    if forts_pos_snap is not None and forts_pos_snap.stats_60d:
+        from dataclasses import replace as _dc_replace_cand
+
+        from tinvest_signal_engine.domain.moex_forts_positioning import (
+            evaluate_swing_positioning_adjustment,
+            resolve_positioning_zscores_for_ticker,
+        )
+
+        adjusted: list[SwingCandidate] = []
+        for cand in candidates:
+            z_sc = resolve_positioning_zscores_for_ticker(forts_pos_snap, cand.ticker)
+            delta, _aligned, reason_ru = evaluate_swing_positioning_adjustment(z_sc, cand.direction)
+            if delta != 0:
+                new_score = max(0, min(5, cand.confluence_score + delta))
+                new_reasons = (
+                    (*cand.confluence_reasons_ru, reason_ru)
+                    if reason_ru
+                    else cand.confluence_reasons_ru
+                )
+                adjusted.append(
+                    _dc_replace_cand(
+                        cand,
+                        confluence_score=new_score,
+                        confluence_reasons_ru=new_reasons,
+                    )
+                )
+            else:
+                adjusted.append(cand)
+        candidates = adjusted
+
     # Sort best setups first: highest confluence, then highest R:R
     candidates.sort(key=lambda c: (c.confluence_score, c.risk_reward, c.potential_pct), reverse=True)
 
@@ -811,15 +851,6 @@ def run_swing_scan_once(
     topic_configured = bool(token and chat_id and thread_id is not None)
     lstore = RedisSignalLifecycleStore(redis_client)
     ch_store = ClickHouseSwingStore()
-    forts_pos_snap = None
-    try:
-        from tinvest_signal_engine.adapters.moex_forts_positioning import (
-            RedisFortsPositioningStore,
-        )
-
-        forts_pos_snap = RedisFortsPositioningStore(redis_client).load()
-    except Exception as exc:
-        logger.debug("FORTS positioning snapshot unavailable for swing cards: %s", type(exc).__name__)
     _reconcile_active_swings(
         store,
         lstore,
@@ -897,14 +928,17 @@ def run_swing_scan_once(
                 from tinvest_signal_engine.domain.moex_forts_positioning import (
                     format_positioning_badge_ru,
                     resolve_positioning_for_ticker,
+                    resolve_positioning_zscores_for_ticker,
                 )
 
                 f_pos = resolve_positioning_for_ticker(forts_pos_snap, cand.ticker)
+                f_z = resolve_positioning_zscores_for_ticker(forts_pos_snap, cand.ticker)
                 if f_pos is not None:
                     pos_note = format_positioning_badge_ru(
                         f_pos,
                         signal_direction=cand.direction,
                         requested_ticker=cand.ticker,
+                        z_scores=f_z,
                     )
             msg_id = _send_swing_alert(
                 cand,

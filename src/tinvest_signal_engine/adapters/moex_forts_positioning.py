@@ -22,11 +22,14 @@ from tinvest_signal_engine.adapters.moex_ruble_positions import (
     _parse_spaced_int,
 )
 from tinvest_signal_engine.domain.moex_forts_positioning import (
+    FORTS_ZSCORE_WINDOW_DAYS,
     RU_FORTS_POSITIONING_SPECS,
     FortsAssetPosition,
     FortsAssetSpec,
     FortsPositioningSnapshot,
+    FortsPositioningZScores,
     build_redis_positioning_payload,
+    compute_rolling_positioning_zscores,
     parse_redis_positioning_payload,
 )
 
@@ -370,3 +373,44 @@ class ClickHouseFortsPositioningStore:
             return 0
         else:
             return len(rows)
+
+    def load_rolling_zscores(
+        self,
+        *,
+        window: int = FORTS_ZSCORE_WINDOW_DAYS,
+        lookback_calendar_days: int = 150,
+    ) -> dict[str, FortsPositioningZScores]:
+        """Load deduplicated daily history from ClickHouse (without FINAL) and compute causal Z-scores."""
+        try:
+            ch_url, ch_db, ch_user, ch_pass = clickhouse_http_config()
+            sql = (
+                "SELECT "
+                "trade_date, "
+                "canonical_key, "
+                "argMax(juridical_net, updated_at) AS jn, "
+                "argMax(retail_long_pct, updated_at) AS rl, "
+                "argMax(delta_jur_net, updated_at) AS djn "
+                f"FROM {ch_db}.{_TABLE_NAME} "
+                f"WHERE trade_date >= today() - {int(lookback_calendar_days)} "
+                "GROUP BY trade_date, canonical_key "
+                "ORDER BY canonical_key ASC, trade_date ASC "
+                "FORMAT TabSeparated"
+            )
+            resp = self._post(sql.encode("utf-8"), ch_url=ch_url, ch_db=ch_db, ch_user=ch_user, ch_pass=ch_pass)
+            resp.raise_for_status()
+            by_key: dict[str, list[tuple[str, int, float, int]]] = {}
+            for line in resp.text.splitlines():
+                parts = line.split("\t")
+                if len(parts) != 5:
+                    continue
+                td, ck, jn_s, rl_s, djn_s = parts
+                by_key.setdefault(ck, []).append((td, int(jn_s), float(rl_s), int(djn_s)))
+            out: dict[str, FortsPositioningZScores] = {}
+            for ck, hist in by_key.items():
+                z = compute_rolling_positioning_zscores(ck, hist, window=window)
+                if z is not None:
+                    out[ck] = z
+            return out
+        except (httpx.HTTPError, OSError, ValueError, TypeError) as exc:
+            logger.warning("ClickHouse FORTS load_rolling_zscores failed: %s", exc)
+            return {}
