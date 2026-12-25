@@ -54,15 +54,20 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_cs_rsj_iqr_lo80_eq_1200_fade_long_universe,
     evaluate_cs_rsk_iqr_lo80_eq_1500_fade_long_universe,
     evaluate_eq_air_allb_sysup_mktrv65_1300_fade_short_universe,
+    evaluate_eq_air_hibeta_fmktrvr115_sysup_1700_resdn60to100_fade_long_universe,
     evaluate_eq_air_hibeta_sysup_frsjlo10_1600_cont_long_universe,
     evaluate_eq_air_hibeta_sysup_mktrv40_1600_cont_long_universe,
     evaluate_eq_air_lobeta_rvrk70_1100_fade_long_universe,
+    evaluate_eq_mktrv40_nofx4_1600_resup45to80_fade_short_universe,
+    evaluate_eq_prewew50_gdsv_1600_resup45_fade_short_universe,
+    evaluate_er_am13_hi75_idio_eq_1300_fade_universe,
     evaluate_fair6_ew_mxri_1100_resdn80_fade_long_universe,
     evaluate_fair6_ew_rsjlo10_nofx4_1530_resdn80_cont_short_universe,
     evaluate_fair6_mktrvr115_mxri_1100_resdn45to80_fade_long_universe,
     evaluate_fair6_rvr125_nofx4_1500_resup80_cont_long_universe,
     evaluate_fair6_rvrk70_mxri_1300_resup45_fade_short_universe,
     evaluate_fair6_sysup_mxri_1500_resup80_cont_long_universe,
+    evaluate_forts_prewew50_sicr_1530_resdn45_cont_short_universe,
     evaluate_disp80_gdsv_1400_fade_universe,
     evaluate_disp85_eq_1100_fade_short_universe,
     evaluate_disp85_idio120_eq_1400_fade_universe,
@@ -449,6 +454,10 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "eq_air_hibeta_sysup_mktrv40_1600_cont_long",
             "eq_air_allb_sysup_mktrv65_1300_fade_short",
             "fair6_mktrvr115_mxri_1100_resdn45to80_fade_long",
+            "eq_mktrv40_nofx4_1600_resup45to80_fade_short",
+            "eq_prewew50_gdsv_1600_resup45_fade_short",
+            "forts_prewew50_sicr_1530_resdn45_cont_short",
+            "eq_air_hibeta_fmktrvr115_sysup_1700_resdn60to100_fade_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7377,7 +7386,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 171
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 175
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -9462,7 +9471,10 @@ def test_iter80_fair6_rvrk70_sysup_and_eq_air_lobeta_rvrk70_patterns() -> None:
 def test_iter81_rvr125_nofx4_and_eq_mktrv_air_patterns() -> None:
     """Verify Iteration 81 zero-parameter FORTS ALL6 RV-ratio & CORE-25 mkt-RV-regime AIR rules."""
     from tinvest_signal_engine.domain.recent_signals_view import _SIGNAL_TYPE_RU
-    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+    from tinvest_signal_engine.domain.signal_catalog import (
+        GROUP_SHADOW,
+        SIGNAL_PLAYBOOKS,
+    )
 
     new_types = {
         "fair6_rvr125_nofx4_1500_resup80_cont_long",
@@ -9602,7 +9614,10 @@ def test_iter82_mktrvr115_disjoint_and_zero_drop_sizings() -> None:
         evaluate_air_lobeta_sysup_eq_1100_fade_short_universe,
     )
     from tinvest_signal_engine.domain.recent_signals_view import _SIGNAL_TYPE_RU
-    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+    from tinvest_signal_engine.domain.signal_catalog import (
+        GROUP_SHADOW,
+        SIGNAL_PLAYBOOKS,
+    )
 
     st_new = "fair6_mktrvr115_mxri_1100_resdn45to80_fade_long"
     assert st_new in ALPHA_LAB_SHADOW_SIGNAL_TYPES
@@ -9764,3 +9779,187 @@ def test_iter82_mktrvr115_disjoint_and_zero_drop_sizings() -> None:
     assert "size=1.4x" in l11_hi[0].reason_ru
     assert "size=0.6x" in l11_lo[0].reason_ru
     assert l11_hi[0].confidence_score > l11_lo[0].confidence_score
+
+
+def test_iter83_cross_market_regimes_and_er_am13_2x2_sizing() -> None:
+    """Verify Iteration 83 4 cross-market/disjoint Shadow Lab rules & er_am13 2x2 sizing."""
+    from tinvest_signal_engine.domain.recent_signals_view import _SIGNAL_TYPE_RU
+    from tinvest_signal_engine.domain.signal_catalog import (
+        GROUP_SHADOW,
+        SIGNAL_PLAYBOOKS,
+    )
+
+    new_types = (
+        "eq_mktrv40_nofx4_1600_resup45to80_fade_short",
+        "eq_prewew50_gdsv_1600_resup45_fade_short",
+        "forts_prewew50_sicr_1530_resdn45_cont_short",
+        "eq_air_hibeta_fmktrvr115_sysup_1700_resdn60to100_fade_long",
+    )
+    for st in new_types:
+        assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert st in _SIGNAL_TYPE_RU
+        assert st in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+    assert "ml_zkf_sb_rsj_long" not in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+
+    day_cur = date(2026, 12, 28)
+    prev_wds: list[date] = []
+    d = day_cur - timedelta(days=1)
+    while len(prev_wds) < 20:
+        if d.weekday() < 5:
+            prev_wds.append(d)
+        d -= timedelta(days=1)
+    prev_wds.reverse()
+
+    syms14 = (
+        "SBER", "SBERP", "GAZP", "LKOH", "ROSN", "NVTK", "GMKN",
+        "PLZL", "TATN", "TATNP", "SNGS", "MTSS", "MGNT", "IRAO",
+    )
+
+    def _mk_forts(
+        *,
+        anchor_utc_h: int = 10,
+        anchor_utc_m: int = 55,
+        entry_utc_h: int = 12,
+        entry_utc_m: int = 55,
+        target_inst: str = "RIH7_SPBFUT",
+        target_ent: float = 100.6,
+        ew_ent: float = 100.0,
+        last_day_ret: float = 0.0,
+        high_mkt_rv_last: bool = False,
+    ) -> dict[str, list[TradeBar5m]]:
+        out: dict[str, list[TradeBar5m]] = {}
+        roots = ("GDH7_SPBFUT", "SVH7_SPBFUT", "MXH7_SPBFUT", "RIH7_SPBFUT", "SiH7_SPBFUT", "CRH7_SPBFUT")
+        for ri, inst in enumerate(roots):
+            bs: list[TradeBar5m] = []
+            for di, dd in enumerate(prev_wds):
+                is_last = di == len(prev_wds) - 1
+                base_mv = last_day_ret if is_last else (0.012 if di % 2 == 0 else -0.012)
+                p_o = 100.0
+                p_c = 100.0 * (1.0 + base_mv * (1.1 if ri in (1, 2, 3) else 0.9))
+                bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, 7, 0, tzinfo=UTC), close=p_o, sum_qty=100.0, sum_pv=p_o * 100.0, n_trades=10, spread_bps=1.0))
+                amp = (0.012 if high_mkt_rv_last else 0.001) if is_last else 0.003
+                for step in range(1, 18):
+                    px = p_o * (1.0 + (amp if step % 2 == 0 else -amp))
+                    hh = 7 + (step * 10) // 60
+                    mm = (step * 10) % 60
+                    bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, hh, mm, tzinfo=UTC), close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=1.0))
+                bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, 15, 35, tzinfo=UTC), close=p_c, sum_qty=100.0, sum_pv=p_c * 100.0, n_trades=10, spread_bps=1.0))
+            p_ent = target_ent if inst == target_inst else ew_ent
+            bs.append(TradeBar5m(ts=datetime(day_cur.year, day_cur.month, day_cur.day, anchor_utc_h, anchor_utc_m, tzinfo=UTC), close=100.0, sum_qty=100.0, sum_pv=10_000.0, n_trades=10, spread_bps=1.0))
+            bs.append(TradeBar5m(ts=datetime(day_cur.year, day_cur.month, day_cur.day, entry_utc_h, entry_utc_m, tzinfo=UTC), close=p_ent, sum_qty=100.0, sum_pv=p_ent * 100.0, n_trades=10, spread_bps=1.0))
+            out[inst] = bs
+        return out
+
+    def _mk_eq(
+        *,
+        last_mkt_ret: float = 0.0005,
+        gazp_last_ret: float | None = None,
+        entry_utc_h: int = 13,
+        entry_utc_m: int = 55,
+        ew_ent: float = 100.4,
+        leader_sym: str = "GAZP",
+        leader_ent: float = 99.8,
+        er_bars: bool = False,
+    ) -> dict[str, list[TradeBar5m]]:
+        out: dict[str, list[TradeBar5m]] = {}
+        for si, sym in enumerate(syms14):
+            bs: list[TradeBar5m] = []
+            sym_beta = 1.6 if sym == "GAZP" else (0.4 if sym == "PLZL" else 1.0)
+            for di, dd in enumerate(prev_wds):
+                is_last = di == len(prev_wds) - 1
+                if is_last:
+                    mkt = gazp_last_ret if (sym == "GAZP" and gazp_last_ret is not None) else last_mkt_ret
+                else:
+                    mkt = 0.015 if di % 2 == 0 else -0.015
+                p_o = 100.0
+                p_c = 100.0 * (1.0 + sym_beta * mkt + (0.0002 if si % 3 == 0 else -0.0002))
+                for hh, mm, px in ((7, 0, p_o), (9, 0, p_o * 1.001), (11, 0, p_o), (12, 0, p_o * 0.999), (13, 0, p_c), (14, 55, p_c)):
+                    bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, hh, mm, tzinfo=UTC), close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=2.0))
+            if er_bars:
+                for hh, mm, px in (
+                    (7, 0, 100.0),
+                    (7, 55, 100.1 if sym != leader_sym else 100.5),
+                    (8, 55, 100.2 if sym != leader_sym else 101.0),
+                    (9, 55, 100.3 if sym != leader_sym else 103.0),
+                ):
+                    bs.append(TradeBar5m(ts=datetime(day_cur.year, day_cur.month, day_cur.day, hh, mm, tzinfo=UTC), close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=2.0))
+            else:
+                p_ent = leader_ent if sym == leader_sym else ew_ent
+                bs.append(TradeBar5m(ts=datetime(day_cur.year, day_cur.month, day_cur.day, 7, 0, tzinfo=UTC), close=100.0, sum_qty=100.0, sum_pv=10_000.0, n_trades=10, spread_bps=2.0))
+                bs.append(TradeBar5m(ts=datetime(day_cur.year, day_cur.month, day_cur.day, entry_utc_h, entry_utc_m, tzinfo=UTC), close=p_ent, sum_qty=100.0, sum_pv=p_ent * 100.0, n_trades=10, spread_bps=2.0))
+            out[f"{sym}_TQBR"] = bs
+        return out
+
+    # 1. eq_mktrv40_nofx4_1600_resup45to80_fade_short
+    f1 = _mk_forts(anchor_utc_h=10, anchor_utc_m=55, entry_utc_h=12, entry_utc_m=55, target_inst="RIH7_SPBFUT", target_ent=100.6, ew_ent=100.0)
+    e_calm = _mk_eq(last_mkt_ret=0.0005)
+    h1 = evaluate_eq_mktrv40_nofx4_1600_resup45to80_fade_short_universe({**f1, **e_calm})
+    assert len(h1) == 1
+    assert h1[0].signal_type == "eq_mktrv40_nofx4_1600_resup45to80_fade_short"
+    assert h1[0].ticker == "RIH7"
+    assert h1[0].direction == "short"
+    assert evaluate_eq_mktrv40_nofx4_1600_resup45to80_fade_short_universe(
+        {**_mk_forts(anchor_utc_h=10, anchor_utc_m=55, entry_utc_h=12, entry_utc_m=55, target_inst="RIH7_SPBFUT", target_ent=101.2, ew_ent=100.0), **e_calm}
+    ) == []
+    assert evaluate_eq_mktrv40_nofx4_1600_resup45to80_fade_short_universe({**f1, **_mk_eq(last_mkt_ret=0.045)}) == []
+    assert evaluate_eq_mktrv40_nofx4_1600_resup45to80_fade_short_universe(
+        {**f1, **e_calm}, cbr_key_rate_dates=frozenset({day_cur.isoformat()})
+    ) == []
+
+    # 2. eq_prewew50_gdsv_1600_resup45_fade_short
+    f2 = _mk_forts(anchor_utc_h=6, anchor_utc_m=55, entry_utc_h=12, entry_utc_m=55, target_inst="SVH7_SPBFUT", target_ent=100.8, ew_ent=100.0)
+    h2 = evaluate_eq_prewew50_gdsv_1600_resup45_fade_short_universe({**f2, **_mk_eq(last_mkt_ret=-0.015)})
+    assert len(h2) == 1
+    assert h2[0].signal_type == "eq_prewew50_gdsv_1600_resup45_fade_short"
+    assert h2[0].ticker == "SVH7"
+    assert h2[0].direction == "short"
+    assert evaluate_eq_prewew50_gdsv_1600_resup45_fade_short_universe({**f2, **_mk_eq(last_mkt_ret=0.015)}) == []
+    assert evaluate_eq_prewew50_gdsv_1600_resup45_fade_short_universe(
+        {**f2, **_mk_eq(last_mkt_ret=-0.015)}, cbr_key_rate_dates=frozenset({day_cur.isoformat()})
+    ) == []
+
+    # 3. forts_prewew50_sicr_1530_resdn45_cont_short
+    f3 = _mk_forts(anchor_utc_h=6, anchor_utc_m=55, entry_utc_h=12, entry_utc_m=25, target_inst="SiH7_SPBFUT", target_ent=99.2, ew_ent=100.0, last_day_ret=0.012)
+    h3 = evaluate_forts_prewew50_sicr_1530_resdn45_cont_short_universe(f3)
+    assert len(h3) == 1
+    assert h3[0].signal_type == "forts_prewew50_sicr_1530_resdn45_cont_short"
+    assert h3[0].ticker == "SIH7"
+    assert h3[0].direction == "short"
+    assert evaluate_forts_prewew50_sicr_1530_resdn45_cont_short_universe(
+        _mk_forts(anchor_utc_h=6, anchor_utc_m=55, entry_utc_h=12, entry_utc_m=25, target_inst="SiH7_SPBFUT", target_ent=99.2, ew_ent=100.0, last_day_ret=-0.012)
+    ) == []
+    assert evaluate_forts_prewew50_sicr_1530_resdn45_cont_short_universe(
+        f3, cbr_key_rate_dates=frozenset({day_cur.isoformat()})
+    ) == []
+
+    # 4. eq_air_hibeta_fmktrvr115_sysup_1700_resdn60to100_fade_long
+    f_hi = _mk_forts(anchor_utc_h=6, anchor_utc_m=55, entry_utc_h=13, entry_utc_m=55, high_mkt_rv_last=True)
+    e4 = _mk_eq(entry_utc_h=13, entry_utc_m=55, ew_ent=100.4, leader_sym="GAZP", leader_ent=99.85)
+    h4 = evaluate_eq_air_hibeta_fmktrvr115_sysup_1700_resdn60to100_fade_long_universe({**e4, **f_hi})
+    assert len(h4) == 1
+    assert h4[0].signal_type == "eq_air_hibeta_fmktrvr115_sysup_1700_resdn60to100_fade_long"
+    assert h4[0].ticker == "GAZP"
+    assert h4[0].direction == "long"
+    assert evaluate_eq_air_hibeta_fmktrvr115_sysup_1700_resdn60to100_fade_long_universe(
+        {**_mk_eq(entry_utc_h=13, entry_utc_m=55, ew_ent=100.4, leader_sym="GAZP", leader_ent=99.0), **f_hi}
+    ) == []
+    assert evaluate_eq_air_hibeta_fmktrvr115_sysup_1700_resdn60to100_fade_long_universe(
+        {**e4, **_mk_forts(anchor_utc_h=6, anchor_utc_m=55, entry_utc_h=13, entry_utc_m=55, high_mkt_rv_last=False)}
+    ) == []
+    assert evaluate_eq_air_hibeta_fmktrvr115_sysup_1700_resdn60to100_fade_long_universe(
+        {**_mk_eq(entry_utc_h=13, entry_utc_m=55, ew_ent=100.4, leader_sym="PLZL", leader_ent=99.4), **f_hi}
+    ) == []
+    assert evaluate_eq_air_hibeta_fmktrvr115_sysup_1700_resdn60to100_fade_long_universe(
+        {**e4, **f_hi}, cbr_key_rate_dates=frozenset({day_cur.isoformat()})
+    ) == []
+
+    # 5. er_am13_hi75_idio_eq_1300_fade zero-drop 2x2 sizing (1.6x / 1.0x / 0.4x)
+    s_16 = evaluate_er_am13_hi75_idio_eq_1300_fade_universe(_mk_eq(last_mkt_ret=0.045, gazp_last_ret=0.045, er_bars=True))
+    s_10 = evaluate_er_am13_hi75_idio_eq_1300_fade_universe(_mk_eq(last_mkt_ret=0.0005, gazp_last_ret=0.045, er_bars=True))
+    s_04 = evaluate_er_am13_hi75_idio_eq_1300_fade_universe(_mk_eq(last_mkt_ret=0.0005, gazp_last_ret=0.0005, er_bars=True))
+    assert len(s_16) == len(s_10) == len(s_04) == 1
+    assert "size=1.6x" in s_16[0].reason_ru
+    assert "size=1.0x" in s_10[0].reason_ru
+    assert "size=0.4x" in s_04[0].reason_ru
+    assert s_16[0].confidence_score > s_10[0].confidence_score > s_04[0].confidence_score
