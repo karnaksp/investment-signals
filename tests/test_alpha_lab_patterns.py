@@ -82,6 +82,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_rv5_115_sicr_1330_fade_long_universe,
     evaluate_rv5_120_all6_1000_fade_short_universe,
     evaluate_rvrk70_brbm_1110_fade_short_universe,
+    evaluate_rvrk70_idio120_eq_1700_fade_short_universe,
     evaluate_uk_cpi_0700uk_pre30_fade_universe,
     evaluate_us_retail_0850et_pre20_fade_universe,
     evaluate_vwap_pm_rsj_pullback,
@@ -363,6 +364,7 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "er_am11_hi50_sicr_1100_fade_short",
             "rv5_115_sicr_1330_fade_long",
             "pclv80_idio140_eq_1800_fade_short",
+            "rvrk70_idio120_eq_1700_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -6932,3 +6934,120 @@ def test_iter60_sicr1330_eq1800_and_four_sizing_tags() -> None:
     assert len(d14_lo) == 1
     assert "size=0.6x" in d14_lo[0].reason_ru
     assert d14_hi[0].confidence_score > d14_lo[0].confidence_score
+
+
+def test_iter61_eq17_rvrk70_and_zero_drop_sizing_tags() -> None:
+    """Verify Iter 61 rvrk70_idio120_eq_1700_fade_short and zero-drop sizing tags."""
+    cur_d = date(2026, 12, 23)
+    hist_days: list[date] = []
+    d_scan = cur_d - timedelta(days=1)
+    while len(hist_days) < 20:
+        if d_scan.weekday() < 5:
+            hist_days.append(d_scan)
+        d_scan -= timedelta(days=1)
+    hist_days.reverse()
+
+    # 1. rvrk70_idio120_eq_1700_fade_short: CORE-25 >= 12, RV-rank20 >= 0.70, idio(14->17) >= +120 bps
+    tickers = [
+        "SBER", "SBERP", "GAZP", "LKOH", "GMKN", "NVTK",
+        "ROSN", "TATN", "TATNP", "PLZL", "YDEX", "T", "MGNT", "CHMF",
+    ]
+
+    def _mk_eq1700(*, high_rv_rank: bool, leader_move_bps: float) -> dict[str, list[TradeBar5m]]:
+        out: dict[str, list[TradeBar5m]] = {}
+        for idx, tk in enumerate(tickers):
+            bs: list[TradeBar5m] = []
+            for d_i, dd in enumerate(hist_days):
+                is_last = d_i == len(hist_days) - 1
+                amp = 4.0 if (is_last and high_rv_rank) else (0.1 if is_last else (0.5 + 0.08 * (d_i % 10)))
+                for hr in range(10, 19):
+                    px = 100.0 + (amp if hr % 2 == 0 else -amp)
+                    ts_h = hr - 1 if hr > 10 else 10
+                    ts_m = 55 if hr > 10 else 0
+                    ts = datetime(dd.year, dd.month, dd.day, ts_h, ts_m, tzinfo=UTC) - timedelta(hours=3)
+                    bs.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=2.0))
+            mv = leader_move_bps if idx == 0 else (250.0 if idx == 1 else (200.0 if idx == 2 else 0.0))
+            t14 = datetime(cur_d.year, cur_d.month, cur_d.day, 13, 55, tzinfo=UTC) - timedelta(hours=3)
+            t17 = datetime(cur_d.year, cur_d.month, cur_d.day, 16, 55, tzinfo=UTC) - timedelta(hours=3)
+            p17 = 100.0 * (1.0 + mv / 10_000.0)
+            bs.append(TradeBar5m(ts=t14, close=100.0, sum_qty=100.0, sum_pv=10_000.0, n_trades=10, spread_bps=2.0))
+            bs.append(TradeBar5m(ts=t17, close=p17, sum_qty=100.0, sum_pv=p17 * 100.0, n_trades=10, spread_bps=2.0))
+            out[f"{tk}_TQBR"] = bs
+        return out
+
+    eq17_hi = evaluate_rvrk70_idio120_eq_1700_fade_short_universe(_mk_eq1700(high_rv_rank=True, leader_move_bps=350.0))
+    assert len(eq17_hi) == 2
+    assert eq17_hi[0].signal_type == "rvrk70_idio120_eq_1700_fade_short"
+    assert eq17_hi[0].ticker == "SBER"
+    assert eq17_hi[0].direction == "short"
+    assert evaluate_rvrk70_idio120_eq_1700_fade_short_universe(_mk_eq1700(high_rv_rank=False, leader_move_bps=350.0)) == []
+
+    # 2. rv5_115_sicr_1330_fade_long sizing: r(10:00->11:40) <= 0.0 -> 1.4x vs >0.0 -> 0.6x
+    def _mk_sicr_1330_sz(*, morn_down: bool) -> dict[str, list[TradeBar5m]]:
+        bs: list[TradeBar5m] = []
+        for d_i, dd in enumerate(hist_days):
+            amp = 0.025 if d_i >= 15 else 0.004
+            for step in range(30):
+                hm = 600 + step * 10
+                px = 100.0 * (1.0 + (amp if step % 2 == 0 else -amp))
+                ts = datetime(dd.year, dd.month, dd.day, (hm - 5) // 60, (hm - 5) % 60, tzinfo=UTC) - timedelta(hours=3)
+                bs.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=2.0))
+        t1000 = datetime(cur_d.year, cur_d.month, cur_d.day, 10, 0, tzinfo=UTC) - timedelta(hours=3)
+        t1130 = datetime(cur_d.year, cur_d.month, cur_d.day, 11, 25, tzinfo=UTC) - timedelta(hours=3)
+        t1140 = datetime(cur_d.year, cur_d.month, cur_d.day, 11, 35, tzinfo=UTC) - timedelta(hours=3)
+        t1330 = datetime(cur_d.year, cur_d.month, cur_d.day, 13, 25, tzinfo=UTC) - timedelta(hours=3)
+        p1140 = 99.6 if morn_down else 100.4
+        bs.append(TradeBar5m(ts=t1000, close=100.0, sum_qty=100.0, sum_pv=10_000.0, n_trades=10, spread_bps=2.0))
+        bs.append(TradeBar5m(ts=t1130, close=100.0, sum_qty=100.0, sum_pv=10_000.0, n_trades=10, spread_bps=2.0))
+        bs.append(TradeBar5m(ts=t1140, close=p1140, sum_qty=100.0, sum_pv=p1140 * 100.0, n_trades=10, spread_bps=2.0))
+        bs.append(TradeBar5m(ts=t1330, close=99.4, sum_qty=100.0, sum_pv=9_940.0, n_trades=10, spread_bps=2.0))
+        return {"SiH7_SPBFUT": bs}
+
+    si_hi = evaluate_rv5_115_sicr_1330_fade_long_universe(_mk_sicr_1330_sz(morn_down=True))
+    si_lo = evaluate_rv5_115_sicr_1330_fade_long_universe(_mk_sicr_1330_sz(morn_down=False))
+    assert len(si_hi) == 1
+    assert "size=1.4x" in si_hi[0].reason_ru
+    assert len(si_lo) == 1
+    assert "size=0.6x" in si_lo[0].reason_ru
+    assert si_hi[0].confidence_score > si_lo[0].confidence_score
+
+    # 3. rv5_115_mxri_1700_fade_long sizing: prev_rsk >= -0.30 -> 1.4x vs < -0.30 -> 0.6x
+    cur_d_mx = date(2026, 12, 22)
+    hist_days_mx: list[date] = []
+    d_scan_mx = cur_d_mx - timedelta(days=1)
+    while len(hist_days_mx) < 20:
+        if d_scan_mx.weekday() < 5:
+            hist_days_mx.append(d_scan_mx)
+        d_scan_mx -= timedelta(days=1)
+    hist_days_mx.reverse()
+
+    def _mk_mxri_1700_sz(*, pos_skew: bool) -> dict[str, list[TradeBar5m]]:
+        bs: list[TradeBar5m] = []
+        for d_i, dd in enumerate(hist_days_mx):
+            is_last = d_i == len(hist_days_mx) - 1
+            px = 100.0
+            for step in range(30):
+                hm = 600 + step * 10
+                if is_last:
+                    if step == 15:
+                        px = px * (1.15 if pos_skew else 0.85)
+                    else:
+                        px = px * (0.998 if pos_skew else 1.002)
+                else:
+                    amp = 0.035 if d_i >= 15 else 0.004
+                    px = 100.0 * (1.0 + (amp if step % 2 == 0 else -amp))
+                ts = datetime(dd.year, dd.month, dd.day, (hm - 5) // 60, (hm - 5) % 60, tzinfo=UTC) - timedelta(hours=3)
+                bs.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=2.0))
+        t1600 = datetime(cur_d_mx.year, cur_d_mx.month, cur_d_mx.day, 15, 55, tzinfo=UTC) - timedelta(hours=3)
+        t1700 = datetime(cur_d_mx.year, cur_d_mx.month, cur_d_mx.day, 16, 55, tzinfo=UTC) - timedelta(hours=3)
+        bs.append(TradeBar5m(ts=t1600, close=100.0, sum_qty=100.0, sum_pv=10_000.0, n_trades=10, spread_bps=2.0))
+        bs.append(TradeBar5m(ts=t1700, close=99.4, sum_qty=100.0, sum_pv=9_940.0, n_trades=10, spread_bps=2.0))
+        return {"RIH7_SPBFUT": bs}
+
+    mx_hi = evaluate_rv5_115_mxri_1700_fade_long_universe(_mk_mxri_1700_sz(pos_skew=True))
+    mx_lo = evaluate_rv5_115_mxri_1700_fade_long_universe(_mk_mxri_1700_sz(pos_skew=False))
+    assert len(mx_hi) == 1
+    assert "size=1.4x" in mx_hi[0].reason_ru
+    assert len(mx_lo) == 1
+    assert "size=0.6x" in mx_lo[0].reason_ru
+    assert mx_hi[0].confidence_score > mx_lo[0].confidence_score

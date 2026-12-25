@@ -178,6 +178,7 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "er_am11_hi50_sicr_1100_fade_short": "Si/CR 11:00 ER≥0.50 откат роста 10:30→11:00 (шорт)",
     "rv5_115_sicr_1330_fade_long": "Si/CR 13:30 RV5/RV20≥1.15 выкуп пролива 11:30→13:30 (лонг)",
     "pclv80_idio140_eq_1800_fade_short": "CORE-25 18:00 prev-CLV≥0.80 откат идио-ралли 14→18 (шорт)",
+    "rvrk70_idio120_eq_1700_fade_short": "CORE-25 17:00 RV-rank20≥0.70 откат идио-ралли 14→17 (шорт)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",
