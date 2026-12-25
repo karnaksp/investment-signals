@@ -120,12 +120,21 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     _compute_all6_lv25_minus_froot_open_asym,
     _compute_all6_met_minus_fx_ers,
     _compute_all6_mxri_minus_met_val_pos,
+    _compute_all6_root_minus_med_rsj,
+    _compute_all6_rv25_bucket_minus_froot_pvp,
     _compute_all6_si_cr_scasym,
     _compute_core25_hv60_minus_lv60_cur_vs_val,
     _compute_e_sec_minus_froot_open_asym,
+    _compute_prev_all6_mxri_minus_met_open_asym,
+    _compute_prev_all6_root_minus_med_rsj,
+    _compute_r2_all6_pair_scasym,
+    _compute_r2_e_sec_diff_open_asym,
     evaluate_flvfcroa30_mxri_1700_airdn45_fade_long_universe,
     evaluate_fmxrimetval30_hb115_eq_1700_resup100_cont_long_universe,
     evaluate_fsicr_sc25_mxri_1700_rawdn45_cont_short_universe,
+    evaluate_pdfgdmed_rsj25_nofx4_1200_p1830_airdn80_cont_short_universe,
+    evaluate_pdfmxrimet_oa30_lb85_sdn_eq_1700_resdn100_fade_long_universe,
+    evaluate_r2emetdom_oa30_gdsv_1700_airup45_fade_short_universe,
     evaluate_efposd28_hb115_eq_1600_resup60to100_cont_long_universe,
     evaluate_emetgdsvc1_20_mxri_1400_rawdn45_cont_short_universe,
     evaluate_emoil25_hb115_sup_eq_1800_resup100_fade_short_universe,
@@ -581,6 +590,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "fmxrimetval30_hb115_eq_1700_resup100_cont_long",
             "fsicr_sc25_mxri_1700_rawdn45_cont_short",
             "flvfcroa30_mxri_1700_airdn45_fade_long",
+            "pdfgdmed_rsj25_nofx4_1200_p1830_airdn80_cont_short",
+            "r2emetdom_oa30_gdsv_1700_airup45_fade_short",
+            "pdfmxrimet_oa30_lb85_sdn_eq_1700_resdn100_fade_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7514,7 +7526,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 230
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 233
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -13443,6 +13455,148 @@ def test_iter104_detectors_and_sizings() -> None:
         b_cvv[sym] = bs_c
     cvv_v = _compute_core25_hv60_minus_lv60_cur_vs_val(b_cvv, day_cur.isoformat(), 630)
     assert cvv_v is not None and cvv_v > 0.30
+
+
+def test_iter105_multiday_detectors_and_helpers() -> None:
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_CORE_25_TQBR,
+        _ALPHA_LAB_E_DOM_TQBR,
+        _ALPHA_LAB_E_MET_TQBR,
+    )
+
+    def _bar(d: date, hh: int, mm: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        ts = datetime(d.year, d.month, d.day, hh, mm, tzinfo=UTC)
+        return TradeBar5m(
+            ts=ts, close=px, sum_qty=qty, sum_pv=px * qty, n_trades=10, spread_bps=2.0
+        )
+
+    def _prev_days(n: int) -> list[date]:
+        out: list[date] = []
+        d = date(2026, 12, 23)
+        while len(out) < n:
+            if d.weekday() < 5:
+                out.append(d)
+            d -= timedelta(days=1)
+        out.reverse()
+        return out
+
+    hist_25 = _prev_days(35)
+    prev_d = hist_25[-1]  # 2026-12-23
+    cur_d = date(2026, 12, 24)  # Thursday
+    # _ALL6_ROOTS uses uppercase "SI"
+    roots = [("GD", "GDH7_SPBFUT"), ("SV", "SVH7_SPBFUT"), ("MX", "MXH7_SPBFUT"), ("RI", "RIH7_SPBFUT"), ("SI", "SIH7_SPBFUT"), ("CR", "CRH7_SPBFUT")]
+    eq_all = sorted(ALPHA_LAB_CORE_25_TQBR)
+
+    # 1. pdfgdmed_rsj25_nofx4_1200_p1830_airdn80_cont_short (FIRST FORTS 12:00 detector!)
+    # GD prev_day rallies steadily (RSJ=+1.0), other 5 fall steadily (RSJ=-1.0) -> F_GD - med = +2.0 >= +0.25
+    b1: dict[str, list[TradeBar5m]] = {}
+    for idx, (rt, iid) in enumerate(roots):
+        bs: list[TradeBar5m] = []
+        amp = 0.008 if idx == 0 else (0.015 if idx == 1 else 0.004)
+        for di, dd in enumerate(hist_25):
+            if dd == prev_d:
+                continue
+            s = 1.0 if di % 2 == 0 else -1.0
+            bs.append(_bar(dd, 6, 55, 100.0))
+            bs.append(_bar(dd, 15, 25, 100.0 * (1.0 + amp * s)))
+        # prev_day 10:00..18:30 MSK = 07:00..15:30 UTC (start 06:55..15:25 UTC)
+        for k in range(0, 52):
+            tot_m = 6 * 60 + 55 + k * 10
+            hh, mm = tot_m // 60, tot_m % 60
+            px = (100.0 + 0.05 * k) if rt == "GD" else (100.0 - 0.05 * k)
+            bs.append(_bar(prev_d, hh, mm, px))
+        # cur_d 10:00..12:00 MSK = 06:55..08:55 UTC; MX drops -180 bps vs prev_18:30
+        p1830 = bs[-1].close
+        drop = 0.982 if rt == "MX" else 1.000
+        for k in range(0, 12):
+            tot_m = 6 * 60 + 55 + k * 10
+            bs.append(_bar(cur_d, tot_m // 60, tot_m % 60, p1830))
+        bs.append(_bar(cur_d, 8, 55, p1830 * drop))
+        b1[iid] = bs
+    pd_rsj = _compute_prev_all6_root_minus_med_rsj(b1, cur_d.isoformat(), target_root="GD")
+    assert pd_rsj is not None and pd_rsj > 1.5
+    hits1 = evaluate_pdfgdmed_rsj25_nofx4_1200_p1830_airdn80_cont_short_universe(b1)
+    assert len(hits1) == 1
+    assert hits1[0].signal_type == "pdfgdmed_rsj25_nofx4_1200_p1830_airdn80_cont_short"
+    assert hits1[0].direction == "short"
+
+    # 2. r2emetdom_oa30_gdsv_1700_airup45_fade_short (2d E_MET - E_DOM oa >= +0.30, 15->17 AIR >= +45 on GD/SV)
+    b2: dict[str, list[TradeBar5m]] = {}
+    for idx, (rt, iid) in enumerate(roots):
+        bs = []
+        for di, dd in enumerate(hist_25):
+            s = 1.0 if di % 2 == 0 else -1.0
+            bs.append(_bar(dd, 6, 55, 100.0))
+            bs.append(_bar(dd, 15, 25, 100.0 * (1.0 + 0.005 * s)))
+        # cur_d 15:00 MSK = 11:55 UTC, 17:00 MSK = 13:55 UTC; SV rallies +150 bps
+        for k in range(0, 13):
+            tot_m = 6 * 60 + 55 + k * 10
+            bs.append(_bar(cur_d, tot_m // 60, tot_m % 60, 100.0))
+        bs.append(_bar(cur_d, 11, 55, 100.0))
+        bs.append(_bar(cur_d, 13, 55, 101.5 if rt == "SV" else 100.0))
+        b2[iid] = bs
+    for sym in eq_all:
+        bs_e: list[TradeBar5m] = []
+        # prev_day 10:00..18:00 MSK hourly = 06:55..14:55 UTC
+        for hh in range(6, 15):
+            if sym in _ALPHA_LAB_E_MET_TQBR:
+                px = 100.0 + (hh - 6) * 0.5  # high excursion -> oa = +1.0
+            elif sym in _ALPHA_LAB_E_DOM_TQBR:
+                px = 100.0 - (hh - 6) * 0.5  # low excursion -> oa = -1.0
+            else:
+                px = 100.0
+            bs_e.append(_bar(prev_d, hh, 55, px))
+        for hh in range(6, 14):
+            if sym in _ALPHA_LAB_E_MET_TQBR:
+                px = 104.0 + (hh - 6) * 0.2
+            elif sym in _ALPHA_LAB_E_DOM_TQBR:
+                px = 96.0 - (hh - 6) * 0.2
+            else:
+                px = 100.0
+            bs_e.append(_bar(cur_d, hh, 55, px))
+        b2[sym] = bs_e
+    oa2 = _compute_r2_e_sec_diff_open_asym(
+        b2, cur_d.isoformat(), 1020, _ALPHA_LAB_E_MET_TQBR, _ALPHA_LAB_E_DOM_TQBR, min_a=3, min_b=2
+    )
+    assert oa2 is not None and oa2 > 1.5
+    hits2 = evaluate_r2emetdom_oa30_gdsv_1700_airup45_fade_short_universe(b2)
+    assert any(h.signal_type == "r2emetdom_oa30_gdsv_1700_airup45_fade_short" and h.direction == "short" for h in hits2)
+
+    # 3. pdfmxrimet_oa30_lb85_sdn_eq_1700_resdn100_fade_long (h=60m native, LB85, SDN, pd F_MXRI-F_MET oa <= -0.30)
+    b3: dict[str, list[TradeBar5m]] = {}
+    for rt, iid in roots:
+        bs = []
+        for k in range(0, 52):
+            tot_m = 6 * 60 + 55 + k * 10
+            px = (100.0 - 0.05 * k) if rt in ("MX", "RI") else (100.0 + 0.05 * k)
+            bs.append(_bar(prev_d, tot_m // 60, tot_m % 60, px))
+        bs.append(_bar(cur_d, 6, 55, 100.0))
+        b3[iid] = bs
+    for idx, sym in enumerate(eq_all):
+        bs_e = []
+        is_low_beta = idx == 0
+        for di, dd in enumerate(hist_25):
+            # Make idx==0 move weakly/counter with market so beta <= 0.85
+            mv = 0.002 if di % 2 == 0 else -0.002
+            s_mv = 0.0 if is_low_beta else mv
+            bs_e.append(_bar(dd, 6, 55, 100.0))
+            bs_e.append(_bar(dd, 14, 55, 100.0 * (1.0 + s_mv)))
+        # cur_d 13:00 MSK = 09:55 UTC, 17:00 MSK = 13:55 UTC; EW = -30 bps, idx==0 drops -200 bps
+        bs_e.append(_bar(cur_d, 9, 55, 100.0))
+        bs_e.append(_bar(cur_d, 13, 55, 98.0 if is_low_beta else 99.7))
+        b3[sym] = bs_e
+    pd_oa = _compute_prev_all6_mxri_minus_met_open_asym(b3, cur_d.isoformat())
+    assert pd_oa is not None and pd_oa < -1.5
+    hits3 = evaluate_pdfmxrimet_oa30_lb85_sdn_eq_1700_resdn100_fade_long_universe(b3)
+    assert len(hits3) == 1
+    assert hits3[0].signal_type == "pdfmxrimet_oa30_lb85_sdn_eq_1700_resdn100_fade_long"
+    assert hits3[0].direction == "long"
+
+    # 4. Smoke-check new Iter 105 sizing helpers (pure stdlib, graceful None fallback)
+    assert _compute_all6_root_minus_med_rsj({}, cur_d.isoformat(), 1020) is None
+    assert _compute_r2_all6_pair_scasym({}, cur_d.isoformat(), 900, "GD", "SV") is None
+    assert _compute_all6_rv25_bucket_minus_froot_pvp({}, cur_d.isoformat(), 1020) is None
+
 
 
 
