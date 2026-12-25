@@ -307,6 +307,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "idio_pid150_eq_1500_cont_long",
             "er1d_hi28_nofx4_1630_cont_short",
             "beta_pidiom100_eq_1500_cont_long",
+            "er_am12_lo15_gdsv_1600_fade_short",
+            "idio_rngcl135_eq_1600_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -5013,3 +5015,130 @@ def test_beta_pidiom100_eq_1500_cont_long_cap3_and_guards() -> None:
     uni_dup = dict(uni)
     uni_dup["MTSS_TQBR"] = _mk_eq_multi(dip_hist, 1.040, extra_trig=True)
     assert "MTSS" not in [d.ticker for d in evaluate_beta_pidiom100_eq_1500_cont_long_universe(uni_dup)]
+
+
+def test_er_am12_lo15_gdsv_1600_fade_short_and_guards() -> None:
+    """Validate morning choppy ER_am(10->12)<=0.15 GD/SV 16:00 MSK fade short (Iter 48)."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        evaluate_er_am12_lo15_gdsv_1600_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import SIGNAL_PLAYBOOKS
+
+    st = "er_am12_lo15_gdsv_1600_fade_short"
+    assert st in SIGNAL_PLAYBOOKS
+    assert signal_type_label_ru(st) != st
+
+    def _mk_fut(
+        *,
+        choppy: bool = True,
+        pre_mult: float = 1.008,
+        spread_bps: float = 1.5,
+        extra_trig: bool = False,
+    ) -> list[TradeBar5m]:
+        bars: list[TradeBar5m] = []
+        d_trig = date(2026, 12, 24)
+        px = 100.0
+        for idx in range(13):
+            m_end = 600 + idx * 10
+            m_start = m_end - 5
+            ts_utc = datetime(d_trig.year, d_trig.month, d_trig.day, m_start // 60, m_start % 60, tzinfo=UTC) - timedelta(hours=3)
+            px = (100.5 if idx % 2 == 1 else 100.0) if choppy else (100.0 * (1.002 ** idx))
+            bars.append(TradeBar5m(ts=ts_utc, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=spread_bps))
+        ts_anc = datetime(d_trig.year, d_trig.month, d_trig.day, 14, 55, tzinfo=UTC) - timedelta(hours=3)
+        bars.append(TradeBar5m(ts=ts_anc, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=spread_bps))
+        if extra_trig:
+            ts_dup = datetime(d_trig.year, d_trig.month, d_trig.day, 15, 55, tzinfo=UTC) - timedelta(hours=3)
+            bars.append(TradeBar5m(ts=ts_dup, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=spread_bps))
+        ts_cur = datetime(d_trig.year, d_trig.month, d_trig.day, 16 if extra_trig else 15, 0 if extra_trig else 55, tzinfo=UTC) - timedelta(hours=3)
+        c_end = 100.0 * pre_mult
+        bars.append(TradeBar5m(ts=ts_cur, close=c_end, sum_qty=80.0, sum_pv=c_end * 80.0, n_trades=8, spread_bps=spread_bps))
+        return bars
+
+    hits = evaluate_er_am12_lo15_gdsv_1600_fade_short_universe(
+        {
+            "GDH7_SPBFUT": _mk_fut(),
+            "SVH7_SPBFUT": _mk_fut(),
+            "MXH7_SPBFUT": _mk_fut(),
+            "RIH7_SPBFUT": _mk_fut(),
+            "SIH7_SPBFUT": _mk_fut(),
+        }
+    )
+    assert sorted(d.ticker for d in hits) == ["GDH7", "SVH7"]
+    for d in hits:
+        assert d.signal_type == st
+        assert d.direction == "short"
+
+    # Guards: trending morning ER_am, negative move, weak move, wide spread, duplicate trigger.
+    assert evaluate_er_am12_lo15_gdsv_1600_fade_short_universe({"GDH7_SPBFUT": _mk_fut(choppy=False)}) == []
+    assert evaluate_er_am12_lo15_gdsv_1600_fade_short_universe({"GDH7_SPBFUT": _mk_fut(pre_mult=0.992)}) == []
+    assert evaluate_er_am12_lo15_gdsv_1600_fade_short_universe({"GDH7_SPBFUT": _mk_fut(pre_mult=1.002)}) == []
+    assert evaluate_er_am12_lo15_gdsv_1600_fade_short_universe({"GDH7_SPBFUT": _mk_fut(spread_bps=20.0)}) == []
+    assert evaluate_er_am12_lo15_gdsv_1600_fade_short_universe({"GDH7_SPBFUT": _mk_fut(extra_trig=True)}) == []
+
+
+def test_idio_rngcl135_eq_1600_fade_short_cap1_and_guards() -> None:
+    """Validate CORE-25 close-only prev_rng_cl>=1.35 & idio 14->16>=+150 bp short (Iter 48)."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        evaluate_idio_rngcl135_eq_1600_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import SIGNAL_PLAYBOOKS
+
+    st = "idio_rngcl135_eq_1600_fade_short"
+    assert st in SIGNAL_PLAYBOOKS
+    assert signal_type_label_ru(st) != st
+
+    def _mk_eq_rng(
+        *,
+        wide_prev: bool = True,
+        pre_mult: float = 1.030,
+        spread_bps: float = 2.0,
+        extra_trig: bool = False,
+    ) -> list[TradeBar5m]:
+        bars: list[TradeBar5m] = []
+        days = [date(2026, 12, d) for d in (15, 16, 17, 18, 21, 22, 23)]
+        for di, d_prev in enumerate(days):
+            amp = 0.030 if (wide_prev and di == len(days) - 1) else 0.010
+            for idx in range(32):
+                m_start = 600 + idx * 15
+                ts_utc = datetime(d_prev.year, d_prev.month, d_prev.day, m_start // 60, m_start % 60, tzinfo=UTC) - timedelta(hours=3)
+                p_c = 100.0 * (1.0 + amp * (idx / 31.0))
+                bars.append(TradeBar5m(ts=ts_utc, close=p_c, sum_qty=100.0, sum_pv=p_c * 100.0, n_trades=10, spread_bps=spread_bps))
+        d_trig = date(2026, 12, 24)
+        ts_anc = datetime(d_trig.year, d_trig.month, d_trig.day, 13, 55, tzinfo=UTC) - timedelta(hours=3)
+        bars.append(TradeBar5m(ts=ts_anc, close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=10, spread_bps=spread_bps))
+        if extra_trig:
+            ts_dup = datetime(d_trig.year, d_trig.month, d_trig.day, 15, 55, tzinfo=UTC) - timedelta(hours=3)
+            bars.append(TradeBar5m(ts=ts_dup, close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=10, spread_bps=spread_bps))
+        ts_cur = datetime(d_trig.year, d_trig.month, d_trig.day, 16 if extra_trig else 15, 0 if extra_trig else 55, tzinfo=UTC) - timedelta(hours=3)
+        c_end = 100.0 * pre_mult
+        bars.append(TradeBar5m(ts=ts_cur, close=c_end, sum_qty=100.0, sum_pv=c_end * 100.0, n_trades=10, spread_bps=spread_bps))
+        return bars
+
+    core_names = ["SBER", "GAZP", "LKOH", "GMKN", "NVTK", "PLZL", "ROSN", "TATN", "VTBR", "ALRS", "MGNT", "MOEX", "MTSS"]
+    uni: dict[str, list[TradeBar5m]] = {f"{sym}_TQBR": _mk_eq_rng(wide_prev=False, pre_mult=1.000) for sym in core_names[:10]}
+    uni["MGNT_TQBR"] = _mk_eq_rng(wide_prev=True, pre_mult=1.032)
+    uni["MOEX_TQBR"] = _mk_eq_rng(wide_prev=True, pre_mult=1.028)
+    uni["MTSS_TQBR"] = _mk_eq_rng(wide_prev=True, pre_mult=1.040)
+    uni["NONCORE_TQBR"] = _mk_eq_rng(wide_prev=True, pre_mult=1.055)
+    hits = evaluate_idio_rngcl135_eq_1600_fade_short_universe(uni)
+    assert len(hits) == 1
+    assert hits[0].ticker == "MTSS"
+    assert hits[0].signal_type == st
+    assert hits[0].direction == "short"
+
+    # Guards: small basket, narrow prior day, negative move, wide spread, duplicate trigger.
+    assert evaluate_idio_rngcl135_eq_1600_fade_short_universe(dict(list(uni.items())[:8])) == []
+    uni_narrow = dict(uni)
+    uni_narrow["MTSS_TQBR"] = _mk_eq_rng(wide_prev=False, pre_mult=1.040)
+    assert [d.ticker for d in evaluate_idio_rngcl135_eq_1600_fade_short_universe(uni_narrow)] == ["MGNT"]
+    uni_neg = dict(uni)
+    uni_neg["MTSS_TQBR"] = _mk_eq_rng(wide_prev=True, pre_mult=0.960)
+    assert [d.ticker for d in evaluate_idio_rngcl135_eq_1600_fade_short_universe(uni_neg)] == ["MGNT"]
+    uni_sp = dict(uni)
+    uni_sp["MTSS_TQBR"] = _mk_eq_rng(wide_prev=True, pre_mult=1.040, spread_bps=20.0)
+    assert [d.ticker for d in evaluate_idio_rngcl135_eq_1600_fade_short_universe(uni_sp)] == ["MGNT"]
+    uni_dup = dict(uni)
+    uni_dup["MTSS_TQBR"] = _mk_eq_rng(wide_prev=True, pre_mult=1.040, extra_trig=True)
+    assert [d.ticker for d in evaluate_idio_rngcl135_eq_1600_fade_short_universe(uni_dup)] == ["MGNT"]
