@@ -71,6 +71,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_fpew50_all6_1030_resup45_fade_short_universe,
     evaluate_fpew50_mxri_1400_resdn45_cont_short_universe,
     evaluate_fpew50_sysdn_eq_1800_resup100_fade_short_universe,
+    evaluate_fprsj_lo10_nofx4_1730_resdn80_cont_short_universe,
     evaluate_disp80_gdsv_1400_fade_universe,
     evaluate_disp85_eq_1100_fade_short_universe,
     evaluate_disp85_idio120_eq_1400_fade_universe,
@@ -464,6 +465,7 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "fpew50_all6_1030_resup45_fade_short",
             "fpew50_mxri_1400_resdn45_cont_short",
             "fpew50_sysdn_eq_1800_resup100_fade_short",
+            "fprsj_lo10_nofx4_1730_resdn80_cont_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7397,7 +7399,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 178
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 179
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -10163,3 +10165,229 @@ def test_iter84_empty_slot_fpew50_and_eq_prewew_sizing() -> None:
     assert "size=1.4x" in d14[0].reason_ru
     assert "size=0.6x" in d06[0].reason_ru
     assert d14[0].confidence_score > d06[0].confidence_score
+
+
+def test_iter85_fprsj_1730_and_non_prewew_zero_drop_sizings() -> None:
+    """Verify Iter 85 fprsj_lo10_nofx4_1730 detector & 5 non-prevEW zero-drop sizing upgrades."""
+    from tinvest_signal_engine.domain.recent_signals_view import _SIGNAL_TYPE_RU
+    from tinvest_signal_engine.domain.signal_catalog import (
+        GROUP_SHADOW,
+        SIGNAL_PLAYBOOKS,
+    )
+
+    sig = "fprsj_lo10_nofx4_1730_resdn80_cont_short"
+    assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in _SIGNAL_TYPE_RU
+    assert sig in SIGNAL_PLAYBOOKS
+    assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+
+    day_cur = date(2026, 12, 28)  # Monday
+    prev_wds: list[date] = []
+    d = day_cur - timedelta(days=1)
+    while len(prev_wds) < 22:
+        if d.weekday() < 5:
+            prev_wds.append(d)
+        d -= timedelta(days=1)
+    prev_wds.reverse()
+
+    roots = ("GDH7_SPBFUT", "SVH7_SPBFUT", "MXH7_SPBFUT", "RIH7_SPBFUT", "SiH7_SPBFUT", "CRH7_SPBFUT")
+    syms14 = [
+        "SBER", "SBERP", "GAZP", "LKOH", "ROSN", "NVTK", "GMKN",
+        "PLZL", "TATN", "TATNP", "SNGS", "MTSS", "MGNT", "IRAO",
+    ]
+
+    def _mk_forts_rich(
+        *,
+        anchor_utc_h: int,
+        anchor_utc_m: int,
+        entry_utc_h: int,
+        entry_utc_m: int,
+        target_inst: str,
+        target_ent: float,
+        ew_ent: float = 100.0,
+        last_day_ret: float = -0.012,
+        fx_last_ret: float | None = None,
+        rsj_neg: bool = False,
+        last_rv_scale_by_root: dict[str, float] | None = None,
+        base_rv_scale: float = 1.0,
+    ) -> dict[str, list[TradeBar5m]]:
+        out: dict[str, list[TradeBar5m]] = {}
+        scales = last_rv_scale_by_root or {}
+        for ri, inst in enumerate(roots):
+            root_code = inst[:2].upper()
+            bs: list[TradeBar5m] = []
+            for di, dd in enumerate(prev_wds):
+                is_last = di == len(prev_wds) - 1
+                if is_last and root_code in ("SI", "CR") and fx_last_ret is not None:
+                    base_mv = fx_last_ret
+                elif is_last:
+                    base_mv = last_day_ret
+                else:
+                    base_mv = 0.015 if di % 2 == 0 else -0.015
+                p_o = 100.0
+                mult = 1.15 if ri in (1, 2, 3) else 0.90
+                p_c = 100.0 * (1.0 + base_mv * mult)
+                rv_amp = scales.get(root_code, 1.0) if is_last else base_rv_scale
+                # 46 intraday 10m-spaced points for RSJ (min_returns=40) & RV_ratio20 (min_10m_points=15)
+                bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, 7, 0, tzinfo=UTC), close=p_o, sum_qty=100.0, sum_pv=p_o * 100.0, n_trades=10, spread_bps=1.0))
+                if rsj_neg:
+                    # One sharp down drop followed by gentle small positive steps on last day -> RSJ < -0.10;
+                    # alternate prior days' return scale so EW variance > 0 for causal beta OLS.
+                    px_cur = p_o
+                    day_scale = 1.0 if is_last else (1.15 if di % 2 == 0 else 0.85)
+                    for k in range(1, 46):
+                        if is_last:
+                            step_r = -0.018 if k == 20 else 0.0005
+                        else:
+                            step_r = (-0.012 if di % 2 == 0 else 0.012) if k == 20 else (0.0004 if di % 2 == 0 else -0.0004)
+                        px_cur *= 1.0 + step_r * day_scale * (1.15 if ri in (1, 2, 3) else 0.90)
+                        t_m = 7 * 60 + 10 * k
+                        bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, t_m // 60, t_m % 60, tzinfo=UTC), close=px_cur, sum_qty=100.0, sum_pv=px_cur * 100.0, n_trades=10, spread_bps=1.0))
+                    bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, 15, 35, tzinfo=UTC), close=px_cur * 1.0005, sum_qty=100.0, sum_pv=px_cur * 100.0, n_trades=10, spread_bps=1.0))
+                else:
+                    for k in range(1, 46):
+                        osc = (0.004 * rv_amp) if (k % 2 == 0) else (-0.004 * rv_amp)
+                        px = p_o * (1.0 + osc)
+                        t_m = 7 * 60 + 10 * k
+                        bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, t_m // 60, t_m % 60, tzinfo=UTC), close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=1.0))
+                    bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, 15, 35, tzinfo=UTC), close=p_c, sum_qty=100.0, sum_pv=p_c * 100.0, n_trades=10, spread_bps=1.0))
+            p_ent = target_ent if inst == target_inst else ew_ent
+            bs.append(TradeBar5m(ts=datetime(day_cur.year, day_cur.month, day_cur.day, anchor_utc_h, anchor_utc_m, tzinfo=UTC), close=100.0, sum_qty=100.0, sum_pv=10_000.0, n_trades=10, spread_bps=1.0))
+            bs.append(TradeBar5m(ts=datetime(day_cur.year, day_cur.month, day_cur.day, entry_utc_h, entry_utc_m, tzinfo=UTC), close=p_ent, sum_qty=100.0, sum_pv=p_ent * 100.0, n_trades=10, spread_bps=1.0))
+            out[inst] = bs
+        return out
+
+    def _mk_eq_rich(
+        *,
+        leader_sym: str = "SBER",
+        leader_ent: float = 98.4,
+        ew_ent: float = 100.0,
+        last_mkt_ret: float = -0.015,
+        hist_high_rv: bool = False,
+        last_rv_mult: float = 1.0,
+    ) -> dict[str, list[TradeBar5m]]:
+        out: dict[str, list[TradeBar5m]] = {}
+        for si, sym in enumerate(syms14):
+            bs: list[TradeBar5m] = []
+            # Low beta (<=0.85) for leader SBER, higher beta for others
+            sym_beta = 0.65 if sym == leader_sym else 1.05
+            for di, dd in enumerate(prev_wds):
+                is_last = di == len(prev_wds) - 1
+                if is_last:
+                    mkt = last_mkt_ret
+                else:
+                    # Varying amplitudes so percentile rank20 discriminates cleanly
+                    amp_base = 0.004 + 0.0012 * (di % 10)
+                    mkt = amp_base if di % 2 == 0 else -amp_base
+                p_o = 100.0
+                if is_last and sym == leader_sym:
+                    # Give leader high |r1d|_rank20 (>=0.70) while controlling market RV via last_rv_mult
+                    p_c = 100.0 * (1.0 - 0.032)
+                elif is_last:
+                    p_c = 100.0 * (1.0 + last_mkt_ret * sym_beta)
+                else:
+                    p_c = 100.0 * (1.0 + mkt * sym_beta * (1.0 if not hist_high_rv else 1.5))
+                if is_last and abs(last_rv_mult - 1.0) > 1e-6 and sym != leader_sym:
+                    p_c = 100.0 * (1.0 + last_mkt_ret * last_rv_mult)
+                bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, 7, 0, tzinfo=UTC), close=p_o, sum_qty=100.0, sum_pv=p_o * 100.0, n_trades=10, spread_bps=2.0))
+                for h_off in (1, 2, 3, 4, 5):
+                    px_m = p_o + (p_c - p_o) * (h_off / 6.0)
+                    bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, 7 + h_off, 0, tzinfo=UTC), close=px_m, sum_qty=100.0, sum_pv=px_m * 100.0, n_trades=10, spread_bps=2.0))
+                bs.append(TradeBar5m(ts=datetime(dd.year, dd.month, dd.day, 14, 55, tzinfo=UTC), close=p_c, sum_qty=100.0, sum_pv=p_c * 100.0, n_trades=10, spread_bps=2.0))
+            p_ent = leader_ent if sym == leader_sym else ew_ent
+            bs.append(TradeBar5m(ts=datetime(day_cur.year, day_cur.month, day_cur.day, 7, 0, tzinfo=UTC), close=100.0, sum_qty=100.0, sum_pv=10_000.0, n_trades=10, spread_bps=2.0))
+            bs.append(TradeBar5m(ts=datetime(day_cur.year, day_cur.month, day_cur.day, 7, 55, tzinfo=UTC), close=p_ent, sum_qty=100.0, sum_pv=p_ent * 100.0, n_trades=10, spread_bps=2.0))
+            out[f"{sym}_TQBR"] = bs
+        return out
+
+    # 1. fprsj_lo10_nofx4_1730_resdn80_cont_short (15:30=12:25Z -> 17:30=14:25Z)
+    f_rsj = _mk_forts_rich(anchor_utc_h=12, anchor_utc_m=25, entry_utc_h=14, entry_utc_m=25, target_inst="RIH7_SPBFUT", target_ent=98.8, ew_ent=100.0, rsj_neg=True)
+    hits = evaluate_fprsj_lo10_nofx4_1730_resdn80_cont_short_universe(f_rsj)
+    assert len(hits) == 1
+    assert hits[0].signal_type == sig
+    assert hits[0].ticker == "RIH7"
+    assert hits[0].direction == "short"
+    # Suppressed on CBR Friday
+    assert evaluate_fprsj_lo10_nofx4_1730_resdn80_cont_short_universe(
+        f_rsj, cbr_key_rate_dates=frozenset({day_cur.isoformat()})
+    ) == []
+    # Suppressed when RSJ_med > -0.10
+    assert evaluate_fprsj_lo10_nofx4_1730_resdn80_cont_short_universe(
+        _mk_forts_rich(anchor_utc_h=12, anchor_utc_m=25, entry_utc_h=14, entry_utc_m=25, target_inst="RIH7_SPBFUT", target_ent=98.8, ew_ent=100.0, rsj_neg=False)
+    ) == []
+    # Suppressed on FX roots (Si/CR)
+    assert evaluate_fprsj_lo10_nofx4_1730_resdn80_cont_short_universe(
+        _mk_forts_rich(anchor_utc_h=12, anchor_utc_m=25, entry_utc_h=14, entry_utc_m=25, target_inst="SiH7_SPBFUT", target_ent=98.8, ew_ent=100.0, rsj_neg=True)
+    ) == []
+    # Suppressed when |RES| < 80 bps
+    assert evaluate_fprsj_lo10_nofx4_1730_resdn80_cont_short_universe(
+        _mk_forts_rich(anchor_utc_h=12, anchor_utc_m=25, entry_utc_h=14, entry_utc_m=25, target_inst="RIH7_SPBFUT", target_ent=99.6, ew_ent=100.0, rsj_neg=True)
+    ) == []
+
+    # 2. fair6_sysup_mxri_1500_resup80_cont_long sizing: FX_prev >= +40 (1.4x vs 0.6x)
+    s158_hi = evaluate_fair6_sysup_mxri_1500_resup80_cont_long_universe(
+        _mk_forts_rich(anchor_utc_h=6, anchor_utc_m=55, entry_utc_h=11, entry_utc_m=55, target_inst="RIH7_SPBFUT", target_ent=101.8, ew_ent=100.3, fx_last_ret=0.010)
+    )
+    s158_lo = evaluate_fair6_sysup_mxri_1500_resup80_cont_long_universe(
+        _mk_forts_rich(anchor_utc_h=6, anchor_utc_m=55, entry_utc_h=11, entry_utc_m=55, target_inst="RIH7_SPBFUT", target_ent=101.8, ew_ent=100.3, fx_last_ret=-0.005)
+    )
+    assert len(s158_hi) == len(s158_lo) == 1
+    assert "FX_prev=" in s158_hi[0].reason_ru and "size=1.4x" in s158_hi[0].reason_ru
+    assert "FX_prev=" in s158_lo[0].reason_ru and "size=0.6x" in s158_lo[0].reason_ru
+    assert s158_hi[0].confidence_score > s158_lo[0].confidence_score
+
+    # 3. fair6_ew_mxri_1100_resdn80_fade_long sizing: RVR_MET <= 0.85 (1.4x vs 0.6x)
+    s154_hi = evaluate_fair6_ew_mxri_1100_resdn80_fade_long_universe(
+        _mk_forts_rich(anchor_utc_h=6, anchor_utc_m=55, entry_utc_h=7, entry_utc_m=55, target_inst="RIH7_SPBFUT", target_ent=98.8, ew_ent=100.0, last_rv_scale_by_root={"GD": 0.5, "SV": 0.5})
+    )
+    s154_lo = evaluate_fair6_ew_mxri_1100_resdn80_fade_long_universe(
+        _mk_forts_rich(anchor_utc_h=6, anchor_utc_m=55, entry_utc_h=7, entry_utc_m=55, target_inst="RIH7_SPBFUT", target_ent=98.8, ew_ent=100.0, last_rv_scale_by_root={"GD": 1.6, "SV": 1.6})
+    )
+    assert len(s154_hi) == len(s154_lo) == 1
+    assert "RVR_MET=" in s154_hi[0].reason_ru and "size=1.4x" in s154_hi[0].reason_ru
+    assert "RVR_MET=" in s154_lo[0].reason_ru and "size=0.6x" in s154_lo[0].reason_ru
+    assert s154_hi[0].confidence_score > s154_lo[0].confidence_score
+
+    # 4. fpew50_mxri_1400_resdn45_cont_short sizing: RVR_EQ >= 1.15 (1.4x vs 0.6x)
+    s169_hi = evaluate_fpew50_mxri_1400_resdn45_cont_short_universe(
+        _mk_forts_rich(anchor_utc_h=8, anchor_utc_m=55, entry_utc_h=10, entry_utc_m=55, target_inst="RIH7_SPBFUT", target_ent=99.1, ew_ent=100.0, last_day_ret=-0.012, last_rv_scale_by_root={"MX": 1.6, "RI": 1.6})
+    )
+    s169_lo = evaluate_fpew50_mxri_1400_resdn45_cont_short_universe(
+        _mk_forts_rich(anchor_utc_h=8, anchor_utc_m=55, entry_utc_h=10, entry_utc_m=55, target_inst="RIH7_SPBFUT", target_ent=99.1, ew_ent=100.0, last_day_ret=-0.012, last_rv_scale_by_root={"MX": 0.5, "RI": 0.5})
+    )
+    assert len(s169_hi) == len(s169_lo) == 1
+    assert "RVR_EQ=" in s169_hi[0].reason_ru and "size=1.4x" in s169_hi[0].reason_ru
+    assert "RVR_EQ=" in s169_lo[0].reason_ru and "size=0.6x" in s169_lo[0].reason_ru
+    assert s169_hi[0].confidence_score > s169_lo[0].confidence_score
+
+    # 5. fair6_mktrvr115_mxri_1100_resdn45to80_fade_long sizing: EF_gap <= -40 (1.4x vs 0.6x)
+    f_163 = _mk_forts_rich(
+        anchor_utc_h=6, anchor_utc_m=55, entry_utc_h=7, entry_utc_m=55,
+        target_inst="RIH7_SPBFUT", target_ent=99.4, ew_ent=100.0, last_day_ret=0.0,
+        last_rv_scale_by_root={k: 1.5 for k in ("CR", "GD", "MX", "RI", "SV", "SI")},
+    )
+    s163_hi = evaluate_fair6_mktrvr115_mxri_1100_resdn45to80_fade_long_universe({**f_163, **_mk_eq_rich(last_mkt_ret=-0.010)})
+    s163_lo = evaluate_fair6_mktrvr115_mxri_1100_resdn45to80_fade_long_universe({**f_163, **_mk_eq_rich(last_mkt_ret=0.005)})
+    assert len(s163_hi) == len(s163_lo) == 1
+    assert "EF_gap=" in s163_hi[0].reason_ru and "size=1.4x" in s163_hi[0].reason_ru
+    assert "EF_gap=" in s163_lo[0].reason_ru and "size=0.6x" in s163_lo[0].reason_ru
+    assert s163_hi[0].confidence_score > s163_lo[0].confidence_score
+
+    # 6. eq_air_lobeta_rvrk70_1100_fade_long orthogonal 2x2: mkt_RV>=0.65 x EF_beta_gap<=-40
+    # 6a. single-tag fallback (no FORTS bars -> mkt_RV only -> 1.4x/0.6x)
+    e159_only_hi = evaluate_eq_air_lobeta_rvrk70_1100_fade_long_universe(_mk_eq_rich(last_mkt_ret=-0.018))
+    e159_only_lo = evaluate_eq_air_lobeta_rvrk70_1100_fade_long_universe(_mk_eq_rich(last_mkt_ret=-0.001))
+    assert len(e159_only_hi) == len(e159_only_lo) == 1
+    assert "mkt_RV=" in e159_only_hi[0].reason_ru and "size=1.4x" in e159_only_hi[0].reason_ru
+    assert "mkt_RV=" in e159_only_lo[0].reason_ru and "size=0.6x" in e159_only_lo[0].reason_ru
+    # 6b. full 2x2 (1.6x TT, 1.0x TF, 0.4x FF)
+    f_flat = _mk_forts_rich(anchor_utc_h=6, anchor_utc_m=55, entry_utc_h=7, entry_utc_m=55, target_inst="RIH7_SPBFUT", target_ent=100.0, ew_ent=100.0, last_day_ret=0.0)
+    f_dn = _mk_forts_rich(anchor_utc_h=6, anchor_utc_m=55, entry_utc_h=7, entry_utc_m=55, target_inst="RIH7_SPBFUT", target_ent=100.0, ew_ent=100.0, last_day_ret=-0.025)
+    s159_16 = evaluate_eq_air_lobeta_rvrk70_1100_fade_long_universe({**_mk_eq_rich(last_mkt_ret=-0.018), **f_flat})
+    s159_10 = evaluate_eq_air_lobeta_rvrk70_1100_fade_long_universe({**_mk_eq_rich(last_mkt_ret=-0.018), **f_dn})
+    s159_04 = evaluate_eq_air_lobeta_rvrk70_1100_fade_long_universe({**_mk_eq_rich(last_mkt_ret=-0.001), **f_flat})
+    assert len(s159_16) == len(s159_10) == len(s159_04) == 1
+    assert "EF_bgap=" in s159_16[0].reason_ru and "size=1.6x" in s159_16[0].reason_ru
+    assert "EF_bgap=" in s159_10[0].reason_ru and "size=1.0x" in s159_10[0].reason_ru
+    assert "EF_bgap=" in s159_04[0].reason_ru and "size=0.4x" in s159_04[0].reason_ru
+    assert s159_16[0].confidence_score > s159_10[0].confidence_score > s159_04[0].confidence_score
