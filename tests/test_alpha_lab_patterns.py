@@ -480,6 +480,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "ecurv_hi08_gdsv_1600_resdn45to80_cont_short",
             "eib_dn25_mm_lo10_allb_sysdn_eq_1800_resup60to100_fade_short",
             "eib_up25_mm_lo10_allb_sysup_eq_1600_resup60to100_cont_long",
+            "fewer_lo30_hb115_sysup_eq_1500_resup60to100_cont_long",
+            "ewick_lo20_hb115_eq_1800_resup100_fade_short",
+            "fib_up25_efcoh15_hb115_eq_1400_resdn100_cont_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7413,7 +7416,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 191
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 194
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -11319,4 +11322,147 @@ def test_iter90_curve_convexity_ib_pos_med_mean_and_ef_coh_sizing() -> None:
     h_pid = evaluate_idio_pid150_eq_1500_cont_long_universe(b_pid)
     assert len(h_pid) == 1
     assert h_pid[0].signal_type == "idio_pid150_eq_1500_cont_long"
+
+
+def test_iter91_fewer_ewick_fib_efcoh_and_rvrk80_fib_sizing() -> None:
+    """Iter 91: verify F_ew_er, E_am_wick_asym, F_ib_pos_med, 3 new detectors & idio_rvrk80 sizing."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_CORE_25_TQBR,
+        _compute_all6_ew_er,
+        _compute_all6_ib_pos_med,
+        _compute_core25_am_wick_asym,
+        evaluate_ewick_lo20_hb115_eq_1800_resup100_fade_short_universe,
+        evaluate_fib_up25_efcoh15_hb115_eq_1400_resdn100_cont_short_universe,
+        evaluate_fewer_lo30_hb115_sysup_eq_1500_resup60to100_cont_long_universe,
+        evaluate_idio_rvrk80_eq_1600_fade_long_universe,
+    )
+
+    def _bar(day: date, hr_utc: int, mn_utc: int, px: float) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(day.year, day.month, day.day, hr_utc, mn_utc, tzinfo=UTC),
+            close=px,
+            sum_qty=100.0,
+            sum_pv=px * 100.0,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    eq_syms = sorted(ALPHA_LAB_CORE_25_TQBR)[:15]
+    hist_days = []
+    d_ptr = date(2026, 11, 2)
+    while len(hist_days) < 20:
+        if d_ptr.weekday() < 5:
+            hist_days.append(d_ptr)
+        d_ptr += timedelta(days=1)
+    while d_ptr.weekday() >= 5:
+        d_ptr += timedelta(days=1)
+    day_cur = d_ptr
+
+    # 1. F_ew_er <= 0.30 -> CORE-25 15:00 B60_100 cont long
+    b1: dict[str, list[TradeBar5m]] = {}
+    hi_sym = eq_syms[0]
+    for si, sym in enumerate(eq_syms):
+        bs = []
+        for di, dd in enumerate(hist_days):
+            mkt = 0.005 if di % 2 == 0 else -0.005
+            mult = 1.35 if sym == hi_sym else 0.97
+            bs.append(_bar(dd, 7, 0, 100.0))
+            bs.append(_bar(dd, 11, 55, 100.0 * (1.0 + mkt * mult)))
+            bs.append(_bar(dd, 14, 55, 100.0 * (1.0 + mkt * mult)))
+        bs.append(_bar(day_cur, 9, 55, 100.0))  # 13:00 MSK
+        # EW ~ +30 bps (>= +20); hi_sym beta~1.35, +120 bps -> RES ~ 120 - 40.5 = +79.5 in [60,100)
+        px_15 = 101.20 if sym == hi_sym else 100.24
+        bs.append(_bar(day_cur, 11, 55, px_15))  # 15:00 MSK
+        b1[sym] = bs
+    for rt in ("CR", "GD", "MX", "RI", "SV", "SI"):
+        inst = f"{rt}H7_SPBFUT"
+        # Oscillating path 10:00..15:00 MSK (07:00..11:55 UTC) -> ER near 0.0 <= 0.30
+        b1[inst] = [
+            _bar(day_cur, 6 + (k * 10 + 55) // 60, (k * 10 + 55) % 60, 100.0 if k % 2 == 0 else 100.5)
+            for k in range(31)
+        ]
+    er_v = _compute_all6_ew_er(b1, day_cur.isoformat(), 900)
+    assert er_v is not None and er_v <= 0.30
+    h1 = evaluate_fewer_lo30_hb115_sysup_eq_1500_resup60to100_cont_long_universe(b1)
+    assert [x.ticker for x in h1] == [hi_sym.split("_")[0]]
+    assert h1[0].signal_type == "fewer_lo30_hb115_sysup_eq_1500_resup60to100_cont_long"
+    assert h1[0].direction == "long"
+
+    # 2. E_am_wick_asym <= -0.20 -> CORE-25 18:00 B100U fade short
+    b2: dict[str, list[TradeBar5m]] = {}
+    for si, sym in enumerate(eq_syms):
+        bs = []
+        for di, dd in enumerate(hist_days):
+            mkt = 0.005 if di % 2 == 0 else -0.005
+            mult = 1.35 if sym == hi_sym else 0.97
+            bs.append(_bar(dd, 7, 0, 100.0))
+            bs.append(_bar(dd, 11, 55, 100.0 * (1.0 + mkt * mult)))
+            bs.append(_bar(dd, 14, 55, 100.0 * (1.0 + mkt * mult)))
+        # Open=100, dip=98 (lower wick=2), close=100.2 (upper wick=0) -> wick_asym ~ -0.91 <= -0.20
+        for h_u, m_u, px in ((7, 0, 100.0), (8, 0, 99.0), (9, 0, 98.0), (10, 0, 99.2), (10, 55, 100.0), (12, 55, 100.1)):
+            bs.append(_bar(day_cur, h_u, m_u, px))
+        bs.append(_bar(day_cur, 14, 55, 102.0 if sym == hi_sym else 100.1))  # 18:00 MSK
+        b2[sym] = bs
+    wa = _compute_core25_am_wick_asym(b2, day_cur.isoformat(), 1080)
+    assert wa is not None and wa <= -0.20
+    h2 = evaluate_ewick_lo20_hb115_eq_1800_resup100_fade_short_universe(b2)
+    assert [x.ticker for x in h2] == [hi_sym.split("_")[0]]
+    assert h2[0].signal_type == "ewick_lo20_hb115_eq_1800_resup100_fade_short"
+    assert h2[0].direction == "short"
+
+    # 3. F_ib_pos_med >= +0.25 & EF_coh_diff >= +0.15 -> CORE-25 14:00 B100U cont short
+    b3: dict[str, list[TradeBar5m]] = {}
+    for si, sym in enumerate(eq_syms):
+        bs = []
+        for di, dd in enumerate(hist_days):
+            mkt = 0.005 if di % 2 == 0 else -0.005
+            mult = 1.35 if sym == hi_sym else 0.97
+            bs.append(_bar(dd, 7, 0, 100.0))
+            bs.append(_bar(dd, 11, 55, 100.0 * (1.0 + mkt * mult)))
+            bs.append(_bar(dd, 14, 55, 100.0 * (1.0 + mkt * mult)))
+        bs.append(_bar(day_cur, 7, 0, 100.0))  # 10:00 MSK
+        # 14/15 positive -> E_coh = |2*14/15 - 1| = 0.867; hi_sym drops -160 bps
+        bs.append(_bar(day_cur, 10, 55, 98.40 if sym == hi_sym else 100.30))  # 14:00 MSK
+        b3[sym] = bs
+    for ri, rt in enumerate(("CR", "GD", "MX", "RI", "SV", "SI")):
+        inst = f"{rt}H7_SPBFUT"
+        # 3 roots up (p14=100.60 -> ib=+1.5, >p10=99.8), 3 roots down (p14=99.70 -> ib=-0.75, <p10=99.8)
+        # => median F_ib = (1.5 - 0.75)/2 = +0.375 >= +0.25 AND F_coh = 0.0 => EF_coh = 0.867 >= +0.15
+        p14 = 100.60 if ri < 3 else 99.70
+        b3[inst] = [
+            _bar(day_cur, 7, 0, 99.8),
+            _bar(day_cur, 7, 20, 100.2),
+            _bar(day_cur, 7, 45, 100.0),
+            _bar(day_cur, 10, 55, p14),
+        ]
+    fib14 = _compute_all6_ib_pos_med(b3, day_cur.isoformat(), 840)
+    assert fib14 is not None and fib14 >= 0.25
+    h3 = evaluate_fib_up25_efcoh15_hb115_eq_1400_resdn100_cont_short_universe(b3)
+    assert [x.ticker for x in h3] == [hi_sym.split("_")[0]]
+    assert h3[0].signal_type == "fib_up25_efcoh15_hb115_eq_1400_resdn100_cont_short"
+    assert h3[0].direction == "short"
+
+    # 4. Zero-drop F_ib_pos_med@1600 <= -0.30 sizing tag on idio_rvrk80_eq_1600_fade_long
+    b4: dict[str, list[TradeBar5m]] = {}
+    for si, sym in enumerate(eq_syms):
+        bs = []
+        for di, dd in enumerate(hist_days):
+            amp = 0.002 if di < len(hist_days) - 1 else 0.015
+            for hr in range(7, 15):
+                px = 100.0 * (1.0 + (amp if hr % 2 == 0 else -amp)) if sym == hi_sym else 100.0
+                bs.append(_bar(dd, hr, 0, px))
+        bs.append(_bar(day_cur, 9, 55, 100.0))  # 13:00 MSK
+        bs.append(_bar(day_cur, 12, 55, 98.0 if sym == hi_sym else 100.0))  # 16:00 MSK
+        b4[sym] = bs
+    for rt in ("CR", "GD", "MX", "RI", "SV", "SI"):
+        b4[f"{rt}H7_SPBFUT"] = [
+            _bar(day_cur, 7, 0, 99.8),
+            _bar(day_cur, 7, 20, 100.2),
+            _bar(day_cur, 7, 45, 100.0),
+            _bar(day_cur, 12, 55, 99.4),  # ib = -1.5 <= -0.30
+        ]
+    h4 = evaluate_idio_rvrk80_eq_1600_fade_long_universe(b4)
+    assert len(h4) == 1
+    assert "f_ib_size=1.4x" in h4[0].reason_ru
+
 
