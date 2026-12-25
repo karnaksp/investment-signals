@@ -14330,6 +14330,10 @@ def evaluate_crxd100_brbm_1620_fade_universe(
       ``UNCOND`` +1.8, ``CONT`` -51.2 (0/5), ``OOU MX/RI`` -8.1 (1/5); ``Si_xd3`` also +23.39 (4/5).
     - Overlaps: ``wed_1620`` 7/83 (8.4%, NOOV +29.7 5/5), ``rsk60_1600`` 6/83 (7.2%, NOOV +27.0 5/5).
     - CH 5m->10m parity: ``n=55 corr=+0.7404 (>=+100 Acc=90.9%, <=-100 Acc=87.3%)``.
+    - Iteration 69 zero-drop sizing (no drops): ``rv_rk20 >= 0.70 -> size=1.4x (+0.05 conf),
+      else 0.6x (-0.04 conf), fallback 1.0x`` (``38/45 hi=+58.5 lo=+3.2 Δ=+11.35 P_cl=0.9802``,
+      ``corr=+0.24 d10=+10.8 exM=+11.5 exJ=+11.2 lodo=+9.1 ttl=+9.8(8) WF3=[1.3,16.5,11.0] 3/3 yrs+``,
+      ``BR/BM/L/S`` all agree, ``0.50..0.80`` plateau; CH 5m->10m parity ``n=20 corr=+0.7553 Acc=100.0%``).
     - Strictly SHADOW 0/5.
     """
     fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
@@ -14407,12 +14411,26 @@ def evaluate_crxd100_brbm_1620_fade_universe(
             continue
         is_long = pre_bps < 0.0
         ticker = inst_u.split("_", maxsplit=1)[0]
+        rv_rk20 = _compute_prev_rv_rank20_10m(bars, day_msk)
+        if rv_rk20 is None or not math.isfinite(rv_rk20):
+            size_tag = "rv_rk20=n/a (size=1.0x)"
+            size_adj = 0.0
+        elif rv_rk20 >= 0.70:
+            size_tag = f"rv_rk20={rv_rk20:.2f}≥0.70 (size=1.4x)"
+            size_adj = 0.05
+        else:
+            size_tag = f"rv_rk20={rv_rk20:.2f}<0.70 (size=0.6x)"
+            size_adj = -0.04
         conf = round(
-            min(
-                0.92,
-                0.66
-                + 0.14 * min((abs(pre_bps) - min_abs_pre_bps) / 100.0, 1.0)
-                + 0.10 * min((signed_xd3 - min_signed_cr_xd3_bps) / 200.0, 1.0),
+            max(
+                0.50,
+                min(
+                    0.95,
+                    0.66
+                    + 0.14 * min((abs(pre_bps) - min_abs_pre_bps) / 100.0, 1.0)
+                    + 0.10 * min((signed_xd3 - min_signed_cr_xd3_bps) / 200.0, 1.0)
+                    + size_adj,
+                ),
             ),
             4,
         )
@@ -14428,7 +14446,7 @@ def evaluate_crxd100_brbm_1620_fade_universe(
                 reason_ru=(
                     f"Возврат нефти {root} 16:20 МСК после перегрева USD-спреда к CR "
                     f"(r3d_diff={cr_xd3:+.0f} б.п., 15:50→16:20={pre_bps:+.0f} б.п., "
-                    f"sgn×xd≥{min_signed_cr_xd3_bps:.0f}, 0 весов/дат) — "
+                    f"sgn×xd≥{min_signed_cr_xd3_bps:.0f}, {size_tag}, 0 весов/дат) — "
                     f"возврат {'вверх (лонг' if is_long else 'вниз (шорт'}, 120м до 18:20)"
                 ),
             )
@@ -14458,6 +14476,11 @@ def evaluate_mxri_1030_pclv20_fade_universe(
     - Controls: ``UNCOND`` +0.3 (1/5), ``PL pclv>=0.50`` -11.1 (1/5), ``PL pclv>=0.80`` -4.6 (2/5),
       ``CONT`` -38.8 (0/5); ``pclv 0.10..0.40`` 6/6+, ``t 25..60`` 7/7+.
     - CH 5m->10m parity: ``n=120 corr=+0.9160 Prec=94.1% Rec=91.4% Acc=95.8%``.
+    - Iteration 69 zero-drop sizing (no drops): ``share_930 = r(09:30->10:00) / r(09:30->10:30) >= 0.25
+      -> size=1.4x (+0.05 conf), else 0.6x (-0.04 conf), fallback 1.0x``
+      (``40/49 hi=+35.5 lo=+1.2 Δ=+7.09 P_cl=0.9954 corr=+0.08 d10=+4.7 h120=+4.7 exM=+7.8
+      lodo=+6.0 ttl=+8.8(11) WF3=[5.7,1.0,11.7] 3/3 yrs+``, ``MX/RI/L/S`` all agree, ``0.20..0.35`` plateau;
+      CH 5m->10m parity ``n=44 corr=+0.9773 MAE=0.10 Prec=87.5% Rec=95.5% Acc=90.9%``).
     - Caveat: ``TTL(11)=-4.8``, ``c2x=+6.0``. Strictly SHADOW 0/5.
     """
     fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
@@ -14497,6 +14520,7 @@ def evaluate_mxri_1030_pclv20_fade_universe(
         today_triggers = 0
         first_trigger_ts: datetime | None = None
         bar_0930: TradeBar5m | None = None
+        bar_1000: TradeBar5m | None = None
         prev_b10_by_day: dict[str, dict[int, float]] = {}
         for b in bars:
             bmsk = b.ts + timedelta(hours=3)
@@ -14509,6 +14533,8 @@ def evaluate_mxri_1030_pclv20_fade_universe(
             elif d_iso == day_msk:
                 if 560 <= b_end_m <= 575:
                     bar_0930 = b
+                if 590 <= b_end_m <= 605:
+                    bar_1000 = b
                 if 630 <= b_end_m <= 635:
                     today_triggers += 1
                     if first_trigger_ts is None:
@@ -14535,12 +14561,31 @@ def evaluate_mxri_1030_pclv20_fade_universe(
             continue
         is_long = pre_bps < 0.0
         ticker = inst_u.split("_", maxsplit=1)[0]
+        share_930: float | None = None
+        if bar_1000 is not None and bar_1000.close > 0.0 and abs(pre_bps) > 1e-6:
+            r930_1000_bps = (bar_1000.close / bar_0930.close - 1.0) * 10_000.0
+            raw_share = r930_1000_bps / pre_bps
+            if math.isfinite(raw_share):
+                share_930 = raw_share
+        if share_930 is None:
+            size_tag = "share_930=n/a (size=1.0x)"
+            size_adj = 0.0
+        elif share_930 >= 0.25:
+            size_tag = f"share_930={share_930:.2f}≥0.25 (size=1.4x)"
+            size_adj = 0.05
+        else:
+            size_tag = f"share_930={share_930:.2f}<0.25 (size=0.6x)"
+            size_adj = -0.04
         conf = round(
-            min(
-                0.90,
-                0.64
-                + 0.14 * min((abs(pre_bps) - min_abs_pre_bps) / 100.0, 1.0)
-                + 0.10 * min((max_prev_clv - prev_clv) / 0.20, 1.0),
+            max(
+                0.50,
+                min(
+                    0.95,
+                    0.64
+                    + 0.14 * min((abs(pre_bps) - min_abs_pre_bps) / 100.0, 1.0)
+                    + 0.10 * min((max_prev_clv - prev_clv) / 0.20, 1.0)
+                    + size_adj,
+                ),
             ),
             4,
         )
@@ -14556,7 +14601,7 @@ def evaluate_mxri_1030_pclv20_fade_universe(
                 reason_ru=(
                     f"Возврат {root} 10:30 МСК после слабого закрытия пред. дня "
                     f"(prev_CLV={prev_clv:.2f}≤{max_prev_clv:.2f}, 09:30→10:30={pre_bps:+.0f} б.п., "
-                    f"0 весов/дат) — возврат {'вверх (лонг' if is_long else 'вниз (шорт'}, 60м до 11:30)"
+                    f"{size_tag}, 0 весов/дат) — возврат {'вверх (лонг' if is_long else 'вниз (шорт'}, 60м до 11:30)"
                 ),
             )
         )
