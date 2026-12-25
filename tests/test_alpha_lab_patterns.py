@@ -38,7 +38,9 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_boc_1010et_pre40_fade_universe,
     evaluate_bpv_j25_1100_nofx4_fade_universe,
     evaluate_brbm_1800_prng75_mom_long_universe,
+    evaluate_crxd100_brbm_1620_fade_universe,
     evaluate_fxxd100_gdsv_1330_fade_universe,
+    evaluate_mxri_1030_pclv20_fade_universe,
     evaluate_brbm_exwed_1030et_rsjn40_fade_long_universe,
     evaluate_brbm_exwed_1520_prsj20_cont_short_universe,
     evaluate_cbr_presser_1600_mom_universe,
@@ -385,6 +387,10 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "r3d100_gdsv_1500_mom_short",
             "fxxd100_gdsv_1330_fade_long",
             "fxxd100_gdsv_1330_fade_short",
+            "crxd100_brbm_1620_fade_long",
+            "crxd100_brbm_1620_fade_short",
+            "mxri_1030_pclv20_fade_long",
+            "mxri_1030_pclv20_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7302,7 +7308,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 139
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 143
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -7430,7 +7436,9 @@ def test_iter65_amihud_eq1800_and_br18_eq17_sizing() -> None:
         TradeBar5m,
         evaluate_amih130_idio150_eq_1800_fade_long_universe,
         evaluate_brbm_1800_prng75_mom_long_universe,
+    evaluate_crxd100_brbm_1620_fade_universe,
     evaluate_fxxd100_gdsv_1330_fade_universe,
+    evaluate_mxri_1030_pclv20_fade_universe,
         evaluate_pclv20_idio150_eq_1700_fade_long_universe,
     )
     from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
@@ -7777,3 +7785,143 @@ def test_iter67_fxxd100_gdsv_1330_and_r3d100_sizing() -> None:
     assert len(sz_lo) == 1
     assert "size=0.6x" in sz_lo[0].reason_ru
     assert sz_hi[0].confidence_score > sz_lo[0].confidence_score
+
+
+def test_iter68_crxd100_brbm_1620_mxri_1030_and_fxxd_sizing() -> None:
+    """Verify Iter 68 BR/BM 16:20 CR-spread fade, MX/RI 10:30 prev_CLV<=0.20 fade, and fxxd100 peer_am sizing."""
+
+    def _mk_crxd(
+        *,
+        oil_3d_bp: float,
+        cr_3d_bp: float,
+        pre_bp: float,
+        inst: str = "BRF7_SPBFUT",
+    ) -> dict[str, list[TradeBar5m]]:
+        d1, d2, d3, cur_d = date(2026, 12, 22), date(2026, 12, 23), date(2026, 12, 24), date(2026, 12, 25)
+        bs_o: list[TradeBar5m] = []
+        bs_c: list[TradeBar5m] = []
+        for dd, po, pc in (
+            (d1, 100.0, 100.0),
+            (d2, 100.2, 100.1),
+            (d3, 100.0 * (1.0 + oil_3d_bp / 10_000.0), 100.0 * (1.0 + cr_3d_bp / 10_000.0)),
+        ):
+            for step in range(14):
+                tot_m = 600 + step * 30
+                ts = datetime(dd.year, dd.month, dd.day, tot_m // 60, tot_m % 60, tzinfo=UTC) - timedelta(hours=3)
+                bs_o.append(TradeBar5m(ts=ts, close=po, sum_qty=50.0, sum_pv=po * 50.0, n_trades=5, spread_bps=2.0))
+                bs_c.append(TradeBar5m(ts=ts, close=pc, sum_qty=50.0, sum_pv=pc * 50.0, n_trades=5, spread_bps=2.0))
+        t1550 = datetime(cur_d.year, cur_d.month, cur_d.day, 15, 45, tzinfo=UTC) - timedelta(hours=3)
+        t1605 = datetime(cur_d.year, cur_d.month, cur_d.day, 16, 0, tzinfo=UTC) - timedelta(hours=3)
+        t1620 = datetime(cur_d.year, cur_d.month, cur_d.day, 16, 15, tzinfo=UTC) - timedelta(hours=3)
+        p1620 = 100.0 * (1.0 + pre_bp / 10_000.0)
+        bs_o.extend(
+            [
+                TradeBar5m(ts=t1550, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=2.0),
+                TradeBar5m(ts=t1605, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=2.0),
+                TradeBar5m(ts=t1620, close=p1620, sum_qty=50.0, sum_pv=p1620 * 50.0, n_trades=5, spread_bps=2.0),
+            ]
+        )
+        return {inst: bs_o, "CRH7_SPBFUT": bs_c}
+
+    hit_s = evaluate_crxd100_brbm_1620_fade_universe(_mk_crxd(oil_3d_bp=180.0, cr_3d_bp=30.0, pre_bp=65.0))
+    assert len(hit_s) == 1
+    assert hit_s[0].signal_type == "crxd100_brbm_1620_fade_short"
+    assert hit_s[0].direction == "short"
+
+    hit_l = evaluate_crxd100_brbm_1620_fade_universe(
+        _mk_crxd(oil_3d_bp=-180.0, cr_3d_bp=-30.0, pre_bp=-65.0, inst="BMF7_SPBFUT")
+    )
+    assert len(hit_l) == 1
+    assert hit_l[0].signal_type == "crxd100_brbm_1620_fade_long"
+    assert hit_l[0].direction == "long"
+
+    assert evaluate_crxd100_brbm_1620_fade_universe(_mk_crxd(oil_3d_bp=-180.0, cr_3d_bp=-30.0, pre_bp=65.0)) == []
+    assert evaluate_crxd100_brbm_1620_fade_universe(_mk_crxd(oil_3d_bp=120.0, cr_3d_bp=80.0, pre_bp=65.0)) == []
+
+    # MX/RI 10:30 prev_CLV <= 0.20 fade
+    def _mk_mx1030(*, prev_clv_low: bool, pre_bp: float, inst: str = "MXH7_SPBFUT") -> dict[str, list[TradeBar5m]]:
+        prev_d, cur_d = date(2026, 12, 24), date(2026, 12, 25)
+        bs: list[TradeBar5m] = []
+        for step in range(14):
+            tot_m = 600 + step * 30
+            if step == 0:
+                px = 100.0
+            elif step == 13:
+                px = 100.1 if prev_clv_low else 101.9
+            else:
+                px = 102.0 if step == 6 else 101.0
+            ts = datetime(prev_d.year, prev_d.month, prev_d.day, tot_m // 60, tot_m % 60, tzinfo=UTC) - timedelta(hours=3)
+            bs.append(TradeBar5m(ts=ts, close=px, sum_qty=50.0, sum_pv=px * 50.0, n_trades=5, spread_bps=2.0))
+        t0930 = datetime(cur_d.year, cur_d.month, cur_d.day, 9, 25, tzinfo=UTC) - timedelta(hours=3)
+        t1000 = datetime(cur_d.year, cur_d.month, cur_d.day, 9, 55, tzinfo=UTC) - timedelta(hours=3)
+        t1030 = datetime(cur_d.year, cur_d.month, cur_d.day, 10, 25, tzinfo=UTC) - timedelta(hours=3)
+        p1030 = 100.0 * (1.0 + pre_bp / 10_000.0)
+        bs.extend(
+            [
+                TradeBar5m(ts=t0930, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=2.0),
+                TradeBar5m(ts=t1000, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=2.0),
+                TradeBar5m(ts=t1030, close=p1030, sum_qty=50.0, sum_pv=p1030 * 50.0, n_trades=5, spread_bps=2.0),
+            ]
+        )
+        return {inst: bs}
+
+    mx_s = evaluate_mxri_1030_pclv20_fade_universe(_mk_mx1030(prev_clv_low=True, pre_bp=60.0))
+    assert len(mx_s) == 1
+    assert mx_s[0].signal_type == "mxri_1030_pclv20_fade_short"
+    mx_l = evaluate_mxri_1030_pclv20_fade_universe(_mk_mx1030(prev_clv_low=True, pre_bp=-60.0, inst="RIH7_SPBFUT"))
+    assert len(mx_l) == 1
+    assert mx_l[0].signal_type == "mxri_1030_pclv20_fade_long"
+    assert evaluate_mxri_1030_pclv20_fade_universe(_mk_mx1030(prev_clv_low=False, pre_bp=60.0)) == []
+
+    # fxxd100_gdsv_1330_fade peer_am_d >= 25 bp zero-drop sizing (1.4x vs 0.6x)
+    def _mk_fxxd_sz(*, peer_am_bp: float) -> dict[str, list[TradeBar5m]]:
+        d1, d2, d3, cur_d = date(2026, 12, 22), date(2026, 12, 23), date(2026, 12, 24), date(2026, 12, 25)
+        bs_sv: list[TradeBar5m] = []
+        bs_gd: list[TradeBar5m] = []
+        bs_si: list[TradeBar5m] = []
+        for dd, pm, ps in ((d1, 100.0, 100.0), (d2, 100.2, 100.1), (d3, 101.8, 100.3)):
+            for step in range(14):
+                tot_m = 600 + step * 30
+                ts = datetime(dd.year, dd.month, dd.day, tot_m // 60, tot_m % 60, tzinfo=UTC) - timedelta(hours=3)
+                bs_sv.append(TradeBar5m(ts=ts, close=pm, sum_qty=50.0, sum_pv=pm * 50.0, n_trades=5, spread_bps=2.0))
+                bs_gd.append(TradeBar5m(ts=ts, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=2.0))
+                bs_si.append(TradeBar5m(ts=ts, close=ps, sum_qty=50.0, sum_pv=ps * 50.0, n_trades=5, spread_bps=2.0))
+        t1000 = datetime(cur_d.year, cur_d.month, cur_d.day, 9, 55, tzinfo=UTC) - timedelta(hours=3)
+        t1300 = datetime(cur_d.year, cur_d.month, cur_d.day, 12, 55, tzinfo=UTC) - timedelta(hours=3)
+        t1330 = datetime(cur_d.year, cur_d.month, cur_d.day, 13, 25, tzinfo=UTC) - timedelta(hours=3)
+        # SV morning 10:00->13:30 = +65 bp
+        bs_sv.extend(
+            [
+                TradeBar5m(ts=t1000, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=2.0),
+                TradeBar5m(ts=t1300, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=2.0),
+                TradeBar5m(ts=t1330, close=100.65, sum_qty=50.0, sum_pv=5032.5, n_trades=5, spread_bps=2.0),
+            ]
+        )
+        p_gd = 100.0 * (1.0 + peer_am_bp / 10_000.0)
+        bs_gd.extend(
+            [
+                TradeBar5m(ts=t1000, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=2.0),
+                TradeBar5m(ts=t1300, close=100.0, sum_qty=50.0, sum_pv=5000.0, n_trades=5, spread_bps=2.0),
+                TradeBar5m(ts=t1330, close=p_gd, sum_qty=50.0, sum_pv=p_gd * 50.0, n_trades=5, spread_bps=2.0),
+            ]
+        )
+        return {"SVH7_SPBFUT": bs_sv, "GDH7_SPBFUT": bs_gd, "SiH7_SPBFUT": bs_si}
+
+    fx_hi = evaluate_fxxd100_gdsv_1330_fade_universe(_mk_fxxd_sz(peer_am_bp=0.0))
+    fx_lo = evaluate_fxxd100_gdsv_1330_fade_universe(_mk_fxxd_sz(peer_am_bp=60.0))
+    assert len(fx_hi) == 1
+    assert "size=1.4x" in fx_hi[0].reason_ru
+    assert len(fx_lo) == 1
+    assert "size=0.6x" in fx_lo[0].reason_ru
+    assert fx_hi[0].confidence_score > fx_lo[0].confidence_score
+
+    for st_name in (
+        "crxd100_brbm_1620_fade_long",
+        "crxd100_brbm_1620_fade_short",
+        "mxri_1030_pclv20_fade_long",
+        "mxri_1030_pclv20_fade_short",
+    ):
+        assert st_name in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert st_name in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[st_name][0] == GROUP_SHADOW
+        assert signal_type_label_ru(st_name) != st_name
