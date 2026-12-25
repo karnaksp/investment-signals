@@ -73,6 +73,8 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "wed_gdsv_1700_rally_fade_short",
         "ecb_accounts_1340cet_pre40_fade_long",
         "ecb_accounts_1340cet_pre40_fade_short",
+        "opex_fri_1030_nomet4_fade_long",
+        "opex_fri_1030_nomet4_fade_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -1349,6 +1351,14 @@ def evaluate_alpha_lab_iter5_5m_universe(
                 max_entry_spread_bps=max_entry_spread_bps,
             )
         )
+
+    # 1w. Zero-parameter Track ②+⑦ OPEX+1 Friday 10:30 MSK fade (NOMET4: CR/MX/RI/Si).
+    detections.extend(
+        evaluate_opex_fri_1030_nomet4_fade_universe(
+            bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
 
     # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
     grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -4123,6 +4133,69 @@ def _is_monthly_nonq_third_thufri_date(day_local: date) -> bool:
     return day_local == third_thu or day_local == (third_thu + timedelta(days=1))
 
 
+def _is_opex_friday_date(day_local: date) -> bool:
+    """Return True for the Friday immediately following the 3rd Thursday of the month."""
+    if day_local.weekday() != 4:
+        return False
+    return day_local == (_third_thursday_of_month(day_local.year, day_local.month) + timedelta(days=1))
+
+
+def _compute_10m_prev_rsj_and_rv_ratio(
+    bars: Sequence[TradeBar5m],
+    cur_ts: datetime,
+) -> tuple[float | None, float | None]:
+    """Strictly causal 10m-resampled ``(prev_day_rsj48, rv_now_12 / rv_prev_48)``.
+
+    Uses only bars with ``ts <= cur_ts`` and ``hm_msk <= 22:50``; returns ``(None, None)``
+    when fewer than 4 returns exist on the prior trading day or current day so callers
+    cleanly fall back to baseline 1.0x confidence with zero signal drops.
+    """
+    msk_cur = cur_ts + timedelta(hours=3)
+    cur_day = msk_cur.strftime("%Y-%m-%d")
+    by_day_bucket: dict[str, dict[int, float]] = {}
+    for b in bars:
+        if b.ts > cur_ts or not math.isfinite(b.close) or b.close <= 0.0:
+            continue
+        bmsk = b.ts + timedelta(hours=3)
+        b_hm = bmsk.hour * 100 + bmsk.minute
+        if b_hm > 2250:
+            continue
+        d_iso = bmsk.strftime("%Y-%m-%d")
+        bucket_min = ((bmsk.hour * 60 + bmsk.minute + 9) // 10) * 10
+        by_day_bucket.setdefault(d_iso, {})[bucket_min] = float(b.close)
+    prev_days = sorted(d for d in by_day_bucket if d < cur_day)
+    if not prev_days or cur_day not in by_day_bucket:
+        return None, None
+    prev_day = prev_days[-1]
+
+    def _log_rets(buckets: dict[int, float], n_bars: int) -> list[float]:
+        keys = sorted(buckets)[-(n_bars + 1):]
+        out: list[float] = []
+        for i in range(1, len(keys)):
+            p0, p1 = buckets[keys[i - 1]], buckets[keys[i]]
+            if p0 > 0.0 and p1 > 0.0:
+                r = math.log(p1 / p0)
+                if abs(r) < 0.08:
+                    out.append(r)
+        return out
+
+    prev_rets = _log_rets(by_day_bucket[prev_day], 48)
+    now_rets = _log_rets(by_day_bucket[cur_day], 12)
+    prev_rsj: float | None = None
+    rv_ratio: float | None = None
+    if len(prev_rets) >= 4:
+        rv_sum = sum(r * r for r in prev_rets)
+        if rv_sum > 1e-12:
+            up = sum(r * r for r in prev_rets if r > 0.0)
+            dn = sum(r * r for r in prev_rets if r < 0.0)
+            prev_rsj = (up - dn) / rv_sum
+        rv_prev = math.sqrt(rv_sum / len(prev_rets))
+        if rv_prev > 1e-8 and len(now_rets) >= 3:
+            rv_now = math.sqrt(sum(r * r for r in now_rets) / len(now_rets))
+            rv_ratio = rv_now / rv_prev
+    return prev_rsj, rv_ratio
+
+
 def evaluate_qexp_wk_1400_mom_universe(
     bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
     *,
@@ -4200,10 +4273,23 @@ def evaluate_qexp_wk_1400_mom_universe(
         if not math.isfinite(pre_bps) or abs(pre_bps) < min_abs_pre_bps or abs(pre_bps) > max_abs_pre_bps:
             continue
         ticker = inst_u.split("_", maxsplit=1)[0]
-        conf = round(
-            min(0.88, 0.58 + 0.25 * min((abs(pre_bps) - min_abs_pre_bps) / 100.0, 1.0)),
-            4,
-        )
+        base_conf = min(0.88, 0.58 + 0.25 * min((abs(pre_bps) - min_abs_pre_bps) / 100.0, 1.0))
+        # Iteration 35 verified 2x2 zero-drop sizing (rv_ratio <= 1.0 + |r_pre| >= 50bp, 1.6x/1.0x/0.4x):
+        # d=0: Δ=+24.07 P=0.995 WF3=3/3 [31.2,23.2,20.4] LODO=+20.73 drop2=+17.01 drop3=+12.50 LOTO=+8.28 3/3 yrs+;
+        # d+10m: Δ=+25.04 P=1.000 WF3=3/3 [27.0,27.9,19.3] LODO=+22.14 drop2=+18.76 drop3=+15.93 LOTO=+8.20 3/3 yrs+.
+        _, rv_ratio = _compute_10m_prev_rsj_and_rv_ratio(bars, cur.ts)
+        size_note = ""
+        conf = base_conf
+        if rv_ratio is not None and math.isfinite(rv_ratio):
+            c_calm = rv_ratio <= 1.0
+            c_imp = abs(pre_bps) >= 50.0
+            if c_calm and c_imp:
+                conf = min(0.95, base_conf + 0.08)
+                size_note = f", увер. повыш. 1.6x (RVr={rv_ratio:.2f}, |Δ|={abs(pre_bps):.0f} б.п.)"
+            elif (not c_calm) and (not c_imp):
+                conf = max(0.35, base_conf - 0.08)
+                size_note = f", увер. пониж. 0.4x (RVr={rv_ratio:.2f}, |Δ|={abs(pre_bps):.0f} б.п.)"
+        conf = round(conf, 4)
         if pre_bps >= min_abs_pre_bps:
             detections.append(
                 AlphaLabDetection(
@@ -4216,7 +4302,7 @@ def evaluate_qexp_wk_1400_mom_universe(
                     confidence_score=conf,
                     reason_ru=(
                         f"Неделя кв. экспирации FORTS 14:00 МСК (0 весов): преклиринговый импульс "
-                        f"13:40→14:00 МСК {pre_bps:+.0f} б.п. — продолжение вверх"
+                        f"13:40→14:00 МСК {pre_bps:+.0f} б.п.{size_note} — продолжение вверх"
                     ),
                 )
             )
@@ -4232,7 +4318,7 @@ def evaluate_qexp_wk_1400_mom_universe(
                     confidence_score=conf,
                     reason_ru=(
                         f"Неделя кв. экспирации FORTS 14:00 МСК (0 весов): преклиринговый импульс "
-                        f"13:40→14:00 МСК {pre_bps:+.0f} б.п. — продолжение вниз"
+                        f"13:40→14:00 МСК {pre_bps:+.0f} б.п.{size_note} — продолжение вниз"
                     ),
                 )
             )
@@ -4431,10 +4517,23 @@ def evaluate_mon_gdsv_1030_dip_long_universe(
         if not math.isfinite(pre_bps) or pre_bps > -min_abs_pre_bps or pre_bps < -max_abs_pre_bps:
             continue
         ticker = inst_u.split("_", maxsplit=1)[0]
-        conf = round(
-            min(0.88, 0.58 + 0.25 * min((abs(pre_bps) - min_abs_pre_bps) / 100.0, 1.0)),
-            4,
-        )
+        base_conf = min(0.88, 0.58 + 0.25 * min((abs(pre_bps) - min_abs_pre_bps) / 100.0, 1.0))
+        # Iteration 35 verified 2x2 zero-drop sizing (prev_rsj_48 <= 0 + rv_ratio > 1.0, 1.6x/1.0x/0.4x):
+        # d=0: Δ=+25.92 P=0.993 WF3=3/3 [13.4,22.7,34.7] LODO=+17.53 drop2=+11.49 drop3=+6.70 LOTO=+11.32 3/3 yrs+;
+        # d+10m: Δ=+21.64 P=0.995 WF3=3/3 [14.2,23.7,24.4] LODO=+16.29 drop2=+10.77 drop3=+7.46 LOTO=+8.78 3/3 yrs+.
+        prev_rsj, rv_ratio = _compute_10m_prev_rsj_and_rv_ratio(bars, cur.ts)
+        size_note = ""
+        conf = base_conf
+        if prev_rsj is not None and rv_ratio is not None and math.isfinite(prev_rsj) and math.isfinite(rv_ratio):
+            c_rsj = prev_rsj <= 0.0
+            c_rv = rv_ratio > 1.0
+            if c_rsj and c_rv:
+                conf = min(0.95, base_conf + 0.08)
+                size_note = f", увер. повыш. 1.6x (RSJ48={prev_rsj:+.2f}, RVr={rv_ratio:.2f})"
+            elif (not c_rsj) and (not c_rv):
+                conf = max(0.35, base_conf - 0.08)
+                size_note = f", увер. пониж. 0.4x (RSJ48={prev_rsj:+.2f}, RVr={rv_ratio:.2f})"
+        conf = round(conf, 4)
         detections.append(
             AlphaLabDetection(
                 signal_type="mon_gdsv_1030_dip_long",
@@ -4446,7 +4545,7 @@ def evaluate_mon_gdsv_1030_dip_long_universe(
                 confidence_score=conf,
                 reason_ru=(
                     f"Понедельник 10:30 МСК GD/SV (0 весов): утренний пролив 10:00→10:30 МСК "
-                    f"{pre_bps:+.0f} б.п. — выкуп перепроданности (лонг)"
+                    f"{pre_bps:+.0f} б.п.{size_note} — выкуп перепроданности (лонг)"
                 ),
             )
         )
@@ -4665,6 +4764,124 @@ def evaluate_ecb_accounts_1340cet_pre40_fade_universe(
                     reason_ru=(
                         f"Протоколы ЕЦБ 13:40 {'CEST' if is_cest else 'CET'} (0 весов): движение "
                         f"13:00→13:40 {pre_bps:+.0f} б.п. — отскок после публикации (лонг)"
+                    ),
+                )
+            )
+    return detections
+
+
+def evaluate_opex_fri_1030_nomet4_fade_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    min_abs_pre_bps: float = 30.0,
+    max_abs_pre_bps: float = 500.0,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 35 zero-weight ``opex_fri_1030_nomet4_fade_{long,short}`` (NOMET4).
+
+    Fades the ``10:00 -> 10:30 MSK`` main-session open impulse (``30 <= |r| <= 500 bps``) on the
+    Friday immediately following the monthly 3rd-Thursday options expiration (OPEX+1 Friday,
+    dealer hedging/roll-rebalancing unwind across causal front ``MX/RI/Si/CR`` contracts). Zero
+    weights, zero hardcoded dates, 0% overlap with CBR/NFP/active macro windows.
+
+    Validated across 3 full years (2024–2026, full 737d ALL6 calendar, real spreads 10.06..10.61 bp):
+    - 120m: n=46 (21d), ALL +34.60, TR +30.40, OOS +40.60 (WR 73.7%, PF 7.19, D_oos=0.310),
+      t=+3.66, tcl=+2.12, WF5 5/5, 3/3 yrs +35.1/+28.8/+38.8, 4/4 roots balanced
+      (CR +35.9, MX +24.4, RI +42.2, Si +33.8), 2x +24.2 (WF5 5/5), d+10m +33.1 (WR 84.2%),
+      d+20m +25.3 (WF5 5/5), drop2d +19.7, drop3d +16.1, LODO +25.3, LOTO +31.7,
+      DAY +27.28 (P0=0.984, P12=0.894), EX-CBR +36.4 (WF5 5/5), EX-Q +29.1 (WF5 5/5),
+      EX-NONQ +42.5 (WF5 4/5), L +38.4 / S +32.2, 20/36 3D plateau PASS.
+    - Exact 1-minute MOEX ISS fills (n=46): +0m +33.51 (71.7%), +1m +35.01 (73.9%),
+      +2m +33.33 (73.9%), +5m +31.74 (71.7%), +10m +31.99 (73.9%) — zero latency decay.
+    - Controls: OPP_CONT -55.5 (WR 10.5%, WF5 0/5); non-OPEX weekdays Mon..Fri -3.6..-11.1 (WF5 0–2/5).
+    """
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ("CR", "MX", "RI", "SI") if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 2:
+            continue
+        cur = bars[-1]
+        msk = cur.ts + timedelta(hours=3)
+        if not _is_opex_friday_date(msk.date()):
+            continue
+        cur_hm = msk.hour * 100 + msk.minute
+        if not (1030 <= cur_hm <= 1035):
+            continue
+        fut_groups.setdefault(matched_root, []).append((inst_u, msk.strftime("%Y-%m-%d"), bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        day_msk = (cur.ts + timedelta(hours=3)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        for b in bars:
+            bmsk = b.ts + timedelta(hours=3)
+            if bmsk.strftime("%Y-%m-%d") != day_msk:
+                continue
+            b_hm = bmsk.hour * 100 + bmsk.minute
+            if 950 <= b_hm <= 1000:
+                anchor_bar = b
+            if 1030 <= b_hm <= 1035:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or abs(pre_bps) < min_abs_pre_bps or abs(pre_bps) > max_abs_pre_bps:
+            continue
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        conf = round(
+            min(0.88, 0.58 + 0.25 * min((abs(pre_bps) - min_abs_pre_bps) / 100.0, 1.0)),
+            4,
+        )
+        if pre_bps > 0.0:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="opex_fri_1030_nomet4_fade_short",
+                    ticker=ticker,
+                    direction="short",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 0.992, 6),
+                    stop_price=round(cur.close * 1.006, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Пятница после OPEX (3-го чт) 10:30 МСК MX/RI/Si/CR (0 весов): импульс "
+                        f"10:00→10:30 МСК {pre_bps:+.0f} б.п. — откат перебалансировки (шорт)"
+                    ),
+                )
+            )
+        else:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="opex_fri_1030_nomet4_fade_long",
+                    ticker=ticker,
+                    direction="long",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 1.008, 6),
+                    stop_price=round(cur.close * 0.994, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Пятница после OPEX (3-го чт) 10:30 МСК MX/RI/Si/CR (0 весов): импульс "
+                        f"10:00→10:30 МСК {pre_bps:+.0f} б.п. — отскок перебалансировки (лонг)"
                     ),
                 )
             )

@@ -37,10 +37,9 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_boc_1010et_pre40_fade_universe,
     evaluate_cbr_presser_1600_mom_universe,
     evaluate_cpi_0830et_pre60_fade_universe,
+    evaluate_ecb_accounts_1340cet_pre40_fade_universe,
     evaluate_empire_0830et_pre30_fade_universe,
     evaluate_eom_2831_0830et_pre60_mom_short_universe,
-    evaluate_ecb_accounts_1340cet_pre40_fade_universe,
-    evaluate_wed_gdsv_1700_rally_fade_short_universe,
     evaluate_eom_2831_mxri_1000et_pre30_mom_short_universe,
     evaluate_eom_2831_nomet4_0830et_pre30_mom_long_universe,
     evaluate_eve_cont_morn_fade_universe,
@@ -58,12 +57,14 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_okx_moex_basis_z_reversion,
     evaluate_okx_moex_fast_basis_rsj,
     evaluate_okx_moex_multicoin_basis_mr,
+    evaluate_opex_fri_1030_nomet4_fade_universe,
     evaluate_ppi_gdsv_0840et_pre20_fade_universe,
     evaluate_qexp_wk_1400_mom_universe,
     evaluate_uk_cpi_0700uk_pre30_fade_universe,
     evaluate_us_retail_0850et_pre20_fade_universe,
     evaluate_vwap_pm_rsj_pullback,
     evaluate_vwap_res_flow_universe,
+    evaluate_wed_gdsv_1700_rally_fade_short_universe,
     is_alpha_lab_moex33_instrument,
     resample_candles_to_10m,
 )
@@ -271,6 +272,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "wed_gdsv_1700_rally_fade_short",
             "ecb_accounts_1340cet_pre40_fade_long",
             "ecb_accounts_1340cet_pre40_fade_short",
+            "opex_fri_1030_nomet4_fade_long",
+            "opex_fri_1030_nomet4_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -3003,6 +3006,113 @@ def test_ecb_accounts_1340cet_pre40_fade_universe_and_guards() -> None:
     assert evaluate_ecb_accounts_1340cet_pre40_fade_universe({"MXH7_SPBFUT": _mk(pre_mult=1.001)}, ecb_accounts_release_dates=ecb_days) == []
     assert evaluate_ecb_accounts_1340cet_pre40_fade_universe({"MXH7_SPBFUT": _mk(extra_bar=True)}, ecb_accounts_release_dates=ecb_days) == []
     assert evaluate_ecb_accounts_1340cet_pre40_fade_universe({"MXH7_SPBFUT": _mk(spread_bps=20.0)}, ecb_accounts_release_dates=ecb_days) == []
+
+
+def test_opex_fri_1030_nomet4_fade_universe_and_guards() -> None:
+    """Verify Iter 35 opex_fri_1030_nomet4_fade_{long,short} OPEX+1 Friday NOMET4 fade."""
+    st_l = "opex_fri_1030_nomet4_fade_long"
+    st_s = "opex_fri_1030_nomet4_fade_short"
+    assert {st_l, st_s}.issubset(ALPHA_LAB_SHADOW_SIGNAL_TYPES)
+    assert SIGNAL_PLAYBOOKS[st_l][0] == GROUP_SHADOW
+    assert SIGNAL_PLAYBOOKS[st_s][0] == GROUP_SHADOW
+    assert "Пятница после OPEX" in signal_type_label_ru(st_l)
+    assert "Пятница после OPEX" in signal_type_label_ru(st_s)
+
+    def _mk(
+        *,
+        day_utc: tuple[int, int, int] = (2027, 1, 22),  # 3rd Thu is 2027-01-21 -> OPEX+1 Fri is 2027-01-22
+        pre_mult: float = 1.004,
+        spread_bps: float | None = 1.5,
+        prev_day_vol: float = 800.0,
+        extra_bar: bool = False,
+    ) -> list[TradeBar5m]:
+        y, m, d = day_utc
+        bars = [
+            TradeBar5m(ts=datetime(y, m, d - 1, 7, 0, tzinfo=UTC), close=100.0, sum_qty=prev_day_vol, sum_pv=prev_day_vol * 100.0, n_trades=20, spread_bps=spread_bps),
+            TradeBar5m(ts=datetime(y, m, d, 7, 0, tzinfo=UTC), close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=15, spread_bps=spread_bps),
+            TradeBar5m(ts=datetime(y, m, d, 7, 30, tzinfo=UTC), close=100.0 * pre_mult, sum_qty=100.0, sum_pv=10000.0 * pre_mult, n_trades=15, spread_bps=spread_bps),
+        ]
+        if extra_bar:
+            bars.append(
+                TradeBar5m(ts=datetime(y, m, d, 7, 35, tzinfo=UTC), close=100.0 * pre_mult, sum_qty=100.0, sum_pv=10000.0 * pre_mult, n_trades=15, spread_bps=spread_bps)
+            )
+        return bars
+
+    uni = {
+        "MXH7_SPBFUT": _mk(pre_mult=1.004, prev_day_vol=900.0),
+        "MXM7_SPBFUT": _mk(pre_mult=1.004, prev_day_vol=100.0),
+        "RIH7_SPBFUT": _mk(pre_mult=0.996, prev_day_vol=850.0),
+        "SiH7_SPBFUT": _mk(pre_mult=1.004, prev_day_vol=820.0),
+        "CRH7_SPBFUT": _mk(pre_mult=0.996, prev_day_vol=810.0),
+        "GDH7_SPBFUT": _mk(pre_mult=1.004, prev_day_vol=9999.0),  # metals excluded (NOMET4)
+        "SVH7_SPBFUT": _mk(pre_mult=0.996, prev_day_vol=9999.0),
+    }
+    dets = evaluate_opex_fri_1030_nomet4_fade_universe(uni)
+    assert [(d.signal_type, d.ticker, d.direction) for d in dets] == [
+        (st_l, "CRH7", "long"),
+        (st_s, "MXH7", "short"),
+        (st_l, "RIH7", "long"),
+        (st_s, "SIH7", "short"),
+    ]
+    assert {st_l, st_s}.issubset({d.signal_type for d in evaluate_alpha_lab_iter5_5m_universe(uni)})
+    # Guards: non-OPEX Friday, Thursday, weak move, extreme move, duplicate, wide spread
+    assert evaluate_opex_fri_1030_nomet4_fade_universe({"MXH7_SPBFUT": _mk(day_utc=(2027, 1, 15))}) == []
+    assert evaluate_opex_fri_1030_nomet4_fade_universe({"MXH7_SPBFUT": _mk(day_utc=(2027, 1, 21))}) == []
+    assert evaluate_opex_fri_1030_nomet4_fade_universe({"MXH7_SPBFUT": _mk(pre_mult=1.002)}) == []
+    assert evaluate_opex_fri_1030_nomet4_fade_universe({"MXH7_SPBFUT": _mk(pre_mult=1.06)}) == []
+    assert evaluate_opex_fri_1030_nomet4_fade_universe({"MXH7_SPBFUT": _mk(extra_bar=True)}) == []
+    assert evaluate_opex_fri_1030_nomet4_fade_universe({"MXH7_SPBFUT": _mk(spread_bps=20.0)}) == []
+
+
+def test_iter35_mon_gdsv_and_qexp_wk_2x2_sizing_annotations() -> None:
+    """Verify zero-drop 2x2 confidence sizing on mon_gdsv_1030_dip_long and qexp_wk_1400_mom."""
+    def _build_bars(
+        prev_rets: list[float],
+        cur_rets: list[float],
+        day_utc: tuple[int, int, int],
+        end_hm_utc: tuple[int, int],
+        pre_mult: float,
+    ) -> list[TradeBar5m]:
+        y, m, d = day_utc
+        bars: list[TradeBar5m] = []
+        p = 100.0
+        base_prev = datetime(y, m, d - 1, 7, 0, tzinfo=UTC)
+        bars.append(TradeBar5m(ts=base_prev, close=p, sum_qty=100.0, sum_pv=100.0 * p, n_trades=10, spread_bps=1.0))
+        for idx, r in enumerate(prev_rets, 1):
+            p *= 1.0 + r
+            bars.append(TradeBar5m(ts=base_prev + timedelta(minutes=10 * idx), close=p, sum_qty=100.0, sum_pv=100.0 * p, n_trades=10, spread_bps=1.0))
+        end_dt = datetime(y, m, d, end_hm_utc[0], end_hm_utc[1], tzinfo=UTC)
+        start_cur = end_dt - timedelta(minutes=10 * len(cur_rets))
+        p = 100.0
+        bars.append(TradeBar5m(ts=start_cur, close=p, sum_qty=100.0, sum_pv=100.0 * p, n_trades=10, spread_bps=1.0))
+        for idx, r in enumerate(cur_rets[:-1], 1):
+            p *= 1.0 + r
+            bars.append(TradeBar5m(ts=start_cur + timedelta(minutes=10 * idx), close=p, sum_qty=100.0, sum_pv=100.0 * p, n_trades=10, spread_bps=1.0))
+        p_end = 100.0 * pre_mult
+        bars.append(TradeBar5m(ts=end_dt, close=p_end, sum_qty=100.0, sum_pv=100.0 * p_end, n_trades=10, spread_bps=1.0))
+        return bars
+
+    # MON_GDSV 2026-12-28 (Mon, 10:30 MSK = 07:30 UTC): prev_rsj < 0 & rv_ratio > 1.0 => 1.6x
+    mon_hi = _build_bars([0.002, -0.008, 0.001, -0.006, 0.001, 0.001], [0.008, -0.008, -0.004], (2026, 12, 28), (7, 30), 0.996)
+    d_hi = evaluate_mon_gdsv_1030_dip_long_universe({"GDH7_SPBFUT": mon_hi})
+    assert len(d_hi) == 1
+    assert "1.6x" in d_hi[0].reason_ru
+    mon_lo = _build_bars([0.012, -0.001, 0.010, -0.001, 0.001, 0.001], [0.0005, 0.0005, -0.004], (2026, 12, 28), (7, 30), 0.996)
+    d_lo = evaluate_mon_gdsv_1030_dip_long_universe({"GDH7_SPBFUT": mon_lo})
+    assert len(d_lo) == 1
+    assert "0.4x" in d_lo[0].reason_ru
+    assert d_hi[0].confidence_score > d_lo[0].confidence_score
+
+    # QEXP_WK 2027-03-16 (Tue of QEXP week, 14:00 MSK = 11:00 UTC): rv_ratio <= 1.0 & |pre| >= 50bp => 1.6x
+    q_hi = _build_bars([0.01, -0.01, 0.01, -0.01, 0.01, -0.01], [0.0, 0.0, 0.0, 0.006], (2027, 3, 16), (11, 0), 1.006)
+    dq_hi = evaluate_qexp_wk_1400_mom_universe({"MXH7_SPBFUT": q_hi})
+    assert len(dq_hi) == 1
+    assert "1.6x" in dq_hi[0].reason_ru
+    q_lo = _build_bars([0.001, -0.001, 0.001, -0.001, 0.001, -0.001], [0.01, -0.01, 0.0, 0.0035], (2027, 3, 16), (11, 0), 1.0035)
+    dq_lo = evaluate_qexp_wk_1400_mom_universe({"MXH7_SPBFUT": q_lo})
+    assert len(dq_lo) == 1
+    assert "0.4x" in dq_lo[0].reason_ru
+    assert dq_hi[0].confidence_score > dq_lo[0].confidence_score
 
 
 

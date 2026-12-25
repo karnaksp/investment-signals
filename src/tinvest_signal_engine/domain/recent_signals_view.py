@@ -109,6 +109,8 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "wed_gdsv_1700_rally_fade_short": "Среда 17:00 МСК GD/SV: откат дневного роста (шорт)",
     "ecb_accounts_1340cet_pre40_fade_long": "Протоколы ЕЦБ 13:40 CET: отскок после публикации (лонг)",
     "ecb_accounts_1340cet_pre40_fade_short": "Протоколы ЕЦБ 13:40 CET: откат после публикации (шорт)",
+    "opex_fri_1030_nomet4_fade_long": "Пятница после OPEX 10:30 МСК MX/RI/Si/CR: отскок (лонг)",
+    "opex_fri_1030_nomet4_fade_short": "Пятница после OPEX 10:30 МСК MX/RI/Si/CR: откат (шорт)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",
