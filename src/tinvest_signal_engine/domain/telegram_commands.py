@@ -25,7 +25,7 @@ ZERO_TOKEN_COMMANDS: frozenset[str] = frozenset(
         "/menu", "/market", "/metals", "/rub", "/levels", "/calendar",
         "/chart", "/compare", "/spread", "/corr", "/heatmap", "/sectors", "/breadth", "/pulse", "/basis", "/curve", "/movers", "/vol", "/divergence",
         "/news", "/catalog", "/glossary", "/session", "/digest",
-        "/watch", "/connect", "/disconnect", "/pos", "/risk", "/riskcalc", "/rr", "/atr", "/pivot", "/kelly", "/compound", "/fee", "/avg", "/pnl", "/div", "/margin", "/tax", "/bond", "/cbr", "/check", "/stress", "/riskmap", "/mybrief", "/myjournal", "/crowd", "/anomalies", "/newsspeed", "/gaps", "/carry", "/quiz", "/alert", "/note", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/hours", "/weekdays", "/toptickers", "/exp", "/snap",
+        "/watch", "/connect", "/disconnect", "/pos", "/risk", "/riskcalc", "/rr", "/atr", "/pivot", "/kelly", "/compound", "/fee", "/avg", "/pnl", "/div", "/margin", "/tax", "/bond", "/cbr", "/check", "/stress", "/riskmap", "/mybrief", "/myjournal", "/crowd", "/oi", "/anomalies", "/newsspeed", "/gaps", "/carry", "/quiz", "/alert", "/note", "/journal", "/portfolio", "/week", "/recap", "/signals", "/stats", "/hours", "/weekdays", "/toptickers", "/exp", "/snap",
         "/shadow", "/health",
     }
 )
@@ -50,6 +50,8 @@ _COMMAND_ALIASES: dict[str, str] = {
     "/venues": "/divergence",
     "/neo": "/divergence",
     "/crypto": "/divergence",
+    "/positions": "/oi",
+    "/futoi": "/oi",
 }
 
 BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
@@ -307,7 +309,7 @@ def format_help_command_html(bot_username: str) -> str:
         "<b>Сигналы и аналитика</b>\n"
         "• <code>/signals SBER 5</code> · <code>/swing</code> · <code>/catalog</code> — интрадей, свинг и гид\n"
         "• <code>/stats 14</code> · <code>/hours 14</code> · <code>/weekdays 14</code> · <code>/toptickers</code> · <code>/recap</code> · <code>/snap SBER</code>\n"
-        "• <code>/crowd</code> · <code>/anomalies</code> · <code>/newsspeed</code> · <code>/gaps</code> · <code>/carry</code> — толпа Пульса, аномалии, скорость новостей, гэпы, кэри\n"
+        "• <code>/crowd</code> · <code>/oi SBER</code> · <code>/anomalies</code> · <code>/newsspeed</code> · <code>/gaps</code> · <code>/carry</code> — толпа Пульса, позиции MOEX физ/юр, аномалии, скорость новостей, гэпы, кэри\n"
         "• <code>/quiz</code> — викторина «Угадай импульс» по выходным\n\n"
         "<b>Портфель Т-Инвестиций и риск</b>\n"
         "• <code>/connect</code> · <code>/disconnect</code> — Read-Only синхронизация портфеля (в ЛС)\n"

@@ -379,6 +379,9 @@ def build_telegram_html(
     crowd_badge = str(p_meta.get("crowd_divergence_badge_ru") or "").strip()
     if crowd_badge:
         meta_lines.append(f"<b>{html.escape(format_display_tickers_in_text(crowd_badge))}</b>")
+    moex_pos_badge = str(p_meta.get("moex_positioning_badge_ru") or "").strip()
+    if moex_pos_badge:
+        meta_lines.append(f"<b>{html.escape(format_display_tickers_in_text(moex_pos_badge))}</b>")
     conf_note = str(p_meta.get("pattern_confidence_ru") or "").strip()
     quality_tier = str(quality.get("quality_tier") or "").strip().lower()
     if conf_note and quality_tier != "low" and is_directional_pattern_type(signal.signal_type):
@@ -431,6 +434,9 @@ def format_plain_alert_ru(
     crowd_badge = str(p_meta.get("crowd_divergence_badge_ru") or "").strip()
     if crowd_badge:
         meta_lines.append(format_display_tickers_in_text(crowd_badge))
+    moex_pos_badge = str(p_meta.get("moex_positioning_badge_ru") or "").strip()
+    if moex_pos_badge:
+        meta_lines.append(format_display_tickers_in_text(moex_pos_badge))
     conf_note = str(p_meta.get("pattern_confidence_ru") or "").strip()
     quality_tier = str(payload.get("quality_tier") or "").strip().lower()
     if conf_note and quality_tier != "low" and is_directional_pattern_type(signal.signal_type):

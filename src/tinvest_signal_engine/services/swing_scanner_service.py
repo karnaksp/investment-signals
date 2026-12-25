@@ -452,6 +452,7 @@ def _send_swing_alert(
     chat_id: str,
     thread_id: int,
     attach_feedback_buttons: bool | None = None,
+    positioning_note_ru: str = "",
 ) -> int | None:
     from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
     from tinvest_signal_engine.config import is_signal_feedback_buttons_enabled
@@ -475,6 +476,7 @@ def _send_swing_alert(
             ticker_terminal_url=term_url,
             instrument_page_url=inv_url,
             web_terminal_url=t_invest_web_terminal_url(),
+            positioning_note_ru=positioning_note_ru,
         ),
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
@@ -809,6 +811,15 @@ def run_swing_scan_once(
     topic_configured = bool(token and chat_id and thread_id is not None)
     lstore = RedisSignalLifecycleStore(redis_client)
     ch_store = ClickHouseSwingStore()
+    forts_pos_snap = None
+    try:
+        from tinvest_signal_engine.adapters.moex_forts_positioning import (
+            RedisFortsPositioningStore,
+        )
+
+        forts_pos_snap = RedisFortsPositioningStore(redis_client).load()
+    except Exception as exc:
+        logger.debug("FORTS positioning snapshot unavailable for swing cards: %s", type(exc).__name__)
     _reconcile_active_swings(
         store,
         lstore,
@@ -881,7 +892,27 @@ def run_swing_scan_once(
                     reversed_count += 1
                 continue
 
-            msg_id = _send_swing_alert(cand, token=token, chat_id=chat_id, thread_id=thread_id)
+            pos_note = ""
+            if forts_pos_snap is not None:
+                from tinvest_signal_engine.domain.moex_forts_positioning import (
+                    format_positioning_badge_ru,
+                    resolve_positioning_for_ticker,
+                )
+
+                f_pos = resolve_positioning_for_ticker(forts_pos_snap, cand.ticker)
+                if f_pos is not None:
+                    pos_note = format_positioning_badge_ru(
+                        f_pos,
+                        signal_direction=cand.direction,
+                        requested_ticker=cand.ticker,
+                    )
+            msg_id = _send_swing_alert(
+                cand,
+                token=token,
+                chat_id=chat_id,
+                thread_id=thread_id,
+                positioning_note_ru=pos_note,
+            )
             if msg_id is None:
                 continue
 

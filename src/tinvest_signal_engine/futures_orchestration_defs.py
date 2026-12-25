@@ -119,6 +119,20 @@ def collect_ruble_daily_positions_op(context):
         )
         return
     context.log.info("Ruble positions: %s, pairs=%s, unavailable=%s", receipt.status, receipt.pairs, receipt.unavailable_pairs)
+    try:
+        from tinvest_signal_engine.services.forts_positioning_service import (
+            refresh_forts_positioning_once,
+        )
+
+        f_snap = refresh_forts_positioning_once()
+        if f_snap is not None:
+            context.log.info(
+                "Refreshed RU FORTS positioning: trade_date=%s items=%d",
+                f_snap.trade_date,
+                len(f_snap.items),
+            )
+    except Exception as exc:
+        context.log.warning("RU FORTS positioning refresh skipped: %s", exc)
     if receipt.unavailable_pairs:
         if _is_moex_non_trading_day():
             context.log.info(
@@ -701,11 +715,44 @@ swing_weekend_crypto_schedule = ScheduleDefinition(
 )
 
 
+@op(
+    name="forts_positioning_daily_op",
+    tags={"component": "forts-positioning"},
+    retry_policy=RetryPolicy(max_retries=2, delay=120),
+)
+def forts_positioning_daily_op(context) -> None:
+    from tinvest_signal_engine.services.forts_positioning_service import (
+        publish_morning_forts_positioning_digest,
+    )
+
+    result = publish_morning_forts_positioning_digest(send=True)
+    context.log.info("MOEX FORTS positioning digest result: %s", result)
+
+
+@job(
+    name="forts_positioning_daily_job",
+    executor_def=in_process_executor,
+    tags={"dagster/max_runtime": "240"},
+)
+def forts_positioning_daily_job() -> None:
+    forts_positioning_daily_op()
+
+
+forts_positioning_daily_schedule = ScheduleDefinition(
+    name="forts_positioning_daily",
+    job=forts_positioning_daily_job,
+    cron_schedule="40 8 * * 1-5",
+    execution_timezone="Europe/Moscow",
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+
+
 defs = Definitions(
     jobs=[
         refresh_liquid_futures_universe_job,
         shfe_daily_positions_job,
         ruble_daily_positions_job,
+        forts_positioning_daily_job,
         premarket_briefing_job,
         evening_recap_job,
         channel_performance_dashboard_job,
@@ -729,6 +776,7 @@ defs = Definitions(
         nightly_futures_universe_schedule,
         shfe_daily_positions_schedule,
         ruble_daily_positions_schedule,
+        forts_positioning_daily_schedule,
         premarket_briefing_schedule,
         evening_recap_schedule,
         channel_performance_dashboard_schedule,

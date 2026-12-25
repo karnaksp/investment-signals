@@ -33,6 +33,7 @@ class TickerSnapshotData:
     recent_signals: tuple[RecentDeliveredSignal, ...] = ()
     session_label: str = "MOEX"
     recent_news_sources_html: tuple[str, ...] = ()
+    moex_positioning_ru: str = ""
 
 
 def _fmt_pct_2(val: float) -> str:
@@ -96,6 +97,9 @@ def format_ticker_snapshot_html(data: TickerSnapshotData) -> str:
             )
         except ValueError:
             pass
+
+    if data.moex_positioning_ru:
+        lines.append(f"• <b>Позиции MOEX:</b> {html.escape(data.moex_positioning_ru)}")
 
     personal: list[str] = []
     if data.in_watchlist:

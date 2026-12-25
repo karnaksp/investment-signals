@@ -11417,3 +11417,129 @@ def render_preopen_gaps_png(
 
     out = img.resize((w_log, h_log), Image.Resampling.LANCZOS)
     return _to_png_bytes(out)
+
+
+def render_forts_positioning_png(
+    snapshot: Any,
+    *,
+    updated_label: str = "",
+) -> bytes:
+    """Render Dark Pro Cockpit PNG dashboard for MOEX FORTS positioning (/oi)."""
+    from PIL import Image, ImageDraw
+
+    from tinvest_signal_engine.domain.moex_forts_positioning import (
+        format_compact_contracts,
+    )
+
+    items = [i for i in getattr(snapshot, "items", ()) if int(getattr(i, "total_oi", 0) or 0) >= 5_000]
+    by_long = sorted(items, key=lambda x: x.retail_long_pct, reverse=True)[:7]
+    by_short = sorted(items, key=lambda x: x.retail_long_pct)[:7]
+    n_rows = max(len(by_long), len(by_short), 1)
+
+    s = 2
+    w_log = 1280
+    pad_l = 32
+    head_h = 98
+    panel_head_h = 52
+    row_h = 62
+    foot_h = 46
+    h_log = head_h + panel_head_h + n_rows * row_h + 26 + foot_h
+    w, h = w_log * s, h_log * s
+    pad = pad_l * s
+
+    bg = _DARK_CHART_BG
+    card = _DARK_CHART_PANE
+    border = _DARK_CHART_BORDER
+    ink = _DARK_CHART_INK
+    muted = _DARK_CHART_MUTED
+    subtle = _DARK_CHART_SUBTLE
+    green = _DARK_CHART_UP_TEXT
+    red = _DARK_CHART_DN_TEXT
+    cyan = _DARK_CHART_CYAN
+
+    img = Image.new("RGBA", (w, h), bg)
+    d = ImageDraw.Draw(img)
+
+    f_title = _load_chart_font(28 * s, bold=True)
+    f_sub = _load_chart_font(14 * s)
+    f_badge = _load_chart_font(13 * s, bold=True, mono=True)
+    f_phead = _load_chart_font(14 * s, bold=True)
+    f_tkr = _load_chart_font(15 * s, bold=True, mono=True)
+    f_name = _load_chart_font(12 * s)
+    f_val = _load_chart_font(13 * s, bold=True, mono=True)
+    f_meta = _load_chart_font(11 * s, mono=True)
+    f_foot = _load_chart_font(12 * s)
+
+    # Top accent bar
+    d.rectangle((pad, 24 * s, pad + 5 * s, 72 * s), fill=cyan)
+    trade_date = str(getattr(snapshot, "trade_date", "") or "")
+    d.text((pad + 16 * s, 38 * s), "Позиции MOEX · Физлица vs Юрлица", anchor="lm", font=f_title, fill=ink)
+    d.text(
+        (pad + 16 * s, 66 * s),
+        f"FORTS: акции РФ (+ вечные), индексы, сырьё и валюта · {len(getattr(snapshot, 'items', ()))} активов",
+        anchor="lm",
+        font=f_sub,
+        fill=muted,
+    )
+    if trade_date:
+        bw = 118 * s
+        d.rounded_rectangle((w - pad - bw, 28 * s, w - pad, 62 * s), radius=8 * s, fill=(14, 165, 233, 35), outline=(56, 189, 248, 95), width=2)
+        d.text((w - pad - bw / 2, 45 * s), trade_date, anchor="mm", font=f_badge, fill=cyan)
+    if updated_label:
+        d.text((w - pad, 76 * s), updated_label, anchor="rm", font=f_meta, fill=subtle)
+
+    gap = 20 * s
+    panel_w = (w - 2 * pad - gap) // 2
+    py0 = head_h * s
+    py1 = h - foot_h * s
+
+    def _draw_panel(x0: int, title: str, rows: list[Any], *, accent: tuple[int, int, int, int], long_side: bool) -> None:
+        x1 = x0 + panel_w
+        d.rounded_rectangle((x0, py0, x1, py1), radius=14 * s, fill=card, outline=border, width=2)
+        d.text((x0 + 20 * s, py0 + 28 * s), title, anchor="lm", font=f_phead, fill=accent)
+        d.line((x0 + 16 * s, py0 + panel_head_h * s, x1 - 16 * s, py0 + panel_head_h * s), fill=border, width=1)
+        if not rows:
+            d.text(((x0 + x1) // 2, (py0 + py1) // 2), "Недостаточно данных", anchor="mm", font=f_sub, fill=muted)
+            return
+        bar_w = panel_w - 40 * s
+        ry = py0 + (panel_head_h + 10) * s
+        for it in rows:
+            rl = float(it.retail_long_pct)
+            rs = max(0.0, 100.0 - rl)
+            d.text((x0 + 20 * s, ry + 13 * s), str(it.canonical_key), anchor="lm", font=f_tkr, fill=ink)
+            d.text((x0 + 108 * s, ry + 13 * s), _clamp_text(d, f"{it.display_name_ru} ({it.source_label})", f_name, 220 * s), anchor="lm", font=f_name, fill=muted)
+
+            pct_txt = f"физ {rl:.0f}% Л" if long_side else f"физ {rs:.0f}% Ш"
+            d.text((x1 - 20 * s, ry + 13 * s), pct_txt, anchor="rm", font=f_val, fill=accent)
+
+            # Split horizontal bar (retail long vs short)
+            bx0 = x0 + 20 * s
+            by0 = ry + 28 * s
+            bh = 10 * s
+            split_x = bx0 + int(bar_w * max(0.0, min(1.0, rl / 100.0)))
+            d.rounded_rectangle((bx0, by0, bx0 + bar_w, by0 + bh), radius=5 * s, fill=(251, 113, 133, 165))
+            if split_x > bx0 + 4 * s:
+                d.rounded_rectangle((bx0, by0, min(bx0 + bar_w, split_x), by0 + bh), radius=5 * s, fill=(52, 211, 153, 215))
+
+            j_dir = "Л" if it.juridical_net > 0 else ("Ш" if it.juridical_net < 0 else "0")
+            meta_l = f"юр нетто {j_dir} {format_compact_contracts(it.juridical_net)}  ·  Δюр {format_compact_contracts(it.delta_jur_net)}"
+            meta_r = f"ОИ {format_compact_contracts(it.total_oi, signed=False)}"
+            d.text((bx0, ry + 48 * s), meta_l, anchor="lm", font=f_meta, fill=subtle)
+            d.text((x1 - 20 * s, ry + 48 * s), meta_r, anchor="rm", font=f_meta, fill=subtle)
+            ry += row_h * s
+
+    _draw_panel(pad, "▲ ПЕРЕКОС ФИЗИКОВ В ЛОНГ (ЮР. В ШОРТЕ)", by_long, accent=green, long_side=True)
+    _draw_panel(pad + panel_w + gap, "▼ ПЕРЕКОС ФИЗИКОВ В ШОРТ (ЮР. В ЛОНГЕ)", by_short, accent=red, long_side=False)
+
+    fy = h - 22 * s
+    d.text(
+        (pad, fy),
+        "Данные: MOEX OpenOptionService (EOD) · прокси для акций РФ через фьючерсы · /oi <ТИКЕР>",
+        anchor="lm",
+        font=f_foot,
+        fill=subtle,
+    )
+    d.text((w - pad, fy), "Позиции FORTS", anchor="rm", font=f_foot, fill=cyan)
+
+    out = img.resize((w_log, h_log), Image.Resampling.LANCZOS)
+    return _to_png_bytes(out)

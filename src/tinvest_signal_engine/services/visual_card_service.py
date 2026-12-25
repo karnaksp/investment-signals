@@ -1144,6 +1144,22 @@ def _assemble_ticker_snapshot_data(ticker: str):
         logger.debug("Ticker snapshot news lookup fallback: %s", exc)
 
     recent_sigs = tuple(fetch_recent_delivered_signals(limit=2, ticker=resolved))
+    moex_pos_ru = ""
+    try:
+        from tinvest_signal_engine.adapters.moex_forts_positioning import (
+            RedisFortsPositioningStore,
+        )
+        from tinvest_signal_engine.domain.moex_forts_positioning import (
+            format_positioning_snap_line_ru,
+            resolve_positioning_for_ticker,
+        )
+
+        f_snap = RedisFortsPositioningStore(rc).load() if rc is not None else None
+        f_pos = resolve_positioning_for_ticker(f_snap, resolved)
+        if f_pos is not None:
+            moex_pos_ru = format_positioning_snap_line_ru(f_pos, requested_ticker=resolved)
+    except Exception as exc:
+        logger.debug("MOEX positioning lookup skipped for /snap %s: %s", resolved, exc)
     snap = TickerSnapshotData(
         ticker=resolved,
         display_name=resolve_ticker_name_ru(resolved),
@@ -1166,6 +1182,7 @@ def _assemble_ticker_snapshot_data(ticker: str):
         recent_signals=recent_sigs,
         session_label=format_session_phase_ru(regime.session_phase.value) if regime else "MOEX",
         recent_news_sources_html=tuple(news_sources_html),
+        moex_positioning_ru=moex_pos_ru,
     )
     return snap, resolved
 
@@ -1197,6 +1214,8 @@ def build_ticker_snapshot_card(ticker: str) -> tuple[bytes, str, dict[str, objec
         f"📌 <b>{html.escape(snap.ticker)}</b>{disp} · <code>{snap.last_price:g}</code> "
         f"(<b>{_fmt_cap_pct(snap.change_pct)}</b>, 5м {_fmt_cap_pct(snap.change_5m_pct)}) · {html.escape(snap.sector)}"
     )
+    if snap.moex_positioning_ru:
+        caption = f"{caption}\n👥 {html.escape(snap.moex_positioning_ru)}"
     return png, caption, build_signal_action_keyboard(snap.ticker)
 
 

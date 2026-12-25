@@ -76,6 +76,7 @@ class ConfiguredDeliverySender:
         self._clock = clock or (lambda: datetime.now(tz=UTC))
         self._cluster_tracker = SignalClusterTracker(window_seconds=60.0)
         self._shortability_cache: tuple[float, ShortabilitySnapshot | None] = (-120.0, None)
+        self._forts_pos_cache: tuple[float, object | None] = (-120.0, None)
         self._webhook = WebhookAlertSink(settings.alert_webhook_url)
         self._signal_feedback_buttons_enabled = bool(
             settings.signal_feedback_buttons_enabled
@@ -539,6 +540,36 @@ class ConfiguredDeliverySender:
                 )
                 if badge:
                     signal.payload["trader_context_badge_ru"] = badge
+                try:
+                    if is_directional_pattern_type(signal.signal_type):
+                        from tinvest_signal_engine.adapters.moex_forts_positioning import (
+                            RedisFortsPositioningStore,
+                        )
+                        from tinvest_signal_engine.domain.moex_forts_positioning import (
+                            format_positioning_badge_ru,
+                            resolve_positioning_for_ticker,
+                        )
+
+                        now_m = time.monotonic()
+                        p_ts, p_snap = self._forts_pos_cache
+                        if (now_m - p_ts) >= 60.0:
+                            p_snap = RedisFortsPositioningStore(rc).load()
+                            self._forts_pos_cache = (now_m, p_snap)
+                        f_pos = resolve_positioning_for_ticker(p_snap, signal.ticker)  # type: ignore[arg-type]
+                        if f_pos is not None:
+                            sig_dir = str(
+                                signal.payload.get("direction")
+                                or ("long" if signal.signal_type.endswith("_long") else ("short" if signal.signal_type.endswith("_short") else ""))
+                            )
+                            pos_badge = format_positioning_badge_ru(
+                                f_pos,
+                                signal_direction=sig_dir,
+                                requested_ticker=signal.ticker,
+                            )
+                            if pos_badge:
+                                signal.payload["moex_positioning_badge_ru"] = pos_badge
+                except Exception as exc:
+                    logger.debug("MOEX FORTS positioning badge skipped: %s", type(exc).__name__)
                 from tinvest_signal_engine.adapters.redis_trade_journal import (
                     RedisTradeJournalStore,
                 )

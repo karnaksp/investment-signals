@@ -311,6 +311,7 @@ def format_swing_signal_html(
     instrument_page_url: str = "",
     web_terminal_url: str = _DEFAULT_WEB_TERMINAL_URL,
     llm_context_ru: str = "",
+    positioning_note_ru: str = "",
 ) -> str:
     """Render a SWING Telegram HTML card matching the exact Intraday (Моментумы) layout."""
     t_esc = html.escape(format_display_ticker(cand.ticker))
@@ -347,6 +348,8 @@ def format_swing_signal_html(
         )
     )
     blocks = [header_block, "\n".join(thesis_lines), levels_block]
+    if positioning_note_ru.strip():
+        blocks.append(f"<b>{html.escape(positioning_note_ru.strip())}</b>")
     if cand.carry_note_ru:
         blocks.append(f"Перенос: {html.escape(cand.carry_note_ru)}")
     if llm_context_ru.strip():

@@ -1055,6 +1055,14 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
 
         t_filter = normalize_user_ticker_query(args.split()[0]) if args.strip() else ""
         return format_pulse_crowd_html(list(load_pulse_crowd_from_redis(rc).values()), ticker_filter=t_filter)
+    if command == "/oi":
+        from tinvest_signal_engine.services.forts_positioning_service import (
+            build_oi_card_or_html,
+        )
+
+        oi_ticker = args.split()[0].strip().upper() if args.strip() else ""
+        _, oi_html, _ = build_oi_card_or_html(rc, oi_ticker)
+        return oi_html
     if command == "/anomalies":
         from tinvest_signal_engine.domain.news_flow_anomaly import (
             NewsFlowAnomaly,
@@ -3992,6 +4000,45 @@ def run_telegram_listener(
                             if pv_kb is not None:
                                 pv_payload["reply_markup"] = pv_kb
                         send_command_reply(client, f"https://api.telegram.org/bot{token}/sendMessage", pv_payload)
+                        continue
+
+                    if zero_token_cmd == "/oi":
+                        from tinvest_signal_engine.adapters.telegram_command_replies import (
+                            send_photo_bytes,
+                        )
+                        from tinvest_signal_engine.services.forts_positioning_service import (
+                            build_oi_card_or_html,
+                        )
+                        from tinvest_signal_engine.services.market_pulse import (
+                            build_redis_client,
+                        )
+
+                        oi_tokens = text.split()[1:]
+                        oi_ticker = oi_tokens[0].strip().upper() if oi_tokens else ""
+                        oi_png, oi_html, oi_kb = build_oi_card_or_html(build_redis_client(), oi_ticker)
+                        if oi_png is not None:
+                            send_photo_bytes(
+                                client,
+                                token,
+                                chat_id=chat_id,
+                                png_bytes=oi_png,
+                                caption=oi_html,
+                                reply_to_message_id=msg_id,
+                                message_thread_id=thread_id,
+                                reply_markup=oi_kb,
+                            )
+                            continue
+                        oi_payload: dict[str, Any] = {
+                            "chat_id": chat_id,
+                            "text": oi_html,
+                            "parse_mode": "HTML",
+                            "disable_web_page_preview": True,
+                            "reply_to_message_id": msg_id,
+                            **({"message_thread_id": thread_id} if thread_id is not None else {}),
+                        }
+                        if oi_kb is not None:
+                            oi_payload["reply_markup"] = oi_kb
+                        send_command_reply(client, f"https://api.telegram.org/bot{token}/sendMessage", oi_payload)
                         continue
 
                     if zero_token_cmd == "/snap":
