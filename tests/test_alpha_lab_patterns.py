@@ -6512,3 +6512,87 @@ def test_iter57_new_detectors_and_sizing_tags() -> None:
     assert len(a1_lo) == 1
     assert "size=0.6x" in a1_lo[0].reason_ru
     assert a1_hi[0].confidence_score > a1_lo[0].confidence_score
+
+
+def test_iter58_eve_cont_and_ng_thu_zero_drop_sizing() -> None:
+    """Iter 58 zero-drop sizing tags on eve_cont_morn_fade and ng_thu_1730_mom."""
+    from datetime import date, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        evaluate_eve_cont_morn_fade_universe,
+        evaluate_ng_thu_1730_mom_universe,
+    )
+
+    # 1. eve_cont_morn_fade: rv_rank20 >= 0.50 -> size=1.4x, < 0.50 -> size=0.6x, < 8d -> size=1.0x
+    cur_d = date(2026, 12, 10)  # Thursday
+    hist_ds: list[date] = []
+    d_ptr = cur_d - timedelta(days=1)
+    while len(hist_ds) < 12:
+        if d_ptr.weekday() < 5:
+            hist_ds.append(d_ptr)
+        d_ptr -= timedelta(days=1)
+    hist_ds.reverse()
+
+    def _mk_eve_bars(*, high_last_rv: bool, n_hist: int = 12) -> list[TradeBar5m]:
+        bs: list[TradeBar5m] = []
+        sel = hist_ds[-n_hist:]
+        for idx, hd in enumerate(sel):
+            amp = 0.025 if (idx == len(sel) - 1 and high_last_rv) else (0.001 if idx == len(sel) - 1 else 0.006 + 0.0004 * idx)
+            for h_i, hh in enumerate(range(10, 19)):
+                px = 100.0 * (1.0 + (amp if h_i % 2 == 0 else -amp))
+                ts = datetime(hd.year, hd.month, hd.day, hh, 50, tzinfo=UTC) - timedelta(hours=3)
+                bs.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=2.0))
+            if idx == len(sel) - 1:
+                # Last bar of main session at 18:45 MSK = 100.0; evening 19:00..22:55 rises +120 bps
+                bs.append(TradeBar5m(ts=datetime(hd.year, hd.month, hd.day, 18, 45, tzinfo=UTC) - timedelta(hours=3), close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=10, spread_bps=2.0))
+                for k in range(12):
+                    eh, em = 19 + (k * 10) // 60, (k * 10) % 60
+                    epx = 100.0 + 0.1 * (k + 1)  # ends at 101.2 (+120 bps)
+                    bs.append(TradeBar5m(ts=datetime(hd.year, hd.month, hd.day, eh, em, tzinfo=UTC) - timedelta(hours=3), close=epx, sum_qty=100.0, sum_pv=epx * 100.0, n_trades=10, spread_bps=2.0))
+        # Today morning 07:05 -> 10:05 drops -80 bps (opposes +120 bps evening)
+        bs.append(TradeBar5m(ts=datetime(cur_d.year, cur_d.month, cur_d.day, 7, 5, tzinfo=UTC) - timedelta(hours=3), close=101.2, sum_qty=100.0, sum_pv=10120.0, n_trades=10, spread_bps=2.0))
+        bs.append(TradeBar5m(ts=datetime(cur_d.year, cur_d.month, cur_d.day, 10, 5, tzinfo=UTC) - timedelta(hours=3), close=100.3, sum_qty=100.0, sum_pv=10030.0, n_trades=10, spread_bps=2.0))
+        bs.append(TradeBar5m(ts=datetime(cur_d.year, cur_d.month, cur_d.day, 10, 10, tzinfo=UTC) - timedelta(hours=3), close=100.3, sum_qty=100.0, sum_pv=10030.0, n_trades=10, spread_bps=2.0))
+        return bs
+
+    eve_hi = evaluate_eve_cont_morn_fade_universe({"SBER_TQBR": _mk_eve_bars(high_last_rv=True)})
+    eve_lo = evaluate_eve_cont_morn_fade_universe({"SBER_TQBR": _mk_eve_bars(high_last_rv=False)})
+    eve_na = evaluate_eve_cont_morn_fade_universe({"SBER_TQBR": _mk_eve_bars(high_last_rv=True, n_hist=3)})
+    assert len(eve_hi) == 1
+    assert eve_hi[0].signal_type == "eve_cont_morn_fade_long"
+    assert "size=1.4x" in eve_hi[0].reason_ru
+    assert len(eve_lo) == 1
+    assert "size=0.6x" in eve_lo[0].reason_ru
+    assert eve_hi[0].confidence_score > eve_lo[0].confidence_score
+    assert len(eve_na) == 1
+    assert "size=1.0x" in eve_na[0].reason_ru
+
+    # 2. ng_thu_1730_mom: prev_rsj_dir <= -0.15 -> size=1.4x, > -0.15 -> size=0.6x, no prev -> 1.0x
+    prev_d = date(2026, 12, 9)
+
+    def _mk_ng_bars(*, neg_prev_rsj: bool, with_prev: bool = True) -> list[TradeBar5m]:
+        bs: list[TradeBar5m] = []
+        if with_prev:
+            for k in range(20):
+                hh, mm = (930 + k * 10) // 60, (930 + k * 10) % 60  # 15:30..18:40 MSK
+                if neg_prev_rsj:
+                    px = 100.0 - 0.8 if k >= 10 else 100.0 + 0.02 * k
+                else:
+                    px = 100.0 + 0.8 if k >= 10 else 100.0 - 0.02 * k
+                bs.append(TradeBar5m(ts=datetime(prev_d.year, prev_d.month, prev_d.day, hh, mm, tzinfo=UTC) - timedelta(hours=3), close=px, sum_qty=500.0, sum_pv=px * 500.0, n_trades=10, spread_bps=2.0))
+        # Thursday 16:00 -> 17:30 rises +100 bps (LONG signal -> neg_prev_rsj gives prev_rsj_dir < 0!)
+        bs.append(TradeBar5m(ts=datetime(cur_d.year, cur_d.month, cur_d.day, 15, 55, tzinfo=UTC) - timedelta(hours=3), close=100.0, sum_qty=100.0, sum_pv=10000.0, n_trades=10, spread_bps=2.0))
+        bs.append(TradeBar5m(ts=datetime(cur_d.year, cur_d.month, cur_d.day, 17, 30, tzinfo=UTC) - timedelta(hours=3), close=101.0, sum_qty=100.0, sum_pv=10100.0, n_trades=10, spread_bps=2.0))
+        return bs
+
+    ng_hi = evaluate_ng_thu_1730_mom_universe({"NGF7_SPBFUT": _mk_ng_bars(neg_prev_rsj=True)})
+    ng_lo = evaluate_ng_thu_1730_mom_universe({"NGF7_SPBFUT": _mk_ng_bars(neg_prev_rsj=False)})
+    ng_na = evaluate_ng_thu_1730_mom_universe({"NGF7_SPBFUT": _mk_ng_bars(neg_prev_rsj=True, with_prev=False)})
+    assert len(ng_hi) == 1
+    assert ng_hi[0].signal_type == "ng_thu_1730_mom_long"
+    assert "size=1.4x" in ng_hi[0].reason_ru
+    assert len(ng_lo) == 1
+    assert "size=0.6x" in ng_lo[0].reason_ru
+    assert ng_hi[0].confidence_score > ng_lo[0].confidence_score
+    assert len(ng_na) == 1
+    assert "size=1.0x" in ng_na[0].reason_ru

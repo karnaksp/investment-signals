@@ -2409,6 +2409,104 @@ def evaluate_gap_id_ov10_fade_short_universe(
     return detections
 
 
+def _eq_prev_rv_rank20_sizing_tag(
+    bars: Sequence[TradeBar5m],
+    today_key: str,
+    *,
+    min_rv_rank20: float = 0.50,
+    lookback_days: int = 20,
+    min_hist_days: int = 8,
+) -> tuple[str, float]:
+    """Compute zero-drop Iter 58 ``rv_rank20 >= 0.50`` sizing tag for ``eve_cont_morn_fade``.
+
+    Validated on SC204d + FTB131d (n=168, 127/41): base=+53.89 -> w=+62.15 (delta=+8.26,
+    OO_delta=+13.68, P_cl=0.9902, WF3=3/3 [6.21, 9.83, 11.13], SC +7.5 / FTB +8.7,
+    TTL(24)=+8.7, EX_JUL n=99 delta=+6.14 P_cl=0.9636, plateau 4/5 [0.42..0.69]);
+    CH 5m->1h parity: n=1020 corr=+0.6556 Prec=80.4% Rec=81.2% Acc=77.8%. Zero signals dropped.
+    """
+    prev_day_hours: dict[str, dict[int, float]] = {}
+    for b in bars:
+        bmsk = b.ts + timedelta(hours=3)
+        if bmsk.weekday() >= 5:
+            continue
+        d_iso = bmsk.strftime("%Y-%m-%d")
+        if d_iso >= today_key:
+            continue
+        end_m = bmsk.hour * 60 + bmsk.minute + 5
+        if 600 <= end_m <= 1140:
+            prev_day_hours.setdefault(d_iso, {})[end_m // 60] = float(b.close)
+    rvs: list[float] = []
+    for d_iso in sorted(prev_day_hours)[-lookback_days:]:
+        hmap = prev_day_hours[d_iso]
+        hcls = [hmap[h] for h in sorted(hmap) if 10 <= h <= 18 and hmap[h] > 0.0]
+        if len(hcls) < 6:
+            continue
+        rv_sq = sum(math.log(hcls[i] / hcls[i - 1]) ** 2 for i in range(1, len(hcls)))
+        rvs.append(math.sqrt(rv_sq) * 10_000.0)
+    if len(rvs) < min_hist_days:
+        return ("rvrk20=n/a (size=1.0x)", 0.0)
+    prev_rv = rvs[-1]
+    rv_rank20 = sum(1 for x in rvs if x <= prev_rv) / len(rvs)
+    if rv_rank20 >= min_rv_rank20:
+        return (f"rvrk20={rv_rank20:.2f}≥{min_rv_rank20:.2f} (size=1.4x)", 0.05)
+    return (f"rvrk20={rv_rank20:.2f}<{min_rv_rank20:.2f} (size=0.6x)", 0.0)
+
+
+def _ng_prev_rsj_dir_sizing_tag(
+    bars: Sequence[TradeBar5m],
+    today_key: str,
+    direction_sign: float,
+    *,
+    max_prev_rsj_dir: float = -0.15,
+) -> tuple[str, float]:
+    """Compute zero-drop Iter 58 ``prev_rsj_dir <= -0.15`` sizing tag for ``ng_thu_1730_mom``.
+
+    Validated on 3 full years MOEX NG 2024-2026 (n=88, 27/61): base=+53.34 -> w=+78.96
+    (delta=+25.62, hi=+141.6 vs lo=+14.3, OO_delta=+31.62, P_cl=0.9994,
+    WF3=3/3 [31.81, 17.76, 27.23], 3/3 yrs+ [+34.1/+16.0/+28.7], TTL(10)=+28.7,
+    EX_JUL delta=+27.30 P_cl=0.9988, LONG delta=+34.78 / SHORT delta=+16.76,
+    plateau 6/7 [-0.30..-0.05]); CH 5m->10m parity: n=62 corr=+0.7244 Prec=78.9% Acc=80.6%.
+    Zero signals dropped.
+    """
+    prev_10m_by_day: dict[str, dict[int, float]] = {}
+    for b in bars:
+        bmsk = b.ts + timedelta(hours=3)
+        if bmsk.weekday() >= 5:
+            continue
+        d_iso = bmsk.strftime("%Y-%m-%d")
+        if d_iso >= today_key:
+            continue
+        hm = bmsk.hour * 100 + bmsk.minute
+        if 1530 <= hm <= 2130:
+            slot10 = (bmsk.hour * 60 + bmsk.minute) // 10
+            prev_10m_by_day.setdefault(d_iso, {})[slot10] = float(b.close)
+    prev_days = sorted(d_iso for d_iso, smap in prev_10m_by_day.items() if len(smap) >= 15)
+    if not prev_days:
+        return ("prev_rsj_dir=n/a (size=1.0x)", 0.0)
+    smap = prev_10m_by_day[prev_days[-1]]
+    cls = [smap[k] for k in sorted(smap) if smap[k] > 0.0]
+    if len(cls) < 13:
+        return ("prev_rsj_dir=n/a (size=1.0x)", 0.0)
+    rv_pos = 0.0
+    rv_neg = 0.0
+    n_ret = 0
+    for i in range(1, len(cls)):
+        lr = math.log(cls[i] / cls[i - 1])
+        lr2 = lr * lr
+        n_ret += 1
+        if lr > 0.0:
+            rv_pos += lr2
+        elif lr < 0.0:
+            rv_neg += lr2
+    rv_tot = rv_pos + rv_neg
+    if n_ret < 12 or rv_tot <= 1e-12:
+        return ("prev_rsj_dir=n/a (size=1.0x)", 0.0)
+    prev_rsj_dir = ((rv_pos - rv_neg) / rv_tot) * direction_sign
+    if prev_rsj_dir <= max_prev_rsj_dir:
+        return (f"prev_rsj_dir={prev_rsj_dir:+.2f}≤{max_prev_rsj_dir:+.2f} (size=1.4x)", 0.05)
+    return (f"prev_rsj_dir={prev_rsj_dir:+.2f}>{max_prev_rsj_dir:+.2f} (size=0.6x)", 0.0)
+
+
 def evaluate_eve_cont_morn_fade_universe(
     bars_by_inst: dict[str, Sequence[TradeBar5m]],
     *,
@@ -2523,12 +2621,14 @@ def evaluate_eve_cont_morn_fade_universe(
             continue
 
         ticker = inst.split("_", maxsplit=1)[0]
+        size_tag, size_bonus = _eq_prev_rv_rank20_sizing_tag(bars, today_key)
         conf = round(
             min(
-                0.80,
+                0.85,
                 0.58
                 + 0.12 * min((abs(eve_bps) - min_eve_bps) / (max_eve_bps - min_eve_bps), 1.0)
-                + 0.10 * min((abs(morn_bps) - min_morn_bps) / (max_morn_bps - min_morn_bps), 1.0),
+                + 0.10 * min((abs(morn_bps) - min_morn_bps) / (max_morn_bps - min_morn_bps), 1.0)
+                + size_bonus,
             ),
             4,
         )
@@ -2544,7 +2644,7 @@ def evaluate_eve_cont_morn_fade_universe(
                     confidence_score=conf,
                     reason_ru=(
                         f"Продолжение вечера против утреннего отката (10:10 МСК, 0 весов): "
-                        f"вечер {eve_bps:+.0f} б.п., утро 07–10 {morn_bps:+.0f} б.п."
+                        f"вечер {eve_bps:+.0f} б.п., утро 07–10 {morn_bps:+.0f} б.п., {size_tag}"
                     ),
                 )
             )
@@ -2560,7 +2660,7 @@ def evaluate_eve_cont_morn_fade_universe(
                     confidence_score=conf,
                     reason_ru=(
                         f"Продолжение вечера против утреннего отскока (10:10 МСК, 0 весов): "
-                        f"вечер {eve_bps:+.0f} б.п., утро 07–10 {morn_bps:+.0f} б.п."
+                        f"вечер {eve_bps:+.0f} б.п., утро 07–10 {morn_bps:+.0f} б.п., {size_tag}"
                     ),
                 )
             )
@@ -2689,8 +2789,10 @@ def evaluate_ng_thu_1730_mom_universe(
         return []
 
     ticker = best_inst.split("_", maxsplit=1)[0]
+    dir_sign = 1.0 if pre_bps > 0.0 else -1.0
+    size_tag, size_bonus = _ng_prev_rsj_dir_sizing_tag(best_bars, today_key, dir_sign)
     conf = round(
-        min(0.84, 0.58 + 0.24 * min((abs(pre_bps) - min_abs_pre_bps) / 200.0, 1.0)),
+        min(0.89, 0.58 + 0.24 * min((abs(pre_bps) - min_abs_pre_bps) / 200.0, 1.0) + size_bonus),
         4,
     )
     if pre_bps > 0.0:
@@ -2705,7 +2807,7 @@ def evaluate_ng_thu_1730_mom_universe(
                 confidence_score=conf,
                 reason_ru=(
                     f"NG четверг 17:30 МСК (EIA/NYMEX, 0 весов): импульс 16:00→17:30 {pre_bps:+.0f} б.п. "
-                    f"(повыш. волатильность газа)"
+                    f"(повыш. волатильность газа), {size_tag}"
                 ),
             )
         ]
@@ -2720,7 +2822,7 @@ def evaluate_ng_thu_1730_mom_universe(
             confidence_score=conf,
             reason_ru=(
                 f"NG четверг 17:30 МСК (EIA/NYMEX, 0 весов): импульс 16:00→17:30 {pre_bps:+.0f} б.п. "
-                f"(повыш. волатильность газа)"
+                f"(повыш. волатильность газа), {size_tag}"
             ),
         )
     ]
