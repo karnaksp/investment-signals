@@ -40,6 +40,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_brbm_exwed_1520_prsj20_cont_short_universe,
     evaluate_cbr_presser_1600_mom_universe,
     evaluate_cpi_0830et_pre60_fade_universe,
+    evaluate_disp80_gdsv_1400_fade_universe,
     evaluate_disp85_eq_1100_fade_short_universe,
     evaluate_disp85_idio120_eq_1400_fade_universe,
     evaluate_ecb_accounts_1340cet_pre40_fade_universe,
@@ -47,6 +48,7 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_eom_2831_0830et_pre60_mom_short_universe,
     evaluate_eom_2831_mxri_1000et_pre30_mom_short_universe,
     evaluate_eom_2831_nomet4_0830et_pre30_mom_long_universe,
+    evaluate_er_am11_hi50_sicr_1100_fade_universe,
     evaluate_er_am13_hi75_idio_eq_1300_fade_universe,
     evaluate_eve_cont_morn_fade_universe,
     evaluate_gap_dn50_morn_dn160_eq_1200_fade_long_universe,
@@ -352,6 +354,10 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "disp85_idio120_eq_1400_fade_long",
             "disp85_idio120_eq_1400_fade_short",
             "rvrk70_brbm_1110_fade_short",
+            "disp80_gdsv_1400_fade_long",
+            "disp80_gdsv_1400_fade_short",
+            "er_am11_hi50_sicr_1100_fade_long",
+            "er_am11_hi50_sicr_1100_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -6596,3 +6602,110 @@ def test_iter58_eve_cont_and_ng_thu_zero_drop_sizing() -> None:
     assert ng_hi[0].confidence_score > ng_lo[0].confidence_score
     assert len(ng_na) == 1
     assert "size=1.0x" in ng_na[0].reason_ru
+
+
+def test_iter59_disp80_gdsv_1400_er_am11_sicr_1100_and_wed_sizing() -> None:
+    # 1. disp80_gdsv_1400_fade_{long,short}: quiet ALL6 disp_rel <= 0.80 at 14:05 MSK (clearing-safe)
+    hist_days = [
+        date(2026, 12, d)
+        for d in range(1, 15)
+        if date(2026, 12, d).weekday() < 5
+    ]  # 10 weekdays before qexp week (2026-12-14..18)
+    cur_d = date(2026, 12, 22)  # Tuesday outside qexp week
+
+    def _mk_all6_disp_bars(*, quiet: bool, metal_move_bps: float, day_override: date = cur_d) -> dict[str, list[TradeBar5m]]:
+        out: dict[str, list[TradeBar5m]] = {}
+        roots = ("GD", "SV", "MX", "RI", "Si", "CR")
+        for idx_r, rt in enumerate(roots):
+            inst = f"{rt}H7_SPBFUT"
+            bs: list[TradeBar5m] = []
+            for hd in hist_days:
+                # Wide historical cross-sectional dispersion (+/- 150 bps)
+                sign = 1.0 if idx_r % 2 == 0 else -1.0
+                r_hist = 0.015 * sign * (1.0 + 0.1 * idx_r)
+                t10 = datetime(hd.year, hd.month, hd.day, 10, 0, tzinfo=UTC) - timedelta(hours=3)
+                t14 = datetime(hd.year, hd.month, hd.day, 13, 55, tzinfo=UTC) - timedelta(hours=3)
+                bs.append(TradeBar5m(ts=t10, close=100.0, sum_qty=200.0, sum_pv=20000.0, n_trades=10, spread_bps=2.0))
+                bs.append(TradeBar5m(ts=t14, close=100.0 * (1.0 + r_hist), sum_qty=200.0, sum_pv=20000.0, n_trades=10, spread_bps=2.0))
+            # Current day: quiet (0.002) vs noisy (0.03)
+            cur_amp = 0.002 if quiet else 0.03
+            sign = 1.0 if idx_r % 2 == 0 else -1.0
+            c10 = 100.0
+            c14 = c10 * (1.0 + cur_amp * sign)
+            c1330 = c14 / (1.0 + metal_move_bps / 10_000.0) if rt == "GD" else c14
+            t10c = datetime(day_override.year, day_override.month, day_override.day, 10, 0, tzinfo=UTC) - timedelta(hours=3)
+            t1330c = datetime(day_override.year, day_override.month, day_override.day, 13, 25, tzinfo=UTC) - timedelta(hours=3)
+            t1400c = datetime(day_override.year, day_override.month, day_override.day, 13, 55, tzinfo=UTC) - timedelta(hours=3)
+            t1405c = datetime(day_override.year, day_override.month, day_override.day, 14, 5, tzinfo=UTC) - timedelta(hours=3)
+            bs.append(TradeBar5m(ts=t10c, close=c10, sum_qty=200.0, sum_pv=20000.0, n_trades=10, spread_bps=2.0))
+            bs.append(TradeBar5m(ts=t1330c, close=c1330, sum_qty=200.0, sum_pv=20000.0, n_trades=10, spread_bps=2.0))
+            bs.append(TradeBar5m(ts=t1400c, close=c14, sum_qty=200.0, sum_pv=20000.0, n_trades=10, spread_bps=2.0))
+            bs.append(TradeBar5m(ts=t1405c, close=c14, sum_qty=200.0, sum_pv=20000.0, n_trades=10, spread_bps=2.0))
+            out[inst] = bs
+        return out
+
+    dets_s = evaluate_disp80_gdsv_1400_fade_universe(_mk_all6_disp_bars(quiet=True, metal_move_bps=60.0))
+    assert len(dets_s) == 1
+    assert dets_s[0].signal_type == "disp80_gdsv_1400_fade_short"
+    assert dets_s[0].ticker == "GDH7"
+
+    dets_l = evaluate_disp80_gdsv_1400_fade_universe(_mk_all6_disp_bars(quiet=True, metal_move_bps=-60.0))
+    assert len(dets_l) == 1
+    assert dets_l[0].signal_type == "disp80_gdsv_1400_fade_long"
+
+    assert evaluate_disp80_gdsv_1400_fade_universe(_mk_all6_disp_bars(quiet=False, metal_move_bps=60.0)) == []
+    assert evaluate_disp80_gdsv_1400_fade_universe(_mk_all6_disp_bars(quiet=True, metal_move_bps=15.0)) == []
+    # Quarterly expiration week (Dec 2026 3rd Thu = 2026-12-17 -> 2026-12-16 excluded)
+    assert evaluate_disp80_gdsv_1400_fade_universe(_mk_all6_disp_bars(quiet=True, metal_move_bps=60.0, day_override=date(2026, 12, 16))) == []
+
+    # 2. er_am11_hi50_sicr_1100_fade_{long,short}: 11:00 MSK, ER >= 0.50, |r_1030_1100| >= 45 bps
+    def _mk_sicr_1100(*, trend: bool, move_bps: float) -> dict[str, list[TradeBar5m]]:
+        bs: list[TradeBar5m] = []
+        base = 100.0
+        sign = 1.0 if move_bps > 0 else -1.0
+        for step in range(7):  # 10:00..11:00 MSK every 10m
+            hh, mm = (600 + step * 10) // 60, (600 + step * 10) % 60
+            if trend:
+                # Smooth directional move culminating in strong 10:30->11:00 move
+                px = base * (1.0 + sign * (0.0005 * min(step, 3) + (abs(move_bps) / 10_000.0) * max(0, step - 3) / 3.0))
+            else:
+                # Choppy zigzag (low ER < 0.50)
+                zig = (0.006 if step % 2 == 1 else -0.006)
+                px = base * (1.0 + zig) if step < 6 else base * (1.0 + move_bps / 10_000.0)
+            ts = datetime(cur_d.year, cur_d.month, cur_d.day, hh, mm - 5 if mm >= 5 else 55, tzinfo=UTC) - timedelta(hours=3)
+            if mm < 5:
+                ts = datetime(cur_d.year, cur_d.month, cur_d.day, hh - 1, 55, tzinfo=UTC) - timedelta(hours=3)
+            if step == 0:
+                ts = datetime(cur_d.year, cur_d.month, cur_d.day, 10, 0, tzinfo=UTC) - timedelta(hours=3)
+            bs.append(TradeBar5m(ts=ts, close=px, sum_qty=100.0, sum_pv=px * 100.0, n_trades=10, spread_bps=2.0))
+        return {"SiH7_SPBFUT": bs}
+
+    si_s = evaluate_er_am11_hi50_sicr_1100_fade_universe(_mk_sicr_1100(trend=True, move_bps=70.0))
+    assert len(si_s) == 1
+    assert si_s[0].signal_type == "er_am11_hi50_sicr_1100_fade_short"
+    si_l = evaluate_er_am11_hi50_sicr_1100_fade_universe(_mk_sicr_1100(trend=True, move_bps=-70.0))
+    assert len(si_l) == 1
+    assert si_l[0].signal_type == "er_am11_hi50_sicr_1100_fade_long"
+    assert evaluate_er_am11_hi50_sicr_1100_fade_universe(_mk_sicr_1100(trend=False, move_bps=70.0)) == []
+    assert evaluate_er_am11_hi50_sicr_1100_fade_universe(_mk_sicr_1100(trend=True, move_bps=20.0)) == []
+
+    # 3. wed_gdsv_1700_rally_fade_short zero-drop sizing (>=100 bp -> 1.4x, <100 bp -> 0.6x)
+    wed_d = date(2026, 12, 23)  # Wednesday
+
+    def _mk_wed(move_bps: float) -> dict[str, list[TradeBar5m]]:
+        t16 = datetime(wed_d.year, wed_d.month, wed_d.day, 15, 55, tzinfo=UTC) - timedelta(hours=3)
+        t17 = datetime(wed_d.year, wed_d.month, wed_d.day, 17, 0, tzinfo=UTC) - timedelta(hours=3)
+        return {
+            "SVH7_SPBFUT": [
+                TradeBar5m(ts=t16, close=40.0, sum_qty=100.0, sum_pv=4000.0, n_trades=10, spread_bps=2.0),
+                TradeBar5m(ts=t17, close=40.0 * (1.0 + move_bps / 10_000.0), sum_qty=100.0, sum_pv=4000.0, n_trades=10, spread_bps=2.0),
+            ]
+        }
+
+    w_hi = evaluate_wed_gdsv_1700_rally_fade_short_universe(_mk_wed(120.0))
+    w_lo = evaluate_wed_gdsv_1700_rally_fade_short_universe(_mk_wed(60.0))
+    assert len(w_hi) == 1
+    assert "size=1.4x" in w_hi[0].reason_ru
+    assert len(w_lo) == 1
+    assert "size=0.6x" in w_lo[0].reason_ru
+    assert w_hi[0].confidence_score > w_lo[0].confidence_score

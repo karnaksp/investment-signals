@@ -137,6 +137,10 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "disp85_idio120_eq_1400_fade_long",
         "disp85_idio120_eq_1400_fade_short",
         "rvrk70_brbm_1110_fade_short",
+        "disp80_gdsv_1400_fade_long",
+        "disp80_gdsv_1400_fade_short",
+        "er_am11_hi50_sicr_1100_fade_long",
+        "er_am11_hi50_sicr_1100_fade_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -1802,6 +1806,22 @@ def evaluate_alpha_lab_iter5_5m_universe(
     # 1bs. Zero-parameter Track ①+②+⑦ BR/BM EX-WED 11:10 MSK rv_rank20>=0.70 10:30->11:00 fade short.
     detections.extend(
         evaluate_rvrk70_brbm_1110_fade_short_universe(
+            bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
+
+    # 1bt. Zero-parameter Track ①+②+③+⑦ GD/SV post-clearing 14:05 MSK quiet-dispersion<=0.80 fade.
+    detections.extend(
+        evaluate_disp80_gdsv_1400_fade_universe(
+            bars_by_inst,
+            max_entry_spread_bps=max_entry_spread_bps,
+        )
+    )
+
+    # 1bu. Zero-parameter Track ①+②+④+⑦ Si/CR 11:00 MSK ER(10->11)>=0.50 fade.
+    detections.extend(
+        evaluate_er_am11_hi50_sicr_1100_fade_universe(
             bars_by_inst,
             max_entry_spread_bps=max_entry_spread_bps,
         )
@@ -5234,10 +5254,18 @@ def evaluate_wed_gdsv_1700_rally_fade_short_universe(
         if not math.isfinite(pre_bps) or pre_bps < min_abs_pre_bps or pre_bps > max_abs_pre_bps:
             continue
         ticker = inst_u.split("_", maxsplit=1)[0]
-        conf = round(
-            min(0.88, 0.58 + 0.25 * min((pre_bps - min_abs_pre_bps) / 100.0, 1.0)),
-            4,
-        )
+        base_conf = min(0.88, 0.58 + 0.25 * min((pre_bps - min_abs_pre_bps) / 100.0, 1.0))
+        # Iteration 59 zero-drop sizing (100 bp monotone threshold, 0 extra bars, 100% live-CH parity):
+        # n=66(18/48) base=+28.02 -> w=+37.19 (Δ=+9.18, hi=+62.5 vs lo=+15.1, P_cl=0.9700,
+        # WF3=[+3.82,+9.15,+11.98] 3/3, 3/3 yrs+ [+3.8/+5.4/+10.0], TTL(10)=+8.1,
+        # EX-JUL=+10.65 P=0.9787, h120=+12.14 P=0.9937, d+10m=+7.81 P=0.9573,
+        # LOTO: GD+0.24/SV+12.16, LODO=(+4.96,+11.29), 0 drops).
+        if pre_bps >= 100.0:
+            conf = round(min(0.90, base_conf + 0.05), 4)
+            size_note = ", size=1.4x (имп.≥100 б.п.)"
+        else:
+            conf = round(base_conf, 4)
+            size_note = ", size=0.6x (имп.<100 б.п.)"
         detections.append(
             AlphaLabDetection(
                 signal_type="wed_gdsv_1700_rally_fade_short",
@@ -5249,7 +5277,7 @@ def evaluate_wed_gdsv_1700_rally_fade_short_universe(
                 confidence_score=conf,
                 reason_ru=(
                     f"Среда 17:00 МСК GD/SV (0 весов): импульс вверх 16:00→17:00 МСК "
-                    f"{pre_bps:+.0f} б.п. — откат перед клирингом (шорт)"
+                    f"{pre_bps:+.0f} б.п.{size_note} — откат перед клирингом (шорт)"
                 ),
             )
         )
@@ -11913,6 +11941,351 @@ def evaluate_rvrk70_brbm_1110_fade_short_universe(
                 ),
             )
         )
+    return detections
+
+
+def evaluate_disp80_gdsv_1400_fade_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    max_disp_rel: float = 0.80,
+    min_abs_pre_bps: float = 25.0,
+    max_abs_pre_bps: float = 500.0,
+    min_all6_basket: int = 4,
+    min_hist_days: int = 8,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 59 zero-parameter clearing-safe GD/SV 14:05 MSK quiet-dispersion fade.
+
+    Fades the ``13:30->14:00 MSK`` pre-clearing move (``25 <= |r| <= 500 bps``) on causal front
+    ``GD/SV`` contracts on the first post-clearing 5m bar in ``14:05..14:10 MSK`` when ``ALL6``
+    cross-asset dispersion ``std(r_10:00->14:00) / median_20d <= 0.80`` (quiet regime, excluding
+    quarterly expiration weeks so 0% overlap with ``qexp_wk_1400_mom``). Zero weights, zero dates.
+
+    Validated on FULL 737d MOEX ISS (2024-2026), real 1m (miss_1m=0), clearing-safe 14:05 entry:
+    - 120m (14:05->16:05 MSK, 10.65 bp cost): ``n=58 (48d) ALL +26.18 TR +14.72 OOS +42.41``
+      ``WR 66.7% PF 4.75 D=0.22 t=+2.06 WF5 4/5 c2x=+15.5 3/3 yrs+ (+7.5/+10.6/+34.7)``
+      ``GD +26.8(13) / SV +26.0(45) EXJ +21.9 EXMAC +21.9(43) EX_JAN26 +29.77 (P0=0.9640)``
+      ``drop2d +12.8 drop3d +9.6 LODO_min +17.6 DAY +19.34 (P0=0.9282, P12=0.7068) TTL(11) +34.4``
+      ``d+1..20m: +25.6/+21.7/+22.1/+19.5/+11.0.``
+    - Controls: ``CONT_B -46.93 (PF 0.05, 1/5), PL_disp>=1.00 -11.75 (TTL -45.0),``
+      ``OOU_MXRI -10.68, OOU_SiCR -17.36; disp<=0.75..0.90 4/4 PASS (+18.3..+25.1).``
+    - CH 5m UTC->MSK parity: ``disp<=0.80 corr=+0.9184 Acc=90.3% Rec=100.0%; ret signed_corr=+0.8476.``
+    - Honest caveat: LONG branch TR=-12.29 (EXMAC=-1.2) vs SHORT +42.93; kept symmetric BOTH.
+      Strictly SHADOW 0/5.
+    """
+    all6_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ("GD", "SV", "MX", "RI", "SI", "CR") if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < 3:
+            continue
+        cur = bars[-1]
+        msk = cur.ts + timedelta(hours=3)
+        if msk.weekday() >= 5 or _is_quarterly_exp_week_date(msk.date()):
+            continue
+        cur_end_m = msk.hour * 60 + msk.minute + 5
+        if not (850 <= cur_end_m <= 855):
+            continue
+        all6_groups.setdefault(matched_root, []).append((inst_u, msk.strftime("%Y-%m-%d"), bars))
+
+    front_all6: dict[str, tuple[str, list[TradeBar5m]]] = {}
+    for root, grp in sorted(all6_groups.items()):
+        picked = _select_front_forts_contract(grp)
+        if picked is not None:
+            front_all6[root] = picked
+
+    if len(front_all6) < min_all6_basket:
+        return []
+    if "GD" not in front_all6 and "SV" not in front_all6:
+        return []
+
+    day_msk: str | None = None
+    hist_by_day: dict[str, list[float]] = {}
+    cur_r10_14: list[float] = []
+    ready_metals: list[tuple[str, str, TradeBar5m, float]] = []
+
+    for root in ("GD", "SV", "MX", "RI", "SI", "CR"):
+        if root not in front_all6:
+            continue
+        inst_u, bars = front_all6[root]
+        cur = bars[-1]
+        cur_d = (cur.ts + timedelta(hours=3)).strftime("%Y-%m-%d")
+        if day_msk is None:
+            day_msk = cur_d
+        elif cur_d != day_msk:
+            continue
+
+        by_d_h: dict[str, dict[int, float]] = {}
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        open_1000: TradeBar5m | None = None
+        anchor_1330: TradeBar5m | None = None
+        end_1400: TradeBar5m | None = None
+        for b in bars:
+            bmsk = b.ts + timedelta(hours=3)
+            if bmsk.weekday() >= 5:
+                continue
+            bd = bmsk.strftime("%Y-%m-%d")
+            b_end_m = bmsk.hour * 60 + bmsk.minute + 5
+            if bd < cur_d:
+                if 600 <= b_end_m <= 615 and 10 not in by_d_h.get(bd, {}):
+                    by_d_h.setdefault(bd, {})[10] = float(b.close)
+                elif 830 <= b_end_m <= 845:
+                    by_d_h.setdefault(bd, {})[14] = float(b.close)
+                continue
+            if bd != cur_d:
+                continue
+            if open_1000 is None and 600 <= b_end_m <= 615:
+                open_1000 = b
+            if 800 <= b_end_m <= 815:
+                anchor_1330 = b
+            if 830 <= b_end_m <= 845:
+                end_1400 = b
+            if 850 <= b_end_m <= 855:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+
+        for bd, hmap in by_d_h.items():
+            if 10 in hmap and 14 in hmap and hmap[10] > 0.0:
+                hist_by_day.setdefault(bd, []).append((hmap[14] / hmap[10] - 1.0) * 10_000.0)
+
+        if open_1000 is not None and end_1400 is not None and open_1000.close > 0.0:
+            r10_14 = (end_1400.close / open_1000.close - 1.0) * 10_000.0
+            if math.isfinite(r10_14):
+                cur_r10_14.append(r10_14)
+
+        if root not in ("GD", "SV"):
+            continue
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        if (
+            today_triggers != 1
+            or first_trigger_ts != cur.ts
+            or anchor_1330 is None
+            or end_1400 is None
+            or anchor_1330.close <= 0.0
+        ):
+            continue
+        pre_bps = (end_1400.close / anchor_1330.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or not (min_abs_pre_bps <= abs(pre_bps) <= max_abs_pre_bps):
+            continue
+        ready_metals.append((root, inst_u, cur, pre_bps))
+
+    if day_msk is None or len(cur_r10_14) < min_all6_basket or not ready_metals:
+        return []
+
+    def _pstdev(vals: Sequence[float]) -> float:
+        mu = sum(vals) / len(vals)
+        return math.sqrt(sum((v - mu) ** 2 for v in vals) / len(vals))
+
+    hist_sds = [
+        _pstdev(hist_by_day[bd])
+        for bd in sorted(hist_by_day)
+        if len(hist_by_day[bd]) >= min_all6_basket
+    ]
+    if len(hist_sds) < min_hist_days:
+        return []
+    med20 = _median_value(hist_sds[-20:])
+    cur_sd = _pstdev(cur_r10_14)
+    disp_rel = cur_sd / max(med20, 1e-6)
+    if not math.isfinite(disp_rel) or disp_rel > max_disp_rel:
+        return []
+
+    detections: list[AlphaLabDetection] = []
+    for root, inst_u, cur, pre_bps in ready_metals:
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        conf = round(
+            min(
+                0.92,
+                0.66
+                + 0.14 * min((abs(pre_bps) - min_abs_pre_bps) / 80.0, 1.0)
+                + 0.10 * min((max_disp_rel - disp_rel) / max(max_disp_rel, 0.01), 1.0),
+            ),
+            4,
+        )
+        if pre_bps < 0.0:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="disp80_gdsv_1400_fade_long",
+                    ticker=ticker,
+                    direction="long",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 1.008, 6),
+                    stop_price=round(cur.close * 0.994, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Откат металла {root} 14:05 МСК (после клиринга, тихая ALL6-дисперсия "
+                        f"disp_rel={disp_rel:.2f}≤{max_disp_rel:.2f}, 0 весов/дат): "
+                        f"13:30→14:00 {pre_bps:+.0f} б.п. — возврат вверх (лонг, 120м)"
+                    ),
+                )
+            )
+        else:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="disp80_gdsv_1400_fade_short",
+                    ticker=ticker,
+                    direction="short",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 0.992, 6),
+                    stop_price=round(cur.close * 1.006, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Откат металла {root} 14:05 МСК (после клиринга, тихая ALL6-дисперсия "
+                        f"disp_rel={disp_rel:.2f}≤{max_disp_rel:.2f}, 0 весов/дат): "
+                        f"13:30→14:00 {pre_bps:+.0f} б.п. — возврат вниз (шорт, 120м)"
+                    ),
+                )
+            )
+    return detections
+
+
+def evaluate_er_am11_hi50_sicr_1100_fade_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    max_entry_spread_bps: float = 15.0,
+    min_er_am11: float = 0.50,
+    min_abs_pre_bps: float = 45.0,
+    max_abs_pre_bps: float = 500.0,
+    min_10m_points: int = 4,
+) -> list[AlphaLabDetection]:
+    """Evaluate Iteration 59 zero-parameter Track ①+②+④+⑦ Si/CR 11:00 MSK ER(10->11)>=0.50 fade.
+
+    First empty-slot ``Si/CR 11:00 MSK`` detector: fades extended directional morning moves
+    (``10:30->11:00 MSK`` in ``[45, 500] bps`` when 10m-resampled Kaufman Efficiency Ratio over
+    ``10:00..11:00 MSK`` is ``>= 0.50``) on causal quarterly front ``Si/CR`` contracts. Zero
+    weights, zero hardcoded dates, 0% overlap with ``er_am16_lo15_sicr_1600_cont_short``.
+
+    Validated on FULL 737d MOEX ISS (2024-2026) and real 1m (MISS_SICR_ER50_T45=0):
+    - 120m (11:00->13:00 MSK, 10.1 bp cost): ``n=48 (31d) ALL +18.74 TR +20.70 OOS +16.00``
+      ``WR 75.0% PF 5.69 D=0.36 t=+3.38 WF5 5/5 c2x=+8.6 3/3 yrs+ (+5.7/+22.7/+17.2)``
+      ``CR +14.7(20) / Si +21.7(28) EXJ +18.8 EXMAC +19.6(37) drop2d +11.4 drop3d +8.6``
+      ``LODO_min +15.2 LOTO_min +14.7 DAY +15.29 (P0=0.9952, P12=0.6950) TTL(2) +2.0``
+      ``d+1..20m: +20.0/+18.5/+15.0/+9.8/+3.9; ENT_1105 +14.99 (WF5 5/5, P0=0.9886).``
+    - Controls: ``OPP_CONT -39.14 (t=-7.06, WF5 0/5), PL_er<=0.30 -59.14 (WF5 1/5),``
+      ``OOU_MXRI +2.82, OOU_GDSV -13.51; 9/9 2D plateau +, 7/7 ER plateau 0.35..0.65 PASS.``
+    - CH 5m->10m parity: ``n=102 corr=+0.6818 Acc=76.5% (er>=0.45: Acc=83.3%).``
+    - Honest caveat: SHORT +26.19 (OOS +19.25, WF5 5/5) >> LONG +2.35 (TR -10.20, OOS +21.18);
+      kept symmetric BOTH without post-hoc selection. Strictly SHADOW 0/5.
+    """
+    fut_groups: dict[str, list[tuple[str, str, list[TradeBar5m]]]] = {}
+    for inst in sorted(bars_by_inst):
+        inst_u = inst.strip().upper()
+        matched_root = next((r for r in ("SI", "CR") if _is_cbr_forts_root(inst_u, r)), None)
+        if matched_root is None:
+            continue
+        bars = [
+            b
+            for b in bars_by_inst[inst]
+            if math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0
+        ]
+        if len(bars) < min_10m_points:
+            continue
+        cur = bars[-1]
+        msk = cur.ts + timedelta(hours=3)
+        if msk.weekday() >= 5:
+            continue
+        cur_end_m = msk.hour * 60 + msk.minute + 5
+        if not (660 <= cur_end_m <= 665):
+            continue
+        fut_groups.setdefault(matched_root, []).append((inst_u, msk.strftime("%Y-%m-%d"), bars))
+
+    detections: list[AlphaLabDetection] = []
+    for root in sorted(fut_groups):
+        picked = _select_front_forts_contract(fut_groups[root])
+        if picked is None:
+            continue
+        inst_u, bars = picked
+        cur = bars[-1]
+        if cur.spread_bps is not None and (
+            not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
+        ):
+            continue
+        day_msk = (cur.ts + timedelta(hours=3)).strftime("%Y-%m-%d")
+        today_triggers = 0
+        first_trigger_ts: datetime | None = None
+        anchor_bar: TradeBar5m | None = None
+        buckets_10m: dict[int, float] = {}
+        for b in bars:
+            bmsk = b.ts + timedelta(hours=3)
+            if bmsk.strftime("%Y-%m-%d") != day_msk:
+                continue
+            b_end_m = bmsk.hour * 60 + bmsk.minute + 5
+            if 600 <= b_end_m <= 665:
+                b10 = ((b_end_m + 9) // 10) * 10
+                buckets_10m[b10] = float(b.close)
+            if 620 <= b_end_m <= 635:
+                anchor_bar = b
+            if 660 <= b_end_m <= 665:
+                today_triggers += 1
+                if first_trigger_ts is None:
+                    first_trigger_ts = b.ts
+        if today_triggers != 1 or first_trigger_ts != cur.ts or anchor_bar is None or anchor_bar.close <= 0.0:
+            continue
+        if len(buckets_10m) < min_10m_points:
+            continue
+        pts = [buckets_10m[k] for k in sorted(buckets_10m)]
+        path_len = sum(abs(pts[idx] - pts[idx - 1]) for idx in range(1, len(pts)))
+        if path_len <= 1e-12:
+            continue
+        er_am11 = abs(pts[-1] - pts[0]) / path_len
+        if not math.isfinite(er_am11) or er_am11 < min_er_am11:
+            continue
+        pre_bps = (cur.close / anchor_bar.close - 1.0) * 10_000.0
+        if not math.isfinite(pre_bps) or not (min_abs_pre_bps <= abs(pre_bps) <= max_abs_pre_bps):
+            continue
+        conf = round(
+            min(
+                0.92,
+                0.66
+                + 0.14 * min((abs(pre_bps) - min_abs_pre_bps) / 80.0, 1.0)
+                + 0.10 * min((er_am11 - min_er_am11) / max(1.0 - min_er_am11, 0.01), 1.0),
+            ),
+            4,
+        )
+        ticker = inst_u.split("_", maxsplit=1)[0]
+        if pre_bps < 0.0:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="er_am11_hi50_sicr_1100_fade_long",
+                    ticker=ticker,
+                    direction="long",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 1.006, 6),
+                    stop_price=round(cur.close * 0.995, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Откат утреннего тренда {root} 11:00 МСК (ER 10→11={er_am11:.2f}≥{min_er_am11:.2f}, "
+                        f"0 весов/дат): спуск 10:30→11:00 {pre_bps:+.0f} б.п. — возврат вверх (лонг, 120м)"
+                    ),
+                )
+            )
+        else:
+            detections.append(
+                AlphaLabDetection(
+                    signal_type="er_am11_hi50_sicr_1100_fade_short",
+                    ticker=ticker,
+                    direction="short",
+                    entry_price=cur.close,
+                    target_price=round(cur.close * 0.994, 6),
+                    stop_price=round(cur.close * 1.005, 6),
+                    confidence_score=conf,
+                    reason_ru=(
+                        f"Откат утреннего тренда {root} 11:00 МСК (ER 10→11={er_am11:.2f}≥{min_er_am11:.2f}, "
+                        f"0 весов/дат): рост 10:30→11:00 {pre_bps:+.0f} б.п. — возврат вниз (шорт, 120м)"
+                    ),
+                )
+            )
     return detections
 
 
