@@ -811,6 +811,55 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
                 out[raw] = (clean, [])
         return out
 
+    def fetch_latest_price_for_ticker(self, raw_ticker: str) -> tuple[str, float] | None:
+        """Lightweight single-ticker latest price lookup from ClickHouse (last 24h)."""
+        clean = re.sub(r"[^A-Z0-9._-]", "", (raw_ticker or "").upper().split("_", 1)[0])[:16]
+        if not clean:
+            return None
+        cands: list[str] = []
+        for variant in _intraday_ticker_variants(clean):
+            for eid in (f"{variant}_TQBR", f"{variant}_SPBFUT", f"{variant}_SPBDMFUT", variant):
+                if eid not in cands:
+                    cands.append(eid)
+        in_list = ", ".join(f"'{eid}'" for eid in cands)
+        sql = f"""
+        SELECT
+            instrument_id,
+            argMax(px, event_at) AS last_px
+        FROM (
+            SELECT
+                instrument_id,
+                event_at,
+                if(has_valid_book = 1 AND bid_price > 0 AND ask_price > bid_price,
+                   (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
+                   if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px
+            FROM {self._database}.market_reference_ticks
+            WHERE event_at >= now() - INTERVAL 1 DAY
+              AND instrument_id IN ({in_list})
+        )
+        WHERE px > 0
+        GROUP BY instrument_id
+        HAVING last_px > 0
+        """
+        try:
+            rows = self._query_json(sql)
+        except Exception as exc:
+            logger.debug("Single-ticker ClickHouse price fallback failed for %s: %s", clean, exc)
+            return None
+        by_id: dict[str, float] = {}
+        for row in rows:
+            inst = str(row.get("instrument_id") or "")
+            try:
+                px = float(row.get("last_px") or 0.0)
+            except (TypeError, ValueError):
+                continue
+            if inst and px > 0:
+                by_id[inst] = px
+        for eid in cands:
+            if eid in by_id:
+                return eid.split("_", 1)[0].upper(), by_id[eid]
+        return None
+
 
 class NullMoexStatsAdapter(MoexIntradayStatsPort):
     def fetch_stats(self, *, at: datetime) -> dict[str, float | None]:

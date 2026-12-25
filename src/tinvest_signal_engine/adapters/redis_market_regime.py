@@ -26,8 +26,8 @@ class RedisMarketRegimeStore(MarketRegimeStorePort):
         self,
         client: Any,
         *,
-        regime_ttl_seconds: int = 600,
-        quotes_ttl_seconds: int = 300,
+        regime_ttl_seconds: int = 900,
+        quotes_ttl_seconds: int = 900,
     ) -> None:
         self._client = client
         self._regime_ttl = max(60, int(regime_ttl_seconds))

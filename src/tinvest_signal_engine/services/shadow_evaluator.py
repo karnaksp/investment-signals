@@ -199,7 +199,7 @@ def refresh_moex_caches_in_redis(rc: Any) -> tuple[dict[str, dict[str, float]], 
             fresh_prices = _backfill_missing_prices_from_levels(
                 fresh_prices, levels, today=today_msk
             )
-            rc.set(KEY_MOEX_PRICES, json.dumps(fresh_prices, ensure_ascii=False), ex=300)
+            rc.set(KEY_MOEX_PRICES, json.dumps(fresh_prices, ensure_ascii=False), ex=900)
             prices = fresh_prices
     finally:
         adapter.close()

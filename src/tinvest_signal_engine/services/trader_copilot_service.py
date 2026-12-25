@@ -44,6 +44,41 @@ from tinvest_signal_engine.domain.trader_copilot import (
 logger = logging.getLogger(__name__)
 
 
+def _fetch_single_ticker_price_fallback(raw_ticker: str) -> tuple[str, float] | None:
+    """Fail-open single-ticker ClickHouse price lookup used only on Redis cache miss."""
+    from tinvest_signal_engine.config import load_secret
+    from tinvest_signal_engine.services.market_pulse import ClickHouseMoexStatsAdapter
+
+    ch_url = (os.getenv("CLICKHOUSE_HTTP_URL") or "").strip()
+    ch_pass = ""
+    try:
+        ch_pass = (
+            os.getenv("CLICKHOUSE_PASSWORD")
+            or load_secret("CLICKHOUSE_PASSWORD", service_name="delivery_worker")
+            or ""
+        ).strip()
+    except Exception:
+        ch_pass = (os.getenv("CLICKHOUSE_PASSWORD") or "").strip()
+    if not (ch_url and ch_pass):
+        return None
+    ch_user = (os.getenv("CLICKHOUSE_USERNAME") or os.getenv("CLICKHOUSE_USER") or "investment_signals").strip()
+    ch_db = (os.getenv("CLICKHOUSE_DATABASE") or os.getenv("CLICKHOUSE_DB") or "signal_engine").strip()
+    adapter = ClickHouseMoexStatsAdapter(
+        base_url=ch_url,
+        database=ch_db,
+        username=ch_user,
+        password=ch_pass,
+        timeout_seconds=2.0,
+    )
+    try:
+        return adapter.fetch_latest_price_for_ticker(raw_ticker)
+    except Exception as exc:
+        logger.debug("Single-ticker fallback error for %s: %s", raw_ticker, exc)
+        return None
+    finally:
+        adapter.close()
+
+
 def _resolve_ticker_price_for_cmd(
     raw_ticker: str,
     moex_prices: dict[str, Any],
@@ -51,13 +86,12 @@ def _resolve_ticker_price_for_cmd(
     from tinvest_signal_engine.domain.futures_expiration import lookup_moex_record
 
     hit = lookup_moex_record(raw_ticker, moex_prices)
-    if hit is None:
-        return None
-    key, rec = hit
-    px = float(rec.get("last") or 0.0) if isinstance(rec, dict) else 0.0
-    if px <= 0:
-        return None
-    return key.split("_", 1)[0].upper(), px
+    if hit is not None:
+        key, rec = hit
+        px = float(rec.get("last") or 0.0) if isinstance(rec, dict) else 0.0
+        if px > 0:
+            return key.split("_", 1)[0].upper(), px
+    return _fetch_single_ticker_price_fallback(raw_ticker)
 
 _RECENT_MESSAGES: dict[int, dict[str, Any]] = {}
 _CHAT_HISTORY: dict[int | str, list[int]] = {}

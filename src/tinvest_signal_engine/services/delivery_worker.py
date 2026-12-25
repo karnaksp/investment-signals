@@ -163,10 +163,6 @@ def main() -> None:
                         refresh_moex_caches_in_redis(rc)
                     except Exception as exc:
                         logger.debug("MOEX cache refresh error: %s", exc)
-                try:
-                    refresh_market_regime_once()
-                except Exception as exc:
-                    logger.debug("Market regime pulse error: %s", exc)
                 if rc is not None:
                     try:
                         from tinvest_signal_engine.services.global_venues_service import (
@@ -176,6 +172,10 @@ def main() -> None:
                         refresh_global_venues_once(rc)
                     except Exception as exc:
                         logger.debug("Global venues pulse error: %s", exc)
+                try:
+                    refresh_market_regime_once()
+                except Exception as exc:
+                    logger.debug("Market regime pulse error: %s", exc)
                 if rc is not None:
                     try:
                         from tinvest_signal_engine.services.shadow_evaluator import (
