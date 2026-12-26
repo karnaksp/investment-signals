@@ -50496,6 +50496,20 @@ def evaluate_pdflv25_fgd_rms2s20_nofx4_1200_airdn45_cont_short_universe(
         return []
     ew_mean = sum(item[2] for item in ready_f.values()) / len(ready_f)
 
+    # Iteration 131 zero-drop solo sizing for 279 (5/5 plateau, na=0, n=17/34, d=+11.71,
+    # P=0.9992, WF3=[10.17,13.24,12.49], yrs={24:+11.38,25:+2.75,26:+14.31}, lodo=+9.77,
+    # ttl=+14.54(10), CH A=92.1% P=93.3% R=87.5% corr=+0.9046): pd_EF_BANK-F_SI rsj <= -0.30.
+    pd_rsj_279 = _compute_prev_e_sec_minus_froot_rsj(
+        bars_by_inst, target_day, _ALPHA_LAB_E_BANK_TQBR, target_root="SI", min_members=2
+    )
+    if pd_rsj_279 is not None and math.isfinite(pd_rsj_279):
+        sz_mult_279 = 1.4 if pd_rsj_279 <= -0.30 else 0.6
+        sz_tag_279 = f" [sizing {sz_mult_279:.1f}x: pd_EF_BANK−F_SI rsj={pd_rsj_279:+.2f}]"
+    else:
+        sz_mult_279 = 1.0
+        sz_tag_279 = ""
+    conf_adj_279 = 0.04 * (sz_mult_279 - 1.0)
+
     detections: list[AlphaLabDetection] = []
     for root in ("GD", "MX", "RI", "SV"):
         item = ready_f.get(root)
@@ -50517,7 +50531,8 @@ def evaluate_pdflv25_fgd_rms2s20_nofx4_1200_airdn45_cont_short_universe(
                     0.50,
                     0.71
                     + 0.14 * min((-res_bps - min_drop_bps) / 140.0, 1.0)
-                    + 0.08 * min((max_pd_flv25_fgd_rms2s - pd_rms2s) / 0.30, 1.0),
+                    + 0.08 * min((max_pd_flv25_fgd_rms2s - pd_rms2s) / 0.30, 1.0)
+                    + conf_adj_279,
                 ),
             ),
             4,
@@ -50534,7 +50549,7 @@ def evaluate_pdflv25_fgd_rms2s20_nofx4_1200_airdn45_cont_short_universe(
                 reason_ru=(
                     f"FORTS 12:00 МСК NOFX4 prev_day RMS2S F_LV25−F_GD={pd_rms2s:+.2f}≤{max_pd_flv25_fgd_rms2s:+.2f} "
                     f"(EW 10:00→12:00={ew_mean:+.0f}бп, остаток AIR RES={res_bps:+.0f}бп∈(-500,-45], "
-                    f"не-ЦБ, WF5=5/5, 5/5 thr, D=0.23, NOOV rem=39/49 +31.05, CH A=89.3% P=100% corr=+0.8860, 0 весов) — продолжение (шорт, 120м до 14:00)"
+                    f"не-ЦБ, WF5=5/5, 5/5 thr, D=0.23, NOOV rem=39/49 +31.05, CH A=89.3% P=100% corr=+0.8860, 0 весов) — продолжение (шорт, 120м до 14:00){sz_tag_279}"
                 ),
             )
         )

@@ -17129,6 +17129,58 @@ def test_iter130_first_rms2s_forts1200_and_278_sizing() -> None:
     )
 
 
+def test_iter131_279_zero_drop_rsj_sizing() -> None:
+    """Iter 131: 279 zero-drop 5/5-plateau RSJ sizing (pd_EF_BANK-F_SI rsj <= -0.30)."""
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        _ALPHA_LAB_E_BANK_TQBR,
+        _compute_prev_e_sec_minus_froot_rsj,
+        evaluate_pdflv25_fgd_rms2s20_nofx4_1200_airdn45_cont_short_universe,
+    )
+
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 289
+    assert (
+        _compute_prev_e_sec_minus_froot_rsj(
+            {}, "2026-12-22", _ALPHA_LAB_E_BANK_TQBR, target_root="SI", min_members=2
+        )
+        is None
+    )
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    prev_d = date(2026, 12, 21)
+    uni: dict[str, list[TradeBar5m]] = {}
+    for sym in sorted(_ALPHA_LAB_E_BANK_TQBR):
+        uni[sym] = [_bar(prev_d, 9 + i, 55, 100.0 + 1.5 * (i % 4)) for i in range(9)] + [
+            _bar(cur_d, 9 + i, 55, 100.0 + 0.3 * (i % 2)) for i in range(3)
+        ]
+    for root, amp in (("GD", 0.9), ("SV", 1.2), ("MX", 0.6), ("RI", 0.7), ("Si", 0.5), ("CR", 0.4)):
+        uni[f"{root}H7_SPBFUT"] = [
+            _bar(prev_d, 9 + i, 55, 100.0 + amp * math.sin(i * 0.85)) for i in range(9)
+        ] + [_bar(cur_d, 9 + i, 55, 100.0 + 0.2 * math.cos(i * 0.7)) for i in range(3)]
+    v_rsj = _compute_prev_e_sec_minus_froot_rsj(
+        uni, cur_d.isoformat(), _ALPHA_LAB_E_BANK_TQBR, target_root="SI", min_members=2
+    )
+    assert v_rsj is not None and math.isfinite(v_rsj)
+    assert (
+        evaluate_pdflv25_fgd_rms2s20_nofx4_1200_airdn45_cont_short_universe(
+            uni, cbr_key_rate_dates=frozenset({cur_d.isoformat()})
+        )
+        == []
+    )
+
+
 
 
 
