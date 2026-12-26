@@ -218,9 +218,23 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     _compute_r2_all6_rv25_bucket_minus_froot_slva,
     _compute_r2_e_sec_minus_froot_slva,
     _compute_r2_e_sec_minus_sec_l4sd,
+    _compute_prev_all6_froot_minus_med_ex3t,
+    _compute_prev_all6_froot_minus_med_ex4t,
+    _compute_prev_all6_rv25_bucket_minus_froot_slva,
+    _compute_prev_e_sec_diff_cos4,
+    _compute_prev_e_sec_diff_mlva,
+    _compute_prev_e_sec_diff_slva,
+    _compute_prev_e_sec_minus_froot_l3sd,
+    _compute_prev_e_sec_minus_froot_rsto,
+    _compute_r2_all6_rv25_bucket_minus_froot_ex4t,
+    _compute_r2_e_sec_minus_froot_ex3t,
+    _compute_r2_e_sec_minus_froot_rsto,
+    evaluate_pdebnkmet_cos425_nofx4_1740_airdn45_cont_short_universe,
     evaluate_pdefdom_fcr_drtm25_all6_1530_airdn45_cont_short_universe,
+    evaluate_r2efbnk_fmx_ex3t25_nofx4_1800_airup45_fade_short_universe,
     evaluate_r2eoilmet_l4sd25_nofx4_1630_airup45_fade_short_universe,
     evaluate_r2flv25_fcr_slva20_nofx4_1630_airdn45_cont_short_universe,
+    evaluate_r2flv25_fsi_ex4t25_all6_1530_airdn45_cont_short_universe,
     evaluate_fsicr_sc25_mxri_1700_rawdn45_cont_short_universe,
     evaluate_pdbanksicvv_n30_nofx4_1500_airup80_cont_long_universe,
     evaluate_pdfcr_cvv30_mxri_1300_airup45_fade_short_universe,
@@ -721,6 +735,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "r2eoilmet_l4sd25_nofx4_1630_airup45_fade_short",
             "r2flv25_fcr_slva20_nofx4_1630_airdn45_cont_short",
             "pdefdom_fcr_drtm25_all6_1530_airdn45_cont_short",
+            "pdebnkmet_cos425_nofx4_1740_airdn45_cont_short",
+            "r2flv25_fsi_ex4t25_all6_1530_airdn45_cont_short",
+            "r2efbnk_fmx_ex3t25_nofx4_1800_airup45_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7654,7 +7671,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 262
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 265
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -15158,6 +15175,191 @@ def test_iter115_l4sd_slva_drtm_detectors_and_sizings() -> None:
     assert _compute_prev_all6_rv25_bucket_minus_froot_l3sd({}, cur_d.isoformat(), bucket="HV", target_root="SV") is None
     assert _compute_r2_e_sec_minus_froot_slva({}, cur_d.isoformat(), 1060, _ALPHA_LAB_E_MET_TQBR, target_root="SI") is None
     assert _compute_prev_e_sec_minus_sec_qcur({}, cur_d.isoformat(), _ALPHA_LAB_E_BANK_TQBR, _ALPHA_LAB_E_MET_TQBR) is None
+
+
+def test_iter116_cos4_ex4t_ex3t_detectors_and_sizings() -> None:
+    """Synthetic smoke + fallback checks for Iter 116 COS4/EX4T/EX3T detectors and 8 sizings."""
+    import math as _math
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        _ALPHA_LAB_E_BANK_TQBR,
+        _ALPHA_LAB_E_DOM_TQBR,
+        _ALPHA_LAB_E_MET_TQBR,
+        _ALPHA_LAB_E_OIL_TQBR,
+    )
+
+    for st in (
+        "pdebnkmet_cos425_nofx4_1740_airdn45_cont_short",
+        "r2flv25_fsi_ex4t25_all6_1530_airdn45_cont_short",
+        "r2efbnk_fmx_ex3t25_nofx4_1800_airup45_fade_short",
+    ):
+        assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert st in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+        assert signal_type_label_ru(st) != st
+
+    def _bar(d: date, hh: int, mm: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hh, mm, tzinfo=UTC),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=5,
+            spread_bps=2.0,
+        )
+
+    # Build 30 weekdays ending Wed 2026-12-23
+    cur_d = date(2026, 12, 23)
+    prev_d = date(2026, 12, 22)
+    hist_days: list[date] = []
+    d_it = date(2026, 11, 2)
+    while d_it < prev_d:
+        if d_it.weekday() < 5:
+            hist_days.append(d_it)
+        d_it += timedelta(days=1)
+
+    syms_sorted = sorted(
+        _ALPHA_LAB_E_BANK_TQBR | _ALPHA_LAB_E_MET_TQBR | _ALPHA_LAB_E_OIL_TQBR | _ALPHA_LAB_E_DOM_TQBR
+    )
+
+    # 1. pdebnkmet_cos425_nofx4_1740_airdn45_cont_short (FORTS 17:40 NOFX4, h=60m)
+    b1: dict[str, list[TradeBar5m]] = {}
+    for i, rt in enumerate(("GD", "SV", "MX", "RI", "SI", "CR")):
+        bs: list[TradeBar5m] = []
+        for idx, d0 in enumerate(hist_days[-30:]):
+            mv = 0.008 * (1.0 if idx % 2 == 0 else -1.0) * (1.0 + 0.1 * i)
+            bs.append(_bar(d0, 6, 55, 100.0))
+            bs.append(_bar(d0, 15, 25, 100.0 * (1.0 + mv)))
+        # cur_d: 15:00 MSK = 12:00 UTC (11:55), 17:40 MSK = 14:40 UTC (14:35)
+        bs.append(_bar(cur_d, 11, 55, 100.0))
+        bs.append(_bar(cur_d, 14, 35, 98.0 if rt == "RI" else 100.0))
+        b1[f"{rt}H7_SPBFUT"] = bs
+    for sym in syms_sorted:
+        bs = []
+        for k in range(9):
+            c4 = _math.cos(4.0 * _math.pi * k / 8.0)
+            if sym in _ALPHA_LAB_E_BANK_TQBR:
+                px = 100.0 + 2.0 * c4
+            elif sym in _ALPHA_LAB_E_MET_TQBR:
+                px = 100.0 - 2.0 * c4
+            else:
+                px = 100.0 + 0.2 * k
+            bs.append(_bar(prev_d, 6 + k, 55, px))
+        b1[sym] = bs
+    d1 = _compute_prev_e_sec_diff_cos4(
+        b1, cur_d.isoformat(), _ALPHA_LAB_E_BANK_TQBR, _ALPHA_LAB_E_MET_TQBR, min_members_a=2, min_members_b=3
+    )
+    assert d1 is not None and d1 >= 0.25
+    hits1 = evaluate_pdebnkmet_cos425_nofx4_1740_airdn45_cont_short_universe(b1)
+    assert len(hits1) >= 1
+    assert hits1[0].signal_type == "pdebnkmet_cos425_nofx4_1740_airdn45_cont_short"
+    assert hits1[0].direction == "short"
+
+    # 2. r2flv25_fsi_ex4t25_all6_1530_airdn45_cont_short (FORTS 15:30 ALL6, h=120m)
+    b2: dict[str, list[TradeBar5m]] = {}
+    for rt in ("GD", "SV", "MX", "RI", "SI", "CR"):
+        bs = []
+        vol_scale = {"GD": 0.030, "SV": 0.028, "MX": 0.004, "RI": 0.005, "SI": 0.015, "CR": 0.016}[rt]
+        for idx, d0 in enumerate(hist_days[-26:]):
+            mv = vol_scale * (1.0 if idx % 2 == 0 else -1.0)
+            bs.append(_bar(d0, 6, 55, 100.0))
+            bs.append(_bar(d0, 14, 55, 100.0 * (1.0 + mv)))
+            bs.append(_bar(d0, 15, 25, 100.0 * (1.0 + mv)))
+        # prev_d + cur_d up to 15:30 MSK (12:25 UTC)
+        seq_len = 52 + 34
+        for k in range(52):
+            tot_m = 6 * 60 + 55 + k * 10
+            t = k / (seq_len - 1)
+            if rt == "SI":
+                px_v = 100.0 + (4.0 * _math.sin(2.0 * _math.pi * t) if t < 0.45 else 0.05 * t)
+            elif rt in ("MX", "RI"):
+                px_v = 100.0 + (4.0 * _math.sin(2.0 * _math.pi * t) if t > 0.55 else 0.05 * t)
+            else:
+                px_v = 100.0 + 0.5 * t
+            bs.append(_bar(prev_d, tot_m // 60, tot_m % 60, px_v))
+        for k in range(34):
+            tot_m = 6 * 60 + 55 + k * 10
+            t = (52 + k) / (seq_len - 1)
+            if rt == "SI":
+                px_v = 100.0 + (4.0 * _math.sin(2.0 * _math.pi * t) if t < 0.45 else 0.05 * t)
+            elif rt in ("MX", "RI"):
+                px_v = 100.0 + (4.0 * _math.sin(2.0 * _math.pi * t) if t > 0.55 else 0.05 * t)
+            else:
+                px_v = 100.0 + 0.5 * t
+            if k == 33 and rt == "RI":
+                px_v -= 2.5
+            bs.append(_bar(cur_d, tot_m // 60, tot_m % 60, px_v))
+        b2[f"{rt}H7_SPBFUT"] = bs
+    ex4_val = _compute_r2_all6_rv25_bucket_minus_froot_ex4t(b2, cur_d.isoformat(), 930, bucket="LV", target_root="SI")
+    assert ex4_val is not None and ex4_val <= -0.25
+    hits2 = evaluate_r2flv25_fsi_ex4t25_all6_1530_airdn45_cont_short_universe(b2)
+    assert len(hits2) >= 1
+    assert hits2[0].signal_type == "r2flv25_fsi_ex4t25_all6_1530_airdn45_cont_short"
+    assert hits2[0].direction == "short"
+
+    # 3. r2efbnk_fmx_ex3t25_nofx4_1800_airup45_fade_short (EMPTY FORTS 18:00 NOFX4, h=30m)
+    b3: dict[str, list[TradeBar5m]] = {}
+    for i, rt in enumerate(("GD", "SV", "MX", "RI", "SI", "CR")):
+        bs = []
+        for idx, d0 in enumerate(hist_days[-30:]):
+            mv = 0.008 * (1.0 if idx % 2 == 0 else -1.0) * (1.0 + 0.1 * i)
+            bs.append(_bar(d0, 6, 55, 100.0))
+            bs.append(_bar(d0, 15, 25, 100.0 * (1.0 + mv)))
+        seq_len_f = 52 + 49
+        for k in range(52):
+            tot_m = 6 * 60 + 55 + k * 10
+            t = k / (seq_len_f - 1)
+            # MX: hump-shaped |p - exp_mean| in middle -> negative P_2
+            if rt == "MX":
+                px = 100.0 + (3.0 if 0.35 <= t <= 0.65 else 0.0)
+            else:
+                px = 100.0 + 0.5 * t
+            bs.append(_bar(prev_d, tot_m // 60, tot_m % 60, px))
+        for k in range(49):
+            tot_m = 6 * 60 + 55 + k * 10
+            t = (52 + k) / (seq_len_f - 1)
+            if rt == "MX":
+                px = 100.0 + (3.0 if 0.35 <= t <= 0.65 else 0.0)
+            else:
+                px = 100.0 + 0.5 * t
+            if k == 48 and rt == "RI":
+                px = 102.0
+            bs.append(_bar(cur_d, tot_m // 60, tot_m % 60, px))
+        b3[f"{rt}H7_SPBFUT"] = bs
+    for sym in syms_sorted:
+        bs = []
+        for k in range(9):
+            # E_BANK: large deviation at ends, calm in middle -> positive P_2
+            if sym in _ALPHA_LAB_E_BANK_TQBR:
+                px = 100.0 + (3.0 if k in (1, 2) else 0.0)
+            else:
+                px = 100.0 + 0.5 * k / 17.0
+            bs.append(_bar(prev_d, 6 + k, 55, px))
+        for k in range(9):
+            if sym in _ALPHA_LAB_E_BANK_TQBR:
+                px = 100.0 + (4.0 if k in (7, 8) else 0.0)
+            else:
+                px = 100.0 + 0.5 * (9 + k) / 17.0
+            bs.append(_bar(cur_d, 6 + k, 55, px))
+        b3[sym] = bs
+    ex3_val = _compute_r2_e_sec_minus_froot_ex3t(
+        b3, cur_d.isoformat(), 1080, _ALPHA_LAB_E_BANK_TQBR, target_root="MX", min_members=2
+    )
+    assert ex3_val is not None and ex3_val >= 0.25
+    hits3 = evaluate_r2efbnk_fmx_ex3t25_nofx4_1800_airup45_fade_short_universe(b3)
+    assert len(hits3) >= 1
+    assert hits3[0].signal_type == "r2efbnk_fmx_ex3t25_nofx4_1800_airup45_fade_short"
+    assert hits3[0].direction == "short"
+
+    # 4. Graceful None fallback checks for all 8 new Iter 116 zero-drop sizing helpers
+    assert _compute_prev_e_sec_diff_mlva({}, cur_d.isoformat(), _ALPHA_LAB_E_OIL_TQBR, _ALPHA_LAB_E_MET_TQBR) is None
+    assert _compute_prev_e_sec_diff_slva({}, cur_d.isoformat(), _ALPHA_LAB_E_MET_TQBR, _ALPHA_LAB_E_DOM_TQBR) is None
+    assert _compute_prev_e_sec_minus_froot_rsto({}, cur_d.isoformat(), _ALPHA_LAB_E_MET_TQBR, target_root="CR") is None
+    assert _compute_r2_e_sec_minus_froot_rsto({}, cur_d.isoformat(), 900, _ALPHA_LAB_E_BANK_TQBR, target_root="MX") is None
+    assert _compute_prev_all6_froot_minus_med_ex3t({}, cur_d.isoformat(), target_root="GD") is None
+    assert _compute_prev_e_sec_minus_froot_l3sd({}, cur_d.isoformat(), _ALPHA_LAB_E_BANK_TQBR, target_root="SI") is None
+    assert _compute_prev_all6_froot_minus_med_ex4t({}, cur_d.isoformat(), target_root="SI") is None
+    assert _compute_prev_all6_rv25_bucket_minus_froot_slva({}, cur_d.isoformat(), bucket="HV", target_root="MX") is None
 
 
 
