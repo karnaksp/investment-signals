@@ -743,6 +743,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "pdfhv25_fri_sin625_allb_eq_1600_resup100_cont_long",
             "pdefbnk_fsi_chra25_hb115_sup_eq_1300_resup100_fade_short",
             "r2eoilmet_l4sd25_nofx4_1500_airup45_cont_long",
+            "pdflv25_fsi_dds325_allb_eq_1600_resup100_cont_long",
+            "r2emetdom_brs425_all6_1430_airdn45_fade_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7676,7 +7678,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 270
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 272
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -15678,6 +15680,154 @@ def test_iter118_sin6_chra_l4sd_and_5_sizings() -> None:
     assert _compute_prev_e_sec_minus_froot_brl3({}, cur_d.isoformat(), _ALPHA_LAB_E_BANK_TQBR, target_root="CR") is None
     assert _compute_prev_all6_rv25_bucket_minus_froot_sin6({}, cur_d.isoformat(), bucket="HV", target_root="RI") is None
     assert _compute_prev_e_sec_minus_froot_chra({}, cur_d.isoformat(), _ALPHA_LAB_E_BANK_TQBR, target_root="SI") is None
+
+
+def test_iter119_dds3_brs4_and_5_sizings() -> None:
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        _ALPHA_LAB_E_BANK_TQBR,
+        _ALPHA_LAB_E_DOM_TQBR,
+        _ALPHA_LAB_E_MET_TQBR,
+        ALPHA_LAB_CORE_25_TQBR,
+        _brs4_from_rets,
+        _compute_prev_all6_rv25_bucket_minus_froot_dds3,
+        _compute_prev_e_sec_minus_sec_crra,
+        _compute_r2_core25_hv60_minus_lv60_rsto,
+        _compute_r2_e_sec_minus_sec_brs4,
+        _crra_from_rets,
+        _dds3_from_rets,
+        evaluate_pdflv25_fsi_dds325_allb_eq_1600_resup100_cont_long_universe,
+        evaluate_r2emetdom_brs425_all6_1430_airdn45_fade_long_universe,
+    )
+
+    def _bar(dd: date, hh_utc: int, mm_utc: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(dd.year, dd.month, dd.day, hh_utc, mm_utc, tzinfo=UTC),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 23)
+    prev_d = date(2026, 12, 22)
+    hist_days: list[date] = []
+    cursor = prev_d
+    while len(hist_days) < 42:
+        if cursor.weekday() < 5:
+            hist_days.append(cursor)
+        cursor -= timedelta(days=1)
+    hist_days.reverse()
+
+    # 1. Registry, catalog & Russian labels
+    for st in (
+        "pdflv25_fsi_dds325_allb_eq_1600_resup100_cont_long",
+        "r2emetdom_brs425_all6_1430_airdn45_fade_long",
+    ):
+        assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert st in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+        assert signal_type_label_ru(st) != st
+
+    # 2. Pure-stdlib descriptor sanity & short-series None guards
+    assert _dds3_from_rets({600: 0.0, 660: 10.0, 720: 20.0}) is None
+    assert _crra_from_rets({600: 0.0, 660: 10.0, 720: 20.0}) is None
+    assert _brs4_from_rets({600: 0.0, 660: 10.0, 720: 20.0}) is None
+    sample_br = {600 + 60 * k: 50.0 * math.sin(4.0 * math.pi * k / 8.0) for k in range(9)}
+    bv = _brs4_from_rets(sample_br)
+    dv = _dds3_from_rets(sample_br)
+    cv = _crra_from_rets(sample_br)
+    assert bv is not None and bv > 0.9
+    assert dv is not None and -1.0 <= dv <= 1.0
+    assert cv is not None and -1.0 <= cv <= 1.0
+
+    # 3. Positive trigger for #1 pdflv25_fsi_dds325_allb_eq_1600_resup100_cont_long
+    b1: dict[str, list[TradeBar5m]] = {}
+    for i, (rt, base_px) in enumerate(
+        (("GD", 3000.0), ("SV", 35.0), ("MX", 300000.0), ("RI", 100000.0), ("SI", 90000.0), ("CR", 13.0))
+    ):
+        bs: list[TradeBar5m] = []
+        amp = 0.004 if rt in ("GD", "CR") else 0.016
+        for idx, hd in enumerate(hist_days[-30:]):
+            s = amp * (1.0 if (idx + i) % 2 == 0 else -1.0)
+            if hd != prev_d:
+                bs.append(_bar(hd, 6, 55, base_px))
+                bs.append(_bar(hd, 14, 55, base_px * (1.0 + s)))
+        for k in range(9):
+            # LV roots (GD/CR): early run-up then late drawdown -> high positive P_3(dd-ru)
+            # SI: early drawdown then late run-up -> negative P_3(dd-ru)
+            if rt in ("GD", "CR"):
+                pts = (0.0, 0.030, 0.010, -0.020, 0.000, 0.005, 0.010, -0.010, -0.030)
+            elif rt == "SI":
+                pts = (0.0, -0.030, -0.010, 0.020, 0.000, -0.005, -0.010, 0.010, 0.030)
+            else:
+                pts = (0.0, 0.004, -0.004, 0.004, -0.004, 0.004, -0.004, 0.004, 0.0)
+            bs.append(_bar(prev_d, 6 + k, 55, base_px * (1.0 + pts[k])))
+        b1[f"{rt}H7_SPBFUT"] = bs
+    core_syms = sorted(ALPHA_LAB_CORE_25_TQBR)[:15]
+    for i, sym in enumerate(core_syms):
+        bs = []
+        for idx, hd in enumerate(hist_days):
+            s = (0.008 + 0.0005 * i) * (1.0 if (idx + i) % 2 == 0 else -1.0)
+            bs.append(_bar(hd, 6, 55, 100.0))
+            bs.append(_bar(hd, 14, 55, 100.0 * (1.0 + s)))
+        # cur_d: 12:00 MSK = 08:55 UTC, 16:00 MSK = 12:55 UTC
+        mv = 0.025 if i == 0 else 0.001
+        bs.append(_bar(cur_d, 8, 55, 100.0))
+        bs.append(_bar(cur_d, 12, 55, 100.0 * (1.0 + mv)))
+        b1[sym] = bs
+    dds3_val = _compute_prev_all6_rv25_bucket_minus_froot_dds3(
+        b1, cur_d.isoformat(), bucket="LV", target_root="SI"
+    )
+    assert dds3_val is not None and dds3_val >= 0.25
+    hits1 = evaluate_pdflv25_fsi_dds325_allb_eq_1600_resup100_cont_long_universe(b1)
+    assert len(hits1) >= 1
+    assert hits1[0].signal_type == "pdflv25_fsi_dds325_allb_eq_1600_resup100_cont_long"
+    assert hits1[0].direction == "long"
+
+    # 4. Positive trigger for #2 r2emetdom_brs425_all6_1430_airdn45_fade_long
+    b2: dict[str, list[TradeBar5m]] = {}
+    for i, (rt, base_px) in enumerate(
+        (("GD", 3000.0), ("SV", 35.0), ("MX", 300000.0), ("RI", 100000.0), ("SI", 90000.0), ("CR", 13.0))
+    ):
+        bs = []
+        for idx, hd in enumerate(hist_days[-30:]):
+            s = 0.008 * (1.0 if idx % 2 == 0 else -1.0) * (1.0 + 0.1 * i)
+            bs.append(_bar(hd, 6, 55, base_px))
+            bs.append(_bar(hd, 15, 25, base_px * (1.0 + s)))
+        # cur_d: 12:00 MSK = 08:55 UTC, 14:30 MSK = 11:25 UTC
+        bs.append(_bar(cur_d, 8, 55, base_px))
+        mv = -0.015 if rt == "MX" else 0.0
+        bs.append(_bar(cur_d, 11, 25, base_px * (1.0 + mv)))
+        b2[f"{rt}H7_SPBFUT"] = bs
+    for sym in sorted(_ALPHA_LAB_E_MET_TQBR | _ALPHA_LAB_E_DOM_TQBR):
+        bs = []
+        pts = 14
+        for k in range(pts):
+            w = math.sin(4.0 * math.pi * k / (pts - 1))
+            px = 100.0 + (2.0 * w if sym in _ALPHA_LAB_E_MET_TQBR else -2.0 * w)
+            if k < 9:
+                bs.append(_bar(prev_d, 6 + k, 55, px))
+            else:
+                bs.append(_bar(cur_d, 6 + (k - 9), 55, px))
+        b2[sym] = bs
+    brs4_val = _compute_r2_e_sec_minus_sec_brs4(
+        b2, cur_d.isoformat(), 870, _ALPHA_LAB_E_MET_TQBR, _ALPHA_LAB_E_DOM_TQBR
+    )
+    assert brs4_val is not None and brs4_val >= 0.25
+    hits2 = evaluate_r2emetdom_brs425_all6_1430_airdn45_fade_long_universe(b2)
+    assert len(hits2) == 1
+    assert hits2[0].signal_type == "r2emetdom_brs425_all6_1430_airdn45_fade_long"
+    assert hits2[0].direction == "long"
+    assert hits2[0].ticker == "MXH7"
+
+    # 5. Empty inputs & graceful None fallback for all new Iter 119 helpers
+    assert evaluate_pdflv25_fsi_dds325_allb_eq_1600_resup100_cont_long_universe({}) == []
+    assert evaluate_r2emetdom_brs425_all6_1430_airdn45_fade_long_universe({}) == []
+    assert _compute_prev_all6_rv25_bucket_minus_froot_dds3({}, cur_d.isoformat(), bucket="LV", target_root="SI") is None
+    assert _compute_r2_e_sec_minus_sec_brs4({}, cur_d.isoformat(), 870, _ALPHA_LAB_E_MET_TQBR, _ALPHA_LAB_E_DOM_TQBR) is None
+    assert _compute_prev_e_sec_minus_sec_crra({}, cur_d.isoformat(), _ALPHA_LAB_E_BANK_TQBR, _ALPHA_LAB_E_DOM_TQBR) is None
+    assert _compute_r2_core25_hv60_minus_lv60_rsto({}, cur_d.isoformat(), 930) is None
 
 
 
