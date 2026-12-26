@@ -2269,6 +2269,24 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "ПЕРВЫЙ LCCHP (отношение периметра выпуклой оболочки GCM/LCM к длине пути на кривой Least Concave Majorant, Итерация 147, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в редком слоте FORTS 17:00 МСК NOFX4 DN45 LONG (EXACT-PROXY NOOV vs fhv25ffxc2|flvfcroa30, 11/49: rem=38(27d) ALL=+14.61 TR=+3.3 OOS=+30.1 WR=75.0% PF=5.49 WF5=4/5 D=0.29 3/3 yrs+ ttl=4:+15.6(50%) [GD n=5 -10.8 caveat]): prev_day LCCHP E_OIL−F_CR ≤ -0.07606, остаток 14:00→17:00 AIR RES ∈ (-500, -45] б.п. (FADE→LONG, удержание 60м до 18:00). ONLY1M n=49(34d): ALL +25.25 TR +20.4 OOS +32.3 WR 75.0% PF 6.19 WF5 5/5 D=0.23 2x +14.5 P0=0.976 3/3 yrs+ (+28.6/+19.8/+30.1) ttl=4:+15.6. 1m THR 4/5 strict; 5/5 CTRL. CH 5m parity @1700: A=96.6% corr=+0.892. Строгий SHADOW 0/5.",
         "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 17:00 МСК на NOFX4 FORTS, удержание 60м до 18:00). Базовый план: лонг, цель +0.8%, стоп -0.7%.",
     ),
+    "r2fri_med_csatk055_allb_eq_1100_resup100_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ CSATK (индекс неравенства Аткинсона на кумулятивной кривой отклонений csd, Итерация 148, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в CORE-25 11:00 МСК ALLB UP100 SHORT: 2д CSATK F_RI−med(ALL6) ≥ +0.05488, остаток 10:00→11:00 AIR RES ∈ [+100, +600) б.п. (FADE→SHORT, удержание 120м до 13:00). ONLY1M n=32(24d): ALL +41.34 TR +56.5 OOS +19.2 WR 69.2% PF 1.82 WF5 5/5 D=0.37 2x +27.3 3/3 yrs+ (+0.7/+52.8/+35.3) ttl=8:+25.4(75%). 1m THR 5/5 strict; 5/5 CTRL; EXACT ex disp85|lb85_sup: n=26(20d) ALL +47.04 TR +51.6 OOS +40.8 WR 72.7% PF 2.52 WF5 5/5 ttl=6:+21.3. CH 5m parity @1100: A=94.6% corr=+0.847. Строгий SHADOW 0/5.",
+        "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 11:00 МСК на CORE-25, удержание 120м до 13:00). Базовый план: шорт, цель -1.0%, стоп +0.7%.",
+    ),
+    "r2fsv_med_pdkat285_all6_1500_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ PDKAT (фрактальная размерность Каца на монотонном остатке PAVA v−PAVA_inc(v), Итерация 148, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в FORTS 15:00 МСК ALL6 UP45 LONG: 2д PDKAT F_SV−med(ALL6) ≥ +0.28528, остаток 12:00→15:00 AIR RES ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 17:00). ONLY1M n=45(34d): ALL +22.54 TR +13.7 OOS +35.8 WR 61.1% PF 2.61 WF5 5/5 D=0.32 2x +11.9 3/3 yrs+ (+33.4/+14.5/+27.8) 6/6 корней+ ttl=8:+25.4(75%). 1m THR 4/5 strict; 5/5 CTRL; EXACT ex U3(l4sd|rwktz|wmpsm): n=32(26d) ALL +16.31 TR +16.2 OOS +16.5 PF 1.61 WF5 3/5 ttl=2:+4.5. CH 5m parity @1500: A=94.7% corr=+0.926. Строгий SHADOW 0/5.",
+        "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 15:00 МСК на ALL6 FORTS, удержание 120м до 17:00). Базовый план: лонг, цель +0.8%, стоп -0.7%.",
+    ),
+    "r2fri_med_rwtkt119_nofx4_1700_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ RWTKT (временной центр масс энергии Тигера-Кайзера TKEO на сырой траектории, Итерация 148, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в редком слоте FORTS 17:00 МСК NOFX4 DN45 h=60m LONG: 2д RWTKT F_RI−med(ALL6) ≥ +0.11892, остаток 14:00→17:00 AIR RES ∈ (-500, -45] б.п. (FADE→LONG, удержание 60м до 18:00). ONLY1M n=43(33d): ALL +24.14 TR +22.3 OOS +26.7 WR 77.8% PF 5.24 WF5 5/5 D=0.22 2x +13.4 3/3 yrs+ (+22.3/+22.4/+25.8) 4/4 NOFX4+ ttl=10:+35.9(80%). 1m THR 4/5 strict; 5/5 CTRL; EXACT ex lcchp|oa_mxri|c2: n=30(25d) ALL +15.94 TR +13.6 OOS +19.5 WR 58.3% PF 2.19 WF5 4/5 ttl=8:+29.6. CH 5m parity @1700: A=97.3% corr=+0.878. Строгий SHADOW 0/5.",
+        "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 17:00 МСК на NOFX4 FORTS, удержание 60м до 18:00). Базовый план: лонг, цель +0.8%, стоп -0.7%.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
