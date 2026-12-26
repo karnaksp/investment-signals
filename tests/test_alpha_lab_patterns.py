@@ -756,6 +756,7 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "pdfmxmed_l1ac325_allb_eq_1700_resdn100_fade_long",
             "pdefmet_fri_qtlc225_nofx4_1530_airup45_cont_long",
             "r2eoilmet_eca2s25_nofx4_1700_airup45_fade_short",
+            "r2efoil_fri_ddac325_allb_eq_1500_resup100_cont_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7689,7 +7690,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 283
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 284
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -16615,6 +16616,145 @@ def test_iter124_qtlc2_eca2s_adm2_and_four_sizings() -> None:
     assert len(h2) == 1
     assert h2[0].signal_type == "r2eoilmet_eca2s25_nofx4_1700_airup45_fade_short"
     assert h2[0].direction == "short"
+
+
+def test_iter125_ddac3_and_sizing_guards() -> None:
+    """Verify Iter 125 FIRST DDAC3 detector and 4 zero-drop sizing helpers."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        _ALPHA_LAB_E_BANK_TQBR,
+        _ALPHA_LAB_E_MET_TQBR,
+        _ALPHA_LAB_E_OIL_TQBR,
+        _compute_prev_all6_met_minus_fx_chra,
+        _compute_prev_e_sec_minus_froot_mlva,
+        _compute_prev_e_sec_minus_sec_ddac2,
+        _compute_prev_e_sec_minus_sec_oa,
+        _compute_r2_e_sec_minus_froot_ddac3,
+        _ddac2_from_rets,
+        _ddac3_from_rets,
+        evaluate_r2efoil_fri_ddac325_allb_eq_1500_resup100_cont_long_universe,
+    )
+
+    def _bar(dd: date, hh_utc: int, mm_utc: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(dd.year, dd.month, dd.day, hh_utc, mm_utc, tzinfo=UTC),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    st = "r2efoil_fri_ddac325_allb_eq_1500_resup100_cont_long"
+    assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert st in SIGNAL_PLAYBOOKS
+    assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+    assert signal_type_label_ru(st) != st
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) >= 284
+
+    flat = {600 + 60 * i: 0.0 for i in range(9)}
+    assert _ddac3_from_rets(flat) is None
+    assert _ddac2_from_rets(flat) is None
+    wave = {
+        600 + 60 * i: float(v)
+        for i, v in enumerate((0.0, 80.0, 40.0, 10.0, 60.0, -30.0, 20.0, -60.0, 15.0))
+    }
+    d3 = _ddac3_from_rets(wave)
+    d2 = _ddac2_from_rets(wave)
+    assert d3 is not None
+    assert math.isfinite(d3)
+    assert d2 is not None
+    assert math.isfinite(d2)
+
+    # Empty universe guards
+    cur_d = date(2026, 12, 23)
+    prev_d = date(2026, 12, 22)
+    assert evaluate_r2efoil_fri_ddac325_allb_eq_1500_resup100_cont_long_universe({}) == []
+    assert (
+        _compute_r2_e_sec_minus_froot_ddac3(
+            {}, cur_d.isoformat(), 900, _ALPHA_LAB_E_OIL_TQBR, target_root="RI"
+        )
+        is None
+    )
+    assert (
+        _compute_prev_e_sec_minus_sec_ddac2(
+            {}, cur_d.isoformat(), _ALPHA_LAB_E_OIL_TQBR, _ALPHA_LAB_E_MET_TQBR
+        )
+        is None
+    )
+    assert (
+        _compute_prev_e_sec_minus_sec_oa(
+            {}, cur_d.isoformat(), _ALPHA_LAB_E_BANK_TQBR, _ALPHA_LAB_E_MET_TQBR
+        )
+        is None
+    )
+    assert _compute_prev_all6_met_minus_fx_chra({}, cur_d.isoformat()) is None
+    assert (
+        _compute_prev_e_sec_minus_froot_mlva(
+            {}, cur_d.isoformat(), _ALPHA_LAB_E_OIL_TQBR, target_root="GD"
+        )
+        is None
+    )
+
+    # Synthetic positive trigger for r2efoil_fri_ddac325_allb_eq_1500_resup100_cont_long
+    hist_days: list[date] = []
+    d_walk = prev_d - timedelta(days=1)
+    while len(hist_days) < 25:
+        if d_walk.weekday() < 5:
+            hist_days.append(d_walk)
+        d_walk -= timedelta(days=1)
+    hist_days.reverse()
+
+    c2_a = [
+        1.000, 1.030, 0.960, 0.960, 0.960, 0.960, 0.960, 0.960, 0.960,
+        1.000, 1.000, 1.000, 1.000, 1.000, 1.000,
+    ]
+    c2_b = [
+        1.000, 1.000, 1.000, 1.000, 1.000, 1.000, 1.000, 1.030, 1.030,
+        0.960, 0.960, 1.000, 1.000, 1.000, 1.000,
+    ]
+    va = _ddac3_from_rets({600 + 30 * i: (c2_a[i] - 1.0) * 1e4 for i in range(15)})
+    vb = _ddac3_from_rets({600 + 30 * i: (c2_b[i] - 1.0) * 1e4 for i in range(15)})
+    assert va is not None
+    assert vb is not None
+    oil_c2, ri_c2 = (c2_a, c2_b) if va < vb else (c2_b, c2_a)
+
+    uni: dict[str, list[TradeBar5m]] = {}
+    core_syms = sorted(ALPHA_LAB_CORE_25_TQBR)
+    for idx_s, sym in enumerate(core_syms):
+        bs: list[TradeBar5m] = []
+        for h_i, hd in enumerate(hist_days[-20:]):
+            sgn = 1.0 if h_i % 2 == 0 else -1.0
+            bs.append(_bar(hd, 6, 55, 100.0))
+            bs.append(_bar(hd, 14, 55, 100.0 * (1.0 + sgn * 0.01)))
+        if sym in _ALPHA_LAB_E_OIL_TQBR:
+            bs.extend(_bar(prev_d, 6 + i, 55, 100.0 * oil_c2[i]) for i in range(9))
+            bs.extend(_bar(cur_d, 6 + i, 55, 100.0 * oil_c2[9 + i]) for i in range(6))
+        else:
+            bs.append(_bar(cur_d, 6, 55, 100.0))
+            bs.append(_bar(cur_d, 9, 55, 100.0))
+            bs.append(_bar(cur_d, 11, 55, 100.0))
+        bs = [
+            b
+            for b in bs
+            if not (b.ts.date() == cur_d and b.ts.hour in (9, 11) and b.ts.minute == 55)
+        ]
+        bs.append(_bar(cur_d, 9, 55, 100.0))
+        bs.append(_bar(cur_d, 11, 55, 100.0 * (1.022 if idx_s == 0 else 1.000)))
+        bs.sort(key=lambda b: b.ts)
+        uni[sym] = bs
+    ri_bs = [_bar(prev_d, 6 + i, 55, 100.0 * ri_c2[i]) for i in range(9)]
+    ri_bs.extend(_bar(cur_d, 6 + i, 55, 100.0 * ri_c2[9 + i]) for i in range(6))
+    uni["RIH7_SPBFUT"] = ri_bs
+
+    dv = _compute_r2_e_sec_minus_froot_ddac3(
+        uni, cur_d.isoformat(), 900, _ALPHA_LAB_E_OIL_TQBR, target_root="RI", min_members=5
+    )
+    assert dv is not None
+    assert dv <= -0.25
+    hits = evaluate_r2efoil_fri_ddac325_allb_eq_1500_resup100_cont_long_universe(uni)
+    assert len(hits) == 1
+    assert hits[0].signal_type == st
+    assert hits[0].direction == "long"
 
 
 
