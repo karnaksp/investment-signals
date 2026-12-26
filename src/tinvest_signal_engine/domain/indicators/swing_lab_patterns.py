@@ -764,6 +764,176 @@ def detect_swing_oi_retail_trap_short(
     return None
 
 
+# Pure-stdlib L2-regularized Logistic Regression (L2=150) trained strictly on TQBR
+# weekday bars prior to 2026-03-19 (8 non-EMA features: high-volume exhaustion bounce
+# inside a 20-30d downtrend). Zero-shot transferred unchanged to 24/7 SPBDMFUT crypto perps.
+_LR8_BIAS = -0.099414
+_LR8_PARAMS: tuple[tuple[str, float, float, float], ...] = (
+    ("rsi14_norm", -0.024104, 0.330675, 0.111725),
+    ("vol_log_ratio", -0.189046, 0.680017, 0.127266),
+    ("ret20_z", 0.013623, 0.605753, -0.121911),
+    ("close_pos", 0.467337, 0.282022, 0.063977),
+    ("ret1_z", 0.002469, 0.636625, -0.104096),
+    ("up_frac5", 0.462311, 0.219981, 0.037373),
+    ("gap_z", 0.034890, 0.234117, 0.055375),
+    ("ols_signed_r2_30", -0.016051, 0.523749, -0.040018),
+)
+_LR8_PROB_THRESHOLD = 0.55
+_CRYPTO_PERP_PREFIXES = ("BTC", "ETH", "SOL", "XRP", "TRX")
+
+
+def _is_crypto_perp(ticker: str, instrument_id: str) -> bool:
+    tu = ticker.upper()
+    iu = instrument_id.upper()
+    return iu.endswith("_SPBDMFUT") or "PERP" in tu or tu.startswith(_CRYPTO_PERP_PREFIXES)
+
+
+def _compute_rsi_simple(closes: Sequence[float], period: int = 14) -> float:
+    if len(closes) < period + 1 or period <= 0:
+        return 50.0
+    gains = 0.0
+    losses = 0.0
+    for idx in range(len(closes) - period, len(closes)):
+        diff = closes[idx] - closes[idx - 1]
+        if diff > 0.0:
+            gains += diff
+        elif diff < 0.0:
+            losses += -diff
+    if losses == 0.0:
+        return 100.0 if gains > 0.0 else 50.0
+    return 100.0 - (100.0 / (1.0 + gains / losses))
+
+
+def detect_swing_ml_exhaustion_lr_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect high-volume exhaustion bounce short via frozen 8-feature non-EMA L2 LogReg.
+
+    Uses weekday bars on MOEX equities/futures to exclude low-liquidity weekend sessions,
+    and raw 24/7 bars on crypto perpetuals (``SPBDMFUT``).
+    """
+    if not bars:
+        return None
+    is_crypto = _is_crypto_perp(ticker, instrument_id)
+    if not is_crypto and bars[-1].ts.weekday() >= 5:
+        return None
+    fb = bars if is_crypto else _weekday_bars(bars)
+    if len(fb) < 36:
+        return None
+    last = fb[-1]
+    prev = fb[-2]
+    atr14 = compute_daily_atr(fb[-21:], period=14)
+    if atr14 <= 0.0 or last.close <= 0.0 or prev.close <= 0.0 or fb[-21].close <= 0.0:
+        return None
+    avg_vol = _avg_prior_volume(fb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    closes = [b.close for b in fb[-31:]]
+    ols = _ols_series_stats(closes[:-1])
+    if ols is None:
+        return None
+    atr_pct = atr14 / last.close
+    features = (
+        (_compute_rsi_simple(closes[-16:], 14) - 50.0) / 50.0,
+        math.log(max(0.05, vol_ratio)) if last.volume > 0.0 else -3.0,
+        (last.close / fb[-21].close - 1.0) / (math.sqrt(20.0) * atr_pct),
+        _bar_close_pos(last),
+        (last.close / prev.close - 1.0) / atr_pct,
+        sum(1 for j in range(-5, 0) if fb[j].close > fb[j - 1].close) / 5.0,
+        (last.open - prev.close) / atr14,
+        math.copysign(ols[2], ols[0]),
+    )
+    logit = _LR8_BIAS
+    for val, (_, mean, std, weight) in zip(features, _LR8_PARAMS, strict=True):
+        z = max(-3.0, min(3.0, (val - mean) / std))
+        logit += weight * z
+    prob = 1.0 / (1.0 + math.exp(-max(-20.0, min(20.0, logit))))
+    if prob < _LR8_PROB_THRESHOLD:
+        return None
+    ret20_pct = (last.close / fb[-21].close - 1.0) * 100.0
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_ml_exhaustion_lr_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–7 дн.",
+        reasons=(
+            f"ML L2-логит (8 не-EMA фич): p={prob * 100:.1f}% (≥{_LR8_PROB_THRESHOLD * 100:.0f}%)",
+            f"отскок/перегрев на объёме {vol_ratio:.1f}x в тренде 20д ({ret20_pct:+.1f}%)",
+            f"OLS R²={ols[2]:.2f}, RSI14={_compute_rsi_simple(closes[-16:], 14):.0f}",
+        ),
+        has_volume_confirm=vol_ratio >= 1.2,
+    )
+
+
+def detect_swing_ml_confluence5_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect zero-fit 4-of-5 non-EMA bearish structural confluence on raw daily bars."""
+    if len(bars) < 36:
+        return None
+    last = bars[-1]
+    prev = bars[-2]
+    atr14 = compute_daily_atr(bars[-21:], period=14)
+    atr5 = compute_daily_atr(bars[-11:-1], period=5)
+    atr20 = compute_daily_atr(bars[-26:-1], period=20)
+    if atr14 <= 0.0 or atr20 <= 0.0 or last.close <= 0.0 or bars[-6].close <= 0.0:
+        return None
+    avg_vol = _avg_prior_volume(bars, window=20)
+    if avg_vol <= 0.0:
+        return None
+    prior20 = bars[-21:-1]
+    hi20 = max(b.high for b in prior20)
+    lo20 = min(b.low for b in prior20)
+    if hi20 <= lo20:
+        return None
+    rpos20 = (last.close - lo20) / (hi20 - lo20)
+    ols = _ols_series_stats([b.close for b in bars[-31:-1]])
+    ols_sr2 = math.copysign(ols[2], ols[0]) if ols is not None else 0.0
+    vol_ratio = last.volume / avg_vol
+    atr_ratio = atr5 / atr20
+    hits: list[str] = []
+    if _bar_close_pos(last) <= 0.35 and last.close < prev.low:
+        hits.append(f"слом минимума {prev.low:g}")
+    if rpos20 < 0.50:
+        hits.append(f"ниже середины 20д ({rpos20 * 100:.0f}%)")
+    if atr_ratio <= 0.90 or vol_ratio >= 1.15:
+        hits.append(f"сжатие ATR5/20={atr_ratio:.2f}/объём {vol_ratio:.1f}x")
+    if ols_sr2 <= -0.25:
+        hits.append(f"OLS-тренд вниз (R²={abs(ols_sr2):.2f})")
+    if last.close > bars[-6].close:
+        hits.append("5д отскок вверх")
+    if len(hits) < 4:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_ml_confluence5_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–7 дн.",
+        reasons=(
+            f"ML-скоринг без подгонки: {len(hits)}/5 не-EMA факторов",
+            "; ".join(hits[:4]),
+        ),
+        has_volume_confirm=vol_ratio >= 1.15,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -778,6 +948,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_oi_crowd_z_rev_short",
         "swing_oi_djur_surge_short",
         "swing_oi_retail_trap_short",
+        "swing_ml_exhaustion_lr_short",
+        "swing_ml_confluence5_short",
     }
 )
 
@@ -790,6 +962,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_clenow_r2_pb_short,
     detect_swing_donchian_pb_short,
     detect_swing_pb_below_mid_short,
+    detect_swing_ml_exhaustion_lr_short,
+    detect_swing_ml_confluence5_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

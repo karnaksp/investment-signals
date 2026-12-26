@@ -15,6 +15,8 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_id_nr4_expansion_short,
     detect_swing_lab_candidates,
     detect_swing_linreg_chan_rev_short,
+    detect_swing_ml_confluence5_short,
+    detect_swing_ml_exhaustion_lr_short,
     detect_swing_nr7_context_break_short,
     detect_swing_oi_crowd_z_rev_short,
     detect_swing_oi_djur_surge_short,
@@ -71,10 +73,12 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_oi_crowd_z_rev_short",
             "swing_oi_djur_surge_short",
             "swing_oi_retail_trap_short",
+            "swing_ml_exhaustion_lr_short",
+            "swing_ml_confluence5_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 8
+    assert len(SWING_LAB_DETECTORS) == 10
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -381,3 +385,77 @@ def test_oi_positioning_detectors_causal_and_jump_guarded() -> None:
     assert any(c.signal_type == "swing_oi_crowd_z_rev_short" for c in found)
     found_empty = detect_swing_lab_candidates("SBER", "SBER_TQBR", bars)
     assert all(not c.signal_type.startswith("swing_oi_") for c in found_empty)
+
+
+def test_ml_exhaustion_lr_short_triggers_and_respects_crypto_weekends() -> None:
+    dates = _weekdays(40, start=datetime(2026, 2, 2, 10, 0, tzinfo=UTC))
+    # Clear 20-30d downtrend followed by high-volume exhaustion bounce + gap up closing at high
+    bars = [
+        DailyBar(
+            dates[i],
+            140.0 * (0.991**i),
+            140.0 * (0.991**i) + 1.5,
+            140.0 * (0.991**i) - 1.5,
+            140.0 * (0.991**i),
+            1000.0,
+        )
+        for i in range(34)
+    ]
+    base = bars[-1].close
+    for j in range(5):
+        px = base + (j + 1) * 1.4
+        bars.append(DailyBar(dates[34 + j], px - 0.5, px + 0.8, px - 0.9, px, 1100.0))
+    # Final bar: sharp gap up, huge volume spike (6x), high close_pos, modest net ret1 drop vs spike open
+    last_open = bars[-1].close + 2.5
+    bars.append(DailyBar(dates[39], last_open, last_open + 0.5, last_open - 4.0, last_open + 0.4, 6500.0))
+
+    cand = detect_swing_ml_exhaustion_lr_short("SBER", "SBER_TQBR", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_ml_exhaustion_lr_short"
+    assert cand.direction == "short"
+
+    # MOEX equity ignores weekend trigger bars
+    saturday = datetime(2026, 3, 28, 10, 0, tzinfo=UTC)
+    assert saturday.weekday() == 5
+    bars_sat = [*bars[:-1], DailyBar(saturday, last_open, last_open + 0.5, last_open - 4.0, last_open + 0.4, 6500.0)]
+    assert detect_swing_ml_exhaustion_lr_short("SBER", "SBER_TQBR", bars_sat) is None
+
+    # Crypto perpetual runs on raw 24/7 bars including weekends
+    crypto_cand = detect_swing_ml_exhaustion_lr_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat)
+    assert crypto_cand is not None
+    assert crypto_cand.signal_type == "swing_ml_exhaustion_lr_short"
+
+
+def test_ml_confluence5_short_triggers_on_raw_24x7_bars() -> None:
+    base_dt = datetime(2026, 3, 1, 10, 0, tzinfo=UTC)
+    # 31-bar downward OLS channel (R^2 > 0.25) placing final close below 20d midpoint
+    bars = [
+        DailyBar(
+            base_dt + timedelta(days=i),
+            140.0 - i * 1.1,
+            142.0 - i * 1.1,
+            138.0 - i * 1.1,
+            139.5 - i * 1.1,
+            1000.0,
+        )
+        for i in range(30)
+    ]
+    base = bars[-1].close
+    # 5-bar mild bounce below 20d midpoint
+    bars.extend(
+        [
+            DailyBar(base_dt + timedelta(days=30), base - 1.0, base + 0.2, base - 2.0, base - 1.5, 900.0),
+            DailyBar(base_dt + timedelta(days=31), base - 1.5, base + 0.5, base - 1.8, base - 0.5, 900.0),
+            DailyBar(base_dt + timedelta(days=32), base - 0.5, base + 1.5, base - 0.8, base + 0.8, 900.0),
+            DailyBar(base_dt + timedelta(days=33), base + 0.8, base + 2.5, base + 0.4, base + 1.8, 900.0),
+            DailyBar(base_dt + timedelta(days=34), base + 1.8, base + 3.2, base + 1.2, base + 2.5, 900.0),
+        ]
+    )
+    # Breakdown bar: breaks prev.low (base + 1.2), close_pos <= 0.35, volume >= 1.15x, still > bars[-6].close (base - 1.5)
+    bars.append(DailyBar(base_dt + timedelta(days=35), base + 2.4, base + 2.6, base - 1.3, base - 1.0, 1400.0))
+
+    cand = detect_swing_ml_confluence5_short("ETHUSDPERPA", "ETHUSDPERPA_SPBDMFUT", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_ml_confluence5_short"
+    assert cand.direction == "short"
+    assert cand.confluence_score >= 3

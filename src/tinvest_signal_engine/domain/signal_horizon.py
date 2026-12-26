@@ -83,6 +83,9 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_oi_crowd_z_rev_short",
         "swing_oi_djur_surge_short",
         "swing_oi_retail_trap_short",
+        # Swing Pattern Lab discovered multi-day detectors (Track 7 ML pure-stdlib)
+        "swing_ml_exhaustion_lr_short",
+        "swing_ml_confluence5_short",
     }
 )
 
@@ -140,6 +143,8 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_oi_crowd_z_rev_short": "Перекос физиков MOEX (Z₆₀/ранг 90%) → слом вниз",
     "swing_oi_djur_surge_short": "Приток шортов юрлиц MOEX (Δюр Z₆₀) → слом вниз",
     "swing_oi_retail_trap_short": "Ловушка физиков MOEX (добор в падение) → слом вниз",
+    "swing_ml_exhaustion_lr_short": "ML-модель (8 не-EMA фич): истощение отскока в тренде вниз",
+    "swing_ml_confluence5_short": "ML-скоринг 4/5 не-EMA факторов: шорт-конфлюэнс",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"
