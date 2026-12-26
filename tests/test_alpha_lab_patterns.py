@@ -125,15 +125,25 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     _compute_all6_si_cr_scasym,
     _compute_core25_hv60_minus_lv60_cur_vs_val,
     _compute_e_sec_minus_froot_open_asym,
+    _compute_prev_all6_met_minus_fx_cvv,
     _compute_prev_all6_mxri_minus_met_open_asym,
     _compute_prev_all6_root_minus_med_rsj,
+    _compute_prev_all6_rv25_bucket_minus_froot_oa,
+    _compute_prev_e_sec_minus_froot_cvv,
+    _compute_prev_e_sec_minus_froot_oa,
     _compute_r2_all6_pair_scasym,
+    _compute_r2_core25_hv60_minus_lv60_rsj,
     _compute_r2_e_sec_diff_open_asym,
+    _compute_r2_e_sec_minus_froot_cvv,
+    _compute_r2_e_sec_minus_froot_rsk,
     evaluate_flvfcroa30_mxri_1700_airdn45_fade_long_universe,
     evaluate_fmxrimetval30_hb115_eq_1700_resup100_cont_long_universe,
     evaluate_fsicr_sc25_mxri_1700_rawdn45_cont_short_universe,
+    evaluate_pdbanksicvv_n30_nofx4_1500_airup80_cont_long_universe,
     evaluate_pdfgdmed_rsj25_nofx4_1200_p1830_airdn80_cont_short_universe,
     evaluate_pdfmxrimet_oa30_lb85_sdn_eq_1700_resdn100_fade_long_universe,
+    evaluate_pdmetfsi_oa30_hb115_sup_eq_1600_resup100_cont_long_universe,
+    evaluate_r2ehvlv_rsj30_all6_1600_airdn45_fade_long_universe,
     evaluate_r2emetdom_oa30_gdsv_1700_airup45_fade_short_universe,
     evaluate_efposd28_hb115_eq_1600_resup60to100_cont_long_universe,
     evaluate_emetgdsvc1_20_mxri_1400_rawdn45_cont_short_universe,
@@ -593,6 +603,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "pdfgdmed_rsj25_nofx4_1200_p1830_airdn80_cont_short",
             "r2emetdom_oa30_gdsv_1700_airup45_fade_short",
             "pdfmxrimet_oa30_lb85_sdn_eq_1700_resdn100_fade_long",
+            "pdbanksicvv_n30_nofx4_1500_airup80_cont_long",
+            "r2ehvlv_rsj30_all6_1600_airdn45_fade_long",
+            "pdmetfsi_oa30_hb115_sup_eq_1600_resup100_cont_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7526,7 +7539,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 233
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 236
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -13596,6 +13609,164 @@ def test_iter105_multiday_detectors_and_helpers() -> None:
     assert _compute_all6_root_minus_med_rsj({}, cur_d.isoformat(), 1020) is None
     assert _compute_r2_all6_pair_scasym({}, cur_d.isoformat(), 900, "GD", "SV") is None
     assert _compute_all6_rv25_bucket_minus_froot_pvp({}, cur_d.isoformat(), 1020) is None
+
+
+def test_iter106_multiday_cvv_r2_rsj_oa_and_sizing_helpers() -> None:
+    """Iter 106 detectors (Market Profile CVV, 2d RV60 RSJ, prev_day OA) and sizing helpers."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_CORE_25_TQBR,
+        _ALPHA_LAB_E_BANK_TQBR,
+        _ALPHA_LAB_E_MET_TQBR,
+        _ALPHA_LAB_E_OIL_TQBR,
+    )
+
+    hist_40: list[date] = []
+    dd = date(2026, 12, 23)
+    while len(hist_40) < 40:
+        if dd.weekday() < 5:
+            hist_40.append(dd)
+        dd -= timedelta(days=1)
+    hist_40.reverse()
+    prev_d = hist_40[-1]  # Wed 2026-12-23
+    cur_d = date(2026, 12, 24)  # Thu 2026-12-24
+    roots = [
+        ("GD", "GDH7_SPBFUT"),
+        ("SV", "SVH7_SPBFUT"),
+        ("MX", "MXH7_SPBFUT"),
+        ("RI", "RIH7_SPBFUT"),
+        ("SI", "SIH7_SPBFUT"),
+        ("CR", "CRH7_SPBFUT"),
+    ]
+    eq_all = sorted(ALPHA_LAB_CORE_25_TQBR)
+
+    def _bar(d: date, hh: int, mm: int, close: float) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hh, mm, tzinfo=UTC),
+            close=close,
+            sum_qty=100.0,
+            sum_pv=100.0 * close,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    # 1. pdbanksicvv_n30_nofx4_1500_airup80_cont_long (pd E_BANK CVV - F_SI CVV <= -0.30, 10->15 AIR >= +80)
+    b1: dict[str, list[TradeBar5m]] = {}
+    for idx, (rt, iid) in enumerate(roots):
+        bs: list[TradeBar5m] = []
+        amp = 0.008 if idx == 0 else 0.005
+        for di, d0 in enumerate(hist_40[-25:]):
+            if d0 == prev_d:
+                continue
+            s = 1.0 if di % 2 == 0 else -1.0
+            bs.append(_bar(d0, 6, 55, 100.0))
+            bs.append(_bar(d0, 15, 25, 100.0 * (1.0 + amp * s)))
+        # prev_day: SI stays flat then spikes to high at end -> positive CVV; others flat/neutral
+        for k in range(0, 52):
+            tot_m = 6 * 60 + 55 + k * 10
+            if rt == "SI":
+                px = 100.0 + (2.0 if k >= 48 else 0.0)
+            else:
+                px = 100.0 + 0.01 * k
+            bs.append(_bar(prev_d, tot_m // 60, tot_m % 60, px))
+        # cur_d 10:00..15:00 MSK = 06:55..11:55 UTC; RI jumps +180 bps
+        for k in range(0, 30):
+            tot_m = 6 * 60 + 55 + k * 10
+            bs.append(_bar(cur_d, tot_m // 60, tot_m % 60, 100.0))
+        bs.append(_bar(cur_d, 11, 55, 101.8 if rt == "RI" else 100.0))
+        b1[iid] = bs
+    for sym in eq_all:
+        bs_e: list[TradeBar5m] = []
+        for hh in range(6, 15):
+            # E_BANK stays high then drops sharply at end -> negative CVV
+            px = (100.0 - 2.0 if hh == 14 else 100.0) if sym in _ALPHA_LAB_E_BANK_TQBR else 100.0
+            bs_e.append(_bar(prev_d, hh, 55, px))
+        b1[sym] = bs_e
+    cvv1 = _compute_prev_e_sec_minus_froot_cvv(
+        b1, cur_d.isoformat(), _ALPHA_LAB_E_BANK_TQBR, target_root="SI", min_members=2
+    )
+    assert cvv1 is not None and cvv1 < -0.5
+    hits1 = evaluate_pdbanksicvv_n30_nofx4_1500_airup80_cont_long_universe(b1)
+    assert len(hits1) == 1
+    assert hits1[0].signal_type == "pdbanksicvv_n30_nofx4_1500_airup80_cont_long"
+    assert hits1[0].direction == "long"
+
+    # 2. r2ehvlv_rsj30_all6_1600_airdn45_fade_long (2d E_hv60 - E_lv60 RSJ <= -0.30, 13->16 AIR <= -45)
+    b2: dict[str, list[TradeBar5m]] = {}
+    for idx, (rt, iid) in enumerate(roots):
+        bs = []
+        for di, d0 in enumerate(hist_40[-25:]):
+            s = 1.0 if di % 2 == 0 else -1.0
+            bs.append(_bar(d0, 6, 55, 100.0))
+            bs.append(_bar(d0, 15, 25, 100.0 * (1.0 + 0.005 * s)))
+        # cur_d 13:00 MSK = 09:55 UTC, 16:00 MSK = 12:55 UTC; GD drops -180 bps
+        bs.append(_bar(cur_d, 9, 55, 100.0))
+        bs.append(_bar(cur_d, 12, 55, 98.2 if rt == "GD" else 100.0))
+        b2[iid] = bs
+    for idx, sym in enumerate(eq_all):
+        bs_e = []
+        is_hv = idx >= len(eq_all) // 2
+        amp = 0.030 if is_hv else 0.008
+        for di, d0 in enumerate(hist_40):
+            if d0 == prev_d:
+                continue
+            s = 1.0 if di % 2 == 0 else -1.0
+            bs_e.append(_bar(d0, 6, 55, 100.0))
+            bs_e.append(_bar(d0, 14, 55, 100.0 * (1.0 + amp * s)))
+        # prev_day & cur_d: HV names fall monotonically (RSJ=-1), LV rise monotonically (RSJ=+1)
+        for hh in range(6, 15):
+            step = -0.3 if is_hv else 0.3
+            bs_e.append(_bar(prev_d, hh, 55, 100.0 + (hh - 6) * step))
+        for hh in range(6, 13):
+            step = -0.3 if is_hv else 0.3
+            bs_e.append(_bar(cur_d, hh, 55, 100.0 + (hh - 6) * step))
+        b2[sym] = bs_e
+    rsj2 = _compute_r2_core25_hv60_minus_lv60_rsj(b2, cur_d.isoformat(), 960)
+    assert rsj2 is not None and rsj2 < -1.0
+    hits2 = evaluate_r2ehvlv_rsj30_all6_1600_airdn45_fade_long_universe(b2)
+    assert len(hits2) == 1
+    assert hits2[0].signal_type == "r2ehvlv_rsj30_all6_1600_airdn45_fade_long"
+    assert hits2[0].direction == "long"
+
+    # 3. pdmetfsi_oa30_hb115_sup_eq_1600_resup100_cont_long (pd E_MET - F_SI oa <= -0.30, HB115, SUP, UP100)
+    b3: dict[str, list[TradeBar5m]] = {}
+    for rt, iid in roots:
+        bs = []
+        for k in range(0, 52):
+            tot_m = 6 * 60 + 55 + k * 10
+            px = (100.0 + 0.05 * k) if rt == "SI" else (100.0 - 0.02 * k)
+            bs.append(_bar(prev_d, tot_m // 60, tot_m % 60, px))
+        b3[iid] = bs
+    for idx, sym in enumerate(eq_all):
+        bs_e = []
+        is_hb = idx == 0
+        for di, d0 in enumerate(hist_40[-25:]):
+            if d0 == prev_d:
+                continue
+            mv = 0.004 if di % 2 == 0 else -0.004
+            s_mv = (1.5 * mv) if is_hb else mv
+            bs_e.append(_bar(d0, 6, 55, 100.0))
+            bs_e.append(_bar(d0, 14, 55, 100.0 * (1.0 + s_mv)))
+        for hh in range(6, 15):
+            px = (100.0 - 0.5 * (hh - 6)) if sym in _ALPHA_LAB_E_MET_TQBR else 100.0
+            bs_e.append(_bar(prev_d, hh, 55, px))
+        # cur_d 10:00..16:00 MSK = 06:55..12:55 UTC; EW >= +20 bps, idx==0 surges +250 bps
+        bs_e.append(_bar(cur_d, 6, 55, 100.0))
+        bs_e.append(_bar(cur_d, 12, 55, 102.5 if is_hb else 100.25))
+        b3[sym] = bs_e
+    oa3 = _compute_prev_e_sec_minus_froot_oa(
+        b3, cur_d.isoformat(), _ALPHA_LAB_E_MET_TQBR, target_root="SI", min_members=3
+    )
+    assert oa3 is not None and oa3 < -1.5
+    hits3 = evaluate_pdmetfsi_oa30_hb115_sup_eq_1600_resup100_cont_long_universe(b3)
+    assert len(hits3) == 1
+    assert hits3[0].signal_type == "pdmetfsi_oa30_hb115_sup_eq_1600_resup100_cont_long"
+    assert hits3[0].direction == "long"
+
+    # 4. Smoke-check new Iter 106 sizing helpers (pure stdlib, graceful None fallback)
+    assert _compute_prev_all6_met_minus_fx_cvv({}, cur_d.isoformat()) is None
+    assert _compute_prev_all6_rv25_bucket_minus_froot_oa({}, cur_d.isoformat()) is None
+    assert _compute_r2_e_sec_minus_froot_cvv({}, cur_d.isoformat(), 850, _ALPHA_LAB_E_OIL_TQBR) is None
+    assert _compute_r2_e_sec_minus_froot_rsk({}, cur_d.isoformat(), 1020, _ALPHA_LAB_E_MET_TQBR) is None
 
 
 
