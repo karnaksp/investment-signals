@@ -46,6 +46,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_supertrend_pb_short,
     detect_swing_sym_triangle_breakout_long,
     detect_swing_tight_3bar_coil_short,
+    detect_swing_tsi_rma30_zero_dn_short,
     detect_swing_vortex14_brk15_long,
     detect_swing_vpt_brk20_mid_short,
     detect_swing_vsa_effort_no_res_short,
@@ -125,10 +126,11 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_allig_mouth_short",
             "swing_kvo_sig_dn_ols_short",
             "swing_vwrsi10_gap_m8_short",
+            "swing_tsi_rma30_zero_dn_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 34
+    assert len(SWING_LAB_DETECTORS) == 35
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -1322,3 +1324,62 @@ def test_vwrsi10_gap_m8_short_triggers_guards_weekends_and_slice_parity() -> Non
     assert detect_swing_vwrsi10_gap_m8_short("SBER", "SBER_TQBR", bars_sat) is None
     assert detect_swing_vwrsi10_gap_m8_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
     assert detect_swing_vwrsi10_gap_m8_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat) is not None
+
+
+def test_tsi_rma30_zero_dn_short_triggers_guards_weekends_and_slice_parity() -> None:
+    dates = _weekdays(155)
+    # Long gentle uptrend pushes double-RMA TSI(30,13) clearly above 0, then selloff crosses < 0
+    bars: list[DailyBar] = []
+    px = 100.0
+    for i in range(105):
+        px += 1.0 if i % 4 != 0 else -0.2
+        bars.append(DailyBar(dates[i], px - 0.3, px + 0.6, px - 0.6, px, 1000.0))
+    for j in range(50):
+        px -= 1.5
+        bars.append(DailyBar(dates[105 + j], px + 0.8, px + 1.0, px - 1.2, px - 1.0, 1400.0))
+
+    found_idx = None
+    found_cand = None
+    for end in range(121, len(bars) + 1):
+        cand = detect_swing_tsi_rma30_zero_dn_short("SBER", "SBER_TQBR", bars[:end])
+        if cand is not None:
+            found_idx = end
+            found_cand = cand
+            break
+    assert found_idx is not None
+    assert found_cand is not None
+    assert found_cand.signal_type == "swing_tsi_rma30_zero_dn_short"
+    assert found_cand.direction == "short"
+
+    sample = bars[:found_idx]
+    cand_120 = detect_swing_tsi_rma30_zero_dn_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == found_cand.entry_mid
+
+    # Close in upper 60% of range must be rejected
+    last = sample[-1]
+    assert (
+        detect_swing_tsi_rma30_zero_dn_short(
+            "SBER",
+            "SBER_TQBR",
+            [
+                *sample[:-1],
+                DailyBar(
+                    last.ts,
+                    last.open,
+                    last.high,
+                    last.low,
+                    last.low + 0.8 * (last.high - last.low),
+                    last.volume,
+                ),
+            ],
+        )
+        is None
+    )
+
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*sample[:-1], DailyBar(sat, last.open, last.high, last.low, last.close, last.volume)]
+    assert detect_swing_tsi_rma30_zero_dn_short("SBER", "SBER_TQBR", bars_sat) is None
+    assert detect_swing_tsi_rma30_zero_dn_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_tsi_rma30_zero_dn_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat) is not None

@@ -2553,6 +2553,79 @@ def detect_swing_vwrsi10_gap_m8_short(
     )
 
 
+def _tsi_rma_tail(
+    closes: Sequence[float],
+    *,
+    long_period: int = 30,
+    short_period: int = 13,
+) -> tuple[float, float] | None:
+    """Return ``(prev_tsi, cur_tsi)`` of non-EMA Wilder-RMA True Strength Index."""
+    n = len(closes)
+    if n < long_period + short_period + 3:
+        return None
+    mom = [0.0] + [closes[i] - closes[i - 1] for i in range(1, n)]
+    amom = [abs(x) for x in mom]
+    m1 = _smma_series(mom, long_period)
+    a1 = _smma_series(amom, long_period)
+    start = next((i for i, val in enumerate(m1) if val is not None), n)
+    if start >= n:
+        return None
+    m2 = _smma_series([float(x) for x in m1[start:] if x is not None], short_period)
+    a2 = _smma_series([float(x) for x in a1[start:] if x is not None], short_period)
+    if len(m2) < 2 or len(a2) < 2:
+        return None
+    pm2, cm2 = m2[-2], m2[-1]
+    pa2, ca2 = a2[-2], a2[-1]
+    if None in (pm2, cm2, pa2, ca2) or pa2 <= 1e-12 or ca2 <= 1e-12:
+        return None
+    return 100.0 * pm2 / pa2, 100.0 * cm2 / ca2
+
+
+def detect_swing_tsi_rma30_zero_dn_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect non-EMA TSI(RMA 30,13) zero-line cross down breaking the prior low.
+
+    Uses a bounded 120-bar trailing slice so double Wilder RMA matches the live scanner
+    window with zero truncation drift. Filters thin weekend bars on TQBR and US equity perps.
+    """
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 52:
+        return None
+    sub = fb[-120:]
+    last = sub[-1]
+    prev = sub[-2]
+    if last.close >= prev.low or _bar_close_pos(last) > 0.40:
+        return None
+    tsi_pair = _tsi_rma_tail([b.close for b in sub], long_period=30, short_period=13)
+    if tsi_pair is None:
+        return None
+    tsi_prev, tsi_cur = tsi_pair
+    if not (tsi_prev >= 0.0 and tsi_cur < 0.0):
+        return None
+    atr14 = compute_daily_atr(sub[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_tsi_rma30_zero_dn_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"TSI-RMA(30,13): переход через 0 вниз ({tsi_prev:+.1f} → {tsi_cur:+.1f}, без EMA)",
+            f"слом минимума пред. дня {prev.low:g} (закрытие ≤40% диапазона)",
+        ),
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -2593,6 +2666,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_allig_mouth_short",
         "swing_kvo_sig_dn_ols_short",
         "swing_vwrsi10_gap_m8_short",
+        "swing_tsi_rma30_zero_dn_short",
     }
 )
 
@@ -2631,6 +2705,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_allig_mouth_short,
     detect_swing_kvo_sig_dn_ols_short,
     detect_swing_vwrsi10_gap_m8_short,
+    detect_swing_tsi_rma30_zero_dn_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

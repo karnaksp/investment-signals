@@ -118,6 +118,8 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_kvo_sig_dn_ols_short",
         # Swing Pattern Lab discovered multi-day detectors (Iter 12: Volume-Weighted RSI(10) gap)
         "swing_vwrsi10_gap_m8_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 13: TSI-RMA(30,13) zero-cross)
+        "swing_tsi_rma30_zero_dn_short",
     }
 )
 
@@ -201,6 +203,7 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_allig_mouth_short": "Alligator Williams (раскрытие вниз) + пробой нижнего фрактала",
     "swing_kvo_sig_dn_ols_short": "Klinger Volume Oscillator(34,55,13): кросс вниз в OLS(40) тренде",
     "swing_vwrsi10_gap_m8_short": "VW-RSI(10) − RSI(10) ≤ −8: объёмный отток со сломом мин.",
+    "swing_tsi_rma30_zero_dn_short": "TSI-RMA(30,13): пересечение 0 вниз со сломом мин.",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"
