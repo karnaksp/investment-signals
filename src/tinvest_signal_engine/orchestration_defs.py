@@ -61,6 +61,8 @@ from .futures_orchestration_defs import (
     shfe_daily_positions_schedule,
     stack_health_watchdog_job,
     stack_health_watchdog_schedule,
+    swing_lab_lifecycle_job,
+    swing_lab_lifecycle_schedule,
     swing_scanner_job,
     swing_scanner_schedule,
     swing_weekend_crypto_job,
@@ -255,6 +257,7 @@ defs = Definitions(
         nightly_detector_reload_job,
         swing_scanner_job,
         swing_weekend_crypto_job,
+        swing_lab_lifecycle_job,
     ],
     schedules=[
         daily_threshold_schedule,
@@ -282,5 +285,6 @@ defs = Definitions(
         nightly_detector_reload_schedule,
         swing_scanner_schedule,
         swing_weekend_crypto_schedule,
+        swing_lab_lifecycle_schedule,
     ],
 )

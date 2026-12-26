@@ -708,6 +708,38 @@ swing_weekend_crypto_schedule = ScheduleDefinition(
 
 
 @op(
+    name="swing_lab_lifecycle_op",
+    tags={"component": "swing-lab"},
+    retry_policy=RetryPolicy(max_retries=1, delay=60),
+)
+def swing_lab_lifecycle_op(context) -> None:
+    from tinvest_signal_engine.services.swing_lab_service import (
+        run_autonomous_swing_lifecycle_cycle,
+    )
+
+    result = run_autonomous_swing_lifecycle_cycle(send_notifications=True)
+    context.log.info("Swing Lab lifecycle cycle finished: %s", result)
+
+
+@job(
+    name="swing_lab_lifecycle_job",
+    executor_def=in_process_executor,
+    tags={"dagster/max_runtime": "600"},
+)
+def swing_lab_lifecycle_job() -> None:
+    swing_lab_lifecycle_op()
+
+
+swing_lab_lifecycle_schedule = ScheduleDefinition(
+    name="swing_lab_lifecycle",
+    job=swing_lab_lifecycle_job,
+    cron_schedule="40 23 * * *",
+    execution_timezone="Europe/Moscow",
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+
+
+@op(
     name="forts_positioning_daily_op",
     tags={"component": "forts-positioning"},
     retry_policy=RetryPolicy(max_retries=2, delay=120),
@@ -763,6 +795,7 @@ defs = Definitions(
         nightly_detector_reload_job,
         swing_scanner_job,
         swing_weekend_crypto_job,
+        swing_lab_lifecycle_job,
     ],
     schedules=[
         nightly_futures_universe_schedule,
@@ -787,5 +820,6 @@ defs = Definitions(
         nightly_detector_reload_schedule,
         swing_scanner_schedule,
         swing_weekend_crypto_schedule,
+        swing_lab_lifecycle_schedule,
     ],
 )

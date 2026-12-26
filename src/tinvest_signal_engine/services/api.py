@@ -3139,6 +3139,140 @@ def create_app() -> FastAPI:
             ClickHouseShadowLifecycleStore().insert_transitions((tr,))
         return {"status": "ok", "recalibration": rec.to_dict(), "transition": tr.to_dict()}
 
+    @fastapi_app.get("/admin/api/swing-lab", dependencies=[Depends(require_admin)])
+    def admin_swing_lab() -> dict[str, Any]:
+        """Swing Pattern Lab verdicts, effective per-class modes, manual overrides, and transitions."""
+        from tinvest_signal_engine.adapters.swing_lab_store import RedisSwingLabStore
+        from tinvest_signal_engine.services.market_pulse import build_redis_client
+        from tinvest_signal_engine.services.swing_lab_service import (
+            baseline_live_keys_from_static,
+        )
+
+        rc = build_redis_client()
+        if rc is None:
+            return {"status": "redis_unavailable", "verdicts": [], "transitions": []}
+        store = RedisSwingLabStore(rc)
+        audit = store.load_audit()
+        policy = store.load_policy()
+        effective = store.load_effective_modes() or {}
+        overrides = store.load_manual_overrides()
+        recalibrations = {k: v.to_dict() for k, v in store.load_recalibrations().items()}
+        transitions = [t.to_dict() for t in store.list_recent_transitions(limit=30)]
+        verdict_by_key = {
+            str(v.get("key") or ""): dict(v)
+            for v in (audit.get("verdicts") or [])
+            if isinstance(v, dict)
+        }
+        baseline = sorted(baseline_live_keys_from_static())
+        all_keys = sorted(set(verdict_by_key) | set(effective) | set(overrides) | set(baseline))
+        rows = []
+        for k in all_keys:
+            base = verdict_by_key.get(k) or {}
+            sig, cc = k.rsplit("@", 1) if "@" in k else (k, "")
+            rec = recalibrations.get(k)
+            rows.append(
+                {
+                    "key": k,
+                    "signal_type": base.get("signal_type") or sig,
+                    "class_code": base.get("class_code") or cc,
+                    "n": base.get("n", 0),
+                    "win_rate_pct": base.get("win_rate_pct", 0.0),
+                    "avg_net_pct": base.get("avg_net_pct", 0.0),
+                    "profit_factor": base.get("profit_factor", 0.0),
+                    "wf_h1_avg_pct": base.get("wf_h1_avg_pct", 0.0),
+                    "wf_h2_avg_pct": base.get("wf_h2_avg_pct", 0.0),
+                    "wf_stable": bool(base.get("wf_stable", False)),
+                    "max_single_ticker_share": base.get("max_single_ticker_share", 0.0),
+                    "gate_status": base.get("gate_status", "SHADOW"),
+                    "reason_ru": base.get("reason_ru", ""),
+                    "effective_mode": effective.get(k) or overrides.get(k) or "SHADOW",
+                    "manual_override": overrides.get(k),
+                    "is_manual": k in overrides,
+                    "is_baseline": k in baseline,
+                    "recalibrated_at": rec.get("recalibrated_at") if isinstance(rec, dict) else None,
+                }
+            )
+        return {
+            "status": "ok" if audit or effective else "empty",
+            "audited_at": audit.get("audited_at"),
+            "window_days": audit.get("window_days", 730),
+            "observations_count": audit.get("observations_count", 0),
+            "policy": policy,
+            "manual_overrides": overrides,
+            "verdicts": rows,
+            "transitions": transitions,
+        }
+
+    @fastapi_app.post("/admin/api/swing-lab/toggle", dependencies=[Depends(require_admin)])
+    def admin_swing_lab_toggle(body: dict[str, Any]) -> dict[str, Any]:
+        """Hot toggle one Swing Lab ``signal_type@class_code`` key (LIVE | SHADOW | OFF | AUTO)."""
+        import re as _re
+
+        from tinvest_signal_engine.adapters.swing_lab_store import (
+            ClickHouseSwingLabStore,
+            RedisSwingLabStore,
+        )
+        from tinvest_signal_engine.domain.shadow_autonomous_lifecycle import (
+            DetectorRecalibrationRecord,
+            ShadowLifecycleTransition,
+        )
+        from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+        key = str(body.get("key") or "").strip()
+        mode = str(body.get("mode") or "").strip().upper()
+        reason = str(body.get("reason") or "").strip()[:200]
+        actor = str(body.get("actor") or "admin").strip()[:64]
+        if not _re.fullmatch(r"[a-zA-Z0-9_.-]{2,80}@(TQBR|SPBFUT|SPBDMFUT)", key):
+            raise HTTPException(
+                status_code=400,
+                detail="key must match signal_type@TQBR|SPBFUT|SPBDMFUT",
+            )
+        if mode not in {"LIVE", "SHADOW", "OFF", "AUTO"}:
+            raise HTTPException(status_code=400, detail="mode must be LIVE | SHADOW | OFF | AUTO")
+
+        rc = build_redis_client()
+        if rc is None:
+            raise HTTPException(status_code=503, detail="Redis unavailable")
+        store = RedisSwingLabStore(rc)
+        now_utc = datetime.now(tz=UTC)
+        effective = store.load_effective_modes() or {}
+        prev_mode = effective.get(key) or "SHADOW"
+
+        if mode == "AUTO":
+            store.delete_manual_override(key)
+            action = "AUTO_RESET"
+            note = reason or "Сброс ручного override (AUTO)"
+        else:
+            store.set_manual_override(key, mode)
+            effective[key] = mode
+            store.save_effective_modes(effective)
+            action = "RECALIBRATED_RESET" if mode in {"LIVE", "SHADOW"} else "MANUAL_OFF"
+            note = reason or f"Ручное переключение {prev_mode} → {mode}"
+            if mode in {"LIVE", "SHADOW"}:
+                store.record_recalibration(
+                    DetectorRecalibrationRecord(
+                        signal_type=key,
+                        recalibrated_at=now_utc,
+                        actor=actor,
+                        note=note,
+                        target_mode=mode,
+                    )
+                )
+
+        tr = ShadowLifecycleTransition(
+            signal_type=key,
+            previous_mode=prev_mode,
+            new_mode=mode,
+            action=action,
+            trigger_source="manual",
+            reason_ru=note,
+            at_iso=now_utc.isoformat(),
+        )
+        store.append_transitions((tr,))
+        with contextlib.suppress(Exception):
+            ClickHouseSwingLabStore().insert_transitions((tr,))
+        return {"status": "ok", "key": key, "mode": mode, "transition": tr.to_dict()}
+
     @fastapi_app.get("/admin/api/pulse", dependencies=[Depends(require_admin)])
     def admin_pulse() -> dict[str, Any]:
         """Unified live system pulse snapshot from Redis (0 LLM tokens, 0 DB load)."""

@@ -226,6 +226,9 @@ def _build_swing_candidate(
     )
 
 
+build_swing_candidate = _build_swing_candidate
+
+
 def detect_swing_volatility_squeeze_breakout(
     ticker: str,
     instrument_id: str,
@@ -1006,7 +1009,22 @@ def _simulate_swing_trade(
     return net, tp1_hit, mfe_pct
 
 
-def backtest_swing_bars(
+@dataclass(frozen=True, slots=True)
+class SwingBacktestTrade:
+    """Single causal simulated swing trade from backtesting."""
+
+    signal_type: str
+    ticker: str
+    entry_ts: datetime
+    net_pct: float
+    tp1_hit: bool
+    mfe_pct: float
+
+
+simulate_swing_trade = _simulate_swing_trade
+
+
+def collect_swing_backtest_trades(
     bars_by_ticker: Mapping[str, Sequence[DailyBar]],
     *,
     pair_benchmarks: Sequence[tuple[str, str, str]] = (),
@@ -1016,14 +1034,17 @@ def backtest_swing_bars(
     daily_carry_bps: float = 5.5,
     holding_days: int = 5,
     cooldown_bars: int = 4,
-) -> dict[str, SwingBacktestSummary]:
-    """Run causal zero-look-ahead backtest with chronological walk-forward (H1/H2) validation."""
+) -> list[SwingBacktestTrade]:
+    """Collect per-trade causal zero-look-ahead backtest records (single source of truth)."""
     from tinvest_signal_engine.domain.indicators.quant_channels import (
         evaluate_quant_bundle_at,
         precompute_quant_bundle,
     )
+    from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
+        detect_swing_lab_candidates,
+    )
 
-    trades: dict[str, list[tuple[datetime, float, bool, float]]] = {}
+    out_trades: list[SwingBacktestTrade] = []
     last_bar_idx: dict[tuple[str, str], int] = {}
 
     def _record(cand: SwingCandidate | None, ticker: str, idx: int, full_bars: Sequence[DailyBar]) -> None:
@@ -1041,7 +1062,16 @@ def backtest_swing_bars(
             fee_bps=fee_bps,
             daily_carry_bps=daily_carry_bps,
         )
-        trades.setdefault(cand.signal_type, []).append((full_bars[idx].ts, net, tp1_hit, mfe_pct))
+        out_trades.append(
+            SwingBacktestTrade(
+                signal_type=cand.signal_type,
+                ticker=ticker,
+                entry_ts=full_bars[idx].ts,
+                net_pct=net,
+                tp1_hit=tp1_hit,
+                mfe_pct=mfe_pct,
+            )
+        )
         last_bar_idx[key] = idx
 
     single_detectors = (
@@ -1066,6 +1096,14 @@ def backtest_swing_bars(
             window = bars[: idx + 1]
             for det in single_detectors:
                 _record(det(ticker, ticker, window), ticker, idx, bars)
+            b_win: list[DailyBar] = []
+            if sorted_bench_days:
+                cutoff = bars[idx].ts.date()
+                b_win = [bench_by_date[d] for d in sorted_bench_days if d <= cutoff]
+            for lab_cand in detect_swing_lab_candidates(
+                ticker, ticker, window, benchmark_bars=b_win
+            ):
+                _record(lab_cand, ticker, idx, bars)
             if q_bundle is not None and idx >= 35:
                 for q_cand in evaluate_quant_bundle_at(ticker, ticker, bars, q_bundle, idx):
                     _record(q_cand, ticker, idx, bars)
@@ -1082,16 +1120,13 @@ def backtest_swing_bars(
                     idx,
                     bars,
                 )
-            if sorted_bench_days:
-                cutoff = bars[idx].ts.date()
-                b_win = [bench_by_date[d] for d in sorted_bench_days if d <= cutoff]
-                if len(b_win) >= 22:
-                    _record(
-                        detect_swing_rs_benchmark_breakout(ticker, ticker, window, b_win),
-                        ticker,
-                        idx,
-                        bars,
-                    )
+            if len(b_win) >= 22:
+                _record(
+                    detect_swing_rs_benchmark_breakout(ticker, ticker, window, b_win),
+                    ticker,
+                    idx,
+                    bars,
+                )
 
     for target_t, bench_t, label in pair_benchmarks:
         t_bars = bars_by_ticker.get(target_t)
@@ -1113,6 +1148,35 @@ def backtest_swing_bars(
                 pair_label=label,
             )
             _record(cand, target_t, idx, t_bars)
+
+    return out_trades
+
+
+def backtest_swing_bars(
+    bars_by_ticker: Mapping[str, Sequence[DailyBar]],
+    *,
+    pair_benchmarks: Sequence[tuple[str, str, str]] = (),
+    benchmark_bars: Sequence[DailyBar] = (),
+    positioning_by_ticker: Mapping[str, tuple[float, int]] | None = None,
+    fee_bps: float = 12.0,
+    daily_carry_bps: float = 5.5,
+    holding_days: int = 5,
+    cooldown_bars: int = 4,
+) -> dict[str, SwingBacktestSummary]:
+    """Run causal zero-look-ahead backtest with chronological walk-forward (H1/H2) validation."""
+    raw_trades = collect_swing_backtest_trades(
+        bars_by_ticker,
+        pair_benchmarks=pair_benchmarks,
+        benchmark_bars=benchmark_bars,
+        positioning_by_ticker=positioning_by_ticker,
+        fee_bps=fee_bps,
+        daily_carry_bps=daily_carry_bps,
+        holding_days=holding_days,
+        cooldown_bars=cooldown_bars,
+    )
+    trades: dict[str, list[tuple[datetime, float, bool, float]]] = {}
+    for tr in raw_trades:
+        trades.setdefault(tr.signal_type, []).append((tr.entry_ts, tr.net_pct, tr.tp1_hit, tr.mfe_pct))
 
     summaries: dict[str, SwingBacktestSummary] = {}
     for sig_type, rows in sorted(trades.items()):

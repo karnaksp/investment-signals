@@ -28,7 +28,7 @@ KEY_SWING_CANDLES_CACHE = "swing:candles1d:cache:v1"
 SWING_ACTIVE_TTL_SECONDS = 10 * 86_400  # 10d safety net so 7d EXPIRED reply/outcome always emits first
 SWING_COOLDOWN_SECONDS = 48 * 3600
 SWING_CANDLES_TTL_SECONDS = 3300  # 55m
-SWING_MAX_SHADOW_EVENTS = 500
+SWING_MAX_SHADOW_EVENTS = 3000
 
 
 class RedisSwingStore:

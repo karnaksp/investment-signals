@@ -706,12 +706,24 @@ def run_swing_scan_once(
     shortability_snapshot: ShortabilitySnapshot | None = None,
 ) -> dict[str, object]:
     """Scan all tracked assets on 1D horizon, update Shadow/ActiveSwingState, and send to dedicated SWING topic."""
+    from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
+        detect_swing_lab_candidates,
+    )
     from tinvest_signal_engine.services.market_pulse import build_redis_client
     from tinvest_signal_engine.services.shadow_evaluator import _load_json_dict
+    from tinvest_signal_engine.services.swing_lab_service import (
+        resolve_effective_swing_approval,
+    )
 
     redis_client = rc if rc is not None else build_redis_client()
     if redis_client is None:
         return {"scanned": 0, "candidates": 0, "sent": 0, "topic_configured": False}
+
+    effective_approved_by_class = approved_by_class
+    if approved_strategies is None and approved_by_class is DEFAULT_APPROVED_SWING_BY_CLASS:
+        dynamic_approval = resolve_effective_swing_approval(redis_client)
+        if dynamic_approval is not None:
+            effective_approved_by_class = dynamic_approval
 
     prices = _load_json_dict(redis_client, KEY_MOEX_PRICES)
     if not prices:
@@ -766,6 +778,14 @@ def run_swing_scan_once(
             c = det(ticker, iid, bars)
             if c is not None:
                 candidates.append(c)
+        candidates.extend(
+            detect_swing_lab_candidates(
+                ticker,
+                iid,
+                bars,
+                benchmark_bars=imoex_bars if imoex_bars and iid.endswith("_TQBR") else (),
+            )
+        )
         if len(bars) >= 36:
             candidates.extend(
                 detect_quant_channel_candidates(
@@ -867,7 +887,7 @@ def run_swing_scan_once(
             c.signal_type,
             c.instrument_id,
             approved_strategies=approved_strategies,
-            approved_by_class=approved_by_class,
+            approved_by_class=effective_approved_by_class,
         ):
             continue
         if c.confluence_score < eff_min_conf:

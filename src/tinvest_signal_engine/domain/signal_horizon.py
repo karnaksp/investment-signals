@@ -180,6 +180,44 @@ class SwingCandidate:
             "horizon": self.horizon.value,
         }
 
+    @classmethod
+    def from_dict(cls, data: Mapping[str, object]) -> SwingCandidate:
+        raw_dt = str(data.get("detected_at") or "").strip()
+        if raw_dt.endswith("Z"):
+            raw_dt = raw_dt[:-1] + "+00:00"
+        detected = datetime.fromisoformat(raw_dt) if raw_dt else datetime.now(tz=UTC)
+        if detected.tzinfo is None:
+            detected = detected.replace(tzinfo=UTC)
+        reasons_raw = data.get("confluence_reasons_ru")
+        reasons = (
+            tuple(str(r) for r in reasons_raw)
+            if isinstance(reasons_raw, (list, tuple))
+            else ()
+        )
+        horizon_raw = str(data.get("horizon") or SignalHorizon.SWING.value).upper()
+        horizon = SignalHorizon.INTRADAY if horizon_raw == SignalHorizon.INTRADAY.value else SignalHorizon.SWING
+        return cls(
+            ticker=str(data.get("ticker") or ""),
+            instrument_id=str(data.get("instrument_id") or ""),
+            signal_type=str(data.get("signal_type") or ""),
+            direction=str(data.get("direction") or "long"),
+            entry_low=float(data.get("entry_low") or 0.0),  # type: ignore[arg-type]
+            entry_high=float(data.get("entry_high") or 0.0),  # type: ignore[arg-type]
+            entry_mid=float(data.get("entry_mid") or 0.0),  # type: ignore[arg-type]
+            stop_price=float(data.get("stop_price") or 0.0),  # type: ignore[arg-type]
+            tp1_price=float(data.get("tp1_price") or 0.0),  # type: ignore[arg-type]
+            tp2_price=float(data.get("tp2_price") or 0.0),  # type: ignore[arg-type]
+            daily_atr_pct=float(data.get("daily_atr_pct") or 0.0),  # type: ignore[arg-type]
+            potential_pct=float(data.get("potential_pct") or 0.0),  # type: ignore[arg-type]
+            risk_reward=float(data.get("risk_reward") or 0.0),  # type: ignore[arg-type]
+            confluence_score=int(data.get("confluence_score") or 0),  # type: ignore[arg-type]
+            confluence_reasons_ru=reasons,
+            carry_note_ru=str(data.get("carry_note_ru") or ""),
+            holding_window_ru=str(data.get("holding_window_ru") or ""),
+            detected_at=detected,
+            horizon=horizon,
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class ActiveSwingState:

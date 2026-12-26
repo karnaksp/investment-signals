@@ -46,12 +46,19 @@
         reason: "",
       },
     },
+    swingLabUi: {
+      data: null,
+      sortBy: "avg_net_pct",
+      sortDir: "desc",
+      toast: null,
+    },
   };
 
   const nav = [
     ["triage", "Triage", "TR"],
     ["radar", "Компас", "RD"],
     ["shadow", "Shadow Lab", "SH"],
+    ["swing-lab", "Swing Lab", "SW"],
     ["pulse", "Пульс", "PL"],
     ["audience", "Аудитория TG", "TG"],
     ["status", "Status", "ST"],
@@ -2276,6 +2283,143 @@
     renderShadowContent();
   }
 
+  function renderSwingLabContent() {
+    const data = state.swingLabUi.data;
+    if (!data) return;
+    const ui = state.swingLabUi;
+    const allRows = Array.isArray(data.verdicts) ? data.verdicts : [];
+    const dir = ui.sortDir === "asc" ? 1 : -1;
+    const rows = allRows.slice().sort((a, b) => {
+      const f = ui.sortBy;
+      const isText = f === "key" || f === "class_code" || f === "effective_mode" || f === "gate_status";
+      if (isText) {
+        return String(a[f] || "").localeCompare(String(b[f] || "")) * dir;
+      }
+      const av = finiteNumberOrNull(a[f]);
+      const bv = finiteNumberOrNull(b[f]);
+      if (av == null && bv == null) return 0;
+      if (av == null) return 1;
+      if (bv == null) return -1;
+      return (av - bv) * dir;
+    });
+    const counts = { LIVE: 0, SHADOW: 0, OFF: 0 };
+    allRows.forEach((r) => {
+      if (counts[r.effective_mode] != null) counts[r.effective_mode] += 1;
+    });
+    const th = (field, label, cls) => {
+      const active = ui.sortBy === field;
+      const ind = active ? (ui.sortDir === "asc" ? "▲" : "▼") : "⇅";
+      return `<th class="sortable ${active ? "is-sorted" : ""} ${cls || ""}" data-sw-sort="${esc(field)}">${esc(label)}<span class="sort-ind">${ind}</span></th>`;
+    };
+    const tbody = rows.map((r) => {
+      const mode = r.effective_mode || "SHADOW";
+      const avg = finiteNumberOrNull(r.avg_net_pct);
+      const cls = avg == null ? "" : avg >= 0 ? "num-pos" : "num-neg";
+      const mCls = mode === "LIVE" ? "b-delivered" : mode === "OFF" ? "b-low" : "b-medium";
+      return `
+        <tr>
+          <td><code>${esc(r.signal_type)}</code>${r.reason_ru ? `<div class="det-sub" title="${esc(r.reason_ru)}">${esc(r.reason_ru)}</div>` : ""}</td>
+          <td>${esc(r.class_code || "-")}</td>
+          <td class="num">${esc(r.n != null ? r.n : "-")}</td>
+          <td class="num">${esc(fmtFixed(r.win_rate_pct, 1, "%"))}</td>
+          <td class="num ${cls}"><b>${esc(fmtSignedFixed(r.avg_net_pct, 2, "%"))}</b></td>
+          <td class="num">${esc(fmtFixed(r.profit_factor, 2))}</td>
+          <td class="num">${r.wf_stable ? "✓" : "—"}</td>
+          <td>${badge(mode, mCls)}${r.is_manual ? ` <span class="muted">(manual)</span>` : r.is_baseline ? ` <span class="muted">(base)</span>` : ""}</td>
+          <td>
+            <div class="det-actions">
+              <button class="mode-btn ${mode === "LIVE" ? "is-live" : ""}" data-sw-key="${esc(r.key)}" data-sw-mode="LIVE">LIVE</button>
+              <button class="mode-btn ${mode === "SHADOW" ? "is-shadow" : ""}" data-sw-key="${esc(r.key)}" data-sw-mode="SHADOW">SHADOW</button>
+              <button class="mode-btn ${mode === "OFF" ? "is-off" : ""}" data-sw-key="${esc(r.key)}" data-sw-mode="OFF">OFF</button>
+              ${r.is_manual ? `<button class="mode-btn is-auto" data-sw-key="${esc(r.key)}" data-sw-mode="AUTO">AUTO</button>` : ""}
+            </div>
+          </td>
+        </tr>`;
+    }).join("");
+    const trRows = (Array.isArray(data.transitions) ? data.transitions : []).map((t) => `
+      <tr>
+        <td class="mono">${esc(shortTime(t.at_iso || t.at))}</td>
+        <td><code>${esc(t.signal_type)}</code></td>
+        <td>${esc(t.action || "-")}</td>
+        <td class="mono">${esc(t.previous_mode || "-")} → ${esc(t.new_mode || "-")}</td>
+        <td class="clip" title="${esc(t.reason_ru || "")}">${esc(t.reason_ru || "-")}</td>
+      </tr>`).join("");
+    const toast = ui.toast ? `<div class="shadow-toast ${ui.toast.isErr ? "is-err" : ""}">${esc(ui.toast.msg)}</div>` : "";
+    view().innerHTML = `
+      <div class="page-head">
+        <div>
+          <h1>Swing Lab</h1>
+          <p>Автономная ротация среднесрочных сетапов (Shadow → SWING, ежесуточно в 23:40 МСК).</p>
+        </div>
+        <button id="swRefreshBtn" class="primary">Обновить</button>
+      </div>
+      ${toast}
+      <div class="grid metrics">
+        ${miniMetric("Статус", data.status || "-")}
+        ${miniMetric("Наблюдений", data.observations_count || 0)}
+        ${miniMetric("Обновлено", data.audited_at ? shortTime(data.audited_at) : "-")}
+        ${miniMetric("Режимы", `${allRows.length}`, `LIVE ${counts.LIVE} · SH ${counts.SHADOW} · OFF ${counts.OFF}`)}
+        ${miniMetric("Ручные overrides", Object.keys(data.manual_overrides || {}).length)}
+      </div>
+      <section class="panel">
+        <div class="panel-head"><h2>Сетапы SWING по классам активов</h2></div>
+        <div class="panel-body" style="padding:0;">${wrapTable(`<div class="table-scroll"><table><thead><tr>
+          ${th("key", "Сетап")}
+          ${th("class_code", "Класс")}
+          ${th("n", "N", "num")}
+          ${th("win_rate_pct", "Win%", "num")}
+          ${th("avg_net_pct", "Ср. net%", "num")}
+          ${th("profit_factor", "PF", "num")}
+          ${th("wf_stable", "WF", "num")}
+          ${th("effective_mode", "Режим")}
+          <th>Управление</th>
+        </tr></thead><tbody>${tbody || "<tr><td colspan='9' class='muted'>Нет данных</td></tr>"}</tbody></table></div>`)}</div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Последние переходы SWING Lab</h2></div>
+        <div class="panel-body" style="padding:0;">${wrapTable(`<table><thead><tr><th>Время</th><th>Ключ</th><th>Действие</th><th>Переход</th><th>Причина</th></tr></thead><tbody>${trRows || "<tr><td colspan='5' class='muted'>Переходов пока нет</td></tr>"}</tbody></table>`)}</div>
+      </section>
+    `;
+    const refBtn = document.getElementById("swRefreshBtn");
+    if (refBtn) refBtn.addEventListener("click", () => pageSwingLab());
+    view().querySelectorAll("th[data-sw-sort]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const f = el.dataset.swSort;
+        if (ui.sortBy === f) ui.sortDir = ui.sortDir === "asc" ? "desc" : "asc";
+        else {
+          ui.sortBy = f;
+          ui.sortDir = f === "key" || f === "class_code" || f === "effective_mode" ? "asc" : "desc";
+        }
+        renderSwingLabContent();
+      });
+    });
+    view().querySelectorAll("button[data-sw-key]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          await api("/admin/api/swing-lab/toggle", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ key: btn.dataset.swKey, mode: btn.dataset.swMode }),
+          });
+          ui.toast = { msg: `${btn.dataset.swKey} → ${btn.dataset.swMode}`, isErr: false };
+          await pageSwingLab();
+        } catch (err) {
+          btn.disabled = false;
+          ui.toast = { msg: "Ошибка: " + (err && err.message ? err.message : String(err)), isErr: true };
+          renderSwingLabContent();
+        }
+      });
+    });
+  }
+
+  async function pageSwingLab() {
+    if (!state.swingLabUi.data) showLoading("Swing Lab");
+    const data = await api("/admin/api/swing-lab");
+    state.swingLabUi.data = data;
+    renderSwingLabContent();
+  }
+
   async function pagePulse() {
     showLoading("Пульс системы");
     const d = await api("/admin/api/pulse");
@@ -2596,6 +2740,7 @@
       if (r.name === "signals") await pageSignals();
       else if (r.name === "radar") await pageRadar();
       else if (r.name === "shadow") await pageShadow();
+      else if (r.name === "swing-lab") await pageSwingLab();
       else if (r.name === "pulse") await pagePulse();
       else if (r.name === "audience") await pageAudience();
       else if (r.name === "status") await pageStatus();
