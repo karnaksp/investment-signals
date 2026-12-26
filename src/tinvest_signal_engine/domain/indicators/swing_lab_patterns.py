@@ -1363,6 +1363,213 @@ def detect_swing_connors_rsi2_90_prevconf_short(
     )
 
 
+def _obv_series(bars: Sequence[DailyBar], lookback: int = 25) -> list[float]:
+    sub = bars[-(lookback + 1) :]
+    val = 0.0
+    out = [0.0]
+    for idx in range(1, len(sub)):
+        if sub[idx].close > sub[idx - 1].close:
+            val += sub[idx].volume
+        elif sub[idx].close < sub[idx - 1].close:
+            val -= sub[idx].volume
+        out.append(val)
+    return out
+
+
+def _wilder_adx_di(
+    bars: Sequence[DailyBar],
+    *,
+    period: int = 14,
+) -> list[tuple[float, float, float]]:
+    """Return recent ``(adx, plus_di, minus_di)`` tuples using Wilder smoothing."""
+    if len(bars) < period * 2 + 6 or period <= 0:
+        return []
+    sub = bars[-(period * 3 + 12) :]
+    trs: list[float] = []
+    pdms: list[float] = []
+    mdms: list[float] = []
+    for idx in range(1, len(sub)):
+        cur = sub[idx]
+        prv = sub[idx - 1]
+        trs.append(_true_range(cur, prv.close))
+        up = cur.high - prv.high
+        dn = prv.low - cur.low
+        pdms.append(up if (up > dn and up > 0.0) else 0.0)
+        mdms.append(dn if (dn > up and dn > 0.0) else 0.0)
+    tr_s = sum(trs[:period])
+    pdm_s = sum(pdms[:period])
+    mdm_s = sum(mdms[:period])
+    dxs: list[float] = []
+    dis: list[tuple[float, float]] = []
+    for idx in range(period, len(trs)):
+        tr_s = tr_s - tr_s / period + trs[idx]
+        pdm_s = pdm_s - pdm_s / period + pdms[idx]
+        mdm_s = mdm_s - mdm_s / period + mdms[idx]
+        pdi = (100.0 * pdm_s / tr_s) if tr_s > 1e-12 else 0.0
+        mdi = (100.0 * mdm_s / tr_s) if tr_s > 1e-12 else 0.0
+        di_sum = pdi + mdi
+        dxs.append((100.0 * abs(pdi - mdi) / di_sum) if di_sum > 1e-12 else 0.0)
+        dis.append((pdi, mdi))
+    if len(dxs) < period + 5:
+        return []
+    adx = sum(dxs[:period]) / period
+    out: list[tuple[float, float, float]] = []
+    for idx in range(period, len(dxs)):
+        adx = (adx * (period - 1) + dxs[idx]) / period
+        out.append((adx, dis[idx][0], dis[idx][1]))
+    return out[-10:]
+
+
+def _bars_for_regime_filter(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> Sequence[DailyBar] | None:
+    """Filter weekend sessions on TQBR and US equity perps while keeping crypto/SPBFUT raw."""
+    if not bars:
+        return None
+    use_weekday = (
+        instrument_id.upper().endswith("_TQBR")
+        or _is_us_equity_perp(ticker, instrument_id)
+    )
+    if use_weekday:
+        if bars[-1].ts.weekday() >= 5:
+            return None
+        return _weekday_bars(bars)
+    return bars
+
+
+def detect_swing_obv_brk20_mid_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect OBV 20-bar breakdown below the 20-bar range midpoint and prior low (zero EMA)."""
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 26:
+        return None
+    last = fb[-1]
+    prev = fb[-2]
+    mid20 = 0.5 * (max(b.high for b in fb[-21:-1]) + min(b.low for b in fb[-21:-1]))
+    if not (
+        last.close < mid20
+        and last.close < prev.low
+        and _bar_close_pos(last) <= 0.35
+    ):
+        return None
+    obv = _obv_series(fb, lookback=25)
+    if len(obv) < 21 or obv[-1] >= min(obv[-21:-1]):
+        return None
+    atr14 = compute_daily_atr(fb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_obv_brk20_mid_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            "Пробой 20д минимума OBV (подтверждение оттока объёма)",
+            f"закрытие под серединой 20д диапазона ({mid20:g}) и минимумом {prev.low:g}",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def detect_swing_adx_comp_diflip_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Wilder ADX(14)<=20 compression releasing via bearish -DI/+DI flip and ADX curl."""
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 42:
+        return None
+    last = fb[-1]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    series = _wilder_adx_di(fb, period=14)
+    if len(series) < 6:
+        return None
+    min_prior_adx = min(x[0] for x in series[-6:-1])
+    prev_adx, prev_pdi, prev_mdi = series[-2]
+    cur_adx, cur_pdi, cur_mdi = series[-1]
+    if not (
+        min_prior_adx <= 20.0
+        and prev_mdi <= prev_pdi
+        and cur_mdi > cur_pdi
+        and cur_adx > prev_adx
+    ):
+        return None
+    atr14 = compute_daily_atr(fb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_adx_comp_diflip_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–7 дн.",
+        reasons=(
+            f"Сжатие ADX(14) (мин. {min_prior_adx:.1f} ≤ 20) с разворотом вверх ({cur_adx:.1f})",
+            f"медвежий кросс -DI ({cur_mdi:.1f}) > +DI ({cur_pdi:.1f})",
+        ),
+    )
+
+
+def detect_swing_adx_comp_diflip_mid_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Wilder ADX(14)<=22 compression + bearish -DI/+DI flip below 20-bar midpoint."""
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 42:
+        return None
+    last = fb[-1]
+    mid20 = 0.5 * (max(b.high for b in fb[-21:-1]) + min(b.low for b in fb[-21:-1]))
+    if last.close >= mid20 or _bar_close_pos(last) > 0.40:
+        return None
+    series = _wilder_adx_di(fb, period=14)
+    if len(series) < 6:
+        return None
+    min_prior_adx = min(x[0] for x in series[-6:-1])
+    _, prev_pdi, prev_mdi = series[-2]
+    cur_adx, cur_pdi, cur_mdi = series[-1]
+    if not (min_prior_adx <= 22.0 and prev_mdi <= prev_pdi and cur_mdi > cur_pdi):
+        return None
+    atr14 = compute_daily_atr(fb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_adx_comp_diflip_mid_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–7 дн.",
+        reasons=(
+            f"Сжатие ADX(14) (мин. {min_prior_adx:.1f} ≤ 22, текущ. {cur_adx:.1f})",
+            f"кросс -DI ({cur_mdi:.1f}) > +DI ({cur_pdi:.1f}) под серединой 20д диапазона ({mid20:g})",
+        ),
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -1385,6 +1592,9 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_supertrend_pb_short",
         "swing_hurst_pb_down_short",
         "swing_connors_rsi2_90_prevconf_short",
+        "swing_obv_brk20_mid_short",
+        "swing_adx_comp_diflip_short",
+        "swing_adx_comp_diflip_mid_short",
     }
 )
 
@@ -1405,6 +1615,9 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_supertrend_pb_short,
     detect_swing_hurst_pb_down_short,
     detect_swing_connors_rsi2_90_prevconf_short,
+    detect_swing_obv_brk20_mid_short,
+    detect_swing_adx_comp_diflip_short,
+    detect_swing_adx_comp_diflip_mid_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

@@ -94,6 +94,10 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_supertrend_pb_short",
         "swing_hurst_pb_down_short",
         "swing_connors_rsi2_90_prevconf_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 7: OBV / ADX-DI)
+        "swing_obv_brk20_mid_short",
+        "swing_adx_comp_diflip_short",
+        "swing_adx_comp_diflip_mid_short",
     }
 )
 
@@ -159,6 +163,9 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_supertrend_pb_short": "SuperTrend(10, 3×ATR): откат по медвежьему режиму вниз",
     "swing_hurst_pb_down_short": "Режим Хёрста (H₆₄ > 0.52): слабый отскок вниз",
     "swing_connors_rsi2_90_prevconf_short": "Connors RSI(2)[t-1] ≥ 90 + подтверждённый слом вниз",
+    "swing_obv_brk20_mid_short": "Пробой 20д минимума OBV под серединой диапазона вниз",
+    "swing_adx_comp_diflip_short": "Сжатие ADX(14) ≤ 20 + медвежий кросс -DI/+DI",
+    "swing_adx_comp_diflip_mid_short": "Сжатие ADX(14) ≤ 22 + кросс -DI/+DI под серединой 20д",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"

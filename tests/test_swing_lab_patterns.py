@@ -12,6 +12,8 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     SWING_LAB_DETECTORS,
     SWING_LAB_POSITIONING_DETECTORS,
     SWING_LAB_SHADOW_SIGNAL_TYPES,
+    detect_swing_adx_comp_diflip_mid_short,
+    detect_swing_adx_comp_diflip_short,
     detect_swing_bb_kc_squeeze_short,
     detect_swing_clenow_r2_pb_short,
     detect_swing_connors_rsi2_90_prevconf_short,
@@ -24,6 +26,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_ml_confluence5_short,
     detect_swing_ml_exhaustion_lr_short,
     detect_swing_nr7_context_break_short,
+    detect_swing_obv_brk20_mid_short,
     detect_swing_oi_crowd_z_rev_short,
     detect_swing_oi_djur_surge_short,
     detect_swing_oi_retail_trap_short,
@@ -89,10 +92,13 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_supertrend_pb_short",
             "swing_hurst_pb_down_short",
             "swing_connors_rsi2_90_prevconf_short",
+            "swing_obv_brk20_mid_short",
+            "swing_adx_comp_diflip_short",
+            "swing_adx_comp_diflip_mid_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 16
+    assert len(SWING_LAB_DETECTORS) == 19
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -723,3 +729,61 @@ def test_moex_iss_pagination_and_okx_equity_perp_mapping(monkeypatch) -> None:
     assert okx_urls[0].endswith("/candles")
     assert okx_urls[1].endswith("/history-candles")
     assert okx_bars[0].ts < okx_bars[-1].ts
+
+
+def test_obv_brk20_mid_short_triggers_and_guards_weekends() -> None:
+    dates = _weekdays(30)
+    bars: list[DailyBar] = []
+    # Mild oscillation around 100 with normal volume
+    for i in range(28):
+        px = 100.0 + (2.0 if i % 2 == 0 else -1.5)
+        bars.append(DailyBar(dates[i], px, px + 1.2, px - 1.2, px, 1000.0))
+    # Weak down bar below 20d midpoint (~100.25) with heavy volume drives OBV to a new 20d low
+    bars.append(DailyBar(dates[28], 99.5, 100.0, 96.5, 97.0, 2500.0))
+    # Trigger bar breaks prev.low (96.5), stays below mid20, closes near low, OBV hits new low
+    bars.append(DailyBar(dates[29], 96.8, 97.0, 92.0, 92.4, 2000.0))
+
+    cand = detect_swing_obv_brk20_mid_short("SBER", "SBER_TQBR", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_obv_brk20_mid_short"
+    assert cand.direction == "short"
+
+    sat = datetime(2026, 2, 14, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*bars[:-1], DailyBar(sat, 96.8, 97.0, 92.0, 92.4, 2000.0)]
+    assert detect_swing_obv_brk20_mid_short("SBER", "SBER_TQBR", bars_sat) is None
+    assert detect_swing_obv_brk20_mid_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_obv_brk20_mid_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat) is not None
+
+
+def test_adx_comp_diflip_short_variants_trigger_and_guard_weekends() -> None:
+    dates = _weekdays(48)
+    bars: list[DailyBar] = []
+    # Sideways chop (low ADX <= 20) with a gentle up tilt on bars 44-46 so +DI > -DI
+    for i in range(44):
+        osc = 0.8 if i % 2 == 0 else -0.8
+        px = 100.0 + osc
+        bars.append(DailyBar(dates[i], px, px + 1.4, px - 1.4, px, 1000.0))
+    # Mild upward drift so +DI sits slightly above -DI while ADX remains compressed (<= 20)
+    for j in range(3):
+        px = 100.2 + j * 1.1
+        bars.append(DailyBar(dates[44 + j], px - 0.5, px + 1.2, px - 0.6, px + 0.6, 1000.0))
+    # Sharp bearish breakdown below 20d midpoint (~100.9) flips -DI > +DI and curls ADX up
+    bars.append(DailyBar(dates[47], 102.0, 102.2, 94.0, 94.4, 1500.0))
+
+    c_flip = detect_swing_adx_comp_diflip_short("GAZP", "GAZP_TQBR", bars)
+    assert c_flip is not None
+    assert c_flip.signal_type == "swing_adx_comp_diflip_short"
+    assert c_flip.direction == "short"
+
+    c_mid = detect_swing_adx_comp_diflip_mid_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars)
+    assert c_mid is not None
+    assert c_mid.signal_type == "swing_adx_comp_diflip_mid_short"
+    assert c_mid.direction == "short"
+
+    sat = datetime(2026, 3, 14, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*bars[:-1], DailyBar(sat, 102.0, 102.2, 94.0, 94.4, 1500.0)]
+    assert detect_swing_adx_comp_diflip_short("GAZP", "GAZP_TQBR", bars_sat) is None
+    assert detect_swing_adx_comp_diflip_mid_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_adx_comp_diflip_mid_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat) is not None
