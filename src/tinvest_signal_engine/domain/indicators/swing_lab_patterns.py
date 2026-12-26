@@ -2299,6 +2299,184 @@ def detect_swing_vwap10_pb_short(
     )
 
 
+def _smma_series(vals: Sequence[float], period: int) -> list[float | None]:
+    """Compute Smoothed Moving Average (SMMA / Wilder) causally over ``vals``."""
+    n = len(vals)
+    out: list[float | None] = [None] * n
+    if n < period or period <= 0:
+        return out
+    acc = sum(vals[:period]) / period
+    out[period - 1] = acc
+    for idx in range(period, n):
+        acc = (acc * (period - 1) + vals[idx]) / period
+        out[idx] = acc
+    return out
+
+
+def _causal_last_down_fractal(bars: Sequence[DailyBar], end_len: int, *, wing: int = 2) -> float | None:
+    """Return the latest causal 5-bar down-fractal low confirmed strictly before ``end_len``."""
+    last_low: float | None = None
+    for idx in range(2 * wing, end_len):
+        center = idx - wing
+        lo = bars[center].low
+        if all(
+            lo < bars[k].low
+            for k in range(center - wing, center + wing + 1)
+            if k != center
+        ):
+            last_low = lo
+    return last_low
+
+
+def _ema_series(vals: Sequence[float], period: int) -> list[float]:
+    if not vals:
+        return []
+    k = 2.0 / (period + 1.0)
+    out = [vals[0]]
+    for val in vals[1:]:
+        out.append(k * val + (1.0 - k) * out[-1])
+    return out
+
+
+def _kvo_lines(
+    bars: Sequence[DailyBar],
+    *,
+    fast: int = 34,
+    slow: int = 55,
+    signal: int = 13,
+) -> tuple[list[float], list[float]]:
+    """Compute Klinger Volume Oscillator and its signal line over ``bars``."""
+    n = len(bars)
+    hlc = [b.high + b.low + b.close for b in bars]
+    vfs = [0.0] * n
+    trend = 1
+    cm = 0.0
+    prev_dm = bars[0].high - bars[0].low
+    for idx in range(1, n):
+        t_new = 1 if hlc[idx] > hlc[idx - 1] else -1
+        dm = bars[idx].high - bars[idx].low
+        if t_new == trend:
+            cm += dm
+        else:
+            cm = prev_dm + dm
+            trend = t_new
+        prev_dm = dm
+        temp = abs(2.0 * (dm / cm - 1.0)) if cm > 1e-12 else 0.0
+        vfs[idx] = bars[idx].volume * temp * trend * 100.0
+    e_fast = _ema_series(vfs, fast)
+    e_slow = _ema_series(vfs, slow)
+    kvo = [e_fast[i] - e_slow[i] for i in range(n)]
+    return kvo, _ema_series(kvo, signal)
+
+
+def detect_swing_allig_mouth_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect bearish Bill Williams Alligator widening mouth breaking a causal down-fractal.
+
+    Uses a bounded 120-bar trailing slice so SMMA(13,8,5) matches the live scanner window
+    with zero truncation drift. Filters thin weekend bars on TQBR and US equity perpetuals.
+    """
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 32:
+        return None
+    sub = fb[-120:]
+    n = len(sub)
+    last = sub[-1]
+    prev = sub[-2]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    hl2 = [0.5 * (b.high + b.low) for b in sub]
+    sm_jaw = _smma_series(hl2, 13)
+    sm_teeth = _smma_series(hl2, 8)
+    sm_lips = _smma_series(hl2, 5)
+    jaw_cur = sm_jaw[n - 1 - 8]
+    teeth_cur = sm_teeth[n - 1 - 5]
+    lips_cur = sm_lips[n - 1 - 3]
+    jaw_prev5 = sm_jaw[n - 1 - 5 - 8]
+    lips_prev5 = sm_lips[n - 1 - 5 - 3]
+    if None in (jaw_cur, teeth_cur, lips_cur, jaw_prev5, lips_prev5):
+        return None
+    if not (
+        lips_cur < teeth_cur < jaw_cur
+        and (jaw_cur - lips_cur) > (jaw_prev5 - lips_prev5)
+    ):
+        return None
+    df_cur = _causal_last_down_fractal(sub, n, wing=2)
+    df_prev = _causal_last_down_fractal(sub, n - 1, wing=2)
+    if df_cur is None or df_prev is None:
+        return None
+    if not (prev.close >= df_prev and last.close < df_cur):
+        return None
+    atr14 = compute_daily_atr(sub[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_allig_mouth_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            "Alligator Williams (13/8/5): раскрытие пасти вниз (Lips < Teeth < Jaw)",
+            f"пробой подтверждённого нижнего фрактала {df_cur:g} (закрытие ≤40% диапазона)",
+        ),
+    )
+
+
+def detect_swing_kvo_sig_dn_ols_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Klinger Volume Oscillator(34,55,13) bearish signal cross in OLS(40) downtrend.
+
+    Uses a bounded 120-bar trailing slice so KVO EMAs match the live scanner window
+    with zero truncation drift. Filters thin weekend bars on TQBR and US equity perpetuals.
+    """
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 66:
+        return None
+    sub = fb[-120:]
+    last = sub[-1]
+    prev = sub[-2]
+    if last.close >= prev.low or _bar_close_pos(last) > 0.40:
+        return None
+    ols = _ols_series_stats([math.log(max(1e-9, b.close)) for b in sub[-41:-1]])
+    if ols is None or ols[0] >= 0.0:
+        return None
+    kvo, sig = _kvo_lines(sub, fast=34, slow=55, signal=13)
+    if not (kvo[-1] < sig[-1] and kvo[-2] >= sig[-2]):
+        return None
+    atr14 = compute_daily_atr(sub[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_kvo_sig_dn_ols_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Klinger Volume Oscillator(34,55,13): пересечение сигнальной вниз в OLS(40) (R²={ols[2]:.2f})",
+            f"слом минимума пред. дня {prev.low:g} (закрытие ≤40% диапазона)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -2336,6 +2514,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_ao_saucer_crypto_short",
         "swing_ao_twin_peaks_short",
         "swing_vwap10_pb_short",
+        "swing_allig_mouth_short",
+        "swing_kvo_sig_dn_ols_short",
     }
 )
 
@@ -2371,6 +2551,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_ao_saucer_crypto_short,
     detect_swing_ao_twin_peaks_short,
     detect_swing_vwap10_pb_short,
+    detect_swing_allig_mouth_short,
+    detect_swing_kvo_sig_dn_ols_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

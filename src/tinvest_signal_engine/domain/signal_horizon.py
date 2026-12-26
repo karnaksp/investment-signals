@@ -113,6 +113,9 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_ao_saucer_crypto_short",
         "swing_ao_twin_peaks_short",
         "swing_vwap10_pb_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 11: Williams Alligator+Fractal / KVO)
+        "swing_allig_mouth_short",
+        "swing_kvo_sig_dn_ols_short",
     }
 )
 
@@ -193,6 +196,8 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_ao_saucer_crypto_short": "Awesome Oscillator(5,34): медвежье блюдце ниже 0 (крипто 24/7)",
     "swing_ao_twin_peaks_short": "Awesome Oscillator(5,34): медвежьи двойные пики выше 0",
     "swing_vwap10_pb_short": "Возврат под 10д VWAP в нисходящем OLS(40) тренде",
+    "swing_allig_mouth_short": "Alligator Williams (раскрытие вниз) + пробой нижнего фрактала",
+    "swing_kvo_sig_dn_ols_short": "Klinger Volume Oscillator(34,55,13): кросс вниз в OLS(40) тренде",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"

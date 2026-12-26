@@ -14,6 +14,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     SWING_LAB_SHADOW_SIGNAL_TYPES,
     detect_swing_adx_comp_diflip_mid_short,
     detect_swing_adx_comp_diflip_short,
+    detect_swing_allig_mouth_short,
     detect_swing_ao_saucer_crypto_short,
     detect_swing_ao_twin_peaks_short,
     detect_swing_bb_kc_squeeze_short,
@@ -29,6 +30,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_ichi_cloud_brk_crypto_short,
     detect_swing_id_nr4_expansion_short,
     detect_swing_ifish5_os_ols_crypto_long,
+    detect_swing_kvo_sig_dn_ols_short,
     detect_swing_lab_candidates,
     detect_swing_linreg_chan_rev_short,
     detect_swing_mass_bulge_efi_short,
@@ -119,10 +121,12 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_ao_saucer_crypto_short",
             "swing_ao_twin_peaks_short",
             "swing_vwap10_pb_short",
+            "swing_allig_mouth_short",
+            "swing_kvo_sig_dn_ols_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 31
+    assert len(SWING_LAB_DETECTORS) == 33
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -1175,3 +1179,93 @@ def test_vwap10_pb_short_triggers_and_guards_weekends() -> None:
     assert detect_swing_vwap10_pb_short("LKOH", "LKOH_TQBR", bars_sat) is None
     assert detect_swing_vwap10_pb_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
     assert detect_swing_vwap10_pb_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat) is not None
+
+
+def test_allig_mouth_short_triggers_guards_weekends_and_slice_parity() -> None:
+    dates = _weekdays(135)
+    # Long gentle uptrend then steep accelerating downtrend opens bearish Alligator mouth
+    bars: list[DailyBar] = [
+        DailyBar(dates[i], 200.0 + i * 0.2, 201.0 + i * 0.2, 199.0 + i * 0.2, 200.2 + i * 0.2, 1000.0)
+        for i in range(95)
+    ]
+    base = bars[-1].close
+    for j in range(30):
+        px = base - j * 1.4
+        bars.append(DailyBar(dates[95 + j], px + 0.6, px + 1.0, px - 1.0, px, 1000.0))
+    # Clear 5-bar down-fractal low at idx 127 (flanked by strictly higher lows on 125,126,128,129)
+    low_ref = bars[-1].close
+    bars.append(DailyBar(dates[125], low_ref - 1.0, low_ref, low_ref - 2.0, low_ref - 1.2, 1000.0))
+    bars.append(DailyBar(dates[126], low_ref - 1.2, low_ref - 0.2, low_ref - 2.5, low_ref - 1.5, 1000.0))
+    frac_low = low_ref - 6.0
+    bars.append(DailyBar(dates[127], low_ref - 1.5, low_ref - 0.8, frac_low, low_ref - 3.0, 1000.0))
+    bars.append(DailyBar(dates[128], low_ref - 3.0, low_ref - 1.5, low_ref - 4.0, low_ref - 3.5, 1000.0))
+    bars.append(DailyBar(dates[129], low_ref - 3.5, low_ref - 2.0, low_ref - 4.5, low_ref - 4.0, 1000.0))
+    # Steep accelerating leg expands (Jaw - Lips) while staying above frac_low on prev bar, then breaks frac_low
+    bars.append(DailyBar(dates[130], low_ref - 4.0, low_ref - 3.2, frac_low + 0.3, frac_low + 0.5, 1000.0))
+    bars.append(DailyBar(dates[131], frac_low + 0.4, frac_low + 0.8, frac_low - 8.0, frac_low - 7.5, 1400.0))
+    sample = bars[:132]
+
+    cand = detect_swing_allig_mouth_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_allig_mouth_short"
+    assert cand.direction == "short"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_allig_mouth_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    last = sample[-1]
+    bars_sat = [*sample[:-1], DailyBar(sat, last.open, last.high, last.low, last.close, last.volume)]
+    assert detect_swing_allig_mouth_short("SBER", "SBER_TQBR", bars_sat) is None
+    assert detect_swing_allig_mouth_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_allig_mouth_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat) is not None
+
+
+def test_kvo_sig_dn_ols_short_triggers_guards_weekends_and_slice_parity() -> None:
+    dates = _weekdays(135)
+    # 120-bar downward OLS(40) trend with a mid-section heavy-volume bounce pushing KVO above signal
+    bars: list[DailyBar] = []
+    px = 260.0
+    for i in range(118):
+        px -= 0.7
+        bars.append(DailyBar(dates[i], px + 0.5, px + 1.2, px - 1.2, px, 1000.0))
+    # 12-bar volume-heavy bounce lifts KVO above its 13-EMA signal while OLS(40) remains negative
+    for j in range(12):
+        px += 1.0
+        bars.append(DailyBar(dates[118 + j], px - 0.5, px + 2.5, px - 1.0, px + 0.8, 3500.0))
+    # Steep down bar reverses Volume Force negatively so KVO crosses below signal and breaks prior low
+    prev_lo = bars[-1].low
+    bars.append(
+        DailyBar(dates[130], prev_lo + 1.5, prev_lo + 2.0, prev_lo - 12.0, prev_lo - 11.5, 9000.0)
+    )
+    bars.append(
+        DailyBar(dates[131], prev_lo - 11.0, prev_lo - 10.5, prev_lo - 26.0, prev_lo - 25.0, 12000.0)
+    )
+    found_idx = None
+    found_cand = None
+    for end in range(125, len(bars) + 1):
+        cand = detect_swing_kvo_sig_dn_ols_short("SiH7", "SiH7_SPBFUT", bars[:end])
+        if cand is not None:
+            found_idx = end
+            found_cand = cand
+            break
+    assert found_idx is not None
+    assert found_cand is not None
+    assert found_cand.signal_type == "swing_kvo_sig_dn_ols_short"
+    assert found_cand.direction == "short"
+
+    sample = bars[:found_idx]
+    cand_120 = detect_swing_kvo_sig_dn_ols_short("SiH7", "SiH7_SPBFUT", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == found_cand.entry_mid
+
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    last = sample[-1]
+    bars_sat = [*sample[:-1], DailyBar(sat, last.open, last.high, last.low, last.close, last.volume)]
+    assert detect_swing_kvo_sig_dn_ols_short("SBER", "SBER_TQBR", bars_sat) is None
+    assert detect_swing_kvo_sig_dn_ols_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_kvo_sig_dn_ols_short("SiH7", "SiH7_SPBFUT", bars_sat) is not None
