@@ -267,13 +267,13 @@ def test_delivery_notional_floors_for_bridged_live_signals(monkeypatch: pytest.M
     monkeypatch.setenv("SIGNAL_DELIVERY_DEFAULT_MIN_NOTIONAL_RUB", "100000000")
     thresholds = DeliveryNotionalThresholds(RuntimeSettings.from_env())
 
-    # SOLUSDF 5m turnover ~51k RUB passes new 25k crypto-basis floor, 10k fails
-    assert thresholds.allows("okx_moex_basis_jump_mr_short", {"window_notional": 51_066.0}, class_code="SPBFUT", ticker="SOLUSDF") is True
-    assert thresholds.allows("okx_moex_basis_jump_mr_short", {"window_notional": 10_000.0}, class_code="SPBFUT", ticker="SOLUSDF") is False
+    # Hard 40M RUB floor across all promoted/bridged shadow signals (no sub-40M exceptions)
+    for below in (51_066.0, 300_000.0, 1_000_000.0, 39_999_999.0):
+        assert thresholds.allows("okx_moex_basis_jump_mr_short", {"window_notional": below}, class_code="SPBFUT", ticker="SOLUSDF") is False
+        assert thresholds.allows("gap_id_ov10_fade_short", {"window_notional": below}, class_code="TQBR", ticker="SBER") is False
 
-    # Equity/futures promoted shadow floor is 250k RUB
-    assert thresholds.allows("gap_id_ov10_fade_short", {"window_notional": 300_000.0}, class_code="TQBR", ticker="SBER") is True
-    assert thresholds.allows("gap_id_ov10_fade_short", {"window_notional": 150_000.0}, class_code="TQBR", ticker="SBER") is False
+    assert thresholds.allows("okx_moex_basis_jump_mr_short", {"window_notional": 40_000_000.0}, class_code="SPBFUT", ticker="SOLUSDF") is True
+    assert thresholds.allows("gap_id_ov10_fade_short", {"window_notional": 40_000_000.0}, class_code="TQBR", ticker="SBER") is True
 
 
 def test_run_autonomous_shadow_lifecycle_cycle_end_to_end() -> None:

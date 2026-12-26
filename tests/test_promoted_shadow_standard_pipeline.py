@@ -240,7 +240,7 @@ def test_delivery_policy_gates_promoted_shadow_and_tqbr_trap_dynamically(monkeyp
         z_score=1.8,
         window_seconds=3600,
         summary="gold catchup",
-        payload={"window_notional": 2_000_000.0, "direction": "long"},
+        payload={"window_notional": 45_000_000.0, "direction": "long"},
     )
     sig_tqbr_trap = TriggerSignal(
         signal_id="tq-1",

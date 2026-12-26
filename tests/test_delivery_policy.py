@@ -781,9 +781,9 @@ def test_crh7_aggressive_trade_burst_67_89m_suppressed_and_all_trading_types_100
         ("volume_spike", "SPBFUT"),
     ):
         assert thresholds.minimum_for(st, cls) == 100_000_000.0, f"{st}/{cls}"
-    assert thresholds.minimum_for("gold_miner_catchup_long", "TQBR") == 1_000_000.0
-    assert thresholds.minimum_for("evening_thin_dislocation_short", "SPBFUT") == 1_000_000.0
-    assert thresholds.minimum_for("local_crypto_venue_spread_short", "SPBDMFUT") == 250_000.0
+    assert thresholds.minimum_for("gold_miner_catchup_long", "TQBR") == 40_000_000.0
+    assert thresholds.minimum_for("evening_thin_dislocation_short", "SPBFUT") == 40_000_000.0
+    assert thresholds.minimum_for("local_crypto_venue_spread_short", "SPBDMFUT") == 40_000_000.0
     assert thresholds.minimum_for("market_session_open", "SPBFUT") == 0.0
 
 
@@ -1073,9 +1073,9 @@ def test_global_futures_notional_tiers_and_domestic_100m_preserved(monkeypatch):
             ticker=ticker,
         )
 
-    # Promoted shadow signals on global futures keep 250K RUB floor
-    assert thresholds.minimum_for("local_crypto_venue_spread_short", "SPBDMFUT", ticker="ETHUSDperpA") == 250_000.0
-    assert thresholds.minimum_for("us_premarket_neo_lead_lag_short", "SPBDMFUT", ticker="NVDAperpA") == 250_000.0
+    # Promoted shadow signals on global futures enforce the hard 40M RUB floor
+    assert thresholds.minimum_for("local_crypto_venue_spread_short", "SPBDMFUT", ticker="ETHUSDperpA") == 40_000_000.0
+    assert thresholds.minimum_for("us_premarket_neo_lead_lag_short", "SPBDMFUT", ticker="NVDAperpA") == 40_000_000.0
 
 
 def test_zero_override_cannot_disable_global_futures_minimum(monkeypatch, tmp_path):

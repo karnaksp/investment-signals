@@ -361,39 +361,39 @@ instruments:
             attempt_count=1,
         )
 
-    # 1. Real SPBFUT SOLUSDF sum_pv=17500.55 -> 1,456,238 RUB (>= 1,000,000 RUB) passes!
+    # 1. Real SPBFUT SOLUSDF sum_pv=500000.0 -> 41,605,500 RUB (>= 40,000,000 RUB) passes!
     sender.send(
         _make_task(
             signal_type="okx_moex_basis_jump_mr_short",
             ticker="SOLUSDF",
             class_code="SPBFUT",
             entry_price=62.45,
-            window_notional=17_500.55,
+            window_notional=500_000.0,
             currency="price_units",
         )
     )
-    # 2. Real TQBR SBER sum_pv=12,000,000 RUB passes!
+    # 2. Real TQBR SBER sum_pv=45,000,000 RUB (>= 40,000,000 RUB) passes!
     sender.send(
         _make_task(
             signal_type="beta_pidiom100_eq_1500_cont_long",
             ticker="SBER",
             class_code="TQBR",
             entry_price=277.8,
-            window_notional=12_000_000.0,
+            window_notional=45_000_000.0,
             currency="price_units",
         )
     )
     assert len(sent_signals) == 2
     sol_sig, sber_sig = sent_signals
     assert sol_sig.payload["window_notional_currency"] == "RUB"
-    assert sol_sig.payload["window_notional"] == pytest.approx(17_500.55 * (0.83211 / 0.01))
-    assert sol_sig.payload["window_notional"] >= 1_000_000.0
+    assert sol_sig.payload["window_notional"] == pytest.approx(500_000.0 * (0.83211 / 0.01))
+    assert sol_sig.payload["window_notional"] >= 40_000_000.0
     assert "Оборот 5m" in str(build_signal_interpretation(sol_sig))
     assert sber_sig.payload["window_notional_currency"] == "RUB"
-    assert sber_sig.payload["window_notional"] == pytest.approx(12_000_000.0)
+    assert sber_sig.payload["window_notional"] == pytest.approx(45_000_000.0)
     assert "Оборот 5m" in str(build_signal_interpretation(sber_sig))
 
-    # 3. Genuinely illiquid SOLUSDF sum_pv=100.0 -> 8,321 RUB (< 1,000,000 RUB) is rejected!
+    # 3. Illiquid SOLUSDF sum_pv=100,000.0 -> 8,321,100 RUB (< 40,000,000 RUB) is rejected!
     with pytest.raises(DeliveryFailure, match="notional_below_delivery_threshold"):
         sender.send(
             _make_task(
@@ -401,7 +401,7 @@ instruments:
                 ticker="SOLUSDF",
                 class_code="SPBFUT",
                 entry_price=62.45,
-                window_notional=100.0,
+                window_notional=100_000.0,
                 currency="price_units",
             )
         )
