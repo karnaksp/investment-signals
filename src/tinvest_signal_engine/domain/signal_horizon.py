@@ -104,6 +104,10 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_efi13_zero_cross_short",
         "swing_er20_crypto_brk_short",
         "swing_ichi_cloud_brk_crypto_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 9: Vortex / CVI / Inverse Fisher RSI LONGs)
+        "swing_vortex14_brk15_long",
+        "swing_cvi_exp_brk_crypto_long",
+        "swing_ifish5_os_ols_crypto_long",
     }
 )
 
@@ -177,6 +181,9 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_efi13_zero_cross_short": "Elder Force Index(13): переход через 0 вниз со сломом мин.",
     "swing_er20_crypto_brk_short": "Kaufman ER(20) ≥ 0.35 + пробой 20д дна (крипто 24/7)",
     "swing_ichi_cloud_brk_crypto_short": "Пробой облака Ишимоку вниз с объёмом (крипто 24/7)",
+    "swing_vortex14_brk15_long": "Vortex(14) бычий кросс + пробой 15д максимума (лонг)",
+    "swing_cvi_exp_brk_crypto_long": "Chaikin Volatility(10,10): выход из сжатия + пробой 10д вверх (крипто 24/7)",
+    "swing_ifish5_os_ols_crypto_long": "Inverse Fisher RSI(5) разворот вверх в OLS(40) тренде (крипто 24/7)",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"

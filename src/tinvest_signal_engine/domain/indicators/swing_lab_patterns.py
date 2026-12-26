@@ -1848,6 +1848,238 @@ def detect_swing_ichi_cloud_brk_crypto_short(
     )
 
 
+def _vortex_pair(bars: Sequence[DailyBar], end_idx: int, period: int = 14) -> tuple[float, float] | None:
+    """Return ``(VI+, VI-)`` ending at ``end_idx`` inclusive using pure stdlib."""
+    if end_idx < period:
+        return None
+    sum_tr = 0.0
+    vm_plus = 0.0
+    vm_minus = 0.0
+    for j in range(end_idx - period + 1, end_idx + 1):
+        cur = bars[j]
+        prev = bars[j - 1]
+        sum_tr += _true_range(cur, prev.close)
+        vm_plus += abs(cur.high - prev.low)
+        vm_minus += abs(cur.low - prev.high)
+    if sum_tr <= 1e-12:
+        return None
+    return vm_plus / sum_tr, vm_minus / sum_tr
+
+
+def _chaikin_volatility_series(
+    bars: Sequence[DailyBar],
+    *,
+    ema_period: int = 10,
+    roc_period: int = 10,
+) -> list[float | None]:
+    """Compute Chaikin Volatility (ROC of EMA(H-L)) causally across ``bars``."""
+    n = len(bars)
+    if n == 0:
+        return []
+    k = 2.0 / (ema_period + 1.0)
+    ema_hl = [bars[0].high - bars[0].low]
+    for bar in bars[1:]:
+        ema_hl.append(k * (bar.high - bar.low) + (1.0 - k) * ema_hl[-1])
+    out: list[float | None] = [None] * n
+    warmup = ema_period + roc_period - 1
+    for i in range(warmup, n):
+        prev_ema = ema_hl[i - roc_period]
+        if prev_ema > 1e-12:
+            out[i] = (ema_hl[i] - prev_ema) / prev_ema * 100.0
+    return out
+
+
+def _inverse_fisher_rsi_series(
+    closes: Sequence[float],
+    *,
+    rsi_period: int = 5,
+    wma_period: int = 9,
+) -> list[float | None]:
+    """Compute John Ehlers Inverse Fisher Transform of Wilder RSI smoothed by WMA."""
+    n = len(closes)
+    out: list[float | None] = [None] * n
+    if n <= rsi_period + wma_period:
+        return out
+    gains = [max(0.0, closes[i] - closes[i - 1]) for i in range(1, n)]
+    losses = [max(0.0, closes[i - 1] - closes[i]) for i in range(1, n)]
+    avg_gain = sum(gains[:rsi_period]) / rsi_period
+    avg_loss = sum(losses[:rsi_period]) / rsi_period
+    rsis: list[float | None] = [None] * n
+    rsis[rsi_period] = 100.0 if avg_loss == 0.0 else 100.0 - 100.0 / (1.0 + avg_gain / avg_loss)
+    for i in range(rsi_period + 1, n):
+        avg_gain = (avg_gain * (rsi_period - 1) + gains[i - 1]) / rsi_period
+        avg_loss = (avg_loss * (rsi_period - 1) + losses[i - 1]) / rsi_period
+        rsis[i] = 100.0 if avg_loss == 0.0 else 100.0 - 100.0 / (1.0 + avg_gain / avg_loss)
+    w_sum = wma_period * (wma_period + 1) / 2.0
+    for i in range(rsi_period + wma_period - 1, n):
+        vals = [
+            0.1 * (rsis[i - wma_period + 1 + j] - 50.0)
+            for j in range(wma_period)
+            if rsis[i - wma_period + 1 + j] is not None
+        ]
+        if len(vals) == wma_period:
+            v2 = max(-10.0, min(10.0, sum(vals[j] * (j + 1) for j in range(wma_period)) / w_sum))
+            e2 = math.exp(2.0 * v2)
+            out[i] = (e2 - 1.0) / (e2 + 1.0)
+    return out
+
+
+def detect_swing_vortex14_brk15_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect fresh Vortex(14) bullish cross breaking the 15-bar high with volume.
+
+    Filters thin weekend sessions on TQBR and US equity perpetuals while keeping
+    raw 24/7 bars for crypto perpetuals and SPBFUT.
+    """
+    if not bars:
+        return None
+    if _is_us_equity_perp(ticker, instrument_id) or instrument_id.upper().endswith("_TQBR"):
+        if bars[-1].ts.weekday() >= 5:
+            return None
+        bars = _weekday_bars(bars)
+    if len(bars) < 22:
+        return None
+    last = bars[-1]
+    if _bar_close_pos(last) < 0.65:
+        return None
+    avg_vol = _avg_prior_volume(bars, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.15:
+        return None
+    hi15 = max(b.high for b in bars[-16:-1])
+    if last.close <= hi15:
+        return None
+    n = len(bars)
+    v0 = _vortex_pair(bars, n - 1, 14)
+    v1 = _vortex_pair(bars, n - 2, 14)
+    v2 = _vortex_pair(bars, n - 3, 14)
+    if v0 is None or v1 is None or v2 is None:
+        return None
+    crossed = (v0[0] > v0[1] and v1[0] <= v1[1]) or (v1[0] > v1[1] and v2[0] <= v2[1])
+    if not crossed:
+        return None
+    atr14 = compute_daily_atr(bars[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_vortex14_brk15_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Свежий бычий кросс Vortex(14) (VI+ {v0[0]:.2f} > VI- {v0[1]:.2f})",
+            f"пробой 15д максимума {hi15:g} на объёме {vol_ratio:.1f}x к норме",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def detect_swing_cvi_exp_brk_crypto_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Chaikin Volatility(10,10) expansion breakout on 24/7 crypto perpetuals only."""
+    if not _is_crypto_perp(ticker, instrument_id) or len(bars) < 35:
+        return None
+    last = bars[-1]
+    if _bar_close_pos(last) < 0.65:
+        return None
+    avg_vol = _avg_prior_volume(bars, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.15:
+        return None
+    hi10 = max(b.high for b in bars[-11:-1])
+    if last.close <= hi10:
+        return None
+    cvi = _chaikin_volatility_series(bars, ema_period=10, roc_period=10)
+    recent = cvi[-6:]
+    if any(x is None for x in recent):
+        return None
+    prior_vals = [float(x) for x in recent[:-1] if x is not None]
+    cur_cvi = float(recent[-1]) if recent[-1] is not None else -999.0
+    if min(prior_vals) > -15.0 or cur_cvi <= 0.0:
+        return None
+    atr14 = compute_daily_atr(bars[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_cvi_exp_brk_crypto_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Выход Chaikin Vol(10,10) из сжатия ({min(prior_vals):.0f}% → {cur_cvi:+.0f}%, крипто 24/7)",
+            f"пробой 10д максимума {hi10:g} на объёме {vol_ratio:.1f}x к норме",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def detect_swing_ifish5_os_ols_crypto_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Inverse Fisher RSI(5, WMA9) oversold turn-up in OLS(40) uptrend (crypto 24/7)."""
+    if not _is_crypto_perp(ticker, instrument_id) or len(bars) < 45:
+        return None
+    last = bars[-1]
+    prev = bars[-2]
+    if not (last.close > prev.high and _bar_close_pos(last) >= 0.60):
+        return None
+    ols = _ols_series_stats([math.log(max(1e-9, b.close)) for b in bars[-41:-1]])
+    if ols is None or ols[0] <= 0.0:
+        return None
+    ifish = _inverse_fisher_rsi_series([b.close for b in bars], rsi_period=5, wma_period=9)
+    seq = ifish[-4:]
+    if any(x is None for x in seq):
+        return None
+    prior_vals = [float(x) for x in seq[:-1] if x is not None]
+    prev_if = float(seq[-2]) if seq[-2] is not None else 0.0
+    cur_if = float(seq[-1]) if seq[-1] is not None else 0.0
+    if min(prior_vals) > -0.5 or cur_if <= prev_if:
+        return None
+    atr14 = compute_daily_atr(bars[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_ifish5_os_ols_crypto_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Разворот Inverse Fisher RSI(5) вверх из перепроданности ({min(prior_vals):+.2f} → {cur_if:+.2f})",
+            f"восходящий OLS(40) тренд и слом макс. {prev.high:g} (крипто 24/7)",
+        ),
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -1878,6 +2110,9 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_efi13_zero_cross_short",
         "swing_er20_crypto_brk_short",
         "swing_ichi_cloud_brk_crypto_short",
+        "swing_vortex14_brk15_long",
+        "swing_cvi_exp_brk_crypto_long",
+        "swing_ifish5_os_ols_crypto_long",
     }
 )
 
@@ -1906,6 +2141,9 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_efi13_zero_cross_short,
     detect_swing_er20_crypto_brk_short,
     detect_swing_ichi_cloud_brk_crypto_short,
+    detect_swing_vortex14_brk15_long,
+    detect_swing_cvi_exp_brk_crypto_long,
+    detect_swing_ifish5_os_ols_crypto_long,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

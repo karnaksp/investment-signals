@@ -18,12 +18,14 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_clenow_r2_pb_short,
     detect_swing_connors_rsi2_90_prevconf_short,
     detect_swing_connors_rsi3_ob_short,
+    detect_swing_cvi_exp_brk_crypto_long,
     detect_swing_donchian_pb_short,
     detect_swing_efi13_zero_cross_short,
     detect_swing_er20_crypto_brk_short,
     detect_swing_hurst_pb_down_short,
     detect_swing_ichi_cloud_brk_crypto_short,
     detect_swing_id_nr4_expansion_short,
+    detect_swing_ifish5_os_ols_crypto_long,
     detect_swing_lab_candidates,
     detect_swing_linreg_chan_rev_short,
     detect_swing_mass_bulge_efi_short,
@@ -39,6 +41,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_supertrend_pb_short,
     detect_swing_sym_triangle_breakout_long,
     detect_swing_tight_3bar_coil_short,
+    detect_swing_vortex14_brk15_long,
     detect_swing_vpt_brk20_mid_short,
     detect_swing_vsa_effort_no_res_short,
 )
@@ -105,10 +108,13 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_efi13_zero_cross_short",
             "swing_er20_crypto_brk_short",
             "swing_ichi_cloud_brk_crypto_short",
+            "swing_vortex14_brk15_long",
+            "swing_cvi_exp_brk_crypto_long",
+            "swing_ifish5_os_ols_crypto_long",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 24
+    assert len(SWING_LAB_DETECTORS) == 27
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -916,3 +922,94 @@ def test_ichi_cloud_brk_crypto_short_is_crypto_scoped() -> None:
     assert detect_swing_ichi_cloud_brk_crypto_short("AAPLPERPA", "AAPLPERPA_SPBDMFUT", bars) is None
     assert detect_swing_ichi_cloud_brk_crypto_short("GAZP", "GAZP_TQBR", bars) is None
     assert detect_swing_ichi_cloud_brk_crypto_short("SRH7", "SRH7_SPBFUT", bars) is None
+
+
+def test_vortex14_brk15_long_triggers_and_guards_weekends() -> None:
+    dates = _weekdays(26)
+    # Mild pullback creates VI- >= VI+, then two strong up bars flip VI+ > VI- and break 15d high
+    bars = [
+        DailyBar(dates[i], 105.0 - i * 0.4, 106.0 - i * 0.4, 104.0 - i * 0.4, 104.5 - i * 0.4, 1000.0)
+        for i in range(22)
+    ]
+    bars.append(DailyBar(dates[22], 95.5, 98.5, 95.0, 98.0, 1000.0))
+    bars.append(DailyBar(dates[23], 98.0, 102.0, 97.8, 101.5, 1100.0))
+    bars.append(DailyBar(dates[24], 101.5, 106.5, 101.2, 106.0, 1200.0))
+    bars.append(DailyBar(dates[25], 106.0, 111.0, 105.8, 110.5, 1800.0))
+
+    cand = detect_swing_vortex14_brk15_long("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_vortex14_brk15_long"
+    assert cand.direction == "long"
+
+    sat = datetime(2026, 2, 14, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*bars[:-1], DailyBar(sat, 106.0, 111.0, 105.8, 110.5, 1800.0)]
+    assert detect_swing_vortex14_brk15_long("SBER", "SBER_TQBR", bars_sat) is None
+    assert detect_swing_vortex14_brk15_long("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_vortex14_brk15_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat) is not None
+
+
+def test_cvi_exp_brk_crypto_long_is_crypto_scoped() -> None:
+    base_dt = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
+    # Wide bars -> narrow compression (CVI <= -15%) -> expansion breakout above 10d high with volume
+    bars: list[DailyBar] = [
+        DailyBar(base_dt + timedelta(days=i), 100.0, 104.0, 96.0, 100.0, 1000.0)
+        for i in range(18)
+    ]
+    bars.extend(
+        DailyBar(base_dt + timedelta(days=18 + j), 100.0, 101.2, 98.8, 100.0, 1000.0)
+        for j in range(15)
+    )
+    bars.extend(
+        DailyBar(base_dt + timedelta(days=33 + j), 100.0, 108.0 + j, 99.0, 101.0, 1000.0)
+        for j in range(4)
+    )
+    bars.append(DailyBar(base_dt + timedelta(days=37), 101.0, 115.0, 100.0, 114.2, 1800.0))
+
+    cand = detect_swing_cvi_exp_brk_crypto_long("SOLUSDPERPA", "SOLUSDPERPA_SPBDMFUT", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_cvi_exp_brk_crypto_long"
+    assert cand.direction == "long"
+    assert detect_swing_cvi_exp_brk_crypto_long("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars) is None
+    assert detect_swing_cvi_exp_brk_crypto_long("SBER", "SBER_TQBR", bars) is None
+    assert detect_swing_cvi_exp_brk_crypto_long("SiH7", "SiH7_SPBFUT", bars) is None
+
+
+def test_ifish5_os_ols_crypto_long_is_crypto_scoped() -> None:
+    base_dt = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
+    # 41-bar uptrend keeps OLS(40) > 0 while mild pauses keep RSI(5) well below 100
+    bars: list[DailyBar] = []
+    px = 100.0
+    for i in range(41):
+        step = 2.6 if i % 2 == 0 else -0.4
+        px += step
+        bars.append(
+            DailyBar(
+                base_dt + timedelta(days=i),
+                px - 0.5,
+                px + 1.0,
+                px - 1.0,
+                px,
+                1000.0,
+            )
+        )
+    # 7-bar pullback drives Inverse Fisher RSI(5, WMA9) <= -0.5 while OLS(40) stays > 0
+    c = bars[-1].close
+    for j in range(7):
+        c -= 2.5
+        bars.append(
+            DailyBar(base_dt + timedelta(days=41 + j), c + 1.5, c + 2.0, c - 0.5, c, 1000.0)
+        )
+    # Turn-up bar closes above prior high in upper 40% of range
+    prev_hi = bars[-1].high
+    bars.append(
+        DailyBar(base_dt + timedelta(days=48), c, prev_hi + 6.0, c - 0.3, prev_hi + 5.5, 1300.0)
+    )
+
+    cand = detect_swing_ifish5_os_ols_crypto_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_ifish5_os_ols_crypto_long"
+    assert cand.direction == "long"
+    assert detect_swing_ifish5_os_ols_crypto_long("TSLAPERPA", "TSLAPERPA_SPBDMFUT", bars) is None
+    assert detect_swing_ifish5_os_ols_crypto_long("GAZP", "GAZP_TQBR", bars) is None
+    assert detect_swing_ifish5_os_ols_crypto_long("SRH7", "SRH7_SPBFUT", bars) is None
