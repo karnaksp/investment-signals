@@ -55,6 +55,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_sym_triangle_breakout_long,
     detect_swing_tight_3bar_coil_short,
     detect_swing_tsi_rma30_zero_dn_short,
+    detect_swing_ui14_q3_crypto_short,
     detect_swing_vcp_adr_crypto_brk_short,
     detect_swing_vortex14_brk15_long,
     detect_swing_vpt_brk20_mid_short,
@@ -147,10 +148,11 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_svr5_20_lo70_dn_short",
             "swing_gann3_sma50_short",
             "swing_vcp_adr_crypto_brk_short",
+            "swing_ui14_q3_crypto_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 45
+    assert len(SWING_LAB_DETECTORS) == 46
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -1874,3 +1876,60 @@ def test_vcp_adr_crypto_brk_short_is_crypto_scoped_and_checks_gates() -> None:
 
     # Monotonic uptrend never triggers
     assert detect_swing_vcp_adr_crypto_brk_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", _bars(130)) is None
+
+
+def test_ui14_q3_crypto_short_is_crypto_scoped_and_checks_gates() -> None:
+    base_dt = datetime(2026, 2, 1, 10, 0, tzinfo=UTC)
+    # 110 bars of gentle uptrend keep Ulcer Index(14) near zero, then shallow drift builds small Q3 baseline,
+    # followed by a sharp drop below SMA(50) and prior low with weak close (<=40%).
+    bars: list[DailyBar] = []
+    px = 100.0
+    for i in range(125):
+        if i < 90:
+            px = 100.0 + i * 0.4
+        else:
+            # Small oscillation gives non-degenerate positive Q3 threshold without breaching SMA50
+            px = 135.6 - (0.8 if (i % 4 in (1, 2)) else 0.0)
+        bars.append(DailyBar(base_dt + timedelta(days=i), px, px + 1.0, px - 1.0, px, 1000.0))
+    # One mild slip lifts UI lightly below Q3? Ensure prev bar is <= Q3_prev while final bar spikes sharply below SMA50.
+    drop = DailyBar(base_dt + timedelta(days=125), 134.5, 134.8, 121.0, 121.5, 1200.0)
+    sample = [*bars, drop]
+
+    cand = detect_swing_ui14_q3_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_ui14_q3_crypto_short"
+    assert cand.direction == "short"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_ui14_q3_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Non-crypto instruments must be ignored
+    assert detect_swing_ui14_q3_crypto_short("SBER", "SBER_TQBR", sample) is None
+    assert detect_swing_ui14_q3_crypto_short("MXH7", "MXH7_SPBFUT", sample) is None
+    assert detect_swing_ui14_q3_crypto_short("AAPLPERPA", "AAPLPERPA_SPBDMFUT", sample) is None
+
+    # Strong close (> 40% of range) blocks trigger
+    hi_close = [*bars, DailyBar(drop.ts, drop.open, drop.high, drop.low, drop.low + 0.7 * (drop.high - drop.low), drop.volume)]
+    assert detect_swing_ui14_q3_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", hi_close) is None
+
+    # Weekend crypto bar is allowed (24/7 market)
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*bars, DailyBar(sat, drop.open, drop.high, drop.low, drop.close, drop.volume)]
+    assert detect_swing_ui14_q3_crypto_short("ETHUSDPERPA", "ETHUSDPERPA_SPBDMFUT", bars_sat) is not None
+
+    # Close above SMA(50) blocks trigger even with weak close below prior low
+    lo_sma_bars = [
+        DailyBar(b.ts, 120.0, 121.0, 119.0, 120.0, 1000.0) if 75 <= i < 90 else b
+        for i, b in enumerate(bars)
+    ]
+    above_sma = [*lo_sma_bars, DailyBar(drop.ts, 136.0, 136.5, 134.0, 134.2, 1200.0)]
+    assert detect_swing_ui14_q3_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", above_sma) is None
+
+    # Monotonic uptrend never triggers
+    assert detect_swing_ui14_q3_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", _bars(130)) is None
+
+    # Short history (<52 bars) returns None
+    assert detect_swing_ui14_q3_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-40:]) is None

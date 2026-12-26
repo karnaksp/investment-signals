@@ -3329,6 +3329,74 @@ def detect_swing_vcp_adr_crypto_brk_short(
     )
 
 
+def _ulcer_index(closes: Sequence[float], period: int = 14) -> float:
+    """Compute Peter Martin Ulcer Index over the trailing ``period`` closes (pure stdlib)."""
+    if len(closes) < period or period <= 0:
+        return 0.0
+    win = closes[-period:]
+    peak = win[0]
+    sq_sum = 0.0
+    for c in win:
+        if c > peak:
+            peak = c
+        if peak > 1e-12:
+            dd = (c - peak) / peak * 100.0
+            sq_sum += dd * dd
+    return math.sqrt(sq_sum / period)
+
+
+def detect_swing_ui14_q3_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Ulcer Index(14) crossing above its 30-day Q3 (75th percentile) below SMA(50).
+
+    Strictly scoped to 24/7 crypto perpetuals/futures (zero EMA, raw bars) on a trailing
+    120-bar slice for exact live-scanner parity.
+    """
+    if not _is_crypto_perp(ticker, instrument_id):
+        return None
+    if not bars or len(bars) < 52:
+        return None
+    sub = bars[-120:]
+    last = sub[-1]
+    prev = sub[-2]
+    if _bar_close_pos(last) > 0.40 or last.close >= prev.low:
+        return None
+    closes = [b.close for b in sub]
+    sma50 = _sma(closes[-50:])
+    if last.close >= sma50:
+        return None
+    uis = [_ulcer_index(closes[: len(closes) - k], 14) for k in range(31, -1, -1)]
+    hist_now = sorted(uis[-31:-1])
+    q3_now = hist_now[min(len(hist_now) - 1, int(0.75 * len(hist_now)))]
+    hist_prev = sorted(uis[-32:-2])
+    q3_prev = hist_prev[min(len(hist_prev) - 1, int(0.75 * len(hist_prev)))]
+    if not (uis[-2] <= q3_prev and uis[-1] > q3_now):
+        return None
+    atr14 = compute_daily_atr(sub[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_ui14_q3_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Ulcer Index(14) {uis[-1]:.2f} пробил 30-дневный Q3-уровень ({q3_now:.2f}, без EMA)",
+            f"цена ниже SMA(50) ({sma50:g}), пробой мин. пред. дня {prev.low:g}, закрытие ≤40% (крипто 24/7)",
+        ),
+        has_volume_confirm=False,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -3380,6 +3448,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_svr5_20_lo70_dn_short",
         "swing_gann3_sma50_short",
         "swing_vcp_adr_crypto_brk_short",
+        "swing_ui14_q3_crypto_short",
     }
 )
 
@@ -3429,6 +3498,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_svr5_20_lo70_dn_short,
     detect_swing_gann3_sma50_short,
     detect_swing_vcp_adr_crypto_brk_short,
+    detect_swing_ui14_q3_crypto_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
