@@ -754,6 +754,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "r2efbnk_fcr_cos615_allb_eq_1700_resdn100_fade_long",
             "r2efdid_cvm125_allb_eq_1800_resdn100_fade_long",
             "pdfmxmed_l1ac325_allb_eq_1700_resdn100_fade_long",
+            "pdefmet_fri_qtlc225_nofx4_1530_airup45_cont_long",
+            "r2eoilmet_eca2s25_nofx4_1700_airup45_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7687,7 +7689,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 281
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 283
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -16444,6 +16446,175 @@ def test_iter123_cvm1_l1ac3_detectors_and_sizing_helpers() -> None:
     assert h2[0].confidence_score >= 0.50
     # Verify math import wasn't unused (keep Ruff F401 clean)
     assert math.isfinite(did_val)
+
+
+def test_iter124_qtlc2_eca2s_adm2_and_four_sizings() -> None:
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        _ALPHA_LAB_E_BANK_TQBR,
+        _ALPHA_LAB_E_MET_TQBR,
+        _ALPHA_LAB_E_OIL_TQBR,
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        _adm2_from_rets,
+        _compute_prev_all6_froot_minus_med_ptim,
+        _compute_prev_e_sec_minus_froot_adm2,
+        _compute_prev_e_sec_minus_froot_qtlc2,
+        _compute_prev_e_sec_minus_froot_tvar,
+        _compute_r2_e_sec_minus_sec_eca2s,
+        _eca2s_from_rets,
+        _qtlc2_from_rets,
+        _tvar_from_rets,
+        evaluate_pdefmet_fri_qtlc225_nofx4_1530_airup45_cont_long_universe,
+        evaluate_r2eoilmet_eca2s25_nofx4_1700_airup45_fade_short_universe,
+    )
+
+    def _bar(dd: date, hh_utc: int, mm_utc: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(dd.year, dd.month, dd.day, hh_utc, mm_utc, tzinfo=UTC),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    assert "pdefmet_fri_qtlc225_nofx4_1530_airup45_cont_long" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert "r2eoilmet_eca2s25_nofx4_1700_airup45_fade_short" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) >= 283
+
+    # Pure math sanity for QTLC2, ADM2, ECA2S, TVAR
+    flat = {600 + 60 * i: 0.0 for i in range(9)}
+    assert _qtlc2_from_rets(flat) is None
+    assert _adm2_from_rets(flat) is None
+    assert _eca2s_from_rets(flat) is None
+    assert _tvar_from_rets(flat) is None
+    wave = {
+        600 + 60 * i: float(v)
+        for i, v in enumerate((0.0, 60.0, 120.0, 20.0, -40.0, 90.0, -80.0, 30.0, 10.0))
+    }
+    qv = _qtlc2_from_rets(wave)
+    av = _adm2_from_rets(wave)
+    ev = _eca2s_from_rets(wave)
+    tv = _tvar_from_rets(wave)
+    assert qv is not None and math.isfinite(qv)
+    assert av is not None and math.isfinite(av)
+    assert ev is not None and math.isfinite(ev)
+    assert tv is not None and math.isfinite(tv)
+
+    # Empty input & graceful None fallback checks
+    cur_d = date(2026, 12, 22)
+    prev_d = date(2026, 12, 21)
+    assert evaluate_pdefmet_fri_qtlc225_nofx4_1530_airup45_cont_long_universe({}) == []
+    assert evaluate_r2eoilmet_eca2s25_nofx4_1700_airup45_fade_short_universe({}) == []
+    assert (
+        _compute_prev_e_sec_minus_froot_qtlc2(
+            {}, cur_d.isoformat(), _ALPHA_LAB_E_MET_TQBR, target_root="RI"
+        )
+        is None
+    )
+    assert (
+        _compute_r2_e_sec_minus_sec_eca2s(
+            {}, cur_d.isoformat(), 1020, _ALPHA_LAB_E_OIL_TQBR, _ALPHA_LAB_E_MET_TQBR
+        )
+        is None
+    )
+    assert (
+        _compute_prev_e_sec_minus_froot_adm2(
+            {}, cur_d.isoformat(), _ALPHA_LAB_E_MET_TQBR, target_root="CR"
+        )
+        is None
+    )
+    assert (
+        _compute_prev_e_sec_minus_froot_tvar(
+            {}, cur_d.isoformat(), _ALPHA_LAB_E_BANK_TQBR, target_root="CR"
+        )
+        is None
+    )
+    assert _compute_prev_all6_froot_minus_med_ptim({}, cur_d.isoformat(), target_root="RI") is None
+
+    # Build weekday calendar ending cur_d
+    hist_days: list[date] = []
+    d_walk = prev_d - timedelta(days=1)
+    while len(hist_days) < 25:
+        if d_walk.weekday() < 5:
+            hist_days.append(d_walk)
+        d_walk -= timedelta(days=1)
+    hist_days.reverse()
+
+    # Craft two pure-close profiles with opposite QTLC2 and verify trigger
+    prof_a = [1.0, 1.008, 1.015, 1.012, 1.004, 0.996, 0.992, 0.998, 1.005]
+    prof_b = [1.0, 0.992, 0.985, 0.995, 1.010, 1.020, 1.012, 1.002, 0.990]
+    qa = _qtlc2_from_rets({600 + 60 * i: (prof_a[i] - 1.0) * 1e4 for i in range(9)})
+    qb = _qtlc2_from_rets({600 + 60 * i: (prof_b[i] - 1.0) * 1e4 for i in range(9)})
+    assert qa is not None and qb is not None
+    met_prof, ri_prof = (prof_b, prof_a) if qb < qa else (prof_a, prof_b)
+
+    u1: dict[str, list[TradeBar5m]] = {}
+    for sym in sorted(_ALPHA_LAB_E_MET_TQBR):
+        u1[sym] = [_bar(prev_d, 6 + i, 55, 100.0 * met_prof[i]) for i in range(9)]
+    for rt in ("GDH7_SPBFUT", "MXH7_SPBFUT", "RIH7_SPBFUT", "SVH7_SPBFUT", "SiH7_SPBFUT", "CRH7_SPBFUT"):
+        bs: list[TradeBar5m] = []
+        for h_i, hd in enumerate(hist_days[-20:]):
+            sgn = 1.0 if h_i % 2 == 0 else -1.0
+            bs.append(_bar(hd, 6, 55, 100.0))
+            bs.append(_bar(hd, 15, 25, 100.0 * (1.0 + sgn * 0.01)))
+        if rt.startswith("RI"):
+            bs.extend(_bar(prev_d, 6 + i, 55, 100.0 * ri_prof[i]) for i in range(9))
+        # Entry slot 15:30 MSK (12:25 UTC) vs anchor 13:00 MSK (09:55 UTC)
+        bs.append(_bar(cur_d, 9, 55, 100.0))
+        bs.append(_bar(cur_d, 12, 25, 100.0 * (1.012 if rt.startswith("GD") else 1.000)))
+        u1[rt] = bs
+    qv1 = _compute_prev_e_sec_minus_froot_qtlc2(
+        u1, cur_d.isoformat(), _ALPHA_LAB_E_MET_TQBR, target_root="RI", min_members=3
+    )
+    assert qv1 is not None and qv1 <= -0.25
+    h1 = evaluate_pdefmet_fri_qtlc225_nofx4_1530_airup45_cont_long_universe(u1)
+    assert len(h1) == 1
+    assert h1[0].signal_type == "pdefmet_fri_qtlc225_nofx4_1530_airup45_cont_long"
+    assert h1[0].direction == "long"
+
+    # Craft 2-day curves with opposite ECA2S for OIL vs MET at 17:00 MSK (13:55 UTC)
+    c2_a = [
+        1.0, 1.004, 1.010, 1.018, 1.005, 0.992, 0.985, 0.998, 1.012,
+        1.002, 0.990, 0.988, 1.004, 1.015, 1.008, 0.994, 1.000, 1.010,
+    ]
+    c2_b = [2.0 - x for x in c2_a]
+    ea = _eca2s_from_rets({600 + 30 * i: (c2_a[i] - 1.0) * 1e4 for i in range(18)})
+    eb = _eca2s_from_rets({600 + 30 * i: (c2_b[i] - 1.0) * 1e4 for i in range(18)})
+    assert ea is not None and eb is not None
+    oil_c2, met_c2 = (c2_a, c2_b) if ea > eb else (c2_b, c2_a)
+
+    u2: dict[str, list[TradeBar5m]] = {}
+    for sym in sorted(_ALPHA_LAB_E_OIL_TQBR):
+        bs = [_bar(prev_d, 6 + i, 55, 100.0 * oil_c2[i]) for i in range(9)]
+        bs.extend(_bar(cur_d, 6 + i, 55, 100.0 * oil_c2[9 + i]) for i in range(8))
+        u2[sym] = bs
+    for sym in sorted(_ALPHA_LAB_E_MET_TQBR):
+        if sym in u2:
+            continue
+        bs = [_bar(prev_d, 6 + i, 55, 100.0 * met_c2[i]) for i in range(9)]
+        bs.extend(_bar(cur_d, 6 + i, 55, 100.0 * met_c2[9 + i]) for i in range(8))
+        u2[sym] = bs
+    for rt in ("GDH7_SPBFUT", "MXH7_SPBFUT", "RIH7_SPBFUT", "SVH7_SPBFUT", "SiH7_SPBFUT", "CRH7_SPBFUT"):
+        bs = []
+        for h_i, hd in enumerate(hist_days[-20:]):
+            sgn = 1.0 if h_i % 2 == 0 else -1.0
+            bs.append(_bar(hd, 6, 55, 100.0))
+            bs.append(_bar(hd, 15, 25, 100.0 * (1.0 + sgn * 0.01)))
+        # Entry slot 17:00 MSK (13:55 UTC) vs anchor 14:00 MSK (10:55 UTC)
+        bs.append(_bar(cur_d, 10, 55, 100.0))
+        bs.append(_bar(cur_d, 13, 55, 100.0 * (1.012 if rt.startswith("MX") else 1.000)))
+        u2[rt] = bs
+    ev2 = _compute_r2_e_sec_minus_sec_eca2s(
+        u2, cur_d.isoformat(), 1020, _ALPHA_LAB_E_OIL_TQBR, _ALPHA_LAB_E_MET_TQBR, min_a=5, min_b=3
+    )
+    assert ev2 is not None and ev2 >= 0.25
+    h2 = evaluate_r2eoilmet_eca2s25_nofx4_1700_airup45_fade_short_universe(u2)
+    assert len(h2) == 1
+    assert h2[0].signal_type == "r2eoilmet_eca2s25_nofx4_1700_airup45_fade_short"
+    assert h2[0].direction == "short"
 
 
 
