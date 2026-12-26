@@ -130,6 +130,8 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_itrend_pb_short",
         # Swing Pattern Lab discovered multi-day detectors (Iter 17: Arnaud Legoux MA Gaussian cross)
         "swing_alma_x10_30_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 18: Chande Kroll Stop breakdown)
+        "swing_cks8_brk_short",
     }
 )
 
@@ -220,6 +222,7 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_wcci14_zlr_short": "Woodies CCI(14) Zero-Line Reject вниз",
     "swing_itrend_pb_short": "Ehlers Instantaneous Trendline: откат и слом вниз",
     "swing_alma_x10_30_short": "ALMA(10/30) гауссовый кросс вниз с объёмом ≥1.3×",
+    "swing_cks8_brk_short": "Chande Kroll Stop(8,1.0,7): пробой поддержки вниз с объёмом",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"

@@ -3046,6 +3046,82 @@ def detect_swing_alma_x10_30_short(
     )
 
 
+def _chande_kroll_stop_low_pair(
+    bars: Sequence[DailyBar],
+    *,
+    period: int = 8,
+    atr_mult: float = 1.0,
+    smooth: int = 7,
+) -> tuple[float, float] | None:
+    """Return ``(prev_stop_low, cur_stop_low)`` for Chande Kroll Stop (Wilder ATR, zero EMA)."""
+    n = len(bars)
+    if n < period + smooth + 1 or period <= 1 or smooth < 1:
+        return None
+    trs = [0.0] * n
+    for i in range(1, n):
+        trs[i] = _true_range(bars[i], bars[i - 1].close)
+    atr = sum(trs[1 : period + 1]) / period
+    first_lows: list[float] = []
+    for i in range(period, n):
+        if i > period:
+            atr = (atr * (period - 1) + trs[i]) / period
+        ll = min(bars[j].low for j in range(i - period + 1, i + 1))
+        first_lows.append(ll + atr_mult * atr)
+    if len(first_lows) < smooth + 1:
+        return None
+    prev_stop = min(first_lows[-(smooth + 1) : -1])
+    cur_stop = min(first_lows[-smooth:])
+    return (prev_stop, cur_stop)
+
+
+def detect_swing_cks8_brk_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect close crossing below Chande Kroll Stop(8, 1.0, 7) long-stop with volume >= 1.15x.
+
+    Uses Wilder ATR (zero EMA) and a trailing 120-bar slice for exact live-scanner parity;
+    weekends are filtered on TQBR and US equity perps while kept raw on SPBFUT and crypto perps.
+    """
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 40:
+        return None
+    sub = fb[-120:]
+    last = sub[-1]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    avg_vol = _avg_prior_volume(sub, window=20)
+    if avg_vol <= 0.0 or last.volume < 1.15 * avg_vol:
+        return None
+    stop_pair = _chande_kroll_stop_low_pair(sub, period=8, atr_mult=1.0, smooth=7)
+    if stop_pair is None:
+        return None
+    prev_stop, cur_stop = stop_pair
+    if not (sub[-2].close >= prev_stop and last.close < cur_stop):
+        return None
+    atr14 = compute_daily_atr(sub[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_cks8_brk_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Пробой защитного уровня Chande Kroll Stop(8, 1.0, 7) вниз ({cur_stop:g}, Wilder ATR без EMA)",
+            f"объём {last.volume / avg_vol:.2f}× к среднему 20д (закрытие ≤40% диапазона)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -3093,6 +3169,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_wcci14_zlr_short",
         "swing_itrend_pb_short",
         "swing_alma_x10_30_short",
+        "swing_cks8_brk_short",
     }
 )
 
@@ -3138,6 +3215,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_wcci14_zlr_short,
     detect_swing_itrend_pb_short,
     detect_swing_alma_x10_30_short,
+    detect_swing_cks8_brk_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

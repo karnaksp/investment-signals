@@ -20,6 +20,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_ao_twin_peaks_short,
     detect_swing_bb_kc_squeeze_short,
     detect_swing_bop_shift_short,
+    detect_swing_cks8_brk_short,
     detect_swing_clenow_r2_pb_short,
     detect_swing_connors_rsi2_90_prevconf_short,
     detect_swing_connors_rsi3_ob_short,
@@ -139,10 +140,11 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_wcci14_zlr_short",
             "swing_itrend_pb_short",
             "swing_alma_x10_30_short",
+            "swing_cks8_brk_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 41
+    assert len(SWING_LAB_DETECTORS) == 42
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -1683,3 +1685,47 @@ def test_alma_x10_30_short_triggers_guards_weekends_and_slice_parity() -> None:
     assert detect_swing_alma_x10_30_short("SBER", "SBER_TQBR", bars_sat) is None
     assert detect_swing_alma_x10_30_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
     assert detect_swing_alma_x10_30_short("MXH7", "MXH7_SPBFUT", bars_sat) is not None
+
+
+def test_cks8_brk_short_triggers_guards_weekends_and_slice_parity() -> None:
+    dates = _weekdays(135)
+    bars: list[DailyBar] = []
+    px = 100.0
+    for i in range(124):
+        px += 0.25 if i % 2 == 0 else 0.15
+        bars.append(DailyBar(dates[i], px - 0.1, px + 0.5, px - 0.5, px, 1000.0))
+    # Sharp drop breaking below Chande Kroll Stop(8, 1.0, 7) on elevated volume
+    sample: list[DailyBar] | None = None
+    for j in range(10):
+        px -= 1.6 if j == 0 else 2.2
+        bar = DailyBar(dates[124 + j], px + 1.2, px + 1.4, px - 1.0, px - 0.9, 1500.0)
+        bars.append(bar)
+        if detect_swing_cks8_brk_short("SBER", "SBER_TQBR", bars) is not None:
+            sample = list(bars)
+            break
+    assert sample is not None
+    cand = detect_swing_cks8_brk_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_cks8_brk_short"
+    assert cand.direction == "short"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_cks8_brk_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Low volume must block trigger
+    last = sample[-1]
+    low_vol = [*sample[:-1], DailyBar(last.ts, last.open, last.high, last.low, last.close, 900.0)]
+    assert detect_swing_cks8_brk_short("SBER", "SBER_TQBR", low_vol) is None
+
+    # Monotonic uptrend must never trigger
+    assert detect_swing_cks8_brk_short("SBER", "SBER_TQBR", _bars(130)) is None
+
+    # Weekend filtering on TQBR and US eq perps, raw kept on SPBFUT and crypto perps
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    bars_sat = [*sample[:-1], DailyBar(sat, last.open, last.high, last.low, last.close, last.volume)]
+    assert detect_swing_cks8_brk_short("SBER", "SBER_TQBR", bars_sat) is None
+    assert detect_swing_cks8_brk_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_cks8_brk_short("MXH7", "MXH7_SPBFUT", bars_sat) is not None
+    assert detect_swing_cks8_brk_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat) is not None
