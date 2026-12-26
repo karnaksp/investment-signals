@@ -2245,6 +2245,30 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "ПЕРВЫЙ RNLCX (лакунарность скользящего окна w=2, Var/Mean^2, на кривой running min с непрерывным распределением [-48.84..+5.82], Итерация 146, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в ПУСТОМ редком слоте FORTS 12:00 МСК NOFX4 UP45 SHORT (0 активных детекторов!): prev_day RNLCX E_MET−F_RI ≤ -5.51599, остаток 10:00→12:00 AIR RES ∈ [+45, +500) б.п. (FADE→SHORT, удержание 120м до 14:00). ONLY1M n=32(22d): ALL +26.13 TR +18.1 OOS +37.9 WR 69.2% PF 12.61 WF5 5/5 D=0.37 2x +15.4 P0=0.999 3/3 yrs+ (+48.5/+16.1/+37.5) ttl=4:+33.8(75%). 1m THR 5/5 strict; 5/5 CTRL. CH 5m parity @1200: A=100.0% corr=+0.968. Строгий SHADOW 0/5.",
         "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 12:00 МСК на NOFX4 FORTS, удержание 120м до 14:00). Базовый план: шорт, цель -0.8%, стоп +0.7%.",
     ),
+    "pdef_oil_fmx_gccxt067_hb115_eq_1200_resup100_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ GCCXT (временной сдвиг выпуклости GCM/LCM на кривой Greatest Convex Minorant, Итерация 147, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в ПУСТОЙ ячейке CORE-25 12:00 МСК HB115 UP100 SHORT (0 активных детекторов!): prev_day GCCXT E_OIL−F_MX ≥ +0.06688, остаток 10:00→12:00 AIR RES ∈ [+100, +600) б.п. (FADE→SHORT, удержание 120м до 14:00). ONLY1M n=35(30d): ALL +37.06 TR +33.2 OOS +42.9 WR 64.3% PF 4.92 WF5 5/5 D=0.34 2x +23.1 P0=0.994 3/3 yrs+ (+23.3/+30.3/+50.3) ttl=4:+28.9. 1m THR 5/5 strict (ALL w5!); DEL +0..+20m: +37.1..+49.5; 5/5 CTRL. CH 5m parity @1200: A=96.8% corr=+0.829. Строгий SHADOW 0/5.",
+        "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 12:00 МСК на HB115 CORE-25, удержание 120м до 14:00). Базовый план: шорт, цель -1.0%, стоп +0.7%.",
+    ),
+    "r2efdom_fri_gccxt067_allb_eq_1600_resdn100_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "2nd GCCXT (временной сдвиг выпуклости GCM/LCM на кривой Greatest Convex Minorant, Итерация 147, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в CORE-25 16:00 МСК ALLB DN100 SHORT (EXACT 3-way NOOV vs p3rc24|e6irm225|#317 en2uc186, U3=14/35: rem=21(20d) ALL=+52.28 TR=+42.4 OOS=+65.5 WR=77.8% PF=7.55 WF5=5/5 D=0.29 2x=+38.3 ttl=2:+10.5): 2д GCCXT E_DOM−F_RI ≤ -0.06688, остаток 13:00→16:00 AIR RES ∈ (-600, -100] б.п. (CONT→SHORT, удержание 120м до 18:00). ONLY1M n=35(29d): ALL +54.99 TR +48.5 OOS +64.8 WR 71.4% PF 7.21 WF5 5/5 D=0.19 2x +41.0 P0=1.000 3/3 yrs+ ttl=4:+50.5. 1m THR 4/5 strict; 5/5 CTRL. CH 5m parity @1600: A=91.7% corr=+0.851. Строгий SHADOW 0/5.",
+        "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 16:00 МСК на CORE-25, удержание 120м до 18:00). Базовый план: шорт, цель -1.0%, стоп +0.7%.",
+    ),
+    "r2efmet_fri_emhrc844_allb_eq_1300_resdn100_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ EMHRC (логарифм отношения энергии грубых и мелких вейвлет-коэффициентов Хаара d2+d3 к d1 на каузальной EMA 0.25, Итерация 147, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в CORE-25 13:00 МСК ALLB DN100 SHORT (EXACT NOOV vs mlva20|conserv_hb11, U=25/59: rem=34(30d) ALL=+49.25 TR=+42.6 OOS=+58.7 WR=78.6% PF=9.97 WF5=4/5 D=0.23 2x=+35.2 3/3 yrs+ ttl=6:+28.0(67%)): 2д EMHRC E_MET−F_RI ≥ +0.84394, остаток 11:00→13:00 AIR RES ∈ (-600, -100] б.п. (CONT→SHORT, удержание 120м до 15:00). ONLY1M n=59(46d): ALL +48.59 TR +55.6 OOS +38.4 WR 66.7% PF 2.28 WF5 5/5 D=0.23 2x +34.6 P0=0.999 3/3 yrs+ ttl=9:+17.1. 1m THR 5/5 strict; 5/5 CTRL. CH 5m parity @1300: A=87.0% corr=+0.840. Строгий SHADOW 0/5.",
+        "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 13:00 МСК на CORE-25, удержание 120м до 15:00). Базовый план: шорт, цель -1.0%, стоп +0.7%.",
+    ),
+    "pdefoil_fcr_lcchp076_nofx4_1700_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ LCCHP (отношение периметра выпуклой оболочки GCM/LCM к длине пути на кривой Least Concave Majorant, Итерация 147, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в редком слоте FORTS 17:00 МСК NOFX4 DN45 LONG (EXACT-PROXY NOOV vs fhv25ffxc2|flvfcroa30, 11/49: rem=38(27d) ALL=+14.61 TR=+3.3 OOS=+30.1 WR=75.0% PF=5.49 WF5=4/5 D=0.29 3/3 yrs+ ttl=4:+15.6(50%) [GD n=5 -10.8 caveat]): prev_day LCCHP E_OIL−F_CR ≤ -0.07606, остаток 14:00→17:00 AIR RES ∈ (-500, -45] б.п. (FADE→LONG, удержание 60м до 18:00). ONLY1M n=49(34d): ALL +25.25 TR +20.4 OOS +32.3 WR 75.0% PF 6.19 WF5 5/5 D=0.23 2x +14.5 P0=0.976 3/3 yrs+ (+28.6/+19.8/+30.1) ttl=4:+15.6. 1m THR 4/5 strict; 5/5 CTRL. CH 5m parity @1700: A=96.6% corr=+0.892. Строгий SHADOW 0/5.",
+        "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 17:00 МСК на NOFX4 FORTS, удержание 60м до 18:00). Базовый план: лонг, цель +0.8%, стоп -0.7%.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
