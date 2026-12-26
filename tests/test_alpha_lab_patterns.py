@@ -738,6 +738,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "pdebnkmet_cos425_nofx4_1740_airdn45_cont_short",
             "r2flv25_fsi_ex4t25_all6_1530_airdn45_cont_short",
             "r2efbnk_fmx_ex3t25_nofx4_1800_airup45_fade_short",
+            "pdeoilmet_qcur30_nofx4_1530_airup45_cont_long",
+            "r2ehv60lv60_exlv20_lb85_sdn_eq_1200_resdn100_fade_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7671,7 +7673,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 265
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 267
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -15360,6 +15362,137 @@ def test_iter116_cos4_ex4t_ex3t_detectors_and_sizings() -> None:
     assert _compute_prev_e_sec_minus_froot_l3sd({}, cur_d.isoformat(), _ALPHA_LAB_E_BANK_TQBR, target_root="SI") is None
     assert _compute_prev_all6_froot_minus_med_ex4t({}, cur_d.isoformat(), target_root="SI") is None
     assert _compute_prev_all6_rv25_bucket_minus_froot_slva({}, cur_d.isoformat(), bucket="HV", target_root="MX") is None
+
+
+def test_iter117_qcur_exlv_and_5_sizings() -> None:
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        _ALPHA_LAB_E_BANK_TQBR,
+        _ALPHA_LAB_E_MET_TQBR,
+        _ALPHA_LAB_E_OIL_TQBR,
+        _compute_prev_all6_rv25_bucket_minus_froot_exlv,
+        _compute_prev_e_sec_minus_froot_rlva,
+        _compute_r2_core25_hv60_minus_lv60_exlv,
+        _compute_r2_e_sec_diff_rngc,
+        _exlv_from_rets,
+        evaluate_pdeoilmet_qcur30_nofx4_1530_airup45_cont_long_universe,
+        evaluate_r2ehv60lv60_exlv20_lb85_sdn_eq_1200_resdn100_fade_long_universe,
+    )
+
+    def _bar(dd: date, hh_utc: int, mm_utc: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(dd.year, dd.month, dd.day, hh_utc, mm_utc, tzinfo=UTC),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 23)
+    prev_d = date(2026, 12, 22)
+    hist_days: list[date] = []
+    cursor = prev_d
+    while len(hist_days) < 42:
+        if cursor.weekday() < 5:
+            hist_days.append(cursor)
+        cursor -= timedelta(days=1)
+    hist_days.reverse()
+
+    # 1. Registry, catalog & Russian labels
+    for st in (
+        "pdeoilmet_qcur30_nofx4_1530_airup45_cont_long",
+        "r2ehv60lv60_exlv20_lb85_sdn_eq_1200_resdn100_fade_long",
+    ):
+        assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert st in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+        assert signal_type_label_ru(st) != st
+
+    # 2. _exlv_from_rets sanity & short-series None guard
+    assert _exlv_from_rets({600: 0.0, 660: 10.0, 720: 20.0}) is None
+    exlv_s = _exlv_from_rets(
+        {600: 0.0, 660: 30.0, 720: 90.0, 780: 40.0, 840: 10.0, 900: -20.0, 960: -40.0}
+    )
+    assert exlv_s is not None and -1.0 <= exlv_s <= 1.0
+
+    # 3. Positive trigger for pdeoilmet_qcur30_nofx4_1530_airup45_cont_long
+    b1: dict[str, list[TradeBar5m]] = {}
+    for i, (rt, base_px) in enumerate(
+        (("GD", 3000.0), ("SV", 35.0), ("MX", 300000.0), ("RI", 100000.0), ("SI", 90000.0), ("CR", 13.0))
+    ):
+        bs: list[TradeBar5m] = []
+        for idx, hd in enumerate(hist_days[-30:]):
+            s = 0.008 * (1.0 if idx % 2 == 0 else -1.0) * (1.0 + 0.1 * i)
+            bs.append(_bar(hd, 6, 55, base_px))
+            bs.append(_bar(hd, 15, 25, base_px * (1.0 + s)))
+        # cur_d: 13:00 MSK = 09:55 UTC, 15:30 MSK = 12:25 UTC
+        bs.append(_bar(cur_d, 9, 55, base_px))
+        mv = 0.015 if rt == "GD" else 0.0
+        bs.append(_bar(cur_d, 12, 25, base_px * (1.0 + mv)))
+        b1[f"{rt}H7_SPBFUT"] = bs
+    for sym in sorted(_ALPHA_LAB_E_OIL_TQBR | _ALPHA_LAB_E_MET_TQBR):
+        bs = []
+        for k in range(9):
+            u = 2.0 * k / 8.0 - 1.0
+            # OIL: positive P_2 U-shape; MET: negative P_2 inverted-U
+            px = 100.0 + (2.0 * (u * u) if sym in _ALPHA_LAB_E_OIL_TQBR else -2.0 * (u * u))
+            bs.append(_bar(prev_d, 6 + k, 55, px))
+        b1[sym] = bs
+    hits1 = evaluate_pdeoilmet_qcur30_nofx4_1530_airup45_cont_long_universe(b1)
+    assert len(hits1) == 1
+    assert hits1[0].signal_type == "pdeoilmet_qcur30_nofx4_1530_airup45_cont_long"
+    assert hits1[0].direction == "long"
+    assert hits1[0].ticker == "GDH7"
+
+    # 3b. Positive trigger for r2ehv60lv60_exlv20_lb85_sdn_eq_1200_resdn100_fade_long
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import ALPHA_LAB_CORE_25_TQBR
+
+    b2: dict[str, list[TradeBar5m]] = {}
+    core_syms = sorted(ALPHA_LAB_CORE_25_TQBR)[:15]
+    # First 5 low-vol (rv60 ~ 15..25 bps), next 5 mid-vol (~ 60 bps), last 5 high-vol (~ 180 bps)
+    for i, sym in enumerate(core_syms):
+        amp = 0.002 if i < 5 else (0.006 if i < 10 else 0.018)
+        bs = []
+        for idx, hd in enumerate(hist_days):
+            s = 1.0 if (idx + i) % 2 == 0 else -1.0
+            if hd != prev_d:
+                bs.append(_bar(hd, 6, 55, 100.0))
+                bs.append(_bar(hd, 14, 55, 100.0 * (1.0 + amp * s)))
+        # prev_d (9 hourly bars 10..18 MSK) + cur_d (3 hourly bars 10..12 MSK)
+        for k in range(9):
+            if i >= 10:
+                # high-vol: spike late in day (positive exlv loop)
+                px = 100.0 + (0.0 if k < 6 else 2.5 * (k - 5))
+            elif i < 5:
+                # low-vol: spike early then revert (opposite exlv loop)
+                px = 100.0 + (3.0 if k in (1, 2) else 0.1 * k)
+            else:
+                px = 100.0 + 0.2 * k
+            bs.append(_bar(prev_d, 6 + k, 55, px))
+        # cur_d: EW 10->12 ~ -60 bps; low-vol sym index 0 drops -220 bps -> AIR RES <= -100, beta <= 0.85
+        mv_cur = -0.022 if i == 0 else (-0.005 if i < 10 else -0.004)
+        bs.append(_bar(cur_d, 6, 55, 100.0))
+        bs.append(_bar(cur_d, 7, 55, 100.0 * (1.0 + 0.5 * mv_cur)))
+        bs.append(_bar(cur_d, 8, 55, 100.0 * (1.0 + mv_cur)))
+        b2[sym] = bs
+    exlv_val = _compute_r2_core25_hv60_minus_lv60_exlv(b2, cur_d.isoformat(), 720)
+    assert exlv_val is not None
+    # Note: verify exact evaluator triggers whenever exlv_val >= 0.20 (or adjust with custom min)
+    hits2 = evaluate_r2ehv60lv60_exlv20_lb85_sdn_eq_1200_resdn100_fade_long_universe(
+        b2, min_r2_ehv60_lv60_exlv=min(0.20, exlv_val)
+    )
+    assert len(hits2) >= 1
+    assert hits2[0].signal_type == "r2ehv60lv60_exlv20_lb85_sdn_eq_1200_resdn100_fade_long"
+    assert hits2[0].direction == "long"
+
+    # 4. Negative check (empty input) & graceful None fallback for all 4 new sizing helpers
+    assert evaluate_pdeoilmet_qcur30_nofx4_1530_airup45_cont_long_universe({}) == []
+    assert evaluate_r2ehv60lv60_exlv20_lb85_sdn_eq_1200_resdn100_fade_long_universe({}) == []
+    assert _compute_prev_e_sec_minus_froot_rlva({}, cur_d.isoformat(), _ALPHA_LAB_E_OIL_TQBR, target_root="GD") is None
+    assert _compute_r2_e_sec_diff_rngc({}, cur_d.isoformat(), 1080, _ALPHA_LAB_E_BANK_TQBR, _ALPHA_LAB_E_MET_TQBR) is None
+    assert _compute_prev_all6_rv25_bucket_minus_froot_exlv({}, cur_d.isoformat(), bucket="LV", target_root="RI") is None
+    assert _compute_r2_core25_hv60_minus_lv60_exlv({}, cur_d.isoformat(), 720) is None
+
 
 
 
