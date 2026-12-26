@@ -2971,6 +2971,81 @@ def detect_swing_itrend_pb_short(
     )
 
 
+def _alma_pair(
+    closes: Sequence[float],
+    length: int,
+    *,
+    offset: float = 0.85,
+    sigma: float = 6.0,
+) -> tuple[float, float] | None:
+    """Return ``(prev_alma, cur_alma)`` using Arnaud Legoux Gaussian weights (no EMA)."""
+    if len(closes) < length + 1 or length <= 1:
+        return None
+    m = offset * (length - 1)
+    s = length / sigma
+    denom = 2.0 * s * s
+    weights = [math.exp(-((k - m) ** 2) / denom) for k in range(length)]
+    wsum = sum(weights)
+    if wsum <= 0.0:
+        return None
+    prev_seg = closes[-(length + 1) : -1]
+    cur_seg = closes[-length:]
+    prev_val = sum(w * x for w, x in zip(weights, prev_seg, strict=True)) / wsum
+    cur_val = sum(w * x for w, x in zip(weights, cur_seg, strict=True)) / wsum
+    return (prev_val, cur_val)
+
+
+def detect_swing_alma_x10_30_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect bearish Arnaud Legoux MA (10/30, offset=0.85, sigma=6) cross on volume >= 1.30x.
+
+    Pure Gaussian-weighted moving average (zero EMA). Bounded 120-bar trailing slice ensures
+    exact live-scanner parity; weekends are filtered on TQBR and US equity perps.
+    """
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 40:
+        return None
+    sub = fb[-120:]
+    last = sub[-1]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    avg_vol = _avg_prior_volume(sub, window=20)
+    if avg_vol <= 0.0 or last.volume < 1.30 * avg_vol:
+        return None
+    closes = [b.close for b in sub]
+    fast_pair = _alma_pair(closes, 10, offset=0.85, sigma=6.0)
+    slow_pair = _alma_pair(closes, 30, offset=0.85, sigma=6.0)
+    if fast_pair is None or slow_pair is None:
+        return None
+    f_prev, f_cur = fast_pair
+    s_prev, s_cur = slow_pair
+    if not (f_prev >= s_prev and f_cur < s_cur):
+        return None
+    atr14 = compute_daily_atr(sub[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_alma_x10_30_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"ALMA(10) пересекла ALMA(30) вниз (гауссово окно, без EMA: {f_cur:g} < {s_cur:g})",
+            f"объём {last.volume / avg_vol:.2f}× к среднему 20д (закрытие ≤40% диапазона)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -3017,6 +3092,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_starc_sqz_up_long",
         "swing_wcci14_zlr_short",
         "swing_itrend_pb_short",
+        "swing_alma_x10_30_short",
     }
 )
 
@@ -3061,6 +3137,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_starc_sqz_up_long,
     detect_swing_wcci14_zlr_short,
     detect_swing_itrend_pb_short,
+    detect_swing_alma_x10_30_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
