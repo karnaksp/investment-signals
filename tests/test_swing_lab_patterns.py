@@ -30,6 +30,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_ichi_cloud_brk_crypto_short,
     detect_swing_id_nr4_expansion_short,
     detect_swing_ifish5_os_ols_crypto_long,
+    detect_swing_itrend_pb_short,
     detect_swing_kvo_sig_dn_ols_short,
     detect_swing_lab_candidates,
     detect_swing_linreg_chan_rev_short,
@@ -45,6 +46,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_pb_below_mid_short,
     detect_swing_rs_pb_cont_short,
     detect_swing_starc20_up_brk_long,
+    detect_swing_starc_sqz_up_long,
     detect_swing_supertrend_pb_short,
     detect_swing_sym_triangle_breakout_long,
     detect_swing_tight_3bar_coil_short,
@@ -54,6 +56,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_vsa_effort_no_res_short,
     detect_swing_vwap10_pb_short,
     detect_swing_vwrsi10_gap_m8_short,
+    detect_swing_wcci14_zlr_short,
 )
 from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
 from tinvest_signal_engine.domain.signal_horizon import (
@@ -131,10 +134,13 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_tsi_rma30_zero_dn_short",
             "swing_starc20_up_brk_long",
             "swing_nvi_pvi_conf_short",
+            "swing_starc_sqz_up_long",
+            "swing_wcci14_zlr_short",
+            "swing_itrend_pb_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 37
+    assert len(SWING_LAB_DETECTORS) == 40
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -1504,3 +1510,118 @@ def test_nvi_pvi_conf_short_triggers_guards_weekends_and_slice_parity() -> None:
     assert detect_swing_nvi_pvi_conf_short("SBER", "SBER_TQBR", bars_sat) is None
     assert detect_swing_nvi_pvi_conf_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
     assert detect_swing_nvi_pvi_conf_short("MXH7", "MXH7_SPBFUT", bars_sat) is not None
+
+
+def test_starc_sqz_up_long_triggers_guards_weekends_and_slice_parity() -> None:
+    dates = _weekdays(135)
+    bars: list[DailyBar] = []
+    # First 111 bars: wide oscillating swings so historical BBW(20) is large
+    for i in range(111):
+        px = 100.0 + (8.0 if (i // 5) % 2 == 0 else -8.0)
+        bars.append(DailyBar(dates[i], px - 1.0, px + 3.0, px - 3.0, px, 1000.0))
+    # Compression phase (22 bars > 20-bar BB window): tight BBW(20) well inside bottom 30%
+    for i in range(111, 133):
+        px = 100.0 + (0.05 if i % 2 == 0 else -0.05)
+        bars.append(DailyBar(dates[i], px - 0.1, px + 0.3, px - 0.3, px, 1000.0))
+    # Breakout bar: strong close above SMA20 + 1.5*Wilder_ATR14 on 2x volume, cp >= 0.65
+    bars.append(DailyBar(dates[133], 100.0, 106.5, 99.8, 106.2, 2000.0))
+    sample = bars[:134]
+
+    cand = detect_swing_starc_sqz_up_long("SIH7", "SIH7_SPBFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_starc_sqz_up_long"
+    assert cand.direction == "long"
+
+    cand_120 = detect_swing_starc_sqz_up_long("SIH7", "SIH7_SPBFUT", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Low volume must reject
+    last = sample[-1]
+    low_vol = [*sample[:-1], DailyBar(last.ts, last.open, last.high, last.low, last.close, 900.0)]
+    assert detect_swing_starc_sqz_up_long("SIH7", "SIH7_SPBFUT", low_vol) is None
+
+    # Weak close position must reject
+    weak_cp = [*sample[:-1], DailyBar(last.ts, last.open, 109.0, 99.8, 104.5, 2000.0)]
+    assert detect_swing_starc_sqz_up_long("SIH7", "SIH7_SPBFUT", weak_cp) is None
+
+    # Weekend filtering: TQBR / US eq perps blocked, SPBFUT allowed
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    bars_sat = [*sample[:-1], DailyBar(sat, last.open, last.high, last.low, last.close, last.volume)]
+    assert detect_swing_starc_sqz_up_long("SBER", "SBER_TQBR", bars_sat) is None
+    assert detect_swing_starc_sqz_up_long("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_starc_sqz_up_long("SIH7", "SIH7_SPBFUT", bars_sat) is not None
+
+
+def test_wcci14_zlr_short_triggers_guards_weekends_and_slice_parity() -> None:
+    dates = _weekdays(135)
+    # Prolonged steady decline pushes CCI(14) negative for >6 bars
+    bars: list[DailyBar] = []
+    px = 200.0
+    for i in range(129):
+        px -= 0.8
+        bars.append(DailyBar(dates[i], px + 0.5, px + 1.0, px - 0.6, px, 1000.0))
+    # Two-bar modest bounce lifts CCI(14) above -60 while staying < 0
+    bars.append(DailyBar(dates[129], px, px + 3.5, px - 0.2, px + 3.2, 1000.0))
+    bars.append(DailyBar(dates[130], px + 3.2, px + 5.2, px + 2.8, px + 4.8, 1000.0))
+    # Rejection breakdown bar below prev.low with cp <= 0.40 and sharp CCI drop <= -15
+    prev = bars[-1]
+    bars.append(DailyBar(dates[131], prev.close, prev.close + 0.2, prev.low - 4.5, prev.low - 4.2, 1200.0))
+    sample = bars[:132]
+
+    cand = detect_swing_wcci14_zlr_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_wcci14_zlr_short"
+    assert cand.direction == "short"
+
+    cand_120 = detect_swing_wcci14_zlr_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Monotonically rising prices cannot trigger a bearish ZLR
+    assert detect_swing_wcci14_zlr_short("SBER", "SBER_TQBR", _bars(132)) is None
+
+    # Weekend filtering
+    last = sample[-1]
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    bars_sat = [*sample[:-1], DailyBar(sat, last.open, last.high, last.low, last.close, last.volume)]
+    assert detect_swing_wcci14_zlr_short("SBER", "SBER_TQBR", bars_sat) is None
+    assert detect_swing_wcci14_zlr_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_wcci14_zlr_short("MXH7", "MXH7_SPBFUT", bars_sat) is not None
+
+
+def test_itrend_pb_short_triggers_guards_weekends_and_slice_parity() -> None:
+    dates = _weekdays(135)
+    bars: list[DailyBar] = []
+    px = 200.0
+    for i in range(126):
+        px -= 0.7
+        bars.append(DailyBar(dates[i], px + 0.4, px + 0.9, px - 0.5, px, 1000.0))
+    # Weak 4-bar bounce below falling ITrend
+    for j in range(4):
+        px += 0.35
+        bars.append(DailyBar(dates[126 + j], px - 0.2, px + 0.5, px - 0.3, px, 1000.0))
+    prev = bars[-1]
+    # Breakdown bar below prev.low and ITrend, cp <= 0.40
+    bars.append(DailyBar(dates[130], prev.close, prev.close + 0.2, prev.low - 3.5, prev.low - 3.2, 1100.0))
+    sample = bars[:131]
+
+    cand = detect_swing_itrend_pb_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_itrend_pb_short"
+    assert cand.direction == "short"
+
+    cand_120 = detect_swing_itrend_pb_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Rising market must not trigger
+    assert detect_swing_itrend_pb_short("SBER", "SBER_TQBR", _bars(131)) is None
+
+    # Weekend filtering
+    last = sample[-1]
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    bars_sat = [*sample[:-1], DailyBar(sat, last.open, last.high, last.low, last.close, last.volume)]
+    assert detect_swing_itrend_pb_short("SBER", "SBER_TQBR", bars_sat) is None
+    assert detect_swing_itrend_pb_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_itrend_pb_short("MXH7", "MXH7_SPBFUT", bars_sat) is not None

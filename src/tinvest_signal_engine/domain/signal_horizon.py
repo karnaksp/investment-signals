@@ -124,6 +124,10 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_starc20_up_brk_long",
         # Swing Pattern Lab discovered multi-day detectors (Iter 15: Fosback NVI/PVI dual breakdown)
         "swing_nvi_pvi_conf_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 16: STARC squeeze LONG / Woodies CCI / Ehlers ITrend)
+        "swing_starc_sqz_up_long",
+        "swing_wcci14_zlr_short",
+        "swing_itrend_pb_short",
     }
 )
 
@@ -210,6 +214,9 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_tsi_rma30_zero_dn_short": "TSI-RMA(30,13): пересечение 0 вниз со сломом мин.",
     "swing_starc20_up_brk_long": "Wilder-ATR канал (SMA20 + 1.5×ATR14): пробой вверх с объёмом (лонг)",
     "swing_nvi_pvi_conf_short": "NVI и PVI (Fosback): оба индекса ниже SMA(30) вниз",
+    "swing_starc_sqz_up_long": "Сжатие BBW(20) → пробой Wilder-ATR канала вверх (лонг)",
+    "swing_wcci14_zlr_short": "Woodies CCI(14) Zero-Line Reject вниз",
+    "swing_itrend_pb_short": "Ehlers Instantaneous Trendline: откат и слом вниз",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"

@@ -2767,6 +2767,210 @@ def detect_swing_nvi_pvi_conf_short(
     )
 
 
+def _itrend_series(bars: Sequence[DailyBar], alpha: float = 0.07) -> list[float]:
+    """Compute John Ehlers Instantaneous Trendline (2-pole DSP filter, no EMA)."""
+    n = len(bars)
+    prices = [0.5 * (b.high + b.low) for b in bars]
+    it = [0.0] * n
+    a2 = alpha * alpha
+    one_m_a = 1.0 - alpha
+    for idx in range(n):
+        if idx < 7:
+            it[idx] = (
+                prices[idx]
+                + 2.0 * prices[max(0, idx - 1)]
+                + prices[max(0, idx - 2)]
+            ) / 4.0
+        else:
+            it[idx] = (
+                (alpha - a2 / 4.0) * prices[idx]
+                + (a2 / 2.0) * prices[idx - 1]
+                - (alpha - 3.0 * a2 / 4.0) * prices[idx - 2]
+                + 2.0 * one_m_a * it[idx - 1]
+                - (one_m_a * one_m_a) * it[idx - 2]
+            )
+    return it
+
+
+def _cci_series(bars: Sequence[DailyBar], period: int = 14) -> list[float | None]:
+    """Compute Lambert Commodity Channel Index (pure SMA + mean absolute deviation, no EMA)."""
+    n = len(bars)
+    out: list[float | None] = [None] * n
+    if n < period or period <= 0:
+        return out
+    tps = [(b.high + b.low + b.close) / 3.0 for b in bars]
+    for idx in range(period - 1, n):
+        seg = tps[idx - period + 1 : idx + 1]
+        mean = sum(seg) / period
+        mean_dev = sum(abs(x - mean) for x in seg) / period
+        out[idx] = ((tps[idx] - mean) / (0.015 * mean_dev)) if mean_dev > 1e-12 else 0.0
+    return out
+
+
+def detect_swing_starc_sqz_up_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect BBW(20) bottom-30% squeeze releasing above Wilder-ATR channel (SMA20 + 1.5*ATR14).
+
+    Uses a bounded 120-bar trailing slice so Wilder ATR(14) and BBW percentile rank match
+    the live scanner window with zero drift. Zero EMA. Filters weekends on TQBR and US eq perps.
+    """
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 65:
+        return None
+    sub = fb[-120:]
+    last = sub[-1]
+    if _bar_close_pos(last) < 0.65:
+        return None
+    avg_vol = _avg_prior_volume(sub, window=20)
+    if avg_vol <= 0.0 or last.volume < 1.15 * avg_vol:
+        return None
+    atr_pair = _wilder_atr_pair(sub, period=14)
+    if atr_pair is None:
+        return None
+    _, cur_atr = atr_pair
+    if cur_atr <= 0.0:
+        return None
+    closes = [b.close for b in sub]
+    sma20 = _sma(closes[-20:])
+    upper = sma20 + 1.5 * cur_atr
+    if last.close <= upper:
+        return None
+    bbw: list[float] = []
+    for idx in range(max(19, len(sub) - 61), len(sub)):
+        seg = closes[idx - 19 : idx + 1]
+        mean = sum(seg) / 20.0
+        if mean <= 0.0:
+            bbw.append(0.0)
+            continue
+        sd = math.sqrt(sum((x - mean) ** 2 for x in seg) / 20.0)
+        bbw.append(4.0 * sd / mean)
+    if len(bbw) < 43:
+        return None
+    prior_sorted = sorted(bbw[:-3])
+    p30 = prior_sorted[int(0.30 * (len(prior_sorted) - 1))]
+    if min(bbw[-3:]) > p30:
+        return None
+    atr14 = compute_daily_atr(sub[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_starc_sqz_up_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            "Сжатие BBW(20) в нижние 30% за 60д перед пробоем (без EMA)",
+            f"пробой Wilder-ATR канала ({upper:g}) вверх на объёме {last.volume / avg_vol:.2f}×",
+            "закрытие в верхних 35% диапазона",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def detect_swing_wcci14_zlr_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect bearish Woodies CCI(14) Zero-Line Reject breakdown (pure SMA/MAD, no EMA).
+
+    Requires 6 consecutive prior bars with CCI(14) < 0, a pullback reaching >= -60 in the
+    last 2 bars, a sharp rejection downward (<= -15), and breakdown below prior low.
+    """
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 25:
+        return None
+    sub = fb[-120:]
+    last = sub[-1]
+    prev = sub[-2]
+    if not (last.close < prev.low and _bar_close_pos(last) <= 0.40):
+        return None
+    cci = _cci_series(sub, period=14)
+    tail = cci[-8:]
+    if any(val is None for val in tail):
+        return None
+    prior6 = [float(val) for val in tail[1:7] if val is not None]
+    cci_m2 = float(tail[5]) if tail[5] is not None else 0.0
+    cci_m1 = float(tail[6]) if tail[6] is not None else 0.0
+    cci_cur = float(tail[7]) if tail[7] is not None else 0.0
+    if not (
+        len(prior6) == 6
+        and all(val < 0.0 for val in prior6)
+        and max(cci_m2, cci_m1) >= -60.0
+        and (cci_cur - cci_m1) <= -15.0
+    ):
+        return None
+    atr14 = compute_daily_atr(sub[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_wcci14_zlr_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Woodies CCI(14) Zero-Line Reject вниз ({cci_m1:+.0f} → {cci_cur:+.0f}, 6 баров < 0, без EMA)",
+            f"слом минимума пред. дня {prev.low:g} (закрытие ≤40% диапазона)",
+        ),
+    )
+
+
+def detect_swing_itrend_pb_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect bearish pullback rejection under falling Ehlers Instantaneous Trendline (no EMA).
+
+    Uses a bounded 120-bar trailing slice so recursive DSP warmup matches the live scanner.
+    """
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 30:
+        return None
+    sub = fb[-120:]
+    last = sub[-1]
+    prev = sub[-2]
+    if not (last.close < prev.low and _bar_close_pos(last) <= 0.40):
+        return None
+    it = _itrend_series(sub, alpha=0.07)
+    if not (it[-1] < it[-6] and prev.close > sub[-5].close and last.close < it[-1]):
+        return None
+    atr14 = compute_daily_atr(sub[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_itrend_pb_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Ehlers ITrend ({it[-1]:g}) снижается за 5д, откат исчерпан под линией (без EMA)",
+            f"слом минимума пред. дня {prev.low:g} (закрытие ≤40% диапазона)",
+        ),
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -2810,6 +3014,9 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_tsi_rma30_zero_dn_short",
         "swing_starc20_up_brk_long",
         "swing_nvi_pvi_conf_short",
+        "swing_starc_sqz_up_long",
+        "swing_wcci14_zlr_short",
+        "swing_itrend_pb_short",
     }
 )
 
@@ -2851,6 +3058,9 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_tsi_rma30_zero_dn_short,
     detect_swing_starc20_up_brk_long,
     detect_swing_nvi_pvi_conf_short,
+    detect_swing_starc_sqz_up_long,
+    detect_swing_wcci14_zlr_short,
+    detect_swing_itrend_pb_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
