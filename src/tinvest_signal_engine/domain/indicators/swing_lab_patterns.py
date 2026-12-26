@@ -3585,6 +3585,65 @@ def detect_swing_vr2_10_exp_short(
     )
 
 
+def _kaufman_er(closes: Sequence[float], period: int) -> float | None:
+    if len(closes) < period + 1 or period <= 0:
+        return None
+    path = sum(abs(closes[i] - closes[i - 1]) for i in range(len(closes) - period, len(closes)))
+    if path <= 1e-12:
+        return 0.0
+    return abs(closes[-1] - closes[-(period + 1)]) / path
+
+
+def detect_swing_er28_pb3_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect high Kaufman ER(28) >= 0.35 downtrend 3-day bounce rejection below SMA(50).
+
+    Zero EMA, pure path-efficiency trend continuation: filters low-liquidity weekend
+    sessions internally and uses trailing 120 raw bars for exact live-scanner parity.
+    """
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 52:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if last.close >= prev.low or _bar_close_pos(last) > 0.40:
+        return None
+    if prev.close <= wb[-4].close:
+        return None
+    closes = [b.close for b in wb]
+    sma50 = sum(closes[-50:]) / 50.0
+    if last.close >= sma50:
+        return None
+    er28 = _kaufman_er(closes, 28)
+    if er28 is None or er28 < 0.35:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_er28_pb3_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Эффективность Кауфмана ER(28)={er28:.2f} ≥ 0.35 ниже SMA(50) ({sma50:g}, без EMA)",
+            f"отказ 3-дн. отскока, пробой мин. пред. дня {prev.low:g}, закрытие ≤40%",
+        ),
+        has_volume_confirm=False,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -3640,6 +3699,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_skew20_neg_short",
         "swing_kurt30_hi2_short",
         "swing_vr2_10_exp_short",
+        "swing_er28_pb3_short",
     }
 )
 
@@ -3693,6 +3753,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_skew20_neg_short,
     detect_swing_kurt30_hi2_short,
     detect_swing_vr2_10_exp_short,
+    detect_swing_er28_pb3_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

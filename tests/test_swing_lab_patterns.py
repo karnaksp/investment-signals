@@ -28,6 +28,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_donchian_pb_short,
     detect_swing_efi13_zero_cross_short,
     detect_swing_er20_crypto_brk_short,
+    detect_swing_er28_pb3_short,
     detect_swing_gann3_sma50_short,
     detect_swing_hurst_pb_down_short,
     detect_swing_ichi_cloud_brk_crypto_short,
@@ -155,10 +156,11 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_skew20_neg_short",
             "swing_kurt30_hi2_short",
             "swing_vr2_10_exp_short",
+            "swing_er28_pb3_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 49
+    assert len(SWING_LAB_DETECTORS) == 50
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -2105,3 +2107,76 @@ def test_vr2_10_exp_short_triggers_guards_weekends_and_slice_parity() -> None:
     # Monotonic uptrend and short history return None
     assert detect_swing_vr2_10_exp_short("SBER", "SBER_TQBR", _bars(135)) is None
     assert detect_swing_vr2_10_exp_short("SBER", "SBER_TQBR", sample[-40:]) is None
+
+
+def test_er28_pb3_short_triggers_guards_weekends_and_slice_parity() -> None:
+    dates = _weekdays(135)
+    # 90 flat bars then efficient downtrend (~-1.2%/day) followed by weak 3-day bounce & breakdown
+    bars: list[DailyBar] = []
+    px = 140.0
+    for i in range(90):
+        px = 140.0 + (0.2 if i % 2 == 0 else -0.2)
+        bars.append(DailyBar(dates[i], px, px + 0.3, px - 0.3, px, 1000.0))
+    for j in range(32):
+        nxt = px * 0.988
+        bars.append(DailyBar(dates[90 + j], px, px + 0.2, nxt - 0.2, nxt, 1050.0))
+        px = nxt
+    # 3-bar weak bounce (prev.close > wb[-4].close)
+    for k, step in enumerate((0.008, 0.006, 0.005)):
+        nxt = px * (1.0 + step)
+        bars.append(DailyBar(dates[122 + k], px, nxt + 0.2, px - 0.2, nxt, 900.0))
+        px = nxt
+    prev = bars[-1]
+    drop = DailyBar(dates[125], prev.close, prev.close + 0.15, prev.low - 1.5, prev.low - 1.3, 1200.0)
+    sample = [*bars, drop]
+
+    cand = detect_swing_er28_pb3_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_er28_pb3_short"
+    assert cand.direction == "short"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_er28_pb3_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Strong close (> 40% of range) blocks trigger
+    hi_close = [*bars, DailyBar(drop.ts, drop.open, drop.high, drop.low, drop.low + 0.7 * (drop.high - drop.low), drop.volume)]
+    assert detect_swing_er28_pb3_short("SBER", "SBER_TQBR", hi_close) is None
+
+    # Weekend trigger bar must be skipped
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*bars, DailyBar(sat, drop.open, drop.high, drop.low, drop.close, drop.volume)]
+    assert detect_swing_er28_pb3_short("SBER", "SBER_TQBR", bars_sat) is None
+
+    # Choppy alternating series (low ER(28)) must not trigger
+    chop_bars = list(bars[:90])
+    cpx = 140.0
+    for j in range(32):
+        step = -0.03 if j % 2 == 0 else 0.025
+        nxt = cpx * (1.0 + step)
+        chop_bars.append(DailyBar(dates[90 + j], cpx, max(cpx, nxt) + 0.2, min(cpx, nxt) - 0.2, nxt, 1000.0))
+        cpx = nxt
+    for k, step in enumerate((0.008, 0.006, 0.005)):
+        nxt = cpx * (1.0 + step)
+        chop_bars.append(DailyBar(dates[122 + k], cpx, nxt + 0.2, cpx - 0.2, nxt, 900.0))
+        cpx = nxt
+    c_prev = chop_bars[-1]
+    c_drop = DailyBar(dates[125], c_prev.close, c_prev.close + 0.15, c_prev.low - 1.5, c_prev.low - 1.3, 1200.0)
+    assert detect_swing_er28_pb3_short("SBER", "SBER_TQBR", [*chop_bars, c_drop]) is None
+
+    # Without 3-day bounce (falling into breakdown) must not trigger
+    nobnc = list(bars[:122])
+    npx = nobnc[-1].close
+    for k in range(3):
+        nxt = npx * 0.992
+        nobnc.append(DailyBar(dates[122 + k], npx, npx + 0.15, nxt - 0.15, nxt, 1000.0))
+        npx = nxt
+    n_prev = nobnc[-1]
+    n_drop = DailyBar(dates[125], n_prev.close, n_prev.close + 0.15, n_prev.low - 1.5, n_prev.low - 1.3, 1200.0)
+    assert detect_swing_er28_pb3_short("SBER", "SBER_TQBR", [*nobnc, n_drop]) is None
+
+    # Monotonic uptrend and short history return None
+    assert detect_swing_er28_pb3_short("SBER", "SBER_TQBR", _bars(135)) is None
+    assert detect_swing_er28_pb3_short("SBER", "SBER_TQBR", sample[-40:]) is None
