@@ -745,6 +745,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "r2eoilmet_l4sd25_nofx4_1500_airup45_cont_long",
             "pdflv25_fsi_dds325_allb_eq_1600_resup100_cont_long",
             "r2emetdom_brs425_all6_1430_airdn45_fade_long",
+            "pdefdom_fri_lga225_nofx4_1530_airup45_cont_long",
+            "pdefoil_fcr_lgt325_nofx4_1530_airdn45_cont_short",
+            "pdefbnk_fmx_cos615_nofx4_1630_airup45_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7678,7 +7681,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 272
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 275
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -15828,6 +15831,152 @@ def test_iter119_dds3_brs4_and_5_sizings() -> None:
     assert _compute_r2_e_sec_minus_sec_brs4({}, cur_d.isoformat(), 870, _ALPHA_LAB_E_MET_TQBR, _ALPHA_LAB_E_DOM_TQBR) is None
     assert _compute_prev_e_sec_minus_sec_crra({}, cur_d.isoformat(), _ALPHA_LAB_E_BANK_TQBR, _ALPHA_LAB_E_DOM_TQBR) is None
     assert _compute_r2_core25_hv60_minus_lv60_rsto({}, cur_d.isoformat(), 930) is None
+
+
+def test_iter120_lga2_lgt3_cos6_and_5_sizings() -> None:
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        _ALPHA_LAB_E_BANK_TQBR,
+        _ALPHA_LAB_E_DOM_TQBR,
+        _ALPHA_LAB_E_OIL_TQBR,
+        _compute_prev_all6_froot_minus_med_exlv,
+        _compute_prev_e_sec_minus_froot_cos6,
+        _compute_prev_e_sec_minus_froot_lga2,
+        _compute_prev_e_sec_minus_froot_lgt3,
+        _compute_r2_all6_froot_minus_med_exlv,
+        _compute_r2_e_sec_minus_froot_lgt3,
+        _cos6_from_rets,
+        _lga2_from_rets,
+        _lgt3_from_rets,
+        evaluate_pdefbnk_fmx_cos615_nofx4_1630_airup45_fade_short_universe,
+        evaluate_pdefdom_fri_lga225_nofx4_1530_airup45_cont_long_universe,
+        evaluate_pdefoil_fcr_lgt325_nofx4_1530_airdn45_cont_short_universe,
+    )
+
+    def _bar(dd: date, hh_utc: int, mm_utc: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(dd.year, dd.month, dd.day, hh_utc, mm_utc, tzinfo=UTC),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 23)
+    prev_d = date(2026, 12, 22)
+    hist_days = [cur_d - timedelta(days=k) for k in range(55, 1, -1) if (cur_d - timedelta(days=k)).weekday() < 5]
+
+    # 1. Pure-stdlib descriptor sanity (flat -> None, basis-aligned -> strongly positive)
+    flat = {600 + 60 * i: 0.0 for i in range(9)}
+    assert _lgt3_from_rets(flat) is None
+    assert _lga2_from_rets(flat) is None
+    assert _cos6_from_rets(flat) is None
+    ln4 = math.log(4.0)
+    s_lgt3 = {600 + 60 * i: 40.0 * math.cos(3.0 * math.pi * math.log(1.0 + 3.0 * i / 8.0) / ln4) for i in range(9)}
+    s_cos6 = {600 + 60 * i: 40.0 * math.cos(6.0 * math.pi * i / 8.0) for i in range(9)}
+    s_lga2 = {
+        600 + 60 * i: (
+            (1.0 if i % 2 == 0 else -1.0)
+            * 50.0
+            * (1.0 + math.exp(-2.0 * (i / 8.0)) * (1.0 - 4.0 * (i / 8.0) + 2.0 * (i / 8.0) ** 2))
+        )
+        for i in range(9)
+    }
+    assert (_lgt3_from_rets(s_lgt3) or 0.0) > 0.99
+    assert (_cos6_from_rets(s_cos6) or 0.0) > 0.99
+    assert (_lga2_from_rets(s_lga2) or 0.0) > 0.85
+
+    def _build_forts(entry_utc_hm: tuple[int, int], anchor_utc_hm: tuple[int, int], move_rt: str, move_pct: float, prev_fn) -> dict[str, list[TradeBar5m]]:
+        out: dict[str, list[TradeBar5m]] = {}
+        for i, (rt, base_px) in enumerate(
+            (("GD", 3000.0), ("SV", 35.0), ("MX", 300000.0), ("RI", 100000.0), ("SI", 90000.0), ("CR", 13.0))
+        ):
+            bs = []
+            for idx, hd in enumerate(hist_days[-30:]):
+                s = 0.008 * (1.0 if idx % 2 == 0 else -1.0) * (1.0 + 0.1 * i)
+                bs.append(_bar(hd, 6, 55, base_px))
+                bs.append(_bar(hd, 15, 25, base_px * (1.0 + s)))
+            for k in range(9):
+                bs.append(_bar(prev_d, 6 + k, 55, base_px * (1.0 + prev_fn(rt, k) / 10_000.0)))
+            bs.append(_bar(cur_d, anchor_utc_hm[0], anchor_utc_hm[1], base_px))
+            mv = move_pct if rt == move_rt else 0.0
+            bs.append(_bar(cur_d, entry_utc_hm[0], entry_utc_hm[1], base_px * (1.0 + mv)))
+            out[f"{rt}H7_SPBFUT"] = bs
+        return out
+
+    # 2. Positive trigger for #1 pdefdom_fri_lga225_nofx4_1530_airup45_cont_long (13:00->15:30 MSK = 09:55->12:25 UTC)
+    b1 = _build_forts(
+        (12, 25), (9, 55), "MX", 0.015,
+        lambda rt, k: (
+            (1.0 if k % 2 == 0 else -1.0)
+            * 50.0
+            * (1.0 + math.exp(-2.0 * (k / 8.0)) * (1.0 - 4.0 * (k / 8.0) + 2.0 * (k / 8.0) ** 2))
+            if rt == "RI" else 0.0
+        ),
+    )
+    for sym in sorted(_ALPHA_LAB_E_DOM_TQBR):
+        b1[sym] = [
+            _bar(
+                prev_d, 6 + k, 55,
+                100.0 + (1.0 if k % 2 == 0 else -1.0) * 0.5
+                * (1.0 - math.exp(-2.0 * (k / 8.0)) * (1.0 - 4.0 * (k / 8.0) + 2.0 * (k / 8.0) ** 2)),
+            )
+            for k in range(9)
+        ]
+    lga2_val = _compute_prev_e_sec_minus_froot_lga2(b1, cur_d.isoformat(), _ALPHA_LAB_E_DOM_TQBR, target_root="RI")
+    assert lga2_val is not None and lga2_val <= -0.25
+    hits1 = evaluate_pdefdom_fri_lga225_nofx4_1530_airup45_cont_long_universe(b1)
+    assert len(hits1) == 1
+    assert hits1[0].signal_type == "pdefdom_fri_lga225_nofx4_1530_airup45_cont_long"
+    assert hits1[0].direction == "long"
+    assert hits1[0].ticker == "MXH7"
+
+    # 3. Positive trigger for #2 pdefoil_fcr_lgt325_nofx4_1530_airdn45_cont_short
+    b2 = _build_forts(
+        (12, 25), (9, 55), "MX", -0.015,
+        lambda rt, k: -40.0 * math.cos(3.0 * math.pi * math.log(1.0 + 3.0 * k / 8.0) / ln4) if rt == "CR" else 0.0,
+    )
+    for sym in sorted(_ALPHA_LAB_E_OIL_TQBR):
+        b2[sym] = [
+            _bar(prev_d, 6 + k, 55, 100.0 * (1.0 + 0.004 * math.cos(3.0 * math.pi * math.log(1.0 + 3.0 * k / 8.0) / ln4)))
+            for k in range(9)
+        ]
+    lgt3_val = _compute_prev_e_sec_minus_froot_lgt3(b2, cur_d.isoformat(), _ALPHA_LAB_E_OIL_TQBR, target_root="CR")
+    assert lgt3_val is not None and lgt3_val >= 0.25
+    hits2 = evaluate_pdefoil_fcr_lgt325_nofx4_1530_airdn45_cont_short_universe(b2)
+    assert len(hits2) == 1
+    assert hits2[0].signal_type == "pdefoil_fcr_lgt325_nofx4_1530_airdn45_cont_short"
+    assert hits2[0].direction == "short"
+    assert hits2[0].ticker == "MXH7"
+
+    # 4. Positive trigger for #3 pdefbnk_fmx_cos615_nofx4_1630_airup45_fade_short (14:00->16:30 MSK = 10:55->13:25 UTC)
+    b3 = _build_forts(
+        (13, 25), (10, 55), "MX", 0.015,
+        lambda rt, k: -40.0 * math.cos(6.0 * math.pi * k / 8.0) if rt == "MX" else 0.0,
+    )
+    for sym in sorted(_ALPHA_LAB_E_BANK_TQBR):
+        b3[sym] = [
+            _bar(prev_d, 6 + k, 55, 100.0 * (1.0 + 0.004 * math.cos(6.0 * math.pi * k / 8.0)))
+            for k in range(9)
+        ]
+    cos6_val = _compute_prev_e_sec_minus_froot_cos6(b3, cur_d.isoformat(), _ALPHA_LAB_E_BANK_TQBR, target_root="MX")
+    assert cos6_val is not None and cos6_val >= 0.15
+    hits3 = evaluate_pdefbnk_fmx_cos615_nofx4_1630_airup45_fade_short_universe(b3)
+    assert len(hits3) == 1
+    assert hits3[0].signal_type == "pdefbnk_fmx_cos615_nofx4_1630_airup45_fade_short"
+    assert hits3[0].direction == "short"
+    assert hits3[0].ticker == "MXH7"
+
+    # 5. Empty inputs & graceful None fallback for all new Iter 120 helpers
+    assert evaluate_pdefdom_fri_lga225_nofx4_1530_airup45_cont_long_universe({}) == []
+    assert evaluate_pdefoil_fcr_lgt325_nofx4_1530_airdn45_cont_short_universe({}) == []
+    assert evaluate_pdefbnk_fmx_cos615_nofx4_1630_airup45_fade_short_universe({}) == []
+    assert _compute_prev_e_sec_minus_froot_lga2({}, cur_d.isoformat(), _ALPHA_LAB_E_DOM_TQBR, target_root="RI") is None
+    assert _compute_prev_e_sec_minus_froot_lgt3({}, cur_d.isoformat(), _ALPHA_LAB_E_OIL_TQBR, target_root="CR") is None
+    assert _compute_r2_e_sec_minus_froot_lgt3({}, cur_d.isoformat(), 780, _ALPHA_LAB_E_DOM_TQBR, target_root="CR") is None
+    assert _compute_prev_e_sec_minus_froot_cos6({}, cur_d.isoformat(), _ALPHA_LAB_E_BANK_TQBR, target_root="MX") is None
+    assert _compute_prev_all6_froot_minus_med_exlv({}, cur_d.isoformat(), target_root="RI") is None
+    assert _compute_r2_all6_froot_minus_med_exlv({}, cur_d.isoformat(), 870, target_root="RI") is None
 
 
 
