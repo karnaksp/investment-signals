@@ -147,7 +147,15 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     _compute_r2_all6_hv25_minus_lv25_rsj,
     _compute_r2_all6_mxri_minus_met_rngc,
     _compute_r2_all6_rv25_bucket_minus_froot_linr,
+    _compute_intraday_all6_rv25_bucket_minus_froot_oa,
+    _compute_prev_all6_rv25_bucket_minus_froot_arch,
+    _compute_prev_all6_rv25_bucket_minus_froot_ulca,
+    _compute_r2_all6_met_minus_fx_pvp,
+    _compute_r2_all6_rv25_bucket_minus_froot_pdd,
     _compute_r2_all6_rv25_bucket_minus_froot_pvc,
+    _compute_r2_all6_rv25_bucket_minus_froot_ulca,
+    _compute_r2_ef_did_arch,
+    _compute_r2_e_sec_minus_froot_rsj,
     _compute_r2_core25_hv60_minus_lv60_ptim,
     _compute_r2_core25_hv60_minus_lv60_rsj,
     _compute_r2_e_sec_diff_open_asym,
@@ -160,8 +168,11 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
     evaluate_flvfcroa30_mxri_1700_airdn45_fade_long_universe,
     evaluate_fmxrimetval30_hb115_eq_1700_resup100_cont_long_universe,
     evaluate_pdfgdmed_pdd35_all6_1400_airup45_cont_long_universe,
+    evaluate_pdflv25fcr_ulca30_nofx4_1410_airdn45_cont_short_universe,
     evaluate_r2efmetfcr_udvr50_allb_eq_1500_resup100_cont_long_universe,
     evaluate_r2ehvlv_ptim35_allb_sdn_eq_1500_resup100_fade_short_universe,
+    evaluate_r2fhv25fri_pdd35_allb_eq_1300_resup100_fade_short_universe,
+    evaluate_r2fhv25fri_ulca30_lb85_eq_1400_resdn100_cont_short_universe,
     evaluate_fsicr_sc25_mxri_1700_rawdn45_cont_short_universe,
     evaluate_pdbanksicvv_n30_nofx4_1500_airup80_cont_long_universe,
     evaluate_pdfcr_cvv30_mxri_1300_airup45_fade_short_universe,
@@ -645,6 +656,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "pdfgdmed_pdd35_all6_1400_airup45_cont_long",
             "r2ehvlv_ptim35_allb_sdn_eq_1500_resup100_fade_short",
             "r2efmetfcr_udvr50_allb_eq_1500_resup100_cont_long",
+            "pdflv25fcr_ulca30_nofx4_1410_airdn45_cont_short",
+            "r2fhv25fri_pdd35_allb_eq_1300_resup100_fade_short",
+            "r2fhv25fri_ulca30_lb85_eq_1400_resdn100_cont_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7578,7 +7592,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 245
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 248
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -14219,6 +14233,149 @@ def test_iter109_pdd_ptim_udvr_and_linr_helpers() -> None:
     assert _compute_prev_all6_rv25_bucket_minus_froot_ptim({}, cur_d.isoformat(), bucket="HV", target_root="MX") is None
     assert _compute_r2_all6_rv25_bucket_minus_froot_linr({}, cur_d.isoformat(), 960, bucket="HV", target_root="MX") is None
     assert _compute_r2_all6_hv25_minus_lv25_rsj({}, cur_d.isoformat(), 900) is None
+
+
+def test_iter110_ulca_pdd_and_arch_helpers() -> None:
+    """Smoke & positive-trigger unit tests for Iteration 110 (ALPHA_COUNT=248)."""
+    from datetime import date, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_CORE_25_TQBR,
+        _ALPHA_LAB_E_MET_TQBR,
+        _arch_from_rets,
+        _ulca_from_rets,
+    )
+
+    up_ser = {600 + i * 60: float(i * 10) for i in range(8)}
+    dn_ser = {600 + i * 60: float(-i * 10) for i in range(8)}
+    assert _ulca_from_rets(up_ser) == 1.0
+    assert _ulca_from_rets(dn_ser) == -1.0
+    assert abs(_arch_from_rets(up_ser) or 0.0) < 1e-9
+    concave = {600 + i * 60: float(100.0 if 0 < i < 7 else 0.0) for i in range(8)}
+    convex = {600 + i * 60: float(-100.0 if 0 < i < 7 else 0.0) for i in range(8)}
+    assert (_arch_from_rets(concave) or 0.0) > 0.5
+    assert (_arch_from_rets(convex) or 0.0) < -0.5
+
+    def _bar(dd: date, hh_u: int, mm_u: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(dd.year, dd.month, dd.day, hh_u, mm_u, tzinfo=UTC),
+            close=px,
+            sum_pv=px * qty,
+            sum_qty=qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    prev_d = date(2026, 12, 23)
+    cur_d = date(2026, 12, 24)
+    hist_days = [
+        date(2026, 9, 1) + timedelta(days=i)
+        for i in range(110)
+        if (date(2026, 9, 1) + timedelta(days=i)).weekday() < 5
+        and (date(2026, 9, 1) + timedelta(days=i)) < prev_d
+    ]
+
+    # 1. pdflv25fcr_ulca30_nofx4_1410_airdn45_cont_short (LV25 = CR,SI or MX,RI with lower vol)
+    b1: dict[str, list[TradeBar5m]] = {}
+    for rt in ("GD", "SV", "MX", "RI", "SI", "CR"):
+        uid = f"{rt}H7_SPBFUT"
+        bs: list[TradeBar5m] = []
+        vol = 0.02 if rt in ("GD", "SV", "RI") else 0.005
+        if rt == "MX":
+            vol = 0.004
+        for idx, d0 in enumerate(hist_days[-30:]):
+            mv = vol * (1.0 if idx % 2 == 0 else -1.0)
+            bs.append(_bar(d0, 6, 55, 100.0))
+            bs.append(_bar(d0, 14, 55, 100.0 * (1.0 + mv)))
+            bs.append(_bar(d0, 15, 25, 100.0 * (1.0 + mv)))
+        for k in range(52):
+            tot_m = 6 * 60 + 55 + k * 10
+            # CR trends down (-1.0), all others trend up (+1.0) -> LV25 - CR = +2.0 >= +0.30
+            px = (100.0 - 0.1 * k) if rt == "CR" else (100.0 + 0.1 * k)
+            bs.append(_bar(prev_d, tot_m // 60, tot_m % 60, px))
+        # cur_d 11:00->14:10 MSK = 07:55..11:05 UTC; RI drops -200 bps
+        bs.append(_bar(cur_d, 7, 55, 100.0))
+        bs.append(_bar(cur_d, 11, 5, 98.0 if rt == "RI" else 100.0))
+        b1[uid] = bs
+    u1 = _compute_prev_all6_rv25_bucket_minus_froot_ulca(b1, cur_d.isoformat(), bucket="LV", target_root="CR")
+    assert u1 is not None and u1 > 0.5
+    hits1 = evaluate_pdflv25fcr_ulca30_nofx4_1410_airdn45_cont_short_universe(b1)
+    assert len(hits1) == 1
+    assert hits1[0].signal_type == "pdflv25fcr_ulca30_nofx4_1410_airdn45_cont_short"
+    assert hits1[0].direction == "short"
+
+    # 2. r2fhv25fri_pdd35_allb_eq_1300_resup100_fade_short (HV25 = GD/SV up, RI down -> <= -0.35? Reverse: HV25 down, RI up!)
+    b2: dict[str, list[TradeBar5m]] = {}
+    for rt in ("GD", "SV", "MX", "RI", "SI", "CR"):
+        bs_f: list[TradeBar5m] = []
+        vol = 0.025 if rt in ("GD", "SV") else 0.006
+        for idx, d0 in enumerate(hist_days[-30:]):
+            mv = vol * (1.0 if idx % 2 == 0 else -1.0)
+            bs_f.append(_bar(d0, 6, 55, 100.0))
+            bs_f.append(_bar(d0, 14, 55, 100.0 * (1.0 + mv)))
+        for k in range(52):
+            tot_m = 6 * 60 + 55 + k * 10
+            px = (100.0 - 0.1 * k) if rt in ("GD", "SV") else (100.0 + 0.1 * k)
+            bs_f.append(_bar(prev_d, tot_m // 60, tot_m % 60, px))
+        bs_f.append(_bar(cur_d, 6, 55, 95.0 if rt in ("GD", "SV") else 105.0))
+        bs_f.append(_bar(cur_d, 9, 55, 94.0 if rt in ("GD", "SV") else 106.0))
+        b2[f"{rt}H7_SPBFUT"] = bs_f
+    syms_sorted = sorted(ALPHA_LAB_CORE_25_TQBR)
+    for i, sym in enumerate(syms_sorted):
+        bs_e: list[TradeBar5m] = []
+        for idx, d0 in enumerate(hist_days[-30:]):
+            mv = 0.01 * (1.0 if (idx + i) % 2 == 0 else -1.0)
+            bs_e.append(_bar(d0, 6, 55, 100.0))
+            bs_e.append(_bar(d0, 14, 55, 100.0 * (1.0 + mv)))
+        bs_e.append(_bar(cur_d, 6, 55, 100.0))
+        bs_e.append(_bar(cur_d, 9, 55, 103.0 if sym == syms_sorted[0] else 100.0))
+        b2[sym] = bs_e
+    pdd2 = _compute_r2_all6_rv25_bucket_minus_froot_pdd(b2, cur_d.isoformat(), 780, bucket="HV", target_root="RI")
+    assert pdd2 is not None and pdd2 < -1.0
+    hits2 = evaluate_r2fhv25fri_pdd35_allb_eq_1300_resup100_fade_short_universe(b2)
+    assert len(hits2) >= 1
+    assert hits2[0].signal_type == "r2fhv25fri_pdd35_allb_eq_1300_resup100_fade_short"
+    assert hits2[0].direction == "short"
+
+    # 3. r2fhv25fri_ulca30_lb85_eq_1400_resdn100_cont_short (beta <= 0.85, DN100)
+    b3: dict[str, list[TradeBar5m]] = {}
+    for rt in ("GD", "SV", "MX", "RI", "SI", "CR"):
+        bs_f = []
+        vol = 0.025 if rt in ("GD", "SV") else 0.006
+        for idx, d0 in enumerate(hist_days[-30:]):
+            mv = vol * (1.0 if idx % 2 == 0 else -1.0)
+            bs_f.append(_bar(d0, 6, 55, 100.0))
+            bs_f.append(_bar(d0, 14, 55, 100.0 * (1.0 + mv)))
+        for k in range(52):
+            tot_m = 6 * 60 + 55 + k * 10
+            px = (100.0 - 0.1 * k) if rt in ("GD", "SV") else (100.0 + 0.1 * k)
+            bs_f.append(_bar(prev_d, tot_m // 60, tot_m % 60, px))
+        bs_f.append(_bar(cur_d, 6, 55, 95.0 if rt in ("GD", "SV") else 105.0))
+        bs_f.append(_bar(cur_d, 10, 55, 94.0 if rt in ("GD", "SV") else 106.0))
+        b3[f"{rt}H7_SPBFUT"] = bs_f
+    for i, sym in enumerate(syms_sorted):
+        bs_e = []
+        for idx, d0 in enumerate(hist_days[-30:]):
+            # Target sym[0] has near-0 beta vs basket; others co-move
+            mv = 0.001 if i == 0 else (0.01 * (1.0 if idx % 2 == 0 else -1.0))
+            bs_e.append(_bar(d0, 6, 55, 100.0))
+            bs_e.append(_bar(d0, 14, 55, 100.0 * (1.0 + mv)))
+        bs_e.append(_bar(cur_d, 6, 55, 100.0))
+        bs_e.append(_bar(cur_d, 10, 55, 97.0 if i == 0 else 100.0))
+        b3[sym] = bs_e
+    ulca3 = _compute_r2_all6_rv25_bucket_minus_froot_ulca(b3, cur_d.isoformat(), 840, bucket="HV", target_root="RI")
+    assert ulca3 is not None and ulca3 < -1.0
+    hits3 = evaluate_r2fhv25fri_ulca30_lb85_eq_1400_resdn100_cont_short_universe(b3)
+    assert len(hits3) >= 1
+    assert hits3[0].signal_type == "r2fhv25fri_ulca30_lb85_eq_1400_resdn100_cont_short"
+    assert hits3[0].direction == "short"
+
+    # 4. Graceful None fallback checks for new Iter 110 sizing helpers
+    assert _compute_intraday_all6_rv25_bucket_minus_froot_oa({}, cur_d.isoformat(), 960, bucket="HV", target_root="GD") is None
+    assert _compute_r2_e_sec_minus_froot_rsj({}, cur_d.isoformat(), 900, _ALPHA_LAB_E_MET_TQBR, target_root="SV") is None
+    assert _compute_r2_all6_met_minus_fx_pvp({}, cur_d.isoformat(), 780) is None
+    assert _compute_prev_all6_rv25_bucket_minus_froot_arch({}, cur_d.isoformat(), bucket="HV", target_root="SI") is None
+    assert _compute_r2_ef_did_arch({}, cur_d.isoformat(), 720) is None
 
 
 
