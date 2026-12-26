@@ -2626,6 +2626,77 @@ def detect_swing_tsi_rma30_zero_dn_short(
     )
 
 
+def _wilder_atr_pair(bars: Sequence[DailyBar], period: int = 14) -> tuple[float, float] | None:
+    """Return ``(prev_atr, cur_atr)`` using Wilder smoothing (no EMA)."""
+    n = len(bars)
+    if n < period + 2 or period <= 0:
+        return None
+    trs = [bars[0].high - bars[0].low]
+    for idx in range(1, n):
+        trs.append(_true_range(bars[idx], bars[idx - 1].close))
+    atr = sum(trs[1 : period + 1]) / period
+    prev_atr = atr
+    for idx in range(period + 1, n):
+        prev_atr = atr
+        atr = (atr * (period - 1) + trs[idx]) / period
+    return prev_atr, atr
+
+
+def detect_swing_starc20_up_brk_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect non-EMA Wilder-ATR channel breakout (SMA20 + 1.5*ATR14) up on volume.
+
+    Uses a bounded 120-bar trailing slice so Wilder ATR(14) matches the live scanner
+    window with zero truncation drift. Filters thin weekend bars on TQBR and US equity perps.
+    """
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 26:
+        return None
+    sub = fb[-120:]
+    last = sub[-1]
+    prev = sub[-2]
+    if _bar_close_pos(last) < 0.65:
+        return None
+    avg_vol = _avg_prior_volume(sub, window=20)
+    if avg_vol <= 0.0 or last.volume < 1.15 * avg_vol:
+        return None
+    atr_pair = _wilder_atr_pair(sub, period=14)
+    if atr_pair is None:
+        return None
+    prev_atr, cur_atr = atr_pair
+    if prev_atr <= 0.0 or cur_atr <= 0.0:
+        return None
+    sma_prev = _sma([b.close for b in sub[-21:-1]])
+    sma_cur = _sma([b.close for b in sub[-20:]])
+    upper_prev = sma_prev + 1.5 * prev_atr
+    upper_cur = sma_cur + 1.5 * cur_atr
+    if not (prev.close <= upper_prev and last.close > upper_cur):
+        return None
+    atr14 = compute_daily_atr(sub[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_starc20_up_brk_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Wilder-ATR канал (SMA20 + 1.5×ATR14): пробой {upper_cur:g} вверх (без EMA)",
+            f"объём {last.volume / avg_vol:.2f}× ср. 20д, закрытие ≥65% диапазона",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -2667,6 +2738,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_kvo_sig_dn_ols_short",
         "swing_vwrsi10_gap_m8_short",
         "swing_tsi_rma30_zero_dn_short",
+        "swing_starc20_up_brk_long",
     }
 )
 
@@ -2706,6 +2778,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_kvo_sig_dn_ols_short,
     detect_swing_vwrsi10_gap_m8_short,
     detect_swing_tsi_rma30_zero_dn_short,
+    detect_swing_starc20_up_brk_long,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

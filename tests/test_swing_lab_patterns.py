@@ -43,6 +43,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_oi_retail_trap_short,
     detect_swing_pb_below_mid_short,
     detect_swing_rs_pb_cont_short,
+    detect_swing_starc20_up_brk_long,
     detect_swing_supertrend_pb_short,
     detect_swing_sym_triangle_breakout_long,
     detect_swing_tight_3bar_coil_short,
@@ -127,10 +128,11 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_kvo_sig_dn_ols_short",
             "swing_vwrsi10_gap_m8_short",
             "swing_tsi_rma30_zero_dn_short",
+            "swing_starc20_up_brk_long",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 35
+    assert len(SWING_LAB_DETECTORS) == 36
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -1383,3 +1385,60 @@ def test_tsi_rma30_zero_dn_short_triggers_guards_weekends_and_slice_parity() -> 
     assert detect_swing_tsi_rma30_zero_dn_short("SBER", "SBER_TQBR", bars_sat) is None
     assert detect_swing_tsi_rma30_zero_dn_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
     assert detect_swing_tsi_rma30_zero_dn_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat) is not None
+
+
+def test_starc20_up_brk_long_triggers_guards_weekends_and_slice_parity() -> None:
+    dates = _weekdays(132)
+    bars: list[DailyBar] = [
+        DailyBar(
+            dates[i],
+            100.0 + (0.6 if i % 2 == 0 else -0.6),
+            101.5 + (0.6 if i % 2 == 0 else -0.6),
+            98.5 + (0.6 if i % 2 == 0 else -0.6),
+            100.0 + (0.5 if i % 2 == 0 else -0.5),
+            1000.0,
+        )
+        for i in range(130)
+    ]
+    # Breakout bar clearly above SMA(20) + 1.5*Wilder_ATR(14), vol >= 1.15x, close in upper 35%
+    bars.append(DailyBar(dates[130], 100.5, 110.5, 100.2, 109.8, 1600.0))
+    sample = bars[:131]
+
+    cand = detect_swing_starc20_up_brk_long("MXH7", "MXH7_SPBFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_starc20_up_brk_long"
+    assert cand.direction == "long"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_starc20_up_brk_long("MXH7", "MXH7_SPBFUT", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Low volume or weak close position must be rejected
+    last = sample[-1]
+    assert (
+        detect_swing_starc20_up_brk_long(
+            "MXH7",
+            "MXH7_SPBFUT",
+            [*sample[:-1], DailyBar(last.ts, last.open, last.high, last.low, last.close, 1000.0)],
+        )
+        is None
+    )
+    assert (
+        detect_swing_starc20_up_brk_long(
+            "MXH7",
+            "MXH7_SPBFUT",
+            [
+                *sample[:-1],
+                DailyBar(last.ts, last.open, last.high + 10.0, last.low, last.close, last.volume),
+            ],
+        )
+        is None
+    )
+
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*sample[:-1], DailyBar(sat, last.open, last.high, last.low, last.close, last.volume)]
+    assert detect_swing_starc20_up_brk_long("SBER", "SBER_TQBR", bars_sat) is None
+    assert detect_swing_starc20_up_brk_long("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_starc20_up_brk_long("MXH7", "MXH7_SPBFUT", bars_sat) is not None
