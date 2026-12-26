@@ -752,6 +752,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "pdefbnk_fsi_enac25_lb85_sdn_eq_1200_resdn100_fade_long",
             "r2efbnk_fmx_exl425_all6_1630_airdn45_cont_short",
             "r2efbnk_fcr_cos615_allb_eq_1700_resdn100_fade_long",
+            "r2efdid_cvm125_allb_eq_1800_resdn100_fade_long",
+            "pdfmxmed_l1ac325_allb_eq_1700_resdn100_fade_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7685,7 +7687,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 279
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 281
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -16247,6 +16249,201 @@ def test_iter122_exl4_cos6_and_sizing_helpers() -> None:
     assert _compute_r2_e_sec_minus_froot_cos6({}, cur_d.isoformat(), 1020, _ALPHA_LAB_E_BANK_TQBR, target_root="CR") is None
     assert _compute_r2_e_sec_minus_sec_enac({}, cur_d.isoformat(), 930, _ALPHA_LAB_E_OIL_TQBR, _ALPHA_LAB_E_MET_TQBR) is None
     assert _compute_r2_all6_rv25_bucket_minus_froot_rsj({}, cur_d.isoformat(), 930, bucket="HV", target_root="GD") is None
+
+
+def test_iter123_cvm1_l1ac3_detectors_and_sizing_helpers() -> None:
+    """Iter 123: FIRST CVM1 (18:00), FIRST L1AC3 (17:00), and sizing helpers for 268/269/266_3W/267_3W."""
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        _ALPHA_LAB_E_BANK_TQBR,
+        _ALPHA_LAB_E_DOM_TQBR,
+        _ALPHA_LAB_E_MET_TQBR,
+        _ALPHA_LAB_E_OIL_TQBR,
+        ALPHA_LAB_CORE_25_TQBR,
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        _compute_prev_all6_froot_minus_med_l1ac3,
+        _compute_prev_e_sec_minus_sec_rsj,
+        _compute_r2_e_sec_minus_froot_l2sd,
+        _compute_r2_e_sec_minus_froot_oa,
+        _compute_r2_e_sec_minus_froot_rsj,
+        _compute_r2_ef_did_cvm1,
+        _cvm1_from_rets,
+        _l1ac3_from_rets,
+        evaluate_pdfmxmed_l1ac325_allb_eq_1700_resdn100_fade_long_universe,
+        evaluate_r2efdid_cvm125_allb_eq_1800_resdn100_fade_long_universe,
+    )
+
+    def _bar(dd: date, hh_utc: int, mm_utc: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(dd.year, dd.month, dd.day, hh_utc, mm_utc, tzinfo=UTC),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    assert "r2efdid_cvm125_allb_eq_1800_resdn100_fade_long" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert "pdfmxmed_l1ac325_allb_eq_1700_resdn100_fade_long" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) >= 281
+
+    # Pure math sanity for CVM1 and L1AC3
+    flat = {600 + 60 * i: 0.0 for i in range(9)}
+    assert _cvm1_from_rets(flat) is None
+    assert _l1ac3_from_rets(flat) is None
+    l1_wave = {
+        600 + 60 * i: (100.0 if i in (2, 3) else (-100.0 if i in (6, 7) else 0.0))
+        for i in range(9)
+    }
+    assert _cvm1_from_rets(l1_wave) is not None
+    assert _l1ac3_from_rets(l1_wave) is not None
+
+    # Build weekday calendar ending cur_d (Tuesday)
+    cur_d = date(2026, 12, 22)
+    prev_d = date(2026, 12, 21)
+    hist_days: list[date] = []
+    d_walk = prev_d - timedelta(days=1)
+    while len(hist_days) < 40:
+        if d_walk.weekday() < 5:
+            hist_days.append(d_walk)
+        d_walk -= timedelta(days=1)
+    hist_days.reverse()
+
+    # 1. Positive trigger for L1AC3 CORE-25 17:00 MSK ALLB DN100 fade long (14:00->17:00 = 10:55->13:55 UTC)
+    low_sym = sorted(ALPHA_LAB_CORE_25_TQBR)[0]
+    u1: dict[str, list[TradeBar5m]] = {}
+    for sym in sorted(ALPHA_LAB_CORE_25_TQBR):
+        bs = []
+        for h_i, hd in enumerate(hist_days[-25:]):
+            sgn = 1.0 if h_i % 2 == 0 else -1.0
+            bs.append(_bar(hd, 6, 55, 100.0))
+            bs.append(_bar(hd, 14, 55, 100.0 * (1.0 + sgn * 0.008)))
+        bs.append(_bar(cur_d, 10, 55, 100.0))
+        bs.append(_bar(cur_d, 13, 55, 100.0 * (0.980 if sym == low_sym else 1.001)))
+        u1[sym] = bs
+    # Craft MX with strongly negative L1AC3 and other 5 roots with strongly positive L1AC3 on prev_d
+    # Early huge spike -> negative sin(3*pi*u) dev vs late/mid concentration
+    def _mx_series_neg(dd: date) -> list[TradeBar5m]:
+        # Make |p - mu| concentrated at ends (i=0,8) vs middle so cumsum dev oscillates negative with sin(3*pi*u)
+        vals = [100.0 * (1.0 + 0.005 * (1.0 if i in (0, 4) else -1.0)) for i in range(9)]
+        return [_bar(dd, 6 + i, 55, vals[i]) for i in range(9)]
+
+    def _other_series_pos(dd: date) -> list[TradeBar5m]:
+        # Concentrate deviation in the first third so cum_dev peaks early (positive sin(3*pi*u))
+        vals = [100.0 * (1.0 + (0.015 if i == 1 else (0.0005 if i % 2 == 0 else -0.0005))) for i in range(9)]
+        return [_bar(dd, 6 + i, 55, vals[i]) for i in range(9)]
+
+    mx_ser = {600 + 60 * i: (50.0 if i in (0, 4) else -50.0) for i in range(9)}
+    # Verify actual sign with _l1ac3_from_rets and orient MX vs peers deterministically
+    other_ser = {600 + 60 * i: (150.0 if i == 1 else (5.0 if i % 2 == 0 else -5.0)) for i in range(9)}
+    v_a = _l1ac3_from_rets(mx_ser)
+    v_b = _l1ac3_from_rets(other_ser)
+    assert v_a is not None and v_b is not None
+    # Use wave with high positive L1AC3 for peers and inverted (mid-concentrated) for MX
+    if v_a > v_b:
+        mx_fn, peer_fn = _other_series_pos, _mx_series_neg
+    else:
+        mx_fn, peer_fn = _mx_series_neg, _other_series_pos
+    for rt in ("MXH7_SPBFUT", "RIH7_SPBFUT", "GDH7_SPBFUT", "SVH7_SPBFUT", "SiH7_SPBFUT", "CRH7_SPBFUT"):
+        u1[rt] = mx_fn(prev_d) if rt.startswith("MX") else peer_fn(prev_d)
+    l1_val = _compute_prev_all6_froot_minus_med_l1ac3(u1, cur_d.isoformat(), target_root="MX")
+    assert l1_val is not None and l1_val <= -0.25
+    h1 = evaluate_pdfmxmed_l1ac325_allb_eq_1700_resdn100_fade_long_universe(u1)
+    assert len(h1) == 1
+    assert h1[0].signal_type == "pdfmxmed_l1ac325_allb_eq_1700_resdn100_fade_long"
+    assert h1[0].direction == "long"
+
+    # 2. Empty inputs & graceful None fallback for CVM1, L1AC3, and Iter 123 sizing helpers
+    assert evaluate_r2efdid_cvm125_allb_eq_1800_resdn100_fade_long_universe({}) == []
+    assert evaluate_pdfmxmed_l1ac325_allb_eq_1700_resdn100_fade_long_universe({}) == []
+    assert _compute_r2_ef_did_cvm1({}, cur_d.isoformat(), 1080) is None
+    assert _compute_prev_all6_froot_minus_med_l1ac3({}, cur_d.isoformat(), target_root="MX") is None
+    assert (
+        _compute_prev_e_sec_minus_sec_rsj(
+            {}, cur_d.isoformat(), _ALPHA_LAB_E_BANK_TQBR, _ALPHA_LAB_E_DOM_TQBR
+        )
+        is None
+    )
+    assert (
+        _compute_r2_e_sec_minus_froot_l2sd(
+            {}, cur_d.isoformat(), 990, _ALPHA_LAB_E_MET_TQBR, target_root="SV"
+        )
+        is None
+    )
+    assert (
+        _compute_r2_e_sec_minus_froot_oa(
+            {}, cur_d.isoformat(), 1020, _ALPHA_LAB_E_MET_TQBR, target_root="GD"
+        )
+        is None
+    )
+    assert (
+        _compute_r2_e_sec_minus_froot_rsj(
+            {}, cur_d.isoformat(), 1020, _ALPHA_LAB_E_OIL_TQBR, target_root="CR"
+        )
+        is None
+    )
+
+    # 3. Positive trigger for CVM1 CORE-25 18:00 MSK ALLB DN100 fade long (15:00->18:00 = 11:55->14:55 UTC)
+    # Construct 38 hist days with spread RV across both CORE-25 and ALL6, then give high-RV equities
+    # flat-start/late-energy CVM1 and low-RV equities early-energy CVM1 (negative E_sp) while futures are flat-spread.
+    def _cvm_early(n: int) -> list[float]:
+        return [1.0 + (0.015 if i == 1 else (0.0005 if i % 2 == 0 else -0.0005)) for i in range(n)]
+
+    def _cvm_late(n: int) -> list[float]:
+        return [1.0 + (0.015 if i == n - 3 else (0.0005 if i % 2 == 0 else -0.0005)) for i in range(n)]
+
+    s_early = {600 + 60 * i: (v - 1.0) * 1e4 for i, v in enumerate(_cvm_early(18))}
+    s_late = {600 + 60 * i: (v - 1.0) * 1e4 for i, v in enumerate(_cvm_late(18))}
+    ce, cl = _cvm1_from_rets(s_early), _cvm1_from_rets(s_late)
+    assert ce is not None and cl is not None and ce != cl
+    hi_curve, lo_curve = (_cvm_late(18), _cvm_early(18)) if cl < ce else (_cvm_early(18), _cvm_late(18))
+    sym_list = sorted(ALPHA_LAB_CORE_25_TQBR)
+    u2: dict[str, list[TradeBar5m]] = {}
+    for idx, sym in enumerate(sym_list):
+        is_hi = idx >= len(sym_list) // 2
+        amp = 0.025 if is_hi else 0.004
+        bs = []
+        for h_i, hd in enumerate(hist_days[-38:]):
+            sgn = 1.0 if h_i % 2 == 0 else -1.0
+            bs.append(_bar(hd, 6, 55, 100.0))
+            bs.append(_bar(hd, 14, 55, 100.0 * (1.0 + sgn * amp)))
+        curve = hi_curve if is_hi else lo_curve
+        for k in range(9):
+            bs.append(_bar(prev_d, 6 + k, 55, 100.0 * curve[k]))
+        for idx_c in range(9):
+            px_c = 100.0 * curve[9 + idx_c]
+            if idx_c == 5:
+                px_c = 100.0
+            elif idx_c == 8:
+                px_c = 100.0 * (0.975 if sym == sym_list[0] else 1.001)
+            bs.append(_bar(cur_d, 6 + idx_c, 55, px_c))
+        u2[sym] = bs
+    for r_i, rt in enumerate(
+        ("MXH7_SPBFUT", "RIH7_SPBFUT", "GDH7_SPBFUT", "SVH7_SPBFUT", "SiH7_SPBFUT", "CRH7_SPBFUT")
+    ):
+        amp = 0.025 if r_i >= 3 else 0.004
+        bs = []
+        for h_i, hd in enumerate(hist_days[-20:]):
+            sgn = 1.0 if h_i % 2 == 0 else -1.0
+            bs.append(_bar(hd, 6, 55, 100.0))
+            bs.append(_bar(hd, 14, 55, 100.0 * (1.0 + sgn * amp)))
+        # Give all futures identical CVM1 profile so F_sp == 0
+        for k in range(9):
+            bs.append(_bar(prev_d, 6 + k, 55, 100.0 * hi_curve[k]))
+        for idx_c in range(9):
+            bs.append(_bar(cur_d, 6 + idx_c, 55, 100.0 * hi_curve[9 + idx_c]))
+        u2[rt] = bs
+    did_val = _compute_r2_ef_did_cvm1(u2, cur_d.isoformat(), 1080)
+    assert did_val is not None and did_val <= -0.25
+    h2 = evaluate_r2efdid_cvm125_allb_eq_1800_resdn100_fade_long_universe(u2)
+    assert len(h2) == 1
+    assert h2[0].signal_type == "r2efdid_cvm125_allb_eq_1800_resdn100_fade_long"
+    assert h2[0].direction == "long"
+    assert h2[0].confidence_score >= 0.50
+    # Verify math import wasn't unused (keep Ruff F401 clean)
+    assert math.isfinite(did_val)
 
 
 

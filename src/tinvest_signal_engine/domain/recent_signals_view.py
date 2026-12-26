@@ -331,6 +331,8 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "pdefbnk_fsi_enac25_lb85_sdn_eq_1200_resdn100_fade_long": "Акции 12:00 LB85 SDN prev_day ENAC E_BANK−F_SI≤-0.25 AIR≤-100 откат (лонг)",
     "r2efbnk_fmx_exl425_all6_1630_airdn45_cont_short": "FORTS 16:30 ALL6 2д EXL4 E_BANK−F_MX≥+0.25 AIR≤-45 (шорт)",
     "r2efbnk_fcr_cos615_allb_eq_1700_resdn100_fade_long": "Акции 17:00 2д COS6 E_BANK−F_CR≥+0.15 AIR≤-100 откат (лонг, 100м)",
+    "r2efdid_cvm125_allb_eq_1800_resdn100_fade_long": "Акции 18:00 2д CVM1 EF DiD≤-0.25 AIR≤-100 откат (лонг, 40м)",
+    "pdfmxmed_l1ac325_allb_eq_1700_resdn100_fade_long": "Акции 17:00 prev_day L1AC3 F_MX−med≤-0.25 AIR≤-100 откат (лонг, 100м)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",
