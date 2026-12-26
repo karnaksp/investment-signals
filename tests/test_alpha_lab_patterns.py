@@ -750,6 +750,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "pdefbnk_fmx_cos615_nofx4_1630_airup45_fade_short",
             "pdefmet_fmx_crrs25_allb_eq_1700_resup100_fade_short",
             "pdefbnk_fsi_enac25_lb85_sdn_eq_1200_resdn100_fade_long",
+            "r2efbnk_fmx_exl425_all6_1630_airdn45_cont_short",
+            "r2efbnk_fcr_cos615_allb_eq_1700_resdn100_fade_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7683,7 +7685,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 277
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 279
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -16099,6 +16101,153 @@ def test_iter121_first_crrs_first_enac_and_sizing_helpers() -> None:
     assert _compute_prev_e_sec_minus_froot_dds3({}, cur_d.isoformat(), _ALPHA_LAB_E_DOM_TQBR, target_root="CR") is None
     assert _compute_prev_e_sec_minus_froot_crra({}, cur_d.isoformat(), _ALPHA_LAB_E_BANK_TQBR, target_root="RI") is None
     assert _compute_prev_all6_rv25_bucket_minus_froot_l2sd({}, cur_d.isoformat(), bucket="LV", target_root="SI") is None
+
+
+def test_iter122_exl4_cos6_and_sizing_helpers() -> None:
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        _ALPHA_LAB_E_BANK_TQBR,
+        _ALPHA_LAB_E_MET_TQBR,
+        _ALPHA_LAB_E_OIL_TQBR,
+        ALPHA_LAB_CORE_25_TQBR,
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        _compute_prev_e_sec_minus_froot_exl4,
+        _compute_r2_all6_rv25_bucket_minus_froot_rsj,
+        _compute_r2_e_sec_minus_froot_cos6,
+        _compute_r2_e_sec_minus_froot_exl4,
+        _compute_r2_e_sec_minus_sec_enac,
+        _exl4_from_rets,
+        evaluate_r2efbnk_fcr_cos615_allb_eq_1700_resdn100_fade_long_universe,
+        evaluate_r2efbnk_fmx_exl425_all6_1630_airdn45_cont_short_universe,
+    )
+
+    def _bar(dd: date, hh_utc: int, mm_utc: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(dd.year, dd.month, dd.day, hh_utc, mm_utc, tzinfo=UTC),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    assert "r2efbnk_fmx_exl425_all6_1630_airdn45_cont_short" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert "r2efbnk_fcr_cos615_allb_eq_1700_resdn100_fade_long" in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) >= 279
+
+    flat = {600 + 60 * i: 0.0 for i in range(9)}
+    assert _exl4_from_rets(flat) is None
+    wave_pos = {
+        600 + 60 * i: (1.0 if i % 2 == 0 else -1.0)
+        * 50.0
+        * (1.0 + math.cos(4.0 * math.pi * math.log(1.0 + 3.0 * i / 8.0) / math.log(4.0)))
+        for i in range(9)
+    }
+    wave_val = _exl4_from_rets(wave_pos)
+    assert wave_val is not None and math.isfinite(wave_val) and abs(wave_val) > 0.2
+
+    cur_d = date(2026, 12, 23)
+    prev_d = date(2026, 12, 22)
+    hist_days = [cur_d - timedelta(days=k) for k in range(55, 1, -1) if (cur_d - timedelta(days=k)).weekday() < 5]
+
+    # 1. Positive trigger for FIRST EXL4 FORTS 16:30 MSK ALL6 DN45 cont short (14:00->16:30 = 10:55->13:25 UTC)
+    roots_inst = {
+        "MX": "MXH7_SPBFUT",
+        "RI": "RIH7_SPBFUT",
+        "SI": "SIH7_SPBFUT",
+        "CR": "CRH7_SPBFUT",
+        "GD": "GDH7_SPBFUT",
+        "SV": "SVH7_SPBFUT",
+    }
+    ln4 = math.log(4.0)
+    u1: dict[str, list[TradeBar5m]] = {}
+    for rt, inst in roots_inst.items():
+        bs: list[TradeBar5m] = []
+        for h_i, hd in enumerate(hist_days[-25:]):
+            sgn = 1.0 if h_i % 2 == 0 else -1.0
+            bs.append(_bar(hd, 6, 55, 100.0))
+            bs.append(_bar(hd, 15, 25, 100.0 * (1.0 + sgn * 0.006)))
+        # prev_day 10:00..18:00 MSK = 06:55..14:55 UTC
+        for k in range(9):
+            u = k / 15.0
+            amp = 0.010 * (1.0 - math.cos(4.0 * math.pi * math.log(1.0 + 3.0 * u) / ln4))
+            px_k = 100.0 * (1.0 + (1.0 if k % 2 == 0 else -1.0) * amp)
+            bs.append(_bar(prev_d, 6 + k, 55, px_k))
+        # cur_d 10:00..16:30 MSK = 06:55..13:25 UTC
+        for idx_c, hh in enumerate(range(6, 11)):
+            u = (9 + idx_c) / 15.0
+            amp = 0.010 * (1.0 - math.cos(4.0 * math.pi * math.log(1.0 + 3.0 * u) / ln4))
+            bs.append(_bar(cur_d, hh, 55, 100.0 if hh == 10 else 100.0 * (1.0 + (1.0 if idx_c % 2 == 0 else -1.0) * amp)))
+        drop = -0.012 if rt == "GD" else 0.001
+        bs.append(_bar(cur_d, 13, 25, 100.0 * (1.0 + drop)))
+        u1[inst] = bs
+    for sym in sorted(_ALPHA_LAB_E_BANK_TQBR):
+        sbs: list[TradeBar5m] = []
+        for k in range(9):
+            u = k / 15.0
+            amp = 0.010 * (1.0 + math.cos(4.0 * math.pi * math.log(1.0 + 3.0 * u) / ln4))
+            sbs.append(_bar(prev_d, 6 + k, 55, 100.0 * (1.0 + (1.0 if k % 2 == 0 else -1.0) * amp)))
+        for idx_c, hh in enumerate(range(6, 14)):
+            u = (9 + idx_c) / 15.0
+            amp = 0.010 * (1.0 + math.cos(4.0 * math.pi * math.log(1.0 + 3.0 * u) / ln4))
+            sbs.append(_bar(cur_d, hh, 55, 100.0 * (1.0 + (1.0 if idx_c % 2 == 0 else -1.0) * amp)))
+        u1[sym] = sbs
+    exl4_val = _compute_r2_e_sec_minus_froot_exl4(u1, cur_d.isoformat(), 990, _ALPHA_LAB_E_BANK_TQBR, target_root="MX")
+    assert exl4_val is not None and exl4_val >= 0.25
+    h1 = evaluate_r2efbnk_fmx_exl425_all6_1630_airdn45_cont_short_universe(u1)
+    assert len(h1) == 1
+    assert h1[0].signal_type == "r2efbnk_fmx_exl425_all6_1630_airdn45_cont_short"
+    assert h1[0].direction == "short"
+
+    # 2. Positive trigger for COS6 CORE-25 17:00 MSK ALLB DN100 fade long (14:00->17:00 = 10:55->13:55 UTC)
+    low_sym = sorted(ALPHA_LAB_CORE_25_TQBR)[0]
+    u2: dict[str, list[TradeBar5m]] = {}
+    for idx, sym in enumerate(sorted(ALPHA_LAB_CORE_25_TQBR)):
+        bs = []
+        for h_i, hd in enumerate(hist_days[-25:]):
+            sgn = 1.0 if h_i % 2 == 0 else -1.0
+            bs.append(_bar(hd, 6, 55, 100.0))
+            bs.append(_bar(hd, 14, 55, 100.0 * (1.0 + sgn * 0.008)))
+        if sym in _ALPHA_LAB_E_BANK_TQBR:
+            for k in range(9):
+                u = k / 16.0
+                bs.append(_bar(prev_d, 6 + k, 55, 100.0 * (1.0 + 0.010 * math.cos(6.0 * math.pi * u))))
+            for idx_c in range(8):
+                u = (9 + idx_c) / 16.0
+                val_c = 100.0 * (1.0 + 0.010 * math.cos(6.0 * math.pi * u))
+                if idx_c == 4:
+                    bs.append(_bar(cur_d, 10, 55, 100.0))
+                elif idx_c == 7:
+                    bs.append(_bar(cur_d, 13, 55, 100.0 * (0.980 if sym == low_sym else 1.001)))
+                else:
+                    bs.append(_bar(cur_d, 6 + idx_c, 55, val_c))
+        else:
+            bs.append(_bar(cur_d, 10, 55, 100.0))
+            bs.append(_bar(cur_d, 13, 55, 100.0 * (0.980 if sym == low_sym else 1.001)))
+        u2[sym] = bs
+    u2["CRH7_SPBFUT"] = [
+        _bar(prev_d, 6 + k, 55, 100.0 * (1.0 - 0.010 * math.cos(6.0 * math.pi * (k / 16.0)))) for k in range(9)
+    ] + [
+        _bar(cur_d, 6 + idx_c, 55, 100.0 * (1.0 - 0.010 * math.cos(6.0 * math.pi * ((9 + idx_c) / 16.0)))) for idx_c in range(8)
+    ]
+    c6_val = _compute_r2_e_sec_minus_froot_cos6(u2, cur_d.isoformat(), 1020, _ALPHA_LAB_E_BANK_TQBR, target_root="CR")
+    assert c6_val is not None and c6_val >= 0.15
+    h2 = evaluate_r2efbnk_fcr_cos615_allb_eq_1700_resdn100_fade_long_universe(u2)
+    assert len(h2) == 1
+    assert h2[0].signal_type == "r2efbnk_fcr_cos615_allb_eq_1700_resdn100_fade_long"
+    assert h2[0].direction == "long"
+
+    # 3. Empty inputs & graceful None fallback for all new Iter 122 helpers
+    assert evaluate_r2efbnk_fmx_exl425_all6_1630_airdn45_cont_short_universe({}) == []
+    assert evaluate_r2efbnk_fcr_cos615_allb_eq_1700_resdn100_fade_long_universe({}) == []
+    assert _compute_prev_e_sec_minus_froot_exl4({}, cur_d.isoformat(), _ALPHA_LAB_E_BANK_TQBR, target_root="RI") is None
+    assert _compute_r2_e_sec_minus_froot_exl4({}, cur_d.isoformat(), 990, _ALPHA_LAB_E_BANK_TQBR, target_root="MX") is None
+    assert _compute_r2_e_sec_minus_froot_cos6({}, cur_d.isoformat(), 1020, _ALPHA_LAB_E_BANK_TQBR, target_root="CR") is None
+    assert _compute_r2_e_sec_minus_sec_enac({}, cur_d.isoformat(), 930, _ALPHA_LAB_E_OIL_TQBR, _ALPHA_LAB_E_MET_TQBR) is None
+    assert _compute_r2_all6_rv25_bucket_minus_froot_rsj({}, cur_d.isoformat(), 930, bucket="HV", target_root="GD") is None
+
 
 
 
