@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 
 from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     SWING_LAB_DETECTORS,
@@ -54,7 +55,7 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_id_nr4_expansion_short",
         }
     )
-    assert SWING_LAB_SHADOW_SIGNAL_TYPES == expected
+    assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
     assert len(SWING_LAB_DETECTORS) == 4
     for sig in expected:
         assert sig in SWING_SIGNAL_TYPES
@@ -69,8 +70,7 @@ def test_tight_3bar_coil_short_triggers_and_ignores_weekends() -> None:
         px = 100.0 + (2.0 if i % 2 == 0 else -2.0)
         bars.append(DailyBar(dates[i], px, px + 2.5, px - 2.5, px + 0.5, 1000.0))
     # Tight 3-bar coil (width 2.0 vs ATR20 ~5.0)
-    for i in range(26, 29):
-        bars.append(DailyBar(dates[i], 100.0, 101.0, 99.0, 100.0, 800.0))
+    bars.extend(DailyBar(dates[i], 100.0, 101.0, 99.0, 100.0, 800.0) for i in range(26, 29))
     # Expansion thrust breakdown with volume >= 1.25x and close near low
     bars.append(DailyBar(dates[29], 100.0, 100.5, 92.0, 92.5, 1600.0))
 
@@ -94,7 +94,7 @@ def test_sym_triangle_breakout_long_triggers_and_ignores_weekends() -> None:
     win_prices: list[tuple[float, float, float, float]] = []
     for i in range(28):
         val = 102.0
-        for (x0, y0), (x1, y1) in zip(anchors, anchors[1:], strict=False):
+        for (x0, y0), (x1, y1) in pairwise(anchors):
             if x0 <= i <= x1:
                 val = y0 + (y1 - y0) * ((i - x0) / (x1 - x0))
                 break
