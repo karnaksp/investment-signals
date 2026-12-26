@@ -7,6 +7,10 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 ALLOWED_DETECTOR_MODES: frozenset[str] = frozenset({"LIVE", "SHADOW", "OFF"})
+ALLOWED_BULK_DETECTOR_ACTIONS: frozenset[str] = frozenset(
+    {"LIVE", "SHADOW", "OFF", "AUTO", "RECALIBRATE"}
+)
+MAX_BULK_DETECTOR_IDS = 500
 _SAFE_DETECTOR_RE = re.compile(r"^[a-zA-Z0-9_.-]{2,80}$")
 # Fail-safe precedence when shadow and live manual override maps disagree.
 _MODE_RESTRICTIVENESS: dict[str, int] = {"LIVE": 0, "SHADOW": 1, "OFF": 2}
@@ -308,5 +312,53 @@ def validate_detector_toggle(
         new_mode=norm_mode,
         scope=norm_scope,
         actor=(actor or "owner").strip()[:64],
+        reason=(reason or "").strip()[:200],
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class BulkDetectorActionCommand:
+    detector_ids: tuple[str, ...]
+    action: str  # LIVE | SHADOW | OFF | AUTO | RECALIBRATE
+    scope: str  # "live" | "shadow"
+    actor: str = "admin"
+    reason: str = ""
+
+
+def validate_bulk_detector_action(
+    *,
+    detector_ids: Iterable[object],
+    action: str,
+    scope: str = "shadow",
+    actor: str = "admin",
+    reason: str = "",
+) -> BulkDetectorActionCommand:
+    """Validate bulk detector mode/lifecycle action before persisting hot-reload overrides."""
+    norm_action = (action or "").strip().upper()
+    if norm_action not in ALLOWED_BULK_DETECTOR_ACTIONS:
+        raise ValueError(
+            f"Unsupported action {action!r}; expected one of LIVE, SHADOW, OFF, AUTO, RECALIBRATE"
+        )
+    norm_scope = (scope or "shadow").strip().lower()
+    if norm_scope not in {"live", "shadow"}:
+        raise ValueError(f"Unsupported scope {scope!r}; expected 'live' or 'shadow'")
+    deduped: list[str] = []
+    seen: set[str] = set()
+    for raw_id in detector_ids:
+        det = str(raw_id or "").strip()
+        if not _SAFE_DETECTOR_RE.fullmatch(det):
+            raise ValueError(f"Invalid detector_id: {raw_id!r}")
+        if det not in seen:
+            seen.add(det)
+            deduped.append(det)
+    if not deduped:
+        raise ValueError("detector_ids must be non-empty")
+    if len(deduped) > MAX_BULK_DETECTOR_IDS:
+        raise ValueError(f"Too many detector_ids ({len(deduped)} > {MAX_BULK_DETECTOR_IDS})")
+    return BulkDetectorActionCommand(
+        detector_ids=tuple(deduped),
+        action=norm_action,
+        scope=norm_scope,
+        actor=(actor or "admin").strip()[:64],
         reason=(reason or "").strip()[:200],
     )

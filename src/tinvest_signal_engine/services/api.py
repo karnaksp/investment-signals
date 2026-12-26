@@ -2809,6 +2809,258 @@ def create_app() -> FastAPI:
                 ClickHouseShadowLifecycleStore().insert_transitions((tr,))
         return {"status": "ok", "entry": entry.to_dict(), "overrides": cur_map}
 
+    @fastapi_app.post("/admin/api/detectors/bulk-toggle", dependencies=[Depends(require_admin)])
+    def admin_bulk_toggle_detectors(body: dict[str, Any]) -> dict[str, Any]:
+        """Bulk hot-apply LIVE | SHADOW | OFF | AUTO | RECALIBRATE to selected detectors."""
+        import json as _json
+        import tempfile as _tmpfile
+        from pathlib import Path as _Path
+
+        from tinvest_signal_engine.domain.detector_overrides_control import (
+            DetectorToggleAuditEntry,
+            merge_manual_overrides,
+            validate_bulk_detector_action,
+        )
+        from tinvest_signal_engine.services.market_pulse import build_redis_client
+        from tinvest_signal_engine.services.shadow_evaluator import (
+            _load_manual_overrides,
+        )
+
+        raw_ids = body.get("detector_ids")
+        if not isinstance(raw_ids, list):
+            raise HTTPException(status_code=400, detail="detector_ids must be a list")
+        target_mode_raw = str(body.get("target_mode") or "SHADOW").strip().upper()
+        try:
+            cmd = validate_bulk_detector_action(
+                detector_ids=raw_ids,
+                action=str(body.get("action") or body.get("mode") or ""),
+                scope=str(body.get("scope") or "shadow"),
+                actor=str(body.get("actor") or "admin"),
+                reason=str(body.get("reason") or ""),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if cmd.action == "RECALIBRATE" and target_mode_raw not in {"SHADOW", "LIVE", "AUTO"}:
+            raise HTTPException(status_code=400, detail="target_mode must be SHADOW | LIVE | AUTO")
+
+        rc = build_redis_client()
+        if rc is None:
+            raise HTTPException(status_code=503, detail="Redis unavailable")
+
+        def _redis_key_type(key: str) -> str:
+            key_type = rc.type(key)
+            return (
+                key_type.decode("utf-8")
+                if isinstance(key_type, (bytes, bytearray))
+                else str(key_type)
+            )
+
+        def _apply_redis_map_delta(
+            key: str,
+            full_map: dict[str, str],
+            *,
+            sets: dict[str, str],
+            deletes: list[str],
+        ) -> None:
+            if not sets and not deletes:
+                return
+            try:
+                ktype = _redis_key_type(key)
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Не удалось проверить тип ключа overrides в Redis",
+                ) from exc
+            if ktype == "hash":
+                for det_id, val in sets.items():
+                    rc.hset(key, det_id, val)
+                if deletes:
+                    rc.hdel(key, *deletes)
+            elif ktype in {"none", "string"}:
+                rc.set(key, _json.dumps(full_map, ensure_ascii=False))
+            else:
+                raise HTTPException(
+                    status_code=503,
+                    detail=f"Неожиданный тип ключа overrides в Redis: {ktype}",
+                )
+
+        def _atomic_write_json(ov_file: _Path, payload_map: dict[str, str]) -> None:
+            try:
+                ov_file.parent.mkdir(parents=True, exist_ok=True)
+                fd, tmp_name = _tmpfile.mkstemp(
+                    prefix=f".{ov_file.name}.",
+                    suffix=".tmp",
+                    dir=str(ov_file.parent),
+                )
+                tmp_path = _Path(tmp_name)
+                try:
+                    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                        fh.write(_json.dumps(payload_map, ensure_ascii=False, indent=2))
+                    tmp_path.replace(ov_file)
+                except Exception:
+                    with contextlib.suppress(OSError):
+                        tmp_path.unlink()
+                    raise
+            except OSError:
+                pass
+
+        redis_key = "shadow:manual:overrides" if cmd.scope == "shadow" else "detector:manual:overrides"
+        other_key = "detector:manual:overrides" if cmd.scope == "shadow" else "shadow:manual:overrides"
+        cur_map = _load_manual_overrides(rc, redis_key)
+        other_map = _load_manual_overrides(rc, other_key)
+        merged_before = merge_manual_overrides(cur_map, other_map)
+        cur_sets: dict[str, str] = {}
+        cur_dels: list[str] = []
+        other_dels: list[str] = []
+
+        now_rc = datetime.now(tz=UTC)
+        now_iso = now_rc.isoformat()
+        audit_entries: list[dict[str, str]] = []
+        transitions_to_log: list[tuple[str, str, str, str, str]] = []
+
+        for det_id in cmd.detector_ids:
+            old_mode = merged_before.get(det_id) or "AUTO"
+            if cmd.action in {"LIVE", "SHADOW", "OFF"}:
+                cur_map[det_id] = cmd.action
+                cur_sets[det_id] = cmd.action
+                if det_id in other_map:
+                    other_map.pop(det_id, None)
+                    other_dels.append(det_id)
+                audit_entries.append(
+                    DetectorToggleAuditEntry(
+                        detector_id=det_id,
+                        scope=cmd.scope,
+                        old_mode=old_mode,
+                        new_mode=cmd.action,
+                        actor=cmd.actor,
+                        at_iso=now_iso,
+                        reason=cmd.reason,
+                    ).to_dict()
+                )
+                if cmd.action in {"LIVE", "SHADOW"} and cmd.action != old_mode:
+                    transitions_to_log.append(
+                        (
+                            det_id,
+                            old_mode,
+                            cmd.action,
+                            "RECALIBRATED_RESET",
+                            cmd.reason or f"Массовое переключение {old_mode} → {cmd.action}",
+                        )
+                    )
+            elif cmd.action == "AUTO":
+                if det_id in cur_map:
+                    cur_map.pop(det_id, None)
+                    cur_dels.append(det_id)
+                if det_id in other_map:
+                    other_map.pop(det_id, None)
+                    other_dels.append(det_id)
+                audit_entries.append(
+                    DetectorToggleAuditEntry(
+                        detector_id=det_id,
+                        scope=cmd.scope,
+                        old_mode=old_mode,
+                        new_mode="AUTO",
+                        actor=cmd.actor,
+                        at_iso=now_iso,
+                        reason=cmd.reason or "Сброс ручного override (AUTO)",
+                    ).to_dict()
+                )
+                transitions_to_log.append(
+                    (
+                        det_id,
+                        old_mode,
+                        "AUTO",
+                        "AUTO_RESET",
+                        cmd.reason or "Сброс ручного override (AUTO)",
+                    )
+                )
+            else:  # RECALIBRATE
+                audit_entries.append(
+                    DetectorToggleAuditEntry(
+                        detector_id=det_id,
+                        scope=cmd.scope,
+                        old_mode=old_mode,
+                        new_mode=target_mode_raw,
+                        actor=cmd.actor,
+                        at_iso=now_iso,
+                        reason=cmd.reason or "Массовая перекалибровка (grace 7 дн.)",
+                    ).to_dict()
+                )
+                transitions_to_log.append(
+                    (
+                        det_id,
+                        old_mode,
+                        target_mode_raw,
+                        "RECALIBRATED_RESET",
+                        cmd.reason or "Массовая перекалибровка (grace 7 дн.)",
+                    )
+                )
+
+        ov_dir = _Path("/var/lib/investment-signals-pro/runtime-health")
+        cur_file = ov_dir / (
+            "shadow-manual-overrides.json" if cmd.scope == "shadow" else "detector-manual-overrides.json"
+        )
+        other_file = ov_dir / (
+            "detector-manual-overrides.json" if cmd.scope == "shadow" else "shadow-manual-overrides.json"
+        )
+        if cur_sets or cur_dels:
+            _apply_redis_map_delta(redis_key, cur_map, sets=cur_sets, deletes=cur_dels)
+            _atomic_write_json(cur_file, cur_map)
+        if other_dels:
+            with contextlib.suppress(Exception):
+                _apply_redis_map_delta(other_key, other_map, sets={}, deletes=other_dels)
+            _atomic_write_json(other_file, other_map)
+
+        for entry_dict in audit_entries:
+            rc.lpush("cockpit:detector:audit", _json.dumps(entry_dict, ensure_ascii=False))
+        rc.ltrim("cockpit:detector:audit", 0, 99)
+
+        if transitions_to_log:
+            with contextlib.suppress(Exception):
+                from tinvest_signal_engine.adapters.redis_shadow_lifecycle import (
+                    ClickHouseShadowLifecycleStore,
+                    RedisShadowLifecycleStore,
+                )
+                from tinvest_signal_engine.domain.shadow_autonomous_lifecycle import (
+                    DetectorRecalibrationRecord,
+                    ShadowLifecycleTransition,
+                )
+
+                lc_store = RedisShadowLifecycleStore(rc)
+                tr_objs = []
+                for det_id, old_m, new_m, action_name, reason_txt in transitions_to_log:
+                    if action_name == "RECALIBRATED_RESET":
+                        lc_store.record_recalibration(
+                            DetectorRecalibrationRecord(
+                                signal_type=det_id,
+                                recalibrated_at=now_rc,
+                                actor=cmd.actor,
+                                note=reason_txt,
+                                target_mode=new_m,
+                            )
+                        )
+                    tr_objs.append(
+                        ShadowLifecycleTransition(
+                            signal_type=det_id,
+                            previous_mode=old_m,
+                            new_mode=new_m,
+                            action=action_name,
+                            trigger_source="manual_bulk",
+                            reason_ru=reason_txt,
+                            at_iso=now_iso,
+                        )
+                    )
+                lc_store.append_transitions(tuple(tr_objs))
+                ClickHouseShadowLifecycleStore().insert_transitions(tuple(tr_objs))
+
+        return {
+            "status": "ok",
+            "action": cmd.action,
+            "scope": cmd.scope,
+            "updated": len(cmd.detector_ids),
+            "detector_ids": list(cmd.detector_ids),
+        }
+
     @fastapi_app.post("/admin/api/shadow/recalibrate", dependencies=[Depends(require_admin)])
     async def admin_recalibrate_shadow_detector(request: Request) -> dict[str, Any]:
         import json as _json

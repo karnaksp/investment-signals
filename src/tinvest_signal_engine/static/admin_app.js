@@ -19,6 +19,33 @@
       feedback: "",
       severity: "",
     },
+    shadowUi: {
+      data: null,
+      toast: null,
+      shadow: {
+        search: "",
+        mode: "ALL",
+        source: "ALL",
+        minN: "",
+        minWin: "",
+        netFilter: "ALL",
+        horizon: "ALL",
+        sortBy: "net_avg_bps",
+        sortDir: "desc",
+        selected: new Set(),
+        lastIdx: null,
+        reason: "",
+      },
+      live: {
+        search: "",
+        mode: "ALL",
+        sortBy: "delivered",
+        sortDir: "desc",
+        selected: new Set(),
+        lastIdx: null,
+        reason: "",
+      },
+    },
   };
 
   const nav = [
@@ -1697,92 +1724,556 @@
 
   function formatDetectorModeBadge(d) {
     const mode = d.effective_mode || d.gate_status || "SHADOW";
-    let tag = d.gate_status || "";
+    let tag = "";
     if (d.is_manual) {
       tag = `manual${d.override_source ? ": " + d.override_source : ""}`;
     } else if (d.override_source === "config") {
       tag = "config";
+    } else if (d.gate_status) {
+      tag = d.gate_status;
     }
+    const modeCls = mode === "LIVE" ? "b-delivered" : mode === "OFF" ? "b-low" : "b-medium";
     const quiet = d.quiet_hours_guarded ? ` <span class="muted" title="Подавлен в тихие часы МСК">[тихие ч.]</span>` : "";
-    return `<b>${esc(mode)}</b>${tag ? ` <span class="muted">(${esc(tag)})</span>` : ""}${quiet}`;
+    return `${badge(mode, modeCls)}${tag ? ` <span class="muted">(${esc(tag)})</span>` : ""}${quiet}`;
   }
 
-  async function pageShadow() {
-    showLoading("Shadow Lab");
-    const data = await api("/admin/api/shadow-lab");
+  function shadowMetricNum(d, field) {
+    if (field === "net_win_rate_pct") {
+      return finiteNumberOrNull(d.net_win_rate_pct != null ? d.net_win_rate_pct : d.positive_rate_pct);
+    }
+    if (field === "net_avg_bps") {
+      return finiteNumberOrNull(d.net_avg_bps != null ? d.net_avg_bps : d.avg_return_bps);
+    }
+    if (field === "delivered") {
+      return finiteNumberOrNull(d.delivered != null ? d.delivered : (d.delivered_14d != null ? d.delivered_14d : d.n));
+    }
+    return finiteNumberOrNull(d[field]);
+  }
+
+  function sortDetectorRows(rows, sortBy, sortDir) {
+    const dir = sortDir === "asc" ? 1 : -1;
+    const isText = sortBy === "signal_type" || sortBy === "effective_mode" || sortBy === "gate_status";
+    return rows.slice().sort((a, b) => {
+      if (isText) {
+        const av = String(a[sortBy] || "").toLowerCase();
+        const bv = String(b[sortBy] || "").toLowerCase();
+        if (av < bv) return -1 * dir;
+        if (av > bv) return 1 * dir;
+        return String(a.signal_type || "").localeCompare(String(b.signal_type || ""));
+      }
+      const av = shadowMetricNum(a, sortBy);
+      const bv = shadowMetricNum(b, sortBy);
+      if (av == null && bv == null) return String(a.signal_type || "").localeCompare(String(b.signal_type || ""));
+      if (av == null) return 1;
+      if (bv == null) return -1;
+      if (av !== bv) return (av - bv) * dir;
+      return String(a.signal_type || "").localeCompare(String(b.signal_type || ""));
+    });
+  }
+
+  function filterShadowDetectors(rows, f) {
+    const q = String(f.search || "").trim().toLowerCase();
+    const minN = finiteNumberOrNull(f.minN);
+    const minWin = finiteNumberOrNull(f.minWin);
+    return rows.filter((d) => {
+      const mode = d.effective_mode || d.gate_status || "SHADOW";
+      if (f.mode !== "ALL" && mode !== f.mode) return false;
+      if (f.source === "MANUAL" && !d.is_manual) return false;
+      if (f.source === "AUTO_PROMOTED" && d.gate_status !== "AUTO_PROMOTED") return false;
+      if (f.source === "DISABLE_NEGATIVE" && d.gate_status !== "DISABLE_NEGATIVE") return false;
+      if (f.source === "CONFIG" && d.override_source !== "config") return false;
+      if (f.source === "QUIET" && !d.quiet_hours_guarded) return false;
+      if (f.horizon !== "ALL" && String(d.horizon_minutes ?? "") !== f.horizon) return false;
+      const nVal = finiteNumberOrNull(d.n);
+      if (minN != null && (nVal == null || nVal < minN)) return false;
+      const wVal = shadowMetricNum(d, "net_win_rate_pct");
+      if (minWin != null && (wVal == null || wVal < minWin)) return false;
+      const netVal = shadowMetricNum(d, "net_avg_bps");
+      if (f.netFilter === "POS" && (netVal == null || netVal <= 0)) return false;
+      if (f.netFilter === "NEG" && (netVal == null || netVal >= 0)) return false;
+      if (f.netFilter === "GE15" && (netVal == null || netVal < 15)) return false;
+      if (q) {
+        const hay = `${d.signal_type || ""} ${d.reason_ru || ""} ${d.gate_status || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function filterLiveDetectors(rows, f) {
+    const q = String(f.search || "").trim().toLowerCase();
+    return rows.filter((d) => {
+      const mode = d.effective_mode || "LIVE";
+      if (f.mode !== "ALL" && mode !== f.mode) return false;
+      if (q && !String(d.signal_type || "").toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }
+
+  function sortableTh(scope, field, label, ui, extraCls) {
+    const sorted = ui.sortBy === field;
+    const ind = sorted ? (ui.sortDir === "asc" ? "▲" : "▼") : "⇅";
+    return `<th class="sortable ${sorted ? "is-sorted" : ""} ${extraCls || ""}" data-sort-scope="${esc(scope)}" data-sort-field="${esc(field)}">${esc(label)}<span class="sort-ind">${ind}</span></th>`;
+  }
+
+  function setShadowToast(msg, isErr) {
+    state.shadowUi.toast = msg ? { msg: String(msg), isErr: !!isErr } : null;
+  }
+
+  async function applyBulkShadowAction(scope, action, ids) {
+    const ui = state.shadowUi[scope];
+    if (!ids.length) return;
+    if ((ids.length >= 5 || action === "LIVE" || action === "OFF" || action === "AUTO") && ids.length > 1) {
+      const label = action === "AUTO" ? "сбросить в AUTO" : action === "RECALIBRATE" ? "перекалибровать (grace 7 дн.)" : `перевести в ${action}`;
+      if (!window.confirm(`Применить «${label}» к ${ids.length} детекторам (${scope})?`)) return;
+    }
+    try {
+      const resp = await api("/admin/api/detectors/bulk-toggle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          detector_ids: ids,
+          scope,
+          action,
+          reason: (ui.reason || "").trim(),
+        }),
+      });
+      ui.selected.clear();
+      ui.lastIdx = null;
+      ui.reason = "";
+      setShadowToast(`Применено ${action} к ${resp.updated || ids.length} детекторам (${scope})`, false);
+      await pageShadow();
+    } catch (err) {
+      setShadowToast("Ошибка массового действия: " + (err && err.message ? err.message : String(err)), true);
+      renderShadowContent();
+    }
+  }
+
+  function renderShadowContent() {
+    const data = state.shadowUi.data;
+    if (!data) return;
+    const activeEl = document.activeElement;
+    const activeId = activeEl && activeEl.id ? activeEl.id : "";
+    const activeSel = activeEl && typeof activeEl.selectionStart === "number" ? [activeEl.selectionStart, activeEl.selectionEnd] : null;
+
     const crit = data.promotion_criteria || {};
     const ov = data.override_summary || {};
     const unmatched = Array.isArray(ov.unmatched_override_ids) ? ov.unmatched_override_ids : [];
     const conflicts = Array.isArray(ov.conflict_ids) ? ov.conflict_ids : [];
-    const liveDetectors = data.live_detectors || data.live_detectors_14d || [];
+    const allShadow = Array.isArray(data.detectors) ? data.detectors : [];
+    const allLive = Array.isArray(data.live_detectors || data.live_detectors_14d) ? (data.live_detectors || data.live_detectors_14d) : [];
+    const recalMap = data.recalibrations && typeof data.recalibrations === "object" ? data.recalibrations : {};
+
+    const countModes = (list, def) => {
+      const c = { LIVE: 0, SHADOW: 0, OFF: 0 };
+      list.forEach((x) => {
+        const m = x.effective_mode || x.gate_status || def;
+        if (c[m] != null) c[m] += 1;
+      });
+      return c;
+    };
+    const sc = countModes(allShadow, "SHADOW");
+    const lc = countModes(allLive, "LIVE");
+
+    const sUi = state.shadowUi.shadow;
+    const lUi = state.shadowUi.live;
+    const visibleShadow = sortDetectorRows(filterShadowDetectors(allShadow, sUi), sUi.sortBy, sUi.sortDir);
+    const visibleLive = sortDetectorRows(filterLiveDetectors(allLive, lUi), lUi.sortBy, lUi.sortDir);
+    const horizons = Array.from(new Set(allShadow.map((d) => d.horizon_minutes).filter((v) => v != null && v !== ""))).sort((a, b) => Number(a) - Number(b));
+
     const criteriaText = crit.auto_promote_min_samples != null
       ? `Авто-промоушен: n≥${crit.auto_promote_min_samples}, net>+${crit.auto_promote_min_net_avg_bps} б.п., WR≥${crit.auto_promote_min_win_rate_pct}%, ≥${crit.auto_promote_min_active_days} дн., доля 1 дня ≤${Math.round(Number(crit.max_single_day_pnl_share || 0) * 100)}%`
       : "";
-    const rows = (data.detectors || []).map((d) => `
-      <tr>
-        <td><code>${esc(d.signal_type)}</code></td>
-        <td>${esc(d.n)}</td>
-        <td>${esc(fmtFixed(d.net_win_rate_pct != null ? d.net_win_rate_pct : d.positive_rate_pct, 1, "%"))}</td>
-        <td>${esc(fmtSignedFixed(d.gross_avg_bps, 1))}</td>
-        <td>${esc(fmtFixed(d.avg_cost_bps, 1))}</td>
-        <td><b>${esc(fmtSignedFixed(d.net_avg_bps != null ? d.net_avg_bps : d.avg_return_bps, 2))}</b></td>
-        <td>${formatDetectorModeBadge(d)}</td>
-        <td>
-          <button data-det="${esc(d.signal_type)}" data-scope="shadow" data-mode="LIVE">LIVE</button>
-          <button data-det="${esc(d.signal_type)}" data-scope="shadow" data-mode="SHADOW">SHADOW</button>
-          <button data-det="${esc(d.signal_type)}" data-scope="shadow" data-mode="OFF">OFF</button>
-        </td>
-      </tr>`).join("");
-    const liveRows = liveDetectors.map((d) => `
-      <tr>
-        <td><code>${esc(d.signal_type)}</code></td>
-        <td>${esc(d.delivered != null ? d.delivered : d.n != null ? d.n : "-")}</td>
-        <td>${d.win_rate_pct != null ? esc(fmtFixed(d.win_rate_pct, 1, "%")) : "-"}</td>
-        <td><b>${d.avg_bps != null ? esc(fmtSignedFixed(d.avg_bps, 2)) : "-"}</b></td>
-        <td>${formatDetectorModeBadge(d)}</td>
-        <td>
-          <button data-det="${esc(d.signal_type)}" data-scope="live" data-mode="LIVE">LIVE</button>
-          <button data-det="${esc(d.signal_type)}" data-scope="live" data-mode="SHADOW">SHADOW</button>
-          <button data-det="${esc(d.signal_type)}" data-scope="live" data-mode="OFF">OFF</button>
-        </td>
-      </tr>`).join("");
     const ovHint = ov.total_unique_overrides != null
       ? `${ov.visible_manual_count || 0} в таблицах · ${unmatched.length} вне таблиц · журнал: ${ov.audit_log_count || 0}`
       : "";
+
+    const renderBulkBar = (scope, ui, visList) => {
+      if (!ui.selected.size) return "";
+      const visIds = visList.map((d) => d.signal_type);
+      return `
+        <div class="bulk-bar" data-bulk-scope="${esc(scope)}">
+          <span class="bulk-count">Выбрано: ${ui.selected.size}</span>
+          <input class="bulk-reason" id="bulkReason-${esc(scope)}" type="text" placeholder="Причина (необязательно)" value="${esc(ui.reason)}" />
+          <button class="mode-btn is-live" data-bulk-action="LIVE" data-scope="${esc(scope)}">→ LIVE</button>
+          <button class="mode-btn is-shadow" data-bulk-action="SHADOW" data-scope="${esc(scope)}">→ SHADOW</button>
+          <button class="mode-btn is-off" data-bulk-action="OFF" data-scope="${esc(scope)}">→ OFF</button>
+          <button class="mode-btn is-auto" data-bulk-action="AUTO" data-scope="${esc(scope)}">↺ AUTO</button>
+          <button class="mode-btn" data-bulk-action="RECALIBRATE" data-scope="${esc(scope)}">🎯 Калибровка 7д</button>
+          <button class="mode-btn" data-select-visible="${esc(scope)}">Выбрать видимые (${visIds.length})</button>
+          <button class="mode-btn" data-clear-sel="${esc(scope)}">Снять</button>
+        </div>`;
+    };
+
+    const shadowRows = visibleShadow.map((d, idx) => {
+      const id = d.signal_type;
+      const mode = d.effective_mode || d.gate_status || "SHADOW";
+      const checked = sUi.selected.has(id);
+      const netVal = shadowMetricNum(d, "net_avg_bps");
+      const netCls = netVal == null ? "" : netVal >= 0 ? "num-pos" : "num-neg";
+      const rec = recalMap[id];
+      const subParts = [];
+      if (d.reason_ru) subParts.push(String(d.reason_ru));
+      if (rec && rec.recalibrated_at) subParts.push(`калибр. ${shortTime(rec.recalibrated_at)}`);
+      const subLine = subParts.length ? `<div class="det-sub" title="${esc(subParts.join(" · "))}">${esc(subParts.join(" · "))}</div>` : "";
+      return `
+        <tr class="${checked ? "is-selected" : ""}" data-row-scope="shadow" data-row-idx="${idx}" data-row-id="${esc(id)}">
+          <td class="chk-col"><input type="checkbox" data-chk-scope="shadow" data-chk-idx="${idx}" data-chk-id="${esc(id)}" ${checked ? "checked" : ""} /></td>
+          <td><code>${esc(id)}</code>${subLine}</td>
+          <td class="num">${esc(d.n != null ? d.n : "-")}</td>
+          <td class="num">${esc(d.active_days != null ? d.active_days : "-")}</td>
+          <td class="num">${esc(d.horizon_minutes != null ? d.horizon_minutes + "м" : "-")}</td>
+          <td class="num">${esc(fmtFixed(d.net_win_rate_pct != null ? d.net_win_rate_pct : d.positive_rate_pct, 1, "%"))}</td>
+          <td class="num">${esc(fmtSignedFixed(d.gross_avg_bps, 1))}</td>
+          <td class="num">${esc(fmtFixed(d.avg_cost_bps, 1))}</td>
+          <td class="num ${netCls}"><b>${esc(fmtSignedFixed(netVal, 2))}</b></td>
+          <td>${formatDetectorModeBadge(d)}</td>
+          <td>
+            <div class="det-actions">
+              <button class="mode-btn ${mode === "LIVE" ? "is-live" : ""}" data-det="${esc(id)}" data-scope="shadow" data-mode="LIVE">LIVE</button>
+              <button class="mode-btn ${mode === "SHADOW" ? "is-shadow" : ""}" data-det="${esc(id)}" data-scope="shadow" data-mode="SHADOW">SHADOW</button>
+              <button class="mode-btn ${mode === "OFF" ? "is-off" : ""}" data-det="${esc(id)}" data-scope="shadow" data-mode="OFF">OFF</button>
+              ${d.is_manual ? `<button class="mode-btn is-auto" title="Сбросить ручной override в AUTO" data-det="${esc(id)}" data-scope="shadow" data-mode="AUTO">AUTO</button>` : ""}
+            </div>
+          </td>
+        </tr>`;
+    }).join("");
+
+    const liveRows = visibleLive.map((d, idx) => {
+      const id = d.signal_type;
+      const mode = d.effective_mode || "LIVE";
+      const checked = lUi.selected.has(id);
+      const avgVal = finiteNumberOrNull(d.avg_bps);
+      const avgCls = avgVal == null ? "" : avgVal >= 0 ? "num-pos" : "num-neg";
+      return `
+        <tr class="${checked ? "is-selected" : ""}" data-row-scope="live" data-row-idx="${idx}" data-row-id="${esc(id)}">
+          <td class="chk-col"><input type="checkbox" data-chk-scope="live" data-chk-idx="${idx}" data-chk-id="${esc(id)}" ${checked ? "checked" : ""} /></td>
+          <td><code>${esc(id)}</code></td>
+          <td class="num">${esc(d.delivered != null ? d.delivered : d.n != null ? d.n : "-")}</td>
+          <td class="num">${d.win_rate_pct != null ? esc(fmtFixed(d.win_rate_pct, 1, "%")) : "-"}</td>
+          <td class="num ${avgCls}"><b>${d.avg_bps != null ? esc(fmtSignedFixed(d.avg_bps, 2)) : "-"}</b></td>
+          <td>${formatDetectorModeBadge(d)}</td>
+          <td>
+            <div class="det-actions">
+              <button class="mode-btn ${mode === "LIVE" ? "is-live" : ""}" data-det="${esc(id)}" data-scope="live" data-mode="LIVE">LIVE</button>
+              <button class="mode-btn ${mode === "SHADOW" ? "is-shadow" : ""}" data-det="${esc(id)}" data-scope="live" data-mode="SHADOW">SHADOW</button>
+              <button class="mode-btn ${mode === "OFF" ? "is-off" : ""}" data-det="${esc(id)}" data-scope="live" data-mode="OFF">OFF</button>
+              ${d.is_manual ? `<button class="mode-btn is-auto" title="Сбросить ручной override в AUTO" data-det="${esc(id)}" data-scope="live" data-mode="AUTO">AUTO</button>` : ""}
+            </div>
+          </td>
+        </tr>`;
+    }).join("");
+
+    const lifecycleRows = (Array.isArray(data.lifecycle_transitions) ? data.lifecycle_transitions : []).map((t) => `
+      <tr>
+        <td class="mono">${esc(shortTime(t.at_iso || t.at))}</td>
+        <td><code>${esc(t.signal_type)}</code></td>
+        <td>${badge(t.action || "-", t.action && String(t.action).includes("DEMOT") ? "b-low" : String(t.action || "").includes("PROMOT") ? "b-delivered" : "b-medium")}</td>
+        <td class="mono">${esc(t.previous_mode || "-")} → ${esc(t.new_mode || "-")}</td>
+        <td class="muted">${esc(t.trigger_source || "-")}</td>
+        <td class="clip" title="${esc(t.reason_ru || "")}">${esc(t.reason_ru || "-")}</td>
+      </tr>`).join("");
+
+    const auditRows = (Array.isArray(data.audit) ? data.audit : []).map((e) => `
+      <tr>
+        <td class="mono">${esc(shortTime(e.at || e.timestamp))}</td>
+        <td><code>${esc(e.detector_id)}</code></td>
+        <td>${esc(e.scope || "-")}</td>
+        <td class="mono">${esc(e.old_mode ? `${e.old_mode} → ${e.new_mode || e.mode}` : (e.new_mode || e.mode || "-"))}</td>
+        <td>${esc(e.actor || "-")}</td>
+        <td class="clip" title="${esc(e.reason || "")}">${esc(e.reason || "-")}</td>
+      </tr>`).join("");
+
+    const toastHtml = state.shadowUi.toast
+      ? `<div class="shadow-toast ${state.shadowUi.toast.isErr ? "is-err" : ""}" style="display:flex;justify-content:space-between;align-items:center;gap:0.6rem;"><span>${esc(state.shadowUi.toast.msg)}</span><button class="mode-btn" id="shadowToastClose">✕</button></div>`
+      : "";
+
     view().innerHTML = `
+      <div class="page-head">
+        <div>
+          <h1>Shadow Lab</h1>
+          <p>Сортировка, фильтрация, массовый выбор (Shift+клик — диапазон) и горячее управление режимами без рестарта detector-1.</p>
+        </div>
+        <div class="row">
+          <button id="shadowRefreshBtn" class="primary">Обновить</button>
+        </div>
+      </div>
+      ${toastHtml}
       <div class="grid metrics">
         ${miniMetric("Статус", data.status || "-")}
         ${miniMetric("Окно (дней)", data.window_days || "-")}
         ${miniMetric("Обновлено", data.audited_at ? shortTime(data.audited_at) : "-")}
-        ${miniMetric("Детекторов", (data.detectors || []).length)}
+        ${miniMetric("Детекторов", `${allShadow.length}`, `LIVE ${sc.LIVE} · SH ${sc.SHADOW} · OFF ${sc.OFF}`)}
         ${miniMetric("Ручные overrides", ov.total_unique_overrides != null ? `${ov.total_unique_overrides}` : "-")}
       </div>
       ${criteriaText || ovHint ? `<section class="panel"><div class="panel-body muted">${esc([criteriaText, ovHint].filter(Boolean).join(" · "))}${unmatched.length ? `<div>Вне таблиц: <code>${esc(unmatched.join(", "))}</code></div>` : ""}${conflicts.length ? `<div>Конфликты shadow/live: <code>${esc(conflicts.join(", "))}</code></div>` : ""}</div></section>` : ""}
       <section class="panel">
-        <div class="panel-head"><h2>Shadow Lab — управление детекторами (net после комиссий и спреда)</h2></div>
-        <div class="panel-body">${wrapTable(`<table><thead><tr><th>Детектор</th><th>n</th><th>Win%</th><th>Gross б.п.</th><th>Издержки</th><th>Net б.п.</th><th>Режим</th><th>Управление</th></tr></thead><tbody>${rows || "<tr><td colspan='8' class='muted'>Нет данных</td></tr>"}</tbody></table>`)}</div>
+        <div class="panel-head">
+          <h2>Shadow Lab — детекторы (net после комиссий и спреда)</h2>
+          <span class="row-meta">Показано: ${visibleShadow.length} / ${allShadow.length}</span>
+        </div>
+        <div class="shadow-toolbar">
+          <input id="shSearch" type="search" placeholder="Поиск по названию или причине..." value="${esc(sUi.search)}" />
+          <div class="chip-group">
+            ${[["ALL", `Все (${allShadow.length})`], ["LIVE", `LIVE (${sc.LIVE})`], ["SHADOW", `SHADOW (${sc.SHADOW})`], ["OFF", `OFF (${sc.OFF})`]].map(([val, lbl]) => `<button class="chip ${sUi.mode === val ? "is-active" : ""}" data-sh-mode="${val}">${esc(lbl)}</button>`).join("")}
+          </div>
+          <select id="shSource" title="Источник режима">
+            <option value="ALL" ${sUi.source === "ALL" ? "selected" : ""}>Любой источник</option>
+            <option value="MANUAL" ${sUi.source === "MANUAL" ? "selected" : ""}>Только ручные</option>
+            <option value="AUTO_PROMOTED" ${sUi.source === "AUTO_PROMOTED" ? "selected" : ""}>AUTO_PROMOTED</option>
+            <option value="DISABLE_NEGATIVE" ${sUi.source === "DISABLE_NEGATIVE" ? "selected" : ""}>DISABLE_NEGATIVE</option>
+            <option value="CONFIG" ${sUi.source === "CONFIG" ? "selected" : ""}>Config</option>
+            <option value="QUIET" ${sUi.source === "QUIET" ? "selected" : ""}>Тихие часы</option>
+          </select>
+          <select id="shNet" title="Фильтр по Net б.п.">
+            <option value="ALL" ${sUi.netFilter === "ALL" ? "selected" : ""}>Net: любой</option>
+            <option value="POS" ${sUi.netFilter === "POS" ? "selected" : ""}>Net &gt; 0</option>
+            <option value="GE15" ${sUi.netFilter === "GE15" ? "selected" : ""}>Net ≥ +15</option>
+            <option value="NEG" ${sUi.netFilter === "NEG" ? "selected" : ""}>Net &lt; 0</option>
+          </select>
+          ${horizons.length > 1 ? `<select id="shHorizon" title="Горизонт"><option value="ALL" ${sUi.horizon === "ALL" ? "selected" : ""}>Гор.: все</option>${horizons.map((h) => `<option value="${esc(h)}" ${sUi.horizon === String(h) ? "selected" : ""}>${esc(h)}м</option>`).join("")}</select>` : ""}
+          <label class="fld">N≥ <input id="shMinN" type="number" min="0" step="1" value="${esc(sUi.minN)}" placeholder="0" /></label>
+          <label class="fld">Win%≥ <input id="shMinWin" type="number" min="0" max="100" step="1" value="${esc(sUi.minWin)}" placeholder="0" /></label>
+          <div class="chip-group">
+            <button class="chip" data-sh-preset="candidates">★ Кандидаты в LIVE</button>
+            <button class="chip is-warn" data-sh-preset="losing_live">⚠ Убыточные в LIVE</button>
+            <button class="chip" data-sh-preset="manual">🔧 Только ручные</button>
+            <button class="chip" data-sh-preset="reset">Сбросить</button>
+          </div>
+        </div>
+        ${renderBulkBar("shadow", sUi, visibleShadow)}
+        <div class="panel-body" style="padding:0;">${wrapTable(`<div class="table-scroll"><table><thead><tr>
+          <th class="chk-col"><input type="checkbox" id="chkAll-shadow" title="Выбрать все видимые" /></th>
+          ${sortableTh("shadow", "signal_type", "Детектор", sUi)}
+          ${sortableTh("shadow", "n", "n", sUi, "num")}
+          ${sortableTh("shadow", "active_days", "Дн.", sUi, "num")}
+          ${sortableTh("shadow", "horizon_minutes", "Гор.", sUi, "num")}
+          ${sortableTh("shadow", "net_win_rate_pct", "Win%", sUi, "num")}
+          ${sortableTh("shadow", "gross_avg_bps", "Gross б.п.", sUi, "num")}
+          ${sortableTh("shadow", "avg_cost_bps", "Издержки", sUi, "num")}
+          ${sortableTh("shadow", "net_avg_bps", "Net б.п.", sUi, "num")}
+          ${sortableTh("shadow", "effective_mode", "Режим", sUi)}
+          <th>Управление</th>
+        </tr></thead><tbody>${shadowRows || "<tr><td colspan='11' class='muted'>По текущим фильтрам детекторов нет</td></tr>"}</tbody></table></div>`)}</div>
       </section>
-      ${liveDetectors.length ? `<section class="panel">
-        <div class="panel-head"><h2>Боевые детекторы</h2></div>
-        <div class="panel-body">${wrapTable(`<table><thead><tr><th>Детектор</th><th>Доставки</th><th>Win%</th><th>Avg б.п.</th><th>Режим</th><th>Управление</th></tr></thead><tbody>${liveRows}</tbody></table>`)}</div>
+      ${allLive.length ? `<section class="panel">
+        <div class="panel-head">
+          <h2>Боевые детекторы</h2>
+          <span class="row-meta">Показано: ${visibleLive.length} / ${allLive.length} (LIVE ${lc.LIVE} · SH ${lc.SHADOW} · OFF ${lc.OFF})</span>
+        </div>
+        <div class="shadow-toolbar">
+          <input id="lvSearch" type="search" placeholder="Поиск боевого детектора..." value="${esc(lUi.search)}" />
+          <div class="chip-group">
+            ${[["ALL", `Все (${allLive.length})`], ["LIVE", `LIVE (${lc.LIVE})`], ["SHADOW", `SHADOW (${lc.SHADOW})`], ["OFF", `OFF (${lc.OFF})`]].map(([val, lbl]) => `<button class="chip ${lUi.mode === val ? "is-active" : ""}" data-lv-mode="${val}">${esc(lbl)}</button>`).join("")}
+          </div>
+        </div>
+        ${renderBulkBar("live", lUi, visibleLive)}
+        <div class="panel-body" style="padding:0;">${wrapTable(`<div class="table-scroll"><table><thead><tr>
+          <th class="chk-col"><input type="checkbox" id="chkAll-live" title="Выбрать все видимые" /></th>
+          ${sortableTh("live", "signal_type", "Детектор", lUi)}
+          ${sortableTh("live", "delivered", "Доставки", lUi, "num")}
+          ${sortableTh("live", "win_rate_pct", "Win%", lUi, "num")}
+          ${sortableTh("live", "avg_bps", "Avg б.п.", lUi, "num")}
+          ${sortableTh("live", "effective_mode", "Режим", lUi)}
+          <th>Управление</th>
+        </tr></thead><tbody>${liveRows || "<tr><td colspan='7' class='muted'>По текущим фильтрам детекторов нет</td></tr>"}</tbody></table></div>`)}</div>
       </section>` : ""}
+      <div class="detail-grid">
+        <section class="panel">
+          <div class="panel-head"><h2>Последние авто-переходы (Lifecycle)</h2></div>
+          <div class="panel-body" style="padding:0;">${wrapTable(`<table><thead><tr><th>Время</th><th>Детектор</th><th>Действие</th><th>Переход</th><th>Источник</th><th>Причина</th></tr></thead><tbody>${lifecycleRows || "<tr><td colspan='6' class='muted'>Переходов пока нет</td></tr>"}</tbody></table>`)}</div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Журнал ручных переключений</h2></div>
+          <div class="panel-body" style="padding:0;">${wrapTable(`<table><thead><tr><th>Время</th><th>Детектор</th><th>Scope</th><th>Переход</th><th>Кто</th><th>Причина</th></tr></thead><tbody>${auditRows || "<tr><td colspan='6' class='muted'>Переключений пока нет</td></tr>"}</tbody></table>`)}</div>
+        </section>
+      </div>
     `;
+
+    const setHeaderChkState = (scope, ui, visList) => {
+      const el = document.getElementById(`chkAll-${scope}`);
+      if (!el) return;
+      const visIds = visList.map((d) => d.signal_type);
+      const selCount = visIds.filter((id) => ui.selected.has(id)).length;
+      el.checked = visIds.length > 0 && selCount === visIds.length;
+      el.indeterminate = selCount > 0 && selCount < visIds.length;
+      el.addEventListener("change", () => {
+        if (el.checked) visIds.forEach((id) => ui.selected.add(id));
+        else visIds.forEach((id) => ui.selected.delete(id));
+        ui.lastIdx = null;
+        renderShadowContent();
+      });
+    };
+    setHeaderChkState("shadow", sUi, visibleShadow);
+    setHeaderChkState("live", lUi, visibleLive);
+
+    const refBtn = document.getElementById("shadowRefreshBtn");
+    if (refBtn) refBtn.addEventListener("click", () => pageShadow());
+    const toastClose = document.getElementById("shadowToastClose");
+    if (toastClose) toastClose.addEventListener("click", () => { setShadowToast(null); renderShadowContent(); });
+
+    const bindInput = (id, ui, key) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener("input", () => {
+        ui[key] = el.value;
+        renderShadowContent();
+      });
+    };
+    bindInput("shSearch", sUi, "search");
+    bindInput("shMinN", sUi, "minN");
+    bindInput("shMinWin", sUi, "minWin");
+    bindInput("lvSearch", lUi, "search");
+    const bindSelect = (id, ui, key) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener("change", () => {
+        ui[key] = el.value;
+        renderShadowContent();
+      });
+    };
+    bindSelect("shSource", sUi, "source");
+    bindSelect("shNet", sUi, "netFilter");
+    bindSelect("shHorizon", sUi, "horizon");
+    ["shadow", "live"].forEach((sc) => {
+      const rEl = document.getElementById(`bulkReason-${sc}`);
+      if (rEl) rEl.addEventListener("input", () => { state.shadowUi[sc].reason = rEl.value; });
+    });
+
+    view().querySelectorAll("[data-sh-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => { sUi.mode = btn.dataset.shMode; renderShadowContent(); });
+    });
+    view().querySelectorAll("[data-lv-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => { lUi.mode = btn.dataset.lvMode; renderShadowContent(); });
+    });
+    view().querySelectorAll("[data-sh-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const p = btn.dataset.shPreset;
+        if (p === "candidates") {
+          Object.assign(sUi, { mode: "SHADOW", source: "ALL", netFilter: "GE15", minN: "20", minWin: "55", sortBy: "net_avg_bps", sortDir: "desc" });
+        } else if (p === "losing_live") {
+          Object.assign(sUi, { mode: "LIVE", source: "ALL", netFilter: "NEG", minN: "", minWin: "", sortBy: "net_avg_bps", sortDir: "asc" });
+        } else if (p === "manual") {
+          Object.assign(sUi, { mode: "ALL", source: "MANUAL", netFilter: "ALL", minN: "", minWin: "" });
+        } else {
+          Object.assign(sUi, { search: "", mode: "ALL", source: "ALL", netFilter: "ALL", horizon: "ALL", minN: "", minWin: "", sortBy: "net_avg_bps", sortDir: "desc" });
+        }
+        renderShadowContent();
+      });
+    });
+
+    view().querySelectorAll("th[data-sort-field]").forEach((th) => {
+      th.addEventListener("click", () => {
+        const sc = th.dataset.sortScope;
+        const field = th.dataset.sortField;
+        const ui = state.shadowUi[sc];
+        if (ui.sortBy === field) {
+          ui.sortDir = ui.sortDir === "asc" ? "desc" : "asc";
+        } else {
+          ui.sortBy = field;
+          ui.sortDir = field === "signal_type" || field === "effective_mode" ? "asc" : "desc";
+        }
+        renderShadowContent();
+      });
+    });
+
+    view().querySelectorAll("input[data-chk-id]").forEach((chk) => {
+      chk.addEventListener("click", (ev) => {
+        const sc = chk.dataset.chkScope;
+        const idx = Number(chk.dataset.chkIdx);
+        const id = chk.dataset.chkId;
+        const ui = state.shadowUi[sc];
+        const visList = sc === "shadow" ? visibleShadow : visibleLive;
+        if (ev.shiftKey && ui.lastIdx != null && ui.lastIdx !== idx) {
+          const lo = Math.min(ui.lastIdx, idx);
+          const hi = Math.max(ui.lastIdx, idx);
+          for (let i = lo; i <= hi; i += 1) {
+            if (visList[i]) {
+              if (chk.checked) ui.selected.add(visList[i].signal_type);
+              else ui.selected.delete(visList[i].signal_type);
+            }
+          }
+        } else if (chk.checked) {
+          ui.selected.add(id);
+        } else {
+          ui.selected.delete(id);
+        }
+        ui.lastIdx = idx;
+        renderShadowContent();
+      });
+    });
+
+    view().querySelectorAll("[data-select-visible]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const sc = btn.dataset.selectVisible;
+        const visList = sc === "shadow" ? visibleShadow : visibleLive;
+        visList.forEach((d) => state.shadowUi[sc].selected.add(d.signal_type));
+        renderShadowContent();
+      });
+    });
+    view().querySelectorAll("[data-clear-sel]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const sc = btn.dataset.clearSel;
+        state.shadowUi[sc].selected.clear();
+        state.shadowUi[sc].lastIdx = null;
+        renderShadowContent();
+      });
+    });
+    view().querySelectorAll("[data-bulk-action]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const sc = btn.dataset.scope;
+        const action = btn.dataset.bulkAction;
+        const ids = Array.from(state.shadowUi[sc].selected);
+        btn.disabled = true;
+        await applyBulkShadowAction(sc, action, ids);
+      });
+    });
     view().querySelectorAll("button[data-det]").forEach((btn) => {
       btn.addEventListener("click", async () => {
+        const detId = btn.dataset.det;
+        const sc = btn.dataset.scope || "shadow";
+        const mode = btn.dataset.mode;
         btn.disabled = true;
         try {
-          await api("/admin/api/detectors/toggle", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ detector_id: btn.dataset.det, mode: btn.dataset.mode, scope: btn.dataset.scope || "shadow" }),
-          });
+          if (mode === "AUTO") {
+            await api("/admin/api/detectors/bulk-toggle", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ detector_ids: [detId], scope: sc, action: "AUTO" }),
+            });
+          } else {
+            await api("/admin/api/detectors/toggle", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ detector_id: detId, mode, scope: sc }),
+            });
+          }
+          setShadowToast(`${detId} → ${mode}`, false);
           await pageShadow();
         } catch (err) {
           btn.disabled = false;
-          alert("Ошибка переключения: " + (err && err.message ? err.message : String(err)));
+          setShadowToast("Ошибка переключения: " + (err && err.message ? err.message : String(err)), true);
+          renderShadowContent();
         }
       });
     });
+
+    if (activeId) {
+      const next = document.getElementById(activeId);
+      if (next && typeof next.focus === "function") {
+        next.focus();
+        if (activeSel && typeof next.setSelectionRange === "function" && next.type !== "number") {
+          try { next.setSelectionRange(activeSel[0], activeSel[1]); } catch (_) {}
+        }
+      }
+    }
+  }
+
+  async function pageShadow() {
+    if (!state.shadowUi.data) showLoading("Shadow Lab");
+    const data = await api("/admin/api/shadow-lab");
+    state.shadowUi.data = data;
+    renderShadowContent();
   }
 
   async function pagePulse() {
@@ -2127,9 +2618,15 @@
     loadCurrent();
   });
   setInterval(() => {
-    if (state.auto && state.token && route().name !== "signal") {
-      loadCurrent();
+    if (!state.auto || !state.token) return;
+    const rn = route().name;
+    if (rn === "signal") return;
+    if (rn === "shadow") {
+      const ae = document.activeElement;
+      const typing = ae && view() && view().contains(ae) && (ae.tagName === "INPUT" || ae.tagName === "SELECT" || ae.tagName === "TEXTAREA");
+      if (typing || state.shadowUi.shadow.selected.size > 0 || state.shadowUi.live.selected.size > 0) return;
     }
+    loadCurrent();
   }, 30000);
   loadCurrent();
 })();
