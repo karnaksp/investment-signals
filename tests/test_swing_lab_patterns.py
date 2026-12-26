@@ -37,6 +37,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_ml_confluence5_short,
     detect_swing_ml_exhaustion_lr_short,
     detect_swing_nr7_context_break_short,
+    detect_swing_nvi_pvi_conf_short,
     detect_swing_obv_brk20_mid_short,
     detect_swing_oi_crowd_z_rev_short,
     detect_swing_oi_djur_surge_short,
@@ -129,10 +130,11 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_vwrsi10_gap_m8_short",
             "swing_tsi_rma30_zero_dn_short",
             "swing_starc20_up_brk_long",
+            "swing_nvi_pvi_conf_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 36
+    assert len(SWING_LAB_DETECTORS) == 37
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -1442,3 +1444,63 @@ def test_starc20_up_brk_long_triggers_guards_weekends_and_slice_parity() -> None
     assert detect_swing_starc20_up_brk_long("SBER", "SBER_TQBR", bars_sat) is None
     assert detect_swing_starc20_up_brk_long("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
     assert detect_swing_starc20_up_brk_long("MXH7", "MXH7_SPBFUT", bars_sat) is not None
+
+
+def test_nvi_pvi_conf_short_triggers_guards_weekends_and_slice_parity() -> None:
+    dates = _weekdays(135)
+    # Build rising volume-up/volume-down bars so both NVI and PVI trend well above SMA(30)
+    # then drop sharply on lower volume so NVI crosses below SMA(30) while PVI drops below SMA(30).
+    bars: list[DailyBar] = []
+    px = 100.0
+    for i in range(132):
+        up_vol = i % 2 == 0
+        vol = 1200.0 if up_vol else 800.0
+        px = px + (0.2 if i < 120 else 0.0)
+        bars.append(DailyBar(dates[i], px - 0.5, px + 1.0, px - 1.0, px, vol))
+    # Force PVI below SMA(30) first via a sharp high-volume selloff bar
+    bars.append(DailyBar(dates[132], px, px + 0.5, px - 6.0, px - 5.5, 1600.0))
+    # Trigger bar: lower volume selloff pushes NVI below SMA(30) while PVI stays below SMA(30)
+    bars.append(DailyBar(dates[133], px - 5.5, px - 5.0, px - 12.0, px - 11.5, 700.0))
+    sample = bars[:134]
+
+    cand = detect_swing_nvi_pvi_conf_short("MXH7", "MXH7_SPBFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_nvi_pvi_conf_short"
+    assert cand.direction == "short"
+
+    # Scale-invariance / exact 120-bar trailing slice parity
+    cand_120 = detect_swing_nvi_pvi_conf_short("MXH7", "MXH7_SPBFUT", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Continuing below SMA(30) on the next bar without a fresh cross must not re-fire
+    last = sample[-1]
+    extra = DailyBar(dates[134], last.close, last.close + 0.5, last.close - 2.0, last.close - 1.8, 600.0)
+    assert detect_swing_nvi_pvi_conf_short("MXH7", "MXH7_SPBFUT", [*sample, extra]) is None
+
+    # Weak close position (upper 60% of range) must be rejected
+    assert (
+        detect_swing_nvi_pvi_conf_short(
+            "MXH7",
+            "MXH7_SPBFUT",
+            [
+                *sample[:-1],
+                DailyBar(
+                    last.ts,
+                    last.open,
+                    last.high,
+                    last.low,
+                    last.low + 0.8 * (last.high - last.low),
+                    last.volume,
+                ),
+            ],
+        )
+        is None
+    )
+
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*sample[:-1], DailyBar(sat, last.open, last.high, last.low, last.close, last.volume)]
+    assert detect_swing_nvi_pvi_conf_short("SBER", "SBER_TQBR", bars_sat) is None
+    assert detect_swing_nvi_pvi_conf_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_nvi_pvi_conf_short("MXH7", "MXH7_SPBFUT", bars_sat) is not None

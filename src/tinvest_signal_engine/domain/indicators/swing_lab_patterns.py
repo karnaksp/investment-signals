@@ -2697,6 +2697,76 @@ def detect_swing_starc20_up_brk_long(
     )
 
 
+def _nvi_pvi_series(bars: Sequence[DailyBar]) -> tuple[list[float], list[float]]:
+    """Compute Negative and Positive Volume Index series over ``bars`` (multiplicative, scale-invariant)."""
+    nvi = [1000.0]
+    pvi = [1000.0]
+    for idx in range(1, len(bars)):
+        prev_close = max(1e-9, bars[idx - 1].close)
+        ret = (bars[idx].close - prev_close) / prev_close
+        if bars[idx].volume < bars[idx - 1].volume:
+            nvi.append(nvi[-1] * (1.0 + ret))
+            pvi.append(pvi[-1])
+        elif bars[idx].volume > bars[idx - 1].volume:
+            pvi.append(pvi[-1] * (1.0 + ret))
+            nvi.append(nvi[-1])
+        else:
+            nvi.append(nvi[-1])
+            pvi.append(pvi[-1])
+    return nvi, pvi
+
+
+def detect_swing_nvi_pvi_conf_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect bearish Norman Fosback NVI & PVI dual breakdown below SMA(30).
+
+    Uses a bounded 120-bar trailing slice. Because NVI/PVI are purely multiplicative,
+    ``index < SMA(30)`` is mathematically invariant to the starting seed as long as the
+    last 31 bars match. Filters thin weekend bars on TQBR and US equity perps.
+    """
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 55:
+        return None
+    sub = fb[-120:]
+    last = sub[-1]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    nvi, pvi = _nvi_pvi_series(sub)
+    nvi_ma = _sma(nvi[-30:])
+    nvi_ma_prev = _sma(nvi[-31:-1])
+    pvi_ma = _sma(pvi[-30:])
+    pvi_ma_prev = _sma(pvi[-31:-1])
+    if not (
+        nvi[-1] < nvi_ma
+        and pvi[-1] < pvi_ma
+        and (nvi[-2] >= nvi_ma_prev or pvi[-2] >= pvi_ma_prev)
+    ):
+        return None
+    atr14 = compute_daily_atr(sub[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_nvi_pvi_conf_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            "NVI и PVI (Fosback): оба индекса ниже SMA(30) — выход умных денег и толпы (без EMA)",
+            "закрытие бара в нижних 40% диапазона",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -2739,6 +2809,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_vwrsi10_gap_m8_short",
         "swing_tsi_rma30_zero_dn_short",
         "swing_starc20_up_brk_long",
+        "swing_nvi_pvi_conf_short",
     }
 )
 
@@ -2779,6 +2850,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_vwrsi10_gap_m8_short,
     detect_swing_tsi_rma30_zero_dn_short,
     detect_swing_starc20_up_brk_long,
+    detect_swing_nvi_pvi_conf_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
