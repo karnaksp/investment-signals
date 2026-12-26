@@ -793,6 +793,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "pdfmxmed_omgul824_nofx4_1500_airdn45_cont_short",
             "r2efdid_ac1e8152_nofx4_1500_airdn45_cont_short",
             "pdemetdom_bj9sl350_nofx4_1740_airdn45_cont_short",
+            "pdfmxri_fx_ac1e8152_allb_eq_1300_resdn100_fade_long",
+            "r2fhvlv_rwktz170_nofx4_1500_airup45_cont_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -17693,7 +17695,7 @@ def test_iter137_cs5em_hjcmn_and_zero_drop_sizings() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 320
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 322
     assert evaluate_pdefdom_fsi_cs5em13_hb115_eq_1100_resup100_cont_long_universe({}) == []
     assert evaluate_r2efbnk_fsi_hjcmn200_hb115_eq_1100_resdn100_cont_short_universe({}) == []
 
@@ -17788,7 +17790,7 @@ def test_iter138_lacmn_aduem_and_sizings_298_300() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 320
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 322
     assert evaluate_r2fsv_med_lacmn34_allb_eq_1400_resup100_cont_long_universe({}) == []
     assert evaluate_pdefbnk_fcr_lacmn34_hb115_eq_1400_resdn100_cont_short_universe({}) == []
 
@@ -17880,7 +17882,7 @@ def test_iter139_at2rm_p3rc_e6irm_e4iem_and_sizings_contract() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 320
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 322
     assert evaluate_r2efmet_fsv_at2rm13_hb115_eq_1300_resup100_cont_long_universe({}) == []
     assert evaluate_r2fhv25_fgd_p3rc24_allb_eq_1600_resdn100_cont_short_universe({}) == []
     assert evaluate_pdebnk_met_e6irm225_hb115_eq_1600_resdn100_cont_short_universe({}) == []
@@ -17973,7 +17975,7 @@ def test_iter140_p4evr_e5re2_and_sizings_contract() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 320
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 322
     assert evaluate_r2efmet_fcr_p4evr165_lb85_eq_1400_resdn100_cont_short_universe({}) == []
     assert evaluate_pdfsi_med_e5re2184_1214_eq_1400_resup100_fade_short_universe({}) == []
 
@@ -18065,7 +18067,7 @@ def test_iter141_lsker_e5re2_and_six_na0_sizings() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 320
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 322
     assert evaluate_pdefbnk_fsi_lsker140_hb115_eq_1300_resdn100_cont_short_universe({}) == []
     assert evaluate_pdefmet_fri_lsker140_all6_1730_airup45_fade_short_universe({}) == []
     assert evaluate_r2ebnkmet_e5re2184_1316_allb_eq_1600_resup100_cont_long_universe({}) == []
@@ -18170,7 +18172,7 @@ def test_iter142_bs6uv_bs9ul_hvmul_omgul_scnru_sizings_and_si_upper() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 320
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 322
 
     # AST regression: zero non-default lowercase "Si" literals inside _front_day_ret_and_p10_by_root callers
     src = Path(alp.__file__).read_text()
@@ -18302,7 +18304,7 @@ def test_iter143_patterns_sizing_and_helpers() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 320
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 322
 
     assert evaluate_pdefdid_en2uc186_allb_eq_1600_resdn100_cont_short_universe({}) == []
     assert evaluate_pdfmxmed_omgul824_nofx4_1500_airdn45_cont_short_universe({}) == []
@@ -18356,6 +18358,98 @@ def test_iter143_patterns_sizing_and_helpers() -> None:
     assert evaluate_pdfmxmed_omgul824_nofx4_1500_airdn45_cont_short_universe(uni, cbr_key_rate_dates=cbr) == []
     assert evaluate_r2efdid_ac1e8152_nofx4_1500_airdn45_cont_short_universe(uni, cbr_key_rate_dates=cbr) == []
     assert evaluate_pdemetdom_bj9sl350_nofx4_1740_airdn45_cont_short_universe(uni, cbr_key_rate_dates=cbr) == []
+
+
+def test_iter144_new_patterns_and_zero_unwired_evaluators() -> None:
+    import ast
+    import math
+    import pathlib
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _ac1e8_from_rets,
+        _compute_prev_all6_mxri_minus_fx_from_fn_144,
+        _rwktz_from_rets,
+        evaluate_pdfmxri_fx_ac1e8152_allb_eq_1300_resdn100_fade_long_universe,
+        evaluate_r2fhvlv_rwktz170_nofx4_1500_airup45_cont_long_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import (
+        GROUP_SHADOW,
+        SIGNAL_PLAYBOOKS,
+    )
+
+    new_sigs = (
+        "pdfmxri_fx_ac1e8152_allb_eq_1300_resdn100_fade_long",
+        "r2fhvlv_rwktz170_nofx4_1500_airup45_cont_long",
+    )
+    for sig in new_sigs:
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert signal_type_label_ru(sig) != sig
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 322
+
+    assert evaluate_pdfmxri_fx_ac1e8152_allb_eq_1300_resdn100_fade_long_universe({}) == []
+    assert evaluate_r2fhvlv_rwktz170_nofx4_1500_airup45_cont_long_universe({}) == []
+
+    flat = dict.fromkeys(range(12), 5.0)
+    swing = {i: 42.0 * math.sin(i * 0.85) + 19.0 * math.cos(i * 1.45) for i in range(14)}
+    assert _rwktz_from_rets(flat) is None
+    v_k = _rwktz_from_rets(swing)
+    assert v_k is not None and math.isfinite(v_k) and v_k >= 1.0
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    prev_d = date(2026, 12, 21)
+    cur_d = date(2026, 12, 22)
+    uni: dict[str, list[TradeBar5m]] = {}
+    for idx, root in enumerate(("GD", "SV", "MX", "RI", "SI", "CR")):
+        uni[f"{root}H7_SPBFUT"] = [
+            _bar(prev_d, 9 + i, 55, 100.0 + 1.4 * math.sin(i * (0.5 + 0.08 * idx)))
+            for i in range(9)
+        ] + [
+            _bar(cur_d, 9 + i, 55, 100.0 + 0.5 * math.cos(i * (0.9 + 0.07 * idx)))
+            for i in range(9)
+        ]
+    assert _compute_prev_all6_mxri_minus_fx_from_fn_144(uni, cur_d.isoformat(), _ac1e8_from_rets) is not None
+    cbr = frozenset({cur_d.isoformat()})
+    assert evaluate_pdfmxri_fx_ac1e8152_allb_eq_1300_resdn100_fade_long_universe(uni, cbr_key_rate_dates=cbr) == []
+    assert evaluate_r2fhvlv_rwktz170_nofx4_1500_airup45_cont_long_universe(uni, cbr_key_rate_dates=cbr) == []
+
+    # AST regression guard: ALL active evaluate_*_universe functions MUST be wired in iter5_5m.
+    alp_file = pathlib.Path("src/tinvest_signal_engine/domain/indicators/alpha_lab_patterns.py")
+    tree = ast.parse(alp_file.read_text())
+    defs = {
+        n.name: n
+        for n in tree.body
+        if isinstance(n, ast.FunctionDef)
+        and n.name.startswith("evaluate_")
+        and n.name.endswith("_universe")
+    }
+    main_fn = defs["evaluate_alpha_lab_iter5_5m_universe"]
+    wired = {
+        n.func.id
+        for n in ast.walk(main_fn)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in defs
+    }
+    allowed_unwired = {
+        "evaluate_alpha_lab_iter5_5m_universe",
+        "evaluate_vwap_res_flow_universe",  # retired in Iter 8
+        "evaluate_gap_sbn_fade_universe",  # wrapper; _evaluate_gap_sbn_fade_with_grid is wired
+    }
+    missing = sorted(set(defs) - wired - allowed_unwired)
+    assert missing == [], f"Unwired active evaluate_*_universe: {missing}"
 
 
 
