@@ -391,6 +391,8 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "r2fri_med_csatk055_allb_eq_1100_resup100_fade_short": "Акции 11:00 ALLB 2д CSATK Аткинсон RI−med≥+0.055 AIR≥+100 откат (шорт, 120м)",
     "r2fsv_med_pdkat285_all6_1500_airup45_cont_long": "FORTS 15:00 ALL6 2д PDKAT Кац SV−med≥+0.285 AIR≥+45 (лонг, 120м)",
     "r2fri_med_rwtkt119_nofx4_1700_airdn45_fade_long": "FORTS 17:00 NOFX4 2д RWTKT Тигер-Кайзер RI−med≥+0.119 AIR≤-45 отскок (лонг, 60м)",
+    "r2emetdom_rujsd162_nofx4_1500_airup45_cont_long": "FORTS 15:00 NOFX4 2д RUJSD JS-див. E_MET−E_DOM≥+0.162 AIR≥+45 (лонг, 120м)",
+    "pdefdom_fri_miqad404_allb_eq_1400_resup100_fade_short": "Акции 14:00 ALLB prev_day MIQAD квадрат. E_DOM−F_RI≤-0.404 AIR≥+100 откат (шорт, 120м)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",

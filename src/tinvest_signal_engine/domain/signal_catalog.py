@@ -2287,6 +2287,18 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "ПЕРВЫЙ RWTKT (временной центр масс энергии Тигера-Кайзера TKEO на сырой траектории, Итерация 148, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в редком слоте FORTS 17:00 МСК NOFX4 DN45 h=60m LONG: 2д RWTKT F_RI−med(ALL6) ≥ +0.11892, остаток 14:00→17:00 AIR RES ∈ (-500, -45] б.п. (FADE→LONG, удержание 60м до 18:00). ONLY1M n=43(33d): ALL +24.14 TR +22.3 OOS +26.7 WR 77.8% PF 5.24 WF5 5/5 D=0.22 2x +13.4 3/3 yrs+ (+22.3/+22.4/+25.8) 4/4 NOFX4+ ttl=10:+35.9(80%). 1m THR 4/5 strict; 5/5 CTRL; EXACT ex lcchp|oa_mxri|c2: n=30(25d) ALL +15.94 TR +13.6 OOS +19.5 WR 58.3% PF 2.19 WF5 4/5 ttl=8:+29.6. CH 5m parity @1700: A=97.3% corr=+0.878. Строгий SHADOW 0/5.",
         "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 17:00 МСК на NOFX4 FORTS, удержание 60м до 18:00). Базовый план: лонг, цель +0.8%, стоп -0.7%.",
     ),
+    "r2emetdom_rujsd162_nofx4_1500_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ RUJSD (дивергенция Йенсена-Шеннона между ранней и поздней половинами кривой running runup ru, Итерация 149, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в FORTS 15:00 МСК NOFX4 UP45 LONG: 2д RUJSD E_MET−E_DOM ≥ +0.16197, остаток 12:00→15:00 AIR RES ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 17:00). ONLY1M n=35(27d): ALL +25.03 TR +3.4 OOS +57.5 WR 64.3% PF 6.23 WF5 4/5 D=0.35 2x +14.3 P0=0.979 3/3 yrs+ (+11.6/+6.7/+38.7) 4/4 NOFX4+ ttl=7:+55.8(57%). 1m THR 4/5 strict; 5/5 CTRL; EXACT ex U4(l4sd|rwktz|wmpsm|pdkat): n=14(10d) ALL +46.80 TR +18.3 OOS +84.8 WR 100.0% PF 99.90 WF5 5/5 ttl=1:+14.2. CH 5m parity @1500: A=87.0% corr=+0.788. Строгий SHADOW 0/5.",
+        "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 15:00 МСК на NOFX4 FORTS, удержание 120м до 17:00). Базовый план: лонг, цель +0.8%, стоп -0.7%.",
+    ),
+    "pdefdom_fri_miqad404_allb_eq_1400_resup100_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ MIQAD (сдвиг ранней/поздней квадратурной когерентности lag-1 на кривой expanding Donchian-midpoint offset mid, Итерация 149, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в CORE-25 14:00 МСК ALLB UP100 SHORT: prev_day MIQAD E_DOM−F_RI ≤ -0.40416, остаток 12:00→14:00 AIR RES ∈ [+100, +600) б.п. (FADE→SHORT, удержание 120м до 16:00). ONLY1M n=78(57d): ALL +27.77 TR +14.8 OOS +46.4 WR 71.9% PF 3.34 WF5 5/5 D=0.19 2x +13.8 P0=0.989 3/3 yrs+ (+19.8/+8.1/+61.2) ttl=5:+43.4(80%). 1m THR 4/5 strict; 5/5 CTRL; EXACT ex U4(e5re2_1214|qdcms_hb|pkw1s059|SUP10): n=39(31d) ALL +15.40 TR +16.1 OOS +14.4 WR 62.5% PF 1.39 WF5 3/5 D=0.31 2x +1.4 ttl=1:+152.4. CH 5m parity @1400: A=96.6% corr=+0.827. Строгий SHADOW 0/5.",
+        "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 14:00 МСК на CORE-25, удержание 120м до 16:00). Базовый план: шорт, цель -1.0%, стоп +0.7%.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
