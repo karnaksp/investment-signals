@@ -3759,6 +3759,60 @@ def detect_swing_pk5_20_lo75_s50_short(
     )
 
 
+def detect_swing_darvas5_s50_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect causal 5-weekday Darvas Box floor breakdown below SMA(50) (zero EMA, zero vol gate).
+
+    The 5-weekday consolidation box ``wb[-6:-1]`` must establish its floor within the first
+    two sessions (held >= 4 trading days), span <= 3.0 * ATR(14), and break down with
+    ``close < box_low`` and ``close_pos <= 0.40`` beneath ``SMA(50)``. Uses trailing 120 raw
+    bars and skips weekend triggers for exact live-scanner parity.
+    """
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 52:
+        return None
+    last = wb[-1]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    closes = [b.close for b in wb]
+    sma50 = sum(closes[-50:]) / 50.0
+    if last.close >= sma50:
+        return None
+    box = wb[-6:-1]
+    box_low = min(b.low for b in box)
+    box_high = max(b.high for b in box)
+    if box[0].low > box_low and box[1].low > box_low:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    box_width = box_high - box_low
+    if box_width > 3.0 * atr14 or last.close >= box_low:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_darvas5_s50_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Коробка Дарваса 5 раб. дн. ({box_low:g}–{box_high:g}, {box_width / atr14:.2f} ATR14)",
+            f"пол удержан ≥4 дн., пробой вниз ниже SMA(50) ({sma50:g}, без EMA)",
+        ),
+        has_volume_confirm=False,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -3817,6 +3871,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_er28_pb3_short",
         "swing_vsa_hidsup_crypto_short",
         "swing_pk5_20_lo75_s50_short",
+        "swing_darvas5_s50_short",
     }
 )
 
@@ -3873,6 +3928,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_er28_pb3_short,
     detect_swing_vsa_hidsup_crypto_short,
     detect_swing_pk5_20_lo75_s50_short,
+    detect_swing_darvas5_s50_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

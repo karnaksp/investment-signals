@@ -25,6 +25,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_connors_rsi2_90_prevconf_short,
     detect_swing_connors_rsi3_ob_short,
     detect_swing_cvi_exp_brk_crypto_long,
+    detect_swing_darvas5_s50_short,
     detect_swing_donchian_pb_short,
     detect_swing_efi13_zero_cross_short,
     detect_swing_er20_crypto_brk_short,
@@ -161,10 +162,11 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_er28_pb3_short",
             "swing_vsa_hidsup_crypto_short",
             "swing_pk5_20_lo75_s50_short",
+            "swing_darvas5_s50_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 52
+    assert len(SWING_LAB_DETECTORS) == 53
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -2299,3 +2301,59 @@ def test_pk5_20_lo75_s50_short_triggers_guards_weekends_and_slice_parity() -> No
     # Monotonic uptrend and short history return None
     assert detect_swing_pk5_20_lo75_s50_short("MXH7", "MXH7_SPBFUT", _bars(130)) is None
     assert detect_swing_pk5_20_lo75_s50_short("MXH7", "MXH7_SPBFUT", sample[-40:]) is None
+
+
+def test_darvas5_s50_short_triggers_guards_weekends_and_slice_parity() -> None:
+    dates = _weekdays(130)
+    bars: list[DailyBar] = []
+    for i in range(120):
+        px = 120.0 if i < 95 else 110.0
+        bars.append(DailyBar(dates[i], px, px + 1.5, px - 1.5, px, 1000.0))
+    # 5-weekday consolidation box (wb[-6:-1]): floor 107.0 set on day 0 and held >= 4 days
+    box_spec = (
+        (110.0, 111.5, 107.0, 109.5),
+        (109.5, 111.0, 108.0, 109.0),
+        (109.0, 110.8, 107.8, 109.2),
+        (109.2, 110.5, 107.5, 108.8),
+        (108.8, 110.2, 107.6, 108.5),
+    )
+    for j, (op, hi, lo, cl) in enumerate(box_spec):
+        bars.append(DailyBar(dates[120 + j], op, hi, lo, cl, 1000.0))
+    brk = DailyBar(dates[125], 108.2, 108.4, 104.5, 105.0, 1000.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_darvas5_s50_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_darvas5_s50_short"
+    assert cand.direction == "short"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_darvas5_s50_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Strong close (>40% of range) blocks trigger
+    hi_close = [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.low + 0.7 * (brk.high - brk.low), brk.volume)]
+    assert detect_swing_darvas5_s50_short("SBER", "SBER_TQBR", hi_close) is None
+
+    # Weekend trigger bar must be skipped
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
+    assert detect_swing_darvas5_s50_short("SBER", "SBER_TQBR", bars_sat) is None
+
+    # Late floor (lowest low only on last day of box, held < 4 days) blocks trigger
+    late_floor = list(bars[:-1]) + [DailyBar(dates[124], 108.8, 110.2, 106.2, 108.5, 1000.0)]
+    assert detect_swing_darvas5_s50_short("SBER", "SBER_TQBR", [*late_floor, brk]) is None
+
+    # Wide box (> 3.0 * ATR14) blocks trigger
+    wide_box = list(bars[:-5]) + [
+        DailyBar(dates[120], 110.0, 122.0, 107.0, 109.5, 1000.0),
+        *bars[-4:],
+    ]
+    assert detect_swing_darvas5_s50_short("SBER", "SBER_TQBR", [*wide_box, brk]) is None
+
+    # Monotonic uptrend and short history return None
+    assert detect_swing_darvas5_s50_short("SBER", "SBER_TQBR", _bars(130)) is None
+    assert detect_swing_darvas5_s50_short("SBER", "SBER_TQBR", sample[-40:]) is None
+
