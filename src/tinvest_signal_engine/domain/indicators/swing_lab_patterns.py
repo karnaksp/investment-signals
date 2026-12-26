@@ -3277,6 +3277,58 @@ def detect_swing_gann3_sma50_short(
     )
 
 
+def detect_swing_vcp_adr_crypto_brk_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect 3-step ADR(5 < 10 < 20, ratio <= 0.80) VCP compression breaking a 10d low down.
+
+    Strictly scoped to 24/7 crypto perpetuals/futures (zero EMA, raw bars) on a trailing
+    120-bar slice for exact live-scanner parity.
+    """
+    if not _is_crypto_perp(ticker, instrument_id):
+        return None
+    if not bars or len(bars) < 22:
+        return None
+    sub = bars[-120:]
+    last = sub[-1]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    low10 = min(b.low for b in sub[-11:-1])
+    if last.close >= low10:
+        return None
+    prior_ranges = [b.high - b.low for b in sub[:-1]]
+    adr5 = sum(prior_ranges[-5:]) / 5.0
+    adr10 = sum(prior_ranges[-10:]) / 10.0
+    adr20 = sum(prior_ranges[-20:]) / 20.0
+    if adr20 <= 1e-12 or not (adr5 < adr10 < adr20) or (adr5 / adr20 > 0.80):
+        return None
+    avg_vol = _avg_prior_volume(sub, window=20)
+    if avg_vol <= 0.0 or last.volume < 1.15 * avg_vol:
+        return None
+    atr14 = compute_daily_atr(sub[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_vcp_adr_crypto_brk_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"VCP-сжатие ADR(5<10<20, ADR5/ADR20={adr5 / adr20:.2f} ≤ 0.80, без EMA)",
+            f"пробой 10-дневного минимума {low10:g} вниз на объёме {last.volume / avg_vol:.2f}× (крипто 24/7)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -3327,6 +3379,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_cks8_brk_short",
         "swing_svr5_20_lo70_dn_short",
         "swing_gann3_sma50_short",
+        "swing_vcp_adr_crypto_brk_short",
     }
 )
 
@@ -3375,6 +3428,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_cks8_brk_short,
     detect_swing_svr5_20_lo70_dn_short,
     detect_swing_gann3_sma50_short,
+    detect_swing_vcp_adr_crypto_brk_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

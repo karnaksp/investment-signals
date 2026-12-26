@@ -135,6 +135,8 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         # Swing Pattern Lab discovered multi-day detectors (Iter 19: Schwager Volatility Ratio & Gann HiLo Activator)
         "swing_svr5_20_lo70_dn_short",
         "swing_gann3_sma50_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 20: VCP ADR(5<10<20) crypto breakdown)
+        "swing_vcp_adr_crypto_brk_short",
     }
 )
 
@@ -228,6 +230,7 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_cks8_brk_short": "Chande Kroll Stop(8,1.0,7): пробой поддержки вниз с объёмом",
     "swing_svr5_20_lo70_dn_short": "Schwager Volatility Ratio(5/20) ≤ 0.70: пробой 10д мин. вниз",
     "swing_gann3_sma50_short": "Gann HiLo Activator(3): разворот вниз ниже SMA(50)",
+    "swing_vcp_adr_crypto_brk_short": "VCP-сжатие ADR(5<10<20, ≤0.80): пробой 10д мин. вниз с объёмом (крипто 24/7)",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"

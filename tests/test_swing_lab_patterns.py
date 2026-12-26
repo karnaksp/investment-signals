@@ -55,6 +55,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_sym_triangle_breakout_long,
     detect_swing_tight_3bar_coil_short,
     detect_swing_tsi_rma30_zero_dn_short,
+    detect_swing_vcp_adr_crypto_brk_short,
     detect_swing_vortex14_brk15_long,
     detect_swing_vpt_brk20_mid_short,
     detect_swing_vsa_effort_no_res_short,
@@ -145,10 +146,11 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_cks8_brk_short",
             "swing_svr5_20_lo70_dn_short",
             "swing_gann3_sma50_short",
+            "swing_vcp_adr_crypto_brk_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 44
+    assert len(SWING_LAB_DETECTORS) == 45
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -1816,3 +1818,59 @@ def test_gann3_sma50_short_triggers_guards_weekends_and_slice_parity() -> None:
     assert detect_swing_gann3_sma50_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
     assert detect_swing_gann3_sma50_short("MXH7", "MXH7_SPBFUT", bars_sat) is not None
     assert detect_swing_gann3_sma50_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat) is not None
+
+
+def test_vcp_adr_crypto_brk_short_is_crypto_scoped_and_checks_gates() -> None:
+    base_dt = datetime(2026, 2, 1, 10, 0, tzinfo=UTC)
+    bars: list[DailyBar] = []
+    # Bars 0..104: steady range 4.0; 105..114: 10d window; 115..124: tighter 2.4 -> 1.6 -> 0.8
+    # Build 130 bars with ADR5 < ADR10 < ADR20 and ADR5/ADR20 <= 0.80
+    px = 100.0
+    for i in range(130):
+        if i < 120:
+            amp = 3.0  # range 6.0
+        elif i < 125:
+            amp = 1.5  # range 3.0
+        else:
+            amp = 0.8  # range 1.6
+        bars.append(DailyBar(base_dt + timedelta(days=i), px, px + amp, px - amp, px, 1000.0))
+    # Breakdown bar below 10-day low (98.5 - tiny margin -> 97.0) with volume >= 1.15x and cp <= 0.40
+    brk = DailyBar(base_dt + timedelta(days=130), 99.8, 100.0, 96.5, 96.8, 1400.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_vcp_adr_crypto_brk_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_vcp_adr_crypto_brk_short"
+    assert cand.direction == "short"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_vcp_adr_crypto_brk_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Non-crypto instruments must be ignored
+    assert detect_swing_vcp_adr_crypto_brk_short("SBER", "SBER_TQBR", sample) is None
+    assert detect_swing_vcp_adr_crypto_brk_short("MXH7", "MXH7_SPBFUT", sample) is None
+    assert detect_swing_vcp_adr_crypto_brk_short("AAPLPERPA", "AAPLPERPA_SPBDMFUT", sample) is None
+
+    # Low volume blocks trigger
+    low_vol = [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.close, 900.0)]
+    assert detect_swing_vcp_adr_crypto_brk_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", low_vol) is None
+
+    # Strong close (> 40% of range) blocks trigger
+    hi_close = [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.low + 0.7 * (brk.high - brk.low), brk.volume)]
+    assert detect_swing_vcp_adr_crypto_brk_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", hi_close) is None
+
+    # Flat uniform ranges (no ADR contraction) block trigger
+    flat = [DailyBar(base_dt + timedelta(days=i), px, px + 2.0, px - 2.0, px, 1000.0) for i in range(130)]
+    flat.append(DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.close, brk.volume))
+    assert detect_swing_vcp_adr_crypto_brk_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", flat) is None
+
+    # Weekend crypto bar is allowed (24/7 market)
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
+    assert detect_swing_vcp_adr_crypto_brk_short("ETHUSDPERPA", "ETHUSDPERPA_SPBDMFUT", bars_sat) is not None
+
+    # Monotonic uptrend never triggers
+    assert detect_swing_vcp_adr_crypto_brk_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", _bars(130)) is None
