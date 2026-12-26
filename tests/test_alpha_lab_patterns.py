@@ -740,6 +740,9 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "r2efbnk_fmx_ex3t25_nofx4_1800_airup45_fade_short",
             "pdeoilmet_qcur30_nofx4_1530_airup45_cont_long",
             "r2ehv60lv60_exlv20_lb85_sdn_eq_1200_resdn100_fade_long",
+            "pdfhv25_fri_sin625_allb_eq_1600_resup100_cont_long",
+            "pdefbnk_fsi_chra25_hb115_sup_eq_1300_resup100_fade_short",
+            "r2eoilmet_l4sd25_nofx4_1500_airup45_cont_long",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7673,7 +7676,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 267
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 270
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -15492,6 +15495,189 @@ def test_iter117_qcur_exlv_and_5_sizings() -> None:
     assert _compute_r2_e_sec_diff_rngc({}, cur_d.isoformat(), 1080, _ALPHA_LAB_E_BANK_TQBR, _ALPHA_LAB_E_MET_TQBR) is None
     assert _compute_prev_all6_rv25_bucket_minus_froot_exlv({}, cur_d.isoformat(), bucket="LV", target_root="RI") is None
     assert _compute_r2_core25_hv60_minus_lv60_exlv({}, cur_d.isoformat(), 720) is None
+
+
+def test_iter118_sin6_chra_l4sd_and_5_sizings() -> None:
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        _ALPHA_LAB_E_BANK_TQBR,
+        _ALPHA_LAB_E_DOM_TQBR,
+        _ALPHA_LAB_E_MET_TQBR,
+        _ALPHA_LAB_E_OIL_TQBR,
+        ALPHA_LAB_CORE_25_TQBR,
+        _brl3_from_rets,
+        _chra_from_rets,
+        _compute_prev_all6_rv25_bucket_minus_froot_sin6,
+        _compute_prev_e_sec_minus_froot_brl3,
+        _compute_prev_e_sec_minus_froot_chra,
+        _compute_prev_e_sec_minus_sec_ex3t,
+        _compute_r2_e_sec_minus_froot_l2sd,
+        _sin6_from_rets,
+        evaluate_pdefbnk_fsi_chra25_hb115_sup_eq_1300_resup100_fade_short_universe,
+        evaluate_pdfhv25_fri_sin625_allb_eq_1600_resup100_cont_long_universe,
+        evaluate_r2eoilmet_l4sd25_nofx4_1500_airup45_cont_long_universe,
+    )
+
+    def _bar(dd: date, hh_utc: int, mm_utc: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(dd.year, dd.month, dd.day, hh_utc, mm_utc, tzinfo=UTC),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 23)
+    prev_d = date(2026, 12, 22)
+    hist_days: list[date] = []
+    cursor = prev_d
+    while len(hist_days) < 42:
+        if cursor.weekday() < 5:
+            hist_days.append(cursor)
+        cursor -= timedelta(days=1)
+    hist_days.reverse()
+
+    # 1. Registry, catalog & Russian labels
+    for st in (
+        "pdfhv25_fri_sin625_allb_eq_1600_resup100_cont_long",
+        "pdefbnk_fsi_chra25_hb115_sup_eq_1300_resup100_fade_short",
+        "r2eoilmet_l4sd25_nofx4_1500_airup45_cont_long",
+    ):
+        assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert st in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+        assert signal_type_label_ru(st) != st
+
+    # 2. Pure-stdlib descriptor sanity & short-series None guards
+    assert _sin6_from_rets({600: 0.0, 660: 10.0, 720: 20.0}) is None
+    assert _chra_from_rets({600: 0.0, 660: 10.0, 720: 20.0}) is None
+    assert _brl3_from_rets({600: 0.0, 660: 10.0, 720: 20.0}) is None
+    sample = {600 + 60 * k: 50.0 * math.sin(6.0 * math.pi * k / 8.0) for k in range(9)}
+    sv = _sin6_from_rets(sample)
+    cv = _chra_from_rets(sample)
+    bv = _brl3_from_rets(sample)
+    assert sv is not None and sv > 0.9
+    assert cv is not None and -1.0 <= cv <= 1.0
+    assert bv is not None and -1.0 <= bv <= 1.0
+
+    # 3. Positive trigger for #1 pdfhv25_fri_sin625_allb_eq_1600_resup100_cont_long
+    b1: dict[str, list[TradeBar5m]] = {}
+    for i, (rt, base_px) in enumerate(
+        (("GD", 3000.0), ("SV", 35.0), ("MX", 300000.0), ("RI", 100000.0), ("SI", 90000.0), ("CR", 13.0))
+    ):
+        bs: list[TradeBar5m] = []
+        amp = 0.018 if rt in ("GD", "SV") else 0.005
+        for idx, hd in enumerate(hist_days[-30:]):
+            s = amp * (1.0 if (idx + i) % 2 == 0 else -1.0)
+            if hd != prev_d:
+                bs.append(_bar(hd, 6, 55, base_px))
+                bs.append(_bar(hd, 14, 55, base_px * (1.0 + s)))
+        for k in range(9):
+            w = math.sin(6.0 * math.pi * k / 8.0)
+            px = base_px * (1.0 + (0.012 * w if rt == "RI" else (-0.010 * w if rt in ("GD", "SV") else 0.002 * k)))
+            bs.append(_bar(prev_d, 6 + k, 55, px))
+        b1[f"{rt}H7_SPBFUT"] = bs
+    core_syms = sorted(ALPHA_LAB_CORE_25_TQBR)[:15]
+    for i, sym in enumerate(core_syms):
+        bs = []
+        for idx, hd in enumerate(hist_days):
+            s = (0.008 + 0.0005 * i) * (1.0 if (idx + i) % 2 == 0 else -1.0)
+            bs.append(_bar(hd, 6, 55, 100.0))
+            bs.append(_bar(hd, 14, 55, 100.0 * (1.0 + s)))
+        # cur_d: 12:00 MSK = 08:55 UTC, 16:00 MSK = 12:55 UTC
+        mv = 0.025 if i == 0 else 0.001
+        bs.append(_bar(cur_d, 8, 55, 100.0))
+        bs.append(_bar(cur_d, 12, 55, 100.0 * (1.0 + mv)))
+        b1[sym] = bs
+    hits1 = evaluate_pdfhv25_fri_sin625_allb_eq_1600_resup100_cont_long_universe(b1)
+    assert len(hits1) >= 1
+    assert hits1[0].signal_type == "pdfhv25_fri_sin625_allb_eq_1600_resup100_cont_long"
+    assert hits1[0].direction == "long"
+
+    # 4. Positive trigger for #2 pdefbnk_fsi_chra25_hb115_sup_eq_1300_resup100_fade_short
+    b2: dict[str, list[TradeBar5m]] = {}
+    si_bs: list[TradeBar5m] = []
+    for k in range(9):
+        u = k / 8.0
+        sgn = 1.0 if k % 2 == 0 else -1.0
+        # SI: dispersion |p_i - mu| aligned with +cos(3*pi*u^2)
+        si_bs.append(
+            _bar(prev_d, 6 + k, 55, 90000.0 * (1.0 + 0.010 * sgn * (1.0 + math.cos(3.0 * math.pi * u * u))))
+        )
+    b2["SIH7_SPBFUT"] = si_bs
+    for i, sym in enumerate(sorted(ALPHA_LAB_CORE_25_TQBR)):
+        bs = []
+        amp = 0.020 if i == 0 else (0.008 + 0.0003 * (i % 5))
+        for idx, hd in enumerate(hist_days):
+            if hd != prev_d:
+                s = amp * (1.0 if (idx + i) % 2 == 0 else -1.0)
+                bs.append(_bar(hd, 6, 55, 100.0))
+                bs.append(_bar(hd, 14, 55, 100.0 * (1.0 + s)))
+        for k in range(9):
+            u = k / 8.0
+            sgn = 1.0 if k % 2 == 0 else -1.0
+            if sym in _ALPHA_LAB_E_BANK_TQBR:
+                # BANK: dispersion |p_i - mu| anti-aligned with cos(3*pi*u^2)
+                px = 100.0 * (1.0 + 0.010 * sgn * (1.0 - math.cos(3.0 * math.pi * u * u)))
+            else:
+                px = 100.0 * (1.0 + 0.001 * k)
+            bs.append(_bar(prev_d, 6 + k, 55, px))
+        # cur_d: 10:00 MSK = 06:55 UTC, 13:00 MSK = 09:55 UTC, EW >= +20 bps, sym 0 high-beta +350 bps
+        mv = 0.035 if i == 0 else 0.003
+        bs.append(_bar(cur_d, 6, 55, 100.0))
+        bs.append(_bar(cur_d, 9, 55, 100.0 * (1.0 + mv)))
+        b2[sym] = bs
+    hits2 = evaluate_pdefbnk_fsi_chra25_hb115_sup_eq_1300_resup100_fade_short_universe(
+        b2, min_beta=0.50
+    )
+    assert len(hits2) >= 1
+    assert hits2[0].signal_type == "pdefbnk_fsi_chra25_hb115_sup_eq_1300_resup100_fade_short"
+    assert hits2[0].direction == "short"
+
+    # 5. Positive trigger for #3 r2eoilmet_l4sd25_nofx4_1500_airup45_cont_long
+    b3: dict[str, list[TradeBar5m]] = {}
+    for i, (rt, base_px) in enumerate(
+        (("GD", 3000.0), ("SV", 35.0), ("MX", 300000.0), ("RI", 100000.0), ("SI", 90000.0), ("CR", 13.0))
+    ):
+        bs = []
+        for idx, hd in enumerate(hist_days[-30:]):
+            s = 0.008 * (1.0 if idx % 2 == 0 else -1.0) * (1.0 + 0.1 * i)
+            bs.append(_bar(hd, 6, 55, base_px))
+            bs.append(_bar(hd, 15, 25, base_px * (1.0 + s)))
+        # cur_d: 12:00 MSK = 08:55 UTC, 15:00 MSK = 11:55 UTC
+        bs.append(_bar(cur_d, 8, 55, base_px))
+        mv = 0.015 if rt == "GD" else 0.0
+        bs.append(_bar(cur_d, 11, 55, base_px * (1.0 + mv)))
+        b3[f"{rt}H7_SPBFUT"] = bs
+    for sym in sorted(_ALPHA_LAB_E_OIL_TQBR | _ALPHA_LAB_E_MET_TQBR):
+        bs = []
+        pts = 15
+        for k in range(pts):
+            s = 2.0 * k / (pts - 1) - 1.0
+            s2 = s * s
+            p4 = 0.125 * (35.0 * s2 * s2 - 30.0 * s2 + 3.0)
+            sgn = 1.0 if k % 2 == 0 else -1.0
+            px = 100.0 + (2.0 * sgn * (1.0 + p4) if sym in _ALPHA_LAB_E_OIL_TQBR else 2.0 * sgn * (1.0 - p4))
+            if k < 9:
+                bs.append(_bar(prev_d, 6 + k, 55, px))
+            else:
+                bs.append(_bar(cur_d, 6 + (k - 9), 55, px))
+        b3[sym] = bs
+    hits3 = evaluate_r2eoilmet_l4sd25_nofx4_1500_airup45_cont_long_universe(b3)
+    assert len(hits3) == 1
+    assert hits3[0].signal_type == "r2eoilmet_l4sd25_nofx4_1500_airup45_cont_long"
+    assert hits3[0].direction == "long"
+    assert hits3[0].ticker == "GDH7"
+
+    # 6. Negative empty checks & graceful None fallback for all 5 new sizing helpers
+    assert evaluate_pdfhv25_fri_sin625_allb_eq_1600_resup100_cont_long_universe({}) == []
+    assert evaluate_pdefbnk_fsi_chra25_hb115_sup_eq_1300_resup100_fade_short_universe({}) == []
+    assert evaluate_r2eoilmet_l4sd25_nofx4_1500_airup45_cont_long_universe({}) == []
+    assert _compute_prev_e_sec_minus_sec_ex3t({}, cur_d.isoformat(), _ALPHA_LAB_E_OIL_TQBR, _ALPHA_LAB_E_DOM_TQBR) is None
+    assert _compute_r2_e_sec_minus_froot_l2sd({}, cur_d.isoformat(), 1060, _ALPHA_LAB_E_OIL_TQBR, target_root="SI") is None
+    assert _compute_prev_e_sec_minus_froot_brl3({}, cur_d.isoformat(), _ALPHA_LAB_E_BANK_TQBR, target_root="CR") is None
+    assert _compute_prev_all6_rv25_bucket_minus_froot_sin6({}, cur_d.isoformat(), bucket="HV", target_root="RI") is None
+    assert _compute_prev_e_sec_minus_froot_chra({}, cur_d.isoformat(), _ALPHA_LAB_E_BANK_TQBR, target_root="SI") is None
 
 
 
