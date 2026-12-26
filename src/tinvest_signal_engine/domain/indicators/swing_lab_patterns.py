@@ -3520,6 +3520,71 @@ def detect_swing_kurt30_hi2_short(
     )
 
 
+def _variance_ratio(closes: Sequence[float], q: int, window: int) -> float | None:
+    """Return Lo-MacKinlay Variance Ratio VR(q) over the trailing ``window`` log returns."""
+    if len(closes) < window + 1 or window < q + 5:
+        return None
+    cs = closes[-(window + 1) :]
+    if any(c <= 0.0 for c in cs):
+        return None
+    r1 = [math.log(cs[i] / cs[i - 1]) for i in range(1, len(cs))]
+    mu = sum(r1) / len(r1)
+    v1 = sum((r - mu) ** 2 for r in r1) / len(r1)
+    if v1 <= 1e-12:
+        return None
+    rq = [math.log(cs[i] / cs[i - q]) for i in range(q, len(cs))]
+    return (sum((r - q * mu) ** 2 for r in rq) / (q * len(rq))) / v1
+
+
+def detect_swing_vr2_10_exp_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Lo-MacKinlay multi-scale variance expansion VR(10,40) > VR(2,40) >= 1.05 below SMA(50).
+
+    Zero EMA, pure econometric variance-scaling persistence: filters low-liquidity weekend
+    sessions internally and uses trailing 120 raw bars for exact live-scanner parity.
+    """
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 52:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if last.close >= prev.low or _bar_close_pos(last) > 0.40:
+        return None
+    closes = [b.close for b in wb]
+    sma50 = sum(closes[-50:]) / 50.0
+    if last.close >= sma50:
+        return None
+    vr2 = _variance_ratio(closes, 2, 40)
+    vr10 = _variance_ratio(closes, 10, 40)
+    if vr2 is None or vr10 is None or vr10 <= vr2 or vr10 < 1.05:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_vr2_10_exp_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Персистентность Lo–MacKinlay: VR(10,40)={vr10:.2f} > VR(2,40)={vr2:.2f} и ≥1.05 (без EMA)",
+            f"цена ниже SMA(50) ({sma50:g}), пробой мин. пред. дня {prev.low:g}, закрытие ≤40%",
+        ),
+        has_volume_confirm=False,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -3574,6 +3639,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_ui14_q3_crypto_short",
         "swing_skew20_neg_short",
         "swing_kurt30_hi2_short",
+        "swing_vr2_10_exp_short",
     }
 )
 
@@ -3626,6 +3692,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_ui14_q3_crypto_short,
     detect_swing_skew20_neg_short,
     detect_swing_kurt30_hi2_short,
+    detect_swing_vr2_10_exp_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
