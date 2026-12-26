@@ -108,6 +108,11 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_vortex14_brk15_long",
         "swing_cvi_exp_brk_crypto_long",
         "swing_ifish5_os_ols_crypto_long",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 10: BoP / Awesome Oscillator / VWAP10)
+        "swing_bop_shift_short",
+        "swing_ao_saucer_crypto_short",
+        "swing_ao_twin_peaks_short",
+        "swing_vwap10_pb_short",
     }
 )
 
@@ -184,6 +189,10 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_vortex14_brk15_long": "Vortex(14) бычий кросс + пробой 15д максимума (лонг)",
     "swing_cvi_exp_brk_crypto_long": "Chaikin Volatility(10,10): выход из сжатия + пробой 10д вверх (крипто 24/7)",
     "swing_ifish5_os_ols_crypto_long": "Inverse Fisher RSI(5) разворот вверх в OLS(40) тренде (крипто 24/7)",
+    "swing_bop_shift_short": "Balance of Power: резкий разворот контроля продавцов вниз",
+    "swing_ao_saucer_crypto_short": "Awesome Oscillator(5,34): медвежье блюдце ниже 0 (крипто 24/7)",
+    "swing_ao_twin_peaks_short": "Awesome Oscillator(5,34): медвежьи двойные пики выше 0",
+    "swing_vwap10_pb_short": "Возврат под 10д VWAP в нисходящем OLS(40) тренде",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"

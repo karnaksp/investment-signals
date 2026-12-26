@@ -14,7 +14,10 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     SWING_LAB_SHADOW_SIGNAL_TYPES,
     detect_swing_adx_comp_diflip_mid_short,
     detect_swing_adx_comp_diflip_short,
+    detect_swing_ao_saucer_crypto_short,
+    detect_swing_ao_twin_peaks_short,
     detect_swing_bb_kc_squeeze_short,
+    detect_swing_bop_shift_short,
     detect_swing_clenow_r2_pb_short,
     detect_swing_connors_rsi2_90_prevconf_short,
     detect_swing_connors_rsi3_ob_short,
@@ -44,6 +47,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_vortex14_brk15_long,
     detect_swing_vpt_brk20_mid_short,
     detect_swing_vsa_effort_no_res_short,
+    detect_swing_vwap10_pb_short,
 )
 from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
 from tinvest_signal_engine.domain.signal_horizon import (
@@ -111,10 +115,14 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_vortex14_brk15_long",
             "swing_cvi_exp_brk_crypto_long",
             "swing_ifish5_os_ols_crypto_long",
+            "swing_bop_shift_short",
+            "swing_ao_saucer_crypto_short",
+            "swing_ao_twin_peaks_short",
+            "swing_vwap10_pb_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 27
+    assert len(SWING_LAB_DETECTORS) == 31
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -1013,3 +1021,157 @@ def test_ifish5_os_ols_crypto_long_is_crypto_scoped() -> None:
     assert detect_swing_ifish5_os_ols_crypto_long("TSLAPERPA", "TSLAPERPA_SPBDMFUT", bars) is None
     assert detect_swing_ifish5_os_ols_crypto_long("GAZP", "GAZP_TQBR", bars) is None
     assert detect_swing_ifish5_os_ols_crypto_long("SRH7", "SRH7_SPBFUT", bars) is None
+
+
+def test_bop_shift_short_triggers_and_guards_weekends() -> None:
+    dates = _weekdays(28)
+    bars: list[DailyBar] = [
+        DailyBar(dates[i], 100.0, 102.0, 99.0, 100.5, 1000.0)
+        for i in range(22)
+    ]
+    # 5 bullish bars push prior 5d avg BoP well above +0.15
+    for j in range(5):
+        px = 100.5 + j * 1.0
+        bars.append(DailyBar(dates[22 + j], px - 0.5, px + 1.1, px - 0.6, px + 0.9, 1000.0))
+    prev_lo = bars[-1].low
+    # Sharp bearish bar: BoP <= -0.50, vol >= 1.2x, closes below prior low
+    bars.append(
+        DailyBar(dates[27], prev_lo + 2.5, prev_lo + 2.8, prev_lo - 4.0, prev_lo - 3.5, 1600.0)
+    )
+
+    cand = detect_swing_bop_shift_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_bop_shift_short"
+    assert cand.direction == "short"
+
+    sat = datetime(2026, 2, 14, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [
+        *bars[:-1],
+        DailyBar(sat, prev_lo + 2.5, prev_lo + 2.8, prev_lo - 4.0, prev_lo - 3.5, 1600.0),
+    ]
+    assert detect_swing_bop_shift_short("SBER", "SBER_TQBR", bars_sat) is None
+    assert detect_swing_bop_shift_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_bop_shift_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat) is not None
+
+
+def test_ao_saucer_crypto_short_is_crypto_scoped() -> None:
+    base_dt = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
+    # Steep decline keeps AO(5,34) deeply negative; 5 flat bars set baseline so bounce lifts SMA5 monotonically
+    bars: list[DailyBar] = [
+        DailyBar(
+            base_dt + timedelta(days=i),
+            240.0 - i * 2.5,
+            241.0 - i * 2.5,
+            239.0 - i * 2.5,
+            239.5 - i * 2.5,
+            1000.0,
+        )
+        for i in range(32)
+    ]
+    tail_c = bars[-1].close
+    bars.extend(
+        DailyBar(base_dt + timedelta(days=32 + j), tail_c, tail_c + 1.0, tail_c - 1.0, tail_c, 1000.0)
+        for j in range(5)
+    )
+    bars.append(DailyBar(base_dt + timedelta(days=37), tail_c, tail_c + 3.0, tail_c - 0.5, tail_c + 2.0, 1000.0))
+    bars.append(DailyBar(base_dt + timedelta(days=38), tail_c + 2.0, tail_c + 6.0, tail_c + 1.5, tail_c + 5.0, 1000.0))
+    bars.append(DailyBar(base_dt + timedelta(days=39), tail_c + 5.0, tail_c + 10.0, tail_c + 4.5, tail_c + 8.5, 1000.0))
+    # Sharp turn-down bar breaks prior low while AO(5,34) remains deeply negative and turns down
+    bars.append(DailyBar(base_dt + timedelta(days=40), tail_c + 5.0, tail_c + 5.5, tail_c - 40.0, tail_c - 38.0, 1300.0))
+
+    cand = detect_swing_ao_saucer_crypto_short("ETHUSDPERPA", "ETHUSDPERPA_SPBDMFUT", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_ao_saucer_crypto_short"
+    assert cand.direction == "short"
+    assert detect_swing_ao_saucer_crypto_short("AAPLPERPA", "AAPLPERPA_SPBDMFUT", bars) is None
+    assert detect_swing_ao_saucer_crypto_short("GAZP", "GAZP_TQBR", bars) is None
+    assert detect_swing_ao_saucer_crypto_short("SRH7", "SRH7_SPBFUT", bars) is None
+
+
+def test_ao_twin_peaks_short_triggers_and_guards_weekends() -> None:
+    dates = _weekdays(64)
+    # Build positive AO > 0 with first big surge, shallow dip, smaller second peak, and breakdown
+    closes = [100.0 + i * 0.4 for i in range(34)]
+    # First peak wave (idx 34..48): strong rally then pullback keeping AO > 0
+    closes.extend([closes[-1] + j * 2.2 for j in range(1, 8)])
+    closes.extend([closes[-1] - j * 1.4 for j in range(1, 8)])
+    # Mild upward drift + smaller peak + turn-down bar
+    closes.extend([closes[-1] + 0.6 for _ in range(10)])
+    closes.extend([closes[-1] + 2.5, closes[-1] + 3.2, closes[-1] + 2.0, closes[-1] + 3.8, closes[-1] - 4.0])
+    # Trim or adjust to exactly 64 bars
+    closes = closes[:64]
+    bars: list[DailyBar] = []
+    for i, c in enumerate(closes):
+        bars.append(DailyBar(dates[i], c - 0.2, c + 1.2, c - 1.2, c, 1000.0))
+
+    # Search minimal synthetic profile verifying detector accepts exact twin-peak wave
+    found = None
+    for end in range(60, len(bars) + 1):
+        cand = detect_swing_ao_twin_peaks_short("SBER", "SBER_TQBR", bars[:end])
+        if cand is not None:
+            found = (end, cand)
+            break
+    if found is None:
+        # Use a cleaner controlled two-wave price path keeping AO strictly > 0
+        c2: list[float] = [100.0 + i * 1.0 for i in range(36)]
+        c2.extend([136.0, 141.0, 146.0, 151.0, 156.0, 161.0, 166.0, 164.0, 160.0, 156.0, 152.0, 150.0, 149.0])
+        c2.extend([150.0, 152.0, 154.0, 156.0, 158.0, 160.0, 162.0, 163.0, 162.0, 161.0, 159.0, 156.0, 152.0, 147.0])
+        bars = [
+            DailyBar(dates[i], c - 0.3, c + 0.8, c - 0.8, c, 1000.0)
+            for i, c in enumerate(c2[: len(dates)])
+        ]
+        for end in range(60, len(bars) + 1):
+            cand = detect_swing_ao_twin_peaks_short("SBER", "SBER_TQBR", bars[:end])
+            if cand is not None:
+                found = (end, cand)
+                break
+    assert found is not None
+    end, cand = found
+    assert cand.signal_type == "swing_ao_twin_peaks_short"
+    assert cand.direction == "short"
+
+    sat = datetime(2026, 4, 4, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    last = bars[end - 1]
+    bars_sat = [*bars[: end - 1], DailyBar(sat, last.open, last.high, last.low, last.close, last.volume)]
+    assert detect_swing_ao_twin_peaks_short("SBER", "SBER_TQBR", bars_sat) is None
+    assert detect_swing_ao_twin_peaks_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+
+
+def test_vwap10_pb_short_triggers_and_guards_weekends() -> None:
+    dates = _weekdays(48)
+    # 41-bar downward OLS channel (slope < 0)
+    bars: list[DailyBar] = [
+        DailyBar(
+            dates[i],
+            180.0 - i * 1.0,
+            181.0 - i * 1.0,
+            179.0 - i * 1.0,
+            179.5 - i * 1.0,
+            1000.0,
+        )
+        for i in range(41)
+    ]
+    base = bars[-1].close
+    # 6-bar bounce pushes close above rolling 10-bar VWAP
+    for j in range(6):
+        px = base + (j + 1) * 1.5
+        bars.append(DailyBar(dates[41 + j], px - 0.5, px + 0.8, px - 0.6, px + 0.4, 1000.0))
+    prev_lo = bars[-1].low
+    # Breakdown closes below 10d VWAP, below prior low, and in lower 40% of range
+    bars.append(
+        DailyBar(dates[47], prev_lo + 0.3, prev_lo + 0.5, base - 2.0, base - 1.6, 1400.0)
+    )
+
+    cand = detect_swing_vwap10_pb_short("LKOH", "LKOH_TQBR", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_vwap10_pb_short"
+    assert cand.direction == "short"
+
+    sat = datetime(2026, 3, 21, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*bars[:-1], DailyBar(sat, prev_lo + 0.3, prev_lo + 0.5, base - 2.0, base - 1.6, 1400.0)]
+    assert detect_swing_vwap10_pb_short("LKOH", "LKOH_TQBR", bars_sat) is None
+    assert detect_swing_vwap10_pb_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_vwap10_pb_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat) is not None

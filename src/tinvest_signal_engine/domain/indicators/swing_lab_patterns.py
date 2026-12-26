@@ -2080,6 +2080,225 @@ def detect_swing_ifish5_os_ols_crypto_long(
     )
 
 
+def _bop_value(bar: DailyBar) -> float:
+    """Return Balance of Power ``(close - open) / (high - low)`` in ``[-1, 1]``."""
+    rng = bar.high - bar.low
+    if rng <= 1e-12:
+        return 0.0
+    return (bar.close - bar.open) / rng
+
+
+def _ao_value(bars: Sequence[DailyBar], end_idx: int, fast: int = 5, slow: int = 34) -> float | None:
+    """Return Bill Williams Awesome Oscillator ``SMA(fast, HL2) - SMA(slow, HL2)`` at ``end_idx``."""
+    if end_idx < slow - 1 or fast <= 0 or slow <= fast:
+        return None
+    fast_sum = 0.0
+    for j in range(end_idx - fast + 1, end_idx + 1):
+        fast_sum += 0.5 * (bars[j].high + bars[j].low)
+    slow_sum = 0.0
+    for j in range(end_idx - slow + 1, end_idx + 1):
+        slow_sum += 0.5 * (bars[j].high + bars[j].low)
+    return (fast_sum / fast) - (slow_sum / slow)
+
+
+def _rolling_vwap(bars: Sequence[DailyBar], window: int = 10) -> float | None:
+    """Return rolling typical-price VWAP over the trailing ``window`` bars (TWAP fallback if vol=0)."""
+    if len(bars) < window or window <= 0:
+        return None
+    sub = bars[-window:]
+    sum_vol = 0.0
+    sum_pv = 0.0
+    sum_tp = 0.0
+    for bar in sub:
+        tp = (bar.high + bar.low + bar.close) / 3.0
+        sum_tp += tp
+        if bar.volume > 0.0:
+            sum_vol += bar.volume
+            sum_pv += tp * bar.volume
+    if sum_vol > 0.0:
+        return sum_pv / sum_vol
+    return sum_tp / window
+
+
+def detect_swing_bop_shift_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Balance of Power exhaustion shift short (5d BoP>=+0.15 -> bar BoP<=-0.50, vol>=1.2x).
+
+    Filters low-liquidity weekend bars on TQBR and US equity perpetuals while keeping
+    raw 24/7 bars for crypto perpetuals and SPBFUT futures.
+    """
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 26:
+        return None
+    last = fb[-1]
+    prev = fb[-2]
+    if last.close >= prev.low:
+        return None
+    avg_vol = _avg_prior_volume(fb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.20:
+        return None
+    bop5_prev = sum(_bop_value(b) for b in fb[-6:-1]) / 5.0
+    bop_cur = _bop_value(last)
+    if bop5_prev < 0.15 or bop_cur > -0.50:
+        return None
+    atr14 = compute_daily_atr(fb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_bop_shift_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Резкая смена контроля Balance of Power (5д {bop5_prev:+.2f} → бар {bop_cur:+.2f})",
+            f"слом минимума пред. дня {prev.low:g} на объёме {vol_ratio:.1f}x к норме",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def detect_swing_ao_saucer_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Bill Williams Awesome Oscillator(5,34) bearish saucer on 24/7 crypto perpetuals only."""
+    if not _is_crypto_perp(ticker, instrument_id) or len(bars) < 40:
+        return None
+    last = bars[-1]
+    prev = bars[-2]
+    if last.close >= prev.low:
+        return None
+    n = len(bars)
+    a3 = _ao_value(bars, n - 4)
+    a2 = _ao_value(bars, n - 3)
+    a1 = _ao_value(bars, n - 2)
+    a0 = _ao_value(bars, n - 1)
+    if a3 is None or a2 is None or a1 is None or a0 is None:
+        return None
+    if not (a0 < 0.0 and a1 < 0.0 and a2 < 0.0 and a3 < a2 < a1 and a0 < a1):
+        return None
+    atr14 = compute_daily_atr(bars[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_ao_saucer_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            "Медвежье «блюдце» Awesome Oscillator(5,34) ниже нуля (крипто 24/7)",
+            f"разворот гистограммы вниз со сломом минимума пред. дня {prev.low:g}",
+        ),
+    )
+
+
+def detect_swing_ao_twin_peaks_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Bill Williams Awesome Oscillator(5,34) bearish twin peaks above zero."""
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 60:
+        return None
+    last = fb[-1]
+    prev = fb[-2]
+    if last.close >= prev.low:
+        return None
+    n = len(fb)
+    win: list[float] = []
+    for offset in range(22, -1, -1):
+        val = _ao_value(fb, n - 1 - offset)
+        if val is None:
+            return None
+        win.append(val)
+    if min(win) <= 0.0:
+        return None
+    if not (win[-1] < win[-2] and win[-2] > win[-3] and win[-2] < max(win[:-4])):
+        return None
+    atr14 = compute_daily_atr(fb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_ao_twin_peaks_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            "Медвежьи «двойные пики» Awesome Oscillator(5,34) выше нуля",
+            f"второй пик ниже первого, слом минимума пред. дня {prev.low:g}",
+        ),
+    )
+
+
+def detect_swing_vwap10_pb_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect pullback cross back below rolling 10-bar VWAP inside a 40-bar downward OLS trend."""
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 46:
+        return None
+    last = fb[-1]
+    prev = fb[-2]
+    if last.close >= prev.low or _bar_close_pos(last) > 0.40:
+        return None
+    ols = _ols_series_stats([math.log(max(1e-9, b.close)) for b in fb[-41:-1]])
+    if ols is None or ols[0] >= 0.0:
+        return None
+    vwap_prev = _rolling_vwap(fb[:-1], window=10)
+    vwap_cur = _rolling_vwap(fb, window=10)
+    if vwap_prev is None or vwap_cur is None:
+        return None
+    if not (prev.close >= vwap_prev and last.close < vwap_cur):
+        return None
+    atr14 = compute_daily_atr(fb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_vwap10_pb_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Возврат под 10д VWAP ({vwap_cur:g}) в нисходящем OLS(40) тренде (R²={ols[2]:.2f})",
+            f"слом минимума пред. дня {prev.low:g} (закрытие ≤40% диапазона)",
+        ),
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -2113,6 +2332,10 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_vortex14_brk15_long",
         "swing_cvi_exp_brk_crypto_long",
         "swing_ifish5_os_ols_crypto_long",
+        "swing_bop_shift_short",
+        "swing_ao_saucer_crypto_short",
+        "swing_ao_twin_peaks_short",
+        "swing_vwap10_pb_short",
     }
 )
 
@@ -2144,6 +2367,10 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_vortex14_brk15_long,
     detect_swing_cvi_exp_brk_crypto_long,
     detect_swing_ifish5_os_ols_crypto_long,
+    detect_swing_bop_shift_short,
+    detect_swing_ao_saucer_crypto_short,
+    detect_swing_ao_twin_peaks_short,
+    detect_swing_vwap10_pb_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
