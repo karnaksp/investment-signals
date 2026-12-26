@@ -757,6 +757,8 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "pdefmet_fri_qtlc225_nofx4_1530_airup45_cont_long",
             "r2eoilmet_eca2s25_nofx4_1700_airup45_fade_short",
             "r2efoil_fri_ddac325_allb_eq_1500_resup100_cont_long",
+            "pdflv25_fgd_trc225_nofx4_1530_airdn45_cont_short",
+            "pdefoil_fgd_ruac225_hb115_sup_eq_1800_resup100_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7690,7 +7692,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 284
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 286
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -16816,7 +16818,97 @@ def test_iter126_sizing_270_3w_and_274_solo() -> None:
 
     assert evaluate_r2efdid_cvm125_allb_eq_1800_resdn100_fade_long_universe({}) == []
     assert evaluate_r2efoil_fri_ddac325_allb_eq_1500_resup100_cont_long_universe({}) == []
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 284
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 286
+
+
+def test_iter127_first_trc2_forts1530_and_first_ruac2_eq1800() -> None:
+    """Iter 127: pure-stdlib TRC2/RUAC2 helpers, catalog/Russian labels, empty + synthetic."""
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        _ALPHA_LAB_E_OIL_TQBR,
+        _compute_prev_all6_rv25_bucket_minus_froot_trc2,
+        _compute_prev_e_sec_minus_froot_ruac2,
+        _ruac2_from_rets,
+        _trc2_from_rets,
+        evaluate_pdefoil_fgd_ruac225_hb115_sup_eq_1800_resup100_fade_short_universe,
+        evaluate_pdflv25_fgd_trc225_nofx4_1530_airdn45_cont_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    st1 = "pdflv25_fgd_trc225_nofx4_1530_airdn45_cont_short"
+    st2 = "pdefoil_fgd_ruac225_hb115_sup_eq_1800_resup100_fade_short"
+    assert st1 in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert st2 in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert signal_type_label_ru(st1) != st1
+    assert signal_type_label_ru(st2) != st2
+    assert SIGNAL_PLAYBOOKS[st1][0] == GROUP_SHADOW
+    assert SIGNAL_PLAYBOOKS[st2][0] == GROUP_SHADOW
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 286
+
+    # Empty / degenerate inputs return cleanly
+    assert _trc2_from_rets({}) is None
+    assert _ruac2_from_rets({}) is None
+    assert _trc2_from_rets({i * 60: 1.0 for i in range(10)}) is None
+    assert _ruac2_from_rets({i * 60: 1.0 for i in range(10)}) is None
+    assert _compute_prev_all6_rv25_bucket_minus_froot_trc2({}, "2026-12-22") is None
+    assert (
+        _compute_prev_e_sec_minus_froot_ruac2(
+            {}, "2026-12-22", _ALPHA_LAB_E_OIL_TQBR, target_root="GD", min_members=5
+        )
+        is None
+    )
+    assert evaluate_pdflv25_fgd_trc225_nofx4_1530_airdn45_cont_short_universe({}) == []
+    assert (
+        evaluate_pdefoil_fgd_ruac225_hb115_sup_eq_1800_resup100_fade_short_universe({}) == []
+    )
+
+    # Non-trivial finite bounded values on synthetic series
+    ser_a = {600 + i * 60: 30.0 * math.sin(i * 0.7) for i in range(10)}
+    vt = _trc2_from_rets(ser_a, min_bars=7)
+    vr = _ruac2_from_rets(ser_a, min_bars=7)
+    assert vt is not None and math.isfinite(vt) and -1.0 <= vt <= 1.0
+    assert vr is not None and math.isfinite(vr) and -1.0 <= vr <= 1.0
+
+    # Pure weekday bar builder verifying no crashes on non-empty minimal universe
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    prev_d = date(2026, 12, 21)
+    uni: dict[str, list[TradeBar5m]] = {}
+    for sym in sorted(_ALPHA_LAB_E_OIL_TQBR):
+        uni[sym] = [_bar(prev_d, 9 + i, 55, 100.0 + 2.0 * (i % 3)) for i in range(9)] + [
+            _bar(cur_d, 9, 55, 100.0)
+        ]
+    uni["GDH7_SPBFUT"] = [_bar(prev_d, 9 + i, 55, 100.0 + 0.5 * i) for i in range(9)] + [
+        _bar(cur_d, 9, 55, 100.0)
+    ]
+    v_ru = _compute_prev_e_sec_minus_froot_ruac2(
+        uni, cur_d.isoformat(), _ALPHA_LAB_E_OIL_TQBR, target_root="GD", min_members=5
+    )
+    assert v_ru is not None and math.isfinite(v_ru)
+    assert (
+        evaluate_pdflv25_fgd_trc225_nofx4_1530_airdn45_cont_short_universe(
+            uni, cbr_key_rate_dates=frozenset({cur_d.isoformat()})
+        )
+        == []
+    )
+    assert (
+        evaluate_pdefoil_fgd_ruac225_hb115_sup_eq_1800_resup100_fade_short_universe(
+            uni, cbr_key_rate_dates=frozenset({cur_d.isoformat()})
+        )
+        == []
+    )
 
 
 
