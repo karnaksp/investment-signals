@@ -86,6 +86,10 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         # Swing Pattern Lab discovered multi-day detectors (Track 7 ML pure-stdlib)
         "swing_ml_exhaustion_lr_short",
         "swing_ml_confluence5_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 5: VSA / Connors / BB-KC)
+        "swing_vsa_effort_no_res_short",
+        "swing_connors_rsi3_ob_short",
+        "swing_bb_kc_squeeze_short",
     }
 )
 
@@ -145,6 +149,9 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_oi_retail_trap_short": "Ловушка физиков MOEX (добор в падение) → слом вниз",
     "swing_ml_exhaustion_lr_short": "ML-модель (8 не-EMA фич): истощение отскока в тренде вниз",
     "swing_ml_confluence5_short": "ML-скоринг 4/5 не-EMA факторов: шорт-конфлюэнс",
+    "swing_vsa_effort_no_res_short": "VSA усилие без результата: поглощение отскока вниз",
+    "swing_connors_rsi3_ob_short": "Connors RSI(3) ≥ 85 в OLS-тренде вниз",
+    "swing_bb_kc_squeeze_short": "Сжатие BB/SMA-Keltner → выход вниз",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"

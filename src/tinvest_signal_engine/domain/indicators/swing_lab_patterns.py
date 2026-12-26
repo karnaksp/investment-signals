@@ -934,6 +934,192 @@ def detect_swing_ml_confluence5_short(
     )
 
 
+def _avg_prior_spread(bars: Sequence[DailyBar], window: int = 20) -> float:
+    prior = bars[max(0, len(bars) - window - 1) : -1]
+    spreads = [b.high - b.low for b in prior if b.high >= b.low]
+    return sum(spreads) / len(spreads) if spreads else 0.0
+
+
+def _sma(vals: Sequence[float]) -> float:
+    return sum(vals) / len(vals) if vals else 0.0
+
+
+def _pop_std(vals: Sequence[float]) -> float:
+    if len(vals) < 2:
+        return 0.0
+    mean = _sma(vals)
+    return math.sqrt(sum((v - mean) ** 2 for v in vals) / len(vals))
+
+
+def _wilder_rsi(closes: Sequence[float], period: int) -> float:
+    if len(closes) < period + 2 or period <= 0:
+        return 50.0
+    diffs = [closes[i] - closes[i - 1] for i in range(1, len(closes))]
+    gain = sum(max(0.0, d) for d in diffs[:period]) / period
+    loss = sum(max(0.0, -d) for d in diffs[:period]) / period
+    for diff in diffs[period:]:
+        gain = (gain * (period - 1) + max(0.0, diff)) / period
+        loss = (loss * (period - 1) + max(0.0, -diff)) / period
+    if loss <= 1e-12:
+        return 100.0 if gain > 0.0 else 50.0
+    return 100.0 - (100.0 / (1.0 + gain / loss))
+
+
+def detect_swing_vsa_effort_no_res_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect VSA effort-vs-result supply absorption after a 5-bar bounce.
+
+    High volume (>= 1.5x) compressed into a narrow spread (<= 0.85x avg spread)
+    closing in the lower 40% signals hidden institutional supply absorbing demand.
+    Uses weekday bars on MOEX equities/futures and raw 24/7 bars on crypto perps.
+    """
+    if not bars:
+        return None
+    is_crypto = _is_crypto_perp(ticker, instrument_id)
+    if not is_crypto and bars[-1].ts.weekday() >= 5:
+        return None
+    fb = bars if is_crypto else _weekday_bars(bars)
+    if len(fb) < 26:
+        return None
+    last = fb[-1]
+    atr14 = compute_daily_atr(fb[-21:], period=14)
+    avg_vol = _avg_prior_volume(fb, window=20)
+    avg_spread = _avg_prior_spread(fb, window=20)
+    if atr14 <= 0.0 or avg_vol <= 0.0 or avg_spread <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    spread = last.high - last.low
+    spread_ratio = spread / avg_spread
+    if (
+        last.close > fb[-6].close
+        and vol_ratio >= 1.50
+        and spread_ratio <= 0.85
+        and _bar_close_pos(last) <= 0.40
+    ):
+        return build_swing_candidate(
+            ticker=ticker,
+            instrument_id=instrument_id,
+            signal_type="swing_vsa_effort_no_res_short",
+            direction="short",
+            last_bar=last,
+            daily_atr=atr14,
+            stop_atr_mult=1.25,
+            tp1_atr_mult=1.2,
+            tp2_atr_mult=2.6,
+            holding_window_ru="3–7 дн.",
+            reasons=(
+                f"VSA усилие без результата: объём {vol_ratio:.1f}x при узком спреде {spread_ratio:.2f}x",
+                "закрытие в нижних 40% диапазона после 5д отскока (поглощение спроса)",
+            ),
+            has_volume_confirm=True,
+        )
+    return None
+
+
+def detect_swing_connors_rsi3_ob_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Connors-style Wilder RSI(3) >= 85 spike inside a 40-bar downward OLS trend.
+
+    Uses raw 24/7 bars and avoids any flat EMA filter; trend direction is determined
+    by the 40-bar OLS regression slope.
+    """
+    if len(bars) < 46:
+        return None
+    last = bars[-1]
+    atr14 = compute_daily_atr(bars[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    ols = _ols_series_stats([b.close for b in bars[-41:-1]])
+    if ols is None or ols[0] >= 0.0:
+        return None
+    rsi3 = _wilder_rsi([b.close for b in bars[-25:]], period=3)
+    if rsi3 < 85.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_connors_rsi3_ob_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–7 дн.",
+        reasons=(
+            f"Перекупленный отскок Connors RSI(3)={rsi3:.1f} (≥85)",
+            f"нисходящий OLS-тренд 40д (R²={ols[2]:.2f})",
+        ),
+    )
+
+
+def detect_swing_bb_kc_squeeze_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect non-EMA Bollinger(20, 2σ) vs SMA-Keltner(20, 1.5×ATR20) squeeze fire short."""
+    if not bars:
+        return None
+    is_crypto = _is_crypto_perp(ticker, instrument_id)
+    if not is_crypto and bars[-1].ts.weekday() >= 5:
+        return None
+    fb = bars if is_crypto else _weekday_bars(bars)
+    if len(fb) < 40:
+        return None
+    last = fb[-1]
+    atr14 = compute_daily_atr(fb[-21:], period=14)
+    avg_vol = _avg_prior_volume(fb, window=20)
+    if atr14 <= 0.0 or avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.15 or _bar_close_pos(last) > 0.35:
+        return None
+
+    def _in_squeeze(sub: Sequence[DailyBar]) -> bool:
+        closes = [b.close for b in sub[-20:]]
+        mid = _sma(closes)
+        sd = _pop_std(closes)
+        atr20 = compute_daily_atr(sub[-25:], period=20)
+        return (mid + 2.0 * sd) < (mid + 1.5 * atr20) and (mid - 2.0 * sd) > (mid - 1.5 * atr20)
+
+    prior_sq = sum(1 for k in range(1, 6) if _in_squeeze(fb[:-k]))
+    if prior_sq < 4 or _in_squeeze(fb):
+        return None
+
+    mid_dc = 0.5 * (max(b.high for b in fb[-20:]) + min(b.low for b in fb[-20:]))
+    sma20 = _sma([b.close for b in fb[-20:]])
+    mom = last.close - 0.5 * (mid_dc + sma20)
+    mid_dc_prev = 0.5 * (max(b.high for b in fb[-21:-1]) + min(b.low for b in fb[-21:-1]))
+    sma20_prev = _sma([b.close for b in fb[-21:-1]])
+    mom_prev = fb[-2].close - 0.5 * (mid_dc_prev + sma20_prev)
+    if mom < 0.0 and mom < mom_prev:
+        return build_swing_candidate(
+            ticker=ticker,
+            instrument_id=instrument_id,
+            signal_type="swing_bb_kc_squeeze_short",
+            direction="short",
+            last_bar=last,
+            daily_atr=atr14,
+            stop_atr_mult=1.25,
+            tp1_atr_mult=1.2,
+            tp2_atr_mult=2.6,
+            holding_window_ru="3–7 дн.",
+            reasons=(
+                f"Выход из сжатия BB(20,2σ)/SMA-Keltner ({prior_sq}/5 дн. внутри)",
+                f"ускорение импульса вниз и объём {vol_ratio:.1f}x к норме",
+            ),
+            has_volume_confirm=True,
+        )
+    return None
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -950,6 +1136,9 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_oi_retail_trap_short",
         "swing_ml_exhaustion_lr_short",
         "swing_ml_confluence5_short",
+        "swing_vsa_effort_no_res_short",
+        "swing_connors_rsi3_ob_short",
+        "swing_bb_kc_squeeze_short",
     }
 )
 
@@ -964,6 +1153,9 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_pb_below_mid_short,
     detect_swing_ml_exhaustion_lr_short,
     detect_swing_ml_confluence5_short,
+    detect_swing_vsa_effort_no_res_short,
+    detect_swing_connors_rsi3_ob_short,
+    detect_swing_bb_kc_squeeze_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

@@ -10,7 +10,9 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     SWING_LAB_DETECTORS,
     SWING_LAB_POSITIONING_DETECTORS,
     SWING_LAB_SHADOW_SIGNAL_TYPES,
+    detect_swing_bb_kc_squeeze_short,
     detect_swing_clenow_r2_pb_short,
+    detect_swing_connors_rsi3_ob_short,
     detect_swing_donchian_pb_short,
     detect_swing_id_nr4_expansion_short,
     detect_swing_lab_candidates,
@@ -25,6 +27,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_rs_pb_cont_short,
     detect_swing_sym_triangle_breakout_long,
     detect_swing_tight_3bar_coil_short,
+    detect_swing_vsa_effort_no_res_short,
 )
 from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
 from tinvest_signal_engine.domain.signal_horizon import (
@@ -75,10 +78,13 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_oi_retail_trap_short",
             "swing_ml_exhaustion_lr_short",
             "swing_ml_confluence5_short",
+            "swing_vsa_effort_no_res_short",
+            "swing_connors_rsi3_ob_short",
+            "swing_bb_kc_squeeze_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 10
+    assert len(SWING_LAB_DETECTORS) == 13
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -459,3 +465,81 @@ def test_ml_confluence5_short_triggers_on_raw_24x7_bars() -> None:
     assert cand.signal_type == "swing_ml_confluence5_short"
     assert cand.direction == "short"
     assert cand.confluence_score >= 3
+
+
+def test_vsa_effort_no_res_short_triggers_and_respects_weekends() -> None:
+    dates = _weekdays(28, start=datetime(2026, 4, 1, 10, 0, tzinfo=UTC))
+    bars = [
+        DailyBar(dates[i], 100.0, 102.0, 98.0, 100.0, 1000.0)
+        for i in range(22)
+    ]
+    # Mild 5-day bounce
+    for j in range(5):
+        px = 100.0 + j * 1.0
+        bars.append(DailyBar(dates[22 + j], px - 0.5, px + 2.0, px - 2.0, px, 1000.0))
+    # Narrow spread (2.0 vs avg ~4.0), high volume (1.9x), closing in lower 40%, close > fb[-6].close (100.0)
+    bars.append(DailyBar(dates[27], 104.5, 105.0, 103.0, 103.4, 1900.0))
+
+    cand = detect_swing_vsa_effort_no_res_short("SBER", "SBER_TQBR", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_vsa_effort_no_res_short"
+    assert cand.direction == "short"
+
+    # Ignored on MOEX weekend bar, active on 24/7 crypto perpetual
+    sat = datetime(2026, 5, 16, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*bars[:-1], DailyBar(sat, 104.5, 105.0, 103.0, 103.4, 1900.0)]
+    assert detect_swing_vsa_effort_no_res_short("SBER", "SBER_TQBR", bars_sat) is None
+    assert detect_swing_vsa_effort_no_res_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat) is not None
+
+
+def test_connors_rsi3_ob_short_triggers_on_raw_24x7_bars() -> None:
+    base_dt = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
+    # 43-bar downward OLS channel (slope < 0)
+    bars = [
+        DailyBar(
+            base_dt + timedelta(days=i),
+            150.0 - i * 0.8,
+            151.0 - i * 0.8,
+            149.0 - i * 0.8,
+            149.5 - i * 0.8,
+            1000.0,
+        )
+        for i in range(43)
+    ]
+    # Sharp 4-bar rebound pushing Wilder RSI(3) >= 85 inside the 40-bar downtrend
+    last_c = bars[-1].close
+    for j in range(4):
+        nxt = last_c + (j + 1) * 2.5
+        bars.append(DailyBar(base_dt + timedelta(days=43 + j), nxt - 1.5, nxt + 0.5, nxt - 2.0, nxt, 1200.0))
+
+    cand = detect_swing_connors_rsi3_ob_short("SOLUSDPERPA", "SOLUSDPERPA_SPBDMFUT", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_connors_rsi3_ob_short"
+    assert cand.direction == "short"
+
+
+def test_bb_kc_squeeze_short_triggers_and_ignores_weekends() -> None:
+    dates = _weekdays(42, start=datetime(2026, 1, 5, 10, 0, tzinfo=UTC))
+    # First 22 bars: moderate range so prior ATR20 slightly exceeds tight BB std
+    bars = [
+        DailyBar(dates[i], 100.0, 102.0, 98.0, 100.0 + (0.1 if i % 2 == 0 else -0.1), 1000.0)
+        for i in range(22)
+    ]
+    # Next 19 bars: tight clustering keeping BB(20, 2sd) inside SMA-Keltner(20, 1.5*ATR20)
+    bars.extend(
+        DailyBar(dates[22 + i], 100.0, 100.5, 99.5, 100.0 + (0.1 if i % 2 == 0 else -0.1), 900.0)
+        for i in range(19)
+    )
+    # Breakout bar firing BB outside KC (2*sd ~ 4.4 > 1.5*ATR20 ~ 2.2) with negative momentum
+    bars.append(DailyBar(dates[41], 99.5, 99.8, 89.5, 90.0, 1600.0))
+
+    cand = detect_swing_bb_kc_squeeze_short("GAZP", "GAZP_TQBR", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_bb_kc_squeeze_short"
+    assert cand.direction == "short"
+
+    sat = datetime(2026, 3, 7, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*bars[:-1], DailyBar(sat, 99.5, 99.8, 89.5, 90.0, 1600.0)]
+    assert detect_swing_bb_kc_squeeze_short("GAZP", "GAZP_TQBR", bars_sat) is None
