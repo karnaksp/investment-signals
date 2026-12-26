@@ -3644,6 +3644,121 @@ def detect_swing_er28_pb3_short(
     )
 
 
+def detect_swing_vsa_hidsup_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect VSA Hidden Supply / Buying Climax short on 24/7 crypto perpetuals.
+
+    Zero EMA, strictly scoped to ``_is_crypto_perp``: below SMA(50), weak close
+    (<=35% of range) on >=1.6x 20-day average volume rejecting a 4-day bounce
+    (prev.close > close[t-5]). Uses trailing 120 raw bars for live-scanner parity.
+    """
+    if not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = bars[-120:]
+    if len(wb) < 52:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if _bar_close_pos(last) > 0.35 or prev.close <= wb[-5].close:
+        return None
+    closes = [b.close for b in wb]
+    sma50 = sum(closes[-50:]) / 50.0
+    if last.close >= sma50:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0 or last.volume < 1.6 * avg_vol:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_vsa_hidsup_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"VSA скрытое предложение: объём {vol_ratio:.2f}× SMA₂₀ с закрытием ≤35% (крипто 24/7, без EMA)",
+            f"отказ отскока ниже SMA(50) ({sma50:g})",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def _parkinson_vol(bars: Sequence[DailyBar], period: int) -> float | None:
+    if len(bars) < period or period <= 0:
+        return None
+    denom = 4.0 * math.log(2.0) * period
+    total = 0.0
+    for b in bars[-period:]:
+        if b.high <= 0.0 or b.low <= 0.0 or b.high < b.low:
+            return None
+        x = math.log(b.high / b.low)
+        total += x * x
+    return math.sqrt(total / denom)
+
+
+def detect_swing_pk5_20_lo75_s50_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Parkinson intraday-range compression PK(5)/PK(20) <= 0.75 below SMA(50).
+
+    Zero EMA, pure high-low dispersion estimator: filters low-liquidity weekend
+    sessions internally and uses trailing 120 raw bars for exact live-scanner parity.
+    """
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 52:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if last.close >= prev.low or _bar_close_pos(last) > 0.40:
+        return None
+    closes = [b.close for b in wb]
+    sma50 = sum(closes[-50:]) / 50.0
+    if last.close >= sma50:
+        return None
+    pk5 = _parkinson_vol(wb, 5)
+    pk20 = _parkinson_vol(wb, 20)
+    if pk5 is None or pk20 is None or pk20 <= 1e-8:
+        return None
+    pk_ratio = pk5 / pk20
+    if pk_ratio > 0.75:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_pk5_20_lo75_s50_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Сжатие Паркинсона PK(5)/PK(20)={pk_ratio:.2f} ≤ 0.75 ниже SMA(50) ({sma50:g}, без EMA)",
+            f"пробой мин. пред. дня {prev.low:g}, закрытие ≤40%",
+        ),
+        has_volume_confirm=False,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -3700,6 +3815,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_kurt30_hi2_short",
         "swing_vr2_10_exp_short",
         "swing_er28_pb3_short",
+        "swing_vsa_hidsup_crypto_short",
+        "swing_pk5_20_lo75_s50_short",
     }
 )
 
@@ -3754,6 +3871,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_kurt30_hi2_short,
     detect_swing_vr2_10_exp_short,
     detect_swing_er28_pb3_short,
+    detect_swing_vsa_hidsup_crypto_short,
+    detect_swing_pk5_20_lo75_s50_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

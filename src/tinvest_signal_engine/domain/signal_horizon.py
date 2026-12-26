@@ -147,6 +147,9 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_vr2_10_exp_short",
         # Swing Pattern Lab discovered multi-day detectors (Iter 25: Kaufman ER(28) >= 0.35 3d bounce rejection)
         "swing_er28_pb3_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 26: VSA Hidden Supply crypto & Parkinson PK(5)/PK(20))
+        "swing_vsa_hidsup_crypto_short",
+        "swing_pk5_20_lo75_s50_short",
     }
 )
 
@@ -246,6 +249,8 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_kurt30_hi2_short": "Эксцесс 30 раб. дн. Kurt ≥ +2.0 ниже SMA(50) (пробой мин.)",
     "swing_vr2_10_exp_short": "Lo–MacKinlay VR(10,40) > VR(2,40) ≥ 1.05 ниже SMA(50) (пробой мин.)",
     "swing_er28_pb3_short": "Kaufman ER(28) ≥ 0.35 ниже SMA(50): отказ 3д отскока вниз",
+    "swing_vsa_hidsup_crypto_short": "VSA скрытое предложение (объём ≥1.6×, закрытие ≤35%) ниже SMA(50) (крипто 24/7)",
+    "swing_pk5_20_lo75_s50_short": "Сжатие Паркинсона PK(5)/PK(20) ≤ 0.75 ниже SMA(50) (пробой мин.)",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"
