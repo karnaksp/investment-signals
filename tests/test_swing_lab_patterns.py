@@ -48,6 +48,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_oi_retail_trap_short,
     detect_swing_pb_below_mid_short,
     detect_swing_rs_pb_cont_short,
+    detect_swing_skew20_neg_short,
     detect_swing_starc20_up_brk_long,
     detect_swing_starc_sqz_up_long,
     detect_swing_supertrend_pb_short,
@@ -149,10 +150,11 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_gann3_sma50_short",
             "swing_vcp_adr_crypto_brk_short",
             "swing_ui14_q3_crypto_short",
+            "swing_skew20_neg_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 46
+    assert len(SWING_LAB_DETECTORS) == 47
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -1933,3 +1935,61 @@ def test_ui14_q3_crypto_short_is_crypto_scoped_and_checks_gates() -> None:
 
     # Short history (<52 bars) returns None
     assert detect_swing_ui14_q3_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-40:]) is None
+
+
+def test_skew20_neg_short_triggers_guards_weekends_and_slice_parity() -> None:
+    dates = _weekdays(130)
+    # 105 gentle flat/rising bars, then 20-day return window with repeated small gains and 2 sharp downside spikes
+    # -> strongly negative skewness (<= -0.70) while price trades below SMA(50).
+    bars: list[DailyBar] = []
+    px = 100.0
+    for i in range(105):
+        px = 100.0 + (0.1 if i % 2 == 0 else -0.05)
+        bars.append(DailyBar(dates[i], px, px + 0.5, px - 0.5, px, 1000.0))
+    # Build 20 prior weekday returns (indices 105..124): mostly +0.4%, two sharp -6.0% crashes
+    for j in range(20):
+        ret = -0.06 if j in (6, 14) else 0.004
+        nxt = px * (1.0 + ret)
+        hi = max(px, nxt) + 0.3
+        lo = min(px, nxt) - 0.3
+        bars.append(DailyBar(dates[105 + j], px, hi, lo, nxt, 1000.0))
+        px = nxt
+    prev = bars[-1]
+    drop = DailyBar(dates[125], prev.close, prev.close + 0.2, prev.low - 2.5, prev.low - 2.2, 1200.0)
+    sample = [*bars, drop]
+
+    cand = detect_swing_skew20_neg_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_skew20_neg_short"
+    assert cand.direction == "short"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_skew20_neg_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Strong close (> 40% of range) blocks trigger
+    hi_close = [*bars, DailyBar(drop.ts, drop.open, drop.high, drop.low, drop.low + 0.7 * (drop.high - drop.low), drop.volume)]
+    assert detect_swing_skew20_neg_short("SBER", "SBER_TQBR", hi_close) is None
+
+    # Weekend trigger bar must be skipped
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*bars, DailyBar(sat, drop.open, drop.high, drop.low, drop.close, drop.volume)]
+    assert detect_swing_skew20_neg_short("SBER", "SBER_TQBR", bars_sat) is None
+
+    # Positive skewness (two sharp upside spikes instead of crashes) must not trigger
+    pos_bars = list(bars[:105])
+    ppx = 100.0
+    for j in range(20):
+        ret = 0.06 if j in (6, 14) else -0.012
+        nxt = ppx * (1.0 + ret)
+        pos_bars.append(DailyBar(dates[105 + j], ppx, max(ppx, nxt) + 0.3, min(ppx, nxt) - 0.3, nxt, 1000.0))
+        ppx = nxt
+    p_prev = pos_bars[-1]
+    p_drop = DailyBar(dates[125], p_prev.close, p_prev.close + 0.2, p_prev.low - 2.5, p_prev.low - 2.2, 1200.0)
+    assert detect_swing_skew20_neg_short("SBER", "SBER_TQBR", [*pos_bars, p_drop]) is None
+
+    # Monotonic uptrend and short history return None
+    assert detect_swing_skew20_neg_short("SBER", "SBER_TQBR", _bars(130)) is None
+    assert detect_swing_skew20_neg_short("SBER", "SBER_TQBR", sample[-40:]) is None

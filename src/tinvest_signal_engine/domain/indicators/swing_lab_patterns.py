@@ -3397,6 +3397,73 @@ def detect_swing_ui14_q3_crypto_short(
     )
 
 
+def _return_skewness(values: Sequence[float]) -> float:
+    """Return population skewness of ``values`` (0.0 when degenerate)."""
+    n = len(values)
+    if n < 5:
+        return 0.0
+    mean = sum(values) / n
+    var = sum((v - mean) ** 2 for v in values) / n
+    if var <= 1e-24:
+        return 0.0
+    std = math.sqrt(var)
+    return sum(((v - mean) / std) ** 3 for v in values) / n
+
+
+def detect_swing_skew20_neg_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect left-tail negative 20-weekday return skewness (<= -0.70) breakdown below SMA(50).
+
+    Zero EMA, pure statistical asymmetry: filters weekend MOEX micro-sessions inside a trailing
+    120-bar raw slice for exact live-scanner parity.
+    """
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 55:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if _bar_close_pos(last) > 0.40 or last.close >= prev.low:
+        return None
+    sma50 = _sma([b.close for b in wb[-50:]])
+    if last.close >= sma50:
+        return None
+    rets = [
+        (wb[i].close / wb[i - 1].close - 1.0)
+        for i in range(-21, -1)
+        if wb[i - 1].close > 0.0
+    ]
+    if len(rets) < 17:
+        return None
+    skew20 = _return_skewness(rets)
+    if skew20 > -0.70:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_skew20_neg_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Асимметрия доходностей за 20 раб. дн. Skew={skew20:.2f} ≤ −0.70 (левый хвост, без EMA)",
+            f"цена ниже SMA(50) ({sma50:g}), пробой мин. пред. дня {prev.low:g}, закрытие ≤40%",
+        ),
+        has_volume_confirm=False,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -3449,6 +3516,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_gann3_sma50_short",
         "swing_vcp_adr_crypto_brk_short",
         "swing_ui14_q3_crypto_short",
+        "swing_skew20_neg_short",
     }
 )
 
@@ -3499,6 +3567,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_gann3_sma50_short,
     detect_swing_vcp_adr_crypto_brk_short,
     detect_swing_ui14_q3_crypto_short,
+    detect_swing_skew20_neg_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

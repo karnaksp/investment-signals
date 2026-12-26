@@ -139,6 +139,8 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_vcp_adr_crypto_brk_short",
         # Swing Pattern Lab discovered multi-day detectors (Iter 21: Ulcer Index(14) 30d Q3 crypto breakout down)
         "swing_ui14_q3_crypto_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 22: 20-weekday negative return skewness breakdown)
+        "swing_skew20_neg_short",
     }
 )
 
@@ -234,6 +236,7 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_gann3_sma50_short": "Gann HiLo Activator(3): разворот вниз ниже SMA(50)",
     "swing_vcp_adr_crypto_brk_short": "VCP-сжатие ADR(5<10<20, ≤0.80): пробой 10д мин. вниз с объёмом (крипто 24/7)",
     "swing_ui14_q3_crypto_short": "Ulcer Index(14) пробой 30д Q3 вверх ниже SMA(50) (крипто 24/7)",
+    "swing_skew20_neg_short": "Асимметрия 20 раб. дн. Skew ≤ −0.70 ниже SMA(50) (пробой мин.)",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"
