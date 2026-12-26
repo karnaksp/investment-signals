@@ -414,3 +414,44 @@ class ClickHouseFortsPositioningStore:
         except (httpx.HTTPError, OSError, ValueError, TypeError) as exc:
             logger.warning("ClickHouse FORTS load_rolling_zscores failed: %s", exc)
             return {}
+
+    def load_daily_history(
+        self,
+        *,
+        lookback_calendar_days: int = 160,
+    ) -> dict[str, tuple[tuple[str, int, float, int], ...]]:
+        """Load deduplicated daily history keyed by upper canonical key.
+
+        Returns ``{canonical_key_upper: ((trade_date_iso, total_oi, retail_long_pct, juridical_net), ...)}``.
+        """
+        try:
+            ch_url, ch_db, ch_user, ch_pass = clickhouse_http_config()
+            sql = (
+                "SELECT "
+                "trade_date, "
+                "canonical_key, "
+                "argMax(total_oi, updated_at) AS oi, "
+                "argMax(retail_long_pct, updated_at) AS rl, "
+                "argMax(juridical_net, updated_at) AS jn "
+                f"FROM {ch_db}.{_TABLE_NAME} "
+                f"WHERE trade_date >= today() - {int(lookback_calendar_days)} "
+                "GROUP BY trade_date, canonical_key "
+                "ORDER BY canonical_key ASC, trade_date ASC "
+                "FORMAT TabSeparated"
+            )
+            resp = self._post(sql.encode("utf-8"), ch_url=ch_url, ch_db=ch_db, ch_user=ch_user, ch_pass=ch_pass)
+            resp.raise_for_status()
+            by_key: dict[str, list[tuple[str, int, float, int]]] = {}
+            for line in resp.text.splitlines():
+                parts = line.split("\t")
+                if len(parts) != 5:
+                    continue
+                td, ck, oi_s, rl_s, jn_s = parts
+                oi_val = int(oi_s)
+                if oi_val <= 0:
+                    continue
+                by_key.setdefault(ck.upper(), []).append((td, oi_val, float(rl_s), int(jn_s)))
+            return {k: tuple(v) for k, v in by_key.items()}
+        except (httpx.HTTPError, OSError, ValueError, TypeError) as exc:
+            logger.warning("ClickHouse FORTS load_daily_history failed: %s", exc)
+            return {}

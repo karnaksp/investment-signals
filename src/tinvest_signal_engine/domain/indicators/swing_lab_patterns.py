@@ -6,7 +6,9 @@ they are never part of the static baseline allowlist.
 
 from __future__ import annotations
 
+import bisect
 from collections.abc import Callable, Sequence
+from datetime import date
 import math
 from typing import TYPE_CHECKING
 
@@ -19,9 +21,15 @@ from tinvest_signal_engine.domain.indicators.swing_patterns import (
 if TYPE_CHECKING:
     from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
 
+# (trade_date_iso, total_oi, retail_long_pct, juridical_net)
+FortsPositioningPoint = tuple[str, int, float, int]
 SwingLabDetectorFn = Callable[[str, str, Sequence[DailyBar]], "SwingCandidate | None"]
 SwingLabBenchmarkDetectorFn = Callable[
     [str, str, Sequence[DailyBar], Sequence[DailyBar]],
+    "SwingCandidate | None",
+]
+SwingLabPositioningDetectorFn = Callable[
+    [str, str, Sequence[DailyBar], Sequence[FortsPositioningPoint]],
     "SwingCandidate | None",
 ]
 
@@ -540,6 +548,222 @@ def detect_swing_rs_pb_cont_short(
     return None
 
 
+def detect_swing_pb_below_mid_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect weak bounce failing below the 20-bar range midpoint and breaking the prior low."""
+    if len(bars) < 25:
+        return None
+    last = bars[-1]
+    prev = bars[-2]
+    atr14 = compute_daily_atr(bars, period=14)
+    if atr14 <= 0.0:
+        return None
+    mid20 = 0.5 * (max(b.high for b in bars[-21:-1]) + min(b.low for b in bars[-21:-1]))
+    if (
+        last.close < mid20
+        and last.close > bars[-6].close
+        and last.close < prev.low
+        and _bar_close_pos(last) <= 0.35
+    ):
+        return build_swing_candidate(
+            ticker=ticker,
+            instrument_id=instrument_id,
+            signal_type="swing_pb_below_mid_short",
+            direction="short",
+            last_bar=last,
+            daily_atr=atr14,
+            stop_atr_mult=1.25,
+            tp1_atr_mult=1.2,
+            tp2_atr_mult=2.6,
+            holding_window_ru="3–7 дн.",
+            reasons=(
+                f"Отскок 5д сохраняется ниже середины 20д диапазона ({mid20:g})",
+                f"слом минимума пред. дня {prev.low:g} с закрытием в нижней трети",
+            ),
+        )
+    return None
+
+
+def _causal_positioning_context(
+    history: Sequence[FortsPositioningPoint],
+    bar_date_iso: str,
+    *,
+    window: int = 60,
+    max_staleness_days: int = 10,
+) -> tuple[float, float, float, float, float] | None:
+    """Compute strictly causal ``t-1`` positioning metrics relative to ``bar_date_iso``.
+
+    Returns ``(retail_long_pct, rl_z, rl_rank, djn_z, d_rl_5)`` or ``None`` when insufficient/stale.
+    Skips ``delta_jur_net`` jumps caused by contract-mix shifts (``total_oi`` ratio outside 0.4..2.5).
+    """
+    if len(history) < window + 1:
+        return None
+    ordered = sorted(history, key=lambda r: r[0])
+    dates = [r[0] for r in ordered]
+    pi = bisect.bisect_left(dates, bar_date_iso) - 1
+    if pi < window:
+        return None
+    cur_date, cur_oi, cur_rl, cur_jn = ordered[pi]
+    if (date.fromisoformat(bar_date_iso) - date.fromisoformat(cur_date)).days > max_staleness_days:
+        return None
+    if cur_oi <= 0:
+        return None
+
+    djns: list[float] = []
+    for idx in range(pi - window, pi + 1):
+        if idx > 0:
+            _, p_oi, _, p_jn = ordered[idx - 1]
+            _, c_oi, _, c_jn = ordered[idx]
+            if p_oi > 0 and 0.4 <= (c_oi / p_oi) <= 2.5:
+                djns.append(float(c_jn - p_jn))
+            else:
+                djns.append(0.0)
+        else:
+            djns.append(0.0)
+    prior_rl = [float(r[2]) for r in ordered[pi - window : pi]]
+    prior_djn = djns[:-1]
+    cur_djn = djns[-1]
+
+    def _z(vals: Sequence[float], x: float) -> float:
+        m = sum(vals) / len(vals)
+        var = sum((v - m) ** 2 for v in vals) / len(vals)
+        sd = math.sqrt(var)
+        return ((x - m) / sd) if sd > 1e-9 else 0.0
+
+    rl_z = _z(prior_rl, float(cur_rl))
+    djn_z = _z(prior_djn, cur_djn)
+    rl_rank = sum(1 for v in prior_rl if v <= float(cur_rl)) / len(prior_rl)
+    d_rl_5 = float(cur_rl) - float(ordered[pi - 5][2])
+    return float(cur_rl), rl_z, rl_rank, djn_z, d_rl_5
+
+
+def detect_swing_oi_crowd_z_rev_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+    positioning_history: Sequence[FortsPositioningPoint],
+) -> SwingCandidate | None:
+    """Detect weekday breakdown under extreme 60d retail long crowding (strictly causal t-1)."""
+    if not bars or not positioning_history or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars)
+    if len(wb) < 26:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if not (last.close < prev.low and _bar_close_pos(last) <= 0.35):
+        return None
+    ctx = _causal_positioning_context(positioning_history, last.ts.strftime("%Y-%m-%d"))
+    if ctx is None:
+        return None
+    rl, rl_z, rl_rank, _, _ = ctx
+    if rl_z >= 1.5 or rl_rank >= 0.90:
+        atr14 = compute_daily_atr(wb, period=14)
+        return build_swing_candidate(
+            ticker=ticker,
+            instrument_id=instrument_id,
+            signal_type="swing_oi_crowd_z_rev_short",
+            direction="short",
+            last_bar=last,
+            daily_atr=atr14,
+            stop_atr_mult=1.25,
+            tp1_atr_mult=1.2,
+            tp2_atr_mult=2.6,
+            holding_window_ru="3–7 дн.",
+            reasons=(
+                f"Экстремальный перекос физиков в лонг ({rl:.0f}%, Z₆₀ {rl_z:+.2f}, ранг {rl_rank * 100:.0f}%)",
+                f"слом минимума пред. дня {prev.low:g} с закрытием в нижней трети",
+            ),
+            positioning_aligned=True,
+        )
+    return None
+
+
+def detect_swing_oi_djur_surge_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+    positioning_history: Sequence[FortsPositioningPoint],
+) -> SwingCandidate | None:
+    """Detect breakdown confirmed by sharp juridical net-short flow surge (Z60 <= -1.5, t-1)."""
+    if len(bars) < 26 or not positioning_history:
+        return None
+    last = bars[-1]
+    prev = bars[-2]
+    if not (last.close < prev.low and _bar_close_pos(last) <= 0.35):
+        return None
+    ctx = _causal_positioning_context(positioning_history, last.ts.strftime("%Y-%m-%d"))
+    if ctx is None:
+        return None
+    _, _, _, djn_z, _ = ctx
+    if djn_z <= -1.5:
+        atr14 = compute_daily_atr(bars, period=14)
+        return build_swing_candidate(
+            ticker=ticker,
+            instrument_id=instrument_id,
+            signal_type="swing_oi_djur_surge_short",
+            direction="short",
+            last_bar=last,
+            daily_atr=atr14,
+            stop_atr_mult=1.25,
+            tp1_atr_mult=1.2,
+            tp2_atr_mult=2.6,
+            holding_window_ru="3–7 дн.",
+            reasons=(
+                f"Резкий приток шортов юрлиц MOEX (Z₆₀ Δюр {djn_z:+.2f})",
+                f"пробой минимума пред. дня {prev.low:g} с закрытием в нижней трети",
+            ),
+            positioning_aligned=True,
+        )
+    return None
+
+
+def detect_swing_oi_retail_trap_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+    positioning_history: Sequence[FortsPositioningPoint],
+) -> SwingCandidate | None:
+    """Detect trapped retail longs (5d retail% +2pp into falling price) breaking down (t-1)."""
+    if len(bars) < 26 or not positioning_history:
+        return None
+    last = bars[-1]
+    prev = bars[-2]
+    if not (
+        last.close < bars[-6].close
+        and last.close < prev.low
+        and _bar_close_pos(last) <= 0.40
+    ):
+        return None
+    ctx = _causal_positioning_context(positioning_history, last.ts.strftime("%Y-%m-%d"))
+    if ctx is None:
+        return None
+    rl, _, _, _, d_rl_5 = ctx
+    if d_rl_5 >= 2.0:
+        atr14 = compute_daily_atr(bars, period=14)
+        return build_swing_candidate(
+            ticker=ticker,
+            instrument_id=instrument_id,
+            signal_type="swing_oi_retail_trap_short",
+            direction="short",
+            last_bar=last,
+            daily_atr=atr14,
+            stop_atr_mult=1.25,
+            tp1_atr_mult=1.2,
+            tp2_atr_mult=2.6,
+            holding_window_ru="3–7 дн.",
+            reasons=(
+                f"Физики добирают лонг против снижения (Δ5д {d_rl_5:+.1f} п.п., всего {rl:.0f}%)",
+                f"слом минимума пред. дня {prev.low:g}",
+            ),
+            positioning_aligned=True,
+        )
+    return None
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -550,6 +774,10 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_clenow_r2_pb_short",
         "swing_donchian_pb_short",
         "swing_rs_pb_cont_short",
+        "swing_pb_below_mid_short",
+        "swing_oi_crowd_z_rev_short",
+        "swing_oi_djur_surge_short",
+        "swing_oi_retail_trap_short",
     }
 )
 
@@ -561,10 +789,17 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_linreg_chan_rev_short,
     detect_swing_clenow_r2_pb_short,
     detect_swing_donchian_pb_short,
+    detect_swing_pb_below_mid_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
     detect_swing_rs_pb_cont_short,
+)
+
+SWING_LAB_POSITIONING_DETECTORS: tuple[SwingLabPositioningDetectorFn, ...] = (
+    detect_swing_oi_crowd_z_rev_short,
+    detect_swing_oi_djur_surge_short,
+    detect_swing_oi_retail_trap_short,
 )
 
 
@@ -574,6 +809,7 @@ def detect_swing_lab_candidates(
     bars: Sequence[DailyBar],
     *,
     benchmark_bars: Sequence[DailyBar] = (),
+    positioning_history: Sequence[FortsPositioningPoint] = (),
 ) -> list[SwingCandidate]:
     """Run all registered Swing Pattern Lab detectors on ``bars``."""
     out: list[SwingCandidate] = []
@@ -584,6 +820,11 @@ def detect_swing_lab_candidates(
     if benchmark_bars:
         for bench_detector in SWING_LAB_BENCHMARK_DETECTORS:
             cand = bench_detector(ticker, instrument_id, bars, benchmark_bars)
+            if cand is not None:
+                out.append(cand)
+    if positioning_history:
+        for pos_detector in SWING_LAB_POSITIONING_DETECTORS:
+            cand = pos_detector(ticker, instrument_id, bars, positioning_history)
             if cand is not None:
                 out.append(cand)
     return out

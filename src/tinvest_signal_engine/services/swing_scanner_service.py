@@ -742,14 +742,17 @@ def run_swing_scan_once(
             store.save_cached_bars("IMOEX_SNDX", imoex_bars)
     pos_map = _load_positioning_map(redis_client)
     forts_pos_snap = None
+    pos_hist_map: dict[str, tuple[tuple[str, int, float, int], ...]] = {}
     try:
         from tinvest_signal_engine.adapters.moex_forts_positioning import (
+            ClickHouseFortsPositioningStore,
             RedisFortsPositioningStore,
         )
 
         forts_pos_snap = RedisFortsPositioningStore(redis_client).load()
+        pos_hist_map = ClickHouseFortsPositioningStore().load_daily_history()
     except Exception as exc:
-        logger.debug("FORTS positioning snapshot unavailable for swing scan: %s", type(exc).__name__)
+        logger.debug("FORTS positioning snapshot/history unavailable for swing scan: %s", type(exc).__name__)
     now = datetime.now(tz=UTC)
     iid_by_ticker = {t: iid for t, iid, _ in universe}
     class_code_by_ticker = {t: cc for t, _, cc in universe}
@@ -778,12 +781,22 @@ def run_swing_scan_once(
             c = det(ticker, iid, bars)
             if c is not None:
                 candidates.append(c)
+        pos_hist: tuple[tuple[str, int, float, int], ...] = ()
+        if pos_hist_map:
+            from tinvest_signal_engine.domain.moex_forts_positioning import (
+                resolve_positioning_for_ticker,
+            )
+
+            f_item = resolve_positioning_for_ticker(forts_pos_snap, ticker)
+            ck_key = f_item.canonical_key.upper() if f_item is not None else canonical_swing_root(ticker)
+            pos_hist = pos_hist_map.get(ck_key) or pos_hist_map.get(ticker.upper()) or ()
         candidates.extend(
             detect_swing_lab_candidates(
                 ticker,
                 iid,
                 bars,
                 benchmark_bars=imoex_bars if imoex_bars and iid.endswith("_TQBR") else (),
+                positioning_history=pos_hist,
             )
         )
         if len(bars) >= 36:

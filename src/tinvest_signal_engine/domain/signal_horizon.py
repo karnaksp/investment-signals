@@ -78,6 +78,11 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_clenow_r2_pb_short",
         "swing_donchian_pb_short",
         "swing_rs_pb_cont_short",
+        # Swing Pattern Lab discovered multi-day detectors (Track 5 + Track 2 bonus)
+        "swing_pb_below_mid_short",
+        "swing_oi_crowd_z_rev_short",
+        "swing_oi_djur_surge_short",
+        "swing_oi_retail_trap_short",
     }
 )
 
@@ -131,6 +136,10 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_clenow_r2_pb_short": "Clenow R² нисходящий тренд: откат вниз",
     "swing_donchian_pb_short": "Donchian 20д пробой + ретест вниз",
     "swing_rs_pb_cont_short": "Слабость к IMOEX: откат и продолжение вниз",
+    "swing_pb_below_mid_short": "Слабый отскок под серединой 20д диапазона вниз",
+    "swing_oi_crowd_z_rev_short": "Перекос физиков MOEX (Z₆₀/ранг 90%) → слом вниз",
+    "swing_oi_djur_surge_short": "Приток шортов юрлиц MOEX (Δюр Z₆₀) → слом вниз",
+    "swing_oi_retail_trap_short": "Ловушка физиков MOEX (добор в падение) → слом вниз",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"

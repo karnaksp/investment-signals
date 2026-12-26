@@ -8,6 +8,7 @@ from itertools import pairwise
 from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     SWING_LAB_BENCHMARK_DETECTORS,
     SWING_LAB_DETECTORS,
+    SWING_LAB_POSITIONING_DETECTORS,
     SWING_LAB_SHADOW_SIGNAL_TYPES,
     detect_swing_clenow_r2_pb_short,
     detect_swing_donchian_pb_short,
@@ -15,6 +16,10 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_lab_candidates,
     detect_swing_linreg_chan_rev_short,
     detect_swing_nr7_context_break_short,
+    detect_swing_oi_crowd_z_rev_short,
+    detect_swing_oi_djur_surge_short,
+    detect_swing_oi_retail_trap_short,
+    detect_swing_pb_below_mid_short,
     detect_swing_rs_pb_cont_short,
     detect_swing_sym_triangle_breakout_long,
     detect_swing_tight_3bar_coil_short,
@@ -62,11 +67,16 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_clenow_r2_pb_short",
             "swing_donchian_pb_short",
             "swing_rs_pb_cont_short",
+            "swing_pb_below_mid_short",
+            "swing_oi_crowd_z_rev_short",
+            "swing_oi_djur_surge_short",
+            "swing_oi_retail_trap_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 7
+    assert len(SWING_LAB_DETECTORS) == 8
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
+    assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
         assert sig in SWING_SIGNAL_TYPES
         assert sig in SWING_SIGNAL_LABELS_RU
@@ -270,3 +280,104 @@ def test_rs_pb_cont_short_triggers_via_benchmark_registry() -> None:
     assert any(c.signal_type == "swing_rs_pb_cont_short" for c in found)
     found_no_bench = detect_swing_lab_candidates("MTLR", "MTLR_TQBR", bars)
     assert all(c.signal_type != "swing_rs_pb_cont_short" for c in found_no_bench)
+
+
+def test_pb_below_mid_short_triggers() -> None:
+    base = datetime(2026, 2, 1, 10, 0, tzinfo=UTC)
+    bars: list[DailyBar] = [
+        DailyBar(base + timedelta(days=i), 110.0, 112.0, 90.0, 100.0, 1000.0)
+        for i in range(18)
+    ]
+    # Stay below 20d midpoint (~101.0) while staging a mild 5d bounce (close > bars[-6].close)
+    bars.append(DailyBar(base + timedelta(days=18), 94.0, 95.0, 92.0, 93.0, 900.0))
+    bars.append(DailyBar(base + timedelta(days=19), 93.0, 95.0, 92.5, 94.5, 900.0))
+    bars.append(DailyBar(base + timedelta(days=20), 94.5, 96.5, 94.0, 96.0, 900.0))
+    bars.append(DailyBar(base + timedelta(days=21), 96.0, 98.0, 95.5, 97.5, 900.0))
+    bars.append(DailyBar(base + timedelta(days=22), 97.5, 99.5, 97.0, 99.0, 900.0))
+    bars.append(DailyBar(base + timedelta(days=23), 99.0, 100.5, 98.2, 100.0, 900.0))
+    # Trigger bar breaks prev.low (98.2), stays > bars[-6].close (93.0) and < mid20 (~101.0), weak close_pos <= 0.35
+    bars.append(DailyBar(base + timedelta(days=24), 99.5, 99.8, 95.0, 95.4, 1200.0))
+
+    cand = detect_swing_pb_below_mid_short("SVH7", "SVH7_SPBFUT", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_pb_below_mid_short"
+    assert cand.direction == "short"
+
+
+def _pos_history(
+    bar_dates: list[datetime],
+    *,
+    last_rl: float = 55.0,
+    prev5_rl: float = 55.0,
+    last_djn: int = 0,
+    jump_oi: bool = False,
+) -> list[tuple[str, int, float, int]]:
+    # Generate 65 weekday positioning points ending strictly on the prior weekday
+    hist_dates: list[datetime] = []
+    cur = bar_dates[-1] - timedelta(days=1)
+    while len(hist_dates) < 65:
+        if cur.weekday() < 5:
+            hist_dates.append(cur)
+        cur -= timedelta(days=1)
+    hist_dates.reverse()
+    out: list[tuple[str, int, float, int]] = []
+    jn = 0
+    for i, dt in enumerate(hist_dates):
+        osc = 2.0 if i % 2 == 0 else -2.0
+        rl = 55.0 + osc
+        jn += 500 if i % 2 == 0 else -500
+        oi = 100_000
+        if i == len(hist_dates) - 6:
+            rl = prev5_rl
+        if i == len(hist_dates) - 1:
+            rl = last_rl
+            jn += last_djn
+            if jump_oi:
+                oi = 350_000
+        out.append((dt.strftime("%Y-%m-%d"), oi, rl, jn))
+    return out
+
+
+def test_oi_positioning_detectors_causal_and_jump_guarded() -> None:
+    dates = _weekdays(30, start=datetime(2026, 4, 1, 10, 0, tzinfo=UTC))
+    bars = [
+        DailyBar(dates[i], 100.0, 101.5, 99.0, 100.0 - i * 0.1, 1000.0)
+        for i in range(29)
+    ]
+    # Breakdown bar closing below prev.low and below bars[-6].close with weak close_pos <= 0.35
+    prev_lo = bars[-1].low
+    bars.append(DailyBar(dates[29], prev_lo + 0.5, prev_lo + 0.8, prev_lo - 4.0, prev_lo - 3.6, 1300.0))
+
+    # 1. Extreme retail crowding Z60/rank90 on weekday bar
+    hist_crowd = _pos_history(dates, last_rl=72.0)
+    c_crowd = detect_swing_oi_crowd_z_rev_short("SBER", "SBER_TQBR", bars, hist_crowd)
+    assert c_crowd is not None
+    assert c_crowd.signal_type == "swing_oi_crowd_z_rev_short"
+    assert c_crowd.direction == "short"
+    # Weekend bar suppressed for TQBR crowd detector
+    sat = datetime(2026, 5, 16, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*bars[:-1], DailyBar(sat, prev_lo + 0.5, prev_lo + 0.8, prev_lo - 4.0, prev_lo - 3.6, 1300.0)]
+    assert detect_swing_oi_crowd_z_rev_short("SBER", "SBER_TQBR", bars_sat, hist_crowd) is None
+
+    # 2. Juridical short flow surge (Z60 <= -1.5), and jump guard suppresses contract-mix spike
+    hist_djur = _pos_history(dates, last_djn=-5000)
+    c_djur = detect_swing_oi_djur_surge_short("GDH7", "GDH7_SPBFUT", bars, hist_djur)
+    assert c_djur is not None
+    assert c_djur.signal_type == "swing_oi_djur_surge_short"
+    assert c_djur.direction == "short"
+    hist_jump = _pos_history(dates, last_djn=-5000, jump_oi=True)
+    assert detect_swing_oi_djur_surge_short("GDH7", "GDH7_SPBFUT", bars, hist_jump) is None
+
+    # 3. Retail trap (d_rl_5 >= +2.0pp into falling price)
+    hist_trap = _pos_history(dates, prev5_rl=54.0, last_rl=57.0)
+    c_trap = detect_swing_oi_retail_trap_short("SVH7", "SVH7_SPBFUT", bars, hist_trap)
+    assert c_trap is not None
+    assert c_trap.signal_type == "swing_oi_retail_trap_short"
+    assert c_trap.direction == "short"
+
+    # Registry forwarding works and stays silent when history is omitted
+    found = detect_swing_lab_candidates("SBER", "SBER_TQBR", bars, positioning_history=hist_crowd)
+    assert any(c.signal_type == "swing_oi_crowd_z_rev_short" for c in found)
+    found_empty = detect_swing_lab_candidates("SBER", "SBER_TQBR", bars)
+    assert all(not c.signal_type.startswith("swing_oi_") for c in found_empty)
