@@ -19,10 +19,14 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_connors_rsi2_90_prevconf_short,
     detect_swing_connors_rsi3_ob_short,
     detect_swing_donchian_pb_short,
+    detect_swing_efi13_zero_cross_short,
+    detect_swing_er20_crypto_brk_short,
     detect_swing_hurst_pb_down_short,
+    detect_swing_ichi_cloud_brk_crypto_short,
     detect_swing_id_nr4_expansion_short,
     detect_swing_lab_candidates,
     detect_swing_linreg_chan_rev_short,
+    detect_swing_mass_bulge_efi_short,
     detect_swing_ml_confluence5_short,
     detect_swing_ml_exhaustion_lr_short,
     detect_swing_nr7_context_break_short,
@@ -35,6 +39,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_supertrend_pb_short,
     detect_swing_sym_triangle_breakout_long,
     detect_swing_tight_3bar_coil_short,
+    detect_swing_vpt_brk20_mid_short,
     detect_swing_vsa_effort_no_res_short,
 )
 from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
@@ -95,10 +100,15 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_obv_brk20_mid_short",
             "swing_adx_comp_diflip_short",
             "swing_adx_comp_diflip_mid_short",
+            "swing_mass_bulge_efi_short",
+            "swing_vpt_brk20_mid_short",
+            "swing_efi13_zero_cross_short",
+            "swing_er20_crypto_brk_short",
+            "swing_ichi_cloud_brk_crypto_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 19
+    assert len(SWING_LAB_DETECTORS) == 24
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -787,3 +797,122 @@ def test_adx_comp_diflip_short_variants_trigger_and_guard_weekends() -> None:
     assert detect_swing_adx_comp_diflip_short("GAZP", "GAZP_TQBR", bars_sat) is None
     assert detect_swing_adx_comp_diflip_mid_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
     assert detect_swing_adx_comp_diflip_mid_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat) is not None
+
+
+def test_mass_bulge_efi_short_triggers_and_guards_weekends() -> None:
+    dates = _weekdays(58)
+    bars: list[DailyBar] = [
+        DailyBar(dates[i], 100.0, 100.5, 99.5, 100.0, 1000.0)
+        for i in range(30)
+    ]
+    # Sustained range expansion pushes Mass Index(9,25) > 26.5
+    bars.extend(
+        DailyBar(dates[30 + j], 100.0, 106.0, 94.0, 100.0 + (0.5 if j % 2 == 0 else -0.5), 1100.0)
+        for j in range(15)
+    )
+    # 12 narrow downward bars pull Mass Index < 26.0 while keeping EFI(13) < 0
+    for j in range(12):
+        px = 99.0 - j * 0.4
+        bars.append(DailyBar(dates[45 + j], px + 0.1, px + 0.2, px - 0.2, px, 1400.0))
+    bars.append(DailyBar(dates[57], 94.4, 94.5, 93.0, 93.2, 1800.0))
+
+    cand = detect_swing_mass_bulge_efi_short("SBER", "SBER_TQBR", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_mass_bulge_efi_short"
+    assert cand.direction == "short"
+
+    sat = datetime(2026, 3, 28, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*bars[:-1], DailyBar(sat, 94.4, 94.5, 93.0, 93.2, 1800.0)]
+    assert detect_swing_mass_bulge_efi_short("SBER", "SBER_TQBR", bars_sat) is None
+    assert detect_swing_mass_bulge_efi_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_mass_bulge_efi_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat) is not None
+
+
+def test_vpt_brk20_mid_short_triggers_and_guards_weekends() -> None:
+    dates = _weekdays(30)
+    bars = [
+        DailyBar(
+            dates[i],
+            100.0 + (2.0 if i % 2 == 0 else -1.5),
+            100.0 + (2.0 if i % 2 == 0 else -1.5) + 1.2,
+            100.0 + (2.0 if i % 2 == 0 else -1.5) - 1.2,
+            100.0 + (2.0 if i % 2 == 0 else -1.5),
+            1000.0,
+        )
+        for i in range(28)
+    ]
+    bars.append(DailyBar(dates[28], 99.5, 100.0, 96.5, 97.0, 2500.0))
+    bars.append(DailyBar(dates[29], 96.8, 97.0, 92.0, 92.4, 2000.0))
+
+    cand = detect_swing_vpt_brk20_mid_short("SBER", "SBER_TQBR", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_vpt_brk20_mid_short"
+    assert cand.direction == "short"
+
+    sat = datetime(2026, 2, 14, 10, 0, tzinfo=UTC)
+    bars_sat = [*bars[:-1], DailyBar(sat, 96.8, 97.0, 92.0, 92.4, 2000.0)]
+    assert detect_swing_vpt_brk20_mid_short("SBER", "SBER_TQBR", bars_sat) is None
+    assert detect_swing_vpt_brk20_mid_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_vpt_brk20_mid_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat) is not None
+
+
+def test_efi13_zero_cross_short_triggers_and_guards_weekends() -> None:
+    dates = _weekdays(25)
+    # Slightly positive closes keep EFI(13) >= 0 on bar -2; sharp drop on last bar flips EFI(13) < 0
+    bars = [
+        DailyBar(dates[i], 100.0 + i * 0.2, 101.0 + i * 0.2, 99.5 + i * 0.2, 100.2 + i * 0.2, 1000.0)
+        for i in range(24)
+    ]
+    prev_lo = bars[-1].low
+    bars.append(DailyBar(dates[24], prev_lo + 0.5, prev_lo + 0.6, prev_lo - 4.5, prev_lo - 4.2, 3000.0))
+
+    cand = detect_swing_efi13_zero_cross_short("SiH7", "SiH7_SPBFUT", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_efi13_zero_cross_short"
+    assert cand.direction == "short"
+
+    sat = datetime(2026, 2, 7, 10, 0, tzinfo=UTC)
+    bars_sat = [*bars[:-1], DailyBar(sat, prev_lo + 0.5, prev_lo + 0.6, prev_lo - 4.5, prev_lo - 4.2, 3000.0)]
+    assert detect_swing_efi13_zero_cross_short("SBER", "SBER_TQBR", bars_sat) is None
+    assert detect_swing_efi13_zero_cross_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_efi13_zero_cross_short("SiH7", "SiH7_SPBFUT", bars_sat) is not None
+
+
+def test_er20_crypto_brk_short_is_crypto_scoped() -> None:
+    base_dt = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
+    # Clean directional downtrend => Kaufman ER(20) close to 1.0
+    bars = [
+        DailyBar(base_dt + timedelta(days=i), 150.0 - i * 1.5, 150.5 - i * 1.5, 149.0 - i * 1.5, 149.2 - i * 1.5, 1000.0)
+        for i in range(28)
+    ]
+    last_lo = bars[-1].low
+    bars.append(DailyBar(base_dt + timedelta(days=28), last_lo - 0.1, last_lo, last_lo - 4.0, last_lo - 3.6, 1800.0))
+
+    cand = detect_swing_er20_crypto_brk_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_er20_crypto_brk_short"
+    assert cand.direction == "short"
+    # Strictly ignores US equity perpetuals, TQBR, and SPBFUT
+    assert detect_swing_er20_crypto_brk_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars) is None
+    assert detect_swing_er20_crypto_brk_short("SBER", "SBER_TQBR", bars) is None
+    assert detect_swing_er20_crypto_brk_short("SiH7", "SiH7_SPBFUT", bars) is None
+
+
+def test_ichi_cloud_brk_crypto_short_is_crypto_scoped() -> None:
+    base_dt = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
+    # Flat base at 100 creates cloud bottom at 100 for bar idx 79 and 80
+    bars = [
+        DailyBar(base_dt + timedelta(days=i), 100.0, 102.0, 98.0, 100.0, 1000.0)
+        for i in range(80)
+    ]
+    # Prev bar closes at 100 (>= cloud bottom 100); final bar breaks below cloud bottom 100 with vol >= 1.15x
+    bars.append(DailyBar(base_dt + timedelta(days=80), 99.8, 100.0, 94.0, 94.6, 1500.0))
+
+    cand = detect_swing_ichi_cloud_brk_crypto_short("ETHUSDPERPA", "ETHUSDPERPA_SPBDMFUT", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_ichi_cloud_brk_crypto_short"
+    assert cand.direction == "short"
+    assert detect_swing_ichi_cloud_brk_crypto_short("AAPLPERPA", "AAPLPERPA_SPBDMFUT", bars) is None
+    assert detect_swing_ichi_cloud_brk_crypto_short("GAZP", "GAZP_TQBR", bars) is None
+    assert detect_swing_ichi_cloud_brk_crypto_short("SRH7", "SRH7_SPBFUT", bars) is None

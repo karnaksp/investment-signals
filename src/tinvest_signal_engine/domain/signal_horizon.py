@@ -98,6 +98,12 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_obv_brk20_mid_short",
         "swing_adx_comp_diflip_short",
         "swing_adx_comp_diflip_mid_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 8: Mass Index / VPT / EFI / ER / Ichimoku)
+        "swing_mass_bulge_efi_short",
+        "swing_vpt_brk20_mid_short",
+        "swing_efi13_zero_cross_short",
+        "swing_er20_crypto_brk_short",
+        "swing_ichi_cloud_brk_crypto_short",
     }
 )
 
@@ -166,6 +172,11 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_obv_brk20_mid_short": "Пробой 20д минимума OBV под серединой диапазона вниз",
     "swing_adx_comp_diflip_short": "Сжатие ADX(14) ≤ 20 + медвежий кросс -DI/+DI",
     "swing_adx_comp_diflip_mid_short": "Сжатие ADX(14) ≤ 22 + кросс -DI/+DI под серединой 20д",
+    "swing_mass_bulge_efi_short": "Mass Index(9,25) всплеск + Elder Force Index(13) < 0 вниз",
+    "swing_vpt_brk20_mid_short": "Пробой 20д минимума VPT под серединой диапазона вниз",
+    "swing_efi13_zero_cross_short": "Elder Force Index(13): переход через 0 вниз со сломом мин.",
+    "swing_er20_crypto_brk_short": "Kaufman ER(20) ≥ 0.35 + пробой 20д дна (крипто 24/7)",
+    "swing_ichi_cloud_brk_crypto_short": "Пробой облака Ишимоку вниз с объёмом (крипто 24/7)",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"

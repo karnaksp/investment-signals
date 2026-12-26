@@ -1570,6 +1570,284 @@ def detect_swing_adx_comp_diflip_mid_short(
     )
 
 
+def _mass_index_series(
+    bars: Sequence[DailyBar],
+    *,
+    ema_p: int = 9,
+    sum_p: int = 25,
+) -> list[float]:
+    n = len(bars)
+    if n < ema_p * 2 + sum_p:
+        return []
+    hl = [b.high - b.low for b in bars]
+    k = 2.0 / (ema_p + 1.0)
+    ema1 = hl[0]
+    ema2 = hl[0]
+    ratios: list[float] = [1.0]
+    for span in hl[1:]:
+        ema1 = ema1 + k * (span - ema1)
+        ema2 = ema2 + k * (ema1 - ema2)
+        ratios.append((ema1 / ema2) if ema2 > 1e-12 else 1.0)
+    out = [float(sum_p)] * n
+    rs = 0.0
+    for idx, val in enumerate(ratios):
+        rs += val
+        if idx >= sum_p:
+            rs -= ratios[idx - sum_p]
+        if idx >= sum_p - 1:
+            out[idx] = rs
+    return out
+
+
+def _vpt_series(bars: Sequence[DailyBar], lookback: int = 25) -> list[float]:
+    sub = bars[-(lookback + 1) :]
+    val = 0.0
+    out = [0.0]
+    for idx in range(1, len(sub)):
+        prev_c = sub[idx - 1].close
+        if prev_c > 1e-12:
+            val += sub[idx].volume * ((sub[idx].close - prev_c) / prev_c)
+        out.append(val)
+    return out
+
+
+def _ichimoku_cloud_bottom(bars: Sequence[DailyBar], idx: int) -> float:
+    j = idx - 26
+    if j < 51:
+        return 0.0
+    t9 = 0.5 * (max(b.high for b in bars[j - 8 : j + 1]) + min(b.low for b in bars[j - 8 : j + 1]))
+    k26 = 0.5 * (
+        max(b.high for b in bars[j - 25 : j + 1]) + min(b.low for b in bars[j - 25 : j + 1])
+    )
+    sa = 0.5 * (t9 + k26)
+    sb = 0.5 * (
+        max(b.high for b in bars[j - 51 : j + 1]) + min(b.low for b in bars[j - 51 : j + 1])
+    )
+    return min(sa, sb)
+
+
+def detect_swing_mass_bulge_efi_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Dorsey Mass Index(9,25) bulge release confirmed by SMA EFI(13) < 0.
+
+    Pure range-ratio volatility expansion (no price-trend EMA) paired with volume-weighted
+    negative Elder Force Index over 13 bars and weak close in lower 40% of range.
+    """
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 48:
+        return None
+    last = fb[-1]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    mass = _mass_index_series(fb, ema_p=9, sum_p=25)
+    if len(mass) < 12:
+        return None
+    peak_mi = max(mass[-11:-1])
+    cur_mi = mass[-1]
+    if not (peak_mi > 26.5 and cur_mi < 26.0):
+        return None
+    efi13 = sum((fb[j].close - fb[j - 1].close) * fb[j].volume for j in range(-13, 0)) / 13.0
+    if efi13 >= 0.0:
+        return None
+    atr14 = compute_daily_atr(fb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_mass_bulge_efi_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Mass Index(9,25): выход из всплеска ({peak_mi:.2f} > 26.5 → {cur_mi:.2f} < 26.0)",
+            "отрицательный Elder Force Index (SMA13 < 0) и слабое закрытие (≤40% диапазона)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def detect_swing_vpt_brk20_mid_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect VPT 20-bar low breakdown below the 20-bar midpoint and prior low (zero EMA)."""
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 26:
+        return None
+    last = fb[-1]
+    prev = fb[-2]
+    mid20 = 0.5 * (max(b.high for b in fb[-21:-1]) + min(b.low for b in fb[-21:-1]))
+    if not (last.close < mid20 and last.close < prev.low and _bar_close_pos(last) <= 0.35):
+        return None
+    vpt = _vpt_series(fb, lookback=25)
+    if len(vpt) < 21 or vpt[-1] >= min(vpt[-21:-1]):
+        return None
+    atr14 = compute_daily_atr(fb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_vpt_brk20_mid_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            "Пробой 20д минимума Volume-Price Trend (отток объёма с весом доходности)",
+            f"закрытие под серединой 20д диапазона ({mid20:g}) и минимумом {prev.low:g}",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def detect_swing_efi13_zero_cross_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect SMA-smoothed Elder Force Index(13) zero-line breakdown with prior-low break."""
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 21:
+        return None
+    last = fb[-1]
+    prev = fb[-2]
+    if last.close >= prev.low or _bar_close_pos(last) > 0.40:
+        return None
+    efi_prev = sum((fb[j].close - fb[j - 1].close) * fb[j].volume for j in range(-14, -1)) / 13.0
+    efi_cur = sum((fb[j].close - fb[j - 1].close) * fb[j].volume for j in range(-13, 0)) / 13.0
+    if not (efi_prev >= 0.0 and efi_cur < 0.0):
+        return None
+    atr14 = compute_daily_atr(fb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_efi13_zero_cross_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–7 дн.",
+        reasons=(
+            "Переход Elder Force Index (SMA13) через 0 вниз",
+            f"слом минимума пред. дня {prev.low:g} (закрытие ≤40% диапазона)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def detect_swing_er20_crypto_brk_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Kaufman ER(20)>=0.35 Donchian-20 breakdown on 24/7 crypto perpetuals only.
+
+    Explicitly scoped to ``_is_crypto_perp`` because US equity perpetuals mean-revert
+    sharply on 20-day low breakdowns while crypto perpetuals persist.
+    """
+    if not _is_crypto_perp(ticker, instrument_id) or len(bars) < 26:
+        return None
+    last = bars[-1]
+    lo20 = min(b.low for b in bars[-21:-1])
+    if last.close >= lo20 or _bar_close_pos(last) > 0.35:
+        return None
+    avg_vol = _avg_prior_volume(bars, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.15:
+        return None
+    path = sum(abs(bars[j].close - bars[j - 1].close) for j in range(-20, 0))
+    if path <= 1e-12:
+        return None
+    er20 = abs(last.close - bars[-21].close) / path
+    if er20 < 0.35:
+        return None
+    atr14 = compute_daily_atr(bars[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_er20_crypto_brk_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Направленный режим Kaufman ER(20)={er20:.2f} (≥0.35, крипто 24/7)",
+            f"пробой 20д минимума {lo20:g} на объёме {vol_ratio:.1f}x к норме",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def detect_swing_ichi_cloud_brk_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect causal Ichimoku cloud bottom breakdown on 24/7 crypto perpetuals only."""
+    if not _is_crypto_perp(ticker, instrument_id) or len(bars) < 81:
+        return None
+    last = bars[-1]
+    prev = bars[-2]
+    if _bar_close_pos(last) > 0.35:
+        return None
+    avg_vol = _avg_prior_volume(bars, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.15:
+        return None
+    bot_prev = _ichimoku_cloud_bottom(bars, len(bars) - 2)
+    bot_cur = _ichimoku_cloud_bottom(bars, len(bars) - 1)
+    if bot_prev <= 0.0 or bot_cur <= 0.0:
+        return None
+    if not (prev.close >= bot_prev and last.close < bot_cur):
+        return None
+    atr14 = compute_daily_atr(bars[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_ichi_cloud_brk_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Пробой нижней границы облака Ишимоку ({bot_cur:g}, крипто 24/7)",
+            f"закрытие в нижних 35% диапазона на объёме {vol_ratio:.1f}x к норме",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -1595,6 +1873,11 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_obv_brk20_mid_short",
         "swing_adx_comp_diflip_short",
         "swing_adx_comp_diflip_mid_short",
+        "swing_mass_bulge_efi_short",
+        "swing_vpt_brk20_mid_short",
+        "swing_efi13_zero_cross_short",
+        "swing_er20_crypto_brk_short",
+        "swing_ichi_cloud_brk_crypto_short",
     }
 )
 
@@ -1618,6 +1901,11 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_obv_brk20_mid_short,
     detect_swing_adx_comp_diflip_short,
     detect_swing_adx_comp_diflip_mid_short,
+    detect_swing_mass_bulge_efi_short,
+    detect_swing_vpt_brk20_mid_short,
+    detect_swing_efi13_zero_cross_short,
+    detect_swing_er20_crypto_brk_short,
+    detect_swing_ichi_cloud_brk_crypto_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
