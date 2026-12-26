@@ -3122,6 +3122,161 @@ def detect_swing_cks8_brk_short(
     )
 
 
+def _wilder_atr_series(bars: Sequence[DailyBar], period: int) -> list[float | None]:
+    """Return Wilder ATR series (pure stdlib, zero EMA)."""
+    n = len(bars)
+    out: list[float | None] = [None] * n
+    if n <= period or period < 1:
+        return out
+    trs = [0.0] * n
+    for i in range(1, n):
+        trs[i] = _true_range(bars[i], bars[i - 1].close)
+    atr = sum(trs[1 : period + 1]) / period
+    out[period] = atr
+    for i in range(period + 1, n):
+        atr = (atr * (period - 1) + trs[i]) / period
+        out[i] = atr
+    return out
+
+
+def detect_swing_svr5_20_lo70_dn_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Schwager Volatility Ratio(5/20) <= 0.70 compression breaking a 10d low down.
+
+    Pure Wilder ATR ratio (zero EMA) on a trailing 120-bar slice for exact live-scanner parity;
+    weekends are filtered on TQBR and US equity perps while kept raw on SPBFUT and crypto perps.
+    """
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 30:
+        return None
+    sub = fb[-120:]
+    last = sub[-1]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    low10 = min(b.low for b in sub[-11:-1])
+    if last.close >= low10:
+        return None
+    atr5 = _wilder_atr_series(sub, 5)
+    atr20 = _wilder_atr_series(sub, 20)
+    tail_indices = range(len(sub) - 4, len(sub) - 1)
+    ratios: list[float] = []
+    for k in tail_indices:
+        a5 = atr5[k]
+        a20 = atr20[k]
+        if a5 is None or a20 is None or a20 <= 0.0:
+            return None
+        ratios.append(a5 / a20)
+    min_vr = min(ratios)
+    if min_vr > 0.70:
+        return None
+    atr14 = compute_daily_atr(sub[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_svr5_20_lo70_dn_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Сжатие Schwager Volatility Ratio(5/20) ≤ 0.70 (мин. {min_vr:.2f}, без EMA)",
+            f"пробой 10-дневного минимума {low10:g} вниз (закрытие ≤40% диапазона)",
+        ),
+        has_volume_confirm=False,
+    )
+
+
+def _gann_hilo_dir_pair(bars: Sequence[DailyBar], period: int = 3) -> tuple[int, int] | None:
+    """Return ``(prev_dir, cur_dir)`` (+1 bull / -1 bear) for SMA-based Gann HiLo Activator."""
+    n = len(bars)
+    if n < period + 2 or period < 1:
+        return None
+    hi_sma: list[float | None] = [None] * n
+    lo_sma: list[float | None] = [None] * n
+    sum_h = 0.0
+    sum_l = 0.0
+    for i, bar in enumerate(bars):
+        sum_h += bar.high
+        sum_l += bar.low
+        if i >= period:
+            sum_h -= bars[i - period].high
+            sum_l -= bars[i - period].low
+        if i >= period - 1:
+            hi_sma[i] = sum_h / period
+            lo_sma[i] = sum_l / period
+    cur_dir = 0
+    prev_dir = 0
+    for i in range(period, n):
+        prev_dir = cur_dir
+        ph = hi_sma[i - 1]
+        pl = lo_sma[i - 1]
+        if ph is None or pl is None:
+            continue
+        c = bars[i].close
+        if cur_dir == 0:
+            cur_dir = 1 if c >= ph else (-1 if c <= pl else 0)
+        elif cur_dir == 1:
+            if c < pl:
+                cur_dir = -1
+        else:
+            if c > ph:
+                cur_dir = 1
+    return (prev_dir, cur_dir)
+
+
+def detect_swing_gann3_sma50_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect bearish Gann HiLo Activator(3) flip below SMA(50) (zero EMA).
+
+    Uses a trailing 120-bar slice for exact live-scanner parity; weekends are filtered
+    on TQBR and US equity perps while kept raw on SPBFUT and crypto perps.
+    """
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 51:
+        return None
+    sub = fb[-120:]
+    last = sub[-1]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    sma50 = sum(b.close for b in sub[-50:]) / 50.0
+    if last.close >= sma50:
+        return None
+    dir_pair = _gann_hilo_dir_pair(sub, period=3)
+    if dir_pair is None or dir_pair != (1, -1):
+        return None
+    atr14 = compute_daily_atr(sub[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_gann3_sma50_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            "Разворот Gann HiLo Activator(3) вниз (SMA, без EMA)",
+            f"цена ниже SMA(50) ({sma50:g}), закрытие ≤40% диапазона",
+        ),
+        has_volume_confirm=False,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -3170,6 +3325,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_itrend_pb_short",
         "swing_alma_x10_30_short",
         "swing_cks8_brk_short",
+        "swing_svr5_20_lo70_dn_short",
+        "swing_gann3_sma50_short",
     }
 )
 
@@ -3216,6 +3373,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_itrend_pb_short,
     detect_swing_alma_x10_30_short,
     detect_swing_cks8_brk_short,
+    detect_swing_svr5_20_lo70_dn_short,
+    detect_swing_gann3_sma50_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

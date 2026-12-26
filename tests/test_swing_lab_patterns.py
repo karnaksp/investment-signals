@@ -28,6 +28,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_donchian_pb_short,
     detect_swing_efi13_zero_cross_short,
     detect_swing_er20_crypto_brk_short,
+    detect_swing_gann3_sma50_short,
     detect_swing_hurst_pb_down_short,
     detect_swing_ichi_cloud_brk_crypto_short,
     detect_swing_id_nr4_expansion_short,
@@ -50,6 +51,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_starc20_up_brk_long,
     detect_swing_starc_sqz_up_long,
     detect_swing_supertrend_pb_short,
+    detect_swing_svr5_20_lo70_dn_short,
     detect_swing_sym_triangle_breakout_long,
     detect_swing_tight_3bar_coil_short,
     detect_swing_tsi_rma30_zero_dn_short,
@@ -141,10 +143,12 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_itrend_pb_short",
             "swing_alma_x10_30_short",
             "swing_cks8_brk_short",
+            "swing_svr5_20_lo70_dn_short",
+            "swing_gann3_sma50_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 42
+    assert len(SWING_LAB_DETECTORS) == 44
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -1729,3 +1733,86 @@ def test_cks8_brk_short_triggers_guards_weekends_and_slice_parity() -> None:
     assert detect_swing_cks8_brk_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
     assert detect_swing_cks8_brk_short("MXH7", "MXH7_SPBFUT", bars_sat) is not None
     assert detect_swing_cks8_brk_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat) is not None
+
+
+def test_svr5_20_lo70_dn_short_triggers_guards_weekends_and_slice_parity() -> None:
+    dates = _weekdays(135)
+    bars: list[DailyBar] = []
+    # High-volatility regime first so ATR(20) stays elevated (~4.0), then tight coil so ATR(5)/ATR(20) <= 0.70
+    px = 120.0
+    for i in range(118):
+        amp = 3.0 if i % 2 == 0 else 2.5
+        bars.append(DailyBar(dates[i], px, px + amp, px - amp, px + (0.4 if i % 2 == 0 else -0.4), 1000.0))
+    for i in range(118, 128):
+        bars.append(DailyBar(dates[i], px, px + 0.5, px - 0.5, px, 1000.0))
+    # Breakdown below 10d low with weak close (<= 40% of range)
+    brk = DailyBar(dates[128], px - 0.1, px, px - 2.0, px - 1.9, 1000.0)
+    sample = [*bars, brk]
+    cand = detect_swing_svr5_20_lo70_dn_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_svr5_20_lo70_dn_short"
+    assert cand.direction == "short"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_svr5_20_lo70_dn_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Strong close (> 40% of range) must block trigger
+    hi_close = [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.low + 0.6 * (brk.high - brk.low), brk.volume)]
+    assert detect_swing_svr5_20_lo70_dn_short("SBER", "SBER_TQBR", hi_close) is None
+
+    # Monotonic uptrend must never trigger
+    assert detect_swing_svr5_20_lo70_dn_short("SBER", "SBER_TQBR", _bars(130)) is None
+
+    # Weekend filtering on TQBR and US eq perps, raw kept on SPBFUT and crypto perps
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    bars_sat = [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
+    assert detect_swing_svr5_20_lo70_dn_short("SBER", "SBER_TQBR", bars_sat) is None
+    assert detect_swing_svr5_20_lo70_dn_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_svr5_20_lo70_dn_short("MXH7", "MXH7_SPBFUT", bars_sat) is not None
+    assert detect_swing_svr5_20_lo70_dn_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat) is not None
+
+
+def test_gann3_sma50_short_triggers_guards_weekends_and_slice_parity() -> None:
+    dates = _weekdays(135)
+    bars: list[DailyBar] = []
+    px = 140.0
+    # Gradual decline so last close sits well below SMA(50), then short bounce flipping Gann(3) bull
+    for i in range(120):
+        px -= 0.35
+        bars.append(DailyBar(dates[i], px + 0.2, px + 0.6, px - 0.6, px, 1000.0))
+    for i in range(120, 126):
+        px += 0.9
+        bars.append(DailyBar(dates[i], px - 0.4, px + 0.5, px - 0.5, px, 1000.0))
+    # Bearish flip below 3-day SMA of lows while still below SMA(50)
+    sample: list[DailyBar] | None = None
+    for j in range(6):
+        px -= 2.0
+        bar = DailyBar(dates[126 + j], px + 1.4, px + 1.5, px - 1.0, px - 0.9, 1000.0)
+        bars.append(bar)
+        if detect_swing_gann3_sma50_short("SBER", "SBER_TQBR", bars) is not None:
+            sample = list(bars)
+            break
+    assert sample is not None
+    cand = detect_swing_gann3_sma50_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_gann3_sma50_short"
+    assert cand.direction == "short"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_gann3_sma50_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Monotonic uptrend (above SMA50) must never trigger
+    assert detect_swing_gann3_sma50_short("SBER", "SBER_TQBR", _bars(130)) is None
+
+    # Weekend filtering on TQBR and US eq perps, raw kept on SPBFUT and crypto perps
+    last = sample[-1]
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    bars_sat = [*sample[:-1], DailyBar(sat, last.open, last.high, last.low, last.close, last.volume)]
+    assert detect_swing_gann3_sma50_short("SBER", "SBER_TQBR", bars_sat) is None
+    assert detect_swing_gann3_sma50_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_gann3_sma50_short("MXH7", "MXH7_SPBFUT", bars_sat) is not None
+    assert detect_swing_gann3_sma50_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat) is not None
