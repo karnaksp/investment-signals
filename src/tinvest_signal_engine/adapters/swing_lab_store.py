@@ -374,7 +374,7 @@ class ClickHouseSwingLabStore:
                 return ()
             ch_url, ch_db, ch_user, ch_pass = clickhouse_http_config()
             query = (
-                "SELECT signal_type, class_code, ticker, toString(entry_date) AS entry_date, "
+                "SELECT signal_type, class_code, ticker, toString(entry_date) AS entry_date_str, "
                 "net_pct, win, tp1_hit, source "
                 f"FROM {ch_db}.{_CH_OBS_TABLE} FINAL "
                 f"WHERE entry_date >= today() - INTERVAL {win_days} DAY "
@@ -400,7 +400,7 @@ class ClickHouseSwingLabStore:
                         signal_type=str(obj.get("signal_type") or ""),
                         class_code=str(obj.get("class_code") or "").upper(),
                         ticker=str(obj.get("ticker") or "").upper(),
-                        entry_date=str(obj.get("entry_date") or "")[:10],
+                        entry_date=str(obj.get("entry_date_str") or obj.get("entry_date") or "")[:10],
                         net_pct=float(obj.get("net_pct") or 0.0),
                         win=bool(int(obj.get("win") or 0)),
                         tp1_hit=bool(int(obj.get("tp1_hit") or 0)),
