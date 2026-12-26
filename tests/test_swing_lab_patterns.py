@@ -34,6 +34,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_id_nr4_expansion_short,
     detect_swing_ifish5_os_ols_crypto_long,
     detect_swing_itrend_pb_short,
+    detect_swing_kurt30_hi2_short,
     detect_swing_kvo_sig_dn_ols_short,
     detect_swing_lab_candidates,
     detect_swing_linreg_chan_rev_short,
@@ -151,10 +152,11 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_vcp_adr_crypto_brk_short",
             "swing_ui14_q3_crypto_short",
             "swing_skew20_neg_short",
+            "swing_kurt30_hi2_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 47
+    assert len(SWING_LAB_DETECTORS) == 48
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -1993,3 +1995,57 @@ def test_skew20_neg_short_triggers_guards_weekends_and_slice_parity() -> None:
     # Monotonic uptrend and short history return None
     assert detect_swing_skew20_neg_short("SBER", "SBER_TQBR", _bars(130)) is None
     assert detect_swing_skew20_neg_short("SBER", "SBER_TQBR", sample[-40:]) is None
+
+
+def test_kurt30_hi2_short_triggers_guards_weekends_and_slice_parity() -> None:
+    dates = _weekdays(135)
+    # 95 calm alternating bars, then 30-weekday return window with one extreme fat-tail drop -> Kurt >= +2.0
+    bars: list[DailyBar] = []
+    px = 100.0
+    for i in range(95):
+        px = 100.0 + (0.15 if i % 2 == 0 else -0.10)
+        bars.append(DailyBar(dates[i], px, px + 0.4, px - 0.4, px, 1000.0))
+    for j in range(30):
+        ret = -0.12 if j == 15 else (0.002 if j % 2 == 0 else -0.002)
+        nxt = px * (1.0 + ret)
+        bars.append(DailyBar(dates[95 + j], px, max(px, nxt) + 0.3, min(px, nxt) - 0.3, nxt, 1000.0))
+        px = nxt
+    prev = bars[-1]
+    drop = DailyBar(dates[125], prev.close, prev.close + 0.2, prev.low - 2.2, prev.low - 2.0, 1200.0)
+    sample = [*bars, drop]
+
+    cand = detect_swing_kurt30_hi2_short("SiH7", "SiH7_SPBFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_kurt30_hi2_short"
+    assert cand.direction == "short"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_kurt30_hi2_short("SiH7", "SiH7_SPBFUT", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Strong close (> 40% of range) blocks trigger
+    hi_close = [*bars, DailyBar(drop.ts, drop.open, drop.high, drop.low, drop.low + 0.7 * (drop.high - drop.low), drop.volume)]
+    assert detect_swing_kurt30_hi2_short("SiH7", "SiH7_SPBFUT", hi_close) is None
+
+    # Weekend trigger bar must be skipped
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*bars, DailyBar(sat, drop.open, drop.high, drop.low, drop.close, drop.volume)]
+    assert detect_swing_kurt30_hi2_short("SiH7", "SiH7_SPBFUT", bars_sat) is None
+
+    # Platykurtic (alternating uniform +/-1% returns, excess kurtosis ~ -2.0) must not trigger
+    flat_bars = list(bars[:95])
+    fpx = 100.0
+    for j in range(30):
+        ret = 0.01 if j % 2 == 0 else -0.011
+        nxt = fpx * (1.0 + ret)
+        flat_bars.append(DailyBar(dates[95 + j], fpx, max(fpx, nxt) + 0.3, min(fpx, nxt) - 0.3, nxt, 1000.0))
+        fpx = nxt
+    f_prev = flat_bars[-1]
+    f_drop = DailyBar(dates[125], f_prev.close, f_prev.close + 0.2, f_prev.low - 2.2, f_prev.low - 2.0, 1200.0)
+    assert detect_swing_kurt30_hi2_short("SiH7", "SiH7_SPBFUT", [*flat_bars, f_drop]) is None
+
+    # Monotonic uptrend and short history return None
+    assert detect_swing_kurt30_hi2_short("SiH7", "SiH7_SPBFUT", _bars(135)) is None
+    assert detect_swing_kurt30_hi2_short("SiH7", "SiH7_SPBFUT", sample[-40:]) is None

@@ -3464,6 +3464,62 @@ def detect_swing_skew20_neg_short(
     )
 
 
+def detect_swing_kurt30_hi2_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect excess kurtosis (30 weekday returns >= +2.0) breakdown below SMA(50) (zero EMA).
+
+    Filters low-liquidity weekend sessions internally and uses trailing 120 raw bars
+    for exact live-scanner parity.
+    """
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 52:
+        return None
+    closes = [b.close for b in wb]
+    cs = closes[-31:]
+    rets = [cs[i] / cs[i - 1] - 1.0 for i in range(1, len(cs)) if cs[i - 1] > 0.0]
+    if len(rets) < 30:
+        return None
+    n = len(rets)
+    mean = sum(rets) / n
+    m2 = sum((r - mean) ** 2 for r in rets) / n
+    if m2 <= 1e-12:
+        return None
+    m4 = sum((r - mean) ** 4 for r in rets) / n
+    kurt30 = m4 / (m2 * m2) - 3.0
+    if kurt30 < 2.0:
+        return None
+    sma50 = sum(closes[-50:]) / 50.0
+    last = wb[-1]
+    prev = wb[-2]
+    if not (last.close < sma50 and last.close < prev.low and _bar_close_pos(last) <= 0.40):
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_kurt30_hi2_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Эксцесс доходностей за 30 раб. дн. Kurt={kurt30:.2f} ≥ +2.0 (тяжёлые хвосты, без EMA)",
+            f"цена ниже SMA(50) ({sma50:g}), пробой мин. пред. дня {prev.low:g}, закрытие ≤40%",
+        ),
+        has_volume_confirm=False,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -3517,6 +3573,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_vcp_adr_crypto_brk_short",
         "swing_ui14_q3_crypto_short",
         "swing_skew20_neg_short",
+        "swing_kurt30_hi2_short",
     }
 )
 
@@ -3568,6 +3625,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_vcp_adr_crypto_brk_short,
     detect_swing_ui14_q3_crypto_short,
     detect_swing_skew20_neg_short,
+    detect_swing_kurt30_hi2_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
