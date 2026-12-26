@@ -233,36 +233,51 @@ def fetch_moex_iss_daily_bars(
         return ()
 
     from_date = (datetime.now(tz=UTC) - timedelta(days=days)).strftime("%Y-%m-%d")
-    params = {"interval": "24", "from": from_date, "iss.meta": "off"}
     owns_client = client is None
     http = client or httpx.Client(timeout=8.0, trust_env=False, verify=ssl.create_default_context())
     try:
-        resp = http.get(url, params=params)
-        if resp.status_code != 200:
-            return ()
-        payload = resp.json()
-        candles = payload.get("candles") or {}
-        cols = candles.get("columns") or []
-        rows = candles.get("data") or []
-        if not cols or not rows:
-            return ()
-        idx = {str(c): i for i, c in enumerate(cols)}
         out: list[DailyBar] = []
-        for row in rows:
-            begin_raw = str(row[idx["begin"]] or "").strip()
-            if not begin_raw:
-                continue
-            dt = datetime.fromisoformat(begin_raw.replace(" ", "T")).replace(tzinfo=UTC)
-            out.append(
-                DailyBar(
-                    ts=dt,
-                    open=float(row[idx["open"]]),
-                    high=float(row[idx["high"]]),
-                    low=float(row[idx["low"]]),
-                    close=float(row[idx["close"]]),
-                    volume=float(row[idx["volume"]] or 0.0),
+        seen_begins: set[str] = set()
+        start = 0
+        for _ in range(10):
+            params = {
+                "interval": "24",
+                "from": from_date,
+                "start": str(start),
+                "iss.meta": "off",
+            }
+            resp = http.get(url, params=params)
+            if resp.status_code != 200:
+                break
+            payload = resp.json()
+            candles = payload.get("candles") or {}
+            cols = candles.get("columns") or []
+            rows = candles.get("data") or []
+            if not cols or not rows:
+                break
+            idx = {str(c): i for i, c in enumerate(cols)}
+            added = 0
+            for row in rows:
+                begin_raw = str(row[idx["begin"]] or "").strip()
+                if not begin_raw or begin_raw in seen_begins:
+                    continue
+                seen_begins.add(begin_raw)
+                dt = datetime.fromisoformat(begin_raw.replace(" ", "T")).replace(tzinfo=UTC)
+                out.append(
+                    DailyBar(
+                        ts=dt,
+                        open=float(row[idx["open"]]),
+                        high=float(row[idx["high"]]),
+                        low=float(row[idx["low"]]),
+                        close=float(row[idx["close"]]),
+                        volume=float(row[idx["volume"]] or 0.0),
+                    )
                 )
-            )
+                added += 1
+            if len(rows) < 500 or added == 0:
+                break
+            start += len(rows)
+        out.sort(key=lambda b: b.ts)
     except Exception as exc:
         logger.debug("MOEX ISS 1D fetch failed for %s (%s): %s", ticker, class_code, type(exc).__name__)
         return ()
@@ -332,51 +347,94 @@ def fetch_clickhouse_daily_bars(
         return tuple(out)
 
 
+_OKX_PERP_INSTRUMENT_MAP: dict[str, str] = {
+    # 5 crypto perpetuals (24/7)
+    "BTCUSDF": "BTC-USDT-SWAP",
+    "BTCUSDPERPA": "BTC-USDT-SWAP",
+    "ETHUSDF": "ETH-USDT-SWAP",
+    "ETHUSDPERPA": "ETH-USDT-SWAP",
+    "SOLUSDF": "SOL-USDT-SWAP",
+    "SOLUSDPERPA": "SOL-USDT-SWAP",
+    "XRPUSDPERPA": "XRP-USDT-SWAP",
+    "TRXUSDPERPA": "TRX-USDT-SWAP",
+    # 14 US equity perpetuals (SPBDMFUT; OKX lists 222-300 daily bars)
+    "AAPLPERPA": "AAPL-USDT-SWAP",
+    "AMDPERPA": "AMD-USDT-SWAP",
+    "AMZNPERPA": "AMZN-USDT-SWAP",
+    "ANTPERPA": "ANTHROPIC-USDT-SWAP",
+    "COINPERPA": "COIN-USDT-SWAP",
+    "GOOGLPERPA": "GOOGL-USDT-SWAP",
+    "HOODPERPA": "HOOD-USDT-SWAP",
+    "INTCPERPA": "INTC-USDT-SWAP",
+    "MSTRPERPA": "MSTR-USDT-SWAP",
+    "MUPERPA": "MU-USDT-SWAP",
+    "NBISPERPA": "NBIS-USDT-SWAP",
+    "NFLXPERPA": "NFLX-USDT-SWAP",
+    "NVDAPERPA": "NVDA-USDT-SWAP",
+    "TSLAPERPA": "TSLA-USDT-SWAP",
+}
+
+
 def fetch_okx_daily_bars(ticker: str, *, limit: int = 120) -> tuple[DailyBar, ...]:
-    """Fallback OKX daily klines for crypto perpetuals when ClickHouse history is short."""
-    upper = ticker.upper()
-    mapping = {
-        "BTCUSDF": "BTC-USDT-SWAP",
-        "BTCUSDPERPA": "BTC-USDT-SWAP",
-        "ETHUSDF": "ETH-USDT-SWAP",
-        "ETHUSDPERPA": "ETH-USDT-SWAP",
-        "SOLUSDF": "SOL-USDT-SWAP",
-        "SOLUSDPERPA": "SOL-USDT-SWAP",
-        "XRPUSDPERPA": "XRP-USDT-SWAP",
-        "TRXUSDPERPA": "TRX-USDT-SWAP",
-    }
-    okx_id = mapping.get(upper)
+    """Fallback OKX daily klines (1Dutc) for crypto and US equity SPBDMFUT perpetuals."""
+    okx_id = _OKX_PERP_INSTRUMENT_MAP.get(ticker.upper())
     if not okx_id:
         return ()
+    target = max(1, int(limit))
     proxy = (os.getenv("HTTPS_PROXY") or os.getenv("GEMINI_HTTPS_PROXY") or "").strip()
     try:
+        out: list[DailyBar] = []
+        seen_ts: set[str] = set()
+        after: str | None = None
         with httpx.Client(
             timeout=8.0,
             proxy=proxy or None,
             trust_env=False,
         ) as http:
-            resp = http.get(
-                "https://www.okx.com/api/v5/market/candles",
-                params={"instId": okx_id, "bar": "1D", "limit": str(limit)},
-            )
-        if resp.status_code != 200:
-            return ()
-        rows = (resp.json() or {}).get("data") or []
-        out: list[DailyBar] = []
-        for row in reversed(rows):
-            if not isinstance(row, list) or len(row) < 6:
-                continue
-            dt = datetime.fromtimestamp(int(row[0]) / 1000.0, tz=UTC)
-            out.append(
-                DailyBar(
-                    ts=dt,
-                    open=float(row[1]),
-                    high=float(row[2]),
-                    low=float(row[3]),
-                    close=float(row[4]),
-                    volume=float(row[5]),
+            for page in range(6):
+                endpoint = (
+                    "https://www.okx.com/api/v5/market/candles"
+                    if page == 0
+                    else "https://www.okx.com/api/v5/market/history-candles"
                 )
-            )
+                page_limit = min(300, target) if page == 0 else min(100, target - len(out))
+                if page_limit <= 0:
+                    break
+                params: dict[str, str] = {
+                    "instId": okx_id,
+                    "bar": "1Dutc",
+                    "limit": str(page_limit),
+                }
+                if after is not None:
+                    params["after"] = after
+                resp = http.get(endpoint, params=params)
+                if resp.status_code != 200:
+                    break
+                rows = (resp.json() or {}).get("data") or []
+                if not rows:
+                    break
+                for row in rows:
+                    if not isinstance(row, list) or len(row) < 6:
+                        continue
+                    ts_key = str(row[0])
+                    if ts_key in seen_ts:
+                        continue
+                    seen_ts.add(ts_key)
+                    dt = datetime.fromtimestamp(int(row[0]) / 1000.0, tz=UTC)
+                    out.append(
+                        DailyBar(
+                            ts=dt,
+                            open=float(row[1]),
+                            high=float(row[2]),
+                            low=float(row[3]),
+                            close=float(row[4]),
+                            volume=float(row[5]),
+                        )
+                    )
+                if len(out) >= target or len(rows) < page_limit:
+                    break
+                after = str(rows[-1][0])
+        out.sort(key=lambda b: b.ts)
     except Exception as exc:
         logger.debug("OKX 1D fallback failed for %s: %s", ticker, type(exc).__name__)
         return ()

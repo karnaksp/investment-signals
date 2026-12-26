@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 
+import httpx
+
 from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     SWING_LAB_BENCHMARK_DETECTORS,
     SWING_LAB_DETECTORS,
@@ -12,8 +14,10 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     SWING_LAB_SHADOW_SIGNAL_TYPES,
     detect_swing_bb_kc_squeeze_short,
     detect_swing_clenow_r2_pb_short,
+    detect_swing_connors_rsi2_90_prevconf_short,
     detect_swing_connors_rsi3_ob_short,
     detect_swing_donchian_pb_short,
+    detect_swing_hurst_pb_down_short,
     detect_swing_id_nr4_expansion_short,
     detect_swing_lab_candidates,
     detect_swing_linreg_chan_rev_short,
@@ -25,6 +29,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_oi_retail_trap_short,
     detect_swing_pb_below_mid_short,
     detect_swing_rs_pb_cont_short,
+    detect_swing_supertrend_pb_short,
     detect_swing_sym_triangle_breakout_long,
     detect_swing_tight_3bar_coil_short,
     detect_swing_vsa_effort_no_res_short,
@@ -81,10 +86,13 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_vsa_effort_no_res_short",
             "swing_connors_rsi3_ob_short",
             "swing_bb_kc_squeeze_short",
+            "swing_supertrend_pb_short",
+            "swing_hurst_pb_down_short",
+            "swing_connors_rsi2_90_prevconf_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 13
+    assert len(SWING_LAB_DETECTORS) == 16
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -543,3 +551,175 @@ def test_bb_kc_squeeze_short_triggers_and_ignores_weekends() -> None:
     assert sat.weekday() == 5
     bars_sat = [*bars[:-1], DailyBar(sat, 99.5, 99.8, 89.5, 90.0, 1600.0)]
     assert detect_swing_bb_kc_squeeze_short("GAZP", "GAZP_TQBR", bars_sat) is None
+
+
+def test_supertrend_pb_short_and_us_equity_perp_weekend_filter() -> None:
+    dates = _weekdays(42, start=datetime(2026, 2, 2, 10, 0, tzinfo=UTC))
+    # Clear steady downtrend keeping SuperTrend(10, 3xATR) bearish
+    bars = [
+        DailyBar(
+            dates[i],
+            150.0 - i * 1.2,
+            151.0 - i * 1.2,
+            149.0 - i * 1.2,
+            149.6 - i * 1.2,
+            1000.0,
+        )
+        for i in range(36)
+    ]
+    base = bars[-1].close
+    # Mild 5-day bounce below SuperTrend upper band
+    for j in range(5):
+        px = base + j * 0.5
+        bars.append(DailyBar(dates[36 + j], px - 0.3, px + 0.8, px - 0.5, px, 1000.0))
+    prev_lo = bars[-1].low
+    # Breakdown bar: closes > fb[-6].close (base), < prev.low, close_pos <= 0.35
+    bars.append(
+        DailyBar(dates[41], prev_lo + 0.6, prev_lo + 0.7, base + 0.1, base + 0.2, 1300.0)
+    )
+
+    cand = detect_swing_supertrend_pb_short("SRH7", "SRH7_SPBFUT", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_supertrend_pb_short"
+    assert cand.direction == "short"
+
+    # Weekend bar ignored for TQBR & US equity perps, active for crypto perps & SPBFUT
+    sat = datetime(2026, 4, 4, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [
+        *bars[:-1],
+        DailyBar(sat, prev_lo + 0.6, prev_lo + 0.7, base + 0.1, base + 0.2, 1300.0),
+    ]
+    assert detect_swing_supertrend_pb_short("SBER", "SBER_TQBR", bars_sat) is None
+    assert detect_swing_supertrend_pb_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_supertrend_pb_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat) is not None
+    # Same weekend guard applies to Donchian & Connors RSI(3) on US equity perps
+    assert detect_swing_donchian_pb_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_connors_rsi3_ob_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+
+
+def test_hurst_pb_down_short_triggers_on_persistent_downtrend() -> None:
+    dates = _weekdays(66, start=datetime(2026, 1, 5, 10, 0, tzinfo=UTC))
+    # Persistent AR(1)-like downtrend gives Hurst scaling exponent > 0.52 (~0.72)
+    bars: list[DailyBar] = []
+    px = 200.0
+    vel = 0.0
+    for i in range(60):
+        vel = 0.85 * vel + (-0.008 if (i // 12) % 2 == 0 else 0.002)
+        px = max(20.0, px * (1.0 + vel))
+        bars.append(DailyBar(dates[i], px + 0.4, px + 1.5, px - 1.5, px, 1000.0))
+    base = bars[-1].close
+    for j in range(5):
+        bp = base + j * 0.4
+        bars.append(DailyBar(dates[60 + j], bp - 0.2, bp + 0.8, bp - 0.4, bp, 1000.0))
+    prev_lo = bars[-1].low
+    bars.append(
+        DailyBar(dates[65], prev_lo + 0.4, prev_lo + 0.6, base + 0.1, base + 0.2, 1200.0)
+    )
+
+    cand = detect_swing_hurst_pb_down_short("SBER", "SBER_TQBR", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_hurst_pb_down_short"
+    assert cand.direction == "short"
+
+
+def test_connors_rsi2_90_prevconf_short_triggers() -> None:
+    base_dt = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
+    # 41-bar downward OLS channel (slope < 0)
+    bars = [
+        DailyBar(
+            base_dt + timedelta(days=i),
+            160.0 - i * 0.8,
+            161.0 - i * 0.8,
+            159.0 - i * 0.8,
+            159.5 - i * 0.8,
+            1000.0,
+        )
+        for i in range(41)
+    ]
+    # 4 sharp up bars so Wilder RSI(2)[t-1] >= 90
+    last_c = bars[-1].close
+    for j in range(4):
+        nxt = last_c + (j + 1) * 2.5
+        bars.append(
+            DailyBar(base_dt + timedelta(days=41 + j), nxt - 1.5, nxt + 0.6, nxt - 1.8, nxt, 1100.0)
+        )
+    # Confirmation bar breaking prior bar low with weak close_pos <= 0.45
+    prev_lo = bars[-1].low
+    bars.append(
+        DailyBar(base_dt + timedelta(days=45), prev_lo + 0.4, prev_lo + 0.6, prev_lo - 4.0, prev_lo - 3.6, 1400.0)
+    )
+
+    cand = detect_swing_connors_rsi2_90_prevconf_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_connors_rsi2_90_prevconf_short"
+    assert cand.direction == "short"
+
+
+def test_moex_iss_pagination_and_okx_equity_perp_mapping(monkeypatch) -> None:
+    from tinvest_signal_engine.services import swing_scanner_service as svc
+
+    calls: list[str] = []
+    start_dt = datetime(2025, 1, 1, tzinfo=UTC)
+
+    def _make_row(i: int) -> list:
+        dt_s = (start_dt + timedelta(days=i)).strftime("%Y-%m-%d 00:00:00")
+        return [100.0, 101.0, 102.0, 99.0, 1000.0, 0.0, dt_s, dt_s]
+
+    cols = ["open", "close", "high", "low", "volume", "value", "begin", "end"]
+
+    class _FakeHttp:
+        def get(self, _url: str, *, params: dict[str, str]):
+            st = params.get("start", "0")
+            calls.append(st)
+            if st == "0":
+                rows = [_make_row(i) for i in range(500)]
+            elif st == "500":
+                # Include one overlapping boundary row to verify dedupe
+                rows = [_make_row(499), *(_make_row(i) for i in range(500, 520))]
+            else:
+                rows = []
+            return httpx.Response(
+                200,
+                json={"candles": {"columns": cols, "data": rows}},
+                request=httpx.Request("GET", "https://iss.moex.com/test"),
+            )
+
+    bars = svc.fetch_moex_iss_daily_bars("SBER", "TQBR", days=730, client=_FakeHttp())
+    assert calls == ["0", "500"]
+    assert len(bars) == 520
+    assert bars[0].ts < bars[-1].ts
+
+    assert svc._OKX_PERP_INSTRUMENT_MAP["NVDAPERPA"] == "NVDA-USDT-SWAP"
+    assert svc._OKX_PERP_INSTRUMENT_MAP["ANTPERPA"] == "ANTHROPIC-USDT-SWAP"
+    assert len([k for k in svc._OKX_PERP_INSTRUMENT_MAP if k.endswith("PERPA")]) == 19
+
+    # Verify OKX pagination hits candles then history-candles when limit > 300
+    okx_urls: list[str] = []
+
+    class _FakeOkxClient:
+        def __init__(self, **_kw) -> None:
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+        def get(self, url: str, *, params: dict[str, str]):
+            okx_urls.append(url)
+            base_ms = int(datetime(2026, 12, 25, tzinfo=UTC).timestamp() * 1000)
+            if "history-candles" not in url:
+                data = [[str(base_ms - i * 86_400_000), "100", "102", "99", "101", "500"] for i in range(300)]
+            else:
+                after_ms = int(params["after"])
+                data = [[str(after_ms - (i + 1) * 86_400_000), "100", "102", "99", "101", "500"] for i in range(50)]
+            return httpx.Response(200, json={"data": data}, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(svc.httpx, "Client", _FakeOkxClient)
+    okx_bars = svc.fetch_okx_daily_bars("NVDAPERPA", limit=350)
+    assert len(okx_bars) == 350
+    assert okx_urls[0].endswith("/candles")
+    assert okx_urls[1].endswith("/history-candles")
+    assert okx_bars[0].ts < okx_bars[-1].ts

@@ -441,8 +441,15 @@ def detect_swing_donchian_pb_short(
 ) -> SwingCandidate | None:
     """Detect 20-day Donchian breakdown followed by low-volume pullback retest and resumption.
 
-    Uses raw bars intentionally so 24/7 crypto perpetuals (SPBDMFUT) keep weekend structure.
+    Keeps raw 24/7 bars for crypto perpetuals (BTC/ETH/SOL/XRP/TRX) while filtering
+    thin weekend bars on US equity perpetuals (OKX weekend/weekday median vol ~0.15x).
     """
+    if not bars:
+        return None
+    if _is_us_equity_perp(ticker, instrument_id):
+        if bars[-1].ts.weekday() >= 5:
+            return None
+        bars = _weekday_bars(bars)
     if len(bars) < 30:
         return None
     last = bars[-1]
@@ -783,9 +790,18 @@ _CRYPTO_PERP_PREFIXES = ("BTC", "ETH", "SOL", "XRP", "TRX")
 
 
 def _is_crypto_perp(ticker: str, instrument_id: str) -> bool:
+    """Return True only for true 24/7 crypto perpetuals/futures (BTC/ETH/SOL/XRP/TRX)."""
+    _ = instrument_id
+    return ticker.upper().startswith(_CRYPTO_PERP_PREFIXES)
+
+
+def _is_us_equity_perp(ticker: str, instrument_id: str) -> bool:
+    """Return True for OKX/SPBDMFUT equity perpetuals whose weekend volume is thin (~0.15x)."""
     tu = ticker.upper()
     iu = instrument_id.upper()
-    return iu.endswith("_SPBDMFUT") or "PERP" in tu or tu.startswith(_CRYPTO_PERP_PREFIXES)
+    return (iu.endswith("_SPBDMFUT") or "PERP" in tu) and not tu.startswith(
+        _CRYPTO_PERP_PREFIXES
+    )
 
 
 def _compute_rsi_simple(closes: Sequence[float], period: int = 14) -> float:
@@ -1026,9 +1042,15 @@ def detect_swing_connors_rsi3_ob_short(
 ) -> SwingCandidate | None:
     """Detect Connors-style Wilder RSI(3) >= 85 spike inside a 40-bar downward OLS trend.
 
-    Uses raw 24/7 bars and avoids any flat EMA filter; trend direction is determined
-    by the 40-bar OLS regression slope.
+    Uses raw 24/7 bars for crypto perps and MOEX futures/equities (preserving prior audit
+    behavior), while filtering thin weekend bars on US equity perpetuals (SPBDMFUT).
     """
+    if not bars:
+        return None
+    if _is_us_equity_perp(ticker, instrument_id):
+        if bars[-1].ts.weekday() >= 5:
+            return None
+        bars = _weekday_bars(bars)
     if len(bars) < 46:
         return None
     last = bars[-1]
@@ -1120,6 +1142,227 @@ def detect_swing_bb_kc_squeeze_short(
     return None
 
 
+def _supertrend_direction(
+    bars: Sequence[DailyBar],
+    *,
+    period: int = 10,
+    mult: float = 3.0,
+) -> int:
+    """Return final SuperTrend regime (1=bullish, -1=bearish, 0=insufficient bars)."""
+    n = len(bars)
+    if n <= period + 1 or period <= 0:
+        return 0
+    trs = [0.0] * n
+    for idx in range(1, n):
+        trs[idx] = _true_range(bars[idx], bars[idx - 1].close)
+    final_upper = 0.0
+    final_lower = 0.0
+    direction = 0
+    for idx in range(period, n):
+        atr = sum(trs[idx - period + 1 : idx + 1]) / period
+        hl2 = 0.5 * (bars[idx].high + bars[idx].low)
+        basic_upper = hl2 + mult * atr
+        basic_lower = hl2 - mult * atr
+        if idx == period:
+            final_upper = basic_upper
+            final_lower = basic_lower
+            direction = 1 if bars[idx].close >= hl2 else -1
+            continue
+        prev_close = bars[idx - 1].close
+        final_upper = (
+            basic_upper
+            if (basic_upper < final_upper or prev_close > final_upper)
+            else final_upper
+        )
+        final_lower = (
+            basic_lower
+            if (basic_lower > final_lower or prev_close < final_lower)
+            else final_lower
+        )
+        if direction == 1:
+            direction = -1 if bars[idx].close < final_lower else 1
+        else:
+            direction = 1 if bars[idx].close > final_upper else -1
+    return direction
+
+
+def _hurst_rs_scaling(closes: Sequence[float]) -> float:
+    """Estimate scaling Hurst exponent via log-diff std slope across lags 2..12."""
+    if len(closes) < 40:
+        return 0.5
+    logs = [math.log(max(1e-9, c)) for c in closes]
+    xs: list[float] = []
+    ys: list[float] = []
+    for lag in (2, 3, 4, 6, 8, 12):
+        diffs = [logs[i] - logs[i - lag] for i in range(lag, len(logs))]
+        mean_d = sum(diffs) / len(diffs)
+        sd = math.sqrt(sum((d - mean_d) ** 2 for d in diffs) / len(diffs))
+        if sd > 1e-12:
+            xs.append(math.log(lag))
+            ys.append(math.log(sd))
+    if len(xs) < 4:
+        return 0.5
+    mx = sum(xs) / len(xs)
+    my = sum(ys) / len(ys)
+    denom = sum((x - mx) ** 2 for x in xs)
+    if denom <= 1e-12:
+        return 0.5
+    return sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True)) / denom
+
+
+def detect_swing_supertrend_pb_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect bearish SuperTrend(10, 3xATR) regime pullback breakdown (zero EMA).
+
+    Filters low-liquidity weekend bars on MOEX equities and US equity perpetuals while
+    keeping raw 24/7 bars for crypto perpetuals and SPBFUT futures.
+    """
+    if not bars:
+        return None
+    use_weekday = (
+        instrument_id.upper().endswith("_TQBR")
+        or _is_us_equity_perp(ticker, instrument_id)
+    )
+    if use_weekday:
+        if bars[-1].ts.weekday() >= 5:
+            return None
+        fb = _weekday_bars(bars)
+    else:
+        fb = bars
+    if len(fb) < 40:
+        return None
+    last = fb[-1]
+    prev = fb[-2]
+    if not (
+        last.close > fb[-6].close
+        and last.close < prev.low
+        and _bar_close_pos(last) <= 0.35
+    ):
+        return None
+    if _supertrend_direction(fb, period=10, mult=3.0) != -1:
+        return None
+    atr14 = compute_daily_atr(fb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_supertrend_pb_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–7 дн.",
+        reasons=(
+            "Медвежий режим SuperTrend(10, 3×ATR) без EMA",
+            f"5д отскок исчерпан: закрытие под минимумом {prev.low:g}",
+        ),
+    )
+
+
+def detect_swing_hurst_pb_down_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect weak 5-bar bounce breakdown inside a persistent Hurst(64) > 0.52 regime."""
+    if not bars:
+        return None
+    use_weekday = (
+        instrument_id.upper().endswith("_TQBR")
+        or _is_us_equity_perp(ticker, instrument_id)
+    )
+    if use_weekday:
+        if bars[-1].ts.weekday() >= 5:
+            return None
+        fb = _weekday_bars(bars)
+    else:
+        fb = bars
+    if len(fb) < 65:
+        return None
+    last = fb[-1]
+    prev = fb[-2]
+    mid20 = 0.5 * (max(b.high for b in fb[-21:-1]) + min(b.low for b in fb[-21:-1]))
+    if not (
+        last.close > fb[-6].close
+        and last.close < mid20
+        and last.close < prev.low
+        and _bar_close_pos(last) <= 0.35
+    ):
+        return None
+    hurst = _hurst_rs_scaling([b.close for b in fb[-65:]])
+    if hurst <= 0.52:
+        return None
+    atr14 = compute_daily_atr(fb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_hurst_pb_down_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–7 дн.",
+        reasons=(
+            f"Персистентный режим Хёрста H₆₄={hurst:.2f} (>0.52)",
+            f"слабый 5д отскок под серединой 20д диапазона ({mid20:g}) со сломом {prev.low:g}",
+        ),
+    )
+
+
+def detect_swing_connors_rsi2_90_prevconf_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Connors Wilder RSI(2)[t-1] >= 90 reversal confirmed by prior-low breakdown.
+
+    Requires a downward 40-bar OLS regression slope (no EMA) and uses raw bars to match
+    both Yahoo 2y US equity cash sessions and OKX 19-perp SPBDMFUT validation.
+    """
+    if len(bars) < 46:
+        return None
+    last = bars[-1]
+    prev = bars[-2]
+    if not (last.close < prev.low and _bar_close_pos(last) <= 0.45):
+        return None
+    ols = _ols_series_stats([b.close for b in bars[-41:-1]])
+    if ols is None or ols[0] >= 0.0:
+        return None
+    closes_prev = [b.close for b in bars[-22:-1]]
+    rsi2_prev = _wilder_rsi(closes_prev, period=2)
+    if rsi2_prev < 90.0:
+        return None
+    atr14 = compute_daily_atr(bars[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_connors_rsi2_90_prevconf_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–7 дн.",
+        reasons=(
+            f"Перегрев Connors RSI(2)[t-1]={rsi2_prev:.1f} (≥90) в OLS-тренде 40д (R²={ols[2]:.2f})",
+            f"подтверждённый слом минимума пред. дня {prev.low:g}",
+        ),
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -1139,6 +1382,9 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_vsa_effort_no_res_short",
         "swing_connors_rsi3_ob_short",
         "swing_bb_kc_squeeze_short",
+        "swing_supertrend_pb_short",
+        "swing_hurst_pb_down_short",
+        "swing_connors_rsi2_90_prevconf_short",
     }
 )
 
@@ -1156,6 +1402,9 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_vsa_effort_no_res_short,
     detect_swing_connors_rsi3_ob_short,
     detect_swing_bb_kc_squeeze_short,
+    detect_swing_supertrend_pb_short,
+    detect_swing_hurst_pb_down_short,
+    detect_swing_connors_rsi2_90_prevconf_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
