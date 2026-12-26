@@ -373,6 +373,8 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "pdebnkmet_ruhbd092_allb_eq_1400_resup100_fade_short",
         "r2efoil_fcr_sqhe416_nofx4_1430_airdn45_cont_short",
         "pdfcrmed_rudc210_nofx4_1500_airdn45_cont_short",
+        "r2efoil_fsv_hfsjp123_allb_eq_1700_resdn100_fade_long",
+        "pdefoil_fgd_ewht213_nofx4_1700_airdn45_fade_long",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -2844,6 +2846,8 @@ def evaluate_alpha_lab_iter5_5m_universe(
     detections.extend(evaluate_pdebnkmet_ruhbd092_allb_eq_1400_resup100_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
     detections.extend(evaluate_r2efoil_fcr_sqhe416_nofx4_1430_airdn45_cont_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
     detections.extend(evaluate_pdfcrmed_rudc210_nofx4_1500_airdn45_cont_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_r2efoil_fsv_hfsjp123_allb_eq_1700_resdn100_fade_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_pdefoil_fgd_ewht213_nofx4_1700_airdn45_fade_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
 
     # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
     grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -65960,6 +65964,12 @@ def evaluate_r2efoil_fcr_sqhe416_nofx4_1430_airdn45_cont_short_universe(
         stop_mult=1.007,
         reason_prefix="14:30 МСК NOFX4 2д SQHE4 Hermite-He4 E_OIL−F_CR",
         horizon_note="продолжение (шорт, 120м до 16:30; PF=9.94, 5/5 thr, ex U2 n=22 +19.85 w4, CH A=87.5%)",
+        sz_fn=lambda d: _compute_prev_all6_mxri_minus_met_from_fn_149(
+            bars_by_inst, d, _ddsse_from_rets,
+        ),
+        sz_op_ge=False,
+        sz_thr=-0.1845,
+        sz_label="pd_F_MXRI−MET ddsse",
     )
 
 
@@ -66002,4 +66012,207 @@ def evaluate_pdfcrmed_rudc210_nofx4_1500_airdn45_cont_short_universe(
         stop_mult=1.007,
         reason_prefix="15:00 МСК NOFX4 prev_day RUDC2 dCor(t,z²) F_CR−med",
         horizon_note="продолжение (шорт, 120м до 17:00; P12=0.9645, ex U4 n=15 +32.61 w5, CH A=90.2%)",
+        sz_fn=lambda d: _compute_prev_e_sec_minus_froot_from_fn_142(
+            bars_by_inst, d, _ALPHA_LAB_E_MET_TQBR, _ks2ev_from_rets,
+            target_root="CR", min_members=3,
+        ),
+        sz_op_ge=False,
+        sz_thr=-0.1730,
+        sz_label="pd_EF_MET−F_CR ks2ev",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Iteration 155 (Track 1+2+3+4+7): ALPHA_COUNT 356 -> 358
+#   - #357 r2efoil_fsv_hfsjp123_allb_eq_1700_resdn100_fade_long (FIRST HFSJP, CORE-25 17:00 h=100m)
+#   - #358 pdefoil_fgd_ewht213_nofx4_1700_airdn45_fade_long (FIRST EWHT2, rare FORTS 17:00 h=60m)
+#   + 2/2 zero-drop 5/5 na=0 ttl_d>0 solo sizings wired into #355 (reused ddsse) and #356 (ks2ev).
+# ---------------------------------------------------------------------------
+
+
+def _hfsjp_from_rets(rets_by_em: Mapping[int, float], min_bars: int = 8) -> float | None:
+    """Realized semivariance asymmetry (RS+ - RS-) / RV on Grunwald-Letnikov alpha=0.5 half-derivative."""
+    vals = _prep_pure_rets_139(rets_by_em, min_bars)
+    if vals is None or len(vals) < 8:
+        return None
+    w = [1.0]
+    for k in range(1, min(len(vals), 32)):
+        w.append(w[-1] * (k - 1.5) / k)
+    hfd: list[float] = []
+    for i in range(1, len(vals)):
+        m = min(i + 1, len(w))
+        s = 0.0
+        for k in range(m):
+            s += w[k] * vals[i - k]
+        hfd.append(s)
+    n = len(hfd)
+    if n < 8:
+        return None
+    mu = sum(hfd) / n
+    c = [x - mu for x in hfd]
+    var = sum(x * x for x in c) / n
+    if var <= 1e-18:
+        return None
+    sd = math.sqrt(var)
+    z = [x / sd for x in c]
+    dx = [z[i] - z[i - 1] for i in range(1, n)]
+    if len(dx) < 7:
+        return None
+    rv = sum(x * x for x in dx)
+    if rv <= 1e-12:
+        return None
+    pos = sum(x * x for x in dx if x > 0.0)
+    neg = sum(x * x for x in dx if x < 0.0)
+    out = (pos - neg) / rv
+    return float(out) if math.isfinite(out) else None
+
+
+def _ewht2_from_rets(rets_by_em: Mapping[int, float], min_bars: int = 8) -> float | None:
+    """Hann-tapered weighted dispersion on causal EMA oscillator ew."""
+    vals = _prep_pure_rets_139(rets_by_em, min_bars)
+    if vals is None or len(vals) < 8:
+        return None
+    ew = _ew_vec_151(vals)
+    n = len(ew)
+    if n < 8:
+        return None
+    mu = sum(ew) / n
+    c = [x - mu for x in ew]
+    var = sum(x * x for x in c) / n
+    if var <= 1e-18:
+        return None
+    sd = math.sqrt(var)
+    z = [x / sd for x in c]
+    hann = [0.5 * (1.0 - math.cos(2.0 * math.pi * (i / (n - 1)))) for i in range(n)]
+    hw = sum(hann) + 1e-12
+    hmu = sum(hann[i] * z[i] for i in range(n)) / hw
+    out = math.sqrt(sum(hann[i] * (z[i] - hmu) ** 2 for i in range(n)) / hw)
+    return float(out) if math.isfinite(out) else None
+
+
+def _ks2ev_from_rets(rets_by_em: Mapping[int, float], min_bars: int = 8) -> float | None:
+    """Two-sample KS distance between early and late halves of expanding variance evar."""
+    vals = _prep_pure_rets_139(rets_by_em, min_bars)
+    if vals is None or len(vals) < 8:
+        return None
+    ev: list[float] = []
+    s = 0.0
+    sq = 0.0
+    for i, x in enumerate(vals, 1):
+        s += x
+        sq += x * x
+        if i >= 2:
+            mu = s / i
+            ev.append(max(sq / i - mu * mu, 0.0))
+    mm = _minmax01_139(ev)
+    if mm is None or len(mm) < 8:
+        return None
+    m = len(mm) // 2
+    s1 = sorted(mm[:m])
+    s2 = sorted(mm[m:])
+    n1 = len(s1)
+    n2 = len(s2)
+    comb = sorted(mm)
+    i = 0
+    j = 0
+    mx_d = 0.0
+    for x in comb:
+        while i < n1 and s1[i] <= x:
+            i += 1
+        while j < n2 and s2[j] <= x:
+            j += 1
+        diff = abs(i / n1 - j / n2)
+        if diff > mx_d:
+            mx_d = diff
+    return float(mx_d) if math.isfinite(mx_d) else None
+
+
+def evaluate_r2efoil_fsv_hfsjp123_allb_eq_1700_resdn100_fade_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    min_r2_efoil_fsv_hfsjp: float = 0.12338,
+    min_res_bps: float = 100.0,
+    max_res_bps_exclusive: float = 600.0,
+    min_basket_size: int = 12,
+    max_per_day: int = 2,
+) -> list[AlphaLabDetection]:
+    """Evaluate zero-weight Iter 155 FIRST HFSJP: CORE-25 17:00 ALLB DN100 fade long (h=100m to 18:40 MSK).
+
+    ONLY1M n=135(97d,58/97+): ALL +30.79 med +19.4 TR +18.3 OOS +49.5 WR 59.3% PF 3.17 t=+3.26 WF5 5/5 D=0.19
+    2x +16.8 DAY +30.79 P0=0.9985 P12=0.9670 dr2=+20.5 dr3=+17.2 lodo=+25.7 loto=+26.5
+    3/3 yrs+ (+16.4/+21.8/+46.7) br=12/18 ttl=16:+43.8(62.5%) 7/7 thr 5/5 CTRL 5/5 del
+    HOR 60..120m: 5/5 w5 (h60:+15.8, h80:+21.6, h90:+26.2, h100:+30.8, h120:+47.1 ttl=16:+89.3).
+    EXACT CONSERV_UNION(SYSUP1017|1017_150|1417_150): rem=33(31d) ALL +43.73 TR +58.4 OOS +23.8 WR 57.1% PF 2.38 WF5 5/5 D=0.41 ttl=5:+47.2.
+    CH 5m parity @1700: A=91.7% corr=+0.9387 P=86.7% R=100.0%.
+    """
+    return _eval_core25_resup_150(
+        bars_by_inst,
+        signal_type="r2efoil_fsv_hfsjp123_allb_eq_1700_resdn100_fade_long",
+        direction="long",
+        anchor_min_lo=835,
+        anchor_min_hi=845,
+        cur_min_lo=1015,
+        cur_min_hi=1025,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_res_bps=min_res_bps,
+        max_res_bps_exclusive=max_res_bps_exclusive,
+        min_basket_size=min_basket_size,
+        max_per_day=max_per_day,
+        feat_fn=lambda d: _compute_r2_e_sec_minus_froot_from_fn_142(
+            bars_by_inst, d, 1020, _ALPHA_LAB_E_OIL_TQBR, _hfsjp_from_rets,
+            target_root="SV", min_members=5,
+        ),
+        op_ge=True,
+        thr=min_r2_efoil_fsv_hfsjp,
+        scale_div=0.12338,
+        reason_prefix="CORE-25 17:00 МСК ALLB 2д HFSJP GL-½-RSJ E_OIL−F_SV",
+        horizon_note="откат (лонг, 100м до 18:40; WF5=5/5, D=0.19, 7/7 thr, ex CONSERV_U n=33 +43.73 w5, CH A=91.7%)",
+        res_up=False,
+    )
+
+
+def evaluate_pdefoil_fgd_ewht213_nofx4_1700_airdn45_fade_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 15.0,
+    min_pd_efoil_fgd_ewht2: float = 0.13356,
+    min_drop_bps: float = 45.0,
+    max_drop_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Evaluate zero-weight Iter 155 FIRST EWHT2 (Hann-tapered dispersion on ew): rare FORTS 17:00 NOFX4 DN45 fade long (h=60m).
+
+    ONLY1M n=40(27d,19/27+): ALL +30.41 med +16.2 TR +27.2 OOS +35.3 WR 75.0% PF 9.41 t=+2.96 WF5 5/5 D=0.35
+    2x +19.7 DAY +31.27 P0=0.9960 P12=0.9630 dr2=+19.5 dr3=+15.7 lodo=+22.2 loto=+27.1
+    3/3 yrs+ (+17.7/+35.5/+28.6) 4/4 NOFX4+ (GD+5.2/MX+31.0/RI+30.9/SV+37.2) ttl=4:+1.1(75.0%)
+    5/5 thr 5/5 CTRL 5/5 del (d+0..+20m:+30.4..+19.5 w5) HOR 30..100m: all+.
+    EX_MXRI_ALL: n=17(13d) ALL +29.72 TR +10.5 OOS +57.2 WR 100.0% PF 99.90 WF5 4/5 D=0.43 ttl=2:+8.8(100%).
+    CH 5m parity @1700: A=96.7% corr=+0.860.
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdefoil_fgd_ewht213_nofx4_1700_airdn45_fade_long",
+        direction="long",
+        anchor_min_end=840,
+        cur_min_end=1020,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_drop_bps,
+        max_abs_res_bps_exclusive=max_drop_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_prev_e_sec_minus_froot_from_fn_142(
+            bars_by_inst, d, _ALPHA_LAB_E_OIL_TQBR, _ewht2_from_rets,
+            target_root="GD", min_members=5,
+        ),
+        op_ge=True,
+        thr=min_pd_efoil_fgd_ewht2,
+        scale_div=0.13356,
+        target_mult=1.008,
+        stop_mult=0.993,
+        reason_prefix="17:00 МСК NOFX4 prev_day EWHT2 Hann-disp E_OIL−F_GD",
+        horizon_note="откат (лонг, 60м до 18:00; PF=9.41, 4/4 NOFX4+, 5/5 thr, EX_MXRI n=17 +29.72 WR 100%, CH A=96.7%)",
     )
