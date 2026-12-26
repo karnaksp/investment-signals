@@ -15,13 +15,6 @@ def is_directional_pattern_type(signal_type: str) -> bool:
     """Return True only for explicit directional setups ending in _long or _short."""
     return (signal_type or "").strip().lower().endswith(("_long", "_short"))
 
-_REGIME_LABELS_RU: dict[str, str] = {
-    "TREND": "тренд",
-    "RANGE": "боковик",
-    "THIN_SESSION": "тонкий рынок",
-    "WEEKEND": "выходные",
-}
-
 
 def normalize_market_regime_bucket(
     *,
@@ -136,17 +129,5 @@ def select_regime_pattern_stats(
 
 
 def format_regime_confidence_badge_ru(stats: RegimePatternStats) -> str:
-    """Render concise Russian confidence/dampening line for Telegram signal cards."""
-    med = round(stats.median_minutes)
-    med_part = f", медиана {med} мин" if med > 0 else ""
-    if stats.regime == "ALL":
-        head = f"📊 Статистика: {stats.win_rate_pct:.0f}% в плюс (n={stats.n}{med_part})"
-    else:
-        reg_ru = _REGIME_LABELS_RU.get(stats.regime, stats.regime)
-        head = (
-            f"📊 Статистика ({reg_ru}): {stats.win_rate_pct:.0f}% в плюс "
-            f"(n={stats.n}{med_part})"
-        )
-    if stats.dampened:
-        return f"{head} · ⚠️ Паттерн в просадке — фильтр {stats.notional_multiplier:.2f}x"
-    return head
+    """Render concise Russian win-rate line for Telegram signal cards."""
+    return f"📊 Винрейт: {stats.win_rate_pct:.0f}%"

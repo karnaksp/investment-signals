@@ -143,9 +143,9 @@ def test_regime_pattern_stats_and_auto_dampening() -> None:
     assert bad.dampened is True
     assert bad.notional_multiplier == 1.75
     badge = format_regime_confidence_badge_ru(bad)
-    assert "📊 Статистика (боковик):" in badge
+    assert badge == "📊 Винрейт: 25%"
     assert "История 14д" not in badge
-    assert "1.75x" in badge
+    assert "n=" not in badge and "медиана" not in badge
 
     payload = {
         "trap_short": {
@@ -273,3 +273,11 @@ def test_live_trap_evaluator_emits_tqbr_and_futures_traps(monkeypatch) -> None:
     types = {(e["signal_type"], e["ticker"]) for e in emitted}
     assert ("tqbr_bull_trap_short", "SBER") in types
     assert ("futures_bull_trap_short", "SRH7") in types
+
+
+def test_refresh_pattern_stats_schedule_runs_daily() -> None:
+    from tinvest_signal_engine.futures_orchestration_defs import (
+        refresh_pattern_stats_schedule,
+    )
+
+    assert refresh_pattern_stats_schedule.cron_schedule == "10 7,11,15,19,23 * * *"

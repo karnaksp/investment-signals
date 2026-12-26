@@ -1485,8 +1485,9 @@ def refresh_pattern_confidence_stats(
 
     rc = build_redis_client()
     if rc is not None and stats:
-        rc.set("patterns:stats:14d", json.dumps(stats, ensure_ascii=False), ex=129_600)
-        rc.set("patterns:stats:regime:v1", json.dumps(regime_stats, ensure_ascii=False), ex=129_600)
+        ttl_seconds = 345_600  # 4 days so weekend cards never lose the win-rate caption
+        rc.set("patterns:stats:14d", json.dumps(stats, ensure_ascii=False), ex=ttl_seconds)
+        rc.set("patterns:stats:regime:v1", json.dumps(regime_stats, ensure_ascii=False), ex=ttl_seconds)
     logger.info("Refreshed 14d pattern confidence stats: %s types", len(stats))
     return stats
 

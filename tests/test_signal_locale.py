@@ -315,7 +315,7 @@ def test_aggressive_trade_burst_compact_format_hides_noise_stats() -> None:
             "window_ms": 500,
             "direction": "down",
             "notional_estimate": 190_800_000.0,
-            "pattern_confidence_ru": "📊 Статистика: 100% в плюс (n=4, медиана 5 мин)",
+            "pattern_confidence_ru": "📊 Винрейт: 100%",
         },
     )
     html_out = build_telegram_html(
@@ -334,7 +334,7 @@ def test_aggressive_trade_burst_compact_format_hides_noise_stats() -> None:
     assert header_lines[1].startswith("Терминал:")
     assert blocks[1].startswith("Пачка агрессивных")
     assert blocks[2] == "Слабый сигнал: возможен рыночный шум, не действовать только по нему."
-    for banned in ("Тип:", "История 14д", "Статистика:", "Старший горизонт:"):
+    for banned in ("Тип:", "История 14д", "Статистика:", "Винрейт:", "Старший горизонт:"):
         assert banned not in html_out
 
     dir_sig = _signal(
@@ -342,7 +342,7 @@ def test_aggressive_trade_burst_compact_format_hides_noise_stats() -> None:
         class_code="TQBR",
         signal_type="bull_trap_short",
         payload={
-            "pattern_confidence_ru": "📊 Статистика: 62% в плюс (n=13, медиана 15 мин)",
+            "pattern_confidence_ru": "📊 Винрейт: 62%",
         },
     )
     dir_html = build_telegram_html(
@@ -351,7 +351,7 @@ def test_aggressive_trade_burst_compact_format_hides_noise_stats() -> None:
         ticker_terminal_url="https://example.test/chart",
         instrument_page_url="https://example.test/instrument",
     )
-    assert "📊 Статистика: 62% в плюс (n=13, медиана 15 мин)" in dir_html
+    assert "📊 Винрейт: 62%" in dir_html
     assert "Тип:" not in dir_html
 
 

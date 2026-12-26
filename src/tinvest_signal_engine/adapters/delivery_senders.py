@@ -690,11 +690,8 @@ class ConfiguredDeliverySender:
                             )
                             st_info = (_json.loads(text) or {}).get(signal.signal_type)
                             if isinstance(st_info, dict) and int(st_info.get("n") or 0) >= MIN_DISPLAY_SAMPLES:
-                                med = round(float(st_info.get("median_minutes") or 0))
-                                med_part = f", медиана {med} мин" if med > 0 else ""
                                 signal.payload["pattern_confidence_ru"] = (
-                                    f"📊 Статистика: {float(st_info['win_rate_pct']):.0f}% в плюс "
-                                    f"(n={int(st_info['n'])}{med_part})"
+                                    f"📊 Винрейт: {float(st_info['win_rate_pct']):.0f}%"
                                 )
 
             calibrated = calibrate_short_term_levels(

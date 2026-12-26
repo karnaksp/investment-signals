@@ -400,7 +400,7 @@ def refresh_pattern_stats_job() -> None:
 refresh_pattern_stats_schedule = ScheduleDefinition(
     name="refresh_pattern_stats_4h",
     job=refresh_pattern_stats_job,
-    cron_schedule="10 7,11,15,19,23 * * 1-5",
+    cron_schedule="10 7,11,15,19,23 * * *",
     execution_timezone="Europe/Moscow",
     default_status=DefaultScheduleStatus.RUNNING,
 )
