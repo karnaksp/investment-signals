@@ -2149,6 +2149,30 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "ПЕРВЫЙ SCNRU (спектральный центроид DFT на causal running run-up, Итерация 142, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в слоте FORTS 16:00 МСК NOFX4 UP45 LONG (EXACT NOOV vs conserv_sysup_ew20(17/64): rem=47(37d) ALL=+22.08 TR=+11.3 OOS=+38.0 WR=68.4% PF=3.10 WF5=4/5 D=0.32 2x=+11.3 3/3 yrs+ ttl=10:+37.4(60%)!): prev_day SCNRU EF_DiD ≥ +0.086, остаток 13:00→16:00 AIR RES ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 18:00). ONLY1M n=64(50d): ALL +24.54 TR +21.6 OOS +28.9 WR 65.4% PF 2.44 WF5 5/5 D=0.27 2x +13.8 3/3 yrs+ ttl=15:+21.2(60%). 1m THR 4/5 strict; 5/5 CTRL. CH 5m parity @1600: A=93.3% corr=+0.8405. Строгий SHADOW 0/5.",
         "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 16:00 МСК на NOFX4 FORTS, удержание 120м до 18:00). Базовый план: лонг, цель +0.8%, стоп -0.7%.",
     ),
+    "pdefdid_en2uc186_allb_eq_1600_resdn100_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ EN2UC (2-half Székely–Rizzo Energy Distance на expanding Ulcer index, Итерация 143, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в слоте CORE-25 16:00 МСК ALLB DN100 SHORT (EXACT NOOV vs p3rc24|e6irm225(15/46): rem=31(26d) ALL=+32.81 TR=+27.1 OOS=+40.7 WR=69.2% PF=3.79 WF5=5/5 D=0.50 2x=+18.8 3/3 yrs+ ttl=1:+16.9(100%)!): prev_day EN2UC EF_DiD ≤ -0.186, остаток 14:00→16:00 AIR RES ∈ (-600, -100] б.п. (CONT→SHORT, удержание 120м до 18:00). ONLY1M n=46(36d): ALL +46.60 TR +19.9 OOS +84.5 WR 78.9% PF 9.45 WF5 4/5 D=0.34 2x +32.6 P0=1.000 3/3 yrs+ (+49.1/+15.2/+68.3) ttl=5:+89.4(100%). 1m THR 5/5 strict; 5/5 CTRL. CH 5m parity @1600: A=93.3% corr=+0.914. Строгий SHADOW 0/5.",
+        "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 16:00 МСК на CORE-25 TQBR, удержание 120м до 18:00). Базовый план: шорт, цель -1.0%, стоп +0.7%.",
+    ),
+    "pdfmxmed_omgul824_nofx4_1500_airdn45_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "2nd OMGUL (масштабирование Log Omega ratio на expanding Ulcer index из Ит. 142, Итерация 143, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в редком слоте FORTS 15:00 МСК NOFX4 DN45 SHORT (0 других активных AIR DN_S детекторов в слоте 15:00!): prev_day OMGUL F_MX−med(ALL6) ≤ -0.824, остаток 12:00→15:00 AIR RES ∈ (-500, -45] б.п. (CONT→SHORT, удержание 120м до 17:00). ONLY1M n=30(27d): ALL +44.21 TR +57.2 OOS +24.7 WR 83.3% PF 3.97 WF5 5/5 D=0.31 2x +33.4 P0=1.000 3/3 yrs+ (+11.5/+39.9/+58.6) ttl=5:+15.7(80%). 1m THR 4/5 strict; 5/5 CTRL. CH 5m parity @1500: A=95.1% corr=+0.930. Строгий SHADOW 0/5.",
+        "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 15:00 МСК на NOFX4 FORTS, удержание 120м до 17:00). Базовый план: шорт, цель -0.8%, стоп +0.7%.",
+    ),
+    "r2efdid_ac1e8152_nofx4_1500_airdn45_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ AC1E8 (lag-1 автокорреляция |Δ| сглаженной EMA(0.08) кривой, резерв Ит. 142 → Итерация 143, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в редком слоте FORTS 15:00 МСК NOFX4 DN45 SHORT (0 др. активных AIR DN_S; EXACT NOOV vs #318 omgul(10/59): rem=49(38d) ALL=+31.96 OOS=+72.3 WR=85.0% PF=11.08 D=0.18 2x=+21.2 3/3 yrs+ ttl=7:+52.6(86%)!): 2д AC1E8 EF_DiD ≤ -0.152, остаток 12:00→15:00 AIR RES ∈ (-500, -45] б.п. (CONT→SHORT, удержание 120м до 17:00). ONLY1M n=59(45d): ALL +35.75 TR +21.7 OOS +56.3 WR 75.0% PF 6.20 WF5 5/5 D=0.18 2x +25.0 P0=1.000 3/3 yrs+ (+42.2/+20.8/+45.7) ttl=9:+41.6(78%). 1m THR 5/5 strict; 5/5 CTRL. CH 5m parity @1500: A=87.5% corr=+0.816. Строгий SHADOW 0/5.",
+        "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 15:00 МСК на NOFX4 FORTS, удержание 120м до 17:00). Базовый план: шорт, цель -0.8%, стоп +0.7%.",
+    ),
+    "pdemetdom_bj9sl350_nofx4_1740_airdn45_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ BJ9SL (проекция на функцию Бесселя первого рода J1(9u) по expanding OLS-наклону, Итерация 143, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в редком слоте FORTS 17:40 МСК NOFX4 DN45 SHORT h=60м (EXACT NOOV vs qcur30|cos425(12/43): rem=31(24d) ALL=+35.47 TR=+35.3 OOS=+35.7 WR=76.9% PF=4.98 WF5=5/5 D=0.51 2x=+24.8 3/3 yrs+ ttl=7:+38.1(100%)!): prev_day BJ9SL E_MET−E_DOM ≥ +0.350, остаток 15:00→17:40 AIR RES ∈ (-500, -45] б.п. (CONT→SHORT, удержание 60м до 18:40). ONLY1M n=43(33d): ALL +25.07 TR +28.7 OOS +20.0 WR 61.1% PF 2.62 WF5 5/5 D=0.51 2x +14.4 P0=0.963 3/3 yrs+ (+30.7/+22.8/+24.4) ttl=9:+29.3(89%). 1m THR 5/5 strict; 5/5 CTRL. CH 5m parity @1740: A=96.8% corr=+0.825. Строгий SHADOW 0/5.",
+        "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 17:40 МСК на NOFX4 FORTS, удержание 60м до 18:40). Базовый план: шорт, цель -0.6%, стоп +0.6%.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
