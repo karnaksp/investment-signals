@@ -73,6 +73,11 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_sym_triangle_breakout_long",
         "swing_nr7_context_break_short",
         "swing_id_nr4_expansion_short",
+        # Swing Pattern Lab discovered multi-day detectors (Track 2 + Track 4)
+        "swing_linreg_chan_rev_short",
+        "swing_clenow_r2_pb_short",
+        "swing_donchian_pb_short",
+        "swing_rs_pb_cont_short",
     }
 )
 
@@ -122,6 +127,10 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_sym_triangle_breakout_long": "Симметричный треугольник (пробой вверх)",
     "swing_nr7_context_break_short": "NR7 пробой вниз по контексту 20д",
     "swing_id_nr4_expansion_short": "ID/NR4 сжатие → выход вниз",
+    "swing_linreg_chan_rev_short": "Регрессионный канал: отбой от +2σ вниз",
+    "swing_clenow_r2_pb_short": "Clenow R² нисходящий тренд: откат вниз",
+    "swing_donchian_pb_short": "Donchian 20д пробой + ретест вниз",
+    "swing_rs_pb_cont_short": "Слабость к IMOEX: откат и продолжение вниз",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"

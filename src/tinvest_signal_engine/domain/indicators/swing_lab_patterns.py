@@ -7,6 +7,7 @@ they are never part of the static baseline allowlist.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+import math
 from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.indicators.swing_patterns import (
@@ -19,6 +20,10 @@ if TYPE_CHECKING:
     from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
 
 SwingLabDetectorFn = Callable[[str, str, Sequence[DailyBar]], "SwingCandidate | None"]
+SwingLabBenchmarkDetectorFn = Callable[
+    [str, str, Sequence[DailyBar], Sequence[DailyBar]],
+    "SwingCandidate | None",
+]
 
 
 def _true_range(cur: DailyBar, prev_close: float) -> float:
@@ -76,6 +81,24 @@ def _ols_line(points: Sequence[tuple[int, float]]) -> tuple[float, float] | None
         return None
     slope = sum((p[0] - mx) * (p[1] - my) for p in points) / denom
     return slope, my - slope * mx
+
+
+def _ols_series_stats(ys: Sequence[float]) -> tuple[float, float, float, float] | None:
+    """Return (slope, intercept, r_squared, residual_std) for evenly spaced values ``ys``."""
+    n = len(ys)
+    if n < 3:
+        return None
+    mx = (n - 1) / 2.0
+    my = sum(ys) / n
+    denom = sum((i - mx) ** 2 for i in range(n))
+    if denom <= 1e-12:
+        return None
+    slope = sum((i - mx) * (ys[i] - my) for i in range(n)) / denom
+    intercept = my - slope * mx
+    ss_res = sum((ys[i] - (intercept + slope * i)) ** 2 for i in range(n))
+    ss_tot = sum((y - my) ** 2 for y in ys)
+    r2 = (1.0 - ss_res / ss_tot) if ss_tot > 1e-12 else 0.0
+    return slope, intercept, r2, math.sqrt(ss_res / n)
 
 
 def detect_swing_tight_3bar_coil_short(
@@ -295,12 +318,238 @@ def detect_swing_id_nr4_expansion_short(
     return None
 
 
+def detect_swing_linreg_chan_rev_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect failed upper-rail (+2σ) poke inside a downward 30-weekday OLS regression channel."""
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars)
+    if len(wb) < 35:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    atr14 = compute_daily_atr(wb, period=14)
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if atr14 <= 0.0 or avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.0:
+        return None
+    ols = _ols_series_stats([b.close for b in wb[-31:-1]])
+    if ols is None:
+        return None
+    slope, intercept, r2, sd = ols
+    if not (slope < 0.0 and r2 >= 0.35 and sd > 0.0):
+        return None
+    mid_proj = intercept + slope * 30.0
+    upper_spike = mid_proj + 2.0 * sd
+    upper_reclaim = mid_proj + 1.5 * sd
+    if (
+        (prev.high > upper_spike or last.high > upper_spike)
+        and last.close < upper_reclaim
+        and _bar_close_pos(last) <= 0.35
+    ):
+        return build_swing_candidate(
+            ticker=ticker,
+            instrument_id=instrument_id,
+            signal_type="swing_linreg_chan_rev_short",
+            direction="short",
+            last_bar=last,
+            daily_atr=atr14,
+            stop_atr_mult=1.25,
+            tp1_atr_mult=1.2,
+            tp2_atr_mult=2.6,
+            holding_window_ru="3–7 дн.",
+            reasons=(
+                f"Нисходящий регрессионный канал 30д (R²={r2:.2f})",
+                f"отбой от верхней границы +2σ ({upper_spike:g}) с закрытием ниже {upper_reclaim:g}",
+                f"объём {vol_ratio:.1f}x к норме",
+            ),
+            has_volume_confirm=vol_ratio >= 1.2,
+        )
+    return None
+
+
+def detect_swing_clenow_r2_pb_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect inverted Clenow log-regression downtrend (L=40, R²>=0.45) pullback breakdown."""
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars)
+    if len(wb) < 45:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    atr14 = compute_daily_atr(wb, period=14)
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if atr14 <= 0.0 or avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.15:
+        return None
+    ols = _ols_series_stats([math.log(max(1e-9, b.close)) for b in wb[-41:-1]])
+    if ols is None:
+        return None
+    slope, _, r2, _ = ols
+    if (
+        slope < 0.0
+        and r2 >= 0.45
+        and prev.close > wb[-4].close
+        and last.close < prev.low
+        and _bar_close_pos(last) <= 0.40
+    ):
+        adj_slope_pct = slope * r2 * 252.0 * 100.0
+        return build_swing_candidate(
+            ticker=ticker,
+            instrument_id=instrument_id,
+            signal_type="swing_clenow_r2_pb_short",
+            direction="short",
+            last_bar=last,
+            daily_atr=atr14,
+            stop_atr_mult=1.25,
+            tp1_atr_mult=1.2,
+            tp2_atr_mult=2.6,
+            holding_window_ru="3–7 дн.",
+            reasons=(
+                f"Clenow R²-канал 40д (R²={r2:.2f}, наклон {adj_slope_pct:.0f}% год.)",
+                f"откат вверх исчерпан: закрытие под минимумом {prev.low:g}",
+                f"объём {vol_ratio:.1f}x к норме",
+            ),
+            has_volume_confirm=True,
+        )
+    return None
+
+
+def detect_swing_donchian_pb_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect 20-day Donchian breakdown followed by low-volume pullback retest and resumption.
+
+    Uses raw bars intentionally so 24/7 crypto perpetuals (SPBDMFUT) keep weekend structure.
+    """
+    if len(bars) < 30:
+        return None
+    last = bars[-1]
+    prev = bars[-2]
+    atr14 = compute_daily_atr(bars, period=14)
+    avg_vol = _avg_prior_volume(bars, window=20)
+    if atr14 <= 0.0 or avg_vol <= 0.0:
+        return None
+    n = len(bars)
+    for k in range(2, 7):
+        jb = n - 1 - k
+        if jb < 21:
+            break
+        don_low = min(b.low for b in bars[jb - 20 : jb])
+        if bars[jb].close >= don_low:
+            continue
+        pb = bars[jb + 1 : n - 1]
+        if (
+            pb
+            and max(b.high for b in pb) >= don_low - 0.35 * atr14
+            and max(b.close for b in pb) <= don_low + 1.2 * atr14
+        ):
+            pb_vol = sum(b.volume for b in pb) / len(pb)
+            if (
+                pb_vol < avg_vol * 1.15
+                and last.close < prev.low
+                and last.close < don_low
+                and _bar_close_pos(last) <= 0.40
+            ):
+                vol_ratio = last.volume / avg_vol
+                return build_swing_candidate(
+                    ticker=ticker,
+                    instrument_id=instrument_id,
+                    signal_type="swing_donchian_pb_short",
+                    direction="short",
+                    last_bar=last,
+                    daily_atr=atr14,
+                    stop_atr_mult=1.25,
+                    tp1_atr_mult=1.2,
+                    tp2_atr_mult=2.6,
+                    holding_window_ru="3–7 дн.",
+                    reasons=(
+                        f"Пробой 20д Donchian ({don_low:g}) {k} дн. назад",
+                        "ретест снизу на пониженном объёме",
+                        f"возобновление снижения под {prev.low:g}",
+                    ),
+                    has_volume_confirm=vol_ratio >= 1.2,
+                )
+    return None
+
+
+def detect_swing_rs_pb_cont_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+    benchmark_bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect RS laggard vs benchmark (20w log RS <= -4%) resuming down after a 3-day bounce."""
+    if not bars or not benchmark_bars or bars[-1].ts.weekday() >= 5:
+        return None
+    t_map = {b.ts.date(): b for b in bars if b.ts.weekday() < 5 and b.close > 0.0}
+    b_map = {b.ts.date(): b for b in benchmark_bars if b.ts.weekday() < 5 and b.close > 0.0}
+    days = sorted(set(t_map) & set(b_map))
+    if len(days) < 25 or days[-1] != bars[-1].ts.date():
+        return None
+    at = [t_map[d] for d in days]
+    ab = [b_map[d] for d in days]
+    last = at[-1]
+    prev = at[-2]
+    atr14 = compute_daily_atr(at, period=14)
+    avg_vol = _avg_prior_volume(at, window=20)
+    if atr14 <= 0.0 or avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.10:
+        return None
+    d_rs20 = math.log(last.close / ab[-1].close) - math.log(at[-21].close / ab[-21].close)
+    if (
+        d_rs20 <= -0.04
+        and prev.close > at[-5].close
+        and last.close < prev.low
+        and _bar_close_pos(last) <= 0.35
+    ):
+        return build_swing_candidate(
+            ticker=ticker,
+            instrument_id=instrument_id,
+            signal_type="swing_rs_pb_cont_short",
+            direction="short",
+            last_bar=last,
+            daily_atr=atr14,
+            stop_atr_mult=1.3,
+            tp1_atr_mult=1.2,
+            tp2_atr_mult=2.6,
+            holding_window_ru="3–7 дн.",
+            reasons=(
+                f"Отставание от IMOEX за 20д ({d_rs20 * 100:.1f}%)",
+                f"откат завершён: пробой минимума {prev.low:g}",
+                f"объём {vol_ratio:.1f}x к норме",
+            ),
+            has_volume_confirm=vol_ratio >= 1.2,
+            global_parity_aligned=True,
+        )
+    return None
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
         "swing_sym_triangle_breakout_long",
         "swing_nr7_context_break_short",
         "swing_id_nr4_expansion_short",
+        "swing_linreg_chan_rev_short",
+        "swing_clenow_r2_pb_short",
+        "swing_donchian_pb_short",
+        "swing_rs_pb_cont_short",
     }
 )
 
@@ -309,6 +558,13 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_sym_triangle_breakout_long,
     detect_swing_nr7_context_break_short,
     detect_swing_id_nr4_expansion_short,
+    detect_swing_linreg_chan_rev_short,
+    detect_swing_clenow_r2_pb_short,
+    detect_swing_donchian_pb_short,
+)
+
+SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
+    detect_swing_rs_pb_cont_short,
 )
 
 
@@ -320,12 +576,14 @@ def detect_swing_lab_candidates(
     benchmark_bars: Sequence[DailyBar] = (),
 ) -> list[SwingCandidate]:
     """Run all registered Swing Pattern Lab detectors on ``bars``."""
-    _ = benchmark_bars
-    if not SWING_LAB_DETECTORS:
-        return []
     out: list[SwingCandidate] = []
     for detector in SWING_LAB_DETECTORS:
         cand = detector(ticker, instrument_id, bars)
         if cand is not None:
             out.append(cand)
+    if benchmark_bars:
+        for bench_detector in SWING_LAB_BENCHMARK_DETECTORS:
+            cand = bench_detector(ticker, instrument_id, bars, benchmark_bars)
+            if cand is not None:
+                out.append(cand)
     return out

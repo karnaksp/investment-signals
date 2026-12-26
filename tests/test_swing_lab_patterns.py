@@ -6,11 +6,16 @@ from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 
 from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
+    SWING_LAB_BENCHMARK_DETECTORS,
     SWING_LAB_DETECTORS,
     SWING_LAB_SHADOW_SIGNAL_TYPES,
+    detect_swing_clenow_r2_pb_short,
+    detect_swing_donchian_pb_short,
     detect_swing_id_nr4_expansion_short,
     detect_swing_lab_candidates,
+    detect_swing_linreg_chan_rev_short,
     detect_swing_nr7_context_break_short,
+    detect_swing_rs_pb_cont_short,
     detect_swing_sym_triangle_breakout_long,
     detect_swing_tight_3bar_coil_short,
 )
@@ -53,14 +58,20 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_sym_triangle_breakout_long",
             "swing_nr7_context_break_short",
             "swing_id_nr4_expansion_short",
+            "swing_linreg_chan_rev_short",
+            "swing_clenow_r2_pb_short",
+            "swing_donchian_pb_short",
+            "swing_rs_pb_cont_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 4
+    assert len(SWING_LAB_DETECTORS) == 7
+    assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     for sig in expected:
         assert sig in SWING_SIGNAL_TYPES
         assert sig in SWING_SIGNAL_LABELS_RU
     assert detect_swing_lab_candidates("SBER", "SBER_TQBR", _bars()) == []
+    assert detect_swing_lab_candidates("SBER", "SBER_TQBR", _bars(), benchmark_bars=_bars()) == []
 
 
 def test_tight_3bar_coil_short_triggers_and_ignores_weekends() -> None:
@@ -157,3 +168,105 @@ def test_id_nr4_expansion_short_triggers() -> None:
     assert cand is not None
     assert cand.signal_type == "swing_id_nr4_expansion_short"
     assert cand.direction == "short"
+
+
+def test_linreg_chan_rev_short_triggers_and_ignores_weekends() -> None:
+    dates = _weekdays(36)
+    bars: list[DailyBar] = []
+    # Smooth downward channel over 35 bars with oscillating residuals so R^2 >= 0.35 and sd > 0
+    for i in range(35):
+        trend = 130.0 - i * 0.7
+        osc = 1.5 if i % 2 == 0 else -1.5
+        px = trend + osc
+        bars.append(DailyBar(dates[i], px, px + 1.0, px - 1.0, px, 1000.0))
+    # Spike above projected upper +2 sigma rail (~105.5 + 3.0 = 108.5) then reject back below +1.5 sigma (~107.75)
+    bars.append(DailyBar(dates[35], 106.5, 111.5, 104.0, 104.4, 1300.0))
+
+    cand = detect_swing_linreg_chan_rev_short("ROSN", "ROSN_TQBR", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_linreg_chan_rev_short"
+    assert cand.direction == "short"
+
+    saturday = datetime(2026, 2, 28, 10, 0, tzinfo=UTC)
+    assert saturday.weekday() == 5
+    bars_sat = [*bars[:-1], DailyBar(saturday, 106.5, 111.5, 104.0, 104.4, 1300.0)]
+    assert detect_swing_linreg_chan_rev_short("ROSN", "ROSN_TQBR", bars_sat) is None
+
+
+def test_clenow_r2_pb_short_triggers_and_ignores_weekends() -> None:
+    dates = _weekdays(46)
+    bars: list[DailyBar] = []
+    # Clean exponential downtrend over 42 bars (high R^2, negative slope)
+    for i in range(42):
+        px = 150.0 * (0.992**i)
+        bars.append(DailyBar(dates[i], px + 0.3, px + 1.2, px - 1.2, px, 1000.0))
+    # Small 3-bar bounce so prev.close > wb[-4].close
+    base = bars[-1].close
+    bars.append(DailyBar(dates[42], base, base + 1.5, base - 0.5, base + 1.0, 900.0))
+    bars.append(DailyBar(dates[43], base + 1.0, base + 2.5, base + 0.5, base + 2.0, 900.0))
+    bars.append(DailyBar(dates[44], base + 2.0, base + 3.2, base + 1.2, base + 2.8, 900.0))
+    # Breakdown bar closing below prev.low with volume >= 1.15x and weak close_pos <= 0.40
+    bars.append(DailyBar(dates[45], base + 2.6, base + 2.8, base - 2.5, base - 2.2, 1500.0))
+
+    cand = detect_swing_clenow_r2_pb_short("GAZP", "GAZP_TQBR", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_clenow_r2_pb_short"
+    assert cand.direction == "short"
+
+    sunday = datetime(2026, 3, 15, 10, 0, tzinfo=UTC)
+    assert sunday.weekday() == 6
+    bars_sun = [*bars[:-1], DailyBar(sunday, base + 2.6, base + 2.8, base - 2.5, base - 2.2, 1500.0)]
+    assert detect_swing_clenow_r2_pb_short("GAZP", "GAZP_TQBR", bars_sun) is None
+
+
+def test_donchian_pb_short_triggers_on_raw_24x7_bars() -> None:
+    base = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
+    # 26 bars forming a 20d Donchian low at 98.0 (including weekends for crypto perpetuals)
+    bars = [
+        DailyBar(base + timedelta(days=i), 100.0, 102.0, 98.0, 100.0, 1000.0)
+        for i in range(26)
+    ]
+    # Breakdown bar (k=3 bars before trigger) closes at 94.0 < 98.0
+    bars.append(DailyBar(base + timedelta(days=26), 99.0, 99.2, 93.5, 94.0, 1400.0))
+    # Low-volume pullback bars retesting near 98.0 without closing above don_low + 1.2*ATR
+    bars.append(DailyBar(base + timedelta(days=27), 94.0, 97.5, 93.8, 96.5, 800.0))
+    bars.append(DailyBar(base + timedelta(days=28), 96.5, 98.2, 95.8, 97.0, 800.0))
+    # Trigger bar breaks below prev.low and stays below 98.0 with close_pos <= 0.40
+    last_dt = base + timedelta(days=29)
+    bars.append(DailyBar(last_dt, 97.0, 97.2, 92.0, 92.5, 1300.0))
+
+    cand = detect_swing_donchian_pb_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars)
+    assert cand is not None
+    assert cand.signal_type == "swing_donchian_pb_short"
+    assert cand.direction == "short"
+
+
+def test_rs_pb_cont_short_triggers_via_benchmark_registry() -> None:
+    dates = _weekdays(30)
+    # Benchmark (IMOEX) flat around 3000
+    bench = [
+        DailyBar(dates[i], 3000.0, 3015.0, 2985.0, 3000.0, 10000.0)
+        for i in range(30)
+    ]
+    # Stock lags sharply over 20 weekdays (~-12% vs IMOEX) then bounces 3 bars and breaks down
+    bars: list[DailyBar] = []
+    for i in range(25):
+        px = 100.0 * (0.994**i)
+        bars.append(DailyBar(dates[i], px + 0.2, px + 1.0, px - 1.0, px, 1000.0))
+    b0 = bars[-1].close
+    bars.append(DailyBar(dates[25], b0, b0 + 0.8, b0 - 0.5, b0 + 0.4, 900.0))
+    bars.append(DailyBar(dates[26], b0 + 0.4, b0 + 1.5, b0 + 0.1, b0 + 1.2, 900.0))
+    bars.append(DailyBar(dates[27], b0 + 1.2, b0 + 2.2, b0 + 0.8, b0 + 1.8, 900.0))
+    bars.append(DailyBar(dates[28], b0 + 1.8, b0 + 2.4, b0 + 1.0, b0 + 2.0, 900.0))
+    bars.append(DailyBar(dates[29], b0 + 1.9, b0 + 2.1, b0 - 2.5, b0 - 2.2, 1400.0))
+
+    cand = detect_swing_rs_pb_cont_short("MTLR", "MTLR_TQBR", bars, bench)
+    assert cand is not None
+    assert cand.signal_type == "swing_rs_pb_cont_short"
+    assert cand.direction == "short"
+
+    # Also verify registry wiring forwards benchmark_bars and stays silent when omitted
+    found = detect_swing_lab_candidates("MTLR", "MTLR_TQBR", bars, benchmark_bars=bench)
+    assert any(c.signal_type == "swing_rs_pb_cont_short" for c in found)
+    found_no_bench = detect_swing_lab_candidates("MTLR", "MTLR_TQBR", bars)
+    assert all(c.signal_type != "swing_rs_pb_cont_short" for c in found_no_bench)
