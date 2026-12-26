@@ -761,6 +761,7 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "pdefoil_fgd_ruac225_hb115_sup_eq_1800_resup100_fade_short",
             "r2flv25_fsi_exls420_allb_eq_1600_resup100_cont_long",
             "pdefbnk_fcr_rc3sq20_nofx4_1530_airdn45_cont_short",
+            "pdflv25_fgd_rms2s20_nofx4_1200_airdn45_cont_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -7694,7 +7695,7 @@ def test_iter63_per18_eq1600_and_rngc45_mxri_rsj_sizing() -> None:
     assert st in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
     assert signal_type_label_ru(st) != st
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 288
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 289
 
 
 def test_iter64_brbm1800_pclv20_eq1700_and_per18_eram_sizing() -> None:
@@ -16820,7 +16821,7 @@ def test_iter126_sizing_270_3w_and_274_solo() -> None:
 
     assert evaluate_r2efdid_cvm125_allb_eq_1800_resdn100_fade_long_universe({}) == []
     assert evaluate_r2efoil_fri_ddac325_allb_eq_1500_resup100_cont_long_universe({}) == []
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 288
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 289
 
 
 def test_iter127_first_trc2_forts1530_and_first_ruac2_eq1800() -> None:
@@ -16848,7 +16849,7 @@ def test_iter127_first_trc2_forts1530_and_first_ruac2_eq1800() -> None:
     assert signal_type_label_ru(st2) != st2
     assert SIGNAL_PLAYBOOKS[st1][0] == GROUP_SHADOW
     assert SIGNAL_PLAYBOOKS[st2][0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 288
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 289
 
     # Empty / degenerate inputs return cleanly
     assert _trc2_from_rets({}) is None
@@ -16933,7 +16934,7 @@ def test_iter128_first_exls4_eq1600_and_275_276_sizing() -> None:
     assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
     assert signal_type_label_ru(st) != st
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 288
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 289
 
     # Degenerate/empty inputs return cleanly
     assert _exls4_from_rets({}) is None
@@ -17007,7 +17008,7 @@ def test_iter129_first_rc3sq_forts1530_and_277_sizing() -> None:
     assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
     assert signal_type_label_ru(st) != st
     assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 288
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 289
 
     # Degenerate/empty inputs return cleanly
     assert _rc3sq_from_rets({}) is None
@@ -17054,6 +17055,74 @@ def test_iter129_first_rc3sq_forts1530_and_277_sizing() -> None:
     assert v_rsj277 is not None and math.isfinite(v_rsj277)
     assert (
         evaluate_pdefbnk_fcr_rc3sq20_nofx4_1530_airdn45_cont_short_universe(
+            uni, cbr_key_rate_dates=frozenset({cur_d.isoformat()})
+        )
+        == []
+    )
+
+
+def test_iter130_first_rms2s_forts1200_and_278_sizing() -> None:
+    """Iter 130: pure-stdlib RMS2S detector, 278 zero-drop RSK sizing, catalog/RU labels."""
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        _ALPHA_LAB_E_MET_TQBR,
+        _compute_prev_all6_rv25_bucket_minus_froot_rms2s,
+        _compute_prev_e_sec_minus_froot_rsk,
+        _rms2s_from_rets,
+        evaluate_pdflv25_fgd_rms2s20_nofx4_1200_airdn45_cont_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    st = "pdflv25_fgd_rms2s20_nofx4_1200_airdn45_cont_short"
+    assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert signal_type_label_ru(st) != st
+    assert SIGNAL_PLAYBOOKS[st][0] == GROUP_SHADOW
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 289
+
+    assert _rms2s_from_rets({}) is None
+    assert _rms2s_from_rets({i * 60: 1.0 for i in range(10)}) is None
+    assert _compute_prev_all6_rv25_bucket_minus_froot_rms2s({}, "2026-12-22") is None
+    assert (
+        _compute_prev_e_sec_minus_froot_rsk({}, "2026-12-22", _ALPHA_LAB_E_MET_TQBR) is None
+    )
+    assert evaluate_pdflv25_fgd_rms2s20_nofx4_1200_airdn45_cont_short_universe({}) == []
+
+    ser = {600 + i * 60: -40.0 * math.sin(i * 0.65) for i in range(10)}
+    vr = _rms2s_from_rets(ser, min_bars=7)
+    assert vr is not None and math.isfinite(vr) and -1.0 <= vr <= 1.0
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    prev_d = date(2026, 12, 21)
+    uni: dict[str, list[TradeBar5m]] = {}
+    for sym in sorted(_ALPHA_LAB_E_MET_TQBR):
+        uni[sym] = [_bar(prev_d, 9 + i, 55, 100.0 + 1.8 * (i % 4)) for i in range(9)] + [
+            _bar(cur_d, 9 + i, 55, 100.0 + 0.3 * (i % 2)) for i in range(3)
+        ]
+    for root, amp in (("GD", 0.9), ("SV", 1.2), ("MX", 0.6), ("RI", 0.7), ("Si", 0.4), ("CR", 0.5)):
+        uni[f"{root}H7_SPBFUT"] = [
+            _bar(prev_d, 9 + i, 55, 100.0 + amp * math.sin(i * 0.9)) for i in range(9)
+        ] + [
+            _bar(cur_d, 9 + i, 55, 100.0 + 0.2 * math.cos(i * 0.7)) for i in range(3)
+        ]
+    v_rsk = _compute_prev_e_sec_minus_froot_rsk(
+        uni, cur_d.isoformat(), _ALPHA_LAB_E_MET_TQBR, target_root="GD", min_members=3
+    )
+    assert v_rsk is not None and math.isfinite(v_rsk)
+    assert (
+        evaluate_pdflv25_fgd_rms2s20_nofx4_1200_airdn45_cont_short_universe(
             uni, cbr_key_rate_dates=frozenset({cur_d.isoformat()})
         )
         == []
