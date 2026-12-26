@@ -50,6 +50,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_vpt_brk20_mid_short,
     detect_swing_vsa_effort_no_res_short,
     detect_swing_vwap10_pb_short,
+    detect_swing_vwrsi10_gap_m8_short,
 )
 from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
 from tinvest_signal_engine.domain.signal_horizon import (
@@ -123,10 +124,11 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_vwap10_pb_short",
             "swing_allig_mouth_short",
             "swing_kvo_sig_dn_ols_short",
+            "swing_vwrsi10_gap_m8_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 33
+    assert len(SWING_LAB_DETECTORS) == 34
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -1269,3 +1271,54 @@ def test_kvo_sig_dn_ols_short_triggers_guards_weekends_and_slice_parity() -> Non
     assert detect_swing_kvo_sig_dn_ols_short("SBER", "SBER_TQBR", bars_sat) is None
     assert detect_swing_kvo_sig_dn_ols_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
     assert detect_swing_kvo_sig_dn_ols_short("SiH7", "SiH7_SPBFUT", bars_sat) is not None
+
+
+def test_vwrsi10_gap_m8_short_triggers_guards_weekends_and_slice_parity() -> None:
+    dates = _weekdays(135)
+    # Mild low-volume up-drift paired with heavier down-days creates VW-RSI(10) - RSI(10) <= -8
+    bars: list[DailyBar] = []
+    px = 120.0
+    for i in range(130):
+        if i % 3 == 0:
+            nxt = px - 1.2
+            bars.append(DailyBar(dates[i], px, px + 0.4, nxt - 0.3, nxt, 5000.0))
+        else:
+            nxt = px + 0.8
+            bars.append(DailyBar(dates[i], px, nxt + 0.3, px - 0.3, nxt, 600.0))
+        px = nxt
+    prev_lo = bars[-1].low
+    # Heavy-volume breakdown closing below prior low in lower 40% of range
+    bars.append(
+        DailyBar(dates[130], prev_lo + 0.3, prev_lo + 0.5, prev_lo - 4.0, prev_lo - 3.6, 8000.0)
+    )
+    sample = bars[:131]
+
+    cand = detect_swing_vwrsi10_gap_m8_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_vwrsi10_gap_m8_short"
+    assert cand.direction == "short"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_vwrsi10_gap_m8_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Close above upper 40% or equal volume must fail
+    last = sample[-1]
+    assert (
+        detect_swing_vwrsi10_gap_m8_short(
+            "SBER",
+            "SBER_TQBR",
+            [*sample[:-1], DailyBar(last.ts, last.open, last.high, last.low, last.low + 0.8 * (last.high - last.low), last.volume)],
+        )
+        is None
+    )
+    flat_vol = [DailyBar(b.ts, b.open, b.high, b.low, b.close, 1000.0) for b in sample]
+    assert detect_swing_vwrsi10_gap_m8_short("SBER", "SBER_TQBR", flat_vol) is None
+
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*sample[:-1], DailyBar(sat, last.open, last.high, last.low, last.close, last.volume)]
+    assert detect_swing_vwrsi10_gap_m8_short("SBER", "SBER_TQBR", bars_sat) is None
+    assert detect_swing_vwrsi10_gap_m8_short("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_sat) is None
+    assert detect_swing_vwrsi10_gap_m8_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_sat) is not None

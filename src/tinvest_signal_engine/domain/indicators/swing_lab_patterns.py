@@ -2477,6 +2477,82 @@ def detect_swing_kvo_sig_dn_ols_short(
     )
 
 
+def _wilder_vwrsi(closes: Sequence[float], volumes: Sequence[float], period: int) -> float:
+    """Compute volume-weighted Wilder RSI over ``closes`` and ``volumes``."""
+    if len(closes) < period + 2 or len(volumes) != len(closes) or period <= 0:
+        return 50.0
+    vg = 0.0
+    vl = 0.0
+    for idx in range(1, period + 1):
+        diff = closes[idx] - closes[idx - 1]
+        weight = max(0.0, volumes[idx])
+        if diff > 0.0:
+            vg += diff * weight
+        else:
+            vl -= diff * weight
+    avg_gain = vg / period
+    avg_loss = vl / period
+    for idx in range(period + 1, len(closes)):
+        diff = closes[idx] - closes[idx - 1]
+        weight = max(0.0, volumes[idx])
+        gain = diff * weight if diff > 0.0 else 0.0
+        loss = -diff * weight if diff < 0.0 else 0.0
+        avg_gain = (avg_gain * (period - 1) + gain) / period
+        avg_loss = (avg_loss * (period - 1) + loss) / period
+    if avg_gain + avg_loss <= 1e-12:
+        return 50.0
+    if avg_loss <= 1e-12:
+        return 100.0
+    return 100.0 - (100.0 / (1.0 + avg_gain / avg_loss))
+
+
+def detect_swing_vwrsi10_gap_m8_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect volume-weighted RSI(10) lagging price RSI(10) by <= -8 pts on breakdown.
+
+    Uses a bounded 120-bar trailing slice so Wilder RMA(10) matches the live scanner window
+    with zero truncation drift. Filters thin weekend bars on TQBR and US equity perpetuals.
+    """
+    fb = _bars_for_regime_filter(ticker, instrument_id, bars)
+    if fb is None or len(fb) < 26:
+        return None
+    sub = fb[-120:]
+    last = sub[-1]
+    prev = sub[-2]
+    if last.close >= prev.low or _bar_close_pos(last) > 0.40:
+        return None
+    closes = [b.close for b in sub]
+    volumes = [b.volume for b in sub]
+    rsi10 = _wilder_rsi(closes, 10)
+    vwrsi10 = _wilder_vwrsi(closes, volumes, 10)
+    gap = vwrsi10 - rsi10
+    if gap > -8.0:
+        return None
+    atr14 = compute_daily_atr(sub[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_vwrsi10_gap_m8_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Расхождение VW-RSI(10) − RSI(10) = {gap:+.1f} п. (объёмный отток слабее цены)",
+            f"слом минимума пред. дня {prev.low:g} (закрытие ≤40% диапазона)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -2516,6 +2592,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_vwap10_pb_short",
         "swing_allig_mouth_short",
         "swing_kvo_sig_dn_ols_short",
+        "swing_vwrsi10_gap_m8_short",
     }
 )
 
@@ -2553,6 +2630,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_vwap10_pb_short,
     detect_swing_allig_mouth_short,
     detect_swing_kvo_sig_dn_ols_short,
+    detect_swing_vwrsi10_gap_m8_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
