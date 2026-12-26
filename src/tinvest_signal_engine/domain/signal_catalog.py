@@ -2299,6 +2299,24 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "ПЕРВЫЙ MIQAD (сдвиг ранней/поздней квадратурной когерентности lag-1 на кривой expanding Donchian-midpoint offset mid, Итерация 149, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в CORE-25 14:00 МСК ALLB UP100 SHORT: prev_day MIQAD E_DOM−F_RI ≤ -0.40416, остаток 12:00→14:00 AIR RES ∈ [+100, +600) б.п. (FADE→SHORT, удержание 120м до 16:00). ONLY1M n=78(57d): ALL +27.77 TR +14.8 OOS +46.4 WR 71.9% PF 3.34 WF5 5/5 D=0.19 2x +13.8 P0=0.989 3/3 yrs+ (+19.8/+8.1/+61.2) ttl=5:+43.4(80%). 1m THR 4/5 strict; 5/5 CTRL; EXACT ex U4(e5re2_1214|qdcms_hb|pkw1s059|SUP10): n=39(31d) ALL +15.40 TR +16.1 OOS +14.4 WR 62.5% PF 1.39 WF5 3/5 D=0.31 2x +1.4 ttl=1:+152.4. CH 5m parity @1400: A=96.6% corr=+0.827. Строгий SHADOW 0/5.",
         "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 14:00 МСК на CORE-25, удержание 120м до 16:00). Базовый план: шорт, цель -1.0%, стоп +0.7%.",
     ),
+    "r2fri_med_rww1s359_allb_eq_1200_resup100_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ RWW1S (1D расстояние Вассерштейна-1 между ранней и поздней половинами стандартизированной кривой raw rw, Итерация 150, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в CORE-25 12:00 МСК ALLB UP100 SHORT: 2д RWW1S F_RI−med ≤ -0.35946, остаток 10:00→12:00 AIR RES ∈ [+100, +600) б.п. (FADE→SHORT, удержание 120м до 14:00). ONLY1M n=38(30d): ALL +33.20 TR +19.4 OOS +52.2 WR 81.2% PF 9.24 WF5 5/5 D=0.28 2x +19.2 P0=0.996 3/3 yrs+ (+28.1/+19.2/+47.9) ttl=5:+48.5(100%). 1m THR 4/5 strict; 5/5 CTRL; EXACT ex gccxt067_hb115(9): n=29(23d) ALL +30.20 TR +19.0 OOS +46.1 WR 75.0% PF 5.88 WF5 5/5 D=0.39 ttl=5:+48.5(100%). CH 5m parity @1200: A=94.6% corr=+0.823. Строгий SHADOW 0/5.",
+        "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 12:00 МСК на CORE-25, удержание 120м до 14:00). Базовый план: шорт, цель -1.0%, стоп +0.7%.",
+    ),
+    "pdfhv25_fsv_miw1s369_allb_eq_1700_resup100_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ MIW1S (1D расстояние Вассерштейна-1 между половинами кривой expanding Donchian-midpoint offset mid, Итерация 150, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в CORE-25 17:00 МСК ALLB UP100 SHORT: prev_day MIW1S F_HV25−SV ≥ +0.36943, остаток 15:00→17:00 AIR RES ∈ [+100, +600) б.п. (FADE→SHORT, удержание 60м до 18:00). ONLY1M n=49(33d): ALL +33.01 TR +10.7 OOS +65.3 WR 70.0% PF 7.33 WF5 5/5 D=0.47 2x +19.0 P0=0.973 3/3 yrs+ (+23.5/+11.1/+53.5) ttl=5:+50.6(80%). 1m THR 4/5 strict; 5/5 CTRL; EXACT ex U3(crrs25|mbal20|HB_SUP): n=32(22d) ALL +20.82 TR +18.7 OOS +24.0 WR 69.2% PF 2.46 WF5 5/5 D=0.35 ttl=4:+57.3(75%). CH 5m parity @1700: A=88.1% corr=+0.842. Строгий SHADOW 0/5.",
+        "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 17:00 МСК на CORE-25, удержание 60м до 18:00). Базовый план: шорт, цель -1.0%, стоп +0.7%.",
+    ),
+    "pdflv25_fsi_ruwt2116_allb_eq_1300_resup100_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ RUWT2 (статистика Ватсона U² согласия с нормальным распределением на кривой running runup ru, Итерация 150, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в CORE-25 13:00 МСК ALLB UP100 LONG: prev_day RUWT2 F_LV25−SI ≤ -0.11594, остаток 11:00→13:00 AIR RES ∈ [+100, +600) б.п. (CONT→LONG, удержание 120м до 15:00). ONLY1M n=42(33d): ALL +24.54 TR +17.5 OOS +35.0 WR 58.8% PF 2.83 WF5 5/5 D=0.35 2x +10.5 P0=0.979 3/3 yrs+ (+49.9/+11.5/+36.9) ttl=2:+42.6(50%); h=60m ALL +22.72 WR 76.5% PF 3.72 WF5 5/5 ttl=2:+58.1(100%). 1m THR 4/5 strict; 5/5 CTRL; EXACT ex at2rm13_hb(3): n=39(31d) ALL +18.65 TR +11.7 OOS +28.6 WR 56.2% PF 2.41 WF5 3/5. CH 5m parity @1300: A=95.2% corr=+0.797. Строгий SHADOW 0/5.",
+        "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 13:00 МСК на CORE-25, удержание 120м до 15:00). Базовый план: лонг, цель +1.0%, стоп -0.7%.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
