@@ -16757,6 +16757,69 @@ def test_iter125_ddac3_and_sizing_guards() -> None:
     assert hits[0].direction == "long"
 
 
+def test_iter126_sizing_270_3w_and_274_solo() -> None:
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        _ALPHA_LAB_E_MET_TQBR,
+        _compute_prev_all6_mxri_minus_fx_l4sd,
+        _compute_prev_e_sec_minus_froot_cvv,
+        evaluate_r2efdid_cvm125_allb_eq_1800_resdn100_fade_long_universe,
+        evaluate_r2efoil_fri_ddac325_allb_eq_1500_resup100_cont_long_universe,
+    )
+
+    def _bar(dd: date, hh_utc: int, mm_utc: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(dd.year, dd.month, dd.day, hh_utc, mm_utc, tzinfo=UTC),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    assert _compute_prev_all6_mxri_minus_fx_l4sd({}, "2026-12-22") is None
+    assert (
+        _compute_prev_e_sec_minus_froot_cvv(
+            {}, "2026-12-22", _ALPHA_LAB_E_MET_TQBR, target_root="CR", min_members=3
+        )
+        is None
+    )
+
+    cur_d = date(2026, 12, 22)
+    prev_d = date(2026, 12, 21)
+    flat_c = [1.0 + 0.005 * i for i in range(10)]
+    spike_c = [1.0, 1.0, 1.0, 1.0, 1.06, 1.0, 1.0, 1.0, 1.0, 1.0]
+    uni: dict[str, list[TradeBar5m]] = {}
+    for sym in sorted(_ALPHA_LAB_E_MET_TQBR):
+        uni[sym] = [_bar(prev_d, 6 + i, 55, 100.0 * spike_c[i]) for i in range(9)] + [
+            _bar(cur_d, 6, 55, 100.0)
+        ]
+    uni["CRH7_SPBFUT"] = [_bar(prev_d, 6 + i, 55, 100.0 * flat_c[i]) for i in range(9)] + [
+        _bar(cur_d, 6, 55, 100.0)
+    ]
+    uni["SIH7_SPBFUT"] = [_bar(prev_d, 6 + i, 55, 100.0 * flat_c[i]) for i in range(9)] + [
+        _bar(cur_d, 6, 55, 100.0)
+    ]
+    uni["MXH7_SPBFUT"] = [_bar(prev_d, 6 + i, 55, 100.0 * spike_c[i]) for i in range(9)] + [
+        _bar(cur_d, 6, 55, 100.0)
+    ]
+    uni["RIH7_SPBFUT"] = [_bar(prev_d, 6 + i, 55, 100.0 * spike_c[i]) for i in range(9)] + [
+        _bar(cur_d, 6, 55, 100.0)
+    ]
+    v_l4 = _compute_prev_all6_mxri_minus_fx_l4sd(uni, cur_d.isoformat())
+    assert v_l4 is not None
+    assert math.isfinite(v_l4)
+    v_cvv = _compute_prev_e_sec_minus_froot_cvv(
+        uni, cur_d.isoformat(), _ALPHA_LAB_E_MET_TQBR, target_root="CR", min_members=3
+    )
+    assert v_cvv is not None
+    assert math.isfinite(v_cvv)
+
+    assert evaluate_r2efdid_cvm125_allb_eq_1800_resdn100_fade_long_universe({}) == []
+    assert evaluate_r2efoil_fri_ddac325_allb_eq_1500_resup100_cont_long_universe({}) == []
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 284
+
+
+
 
 
 

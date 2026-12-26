@@ -42646,6 +42646,35 @@ def _compute_prev_e_sec_minus_froot_l4sd(
     return float(val) if math.isfinite(val) else None
 
 
+def _compute_prev_all6_mxri_minus_fx_l4sd(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+) -> float | None:
+    """Zero-drop 3-way L4SD sizing helper for 270 (Iter 126, 3/5 plateau, bc=+0.576,
+    inc=+6.02, P=0.9996, WF3=[9.94,1.78,8.58], lodo=+4.24, ttl=+19.59(14),
+    monotonic 4c=(-1.2/+2.5/+10.7/+57.6), CH A=85.4% corr=+0.7817):
+    prev_day avg(L4SD MX, RI) minus avg(L4SD Si, CR)."""
+    prev_day = _prev_weekday_in_bars(bars_by_inst, target_day)
+    if prev_day is None:
+        return None
+    fp = _front_day_ret_and_p10_by_root(
+        bars_by_inst, prev_day, 1110, ("MX", "RI", "SI", "CR"), min_bars=6
+    )
+    vals: dict[str, float] = {}
+    for rt in ("MX", "RI", "SI", "CR"):
+        if rt not in fp:
+            continue
+        lv = _l4sd_from_rets(fp[rt][1], min_bars=6)
+        if lv is not None and math.isfinite(lv):
+            vals[rt] = lv
+    mxri_v = [vals[r] for r in ("MX", "RI") if r in vals]
+    fx_v = [vals[r] for r in ("SI", "CR") if r in vals]
+    if not mxri_v or not fx_v:
+        return None
+    val = (sum(mxri_v) / len(mxri_v)) - (sum(fx_v) / len(fx_v))
+    return float(val) if math.isfinite(val) else None
+
+
 def _compute_prev_e_sec_minus_froot_mctr(
     bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
     target_day: str,
@@ -48162,15 +48191,32 @@ def evaluate_r2efdid_cvm125_allb_eq_1800_resdn100_fade_long_universe(
     )
     if not betas:
         return []
-    # Iteration 124 zero-drop solo sizing for 270 (5/5 plateau, na=0, n=46/56, d=+8.29,
-    # P=1.0000, WF3=[13.86,4.46,7.44], lodo=+6.24, yrs={24:+13.18,25:+7.26,26:+7.41},
-    # ttl=+22.48(14), CH A=86.1% corr=+0.8119): pd_EF_BANK-F_CR l4sd >= +0.25.
+    # Iteration 124/126 zero-drop 3-way sizing for 270 (CLOSED in Iter 126):
+    # - LIVE leg1 (5/5 plateau, na=0, d=+8.29, P=1.0000, CH A=86.1% corr=+0.8119):
+    #   pd_EF_BANK-F_CR l4sd >= +0.25.
+    # - NEW leg2 (3/5 plateau, bc=+0.576, inc=+6.02, P=0.9996, WF3=[9.94,1.78,8.58],
+    #   lodo=+4.24, ttl=+19.59(14), monotonic 4c=(-1.2/+2.5/+10.7/+57.6),
+    #   CH A=85.4% corr=+0.7817): pd_F_MXRI-FX l4sd >= +0.25.
     pd_l4sd_270 = _compute_prev_e_sec_minus_froot_l4sd(
         bars_by_inst, target_day, _ALPHA_LAB_E_BANK_TQBR, target_root="CR", min_members=2
     )
-    if pd_l4sd_270 is not None and math.isfinite(pd_l4sd_270):
-        sz_mult_270 = 1.4 if pd_l4sd_270 >= 0.25 else 0.6
+    pd_mxri_fx_l4sd_270 = _compute_prev_all6_mxri_minus_fx_l4sd(bars_by_inst, target_day)
+    has_1_270 = pd_l4sd_270 is not None and math.isfinite(pd_l4sd_270)
+    has_2_270 = pd_mxri_fx_l4sd_270 is not None and math.isfinite(pd_mxri_fx_l4sd_270)
+    if has_1_270 and has_2_270:
+        b1_270 = pd_l4sd_270 >= 0.25  # type: ignore[operator]
+        b2_270 = pd_mxri_fx_l4sd_270 >= 0.25  # type: ignore[operator]
+        sz_mult_270 = 1.6 if (b1_270 and b2_270) else (1.2 if b1_270 else (0.8 if b2_270 else 0.4))
+        sz_tag_270 = (
+            f" [3-way sizing {sz_mult_270:.1f}x: ef_l4sd={pd_l4sd_270:+.2f}, "
+            f"mxri_fx_l4sd={pd_mxri_fx_l4sd_270:+.2f}]"
+        )
+    elif has_1_270:
+        sz_mult_270 = 1.4 if pd_l4sd_270 >= 0.25 else 0.6  # type: ignore[operator]
         sz_tag_270 = f" [sizing {sz_mult_270:.1f}x: pd_EF_BANK−F_CR l4sd={pd_l4sd_270:+.2f}]"
+    elif has_2_270:
+        sz_mult_270 = 1.4 if pd_mxri_fx_l4sd_270 >= 0.25 else 0.6  # type: ignore[operator]
+        sz_tag_270 = f" [sizing {sz_mult_270:.1f}x: pd_F_MXRI−FX l4sd={pd_mxri_fx_l4sd_270:+.2f}]"
     else:
         sz_mult_270 = 1.0
         sz_tag_270 = ""
@@ -49274,6 +49320,19 @@ def evaluate_r2efoil_fri_ddac325_allb_eq_1500_resup100_cont_long_universe(
     )
     if not betas:
         return []
+    # Iteration 126 zero-drop solo sizing for 274 (5/5 plateau, na=0, n=8/29, d=+12.13,
+    # P=0.9964, WF3=[13.53,17.51,0.61], yrs={24:+36.08,25:+14.70,26:+6.71}, lodo=+8.09,
+    # CH A=97.2% corr=+0.9239; caveat: ttl=-5.33(6)): pd_EF_MET-F_CR cvv >= +0.30.
+    pd_cvv_274 = _compute_prev_e_sec_minus_froot_cvv(
+        bars_by_inst, target_day, _ALPHA_LAB_E_MET_TQBR, target_root="CR", min_members=3
+    )
+    if pd_cvv_274 is not None and math.isfinite(pd_cvv_274):
+        sz_mult_274 = 1.4 if pd_cvv_274 >= 0.30 else 0.6
+        sz_tag_274 = f" [sizing {sz_mult_274:.1f}x: pd_EF_MET−F_CR cvv={pd_cvv_274:+.2f}]"
+    else:
+        sz_mult_274 = 1.0
+        sz_tag_274 = ""
+    conf_adj_274 = 0.04 * (sz_mult_274 - 1.0)
 
     candidates: list[tuple[float, AlphaLabDetection]] = []
     for inst_u, cur, raw_pre_bps, d_iso in ready:
@@ -49292,7 +49351,8 @@ def evaluate_r2efoil_fri_ddac325_allb_eq_1500_resup100_cont_long_universe(
                     0.50,
                     0.71
                     + 0.14 * min((res_bps - min_res_bps) / 200.0, 1.0)
-                    + 0.08 * min((max_r2_efoil_fri_ddac3 - r2_ddac3) / 0.30, 1.0),
+                    + 0.08 * min((max_r2_efoil_fri_ddac3 - r2_ddac3) / 0.30, 1.0)
+                    + conf_adj_274,
                 ),
             ),
             4,
@@ -49311,7 +49371,7 @@ def evaluate_r2efoil_fri_ddac325_allb_eq_1500_resup100_cont_long_universe(
                     reason_ru=(
                         f"CORE-25 15:00 МСК ALLB 2д DDAC3 E_OIL−F_RI={r2_ddac3:+.2f}≤{max_r2_efoil_fri_ddac3:+.2f} "
                         f"(EW 13:00→15:00={ew_mean:+.0f}бп, остаток AIR RES={res_bps:+.0f}бп∈[+100,+600), "
-                        f"не-ЦБ, WF5=5/5, 5/5 thr, CH corr=+0.9520, 0 весов) — продолжение (лонг, 120м до 17:00)"
+                        f"не-ЦБ, WF5=5/5, 5/5 thr, CH corr=+0.9520, 0 весов) — продолжение (лонг, 120м до 17:00){sz_tag_274}"
                     ),
                 ),
             )
