@@ -2341,6 +2341,24 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "ПЕРВЫЙ PDTDV (отношение модифицированной дисперсии Аллана к обычной на PAVA-остатке pd, Итерация 151, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в CORE-25 13:00 МСК ALLB DN100 LONG: 2д PDTDV E_OIL−F_SI ≤ -0.16287, остаток 11:00→13:00 AIR RES ∈ (-600, -100] б.п. (FADE→LONG, удержание 120м до 15:00). ONLY1M n=44(36d): ALL +35.58 TR +38.0 OOS +32.0 WR 61.1% PF 3.16 WF5 5/5 D=0.41 2x +21.6 P0=0.9975 3/3 yrs+ (+45.7/+34.0/+35.8) ttl=6:+29.7(67%). 1m THR 5/5 strict; 5/5 CTRL; EXACT ex U2(ac1e8|CONSERV_SDN): n=18(17d) ALL +28.60 TR +28.5 OOS +28.7 WR 75.0% PF 7.10 WF5 5/5 ttl=1:+33.6(100%). CH 5m parity @1300: A=87.5% corr=+0.831. Строгий SHADOW 0/5.",
         "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 13:00 МСК на CORE-25, удержание 120м до 15:00). Базовый план: лонг, цель +1.0%, стоп -0.7%.",
     ),
+    "r2efmet_fmx_wmcgf005_nofx4_1430_airdn45_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ WMCGF (симметризованная CGF на линейно-взвешенном отклонении WMA, Итерация 152, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в редком FORTS 14:30 МСК NOFX4 DN45 SHORT: 2д WMCGF E_MET−F_MX ≤ -0.00490, остаток 12:00→14:30 AIR RES ∈ (-500, -45] б.п. (CONT→SHORT, удержание 120м до 16:30). ONLY1M n=39(32d): ALL +22.35 TR +24.8 OOS +18.8 WR 68.8% PF 2.62 WF5 5/5 D=0.41 2x +11.6 P0=0.9825 dr2=+12.1 3/3 yrs+ (+0.5/+14.6/+27.8) ttl=4:+6.5(50%). 1m THR 4/5 strict; 5/5 CTRL; EXACT ex omgul(5): n=34(28d) ALL +22.38 TR +26.4 OOS +16.6 WR 64.3% PF 2.26 WF5 4/5 ttl=3:+7.6(33%). CH 5m parity @1430: A=91.3% corr=+0.781. Строгий SHADOW 0/5.",
+        "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 14:30 МСК на NOFX4, удержание 120м до 16:30). Базовый план: шорт, цель -0.8%, стоп +0.7%.",
+    ),
+    "r2fmetfx_ewdcv093_allb_eq_1200_resdn100_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ EWDCV (дистанционная корреляция Секея dCor(t, |z|) на EMA-осцилляторе ew, Итерация 152, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в CORE-25 12:00 МСК ALLB DN100 LONG: 2д EWDCV F_MET−FX ≤ -0.09272, остаток 10:00→12:00 AIR RES ∈ (-600, -100] б.п. (FADE→LONG, удержание 120м до 14:00). ONLY1M n=38(27d): ALL +48.23 TR +23.0 OOS +82.9 WR 87.5% PF 21.72 WF5 4/5 D=0.25 2x +34.2 P0=0.9940 dr2=+30.1 3/3 yrs+ (+19.6/+38.3/+61.9) ttl=8:+35.7(75%). 1m THR 5/5 strict; 5/5 CTRL; EXACT ex CONSERV_LB_ALL(19): n=19(15d) ALL +52.74 TR +35.6 OOS +76.3 WF5 5/5 ttl=4:+62.5(75%); ex LB|gap_dn50_morn_dn160: n=14(12d) ALL +43.93 TR +20.8 OOS +74.8 WR 83.3% PF 8.97 WF5 4/5. CH 5m parity @1200: A=97.4% corr=+0.822. Строгий SHADOW 0/5.",
+        "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 12:00 МСК на CORE-25, удержание 120м до 14:00). Базовый план: лонг, цель +1.0%, стоп -0.7%.",
+    ),
+    "r2efmet_fri_mcmpl356_lb85_eq_1100_resup100_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ MCMPL (сдвиг половины Matrix Profile m=3 на MACD-осцилляторе mc, Итерация 152, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в CORE-25 11:00 МСК LB85 UP100 SHORT: 2д MCMPL E_MET−F_RI ≥ +0.35592, остаток 10:00→11:00 AIR RES ∈ [+100, +600) б.п. (FADE→SHORT, удержание 120м до 13:00). ONLY1M n=28(25d): ALL +38.89 TR +26.6 OOS +55.2 WR 66.7% PF 4.95 WF5 4/5 D=0.32 2x +24.9 P0=0.9970 dr2=+28.1 3/3 yrs+ (+28.8/+31.7/+51.4) ttl=4:+63.0(100%). 1m THR 5/5 strict; 5/5 CTRL; EXACT ex U3(disp85|CONSERV_LB_SUP|csatk): n=12(10d) ALL +31.19 TR +29.1 OOS +34.1 WR 60.0% PF 2.10 WF5 5/5 3/3 yrs+ ttl=2:+80.5(100%). CH 5m parity @1100: A=91.3% corr=+0.831. Строгий SHADOW 0/5.",
+        "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 11:00 МСК на CORE-25 LB85, удержание 120м до 13:00). Базовый план: шорт, цель -1.0%, стоп +0.7%.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
