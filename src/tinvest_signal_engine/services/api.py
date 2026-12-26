@@ -2619,6 +2619,18 @@ def create_app() -> FastAPI:
             visible_detector_ids=visible_ids,
         )
         ov_summary["audit_log_count"] = len(audit_log)
+        lifecycle_transitions: list[dict[str, object]] = []
+        lifecycle_recalibrations: dict[str, dict[str, object]] = {}
+        with contextlib.suppress(Exception):
+            from tinvest_signal_engine.adapters.redis_shadow_lifecycle import (
+                RedisShadowLifecycleStore,
+            )
+
+            lc_store = RedisShadowLifecycleStore(rc)
+            lifecycle_transitions = [t.to_dict() for t in lc_store.list_recent_transitions(limit=20)]
+            lifecycle_recalibrations = {
+                k: v.to_dict() for k, v in lc_store.load_recalibrations().items()
+            }
         return {
             "status": "ok" if data else "empty",
             **data,
@@ -2627,6 +2639,8 @@ def create_app() -> FastAPI:
             "policy_state": policy,
             "promotion_criteria": shadow_promotion_criteria_dict(),
             "rotation_config": rotation.to_dict(),
+            "lifecycle_transitions": lifecycle_transitions,
+            "recalibrations": lifecycle_recalibrations,
             "manual_overrides": {
                 "shadow": shadow_ov,
                 "live": live_ov,
@@ -2760,7 +2774,118 @@ def create_app() -> FastAPI:
         )
         rc.lpush("cockpit:detector:audit", _json.dumps(entry.to_dict(), ensure_ascii=False))
         rc.ltrim("cockpit:detector:audit", 0, 99)
+        if cmd.new_mode in {"LIVE", "SHADOW"} and (cmd.new_mode != old_mode or body.get("recalibrated") is True):
+            with contextlib.suppress(Exception):
+                from tinvest_signal_engine.adapters.redis_shadow_lifecycle import (
+                    ClickHouseShadowLifecycleStore,
+                    RedisShadowLifecycleStore,
+                )
+                from tinvest_signal_engine.domain.shadow_autonomous_lifecycle import (
+                    DetectorRecalibrationRecord,
+                    ShadowLifecycleTransition,
+                )
+
+                now_rc = datetime.now(tz=UTC)
+                lc_store = RedisShadowLifecycleStore(rc)
+                lc_store.record_recalibration(
+                    DetectorRecalibrationRecord(
+                        signal_type=cmd.detector_id,
+                        recalibrated_at=now_rc,
+                        actor=cmd.actor,
+                        note=cmd.reason or f"Ручное переключение {old_mode} → {cmd.new_mode}",
+                        target_mode=cmd.new_mode,
+                    )
+                )
+                tr = ShadowLifecycleTransition(
+                    signal_type=cmd.detector_id,
+                    previous_mode=old_mode,
+                    new_mode=cmd.new_mode,
+                    action="RECALIBRATED_RESET",
+                    trigger_source="manual_recalibration",
+                    reason_ru=cmd.reason or f"Сброс после калибровки ({old_mode} → {cmd.new_mode})",
+                    at_iso=now_rc.isoformat(),
+                )
+                lc_store.append_transitions((tr,))
+                ClickHouseShadowLifecycleStore().insert_transitions((tr,))
         return {"status": "ok", "entry": entry.to_dict(), "overrides": cur_map}
+
+    @fastapi_app.post("/admin/api/shadow/recalibrate", dependencies=[Depends(require_admin)])
+    async def admin_recalibrate_shadow_detector(request: Request) -> dict[str, Any]:
+        import json as _json
+
+        from tinvest_signal_engine.adapters.redis_shadow_lifecycle import (
+            ClickHouseShadowLifecycleStore,
+            RedisShadowLifecycleStore,
+        )
+        from tinvest_signal_engine.domain.shadow_autonomous_lifecycle import (
+            DetectorRecalibrationRecord,
+            ShadowLifecycleTransition,
+        )
+        from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+        body = await request.json()
+        det_id = str(body.get("detector_id") or "").strip()
+        target_mode = str(body.get("target_mode") or "SHADOW").strip().upper()
+        actor = str(body.get("actor") or "admin").strip()
+        note = str(body.get("note") or "Ручная перекалибровка").strip()
+        if not det_id:
+            raise HTTPException(status_code=400, detail="detector_id is required")
+        if target_mode not in {"SHADOW", "LIVE", "AUTO"}:
+            raise HTTPException(status_code=400, detail="target_mode must be SHADOW | LIVE | AUTO")
+        rc = build_redis_client()
+        if rc is None:
+            raise HTTPException(status_code=503, detail="Redis unavailable")
+        now_rc = datetime.now(tz=UTC)
+        lc_store = RedisShadowLifecycleStore(rc)
+        rec = DetectorRecalibrationRecord(
+            signal_type=det_id,
+            recalibrated_at=now_rc,
+            actor=actor,
+            note=note,
+            target_mode=target_mode,
+        )
+        lc_store.record_recalibration(rec)
+        if target_mode == "AUTO":
+            lc_store.demote_manual_live_override(det_id)
+            for key in ("shadow:manual:overrides", "detector:manual:overrides"):
+                with contextlib.suppress(Exception):
+                    kt = rc.type(key)
+                    kts = kt.decode("utf-8") if isinstance(kt, (bytes, bytearray)) else str(kt)
+                    if kts == "hash":
+                        rc.hdel(key, det_id)
+                    elif kts == "string":
+                        raw_j = rc.get(key)
+                        if raw_j:
+                            obj = _json.loads(raw_j.decode("utf-8") if isinstance(raw_j, (bytes, bytearray)) else str(raw_j))
+                            if isinstance(obj, dict) and det_id in obj:
+                                obj.pop(det_id, None)
+                                rc.set(key, _json.dumps(obj, ensure_ascii=False))
+        else:
+            with contextlib.suppress(Exception):
+                kt = rc.type("shadow:manual:overrides")
+                kts = kt.decode("utf-8") if isinstance(kt, (bytes, bytearray)) else str(kt)
+                if kts == "hash":
+                    rc.hset("shadow:manual:overrides", det_id, target_mode)
+                elif kts in {"none", "string"}:
+                    raw_j = rc.get("shadow:manual:overrides")
+                    obj = _json.loads(raw_j.decode("utf-8") if isinstance(raw_j, (bytes, bytearray)) else str(raw_j)) if raw_j else {}
+                    if not isinstance(obj, dict):
+                        obj = {}
+                    obj[det_id] = target_mode
+                    rc.set("shadow:manual:overrides", _json.dumps(obj, ensure_ascii=False))
+        tr = ShadowLifecycleTransition(
+            signal_type=det_id,
+            previous_mode="MANUAL",
+            new_mode=target_mode,
+            action="RECALIBRATED_RESET",
+            trigger_source="manual_recalibration",
+            reason_ru=note,
+            at_iso=now_rc.isoformat(),
+        )
+        lc_store.append_transitions((tr,))
+        with contextlib.suppress(Exception):
+            ClickHouseShadowLifecycleStore().insert_transitions((tr,))
+        return {"status": "ok", "recalibration": rec.to_dict(), "transition": tr.to_dict()}
 
     @fastapi_app.get("/admin/api/pulse", dependencies=[Depends(require_admin)])
     def admin_pulse() -> dict[str, Any]:

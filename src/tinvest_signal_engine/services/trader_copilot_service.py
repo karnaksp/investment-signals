@@ -1135,7 +1135,23 @@ def _render_zero_token_command(command: str, full_text: str = "") -> str:
                 rows = list((json.loads(text) or {}).get("detectors") or [])
             except Exception:
                 rows = []
-        return format_shadow_command_html(rows)
+        base_html = format_shadow_command_html(rows)
+        try:
+            from tinvest_signal_engine.adapters.redis_shadow_lifecycle import (
+                RedisShadowLifecycleStore,
+            )
+            from tinvest_signal_engine.domain.shadow_autonomous_lifecycle import (
+                format_recent_shadow_transitions_html,
+            )
+            from tinvest_signal_engine.signal_locale import signal_type_ru
+
+            recent_tr = RedisShadowLifecycleStore(rc).list_recent_transitions(limit=8)
+            tr_html = format_recent_shadow_transitions_html(recent_tr, label_fn=signal_type_ru, limit=8)
+            if tr_html:
+                return f"{base_html}\n\n{tr_html}"
+        except Exception as exc:
+            logger.debug("Shadow transitions block skipped in /shadow: %s", exc)
+        return base_html
     if command == "/health":
         budget = RedisLlmBudgetStore(rc).snapshot()
         news_hub = RedisNewsHubStore(rc)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import bisect
+import contextlib
 import json
 import logging
 import os
@@ -1130,7 +1131,191 @@ def run_shadow_promotion_audit(
     return report
 
 
-def refresh_pattern_confidence_stats(*, days: int = 14) -> dict[str, dict[str, float | int]]:
+def run_autonomous_shadow_lifecycle_cycle(
+    *,
+    days: int = SHADOW_AUDIT_WINDOW_DAYS,
+    live_stats_days: int = 14,
+    send_notifications: bool = True,
+    rc: Any | None = None,
+    ch_store: Any | None = None,
+    audit_fn: Any | None = None,
+    stats_fn: Any | None = None,
+    notify_fn: Any | None = None,
+) -> dict[str, object]:
+    """Run full autonomous Shadow Lab ↔ LIVE rotation, live-drift guard, and Telegram alert."""
+    from tinvest_signal_engine.adapters.redis_shadow_lifecycle import (
+        ClickHouseShadowLifecycleStore,
+        RedisShadowLifecycleStore,
+    )
+    from tinvest_signal_engine.domain.detector_overrides_control import (
+        merge_manual_overrides,
+    )
+    from tinvest_signal_engine.domain.shadow_autonomous_lifecycle import (
+        LiveSignalPerformance,
+        evaluate_autonomous_shadow_cycle,
+        format_shadow_rotation_alert_html,
+    )
+    from tinvest_signal_engine.domain.shadow_evaluation import ShadowDetectorVerdict
+    from tinvest_signal_engine.services.shadow_evaluator import _load_manual_overrides
+    from tinvest_signal_engine.signal_locale import signal_type_ru
+
+    redis_client = rc if rc is not None else build_redis_client()
+    lc_store = RedisShadowLifecycleStore(redis_client)
+    ch = ch_store if ch_store is not None else ClickHouseShadowLifecycleStore()
+
+    recalibrations = lc_store.load_recalibrations()
+    prev_modes = lc_store.load_prev_effective_modes()
+    shadow_ov = _load_manual_overrides(redis_client, "shadow:manual:overrides") if redis_client is not None else {}
+    live_ov = _load_manual_overrides(redis_client, "detector:manual:overrides") if redis_client is not None else {}
+    manual_overrides = merge_manual_overrides(shadow_ov, live_ov)
+
+    # 1. Refresh live delivered signal performance respecting recalibration watermarks
+    live_perf: dict[str, LiveSignalPerformance] = {}
+    try:
+        raw_stats = (
+            stats_fn(days=live_stats_days, recalibrations=recalibrations)
+            if stats_fn is not None
+            else refresh_pattern_confidence_stats(days=live_stats_days, recalibrations=recalibrations)
+        )
+        for st_key, row in (raw_stats or {}).items():
+            if not isinstance(row, dict):
+                continue
+            recal = recalibrations.get(st_key)
+            live_perf[st_key] = LiveSignalPerformance(
+                signal_type=st_key,
+                n=int(row.get("n") or 0),
+                win_rate_pct=float(row.get("win_rate_pct") or 0.0),
+                avg_bps=float(row.get("avg_bps") or 0.0),
+                since_iso=recal.recalibrated_at.isoformat() if recal is not None else "",
+            )
+    except Exception as exc:
+        logger.warning("Autonomous cycle live stats refresh failed (non-fatal): %s", exc)
+
+    # 2. Run rolling Shadow Lab audit (without overwriting policy before drift checks)
+    report = audit_fn(days=days, persist=False) if audit_fn is not None else run_shadow_promotion_audit(days=days, persist=False)
+    verdicts: list[ShadowDetectorVerdict] = []
+    for d in report.get("detectors") or ():  # type: ignore[union-attr]
+        if not isinstance(d, dict):
+            continue
+        verdicts.append(
+            ShadowDetectorVerdict(
+                signal_type=str(d.get("signal_type") or ""),
+                n=int(d.get("n") or 0),
+                active_days=int(d.get("active_days") or 0),
+                gross_avg_bps=float(d.get("gross_avg_bps") or 0.0),
+                net_avg_bps=float(d.get("net_avg_bps") or d.get("avg_return_bps") or 0.0),
+                avg_cost_bps=float(d.get("avg_cost_bps") or 0.0),
+                gross_win_rate_pct=float(d.get("gross_win_rate_pct") or 0.0),
+                net_win_rate_pct=float(d.get("net_win_rate_pct") or d.get("positive_rate_pct") or 0.0),
+                max_single_day_share=float(d.get("max_single_day_share") or 0.0),
+                gate_status=str(d.get("gate_status") or "SHADOW"),
+                reason_ru=str(d.get("reason_ru") or ""),
+                horizon_minutes=int(d.get("horizon_minutes") or 30),
+            )
+        )
+    raw_policy = build_shadow_policy_state(verdicts, audited_at=str(report.get("audited_at") or datetime.now(tz=UTC).isoformat()))
+
+    # 3. Evaluate autonomous rotation + live-drift circuit breakers
+    now_utc = datetime.now(tz=UTC)
+    decision = evaluate_autonomous_shadow_cycle(
+        prev_effective_modes=prev_modes,
+        new_policy=raw_policy,
+        verdicts=verdicts,
+        manual_overrides=manual_overrides,
+        live_perf_by_type=live_perf,
+        recalibrations=recalibrations,
+        now=now_utc,
+    )
+
+    # 4. Apply manual LIVE demotions, persist updated policy, audit report, and history
+    demoted_manual: list[str] = []
+    for st in decision.manual_overrides_to_clear:
+        if lc_store.demote_manual_live_override(st):
+            demoted_manual.append(st)
+
+    augmented_report = {
+        **report,
+        "auto_promoted_count": len(decision.updated_policy.get("auto_promoted") or ()),  # type: ignore[arg-type]
+        "disabled_count": len(decision.updated_policy.get("disabled") or ()),  # type: ignore[arg-type]
+        "auto_demoted_from_live": list(decision.updated_policy.get("auto_demoted_from_live") or ()),  # type: ignore[arg-type]
+        "transitions": [t.to_dict() for t in decision.transitions],
+        "recalibrations_count": len(recalibrations),
+        "is_bootstrap": decision.is_bootstrap,
+    }
+    if redis_client is not None:
+        redis_client.set("shadow:audit:latest", json.dumps(augmented_report, ensure_ascii=False), ex=172_800)
+    _persist_shadow_policy_state(decision.updated_policy, redis_client)
+    lc_store.save_effective_modes(decision.effective_modes)
+    if decision.transitions:
+        lc_store.append_transitions(decision.transitions)
+        with contextlib.suppress(Exception):
+            ch.insert_transitions(decision.transitions)
+
+    # 5. Send concise Telegram rotation alert ONLY when actionable transitions occurred
+    notification_sent = False
+    if send_notifications and decision.transitions:
+        audited_msk = (now_utc + timedelta(hours=3)).strftime("%d.%m %H:%M МСК")
+        alert_html = format_shadow_rotation_alert_html(
+            decision.transitions,
+            effective_modes=decision.effective_modes,
+            audited_at_msk=audited_msk,
+            label_fn=signal_type_ru,
+        )
+        if alert_html:
+            if notify_fn is not None:
+                notification_sent = bool(notify_fn(alert_html))
+            else:
+                notification_sent = _send_shadow_rotation_telegram(alert_html)
+
+    return {
+        "evaluated": len(verdicts),
+        "live_stats_count": len(live_perf),
+        "auto_promoted": len(decision.updated_policy.get("auto_promoted") or ()),  # type: ignore[arg-type]
+        "disabled": len(decision.updated_policy.get("disabled") or ()),  # type: ignore[arg-type]
+        "demoted_manual_live": demoted_manual,
+        "transitions_count": len(decision.transitions),
+        "notification_sent": notification_sent,
+        "is_bootstrap": decision.is_bootstrap,
+    }
+
+
+def _send_shadow_rotation_telegram(html_text: str) -> bool:
+    from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
+    from tinvest_signal_engine.services.shadow_evaluator import (
+        _resolve_breaking_news_telegram_target,
+    )
+
+    token, chat_id, thread_id = _resolve_breaking_news_telegram_target()
+    if not token or not chat_id:
+        logger.info("Shadow rotation alert skipped: Telegram target not configured")
+        return False
+    payload: dict[str, Any] = {
+        "chat_id": chat_id,
+        "text": html_text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+        "disable_notification": True,
+    }
+    if thread_id is not None:
+        payload["message_thread_id"] = thread_id
+    client = telegram_http_client()
+    try:
+        resp = client.post(f"https://api.telegram.org/bot{token}/sendMessage", json=payload)
+        if resp.status_code == 200:
+            return True
+        logger.warning("Shadow rotation Telegram HTTP %s", resp.status_code)
+    except Exception as exc:
+        logger.warning("Shadow rotation Telegram send failed: %s", exc)
+    finally:
+        client.close()
+    return False
+
+
+def refresh_pattern_confidence_stats(
+    *,
+    days: int = 14,
+    recalibrations: Mapping[str, Any] | None = None,
+) -> dict[str, dict[str, float | int]]:
     """Compute 14d rolling hit-rate & median minutes-to-peak per delivered signal_type."""
     from psycopg import connect
     from psycopg.rows import dict_row
@@ -1189,6 +1374,13 @@ def refresh_pattern_confidence_stats(*, days: int = 14) -> dict[str, dict[str, f
         at = s["at"]
         if at.tzinfo is None:
             at = at.replace(tzinfo=UTC)
+        if recalibrations and st in recalibrations:
+            recal_obj = recalibrations[st]
+            recal_at = getattr(recal_obj, "recalibrated_at", None)
+            if recal_at is not None:
+                recal_utc = recal_at.replace(tzinfo=UTC) if recal_at.tzinfo is None else recal_at.astimezone(UTC)
+                if at < recal_utc:
+                    continue
         payload = s["payload_json"] or {}
         if isinstance(payload, str):
             payload = json.loads(payload)

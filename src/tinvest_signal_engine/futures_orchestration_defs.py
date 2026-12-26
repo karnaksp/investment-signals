@@ -344,17 +344,10 @@ pre_us_check_schedule = ScheduleDefinition(
 )
 def run_shadow_promotion_audit_op(context) -> None:
     from tinvest_signal_engine.services.phase6_audit import (
-        refresh_pattern_confidence_stats,
-        run_shadow_promotion_audit,
+        run_autonomous_shadow_lifecycle_cycle,
     )
 
-    report = run_shadow_promotion_audit()
-    pattern_count = 0
-    try:
-        stats = refresh_pattern_confidence_stats(days=14)
-        pattern_count = len(stats or {})
-    except Exception as exc:
-        context.log.warning("Pattern confidence refresh failed (non-fatal): %s", exc)
+    result = run_autonomous_shadow_lifecycle_cycle(send_notifications=True)
     warm_counts: dict[int, int] = {}
     try:
         from tinvest_signal_engine.services.visual_card_service import (
@@ -365,9 +358,8 @@ def run_shadow_promotion_audit_op(context) -> None:
     except Exception as exc:
         context.log.warning("Channel perf SWR prewarm failed (non-fatal): %s", exc)
     context.log.info(
-        "Shadow Lab audit evaluated=%s pattern_stats=%s perf_prewarm=%s",
-        len(report.get("detectors") or []),  # type: ignore[arg-type]
-        pattern_count,
+        "Autonomous Shadow Lab cycle done: %s perf_prewarm=%s",
+        result,
         warm_counts,
     )
 
@@ -380,7 +372,7 @@ def shadow_promotion_audit_job() -> None:
 shadow_promotion_audit_schedule = ScheduleDefinition(
     name="shadow_promotion_audit",
     job=shadow_promotion_audit_job,
-    cron_schedule="55 23 * * 1-5",
+    cron_schedule="55 23 * * *",
     execution_timezone="Europe/Moscow",
     default_status=DefaultScheduleStatus.RUNNING,
 )
