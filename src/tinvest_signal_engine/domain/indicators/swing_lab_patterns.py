@@ -9,15 +9,307 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
+from tinvest_signal_engine.domain.indicators.swing_patterns import (
+    DailyBar,
+    build_swing_candidate,
+    compute_daily_atr,
+)
+
 if TYPE_CHECKING:
-    from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
     from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
 
-SwingLabDetectorFn = Callable[[str, str, "Sequence[DailyBar]"], "SwingCandidate | None"]
+SwingLabDetectorFn = Callable[[str, str, Sequence[DailyBar]], "SwingCandidate | None"]
 
-SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset()
 
-SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = ()
+def _true_range(cur: DailyBar, prev_close: float) -> float:
+    return max(
+        cur.high - cur.low,
+        abs(cur.high - prev_close),
+        abs(cur.low - prev_close),
+    )
+
+
+def _bar_close_pos(bar: DailyBar) -> float:
+    rng = bar.high - bar.low
+    if rng <= 0.0:
+        return 0.5
+    return (bar.close - bar.low) / rng
+
+
+def _avg_prior_volume(bars: Sequence[DailyBar], window: int = 20) -> float:
+    prior = bars[max(0, len(bars) - window - 1) : -1]
+    vols = [b.volume for b in prior if b.volume > 0.0]
+    return sum(vols) / len(vols) if vols else 0.0
+
+
+def _weekday_bars(bars: Sequence[DailyBar]) -> list[DailyBar]:
+    return [b for b in bars if b.ts.weekday() < 5]
+
+
+def _local_pivots(bars: Sequence[DailyBar], *, kind: str) -> list[tuple[int, float]]:
+    pivots: list[tuple[int, float]] = []
+    for idx in range(2, len(bars) - 2):
+        neighbors = (idx - 2, idx - 1, idx + 1, idx + 2)
+        if kind == "high":
+            val = bars[idx].high
+            if all(val >= bars[j].high for j in neighbors) and any(
+                val > bars[j].high for j in neighbors
+            ):
+                pivots.append((idx, val))
+        else:
+            val = bars[idx].low
+            if all(val <= bars[j].low for j in neighbors) and any(
+                val < bars[j].low for j in neighbors
+            ):
+                pivots.append((idx, val))
+    return pivots
+
+
+def _ols_line(points: Sequence[tuple[int, float]]) -> tuple[float, float] | None:
+    n = len(points)
+    if n < 2:
+        return None
+    mx = sum(p[0] for p in points) / n
+    my = sum(p[1] for p in points) / n
+    denom = sum((p[0] - mx) ** 2 for p in points)
+    if denom <= 1e-9:
+        return None
+    slope = sum((p[0] - mx) * (p[1] - my) for p in points) / denom
+    return slope, my - slope * mx
+
+
+def detect_swing_tight_3bar_coil_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect 3-weekday tight-range coil breaking down with expansion thrust and volume.
+
+    Filters out low-liquidity weekend MOEX sessions when measuring the coil and ATR so
+    holiday micro-ranges do not distort volatility compression.
+    """
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars)
+    if len(wb) < 26:
+        return None
+    coil = wb[-4:-1]
+    last = wb[-1]
+    prev = wb[-2]
+    atr20 = compute_daily_atr(wb[:-1], period=20)
+    atr14 = compute_daily_atr(wb, period=14)
+    if atr20 <= 0.0 or atr14 <= 0.0:
+        return None
+    coil_high = max(b.high for b in coil)
+    coil_low = min(b.low for b in coil)
+    coil_width = coil_high - coil_low
+    if coil_width > 1.55 * atr20:
+        return None
+    tr_last = _true_range(last, prev.close)
+    if tr_last < 1.20 * atr14:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.25:
+        return None
+    if last.close < coil_low and _bar_close_pos(last) <= 0.35:
+        return build_swing_candidate(
+            ticker=ticker,
+            instrument_id=instrument_id,
+            signal_type="swing_tight_3bar_coil_short",
+            direction="short",
+            last_bar=last,
+            daily_atr=atr14,
+            stop_atr_mult=1.25,
+            tp1_atr_mult=1.2,
+            tp2_atr_mult=2.6,
+            holding_window_ru="3–7 дн.",
+            reasons=(
+                f"Сжатие 3 рабочих дней ({coil_width / atr20:.2f} ATR20)",
+                f"импульсный пробой вниз ({tr_last / atr14:.2f} ATR14) под {coil_low:g}",
+                f"объём {vol_ratio:.1f}x к норме",
+            ),
+            has_volume_confirm=True,
+        )
+    return None
+
+
+def detect_swing_sym_triangle_breakout_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect causal symmetrical triangle upside breakout using OLS-fitted weekday pivots."""
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars)
+    if len(wb) < 34:
+        return None
+    window = wb[-29:-1]
+    last = wb[-1]
+    prev = wb[-2]
+    atr14 = compute_daily_atr(wb, period=14)
+    if atr14 <= 0.0 or _bar_close_pos(last) < 0.60:
+        return None
+    highs = _local_pivots(window, kind="high")
+    lows = _local_pivots(window, kind="low")
+    if len(highs) < 2 or len(lows) < 2:
+        return None
+    hp = highs[-3:] if len(highs) >= 3 else highs[-2:]
+    lp = lows[-3:] if len(lows) >= 3 else lows[-2:]
+    if hp[-1][0] - hp[0][0] < 6 or lp[-1][0] - lp[0][0] < 6:
+        return None
+    oh = _ols_line(hp)
+    ol = _ols_line(lp)
+    if oh is None or ol is None:
+        return None
+    slope_h, int_h = oh
+    slope_l, int_l = ol
+    if not (slope_h < 0.0 and slope_l > 0.0):
+        return None
+    wn = len(window)
+    x0 = max(hp[0][0], lp[0][0])
+    x1 = wn - 1
+    w0 = (slope_h * x0 + int_h) - (slope_l * x0 + int_l)
+    w1 = (slope_h * x1 + int_h) - (slope_l * x1 + int_l)
+    if w0 <= 0.0 or w1 <= 0.0 or w1 > 0.70 * w0:
+        return None
+    if _true_range(last, prev.close) < 1.05 * atr14:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.15:
+        return None
+    upper_prev = slope_h * x1 + int_h
+    upper_last = slope_h * wn + int_h
+    if prev.close <= upper_prev and last.close > upper_last:
+        conv_pct = (1.0 - (w1 / w0)) * 100.0
+        return build_swing_candidate(
+            ticker=ticker,
+            instrument_id=instrument_id,
+            signal_type="swing_sym_triangle_breakout_long",
+            direction="long",
+            last_bar=last,
+            daily_atr=atr14,
+            stop_atr_mult=1.25,
+            tp1_atr_mult=1.2,
+            tp2_atr_mult=2.6,
+            holding_window_ru="3–7 дн.",
+            reasons=(
+                f"Симм. треугольник (сужение {conv_pct:.0f}%)",
+                f"пробой верхней границы {upper_last:g}",
+                f"объём {vol_ratio:.1f}x к норме",
+            ),
+            has_volume_confirm=True,
+        )
+    return None
+
+
+def detect_swing_nr7_context_break_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Toby Crabel NR7 downside break below the 20-day range midpoint with volume."""
+    if len(bars) < 25:
+        return None
+    nr = bars[-2]
+    last = bars[-1]
+    nr_rng = nr.high - nr.low
+    if nr_rng <= 0.0 or any(nr_rng > (b.high - b.low) for b in bars[-8:-2]):
+        return None
+    avg_vol = _avg_prior_volume(bars, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.20:
+        return None
+    mid20 = 0.5 * (max(b.high for b in bars[-21:-1]) + min(b.low for b in bars[-21:-1]))
+    if last.close < nr.low and _bar_close_pos(last) <= 0.30 and last.close < mid20:
+        atr14 = compute_daily_atr(bars, period=14)
+        return build_swing_candidate(
+            ticker=ticker,
+            instrument_id=instrument_id,
+            signal_type="swing_nr7_context_break_short",
+            direction="short",
+            last_bar=last,
+            daily_atr=atr14,
+            stop_atr_mult=1.25,
+            tp1_atr_mult=1.2,
+            tp2_atr_mult=2.5,
+            holding_window_ru="3–6 дн.",
+            reasons=(
+                f"NR7 ({nr.low:g}–{nr.high:g}) с выходом вниз",
+                f"закрытие под серединой 20д диапазона {mid20:g}",
+                f"объём {vol_ratio:.1f}x к норме",
+            ),
+            has_volume_confirm=True,
+        )
+    return None
+
+
+def detect_swing_id_nr4_expansion_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Toby Crabel ID/NR4 contraction under ATR(5)/ATR(20)<=0.90 breaking down."""
+    if len(bars) < 25:
+        return None
+    mother = bars[-3]
+    inside = bars[-2]
+    last = bars[-1]
+    if not (inside.high <= mother.high and inside.low >= mother.low):
+        return None
+    inside_rng = inside.high - inside.low
+    if inside_rng <= 0.0 or any(inside_rng > (b.high - b.low) for b in bars[-5:-2]):
+        return None
+    atr5 = compute_daily_atr(bars[:-1], period=5)
+    atr20 = compute_daily_atr(bars[:-1], period=20)
+    if atr20 <= 0.0 or (atr5 / atr20) > 0.90:
+        return None
+    mid20 = 0.5 * (max(b.high for b in bars[-21:-1]) + min(b.low for b in bars[-21:-1]))
+    if last.close < inside.low and _bar_close_pos(last) <= 0.35 and last.close < mid20:
+        atr14 = compute_daily_atr(bars, period=14)
+        return build_swing_candidate(
+            ticker=ticker,
+            instrument_id=instrument_id,
+            signal_type="swing_id_nr4_expansion_short",
+            direction="short",
+            last_bar=last,
+            daily_atr=atr14,
+            stop_atr_mult=1.2,
+            tp1_atr_mult=1.2,
+            tp2_atr_mult=2.5,
+            holding_window_ru="2–5 дн.",
+            reasons=(
+                f"ID/NR4 сжатие (ATR5/20={atr5 / atr20:.2f})",
+                f"выход под минимум ID/NR4 {inside.low:g}",
+                f"контекст ниже 20д середины {mid20:g}",
+            ),
+        )
+    return None
+
+
+SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
+    {
+        "swing_tight_3bar_coil_short",
+        "swing_sym_triangle_breakout_long",
+        "swing_nr7_context_break_short",
+        "swing_id_nr4_expansion_short",
+    }
+)
+
+SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
+    detect_swing_tight_3bar_coil_short,
+    detect_swing_sym_triangle_breakout_long,
+    detect_swing_nr7_context_break_short,
+    detect_swing_id_nr4_expansion_short,
+)
 
 
 def detect_swing_lab_candidates(
