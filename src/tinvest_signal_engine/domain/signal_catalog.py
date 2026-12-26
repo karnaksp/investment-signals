@@ -2374,8 +2374,20 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
     "pdebnkmet_ruhbd092_allb_eq_1400_resup100_fade_short": (
         GROUP_SHADOW,
         "Шорт",
-        "ПЕРВЫЙ RUHBD (смещение M-оценки Хьюбера δ=1.0 относительно среднего на кривой runup ru, Итерация 153, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в CORE-25 14:00 МСК ALLB UP100 SHORT: prev_day RUHBD E_BANK−E_MET ≤ -0.09201, остаток 12:00→14:00 AIR RES ∈ [+100, +600) б.п. (FADE→SHORT, удержание 120м до 16:00). ONLY1M n=41(29d): ALL +30.60 TR +36.4 OOS +22.4 WR 52.9% PF 2.04 WF5 4/5 D=0.25 2x +16.6 P0=0.9905 3/3 yrs+ (+29.5/+27.5/+34.4) ttl=7:+58.0(86%). 1m THR 4/5 strict; 5/5 CTRL; d+5m:+24.2 d+10m:+14.0; EXACT ex U5(e5re2|qdcms|pkw1s|SUP10|miqad): n=15(12d) ALL +22.17 TR +15.2 OOS +32.6 WR 66.7% PF 3.68 WF5 4/5 ttl=1:+25.1(100%). CH 5m parity @1400: A=93.3% corr=+0.867. Строгий SHADOW 0/5.",
+        "ПЕРВЫЙ RUHBD (смещение M-оценки Хьюбера δ=1.0 относительно среднего на кривой runup ru, Итерация 153, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в CORE-25 14:00 МСК ALLB UP100 SHORT: prev_day RUHBD E_BANK−E_MET ≤ -0.09201, остаток 12:00→14:00 AIR RES ∈ [+100, +600) б.п. (FADE→SHORT, удержание 120м до 16:00). ONLY1M n=41(29d): ALL +30.60 TR +36.4 OOS +22.4 WR 52.9% PF 2.04 WF5 4/5 D=0.25 2x +16.6 P0=0.9905 3/3 yrs+ (+29.5/+27.5/+34.4) ttl=7:+58.0(86%). 1m THR 4/5 strict; 5/5 CTRL; d+5m:+24.2 d+10m:+14.0; EXACT ex U7(e5re2|qdcms|pkw1s|miqad|cs_skew_chg50|emethvfrip30|eoilfgdc1_n20): n=12(9d) ALL +50.46 TR +49.3 OOS +52.0 WR 60.0% PF 5.98 WF5 4/5 ttl=2:+87.7(100%). CH 5m parity @1400: A=93.3% corr=+0.867. Sizing Ит. 154: pd_EF_MET−F_SV ewed2 ≥ +0.6037 (5/5, na=0, d=+11.34, ttl_d=+2.92). Строгий SHADOW 0/5.",
         "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 14:00 МСК на CORE-25, удержание 120м до 16:00). Базовый план: шорт, цель -1.0%, стоп +0.7%.",
+    ),
+    "r2efoil_fcr_sqhe416_nofx4_1430_airdn45_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ SQHE4 (проекция полинома Эрмита He_4(z)/√24 на каузальное signed-sqrt отклонение sq, Итерация 154, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в редком FORTS 14:30 МСК NOFX4 DN45 SHORT: 2д SQHE4 E_OIL−F_CR ≥ +0.15972, остаток 12:00→14:30 AIR RES ∈ (-500, -45] б.п. (CONT→SHORT, удержание 120м до 16:30). ONLY1M n=44(38d,24/38+): ALL +25.12 med +9.0 TR +21.7 OOS +30.1 WR 72.2% PF 9.94 t=+2.86 WF5 4/5 D=0.30 2x +14.3 DAY +25.77 P0=0.9990 P12=0.9350 dr2=+15.7 dr3=+12.7 lodo=+20.7 loto=+9.4 3/3 yrs+ (+12.0/+27.4/+25.0) 4/4 NOFX4+ ttl=11:+32.6(72.7%). 5/5 thr; 5/5 CTRL; d+0..+20m:+25.1..+22.8; HOR 60..180m: 5/5+; EXACT ex (omgul(13)|wmcgf349(12)): n=22(19d) ALL +19.85 TR +18.7 OOS +21.5 WR 77.8% PF 6.34 WF5 4/5 D=0.53 ttl=3:+12.8(67%). CH 5m parity @1430: A=87.5% corr=+0.834. Строгий SHADOW 0/5.",
+        "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 14:30 МСК на NOFX4, удержание 120м до 16:30). Базовый план: шорт, цель -0.8%, стоп +0.7%.",
+    ),
+    "pdfcrmed_rudc210_nofx4_1500_airdn45_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ RUDC2 (дистанционная корреляция Секея dCor(t, z²) на кривой runup ru, Итерация 154, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в FORTS 15:00 МСК NOFX4 DN45 SHORT: prev_day RUDC2 F_CR−med ≥ +0.10342, остаток 12:00→15:00 AIR RES ∈ (-500, -45] б.п. (CONT→SHORT, удержание 120м до 17:00). ONLY1M n=44(33d,22/33+): ALL +33.28 med +27.1 TR +26.1 OOS +43.6 WR 66.7% PF 3.31 t=+2.97 WF5 4/5 D=0.25 2x +22.5 DAY +35.69 P0=0.9975 P12=0.9645 dr2=+24.4 dr3=+20.5 lodo=+28.1 loto=+26.3 3/3 yrs+ (+89.1/+4.9/+37.5) br=3/4 (GD:-36.2/MX:+54.6/RI:+44.3/SV:+27.9) ttl=6:+20.0(66.7%). 4/5 thr (5/5 +15.3..+33.3); 5/5 CTRL; d+0..+20m:+33.3..+34.0; HOR 60..180m: 5/5+; EXACT ex U4(ac1e8|omgul|rutkb|hlcgf346): n=15(11d) ALL +32.61 TR +22.1 OOS +48.4 WR 66.7% PF 3.99 WF5 5/5 ttl=2:+37.9(100%). CH 5m parity @1500: A=90.2% corr=+0.819. Строгий SHADOW 0/5.",
+        "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 15:00 МСК на NOFX4, удержание 120м до 17:00). Базовый план: шорт, цель -0.8%, стоп +0.7%.",
     ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
