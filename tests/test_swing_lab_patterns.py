@@ -138,6 +138,12 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_sr20_p75_out_grn_crypto_long,
     detect_swing_rz25_p12_dry95_doji25_r3n_crypto_long,
     detect_swing_ami_ge125_dry95_bull_eng_crypto_long,
+    detect_swing_amir20_ge120_cc90_piercing_long,
+    detect_swing_amir20_ge135_hv09_rc90_doji25_r3p_short,
+    detect_swing_rz30_p08_dry95_evstar_crypto_short,
+    detect_swing_srngi15_m20_dry95_hammer_crypto_long,
+    detect_swing_svi30_p25_hv09_rc90_hang_man_short,
+    detect_swing_wka15_ge08_dry95_rc90_red_grn_crypto_long,
     detect_swing_oi_doi7_m100_cb20_85_85_doji_r3p_short,
     detect_swing_oi_jn60_p100_svip20_bull_eng_long,
     detect_swing_oi_jn60_p075_ud10_ge125_shoot_short,
@@ -462,11 +468,17 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_sr20_p75_out_grn_crypto_long",
             "swing_rz25_p12_dry95_doji25_r3n_crypto_long",
             "swing_ami_ge125_dry95_bull_eng_crypto_long",
+            "swing_svi30_p25_hv09_rc90_hang_man_short",
+            "swing_amir20_ge120_cc90_piercing_long",
+            "swing_amir20_ge135_hv09_rc90_doji25_r3p_short",
+            "swing_wka15_ge08_dry95_rc90_red_grn_crypto_long",
+            "swing_rz30_p08_dry95_evstar_crypto_short",
+            "swing_srngi15_m20_dry95_hammer_crypto_long",
             "swing_g2_uwick40_vr08_s50_crypto_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 162
+    assert len(SWING_LAB_DETECTORS) == 168
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 44
     for sig in expected:
@@ -10252,6 +10264,224 @@ def test_swing_ami_ge125_dry95_bull_eng_crypto_long_guards_and_parity() -> None:
     assert detect_swing_ami_ge125_dry95_bull_eng_crypto_long("SBER", "SBER_TQBR", sample) is None
     assert detect_swing_ami_ge125_dry95_bull_eng_crypto_long(
         "XRPUSDPERPA", "XRPUSDPERPA_SPBDMFUT", [*bars, prev, DailyBar(base_dt + timedelta(days=26), px - 0.5, px + 2.5, px - 0.6, px + 2.2, 1500.0)]
+    ) is None
+
+
+def test_swing_svi30_p25_hv09_rc90_hang_man_short_guards_and_parity() -> None:
+    """Iter 93: SVI30 >= +0.25 + rng_comp(5/20) <= 0.90 + vol >= 0.90x + hanging man (TQBR SHORT)."""
+    base_dt = datetime(2026, 6, 1, tzinfo=UTC)
+    bars: list[DailyBar] = []
+    px = 100.0
+    for j in range(56):
+        dt = base_dt + timedelta(days=j)
+        if dt.weekday() >= 5:
+            continue
+        idx = len(bars)
+        rng = 3.0 if idx < 32 else 1.5
+        vol = 1200.0 if idx % 3 != 0 else 500.0
+        step = 0.5 if idx % 3 != 0 else -0.2
+        cl = px + step
+        bars.append(DailyBar(dt, px, max(px, cl) + rng * 0.4, min(px, cl) - rng * 0.4, cl, vol))
+        px = cl
+    last_dt = bars[-1].ts + timedelta(days=1)
+    while last_dt.weekday() >= 5:
+        last_dt += timedelta(days=1)
+    trig = DailyBar(last_dt, px + 0.1, px + 0.3, px - 1.3, px + 0.2, 1500.0)
+    sample = [*bars, trig]
+
+    cand = detect_swing_svi30_p25_hv09_rc90_hang_man_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_svi30_p25_hv09_rc90_hang_man_short"
+    assert cand.direction == "short"
+    assert "swing_svi30_p25_hv09_rc90_hang_man_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_svi30_p25_hv09_rc90_hang_man_short" in SWING_SIGNAL_TYPES
+    assert "swing_svi30_p25_hv09_rc90_hang_man_short" in SWING_SIGNAL_LABELS_RU
+    assert detect_swing_svi30_p25_hv09_rc90_hang_man_short in SWING_LAB_DETECTORS
+
+    cand_120 = detect_swing_svi30_p25_hv09_rc90_hang_man_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None and cand_120.entry_mid == cand.entry_mid
+    assert detect_swing_svi30_p25_hv09_rc90_hang_man_short("SRH7", "SRH7_SPBFUT", sample) is None
+    assert detect_swing_svi30_p25_hv09_rc90_hang_man_short(
+        "SBER", "SBER_TQBR", [*bars, DailyBar(last_dt, px + 0.1, px + 0.3, px - 1.3, px + 0.2, 100.0)]
+    ) is None
+
+
+def test_swing_amir20_ge120_cc90_piercing_long_guards_and_parity() -> None:
+    """Iter 93: Amihud(5/20) >= 1.20x + clv_comp(5/20) <= 0.90 + piercing line (TQBR LONG)."""
+    base_dt = datetime(2026, 6, 1, tzinfo=UTC)
+    bars: list[DailyBar] = []
+    px = 100.0
+    for j in range(38):
+        dt = base_dt + timedelta(days=j)
+        if dt.weekday() >= 5:
+            continue
+        idx = len(bars)
+        step = 0.25 if idx < 22 else (-1.8 if idx % 2 == 0 else 1.8)
+        vol = 1200.0 if idx < 22 else 500.0
+        cl = px + step
+        if idx < 22:
+            hi, lo = (max(px, cl) + 0.05, min(px, cl) - 1.5) if idx % 2 == 0 else (max(px, cl) + 1.5, min(px, cl) - 0.05)
+        else:
+            hi, lo = max(px, cl) + 0.8, min(px, cl) - 0.8
+        bars.append(DailyBar(dt, px, hi, lo, cl, vol))
+        px = cl
+    d1 = bars[-1].ts + timedelta(days=1)
+    while d1.weekday() >= 5:
+        d1 += timedelta(days=1)
+    d2 = d1 + timedelta(days=1)
+    while d2.weekday() >= 5:
+        d2 += timedelta(days=1)
+    prev = DailyBar(d1, px + 1.0, px + 1.1, px - 1.2, px - 0.2, 500.0)
+    trig = DailyBar(d2, px - 0.5, px + 2.0, px - 0.6, px + 0.5, 500.0)
+    sample = [*bars, prev, trig]
+
+    cand = detect_swing_amir20_ge120_cc90_piercing_long("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_amir20_ge120_cc90_piercing_long"
+    assert cand.direction == "long"
+    assert "swing_amir20_ge120_cc90_piercing_long" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_amir20_ge120_cc90_piercing_long" in SWING_SIGNAL_TYPES
+    assert "swing_amir20_ge120_cc90_piercing_long" in SWING_SIGNAL_LABELS_RU
+    assert detect_swing_amir20_ge120_cc90_piercing_long in SWING_LAB_DETECTORS
+
+    cand_120 = detect_swing_amir20_ge120_cc90_piercing_long("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None and cand_120.entry_mid == cand.entry_mid
+    assert detect_swing_amir20_ge120_cc90_piercing_long("SRH7", "SRH7_SPBFUT", sample) is None
+
+
+def test_swing_amir20_ge135_hv09_rc90_doji25_r3p_short_guards_and_parity() -> None:
+    """Iter 93: Amihud(5/20) >= 1.35x + rng_comp(5/20) <= 0.90 + vol >= 0.90x + 3d-rally doji (TQBR SHORT)."""
+    base_dt = datetime(2026, 6, 1, tzinfo=UTC)
+    bars: list[DailyBar] = []
+    px = 100.0
+    for j in range(38):
+        dt = base_dt + timedelta(days=j)
+        if dt.weekday() >= 5:
+            continue
+        idx = len(bars)
+        if idx < 22:
+            step, vol, pad = 0.15, 1200.0, 2.0
+        else:
+            step, vol, pad = 1.6, 400.0, 0.3
+        cl = px + step
+        bars.append(DailyBar(dt, px, max(px, cl) + pad, min(px, cl) - pad, cl, vol))
+        px = cl
+    d1 = bars[-1].ts + timedelta(days=1)
+    while d1.weekday() >= 5:
+        d1 += timedelta(days=1)
+    trig = DailyBar(d1, px + 0.0, px + 0.9, px - 0.9, px + 0.1, 1500.0)
+    sample = [*bars, trig]
+
+    cand = detect_swing_amir20_ge135_hv09_rc90_doji25_r3p_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_amir20_ge135_hv09_rc90_doji25_r3p_short"
+    assert cand.direction == "short"
+    assert "swing_amir20_ge135_hv09_rc90_doji25_r3p_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_amir20_ge135_hv09_rc90_doji25_r3p_short" in SWING_SIGNAL_TYPES
+    assert "swing_amir20_ge135_hv09_rc90_doji25_r3p_short" in SWING_SIGNAL_LABELS_RU
+    assert detect_swing_amir20_ge135_hv09_rc90_doji25_r3p_short in SWING_LAB_DETECTORS
+
+    cand_120 = detect_swing_amir20_ge135_hv09_rc90_doji25_r3p_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None and cand_120.entry_mid == cand.entry_mid
+    assert detect_swing_amir20_ge135_hv09_rc90_doji25_r3p_short("SRH7", "SRH7_SPBFUT", sample) is None
+    assert detect_swing_amir20_ge135_hv09_rc90_doji25_r3p_short(
+        "SBER", "SBER_TQBR", [*bars, DailyBar(d1, px, px + 0.9, px - 0.9, px + 0.1, 100.0)]
+    ) is None
+
+
+def test_swing_wka15_ge08_dry95_rc90_red_grn_crypto_long_guards_and_parity() -> None:
+    """Iter 93: wick asym 15d >= +0.08 + rng_comp(5/20) <= 0.90 + dry red->grn (crypto LONG)."""
+    base_dt = datetime(2026, 6, 1, tzinfo=UTC)
+    bars: list[DailyBar] = []
+    px = 100.0
+    for j in range(25):
+        rng = 4.0 if j < 20 else 1.6
+        bars.append(DailyBar(base_dt + timedelta(days=j), px, px + rng * 0.75, px - rng * 0.25, px + 0.2, 1000.0))
+        px += 0.2
+    prev = DailyBar(base_dt + timedelta(days=25), px + 0.3, px + 1.1, px - 0.2, px - 0.1, 1000.0)
+    trig = DailyBar(base_dt + timedelta(days=26), px - 0.2, px + 1.1, px - 0.3, px + 0.4, 700.0)
+    sample = [*bars, prev, trig]
+
+    cand = detect_swing_wka15_ge08_dry95_rc90_red_grn_crypto_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_wka15_ge08_dry95_rc90_red_grn_crypto_long"
+    assert cand.direction == "long"
+    assert "swing_wka15_ge08_dry95_rc90_red_grn_crypto_long" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_wka15_ge08_dry95_rc90_red_grn_crypto_long" in SWING_SIGNAL_TYPES
+    assert "swing_wka15_ge08_dry95_rc90_red_grn_crypto_long" in SWING_SIGNAL_LABELS_RU
+    assert detect_swing_wka15_ge08_dry95_rc90_red_grn_crypto_long in SWING_LAB_DETECTORS
+
+    cand_120 = detect_swing_wka15_ge08_dry95_rc90_red_grn_crypto_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-120:])
+    assert cand_120 is not None and cand_120.entry_mid == cand.entry_mid
+    assert detect_swing_wka15_ge08_dry95_rc90_red_grn_crypto_long("NVDA", "NVDAPERPA_SPBDMFUT", sample) is None
+    assert detect_swing_wka15_ge08_dry95_rc90_red_grn_crypto_long("SBER", "SBER_TQBR", sample) is None
+    assert detect_swing_wka15_ge08_dry95_rc90_red_grn_crypto_long(
+        "BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, prev, DailyBar(base_dt + timedelta(days=26), px - 0.2, px + 1.1, px - 0.3, px + 0.4, 1500.0)]
+    ) is None
+
+
+def test_swing_rz30_p08_dry95_evstar_crypto_short_guards_and_parity() -> None:
+    """Iter 93: runs_z(30) >= +0.80 + vol <= 0.95x + evening star (crypto SHORT)."""
+    base_dt = datetime(2026, 6, 1, tzinfo=UTC)
+    bars: list[DailyBar] = []
+    px = 100.0
+    for j in range(32):
+        step = 1.0 if j % 2 == 0 else -1.0
+        cl = px + step
+        bars.append(DailyBar(base_dt + timedelta(days=j), px, max(px, cl) + 0.5, min(px, cl) - 0.5, cl, 1000.0))
+        px = cl
+    b0 = DailyBar(base_dt + timedelta(days=32), px, px + 2.2, px - 0.2, px + 2.0, 1000.0)
+    mid = DailyBar(base_dt + timedelta(days=33), px + 2.0, px + 2.7, px + 1.5, px + 2.1, 1000.0)
+    trig = DailyBar(base_dt + timedelta(days=34), px + 1.9, px + 2.1, px - 0.1, px + 0.2, 700.0)
+    sample = [*bars, b0, mid, trig]
+
+    cand = detect_swing_rz30_p08_dry95_evstar_crypto_short("ETHUSDPERPA", "ETHUSDPERPA_SPBDMFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_rz30_p08_dry95_evstar_crypto_short"
+    assert cand.direction == "short"
+    assert "swing_rz30_p08_dry95_evstar_crypto_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_rz30_p08_dry95_evstar_crypto_short" in SWING_SIGNAL_TYPES
+    assert "swing_rz30_p08_dry95_evstar_crypto_short" in SWING_SIGNAL_LABELS_RU
+    assert detect_swing_rz30_p08_dry95_evstar_crypto_short in SWING_LAB_DETECTORS
+
+    cand_120 = detect_swing_rz30_p08_dry95_evstar_crypto_short("ETHUSDPERPA", "ETHUSDPERPA_SPBDMFUT", sample[-120:])
+    assert cand_120 is not None and cand_120.entry_mid == cand.entry_mid
+    assert detect_swing_rz30_p08_dry95_evstar_crypto_short("NVDA", "NVDAPERPA_SPBDMFUT", sample) is None
+    assert detect_swing_rz30_p08_dry95_evstar_crypto_short("SBER", "SBER_TQBR", sample) is None
+    assert detect_swing_rz30_p08_dry95_evstar_crypto_short(
+        "ETHUSDPERPA", "ETHUSDPERPA_SPBDMFUT", [*bars, b0, mid, DailyBar(base_dt + timedelta(days=34), px + 1.9, px + 2.1, px - 0.1, px + 0.2, 1500.0)]
+    ) is None
+
+
+def test_swing_srngi15_m20_dry95_hammer_crypto_long_guards_and_parity() -> None:
+    """Iter 93: signed range imbalance 15d <= -0.20 + vol <= 0.95x + hammer (crypto LONG)."""
+    base_dt = datetime(2026, 6, 1, tzinfo=UTC)
+    bars: list[DailyBar] = []
+    px = 100.0
+    for j in range(25):
+        step = -0.8 if j % 3 != 0 else 0.2
+        cl = px + step
+        pad = 1.0 if step < 0 else 0.3
+        bars.append(DailyBar(base_dt + timedelta(days=j), px, max(px, cl) + pad, min(px, cl) - pad, cl, 1000.0))
+        px = cl
+    trig = DailyBar(base_dt + timedelta(days=25), px - 0.1, px + 0.2, px - 1.8, px + 0.1, 700.0)
+    sample = [*bars, trig]
+
+    cand = detect_swing_srngi15_m20_dry95_hammer_crypto_long("SOLUSDPERPA", "SOLUSDPERPA_SPBDMFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_srngi15_m20_dry95_hammer_crypto_long"
+    assert cand.direction == "long"
+    assert "swing_srngi15_m20_dry95_hammer_crypto_long" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_srngi15_m20_dry95_hammer_crypto_long" in SWING_SIGNAL_TYPES
+    assert "swing_srngi15_m20_dry95_hammer_crypto_long" in SWING_SIGNAL_LABELS_RU
+    assert detect_swing_srngi15_m20_dry95_hammer_crypto_long in SWING_LAB_DETECTORS
+
+    cand_120 = detect_swing_srngi15_m20_dry95_hammer_crypto_long("SOLUSDPERPA", "SOLUSDPERPA_SPBDMFUT", sample[-120:])
+    assert cand_120 is not None and cand_120.entry_mid == cand.entry_mid
+    assert detect_swing_srngi15_m20_dry95_hammer_crypto_long("NVDA", "NVDAPERPA_SPBDMFUT", sample) is None
+    assert detect_swing_srngi15_m20_dry95_hammer_crypto_long("SBER", "SBER_TQBR", sample) is None
+    assert detect_swing_srngi15_m20_dry95_hammer_crypto_long(
+        "SOLUSDPERPA", "SOLUSDPERPA_SPBDMFUT", [*bars, DailyBar(base_dt + timedelta(days=25), px - 0.1, px + 0.2, px - 1.8, px + 0.1, 1500.0)]
     ) is None
 
 

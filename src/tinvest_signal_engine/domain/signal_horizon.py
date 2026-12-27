@@ -364,6 +364,13 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_sr20_p75_out_grn_crypto_long",
         "swing_rz25_p12_dry95_doji25_r3n_crypto_long",
         "swing_ami_ge125_dry95_bull_eng_crypto_long",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 93: SVI30 range-coil hanging man, Amihud5/20 CLV-coil piercing LONG & Amihud5/20 range-coil doji25 TQBR SHORT [ALL 3 RAW_BR PA|AP!]; wick-asym15 dry red->grn, runs_z30 dry evening star SHORT & signed-range-imbalance15 dry hammer crypto-only SPBDMFUT [ALL AP730+AP1200!])
+        "swing_svi30_p25_hv09_rc90_hang_man_short",
+        "swing_amir20_ge120_cc90_piercing_long",
+        "swing_amir20_ge135_hv09_rc90_doji25_r3p_short",
+        "swing_wka15_ge08_dry95_rc90_red_grn_crypto_long",
+        "swing_rz30_p08_dry95_evstar_crypto_short",
+        "swing_srngi15_m20_dry95_hammer_crypto_long",
     }
 )
 
@@ -611,6 +618,12 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_sr20_p75_out_grn_crypto_long": "Ранговый тренд вверх 20д (Spearman ρ₂₀ ≥ +0.75) + зелёный внешний бар (крипто 24/7, лонг)",
     "swing_rz25_p12_dry95_doji25_r3n_crypto_long": "Чередующийся режим 25д (runs_z₂₅ ≥ +1.20) + объём ≤0.95× + доджи ≤25% после 3д отката (крипто 24/7, лонг)",
     "swing_ami_ge125_dry95_bull_eng_crypto_long": "Рост неликвидности Amihud (5/20 ≥ 1.25×) + объём ≤0.95× + бычье поглощение (крипто 24/7, лонг)",
+    "swing_svi30_p25_hv09_rc90_hang_man_short": "Истощение покупок 30д (SVI₃₀ ≥ +0.25) + сжатие диапазона (5/20 ≤ 0.90) + повешенный ≥0.90× (TQBR, шорт)",
+    "swing_amir20_ge120_cc90_piercing_long": "Всплеск неликвидности Amihud (5/20 ≥ 1.20×) + сжатие CLV (5/20 ≤ 0.90) + просвет в облаках (TQBR, лонг)",
+    "swing_amir20_ge135_hv09_rc90_doji25_r3p_short": "Рост неликвидности Amihud (5/20 ≥ 1.35×) + сжатие диапазона (5/20 ≤ 0.90) + доджи ≤25% после 3д роста ≥0.90× (TQBR, шорт)",
+    "swing_wka15_ge08_dry95_rc90_red_grn_crypto_long": "Асимметрия теней 15д (uw−lw ≥ +0.08) + сжатие диапазона (5/20 ≤ 0.90) + сухой разворот красная→зелёная ≤0.95× (крипто 24/7, лонг)",
+    "swing_rz30_p08_dry95_evstar_crypto_short": "Чередующийся режим 30д (runs_z₃₀ ≥ +0.80) + объём ≤0.95× + вечерняя звезда (крипто 24/7, шорт)",
+    "swing_srngi15_m20_dry95_hammer_crypto_long": "Перевес медвежьих диапазонов 15д (srngi₁₅ ≤ −0.20) + объём ≤0.95× + сухой молот (крипто 24/7, лонг)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
