@@ -304,6 +304,9 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         # Swing Pattern Lab discovered multi-day detectors (Iter 79: 2d ATR-norm close-to-low Z90>=0.75 green after 2d dip crypto-only SPBDMFUT LONG; 5d/20d body/range compression bearish engulfing TQBR SHORT)
         "swing_c2la2_w90_z075_r2n_vr150_grn_crypto_long",
         "swing_bf_comp80_hv10_bear_eng_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 80: body/range compression hanging-man TQBR SHORT; first +dOI blow-off body/range compression shooting-star SPBFUT SHORT)
+        "swing_bf_comp80_hv15_hang_man_short",
+        "swing_oi_doi7_p05_bf80_shoot_short",
     }
 )
 
@@ -503,6 +506,8 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_oi_doi7_m06_vovgk75_dark_cloud_short": "Отток ОИ MOEX FUTOI за 7д (ΔОИ Z₆₀ ≤ −0.60, t-1) + сжатие vol-of-vol Garman-Klass (≤0.75) + завеса из тёмных облаков (SPBFUT, шорт)",
     "swing_c2la2_w90_z075_r2n_vr150_grn_crypto_long": "2д выкуп от минимумов в ATR (c2la2 Z₉₀ ≥ +0.75) после 2д отката на зелёной свече (≤1.50× объёма, крипто 24/7, лонг)",
     "swing_bf_comp80_hv10_bear_eng_short": "Сжатие тел свечей (body/range 5/20 ≤ 0.80) + медвежье поглощение на объёме ≥1.00× (TQBR, шорт)",
+    "swing_bf_comp80_hv15_hang_man_short": "Сжатие тел свечей (body/range 5/20 ≤ 0.80) + повешенный после 5д роста на объёме ≥1.50× (TQBR, шорт)",
+    "swing_oi_doi7_p05_bf80_shoot_short": "Приток ОИ MOEX FUTOI за 7д (ΔОИ Z₆₀ ≥ +0.50, t-1, blow-off) + сжатие тел (5/20 ≤ 0.80) + падающая звезда (SPBFUT, шорт)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",

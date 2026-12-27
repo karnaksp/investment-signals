@@ -28,6 +28,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_bear_wick20_hv10_short,
     detect_swing_ben_prevl_s50_crypto_short,
     detect_swing_bf_comp80_hv10_bear_eng_short,
+    detect_swing_bf_comp80_hv15_hang_man_short,
     detect_swing_body_comp5_exp15_short,
     detect_swing_bop_shift_short,
     detect_swing_bwick20_grn_short,
@@ -97,8 +98,9 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_oi_djnz7_inside_red_hi_short,
     detect_swing_oi_djur_surge_short,
     detect_swing_oi_doi6_m05_vovpk75_hammer_short,
-    detect_swing_oi_doi7_m06_vovgk75_dark_cloud_short,
     detect_swing_oi_doi6_m05_vovpk75_ib_red_short,
+    detect_swing_oi_doi7_m06_vovgk75_dark_cloud_short,
+    detect_swing_oi_doi7_p05_bf80_shoot_short,
     detect_swing_oi_dspread5_maru_grn_tr12_long,
     detect_swing_oi_dspread5_uwick10_red_long,
     detect_swing_oi_dspread7_coiled2_doji_short,
@@ -366,13 +368,15 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_oi_doi7_m06_vovgk75_dark_cloud_short",
             "swing_c2la2_w90_z075_r2n_vr150_grn_crypto_long",
             "swing_bf_comp80_hv10_bear_eng_short",
+            "swing_bf_comp80_hv15_hang_man_short",
+            "swing_oi_doi7_p05_bf80_shoot_short",
             "swing_g2_uwick40_vr08_s50_crypto_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 125
+    assert len(SWING_LAB_DETECTORS) == 126
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
-    assert len(SWING_LAB_POSITIONING_DETECTORS) == 33
+    assert len(SWING_LAB_POSITIONING_DETECTORS) == 34
     for sig in expected:
         assert sig in SWING_SIGNAL_TYPES
         assert sig in SWING_SIGNAL_LABELS_RU
@@ -8080,6 +8084,104 @@ def test_bf_comp80_hv10_bear_eng_short_triggers_and_guards() -> None:
         )
         is None
     )
+
+
+def test_bf_comp80_hv15_hang_man_short_triggers_and_guards() -> None:
+    """Iter 80 TQBR 5d/20d body/range compression hanging-man SHORT."""
+    wd_dates = _weekdays(40)
+    # Earlier 15 bars with large bodies (~0.82), last 5 compressed + slight 5d advance
+    bars = [DailyBar(wd_dates[j], 100.0, 101.0, 99.9, 100.9, 1000.0) for j in range(34)]
+    bars.append(DailyBar(wd_dates[34], 100.0, 101.0, 99.9, 100.9, 1000.0))
+    bars.extend(DailyBar(wd_dates[j], 101.0, 102.0, 100.0, 101.1, 1000.0) for j in range(35, 39))
+    # Hanging man: close > wb[-6].close (100.9), lw >= 0.50, bf <= 0.35, vol >= 1.50x
+    trig = DailyBar(wd_dates[39], 101.5, 102.0, 99.5, 101.8, 1600.0)
+    sample = [*bars, trig]
+
+    cand = detect_swing_bf_comp80_hv15_hang_man_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_bf_comp80_hv15_hang_man_short"
+    assert cand.direction == "short"
+    assert "swing_bf_comp80_hv15_hang_man_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_bf_comp80_hv15_hang_man_short" in SWING_SIGNAL_TYPES
+    assert "swing_bf_comp80_hv15_hang_man_short" in SWING_SIGNAL_LABELS_RU
+    assert detect_swing_bf_comp80_hv15_hang_man_short in SWING_LAB_DETECTORS
+
+    # Scope guard: _TQBR only
+    assert detect_swing_bf_comp80_hv15_hang_man_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample) is None
+    assert detect_swing_bf_comp80_hv15_hang_man_short("SRH7", "SRH7_SPBFUT", sample) is None
+    # Condition guards: vol < 1.50x, no 5d advance (close <= wb[-6].close), small lower wick
+    assert (
+        detect_swing_bf_comp80_hv15_hang_man_short(
+            "SBER", "SBER_TQBR", [*bars, DailyBar(wd_dates[39], 101.5, 102.0, 99.5, 101.8, 1200.0)]
+        )
+        is None
+    )
+    assert (
+        detect_swing_bf_comp80_hv15_hang_man_short(
+            "SBER", "SBER_TQBR", [*bars, DailyBar(wd_dates[39], 100.5, 101.0, 98.5, 100.7, 1600.0)]
+        )
+        is None
+    )
+    assert (
+        detect_swing_bf_comp80_hv15_hang_man_short(
+            "SBER", "SBER_TQBR", [*bars, DailyBar(wd_dates[39], 101.5, 103.5, 101.4, 101.8, 1600.0)]
+        )
+        is None
+    )
+
+
+def test_swing_oi_doi7_p05_bf80_shoot_short_triggers_and_guards() -> None:
+    """Iter 80 SPBFUT positive-dOI blow-off + body/range compression shooting-star SHORT."""
+    wd_dates = _weekdays(85)
+    # Earlier 15 bars with large bodies (~0.82), last 5 compressed
+    bars = [DailyBar(wd_dates[j], 100.0, 101.0, 99.9, 100.9, 1000.0) for j in range(80)]
+    bars.extend(DailyBar(wd_dates[j], 100.0, 101.0, 99.0, 100.1, 1000.0) for j in range(80, 84))
+    # Shooting star: uw >= 0.50, bf <= 0.35, lw <= 0.20
+    trig = DailyBar(wd_dates[84], 100.2, 102.5, 100.0, 100.4, 1000.0)
+    sample = [*bars, trig]
+
+    # Build positive 7d OI surge at strictly prior dates (< trig date)
+    pos_hist = [
+        (
+            dt.strftime("%Y-%m-%d"),
+            int(100000 * (1.03 ** (j - 75))) if j >= 76 else 100000 + (j % 3) * 500,
+            50.0,
+            0,
+        )
+        for j, dt in enumerate(wd_dates[:-1])
+    ]
+
+    cand = detect_swing_oi_doi7_p05_bf80_shoot_short("SRH7", "SRH7_SPBFUT", sample, pos_hist)
+    assert cand is not None
+    assert cand.signal_type == "swing_oi_doi7_p05_bf80_shoot_short"
+    assert cand.direction == "short"
+    assert "swing_oi_doi7_p05_bf80_shoot_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_oi_doi7_p05_bf80_shoot_short" in SWING_SIGNAL_TYPES
+    assert "swing_oi_doi7_p05_bf80_shoot_short" in SWING_SIGNAL_LABELS_RU
+    assert detect_swing_oi_doi7_p05_bf80_shoot_short in SWING_LAB_POSITIONING_DETECTORS
+
+    # Tail parity (last 120 bars == full)
+    cand_120 = detect_swing_oi_doi7_p05_bf80_shoot_short("SRH7", "SRH7_SPBFUT", sample[-120:], pos_hist)
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Scope & empty positioning guards
+    assert detect_swing_oi_doi7_p05_bf80_shoot_short("SBER", "SBER_TQBR", sample, pos_hist) is None
+    assert detect_swing_oi_doi7_p05_bf80_shoot_short("SRH7", "SRH7_SPBFUT", sample, []) is None
+    # Negative OI outflow must NOT trigger
+    neg_hist = [
+        (
+            dt.strftime("%Y-%m-%d"),
+            int(100000 * (0.97 ** (j - 75))) if j >= 76 else 100000 + (j % 3) * 500,
+            50.0,
+            0,
+        )
+        for j, dt in enumerate(wd_dates[:-1])
+    ]
+    assert detect_swing_oi_doi7_p05_bf80_shoot_short("SRH7", "SRH7_SPBFUT", sample, neg_hist) is None
+    # Hammer (opposite pattern) must NOT trigger
+    hammer = DailyBar(wd_dates[84], 101.8, 102.0, 99.5, 101.9, 1000.0)
+    assert detect_swing_oi_doi7_p05_bf80_shoot_short("SRH7", "SRH7_SPBFUT", [*bars, hammer], pos_hist) is None
 
 
 
