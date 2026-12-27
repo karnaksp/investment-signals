@@ -2842,6 +2842,36 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Лонг",
         "ПЕРВЫЙ RWST0 (волновая фаза Струве H_0 на сырой траектории, Probe-168, Итерация 172, 0 весов, не-ЦБ будни) CORE-25 10:00→11:00 МСК HB115 UP100 LONG: 2д RWST0 E_OIL−F_SV ≥ +0.14723, RES ∈ [+100, +600) б.п. (CONT→LONG, удержание 120м до 13:00 МСК). ONLY1M BASE n=30(24d,15d+): ALL +32.26 med +34.8 TR +34.1 OOS +29.5 WR 75.0% PF 3.77 t=+2.17 WF5 5/5 D=0.23 P0=0.9900 3/3 yrs+ (+34.1/+5.8/+46.4) ttl=3:+64.3(100%). EX_U(cs5em13:12): rem=18/30 ALL +26.30 TR +17.3 OOS +37.5 oosWR=62.5%. 4/5 thr; 5/5 CTRL; CH 5m parity @1100: A=91.7% corr=+0.8864.",
     ),
+    "pdefbnk_fmx_rwqhm509_lb85_eq_1500_resup100_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ RWQHM5 (непрерывный q-полином Эрмита H_5(q=0.42) на сырой траектории, Probe-173, Итерация 173, 0 весов, не-ЦБ будни, ПУСТОЙ LB85-слот!) CORE-25 12:00→15:00 МСК LB85 UP100 SHORT: prev_day RWQHM5 E_BANK−F_MX ≤ −0.08962, RES ∈ [+100, +600) б.п. (FADE→SHORT, удержание 120м до 17:00 МСК). ONLY1M BASE n=34(26d,19d+): ALL +34.80 med +33.2 TR +41.3 OOS +25.5 WR 57.1% PF 3.21 t=+2.17 WF5 5/5 D=0.42 P0=0.9830 3/3 yrs+ (+40.9/+34.3/+33.4) ttl=3:+12.9(67%). 5/5 thr; 5/5 CTRL; CH 5m parity @1500: A=89.3% corr=+0.9344.",
+    ),
+    "r2fcr_med_mceulr514_nofx4_1100_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ MCEULR5 (полином Эйлера E_5 на MACD-осцилляторе, Probe-172, Итерация 173, 0 весов, не-ЦБ будни, 100% ПУСТОЙ слот 0 конкурентов!) FORTS 10:00→11:00 МСК NOFX4 UP45 LONG: 2д MCEULR5 F_CR−MED ≤ −0.13830, AIR ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 13:00 МСК). ONLY1M BASE n=31(26d,19d+): ALL +28.20 med +23.2 TR +24.5 OOS +33.3 WR 61.5% PF 2.72 t=+2.05 WF5 5/5 D=0.42 P0=0.9750 3/3 yrs+ (+24.9/+27.0/+29.6) ttl=7:+10.1(57%). 4/5 thr; 5/5 CTRL; CH 5m parity @1100: A=86.8% corr=+0.8415.",
+    ),
+    "r2efbnk_fcr_gcbell406_hb115_eq_1400_resdn100_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ GCBELL4 (полином Тушара/Белла B_4 на GCM-отклонении, Probe-173, Итерация 173, 0 весов, не-ЦБ будни) CORE-25 12:00→14:00 МСК HB115 DN100 LONG: 2д GCBELL4 E_BANK−F_CR ≥ +0.05857, RES ∈ (-600, -100] б.п. (FADE→LONG, удержание 120м до 16:00 МСК). ONLY1M BASE n=36(33d,21d+): ALL +35.21 med +13.4 TR +30.4 OOS +41.9 WR 66.7% PF 2.59 w5 D=0.28 y3=True ttl=4:+15.1(75%). EX_U(ewws215@1200:10): rem=26/36 ALL +55.89 med +56.5 TR +39.7 OOS +77.9 WR 72.7% PF 6.78 t=+2.36 w5 D=0.28 P0=0.9910 3/3 yrs+ ttl=3:+18.7(67%). 5/5 thr; 5/5 CTRL; CH 5m parity @1400: A=88.0% corr=+0.8713.",
+    ),
+    "pdefbnk_fri_wmnaray414_nofx4_1630_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ WMNARAY4 (полином Нараяны N_4 на WMA-отклонении, Probe-173, Итерация 173, 0 весов, не-ЦБ будни) FORTS 14:00→16:30 МСК NOFX4 UP45 LONG: prev_day WMNARAY4 E_BANK−F_RI ≥ +0.13527, AIR ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 18:30 МСК). ONLY1M BASE n=73(53d,28d+): ALL +31.71 med +15.9 TR +36.3 OOS +25.1 WR 63.3% PF 2.30 t=+2.92 w5 D=0.25 y3=True ttl=17:+28.1(71%). EX_U(gctk207@1300:13): rem=60/73 ALL +18.12 TR +4.2 OOS +39.0 WR 70.8% PF 4.64 w4 D=0.28 ttl=17:+28.1(71%). 4/5 thr; 5/5 CTRL; CH 5m parity @1630: A=92.9% corr=+0.7822.",
+    ),
+    "r2fri_med_rwjac412_nofx4_1530_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ RWJAC4 (ортогональный полином Якоби P_6^(2.0,0.4) на сырой траектории, Probe-170, Итерация 173, 0 весов, не-ЦБ будни) FORTS 12:00→15:30 МСК NOFX4 UP45 SHORT: 2д RWJAC4 F_RI−MED ≤ −0.11516, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 120м до 17:30 МСК). ONLY1M BASE n=45(33d,19d+): ALL +26.12 med +14.0 TR +30.4 OOS +19.7 WR 55.6% PF 1.81 w5 D=0.32 y3=True ttl=8:+10.4(50%). EX_U(gckb111@1300:3): rem=42/45 ALL +28.55 TR +31.4 OOS +24.3 WR 58.8% PF 2.09 t=+1.97 w4 D=0.32 P0=0.9625 y3=True ttl=7:+20.1(57%). 4/5 thr; 5/5 CTRL; CH 5m parity @1530: A=86.5% corr=+0.8094.",
+    ),
+    "r2flv25_fsi_hlst014_hb115_eq_1300_resup100_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ HLST0 (волновая фаза Струве H_0 на кривой диапазона High−Low, Probe-168, Итерация 173, 0 весов, не-ЦБ будни) CORE-25 10:00→13:00 МСК HB115 UP100 LONG: 2д HLST0 LV25−F_SI ≤ −0.14075, RES ∈ [+100, +600) б.п. (CONT→LONG, удержание 120м до 15:00 МСК). ONLY1M BASE n=35(31d,21d+): ALL +34.35 med +26.4 TR +32.8 OOS +36.7 WR 71.4% PF 4.54 t=+2.29 w5 D=0.22 P0=0.9925 3/3 yrs+ (+42.6/+34.3/+27.7) ttl=2:+44.1(50%). EX_U(ruwt2116:8|at2rm13:10): rem=20/35 ALL +44.37 TR +35.2 OOS +58.1 oosWR=75.0%. 5/5 thr; 5/5 CTRL; CH 5m parity @1300: A=94.7% corr=+0.8401.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
