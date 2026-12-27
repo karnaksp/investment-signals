@@ -2527,6 +2527,36 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "ВТОРОЙ GCEF7 (мягкая tanh-фазовая ECF E[cos(1.6tanh(z)-3πu)] на выпуклой миноранте GCM, Probe-160B, Итерация 160, Track ①+②+③+④+⑦, 0 весов, не-ЦБ будни) в редкой ячейке CORE-25 15:00 МСК ALLB DN100 SHORT: 2д GCEF7 LV25−F_SV ≥ +0.11217, остаток 12:00→15:00 AIR RES ∈ (-600, -100] б.п. (CONT→SHORT, удержание 120м до 17:00 МСК). ONLY1M BASE n=59(44d): ALL +23.94 TR +24.8 OOS +22.7 WR 58.3% PF 1.83 WF5 5/5 D=0.31 2x +9.9 P0=0.9950 3/3 yrs+ (+9.7/+18.0/+30.1) ttl=13:+4.3(62%). 4/5 thr; 5/5 CTRL; EX_U(CONSERV_SYSDN): rem=38/59(29d) ALL +34.83 TR +41.7 OOS +25.3 WF5 5/5 D=0.23 2x +20.8 P0=0.9990 P12=0.9625 3/3 yrs+ (+52.3/+24.8/+36.1) br=12/16 dr2=+22.4 dr3=+17.7 (оговорка: EX_U ttl=9:-6.2(56%)). CH 5m parity @1500: A=86.8% corr=+0.787. Строгий SHADOW 0/5.",
         "Находится в Shadow Lab (live предохранитель 0/5, не-ЦБ будни в 15:00 МСК на CORE-25, удержание 120м до 17:00). Базовый план: шорт, цель -1.0%, стоп +0.7%.",
     ),
+    "r2efoil_fgd_ddef319_nofx4_1400_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ DDEF3 (дробно-временная ECF E[sin(1.2z-2πu^0.7)] на кривой просадки, Probe-160, Итерация 161, 0 весов, не-ЦБ будни) в пустом слоте FORTS 12:00→14:00 МСК NOFX4 UP45 SHORT: 2д DDEF3 E_OIL−F_GD ≤ -0.18878, AIR RES ∈ [45, 500) б.п. (FADE→SHORT, удержание 120м до 16:00 МСК). ONLY1M n=47(35d): ALL +26.51 TR +26.1 OOS +27.1 WR 63.2% PF 3.48 WF5 5/5 D=0.25 2x +15.8 P0=0.9975 3/3 yrs+ br=3/4 ttl=2:+80.1(100%). 5/5 thr; 5/5 CTRL; 0/47 = 0.0% overlap! CH 5m parity @1400: A=91.7% corr=+0.834.",
+    ),
+    "r2efmet_fgd_hfhg304_nofx4_1400_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ HFHG3 (локализованная волна Эрмита–Гаусса He_3 на дробной полупроизводной Грюнвальда–Летникова α=0.5, Probe-160, Итерация 161, 0 весов, не-ЦБ будни) в пустом слоте FORTS 12:00→14:00 МСК NOFX4 DN45 LONG: 2д HFHG3 E_MET−F_GD ≤ -0.03685, AIR RES ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 16:00 МСК). ONLY1M n=52(44d): ALL +23.64 TR +16.9 OOS +33.6 WR 66.7% PF 3.42 WF5 5/5 D=0.47 2x +12.9 P0=0.9700 3/3 yrs+ ttl=11:+15.2(73%). 4/5 thr; 5/5 CTRL; 0/52 = 0.0% overlap! CH 5m parity @1400: A=87.0% corr=+0.815.",
+    ),
+    "r2eoil_dom_ewef617_nofx4_1600_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ EWEF6 (дробно-временная ECF E[sin(1.4z+3πu^1.5)] на EMA-осцилляторе, Probe-160B, Итерация 161, 0 весов, не-ЦБ будни) FORTS 14:00→16:00 МСК NOFX4 UP45 LONG: 2д EWEF6 E_OIL−E_DOM ≥ +0.16966, AIR RES ∈ [45, 500) б.п. (CONT→LONG, удержание 120м до 18:00 МСК). ONLY1M BASE n=31(24d): ALL +50.93 TR +39.6 OOS +66.6 WR 84.6% PF 11.10 WF5 5/5 D=0.36 P0=1.0000 ttl=9:+100.5(100%). EX_U(scnru086): rem=23/31 ALL +32.69 OOS +42.6 WR 90.0% PF 18.49 WF5 5/5 ttl=7:+57.6(100%). 4/5 thr; 5/5 CTRL; CH 5m parity @1600: A=87.5% corr=+0.963.",
+    ),
+    "r2emet_dom_ddef614_nofx4_1600_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ DDEF6 (дробно-временная ECF E[sin(1.4z+3πu^1.5)] на кривой просадки, Probe-160B, Итерация 161, 0 весов, не-ЦБ будни) в пустом слоте FORTS 14:00→16:00 МСК NOFX4 UP45 SHORT: 2д DDEF6 E_MET−E_DOM ≤ -0.13586, AIR RES ∈ [45, 500) б.п. (FADE→SHORT, удержание 120м до 18:00 МСК). ONLY1M n=45(35d): ALL +42.97 TR +54.9 OOS +25.1 WR 55.6% PF 2.39 WF5 4/5 D=0.36 P0=0.9870 br=4/4 3/3 yrs+ ttl=11:+3.1. 4/5 thr; 5/5 CTRL; 0/45 = 0.0% overlap! CH 5m parity @1600: A=87.0% corr=+0.923.",
+    ),
+    "pdeoil_met_rwef614_nofx4_1600_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ RWEF6 (дробно-временная ECF E[sin(1.4z+3πu^1.5)] на траектории доходностей, Probe-160B, Итерация 161, 0 весов, не-ЦБ будни) FORTS 14:00→16:00 МСК NOFX4 DN45 LONG: prev_day RWEF6 E_OIL−E_MET ≤ -0.14493, AIR RES ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 18:00 МСК). ONLY1M BASE n=47(38d): ALL +34.27 TR +26.2 OOS +46.2 WR 78.9% PF 8.81 WF5 5/5 D=0.32 P0=0.9760 ttl=6:+24.3(83%). EX_RSJ30: rem=44/47 ALL +38.84 OOS +48.4 WR 77.8% PF 8.76 WF5 5/5 ttl=5:+28.0(80%). 5/5 thr; 5/5 CTRL; CH 5m parity @1600: A=93.1% corr=+0.896.",
+    ),
+    "r2fhv25_fgd_rwas117_nofx4_1530_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ RWAS1 (алгебраически-сигмоидная ECF E[cos(2z/√(1+z²)-3πu)] на траектории доходностей, Probe-161, Итерация 161, 0 весов, не-ЦБ будни) FORTS 13:00→15:30 МСК NOFX4 DN45 LONG: 2д RWAS1 HV25−F_GD ≤ -0.16874, AIR RES ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 17:30 МСК). ONLY1M BASE n=49(37d): ALL +35.62 TR +30.6 OOS +42.8 WR 65.0% PF 3.00 WF5 5/5 D=0.32 P0=0.9935 3/3 yrs+ ttl=4:+70.6. EX_U(rww1e23): rem=35/49 ALL +25.21 OOS +47.2 WF5 4/5 3/3 yrs+ ttl=3:+94.3. 5/5 thr; 5/5 CTRL; CH 5m parity @1530: A=92.1% corr=+0.871.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
