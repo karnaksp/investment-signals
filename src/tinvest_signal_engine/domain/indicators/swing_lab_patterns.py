@@ -5773,6 +5773,158 @@ def detect_swing_dem14_x45_hv120_short(
     )
 
 
+def _coppock_tail(
+    closes: Sequence[float],
+    r1: int = 5,
+    r2: int = 10,
+    wl: int = 7,
+) -> tuple[float, float, float] | None:
+    """Return last three WMA-smoothed Coppock Curve values ``(t-2, t-1, t)`` (non-EMA)."""
+    if len(closes) < max(r1, r2) + wl + 5 or wl <= 0:
+        return None
+    denom = wl * (wl + 1) / 2.0
+    out: list[float] = []
+    for off in (2, 1, 0):
+        start = len(closes) - 1 - off - wl + 1
+        stop = len(closes) - off
+        w_sum = 0.0
+        for weight_idx, j in enumerate(range(start, stop), start=1):
+            roc1 = (
+                100.0 * (closes[j] / closes[j - r1] - 1.0)
+                if j >= r1 and closes[j - r1] > 0.0
+                else 0.0
+            )
+            roc2 = (
+                100.0 * (closes[j] / closes[j - r2] - 1.0)
+                if j >= r2 and closes[j - r2] > 0.0
+                else 0.0
+            )
+            w_sum += weight_idx * (roc1 + roc2)
+        out.append(w_sum / denom)
+    return out[0], out[1], out[2]
+
+
+def detect_swing_vdu20_hi40_hv120_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect 20d volume-floor dry-up breaking above 40d closing high on HV>=1.20x (TQBR, LONG).
+
+    Zero EMA, zero SMA(50), zero oscillators. Restricted strictly to ``TQBR`` on
+    weekday-filtered trailing 120 bars (skipping weekend triggers) because MOEX
+    weekend micro-sessions otherwise create spurious volume floors (106/161 raw
+    triggers). Requires ``min(vol[-6:-1]) <= min(vol[-26:-6])``, fresh 40-bar
+    closing high breakout (``prev.close <= hi40 < last.close``), ``close_pos >= 0.60``,
+    and institutional volume expansion ``volume >= 1.20 * avg20_vol``.
+    """
+    if not instrument_id.upper().endswith("_TQBR"):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 42:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if _bar_close_pos(last) < 0.60:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.20:
+        return None
+    hi40 = max(b.close for b in wb[-41:-1])
+    if not (prev.close <= hi40 and last.close > hi40):
+        return None
+    min5 = min(b.volume for b in wb[-6:-1])
+    min20 = min(b.volume for b in wb[-26:-6])
+    if min5 > min20:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_vdu20_hi40_hv120_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            "Дно объёма за 20 раб. дн. в последних 5 барах (VDU, без EMA)",
+            f"свежий пробой 40д макс. закрытий {hi40:g} на объёме {vol_ratio:.2f}× ≥ 1.20×",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def detect_swing_copp5_turn_dn_hv120_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect WMA Coppock(5,10,7) rolling down from >0 + 5d close breakdown on HV>=1.20x (TQBR).
+
+    Zero EMA, zero SMA(50). Restricted strictly to ``TQBR`` on weekday-filtered
+    trailing 120 bars (skipping weekend triggers) because ``SPBFUT`` had 97% overlap
+    (uq=1/-0.47%), crypto failed OOS, and ``OKX_EQ`` lacked sample size (while
+    independent 2Y ``YFEQ`` confirmed ``c1 > 0`` at +2.25%, 4/4 horizons). Requires
+    ``c2 <= c1``, ``c1 > c0``, ``c1 > 0``, ``close < lo5``, ``close_pos <= 0.40``,
+    and ``volume >= 1.20 * avg20_vol``.
+    """
+    if not instrument_id.upper().endswith("_TQBR"):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 22:
+        return None
+    last = wb[-1]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    lo5 = min(b.close for b in wb[-6:-1])
+    if last.close >= lo5:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.20:
+        return None
+    ct = _coppock_tail([b.close for b in wb], r1=5, r2=10, wl=7)
+    if ct is None:
+        return None
+    c2, c1, c0 = ct
+    if not (c2 <= c1 and c1 > c0 and c1 > 0.0):
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_copp5_turn_dn_hv120_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Coppock-WMA(5,10,7): разворот вниз из +{c1:.2f} → {c0:.2f} (без EMA)",
+            f"пробой 5д мин. закрытий {lo5:g} на объёме {vol_ratio:.2f}× ≥ 1.20×",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -5860,6 +6012,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_cmo20_xm20_hv120_short",
         "swing_hi40_vdu5_crypto_long",
         "swing_dem14_x45_hv120_short",
+        "swing_vdu20_hi40_hv120_long",
+        "swing_copp5_turn_dn_hv120_short",
     }
 )
 
@@ -5945,6 +6099,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_cmo20_xm20_hv120_short,
     detect_swing_hi40_vdu5_crypto_long,
     detect_swing_dem14_x45_hv120_short,
+    detect_swing_vdu20_hi40_hv120_long,
+    detect_swing_copp5_turn_dn_hv120_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
