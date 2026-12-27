@@ -2957,6 +2957,46 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Шорт",
         "ПЕРВЫЙ MCDICK2 (полином Диксона E_5 на MACD, Probe-172u, Итерация 176, 0 весов, не-ЦБ будни, DIR_EMPTY 0 конкурентов!) FORTS 11:00→13:30 МСК NOFX4 DN45 SHORT: 2д MCDICK2 E_OIL−E_MET ≤ −0.14942, AIR ∈ (-500, -45] б.п. (FADE→SHORT, удержание 120м до 15:30 МСК). ONLY1M BASE n=45(32d,21d+): ALL +25.15 med +14.3 TR +27.1 OOS +22.2 WR 61.1% PF 2.50 t=+2.59 w5 D=0.29 P0=0.9965 3/3 yrs+ (+23.3/+30.5/+22.1) ttl=5:+0.3(20%). 4/5 thr; 5/5 CTRL; CH 5m parity @1330: A=100.0% corr=+0.8295.",
     ),
+    "pdfhv25_fcr_gcpolylog203_nofx4_1030_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ GCPOLYLOG2 (дилогарифм Li_2(-x) с rational-quadratic warp на GCM, Probe-177, Итерация 177, 0 весов, не-ЦБ будни, DIR_EMPTY 0 конкурентов!) FORTS 10:00→10:30 МСК NOFX4 DN45 LONG: prev GCPOLYLOG2 F_HV25−F_CR ≥ +0.02984, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 12:30 МСК). ONLY1M BASE n=32(29d,17d+): ALL +31.17 med +22.9 TR +36.7 OOS +23.0 WR 61.5% PF 2.37 t=+2.26 w5 D=0.46 P0=0.9855 3/3 yrs+ ttl=2:+65.2(100%). EX_U(mon_gdsv:4): rem=28/32 ALL +24.25 TR +18.7 OOS +31.7 WR 66.7% PF 3.78 w5 P0=0.9755. 5/5 thr; 5/5 CTRL; CH 5m parity @1030: A=90.2% corr=+0.7898.",
+    ),
+    "pdehvlv_wmaleg5114_nofx4_1200_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ WMALEG51 (присоединённый полином Лежандра P_5^1 с Gumbel warp на WMA-отклонении, Probe-177, Итерация 177, 0 весов, не-ЦБ будни, DIR_EMPTY 0 конкурентов!) FORTS 10:00→12:00 МСК NOFX4 DN45 LONG: prev WMALEG51 E_HV60−E_LV60 ≤ −0.13919, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 14:00 МСК). ONLY1M BASE n=31(26d,15d+): ALL +26.13 med +6.1 TR +17.7 OOS +37.8 WR 61.5% PF 2.88 t=+1.66 w5 D=0.50 P0=0.9385 3/3 yrs+ ttl=3:+23.1(67%). 4/5 thr; 5/5 CTRL; CH 5m parity @1200: A=96.7% corr=+0.8126.",
+    ),
+    "r2efmet_fri_rufibl610_nofx4_1230_airdn45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ RUFIBL6 (полином Фибоначчи-Люка L_6 с Gumbel warp на run-up, Probe-177, Итерация 177, 0 весов, не-ЦБ будни, DIR_EMPTY 0 конкурентов!) FORTS 10:00→12:30 МСК NOFX4 DN45 SHORT: 2д RUFIBL6 E_MET−F_RI ≥ +0.10109, AIR ∈ (-500, -45] б.п. (FADE→SHORT, удержание 120м до 14:30 МСК). ONLY1M BASE n=33(21d,13d+): ALL +24.27 med +11.1 TR +22.1 OOS +27.2 WR 64.3% PF 11.70 t=+3.31 w4 D=0.38 P0=0.9855 3/3 yrs+ ttl=9:+17.7(56%). 4/5 thr; 5/5 CTRL; CH 5m parity @1230: A=87.0% corr=+0.8008.",
+    ),
+    "pdefdom_fcr_mcpellq513_nofx4_1300_airdn45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ MCPELLQ5 (полином Пелля-Люка Q_5 с Cauchy warp на MACD, Probe-177, Итерация 177, 0 весов, не-ЦБ будни, DIR_EMPTY 0 конкурентов!) FORTS 11:00→13:00 МСК NOFX4 DN45 SHORT: prev MCPELLQ5 E_DOM−F_CR ≤ −0.12510, AIR ∈ (-500, -45] б.п. (FADE→SHORT, удержание 120м до 15:00 МСК). ONLY1M BASE n=47(37d,21d+): ALL +33.02 med +20.0 TR +43.6 OOS +17.4 WR 63.2% PF 2.38 t=+2.71 w5 D=0.49 P0=0.9890 3/3 yrs+ ttl=6:+6.6(50%). 4/5 thr; 5/5 CTRL; CH 5m parity @1300: A=92.6% corr=+0.8076.",
+    ),
+    "pdfhvlv_wmbarn111_all6_1410_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ WMBARN1 (логарифмический прокси Барнса G с softsign warp на WMA-отклонении, Probe-176u, Итерация 177, 0 весов, не-ЦБ будни, DIR_EMPTY 0 конкурентов!) FORTS 12:00→14:10 МСК ALL6 UP45 LONG: prev WMBARN1 F_HV25−F_LV25 ≥ +0.10722, AIR ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 16:10 МСК). ONLY1M BASE n=49(34d,23d+): ALL +26.41 med +19.8 TR +21.7 OOS +33.2 WR 75.0% PF 9.89 t=+3.25 w5 D=0.16 P0=0.9955 3/3 yrs+ ttl=5:+14.4(80%). 5/5 thr; 5/5 CTRL; CH 5m parity @1410: A=90.5% corr=+0.8322.",
+    ),
+    "r2fri_med_gcweber107_all6_1410_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ GCWEBER1 (функция Вебера E_{0.5} с Gudermannian warp на GCM, Probe-177, Итерация 177, 0 весов, не-ЦБ будни, DIR_EMPTY 0 конкурентов!) FORTS 12:00→14:10 МСК ALL6 DN45 LONG: 2д GCWEBER1 F_RI−MED ≤ −0.06922, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 16:10 МСК). ONLY1M BASE n=36(27d,17d+): ALL +31.42 med +12.8 TR +21.6 OOS +45.2 WR 53.3% PF 3.62 t=+2.04 w4 D=0.43 P0=0.9765 3/3 yrs+ ttl=2:+10.7(50%). 4/5 thr; 5/5 CTRL; CH 5m parity @1410: A=97.3% corr=+0.8884.",
+    ),
+    "r2eoildm_ewclaus212_all6_1700_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ EWCLAUS2 (интеграл Клаузена Cl_2 на EMA, Probe-173u, Итерация 177, 0 весов, не-ЦБ будни, DIR_EMPTY 0 конкурентов!) FORTS 14:00→17:00 МСК ALL6 UP45 LONG: 2д EWCLAUS2 E_OIL−E_DOM ≤ −0.11606, AIR ∈ [+45, +500) б.п. (CONT→LONG, удержание 100м до 18:40 МСК). ONLY1M BASE n=65(45d,27d+): ALL +24.35 med +14.7 TR +24.7 OOS +23.8 WR 57.7% PF 2.64 t=+2.75 w5 D=0.31 P0=0.9890 3/3 yrs+ ttl=14:+24.0(71%). 4/5 thr; 5/5 CTRL; CH 5m parity @1700: A=95.8% corr=+0.8424.",
+    ),
+    "r2ehvlv_hfkraw608_nofx4_1410_airdn45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ HFKRAW6 (полином Кравчука K_6 с Cauchy warp на HFD, Probe-177, Итерация 177, 0 весов, не-ЦБ будни) FORTS 12:00→14:10 МСК NOFX4 DN45 SHORT: 2д HFKRAW6 E_HV60−E_LV60 ≤ −0.07759, AIR ∈ (-500, -45] б.п. (FADE→SHORT, удержание 120м до 16:10 МСК). ONLY1M BASE n=44(38d,27d+): ALL +38.51 med +26.2 TR +39.1 OOS +37.6 WR 77.8% PF 7.36 t=+3.64 w5 D=0.23 P0=1.0000 3/3 yrs+ ttl=7:+41.4(86%). EX_U(ulca30:10): rem=34/44 ALL +25.33 TR +12.7 OOS +43.4 WR 85.7% PF 23.35 t=+2.45 w4 D=0.28 P0=0.9910 3/3 yrs+ ttl=7:+41.4(86%). 5/5 thr; 5/5 CTRL; CH 5m parity @1410: A=87.5% corr=+0.8583.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
