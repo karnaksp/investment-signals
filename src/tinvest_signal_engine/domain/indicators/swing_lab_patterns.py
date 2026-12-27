@@ -6917,6 +6917,135 @@ def detect_swing_spring5_hv13_fade_crypto_short(
     )
 
 
+def detect_swing_sma20_kiss_hv10_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Fade the first upward kiss of SMA(20) in a bearish SMA(20) < SMA(50) crypto 24/7 regime.
+
+    Strictly scoped to crypto perpetuals on ``_SPBDMFUT`` (raw 24/7 ``bars[-120:]``).
+    Zero EMA, zero oscillators, zero ``lo5`` requirement; excluded on ``TQBR`` (-0.37%),
+    ``SP2Y`` (-0.67%), ``YFF`` (-0.25%), ``OKX_EQ`` (--), ``YFEQ`` (-1.02%).
+
+    Iter 54 (fee=12 bps, carry=5.5 bps/d, hold=5, cd=5):
+    - OKX_3Y (1120d, n=48): [PA] tr=+0.90%, oW=75.0%, oo=+1.98%, oP=2.86, all=+1.35%, aW=62.5%, aP=1.79.
+    - OKX_800d (n=41): [PA] tr=+2.62%, oW=76.5%, oo=+1.95%, oP=2.92, all=+2.34%, aW=70.7%, aP=2.93.
+    - YF_C5 (730d, n=39): [PA] tr=+2.87%, oW=62.5%, oo=+1.35%, oP=1.89, all=+2.25%, aW=66.7%, aP=2.92.
+    - 13/19 BOTH_PA plateau, 8/8 [PA] horizons, ov vs C15=26.8..29.2%, dSR=+0.028/+0.111/+0.102.
+    """
+    if not instrument_id.upper().endswith("_SPBDMFUT"):
+        return None
+    if not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = bars[-120:]
+    if len(wb) < 55:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    closes = [b.close for b in wb]
+    sma20 = _sma(closes[-20:])
+    sma20_prev = _sma(closes[-21:-1])
+    sma50 = _sma(closes[-50:])
+    if sma20 >= sma50:
+        return None
+    if prev.high >= sma20_prev or last.high < sma20:
+        return None
+    if last.close <= last.open:
+        return None
+    cp = _bar_close_pos(last)
+    if cp < 0.60:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0 or last.volume < 1.00 * avg_vol:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_sma20_kiss_hv10_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Первый тест снизу SMA(20)={sma20:g} < SMA(50)={sma50:g} (крипто 24/7, без EMA)",
+            f"зелёный отскок cp={cp:.2f} ≥ 0.60 на объёме {vol_ratio:.2f}× ≥ 1.00× (фейд в шорт)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def detect_swing_sw10_6_hv12_s50_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Fade a high-volume green bounce after a 6-bar sweep of the prior 10-bar low below SMA(50).
+
+    Strictly scoped to crypto perpetuals on ``_SPBDMFUT`` (raw 24/7 ``bars[-120:]``).
+    Zero EMA, zero SMA(20), zero oscillators, zero tolerance fudge (``<= base_lo``); excluded on
+    ``TQ_wd`` (+0.06% [--]), ``SP2Y`` (-0.53%), ``YFF`` (-0.19%), ``OKX_EQ`` (+0.32% [--]), ``YFEQ`` (-0.01%).
+
+    Iter 54 (fee=12 bps, carry=5.5 bps/d, hold=5, cd=5):
+    - OKX_3Y (1120d, n=128): [PA] tr=+1.53%, oW=61.5%, oo=+1.79%, oP=2.21, all=+1.64%, aW=58.6%, aP=1.92.
+    - OKX_800d (n=101): [PA] tr=+3.40%, oW=58.5%, oo=+1.06%, oP=1.62, all=+2.45%, aW=63.4%, aP=2.65.
+    - YF_C5 (730d, n=74): [PA] tr=+2.63%, oW=53.3%, oo=+1.11%, oP=1.64, all=+2.01%, aW=58.1%, aP=2.16.
+    - 10/17 BOTH_PA plateau (tol=1.003 neighbor), 6/8 [PA] horizons (tol=1.0), 68% non-spring5 (+1.72%).
+    - 50/50 vs C15: SR 0.872->1.160 / 1.970->2.417 / 1.579->1.913, DD +38.2/+23.1/+23.1pp.
+    """
+    if not instrument_id.upper().endswith("_SPBDMFUT"):
+        return None
+    if not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = bars[-120:]
+    if len(wb) < 55:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    sma50 = _sma([b.close for b in wb[-50:]])
+    if last.close >= sma50:
+        return None
+    base_lo = min(b.low for b in wb[-16:-6])
+    if min(b.low for b in wb[-6:]) > base_lo:
+        return None
+    if last.close <= prev.close or last.close <= last.open:
+        return None
+    cp = _bar_close_pos(last)
+    if cp < 0.60:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0 or last.volume < 1.20 * avg_vol:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_sw10_6_hv12_s50_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Тест/снятие 10д мин. ({base_lo:g}) за 6д ниже SMA(50)={sma50:g} (крипто 24/7, без EMA)",
+            f"зелёный отскок cp={cp:.2f} ≥ 0.60 на объёме {vol_ratio:.2f}× ≥ 1.20× (фейд в шорт)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -7020,6 +7149,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_runs25_m08_h15_long",
         "swing_ben_prevl_s50_crypto_short",
         "swing_spring5_hv13_fade_crypto_short",
+        "swing_sma20_kiss_hv10_crypto_short",
+        "swing_sw10_6_hv12_s50_crypto_short",
     }
 )
 
@@ -7121,6 +7252,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_runs25_m08_h15_long,
     detect_swing_ben_prevl_s50_crypto_short,
     detect_swing_spring5_hv13_fade_crypto_short,
+    detect_swing_sma20_kiss_hv10_crypto_short,
+    detect_swing_sw10_6_hv12_s50_crypto_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
