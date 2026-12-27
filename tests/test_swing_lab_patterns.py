@@ -12,6 +12,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     SWING_LAB_DETECTORS,
     SWING_LAB_POSITIONING_DETECTORS,
     SWING_LAB_SHADOW_SIGNAL_TYPES,
+    detect_swing_ac1_20_15_h20_s50_long,
     detect_swing_adx_comp_diflip_mid_short,
     detect_swing_adx_comp_diflip_short,
     detect_swing_allig_mouth_short,
@@ -243,10 +244,11 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_rcr_hl_5_65_short",
             "swing_kpause20_7_short",
             "swing_cc_park15_r115_crypto_short",
+            "swing_ac1_20_15_h20_s50_long",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 93
+    assert len(SWING_LAB_DETECTORS) == 94
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -4805,6 +4807,80 @@ def test_swing_cc_park15_r115_crypto_short_trigger_parity_and_guards() -> None:
         detect_swing_cc_park15_r115_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-40:])
         is None
     )
+
+
+def test_swing_ac1_20_15_h20_s50_long_trigger_parity_and_guards() -> None:
+    dates = _weekdays(130)
+    # Gentle drift followed by smooth trending wavelets whose lag-1 log returns are strongly positively correlated
+    closes: list[float] = []
+    c = 100.0
+    for j in range(129):
+        if j < 105:
+            c *= 1.0005
+        else:
+            # Persistent runs of +1.5% / -0.8% produce strong positive lag-1 autocorrelation
+            step = 0.015 if ((j - 105) // 4) % 2 == 0 else -0.008
+            c *= 1.0 + step
+        closes.append(c)
+    bars = [
+        DailyBar(dates[j], cl * 0.999, cl * 1.004, cl * 0.996, cl, 1000.0)
+        for j, cl in enumerate(closes)
+    ]
+    hi20 = max(b.close for b in bars[-20:])
+    brk_close = hi20 * 1.015
+    brk = DailyBar(dates[129], hi20, brk_close * 1.002, hi20 * 0.998, brk_close, 1300.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_ac1_20_15_h20_s50_long("GDH7", "GDH7_SPBFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_ac1_20_15_h20_s50_long"
+    assert cand.direction == "long"
+    assert "swing_ac1_20_15_h20_s50_long" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_ac1_20_15_h20_s50_long" in SWING_SIGNAL_TYPES
+    assert "swing_ac1_20_15_h20_s50_long" in SWING_SIGNAL_LABELS_RU
+
+    # Parity with trailing 120-bar live window
+    cand_120 = detect_swing_ac1_20_15_h20_s50_long("GDH7", "GDH7_SPBFUT", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+    assert cand_120.stop_price == cand.stop_price
+
+    # Strict _SPBFUT and weekday gating
+    assert detect_swing_ac1_20_15_h20_s50_long("SBER", "SBER_TQBR", sample) is None
+    assert (
+        detect_swing_ac1_20_15_h20_s50_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample) is None
+    )
+    sat = datetime(2026, 12, 26, tzinfo=UTC)
+    assert (
+        detect_swing_ac1_20_15_h20_s50_long(
+            "GDH7", "GDH7_SPBFUT", [*bars, DailyBar(sat, hi20, brk_close * 1.002, hi20 * 0.998, brk_close, 1300.0)]
+        )
+        is None
+    )
+
+    # Alternating up/down returns (negative AC1) block trigger
+    alt_bars: list[DailyBar] = []
+    ac = 100.0
+    for j in range(129):
+        if j < 105:
+            ac *= 1.0005
+        else:
+            ac *= 1.02 if j % 2 == 0 else 0.985
+        alt_bars.append(DailyBar(dates[j], ac * 0.999, ac * 1.004, ac * 0.996, ac, 1000.0))
+    alt_hi20 = max(b.close for b in alt_bars[-20:])
+    alt_brk = DailyBar(dates[129], alt_hi20, alt_hi20 * 1.017, alt_hi20 * 0.998, alt_hi20 * 1.015, 1300.0)
+    assert detect_swing_ac1_20_15_h20_s50_long("GDH7", "GDH7_SPBFUT", [*alt_bars, alt_brk]) is None
+
+    # Low volume (<1.20x), weak close_pos (<0.60), or short history block trigger
+    assert (
+        detect_swing_ac1_20_15_h20_s50_long(
+            "GDH7", "GDH7_SPBFUT", [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.close, 1100.0)]
+        )
+        is None
+    )
+    weak_cp = DailyBar(brk.ts, brk.open, brk_close * 1.04, brk.low, brk_close, brk.volume)
+    assert detect_swing_ac1_20_15_h20_s50_long("GDH7", "GDH7_SPBFUT", [*bars, weak_cp]) is None
+    assert detect_swing_ac1_20_15_h20_s50_long("GDH7", "GDH7_SPBFUT", sample[-40:]) is None
 
 
 

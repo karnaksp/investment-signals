@@ -6608,6 +6608,88 @@ def detect_swing_cc_park15_r115_crypto_short(
     )
 
 
+def detect_swing_ac1_20_15_h20_s50_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect non-EMA positive lag-1 return autocorrelation AC1(20)>=0.15 breakout above SMA(50) (SPBFUT, LONG).
+
+    Pure stdlib, zero EMA, zero Kendall, zero oscillators. Captures time-series momentum
+    persistence (Lo-MacKinlay lag-1 autocorrelation >= 0.15 over the prior 20 weekday
+    log-returns) on a fresh 20-weekday close breakout above SMA(50) with ``close_pos >= 0.60``
+    and ``volume >= 1.20x avg20``. Strictly scoped to ``_SPBFUT`` on weekday-filtered
+    trailing 120 bars (skipping weekend triggers). Passes ``SP2Y`` (16x840d continuous
+    MOEX FORTS: n=51, +0.829%, oWR=66.7%, oo=+1.63%, oPF=2.63, H=(+0.56,+1.09),
+    tCl=+1.57, 4/4 years >0, NO_NOVDEC +1.04%, SP2Y_NOMET +0.95%, d730 +1.12%,
+    soloSR=1.639, soloDD=-7.76%) and independent ``YFFUT`` (16x3Y CME/COMEX/NYMEX/ICE:
+    n=40, +1.039%, oWR=62.5%, oo=+2.09%, oPF=3.35, H=(+0.27,+1.81), tCl=+1.27,
+    3/3 years >0, NO_NOVDEC +1.32%, soloSR=1.596, soloDD=-9.42%); 8/8 [PA] horizons
+    (h=3/5/7/10 on both), 11/23 [PA] simultaneous plateau (16/23 SP2Y, 12/23 YFF),
+    crushes ``no_ac``, ``inv_ac``, and ``inv_S`` controls on both (note: ``no_s50``
+    also passes at +0.72%/+0.97%), 39.2%/47.5% overlap vs 8 lab SPBFUT LONGs
+    (60.8%/52.5% unique; h=7 DD +1.79pp/+0.95pp vs CORE_4, caveat h=5 daily-avg
+    union dSR=-0.097/-0.048).
+    """
+    if not instrument_id.upper().endswith("_SPBFUT"):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 52:
+        return None
+    last = wb[-1]
+    if _bar_close_pos(last) < 0.60:
+        return None
+    hi20 = max(b.close for b in wb[-21:-1])
+    if last.close <= hi20:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0 or last.volume < 1.20 * avg_vol:
+        return None
+    sma50 = sum(b.close for b in wb[-51:-1]) / 50.0
+    if last.close <= sma50:
+        return None
+    sub = wb[-22:-1]
+    if any(b.close <= 0.0 for b in sub):
+        return None
+    rets = [math.log(sub[i].close / sub[i - 1].close) for i in range(1, len(sub))]
+    if len(rets) < 6:
+        return None
+    xs = rets[:-1]
+    ys = rets[1:]
+    mx = sum(xs) / len(xs)
+    my = sum(ys) / len(ys)
+    vx = sum((x - mx) ** 2 for x in xs)
+    vy = sum((y - my) ** 2 for y in ys)
+    if vx <= 1e-12 or vy <= 1e-12:
+        return None
+    ac1 = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True)) / math.sqrt(vx * vy)
+    if ac1 < 0.15:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_ac1_20_15_h20_s50_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Автокорреляция AC1(20)={ac1:+.2f} ≥ +0.15 выше SMA(50) (инерция доходностей, без EMA)",
+            f"пробой 20д макс. закрытий ({hi20:g}) на объёме {vol_ratio:.2f}× ≥ 1.20×",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -6707,6 +6789,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_rcr_hl_5_65_short",
         "swing_kpause20_7_short",
         "swing_cc_park15_r115_crypto_short",
+        "swing_ac1_20_15_h20_s50_long",
     }
 )
 
@@ -6804,6 +6887,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_rcr_hl_5_65_short,
     detect_swing_kpause20_7_short,
     detect_swing_cc_park15_r115_crypto_short,
+    detect_swing_ac1_20_15_h20_s50_long,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
