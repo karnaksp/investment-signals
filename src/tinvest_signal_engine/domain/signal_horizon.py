@@ -256,6 +256,10 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_oi_lliq_jn5_grn_brk_long",
         "swing_oi_dspread7_coiled2_doji_short",
         "swing_oi_djnz7_inside_red_hi_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 66: TQBR volume gap-down bounce trap + FUTOI level-spread VSA no-demand SHORT + 5d dspread upper-wick sweep LONG)
+        "swing_gap_dn_hv15_grn_short",
+        "swing_oi_lspread20_vsa_no_dem_short",
+        "swing_oi_dspread5_uwick10_red_long",
     }
 )
 
@@ -421,6 +425,9 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_oi_lliq_jn5_grn_brk_long": "Капитуляция лонгов юрлиц MOEX FUTOI за 5д (Δнетто Z₆₀ ≤ −1.00, ΔOI Z₆₀ ≤ −0.50, t-1) + зелёный пробой пред. макс. (SPBFUT, лонг)",
     "swing_oi_dspread7_coiled2_doji_short": "Расхождение потоков MOEX FUTOI за 7д (Δфиз% Z₆₀ − Δюр.нетто Z₆₀ ≥ +2.00, t-1) + доджи после внутреннего бара (SPBFUT, шорт)",
     "swing_oi_djnz7_inside_red_hi_short": "Отток юрлиц MOEX FUTOI за 7д (Δнетто Z₆₀ ≤ −1.00, t-1) + красный внутренний бар (cp ≥ 45%, SPBFUT, шорт)",
+    "swing_gap_dn_hv15_grn_short": "Ловушка выкупа гэпа вниз ≥1.5% (зелёная свеча на объёме ≥1.5×, TQBR, шорт)",
+    "swing_oi_lspread20_vsa_no_dem_short": "Перекос уровней MOEX FUTOI (физ% Z₆₀ − юр.нетто Z₆₀ ≥ +2.00, t-1) + VSA нет спроса (SPBFUT, шорт)",
+    "swing_oi_dspread5_uwick10_red_long": "Приток юрлиц MOEX FUTOI за 5д (Δфиз% Z₆₀ − Δюр.нетто Z₆₀ ≤ −2.00, t-1) + красный тест 10д макс. с верхней тенью ≥45% (SPBFUT, лонг)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
