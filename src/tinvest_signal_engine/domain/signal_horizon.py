@@ -408,6 +408,12 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_rskew15_m40_dry85_cc90_hi5_fail_short",
         "swing_vslp15_m25_hv09_rc90_red_grn_crypto_long",
         "swing_ulv15_p12_dry95_bear_eng_crypto_short",
+        "swing_vcv15_ge105_dry80_evstar_short",
+        "swing_clvac20_ge15_hv09_rc90_shoot_short",
+        "swing_clvac15_ge30_dry85_bf90_nr7_grn_long",
+        "swing_rskew15_m40_hv10_gc80_shoot_short",
+        "swing_upvol15_ge55_dry95_cc90_doji_r2n_crypto_long",
+        "swing_vslp25_m40_dry95_doji_r2n_crypto_long",
     }
 )
 
@@ -696,6 +702,12 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_rskew15_m40_dry85_cc90_hi5_fail_short": "Отриц. асимметрия доходностей 15д (rskew₁₅ ≤ −0.40) + сжатие CLV (5/20 ≤ 0.90) + сухой ложный пробой 5д макс. ≤0.85× (TQBR, шорт)",
     "swing_vslp15_m25_hv09_rc90_red_grn_crypto_long": "Затухание тренда log(объёма) 15д (vslp₁₅ ≤ −0.25) + сжатие диапазона (5/20 ≤ 0.90) + красная→зелёная ≥0.90× (крипто 24/7, лонг)",
     "swing_ulv15_p12_dry95_bear_eng_crypto_short": "Перевес верхней CLV-волатильности 15д (ulv₁₅ ≥ +0.12) + сухое медвежье поглощение ≤0.95× (крипто 24/7, шорт)",
+    "swing_vcv15_ge105_dry80_evstar_short": "Высокая дисперсия объёма 15д (CV объёма ≥ 1.05) + сухая вечерняя звезда ≤0.80× (TQBR, шорт)",
+    "swing_clvac20_ge15_hv09_rc90_shoot_short": "Автокорреляция CLV(lag 1) 20д (clvac₂₀ ≥ +0.15) + сжатие диапазона (5/20 ≤ 0.90) + падающая звезда ≥0.90× (TQBR, шорт)",
+    "swing_clvac15_ge30_dry85_bf90_nr7_grn_long": "Персистентность CLV(lag 1) 15д (clvac₁₅ ≥ +0.30) + сжатие тел (5/20 ≤ 0.90) + сухой зелёный NR7 ≤0.85× (TQBR, лонг)",
+    "swing_rskew15_m40_hv10_gc80_shoot_short": "Отриц. асимметрия доходностей 15д (rskew₁₅ ≤ −0.40) + сжатие гэпов (5/20 ≤ 0.80) + падающая звезда ≥1.00× (TQBR, шорт)",
+    "swing_upvol15_ge55_dry95_cc90_doji_r2n_crypto_long": "Доля объёма на росте 15д (upvol₁₅ ≥ 0.55) + сжатие CLV (5/20 ≤ 0.90) + сухой доджи после 2д отката ≤0.95× (крипто 24/7, лонг)",
+    "swing_vslp25_m40_dry95_doji_r2n_crypto_long": "Затухание тренда log(объёма) 25д (vslp₂₅ ≤ −0.40) + сухой доджи после 2д отката ≤0.95× (крипто 24/7, лонг)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
