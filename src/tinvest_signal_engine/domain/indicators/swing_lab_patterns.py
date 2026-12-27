@@ -10870,6 +10870,127 @@ def detect_swing_rs80_ib_grn_np04_crypto_long(
     )
 
 
+def _causal_doi_pct_zscore(
+    history: Sequence[FortsPositioningPoint],
+    bar_date_iso: str,
+    *,
+    window: int = 60,
+    lag: int = 6,
+    max_staleness_days: int = 10,
+) -> float | None:
+    """Strictly causal ``t-1`` Z-score of ``lag``-day relative OI change (``oi1/oi0 - 1``).
+
+    4-tuple ClickHouse compatible: ``(trade_date, total_oi, retail_long_pct, jur_net, ...)``.
+    Applies ``0.4 <= oi1/oi0 <= 2.5`` roll-jump guard.
+    """
+    if not history:
+        return None
+    bar_d = date.fromisoformat(bar_date_iso)
+    by_date: dict[str, FortsPositioningPoint] = {}
+    for pt in history:
+        if pt[0] < bar_date_iso:
+            by_date[pt[0]] = pt
+    if len(by_date) < window + lag + 2:
+        return None
+    pts = [by_date[k] for k in sorted(by_date)]
+    if (bar_d - date.fromisoformat(pts[-1][0])).days > max_staleness_days:
+        return None
+    deltas: list[float | None] = []
+    for k in range(lag, len(pts)):
+        oi0, oi1 = pts[k - lag][1], pts[k][1]
+        if oi0 > 0 and oi1 > 0 and 0.4 <= oi1 / oi0 <= 2.5:
+            deltas.append(oi1 / oi0 - 1.0)
+        else:
+            deltas.append(None)
+    if not deltas or deltas[-1] is None:
+        return None
+    tail = [x for x in deltas[-window - 1 : -1] if x is not None]
+    if len(tail) < max(20, window // 2):
+        return None
+    sd = _pop_std(tail)
+    if sd <= 1e-9:
+        return None
+    return (deltas[-1] - (sum(tail) / len(tail))) / sd
+
+
+def detect_swing_oi_doi6_m05_vovpk75_ib_red_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+    positioning_history: Sequence[FortsPositioningPoint],
+) -> SwingCandidate | None:
+    """Short a red inside bar under 6d OI outflow Z60 <= -0.50 & PK Vol-of-Vol <= 0.75 on ``_SPBFUT``.
+
+    4-tuple ClickHouse compatible (zero EMA, zero SMA(50), zero volume filter).
+
+    Iter 76 (SP2Y + FUTOI 3Y DUAL, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - SP2Y [PA|AP] n=81, tr=+0.58%, oW=63.6%, oo=+1.58%, oP=2.64, all=+0.99%,
+      aW=64.2%, aP=2.03, H=(+0.75,+1.22), tCl=+1.90, T+=13/16, sh=0.099,
+      3/3 yrs > +0.13% (24:+1.08, 25:+0.13, 26:+2.00),
+      NND [PA|AP] (65/+0.97%, oP=2.70), CD 3/5/7 [PA|AP], HZ 3/5/7/10 [PA|AP],
+      LOSO_PA=6/6, plateau 21/27 (77.8%) 3D & 9/9 (100.0%) W x th,
+      7/7 controls crushed (INV_LONG -1.40%, NOT_DOI -0.06%, INV_DOI -0.23%, VOV_HI -0.02%),
+      ovOI=0.148 (max_det=0.099), UQ_OI=69/81 [PA|AP] (+0.94%, oP=2.85, T+=13/16),
+      50/50 OI_S SR 1.471->1.686 (+0.215), DD -71.1%->-46.3% (+24.8pp).
+    - Live SP_FRONT 13/19 [AP] n=16, WR=93.8%, +2.93%, PF=26.08, H=(+2.44,+3.41), T+=9/10.
+    """
+    iu = instrument_id.upper()
+    if not bars or not positioning_history or not iu.endswith("_SPBFUT"):
+        return None
+    wb = _weekday_bars(bars)
+    if len(wb) < 60:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if last.high <= last.low or prev.high <= prev.low:
+        return None
+    if last.close >= last.open:
+        return None
+    if not (last.high <= prev.high and last.low >= prev.low):
+        return None
+    four_ln2 = 4.0 * math.log(2.0)
+    pk_vals = [
+        (math.log(wb[j].high / wb[j].low) ** 2 / four_ln2)
+        if wb[j].high > wb[j].low > 0.0
+        else 0.0
+        for j in range(-21, -1)
+    ]
+    sd_long = _pop_std(pk_vals)
+    if sd_long <= 1e-12:
+        return None
+    vov_pk = _pop_std(pk_vals[-5:]) / sd_long
+    if vov_pk > 0.75:
+        return None
+    doi_z = _causal_doi_pct_zscore(
+        positioning_history,
+        last.ts.date().isoformat(),
+        window=60,
+        lag=6,
+    )
+    if doi_z is None or doi_z > -0.50:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_oi_doi6_m05_vovpk75_ib_red_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        positioning_aligned=True,
+        reasons=(
+            f"Отток ОИ MOEX FUTOI за 6д (Z₆₀ = {doi_z:+.2f} ≤ −0.50, t−1)",
+            f"сжатие vol-of-vol Parkinson ({vov_pk:.2f} ≤ 0.75) + красный внутренний бар (шорт)",
+        ),
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -11020,6 +11141,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_vovgk70_ttm15_brk_lo5_red_short",
         "swing_vovrs70_tr15_red_crypto_short",
         "swing_rs80_ib_grn_np04_crypto_long",
+        "swing_oi_doi6_m05_vovpk75_ib_red_short",
         "swing_pb2_hv10_s50_crypto_short",
         "swing_tax_bwick20_short",
         "swing_bwick20_grn_short",
@@ -11188,6 +11310,7 @@ SWING_LAB_POSITIONING_DETECTORS: tuple[SwingLabPositioningDetectorFn, ...] = (
     detect_swing_oi_djnz5_m10_gap_up04_dry80_short,
     detect_swing_oi_jnz_m10_dry70_red_short,
     detect_swing_oi_jnz_m10_gu04_doji_short,
+    detect_swing_oi_doi6_m05_vovpk75_ib_red_short,
 )
 
 
