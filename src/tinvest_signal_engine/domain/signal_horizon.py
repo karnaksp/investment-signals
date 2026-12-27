@@ -439,6 +439,12 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_vr3_15_le65_hv10_rc90_hammer_long",
         "swing_rvc15_le05_dry95_bf90_hang_man_crypto_short",
         "swing_vrc20_le72_dry95_rc90_red_grn_crypto_long",
+        "swing_bvc20_le20_hv10_cc90_bull_eng_long",
+        "swing_bvc15_le15_dry80_cc90_bull_eng_long",
+        "swing_ocgap15_ge35_hv10_gc85_red_grn_long",
+        "swing_rsk15_le20_hv10_cc90_mstar_long",
+        "swing_hlac15_ge20_hv09_bf90_mstar_crypto_long",
+        "swing_rsk20_ge180_hv09_ib_grn_crypto_long",
     }
 )
 
@@ -758,6 +764,12 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_vr3_15_le65_hv10_rc90_hammer_long": "Возвратный режим 15д (Lo-MacKinlay VR(3) ≤ 0.65) + сжатие диапазона (5/20 ≤ 0.90) + молот ≥1.00× (TQBR, лонг)",
     "swing_rvc15_le05_dry95_bf90_hang_man_crypto_short": "Дивергенция доходность/объём 15д (rvc₁₅ ≤ −0.05) + сжатие тел (5/20 ≤ 0.90) + сухой повешенный ≤0.95× (крипто 24/7, шорт)",
     "swing_vrc20_le72_dry95_rc90_red_grn_crypto_long": "Слабая связь объём/диапазон 20д (vrc₂₀ ≤ 0.72) + сжатие диапазона (5/20 ≤ 0.90) + сухой зелёный разворот ≤0.95× (крипто 24/7, лонг)",
+    "swing_bvc20_le20_hv10_cc90_bull_eng_long": "Слабая связь тело/объём 20д (bvc₂₀ ≤ 0.20) + сжатие CLV (5/20 ≤ 0.90) + бычье поглощение ≥1.00× (TQBR, лонг)",
+    "swing_bvc15_le15_dry80_cc90_bull_eng_long": "Слабая связь тело/объём 15д (bvc₁₅ ≤ 0.15) + сжатие CLV (5/20 ≤ 0.90) + сухое бычье поглощение ≤0.80× (TQBR, лонг)",
+    "swing_ocgap15_ge35_hv10_gc85_red_grn_long": "Высокая доля ночных гэпов 15д (oc_gap₁₅ ≥ 0.35) + сжатие гэпов (5/20 ≤ 0.85) + зелёный разворот ≥1.00× (TQBR, лонг)",
+    "swing_rsk15_le20_hv10_cc90_mstar_long": "Низкая асимметрия диапазонов 15д (rsk₁₅ ≤ +0.20) + сжатие CLV (5/20 ≤ 0.90) + утренняя звезда ≥1.00× (TQBR, лонг)",
+    "swing_hlac15_ge20_hv09_bf90_mstar_crypto_long": "Персистентность диапазона 15д (hl_ac₁₅ ≥ +0.20) + сжатие тел (5/20 ≤ 0.90) + утренняя звезда ≥0.90× (крипто 24/7, лонг)",
+    "swing_rsk20_ge180_hv09_ib_grn_crypto_long": "Правый хвост диапазонов 20д (rsk₂₀ ≥ +1.80) + зелёный IB ≥0.90× (крипто 24/7, лонг)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
