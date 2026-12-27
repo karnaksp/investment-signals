@@ -2617,6 +2617,36 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Лонг",
         "ПЕРВЫЙ MCLR1 (Lorentzian/Cauchy ограниченная фазовая LR1-волна на MACD-осцилляторе, Probe-164, Итерация 164, 0 весов, не-ЦБ будни) CORE-25 10:00→15:00 МСК ALLB UP100 LONG: prev_day MCLR1 EF_med_diff ≥ +0.12603, RES ∈ [+100, +600) б.п. (CONT→LONG, удержание 120м до 17:00 МСК). ONLY1M BASE n=55(36d): ALL +38.88 TR +31.3 OOS +50.3 WR 72.7% PF 4.05 WF5 4/5 D=0.23 P0=0.9990 3/3 yrs+ br=14/16 ttl=10:+75.7(80%). EX_U6: rem=30/55 ALL +39.24 TR +52.9 OOS +18.7 WR 58.3% PF 1.68 WF5 5/5 D=0.43 3/3 yrs+. 4/5 thr; 5/5 CTRL; CH 5m parity @1500: A=96.4% corr=+0.869.",
     ),
+    "r2efbnk_fcr_hllr112_lb85_eq_1400_resup100_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ HLLR1 (Lorentzian ограниченная фазовая LR1-волна на стохастическом HL-канале, Probe-164, Итерация 165, 0 весов, не-ЦБ будни) CORE-25 10:00→14:00 МСК LB85 (β≤0.85) UP100 LONG: 2д HLLR1 E_BANK−F_CR ≤ -0.11794, RES ∈ [+100, +600) б.п. (CONT→LONG, удержание 120м до 16:00 МСК). ONLY1M BASE n=44(37d): ALL +35.98 TR +23.7 OOS +53.8 WR 72.2% PF 5.75 WF5 4/5 D=0.18 P0=0.9990 P12=0.9865 3/3 yrs+ (+12.0/+24.3/+57.5) br=11/13 ttl=3:+24.2(100%). EX_U(bs9ul169_lb|lacmn34): OV=13/44 -> rem=31/44(26d) ALL +34.43 TR +7.7 OOS +71.4 WR 76.9% PF 7.28 WF5 5/5 D=0.20 3/3 yrs+ ttl=2:+33.4(100%). 5/5 thr; 5/5 CTRL; CH 5m parity @1400: A=88.0% corr=+0.8058.",
+    ),
+    "r2fhv25_fri_gcdw114_allb_eq_1200_resup100_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ GCDW1 (Dawson-функция с ограниченной нелинейной фазой на выпуклой миноранте GCM, Probe-165, Итерация 165, 0 весов, не-ЦБ будни) CORE-25 10:00→12:00 МСК ALLB UP100 SHORT: 2д GCDW1 F_HV25−F_RI ≤ -0.13823, RES ∈ [+100, +600) б.п. (FADE→SHORT, удержание 120м до 14:00 МСК). ONLY1M BASE n=34(27d): ALL +43.52 TR +50.7 OOS +33.3 WR 71.4% PF 3.17 WF5 5/5 D=0.32 P0=1.0000 P12=0.9905 3/3 yrs+ (+44.6/+55.6/+38.6) br=15/16 ttl=8:+30.7(75%). EX_U(gccxt067_hb|rww1s359): OV=15/34 -> rem=19/34(17d) ALL +36.35 TR +41.4 OOS +29.4 WR 62.5% PF 2.27 WF5 4/5 D=0.52 3/3 yrs+ ttl=5:+13.8(60%). 4/5 thr; 5/5 CTRL; CH 5m parity @1200: A=86.5% corr=+0.8252.",
+    ),
+    "pdfhv25_fcr_gckr105_hb115_eq_1400_resdn100_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ GCKR1 (Gaussian-RBF kernel mean embedding на выпуклой миноранте GCM, Probe-162, Итерация 165, 0 весов, не-ЦБ будни) CORE-25 11:00→14:00 МСК HB115 (β≥1.15) DN100 SHORT: prev_day GCKR1 F_HV25−F_CR ≥ +0.05197, RES ∈ (-600, -100] б.п. (CONT→SHORT, удержание 120м до 16:00 МСК). ONLY1M BASE n=38(32d): ALL +47.03 TR +28.4 OOS +72.7 WR 68.8% PF 6.73 WF5 5/5 D=0.21 P0=0.9995 P12=0.9885 3/3 yrs+ (+17.6/+35.0/+68.0) br=13/15 ttl=2:+129.2(100%). EX_U(lacmn34|hjcrc150|p2eab15): OV=12/38 -> rem=26/38(23d) ALL +47.81 TR +43.2 OOS +54.1 WR 63.6% PF 4.85 WF5 5/5 D=0.34 3/3 yrs+ ttl=2:+129.2(100%). 5/5 thr; 5/5 CTRL; CH 5m parity @1400: A=87.8% corr=+0.9254.",
+    ),
+    "r2efbnk_fmx_ewli209_lb85_eq_1400_resdn100_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ EWLI2 (lag-2 фазово-скоростной чирп на EMA-осцилляторе, Probe-164, Итерация 165, 0 весов, не-ЦБ будни) CORE-25 11:00→14:00 МСК LB85 (β≤0.85) DN100 SHORT: 2д EWLI2 E_BANK−F_MX ≥ +0.08849, RES ∈ (-600, -100] б.п. (CONT→SHORT, удержание 120м до 16:00 МСК). ONLY1M BASE n=37(31d): ALL +40.30 TR +34.6 OOS +48.7 WR 66.7% PF 4.23 WF5 5/5 D=0.31 P0=0.9980 P12=0.9770 3/3 yrs+ (+91.3/+19.5/+43.6) br=10/15 ttl=5:+65.6(60%). EX_U(p4evr165|ulca30|p2eab15): OV=9/37 (p2eab15:0) -> rem=28/37(24d) ALL +31.64 TR +13.8 OOS +55.4 WR 75.0% PF 4.75 WF5 4/5 D=0.35 3/3 yrs+ ttl=5:+65.6(60%). 5/5 thr; 5/5 CTRL; CH 5m parity @1400: A=96.0% corr=+0.9227.",
+    ),
+    "pdefoil_fcr_rwjb103_hb115_eq_1500_resdn100_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ RWJB1 (Jacobi-асимметричная волна u^0.5*(1-u)^1.5 на сырых приращениях, Probe-163, Итерация 165, 0 весов, не-ЦБ будни, ПУСТОЙ слот E1500 HB115 DN_L — OV=0/34!) CORE-25 12:00→15:00 МСК HB115 (β≥1.15) DN100 LONG: prev_day RWJB1 E_OIL−F_CR ≥ +0.03017, RES ∈ (-600, -100] б.п. (FADE→LONG, удержание 120м до 17:00 МСК). ONLY1M BASE n=34(28d): ALL +37.42 TR +36.0 OOS +39.4 WR 57.1% PF 2.69 WF5 5/5 D=0.42 P0=0.9880 P12=0.9530 3/3 yrs+ (+22.4/+23.3/+53.8) br=8/16 ttl=3:+17.0(66.7%). 5/5 thr; 5/5 CTRL; CH 5m parity @1500: A=96.3% corr=+0.9237.",
+    ),
+    "pdefoil_fsv_mcvm112_hb115_eq_1200_resdn100_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ MCVM1 (круговая концентрация фон Мизеса на MACD-осцилляторе, Probe-164, Итерация 165, 0 весов, не-ЦБ будни) CORE-25 10:00→12:00 МСК HB115 (β≥1.15) DN100 SHORT: prev_day MCVM1 E_OIL−F_SV ≥ +0.11752, RES ∈ (-600, -100] б.п. (CONT→SHORT, нативное удержание 60м до 13:00 МСК; h30=+18.2/h60=+53.0/h120=+50.4). ONLY1M BASE n=28(23d): ALL +52.95 TR +66.9 OOS +34.3 WR 66.7% PF 6.26 WF5 5/5 D=0.31 P0=1.0000 P12=0.9950 3/3 yrs+ (+75.9/+27.9/+34.3) br=12/14 ttl=2:+60.8(100%). EX_U(bs6uv495|caxrm18|pkoc2219): OV=14/28 -> rem=14/28(12d) ALL +39.01 TR +40.5 OOS +37.0 WR 83.3% PF 11.10 WF5 5/5 D=0.38 3/3 yrs+ ttl=1:+92.2(100%). 4/5 thr; 5/5 CTRL; CH 5m parity @1200: A=89.7% corr=+0.8829.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
