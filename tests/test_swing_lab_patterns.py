@@ -36,6 +36,8 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_fib50_fail_d90_short,
     detect_swing_gann3_sma50_short,
     detect_swing_hurst_pb_down_short,
+    detect_swing_hv_bnc2_trig120_s50_short,
+    detect_swing_hv_brk5_v18_s50_short,
     detect_swing_hvcoil5_lh_s50_short,
     detect_swing_ichi_cloud_brk_crypto_short,
     detect_swing_id_nr4_expansion_short,
@@ -183,10 +185,12 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_cpoc_va20_dn_l8_kt35_short",
             "swing_wbot_neck_dry_long",
             "swing_hvcoil5_lh_s50_short",
+            "swing_hv_bnc2_trig120_s50_short",
+            "swing_hv_brk5_v18_s50_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 63
+    assert len(SWING_LAB_DETECTORS) == 65
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -2926,5 +2930,100 @@ def test_hvcoil5_lh_s50_short_triggers_guards_weekends_and_parity() -> None:
     # Monotonic uptrend and short history return None
     assert detect_swing_hvcoil5_lh_s50_short("SBER", "SBER_TQBR", _bars(130)) is None
     assert detect_swing_hvcoil5_lh_s50_short("SBER", "SBER_TQBR", sample[-40:]) is None
+
+
+def test_hv_bnc2_trig120_s50_short_triggers_guards_weekends_and_parity() -> None:
+    dates = _weekdays(130)
+    bars: list[DailyBar] = [
+        DailyBar(dates[i], 120.0, 121.5, 118.5, 120.0, 1000.0) for i in range(116)
+    ]
+    # Drop below SMA(50), then 2-weekday bounce (wb[-4].close=106.0 -> wb[-2].close=108.5)
+    bars.append(DailyBar(dates[116], 107.0, 108.0, 105.5, 106.0, 1000.0))
+    bars.append(DailyBar(dates[117], 106.5, 108.2, 106.0, 107.5, 1000.0))
+    bars.append(DailyBar(dates[118], 107.5, 109.0, 107.2, 108.5, 1000.0))
+    brk = DailyBar(dates[119], 108.2, 108.5, 104.5, 104.8, 1300.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_hv_bnc2_trig120_s50_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_hv_bnc2_trig120_s50_short"
+    assert cand.direction == "short"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_hv_bnc2_trig120_s50_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Low breakdown volume (< 1.20 * avg20_vol) blocks trigger
+    low_vol = [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.close, 1000.0)]
+    assert detect_swing_hv_bnc2_trig120_s50_short("SBER", "SBER_TQBR", low_vol) is None
+
+    # No 2-day bounce blocks trigger
+    no_bnc = [
+        *bars[:-3],
+        DailyBar(dates[116], 110.0, 111.0, 108.5, 109.5, 1000.0),
+        DailyBar(dates[117], 109.0, 109.5, 107.5, 108.2, 1000.0),
+        DailyBar(dates[118], 108.5, 109.0, 107.2, 108.5, 1000.0),
+        brk,
+    ]
+    assert detect_swing_hv_bnc2_trig120_s50_short("SBER", "SBER_TQBR", no_bnc) is None
+
+    # Weak close position (> 0.40) blocks trigger
+    hi_close = [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.low + 0.7 * (brk.high - brk.low), brk.volume)]
+    assert detect_swing_hv_bnc2_trig120_s50_short("SBER", "SBER_TQBR", hi_close) is None
+
+    # Weekend trigger bar must be skipped
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
+    assert detect_swing_hv_bnc2_trig120_s50_short("SBER", "SBER_TQBR", bars_sat) is None
+
+    # Monotonic uptrend and short history return None
+    assert detect_swing_hv_bnc2_trig120_s50_short("SBER", "SBER_TQBR", _bars(130)) is None
+    assert detect_swing_hv_bnc2_trig120_s50_short("SBER", "SBER_TQBR", sample[-40:]) is None
+
+
+def test_hv_brk5_v18_s50_short_triggers_guards_weekends_and_parity() -> None:
+    dates = _weekdays(130)
+    bars: list[DailyBar] = [
+        DailyBar(dates[i], 120.0, 121.5, 118.5, 120.0, 1000.0) for i in range(114)
+    ]
+    # 5-weekday shelf below SMA(50)
+    for j, cl in enumerate((109.0, 108.5, 109.2, 108.2, 108.6)):
+        bars.append(DailyBar(dates[114 + j], cl, cl + 1.0, cl - 1.0, cl, 1000.0))
+    brk = DailyBar(dates[119], 108.3, 108.5, 104.0, 104.3, 1900.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_hv_brk5_v18_s50_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_hv_brk5_v18_s50_short"
+    assert cand.direction == "short"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_hv_brk5_v18_s50_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Volume below 1.80x blocks trigger
+    low_vol = [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.close, 1500.0)]
+    assert detect_swing_hv_brk5_v18_s50_short("SBER", "SBER_TQBR", low_vol) is None
+
+    # Close not strictly below 5d closing low blocks trigger
+    no_brk = [*bars, DailyBar(brk.ts, brk.open, 109.5, 108.0, 108.3, brk.volume)]
+    assert detect_swing_hv_brk5_v18_s50_short("SBER", "SBER_TQBR", no_brk) is None
+
+    # Close position > 0.35 blocks trigger
+    hi_close = [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.low + 0.6 * (brk.high - brk.low), brk.volume)]
+    assert detect_swing_hv_brk5_v18_s50_short("SBER", "SBER_TQBR", hi_close) is None
+
+    # Weekend trigger bar must be skipped
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
+    assert detect_swing_hv_brk5_v18_s50_short("SBER", "SBER_TQBR", bars_sat) is None
+
+    # Monotonic uptrend and short history return None
+    assert detect_swing_hv_brk5_v18_s50_short("SBER", "SBER_TQBR", _bars(130)) is None
+    assert detect_swing_hv_brk5_v18_s50_short("SBER", "SBER_TQBR", sample[-40:]) is None
 
 

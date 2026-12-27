@@ -4475,6 +4475,115 @@ def detect_swing_hvcoil5_lh_s50_short(
     )
 
 
+def detect_swing_hv_bnc2_trig120_s50_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect high-volume breakdown after a 2-weekday bounce below SMA(50).
+
+    Zero EMA, orthogonal counterweight to dry-bounce ``swing_vdu3_dry80_s50_short``.
+    Uses trailing 120 raw bars filtered to weekdays and skips weekend trigger bars
+    for exact live-scanner parity. Requires ``close < SMA(50)``, 2-weekday bounce
+    (``wb[-2].close > wb[-4].close``), fresh break ``close < prev.low`` with
+    ``close_pos <= 0.40``, and elevated breakdown volume ``>= 1.20 * avg20_vol``.
+    """
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 52:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if _bar_close_pos(last) > 0.40 or last.close >= prev.low:
+        return None
+    s50 = _sma([b.close for b in wb[-50:]])
+    if last.close >= s50:
+        return None
+    if prev.close <= wb[-4].close:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.20:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_hv_bnc2_trig120_s50_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Отказ 2-дневного отскока ({wb[-4].close:g}→{prev.close:g}) ниже SMA(50) {s50:g}",
+            f"слом минимума {prev.low:g} на повышенном объёме {vol_ratio:.2f}× ≥ 1.20× (без EMA)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def detect_swing_hv_brk5_v18_s50_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect high-volume impulse breakdown below 5-weekday closing low below SMA(50).
+
+    Zero EMA: uses trailing 120 raw bars filtered to weekdays and skips weekend
+    trigger bars for exact live-scanner parity. Requires ``close < SMA(50)``,
+    ``close < min(close[-6:-1])``, ``close_pos <= 0.35``, and breakdown volume
+    surge ``>= 1.80 * avg20_vol``.
+    """
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 52:
+        return None
+    last = wb[-1]
+    if _bar_close_pos(last) > 0.35:
+        return None
+    s50 = _sma([b.close for b in wb[-50:]])
+    if last.close >= s50:
+        return None
+    low5 = min(b.close for b in wb[-6:-1])
+    if last.close >= low5:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.80:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_hv_brk5_v18_s50_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Импульсный пробой 5д минимума закрытий {low5:g} ниже SMA(50) {s50:g}",
+            f"всплеск объёма {vol_ratio:.2f}× ≥ 1.80× и слабое закрытие (без EMA)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -4544,6 +4653,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_cpoc_va20_dn_l8_kt35_short",
         "swing_wbot_neck_dry_long",
         "swing_hvcoil5_lh_s50_short",
+        "swing_hv_bnc2_trig120_s50_short",
+        "swing_hv_brk5_v18_s50_short",
     }
 )
 
@@ -4611,6 +4722,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_cpoc_va20_dn_l8_kt35_short,
     detect_swing_wbot_neck_dry_long,
     detect_swing_hvcoil5_lh_s50_short,
+    detect_swing_hv_bnc2_trig120_s50_short,
+    detect_swing_hv_brk5_v18_s50_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

@@ -168,6 +168,8 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         # Swing Pattern Lab discovered multi-day detectors (Iter 33: W double-bottom close neckline LONG & high-vol 5d coil LH short)
         "swing_wbot_neck_dry_long",
         "swing_hvcoil5_lh_s50_short",
+        "swing_hv_bnc2_trig120_s50_short",
+        "swing_hv_brk5_v18_s50_short",
     }
 )
 
@@ -280,6 +282,8 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_cpoc_va20_dn_l8_kt35_short": "Миграция close-POC(20) вниз (lag=8) + Kendall τ(20) ≤ −0.35 ниже VA(70%)",
     "swing_wbot_neck_dry_long": "W-дно по закрытиям (сухой 2-й тест) + пробой шеи вверх (лонг)",
     "swing_hvcoil5_lh_s50_short": "Распределительная 5д полка закрытий (объём >1.00×) + пониж. хаи ниже SMA(50)",
+    "swing_hv_bnc2_trig120_s50_short": "Отказ 2д отскока ниже SMA(50) на объёме ≥1.20× (пробой мин.)",
+    "swing_hv_brk5_v18_s50_short": "Импульсный пробой 5д мин. закрытий ниже SMA(50) на объёме ≥1.80×",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"
