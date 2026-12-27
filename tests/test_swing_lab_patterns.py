@@ -20,10 +20,12 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_ao_twin_peaks_short,
     detect_swing_aroon20_dn_hv120_short,
     detect_swing_bb_kc_squeeze_short,
+    detect_swing_body_comp5_exp15_short,
     detect_swing_bop_shift_short,
     detect_swing_cks8_brk_short,
     detect_swing_clenow_r2_pb_short,
     detect_swing_clshelf6_dry100_s50_short,
+    detect_swing_cmo20_xm20_hv120_short,
     detect_swing_connors_rsi2_90_prevconf_short,
     detect_swing_connors_rsi3_ob_short,
     detect_swing_cpoc_va20_dn_l8_kt35_short,
@@ -211,10 +213,12 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_vwroc10_dn_hv120_short",
             "swing_crr15_comp_crypto_short",
             "swing_aroon20_dn_hv120_short",
+            "swing_body_comp5_exp15_short",
+            "swing_cmo20_xm20_hv120_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 77
+    assert len(SWING_LAB_DETECTORS) == 79
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -3733,6 +3737,132 @@ def test_aroon20_dn_hv120_short_triggers_guards_and_parity() -> None:
     # Monotonic uptrend and short history return None
     assert detect_swing_aroon20_dn_hv120_short("MXH7", "MXH7_SPBFUT", _bars(130)) is None
     assert detect_swing_aroon20_dn_hv120_short("MXH7", "MXH7_SPBFUT", sample[-20:]) is None
+
+
+def test_body_comp5_exp15_short_triggers_guards_and_parity() -> None:
+    d = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+    wd_dates: list[datetime] = []
+    while len(wd_dates) < 130:
+        if d.weekday() < 5:
+            wd_dates.append(d)
+        d += timedelta(days=1)
+
+    bars: list[DailyBar] = []
+    # 124 wide-body weekday bars (|close-open| = 2.0) establishing avg20 body
+    for j in range(124):
+        op = 100.0 if j % 2 == 0 else 102.0
+        cl = 102.0 if j % 2 == 0 else 100.0
+        bars.append(DailyBar(wd_dates[j], op, 102.5, 99.5, cl, 1000.0))
+    # 5 tight-body compression bars (|close-open| = 0.2 <= 0.70 * avg20)
+    for j in range(124, 129):
+        op = 101.0
+        cl = 101.2 if j % 2 == 0 else 100.8
+        bars.append(DailyBar(wd_dates[j], op, 101.6, 100.4, cl, 1000.0))
+    # Bearish expansion bar: open-close = 4.0 (>= 1.50 * avg20), breaks lo5=100.8, cp<=0.40, vol>=1.0x
+    brk = DailyBar(wd_dates[129], 101.0, 101.2, 96.8, 97.0, 1050.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_body_comp5_exp15_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_body_comp5_exp15_short"
+    assert cand.direction == "short"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_body_comp5_exp15_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Non-TQBR classes and weekend triggers explicitly excluded
+    assert detect_swing_body_comp5_exp15_short("MXH7", "MXH7_SPBFUT", sample) is None
+    assert detect_swing_body_comp5_exp15_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample) is None
+    assert detect_swing_body_comp5_exp15_short("AAPLPERPA", "AAPLPERPA_SPBDMFUT", sample) is None
+    sat = datetime(2026, 7, 4, 0, 0, tzinfo=UTC)
+    assert detect_swing_body_comp5_exp15_short(
+        "SBER", "SBER_TQBR", [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
+    ) is None
+
+    # Low volume (<1.0x), high close_pos, and missing prior compression block trigger
+    assert detect_swing_body_comp5_exp15_short(
+        "SBER", "SBER_TQBR", [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.close, 950.0)]
+    ) is None
+    hi_cp = [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.low + 0.7 * (brk.high - brk.low), brk.volume)]
+    assert detect_swing_body_comp5_exp15_short("SBER", "SBER_TQBR", hi_cp) is None
+    no_comp = list(bars)
+    for j in range(124, 129):
+        op = 100.0 if j % 2 == 0 else 104.0
+        cl = 104.0 if j % 2 == 0 else 100.0
+        no_comp[j] = DailyBar(wd_dates[j], op, 104.5, 99.5, cl, 1000.0)
+    assert detect_swing_body_comp5_exp15_short("SBER", "SBER_TQBR", [*no_comp, brk]) is None
+
+    # Monotonic uptrend and short history return None
+    assert detect_swing_body_comp5_exp15_short("SBER", "SBER_TQBR", _bars(130)) is None
+    assert detect_swing_body_comp5_exp15_short("SBER", "SBER_TQBR", sample[-20:]) is None
+
+
+def test_cmo20_xm20_hv120_short_triggers_guards_and_parity() -> None:
+    d = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+    wd_dates: list[datetime] = []
+    while len(wd_dates) < 130:
+        if d.weekday() < 5:
+            wd_dates.append(d)
+        d += timedelta(days=1)
+
+    # Construct series where CMO(20) sits just above -20 on bar -2 and crosses <= -20 on bar -1
+    closes: list[float] = [100.0]
+    for j in range(1, 109):
+        closes.append(closes[-1] + (0.2 if j % 2 == 0 else -0.2))
+    # Trailing 20 prior deltas: sum_up = 8.0, sum_dn = 10.0 -> CMO(20) = -11.1 (>-20)
+    deltas = [1.0, -1.0] * 8 + [0.0, 0.0, 0.0, -2.0]  # 20 deltas ending at idx 128
+    # Actually tune so prev CMO > -20 and cur CMO <= -20, and cur close < lo5
+    for k in range(20):
+        closes.append(closes[-1] + deltas[k])
+    # Bar 129 drops sharply by -4.0 so new 20-delta window has sum_up=7.0, sum_dn=14.0 -> CMO(20) = -33.3 (<= -20)
+    assert len(closes) == 129
+    bars = [
+        DailyBar(wd_dates[j], closes[j] + 0.05, closes[j] + 0.8, closes[j] - 0.8, closes[j], 1000.0)
+        for j in range(129)
+    ]
+    c_last = closes[-1] - 4.0
+    brk = DailyBar(wd_dates[129], closes[-1] - 0.1, closes[-1] + 0.1, c_last - 0.2, c_last, 1500.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_cmo20_xm20_hv120_short("GAZP", "GAZP_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_cmo20_xm20_hv120_short"
+    assert cand.direction == "short"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_cmo20_xm20_hv120_short("GAZP", "GAZP_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Non-TQBR classes and weekend triggers explicitly excluded
+    assert detect_swing_cmo20_xm20_hv120_short("MXH7", "MXH7_SPBFUT", sample) is None
+    assert detect_swing_cmo20_xm20_hv120_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample) is None
+    assert detect_swing_cmo20_xm20_hv120_short("AAPLPERPA", "AAPLPERPA_SPBDMFUT", sample) is None
+    sat = datetime(2026, 7, 4, 0, 0, tzinfo=UTC)
+    assert detect_swing_cmo20_xm20_hv120_short(
+        "GAZP", "GAZP_TQBR", [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
+    ) is None
+
+    # Low volume (<1.2x) and high close_pos block trigger
+    assert detect_swing_cmo20_xm20_hv120_short(
+        "GAZP", "GAZP_TQBR", [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.close, 1100.0)]
+    ) is None
+    hi_cp = [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.low + 0.7 * (brk.high - brk.low), brk.volume)]
+    assert detect_swing_cmo20_xm20_hv120_short("GAZP", "GAZP_TQBR", hi_cp) is None
+
+    # Monotonic downtrend (prev CMO already <= -20) does not re-trigger cross
+    dn_bars = [
+        DailyBar(wd_dates[j], 200.0 - j * 0.5, 200.5 - j * 0.5, 199.5 - j * 0.5, 200.0 - j * 0.5, 1000.0)
+        for j in range(129)
+    ]
+    dn_brk = DailyBar(wd_dates[129], 135.5, 135.6, 130.0, 130.2, 1600.0)
+    assert detect_swing_cmo20_xm20_hv120_short("GAZP", "GAZP_TQBR", [*dn_bars, dn_brk]) is None
+
+    # Monotonic uptrend and short history return None
+    assert detect_swing_cmo20_xm20_hv120_short("GAZP", "GAZP_TQBR", _bars(130)) is None
+    assert detect_swing_cmo20_xm20_hv120_short("GAZP", "GAZP_TQBR", sample[-20:]) is None
 
 
 

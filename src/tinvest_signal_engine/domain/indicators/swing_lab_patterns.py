@@ -5497,6 +5497,150 @@ def detect_swing_aroon20_dn_hv120_short(
     )
 
 
+def _chande_cmo_at(closes: Sequence[float], idx: int, period: int = 20) -> float | None:
+    """Return unsmoothed Chande Momentum Oscillator CMO(period) at ``idx`` on ``[-100, 100]``."""
+    if idx < period:
+        return None
+    up = 0.0
+    dn = 0.0
+    for j in range(idx - period + 1, idx + 1):
+        delta = closes[j] - closes[j - 1]
+        if delta > 0.0:
+            up += delta
+        elif delta < 0.0:
+            dn -= delta
+    total = up + dn
+    return 100.0 * (up - dn) / total if total > 0.0 else 0.0
+
+
+def detect_swing_body_comp5_exp15_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect 5d candle body compression -> bearish body expansion >= 1.50x + lo5 break (TQBR).
+
+    Zero EMA, zero SMA(50), zero oscillators. Restricted strictly to ``TQBR`` on
+    weekday-filtered trailing 120 bars (skipping weekend triggers) because ``SPBFUT``
+    failed OOS/unique checks (uq=7/-2.62%, dSR=-0.033), US equity perpetuals failed
+    train/OOS, and crypto overlapped 96.4% with ``swing_crr15_comp_crypto_short``.
+    Requires prior 5-bar mean ``|close - open| <= 0.70 * avg20(|close - open|)``,
+    current bearish body ``(open - close) >= 1.50 * avg20(|close - open|)``, fresh 5-bar
+    closing breakdown, ``close_pos <= 0.40``, and ``volume >= 1.00 * avg20_vol``.
+    """
+    if not instrument_id.upper().endswith("_TQBR"):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 28:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.00:
+        return None
+    bodies = [abs(b.close - b.open) for b in wb[-21:-1]]
+    avg_body = sum(bodies) / 20.0
+    if avg_body <= 0.0:
+        return None
+    exp_ratio = (last.open - last.close) / avg_body
+    if exp_ratio < 1.50:
+        return None
+    comp_ratio = (sum(bodies[-5:]) / 5.0) / avg_body
+    if comp_ratio > 0.70:
+        return None
+    lo5 = min(b.close for b in wb[-6:-1])
+    if not (prev.close >= lo5 and last.close < lo5):
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_body_comp5_exp15_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Сжатие тел свечей 5д ({comp_ratio:.2f}× ≤ 0.70× avg20|C−O|)",
+            f"медвежье расширение тела {exp_ratio:.2f}× ≥ 1.50× и пробой 5д мин. {lo5:g}",
+            f"объём {vol_ratio:.2f}× ≥ 1.00× (без EMA/SMA50/осцилляторов)",
+        ),
+        has_volume_confirm=vol_ratio >= 1.20,
+    )
+
+
+def detect_swing_cmo20_xm20_hv120_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect unsmoothed Chande CMO(20) cross <= -20 + 5d close breakdown on HV>=1.20x (TQBR).
+
+    Zero EMA, zero SMA(50), zero MAD/IQR/CMF/MFI. Restricted strictly to ``TQBR`` on
+    weekday-filtered trailing 120 bars (skipping weekend triggers) because ``SPBFUT``
+    failed ex-``mad10_dim`` (-0.08%) and ``dSR`` (-0.008) checks, while crypto and US
+    equity perpetuals failed train/OOS gates. Requires ``CMO(20)`` crossing from
+    ``> -20`` to ``<= -20``, ``close < lo5``, ``close_pos <= 0.40``, and
+    ``volume >= 1.20 * avg20_vol``.
+    """
+    if not instrument_id.upper().endswith("_TQBR"):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 28:
+        return None
+    last = wb[-1]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.20:
+        return None
+    lo5 = min(b.close for b in wb[-6:-1])
+    if last.close >= lo5:
+        return None
+    closes = [b.close for b in wb]
+    cur_cmo = _chande_cmo_at(closes, len(closes) - 1, period=20)
+    prv_cmo = _chande_cmo_at(closes, len(closes) - 2, period=20)
+    if cur_cmo is None or prv_cmo is None or not (prv_cmo > -20.0 and cur_cmo <= -20.0):
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_cmo20_xm20_hv120_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Chande CMO(20): переход {prv_cmo:.1f} → {cur_cmo:.1f} ≤ −20",
+            f"пробой 5д мин. закрытий {lo5:g} на объёме {vol_ratio:.2f}× ≥ 1.20× (без EMA)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -5580,6 +5724,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_vwroc10_dn_hv120_short",
         "swing_crr15_comp_crypto_short",
         "swing_aroon20_dn_hv120_short",
+        "swing_body_comp5_exp15_short",
+        "swing_cmo20_xm20_hv120_short",
     }
 )
 
@@ -5661,6 +5807,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_vwroc10_dn_hv120_short,
     detect_swing_crr15_comp_crypto_short,
     detect_swing_aroon20_dn_hv120_short,
+    detect_swing_body_comp5_exp15_short,
+    detect_swing_cmo20_xm20_hv120_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
