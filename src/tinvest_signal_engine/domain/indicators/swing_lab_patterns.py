@@ -10626,13 +10626,6 @@ def detect_swing_gk80_2grn_red_dry80_crypto_short(
     )
 
 
-def _pop_std(values: Sequence[float]) -> float:
-    if len(values) < 2:
-        return 0.0
-    mean = sum(values) / len(values)
-    return math.sqrt(sum((x - mean) ** 2 for x in values) / len(values))
-
-
 def _rogers_satchell_var(bar: DailyBar) -> float:
     if bar.open > 0.0 and bar.close > 0.0 and bar.low > 0.0 and bar.high >= bar.low:
         return max(
@@ -12823,6 +12816,325 @@ def detect_swing_oi_jn60_p100_svip20_bull_eng_long(
     )
 
 
+def detect_swing_svi10_p35_dry85_piercing_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Go long on a dry-volume piercing line after 10d positive signed volume imbalance on TQBR.
+
+    Pure stdlib ``_TQBR`` LONG setup (zero EMA/SMA(50)/VoV/TTM; weekday geometry only).
+
+    Iter 87 (TQBR 61 weekday bars, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - RAW_FUT [PA|AP] n=54(o22), tr=+1.14%, oW=68.2%, oo=+1.83%, oP=3.71, all=+1.42%, aW=66.7%, aP=2.51,
+      ex=+1.15%, H=(+1.24,+1.59), tCl=+2.73, sh=0.074, T+=25/35, 4/4 yrs > +0.36% (23:+0.36, 24:+0.98, 25:+1.29, 26:+2.16),
+      WD_FUT/NND/NO_MJ/L2Y/EX_T3D/EX_T2T/CD3/CD7/HZ3/HZ7/HZ10 ALL 10/10 [PA|AP],
+      PLAT_3D=19/27 PA (70.4%) / 25/27 AP (92.6%),
+      6/6 controls crushed (INV_S -1.96% tCl=-3.89, SVI_NEG -0.74%, NO_SVI -0.16%, HV_VOL -0.61%, NO_VR [-A] +0.46%, OPP_DC -0.74%),
+      OV exact=0.093 (5/54) / tol2=0.278 (15/54),
+      UQ_DIR=49 [PA|AP] (+1.16%, oW=65.0%, oo=+1.58%, oP=3.13, aP=2.12, ex=+0.92%, 4/4 yrs > +0.36%),
+      UQ_TOL2=39 [PA|AP] (+0.63%, oo=+0.68%, oP=1.69, ex=+0.39%),
+      50/50 TQ_L SR -0.461->-0.436 (+0.024).
+      CROSS: SP2Y -0.54%, OKX3 +0.44%, YFEQ +3.86%.
+    """
+    iu = instrument_id.upper()
+    if not bars or not iu.endswith("_TQBR"):
+        return None
+    if bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 25:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if last.high - last.low <= 0.0:
+        return None
+    if not (
+        prev.close < prev.open
+        and last.close > last.open
+        and last.open < prev.close
+        and last.close > 0.5 * (prev.open + prev.close)
+        and last.close < prev.open
+    ):
+        return None
+    prev_vols = [b.volume for b in wb[-21:-1] if b.volume > 0.0]
+    if not prev_vols or last.volume <= 0.0:
+        return None
+    avg_vol = sum(prev_vols) / len(prev_vols)
+    if avg_vol <= 0.0 or last.volume / avg_vol > 0.85:
+        return None
+    sv_num = 0.0
+    sv_den = 0.0
+    for j in range(len(wb) - 10, len(wb)):
+        c_now = wb[j].close
+        c_prv = wb[j - 1].close
+        sgn = 1.0 if c_now > c_prv else (-1.0 if c_now < c_prv else 0.0)
+        sv_num += sgn * wb[j].volume
+        sv_den += wb[j].volume
+    if sv_den <= 0.0:
+        return None
+    svi10 = sv_num / sv_den
+    if svi10 < 0.35:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_svi10_p35_dry85_piercing_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Накопление по знаковому объёму 10д (SVI₁₀ = {svi10:+.2f} ≥ +0.35)",
+            f"сухой откат ({last.volume / avg_vol:.2f}× ≤ 0.85× avg20) + просвет в облаках (TQBR, лонг)",
+        ),
+    )
+
+
+def detect_swing_kul20_m04_bf90_dry90_grn_red_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a dry green-to-red reversal under platykurtic 20d returns and body compression on crypto.
+
+    Pure stdlib crypto-only SHORT setup (zero EMA/SMA(50)/VoV/TTM).
+    Strictly scoped to 24/7 crypto perpetuals on ``_SPBDMFUT`` (``_is_crypto_perp``, ``OKXEQ:0``).
+
+    Iter 87 (OKX3 3Y raw 24/7, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - [PA|AP] n=47(o19), tr=+2.87%, oW=73.7%, oo=+2.31%, oP=3.32, all=+2.64%, aW=76.6%, aP=4.07,
+      H=(+2.81,+2.49), tCl=+3.75, sh=0.319, T+=5/5, 3/3 yrs > +1.40% (24:+2.59, 25:+4.25, 26:+1.40),
+      NND/NO_MAR/EX_T2D/CD3/CD7/HZ3/HZ7/HZ10 ALL 8/8 [PA|AP], LOO=5/5 PA,
+      PLAT_3D=17/27 PA (63.0%) / 19/27 AP (70.4%),
+      OV_EX=0.426 (20/47), UQ_DIR=27 [PA|AP] (+2.76%, oW=81.8%, oo=+3.12%, oP=4.01, aP=4.39, tCl=+3.26, T+=5/5, 3/3y>+1.89%),
+      50/50 OKX3_S SR 1.925->2.093 (+0.168), DD -119.7%->-114.6% (+5.1pp).
+      CROSS: OKXEQ +0.68%, YFEQ -0.35%, TQBR -0.12%, SP2Y -0.14%.
+    """
+    iu = instrument_id.upper()
+    if not bars or not iu.endswith("_SPBDMFUT") or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = list(bars[-120:])
+    if len(wb) < 25:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if last.high - last.low <= 0.0:
+        return None
+    if not (last.close < last.open and prev.close > prev.open):
+        return None
+    prev_vols = [b.volume for b in wb[-21:-1] if b.volume > 0.0]
+    if not prev_vols or last.volume <= 0.0:
+        return None
+    avg_vol = sum(prev_vols) / len(prev_vols)
+    if avg_vol <= 0.0 or last.volume / avg_vol > 0.90:
+        return None
+    bf_vals = [
+        abs(b.close - b.open) / (b.high - b.low) if b.high > b.low else 0.0
+        for b in wb[-20:]
+    ]
+    bf20 = sum(bf_vals) / 20.0
+    if bf20 <= 1e-9:
+        return None
+    bf_ratio = (sum(bf_vals[-5:]) / 5.0) / bf20
+    if bf_ratio > 0.90:
+        return None
+    rets = [
+        (wb[k].close / wb[k - 1].close - 1.0) * 100.0
+        for k in range(len(wb) - 20, len(wb))
+        if wb[k - 1].close > 0.0
+    ]
+    if len(rets) < 20:
+        return None
+    mu = sum(rets) / 20.0
+    sd = _pop_std(rets)
+    if sd <= 1e-9:
+        return None
+    ex_kurt = (sum((x - mu) ** 4 for x in rets) / 20.0) / (sd ** 4) - 3.0
+    if ex_kurt > -0.40:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_kul20_m04_bf90_dry90_grn_red_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Платикуртические хвосты 20д (эксцесс = {ex_kurt:+.2f} ≤ −0.40) и сжатие тел ({bf_ratio:.2f} ≤ 0.90)",
+            f"сухой красный разворот после зелёной ({last.volume / avg_vol:.2f}× ≤ 0.90× avg20, крипто 24/7, шорт)",
+        ),
+    )
+
+
+def detect_swing_acp05_20_dry90_maru_red_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a dry bearish marubozu under positive 20d return lag-1 autocorrelation (>= +0.05) on crypto.
+
+    Pure stdlib crypto-only SHORT setup (zero EMA/SMA(50)/VoV/TTM).
+    Strictly scoped to 24/7 crypto perpetuals on ``_SPBDMFUT`` (``_is_crypto_perp``, ``OKXEQ:0``).
+
+    Iter 87 (OKX3 3Y raw 24/7, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - [PA|AP] n=29(o12), tr=+2.96%, oW=66.7%, oo=+2.19%, oP=2.93, all=+2.64%, aW=69.0%, aP=3.77,
+      H=(+2.49,+2.78), tCl=+2.38, sh=0.310, T+=5/5, 3/3 yrs > +1.11% (24:+1.11, 25:+4.59, 26:+2.54),
+      NND/NO_MAR/EX_T2D/CD3/CD7/HZ7/HZ10 ALL 7/8 [PA|AP] (HZ3 [--]), LOO=5/5 PA,
+      PLAT_3D=18/27 PA (66.7%) / 21/27 AP (77.8%),
+      OV_EX=0.241 (7/29; inter=1 vs kul20_m04!),
+      UQ_DIR=22 [PA|AP] (+2.96%, oW=77.8%, oo=+3.00%, oP=4.67, aP=4.33, T+=5/5, 3/3y>+1.54%),
+      50/50 OKX3_S SR 1.925->2.017 (+0.093), DD -119.7%->-115.9% (+3.8pp).
+      CROSS: OKXEQ -0.15%, YFEQ -0.10%, TQBR +0.23%, SP2Y +0.56%.
+    """
+    iu = instrument_id.upper()
+    if not bars or not iu.endswith("_SPBDMFUT") or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = list(bars[-120:])
+    if len(wb) < 25:
+        return None
+    last = wb[-1]
+    rng = last.high - last.low
+    if rng <= 0.0:
+        return None
+    bf = abs(last.close - last.open) / rng
+    if not (last.close < last.open and bf >= 0.70):
+        return None
+    prev_vols = [b.volume for b in wb[-21:-1] if b.volume > 0.0]
+    if not prev_vols or last.volume <= 0.0:
+        return None
+    avg_vol = sum(prev_vols) / len(prev_vols)
+    if avg_vol <= 0.0 or last.volume / avg_vol > 0.90:
+        return None
+    rets = [
+        (wb[k].close / wb[k - 1].close - 1.0) * 100.0
+        for k in range(len(wb) - 20, len(wb))
+        if wb[k - 1].close > 0.0
+    ]
+    if len(rets) < 20:
+        return None
+    x0 = rets[:-1]
+    x1 = rets[1:]
+    m0 = sum(x0) / len(x0)
+    m1 = sum(x1) / len(x1)
+    s0 = _pop_std(x0)
+    s1 = _pop_std(x1)
+    if s0 <= 1e-12 or s1 <= 1e-12:
+        return None
+    ac1 = sum((a - m0) * (b - m1) for a, b in zip(x0, x1)) / (len(x0) * s0 * s1)
+    if ac1 < 0.05:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_acp05_20_dry90_maru_red_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Серийная автокорреляция 20д доходностей (AC₁ = {ac1:+.2f} ≥ +0.05, крипто 24/7)",
+            f"сухой красный марубозу (тело {bf:.0%}, объём {last.volume / avg_vol:.2f}× ≤ 0.90× avg20, шорт)",
+        ),
+    )
+
+
+def detect_swing_oi_jn60_p075_ud10_ge125_shoot_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+    positioning_history: Sequence[FortsPositioningPoint],
+) -> SwingCandidate | None:
+    """Short a shooting star with 10d up/down volume ratio >= 1.25 and jur_net Z60 >= +0.75 on SPBFUT.
+
+    Non-dOI 4-tuple ClickHouse-compatible ``_SPBFUT`` SHORT setup (zero dOI, zero VoV, zero EMA/SMA(50)).
+
+    Iter 87 (SP2Y + FUTOI 3Y DUAL, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - SP2Y [PA|AP] n=67(o27), tr=+0.32%, oW=74.1%, oo=+1.13%, oP=2.57, all=+0.65%, aW=65.7%, aP=1.69,
+      H=(+0.77,+0.53), tCl=+1.39, sh=0.134, T+=10/14, 3/3 yrs > 0 (24:+0.73, 25:+0.01, 26:+1.37),
+      NO_MAR/EX_T2T/CD3/CD7/HZ7/HZ10 ALL [PA|AP] (SP_NND [-A], HZ3 [--]), LOSO=4/4 PA,
+      PLAT_3D=12/27 PA / 14/27 AP,
+      OV_OI=0.090 (6/67!), UQ_OI=61 [PA|AP] (+0.46%, oW=72.0%, oo=+0.50%, oP=1.49, aP=1.46),
+      50/50 OI_S SR 2.202->2.370 (+0.168), DD -72.2%->-63.1% (+9.1pp).
+      CROSS_NO_OI: TQBR -0.15%, OKX3 -1.27%, YFEQ -0.59%.
+    - Live SP_FRONT 14/19 (no synthetic SP2Y): [P-] n=15/15, oW=66.7%, oo=+1.40%, oP=2.77, all=+0.74%, aP=1.87.
+    """
+    iu = instrument_id.upper()
+    if not bars or not positioning_history or not iu.endswith("_SPBFUT"):
+        return None
+    if bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 25:
+        return None
+    last = wb[-1]
+    rng = last.high - last.low
+    if rng <= 0.0:
+        return None
+    uw = (last.high - max(last.open, last.close)) / rng
+    lw = (min(last.open, last.close) - last.low) / rng
+    bf = abs(last.close - last.open) / rng
+    if not (uw >= 0.50 and bf <= 0.35 and lw <= 0.20):
+        return None
+    up_v = 0.0
+    dn_v = 0.0
+    for j in range(len(wb) - 10, len(wb)):
+        if wb[j].close > wb[j - 1].close:
+            up_v += wb[j].volume
+        elif wb[j].close < wb[j - 1].close:
+            dn_v += wb[j].volume
+    if dn_v <= 0.0:
+        return None
+    ud_ratio = up_v / dn_v
+    if ud_ratio < 1.25:
+        return None
+    lv = _causal_retail_and_jur_net_level_zscores(
+        positioning_history,
+        last.ts.date().isoformat(),
+        window=60,
+    )
+    if lv is None or lv[1] < 0.75:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_oi_jn60_p075_ud10_ge125_shoot_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        positioning_aligned=True,
+        reasons=(
+            f"Истощение покупок MOEX FUTOI (Z₆₀ jur_net = {lv[1]:+.2f} ≥ +0.75, t−1)",
+            f"перекос объёма рост/падение 10д ({ud_ratio:.2f}× ≥ 1.25×) + падающая звезда (SPBFUT, шорт)",
+        ),
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -12998,6 +13310,10 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_gapc20_80_bf90_hv10_hang_man_short",
         "swing_kul20_m02_hv10_ib_red_crypto_short",
         "swing_oi_jn60_p100_svip20_bull_eng_long",
+        "swing_svi10_p35_dry85_piercing_long",
+        "swing_kul20_m04_bf90_dry90_grn_red_crypto_short",
+        "swing_acp05_20_dry90_maru_red_crypto_short",
+        "swing_oi_jn60_p075_ud10_ge125_shoot_short",
         "swing_pb2_hv10_s50_crypto_short",
         "swing_tax_bwick20_short",
         "swing_bwick20_grn_short",
@@ -13144,6 +13460,9 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long,
     detect_swing_gapc20_80_bf90_hv10_hang_man_short,
     detect_swing_kul20_m02_hv10_ib_red_crypto_short,
+    detect_swing_svi10_p35_dry85_piercing_long,
+    detect_swing_kul20_m04_bf90_dry90_grn_red_crypto_short,
+    detect_swing_acp05_20_dry90_maru_red_crypto_short,
     detect_swing_g2_uwick40_vr08_s50_crypto_short,
 )
 
@@ -13191,6 +13510,7 @@ SWING_LAB_POSITIONING_DETECTORS: tuple[SwingLabPositioningDetectorFn, ...] = (
     detect_swing_oi_doi7_m100_cb20_85_85_doji_r3p_short,
     detect_swing_oi_lspread60_p150_br20_85_85_doji_r3p_short,
     detect_swing_oi_jn60_p100_svip20_bull_eng_long,
+    detect_swing_oi_jn60_p075_ud10_ge125_shoot_short,
 )
 
 

@@ -329,6 +329,11 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_gapc20_80_bf90_hv10_hang_man_short",
         "swing_kul20_m02_hv10_ib_red_crypto_short",
         "swing_oi_jn60_p100_svip20_bull_eng_long",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 87: dry SVI10 piercing TQBR LONG; platykurtic body-comp grn-red & positive AC1 dry marubozu crypto-only SPBDMFUT SHORT; non-dOI jur_net Z60 + up/down vol ratio shooting star SPBFUT SHORT)
+        "swing_svi10_p35_dry85_piercing_long",
+        "swing_kul20_m04_bf90_dry90_grn_red_crypto_short",
+        "swing_acp05_20_dry90_maru_red_crypto_short",
+        "swing_oi_jn60_p075_ud10_ge125_shoot_short",
     }
 )
 
@@ -547,6 +552,10 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_gapc20_80_bf90_hv10_hang_man_short": "Сжатие утренних гэпов (5/20 ≤ 0.80) и тел свечей (5/20 ≤ 0.90) + повешенный после 5д роста на объёме ≥1.00× (TQBR, шорт)",
     "swing_kul20_m02_hv10_ib_red_crypto_short": "Платикуртические 20д доходности (эксцесс ≤ −0.20) + красный внутренний бар на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_oi_jn60_p100_svip20_bull_eng_long": "Накопление юрлиц MOEX FUTOI (Z₆₀ jur_net ≥ +1.00, t−1) + перекос объёма вверх 5д (≥ +0.20) + бычье поглощение (SPBFUT, лонг)",
+    "swing_svi10_p35_dry85_piercing_long": "Накопление по знаковому объёму 10д (SVI₁₀ ≥ +0.35) + сухой откат ≤0.85× + просвет в облаках (TQBR, лонг)",
+    "swing_kul20_m04_bf90_dry90_grn_red_crypto_short": "Платикуртические 20д хвосты (эксцесс ≤ −0.40) и сжатие тел (5/20 ≤ 0.90) + сухой красный разворот ≤0.90× (крипто 24/7, шорт)",
+    "swing_acp05_20_dry90_maru_red_crypto_short": "Автокорреляция 20д доходностей (AC₁ ≥ +0.05) + сухой красный марубозу ≤0.90× объёма (крипто 24/7, шорт)",
+    "swing_oi_jn60_p075_ud10_ge125_shoot_short": "Истощение покупок MOEX FUTOI (Z₆₀ jur_net ≥ +0.75, t−1) + баланс объёма рост/падение 10д ≥1.25× + падающая звезда (SPBFUT, шорт)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
