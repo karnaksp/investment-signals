@@ -215,6 +215,8 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_cc_park15_r115_crypto_short",
         # Swing Pattern Lab discovered multi-day detectors (Iter 50: lag-1 autocorrelation persistence SPBFUT LONG)
         "swing_ac1_20_15_h20_s50_long",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 51: Wald-Wolfowitz runs persistence SPBFUT LONG)
+        "swing_runs25_m08_h15_long",
     }
 )
 
@@ -358,6 +360,7 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_kpause20_7_short": "Kendall τ(20) ≤ −0.30 + 7д пауза |τ(7)| ≤ 0.35 → пробой 5д мин. вниз (TQBR, шорт)",
     "swing_cc_park15_r115_crypto_short": "CC-vol(15)/Parkinson-MAD(15) ≥ 1.15 ниже SMA(50) → пробой 5д мин. вниз (крипто 24/7, шорт)",
     "swing_ac1_20_15_h20_s50_long": "Автокорреляция AC1(20) ≥ +0.15 выше SMA(50) → пробой 20д макс. на объёме ≥1.20× (SPBFUT, лонг)",
+    "swing_runs25_m08_h15_long": "Тест серий Вальда–Вольфовица Z(25) ≤ −0.80 выше SMA(50) → пробой 15д макс. (SPBFUT, лонг)",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"

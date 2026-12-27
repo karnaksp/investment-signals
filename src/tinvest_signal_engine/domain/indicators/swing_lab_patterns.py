@@ -6690,6 +6690,96 @@ def detect_swing_ac1_20_15_h20_s50_long(
     )
 
 
+def _wald_wolfowitz_runs_z(closes: Sequence[float]) -> float | None:
+    """Compute standardized Wald-Wolfowitz runs z-score on non-zero daily close sign changes."""
+    if len(closes) < 12:
+        return None
+    signs = [
+        1 if closes[i] > closes[i - 1] else -1
+        for i in range(1, len(closes))
+        if closes[i] != closes[i - 1]
+    ]
+    n_pos = sum(1 for s in signs if s == 1)
+    n_neg = len(signs) - n_pos
+    if n_pos < 3 or n_neg < 3:
+        return None
+    runs = 1 + sum(1 for i in range(1, len(signs)) if signs[i] != signs[i - 1])
+    total = n_pos + n_neg
+    mean_runs = 1.0 + (2.0 * n_pos * n_neg) / total
+    var_runs = (2.0 * n_pos * n_neg * (2.0 * n_pos * n_neg - total)) / (
+        total * total * (total - 1)
+    )
+    if var_runs <= 1e-12:
+        return None
+    return (runs - mean_runs) / math.sqrt(var_runs)
+
+
+def detect_swing_runs25_m08_h15_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Wald-Wolfowitz Runs Test persistence LONG breakout (SPBFUT only, zero EMA/oscillators).
+
+    Detects sign-clustering persistence (``runs_z(25) <= -0.80`` on prior weekday closes)
+    above ``SMA(50)`` on a fresh 15-weekday close breakout with ``close_pos >= 0.60`` and
+    ``volume >= 1.00x avg20``. Strictly scoped to ``_SPBFUT`` on weekday-filtered trailing
+    120 bars (skipping weekend triggers). Passes ``SP2Y`` (16x840d MOEX FORTS: n=64,
+    +0.750%, oWR=69.2%, oo=+1.38%, oPF=2.17, H=(+0.20,+1.30), tCl=+1.72, 4/4 years >0,
+    NO_NOVDEC +0.67%, soloSR=1.586, soloDD=-14.96%) and independent ``YFFUT`` (16x3Y
+    CME/COMEX/NYMEX/ICE: n=60, +0.610%, oWR=58.3%, oo=+0.79%, oPF=1.90, H=(+0.07,+1.15),
+    tCl=+1.57, NO_NOVDEC +0.71%, soloSR=1.550, soloDD=-11.07%); 9/9 [PA] SP2Y z-threshold
+    sweep (-0.3..-1.2), 6/7 [PA] SP2Y w=24..40 (8/8 positive on both), 4/4 [PA] YFFUT
+    lb=10..25 (lb=20 neighbor: SP2Y +0.887%/oPF=2.68, YFF +0.799%/oPF=2.94, 3/3 years >0);
+    crushes ``no_runs``, ``z>=0``, ``inv_z>=+0.8``, ``vr=0``, and ``inv_S`` controls on both;
+    adds dSR=+0.046/dDD=+1.56pp (SP2Y) and dSR=+0.203 (YFF) vs 9 lab SPBFUT LONGs
+    (only 17.2%/18.3% overlap with ``ac1_20_15_h20_s50_long``; dSR=+0.102/+0.277 vs CORE5).
+    """
+    if not instrument_id.upper().endswith("_SPBFUT"):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 52:
+        return None
+    last = wb[-1]
+    if _bar_close_pos(last) < 0.60:
+        return None
+    hi15 = max(b.close for b in wb[-16:-1])
+    if last.close <= hi15:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0 or last.volume < avg_vol:
+        return None
+    sma50 = sum(b.close for b in wb[-51:-1]) / 50.0
+    if last.close <= sma50:
+        return None
+    runs_z = _wald_wolfowitz_runs_z([b.close for b in wb[-26:-1]])
+    if runs_z is None or runs_z > -0.80:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_runs25_m08_h15_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Тест серий Вальда–Вольфовица Z(25)={runs_z:+.2f} ≤ −0.80 выше SMA(50) (персистентность знаков, без EMA)",
+            f"пробой 15д макс. закрытий ({hi15:g}) на объёме {vol_ratio:.2f}× ≥ 1.00×",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -6790,6 +6880,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_kpause20_7_short",
         "swing_cc_park15_r115_crypto_short",
         "swing_ac1_20_15_h20_s50_long",
+        "swing_runs25_m08_h15_long",
     }
 )
 
@@ -6888,6 +6979,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_kpause20_7_short,
     detect_swing_cc_park15_r115_crypto_short,
     detect_swing_ac1_20_15_h20_s50_long,
+    detect_swing_runs25_m08_h15_long,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
