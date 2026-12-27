@@ -2922,6 +2922,41 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Лонг",
         "ПЕРВЫЙ WMDGM2 (CDF Дагума на WMA-отклонении, Probe-171u, Итерация 175, 0 весов, не-ЦБ будни) FORTS 10:00→11:30 МСК NOFX4 DN45 LONG: prev_day WMDGM2 F_GD−MED ≤ −0.16611, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 13:30 МСК). ONLY1M BASE n=48(33d,20d+): ALL +29.87 med +15.6 TR +35.8 OOS +21.5 WR 60.0% PF 2.23 t=+2.45 w5 D=0.44 P0=0.9620 3/3 yrs+ (+1.9/+43.3/+15.1) ttl=2:+171.9(100%). EX_U(rwwa313:10/48): rem=38/48 ALL +30.36 TR +43.8 OOS +11.8 WR 56.2% PF 1.44 w4 ttl=2:+171.9(100%). 5/5 thr; 5/5 CTRL; CH 5m parity @1130: A=92.9% corr=+0.8364.",
     ),
+    "pdfcr_med_ddbessi110_all6_1330_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ DDBESSI1 (регуляризованная функция Бесселя I_1 с softsign-искажением на просадке, Probe-176, Итерация 176, 0 весов, не-ЦБ будни, DIR_EMPTY 0 конкурентов!) FORTS 11:00→13:30 МСК ALL6 DN45 LONG: prev_day DDBESSI1 F_CR−MED ≤ −0.09918, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 15:30 МСК). ONLY1M BASE n=40(26d,17d+): ALL +34.43 med +12.8 TR +43.1 OOS +21.5 WR 75.0% PF 13.39 t=+2.43 w5 D=0.27 P0=0.9880 3/3 yrs+ (+30.7/+9.0/+49.4) ttl=7:+18.2(71%). 5/5 thr; 5/5 CTRL; CH 5m parity @1330: A=95.1% corr=+0.8277.",
+    ),
+    "pdefoil_fsv_ewjacdn114_all6_1100_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ EWJACDN1 (эллиптическая функция Якоби dn с алгебраическим искажением на EMA, Probe-176, Итерация 176, 0 весов, не-ЦБ будни) FORTS 10:00→11:00 МСК ALL6 DN45 LONG: prev_day EWJACDN1 E_OIL−F_SV ≤ −0.14166, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 13:00 МСК). ONLY1M BASE n=94(66d,44d+): ALL +30.32 med +15.4 TR +28.9 OOS +32.4 WR 68.4% PF 3.38 t=+4.55 w5 D=0.26 P0=1.0000 3/3 yrs+ (+38.7/+24.0/+32.8) ttl=9:+24.3(78%). EX_U(udvr50:0|pdig212:16): rem=78/94 (83.0% orth!) ALL +24.76 TR +28.5 OOS +19.4 WR 68.8% PF 2.20 t=+3.86 w5 D=0.22 P0=0.9995 3/3 yrs+ ttl=7:+33.6(86%). 5/5 thr; 5/5 CTRL; CH 5m parity @1100: A=93.5% corr=+0.8938.",
+    ),
+    "pdfsi_med_mcricn115_all6_1430_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ MCRICN1 (CDF Райса с softsign-искажением на MACD, Probe-176, Итерация 176, 0 весов, не-ЦБ будни) FORTS 12:00→14:30 МСК ALL6 UP45 LONG: prev_day MCRICN1 F_SI−MED ≤ −0.15086, AIR ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 16:30 МСК). ONLY1M BASE n=64(42d,28d+): ALL +27.73 med +14.4 TR +16.4 OOS +44.3 WR 84.6% PF 12.90 t=+3.29 w5 D=0.33 P0=0.9900 3/3 yrs+ (+23.5/+18.7/+33.8) ttl=10:+90.6(90%). EX_U(rwhbq01:7/64): rem=57/64 (89.1% orth!) ALL +23.38 TR +21.8 OOS +25.7 WR 69.6% PF 4.51 t=+2.88 w5 D=0.38 P0=0.9825 3/3 yrs+ ttl=8:+62.1(88%). 4/5 thr; 5/5 CTRL; CH 5m parity @1430: A=92.9% corr=+0.8483.",
+    ),
+    "pdefdom_fsi_ddsinei10_nofx4_1330_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ DDSINEI (интегральный синус Si(x) с softsign-искажением на просадке, Probe-176, Итерация 176, 0 весов, не-ЦБ будни, DIR_EMPTY 0 конкурентов!) FORTS 11:00→13:30 МСК NOFX4 UP45 SHORT: prev_day DDSINEI E_DOM−F_SI ≤ −0.09607, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 120м до 15:30 МСК). ONLY1M BASE n=38(27d,20d+): ALL +22.92 med +13.6 TR +18.6 OOS +28.9 WR 87.5% PF 7.09 t=+2.66 w4 D=0.38 P0=0.9965 3/3 yrs+ (+60.3/+27.8/+14.3) ttl=1:+2.6(100%). 4/5 thr; 5/5 CTRL; CH 5m parity @1330: A=93.3% corr=+0.7949.",
+    ),
+    "r2ebkdm_wmmvoys413_nofx4_1430_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ WMMVOYS4 (полином Моргана-Войса b_4 с asinh-искажением на WMA-отклонении, Probe-176, Итерация 176, 0 весов, не-ЦБ будни, DIR_EMPTY 0 конкурентов!) FORTS 12:00→14:30 МСК NOFX4 UP45 SHORT: 2д WMMVOYS4 E_BANK−E_DOM ≥ +0.13274, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 120м до 16:30 МСК). ONLY1M BASE n=42(31d,18d+): ALL +26.93 med +11.8 TR +28.7 OOS +24.3 WR 58.8% PF 1.88 t=+2.07 w4 D=0.21 P0=0.9575 3/3 yrs+ (+2.1/+23.3/+35.2) ttl=5:+4.2(40%). 5/5 thr; 5/5 CTRL; CH 5m parity @1430: A=87.5% corr=+0.8109.",
+    ),
+    "r2efdom_fri_wmmlf115_nofx4_1400_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ WMMLF1 (функция Миттаг-Леффлера E_{0.72,1.15} на WMA-отклонении, Probe-173u, Итерация 176, 0 весов, не-ЦБ будни) FORTS 12:00→14:00 МСК NOFX4 UP45 SHORT: 2д WMMLF1 E_DOM−F_RI ≤ −0.14735, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 120м до 16:00 МСК). ONLY1M BASE n=44(34d,24d+): ALL +31.97 med +29.8 TR +27.3 OOS +38.7 WR 72.2% PF 4.87 t=+3.23 w4 D=0.38 P0=0.9995 3/3 yrs+ ttl=3:+66.7(100%). EX_U(ddef319:10/44): rem=34/44 ALL +27.93 TR +17.8 OOS +42.4 WR 64.3% PF 4.30 t=+2.31 w4 D=0.43 P0=0.9875 3/3 yrs+ ttl=2:+46.8(100%). 5/5 thr; 5/5 CTRL; CH 5m parity @1400: A=91.7% corr=+0.8178.",
+    ),
+    "r2eoil_met_mcdick215_nofx4_1330_airdn45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ MCDICK2 (полином Диксона E_5 на MACD, Probe-172u, Итерация 176, 0 весов, не-ЦБ будни, DIR_EMPTY 0 конкурентов!) FORTS 11:00→13:30 МСК NOFX4 DN45 SHORT: 2д MCDICK2 E_OIL−E_MET ≤ −0.14942, AIR ∈ (-500, -45] б.п. (FADE→SHORT, удержание 120м до 15:30 МСК). ONLY1M BASE n=45(32d,21d+): ALL +25.15 med +14.3 TR +27.1 OOS +22.2 WR 61.1% PF 2.50 t=+2.59 w5 D=0.29 P0=0.9965 3/3 yrs+ (+23.3/+30.5/+22.1) ttl=5:+0.3(20%). 4/5 thr; 5/5 CTRL; CH 5m parity @1330: A=100.0% corr=+0.8295.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
