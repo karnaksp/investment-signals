@@ -2572,6 +2572,26 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Шорт",
         "ПЕРВЫЙ EWLA1 (rough-path lagged smooth-phase coupling cos(1.5tanh(z_i)+1.5gd(z_{i-1})+2.5πu) на EMA-осцилляторе, Probe-162, Итерация 162, 0 весов, не-ЦБ будни) CORE-25 10:00→11:00 МСК ALLB UP100 SHORT: 2д EWLA1 F_SI−MED ≥ +0.17487, RES ∈ [+100, +600) б.п. (FADE→SHORT, удержание 120м до 13:00 МСК). ONLY1M BASE n=32(26d): ALL +44.78 TR +28.9 OOS +68.0 WR 76.9% PF 13.19 WF5 5/5 D=0.26 2x +30.8 P0=0.9955 P12=0.9475 3/3 yrs+ br=12/17 ttl=2:+15.6(50%). EX_(csatk|hlpz2): rem=19/32 +40.14 w5; EX_ALL3(+LB85_SUP): rem=12/32 +14.02 w4 3/3 yrs+ ttl=2:+15.6. 4/5 thr; 5/5 CTRL; CH 5m parity @1100: A=92.1% corr=+0.843.",
     ),
+    "pdef_med_rust113_nofx4_1200_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ RUST1 (Student-t-CDF warped chirp sin(2.2atan(z/√2)-3.9πu^1.6) на running-upward кривой, Probe-163, Итерация 163, 0 весов, не-ЦБ будни) FORTS 10:00→12:00 МСК NOFX4 UP45 SHORT: prev_day RUST1 EF_med_diff ≤ -0.13383, AIR RES ∈ [+45, +500) б.п. (FADE→SHORT, удержание 120м до 14:00 МСК). ONLY1M BASE n=38(27d): ALL +24.11 TR +25.5 OOS +22.1 WR 68.8% PF 2.58 WF5 5/5 D=0.22 2x +13.4 P0=0.9705 3/3 yrs+ br=3/4 ttl=3:+62.7(100%). EX_rnlcx552: rem=34/38(89.5%!) ALL +23.68 TR +24.68 OOS +22.24 WR 64.3% PF 2.39 WF5 5/5 D=0.24 3/3 yrs+ ttl=3:+62.7(100%). 4/5 thr; 5/5 CTRL; CH 5m parity @1200: A=90.0% corr=+0.845.",
+    ),
+    "pdflv25_fsi_pdla116_nofx4_1600_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ PDLA1 (rough-path lagged smooth-phase coupling LA1 на PAVA-остатке, Probe-162 7/7+7/7, Итерация 163, 0 весов, не-ЦБ будни) FORTS 13:00→16:00 МСК NOFX4 DN45 LONG: prev_day PDLA1 F_LV25−F_SI ≥ +0.16486, AIR RES ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 18:00 МСК). ONLY1M BASE n=47(35d): ALL +32.30 TR +27.4 OOS +39.6 WR 63.2% PF 5.84 WF5 5/5 D=0.34 2x +21.6 P0=0.9785 3/3 yrs+ ttl=1:+50.9(100%). EX_(rsj30|rwef614|mcat419): rem=40/47(85.1%!) ALL +19.79 TR +14.42 OOS +27.85 WR 56.2% PF 3.87 WF5 4/5 D=0.52 ttl=1:+50.9(100%). 5/5 thr; 5/5 CTRL; CH 5m parity @1600: A=97.6% corr=+0.898.",
+    ),
+    "r2emet_dom_ewjb104_allb_eq_1500_resup100_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ EWJB1 (Jacobi-асимметричная волна u^0.5*(1-u)^1.5*sin(2atan(z)+4πu) на EMA-осцилляторе, Probe-163, Итерация 163, 0 весов, не-ЦБ будни) CORE-25 13:00→15:00 МСК ALLB UP100 LONG: 2д EWJB1 E_MET−E_DOM ≥ +0.03884, RES ∈ [+100, +600) б.п. (CONT→LONG, удержание 120м до 17:00 МСК). ONLY1M BASE n=30(27d): ALL +41.61 TR +20.6 OOS +73.2 WR 66.7% PF 11.67 WF5 5/5 D=0.31 P0=0.9975 P12=0.9900 3/3 yrs+ ttl=4:+35.3. EX_U6: rem=20/30(66.7%!) ALL +37.40 TR +20.40 OOS +62.91 WR 62.5% PF 9.29 WF5 5/5 D=0.52 3/3 yrs+ ttl=3:+54.3(67%). 4/5 thr; 5/5 CTRL; CH 5m parity @1500: A=95.7% corr=+0.857.",
+    ),
+    "pdflv25_fmx_ewat418_all6_1500_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ EWAT4 (асимметричная u^1.7 atan-фазовая ECF AT4 на EMA-осцилляторе, Probe-162, Итерация 163, 0 весов, не-ЦБ будни) FORTS 13:00→15:00 МСК ALL6 UP45 LONG: prev_day EWAT4 F_LV25−F_MX ≤ -0.17607, AIR RES ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 17:00 МСК). ONLY1M BASE n=41(28d): ALL +48.99 TR +34.2 OOS +69.9 WR 64.7% PF 6.22 WF5 5/5 D=0.33 P0=0.9895 3/3 yrs+ ttl=4:+77.0(100%). EX_U6: rem=22/41 ALL +23.69 TR +10.38 OOS +42.91 WR 55.6% PF 3.16 WF5 4/5 D=0.36 3/3 yrs+ ttl=1:+26.3(100%). 5/5 thr; 5/5 CTRL; CH 5m parity @1500: A=87.8% corr=+0.810.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
