@@ -267,6 +267,10 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_ib_dn_atr_lo_short",
         "swing_oi_jnz_p10_gd04_recl_long",
         "swing_oi_rlz10_lo20_fail_grn_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 69: low-ATR bearish engulfing HV TQBR SHORT + 4-tuple FUTOI high-TR doji SHORT & 5d dspread green marubozu LONG SPBFUT)
+        "swing_atrl80_bear_eng_hv10_short",
+        "swing_oi_rlz10_tr15_doji_short",
+        "swing_oi_dspread5_maru_grn_tr12_long",
     }
 )
 
@@ -440,6 +444,9 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_ib_dn_atr_lo_short": "Пробой материнского бара после внутреннего бара в сжатом ATR-режиме (TR₅/TR₂₀ ≤ 0.80, TQBR, шорт)",
     "swing_oi_jnz_p10_gd04_recl_long": "Поддержка юрлиц MOEX FUTOI (нетто Z₆₀ ≥ +1.00, t-1) + выкуп гэпа вниз ≥0.4% выше пред. закрытия (SPBFUT, лонг)",
     "swing_oi_rlz10_lo20_fail_grn_short": "Перекос физиков MOEX FUTOI (доля лонгов Z₆₀ ≥ +1.00, t-1) + ловушка зелёного выкупа 20д мин. (SPBFUT, шорт)",
+    "swing_atrl80_bear_eng_hv10_short": "Медвежье поглощение на объёме ≥1.0× в сжатом ATR-режиме (TR₅/TR₂₀ ≤ 0.80, TQBR, шорт)",
+    "swing_oi_rlz10_tr15_doji_short": "Перекос физиков MOEX FUTOI (доля лонгов Z₆₀ ≥ +1.00, t-1) + доджи на всплеске TR ≥ 1.50× (SPBFUT, шорт)",
+    "swing_oi_dspread5_maru_grn_tr12_long": "Приток юрлиц MOEX FUTOI за 5д (Δфиз% Z₆₀ − Δюр.нетто Z₆₀ ≤ −2.00, t-1) + зелёный марубозу TR ≥ 1.20× (SPBFUT, лонг)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
