@@ -11137,6 +11137,84 @@ def detect_swing_oi_doi6_m05_vovpk75_hammer_short(
     )
 
 
+def detect_swing_oi_doi7_m06_vovgk75_dark_cloud_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+    positioning_history: Sequence[FortsPositioningPoint],
+) -> SwingCandidate | None:
+    """Short Dark Cloud Cover under 7d OI outflow Z60 <= -0.60 & GK Vol-of-Vol <= 0.75 on ``_SPBFUT``.
+
+    4-tuple ClickHouse compatible (zero EMA, zero SMA(50), zero volume filter).
+
+    Iter 78 (SP2Y + FUTOI 3Y DUAL, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - SP2Y [PA|AP] n=84, tr=+0.55%, oW=61.8%, oo=+1.28%, oP=2.16, all=+0.84%, aW=56.0%, aP=1.78,
+      H=(+1.14,+0.55), tCl=+2.35, T+=7/14, sh=0.119, SP_NND [PA|AP] (+1.11%, 3/3 yrs > +0.37%),
+      CD 3/5/7 [PA|AP], HZ 3/5/7/10 [PA|AP] monotonic (+0.44 -> +0.84 -> +0.94 -> +1.09%),
+      LOSO_PA=6/6, plateau 27/36 (75.0%) 3D (35/36 AP) & 9/9 (100.0%) W x th,
+      7/7 controls crushed (INV_LONG -1.41%, NOT_DOI +0.07%, INV_DOI +0.13%, VOV_HI -1.13%,
+      NO_VOV +0.05%, NO_PAT -0.09%, OPP_PAT +0.23% [--]),
+      OV_OI=0.226 (max_det=0.060), UQ_OI=65 [PA|AP] (+0.50%, oP=1.82), UQ_NND=52 [PA|AP] (+0.76%),
+      50/50 OI_S SR 0.807->0.858 (+0.051), DD -108.3%->-99.6% (+8.7pp).
+    - Live SP_FRONT 13/19 (11 contracts, 18/18 positive stability grid): [AP] n=17, WR=52.9%,
+      +0.44%, PF=1.37, H=(+0.12,+0.73), wf_stable=True.
+    """
+    iu = instrument_id.upper()
+    if not bars or not positioning_history or not iu.endswith("_SPBFUT"):
+        return None
+    if bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars)
+    if len(wb) < 60:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if last.high <= last.low or prev.high <= prev.low:
+        return None
+    if not (
+        prev.close > prev.open
+        and last.close < last.open
+        and last.open > prev.close
+        and last.close < (prev.open + prev.close) * 0.5
+    ):
+        return None
+    gk_vals = [_garman_klass_var(wb[j]) for j in range(-20, 0)]
+    sd_long = _pop_std(gk_vals)
+    if sd_long <= 1e-14:
+        return None
+    vov_gk = _pop_std(gk_vals[-5:]) / sd_long
+    if vov_gk > 0.75:
+        return None
+    doi_z = _causal_doi_pct_zscore(
+        positioning_history,
+        last.ts.date().isoformat(),
+        window=60,
+        lag=7,
+    )
+    if doi_z is None or doi_z > -0.60:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_oi_doi7_m06_vovgk75_dark_cloud_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        positioning_aligned=True,
+        reasons=(
+            f"Отток ОИ MOEX FUTOI за 7д (Z₆₀ = {doi_z:+.2f} ≤ −0.60, t−1)",
+            f"сжатие vol-of-vol Garman-Klass ({vov_gk:.2f} ≤ 0.75) + завеса из тёмных облаков (шорт)",
+        ),
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -11290,6 +11368,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_oi_doi6_m05_vovpk75_ib_red_short",
         "swing_uwz90_r3_subavg_crypto_short",
         "swing_oi_doi6_m05_vovpk75_hammer_short",
+        "swing_oi_doi7_m06_vovgk75_dark_cloud_short",
         "swing_pb2_hv10_s50_crypto_short",
         "swing_tax_bwick20_short",
         "swing_bwick20_grn_short",
@@ -11461,6 +11540,7 @@ SWING_LAB_POSITIONING_DETECTORS: tuple[SwingLabPositioningDetectorFn, ...] = (
     detect_swing_oi_jnz_m10_gu04_doji_short,
     detect_swing_oi_doi6_m05_vovpk75_ib_red_short,
     detect_swing_oi_doi6_m05_vovpk75_hammer_short,
+    detect_swing_oi_doi7_m06_vovgk75_dark_cloud_short,
 )
 
 

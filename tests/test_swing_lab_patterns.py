@@ -95,6 +95,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_oi_djnz7_inside_red_hi_short,
     detect_swing_oi_djur_surge_short,
     detect_swing_oi_doi6_m05_vovpk75_hammer_short,
+    detect_swing_oi_doi7_m06_vovgk75_dark_cloud_short,
     detect_swing_oi_doi6_m05_vovpk75_ib_red_short,
     detect_swing_oi_dspread5_maru_grn_tr12_long,
     detect_swing_oi_dspread5_uwick10_red_long,
@@ -360,13 +361,14 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_oi_doi6_m05_vovpk75_ib_red_short",
             "swing_uwz90_r3_subavg_crypto_short",
             "swing_oi_doi6_m05_vovpk75_hammer_short",
+            "swing_oi_doi7_m06_vovgk75_dark_cloud_short",
             "swing_g2_uwick40_vr08_s50_crypto_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
     assert len(SWING_LAB_DETECTORS) == 123
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
-    assert len(SWING_LAB_POSITIONING_DETECTORS) == 32
+    assert len(SWING_LAB_POSITIONING_DETECTORS) == 33
     for sig in expected:
         assert sig in SWING_SIGNAL_TYPES
         assert sig in SWING_SIGNAL_LABELS_RU
@@ -7902,6 +7904,73 @@ def test_swing_oi_doi6_m05_vovpk75_hammer_short() -> None:
         for j in range(129)
     ]
     assert detect_swing_oi_doi6_m05_vovpk75_hammer_short("SRH7", "SRH7_SPBFUT", sample, pos_inflow) is None
+
+
+def test_swing_oi_doi7_m06_vovgk75_dark_cloud_short() -> None:
+    wd_dates = _weekdays(130)
+    # 124 alternating wide/narrow bars for high baseline GK variance, then 4 calm bars + green prev + dark cloud trig
+    bars = [
+        DailyBar(
+            wd_dates[j],
+            100.0,
+            106.0 if j % 2 == 0 else 100.6,
+            94.0 if j % 2 == 0 else 99.4,
+            100.0,
+            1000.0,
+        )
+        for j in range(125)
+    ]
+    bars.extend(DailyBar(wd_dates[j], 100.0, 100.8, 99.2, 100.2, 1000.0) for j in range(125, 128))
+    # Green prev: open=99.6, close=101.0 (midpoint=100.3), high=101.1, low=99.5
+    prev = DailyBar(wd_dates[128], 99.6, 101.1, 99.5, 101.0, 1000.0)
+    # Dark cloud trigger: open=101.4 > 101.0, close=99.9 < 100.3 (red), low=99.8, high=101.5
+    trig = DailyBar(wd_dates[129], 101.4, 101.5, 99.8, 99.9, 1000.0)
+    sample = [*bars, prev, trig]
+    # 7d OI outflow at j=128 vs j=121 (42000 vs 50000 => -16% drop, well below Z60 <= -0.60)
+    pos_hist = [
+        (wd_dates[j].strftime("%Y-%m-%d"), 42000 if j == 128 else 50000 + (j % 5) * 100, 50.0, 1000)
+        for j in range(129)
+    ]
+
+    cand = detect_swing_oi_doi7_m06_vovgk75_dark_cloud_short("SRH7", "SRH7_SPBFUT", sample, pos_hist)
+    assert cand is not None
+    assert cand.signal_type == "swing_oi_doi7_m06_vovgk75_dark_cloud_short"
+    assert cand.direction == "short"
+    assert "swing_oi_doi7_m06_vovgk75_dark_cloud_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_oi_doi7_m06_vovgk75_dark_cloud_short" in SWING_SIGNAL_TYPES
+    assert "swing_oi_doi7_m06_vovgk75_dark_cloud_short" in SWING_SIGNAL_LABELS_RU
+    assert detect_swing_oi_doi7_m06_vovgk75_dark_cloud_short in SWING_LAB_POSITIONING_DETECTORS
+
+    cand_120 = detect_swing_oi_doi7_m06_vovgk75_dark_cloud_short("SRH7", "SRH7_SPBFUT", sample[-120:], pos_hist)
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Scope & condition guards: _SPBFUT only, positioning required, Dark Cloud required, OI outflow required
+    assert detect_swing_oi_doi7_m06_vovgk75_dark_cloud_short("SBER", "SBER_TQBR", sample, pos_hist) is None
+    assert detect_swing_oi_doi7_m06_vovgk75_dark_cloud_short("SRH7", "SRH7_SPBFUT", sample, []) is None
+    assert (
+        detect_swing_oi_doi7_m06_vovgk75_dark_cloud_short(
+            "SRH7",
+            "SRH7_SPBFUT",
+            [*bars, prev, DailyBar(wd_dates[129], 100.8, 101.5, 99.8, 99.9, 1000.0)],
+            pos_hist,
+        )
+        is None
+    )
+    assert (
+        detect_swing_oi_doi7_m06_vovgk75_dark_cloud_short(
+            "SRH7",
+            "SRH7_SPBFUT",
+            [*bars, prev, DailyBar(wd_dates[129], 101.4, 101.5, 100.4, 100.6, 1000.0)],
+            pos_hist,
+        )
+        is None
+    )
+    pos_inflow = [
+        (wd_dates[j].strftime("%Y-%m-%d"), 58000 if j == 128 else 50000 + (j % 5) * 100, 50.0, 1000)
+        for j in range(129)
+    ]
+    assert detect_swing_oi_doi7_m06_vovgk75_dark_cloud_short("SRH7", "SRH7_SPBFUT", sample, pos_inflow) is None
 
 
 
