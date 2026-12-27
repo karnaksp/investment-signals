@@ -396,6 +396,12 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_er25_ge40_hv09_bf90_nr7_red_short",
         "swing_ulasym20_p45_dry95_hang_man_crypto_short",
         "swing_svim15_p20_hv09_doji_r2n_crypto_long",
+        "swing_rskew15_p40_hv09_rc90_ib_red_short",
+        "swing_cvc25_p25_dry85_piercing_long",
+        "swing_rskew20_m40_dry80_bf90_bull_eng_long",
+        "swing_preff12_le12_hv10_gc80_nr7_red_short",
+        "swing_preff12_le20_dry85_cc90_shoot_crypto_short",
+        "swing_er20_le25_hv10_bf90_hang_man_crypto_short",
     }
 )
 
@@ -672,6 +678,12 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_er25_ge40_hv09_bf90_nr7_red_short": "Эффективность тренда Kaufman ER₂₅ ≥ 0.40 + сжатие тел (5/20 ≤ 0.90) + красный NR7-бар ≥0.90× (TQBR, шорт)",
     "swing_ulasym20_p45_dry95_hang_man_crypto_short": "Асимметрия Ulcer 20д (ulasym₂₀ ≥ +0.45) + сухой повешенный после 5д роста ≤0.95× (крипто 24/7, шорт)",
     "swing_svim15_p20_hv09_doji_r2n_crypto_long": "Перевес восходящей семидисперсии 15д (svim₁₅ ≥ +0.20) + доджи ≤20% после 2д отката ≥0.90× (крипто 24/7, лонг)",
+    "swing_rskew15_p40_hv09_rc90_ib_red_short": "Полож. асимметрия доходностей 15д (rskew₁₅ ≥ +0.40) + сжатие диапазона (5/20 ≤ 0.90) + красный IB ≥0.90× (TQBR, шорт)",
+    "swing_cvc25_p25_dry85_piercing_long": "Корреляция CLV–log(объём) 25д (cvc₂₅ ≥ +0.25) + сухой просвет в облаках ≤0.85× (TQBR, лонг)",
+    "swing_rskew20_m40_dry80_bf90_bull_eng_long": "Отриц. асимметрия доходностей 20д (rskew₂₀ ≤ −0.40) + сжатие тел (5/20 ≤ 0.90) + сухое бычье поглощение ≤0.80× (TQBR, лонг)",
+    "swing_preff12_le12_hv10_gc80_nr7_red_short": "Низкая эффективность диапазона 12д (preff₁₂ ≤ 0.12) + сжатие гэпов (5/20 ≤ 0.80) + красный NR7 ≥1.00× (TQBR, шорт)",
+    "swing_preff12_le20_dry85_cc90_shoot_crypto_short": "Низкая эффективность диапазона 12д (preff₁₂ ≤ 0.20) + сжатие CLV (5/20 ≤ 0.90) + сухая падающая звезда ≤0.85× (крипто 24/7, шорт)",
+    "swing_er20_le25_hv10_bf90_hang_man_crypto_short": "Низкая эффективность Kaufman ER₂₀ ≤ 0.25 + сжатие тел (5/20 ≤ 0.90) + повешенный после 5д роста ≥1.00× (крипто 24/7, шорт)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
