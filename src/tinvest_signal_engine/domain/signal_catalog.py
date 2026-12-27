@@ -2557,6 +2557,21 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Лонг",
         "ПЕРВЫЙ RWAS1 (алгебраически-сигмоидная ECF E[cos(2z/√(1+z²)-3πu)] на траектории доходностей, Probe-161, Итерация 161, 0 весов, не-ЦБ будни) FORTS 13:00→15:30 МСК NOFX4 DN45 LONG: 2д RWAS1 HV25−F_GD ≤ -0.16874, AIR RES ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 17:30 МСК). ONLY1M BASE n=49(37d): ALL +35.62 TR +30.6 OOS +42.8 WR 65.0% PF 3.00 WF5 5/5 D=0.32 P0=0.9935 3/3 yrs+ ttl=4:+70.6. EX_U(rww1e23): rem=35/49 ALL +25.21 OOS +47.2 WF5 4/5 3/3 yrs+ ttl=3:+94.3. 5/5 thr; 5/5 CTRL; CH 5m parity @1530: A=92.1% corr=+0.871.",
     ),
+    "r2emet_dom_wmla117_nofx4_1400_airdn45_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ WMLA1 (rough-path lagged smooth-phase coupling cos(1.5tanh(z_i)+1.5gd(z_{i-1})+2.5πu) на WMA-отклонении, Probe-162, Итерация 162, 0 весов, не-ЦБ будни) FORTS 12:00→14:00 МСК NOFX4 DN45 SHORT: 2д WMLA1 E_MET−E_DOM ≤ -0.16708, AIR RES ∈ (-500, -45] б.п. (CONT→SHORT, удержание 120м до 16:00 МСК). ONLY1M n=39(33d): ALL +28.55 TR +32.8 OOS +22.5 WR 68.8% PF 2.23 WF5 5/5 D=0.20 2x +17.8 P0=0.9645 P12=0.8255 3/3 yrs+ br=4/4 dr2=+14.4 dr3=+10.4 ttl=5:+28.3(80%). 0/39 = 0.0% air overlap; EX_CONSERV_MXRI_DN45 rem=16/39 +40.74 w4 3/3 yrs+ ttl=3:+40.5. 4/5 thr; 5/5 CTRL; CH 5m parity @1400: A=100.0% corr=+0.838.",
+    ),
+    "r2eoil_dom_mcat419_nofx4_1600_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ MCAT4 (асимметричная u^1.7 atan-фазовая ECF E[sin(1.8atan(z)-3.2πu^1.7)] на MACD-осцилляторе, Probe-162, Итерация 162, 0 весов, не-ЦБ будни) FORTS 14:00→16:00 МСК NOFX4 DN45 LONG: 2д MCAT4 E_OIL−E_DOM ≥ +0.19251, AIR RES ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 18:00 МСК). ONLY1M BASE n=35(26d): ALL +47.24 TR +41.1 OOS +56.4 WR 64.3% PF 6.12 WF5 5/5 D=0.31 P0=1.0000 ttl=5:+48.4. EX_(rsj30|rwef6): rem=31/35(22d, 88.6%!) ALL +52.22 TR +39.9 OOS +69.3 WR 76.9% PF 16.83 t=+3.78 WF5 5/5 D=0.30 P0=1.0000 P12=0.9980 2x +41.6 ttl=4:+75.1(75%!) 3/3 yrs+. 4/5 thr; 5/5 CTRL; CH 5m parity @1600: A=91.7% corr=+0.805.",
+    ),
+    "r2fsi_med_ewla117_allb_eq_1100_resup100_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ EWLA1 (rough-path lagged smooth-phase coupling cos(1.5tanh(z_i)+1.5gd(z_{i-1})+2.5πu) на EMA-осцилляторе, Probe-162, Итерация 162, 0 весов, не-ЦБ будни) CORE-25 10:00→11:00 МСК ALLB UP100 SHORT: 2д EWLA1 F_SI−MED ≥ +0.17487, RES ∈ [+100, +600) б.п. (FADE→SHORT, удержание 120м до 13:00 МСК). ONLY1M BASE n=32(26d): ALL +44.78 TR +28.9 OOS +68.0 WR 76.9% PF 13.19 WF5 5/5 D=0.26 2x +30.8 P0=0.9955 P12=0.9475 3/3 yrs+ br=12/17 ttl=2:+15.6(50%). EX_(csatk|hlpz2): rem=19/32 +40.14 w5; EX_ALL3(+LB85_SUP): rem=12/32 +14.02 w4 3/3 yrs+ ttl=2:+15.6. 4/5 thr; 5/5 CTRL; CH 5m parity @1100: A=92.1% corr=+0.843.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
