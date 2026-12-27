@@ -3875,6 +3875,123 @@ def detect_swing_shelf6_dry_s50_short(
     )
 
 
+def detect_swing_shelf6_dry_s75_crypto_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect dry-volume 6-day flat shelf breakout above SMA(75) on 24/7 crypto perpetuals.
+
+    Zero EMA, strictly scoped to ``_is_crypto_perp``: the 6-day consolidation box
+    ``wb[-7:-1]`` sits completely above ``SMA(75)`` (``box_low >= sma75``), spans
+    ``<= 2.8 * ATR(14)``, and shows dry participation (mean box volume
+    ``<= 0.90 * avg20_vol``) before breaking out ``close > box_high`` with
+    ``close_pos >= 0.60``. Uses trailing 120 raw bars for exact live-scanner parity.
+    """
+    if not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = bars[-120:]
+    if len(wb) < 77:
+        return None
+    last = wb[-1]
+    if _bar_close_pos(last) < 0.60:
+        return None
+    closes = [b.close for b in wb]
+    sma75 = sum(closes[-75:]) / 75.0
+    box = wb[-7:-1]
+    box_low = min(b.low for b in box)
+    box_high = max(b.high for b in box)
+    if box_low < sma75 or last.close <= box_high:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    box_width = box_high - box_low
+    if box_width > 2.8 * atr14:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    box_vol = sum(b.volume for b in box) / len(box)
+    if box_vol > 0.90 * avg_vol:
+        return None
+    vol_ratio = box_vol / avg_vol
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_shelf6_dry_s75_crypto_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Сухая полка 6д ({box_low:g}–{box_high:g}, {box_width / atr14:.2f} ATR14)",
+            f"объём полки {vol_ratio:.2f}× ≤ 0.90× выше SMA(75) ({sma75:g}, крипто 24/7, без EMA)",
+        ),
+        has_volume_confirm=False,
+    )
+
+
+def detect_swing_vdu3_dry80_s50_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect 3-weekday dry-volume weak bounce breakdown below SMA(50) (zero EMA).
+
+    Requires a 3-weekday bounce ``pb = wb[-4:-1]`` (``pb[-1].close > wb[-5].close``)
+    with dry mean volume (``<= 0.80 * avg20_vol``) breaking back below ``wb[-2].low``
+    with ``close_pos <= 0.40`` and ``close < SMA(50)``. Uses trailing 120 raw bars
+    and skips weekend triggers for exact live-scanner parity.
+    """
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 52:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if _bar_close_pos(last) > 0.40 or last.close >= prev.low:
+        return None
+    closes = [b.close for b in wb]
+    sma50 = sum(closes[-50:]) / 50.0
+    if last.close >= sma50:
+        return None
+    pb = wb[-4:-1]
+    if pb[-1].close <= wb[-5].close:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    pb_vol = sum(b.volume for b in pb) / len(pb)
+    if pb_vol > 0.80 * avg_vol:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    vol_ratio = pb_vol / avg_vol
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_vdu3_dry80_s50_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Сухой 3д микро-отскок (объём {vol_ratio:.2f}× ≤ 0.80×)",
+            f"слом минимума пред. дня ниже SMA(50) ({sma50:g}, без EMA)",
+        ),
+        has_volume_confirm=False,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -3935,6 +4052,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_pk5_20_lo75_s50_short",
         "swing_darvas5_s50_short",
         "swing_shelf6_dry_s50_short",
+        "swing_shelf6_dry_s75_crypto_long",
+        "swing_vdu3_dry80_s50_short",
     }
 )
 
@@ -3993,6 +4112,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_pk5_20_lo75_s50_short,
     detect_swing_darvas5_s50_short,
     detect_swing_shelf6_dry_s50_short,
+    detect_swing_shelf6_dry_s75_crypto_long,
+    detect_swing_vdu3_dry80_s50_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
