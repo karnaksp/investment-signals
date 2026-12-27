@@ -46,6 +46,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_er28_pb3_short,
     detect_swing_fib50_fail_d90_short,
     detect_swing_fib618_30_hv10_crypto_short,
+    detect_swing_g2_uwick40_vr08_s50_crypto_short,
     detect_swing_gann3_sma50_short,
     detect_swing_hi40_vdu5_crypto_long,
     detect_swing_htf_p25_f10_long,
@@ -81,6 +82,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_obv_div_hv120_crypto_long,
     detect_swing_oi_crowd_z_rev_short,
     detect_swing_oi_djur_surge_short,
+    detect_swing_oi_jlsz_m10_bwick10_short,
     detect_swing_oi_jnz_coiled2_s50_long,
     detect_swing_oi_retail_trap_short,
     detect_swing_oi_rlz10_bwick10_short,
@@ -105,6 +107,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_svr5_20_lo70_dn_short,
     detect_swing_sw10_6_hv12_s50_crypto_short,
     detect_swing_sym_triangle_breakout_long,
+    detect_swing_tax_bwick20_short,
     detect_swing_tfp_cl_hv120_short,
     detect_swing_tight_3bar_coil_short,
     detect_swing_tsi_rma30_zero_dn_short,
@@ -266,13 +269,16 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_spear40_coiled2_s50_long",
             "swing_oi_jnz_coiled2_s50_long",
             "swing_oi_rlz10_bwick10_short",
+            "swing_oi_jlsz_m10_bwick10_short",
             "swing_pb2_hv10_s50_crypto_short",
+            "swing_tax_bwick20_short",
+            "swing_g2_uwick40_vr08_s50_crypto_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 103
+    assert len(SWING_LAB_DETECTORS) == 105
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
-    assert len(SWING_LAB_POSITIONING_DETECTORS) == 5
+    assert len(SWING_LAB_POSITIONING_DETECTORS) == 6
     for sig in expected:
         assert sig in SWING_SIGNAL_TYPES
         assert sig in SWING_SIGNAL_LABELS_RU
@@ -5594,6 +5600,150 @@ def test_pb2_hv10_s50_crypto_short_triggers_guards_and_parity() -> None:
     down_bars = [DailyBar(start + timedelta(days=j), 200.0 - j * 0.25, 200.8 - j * 0.25, 199.2 - j * 0.25, 200.0 - j * 0.25, 1000.0) for j in range(127)]
     assert detect_swing_pb2_hv10_s50_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*down_bars, red1, red2, sig]) is None
     assert detect_swing_pb2_hv10_s50_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-40:]) is None
+
+
+def test_oi_jlsz_m10_bwick10_short_triggers_guards_causality_and_parity() -> None:
+    wd_dates = _weekdays(130, start=datetime(2026, 4, 1, 0, 0, tzinfo=UTC))
+    bars = [DailyBar(wd_dates[j], 100.0, 102.0, 99.0, 100.5, 1000.0) for j in range(129)]
+    sig = DailyBar(wd_dates[129], 100.0, 100.2, 94.0, 99.6, 950.0)
+    sample = [*bars, sig]
+
+    # Strictly causal t-1 6-tuple history: jur_long_share oscillates ~0.50 then drops sharply to 0.20 on t-1
+    pos_hist = [
+        (
+            wd_dates[j].strftime("%Y-%m-%d"),
+            100_000,
+            50.0,
+            0,
+            200 if j == 128 else (510 if j % 2 == 0 else 490),
+            800 if j == 128 else (490 if j % 2 == 0 else 510),
+        )
+        for j in range(129)
+    ]
+    same_day_only = [
+        *pos_hist[:-1],
+        (wd_dates[128].strftime("%Y-%m-%d"), 100_000, 50.0, 0, 500, 500),
+        (wd_dates[129].strftime("%Y-%m-%d"), 100_000, 50.0, 0, 100, 900),
+    ]
+    four_tuple_hist = [(r[0], r[1], r[2], r[3]) for r in pos_hist]
+
+    cand = detect_swing_oi_jlsz_m10_bwick10_short("BRF7", "BRF7_SPBFUT", sample, pos_hist)
+    assert cand is not None
+    assert cand.signal_type == "swing_oi_jlsz_m10_bwick10_short"
+    assert cand.direction == "short"
+    assert any("FUTOI" in r for r in cand.confluence_reasons_ru)
+    assert detect_swing_oi_jlsz_m10_bwick10_short in SWING_LAB_POSITIONING_DETECTORS
+
+    # Backwards compatibility: existing 4-tuple detector works seamlessly on 6-tuple history!
+    pos_hist_rl = [
+        (wd_dates[j].strftime("%Y-%m-%d"), 100_000, 75.0 if j == 128 else (51.0 if j % 2 == 0 else 49.0), 0, 500, 500)
+        for j in range(129)
+    ]
+    assert detect_swing_oi_rlz10_bwick10_short("BRF7", "BRF7_SPBFUT", sample, pos_hist_rl) is not None
+
+    # tail120 parity
+    cand_120 = detect_swing_oi_jlsz_m10_bwick10_short("BRF7", "BRF7_SPBFUT", sample[-120:], pos_hist)
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+    assert cand_120.stop_price == cand.stop_price
+
+    # Causality, 4-tuple graceful None, OI jump guard, high Z-score
+    assert detect_swing_oi_jlsz_m10_bwick10_short("BRF7", "BRF7_SPBFUT", sample, same_day_only) is None
+    assert detect_swing_oi_jlsz_m10_bwick10_short("BRF7", "BRF7_SPBFUT", sample, four_tuple_hist) is None
+    jump_hist = [*pos_hist[:-1], (wd_dates[128].strftime("%Y-%m-%d"), 300_000, 50.0, 0, 200, 800)]
+    assert detect_swing_oi_jlsz_m10_bwick10_short("BRF7", "BRF7_SPBFUT", sample, jump_hist) is None
+    high_z_hist = [*pos_hist[:-1], (wd_dates[128].strftime("%Y-%m-%d"), 100_000, 50.0, 0, 800, 200)]
+    assert detect_swing_oi_jlsz_m10_bwick10_short("BRF7", "BRF7_SPBFUT", sample, high_z_hist) is None
+
+    # Scoping, weekend, and candle guards
+    assert detect_swing_oi_jlsz_m10_bwick10_short("SBER", "SBER_TQBR", sample, pos_hist) is None
+    assert detect_swing_oi_jlsz_m10_bwick10_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample, pos_hist) is None
+    sat = datetime(2026, 10, 31, 0, 0, tzinfo=UTC)
+    assert detect_swing_oi_jlsz_m10_bwick10_short("BRF7", "BRF7_SPBFUT", [*bars, DailyBar(sat, 100.0, 100.2, 94.0, 99.6, 950.0)], pos_hist) is None
+    assert detect_swing_oi_jlsz_m10_bwick10_short("BRF7", "BRF7_SPBFUT", [*bars, DailyBar(sig.ts, 99.3, 100.2, 94.0, 99.6, 950.0)], pos_hist) is None
+    assert detect_swing_oi_jlsz_m10_bwick10_short("BRF7", "BRF7_SPBFUT", sample[-40:], pos_hist) is None
+
+
+def test_tax_bwick20_short_triggers_guards_and_parity() -> None:
+    wd_dates = _weekdays(130, start=datetime(2026, 1, 5, 0, 0, tzinfo=UTC))
+    # Find a weekday index with day-of-month in 18..28 near end of sequence
+    tax_idx = next(j for j in range(129, 99, -1) if 18 <= wd_dates[j].day <= 28)
+    bars = [DailyBar(wd_dates[j], 100.0, 102.0, 99.0, 100.5, 1000.0) for j in range(tax_idx)]
+    sig = DailyBar(wd_dates[tax_idx], 100.0, 100.2, 94.0, 99.6, 950.0)
+    sample = [*bars, sig]
+
+    cand = detect_swing_tax_bwick20_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_tax_bwick20_short"
+    assert cand.direction == "short"
+    assert any("Налоговый период" in r for r in cand.confluence_reasons_ru)
+    assert detect_swing_tax_bwick20_short in SWING_LAB_DETECTORS
+
+    cand_120 = detect_swing_tax_bwick20_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+    assert cand_120.stop_price == cand.stop_price
+
+    # Outside tax window (day 1..17 or 29..31) rejected
+    non_tax_idx = next(j for j in range(129, 99, -1) if wd_dates[j].day < 18 or wd_dates[j].day > 28)
+    nt_bars = [DailyBar(wd_dates[j], 100.0, 102.0, 99.0, 100.5, 1000.0) for j in range(non_tax_idx)]
+    nt_sig = DailyBar(wd_dates[non_tax_idx], 100.0, 100.2, 94.0, 99.6, 950.0)
+    assert detect_swing_tax_bwick20_short("SBER", "SBER_TQBR", [*nt_bars, nt_sig]) is None
+
+    # Scoping, weekend, and candle guards
+    assert detect_swing_tax_bwick20_short("BRF7", "BRF7_SPBFUT", sample) is None
+    assert detect_swing_tax_bwick20_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample) is None
+    sat_tax = datetime(2026, 6, 20, 0, 0, tzinfo=UTC)
+    assert sat_tax.weekday() == 5 and 18 <= sat_tax.day <= 28
+    assert detect_swing_tax_bwick20_short("SBER", "SBER_TQBR", [*bars, DailyBar(sat_tax, 100.0, 100.2, 94.0, 99.6, 950.0)]) is None
+    assert detect_swing_tax_bwick20_short("SBER", "SBER_TQBR", [*bars, DailyBar(sig.ts, 100.0, 100.2, 99.1, 99.6, 950.0)]) is None
+    assert detect_swing_tax_bwick20_short("SBER", "SBER_TQBR", [*bars, DailyBar(sig.ts, 99.3, 100.2, 94.0, 99.6, 950.0)]) is None
+    assert detect_swing_tax_bwick20_short("SBER", "SBER_TQBR", [*bars, DailyBar(sig.ts, 105.0, 105.2, 98.0, 99.6, 950.0)]) is None
+    assert detect_swing_tax_bwick20_short("SBER", "SBER_TQBR", sample[-40:]) is None
+
+
+def test_g2_uwick40_vr08_s50_crypto_short_triggers_guards_and_parity() -> None:
+    start = datetime(2026, 6, 1, 0, 0, tzinfo=UTC)
+    bars = [
+        DailyBar(start + timedelta(days=j), 200.0 - j * 0.25, 200.8 - j * 0.25, 199.2 - j * 0.25, 200.0 - j * 0.25, 1000.0)
+        for j in range(127)
+    ]
+    px_b = 200.0 - 127 * 0.25
+    grn1 = DailyBar(start + timedelta(days=127), px_b - 0.5, px_b + 0.8, px_b - 0.6, px_b + 0.6, 900.0)
+    grn2 = DailyBar(start + timedelta(days=128), px_b + 0.5, px_b + 1.5, px_b + 0.4, px_b + 1.2, 900.0)
+    # Pushes above prev1.high (px_b + 1.5) to px_b + 3.5; upper wick = 2.5 / 3.0 = 83% >= 40%; vol 0.90x >= 0.80x
+    sig = DailyBar(start + timedelta(days=129), px_b + 0.8, px_b + 3.5, px_b + 0.5, px_b + 1.0, 900.0)
+    sample = [*bars, grn1, grn2, sig]
+
+    cand = detect_swing_g2_uwick40_vr08_s50_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_g2_uwick40_vr08_s50_crypto_short"
+    assert cand.direction == "short"
+    assert any("2 зелёных" in r for r in cand.confluence_reasons_ru)
+    assert detect_swing_g2_uwick40_vr08_s50_crypto_short in SWING_LAB_DETECTORS
+
+    cand_120 = detect_swing_g2_uwick40_vr08_s50_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+    assert cand_120.stop_price == cand.stop_price
+
+    # Crypto-only scoping
+    assert detect_swing_g2_uwick40_vr08_s50_crypto_short("AAPLPERPA", "AAPLPERPA_SPBDMFUT", sample) is None
+    assert detect_swing_g2_uwick40_vr08_s50_crypto_short("SBER", "SBER_TQBR", sample) is None
+    assert detect_swing_g2_uwick40_vr08_s50_crypto_short("BRF7", "BRF7_SPBFUT", sample) is None
+
+    # Structure, wick, vol, and SMA50 guards
+    red_prev2 = DailyBar(grn1.ts, px_b + 0.6, px_b + 0.8, px_b - 0.6, px_b - 0.2, 900.0)
+    assert detect_swing_g2_uwick40_vr08_s50_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, red_prev2, grn2, sig]) is None
+    no_hi = DailyBar(sig.ts, px_b + 0.8, px_b + 1.4, px_b + 0.5, px_b + 0.6, 900.0)
+    assert detect_swing_g2_uwick40_vr08_s50_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, grn1, grn2, no_hi]) is None
+    short_uw = DailyBar(sig.ts, px_b + 0.8, px_b + 3.5, px_b + 0.5, px_b + 3.2, 900.0)
+    assert detect_swing_g2_uwick40_vr08_s50_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, grn1, grn2, short_uw]) is None
+    low_vol = DailyBar(sig.ts, sig.open, sig.high, sig.low, sig.close, 700.0)
+    assert detect_swing_g2_uwick40_vr08_s50_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, grn1, grn2, low_vol]) is None
+    up_bars = [DailyBar(start + timedelta(days=j), 100.0 + j * 0.25, 100.8 + j * 0.25, 99.2 + j * 0.25, 100.0 + j * 0.25, 1000.0) for j in range(127)]
+    assert detect_swing_g2_uwick40_vr08_s50_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*up_bars, grn1, grn2, sig]) is None
+    assert detect_swing_g2_uwick40_vr08_s50_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-40:]) is None
 
 
 

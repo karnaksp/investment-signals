@@ -22,7 +22,10 @@ if TYPE_CHECKING:
     from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
 
 # (trade_date_iso, total_oi, retail_long_pct, juridical_net)
-FortsPositioningPoint = tuple[str, int, float, int]
+FortsPositioningPoint = (
+    tuple[str, int, float, int]
+    | tuple[str, int, float, int, int, int]
+)
 SwingLabDetectorFn = Callable[[str, str, Sequence[DailyBar]], "SwingCandidate | None"]
 SwingLabBenchmarkDetectorFn = Callable[
     [str, str, Sequence[DailyBar], Sequence[DailyBar]],
@@ -613,7 +616,8 @@ def _causal_positioning_context(
     pi = bisect.bisect_left(dates, bar_date_iso) - 1
     if pi < window:
         return None
-    cur_date, cur_oi, cur_rl, cur_jn = ordered[pi]
+    cur_pt = ordered[pi]
+    cur_date, cur_oi, cur_rl = cur_pt[0], cur_pt[1], cur_pt[2]
     if (date.fromisoformat(bar_date_iso) - date.fromisoformat(cur_date)).days > max_staleness_days:
         return None
     if cur_oi <= 0:
@@ -622,8 +626,9 @@ def _causal_positioning_context(
     djns: list[float] = []
     for idx in range(pi - window, pi + 1):
         if idx > 0:
-            _, p_oi, _, p_jn = ordered[idx - 1]
-            _, c_oi, _, c_jn = ordered[idx]
+            p_pt, c_pt = ordered[idx - 1], ordered[idx]
+            p_oi, p_jn = p_pt[1], p_pt[3]
+            c_oi, c_jn = c_pt[1], c_pt[3]
             if p_oi > 0 and 0.4 <= (c_oi / p_oi) <= 2.5:
                 djns.append(float(c_jn - p_jn))
             else:
@@ -790,7 +795,8 @@ def _causal_jur_net_zscore(
     pi = bisect.bisect_left(dates, bar_date_iso) - 1
     if pi < window:
         return None
-    cur_date, cur_oi, _, cur_jn = ordered[pi]
+    cur_pt = ordered[pi]
+    cur_date, cur_oi, cur_jn = cur_pt[0], cur_pt[1], cur_pt[3]
     prev_oi = ordered[pi - 1][1]
     if (date.fromisoformat(bar_date_iso) - date.fromisoformat(cur_date)).days > max_staleness_days:
         return None
@@ -897,7 +903,8 @@ def _causal_retail_long_zscore(
     pi = bisect.bisect_left(dates, bar_date_iso) - 1
     if pi < window:
         return None
-    cur_date, cur_oi, cur_rl, _ = ordered[pi]
+    cur_pt = ordered[pi]
+    cur_date, cur_oi, cur_rl = cur_pt[0], cur_pt[1], cur_pt[2]
     prev_oi = ordered[pi - 1][1]
     if (date.fromisoformat(bar_date_iso) - date.fromisoformat(cur_date)).days > max_staleness_days:
         return None
@@ -978,6 +985,119 @@ def detect_swing_oi_rlz10_bwick10_short(
         holding_window_ru="3–10 дн.",
         reasons=(
             f"Перегрев лонгов физиков MOEX FUTOI (Z₆₀={rl_z:+.2f} ≥ +1.00, t-1, будни SPBFUT)",
+            f"прокол 10д мин. ({base_lo:g}) с нижней тенью {lower_wick:.0%} ≥ 45% и красным закрытием (шорт)",
+        ),
+        positioning_aligned=True,
+    )
+
+
+def _causal_jur_long_share_zscore(
+    history: Sequence[FortsPositioningPoint],
+    bar_date_iso: str,
+    *,
+    window: int = 60,
+    max_staleness_days: int = 10,
+) -> float | None:
+    """Compute strictly causal ``t-1`` 60d Z-score of MOEX juridical long share ``jl / (jl + js)``.
+
+    Requires 6-tuple points ``(trade_date, total_oi, retail_long_pct, jur_net, jur_long, jur_short)``.
+    Skips contract-mix jumps where ``total_oi / prev_total_oi`` falls outside ``0.4..2.5``.
+    """
+    if len(history) < window + 1:
+        return None
+    ordered = sorted(history, key=lambda r: r[0])
+    dates = [r[0] for r in ordered]
+    pi = bisect.bisect_left(dates, bar_date_iso) - 1
+    if pi < window:
+        return None
+    cur_pt = ordered[pi]
+    prev_pt = ordered[pi - 1]
+    if len(cur_pt) < 6:
+        return None
+    cur_date, cur_oi, cur_jl, cur_js = cur_pt[0], cur_pt[1], cur_pt[4], cur_pt[5]
+    prev_oi = prev_pt[1]
+    if (date.fromisoformat(bar_date_iso) - date.fromisoformat(cur_date)).days > max_staleness_days:
+        return None
+    if cur_oi <= 0 or prev_oi <= 0 or (cur_jl + cur_js) <= 0:
+        return None
+    oi_ratio = cur_oi / prev_oi
+    if oi_ratio < 0.4 or oi_ratio > 2.5:
+        return None
+    win_vals = [
+        float(r[4]) / float(r[4] + r[5])
+        for r in ordered[pi - window + 1 : pi + 1]
+        if len(r) >= 6 and r[1] > 0 and (r[4] + r[5]) > 0
+    ]
+    if len(win_vals) < max(20, int(window * 0.65)):
+        return None
+    cur_share = float(cur_jl) / float(cur_jl + cur_js)
+    mean_v = sum(win_vals) / len(win_vals)
+    sd_v = math.sqrt(sum((v - mean_v) ** 2 for v in win_vals) / len(win_vals))
+    if sd_v <= 1e-9:
+        return None
+    return (cur_share - mean_v) / sd_v
+
+
+def detect_swing_oi_jlsz_m10_bwick10_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+    positioning_history: Sequence[FortsPositioningPoint],
+) -> SwingCandidate | None:
+    """Short a red lower-wick 10d-low sweep backed by causal t-1 FUTOI jur-long-share Z60 <= -1.0.
+
+    Strictly scoped to MOEX FORTS ``_SPBFUT`` on weekday bars (``_weekday_bars(bars[-120:])``).
+    Zero EMA, zero SMA(50), zero oscillators. Cross-check on ``TQBR`` was also ``[PA]``
+    (n=28, +0.86%, oP=7.38, T+=10/13), kept ``_SPBFUT``-only for FORTS positioning purity.
+
+    Iter 59 (full 3Y MOEX FUTOI 2024-01..2026-12 + SP2Y 16 roots, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - [PA] n=57(o23), tr=+1.42%, oW=82.6%, oo=+1.94%, oP=8.25, all=+1.63%, aW=75.4%, aP=3.62,
+      H=(+1.64,+1.62), tCl=+3.95, sh=0.16, T+=15/16, SR=2.36, DD=-8.0%, LOO=[+1.444,+1.759]%,
+      n2d=+1.371%, n2m=+1.414%, NO_ND/ENR/MET/FX/EQ all [PA] (NO_EQ +2.38%/oP=21.85), seam=0,
+      3/3 FULL YEARS >0 (2024:15/+1.31%, 2025:24/+1.57%, 2026:18/+1.98%).
+    - Plateau: 24/24 (100.0%) [PA]; Horizons: 4/4 [PA] monotonic (+1.31->+1.63->+1.86->+2.09%, h=10 T+=16/16).
+    - Beats live oi_rlz10_bwick10_short: EXCL_rlz>=1.0 [PA] 20/+1.53% (oW=87.5%, oP=12.19, tCl=+3.05, DD=-4.5%);
+      jls_only n=19/+1.69% vs rlz_only n=13/-0.13%.
+    - vs OI_S(4): addSR=+0.148, addDD=+13.1pp | 50/50 dSR=+0.686, DD=+68.5pp; ovSP_S=31.6% (uq=39/+1.62%).
+    """
+    if not instrument_id.upper().endswith("_SPBFUT"):
+        return None
+    if not bars or not positioning_history or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 55:
+        return None
+    last = wb[-1]
+    rng = last.high - last.low
+    if rng <= 0.0:
+        return None
+    base_lo = min(b.low for b in wb[-11:-1])
+    if last.low >= base_lo or last.close <= base_lo:
+        return None
+    if last.close >= last.open:
+        return None
+    lower_wick = (min(last.open, last.close) - last.low) / rng
+    if lower_wick < 0.45:
+        return None
+    jls_z = _causal_jur_long_share_zscore(positioning_history, last.ts.strftime("%Y-%m-%d"), window=60)
+    if jls_z is None or jls_z > -1.0:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_oi_jlsz_m10_bwick10_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Снижение доли лонгов юрлиц MOEX FUTOI (Z₆₀={jls_z:+.2f} ≤ −1.00, t-1, будни SPBFUT)",
             f"прокол 10д мин. ({base_lo:g}) с нижней тенью {lower_wick:.0%} ≥ 45% и красным закрытием (шорт)",
         ),
         positioning_aligned=True,
@@ -7557,6 +7677,142 @@ def detect_swing_pb2_hv10_s50_crypto_short(
     )
 
 
+def detect_swing_tax_bwick20_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a red lower-wick 20-weekday-low sweep during the MOEX corporate tax window (DOM 18..28).
+
+    Strictly scoped to ``_TQBR`` on weekday bars (``_weekday_bars(bars[-120:])``).
+    Zero EMA, zero SMA(50), zero oscillators. Captures distribution/cash-squeeze pressure
+    during Russia's monthly mineral-extraction and corporate-profit tax payment window.
+
+    Iter 59 (TQ_wd 61 shares, fee=12 bps, carry=5.5 bps/d, hold=5, cd=5):
+    - [PA] n=161(o65), tr=+0.97%, oW=63.1%, oo=+0.92%, oP=1.74, all=+0.95%, aW=61.5%,
+      H=(+0.90,+1.00), tCl=+2.43, sh=0.04, T+=38/58, SR=1.45, DD=-13.5%, LOO=[+0.80,+1.08]%,
+      n2d=+0.65%, ex_vs_IMOEX=+0.42%, NO_ND [PA] (139/+0.74%, tCl=+2.29),
+      3/3 FULL YEARS >0 (2024:60/+1.28%, 2025:40/+0.50%, 2026:61/+0.91%).
+    - Plateau: 17/18 (94.4%) [PA] (16..27..18..31, lb=10..30, lw=0.35..0.55, vr=0.5/0.8, cd=3/7, s50_dn).
+    - Horizons: 4/4 [PA] (h=3:+0.68%, h=5:+0.95%, h=7:+0.76%, h=10:+0.81%).
+    - Causal & placebo controls crushed: OUT 18..28 TQ_wd [--] +0.14% (tCl=-0.56, DD=-67.6%),
+      INV_L -1.42% (tCl=-3.60), PLACEBO YFF 18..28 -0.58% (OUT +0.34% [PA]), OKX3 tr=-1.59%, YFEQ -2.78%.
+    - vs TQ_S_ALL(69, 44 573 trades): ov=3.7% (uq=155/+0.91%), addSR=+0.035, 50/50 dSR=+0.442 / DD=+55.6pp.
+    """
+    if not instrument_id.upper().endswith("_TQBR"):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 55:
+        return None
+    last = wb[-1]
+    dom = last.ts.day
+    if dom < 18 or dom > 28:
+        return None
+    rng = last.high - last.low
+    if rng <= 0.0:
+        return None
+    base_lo = min(b.low for b in wb[-21:-1])
+    if last.low >= base_lo or last.close <= base_lo:
+        return None
+    if last.close >= last.open:
+        return None
+    lower_wick = (min(last.open, last.close) - last.low) / rng
+    if lower_wick < 0.45:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_tax_bwick20_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Налоговый период РФ ({dom}-е число месяца, окно 18–28, будни TQBR)",
+            f"прокол 20д мин. ({base_lo:g}) с нижней тенью {lower_wick:.0%} ≥ 45% и красным закрытием (шорт)",
+        ),
+    )
+
+
+def detect_swing_g2_uwick40_vr08_s50_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short an upper-wick >=40% rejection pushing above prev.high after 2 green bars below SMA(50).
+
+    Strictly scoped to crypto perpetuals on ``_SPBDMFUT`` (raw 24/7 ``bars[-120:]``).
+    Zero EMA, zero oscillators, zero ``lo5``. All 5 non-crypto slices excluded in Iter 59:
+    ``SP2Y`` (-0.22%), ``YFF`` (-0.66%), ``TQ_wd`` (+0.34% [--]), ``OKX_EQ`` (+1.80% [--]), ``YFEQ`` (-0.09%).
+
+    Iter 59 (fee=12 bps, carry=5.5 bps/d, hold=5, cd=5):
+    - OKX_3Y (1120d, n=67): [PA] tr=+1.08%, oW=70.4%, oo=+1.08%, oP=1.81, all=+1.08%, aW=61.2%, aP=1.63,
+      H=(+1.43,+0.73), tCl=+1.96, T+=4/5 (TRX -0.34%), 3/3 yrs >0 (2024:+0.81%, 2025:+1.17%, 2026:+1.08%),
+      SR=1.13, DD=-17.9%, NO_250302 [PA].
+    - OKX_800d (n=57): [PA] all=+1.13%, oP=1.76, tCl=+2.06, NO_ND [PA] +1.21%, SR=1.39, DD=-17.9%.
+    - YF_C5 (731d, n=53): [PA] all=+0.91%, oP=1.59, tCl=+1.52, T+=5/5, SR=1.07, DD=-21.0%.
+    - Plateau: 13/17 ALL3_PA (uw=0.25..0.45, vr=0.6..0.8, sw=35..70, cd=3/7); Horizons: 8/8 [PA].
+    - Controls crushed: vr0, no_g2, 1g_only, inv_s50, no_s50, inv_L (-1.68%/-1.49%).
+    - vs C14: ov=9.0%/8.8%/5.7% (uq=61/+1.23% | 52/+1.37% | 50/+0.91%), add_dSR=+0.267/+0.387/+0.104,
+      50/50 dSR=+0.226/+0.232/+0.108, DD=+37.1/+23.0/+18.2pp.
+    """
+    if not instrument_id.upper().endswith("_SPBDMFUT"):
+        return None
+    if not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = bars[-120:]
+    if len(wb) < 55:
+        return None
+    last = wb[-1]
+    prev1 = wb[-2]
+    prev2 = wb[-3]
+    sma50 = _sma([b.close for b in wb[-50:]])
+    if last.close >= sma50:
+        return None
+    if prev2.close <= prev2.open or prev1.close <= prev1.open:
+        return None
+    if last.high <= prev1.high:
+        return None
+    rng = last.high - last.low
+    if rng <= 0.0:
+        return None
+    upper_wick = (last.high - max(last.open, last.close)) / rng
+    if upper_wick < 0.40:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0 or last.volume < 0.80 * avg_vol:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_g2_uwick40_vr08_s50_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Вынос выше пред. макс. ({prev1.high:g}) после 2 зелёных свечей ниже SMA(50) {sma50:g} (крипто 24/7)",
+            f"верхняя тень отторжения {upper_wick:.0%} ≥ 40% (объём {vol_ratio:.2f}× ≥ 0.80×, шорт)",
+        ),
+        has_volume_confirm=vol_ratio >= 1.0,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -7667,7 +7923,10 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_spear40_coiled2_s50_long",
         "swing_oi_jnz_coiled2_s50_long",
         "swing_oi_rlz10_bwick10_short",
+        "swing_oi_jlsz_m10_bwick10_short",
         "swing_pb2_hv10_s50_crypto_short",
+        "swing_tax_bwick20_short",
+        "swing_g2_uwick40_vr08_s50_crypto_short",
     }
 )
 
@@ -7775,6 +8034,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_bear_wick20_hv10_short,
     detect_swing_spear40_coiled2_s50_long,
     detect_swing_pb2_hv10_s50_crypto_short,
+    detect_swing_tax_bwick20_short,
+    detect_swing_g2_uwick40_vr08_s50_crypto_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
@@ -7787,6 +8048,7 @@ SWING_LAB_POSITIONING_DETECTORS: tuple[SwingLabPositioningDetectorFn, ...] = (
     detect_swing_oi_retail_trap_short,
     detect_swing_oi_jnz_coiled2_s50_long,
     detect_swing_oi_rlz10_bwick10_short,
+    detect_swing_oi_jlsz_m10_bwick10_short,
 )
 
 

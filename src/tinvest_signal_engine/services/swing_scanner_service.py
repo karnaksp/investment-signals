@@ -800,7 +800,7 @@ def run_swing_scan_once(
             store.save_cached_bars("IMOEX_SNDX", imoex_bars)
     pos_map = _load_positioning_map(redis_client)
     forts_pos_snap = None
-    pos_hist_map: dict[str, tuple[tuple[str, int, float, int], ...]] = {}
+    pos_hist_map: dict[str, tuple[tuple[str, int, float, int, int, int], ...]] = {}
     try:
         from tinvest_signal_engine.adapters.moex_forts_positioning import (
             ClickHouseFortsPositioningStore,
@@ -808,7 +808,7 @@ def run_swing_scan_once(
         )
 
         forts_pos_snap = RedisFortsPositioningStore(redis_client).load()
-        pos_hist_map = ClickHouseFortsPositioningStore().load_daily_history()
+        pos_hist_map = ClickHouseFortsPositioningStore().load_daily_history_with_jur_sides()
     except Exception as exc:
         logger.debug("FORTS positioning snapshot/history unavailable for swing scan: %s", type(exc).__name__)
     now = datetime.now(tz=UTC)
@@ -839,7 +839,7 @@ def run_swing_scan_once(
             c = det(ticker, iid, bars)
             if c is not None:
                 candidates.append(c)
-        pos_hist: tuple[tuple[str, int, float, int], ...] = ()
+        pos_hist: tuple[tuple[str, int, float, int, int, int], ...] = ()
         if pos_hist_map:
             from tinvest_signal_engine.domain.moex_forts_positioning import (
                 resolve_positioning_for_ticker,
