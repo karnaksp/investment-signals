@@ -63,6 +63,8 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_ml_confluence5_short,
     detect_swing_ml_exhaustion_lr_short,
     detect_swing_mmd_cl_hv120_short,
+    detect_swing_nr4_churn_s50_long,
+    detect_swing_nr4_vdu85_s50_long,
     detect_swing_nr7_context_break_short,
     detect_swing_nvi_pvi_conf_short,
     detect_swing_obv_brk20_mid_short,
@@ -223,10 +225,12 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_dem14_x45_hv120_short",
             "swing_vdu20_hi40_hv120_long",
             "swing_copp5_turn_dn_hv120_short",
+            "swing_nr4_vdu85_s50_long",
+            "swing_nr4_churn_s50_long",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 83
+    assert len(SWING_LAB_DETECTORS) == 85
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -4102,6 +4106,153 @@ def test_swing_copp5_turn_dn_hv120_short_trigger_parity_and_guards() -> None:
 
     # Short history returns None
     assert detect_swing_copp5_turn_dn_hv120_short("GAZP", "GAZP_TQBR", sample[-15:]) is None
+
+
+def test_swing_nr4_vdu85_s50_long_trigger_parity_and_guards() -> None:
+    d = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+    wd_dates: list[datetime] = []
+    while len(wd_dates) < 130:
+        if d.weekday() < 5:
+            wd_dates.append(d)
+        d += timedelta(days=1)
+
+    bars: list[DailyBar] = []
+    for j in range(129):
+        c = 100.0 + j * 0.25
+        rng = 2.0
+        vol = 1000.0
+        if j == 128:
+            # NR4 bar with dry volume (<= 0.85x)
+            rng = 0.6
+            vol = 700.0
+        bars.append(DailyBar(wd_dates[j], c, c + rng * 0.5, c - rng * 0.5, c, vol))
+    prev = bars[-1]
+    brk = DailyBar(wd_dates[129], prev.close, prev.high + 2.4, prev.low, prev.high + 2.1, 1200.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_nr4_vdu85_s50_long("MXH7", "MXH7_SPBFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_nr4_vdu85_s50_long"
+    assert cand.direction == "long"
+
+    # Trailing 120-bar slice parity
+    cand_120 = detect_swing_nr4_vdu85_s50_long("MXH7", "MXH7_SPBFUT", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Non-SPBFUT classes and weekend triggers excluded
+    assert detect_swing_nr4_vdu85_s50_long("SBER", "SBER_TQBR", sample) is None
+    assert detect_swing_nr4_vdu85_s50_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample) is None
+    sat = datetime(2026, 7, 4, 0, 0, tzinfo=UTC)
+    assert (
+        detect_swing_nr4_vdu85_s50_long(
+            "MXH7", "MXH7_SPBFUT", [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
+        )
+        is None
+    )
+
+    # High previous volume (>0.85x) or zero previous volume blocks trigger
+    hi_pv = list(bars)
+    hi_pv[-1] = DailyBar(prev.ts, prev.open, prev.high, prev.low, prev.close, 1100.0)
+    assert detect_swing_nr4_vdu85_s50_long("MXH7", "MXH7_SPBFUT", [*hi_pv, brk]) is None
+    zero_pv = list(bars)
+    zero_pv[-1] = DailyBar(prev.ts, prev.open, prev.high, prev.low, prev.close, 0.0)
+    assert detect_swing_nr4_vdu85_s50_long("MXH7", "MXH7_SPBFUT", [*zero_pv, brk]) is None
+
+    # Non-NR4 bar blocks trigger
+    wide_pv = list(bars)
+    wide_pv[-1] = DailyBar(prev.ts, prev.open, prev.high + 2.0, prev.low - 2.0, prev.close, 700.0)
+    assert detect_swing_nr4_vdu85_s50_long("MXH7", "MXH7_SPBFUT", [*wide_pv, brk]) is None
+
+    # Weak breakout volume (<1.0x) or weak close_pos (<0.60) blocks trigger
+    assert (
+        detect_swing_nr4_vdu85_s50_long(
+            "MXH7", "MXH7_SPBFUT", [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.close, 900.0)]
+        )
+        is None
+    )
+    weak_cp = DailyBar(brk.ts, brk.open, brk.high + 4.0, brk.low, brk.close, brk.volume)
+    assert detect_swing_nr4_vdu85_s50_long("MXH7", "MXH7_SPBFUT", [*bars, weak_cp]) is None
+
+    # Below SMA(50) blocks trigger
+    dn_bars = [
+        DailyBar(wd_dates[j], 200.0 - j * 0.4, 201.0 - j * 0.4, 199.0 - j * 0.4, 200.0 - j * 0.4, 1000.0)
+        for j in range(129)
+    ]
+    dn_prev = dn_bars[-1]
+    dn_bars[-1] = DailyBar(dn_prev.ts, dn_prev.close, dn_prev.close + 0.3, dn_prev.close - 0.3, dn_prev.close, 700.0)
+    dn_brk = DailyBar(wd_dates[129], dn_prev.close, dn_prev.close + 2.5, dn_prev.close - 0.3, dn_prev.close + 2.2, 1200.0)
+    assert detect_swing_nr4_vdu85_s50_long("MXH7", "MXH7_SPBFUT", [*dn_bars, dn_brk]) is None
+
+    # Short history returns None
+    assert detect_swing_nr4_vdu85_s50_long("MXH7", "MXH7_SPBFUT", sample[-40:]) is None
+
+
+def test_swing_nr4_churn_s50_long_trigger_parity_and_guards() -> None:
+    d = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+    wd_dates: list[datetime] = []
+    while len(wd_dates) < 130:
+        if d.weekday() < 5:
+            wd_dates.append(d)
+        d += timedelta(days=1)
+
+    bars: list[DailyBar] = []
+    for j in range(129):
+        c = 100.0 + j * 0.25
+        rng = 2.0
+        vol = 1000.0
+        if j == 128:
+            # NR4 bar with heavy absorption volume (>= 1.20x)
+            rng = 0.6
+            vol = 1400.0
+        bars.append(DailyBar(wd_dates[j], c, c + rng * 0.5, c - rng * 0.5, c, vol))
+    prev = bars[-1]
+    brk = DailyBar(wd_dates[129], prev.close, prev.high + 2.4, prev.low, prev.high + 2.1, 1200.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_nr4_churn_s50_long("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_nr4_churn_s50_long"
+    assert cand.direction == "long"
+
+    # Trailing 120-bar slice parity
+    cand_120 = detect_swing_nr4_churn_s50_long("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Non-TQBR classes and weekend triggers excluded
+    assert detect_swing_nr4_churn_s50_long("MXH7", "MXH7_SPBFUT", sample) is None
+    assert detect_swing_nr4_churn_s50_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample) is None
+    sat = datetime(2026, 7, 4, 0, 0, tzinfo=UTC)
+    assert (
+        detect_swing_nr4_churn_s50_long(
+            "SBER", "SBER_TQBR", [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
+        )
+        is None
+    )
+
+    # Low previous volume (<1.20x) blocks trigger
+    lo_pv = list(bars)
+    lo_pv[-1] = DailyBar(prev.ts, prev.open, prev.high, prev.low, prev.close, 800.0)
+    assert detect_swing_nr4_churn_s50_long("SBER", "SBER_TQBR", [*lo_pv, brk]) is None
+
+    # Non-NR4 bar blocks trigger
+    wide_pv = list(bars)
+    wide_pv[-1] = DailyBar(prev.ts, prev.open, prev.high + 2.0, prev.low - 2.0, prev.close, 1400.0)
+    assert detect_swing_nr4_churn_s50_long("SBER", "SBER_TQBR", [*wide_pv, brk]) is None
+
+    # Weak breakout volume (<1.0x) or weak close_pos (<0.60) blocks trigger
+    assert (
+        detect_swing_nr4_churn_s50_long(
+            "SBER", "SBER_TQBR", [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.close, 950.0)]
+        )
+        is None
+    )
+    weak_cp = DailyBar(brk.ts, brk.open, brk.high + 4.0, brk.low, brk.close, brk.volume)
+    assert detect_swing_nr4_churn_s50_long("SBER", "SBER_TQBR", [*bars, weak_cp]) is None
+
+    # Short history returns None
+    assert detect_swing_nr4_churn_s50_long("SBER", "SBER_TQBR", sample[-40:]) is None
 
 
 

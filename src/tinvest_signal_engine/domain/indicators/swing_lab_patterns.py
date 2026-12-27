@@ -5925,6 +5925,132 @@ def detect_swing_copp5_turn_dn_hv120_short(
     )
 
 
+def detect_swing_nr4_vdu85_s50_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Toby Crabel NR4 + Volume Dry-Up (<=0.85x) upside breakout above SMA(50) (SPBFUT, LONG).
+
+    Zero EMA, zero oscillators. Restricted strictly to ``SPBFUT`` on weekday-filtered
+    trailing 120 bars (skipping weekend triggers). Cross-continent validated on both
+    stitched 2Y MOEX FORTS (16 roots x 588d: +0.577%, oPF=2.27, STARC_LONG_BOOK
+    dSR=+0.220) and independent 3Y global CME/COMEX/NYMEX/ICE futures (16 roots:
+    +1.418%, oPF=4.13, 5/5 nr_w & 6/6 sma plateau, 4/4 horizons), while high-volume
+    NR4 churning loses on futures. Requires ``prev`` to be NR4 with
+    ``0 < prev.volume <= 0.85 * avg20_vol``, ``last.close > prev.high``,
+    ``last.close > SMA(50)``, ``close_pos >= 0.60``, and ``last.volume >= avg20_vol``.
+    """
+    if not instrument_id.upper().endswith("_SPBFUT"):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 52:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if _bar_close_pos(last) < 0.60 or last.close <= prev.high:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.00:
+        return None
+    if prev.volume <= 0.0 or prev.volume > 0.85 * avg_vol:
+        return None
+    prev_rng = prev.high - prev.low
+    if prev_rng > min(b.high - b.low for b in wb[-5:-1]):
+        return None
+    sma50 = _sma([b.close for b in wb[-50:]])
+    if last.close <= sma50:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_nr4_vdu85_s50_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"NR4 + сухой объём ({prev.volume / avg_vol:.2f}× ≤ 0.85×) выше SMA(50) (без EMA)",
+            f"пробой макс. NR4 ({prev.high:g}) на объёме {vol_ratio:.2f}× ≥ 1.00×",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def detect_swing_nr4_churn_s50_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect NR4 + high-volume absorption/churning (>=1.20x) upside breakout above SMA(50) (TQBR, LONG).
+
+    Zero EMA, zero oscillators. Restricted strictly to ``TQBR`` on weekday-filtered
+    trailing 120 bars (skipping weekend triggers). Opposite microstructure to futures:
+    heavy volume inside a tight NR4 bar in equities reflects institutional limit-bid
+    absorption, passing both ``TQ_wd`` (+1.058%, oPF=4.11, ex=+0.55%, ov=0.09,
+    dSR=+0.087) and ``TQ_rw`` (+0.698%, ov=0.07, 3/3 full years >0), while low-volume
+    NR4 loses on equities. Requires ``prev`` to be NR4 with
+    ``prev.volume >= 1.20 * avg20_vol``, ``last.close > prev.high``,
+    ``last.close > SMA(50)``, ``close_pos >= 0.60``, and ``last.volume >= avg20_vol``.
+    """
+    if not instrument_id.upper().endswith("_TQBR"):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 52:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if _bar_close_pos(last) < 0.60 or last.close <= prev.high:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.00:
+        return None
+    if prev.volume < 1.20 * avg_vol:
+        return None
+    prev_rng = prev.high - prev.low
+    if prev_rng > min(b.high - b.low for b in wb[-5:-1]):
+        return None
+    sma50 = _sma([b.close for b in wb[-50:]])
+    if last.close <= sma50:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_nr4_churn_s50_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"NR4 + поглощение объёма ({prev.volume / avg_vol:.2f}× ≥ 1.20×) выше SMA(50) (без EMA)",
+            f"пробой макс. NR4 ({prev.high:g}) на объёме {vol_ratio:.2f}× ≥ 1.00×",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -6014,6 +6140,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_dem14_x45_hv120_short",
         "swing_vdu20_hi40_hv120_long",
         "swing_copp5_turn_dn_hv120_short",
+        "swing_nr4_vdu85_s50_long",
+        "swing_nr4_churn_s50_long",
     }
 )
 
@@ -6101,6 +6229,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_dem14_x45_hv120_short,
     detect_swing_vdu20_hi40_hv120_long,
     detect_swing_copp5_turn_dn_hv120_short,
+    detect_swing_nr4_vdu85_s50_long,
+    detect_swing_nr4_churn_s50_long,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
