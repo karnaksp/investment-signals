@@ -2707,6 +2707,31 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Шорт",
         "ПЕРВЫЙ WMCS1 (спираль клотоиды Френеля C(x) на каузальном WMA-отклонении, Probe-167, Итерация 167, 0 весов, не-ЦБ будни) FORTS 14:00→16:30 МСК NOFX4 UP45 SHORT: prev_day WMCS1 E_MET−E_DOM ≤ -0.12434, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 120м до 18:30 МСК). ONLY1M BASE n=82(60d): ALL +30.04 TR +31.5 OOS +27.9 WR 66.7% PF 2.53 WF5 4/5 D=0.23 P0=0.9845 P12=0.9195 3/3 yrs+ (+29.9/+26.9/+31.9) br=4/4 ttl=20:+6.7(50%). EX_U3: rem=32/82 +43.03 TR +47.9 OOS +35.9 w5 y3=True ttl=11:+35.3; EX_(GD,SV): rem=14/82 +49.02. 5/5 thr; 5/5 CTRL; CH 5m parity @1630: A=89.7% corr=+0.8217.",
     ),
+    "r2flv25_fsi_mcfe225_nofx4_1300_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ MCFE2 (ядро Фейера–Чезаро на MACD-осцилляторе, Probe-167, Итерация 168, 0 весов, не-ЦБ будни, ПУСТОЙ слот FU1300 NOFX4 DN_L — OV=0/41!) FORTS 10:00→13:00 МСК NOFX4 DN45 LONG: 2д MCFE2 F_LV25−F_SI ≥ +0.25388, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 15:00 МСК). ONLY1M BASE n=41(30d,19d+): ALL +34.59 med +9.0 TR +29.0 OOS +42.5 WR 70.6% PF 5.70 t=+2.36 WF5 5/5 D=0.45 P0=0.9985 P12=0.9380 3/3 yrs+ (+12.4/+15.8/+49.7) br=4/4 ttl=7:+27.7(57%). 5/5 thr; 5/5 CTRL; CH 5m parity @1300: A=94.7% corr=+0.7812.",
+    ),
+    "pdfhv25_fcr_ewws215_hb115_eq_1400_resdn100_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ EWWS2 (мягкая волна Уолша–Радемахера на EMA-осцилляторе, Probe-168, Итерация 168, 0 весов, не-ЦБ будни, ПУСТОЙ слот EQ1400 HB115 DN_L — OV=0/33!) CORE-25 12:00→14:00 МСК HB115 (β≥1.15) DN100 LONG: prev_day EWWS2 F_HV25−F_CR ≥ +0.14618, RES ∈ (-600, -100] б.п. (FADE→LONG, удержание 120м до 16:00 МСК). ONLY1M BASE n=33(29d,18d+): ALL +38.35 med +17.8 TR +26.3 OOS +54.6 WR 57.1% PF 3.50 t=+1.94 WF5 5/5 D=0.27 P0=0.9860 P12=0.9285 3/3 yrs+ (+29.5/+40.1/+39.9) br=9/12 ttl=5:+11.3(60%). 5/5 thr; 5/5 CTRL; CH 5m parity @1400: A=95.1% corr=+0.8252.",
+    ),
+    "pdefmed_mcst014_nofx4_1530_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ MCST0 (волна Струве H_0 на MACD-осцилляторе, Probe-168, Итерация 168, 0 весов, не-ЦБ будни) FORTS 12:00→15:30 МСК NOFX4 DN45 LONG: prev_day MCST0 EF_MED_DIFF ≥ +0.14353, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 17:30 МСК). ONLY1M BASE n=43(31d,22d+): ALL +31.93 med +35.8 TR +23.2 OOS +44.1 WR 77.8% PF 4.76 t=+2.87 WF5 5/5 D=0.25 P0=0.9910 P12=0.9410 3/3 yrs+ (+23.5/+22.4/+42.7) br=3/4 ttl=11:+14.1(64%). EX_U(rww1e23|rwas117): rem=28/43 +50.51 TR +42.8 OOS +60.8 WR 83.3% PF 9.16 w5 y3=True ttl=8:+32.6. 5/5 thr; 5/5 CTRL; CH 5m parity @1530: A=92.9% corr=+0.9439.",
+    ),
+    "r2efmet_fri_wmjsn16_hb115_eq_1500_resdn100_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ WMJSN (эллиптическая функция Якоби sn на WMA-отклонении, Probe-166, Итерация 168, 0 весов, не-ЦБ будни) CORE-25 12:00→15:00 МСК HB115 (β≥1.15) DN100 SHORT: 2д WMJSN E_MET−F_RI ≥ +0.16499, RES ∈ (-600, -100] б.п. (CONT→SHORT, удержание 120м до 17:00 МСК). ONLY1M BASE n=31(26d,17d+): ALL +34.85 med +28.2 TR +35.0 OOS +34.6 WR 53.8% PF 2.93 t=+2.37 WF5 5/5 D=0.23 P0=0.9875 P12=0.9550 3/3 yrs+ (+36.5/+20.2/+44.5) br=11/14 ttl=6:+52.9(67%). EX_U(gcef711:7|rsj30:0): rem=24/31 +32.56. 4/5 thr; 5/5 CTRL; CH 5m parity @1500: A=95.7% corr=+0.8579.",
+    ),
+    "pdefoil_fsi_ddgi215_allb_eq_1500_resup100_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ DDGI2 (фаза CDF экстремальных значений Гумбеля на просадке DD, Probe-167, Итерация 168, 0 весов, не-ЦБ будни) CORE-25 13:00→15:00 МСК ALLB UP100 LONG: prev_day DDGI2 E_OIL−F_SI ≥ +0.14634, RES ∈ [+100, +600) б.п. (CONT→LONG, удержание 120м до 17:00 МСК). ONLY1M BASE n=51(47d,31d+): ALL +45.31 med +23.5 TR +23.1 OOS +77.1 WR 66.7% PF 7.12 t=+3.15 WF5 5/5 D=0.29 P0=1.0000 P12=0.9885 3/3 yrs+ (+57.4/+17.9/+57.9) br=11/16 ttl=9:+55.4(56%). EX_U9(incl qcur30|ddac325|udvr50): rem=25/51 +43.34 oo=+107.8 WR=70.0% PF=14.30 y3=True ttl=3:+29.1. 5/5 thr; 5/5 CTRL; CH 5m parity @1500: A=89.7% corr=+0.8599.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
