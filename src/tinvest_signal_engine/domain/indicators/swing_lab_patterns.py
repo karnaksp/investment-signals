@@ -4584,6 +4584,166 @@ def detect_swing_hv_brk5_v18_s50_short(
     )
 
 
+def _close_pivots_strict_left(
+    closes: Sequence[float],
+    *,
+    wing: int = 2,
+    kind: str = "high",
+) -> list[tuple[int, float]]:
+    out: list[tuple[int, float]] = []
+    n = len(closes)
+    for idx in range(wing, n - wing):
+        val = closes[idx]
+        if kind == "high":
+            if all(val > closes[j] for j in range(idx - wing, idx)) and all(
+                val >= closes[j] for j in range(idx + 1, idx + wing + 1)
+            ):
+                out.append((idx, val))
+        elif all(val < closes[j] for j in range(idx - wing, idx)) and all(
+            val <= closes[j] for j in range(idx + 1, idx + wing + 1)
+        ):
+            out.append((idx, val))
+    return out
+
+
+def detect_swing_tfp_cl_hv120_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Bulkowski Three Falling Peaks on closing prices with high-volume breakdown.
+
+    Zero EMA, zero SMA(50): uses trailing 120 raw bars filtered to weekdays and
+    skips weekend trigger bars for exact live-scanner parity. Requires three
+    strictly descending closing peaks (``wing=2``) inside ``wb[-50:-1]`` with
+    ``i3 - i1 <= 42``, ``len(win) - 1 - i3 <= 12``, adjacent peak gaps ``>= 4``,
+    minimum height ``c3 - brk >= 0.8 * ATR(14)``, fresh close breakdown below
+    the intervening closing trough ``brk``, ``close_pos <= 0.40``, and volume
+    surge ``>= 1.20 * avg20_vol``.
+    """
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 55:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.20:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    win = wb[-50:-1]
+    closes = [b.close for b in win]
+    pivs = _close_pivots_strict_left(closes, wing=2, kind="high")
+    if len(pivs) < 3:
+        return None
+    (i1, c1), (i2, c2), (i3, c3) = pivs[-3], pivs[-2], pivs[-1]
+    if i3 - i1 > 42 or (len(win) - 1 - i3) > 12 or (i2 - i1) < 4 or (i3 - i2) < 4:
+        return None
+    if not (c1 > c2 > c3):
+        return None
+    brk = min(closes[i1 : i3 + 1])
+    if (c3 - brk) < 0.8 * atr14:
+        return None
+    if not (prev.close >= brk and last.close < brk):
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_tfp_cl_hv120_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Три снижающихся пика закрытий ({c1:g} > {c2:g} > {c3:g})",
+            f"пробой уровня поддержки {brk:g} на объёме {vol_ratio:.2f}× ≥ 1.20× (без EMA)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def detect_swing_dtri_cl_hv120_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Bulkowski Descending Triangle on closing prices with high-volume breakdown.
+
+    Zero EMA, zero SMA(50): uses trailing 120 raw bars filtered to weekdays and
+    skips weekend trigger bars for exact live-scanner parity. Inside
+    ``wb[-46:-1]``, requires two closing highs (``wing=2``, gap ``>= 5``) with
+    ``h2.close < h1.close - 0.3 * ATR(14)``, two closing lows (gap ``>= 5``)
+    within ``0.8 * ATR(14)``, span ``<= 40``, pattern height
+    ``h2.close - sup >= 1.0 * ATR(14)``, fresh close breakdown below support
+    ``sup``, ``close_pos <= 0.40``, and volume surge ``>= 1.20 * avg20_vol``.
+    """
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 55:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.20:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    win = wb[-46:-1]
+    closes = [b.close for b in win]
+    hs = _close_pivots_strict_left(closes, wing=2, kind="high")
+    ls = _close_pivots_strict_left(closes, wing=2, kind="low")
+    if len(hs) < 2 or len(ls) < 2:
+        return None
+    (h1, hc1), (h2, hc2) = hs[-2], hs[-1]
+    (l1, lc1), (l2, lc2) = ls[-2], ls[-1]
+    if (h2 - h1) < 5 or (l2 - l1) < 5 or (max(h2, l2) - min(h1, l1)) > 40:
+        return None
+    if hc2 >= hc1 - 0.3 * atr14:
+        return None
+    if abs(lc2 - lc1) > 0.8 * atr14:
+        return None
+    sup = min(lc1, lc2)
+    if (hc2 - sup) < 1.0 * atr14:
+        return None
+    if not (prev.close >= sup and last.close < sup):
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_dtri_cl_hv120_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Нисходящий треугольник по закрытиям (LH {hc1:g}→{hc2:g}, поддержка {sup:g})",
+            f"пробой поддержки на объёме {vol_ratio:.2f}× ≥ 1.20× (без EMA)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -4655,6 +4815,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_hvcoil5_lh_s50_short",
         "swing_hv_bnc2_trig120_s50_short",
         "swing_hv_brk5_v18_s50_short",
+        "swing_tfp_cl_hv120_short",
+        "swing_dtri_cl_hv120_short",
     }
 )
 
@@ -4724,6 +4886,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_hvcoil5_lh_s50_short,
     detect_swing_hv_bnc2_trig120_s50_short,
     detect_swing_hv_brk5_v18_s50_short,
+    detect_swing_tfp_cl_hv120_short,
+    detect_swing_dtri_cl_hv120_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
