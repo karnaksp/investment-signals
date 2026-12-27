@@ -346,6 +346,11 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_acp20_30_doji_r3n_crypto_long",
         "swing_acp15_30_dry95_bf90_red_grn_crypto_long",
         "swing_oi_ls60_p100_ud20_ge135_out_grn_long",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 90: 10d depressed CLV mean + range-coil dry DC TQBR SHORT; Kendall tau-b(15)<=-0.50 CLV-coil dry outside green TQBR LONG; 2-factor CLV-mean(10) range-coil doji25 crypto-only SPBDMFUT LONG; non-dOI jur_net Z60>=+1.00 udvr20<=0.80 hi5_fail SPBFUT SHORT)
+        "swing_clvs10_m20_dry80_rc90_dc_short",
+        "swing_kt15_m50_dry80_cc90_out_grn_long",
+        "swing_clvs10_m20_rc90_doji25_r3n_crypto_long",
+        "swing_oi_jn60_p100_ud20_le80_hi5_fail_short",
     }
 )
 
@@ -578,6 +583,10 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_acp20_30_doji_r3n_crypto_long": "Сильная автокорреляция 30д доходностей (AC₁ ≥ +0.20) + доджи после 3д отката (крипто 24/7, лонг)",
     "swing_acp15_30_dry95_bf90_red_grn_crypto_long": "Автокорреляция 30д доходностей (AC₁ ≥ +0.15) + сжатие тел (5/20 ≤ 0.90) + сухой зелёный разворот ≤0.95× (крипто 24/7, лонг)",
     "swing_oi_ls60_p100_ud20_ge135_out_grn_long": "Перевес покупок и сквиз MOEX FUTOI (Z₆₀ retail−jur ≥ +1.00, t−1) + баланс объёма рост/падение 20д ≥1.35× + зелёный внешний бар (SPBFUT, лонг)",
+    "swing_clvs10_m20_dry80_rc90_dc_short": "Слабость закрытий 10д (mean CLV₁₀ ≤ −0.20) + сжатие диапазона (5/20 ≤ 0.90) + сухая завеса тёмных облаков ≤0.80× (TQBR, шорт)",
+    "swing_kt15_m50_dry80_cc90_out_grn_long": "Монотонный 15д спад (Kendall τ₁₅ ≤ −0.50) + сжатие CLV (5/20 ≤ 0.90) + сухой зелёный внешний бар ≤0.80× (TQBR, лонг)",
+    "swing_clvs10_m20_rc90_doji25_r3n_crypto_long": "Истощение продаж 10д (mean CLV₁₀ ≤ −0.20) + сжатие диапазона (5/20 ≤ 0.90) + доджи ≤25% после 3д отката (крипто 24/7, лонг)",
+    "swing_oi_jn60_p100_ud20_le80_hi5_fail_short": "Перекупленность юрлиц MOEX FUTOI (Z₆₀ jur_net ≥ +1.00, t−1) + перевес объёма продаж 20д ≤0.80× + ложный пробой 5д макс. (SPBFUT, шорт)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
