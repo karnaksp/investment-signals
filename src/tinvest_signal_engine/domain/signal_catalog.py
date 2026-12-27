@@ -2872,6 +2872,36 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Лонг",
         "ПЕРВЫЙ HLST0 (волновая фаза Струве H_0 на кривой диапазона High−Low, Probe-168, Итерация 173, 0 весов, не-ЦБ будни) CORE-25 10:00→13:00 МСК HB115 UP100 LONG: 2д HLST0 LV25−F_SI ≤ −0.14075, RES ∈ [+100, +600) б.п. (CONT→LONG, удержание 120м до 15:00 МСК). ONLY1M BASE n=35(31d,21d+): ALL +34.35 med +26.4 TR +32.8 OOS +36.7 WR 71.4% PF 4.54 t=+2.29 w5 D=0.22 P0=0.9925 3/3 yrs+ (+42.6/+34.3/+27.7) ttl=2:+44.1(50%). EX_U(ruwt2116:8|at2rm13:10): rem=20/35 ALL +44.37 TR +35.2 OOS +58.1 oosWR=75.0%. 5/5 thr; 5/5 CTRL; CH 5m parity @1300: A=94.7% corr=+0.8401.",
     ),
+    "r2flv25_fcr_wmgegen612_all6_1600_airdn45_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ WMGEGEN6 (полином Гегенбауэра C_6^(0.8) на WMA-отклонении, Probe-174, Итерация 174, 0 весов, не-ЦБ будни, DIR_EMPTY 0 конкурентов!) FORTS 14:00→16:00 МСК ALL6 DN45 SHORT: 2д WMGEGEN6 LV25−F_CR ≤ −0.11583, AIR ∈ (-500, -45] б.п. (CONT→SHORT, удержание 120м до 18:00 МСК). ONLY1M BASE n=35(23d,15d+): ALL +40.16 med +30.0 TR +51.9 OOS +22.5 WR 57.1% PF 2.94 t=+2.93 w5 D=0.31 P0=0.9805 3/3 yrs+ (+29.3/+60.3/+31.6) ttl=5:+34.8(60%). 5/5 thr; 5/5 CTRL; CH 5m parity @1600: A=94.7% corr=+0.8167.",
+    ),
+    "pdfhv25_fsv_rubirns112_allb_eq_1500_resdn100_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ RUBIRNS1 (CDF усталости Бирнбаума−Сондерса на кривой run-up, Probe-174, Итерация 174, 0 весов, не-ЦБ будни) CORE-25 13:00→15:00 МСК ALLB DN100 LONG: prev_day RUBIRNS1 HV25−F_SV ≤ −0.12164, RES ∈ (-600, -100] б.п. (FADE→LONG, удержание 120м до 17:00 МСК). ONLY1M BASE n=30(21d,14d+): ALL +68.28 med +47.5 TR +95.0 OOS +28.3 WR 75.0% PF 2.35 t=+2.23 w4 D=0.38 P0=0.9710 3/3 yrs+ (+37.1/+23.6/+100.6) ttl=7:+42.8(71%). EX_U(rwjb103:3/30): rem=27/30 ALL +74.67 TR +92.9 OOS +48.2 WR 81.8% PF 3.72 w5 D=0.31 3/3 yrs+ ttl=5:+58.7(80%). 5/5 thr; 5/5 CTRL; CH 5m parity @1500: A=88.1% corr=+0.8051.",
+    ),
+    "pdfcr_med_ewerfcx119_all6_1600_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ EWERFCX1 (масштабированная доп. функция ошибок erfcx на EMA-осцилляторе, Probe-174, Итерация 174, 0 весов, не-ЦБ будни) FORTS 14:00→16:00 МСК ALL6 UP45 LONG: prev_day EWERFCX1 F_CR−MED ≤ −0.18799, AIR ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 18:00 МСК). ONLY1M BASE n=47(33d,19d+): ALL +39.08 med +30.2 TR +37.6 OOS +41.3 WR 78.9% PF 6.24 t=+3.68 w5 D=0.32 P0=0.9995 3/3 yrs+ (+75.1/+24.4/+43.9) ttl=5:+40.5(100%). EX_U(scnru086:6|ewef617:9): rem=35/47 ALL +30.40 TR +20.0 OOS +46.0 WR 78.6% PF 6.11 w4 D=0.38 3/3 yrs+ ttl=3:+28.1(100%). 4/5 thr; 5/5 CTRL; CH 5m parity @1600: A=95.1% corr=+0.8400.",
+    ),
+    "r2eoil_met_mcairbi22_all6_1400_airdn45_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ MCAIRBI (демпфированный интеграл Эйри Bi на MACD-осцилляторе, Probe-174, Итерация 174, 0 весов, не-ЦБ будни) FORTS 12:00→14:00 МСК ALL6 DN45 SHORT: 2д MCAIRBI E_OIL−E_MET ≤ −0.22090, AIR ∈ (-500, -45] б.п. (CONT→SHORT, удержание 120м до 16:00 МСК). ONLY1M BASE n=39(33d,26d+): ALL +38.71 med +35.1 TR +31.9 OOS +48.5 WR 87.5% PF 10.12 t=+4.37 w5 D=0.23 P0=1.0000 3/3 yrs+ (+12.9/+13.2/+53.1) ttl=7:+46.6(86%). EX_U(wmla117:14/39): rem=25/39 ALL +34.31 TR +29.9 OOS +41.0 WR 80.0% PF 5.82 w4 D=0.40 P0=0.9990 ttl=3:+58.2(67%). 5/5 thr; 5/5 CTRL; CH 5m parity @1400: A=100.0% corr=+0.9169.",
+    ),
+    "r2eoil_met_gcnaray413_all6_1630_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ GCNARAY4 (полином Нараяны N_4 на GCM-отклонении, Probe-173, Итерация 174, 0 весов, не-ЦБ будни) FORTS 14:00→16:30 МСК ALL6 UP45 SHORT: 2д GCNARAY4 E_OIL−E_MET ≤ −0.13378, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 120м до 18:30 МСК). ONLY1M BASE n=58(42d,26d+): ALL +38.51 med +18.6 TR +40.5 OOS +35.7 WR 66.7% PF 2.59 t=+3.10 w5 D=0.25 P0=1.0000 3/3 yrs+ (+21.3/+46.4/+38.1) ttl=5:+41.7(40%). EX_U(l4sd25:14|cos615:11|arep207:19|wmcs112:12): rem=28/58 ALL +24.92 TR +11.6 OOS +42.7 WR 58.3% PF 5.62 w5 D=0.33 P0=0.9820 3/3 yrs+. 5/5 thr; 5/5 CTRL; CH 5m parity @1630: A=95.7% corr=+0.9303.",
+    ),
+    "r2efdom_fmx_mcbern516_all6_1530_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ MCBERN5 (полином Бернулли B_5 на MACD-осцилляторе, Probe-172, Итерация 174, 0 весов, не-ЦБ будни) FORTS 13:00→15:30 МСК ALL6 UP45 LONG: 2д MCBERN5 E_DOM−F_MX ≤ −0.15779, AIR ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 17:30 МСК). ONLY1M BASE n=50(38d,23d+): ALL +26.47 med +15.9 TR +22.4 OOS +32.5 WR 60.0% PF 4.28 t=+3.37 w5 D=0.37 P0=0.9955 3/3 yrs+ (+4.6/+23.5/+35.5) ttl=10:+23.2(60%). EX_U(qcur30:5|lga225:7|qtlc225:8|ewjb204:6): rem=28/50 ALL +11.91 TR +9.4 OOS +15.3 WR 58.3% PF 2.64 w4 D=0.37 3/3 yrs+. 5/5 thr; 5/5 CTRL; CH 5m parity @1530: A=95.8% corr=+0.9093.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
