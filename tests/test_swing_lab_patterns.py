@@ -89,6 +89,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_obv_brk20_mid_short,
     detect_swing_obv_div_hv120_crypto_long,
     detect_swing_oi_crowd_z_rev_short,
+    detect_swing_oi_djnz5_m10_gap_up04_dry80_short,
     detect_swing_oi_djnz5_p10_doip_2grn_red_long,
     detect_swing_oi_djnz7_inside_red_hi_short,
     detect_swing_oi_djur_surge_short,
@@ -120,6 +121,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_pb_below_mid_short,
     detect_swing_pk5_20_lo75_s50_short,
     detect_swing_prkl80_out_red_hv10_short,
+    detect_swing_prkl80_ttm15_tr13_red_short,
     detect_swing_rcr_hl_5_65_short,
     detect_swing_rect_bot_hv120_long,
     detect_swing_rect_top_tol06_short,
@@ -141,6 +143,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_tfp_cl_hv120_short,
     detect_swing_tight_3bar_coil_short,
     detect_swing_tsi_rma30_zero_dn_short,
+    detect_swing_ttm15_2grn_red_hv12_crypto_short,
     detect_swing_ttm15_3grn_red_crypto_short,
     detect_swing_ui14_q3_crypto_short,
     detect_swing_vcp_adr_crypto_brk_short,
@@ -334,13 +337,16 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_oi_rlz10_gap_up04_dry80_short",
             "swing_atrl80_tr13_crypto_short",
             "swing_ttm15_3grn_red_crypto_short",
+            "swing_prkl80_ttm15_tr13_red_short",
+            "swing_oi_djnz5_m10_gap_up04_dry80_short",
+            "swing_ttm15_2grn_red_hv12_crypto_short",
             "swing_g2_uwick40_vr08_s50_crypto_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 115
+    assert len(SWING_LAB_DETECTORS) == 117
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
-    assert len(SWING_LAB_POSITIONING_DETECTORS) == 27
+    assert len(SWING_LAB_POSITIONING_DETECTORS) == 28
     for sig in expected:
         assert sig in SWING_SIGNAL_TYPES
         assert sig in SWING_SIGNAL_LABELS_RU
@@ -7219,6 +7225,123 @@ def test_swing_ttm15_3grn_red_crypto_short() -> None:
         DailyBar(wd_dates[129], 352.3, 353.0, 351.0, 351.5, 1000.0),
     ]
     assert detect_swing_ttm15_3grn_red_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", no_squeeze) is None
+
+
+def test_swing_prkl80_ttm15_tr13_red_short() -> None:
+    wd_dates = _weekdays(130)
+    # 124 wide-range flat-close bars -> PK20 high, TTM compressed (2*std20 << 1.5*ATR20)
+    bars: list[DailyBar] = [
+        DailyBar(wd_dates[j], 100.0, 103.0, 97.0, 100.0, 1000.0) for j in range(124)
+    ]
+    # Last 5 prior bars tightly compressed -> PK5/PK20 <= 0.80
+    bars.extend(DailyBar(wd_dates[j], 100.0, 100.8, 99.2, 100.0, 1000.0) for j in range(124, 129))
+    # Trigger: red TR expansion >= 1.30x mean TR20 (mean TR20 = (15*6 + 5*1.6)/20 = 4.9 -> TR=8.0)
+    trig = DailyBar(wd_dates[129], 102.0, 103.0, 95.0, 96.0, 1000.0)
+    sample = [*bars, trig]
+
+    cand = detect_swing_prkl80_ttm15_tr13_red_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_prkl80_ttm15_tr13_red_short"
+    assert cand.direction == "short"
+    assert "swing_prkl80_ttm15_tr13_red_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_prkl80_ttm15_tr13_red_short" in SWING_SIGNAL_TYPES
+    assert "swing_prkl80_ttm15_tr13_red_short" in SWING_SIGNAL_LABELS_RU
+    assert detect_swing_prkl80_ttm15_tr13_red_short in SWING_LAB_DETECTORS
+
+    cand_120 = detect_swing_prkl80_ttm15_tr13_red_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Guards: non-TQBR, weekend, green bar, small TR, expanded PK5, no TTM squeeze
+    assert detect_swing_prkl80_ttm15_tr13_red_short("BRF7", "BRF7_SPBFUT", sample) is None
+    assert detect_swing_prkl80_ttm15_tr13_red_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample) is None
+    sat = datetime(2026, 10, 31, 0, 0, tzinfo=UTC)
+    assert detect_swing_prkl80_ttm15_tr13_red_short("SBER", "SBER_TQBR", [*bars, DailyBar(sat, 102.0, 103.0, 95.0, 96.0, 1000.0)]) is None
+    assert detect_swing_prkl80_ttm15_tr13_red_short("SBER", "SBER_TQBR", [*bars, DailyBar(wd_dates[129], 96.0, 103.0, 95.0, 102.0, 1000.0)]) is None
+    assert detect_swing_prkl80_ttm15_tr13_red_short("SBER", "SBER_TQBR", [*bars, DailyBar(wd_dates[129], 100.5, 101.0, 99.0, 99.5, 1000.0)]) is None
+    wide_last5 = [*bars[:-5], *(DailyBar(wd_dates[j], 100.0, 104.0, 96.0, 100.0, 1000.0) for j in range(124, 129)), trig]
+    assert detect_swing_prkl80_ttm15_tr13_red_short("SBER", "SBER_TQBR", wide_last5) is None
+    no_ttm = [
+        *(DailyBar(wd_dates[j], 100.0 + j * 4.0, 103.0 + j * 4.0, 97.0 + j * 4.0, 100.0 + j * 4.0, 1000.0) for j in range(124)),
+        *(DailyBar(wd_dates[j], 596.0, 596.8, 595.2, 596.0, 1000.0) for j in range(124, 129)),
+        DailyBar(wd_dates[129], 598.0, 599.0, 590.0, 591.0, 1000.0),
+    ]
+    assert detect_swing_prkl80_ttm15_tr13_red_short("SBER", "SBER_TQBR", no_ttm) is None
+
+
+def test_swing_oi_djnz5_m10_gap_up04_dry80_short() -> None:
+    wd_dates = _weekdays(130)
+    bars = [DailyBar(wd_dates[j], 100.0, 101.0, 99.0, 100.0, 1000.0) for j in range(129)]
+    # Dry-volume gap-up >= +0.4% (open 100.6 vs prev close 100.0) on volume 700 <= 0.80 * 1000
+    trig = DailyBar(wd_dates[129], 100.6, 101.4, 100.2, 100.8, 700.0)
+    sample = [*bars, trig]
+
+    pos_hist = []
+    for j in range(129):
+        jn = 1000 + (j % 3) * 10
+        if j == 128:
+            jn = -500
+        pos_hist.append((wd_dates[j].strftime("%Y-%m-%d"), 50000, 50.0 + (j % 3) * 0.2, jn))
+
+    cand = detect_swing_oi_djnz5_m10_gap_up04_dry80_short("SRH7", "SRH7_SPBFUT", sample, pos_hist)
+    assert cand is not None
+    assert cand.signal_type == "swing_oi_djnz5_m10_gap_up04_dry80_short"
+    assert cand.direction == "short"
+    assert "swing_oi_djnz5_m10_gap_up04_dry80_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_oi_djnz5_m10_gap_up04_dry80_short" in SWING_SIGNAL_TYPES
+    assert "swing_oi_djnz5_m10_gap_up04_dry80_short" in SWING_SIGNAL_LABELS_RU
+    assert detect_swing_oi_djnz5_m10_gap_up04_dry80_short in SWING_LAB_POSITIONING_DETECTORS
+
+    cand_120 = detect_swing_oi_djnz5_m10_gap_up04_dry80_short("SRH7", "SRH7_SPBFUT", sample[-120:], pos_hist)
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    assert detect_swing_oi_djnz5_m10_gap_up04_dry80_short("SBER", "SBER_TQBR", sample, pos_hist) is None
+    assert detect_swing_oi_djnz5_m10_gap_up04_dry80_short("SRH7", "SRH7_SPBFUT", [*bars, DailyBar(wd_dates[129], 100.6, 101.4, 100.2, 100.8, 1200.0)], pos_hist) is None
+    assert detect_swing_oi_djnz5_m10_gap_up04_dry80_short("SRH7", "SRH7_SPBFUT", [*bars, DailyBar(wd_dates[129], 100.1, 101.0, 99.8, 100.4, 700.0)], pos_hist) is None
+    assert detect_swing_oi_djnz5_m10_gap_up04_dry80_short("SRH7", "SRH7_SPBFUT", sample, []) is None
+    flat_pos = [(wd_dates[j].strftime("%Y-%m-%d"), 50000, 50.0 + (j % 3) * 0.2, 1000 + (j % 3) * 10) for j in range(129)]
+    assert detect_swing_oi_djnz5_m10_gap_up04_dry80_short("SRH7", "SRH7_SPBFUT", sample, flat_pos) is None
+
+
+def test_swing_ttm15_2grn_red_hv12_crypto_short() -> None:
+    wd_dates = _weekdays(130)
+    bars = [DailyBar(wd_dates[j], 100.0, 102.0, 98.0, 100.0, 1000.0) for j in range(127)]
+    bars.extend(DailyBar(wd_dates[j], 99.8, 102.0, 98.0, 100.2, 1000.0) for j in range(127, 129))
+    trig = DailyBar(wd_dates[129], 100.3, 102.0, 98.0, 99.6, 1300.0)
+    sample = [*bars, trig]
+
+    cand = detect_swing_ttm15_2grn_red_hv12_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_ttm15_2grn_red_hv12_crypto_short"
+    assert cand.direction == "short"
+    assert "swing_ttm15_2grn_red_hv12_crypto_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_ttm15_2grn_red_hv12_crypto_short" in SWING_SIGNAL_TYPES
+    assert "swing_ttm15_2grn_red_hv12_crypto_short" in SWING_SIGNAL_LABELS_RU
+    assert detect_swing_ttm15_2grn_red_hv12_crypto_short in SWING_LAB_DETECTORS
+
+    cand_120 = detect_swing_ttm15_2grn_red_hv12_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    sat = datetime(2026, 10, 31, 0, 0, tzinfo=UTC)
+    sat_trig = DailyBar(sat, 100.3, 102.0, 98.0, 99.6, 1300.0)
+    assert detect_swing_ttm15_2grn_red_hv12_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, sat_trig]) is not None
+    assert detect_swing_ttm15_2grn_red_hv12_crypto_short("AAPLPERPA", "AAPLPERPA_SPBDMFUT", [*bars, sat_trig]) is None
+    assert detect_swing_ttm15_2grn_red_hv12_crypto_short("AAPLPERPA", "AAPLPERPA_SPBDMFUT", sample) is not None
+
+    assert detect_swing_ttm15_2grn_red_hv12_crypto_short("SBER", "SBER_TQBR", sample) is None
+    assert detect_swing_ttm15_2grn_red_hv12_crypto_short("BRF7", "BRF7_SPBFUT", sample) is None
+    assert detect_swing_ttm15_2grn_red_hv12_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, DailyBar(wd_dates[129], 100.3, 102.0, 98.0, 99.6, 900.0)]) is None
+    assert detect_swing_ttm15_2grn_red_hv12_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, DailyBar(wd_dates[129], 99.6, 102.0, 98.0, 100.3, 1300.0)]) is None
+    broken = [*bars[:-1], DailyBar(wd_dates[128], 100.2, 102.0, 98.0, 99.8, 1000.0), trig]
+    assert detect_swing_ttm15_2grn_red_hv12_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", broken) is None
+    no_squeeze = [
+        *(DailyBar(wd_dates[j], 100.0 + j * 2.0, 101.0 + j * 2.0, 99.0 + j * 2.0, 100.0 + j * 2.0, 1000.0) for j in range(127)),
+        *(DailyBar(wd_dates[j], 353.8, 355.0, 353.0, 354.2, 1000.0) for j in range(127, 129)),
+        DailyBar(wd_dates[129], 354.3, 355.0, 353.0, 353.5, 1300.0),
+    ]
+    assert detect_swing_ttm15_2grn_red_hv12_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", no_squeeze) is None
 
 
 
