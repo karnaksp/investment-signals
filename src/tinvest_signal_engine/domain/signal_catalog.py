@@ -3122,6 +3122,26 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Шорт",
         "ПЕРВЫЙ EWELLIPZ (дзэта-функция Якоби Z(u,0.72) с bipolar-Moyal warp на fast-slow EMA осцилляторе, Probe-183, Итерация 183, 0 весов, не-ЦБ будни) FORTS 10:00→10:30 МСК ALL6 UP45 SHORT: 2д EWELLIPZ E_BANK−E_MET ≥ +0.13207, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 120м до 12:30 МСК). ONLY1M BASE n=49(36d,25d+): ALL +29.55 TR +22.1 OOS +40.3 WR 70.0% PF 5.83 t=+3.62 w5 D=0.24 P0=0.9985 3/3 yrs+ ttl=4:+11.4(75%). EX_U(qcur30:11|fpew50:18): rem=24/49 (49.0% orth!) ALL +19.46 TR +19.1 OOS +20.0 oosWR=60.0%. 2x=+18.96(oo=+29.7,w4); DEL +0/+10/+20m=+29.6/+21.4/+21.3; BR=5/5; 4/4* thr; 5/5 CTRL; CH 5m parity @1030: A=95.7% corr=+0.8207.",
     ),
+    "pdf_lv25sv_mclg513_nofx4_1130_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ MCLG5 (обобщённый полином Лагерра L_5^(2) на каузальном MACD осцилляторе, Probe-169, Итерация 184, 0 весов, не-ЦБ будни) FORTS 10:00→11:30 МСК NOFX4 DN45 LONG: prev MCLG5 LV25−F_SV ≥ +0.13228, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 13:30 МСК). ONLY1M BASE n=47(35d,23d+): ALL +37.49 TR +28.8 OOS +50.3 WR 68.4% PF 4.91 t=+3.48 w4 D=0.32 P0=0.9925 3/3 yrs+ ttl=8:+51.3(62%). EX_U(rwwa313:10|wmdgm217:10): rem=29/47 (61.7% orth!) ALL +24.42 TR +11.0 OOS +43.4 WR 66.7% PF 4.57 w4 D=0.41 y3=True ttl=6:+11.1(50%). 2x=+26.77(oo=+39.6,w4); DEL +0/+10/+20m=+37.5/+30.9/+21.4(w4); BR=4/4+; 3/5 thr; 5/5 CTRL; CH 5m parity @1130: A=88.1% corr=+0.8543.",
+    ),
+    "r2efmet_fcr_rkdag14_nofx4_1400_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ RKDAG (CDF Дагума с tanh warp на каузальной ранговой кривой, Probe-169, Итерация 184, 0 весов, не-ЦБ будни) FORTS 12:00→14:00 МСК NOFX4 DN45 LONG: 2д RKDAG E_MET−F_CR ≤ -0.13623, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 16:00 МСК). ONLY1M BASE n=47(39d,25d+): ALL +35.88 TR +20.5 OOS +58.6 WR 68.4% PF 6.18 t=+3.51 w5 D=0.20 P0=1.0000 3/3 yrs+ ttl=5:+58.2(80%). EX_U(hfhg3:7|mcangr3:17): rem=25/47 (53.2% orth!) ALL +21.00 TR +19.7 OOS +22.9 w5 D=0.33 P0=0.9455 y3=True (caveat: ttl=2:-14.6). 2x=+25.06(oo=+47.7,w5); DEL +0/+10/+20m=+35.9/+28.3/+26.3; BR=4/4+; 5/5* thr; 5/5 CTRL; CH 5m parity @1400: A=87.0% corr=+0.8369.",
+    ),
+    "r2efbnk_fri_mckelvk208_all6_1410_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ MCKELVK2 (затухающая функция Кельвина ker_2 с Log-Logistic-Bessel warp на каузальном MACD осцилляторе, Probe-184, Итерация 184, 0 весов, не-ЦБ будни) FORTS 12:00→14:10 МСК ALL6 UP45 LONG: 2д MCKELVK2 E_BANK−F_RI ≥ +0.08177, AIR ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 16:10 МСК). ONLY1M BASE n=28(20d,13d+): ALL +24.73 TR +17.9 OOS +33.8 WR 75.0% PF 18.92 t=+2.70 w5 D=0.51 P0=0.9965 3/3 yrs+ ttl=3:+31.5(67%). EX_U(wmbarn1:3): rem=25/28 (89.3% orth!) ALL +23.81 TR +16.1 OOS +35.4 WR 70.0% PF 16.61 w5 P0=0.9950 ttl=3:+31.5 (caveat: D=0.59). 2x=+14.21(oo=+23.4,w3); DEL +0/+10/+20m=+24.7/+28.9/+25.1(w5); BR=5/5+; 3/5 thr; 5/5 CTRL; CH 5m parity @1410: A=88.0% corr=+0.8308.",
+    ),
+    "pdefbnk_fmx_pdchar1106_all6_1530_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ PDCHAR11 (дискретный полином Шарлье C_11(a=4.6) с Morse-Potential-Atan warp на PAVA-остатке, Probe-184, Итерация 184, 0 весов, не-ЦБ будни) FORTS 13:00→15:30 МСК ALL6 UP45 SHORT: prev PDCHAR11 E_BANK−F_MX ≥ +0.06266, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 120м до 17:30 МСК). ONLY1M BASE n=38(27d,16d+): ALL +27.58 TR +30.2 OOS +24.0 WR 62.5% PF 3.74 t=+2.46 w5 D=0.32 P0=0.9910 ttl=6:+34.3(67%). EX_U(gckb1:14|rwjac4:4): SMALL rem=22/38 (57.9% orth!) ALL +21.67 TR +24.0 OOS +18.3 oosWR=66.7% (caveat: 2024 2:-22.5). 2x=+17.05(oo=+13.3,w4); DEL +0/+10/+20m=+27.6/+28.7/+26.7(w5); BR=4/6+; 4/5* thr; 5/5 CTRL; CH 5m parity @1530: A=92.9% corr=+0.8810.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
