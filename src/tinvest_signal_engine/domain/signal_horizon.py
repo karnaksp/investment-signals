@@ -319,6 +319,10 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_ch160_bfc20_85_mstar_long",
         "swing_cb15_75_90_hv10_red_grn_crypto_long",
         "swing_oi_doi7_m100_cb20_85_85_doji_r3p_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 84: dual 20d CLV/range comp piercing line TQBR LONG; VSA churn+range comp hanging man TQBR SHORT; dry-vol dual 20d body/range comp bearish engulfing crypto-only SPBDMFUT SHORT)
+        "swing_cr20_90_70_piercing_long",
+        "swing_ch175_rngc20_85_hang_man_short",
+        "swing_br20_90_90_dry80_bear_eng_crypto_short",
     }
 )
 
@@ -529,6 +533,9 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_ch160_bfc20_85_mstar_long": "VSA-поглощение (churn ≥ 1.60) + сжатие тел свечей (5/20 ≤ 0.85) + утренняя звезда (TQBR, лонг)",
     "swing_cb15_75_90_hv10_red_grn_crypto_long": "Двойное сжатие 15д CLV (5/15 ≤ 0.75) и тел (5/15 ≤ 0.90) + зелёный разворот после красной на объёме ≥1.00× (крипто 24/7, лонг)",
     "swing_oi_doi7_m100_cb20_85_85_doji_r3p_short": "Отток ОИ MOEX FUTOI за 7д (ΔОИ Z₆₀ ≤ −1.00, t-1, истощение) + двойное сжатие CLV/тел (5/20 ≤ 0.85) + доджи после 3д роста (SPBFUT, шорт)",
+    "swing_cr20_90_70_piercing_long": "Двойное сжатие 20д CLV (5/20 ≤ 0.90) и диапазона (5/20 ≤ 0.70) + просвет в облаках (TQBR, лонг)",
+    "swing_ch175_rngc20_85_hang_man_short": "VSA-поглощение (churn ≥ 1.75) + сжатие диапазона (5/20 ≤ 0.85) + повешенный после 5д роста (TQBR, шорт)",
+    "swing_br20_90_90_dry80_bear_eng_crypto_short": "Двойное сжатие 20д тел (5/20 ≤ 0.90) и диапазона (5/20 ≤ 0.90) + сухое медвежье поглощение ≤0.80× объёма (крипто 24/7, шорт)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
