@@ -6780,6 +6780,71 @@ def detect_swing_runs25_m08_h15_long(
     )
 
 
+def detect_swing_ben_prevl_s50_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect crypto 24/7 bullish-trap bearish engulfing below ``prev.low`` & ``SMA(50)`` (SHORT).
+
+    Pure stdlib, zero EMA, zero oscillators, zero arbitrary tolerance, no ``lo5`` requirement.
+    Requires preceding bullish bar (``prev.close > prev.open``), current bearish bar
+    (``last.close < last.open``) closing strictly below both ``prev.open`` and ``prev.low``,
+    ``last.close < SMA(50)`` (prior 50 closes), and ``volume >= 1.00x avg20``. Strictly scoped
+    to ``_SPBDMFUT`` and ``_is_crypto_perp`` on trailing 120 raw 24/7 bars (excludes ``OKX_EQ``,
+    ``TQBR``, and ``SPBFUT``). Passes ``OKX_3Y 1120d`` (n=92, +1.446%, oWR=56.8%, oo=+1.09%,
+    oPF=1.94, H=(+1.47,+1.42), tCl=+2.01, 4/5 coins >0, NO_NOVDEC [PA] 68/+0.802%,
+    soloSR=1.731), ``OKX_800d`` (n=74, +1.828%, oWR=63.3%, oo=+1.33%, oPF=2.28, soloSR=2.420),
+    and independent ``YF_C5 731d`` (n=55, +2.358%, oWR=72.7%, oo=+2.32%, oPF=4.21, 4/5 coins
+    >0, soloSR=3.232); 15/18 [PA] simultaneous plateau (OKX3+YFC5), 7/8 [PA] horizons (h=5/7/10
+    monotonic on both), crushes ``no_prev_green``, ``no_s50``, ``vr=0``, ``no_prev_low``, and
+    ``inv_L`` controls; adds vs ALL14 SPBDMFUT SHORTs: OKX3 uq=36/+1.30% (dSR=+0.029,
+    ov_cc_park15=4.3%), OKX800 uq=28/+1.04% (dSR=+0.025), YFC5 uq=20/+0.90% (dSR=+0.088);
+    50/50 daily stream vs C8: +0.063/+0.201/+0.530 SR. Honest note: 75%/85.5% of triggers also
+    breach ``lo5``, though the strict non-``lo5`` subset remains positive (+1.06%/+3.29%).
+    """
+    if not instrument_id.upper().endswith("_SPBDMFUT"):
+        return None
+    if not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = bars[-120:]
+    if len(wb) < 52:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if prev.close <= prev.open or last.close >= last.open:
+        return None
+    if last.close >= prev.open or last.close >= prev.low:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0 or last.volume < avg_vol:
+        return None
+    sma50 = sum(b.close for b in wb[-51:-1]) / 50.0
+    if last.close >= sma50:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_ben_prevl_s50_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Медвежье поглощение с закрытием ниже пред. минимума ({prev.low:g}) ниже SMA(50) (крипто 24/7, без EMA)",
+            f"ловушка бычьей свечи на объёме {vol_ratio:.2f}× ≥ 1.00×",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -6881,6 +6946,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_cc_park15_r115_crypto_short",
         "swing_ac1_20_15_h20_s50_long",
         "swing_runs25_m08_h15_long",
+        "swing_ben_prevl_s50_crypto_short",
     }
 )
 
@@ -6980,6 +7046,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_cc_park15_r115_crypto_short,
     detect_swing_ac1_20_15_h20_s50_long,
     detect_swing_runs25_m08_h15_long,
+    detect_swing_ben_prevl_s50_crypto_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

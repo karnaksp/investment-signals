@@ -21,6 +21,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_ao_twin_peaks_short,
     detect_swing_aroon20_dn_hv120_short,
     detect_swing_bb_kc_squeeze_short,
+    detect_swing_ben_prevl_s50_crypto_short,
     detect_swing_body_comp5_exp15_short,
     detect_swing_bop_shift_short,
     detect_swing_cc_park15_r115_crypto_short,
@@ -247,10 +248,11 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_cc_park15_r115_crypto_short",
             "swing_ac1_20_15_h20_s50_long",
             "swing_runs25_m08_h15_long",
+            "swing_ben_prevl_s50_crypto_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 95
+    assert len(SWING_LAB_DETECTORS) == 96
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -4960,6 +4962,82 @@ def test_swing_runs25_m08_h15_long_trigger_parity_and_guards() -> None:
     weak_cp = DailyBar(brk.ts, brk.open, brk_close * 1.04, brk.low, brk_close, brk.volume)
     assert detect_swing_runs25_m08_h15_long("GDH7", "GDH7_SPBFUT", [*bars, weak_cp]) is None
     assert detect_swing_runs25_m08_h15_long("GDH7", "GDH7_SPBFUT", sample[-40:]) is None
+
+
+def test_ben_prevl_s50_crypto_short_triggers_guards_and_parity() -> None:
+    base_dt = datetime(2026, 8, 1, 0, 0, tzinfo=UTC)
+    bars: list[DailyBar] = []
+    px = 120.0
+    for j in range(128):
+        px -= 0.15 if j % 3 != 0 else -0.05
+        bars.append(DailyBar(base_dt + timedelta(days=j), px, px + 1.0, px - 1.0, px - 0.1, 1000.0))
+    # Preceding bullish candle below SMA(50)
+    prev_bull = DailyBar(base_dt + timedelta(days=128), 106.0, 107.6, 105.7, 107.3, 1000.0)
+    # Current bearish engulfing candle closing strictly below prev.open and prev.low on >=1.00x vol
+    eng_bear = DailyBar(base_dt + timedelta(days=129), 107.2, 107.4, 104.8, 105.1, 1100.0)
+    sample = [*bars, prev_bull, eng_bear]
+
+    cand = detect_swing_ben_prevl_s50_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_ben_prevl_s50_crypto_short"
+    assert cand.direction == "short"
+    assert "swing_ben_prevl_s50_crypto_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_ben_prevl_s50_crypto_short" in SWING_SIGNAL_TYPES
+    assert "swing_ben_prevl_s50_crypto_short" in SWING_SIGNAL_LABELS_RU
+
+    # Trailing 120-bar parity
+    cand_120 = detect_swing_ben_prevl_s50_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+    assert cand_120.stop_price == cand.stop_price
+
+    # Strict crypto-perp _SPBDMFUT scoping (excludes TQBR, SPBFUT, and OKX US equity perps)
+    assert detect_swing_ben_prevl_s50_crypto_short("SBER", "SBER_TQBR", sample) is None
+    assert detect_swing_ben_prevl_s50_crypto_short("GDH7", "GDH7_SPBFUT", sample) is None
+    assert detect_swing_ben_prevl_s50_crypto_short("AAPLPERPA", "AAPLPERPA_SPBDMFUT", sample) is None
+
+    # Preceding bearish candle blocks trigger
+    prev_bear = DailyBar(prev_bull.ts, 107.3, 107.6, 105.7, 106.0, 1000.0)
+    assert (
+        detect_swing_ben_prevl_s50_crypto_short(
+            "BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, prev_bear, eng_bear]
+        )
+        is None
+    )
+
+    # Close not strictly below prev.low blocks trigger
+    shallow_bear = DailyBar(eng_bear.ts, 107.2, 107.4, 105.2, 105.8, 1100.0)
+    assert (
+        detect_swing_ben_prevl_s50_crypto_short(
+            "BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, prev_bull, shallow_bear]
+        )
+        is None
+    )
+
+    # Low volume (<1.00x avg20) or short history block trigger
+    low_vol = DailyBar(eng_bear.ts, eng_bear.open, eng_bear.high, eng_bear.low, eng_bear.close, 900.0)
+    assert (
+        detect_swing_ben_prevl_s50_crypto_short(
+            "BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, prev_bull, low_vol]
+        )
+        is None
+    )
+    assert detect_swing_ben_prevl_s50_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-40:]) is None
+
+    # Above SMA(50) blocks trigger
+    up_bars = [
+        DailyBar(base_dt + timedelta(days=j), 100.0 + j * 0.2, 101.0 + j * 0.2, 99.5 + j * 0.2, 100.5 + j * 0.2, 1000.0)
+        for j in range(128)
+    ]
+    up_prev = DailyBar(base_dt + timedelta(days=128), 126.0, 127.5, 125.8, 127.2, 1000.0)
+    up_eng = DailyBar(base_dt + timedelta(days=129), 127.1, 127.3, 124.9, 125.1, 1200.0)
+    assert (
+        detect_swing_ben_prevl_s50_crypto_short(
+            "BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*up_bars, up_prev, up_eng]
+        )
+        is None
+    )
+
 
 
 
