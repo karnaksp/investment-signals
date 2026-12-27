@@ -3062,6 +3062,26 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Лонг",
         "ПЕРВЫЙ EWCHEBU8 (полином Чебышёва II рода U_8 с odd Weibull-stretched CDF warp на EMA, Probe-180, Итерация 180, 0 весов, не-ЦБ будни) FORTS 10:00→10:30 МСК NOFX4 DN45 LONG: 2д EWCHEBU8 E_BANK−E_DOM ≤ −0.10097, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 12:30 МСК). ONLY1M BASE n=43(38d,24d+): ALL +26.30 med +29.0 TR +26.6 OOS +25.9 WR 55.6% PF 2.38 t=+2.10 w5 D=0.34 P0=0.9650 3/3 yrs+ ttl=3:+101.1(100%). EX_U(gcpolylog2:9|mcloms10:13|mon_gdsv:1): rem=25/43 (58.1% orth!) ALL +12.92 med +12.6 TR +11.2 OOS +15.5 WR 60.0% PF 2.05 w4 D=0.36 3/3 yrs+ ttl=1:+29.6(100%). 5/5 thr; 5/5 CTRL; CH 5m parity @1030: A=95.8% corr=+0.8190.",
     ),
+    "r2efdom_fri_ddsinin111_nofx4_1740_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ DDSININ1 (интегральный синус Si_reg с odd Burr-XII CDF warp на drawdown-кривой, Probe-181, Итерация 181, 0 весов, не-ЦБ будни, DIR_EMPTY, native h=60m!) FORTS 15:00→17:40 МСК NOFX4 UP45 LONG: 2д DDSININ1 E_DOM−F_RI ≥ +0.11008, AIR ∈ [+45, +500) б.п. (CONT→LONG, удержание 60м до 18:40 МСК). ONLY1M DIR_EMPTY n=55(39d,25d+): ALL +32.43 TR +38.9 OOS +22.7 WR 72.7% PF 3.04 t=+3.47 w5 D=0.29 P0=0.9980 (2025: 23:+23.3, 2026: 32:+39.0; 2024: 0) ttl=7:+11.0(71%). 2x=+21.8(oo=+12.0,w4); DEL +0..+20m=[32.4,30.8,24.6,23.4,17.8]; BR=4/4; 4/5 thr; 5/5 CTRL; CH 5m parity @1740: A=95.8% corr=+0.8595.",
+    ),
+    "pdeoilmt_ewzetar309_all6_1400_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ EWZETAR3 (остаток эта-функции Дирихле с damped-Bessel-atan warp на EMA, Probe-181, Итерация 181, 0 весов, не-ЦБ будни, DIR_EMPTY!) FORTS 12:00→14:00 МСК ALL6 UP45 LONG: prev EWZETAR3 E_OIL−E_MET ≥ +0.09013, AIR ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 16:00 МСК). ONLY1M DIR_EMPTY n=66(46d,27d+): ALL +25.50 TR +30.4 OOS +18.4 WR 66.7% PF 2.65 t=+2.16 w5 D=0.29 P0=0.9695 ttl=6:+49.1(100%). 2x=+15.0(oo=+7.8,w3); DEL +0..+20m=[25.5,21.7,10.1,12.5,17.1]; BR=5/6; 4/5 thr; 5/5 CTRL; CH 5m parity @1400: A=87.1% corr=+0.8821.",
+    ),
+    "r2fri_med_ddairybd11_nofx4_1130_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ DDAIRYBD (демпфированная функция Эйри Bi с odd Burr-XII CDF warp на drawdown-кривой, Probe-178, Итерация 181, 0 весов, не-ЦБ будни, DIR_EMPTY!) FORTS 10:00→11:30 МСК NOFX4 UP45 LONG: 2д DDAIRYBD F_RI−med ≤ −0.11225, AIR ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 13:30 МСК). ONLY1M DIR_EMPTY n=36(30d,22d+): ALL +25.12 TR +18.8 OOS +34.0 WR 73.3% PF 4.87 t=+2.63 w4 D=0.32 P0=0.9765 (2025: 17:+28.0, 2026: 19:+22.5; 2024: 0) ttl=7:+29.0(86%). 2x=+14.4(oo=+23.3,w4); DEL +0..+20m=[25.1,24.0,20.3,18.0,19.5]; BR=4/4; 3/5 thr; 5/5 CTRL; CH 5m parity @1130: A=89.2% corr=+0.8078.",
+    ),
+    "r2efoil_fmx_mcbessk214_all6_1500_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ MCBESSK2 (регуляризованная функция Бесселя K_2 с logistic-skew-erf warp на MACD-кривой, Probe-181, Итерация 181, 0 весов, не-ЦБ будни) FORTS 13:00→15:00 МСК ALL6 DN45 LONG: 2д MCBESSK2 E_OIL−F_MX ≥ +0.14361, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 17:00 МСК). ONLY1M BASE n=43(34d,20d+): ALL +36.51 TR +39.0 OOS +33.0 WR 61.1% PF 4.02 t=+3.21 w5 D=0.40 P0=0.9950 3/3 yrs+ ttl=5:+8.8(60%). EX_U(gcwhc072:8): rem=35/43 (81.4% orth!) ALL +16.16 med +14.4 TR +11.5 OOS +23.2 WR 57.1% PF 2.71 t=+1.91 w4 D=0.22 ttl=5:+8.8(60%). 2x=+25.9(oo=+22.3,w4); DEL +0..+20m=[36.5,35.6,32.0,28.2,29.9]; BR=4/6; 3/5 thr; 5/5 CTRL; CH 5m parity @1500: A=100.0% corr=+0.8335.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
