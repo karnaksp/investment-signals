@@ -263,6 +263,10 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         # Swing Pattern Lab discovered multi-day detectors (Iter 67: 4-tuple FUTOI retail-long Z60 NR7 green & level-spread VSA no-supply SHORT SPBFUT)
         "swing_oi_rlz10_nr7_grn_short",
         "swing_oi_lspread20_vsa_no_sup_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 68: low-ATR inside-bar breakdown TQBR SHORT + 4-tuple FUTOI gap-down reclaim LONG & lo20 trap SHORT SPBFUT)
+        "swing_ib_dn_atr_lo_short",
+        "swing_oi_jnz_p10_gd04_recl_long",
+        "swing_oi_rlz10_lo20_fail_grn_short",
     }
 )
 
@@ -433,6 +437,9 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_oi_dspread5_uwick10_red_long": "Приток юрлиц MOEX FUTOI за 5д (Δфиз% Z₆₀ − Δюр.нетто Z₆₀ ≤ −2.00, t-1) + красный тест 10д макс. с верхней тенью ≥45% (SPBFUT, лонг)",
     "swing_oi_rlz10_nr7_grn_short": "Перекос физиков MOEX FUTOI (доля лонгов Z₆₀ ≥ +1.00, t-1) + зелёная свеча NR7 (SPBFUT, шорт)",
     "swing_oi_lspread20_vsa_no_sup_short": "Перекос уровней MOEX FUTOI (физ% Z₆₀ − юр.нетто Z₆₀ ≥ +2.00, t-1) + VSA нет предложения (SPBFUT, шорт)",
+    "swing_ib_dn_atr_lo_short": "Пробой материнского бара после внутреннего бара в сжатом ATR-режиме (TR₅/TR₂₀ ≤ 0.80, TQBR, шорт)",
+    "swing_oi_jnz_p10_gd04_recl_long": "Поддержка юрлиц MOEX FUTOI (нетто Z₆₀ ≥ +1.00, t-1) + выкуп гэпа вниз ≥0.4% выше пред. закрытия (SPBFUT, лонг)",
+    "swing_oi_rlz10_lo20_fail_grn_short": "Перекос физиков MOEX FUTOI (доля лонгов Z₆₀ ≥ +1.00, t-1) + ловушка зелёного выкупа 20д мин. (SPBFUT, шорт)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",

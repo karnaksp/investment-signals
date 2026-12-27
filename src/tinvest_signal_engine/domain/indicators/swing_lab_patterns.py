@@ -9195,6 +9195,203 @@ def detect_swing_oi_lspread20_vsa_no_sup_short(
     )
 
 
+def detect_swing_ib_dn_atr_lo_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short an inside-bar breakdown in a low-ATR volatility regime (no EMA/SMA50/gap).
+
+    Strictly scoped to ``_TQBR`` on weekday bars (``_weekday_bars(bars[-120:])``).
+    Condition: prior bar is inside its predecessor (``wb[-2]`` inside ``wb[-3]``),
+    current bar closes below mother-bar low (``wb[-3].low``), and short-term mean TR
+    ``mean(TR[-6:-1]) / mean(TR[-21:-1]) <= 0.80`` (compressed volatility regime).
+    74% of triggers are strictly non-``lo20`` (329/445).
+
+    Iter 68 (TQ_wd 61 stocks, 3.1y, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - [PA] n=445, tr=+0.35%, oW=59.6%, oo=+1.13%, oP=1.94, all=+0.66%, ex_vs_IMOEX=+0.32%,
+      tCl=+2.66, sh=0.03, d=213, LOO=[+0.57,+0.72]%, n2d=+0.57%, n2m=+0.57%, T+=41/61.
+    - NO_NOVDEC [PA] (368/+0.69%, oP=1.85, tCl=+2.52); NO_MAYJUL [PA] (313/+0.47%, ex=+0.39%);
+      RW [PA] (589/+0.98%, oP=2.56, tCl=+3.62).
+    - Plateau: 24/27 (88.9%) [PA] (s=3/5/7 x l=15/20/30 x r=0.75/0.80/0.85); Horizons: 4/4 [PA].
+    - Controls crushed: INV_LONG -1.08% (tCl=-4.67), ATR_HI -0.29% (ex=-0.51%),
+      NO_ATR [--] +0.23% (ex=-0.20%), NO_IB ex=+0.07%, IB_UP -0.31%.
+    - Orthogonality vs ALL shipped TQBR shorts: UQ_ALL=95/445 [PA] (+0.55%, oW=57.9%, oP=1.68,
+      ex=+0.46%, tCl=+1.46); UQ_NO_NOVDEC [PA] (79/+0.51%); 50/50 TQ_ALL_S dSR=+0.022, dDD=+8.5pp.
+    """
+    if not instrument_id.upper().endswith("_TQBR"):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 55:
+        return None
+    last, prev, mother = wb[-1], wb[-2], wb[-3]
+    if not (prev.high <= mother.high and prev.low >= mother.low):
+        return None
+    if last.close >= mother.low:
+        return None
+    trs = [_true_range(wb[j], wb[j - 1].close) for j in range(-21, -1)]
+    mean_tr_long = sum(trs) / len(trs)
+    if mean_tr_long <= 1e-12:
+        return None
+    atr_ratio = (sum(trs[-5:]) / 5.0) / mean_tr_long
+    if atr_ratio > 0.80:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_ib_dn_atr_lo_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Сжатый режим волатильности TR₅/TR₂₀ = {atr_ratio:.2f} ≤ 0.80 (TQBR)",
+            f"пробой минимума материнского бара ({mother.low:g}) после внутреннего бара (шорт)",
+        ),
+    )
+
+
+def detect_swing_oi_jnz_p10_gd04_recl_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+    positioning_history: Sequence[FortsPositioningPoint],
+) -> SwingCandidate | None:
+    """Long a green gap-down reclaim when juridical net Z60 >= +1.00 (causal t-1).
+
+    Strictly scoped to MOEX FORTS ``_SPBFUT`` on weekday bars (``_weekday_bars(bars[-120:])``).
+    Zero EMA, zero SMA(50), zero oscillators; 4-tuple ClickHouse compatible.
+
+    Iter 68 (full 3Y MOEX FUTOI 2024-01..2026-12 + SP2Y 16 roots, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - [PA] n=37(o15), tr=+1.01%, oW=73.3%, oo=+1.69%, oP=3.11, all=+1.28%, aW=70.3%, aP=2.41,
+      H=(+1.52,+1.06), tCl=+1.88, sh=0.22, T+=10/11, m=14, SR=2.48, DD=-15.6%,
+      LOO=[+1.06,+1.52]%, n2d=+0.99%, n2m=+0.76%, NO_NOVDEC [PA] (32/+1.04%, oP=3.56, SR=2.06),
+      3/3 years >0 (24:+3.71, 25:+1.12, 26:+0.95).
+    - Plateau: 45/48 (93.8%) [PA] (w=45..90, z=0.8..1.2, gap<=-0.3%..-0.6%); cd=3/7 [PA].
+    - Controls crushed (8/8): INV_DIR -2.06% (tCl=-2.70), NOT_OI -0.22%, INV_OI +0.30% [--],
+      NO_OI +0.14% [--], NO_PAT -0.17%, NO_RECL +0.33% (aP=1.24), GAP_UP -0.13%, NO_GAP -0.11%;
+      TQBR -0.05%.
+    - Orthogonality: ovOI=0.0% (0/37), ovALL=2.7% (1/37), UQ_OI=37/37 [PA] (+1.28%);
+      50/50 OI_L SR 2.403->2.443 (+0.040), ALL_SP_L SR 1.358->1.408 (+0.050).
+    - Caveats: SECTORS 2/4 (NO_MET n=18, NO_ENR oo=-0.07%); HORIZONS 2/4 (h=5/10 PA; h=3 +0.26%, h=7 +0.77%/oP=1.20).
+    """
+    if not instrument_id.upper().endswith("_SPBFUT"):
+        return None
+    if not bars or not positioning_history or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 55:
+        return None
+    last, prev = wb[-1], wb[-2]
+    if prev.close <= 0.0:
+        return None
+    gap_frac = (last.open / prev.close) - 1.0
+    if gap_frac > -0.004 or last.close <= last.open or last.close <= prev.close:
+        return None
+    levels = _causal_retail_and_jur_net_level_zscores(
+        positioning_history, last.ts.strftime("%Y-%m-%d"), window=60
+    )
+    if levels is None:
+        return None
+    _, jn_z = levels
+    if jn_z < 1.0:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_oi_jnz_p10_gd04_recl_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Поддержка юрлиц MOEX FUTOI: нетто Z₆₀ = {jn_z:+.2f} ≥ +1.00 (t-1)",
+            f"выкуп гэпа вниз {gap_frac * 100.0:.2f}% выше пред. закрытия ({prev.close:g}, лонг)",
+        ),
+        positioning_aligned=True,
+    )
+
+
+def detect_swing_oi_rlz10_lo20_fail_grn_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+    positioning_history: Sequence[FortsPositioningPoint],
+) -> SwingCandidate | None:
+    """Short a green failed breakdown of the 20d low when retail long-share Z60 >= +1.00 (causal t-1).
+
+    Strictly scoped to MOEX FORTS ``_SPBFUT`` on weekday bars (``_weekday_bars(bars[-120:])``).
+    Zero EMA, zero SMA(50), zero oscillators; 4-tuple ClickHouse compatible.
+
+    Iter 68 (full 3Y MOEX FUTOI 2024-01..2026-12 + SP2Y 16 roots, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - [PA] n=82(o33), tr=+0.54%, oW=66.7%, oo=+0.76%, oP=1.69, all=+0.63%, aW=65.9%, aP=1.60,
+      H=(+0.40,+0.85), tCl=+1.66, sh=0.13, T+=10/15, m=30, SR=1.37, DD=-15.6%,
+      LOO=[+0.36,+0.86]%, n2d=+0.40%, n2m=+0.32%, NO_NOVDEC [PA] (74/+0.87%, oP=2.03, tCl=+2.08),
+      3/4 [PA] sectors, 3/3 years >0 (24:+0.12, 25:+0.76, 26:+0.87).
+    - Plateau: 42/48 (87.5%) [PA] (w=45..90, z=0.8..1.2, lb=10..30);
+      Horizons: 3/4 [PA] monotonic (h=5:+0.63, h=7:+0.79, h=10:+0.93%); cd=3/7 [PA].
+    - Controls crushed: INV_DIR -1.41% (tCl=-3.69, T+=1/15), NOT_OI -0.19%, INV_OI -0.65%,
+      NO_OI +0.02%, NO_PAT -0.02%; TQBR [PA] +1.14% (oW=64.9%, oP=1.99, T+=12/14).
+    - Orthogonality: ovOI=53.7%, UQ_OI=38/82 [PA] (+0.41%, oW=68.8%, oP=1.47, 3/3 yrs >0);
+      50/50 OI_S SR 0.755->0.832 (+0.077), DD+12.0pp; ALL_SP_S SR 0.143->0.249 (+0.105), DD+14.9pp.
+    """
+    if not instrument_id.upper().endswith("_SPBFUT"):
+        return None
+    if not bars or not positioning_history or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 55:
+        return None
+    last = wb[-1]
+    if last.close <= last.open:
+        return None
+    lo20 = min(b.low for b in wb[-21:-1])
+    if not (last.low < lo20 < last.close):
+        return None
+    levels = _causal_retail_and_jur_net_level_zscores(
+        positioning_history, last.ts.strftime("%Y-%m-%d"), window=60
+    )
+    if levels is None:
+        return None
+    rl_z, _ = levels
+    if rl_z < 1.0:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_oi_rlz10_lo20_fail_grn_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Перекос физиков MOEX FUTOI: доля лонгов Z₆₀ = {rl_z:+.2f} ≥ +1.00 (t-1)",
+            f"ловушка зелёного выкупа 20д мин. ({lo20:g}, шорт)",
+        ),
+        positioning_aligned=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -9322,6 +9519,9 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_oi_dspread5_uwick10_red_long",
         "swing_oi_rlz10_nr7_grn_short",
         "swing_oi_lspread20_vsa_no_sup_short",
+        "swing_ib_dn_atr_lo_short",
+        "swing_oi_jnz_p10_gd04_recl_long",
+        "swing_oi_rlz10_lo20_fail_grn_short",
         "swing_pb2_hv10_s50_crypto_short",
         "swing_tax_bwick20_short",
         "swing_bwick20_grn_short",
@@ -9438,6 +9638,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_bwick20_grn_short,
     detect_swing_grn_lo20_cp60_nolw_hv08_short,
     detect_swing_gap_dn_hv15_grn_short,
+    detect_swing_ib_dn_atr_lo_short,
     detect_swing_g2_uwick40_vr08_s50_crypto_short,
 )
 
@@ -9467,6 +9668,8 @@ SWING_LAB_POSITIONING_DETECTORS: tuple[SwingLabPositioningDetectorFn, ...] = (
     detect_swing_oi_dspread5_uwick10_red_long,
     detect_swing_oi_rlz10_nr7_grn_short,
     detect_swing_oi_lspread20_vsa_no_sup_short,
+    detect_swing_oi_jnz_p10_gd04_recl_long,
+    detect_swing_oi_rlz10_lo20_fail_grn_short,
 )
 
 
