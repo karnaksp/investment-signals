@@ -100,8 +100,10 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_oi_jnz_m10_ib_red_s50_short,
     detect_swing_oi_lliq_jn5_grn_brk_long,
     detect_swing_oi_lspread20_vsa_no_dem_short,
+    detect_swing_oi_lspread20_vsa_no_sup_short,
     detect_swing_oi_retail_trap_short,
     detect_swing_oi_rlz10_bwick10_short,
+    detect_swing_oi_rlz10_nr7_grn_short,
     detect_swing_ols20_snap_short,
     detect_swing_pb2_hv10_s50_crypto_short,
     detect_swing_pb_below_mid_short,
@@ -300,6 +302,8 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_gap_dn_hv15_grn_short",
             "swing_oi_lspread20_vsa_no_dem_short",
             "swing_oi_dspread5_uwick10_red_long",
+            "swing_oi_rlz10_nr7_grn_short",
+            "swing_oi_lspread20_vsa_no_sup_short",
             "swing_pb2_hv10_s50_crypto_short",
             "swing_tax_bwick20_short",
             "swing_bwick20_grn_short",
@@ -310,7 +314,7 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
     assert len(SWING_LAB_DETECTORS) == 108
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
-    assert len(SWING_LAB_POSITIONING_DETECTORS) == 19
+    assert len(SWING_LAB_POSITIONING_DETECTORS) == 21
     for sig in expected:
         assert sig in SWING_SIGNAL_TYPES
         assert sig in SWING_SIGNAL_LABELS_RU
@@ -6552,6 +6556,111 @@ def test_oi_dspread5_uwick10_red_long_triggers_guards_and_parity() -> None:
     small_wick = DailyBar(wd_dates[129], 101.9, 103.0, 97.0, 98.0, 1000.0)
     assert detect_swing_oi_dspread5_uwick10_red_long("BRF7", "BRF7_SPBFUT", [*bars, small_wick], pos_hist) is None
     assert detect_swing_oi_dspread5_uwick10_red_long("BRF7", "BRF7_SPBFUT", sample[-40:], pos_hist) is None
+
+
+def test_oi_rlz10_nr7_grn_short_triggers_guards_and_parity() -> None:
+    wd_dates = _weekdays(130, start=datetime(2026, 5, 4, 0, 0, tzinfo=UTC))
+    bars = [DailyBar(wd_dates[j], 100.0, 102.0, 98.0, 100.0, 1000.0) for j in range(129)]
+    # Green NR7 bar: range=1.0 <= 4.0 of prior 6 bars
+    nr7_bar = DailyBar(wd_dates[129], 99.5, 100.5, 99.5, 100.3, 1000.0)
+    sample = [*bars, nr7_bar]
+    pos_hist = [
+        (
+            wd_dates[j].strftime("%Y-%m-%d"),
+            100_000 + (500 if j % 2 == 0 else -500),
+            65.0 if j == 128 else (51.0 if j % 2 == 0 else 49.0),
+            300 if j % 2 == 0 else -300,
+        )
+        for j in range(129)
+    ]
+
+    cand = detect_swing_oi_rlz10_nr7_grn_short("BRF7", "BRF7_SPBFUT", sample, pos_hist)
+    assert cand is not None
+    assert cand.signal_type == "swing_oi_rlz10_nr7_grn_short"
+    assert cand.direction == "short"
+    assert "swing_oi_rlz10_nr7_grn_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert detect_swing_oi_rlz10_nr7_grn_short in SWING_LAB_POSITIONING_DETECTORS
+
+    cand_120 = detect_swing_oi_rlz10_nr7_grn_short("BRF7", "BRF7_SPBFUT", sample[-120:], pos_hist)
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+    assert cand_120.stop_price == cand.stop_price
+
+    # Strict t-1 causality
+    same_day_only = [
+        *pos_hist[:-1],
+        (wd_dates[128].strftime("%Y-%m-%d"), 100_000, 50.0, 0),
+        (wd_dates[129].strftime("%Y-%m-%d"), 100_000, 75.0, 0),
+    ]
+    assert detect_swing_oi_rlz10_nr7_grn_short("BRF7", "BRF7_SPBFUT", sample, same_day_only) is None
+    # Guards: low retail_long_pct, OI jump >2.5x, non-SPBFUT, weekend, red bar, wide range, short history
+    low_rl = [*pos_hist[:-1], (wd_dates[128].strftime("%Y-%m-%d"), 100_000, 40.0, 0)]
+    assert detect_swing_oi_rlz10_nr7_grn_short("BRF7", "BRF7_SPBFUT", sample, low_rl) is None
+    jump_oi = [*pos_hist[:-1], (wd_dates[128].strftime("%Y-%m-%d"), 300_000, 65.0, 0)]
+    assert detect_swing_oi_rlz10_nr7_grn_short("BRF7", "BRF7_SPBFUT", sample, jump_oi) is None
+    assert detect_swing_oi_rlz10_nr7_grn_short("SBER", "SBER_TQBR", sample, pos_hist) is None
+    assert detect_swing_oi_rlz10_nr7_grn_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample, pos_hist) is None
+    sat = datetime(2026, 10, 31, 0, 0, tzinfo=UTC)
+    assert detect_swing_oi_rlz10_nr7_grn_short("BRF7", "BRF7_SPBFUT", [*bars, DailyBar(sat, 99.5, 100.5, 99.5, 100.3, 1000.0)], pos_hist) is None
+    red_nr7 = DailyBar(wd_dates[129], 100.3, 100.5, 99.5, 99.7, 1000.0)
+    assert detect_swing_oi_rlz10_nr7_grn_short("BRF7", "BRF7_SPBFUT", [*bars, red_nr7], pos_hist) is None
+    wide_grn = DailyBar(wd_dates[129], 98.0, 103.5, 97.5, 101.0, 1000.0)
+    assert detect_swing_oi_rlz10_nr7_grn_short("BRF7", "BRF7_SPBFUT", [*bars, wide_grn], pos_hist) is None
+    assert detect_swing_oi_rlz10_nr7_grn_short("BRF7", "BRF7_SPBFUT", sample[-40:], pos_hist) is None
+
+
+def test_oi_lspread20_vsa_no_sup_short_triggers_guards_and_parity() -> None:
+    wd_dates = _weekdays(130, start=datetime(2026, 5, 4, 0, 0, tzinfo=UTC))
+    bars = [DailyBar(wd_dates[j], 100.0, 102.0, 98.0, 100.0, 1000.0) for j in range(128)]
+    prev_bar = DailyBar(wd_dates[128], 100.0, 103.0, 97.0, 99.0, 1000.0)
+    # VSA no-supply red bar: narrow range (<= prev range 6.0), low vol (<= 0.70x avg20 1000)
+    nosup_bar = DailyBar(wd_dates[129], 100.2, 101.0, 98.5, 99.0, 600.0)
+    sample = [*bars, prev_bar, nosup_bar]
+    pos_hist = [
+        (
+            wd_dates[j].strftime("%Y-%m-%d"),
+            100_000 + (500 if j % 2 == 0 else -500),
+            65.0 if j == 128 else (51.0 if j % 2 == 0 else 49.0),
+            -15_000 if j == 128 else (300 if j % 2 == 0 else -300),
+        )
+        for j in range(129)
+    ]
+
+    cand = detect_swing_oi_lspread20_vsa_no_sup_short("BRF7", "BRF7_SPBFUT", sample, pos_hist)
+    assert cand is not None
+    assert cand.signal_type == "swing_oi_lspread20_vsa_no_sup_short"
+    assert cand.direction == "short"
+    assert "swing_oi_lspread20_vsa_no_sup_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert detect_swing_oi_lspread20_vsa_no_sup_short in SWING_LAB_POSITIONING_DETECTORS
+
+    cand_120 = detect_swing_oi_lspread20_vsa_no_sup_short("BRF7", "BRF7_SPBFUT", sample[-120:], pos_hist)
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+    assert cand_120.stop_price == cand.stop_price
+
+    # Strict t-1 causality
+    same_day_only = [
+        *pos_hist[:-1],
+        (wd_dates[128].strftime("%Y-%m-%d"), 100_000, 50.0, 0),
+        (wd_dates[129].strftime("%Y-%m-%d"), 100_000, 75.0, -25_000),
+    ]
+    assert detect_swing_oi_lspread20_vsa_no_sup_short("BRF7", "BRF7_SPBFUT", sample, same_day_only) is None
+    # Guards: inverted spread, OI jump >2.5x, non-SPBFUT, weekend, green bar, wide range, high vol, short history
+    inv_spread = [*pos_hist[:-1], (wd_dates[128].strftime("%Y-%m-%d"), 100_000, 35.0, 15_000)]
+    assert detect_swing_oi_lspread20_vsa_no_sup_short("BRF7", "BRF7_SPBFUT", sample, inv_spread) is None
+    jump_oi = [*pos_hist[:-1], (wd_dates[128].strftime("%Y-%m-%d"), 300_000, 65.0, -15_000)]
+    assert detect_swing_oi_lspread20_vsa_no_sup_short("BRF7", "BRF7_SPBFUT", sample, jump_oi) is None
+    assert detect_swing_oi_lspread20_vsa_no_sup_short("SBER", "SBER_TQBR", sample, pos_hist) is None
+    assert detect_swing_oi_lspread20_vsa_no_sup_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample, pos_hist) is None
+    sat = datetime(2026, 10, 31, 0, 0, tzinfo=UTC)
+    assert detect_swing_oi_lspread20_vsa_no_sup_short("BRF7", "BRF7_SPBFUT", [*bars, prev_bar, DailyBar(sat, 100.2, 101.0, 98.5, 99.0, 600.0)], pos_hist) is None
+    grn_bar = DailyBar(wd_dates[129], 99.0, 101.0, 98.5, 100.2, 600.0)
+    assert detect_swing_oi_lspread20_vsa_no_sup_short("BRF7", "BRF7_SPBFUT", [*bars, prev_bar, grn_bar], pos_hist) is None
+    wide_bar = DailyBar(wd_dates[129], 100.2, 105.0, 97.0, 99.0, 600.0)
+    assert detect_swing_oi_lspread20_vsa_no_sup_short("BRF7", "BRF7_SPBFUT", [*bars, prev_bar, wide_bar], pos_hist) is None
+    hi_vol = DailyBar(wd_dates[129], 100.2, 101.0, 98.5, 99.0, 900.0)
+    assert detect_swing_oi_lspread20_vsa_no_sup_short("BRF7", "BRF7_SPBFUT", [*bars, prev_bar, hi_vol], pos_hist) is None
+    assert detect_swing_oi_lspread20_vsa_no_sup_short("BRF7", "BRF7_SPBFUT", sample[-40:], pos_hist) is None
 
 
 
