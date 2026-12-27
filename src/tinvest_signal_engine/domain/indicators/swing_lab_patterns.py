@@ -7184,6 +7184,100 @@ def detect_swing_bear_wick20_hv10_short(
     )
 
 
+def _spearman_rank_time(ys: Sequence[float]) -> float:
+    """Tie-aware Spearman rank correlation of ``ys`` against time index ``0..n-1``."""
+    n = len(ys)
+    if n < 5:
+        return 0.0
+    order = sorted(range(n), key=lambda idx: ys[idx])
+    ranks = [0.0] * n
+    i = 0
+    while i < n:
+        j = i
+        while j + 1 < n and ys[order[j + 1]] == ys[order[i]]:
+            j += 1
+        avg_r = 0.5 * (i + j)
+        for k in range(i, j + 1):
+            ranks[order[k]] = avg_r
+        i = j + 1
+    mx = (n - 1) / 2.0
+    num = sum((idx - mx) * (ranks[idx] - mx) for idx in range(n))
+    den = sum((idx - mx) ** 2 for idx in range(n))
+    return num / den if den > 1e-12 else 0.0
+
+
+def detect_swing_spear40_coiled2_s50_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long an inside-bar mother-high breakout in a Spearman rho(40) >= +0.40 uptrend above SMA(50).
+
+    Strictly scoped to MOEX FORTS ``_SPBFUT`` on weekday bars (``_weekday_bars(bars[-120:])``).
+    Zero EMA, zero hi(N) Donchian breakout, zero oscillators, zero Kendall/AC1/Runs. Cross-class
+    checks excluded ``TQ_wd`` (-0.67%), ``OKX3`` (-0.43%), ``YFC5`` (-0.39%), ``OKX_EQ`` (-1.29%);
+    ``YFEQ`` showed +1.98% [PA] (clue for future SPBDMFUT_CRYPTO/EQ split).
+
+    Iter 56 (fee=12 bps, carry=5.5 bps/d, hold=5, cd=5):
+    - SP2Y (16 roots, n=71): [PA] tr=+0.53%, oW=69.0%, oo=+1.06%, oP=2.02, all=+0.75%, aW=60.6%, aP=1.73,
+      H=(+0.48,+1.00), tCl=+1.25, sh=0.14, 3/3 yrs >0, NO_NOVDEC [PA] +0.67%, SR=1.49, DD=-12.9%.
+    - YFF 3Y (16 roots, n=73): [PA] tr=+0.12%, oW=56.7%, oo=+1.57%, oP=3.49, all=+0.71%, aW=57.5%, aP=2.08,
+      H=(+0.01,+1.39), tCl=+1.84, sh=0.12, NO_NOVDEC [PA] +0.85%, SR=2.16, DD=-12.9%.
+    - Plateau: 5/22 BOTH_PA and 22/22 STRONG_POS (all>+0.25%, oo>+0.30%, oP>=1.30 on both SP2Y+YFF).
+    - Controls crushed: no_spear (+0.02%/-0.20%), zero_spear (+0.05%/-0.65%), inv_spear (-0.58%/-1.44%),
+      no_ib (+0.19%/-0.06%), inv_S (-1.12%/-1.28%).
+    - vs ALL 10 SPBFUT LONGs: SP2Y ov=36.6% (uq=45/+0.73%, add_dSR=+0.015, 50/50 dSR=+0.090 DD=+12.5pp);
+      YFF ov=31.5% (uq=50/+0.33%, 50/50 dSR=+0.176 DD=+7.2pp).
+    """
+    if not instrument_id.upper().endswith("_SPBFUT"):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 55:
+        return None
+    last = wb[-1]
+    sma50 = sum(b.close for b in wb[-50:]) / 50.0
+    if last.close <= sma50:
+        return None
+    rho40 = _spearman_rank_time([b.close for b in wb[-41:-1]])
+    if rho40 < 0.40:
+        return None
+    mother = wb[-3]
+    inside = wb[-2]
+    if not (inside.high <= mother.high and inside.low >= mother.low):
+        return None
+    if last.close <= mother.high:
+        return None
+    cp = _bar_close_pos(last)
+    if cp < 0.60:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0 or last.volume < 0.80 * avg_vol:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_spear40_coiled2_s50_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Ранговый тренд Спирмена ρ(40)={rho40:+.2f} ≥ +0.40 выше SMA(50) {sma50:g} (будни SPBFUT)",
+            f"выход из внутреннего бара над макс. материнской свечи {mother.high:g} (cp={cp:.2f}, объём {vol_ratio:.2f}×)",
+        ),
+        has_volume_confirm=vol_ratio >= 1.0,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -7291,6 +7385,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_sw10_6_hv12_s50_crypto_short",
         "swing_fib618_30_hv10_crypto_short",
         "swing_bear_wick20_hv10_short",
+        "swing_spear40_coiled2_s50_long",
     }
 )
 
@@ -7396,6 +7491,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_sw10_6_hv12_s50_crypto_short,
     detect_swing_fib618_30_hv10_crypto_short,
     detect_swing_bear_wick20_hv10_short,
+    detect_swing_spear40_coiled2_s50_long,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

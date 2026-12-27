@@ -227,6 +227,8 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         # Swing Pattern Lab discovered multi-day detectors (Iter 55: Fib 61.8% kiss crypto SHORT & red lower-wick 20d sweep SPBFUT SHORT)
         "swing_fib618_30_hv10_crypto_short",
         "swing_bear_wick20_hv10_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 56: Spearman rho(40) coiled inside-bar mother breakout SPBFUT LONG)
+        "swing_spear40_coiled2_s50_long",
     }
 )
 
@@ -377,6 +379,7 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_sw10_6_hv12_s50_crypto_short": "Ложный тест 10д мин. за 6д + отскок ниже SMA(50) на объёме ≥1.20× (крипто 24/7, шорт)",
     "swing_fib618_30_hv10_crypto_short": "Первый тест снизу 61.8% Fib (30д импульс) при SMA(20)<SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_bear_wick20_hv10_short": "Прокол 20д мин. с нижней тенью ≥50% и красным закрытием на объёме ≥1.00× (SPBFUT, шорт)",
+    "swing_spear40_coiled2_s50_long": "Спирмен ρ(40) ≥ +0.40 выше SMA(50) + внутренний бар → пробой макс. материнской свечи (SPBFUT, лонг)",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"

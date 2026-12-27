@@ -94,6 +94,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_shelf6_dry_s75_crypto_long,
     detect_swing_skew20_neg_short,
     detect_swing_sma20_kiss_hv10_crypto_short,
+    detect_swing_spear40_coiled2_s50_long,
     detect_swing_spring5_hv13_fade_crypto_short,
     detect_swing_starc20_up_brk_long,
     detect_swing_starc_sqz_up_long,
@@ -259,10 +260,11 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_sw10_6_hv12_s50_crypto_short",
             "swing_fib618_30_hv10_crypto_short",
             "swing_bear_wick20_hv10_short",
+            "swing_spear40_coiled2_s50_long",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 101
+    assert len(SWING_LAB_DETECTORS) == 102
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -5353,6 +5355,61 @@ def test_bear_wick20_hv10_short_triggers_guards_weekends_and_parity() -> None:
     low_vol = DailyBar(wick_bar.ts, wick_bar.open, wick_bar.high, wick_bar.low, wick_bar.close, 950.0)
     assert detect_swing_bear_wick20_hv10_short("BRH7", "BRH7_SPBFUT", [*bars, low_vol]) is None
     assert detect_swing_bear_wick20_hv10_short("BRH7", "BRH7_SPBFUT", sample[-40:]) is None
+
+
+def test_spear40_coiled2_s50_long_triggers_guards_weekends_and_parity() -> None:
+    d = datetime(2026, 4, 1, 0, 0, tzinfo=UTC)
+    wd_dates: list[datetime] = []
+    while len(wd_dates) < 130:
+        if d.weekday() < 5:
+            wd_dates.append(d)
+        d += timedelta(days=1)
+
+    bars: list[DailyBar] = []
+    # Smooth rising weekday trend puts Spearman rho(40) ~ +1.0 and last.close > SMA(50)
+    for j in range(127):
+        px = 100.0 + j * 0.4
+        bars.append(DailyBar(wd_dates[j], px - 0.1, px + 0.8, px - 0.8, px, 1000.0))
+    px_m = 100.0 + 127 * 0.4
+    mother = DailyBar(wd_dates[127], px_m - 0.5, px_m + 3.0, px_m - 2.0, px_m + 1.0, 1000.0)
+    inside = DailyBar(wd_dates[128], px_m + 0.2, px_m + 2.2, px_m - 1.2, px_m + 0.6, 900.0)
+    brk = DailyBar(wd_dates[129], px_m + 1.0, px_m + 4.5, px_m + 0.8, px_m + 4.2, 850.0)
+    sample = [*bars, mother, inside, brk]
+
+    cand = detect_swing_spear40_coiled2_s50_long("MXH7", "MXH7_SPBFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_spear40_coiled2_s50_long"
+    assert cand.direction == "long"
+    assert "swing_spear40_coiled2_s50_long" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_spear40_coiled2_s50_long" in SWING_SIGNAL_TYPES
+    assert "swing_spear40_coiled2_s50_long" in SWING_SIGNAL_LABELS_RU
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_spear40_coiled2_s50_long("MXH7", "MXH7_SPBFUT", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+    assert cand_120.stop_price == cand.stop_price
+
+    # Strict _SPBFUT scoping
+    assert detect_swing_spear40_coiled2_s50_long("SBER", "SBER_TQBR", sample) is None
+    assert detect_swing_spear40_coiled2_s50_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample) is None
+
+    # Weekend trigger blocked
+    sat = datetime(2026, 10, 31, 0, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    wknd = [*bars, mother, inside, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
+    assert detect_swing_spear40_coiled2_s50_long("MXH7", "MXH7_SPBFUT", wknd) is None
+
+    # Non-inside bar, failure to break mother.high, weak cp, low volume, short history block trigger
+    not_inside = DailyBar(inside.ts, px_m, px_m + 3.5, px_m - 1.0, px_m + 0.6, 900.0)
+    assert detect_swing_spear40_coiled2_s50_long("MXH7", "MXH7_SPBFUT", [*bars, mother, not_inside, brk]) is None
+    no_brk = DailyBar(brk.ts, px_m + 1.0, px_m + 3.2, px_m + 0.8, px_m + 2.8, 900.0)
+    assert detect_swing_spear40_coiled2_s50_long("MXH7", "MXH7_SPBFUT", [*bars, mother, inside, no_brk]) is None
+    weak_cp = DailyBar(brk.ts, px_m + 1.0, px_m + 12.0, px_m + 0.8, px_m + 4.2, 900.0)
+    assert detect_swing_spear40_coiled2_s50_long("MXH7", "MXH7_SPBFUT", [*bars, mother, inside, weak_cp]) is None
+    low_vol = DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.close, 750.0)
+    assert detect_swing_spear40_coiled2_s50_long("MXH7", "MXH7_SPBFUT", [*bars, mother, inside, low_vol]) is None
+    assert detect_swing_spear40_coiled2_s50_long("MXH7", "MXH7_SPBFUT", sample[-40:]) is None
 
 
 
