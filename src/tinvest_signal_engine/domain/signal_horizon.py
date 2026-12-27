@@ -231,6 +231,9 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_spear40_coiled2_s50_long",
         # Swing Pattern Lab discovered multi-day detectors (Iter 57: causal t-1 FUTOI jur-net Z60 coiled inside-bar mother breakout SPBFUT LONG)
         "swing_oi_jnz_coiled2_s50_long",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 58: FUTOI retail-long Z60 red lower-wick 10d sweep SPBFUT SHORT & 2-red HV reclaim fade crypto SHORT)
+        "swing_oi_rlz10_bwick10_short",
+        "swing_pb2_hv10_s50_crypto_short",
     }
 )
 
@@ -383,6 +386,8 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_bear_wick20_hv10_short": "Прокол 20д мин. с нижней тенью ≥50% и красным закрытием на объёме ≥1.00× (SPBFUT, шорт)",
     "swing_spear40_coiled2_s50_long": "Спирмен ρ(40) ≥ +0.40 выше SMA(50) + внутренний бар → пробой макс. материнской свечи (SPBFUT, лонг)",
     "swing_oi_jnz_coiled2_s50_long": "Юрлица MOEX FUTOI Z₆₀ ≥ +1.00 (t-1) выше SMA(50) + внутренний бар → пробой макс. материнской свечи (SPBFUT, лонг)",
+    "swing_oi_rlz10_bwick10_short": "Физики MOEX FUTOI Z₆₀ ≥ +1.00 (t-1) + прокол 10д мин. с нижней тенью ≥45% и красным закрытием (SPBFUT, шорт)",
+    "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"
