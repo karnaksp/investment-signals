@@ -153,6 +153,8 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_vdu3_dry80_s50_short,
     detect_swing_vdu20_hi40_hv120_long,
     detect_swing_vortex14_brk15_long,
+    detect_swing_vovgk70_ttm15_brk_lo5_red_short,
+    detect_swing_vovrs70_tr15_red_crypto_short,
     detect_swing_vpt_brk20_mid_short,
     detect_swing_vr2_10_exp_short,
     detect_swing_vsa_effort_no_res_short,
@@ -348,11 +350,13 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_oi_jnz_m10_dry70_red_short",
             "swing_oi_jnz_m10_gu04_doji_short",
             "swing_gk80_2grn_red_dry80_crypto_short",
+            "swing_vovgk70_ttm15_brk_lo5_red_short",
+            "swing_vovrs70_tr15_red_crypto_short",
             "swing_g2_uwick40_vr08_s50_crypto_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 119
+    assert len(SWING_LAB_DETECTORS) == 121
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 30
     for sig in expected:
@@ -7498,6 +7502,127 @@ def test_swing_gk80_2grn_red_dry80_crypto_short() -> None:
         trig,
     ]
     assert detect_swing_gk80_2grn_red_dry80_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", wide_last5) is None
+
+
+def test_swing_vovgk70_ttm15_brk_lo5_red_short() -> None:
+    wd_dates = _weekdays(130)
+    # 124 bars alternating wide/narrow range for high GK vol-of-vol baseline while keeping close tight (TTM squeeze)
+    bars = [
+        DailyBar(
+            wd_dates[j],
+            100.0,
+            105.0 if j % 2 == 0 else 100.6,
+            95.0 if j % 2 == 0 else 99.4,
+            100.0 + (0.2 if j % 2 == 0 else -0.2),
+            1000.0,
+        )
+        for j in range(124)
+    ]
+    # 5 calm uniform-range bars (low GK vol-of-vol <= 0.70), low >= 98.8
+    bars.extend(DailyBar(wd_dates[j], 100.0, 101.2, 98.8, 100.0, 1000.0) for j in range(124, 129))
+    # Red breakdown closing below 5d low (98.8)
+    trig = DailyBar(wd_dates[129], 99.5, 100.0, 97.5, 98.0, 900.0)
+    sample = [*bars, trig]
+
+    cand = detect_swing_vovgk70_ttm15_brk_lo5_red_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_vovgk70_ttm15_brk_lo5_red_short"
+    assert cand.direction == "short"
+    assert "swing_vovgk70_ttm15_brk_lo5_red_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_vovgk70_ttm15_brk_lo5_red_short" in SWING_SIGNAL_TYPES
+    assert "swing_vovgk70_ttm15_brk_lo5_red_short" in SWING_SIGNAL_LABELS_RU
+    assert detect_swing_vovgk70_ttm15_brk_lo5_red_short in SWING_LAB_DETECTORS
+
+    cand_120 = detect_swing_vovgk70_ttm15_brk_lo5_red_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Guards: non-TQBR, weekend, green bar, close above 5d low, high GK vol-of-vol in last 5, no TTM squeeze
+    assert detect_swing_vovgk70_ttm15_brk_lo5_red_short("SRH7", "SRH7_SPBFUT", sample) is None
+    assert detect_swing_vovgk70_ttm15_brk_lo5_red_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample) is None
+    sat = datetime(2026, 10, 31, 0, 0, tzinfo=UTC)
+    assert detect_swing_vovgk70_ttm15_brk_lo5_red_short("SBER", "SBER_TQBR", [*bars, DailyBar(sat, 99.5, 100.0, 97.5, 98.0, 900.0)]) is None
+    assert detect_swing_vovgk70_ttm15_brk_lo5_red_short("SBER", "SBER_TQBR", [*bars, DailyBar(wd_dates[129], 97.5, 98.6, 97.0, 98.2, 900.0)]) is None
+    assert detect_swing_vovgk70_ttm15_brk_lo5_red_short("SBER", "SBER_TQBR", [*bars, DailyBar(wd_dates[129], 99.5, 100.0, 98.9, 99.0, 900.0)]) is None
+    noisy_last5 = [
+        *bars[:-5],
+        *(
+            DailyBar(wd_dates[j], 100.0, 110.0 if j % 2 == 0 else 100.5, 98.8, 100.0, 1000.0)
+            for j in range(124, 129)
+        ),
+        trig,
+    ]
+    assert detect_swing_vovgk70_ttm15_brk_lo5_red_short("SBER", "SBER_TQBR", noisy_last5) is None
+    no_ttm = [
+        *(
+            DailyBar(
+                wd_dates[j],
+                100.0 + j * 4.0,
+                (105.0 if j % 2 == 0 else 100.6) + j * 4.0,
+                (95.0 if j % 2 == 0 else 99.4) + j * 4.0,
+                100.0 + j * 4.0,
+                1000.0,
+            )
+            for j in range(124)
+        ),
+        *(DailyBar(wd_dates[j], 596.0, 597.0, 595.0, 596.0, 1000.0) for j in range(124, 129)),
+        DailyBar(wd_dates[129], 595.5, 596.0, 593.0, 593.5, 900.0),
+    ]
+    assert detect_swing_vovgk70_ttm15_brk_lo5_red_short("SBER", "SBER_TQBR", no_ttm) is None
+
+
+def test_swing_vovrs70_tr15_red_crypto_short() -> None:
+    wd_dates = _weekdays(130)
+    # 124 bars alternating wide/narrow RS range (high RS vol-of-vol baseline)
+    bars = [
+        DailyBar(
+            wd_dates[j],
+            100.0,
+            105.0 if j % 2 == 0 else 100.6,
+            95.0 if j % 2 == 0 else 99.4,
+            100.0,
+            1000.0,
+        )
+        for j in range(124)
+    ]
+    # 5 calm uniform bars (low RS vol-of-vol <= 0.70)
+    bars.extend(DailyBar(wd_dates[j], 100.0, 101.0, 99.0, 100.0, 1000.0) for j in range(124, 129))
+    # Red TR >= 1.50x expansion bar (ATR20 ~ 4.4, TR=10.0 -> 2.27x >= 1.50x)
+    trig = DailyBar(wd_dates[129], 101.0, 102.0, 92.0, 93.0, 900.0)
+    sample = [*bars, trig]
+
+    cand = detect_swing_vovrs70_tr15_red_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_vovrs70_tr15_red_crypto_short"
+    assert cand.direction == "short"
+    assert "swing_vovrs70_tr15_red_crypto_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_vovrs70_tr15_red_crypto_short" in SWING_SIGNAL_TYPES
+    assert "swing_vovrs70_tr15_red_crypto_short" in SWING_SIGNAL_LABELS_RU
+    assert detect_swing_vovrs70_tr15_red_crypto_short in SWING_LAB_DETECTORS
+
+    cand_120 = detect_swing_vovrs70_tr15_red_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Weekend trigger allowed on 24/7 crypto perps
+    sat = datetime(2026, 10, 31, 0, 0, tzinfo=UTC)
+    assert detect_swing_vovrs70_tr15_red_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, DailyBar(sat, 101.0, 102.0, 92.0, 93.0, 900.0)]) is not None
+
+    # Strict crypto-only scope + guards
+    assert detect_swing_vovrs70_tr15_red_crypto_short("AAPLPERPA", "AAPLPERPA_SPBDMFUT", sample) is None
+    assert detect_swing_vovrs70_tr15_red_crypto_short("SBER", "SBER_TQBR", sample) is None
+    assert detect_swing_vovrs70_tr15_red_crypto_short("BRF7", "BRF7_SPBFUT", sample) is None
+    assert detect_swing_vovrs70_tr15_red_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, DailyBar(wd_dates[129], 93.0, 102.0, 92.0, 101.0, 900.0)]) is None
+    assert detect_swing_vovrs70_tr15_red_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, DailyBar(wd_dates[129], 100.5, 101.0, 99.0, 99.5, 900.0)]) is None
+    noisy_last5 = [
+        *bars[:-5],
+        *(
+            DailyBar(wd_dates[j], 100.0, 110.0 if j % 2 == 0 else 100.5, 90.0 if j % 2 == 0 else 99.5, 100.0, 1000.0)
+            for j in range(124, 129)
+        ),
+        trig,
+    ]
+    assert detect_swing_vovrs70_tr15_red_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", noisy_last5) is None
 
 
 

@@ -10626,6 +10626,183 @@ def detect_swing_gk80_2grn_red_dry80_crypto_short(
     )
 
 
+def _pop_std(values: Sequence[float]) -> float:
+    if len(values) < 2:
+        return 0.0
+    mean = sum(values) / len(values)
+    return math.sqrt(sum((x - mean) ** 2 for x in values) / len(values))
+
+
+def _rogers_satchell_var(bar: DailyBar) -> float:
+    if bar.open > 0.0 and bar.close > 0.0 and bar.low > 0.0 and bar.high >= bar.low:
+        return max(
+            math.log(bar.high / bar.close) * math.log(bar.high / bar.open)
+            + math.log(bar.low / bar.close) * math.log(bar.low / bar.open),
+            0.0,
+        )
+    return 0.0
+
+
+def _garman_klass_var(bar: DailyBar) -> float:
+    gk_c = 2.0 * math.log(2.0) - 1.0
+    if bar.low > 0.0 and bar.open > 0.0 and bar.close > 0.0 and bar.high >= bar.low:
+        return max(
+            0.5 * (math.log(bar.high / bar.low) ** 2)
+            - gk_c * (math.log(bar.close / bar.open) ** 2),
+            0.0,
+        )
+    return 0.0
+
+
+def detect_swing_vovgk70_ttm15_brk_lo5_red_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a 5-weekday-low red breakdown under GK Vol-of-Vol + TTM squeeze on ``_TQBR``.
+
+    Zero EMA, zero SMA(50), zero volume filter; strictly scoped to ``_TQBR``
+    because cross-markets fail (``OKX3 -0.13%``, ``YFEQ -0.76%``, ``OKXEQ -0.04%``,
+    ``SP2Y -0.24%``). Uses weekday bars for signal geometry (skips weekend triggers).
+
+    Iter 74 (TQ_wd 61, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - [PA|AP] n=578, tr=+0.96%, oW=53.4%, oo=+0.54%, oP=1.47, all=+0.79%,
+      aW=58.0%, aP=1.72, H=(+1.05,+0.53), ex=+0.35%, tCl=+3.26, sh=0.031,
+      T+=43/61, 4/4 yrs > +0.40% (23:+1.12, 24:+0.95, 25:+0.40, 26:+1.02),
+      NND/NMJ/L2Y/RW->RW all [PA|AP], CD 3/5/7 [PA], plateau 25/27 (92.6%),
+      6/6 controls dominated, UQ_ALL=71 [PA|AP] (+0.63%, oW=58.6%, oP=1.53,
+      ex=+0.28%), UQ_NND=58 [PA|AP] (+0.81%, oP=2.06), EXCL_TOP2=342 [PA|AP],
+      50/50 TQ_ALL_S dSR=+0.002, dDD=+0.7pp.
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR"):
+        return None
+    if bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 55:
+        return None
+    last = wb[-1]
+    if last.close >= last.open:
+        return None
+    low5 = min(b.low for b in wb[-6:-1])
+    if last.close >= low5:
+        return None
+    gk_vols = [math.sqrt(_garman_klass_var(wb[j])) for j in range(-21, -1)]
+    gk_std_long = _pop_std(gk_vols)
+    if gk_std_long <= 1e-12:
+        return None
+    vov_ratio = _pop_std(gk_vols[-5:]) / gk_std_long
+    if vov_ratio > 0.70:
+        return None
+    closes20 = [wb[j].close for j in range(-21, -1)]
+    trs20 = [
+        max(
+            wb[j].high - wb[j].low,
+            abs(wb[j].high - wb[j - 1].close),
+            abs(wb[j].low - wb[j - 1].close),
+        )
+        for j in range(-21, -1)
+    ]
+    atr20 = sum(trs20) / len(trs20)
+    if atr20 <= 1e-12:
+        return None
+    ttm_ratio = (2.0 * _pop_std(closes20)) / atr20
+    if ttm_ratio >= 1.50:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_vovgk70_ttm15_brk_lo5_red_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Сжатие vol-of-vol Garman-Klass ({vov_ratio:.2f} ≤ 0.70) + TTM ({ttm_ratio:.2f} < 1.50)",
+            f"красный пробой 5д минимума ({low5:.2f}, закрытие {last.close:.2f}, шорт)",
+        ),
+    )
+
+
+def detect_swing_vovrs70_tr15_red_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a red TR >= 1.50x expansion out of drift-free RS Vol-of-Vol compression.
+
+    Strictly scoped to 24/7 crypto perpetuals on ``_SPBDMFUT`` (``_is_crypto_perp``);
+    equity perps fail (``OKXEQ -0.84%`` n=44, ``YFEQ -0.05%`` n=124), reinforcing
+    the ``SPBDMFUT_CRYPTO/EQ`` split. Zero EMA, zero SMA(50), zero volume filter.
+
+    Iter 74 (OKX3 3Y raw 24/7, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - [PA|AP] n=117, tr=+2.05%, oW=66.0%, oo=+1.54%, oP=1.90, all=+1.85%,
+      aW=67.5%, aP=2.20, H=(+2.07,+1.63), tCl=+2.13, sh=0.231, T+=4/5,
+      3/3 yrs > +1.53% (24:+1.53, 25:+1.86, 26:+2.19), NND/NO_MAR [PA|AP],
+      CD 3/5/7 [PA], HZ 5/7/10 [PA] monotonic (+1.85 -> +2.10 -> +2.13%),
+      plateau 25/27 (92.6%), 5/5 controls dominated,
+      UQ_ALL=23 [PA|AP] (+1.12%, oW=80.0%, oP=1.43),
+      EXCL_TOP2=58 [PA|AP] (+1.73%, T+=5/5),
+      50/50 OKX3_S dSR=+0.009, dDD=+4.3pp.
+    """
+    iu = instrument_id.upper()
+    if not bars or not iu.endswith("_SPBDMFUT") or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = list(bars[-120:])
+    if len(wb) < 55:
+        return None
+    last = wb[-1]
+    if last.close >= last.open:
+        return None
+    trs20 = [
+        max(
+            wb[j].high - wb[j].low,
+            abs(wb[j].high - wb[j - 1].close),
+            abs(wb[j].low - wb[j - 1].close),
+        )
+        for j in range(-21, -1)
+    ]
+    atr20 = sum(trs20) / len(trs20)
+    if atr20 <= 1e-12:
+        return None
+    tr_last = max(last.high - last.low, abs(last.high - wb[-2].close), abs(last.low - wb[-2].close))
+    tr_ratio = tr_last / atr20
+    if tr_ratio < 1.50:
+        return None
+    rs_vols = [math.sqrt(_rogers_satchell_var(wb[j])) for j in range(-21, -1)]
+    rs_std_long = _pop_std(rs_vols)
+    if rs_std_long <= 1e-12:
+        return None
+    vov_ratio = _pop_std(rs_vols[-5:]) / rs_std_long
+    if vov_ratio > 0.70:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_vovrs70_tr15_red_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Сжатие vol-of-vol Rogers-Satchell ({vov_ratio:.2f} ≤ 0.70, крипто 24/7)",
+            f"красный импульс расширения TR/TR₂₀ = {tr_ratio:.2f}× ≥ 1.50× (шорт)",
+        ),
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -10773,6 +10950,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_oi_jnz_m10_dry70_red_short",
         "swing_oi_jnz_m10_gu04_doji_short",
         "swing_gk80_2grn_red_dry80_crypto_short",
+        "swing_vovgk70_ttm15_brk_lo5_red_short",
+        "swing_vovrs70_tr15_red_crypto_short",
         "swing_pb2_hv10_s50_crypto_short",
         "swing_tax_bwick20_short",
         "swing_bwick20_grn_short",
@@ -10900,6 +11079,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_ttm15_2grn_red_hv12_crypto_short,
     detect_swing_yzttm15_grn_red_hv10_short,
     detect_swing_gk80_2grn_red_dry80_crypto_short,
+    detect_swing_vovgk70_ttm15_brk_lo5_red_short,
+    detect_swing_vovrs70_tr15_red_crypto_short,
     detect_swing_g2_uwick40_vr08_s50_crypto_short,
 )
 
