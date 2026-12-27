@@ -5641,6 +5641,138 @@ def detect_swing_cmo20_xm20_hv120_short(
     )
 
 
+def _demarker_at(bars: Sequence[DailyBar], idx: int, period: int = 14) -> float | None:
+    """Return unsmoothed Tom DeMark DeMarker(period) at ``idx`` on ``[0.0, 1.0]``."""
+    if idx < period or period <= 0:
+        return None
+    demax = 0.0
+    demin = 0.0
+    for j in range(idx - period + 1, idx + 1):
+        dh = bars[j].high - bars[j - 1].high
+        dl = bars[j - 1].low - bars[j].low
+        if dh > 0.0:
+            demax += dh
+        if dl > 0.0:
+            demin += dl
+    total = demax + demin
+    return demax / total if total > 0.0 else 0.5
+
+
+def detect_swing_hi40_vdu5_crypto_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect 5d volume dry-up coil breaking above 40d closing high (crypto SPBDMFUT, LONG).
+
+    Zero EMA, zero SMA(50), zero RSI2/IBS mean reversion, zero volume-spike requirement.
+    Restricted strictly to 24/7 crypto perpetuals on ``SPBDMFUT`` because ``OKX_EQ``
+    (short 2026 history, thin weekend volume) failed (-1.10%), ``TQBR`` had negative
+    excess vs ``IMOEX`` (-0.47%), and ``SPBFUT`` failed (n=7, -0.76%). Requires prior
+    5-bar mean volume ``<= 0.85 * avg20_vol``, fresh 40-bar closing high breakout
+    (``prev.close <= hi40 < last.close``), and ``close_pos >= 0.60`` on trailing 120 bars.
+    """
+    if not instrument_id.upper().endswith("_SPBDMFUT") or not _is_crypto_perp(
+        ticker, instrument_id
+    ):
+        return None
+    wb = bars[-120:]
+    if len(wb) < 42:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if _bar_close_pos(last) < 0.60:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    prior_vdu = (sum(b.volume for b in wb[-6:-1]) / 5.0) / avg_vol
+    if prior_vdu > 0.85:
+        return None
+    hi40 = max(b.close for b in wb[-41:-1])
+    if not (prev.close <= hi40 and last.close > hi40):
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_hi40_vdu5_crypto_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Затухание объёма 5д ({prior_vdu:.2f}× ≤ 0.85× avg20_vol)",
+            f"свежий пробой 40д макс. закрытий {hi40:g} (крипто 24/7, без EMA/RSI2)",
+        ),
+        has_volume_confirm=vol_ratio >= 1.20,
+    )
+
+
+def detect_swing_dem14_x45_hv120_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect unsmoothed DeMarker(14) cross <= 0.45 + 5d close breakdown on HV>=1.20x (TQBR).
+
+    Zero EMA, zero SMA(50), zero MAD/IQR/CMF/MFI. Restricted strictly to ``TQBR`` on
+    weekday-filtered trailing 120 bars (skipping weekend triggers) because ``SPBFUT``,
+    crypto (``YFC5`` -0.05%), and US equity perpetuals failed train/OOS gates. Requires
+    ``DeMarker(14)`` crossing from ``> 0.45`` to ``<= 0.45``, ``close < lo5``,
+    ``close_pos <= 0.40``, and ``volume >= 1.20 * avg20_vol``.
+    """
+    if not instrument_id.upper().endswith("_TQBR"):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 28:
+        return None
+    last = wb[-1]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.20:
+        return None
+    lo5 = min(b.close for b in wb[-6:-1])
+    if last.close >= lo5:
+        return None
+    cur_dem = _demarker_at(wb, len(wb) - 1, period=14)
+    prv_dem = _demarker_at(wb, len(wb) - 2, period=14)
+    if cur_dem is None or prv_dem is None or not (prv_dem > 0.45 and cur_dem <= 0.45):
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_dem14_x45_hv120_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"DeMarker(14): переход {prv_dem:.2f} → {cur_dem:.2f} ≤ 0.45",
+            f"пробой 5д мин. закрытий {lo5:g} на объёме {vol_ratio:.2f}× ≥ 1.20× (без EMA)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -5726,6 +5858,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_aroon20_dn_hv120_short",
         "swing_body_comp5_exp15_short",
         "swing_cmo20_xm20_hv120_short",
+        "swing_hi40_vdu5_crypto_long",
+        "swing_dem14_x45_hv120_short",
     }
 )
 
@@ -5809,6 +5943,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_aroon20_dn_hv120_short,
     detect_swing_body_comp5_exp15_short,
     detect_swing_cmo20_xm20_hv120_short,
+    detect_swing_hi40_vdu5_crypto_long,
+    detect_swing_dem14_x45_hv120_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

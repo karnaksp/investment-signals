@@ -191,6 +191,9 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         # Swing Pattern Lab discovered multi-day detectors (Iter 41: body compression expansion & CMO20 cross TQBR)
         "swing_body_comp5_exp15_short",
         "swing_cmo20_xm20_hv120_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 42: VDU->40d high crypto LONG & DeMarker14 TQBR short)
+        "swing_hi40_vdu5_crypto_long",
+        "swing_dem14_x45_hv120_short",
     }
 )
 
@@ -319,6 +322,8 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_aroon20_dn_hv120_short": "Aroon(20) Down≥80 / Up≤30 (пробой 5д мин. на объёме ≥1.20×, SPBFUT)",
     "swing_body_comp5_exp15_short": "Сжатие тел свечей 5д → медвежье расширение ≥1.50× (пробой 5д мин., объём ≥1.00×, TQBR)",
     "swing_cmo20_xm20_hv120_short": "Chande CMO(20) пересечение −20 вниз (пробой 5д мин. на объёме ≥1.20×, TQBR)",
+    "swing_hi40_vdu5_crypto_long": "Затухание объёма 5д ≤0.85× → пробой 40д макс. закрытий (крипто 24/7, лонг)",
+    "swing_dem14_x45_hv120_short": "DeMarker(14) пересечение 0.45 вниз (пробой 5д мин. на объёме ≥1.20×, TQBR)",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"
