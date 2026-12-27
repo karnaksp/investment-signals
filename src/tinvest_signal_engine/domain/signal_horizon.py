@@ -208,6 +208,9 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         # Swing Pattern Lab discovered multi-day detectors (Iter 47: Measured Move Down VDU TQBR & Kendall regime flip SPBFUT LONG)
         "swing_mmd_20_10_vdu_short",
         "swing_kflip40_10_vr08_long",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 48: RCR(5/5)<=0.65 & Kendall tau(20)+7d pause TQBR SHORT)
+        "swing_rcr_hl_5_65_short",
+        "swing_kpause20_7_short",
     }
 )
 
@@ -347,6 +350,8 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_iw5_brk_s50_short": "Rolling Inside-Week (5д внутри пред. 5д) пробой вниз ниже SMA(50) (TQBR, шорт)",
     "swing_mmd_20_10_vdu_short": "Measured Move Down (AB ≥3.5×ATR, откат BC 20–62% с сухим объёмом) пробой вниз (TQBR, шорт)",
     "swing_kflip40_10_vr08_long": "Kendall τ(40)≥0.30 + выход из паузы τ(10)→≥0.40 пробой 5д макс. (SPBFUT, лонг)",
+    "swing_rcr_hl_5_65_short": "Сжатие диапазона RCR(5/5) ≤ 0.65 → пробой 5д мин. закрытий вниз (TQBR, шорт)",
+    "swing_kpause20_7_short": "Kendall τ(20) ≤ −0.30 + 7д пауза |τ(7)| ≤ 0.35 → пробой 5д мин. вниз (TQBR, шорт)",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"

@@ -55,6 +55,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_itrend_pb_short,
     detect_swing_iw5_brk_s50_short,
     detect_swing_kflip40_10_vr08_long,
+    detect_swing_kpause20_7_short,
     detect_swing_kt20_m35_clsh5_short,
     detect_swing_kurt30_hi2_short,
     detect_swing_kvo_sig_dn_ols_short,
@@ -79,6 +80,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_ols20_snap_short,
     detect_swing_pb_below_mid_short,
     detect_swing_pk5_20_lo75_s50_short,
+    detect_swing_rcr_hl_5_65_short,
     detect_swing_rect_bot_hv120_long,
     detect_swing_rect_top_tol06_short,
     detect_swing_rs_pb_cont_short,
@@ -237,10 +239,12 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_iw5_brk_s50_short",
             "swing_mmd_20_10_vdu_short",
             "swing_kflip40_10_vr08_long",
+            "swing_rcr_hl_5_65_short",
+            "swing_kpause20_7_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 90
+    assert len(SWING_LAB_DETECTORS) == 92
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -4597,6 +4601,127 @@ def test_swing_kflip40_10_vr08_long_trigger_parity_and_guards() -> None:
     down = [DailyBar(wd_dates[j], 150.0 - j * 0.4, 151.0 - j * 0.4, 149.0 - j * 0.4, 150.0 - j * 0.4, 1000.0) for j in range(130)]
     assert detect_swing_kflip40_10_vr08_long("MXH7", "MXH7_SPBFUT", [*down, brk]) is None
     assert detect_swing_kflip40_10_vr08_long("MXH7", "MXH7_SPBFUT", sample[-40:]) is None
+
+
+def test_swing_rcr_hl_5_65_short_trigger_parity_and_guards() -> None:
+    wd_dates = _weekdays(135)
+    # 119 bars flat, then early 5d wide range (H-L=6.0), late 5d tight range (H-L=3.0 => RCR=0.50 <= 0.65)
+    bars = [DailyBar(wd_dates[j], 100.0, 102.0, 98.0, 100.0, 1000.0) for j in range(120)]
+    for k in range(5):
+        bars.append(DailyBar(wd_dates[120 + k], 100.0, 103.0, 97.0, 100.0 + (k % 2) * 0.2, 1000.0))
+    for k in range(5):
+        bars.append(DailyBar(wd_dates[125 + k], 100.0, 101.5, 98.5, 100.0 - (k % 2) * 0.1, 1000.0))
+    brk = DailyBar(wd_dates[130], 99.8, 100.2, 97.5, 98.0, 1200.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_rcr_hl_5_65_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_rcr_hl_5_65_short"
+    assert cand.direction == "short"
+    assert "swing_rcr_hl_5_65_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_rcr_hl_5_65_short" in SWING_SIGNAL_TYPES
+    assert "swing_rcr_hl_5_65_short" in SWING_SIGNAL_LABELS_RU
+
+    # Parity with trailing 120-bar live window
+    cand_120 = detect_swing_rcr_hl_5_65_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+    assert cand_120.stop_price == cand.stop_price
+
+    # Strict TQBR gating and weekend guard
+    assert detect_swing_rcr_hl_5_65_short("MXH7", "MXH7_SPBFUT", sample) is None
+    assert detect_swing_rcr_hl_5_65_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample) is None
+    sat = datetime(2026, 12, 26, tzinfo=UTC)
+    assert (
+        detect_swing_rcr_hl_5_65_short(
+            "SBER", "SBER_TQBR", [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
+        )
+        is None
+    )
+
+    # Expanding late range (RCR > 0.65) blocks trigger
+    wide_late = list(bars)
+    for idx in range(125, 130):
+        b = wide_late[idx]
+        wide_late[idx] = DailyBar(b.ts, b.open, 103.0, 97.0, b.close, b.volume)
+    assert detect_swing_rcr_hl_5_65_short("SBER", "SBER_TQBR", [*wide_late, brk]) is None
+
+    # Weak volume (<1.0x avg20) or weak close_pos (>0.40) or short history blocks trigger
+    assert (
+        detect_swing_rcr_hl_5_65_short(
+            "SBER", "SBER_TQBR", [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.close, 800.0)]
+        )
+        is None
+    )
+    weak_cp = DailyBar(brk.ts, brk.open, brk.high, 94.0, brk.close, brk.volume)
+    assert detect_swing_rcr_hl_5_65_short("SBER", "SBER_TQBR", [*bars, weak_cp]) is None
+    assert detect_swing_rcr_hl_5_65_short("SBER", "SBER_TQBR", sample[-20:]) is None
+
+
+def test_swing_kpause20_7_short_trigger_parity_and_guards() -> None:
+    wd_dates = _weekdays(135)
+    # 123 falling bars so tau(20) <= -0.30, followed by 7 choppy sideways bars (|tau(7)| <= 0.35), then breakdown < lo5
+    closes = [180.0 - j * 0.5 for j in range(123)]
+    closes.extend([118.0, 120.0, 118.5, 120.2, 118.2, 120.0, 118.4])
+    bars = [DailyBar(wd_dates[j], c + 0.3, c + 1.0, c - 1.0, c, 1000.0) for j, c in enumerate(closes)]
+    brk = DailyBar(wd_dates[130], 118.5, 118.8, 116.0, 116.3, 1200.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_kpause20_7_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_kpause20_7_short"
+    assert cand.direction == "short"
+    assert "swing_kpause20_7_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_kpause20_7_short" in SWING_SIGNAL_TYPES
+    assert "swing_kpause20_7_short" in SWING_SIGNAL_LABELS_RU
+
+    # Parity with trailing 120-bar live window
+    cand_120 = detect_swing_kpause20_7_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+    assert cand_120.stop_price == cand.stop_price
+
+    # Strict TQBR gating and weekend guard
+    assert detect_swing_kpause20_7_short("MXH7", "MXH7_SPBFUT", sample) is None
+    assert detect_swing_kpause20_7_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample) is None
+    sat = datetime(2026, 12, 26, tzinfo=UTC)
+    assert (
+        detect_swing_kpause20_7_short(
+            "SBER", "SBER_TQBR", [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
+        )
+        is None
+    )
+
+    # Rising 20d trend fails tau20 <= -0.30 guard
+    up_closes = [100.0 + j * 0.5 for j in range(123)] + [161.0, 163.0, 161.5, 163.2, 161.2, 163.0, 161.4]
+    up_bars = [DailyBar(wd_dates[j], c - 0.3, c + 1.0, c - 1.0, c, 1000.0) for j, c in enumerate(up_closes)]
+    assert (
+        detect_swing_kpause20_7_short(
+            "SBER", "SBER_TQBR", [*up_bars, DailyBar(wd_dates[130], 161.5, 161.8, 158.0, 158.3, 1200.0)]
+        )
+        is None
+    )
+
+    # Steep monotonic 7d leg fails |tau7| <= 0.35 pause guard
+    mono_closes = [180.0 - j * 0.5 for j in range(123)] + [125.0, 124.0, 123.0, 122.0, 121.0, 120.0, 119.0]
+    mono_bars = [DailyBar(wd_dates[j], c + 0.3, c + 1.0, c - 1.0, c, 1000.0) for j, c in enumerate(mono_closes)]
+    assert (
+        detect_swing_kpause20_7_short(
+            "SBER", "SBER_TQBR", [*mono_bars, DailyBar(wd_dates[130], 119.0, 119.2, 116.0, 116.3, 1200.0)]
+        )
+        is None
+    )
+
+    # Weak volume (<1.0x avg20) or weak close_pos (>0.40) or short history blocks trigger
+    assert (
+        detect_swing_kpause20_7_short(
+            "SBER", "SBER_TQBR", [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.close, 800.0)]
+        )
+        is None
+    )
+    weak_cp = DailyBar(brk.ts, brk.open, brk.high, 110.0, brk.close, brk.volume)
+    assert detect_swing_kpause20_7_short("SBER", "SBER_TQBR", [*bars, weak_cp]) is None
+    assert detect_swing_kpause20_7_short("SBER", "SBER_TQBR", sample[-20:]) is None
 
 
 

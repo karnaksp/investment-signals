@@ -6398,6 +6398,132 @@ def detect_swing_kflip40_10_vr08_long(
     )
 
 
+def detect_swing_rcr_hl_5_65_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect non-EMA 5d/5d Range Contraction Ratio (mean(H-L) <= 0.65x prior) breakdown (TQBR, SHORT).
+
+    Born from the Iteration 47 ``spen_20_10_nov_S`` ablation showing pure range
+    contraction carries the edge without a pole or SMA(50). Zero EMA, zero SMA(50),
+    zero oscillators. Restricted strictly to ``TQBR`` on weekday-filtered trailing
+    120 bars (skipping weekend triggers). Passes ``TQ_wd`` (+1.25%, oWR=65.3%,
+    oo=+1.55%, oPF=1.72, H=(+1.18,+1.32), tCl=+4.02, ex=+1.01%, 4/4 years >0,
+    NO_NOVDEC +1.23%, days=730 +1.14%, ov=0.86, uq=42/+1.01%, dSR=+0.010,
+    dDD=+0.43pp), ``TQ_rw`` (+1.09%, oPF=1.85, ex=+0.57%, 4/4 years >0),
+    14/14 [PA] plateau, 4/4 [PA] horizons, and crushes ``no_conv``, ``div_120``,
+    and ``inv_L`` controls.
+    """
+    if not instrument_id.upper().endswith("_TQBR"):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 25:
+        return None
+    last = wb[-1]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    late = wb[-6:-1]
+    late_min = min(b.close for b in late)
+    if last.close >= late_min:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0 or last.volume < avg_vol:
+        return None
+    early = wb[-11:-6]
+    r_early = sum(b.high - b.low for b in early) / 5.0
+    if r_early <= 0.0:
+        return None
+    r_late = sum(b.high - b.low for b in late) / 5.0
+    rcr = r_late / r_early
+    if rcr > 0.65:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_rcr_hl_5_65_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Сжатие диапазона RCR(5/5)={rcr:.2f} ≤ 0.65 (сужение волатильности без EMA/SMA50)",
+            f"пробой 5д мин. закрытий ({late_min:g}) на объёме {vol_ratio:.2f}× ≥ 1.00×",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def detect_swing_kpause20_7_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect non-EMA Kendall tau(20)<=-0.30 downtrend + 7d pause (|tau7|<=0.35) breakdown (TQBR, SHORT).
+
+    Isolated from the ``CTRL_no_flip`` ablation of ``kflip20_7_vr100_S`` in Iteration 48.
+    Zero EMA, zero SMA(50), zero oscillators. Restricted strictly to ``TQBR`` on
+    weekday-filtered trailing 120 bars (skipping weekend triggers). Passes ``TQ_wd``
+    (+1.38%, oWR=69.2%, oo=+1.75%, oPF=2.87, H=(+1.42,+1.33), tCl=+5.33, ex=+0.28%,
+    4/4 years >0, NO_NOVDEC +1.45%, days=730 +1.32%, ov=0.91, uq=34/+0.85%,
+    dSR=+0.022, dDD=+0.16pp, ov vs rcr_hl_5_65=0.14), ``TQ_rw`` (+1.17%, oPF=2.41,
+    ex=+0.62%, 4/4 years >0), 17/17 [PA] plateau, 4/4 [PA] horizons, and beats
+    ``no_long``, ``inv_long``, ``no_chop``, and ``inv_L`` controls.
+    """
+    if not instrument_id.upper().endswith("_TQBR"):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 25:
+        return None
+    last = wb[-1]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    lo5 = min(b.close for b in wb[-6:-1])
+    if last.close >= lo5:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0 or last.volume < avg_vol:
+        return None
+    tau20 = _kendall_tau_time([b.close for b in wb[-21:-1]])
+    if tau20 > -0.30:
+        return None
+    tau7 = _kendall_tau_time([b.close for b in wb[-8:-1]])
+    if abs(tau7) > 0.35:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_kpause20_7_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Kendall τ(20)={tau20:.2f} ≤ −0.30 + 7д пауза |τ(7)|={abs(tau7):.2f} ≤ 0.35 (без EMA)",
+            f"пробой 5д мин. закрытий ({lo5:g}) на объёме {vol_ratio:.2f}× ≥ 1.00×",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -6494,6 +6620,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_iw5_brk_s50_short",
         "swing_mmd_20_10_vdu_short",
         "swing_kflip40_10_vr08_long",
+        "swing_rcr_hl_5_65_short",
+        "swing_kpause20_7_short",
     }
 )
 
@@ -6588,6 +6716,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_iw5_brk_s50_short,
     detect_swing_mmd_20_10_vdu_short,
     detect_swing_kflip40_10_vr08_long,
+    detect_swing_rcr_hl_5_65_short,
+    detect_swing_kpause20_7_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
