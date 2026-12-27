@@ -5218,6 +5218,149 @@ def detect_swing_rect_top_tol06_short(
     )
 
 
+def _volume_weighted_roc(bars: Sequence[DailyBar], period: int = 10) -> float | None:
+    """Return volume-weighted percentage return over the trailing ``period`` bars."""
+    if len(bars) < period + 1:
+        return None
+    sub = bars[-(period + 1) :]
+    num = 0.0
+    den = 0.0
+    for i in range(1, len(sub)):
+        prev_close = sub[i - 1].close
+        vol = sub[i].volume
+        if prev_close > 0.0 and vol > 0.0:
+            num += ((sub[i].close / prev_close) - 1.0) * vol
+            den += vol
+    if den <= 0.0:
+        return 0.0
+    return 100.0 * num / den
+
+
+def detect_swing_mad10_dim_hv120_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect close-only MAD(10) compression + Wilder DI->DI+ breakdown on HV>=1.20x (MOEX only).
+
+    Zero EMA, zero SMA(50), zero CMF, zero MFI, zero IQR. Excludes crypto and US equity
+    perpetuals because crypto OOS unique trades vs AP_117 were negative (-2.08%) and 2y
+    US equities were negative (-1.35%). Uses weekday-filtered trailing 120 bars (skipping
+    weekend triggers). Requires ``MAD(close[-11:-1]) <= 0.65 * ATR(14)``, Wilder
+    ``DI-(14) > DI+(14)``, fresh 5-bar closing breakdown, ``close_pos <= 0.40``, and
+    ``volume >= 1.20 * avg20_vol``.
+    """
+    if _is_crypto_perp(ticker, instrument_id) or _is_us_equity_perp(ticker, instrument_id):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 50:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.20:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    mad_val = _close_mad([b.close for b in wb[-11:-1]])
+    if mad_val > 0.65 * atr14:
+        return None
+    adx_series = _wilder_adx_di(wb[-50:], period=14)
+    if not adx_series:
+        return None
+    _, plus_di, minus_di = adx_series[-1]
+    if minus_di <= plus_di:
+        return None
+    lo5 = min(b.close for b in wb[-6:-1])
+    if not (prev.close >= lo5 and last.close < lo5):
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_mad10_dim_hv120_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Сжатие MAD(10) закрытий ({mad_val / atr14:.2f} ATR14 ≤ 0.65)",
+            f"Wilder −DI ({minus_di:.1f}) > +DI ({plus_di:.1f})",
+            f"пробой 5д мин. {lo5:g} на объёме {vol_ratio:.2f}× ≥ 1.20× (без EMA)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def detect_swing_vwroc10_dn_hv120_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect volume-weighted ROC(10) cross below -0.3% + 5d close breakdown on HV>=1.20x (TQBR).
+
+    Zero EMA, zero SMA(50), zero MAD, zero IQR, zero CMF/MFI. Restricted to ``TQBR``
+    because ``SPBFUT`` (-0.165%), ``OKX_EQ`` (-0.112%), ``YF_EQ`` (-0.845%), and
+    ``OKX_3Y`` unique trades (-4.32%) failed validation. Uses weekday-filtered trailing
+    120 bars (skipping weekend triggers). Requires fresh cross of ``VW-ROC(10)`` below
+    ``-0.3%``, close below the prior 5-bar closing low, ``close_pos <= 0.40``, and
+    ``volume >= 1.20 * avg20_vol``.
+    """
+    if not instrument_id.upper().endswith("_TQBR"):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 40:
+        return None
+    last = wb[-1]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.20:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    vw_prev = _volume_weighted_roc(wb[:-1], period=10)
+    vw_now = _volume_weighted_roc(wb, period=10)
+    if vw_prev is None or vw_now is None or not (vw_prev >= -0.3 and vw_now < -0.3):
+        return None
+    lo5 = min(b.close for b in wb[-6:-1])
+    if last.close >= lo5:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_vwroc10_dn_hv120_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Объёмный VW-ROC(10) пробил −0.3% вниз ({vw_prev:+.2f}%→{vw_now:+.2f}%)",
+            f"пробой 5д мин. закрытий {lo5:g} на объёме {vol_ratio:.2f}× ≥ 1.20× (без EMA)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -5297,6 +5440,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_rect_bot_hv120_long",
         "swing_mad10_cmf20_m05_hv120_short",
         "swing_rect_top_tol06_short",
+        "swing_mad10_dim_hv120_short",
+        "swing_vwroc10_dn_hv120_short",
     }
 )
 
@@ -5374,6 +5519,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_rect_bot_hv120_long,
     detect_swing_mad10_cmf20_m05_hv120_short,
     detect_swing_rect_top_tol06_short,
+    detect_swing_mad10_dim_hv120_short,
+    detect_swing_vwroc10_dn_hv120_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
