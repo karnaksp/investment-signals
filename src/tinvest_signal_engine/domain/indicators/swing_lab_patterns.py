@@ -10991,6 +10991,152 @@ def detect_swing_oi_doi6_m05_vovpk75_ib_red_short(
     )
 
 
+def detect_swing_uwz90_r3_subavg_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a thin-volume green upper-wick exhaustion spike after a 3-day rally on crypto perps.
+
+    Non-vol-compression, zero EMA, zero SMA(50); strictly scoped to 24/7 crypto perpetuals on
+    ``_SPBDMFUT`` (``_is_crypto_perp``) because equity perps and MOEX fail (``OKXEQ_wd`` ``--``,
+    ``YFEQ_wd`` ``--``, ``TQBR_wd`` ``-0.26%``, ``SP2Y_wd`` ``-0.16%``), reinforcing Owner #3.
+
+    Iter 77 (OKX3 3Y raw 24/7, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - [PA|AP] n=91, tr=+2.10%, oW=75.7%, oo=+1.65%, oP=4.15, all=+1.91%, aW=70.3%, aP=2.86,
+      H=(+2.25,+1.59), tCl=+3.66, T+=5/5, sh=0.242, 32 months, 3/3 yrs > +1.69%,
+      NND [PA|AP] (66/+1.91%, oP=3.62), NO_MAR [PA|AP] (84/+1.91%, oP=5.62),
+      EX_TOP2 [PA|AP] (51/+2.28%, oW=90.5%, oP=9.72), LOO 5/5 [PA],
+      CD 3/5/7 [PA], HZ 3/5/7/10 [PA] (+2.13 -> +1.91 -> +2.50 -> +2.71%),
+      PLATEAU 36/36 (100.0%) [PA|AP] (w=60,75,90,120 x z=1.25,1.50,1.75 x vr=0.85,1.00,1.15),
+      8/8 controls crushed (INV_LONG -2.55% T=0/5, UWZ_LT0 -0.34%, NO_UWZ +0.04%, HV_VOL -1.32%),
+      OV dir=0.264 / any=0.275 (max_det=0.088),
+      UQ_DIR=67 [PA|AP] (+1.92%, oP=2.80, tCl=+3.08, T+=5/5), UQ_NND=49 [PA|AP] (+1.95%),
+      UQ_TOL2=16 [AP] (+2.19%), 50/50 OKX3_S SR -0.102->+0.449 (+0.551), DD +179.9pp.
+    """
+    iu = instrument_id.upper()
+    if not bars or not iu.endswith("_SPBDMFUT") or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = list(bars[-120:])
+    if len(wb) < 91:
+        return None
+    last = wb[-1]
+    if last.high <= last.low or last.close <= last.open:
+        return None
+    if wb[-4].close <= 0.0 or last.close <= wb[-4].close:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0 or last.volume > avg_vol:
+        return None
+    uwick_hist = [
+        (b.high - max(b.open, b.close)) / (b.high - b.low) if b.high > b.low else 0.0
+        for b in wb[-91:-1]
+    ]
+    sd = _pop_std(uwick_hist)
+    if sd <= 1e-12:
+        return None
+    uw_last = (last.high - max(last.open, last.close)) / (last.high - last.low)
+    uw_z = (uw_last - (sum(uwick_hist) / len(uwick_hist))) / sd
+    if uw_z < 1.50:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_uwz90_r3_subavg_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Истощение верхней тени (Z₉₀ = {uw_z:+.2f} ≥ +1.50) на зелёной свече после 3д роста (крипто 24/7)",
+            f"низкий объём ({last.volume / avg_vol:.2f}× ≤ 1.00× avg20, шорт)",
+        ),
+    )
+
+
+def detect_swing_oi_doi6_m05_vovpk75_hammer_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+    positioning_history: Sequence[FortsPositioningPoint],
+) -> SwingCandidate | None:
+    """Short a lower-wick hammer trap under 6d OI outflow Z60 <= -0.50 & PK Vol-of-Vol <= 0.75.
+
+    4-tuple ClickHouse compatible (zero EMA, zero SMA(50), zero volume filter), scoped to ``_SPBFUT``.
+
+    Iter 77 (SP2Y + FUTOI 3Y DUAL, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - SP2Y [PA|AP] n=135, tr=+0.20%, oW=68.5%, oo=+1.08%, oP=2.11, all=+0.55%, aW=60.7%, aP=1.52,
+      H=(+0.23,+0.87), tCl=+2.30, T+=10/16, sh=0.104,
+      CD 3/5/7 [PA], HZ 4/4 [PA] monotonic (+0.43 -> +0.55 -> +0.65 -> +0.71%),
+      plateau 23/27 (85.2%) 3D & 8/9 (88.9%) W x th,
+      6/6 controls crushed (INV_LONG -0.84%, NOT_DOI +0.04%, INV_DOI +0.04%, VOV_HI +0.00%, NO_VOV +0.20%),
+      OV_OI=0.230 (vs ib_red=0.081), UQ_OI=104 [PA] (+0.48%, oP=2.12),
+      50/50 OI_S SR 1.646->2.080 (+0.433), DD -96.7%->-46.1% (+50.6pp).
+    - Live SP_FRONT 14/19 (11 contracts): n=14/15, WR=64.29%, +0.804%, PF=2.32, H=(+1.274,+0.335), sh=0.143.
+    """
+    iu = instrument_id.upper()
+    if not bars or not positioning_history or not iu.endswith("_SPBFUT"):
+        return None
+    wb = _weekday_bars(bars)
+    if len(wb) < 60:
+        return None
+    last = wb[-1]
+    rng = last.high - last.low
+    if rng <= 0.0:
+        return None
+    lower_wick = (min(last.open, last.close) - last.low) / rng
+    body_frac = abs(last.close - last.open) / rng
+    if lower_wick < 0.50 or body_frac > 0.35:
+        return None
+    four_ln2 = 4.0 * math.log(2.0)
+    pk_vals = [
+        (math.log(wb[j].high / wb[j].low) ** 2 / four_ln2)
+        if wb[j].high > wb[j].low > 0.0
+        else 0.0
+        for j in range(-21, -1)
+    ]
+    sd_long = _pop_std(pk_vals)
+    if sd_long <= 1e-12:
+        return None
+    vov_pk = _pop_std(pk_vals[-5:]) / sd_long
+    if vov_pk > 0.75:
+        return None
+    doi_z = _causal_doi_pct_zscore(
+        positioning_history,
+        last.ts.date().isoformat(),
+        window=60,
+        lag=6,
+    )
+    if doi_z is None or doi_z > -0.50:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_oi_doi6_m05_vovpk75_hammer_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        positioning_aligned=True,
+        reasons=(
+            f"Отток ОИ MOEX FUTOI за 6д (Z₆₀ = {doi_z:+.2f} ≤ −0.50, t−1)",
+            f"сжатие vol-of-vol Parkinson ({vov_pk:.2f} ≤ 0.75) + ловушка молота (тень {lower_wick * 100:.0f}%, шорт)",
+        ),
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -11142,6 +11288,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_vovrs70_tr15_red_crypto_short",
         "swing_rs80_ib_grn_np04_crypto_long",
         "swing_oi_doi6_m05_vovpk75_ib_red_short",
+        "swing_uwz90_r3_subavg_crypto_short",
+        "swing_oi_doi6_m05_vovpk75_hammer_short",
         "swing_pb2_hv10_s50_crypto_short",
         "swing_tax_bwick20_short",
         "swing_bwick20_grn_short",
@@ -11272,6 +11420,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_vovgk70_ttm15_brk_lo5_red_short,
     detect_swing_vovrs70_tr15_red_crypto_short,
     detect_swing_rs80_ib_grn_np04_crypto_long,
+    detect_swing_uwz90_r3_subavg_crypto_short,
     detect_swing_g2_uwick40_vr08_s50_crypto_short,
 )
 
@@ -11311,6 +11460,7 @@ SWING_LAB_POSITIONING_DETECTORS: tuple[SwingLabPositioningDetectorFn, ...] = (
     detect_swing_oi_jnz_m10_dry70_red_short,
     detect_swing_oi_jnz_m10_gu04_doji_short,
     detect_swing_oi_doi6_m05_vovpk75_ib_red_short,
+    detect_swing_oi_doi6_m05_vovpk75_hammer_short,
 )
 
 

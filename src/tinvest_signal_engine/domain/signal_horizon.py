@@ -296,6 +296,9 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_rs80_ib_grn_np04_crypto_long",
         # Swing Pattern Lab discovered multi-day detectors (Iter 76: 4-tuple FUTOI 6d OI outflow Z60 <= -0.50 + PK vol-of-vol <= 0.75 red inside bar SPBFUT SHORT)
         "swing_oi_doi6_m05_vovpk75_ib_red_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 77: non-vol-compression upper-wick Z90>=1.50 subavg green after 3d rally crypto-only SPBDMFUT SHORT; 4-tuple FUTOI 6d OI outflow + PK VoV<=0.75 hammer trap SPBFUT SHORT)
+        "swing_uwz90_r3_subavg_crypto_short",
+        "swing_oi_doi6_m05_vovpk75_hammer_short",
     }
 )
 
@@ -490,6 +493,8 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_vovrs70_tr15_red_crypto_short": "Сжатие vol-of-vol Rogers-Satchell (≤0.70) + красный импульс TR ≥ 1.50× (крипто 24/7, шорт)",
     "swing_rs80_ib_grn_np04_crypto_long": "Сжатие Rogers-Satchell (RS₅/RS₂₀ ≤ 0.80) + зелёный внутренний бар без паники накануне (крипто 24/7, лонг)",
     "swing_oi_doi6_m05_vovpk75_ib_red_short": "Отток ОИ MOEX FUTOI за 6д (ΔОИ Z₆₀ ≤ −0.50, t-1) + сжатие vol-of-vol Parkinson (≤0.75) + красный внутренний бар (SPBFUT, шорт)",
+    "swing_uwz90_r3_subavg_crypto_short": "Истощение верхней тени (Z₉₀ ≥ +1.50) на зелёной свече с низким объёмом (≤1.00×) после 3д роста (крипто 24/7, шорт)",
+    "swing_oi_doi6_m05_vovpk75_hammer_short": "Отток ОИ MOEX FUTOI за 6д (ΔОИ Z₆₀ ≤ −0.50, t-1) + сжатие vol-of-vol Parkinson (≤0.75) + ловушка молота (SPBFUT, шорт)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
