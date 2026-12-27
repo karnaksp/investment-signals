@@ -2902,6 +2902,26 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Лонг",
         "ПЕРВЫЙ MCBERN5 (полином Бернулли B_5 на MACD-осцилляторе, Probe-172, Итерация 174, 0 весов, не-ЦБ будни) FORTS 13:00→15:30 МСК ALL6 UP45 LONG: 2д MCBERN5 E_DOM−F_MX ≤ −0.15779, AIR ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 17:30 МСК). ONLY1M BASE n=50(38d,23d+): ALL +26.47 med +15.9 TR +22.4 OOS +32.5 WR 60.0% PF 4.28 t=+3.37 w5 D=0.37 P0=0.9955 3/3 yrs+ (+4.6/+23.5/+35.5) ttl=10:+23.2(60%). EX_U(qcur30:5|lga225:7|qtlc225:8|ewjb204:6): rem=28/50 ALL +11.91 TR +9.4 OOS +15.3 WR 58.3% PF 2.64 w4 D=0.37 3/3 yrs+. 5/5 thr; 5/5 CTRL; CH 5m parity @1530: A=95.8% corr=+0.9093.",
     ),
+    "r2fcr_med_pdabel413_all6_1400_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ PDABEL4 (полином Абеля A_4 на PAVA-отклонении, Probe-175, Итерация 175, 0 весов, не-ЦБ будни) FORTS 12:00→14:00 МСК ALL6 UP45 LONG: 2д PDABEL4 F_CR−MED ≤ −0.12913, AIR ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 16:00 МСК). ONLY1M BASE n=36(25d,16d+): ALL +24.67 med +12.7 TR +23.7 OOS +26.0 WR 66.7% PF 7.06 t=+2.80 w5 D=0.45 P0=0.9930 3/3 yrs+ (+73.5/+11.9/+21.2) ttl=4:+82.4(75%). EX_U(pdd35:7/36): rem=29/36 ALL +22.85 TR +18.4 OOS +29.1 WR 58.3% PF 6.42 y3=True ttl=4:+82.4(75%). 5/5 thr; 5/5 CTRL; CH 5m parity @1400: A=92.1% corr=+0.8522.",
+    ),
+    "pdebkmt_mcwebd417_all6_1500_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ MCWEBD4 (функция параболического цилиндра Вебера D_4 на MACD, Probe-171u, Итерация 175, 0 весов, не-ЦБ будни) FORTS 13:00→15:00 МСК ALL6 UP45 SHORT: prev_day MCWEBD4 E_BANK−E_MET ≤ −0.17224, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 120м до 17:00 МСК). ONLY1M BASE n=31(24d,17d+): ALL +28.37 med +31.9 TR +23.6 OOS +35.0 WR 69.2% PF 2.50 t=+2.10 w4 D=0.35 P0=0.9330 3/3 yrs+ (+85.0/+15.4/+30.0) ttl=1:+24.7(100%). EX_U(2): rem=30/31 (96.8% orth!) ALL +28.50 TR +23.6 OOS +35.9 WR 66.7% PF 2.42 w4 D=0.36 y3=True. 4/5 thr; 5/5 CTRL; CH 5m parity @1500: A=96.4% corr=+0.8519.",
+    ),
+    "pdfhv25_fcr_gckelvr109_allb_eq_1300_resdn100_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ GCKELVR1 (регуляризованная функция Кельвина bei_1 на GCM, Probe-173u, Итерация 175, 0 весов, не-ЦБ будни, DIR_EMPTY 0 конкурентов!) CORE-25 11:00→13:00 МСК ALLB DN100 LONG: prev_day GCKELVR1 HV25−F_CR ≤ −0.09278, RES ∈ (-600, -100] б.п. (FADE→LONG, удержание 120м до 15:00 МСК). ONLY1M BASE n=36(26d,19d+): ALL +57.70 med +75.2 TR +43.8 OOS +77.2 WR 93.3% PF 13.79 t=+3.69 w5 D=0.28 P0=0.9925 P12=0.9625 2x=+43.7 ttl=5:+58.2(100%). Оговорка: 2024: 5:-5.9, 2025: 12:+80.6, 2026: 19:+60.0. 4/5 thr; 5/5 CTRL; CH 5m parity @1300: A=92.7% corr=+0.8703.",
+    ),
+    "pdfgd_med_wmdgm217_nofx4_1130_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ WMDGM2 (CDF Дагума на WMA-отклонении, Probe-171u, Итерация 175, 0 весов, не-ЦБ будни) FORTS 10:00→11:30 МСК NOFX4 DN45 LONG: prev_day WMDGM2 F_GD−MED ≤ −0.16611, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 13:30 МСК). ONLY1M BASE n=48(33d,20d+): ALL +29.87 med +15.6 TR +35.8 OOS +21.5 WR 60.0% PF 2.23 t=+2.45 w5 D=0.44 P0=0.9620 3/3 yrs+ (+1.9/+43.3/+15.1) ttl=2:+171.9(100%). EX_U(rwwa313:10/48): rem=38/48 ALL +30.36 TR +43.8 OOS +11.8 WR 56.2% PF 1.44 w4 ttl=2:+171.9(100%). 5/5 thr; 5/5 CTRL; CH 5m parity @1130: A=92.9% corr=+0.8364.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
