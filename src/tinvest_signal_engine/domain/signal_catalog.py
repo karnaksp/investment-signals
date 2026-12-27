@@ -3020,7 +3020,7 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
     "pdfhv25_fsv_rwdick215_allb_eq_1600_resdn100_fade_long": (
         GROUP_SHADOW,
         "Лонг",
-        "ПЕРВЫЙ RWDICK2 (полином Диксона E_5(1.75s, 0.80) с atan-taper на raw-траектории, Probe-172, Итерация 179, 0 весов, не-ЦБ будни) CORE-25 14:00→16:00 МСК ALLB DN100 LONG: prev RWDICK2 F_HV25−F_SV ≥ +0.14868, RES ∈ (-600, -100] б.п. (FADE→LONG, удержание 120м до 18:00 МСК). ONLY1M BASE n=65(46d,29d+): ALL +46.88 med +39.0 TR +50.9 OOS +40.9 WR 69.2% PF 2.54 t=+2.59 w5 D=0.42 P0=0.9895 3/3 yrs+ ttl=8:+36.8(75%). EX_U(emgca096:14|ewrz2:8): rem=47/65 (72.3% orth!) ALL +43.13 med +39.0 TR +34.0 OOS +56.6 WR 68.4% PF 3.12 t=+1.90 w5 D=0.46 P0=0.9660 3/3 yrs+ ttl=7:+40.5(71%). 5/5 thr; 5/5 CTRL; CH 5m parity @1600: A=90.5% corr=+0.8846.",
+        "ПЕРВЫЙ RWDICK2 (полином Диксона E_5(1.75s, 0.80) с atan-taper на raw-траектории, Probe-172, Итерация 179, 0 весов, не-ЦБ будни) CORE-25 13:00→16:00 МСК ALLB DN100 LONG: prev RWDICK2 F_HV25−F_SV ≥ +0.14868, RES ∈ (-600, -100] б.п. (FADE→LONG, удержание 120м до 18:00 МСК). ONLY1M BASE n=65(46d,29d+): ALL +46.88 med +39.0 TR +50.9 OOS +40.9 WR 69.2% PF 2.54 t=+2.59 w5 D=0.42 P0=0.9895 3/3 yrs+ ttl=8:+36.8(75%). EX_U(emgca096:14|ewrz2:8): rem=47/65 (72.3% orth!) ALL +43.13 med +39.0 TR +34.0 OOS +56.6 WR 68.4% PF 3.12 t=+1.90 w5 D=0.46 P0=0.9660 3/3 yrs+ ttl=7:+40.5(71%). 5/5 thr; 5/5 CTRL; CH 5m parity @1600: A=90.5% corr=+0.8846.",
     ),
     "pdefmet_fmx_hfdebye211_hb115_eq_1500_resup100_fade_short": (
         GROUP_SHADOW,

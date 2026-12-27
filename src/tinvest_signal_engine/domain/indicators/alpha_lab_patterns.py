@@ -77012,7 +77012,7 @@ def evaluate_pdfhv25_fsv_rwdick215_allb_eq_1600_resdn100_fade_long_universe(
     min_basket_size: int = 12,
     max_per_day: int = 2,
 ) -> list[AlphaLabDetection]:
-    """Evaluate zero-weight Iter 179 FIRST RWDICK2 (Dickson E_5, EX_U=47/65 +43.13 w5 ttl=7:+40.5!): CORE-25 14:00->16:00 ALLB DN100 fade long (h=120m).
+    """Evaluate zero-weight Iter 179 FIRST RWDICK2 (Dickson E_5, EX_U=47/65 +43.13 w5 ttl=7:+40.5!): CORE-25 13:00->16:00 ALLB DN100 fade long (h=120m).
 
     ONLY1M BASE n=65(46d,29d+): ALL +46.88 med +39.0 TR +50.9 OOS +40.9 WR 69.2% PF 2.54 t=+2.59 w5 D=0.42 P0=0.9895 3/3 yrs+ ttl=8:+36.8(75%).
     EX_U(emgca096:14|ewrz2:8): rem=47/65 (72.3% orth!) ALL +43.13 med +39.0 TR +34.0 OOS +56.6 WR 68.4% PF 3.12 t=+1.90 w5 D=0.46 P0=0.9660 3/3 yrs+ ttl=7:+40.5(71%).
@@ -77022,8 +77022,8 @@ def evaluate_pdfhv25_fsv_rwdick215_allb_eq_1600_resdn100_fade_long_universe(
         bars_by_inst,
         signal_type="pdfhv25_fsv_rwdick215_allb_eq_1600_resdn100_fade_long",
         direction="long",
-        anchor_min_lo=835,
-        anchor_min_hi=845,
+        anchor_min_lo=775,
+        anchor_min_hi=785,
         cur_min_lo=955,
         cur_min_hi=965,
         cbr_key_rate_dates=cbr_key_rate_dates,
