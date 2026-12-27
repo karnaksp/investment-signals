@@ -325,6 +325,10 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_br20_90_90_dry80_bear_eng_crypto_short",
         "swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long",
         "swing_oi_lspread60_p150_br20_85_85_doji_r3p_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 86: gap+body comp hanging man TQBR SHORT; platykurtic 20d tail red IB crypto-only SPBDMFUT SHORT; non-dOI jur_net Z60 + signed vol imb bullish engulfing SPBFUT LONG)
+        "swing_gapc20_80_bf90_hv10_hang_man_short",
+        "swing_kul20_m02_hv10_ib_red_crypto_short",
+        "swing_oi_jn60_p100_svip20_bull_eng_long",
     }
 )
 
@@ -540,6 +544,9 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_br20_90_90_dry80_bear_eng_crypto_short": "Двойное сжатие 20д тел (5/20 ≤ 0.90) и диапазона (5/20 ≤ 0.90) + сухое медвежье поглощение ≤0.80× объёма (крипто 24/7, шорт)",
     "swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long": "Двойное сжатие 20д CLV (5/20 ≤ 0.85) и тел (5/20 ≤ 0.90) + ложный пробой 3д мин. зелёной свечой ≤1.80× объёма (крипто 24/7, лонг)",
     "swing_oi_lspread60_p150_br20_85_85_doji_r3p_short": "Перегрев толпы MOEX FUTOI (Z₆₀ retail−jur ≥ +1.50, t−1) + двойное сжатие тел/диапазона (5/20 ≤ 0.85) + доджи после 3д роста (SPBFUT, шорт)",
+    "swing_gapc20_80_bf90_hv10_hang_man_short": "Сжатие утренних гэпов (5/20 ≤ 0.80) и тел свечей (5/20 ≤ 0.90) + повешенный после 5д роста на объёме ≥1.00× (TQBR, шорт)",
+    "swing_kul20_m02_hv10_ib_red_crypto_short": "Платикуртические 20д доходности (эксцесс ≤ −0.20) + красный внутренний бар на объёме ≥1.00× (крипто 24/7, шорт)",
+    "swing_oi_jn60_p100_svip20_bull_eng_long": "Накопление юрлиц MOEX FUTOI (Z₆₀ jur_net ≥ +1.00, t−1) + перекос объёма вверх 5д (≥ +0.20) + бычье поглощение (SPBFUT, лонг)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
