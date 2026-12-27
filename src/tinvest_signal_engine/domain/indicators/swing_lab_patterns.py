@@ -8142,6 +8142,77 @@ def detect_swing_grn_lo20_cp60_nolw_hv08_short(
     )
 
 
+def detect_swing_oi_jnz_m10_2red_grn_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+    positioning_history: Sequence[FortsPositioningPoint],
+) -> SwingCandidate | None:
+    """Short a green dead-cat bounce (cp >= 0.50) after 2 red bars backed by FUTOI jur-net Z60 <= -1.0.
+
+    Strictly scoped to MOEX FORTS ``_SPBFUT`` on weekday bars (``_weekday_bars(bars[-120:])``).
+    Zero EMA, zero SMA(50), zero oscillators, zero ``bwick``/``NR7``; 4-tuple ClickHouse compatible.
+
+    Iter 62 (full 3Y MOEX FUTOI 2024-01..2026-12 + SP2Y 16 roots, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - [PA] n=293(o118), tr=+0.42%, oW=59.3%, oo=+0.65%, oP=1.54, all=+0.51%, aW=58.0%, aP=1.44,
+      H=(+0.55,+0.47), tCl=+1.91, sh=0.09, T+=13/16, m=33, SR=2.09, DD=-30.7%,
+      LOO=[+0.43,+0.59]%, n2d=+0.42%, n2m=+0.35%, seam=3,
+      NO_NOVDEC [PA] (251/+0.76%, oW=62.4%, oo=+0.95%, oP=1.84, tCl=+2.65, SR=3.15, DD=-16.1%),
+      3/4 [PA] sectors (NO_ENR +0.58%, NO_FX +0.54%, NO_EQ +0.46%; NO_MET -- +0.44%/oo=+0.18%),
+      3/3 FULL YEARS >0 (2024:89/+0.28%, 2025:116/+0.37%, 2026:88/+0.94%).
+    - Plateau: 27/48 (56.2%) [PA] (w=45..90, z=-0.8..-1.2, cp=0.0..0.60); cd=3 [PA] (344/+0.47%);
+      Horizons: 3/4 [PA] monotonic (h=5:+0.51%, h=7:+0.53%, h=10:+0.57%; h=3:+0.26%).
+    - Controls crushed: NOT_OI [--] (731/-0.39%, oo=-0.35%, tCl=-2.34, DD=-160.3%),
+      INV_OI [--] (196/-0.31%, oP=0.70, tCl=-1.46), NO_OI [--] (988/-0.10%),
+      NO_PAT [--] (2231/-0.16%), INV_LONG [--] (293/-0.98%, tCl=-3.91, T+=2/16, DD=-190.2%),
+      1RED_ONLY [--] (447/+0.20%, oo=-0.03%), 3RED_ONLY [PA] (168/+0.65%, aW=61.3%, SR=2.37).
+    - Orthogonality: ovOI=0.0% (0/293!), ovALL=3.8% (11/293), uq=282/+0.50%;
+      50/50 OI_S SR 0.705->1.242 (+0.537), DD -110.6%->-60.8% (+49.8pp);
+      50/50 ALL_SP_S SR -0.088->+0.539 (+0.627), DD -121.9%->-69.8% (+52.1pp).
+    - Subsumes watchlist oi_jlsz_m10_bwick10_grn_s50_short (excl 2red -> oo=-0.35%, oP=0.80).
+    - TQBR excluded (ex_vs_IMOEX=+0.04..+0.15%, NOT_OI ex=+0.27%).
+    """
+    if not instrument_id.upper().endswith("_SPBFUT"):
+        return None
+    if not bars or not positioning_history or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 55:
+        return None
+    last = wb[-1]
+    prev1 = wb[-2]
+    prev2 = wb[-3]
+    if prev2.close >= prev2.open or prev1.close >= prev1.open:
+        return None
+    if last.close <= last.open:
+        return None
+    if _bar_close_pos(last) < 0.50:
+        return None
+    jn_z = _causal_jur_net_zscore(positioning_history, last.ts.strftime("%Y-%m-%d"), window=60)
+    if jn_z is None or jn_z > -1.0:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_oi_jnz_m10_2red_grn_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Юрлица MOEX FUTOI: нетто Z₆₀={jn_z:.2f} ≤ −1.00 (t-1, будни SPBFUT)",
+            "фейд зелёного отскока (cp ≥ 50%) после 2 красных свечей (шорт)",
+        ),
+        positioning_aligned=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -8256,6 +8327,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_oi_jlsz_m10_nr7dn_short",
         "swing_oi_jnz_m10_ib_red_s50_short",
         "swing_oi_jnz_m10_dc_pure_short",
+        "swing_oi_jnz_m10_2red_grn_short",
         "swing_pb2_hv10_s50_crypto_short",
         "swing_tax_bwick20_short",
         "swing_bwick20_grn_short",
@@ -8388,6 +8460,7 @@ SWING_LAB_POSITIONING_DETECTORS: tuple[SwingLabPositioningDetectorFn, ...] = (
     detect_swing_oi_jlsz_m10_nr7dn_short,
     detect_swing_oi_jnz_m10_ib_red_s50_short,
     detect_swing_oi_jnz_m10_dc_pure_short,
+    detect_swing_oi_jnz_m10_2red_grn_short,
 )
 
 
