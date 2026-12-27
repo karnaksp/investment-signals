@@ -25,6 +25,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_clshelf6_dry100_s50_short,
     detect_swing_connors_rsi2_90_prevconf_short,
     detect_swing_connors_rsi3_ob_short,
+    detect_swing_cpoc_va20_dn_l8_kt35_short,
     detect_swing_cpoc_va20_mig_crypto_long,
     detect_swing_cvi_exp_brk_crypto_long,
     detect_swing_darvas5_s50_short,
@@ -32,6 +33,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_efi13_zero_cross_short,
     detect_swing_er20_crypto_brk_short,
     detect_swing_er28_pb3_short,
+    detect_swing_fib50_fail_d90_short,
     detect_swing_gann3_sma50_short,
     detect_swing_hurst_pb_down_short,
     detect_swing_ichi_cloud_brk_crypto_short,
@@ -175,10 +177,12 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_clshelf6_dry100_s50_short",
             "swing_cpoc_va20_mig_crypto_long",
             "swing_kt20_m35_clsh5_short",
+            "swing_fib50_fail_d90_short",
+            "swing_cpoc_va20_dn_l8_kt35_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 59
+    assert len(SWING_LAB_DETECTORS) == 61
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -2704,5 +2708,104 @@ def test_kt20_m35_clsh5_short_triggers_guards_and_parity() -> None:
     # Monotonic uptrend (positive Kendall tau) and short history return None
     assert detect_swing_kt20_m35_clsh5_short("SIH7", "SIH7_SPBFUT", _bars(130)) is None
     assert detect_swing_kt20_m35_clsh5_short("SIH7", "SIH7_SPBFUT", sample[-15:]) is None
+
+
+def test_fib50_fail_d90_short_triggers_guards_weekends_and_parity() -> None:
+    dates = _weekdays(132)
+    bars: list[DailyBar] = []
+    # Flat history so avg20_vol=1000, then clear 20d down-leg (high at idx 106=130 -> low at idx 121=100)
+    for i in range(106):
+        bars.append(DailyBar(dates[i], 125.0, 126.5, 123.5, 125.0, 1000.0))
+    for k in range(16):
+        cl = 130.0 - k * 2.0
+        bars.append(DailyBar(dates[106 + k], cl + 0.5, cl + 1.5, cl - 1.5, cl, 1000.0))
+    # Weak dry 4-bar bounce capped below midpoint 115.0 (closes: 103, 106, 108, 107; vol=750 <= 0.90*1000)
+    for j, cl in enumerate((103.0, 106.0, 108.0, 107.0)):
+        bars.append(DailyBar(dates[122 + j], cl - 0.5, cl + 1.0, cl - 1.0, cl, 750.0))
+    # Breakdown close below prev.low (106.0) with close_pos <= 0.40
+    brk = DailyBar(dates[126], 106.5, 106.8, 102.0, 102.5, 1100.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_fib50_fail_d90_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_fib50_fail_d90_short"
+    assert cand.direction == "short"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_fib50_fail_d90_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # High bounce volume (> 0.90x) blocks trigger
+    wet = [*bars[:-3], *(DailyBar(b.ts, b.open, b.high, b.low, b.close, 1200.0) for b in bars[-3:]), brk]
+    assert detect_swing_fib50_fail_d90_short("SBER", "SBER_TQBR", wet) is None
+
+    # Bounce reclaiming > 50% midpoint (> 115.0) blocks trigger
+    deep_bounce = [*bars[:-1], DailyBar(dates[125], 116.0, 118.0, 115.0, 117.0, 750.0), brk]
+    assert detect_swing_fib50_fail_d90_short("SBER", "SBER_TQBR", deep_bounce) is None
+
+    # Strong close (> 0.40) blocks trigger
+    hi_close = [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.low + 0.7 * (brk.high - brk.low), brk.volume)]
+    assert detect_swing_fib50_fail_d90_short("SBER", "SBER_TQBR", hi_close) is None
+
+    # Weekend trigger bar must be skipped
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
+    assert detect_swing_fib50_fail_d90_short("SBER", "SBER_TQBR", bars_sat) is None
+
+    # Monotonic uptrend and short history return None
+    assert detect_swing_fib50_fail_d90_short("SBER", "SBER_TQBR", _bars(130)) is None
+    assert detect_swing_fib50_fail_d90_short("SBER", "SBER_TQBR", sample[-15:]) is None
+
+
+def test_cpoc_va20_dn_l8_kt35_short_triggers_guards_weekends_and_parity() -> None:
+    dates = _weekdays(132)
+    bars: list[DailyBar] = []
+    # Older window concentrated near 108.0 (higher POC), recent 20d drifting down to 101.0 (lower POC, tau <= -0.35)
+    for i in range(106):
+        px = 108.0 + (0.2 if i % 2 == 0 else -0.2)
+        bars.append(DailyBar(dates[i], px, px + 1.8, px - 1.8, px, 1500.0))
+    for k in range(20):
+        px = 103.0 - k * 0.10
+        bars.append(DailyBar(dates[106 + k], px, px + 1.8, px - 1.8, px, 1600.0))
+    # Fresh close breakdown below VAL (~101.1) with close_pos <= 0.40
+    brk = DailyBar(dates[126], 101.2, 101.4, 98.0, 98.3, 1500.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_cpoc_va20_dn_l8_kt35_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_cpoc_va20_dn_l8_kt35_short"
+    assert cand.direction == "short"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_cpoc_va20_dn_l8_kt35_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Strong close (> 0.40) blocks trigger
+    hi_close = [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.low + 0.7 * (brk.high - brk.low), brk.volume)]
+    assert detect_swing_cpoc_va20_dn_l8_kt35_short("SBER", "SBER_TQBR", hi_close) is None
+
+    # Upward POC migration blocks trigger
+    up_bars: list[DailyBar] = []
+    for i in range(106):
+        px = 95.0 + (0.2 if i % 2 == 0 else -0.2)
+        up_bars.append(DailyBar(dates[i], px, px + 1.8, px - 1.8, px, 1500.0))
+    for k in range(20):
+        px = 103.0 - k * 0.10
+        up_bars.append(DailyBar(dates[106 + k], px, px + 1.8, px - 1.8, px, 1600.0))
+    up_bars.append(brk)
+    assert detect_swing_cpoc_va20_dn_l8_kt35_short("SBER", "SBER_TQBR", up_bars) is None
+
+    # Weekend trigger bar must be skipped
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
+    assert detect_swing_cpoc_va20_dn_l8_kt35_short("SBER", "SBER_TQBR", bars_sat) is None
+
+    # Monotonic uptrend and short history return None
+    assert detect_swing_cpoc_va20_dn_l8_kt35_short("SBER", "SBER_TQBR", _bars(130)) is None
+    assert detect_swing_cpoc_va20_dn_l8_kt35_short("SBER", "SBER_TQBR", sample[-20:]) is None
 
 

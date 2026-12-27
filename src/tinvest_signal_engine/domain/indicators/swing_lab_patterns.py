@@ -4216,6 +4216,122 @@ def detect_swing_kt20_m35_clsh5_short(
     )
 
 
+def detect_swing_fib50_fail_d90_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect failed 50% retracement of a 20-weekday down-leg with dry 3-day bounce.
+
+    Zero EMA, zero SMA(50): uses trailing 120 raw bars filtered to weekdays and
+    skips weekend trigger bars for exact live-scanner parity. Requires the 20d
+    close-high to precede the 20d close-low (prior down-leg), the last 4 closes
+    ``wb[-5:-1]`` to stay at or below the 50% midpoint ``lo + 0.50 * (hi - lo)``
+    while above ``lo``, mean 3-day volume ``wb[-4:-1] <= 0.90 * avg20_vol``, and
+    a breakdown close below ``prev.low`` with ``close_pos <= 0.40``.
+    """
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 23:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if _bar_close_pos(last) > 0.40 or last.close >= prev.low:
+        return None
+    closes = [b.close for b in wb[-21:-1]]
+    hi_idx = max(range(len(closes)), key=lambda k: closes[k])
+    lo_idx = min(range(len(closes)), key=lambda k: closes[k])
+    if hi_idx >= lo_idx or closes[hi_idx] <= closes[lo_idx]:
+        return None
+    mid50 = closes[lo_idx] + 0.50 * (closes[hi_idx] - closes[lo_idx])
+    if max(closes[-4:]) > mid50 or closes[-1] <= closes[lo_idx]:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    bnc_vol = sum(b.volume for b in wb[-4:-1]) / 3.0
+    if bnc_vol > 0.90 * avg_vol:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_fib50_fail_d90_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Неудачный отскок ≤50% от 20д снижения ({closes[hi_idx]:g}→{closes[lo_idx]:g}, потолок {mid50:g})",
+            f"сухой объём отскока {bnc_vol / avg_vol:.2f}× ≤ 0.90×, пробой мин. {prev.low:g} (без EMA)",
+        ),
+        has_volume_confirm=False,
+    )
+
+
+def detect_swing_cpoc_va20_dn_l8_kt35_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect close-body VA(70%) squeeze breakdown with downward POC migration & Kendall tau(20).
+
+    Zero EMA, zero SMA(50): uses trailing 120 raw bars filtered to weekdays and
+    skips weekend trigger bars for exact live-scanner parity. Computes a 12-bin
+    volume-weighted close-price histogram over ``wb[-21:-1]`` (70% VA) and
+    requires compressed width ``VAH - VAL <= 2.0 * ATR(14)``, downward POC
+    migration versus ``wb[-29:-9]`` (``poc_now < poc_old``), monotonic downtrend
+    ``kendall_tau(closes[-20:]) <= -0.35``, and fresh close breakdown below
+    ``VAL`` with ``close_pos <= 0.40``.
+    """
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 30:
+        return None
+    last = wb[-1]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    poc_now, val_now, vah_now = _close_body_poc_va(wb[-21:-1], bins=12, va_pct=0.70)
+    va_width = vah_now - val_now
+    if va_width > 2.0 * atr14:
+        return None
+    if last.close >= val_now or wb[-2].close < val_now:
+        return None
+    poc_old, _, _ = _close_body_poc_va(wb[-29:-9], bins=12, va_pct=0.70)
+    if poc_now >= poc_old:
+        return None
+    tau = _kendall_tau_time([b.close for b in wb[-20:]])
+    if tau > -0.35:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_cpoc_va20_dn_l8_kt35_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Close-POC(20) мигрировал вниз vs lag=8 ({poc_old:g}→{poc_now:g}), τ(20)={tau:+.2f} ≤ −0.35",
+            f"пробой ниже сжатой VA(70%) {val_now:g}–{vah_now:g} ({va_width / atr14:.2f} ATR14, без EMA)",
+        ),
+        has_volume_confirm=False,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -4281,6 +4397,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_clshelf6_dry100_s50_short",
         "swing_cpoc_va20_mig_crypto_long",
         "swing_kt20_m35_clsh5_short",
+        "swing_fib50_fail_d90_short",
+        "swing_cpoc_va20_dn_l8_kt35_short",
     }
 )
 
@@ -4344,6 +4462,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_clshelf6_dry100_s50_short,
     detect_swing_cpoc_va20_mig_crypto_long,
     detect_swing_kt20_m35_clsh5_short,
+    detect_swing_fib50_fail_d90_short,
+    detect_swing_cpoc_va20_dn_l8_kt35_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
