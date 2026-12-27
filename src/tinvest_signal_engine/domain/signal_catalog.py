@@ -2752,6 +2752,36 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Лонг",
         "ПЕРВЫЙ PDKL2 (дискретный ортогональный полином Кравчука K_4 на PAVA-отклонении, Probe-169, Итерация 169, 0 весов, не-ЦБ будни) CORE-25 13:00→15:00 МСК ALLB UP100 LONG: prev_day PDKL2 F_MET−F_FX ≤ -0.09921, RES ∈ [+100, +600) б.п. (CONT→LONG, удержание 120м до 17:00 МСК). ONLY1M BASE n=49(43d,27d+): ALL +48.09 med +42.2 TR +32.2 OOS +71.2 WR 65.0% PF 4.46 t=+3.02 WF5 5/5 D=0.30 P0=0.9960 P12=0.9790 3/3 yrs+ (+31.1/+21.0/+77.2) br=11/16 ttl=5:+77.2(80%). EX_U7(incl ddgi215): rem=14/49 +43.95 TR +66.9 OOS +13.4 3/3 yrs+ (оговорка: ttl_rem=1:-23.8). 5/5 thr; 5/5 CTRL; CH 5m parity @1500: A=85.4% corr=+0.8138.",
     ),
+    "r2efmet_fcr_mcdp216_lb85_eq_1600_resdn100_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ MCDP2 (асимметричный Гауссов синус-тейпер DP2 на MACD-осцилляторе, Probe-168, Итерация 170, 0 весов, не-ЦБ будни) CORE-25 13:00→16:00 МСК LB85 DN100 SHORT (ПУСТОЙ слот, 0 активных!): 2д MCDP2 E_MET−F_CR ≤ -0.15917, RES ∈ (-600, -100] б.п. (CONT→SHORT, удержание 120м до 18:00 МСК). ONLY1M BASE n=28(25d,15d+): ALL +67.02 med +44.8 TR +37.0 OOS +107.1 WR 66.7% PF 7.72 t=+2.67 WF5 5/5 D=0.42 P0=0.9990 3/3 yrs+ (+30.7/+37.6/+97.4) ttl=3:+0.6(33%). EX_UNION=0/28. 5/5 thr; 5/5 CTRL; CH 5m parity @1600: A=95.7% corr=+0.9247.",
+    ),
+    "pdefmet_fcr_mcchlr416_nofx4_1100_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ MCCHLR4 (дискретный ортогональный полином Шарлье C_4(a=3.4) на MACD-осцилляторе, Probe-170, Итерация 170, 0 весов, не-ЦБ будни) FORTS 10:00→11:00 МСК NOFX4 UP45 SHORT: prev_day MCCHLR4 E_MET−F_CR ≥ +0.16081, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 120м до 13:00 МСК). ONLY1M BASE n=45(35d,23d+): ALL +29.73 med +21.7 TR +28.4 OOS +31.8 WR 66.7% PF 3.36 t=+2.51 WF5 4/5 D=0.40 P0=0.9940 3/3 yrs+ (+18.9/+36.8/+26.2) ttl=5:+11.9(80%). EX_gclt2(15/45): rem=30/45 +23.23 TR +15.8 OOS +31.8 3/3 yrs+ (+18.9/+29.1/+20.6) ttl=3:+2.5. 5/5 thr; 5/5 CTRL; CH 5m parity @1100: A=100.0% corr=+0.9671.",
+    ),
+    "r2ebnk_met_ewlgr609_lb85_eq_1100_resup100_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ EWLGR6 (обобщённый полином Лагерра L_6^(1.5) на EMA-осцилляторе, Probe-170, Итерация 170, 0 весов, не-ЦБ будни) CORE-25 10:00→11:00 МСК LB85 UP100 SHORT: 2д EWLGR6 E_BANK−E_MET ≥ +0.09365, RES ∈ [+100, +600) б.п. (FADE→SHORT, удержание 120м до 13:00 МСК). ONLY1M BASE n=29(26d,21d+): ALL +42.62 med +42.9 TR +44.2 OOS +40.4 WR 83.3% PF 26.10 t=+5.92 WF5 5/5 D=0.24 P0=1.0000 3/3 yrs+ (+47.7/+39.7/+24.8) ttl=3:+20.9(100%). EX_mcmpl(5/29): rem=24/29 +39.61 WR=83.3% TR +43.4 OOS +34.3 3/3 yrs+. 5/5 thr; 5/5 CTRL; CH 5m parity @1100: A=100.0% corr=+0.8823.",
+    ),
+    "pdefoil_fsi_ddgpd113_nofx4_1730_airdn45_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ DDGPD1 (фаза обобщённого Парето CDF ξ=+0.35 на кривой просадки DD, Probe-170, Итерация 170, 0 весов, не-ЦБ будни) FORTS 15:00→17:30 МСК NOFX4 DN45 SHORT: prev_day DDGPD1 E_OIL−F_SI ≤ -0.12997, AIR ∈ (-500, -45] б.п. (CONT→SHORT, удержание 60м до 18:30 МСК). ONLY1M BASE n=76(57d,34d+): ALL +23.85 med +12.1 TR +22.2 OOS +26.3 WR 71.0% PF 3.32 t=+3.16 WF5 5/5 D=0.19 P0=0.9945 3/3 yrs+ (+22.1/+24.3/+23.7) ttl=17:+23.5(71%). EX_U3(wmwa3|wmat4|ewdp2): rem=53/76 +17.00 TR +17.2 OOS +16.7 3/3 yrs+ (+20.8/+18.6/+15.0). 5/5 thr; 5/5 CTRL; CH 5m parity @1730: A=89.7% corr=+0.7840.",
+    ),
+    "r2ebnk_met_ewdp214_nofx4_1730_airdn45_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ EWDP2 (асимметричный Гауссов синус-тейпер DP2 на EMA-осцилляторе, Probe-168, Итерация 170, 0 весов, не-ЦБ будни) FORTS 15:00→17:30 МСК NOFX4 DN45 SHORT: 2д EWDP2 E_BANK−E_MET ≥ +0.14307, AIR ∈ (-500, -45] б.п. (CONT→SHORT, удержание 60м до 18:30 МСК). ONLY1M BASE n=63(47d,28d+): ALL +22.84 med +15.8 TR +18.9 OOS +28.5 WR 69.2% PF 3.04 t=+2.65 WF5 5/5 D=0.28 P0=0.9830 3/3 yrs+ (+5.2/+21.1/+28.8) ttl=11:+32.3(82%). EX_U3(wmwa3|wmat4|ddgpd1): rem=31/63 +22.99 WR=58.1% TR +16.9 OOS +32.6 3/3 yrs+. 4/5 thr; 5/5 CTRL; CH 5m parity @1730: A=95.7% corr=+0.9339.",
+    ),
+    "r2eoil_met_ewhahn115_lb85_eq_1200_resdn100_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ EWHAHN1 (конечно-решётчатый ортогональный полином Хана Q_3(1.2,2.4,12) на EMA-осцилляторе, Probe-170, Итерация 170, 0 весов, не-ЦБ будни) CORE-25 10:00→12:00 МСК LB85 DN100 LONG: 2д EWHAHN1 E_OIL−E_MET ≥ +0.15225, RES ∈ (-600, -100] б.п. (FADE→LONG, удержание 120м до 14:00 МСК). ONLY1M BASE n=42(33d,21d+): ALL +45.22 med +31.6 TR +48.7 OOS +40.2 WR 58.8% PF 3.00 t=+3.55 WF5 4/5 D=0.42 P0=0.9995 3/3 yrs+ (+42.8/+46.6/+46.8) ttl=3:+51.8(67%). EX_mcray(17/42): rem=25/42 +30.52 WR=64.0% TR +37.1 OOS +22.1 3/3 yrs+. 5/5 thr; 5/5 CTRL; CH 5m parity @1200: A=87.0% corr=+0.8533.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
