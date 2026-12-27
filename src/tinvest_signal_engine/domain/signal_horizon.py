@@ -402,6 +402,12 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_preff12_le12_hv10_gc80_nr7_red_short",
         "swing_preff12_le20_dry85_cc90_shoot_crypto_short",
         "swing_er20_le25_hv10_bf90_hang_man_crypto_short",
+        "swing_ulv20_p22_dry80_rc90_hi5_fail_short",
+        "swing_vslp20_p40_dry85_gc80_maru_grn_long",
+        "swing_vslp20_p25_dry85_rc90_bull_eng_long",
+        "swing_rskew15_m40_dry85_cc90_hi5_fail_short",
+        "swing_vslp15_m25_hv09_rc90_red_grn_crypto_long",
+        "swing_ulv15_p12_dry95_bear_eng_crypto_short",
     }
 )
 
@@ -684,6 +690,12 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_preff12_le12_hv10_gc80_nr7_red_short": "Низкая эффективность диапазона 12д (preff₁₂ ≤ 0.12) + сжатие гэпов (5/20 ≤ 0.80) + красный NR7 ≥1.00× (TQBR, шорт)",
     "swing_preff12_le20_dry85_cc90_shoot_crypto_short": "Низкая эффективность диапазона 12д (preff₁₂ ≤ 0.20) + сжатие CLV (5/20 ≤ 0.90) + сухая падающая звезда ≤0.85× (крипто 24/7, шорт)",
     "swing_er20_le25_hv10_bf90_hang_man_crypto_short": "Низкая эффективность Kaufman ER₂₀ ≤ 0.25 + сжатие тел (5/20 ≤ 0.90) + повешенный после 5д роста ≥1.00× (крипто 24/7, шорт)",
+    "swing_ulv20_p22_dry80_rc90_hi5_fail_short": "Перевес верхней CLV-волатильности 20д (ulv₂₀ ≥ +0.22) + сжатие диапазона (5/20 ≤ 0.90) + сухой ложный пробой 5д макс. ≤0.80× (TQBR, шорт)",
+    "swing_vslp20_p40_dry85_gc80_maru_grn_long": "Рост тренда log(объёма) 20д (vslp₂₀ ≥ +0.40) + сжатие гэпов (5/20 ≤ 0.80) + сухой зелёный марубозу ≤0.85× (TQBR, лонг)",
+    "swing_vslp20_p25_dry85_rc90_bull_eng_long": "Рост тренда log(объёма) 20д (vslp₂₀ ≥ +0.25) + сжатие диапазона (5/20 ≤ 0.90) + сухое бычье поглощение ≤0.85× (TQBR, лонг)",
+    "swing_rskew15_m40_dry85_cc90_hi5_fail_short": "Отриц. асимметрия доходностей 15д (rskew₁₅ ≤ −0.40) + сжатие CLV (5/20 ≤ 0.90) + сухой ложный пробой 5д макс. ≤0.85× (TQBR, шорт)",
+    "swing_vslp15_m25_hv09_rc90_red_grn_crypto_long": "Затухание тренда log(объёма) 15д (vslp₁₅ ≤ −0.25) + сжатие диапазона (5/20 ≤ 0.90) + красная→зелёная ≥0.90× (крипто 24/7, лонг)",
+    "swing_ulv15_p12_dry95_bear_eng_crypto_short": "Перевес верхней CLV-волатильности 15д (ulv₁₅ ≥ +0.12) + сухое медвежье поглощение ≤0.95× (крипто 24/7, шорт)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
