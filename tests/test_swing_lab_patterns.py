@@ -43,6 +43,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_fib50_fail_d90_short,
     detect_swing_gann3_sma50_short,
     detect_swing_hi40_vdu5_crypto_long,
+    detect_swing_htf_p25_f10_long,
     detect_swing_hurst_pb_down_short,
     detect_swing_hv_bnc2_trig120_s50_short,
     detect_swing_hv_brk5_v18_s50_short,
@@ -72,6 +73,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_oi_crowd_z_rev_short,
     detect_swing_oi_djur_surge_short,
     detect_swing_oi_retail_trap_short,
+    detect_swing_ols20_snap_short,
     detect_swing_pb_below_mid_short,
     detect_swing_pk5_20_lo75_s50_short,
     detect_swing_rect_bot_hv120_long,
@@ -227,10 +229,12 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_copp5_turn_dn_hv120_short",
             "swing_nr4_vdu85_s50_long",
             "swing_nr4_churn_s50_long",
+            "swing_htf_p25_f10_long",
+            "swing_ols20_snap_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 85
+    assert len(SWING_LAB_DETECTORS) == 87
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -4253,6 +4257,143 @@ def test_swing_nr4_churn_s50_long_trigger_parity_and_guards() -> None:
 
     # Short history returns None
     assert detect_swing_nr4_churn_s50_long("SBER", "SBER_TQBR", sample[-40:]) is None
+
+
+def test_swing_htf_p25_f10_long_trigger_parity_and_guards() -> None:
+    d = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+    wd_dates: list[datetime] = []
+    while len(wd_dates) < 130:
+        if d.weekday() < 5:
+            wd_dates.append(d)
+        d += timedelta(days=1)
+
+    bars: list[DailyBar] = []
+    for j in range(129):
+        if j < 94:
+            c = 100.0
+        elif j < 119:
+            # 25d flagpole rallying smoothly by +12.0 (~6x ATR=2.0)
+            c = 100.0 + (j - 93) * 0.48
+        else:
+            # 10d tight high flag oscillating within ~1.0 (<= 3.0*ATR) and <= 45% retracement
+            c = 111.6 + (0.4 if (j % 2 == 0) else -0.4)
+        bars.append(DailyBar(wd_dates[j], c, c + 1.0, c - 1.0, c, 1000.0))
+    brk = DailyBar(wd_dates[129], 111.8, 114.2, 111.6, 114.0, 1200.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_htf_p25_f10_long("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_htf_p25_f10_long"
+    assert cand.direction == "long"
+
+    # Trailing 120-bar slice parity
+    cand_120 = detect_swing_htf_p25_f10_long("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Non-TQBR classes and weekend triggers excluded
+    assert detect_swing_htf_p25_f10_long("MXH7", "MXH7_SPBFUT", sample) is None
+    assert detect_swing_htf_p25_f10_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample) is None
+    sat = datetime(2026, 7, 4, 0, 0, tzinfo=UTC)
+    assert (
+        detect_swing_htf_p25_f10_long(
+            "SBER", "SBER_TQBR", [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
+        )
+        is None
+    )
+
+    # Weak breakout volume (<1.0x) or weak close_pos (<0.60) blocks trigger
+    assert (
+        detect_swing_htf_p25_f10_long(
+            "SBER", "SBER_TQBR", [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.close, 900.0)]
+        )
+        is None
+    )
+    weak_cp = DailyBar(brk.ts, brk.open, brk.high + 6.0, brk.low, brk.close, brk.volume)
+    assert detect_swing_htf_p25_f10_long("SBER", "SBER_TQBR", [*bars, weak_cp]) is None
+
+    # No flagpole (flat prior) blocks trigger
+    flat = [DailyBar(wd_dates[j], 111.6, 112.6, 110.6, 111.6, 1000.0) for j in range(129)]
+    assert detect_swing_htf_p25_f10_long("SBER", "SBER_TQBR", [*flat, brk]) is None
+
+    # Deep retracement inside flag (>45% of flagpole gain) blocks trigger
+    deep = list(bars)
+    deep[124] = DailyBar(deep[124].ts, 105.0, 106.0, 104.0, 105.0, 1000.0)
+    assert detect_swing_htf_p25_f10_long("SBER", "SBER_TQBR", [*deep, brk]) is None
+
+    # Short history returns None
+    assert detect_swing_htf_p25_f10_long("SBER", "SBER_TQBR", sample[-35:]) is None
+
+
+def test_swing_ols20_snap_short_trigger_parity_and_guards() -> None:
+    d = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+    wd_dates: list[datetime] = []
+    while len(wd_dates) < 130:
+        if d.weekday() < 5:
+            wd_dates.append(d)
+        d += timedelta(days=1)
+
+    bars: list[DailyBar] = []
+    for j in range(129):
+        c = 150.0 - j * 0.35
+        if 109 <= j < 128:
+            # Smooth noisy downtrend (high R² > 0.45, non-zero residual std)
+            c += 0.3 if (j % 2 == 0) else -0.3
+        elif j == 128:
+            # Rebound bar closing >= hat + 0.5*res_std while keeping R² >= 0.45
+            c += 1.4
+        bars.append(DailyBar(wd_dates[j], c, c + 1.0, c - 1.0, c, 1000.0))
+    prev = bars[-1]
+    brk = DailyBar(wd_dates[129], prev.close, prev.close + 0.2, prev.low - 2.2, prev.low - 1.8, 1200.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_ols20_snap_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_ols20_snap_short"
+    assert cand.direction == "short"
+
+    # Trailing 120-bar slice parity
+    cand_120 = detect_swing_ols20_snap_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Non-TQBR classes and weekend triggers excluded
+    assert detect_swing_ols20_snap_short("MXH7", "MXH7_SPBFUT", sample) is None
+    assert detect_swing_ols20_snap_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample) is None
+    sat = datetime(2026, 7, 4, 0, 0, tzinfo=UTC)
+    assert (
+        detect_swing_ols20_snap_short(
+            "SBER", "SBER_TQBR", [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
+        )
+        is None
+    )
+
+    # No rebound above OLS hat + 0.5*std blocks trigger
+    no_reb = list(bars)
+    c_dn = 150.0 - 128 * 0.35 - 0.8
+    no_reb[-1] = DailyBar(prev.ts, c_dn, c_dn + 1.0, c_dn - 1.0, c_dn, 1000.0)
+    brk_nr = DailyBar(wd_dates[129], c_dn, c_dn + 0.2, c_dn - 3.2, c_dn - 2.8, 1200.0)
+    assert detect_swing_ols20_snap_short("SBER", "SBER_TQBR", [*no_reb, brk_nr]) is None
+
+    # Uptrend blocks trigger
+    up = [DailyBar(wd_dates[j], 100.0 + j * 0.4, 101.0 + j * 0.4, 99.0 + j * 0.4, 100.0 + j * 0.4, 1000.0) for j in range(129)]
+    up[-1] = DailyBar(up[-1].ts, up[-1].close + 1.5, up[-1].close + 2.5, up[-1].close + 0.5, up[-1].close + 1.5, 1000.0)
+    up_brk = DailyBar(wd_dates[129], up[-1].close, up[-1].close + 0.2, up[-1].low - 2.2, up[-1].low - 1.8, 1200.0)
+    assert detect_swing_ols20_snap_short("SBER", "SBER_TQBR", [*up, up_brk]) is None
+
+    # Weak volume (<1.0x) or weak close_pos (>0.40) blocks trigger
+    assert (
+        detect_swing_ols20_snap_short(
+            "SBER", "SBER_TQBR", [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.close, 900.0)]
+        )
+        is None
+    )
+    weak_cp = DailyBar(brk.ts, brk.open, brk.high, brk.low - 6.0, brk.close, brk.volume)
+    assert detect_swing_ols20_snap_short("SBER", "SBER_TQBR", [*bars, weak_cp]) is None
+
+    # Short history returns None
+    assert detect_swing_ols20_snap_short("SBER", "SBER_TQBR", sample[-20:]) is None
+
 
 
 

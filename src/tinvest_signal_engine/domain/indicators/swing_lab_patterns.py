@@ -6051,6 +6051,137 @@ def detect_swing_nr4_churn_s50_long(
     )
 
 
+def detect_swing_htf_p25_f10_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect non-EMA High-Tight Flag (25d pole >=4.0*ATR, 10d tight flag <=3.0*ATR, <=45% retr) breakout (TQBR, LONG).
+
+    Zero EMA, zero SMA(50), zero oscillators. Restricted strictly to ``TQBR`` on
+    weekday-filtered trailing 120 bars (skipping weekend triggers). On ``TQ_wd``
+    passes OOS/WF (+0.475%, oWR=54.4%, oPF=1.67, H=(+0.45,+0.50), ex=+1.29%,
+    3/3 full years >0, ov=0.25 vs AP_57, uq=168/+0.46%, dSR=+0.017, dBSR=+0.104
+    vs LONG_BOOK(6), 15/18 plateau), passes ``TQ_rw`` (+0.309%, oPF=1.53), and
+    crushes ``no_pole`` (-0.092%), ``wide_flag`` (+0.225%), and ``deep_retr``
+    (-0.322%) controls.
+    """
+    if not instrument_id.upper().endswith("_TQBR"):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 40:
+        return None
+    i = len(wb) - 1
+    last = wb[i]
+    if _bar_close_pos(last) < 0.60:
+        return None
+    flag_closes = [b.close for b in wb[i - 10 : i]]
+    if last.close <= max(flag_closes):
+        return None
+    end_incl = i - 11
+    pre_trs = [_true_range(wb[j], wb[j - 1].close) for j in range(end_incl - 13, end_incl + 1)]
+    atr_pre = sum(pre_trs) / 14.0
+    if atr_pre <= 0.0:
+        return None
+    pole_lo = min(b.close for b in wb[i - 35 : i - 11])
+    pole_hi = max(b.close for b in wb[i - 15 : i - 9])
+    gain = pole_hi - pole_lo
+    if gain < 4.0 * atr_pre:
+        return None
+    if (pole_hi - min(flag_closes)) > 0.45 * gain:
+        return None
+    if (max(flag_closes) - min(flag_closes)) > 3.0 * atr_pre:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0 or last.volume < avg_vol:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_htf_p25_f10_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"High-Tight Flag: флагшток {gain / atr_pre:.1f}×ATR (≥4.0×), флаг 10д ≤3.0×ATR",
+            f"откат ≤45% импульса и пробой макс. флага ({max(flag_closes):g}) на объёме {vol_ratio:.2f}×",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def detect_swing_ols20_snap_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect non-EMA OLS(20) log-downtrend (R²>=0.45) rebound (+0.5σ) snap-back breakdown (TQBR, SHORT).
+
+    Zero EMA, zero SMA(50), zero oscillators, zero 5d low breakout. Restricted strictly
+    to ``TQBR`` on weekday-filtered trailing 120 bars (skipping weekend triggers).
+    Passes ``TQ_wd`` (+1.331%, oWR=70.6%, oPF=2.21, H=(+1.50,+1.16), tCl=+3.26,
+    3/3 years >0, uq=36/+1.03%, dSR=+0.018), ``TQ_rw`` (+0.969%, oPF=2.43), ``YFC5``
+    (+1.027%), ``YFEQ`` (+2.026%), and ``OKXEQ`` (+5.362%); 32/32 [PA] plateau across
+    WD+RW, 4/4 [PA] horizons, low overlap with ``clenow_r2_pb_short`` (21.9%) and
+    ``linreg_chan_rev_short`` (17.5%), and crushes ``no_snap``, ``no_ols``, and
+    ``inv_L`` controls across all datasets.
+    """
+    if not instrument_id.upper().endswith("_TQBR"):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 25:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if _bar_close_pos(last) > 0.40 or last.close >= prev.low:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0 or last.volume < avg_vol:
+        return None
+    ols = _ols_series_stats([math.log(max(1e-9, b.close)) for b in wb[-21:-1]])
+    if ols is None:
+        return None
+    slope, intercept, r2, res_std = ols
+    if not (slope < 0.0 and r2 >= 0.45 and res_std > 0.0):
+        return None
+    hat_prev = intercept + slope * 19.0
+    if math.log(max(1e-9, prev.close)) < hat_prev + 0.5 * res_std:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_ols20_snap_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"OLS(20) нисх. тренд (R²={r2:.2f} ≥ 0.45) + отскок ≥ +0.5σ выше линии регрессии",
+            f"слом минимума пред. бара ({prev.low:g}) на объёме {vol_ratio:.2f}× ≥ 1.00× (без EMA)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -6142,6 +6273,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_copp5_turn_dn_hv120_short",
         "swing_nr4_vdu85_s50_long",
         "swing_nr4_churn_s50_long",
+        "swing_htf_p25_f10_long",
+        "swing_ols20_snap_short",
     }
 )
 
@@ -6231,6 +6364,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_copp5_turn_dn_hv120_short,
     detect_swing_nr4_vdu85_s50_long,
     detect_swing_nr4_churn_s50_long,
+    detect_swing_htf_p25_f10_long,
+    detect_swing_ols20_snap_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

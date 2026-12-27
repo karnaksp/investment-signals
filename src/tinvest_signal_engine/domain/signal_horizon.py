@@ -200,6 +200,9 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         # Swing Pattern Lab discovered multi-day detectors (Iter 44: NR4+VDU SPBFUT LONG & NR4+absorption TQBR LONG)
         "swing_nr4_vdu85_s50_long",
         "swing_nr4_churn_s50_long",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 45: High-Tight Flag LONG & OLS(20) rebound snap-back SHORT TQBR)
+        "swing_htf_p25_f10_long",
+        "swing_ols20_snap_short",
     }
 )
 
@@ -334,6 +337,8 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_copp5_turn_dn_hv120_short": "Coppock-WMA(5,10,7) разворот вниз из >0 (пробой 5д мин. на объёме ≥1.20×, TQBR)",
     "swing_nr4_vdu85_s50_long": "NR4 + сухой объём ≤0.85× → пробой вверх выше SMA(50) (SPBFUT, лонг)",
     "swing_nr4_churn_s50_long": "NR4 + поглощение объёма ≥1.20× → пробой вверх выше SMA(50) (TQBR, лонг)",
+    "swing_htf_p25_f10_long": "High-Tight Flag (флагшток ≥4×ATR, флаг 10д ≤3×ATR, откат ≤45%) пробой вверх (TQBR, лонг)",
+    "swing_ols20_snap_short": "OLS(20) тренд вниз (R²≥0.45) + отскок +0.5σ → слом пред. мин. (TQBR, шорт)",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"
