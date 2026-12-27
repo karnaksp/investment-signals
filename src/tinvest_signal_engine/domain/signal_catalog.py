@@ -2592,6 +2592,31 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Лонг",
         "ПЕРВЫЙ EWAT4 (асимметричная u^1.7 atan-фазовая ECF AT4 на EMA-осцилляторе, Probe-162, Итерация 163, 0 весов, не-ЦБ будни) FORTS 13:00→15:00 МСК ALL6 UP45 LONG: prev_day EWAT4 F_LV25−F_MX ≤ -0.17607, AIR RES ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 17:00 МСК). ONLY1M BASE n=41(28d): ALL +48.99 TR +34.2 OOS +69.9 WR 64.7% PF 6.22 WF5 5/5 D=0.33 P0=0.9895 3/3 yrs+ ttl=4:+77.0(100%). EX_U6: rem=22/41 ALL +23.69 TR +10.38 OOS +42.91 WR 55.6% PF 3.16 WF5 4/5 D=0.36 3/3 yrs+ ttl=1:+26.3(100%). 5/5 thr; 5/5 CTRL; CH 5m parity @1500: A=87.8% corr=+0.810.",
     ),
+    "r2efmed_ewjb204_nofx4_1530_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ EWJB2 (Jacobi-асимметричная волна u^1.5*(1-u)^0.5*cos(2gd(0.85z)-4πu) на EMA-осцилляторе, Probe-163, Итерация 164, 0 весов, не-ЦБ будни) FORTS 12:00→15:30 МСК NOFX4 UP45 LONG: 2д EWJB2 EF_med_diff ≤ -0.03844, AIR RES ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 17:30 МСК). ONLY1M BASE n=41(29d): ALL +38.92 TR +33.3 OOS +46.8 WR 76.5% PF 4.58 WF5 5/5 D=0.31 P0=0.9990 P12=0.9800 3/3 yrs+ br=4/4 ttl=7:+74.5(100%). EX_(qcur30|lga225|qtlc225): OV=6/41 -> rem=35/41(85.4%!) ALL +35.52 TR +11.3 OOS +71.9 WR 92.9% PF 87.18 WF5 4/5 D=0.31 3/3 yrs+ ttl=7:+74.5(100%). 5/5 thr; 5/5 CTRL; CH 5m parity @1530: A=95.8% corr=+0.929.",
+    ),
+    "pdflv25_fgd_gctk207_nofx4_1630_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ GCTK2 (Tukey-tapered bounded-phase ECF TK2 на выпуклой миноранте GCM, Probe-162, Итерация 164, 0 весов, не-ЦБ будни) FORTS 13:00→16:30 МСК NOFX4 UP45 LONG: prev_day GCTK2 F_LV25−F_GD ≤ -0.07246, AIR RES ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 18:30 МСК). ONLY1M BASE n=61(45d): ALL +43.15 TR +46.5 OOS +38.4 WR 72.0% PF 5.58 WF5 5/5 D=0.42 P0=1.0000 P12=0.9850 3/3 yrs+ br=4/4 ttl=13:+33.4(77%). EX_CONSERV_MXRI: rem=37/61 ALL +44.58 TR +38.3 OOS +53.8 PF 4.59 WF5 5/5 3/3 yrs+ ttl=5:+54.4(60%). 5/5 thr; 5/5 CTRL; CH 5m parity @1630: A=88.1% corr=+0.806.",
+    ),
+    "pdfcr_med_wmat416_nofx4_1730_airdn45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ WMAT4 (асимметричная u^1.7 atan-фазовая ECF AT4 на WMA-отклонении, Probe-162, Итерация 164, 0 весов, не-ЦБ будни) FORTS 16:00→17:30 МСК NOFX4 DN45 SHORT: prev_day WMAT4 F_CR−MED ≤ -0.15808, AIR RES ∈ (-500, -45] б.п. (CONT→SHORT, удержание 60м до 18:30 МСК; h30=+26.4/h60=+48.9/h120=+42.5). ONLY1M BASE n=35(29d): ALL +48.93 TR +53.2 OOS +42.5 WR 85.7% PF 16.18 WF5 5/5 D=0.48 P0=1.0000 P12=0.9920 3/3 yrs+ br=4/4 ttl=4:+25.2(100%). EX_(wmwa312|CONSERV_NOFX4_1500_DN80): rem=17/35 ALL +43.90 TR +17.3 OOS +82.0 WR 71.4% PF 12.29 WF5 5/5 3/3 yrs+ ttl=1:+12.9(100%). 4/5 thr; 5/5 CTRL; CH 5m parity @1730: A=90.2% corr=+0.829.",
+    ),
+    "pdefbnk_fsi_mchb107_all6_1530_airdn45_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ MCHB1 (Soft-Huber фазовая ECF HB1 на MACD-осцилляторе, Probe-162, Итерация 164, 0 весов, не-ЦБ будни) FORTS 12:00→15:30 МСК ALL6 DN45 SHORT: prev_day MCHB1 E_BANK−F_SI ≥ +0.07267, AIR RES ∈ (-500, -45] б.п. (CONT→SHORT, удержание 120м до 17:30 МСК). ONLY1M BASE n=78(51d): ALL +26.72 TR +8.9 OOS +52.3 WR 75.0% PF 7.43 WF5 4/5 D=0.17 P0=0.9800 3/3 yrs+ br=5/6 ttl=14:+36.2(64%). EX_U6: rem=39/78 ALL +21.36 TR +4.5 OOS +45.6 WR 75.0% PF 4.74 WF5 4/5 D=0.25 ttl=7:+48.3(71%). 5/5 thr; 5/5 CTRL; CH 5m parity @1530: A=96.4% corr=+0.950.",
+    ),
+    "pdef_med_mclr113_allb_eq_1500_resup100_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ MCLR1 (Lorentzian/Cauchy ограниченная фазовая LR1-волна на MACD-осцилляторе, Probe-164, Итерация 164, 0 весов, не-ЦБ будни) CORE-25 10:00→15:00 МСК ALLB UP100 LONG: prev_day MCLR1 EF_med_diff ≥ +0.12603, RES ∈ [+100, +600) б.п. (CONT→LONG, удержание 120м до 17:00 МСК). ONLY1M BASE n=55(36d): ALL +38.88 TR +31.3 OOS +50.3 WR 72.7% PF 4.05 WF5 4/5 D=0.23 P0=0.9990 3/3 yrs+ br=14/16 ttl=10:+75.7(80%). EX_U6: rem=30/55 ALL +39.24 TR +52.9 OOS +18.7 WR 58.3% PF 1.68 WF5 5/5 D=0.43 3/3 yrs+. 4/5 thr; 5/5 CTRL; CH 5m parity @1500: A=96.4% corr=+0.869.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
