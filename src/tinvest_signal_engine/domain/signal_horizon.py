@@ -378,6 +378,13 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_wka25_m08_dry95_bf90_doji25_r3p_crypto_short",
         "swing_srngi15_p15_hv10_maru_red_crypto_short",
         "swing_wka15_p06_hv09_doji25_r3n_crypto_long",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 95: rv_corr20 gap-coil dry green inside bar LONG, 2-factor signed-body-imb25 CLV-coil green NR7 LONG & 2-factor semivariance-imb20 dry dark cloud TQBR SHORT; downside-dominated UDVR15 body-coil red inside bar SHORT & vol-weighted CLV15 dry bull engulfing crypto-only SPBDMFUT LONG [ALL AP730+AP1200!]; non-dOI ls60 retail-jur + vwclv10 red marubozu SPBFUT SHORT [LOSO 4/4, 6/6 ctrl!])
+        "swing_rvc20_p55_dry80_gc85_ib_grn_long",
+        "swing_sbim25_p40_cc90_nr7_grn_long",
+        "swing_svim20_m35_dry85_dc_short",
+        "swing_udvr15_le80_bf90_ib_red_crypto_short",
+        "swing_vwclv15_m10_dry95_bull_eng_crypto_long",
+        "swing_oi_ls60_m125_vwclv10_p15_maru_red_short",
     }
 )
 
@@ -637,6 +644,12 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_wka25_m08_dry95_bf90_doji25_r3p_crypto_short": "Перевес нижних теней 25д (uw−lw ≤ −0.08) + сжатие тел (5/20 ≤ 0.90) + сухой доджи ≤25% после 3д роста ≤0.95× (крипто 24/7, шорт)",
     "swing_srngi15_p15_hv10_maru_red_crypto_short": "Перевес бычьих диапазонов 15д (srngi₁₅ ≥ +0.15) + красный марубозу ≥1.00× (крипто 24/7, шорт)",
     "swing_wka15_p06_hv09_doji25_r3n_crypto_long": "Перевес верхних теней 15д (uw−lw ≥ +0.06) + доджи ≤25% после 3д отката ≥0.90× (крипто 24/7, лонг)",
+    "swing_rvc20_p55_dry80_gc85_ib_grn_long": "Корреляция доходность–объём 20д (rvc₂₀ ≥ +0.55) + сжатие гэпов (5/20 ≤ 0.85) + сухой зелёный внутренний бар ≤0.80× (TQBR, лонг)",
+    "swing_sbim25_p40_cc90_nr7_grn_long": "Перевес бычьих тел 25д (sbim₂₅ ≥ +0.40) + сжатие CLV (5/20 ≤ 0.90) + зелёный NR7-бар (TQBR, лонг)",
+    "swing_svim20_m35_dry85_dc_short": "Перевес нисходящей семидисперсии 20д (svim₂₀ ≤ −0.35) + сухая завеса тёмных облаков ≤0.85× (TQBR, шорт)",
+    "swing_udvr15_le80_bf90_ib_red_crypto_short": "Доминирование волатильности падения 15д (UDVR₁₅ ≤ 0.80) + сжатие тел (5/20 ≤ 0.90) + красный внутренний бар (крипто 24/7, шорт)",
+    "swing_vwclv15_m10_dry95_bull_eng_crypto_long": "Отток по CLV×объём 15д (vwclv₁₅ ≤ −0.10) + сухое бычье поглощение ≤0.95× (крипто 24/7, лонг)",
+    "swing_oi_ls60_m125_vwclv10_p15_maru_red_short": "Перекос MOEX FUTOI (Z₆₀ retail−jur ≤ −1.25, t−1) + бычий CLV×объём 10д (≥ +0.15) + красный марубозу (SPBFUT, шорт)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
