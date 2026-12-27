@@ -152,6 +152,8 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_pk5_20_lo75_s50_short",
         # Swing Pattern Lab discovered multi-day detectors (Iter 27: causal 5-weekday Darvas Box breakdown)
         "swing_darvas5_s50_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 28: dry-volume 6-weekday flat shelf below SMA50)
+        "swing_shelf6_dry_s50_short",
     }
 )
 
@@ -254,6 +256,7 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_vsa_hidsup_crypto_short": "VSA скрытое предложение (объём ≥1.6×, закрытие ≤35%) ниже SMA(50) (крипто 24/7)",
     "swing_pk5_20_lo75_s50_short": "Сжатие Паркинсона PK(5)/PK(20) ≤ 0.75 ниже SMA(50) (пробой мин.)",
     "swing_darvas5_s50_short": "Коробка Дарваса 5 раб. дн. (пол ≥4 дн., ≤3 ATR14) ниже SMA(50) вниз",
+    "swing_shelf6_dry_s50_short": "Сухая полка 6 раб. дн. (объём ≤0.90×, ≤2.8 ATR14) ниже SMA(50) вниз",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"

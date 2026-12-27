@@ -52,6 +52,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_pb_below_mid_short,
     detect_swing_pk5_20_lo75_s50_short,
     detect_swing_rs_pb_cont_short,
+    detect_swing_shelf6_dry_s50_short,
     detect_swing_skew20_neg_short,
     detect_swing_starc20_up_brk_long,
     detect_swing_starc_sqz_up_long,
@@ -163,10 +164,11 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_vsa_hidsup_crypto_short",
             "swing_pk5_20_lo75_s50_short",
             "swing_darvas5_s50_short",
+            "swing_shelf6_dry_s50_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 53
+    assert len(SWING_LAB_DETECTORS) == 54
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -2356,4 +2358,66 @@ def test_darvas5_s50_short_triggers_guards_weekends_and_slice_parity() -> None:
     # Monotonic uptrend and short history return None
     assert detect_swing_darvas5_s50_short("SBER", "SBER_TQBR", _bars(130)) is None
     assert detect_swing_darvas5_s50_short("SBER", "SBER_TQBR", sample[-40:]) is None
+
+
+def test_shelf6_dry_s50_short_triggers_guards_weekends_and_slice_parity() -> None:
+    dates = _weekdays(132)
+    bars: list[DailyBar] = []
+    for i in range(120):
+        px = 120.0 if i < 95 else 109.0
+        bars.append(DailyBar(dates[i], px, px + 1.5, px - 1.5, px, 1000.0))
+    # 6-weekday flat dry-volume shelf completely below SMA(50) with mean vol <= 0.90 * avg20_vol
+    shelf_spec = (
+        (109.0, 110.2, 107.6, 108.8),
+        (108.8, 110.0, 107.8, 108.5),
+        (108.5, 109.8, 107.7, 108.6),
+        (108.6, 109.9, 107.9, 108.4),
+        (108.4, 109.6, 107.6, 108.2),
+        (108.2, 109.5, 107.8, 108.1),
+    )
+    for j, (op, hi, lo, cl) in enumerate(shelf_spec):
+        bars.append(DailyBar(dates[120 + j], op, hi, lo, cl, 650.0))
+    brk = DailyBar(dates[126], 108.0, 108.2, 104.5, 105.0, 1100.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_shelf6_dry_s50_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_shelf6_dry_s50_short"
+    assert cand.direction == "short"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_shelf6_dry_s50_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Elevated shelf volume (> 0.90 * avg20_vol) blocks trigger
+    wet_shelf = [
+        *bars[:-6],
+        *(DailyBar(b.ts, b.open, b.high, b.low, b.close, 1400.0) for b in bars[-6:]),
+        brk,
+    ]
+    assert detect_swing_shelf6_dry_s50_short("SBER", "SBER_TQBR", wet_shelf) is None
+
+    # Strong close (>40% of range) blocks trigger
+    hi_close = [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.low + 0.7 * (brk.high - brk.low), brk.volume)]
+    assert detect_swing_shelf6_dry_s50_short("SBER", "SBER_TQBR", hi_close) is None
+
+    # Weekend trigger bar must be skipped
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    bars_sat = [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
+    assert detect_swing_shelf6_dry_s50_short("SBER", "SBER_TQBR", bars_sat) is None
+
+    # Wide shelf (> 2.8 * ATR14) blocks trigger
+    wide_shelf = [
+        *bars[:-6],
+        DailyBar(dates[120], 109.0, 118.0, 107.6, 108.8, 650.0),
+        *bars[-5:],
+        brk,
+    ]
+    assert detect_swing_shelf6_dry_s50_short("SBER", "SBER_TQBR", wide_shelf) is None
+
+    # Monotonic uptrend and short history return None
+    assert detect_swing_shelf6_dry_s50_short("SBER", "SBER_TQBR", _bars(130)) is None
+    assert detect_swing_shelf6_dry_s50_short("SBER", "SBER_TQBR", sample[-40:]) is None
 
