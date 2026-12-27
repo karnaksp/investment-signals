@@ -2677,6 +2677,36 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Лонг",
         "ПЕРВЫЙ MCGR1 (квазипериодическая фаза золотого сечения на MACD-осцилляторе, Probe-163, Итерация 166, 0 весов, не-ЦБ будни) CORE-25 12:00→15:00 МСК ALLB UP100 LONG: 2д MCGR1 E_MET−E_DOM ≤ -0.16336, RES ∈ [+100, +600) б.п. (CONT→LONG, удержание 120м до 17:00 МСК). ONLY1M BASE n=32(26d): ALL +40.83 TR +14.2 OOS +79.7 WR 76.9% PF 6.06 WF5 4/5 D=0.38 P0=0.9580 P12=0.8700 3/3 yrs+ (+16.8/+19.3/+60.4) br=8/13 ttl=7:+110.6(85.7%). EX_U6+arpl4: OV=14/32 → rem=18/32 +73.6 TR +83.4 OOS +61.5 3/3 yrs+ ttl=4:+146.4. 4/5 thr; 5/5 CTRL; CH 5m parity @1500: A=100.0% corr=+0.934.",
     ),
+    "r2flv25_fri_pdig212_nofx4_1100_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ PDIG2 (фаза CDF Эрланга / неполной гамма-функции P(4,7u) на PAVA-остатках, Probe-166, Итерация 167, 0 весов, не-ЦБ будни) FORTS 10:00→11:00 МСК NOFX4 DN45 LONG: 2д PDIG2 F_LV25−F_RI ≥ +0.12395, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 13:00 МСК). ONLY1M BASE n=46(34d): ALL +64.86 TR +79.0 OOS +44.7 WR 57.9% PF 2.82 WF5 5/5 D=0.34 P0=0.9930 P12=0.9595 3/3 yrs+ (+55.9/+30.0/+84.6) br=4/4 ttl=6:+28.4(83%). EX_udvr50: OV=17/46 → rem=29/46 +23.71 TR +32.1 OOS +11.8 w4 y3=True ttl=4:+46.8 (D=0.66). 5/5 thr; 5/5 CTRL; CH 5m parity @1100: A=86.5% corr=+0.7990.",
+    ),
+    "pdfri_med_gclt213_nofx4_1100_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ GCLT2 (лог-временной чирп LT2 на GCM, Probe-164, Итерация 167, 0 весов, не-ЦБ будни, ПУСТОЙ слот FU1100_UPS — OV=0/50!) FORTS 10:00→11:00 МСК NOFX4 UP45 SHORT: prev_day GCLT2 F_RI−MED ≤ -0.13361, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 120м до 13:00 МСК). ONLY1M BASE n=50(41d): ALL +22.59 TR +19.2 OOS +27.7 WR 65.0% PF 3.34 WF5 4/5 D=0.32 P0=0.9980 P12=0.9245 3/3 yrs+ (+44.3/+18.3/+27.7) br=3/4 ttl=6:+1.8(67%). 4/5 thr; 5/5 CTRL; CH 5m parity @1100: A=90.5% corr=+0.9114.",
+    ),
+    "pdflv25_fmx_ewklr18_lb85_eq_1300_resdn100_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ EWKLR (волна Кельвина ber на EMA-осцилляторе, Probe-165, Итерация 167, 0 весов, не-ЦБ будни, ПУСТОЙ слот EQ1300 LB85 DN_S — OV_lsker=0!) CORE-25 10:00→13:00 МСК LB85 (β≤0.85) DN100 SHORT: prev_day EWKLR F_LV25−F_MX ≥ +0.17865, RES ∈ (-600, -100] б.п. (CONT→SHORT, удержание 120м до 15:00 МСК). ONLY1M BASE n=43(34d): ALL +32.88 TR +31.0 OOS +35.4 WR 72.2% PF 3.46 WF5 5/5 D=0.33 P0=0.9695 P12=0.8305 3/3 yrs+ (+12.1/+40.0/+35.4) br=9/12 ttl=4:+1.9(50%). EX_U(mlva20|emhrc844|lsker140): rem=32/43 +31.85 TR +31.8 OOS +31.9 WR 76.9% PF 3.65 w5 D=0.23 y3=True ttl=3:+4.3. 5/5 thr; 5/5 CTRL; CH 5m parity @1300: A=97.6% corr=+0.7982.",
+    ),
+    "r2efmet_fsv_hlwb314_lb85_eq_1400_resup100_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ HLWB3 (функция параболического цилиндра Вебера D_3 на hi-lo позиции, Probe-166, Итерация 167, 0 весов, не-ЦБ будни, ПУСТОЙ слот EQ1400 LB85 UP_S — OV_qdcms=0!) CORE-25 11:00→14:00 МСК LB85 (β≤0.85) UP100 SHORT: 2д HLWB3 E_MET−F_SV ≥ +0.14157, RES ∈ [+100, +600) б.п. (FADE→SHORT, удержание 120м до 16:00 МСК). ONLY1M BASE n=36(34d): ALL +41.42 TR +30.3 OOS +56.9 WR 86.7% PF 56.17 WF5 4/5 D=0.17 P0=0.9995 P12=0.9940 3/3 yrs+ (+25.7/+35.5/+59.8) br=10/12 ttl=2:+58.9(100%). EX_U6: OV=13/36 → rem=23/36 +38.51. 5/5 thr; 5/5 CTRL; CH 5m parity @1400: A=91.3% corr=+0.8800.",
+    ),
+    "pdefdid_mcmh216_hb115_eq_1600_resup100_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ MCMH2 (FM-чирп Матьё на MACD-осцилляторе, Probe-167, Итерация 167, 0 весов, не-ЦБ будни, ПУСТОЙ слот EQ1600 HB115 UP_S!) CORE-25 14:00→16:00 МСК HB115 (β≥1.15) UP100 SHORT: prev_day MCMH2 EF_DID ≤ -0.16417, RES ∈ [+100, +600) б.п. (FADE→SHORT, удержание 120м до 18:00 МСК). ONLY1M BASE n=34(31d): ALL +102.26 med +67.6 TR +84.1 OOS +128.1 WR 71.4% PF 21.11 t=+4.52 WF5 5/5 D=0.28 P0=1.0000 P12=1.0000 3/3 yrs+ (+107.6/+80.0/+113.2) br=12/13 ttl=4:+60.0(50%). EX_U3+sysdn: rem=13/34 +128.96. 5/5 thr; 5/5 CTRL; CH 5m parity @1600: A=85.7% corr=+0.7917.",
+    ),
+    "pdemet_dom_wmcs112_nofx4_1630_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ WMCS1 (спираль клотоиды Френеля C(x) на каузальном WMA-отклонении, Probe-167, Итерация 167, 0 весов, не-ЦБ будни) FORTS 14:00→16:30 МСК NOFX4 UP45 SHORT: prev_day WMCS1 E_MET−E_DOM ≤ -0.12434, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 120м до 18:30 МСК). ONLY1M BASE n=82(60d): ALL +30.04 TR +31.5 OOS +27.9 WR 66.7% PF 2.53 WF5 4/5 D=0.23 P0=0.9845 P12=0.9195 3/3 yrs+ (+29.9/+26.9/+31.9) br=4/4 ttl=20:+6.7(50%). EX_U3: rem=32/82 +43.03 TR +47.9 OOS +35.9 w5 y3=True ttl=11:+35.3; EX_(GD,SV): rem=14/82 +49.02. 5/5 thr; 5/5 CTRL; CH 5m parity @1630: A=89.7% corr=+0.8217.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
