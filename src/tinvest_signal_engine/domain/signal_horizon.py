@@ -224,6 +224,9 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         # Swing Pattern Lab discovered multi-day detectors (Iter 54: SMA20 kiss & 6d/10d low-sweep HV bounce fade crypto 24/7 SHORT)
         "swing_sma20_kiss_hv10_crypto_short",
         "swing_sw10_6_hv12_s50_crypto_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 55: Fib 61.8% kiss crypto SHORT & red lower-wick 20d sweep SPBFUT SHORT)
+        "swing_fib618_30_hv10_crypto_short",
+        "swing_bear_wick20_hv10_short",
     }
 )
 
@@ -372,6 +375,8 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_spring5_hv13_fade_crypto_short": "Фейд ложного 5д спринга (отскок с cp≥0.65 на объёме ≥1.30×, крипто 24/7, шорт)",
     "swing_sma20_kiss_hv10_crypto_short": "Первый тест снизу SMA(20) < SMA(50) зелёной свечой на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_sw10_6_hv12_s50_crypto_short": "Ложный тест 10д мин. за 6д + отскок ниже SMA(50) на объёме ≥1.20× (крипто 24/7, шорт)",
+    "swing_fib618_30_hv10_crypto_short": "Первый тест снизу 61.8% Fib (30д импульс) при SMA(20)<SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
+    "swing_bear_wick20_hv10_short": "Прокол 20д мин. с нижней тенью ≥50% и красным закрытием на объёме ≥1.00× (SPBFUT, шорт)",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"

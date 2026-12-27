@@ -21,6 +21,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_ao_twin_peaks_short,
     detect_swing_aroon20_dn_hv120_short,
     detect_swing_bb_kc_squeeze_short,
+    detect_swing_bear_wick20_hv10_short,
     detect_swing_ben_prevl_s50_crypto_short,
     detect_swing_body_comp5_exp15_short,
     detect_swing_bop_shift_short,
@@ -44,6 +45,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_er20_crypto_brk_short,
     detect_swing_er28_pb3_short,
     detect_swing_fib50_fail_d90_short,
+    detect_swing_fib618_30_hv10_crypto_short,
     detect_swing_gann3_sma50_short,
     detect_swing_hi40_vdu5_crypto_long,
     detect_swing_htf_p25_f10_long,
@@ -255,10 +257,12 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_spring5_hv13_fade_crypto_short",
             "swing_sma20_kiss_hv10_crypto_short",
             "swing_sw10_6_hv12_s50_crypto_short",
+            "swing_fib618_30_hv10_crypto_short",
+            "swing_bear_wick20_hv10_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 99
+    assert len(SWING_LAB_DETECTORS) == 101
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -5238,6 +5242,117 @@ def test_sw10_6_hv12_s50_crypto_short_triggers_guards_and_parity() -> None:
     weak_cp = DailyBar(bounce_bar.ts, bounce_bar.open, bounce_bar.high + 5.0, bounce_bar.low, bounce_bar.close, 1300.0)
     assert detect_swing_sw10_6_hv12_s50_crypto_short("ETHUSDPERPA", "ETHUSDPERPA_SPBDMFUT", [*bars, sweep_bar, weak_cp]) is None
     assert detect_swing_sw10_6_hv12_s50_crypto_short("ETHUSDPERPA", "ETHUSDPERPA_SPBDMFUT", sample[-40:]) is None
+
+
+def test_fib618_30_hv10_crypto_short_triggers_guards_and_parity() -> None:
+    base_dt = datetime(2026, 8, 1, 0, 0, tzinfo=UTC)
+    bars: list[DailyBar] = [
+        DailyBar(base_dt + timedelta(days=j), 140.0, 141.0, 139.0, 140.0, 1000.0)
+        for j in range(100)
+    ]
+    # 29-bar down-leg ending well below 61.8% Fib so SMA(20) < SMA(50) and prev.high < lvl
+    # seg = wb[-31:-1] (indices 99..128): high=145 at idx 105, low=105 at idx 124 -> lvl = 105 + 0.618*40 = 129.72
+    for j in range(100, 129):
+        if j == 105:
+            o, h, lo, c = 135.0, 145.0, 134.0, 136.0
+        elif j == 124:
+            o, h, lo, c = 112.0, 113.0, 105.0, 108.0
+        elif j < 124:
+            cl = 135.0 - (j - 105) * 1.3
+            o, h, lo, c = cl + 0.5, cl + 1.5, cl - 1.5, cl
+        else:
+            cl = 110.0 + (j - 124) * 1.2
+            o, h, lo, c = cl - 0.5, cl + 1.0, cl - 1.0, cl
+        bars.append(DailyBar(base_dt + timedelta(days=j), o, h, lo, c, 1000.0))
+    # First kiss from below of lvl (~129.72) with green close, cp>=0.60, vol>=1.00x
+    kiss_bar = DailyBar(base_dt + timedelta(days=129), 115.0, 132.0, 114.5, 130.5, 1050.0)
+    sample = [*bars, kiss_bar]
+
+    cand = detect_swing_fib618_30_hv10_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_fib618_30_hv10_crypto_short"
+    assert cand.direction == "short"
+    assert "swing_fib618_30_hv10_crypto_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_fib618_30_hv10_crypto_short" in SWING_SIGNAL_TYPES
+    assert "swing_fib618_30_hv10_crypto_short" in SWING_SIGNAL_LABELS_RU
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_fib618_30_hv10_crypto_short(
+        "BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-120:]
+    )
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+    assert cand_120.stop_price == cand.stop_price
+
+    # Strict crypto-perp _SPBDMFUT scoping
+    assert detect_swing_fib618_30_hv10_crypto_short("SBER", "SBER_TQBR", sample) is None
+    assert detect_swing_fib618_30_hv10_crypto_short("GDH7", "GDH7_SPBFUT", sample) is None
+    assert detect_swing_fib618_30_hv10_crypto_short("AAPLPERPA", "AAPLPERPA_SPBDMFUT", sample) is None
+
+    # Low volume, weak close_pos, red candle, no kiss, and short history block trigger
+    low_vol = DailyBar(kiss_bar.ts, kiss_bar.open, kiss_bar.high, kiss_bar.low, kiss_bar.close, 900.0)
+    assert detect_swing_fib618_30_hv10_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, low_vol]) is None
+    weak_cp = DailyBar(kiss_bar.ts, kiss_bar.open, 145.0, kiss_bar.low, kiss_bar.close, 1100.0)
+    assert detect_swing_fib618_30_hv10_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, weak_cp]) is None
+    red_bar = DailyBar(kiss_bar.ts, 131.5, 132.0, 114.5, 130.5, 1100.0)
+    assert detect_swing_fib618_30_hv10_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, red_bar]) is None
+    no_kiss = DailyBar(kiss_bar.ts, 115.0, 125.0, 114.5, 124.0, 1100.0)
+    assert detect_swing_fib618_30_hv10_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, no_kiss]) is None
+    assert detect_swing_fib618_30_hv10_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-40:]) is None
+
+
+def test_bear_wick20_hv10_short_triggers_guards_weekends_and_parity() -> None:
+    d = datetime(2026, 5, 1, 0, 0, tzinfo=UTC)
+    wd_dates: list[datetime] = []
+    while len(wd_dates) < 130:
+        if d.weekday() < 5:
+            wd_dates.append(d)
+        d += timedelta(days=1)
+
+    bars = [
+        DailyBar(wd_dates[j], 100.0, 102.0, 98.0, 100.0, 1000.0)
+        for j in range(129)
+    ]
+    # Sweeps 20d low (98.0 -> 94.0), closes back above 98.0, red candle (open=100, close=98.6), lw=(98.6-94)/6.5=70.8% >= 50%
+    wick_bar = DailyBar(wd_dates[129], 100.0, 100.5, 94.0, 98.6, 1100.0)
+    sample = [*bars, wick_bar]
+
+    cand = detect_swing_bear_wick20_hv10_short("BRH7", "BRH7_SPBFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_bear_wick20_hv10_short"
+    assert cand.direction == "short"
+    assert "swing_bear_wick20_hv10_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_bear_wick20_hv10_short" in SWING_SIGNAL_TYPES
+    assert "swing_bear_wick20_hv10_short" in SWING_SIGNAL_LABELS_RU
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_bear_wick20_hv10_short("BRH7", "BRH7_SPBFUT", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+    assert cand_120.stop_price == cand.stop_price
+
+    # Strict _SPBFUT scoping
+    assert detect_swing_bear_wick20_hv10_short("SBER", "SBER_TQBR", sample) is None
+    assert detect_swing_bear_wick20_hv10_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample) is None
+
+    # Weekend trigger blocked
+    sat = datetime(2026, 10, 31, 0, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    wknd = [*bars, DailyBar(sat, wick_bar.open, wick_bar.high, wick_bar.low, wick_bar.close, wick_bar.volume)]
+    assert detect_swing_bear_wick20_hv10_short("BRH7", "BRH7_SPBFUT", wknd) is None
+
+    # Green candle, short lower wick, no sweep, no reclaim, low volume, short history block trigger
+    green_bar = DailyBar(wick_bar.ts, 98.6, 100.5, 94.0, 100.0, 1100.0)
+    assert detect_swing_bear_wick20_hv10_short("BRH7", "BRH7_SPBFUT", [*bars, green_bar]) is None
+    short_wick = DailyBar(wick_bar.ts, 104.0, 105.0, 97.0, 98.6, 1100.0)
+    assert detect_swing_bear_wick20_hv10_short("BRH7", "BRH7_SPBFUT", [*bars, short_wick]) is None
+    no_sweep = DailyBar(wick_bar.ts, 100.0, 100.5, 98.1, 98.6, 1100.0)
+    assert detect_swing_bear_wick20_hv10_short("BRH7", "BRH7_SPBFUT", [*bars, no_sweep]) is None
+    no_reclaim = DailyBar(wick_bar.ts, 98.0, 98.5, 94.0, 97.5, 1100.0)
+    assert detect_swing_bear_wick20_hv10_short("BRH7", "BRH7_SPBFUT", [*bars, no_reclaim]) is None
+    low_vol = DailyBar(wick_bar.ts, wick_bar.open, wick_bar.high, wick_bar.low, wick_bar.close, 950.0)
+    assert detect_swing_bear_wick20_hv10_short("BRH7", "BRH7_SPBFUT", [*bars, low_vol]) is None
+    assert detect_swing_bear_wick20_hv10_short("BRH7", "BRH7_SPBFUT", sample[-40:]) is None
 
 
 
