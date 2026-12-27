@@ -8604,6 +8604,206 @@ def detect_swing_oi_lliq_jn5_grn_brk_long(
     )
 
 
+def _causal_retail_and_jur_net_delta_zscores(
+    history: Sequence[FortsPositioningPoint],
+    bar_date_iso: str,
+    *,
+    window: int = 60,
+    lag: int = 7,
+    max_staleness_days: int = 10,
+) -> tuple[float, float] | None:
+    """Compute strictly causal ``t-1`` Z-scores of ``lag``-day retail_long_pct & jur_net changes.
+
+    4-tuple ClickHouse compatible: ``(trade_date, total_oi, retail_long_pct, jur_net, ...)``.
+    Applies the ``0.4..2.5`` OI jump guard to both the 1-day ratio at ``t-1`` and every
+    ``lag``-day ratio inside the trailing ``window``.
+    """
+    if len(history) < window + lag + 1:
+        return None
+    ordered = sorted(history, key=lambda r: r[0])
+    dates = [r[0] for r in ordered]
+    pi = bisect.bisect_left(dates, bar_date_iso) - 1
+    if pi < window + lag:
+        return None
+    cur_pt = ordered[pi]
+    prev_pt = ordered[pi - 1]
+    lag_pt = ordered[pi - lag]
+    cur_date, cur_oi, cur_rl, cur_jn = cur_pt[0], cur_pt[1], cur_pt[2], cur_pt[3]
+    prev_oi = prev_pt[1]
+    lag_oi, lag_rl, lag_jn = lag_pt[1], lag_pt[2], lag_pt[3]
+    if (date.fromisoformat(bar_date_iso) - date.fromisoformat(cur_date)).days > max_staleness_days:
+        return None
+    if cur_oi <= 0 or prev_oi <= 0 or lag_oi <= 0:
+        return None
+    r1 = cur_oi / prev_oi
+    rl = cur_oi / lag_oi
+    if r1 < 0.4 or r1 > 2.5 or rl < 0.4 or rl > 2.5:
+        return None
+    drl_vals: list[float] = []
+    djn_vals: list[float] = []
+    for j in range(pi - window + 1, pi + 1):
+        p1 = ordered[j]
+        p0 = ordered[j - lag]
+        if p1[1] <= 0 or p0[1] <= 0:
+            continue
+        rat = p1[1] / p0[1]
+        if rat < 0.4 or rat > 2.5:
+            continue
+        drl_vals.append(float(p1[2] - p0[2]))
+        djn_vals.append(float(p1[3] - p0[3]))
+    min_pts = max(20, int(window * 0.6))
+    if len(drl_vals) < min_pts or len(djn_vals) < min_pts:
+        return None
+    m_rl = sum(drl_vals) / len(drl_vals)
+    sd_rl = math.sqrt(sum((v - m_rl) ** 2 for v in drl_vals) / len(drl_vals))
+    m_jn = sum(djn_vals) / len(djn_vals)
+    sd_jn = math.sqrt(sum((v - m_jn) ** 2 for v in djn_vals) / len(djn_vals))
+    if sd_rl <= 1e-12 or sd_jn <= 1e-12:
+        return None
+    return ((float(cur_rl - lag_rl) - m_rl) / sd_rl, (float(cur_jn - lag_jn) - m_jn) / sd_jn)
+
+
+def detect_swing_oi_dspread7_coiled2_doji_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+    positioning_history: Sequence[FortsPositioningPoint],
+) -> SwingCandidate | None:
+    """Short a doji after a prior inside bar on 7d retail-minus-juridical flow divergence.
+
+    Strictly scoped to MOEX FORTS ``_SPBFUT`` on weekday bars (``_weekday_bars(bars[-120:])``).
+    Zero EMA, zero SMA(50), zero oscillators; 4-tuple ClickHouse compatible.
+
+    Iter 65 (full 3Y MOEX FUTOI 2024-01..2026-12 + SP2Y 16 roots, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - [PA] n=51(o21), tr=+0.71%, oW=66.7%, oo=+1.89%, oP=3.85, all=+1.20%, aW=68.6%, aP=2.35,
+      H=(+0.58,+1.79), tCl=+2.18, sh=0.10, T+=10/15, m=26, SR=4.99, DD=-11.3%,
+      LOO=[+0.99,+1.40]%, n2d=+0.89%, n2m=+0.68%, seam=1,
+      NO_NOVDEC [PA] (+1.41%, oP=5.78, tCl=+2.21, SR=5.41), 3/4 [PA] sectors (NO_EQ +1.09%),
+      3/3 years >0 (24:+0.43, 25:+0.58, 26:+2.53).
+    - Plateau: bf<=0.20..0.35 4/4 [PA], cd=3/5/7 3/3 [PA], w=60 L=6/7/8 3/3 [PA],
+      full grid (w x L x th)=36/90 (40.0%) [PA]; Horizons 3/4 [PA] (h=5/7/10; h=3 +0.80%).
+    - Controls crushed: INV_DIR -1.74% (tCl=-3.31), NOT_FLOW -0.16%, INV_FLOW -0.92%,
+      NO_IB +0.15%, NO_DOJI +0.16%, NO_PAT -0.16%; spread beats NO_DRLZ (+1.12%) & NO_DJNZ (+0.88%).
+      Cross-class TQBR also [PA] (n=35, +0.75%, oP=2.28).
+    - Orthogonality: ovOI=13.7%, ovALL=29.4%, uq_vs_OI=42/51 (+0.90%), max_ov=fsb_jn7 (4/51);
+      50/50 OI_S SR 1.164->1.500 (+0.335), DD+53.6pp; ALL_SP_S SR 0.158->0.552 (+0.395), DD+65.1pp.
+    """
+    if not instrument_id.upper().endswith("_SPBFUT"):
+        return None
+    if not bars or not positioning_history or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 55:
+        return None
+    last, prev, mother = wb[-1], wb[-2], wb[-3]
+    rng = last.high - last.low
+    if rng <= 0.0:
+        return None
+    if prev.high > mother.high or prev.low < mother.low:
+        return None
+    if abs(last.close - last.open) / rng > 0.25:
+        return None
+    deltas = _causal_retail_and_jur_net_delta_zscores(
+        positioning_history, last.ts.strftime("%Y-%m-%d"), window=60, lag=7
+    )
+    if deltas is None:
+        return None
+    drl_z, djn_z = deltas
+    spread_z = drl_z - djn_z
+    if spread_z < 2.0:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_oi_dspread7_coiled2_doji_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Расхождение потоков MOEX FUTOI за 7д: Δфиз% Z₆₀ − Δюр.нетто Z₆₀ = {spread_z:+.2f} ≥ +2.00 (t-1)",
+            "доджи (|тело| ≤ 25%) после внутреннего бара (шорт)",
+        ),
+        positioning_aligned=True,
+    )
+
+
+def detect_swing_oi_djnz7_inside_red_hi_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+    positioning_history: Sequence[FortsPositioningPoint],
+) -> SwingCandidate | None:
+    """Short a red inside bar closing in upper half after 7d FUTOI jur-net outflow.
+
+    Strictly scoped to MOEX FORTS ``_SPBFUT`` on weekday bars (``_weekday_bars(bars[-120:])``).
+    Zero EMA, zero SMA(50), zero oscillators; 4-tuple ClickHouse compatible.
+
+    Iter 65 (full 3Y MOEX FUTOI 2024-01..2026-12 + SP2Y 16 roots, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - [PA] n=36(o15), tr=+1.64%, oW=80.0%, oo=+1.46%, oP=2.91, all=+1.56%, aW=80.6%,
+      H=(+1.42,+1.71), tCl=+3.70, T+=11/13, m=23, SR=10.07, DD=-5.4%, LOO=[+1.30,+1.78]%,
+      NO_NOVDEC [PA] (+1.48%, tCl=+3.33, SR=9.34), 3/4 [PA] sectors, 3/4 [PA] horizons,
+      3/3 years >0 (24:+2.39, 25:+1.08, 26:+1.46).
+    - Plateau: 36/45 (80.0%) [PA] (w=45..75, lag=4..8, th=-0.8..-1.2).
+    - Controls crushed: INV_LONG -1.88% (tCl=-4.51, SR=-12.27), NO_OI -0.02%,
+      NOT_OI -0.51% (tCl=-1.93), INV_OI -1.24% (oW=18.2%, oP=0.31), TQBR -0.08% tr.
+    - Orthogonality: uq_vs_OI=13/36 (+1.43%; ov: jnz_ib_red_s50=16, fsb_jn7=9),
+      mutual overlap vs dspread7_coiled2_doji = 1/36;
+      50/50 OI_S SR 1.164->1.576 (+0.411), DD -104.7%->-49.0% (+55.7pp).
+    """
+    if not instrument_id.upper().endswith("_SPBFUT"):
+        return None
+    if not bars or not positioning_history or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 55:
+        return None
+    last, prev = wb[-1], wb[-2]
+    rng = last.high - last.low
+    if rng <= 0.0:
+        return None
+    if last.high > prev.high or last.low < prev.low:
+        return None
+    if last.close >= last.open:
+        return None
+    if (last.close - last.low) / rng < 0.45:
+        return None
+    deltas = _causal_jur_net_and_oi_delta_zscores(
+        positioning_history, last.ts.strftime("%Y-%m-%d"), window=60, lag=7
+    )
+    if deltas is None:
+        return None
+    djn_z, _ = deltas
+    if djn_z > -1.0:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_oi_djnz7_inside_red_hi_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Отток юрлиц MOEX FUTOI за 7д: Δнетто Z₆₀={djn_z:+.2f} ≤ −1.00 (t-1)",
+            "красный внутренний бар с закрытием в верхней половине (cp ≥ 45%, шорт)",
+        ),
+        positioning_aligned=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -8724,6 +8924,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_oi_djnz5_p10_doip_2grn_red_long",
         "swing_oi_fsb_jn7_inside_doji_short",
         "swing_oi_lliq_jn5_grn_brk_long",
+        "swing_oi_dspread7_coiled2_doji_short",
+        "swing_oi_djnz7_inside_red_hi_short",
         "swing_pb2_hv10_s50_crypto_short",
         "swing_tax_bwick20_short",
         "swing_bwick20_grn_short",
@@ -8862,6 +9064,8 @@ SWING_LAB_POSITIONING_DETECTORS: tuple[SwingLabPositioningDetectorFn, ...] = (
     detect_swing_oi_djnz5_p10_doip_2grn_red_long,
     detect_swing_oi_fsb_jn7_inside_doji_short,
     detect_swing_oi_lliq_jn5_grn_brk_long,
+    detect_swing_oi_dspread7_coiled2_doji_short,
+    detect_swing_oi_djnz7_inside_red_hi_short,
 )
 
 

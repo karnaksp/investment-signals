@@ -84,7 +84,9 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_obv_div_hv120_crypto_long,
     detect_swing_oi_crowd_z_rev_short,
     detect_swing_oi_djnz5_p10_doip_2grn_red_long,
+    detect_swing_oi_djnz7_inside_red_hi_short,
     detect_swing_oi_djur_surge_short,
+    detect_swing_oi_dspread7_coiled2_doji_short,
     detect_swing_oi_fsb_jn7_inside_doji_short,
     detect_swing_oi_jlsz_m10_2red_doji_short,
     detect_swing_oi_jlsz_m10_2red_ib_red_short,
@@ -290,6 +292,8 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_oi_djnz5_p10_doip_2grn_red_long",
             "swing_oi_fsb_jn7_inside_doji_short",
             "swing_oi_lliq_jn5_grn_brk_long",
+            "swing_oi_dspread7_coiled2_doji_short",
+            "swing_oi_djnz7_inside_red_hi_short",
             "swing_pb2_hv10_s50_crypto_short",
             "swing_tax_bwick20_short",
             "swing_bwick20_grn_short",
@@ -300,7 +304,7 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
     assert len(SWING_LAB_DETECTORS) == 107
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
-    assert len(SWING_LAB_POSITIONING_DETECTORS) == 15
+    assert len(SWING_LAB_POSITIONING_DETECTORS) == 17
     for sig in expected:
         assert sig in SWING_SIGNAL_TYPES
         assert sig in SWING_SIGNAL_LABELS_RU
@@ -6295,6 +6299,111 @@ def test_oi_lliq_jn5_grn_brk_long_triggers_guards_and_parity() -> None:
     low_cp = DailyBar(wd_dates[129], 100.6, 106.0, 100.2, 102.5, 1000.0)
     assert detect_swing_oi_lliq_jn5_grn_brk_long("BRF7", "BRF7_SPBFUT", [*bars, prev_bar, low_cp], pos_hist) is None
     assert detect_swing_oi_lliq_jn5_grn_brk_long("BRF7", "BRF7_SPBFUT", sample[-40:], pos_hist) is None
+
+
+def test_oi_dspread7_coiled2_doji_short_triggers_guards_and_parity() -> None:
+    wd_dates = _weekdays(130, start=datetime(2026, 5, 4, 0, 0, tzinfo=UTC))
+    bars = [DailyBar(wd_dates[j], 100.0, 102.0, 98.0, 100.0, 1000.0) for j in range(127)]
+    mother = DailyBar(wd_dates[127], 100.0, 105.0, 96.0, 101.0, 1000.0)
+    inside = DailyBar(wd_dates[128], 100.5, 104.0, 97.5, 100.8, 1000.0)
+    doji = DailyBar(wd_dates[129], 100.5, 103.0, 98.0, 100.9, 1000.0)
+    sample = [*bars, mother, inside, doji]
+    pos_hist = [
+        (
+            wd_dates[j].strftime("%Y-%m-%d"),
+            100_000 + (500 if j % 2 == 0 else -500),
+            65.0 if j == 128 else (51.0 if j % 2 == 0 else 49.0),
+            -15_000 if j == 128 else (300 if j % 2 == 0 else -300),
+        )
+        for j in range(129)
+    ]
+
+    cand = detect_swing_oi_dspread7_coiled2_doji_short("BRF7", "BRF7_SPBFUT", sample, pos_hist)
+    assert cand is not None
+    assert cand.signal_type == "swing_oi_dspread7_coiled2_doji_short"
+    assert cand.direction == "short"
+    assert "swing_oi_dspread7_coiled2_doji_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert detect_swing_oi_dspread7_coiled2_doji_short in SWING_LAB_POSITIONING_DETECTORS
+
+    cand_120 = detect_swing_oi_dspread7_coiled2_doji_short("BRF7", "BRF7_SPBFUT", sample[-120:], pos_hist)
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+    assert cand_120.stop_price == cand.stop_price
+
+    # Strict t-1 causality (same-day spike must not leak)
+    same_day_only = [
+        *pos_hist[:-1],
+        (wd_dates[128].strftime("%Y-%m-%d"), 100_000, 50.0, 0),
+        (wd_dates[129].strftime("%Y-%m-%d"), 100_000, 75.0, -25_000),
+    ]
+    assert detect_swing_oi_dspread7_coiled2_doji_short("BRF7", "BRF7_SPBFUT", sample, same_day_only) is None
+    # Guards: wrong divergence sign, OI jump >2.5x, non-SPBFUT, weekend, prev not inside, wide body
+    inv_spread = [*pos_hist[:-1], (wd_dates[128].strftime("%Y-%m-%d"), 100_000, 35.0, 15_000)]
+    assert detect_swing_oi_dspread7_coiled2_doji_short("BRF7", "BRF7_SPBFUT", sample, inv_spread) is None
+    jump_oi = [*pos_hist[:-1], (wd_dates[128].strftime("%Y-%m-%d"), 300_000, 65.0, -15_000)]
+    assert detect_swing_oi_dspread7_coiled2_doji_short("BRF7", "BRF7_SPBFUT", sample, jump_oi) is None
+    assert detect_swing_oi_dspread7_coiled2_doji_short("SBER", "SBER_TQBR", sample, pos_hist) is None
+    assert detect_swing_oi_dspread7_coiled2_doji_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample, pos_hist) is None
+    sat = datetime(2026, 10, 31, 0, 0, tzinfo=UTC)
+    assert detect_swing_oi_dspread7_coiled2_doji_short("BRF7", "BRF7_SPBFUT", [*bars, mother, inside, DailyBar(sat, 100.5, 103.0, 98.0, 100.9, 1000.0)], pos_hist) is None
+    not_inside = DailyBar(wd_dates[128], 100.5, 107.0, 97.5, 100.8, 1000.0)
+    assert detect_swing_oi_dspread7_coiled2_doji_short("BRF7", "BRF7_SPBFUT", [*bars, mother, not_inside, doji], pos_hist) is None
+    wide_body = DailyBar(wd_dates[129], 98.5, 103.0, 98.0, 102.5, 1000.0)
+    assert detect_swing_oi_dspread7_coiled2_doji_short("BRF7", "BRF7_SPBFUT", [*bars, mother, inside, wide_body], pos_hist) is None
+    assert detect_swing_oi_dspread7_coiled2_doji_short("BRF7", "BRF7_SPBFUT", sample[-40:], pos_hist) is None
+
+
+def test_oi_djnz7_inside_red_hi_short_triggers_guards_and_parity() -> None:
+    wd_dates = _weekdays(130, start=datetime(2026, 5, 4, 0, 0, tzinfo=UTC))
+    bars = [DailyBar(wd_dates[j], 100.0, 102.0, 98.0, 100.0, 1000.0) for j in range(128)]
+    mother = DailyBar(wd_dates[128], 100.0, 105.0, 96.0, 101.0, 1000.0)
+    red_in = DailyBar(wd_dates[129], 103.0, 104.0, 97.0, 101.5, 1000.0)
+    sample = [*bars, mother, red_in]
+    pos_hist = [
+        (
+            wd_dates[j].strftime("%Y-%m-%d"),
+            100_000 + (500 if j % 2 == 0 else -500),
+            50.0,
+            -15_000 if j == 128 else (300 if j % 2 == 0 else -300),
+        )
+        for j in range(129)
+    ]
+
+    cand = detect_swing_oi_djnz7_inside_red_hi_short("BRF7", "BRF7_SPBFUT", sample, pos_hist)
+    assert cand is not None
+    assert cand.signal_type == "swing_oi_djnz7_inside_red_hi_short"
+    assert cand.direction == "short"
+    assert "swing_oi_djnz7_inside_red_hi_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert detect_swing_oi_djnz7_inside_red_hi_short in SWING_LAB_POSITIONING_DETECTORS
+
+    cand_120 = detect_swing_oi_djnz7_inside_red_hi_short("BRF7", "BRF7_SPBFUT", sample[-120:], pos_hist)
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+    assert cand_120.stop_price == cand.stop_price
+
+    # Strict t-1 causality
+    same_day_only = [
+        *pos_hist[:-1],
+        (wd_dates[128].strftime("%Y-%m-%d"), 100_000, 50.0, 0),
+        (wd_dates[129].strftime("%Y-%m-%d"), 100_000, 50.0, -25_000),
+    ]
+    assert detect_swing_oi_djnz7_inside_red_hi_short("BRF7", "BRF7_SPBFUT", sample, same_day_only) is None
+    # Guards: wrong jn sign, OI jump >2.5x, non-SPBFUT, weekend, green, non-inside, low cp
+    wrong_jn = [*pos_hist[:-1], (wd_dates[128].strftime("%Y-%m-%d"), 100_000, 50.0, 15_000)]
+    assert detect_swing_oi_djnz7_inside_red_hi_short("BRF7", "BRF7_SPBFUT", sample, wrong_jn) is None
+    jump_oi = [*pos_hist[:-1], (wd_dates[128].strftime("%Y-%m-%d"), 300_000, 50.0, -15_000)]
+    assert detect_swing_oi_djnz7_inside_red_hi_short("BRF7", "BRF7_SPBFUT", sample, jump_oi) is None
+    assert detect_swing_oi_djnz7_inside_red_hi_short("SBER", "SBER_TQBR", sample, pos_hist) is None
+    assert detect_swing_oi_djnz7_inside_red_hi_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample, pos_hist) is None
+    sat = datetime(2026, 10, 31, 0, 0, tzinfo=UTC)
+    assert detect_swing_oi_djnz7_inside_red_hi_short("BRF7", "BRF7_SPBFUT", [*bars, mother, DailyBar(sat, 103.0, 104.0, 97.0, 101.5, 1000.0)], pos_hist) is None
+    grn_in = DailyBar(wd_dates[129], 100.0, 104.0, 97.0, 102.5, 1000.0)
+    assert detect_swing_oi_djnz7_inside_red_hi_short("BRF7", "BRF7_SPBFUT", [*bars, mother, grn_in], pos_hist) is None
+    not_inside = DailyBar(wd_dates[129], 103.0, 107.0, 97.0, 101.5, 1000.0)
+    assert detect_swing_oi_djnz7_inside_red_hi_short("BRF7", "BRF7_SPBFUT", [*bars, mother, not_inside], pos_hist) is None
+    low_cp = DailyBar(wd_dates[129], 103.0, 104.0, 97.0, 98.0, 1000.0)
+    assert detect_swing_oi_djnz7_inside_red_hi_short("BRF7", "BRF7_SPBFUT", [*bars, mother, low_cp], pos_hist) is None
+    assert detect_swing_oi_djnz7_inside_red_hi_short("BRF7", "BRF7_SPBFUT", sample[-40:], pos_hist) is None
 
 
 
