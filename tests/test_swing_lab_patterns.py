@@ -18,6 +18,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_alma_x10_30_short,
     detect_swing_ao_saucer_crypto_short,
     detect_swing_ao_twin_peaks_short,
+    detect_swing_aroon20_dn_hv120_short,
     detect_swing_bb_kc_squeeze_short,
     detect_swing_bop_shift_short,
     detect_swing_cks8_brk_short,
@@ -27,6 +28,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_connors_rsi3_ob_short,
     detect_swing_cpoc_va20_dn_l8_kt35_short,
     detect_swing_cpoc_va20_mig_crypto_long,
+    detect_swing_crr15_comp_crypto_short,
     detect_swing_cvi_exp_brk_crypto_long,
     detect_swing_darvas5_s50_short,
     detect_swing_donchian_pb_short,
@@ -207,10 +209,12 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_rect_top_tol06_short",
             "swing_mad10_dim_hv120_short",
             "swing_vwroc10_dn_hv120_short",
+            "swing_crr15_comp_crypto_short",
+            "swing_aroon20_dn_hv120_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 75
+    assert len(SWING_LAB_DETECTORS) == 77
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -3623,6 +3627,112 @@ def test_vwroc10_dn_hv120_short_triggers_guards_and_parity() -> None:
     # Monotonic uptrend and short history return None
     assert detect_swing_vwroc10_dn_hv120_short("SBER", "SBER_TQBR", _bars(130)) is None
     assert detect_swing_vwroc10_dn_hv120_short("SBER", "SBER_TQBR", sample[-25:]) is None
+
+
+def test_crr15_comp_crypto_short_triggers_guards_and_parity() -> None:
+    base_dt = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+    bars: list[DailyBar] = []
+    # 124 bars with oscillating |close_t - close_{t-1}| = 2.0, then 5 tight bars (|dc| = 0.5)
+    for i in range(124):
+        cl = 100.0 + (2.0 if i % 2 == 0 else 0.0)
+        bars.append(DailyBar(base_dt + timedelta(days=i), cl, cl + 1.0, cl - 1.0, cl, 1000.0))
+    for j in range(124, 129):
+        cl = 101.0 + (0.5 if j % 2 == 0 else 0.0)
+        bars.append(DailyBar(base_dt + timedelta(days=j), cl, cl + 0.8, cl - 0.8, cl, 1000.0))
+    # Expansion breakdown bar: |dc| = 4.0 (>= 1.50 * avg20|dc|), breaks 5d low 101.0, vol = 1800 (>= 1.2x)
+    brk = DailyBar(base_dt + timedelta(days=129), 100.9, 101.1, 96.8, 97.0, 1800.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_crr15_comp_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_crr15_comp_crypto_short"
+    assert cand.direction == "short"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_crr15_comp_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Non-crypto instruments explicitly excluded
+    assert detect_swing_crr15_comp_crypto_short("SBER", "SBER_TQBR", sample) is None
+    assert detect_swing_crr15_comp_crypto_short("MXH7", "MXH7_SPBFUT", sample) is None
+    assert detect_swing_crr15_comp_crypto_short("AAPLPERPA", "AAPLPERPA_SPBDMFUT", sample) is None
+
+    # Weekend crypto bar is allowed (24/7)
+    sat = datetime(2026, 7, 11, 0, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    assert detect_swing_crr15_comp_crypto_short(
+        "ETHUSDPERPA", "ETHUSDPERPA_SPBDMFUT", [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
+    ) is not None
+
+    # Low volume, high close_pos, and missing prior compression block trigger
+    assert detect_swing_crr15_comp_crypto_short(
+        "BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.close, 950.0)]
+    ) is None
+    hi_cp = [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.low + 0.7 * (brk.high - brk.low), brk.volume)]
+    assert detect_swing_crr15_comp_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", hi_cp) is None
+    no_comp = list(bars)
+    for j in range(124, 129):
+        cl = 100.0 + (3.0 if j % 2 == 0 else 0.0)
+        no_comp[j] = DailyBar(base_dt + timedelta(days=j), cl, cl + 1.0, cl - 1.0, cl, 1000.0)
+    assert detect_swing_crr15_comp_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*no_comp, brk]) is None
+
+    # Monotonic uptrend and short history return None
+    assert detect_swing_crr15_comp_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", _bars(130)) is None
+    assert detect_swing_crr15_comp_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-20:]) is None
+
+
+def test_aroon20_dn_hv120_short_triggers_guards_and_parity() -> None:
+    d = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+    wd_dates: list[datetime] = []
+    while len(wd_dates) < 130:
+        if d.weekday() < 5:
+            wd_dates.append(d)
+        d += timedelta(days=1)
+
+    # Steady decline sets AroonUp(20)=0 (<=30) and AroonDn(20)=100 (>=80) on breakout bar
+    bars: list[DailyBar] = []
+    px = 140.0
+    for i in range(129):
+        px -= 0.25
+        bars.append(DailyBar(wd_dates[i], px + 0.1, px + 0.8, px - 0.8, px, 1000.0))
+    brk = DailyBar(wd_dates[129], px - 0.1, px + 0.1, px - 3.2, px - 3.0, 1800.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_aroon20_dn_hv120_short("MXH7", "MXH7_SPBFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_aroon20_dn_hv120_short"
+    assert cand.direction == "short"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_aroon20_dn_hv120_short("MXH7", "MXH7_SPBFUT", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Non-SPBFUT classes and weekend triggers explicitly excluded
+    assert detect_swing_aroon20_dn_hv120_short("SBER", "SBER_TQBR", sample) is None
+    assert detect_swing_aroon20_dn_hv120_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample) is None
+    assert detect_swing_aroon20_dn_hv120_short("AAPLPERPA", "AAPLPERPA_SPBDMFUT", sample) is None
+    sat = datetime(2026, 7, 4, 0, 0, tzinfo=UTC)
+    assert detect_swing_aroon20_dn_hv120_short(
+        "MXH7", "MXH7_SPBFUT", [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
+    ) is None
+
+    # Low volume and high close_pos block trigger
+    assert detect_swing_aroon20_dn_hv120_short(
+        "MXH7", "MXH7_SPBFUT", [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.close, 900.0)]
+    ) is None
+    hi_cp = [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.low + 0.7 * (brk.high - brk.low), brk.volume)]
+    assert detect_swing_aroon20_dn_hv120_short("MXH7", "MXH7_SPBFUT", hi_cp) is None
+
+    # Recent spike high (AroonUp > 30) blocks trigger
+    spiked = list(bars)
+    spiked[-2] = DailyBar(wd_dates[127], px, px + 25.0, px - 0.5, px + 0.1, 1000.0)
+    assert detect_swing_aroon20_dn_hv120_short("MXH7", "MXH7_SPBFUT", [*spiked, brk]) is None
+
+    # Monotonic uptrend and short history return None
+    assert detect_swing_aroon20_dn_hv120_short("MXH7", "MXH7_SPBFUT", _bars(130)) is None
+    assert detect_swing_aroon20_dn_hv120_short("MXH7", "MXH7_SPBFUT", sample[-20:]) is None
 
 
 

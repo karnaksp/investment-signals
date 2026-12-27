@@ -5361,6 +5361,142 @@ def detect_swing_vwroc10_dn_hv120_short(
     )
 
 
+def _aroon_up_dn(bars: Sequence[DailyBar], period: int = 20) -> tuple[float, float] | None:
+    """Return ``(aroon_up, aroon_down)`` on ``[0, 100]`` over the trailing ``period + 1`` bars."""
+    if len(bars) < period + 1:
+        return None
+    win = bars[-(period + 1) :]
+    hi_idx = max(range(len(win)), key=lambda k: win[k].high)
+    lo_idx = min(range(len(win)), key=lambda k: win[k].low)
+    scale = 100.0 / float(period)
+    return hi_idx * scale, lo_idx * scale
+
+
+def detect_swing_crr15_comp_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect close-only 5d range compression -> 1.50x expansion breakdown on HV>=1.20x (crypto 24/7).
+
+    Zero EMA, zero SMA(50), zero oscillators. Restricted strictly to ``_is_crypto_perp``
+    on raw 24/7 trailing 120 bars because ``TQBR`` outside ``mad10_dim_hv120_short`` was
+    flat (n=104, +0.03%), ``SPBFUT`` was flat (+0.003%), and US equity perpetuals failed
+    OOS/train validation. Requires prior 5-bar mean ``|close_t - close_{t-1}|`` to be
+    ``<= 0.75 * avg20(|dc|)``, current bar ``|dc| >= 1.50 * avg20(|dc|)``, fresh 5-bar
+    closing breakdown, ``close_pos <= 0.40``, and ``volume >= 1.20 * avg20_vol``.
+    """
+    if not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = bars[-120:]
+    if len(wb) < 28:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.20:
+        return None
+    rngs = [abs(wb[j].close - wb[j - 1].close) for j in range(-21, -1)]
+    avg_r = sum(rngs) / 20.0
+    if avg_r <= 0.0:
+        return None
+    exp_ratio = abs(last.close - prev.close) / avg_r
+    if exp_ratio < 1.50:
+        return None
+    comp_ratio = (sum(rngs[-5:]) / 5.0) / avg_r
+    if comp_ratio > 0.75:
+        return None
+    lo5 = min(b.close for b in wb[-6:-1])
+    if not (prev.close >= lo5 and last.close < lo5):
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_crr15_comp_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Close-only сжатие 5д ({comp_ratio:.2f}× ≤ 0.75× avg20|Δc|)",
+            f"расширение {exp_ratio:.2f}× ≥ 1.50× и пробой 5д мин. {lo5:g}",
+            f"объём {vol_ratio:.2f}× ≥ 1.20× (крипто 24/7, без EMA/осцилляторов)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def detect_swing_aroon20_dn_hv120_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Aroon(20) bearish regime (Dn>=80, Up<=30) + 5d close breakdown on HV>=1.20x (SPBFUT).
+
+    Zero EMA, zero SMA(50), zero MAD/IQR/CMF/MFI. Restricted to ``SPBFUT`` because
+    ``TQBR`` overlapped 90% with ``AP_120`` (unique n=80, -1.77%, dSR=-0.026) and
+    ``SPBDMFUT`` failed 2024/EQ/YFE validation. Uses weekday-filtered trailing 120 bars
+    (skipping weekend triggers). Requires ``AroonDn(20) >= 80``, ``AroonUp(20) <= 30``,
+    ``close < lo5``, ``close_pos <= 0.40``, and ``volume >= 1.20 * avg20_vol``.
+    """
+    if not instrument_id.upper().endswith("_SPBFUT"):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 28:
+        return None
+    last = wb[-1]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.20:
+        return None
+    lo5 = min(b.close for b in wb[-6:-1])
+    if last.close >= lo5:
+        return None
+    ar = _aroon_up_dn(wb, period=20)
+    if ar is None:
+        return None
+    ar_up, ar_dn = ar
+    if not (ar_dn >= 80.0 and ar_up <= 30.0):
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_aroon20_dn_hv120_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Aroon(20): Down={ar_dn:.0f} ≥ 80, Up={ar_up:.0f} ≤ 30",
+            f"пробой 5д мин. закрытий {lo5:g} на объёме {vol_ratio:.2f}× ≥ 1.20× (без EMA)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -5442,6 +5578,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_rect_top_tol06_short",
         "swing_mad10_dim_hv120_short",
         "swing_vwroc10_dn_hv120_short",
+        "swing_crr15_comp_crypto_short",
+        "swing_aroon20_dn_hv120_short",
     }
 )
 
@@ -5521,6 +5659,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_rect_top_tol06_short,
     detect_swing_mad10_dim_hv120_short,
     detect_swing_vwroc10_dn_hv120_short,
+    detect_swing_crr15_comp_crypto_short,
+    detect_swing_aroon20_dn_hv120_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
