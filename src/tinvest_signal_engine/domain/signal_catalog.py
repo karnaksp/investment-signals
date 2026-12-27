@@ -2732,6 +2732,26 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Лонг",
         "ПЕРВЫЙ DDGI2 (фаза CDF экстремальных значений Гумбеля на просадке DD, Probe-167, Итерация 168, 0 весов, не-ЦБ будни) CORE-25 13:00→15:00 МСК ALLB UP100 LONG: prev_day DDGI2 E_OIL−F_SI ≥ +0.14634, RES ∈ [+100, +600) б.п. (CONT→LONG, удержание 120м до 17:00 МСК). ONLY1M BASE n=51(47d,31d+): ALL +45.31 med +23.5 TR +23.1 OOS +77.1 WR 66.7% PF 7.12 t=+3.15 WF5 5/5 D=0.29 P0=1.0000 P12=0.9885 3/3 yrs+ (+57.4/+17.9/+57.9) br=11/16 ttl=9:+55.4(56%). EX_U9(incl qcur30|ddac325|udvr50): rem=25/51 +43.34 oo=+107.8 WR=70.0% PF=14.30 y3=True ttl=3:+29.1. 5/5 thr; 5/5 CTRL; CH 5m parity @1500: A=89.7% corr=+0.8599.",
     ),
+    "pdfsv_med_wmsm316_all6_1500_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ WMSM3 (фаза гладкой ступени 3-го порядка на каузальном WMA-отклонении, Probe-168, Итерация 169, 0 весов, не-ЦБ будни) FORTS 13:00→15:00 МСК ALL6 UP45 SHORT: prev_day WMSM3 F_SV−MED ≥ +0.15778, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 120м до 17:00 МСК). ONLY1M BASE n=31(23d,16d+): ALL +27.03 med +35.7 TR +31.3 OOS +21.1 WR 76.9% PF 2.68 t=+2.89 WF5 5/5 D=0.30 P0=0.9995 P12=0.9720 3/3 yrs+ (+32.0/+21.5/+34.2) br=5/6 ttl=2:+78.7(100%). EX_rsjam_proxy(4/31): rem=27/31 +24.84 TR +27.5 OOS +20.9 WR 81.8% w4 D=0.36 y3=True ttl=2:+78.7. 4/5 thr; 5/5 CTRL; CH 5m parity @1500: A=90.5% corr=+0.8036.",
+    ),
+    "r2ebnk_dom_ewbsa15_all6_1530_airdn45_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ EWBSA (фаза CDF Бирнбаума–Саундерса на каузальном EMA-осцилляторе, Probe-169, Итерация 169, 0 весов, не-ЦБ будни) FORTS 13:00→15:30 МСК ALL6 DN45 SHORT: 2д EWBSA E_BANK−E_DOM ≤ -0.15123, AIR ∈ (-500, -45] б.п. (CONT→SHORT, удержание 120м до 17:30 МСК). ONLY1M BASE n=41(30d,21d+): ALL +34.96 med +29.7 TR +28.6 OOS +43.9 WR 76.5% PF 4.77 t=+2.99 WF5 5/5 D=0.31 P0=0.9990 P12=0.9600 3/3 yrs+ (+18.7/+41.7/+35.7) br=4/6 ttl=10:+55.8(80%). EX_U6: rem=23/41 +40.39 TR +30.7 OOS +53.0 3/3 yrs+ (+18.7/+40.9/+53.0) ttl=3:+98.7. 5/5 thr; 5/5 CTRL; CH 5m parity @1530: A=95.8% corr=+0.8808.",
+    ),
+    "r2eoil_dom_ewkl115_nofx4_1630_airdn45_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ EWKL1 (дискретный ортогональный полином Кравчука K_3 на EMA-осцилляторе, Probe-169, Итерация 169, 0 весов, не-ЦБ будни) FORTS 14:00→16:30 МСК NOFX4 DN45 SHORT: 2д EWKL1 E_OIL−E_DOM ≤ -0.14778, AIR ∈ (-500, -45] б.п. (CONT→SHORT, удержание 120м до 18:30 МСК). ONLY1M BASE n=57(42d,29d+): ALL +31.03 med +18.9 TR +28.3 OOS +35.1 WR 69.6% PF 6.57 t=+3.19 WF5 5/5 D=0.20 P0=0.9995 P12=0.9750 3/3 yrs+ (+10.9/+19.0/+37.6) br=4/4 ttl=13:+37.2(77%). EX_U3: rem=30/57 +20.41 TR +17.2 OOS +25.2 WR 66.7% PF 3.49 w5 D=0.33 y3=True ttl=4:+49.2. 5/5 thr; 5/5 CTRL; CH 5m parity @1630: A=95.8% corr=+0.8614.",
+    ),
+    "pdfmet_fx_pdkl210_allb_eq_1500_resup100_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ PDKL2 (дискретный ортогональный полином Кравчука K_4 на PAVA-отклонении, Probe-169, Итерация 169, 0 весов, не-ЦБ будни) CORE-25 13:00→15:00 МСК ALLB UP100 LONG: prev_day PDKL2 F_MET−F_FX ≤ -0.09921, RES ∈ [+100, +600) б.п. (CONT→LONG, удержание 120м до 17:00 МСК). ONLY1M BASE n=49(43d,27d+): ALL +48.09 med +42.2 TR +32.2 OOS +71.2 WR 65.0% PF 4.46 t=+3.02 WF5 5/5 D=0.30 P0=0.9960 P12=0.9790 3/3 yrs+ (+31.1/+21.0/+77.2) br=11/16 ttl=5:+77.2(80%). EX_U7(incl ddgi215): rem=14/49 +43.95 TR +66.9 OOS +13.4 3/3 yrs+ (оговорка: ttl_rem=1:-23.8). 5/5 thr; 5/5 CTRL; CH 5m parity @1500: A=85.4% corr=+0.8138.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
