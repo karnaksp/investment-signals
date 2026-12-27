@@ -323,6 +323,8 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_cr20_90_70_piercing_long",
         "swing_ch175_rngc20_85_hang_man_short",
         "swing_br20_90_90_dry80_bear_eng_crypto_short",
+        "swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long",
+        "swing_oi_lspread60_p150_br20_85_85_doji_r3p_short",
     }
 )
 
@@ -536,6 +538,8 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_cr20_90_70_piercing_long": "Двойное сжатие 20д CLV (5/20 ≤ 0.90) и диапазона (5/20 ≤ 0.70) + просвет в облаках (TQBR, лонг)",
     "swing_ch175_rngc20_85_hang_man_short": "VSA-поглощение (churn ≥ 1.75) + сжатие диапазона (5/20 ≤ 0.85) + повешенный после 5д роста (TQBR, шорт)",
     "swing_br20_90_90_dry80_bear_eng_crypto_short": "Двойное сжатие 20д тел (5/20 ≤ 0.90) и диапазона (5/20 ≤ 0.90) + сухое медвежье поглощение ≤0.80× объёма (крипто 24/7, шорт)",
+    "swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long": "Двойное сжатие 20д CLV (5/20 ≤ 0.85) и тел (5/20 ≤ 0.90) + ложный пробой 3д мин. зелёной свечой ≤1.80× объёма (крипто 24/7, лонг)",
+    "swing_oi_lspread60_p150_br20_85_85_doji_r3p_short": "Перегрев толпы MOEX FUTOI (Z₆₀ retail−jur ≥ +1.50, t−1) + двойное сжатие тел/диапазона (5/20 ≤ 0.85) + доджи после 3д роста (SPBFUT, шорт)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",

@@ -107,7 +107,9 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_cr20_90_70_piercing_long,
     detect_swing_ch175_rngc20_85_hang_man_short,
     detect_swing_br20_90_90_dry80_bear_eng_crypto_short,
+    detect_swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long,
     detect_swing_oi_doi7_m100_cb20_85_85_doji_r3p_short,
+    detect_swing_oi_lspread60_p150_br20_85_85_doji_r3p_short,
     detect_swing_oi_doi5_w60_p075_bf80_nr7_red_short,
     detect_swing_oi_doi6_m05_vovpk75_hammer_short,
     detect_swing_oi_doi6_m05_vovpk75_ib_red_short,
@@ -394,13 +396,15 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_cr20_90_70_piercing_long",
             "swing_ch175_rngc20_85_hang_man_short",
             "swing_br20_90_90_dry80_bear_eng_crypto_short",
+            "swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long",
+            "swing_oi_lspread60_p150_br20_85_85_doji_r3p_short",
             "swing_g2_uwick40_vr08_s50_crypto_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 135
+    assert len(SWING_LAB_DETECTORS) == 136
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
-    assert len(SWING_LAB_POSITIONING_DETECTORS) == 37
+    assert len(SWING_LAB_POSITIONING_DETECTORS) == 38
     for sig in expected:
         assert sig in SWING_SIGNAL_TYPES
         assert sig in SWING_SIGNAL_LABELS_RU
@@ -8794,6 +8798,92 @@ def test_swing_br20_90_90_dry80_bear_eng_crypto_short_guards_and_parity() -> Non
     # High volume (>0.80x) must NOT trigger
     assert detect_swing_br20_90_90_dry80_bear_eng_crypto_short(
         "BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, prev, DailyBar(dates[29], 100.6, 101.0, 99.0, 99.6, 1200.0)]
+    ) is None
+
+
+def test_swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long_guards_and_parity() -> None:
+    """Iter 85: dual 20d CLV/body comp + failed 3d-low breakdown green bar (crypto-only SPBDMFUT LONG)."""
+    base_dt = datetime(2026, 6, 1, tzinfo=UTC)
+    dates = [base_dt + timedelta(days=j) for j in range(30)]
+    bars = [
+        DailyBar(dates[j], 98.5, 102.0, 98.0, 101.5, 1000.0)
+        if j % 2 == 0
+        else DailyBar(dates[j], 101.5, 102.0, 98.0, 98.5, 1000.0)
+        for j in range(25)
+    ]
+    bars.extend(DailyBar(dates[j], 100.0, 101.0, 99.5, 100.2, 1000.0) for j in range(25, 29))
+    trig = DailyBar(dates[29], 99.8, 100.5, 99.2, 100.1, 1500.0)
+    sample = [*bars, trig]
+
+    cand = detect_swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long"
+    assert cand.direction == "long"
+    assert "swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long" in SWING_SIGNAL_TYPES
+    assert "swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long" in SWING_SIGNAL_LABELS_RU
+    assert detect_swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long in SWING_LAB_DETECTORS
+
+    cand_120 = detect_swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long(
+        "BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-120:]
+    )
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    assert detect_swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long("NVDA", "NVDAPERPA_SPBDMFUT", sample) is None
+    assert detect_swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long("SBER", "SBER_TQBR", sample) is None
+    assert detect_swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long("SRH7", "SRH7_SPBFUT", sample) is None
+    assert detect_swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long(
+        "BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, DailyBar(dates[29], 99.8, 100.5, 99.2, 100.1, 2500.0)]
+    ) is None
+
+
+def test_swing_oi_lspread60_p150_br20_85_85_doji_r3p_short_guards_and_parity() -> None:
+    """Iter 85: non-dOI retail-vs-jur Z60 spread >= +1.50 + body/range comp + doji_r3p (SPBFUT SHORT)."""
+    base_dt = datetime(2026, 6, 1, tzinfo=UTC)
+    wd_dates: list[datetime] = []
+    cur = base_dt
+    while len(wd_dates) < 35:
+        if cur.weekday() < 5:
+            wd_dates.append(cur)
+        cur += timedelta(days=1)
+    bars = [DailyBar(wd_dates[j], 98.4, 102.0, 98.0, 101.6, 1000.0) for j in range(25)]
+    for idx, (o_, c_) in enumerate([(99.0, 99.3), (99.4, 99.7), (99.8, 100.1), (100.2, 100.5)]):
+        bars.append(DailyBar(wd_dates[25 + idx], o_, c_ + 0.6, o_ - 0.6, c_, 1000.0))
+    trig = DailyBar(wd_dates[29], 100.5, 101.3, 99.7, 100.6, 1000.0)
+    sample = [*bars, trig]
+
+    pos_hist: list[tuple[str, int, float, int]] = []
+    pcur = wd_dates[29] - timedelta(days=110)
+    while pcur < wd_dates[29]:
+        if pcur.weekday() < 5:
+            d_s = pcur.date().isoformat()
+            pos_hist.append((d_s, 100000, 50.0 + (len(pos_hist) % 3 - 1) * 1.0, 10000 + (len(pos_hist) % 3 - 1) * 100))
+        pcur += timedelta(days=1)
+    last_d = pos_hist[-1][0]
+    pos_hist[-1] = (last_d, 100000, 75.0, -5000)
+
+    cand = detect_swing_oi_lspread60_p150_br20_85_85_doji_r3p_short("SRH7", "SRH7_SPBFUT", sample, pos_hist)
+    assert cand is not None
+    assert cand.signal_type == "swing_oi_lspread60_p150_br20_85_85_doji_r3p_short"
+    assert cand.direction == "short"
+    assert "swing_oi_lspread60_p150_br20_85_85_doji_r3p_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_oi_lspread60_p150_br20_85_85_doji_r3p_short" in SWING_SIGNAL_TYPES
+    assert "swing_oi_lspread60_p150_br20_85_85_doji_r3p_short" in SWING_SIGNAL_LABELS_RU
+    assert detect_swing_oi_lspread60_p150_br20_85_85_doji_r3p_short in SWING_LAB_POSITIONING_DETECTORS
+
+    cand_120 = detect_swing_oi_lspread60_p150_br20_85_85_doji_r3p_short(
+        "SRH7", "SRH7_SPBFUT", sample[-120:], pos_hist
+    )
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    assert detect_swing_oi_lspread60_p150_br20_85_85_doji_r3p_short("SBER", "SBER_TQBR", sample, pos_hist) is None
+    assert detect_swing_oi_lspread60_p150_br20_85_85_doji_r3p_short("SRH7", "SRH7_SPBFUT", sample, []) is None
+    pos_opp = [*pos_hist[:-1], (last_d, 100000, 30.0, 25000)]
+    assert detect_swing_oi_lspread60_p150_br20_85_85_doji_r3p_short("SRH7", "SRH7_SPBFUT", sample, pos_opp) is None
+    assert detect_swing_oi_lspread60_p150_br20_85_85_doji_r3p_short(
+        "SRH7", "SRH7_SPBFUT", [*bars, DailyBar(wd_dates[29], 100.0, 101.2, 99.8, 101.1, 1000.0)], pos_hist
     ) is None
 
 

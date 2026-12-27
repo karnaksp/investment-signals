@@ -12414,6 +12414,175 @@ def detect_swing_oi_doi7_m100_cb20_85_85_doji_r3p_short(
     )
 
 
+def detect_swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Go long on a failed 3d-low breakdown green bar under dual 20d CLV/body compression on crypto.
+
+    Pure stdlib crypto-only LONG setup (``std(CLV,5)/std(CLV,20) <= 0.85``,
+    ``mean(bf,5)/mean(bf,20) <= 0.90``, ``vol <= 1.80x avg20``; zero EMA/SMA(50)/VoV/TTM).
+    Strictly scoped to 24/7 crypto perpetuals on ``_SPBDMFUT`` (``_is_crypto_perp``, ``OKXEQ:0``).
+
+    Iter 85 (OKX3 3Y raw 24/7, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - [PA|AP] n=30(o12), tr=+1.35%, oW=75.0%, oo=+1.38%, oP=2.74, all=+1.36%, aW=63.3%, aP=2.05,
+      H=(+1.92,+0.80), tCl=+1.33, sh=0.280, T+=4/5,
+      3/3 yrs > +0.33% (24:+2.83, 25:+0.33, 26:+0.98),
+      EX_T2D/NND/NO_MAR/CD3/CD7/HZ3/HZ7/HZ10 ALL [PA], LOO=4/5 PA,
+      PLAT_3D=10/27 PA / 12/27 AP,
+      5/5 controls crushed (INV_S -2.08%, CC_HI -1.52%, BF_HI -0.50%, HV_VOL -5.73%, NO_VR [PA] +1.13%),
+      OV_EX=0.100 (3/30, max_det=0.033), OV_T2=0.367,
+      UQ_DIR=27 [PA] (+1.71%, oW=72.7%, oo=+1.50%, oP=2.74), UQ_TOL2=19 [-A] (+1.93%, T+=5/5),
+      50/50 OKX3_L SR 0.922->0.998 (+0.076), DD -71.7%->-69.3% (+2.4pp).
+      CROSS: OKXEQ -0.38%, YFEQ -0.77%, TQBR -0.81%, SP2Y -0.46%.
+    """
+    iu = instrument_id.upper()
+    if not bars or not iu.endswith("_SPBDMFUT") or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = list(bars[-120:])
+    if len(wb) < 25:
+        return None
+    last = wb[-1]
+    if last.high - last.low <= 0.0:
+        return None
+    lo3 = min(b.low for b in wb[-4:-1])
+    if not (last.low < lo3 and last.close > lo3 and last.close > last.open):
+        return None
+    prev_vols = [b.volume for b in wb[-21:-1] if b.volume > 0.0]
+    if not prev_vols or last.volume <= 0.0:
+        return None
+    avg_vol = sum(prev_vols) / len(prev_vols)
+    if avg_vol <= 0.0 or last.volume / avg_vol > 1.80:
+        return None
+    win20 = wb[-20:]
+    clv_vals = [
+        ((b.close - b.low) - (b.high - b.close)) / (b.high - b.low) if b.high > b.low else 0.0
+        for b in win20
+    ]
+    sd20 = _pop_std(clv_vals)
+    if sd20 <= 1e-9:
+        return None
+    clv_ratio = _pop_std(clv_vals[-5:]) / sd20
+    if clv_ratio > 0.85:
+        return None
+    bf_vals = [
+        abs(b.close - b.open) / (b.high - b.low) if b.high > b.low else 0.0
+        for b in win20
+    ]
+    bf20 = sum(bf_vals) / 20.0
+    if bf20 <= 1e-9:
+        return None
+    bf_ratio = (sum(bf_vals[-5:]) / 5.0) / bf20
+    if bf_ratio > 0.90:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Двойное сжатие 20д CLV ({clv_ratio:.2f} ≤ 0.85) и тел ({bf_ratio:.2f} ≤ 0.90, крипто 24/7)",
+            f"ложный пробой 3д мин. {lo3:g} зелёной свечой ({last.volume / avg_vol:.2f}× ≤ 1.80× avg20, лонг)",
+        ),
+    )
+
+
+def detect_swing_oi_lspread60_p150_br20_85_85_doji_r3p_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+    positioning_history: Sequence[FortsPositioningPoint],
+) -> SwingCandidate | None:
+    """Short a doji after a 3d rise under retail-vs-jur level Z60 spread >= +1.50 and body/range coiling.
+
+    Non-dOI 4-tuple ClickHouse-compatible ``_SPBFUT`` SHORT setup (zero dOI, zero VoV, zero EMA/SMA(50)).
+
+    Iter 85 (SP2Y + FUTOI 3Y DUAL, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - SP2Y [PA|AP] n=60(o24), tr=+0.61%, oW=70.8%, oo=+1.48%, oP=2.65, all=+0.96%, aW=68.3%, aP=2.01,
+      H=(+0.51,+1.41), tCl=+1.95, sh=0.153, T+=9/12,
+      3/3 yrs > +0.35% (24:+0.35, 25:+0.70, 26:+1.51),
+      SP_NND/NO_MAR/EX_T2T/CD3/CD7/HZ3/HZ7/HZ10 ALL [PA] (HZ monotonic +0.59->+0.96->+1.00->+1.32%),
+      LOSO_PA=4/4 (-ENG/-FX/-MET/-EQ ALL [PA]), PLAT_3D=18/27 PA (66.7%) / 26/27 AP (96.3%),
+      5/5 controls crushed (INV_L -1.58% tCl=-3.67, LS_NEG -0.32%, NO_LS +0.18%, BF_HI -0.21%, RC_HI -0.09%),
+      OV_OI=0.550 (max_det=0.233), UQ_OI=27 [PA] (+0.34%, oW=54.5%, oo=+0.67%, oP=1.71, aW=59.3%, aP=1.29),
+      50/50 OI_S SR 1.011->1.014 (+0.003), DD -64.1%->-68.6% (-4.5pp).
+      CROSS_NO_OI: TQBR +0.16%, OKX3 -0.42%, YFEQ -0.31%.
+    - Live SP_FRONT 14/19 (no synthetic SP2Y): n=9/15, aW=88.9% (8/9), all=+2.85%, aP=30.94, tCl=+4.61, T+=6/7.
+    """
+    iu = instrument_id.upper()
+    if not bars or not positioning_history or not iu.endswith("_SPBFUT"):
+        return None
+    if bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 25:
+        return None
+    last = wb[-1]
+    rng_last = last.high - last.low
+    if rng_last <= 0.0:
+        return None
+    if abs(last.close - last.open) / rng_last > 0.35 or wb[-2].close <= wb[-5].close:
+        return None
+    win20 = wb[-20:]
+    bf_vals = [
+        abs(b.close - b.open) / (b.high - b.low) if b.high > b.low else 0.0
+        for b in win20
+    ]
+    bf20 = sum(bf_vals) / 20.0
+    if bf20 <= 1e-9:
+        return None
+    bf_ratio = (sum(bf_vals[-5:]) / 5.0) / bf20
+    if bf_ratio > 0.85:
+        return None
+    rng_vals = [b.high - b.low for b in win20]
+    mr20 = sum(rng_vals) / 20.0
+    if mr20 <= 1e-9:
+        return None
+    rng_ratio = (sum(rng_vals[-5:]) / 5.0) / mr20
+    if rng_ratio > 0.85:
+        return None
+    lv = _causal_retail_and_jur_net_level_zscores(
+        positioning_history,
+        last.ts.date().isoformat(),
+        window=60,
+    )
+    if lv is None:
+        return None
+    spread = lv[0] - lv[1]
+    if spread < 1.50:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_oi_lspread60_p150_br20_85_85_doji_r3p_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        positioning_aligned=True,
+        reasons=(
+            f"Перегрев толпы MOEX FUTOI (Z₆₀ retail−jur = {spread:+.2f} ≥ +1.50, t−1)",
+            f"двойное сжатие тел ({bf_ratio:.2f} ≤ 0.85) и диапазона ({rng_ratio:.2f} ≤ 0.85) + доджи после 3д роста (шорт)",
+        ),
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -12584,6 +12753,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_cr20_90_70_piercing_long",
         "swing_ch175_rngc20_85_hang_man_short",
         "swing_br20_90_90_dry80_bear_eng_crypto_short",
+        "swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long",
+        "swing_oi_lspread60_p150_br20_85_85_doji_r3p_short",
         "swing_pb2_hv10_s50_crypto_short",
         "swing_tax_bwick20_short",
         "swing_bwick20_grn_short",
@@ -12727,6 +12898,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_cr20_90_70_piercing_long,
     detect_swing_ch175_rngc20_85_hang_man_short,
     detect_swing_br20_90_90_dry80_bear_eng_crypto_short,
+    detect_swing_cb20_85_90_vr180_lo3_fail_grn_crypto_long,
     detect_swing_g2_uwick40_vr08_s50_crypto_short,
 )
 
@@ -12772,6 +12944,7 @@ SWING_LAB_POSITIONING_DETECTORS: tuple[SwingLabPositioningDetectorFn, ...] = (
     detect_swing_oi_doi5_w60_p075_bf80_nr7_red_short,
     detect_swing_oi_doi5_w45_p075_clvc80_maru_grn_long,
     detect_swing_oi_doi7_m100_cb20_85_85_doji_r3p_short,
+    detect_swing_oi_lspread60_p150_br20_85_85_doji_r3p_short,
 )
 
 
