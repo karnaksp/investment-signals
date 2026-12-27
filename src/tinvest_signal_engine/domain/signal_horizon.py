@@ -311,6 +311,10 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_clvc80_hv15_hi5_fail_short",
         "swing_clv2_w60_z125_r3p_red_crypto_short",
         "swing_oi_doi5_w60_p075_bf80_nr7_red_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 82: dual CLV/body comp r2p red & dry CLV15 NR7 red crypto-only SPBDMFUT SHORTs; +dOI5 CLV comp green marubozu SPBFUT LONG)
+        "swing_cb20_85_80_hv10_r2p_red_crypto_short",
+        "swing_clvc15_75_dry80_nr7_red_crypto_short",
+        "swing_oi_doi5_w45_p075_clvc80_maru_grn_long",
     }
 )
 
@@ -515,6 +519,9 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_clvc80_hv15_hi5_fail_short": "Сжатие разброса CLV (std₅/std₂₀ ≤ 0.80) + ложный пробой 5д макс. на объёме ≥1.50× (TQBR, шорт)",
     "swing_clv2_w60_z125_r3p_red_crypto_short": "Истощение 2д CLV (Z₆₀ ≥ +1.25) + красный разворот после 3д роста (крипто 24/7, шорт)",
     "swing_oi_doi5_w60_p075_bf80_nr7_red_short": "Приток ОИ MOEX FUTOI за 5д (ΔОИ Z₆₀ ≥ +0.75, t-1, blow-off) + сжатие тел (5/20 ≤ 0.80) + красная NR7 (SPBFUT, шорт)",
+    "swing_cb20_85_80_hv10_r2p_red_crypto_short": "Двойное сжатие CLV (5/20 ≤ 0.85) и тел (5/20 ≤ 0.80) + красная свеча после 2д роста на объёме ≥1.00× (крипто 24/7, шорт)",
+    "swing_clvc15_75_dry80_nr7_red_crypto_short": "Сжатие разброса CLV (std₅/std₁₅ ≤ 0.75) + сухая красная NR7 ≤0.80× объёма (крипто 24/7, шорт)",
+    "swing_oi_doi5_w45_p075_clvc80_maru_grn_long": "Приток ОИ MOEX FUTOI за 5д (ΔОИ Z₄₅ ≥ +0.75, t-1, накопление) + сжатие CLV (5/20 ≤ 0.80) + зелёный марубозу (SPBFUT, лонг)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
