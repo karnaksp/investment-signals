@@ -4744,6 +4744,146 @@ def detect_swing_dtri_cl_hv120_short(
     )
 
 
+def detect_swing_mmd_cl_hv120_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Bulkowski Measured Move Down on closing prices with high-volume breakdown.
+
+    Zero EMA, zero SMA(50): uses trailing 120 raw bars filtered to weekdays and
+    skips weekend trigger bars for exact live-scanner parity. Inside
+    ``wb[-45:-1]``, finds ``A(high) -> B(low) -> C(high)`` closing pivots
+    (``wing=2`` strict-left), requiring ``A - B >= 2.0 * ATR(14)``,
+    ``C - A <= 38``, ``len(win) - 1 - C <= 12``, corrective retracement
+    ``0.25 <= (C - B) / (A - B) <= 0.75``, fresh close breakdown below ``B``,
+    ``close_pos <= 0.40``, and volume surge ``>= 1.20 * avg20_vol``.
+    """
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 55:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.20:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    win = wb[-45:-1]
+    closes = [b.close for b in win]
+    hs = _close_pivots_strict_left(closes, wing=2, kind="high")
+    ls = _close_pivots_strict_left(closes, wing=2, kind="low")
+    if len(hs) < 2 or not ls:
+        return None
+    c_idx, c_val = hs[-1]
+    b_cands = [p for p in ls if p[0] < c_idx - 2]
+    if not b_cands:
+        return None
+    b_idx, b_val = b_cands[-1]
+    a_cands = [p for p in hs if p[0] < b_idx - 2]
+    if not a_cands:
+        return None
+    a_idx, a_val = max(a_cands, key=lambda x: x[1])
+    leg = a_val - b_val
+    if leg < 2.0 * atr14 or (c_idx - a_idx) > 38 or (len(win) - 1 - c_idx) > 12:
+        return None
+    ret = (c_val - b_val) / leg
+    if not (0.25 <= ret <= 0.75):
+        return None
+    if not (prev.close >= b_val and last.close < b_val):
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_mmd_cl_hv120_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Measured Move Down по закрытиям (A={a_val:g}→B={b_val:g}→C={c_val:g}, откат {ret:.0%})",
+            f"пробой B на объёме {vol_ratio:.2f}× ≥ 1.20× (без EMA)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def detect_swing_obv_div_hv120_crypto_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect non-EMA OBV bullish divergence with high-volume 5d breakout (crypto 24/7 LONG).
+
+    Strictly scoped to ``_is_crypto_perp`` on trailing 120 raw daily bars.
+    Inside ``wb[-36:-1]``, finds the last two closing lows (``wing=2``
+    strict-left) separated by ``>= 4`` bars with the second low ``<= 10`` bars
+    ago, price low ``c2 <= c1 + 0.30 * ATR(14)``, and rising cumulative OBV
+    (``obv[i2] > obv[i1]``). Requires fresh 5-bar closing breakout,
+    ``close_pos >= 0.60``, and volume surge ``>= 1.20 * avg20_vol``.
+    """
+    if not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = bars[-120:]
+    if len(wb) < 45:
+        return None
+    last = wb[-1]
+    if _bar_close_pos(last) < 0.60:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.20:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    obv = _obv_series(wb, lookback=len(wb) - 1)
+    win = wb[-36:-1]
+    owin = obv[-36:-1]
+    closes = [b.close for b in win]
+    ls = _close_pivots_strict_left(closes, wing=2, kind="low")
+    if len(ls) < 2:
+        return None
+    (i1, c1), (i2, c2) = ls[-2], ls[-1]
+    if (i2 - i1) < 4 or (len(win) - 1 - i2) > 10:
+        return None
+    if not (c2 <= c1 + 0.30 * atr14 and owin[i2] > owin[i1]):
+        return None
+    hi5 = max(b.close for b in wb[-6:-1])
+    if not (wb[-2].close <= hi5 and last.close > hi5):
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_obv_div_hv120_crypto_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Бычья дивергенция OBV (минимумы закрытий {c1:g}→{c2:g} при росте OBV)",
+            f"пробой 5д макс. закрытий {hi5:g} на объёме {vol_ratio:.2f}× ≥ 1.20× (крипто 24/7, без EMA)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -4817,6 +4957,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_hv_brk5_v18_s50_short",
         "swing_tfp_cl_hv120_short",
         "swing_dtri_cl_hv120_short",
+        "swing_mmd_cl_hv120_short",
+        "swing_obv_div_hv120_crypto_long",
     }
 )
 
@@ -4888,6 +5030,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_hv_brk5_v18_s50_short,
     detect_swing_tfp_cl_hv120_short,
     detect_swing_dtri_cl_hv120_short,
+    detect_swing_mmd_cl_hv120_short,
+    detect_swing_obv_div_hv120_crypto_long,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

@@ -52,9 +52,11 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_mass_bulge_efi_short,
     detect_swing_ml_confluence5_short,
     detect_swing_ml_exhaustion_lr_short,
+    detect_swing_mmd_cl_hv120_short,
     detect_swing_nr7_context_break_short,
     detect_swing_nvi_pvi_conf_short,
     detect_swing_obv_brk20_mid_short,
+    detect_swing_obv_div_hv120_crypto_long,
     detect_swing_oi_crowd_z_rev_short,
     detect_swing_oi_djur_surge_short,
     detect_swing_oi_retail_trap_short,
@@ -191,10 +193,12 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_hv_brk5_v18_s50_short",
             "swing_tfp_cl_hv120_short",
             "swing_dtri_cl_hv120_short",
+            "swing_mmd_cl_hv120_short",
+            "swing_obv_div_hv120_crypto_long",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 67
+    assert len(SWING_LAB_DETECTORS) == 69
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -3150,5 +3154,131 @@ def test_dtri_cl_hv120_short_triggers_guards_weekends_and_parity() -> None:
     # Monotonic uptrend and short history return None
     assert detect_swing_dtri_cl_hv120_short("SBER", "SBER_TQBR", _bars(130)) is None
     assert detect_swing_dtri_cl_hv120_short("SBER", "SBER_TQBR", sample[-40:]) is None
+
+
+def test_mmd_cl_hv120_short_triggers_guards_weekends_and_parity() -> None:
+    dates = _weekdays(130)
+    # Build 44-bar window wb[-45:-1]: A(high=12: 120), B(low=24: 100), C(high=35: 110, 50% retrace).
+    anchors = [(0, 110.0), (12, 120.0), (24, 100.0), (35, 110.0), (43, 101.0)]
+    win_closes: list[float] = []
+    for i in range(44):
+        val = 101.0
+        for (x0, y0), (x1, y1) in pairwise(anchors):
+            if x0 <= i <= x1:
+                val = y0 + (y1 - y0) * ((i - x0) / (x1 - x0))
+                break
+        win_closes.append(val)
+    bars: list[DailyBar] = [
+        DailyBar(dates[i], 110.0, 111.5, 108.5, 110.0, 1000.0) for i in range(75)
+    ]
+    for j, cl in enumerate(win_closes):
+        bars.append(DailyBar(dates[75 + j], cl, cl + 1.5, cl - 1.5, cl, 1000.0))
+    brk = DailyBar(dates[119], 100.8, 101.0, 96.5, 96.8, 1350.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_mmd_cl_hv120_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_mmd_cl_hv120_short"
+    assert cand.direction == "short"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_mmd_cl_hv120_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Low volume (< 1.20x) blocks trigger
+    assert detect_swing_mmd_cl_hv120_short("SBER", "SBER_TQBR", [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.close, 1000.0)]) is None
+
+    # High close_pos (> 0.40) blocks trigger
+    hi_cp = [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.low + 0.7 * (brk.high - brk.low), brk.volume)]
+    assert detect_swing_mmd_cl_hv120_short("SBER", "SBER_TQBR", hi_cp) is None
+
+    # Deep retracement (> 75%) blocks trigger
+    deep_c = list(sample)
+    deep_c[75 + 35] = DailyBar(dates[75 + 35], 118.0, 119.5, 116.5, 118.0, 1000.0)
+    assert detect_swing_mmd_cl_hv120_short("SBER", "SBER_TQBR", deep_c) is None
+
+    # Weekend trigger bar must be skipped
+    sat = datetime(2026, 7, 11, 10, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    assert detect_swing_mmd_cl_hv120_short("SBER", "SBER_TQBR", [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]) is None
+
+    # Monotonic uptrend and short history return None
+    assert detect_swing_mmd_cl_hv120_short("SBER", "SBER_TQBR", _bars(130)) is None
+    assert detect_swing_mmd_cl_hv120_short("SBER", "SBER_TQBR", sample[-40:]) is None
+
+
+def test_obv_div_hv120_crypto_long_triggers_guards_and_parity() -> None:
+    start = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+    dates = [start + timedelta(days=i) for i in range(130)]
+    # Build 35-bar window wb[-36:-1] with two closing lows (i1=10: 100.0, i2=26: 99.5)
+    # where down-move into i1 has heavy volume (lowering OBV), rebound up to i2 has heavy
+    # up-bar volume and light down-bar volume so OBV[i2] > OBV[i1], then fresh 5d breakout.
+    anchors = [(0, 108.0), (10, 100.0), (18, 106.0), (26, 99.5), (34, 102.0)]
+    win_closes: list[float] = []
+    for i in range(35):
+        val = 102.0
+        for (x0, y0), (x1, y1) in pairwise(anchors):
+            if x0 <= i <= x1:
+                val = y0 + (y1 - y0) * ((i - x0) / (x1 - x0))
+                break
+        win_closes.append(val)
+    bars: list[DailyBar] = [
+        DailyBar(dates[i], 108.0, 109.5, 106.5, 108.0, 1000.0) for i in range(94)
+    ]
+    for j, cl in enumerate(win_closes):
+        # Heavy down volume into first low (j<=10), strong up volume (11..18), light down volume (19..26)
+        if j <= 10:
+            vol = 1800.0
+        elif j <= 18:
+            vol = 3000.0
+        elif j <= 26:
+            vol = 200.0
+        else:
+            vol = 800.0
+        bars.append(DailyBar(dates[94 + j], cl, cl + 1.5, cl - 1.5, cl, vol))
+    brk = DailyBar(dates[129], 102.0, 105.0, 101.8, 104.7, 2500.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_obv_div_hv120_crypto_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_obv_div_hv120_crypto_long"
+    assert cand.direction == "long"
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_obv_div_hv120_crypto_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Scoped strictly to crypto perpetuals (TQBR & US equity perps must return None)
+    assert detect_swing_obv_div_hv120_crypto_long("SBER", "SBER_TQBR", sample) is None
+    assert detect_swing_obv_div_hv120_crypto_long("AAPLPERPA", "AAPLPERPA_SPBDMFUT", sample) is None
+
+    # Low volume (< 1.20x) blocks trigger
+    assert detect_swing_obv_div_hv120_crypto_long(
+        "BTCUSDPERPA",
+        "BTCUSDPERPA_SPBDMFUT",
+        [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.close, 900.0)],
+    ) is None
+
+    # Low close_pos (< 0.60) blocks trigger
+    lo_cp = [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.low + 0.3 * (brk.high - brk.low), brk.volume)]
+    assert detect_swing_obv_div_hv120_crypto_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", lo_cp) is None
+
+    # Inverted OBV volume (heavy dump into second low -> no bullish divergence) blocks trigger
+    bad_obv: list[DailyBar] = []
+    for idx, b in enumerate(bars):
+        if 94 + 19 <= idx <= 94 + 26:
+            bad_obv.append(DailyBar(b.ts, b.open, b.high, b.low, b.close, 5000.0))
+        elif 94 + 11 <= idx <= 94 + 18:
+            bad_obv.append(DailyBar(b.ts, b.open, b.high, b.low, b.close, 200.0))
+        else:
+            bad_obv.append(b)
+    assert detect_swing_obv_div_hv120_crypto_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bad_obv, brk]) is None
+
+    # Monotonic uptrend and short history return None
+    assert detect_swing_obv_div_hv120_crypto_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", _bars(130)) is None
+    assert detect_swing_obv_div_hv120_crypto_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-40:]) is None
+
 
 

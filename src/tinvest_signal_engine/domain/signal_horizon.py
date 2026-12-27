@@ -173,6 +173,9 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         # Swing Pattern Lab discovered multi-day detectors (Iter 35: Bulkowski close-only TFP & Descending Triangle HV)
         "swing_tfp_cl_hv120_short",
         "swing_dtri_cl_hv120_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 36: Measured Move Down HV & OBV bullish div crypto LONG)
+        "swing_mmd_cl_hv120_short",
+        "swing_obv_div_hv120_crypto_long",
     }
 )
 
@@ -289,6 +292,8 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_hv_brk5_v18_s50_short": "Импульсный пробой 5д мин. закрытий ниже SMA(50) на объёме ≥1.80×",
     "swing_tfp_cl_hv120_short": "Три снижающихся пика по закрытиям (пробой на объёме ≥1.20×)",
     "swing_dtri_cl_hv120_short": "Нисходящий треугольник по закрытиям (пробой на объёме ≥1.20×)",
+    "swing_mmd_cl_hv120_short": "Measured Move Down по закрытиям (пробой на объёме ≥1.20×)",
+    "swing_obv_div_hv120_crypto_long": "Бычья дивергенция OBV + пробой 5д макс. на объёме ≥1.20× (крипто 24/7, лонг)",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"
