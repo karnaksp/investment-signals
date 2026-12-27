@@ -385,6 +385,12 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_udvr15_le80_bf90_ib_red_crypto_short",
         "swing_vwclv15_m10_dry95_bull_eng_crypto_long",
         "swing_oi_ls60_m125_vwclv10_p15_maru_red_short",
+        "swing_vwclv25_p15_hv09_cc90_shoot_short",
+        "swing_svim25_p50_hv10_rc90_2red_grn_long",
+        "swing_er20_ge45_dry80_cc90_out_grn_long",
+        "swing_svim20_p20_dry85_brk5_grn_crypto_long",
+        "swing_svim20_p35_dry95_rc90_ib_red_crypto_short",
+        "swing_oi_ls60_m100_vwclv12_m10_hi5_fail_short",
     }
 )
 
@@ -650,6 +656,12 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_udvr15_le80_bf90_ib_red_crypto_short": "Доминирование волатильности падения 15д (UDVR₁₅ ≤ 0.80) + сжатие тел (5/20 ≤ 0.90) + красный внутренний бар (крипто 24/7, шорт)",
     "swing_vwclv15_m10_dry95_bull_eng_crypto_long": "Отток по CLV×объём 15д (vwclv₁₅ ≤ −0.10) + сухое бычье поглощение ≤0.95× (крипто 24/7, лонг)",
     "swing_oi_ls60_m125_vwclv10_p15_maru_red_short": "Перекос MOEX FUTOI (Z₆₀ retail−jur ≤ −1.25, t−1) + бычий CLV×объём 10д (≥ +0.15) + красный марубозу (SPBFUT, шорт)",
+    "swing_vwclv25_p15_hv09_cc90_shoot_short": "Перегрев покупок CLV×объём 25д (vwclv₂₅ ≥ +0.15) + сжатие CLV (5/20 ≤ 0.90) + падающая звезда ≥0.90× (TQBR, шорт)",
+    "swing_svim25_p50_hv10_rc90_2red_grn_long": "Перевес восходящей семидисперсии 25д (svim₂₅ ≥ +0.50) + сжатие диапазона (5/20 ≤ 0.90) + 2 кр.→зел. ≥1.00× (TQBR, лонг)",
+    "swing_er20_ge45_dry80_cc90_out_grn_long": "Эффективность тренда Kaufman ER₂₀ ≥ 0.45 + сжатие CLV (5/20 ≤ 0.90) + сухой зелёный внешний бар ≤0.80× (TQBR, лонг)",
+    "swing_svim20_p20_dry85_brk5_grn_crypto_long": "Перевес восходящей семидисперсии 20д (svim₂₀ ≥ +0.20) + сухой зелёный пробой 5д макс. ≤0.85× (крипто 24/7, лонг)",
+    "swing_svim20_p35_dry95_rc90_ib_red_crypto_short": "Перевес восходящей семидисперсии 20д (svim₂₀ ≥ +0.35) + сжатие диапазона (5/20 ≤ 0.90) + сухой красный IB ≤0.95× (крипто 24/7, шорт)",
+    "swing_oi_ls60_m100_vwclv12_m10_hi5_fail_short": "Перекос MOEX FUTOI (Z₆₀ retail−jur ≤ −1.00, t−1) + слабый CLV×объём 12д (≤ −0.10) + ложный пробой 5д макс. (SPBFUT, шорт)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
