@@ -4056,6 +4056,166 @@ def detect_swing_clshelf6_dry100_s50_short(
     )
 
 
+def _close_body_poc_va(
+    bars_slice: Sequence[DailyBar],
+    *,
+    bins: int = 12,
+    va_pct: float = 0.70,
+) -> tuple[float, float, float]:
+    """Compute volume-weighted close-price histogram (POC, VAL, VAH)."""
+    closes = [b.close for b in bars_slice]
+    lo = min(closes)
+    hi = max(closes)
+    if hi <= lo:
+        return lo, lo, lo
+    step = (hi - lo) / bins
+    hist = [0.0] * bins
+    for b in bars_slice:
+        idx = int((b.close - lo) / step)
+        if idx >= bins:
+            idx = bins - 1
+        hist[idx] += max(b.volume, 1e-9)
+    total = sum(hist)
+    if total <= 0.0:
+        return lo, lo, lo
+    poc_idx = max(range(bins), key=lambda k: hist[k])
+    left = right = poc_idx
+    acc = hist[poc_idx]
+    while acc < va_pct * total and (left > 0 or right < bins - 1):
+        lv = hist[left - 1] if left > 0 else -1.0
+        rv = hist[right + 1] if right < bins - 1 else -1.0
+        if lv >= rv:
+            left -= 1
+            acc += hist[left]
+        else:
+            right += 1
+            acc += hist[right]
+    return lo + (poc_idx + 0.5) * step, lo + left * step, lo + (right + 1) * step
+
+
+def _kendall_tau_time(values: Sequence[float]) -> float:
+    """Compute Kendall rank correlation tau between time index and ``values``."""
+    n = len(values)
+    if n < 2:
+        return 0.0
+    concordant = 0
+    discordant = 0
+    for i in range(n):
+        yi = values[i]
+        for j in range(i + 1, n):
+            if values[j] > yi:
+                concordant += 1
+            elif values[j] < yi:
+                discordant += 1
+    return (concordant - discordant) / (n * (n - 1) / 2.0)
+
+
+def detect_swing_cpoc_va20_mig_crypto_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect close-body Value Area squeeze breakout with upward POC migration (crypto 24/7).
+
+    Zero EMA, strictly scoped to ``_is_crypto_perp`` on trailing 120 raw bars:
+    computes a 12-bin volume-weighted close-price profile over ``wb[-21:-1]`` (70% VA)
+    and verifies compressed width (``VAH - VAL <= 2.0 * ATR(14)``), upward POC
+    migration versus ``wb[-26:-6]`` (``poc_now > poc_old``), and a fresh close breakout
+    above ``VAH`` with ``close_pos >= 0.60``.
+    """
+    if not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = bars[-120:]
+    if len(wb) < 27:
+        return None
+    last = wb[-1]
+    if _bar_close_pos(last) < 0.60:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    poc_now, val_now, vah_now = _close_body_poc_va(wb[-21:-1], bins=12, va_pct=0.70)
+    va_width = vah_now - val_now
+    if va_width > 2.0 * atr14:
+        return None
+    if last.close <= vah_now or wb[-2].close > vah_now:
+        return None
+    poc_old, _, _ = _close_body_poc_va(wb[-26:-6], bins=12, va_pct=0.70)
+    if poc_now <= poc_old:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_cpoc_va20_mig_crypto_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Close-POC(20) мигрировал вверх ({poc_old:g}→{poc_now:g})",
+            f"выход выше сжатой VA(70%) {val_now:g}–{vah_now:g} ({va_width / atr14:.2f} ATR14, крипто 24/7, без EMA)",
+        ),
+        has_volume_confirm=False,
+    )
+
+
+def detect_swing_kt20_m35_clsh5_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Kendall tau(20) <= -0.35 downtrend with 5-bar close-body shelf breakdown.
+
+    Zero EMA, zero SMA(50), zero volume filter: uses trailing 120 raw bars so
+    FORTS futures (``SPBFUT``) preserve exact bar structure while MOEX equities
+    with weekend sessions stay safely filtered in shadow audit. Requires a tight
+    5-bar close-body box ``wb[-6:-1]`` (``max(close) - min(close) <= 1.50 * ATR(14)``),
+    monotonic downtrend ``kendall_tau(closes[-20:]) <= -0.35``, and breakdown close
+    below ``min(close)`` with ``close_pos <= 0.40``.
+    """
+    wb = bars[-120:]
+    if len(wb) < 22:
+        return None
+    last = wb[-1]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    box = wb[-6:-1]
+    box_closes = [b.close for b in box]
+    box_low = min(box_closes)
+    box_high = max(box_closes)
+    if last.close >= box_low:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    box_width = box_high - box_low
+    if box_width > 1.50 * atr14:
+        return None
+    tau = _kendall_tau_time([b.close for b in wb[-20:]])
+    if tau > -0.35:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_kt20_m35_clsh5_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Ранговый тренд Kendall τ(20)={tau:+.2f} ≤ −0.35",
+            f"пробой узкой 5д полки закрытий ({box_low:g}–{box_high:g}, {box_width / atr14:.2f} ATR14, без EMA)",
+        ),
+        has_volume_confirm=False,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -4119,6 +4279,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_shelf6_dry_s75_crypto_long",
         "swing_vdu3_dry80_s50_short",
         "swing_clshelf6_dry100_s50_short",
+        "swing_cpoc_va20_mig_crypto_long",
+        "swing_kt20_m35_clsh5_short",
     }
 )
 
@@ -4180,6 +4342,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_shelf6_dry_s75_crypto_long,
     detect_swing_vdu3_dry80_s50_short,
     detect_swing_clshelf6_dry100_s50_short,
+    detect_swing_cpoc_va20_mig_crypto_long,
+    detect_swing_kt20_m35_clsh5_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
