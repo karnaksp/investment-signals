@@ -4884,6 +4884,178 @@ def detect_swing_obv_div_hv120_crypto_long(
     )
 
 
+def _mfi_series(bars: Sequence[DailyBar], period: int = 14) -> list[float | None]:
+    n = len(bars)
+    out: list[float | None] = [None] * n
+    tp = [(b.high + b.low + b.close) / 3.0 for b in bars]
+    pos = [0.0] * n
+    neg = [0.0] * n
+    for i in range(1, n):
+        rmf = tp[i] * bars[i].volume
+        if tp[i] > tp[i - 1]:
+            pos[i] = rmf
+        elif tp[i] < tp[i - 1]:
+            neg[i] = rmf
+    for i in range(period, n):
+        sp_ = sum(pos[i - period + 1 : i + 1])
+        sn_ = sum(neg[i - period + 1 : i + 1])
+        if sp_ + sn_ <= 0.0:
+            out[i] = 50.0
+        elif sn_ <= 0.0:
+            out[i] = 100.0
+        else:
+            out[i] = 100.0 - 100.0 / (1.0 + sp_ / sn_)
+    return out
+
+
+def _close_iqr(values: Sequence[float]) -> float:
+    s = sorted(values)
+    n = len(s)
+    if n < 4:
+        return 0.0
+    return s[(3 * n) // 4] - s[n // 4]
+
+
+def detect_swing_iqr10_mfi14_hv120_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect close-only IQR(10) compression + falling MFI(14)<45 breakdown on HV>=1.20x.
+
+    Zero EMA, zero SMA(50). Uses raw 24/7 trailing 120 bars for ``_is_crypto_perp`` and
+    weekday-filtered trailing 120 bars (skipping weekend triggers) for MOEX. Excludes
+    ``_is_us_equity_perp`` because 2y US equity tests were negative (-1.07%).
+    Requires ``IQR(close[-11:-1]) <= 1.0 * ATR(14)``, ``MFI(14) < 45`` and falling,
+    fresh 5-bar closing breakdown, ``close_pos <= 0.40``, and ``volume >= 1.20 * avg20_vol``.
+    """
+    if _is_us_equity_perp(ticker, instrument_id):
+        return None
+    if _is_crypto_perp(ticker, instrument_id):
+        wb = bars[-120:]
+    else:
+        if not bars or bars[-1].ts.weekday() >= 5:
+            return None
+        wb = _weekday_bars(bars[-120:])
+    if len(wb) < 40:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.20:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    iqr_val = _close_iqr([b.close for b in wb[-11:-1]])
+    if iqr_val > 1.0 * atr14:
+        return None
+    mfi = _mfi_series(wb[-26:], period=14)
+    mfi_now = mfi[-1]
+    mfi_prev = mfi[-2]
+    if mfi_now is None or mfi_prev is None or not (mfi_now < 45.0 and mfi_now < mfi_prev):
+        return None
+    lo5 = min(b.close for b in wb[-6:-1])
+    if not (prev.close >= lo5 and last.close < lo5):
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_iqr10_mfi14_hv120_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Сжатие IQR(10) закрытий ({iqr_val / atr14:.2f} ATR14 ≤ 1.00)",
+            f"MFI(14)={mfi_now:.1f} < 45 и снижается ({mfi_prev:.1f}→{mfi_now:.1f})",
+            f"пробой 5д мин. {lo5:g} на объёме {vol_ratio:.2f}× ≥ 1.20× (без EMA)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def detect_swing_rect_bot_hv120_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect Bulkowski close-only Rectangle upside breakout on HV>=1.20x (LONG).
+
+    Zero EMA, zero SMA(50). Uses raw 24/7 trailing 120 bars for ``_is_crypto_perp`` and
+    weekday-filtered trailing 120 bars (skipping weekend triggers) for non-crypto classes.
+    Inside ``wb[-36:-1]``, requires two strict-left closing pivot highs within
+    ``0.8 * ATR(14)`` and two closing pivot lows within ``0.8 * ATR(14)`` (each pair
+    ``>= 5`` bars apart), channel height in ``[1.2, 4.5] * ATR(14)``, fresh breakout above
+    the upper boundary, ``close_pos >= 0.60``, and ``volume >= 1.20 * avg20_vol``.
+    """
+    if _is_crypto_perp(ticker, instrument_id):
+        wb = bars[-120:]
+    else:
+        if not bars or bars[-1].ts.weekday() >= 5:
+            return None
+        wb = _weekday_bars(bars[-120:])
+    if len(wb) < 50:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if _bar_close_pos(last) < 0.60:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    if vol_ratio < 1.20:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    win = wb[-36:-1]
+    closes = [b.close for b in win]
+    hs = _close_pivots_strict_left(closes, wing=2, kind="high")
+    ls = _close_pivots_strict_left(closes, wing=2, kind="low")
+    if len(hs) < 2 or len(ls) < 2:
+        return None
+    h1, h2 = hs[-2][1], hs[-1][1]
+    l1, l2 = ls[-2][1], ls[-1][1]
+    if abs(h1 - h2) > 0.8 * atr14 or abs(l1 - l2) > 0.8 * atr14:
+        return None
+    top = max(h1, h2)
+    bot = min(l1, l2)
+    width = top - bot
+    if not (1.2 * atr14 <= width <= 4.5 * atr14):
+        return None
+    if (hs[-1][0] - hs[-2][0]) < 5 or (ls[-1][0] - ls[-2][0]) < 5:
+        return None
+    if not (prev.close <= top and last.close > top):
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_rect_bot_hv120_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Прямоугольник по закрытиям ({bot:g}–{top:g}, ширина {width / atr14:.2f} ATR14)",
+            f"пробой верхней границы на объёме {vol_ratio:.2f}× ≥ 1.20× (без EMA)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -4959,6 +5131,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_dtri_cl_hv120_short",
         "swing_mmd_cl_hv120_short",
         "swing_obv_div_hv120_crypto_long",
+        "swing_iqr10_mfi14_hv120_short",
+        "swing_rect_bot_hv120_long",
     }
 )
 
@@ -5032,6 +5206,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_dtri_cl_hv120_short,
     detect_swing_mmd_cl_hv120_short,
     detect_swing_obv_div_hv120_crypto_long,
+    detect_swing_iqr10_mfi14_hv120_short,
+    detect_swing_rect_bot_hv120_long,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
