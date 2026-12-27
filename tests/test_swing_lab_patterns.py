@@ -128,6 +128,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_rcr_hl_5_65_short,
     detect_swing_rect_bot_hv120_long,
     detect_swing_rect_top_tol06_short,
+    detect_swing_rs80_ib_grn_np04_crypto_long,
     detect_swing_rs_pb_cont_short,
     detect_swing_runs25_m08_h15_long,
     detect_swing_shelf6_dry_s50_short,
@@ -352,11 +353,12 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_gk80_2grn_red_dry80_crypto_short",
             "swing_vovgk70_ttm15_brk_lo5_red_short",
             "swing_vovrs70_tr15_red_crypto_short",
+            "swing_rs80_ib_grn_np04_crypto_long",
             "swing_g2_uwick40_vr08_s50_crypto_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 121
+    assert len(SWING_LAB_DETECTORS) == 122
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 30
     for sig in expected:
@@ -7623,6 +7625,74 @@ def test_swing_vovrs70_tr15_red_crypto_short() -> None:
         trig,
     ]
     assert detect_swing_vovrs70_tr15_red_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", noisy_last5) is None
+
+
+def test_swing_rs80_ib_grn_np04_crypto_long() -> None:
+    wd_dates = _weekdays(130)
+    # 124 wide-range bars (high RS baseline), then 5 narrow bars (RS5/RS20 <= 0.80)
+    bars = [DailyBar(wd_dates[j], 100.0, 105.0, 95.0, 100.0, 1000.0) for j in range(124)]
+    bars.extend(DailyBar(wd_dates[j], 100.0, 101.5, 98.5, 100.0, 1000.0) for j in range(124, 129))
+    # Green inside bar within prev [98.5, 101.5]
+    trig = DailyBar(wd_dates[129], 99.6, 101.0, 99.0, 100.4, 900.0)
+    sample = [*bars, trig]
+
+    cand = detect_swing_rs80_ib_grn_np04_crypto_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_rs80_ib_grn_np04_crypto_long"
+    assert cand.direction == "long"
+    assert "swing_rs80_ib_grn_np04_crypto_long" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_rs80_ib_grn_np04_crypto_long" in SWING_SIGNAL_TYPES
+    assert "swing_rs80_ib_grn_np04_crypto_long" in SWING_SIGNAL_LABELS_RU
+    assert detect_swing_rs80_ib_grn_np04_crypto_long in SWING_LAB_DETECTORS
+
+    cand_120 = detect_swing_rs80_ib_grn_np04_crypto_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Weekend trigger allowed on 24/7 crypto perps
+    sat = datetime(2026, 10, 31, 0, 0, tzinfo=UTC)
+    assert (
+        detect_swing_rs80_ib_grn_np04_crypto_long(
+            "BTCUSDPERPA",
+            "BTCUSDPERPA_SPBDMFUT",
+            [*bars, DailyBar(sat, 99.6, 101.0, 99.0, 100.4, 900.0)],
+        )
+        is not None
+    )
+
+    # Strict crypto-only scope + guards (red, not inside bar, prior panic <= -4%, high RS ratio)
+    assert detect_swing_rs80_ib_grn_np04_crypto_long("AAPLPERPA", "AAPLPERPA_SPBDMFUT", sample) is None
+    assert detect_swing_rs80_ib_grn_np04_crypto_long("SBER", "SBER_TQBR", sample) is None
+    assert detect_swing_rs80_ib_grn_np04_crypto_long("BRF7", "BRF7_SPBFUT", sample) is None
+    assert (
+        detect_swing_rs80_ib_grn_np04_crypto_long(
+            "BTCUSDPERPA",
+            "BTCUSDPERPA_SPBDMFUT",
+            [*bars, DailyBar(wd_dates[129], 100.4, 101.0, 99.0, 99.6, 900.0)],
+        )
+        is None
+    )
+    assert (
+        detect_swing_rs80_ib_grn_np04_crypto_long(
+            "BTCUSDPERPA",
+            "BTCUSDPERPA_SPBDMFUT",
+            [*bars, DailyBar(wd_dates[129], 99.6, 102.0, 99.0, 100.4, 900.0)],
+        )
+        is None
+    )
+    panic_bars = [
+        *bars[:-2],
+        DailyBar(wd_dates[127], 100.0, 101.0, 99.0, 100.0, 1000.0),
+        DailyBar(wd_dates[128], 100.0, 100.5, 94.0, 95.5, 1000.0),
+        DailyBar(wd_dates[129], 95.6, 97.0, 95.0, 96.4, 900.0),
+    ]
+    assert detect_swing_rs80_ib_grn_np04_crypto_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", panic_bars) is None
+    wide_last5 = [
+        *bars[:-5],
+        *(DailyBar(wd_dates[j], 100.0, 110.0, 90.0, 100.0, 1000.0) for j in range(124, 129)),
+        DailyBar(wd_dates[129], 99.6, 101.0, 99.0, 100.4, 900.0),
+    ]
+    assert detect_swing_rs80_ib_grn_np04_crypto_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", wide_last5) is None
 
 
 

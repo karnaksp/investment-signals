@@ -10803,6 +10803,73 @@ def detect_swing_vovrs70_tr15_red_crypto_short(
     )
 
 
+def detect_swing_rs80_ib_grn_np04_crypto_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a green inside bar under drift-free RS compression without prior-bar panic.
+
+    Strictly scoped to 24/7 crypto perpetuals on ``_SPBDMFUT`` (``_is_crypto_perp``);
+    equity perps and MOEX fail (``OKXEQ -1.11%`` n=15, ``YFEQ -0.91%`` n=35,
+    ``TQBR +0.05%`` n=582, ``SP2Y -0.50%`` n=123), reinforcing Owner #3 split.
+    Zero EMA, zero SMA(50), zero volume filter.
+
+    Iter 75 (OKX3 3Y raw 24/7, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - [PA|AP] n=69, tr=+0.91%, oW=64.3%, oo=+0.88%, oP=1.68, all=+0.90%,
+      aW=63.8%, aP=1.57, H=(+0.91,+0.88), tCl=+1.15, sh=0.261, T+=4/5,
+      3/3 yrs > +0.81% (24:+0.81, 25:+0.97, 26:+0.89),
+      NND [PA|AP] (60/+0.64%, oP=1.30, H=(+0.33,+0.94)),
+      NO_MAR/EX_TOP2 [PA|AP], CD 3/5/7 [PA], HZ 3/5/7 [PA],
+      plateau 24/27 (88.9%) 3D & 18/18 (100.0%) 2D (rs<=0.70..0.80 x np),
+      6/6 controls dominated (INV_SHORT -1.63%, RS_HI -0.64%, NO_RS -0.43%),
+      OVERLAP dir=3/69 (4.3%), any=8/69 (11.6%),
+      UQ_DIR=66 [PA|AP] (+0.96%, aW=63.6%, aP=1.62, H=(+0.96,+0.96), T+=5/5),
+      50/50 OKX3_L SR 0.669->0.850 (+0.181), DD -51.2%->-34.0% (+17.1pp).
+    """
+    iu = instrument_id.upper()
+    if not bars or not iu.endswith("_SPBDMFUT") or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = list(bars[-120:])
+    if len(wb) < 55:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    prev2 = wb[-3]
+    if last.close <= last.open:
+        return None
+    if not (last.high <= prev.high and last.low >= prev.low):
+        return None
+    if prev2.close <= 0.0 or (prev.close / prev2.close - 1.0) <= -0.04:
+        return None
+    rs_vars = [_rogers_satchell_var(wb[j]) for j in range(-21, -1)]
+    rs_long = sum(rs_vars) / len(rs_vars)
+    if rs_long <= 1e-12:
+        return None
+    rs_ratio = math.sqrt((sum(rs_vars[-5:]) / 5.0) / rs_long)
+    if rs_ratio > 0.80:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_rs80_ib_grn_np04_crypto_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Сжатие Rogers-Satchell RS₅/RS₂₀ = {rs_ratio:.2f} ≤ 0.80 (крипто 24/7)",
+            "зелёный внутренний бар без паники накануне (r[t-1] > −4%, лонг)",
+        ),
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -10952,6 +11019,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_gk80_2grn_red_dry80_crypto_short",
         "swing_vovgk70_ttm15_brk_lo5_red_short",
         "swing_vovrs70_tr15_red_crypto_short",
+        "swing_rs80_ib_grn_np04_crypto_long",
         "swing_pb2_hv10_s50_crypto_short",
         "swing_tax_bwick20_short",
         "swing_bwick20_grn_short",
@@ -11081,6 +11149,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_gk80_2grn_red_dry80_crypto_short,
     detect_swing_vovgk70_ttm15_brk_lo5_red_short,
     detect_swing_vovrs70_tr15_red_crypto_short,
+    detect_swing_rs80_ib_grn_np04_crypto_long,
     detect_swing_g2_uwick40_vr08_s50_crypto_short,
 )
 
