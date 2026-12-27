@@ -391,6 +391,11 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_svim20_p20_dry85_brk5_grn_crypto_long",
         "swing_svim20_p35_dry95_rc90_ib_red_crypto_short",
         "swing_oi_ls60_m100_vwclv12_m10_hi5_fail_short",
+        "swing_preff15_ge35_bf90_grn_red_short",
+        "swing_cvc25_p25_hv10_cc90_dc_short",
+        "swing_er25_ge40_hv09_bf90_nr7_red_short",
+        "swing_ulasym20_p45_dry95_hang_man_crypto_short",
+        "swing_svim15_p20_hv09_doji_r2n_crypto_long",
     }
 )
 
@@ -662,6 +667,11 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_svim20_p20_dry85_brk5_grn_crypto_long": "Перевес восходящей семидисперсии 20д (svim₂₀ ≥ +0.20) + сухой зелёный пробой 5д макс. ≤0.85× (крипто 24/7, лонг)",
     "swing_svim20_p35_dry95_rc90_ib_red_crypto_short": "Перевес восходящей семидисперсии 20д (svim₂₀ ≥ +0.35) + сжатие диапазона (5/20 ≤ 0.90) + сухой красный IB ≤0.95× (крипто 24/7, шорт)",
     "swing_oi_ls60_m100_vwclv12_m10_hi5_fail_short": "Перекос MOEX FUTOI (Z₆₀ retail−jur ≤ −1.00, t−1) + слабый CLV×объём 12д (≤ −0.10) + ложный пробой 5д макс. (SPBFUT, шорт)",
+    "swing_preff15_ge35_bf90_grn_red_short": "Эффективность диапазона 15д (preff₁₅ ≥ 0.35) + сжатие тел (5/20 ≤ 0.90) + разворот зелёная→красная (TQBR, шорт)",
+    "swing_cvc25_p25_hv10_cc90_dc_short": "Корреляция CLV–log(объём) 25д (cvc₂₅ ≥ +0.25) + сжатие CLV (5/20 ≤ 0.90) + завеса тёмных облаков ≥1.00× (TQBR, шорт)",
+    "swing_er25_ge40_hv09_bf90_nr7_red_short": "Эффективность тренда Kaufman ER₂₅ ≥ 0.40 + сжатие тел (5/20 ≤ 0.90) + красный NR7-бар ≥0.90× (TQBR, шорт)",
+    "swing_ulasym20_p45_dry95_hang_man_crypto_short": "Асимметрия Ulcer 20д (ulasym₂₀ ≥ +0.45) + сухой повешенный после 5д роста ≤0.95× (крипто 24/7, шорт)",
+    "swing_svim15_p20_hv09_doji_r2n_crypto_long": "Перевес восходящей семидисперсии 15д (svim₁₅ ≥ +0.20) + доджи ≤20% после 2д отката ≥0.90× (крипто 24/7, лонг)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
