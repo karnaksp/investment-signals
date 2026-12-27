@@ -4332,6 +4332,149 @@ def detect_swing_cpoc_va20_dn_l8_kt35_short(
     )
 
 
+def _close_pivots(closes: Sequence[float], *, wing: int = 2, kind: str = "low") -> list[tuple[int, float]]:
+    out: list[tuple[int, float]] = []
+    for idx in range(wing, len(closes) - wing):
+        val = closes[idx]
+        neighbors = [closes[j] for j in range(idx - wing, idx + wing + 1) if j != idx]
+        if kind == "low":
+            if all(val <= x for x in neighbors) and any(val < x for x in neighbors):
+                out.append((idx, val))
+        elif all(val >= x for x in neighbors) and any(val > x for x in neighbors):
+            out.append((idx, val))
+    return out
+
+
+def detect_swing_wbot_neck_dry_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect classical W-shaped double bottom on closing prices with dry 2nd bottom volume.
+
+    Zero EMA, zero SMA(50): uses trailing 120 raw bars filtered to weekdays and
+    skips weekend trigger bars for exact live-scanner parity. Requires two close
+    lows (``wing=2``) inside ``wb[-46:-1]`` separated by 5..30 weekdays within
+    ``0.8 * ATR(14)``, intermediate close neckline at least ``1.2 * ATR(14)``
+    above the higher bottom, non-expanding 3-bar volume at the 2nd bottom
+    (``v2 <= v1``), and fresh close breakout above the neckline with
+    ``close_pos >= 0.60``.
+    """
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 48:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    if _bar_close_pos(last) < 0.60:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    sub = wb[-46:-1]
+    cs = [b.close for b in sub]
+    bots = _close_pivots(cs, wing=2, kind="low")
+    if len(bots) < 2:
+        return None
+    i2, c2 = bots[-1]
+    i1, c1 = bots[-2]
+    if not (5 <= i2 - i1 <= 30):
+        return None
+    if abs(c2 - c1) > 0.8 * atr14:
+        return None
+    neck = max(cs[i1 + 1 : i2])
+    if neck - max(c1, c2) < 1.2 * atr14:
+        return None
+    if last.close <= neck or prev.close > neck:
+        return None
+    v1 = sum(sub[j].volume for j in range(max(0, i1 - 1), min(len(sub), i1 + 2))) / 3.0
+    v2 = sum(sub[j].volume for j in range(max(0, i2 - 1), min(len(sub), i2 + 2))) / 3.0
+    if v1 <= 0.0 or v2 > v1:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_wbot_neck_dry_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"W-дно по закрытиям ({c1:g}/{c2:g}, зазор {i2 - i1} раб. дн.), сухой 2-й тест ({v2 / v1:.2f}× ≤ 1.00×)",
+            f"пробой линии шеи {neck:g} вверх (глубина {(neck - max(c1, c2)) / atr14:.2f} ATR14, без EMA)",
+        ),
+        has_volume_confirm=False,
+    )
+
+
+def detect_swing_hvcoil5_lh_s50_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect high-volume 5-weekday distribution close-coil breakdown with lower highs below SMA(50).
+
+    Zero EMA, orthogonal to dry-volume shelves by requiring elevated 5-day mean
+    box volume (``> 1.00 * avg20_vol``). Uses trailing 120 raw bars filtered to
+    weekdays and skips weekend trigger bars for exact live-scanner parity.
+    Requires ``close < SMA(50)``, descending 10-day close highs
+    (``max(wb[-11:-6]) < max(wb[-21:-11])``), tight 5-day close range
+    ``<= 1.50 * ATR(14)``, and fresh breakdown below ``min(close)`` of the coil
+    with ``close_pos <= 0.40``.
+    """
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 52:
+        return None
+    last = wb[-1]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    s50 = _sma([b.close for b in wb[-50:]])
+    if last.close >= s50:
+        return None
+    box = wb[-6:-1]
+    bcs = [b.close for b in box]
+    box_low = min(bcs)
+    if last.close >= box_low:
+        return None
+    if max(b.close for b in wb[-11:-6]) >= max(b.close for b in wb[-21:-11]):
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    box_width = max(bcs) - box_low
+    if box_width > 1.50 * atr14:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0:
+        return None
+    box_vol = sum(b.volume for b in box) / 5.0
+    if box_vol <= avg_vol:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_hvcoil5_lh_s50_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Распределительная 5д полка закрытий ({box_low:g}–{max(bcs):g}, {box_width / atr14:.2f} ATR14) на повышенном объёме {box_vol / avg_vol:.2f}× > 1.00×",
+            f"ниже SMA(50) {s50:g} с понижающимися 10д хаями (без EMA)",
+        ),
+        has_volume_confirm=False,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -4399,6 +4542,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_kt20_m35_clsh5_short",
         "swing_fib50_fail_d90_short",
         "swing_cpoc_va20_dn_l8_kt35_short",
+        "swing_wbot_neck_dry_long",
+        "swing_hvcoil5_lh_s50_short",
     }
 )
 
@@ -4464,6 +4609,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_kt20_m35_clsh5_short,
     detect_swing_fib50_fail_d90_short,
     detect_swing_cpoc_va20_dn_l8_kt35_short,
+    detect_swing_wbot_neck_dry_long,
+    detect_swing_hvcoil5_lh_s50_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

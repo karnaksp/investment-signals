@@ -165,6 +165,9 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         # Swing Pattern Lab discovered multi-day detectors (Iter 32: Dow/Fib 50% failed bounce & close-POC VA20 dn lag8 + KT20)
         "swing_fib50_fail_d90_short",
         "swing_cpoc_va20_dn_l8_kt35_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 33: W double-bottom close neckline LONG & high-vol 5d coil LH short)
+        "swing_wbot_neck_dry_long",
+        "swing_hvcoil5_lh_s50_short",
     }
 )
 
@@ -275,6 +278,8 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_kt20_m35_clsh5_short": "Kendall τ(20) ≤ −0.35 + пробой узкой 5д полки закрытий вниз",
     "swing_fib50_fail_d90_short": "Неудачный отскок ≤50% от 20д снижения + сухой объём ≤0.90× вниз",
     "swing_cpoc_va20_dn_l8_kt35_short": "Миграция close-POC(20) вниз (lag=8) + Kendall τ(20) ≤ −0.35 ниже VA(70%)",
+    "swing_wbot_neck_dry_long": "W-дно по закрытиям (сухой 2-й тест) + пробой шеи вверх (лонг)",
+    "swing_hvcoil5_lh_s50_short": "Распределительная 5д полка закрытий (объём >1.00×) + пониж. хаи ниже SMA(50)",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"
