@@ -157,6 +157,8 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         # Swing Pattern Lab discovered multi-day detectors (Iter 29: dry-vol 6d crypto shelf > SMA75 LONG & 3d VDU short)
         "swing_shelf6_dry_s75_crypto_long",
         "swing_vdu3_dry80_s50_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 30: 6-weekday close-body shelf below SMA50)
+        "swing_clshelf6_dry100_s50_short",
     }
 )
 
@@ -262,6 +264,7 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_shelf6_dry_s50_short": "Сухая полка 6 раб. дн. (объём ≤0.90×, ≤2.8 ATR14) ниже SMA(50) вниз",
     "swing_shelf6_dry_s75_crypto_long": "Сухая полка 6д (объём ≤0.90×, ≤2.8 ATR14) выше SMA(75) вверх (крипто 24/7)",
     "swing_vdu3_dry80_s50_short": "Сухой 3-дневный микро-отскок (объём ≤0.80×) ниже SMA(50) вниз",
+    "swing_clshelf6_dry100_s50_short": "Узкая полка по закрытиям 6 раб. дн. (объём ≤1.00×, ≤1.5 ATR14) ниже SMA(50) вниз",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"
