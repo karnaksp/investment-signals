@@ -6056,21 +6056,35 @@ def detect_swing_htf_p25_f10_long(
     instrument_id: str,
     bars: Sequence[DailyBar],
 ) -> SwingCandidate | None:
-    """Detect non-EMA High-Tight Flag (25d pole >=4.0*ATR, 10d tight flag <=3.0*ATR, <=45% retr) breakout (TQBR, LONG).
+    """Detect non-EMA High-Tight Flag (25d pole >=4.0*ATR, 10d tight flag <=3.0*ATR, <=45% retr) breakout (TQBR & crypto SPBDMFUT, LONG).
 
-    Zero EMA, zero SMA(50), zero oscillators. Restricted strictly to ``TQBR`` on
-    weekday-filtered trailing 120 bars (skipping weekend triggers). On ``TQ_wd``
-    passes OOS/WF (+0.475%, oWR=54.4%, oPF=1.67, H=(+0.45,+0.50), ex=+1.29%,
-    3/3 full years >0, ov=0.25 vs AP_57, uq=168/+0.46%, dSR=+0.017, dBSR=+0.104
-    vs LONG_BOOK(6), 15/18 plateau), passes ``TQ_rw`` (+0.309%, oPF=1.53), and
-    crushes ``no_pole`` (-0.092%), ``wide_flag`` (+0.225%), and ``deep_retr``
-    (-0.322%) controls.
+    Zero EMA, zero SMA(50), zero oscillators. Restricted strictly to ``TQBR``
+    (weekday-filtered trailing 120 bars, skipping weekend triggers) and 24/7
+    crypto perpetuals on ``SPBDMFUT`` (``_is_crypto_perp``, raw trailing 120 bars;
+    excludes US equity perps where ``OKX_EQ``=-1.775% and excludes ``SPBFUT`` where
+    ``YFFUT``=-0.007%). On ``TQ_wd`` passes OOS/WF (+0.475%, oWR=54.4%, oPF=1.67,
+    H=(+0.45,+0.50), ex=+1.29%, 3/3 years >0, ov=0.25, uq=168/+0.46%, dSR=+0.017,
+    dBSR=+0.104 vs LONG_BOOK(6), 15/18 plateau), passes ``TQ_rw`` (+0.309%), and
+    crushes ``no_pole``, ``wide_flag``, and ``deep_retr``. On ``OKX_3Y 1120d``
+    passes OOS/WF (+1.932%, oWR=53.3%, oPF=1.30, H=(+2.99,+0.93), 3/3 years >0,
+    4/5 coins >0, uq=17/+1.85%, dSR=+0.007 vs AP_32, +0.137 vs CRYPTO_LONG_BOOK(7)),
+    passes ``OKX_800d`` (+1.649%, oPF=1.59, -> AUTO_PROMOTED), passes ``YF_C5``
+    (+0.969%, oWR=75.0%, oPF=2.01, 4/4 horizons), and crushes ``no_pole`` and
+    ``wide_flag`` on both ``OKX_3Y`` and ``YF_C5``.
     """
-    if not instrument_id.upper().endswith("_TQBR"):
+    iu = instrument_id.upper()
+    is_tqbr = iu.endswith("_TQBR")
+    is_crypto_dm = iu.endswith("_SPBDMFUT") and _is_crypto_perp(ticker, instrument_id)
+    if not (is_tqbr or is_crypto_dm):
         return None
-    if not bars or bars[-1].ts.weekday() >= 5:
+    if not bars:
         return None
-    wb = _weekday_bars(bars[-120:])
+    if is_tqbr:
+        if bars[-1].ts.weekday() >= 5:
+            return None
+        wb = _weekday_bars(bars[-120:])
+    else:
+        wb = list(bars[-120:])
     if len(wb) < 40:
         return None
     i = len(wb) - 1
@@ -6182,6 +6196,70 @@ def detect_swing_ols20_snap_short(
     )
 
 
+def detect_swing_iw5_brk_s50_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect non-EMA rolling Inside-Week (5d range inside prior 5d range) breakdown below SMA(50) (TQBR, SHORT).
+
+    Zero EMA, zero oscillators. Restricted strictly to ``TQBR`` on weekday-filtered
+    trailing 120 bars (skipping weekend triggers). Passes ``TQ_wd`` (+1.273%,
+    oWR=63.0%, oo=+1.17%, oPF=1.64, H=(+1.30,+1.25), tCl=+2.67, ex=+0.35%,
+    n2d=+0.86%, n2m=+0.76%, 4/4 full years >0, NO_NOVDEC +1.081%, days=730 +1.020%,
+    uq=22/+2.82%, dSR=+0.013, dDD=+0.19pp, exO=197/+1.08%, exM=102/+0.87%),
+    passes ``TQ_rw`` (+1.234%, oWR=71.1%, oPF=3.27, ex=+0.52%, dSR=+0.015,
+    dDD=+0.20pp), 11/11 [PA] plateau, 4/4 [PA] horizons on WD+RW, and crushes
+    ``no_iw`` (oPF=1.18, dSR=-0.070), ``outside_w`` (oPF=1.12), ``inv_L`` (-0.095%),
+    and ``vr0`` (dSR=-0.022) controls.
+    """
+    if not instrument_id.upper().endswith("_TQBR"):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 52:
+        return None
+    last = wb[-1]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0 or last.volume < avg_vol:
+        return None
+    w0 = wb[-6:-1]
+    w1 = wb[-11:-6]
+    w0_hi = max(b.high for b in w0)
+    w0_lo = min(b.low for b in w0)
+    w1_hi = max(b.high for b in w1)
+    w1_lo = min(b.low for b in w1)
+    if not (w0_hi <= w1_hi and w0_lo >= w1_lo and last.close < w0_lo):
+        return None
+    sma50 = _sma([b.close for b in wb[-50:]])
+    if last.close >= sma50:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_iw5_brk_s50_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Rolling Inside-Week (5д диапазон внутри пред. 5д) ниже SMA(50) ({sma50:g})",
+            f"пробой минимума внутренней недели ({w0_lo:g}) на объёме {vol_ratio:.2f}× ≥ 1.00× (без EMA)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -6275,6 +6353,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_nr4_churn_s50_long",
         "swing_htf_p25_f10_long",
         "swing_ols20_snap_short",
+        "swing_iw5_brk_s50_short",
     }
 )
 
@@ -6366,6 +6445,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_nr4_churn_s50_long,
     detect_swing_htf_p25_f10_long,
     detect_swing_ols20_snap_short,
+    detect_swing_iw5_brk_s50_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

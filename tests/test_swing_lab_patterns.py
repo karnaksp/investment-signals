@@ -53,6 +53,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_ifish5_os_ols_crypto_long,
     detect_swing_iqr10_mfi14_hv120_short,
     detect_swing_itrend_pb_short,
+    detect_swing_iw5_brk_s50_short,
     detect_swing_kt20_m35_clsh5_short,
     detect_swing_kurt30_hi2_short,
     detect_swing_kvo_sig_dn_ols_short,
@@ -231,10 +232,11 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_nr4_churn_s50_long",
             "swing_htf_p25_f10_long",
             "swing_ols20_snap_short",
+            "swing_iw5_brk_s50_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 87
+    assert len(SWING_LAB_DETECTORS) == 88
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -4291,10 +4293,22 @@ def test_swing_htf_p25_f10_long_trigger_parity_and_guards() -> None:
     assert cand_120 is not None
     assert cand_120.entry_mid == cand.entry_mid
 
-    # Non-TQBR classes and weekend triggers excluded
+    # SPBFUT (incl. BTCUSDF_SPBFUT) and US equity perps excluded; 24/7 crypto SPBDMFUT allowed (incl. weekends)
     assert detect_swing_htf_p25_f10_long("MXH7", "MXH7_SPBFUT", sample) is None
-    assert detect_swing_htf_p25_f10_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample) is None
+    assert detect_swing_htf_p25_f10_long("BTCUSDF", "BTCUSDF_SPBFUT", sample) is None
+    assert detect_swing_htf_p25_f10_long("AAPLPERPA", "AAPLPERPA_SPBDMFUT", sample) is None
+    crypto_cand = detect_swing_htf_p25_f10_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample)
+    assert crypto_cand is not None
+    assert crypto_cand.signal_type == "swing_htf_p25_f10_long"
     sat = datetime(2026, 7, 4, 0, 0, tzinfo=UTC)
+    assert (
+        detect_swing_htf_p25_f10_long(
+            "BTCUSDPERPA",
+            "BTCUSDPERPA_SPBDMFUT",
+            [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)],
+        )
+        is not None
+    )
     assert (
         detect_swing_htf_p25_f10_long(
             "SBER", "SBER_TQBR", [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
@@ -4393,6 +4407,77 @@ def test_swing_ols20_snap_short_trigger_parity_and_guards() -> None:
 
     # Short history returns None
     assert detect_swing_ols20_snap_short("SBER", "SBER_TQBR", sample[-20:]) is None
+
+
+def test_swing_iw5_brk_s50_short_trigger_parity_and_guards() -> None:
+    d = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+    wd_dates: list[datetime] = []
+    while len(wd_dates) < 130:
+        if d.weekday() < 5:
+            wd_dates.append(d)
+        d += timedelta(days=1)
+
+    bars: list[DailyBar] = []
+    for j in range(129):
+        c = 140.0 - j * 0.2
+        hi, lo = c + 1.0, c - 1.0
+        if 119 <= j < 124:
+            # Outer prior 5d week (wide range)
+            hi, lo = 122.0, 110.0
+        elif 124 <= j < 129:
+            # Inner 5d week completely inside prior 5d range
+            hi, lo = 119.0, 112.0
+            c = 114.0
+        bars.append(DailyBar(wd_dates[j], c, hi, lo, c, 1000.0))
+    brk = DailyBar(wd_dates[129], 113.5, 113.8, 109.5, 110.0, 1100.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_iw5_brk_s50_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_iw5_brk_s50_short"
+    assert cand.direction == "short"
+
+    # Trailing 120-bar slice parity
+    cand_120 = detect_swing_iw5_brk_s50_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+
+    # Non-TQBR classes and weekend triggers excluded
+    assert detect_swing_iw5_brk_s50_short("MXH7", "MXH7_SPBFUT", sample) is None
+    assert detect_swing_iw5_brk_s50_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample) is None
+    sat = datetime(2026, 7, 4, 0, 0, tzinfo=UTC)
+    assert (
+        detect_swing_iw5_brk_s50_short(
+            "SBER", "SBER_TQBR", [*bars, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
+        )
+        is None
+    )
+
+    # Not an inside week (inner high exceeds outer high) blocks trigger
+    not_iw = list(bars)
+    not_iw[126] = DailyBar(not_iw[126].ts, 118.0, 125.0, 112.0, 114.0, 1000.0)
+    assert detect_swing_iw5_brk_s50_short("SBER", "SBER_TQBR", [*not_iw, brk]) is None
+
+    # Above SMA(50) blocks trigger
+    up = [DailyBar(wd_dates[j], 90.0, 91.0, 89.0, 90.0, 1000.0) for j in range(119)]
+    for j in range(119, 124):
+        up.append(DailyBar(wd_dates[j], 116.0, 122.0, 110.0, 116.0, 1000.0))
+    for j in range(124, 129):
+        up.append(DailyBar(wd_dates[j], 114.0, 119.0, 112.0, 114.0, 1000.0))
+    assert detect_swing_iw5_brk_s50_short("SBER", "SBER_TQBR", [*up, brk]) is None
+
+    # Weak volume (<1.0x) or weak close_pos (>0.40) blocks trigger
+    assert (
+        detect_swing_iw5_brk_s50_short(
+            "SBER", "SBER_TQBR", [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.close, 900.0)]
+        )
+        is None
+    )
+    weak_cp = DailyBar(brk.ts, brk.open, brk.high, 102.0, brk.close, brk.volume)
+    assert detect_swing_iw5_brk_s50_short("SBER", "SBER_TQBR", [*bars, weak_cp]) is None
+
+    # Short history returns None
+    assert detect_swing_iw5_brk_s50_short("SBER", "SBER_TQBR", sample[-40:]) is None
 
 
 
