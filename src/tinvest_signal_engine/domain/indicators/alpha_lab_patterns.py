@@ -511,6 +511,10 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "r2efdom_fcr_mcclaus212_allb_eq_1500_resdn100_fade_long",
         "pdfhv25_fmx_rwjac83506_nofx4_1730_airup45_cont_long",
         "r2efmet_fsi_hfjacdn111_lb85_eq_1700_resup100_cont_long",
+        "r2fmetfx_hfpellq509_all6_1300_airdn45_fade_long",
+        "r2fmxmed_rwburr1216_nofx4_1700_airup45_cont_long",
+        "r2fhv25sv_ewkraw810_all6_1430_airup45_cont_long",
+        "r2ebkmet_ewellipz13_all6_1030_airup45_fade_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -3120,6 +3124,10 @@ def evaluate_alpha_lab_iter5_5m_universe(
     detections.extend(evaluate_r2efdom_fcr_mcclaus212_allb_eq_1500_resdn100_fade_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
     detections.extend(evaluate_pdfhv25_fmx_rwjac83506_nofx4_1730_airup45_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
     detections.extend(evaluate_r2efmet_fsi_hfjacdn111_lb85_eq_1700_resup100_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_r2fmetfx_hfpellq509_all6_1300_airdn45_fade_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_r2fmxmed_rwburr1216_nofx4_1700_airup45_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_r2fhv25sv_ewkraw810_all6_1430_airup45_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_r2ebkmet_ewellipz13_all6_1030_airup45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
 
     # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
     grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -78264,6 +78272,13 @@ def evaluate_pdemetdm_rugeg80409_all6_1500_airdn45_fade_long_universe(
         allowed_roots=_ALL6_ROOTS,
         reason_prefix="15:00 МСК ALL6 prev RUGEG804 Gegenbauer-C8 E_MET−E_DOM",
         horizon_note="откат (лонг, 120м до 17:00; EX_U=35/50 +28.99 w5 D=0.18 BR=6/6, CH A=87.1%)",
+        sz_fn=lambda d: _compute_r2_e_sec_minus_sec_from_fn_143(
+            bars_by_inst, d, 900, _ALPHA_LAB_E_OIL_TQBR, _ALPHA_LAB_E_DOM_TQBR, _ewtr1_from_rets,
+            min_a=5, min_b=2,
+        ),
+        sz_op_ge=False,
+        sz_thr=-0.1505,
+        sz_label="r2_E_oil_minus_dom_ewtr1",
     )
 
 
@@ -78308,6 +78323,13 @@ def evaluate_r2efdom_fcr_mcclaus212_allb_eq_1500_resdn100_fade_long_universe(
         res_up=False,
         reason_prefix="CORE-25 15:00 ALLB 2д MCCLAUS2 Clausen-Cl2 E_DOM−F_CR",
         horizon_note="откат (лонг, 120м до 17:00; EX_U=34/46 +31.66 w4 D=0.28 5/5 thr, CH A=91.7%)",
+        sz_fn=lambda d: _compute_prev_e_sec_minus_froot_from_fn_142(
+            bars_by_inst, d, _ALPHA_LAB_E_BANK_TQBR, _wmfib7_from_rets,
+            target_root="MX", min_members=2,
+        ),
+        sz_op_ge=False,
+        sz_thr=-0.0025,
+        sz_label="pd_EF_bank_minus_f_mx_wmfib7",
     )
 
 
@@ -78349,6 +78371,13 @@ def evaluate_pdfhv25_fmx_rwjac83506_nofx4_1730_airup45_cont_long_universe(
         allowed_roots=("GD", "MX", "RI", "SV"),
         reason_prefix="17:30 МСК NOFX4 prev RWJAC835 Jacobi-P8 HV25−F_MX",
         horizon_note="продолжение (лонг, 60м до 18:30; DIR_EMPTY n=65 +22.11 w4 BR=4/4, CH A=90.2%)",
+        sz_fn=lambda d: _compute_prev_e_sec_minus_sec_from_fn_143(
+            bars_by_inst, d, _ALPHA_LAB_E_OIL_TQBR, _ALPHA_LAB_E_MET_TQBR, _hjmkm_from_rets,
+            min_a=5, min_b=3,
+        ),
+        sz_op_ge=True,
+        sz_thr=0.12,
+        sz_label="pd_E_oil_minus_met_hjmkm",
     )
 
 
@@ -78394,4 +78423,370 @@ def evaluate_r2efmet_fsi_hfjacdn111_lb85_eq_1700_resup100_cont_long_universe(
         max_beta=max_beta,
         reason_prefix="CORE-25 17:00 LB85 2д HFJACDN1 Jacobi-dn E_MET−F_SI",
         horizon_note="продолжение (лонг, 60м до 18:00; DIR_EMPTY LB85 n=28 +27.38 w4 ttl=2:+34.7, CH A=87.0%)",
+        sz_fn=lambda d: _compute_prev_all6_froot_minus_med_from_fn_143(
+            bars_by_inst, d, _wl4e4_from_rets, target_root="RI",
+        ),
+        sz_op_ge=False,
+        sz_thr=-0.0990,
+        sz_label="pd_F_ri_minus_med_wl4e4",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Iteration 183: 4 zero-weight CH-5m-verified EX_U detectors
+# (#495..#498, 0% mutual overlap, 100% native 60m/120m, CH A=91.7%..95.7%!):
+#   - #495 r2fmetfx_hfpellq509_all6_1300_airdn45_fade_long (Pell-Lucas Q_5, EX_U=42/48 +18.48 y3=True BR=6/6!)
+#   - #496 r2fmxmed_rwburr1216_nofx4_1700_airup45_cont_long (Burr-XII, native h=60m, EX_U=32/42 +37.90 2x=+24.46!)
+#   - #497 r2fhv25sv_ewkraw810_all6_1430_airup45_cont_long (Krawtchouk K_8, EX_U=27/47 +14.92 2x=+18.46 PF=9.77!)
+#   - #498 r2ebkmet_ewellipz13_all6_1030_airup45_fade_short (Jacobi Zeta Probe-183, n=49 +29.55 w5 y3=True 4/4* thr!)
+# Plus 4/4 zero-drop na=0 P=1.0000 ttl_d>=0 solo sizing updates (#491 ewtr1, #492 wmfib7, #493 hjmkm, #494 wl4e4 REUSE).
+# ---------------------------------------------------------------------------
+
+
+def _norm_l1_183(ws: list[float]) -> tuple[float, ...]:
+    den = sum(abs(w) for w in ws) + 1e-12
+    return tuple(w / den for w in ws)
+
+
+def _ewtr1_from_rets(rets_by_em: Mapping[int, float], min_bars: int = 8) -> float | None:
+    """Modified Bessel I_1 taper atan warp on fast-slow EMA osc (Probe-167, #491 sizing)."""
+    vals = _prep_pure_rets_139(rets_by_em, min_bars)
+    if vals is None or len(vals) < 8:
+        return None
+    z = _znorm_156(_ew_vec_151(vals))
+    if z is None or len(z) < 8:
+        return None
+    n = len(z)
+    m = n - 1
+    ws = _norm_rms_177([_bessel_i1_167(3.2 * (2.0 * (i / m) - 1.0)) for i in range(n)], n)
+    out = sum(
+        w * math.cos(2.3 * math.atan(1.08 * x) + 4.1 * math.pi * ((i / m) ** 1.12))
+        for i, (w, x) in enumerate(zip(ws, z, strict=True))
+    ) / n
+    return float(out) if math.isfinite(out) else None
+
+
+def _wmfib7_from_rets(rets_by_em: Mapping[int, float], min_bars: int = 8) -> float | None:
+    """Fibonacci F_7 polynomial taper on causal WMA deviation (Probe-178, #492 sizing)."""
+    vals = _prep_pure_rets_139(rets_by_em, min_bars)
+    if vals is None or len(vals) < 9:
+        return None
+    z = _znorm_156(_wma_dev_158(vals))
+    if z is None or len(z) < 8:
+        return None
+    n = len(z)
+    m = n - 1
+    raw_ws: list[float] = []
+    for i in range(n):
+        sx = 1.05 * (2.0 * (i / m) - 1.0)
+        f0, f1 = 0.0, 1.0
+        for _ in range(6):
+            f0, f1 = f1, sx * f1 + f0
+        raw_ws.append(f1)
+    ws = _norm_l1_183(raw_ws)
+    out = sum(
+        w * math.sin(
+            2.44 * ((2.0 / math.pi) * math.atan(math.sinh(0.85 * math.asinh(1.2 * x) + 0.18)))
+            + 5.8 * math.pi * ((i / m) ** 1.11)
+        )
+        for i, (w, x) in enumerate(zip(ws, z, strict=True))
+    ) / n
+    return float(out) if math.isfinite(out) else None
+
+
+def _hjmkm_from_rets(rets_by_em: Mapping[int, float], min_bars: int = 8) -> float | None:
+    """Hjorth mobility on causal Kaufman AMA curve (Iter 143, #493 sizing)."""
+    vals = _prep_pure_rets_139(rets_by_em, min_bars)
+    if vals is None or len(vals) < 8:
+        return None
+    k = vals[0]
+    path = 0.0
+    kma: list[float] = []
+    for i in range(1, len(vals)):
+        x = vals[i]
+        path += abs(x - vals[i - 1])
+        er = abs(x - vals[0]) / max(path, 1e-9)
+        sc = (0.05 + 0.35 * er) ** 2
+        k = k + sc * (x - k)
+        kma.append(k)
+    mm = _minmax01_139(kma)
+    if mm is None or len(mm) < 7:
+        return None
+    mu = sum(mm) / len(mm)
+    vx = sum((x - mu) ** 2 for x in mm) / len(mm)
+    if vx <= 1e-12:
+        return None
+    vd = sum((mm[i] - mm[i - 1]) ** 2 for i in range(1, len(mm))) / (len(mm) - 1)
+    out = math.sqrt(vd / vx)
+    return float(out) if math.isfinite(out) else None
+
+
+def _hfpellq5_from_rets(rets_by_em: Mapping[int, float], min_bars: int = 8) -> float | None:
+    """Pell-Lucas Q_5 polynomial taper Cauchy warp on HF-diff curve (Probe-177)."""
+    vals = _prep_pure_rets_139(rets_by_em, min_bars)
+    if vals is None or len(vals) < 9:
+        return None
+    z = _znorm_156(_hfd_curve_161(vals))
+    if z is None or len(z) < 8:
+        return None
+    n = len(z)
+    m = n - 1
+    raw_ws: list[float] = []
+    for i in range(n):
+        sx = 0.85 * (2.0 * (i / m) - 1.0)
+        q0, q1 = 2.0, 2.0 * sx
+        for _ in range(1, 5):
+            q0, q1 = q1, 2.0 * sx * q1 + q0
+        raw_ws.append(q1)
+    ws = _norm_rms_177(raw_ws, n)
+    out = sum(
+        w * math.cos(2.36 * ((2.0 / math.pi) * math.atan(1.32 * x)) + 5.4 * math.pi * ((i / m) ** 1.17))
+        for i, (w, x) in enumerate(zip(ws, z, strict=True))
+    ) / n
+    return float(out) if math.isfinite(out) else None
+
+
+def _rwburr12_from_rets(rets_by_em: Mapping[int, float], min_bars: int = 8) -> float | None:
+    """Burr-XII CDF phase with Ricker non-monotonic warp on raw path (Probe-178)."""
+    vals = _prep_pure_rets_139(rets_by_em, min_bars)
+    if vals is None or len(vals) < 9:
+        return None
+    z = _znorm_156(vals[1:])
+    if z is None or len(z) < 8:
+        return None
+    n = len(z)
+    m = n - 1
+    out = 0.0
+    for i, x in enumerate(z):
+        u = i / m
+        ph = -6.0 * math.pi * (1.0 - (1.0 + (0.2 + 2.9 * u) ** 1.7) ** -1.35)
+        out += math.cos(ph + 2.58 * (1.65 * x * math.exp(-0.42 * x * x)))
+    out /= n
+    return float(out) if math.isfinite(out) else None
+
+
+def _ewkraw8_from_rets(rets_by_em: Mapping[int, float], min_bars: int = 8) -> float | None:
+    """Krawtchouk K_8(N=11, p=0.48) taper on fast-slow EMA osc (Probe-178)."""
+    vals = _prep_pure_rets_139(rets_by_em, min_bars)
+    if vals is None or len(vals) < 8:
+        return None
+    z = _znorm_156(_ew_vec_151(vals))
+    if z is None or len(z) < 8:
+        return None
+    n = len(z)
+    m = n - 1
+    raw_ws: list[float] = []
+    cap_n, prob = 11.0, 0.48
+    for i in range(n):
+        xk = 0.3 + 10.4 * (i / m)
+        k0, k1 = 1.0, 1.0 - xk / (prob * cap_n)
+        for deg in range(1, 8):
+            k2 = ((prob * (cap_n - deg) + deg * (1.0 - prob) - xk) * k1 - deg * (1.0 - prob) * k0) / (prob * (cap_n - deg))
+            k0, k1 = k1, k2
+        raw_ws.append(k1)
+    ws = _norm_rms_177(raw_ws, n)
+    out = sum(
+        w * math.sin(
+            2.44 * ((2.0 / math.pi) * math.atan(math.sinh(0.85 * math.asinh(1.2 * x) + 0.18)))
+            + 5.8 * math.pi * ((i / m) ** 1.13)
+        )
+        for i, (w, x) in enumerate(zip(ws, z, strict=True))
+    ) / n
+    return float(out) if math.isfinite(out) else None
+
+
+def _ewellipz_from_rets(rets_by_em: Mapping[int, float], min_bars: int = 8) -> float | None:
+    """Jacobi Zeta Z(u,0.72) bipolar-Moyal warp on fast-slow EMA osc (Probe-183)."""
+    vals = _prep_pure_rets_139(rets_by_em, min_bars)
+    if vals is None or len(vals) < 8:
+        return None
+    z = _znorm_156(_ew_vec_151(vals))
+    if z is None or len(z) < 8:
+        return None
+    n = len(z)
+    m = n - 1
+    mm = 0.72
+    raw_ws: list[float] = []
+    for i in range(n):
+        phi = math.pi * (2.0 * (i / m) - 1.0)
+        num = 0.14 * mm * math.sin(2.0 * phi) + 0.018 * mm * mm * math.sin(4.0 * phi)
+        den = math.sqrt(max(0.15, 1.0 - 0.65 * mm * math.sin(phi) ** 2))
+        raw_ws.append(num / den)
+    ws = _norm_l1_183(raw_ws)
+    out = 0.0
+    for i, (w, x) in enumerate(zip(ws, z, strict=True)):
+        u = i / m
+        ph = 5.5 * math.pi * (u ** 1.16) + 2.1 * w
+        wp = math.tanh(0.78 * x + 0.25 * math.sin(1.25 * x)) * math.exp(-0.12 * abs(x)) + 0.16 * math.cos(1.35 * x) * math.tanh(0.9 * x)
+        out += math.sin(ph + 2.54 * wp)
+    out /= n
+    return float(out) if math.isfinite(out) else None
+
+
+def evaluate_r2fmetfx_hfpellq509_all6_1300_airdn45_fade_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 15.0,
+    min_r2_fmetfx_hfpellq5: float = 0.09336,
+    min_drop_bps: float = 45.0,
+    max_drop_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Evaluate zero-weight Iter 183 FIRST HFPELLQ5 (Pell-Lucas Q_5, EX_U=42/48 +18.48 y3=True BR=6/6!): FORTS 11:00->13:00 ALL6 DN45 fade long (h=120m).
+
+    ONLY1M BASE n=48(30d,19d+): ALL +28.33 TR +33.3 OOS +21.4 WR 65.0% PF 4.48 t=+2.35 w4 D=0.27 P0=0.9955 3/3 yrs+ ttl=5:+6.8(60%).
+    EX_U(mcfe2:6): rem=42/48 (87.5% orth!) ALL +18.48 TR +16.5 OOS +21.3 WR 70.6% PF 4.35 t=+2.41 w4 D=0.32 P0=0.9795 3/3 yrs+ (caveat: ttl=4:-11.7).
+    2x=+17.86(oo=+10.9,w3); DEL +0/+10/+20m=+28.3/+24.8/+17.8(w4); BR=6/6; 3/5 thr; 5/5 CTRL; CH 5m parity @1300: A=92.1% c=+0.8995.
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="r2fmetfx_hfpellq509_all6_1300_airdn45_fade_long",
+        direction="long",
+        anchor_min_end=660,
+        cur_min_end=780,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_drop_bps,
+        max_abs_res_bps_exclusive=max_drop_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_r2_all6_met_minus_fx_from_fn_152(
+            bars_by_inst, d, 780, _hfpellq5_from_rets,
+        ),
+        op_ge=True,
+        thr=min_r2_fmetfx_hfpellq5,
+        scale_div=0.09336,
+        target_mult=1.008,
+        stop_mult=0.993,
+        res_up=False,
+        allowed_roots=_ALL6_ROOTS,
+        reason_prefix="13:00 МСК ALL6 2д HFPELLQ5 Pell-Q5 F_MET−F_FX",
+        horizon_note="откат (лонг, 120м до 15:00; EX_U=42/48 +18.48 y3=True BR=6/6, CH A=92.1%)",
+    )
+
+
+def evaluate_r2fmxmed_rwburr1216_nofx4_1700_airup45_cont_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 15.0,
+    max_r2_fmxmed_rwburr12: float = -0.16185,
+    min_rise_bps: float = 45.0,
+    max_rise_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Evaluate zero-weight Iter 183 FIRST RWBURR12 (Burr-XII, native h=60m, EX_U=32/42 +37.90 2x=+24.46!): FORTS 15:00->17:00 NOFX4 UP45 cont long (h=60m).
+
+    ONLY1M BASE n=42(30d,18d+): ALL +35.12 TR +23.0 OOS +53.0 WR 82.4% PF 11.44 t=+2.69 w4 D=0.40 P0=0.9900 ttl=12:+30.0(75%).
+    EX_U(ewclaus2:10): rem=32/42 (76.2% orth!) ALL +37.90 TR +31.7 OOS +47.0 WR 69.2% PF 3.70 t=+2.26 w4 D=0.47 P0=0.9770 ttl=7:+29.9(57%).
+    2x=+24.46(oo=+42.3,w4); DEL +0/+10/+20m=+35.1/+29.8/+17.7(w4); BR=3/4; 3/5 thr; 5/5 CTRL; CH 5m parity @1700: A=91.7% c=+0.7836.
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="r2fmxmed_rwburr1216_nofx4_1700_airup45_cont_long",
+        direction="long",
+        anchor_min_end=900,
+        cur_min_end=1020,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_rise_bps,
+        max_abs_res_bps_exclusive=max_rise_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_r2_all6_froot_minus_med_from_fn_144(
+            bars_by_inst, d, 1020, _rwburr12_from_rets, target_root="MX",
+        ),
+        op_ge=False,
+        thr=max_r2_fmxmed_rwburr12,
+        scale_div=0.16185,
+        target_mult=1.008,
+        stop_mult=0.993,
+        res_up=True,
+        allowed_roots=("GD", "MX", "RI", "SV"),
+        reason_prefix="17:00 МСК NOFX4 2д RWBURR12 Burr-XII F_MX−med",
+        horizon_note="продолжение (лонг, 60м до 18:00; EX_U=32/42 +37.90 2x=+24.46 ttl=12:+30.0, CH A=91.7%)",
+    )
+
+
+def evaluate_r2fhv25sv_ewkraw810_all6_1430_airup45_cont_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 15.0,
+    max_r2_fhv25sv_ewkraw8: float = -0.09864,
+    min_rise_bps: float = 45.0,
+    max_rise_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Evaluate zero-weight Iter 183 FIRST EWKRAW8 (Krawtchouk K_8, EX_U=27/47 +14.92 2x=+18.46 PF=9.77!): FORTS 12:00->14:30 ALL6 UP45 cont long (h=120m).
+
+    ONLY1M BASE n=47(32d,21d+): ALL +29.00 TR +26.6 OOS +32.6 WR 78.9% PF 9.77 t=+3.86 w5 D=0.17 P0=1.0000 ttl=3:+38.8(100%).
+    EX_U(mcricn1:7|rwhbq:13): rem=27/47 (57.4% orth!) ALL +14.92 TR +18.3 OOS +10.0 WR 63.6% PF 2.08 t=+1.92 w4 D=0.36 P0=0.9620 ttl=1:+47.0.
+    2x=+18.46(oo=+21.9,w4); DEL +0/+10/+20m=+29.0/+30.1/+28.0; BR=5/6; 3/5 thr; 5/5 CTRL; CH 5m parity @1430: A=92.1% c=+0.8263.
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="r2fhv25sv_ewkraw810_all6_1430_airup45_cont_long",
+        direction="long",
+        anchor_min_end=720,
+        cur_min_end=870,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_rise_bps,
+        max_abs_res_bps_exclusive=max_rise_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_r2_all6_hv25_minus_froot_from_fn_153(
+            bars_by_inst, d, 870, _ewkraw8_from_rets, target_root="SV",
+        ),
+        op_ge=False,
+        thr=max_r2_fhv25sv_ewkraw8,
+        scale_div=0.09864,
+        target_mult=1.008,
+        stop_mult=0.993,
+        res_up=True,
+        allowed_roots=_ALL6_ROOTS,
+        reason_prefix="14:30 МСК ALL6 2д EWKRAW8 Krawtchouk-K8 HV25−F_SV",
+        horizon_note="продолжение (лонг, 120м до 16:30; EX_U=27/47 +14.92 2x=+18.46 PF=9.77, CH A=92.1%)",
+    )
+
+
+def evaluate_r2ebkmet_ewellipz13_all6_1030_airup45_fade_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 15.0,
+    min_r2_ebkmet_ewellipz: float = 0.13207,
+    min_rise_bps: float = 45.0,
+    max_rise_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Evaluate zero-weight Iter 183 FIRST EWELLIPZ (Jacobi Zeta Probe-183, n=49 +29.55 w5 y3=True 4/4* thr!): FORTS 10:00->10:30 ALL6 UP45 fade short (h=120m).
+
+    ONLY1M BASE n=49(36d,25d+): ALL +29.55 TR +22.1 OOS +40.3 WR 70.0% PF 5.83 t=+3.62 w5 D=0.24 P0=0.9985 3/3 yrs+ ttl=4:+11.4(75%).
+    EX_U(qcur30:11|fpew50:18): rem=24/49 (49.0% orth!) ALL +19.46 TR +19.1 OOS +20.0 oosWR=60.0%.
+    2x=+18.96(oo=+29.7,w4); DEL +0/+10/+20m=+29.6/+21.4/+21.3; BR=5/5; 4/4* thr; 5/5 CTRL; CH 5m parity @1030: A=95.7% c=+0.8207.
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="r2ebkmet_ewellipz13_all6_1030_airup45_fade_short",
+        direction="short",
+        anchor_min_end=600,
+        cur_min_end=630,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_rise_bps,
+        max_abs_res_bps_exclusive=max_rise_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_r2_e_sec_minus_sec_from_fn_143(
+            bars_by_inst, d, 630, _ALPHA_LAB_E_BANK_TQBR, _ALPHA_LAB_E_MET_TQBR, _ewellipz_from_rets,
+            min_a=2, min_b=3,
+        ),
+        op_ge=True,
+        thr=min_r2_ebkmet_ewellipz,
+        scale_div=0.13207,
+        target_mult=0.992,
+        stop_mult=1.007,
+        res_up=True,
+        allowed_roots=_ALL6_ROOTS,
+        reason_prefix="10:30 МСК ALL6 2д EWELLIPZ JacobiZeta E_BANK−E_MET",
+        horizon_note="откат (шорт, 120м до 12:30; n=49 +29.55 w5 4/4* thr BR=5/5 EX_U=24/49 +19.5, CH A=95.7%)",
     )

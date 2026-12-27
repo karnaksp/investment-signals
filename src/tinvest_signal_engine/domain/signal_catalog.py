@@ -3102,6 +3102,26 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Лонг",
         "ПЕРВЫЙ HFJACDN1 (эллиптическая функция Якоби dn(3.5*u,0.78) с алгебраическим warp на HF-diff кривой, Probe-176, Итерация 182, 0 весов, не-ЦБ будни) CORE-25 15:00→17:00 МСК LB85 UP100 LONG: 2д HFJACDN1 E_MET−F_SI ≥ +0.10572, beta ≤ 0.85, residual ∈ [+100, +600) б.п. (CONT→LONG, native h=60м до 18:00 МСК). ONLY1M DIR_EMPTY (disjoint от HB115) n=28(25d,17d+): ALL +27.38 TR +34.4 OOS +18.1 WR 66.7% PF 1.87 t=+1.99 w4 D=0.36 P0=0.9700 3/3 yrs+ ttl=2:+34.7(100%). 2x=+13.38(oo=+4.1,w3); DEL +0/+10/+20m=+27.4/+28.2/+17.0; 3/5 thr; 5/5 CTRL; CH 5m parity @1700: A=87.0% corr=+0.7899.",
     ),
+    "r2fmetfx_hfpellq509_all6_1300_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ HFPELLQ5 (полином Пелля–Люка Q_5 с Cauchy warp на HF-diff кривой, Probe-177, Итерация 183, 0 весов, не-ЦБ будни) FORTS 11:00→13:00 МСК ALL6 DN45 LONG: 2д HFPELLQ5 F_MET−F_FX ≥ +0.09336, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 15:00 МСК). ONLY1M BASE n=48(30d,19d+): ALL +28.33 TR +33.3 OOS +21.4 WR 65.0% PF 4.48 t=+2.35 w4 D=0.27 P0=0.9955 3/3 yrs+ ttl=5:+6.8(60%). EX_U(mcfe2:6): rem=42/48 (87.5% orth!) ALL +18.48 TR +16.5 OOS +21.3 WR 70.6% PF 4.35 t=+2.41 w4 D=0.32 P0=0.9795 3/3 yrs+ (caveat: ttl=4:-11.7). 2x=+17.86(oo=+10.9,w3); DEL +0/+10/+20m=+28.3/+24.8/+17.8(w4); BR=6/6; 3/5 thr; 5/5 CTRL; CH 5m parity @1300: A=92.1% corr=+0.8995.",
+    ),
+    "r2fmxmed_rwburr1216_nofx4_1700_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ RWBURR12 (распределение Бурра-XII с немонотонным Ricker warp на raw-пути, Probe-178, Итерация 183, 0 весов, не-ЦБ будни) FORTS 15:00→17:00 МСК NOFX4 UP45 LONG: 2д RWBURR12 F_MX−med ≤ -0.16185, AIR ∈ [+45, +500) б.п. (CONT→LONG, native h=60м до 18:00 МСК). ONLY1M BASE n=42(30d,18d+): ALL +35.12 TR +23.0 OOS +53.0 WR 82.4% PF 11.44 t=+2.69 w4 D=0.40 P0=0.9900 ttl=12:+30.0(75%). EX_U(ewclaus2:10): rem=32/42 (76.2% orth!) ALL +37.90 TR +31.7 OOS +47.0 WR 69.2% PF 3.70 t=+2.26 w4 D=0.47 P0=0.9770 ttl=7:+29.9(57%). 2x=+24.46(oo=+42.3,w4); DEL +0/+10/+20m=+35.1/+29.8/+17.7(w4); BR=3/4; 3/5 thr; 5/5 CTRL; CH 5m parity @1700: A=91.7% corr=+0.7836.",
+    ),
+    "r2fhv25sv_ewkraw810_all6_1430_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ EWKRAW8 (дискретный полином Кравчука K_8(N=11,p=0.48) на fast-slow EMA осцилляторе, Probe-178, Итерация 183, 0 весов, не-ЦБ будни) FORTS 12:00→14:30 МСК ALL6 UP45 LONG: 2д EWKRAW8 HV25−F_SV ≤ -0.09864, AIR ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 16:30 МСК). ONLY1M BASE n=47(32d,21d+): ALL +29.00 TR +26.6 OOS +32.6 WR 78.9% PF 9.77 t=+3.86 w5 D=0.17 P0=1.0000 ttl=3:+38.8(100%). EX_U(mcricn1:7|rwhbq:13): rem=27/47 (57.4% orth!) ALL +14.92 TR +18.3 OOS +10.0 WR 63.6% PF 2.08 t=+1.92 w4 D=0.36 P0=0.9620 ttl=1:+47.0. 2x=+18.46(oo=+21.9,w4); DEL +0/+10/+20m=+29.0/+30.1/+28.0; BR=5/6; 3/5 thr; 5/5 CTRL; CH 5m parity @1430: A=92.1% corr=+0.8263.",
+    ),
+    "r2ebkmet_ewellipz13_all6_1030_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ EWELLIPZ (дзэта-функция Якоби Z(u,0.72) с bipolar-Moyal warp на fast-slow EMA осцилляторе, Probe-183, Итерация 183, 0 весов, не-ЦБ будни) FORTS 10:00→10:30 МСК ALL6 UP45 SHORT: 2д EWELLIPZ E_BANK−E_MET ≥ +0.13207, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 120м до 12:30 МСК). ONLY1M BASE n=49(36d,25d+): ALL +29.55 TR +22.1 OOS +40.3 WR 70.0% PF 5.83 t=+3.62 w5 D=0.24 P0=0.9985 3/3 yrs+ ttl=4:+11.4(75%). EX_U(qcur30:11|fpew50:18): rem=24/49 (49.0% orth!) ALL +19.46 TR +19.1 OOS +20.0 oosWR=60.0%. 2x=+18.96(oo=+29.7,w4); DEL +0/+10/+20m=+29.6/+21.4/+21.3; BR=5/5; 4/4* thr; 5/5 CTRL; CH 5m parity @1030: A=95.7% corr=+0.8207.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
