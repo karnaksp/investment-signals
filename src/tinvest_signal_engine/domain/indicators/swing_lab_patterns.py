@@ -771,6 +771,113 @@ def detect_swing_oi_retail_trap_short(
     return None
 
 
+def _causal_jur_net_zscore(
+    history: Sequence[FortsPositioningPoint],
+    bar_date_iso: str,
+    *,
+    window: int = 60,
+    max_staleness_days: int = 10,
+) -> float | None:
+    """Compute strictly causal ``t-1`` 60d Z-score of MOEX juridical net positioning.
+
+    Skips contract-mix jumps where ``total_oi / prev_total_oi`` falls outside ``0.4..2.5``
+    and requires at least ``max(20, int(window * 0.65))`` positive-OI observations.
+    """
+    if len(history) < window + 1:
+        return None
+    ordered = sorted(history, key=lambda r: r[0])
+    dates = [r[0] for r in ordered]
+    pi = bisect.bisect_left(dates, bar_date_iso) - 1
+    if pi < window:
+        return None
+    cur_date, cur_oi, _, cur_jn = ordered[pi]
+    prev_oi = ordered[pi - 1][1]
+    if (date.fromisoformat(bar_date_iso) - date.fromisoformat(cur_date)).days > max_staleness_days:
+        return None
+    if cur_oi <= 0 or prev_oi <= 0:
+        return None
+    oi_ratio = cur_oi / prev_oi
+    if oi_ratio < 0.4 or oi_ratio > 2.5:
+        return None
+    win_vals = [float(r[3]) for r in ordered[pi - window + 1 : pi + 1] if r[1] > 0]
+    if len(win_vals) < max(20, int(window * 0.65)):
+        return None
+    mean_v = sum(win_vals) / len(win_vals)
+    sd_v = math.sqrt(sum((v - mean_v) ** 2 for v in win_vals) / len(win_vals))
+    if sd_v <= 1e-9:
+        return None
+    return (float(cur_jn) - mean_v) / sd_v
+
+
+def detect_swing_oi_jnz_coiled2_s50_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+    positioning_history: Sequence[FortsPositioningPoint],
+) -> SwingCandidate | None:
+    """Long an inside-bar mother-high breakout above SMA(50) backed by causal t-1 FUTOI jur-net Z60 >= +1.0.
+
+    Strictly scoped to MOEX FORTS ``_SPBFUT`` on weekday bars (``_weekday_bars(bars[-120:])``).
+    Zero EMA, zero hi(N) Donchian breakout, zero oscillators. Cross-check on ``TQBR`` was
+    dragged by structural bear drift (-0.33%, though OOS +0.50% and beat no_futoi -0.65%).
+
+    Iter 57 (full 3Y MOEX FUTOI 2024-01..2026-12 + SP2Y 16 roots, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - [PA] n=35(o14), tr=+1.60%, oW=78.6%, oo=+0.73%, oP=2.43, all=+1.25%, aW=80.0%, aP=3.45,
+      H=(+1.43,+1.09), tCl=+2.60, sh=0.14, T+=13/16, SR=1.55, DD=-4.4%, LOO=[+0.98,+1.47]%,
+      n2d=+0.95%, n2m=+0.99%, NO_ENR=+0.84%, NO_MET=+1.44%, NO_NOVDEC [PA]=+1.36%,
+      3/3 FULL YEARS >0 (unseen 2024:6/+0.54%, 2025:11/+1.92%, 2026:18/+1.09%), CH 2026-07..12: 3/3 (+1.37%).
+    - Plateau: 19/24 [PA] (w=45..90, z=0.8..1.2, cp=0.40..0.70, vr=0.5/0.8, s_w=30..70, rk>=0.90, cd=3/5/7).
+    - Horizons: h=3/5/7 [PA] (+1.08/+1.25/+1.24%), h=10 +1.06%.
+    - 6/6 controls crushed (no_futoi +0.00%, zero_futoi -0.22%, inv_futoi -0.62%, no_ib -0.01%,
+      no_s50 +0.64% [unseen 2024 -0.65%], inv_S -2.10% tCl=-4.54).
+    - vs ALL 14 SPBFUT LONGs: ov=54.3% (spear40=34.3%, uq=16/+1.14%), add_dSR=+0.057,
+      50/50 SR +0.294 (1.279->1.573), DD +16.7pp (-35.3%->-18.6%).
+    """
+    if not instrument_id.upper().endswith("_SPBFUT"):
+        return None
+    if not bars or not positioning_history or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 52:
+        return None
+    last = wb[-1]
+    inside = wb[-2]
+    mother = wb[-3]
+    if not (inside.high <= mother.high and inside.low >= mother.low):
+        return None
+    if last.close <= mother.high:
+        return None
+    cp = _bar_close_pos(last)
+    if cp < 0.58:
+        return None
+    sma50 = sum(b.close for b in wb[-50:]) / 50.0
+    if last.close <= sma50:
+        return None
+    jn_z = _causal_jur_net_zscore(positioning_history, last.ts.strftime("%Y-%m-%d"), window=60)
+    if jn_z is None or jn_z < 1.0:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_oi_jnz_coiled2_s50_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Накопление юрлиц MOEX FUTOI (Z₆₀ net={jn_z:+.2f} ≥ +1.00, t-1) выше SMA(50) {sma50:g}",
+            f"выход из внутреннего бара над макс. материнской свечи {mother.high:g} (cp={cp:.2f})",
+        ),
+        positioning_aligned=True,
+    )
+
+
 # Pure-stdlib L2-regularized Logistic Regression (L2=150) trained strictly on TQBR
 # weekday bars prior to 2026-03-19 (8 non-EMA features: high-volume exhaustion bounce
 # inside a 20-30d downtrend). Zero-shot transferred unchanged to 24/7 SPBDMFUT crypto perps.
@@ -7386,6 +7493,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_fib618_30_hv10_crypto_short",
         "swing_bear_wick20_hv10_short",
         "swing_spear40_coiled2_s50_long",
+        "swing_oi_jnz_coiled2_s50_long",
     }
 )
 
@@ -7502,6 +7610,7 @@ SWING_LAB_POSITIONING_DETECTORS: tuple[SwingLabPositioningDetectorFn, ...] = (
     detect_swing_oi_crowd_z_rev_short,
     detect_swing_oi_djur_surge_short,
     detect_swing_oi_retail_trap_short,
+    detect_swing_oi_jnz_coiled2_s50_long,
 )
 
 

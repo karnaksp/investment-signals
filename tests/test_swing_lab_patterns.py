@@ -81,6 +81,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_obv_div_hv120_crypto_long,
     detect_swing_oi_crowd_z_rev_short,
     detect_swing_oi_djur_surge_short,
+    detect_swing_oi_jnz_coiled2_s50_long,
     detect_swing_oi_retail_trap_short,
     detect_swing_ols20_snap_short,
     detect_swing_pb_below_mid_short,
@@ -261,12 +262,13 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_fib618_30_hv10_crypto_short",
             "swing_bear_wick20_hv10_short",
             "swing_spear40_coiled2_s50_long",
+            "swing_oi_jnz_coiled2_s50_long",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
     assert len(SWING_LAB_DETECTORS) == 102
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
-    assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
+    assert len(SWING_LAB_POSITIONING_DETECTORS) == 4
     for sig in expected:
         assert sig in SWING_SIGNAL_TYPES
         assert sig in SWING_SIGNAL_LABELS_RU
@@ -5410,6 +5412,82 @@ def test_spear40_coiled2_s50_long_triggers_guards_weekends_and_parity() -> None:
     low_vol = DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.close, 750.0)
     assert detect_swing_spear40_coiled2_s50_long("MXH7", "MXH7_SPBFUT", [*bars, mother, inside, low_vol]) is None
     assert detect_swing_spear40_coiled2_s50_long("MXH7", "MXH7_SPBFUT", sample[-40:]) is None
+
+
+def test_oi_jnz_coiled2_s50_long_triggers_guards_causality_and_parity() -> None:
+    d = datetime(2026, 4, 1, 0, 0, tzinfo=UTC)
+    wd_dates: list[datetime] = []
+    while len(wd_dates) < 130:
+        if d.weekday() < 5:
+            wd_dates.append(d)
+        d += timedelta(days=1)
+
+    bars: list[DailyBar] = []
+    for j in range(127):
+        px = 100.0 + j * 0.2
+        bars.append(DailyBar(wd_dates[j], px - 0.1, px + 0.8, px - 0.8, px, 1000.0))
+    px_m = 100.0 + 127 * 0.2
+    mother = DailyBar(wd_dates[127], px_m - 0.5, px_m + 3.0, px_m - 2.0, px_m + 1.0, 1000.0)
+    inside = DailyBar(wd_dates[128], px_m + 0.2, px_m + 2.2, px_m - 1.2, px_m + 0.6, 900.0)
+    brk = DailyBar(wd_dates[129], px_m + 1.0, px_m + 4.5, px_m + 0.8, px_m + 4.2, 950.0)
+    sample = [*bars, mother, inside, brk]
+
+    # Build strictly causal t-1 FUTOI history (60 prior weekdays alternating around 0,
+    # jumping sharply to +5000 on t-1 -> Z60 >> +1.0)
+    pos_hist: list[tuple[str, int, float, int]] = []
+    for j in range(129):
+        jn = 5000 if j == 128 else (100 if j % 2 == 0 else -100)
+        pos_hist.append((wd_dates[j].strftime("%Y-%m-%d"), 100_000, 52.0, jn))
+    # Same-day extreme row (must be ignored by strictly causal t-1 lookup)
+    same_day_only = [
+        *pos_hist[:-1],
+        (wd_dates[128].strftime("%Y-%m-%d"), 100_000, 52.0, 0),
+        (wd_dates[129].strftime("%Y-%m-%d"), 100_000, 52.0, 50_000),
+    ]
+
+    cand = detect_swing_oi_jnz_coiled2_s50_long("BRF7", "BRF7_SPBFUT", sample, pos_hist)
+    assert cand is not None
+    assert cand.signal_type == "swing_oi_jnz_coiled2_s50_long"
+    assert cand.direction == "long"
+    assert any("FUTOI" in r for r in cand.confluence_reasons_ru)
+    assert "swing_oi_jnz_coiled2_s50_long" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_oi_jnz_coiled2_s50_long" in SWING_SIGNAL_TYPES
+    assert "swing_oi_jnz_coiled2_s50_long" in SWING_SIGNAL_LABELS_RU
+
+    # Exact 120-bar trailing slice parity
+    cand_120 = detect_swing_oi_jnz_coiled2_s50_long("BRF7", "BRF7_SPBFUT", sample[-120:], pos_hist)
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+    assert cand_120.stop_price == cand.stop_price
+
+    # Strict causality: same-day t spike must NOT trigger
+    assert detect_swing_oi_jnz_coiled2_s50_long("BRF7", "BRF7_SPBFUT", sample, same_day_only) is None
+
+    # OI jump guard (total_oi ratio > 2.5x) must block trigger
+    jump_hist = [*pos_hist[:-1], (wd_dates[128].strftime("%Y-%m-%d"), 300_000, 52.0, 5000)]
+    assert detect_swing_oi_jnz_coiled2_s50_long("BRF7", "BRF7_SPBFUT", sample, jump_hist) is None
+
+    # Low/negative Z-score blocks trigger
+    low_z_hist = [*pos_hist[:-1], (wd_dates[128].strftime("%Y-%m-%d"), 100_000, 52.0, -5000)]
+    assert detect_swing_oi_jnz_coiled2_s50_long("BRF7", "BRF7_SPBFUT", sample, low_z_hist) is None
+
+    # Strict _SPBFUT scoping and weekend guard
+    assert detect_swing_oi_jnz_coiled2_s50_long("SBER", "SBER_TQBR", sample, pos_hist) is None
+    assert detect_swing_oi_jnz_coiled2_s50_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample, pos_hist) is None
+    sat = datetime(2026, 10, 31, 0, 0, tzinfo=UTC)
+    assert sat.weekday() == 5
+    wknd = [*bars, mother, inside, DailyBar(sat, brk.open, brk.high, brk.low, brk.close, brk.volume)]
+    assert detect_swing_oi_jnz_coiled2_s50_long("BRF7", "BRF7_SPBFUT", wknd, pos_hist) is None
+
+    # Non-inside bar, failure to break mother.high, weak cp, close <= SMA(50), empty/short history
+    not_inside = DailyBar(inside.ts, px_m, px_m + 3.5, px_m - 1.0, px_m + 0.6, 900.0)
+    assert detect_swing_oi_jnz_coiled2_s50_long("BRF7", "BRF7_SPBFUT", [*bars, mother, not_inside, brk], pos_hist) is None
+    no_brk = DailyBar(brk.ts, px_m + 1.0, px_m + 3.2, px_m + 0.8, px_m + 2.8, 900.0)
+    assert detect_swing_oi_jnz_coiled2_s50_long("BRF7", "BRF7_SPBFUT", [*bars, mother, inside, no_brk], pos_hist) is None
+    weak_cp = DailyBar(brk.ts, px_m + 1.0, px_m + 12.0, px_m + 0.8, px_m + 4.2, 900.0)
+    assert detect_swing_oi_jnz_coiled2_s50_long("BRF7", "BRF7_SPBFUT", [*bars, mother, inside, weak_cp], pos_hist) is None
+    assert detect_swing_oi_jnz_coiled2_s50_long("BRF7", "BRF7_SPBFUT", sample, ()) is None
+    assert detect_swing_oi_jnz_coiled2_s50_long("BRF7", "BRF7_SPBFUT", sample[-40:], pos_hist) is None
 
 
 
