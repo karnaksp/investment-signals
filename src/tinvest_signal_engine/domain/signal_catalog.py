@@ -2812,6 +2812,36 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Шорт",
         "ПЕРВЫЙ MCKMRS (тяжелохвостовая фаза CDF Кумарасвами (1.65,3.1) на MACD-осцилляторе, Probe-171, Итерация 171, 0 весов, не-ЦБ будни) CORE-25 13:00→16:00 МСК LB85 DN100 SHORT: 2д MCKMRS E_MET−F_MX ≥ +0.12887, RES ∈ (-600, -100] б.п. (CONT→SHORT, удержание 120м до 18:00 МСК). ONLY1M BASE n=30(27d,16d+): ALL +35.87 med +46.9 TR +36.4 OOS +35.1 WR 66.7% PF 2.23 t=+2.23 WF5 4/5 D=0.26 P0=0.9785 3/3 yrs+ (+61.2/+31.0/+34.5) ttl=2:+2.1(50%). EX_U(mcdp2:10): rem=20/30 ALL +24.10 TR +20.4 OOS +29.6 oosWR=62.5%. 4/5 thr; 5/5 CTRL; CH 5m parity @1600: A=95.7% corr=+0.9543.",
     ),
+    "pdefbnk_fcr_ddglmd113_lb85_eq_1600_resup100_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ DDGLMD1 (асимметричный Generalized Lambda inverse-CDF warp на кривой просадки, Probe-172, Итерация 172, 0 весов, не-ЦБ будни, 100% ПУСТОЙ слот OV=0/32!) CORE-25 13:00→16:00 МСК LB85 UP100 SHORT: prev_day DDGLMD1 E_BANK−F_CR ≥ +0.13417, RES ∈ [+100, +600) б.п. (FADE→SHORT, удержание 120м до 18:00 МСК). ONLY1M BASE n=32(29d,18d+): ALL +35.13 med +33.2 TR +28.5 OOS +44.8 WR 61.5% PF 3.03 t=+2.11 WF5 5/5 D=0.40 P0=0.9730 3/3 yrs+ (+21.8/+30.3/+44.8) ttl=3:+1.5(67%). 5/5 thr; 5/5 CTRL; CH 5m parity @1600: A=93.1% corr=+0.8703.",
+    ),
+    "r2efmet_fcr_ddfress13_hb115_eq_1600_resup100_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ DDFRESS (синус-интеграл Френеля S(2.75u) на кривой просадки, Probe-172, Итерация 172, 0 весов, не-ЦБ будни) CORE-25 14:00→16:00 МСК HB115 UP100 SHORT: 2д DDFRESS E_MET−F_CR ≥ +0.13004, RES ∈ [+100, +600) б.п. (FADE→SHORT, удержание 120м до 18:00 МСК). ONLY1M BASE n=31(30d,19d+): ALL +81.92 med +25.1 TR +49.0 OOS +127.5 WR 69.2% PF 12.90 t=+3.06 WF5 5/5 D=0.30 P0=0.9995 3/3 yrs+ (+57.4/+45.2/+116.2) ttl=3:+90.7(67%). EX_U(mcmh216:13): rem=18/31 ALL +61.06 TR +17.4 OOS +115.7. 5/5 thr; 5/5 CTRL; CH 5m parity @1600: A=91.3% corr=+0.8851.",
+    ),
+    "r2fhv25_fsv_mcricen17_nofx4_1630_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ MCRICEN (райсовская CDF 1−Q_1 на MACD-осцилляторе, Probe-172, Итерация 172, 0 весов, не-ЦБ будни) FORTS 14:00→16:30 МСК NOFX4 DN45 LONG: 2д MCRICEN HV25−F_SV ≥ +0.16510, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 18:30 МСК). ONLY1M BASE n=35(26d,16d+): ALL +39.27 med +26.7 TR +40.8 OOS +36.9 WR 57.1% PF 4.08 t=+2.70 WF5 5/5 D=0.44 P0=0.9910 3/3 yrs+ (+37.2/+30.4/+48.9) ttl=2:+132.1(50%). EX_U(rwzern112:7): rem=28/35(80.0%) ALL +35.91 TR +40.9 OOS +29.3 PF 3.10 WF5 5/5 y3=True. 4/5 thr; 5/5 CTRL; CH 5m parity @1630: A=94.7% corr=+0.8519.",
+    ),
+    "pdfsv_med_pdlg510_lb85_eq_1400_resdn100_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ PDLG5 (обобщённый полином Лагерра L_5^(2.0) на PAVA-отклонении, Probe-169, Итерация 172, 0 весов, не-ЦБ будни) CORE-25 11:00→14:00 МСК LB85 DN100 SHORT: prev_day PDLG5 F_SV−MED ≥ +0.09917, RES ∈ (-600, -100] б.п. (CONT→SHORT, удержание 120м до 16:00 МСК). ONLY1M BASE n=32(27d,22d+): ALL +67.74 med +50.8 TR +47.4 OOS +97.4 WR 76.9% PF 16.01 t=+3.74 WF5 5/5 D=0.26 P0=1.0000 3/3 yrs+ (+61.9/+72.8/+68.9) ttl=2:+62.1(50%). EX_U(ulca30_1400:5|p4evr165:8|ewli209:10): rem=16/32 ALL +33.81 TR +43.3 OOS +21.6 oosWR=71.4%. 4/5 thr; 5/5 CTRL; CH 5m parity @1400: A=92.9% corr=+0.8239.",
+    ),
+    "pdefbnk_fri_wmbur13_hb115_eq_1400_resup100_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ WMBUR (тяжелохвостовая CDF Берра XII на WMA-отклонении, Probe-169, Итерация 172, 0 весов, не-ЦБ будни) CORE-25 12:00→14:00 МСК HB115 UP100 SHORT: prev_day WMBUR E_BANK−F_RI ≥ +0.13481, RES ∈ [+100, +600) б.п. (FADE→SHORT, удержание 120м до 16:00 МСК). ONLY1M BASE n=38(32d,24d+): ALL +45.36 med +41.3 TR +42.4 OOS +49.4 WR 75.0% PF 3.84 t=+3.84 WF5 5/5 D=0.38 P0=1.0000 3/3 yrs+ (+42.7/+42.1/+49.4) ttl=8:+31.9(75%). EX_U(qdcms25:11|ewst013:12): rem=16/38 ALL +38.47 TR +43.4 OOS +32.1 oosWR=85.7%. 5/5 thr; 5/5 CTRL; CH 5m parity @1400: A=89.3% corr=+0.8211.",
+    ),
+    "r2efoil_fsv_rwst015_hb115_eq_1100_resup100_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ RWST0 (волновая фаза Струве H_0 на сырой траектории, Probe-168, Итерация 172, 0 весов, не-ЦБ будни) CORE-25 10:00→11:00 МСК HB115 UP100 LONG: 2д RWST0 E_OIL−F_SV ≥ +0.14723, RES ∈ [+100, +600) б.п. (CONT→LONG, удержание 120м до 13:00 МСК). ONLY1M BASE n=30(24d,15d+): ALL +32.26 med +34.8 TR +34.1 OOS +29.5 WR 75.0% PF 3.77 t=+2.17 WF5 5/5 D=0.23 P0=0.9900 3/3 yrs+ (+34.1/+5.8/+46.4) ttl=3:+64.3(100%). EX_U(cs5em13:12): rem=18/30 ALL +26.30 TR +17.3 OOS +37.5 oosWR=62.5%. 4/5 thr; 5/5 CTRL; CH 5m parity @1100: A=91.7% corr=+0.8864.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
