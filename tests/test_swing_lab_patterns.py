@@ -91,6 +91,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_shelf6_dry_s50_short,
     detect_swing_shelf6_dry_s75_crypto_long,
     detect_swing_skew20_neg_short,
+    detect_swing_spring5_hv13_fade_crypto_short,
     detect_swing_starc20_up_brk_long,
     detect_swing_starc_sqz_up_long,
     detect_swing_supertrend_pb_short,
@@ -249,10 +250,11 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_ac1_20_15_h20_s50_long",
             "swing_runs25_m08_h15_long",
             "swing_ben_prevl_s50_crypto_short",
+            "swing_spring5_hv13_fade_crypto_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 96
+    assert len(SWING_LAB_DETECTORS) == 97
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -5037,6 +5039,52 @@ def test_ben_prevl_s50_crypto_short_triggers_guards_and_parity() -> None:
         )
         is None
     )
+
+
+def test_spring5_hv13_fade_crypto_short_triggers_guards_and_parity() -> None:
+    base_dt = datetime(2026, 8, 1, 0, 0, tzinfo=UTC)
+    bars = [
+        DailyBar(base_dt + timedelta(days=j), 100.0, 102.0, 99.0, 100.2, 1000.0)
+        for j in range(129)
+    ]
+    # Sweeps 5d low (99.0 -> 97.5), reclaims 5d min close (100.2 -> 101.6), > prev.close, cp>=0.65, vol>=1.30x
+    spring_bar = DailyBar(base_dt + timedelta(days=129), 98.8, 102.0, 97.5, 101.6, 1400.0)
+    sample = [*bars, spring_bar]
+
+    cand = detect_swing_spring5_hv13_fade_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_spring5_hv13_fade_crypto_short"
+    assert cand.direction == "short"
+    assert "swing_spring5_hv13_fade_crypto_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_spring5_hv13_fade_crypto_short" in SWING_SIGNAL_TYPES
+    assert "swing_spring5_hv13_fade_crypto_short" in SWING_SIGNAL_LABELS_RU
+
+    # Trailing 120-bar parity
+    cand_120 = detect_swing_spring5_hv13_fade_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-120:])
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+    assert cand_120.stop_price == cand.stop_price
+
+    # Strict crypto-perp _SPBDMFUT scoping
+    assert detect_swing_spring5_hv13_fade_crypto_short("SBER", "SBER_TQBR", sample) is None
+    assert detect_swing_spring5_hv13_fade_crypto_short("GDH7", "GDH7_SPBFUT", sample) is None
+    assert detect_swing_spring5_hv13_fade_crypto_short("AAPLPERPA", "AAPLPERPA_SPBDMFUT", sample) is None
+
+    # No sweep of 5d low blocks trigger
+    no_sweep = DailyBar(spring_bar.ts, 99.5, 102.0, 99.1, 101.6, 1400.0)
+    assert detect_swing_spring5_hv13_fade_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, no_sweep]) is None
+
+    # Close not above 5d min close blocks trigger
+    no_reclaim = DailyBar(spring_bar.ts, 98.8, 101.0, 97.5, 100.0, 1400.0)
+    assert detect_swing_spring5_hv13_fade_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, no_reclaim]) is None
+
+    # Low volume (<1.30x avg20), weak close_pos (<0.65), and short history block trigger
+    low_vol = DailyBar(spring_bar.ts, 98.8, 102.0, 97.5, 101.6, 1250.0)
+    assert detect_swing_spring5_hv13_fade_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, low_vol]) is None
+    weak_cp = DailyBar(spring_bar.ts, 98.8, 106.0, 97.5, 101.6, 1400.0)
+    assert detect_swing_spring5_hv13_fade_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, weak_cp]) is None
+    assert detect_swing_spring5_hv13_fade_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-15:]) is None
+
 
 
 

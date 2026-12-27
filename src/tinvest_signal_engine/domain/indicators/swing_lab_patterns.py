@@ -6845,6 +6845,78 @@ def detect_swing_ben_prevl_s50_crypto_short(
     )
 
 
+def detect_swing_spring5_hv13_fade_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Fade failed high-volume 5-day Wyckoff spring / dead-cat bounce on crypto 24/7 perps.
+
+    Strictly scoped to ``_SPBDMFUT`` crypto perpetuals (raw 24/7 ``bars[-120:]``). Zero EMA,
+    zero SMA(50), zero oscillators, zero ``lo5`` breakdown requirement:
+    1) ``last.low < min(prev 5 lows)`` and ``last.close > min(prev 5 closes)`` (sweeps 5d low
+       and reclaims closing support, trapping dip buyers);
+    2) ``last.close > prev.close`` and ``close_pos >= 0.65`` (strong bounce close);
+    3) ``last.volume >= 1.30 * avg_prior_volume(20)`` (high-volume absorption / climax bounce).
+
+    Walk-forward validated (h=5, fee=12 bps, carry=5.5 bps/d):
+    - OKX_3Y (1120d, n=73(30)): [PA] tr=+1.64%, oW=53.3%, oo=+1.81%, oP=2.00, all=+1.711%,
+      aW=60.27%, H=(+1.790,+1.635), 3/3 yrs >0 (2024:+0.99, 2025:+2.22, 2026:+1.71),
+      NO_NOVDEC [PA] (59/+1.61%, oP=2.30).
+    - YF_C5 (730d, n=42(17)): [PA] tr=+3.01%, oW=58.8%, oo=+1.09%, oP=1.47, all=+2.236%,
+      aW=64.29%, H=(+2.672,+1.800), 2/2 yrs >0 (2025:+1.74, 2026:+2.61),
+      NO_NOVDEC [PA] (32/+2.45%, oP=2.49).
+    - OKX_800d (n=57): [-A] all=+1.833%, aW=59.65%, oP=1.11 (lb=4 is [PA] on all 3).
+    - Cross-market YFFUT (3Y, n=108): [PA] +0.41%, oP=1.33. Excluded: SP2Y (-0.73%),
+      YFEQ (-0.51%), TQ_wd (tr=-0.18%).
+    - Plateau & orthogonality: 7/7 lb={3..10} [PA] on BOTH OKX3 & YFC5; 4/4 [PA] horizons on
+      OKX3 (h=5/7/10 [PA] on YFC5); beats no_spring, vr=0, and inv_L (-2.41%/-2.34%);
+      vs C14/ALL65: ov=8.2%/10.5%/7.1% (maxOv<=5.3%), dSR=+0.217/+0.233/+0.322 (C14),
+      dSR=+0.199/+0.229/+0.326 (ALL65), DD +22.6/+19.2/+6.1pp (ALL65).
+    """
+    if not instrument_id.upper().endswith("_SPBDMFUT"):
+        return None
+    if not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = bars[-120:]
+    if len(wb) < 22:
+        return None
+    last = wb[-1]
+    prev = wb[-2]
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0 or last.volume < 1.30 * avg_vol:
+        return None
+    prior5 = wb[-6:-1]
+    lo5 = min(b.low for b in prior5)
+    lc5 = min(b.close for b in prior5)
+    if last.low >= lo5 or last.close <= lc5:
+        return None
+    if last.close <= prev.close or _bar_close_pos(last) < 0.65:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    cp = _bar_close_pos(last)
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_spring5_hv13_fade_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Ложный 5д спринг: снятие мин. ({lo5:g}) с отскоком выше {lc5:g} (крипто 24/7, без EMA)",
+            f"кульминационный отскок cp={cp:.2f} ≥ 0.65 на объёме {vol_ratio:.2f}× ≥ 1.30× (фейд в шорт)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -6947,6 +7019,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_ac1_20_15_h20_s50_long",
         "swing_runs25_m08_h15_long",
         "swing_ben_prevl_s50_crypto_short",
+        "swing_spring5_hv13_fade_crypto_short",
     }
 )
 
@@ -7047,6 +7120,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_ac1_20_15_h20_s50_long,
     detect_swing_runs25_m08_h15_long,
     detect_swing_ben_prevl_s50_crypto_short,
+    detect_swing_spring5_hv13_fade_crypto_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

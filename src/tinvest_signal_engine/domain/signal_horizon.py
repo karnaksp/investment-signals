@@ -219,6 +219,8 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_runs25_m08_h15_long",
         # Swing Pattern Lab discovered multi-day detectors (Iter 52: bullish-trap bearish engulfing < prev.low crypto 24/7 SHORT)
         "swing_ben_prevl_s50_crypto_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 53: failed HV 5d Wyckoff spring bounce fade crypto 24/7 SHORT)
+        "swing_spring5_hv13_fade_crypto_short",
     }
 )
 
@@ -364,6 +366,7 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_ac1_20_15_h20_s50_long": "Автокорреляция AC1(20) ≥ +0.15 выше SMA(50) → пробой 20д макс. на объёме ≥1.20× (SPBFUT, лонг)",
     "swing_runs25_m08_h15_long": "Тест серий Вальда–Вольфовица Z(25) ≤ −0.80 выше SMA(50) → пробой 15д макс. (SPBFUT, лонг)",
     "swing_ben_prevl_s50_crypto_short": "Медвежье поглощение ниже пред. мин. и SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
+    "swing_spring5_hv13_fade_crypto_short": "Фейд ложного 5д спринга (отскок с cp≥0.65 на объёме ≥1.30×, крипто 24/7, шорт)",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"
